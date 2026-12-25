@@ -36,6 +36,34 @@ export function replacedFrom(terms: readonly MoneyTerm[], t: MoneyTerm): string 
 }
 /** The day an agreement ends by itself: a project's, or a contract that says it ends. Null: it runs on. */
 export const endOf = (t: MoneyTerm): string | null => (t.kind === "project" || t.then === "ends" ? (t.until ?? null) : null);
+/** The last day of work under it: its own end, or the day the client left it. Null: it runs on. */
+export const stopOf = (t: MoneyTerm): string | null => {
+  const end = endOf(t);
+  return t.left && (!end || t.left < end) ? t.left : end;
+};
+/**
+ * A client whose agreements were all left, with none after them, is a client who left: the last of those days is theirs. So when
+ * the agreement they came back on goes, they read as they did before it, and "They are staying" gives back all that was there.
+ */
+export function asLeft<C extends Pick<SourceClient, "terms" | "leaving">>(c: C): C {
+  if (c.leaving || !c.terms.some((t) => t.left)) return c;
+  let last = "";
+  for (const t of c.terms) {
+    const stop = stopOf(t);
+    if (!stop && !replacedFrom(c.terms, t)) return c;
+    if (stop && stop > last) last = stop;
+  }
+  if (!c.terms.some((t) => t.left === last)) return c;
+  return {
+    ...c,
+    leaving: last,
+    terms: c.terms.map((t) => {
+      if (t.left !== last) return t;
+      const { left: _left, ...rest } = t;
+      return rest;
+    }),
+  };
+}
 /** The last day of the locked time that runs on `today`, a renewed one included. Null: month to month by now. */
 export function lockEnd(t: MoneyTerm, today: string): string | null {
   if (!t.until || t.kind === "project") return null;
@@ -80,12 +108,13 @@ export interface Look {
   /** Off this month. */
   paused: boolean;
 }
-export function lookAt(c: SourceClient, today: string): Look {
+export function lookAt(on: SourceClient, today: string): Look {
+  const c = asLeft(on);
   const now = monthOf(today);
   const live = c.terms.filter((t) => {
     const cut = replacedFrom(c.terms, t);
-    const end = endOf(t);
-    return !(cut && cut <= now) && !(end && end < today);
+    const stop = stopOf(t);
+    return !(cut && cut <= now) && !(stop && stop < today);
   });
   const startMonth = (t: BookTerm) => monthOf(t.start ?? "0000-01-01");
   const steady = live.filter((t) => t.kind !== "project");
@@ -95,7 +124,7 @@ export function lookAt(c: SourceClient, today: string): Look {
   const by = (a: BookTerm, b: BookTerm) => payAt(b, today).cents - payAt(a, today).cents;
   const pays = (ahead ? steady : running).sort(by);
   const left = c.leaving && c.leaving < today ? c.leaving : null;
-  const ends = live.length || !c.terms.length ? null : (c.terms.map((t) => endOf(t) ?? "").sort().pop() || today);
+  const ends = live.length || !c.terms.length ? null : (c.terms.map((t) => stopOf(t) ?? "").sort().pop() || today);
   return {
     client: c,
     e: engineClient(c, today),
@@ -115,7 +144,7 @@ export function optOutOf(l: Look, today: string): OptOut | null {
   const now = monthOf(today);
   let best: OptOut | null = null;
   for (const t of l.e.terms) {
-    if (t.unsigned || t.kind === "project") continue;
+    if (t.unsigned || t.left || t.kind === "project") continue;
     const cut = replacedFrom(l.e.terms, t);
     for (const c of cyclesOf(t, now, plusMonths(now, 24))) {
       if (settled(c, today) || (cut && monthOf(c.start) >= cut)) continue;
@@ -136,6 +165,29 @@ function whereIn(t: MoneyTerm, start: string): OptOut["at"] {
 export function committedDay(l: Look, today: string): string | null {
   const steady = l.e.terms.filter((t) => t.kind !== "project");
   return committedTo(steady.some((t) => l.live.some((x) => x.id === t.id)) ? { ...l.e, terms: steady } : l.e, today);
+}
+/**
+ * "When is Norwood Dental's last day?": the days that are ready to tap. Telling the member today, it is the end of what is
+ * committed. When the last of that became committed by itself, because a day to opt out went by, they may have said so in time:
+ * then the end of what was committed on that very day comes first. `by`: the day they had to say it by, or null for today.
+ */
+export function lastDaysOf(l: Look, today: string): { day: string; by: string | null }[] {
+  const staying: Look = l.client.leaving ? { ...l, client: { ...l.client, leaving: undefined }, e: { ...l.e, leaving: undefined } } : l;
+  const to = committedDay(staying, today);
+  const now = { day: to && to > today ? to : today, by: null };
+  if (!to) return [now];
+  const from = monthOf(today);
+  let by: string | null = null;
+  for (const t of staying.e.terms) {
+    if (t.unsigned || t.left || t.kind === "project") continue;
+    const cut = replacedFrom(staying.e.terms, t);
+    for (const c of cyclesOf(t, from, plusMonths(monthOf(to), 1))) {
+      if (c.start <= today || c.start > to || !c.optOut || !(today > c.optOut) || (cut && monthOf(c.start) >= cut)) continue;
+      if (!by || c.optOut > by) by = c.optOut;
+    }
+  }
+  const told = by ? (committedDay(staying, by) ?? by) : null;
+  return told && by && told < now.day ? [{ day: told, by }, now] : [now];
 }
 /** The day a new term would start: the day after the locked time, or the next month of theirs that has not begun. Over for a while: this month. */
 export function nextStart(l: Look, today: string): string {

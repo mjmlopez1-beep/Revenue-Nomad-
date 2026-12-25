@@ -14,9 +14,9 @@
  * Pure: no I/O, no clock and relative imports only.
  */
 import { hostOf, nameFromHost, suggestCompanies } from "./companyDirectory";
-import { isDay, isMonth, monthOf, monthsApart, plusDays, plusMonths, renewsFor, sameDay, type GoalStep } from "./money";
+import { dealMonths, isDay, isMonth, monthOf, monthsApart, plusDays, plusMonths, renewsFor, sameDay, type GoalStep } from "./money";
 import { finishDraft, freshDrafts } from "./moneyDrafts";
-import { endOf, lookAt, nextStart, optOutOf, priceOn, replacedFrom, termPay } from "./moneyLook";
+import { asLeft, endOf, lookAt, nextStart, priceOn, replacedFrom, stopOf, termPay } from "./moneyLook";
 import type { BookTerm, MoneyAnswer, MoneyOp, MoneySource, SourceClient, SourceDeal, SowAnswers, TermField, TermInput } from "./moneyTypes";
 import { AFTER_WORDS, KIND_WORDS, LOCKED, MONEY_LIMITS, NO, SAY, WANT_WORDS, lastDayOf } from "./moneyWords";
 
@@ -329,6 +329,8 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
   }
   if (unsure.size) t.unsure = [...unsure];
   else delete t.unsure;
+  // Another end typed for an agreement they left is the member's own word on when it was over.
+  if (t.left && t.until && t.until !== was?.until) delete t.left;
   return { ok: true, term: was && same(was, t) ? was : t };
 }
 /**
@@ -344,7 +346,7 @@ function partsOf(was: Partial<BookTerm>, sent: TermInput, x: { id: string; name:
   const keys = Object.keys(sent).filter((k) => sent[k as keyof TermInput] !== undefined).flatMap((k) => parts[k as keyof TermInput] ?? [k as keyof BookTerm]);
   return { ok: true, set: Object.fromEntries(keys.map((k) => [k, r.term[k]])) };
 }
-const FACTS = ["kind", "cents", "hours", "minHours", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "next", "steps", "unsigned", "signed", "want", "share", "unsure", "off", "replaces"] as const;
+const FACTS = ["kind", "cents", "hours", "minHours", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "next", "steps", "unsigned", "signed", "want", "share", "unsure", "off", "replaces", "left"] as const;
 /** The same agreement, whatever it is called. */
 const same = (a: BookTerm, b: BookTerm, ...but: (typeof FACTS)[number][]) => FACTS.every((k) => but.includes(k) || JSON.stringify(a[k]) === JSON.stringify(b[k]));
 
@@ -389,18 +391,21 @@ export function findClient(clients: readonly SourceClient[], v: Who): SourceClie
 
 /* ---------- one client's agreements ---------- */
 
-/** An agreement that stopped on a day: what a client who left leaves behind when they come back. Null: it had not begun. */
-function closed(t: BookTerm, day: string): BookTerm | null {
-  if (t.kind === "project" || (t.until && t.until <= day && t.then === "ends")) return t;
-  if (t.start && t.start > day) return null;
-  const { next: _next, renewMonths: _renews, ...rest } = t;
-  return { ...rest, until: day, then: "ends" };
-}
-/** The client is here after all: no last day, and what they left stays ended. */
-function backAgain(c: SourceClient, today: string): SourceClient {
+/**
+ * The client is here after all: no last day. Work they had not finished by then is marked as left that day, and says what it said
+ * before, so nothing of it is lost. A last day still ahead that the new work (`start`) comes before never happens: they stay.
+ */
+function backAgain(c: SourceClient, today: string, start?: string): SourceClient {
   if (!c.leaving) return c;
-  const { leaving, staying: _staying, ...rest } = c;
-  return leaving < today ? { ...rest, terms: c.terms.flatMap((t) => closed(t, leaving) ?? []) } : rest;
+  const { leaving, ...rest } = c;
+  if (leaving >= today && !(start && start > plusDays(leaving, 1))) return rest;
+  return { ...rest, terms: c.terms.map((t) => ((stopOf(t) ?? "9999") <= leaving ? t : { ...t, left: leaving })) };
+}
+/** One more agreement with a client: one who left is back with it, unless it is over by the last day they gave. */
+function goesOn(c: SourceClient, t: BookTerm, today: string): SourceClient {
+  if (!c.leaving || (stopOf(t) ?? "9999") <= c.leaving) return c;
+  const { leaving, ...rest } = c;
+  return leaving < today ? backAgain(c, today) : { ...rest, terms: c.terms.map((x) => ((stopOf(x) ?? "9999") <= leaving ? x : { ...x, left: leaving })) };
 }
 const isSteady = (t: BookTerm) => t.kind !== "project";
 /** The agreement a change is about when none is named: the one that pays most now, else the last one there was. */
@@ -471,7 +476,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       // One name typed twice is one client. A new deal won with a client they have is a second agreement.
       if (c.terms.length && !won && !lookAt(c, today).over) return no(NO.other(c.name), "name");
       if (full(c)) return no(NO.terms);
-      return yes(put(withTerm(backAgain(c, today), r.term)), had ? SAY.saved : SAY.added(c.name), c.id);
+      return yes(put(withTerm(goesOn(c, r.term, today), r.term)), had ? SAY.saved : SAY.added(c.name), c.id);
     }
 
     case "addClients": {
@@ -523,7 +528,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
         // The first one ends the month this one starts: with no day given, that is this month.
         if (!t.start && (!t.next || t.unsure?.includes("next"))) t.start = `${now}-01`;
       }
-      return yes(put(withTerm(lookAt(c, today).over ? backAgain(c, today) : c, t)), SAY.saved, c.id);
+      return yes(put(withTerm(goesOn(c, t, today), t)), SAY.saved, c.id);
     }
 
     case "dropTerm": {
@@ -536,7 +541,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
         const { replaces: _gone, ...rest } = x;
         return t.replaces ? { ...rest, replaces: t.replaces } : rest;
       });
-      return yes(put({ ...c, terms }), SAY.dropped, c.id);
+      return yes(put(asLeft({ ...c, terms })), SAY.dropped, c.id);
     }
 
     case "rename": {
@@ -571,23 +576,20 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
     }
 
     case "leaving": {
-      const c = clientOf(op.client);
-      if (!c) return no(NO.client);
+      const on = clientOf(op.client);
+      if (!on) return no(NO.client);
+      const c = asLeft(on);
       if (op.day === null) {
+        if (!c.leaving) return yes(source, SAY.staying(c.name), c.id);
+        // What was there before is there again. Where that ended by its own terms, it did.
         const { leaving: _gone, ...rest } = c;
-        return yes(c.leaving ? put(rest) : source, SAY.staying(c.name), c.id);
+        const over = lookAt(rest, today).over;
+        return yes(put(rest), over ? SAY.ended(c.name, over, today) : SAY.staying(c.name), c.id);
       }
+      // Any day at all: ahead, past, before what is committed. A month alone is its last day.
       const day = dayIn(op.day, true);
       if (!day) return no(NO.day, "day");
-      const { staying: _staying, ...rest } = c;
-      return yes(put({ ...rest, leaving: day }), SAY.leaving(c.name, day, today), c.id);
-    }
-
-    case "staying": {
-      const c = clientOf(op.client);
-      if (!c) return no(NO.client);
-      const by = optOutOf(lookAt(c, today), today)?.by;
-      return yes(put({ ...c, staying: by && by > today ? today : (by ?? today) }), SAY.staying(c.name), c.id);
+      return yes(day === c.leaving ? source : put({ ...c, leaving: day }), SAY.leaving(c.name, day, today), c.id);
     }
 
     case "still": {
@@ -597,7 +599,8 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const ended = c.terms.filter((t) => isSteady(t) && endOf(t) === over && !replacedFrom(c.terms, t));
       if (!over || !ended.length) return op.yes && c.terms.length && !over ? yes(source, SAY.staying(c.name), c.id) : no(NO.still(c.name));
       if (!op.yes) return yes(put({ ...c, leaving: over }), SAY.ended(c.name, over, today), c.id);
-      return yes(put({ ...backAgain(c, today), terms: c.terms.map((t) => (ended.includes(t) ? { ...t, then: "monthly" as const } : t)) }), SAY.staying(c.name), c.id);
+      const on = backAgain(c, today);
+      return yes(put({ ...on, terms: on.terms.map((t) => (ended.some((x) => x.id === t.id) ? { ...t, then: "monthly" as const } : t)) }), SAY.staying(c.name), c.id);
     }
 
     case "renewed": {
@@ -635,7 +638,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const twin = base && c.terms.find((t) => t.replaces === base.id && startMonth(t) === monthOf(from));
       if (!twin && full(c)) return no(NO.terms);
       const t: BookTerm = { ...r.term, ...(twin ? { id: twin.id } : {}), ...(base ? { replaces: base.id } : {}) };
-      return yes(put(withTerm(backAgain(c, today), t)), SAY.renewed(c.name, t.until ?? null, today), c.id);
+      return yes(put(withTerm(backAgain(c, today, from), t)), SAY.renewed(c.name, t.until ?? null, today), c.id);
     }
 
     case "newPrice": {
@@ -744,8 +747,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (c.terms.length + add.length > MONEY_LIMITS.terms) return no(NO.terms);
       const left = { ...source, drafts: source.drafts.filter((x) => x.id !== d.id) };
       if (!add.length) return yes(left, SAY.had(c.name), c.id);
-      const over = c.terms.length > 0 && !!lookAt(c, today).over;
-      return yes(put(add.reduce(withTerm, over ? backAgain(c, today) : c), left), had ? SAY.saved : SAY.added(c.name), c.id);
+      return yes(put(add.reduce((on, n) => withTerm(goesOn(on, n, today), n), c), left), had ? SAY.saved : SAY.added(c.name), c.id);
     }
     case "dropDraft":
       return yes(source.drafts.some((d) => d.id === op.id) ? { ...source, drafts: source.drafts.filter((d) => d.id !== op.id) } : source, SAY.draftOff);
@@ -781,8 +783,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       // New terms with a client they have: the old ones end the month these start.
       const old = deal?.replaces === c.id && isSteady(r.term) ? lookAt(c, today).pays[0] : undefined;
       const t: BookTerm = { ...r.term, ...(old ? { replaces: old.id } : {}) };
-      const back = c.terms.length && lookAt(c, today).over ? backAgain(c, today) : c;
-      return yes(put({ ...withTerm(back, t), dealId: c.dealId ?? op.deal }, { ...source, deals: source.deals.filter((d) => d !== deal) }), op.signed ? SAY.signed(name) : SAY.saidYes(name), c.id);
+      return yes(put({ ...withTerm(goesOn(c, t, today), t), dealId: c.dealId ?? op.deal }, { ...source, deals: source.deals.filter((d) => d !== deal) }), op.signed ? SAY.signed(name) : SAY.saidYes(name), c.id);
     }
 
     case "renewalPlan": {
@@ -804,7 +805,10 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
     }
     case "stillReal": {
       const d = source.deals.find((x) => x.id === op.deal);
-      return d ? yes({ ...source, real: { ...source.real, [d.id]: now } }, SAY.real(d.name), d.id) : no(NO.deal);
+      if (!d) return no(NO.deal);
+      // As on the Pipeline: it starts this month from now on, and the times it moved stay with it.
+      const { start, moved } = dealMonths(d, today, []);
+      return yes(d.noStart || start === d.start ? source : { ...source, deals: source.deals.map((x) => (x === d ? { ...x, start, moved } : x)) }, SAY.real(d.name), d.id);
     }
     // The earlier book is on the server: the page waits for its answer.
     case "undo":
