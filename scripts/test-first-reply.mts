@@ -14,6 +14,7 @@
  */
 import { execFile } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import Module, { register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { dice } from "./dice.mjs";
@@ -35,6 +36,9 @@ const fault = (n: number, name: string, ok: boolean, detail?: unknown) => (cover
 const src = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
 const DAY = 86_400_000;
 /* eslint-disable @typescript-eslint/no-explicit-any */
+// The company page's own code is read here too: its style sheets are nothing.
+(Module as any)._extensions[".css"] = (m: { exports: unknown }) => void (m.exports = {});
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-first-reply-"));
 const world = path.join(dir, "world");
@@ -544,6 +548,33 @@ async function rules() {
     hid.answer(2, 1, 1);
     hid.by("a").lateOff = P.lateSig(hid.by("a"));
     check("nor once they hid that reminder on Home", span(5, 9).every((d) => hid.plan(d, 1)!.sent[0].act === null));
+    // A deal's silence starts again when it is reopened or moved back by hand. The day on its row is still the day the note went out.
+    const when = (w: ReturnType<typeof walk>, d: number) => w.plan(d, 1)!.sent.find((x) => x.entry === "a")?.when;
+    const again = walk();
+    again.note("a", "quarry", 0);
+    again.note("b", "alder", 0, "June Park");
+    P.closeEntry(again.by("a"), "lost", at(2));
+    P.reopenEntry(again.by("a"), at(4));
+    fault(16, "a deal closed and reopened says the day the note went out, never \"sent today\"", when(again, 4) === "sent 4 days ago" && when(again, 6) === "sent 6 days ago" && again.by("a").lastOut === iso(at(4)), [when(again, 4), when(again, 6)]);
+    P.followedUp(again.by("a"), "note", at(7), at(7));
+    fault(16, "and after the next follow-up, that one's day", when(again, 8) === "sent yesterday", when(again, 8));
+    const back = walk();
+    back.note("a", "quarry", 0);
+    back.note("b", "alder", 0, "June Park");
+    back.tap("a", "replied", 1);
+    P.moveEntry(back.by("a"), "sent", at(3));
+    fault(16, "so does one moved back to Sent by hand", when(back, 3) === "sent 3 days ago", when(back, 3));
+    const hand = walk();
+    P.addDeal(hand.log, { id: "a", companyId: "quarry", nowMs: at(1), stage: "reach" });
+    P.moveEntry(hand.by("a"), "sent", at(2));
+    check("one the member only ever moved to Sent went out that day, as they say", P.lastSend(hand.by("a")) === iso(at(2)), P.lastSend(hand.by("a")));
+  }
+
+  console.log("\nWhere a note goes when Merlin has no email");
+  {
+    const [mine, theirs] = [F.pasteLine("Marisol", false), F.pasteLine("Omar", true)];
+    SAID.add(mine), SAID.add(theirs);
+    fault(11, "someone already written to: paste it where they wrote last, by name", mine === "Paste the note where you wrote to Marisol." && theirs === "Paste the note where Omar wrote to you.", [mine, theirs]);
   }
 
   console.log("\n19. Who to meet");
@@ -752,6 +783,25 @@ async function server() {
       const x = await act(k, { type: "pipeline.opened", companyId: id, to: { name: "Priya Raman" } });
       check(`${why}: nothing is kept, and nothing is said`, x.ok && x.message === "" && ((await logOf(k))?.opened?.length ?? 0) === n0, [x, (await logOf(k))?.opened]);
     }
+    // The server says who comes from Google alone: a page that leaves the mark off keeps none of them past Google (a5-5).
+    await change((s) => (s.network[ID.NEW].cal.companies.c_lpfernhill.people.push({ key: "ida@fernhilldata.example", email: "ida@fernhilldata.example", name: "Ida Calmade", meetings: 1, months: 1, first: iso(Date.now() - 9 * DAY).slice(0, 10), last: iso(Date.now() - 9 * DAY).slice(0, 10), src: ["calendar"] })));
+    const markOf = async (name: string) => (await act("NEW", { type: "pipeline.opened", companyId: fern.id, to: { name, role: "Advisor" }, channel: "email" }), (await logOf("NEW")).opened!.find((o: any) => o.companyId === "c_lpfernhill")!.to);
+    const [ida, noorS] = [await markOf("Ida Calmade"), await markOf("Noor Salem")];
+    fault(4, "someone only their Google knows is kept as Google's, whatever the page sent; someone in their own file is not", ida.google === true && ida.name === "Ida Calmade" && !noorS.google, [ida, noorS]);
+    // Someone who asked to be removed is asked about by role, and nothing keeps their name (a5-4).
+    const open = () => act("NEW", { type: "pipeline.opened", companyId: north.id, to: { name: "Priya Raman", role: "Account Manager" }, channel: "intro", intro: true });
+    const asked = async () => [say((await plan("NEW")) as any).head, (await logOf("NEW")).opened!.find((o: any) => o.companyId === "c_lpnorthwind")!.to] as [string, any];
+    await open();
+    const [h0] = await asked();
+    await T.nameOffByName("Priya Raman", "Northwind Labs");
+    const [h1, to1] = await asked();
+    await open();
+    const [h2, to2] = await asked();
+    await change((s) => (s.pipeline[ID.NEW].opened.find((o: any) => o.companyId === "c_lpnorthwind").to.name = "Priya Raman"));
+    const [h3] = await asked();
+    fault(4, "someone who asked to be removed: the question goes by role, and their name is off the note kept", h0 === "Did you send the note to Priya?" && [h1, h2, h3].every((h) => h === "Did you send the note to the Account Manager?") && [to1, to2].every((x) => !("name" in x) && x.role === "Account Manager"), [h0, h1, h2, h3, to1, to2]);
+    fault(4, "nor is their name anywhere else in the question", !/Priya/.test(JSON.stringify((await plan("NEW"))!.ask)), (await plan("NEW"))!.ask);
+    await change((s) => (delete s.leadersRemoved.c_lpnorthwind, (s.pipeline[ID.NEW].opened = [])));
     // One set aside is not asked about; a person from Google goes with Google; the account's purge takes all of it.
     const log = P.emptyPipeline();
     P.noteOpened(log, { companyId: "c1", to: { name: "Ann Lee", google: true }, channel: "email" }, Date.now());
@@ -810,6 +860,31 @@ async function server() {
     fault(7, "an answer about a deal that moved on is refused, and the deal keeps its place", !stale.ok && stale.message === "Quarry Analytics is already at Replied, so nothing changed." && (await logOf("CAL")).entries.find((e: any) => e.id === a.entry)!.stage === "replied", stale.message);
     check("an answer that isn't one is refused", !(await act("CAL", { type: "pipeline.plan", id: a.entry, do: "sell", seen: "replied|" })).ok && !(await act("CAL", { type: "pipeline.plan", id: "nobody's", do: "no", seen: "sent|" })).ok);
     check("nobody else's deal can be answered", !(await act("LONG", { type: "pipeline.plan", id: a.entry, do: "no", seen: "replied|" })).ok);
+    // The message with Undo stays on the page for minutes. What they did on the deal since, here or on the phone, is never taken back with it.
+    const viewed = async (k: Who, id: string) => (await PA.pipelineViewFor(TOK[k]))!.entries.find((e) => e.id === id)!;
+    const steps: [string, Record<string, unknown>][] = [["a note", { type: "pipeline.note", text: "They ask about the start date" }], ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }], ["a call booked", { type: "pipeline.move", stage: "meeting" }], ["a follow-up", { type: "pipeline.followed" }]];
+    for (const [what, more] of steps) {
+      await change((s) => (s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry).stage !== "sent" && (P.moveEntry(s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry), "sent", Date.now() - 60_000))));
+      const q = { entry: a.entry, seen: "sent|" };
+      const did = await tap("CAL", "replied", q);
+      const as = P.dealAs(await viewed("CAL", a.entry!));
+      const phone = await act("CAL", { ...more, id: a.entry });
+      const now = JSON.stringify((await logOf("CAL")).entries.find((e: any) => e.id === a.entry));
+      const u = await act("CAL", { type: "pipeline.unsent", id: a.entry, as });
+      fault(7, `an old message's Undo after ${what} on the phone: refused in words, and nothing of it is lost`, did.ok && phone.ok && !u.ok && u.message === "That can't be undone anymore. Move the deal by hand." && JSON.stringify((await logOf("CAL")).entries.find((e: any) => e.id === a.entry)) === now, [did.message, phone.message, u.message]);
+    }
+    await change((s) => P.moveEntry(s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry), "sent", Date.now() - 60_000));
+    await tap("CAL", "replied", { entry: a.entry, seen: "sent|" });
+    const right = await act("CAL", { type: "pipeline.unsent", id: a.entry, as: P.dealAs(await viewed("CAL", a.entry!)) });
+    fault(7, "with nothing done since, the same Undo works", right.ok && right.message === "Undone. Back to Sent.", right.message);
+    const differ: unknown[] = [];
+    let read = 0;
+    for (const k of all) for (const e of (await PA.pipelineViewFor(TOK[k]))?.entries ?? []) {
+      read++;
+      const own = (await logOf(k)).entries.find((x: any) => x.id === e.id);
+      if (P.dealAs(e) !== P.dealAs(own)) differ.push([k, e.id, P.dealAs(e), P.dealAs(own)]);
+    }
+    check("the page and the server read every deal the same, one with a value and a seat pitched too", read > 30 && !differ.length && (await logOf("CAL")).entries.some((e: any) => e.value && e.pitch), [read, differ]);
   }
 
   console.log("\nWho wrote");
@@ -848,6 +923,15 @@ async function server() {
     for (const p of t0.picks) await act("TRIAL", { type: "unlock", entity: "company", id: p.co.id, field: "identity", from: "crystal" });
     const t1 = (await plan("TRIAL"))!;
     check("opened: the three stay, and the ones their notes go to are the free ones, nobody else", t1.picks.map((x) => x.co.id).sort().join() === t0.picks.map((x) => x.co.id).sort().join() && t1.free.people.length === 3 && t1.free.people.every((x) => [tom, ivo, uma, rae, gil].includes(x)), [t0.picks.map((x) => x.co.name), t1.picks.map((x) => x.co.name), t1.free]);
+    {
+      // "Open all" on a company's page leaves the email that opens free out, and out of its price (a4-4). With nothing else locked there is no such button.
+      const { planOf } = await import("../app/post/company/sections/Unlock");
+      const { deriveAll } = await import("../app/post/model");
+      const rows = await Promise.all(t1.picks.map(async (x) => ((i) => [planOf(i, false, t1.free.people), planOf(i)] as const)(deriveAll((await T.viewPatch(TOK.TRIAL, [x.co.id]))!.companies as never)[0])));
+      const free = (t: { field: string; id: string }) => t.field === "email" && t1.free.people.includes(t.id);
+      check("\"Open all\" on a company's page leaves the free email out, and out of its price", rows.length === 3 && rows.every(([a, b]) => !a.items.some(free) && b.items.filter(free).length === 1 && b.cost - a.cost === 3 && b.items.length - a.items.length === 1), rows);
+      check("with nothing else locked there, there is nothing to open and no button", rows.some(([a]) => !a.items.length && !a.cost) && /if \(!plan\.items\.length\) return null;/.test(src("app/post/company/sections/Unlock.tsx")), rows.map(([a]) => a.items));
+    }
     // The one a member added goes first: an admin can take that email down later.
     const [one, two, three] = [...t1.free.people].sort((a, b) => Number(b === uma) - Number(a === uma));
     const c0 = await credits("TRIAL");
@@ -949,6 +1033,33 @@ async function server() {
     fault(13, "over: the plan steps back, and today's Home is theirs", was.state === "ending" && !d.reply && d.day === days.DAY1.day);
     await change((s) => (s.billing.members[ID.PAID].trialEndsAt = new Date(Date.now() - 60_000).toISOString()));
     fault(17, "paid: the plan ends with the trial's own days", !(await day("PAID")).reply);
+    // A company that locked again: the history keeps the line, and names neither the company nor whose email it was.
+    const ends = (await T.loadState()).billing!.members[ID.TRIAL].trialEndsAt;
+    await change((s) => (s.billing.members[ID.TRIAL].trialEndsAt = new Date(Date.now() - 60_000).toISOString()));
+    const locked = (await T.buildView(TOK.TRIAL))!.ledger.filter((h: any) => h.reason === FW.FREE_EMAIL_LINE);
+    check("locked again after the trial: its line in Credits and usage names nobody", locked.length >= 3 && locked.every((h: any) => !h.who && ledgerLine(h, 25).text === "Unlocked a person's email at a locked company, free in your trial") && !/made\b/.test(JSON.stringify(locked)), locked.map((h: any) => ledgerLine(h, 25).text));
+    await change((s) => (s.billing.members[ID.TRIAL].trialEndsAt = ends));
+  }
+
+  console.log("\nThe steps recorded");
+  {
+    // A visit is a member's own page asking for Home. An email that reads the same day records nothing (a5-2).
+    Object.assign(process.env, { RN_EVENTS: "1", DATABASE_URL: "postgres://nobody@127.0.0.1:1/none" });
+    const { stepsStatus } = await import("../lib/steps/store");
+    const waiting = () => ((globalThis as any).__merlinSteps.queue as any[]).filter((r) => r.name === "first_reply").map((r) => `${r.member === ID.LONG ? "LONG" : r.member} ${r.data.step}`);
+    const soon = () => new Promise((r) => setTimeout(r, 60));
+    const ask = async (page: boolean, m: number) => (await homeDay(TOK.LONG, "UTC", Date.now() + m * 61_000, null, page), await soon(), waiting());
+    const from = Date.parse((await T.loadState()).billing!.members[ID.LONG].trialStartedAt!);
+    const mail = await ask(false, 5);
+    const page = await ask(true, 6);
+    const again = await ask(true, 7);
+    const once = ((globalThis as any).__merlinSteps.queue as any[]).filter((r) => r.name === "first_reply").every((r) => r.once === from);
+    (globalThis as any).__merlinSteps.queue.length = 0;
+    delete process.env.RN_EVENTS;
+    delete process.env.DATABASE_URL;
+    check("an email that reads Home's day records no step of theirs", stepsStatus() === null && !mail.length, mail);
+    check("their own page records each step once, however often Home is asked for", page.join() === "LONG sent" && again.join() === page.join() && once, [page, again, once]);
+    check("the emails' way to the day is the one that records nothing", /const day = await homeDay\(token, tz, nowMs\);/.test(src("lib/cadence/run.ts")) && /homeDay\(token, tz, Date\.now\(\), [^\n]*, true\)/.test(src("app/api/table/route.ts")));
   }
 
   console.log("\nWhat it costs");
@@ -988,6 +1099,11 @@ async function server() {
     check("a reply is named after the one written to, as before", offDays.SEEN.follow.some((f) => f.title === "Omar Haddad at Quarry Analytics replied" && f.button === "Reply to Omar"), offDays.SEEN.follow);
     const refused = await act("NEW", { type: "unlock", entity: "contact", id: pub("p_lena"), field: "email", contactPrice: 3, free: true });
     check("a page that still says free is refused, never charged", !refused.ok && refused.message === FW.FREE_EMAIL_GONE, refused.message);
+    // "Mark as sent" and its Undo are as they were: what the page read of the deal is not asked.
+    await act("LONG", { type: "pipeline.sent", companyId: pub("c_lptidewater"), from: "network", to: { name: "Eli Novak" }, channel: "email", mark: true });
+    const put = (await logOf("LONG")).entries.find((e: any) => e.companyId === "c_lptidewater");
+    const undone = await act("LONG", { type: "pipeline.unsent", id: put?.id, as: "an older page" });
+    check("Mark as sent's own Undo is the one it was", undone.ok && undone.message === "Undone. It's out of your pipeline." && !(await logOf("LONG")).entries.some((e: any) => e.companyId === "c_lptidewater"), [put, undone.message]);
     const before = JSON.stringify((await T.loadState()).pipeline);
     const two = [await act("LONG", { type: "pipeline.plan", id: "frl1", do: "no", seen: "sent|" }), await act("LONG", { type: "pipeline.opened", companyId: pub("c_lpnorthwind"), to: { name: "Priya Raman" } })];
     check("its two actions are refused as any unknown one is, and nothing is saved", two.every((r) => !r.ok && r.message === "That isn't something Merlin can do yet. Reload the page and try again.") && JSON.stringify((await T.loadState()).pipeline) === before, two);
@@ -1045,6 +1161,22 @@ async function sameBytes() {
   check("the terms name the free emails with the switch on, and off keep no mark of it", on.includes(` ${FW.FREE_EMAILS_SAY}`) && off === on.replace(` ${FW.FREE_EMAILS_SAY}`, "") && off.includes(", once their company is open to you. On Free, opening a company costs "), off.slice(off.indexOf("once their company is open") - 60).slice(0, 200));
 }
 
+/* ---------- the privacy policy (a5-7) ---------- */
+
+async function policy() {
+  console.log("\nThe privacy policy");
+  const React = (await import("react")).default;
+  (globalThis as any).React = React;
+  const { renderToString } = await import("react-dom/server");
+  const { OPENED_LINE, PrivacyView } = await import("../app/privacy/Privacy");
+  const html = (more: object) => renderToString(React.createElement(PrivacyView, { support: null, ...more }));
+  const [off, on, old, oldOn] = [html({}), html({ firstReply: true }), html({ next: false }), html({ next: false, firstReply: true })];
+  const line = `<li>${OPENED_LINE.replace(/'/g, "&#x27;")}<!-- -->.</li>`;
+  check("on, the policy has one line on the notes opened: what is kept, what for, never the words, and how long", on.split(line).length === 2 && on.replace(line, "") === off && /^Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it/.test(OPENED_LINE) && /Never what the note says\./.test(OPENED_LINE) && OPENED_LINE.endsWith(`after ${P.OPENED_KEEP_DAYS} days if you don't`), OPENED_LINE);
+  check("the version from before stays as it was published, on or off", old === oldOn && !old.includes("Your first reply"));
+  check("the page asks the switch, and the data flows say the same", /<PrivacyView [^\n]*firstReply=\{firstReplyOn\(\)\}/.test(src("app/privacy/page.tsx")) && /deleted when they say it went out, when the deal it follows up closes or goes, and 14 days after it was opened at the latest/.test(src("docs/data-flows.md")));
+}
+
 /* ---------- what only the code can say ---------- */
 
 function sources() {
@@ -1055,7 +1187,8 @@ function sources() {
   check("the note, its sheet and its price are the app's own: the plan writes no note", !/draftFollowUp|personNote|buildMove/.test(card));
   fault(9, "one lime button on the card that leads: Reply, else Call booked", /p\.won!\.waits \? \(\s*<button type="button" className="m-btn m-btn-primary" data-plan-reply/.test(card) && /className=\{`m-btn \$\{p\.won!\.waits \? "m-btn-secondary" : "m-btn-primary"\}`\} data-plan-booked/.test(card));
   fault(5, "the button and the To line read the same list the server checks", /useFreeEmail\(field === "email" \? id : null\)/.test(src("app/post/ui.tsx")) && /freeEmailWords\(first\)/.test(src("app/post/MoveNote.tsx")));
-  fault(11, "from the plan every sheet puts the note first, and who it goes to under it", /\{plan \? null : address\}[\s\S]*mn-body[\s\S]*\{plan \? address : null\}/.test(src("app/post/MoveNote.tsx")) && /\{plan \? null : address\}[\s\S]*mn-body[\s\S]*\{plan \? address : null\}/.test(src("app/post/FollowUpSheet.tsx")));
+  fault(11, "from the plan every sheet puts the note first, and who it goes to under it", /\{plan \? null : address\}[\s\S]*mn-body[\s\S]*\{plan \? address : null\}/.test(src("app/post/MoveNote.tsx")) && /\{plan \? null : address\}[\s\S]*mn-body[\s\S]*\{plan && !paste \? address : null\}/.test(src("app/post/FollowUpSheet.tsx")));
+  fault(11, "with nowhere to send it, To and Subject wait under Other ways, and the one lime button copies the note", /data-plan-paste/.test(src("app/post/FollowUpSheet.tsx")) && /const paste = !!plan\?\.paste && /.test(src("app/post/FollowUpSheet.tsx")));
 }
 
 /* ---------- the words, over everything the walks and the server said ---------- */
@@ -1102,6 +1235,7 @@ try {
   await rules();
   await server();
   await sameBytes();
+  await policy();
   sources();
   words();
   // 9 and 11 are read off the code here too; a page is what shows them.
