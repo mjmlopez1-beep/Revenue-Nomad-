@@ -289,7 +289,7 @@ for (const [m, x] of [...READS.map((x) => [other, x] as const), ...READS.map((x)
     if (go < 1) V.forgetView(m.id);
     const r = await profiled(() => call(m, x[0], x[1]), 3);
     tops.push(Math.round(r.holds[0]?.cpu ?? 0));
-    r.holds.slice(0, 3).forEach((h: { cpu: number }, i: number) => { if (h.cpu >= MIN) lines.push(`      #${go} ${r.why[i].slice(0, 420)}`); });
+    r.holds.slice(0, 3).forEach((h: { cpu: number }, i: number) => { if (h.cpu >= MIN) lines.push(`      #${go} ${r.why[i].slice(r.why[i].indexOf("| self:"))} || ${r.why[i].slice(0, 420)}`); });
   }
   console.log(`${m === big ? "BIG " : ""}${label(x)}: longest of processor ${tops.join(" ")}`);
   for (const l of lines) console.log(l);
