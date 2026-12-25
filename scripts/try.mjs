@@ -23,7 +23,7 @@ import { allSuites, jobsOf, planOf, times } from "./ci-shards.mjs";
 
 /** The most jobs one try gets, and how many tries' jobs run at once, whoever asked: with two full runs of CI they are the 20
  *  machines this account has, so a release never waits behind a try. try.yml holds the same two numbers. */
-export const MOST_JOBS = 2;
+export const MOST_JOBS = 1;
 export const PLACES = 6;
 /** A try whose suites take less than this many seconds never waits behind a longer one: the last place is for such tries only. */
 export const SHORT = 120;
