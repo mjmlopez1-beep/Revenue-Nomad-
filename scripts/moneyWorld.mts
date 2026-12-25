@@ -89,7 +89,7 @@ export function writeMoneyWorld(dir: string, worlds: readonly string[]): Record<
     JSON.stringify({
       ledger: [], values: {}, unlocks: {}, conversations: [], inviteJoins: [],
       seen: each(iso(t0 - DAY)),
-      profiles: each({ function: "Sales", title: "Fractional CRO", onboarded: true, icp: ICP, journey: { explore: iso(t0 - 9 * DAY), invite: iso(t0 - 9 * DAY), draft: iso(t0 - 8 * DAY), slackEmail: iso(t0 - 9 * DAY) } }),
+      profiles: each({ function: "Sales", title: "Fractional CRO", picture: { kind: "set", n: 3 }, onboarded: true, icp: ICP, journey: { explore: iso(t0 - 9 * DAY), invite: iso(t0 - 9 * DAY), draft: iso(t0 - 8 * DAY), slackEmail: iso(t0 - 9 * DAY) } }),
       pipeline,
       money,
       peers: { passes: [], teams: [], invites: [], circles: [], mutes: {}, seen: {} },

@@ -122,7 +122,14 @@ const untidy = (phone: boolean): string[] => {
     const r = b.getBoundingClientRect();
     if (phone && (r.width < 43.5 || r.height < 43.5)) out.push(`"${name.slice(0, 40)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
     if (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 1) out.push(`"${name.slice(0, 40)}" is cut at its side`);
+    if (b.matches(".mo-b, .mo-seg button, .mo-ch > button")) {
+      const words = document.createRange();
+      words.selectNodeContents(b);
+      const w = words.getBoundingClientRect();
+      if (Math.abs(w.left - r.left - (r.right - w.right)) > 8) out.push(`"${name.slice(0, 40)}" stands to one side of its button`);
+    }
   }
+  if (all(".mo-ch").some((e) => getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)")) out.push("something is painted behind a row of choices");
 
   /* type and color */
   type C = [number, number, number, number];

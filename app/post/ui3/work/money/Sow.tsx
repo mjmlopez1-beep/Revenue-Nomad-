@@ -74,7 +74,7 @@ function AskBox({ a, on, set, who, setWho }: { a: SowAsk; on: Answer | undefined
     <>
       <Lab hot>{a.tab}</Lab>
       {cells > 0 && (
-        <div className={`mo-ch c${cols}${cols === 2 && cells % 2 ? " odd" : ""}`} role="group" aria-label={a.q} style={{ marginTop: 14 }}>
+        <div className={`mo-ch mo-c${cols}${cols === 2 && cells % 2 ? " odd" : ""}`} role="group" aria-label={a.q} style={{ marginTop: 14 }}>
           {a.choices.map((c, i) => (
             <button key={c.label + i} type="button" data-k={i} aria-pressed={picked === i} onClick={() => set({ pick: i })}>
               <span>
