@@ -562,19 +562,19 @@ Start date: January 4, 2027. Term: 6 months.
 Client: Norwood Dental
 The fee is $4,000 every two weeks, starting January 4, 2027.
 = client: Norwood Dental
-? kind | amount | start [January 4, 2027] | until | then | early | notice | signed
+? kind | amount | hours | start [January 4, 2027] | until | then | early | notice | signed
 == biweekly2
 Client: Norwood Dental
 Fee: $4,000 bi-weekly
 Start: January 4, 2027
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | until | then | early | notice | signed
+? kind | amount | hours | until | then | early | notice | signed
 == semimonthly
 Client: Norwood Dental
 Fee: $4,000 paid twice a month
 Start: January 4, 2027
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | until | then | early | notice | signed
+? kind | amount | hours | until | then | early | notice | signed
 == semimonthly2
 Client: Norwood Dental
 The monthly retainer is $8,000, paid in two halves of $4,000 on the 1st and the 15th.
@@ -1127,7 +1127,7 @@ A full-time CFO costs about $25,000 a month. I cost $7,000 a month, starting Jan
 Client: Norwood Dental
 Coaching is $1,500 a month per manager, for four managers, starting January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | until | then | early | notice | signed
+? kind | amount | hours | until | then | early | notice | signed
 == tiers3
 Client: Norwood Dental
 Light $4,000 a month. Standard $7,000 a month. Full $11,000 a month. Norwood Dental chose Standard, from January 4, 2027.
@@ -1177,7 +1177,7 @@ $5,000 a month from January 4, 2027. Travel is billed at cost, up to $1,000 a mo
 Client: Norwood Dental
 $5,000 a month plus 8% sales tax, from January 4, 2027.
 = client: Norwood Dental
-? kind | amount | start | until | then | early | notice | signed
+? kind | amount | hours | start | until | then | early | notice | signed
 == latefee
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. Late payments carry 1.5% a month.
@@ -1816,12 +1816,12 @@ Fee: $6,000 a month plus $500 a month for software. Start: January 4, 2027.
 Client: Norwood Dental
 Fee: $3,000 twice a month. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | until | then | early | notice | signed
+? kind | amount | hours | until | then | early | notice | signed
 == biweekly3
 Client: Norwood Dental
 Fee: $3,000 every two weeks. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | until | then | early | notice | signed
+? kind | amount | hours | until | then | early | notice | signed
 == daysmonth
 Client: Norwood Dental
 Day rate: $1,500, four days a month. Start: January 4, 2027.
@@ -1846,7 +1846,7 @@ Retainer: $6,000. Term: 6 months. Start: January 4, 2027.
 Client: Norwood Dental
 Fee: $600 per seat per month, for ten seats. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | until | then | early | notice | signed
+? kind | amount | hours | until | then | early | notice | signed
 == lastinvoice
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. The last invoice is sent on June 30, 2027.
@@ -1888,7 +1888,7 @@ Fee: $6000/mo from Jan 4 2027
 Client: Norwood Dental
 Fee: 6,000 a month from January 4, 2027
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | until | then | early | notice | signed
+? kind | amount | hours | until | then | early | notice | signed
 == usd2
 Client: Norwood Dental
 Fee: USD 6,000 per month, from January 4, 2027
@@ -1903,7 +1903,7 @@ Fee: CAD $6,000 per month, from January 4, 2027
 Client: Norwood Dental
 Fee: $2,500 per board pack, one pack a month. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | until | then | early | notice | signed
+? kind | amount | hours | until | then | early | notice | signed
 == success
 Client: Norwood Dental
 Fee: $6,000 a month, plus 2% of the money raised. Start: January 4, 2027.
@@ -1923,7 +1923,7 @@ A block of 40 hours for $8,000. Start: January 4, 2027.
 Client: Norwood Dental
 $36,000 in six equal monthly payments. Start: January 4, 2027. End: June 30, 2027.
 = client: Norwood Dental | start: January 4, 2027 | until: June 30, 2027
-? kind | amount | then | early | notice | signed
+? kind | amount | hours | then | early | notice | signed
 == exhibit
 STATEMENT OF WORK NO. 3
 Under the Consulting Agreement dated March 2, 2026 between Tran Advisory and Norwood Dental, Inc.
@@ -2494,7 +2494,7 @@ Fee: $8,000 a month, up to a total of $48,000. Start: February 1, 2027.
 Client: Kestrel Bio
 Fee: $8,000 a month for the first 40 hours, then $210 for each hour after that. Start: February 1, 2027.
 = client: Kestrel Bio | start: February 1, 2027
-? amount [$8,000 a month / $210 an hour] | until | then | early | notice | signed
+? amount [$8,000 a month / $210 an hour] | hours | until | then | early | notice | signed
 == paidby
 Kestrel Bio will be invoiced by Tran Advisory for $8,000 on the first of every month, February through July 2027.
 = client: ? | amount: $8,000 a month
@@ -2708,7 +2708,7 @@ Subscription: Standard, $4,200 per month, billed quarterly in advance ($12,600)
 Service start: January 15, 2027
 Initial subscription term: 12 months. Renews yearly unless either party cancels 60 days before renewal.
 = client: Harborline Data | start: January 15, 2027
-? kind | amount | until | early | notice | signed
+? kind | amount | hours | until | early | notice | signed
 == real9
 # Agreement
 1. The Client is Dunmere Freight Company.
@@ -3343,7 +3343,7 @@ Start: February 1, 2027
 Notice: [ ] days
 Term: [6] months
 = client: Pinecrest Labs | start: February 1, 2027
-? kind | amount | until [Month to month / 6 months] | then | early | notice | signed
+? kind | amount | hours | until [Month to month / 6 months] | then | early | notice | signed
 == full1
 # Statement of Work No. 1
 This Statement of Work ("SOW") is issued under the Master Services Agreement dated November 30, 2026 (the "MSA") between Harborline Data, Inc. ("Customer") and Tran Advisory LLC ("Provider").
@@ -3528,7 +3528,7 @@ Between Pinecrest Labs and Vera Tran, dated January 2, 2027
 Vera will advise the founders on pricing and sales for a flat $2,000 each month. There is no end date. Either side can stop at the end of any month by email.
 Vera also gets 0.1% of the company in options that vest over 12 months.
 = client: Pinecrest Labs
-? kind | amount | start | until | then | early | notice | signed
+? kind | amount | hours | start | until | then | early | notice | signed
 == real6
 # SOW: Demand generation reset
 Client: Birchwell Software
@@ -3585,7 +3585,7 @@ Fee: 50% ($9,000) at the start and 50% ($9,000) at the end
 Start: January 18, 2027
 Finish: March 12, 2027
 = client: ? | start: January 18, 2027
-? name [Millbrook AI] | kind | amount | until | then | early | notice | signed
+? name [Millbrook AI] | kind | amount | hours | until | then | early | notice | signed
 == real12
 # Scope and fees
 Client: Norwood Dental
@@ -3817,7 +3817,7 @@ Fee: $5,000 per month per brand. Two brands to begin with.
 Start: January 18, 2027
 Notice: 30 days
 = client: Kestrel Bio | start: January 18, 2027 | early: With 30 days' notice | notice: 30 days
-? kind | amount | until | then | signed
+? kind | amount | hours | until | then | signed
 == last21
 # Statement of Work
 Client: Norwood Dental
@@ -4050,7 +4050,7 @@ Start: January 11, 2027
 Fee: $5,000 per four-week period
 Notice: 30 days
 = client: Coppervale Health | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
-? kind | amount | until | then | signed
+? kind | amount | hours | until | then | signed
 == sum5
 # Statement of Work
 Client: Harborline Data
@@ -4687,7 +4687,7 @@ This Master Services Agreement is between Norwood Dental Group, LLC and Tran Adv
 4. Confidential information is protected for three years after this Agreement ends.
 5. Invoices are due within 45 days.
 = client: Norwood Dental Group | start: January 1, 2027 | early: With 60 days' notice | notice: 60 days
-? kind | amount | until | then | signed
+? kind | amount | hours | until | then | signed
 == real7b
 # Renewal of SOW 1
 Client: Millbrook AI

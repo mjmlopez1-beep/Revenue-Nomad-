@@ -35,6 +35,8 @@ export interface FileText {
   blocks: Block[];
   /** Under a heading about other clients ("Where I have done this"), up to the next heading. */
   told: { at: number; end: number; title: string }[];
+  /** Under a heading with an if ("If plans change"), up to the next heading. */
+  ifs: { at: number; end: number; title: string }[];
   /** The part of the file each place is in ("price", "terms", "proof"): a hint only, never a value. */
   parts: { at: number; part: Part; named: boolean; title: string }[];
   lines: { at: number; page: number }[];
@@ -43,6 +45,8 @@ export interface FileText {
   pages: number;
   pagesKnown: boolean;
   title: string;
+  /** The same file, letter for letter, with a line taken as finished wherever nobody can tell whether it goes on. Both ways have to say the same (build.ts). */
+  other?: FileText;
 }
 
 /** The longest quote a member is shown or a draft keeps. */
@@ -92,6 +96,47 @@ const SHORT_LINE = 45;
 /** What the next line goes on from: "six months from", "Norwood Dental,". */
 const HANGS = /(?:\b(?:from|to|the|of|and|or|on|in|at|by|with|for|as|an?|is|are|be|until|till|through|per|than|between|client|customer)|[,&(/-])$/i;
 
+/** What a line that goes on never starts with, or hardly ever: a name, a day, a sum. */
+const FRESH = /^["']?[\p{Lu}\d$€£]/u;
+/** With less than this much of its line filled once the next word is on it, a line was ended by its writer. Letters are not all as wide. */
+const FULL = 0.85;
+/** A file this long is read one way. */
+const TWO_WAYS_LETTERS = 120_000;
+/**
+ * Where a line right under another begins something new. The edge of a page cuts a line where the next word has no room left: a line
+ * the next word would have fitted on was ended by its writer. `doubt`: it can be either.
+ */
+function endsOf(doc: Doc & { pagesKnown?: boolean }): ("goes" | "new" | "doubt")[] {
+  const long = doc.lines.map((l) => l.text.trim().length);
+  // The longest line of the page, or of the whole file where there are no pages to see. An address alone on its line says nothing.
+  const most = new Map<number, number>();
+  const pageOf = (l: DocLine) => (doc.pagesKnown ? l.page : 0);
+  doc.lines.forEach((l, i) => { if (/\S\s+\S+\s+\S+\s+\S/.test(l.text)) most.set(pageOf(l), Math.max(most.get(pageOf(l)) ?? 0, long[i])); });
+  const under = doc.lines.map((l, i) => i > 0 && !l.first && !l.item && !l.level && pageOf(l) === pageOf(doc.lines[i - 1]));
+  // Most of its lines run to the edge: a file with its lines cut to a width.
+  const seams = under.flatMap((u, i) => (u ? [long[i - 1]] : []));
+  const wrapped = seams.filter((n) => n >= FULL * (most.get(0) ?? 0)).length > seams.length * 0.6;
+  const run: number[] = [];
+  for (let i = 0; i < long.length; ) {
+    let end = i + 1;
+    while (end < long.length && under[end]) end++;
+    let w = 0;
+    for (let k = i; k < end; k++) w = Math.max(w, long[k]);
+    for (; i < end; i++) run.push(w);
+  }
+  return doc.lines.map((l, i) => {
+    if (!under[i]) return "goes";
+    const t = l.text.trim();
+    const over = plain(doc.lines[i - 1].text).trim();
+    if (!FRESH.test(t) || HANGS.test(over) || /:$/.test(over)) return "goes";
+    const filled = long[i - 1] + 1 + (t.match(/^\S+/)?.[0].length ?? 0);
+    const page = most.get(pageOf(l)) ?? run[i];
+    const done = /[.!?]["')]?$/.test(over);
+    if (filled <= FULL * (doc.pagesKnown ? run[i] : page) || (!doc.pagesKnown && !wrapped && (done || LABELLED.test(over)))) return "new";
+    return done || (doc.pagesKnown ? filled > FULL * page : wrapped) ? "goes" : "doubt";
+  });
+}
+
 /** A box to tick, empty or ticked: "[x] Monthly [ ] Hourly", "Monthly ☒ Hourly ☐". */
 const BOX = /\[\s{0,3}\]|\(\s{1,3}\)|[☐□]|(\[\s?[xX✓✔]\s?\]|\(\s?[xX✓✔]\s?\)|[☒☑✅])/g;
 /** Each box of a line with its words, which stand after it, or before it when the line ends with a box. */
@@ -131,10 +176,16 @@ function tickBoxes(raw: string, text: string, blocks: Block[]): { text: string; 
 
 /** The lines of a file as one text. `edges`: what runs along the top and bottom of its pages, read last. */
 export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean }): FileText {
+  const cut = endsOf(doc);
+  const f = textOf(doc, cut.map((c) => c === "new"));
+  return cut.includes("doubt") && f.raw.length <= TWO_WAYS_LETTERS ? { ...f, other: textOf(doc, cut.map((c) => c !== "goes")) } : f;
+}
+/** `fresh`: the lines that begin something new although nothing stands between them and the one above. */
+function textOf(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean }, fresh: boolean[]): FileText {
   let raw = "";
   const blocks: Block[] = [];
   const lines: FileText["lines"] = [];
-  const add = (l: DocLine, edge: boolean) => {
+  const add = (l: DocLine, edge: boolean, anew = false) => {
     // Words nobody can see (a hidden line in a 1 point letter) are not part of what the two sides agreed to.
     const t = l.text.replace(/\s+/g, " ").trim();
     if (!t || (l.size > 0 && l.size < 3)) return;
@@ -145,8 +196,8 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
     // A paragraph goes on over a line, a column or a page: the new line starts small and the one before didn't end.
     const over = lines.length ? raw.slice(lines[lines.length - 1].at) : "";
     // In a text or a Word file a line ends where its writer ended it: "Birchwell Software", "Fractional CRO", "Vera Tran".
-    const short = !doc.pagesKnown && over.length < SHORT_LINE && /^[\p{Lu}\d]/u.test(t) && !HANGS.test(over);
-    const label = short || HEADER.test(t) || (LABELLED.test(t) && (LABELLED.test(over) || ends(plain(over))));
+    const short = !doc.pagesKnown && over.length < SHORT_LINE && FRESH.test(t) && !HANGS.test(over);
+    const label = anew || short || HEADER.test(t) || (LABELLED.test(t) && (LABELLED.test(over) || ends(plain(over))));
     const goes = !!was && was.edge === edge && !l.item && !row && !label && !was.cells && (!l.first || (/^[a-z(]/.test(t) && !ends(plain(tail)) && !l.level));
     if (goes) raw += " ";
     else {
@@ -166,7 +217,7 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
     raw += t;
     b.end = raw.length;
   };
-  for (const l of doc.lines) add(l, false);
+  doc.lines.forEach((l, i) => add(l, false, fresh[i]));
   for (const l of doc.edges ?? []) add(l, true);
   // plain() turns line ends into spaces; blocks keep theirs, so no sentence runs over two of them.
   const forms = tickBoxes(raw, raw.split("\n").map(plain).join("\n"), blocks);
@@ -174,7 +225,7 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
   for (const b of blocks) b.order = ORDER.test(text.slice(b.at, b.end));
   const brackets = [...raw.matchAll(/\[[^[\]\n]{0,200}\]/g)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
   const open = [...brackets.filter((x) => !forms.open.some((o) => x.at < o.end && x.end > o.at)), ...forms.open].sort((x, y) => x.at - y.at);
-  return { raw, text, blocks, lines, open, told: toldIn(doc, blocks, text), parts: partsOf(doc, text), pages: doc.pages, pagesKnown: doc.pagesKnown ?? false, title: doc.title };
+  return { raw, text, blocks, lines, open, ...underHeads(doc, blocks, text), parts: partsOf(doc, text), pages: doc.pages, pagesKnown: doc.pagesKnown ?? false, title: doc.title };
 }
 /** Sentences sent on their own, by the member's Claude or ChatGPT, each a paragraph: there is no file and no page to point at. */
 export const quotesText = (quotes: readonly string[]): FileText =>
@@ -188,8 +239,9 @@ export const isOpen = (f: FileText, at: number, end: number): boolean => {
 
 /** What a heading says when the lines under it are about somebody else (other clients, earlier work, what people say) or for nobody else ("Internal notes, delete before sending"). */
 const OTHERS = /^(?:\W|\d)*(?:where (?:i|we)(?:'ve| have)|(?:(?:some|a few|my|our) )?(?:selected|recent|past|previous|similar|other|related|earlier) (?:work|clients?|engagements?|projects?|results?|roles?)|clients? (?:like|i've|we've|i have|we have|i work)|(?:work|companies|teams|people) (?:like|i've|we've|i have|we have)|who (?:i|we)(?:'ve| have)|(?:my |our )?track record|(?:a )?case stud(?:y|ies)|(?:client )?(?:references?|testimonials?|stories)|what (?:clients|others|people|they) (?:say|said)|(?:i've|we've|i have|we have) done this|done this before|(?:my |our |relevant )?(?:background|experience|history)|about (?:me|us|vera)|proof|internal(?: only| notes?| use)?|(?:private )?notes? (?:to|for) (?:self|myself|me|us|ourselves)|(?:delete|remove) (?:this )?before|not for (?:the )?client|do not (?:send|share))\b/i;
+const IFS = /^(?:\W|\d)*(?:if|in case|should)\b/i;
 /** Those parts of a file. A short part has no section of its own in `parts`, so its heading is looked for here. */
-function toldIn(doc: Doc, blocks: Block[], text: string): FileText["told"] {
+function underHeads(doc: Doc, blocks: Block[], text: string): Pick<FileText, "told" | "ifs"> {
   const levels = new Set(doc.lines.filter((l) => l.level).map((l) => plain(l.text.replace(/\s+/g, " ").trim())));
   const sizes = [...blocks].filter((b) => !b.edge).sort((a, b) => a.size - b.size);
   let half = sizes.reduce((n, b) => n + b.end - b.at, 0) / 2;
@@ -198,7 +250,8 @@ function toldIn(doc: Doc, blocks: Block[], text: string): FileText["told"] {
     const t = text.slice(b.at, b.end);
     return !b.edge && !b.cells && !b.item && t.length < 70 && !/[.;,:]$/.test(t) && !/[$€£]\s?\d/.test(t) && (b.bold || b.size > body * 1.08 || levels.has(t));
   });
-  return heads.flatMap((b, i) => (OTHERS.test(text.slice(b.at, b.end)) ? [{ at: b.at, end: heads[i + 1]?.at ?? text.length, title: text.slice(b.at, b.end) }] : []));
+  const under = (re: RegExp) => heads.flatMap((b, i) => (re.test(text.slice(b.at, b.end)) ? [{ at: b.at, end: heads[i + 1]?.at ?? text.length, title: text.slice(b.at, b.end) }] : []));
+  return { told: under(OTHERS), ifs: under(IFS) };
 }
 
 const flat = (s: string) => plain(s).replace(/^(?:- |#+ )/, "").replace(/\s+/g, " ").trim();

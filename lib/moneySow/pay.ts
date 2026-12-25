@@ -122,6 +122,8 @@ const ODD_TIMES = /^\s*,?\s*(?:paid\s+|payable\s+|billed\s+|due\s+)?(?:bi-?weekl
 const NOT_THEIRS = /\b(?:full[- ]time|salary|agency|last year|year one|competitors?|usual(?:ly)?|estimat\w*|normal(?:ly)?)\b/i;
 
 const FEE = /\b(?:retainers?|fees?|compensation|rates?|investment|pric(?:e|es|ing)|pays?|payments?|payable|paid|invoiced?|invoices|bill(?:ed|s|ing)?|charge[sd]?|costs?|engagement|professional services|consulting services)\b/gi;
+/** "$2,000 a month, or shares worth $30,000 a year": which of them it will be is not settled. */
+const OR_ELSE = /^[^.;$€£]{0,30}?[,;]?\s+or\s+(?:in\s+)?(?:an?\s+|the\s+|some\s+|equal\s+)?(?:shares?|equity|stock|options|commission|percentage|\d{1,2}(?:\.\d+)?\s?(?:%|percent))/i;
 /** Money that is not the member's pay, whatever else the sentence says. */
 const NEVER = /\b(?:late (?:payment )?(?:fees?|charges?)|success fees?|referral fees?|finder'?s fees?|cancell?ation fees?|termination fees?|legal fees|attorneys'? fees|auditor'?s'? fees|filing fees|platform fees?|software fees?|agency fees?|media (?:spend|budget|buy)|ad(?:vertising)? (?:spend|budget)|insurance|liabilit\w+|per claim|per occurrence|in (?:the )?aggregate|capped|cap of|not (?:to )?exceed|limited to|penalt(?:y|ies)|interest|commissions?|bonus(?:es)?|signing bonus|equity|stock|line of credit|credit line|loan|debt|salar(?:y|ies))\b/i;
 /** What somebody pays the client: their own sales. "We will pay you" is the client writing to the member. */
@@ -310,7 +312,7 @@ export function pricesIn(f: FileText): Price[] {
       per,
       role,
       // Nobody is paid "$5 a month": a sum that small is something else.
-      strong: sums && !a.odd && !a.bare && a.cents >= (per === "hour" ? 1_000 : 10_000) && !open && !onlyIf(f, a.at) && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
+      strong: sums && !a.odd && !a.bare && a.cents >= (per === "hour" ? 1_000 : 10_000) && !open && !onlyIf(f, a.at) && !OR_ELSE.test(f.text.slice(a.end, s.end)) && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
       label: [label, head].map((x) => x.trim()).find(Boolean) ?? "",
       ...(per && /\b(?:estimated?|approx(?:imately)?|roughly|around|averag\w+|works out)\b[^$]{0,30}$/i.test(pre) ? { about: true as const } : {}),
       ...(open ? { open: true as const } : {}),

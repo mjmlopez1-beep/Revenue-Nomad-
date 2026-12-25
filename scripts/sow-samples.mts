@@ -253,7 +253,7 @@ export const SAMPLES: Sample[] = [
     ],
     name: "Dunmere Freight",
     rows: { start: "March 2, 2026", until: "Month to month", notice: "45 days" },
-    asks: ["kind", "amount", "signed"],
+    asks: ["kind", "amount", "hours", "signed"],
     said: { ...none, client: { name: "Dunmere Freight, Inc.", quote: "between Dunmere Freight, Inc. (\"Customer\")" }, first_day: { date: "2026-03-02", quote: "effective March 2, 2026" }, notice: { number: 45, unit: "day", quote: "with forty-five (45) days' written notice" } },
   },
   {

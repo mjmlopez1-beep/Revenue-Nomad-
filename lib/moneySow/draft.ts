@@ -11,7 +11,7 @@ import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, 
 import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, MONEY_LIMITS, NO, noticeWords, said } from "../moneyWords";
 import { sameClient } from "./same";
 import { monthsOf, type Span } from "./values";
-import { CHOICE, LINE, MISSING, needOf, payWords } from "./words";
+import { CHOICE, FIELD, LINE, MISSING, needOf, payWords, Q } from "./words";
 
 /** A draft nobody checked goes after this long. */
 export const DRAFT_DAYS = 14;
@@ -49,16 +49,18 @@ function asked(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): b
     const up = draft.asks.find((x) => x.k === w.k);
     if (!up || !asked(up, answers, draft)) return !!w.free;
     const was = answers[w.k];
-    return !!was && !("pick" in was && w.not?.includes(was.pick));
+    return !!was && !("pick" in was ? w.not?.includes(was.pick) : typedOver(a, w.k));
   });
 }
+/** An amount typed over the buttons is what they pay a month: the hours, asked for a price by the hour, are not. */
+const typedOver = (a: SowAsk, up: string): boolean => a.k === "hours" && up === "amount";
 /** Whether a question can still come: one that hangs on an open question counts, until that one's answer rules it out. */
 function canCome(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): boolean {
   return [a.when ?? []].flat().every((w) => {
     const up = draft.asks.find((x) => x.k === w.k);
     if (!up || !canCome(up, answers, draft)) return !!w.free;
     const was = answers[w.k];
-    return !was || !("pick" in was && w.not?.includes(was.pick));
+    return !was || !("pick" in was ? w.not?.includes(was.pick) : typedOver(a, w.k));
   });
 }
 /** Small letters, and nothing between them. */
@@ -111,6 +113,8 @@ const PARTS: Record<string, (keyof BookTerm)[]> = {
   signed: ["signed", "unsigned"],
 };
 
+/** All that reading answers needs. `at`: the day it was read, for a day typed with no year. */
+type Asked = Pick<SowDraft, "at" | "name" | "term" | "also" | "rel" | "asks">;
 interface So {
   set: Set;
   also?: Partial<BookTerm>;
@@ -124,7 +128,7 @@ interface So {
   met: string[];
 }
 /** The draft with the answers so far, and what was changed by hand over both. */
-function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partial<BookTerm>; name?: string } = {}): So {
+function soFar(draft: Asked, answers: SowAnswers = {}, change: { set?: Partial<BookTerm>; name?: string } = {}): So {
   let set: Set = { ...draft.term };
   let next: SowAsk | null = null;
   let say: string | null = null;
@@ -157,12 +161,17 @@ function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partia
 /** The question to ask now, or null when the card is ready to check. Once the client is named, the questions after name them. */
 export function nextAsk(draft: SowDraft, answers: SowAnswers = {}): SowAsk | null {
   const so = soFar(draft, answers);
-  return so.next && { ...so.next, ...(so.name && !draft.name ? { q: so.next.q.replace(NOBODY, said(so.name)) } : {}), need: needOf(so.next) };
+  if (!so.next) return null;
+  // "By the hour" was the answer to how they pay: how much is asked for an hour.
+  const by = so.next.k === "amount" && draft.asks.some((a) => a.k === "kind") ? so.set.kind : undefined;
+  const a = by === "hourly" ? { ...so.next, q: Q.hourly(NOBODY), field: FIELD.hour } : by === "project" ? { ...so.next, q: Q.project(NOBODY), field: FIELD.project } : so.next;
+  const who = so.name ?? draft.name;
+  return { ...a, ...(who ? { q: a.q.replace(NOBODY, said(who)) } : {}), need: needOf(a) };
 }
 /** What a client with no name yet is called in a question. */
 export const NOBODY = "this client";
 /** How many questions are still open, with what is answered so far. */
-export function asksLeft(draft: SowDraft, answers: SowAnswers = {}): number {
+export function asksLeft(draft: Asked, answers: SowAnswers = {}): number {
   const { met } = soFar(draft, answers);
   return draft.asks.filter((a) => asked(a, answers, draft) && !met.includes(a.k)).length;
 }
