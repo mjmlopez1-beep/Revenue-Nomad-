@@ -199,8 +199,8 @@ const WANTED: Kind[] = [
     live: true,
   },
 ];
-/** What a tap says now, from what the release said: the same person and the same day (kind 13). */
-const kind13 = (was: string) => was.replace(/^(?:Moved to Sent|Logged)\. You asked (\w+), and Merlin reminds you on /, "Merlin reminds you about $1 on ");
+/** What a tap says now, from what the release said: the same person and the same day, and without a day only whom they asked (kind 13). */
+const kind13 = (was: string) => was.replace(/^(?:Moved to Sent|Logged)\. You asked (\w+), and Merlin reminds you on /, "Merlin reminds you about $1 on ").replace(/^Logged\. (?=You asked \w+\.$)/, "");
 /** Not words on a page: each has its own check below. */
 const APART = ["7", "9", "10", "11", "12", "13"];
 
