@@ -199,7 +199,7 @@ export async function get3(token: string | null, id: string, origin?: string, no
   const { seed, s, me } = await who(token);
   return viewOf(seed, s, me, mine3(s, me, id), origin, nowMs);
 }
-async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string) => void, o: { evenIfFixed?: boolean } = {}): Promise<View3> {
+async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string, back: OutlineSection[]) => void, o: { evenIfFixed?: boolean } = {}): Promise<View3> {
   const { seed } = await who(token);
   const now = new Date(nowMs).toISOString();
   await T.mutate((s) => {
@@ -208,7 +208,7 @@ async function change(token: string | null, id: string, rev: unknown, origin: st
     if (rev !== undefined) PI.checkRev(p, rev);
     if (!o.evenIfFixed) open(p, nowMs);
     const fees = { termMonths: p.p3.money.termMonths, noticeDays: p.p3.money.noticeDays };
-    fn(p, s, now);
+    fn(p, s, now, p.p3.stage === "page" && !p.p3.accepted ? restoreSections(p.p3) : []);
     termsFollow(p.p3, fees, now);
     // An option the member named, or took out, has nothing left to confirm.
     p.p3.flags = p.p3.flags.filter((f) => f.at !== "option" || (p.p3.money.options ?? []).some((o) => o.id === f.block && NUMBERED.test(o.name)));
@@ -438,7 +438,10 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       if (out) countProposalIn(d, me.id, p.id, nowMs);
       syncBank(d, p as P);
       if ((sName || (isOne && sEmailRaw)) && !p.signer) p.signer = { name: sName, email: sName ? "" : sEmailRaw, ...(sTitle ? { title: sTitle } : {}) };
-      checkOptions(p.p3, known3(p, p.p3, me, PI.titleOf(d, me), standingOf(d, me.id, p.id)), [call]);
+      const src = known3(p, p.p3, me, PI.titleOf(d, me), standingOf(d, me.id, p.id));
+      checkOptions(p.p3, src, [call]);
+      // The title is on the client's page, the tab and the contract: one that says what no source does is the plain one.
+      if (out?.title && !saidIn(p.title, src, p.p3.money, [call])) (p.title = `Proposal for ${p.companyName || "your client"}`), log(p.p3, now, "Title kept plain: Merlin's own said something that isn't in your call or your cases");
       PI.touch(p, now);
     };
   };
@@ -514,6 +517,8 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
   const ins = text(a.instruction, 600);
   if (ins.length < 3) throw new ProposalProblem("Type what to change, like \"remove the timeline\" or \"add an add-on\".");
   const typed = new Set(figuresIn(ins));
+  const x = structuredClone(p0.p3);
+  if (x.stage === "page") restoreSections(x), blocksOf(x);
   let next: { outline: OutlineSection[]; money: Money; role: string; start: string | null; daysAWeek: string | null; changes: string[] } | null = null;
   let said = "";
   const ai = aiStateOf(s, me.id, nowMs);
@@ -521,8 +526,6 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     const capped = changeGate(s, me.id, id);
     if (capped) throw new ProposalProblem(capped, 429);
     await aiGate(token, s, me.id, a.agree, nowMs);
-    const x = structuredClone(p0.p3);
-    blocksOf(x);
     const out = await ask<EditOut>(me.id, EDIT_SYSTEM, JSON.stringify({ outline: { role: x.role, start: x.start ?? "", days_a_week: x.daysAWeek ?? "", term_months: x.money.termMonths ?? 0, notice_days: x.money.noticeDays ?? 0, sections: x.outline.filter((o) => !CODE_KINDS.includes(o.kind)).map((o) => ({ kind: o.kind, title: o.title, line: o.line })), options: (x.money.options ?? []).map((o) => ({ name: o.name, about: o.about ?? "" })), money_rows: x.money.rows.map((r) => ({ label: r.label, amount: r.amount ?? 0, cadence: r.cadence, from_month: r.fromMonth ?? 0, to_month: r.toMonth ?? 0, optional: !!r.optional, default_on: !!r.defaultOn, credit: !!r.credit, said_at: "", option: x.money.options?.find((o) => o.id === r.option)?.name ?? "" })) }, request: ins }), EDIT_SCHEMA, nowMs, { maxTokens: 4000 }).catch((e) => {
       if ((e as { status?: number }).status && [402, 403, 428].includes((e as { status: number }).status)) throw e;
       return null;
@@ -548,7 +551,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     } else said = "Merlin didn't answer, so Merlin tried it by its own rules. ";
   }
   if (!next) {
-    const r = editByRules({ outline: p0.p3.outline, money: p0.p3.money, start: p0.p3.start }, ins);
+    const r = editByRules({ outline: x.outline, money: p0.p3.money, start: p0.p3.start }, ins);
     if (!r) return { ...(await get3(token, id, origin, nowMs)), said: `${said}Merlin is off, so it understands only plain requests here: "remove the timeline", "add an add-on Board reporting $4,000 a month", "term 6 months", "start January 11". Or edit the outline by hand.` };
     next = { outline: r.outline, money: r.money, role: p0.p3.role, start: r.start, daysAWeek: p0.p3.daysAWeek, changes: r.changes };
   }
@@ -664,21 +667,26 @@ function termsClash(x: P3): ReadyItem[] {
 /** The option names Merlin made up are plain ones until the member names them: Share waits for that. */
 const NUMBERED = /^Option \d$/;
 const optionsToName = (x: P3): ReadyItem[] => x.flags.flatMap((f) => (f.at === "option" ? (x.money.options ?? []).filter((o) => o.id === f.block).map((o) => ({ id: `option-${o.id}`, label: `${o.name}: name to confirm`, at: "money" })) : []));
+/** These words say nothing the sources don't. */
+const saidIn = (t: string, src: P3["src"], money: Money, extra: string[]): boolean => {
+  const c = checkBlocks([{ id: "o", kind: "custom", title: "Section", heading: "", body: t }], src, money, extra);
+  return !c.flags.length && !c.removed.length;
+};
 /**
  * The options in Merlin's own words, checked as the page is. A description that says what no source does is left out; a name
  * that does becomes "Option 1", with a flag. The ones there before (`was`) were checked, or typed by the member.
  */
 function checkOptions(x: P3, src: P3["src"], extra: string[], was: Money["options"] = []): void {
   const money = { ...x.money, options: undefined };
-  const fails = (t: string) => (t ? checkBlocks([{ id: "o", kind: "custom", title: "Option", heading: "", body: t }], src, money, extra) : null);
+  const fails = (t: string) => checkBlocks([{ id: "o", kind: "custom", title: "Option", heading: "", body: t }], src, money, extra);
   (x.money.options ?? []).forEach((o, i) => {
     const old = was.find((w) => w.id === o.id);
     if (o.about && o.about !== old?.about) {
-      const c = fails(o.about)!;
+      const c = fails(o.about);
       if (c.flags.length || c.removed.length) delete o.about;
     }
     if (o.name === old?.name) return;
-    const c = fails(o.name)!;
+    const c = fails(o.name);
     if (!c.flags.length && !c.removed.length) return;
     const f = c.flags[0];
     o.name = `Option ${i + 1}`;
@@ -701,6 +709,22 @@ function sectionsOf(x: P3): Map<string, OutlineSection> {
     for (const b of blocks) if (!out.has(b.id) && left.length) take(b, 0);
   }
   return out;
+}
+/** A page from before the outline was kept in step may have lost a section: each block with words gets its own back, in its place. The sections put back. */
+function restoreSections(x: P3): OutlineSection[] {
+  const own = sectionsOf(x);
+  const back: OutlineSection[] = [];
+  let at = -1;
+  for (const b of x.blocks) {
+    const o = own.get(b.id);
+    if (o) at = x.outline.indexOf(o);
+    else if (!CODE_KINDS.includes(b.kind) && (b.body.trim() || b.heading.trim() || b.notes?.trim() || b.quotes?.length)) {
+      const made = sec(b.kind, b.title);
+      x.outline.splice(++at, 0, made);
+      back.push(made);
+    }
+  }
+  return back;
 }
 /**
  * The outline's sections by id, each with its block, before a change to either. A section takes its block's title (a
@@ -903,7 +927,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
   if (a.site !== undefined && !domainOf(a.site)) throw new ProposalProblem("Type the client's website, like larkfield.com.");
   const cases = a.proof !== undefined ? bank(seed, s, me.id, p0.companyId, "") : null;
   const standing = standingOf(s, me.id, id);
-  return change(token, id, a.rev, origin, nowMs, (p, _s, now) => {
+  return change(token, id, a.rev, origin, nowMs, (p, _s, now, back) => {
     const x = p.p3;
     const typed = (t: string) => {
       x.src.figures = [...new Set([...x.src.figures, ...figuresIn(t)])];
@@ -976,6 +1000,8 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         typed(`${String(o.title ?? "")} ${String(o.line ?? "")}`);
         return [{ id: old?.id ?? rid("s"), kind, title: line(o.title, 60) || old?.title || KIND_TITLE[kind], line: line(o.line, 200) }];
       });
+      // Sections only just put back weren't in what the member saw, so leaving them out isn't taking them out.
+      for (const o of back) if (!taken.has(o.id)) x.outline.splice(x.outline.findIndex((q) => q.id === was[was.findIndex((w) => w.id === o.id) - 1]?.id) + 1 || x.outline.length, 0, { ...o }), taken.add(o.id);
       for (const w of was) if (!x.outline.some((o) => o.id === w.id) && !CODE_KINDS.includes(w.kind) && w.kind !== "terms") log(x, now, `Section removed: ${w.title}`);
       for (const o of x.outline) if (!was.some((w) => w.id === o.id)) log(x, now, `Section created: ${o.title}`);
     }
