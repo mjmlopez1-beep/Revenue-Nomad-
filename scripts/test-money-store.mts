@@ -1232,10 +1232,30 @@ part("3. A deal that is won");
   const left2 = await fold();
   // The two copies were two clients of theirs, and stay on the list as the member has them.
   const theirs_ = async () => (await page()).clients.filter((c) => c.face.name === CO.lark[1]).flatMap((c) => c.terms.map((t) => t.value.amount as number)).sort((a, b) => a - b);
-  eq("two signed deals, made one: both agreements stay, and no total moves", [left2.length, usd(await page()), await theirs_()], [1, two2, [3000, 12000]]);
-  const stays_ = left2[0][0];
-  await pipe({ type: "pipeline.won", id: stays_, pricing: "monthly", rate: 20000, start: stays_ === "mo_lark" ? "2027-02" : "2027-05", months: stays_ === "mo_lark" ? 6 : 2 });
-  eq("...a new price on the deal that is left changes its own agreement alone", await theirs_(), stays_ === "mo_lark" ? [3000, 20000] : [12000, 20000]);
+  eq("two signed deals at two copies of one company: both deals and both agreements stay, and no total moves", [left2.length, usd(await page()), await theirs_()], [2, two2, [3000, 12000]]);
+  await pipe({ type: "pipeline.won", id: "mo_lark", pricing: "monthly", rate: 20000, start: "2027-02", months: 6 });
+  eq("...a new price on one of them changes its own agreement alone", await theirs_(), [3000, 20000]);
+
+  // Won on the Pipeline page, and never looked at in Money: at one copy, at both, or beside a client of theirs at the other copy.
+  const won_ = (rate: number, start: string, months: number) => ({ won: { pricing: "monthly", rate, hours: null, start, months, merlin: true, at: iso(clock - DAY) }, start, months });
+  for (const [what, first, looked] of [["neither was looked at", "won", null], ["one was", "won", "mo_lark"], ["the other was", "won", "mo_lark2"]] as const) {
+    await put(golden, [deal("mo_lark", CO.lark[0], first, won_(12000, "2027-02", 6))]);
+    await twin(won_(3000, "2027-05", 2), "won");
+    if (looked) await ok({ op: "wonTerms", deal: looked, signed: true });
+    const [was, prices] = [usd(await page()), await theirs_()];
+    const left = await fold();
+    const lark = (await page()).clients.filter((c) => c.face.name === CO.lark[1]);
+    eq(`two won deals made one company, ${what}: each keeps its own terms on the one client, and no total moves`, [left.length, usd(await page()), await theirs_(), lark.length], [2, was, prices, 1]);
+    await pipe({ type: "pipeline.won", id: "mo_lark2", pricing: "monthly", rate: 3500, start: "2027-05", months: 2 });
+    eq("...and a price typed on one is that one's", await theirs_(), [3500, 12000]);
+  }
+  // A win with no price yet, beside one that has it: its card still asks.
+  await put(golden, [deal("mo_lark", CO.lark[0], "won", won_(12000, "2027-02", 6))]);
+  await twin({}, "won");
+  const asked_ = (await page()).needPay.map((x) => x.id).concat((await page()).moves.map((m) => m.id)).filter((x) => /mo_lark2/.test(x)).length;
+  const sum_ = usd(await page());
+  await fold();
+  eq("...a win with no price yet is still asked about", [(await page()).needPay.map((x) => x.id).concat((await page()).moves.map((m) => m.id)).filter((x) => /mo_lark2/.test(x)).length, usd(await page())], [asked_, sum_]);
   await reset();
 }
 

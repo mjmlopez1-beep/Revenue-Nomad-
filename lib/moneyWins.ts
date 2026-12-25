@@ -7,6 +7,7 @@
  *   tieDeal(...)    a won deal's own terms are about to change: what it was signed as is noted first (lib/pipelineActions.ts)
  *   dropDeal(...)   a deal taken out of the pipeline leaves nothing here (lib/pipelineActions.ts)
  *   noteTakenBack(...)  a deal stopped being won: its agreement is marked in the same save (lib/pipelineActions.ts, lib/moneyStore.ts)
+ *   mergedWins(...)     two copies of a company become one: a win at each counts beside the other (lib/companyMerge.ts)
  *   mergedDeals(...)    two deals at one company became one (lib/companyMerge.ts)
  *
  * The rules (owner and lead, Dec 24, 2026):
@@ -367,6 +368,27 @@ export function noteTakenBack(s: State, memberId: string): void {
   const entries = peek(peek(peek(s.pipeline)?.[memberId])?.entries) ?? [];
   const b: MoneyBook = { clients: held.clients };
   if (markTakenBack(b, entries)) s.money![memberId].clients = b.clients;
+}
+/**
+ * A company that was on file twice is about to be one (lib/companyMerge.ts, before it is). Each deal won there stays a deal of its
+ * own, with its own terms. One the member has not looked at in Money would now take the place of what the other copy pays: they were
+ * two pays and stay two, so it is marked as work on top. Only with Money on.
+ */
+export function mergedWins(s: State, from: string, to: string): void {
+  if (!P.moneyOn()) return;
+  for (const [id, log] of Object.entries(peek(s.pipeline) ?? {})) {
+    const held = peek(s.money)?.[id];
+    const at = (co: string) => {
+      const won = (log?.entries ?? []).filter((e) => e.companyId === co && e.stage === "won");
+      const filed = (held?.clients ?? []).some((c) => c.companyId === co);
+      return { filed, fresh: won.filter((e) => !held?.clients.some((c) => c.terms.some((t) => t.deal === e.id && !t.revoked))) };
+    };
+    const [a, b] = [at(from), at(to)];
+    const more = a.fresh.length && (b.filed || b.fresh.length) ? a.fresh : a.filed && !b.filed ? b.fresh : [];
+    if (!more.length) continue;
+    const book = ((s.money ??= {})[id] ??= { clients: [] });
+    book.agreed = { ...book.agreed, ...Object.fromEntries(more.map((e) => [e.id, { ...book.agreed?.[e.id], extra: true as const }])) };
+  }
 }
 /**
  * Two deals at one company became one (lib/companyMerge.ts): `swap`, the deal that went to the one that stays. Each that was won

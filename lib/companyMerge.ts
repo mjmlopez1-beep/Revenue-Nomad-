@@ -28,7 +28,8 @@
  * logs what it would do; RN_MERGE_DUPES=1 applies it (mergeDupesOn). Applied, it changes nothing
  * the second time.
  */
-import { mergedDeals } from "./moneyWins";
+import { mergedDeals, mergedWins } from "./moneyWins";
+import { moneyOn } from "./pipeline";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { companyKey } from "./scan/clean";
 import { siteKey } from "./tableFields";
@@ -241,6 +242,8 @@ function joinDeals(s: MergeState, to: string, n: MergeCounts): Map<string, strin
     at.sort((a, b) => (STAGE_RANK[b.stage] ?? 0) - (STAGE_RANK[a.stage] ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
     const keep = at[0];
     for (const other of at.slice(1)) {
+      // Two that were both won are two agreements: with Money on each stays a deal of its own, or the price of one would be lost.
+      if (moneyOn() && keep.stage === "won" && other.stage === "won") continue;
       keep.notes = joinNotes(keep.notes, other.notes);
       keep.log = joinNotes(keep.log, other.log);
       const people = joinPeople(keep, other);
@@ -369,6 +372,8 @@ function mergeOne(s: MergeState, seed: MergeSeed, from: string, to: string, now:
   n.seats += s.engagements.filter((e) => e.companyId === from).length;
   n.people += s.contacts.filter((p) => p.companyId === from).length;
 
+  // A win at each copy: both go on counting in that member's own Money.
+  mergedWins(s as unknown as Parameters<typeof mergedWins>[0], from, to);
   // Everything else that names the copy names the survivor: its id, its public id, and keys made from them.
   rewrite(
     s,
