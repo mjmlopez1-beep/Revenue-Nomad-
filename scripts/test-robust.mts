@@ -891,6 +891,8 @@ console.log("\nThe API's routes");
     "api/messages",
     // Your Money (lib/moneyStore.ts, RN_MONEY): the member's cookie and only their own clients; 404 while the switch is off; 240 taps a minute, 256 KB at most.
     "api/money",
+    // A member's SOWs read into drafts they check (lib/moneySow, RN_MONEY_SOW): the member's cookie and Merlin's own origin; off (404) unless switched on.
+    "api/money/sow",
     "api/oauth/apps", "api/oauth/authorize", "api/oauth/register", "api/oauth/revoke", "api/oauth/token",
     // "Set it up for me" in onboarding (lib/onboardAudit.ts): the member's cookie; reads their own resume text with AI consent, saves nothing.
     "api/onboard",
