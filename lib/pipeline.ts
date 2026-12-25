@@ -965,18 +965,15 @@ export function dealMonthly(e: Pick<PipelineEntry, "stage" | "won" | "value">): 
 /**
  * Add a deal by hand (Add a deal): the company waits at Target, as one added from a list does
  * (addEntry), then moves to the stage the member picked (moveEntry, as "You marked it"), with the
- * value and the seat pitched they typed. A company with an open deal keeps it where it is (`created`
- * false), with the value and the seat typed now.
+ * value and the seat pitched they typed. A company with an open deal keeps it as it is (`created`
+ * false) and takes the value or the seat typed now only where it has none (`saved`).
  */
 export function addDeal(
   log: PipelineLog,
   o: { id: string; companyId: string; nowMs: number; stage?: MoveStage; value?: DealValue | null; pitch?: string | null },
-): { entry: PipelineEntry; created: boolean } {
+): { entry: PipelineEntry; created: boolean; saved?: boolean } {
   const r = addEntry(log, { id: o.id, companyId: o.companyId, nowMs: o.nowMs, source: "record" });
-  if (!r.created) {
-    setDeal(r.entry, { value: o.value ?? undefined, pitch: o.pitch ?? undefined }, o.nowMs);
-    return r;
-  }
+  if (!r.created) return { ...r, saved: setDeal(r.entry, { value: r.entry.value ? undefined : (o.value ?? undefined), pitch: r.entry.pitch ? undefined : (o.pitch ?? undefined) }, o.nowMs) };
   r.entry.log[r.entry.log.length - 1].text = "Target: you added the deal";
   if (o.value) r.entry.value = o.value;
   if (o.pitch) r.entry.pitch = o.pitch;
