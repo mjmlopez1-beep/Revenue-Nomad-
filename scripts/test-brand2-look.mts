@@ -432,6 +432,8 @@ part("9. A website that may be somebody else's");
   // A client Merlin has on file, picked or typed by its name.
   const locked = await post({ op: "blank", companyName: "Norwood Dental" });
   check("a client on file still locked for the member: Merlin asks for the website, and gives none away", !!locked.proposal.company.id && locked.brand!.ask[0].say === "What is the website of Norwood Dental?" && !JSON.stringify(locked).includes("norwood-dental.example"), { site: locked.p3.site, ask: locked.brand!.ask });
+  const unnamed = await S3.start3(VERA, { text: TALK("birchwell.example"), kind: "call", companyId: locked.proposal.company.id, manual: true });
+  check("  picked while its name is locked, with a website from the call: asked about too", unnamed.brand!.ask[0].say === "Is birchwell.example the client's website?" && !unnamed.brand!.page.logo && unnamed.brand!.page.name === "Proposal", { ask: unnamed.brand!.ask, name: unnamed.brand!.page.name });
   await T.perform(VERA, { type: "unlock", entity: "company", id: locked.proposal.company.id!, field: "identity" } as never);
   const file = await post({ op: "blank", companyId: locked.proposal.company.id! });
   check("  open to them, no website given: Merlin reads the one it has, and asks nothing", file.p3.site === "norwood-dental.example" && !!file.brand!.page.logo && !file.brand!.ask.length, { site: file.p3?.site, ask: file.brand?.ask, error: file.error });

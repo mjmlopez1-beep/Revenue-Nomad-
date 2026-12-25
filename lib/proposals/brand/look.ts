@@ -216,7 +216,8 @@ export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string
   }
   const t = theme({ deep, accent, mark, radius: picks.corners ? radiusOf(picks.corners) : L.radius }, head, body in FONT_FILES ? body : "inter");
   return {
-    name: name || short(read.name || nameFromDomain(read.domain), read.domain),
+    // A client nobody has named yet, and no website: the header still says what this is.
+    name: name || short(read.name || nameFromDomain(read.domain), read.domain) || "Proposal",
     theme: t,
     logo: use ? { src: use.src, ...logoSize(use.w, use.h), mark: use.mark } : null,
     // The header turns white when the logo is lost on the cover. A logo that is lost on white too stays where more of it shows.

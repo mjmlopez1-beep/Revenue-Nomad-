@@ -216,7 +216,7 @@ export interface BrandTheme {
 }
 
 export interface PageBrand {
-  /** The name to write when there is no logo, and the logo's alt text. */
+  /** The name to write when there is no logo, and the logo's alt text. Never empty. */
   name: string;
   theme: BrandTheme;
   /** The logo and the size to draw it at, in pixels (a computer; a phone uses 0.87 of it). Null: write the name. */
