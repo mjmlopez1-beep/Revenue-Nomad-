@@ -579,17 +579,16 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const on = clientOf(op.client);
       if (!on) return no(NO.client);
       const c = asLeft(on);
-      if (op.day === null) {
-        if (!c.leaving) return yes(source, SAY.staying(c.name), c.id);
-        // What was there before is there again. Where that ended by its own terms, it did.
-        const { leaving: _gone, ...rest } = c;
-        const over = lookAt(rest, today).over;
-        return yes(put(rest), over ? SAY.ended(c.name, over, today) : SAY.staying(c.name), c.id);
-      }
+      const { leaving: _gone, ...rest } = c;
+      const over = lookAt(rest, today).over;
+      // What was there before is there again. Where that ended by its own terms, it did.
+      if (op.day === null) return yes(c.leaving ? put(rest) : source, over ? SAY.ended(c.name, over, today) : SAY.staying(c.name), c.id);
       // Any day at all: ahead, past, before what is committed. A month alone is its last day.
       const day = dayIn(op.day, true);
       if (!day) return no(NO.day, "day");
-      return yes(day === c.leaving ? source : put({ ...c, leaving: day }), SAY.leaving(c.name, day, today), c.id);
+      // Work that ended by its own terms and went on for longer than they said: it ended on this day.
+      const longer = over && day > over ? { ...rest, terms: rest.terms.map((t) => (endOf(t) === over && !replacedFrom(rest.terms, t) ? { ...t, until: day } : t)) } : null;
+      return yes(longer ? put(longer) : day === c.leaving ? source : put({ ...c, leaving: day }), SAY.leaving(c.name, day, today), c.id);
     }
 
     case "still": {
