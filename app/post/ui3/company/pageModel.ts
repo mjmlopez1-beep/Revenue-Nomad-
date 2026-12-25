@@ -93,7 +93,7 @@ export function topOf(x: { name: string | null; locked: boolean; record: Pick<Co
   // The intro they asked for is the last thing that happened: the record's own line, as a sentence.
   if (status.ask) {
     const line = status.line.replace(/^Asked /, "You asked ").replace(", ", " ");
-    return { tab: "Next step", head: `${line}.`, act: nextStep.key === "answer" ? "answer" : nextStep.key === "nudge" ? "nudge" : status.key === "reach" ? "way" : "follow", button, notNow: status.key === "reach" ? "close" : "later" };
+    return { tab: "Next step", head: `${line}.`, act: nextStep.key === "answer" ? "answer" : nextStep.key === "nudge" ? "nudge" : status.key === "reach" && nextStep.key !== "follow" ? "way" : "follow", button, notNow: status.key === "reach" ? "close" : "later" };
   }
   const to = deal?.to.name ? firstName(deal.to.name) : null;
   const at = status.at ? agoWords(x.daysSince(status.at)) : null;
