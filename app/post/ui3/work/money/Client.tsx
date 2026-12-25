@@ -152,9 +152,10 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const [other, setOther] = useState("");
   const [on, setOn] = useState<string>("6");
   const live = x.terms.find((t) => !t.past) ?? x.terms[0];
-  const [amount, setAmount] = useState(live?.value.amount ? usd(live.value.amount * 100) : "");
-  const long = on === "other" ? Number(other) || null : months;
-  const op: MoneyOp | null = on === "other" && !long ? null : { op: "renewed", client: x.id, months: on === "none" ? null : long, ...(dollars(amount) !== null && dollars(amount) !== live?.value.amount ? { amount } : {}) };
+  const was = Number(live?.value.amount ?? 0);
+  const [amount, setAmount] = useState(was ? usd(was * 100) : "");
+  // What is typed goes as it is: "1 year" is read by the code that keeps it, which also says when it can't be.
+  const op: MoneyOp = { op: "renewed", client: x.id, months: on === "other" ? (other as unknown as number) : on === "none" ? null : months, ...(dollars(amount, live?.value.every ?? 1) !== was ? { amount } : {}) };
   return (
     <Low title={ASK.renewed(x.face.short)} onClose={onClose}>
       <Choices
@@ -165,7 +166,7 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
         set={(k) => (setOn(k), setMonths(Number(k) || null))}
       />
       {on === "other" && <Num label="Months" value={other} onChange={setOther} placeholder="Months" after="months" />}
-      <Dollars q={live?.value.kind === "hourly" ? "An hour now costs" : "They pay a month"} value={amount} onChange={setAmount} />
+      <Dollars q={live?.value.kind === "hourly" ? "An hour now costs" : `They pay ${{ 3: "a quarter", 6: "every 6 months", 12: "a year" }[live?.value.every as 3] ?? "a month"}`} value={amount} onChange={setAmount} />
       <After op={op} of="committed" label="With the renewal" before={<Pair label="Starts" value={x.renewsFrom.words} />} />
       <Save op={op} onDone={onClose}>
         Save renewal
@@ -179,10 +180,10 @@ function PriceSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const live = x.terms.find((t) => !t.past) ?? x.terms[0];
   const [amount, setAmount] = useState("");
   const [from, setFrom] = useState(x.renewsFrom.day.slice(0, 7) > page.today.slice(0, 7) ? x.renewsFrom.day.slice(0, 7) : nextMonths(page.today, 2)[1]);
-  const op: MoneyOp | null = dollars(amount) === null ? null : { op: "newPrice", client: x.id, amount, from, ...(live ? { term: live.id } : {}) };
+  const op: MoneyOp = { op: "newPrice", client: x.id, amount, from, ...(live ? { term: live.id } : {}) };
   return (
     <Low title={ASK.newPrice(x.face.name)} onClose={onClose}>
-      <Dollars q={live?.value.kind === "hourly" ? "An hour" : "Each month"} value={amount} onChange={setAmount} placeholder={live?.value.amount ? usd(live.value.amount * 100) : "$8,500"} autoFocus />
+      <Dollars q={live?.value.kind === "hourly" ? "An hour" : ({ 3: "Each quarter", 6: "Every 6 months", 12: "Each year" }[live?.value.every as 3] ?? "Each month")} value={amount} onChange={setAmount} placeholder={live?.value.amount ? usd(live.value.amount * 100) : "$8,500"} autoFocus />
       <MonthBox q={ASK.newPriceFrom} from={page.today.slice(0, 7)} near={page.today} value={from} onChange={setFrom} />
       <After op={op} label="At the new price" />
       <Save op={op} onDone={onClose}>

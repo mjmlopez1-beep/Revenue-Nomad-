@@ -149,6 +149,17 @@ export function refusal(op: MoneyOp): { say: string; field: string } | null {
   }
 }
 
+/** The client on the list already that this tap would add again. Null: a new one. */
+export function onList(op: MoneyOp): string | null {
+  if (!shown) return null;
+  try {
+    const r = applyMoney(shown.source, op, { id: "if", at: new Date().toISOString() });
+    return r.ok && r.id && shown.source.clients.some((c) => c.id === r.id) ? r.id : null;
+  } catch {
+    return null;
+  }
+}
+
 const sub = (f: () => void) => {
   subs.add(f);
   return () => void subs.delete(f);

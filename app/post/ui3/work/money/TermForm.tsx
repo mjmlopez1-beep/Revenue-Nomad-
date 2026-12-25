@@ -11,6 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { plusDays, sameDay } from "@/lib/money";
 import type { AfterTerm, Face, MoneyOp, PayKind, TermInput, WantNext } from "@/lib/moneyTypes";
+import { hoursIn, monthsIn } from "@/lib/moneyBook";
 import { ASK, PICK } from "@/lib/moneyWords";
 import { Beside } from "./Beside";
 import { usd } from "./chart";
@@ -28,12 +29,13 @@ interface Draft {
   lock: "day" | "monthly" | null;
   until: string | null;
   canLeave: boolean | null;
-  early: number | null;
+  /** A number is one of the answers; what was typed under "Other" stays as it was typed, "2 weeks" too. */
+  early: number | string | null;
   earlyOther: boolean;
   then: AfterTerm | null;
-  renew: number | null;
+  renew: number | string | null;
   renewOther: boolean;
-  notice: number | "unsure" | null;
+  notice: number | string | null;
   noticeOther: boolean;
   next: string | null;
   steps: { from: string | null; amount: string }[];
@@ -64,10 +66,7 @@ const draftOf = (t: TermInput | null): Draft => ({
   steps: (t?.steps ?? []).map((s) => ({ from: s.from.slice(0, 7), amount: text(s.amount) })),
   want: t?.want ?? null,
 });
-const whole = (t: string): number | null => {
-  const n = Number(t.replace(/[^\d.]/g, ""));
-  return t.trim() && Number.isFinite(n) ? n : null;
-};
+const said = (v: string | number | null): v is string | number => v !== null && v !== "";
 /** The answers, as the form sends them. What the kind of pay has no use for is left out. */
 function inputOf(d: Draft): TermInput {
   const t: TermInput = { kind: d.kind, amount: d.amount, ...(d.start ? { start: d.start } : {}) };
@@ -86,14 +85,14 @@ function inputOf(d: Draft): TermInput {
   }
   if (d.lock === "day" && d.until) {
     t.until = d.until;
-    if (d.canLeave !== null) t.early = d.canLeave ? (d.early ?? "unsure") : null;
+    if (d.canLeave !== null) t.early = d.canLeave ? (said(d.early) ? d.early : "unsure") : null;
     if (d.then) t.then = d.then;
-    if (d.then === "renews" && d.renew) t.renewMonths = d.renew;
+    if (d.then === "renews" && said(d.renew)) t.renewMonths = d.renew;
   } else if (d.lock === "monthly") {
     t.until = null;
     if (d.next) t.next = d.next;
   }
-  if (d.notice !== null) t.notice = d.notice;
+  if (said(d.notice)) t.notice = d.notice;
   return t;
 }
 /** Only the parts that were changed, with a null for each that was taken away. */
@@ -172,14 +171,14 @@ export function TermForm({
   const err = (...f: string[]) => (bad && f.includes(bad.field) ? bad.say : null);
 
   /* ---- what the answers come to ---- */
-  const amount = dollars(d.amount);
+  const amount = dollars(d.amount, d.kind === "retainer" ? d.every : 1);
   // `op` is a new function on every draw; what it makes depends on the answers alone.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const then = useMemo(() => (amount ? whatIf(op(edit ? changed(was, input) : input)) : null), [input, amount, edit, was]);
   const row = then?.clients.find((x) => x.face.name === face.name) ?? null;
   const pairs: ReactNode[] = [];
   if (amount && d.kind === "hourly") {
-    const [full, sure] = [whole(d.hours) ?? 0, whole(d.minHours) ?? 0];
+    const [full, sure] = [hoursIn(d.hours) ?? 0, hoursIn(d.minHours) ?? 0];
     if (full || sure) {
       pairs.push(<Pair key="c" tone="c" label="Committed" value={`${usd(amount * sure * 100)} a month`} />);
       if (full > sure) pairs.push(<Pair key="r" tone="r" label="Forecast" value={`${usd(amount * (full - sure) * 100)} a month`} />);
@@ -189,12 +188,13 @@ export function TermForm({
       const sure = row.committedTo.day;
       pairs.push(<Pair key="c" tone="c" label="Committed" value={`${dayShort(d.next <= sure ? d.next : today)} to ${dayShort(sure)}`} />);
       pairs.push(<Pair key="r" tone="r" label="Forecast" value={`${dayShort(plusDays(sure, 1))} on`} />);
-    } else if (d.lock === "day" && d.canLeave && d.early !== null && row.committedTo) pairs.push(<Pair key="e" tone="c" label="Committed to" value={row.committedTo.words} />);
+    } else if (d.lock === "day" && d.canLeave && said(d.early) && row.committedTo) pairs.push(<Pair key="e" tone="c" label="Committed to" value={row.committedTo.words} />);
     if (input.steps?.length) pairs.push(<Pair key="s" label={ASK.next12} value={usd(row.best)} />);
   }
-  if (d.lock === "day" && d.until && d.then === "renews" && d.renew) {
+  const renew = said(d.renew) ? monthsIn(d.renew) : null;
+  if (d.lock === "day" && d.until && d.then === "renews" && renew) {
     const from = plusDays(d.until, 1);
-    pairs.push(<Pair key="t" label={ASK.nextTerm} value={`${dayShort(from)} to ${dayShort(plusDays(sameDay(from, d.renew), -1))}`} />);
+    pairs.push(<Pair key="t" label={ASK.nextTerm} value={`${dayShort(from)} to ${dayShort(plusDays(sameDay(from, renew), -1))}`} />);
   }
 
   const go = () => {
@@ -323,7 +323,7 @@ export function TermForm({
                     on={d.earlyOther ? "other" : d.early === null ? undefined : String(d.early)}
                     set={(k) => set(k === "other" ? { earlyOther: true, early: null } : { earlyOther: false, early: Number(k) })}
                   />
-                  {d.earlyOther && <Num label="Days of notice to leave early" value={d.early === null ? "" : String(d.early)} onChange={(t) => set({ early: whole(t) })} placeholder="Days" after="days" />}
+                  {d.earlyOther && <Num label="Days of notice to leave early" value={d.early === null ? "" : String(d.early)} onChange={(early) => set({ early })} placeholder="Days" after="days" />}
                 </>
               )}
               <Choices
@@ -341,7 +341,7 @@ export function TermForm({
                     on={d.renewOther ? "other" : d.renew === null ? undefined : String(d.renew)}
                     set={(k) => set(k === "other" ? { renewOther: true, renew: null } : { renewOther: false, renew: Number(k) })}
                   />
-                  {d.renewOther && <Num label="Months it renews for" value={d.renew === null ? "" : String(d.renew)} onChange={(t) => set({ renew: whole(t) })} placeholder="Months" after="months" />}
+                  {d.renewOther && <Num label="Months it renews for" value={d.renew === null ? "" : String(d.renew)} onChange={(renew) => set({ renew })} placeholder="Months" after="months" />}
                 </>
               )}
             </>
@@ -355,7 +355,7 @@ export function TermForm({
               on={d.noticeOther ? "other" : d.notice === null ? undefined : String(d.notice)}
               set={(k) => set(k === "other" ? { noticeOther: true, notice: null } : { noticeOther: false, notice: k === "unsure" ? "unsure" : Number(k) })}
             />
-            {d.noticeOther && <Num label="Days of notice to opt out" value={typeof d.notice === "number" ? String(d.notice) : ""} onChange={(t) => set({ notice: whole(t) })} placeholder="Days" after="days" error={err("notice")} />}
+            {d.noticeOther && <Num label="Days of notice to opt out" value={d.notice === null ? "" : String(d.notice)} onChange={(notice) => set({ notice })} placeholder="Days" after="days" error={err("notice")} />}
           </div>
         </>
       )}

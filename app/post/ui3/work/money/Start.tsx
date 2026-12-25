@@ -7,7 +7,7 @@
  * A client is taken as typed: a name or a website in any form, whether or not the company is on Merlin.
  */
 import { useEffect, useState } from "react";
-import type { ClientView, Suggestion, TermInput } from "@/lib/moneyTypes";
+import type { ClientView, MoneyOp, Suggestion, TermInput } from "@/lib/moneyTypes";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { useToast } from "../../../../ui/shared";
 import { copyText } from "../../../hooks";
@@ -18,7 +18,7 @@ import { Found } from "./Home";
 import { useMo } from "./nav";
 import { B, Back, Card, Choices, ClientField, Lab, Logo, Low } from "./parts";
 import { SOW_FILES, addFiles, useSow } from "./sowStore";
-import { loadMoney } from "./store";
+import { loadMoney, onList } from "./store";
 import { TermForm } from "./TermForm";
 
 const Ic = ({ d, children }: { d?: string; children?: React.ReactNode }) => (
@@ -122,7 +122,11 @@ export function Add({ first }: { first?: boolean }) {
         autoFocus={!list.length}
         onChange={(v) => {
           if (!v) return;
-          void act({ op: "addClients", clients: [{ name: v.name, ...(v.website ? { site: v.website } : {}), ...(v.id ? { company: v.id } : {}) }] }, { quiet: true });
+          const op: MoneyOp = { op: "addClients", clients: [{ name: v.name, ...(v.website ? { site: v.website } : {}), ...(v.id ? { company: v.id } : {}) }] };
+          // On the list with pay, or gone: this is their next agreement.
+          const had = onList(op);
+          if (had && [...page.clients, ...page.past].some((c) => c.id === had && c.pay)) return go({ k: "terms", id: had, term: null });
+          void act(op, { quiet: !had });
         }}
       />
       {one && (

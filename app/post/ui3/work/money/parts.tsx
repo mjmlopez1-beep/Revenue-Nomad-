@@ -8,6 +8,7 @@
  * phone opens its wheel, a computer its calendar, and a keyboard types it.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
+import { centsOf, forMonths } from "@/lib/moneyBook";
 import type { Face } from "@/lib/moneyTypes";
 import { typedCaret, typedDollars } from "@/lib/pipeToday";
 import { CompanyField, type CompanyValue } from "../../../../ui/CompanyField";
@@ -106,16 +107,17 @@ export function Choices<K extends string | number | null>({ q, label, items, on,
   );
 }
 
-/** What was typed, as dollars: "8.5k" is 8500, "$8,500 a month" is 8500. Null when no number is in it. */
-export function dollars(t: string): number | null {
-  const m = t.replace(/,/g, "").match(/(\d+(?:\.\d+)?|\.\d+)\s*(k|m)?/i);
-  if (!m) return null;
-  const n = Number(m[1]) * (m[2] ? (m[2].toLowerCase() === "k" ? 1000 : 1_000_000) : 1);
-  return Number.isFinite(n) ? n : null;
+/** What was typed, as dollars, read by the code that keeps it: "8.5k" is 8500, and "$120,000 a year" is 10000 a month (`months`: how many the box asks for). Null when it can't be read. */
+export function dollars(t: string, months = 1): number | null {
+  const r = centsOf(t);
+  const cents = typeof r === "string" ? null : r.per ? forMonths(r, months) : r.cents;
+  return cents === null ? null : cents / 100;
 }
+/** Only a number, with its sign, commas and k or m: nothing was said about it that would be lost. */
+const BARE = /^[\s$]*[\d.,]+\s*(?:k|mm?)?\s*$/i;
 export const asDollars = (n: number | null | undefined): string => (n == null ? "" : `$${n.toLocaleString("en-US", { maximumFractionDigits: 2, minimumFractionDigits: Number.isInteger(n) ? 0 : 2 })}`);
 
-/** Dollars, with their sign and commas as they are typed ("8500" reads "$8,500") and the caret where it was. Leaving the box writes "9.5k" out: "$9,500". */
+/** Dollars, with their sign and commas as they are typed ("8500" reads "$8,500") and the caret where it was. Leaving the box writes "9.5k" out: "$9,500". Words stay as typed: "$120,000 a year". */
 export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoFocus, error, label }: { q?: string; value: string; onChange: (t: string) => void; placeholder?: string; big?: boolean; autoFocus?: boolean; error?: string | null; label?: string }) {
   const id = useId();
   const ref = useRef<HTMLInputElement>(null);
@@ -157,7 +159,7 @@ export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoF
           onChange(next);
         }}
         onBlur={() => {
-          const n = dollars(value);
+          const n = BARE.test(value) ? dollars(value) : null;
           if (n !== null) onChange(asDollars(n));
         }}
       />
@@ -170,7 +172,7 @@ export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoF
   );
 }
 
-/** A plain number (hours, days). */
+/** A plain number (hours, days). Words can follow it, and are read with it: "2 weeks", "10 hours a week". */
 export function Num({ q, value, onChange, placeholder, after, label, autoFocus, error }: { q?: string; value: string; onChange: (t: string) => void; placeholder?: string; after?: string; label?: string; autoFocus?: boolean; error?: string | null }) {
   const id = useId();
   return (
@@ -195,7 +197,7 @@ export function Num({ q, value, onChange, placeholder, after, label, autoFocus, 
           aria-describedby={error ? `${id}-e` : undefined}
           onChange={(e) => onChange(e.target.value)}
         />
-        {after && value && <span aria-hidden="true">{after}</span>}
+        {after && /^[\s\d.,]+$/.test(value) && <span aria-hidden="true">{after}</span>}
       </div>
       {error && (
         <p className="mo-err" id={`${id}-e`} role="alert">

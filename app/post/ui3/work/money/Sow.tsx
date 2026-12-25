@@ -6,7 +6,7 @@
  * A computer shows the files at the left and the one being checked at the right.
  */
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { asksLeft, nextAsk, placed, rowsNow } from "@/lib/moneySow/draft";
+import { asksLeft, finishDraft, nextAsk, placed, rowsNow } from "@/lib/moneySow/draft";
 import type { BookTerm, Face, SowAnswers, SowAsk, SowDraft, TermInput } from "@/lib/moneyTypes";
 import { DRAFT, many } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
@@ -248,7 +248,10 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
   const open = nextAsk(d, answers);
   const [now, setNow] = useState<Answer | undefined>(undefined);
   const [who, setWho] = useState<CompanyValue | null>(d.name ? { name: d.name, website: d.site ?? null } : null);
+  /** Why what was typed is no answer yet. */
+  const [bad, setBad] = useState<string | null>(null);
   useEffect(() => setNow(undefined), [open?.k]);
+  useEffect(() => setBad(null), [now]);
   const said = Object.values(answers).find((v): v is { value: string | number } => "value" in v && d.asks.some((a) => a.type === "name" && answers[a.k] === v));
   const face = faceOf(d, d.name ?? (said ? String(said.value) : null));
   // Another name than the file's: typed under "Change something", or the answer to "Who is this SOW with?" and its website.
@@ -284,9 +287,23 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
 
   const rest = open && now ? { ...answers, [open.k]: now } : answers;
   const more = open && now ? nextAsk(d, rest) : null;
+  const answer = () => {
+    // The same question again: what was typed can't be read, and Merlin says why.
+    if (more && more.k === open!.k) {
+      const why = finishDraft(d, rest);
+      return setBad(why.ok ? null : why.say);
+    }
+    if (more) setAnswers(rest);
+    else keep({ answers: rest, ...mine });
+  };
+  const wrong = bad && (
+    <p className="mo-err" role="alert">
+      {bad}
+    </p>
+  );
   const main = open ? (
-    <B go full={!wide} disabled={!filled(now)} onClick={() => (more ? setAnswers(rest) : keep({ answers: rest, ...mine }))}>
-      {more ? "Next question" : last ? "Save" : next}
+    <B go full={!wide} disabled={!filled(now)} onClick={answer}>
+      {more && more.k !== open.k ? "Next question" : last ? "Save" : next}
     </B>
   ) : (
     <B go full={!wide} onClick={() => keep({ answers, ...mine })}>
@@ -315,6 +332,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
             {open && (
               <div className="mo-openq">
                 <AskBox a={open} on={now} set={setNow} who={who} setWho={setWho} />
+                {wrong}
               </div>
             )}
             <div>
@@ -340,6 +358,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
       {open && (
         <Card>
           <AskBox a={open} on={now} set={setNow} who={who} setWho={setWho} />
+          {wrong}
         </Card>
       )}
       <Card>

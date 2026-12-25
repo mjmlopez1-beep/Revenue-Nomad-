@@ -654,14 +654,19 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check('"They signed" on the deal opens Money at it', await t.title("Did Larkfield Energy sign?"), await t.words(".pn h1"));
         t.check("what the deal says is filled in", (await t.words(".mo-fact")).slice(0, 2).join("; ") === "Pays you $12,000 a month Change; Starts February 1, 2027 Change", await t.words(".mo-fact"));
         await t.tidy("Did they sign?");
+        const was = t.twin;
+        const d = was.s.deals[0];
+        t.twin = new Twin(was.s).tap({ op: "wonTerms", deal, signed: true, term: { kind: "retainer", amount: d.cents / 100, start: d.start, months: d.months! } });
+        const plus = t.twin.page.sum.committed - was.page.sum.committed;
+        t.check("what that adds to the year is said before the tap", plus === 7_200_000 && (await t.words(".mo-pair")).includes(`Signed +${usd(plus)}`), await t.words(".mo-pair"));
         await t.tap("Add to signed");
-        const page = (await t.app.api(t.key)) as MoneyPage;
-        t.check("$72,000 is signed", page.sum.committed === t.twin.page.sum.committed + 7_200_000 && page.sum.best === t.twin.page.sum.best, [page.sum, t.twin.page.sum]);
-        await t.home("Money after they signed", page);
+        await t.home("Money after they signed");
+        await t.saved("they signed");
         const row = async () => ((await (await fetch(`${t.app.base}/api/table?pipeline=1`, { headers: { cookie: t.cookie } })).json()).entries as any[]).find((e) => e.id === deal)?.stage;
         t.check("the deal is won on the board too", (await row()) === "won", await row());
         await t.says(/./);
         await t.undo();
+        t.twin = was;
         await t.home("Undo: a proposal again");
         t.check("...on the board too", (await row()) === "proposal", await row());
       },
@@ -868,7 +873,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const x = t.twin.page;
         await t.open();
         await t.home("a deal whose month passed twice");
-        t.check("out of Best case, and the card says so", x.leftOut?.deals.length === 1 && (await t.words('[data-move="real"] .mo-acts button')).join(", ") === "Still real, Change month, Deal is lost", await t.words("[data-move]"));
+        t.check("out of Best case, and the card says so", x.leftOut?.deals.length === 1 && (await t.words('[data-move="real"] .mo-acts button')).join(", ") === "Still real, They signed, Change month, Deal is lost", await t.words("[data-move]"));
         t.check("...Best case says how many are left out", (await t.words(".mo-pairs .mo-link")).includes(x.leftOut?.words ?? "?"), await t.words(".mo-pairs"));
         await t.tap("Still real");
         t.twin.tap({ op: "stillReal", deal: t.twin.s.deals[0].id });
