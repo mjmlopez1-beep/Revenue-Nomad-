@@ -90,7 +90,13 @@ if (step) {
     out.homeAfter = (await ask("", ADMIN)).body;
   }
   if (step === "on") {
-    const s0 = async () => [await shown(KEEP_ON), await shown(KEEP_BACK), await shown(WORDS), await shown(COPY)];
+    /** As the page gets it: a table where every name shows (an admin's), served from what is kept between two saves. */
+    const served = async (id: string) => (await T.buildView(ADMIN)).companies.find((c) => c.id === pubId(id))?.name ?? null;
+    const s0 = async () => {
+      const [row, page] = [await Promise.all([KEEP_ON, KEEP_BACK, WORDS, COPY].map(shown)), await Promise.all([KEEP_ON, KEEP_BACK, WORDS, COPY].map(served))];
+      if (JSON.stringify(row) !== JSON.stringify(page)) ((out.apart as unknown[]) ??= []).push([row, page]);
+      return row;
+    };
     out.before = await s0();
     for (const id of [KEEP_ON, KEEP_BACK, WORDS, COPY]) await tell({ id: pubId(id), keep: true }, ADMIN);
     out.afterKeep = await s0();
@@ -121,7 +127,7 @@ writeFileSync(
 );
 type Out = Record<string, never> & {
   line: string; list: string; home: View; doors: Record<string, number>; lists: Record<string, { rows: NonNullable<View["list"]>["rows"]; sizes: number[] }>; past: number; keepOff: { status: number; body: { kept?: boolean } }; listAfter: string;
-  markedInList: boolean[]; inKept: boolean[]; homeAfter: View; before: (string | null)[]; afterKeep: (string | null)[]; afterBack: (string | null)[]; marks: unknown; kept: (string | null)[];
+  apart?: unknown[]; markedInList: boolean[]; inKept: boolean[]; homeAfter: View; before: (string | null)[]; afterKeep: (string | null)[]; afterBack: (string | null)[]; marks: unknown; kept: (string | null)[];
 };
 function start(name: string, env: Record<string, string> = {}): Out {
   const keep = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(RN_|STRIPE_|DATABASE_URL|RESEND_)/.test(k)));
@@ -170,6 +176,7 @@ eq("two rounds and a second row are off the list, a name has lost the page's wor
 eq('"Keep it" brings each back at once, as it was on file', on.afterKeep, [nameOf(KEEP_ON), nameOf(KEEP_BACK), nameOf(WORDS), nameOf(COPY)]);
 eq("  tapped again, they are as before", on.afterBack, [nameOf(KEEP_ON), null, w.clean[WORDS], null]);
 eq("  with the very marks a start gives", on.marks, [["round", true], ["copy", true]]);
+eq("  the page has each of these at once too", on.apart ?? [], []);
 const again = start("again", { RN_NAMES_ASIDE: "1" });
 eq("the next start keeps what was kept, and nothing else", again.kept, [nameOf(KEEP_OFF), nameOf(KEEP_ON), null]);
 eq("  and counts it", [again.home.kept, lineNumbers(again.line).at(-1)], [2, 2]);
