@@ -4786,4 +4786,138 @@ Six-month minimum, then 30 days either way
 Own the number, run the forecast, hire two reps
 = client: Harborline Data
 ? amount [$9,000 a month] | start [January 11, 2027] | until | then | early | notice | signed
+== pub1
+# PROFESSIONAL SERVICES AGREEMENT
+THIS AGREEMENT is made this 6th day of January, 2027, by and between DUNMERE FREIGHT, INC. (hereinafter "Company") and VERA TRAN (hereinafter "Consultant").
+WITNESSETH:
+WHEREAS, Company wishes to retain Consultant as its part-time Chief Information Officer;
+NOW, THEREFORE, the parties agree as follows:
+1. TERM. This Agreement shall commence on February 1, 2027 and shall remain in effect for a period of eighteen (18) months, unless sooner terminated as provided herein.
+2. COMPENSATION. Company shall pay Consultant the sum of Nine Thousand Dollars ($9,000.00) per month, payable on or before the tenth (10th) day of the following month.
+3. TERMINATION. Either party may terminate this Agreement, with or without cause, upon sixty (60) days prior written notice to the other party.
+4. INSURANCE. Consultant shall maintain general liability insurance of not less than $1,000,000 per occurrence.
+IN WITNESS WHEREOF, the parties have executed this Agreement as of the date first written above.
+= client: Dunmere Freight | amount: $9,000 a month | start: February 1, 2027 | until: July 31, 2028 | early: With 60 days' notice | notice: 60 days
+? then | signed
+== pub2
+# Statement of Work
+Customer: Harborline Data, Inc.
+Supplier: Tran Advisory LLC
+Term start: 15 February 2027
+Term end: 14 February 2028
+Charges: USD 7,750 per month (exclusive of taxes)
+Payment terms: 30 days from receipt of a valid invoice
+Notice period: 1 month
+Governing law: State of Vermont
+= client: Harborline Data | amount: $7,750 a month | start: February 15, 2027 | until: February 14, 2028 | early: With 30 days' notice | notice: 30 days
+? then | signed
+== pub3
+# Quote for fractional HR lead
+Quote date: January 8, 2027. Valid until: February 8, 2027.
+Prepared for: Norwood Dental
+| Service | Hours a month | Rate | Monthly |
+| HR lead | 30 | $150 | $4,500 |
+| Recruiting support | 10 | $95 | $950 |
+| Total | 40 | | $5,450 |
+Minimum term of 3 months. Cancel after that with 30 days' notice.
+= client: Norwood Dental | amount: $5,450 a month | until: 3 months from the first day | notice: 30 days
+? start | then | signed
+== pub4
+# SOW between Millbrook AI and Vera Tran
+Start 2027-02-01. End 2027-07-31.
+6,000 USD / month
+Notice 30 days (either party)
+Signed 2027-01-20 (Millbrook AI), 2027-01-19 (Vera Tran)
+= client: Millbrook AI | start: February 1, 2027 | until: July 31, 2027
+? amount [$6,000 a month] | then | early | notice | signed
+== pub5
+# Consulting services: Pinecrest Labs
+Vera Tran will provide 10 days of consulting between January 18 and March 31, 2027 at $1,600 per day, for a total of $16,000.
+Pinecrest Labs pays half on January 18 and half on March 31.
+Either party may stop the work with five business days' notice and pays only for days worked.
+= client: ? | amount: $16,000 once
+? name [Pinecrest Labs] | start | until | signed
+== pub6
+# Letter of engagement
+To the board of Coppervale Health
+We are pleased to act as your interim CFO from Monday, January 25, 2027.
+Our fees are $14,000 per month for January to March and $10,000 per month after that.
+We expect the assignment to last until you appoint a permanent CFO, which you hope to do by September 2027.
+Either of us may end it by giving four weeks' notice.
+= client: ? | early: With 28 days' notice | notice: 28 days
+? name [Coppervale Health] | amount [$14,000 a month / $10,000 a month] | start [January 25, 2027] | until | then | signed
+== o1
+# Statement of Work No. 4
+between Norwood Dental Partners, LLC and Tran Advisory LLC
+Effective date: January 18, 2027
+Role: Fractional Chief Marketing Officer
+Commitment: approximately 12 hours per week
+Fee: $7,250 per month, invoiced on the first of each month, payable within 14 days
+Initial term: four months
+After the initial term this SOW renews automatically for successive one month terms
+Either party may end this SOW with fifteen (15) days' notice
+= client: Norwood Dental Partners | amount: $7,250 a month | start: January 18, 2027 | until: May 17, 2027 | then: Renews for 1 month | notice: 15 days
+? early [No / Yes, 15 days' notice / Not sure] | signed
+== o2
+# Agreement for fractional finance services
+Kestrel Bio, Inc. ("Company") engages Vera Tran ("Advisor").
+1. The Advisor starts on March 1, 2027.
+2. The Company pays the Advisor $5,500 on the first business day of each month.
+3. The Company also reimburses software costs of up to $300 a month with receipts.
+4. The first three months may not be cancelled. After that, either side may cancel with 30 days' written notice.
+5. This agreement has no end date.
+= client: Kestrel Bio | amount: $5,500 a month | notice: 30 days
+? start [March 1, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+== o3
+# Proposal: fractional RevOps for Birchwell Software
+Hi Dana, here is what we discussed.
+What I'll do: clean up HubSpot, build a forecast, and train your two managers.
+What it costs: $6,400 a month.
+When: February 1 through July 31, 2027.
+How we stop: 30 days' notice from either of us, any time after April.
+Vera
+= client: ? | amount: $6,400 a month | notice: 30 days
+? name [Birchwell Software] | start [February 1, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+== o4
+# Master Services Agreement and Statement of Work
+Client: Millbrook AI Inc.
+Contractor: Vera Tran
+Section 1: The Contractor will act as Chief Financial Officer, part time.
+Section 2: The Client will pay $165 per hour. The Client guarantees 40 hours each month.
+Section 3: This agreement starts on February 15, 2027 and stays in force until ended by either party on 30 days' written notice.
+Section 4: Invoices are sent monthly and are due in 30 days.
+= client: Millbrook AI | amount: $165 an hour, about 40 hours a month | start: February 15, 2027 | until: Month to month | notice: 30 days
+? minHours [None / 40 hours] | signed
+== o5
+# Interim COO engagement
+Client: Dunmere Freight Company
+Weekly fee: $4,200
+Weeks: 14, from January 11, 2027
+Total: $58,800
+Either party can stop with 2 weeks' notice.
+= client: Dunmere Freight Company | early: With 14 days' notice | notice: 14 days
+? amount [$58,800 once] | start | until | then | signed
+== o6
+# SOW: pricing project
+For: Juniper Field Company
+Price: $24,000 fixed fee
+50% on signing ($12,000), 50% on delivery ($12,000)
+Start: February 8, 2027
+Delivery: April 30, 2027
+Change orders are billed at $175 an hour.
+= client: Juniper Field Company | amount: $24,000 once | start: February 8, 2027
+? until | signed
+== o7
+# Engagement summary
+Pinecrest Labs will pay Vera Tran a retainer of $8,000 per month plus 5% of net new revenue closed by Vera Tran.
+The retainer runs for six months from January 4, 2027. We review it in month five.
+Notice: 30 days, both ways.
+= client: ? | amount: $8,000 a month | share: 5% of net new revenue closed by Vera Tran | start: January 4, 2027 | until: July 3, 2027
+? name [Pinecrest Labs] | then | early | notice | signed
+== o8
+# SOW between Alderbrook Labs and Tran Advisory
+Phase 1 (January 11 to February 26, 2027): diagnosis, $15,000 flat.
+Phase 2 (from March 1, 2027): retainer of $6,000 per month, month to month, 30 days' notice.
+= client: Alderbrook Labs | notice: 30 days
+? amount [$6,000 a month / $15,000 once] | start [January 11, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
 `);

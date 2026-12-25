@@ -215,7 +215,7 @@ function tagged(f: FileText, at: number): string {
   return m && right.test(m[2]) ? m[1].trim().toLowerCase() : "";
 }
 /** "Ends January 31, 2028", at the start of its sentence. */
-const ENDS_ON = /^\W*(?:(?:and|it|this)\s+)?(?:ends?|ending|finish(?:es)?|expires?|terminates?|concludes?)(?:\s+on)?\s+(?:\w+day,?\s+)?$/i;
+const ENDS_ON = /(?:^|[.;]\s+)\W*(?:(?:and|it|this)\s+)?(?:ends?|ending|finish(?:es)?|expires?|terminates?|concludes?)(?:\s+on)?\s+(?:\w+day,?\s+)?$/i;
 /** The last day, said of the writer or the work: "My last day is June 30". */
 const LAST_DAY = /\b(?:my|our|the|its)\s+(?:last|final)\s+day(?:\s+(?:of (?:work|the (?:term|engagement|project))|with you|on site))?\s+(?:is|will be)\s+(?:\w+day,?\s+)?$/i;
 /** The one before this: "the current term ends December 31", "the agreement that ends on January 31 is extended". Its days are never stated. */
