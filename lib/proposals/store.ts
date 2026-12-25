@@ -643,11 +643,30 @@ export function refuseOldClient(p: Pick<StoredProposal, "title" | "blocks" | "co
   if (hit) throw new ProposalProblem(`This template still names ${hit}, the client it was written for. Open My templates, take ${hit} out of it, then start again.`);
 }
 
+/**
+ * What Merlin's own code adds to a new proposal, in the same save (never from a request: it is an argument of its own,
+ * apart from the ones a route or the connector fills). A stop leaves nothing, or the whole proposal.
+ */
+export interface CreateOwn {
+  /** One of the member's that stands in for a new one (this call's draft): looked up as the save runs, so two at once get one. */
+  already?: (s: State, memberId: string) => StoredProposal | null | undefined;
+  /**
+   * What is worked out once the company is known (its internal id, null when it isn't on Merlin), before the save. What
+   * comes back runs inside the save, on the new proposal, and may run again: it only builds, and throwing saves nothing.
+   */
+  make?: (companyId: string | null) => Promise<(s: State, p: StoredProposal) => void>;
+}
+
+/** The member's newest draft of this call that hasn't gone out: never one accepted, declined or set aside. `p3`: only the rebuilt ones. */
+export const callDraftIn = (s: State, memberId: string, call: { recorder: string; id: string }, p3 = false): StoredProposal | null =>
+  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && !p.sends.length && (p.p3 ? !p.p3.accepted && !p.p3.marks.hand && !p.p3.archivedAt : !p3)) ?? null;
+
 export async function createProposal(
   token: string | null,
   a: { templateId?: unknown; companyId?: unknown; companyName?: unknown; companySite?: string | null; title?: unknown; signer?: unknown; fields?: unknown; blocks?: unknown; notes?: unknown; signerOnCall?: unknown; source?: string; proofCases?: unknown; fromCall?: { recorder: string; id: string } },
   origin?: string,
   nowMs = Date.now(),
+  own: CreateOwn = {},
 ): Promise<ProposalRec> {
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
   const me0 = memberOf(seed, s0, token);
@@ -674,8 +693,11 @@ export async function createProposal(
   // A pick that is no longer there (a case removed or back in draft meanwhile) never stops the proposal: the closest ones fill it instead.
   const chosen = a.proofCases !== undefined ? await proofFromCases(me0.id, a.proofCases) : null;
   const proof = chosen && !("error" in chosen) && chosen.ids.length ? chosen : co ? await autoProof(me0.id, co.internal) : null;
+  const finish = own.make ? await own.make(co?.internal ?? null) : null;
   return T.mutate((s) => {
     const me = memberOf(seed, s, token);
+    const had = own.already?.(s, me.id);
+    if (had) return recOf(had, nowMs, origin);
     const list = (s.proposals ??= []);
     if (list.filter((p) => p.memberId === me.id).length >= LIMITS.proposals) throw new ProposalProblem(`You have ${LIMITS.proposals} proposals, which is the most. Delete an old draft first.`);
     const blocks = mineT ? blocksOfMine(mineT) : templateBlocks(templateId);
@@ -726,6 +748,7 @@ export async function createProposal(
     }
     syncUsed(s, me.id, p);
     list.push(p);
+    finish?.(s, p);
     return recOf(p, nowMs, origin);
   });
 }
@@ -768,7 +791,8 @@ export async function updateProposal(token: string | null, id: string, a: Propos
   }
 }
 
-export async function duplicateProposal(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<ProposalRec> {
+/** `finish`: Merlin's own last changes to the copy, in the same save. */
+export async function duplicateProposal(token: string | null, id: string, origin?: string, nowMs = Date.now(), finish?: (s: State, copy: StoredProposal) => void): Promise<ProposalRec> {
   const seed = await loadSeed();
   const now = new Date(nowMs).toISOString();
   return T.mutate((s) => {
@@ -781,6 +805,7 @@ export async function duplicateProposal(token: string | null, id: string, origin
     delete copy.fromCall;
     syncUsed(s, me.id, copy);
     s.proposals!.push(copy);
+    finish?.(s, copy);
     return recOf(copy, nowMs, origin);
   });
 }
@@ -1183,6 +1208,10 @@ function choiceAtSigning(x: StoredSend, raw: unknown): Choice | null {
   return c;
 }
 
+/** A signature sent again for what this link already signed: the link still in date and not withdrawn, its email confirmed, the same document. */
+const signedAgain = (x: StoredSend, hash: unknown, nowMs: number): boolean =>
+  !x.voided && !expiredAt(x.expiresAt, nowMs) && !!x.codeVerifiedAt && typeof hash === "string" && same(hash, x.hash) && x.signed?.hash === x.hash && hashDoc(x.doc) === x.hash;
+
 export async function signProposal(token: unknown, a: { name?: unknown; consent?: unknown; hash?: unknown; choice?: unknown; method?: unknown; png?: unknown }, who: Client, origin?: string, nowMs = Date.now()): Promise<SignerView> {
   const name = tidySignerName(a.name);
   const nameNo = signerNameProblem(name);
@@ -1194,11 +1223,13 @@ export async function signProposal(token: unknown, a: { name?: unknown; consent?
   const staged = drawn && sendId0 ? await stageClientSignature(sendId0, drawn) : null;
   if (drawn && !staged) throw new ProposalProblem("This link isn't valid.", 404);
   const now = new Date(nowMs).toISOString();
-  let out: { x: StoredSend; memberId: string; proposalId: string; view: SignerView; mail: boolean };
+  let out: { x: StoredSend; memberId: string; proposalId: string; view: SignerView; mail: boolean; again?: true };
   try {
     out = await T.mutate((s) => {
       const f = resolve(s, token);
       const st = signerStatus(f, nowMs);
+      // A second tap on the same link and the same document, once it is signed: the signed page, with what was recorded the first time.
+      if (f.x.signed && signedAgain(f.x, a.hash, nowMs)) return { x: structuredClone(f.x), memberId: f.p.memberId, proposalId: f.p.id, view: viewOf(f, nowMs, origin), mail: false, again: true as const };
       if (st !== "open") throw new ProposalProblem(notOpen(st), 409);
       needCode(f.x);
       // The document shown is the one signed: the hash the page showed must be this send's, and the content must still hash to it.
@@ -1219,6 +1250,11 @@ export async function signProposal(token: unknown, a: { name?: unknown; consent?
   } catch (e) {
     await dropStaged(staged);
     throw e;
+  }
+  // Nothing recorded, moved or emailed twice, and a second drawing never replaces the first.
+  if (out.again) {
+    await dropStaged(staged);
+    return withMemberImg(out.view, out.x.id);
   }
   if (staged) await commitClientSignature(out.x.id, staged);
   const seed = await loadSeed();

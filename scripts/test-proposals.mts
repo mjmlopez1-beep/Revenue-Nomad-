@@ -471,7 +471,10 @@ async function main() {
   check("the signed copy: the document, its hash matching the content, the signature", !!copy && copy.hash === v0.hash && copy.hashNow === copy.hash && copy.signed.name === "Dana Whitfield" && copy.signed.email === "dana@acmerobotics.example" && copy.signed.ip === who.ip && copy.signed.ua === who.ua && copy.signed.consentVersion === CONSENT_VERSION && /electronic/.test(copy.signed.consent) && copy.signed.hash === v0.hash);
   check("a tampered copy link opens nothing", (await S.signedCopy(copyOf(signedV.copyUrl!).replace(/.$/, (c) => (c === "A" ? "B" : "A")))) === null && (await S.signedCopy("s_nope.nope")) === null);
   check("frozen after signing: no change, no void, no delete", (await refused(S.updateProposal(PAT, p.id, { title: "Changed" }, BASE)))?.includes("signed") && (await refused(S.voidProposal(PAT, p.id, BASE)))?.includes("signed") && (await refused(S.deleteProposal(PAT, p.id)))?.includes("record"));
-  check("signing twice refused", (await refused(S.signProposal(tok, { name: "Dana Whitfield", consent: true, hash: v0.hash }, who, BASE)))?.includes("signed already"));
+  const mAgain = mails.length;
+  const again = await S.signProposal(tok, { name: "Dana Whitfield", consent: true, hash: v0.hash }, who, BASE);
+  check("a second tap on Sign shows the signed page: nothing recorded or emailed again", again.status === "signed" && again.signedAt === signedV.signedAt && mails.length === mAgain && (await S.getProposal(PAT, p.id, BASE)).rev === ps.rev && (await S.getProposal(PAT, p.id, BASE)).send!.events.length === ps.send!.events.length);
+  check("signing another version of it refused", (await refused(S.signProposal(tok, { name: "Dana Whitfield", consent: true, hash: "0".repeat(v0.hash.length) }, who, BASE)))?.includes("signed already"));
   const dup = await S.duplicateProposal(PAT, p.id, BASE);
   check("duplicate a signed one: a new draft, version 1", dup.status === "draft" && dup.version === 1 && dup.id !== p.id && dup.send === null);
   check("a tampered signing link refused", (await refused(S.signerView(tok.replace(/.$/, (c) => (c === "A" ? "B" : "A")), who, BASE)))?.includes("doesn't work") && (await refused(S.signerView("s_aaaaaaaaaaaa.zz.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", who, BASE)))?.includes("doesn't work"));

@@ -30,7 +30,7 @@ import { blockDef, fieldDefaults, guidanceFor, moneyOf, newBlockId, placeholders
 import { blocksOfMine, isMineId, templatesOf } from "./mine";
 import { templateChoices } from "./kit";
 import { bestTemplate, properCase, statedTerms } from "./startCall";
-import { ProposalProblem, buildGate, companyFor, createProposal, recOf, refuseOldClient, touch } from "./store";
+import { ProposalProblem, buildGate, callDraftIn, companyFor, createProposal, recOf, refuseOldClient, touch } from "./store";
 import { sourceNamesOf, titleOfMine } from "./mine";
 import { aiConfigured, aiModel, aiTestBase } from "./aiConfig";
 import { budgetOf, countProposalIn, newProposalGate } from "./aiUsage";
@@ -210,7 +210,7 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
   const fromCall = recorder && callId ? { recorder, id: callId } : undefined;
   // A second tap on the same call opens the draft already made from it (the call trigger's too).
   if (fromCall) {
-    const had = [...(s.proposals ?? [])].reverse().find((p) => p.memberId === me.id && p.fromCall?.recorder === recorder && p.fromCall.id === callId && !p.sends.length);
+    const had = callDraftIn(s, me.id, fromCall);
     if (had) return { proposal: recOf(had, nowMs, origin), opened: true, ai: { blocks: [], state: "none" }, prepared: true };
   }
   const kept = fromCall ? keptCall(me.id, fromCall.recorder, fromCall.id) : null;
@@ -301,6 +301,8 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
   // What is left to confirm, said to the member alone.
   if (feeToConfirm) notes.push({ key: "confirm.fee", text: "The call talked about the fee, in words Merlin can't read for sure. Type the fee you agreed.", at });
   if (termToConfirm) notes.push({ key: "confirm.term", text: "The call talked about the first term, in words Merlin can't read for sure. Type the term you agreed.", at });
+  // Another tap on this call may have made its draft meanwhile: looked up again as this one is saved, and that one opens.
+  let had = false as boolean;
   const proposal = await createProposal(
     token,
     {
@@ -318,14 +320,13 @@ export async function quickProposal(token: string | null, a: QuickArgs, origin?:
     },
     origin,
     nowMs,
+    {
+      ...(fromCall ? { already: (d, memberId) => { const p = callDraftIn(d, memberId, fromCall); had = !!p; return p; } } : {}),
+      // Where the fee came from, so nothing later replaces a fee the call or the member gave with Merlin's rate.
+      make: async () => (_d, p) => void (feeSrc && p.fields["pricing.monthlyFee"] && (p.sources["pricing.monthlyFee"] = feeSrc)),
+    },
   );
-  // Where the fee came from, so nothing later replaces a fee the call or the member gave with Merlin's rate.
-  if (feeSrc && proposal.fields["pricing.monthlyFee"])
-    await T.mutate((d) => {
-      const x = (d.proposals ?? []).find((y) => y.id === proposal.id && y.memberId === me.id);
-      if (x) x.sources["pricing.monthlyFee"] = feeSrc!;
-    });
-  if (feeSrc && proposal.fields["pricing.monthlyFee"]) proposal.sources = { ...proposal.sources, "pricing.monthlyFee": feeSrc };
+  if (had) return { proposal, opened: true, ai: { blocks: [], state: "none" }, prepared: true };
   if (pasted && prep) pastePrep.set(me.id, proposal.id, prep);
   // The pasted call, kept in memory until Merlin's brief reads it (then dropped). Never the state.
   if (pasted.length >= 40) pasteKept.set(me.id, proposal.id, pasted, nowMs);
@@ -634,11 +635,7 @@ export async function draftAgreement(token: string | null, id: string, origin?: 
     },
     origin,
     nowMs,
+    { make: async () => (_d, x) => void (p.brief && (x.brief = structuredClone(p.brief))) },
   );
-  if (p.brief)
-    await T.mutate((d) => {
-      const x = (d.proposals ?? []).find((y) => y.id === rec.id && y.memberId === me.id);
-      if (x) x.brief = structuredClone(p.brief);
-    });
   return { ...rec, ...(p.brief ? { brief: structuredClone(p.brief) } : {}) };
 }
