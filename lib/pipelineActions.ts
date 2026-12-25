@@ -21,7 +21,7 @@ import { ActionError, loadSeed, loadState, memberByToken, normName, tableInterna
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
-import { dropDeal } from "./moneyWins";
+import { dropDeal, tieDeal } from "./moneyWins";
 import { wonPay } from "./moneyStore";
 import { localDay } from "./localDay";
 import type { AskAnswer } from "./company/record";
@@ -1211,6 +1211,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (e.stage !== "won") throw new ActionError("Move it to Won first. Merlin also marks a deal won when the proposal is signed, or when you add your seat there.");
         const w = P.cleanWon(a, nowMs);
         if (!w.terms) throw new ActionError(w.error!);
+        // The member's own Money: what this deal was signed as, before the deal says something newer.
+        tieDeal(s, me.id, e, myDay());
         P.setWonTerms(e, w.terms, nowMs);
         return `Saved: ${P.monthWords(P.monthlyValue(w.terms))}.`;
       }

@@ -353,7 +353,11 @@ export function committedTo(client: MoneyClient, today: string): string | null {
       if (end && end >= today) last = last === null ? end : later(last, end);
       continue;
     }
-    for (const c of cyclesOf(t, plusMonths(from, -1), plusMonths(from, 60))) {
+    // No later cycle can be settled by today: past the locked time and the notice, one more term at most.
+    const said = monthOf(plusDays(today, Math.max(whole(t.notice, 0), whole(t.early, 0))));
+    const reach = stop ? monthOf(stop) : plusMonths(later(monthOf(t.until ?? today), said), Math.max(everyOf(t), t.then === "renews" ? renewsFor(t) : 1) + 1);
+    const far = plusMonths(from, 60);
+    for (const c of cyclesOf(t, plusMonths(from, -1), reach < far ? reach : far)) {
       if (!(c.sure > 0) || (cut && c.months[0] >= cut) || (stop && c.start >= stop)) continue;
       if (!stop && !settled(c, today)) continue;
       let end = paidTo(c, cut && c.months[c.months.length - 1] >= cut ? plusMonths(cut, -1) : c.months[c.months.length - 1]);
@@ -406,7 +410,8 @@ export interface MoneyRow {
   id: string;
   name: string;
   kind: "client" | "deal";
-  cells: { month: string; committed: number; forecast: number; once: number }[];
+  /** `signs`: what of a client's forecast waits for their signature. */
+  cells: { month: string; committed: number; forecast: number; once: number; signs?: number }[];
 }
 export interface MoneyView {
   /** Twelve months, this one first: a deal that moves to this month is always in the picture. */
@@ -456,7 +461,7 @@ export function moneyView(input: MoneyInput, today: string, count = 12, paid?: R
 
   for (const c of input.clients) {
     const cells = byClient.get(c.id)!;
-    rows.push({ id: c.id, name: c.name, kind: "client", cells: cells.map((x) => ({ month: x.month, committed: x.committed, forecast: x.stays + x.unsigned, once: x.once })) });
+    rows.push({ id: c.id, name: c.name, kind: "client", cells: cells.map((x) => ({ month: x.month, committed: x.committed, forecast: x.stays + x.unsigned, once: x.once, ...(x.unsigned ? { signs: x.unsigned } : {}) })) });
     for (const x of cells) {
       const t = total.get(x.month)!;
       t.committed += x.committed;
