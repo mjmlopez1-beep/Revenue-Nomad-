@@ -12,6 +12,7 @@
  * they can't reach an action, a count or a total; a page draws `x.value` with its Example label.
  */
 import { CHANNEL_WORDS, LINE, STAGE_WORDS, isOpen, shortDay, type PipelineRec, type PipelineView, type Stage } from "@/lib/pipeline";
+import { dealNext, factsOf, type NextKey } from "@/lib/dealNext";
 import { example, realOnly, type Example } from "../examples";
 import { planShow } from "@/lib/soon";
 import { localDay } from "@/lib/localDay";
@@ -37,7 +38,7 @@ export const COL_NONE: Record<ColKey, string> = {
   meeting: "From your calendar, or when you mark a meeting.",
   proposal: "A deal lands here when your contract or proposal goes out.",
   won: "When the client signs, or you mark it won.",
-  closed: "Nothing lost. Lost, Not now and Went quiet fold here.",
+  closed: "Lost, Not now and Went quiet fold here.",
 };
 /** The stage a card dropped on a column goes to (Lost for the folded column). */
 export const dropStage = (k: ColKey) => (k === "closed" ? "lost" : k);
@@ -64,20 +65,19 @@ export function dueWords(due: string | null, today: string): { text: string; hot
   return { text: `Due ${dayWords(due)}`, hot: false, late: 0 };
 }
 
-/** Who it went to, in the card's words: their first name as the member saw it, else "the CEO", else "them". */
-const whoOf = (r: PipelineRec) => (r.to.name ? first(r.to.name) : r.to.label && r.to.label !== "nobody yet" && r.to.label !== "them" ? r.to.label : "them");
-/** " with Sam", " with the CEO", or "" when nobody is known (never "Follow up with them"). */
-const withWho = (r: PipelineRec) => (whoOf(r) === "them" ? "" : ` with ${whoOf(r)}`);
-
 /**
  * The member's own calendar day (lib/localDay.ts), the one "today" for the pipeline's summary, every card, the
  * drawer and the filters. Never the server's UTC day: on Thu Dec 3 at 8pm in New York that is already Dec 4.
  */
 export const memberToday = (nowMs: number = Date.now(), tz?: string) => localDay(nowMs, tz);
 
-/** The deal's next move and when, as the card and the drawer say it. `late`: how many days late the card says it is (0 when not). */
-export function nextOf(r: PipelineRec, today: string): { title: string; due: string; hot: boolean; late: number } {
-  const n = nextOfRaw(r, today);
+/**
+ * The deal's next move and when, as the card and the drawer say it: the one step every page reads (lib/dealNext.ts), with its
+ * day. `late`: how many days late the card says it is (0 when not). `way`: the company's own way in, when the page has it.
+ */
+export function nextOf(r: PipelineRec, today: string, way: string | null = null): { title: string; due: string; hot: boolean; late: number } {
+  const step = dealNext(factsOf(r, { way, today }));
+  const n = { title: step.title, ...whenOf(r, step.key, today) };
   const d = dueWords(r.due, today);
   return { ...n, late: n.hot && n.due === d.text ? d.late : 0 };
 }
@@ -143,39 +143,18 @@ export function dueSummaryWords(c: { today: number; late: number }): string | nu
   return null;
 }
 
-/** Waiting on an intro: who was asked, and the day to nudge them. They wrote back: read it, today. */
-const asked = (x: NonNullable<PipelineRec["intro"]>, d: ReturnType<typeof dueWords>) =>
-  x.repliedAt ? { title: `Read what ${first(x.by)} wrote`, due: d.text, hot: d.hot } : { title: `Nudge ${first(x.by)}${x.askedAt ? `, asked ${shortDay(x.askedAt.slice(0, 10))}` : ""}`, due: d.text || "Waiting to hear back", hot: d.hot };
-
-function nextOfRaw(r: PipelineRec, today: string): { title: string; due: string; hot: boolean } {
+/** When the step is due, as the card says it. The step itself is lib/dealNext.ts's, never decided here. */
+function whenOf(r: PipelineRec, key: NextKey, today: string): { due: string; hot: boolean } {
   const d = dueWords(r.due, today);
-  switch (r.stage) {
-    case "reach":
-      if (r.intro?.status === "asked") return asked(r.intro, d);
-      return { title: r.route ? "Take the first step of your route" : r.name ? r.to.name ? `Write to ${first(r.to.name)}` : "Write a note" : "Open the company, then write a note", due: "Nothing sent yet", hot: false };
-    case "sent":
-      // Waiting on the person asked, never "Did they reply?" of the company. They made the intro: say so.
-      if (r.intro?.status === "asked") return asked(r.intro, d);
-      if (r.intro?.yes) return { title: `${first(r.intro.by)} said yes`, due: d.text, hot: d.hot };
-      return { title: r.ask ? "No reply seen. Did they reply?" : `Follow up${withWho(r)}`, due: d.text || "Waiting to hear back", hot: d.hot };
-    case "replied":
-      return { title: `Book a meeting${withWho(r)}`, due: d.text, hot: d.hot };
-    case "meeting":
-      if (!r.paper && paperSoon()) return { title: `Follow up${withWho(r)}`, due: d.text, hot: d.hot };
-      if (r.paper?.kind === "contract" || proposalsSoon()) return { title: r.paper ? "Send the contract" : "Send your contract", due: d.text, hot: d.hot };
-      return { title: r.paper ? "Send the proposal" : "Send a proposal", due: d.text, hot: d.hot };
-    case "proposal":
-      if (r.paper?.tone === "you") return { title: r.paper.kind === "contract" ? "Sign the contract: you are next" : "Countersign the proposal", due: "Due today", hot: true };
-      return { title: r.paper?.kind === "contract" ? "Check in on your contract" : "Check in on your proposal", due: d.text, hot: d.hot };
-    case "won":
-      return { title: r.seat ? "Your seat here is confirmed" : r.won ? "Add it as your seat" : "Add the terms and your seat", due: r.won?.start ? `Starts ${monthShort(r.won.start)}` : "", hot: false };
-    case "lost":
-      return { title: "Closed. Reopen it any time", due: "", hot: false };
-    case "notnow":
-      return { title: "Not now. Reopen it any time", due: "", hot: false };
-    default:
-      return { title: "No reply after your follow-ups", due: "", hot: false };
-  }
+  if (key === "first") return { due: "Nothing sent yet", hot: false };
+  // The client signed and the member is next: due today at Proposal. A deal that stands earlier keeps its own day, so a late one never looks fresh.
+  if (r.stage === "proposal" && r.paper?.tone === "you") return { due: "Due today", hot: true };
+  // The step already says the day of a call ahead.
+  if (key === "call") return { due: d.text === "Due today" ? d.text : "", hot: d.hot };
+  if (key === "seat" || key === "client") return { due: r.won?.start ? `Starts ${monthShort(r.won.start)}` : "", hot: false };
+  if (key === "closed") return { due: "", hot: false };
+  // Out, or an intro asked for, with no day set: waiting on them.
+  return { due: d.text || (key === "nudge" || key === "ask" || (key === "follow" && r.stage === "sent") ? "Waiting to hear back" : ""), hot: d.hot };
 }
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthShort = (ym: string) => (/^\d{4}-\d{2}/.test(ym) ? `${MONTHS[Number(ym.slice(5, 7)) - 1]} ${ym.slice(0, 4)}` : ym);
@@ -320,7 +299,7 @@ export const EXAMPLE_CARDS: readonly Example<ExampleCard>[] = [
     how: "From your note, on the day you send it",
     paper: null,
     log: [
-      { d: "Day 4", t: "Follow-up 1 due. Merlin nudges you" },
+      { d: "Day 4", t: "Merlin nudges you when follow-up 1 is due" },
       { d: "Day 1", t: "Note sent by email" },
     ],
   }),
@@ -361,7 +340,7 @@ export const ADD_DEAL_SAY = {
   none: "Type the company first. A name or a website works.",
   locked: "That company is on Merlin and still locked for you. Open it above, then add the deal.",
   value: "Fix the value above, then add the deal.",
-  fresh: "New to Merlin. It is added with the deal.",
+  fresh: "This company is new to Merlin.",
 } as const;
 
 const foldDealCo = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");

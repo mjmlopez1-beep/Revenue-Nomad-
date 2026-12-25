@@ -927,7 +927,7 @@ async function main() {
   const dc10 = await G.disconnectGranola(JORDAN);
   await flush();
   check("Disconnect: the refresh and access tokens revoked at Granola (RFC 7009)", oa.revoked.slice(rv0).includes(ra) && oa.revoked.slice(rv0).includes(rr), oa.revoked.length - rv0);
-  check("and deleted here; the status offers Connect Granola again", !sealedOf("mem_jordan") && !dc10.status.connected && dc10.status.oauth === true && /ended its access at Granola/.test(dc10.message), dc10);
+  check("and deleted here; the status offers Connect Granola again", !sealedOf("mem_jordan") && !dc10.status.connected && dc10.status.oauth === true && /no longer has access to your Granola/.test(dc10.message), dc10);
   check("disconnected: the calls ask to connect first, and nothing goes to Granola", (await problem(G.granolaCalls(JORDAN, { recent: "1" })))?.code === "not_connected");
 
   console.log("\nConnect Granola: a refused refresh, a rejected client");

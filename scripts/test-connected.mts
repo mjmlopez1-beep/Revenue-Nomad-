@@ -103,7 +103,8 @@ async function inProcess() {
   console.log("\nOne status and one next step at every stage (rules 1, 3)");
   const e0 = await deal(CO);
   for (const stage of WALK) {
-    await act({ type: "pipeline.move", id: e0.id, stage });
+    // `from`: the stage the page showed, as every page sends it. Without it a deal is never taken off Won.
+    await act({ type: "pipeline.move", id: e0.id, stage, from: (await deal(CO)).stage });
     const d = await deal(CO);
     const r = await rec(CO);
     const word = P.STAGE_WORDS[stage];
@@ -115,7 +116,7 @@ async function inProcess() {
     const warm = (await W.warmView(tok)) as { rows: { id: string; warm?: unknown; src: string | null }[] };
     if (stage === "won") check("Won: gone from Warm Paths", !warm.rows.some((x) => x.id === id(CO) && x.src !== "direct"), warm.rows.find((x) => x.id === id(CO)));
   }
-  await act({ type: "pipeline.move", id: e0.id, stage: "reach" });
+  await act({ type: "pipeline.move", id: e0.id, stage: "reach", from: (await deal(CO)).stage });
 
   console.log("\nOne way in (rule 2)");
   const all = [...PICKABLE, ...DEALS].map(([c]) => pub(c as string));
@@ -146,7 +147,7 @@ async function inProcess() {
   r = await act({ type: "pipeline.sent", companyId: id(ASKED), channel: "intro", intro: true, to: { name: "Dana Whitmade" }, from: "network", mark: true });
   let a = await deal(ASKED);
   check("an intro ask that went: Sent, with who was asked, when, and a day to nudge; nobody at the company written to", a.stage === "sent" && !a.to.name && a.intro?.status === "asked" && firstOf(a.intro.by) === "Dana" && !!a.intro.askedAt && a.due === P.addBusinessDays(Date.now(), 3) && DS.dealWord(a) === "Asked Dana", a);
-  check("...said plainly", /^Moved to Sent\. You asked Dana, and Merlin reminds you on /.test(r.message), r.message);
+  check("...said plainly", /^Merlin reminds you about Dana on /.test(r.message), r.message);
   check("...the record says the same: Asked Dana today, Nudge Dana", (await rec(ASKED)).status.line === "Asked Dana today" && DS.stepWords(await rec(ASKED), a) === "Nudge Dana" && (await rec(ASKED)).nextStep.label === "Nudge Dana", await rec(ASKED));
   const listed = (await view()).intros.find((i) => i.entry === a.id && i.status === "asked");
   check("...listed in Intros with its nudge day", listed?.nudge === a.due && listed?.company === id(ASKED), listed);
@@ -414,7 +415,10 @@ async function inBrowser() {
       const cid = deal.company;
       const WORD: Partial<Record<Stage, string>> = { reach: "In your targets", sent: "Sent", replied: "Replied", meeting: "Meeting", proposal: "Proposal", won: "Won" };
       const STEP: Partial<Record<Stage, string>> = { reach: "Write to Lena", sent: "Follow up", replied: "Write back", meeting: "Follow up", proposal: "Follow up", won: "Open the deal" };
-      const toStage = async (s: Stage) => void ((await at(CO)).stage !== s && (await api({ type: "pipeline.move", id: deal.id, stage: s })));
+      const toStage = async (s: Stage) => {
+        const from = (await at(CO)).stage;
+        if (from !== s) await api({ type: "pipeline.move", id: deal.id, stage: s, from });
+      };
       for (const s of (ph ? ["sent", "won"] : ["reach", "sent", "replied", "meeting", "proposal", "won"]) as Stage[]) {
         await toStage(s);
         await go(`/?c=${cid}`);

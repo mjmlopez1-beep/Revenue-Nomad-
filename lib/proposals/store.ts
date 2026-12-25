@@ -48,6 +48,7 @@ import { dataUrl, pngFromDataUrl, savedSignatureOf, sha as shaOf, signatureInput
 import { properCase } from "./startCall";
 import { autoProof, proofFromCases } from "../evidenceWire";
 import { forgetProposalIn, markUsedIn } from "../evidence";
+import { docAsPrinted } from "../evidence/printed";
 import { hasProofBlock } from "./proof";
 import { proposals2On } from "./flag";
 import { prefOn, type CloseAlertKind } from "../close/types";
@@ -1034,13 +1035,19 @@ function viewOf(f: Found, nowMs: number, origin?: string): SignerView {
     awaitingMember: awaitingMember(x),
   };
 }
-/** The member's side of a send for a page: a drawn signature's image is added by withMemberImg (it is a file). */
+/** The member's side of a send for a page: a drawn signature's image is added by asSeen (it is a file). */
 const memberOut = (x: StoredSend): SignerView["member"] =>
   x.member ? { name: x.member.name, title: x.member.title, at: x.member.at, how: x.member.how, kind: x.member.kind, typed: x.member.typed ?? null, img: null } : null;
-/** A view with the member's drawn signature as an image, and the client's when they drew theirs. */
-async function withMemberImg<V extends { member: SignerView["member"]; signedImg?: string | null }>(v: V, sendId: string | null | undefined): Promise<V> {
+/** A send's document as it may be read now: nobody who took their name off since. What is stored, and its hash, stay as sent. */
+async function docNow(sendId: string, doc: FrozenDoc): Promise<FrozenDoc> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const f = findSend(s, sendId);
+  return f ? docAsPrinted(seed, s, f.p.memberId, doc, { companyId: f.p.companyId, name: f.p.companyName }) : doc;
+}
+/** A view as it leaves for its reader: its document as it may be read now, the member's drawn signature as an image, and the client's when they drew theirs. */
+async function asSeen<V extends { doc: FrozenDoc; member: SignerView["member"]; signedImg?: string | null }>(v: V, sendId: string | null | undefined): Promise<V> {
   if (!sendId) return v;
-  let out = v;
+  let out: V = { ...v, doc: await docNow(sendId, v.doc) };
   if (v.member && v.member.kind === "drawn") {
     const png = await readSendSignature(sendId).catch(() => null);
     if (png) out = { ...out, member: { ...v.member, img: dataUrl(png) } };
@@ -1075,7 +1082,7 @@ export async function ownLink(token: unknown, memberToken: string | null | undef
 
 /** The signing page: the document as sent, read-only. The first open goes on the audit trail. */
 export async function signerView(token: unknown, who: Client, origin?: string, nowMs = Date.now()): Promise<SignerView> {
-  return withMemberImg(await signerViewOf(token, who, origin, nowMs), sendIdOf(token));
+  return asSeen(await signerViewOf(token, who, origin, nowMs), sendIdOf(token));
 }
 async function signerViewOf(token: unknown, who: Client, origin?: string, nowMs = Date.now()): Promise<SignerView> {
   const s = await loadState();
@@ -1151,7 +1158,7 @@ export async function verifyCode(token: unknown, raw: unknown, who: Client, orig
   });
   // A wrong try is kept (it counts), and then told.
   if ("error" in r) throw new ProposalProblem(r.error!, 401);
-  return withMemberImg(r.view!, sendIdOf(token));
+  return asSeen(r.view!, sendIdOf(token));
 }
 
 /** A signer's name as typed: any real name, one word or more (lib/signerName.ts has the rule and the words when one is refused). */
@@ -1164,7 +1171,7 @@ const PICK_FIRST = "Pick one of the options first.";
  * audit trail: the choice signed is, with the signature.
  */
 export async function chooseOption(token: unknown, raw: unknown, origin?: string, nowMs = Date.now()): Promise<SignerView> {
-  return withMemberImg(await chooseOf(token, raw, origin, nowMs), sendIdOf(token));
+  return asSeen(await chooseOf(token, raw, origin, nowMs), sendIdOf(token));
 }
 async function chooseOf(token: unknown, raw: unknown, origin?: string, nowMs = Date.now()): Promise<SignerView> {
   return T.mutate((s) => {
@@ -1237,11 +1244,11 @@ export async function signProposal(token: unknown, a: { name?: unknown; consent?
     if (m?.email && out.mail) await sendEmail(m.email, toMember.subject, toMember.text, toMember.html);
     await sendEmail(out.x.signer.email, toClient.subject, toClient.text, toClient.html, m?.email ? { replyTo: m.email } : {});
     await callHook(() => proposalHooks.onSigned({ ...signedFacts, state: "client_signed" }));
-    return withMemberImg(out.view, out.x.id);
+    return asSeen(out.view, out.x.id);
   }
   const view = await completeSigned(out.x.id, m, origin, out.view);
   await callHook(() => proposalHooks.onSigned({ ...signedFacts, state: "fully_signed" }));
-  return withMemberImg(view, out.x.id);
+  return asSeen(view, out.x.id);
 }
 
 /**
@@ -1392,7 +1399,7 @@ export function ensureSeal(sendId: string, origin?: string): Promise<{ seal: imp
     const [{ buildProposalPdf }, { sealRec }] = await Promise.all([import("./pdf"), import("../seal")]);
     const memberPng = f.x.member?.kind === "drawn" ? await readSendSignature(sendId) : null;
     const clientPng = f.x.signed.method === "drawn" ? await readClientSignature(sendId) : null;
-    const fin = await buildProposalPdf({ send: f.x, sender, consentVersion: f.x.signed.consentVersion, checkUrl: checkLink(origin), memberPng, clientPng });
+    const fin = await buildProposalPdf({ send: { ...f.x, doc: await docNow(sendId, f.x.doc) }, sender, consentVersion: f.x.signed.consentVersion, checkUrl: checkLink(origin), memberPng, clientPng });
     await saveSealedPdf(sendId, fin.bytes);
     const rec = sealRec(fin, fullySignedAt(f.x) ?? f.x.signed.at);
     const kept = await T.mutate((st) => {
@@ -1590,7 +1597,7 @@ export async function handOff(token: unknown, a: { signer?: unknown; note?: unkn
   await callHook(() =>
     proposalHooks.onHandOff({ fromSendId: f0.x.id, toSendId: newId, proposalId: out.proposalId, memberId: out.memberId, from: out.from, to: { name: signer.name, email: signer.email, ...(signer.title ? { title: signer.title } : {}) }, title: out.y.doc.title, at: now }),
   );
-  return withMemberImg(out.view, f0.x.id);
+  return asSeen(out.view, f0.x.id);
 }
 
 export async function declineProposal(token: unknown, a: { reason?: unknown }, who: Client, origin?: string, nowMs = Date.now()): Promise<SignerView> {
@@ -1612,7 +1619,7 @@ export async function declineProposal(token: unknown, a: { reason?: unknown }, w
     const mail = declinedEmail({ member: m.name, signer: out.signer, title: out.title, reason, app: `${base(origin)}/?p=proposals` });
     await sendEmail(m.email, mail.subject, mail.text, mail.html);
   }
-  return withMemberImg(out.view, sendIdOf(token));
+  return asSeen(out.view, sendIdOf(token));
 }
 
 /** The signed copy, from its own link: the document, the signature, the audit trail and the sealed PDF (Close). Null: no such signed copy. */
@@ -1624,7 +1631,7 @@ export async function signedCopy(raw: unknown, origin?: string): Promise<SignedC
   // A Close send whose PDF didn't get made at signing: made now.
   if (f.x.close && !f.x.seal && fullySigned(f.x) && (await ensureSeal(f.x.id, origin))) f = findSend(await loadState(), id)!;
   const x = f.x;
-  return withMemberImg({
+  return asSeen({
     doc: structuredClone(x.doc),
     hash: x.hash,
     hashNow: hashDoc(x.doc),

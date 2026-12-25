@@ -380,7 +380,7 @@ async function main() {
   {
     mails.length = 0;
     const r = await act("mem_ana", { type: "peer.team", companyId: ACME, memberId: pub("mem_cara") });
-    check("asked", /^Asked Cara to team up/.test(r.message), r.message);
+    check("asked", /^You asked Cara to team up/.test(r.message), r.message);
     const cara = await view("mem_cara");
     const t1 = cara.teams[0];
     teamId = t1.id;
@@ -478,7 +478,7 @@ async function main() {
     // Before the block: a team ask from each side, and a post.
     await act("mem_finn", { type: "unlock", entity: "company", id: ACME, field: "identity" }).catch(() => null);
     const ask = await act("mem_finn", { type: "peer.team", companyId: pub("c_cedar"), memberId: pub("mem_cara") }).catch((e: Error) => ({ message: e.message }));
-    check("before: Finn asks Cara to team up, and she sees it", /^Asked Cara/.test(ask.message) && (await told()).teams === 2, [ask.message, await told()]);
+    check("before: Finn asks Cara to team up, and she sees it", /^You asked Cara/.test(ask.message) && (await told()).teams === 2, [ask.message, await told()]);
     await act("mem_cara", { type: "peer.circleRead" });
     await settle();
     await act("mem_finn", { type: "peer.circlePost", text: "Words from Finn" });

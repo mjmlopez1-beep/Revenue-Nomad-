@@ -47,7 +47,7 @@ export const keepCta = (plan: PlanView) => keepWords(keepOf(plan));
 /** Back from checkout: the plan just bought, by name ("Thanks. Close is yours."). */
 export const paidThanks = (plan: PlanView | undefined) => {
   const name = paidName(plan?.paidTier ?? (plan?.name === "pro" ? plan.tier : null));
-  return plan?.firstChargeAt || plan?.proStartsAt ? `Thanks. ${name} is yours. Nothing is charged until your trial ends.` : `Thanks. ${name} is yours.`;
+  return plan?.firstChargeAt || plan?.proStartsAt ? `${name} is yours. Nothing is charged until your trial ends.` : `${name} is yours.`;
 };
 /** "keep Close" or "choose Pro", in a sentence. */
 export const keepSay = (plan: PlanView) => keepVerb(keepOf(plan));
@@ -222,7 +222,7 @@ function FreeTable() {
 
 /**
  * Once, on Home, right after the plan became Pro (PlanView.proWelcome). A short card (owner, Dec 15,
- * 2026: the long list was "hideous"): the plan's tab, "You're on Pro. Everything here is yours.", one
+ * 2026: the long list was "hideous"): the plan's tab, "You're on Pro. Every part of Merlin is open to you.", one
  * line and Got it; what opened up, in the plans' own words, sits behind "What Pro opens". "Got it" puts it away for good (the noticeSeen
  * action, kept with the plan's notices like the trial-ended card). The plans sheet keeps its own.
  */
@@ -258,7 +258,7 @@ export function ProWelcome({ plan, onSeen, find }: { plan: PlanView; onSeen: () 
           )}
         </h2>
         <p className="bl-hello-story">
-          {plan.proStartsAt ? `${name} starts when your trial ends. Nothing to do.` : "Every company, seat, rate and person is open to you."}
+          {plan.proStartsAt ? `${name} starts when your trial ends.` : "Every company, seat, rate and person is open to you."}
         </p>
         <div className="bl-hello-acts">
           {find ? (
@@ -625,7 +625,7 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
             ? plan.proStartsAt
               ? `You're on ${planName(plan)}. It starts with its first charge on ${day(plan.proStartsAt)}, when your trial ends.`
               : plan.tier === "close" || closeHidden()
-                ? `You're on ${planName(plan)}. Everything here is yours.`
+                ? `You're on ${planName(plan)}. Every part of Merlin is open to you.`
                 : `You're on Pro. Ultra adds proposals drafted from your call, sent and signed${plan.closeUntil ? `, and it's yours until ${day(plan.closeUntil)}` : ""}.`
             : leadFor(plan, a)}
         </p>
@@ -1220,7 +1220,7 @@ export function useStripeReturn(plan: PlanView | undefined, refresh: () => Promi
     const top = q.get("topup") === "1";
     if (!paid && !top) return;
     const bought = q.get("plan");
-    toast(paid ? paidThanks(plan && (bought === "close" || bought === "pro") ? { ...plan, paidTier: bought } : plan) : "Thanks. Your credits are on the way.");
+    toast(paid ? paidThanks(plan && (bought === "close" || bought === "pro") ? { ...plan, paidTier: bought } : plan) : "Your credits are on the way.");
     void refresh();
     try {
       const u = new URL(window.location.href);
@@ -1318,7 +1318,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
     <>
       {askWhy && (
         <section className="tp-card bl-manage" aria-label="Why are you leaving?" data-leaving>
-          <LeavingAsk picked={why} onPick={(r) => void tell(r)} line="Optional. Your plan is cancelled either way." said={whySaid} busy={whyBusy} />
+          <LeavingAsk picked={why} onPick={(r) => void tell(r)} line="You can skip this. Your plan is cancelled either way." said={whySaid} busy={whyBusy} />
         </section>
       )}
       {ai && aiLeftShown(plan) && <AiUsageCard ai={plan.ai} />}

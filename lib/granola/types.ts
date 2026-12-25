@@ -168,7 +168,7 @@ export const GRANOLA_WORDS = {
   revoked: "Granola stopped accepting your key. It may have been revoked. Make a new key in Granola and connect it again in Integrations.",
   signInRevoked: "Granola stopped letting Merlin read your calls. Its access may have been removed in Granola. Connect Granola again in Settings, Connections.",
   noSignIn: "Connecting with Granola isn't available right now. Paste a Granola API key instead, or try again later.",
-  denied: "Nothing was connected. You said no at Granola. Connect whenever you like.",
+  denied: "You said no in Granola, so nothing was connected. Connect whenever you like.",
   failed: "Merlin couldn't connect Granola, so nothing was saved. Try again in a moment.",
   pending: "Granola is still writing this call's transcript. Try again in a few minutes, or paste your notes instead.",
   scope: "Granola didn't let this key read your notes. Make a key with Personal notes ticked, then connect it again.",

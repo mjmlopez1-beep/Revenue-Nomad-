@@ -235,7 +235,7 @@ async function main() {
   const wrongField = await tryIt(() => n.connect(HANA, "slack", HOOK));
   check("a non-Slack URL in the Slack field is refused before anything is sent", !wrongField.ok && outbox.length === 0, wrongField);
   const con = await tryIt(() => n.connect(HANA, "slack", SLACK));
-  check("a good Slack URL connects", con.ok && /Connected/.test(con.v.message), con);
+  check("a good Slack URL connects", con.ok && /Merlin sent a test message to Slack/.test(con.v.message), con);
   const welcome = to(SLACK)[0];
   check("connecting sends one test message first", to(SLACK).length === 1, to(SLACK).length);
   const blocks = (welcome?.body.blocks ?? []) as { type: string; elements?: { type: string; url?: string; text?: { text: string } }[] }[];
@@ -507,7 +507,7 @@ async function main() {
   console.log("\nRemoving");
   clear();
   const rm = await n.removeDest(HANA, "slack");
-  check("Remove forgets the Slack URL", rm.view.slack === null && /Removed/.test(rm.message), rm);
+  check("Remove forgets the Slack URL", rm.view.slack === null && /won't post to your Slack any more/.test(rm.message), rm);
   await n.removeDest(HANA, "webhook");
   skew += 16 * MIN;
   await act(SAL, { type: "message.send", conversationId: hanaConv, text: "Bye for now." });
@@ -659,7 +659,7 @@ async function main() {
   clear();
   skew += 16 * MIN;
   const sentT = await n.sendTest(HANA, "slack");
-  check("Send a test works on it", /Sent/.test(sentT.message) && to(APP_HOOK).length === 1);
+  check("Send a test works on it", /Check Slack for the test message/.test(sentT.message) && to(APP_HOOK).length === 1);
   const rmA = await n.removeDest(HANA, "slack");
   check("Remove forgets it and mentions Merlin Alerts in Slack's apps", rmA.view.slack === null && /Merlin Alerts/.test(rmA.message), rmA.message);
   check("and the URL is gone from the state", !JSON.stringify(await t.loadState()).includes(APP_HOOK));

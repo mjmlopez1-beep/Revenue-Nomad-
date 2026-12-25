@@ -192,13 +192,13 @@ export async function save(token: string | null, raw: Record<string, unknown>, n
       Object.assign(had, { draft: version, name: name || had.name, ...cw, updatedAt: at, ...(raw.notifyOnFail === undefined ? {} : { notifyOnFail: raw.notifyOnFail !== false }) });
       if (mode) had.mode = mode;
       else delete had.mode;
-      return { id: had.id, message: had.live ? "Saved. Changes not live yet: Make live when you're ready." : "Saved as a draft. Make it live to turn it on." };
+      return { id: had.id, message: had.live ? "Your changes are saved. Tap Make live when you're ready." : "Saved as a draft. Make it live to turn it on." };
     }
     if (cur) {
       // Today's workflow, saved as a graph for the first time: it keeps its id, switch and live version.
       const g = { ...cur.g, draft: version, name: name || cur.g.name, ...cw, ...(mode ? { mode } : {}), updatedAt: at };
       w.graphs.push(g);
-      return { id: g.id, message: "Saved. Changes not live yet: Make live when you're ready." };
+      return { id: g.id, message: "Your changes are saved. Tap Make live when you're ready." };
     }
     // Two workflows never share a name (UX-8): a second one from the same template is numbered.
     const taken = new Set(graphsOf(w).map((x) => x.g.name.toLowerCase()));
@@ -240,7 +240,7 @@ export async function start(token: string | null, raw: Record<string, unknown>, 
   const cur = ownGraph((await loadState()).workflows?.[m.id], id).g;
   if (cur.draft) await makeLive(token, id, nowMs);
   await setOn(token, id, true);
-  return { id, message: `${cur.name} is on. Merlin watches for it now.` };
+  return { id, message: `${cur.name} is on.` };
 }
 
 /** Make live: the draft runs from now on. Runs in flight finish on the version they started with. */
@@ -262,7 +262,7 @@ export async function makeLive(token: string | null, id: unknown, nowMs = Date.n
     x.draft = null;
     x.updatedAt = at;
     if (G.triggerOf(x.live)?.type === "trig.webhook" && !x.hook) x.hook = randomBytes(18).toString("base64url");
-    return { id: x.id, message: x.on ? "Live. New runs use it now." : "Live. Turn it on to start." };
+    return { id: x.id, message: x.on ? "New runs will use your changes." : "Turn on this workflow to start it." };
   });
 }
 
@@ -297,7 +297,7 @@ export async function setNodeOn(token: string | null, id: unknown, node: unknown
   const { g } = ownGraph(s.workflows?.[m.id], id);
   const nid = String(node ?? "");
   if (![g.live, g.draft].some((v) => v?.nodes.some((n) => n.id === nid))) throw new V2Problem("That step isn't in this workflow anymore.");
-  if ([g.live, g.draft].some((v) => v && G.triggerOf(v)?.id === nid)) throw new V2Problem("The trigger stays on. Turn the workflow off instead.");
+  if ([g.live, g.draft].some((v) => v && G.triggerOf(v)?.id === nid)) throw new V2Problem("You can't remove the trigger. Turn the workflow off instead.");
   return T.mutate((d) => {
     const w = wfIn(d, m.id);
     w.graphs ??= [];
@@ -339,7 +339,7 @@ export async function remove(token: string | null, id: unknown) {
     w.graphs = (w.graphs ?? []).filter((x) => x.id !== g.id);
     w.flows = w.flows.filter((x) => x.id !== g.id);
     w.reminders = w.reminders.filter((r) => r.wf !== g.id);
-    return { message: "Removed. Its runs stay in the log for 90 days, and what it spent stays in your credit history." };
+    return { message: "The workflow is gone. Its runs stay in the log for 90 days, and what it spent stays in your credit history." };
   });
 }
 

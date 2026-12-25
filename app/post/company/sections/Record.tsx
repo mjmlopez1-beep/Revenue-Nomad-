@@ -249,7 +249,7 @@ export function FunctionsSection({ i, title }: { i: CoInfo; title?: string }) {
           </span>
         ))}
         {hiringFns.map((fn) => (
-          <span key={fn} className="chip tp-fn tp-fn-hiring" title={`An open ${fn} role. Nobody is on file in a ${fn} seat yet.`}>
+          <span key={fn} className="chip tp-fn tp-fn-hiring" title={`They have an open ${fn} role.`}>
             {fn}
             <span className="tp-fn-tag"> · hiring now</span>
           </span>

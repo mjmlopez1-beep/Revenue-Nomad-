@@ -51,6 +51,8 @@ const POOR = "tok-empty-paul-01";
 const TRIAL = "tok-empty-marc-01";
 const FULL = "tok-empty-full-01";
 const PRO = "tok-empty-rene-01";
+const UNDO = "tok-empty-una-001";
+const UNDO2 = "tok-empty-ugo-001";
 
 async function main() {
   const { COMPANY_FACTS, COMPANY_PRICE, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, EMPTY_OPENS_DAILY, EMPTY_OPENS_USED, HIDDEN_COMPANY } = await import("../lib/tableFields");
@@ -91,7 +93,7 @@ async function main() {
   const member = (id: string, name: string, token: string) => ({ id, name, email: `${id}@example.com`, title: "Fractional CMO", token });
   const seed = {
     builtAt: ago(60),
-    members: [member("m_vera", "Vera Tran", FREE), member("m_fran", "Fran Freeplan", FREE2), member("m_paul", "Paul Poorly", POOR), member("m_marc", "Marcus Bell", TRIAL), member("m_full", "Fay Fullday", FULL), member("m_rene", "Renee Oduya", PRO)],
+    members: [member("m_vera", "Vera Tran", FREE), member("m_fran", "Fran Freeplan", FREE2), member("m_paul", "Paul Poorly", POOR), member("m_marc", "Marcus Bell", TRIAL), member("m_full", "Fay Fullday", FULL), member("m_rene", "Renee Oduya", PRO), member("m_una", "Una Backstep", UNDO), member("m_ugo", "Ugo Backstep", UNDO2)],
     companies,
     engagements: [
       { id: "e_seat00001", companyId: "c_seat00001", verified: false, fields: { source: "Member success story", operator: "Quinn Past", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: "2026-02", status: "Ended", end: "2026-06" } },
@@ -136,7 +138,7 @@ async function main() {
       },
       billing: {
         members: {
-          m_vera: isFree, m_fran: isFree, m_paul: isFree,
+          m_vera: isFree, m_fran: isFree, m_paul: isFree, m_una: isFree, m_ugo: isFree,
           m_marc: { trialStartedAt: ago(3), trialEndsAt: ago(-11) }, m_full: { trialStartedAt: ago(3), trialEndsAt: ago(-11) },
           m_rene: { proUntil: new Date(NOW + 20 * DAY).toISOString(), interval: "month", paidSince: ago(40), subscriptionId: "sub_rene" },
         },
@@ -267,7 +269,7 @@ async function main() {
   eq("asked for with their website and LinkedIn page: still 0", [q2!.cost, q2!.stop], [0, null]);
   const run2 = await act(FREE, { type: "unlockMany", items: whole });
   eq("  and run so", [run2.ok, room(await view(FREE))], [true, b1]);
-  // 40 a member a day (UTC), and no more: one account can never walk off with every empty company's name.
+  // 40 a member a day (UTC), and no more.
   const lots = Array.from({ length: 130 }, (_, k) => bare(20 + k));
   const wrote = async (id: string) => { const s = await T.loadState(); return JSON.stringify([s.ledger.length, Object.entries(s.unlocks).filter(([, who]) => who.includes(id)).length]); };
   const emptyLines = async (id: string) => (await lines(id)).filter((l) => l.why === "empty").length;
@@ -303,6 +305,20 @@ async function main() {
     await T.tableInternals.mutate((s) => void (s.ledger = s.ledger.map((l) => (l.memberId === id && l.why === "empty" ? { ...l, at: ago(1) } : l))));
     const next = await act(token, unlock(lots[70], { free: true }));
     eq("  the next day it opens again, and yesterday's stay open", [next.ok, lots.filter((x) => !coOf(after, x).hidden).length, !coOf(await view(token), lots[0]).hidden], [true, 39, true]);
+  }
+  // One priced company and 39 empty ones in one go, then Undo: the priced one locks again, the 39 stay open and stay counted.
+  for (const [label, token, id, byId] of [["Undo", UNDO, "m_una", true], ["Undo from an older page, by its time alone", UNDO2, "m_ugo", false]] as const) {
+    const start = room(await view(token));
+    const r = await act(token, { type: "unlockMany", items: items("c_seat00001", ...lots.slice(0, 39)) });
+    const got = r.ok ? r.r : null;
+    const paid = room(await view(token));
+    const back = await act(token, { type: "undoUnlock", at: got?.undo, ...(byId ? { undoId: got?.undoId } : {}) });
+    const v = await view(token);
+    eq(`${label}: the 3 credits are back and the priced company is locked`, [r.ok, start.credits - paid.credits, back.ok, room(v), coOf(v, "c_seat00001").hidden], [true, COMPANY_PRICE, true, start, true]);
+    eq("  the 39 empty ones stay open, and stay counted for the day", [lots.filter((x) => !coOf(v, x).hidden).length, await emptyLines(id)], [39, 39]);
+    const fortieth = await act(token, unlock(lots[50], { free: true }));
+    const more = await act(token, unlock(lots[51], { free: true }));
+    check("  the next one is the 40th and opens, the one after is refused", fortieth.ok && !more.ok && more.error === EMPTY_OPENS_USED && (await emptyLines(id)) === 40, [said(fortieth), said(more)]);
   }
   const overTrial = await Q.quoteUnlock(FULL, items("c_seat00001", bare(10)));
   check("the trial with today's opens used: a company with something on it still stops a run, in the same words as before", overTrial!.fits === 0 && overTrial!.stop === TRIAL_OPENS_USED, overTrial);

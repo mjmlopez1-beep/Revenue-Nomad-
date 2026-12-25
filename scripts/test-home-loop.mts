@@ -408,7 +408,7 @@ async function inProcess() {
   check("whatever order the steps were done in, a target turns Home to the loop", HP.pathLeads({ next: "start" }) && !HP.pathLeads({ next: "start", target: true }) && !HP.pathLeads({ next: "slack" }));
   const jr = J.journeySteps({ started: { note: false, network: false, pipeline: true } } as never, new Set(), { targets: 1 });
   check("and the next step is that company: write to them, before Slack or invites", jr.next?.key === "draft" && jr.steps.find((x) => x.key === "slack")!.done === false && J.journeySteps({ started: { note: false, network: false } } as never).next?.key === "slack", jr.next);
-  check("each other day has its own true sentence", D.dayHead({ ...l0, picks: [] }) === "No new companies today. Your targets are next." && D.dayHead({ ...e0, follow: l0.follow }) === "Your follow-ups come first today." && D.dayHead({ ...e0, ready: false }) === "Tell Merlin your function to see who to target." && D.dayHead({ ...e0, pipeline: l0.pipeline }) === "Your pipeline is up to date today.");
+  check("each other day has its own true sentence", D.dayHead({ ...l0, picks: [] }) === "No new companies today." && D.dayHead({ ...e0, follow: l0.follow }) === "Your follow-ups come first today." && D.dayHead({ ...e0, ready: false }) === "Tell Merlin your function to see who to target." && D.dayHead({ ...e0, pipeline: l0.pipeline }) === "Your pipeline is up to date today.");
   check("signed out: no day", (await homeDay("nobody-at-all")) === null);
   check("another member's day never holds these deals", !JSON.stringify(t0).includes("Marisol") && !JSON.stringify(e0).includes("Marisol"));
 

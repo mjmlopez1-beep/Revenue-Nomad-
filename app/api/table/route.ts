@@ -62,6 +62,7 @@ import { yourFeature } from "@/lib/radar/types";
 import { runDueJobs } from "@/lib/jobs";
 import { fractionalsHome, fractionalsView } from "@/lib/fractionals";
 import { pipelineViewFor } from "@/lib/pipelineActions";
+import { pipe2On } from "@/lib/pipeline";
 import { joinFind, joinInviteTo, peerFind, peerInviteTo, peerPicks, peersHome, peersView, settleLeadLinks } from "@/lib/peers";
 import { quoteUnlock } from "@/lib/unlockQuote";
 import { parseOwn } from "@/lib/ownKeys";
@@ -135,7 +136,7 @@ const SIGNED_OUT_ALERTS = "You're signed out. Sign in again to see your alerts."
 const LINK_ON_ITS_WAY = "If that email is on Merlin, a link is on its way.";
 const LINK_USED = "That link has expired or was used. Type your email and Merlin sends a new one.";
 /** "Yes, sign it in" on the device that opened the link: done, or too late (the link's 15 minutes passed, or it was used). */
-const WAIT_APPROVED = "Done. Your other device is signing in now.";
+const WAIT_APPROVED = "Your other device is signing in now.";
 const WAIT_GONE = "That other device can't be signed in from here any more. Type the code from the email there instead.";
 const CODE_FAILED = "That code didn't work. A code works once, for 15 minutes, and stops after 5 wrong tries. Ask for a new email if you need one.";
 /** The key an email is counted under for the per-address limits (case and spaces don't make a new one). */
@@ -699,7 +700,9 @@ async function tableGet(req: NextRequest, counted = false): Promise<Response> {
   }
   // Your pipeline (lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees, with the follow-ups due and their intros.
   if (req.nextUrl.searchParams.get("pipeline") !== null) {
-    const p = await pipelineViewFor(token);
+    // An admin looking as a member saves nothing here (RN_PIPE2, lib/table.ts perform): what Merlin sees moves their deals the next time they open it themselves.
+    const look = pipe2On() && req.cookies.get(AS_MEMBER_COOKIE)?.value === "1" && isAdmin(await memberForToken(token));
+    const p = await pipelineViewFor(token, undefined, look);
     return p ? sendJson(req, p) : err("You're signed out. Sign in again to see your pipeline.", 401);
   }
   // The one company record (lib/company/records.ts): status, reason, way in and next step, for the companies a page draws.
@@ -991,7 +994,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (!emailEnabled() || !me.email) return err("Email sign-in isn't on yet. Copy your personal link instead.");
     if (limited(`email:${mailKey(me.email)}`, 3, 20 * 60_000)) return err("Merlin has sent 3 links in the last 20 minutes. Check your inbox and spam, or try again in 20 minutes.", 429);
     await sendOneTime(req, me, "signin");
-    return NextResponse.json({ ok: true, sent: true, message: "Sent. Check your email for a link that works once, for 15 minutes." });
+    return NextResponse.json({ ok: true, sent: true, message: "Check your email for a link that works once, for 15 minutes." });
   }
 
   // "Sign out on other devices": a new personal token. This device stays signed in with it.
@@ -1000,7 +1003,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const fresh = await rotateToken(req.cookies.get(COOKIE)?.value ?? null);
     if (!fresh) return err(SIGNED_OUT, 401);
     // The new token goes into this device's cookie only (HttpOnly), never into the answer.
-    return withSession(req, NextResponse.json({ ok: true, message: "Signed out everywhere else. Your old sign-in link stopped working." }), fresh);
+    return withSession(req, NextResponse.json({ ok: true, message: "Your other devices are signed out. Your old sign-in link no longer works." }), fresh);
   }
 
   // The member's own permanent sign-in link, handed over only when they ask for it (Settings, after its confirm): the

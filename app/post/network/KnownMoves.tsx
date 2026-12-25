@@ -63,7 +63,7 @@ export function KnownMoves({ where, openCompany, enabled = true }: { where: "hom
         <h2 id={`kn-h-${where}`} className={home ? "hm-h2 kn-h" : undefined}>
           Someone you know changed jobs
         </h2>
-        <span className={home ? "kn-sub" : "wp-sub"}>From your own LinkedIn file and contacts. A new leader is the warmest way in there.</span>
+        <span className={home ? "kn-sub" : "wp-sub"}>From your own LinkedIn file and contacts.</span>
       </div>
       <ul className="kn-list">
         {v.list.map((m) => (

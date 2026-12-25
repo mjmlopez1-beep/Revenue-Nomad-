@@ -16,6 +16,7 @@ import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, t
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
+import { asPrinted } from "../evidence/printed";
 import { caseIn, quoteOut, safeText, usable } from "../evidence/store";
 import { datesOf, type EvidenceCase } from "../evidence/types";
 import {
@@ -273,7 +274,7 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
   const name = line(p.displayName || m.name, 60);
   return {
     status: "ok",
-    case: pageCase(c, f.link.hideClient),
+    case: pageCase(asPrinted(seed, s, c), f.link.hideClient),
     from: { name, title: line(p.title || m.title || "", 80), first: name.split(/\s+/)[0] ?? name, initials: initialsOf(name) },
   };
 }

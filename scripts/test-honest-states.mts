@@ -70,7 +70,7 @@ try {
     const conn = read("app/post/settings/Connections.tsx");
     const net = read("app/post/network/Network.tsx");
     const N = await import("../app/post/network/useNetwork.ts");
-    check("Google: Reading…, then read or Google's error, never Done. (b6)", N.READ_WORDS.reading === "Reading…" && N.READ_WORDS.done === "Read. Your network is up to date." && /Google didn't answer/.test(N.READ_WORDS.failed) && /say\(READ_WORDS\.reading\)/.test(un) && /say\(error \? READ_WORDS\.failed : READ_WORDS\.done, !!error\)/.test(un));
+    check("Google: Reading…, then read or Google's error, never Done. (b6)", N.READ_WORDS.reading === "Reading…" && N.READ_WORDS.done === "Your network is up to date." && /Google didn't answer/.test(N.READ_WORDS.failed) && /say\(READ_WORDS\.reading\)/.test(un) && /say\(error \? READ_WORDS\.failed : READ_WORDS\.done, !!error\)/.test(un));
     check("Google: both Read again now buttons use the read's real result", [conn, net].every((s) => /readAgain\.start\(\)/.test(s) && /"Reading…" : "Read again now"/.test(s) && !/run\("sync", "sync"\)\}>\s*\{[a-z.]*syncing \? "Reading" : "Read again now"\}/.test(s)));
     check("Google: the stored google.error shows on the card and on My Network", [conn, net].every((s) => /g\.error && !(v|view)\.syncing/.test(s) && /\{GOOGLE_ERROR_LINE\}/.test(s) && /data-google-error/.test(s)) && /didn't finish/.test(N.GOOGLE_ERROR_LINE));
     const lib = read("lib/google/index.ts");
@@ -186,8 +186,8 @@ try {
   console.log("\nCopy");
   {
     const lines = [
-      "Search didn't load.", "Search is still loading.", "Your moves didn't load.", "Reading…", "Read. Your network is up to date.", "Google didn't answer. Try again in a few minutes.",
-      "The last read from Google didn't finish. Read again now to retry.", "Sending… retrying", "Your note is still going out. Messages shows where it stands.", "Still working…",
+      "Search didn't load.", "Search is still loading.", "Your moves didn't load.", "Reading…", "Your network is up to date.", "Google didn't answer. Try again in a few minutes.",
+      "The last read from Google didn't finish. Read again now to retry.", "Sending… retrying", "Your note is still sending. You can check it in Messages.", "Still working…",
       "Still open when last checked Nov 15", "Unconfirmed", "Choose Pro and every company stays open, with no daily cap.", "Checkout didn't open. Nothing was charged. Try again in a minute.",
     ];
     check("no em dashes, no AI words, Merlin never says we", lines.every((l) => !/—/.test(l) && !/\b(AI|LLM|model)\b/.test(l) && !/\b(we|we're|our|us)\b/i.test(l)), lines.filter((l) => /—|\bwe\b|\bour\b/i.test(l)));

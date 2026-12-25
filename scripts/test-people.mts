@@ -77,7 +77,7 @@ console.log("\nContact states");
   check("1. in the member's own contacts: \"In your own contacts\" (theirs alone), with Add it to Merlin for a credit into the empty slot", s1b.k === "have" && s1b.src === "yours" && PM.contactHead(s1b) === "In your own contacts" && /Only you see it/.test(PM.contactSub(s1b, "Tess")) && s1b.add === "credit", s1b);
   const c1c = PM.cardOf({ me, co: TX, p: tess, clay: { on: true } });
   const s1c = PM.contactState(c1c, "email", { clay: clayOn, site: true, clayValue: "tess@latticefreight.example" });
-  check("1. found with the member's Clay: \"You have their email\", private to them", s1c.k === "have" && s1c.src === "clay" && /Private to you/.test(PM.contactSub(s1c, "Tess")), s1c);
+  check("1. found with the member's Clay: \"You have their email\", private to them", s1c.k === "have" && s1c.src === "clay" && /Only you see it/.test(PM.contactSub(s1c, "Tess")), s1c);
 
   const c2 = PM.cardOf({ me, co: TX, p: omar, clay: { on: true } });
   const s2 = PM.contactState(c2, "email", { clay: clayOn, site: true });

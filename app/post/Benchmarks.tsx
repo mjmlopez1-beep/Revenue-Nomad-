@@ -145,7 +145,7 @@ export function ShareRate({ refresh, inline, onDone, idp: idpGiven, revenue: rev
       return setErr(r.error);
     }
     setRate("");
-    toast(r.message || "Added to the benchmarks. Your rate is never shown with your name or the seat.");
+    toast(r.message || "Your rate is in the benchmarks, without your name or the seat.");
     await refresh();
     setBusy(false);
     onDone?.();
@@ -385,7 +385,7 @@ export function Benchmarks({ view, refresh }: { view: View; refresh: () => Promi
             What fractionals charge, by function and by the client&apos;s revenue.{" "}
             {b.rows.some((r) => r.monthly.n > 0 || r.hourly.n > 0)
               ? "From seats, rates members shared privately and Merlin's Rate Index. Each person counts once in a figure, however many rates they shared."
-              : "No rates yet. Yours can be the first."}
+              : "No rates yet."}
           </>
         }
         art={<Prop name="bars" height={84} on="bg" ember />}

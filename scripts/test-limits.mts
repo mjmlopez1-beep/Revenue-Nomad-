@@ -66,6 +66,7 @@ const TESTED: Tested[] = [
   { name: "Pick-list answers that earn a day", symbol: "SELL_EARN_MAX", file: "lib/table.ts", window: "rolling-24h", value: 5 },
   { name: "Pick-list answers saved a day", symbol: "SELL_SAVE_MAX", file: "lib/table.ts", window: "rolling-24h", value: 20 },
   { name: "Trial companies opened a day", symbol: "TRIAL_OPENS_DAILY", file: "lib/tableFields.ts", window: "utc-day", value: 40 },
+  { name: "Companies with nothing on file opened a day", symbol: "EMPTY_OPENS_DAILY", file: "lib/tableFields.ts", window: "utc-day", value: 40 },
   { name: "Fact fixes a day", symbol: "FIX_DAILY_MAX", file: "lib/tableFields.ts", window: "utc-day", value: 5 },
   { name: "find_company new companies a day (Free)", symbol: "REVEAL_DAILY_FREE", file: "lib/tableFields.ts", window: "rolling-24h", value: 25 },
   { name: "find_company new companies a day (Pro, trial)", symbol: "REVEAL_DAILY_PRO", file: "lib/tableFields.ts", window: "rolling-24h", value: 100 },
@@ -91,6 +92,7 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["UNLOCK_UNDOS_DAILY", "lib/table.ts", "Unlocks one member can take back in a UTC day; past it no Undo is offered, and one offered before says \"You've used today's undos, so this one stays yours.\" (checked at its edge in test-undo-unlock)."],
   ["NAMED_MAX", "lib/google/types.ts", "Contacts kept by name alone (no title) from Google, for \"Is this your contact?\". Storage bound: only names that match one seat holder are kept."],
   ["SMALL_MAX", "lib/paths/evidence.ts", "People at a company small enough that two who overlapped there would have met. A rule about evidence, checked at its edge in test-ties."],
   ["SAME_MAX", "lib/paths/types.ts", "Answers to \"Is this your contact?\" kept for one member. Storage bound, the newest kept."],
@@ -178,7 +180,7 @@ const REGISTERED: [string, string, string][] = [
   ["CIRCLE_POSTS_DAILY", "lib/peersCore.ts", "Circle posts a day (refused in words, test-peers)."],
   ["SECTION_MAX", "lib/peersCore.ts", "Rows a peers section shows."],
   ["INVITE_DAILY", "lib/peersCore.ts", "Invites recorded a day (refused in words, test-peers)."],
-  ["CONNECT_MAX", "lib/connectCore.ts", "Connect sends from one member to one person, ever (explained in words: \"You've sent 3. Merlin won't send more.\", test-connect)."],
+  ["CONNECT_MAX", "lib/connectCore.ts", "Connect sends from one member to one person, ever (explained in words: \"You've sent 3, and that's the limit for one person.\", test-connect)."],
   ["UNLOCK_QUOTE_MAX", "lib/unlockBatch.ts", "Items one bulk quote reads."],
   ["TIES_MAX", "lib/dayList.ts", "Home's Your Fractional Network: targets whose fractionals are looked for, the latest first."],
   ["WAYS_MAX", "lib/dayList.ts", "Home: targets whose best way in is worked out, the three shown and three behind them; past it, See all N targets opens the pipeline (checked in test-home-loop)."],
@@ -217,9 +219,12 @@ const REGISTERED: [string, string, string][] = [
   ["REFERRAL_LIMIT", "lib/tableFields.ts", "Invitees an inviter is paid for in 30 days (test-invites)."],
   ["TITLE_MAX", "lib/tableFields.ts", "Characters in a title."],
   ["COMPANY_NAME_MAX", "lib/tableFields.ts", "Characters in a company name."],
-  ["PIPELINE_LIMITS", "lib/pipeline.ts", "Deals, notes and log lines kept."],
+  ["PIPELINE_LIMITS", "lib/pipeline.ts", "Deals, notes, log lines and calls kept, and characters in a note, a reminder and a name."],
+  ["DEAL_PEOPLE_MAX", "lib/pipeline.ts", "People on one deal (said in words at the last one and refused in words, test-pipe2)."],
+  ["DEAL_MONTHS_MAX", "lib/pipeline.ts", "Months a proposal runs at most; longer is Ongoing (refused in words, test-pipe2)."],
   ["DEAL_VALUE_MAX", "lib/pipeline.ts", "A deal's highest value (refused in words, test-pipeline2)."],
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
+  ["CYCLES_MAX", "lib/money.ts", "Billing cycles worked out for one agreement: more than thirty years of months."],
   ["PIPELINE_ADD_MAX", "lib/pipeline.ts", "Companies one Add to pipeline takes (said in words)."],
   ["MAX_FILES", "lib/storage.ts", "Files a storage report counts."],
   ["LIST_PAGES_MAX", "lib/backup.ts", "Bucket listing pages (1,000 keys each) the daily backup prune reads at most (a bound: backups/ holds about 30 state copies)."],
@@ -473,6 +478,7 @@ const MEMBERS = [
   member("m_find", "Fay Finder"),
   member("m_miss", "Milo Misser"),
   member("m_tri", "Tia Trial"),
+  member("m_bare", "Bay Blank"),
   member("m_pro", "Pat Prolific"),
   member("m_poor", "Pom Pennyless"),
   member("m_add", "Ada Adder"),
@@ -495,6 +501,8 @@ const co = (id: string, name: string, site: string, fields: Record<string, strin
 const companies = [
   // Gridline: locked for most members (find_company, the trial's opens, a Free unlock).
   ...Array.from({ length: NG }, (_, k) => co(`c_g${pad(k)}`, `Gridline ${pad(k)} Works`, `gridline${pad(k)}.example`, { industry: "SaaS", employees: "51-200", hq: "Austin, TX" })),
+  // Barrenco: nothing on file but the name and the website, so each opens for 0 credits (EMPTY_OPENS_DAILY).
+  ...Array.from({ length: 42 }, (_, k) => co(`c_b${pad(k)}`, `Barrenco ${pad(k)} Mills`, `barrenco${pad(k)}.example`)),
   // Earnco: no HQ and no LinkedIn yet, so each takes two facts that earn (neither is a pick-list answer).
   ...Array.from({ length: 14 }, (_, k) => co(`c_e${pad(k)}`, `Earnco ${pad(k)} Labs`, `earnco${pad(k)}.example`)),
   // Pickco: no pick-list answers yet.
@@ -609,6 +617,7 @@ const live: Record<string, number> = {
   SELL_EARN_MAX: Number(valueText("lib/table.ts", "SELL_EARN_MAX")),
   SELL_SAVE_MAX: Number(valueText("lib/table.ts", "SELL_SAVE_MAX")),
   TRIAL_OPENS_DAILY: F.TRIAL_OPENS_DAILY,
+  EMPTY_OPENS_DAILY: F.EMPTY_OPENS_DAILY,
   FIX_DAILY_MAX: F.FIX_DAILY_MAX,
   REVEAL_DAILY_FREE: t.REVEAL_DAILY_FREE,
   REVEAL_DAILY_PRO: t.REVEAL_DAILY_PRO,
@@ -726,6 +735,27 @@ console.log(`\nPick-list answers: ${live.SELL_EARN_MAX} earn a day, ${live.SELL_
   at(T0 + DAY + MIN);
   const r2 = await refused("m_pick", { type: "fill", ...C(picks[live.SELL_SAVE_MAX][0], picks[live.SELL_SAVE_MAX][1]), value: picks[live.SELL_SAVE_MAX][2] });
   eq("24 hours later: it goes in", r2, "");
+  at(T0);
+}
+
+/* ---------- 40 companies with nothing on file a UTC day, on every plan ---------- */
+console.log(`\nA member opens ${F.EMPTY_OPENS_DAILY} companies with nothing on file a UTC day`);
+{
+  const N = F.EMPTY_OPENS_DAILY;
+  const one = (k: number) => ({ type: "unlock" as const, ...C(`c_b${pad(k)}`, "identity") });
+  const shown = async () => (await view("m_bare")).companies.filter((c) => /^Barrenco/.test(c.name) && !c.hidden).length;
+  const c0 = await credits("m_bare");
+  await act("m_bare", { type: "unlockMany", items: Array.from({ length: N - 1 }, (_, k) => C(`c_b${pad(k)}`, "identity")) });
+  eq(`below: ${N - 1} open for 0 credits`, [await shown(), await credits("m_bare")], [N - 1, c0]);
+  const two = await refused("m_bare", { type: "unlockMany", items: [C(`c_b${pad(N - 1)}`, "identity"), C(`c_b${pad(N)}`, "identity")] });
+  check("  two more in one go are refused whole, and it says 1 is left", two === F.emptyOpensOver(1) && /open 1 more company /.test(two) && plain(two) && (await shown()) === N - 1, two);
+  eq(`at: the ${N}th opens`, [await refused("m_bare", one(N - 1)), await shown()], ["", N]);
+  const over = await refused("m_bare", one(N));
+  check(`above: the ${N + 1}st is refused in plain words, nothing spent`, over === "You opened 40 today. More open tomorrow." && plain(over) && (await shown()) === N && (await credits("m_bare")) === c0, over);
+  at(nextMidnight(T0) - 30_000);
+  eq("30 seconds before UTC midnight: still refused", await refused("m_bare", one(N)), F.EMPTY_OPENS_USED);
+  at(nextMidnight(T0) + 30_000);
+  eq("30 seconds after UTC midnight: the next one opens, and the others stay open", [await refused("m_bare", one(N)), await shown()], ["", N + 1]);
   at(T0);
 }
 

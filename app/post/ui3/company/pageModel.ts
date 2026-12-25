@@ -15,7 +15,8 @@ import { agoWords, firstName } from "@/lib/company/record";
 import type { DayNode, DayWay } from "@/lib/dayTypes";
 import { metFirst, wayLine, youKnowFirst } from "@/lib/paths/ties";
 import type { RouteView } from "@/lib/paths/types";
-import { LINE, STAGE_WORDS, shortDay, type PipelineRec, type Stage } from "@/lib/pipeline";
+import { dealNext, factsOf, stepCard, type NextKey } from "@/lib/dealNext";
+import { LINE, STAGE_WORDS, isOpen, shortDay, type PipelineRec, type Stage } from "@/lib/pipeline";
 import type { Cell } from "@/lib/tableTypes";
 import { nameKey, seatDates, type CoPerson, type SeatLine, peerLine } from "../coIntel";
 
@@ -50,7 +51,11 @@ export function sectionFor(anchor: string | null | undefined): SectionKey | null
 
 /* ---------- the top card ---------- */
 
+/** Steps with words of their own on the deal. */
+const OWN_STEPS = new Set<NextKey>(["call", "log", "again", "signed", "moved"]);
 export type TopAct =
+  /** Its own page on Pipeline, where the step is. */
+  | "deal"
   /** Unlock the company, with its price on the button. */
   | "unlock"
   | "add"
@@ -59,6 +64,8 @@ export type TopAct =
   | "nudge"
   | "answer"
   | "follow"
+  /** The client signed: the member's own signature. */
+  | "sign"
   /** Won: the terms and the member's seat. */
   | "terms"
   | "reopen";
@@ -73,7 +80,7 @@ export interface TopCard {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The top card for a company, from its record and its deal. `today`: the member's own day. */
-export function topOf(x: { name: string | null; locked: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; daysSince: (iso: string) => number }): TopCard {
+export function topOf(x: { name: string | null; locked: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; today?: string; daysSince: (iso: string) => number }): TopCard {
   const who = x.name ?? "This company";
   const { status, wayIn, nextStep } = x.record;
   if (x.locked) return { tab: "Locked", head: x.name ? (x.empty ? `Open ${x.name} to add what you know.` : `Open ${x.name} to see who decides.`) : "Open this company to see its name.", act: "unlock", button: "", notNow: null };
@@ -83,15 +90,22 @@ export function topOf(x: { name: string | null; locked: boolean; /** Nothing is 
   if (status.key === "lost" || status.key === "notnow" || status.key === "quiet") {
     const on = status.at ? ` on ${shortDay(status.at.slice(0, 10))}` : "";
     const head = status.key === "lost" ? `You lost ${who}${on}.` : status.key === "notnow" ? `You said not now to ${who}${on}.` : `${who} went quiet${on}.`;
+    // The day the member set to check back is here: said before what happened last.
+    if (deal?.backOn && !deal.never && x.today && deal.backOn <= x.today) return { tab: STAGE_WORDS[status.key], head: `Check back with ${who}.`, act: "reopen", button: "Reopen it", notNow: null };
     return { tab: STAGE_WORDS[status.key], head, act: "reopen", button: "Reopen it", notNow: null };
   }
   if (status.key === "reach" && !status.ask) return { tab: "Next step", head: wayIn.head, act: "way", button: nextStep.label, notNow: "close" };
   const button = nextStep.label;
+  if (nextStep.key === "sign") return { tab: "Next step", head: `${who} signed your ${deal?.paper?.kind ?? "proposal"}.`, act: "sign", button, notNow: "later" };
   // The intro they asked for is the last thing that happened: the record's own line, as a sentence.
   if (status.ask) {
     const line = status.line.replace(/^Asked /, "You asked ").replace(", ", " ");
-    return { tab: "Next step", head: `${line}.`, act: nextStep.key === "answer" ? "answer" : nextStep.key === "nudge" ? "nudge" : status.key === "reach" ? "way" : "follow", button, notNow: status.key === "reach" ? "close" : "later" };
+    return { tab: "Next step", head: `${line}.`, act: nextStep.key === "answer" ? "answer" : nextStep.key === "nudge" ? "nudge" : status.key === "reach" && nextStep.key !== "follow" ? "way" : "follow", button, notNow: status.key === "reach" ? "close" : "later" };
   }
+  // A step of its own on the deal (a call, a yes, a start month that passed): the sentence Pipeline says.
+  const facts = deal && x.today && isOpen(deal.stage) ? factsOf(deal, { today: x.today }) : null;
+  const step = facts ? dealNext(facts).key : null;
+  if (facts && step && OWN_STEPS.has(step)) return { tab: "Next step", head: stepCard(facts, x.name).title, act: step === "again" ? "follow" : "deal", button: step === "again" ? button : step === "log" ? "Log the call" : "Open the deal", notNow: step === "call" ? null : "later" };
   const to = deal?.to.name ? firstName(deal.to.name) : null;
   const at = status.at ? agoWords(x.daysSince(status.at)) : null;
   const when = at ? ` ${at}` : "";

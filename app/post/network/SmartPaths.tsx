@@ -89,7 +89,7 @@ export function PathRow({ p, compact = false, company = null }: { p: PathView; c
               Copy
             </button>
           </div>
-          <SendPromise off={<span className="nw-small">Merlin never sends for you. You review it and send it yourself.</span>} more={false} small />
+          <SendPromise off={<span className="nw-small">You review the note and send it yourself.</span>} more={false} small />
         </div>
       )}
     </div>

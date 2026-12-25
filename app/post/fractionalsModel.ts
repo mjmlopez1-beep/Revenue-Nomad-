@@ -462,7 +462,7 @@ export function cardName(me: { name: string; fractionals?: boolean | null; nameH
   const name = nameForOthers(me.name, me);
   if (me.nameHidden) return { name: NAME_HIDDEN, state: "Out of the directory, and your seats show no name." };
   if (me.fractionals === true) return { name, state: "This is what a member sees, free." };
-  if (me.fractionals === false) return { name: `${name}, not listed`, state: "No member sees this card. People you already talk to can still write." };
+  if (me.fractionals === false) return { name: `${name}, not listed`, state: "Your card is hidden. People you already talk to can still write." };
   return { name, state: NOT_CHOSEN_SEE };
 }
 

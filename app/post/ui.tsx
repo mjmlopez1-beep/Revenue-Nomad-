@@ -819,7 +819,7 @@ export function FactCell({
         ? "Another member reported this one of yours. An admin will take a look."
         : // The reporter's own report (the server marks it byMe). Otherwise the line reads true for anyone.
           cell.byMe
-          ? "You reported this. Merlin will review it."
+          ? "You reported this. An admin will review it."
           : "This was reported as wrong. Members can't see it until an admin reviews it.";
       return (
         <span className={`${cls} tp-none tp-review-hid`} data-cell={k} data-review="hidden" title={why}>
@@ -841,7 +841,7 @@ export function ReviewMark({ t, review, iv }: { t: FactRef; review: "verify" | "
   const [done, setDone] = useState(!!iv);
   if (review === "reported")
     return (
-      <span className="chip tp-review tp-review-sm" data-review="reported" title="You reported this. Merlin will review it.">
+      <span className="chip tp-review tp-review-sm" data-review="reported" title="You reported this. An admin will review it.">
         Under review
       </span>
     );
@@ -1351,7 +1351,7 @@ const pressable = (el: Element | null) => (el?.closest?.("button, [role='button'
  * Ask before a spend: resolves true on Unlock, false on Not now (Esc, a tap outside). The popover
  * opens by the control that asked (the focused or last pressed button). Mount SpendHost once.
  */
-export function askSpend(x: { cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean }): Promise<boolean> {
+export function askSpend(x: { cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean; noUndo?: boolean }): Promise<boolean> {
   askNow?.resolve(false);
   const active = typeof document !== "undefined" && document.activeElement !== document.body ? pressable(document.activeElement) : null;
   const anchor = active ?? (lastPress?.isConnected ? lastPress : null);
@@ -1465,7 +1465,7 @@ export function SpendHost() {
             Open this company for {plural(x.cost, "credit")}? You&apos;ll see its name, website, job posting and who held the seat.
           </p>
           <p className="tp-spend-after">
-            <span className="num">{plural(after, "credit")}</span> left after. {PRICE_SAY.undo}
+            <span className="num">{plural(after, "credit")}</span> left after.{x.noUndo ? null : ` ${PRICE_SAY.undo}`}
             {x.then ? ` ${x.then}` : null}
           </p>
         </>
@@ -1475,7 +1475,7 @@ export function SpendHost() {
             Unlock {x.what} for {plural(x.cost, "credit")}?
           </p>
           <p className="tp-spend-after">
-            You&apos;ll have <span className="num">{after}</span> left. You can undo for 10 seconds.
+            You&apos;ll have <span className="num">{after}</span> left.{x.noUndo ? null : " You can undo for 10 seconds."}
             {x.then ? ` ${x.then}` : null}
           </p>
         </>
@@ -1485,7 +1485,7 @@ export function SpendHost() {
             Spend {plural(x.cost, "credit")} of your {x.credits} to see {x.what}?
           </p>
           <p className="tp-spend-after">
-            You&apos;ll have <span className="num">{plural(after, "credit")}</span> left, and you can undo it for 10 seconds.
+            You&apos;ll have <span className="num">{plural(after, "credit")}</span> left{x.noUndo ? "." : ", and you can undo it for 10 seconds."}
             {x.then ? ` ${x.then}` : null}
           </p>
         </>

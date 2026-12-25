@@ -445,7 +445,7 @@ function withCases(seed: Seed, s: State, me: Member, records: FractionalRec[]): 
   for (const r of records) {
     const owner = r.you ? me.id : r.memberId ? byPub.get(r.memberId) : undefined;
     if (!owner || (!r.you && s.profiles[owner]?.fractionals !== true)) continue;
-    const cases = cardCases(s, owner);
+    const cases = cardCases(seed, s, owner);
     if (cases.length) r.cases = cases;
   }
 }
