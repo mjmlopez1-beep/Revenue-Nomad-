@@ -16,7 +16,7 @@ import { appsConnected } from "../mcp/oauth";
 import type { SowDraft, SowState } from "../moneyTypes";
 import { DRAFT } from "../moneyWords";
 import { aiConfigured } from "../proposals/aiConfig";
-import { budgetOf, chargeIn, type SowRun } from "../proposals/aiUsage";
+import { chargeIn, type SowRun } from "../proposals/aiUsage";
 import { Locked, NoText, NotRead, READ_MAX_BYTES, readLines } from "../proposals/reader";
 import { LINES_MOST } from "../proposals/reader/doc";
 import { PDF_PAGES } from "../proposals/reader/pdfPages";
@@ -162,7 +162,7 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
   let back = false;
   let run: SowRun | undefined;
   let note: string | undefined;
-  if (may && budgetOf(s, me.id, nowMs).open) {
+  if (may) {
     if (await takeRead(me.id, nowMs)) {
       got = await readWithAnthropic(f.text);
       back = !got;

@@ -691,7 +691,7 @@ async function main() {
   }
   {
     const month = iso(Date.now()).slice(0, 7);
-    const n = sent.length;
+    let n = sent.length;
     await T.mutate((s) => void (Store.bookIn(s, "mem_renee").sowReads = { month, n: SOW_READS_MAX }));
     const r = await readSow(tok("mem_renee"), await fileOf("steps"), { agree: true });
     const d = (await mine("mem_renee"))!.drafts!.find((x) => r.ok && x.id === r.id);
@@ -707,9 +707,16 @@ async function main() {
     check("everyone's readings are used: the same, and the member's own count stays", site.ok && sent.length === n && (await mine("mem_renee"))!.sowReads!.month === "2026-01", site);
     await T.mutate((s) => void delete s.money!.mem_qa_site);
 
-    await T.mutate((s) => void ((s.aiUsage ??= {}).mem_renee = { month, usedMicros: 25_000_000, packMicros: 0, log: [] }));
-    const cap = await readSow(tok("mem_renee"), await fileOf("quarterly"), {});
-    check("the hidden cost cap is reached: the same", cap.ok && sent.length === n, cap);
+    // An SOW has its own monthly number: a member with no drafting left still gets it read, and reading one uses no drafting and is no draft.
+    const usedUp = { month, usedMicros: 25_000_000, packMicros: 4_000_000, trialMicros: 8_000_000, propUsed: 3, log: [] };
+    await T.mutate((s) => void ((s.aiUsage ??= {}).mem_renee = structuredClone(usedUp)));
+    const cap = await readSow(tok("mem_renee"), await fileOf("steps"), {});
+    n = sent.length;
+    const st = await t.loadState();
+    const { log: sowLog, ...left } = st.aiUsage!.mem_renee;
+    const { log: _none, ...before } = usedUp;
+    check("a member with no drafting left: the SOW is read, and their drafting and packs stay as they were", cap.ok && (await mine("mem_renee"))!.sowReads!.n === 1 && sowLog.length === 1 && !!sowLog[0].sow && (["usedMicros", "packMicros", "trialMicros", "propUsed"] as const).every((k) => left[k] === before[k]), [cap, left]);
+    check("  and it is not a draft Merlin made for them", T.closeUseOf(st, "mem_renee", "2020-01-01T00:00:00.000Z").drafted === 0, T.closeUseOf(st, "mem_renee", "2020-01-01T00:00:00.000Z"));
     await T.mutate((s) => void delete s.aiUsage!.mem_renee);
 
     // Sent together: never one more than are left.
