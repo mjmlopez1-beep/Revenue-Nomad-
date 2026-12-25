@@ -219,6 +219,171 @@ async function main() {
     eq("a website for a client nobody wrote down stays the address", await typed("address", "https://birchwellsoftware.com/contact"), "birchwellsoftware.com");
   }
 
+  console.log("   lines right under each other, with no gap between them");
+  {
+    const fee = "The fee is $8,500 a month.";
+    const heads: [string, string[]][] = [
+      ["Norwood Dental", ["Client: Norwood Dental", "Consultant: Vera Tran", "Start: October 1, 2026", "Term: 6 months"]],
+      ["Norwood Dental", ["CLIENT: Norwood Dental", "CONSULTANT: Vera Tran", "START DATE: October 1, 2026"]],
+      ["Coppervale Health", ["SOW number: 2", "Client: Coppervale Health", "Project name: Sales rebuild", "Start date: October 1, 2026"]],
+      ["Larkfield Energy", ["Prepared for: Larkfield Energy", "Prepared by: Vera Tran", "Start: October 1, 2026"]],
+      ["Birchwell Software", ["Statement of Work for Birchwell Software", "Vera Tran, Tran Advisory", "Start: October 1, 2026"]],
+    ];
+    for (const [who, head] of heads) {
+      const ways: [string, string, Buffer][] = [
+        ["a text file", "sow.txt", Buffer.from(["STATEMENT OF WORK", "", ...head, "", fee].join("\n"))],
+        ["Markdown", "sow.md", Buffer.from(["# Statement of Work", "", ...head, "", fee].join("\n"))],
+        ["Word", "sow.docx", wordOf([head.join("\n"), fee])],
+        ["a PDF", "sow.pdf", await pdfOf(["# Statement of Work", head.join("\n"), fee])],
+      ];
+      for (const [way, fileName, buf] of ways) {
+        const b = build({ f: fileText(await readLines(fileName, buf)), own, today: TODAY });
+        const got = b.ok ? { name: b.draft.name, ...Object.fromEntries(b.draft.rows.filter((r) => ["amount", "start"].includes(r.k)).map((r) => [r.k, r.value])) } : b.code;
+        eq(`"${head[0]}" over "${head[1]}", in ${way}`, got, { name: who, amount: "$8,500 a month", start: "October 1, 2026" });
+      }
+    }
+    const one = await readAs(["Client: Norwood Dental Start date: October 1, 2026 Term: 6 months", fee]);
+    check("the same on one line: the next label is no part of the name", one.name === "Norwood Dental", one.name);
+    const odd = await readAs(["Client: Norwood Dental Zebra: 14", fee]);
+    check("  and where Merlin doesn't know the word before the colon, the name is asked", odd.name === null && odd.asks[0].k === "name" && odd.asks[0].choices[0]?.label === "Norwood Dental", [odd.name, odd.asks[0]]);
+  }
+
+  console.log("   can they leave early: \"No\" only where the SOW says no");
+  {
+    const no = [
+      "Neither party may end this SOW before March 31, 2027.",
+      "This agreement cannot be cancelled early.",
+      "This SOW is non-cancellable.",
+      "The term is six months and is non-cancellable.",
+      "The client may not terminate this agreement during the initial term.",
+      "Norwood Dental may not cancel this SOW before the end of the term.",
+      "Neither of us can end this before the end date.",
+      "There is no early exit.",
+      "Except for breach, this SOW may not be terminated before the end of the term.",
+      "Neither party may terminate this agreement before the end of the term, except for material breach.",
+      "This SOW is non-cancellable for 6 months.",
+    ];
+    const ask = [
+      "Neither party may end this SOW before January 31, 2027.",
+      "There is no early termination fee.",
+      "Meetings may not be cancelled early.",
+      "Fees are non-cancellable and non-refundable.",
+      "Neither party may end this SOW in the first three months.",
+      "This SOW is non-cancellable for the first 3 months.",
+      "The client may not terminate this SOW without written notice.",
+      "Either party may terminate this SOW early.",
+      "This SOW is not non-cancellable.",
+      "Vera Tran may not cancel this SOW early.",
+      "[This SOW is non-cancellable.]",
+      "If the client pays yearly, this SOW is non-cancellable.",
+      "Neither party may end this SOW early without paying two months.",
+      "Nobody will stop the project early if the budget holds.",
+      "The work is done two days a week.",
+    ];
+    const early = async (line: string) => {
+      const d = await readAs(["Client: Norwood Dental", "This SOW starts on October 1, 2026 and ends on March 31, 2027.", line, "Norwood Dental pays $8,500 a month."]);
+      return { d, row: d.rows.find((r) => r.k === "early"), ask: d.asks.find((a) => a.k === "early") };
+    };
+    for (const line of no) {
+      const x = await early(line);
+      check(`${line} -> No, with its words`, x.row?.value === "No" && x.row.words === line && !x.ask, [x.row, x.ask]);
+    }
+    for (const line of ask) {
+      const x = await early(line);
+      check(`${line} -> asked`, !x.row && x.ask?.q === "Can Norwood Dental leave before March 31?", [x.row, x.ask]);
+    }
+  }
+
+  console.log("   the card, line by line");
+  {
+    const lines = (d: Parameters<typeof D.rowsNow>[0], answers: Parameters<typeof D.rowsNow>[1] = {}, today = TODAY) => D.rowsNow(d, answers, today).map((r) => `${r.label}: ${r.value}`);
+    const pdf = async (id: string) => {
+      const b = build({ f: await textOf(sample(id), "pdf"), own, today: TODAY });
+      if (!b.ok) throw new Error(b.code);
+      return { id: "sd_card", at: iso(NOW), from: "sow" as const, ...b.draft };
+    };
+    const monthly = await readAs(["Client: Norwood Dental", "Norwood Dental pays $4,000 a month from October 14, 2026, month to month. Either party may cancel on 30 days' notice.", "Signed by both parties on October 9, 2026."]);
+    eq("a client who pays month to month", lines(monthly), ["Pays you: $4,000 a month", "Locked in until: Month to month", "Next month starts: January 14", "Notice to opt out: 30 days", "Signed: October 9, 2026"]);
+    check("  the first day is still in what was read, and its words stand under the next month", monthly.rows.some((r) => r.k === "start" && r.value === "October 14, 2026") && /October 14, 2026/.test(D.rowsNow(monthly, {}, TODAY).find((r) => r.k === "next")?.words ?? ""), monthly.rows);
+    const next = (start: string, today: string, pays = "$4,000 a month") => readAs(["Client: Norwood Dental", `Norwood Dental pays ${pays} from ${start}, month to month.`]).then((d) => D.rowsNow(d, {}, today).filter((r) => r.k === "next" || r.k === "start").map((r) => `${r.label}: ${r.value}`).join(", "));
+    eq("  the day itself has started: the month after it is the next", await next("October 14, 2026", "2027-01-14"), "Next month starts: February 14");
+    eq("  counted from the 31st, a short month starts on its last day", await next("October 31, 2026", "2027-02-10"), "Next month starts: February 28");
+    eq("  and the one after goes back to the 31st", await next("October 31, 2026", "2027-02-28"), "Next month starts: March 31");
+    eq("  a first day still ahead is said as it is", await next("January 14, 2027", TODAY), "Starts: January 14, 2027");
+    const old = await pdf("retainer");
+    eq("a client locked in, with the question answered", lines(old, { early: { pick: 0 } }), ["Pays you: $8,500 a month", "Locked in until: March 31, 2027", "Can leave early: No", "After that: Month to month", "Notice to opt out: 30 days", "Signed: September 22, 2026"]);
+    check("  every line that was read has its page", D.rowsNow(old, {}, TODAY).every((r) => r.page), D.rowsNow(old, {}, TODAY));
+    const steps = await pdf("steps");
+    check("\"No\" that the SOW says stands there with its page", D.rowsNow(steps, {}, TODAY).some((r) => r.k === "early" && r.value === "No" && r.page === 1 && /may not be terminated/.test(r.words ?? "")), D.rowsNow(steps, {}, TODAY));
+    const way = await readAs(["Client: Norwood Dental", "Norwood Dental pays $8,500 a month from October 1, 2026 to March 31, 2027. Either party may end this SOW at any time with 30 days' notice."]);
+    check("a way out says what it takes", lines(way).includes("Can leave early: With 30 days' notice"), lines(way));
+    check("  once the locked time is over there is nothing left to leave early", !lines(way, {}, "2027-04-01").some((x) => x.startsWith("Can leave early")), lines(way, {}, "2027-04-01"));
+    const order = ["also", "amount", "minHours", "steps", "share", "start", "until", "next", "early", "then", "notice", "signed"];
+    const mixed: string[] = [];
+    for (const x of SHAPES) {
+      const b = build({ f: fileText(await readLines("sow.docx", wordOf(x.text))), own, today: TODAY, fileName: x.file });
+      if (!b.ok) continue;
+      const at = D.rowsNow({ id: "x", at: iso(NOW), from: "sow", ...b.draft }, {}, TODAY).map((r) => order.indexOf(r.k.replace(/\d+$/, "")));
+      if (at.includes(-1) || at.some((n, i) => i && n < at[i - 1])) mixed.push(x.id);
+    }
+    check("the lines always stand in one order", !mixed.length, mixed);
+  }
+
+  console.log("   the questions, one after another");
+  {
+    const grew: string[] = [];
+    const silent: string[] = [];
+    const stuck: string[] = [];
+    for (const x of SHAPES) {
+      const b = build({ f: fileText(await readLines("sow.docx", wordOf(x.text))), own, today: TODAY, fileName: x.file });
+      if (!b.ok) continue;
+      const d = { id: "x", at: iso(NOW), from: "sow" as const, ...b.draft };
+      for (const way of [0, 1, -1]) {
+        const answers: Record<string, { pick: number } | { value: string }> = {};
+        let was = D.askAt(d, answers);
+        if (was.left !== was.of || was.at !== Math.min(1, was.of)) grew.push(`${x.id}: opens at ${JSON.stringify(was)}`);
+        for (let a = D.nextAsk(d, answers), n = 0; a && n < 20; a = D.nextAsk(d, answers), n++) {
+          if (!/^(?:Pick|Type) [a-z' ]{3,40} first\.$/.test(a.need ?? "") || (a.type === undefined && !a.choices.length)) silent.push(`${x.id}: ${a.k}: ${a.need}`);
+          const pick = a.choices.length ? (way < 0 ? a.choices.length - 1 : Math.min(way, a.choices.length - 1)) : -1;
+          answers[a.k] = pick >= 0 ? { pick } : { value: a.type === "date" ? (a.k === "until" ? "2029-06-30" : "2027-01-04") : a.type === "name" ? "Norwood Dental" : "30" };
+          const now = D.askAt(d, answers);
+          if (now.of > was.of || now.left >= was.left) grew.push(`${x.id}, ${a.k}: ${JSON.stringify(was)} to ${JSON.stringify(now)}`);
+          was = now;
+        }
+        if (was.left || D.nextAsk(d, answers) || !D.finishDraft(d, answers).ok) stuck.push(`${x.id}: ${JSON.stringify(D.finishDraft(d, answers))}`);
+      }
+    }
+    check("\"Question 1 of 3\" never grows, and each answer is one fewer to go", !grew.length, grew.slice(0, 6));
+    check("each question has words for a Save with nothing answered", !silent.length, silent.slice(0, 6));
+    check("answered to the end, every one of them can be saved", !stuck.length, stuck.slice(0, 6));
+    const d = await readAs(["Client: Norwood Dental", "Norwood Dental pays $6,000 a month."]);
+    const needs = Object.fromEntries(d.asks.map((a) => [a.k, W.needOf(a)]));
+    eq("  and they name what is missing", needs, { start: "Pick a day first.", until: "Pick how long first.", then: "Pick an answer first.", early: "Pick an answer first.", notice: "Pick a notice first.", signed: "Pick an answer first." });
+    check("  the name and the price too", W.needOf({ k: "name", type: "name", choices: [] }) === "Type the client's name first." && W.needOf({ k: "amount", type: "money", choices: [] }) === "Type the amount first.");
+    check("nothing answered is never saved", (() => { const x = D.finishDraft(d, {}); return !x.ok && x.say === d.asks[0].q; })());
+    const named = (await readAs(shape("address").text, shape("address").file)).asks.find((a) => a.k === "name");
+    check("a name filled in to check stands under \"Please check\"", !!named?.guess && named.tab === W.TAB.check, named);
+    const offered: string[] = [];
+    for (const x of SHAPES) {
+      const b = build({ f: fileText(await readLines("sow.docx", wordOf(x.text))), own, today: TODAY, fileName: x.file });
+      if (b.ok && b.draft.asks.some((a) => a.tab === W.TAB.none && (a.guess || a.choices.some((c) => c.words)))) offered.push(x.id);
+    }
+    check("  \"Not in the SOW\" never stands over an answer that is in the SOW", !offered.length, offered);
+  }
+
+  console.log("   a file's name, and a file that can't be read");
+  {
+    eq("a name that fits is whole", W.fileShort("Signed SOW.pdf"), "Signed SOW.pdf");
+    const long = ["Norwood Dental fractional CRO statement of work signed final v3.pdf", "coppervale_health_statement_of_work_2026_countersigned_copy.docx", "x".repeat(80) + ".pdf"].map((x) => [x, W.fileShort(x)]);
+    check("a long one is cut in the middle, and keeps its start and its ending", long.every(([x, y]) => [...y].length <= 34 && y.includes(" \u2026 ") && x.startsWith(y.split(" \u2026 ")[0]) && x.endsWith(y.split(" \u2026 ")[1])), long);
+    eq("a scan, by name", (({ title, line, short, type }) => ({ title, line, short, type }))(W.notUsed("picture", "Scan 2026-10-04.pdf")), { title: "Merlin can't read Scan 2026-10-04.pdf.", line: "The file is a photo of a page.", short: "Merlin can't read this scan.", type: true });
+    eq("  and with no name", [W.notUsed("picture").title, W.notUsed("locked").title, W.notUsed("none", " ").title], ["Merlin can't read this file.", "This file needs a password.", "Merlin found no client or pay in this file."]);
+    check("a name with a dollar sign in it stays as it is", W.notUsed("picture", "SOW $& $1.pdf").title === "Merlin can't read SOW $& $1.pdf.", W.notUsed("picture", "SOW $& $1.pdf").title);
+    const kinds = Object.keys(W.REFUSED) as (keyof typeof W.REFUSED)[];
+    const wrong = kinds.map((k) => W.notUsed(k, "Signed SOW.pdf")).filter((x) => !x.title || x.title.includes("*") || x.line.split(" ").length > 12 || x.short.split(" ").length > 12 || /[\u2014\u2013]|\bAI\b/.test(x.title + x.line + x.short) || /^It\b/.test(x.line) || x.say !== W.REFUSED[x.code]);
+    check("every other reason has a headline, a line of 12 words or fewer, and a short form", !wrong.length, wrong);
+  }
+
   console.log("   answers as they are typed");
   {
     const Book = await import("../lib/moneyBook");
@@ -414,7 +579,7 @@ async function main() {
     await T.mutate((s) => void (Store.bookIn(s, "mem_renee").sowReads = { month, n: SOW_READS_MAX }));
     const r = await readSow(tok("mem_renee"), await fileOf("steps"), { agree: true });
     const d = (await mine("mem_renee"))!.drafts!.find((x) => r.ok && x.id === r.id);
-    check("a member's readings are used: Merlin reads it by itself, says so, and sends nothing", r.ok && r.note === W.USED_UP(SOW_READS_MAX, sowState(await t.loadState(), "mem_renee", Date.now()).resets) && /^Your 30 readings this month are used\. New ones start [A-Z][a-z]+ 1\.$/.test(r.note) && sent.length === n && d?.key?.[0] === "r" && d.name === "Larkfield Energy", r);
+    check("a member's readings are used: Merlin reads it by itself, says so, and sends nothing", r.ok && r.note === W.USED_UP(SOW_READS_MAX, sowState(await t.loadState(), "mem_renee", Date.now()).resets) && /^30 SOWs read this month\. More from [A-Z][a-z]+ 1\.$/.test(r.note) && sent.length === n && d?.key?.[0] === "r" && d.name === "Larkfield Energy", r);
     check("  and the count never passes the most", (await mine("mem_renee"))!.sowReads!.n === SOW_READS_MAX && sowState(await t.loadState(), "mem_renee", Date.now()).left === 0);
     await T.mutate((s) => void (Store.bookIn(s, "mem_renee").sowReads = { month: "2026-01", n: SOW_READS_MAX }));
     check("  a new month starts them again", sowState(await t.loadState(), "mem_renee", Date.now()).left === SOW_READS_MAX);
@@ -665,9 +830,9 @@ async function main() {
     check("Where your data goes says it too, and who can switch it off", ["For an SOW, that request holds the words of the file and nothing else", "Inside Merlin: your SOWs", "Reading SOWs: off unless turned on.", "neither the file nor its text is stored"].every((x) => flows.includes(x)));
     check("no dash in any of it", ![on, old, flows].some((x) => /[\u2014]/.test(x)));
     // Every sentence a member can meet here.
-    const say = [W.AGREE.title, W.AGREE.line, W.AGREE.more, W.AGREE.yes, W.AGREE.no, W.AGREE.tab, W.USED_UP(30, "January 1"), ...Object.values(W.REFUSED), ...Object.values(W.MISSING), ...Object.values(W.FIELD), ...Object.values(W.TAB).filter((x) => typeof x === "string"), W.APP_SAY];
+    const say = [W.AGREE.title, W.AGREE.line, W.AGREE.more, W.AGREE.yes, W.AGREE.no, W.AGREE.tab, W.USED_UP(30, "January 1"), W.LINE.noName, ...[1, 2, 3, 12].map((n) => W.LINE.next(n)), ...Object.values(W.REFUSED), ...Object.values(W.MISSING), ...Object.values(W.FIELD), ...Object.values(W.TAB).filter((x) => typeof x === "string"), W.APP_SAY];
     check("every sentence is plain: no dash, no \"AI\", never opening on a bare It", say.every((x) => !/[\u2014\u2013]|\bAI\b|\bLLM\b|\bmodel\b|\btoken\b/i.test(x) && !/^It\b/.test(x)), say.filter((x) => /[\u2014\u2013]|\bAI\b|\bmodel\b/i.test(x) || /^It\b/.test(x)));
-    check("  the one line under the yes is 14 words or fewer, and its buttons 3 or 4", W.AGREE.line.split(" ").length <= 15 && [W.AGREE.yes, W.AGREE.no].every((x) => x.split(" ").length <= 4));
+    check("  the one line under the yes is 12 words or fewer, and its buttons 3 or 4", W.AGREE.line.split(" ").length <= 12 && [W.AGREE.yes, W.AGREE.no].every((x) => x.split(" ").length <= 4));
   }
 
   // Closed for good: everything goes.
