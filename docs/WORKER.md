@@ -52,9 +52,11 @@ The web process is the only process that writes `intel.json`.
 ## Turning it on (Railway)
 
 1. Set `RN_WORKER=1` on the service. Leave the start command empty so the Dockerfile's command runs.
-2. Give the service at least 2 GB of memory: the web heap is 1 GB unless `NODE_OPTIONS` says otherwise, and the
-   worker's is at most 2 GB (`RN_WORKER_NODE_OPTIONS`). `scripts/start.mjs` also adds `--max-semi-space-size=64` to the web
-   process's `NODE_OPTIONS`, keeping what is there. `RN_NODE_TUNE=off` adds nothing and caps the worker at 768 MB as before.
+2. Give the service at least 5 GB of memory. The web process may hold 40% of it, from 2 to 8 GB, unless
+   `--max-old-space-size` in `NODE_OPTIONS` says more than 1024. The worker may hold 2 GB (`RN_WORKER_NODE_OPTIONS`). The first
+   line in the log says both: `start: web on port 8080 (may hold 8192 MB), worker on 127.0.0.1:3101 (2048 MB)`.
+   `scripts/start.mjs` also adds `--max-semi-space-size=64` to the web process's `NODE_OPTIONS`, keeping what is there.
+   `RN_NODE_TUNE=off` adds nothing and caps the worker at 768 MB as before.
 3. Optional: `RN_TIERS=1`, `RN_SPEND_BUDGET_USD`, `RN_SPEND_BASE_USD`, `RN_FIRECRAWL_USD_PER_CREDIT`.
 
 To turn it off, remove `RN_WORKER` and redeploy. Calls left in `worker-outbox/` are sent the next time the worker

@@ -6,7 +6,8 @@
  * for that member alone, shown outside the ideal client and tagged), the admin's counts, the caps, counts-only logs, and
  * the switches off: nothing new read or kept. Every firm and company is made up. No network.
  */
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -151,6 +152,66 @@ eq("  again: the known firm is matched, the new one added", imp2, { ok: true, ad
 let s = await t.loadState();
 const firmBy = (name: string) => Object.values(s.investors!.firms).find((f) => f.name === name)!;
 eq("  imported firms carry the source", ["Northfield Capital", "Brambleton Partners", "Harbor Pine Partners"].map((x) => firmBy(x)?.source), ["import", "import", "import"]);
+
+/* ---------- 5b. a long list ---------- */
+
+out("\n5b. A long list goes in 1,000 firms a change: read between two changes, and stopped between them");
+{
+  // Two firms were on file by name alone: one gets its website with the first part, the other with the last.
+  const list = Array.from({ length: 2500 }, (_, i) => (i === 10 ? "Early Kestrel Capital,earlykestrel.example" : i === 2400 ? "Late Kestrel Capital,latekestrel.example" : `Listed${i} Equity,listed${i}.example`)).join("\n");
+  const listFile = path.join(dir, "list.csv");
+  writeFileSync(listFile, list);
+  const script = path.join(dir, "import.mts");
+  writeFileSync(script, `
+    const T = await import(${JSON.stringify(path.resolve("lib/table.ts"))});
+    const fs = await import("node:fs");
+    const how = process.argv[2];
+    const file = process.env.RN_DATA_DIR + "/intel.json";
+    const wrote = () => fs.statSync(file, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (!(await T.loadState()).investors) await T.importInvestorFirms("tok-admin", "Early Kestrel Capital\\nLate Kestrel Capital");
+    process.env.RN_INVESTOR_IMPORT = fs.readFileSync(${JSON.stringify(listFile)}, "utf8");
+    const was = wrote();
+    const reads = [];
+    let last, counts;
+    const job = T.importInvestorFirmsFromEnv().then((r) => (counts = r));
+    // A member reading at every turn, as the list goes in.
+    while (counts === undefined) {
+      const s = await T.loadState();
+      if (s !== last) reads.push(JSON.stringify(Object.values((last = s).investors.firms)));
+      const between = reads.length > 1 && !s.investors.envImport;
+      if (between && how === "restart") process.exit(0);
+      if (between && how === "crash" && wrote() > was) process.kill(process.pid, "SIGKILL");
+      await new Promise((r) => setImmediate(r));
+    }
+    await job;
+    fs.writeFileSync(process.env.RN_DATA_DIR + "/reads.json", JSON.stringify({ counts, reads: reads.map((x) => JSON.parse(x)) }));
+    process.exit(0);`);
+  type Firm = { name: string; website: string | null; by: string; source?: string; companies: unknown[] };
+  const go = (name: string, how: string) => {
+    const at = path.join(dir, name);
+    mkdirSync(at, { recursive: true });
+    const r = spawnSync(process.execPath, ["--import", "tsx", script, how], { encoding: "utf8", env: { ...process.env, RN_DATA_DIR: at, RN_INVESTOR_GRAPH: "1" } });
+    const kept = JSON.parse(readFileSync(path.join(at, "intel.json"), "utf8")).investors as { firms: Record<string, Firm>; envImport?: string };
+    const firms = Object.values(kept.firms);
+    const seen = existsSync(path.join(at, "reads.json")) ? (JSON.parse(readFileSync(path.join(at, "reads.json"), "utf8")) as { counts: { added: number; known: number }; reads: Firm[][] }) : null;
+    return { ended: r.signal ?? r.status, firms, hash: kept.envImport ?? null, seen };
+  };
+  const text = (f: Firm) => JSON.stringify([f.name, f.website, f.by, f.source, f.companies]);
+  const whole = go("whole", "whole");
+  eq("the list went in whole: 2,498 added, the 2 on file known", [whole.ended, whole.seen?.counts, whole.firms.length, !!whole.hash], [0, { added: 2498, known: 2 }, 2500, true]);
+  eq("  in three changes, each read in between", whole.seen?.reads.map((x) => x.length), [2, 1001, 2001, 2500]);
+  const [before, ...later] = whole.seen!.reads;
+  const old = new Set(before.map(text));
+  const done = new Set(whole.firms.map(text));
+  check("  a firm read in between is as it was or as it will be, never half of it", later.flat().every((f) => old.has(text(f)) || done.has(text(f))) && later[0].filter((f) => old.has(text(f)) && !done.has(text(f))).length === 1);
+  for (const how of ["crash", "restart"]) {
+    const cut = go(how, how);
+    check(`a ${how} between two parts: some of the list is on file, each firm as it was or as it will be, and the list isn't marked as in`, (how === "crash" ? cut.ended === "SIGKILL" : cut.ended === 0) && !cut.seen && !cut.hash && [1001, 2001].includes(cut.firms.length) && cut.firms.every((f) => old.has(text(f)) || done.has(text(f))), { ended: cut.ended, firms: cut.firms.length, hash: cut.hash });
+    const again = go(how, "whole");
+    eq("  the next run starts the list over and ends as if it had never stopped", [again.ended, again.seen?.counts, again.firms.map(text).join() === whole.firms.map(text).join(), again.hash === whole.hash], [0, { added: 2500 - cut.firms.length, known: cut.firms.length }, true, true]);
+  }
+  for (const x of ["whole", "crash", "restart"]) rmSync(path.join(dir, x), { recursive: true, force: true });
+}
 
 /* ---------- 6. the switches off: nothing new ---------- */
 

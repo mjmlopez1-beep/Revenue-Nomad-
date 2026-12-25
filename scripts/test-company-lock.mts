@@ -46,6 +46,9 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import Module, { register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(1); // one free company a day
 
 // The company page imports its stylesheets: in this process a stylesheet is nothing.
 (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {

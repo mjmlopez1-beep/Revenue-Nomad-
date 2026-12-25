@@ -26,11 +26,11 @@ let gaveAt = 0;
  * For long work done in pieces (a table view, an admin's counts): call it between pieces, and once `sliceMs` have gone
  * by since sliced work last gave the thread away it gives it away again (breathe) before carrying on. The clock is one
  * for the whole process, so pieces of one request that follow each other (the shared part, then the member's own
- * companies, then the JSON) count as one stretch. Nothing is returned when there is no need to wait.
+ * companies, then the JSON) count as one stretch. `wait`: how it gives the thread away. Nothing is returned when there is no need to wait.
  */
-export function giveWay(sliceMs = 20): Promise<void> | void {
+export function giveWay(sliceMs = 20, wait: () => Promise<void> = breathe): Promise<void> | void {
   if (!(sliceMs > 0) || performance.now() - gaveAt < sliceMs) return;
-  return breathe().then(() => void (gaveAt = performance.now()));
+  return wait().then(() => void (gaveAt = performance.now()));
 }
 
 const plain = (v: object): boolean => {

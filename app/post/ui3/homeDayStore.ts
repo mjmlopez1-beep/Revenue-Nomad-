@@ -9,6 +9,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { after, type DayTap, type HomeDay } from "@/lib/dayTypes";
 import { localDay, memberTimeZone } from "@/lib/localDay";
+import { calmFetch } from "../../ui/shared";
 
 interface Pending {
   id: number;
@@ -50,11 +51,11 @@ export function dayTurned(shownDay: string | null, today: string, nowMs: number)
   return true;
 }
 
-/** Read the day again. Reads can overlap: only the newest one that started lands. */
+/** Read the day again, waiting out a busy server (calmFetch). Reads can overlap: only the newest one that started lands. */
 export async function loadDay(): Promise<void> {
   const me = ++seq;
   try {
-    const r = await fetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}${sinceAt ? `&since=${encodeURIComponent(sinceAt)}` : ""}`, { cache: "no-store" });
+    const r = await calmFetch(`/api/table?home=1&tz=${encodeURIComponent(memberTimeZone())}${sinceAt ? `&since=${encodeURIComponent(sinceAt)}` : ""}`, { cache: "no-store" });
     if (!r.ok) throw new Error(String(r.status));
     const d = (await r.json()) as HomeDay;
     if (!Array.isArray(d.picks)) throw new Error("not a day");
