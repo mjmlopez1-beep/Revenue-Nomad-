@@ -428,6 +428,9 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
   );
 }
 
+/** After "Show again": it is on the list again, or only off this one. It may have no visit left to show, or others may have said it is wrong too. */
+export const againWords = (name: string, r: LookingRow, v: Pick<LookingView, "mine" | "others">): string =>
+  [...v.mine, ...v.others].some((x) => (!!r.id && x.id === r.id) || (!!r.website && x.website === r.website)) ? `${name} is back on your list.` : `${name} is off your hidden list.`;
 /** What this member hid with "Wrong company?", behind one line, each with its way back. */
 export function Hidden({ rows, set }: { rows: LookingView["hidden"]; set: (v: LookingView) => void }) {
   const [open, setOpen] = useState(false);
@@ -445,13 +448,13 @@ export function HiddenList({ rows, set }: { rows: LookingView["hidden"]; set: (v
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const again = async (ref: string, name: string) => {
+  const again = async (r: LookingView["hidden"][number], name: string) => {
     setBusy(true);
-    const x = await ask({ op: "right", ref });
+    const x = await ask({ op: "right", ref: r.ref });
     setBusy(false);
     if (!x.view) return toast(x.error!, true);
     set(x.view);
-    toast(`${name} is no longer hidden.`);
+    toast(againWords(name, r, x.view));
   };
   return (
     <ul className="lk-hidden">
@@ -462,7 +465,7 @@ export function HiddenList({ rows, set }: { rows: LookingView["hidden"]; set: (v
           <li key={r.ref}>
             <Logo r={r} i={i} s={36} />
             <b>{name}</b>
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" aria-label={`Show ${name} again`} disabled={busy} onClick={() => void again(r.ref, name)}>
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" aria-label={`Show ${name} again`} disabled={busy} onClick={() => void again(r, name)}>
               Show again
             </button>
           </li>

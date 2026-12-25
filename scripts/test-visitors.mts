@@ -415,6 +415,13 @@ const React = await import("react");
   check("a locked company is described, never named, and Wrong company needs a name to be wrong", lockedPage.includes("Someone at this company read your pricing.") && !lockedPage.some((x) => /Copperleaf|Wrong company/.test(x)) && page.includes("Wrong company?"), lockedPage);
   const hid = [{ ref: "h_1", id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false }, { ref: "h_2", id: null, name: null, website: null, locked: true }] as never;
   const hides = draw(el(L.HiddenList, { rows: hid, set: noop }));
+  const after = (r: object, mine: object[], others: object[] = []) => L.againWords("Quarry Tools", { id: null, name: null, website: null, locked: false, ...r } as never, { mine, others } as never);
+  check(
+    "Show again says a company is back only when it is on the list: one that others hid too, or with no visit left, is only off the hidden ones",
+    after({ website: "quarrytools.example" }, [{ website: "quarrytools.example" }]) === "Quarry Tools is back on your list." && after({ id: "c_1" }, [], [{ id: "c_1", website: null }]) === "Quarry Tools is back on your list." &&
+      after({ id: "c_1", website: "quarrytools.example" }, [{ id: "c_2", website: "fernhill.example" }]) === "Quarry Tools is off your hidden list." && after({}, [{ id: null, website: null }]) === "Quarry Tools is off your hidden list." &&
+      /toast\(againWords\(name, r, x\.view\)\);/.test(src("app/post/ui3/Looking.tsx")),
+  );
   check(
     "the hidden ones stand behind one line, each with Show again, and none, no line; Undo stays when it doesn't go through",
     text(draw(el(L.Hidden, { rows: hid, set: noop }))).join() === "2 hidden" && draw(el(L.Hidden, { rows: [], set: noop })) === "" && text(hides).join() === "Copperleaf Logistics,Show again,A locked company,Show again" && /aria-label="Show Copperleaf Logistics again"/.test(hides) && /toast\(y\.error!, true, \{ action \}\)/.test(src("app/post/ui3/Looking.tsx")) && (src("app/post/ui3/Looking.tsx").match(/<Hidden rows=\{view\.hidden\}/g) ?? []).length === 2,
