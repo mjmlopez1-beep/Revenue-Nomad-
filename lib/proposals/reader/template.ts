@@ -41,7 +41,7 @@ export interface TemplatePart {
   spare?: string;
   /** Too long to keep whole, so none of it is. */
   long?: boolean;
-  /** Made from what stands beside the past work in the part before it, not from a part of the file. */
+  /** Made from what stands beside the past work in the part before it, not from a part of the file. Said for a closer reader's answer only. */
   beside?: true;
 }
 export interface Taken {
@@ -722,7 +722,7 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
     const k = clean(said, a, count, small);
     if (k.stayed < 5) continue;
     const own1 = part === "person" && !known.some((s) => s.part === "person" || s.part === "about");
-    parts.splice(i + 1, 0, { title: part === "person" ? CALLED.person : "About my work", part, from: own1 ? "yours" : "new", body: own1 ? k.body : "", length: words(said).length, gone: k.gone.slice(0, 60), ...(own1 ? {} : { spare: k.body }), beside: true });
+    parts.splice(i + 1, 0, { title: part === "person" ? CALLED.person : "About my work", part, from: own1 ? "yours" : "new", body: own1 ? k.body : "", length: words(said).length, gone: k.gone.slice(0, 60), ...(own1 ? {} : { spare: k.body }), ...(second ? { beside: true } : {}) });
   }
 
   // A second look at every word that stays. Whatever is still there comes out of it, line and all.

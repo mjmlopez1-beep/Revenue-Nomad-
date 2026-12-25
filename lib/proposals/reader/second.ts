@@ -92,6 +92,8 @@ interface Read {
   parts: PartAt[] | null;
   /** What each request says of the price. */
   offers: Offer[][];
+  /** The shares among them ("8% of new revenue"): the price of that one job, wherever it is said. */
+  shares: number[];
   /** Each says the file gives no price. */
   free: boolean;
   stories: (Span & { name: string })[] | null;
@@ -169,6 +171,7 @@ function readOf(units: readonly Unit[], edges: readonly string[], asked: readonl
   if (!names.length || ![...marks.values()].some((m) => m.is !== "own")) return null;
 
   const whole = came.length === asked.length;
+  const offers = came.map((x) => offersIn(units, obj(x.answer).prices));
   return {
     names,
     people,
@@ -176,7 +179,8 @@ function readOf(units: readonly Unit[], edges: readonly string[], asked: readonl
     everyday,
     marks,
     parts: whole ? partsIn(units, came) : null,
-    offers: came.map((x) => offersIn(units, obj(x.answer).prices)),
+    offers,
+    shares: [...new Set(offers.flat().flatMap((o) => (o.price.share ? [o.price.share.pct] : [])))],
     free: whole && came.every((x) => Array.isArray(obj(x.answer).prices) && !list(obj(x.answer).prices, 1).length),
     stories: whole
       ? apart(
@@ -372,7 +376,10 @@ function everydayIn(raw: string, said: readonly string[], titled: boolean): stri
   const opens = (at: number) => /(?:^|[.!?:;|(“"\n]|\s[–—-])\s*(?:\d{1,2}[.)]\s*)?$/.test(raw.slice(0, at));
   const spots = new Set<number>();
   for (const w of said) if (isWord(w)) for (const p of placesOf(raw, w)) if ((opens(p.from) || titled) && !PERSON_NEXT.test(raw.slice(p.to))) spots.add(p.from);
-  for (const m of raw.matchAll(/(?<![\p{L}\d'’])\p{Lu}\p{Ll}+(?![\p{L}\d'’-])/gu)) if (isWord(m[0]) && isFirstName(m[0]) && opens(m.index) && WORD_NEXT.test(raw.slice(m.index + m[0].length))) spots.add(m.index);
+  for (const m of raw.matchAll(/(?<![\p{L}\d'’])\p{Lu}\p{Ll}+(?![\p{L}\d'’-])/gu)) {
+    const next = raw.slice(m.index + m[0].length);
+    if (isWord(m[0]) && isFirstName(m[0]) && opens(m.index) && (WORD_NEXT.test(next) || (/^(?:Will|May)$/.test(m[0]) && /^\s+[^,.!?]*\?/.test(next)))) spots.add(m.index);
+  }
   return [...spots].sort((a, b) => b - a).reduce((s, at) => `${s.slice(0, at)}${SMALL}${s[at].toLowerCase()}${s.slice(at + 1)}`, raw);
 }
 
@@ -380,6 +387,10 @@ const MONTH = "(?:January|February|March|April|May|June|July|August|September|Oc
 const DAY = "\\d{1,2}(?:st|nd|rd|th)?(?![\\d,.]*\\d)";
 /** A day of a month: in a life it is no year of theirs, but when someone was free for the old client. */
 const DAY_OF = new RegExp(`(?<![\\p{L}\\d])(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day,?\\s+)?(?:${MONTH}\\s+${DAY}|${DAY}\\s+(?:of\\s+)?${MONTH})(?:,?\\s+(?:19|20)\\d\\d)?(?![\\p{L}\\d])`, "gu");
+/** "One of those places comes free in December", "we could start on the 1st": true of that one time. "On the 1st of each month" is a rule. */
+const THEN = new RegExp(`(?<=\\b(?:free|open|opens|opens up|available|start|starts|begin|begins) (?:(?:again|up) )?(?:in|from|on|by) )(?:(?:early|mid|late)[ -])?${MONTH}(?!,?\\s*\\d|[\\p{L}\\d])|(?<=\\b(?:start|starts|begin|begins|meet|talk|speak|free) on )the \\d{1,2}(?:st|nd|rd|th)\\b(?!\\s+(?:of\\s+(?:each|every|the)|day|business|working)\\b)`, "gu");
+/** A version, and the last digits of an account. */
+const SERIAL = /\bv\d{1,4}\.\d+\.\d+\b|(?<=\bending (?:in )?)\d{3,}\b/g;
 /** Written large in the middle of a sentence, "May" and "March" are months: "I can keep May open". */
 const LARGE_MONTH = /(?<=[\p{Ll},] )(?:March|May)(?! (?:\p{Lu}|\d)|[\p{L}\d])/gu;
 
@@ -414,7 +425,10 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
     // Said of this line and standing in none of it: what it was about is not known, so the rules decide.
     if (!cut(text, BLANK_FOR[what]) && !units.some((u) => placesOf(u.text, text, "giu").length)) return undefined;
   }
-  for (const re of a.part === "person" || a.part === "about" ? [DAY_OF, LARGE_MONTH] : [LARGE_MONTH]) t = t.replace(re, () => `\uFDD1${String.fromCharCode(0xe010 + holes.push("[date]") - 1)}\uFDD2`);
+  const swap = (re: RegExp, blank: string) => (t = t.replace(re, () => `\uFDD1${String.fromCharCode(0xe010 + holes.push(blank) - 1)}\uFDD2`));
+  for (const re of a.part === "person" || a.part === "about" ? [DAY_OF, THEN, LARGE_MONTH] : [THEN, LARGE_MONTH]) swap(re, "[date]");
+  swap(SERIAL, "[number]");
+  if (a.part !== "price") for (const pct of read.shares) swap(new RegExp(`(?<![\\d.,])${esc(String(pct))}\\s?(?:%|percent|per cent)`, "gi"), "[amount]");
   // Their bank, their suppliers, their towns. "Penhallow" alone still says "Penhallow Savings".
   const others = [...read.others, ...a.names.others.filter((x) => !read.others.some((o) => o.text === x)).map((x) => ({ text: x, is: read.others.find((o) => o.text.includes(x))?.is ?? ("company" as Named) }))];
   for (const o of others.sort((x, y) => y.text.length - x.text.length)) for (const p of placesOf(t, o.text).reverse()) t = `${t.slice(0, p.from)}\uFDD1${String.fromCharCode(0xe010 + holes.push(BLANK_FOR[o.is]) - 1)}\uFDD2${t.slice(p.to)}`;
@@ -426,6 +440,8 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
     const [who, names] = [new Set([...a.names.people, ...a.names.contact]), [...w.gone.names]];
     s = s.replace(/\[name\]/g, (b) => (who.has(names.shift()!) ? "[client contact]" : b));
   }
+  // It was asked for the lines where such a name is only a word ("Grant read-only access"). On any other line it is the person, also where a sentence starts with it.
+  for (const nm of a.names.plain) for (const p of placesOf(s, nm).reverse()) s = `${s.slice(0, p.from)}[client contact]${s.slice(p.to)}`;
   s = joined(s.replace(/\uFDD1(.)\uFDD2/gu, (_m, c: string) => holes[c.charCodeAt(0) - 0xe010] ?? "")).replace(/\s{2,}/g, " ").trim();
   // A clause it calls the client's: the names in it are blanked, and the rules say whether the rest stays.
   if (mark.is === "theirs" && "gone" in w) return { gone: { ...w.gone, text: big(s) } };
