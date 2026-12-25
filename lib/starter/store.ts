@@ -173,7 +173,7 @@ export function decisionMakersAt(s: State, g: G, c: CNode, here: PNode[], job: S
       tried.add(personKey(name, domain));
       continue;
     }
-    if (priv.has(nameKey(name))) continue;
+    if (T.keepsOut(priv, name)) continue;
     const place = placeOf(p, s);
     if (neverWhy({ ...place, companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, c.id, name) })) continue;
     if (hasEmail(p, s)) continue;
@@ -246,7 +246,7 @@ export async function frTargets(o: { skip?: Iterable<string>; limit?: number } =
       const v = T.valueOf(e, s, "operator");
       if (!e || !v?.pub || v.status !== "live") continue;
       const name = v.value.trim();
-      if (!name || name.split(/\s+/).length < 2 || priv.has(nameKey(name))) continue;
+      if (!name || name.split(/\s+/).length < 2 || T.keepsOut(priv, name)) continue;
       const geo = T.geoOf(g.companies.get(e.companyId), s);
       if (neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, e.companyId, name) })) continue;
       const now = seatRank(e, s);
@@ -392,7 +392,7 @@ async function holdersWithoutSite(o: { sites?: boolean; note?: (why: CantWhy) =>
       if (!e || !v?.pub || v.status !== "live") continue;
       const name = v.value.trim();
       if (!name || name.split(/\s+/).length < 2) continue;
-      if (priv.has(nameKey(name))) {
+      if (T.keepsOut(priv, name)) {
         cant = "out of view";
         continue;
       }
@@ -581,7 +581,7 @@ export async function mayAskAgain(t: AgainTarget): Promise<boolean> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   let priv = privOf.get(s);
   if (!priv) privOf.set(s, (priv = T.privateMemberKeys(seed, s)));
-  if (priv.has(nameKey(t.name))) return false;
+  if (T.keepsOut(priv, t.name)) return false;
   if (t.held.some((h) => T.leaderOff(s, h.companyId, t.name))) return false;
   const own = s.ownSitesJob?.people[t.k];
   if (own && (own.s === "removed" || own.s === "undone")) return false;

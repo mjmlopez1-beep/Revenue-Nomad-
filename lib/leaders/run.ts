@@ -35,9 +35,9 @@ import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, ty
 import { pickFunctions, pickMore, pickTop } from "./pick";
 import { pageSort, peoplePage } from "./real";
 import { articleLike, contactLink, onePersonsPage } from "./wide";
-import { paidReaderOn, siteFactsOn } from "../facts/types";
+import { companyFactsOn, paidReaderOn, partOn } from "../facts/types";
 import { readPage } from "../facts/html";
-import { botWall, emptyPage, heavyPage, plainMarkup } from "../facts/guard";
+import { botWall, emptyPage, heavyPage, ownPage, plainMarkup } from "../facts/guard";
 import { blockedPage, PAID_COMPANY_MAX, paidReader, type PaidReader } from "../facts/paid";
 import { readPostings } from "../facts/postings";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
@@ -147,8 +147,9 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const site = registrable(home.host);
   // A homepage that ends up on another company's site (an acquirer, a parked page) is not this company's.
   if (!own || registrable(own.hostname) !== site) return { ...res, status: "skipped", why: "redirects to another site" };
-  // With RN_SITE_FACTS on, the wider reading: more of the people on a page, and what the pages say of the company (lib/facts).
-  const wide = siteFactsOn();
+  // The people part of RN_SITE_FACTS: the wider reading of who is on a page. Its place and size parts: what the pages say of the company (lib/facts).
+  const wide = partOn("people");
+  const says = companyFactsOn();
   // A page built to hold the reader is not read at all.
   if (wide && heavyPage(home.html)) return { ...res, status: "skipped", why: "page too heavy" };
   if (wide) home = { ...home, html: plainMarkup(home.html) };
@@ -212,8 +213,8 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
     return kind === "home" || sort === "home" ? "home" : kind === "contact" ? "contact" : sort === "people" ? "people" : sort === "about" ? "about" : sort === "other" && kind === "about" ? "about" : null;
   };
   const readFactsOf = (html: string, url: string, kind: Item["kind"] | "home") => {
-    const k = wide ? factKind(url, kind) : null;
-    if (k) facts.push({ read: factsIn(readPage(html), { names: [t.name], site: new URL(url).hostname, kind: k, now: o.now ?? new Date().toISOString() }), url });
+    const k = wide || says ? factKind(url, kind) : null;
+    if (k && says && (wide || !heavyPage(html))) facts.push({ read: factsIn(readPage(wide ? html : ownPage(html)), { names: [t.name], site: new URL(url).hostname, kind: k, now: o.now ?? new Date().toISOString() }), url });
     return k;
   };
   const placed = () => !!t.placed || !!foldFacts(facts, "").place;
@@ -326,6 +327,8 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   if (wide) {
     const more = pickMore(kept, res.functions, top, seenAt);
     if (more.length) res.more = more;
+  }
+  if (facts.length) {
     const said = foldFacts(facts.map((f) => ({ ...f, url: safeUrl(f.url) })), seenAt);
     if (Object.keys(said).length) res.facts = said;
   }
@@ -400,7 +403,7 @@ export function runLeaders(o: RunOpts = {}): Promise<LeadersRunSummary> {
       const gate = hostGates();
       const fetchOpts: FetchOpts = { ...o.fetch, hostGate: o.fetch?.hostGate ?? gate };
       // What the open postings say of the seat and the company goes first (RN_SITE_FACTS=1, lib/facts/postings.ts): where a company is decides who may be named there.
-      if (siteFactsOn()) await readPostings({ fetch: fetchOpts, now, ...(o.delayMs !== undefined ? { delayMs: o.delayMs } : {}) }).catch((e) => console.error("postings: the run failed", e));
+      if (partOn("pay") || companyFactsOn()) await readPostings({ fetch: fetchOpts, now, ...(o.delayMs !== undefined ? { delayMs: o.delayMs } : {}) }).catch((e) => console.error("postings: the run failed", e));
       let targets = await leadersTargets(run.startedAt);
       const cap = o.limit ?? (scope === "next" ? NEXT_BATCH : undefined);
       if (cap !== undefined) targets = targets.slice(0, Math.max(0, cap));

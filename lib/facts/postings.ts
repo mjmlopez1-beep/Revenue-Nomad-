@@ -13,7 +13,7 @@ import { postingTargets, savePostings } from "../table";
 import { withCommas } from "../withCommas";
 import { heavyPage, ownPage } from "./guard";
 import { postingFacts } from "./posting";
-import { siteFactsOn, type PostingOutcome, type PostingTarget } from "./types";
+import { companyFactsOn, partOn, type PostingOutcome, type PostingTarget } from "./types";
 
 /** Postings one night reads at most. */
 export const POSTINGS_NIGHT_MAX = 150;
@@ -79,7 +79,7 @@ export async function onePosting(t: PostingTarget, o: PostingRunOpts = {}, robot
 /** One night's postings. Does nothing with the switch off. */
 export async function readPostings(o: PostingRunOpts = {}): Promise<PostingRunSummary> {
   const sum: PostingRunSummary = { total: 0, read: 0, missed: 0 };
-  if (!siteFactsOn()) return sum;
+  if (!partOn("pay") && !companyFactsOn()) return sum;
   const now = o.now ?? (() => new Date().toISOString());
   const targets = await postingTargets(o.limit ?? POSTINGS_NIGHT_MAX, now());
   sum.total = targets.length;

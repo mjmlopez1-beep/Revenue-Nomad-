@@ -31,7 +31,7 @@ import { isDue, settingOf } from "../schedule";
 import { backersOnSite, investorGraphEnabled } from "../investors/graph";
 import { descendants, parseHtml, textOf } from "../investors/dom";
 import { withCommas } from "../withCommas";
-import { siteFactsOn } from "../facts/types";
+import { companyFactsOn } from "../facts/types";
 import { noAbout } from "../facts/noAbout";
 import { readPage } from "../facts/html";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
@@ -217,7 +217,7 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
   }
   if (!page.ok) return { companyId: t.companyId, s: page.kind, why: page.reason, ...tried };
   // With RN_SITE_FACTS on: a page built to hold the reader is not read, and a bot check's script on an ordinary page is no check.
-  const wide = siteFactsOn();
+  const wide = companyFactsOn();
   if (wide) {
     if (heavyPage(page.html)) return { companyId: t.companyId, s: "skipped", why: "page too heavy", host: page.host, ...tried };
     page = { ...page, html: ownPage(page.html) };

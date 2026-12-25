@@ -11,7 +11,7 @@
  * to be removed (Remove my name), and never for a member whose profile keeps them out of view.
  */
 
-import { siteFactsOn, type SiteFacts } from "../facts/types";
+import { partOn, type SiteRead } from "../facts/types";
 
 /** How the record names the source. */
 export const LEADERS_SOURCE = "Company website";
@@ -45,7 +45,7 @@ export const READER_VERSION = 6;
  */
 export const WIDE_READER_VERSION = 7;
 /** The reader's version now, by the switch. */
-export const leadersReader = (): number => (siteFactsOn() ? WIDE_READER_VERSION : READER_VERSION);
+export const leadersReader = (): number => (partOn("people") ? WIDE_READER_VERSION : READER_VERSION);
 /** From this reader on, everyone read is a real person on a page of the company's people (lib/leaders/real.ts). What an older one stored is checked as the state loads (setAside). */
 export const REAL_PEOPLE_VERSION = 6;
 /**
@@ -238,7 +238,7 @@ export interface LeadersOutcome {
   shown?: string[];
   /** With RN_SITE_FACTS on: the others these pages list with a leader's title, and what the pages say of the company itself. */
   more?: LeaderMore[];
-  facts?: SiteFacts;
+  facts?: SiteRead;
 }
 
 /** One function's leader as the view sends it (CompanyRec.leads). `url` is left out at a hidden company. */

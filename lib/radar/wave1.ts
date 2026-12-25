@@ -46,7 +46,7 @@ import { SIZE_BANDS, stableHash, type Gap } from "./predict";
 import type { WaveKind } from "./types";
 import type { SignalLeads } from "./signals";
 import { DEPT_SAY, sellerCount, sellersWords } from "../enrich/sellers";
-import { siteFactsOn } from "../facts/types";
+import { partOn } from "../facts/types";
 import { AD_TAGS, TOOL_SAY, isFunnelTool } from "../about/stack";
 import { STEP_EVERY, runSync } from "./steps";
 
@@ -1119,7 +1119,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
   const rev = T.live(co, s, "revenue") ?? "";
   const about = s.values[`${companyId}.about`];
   const aboutText = about?.status === "live" ? about.value : "";
-  const founded = (siteFactsOn() ? s.siteFacts?.[companyId]?.founded?.year : undefined) ?? foundedYear(aboutText, nowMs);
+  const founded = (partOn("size") ? s.siteFacts?.[companyId]?.founded?.year : undefined) ?? foundedYear(aboutText, nowMs);
   const age = founded ? new Date(nowMs).getUTCFullYear() - founded : null;
   const sellers = sellerOf(s, companyId);
   /** "yes", "no", or "unknown" (no count on file): the paths that need it stay at Medium on unknown. */

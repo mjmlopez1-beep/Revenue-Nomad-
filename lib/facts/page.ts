@@ -12,7 +12,7 @@ import { typesOf, ownObjects, readPage, type Line, type ReadPage } from "./html"
 import { ownWords, theirBoxes } from "./others";
 import { headquarters, namePattern, ownOrg, pageSays, placesOn, QUOTED, saysWho, sentencesOf, siteNames, subjectOf, supposes, type FactPage, type Names, type PagePlaces } from "./place";
 import { saidThen, thenLines } from "./then";
-import type { RaiseFact, SiteFacts, SizeFact } from "./types";
+import type { RaiseFact, SiteRead, SizeFact } from "./types";
 
 export type Size = Omit<SizeFact, "page" | "at"> & { about?: true };
 export type Raise = Omit<RaiseFact, "page" | "at">;
@@ -412,10 +412,10 @@ export interface ReadAt {
   url: string;
 }
 /** What the pages read together say, each fact with its page and the day. */
-export function foldFacts(pages: readonly ReadAt[], at: string): SiteFacts {
-  const out: SiteFacts = {};
+export function foldFacts(pages: readonly ReadAt[], at: string): SiteRead {
+  const out: SiteRead = pages.length ? { seen: [...new Set(pages.map((p) => p.url))] } : {};
   const hq = headquarters(pages.map((p) => p.read.places));
-  if (hq) out.place = { ...hq.place, how: hq.how, page: pages[hq.from].url, at };
+  if (hq) out.place = { ...hq.place, how: hq.how, ...(hq.own ? { own: true as const } : {}), page: pages[hq.from].url, at };
   const from = <T>(pick: (r: PageRead) => T[], same: (x: T) => boolean): string => pages.find((p) => pick(p.read).some(same))!.url;
   const size = oneSize(pages.flatMap((p) => p.read.sizes));
   if (size && bandOf(size)) out.size = { n: size.n, ...(size.to ? { to: size.to } : {}), ...(size.plus ? { plus: true as const } : {}), page: from((r) => r.sizes, (z) => z.n === size.n), at };

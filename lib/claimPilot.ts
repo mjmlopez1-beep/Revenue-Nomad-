@@ -242,7 +242,7 @@ export function claimPlan(seed: Seed, s: State, nowMs: number): { list: ClaimCan
       if (!name || name.split(/\s+/).length < 2) continue;
       named.push({ seatId, companyId: e.companyId, name, rank: seatRank(e, s, nowMs), start: T.live(e, s, "start") });
     }
-    if (member || named.some((x) => priv.has(nameKey(x.name)))) {
+    if (member || named.some((x) => T.keepsOut(priv, x.name))) {
       skip("member");
       continue;
     }

@@ -27,7 +27,7 @@ import { fetchWithTimeout } from "../../crawler/fetch";
 import { cleanCompany, plain, squeeze } from "../clean";
 import type { ScanRawJob, ScanSource } from "../collect";
 import { parseOwn } from "../../ownKeys";
-import { siteFactsOn } from "../../facts/types";
+import { partOn } from "../../facts/types";
 
 export type AtsKind = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "personio" | "breezy" | "teamtailor";
 export const ATS_KINDS: AtsKind[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "personio", "breezy", "teamtailor"];
@@ -496,7 +496,7 @@ export async function checkGuess(b: AtsBoard, c: AtsCompany, fetch: FeedFetch): 
   const jobs = parseFeed(b, body, c) ?? [];
   if (jobs.some((j) => otherSite(j.url, c))) return "no";
   if (name !== null && sameWholeName(name, c)) return "yes";
-  if (siteFactsOn() && jobs.length && !ownPostings(jobs, c).length) return "no";
+  if (partOn("pay") && jobs.length && !ownPostings(jobs, c).length) return "no";
   const text = jobs.map((j) => `${j.description ?? ""} ${j.url}`);
   if (text.some((t) => namesDomain(t, c))) return "yes";
   return name === null && text.some((t) => namesCompany(t, c)) ? "yes" : "no";
@@ -665,7 +665,7 @@ export function atsSources(
         if (r.status === 404 || r.status === 410) opts.gone?.(company.domain.toLowerCase());
         if (r.status !== 200) return [];
         const listed = parseFeed(board, feedBody(board, r.text), company);
-        const parsed = listed && siteFactsOn() ? ownPostings(listed, company) : listed;
+        const parsed = listed && partOn("pay") ? ownPostings(listed, company) : listed;
         if (parsed) ok++;
         // Only a feed that answered and read counts: a failure is never read as no sales hires.
         if (parsed) opts.salesCount?.(company.domain.toLowerCase(), salesHireCount(parsed));

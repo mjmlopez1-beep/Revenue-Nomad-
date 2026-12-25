@@ -234,7 +234,7 @@ function personShows(x: Ctx, c: RawContact, priv: Set<string>): "name" | "hidden
   if (!node) return "never";
   const optedOut = T.leaderOff(x.s, c.companyId, c.name);
   if (optedOut) return "never";
-  if (c.nameKey && priv.has(c.nameKey)) return "never";
+  if (T.keepsOut(priv, c.name)) return "never";
   const geo = T.geoOf(node, x.s);
   return neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: false }) ? "hidden" : "name";
 }

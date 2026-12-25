@@ -356,6 +356,8 @@ interface Patterns {
   dash: RegExp[];
   nation: RegExp[];
   name: string;
+  /** The company's name in what was matched. */
+  own: RegExp | null;
 }
 const kept = fewKept<Patterns>();
 const patternsFor = (names: Names): Patterns => kept.of(names.join("|"), () => makePatterns(names));
@@ -371,6 +373,7 @@ function makePatterns(names: Names): Patterns {
   const u = "iu";
   const p: Patterns = {
     name,
+    own: name ? new RegExp(name, u) : null,
     called: [
       new RegExp(`${L}${subj}${is}${kind}${now}\\s+headquartered\\s+(?:in|at|near|out of)\\s+(.{2,120})`, u),
       new RegExp(`^(?:proudly\\s+)?headquartered\\s+(?:in|at|near)\\s+(.{2,60}?),\\s+(?:${subj})${"(?![\\p{L}\\p{N}])"}`, u),
@@ -441,7 +444,13 @@ export const sentencesOf = (text: string): string[] =>
 export interface Said {
   place: Place;
   how: "called" | "based" | "nation";
+  /** The words name the company itself, or stand in the page's own footer or contact block. */
+  own?: true;
+  /** A label alone ("Headquarters: Denver"), in a part of the page that may be about somebody else. */
+  bare?: true;
 }
+/** Where it was, not where it is: "was headquartered in Leeds until 2015", "formerly based in Reno". */
+const WAS = /\b(?:was|were|had\s+been|used\s+to\s+be|formerly|previously|once|originally|initially)\s+(?:[\p{L}]+\s+)?(?:headquartered|based|located)\b|\b(?:headquarter(?:s|ed)|based|located|office)\b[^.;!?]{0,120}\b(?:until|till|up\s+to|before)\s+(?:[\p{L}]+\s+)?(?:19|20)\d\d\b/iu;
 /**
  * What one sentence says of where the company is. `quoted`: the sentence is someone's words (a testimonial), so only the
  * company's own name counts as its subject. Null when it names none, or several.
@@ -449,20 +458,21 @@ export interface Said {
 export function placeSaid(sentence: string, names: Names, quoted = false): Said | null {
   if (sentence.length < 8 || sentence.length > 700) return null;
   if (!/headquarter|\bhq\b|based|located|head office|main office|home office|corporate office/i.test(sentence) && !NATION_HINT.test(sentence)) return null;
-  if (supposes(sentence)) return null;
+  if (supposes(sentence) || WAS.test(sentence)) return null;
   const p = patternsFor(names);
+  const named = (m: RegExpExecArray): { own?: true } => (p.own?.test(m[0]) ? { own: true } : {});
   const mine = (m: RegExpExecArray) => !quoted || (!!p.name && new RegExp(p.name, "iu").test(m[0]) && !/^\W*(?:we|our)\b/i.test(m[0]));
   for (const re of p.called) {
     const m = re.exec(sentence);
     if (!m || !mine(m)) continue;
     const at = onePlace(m[1]);
-    if (at) return { place: at, how: "called" };
+    if (at) return { place: at, how: "called", ...named(m) };
   }
   for (const re of p.based) {
     const m = re.exec(sentence);
     if (!m || !mine(m)) continue;
     const at = onePlace(m[1]);
-    if (at) return { place: at, how: "based" };
+    if (at) return { place: at, how: "based", ...named(m) };
   }
   for (const re of p.dash) {
     const m = re.exec(sentence);
@@ -473,7 +483,7 @@ export function placeSaid(sentence: string, names: Names, quoted = false): Said 
       const words = ws.slice(k).join(" ");
       if (!/^\p{Lu}/u.test(words)) continue;
       const at = placeAt(words);
-      if (at && !at.rest.trim()) return { place: at.place, how: at.place.city || at.place.region ? "based" : "nation" };
+      if (at && !at.rest.trim()) return { place: at.place, how: at.place.city || at.place.region ? "based" : "nation", ...named(m) };
     }
   }
   for (const re of p.nation) {
@@ -486,7 +496,7 @@ export function placeSaid(sentence: string, names: Names, quoted = false): Said 
       const c = NATIONS[two] ?? (w === "us" && !/\bUS\b/.test(m[1]) ? undefined : NATIONS[w]);
       if (c) found.add(c);
     });
-    if (found.size === 1) return { place: make(null, null, [...found][0]), how: "nation" };
+    if (found.size === 1) return { place: make(null, null, [...found][0]), how: "nation", ...named(m) };
   }
   return null;
 }
@@ -525,23 +535,37 @@ const REGIONAL = /\b(?:u\.?s\.?a?|us|uk|u\.?k\.?|american?|north american?|latin
 const samePlace = (a: Place, b: Place) => a.country === b.country && (!a.region || !b.region || a.region === b.region) && (!a.city || !b.city || geoKey(a.city) === geoKey(b.city));
 /** Of two readings of one place, the one that says more. */
 const fuller = (a: Place, b: Place) => ((b.city ? 2 : 0) + (b.region ? 1 : 0) > (a.city ? 2 : 0) + (a.region ? 1 : 0) ? b : a);
+/** Addresses read of one page: with more, it is a list of shops or offices, and none of them is the company's. */
+const PLACES_READ = 50;
 /** All one place: that place, in its fullest words. Two different ones: null. */
 export function allOne(ps: readonly Place[]): Place | null {
-  if (!ps.length) return null;
-  let best = ps[0];
+  const seen = new Map<string, Place>();
   for (const p of ps) {
-    if (!ps.every((q) => samePlace(p, q))) return null;
+    seen.set(`${p.city ?? ""}|${p.region ?? ""}|${p.country}`, p);
+    // So many different ones are a list of shops, not one place.
+    if (seen.size > PLACES_READ) return null;
+  }
+  const each = [...seen.values()];
+  if (!each.length) return null;
+  let best = each[0];
+  for (const p of each) {
+    if (!each.every((q) => samePlace(p, q))) return null;
     best = fuller(best, p);
   }
   return best;
 }
 
+/** Who made the website, or runs it: their address may stand right under. */
+const MADE_BY = /\b(?:web\s?site|site|web|page|theme|template)?\s*(?:design(?:ed)?|develop(?:ed|ment)|buil[dt]|made|created|crafted|maintained|managed|hosted|powered)(?:\s+(?:and|&)\s+(?:develop(?:ed|ment)|buil[dt]|maintained|hosted|design(?:ed)?|managed))?\s+(?:with\s+\S{1,12}\s+)?by\b|\b(?:web\s?site|site|web\s?design)\s*(?:by|:)\s|\bregistered\s+agent\b/i;
 /** The addresses in a run of lines: a line that holds one, or up to four short ones in a row that make one. */
 function addressesIn(lines: readonly Line[]): { place: Place; mail: boolean; main: boolean }[] {
   const out: { place: Place; mail: boolean; main: boolean }[] = [];
   let used = -1;
-  for (let i = 0; i < lines.length; i++) {
-    if (lines[i].text.length > 260 || i <= used) continue;
+  let credit = -1;
+  for (let i = 0; i < lines.length && out.length < PLACES_READ; i++) {
+    // "Website by Birchwell Studio, 4 Mill St, Reno": the address there is theirs.
+    if (lines[i].text.length < 200 && MADE_BY.test(lines[i].text)) credit = i;
+    if (lines[i].text.length > 260 || i <= used || (credit >= 0 && i - credit < 4)) continue;
     for (let n = 1; n <= 5 && i + n <= lines.length; n++) {
       const part = lines.slice(i, i + n);
       if (part.some((l) => l.text.length > 260)) break;
@@ -641,6 +665,8 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
         const to = movedTo(s, company);
         if (to) out.moved.push(to);
       }
+  const np = subjectOf(company).name;
+  const nameRe = np ? new RegExp(np, "iu") : null;
   const then = thenLines(all, now);
   const seen = then.size ? all.filter((l) => !then.has(l)) : all;
   // 1. What it calls its headquarters: a label with a place, a place marked HQ, a sentence.
@@ -681,7 +707,9 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
         }
       }
       if (at) {
-        out.said.push({ place: at, how: "called" });
+        // Its own footer or contact page, or the company's name in the label: "Larkfield Headquarters: Denver".
+        const ours = seen[i].zone === "footer" || kind === "contact" || (!!nameRe && nameRe.test(t.replace(at.city ?? "\0", "")));
+        out.said.push({ place: at, how: "called", ...(ours ? { own: true as const } : { bare: true as const }) });
         continue;
       }
     }
@@ -737,7 +765,7 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
 }
 
 /** One place out of everything the pages gave, and how it was said. Null when they give two, or none. `from` is the index of the page it was read on. */
-export function headquarters(pages: readonly PagePlaces[]): { place: Place; how: PlaceHow; from: number } | null {
+export function headquarters(pages: readonly PagePlaces[]): { place: Place; how: PlaceHow; from: number; own?: true } | null {
   const said = pages.flatMap((p, from) => p.said.map((s) => ({ ...s, from })));
   const nations = said.filter((s) => s.how === "nation").map((s) => s.place);
   const fits = (p: Place) => nations.every((n) => n.country === p.country);
@@ -749,9 +777,21 @@ export function headquarters(pages: readonly PagePlaces[]): { place: Place; how:
     if (!one || !fits(one) || (moved.length && !moved.some((m) => samePlace(m, one)))) return null;
     return { place: one, how, from: all.find((x) => x.place.text === one.text)!.from };
   };
-  const called = pick(said.filter((s) => s.how === "called"), "called");
+  // What the pages' own data, footer and contact block say: a place called the headquarters that none of them has is in doubt.
+  const own = pages.flatMap((p) => [...p.data, ...p.footer, ...p.contact]);
+  const doubted = (p: Place) => own.length > 0 && !own.some((q) => samePlace(p, q));
+  const told = (x: ReturnType<typeof pick>, from: Said[]) => {
+    if (!x) return x;
+    const named = from.some((s) => s.own);
+    if (doubted(x.place) && !named) return null;
+    return { ...x, ...(named && !doubted(x.place) ? { own: true as const } : {}) };
+  };
+  // A label alone may stand on a customer's card: it needs the company's own words or address beside it.
+  const calls = said.filter((s) => s.how === "called" && (!s.bare || !own.length || own.some((q) => samePlace(s.place, q))));
+  const called = told(pick(calls, "called"), calls);
   if (called !== undefined) return called;
-  const based = pick(said.filter((s) => s.how === "based"), "based");
+  const bases = said.filter((s) => s.how === "based");
+  const based = told(pick(bases, "based"), bases);
   if (based !== undefined) return based;
   const rest = [
     ...pages.flatMap((p, from) => p.data.map((place) => ({ place, from, how: "data" as const }))),
@@ -762,7 +802,7 @@ export function headquarters(pages: readonly PagePlaces[]): { place: Place; how:
     const one = pick(rest, "data");
     if (one) {
       const first = rest.find((x) => x.place.text === one.place.text)!;
-      return { place: one.place, how: first.how, from: first.from };
+      return { place: one.place, how: first.how, from: first.from, own: true };
     }
     if (one === null) return null;
   }

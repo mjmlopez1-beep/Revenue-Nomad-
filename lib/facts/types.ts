@@ -9,10 +9,31 @@
  * page that can be read two ways gives nothing), no name, email or phone is ever kept here.
  */
 
-/** Everything lib/facts reads and the queue that reads it, off unless RN_SITE_FACTS=1. */
-export const siteFactsOn = (env: Record<string, string | undefined> = process.env): boolean => env.RN_SITE_FACTS === "1";
-/** The paid page reader (lib/facts/paid.ts), off unless RN_PAID_READER=1 and its key is set. It only ever runs on top of RN_SITE_FACTS. */
-export const paidReaderOn = (env: Record<string, string | undefined> = process.env): boolean => siteFactsOn(env) && env.RN_PAID_READER === "1" && !!env.FIRECRAWL_API_KEY;
+type Env = Record<string, string | undefined>;
+/**
+ * The parts of it, each on alone (RN_SITE_FACTS="place,size"; "1" is all of them):
+ *   place   where the company is.
+ *   size    what it is: how many people, since when, the money it raised, what a posting says it does.
+ *   pay     what a posting says of the role: pay, hours, whom it reports to, where the work is.
+ *   people  the wider reading of who leads there. Only with it does a place read on a page say whose names may show.
+ */
+export const FACT_PARTS = ["place", "size", "pay", "people"] as const;
+export type FactPart = (typeof FACT_PARTS)[number];
+/** The parts switched on. A word that is none of them switches on nothing. */
+export function factParts(env: Env = process.env): readonly FactPart[] {
+  const v = (env.RN_SITE_FACTS ?? "").trim().toLowerCase();
+  if (!v || v === "0") return [];
+  if (v === "1") return FACT_PARTS;
+  const said = new Set(v.split(/[\s,]+/));
+  return FACT_PARTS.filter((p) => said.has(p));
+}
+/** Whether any part is on: the pages are read for what they say. */
+export const siteFactsOn = (env: Env = process.env): boolean => factParts(env).length > 0;
+export const partOn = (part: FactPart, env: Env = process.env): boolean => factParts(env).includes(part);
+/** Whether pages are read for the company's own facts. */
+export const companyFactsOn = (env: Env = process.env): boolean => partOn("place", env) || partOn("size", env);
+/** The paid page reader (lib/facts/paid.ts), off unless RN_PAID_READER=1 and its key is set. It reads team, About and contact pages, so it runs with the people part only. */
+export const paidReaderOn = (env: Env = process.env): boolean => partOn("people", env) && env.RN_PAID_READER === "1" && !!env.FIRECRAWL_API_KEY;
 
 /** A place as a page gives it: a city with its state or country, a state, or a country alone. `text` is how the record shows it. */
 export interface Place {
@@ -40,6 +61,8 @@ export interface FactAt {
 }
 export interface PlaceFact extends FactAt, Place {
   how: PlaceHow;
+  /** The words name the company itself, or stand in the page's own footer or contact block: only then may it change a headquarters on file. */
+  own?: true;
 }
 export interface SizeFact extends FactAt {
   /** People, as the page counts them. */
@@ -68,7 +91,7 @@ export interface RaiseFact extends FactAt {
   on?: string;
 }
 
-/** What one company's own pages say (State.siteFacts). */
+/** What one company's own pages say. */
 export interface SiteFacts {
   place?: PlaceFact;
   size?: SizeFact;
@@ -76,12 +99,25 @@ export interface SiteFacts {
   raise?: RaiseFact;
 }
 export type SiteFactKey = keyof SiteFacts;
+/** What one read of its pages said. */
+export interface SiteRead extends SiteFacts {
+  /** Every page read this time: a fact seen there before and not now is let go. */
+  seen?: string[];
+}
+/** Who read it: the run that reads who leads there, the About run, or a posting. */
+export type FactReader = "leaders" | "about" | "posting";
+/** State.siteFacts: what stands, what each reader saw (two that disagree keep nothing), and what the record held before a page's fact took its place. */
+export interface KeptFacts extends SiteFacts {
+  by?: { [K in SiteFactKey]?: Partial<Record<FactReader, NonNullable<SiteFacts[K]>>> };
+  /** By field ("hq", "employees"): what this fact wrote, and the value it took the place of (null: there was none). */
+  put?: Partial<Record<"hq" | "employees", { value: string; was: { value: string; by: string; at: string; status: "live" } | null }>>;
+}
 export const SITE_FACT_KEYS: readonly SiteFactKey[] = ["place", "size", "founded", "raise"];
 
 /** What a posting says about the seat and the company behind it, beyond what the scan reads from a board's card. */
 export interface PostingFacts {
   /** Where the company is based, by the posting's own words about it. Never the job's city. */
-  place?: Place & { how: PlaceHow };
+  place?: Place & { how: PlaceHow; own?: true };
   size?: { n: number; to?: number; plus?: true };
   founded?: number;
   raise?: Omit<RaiseFact, "page" | "at">;
