@@ -22,12 +22,14 @@ import { useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { useCoActs } from "../data";
 import { picOf } from "../coIntel";
+import { setDealFocus } from "../dealFocus";
 import { Ic } from "../icons";
 import { Av } from "../parts";
 import { PersonBtn } from "../PersonCard";
 import { NextStepSheet } from "../NextStep";
 import { UnlockCoButton } from "../UnlockCoButton";
 import { CompanyNoteSheet } from "../CompanyPeople";
+import { openDealPaper } from "../dealPaper";
 import { chainOf, sectionId, stagesOf, topOf } from "./pageModel";
 import type { RadarRow } from "@/lib/radar/types";
 
@@ -89,7 +91,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
       </section>
     );
   const rec = record ?? { status: { key: "none" as const, word: "", line: "", at: null, ask: null }, wayIn: { kind: "locked" as const, nodes: [], head: "", button: "", route: null }, nextStep: { key: "open" as const, label: "", due: null, late: 0 } };
-  const t = topOf({ name, locked, record: rec, deal, daysSince: (iso) => Math.max(0, sigAgeDays(iso.slice(0, 10), today) ?? 0) });
+  const t = topOf({ name, locked, record: rec, deal, today, daysSince: (iso) => Math.max(0, sigAgeDays(iso.slice(0, 10), today) ?? 0) });
   const stages = locked ? null : stagesOf(rec.status.key);
   const chain = locked || t.act === "reopen" ? [] : chainOf(rec.wayIn, rec.status, deal?.to ?? null);
   const add = async () => {
@@ -114,16 +116,20 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
       case "nudge":
       case "follow":
         return setFollow(true);
+      case "sign":
+        return deal?.paper ? openDealPaper(c, deal.paper) : c.openPage("pipeline");
+      case "deal":
+        return deal && (setDealFocus(deal.id), c.openPage("pipeline"));
       case "terms":
         return setWon(true);
       case "reopen":
-        return deal ? void run({ type: "pipeline.reopen", id: deal.id }) : void add();
+        return deal ? void run({ type: "pipeline.reopen", id: deal.id, from: deal.stage }) : void add();
       default:
     }
   };
   const later = () => {
     if (!deal) return;
-    if (t.notNow === "close") return void run({ type: "pipeline.close", id: deal.id, stage: "notnow" }, { type: "pipeline.reopen", id: deal.id });
+    if (t.notNow === "close") return void run({ type: "pipeline.close", id: deal.id, stage: "notnow" }, { type: "pipeline.reopen", id: deal.id, from: "notnow" });
     void run({ type: "pipeline.snooze", id: deal.id });
   };
   const find = t.act === "way" && rec.wayIn.kind === "find" ? rec.wayIn.href ?? null : null;
