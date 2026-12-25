@@ -33,10 +33,78 @@ export interface EndedCall {
   /** The same people paired, name with email, at most 8 (the one-tap start's "who signs"). Never stored. */
   people?: { name: string; email: string }[];
 }
-/** One page of a transcript: "Name: what they said" lines, and the cursor to the next page (null at the end). */
+/** Where a stretch of the transcript's text starts, and when it was said: seconds from the call's first words. */
+export interface CallTime {
+  /** An offset into the text, in characters. */
+  c: number;
+  s: number;
+}
+/**
+ * One page of a transcript: "Name: what they said" lines, and the cursor to the next page (null at the end).
+ *
+ * The times stay beside the text, never in it. Every reader parses the plain lines, and a line joins
+ * one person's turns in a row, so one stamp at its start would give a long answer's later facts the
+ * wrong minute. `times` marks each turn inside the line instead: a reader that has found a fact asks
+ * saidAt for its minute, and one that reads stamped text asks withTimes for it.
+ */
 export interface TranscriptPage {
   text: string;
   next: string | null;
+  /** When each stretch of `text` was said, in order. Absent: the recorder gave no times. */
+  times?: CallTime[];
+  /** The call's length by the transcript's own times. */
+  minutes?: number | null;
+}
+/** A whole call, read for one run and dropped. */
+export interface WholeCall {
+  text: string;
+  /** Empty when the recorder gave no times. */
+  times: CallTime[];
+  /** The call's length by its transcript, or null. */
+  minutes: number | null;
+}
+/** "12:40", or "1:02:40" past the hour. */
+export function clockWords(seconds: number): string {
+  const n = Math.max(0, Math.floor(seconds));
+  const [h, m, s] = [Math.floor(n / 3600), Math.floor((n % 3600) / 60), n % 60];
+  const two = (x: number) => String(x).padStart(2, "0");
+  return h ? `${h}:${two(m)}:${two(s)}` : `${two(m)}:${two(s)}`;
+}
+/** The minute something was said ("12:40"), from its place in the text. Null when the recorder gave no times. */
+export function saidAt(times: CallTime[], offset: number): string | null {
+  let at: CallTime | null = null;
+  for (const t of times) {
+    if (t.c > offset) break;
+    at = t;
+  }
+  return at ? clockWords(at.s) : null;
+}
+/**
+ * The text with the minute before each line ("[12:40] Dana Whitfield: ..."), as a stamped transcript
+ * is pasted, for the readers that keep a stamp. A long answer is a new line each half minute, at the
+ * end of a sentence, so each part carries its own minute. The same text back when there are no times.
+ */
+export function withTimes(text: string, times: CallTime[]): string {
+  if (!times.length) return text;
+  const out: string[] = [];
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const who = /^[^:\n]{1,60}:\s/.exec(line)?.[0].trim() ?? "";
+    const marks = times.filter((t) => t.c >= at && t.c < at + line.length);
+    const first = marks[0]?.c === at ? marks[0].s : null;
+    let from = 0;
+    let stamp = first;
+    for (const t of marks) {
+      const i = t.c - at;
+      if (i <= from || (stamp !== null && t.s - stamp < 30) || !/[.!?]["')\]]?\s*$/.test(line.slice(0, i))) continue;
+      out.push(`${stamp === null ? "" : `[${clockWords(stamp)}] `}${from ? `${who} ` : ""}${line.slice(from, i).trim()}`);
+      from = i;
+      stamp = t.s;
+    }
+    out.push(`${stamp === null ? "" : `[${clockWords(stamp)}] `}${from ? `${who} ` : ""}${line.slice(from).trim()}`);
+    at += line.length + 1;
+  }
+  return out.join("\n");
 }
 /** A recorder, for one member's connection. */
 export interface CallRecorder {
@@ -46,7 +114,11 @@ export interface CallRecorder {
   on(): boolean;
   /** The member connected it. */
   connected(s: unknown, memberId: string): boolean;
-  /** Calls that ended in [sinceMs, nowMs], newest first, at most `max`. */
+  /**
+   * Calls that ended in [sinceMs, nowMs], newest first, at most `max`. A call still going, or whose
+   * transcript is still being written, is left out until it is whole, and listed then even when the
+   * end first guessed for it has left the window. The caller skips the ones it has handled.
+   */
   listEndedSince(member: { id: string; email: string; name: string }, sinceMs: number, nowMs: number, max: number): Promise<EndedCall[]>;
   /** One page of one call's transcript (cursor null for the first). Read for the run, never kept. */
   transcript(member: { id: string; email: string; name: string }, id: string, cursor: string | null): Promise<TranscriptPage>;
@@ -56,6 +128,15 @@ export interface CallRecorder {
 export const TRANSCRIPT_MAX = 400_000;
 /** How the watch looks: back to the last look, less an overlap for notes written late, never more than LOOK_BACK_MS. */
 export const CALL_WATCH = { overlapMs: 20 * 60_000, lookBackMs: 12 * 3_600_000, firstLookMs: 60 * 60_000, perTick: 5, settleMs: 2 * 60_000, pendingMs: 3 * 3_600_000 } as const;
+/**
+ * Whether a call is over, by its transcript. Once the recorder has written its summary (it writes
+ * one when the call ends): nobody has spoken for the watch's settleMs. With none, people may only
+ * have paused, or the transcript may be running behind them: nobody for `quietMs`, and nothing added
+ * since the last look. A member who picks a call themselves waits only `pickMs`. A clock up to
+ * `aheadMs` fast is still read; past that its times say nothing. `noneMs`: how long a call with no
+ * transcript may still get one.
+ */
+export const CALL_OVER = { quietMs: 15 * 60_000, pickMs: 5 * 60_000, aheadMs: 15 * 60_000, lookMs: 5 * 60_000, noneMs: 30 * 60_000 } as const;
 
 /* ---------- what kind of call it was (rules first) ---------- */
 

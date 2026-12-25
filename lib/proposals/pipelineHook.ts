@@ -15,7 +15,8 @@ import type { State } from "../table";
 import * as P from "../pipeline";
 import { docFields, moneyOf } from "./library";
 import type { StoredProposal } from "./types";
-import { wonOf3 } from "./p3/client";
+import { startSaid } from "../close/renewal";
+import { acceptedStart, wonOf3 } from "./p3/client";
 import { pipelineValue } from "./p3/money";
 
 export type PipelineKind = "proposal_sent" | "signed" | "declined";
@@ -56,7 +57,7 @@ export function hoursAWeek(raw: string | undefined | null): number | null {
 
 /**
  * A signed proposal's terms for the Won entry: its monthly fee, the hours a week its allocation
- * gives, and its initial term in months. Null without a monthly fee.
+ * gives, and its initial term in months. Null without a monthly fee. The start month is startOf's, from the document that was signed.
  */
 export function wonTermsOf(p: Pick<StoredProposal, "fields" | "version" | "signer">): Omit<P.WonTerms, "at" | "merlin"> | null {
   const f = docFields(p);
@@ -66,10 +67,30 @@ export function wonTermsOf(p: Pick<StoredProposal, "fields" | "version" | "signe
   return { pricing: "monthly", rate: fee, hours: hoursAWeek(f["pricing.allocation"]), start: null, months: Number.isInteger(months) && months > 0 && months <= 60 ? months : null };
 }
 
+/**
+ * The start month in what the client accepted, or null when it gives none (never today in its
+ * place). Proposals, rebuilt: the start on the page that was sent. Every other proposal: the start
+ * it was filled with, only when the document that was signed says it.
+ */
+function startOf(p: StoredProposal, at: string): string | null {
+  if (p.p3) {
+    const s = acceptedStart(p as StoredProposal & { p3: NonNullable<StoredProposal["p3"]> });
+    return s ? startSaid(s.text, s.at, s.writtenAt)?.month ?? null : null;
+  }
+  const x = p.sends.find((y) => y.signed);
+  if (!x?.doc) return null;
+  const f = docFields(p);
+  const text = x.doc.blocks.map((b) => b.text).join("\n");
+  const said = [f["term.startDate"], f["start.date"]].map((v) => String(v ?? "").trim()).find((v) => v && text.includes(v));
+  return startSaid(said, x.signed?.at ?? at, x.sentAt)?.month ?? null;
+}
+
 /** The member's proposal at this company the event is about: the one signed (or sent, declined) at `at`, else the latest. */
 function proposalAt(state: State, memberId: string, companyId: string, kind: PipelineKind, at: string): StoredProposal | null {
   const mine = (state.proposals ?? []).filter((p) => p.memberId === memberId && p.companyId === companyId);
   const when = (p: StoredProposal) =>
+    // Marked accepted by hand: no signature to match, the acceptance itself.
+    (kind === "signed" && p.p3?.accepted?.at === at) ||
     // A countersigned proposal's Won is at the member's countersignature.
     p.sends.some((x) => (kind === "signed" ? x.signed?.at === at || x.member?.at === at : (kind === "declined" ? x.declined?.at : x.sentAt) === at));
   return mine.find(when) ?? [...mine].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
@@ -94,13 +115,14 @@ export function proposalToPipeline(state: State, memberId: string, companyId: st
   if (p?.signer && !e.to.name && !e.to.memberId) e.to = { ...e.to, name: p.signer.name, ...(p.signer.title ? { role: p.signer.title } : {}) };
   // The proposal's monthly value fills the deal's own value when the member gave none (code's sum of the fees, never a guess).
   if (p && !e.value && kind !== "declined") {
-    const monthly = p.p3 ? pipelineValue(p.p3.money).monthly : wonTermsOf(p)?.rate ?? 0;
+    const monthly = p.p3 ? (kind === "signed" ? wonOf3(p.p3)?.rate ?? 0 : pipelineValue(p.p3.money).monthly) : wonTermsOf(p)?.rate ?? 0;
     if (monthly > 0 && monthly <= P.DEAL_VALUE_MAX) e.value = { amount: Math.round(monthly), per: "month" };
   }
   if (kind === "signed" && p && !e.won) {
     // Proposals, rebuilt: the value from the accepted money rows (the first month's fee, the term), never one figure read out of the text.
     const w3 = p.p3 ? wonOf3(p.p3) : null;
-    const terms = w3 ? { pricing: "monthly" as const, rate: w3.rate, hours: null, start: null, months: w3.months, ...(w3.total !== null ? { schedule: w3.schedule, once: w3.once, total: w3.total } : {}) } : p.p3 ? null : wonTermsOf(p);
+    const terms = w3 ? { pricing: "monthly" as const, rate: w3.rate, hours: null, start: startOf(p, at), months: w3.months, ...(w3.total !== null ? { schedule: w3.schedule, once: w3.once, total: w3.total } : {}) } : p.p3 ? null : wonTermsOf(p);
+    if (terms && !p.p3) terms.start = startOf(p, at);
     if (terms) P.setWonTerms(e, { ...terms, merlin: P.merlinByDefault(e) }, nowMs);
   }
   return e;

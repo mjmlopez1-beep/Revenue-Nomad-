@@ -135,7 +135,7 @@ const meetings: FakeMeeting[] = [
     ],
   },
 ];
-const gMeeting = (n: FakeMeeting) => `<meeting id="${n.id}" title="${n.title}" meeting_at="${iso(n.start)}" meeting_end="${iso(n.start + n.minutes * MIN)}">\n<known_participants total="${n.people.length}">\n${n.people.map((p) => `${p.name} &lt;${p.email}&gt;`).join("\n")}\n</known_participants>\n<excerpt>Summary SECRETSUMMARY</excerpt>\n</meeting>`;
+const gMeeting = (n: FakeMeeting) => `<meeting id="${n.id}" title="${n.title}" meeting_at="${iso(n.start)}" meeting_end="${iso(n.start + n.minutes * MIN)}">\n<known_participants total="${n.people.length}">\n${n.people.map((p) => `${p.name} &lt;${p.email}&gt;`).join("\n")}\n</known_participants>\n<excerpt>Summary SECRETSUMMARY</excerpt>\n<summary>SECRETSUMMARY</summary>\n</meeting>`;
 const gTranscript = (n: FakeMeeting) => n.lines.map(([who, text], i) => turn(n.start + i * MIN, who, text)).join("\n");
 
 // Fathom: Riley's call with Larkspur Learning (open to Riley), a recap agreed.

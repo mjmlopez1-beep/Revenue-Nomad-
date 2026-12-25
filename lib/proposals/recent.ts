@@ -17,13 +17,13 @@
  */
 import { statedTerms } from "./startCall";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { connectedRecorders, readTranscript, recorderOf } from "../calls/providers";
+import { connectedRecorders, readCall, recorderOf } from "../calls/providers";
 import { kindByRules, readByRules, summaryByRules, RECORDER_NAMES, type RecorderKey } from "../calls/types";
 import { STAGE_WORDS, OPEN_STAGES, type Stage } from "../pipeline";
 import { extract, parseTranscript, sentences } from "./extract";
 import { signerInCall } from "./startCall";
 import { moneyOf } from "./library";
-import { ProposalProblem } from "./store";
+import { ProposalProblem, callDraftIn, isReadyDraft } from "./store";
 import { cleanCall } from "./brief";
 
 const DAY = 86_400_000;
@@ -185,9 +185,10 @@ export async function ensurePrep(m: Member, recorder: string, id: string, o: { c
   const run = (async () => {
     try {
       // Read once, turned into the reading, and dropped here.
-      const text = await readTranscript(r, m, id);
+      // Its text plain, without the minutes: the reading joins each person's lines and drops any stamp (cleanCall).
+      const { text, minutes } = await readCall(r, m, id);
       if (!text.trim()) return null;
-      const p = prepFrom(text, m, o, Date.now());
+      const p = prepFrom(text, m, { ...o, minutes: o.minutes ?? minutes }, Date.now());
       preps.set(k, p);
       sweep(Date.now());
       return p;
@@ -263,9 +264,11 @@ export function keptCall(memberId: string, recorder: string, id: string): (KeptC
   return c ? { ...c, minutes: minutesOf(c) } : null;
 }
 
-/** A draft of the member's from this call (open in Proposals), or null. */
-export const draftOfCall = (s: State, memberId: string, recorder: string, id: string): string | null =>
-  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === recorder && p.fromCall.id === id && !p.sends.length)?.id ?? null;
+/** A draft of the member's from this call, or null: the one starting the call again would open, when it reads as a draft already ("Draft ready"). */
+export const draftOfCall = (s: State, memberId: string, recorder: string, id: string): string | null => {
+  const p = callDraftIn(s, memberId, { recorder, id });
+  return p && isReadyDraft(p) ? p.id : null;
+};
 
 /** The first person from outside on the call: a named one first. */
 const whoOf = (people: KeptCall["people"]) => people.find((p) => p.name) ?? people[0] ?? null;
@@ -285,7 +288,7 @@ export function pipelineCompanies(seed: Seed, s: State, m: Member): HomeCompany[
     seen.add(e.companyId);
     const hidden = T.identityHidden(g, s, idx, tracks, m, e.companyId);
     const name = hidden ? null : g.companies.get(e.companyId)?.name || null;
-    const draft = [...(s.proposals ?? [])].reverse().find((p) => p.memberId === m.id && p.companyId === e.companyId && !p.sends.length);
+    const draft = [...(s.proposals ?? [])].reverse().find((p) => p.memberId === m.id && p.companyId === e.companyId && isReadyDraft(p));
     out.push({ id: T.pubId(e.companyId), name, label: name ?? "A locked company", stage: STAGE_WORDS[e.stage], to: e.to?.name && !e.to.google ? String(e.to.name).slice(0, 80) : null, draftId: draft?.id ?? null, value: e.value?.amount ?? null });
     if (out.length >= COMPANIES_SHOWN) break;
   }

@@ -155,6 +155,9 @@ export interface Note extends NoteRef {
   attendees?: { name?: string | null; email?: string | null }[] | null;
   calendar_event?: { invitees?: { email?: string | null }[] | null; organiser?: string | null; scheduled_start_time?: string | null; scheduled_end_time?: string | null } | null;
   transcript?: TranscriptItem[] | null;
+  /** Granola's summary: written once the call is over. Only whether there is one is read, never its words. */
+  summary_text?: string | null;
+  summary_markdown?: string | null;
 }
 interface Page<T> {
   notes?: T[];

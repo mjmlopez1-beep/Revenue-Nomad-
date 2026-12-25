@@ -18,12 +18,13 @@ import { GRANOLA } from "../externalSteps";
 import { randomBytes } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { seal, unseal } from "../google/crypto";
-import { domainOf } from "../google/types";
+import { domainOf, workDomain } from "../google/types";
 import { MAX_TRANSCRIPT } from "../proposals/extract";
 import * as G from "./api";
 import * as O from "./oauth";
 import { McpClient, codeOfToolError, type ToolAnswer } from "./mcp";
-import { nextCursor, readMeetings, readTranscriptPage, transcriptLines, type Meeting } from "./meetings";
+import { joinTurns, nextCursor, readMeetings, readTranscriptPage, transcriptLines, type Meeting, type Said } from "./meetings";
+import { CALL_OVER, CALL_WATCH } from "../calls/types";
 import {
   CALLS_MAX, CALL_DAYS, GRANOLA_WORDS as W, KEY_SHAPE, MEETING_ID, NOTES_READ_MAX, NOTE_ID, granolaOn,
   type CallPerson, type CallsAnswer, type GranolaCall, type GranolaLink, type GranolaStatus, type GranolaTranscript,
@@ -397,7 +398,7 @@ export function forgetGranolaIn(s: State, memberId: string): void {
 function forgetInMemory(memberId: string): void {
   dropMcp(memberId);
   kept.delete(memberId);
-  for (const k of [...asking.keys()]) if (k.startsWith(`${memberId}|`)) asking.delete(k);
+  for (const m of [asking, heldCalls, overCalls] as Map<string, unknown>[]) for (const k of [...m.keys()]) if (k.startsWith(`${memberId}|`)) m.delete(k);
 }
 
 /* ---------- the calls ---------- */
@@ -514,7 +515,7 @@ function keep(memberId: string, qk: string, at: number, a: CallsAnswer): void {
 export const _callsKept = {
   clear(memberId?: string) {
     if (memberId) forgetInMemory(memberId);
-    else (kept.clear(), asking.clear(), mcpSessions.clear());
+    else (kept.clear(), asking.clear(), mcpSessions.clear(), heldCalls.clear(), overCalls.clear());
   },
   size: (memberId: string) => kept.get(memberId)?.size ?? 0,
 };
@@ -629,9 +630,62 @@ export interface EndedGranolaCall {
   /** Who else was on it (the member and the note's owner left out). */
   with: CallPerson[];
 }
-/** A call with no length on file is taken to have run this long (the note exists once it starts). */
+/** A call with no length on file is taken to have run this long, to know when to look at it. A guess: its transcript says when it really ended. */
 const ASSUMED_MINUTES = 30;
 const endOf = (when: string, minutes: number | null) => new Date(Date.parse(when) + (minutes ?? ASSUMED_MINUTES) * 60_000).toISOString();
+
+/**
+ * The calls the watch is waiting for, and the ones it knows are over: ids and times in this
+ * process's memory, never a word of a call. `held`: seen before it was whole, so it is listed once
+ * it is, even when its guessed end has left the window.
+ *
+ * A restart forgets both. Nothing is lost by it: a call the watch has not handled (State.workflows
+ * keeps the ids it has), that should have ended since the member's workflow was made and within
+ * pendingMs, is waited for and listed again. Only one that takes longer than pendingMs to come
+ * whole, with a restart after that, is left out.
+ */
+interface Held {
+  /** Not worth asking again before this. */
+  next: number;
+  /** The transcript's length when last read (-1: not read), and since when it has been that long. */
+  size: number;
+  since: number;
+}
+interface Over {
+  startedAt: string;
+  endedAt: string;
+  /** When it could first be read whole. */
+  ready: number;
+  held: boolean;
+}
+const heldCalls = new Map<string, Held>();
+const overCalls = new Map<string, Over>();
+const callKey = (memberId: string, id: string) => `${memberId}|${id}`;
+function remember<V>(m: Map<string, V>, k: string, v: V): void {
+  m.delete(k);
+  m.set(k, v);
+  if (m.size > 5000) m.delete(m.keys().next().value!);
+}
+/** The most transcripts one look reads to see whether a call is over. The rest wait for the next look. */
+const LOOKS = 6;
+
+/** When the last words were said, by a clock that can be believed: a recorder a few minutes fast is, one far ahead isn't. */
+const lastWords = (c: Read, nowMs: number) => (c.lastAt !== null && c.lastAt <= nowMs + CALL_OVER.aheadMs ? c.lastAt : null);
+/** Someone may still be talking: the last words are more recent than a finished call's would be. */
+function stillGoing(c: Read, nowMs: number, quietMs: number): boolean {
+  const last = lastWords(c, nowMs);
+  if (last !== null) return nowMs < last + (c.summary ? CALL_WATCH.settleMs : quietMs);
+  // No times to go by: a meeting the calendar still has on, with no summary yet.
+  return c.lastAt === null && !c.summary && c.plannedEnd !== null && nowMs < c.plannedEnd;
+}
+/** Granola's answers that a later look won't change: no access, or no such call. */
+const FINAL = new Set<string>(["no_plan", "suspended", "ip", "forbidden", "not_found", "no_transcript"]);
+/** When the member first had something watching their calls end, and the calls it has handled. */
+function watchOf(s: State, memberId: string): { fromMs: number | null; seen: Set<string> } {
+  const w = s.workflows?.[memberId];
+  const made = [...(w?.flows ?? []).filter((f) => f.trigger === "call"), ...(w?.graphs ?? []).filter((g) => g.live?.nodes.some((n) => n.type === "trig.call"))].map((f) => Date.parse(f.createdAt)).filter(Number.isFinite);
+  return { fromMs: made.length ? Math.min(...made) - CALL_WATCH.firstLookMs : null, seen: new Set(w?.calls?.granola?.seen ?? []) };
+}
 
 /**
  * The member's calls that ended in [sinceMs, nowMs], newest first, at most `max`, read the way the
@@ -639,25 +693,106 @@ const endOf = (when: string, minutes: number | null) => new Date(Date.parse(when
  * a meeting the list gives bare; by key: the newest notes, each read once without its transcript).
  * Nothing is kept: the scheduler's tick reads them and drops them. The title goes to Merlin's own
  * rules (what kind of call it was) and nowhere else.
+ *
+ * `whole` (the "A call ends" watch, which builds from a call once): the calendar's end, or the one
+ * guessed, only says when to look. Whether it is over comes from the transcript: its last words, and
+ * whether Granola has written its summary. Until then the call waits; then it is listed with its real
+ * start and end, even when the end first guessed has left the window by then. The calls the watch
+ * has handled are left out before anything is read, so they never take a new one's place.
  */
-export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: number, max: number): Promise<EndedGranolaCall[]> {
+export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: number, max: number, o: { whole?: boolean } = {}): Promise<EndedGranolaCall[]> {
   if (!granolaOn()) throw new GranolaProblem(W.off, 404, "off");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = T.memberIndex(seed, s).byId.get(memberId);
   if (!m) throw new GranolaProblem("You're signed out. Sign in again.", 401, "signed_out");
   const own = ownOf(m);
+  const ownDomains = new Set([domainOf(m.email)].filter((d): d is string => !!d));
   // A meeting started up to 12 hours before the window can end inside it.
   const fromMs = sinceMs - 12 * 3_600_000;
-  const keep = (x: { id: string; when: string; minutes: number | null; title: string; with: CallPerson[] }): EndedGranolaCall | null => {
-    const endedAt = endOf(x.when, x.minutes);
-    const e = Date.parse(endedAt);
-    return e >= sinceMs && e <= nowMs ? { id: x.id, title: x.title, startedAt: x.when, endedAt, with: x.with } : null;
+  type Listed = { id: string; when: string; minutes: number | null; title: string; with: CallPerson[] };
+  // The watch asks up to settleMs ago: the clock itself is that much later.
+  const clock = nowMs + CALL_WATCH.settleMs;
+  const inWindow = (ms: number) => ms >= sinceMs && ms <= nowMs;
+  const watch = o.whole ? watchOf(s, memberId) : null;
+  // Should have ended since the watch began, and not longer ago than a transcript may take: still to come, whatever this process remembers.
+  const due = (end: number) => inWindow(end) || (end >= (watch?.fromMs ?? sinceMs) && clock - end < CALL_WATCH.pendingMs);
+  const asPlanned = (x: Listed): EndedGranolaCall => ({ id: x.id, title: x.title, startedAt: x.when, endedAt: endOf(x.when, x.minutes), with: x.with });
+  const done = async (xs: (Listed | null)[], read: (id: string) => Promise<Read>) => {
+    const listed = xs.filter((x): x is Listed => !!x && !watch?.seen.has(x.id));
+    const out: EndedGranolaCall[] = [];
+    let looks = 0;
+    for (const x of listed.sort((a, b) => b.when.localeCompare(a.when))) {
+      const planned = asPlanned(x);
+      const end = Date.parse(planned.endedAt);
+      // Nobody from outside the member's company: the watch leaves it alone, so its transcript isn't read here either.
+      if (!o.whole || !x.with.some((p) => workDomain(p.email, ownDomains))) {
+        if (inWindow(end)) out.push(planned);
+        continue;
+      }
+      if (end > nowMs) continue;
+      const k = callKey(memberId, x.id);
+      let over = overCalls.get(k);
+      const held = heldCalls.get(k);
+      if (!over) {
+        // Not whole yet when last seen, and too soon to be now.
+        if (held && clock < held.next) continue;
+        if (looks >= LOOKS) {
+          if (due(end) && !held) remember(heldCalls, k, { next: 0, size: -1, since: clock });
+          continue;
+        }
+        looks++;
+        const r = await wholeYet(x, end, held, clock, due(end), read);
+        // Granola isn't answering this member at all: nothing more is asked of it this minute, so nobody else's calls wait on it.
+        if (r === "stuck") return [];
+        if (r === "wait") continue;
+        if (r === "left") {
+          heldCalls.delete(k);
+          continue;
+        }
+        remember(overCalls, k, (over = { ...r, held: !!held }));
+        heldCalls.delete(k);
+      }
+      if (over.held || due(end) || inWindow(over.ready)) out.push({ ...planned, startedAt: over.startedAt, endedAt: over.endedAt });
+    }
+    return out.sort((a, b) => b.endedAt.localeCompare(a.endedAt)).slice(0, max);
   };
-  const done = (xs: (EndedGranolaCall | null)[]) =>
-    xs
-      .filter((x): x is EndedGranolaCall => !!x)
-      .sort((a, b) => b.endedAt.localeCompare(a.endedAt))
-      .slice(0, max);
+  /** One call that should be over: its real times when it is, "wait" while it isn't whole, "left" when it ended before the watch began, "stuck" when Granola didn't answer in time. */
+  async function wholeYet(x: Listed, end: number, held: Held | undefined, now: number, mine: boolean, read: (id: string) => Promise<Read>): Promise<Omit<Over, "held"> | "wait" | "left" | "stuck"> {
+    const k = callKey(m!.id, x.id);
+    const wait = (next: number, size = -1, since = now) => (remember(heldCalls, k, { next, size, since }), "wait" as const);
+    const planned = { startedAt: x.when, endedAt: new Date(end).toISOString(), ready: end };
+    let c: Read;
+    try {
+      c = await read(x.id);
+    } catch (e) {
+      const code = e instanceof G.GranolaError ? e.code : "";
+      if (code === "bad_key" || code === "bad_client") throw e;
+      // Granola didn't answer for this one, whatever it said: asked again, for as long as a call may take to be written.
+      if (!FINAL.has(code) && now - end < CALL_WATCH.pendingMs) {
+        // What was known of it stays: one odd answer is not a look.
+        const again = mine || held || code === "pending" ? wait(now + (code === "timeout" ? CALL_OVER.lookMs : 60_000), held?.size, held?.since) : "left";
+        return code === "timeout" ? "stuck" : again;
+      }
+      // Never coming (no access, gone) or too long in coming: listed as planned, and the read says why.
+      return planned;
+    }
+    if (c.none) {
+      // No transcript: one may still sync from the device it was recorded on, for a while.
+      if (!c.summary && now - end < CALL_OVER.noneMs) return mine || held ? wait(now + 60_000) : "left";
+      return planned;
+    }
+    const at = lastWords(c, now);
+    const size = c.t.text.length;
+    const same = held?.size === size;
+    const since = same ? held.since : now;
+    // Looked at every few minutes while it goes on: a summary may end the wait early.
+    if (stillGoing(c, now, CALL_OVER.quietMs)) return wait(at === null ? now + 60_000 : Math.min(at + (c.summary ? CALL_WATCH.settleMs : CALL_OVER.quietMs), now + CALL_OVER.lookMs), size, since);
+    // No summary says it is over, so nothing may have been added since the last look; and with no times to go by, for as long as a pause may be.
+    if (!c.summary && (!same || (at === null && now - since < CALL_OVER.quietMs))) return mine || held ? wait(now + 60_000, size, since) : "left";
+    const startedAt = c.startedAt !== null && at !== null ? new Date(c.startedAt).toISOString() : x.when;
+    const endedAt = at !== null ? new Date(at).toISOString() : c.t.minutes ? endOf(startedAt, c.t.minutes) : planned.endedAt;
+    return { startedAt, endedAt, ready: Math.max(end, at === null ? 0 : at + (c.summary ? 0 : CALL_OVER.quietMs - CALL_WATCH.settleMs)) };
+  }
   return withLink(m.id, {
     key: async (key) => {
       const refs = (await G.listNotes(key, { createdAfterMs: fromMs })).notes.filter((n) => NOTE_ID.test(n.id)).slice(0, NOTES_READ_MAX);
@@ -665,8 +800,9 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
       return done(
         notes.map((n, i) => {
           const c = n ? callOf(n, refs[i], own, { kind: "recent" }, true) : null;
-          return c ? keep({ id: c.noteId, when: c.when, minutes: c.minutes, title: c.title ?? "", with: c.with }) : null;
+          return c ? { id: c.noteId, when: c.when, minutes: c.minutes, title: c.title ?? "", with: c.with } : null;
         }),
+        (id) => readByKey(key, m, id, false),
       );
     },
     mcp: async (c) => {
@@ -682,10 +818,8 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
         }
       }
       return done(
-        [...found.values()].map((x) => {
-          if (!x.when) return null;
-          return keep({ id: x.id, when: x.when, minutes: x.minutes, title: x.title, with: othersOf(x, own) });
-        }),
+        [...found.values()].map((x) => (x.when ? { id: x.id, when: x.when, minutes: x.minutes, title: x.title, with: othersOf(x, own) } : null)),
+        (id) => readByMcp(c, m, id, false),
       );
     },
   });
@@ -695,10 +829,8 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
 
 const MAX_PAGES = 80;
 
-/** "Name: what they said", one speaker turn a line. The member's own lines carry their name, so the reader knows them. */
-function linesOf(items: G.TranscriptItem[], meName: string, themName: string): string {
-  const out: { who: string; text: string }[] = [];
-  let size = 0;
+/** The turns as who said what, and when (joinTurns makes the lines). The member's own lines carry their name, so the reader knows them. */
+function* saidBy(items: G.TranscriptItem[], meName: string, themName: string): Generator<Said> {
   for (const it of items) {
     const text = String(it?.text ?? "").replace(/\s+/g, " ").trim();
     if (!text) continue;
@@ -708,16 +840,9 @@ function linesOf(items: G.TranscriptItem[], meName: string, themName: string): s
       (sp.attribution === "me" ? meName : sp.attribution === "them" ? themName : "") ||
       String(sp.diarization_label ?? "").trim() ||
       (sp.source === "microphone" ? meName : sp.source === "speaker" ? themName : "Speaker");
-    const last = out[out.length - 1];
-    if (last && last.who === who) last.text += ` ${text}`;
-    else out.push({ who, text });
-    size += text.length + who.length + 3;
-    if (size > MAX_TRANSCRIPT) break;
+    const at = Date.parse(it?.start_time ?? "");
+    yield { who, text, at: Number.isFinite(at) ? at / 1000 : null };
   }
-  return out
-    .map((l) => `${l.who}: ${l.text}`)
-    .join("\n")
-    .slice(0, MAX_TRANSCRIPT);
 }
 
 function minutesOf(items: G.TranscriptItem[]): number | null {
@@ -728,10 +853,25 @@ function minutesOf(items: G.TranscriptItem[]): number | null {
   return m > 0 && m <= 12 * 60 ? m : null;
 }
 
+/** One call as read, for this request alone: the transcript, and what says whether the call is over. */
+interface Read {
+  t: GranolaTranscript;
+  /** Granola says there is no transcript. */
+  none: boolean;
+  /** When the first and the last words were said (ms), when the transcript's times say. */
+  startedAt: number | null;
+  lastAt: number | null;
+  /** Granola wrote its summary: it does once the call is over. */
+  summary: boolean;
+  /** When the calendar has it ending (ms), when it does. */
+  plannedEnd: number | null;
+}
+
 /**
  * One call's transcript as text, with who was on it, for the drafting code (the picker's
  * transcript route, and the draft-from-call path given a Granola note id). Read from Granola now
- * and returned: nothing of it is kept here. The caller gates drafting (Close).
+ * and returned: nothing of it is kept here. The caller gates drafting (Close). A call that is still
+ * going is refused as one still being written ("pending"), never handed over half said.
  */
 export async function granolaTranscript(memberId: string, noteId: string, o: { titles?: boolean } = {}): Promise<GranolaTranscript> {
   if (!granolaOn()) throw new GranolaProblem(W.off, 404, "off");
@@ -742,43 +882,59 @@ export async function granolaTranscript(memberId: string, noteId: string, o: { t
   if (!m) throw new GranolaProblem("You're signed out. Sign in again.", 401, "signed_out");
   return withLink(
     m.id,
-    {
-      mcp: (c) => transcriptByMcp(c, m, id, !!o.titles),
-      key: async (key) => {
-        // The REST API knows its own note ids only.
-        if (!NOTE_ID.test(id)) throw new G.GranolaError("not_found", 404);
-        let note: G.Note;
-        let items: G.TranscriptItem[] | null;
-        try {
-          note = await G.getNote(key, id, true);
-          items = Array.isArray(note.transcript) ? note.transcript : null;
-        } catch (e) {
-          if (!(e instanceof G.GranolaError) || e.code !== "too_large") throw e;
-          // Too long to come with the note: the note alone, then the transcript in pages.
-          note = await G.getNote(key, id, false);
-          items = [];
-          let cursor: string | null = null;
-          for (let i = 0; i < MAX_PAGES; i++) {
-            const p = await G.transcriptPage(key, id, cursor);
-            items.push(...p.items);
-            if (!p.cursor) break;
-            cursor = p.cursor;
-          }
-        }
-        // No transcript with the note: either transcripts are off over the API for the workspace (the transcript route says 403), or there is none.
-        if (items === null) {
-          items = (await G.transcriptPage(key, id, null, 1)).items;
-        }
-        const call = callOf(note, undefined, ownOf(m), { kind: "recent" }, !!o.titles);
-        const attendees = call?.with ?? [];
-        const others = attendees.filter((p) => p.name);
-        const text = linesOf(items ?? [], m.name || "Me", others.length === 1 ? others[0].name : "Them");
-        if (!text.trim()) throw new GranolaProblem(W.noTranscript, 404, "no_transcript");
-        return { noteId: note.id || id, when: call?.when ?? new Date().toISOString(), minutes: minutesOf(items ?? []) ?? call?.minutes ?? null, attendees, text, ...(call?.title ? { title: call.title } : {}) };
-      },
-    },
+    { mcp: async (c) => settled(m.id, id, await readByMcp(c, m, id, !!o.titles)), key: async (key) => settled(m.id, id, await readByKey(key, m, id, !!o.titles)) },
     { transcript: true },
   );
+}
+/** The transcript of a call that is over. */
+function settled(memberId: string, id: string, c: Read): GranolaTranscript {
+  if (c.none) throw new G.GranolaError("no_transcript", 404);
+  if (!c.t.text.trim()) throw new GranolaProblem(W.noTranscript, 404, "no_transcript");
+  if (!overCalls.has(callKey(memberId, id)) && stillGoing(c, Date.now(), CALL_OVER.pickMs)) throw new G.GranolaError("pending", 409);
+  return c.t;
+}
+
+/** By key: the note with its transcript, in pages when it is too long to come with the note. */
+async function readByKey(key: string, m: Member, id: string, titles: boolean): Promise<Read> {
+  // The REST API knows its own note ids only.
+  if (!NOTE_ID.test(id)) throw new G.GranolaError("not_found", 404);
+  let note: G.Note;
+  let items: G.TranscriptItem[] | null;
+  try {
+    note = await G.getNote(key, id, true);
+    items = Array.isArray(note.transcript) ? note.transcript : null;
+  } catch (e) {
+    if (!(e instanceof G.GranolaError) || e.code !== "too_large") throw e;
+    // Too long to come with the note: the note alone, then the transcript in pages.
+    note = await G.getNote(key, id, false);
+    items = [];
+    let cursor: string | null = null;
+    for (let i = 0; i < MAX_PAGES; i++) {
+      const p = await G.transcriptPage(key, id, cursor);
+      items.push(...p.items);
+      if (!p.cursor) break;
+      cursor = p.cursor;
+    }
+  }
+  // No transcript with the note: either transcripts are off over the API for the workspace (the transcript route says 403), or there is none.
+  if (items === null) {
+    items = (await G.transcriptPage(key, id, null, 1)).items;
+  }
+  const call = callOf(note, undefined, ownOf(m), { kind: "recent" }, titles);
+  const attendees = call?.with ?? [];
+  const others = attendees.filter((p) => p.name);
+  const { text, times } = joinTurns(saidBy(items, m.name || "Me", others.length === 1 ? others[0].name : "Them"), MAX_TRANSCRIPT);
+  const starts = items.map((i) => Date.parse(i?.start_time ?? "")).filter(Number.isFinite);
+  const ends = items.map((i) => Date.parse(i?.end_time ?? i?.start_time ?? "")).filter(Number.isFinite);
+  const planned = Date.parse(note.calendar_event?.scheduled_end_time ?? "");
+  return {
+    t: { noteId: note.id || id, when: call?.when ?? new Date().toISOString(), minutes: minutesOf(items) ?? call?.minutes ?? null, attendees, text, times, ...(call?.title ? { title: call.title } : {}) },
+    none: !text.trim(),
+    startedAt: starts.length ? starts.reduce((a, b) => Math.min(a, b)) : null,
+    lastAt: ends.length ? ends.reduce((a, b) => Math.max(a, b)) : null,
+    summary: !!(note.summary_text || note.summary_markdown),
+    plannedEnd: Number.isFinite(planned) ? planned : null,
+  };
 }
 
 /** A transcript page's size from get_meeting_transcript: Granola's own default. */
@@ -788,7 +944,7 @@ const PAGE_CHARS = 40_000;
  * By sign-in: get_meetings for who was on the call and when, then get_meeting_transcript paged
  * through next_offset until the end or Merlin's size cap (MAX_TRANSCRIPT). Returned, never kept.
  */
-async function transcriptByMcp(c: McpClient, m: Member, id: string, titles: boolean): Promise<GranolaTranscript> {
+async function readByMcp(c: McpClient, m: Member, id: string, titles: boolean): Promise<Read> {
   const meta = readMeetings(await tool(c, "get_meetings", { meeting_ids: [id], attachments: "none", max_participants: 20 })).find((x) => x.id === id);
   if (!meta) throw new G.GranolaError("not_found", 404);
   const call = callOfMeeting(meta, ownOf(m), { kind: "recent" }, titles);
@@ -796,17 +952,29 @@ async function transcriptByMcp(c: McpClient, m: Member, id: string, titles: bool
   const named = attendees.filter((p) => p.name);
   let raw = "";
   let offset = 0;
+  let none = false;
   for (let i = 0; i < MAX_PAGES; i++) {
     const page = readTranscriptPage(await tool(c, "get_meeting_transcript", { meeting_id: id, include_timestamps: true, max_chars: PAGE_CHARS, ...(offset ? { offset } : {}) }));
-    if (page.unavailable && !raw) throw new G.GranolaError(page.unavailable === "transcript_pending" ? "pending" : "no_transcript", 404);
+    if (page.unavailable && !raw) {
+      // Still being written, or the meeting isn't over: it comes later.
+      if (/pending|not_happened/.test(page.unavailable)) throw new G.GranolaError("pending", 404);
+      none = true;
+      break;
+    }
     // Offsets are into the whole text, so pages join as they are; a page that starts a new line of its own ("[10:04:12] Dana: ...") gets its line break back.
     raw += (raw && !raw.endsWith("\n") && /^\s*\[\d/.test(page.text) ? "\n" : "") + page.text;
     if (!page.next || page.next <= offset || raw.length >= MAX_TRANSCRIPT) break;
     offset = page.next;
   }
-  const { text, minutes } = transcriptLines(raw, m.name || "Me", named.length === 1 ? named[0].name : "Them", MAX_TRANSCRIPT);
-  if (!text.trim()) throw new GranolaProblem(W.noTranscript, 404, "no_transcript");
-  return { noteId: id, when: call?.when ?? meta.when ?? new Date().toISOString(), minutes: minutes ?? meta.minutes ?? null, attendees, text, ...(call?.title ? { title: call.title } : {}) };
+  const { text, times, minutes, startedAt, lastAt } = transcriptLines(raw, m.name || "Me", named.length === 1 ? named[0].name : "Them", MAX_TRANSCRIPT, { at: meta.when, offset: meta.offset });
+  return {
+    t: { noteId: id, when: call?.when ?? meta.when ?? new Date().toISOString(), minutes: minutes ?? meta.minutes ?? null, attendees, text, times, ...(call?.title ? { title: call.title } : {}) },
+    none: none || !text.trim(),
+    startedAt,
+    lastAt,
+    summary: meta.summary,
+    plannedEnd: meta.when && meta.minutes !== null ? Date.parse(meta.when) + meta.minutes * 60_000 : null,
+  };
 }
 
 /** GET transcript (the picker): the signed-in member's picked call. Drafting from a call is Close (the trial counts). */
