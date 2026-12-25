@@ -439,19 +439,26 @@ export function Pipe2({ view }: { view: PipelineView }) {
                 <h1 className="pn-h1" data-tab-h tabIndex={-1}>
                   {board === "closed" && !q.trim() ? (closed.n === 1 ? "1 closed deal." : `${closed.n.toLocaleString("en-US")} closed deals.`) : head}
                 </h1>
-                <div className="pn-tools" data-n={money ? 4 : 3} hidden={none}>
-                  <FindBox q={q} set={setQ} />
-                  <button type="button" className="m-btn m-btn-secondary pn-shut" onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
-                    {board === "closed" && !q.trim() ? "Back to board" : `Closed ${closed.n}`}
-                  </button>
+                {/* Before the first deal there is nothing to find or close, and Money is there all the same. */}
+                <div className="pn-tools" data-n={none ? 1 : money ? 4 : 3} hidden={none && !money}>
+                  {!none && (
+                    <>
+                      <FindBox q={q} set={setQ} />
+                      <button type="button" className="m-btn m-btn-secondary pn-shut" onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
+                        {board === "closed" && !q.trim() ? "Back to board" : `Closed ${closed.n}`}
+                      </button>
+                    </>
+                  )}
                   {money && (
                     <button type="button" className="m-btn m-btn-secondary" onClick={() => setTab("money")}>
                       Money
                     </button>
                   )}
-                  <button type="button" className="m-btn m-btn-primary" onClick={host.add}>
-                    + Add a deal
-                  </button>
+                  {!none && (
+                    <button type="button" className="m-btn m-btn-primary" onClick={host.add}>
+                      + Add a deal
+                    </button>
+                  )}
                 </div>
               </div>
               {q.trim() ? (
