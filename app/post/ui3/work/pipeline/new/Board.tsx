@@ -246,7 +246,7 @@ export function Closed() {
   const h = useHost();
   const { n, won, ended, quiet } = closedOf(h.deals, h.x);
   const [all, setAll] = useState(false);
-  if (!n) return <p className="pn-empty">Nothing is closed yet. Won and lost deals wait here.</p>;
+  if (!n) return <p className="pn-empty">Won and lost deals wait here.</p>;
   const few = quiet.length <= QUIET_SHOWS || all;
   return (
     <div className="pn-shutgrid" data-closed>

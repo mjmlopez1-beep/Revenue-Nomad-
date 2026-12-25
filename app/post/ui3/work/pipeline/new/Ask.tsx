@@ -241,7 +241,7 @@ export function MeetPage({ r, next, back, onBack }: Ask & { r: PipelineRec; next
     <Page back={back} onBack={onBack} title={next ? "When is the next call?" : who ? `When is the call with ${who}?` : "When is the call?"}>
       <Days label="The day of the call" choices={days} on={v.on} day={v.day} put={put} from={today} today={today} />
       <label className="pn-lb">
-        <span>What time? You can leave this empty.</span>
+        <span>The time, if you know it</span>
         <input className="pn-in" type="time" value={time} onChange={(e) => put({ time: e.target.value })} />
       </label>
       <Say>{err}</Say>
