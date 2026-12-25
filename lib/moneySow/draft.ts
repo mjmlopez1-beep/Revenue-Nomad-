@@ -44,11 +44,12 @@ export function placed(term: Set, also: Partial<BookTerm> | undefined, rel: Rel 
 
 /** Whether a question is asked at all, with what is answered so far. */
 function asked(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): boolean {
-  if (!a.when) return true;
-  const up = draft.asks.find((x) => x.k === a.when!.k);
-  const was = answers[a.when.k];
-  if (!up || !was || !asked(up, answers, draft)) return false;
-  return !("pick" in was && a.when.not?.includes(was.pick));
+  return [a.when ?? []].flat().every((w) => {
+    const up = draft.asks.find((x) => x.k === w.k);
+    if (!up || !asked(up, answers, draft)) return !!w.free;
+    const was = answers[w.k];
+    return !!was && !("pick" in was && w.not?.includes(was.pick));
+  });
 }
 /** "$8,500", "8500", "8.5k", 8500: what an amount means, in cents. Null: not an amount. */
 export function typedCents(v: string | number): number | null {
