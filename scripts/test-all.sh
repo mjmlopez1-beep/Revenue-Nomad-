@@ -1068,7 +1068,8 @@ run ci-shards node scripts/test-ci-shards.mjs
 run ci-skips node scripts/test-ci-skips.mjs
 
 # The mirror's new speed check on the live version, on this one and on one that pays for the mirror, on this branch only (scripts/zz-fair.mjs). Never for a release.
-run fair env MIRROR_PORT="$PORT" node scripts/zz-fair2.mjs 7e98d3308ccceeaaf6beb512c134da720e17fbd9 b313b8cccc315d9d9f03b11a640ae9e56c759e31
+run fair-a env MIRROR_PORT="$PORT" node scripts/zz-fair3.mjs 7e98d3308ccceeaaf6beb512c134da720e17fbd9 b313b8cccc315d9d9f03b11a640ae9e56c759e31 a
+run fair-b env MIRROR_PORT="$PORT" node scripts/zz-fair3.mjs 7e98d3308ccceeaaf6beb512c134da720e17fbd9 b313b8cccc315d9d9f03b11a640ae9e56c759e31 b
 
 [ -n "${LIST_SUITES:-}" ] && exit 0
 echo
