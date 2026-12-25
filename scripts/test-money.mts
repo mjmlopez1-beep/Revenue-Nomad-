@@ -151,7 +151,7 @@ eq("a month agreed off is not paid", row(client("A", { cents: $(6000), until: "2
 console.log("6. Two agreements, and a change of terms");
 eq("two agreements running side by side add up", row(client("A", { cents: $(5000), until: "2027-03-31", then: "ends" }, { cents: $(2000), until: "2027-02-28", then: "ends" }), TODAY, "2027-01", 4).committed, "7 7 5 0");
 eq("a new one in place of the old never counts twice, even in the month it changes", row(client("A", { cents: $(6000), until: "2027-06-30", then: "monthly", notice: 30 }, { cents: $(9000), start: "2027-03-15", until: "2027-09-14", then: "ends", replaces: "t1" }), TODAY, "2027-01", 9).committed, "6 6 9 9 9 9 9 9 0");
-eq("  while the new one is not signed, the old one stands and the new is forecast", clientMonths(client("A", { cents: $(6000), until: "2027-06-30", then: "ends" }, { cents: $(9000), start: "2027-03-01", until: "2027-08-31", then: "ends", replaces: "t1", unsigned: true }), TODAY, months("2027-02", 2)).map((x) => [x.committed, x.unsigned]), [[$(6000), 0], [$(6000), $(9000)]]);
+eq("  while the new one is not signed, the old one stands and only what the new one adds is forecast", clientMonths(client("A", { cents: $(6000), until: "2027-06-30", then: "ends" }, { cents: $(9000), start: "2027-03-01", until: "2027-08-31", then: "ends", replaces: "t1", unsigned: true }), TODAY, months("2027-02", 2)).map((x) => [x.committed, x.unsigned]), [[$(6000), 0], [$(6000), $(3000)]]);
 eq("an agreement nobody signed is all forecast", moneyView({ clients: [client("A", { cents: $(5000), start: "2027-01-01", until: "2027-03-31", then: "ends", unsigned: true })], deals: [] }, TODAY).months.slice(0, 5).map((m) => [m.committed, m.pipeline]), [[0, 0], [0, $(5000)], [0, $(5000)], [0, $(5000)], [0, 0]]);
 eq("a client's project and retainer are counted apart", clientMonths(client("A", { cents: $(5000), until: "2027-03-31", then: "ends" }, { kind: "project", cents: $(9000), until: "2027-02-10" }), TODAY, months("2027-02", 1)), [{ month: "2027-02", committed: $(5000), stays: 0, unsigned: 0, once: $(9000) }]);
 
@@ -170,7 +170,7 @@ eq("a deal with no end runs on", D({ months: undefined }, TODAY, "2027-01", 4).c
 const renewal = moneyView({ clients: [coppervale], deals: [deal("Coppervale renewal", { cents: $(9500), start: "2027-04", months: 6, replaces: "coppervale health" })] }, JAN4);
 eq("a renewal at a new price takes the place of the old one, never adds to it", k(renewal.months.map((m) => m.best)), "8.5 8.5 8.5 9.5 9.5 9.5 9.5 9.5 9.5 8.5 8.5 8.5");
 const covered = moneyView({ clients: [coppervale], deals: [deal("More from Coppervale", { cents: $(9500), start: "2027-02", months: 6, replaces: "coppervale health" })] }, TODAY);
-eq("  where the old one is still committed, only what it adds is forecast", covered.months.slice(1, 5).map((m) => [m.committed, m.renewals, m.pipeline]), [[$(8500), 0, 0], [$(8500), 0, $(1000)], [$(8500), 0, $(1000)], [0, 0, $(9500)]]);
+eq("  what they pay now stays where it is, and only what the proposal adds is forecast", covered.months.slice(1, 5).map((m) => [m.committed, m.renewals, m.pipeline]), [[$(8500), 0, 0], [$(8500), 0, $(1000)], [$(8500), 0, $(1000)], [0, $(8500), $(1000)]]);
 eq("a proposed project is in neither total", moneyView({ clients: [], deals: [deal("P", { cents: $(20000), once: true, start: "2027-03" })] }, TODAY).months.slice(3, 5).map((m) => [m.best, m.onceMaybe]), [[0, $(20000)], [0, 0]]);
 
 /* ---------- 8. what the page opens on ---------- */

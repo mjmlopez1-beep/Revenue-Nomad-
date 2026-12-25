@@ -522,6 +522,16 @@ async function main() {
     const c = book.clients[0];
     check("answered: one client, with the terms that were on the card", done?.ok && book.clients.length === 1 && c.name === "Coppervale Health" && c.from === "sow" && c.terms.length === 1 && c.terms[0].cents === 850_000 && c.terms[0].start === "2026-10-01" && c.terms[0].until === "2027-03-31" && c.terms[0].then === "monthly" && c.terms[0].notice === 30 && c.terms[0].signed === "2026-09-22", [done, c]);
     check("  the draft and its sentences are gone from the list", !book.drafts!.some((x) => x.id === d.id) && !JSON.stringify(book.clients).includes("monthly retainer"));
+    // A newer SOW for a client on the list: the card says what it takes the place of, and nothing is asked about it.
+    const newer = await readSow(tok("mem_vera"), { name: "2027.docx", buf: wordOf(["# Statement of Work", "Client: Coppervale Health", "Consultant: Vera Tran", "The Client pays a monthly retainer of $9,200.", "The engagement begins on April 1, 2027 and ends on March 31, 2028.", "Either party may end this Statement of Work with 30 days' written notice."]) }, { rules: true });
+    const page = (await Store.moneyFor(tok("mem_vera"), {}))!;
+    const waits = page.drafts.find((x) => newer.ok && x.id === newer.id)!;
+    check("a newer SOW for a client on the list: \"Replaces $8,500 a month\", and no question about it", waits?.clientId === c.id && waits.replaces?.words === "Replaces $8,500 a month" && !waits.asks.some((a) => /replace|both/i.test(a.q + a.choices.map((x) => x.label).join())), [newer, waits?.replaces, waits?.asks.map((a) => a.q)]);
+    const more: Record<string, { pick: number }> = {};
+    for (let a = D.nextAsk(waits, more); a; a = D.nextAsk(waits, more)) more[a.k] = { pick: Math.max(0, a.choices.findIndex((x) => x.label === W.CHOICE.no)) };
+    const kept = await Store.moneyTap(tok("mem_vera"), { op: "keepDraft", id: waits.id, answers: more, today: TODAY });
+    const both = (await mine("mem_vera"))!.clients;
+    check("  kept, it is the same client's next agreement", kept?.ok && both.length === 1 && both[0].terms.length === 2 && both[0].terms.some((x) => x.cents === 920_000 && x.start === "2027-04-01"), [kept, both.map((x) => x.terms)]);
     const off = await Store.moneyTap(tok("mem_vera"), { op: "dropDraft", id: book.drafts![0].id });
     check("a draft can be thrown out", off?.ok && (await mine("mem_vera"))!.drafts!.length === book.drafts!.length - 1, off);
     check("another member can't keep or drop it", !(await Store.moneyTap(tok("mem_renee"), { op: "keepDraft", id: book.drafts![1]?.id ?? d.id }))!.ok);
