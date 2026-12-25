@@ -461,7 +461,10 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap(no);
         t.check("only what the file leaves open is asked", await t.title("Can Coppervale Health leave before March 31?"), await t.one(".mo h1"));
         const facts = await t.words(".mo-fact");
-        t.check("every line that was read, with its page", ["Pays you $8,500 a month Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.includes(f)), facts);
+        t.check("every line that was read, with its page", ["Pays you $8,500 a month Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.some((x) => x.startsWith(`${f} `))), facts);
+        const flat = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
+        const quotes = await t.words(".mo-fact q");
+        t.check("...and the very line of the file it came from", quotes.length === facts.length && quotes.every((q) => flat(SAMPLES.find((x) => x.id === "retainer")!.text.join(" ")).includes(flat(q))), quotes);
         await t.tidy("the check of an SOW");
         const save = t.p.locator(".mo-b:visible", { hasText: /^\s*Save\s*$/ }).first();
         await save.click();

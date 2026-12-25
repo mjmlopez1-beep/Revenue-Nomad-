@@ -92,13 +92,14 @@ export const Card = ({ children, className, label, style }: { children: ReactNod
   </section>
 );
 
-/** One fact on a card: its name, its value, and a page number or a button at the right. */
-export function Fact({ label, value, end }: { label: string; value: ReactNode; end?: ReactNode }) {
+/** One fact on a card: its name, its value, and a page number or a button at the right. `words`: the line of the file it was read from. */
+export function Fact({ label, value, end, words }: { label: string; value: ReactNode; end?: ReactNode; words?: string }) {
   return (
     <div className="mo-fact">
       <small>{label}</small>
       <b>{value}</b>
       {end}
+      {words && <q>{words}</q>}
     </div>
   );
 }

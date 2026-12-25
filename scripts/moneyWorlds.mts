@@ -71,32 +71,32 @@ const won = (name: string, term: Suggestion["term"]): Suggestion => ({ id: deal(
 const draft = (id: string, name: string, file: string, term: Partial<BookTerm>, rows: SowDraft["rows"], asks: SowDraft["asks"] = []): SowDraft => ({ id, at: "2027-01-04T15:00:00.000Z", from: "sow", file, name, site: site(name), term, rows, asks });
 export const DRAFTS: SowDraft[] = [
   draft("s1", "Coppervale Health", "Coppervale SOW.pdf", { kind: "retainer", ...now }, [
-    { k: "amount", label: "Pays you", value: "$8,500 a month", page: 2, words: "a fixed monthly retainer of $8,500" },
-    { k: "until", label: "Locked in until", value: "March 31, 2027", page: 1, words: "through March 31, 2027" },
-    { k: "then", label: "After that", value: "Month to month", page: 1, words: "continues month to month" },
-    { k: "notice", label: "Notice to opt out", value: "30 days", page: 4, words: "thirty (30) days' written notice" },
-    { k: "signed", label: "Signed", value: "September 22, 2026", page: 6 },
+    { k: "amount", label: "Pays you", value: "$8,500 a month", page: 2, words: "Client will pay Consultant a fixed monthly retainer of $8,500." },
+    { k: "until", label: "Locked in until", value: "March 31, 2027", page: 1, words: "The initial term runs through March 31, 2027." },
+    { k: "then", label: "After that", value: "Month to month", page: 1, words: "After the initial term this SOW continues month to month." },
+    { k: "notice", label: "Notice to opt out", value: "30 days", page: 4, words: "Either party may end this SOW with thirty (30) days' written notice." },
+    { k: "signed", label: "Signed", value: "September 22, 2026", page: 6, words: "Date: September 22, 2026" },
   ]),
   draft("s2", "Norwood Dental", "Norwood agreement.pdf", { kind: "retainer", cents: usd(4000), next: "2027-01-14", start: "2026-10-14", signed: "2026-10-14" }, [
-    { k: "amount", label: "Pays you", value: "$4,000 a month", page: 1 },
-    { k: "until", label: "Locked in until", value: "Month to month", page: 1 },
-    { k: "next", label: "Next month starts", value: "January 14", page: 1 },
-    { k: "signed", label: "Signed", value: "October 14, 2026", page: 3 },
+    { k: "amount", label: "Pays you", value: "$4,000 a month", page: 1, words: "The fee is $4,000 per month." },
+    { k: "until", label: "Locked in until", value: "Month to month", page: 1, words: "This agreement is month to month, beginning October 14, 2026." },
+    { k: "next", label: "Next month starts", value: "January 14", page: 1, words: "This agreement is month to month, beginning October 14, 2026." },
+    { k: "signed", label: "Signed", value: "October 14, 2026", page: 3, words: "Signed October 14, 2026" },
   ], [
     { k: "notice", q: Q.notice("Norwood Dental"), tab: TAB.none, choices: [...[0, 30, 60].map((n) => ({ label: n ? CHOICE.days(n) : CHOICE.none, set: { notice: n } })), { label: CHOICE.notSure, set: { unsure: ["notice"] } }], type: "days", field: FIELD.days },
   ]),
   draft("s3", "Pinecrest Labs", "Pinecrest project.pdf", { kind: "project", cents: usd(15000), until: "2027-02-26" }, [
-    { k: "amount", label: "Pays you", value: "$15,000 for the project", page: 1 },
-    { k: "until", label: "Project ends", value: "February 26, 2027", page: 2 },
+    { k: "amount", label: "Pays you", value: "$15,000 for the project", page: 1, words: "The total project fee is $15,000." },
+    { k: "until", label: "Project ends", value: "February 26, 2027", page: 2, words: "Work will be complete by February 26, 2027." },
   ]),
 ];
 
 /** The questions are the reader's own (lib/moneySow/words.ts, as lib/moneySow/build.ts asks them). A file that leaves things out or says them twice: who, which price, when. And one that Claude sent. */
 export const HARD: SowDraft[] = [
   { ...draft("h1", "", "Signed agreement final v3.pdf", { kind: "retainer", until: "2027-06-30", then: "monthly", notice: 30 }, [
-    { k: "until", label: "Locked in until", value: "June 30, 2027", page: 2 },
-    { k: "then", label: "After that", value: "Month to month", page: 2 },
-    { k: "notice", label: "Notice to opt out", value: "30 days", page: 3 },
+    { k: "until", label: "Locked in until", value: "June 30, 2027", page: 2, words: "The term ends on June 30, 2027." },
+    { k: "then", label: "After that", value: "Month to month", page: 2, words: "It then renews month to month." },
+    { k: "notice", label: "Notice to opt out", value: "30 days", page: 3, words: "Either side may end this with 30 days' notice." },
   ], [
     { k: "name", q: Q.name, tab: TAB.none, choices: [], type: "name", field: FIELD.name },
     { k: "amount", q: Q.which(NOBODY), tab: TAB.prices, choices: [{ label: "$6,500 a month", set: { cents: usd(6500) }, page: 1 }, { label: "$9,000 a month", set: { cents: usd(9000) }, page: 4 }], type: "money", field: FIELD.other },
@@ -113,10 +113,10 @@ export const GUESS: SowDraft[] = [
 /** New terms with clients on the list already. */
 export const NEWER: SowDraft[] = [
   draft("n1", "Norwood Dental", "Norwood new terms.pdf", { kind: "retainer", cents: usd(5500), start: "2027-03-01", until: "2027-08-31", then: "monthly" }, [
-    { k: "amount", label: "Pays you", value: "$5,500 a month", page: 1 },
-    { k: "start", label: "Starts", value: "March 1, 2027", page: 1 },
-    { k: "until", label: "Locked in until", value: "August 31, 2027", page: 1 },
-    { k: "then", label: "After that", value: "Month to month", page: 2 },
+    { k: "amount", label: "Pays you", value: "$5,500 a month", page: 1, words: "The new fee is $5,500 per month." },
+    { k: "start", label: "Starts", value: "March 1, 2027", page: 1, words: "These terms start on March 1, 2027." },
+    { k: "until", label: "Locked in until", value: "August 31, 2027", page: 1, words: "They run until August 31, 2027." },
+    { k: "then", label: "After that", value: "Month to month", page: 2, words: "It then renews month to month." },
   ], DRAFTS[1].asks),
   { ...HARD[0], id: "n2", file: "New agreement.pdf", asks: [HARD[0].asks[0]], term: { ...HARD[0].term, cents: usd(9350), start: "2027-04-01", until: "2027-09-30" }, rows: [{ k: "amount", label: "Pays you", value: "$9,350 a month", page: 1 }, { k: "start", label: "Starts", value: "April 1, 2027", page: 1 }, { k: "until", label: "Locked in until", value: "September 30, 2027", page: 2 }, ...HARD[0].rows.slice(1)] },
 ];
