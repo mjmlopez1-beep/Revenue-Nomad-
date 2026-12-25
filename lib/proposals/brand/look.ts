@@ -141,15 +141,15 @@ export const PLAIN_LOOK: BrandLook = { deep: "#1b2733", accent: "#c6d5e2", lette
 
 /* ---------- the logo ---------- */
 
-/** The part of a logo that can be made out on a ground, 0 to 1. */
-export function shows(l: Pick<BrandLogo, "colors" | "box" | "inner" | "onLight" | "onDark">, ground: string): number {
+/** The part of a logo that can be made out on a ground, 0 to 1. `onBlack`: what a blue or a green must reach on a nearly black one. */
+export function shows(l: Pick<BrandLogo, "colors" | "box" | "inner" | "onLight" | "onDark">, ground: string, onBlack = 3): number {
   // A picture on white belongs on white. One on its own color sits on that color, or as a badge on white.
   if (l.box) return lum(l.box) > 0.9 ? (lum(ground) > 0.9 ? 1 : 0) : apart(l.box, ground) < 4 || lum(ground) > 0.9 ? 1 : 0.9;
   if (!l.colors?.length) return (lum(ground) > 0.35 ? l.onLight : l.onDark) ? 1 : 0;
   const all = l.colors.reduce((n, [, s]) => n + s, 0) || 1;
   // Dark on a strong color (black on red, navy on orange) can be told apart but was never meant: it asks for more than light does.
-  // A gray on a dark ground fades before a color does.
-  const need = (c: string) => (lum(c) < lum(ground) && lum(ground) < 0.6 ? 5.5 : chroma(c) < 0.1 && lum(ground) < 0.2 ? 3.2 : 2.3);
+  // A gray on a dark ground fades before a color does, and on a nearly black one a blue or a green does too.
+  const need = (c: string) => (lum(c) < lum(ground) && lum(ground) < 0.6 ? 5.5 : chroma(c) < 0.1 && lum(ground) < 0.2 ? 3.2 : lum(ground) < 0.04 ? onBlack : 2.3);
   const seen = l.colors.filter(([c]) => con(c, ground) >= need(c));
   // Letters cut into a badge read as holes when the badge itself shows.
   const held = seen.some(([, s]) => s >= 0.2) ? l.colors.filter((x) => !seen.includes(x) && l.inner?.includes(x[0])) : [];
@@ -207,8 +207,8 @@ export function pageBrand(read: BrandRead, picks: BrandPicks = {}, name?: string
   const use = picks.logo === "none" ? null : picks.logo === "up" ? picks.upload ?? null : picks.logo ? all.find((x) => x.id === picks.logo) ?? read.logo : read.logo;
   // White letters beside a mark in the cover's own color: lost on the cover and on white. The logo was made for a black ground,
   // so the cover takes one and the color does the pointing. A color picked by hand stays.
-  if (use && !picks.main && shows(use, deep) < SHOWS_AT && whitePart(use) >= 0.15) {
-    const black = [...(L.darks ?? []), ...(L.ink ? [L.ink] : []), nearly(deep)].find((d) => con(WHITE, d) >= 10 && shows(use, d) >= SHOWS_AT);
+  if (use && !picks.main && shows(use, deep) < SHOWS_AT && shows(use, WHITE) < SHOWS_AT && whitePart(use) >= 0.15) {
+    const black = [...(L.darks ?? []), ...(L.ink ? [L.ink] : []), nearly(deep)].find((d) => con(WHITE, d) >= 10 && shows(use, d, 2.3) >= SHOWS_AT);
     if (black) {
       const own = [deep, picks.second ?? read.second, accent].filter((c): c is string => !!c && strong(c)).sort((a, b) => drift(a, black) - drift(b, black))[0];
       (mark = own && own !== deep && strong(deep) ? deep : undefined), (accent = own ?? accent), (deep = black);

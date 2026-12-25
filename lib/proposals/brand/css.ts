@@ -110,9 +110,12 @@ interface Rule {
   /** Every class and "#id" that has to be further up the page: most rules are told by this alone. */
   up: string[];
 }
+type Rules = Map<string, Rule[]>;
 export interface Sheet {
   /** Rules by what their last part must have, so an element looks at few of them. */
-  byKey: Map<string, Rule[]>;
+  byKey: Rules;
+  /** The same for what a page paints "before" or "after" an element. Pictures only. */
+  drawn: Rules;
   rules: number;
 }
 const RULES_MOST = 40_000;
@@ -278,8 +281,36 @@ function selOf(raw: string): Sel | null {
   return { parts, join, weight: parts.reduce((n, p) => n + w(p), 0) };
 }
 
+/** The ways a page paints a picture without an <img>. */
+const PAINTS = ["background-image", "background", "mask-image", "-webkit-mask-image", "content"];
+const ADDRESS = /url\(\s*(?:"([^"]+)"|'([^']+)'|([^"')]+))\s*\)/i;
+/** Addresses in a sheet start where the sheet is, not where the page is. */
+const rebase = (v: string, base: string) =>
+  v.replace(/url\(\s*(["']?)(?!data:|#)([^"')]+)\1\s*\)/gi, (whole, _q: string, u: string) => {
+    try {
+      return `url("${new URL(u.trim(), base).href}")`;
+    } catch {
+      return whole;
+    }
+  });
+/** The other sheets a sheet starts by naming: '@import url("base.css") screen;'. They come before it. */
+export function importsOf(css: string, base: string): string[] {
+  const out: string[] = [];
+  let rest = css.slice(0, 20_000).replace(/\/\*[\s\S]*?\*\//g, "").trimStart();
+  for (;;) {
+    const m = /^@(?:charset|layer)\s[^;{]*;\s*/i.exec(rest) ?? /^@import\s+(?:url\(\s*)?["']?([^"')\s;]+)["']?\s*\)?([^;]*);?\s*/i.exec(rest);
+    if (!m) return out;
+    rest = rest.slice(m[0].length);
+    if (!m[1] || /\b(print|dark)\b/i.test(m[2] ?? "")) continue;
+    try {
+      out.push(new URL(m[1], base).href);
+    } catch {
+      /* no address */
+    }
+  }
+}
 /** What a rule sets, of what is ever asked. */
-function declsOf(body: string): Pick<Rule, "decl" | "strong"> | null {
+function declsOf(body: string, base?: string): Pick<Rule, "decl" | "strong"> | null {
   const decl: Record<string, string> = Object.create(null);
   const strong: Record<string, true> = Object.create(null);
   let any = false;
@@ -294,7 +325,8 @@ function declsOf(body: string): Pick<Rule, "decl" | "strong"> | null {
       v = v.replace(/!\s*important$/i, "").trim();
       strong[key] = true;
     } else if (strong[key]) continue;
-    if (v.length > 400) continue;
+    if (base && v.includes("url(")) v = rebase(v, base);
+    if (v.length > 400 || (key === "content" && !v.includes("url("))) continue;
     decl[key] = v;
     any = true;
   }
@@ -303,10 +335,12 @@ function declsOf(body: string): Pick<Rule, "decl" | "strong"> | null {
 /** Style sheets, given in page order, as rules to look elements up in. One at a time, so a caller can let others in between. */
 export class Sheets {
   private rules: Rule[] = [];
-  add(css: string): void {
-    this.read(css, 0);
+  private drawn: Rule[] = [];
+  /** `base` is the sheet's own address. A sheet written in the page has the page's. */
+  add(css: string, base?: string): void {
+    this.read(css, 0, base);
   }
-  private read(s: string, depth: number): void {
+  private read(s: string, depth: number, base?: string): void {
     let i = 0;
     while (i < s.length && this.rules.length < RULES_MOST) {
       while (i < s.length && isSpaceOrEnd(s.charCodeAt(i))) i++;
@@ -337,33 +371,38 @@ export class Sheets {
       if (head[0] === "@") {
         const m = /^@(-\w+-)?(\w[\w-]*)\s*([\s\S]*)$/.exec(head);
         const at = m?.[2]?.toLowerCase();
-        if (depth < 8 && (at === "layer" || at === "supports" || (at === "media" && mediaHolds(m![3])))) this.read(body, depth + 1);
+        if (depth < 8 && (at === "layer" || at === "supports" || (at === "media" && mediaHolds(m![3])))) this.read(body, depth + 1, base);
         continue;
       }
-      const d = declsOf(body);
+      const d = declsOf(body, base);
       if (!d) continue;
       for (const one of splitTop(head, ",")) {
-        const sel = selOf(one);
-        if (sel) this.rules.push({ sel, ...d, n: this.rules.length + 1, up: sel.parts.slice(0, -1).flatMap((p) => (p.id ? [...p.cls, `#${p.id}`] : p.cls)) });
+        const beside = /::?(?:before|after)\s*$/i.exec(one);
+        if (beside && !PAINTS.some((k) => d.decl[k]?.includes("url("))) continue;
+        const sel = selOf(beside ? one.slice(0, beside.index) : one);
+        if (sel) (beside ? this.drawn : this.rules).push({ sel, ...d, n: this.rules.length + this.drawn.length + 1, up: sel.parts.slice(0, -1).flatMap((p) => (p.id ? [...p.cls, `#${p.id}`] : p.cls)) });
       }
     }
   }
   done(): Sheet {
-    // A page builder gives everything one class and each part a second of its own: a rule is kept under the rarer.
-    const uses = new Map<string, number>();
-    const last = (r: Rule) => r.sel.parts[r.sel.parts.length - 1];
-    for (const r of this.rules) for (const c of last(r).cls) uses.set(c, (uses.get(c) ?? 0) + 1);
-    const byKey: Sheet["byKey"] = new Map();
-    for (const r of this.rules) {
-      const p = last(r);
-      const rare = p.cls.length > 1 ? p.cls.reduce((a, b) => (uses.get(b)! < uses.get(a)! ? b : a)) : p.cls[0];
-      const key = p.id ? `#${p.id}` : rare ? `.${rare}` : p.tag ?? (p.root ? ":root" : "*");
-      const list = byKey.get(key);
-      if (list) list.push(r);
-      else byKey.set(key, [r]);
-    }
-    return { byKey, rules: this.rules.length };
+    return { byKey: byKey(this.rules), drawn: byKey(this.drawn), rules: this.rules.length };
   }
+}
+function byKey(rules: Rule[]): Rules {
+  // A page builder gives everything one class and each part a second of its own: a rule is kept under the rarer.
+  const uses = new Map<string, number>();
+  const last = (r: Rule) => r.sel.parts[r.sel.parts.length - 1];
+  for (const r of rules) for (const c of last(r).cls) uses.set(c, (uses.get(c) ?? 0) + 1);
+  const out: Rules = new Map();
+  for (const r of rules) {
+    const p = last(r);
+    const rare = p.cls.length > 1 ? p.cls.reduce((a, b) => (uses.get(b)! < uses.get(a)! ? b : a)) : p.cls[0];
+    const key = p.id ? `#${p.id}` : rare ? `.${rare}` : p.tag ?? (p.root ? ":root" : "*");
+    const list = out.get(key);
+    if (list) list.push(r);
+    else out.set(key, [r]);
+  }
+  return out;
 }
 export function sheetOf(css: string[]): Sheet {
   const all = new Sheets();
@@ -372,7 +411,7 @@ export function sheetOf(css: string[]): Sheet {
 }
 const isSpaceOrEnd = (c: number) => c === 32 || c === 10 || c === 13 || c === 9 || c === 12 || c === 125 || c === 65279;
 /** Only what is asked of an element is kept: a big sheet stays small. */
-const WANTED = new Set(["color", "background", "background-color", "background-image", "border-radius", "border-top-left-radius", "border-start-start-radius", "font", "font-family", "font-size", "fill", "stroke", "stop-color", "display", "visibility", "opacity", "mask-image", "-webkit-mask-image", "width", "height", "border-color", "border"]);
+const WANTED = new Set(["color", "background", "background-color", "background-image", "border-radius", "border-top-left-radius", "border-start-start-radius", "font", "font-family", "font-size", "fill", "stroke", "stop-color", "display", "visibility", "opacity", "mask-image", "-webkit-mask-image", "content", "width", "height", "border-color", "border"]);
 /** Declarations split at ";" outside brackets and strings. A nested rule is left out. */
 function splitDecl(body: string): string[] {
   if (!/["'(){}\\]|\/\*/.test(body)) return body.split(";");
@@ -472,12 +511,25 @@ export class Styles {
   }
   /** Everything set on this very element, the winning value of each. */
   of(el: El): Record<string, string> {
-    const was = this.own.get(el);
-    if (was) return was;
+    let was = this.own.get(el);
+    if (!was) this.own.set(el, (was = this.cascade(el, this.sheet.byKey, el.at.style)));
+    return was;
+  }
+  /** The addresses of the pictures painted on an element, or just before or after its words. */
+  painted(el: El): string[] {
+    return [this.of(el), ...(this.sheet.drawn.size ? [this.cascade(el, this.sheet.drawn)] : [])].flatMap((set) =>
+      PAINTS.flatMap((k) => {
+        const v = set[k] === undefined ? null : this.fill(el, set[k]);
+        const m = v ? ADDRESS.exec(v) : null;
+        return m ? [m[1] ?? m[2] ?? m[3].trim()] : [];
+      }),
+    );
+  }
+  private cascade(el: El, from: Rules, style?: string): Record<string, string> {
     const found: Rule[] = [];
     const over = this.above(el);
     const look = (key: string) => {
-      rules: for (const r of this.sheet.byKey.get(key) ?? []) {
+      rules: for (const r of from.get(key) ?? []) {
         for (const x of r.up) if (!over.has(x)) continue rules;
         if (matches(r.sel, el)) found.push(r);
       }
@@ -503,14 +555,13 @@ export class Styles {
       }
     };
     for (const r of found) for (const k in r.decl) if (r.strong[k] || !firm.has(k)) (set(k, r.decl[k]), r.strong[k] && firm.add(k));
-    if (el.at.style) for (const d of splitDecl(el.at.style)) {
+    if (style) for (const d of splitDecl(style)) {
       const k = d.indexOf(":");
       if (k < 1) continue;
       const name = d.slice(0, k).trim();
       const key = name.startsWith("--") ? name : name.toLowerCase();
       if ((key.startsWith("--") || WANTED.has(key)) && !firm.has(key)) set(key, d.slice(k + 1).replace(/!\s*important$/i, "").trim());
     }
-    this.own.set(el, out);
     return out;
   }
   /** A custom property as it reads on an element: the nearest one up the page. */

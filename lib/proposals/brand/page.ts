@@ -97,6 +97,13 @@ export function callsOf(domain: string, names: (string | null)[]): string[] {
   }
   return [...out];
 }
+/** Takes its own name out of a label, however it is written: "Dunmere Carriers" is not a carrier's logo on its own site. */
+export function lessName(calls: readonly string[]): (label: string) => string {
+  const long = calls.filter((c) => c.length >= 4).sort((a, b) => b.length - a.length);
+  if (!long.length) return (label) => label;
+  const re = new RegExp(long.map((c) => [...c].join("[^a-z0-9]{0,3}")).join("|"), "gi");
+  return (label) => label.replace(re, " ");
+}
 /** Do these words carry one of its names? A short one (three letters or fewer) must stand alone. */
 export function carries(label: string, calls: readonly string[]): boolean {
   const n = plain(label);
@@ -277,6 +284,7 @@ export const isStock = (hex: string): boolean => STOCK.has(hex);
 /* ---------- reading it ---------- */
 
 const LOGOISH = /logo|brand|wordmark|site-?title|site-?identity|masthead/i;
+const ICON = /favicon|touch-?icon|webclip|(^|[^a-z])(icon|ico)s?([^a-z]|$)/i;
 export const NOT_LOGO = /favicon|touch-?icon|webclip|(^|[^a-z])(icon|ico|home|house|arrow|chevron|menu|hamburger|burger|search|close|cart|bag|phone|tel|mail|email|flag|play|star|check|bullet|globe|user|account|login|caret|dropdown|toggle|spinner|loader|loading|sprite|avatar|share|pin|map|calendar|clock|quote)s?([^a-z]|$)/i;
 export const OTHERS = /partner|client|customer|award|badge|certif|accredit|member(ship)?s?\b|trusted|trust-|as-?seen|featured-?in|press|payment|visa|mastercard|amex|paypal|review|rating|testimonial|google|facebook|linkedin|instagram|twitter|youtube|tiktok|app-?store|play-?store|bbb|sponsor|integration|insurance|carrier|marquee|logo-?(wall|cloud|grid|strip|carousel|slider|list|ticker|garden|farm)|logos/i;
 /** What a page calls the part that shows other firms' logos. Looked for further up than the words above, so only words that mean it. */
@@ -390,6 +398,7 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
     return false;
   };
   const linkOf = (e: El) => above(e, (x) => x.tag === "a" && !!x.at.href);
+  const less = lessName(calls);
   let order = 0;
   let wordmark = false;
   const add = (e: El, src: string | null, svg: CleanSvg | null, more: string) => {
@@ -406,8 +415,10 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
     const named = carries(label, calls) || carries(file, calls);
     const logoish = LOGOISH.test(`${near.join(" ")} ${label} ${file}`);
     // A row of customers often links each logo to nowhere, which is the same page: the way home clears only the header's and the named.
-    const other = (OTHERS.test(`${file} ${e.at.alt ?? ""} ${near.slice(0, 3).join(" ")}`) || (!header && inTheirRow(e))) && !(home && (header || named));
-    const icon = NOT_LOGO.test(`${file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, "")} ${nameish(e)}`) && !(home && logoish);
+    const other = (OTHERS.test(less(`${file} ${e.at.alt ?? ""} ${near.slice(0, 3).join(" ")}`)) || (!header && inTheirRow(e))) && !(home && (header || named));
+    // "larkfield-logo-user-bar" is Larkfield's logo, wherever it is used. "larkfield-logo-icon" may be its sign alone.
+    const itsLogo = /logo/i.test(file) && carries(file, calls);
+    const icon = (itsLogo ? ICON : NOT_LOGO).test(`${less(file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, ""))} ${itsLogo ? "" : nameish(e)}`) && !(home && logoish);
     if (!(home || (named && !other) || (header && logoish))) return;
     // A link elsewhere is somebody else's logo, unless it carries the name.
     if (link && !home && !named) return;
@@ -443,15 +454,13 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
         if (s) add(e, null, s, label);
       }
     } else if ((e.tag === "a" && isHome(e.at.href, url)) || (LOGOISH.test(nameish(e)) && inHeader(e))) {
-      // A logo painted as a background, or as a mask.
-      for (const k of ["background-image", "background", "mask-image", "-webkit-mask-image"]) {
-        const v = css.own_(e, k);
-        const m = v ? /url\(\s*(?:"([^"]+)"|'([^']+)'|([^"')]+))\s*\)/i.exec(v) : null;
-        const src = m ? m[1] ?? m[2] ?? m[3] : null;
-        if (!src) continue;
-        const u = /^data:/i.test(src) ? src : whole(src, from);
-        if (u) add(e, u, null, words(e, 80));
-        break;
+      // A logo painted as a background or a mask: on the link itself, or on one of the few empty parts inside it.
+      let k = 0;
+      for (const x of walk(e)) {
+        if (k++ > 6) break;
+        const src = css.painted(x)[0];
+        const u = !src ? null : /^data:/i.test(src) ? src : whole(src, from);
+        if (u) add(x, u, null, words(e, 80));
       }
     }
     if (!wordmark && e.tag === "a" && isHome(e.at.href, url) && !inFooter(e) && (inHeader(e) || e.i < count * 0.4)) {
@@ -521,12 +530,13 @@ export function readPage(o: Open, sheets: string[] | Sheet, domain: string, html
     const early = e.i < count * 0.45 ? 2 : 1;
     const g = isButton || isPart || e.at.class ? css.ground(e) : null;
     if (!g || inNotice(e)) continue;
-    if (isPart) {
+    const t = isPart ? "" : words(e, 60) || (e.at.value ?? "");
+    // A block that holds a paragraph is a part of the page, whatever its class calls it ("cta-banner").
+    if (isPart || t.length > 45) {
       if (chroma(g) > 0.12 || lum(g) < 0.05) note(g, "part", 0.5 * early);
       continue;
     }
-    const t = words(e, 60) || (e.at.value ?? "");
-    if (t.length < 2 || t.length > 45 || (lum(g) > 0.93 && chroma(g) < 0.06)) continue;
+    if (t.length < 2 || (lum(g) > 0.93 && chroma(g) < 0.06)) continue;
     const w = early * (ASKS.test(t) ? 2 : 1);
     note(g, "button", w);
     const r = css.own_(e, "border-radius") ?? css.own_(e, "border-top-left-radius") ?? css.own_(e, "border-start-start-radius");

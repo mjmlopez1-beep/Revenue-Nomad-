@@ -15,7 +15,7 @@
 .k-look.k-look.k-look :is(.pe-mount, .c3-top, .c3-toc, .c3-bar, .c3-notice, .c3-sentwith) *, .c3-sheet.k-look.k-look.k-look * { font-family: inherit; }
 .k-look.k-look.k-look :is(.k-lockup b, .pe-h, .pe-in h3, .pe-mount h2, .pe-mount .c3-form h3, .pe-quotes blockquote, .q-price, .c3-sheet-in h2) { font-family: var(--k-head); font-stretch: var(--k-hs); }
 .k-look.k-look.k-look :is(.pe-h, .pe-mount h2, .c3-sheet-in h2) { font-weight: var(--k-hw); letter-spacing: calc(-.03em * var(--k-tr)); }
-.k-look.k-look .pe-h { font-size: calc(clamp(30px, 5.4vw, 46px) * var(--k-scale)); line-height: calc(var(--k-lh) + .06); }
+.k-look.k-look .pe-h { font-size: calc(clamp(30px, 5.4vw, 46px) * var(--k-scale)); line-height: calc(var(--k-lh) + .06); margin-bottom: 26px; }
 .k-look.k-look .pe-label { font: 600 16px/1.4 var(--k-body); letter-spacing: 0; margin-bottom: 14px; }
 
 /* ---------- the page: white, in the company's own dark ---------- */
@@ -36,7 +36,7 @@
 .k-look.k-look .bg-cover .pe-h::first-line { color: var(--k-acc); }
 .k-look.k-look .pe-cover-in .pe-body { max-width: 620px; font-size: 18px; }
 .k-look.k-look .pe-cover-who { font: 500 17px/1.4 var(--k-body); letter-spacing: 0; text-transform: none; margin-bottom: 18px; opacity: 1; }
-.k-look.k-look .pe-prepared { font-size: 17px; opacity: 1; } .k-look.k-look .pe-dates { font-size: 15px; opacity: 1; text-wrap: balance; }
+.k-look.k-look .pe-prepared { margin-top: 22px; font-size: 17px; opacity: 1; } .k-look.k-look .pe-dates { margin-top: 14px; font-size: 15px; opacity: 1; text-wrap: balance; }
 .k-look.k-look .bg-cover :is(.pe-cover-who, .pe-prepared, .pe-dates) { color: var(--k-on2); }
 .k-look.k-look .bg-cover .pe-body a { color: var(--k-acc); }
 

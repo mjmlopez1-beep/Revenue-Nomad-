@@ -208,8 +208,10 @@ export function words(el: El, most = 200): string {
         go(k);
         out.push(" ");
       } else {
-        out.push(k);
-        len += k.length;
+        // Letters are counted, not the room between them: some pages are mostly indentation.
+        const t = k.replace(/\s+/g, " ");
+        out.push(t);
+        len += t === " " ? 0 : t.length;
       }
     }
   };

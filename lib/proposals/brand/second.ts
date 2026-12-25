@@ -5,7 +5,7 @@
  * on real sites it named a customer's logo, a partner's, or the tab icon as often as one time in five.
  */
 import { cssColor, lengthOf } from "./css";
-import { carries, callsOf, fileOf, isHome, isStock, NOT_LOGO, OTHERS, type Lead, type Letter, type PageRead, type Ui } from "./page";
+import { carries, callsOf, fileOf, isHome, isStock, lessName, NOT_LOGO, OTHERS, type Lead, type Letter, type PageRead, type Ui } from "./page";
 import { apart, lum } from "./color";
 
 /** The name of a wall or an error page, not of a company. */
@@ -25,6 +25,7 @@ export function pageOfBranding(raw: unknown, url: string, domain: string): PageR
   const calls = [...new Set([...callsOf(domain, [short]), ...callsOf(at.hostname, [])])];
 
   const images = obj(b.images);
+  const less = lessName(calls);
   const leads: Lead[] = [];
   const add = (src: string | null, alt: string | null, href: string | null, kind: string | null, order: number) => {
     if (!src || leads.length >= 12 || leads.some((l) => l.src === src)) return;
@@ -38,9 +39,9 @@ export function pageOfBranding(raw: unknown, url: string, domain: string): PageR
     const words = `${alt ?? ""} ${file}`;
     const home = isHome(href ?? undefined, at);
     const says = carries(alt ?? "", calls) || carries(file, calls);
-    const other = OTHERS.test(words) && !(home && says);
+    const other = OTHERS.test(less(words)) && !(home && says);
     const named = says && !other;
-    const icon = kind === "icon" || /favicon|touch-?icon/i.test(whole) || (NOT_LOGO.test(file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, "")) && !home);
+    const icon = kind === "icon" || /favicon|touch-?icon/i.test(whole) || (NOT_LOGO.test(less(file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, ""))) && !home && !(/logo/i.test(file) && carries(file, calls)));
     // A link elsewhere is somebody else's logo, unless it carries the name.
     if (href && !home && !named) return;
     leads.push({ src: whole, home, named, org: false, header: false, logoish: /logo|brand|wordmark/i.test(words) || (kind === "logo" && (named || order === 400)), icon, other, order });

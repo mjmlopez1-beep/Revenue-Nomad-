@@ -8,10 +8,10 @@
  *   3. ./judge.ts says what is the company's own, how sure that is, and what to ask.
  */
 import { registrable } from "../../about/fetch";
-import { sheetOf, Sheets, Styles } from "./css";
+import { importsOf, sheetOf, Sheets, Styles } from "./css";
 import { judge, type Facts, type FoundLogo, type Trouble } from "./judge";
 import { find, parse, walk } from "./markup";
-import { openPage, readPage, type Lead, type PageRead } from "./page";
+import { openPage, readPage, SHEETS_MOST, type Lead, type PageRead } from "./page";
 import { drawAny, drawSvg, flatsOf, iconColors, screenPixels, shareOf, type Drawn, type Pixels } from "./picture";
 import { both, pageOfBranding } from "./second";
 import { cleanSvg } from "./svg";
@@ -158,23 +158,31 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
     }
     return [];
   }
-  const sheetsOf = async (open: ReturnType<typeof openPage>): Promise<string[]> => {
-    const all = await Promise.all(open.sheets.map((s) => ("text" in s ? s.text : io.css(s.href).catch(() => null))));
+  type Css = { text: string; base?: string };
+  const sheetsOf = async (open: ReturnType<typeof openPage>): Promise<Css[]> => {
+    const file = async (href: string): Promise<Css[]> => {
+      const text = await io.css(href).catch(() => null);
+      return text ? [{ text, base: href }] : [];
+    };
+    let more = SHEETS_MOST;
+    // A sheet may start by naming others, which come before it. One step down: a sheet of sheets of sheets is nobody's.
+    const withNamed = async (own: Css[], base: string): Promise<Css[]> => {
+      const named = own.flatMap((s) => importsOf(s.text, base)).slice(0, more);
+      more -= named.length;
+      return [...(await Promise.all(named.map(file))).flat(), ...own];
+    };
+    const all = await Promise.all(open.sheets.map(async (s) => ("text" in s ? withNamed([{ text: s.text }], open.from.href) : withNamed(await file(s.href), s.href))));
     let left = CSS_MOST;
-    return all.flatMap((t) => {
-      if (!t || t.length > left) return [];
-      left -= t.length;
-      return [t];
-    });
+    return all.flat().filter((s) => s.text.length <= left && ((left -= s.text.length), true));
   };
 
   /** A page read in steps, with everyone else on the server let in between them: a big one is a fifth of a second of work. */
   const pageFrom = async (html: string, url: string): Promise<PageRead> => {
     const open = openPage(html, url);
     const sheets = new Sheets();
-    for (const css of await sheetsOf(open)) {
+    for (const s of await sheetsOf(open)) {
       await turn();
-      sheets.add(css);
+      sheets.add(s.text, s.base);
     }
     await turn();
     return readPage(open, sheets.done(), domain, html);

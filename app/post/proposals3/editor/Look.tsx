@@ -87,7 +87,10 @@ function useChanges(onChange: LookPanelProps["onChange"], onUpload: LookPanelPro
 /** Why a change was not taken: beside what was tapped, and never out of sight. */
 function Bad({ say }: { say: string }) {
   const at = useRef<HTMLParagraphElement>(null);
-  useEffect(() => at.current?.scrollIntoView({ block: "nearest" }), [say]);
+  // In braces: newer browsers answer this with a promise, and an effect may give back nothing but a function.
+  useEffect(() => {
+    at.current?.scrollIntoView({ block: "nearest" });
+  }, [say]);
   return <p ref={at} className="look-bad" role="alert">{say}</p>;
 }
 
