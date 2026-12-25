@@ -27,7 +27,7 @@
  *   npm run build && MONEYUI_PORT=7741 npx tsx scripts/test-money-ui.mts
  *   MONEYUI_W=390   that width alone          MONEYUI_ONLY=goal,day   those walks
  */
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { applyMoney } from "../lib/moneyBook";
 import { moneyPage } from "../lib/moneyPage";
@@ -122,6 +122,7 @@ const untidy = (phone: boolean): string[] => {
     const r = b.getBoundingClientRect();
     if (phone && (r.width < 43.5 || r.height < 43.5)) out.push(`"${name.slice(0, 40)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
     if (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 1) out.push(`"${name.slice(0, 40)}" is cut at its side`);
+    if (b.matches("input.mo-in") && r.height < 49.5) out.push(`the box "${name.slice(0, 40)}" is ${Math.round(r.height)} tall`);
     if (b.matches(".mo-b, .mo-seg button, .mo-ch > button")) {
       const words = document.createRange();
       words.selectNodeContents(b);
@@ -293,6 +294,8 @@ class Walk {
     // A sheet that is still sliding in is measured once it is there.
     await this.p.evaluate(() => Promise.race([Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))), new Promise((r) => setTimeout(r, 1200))]));
     const bad = await this.p.evaluate(untidy, this.ph);
+    const seen: string[] = await this.p.evaluate(() => [...document.querySelectorAll(".mo *")].map((e) => [...e.classList]).filter((l) => l.every((c) => c.startsWith("mo-") || !c.includes("-"))).flat());
+    for (const c of seen) if (!c.includes("-")) worn.add(c);
     this.check(`${where}: fits, reads and taps as it should`, !bad.length, bad);
   }
   /** Money reads exactly what the engine's page says. */
@@ -1086,6 +1089,18 @@ async function sweep(t: Walk) {
   await t.tidy("one client");
 }
 
+/** Every short class name the walks have seen on Money's own elements ("n", "two", "hot"). */
+const worn = new Set<string>();
+/** One of them that another style sheet styles by its bare name: that sheet paints Money too, on the pages where both are loaded. */
+function borrowed(): string[] {
+  const files = readdirSync(path.join(ROOT, "app"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".css") && !f.includes("work/money/"));
+  return files.flatMap((f) => {
+    const text = readFileSync(path.join(ROOT, "app", f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const all = [...text.matchAll(/([^{}]+)\{/g)].flatMap((m) => m[1].split(",")).map((x) => x.trim());
+    return all.filter((x) => /^(?:\.[a-z][a-z0-9]*)+$/.test(x) && x.slice(1).split(".").every((c) => worn.has(c))).map((x) => `${x} in ${f}`);
+  });
+}
+
 async function main() {
   if (!PORT || !existsSync(path.join(ROOT, ".next/BUILD_ID"))) return console.log("SKIP: set MONEYUI_PORT and run npm run build");
   const br = await chromium().launch();
@@ -1123,6 +1138,10 @@ async function main() {
   } finally {
     await br.close();
   }
+  const twice = borrowed();
+  if (twice.length) failed++;
+  else passed++;
+  console.log(`${twice.length ? "FAIL" : "PASS"} no other style sheet styles a class of Money's by its bare name${twice.length ? `: ${twice.join(", ")}` : ""}`);
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exitCode = failed ? 1 : 0;
 }

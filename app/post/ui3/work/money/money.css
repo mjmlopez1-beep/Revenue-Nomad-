@@ -432,6 +432,9 @@
   .ui3.ui3 .mo.mo .mo-b:is(.big, .go.full) { min-height: 52px; }
   .ui3.ui3 .mo.mo .mo-ch > * { min-width: 0; min-height: 50px; }
   .ui3.ui3 .mo.mo .mo-tiles4 > button { min-height: 96px; }
+  /* ...and every text box 44px (ui3.css): these are as tall as on a computer. */
+  .ui3.ui3 .mo.mo.mo input.mo-in { min-height: 50px; }
+  .ui3.ui3 .mo.mo.mo input.mo-in.big { min-height: 66px; }
   .ui3 .mo .mo-card.month .mo-headrow { margin-bottom: 2px; }
   /* A link alone in its box: the box is as tall as the thumb's 44px and a hair. */
   .ui3 .mo .mo-quiet { padding: 5px 16px; min-height: 56px; }

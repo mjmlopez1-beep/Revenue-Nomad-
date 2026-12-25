@@ -101,7 +101,7 @@ export const WORLDS: Record<string, () => MoneySource> = {
   /** The drawings: two retainers, a project and a proposal, before a goal is set. */
   golden: () => base({ clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()] }),
   goal: () => base({ clients: [coppervale(), norwood(), pinecrest()], deals: [larkfield()], goal: goal(20000) }),
-  empty: () => base({ suggestions: [seat("Coppervale Health", "Fractional CRO"), seat("Norwood Dental", "Sales advisor"), seat("Pinecrest Labs", "Sales playbook")], sow: { agreed: false, left: 20, of: 20, resets: "January 1" } }),
+  empty: () => base({ suggestions: [seat("Coppervale Health", "Fractional CRO"), seat("Norwood Dental", "Fractional Sales Advisor"), seat("Pinecrest Labs", "Fractional Head of Sales")], sow: { agreed: false, left: 20, of: 20, resets: "January 1" } }),
   bare: () => base({}),
   one: () => base({ clients: [coppervale()] }),
   many: () => base({ clients: [...named(), ...small()], deals: [larkfield()], goal: goal(125000) }),
