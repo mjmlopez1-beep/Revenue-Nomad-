@@ -1431,6 +1431,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("a client opens at the top", (await t.p.evaluate(() => scrollY)) < 2);
         /** Where the browser's history stands: how many entries, and whose the last one is. */
         const at = () => t.p.evaluate(() => [history.length, history.state?.tpSheet ?? "", history.state?.tpd ?? ""]);
+        // The client's own place comes first, a moment after the page shows.
+        await t.until(() => !!history.state?.tpSheet);
         const client = await at();
         await t.tap("Something changed");
         await t.p.waitForSelector(".mo-sheet");
