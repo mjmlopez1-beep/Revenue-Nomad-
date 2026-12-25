@@ -57,6 +57,7 @@ const t = await import("../lib/table");
 const sig = await import("../lib/radar/signals");
 const match = await import("../lib/radar/match");
 const rtypes = await import("../lib/radar/types");
+const made = await import("./portfolio-pages.mts");
 const ways = await import("../lib/paths/graphWays");
 const waysState = await import("../lib/paths/graphWaysState");
 const portal = await import("../lib/adminPortal");
@@ -219,7 +220,7 @@ eq("  the same list again does nothing", await t.importInvestorFirmsFromEnv(iso(
 process.env.RN_INVESTOR_IMPORT = "Envlist Capital,envlistcap.example\nSecond Envlist Partners,secondenvlist.example";
 eq("  a changed list goes in once more", await t.importInvestorFirmsFromEnv(iso(NOW)), { added: 1, known: 1 });
 delete process.env.RN_INVESTOR_IMPORT;
-eq("a discovered firm is due every 30 days, not daily", [types.firmDue({ lastRead: { at: iso(NOW - 2 * 86_400_000) } }, false, NOW), types.firmDue({ lastRead: { at: iso(NOW - 31 * 86_400_000) } }, false, NOW)], [false, true]);
+eq("a discovered firm is due every 30 days, not daily", [types.firmDue({ lastRead: { at: iso(NOW - 2 * 86_400_000), v: types.READER_V } }, false, NOW), types.firmDue({ lastRead: { at: iso(NOW - 31 * 86_400_000), v: types.READER_V } }, false, NOW)], [false, true]);
 
 /* ---------- 9. the reverse lookup ---------- */
 
@@ -240,6 +241,27 @@ const ix = graph.backersOf(three, "cx");
 eq("a company backed by three firms (two rounds and a co-investor) lists all three, earliest sighting first", ix.map((x) => [x.firmId, x.source, x.dealDate ?? null, !!x.past]), [["f1", "portfolio", "2025-02-01", false], ["f2", "press", null, true], ["f3", "site", null, false]]);
 eq("  the earliest sighting is kept across sources", ix[0].firstSeen, iso(NOW - 2e9));
 
+// A page's words on file (lib/companyNet.ts): they back nobody, and a second row of a company counts at the company.
+const X: import("../lib/investors/types").InvestorsState = {
+  firms: {
+    f1: { id: "f1", name: "One Capital", website: "one.example", by: "seed", at: iso(NOW), companies: [
+      { companyId: "cs", name: "Acquired by Bigbarn", firstSeen: iso(NOW - 9e8), source: { kind: "portfolio", url: "" }, scrap: { kind: "sale", at: iso(NOW) } },
+      { companyId: "cy", name: "View Alder Pump company page", firstSeen: iso(NOW - 8e8), source: { kind: "portfolio", url: "" } },
+      { companyId: "cx", name: "Alder Pump", firstSeen: iso(NOW - 7e8), source: { kind: "portfolio", url: "" } },
+      { companyId: "cn", name: "Series A, 1998", firstSeen: iso(NOW - 6e8), source: { kind: "portfolio", url: "" } },
+    ] },
+    f2: { id: "f2", name: "Two Ventures", website: "two.example", by: "graph", at: iso(NOW), companies: [] },
+  },
+  mentions: { cy: [{ firmId: "f2", at: iso(NOW - 1e8), source: "site" }], cn: [{ firmId: "f2", at: iso(NOW - 1e8), source: "site" }] },
+};
+const marks = { ...X, aside: { cy: "cx", cn: null } };
+const firmsAt = (inv: typeof X, id: string) => graph.backersOf(inv, id).map((x) => x.firmId);
+eq("a sale note on a portfolio page backs nobody, marks or not", [firmsAt(X, "cs"), firmsAt(marks, "cs")], [[], []]);
+eq("before any row is set aside each row has its own backers", [firmsAt(X, "cy"), firmsAt(X, "cx"), firmsAt(X, "cn")], [["f1", "f2"], ["f1"], ["f1", "f2"]]);
+eq("  a second row of a company set aside: its backers stand at the company, each once", [firmsAt(marks, "cy"), firmsAt(marks, "cx")], [[], ["f1", "f2"]]);
+eq("  a row that is no company, set aside: none", firmsAt(marks, "cn"), []);
+eq("the 12 shapes and the hard pages read the same with the graph on", [...made.SCRAP_PAGES, ...made.HARD_PAGES, ...made.MORE_PAGES].filter((p) => { const r = (g: boolean) => read.portfolioOf(p.html, made.PAGE_AT, made.PAGE_FIRM, { graph: g }).items.map((x) => x.name); return JSON.stringify(r(true)) !== JSON.stringify(r(false)); }).length, 0);
+
 /* ---------- 10. history firms and sister companies ---------- */
 
 out("\n10. History: the firms behind the member's own seats, and the companies they share");
@@ -255,8 +277,8 @@ check("  each names the shared firm and the seat it comes through", sisters.ever
 const targetsOn = await t.investorTargets();
 const nfT = targetsOn.find((f) => f.id === nf.id)!;
 check("with the graph on, a firm behind a member's seat is a history firm (read every 2 days)", nfT?.history === true && !nfT.followed, nfT);
-const readAt = { lastRead: { at: iso(NOW - 47 * 3_600_000) } };
-check("  due at 2 days, not at 1; any other firm at 30 days", types.firmDue(readAt, false, NOW, true) && !types.firmDue({ lastRead: { at: iso(NOW - 20 * 3_600_000) } }, false, NOW, true) && !types.firmDue(readAt, false, NOW, false) && types.READ_HISTORY_DAYS === 2);
+const readAt = { lastRead: { at: iso(NOW - 47 * 3_600_000), v: types.READER_V } };
+check("  due at 2 days, not at 1; any other firm at 30 days", types.firmDue(readAt, false, NOW, true) && !types.firmDue({ lastRead: { at: iso(NOW - 20 * 3_600_000), v: types.READER_V } }, false, NOW, true) && !types.firmDue(readAt, false, NOW, false) && types.READ_HISTORY_DAYS === 2);
 const histIds = new Set(hist.map((h) => h.firmId));
 check("  a firm behind no seat and followed by no one stays on the 30-day read", targetsOn.some((f) => !histIds.has(f.id) && !f.followed && !f.history), targetsOn.map((f) => [f.id, f.followed]));
 

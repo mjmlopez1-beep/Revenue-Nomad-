@@ -130,3 +130,22 @@ export const MORE_PAGES: typeof HARD_PAGES = [
   },
   { what: "an address written wrong never stops the page", html: page([...EXITS.slice(0, 3), ...MORE], ([n, d], i) => (i === 0 ? `<div class="card"><a href="/companies/%E0%A4%A"><img src="/l/%E0%A4%A.png" alt=""></a><h4>${n}</h4></div>` : named([n, d]))), want: names([...EXITS.slice(0, 3), ...MORE]) },
 ];
+
+/* ---------- one page, before and after the reader changed ---------- */
+
+const TWELVE: readonly Co[] = [
+  ["Alder Pump", "alderpump.com"], ["Birchline Foods", "birchline.com"], ["Copperfen", "copperfen.com"], ["Dunmarrow Labs", "dunmarrow.com"], ["Elmgate Rail", "elmgaterail.com"], ["Fernholt", "fernholt.com"],
+  ["Oakmere", "oakmere.com"], ["Pinlow", "pinlow.com"], ["Quayside Ice", "quaysideice.com"], ["Rushford Tea", "rushfordtea.com"], ["Saltmarsh Toys", "saltmarshtoys.com"], ["Thornbury Clocks", "thornburyclocks.com"],
+];
+/** What the reader before Dec 25, 2026 called the first four of the twelve. */
+export const TWELVE_WAS = ["Acquired by Bigbarn", "Series A, 2012", "Software for dental clinics", "View Dunmarrow Labs company page"];
+export const TWELVE_ARE = names(TWELVE);
+/** Twelve companies, four of them under a sale note, a round, what they do and a link's label. `later`: the same page once a company joined it and the last one left. */
+export const twelvePage = (later = false): string =>
+  page(later ? [...TWELVE.slice(0, 11), ["Underhill Kites", "underhillkites.com"] as Co] : TWELVE, ([n, d], i) =>
+    i === 0 ? `<div class="card"><a href="https://bigbarn.com"><img src="/l/${slug(n)}.png" alt=""></a><h4>${TWELVE_WAS[0]}</h4></div>`
+    : i === 1 ? `<div class="card"><a href="https://${d}"><img src="/l/${slug(n)}.png" alt=""></a><h4>${TWELVE_WAS[1]}</h4></div>`
+    : i === 2 ? `<div class="card"><a href="https://${d}"><img src="/l/${slug(n)}.png" alt="${n} logo"></a><h4>${TWELVE_WAS[2]}</h4></div>`
+    : i === 3 ? `<div class="card"><a href="/companies/${slug(n)}" aria-label="${TWELVE_WAS[3]}"><img src="/l/x.png" alt=""></a></div>`
+    : named([n, d]),
+  );
