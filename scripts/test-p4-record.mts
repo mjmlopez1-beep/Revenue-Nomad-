@@ -754,13 +754,14 @@ console.log("16. A call is read whole, once, with its minutes beside it");
     API._pace.reset();
     await CALLS.callTick(S14 + 40 * MIN);
     const first = hung;
+    for (let k = 41; k < 160; k++) API._pace.reset(), await CALLS.callTick(S14 + k * MIN);
+    check("16O2   and one that keeps hanging is asked less and less: eight calls, two hours", hung <= 64, hung);
     AbortSignal.timeout = timeout0;
     globalThis.fetch = fetch0;
     clearInterval(alive);
     check("16O a Granola that hangs costs a look one wait, not one a call", first === 1, first);
     API._pace.reset();
-    await CALLS.callTick(S14 + 41 * MIN);
-    for (let k = 42; k < 60; k++) API._pace.reset(), await CALLS.callTick(S14 + k * MIN);
+    for (let k = 160; k < 200; k++) API._pace.reset(), await CALLS.callTick(S14 + k * MIN);
     check("16P   and every call is read once it answers", (await runs()).length === 8, (await runs()).length);
   }
   // The list answers, and the reads after it hang: one wait a look, and the pace steps back.

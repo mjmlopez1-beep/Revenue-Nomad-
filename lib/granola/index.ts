@@ -796,7 +796,9 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
       // Granola didn't answer for this one, whatever it said: asked again, for as long as a call may take to be written.
       if (!FINAL.has(code) && late < CALL_WATCH.pendingMs) {
         // What was known of it stays: one odd answer is not a look.
-        wait(now + (code === "timeout" ? CALL_OVER.lookMs : 60_000), { size: was?.size, since: was?.since, mine: code === "pending" });
+        // One that hangs is left alone longer each time, up to half an hour: each wait holds up everyone's calls.
+        const pause = code === "timeout" ? Math.min(CALL_OVER.noneMs, Math.max(CALL_OVER.lookMs, now - (was?.since ?? now))) : 60_000;
+        wait(now + pause, { size: was?.size, since: was?.since, mine: code === "pending" });
         return code === "timeout" ? "stuck" : "wait";
       }
       // Never coming (no access, gone) or too long in coming: listed as planned, and the read says why.
