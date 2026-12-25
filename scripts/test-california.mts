@@ -81,8 +81,8 @@ const counts = () => logged.find((l) => l.startsWith("People on file no member s
 
 /** Someone in California, the same person as another place writes them, and somebody else at that company. */
 const TITLED = [
-  ["Marcus Bell MBA", "Marcus Bell", "Marcus Green MBA"],
-  ["Renee Oduya", "Renee Oduya, PhD", "Renee Whitfield PhD"],
+  ["Marcus Bell", "Marcus Bell, MBA", "Marcus Green, MBA"],
+  ["Renee Oduya PhD", "Renee Oduya", "Renee Whitfield PhD"],
   ["Dr. Vera Tran", "Vera Tran", "Dr. Nina Tran"],
   ["Paul Whitlock", "Dr. Paul Whitlock", "Dr. Ruth Whitlock"],
   ["Omar Reyes Jr.", "Omar Reyes", "Omar Lind Jr."],
