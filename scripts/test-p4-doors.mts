@@ -91,9 +91,9 @@ for (const k of ["RN_SCAN", "RN_SOON", "RN_REQUIRE_SEED", "RN_RADAR", "RN_GOOGLE
 
 const PEOPLE = [{ name: "Vera Tran", email: "vera@alderbrook.example" }];
 const CALL = `Vera Tran: Thanks for making time, Jordan. I am the CEO and I sign anything like this, vera@alderbrook.example.
-Vera Tran: We hired eight account executives this year and bookings did not move.
+Vera Tran: We hired eight account executives this year and bookings did not move. Every quarter the forecast is a guess until week ten.
 Jordan Reyes: My fee is twelve thousand dollars a month for six months, with thirty days notice either way.
-Vera Tran: That works. Every quarter the forecast is a guess until week ten.
+Vera Tran: That works for us.
 Jordan Reyes: I would be in two days a week, starting Monday, January 11. I'll send you a proposal by Friday.`;
 let aiSigner: object | null = null;
 const OUTLINE = (company: string) => ({
@@ -690,14 +690,14 @@ async function inBrowser() {
   for (const w of WIDTHS)
     await guard(`Is this your price, at ${w}`, async () => {
       const p = await open("/?p=proposals", w);
-      const text = `[00:04:18] Vera Tran: We hired eight account executives this year and bookings did not move.\n[00:12:10] Jordan Reyes: My fee is eighteen five a month.\n[00:12:40] Vera Tran: Hmm. That is more than we had in mind.`;
+      const text = `[00:04:18] Vera Tran: We hired eight account executives this year and bookings did not move.\n[00:12:10] Jordan Reyes: My fee is eighteen five a month.\n[00:12:40] Vera Tran: Okay, let me take that to the board.`;
       const v: any = await p.evaluate(async (b: object) => {
         const r = await (await fetch("/api/proposals/live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) })).text();
         const last = JSON.parse(r.split("\n").filter((l) => l.startsWith("data: ")).at(-1)!.slice(6));
         return last.result ?? last;
       }, { op: "start3", text, kind: "call", companyName: `Pinecrest Labs ${w}`, manual: true });
       await p.goto(`${BASE}/?p=proposals&pr=${v.proposal?.id}`);
-      check(`the outline asks once whether a price heard is theirs, at ${w}`, (await seen(p, ".pb-ask")) && (await p.locator('text="Is this your price?"').count()) === 1, v.error ?? v.p3?.src?.ask);
+      check(`the outline asks once whether a price heard is theirs, at ${w}`, (await seen(p, ".pb-ask")) && (await p.locator('text="Is $18,500 a month your price?"').count()) === 1, v.error ?? v.p3?.src?.ask);
       const card = await p.locator(".pb-ask").innerText();
       check("  with the price, its words and the minute", /\$18,500 a month/.test(card) && /My fee is eighteen five a month/.test(card) && /12:10/.test(card), card);
       check("  and nothing beside it says no fee was stated", !/no fee (?:was|is) stated/i.test(await p.locator(".pb-two").innerText()));

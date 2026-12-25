@@ -18,7 +18,7 @@ import type { ProposalsView } from "@/lib/proposals/types";
 import { fetchCalls, fetchTranscript, useGranola } from "../../granolaClient";
 import { useLeaveGuard } from "../../leaveGuard";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
-import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
+import { defaultPick, scheduleLines, type MoneyPick } from "@/lib/proposals/p3/money";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { api, live, open3, toEvidence, usd, when, type Res, type Start3 } from "../api";
 import { Ic } from "../icons";
@@ -312,7 +312,9 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   // Merlin's first reply says what it assumed, from the outline itself (no AI call here).
   const assumed = x.by === "merlin"
     ? `I've written an outline for ${v.proposal.company.name || "your client"}. I assumed ${v.proposal.signer?.name ? `${v.proposal.signer.name} signs` : "the signer is still to confirm"}, ${x.src.ask ? "the price needs your yes" : x.money.rows.length ? `the fees are the ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"} said on the call` : "no fee was stated"}${x.start ? `, and the work starts ${x.start}` : ""}. Nothing here is invented: what the call didn't say is marked to confirm.`
-    : `This is a manual outline. ${x.manualWhy ?? ""} The fees were read from what you gave; the sections are yours to write.`;
+    : `This is a manual outline. ${x.manualWhy ?? ""} ${x.src.ask ? "The price needs your yes" : "The fees were read from what you gave"}; the sections are yours to write.`;
+  /** The prices heard and not confirmed, a line each. */
+  const heard = x.src.ask ? scheduleLines({ ...x.money, rows: x.src.ask.rows }).filter((l) => !/^(Due at signing|Total scheduled|Initial term)/.test(l)) : [];
   const logs = (from: number, to: number) => (
     <ul className="pb-log">
       {x.log.slice(from, to).map((l, i) => <li key={i}><Ic n="check" s={14} /> <span>{l.text}</span></li>)}
@@ -380,18 +382,18 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
                   {o.kind === "investment" ? (
                     <>
                       {x.src.ask ? (
-                        <div className="pb-renew pb-ask" role="group" aria-label="Is this your price?">
-                          <b>Is this your price?</b>
-                          <FeeSummary money={{ ...x.money, rows: x.src.ask.rows }} />
-                          {x.src.ask.quote ? <p>“{x.src.ask.quote}”{x.src.ask.at ? ` ${x.src.ask.at.replace(/^00:0?/, "")}` : ""}</p> : null}
+                        <div className="pb-renew pb-ask" role="group" aria-label="Your price">
+                          <b>{heard.length === 1 ? `Is ${heard[0]} your price?` : "Are these your prices?"}</b>
+                          {heard.length > 1 ? <ul>{heard.map((l) => <li key={l}>{l}</li>)}</ul> : null}
+                          {x.src.ask.quote ? <p>“{x.src.ask.quote}”{x.src.ask.at ? `, at ${x.src.ask.at.replace(/^00:0?/, "")}` : ""}</p> : null}
                           <div className="pb-renew-acts">
-                            <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={!!busy} onClick={() => void patch({ money: { ...x.money, rows: x.src.ask!.rows } })}>Use this price</button>
+                            <button type="button" className="m-btn m-btn-primary m-btn-sm" disabled={!!busy} onClick={() => void patch({ money: { ...x.money, rows: x.src.ask!.rows } })}>{heard.length === 1 ? "Use this price" : "Use these prices"}</button>
                             <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setFees(true)}>Change price</button>
                           </div>
                         </div>
                       ) : x.money.rows.length ? <FeeSummary money={x.money} /> : <ul><li>No fee was stated, so it is to confirm.</li></ul>}
-                      <button type="button" className="pb-link" aria-expanded={fees} onClick={() => setFees(!fees)}>{fees ? "Close the pricing" : "Edit the pricing"}</button>
-                      {fees ? <div className="pb-quote"><QuoteBlock money={x.money} role={x.role} locked={false} pick={pick} onPick={setPick} onSave={(m) => void patch({ money: m })} /></div> : <p className="pb-hint">Added up by Merlin from your numbers.</p>}
+                      {x.src.ask && !fees ? null : <button type="button" className="pb-link" aria-expanded={fees} onClick={() => setFees(!fees)}>{fees ? "Close the pricing" : "Edit the pricing"}</button>}
+                      {fees ? <div className="pb-quote"><QuoteBlock money={x.money} role={x.role} locked={false} pick={pick} onPick={setPick} onSave={(m) => void patch({ money: m })} /></div> : x.src.ask ? null : <p className="pb-hint">Added up by Merlin from your numbers.</p>}
                     </>
                   ) : o.kind === "proof" ? (
                     <>
