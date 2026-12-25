@@ -2,7 +2,8 @@
 import { firstRead, secondRead } from "../moneySow/open";
 import { readClients } from "../moneySow/sent";
 import { readDoc } from "../proposals/reader";
+import { applySecond } from "../proposals/reader/second";
 import { templateOf } from "../proposals/reader/template";
 
-export const JOBS = { firstRead, secondRead, readClients, readDoc, templateOf };
+export const JOBS = { firstRead, secondRead, readClients, readDoc, templateOf, applySecond };
 export type Jobs = typeof JOBS;

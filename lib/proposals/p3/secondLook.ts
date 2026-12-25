@@ -9,9 +9,10 @@
  * answer, but for the minutes a question to the member is open (fromFile.ts `hold`): then they wait in memory, so one upload is sent once.
  */
 import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../../table";
+import { aside } from "../../apart/files";
 import { aiConfigured } from "../aiConfig";
 import { budgetOf, chargeIn, monthOf, recToChange, type ReadRun } from "../aiUsage";
-import { applySecond, type Answered, type Applied, type FileRead } from "../reader/second";
+import type { Answered, Applied, FileRead } from "../reader/second";
 import type { TemplateRead } from "../reader/template";
 import type { Unit } from "../reader/units";
 import { readingOf } from "./secondAsk";
@@ -55,10 +56,10 @@ function namedBy(answers: readonly Answered[], names: (string | null | undefined
   });
 }
 /** The answers put to work on the file, with the member's own word on who the client was. Null: the rules' own is the one to show. */
-function applied(file: FileRead, { units, answers }: Got, rules: TemplateRead): { two: Applied | null; use: Applied | null } {
+async function applied(file: FileRead, { units, answers }: Got, rules: TemplateRead, who: string): Promise<{ two: Applied | null; use: Applied | null }> {
   let two: Applied | null = null;
   try {
-    two = applySecond(file, units, file.doc.edges ?? [], namedBy(answers, file.client ? [file.client, rules.client] : []), rules);
+    two = await aside("applySecond", [file, units, file.doc.edges ?? [], namedBy(answers, file.client ? [file.client, rules.client] : []), rules], { late: () => new Error("took too long"), who });
   } catch (e) {
     console.error("second read: the answer could not be used", (e as Error)?.name);
   }
@@ -74,7 +75,7 @@ export async function secondLook(token: string | null, file: FileRead, rules: Te
   const alone: Look = { template: rules, agree: null, who: false, read: false };
   if (!secondOn() || !aiConfigured() || say === "no") return alone;
   if (before) {
-    const { use } = applied(file, before, rules);
+    const { use } = await applied(file, before, rules, "");
     return { template: use?.template ?? rules, agree: null, who: !!use?.who, read: !!use, got: before };
   }
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -99,7 +100,7 @@ export async function secondLook(token: string | null, file: FileRead, rules: Te
   // Their firm as their account has it. A firm the rules only take for theirs may be the client's.
   const got = await readSecond(asked, { name: me.name, firm: file.own?.firms[0] ?? null, role: rules.name === "My proposal" ? null : rules.name });
   const came: Got | null = got && { units, answers: got.answers };
-  const { two, use } = came ? applied(file, came, rules) : { two: null, use: null };
+  const { two, use } = came ? await applied(file, came, rules, me.id) : { two: null, use: null };
   const run: ReadRun = { lines: units.length, secs: Math.round((Date.now() - from) / 100) / 10, theirs: two?.theirs ?? 0, blank: two?.blank ?? 0, unread: two?.unread ?? units.length };
   await T.mutate((d, sd) => {
     // Closed while it was read: nothing is written of them.
