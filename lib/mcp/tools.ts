@@ -1175,7 +1175,7 @@ function unlockFind(mv: MemberView, entityRaw: string, id: string, fieldRaw: str
     const field = ["identity", "name"].includes(fieldRaw) ? "identity" : fieldFrom(COMPANY_KEYS, fieldRaw);
     if (!field) throw new ToolProblem(`On a company, field is "everything", "identity" (a locked company's name) or one of: ${Object.keys(COMPANY_KEYS).join(", ")}`);
     if (field === "identity" || (i.c.hidden && ["website", "linkedin", "about"].includes(field)))
-      return { items: i.c.hidden ? [{ entity: "company", id: i.c.id, field: "identity" }] : [], what: i.c.hidden ? `the company and its open roles: ${companyBundle(i).what}` : "the company and its open roles", id: i.c.id };
+      return { items: i.c.hidden ? [{ entity: "company", id: i.c.id, field: "identity" }] : [], what: i.c.empty ? "the company: its name, website, logo and LinkedIn" : i.c.hidden ? `the company and its open roles: ${companyBundle(i).what}` : "the company and its open roles", id: i.c.id };
     return { items: i.c.cells[field]?.s === "locked" ? [{ entity: "company", id: i.c.id, field }] : [], what: `the ${outKey(COMPANY_KEYS, field)}`, id: i.c.id };
   }
   if (entity === "engagement") {

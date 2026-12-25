@@ -408,7 +408,7 @@ function* bareSteps(seed: Seed, s: State, of: Set<string>): Generator<void, Set<
       if (co) bare.delete(co);
       if (due()) yield;
     }
-  for (const r of s.funding?.raises ?? []) bare.delete(r.companyId);
+  for (const r of [...(s.funding?.raises ?? []), ...(s.funding?.events ?? [])]) bare.delete(r.companyId);
   const nowMs = Date.now();
   for (const id of [...bare]) {
     const f = facts.get(id);
