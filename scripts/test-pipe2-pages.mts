@@ -241,7 +241,7 @@ async function walk(br: any, BASE: string, w: number) {
         if (new Set([...t.getClientRects()].filter((q) => q.width > 1).map((q) => Math.round(q.top / 8))).size > 1 && !/^Open /.test(b.innerText)) out.push(`"${b.innerText.trim().slice(0, 40)}" stands on two lines`);
       }
       // The made-up company "Millbrook AI" is a name; the member's own history and notes are theirs.
-      const all = up.innerText.replace(/Millbrook AI/g, "Millbrook");
+      const all = up.innerText.replace(/Millbrook\sAI/g, "Millbrook");
       if (/[\u2013\u2014]/.test(all)) out.push(`a long dash: ${all.match(/.{0,30}[\u2013\u2014].{0,30}/)?.[0]}`);
       if (/\bAI\b/.test(all)) out.push(`"AI": ${all.match(/.{0,30}\bAI\b.{0,30}/)?.[0]}`);
       if (/\b(undefined|null|NaN|\[object)\b/.test(all)) out.push(`code in the words: ${all.match(/.{0,30}\b(undefined|null|NaN|\[object)\b.{0,30}/)?.[0]}`);
