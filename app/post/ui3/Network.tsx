@@ -29,6 +29,7 @@ import { CoLink } from "../CoLink";
 import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useLayer } from "../ui";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import type { Me } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { TIE_HINT, tieRank, type TieLabel } from "@/lib/paths/tieLabel";
@@ -69,9 +70,9 @@ import { GrowMap, useGrowMap } from "./GrowMap";
 import "./auditPages.css";
 import { compactCount, fullCount } from "@/lib/compactCount";
 
-const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
+const NoteSheet = onDemand((loading) => dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false, loading }));
 // Import contacts: the three sources, each started in place (ImportPicker.tsx), never the whole Settings table.
-const ImportPicker = dynamic(() => import("./ImportPicker").then((m) => m.ImportPicker), { ssr: false });
+const ImportPicker = onDemand((loading) => dynamic(() => import("./ImportPicker").then((m) => m.ImportPicker), { ssr: false, loading }));
 
 type Grp = "opps" | "dm" | "clients" | "fellows";
 type Tab = "opps" | "all" | "cos";

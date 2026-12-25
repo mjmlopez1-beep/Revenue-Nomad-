@@ -20,6 +20,7 @@ import { Loading } from "./states";
 import { NotForMe } from "./NotForMe";
 import { useEffect, useId, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "./onDemand";
 import { KNOWN_WORDS, monthName, type CircleRec, type LeadRec, type PeerRec, type TeamRec } from "@/lib/peersCore";
 import { IconChevron, IconUsers, timeAgo, useToast } from "../ui/shared";
 import { useUi, SecondaryCtx, usePine } from "./ui";
@@ -36,9 +37,8 @@ import "./peers.css";
 import { withCommas } from "@/lib/withCommas";
 
 /** The new look's one Fractionals page (fractionals/FractionalsPage.tsx), loaded on its own so the old look carries none of it. */
-const FractionalsPage = dynamic(() => import("./fractionals/FractionalsPage").then((m) => m.FractionalsPage), {
-  ssr: false,
-  loading: () => (
+const FractionalsPage = onDemand((loading) => dynamic(() => import("./fractionals/FractionalsPage").then((m) => m.FractionalsPage), { ssr: false, loading }), {
+  wait: () => (
     <div className="tp-allwait">
       <Loading line="Loading fractionals" shape="table" head="Fractionals" />
     </div>

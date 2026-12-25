@@ -38,6 +38,7 @@ import { ArtVariantFlag, SKIN_NEW_ART, SkinArtCtx } from "./ui3/skinArt";
 import { okToLeave } from "./leaveGuard";
 import { shortcutKey, typingKey } from "./keys";
 import dynamic from "next/dynamic";
+import onDemand from "./onDemand";
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
@@ -129,14 +130,14 @@ import "./contactUnlock.css";
  * Home and the table paint without them, and they are fetched once the whole table is here (preloadLater below).
  */
 const loadAdd = () => import("./AddModal");
-const AddModal = dynamic(() => loadAdd().then((m) => m.AddModal), { ssr: false });
-const AddConfirm = dynamic(() => import("./ui3/AddConfirm").then((m) => m.AddConfirm), { ssr: false });
+const AddModal = onDemand((loading) => dynamic(() => loadAdd().then((m) => m.AddModal), { ssr: false, loading }), { history: false });
+const AddConfirm = onDemand((loading) => dynamic(() => import("./ui3/AddConfirm").then((m) => m.AddConfirm), { ssr: false, loading }));
 // Approve and send (lib/send, RN_SEND): the toasts after a tap and the way back from Google's consent page. Draws nothing while sending is off.
-const SendHost = dynamic(() => import("./send/Send").then((m) => m.SendHost), { ssr: false });
+const SendHost = onDemand((loading) => dynamic(() => import("./send/Send").then((m) => m.SendHost), { ssr: false, loading }), { wait: null });
 // Invite the fractionals you know (lib/grow.ts): opens by itself once after new contacts, or from My Network and Home's map tile.
-const InviteKnownHost = dynamic(() => import("./ui3/InviteKnown").then((m) => m.InviteKnownHost), { ssr: false });
+const InviteKnownHost = onDemand((loading) => dynamic(() => import("./ui3/InviteKnown").then((m) => m.InviteKnownHost), { ssr: false, loading }), { wait: null });
 // The journey's Connect your network: the same picker My Network and Warm Paths open (ui3/ImportPicker.tsx).
-const JourneyImportPicker = dynamic(() => import("./ui3/ImportPicker").then((m) => m.ImportPicker), { ssr: false });
+const JourneyImportPicker = onDemand((loading) => dynamic(() => import("./ui3/ImportPicker").then((m) => m.ImportPicker), { ssr: false, loading }));
 /** Fetch them while the member reads (the Add form first): opening one is then instant. */
 const preloadLater = (admin: boolean) => {
   for (const f of [loadAdd, ...preloadPages(admin)]) void f().catch(() => {});
@@ -160,7 +161,7 @@ import { takeNavList } from "./navList";
 import { MARKET_PARAM, MARKET_WHY_PARAM } from "./ui3/marketPick";
 import type { SoonKey } from "@/lib/soon";
 const Ui3Frame = nextDynamic(() => retryImport(() => import("./ui3/Frame")).then((m) => m.Ui3Frame), { ssr: false });
-const JourneyInvite = nextDynamic(() => import("./ui3/JourneyInvite").then((m) => m.JourneyInvite), { ssr: false });
+const JourneyInvite = onDemand((loading) => nextDynamic(() => import("./ui3/JourneyInvite").then((m) => m.JourneyInvite), { ssr: false, loading }), { wait: () => <Loading line="Loading your invite link" shape="lines" rows={4} what="Your invite link" /> });
 
 export interface TradingPostProps {
   view: View;

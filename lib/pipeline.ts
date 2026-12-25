@@ -1091,11 +1091,11 @@ export const hasInbound = (e: Pick<PipelineEntry, "conversationId" | "channel">,
 
 /**
  * "No reply seen. Did they reply by email?": a deal at Sent where Merlin can't see a reply, once
- * its follow-up is due or it would have gone quiet. The card offers Replied and Meeting.
+ * its follow-up is due or it would have gone quiet. The card offers Replied and Meeting. `today`: the member's own day.
  */
-export function askReply(e: Pick<PipelineEntry, "stage" | "due" | "follow" | "lastOut" | "conversationId" | "channel">, gmail: boolean, nowMs: number): boolean {
+export function askReply(e: Pick<PipelineEntry, "stage" | "due" | "follow" | "lastOut" | "conversationId" | "channel">, gmail: boolean, nowMs: number, today = dayOf(nowMs)): boolean {
   if (e.stage !== "sent" || hasInbound(e, gmail)) return false;
-  return (!!e.due && e.due <= dayOf(nowMs)) || quietBy(e, nowMs);
+  return (!!e.due && e.due <= today) || quietBy(e, nowMs, today);
 }
 /** The question, in words: by email, or on LinkedIn. */
 export const askWords = (channel: Channel) => `No reply seen. Did they reply ${channel === "linkedin" ? "on LinkedIn" : "by email"}?`;
@@ -1569,19 +1569,19 @@ export interface FollowUpItem {
 }
 
 /**
- * The follow-ups due for a member at `nowMs`: open entries whose follow-up day is today or past,
- * the most overdue first. What Home shows above the moves and what the morning email can list.
+ * The follow-ups due for a member at `nowMs`: open entries whose follow-up day is today or past on the member's own
+ * calendar (their last known time zone), the most overdue first. What the pipeline's answer and the morning email list.
  * `see`: what Merlin sees (as for detectAll), so the list is as of now even before the stored
  * entries are moved; without it the stored stages are read as they are. Nothing is written.
  */
-export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, memberId: string, nowMs: number = Date.now(), see?: Omit<DetectInput, "newAt" | "newId">): FollowUpItem[] {
+export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog>; zones?: Record<string, string> }, memberId: string, nowMs: number = Date.now(), see?: Omit<DetectInput, "newAt" | "newId">): FollowUpItem[] {
   const stored = state.pipeline?.[memberId];
   if (!stored) return [];
   const log: PipelineLog = see ? (JSON.parse(JSON.stringify(stored)) as PipelineLog) : stored;
   if (see) detectAll(log, see, nowMs);
-  const today = dayOf(nowMs);
+  const today = localDay(nowMs, state.zones?.[memberId] ?? "UTC");
   return log.entries
-    .filter((e) => isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs) && !openAsk(log, e)?.repliedAt) && !lateHidden(e))
+    .filter((e) => isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs, today) && !openAsk(log, e)?.repliedAt) && !lateHidden(e))
     .map((e) => {
       const sentAt = e.lastOut ?? e.dates.sent ?? e.createdAt;
       const stageAt = e.dates[e.stage] ?? sentAt;
@@ -1593,7 +1593,7 @@ export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, 
     .sort((a, b) => a.due.localeCompare(b.due) || a.sentAt.localeCompare(b.sentAt));
 }
 /** An entry at Sent that would go quiet now (read without changing it). */
-const quietBy = (e: Pick<PipelineEntry, "follow" | "due" | "lastOut">, nowMs: number) => (e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= dayOf(nowMs)) || (nowMs - Date.parse(e.lastOut)) / DAY >= QUIET_DAYS;
+const quietBy = (e: Pick<PipelineEntry, "follow" | "due" | "lastOut">, nowMs: number, today: string) => (e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= today) || (nowMs - Date.parse(e.lastOut)) / DAY >= QUIET_DAYS;
 
 const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 /** "the CEO" from "CEO". */
@@ -1641,13 +1641,12 @@ export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" |
   }
 }
 
-/** The next step on an entry, in a few words ("Follow up Nov 24", "Book a meeting", "Add it as your seat"), or null when there is none. */
-export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number, ask?: Pick<IntroRecord, "repliedAt"> | null): string | null {
+/** The next step on an entry, in a few words ("Follow up Nov 24", "Book a meeting", "Add it as your seat"), or null when there is none. `today`: the member's own day. */
+export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number, ask?: Pick<IntroRecord, "repliedAt"> | null, today = dayOf(nowMs)): string | null {
   // An intro asked for and not made yet (the words name nobody: the connector reads them too).
-  if (ask && (e.stage === "sent" || e.stage === "reach")) return ask.repliedAt ? "Read what your introducer wrote" : e.due && e.due > dayOf(nowMs) ? `Nudge your introducer ${shortDay(e.due)}` : "Nudge your introducer";
+  if (ask && (e.stage === "sent" || e.stage === "reach")) return ask.repliedAt ? "Read what your introducer wrote" : e.due && e.due > today ? `Nudge your introducer ${shortDay(e.due)}` : "Nudge your introducer";
   // A route chosen and not acted on yet (it waits at Target): its first step (the words name nobody, so the connector can read them too).
   if (e.route && e.stage === "reach") return "Take the first step of your route";
-  const today = dayOf(nowMs);
   const when = e.due ? (e.due < today ? "overdue" : e.due === today ? "today" : shortDay(e.due)) : null;
   switch (e.stage) {
     case "reach":
@@ -1955,7 +1954,7 @@ export interface PipelineView {
    * `gmailPro`: Free with Gmail connected or offered: Gmail moves deals on Pro and the trial only (GMAIL_PRO_LINE).
    */
   sees: { calendar: boolean; gmail: boolean; gmailOffered: boolean; google: boolean; gmailPro?: true };
-  /** The server's UTC day, for "overdue" and "today". */
+  /** The member's own day, for "overdue" and "today". */
   today: string;
 }
 

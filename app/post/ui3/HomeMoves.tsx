@@ -14,6 +14,7 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import type { Me } from "@/lib/tableTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { LATE_MOVES_MAX, dealMoves, type DealMove } from "@/lib/dealMoves";
@@ -53,7 +54,7 @@ export function useOncePerSession(where: string, on: boolean): boolean {
   return show;
 }
 
-const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
 
 /* ---------- next moves on open deals ---------- */
 

@@ -9,6 +9,7 @@
  */
 import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "./onDemand";
 import type { Me } from "@/lib/tableTypes";
 import type { FollowUpRec, PipelineRec } from "@/lib/pipeline";
 import { CompanyLogo, LockedName, IconPencil, useToast } from "../ui/shared";
@@ -18,8 +19,8 @@ import { pipelineAct, usePipeline } from "./pipelineStore";
 import { WonMoment } from "../ui/WonMoment";
 import "./pipeline.css";
 
-const FollowUpSheet = dynamic(() => import("./FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
-const WonSheet = dynamic(() => import("./WonSheet").then((m) => m.WonSheet), { ssr: false });
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("./FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
+const WonSheet = onDemand((loading) => dynamic(() => import("./WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
 
 /** How many show on Home; the rest are a link to the pipeline. */
 const SHOWN = 3;

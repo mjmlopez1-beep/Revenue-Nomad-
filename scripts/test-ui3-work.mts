@@ -150,7 +150,7 @@ async function main() {
   for (const [page, key] of Object.entries(want)) check(`today's "${page}" opens ${key} under RN_UI3=on`, pages.ui3WorkKey(page) === key);
   check("no other page is taken over", pages.ui3WorkKey("today") === null && pages.ui3WorkKey("table") === null && pages.ui3WorkKey("credits") === null);
   // Changed (owner, Dec 23, 2026): Referrals is Community's fourth tab, drawn by the same component.
-  for (const key of pages.UI3_WORK_BUILT) check(`${key} has its component`, key === "w:messages" ? /k === "w:messages"\) return <Messages \/>/.test(wp) && /const Messages = dynamic\(\(\) => import\("\.\/community\/MessagesTab"\)/.test(wp) : ["w:fractionals", "w:referrals"].includes(key) ? /k === "w:fractionals" \|\| k === "w:referrals"/.test(wp) : wp.includes(`"${key}": dynamic(`));
+  for (const key of pages.UI3_WORK_BUILT) check(`${key} has its component`, key === "w:messages" ? /k === "w:messages"\) return <Messages \/>/.test(wp) && /const Messages = onDemand\(\(loading\) => dynamic\(\(\) => import\("\.\/community\/MessagesTab"\)/.test(wp) : ["w:fractionals", "w:referrals"].includes(key) ? /k === "w:fractionals" \|\| k === "w:referrals"/.test(wp) : wp.includes(`"${key}": onDemand((loading) => dynamic(`));
   const head = readFileSync(path.join(ROOT, "app/post/ui3/head.ts"), "utf8");
   check("the shell's built list carries the work pages", /UI3_BUILT: readonly Ui3PageKey\[\] = \[[^\]]*\.\.\.UI3_WORK_BUILT/.test(head));
 

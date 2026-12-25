@@ -10,6 +10,7 @@
  */
 import { useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "./onDemand";
 import { CHANNEL_WORDS, monthWords, rateWords, termTotalWords } from "@/lib/pipeline";
 import { IconPencil } from "../ui/shared";
 import type { CoInfo } from "./model";
@@ -18,8 +19,8 @@ import { usePipeline } from "./pipelineStore";
 import { AskReply, FixMenu, LogList, MoveMenu, NoteBox, StageChip } from "./PipelineParts";
 import "./pipeline.css";
 
-const FollowUpSheet = dynamic(() => import("./FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
-const WonSheet = dynamic(() => import("./WonSheet").then((m) => m.WonSheet), { ssr: false });
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("./FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
+const WonSheet = onDemand((loading) => dynamic(() => import("./WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
 
 export function PipelineBlock({ i }: { i: CoInfo }) {
   const ui = useUi();

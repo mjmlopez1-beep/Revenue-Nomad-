@@ -29,6 +29,7 @@ import { useDraftedPing } from "../evidence/useDrafted";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import type { PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import type { RadarRow } from "@/lib/radar/types";
@@ -68,7 +69,7 @@ import { askedOf, dealOf, dealStep, dealWord, pastTarget } from "./dealState";
 import { NextStepSheet } from "./NextStep";
 import { isOpen } from "@/lib/pipeline";
 
-const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
+const NoteSheet = onDemand((loading) => dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false, loading }));
 
 /** Who a card is about: whatever the list has, resolved against the record and the member's own contacts. */
 export interface PersonRef {
