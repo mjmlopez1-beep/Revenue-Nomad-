@@ -15,8 +15,8 @@
  * Names are checked only when the sources say which names are known (`names`, from knownTo): without
  * them the client's own name would be flagged.
  */
-import { creditIn, creditKnown, factMap, namesHeard, namesNotKnown, norm, numberFacts, numbersOf, ownTurns, planShape, praiseIn, saidNumber, sentencesOf, sizesNotSaid, speakerOf, type FactMap, type Named } from "./facts";
-import { numbersIn, moneyProblems, totals, turnsOf, type Money } from "./money";
+import { creditIn, creditKnown, factMap, isTalk, namesHeard, namesNotKnown, norm, numberFacts, numbersOf, ownTurns, planShape, praiseIn, saidNumber, sentencesOf, sizesNotSaid, speakerOf, type FactMap, type Named } from "./facts";
+import { numbersIn, moneyProblems, totals, type Money } from "./money";
 import { KIND_TITLE, type P3, type P3Block, type P3Flag } from "./types";
 
 export { norm };
@@ -115,7 +115,8 @@ interface Known {
   call: string;
 }
 /** A normalised text has lost its "%", "$" and stops, so what follows a number may be the next sentence: only a plain kind of thing counts. */
-const coarse = (l: string) => numberFacts(l).map((f) => f.replace(/\|(?:n:.*|\$)$/, "|"));
+const whole = (l: string) => l.replace(/\b(\d{1,3})((?: \d{3})+)(?! ?\d)\b/g, (_m, a: string, b: string) => a + b.replace(/ /g, "")).replace(/\b(\d+) (\d{1,2})(?= |$)/g, "$1.$2");
+const coarse = (l: string) => numberFacts(whole(l)).map((f) => f.replace(/\|(?:n:.*|\$)$/, "|"));
 function knownFrom(src: Sources, m: Money, extra: string[]): Known {
   const call = extra.join("\n");
   const lines = [...src.lines, ...extra.map(norm)].filter(Boolean);
@@ -136,7 +137,7 @@ function knownFrom(src: Sources, m: Money, extra: string[]): Known {
   const all = ` ${[...lines, ...labels, ...(src.names ?? []).map(norm)].join(" | ")} `;
   const names = src.names ? { words: new Set([...said, ...src.names.flatMap((n) => [n, ...n.split(" ")])]), together: (p: string) => all.includes(` ${p} `) } : null;
   const self = src.self ?? [];
-  return { strict: !!src.names || extra.some((x) => x.trim()), names, units, pairs, said, lines, own: [...src.lines, ...extra.flatMap((x) => (turnsOf(x).some((t) => t.who) ? ownTurns(x, self) : x.split(/\n+|(?<=[.!?])\s+/).map(norm)))], self, months: Math.max(m.termMonths ?? 0, ...[...units].filter(([v, u]) => v <= 24 && u.has("t:month")).map(([v]) => v)), call };
+  return { strict: !!src.names || extra.some((x) => x.trim()), names, units, pairs, said, lines, own: [...src.lines, ...extra.flatMap((x) => (isTalk(x, self) ? ownTurns(x, self) : x.split(/\n+|(?<=[.!?])\s+/).map(norm)))], self, months: Math.max(m.termMonths ?? 0, ...[...units].filter(([v, u]) => v <= 24 && u.has("t:month")).map(([v]) => v)), call };
 }
 type Kind = NonNullable<P3Flag["kind"]>;
 interface Found {
@@ -200,7 +201,8 @@ function notSaid(text: string, k: Known, o: { plan: boolean; allowed: Set<number
     if (quoted(x.index)) continue;
     const big = x.unit === "$" || x.unit === "%" || x.value >= 100;
     const yearly = Number.isInteger(x.value) && x.value >= 1990 && x.value <= 2100 && x.unit !== "$" && x.unit !== "%" && !/,/.test(text.slice(x.index, x.end));
-    if (k.strict && !o.theirs) {
+    // With no names given the call came in normalised, its signs gone: money, percentages and big numbers go by their figure alone.
+    if (k.strict && !o.theirs && !(big && !k.names)) {
       if (yearly && !["rep", "lead", "person", "client", "deal", "meet", "tool"].includes(x.unit) && x.value >= year - 1 && x.value <= year + 2) continue;
       // The start date is on file, not on the call: with no names given there is no telling.
       if (!k.names && x.unit.startsWith("date")) continue;

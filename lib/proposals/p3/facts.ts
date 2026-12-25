@@ -53,7 +53,7 @@ const LABEL = /(?:^|[^\p{L}])(days?|weeks?|months?|quarters?|years?|phases?|step
 
 /** The unit words after a number: what is being counted. */
 function unitAfter(rest: string): Unit {
-  const clause = rest.split(/[.,;:!?()\n"“”|]|\s[–—-]\s/)[0];
+  const clause = rest.replace(/^\s+of\s+(?:(?:the|your|our|their|its|my|these|those|all|his|her)\s+)*/i, " ").split(/[.,;:!?()\n"“”|]|\s[–—-]\s/)[0];
   const ts = (clause.toLowerCase().replace(/[’‘]/g, "'").match(/[a-z][a-z']*/g) ?? []).slice(0, 5);
   const run: string[] = [];
   for (const t of ts) {
@@ -81,7 +81,11 @@ export function numbersOf(text: string): Num[] {
   // Written together: "10x", "6wks", "30min", "23pct".
   for (const m of text.matchAll(/(?<![\w.,$])(\d+(?:\.\d+)?)([a-z]{1,5})\b/gi)) {
     if (xs.some((x) => x.index <= m.index && x.end > m.index)) continue;
-    const unit = SHORT.find(([re]) => re.test(m[2]))?.[1];
+    let unit = SHORT.find(([re]) => re.test(m[2]))?.[1];
+    if (/^(?:st|nd|rd|th)$/i.test(m[2])) {
+      const mo = monthOf(text.slice(0, m.index).match(/([A-Za-z]+)\.?\s*$/)?.[1] ?? "") || monthOf(text.slice(m.index + m[0].length).match(/^\s+(?:of\s+)?([A-Za-z]+)/)?.[1] ?? "");
+      if (mo) unit = `date:${mo}`;
+    }
     if (unit) out.push({ index: m.index, end: m.index + m[0].length, value: Number(m[1]), unit });
   }
   for (let i = 0; i < xs.length; i++) {
@@ -93,7 +97,7 @@ export function numbersOf(text: string): Num[] {
     const n = (unit: Unit, o: Partial<Num> = {}) => out.push({ index: x.index, end, value: x.value, unit, ...o });
     const lab = before.match(LABEL);
     const label = lab ? lab[1].toLowerCase().replace(/ies$/, "y").replace(/s$/, "") : undefined;
-    const opens = lab ? /(?:^|\n)[\s>*#-]*$/.test(before.slice(0, lab.index! + (lab[0].match(/^[^\p{L}]/u) ? 1 : 0))) && (before.length < 40 || /\n/.test(before)) : false;
+    const opens = lab ? /(?:^|\n)[\s>*#-]*$/.test(before.slice(0, lab.index! + (lab[0].match(/^[^\p{L}]/u) ? 1 : 0))) && (before.length < 40 || /\n/.test(before)) || /^\s*(?:(?:to|-|–|and)\s*(?:\d+|[a-z]+)\s*)?:/i.test(rest) : false;
     // Part of a name or a code: "Q3", "B2B", "24/7", "1:1", "SOC2".
     if (digits && /[A-Za-z_]$/.test(before)) {
       const q = /\bq$/i.test(before) && x.value >= 1 && x.value <= 4;
@@ -101,7 +105,7 @@ export function numbersOf(text: string): Num[] {
       continue;
     }
     if (digits && (/^:\d/.test(rest) || /\d:$/.test(before))) {
-      n(/^:\d$|^:1\b(?!\d)/.test(rest) || /^\d$/.test(text.slice(x.index, x.end)) && /\b1:$/.test(before) ? "#" : "clock");
+      n(/^:\d$|^:1(?!\d)/.test(rest) || /^\d$/.test(text.slice(x.index, x.end)) && /\b1:$/.test(before) ? "#" : "clock");
       continue;
     }
     if (digits && /^\s?(?:am|pm|a\.m\.|p\.m\.)\b/i.test(rest)) {
@@ -151,7 +155,7 @@ export function numbersOf(text: string): Num[] {
       n(unitAfter(text.slice(y.end)), { of: y.value, ofEnd: y.end });
       continue;
     }
-    let unit = unitAfter(rest);
+    let unit = unitAfter(rest) || (/\b(?:team|group|staff|crew|network|force|bench) of (?:about |around |over )?$/i.test(before) ? "person" : "");
     // "3 to 5 weeks": the first number counts what the second does.
     if (!unit && y && /^\s*(?:to|-|–|or|and|through|,)\s*$/.test(mid)) {
       unit = unitAfter(text.slice(y.end));
@@ -164,7 +168,7 @@ export function numbersOf(text: string): Num[] {
 }
 
 /** Said as part of the plan itself, not as a fact: 30/60/90, a numbered step, "three priorities". */
-const SHAPE = /^\s*[-–]?\s*(?:[a-z]+\s+){0,2}?(?:things?|priorit(?:y|ies)|steps?|phases?|parts?|workstreams?|goals?|questions?|options?|ways?|areas?|stages?|sections?|points?|items?|outcomes?|moves?|pillars?|milestones?|jobs?|decisions?|reasons?|places?|rules?|commitments?|deliverables?|problems?|issues?|causes?|fixes|changes|numbers?|habits?|documents?|pages?|lists?|sentences?|tracks?|pieces?|themes?|topics?|sprints?|fronts?|checkpoints?)\b/i;
+const SHAPE = /^\s*[-–]?\s*(?:[a-z]+\s+){0,2}?(?:things?|priorit(?:y|ies)|steps?|phases?|parts?|workstreams?|goals?|questions?|options?|ways?|areas?|stages?|sections?|points?|items?|outcomes?|moves?|pillars?|milestones?|jobs?|decisions?|reasons?|places?|rules?|commitments?|deliverables?|problems?|issues?|causes?|fixes|changes|numbers?|habits?|documents?|pages?|lists?|sentences?|tracks?|pieces?|themes?|topics?|sprints?|fronts?|checkpoints?|risks?|actions?|tasks?|ideas?|tests?|levers?|blockers?|gaps?|wins|halves)\b/i;
 const MARKS = new Set([1, 30, 31, 60, 61, 90, 91]);
 const WEEKS = new Set([1, 4, 5, 8, 9, 12, 13]);
 export function planShape(text: string, x: Num, months: number): boolean {
@@ -175,8 +179,10 @@ export function planShape(text: string, x: Num, months: number): boolean {
   // "one of the managers", "the one thing", "no one".
   if (v === 1 && !/\d/.test(text.slice(x.index, x.end))) return true;
   if (v === 0) return true;
+  if (v === 2 && /\b(?:in|into)\s*$/i.test(before) && !x.unit) return true;
   if (/(?:^|\n)[ \t>*#-]*$/.test(before) && /^[.)](?:\s|$)/.test(rest)) return true;
-  if ([30, 60, 90].includes(v) && (/^\s*[/,–-]\s*(?:60|90)\b/.test(rest) || /\b(?:30|60)\s*[/,–-]\s*$/.test(before) || /^[\s-]+days?\b/i.test(rest) || /^\s*(?:,|and|or|to)\s*(?:day\s*)?(?:60|90)\b/i.test(rest))) return true;
+  if (/\bthe\s*$/i.test(before) && v <= 3 && (!x.unit || (x.unit.startsWith("n:") && !/^\s*[a-z]+s\b/i.test(rest)))) return true;
+  if ([30, 60, 90].includes(v) && !/\bfrom\s+(?:\d+\s*(?:days?\s*)?to\s*)?$/i.test(before) && !(/^\s*(?:days?\s*)?to\s+\d/i.test(rest) && /\bfrom\s*$/i.test(before)) && (/^\s*[/,–-]\s*(?:60|90)\b/.test(rest) || /\b(?:30|60)\s*[/,–-]\s*$/.test(before) || /^[\s-]+days?\b/i.test(rest) || /^\s*(?:,|and|or|to)\s*(?:day\s*)?(?:60|90)\b/i.test(rest))) return true;
   if (x.unit === "#") return true;
   if (x.label === "day" || x.label === "") return MARKS.has(v) || (!!x.opens && v <= 90);
   if (x.label === "week") return WEEKS.has(v) || (!!x.opens && v <= 13);
@@ -234,9 +240,10 @@ export function saidNumber(x: { value: number; unit: Unit; of?: number }, k: { u
   const has = (v: number, unit: Unit) => {
     const us = k.units.get(v);
     if (us && [...us].some((u) => fits(unit, u))) return true;
-    if (unit.startsWith("t:")) {
+    // A quarter is three months; an hour is never part of a day here ("a 24-hour reply" isn't "one day a week").
+    if (unit.startsWith("t:") && TIMES[unit.slice(2)] >= 1) {
       const days = v * TIMES[unit.slice(2)];
-      for (const [w, set] of k.units) for (const u of set) if (u.startsWith("t:") && u !== unit && TIMES[u.slice(2)] && Math.abs(w * TIMES[u.slice(2)] - days) <= days * 0.02) return true;
+      for (const [w, set] of k.units) for (const u of set) if (u.startsWith("t:") && u !== unit && TIMES[u.slice(2)] >= 1 && Math.abs(w * TIMES[u.slice(2)] - days) <= days * 0.02) return true;
     }
     return false;
   };
@@ -259,7 +266,7 @@ const SIZES: [RegExp, RegExp, number[]][] = [
   [/\bhalv(?:e|ed|es|ing)\b/gi, /\bhalv(?:e|ed|es|ing)\b|\b(?:in|by) half\b/, [50]],
   [/\b(?:a|one|two)[- ]thirds?\b(?!(?: |-)party)/gi, /\bthirds?\b/, [33, 66, 67]],
   [/\b(?:a|one) quarter of\b|\bthree[- ]quarters of\b/gi, /\bquarters? of\b/, [25, 75]],
-  [/\b(?:a|one) (?:fifth|tenth) of\b/gi, /\b(?:fifth|tenth) of\b/, [20, 10]],
+  [/\b(?:a|one) (?:fifth|tenth) of\b|\bby (?:a|one) (?:quarter|fifth|tenth)\b/gi, /\b(?:fifth|tenth) of\b|\bby (?:a|one) (?:quarter|fifth|tenth)\b/, [20, 10]],
   [/\bdoubl(?:e|ed|es|ing)\b(?![- ](?:check|down|click|entry|count|book|sided|edged)\w*)|\b(?:two|2)[- ]?fold\b|\btwice (?:as|the|your|what|that)\b/gi, /\bdoubl(?:e|ed|es|ing)\b|\btwice\b|\b2x\b/, [100]],
   [/\b(?:tripl(?:e|ed|es|ing)|three-?fold|quadrupl\w+|ten-?fold|(?:three|four|five|six|ten|\d+) times (?:as|the|your|more|what|over))\b/gi, /\b(?:tripl\w+|quadrupl\w+|threefold|tenfold|times (?:as|the|your|more|what|over)|\dx)\b/, []],
   [/\b(?:dozens?|hundreds|thousands|millions|billions|countless|scores) (?:of|in|more)\b|\b(?:a|two|three) (?:dozen|decades?)\b|\bdecades? (?:of|in)\b/gi, /\b(?:dozens?|hundreds|thousands|millions|billions|decades?)\b/, []],
@@ -287,6 +294,9 @@ const COMPANY_WORD = words("labs lab inc llc ltd corp corporation company co gro
 /** Everyday tools: naming the one you'll meet on isn't naming a client. */
 const TOOLS = words("slack zoom google gmail excel loom notion linkedin outlook powerpoint word meet docs sheets drive teams microsoft calendar slides granola calendly");
 const TOOL_BEFORE = /\b(?:in|on|via|over|through|using|a|an|shared|by|your|our|into)\s+(?:shared\s+)?$/i;
+/** Where a talk or a note happens: never a client by itself. */
+const CHANNELS = words("slack zoom loom gmail excel calendly outlook powerpoint");
+const AS_CLIENT = /\b(?:clients?|customers?|companies|brands|teams|like|as|including|at|with|for|helped|advised|by|from)\s+$/i;
 const TOOL_AFTER = /^\s+(?:channel|call|calls|doc|docs|sheet|sheets|meeting|message|messages|thread|chat|dashboard|video|recording|slides?|calendar|workspace|file|folder|invite)\b/i;
 const DELIVERS = /^(?:reviews?|plans?|calls?|scorecards?|playbooks?|dashboards?|reports?|meetings?|kickoffs?|models?|maps?|audits?|assessments?|programs?|process|frameworks?|rhythm|numbers?|forecasts?|engine|sprints?|workshops?|sessions?|huddles?|clinics?|standups?|guides?|templates?|checklists?|agendas?|memos?|briefs?|sheets?|profiles?|pages?|stages?|definitions?|criteria|targets?|goals?|terms?|summary|outcomes?|results|steps?)$/;
 const ACTS = /^\s*(?:'s\b|’s\b|,\s*(?:the|our|your|who)\b|(?:said|says|told|asked|mentioned|runs?|leads?|led|owns?|manages?|reports?|joined|joins|wants?|will|has|had|is|was|signs?|decides?|approves?|heads|and [A-Z]|at [A-Z]|from [A-Z])\b)/;
@@ -312,6 +322,8 @@ export function plain(w0: string): boolean {
   const w = w0.toLowerCase().replace(/[’‘]/g, "'");
   if (PLAIN.has(w)) return true;
   for (const [re, tos] of FORMS) if (re.test(w)) for (const to of tos) if (PLAIN.has(w.replace(re, to))) return true;
+  const two = w.match(/^([a-z]{3,})(?:work|sheet|book|line|board|room|time|day|out|over|down|off|way|point|mark|set|back|proof|wide|thing|keeper|keeping|maker|making|holder)s?$/);
+  if (two && PLAIN.has(two[1])) return true;
   if (w.length >= 7 && ENDS.test(w) && !GIVEN.has(w)) return true;
   if (/-/.test(w)) return w.split("-").filter(Boolean).every((p) => plain(p) || /^\d+$/.test(p));
   return /^(?:un|re|pre|over|under|out|non|mis|co)/.test(w) && w.length >= 6 && PLAIN.has(w.replace(/^(?:un|re|pre|over|under|out|non|mis|co)/, ""));
@@ -328,7 +340,7 @@ const FUNCTION = words("a an the and or of to in on for with at by from is are w
 /** Lines where every word is capitalised by style, so capitals say nothing. */
 const titled = (toks: Tok[]) => {
   const long = toks.filter((t) => bare(t.w).length >= 4);
-  return long.length >= 2 && long.filter((t) => t.cap).length / long.length >= 0.7;
+  return long.length >= 2 && long.filter((t) => t.cap).length / long.length >= 0.7 && toks.filter((t) => !t.cap && bare(t.w).length >= 4 && !FUNCTION.has(bare(t.w))).length < 2;
 };
 
 export interface Named {
@@ -370,6 +382,7 @@ export function namesNotKnown(text: string, k: Named): Hit[] {
         const b = bare(t.w);
         if (b.length < 2 || known(t.w) || BIZ.has(b) || ACRONYMS.has(b)) return true;
         if (TOOLS.has(b) && (TOOL_BEFORE.test(l.slice(0, t.index)) || TOOL_AFTER.test(l.slice(t.end)) || (run.length > 1 && run.every((r) => TOOLS.has(bare(r.w)))))) return true;
+        if (CHANNELS.has(b) && !AS_CLIENT.test(l.slice(0, t.index))) return true;
         if (/-/.test(b) && b.split("-").every((p) => plain(p) || BIZ.has(p) || known(p))) return true;
         return false;
       };
@@ -413,7 +426,7 @@ export function namesNotKnown(text: string, k: Named): Hit[] {
       let b = run.indexOf(bad[bad.length - 1]);
       if (!isTitle || GIVEN.has(bare(bad[0].w))) {
         while (a > 0 && !BIZ.has(bare(run[a - 1].w)) && !ACRONYMS.has(bare(run[a - 1].w)) && !FUNCTION.has(bare(run[a - 1].w)) && !(title && plain(run[a - 1].w))) a--;
-        while (b + 1 < run.length && !(title && (plain(run[b + 1].w) || BIZ.has(bare(run[b + 1].w)))) && (!BIZ.has(bare(run[b + 1].w)) || COMPANY_WORD.has(bare(run[b + 1].w)))) b++;
+        while (b + 1 < run.length && !(title && !COMPANY_WORD.has(bare(run[b + 1].w)) && (plain(run[b + 1].w) || BIZ.has(bare(run[b + 1].w)))) && (!BIZ.has(bare(run[b + 1].w)) || COMPANY_WORD.has(bare(run[b + 1].w)))) b++;
       }
       const lastTok = run[b];
       const end = lastTok.end - (/['’]s$/.test(lastTok.w) ? 2 : 0);
@@ -440,7 +453,8 @@ export function namesHeard(text: string): string[] {
       if (!cap || !/^(?: | & )?$/.test(gap)) flush();
       if (cap && !FUNCTION.has(b)) run.push(b);
       last = m.index + m[0].length;
-      if (b.length >= 2 && ((cap && !FUNCTION.has(b)) || !plain(b)) && b.length <= 40) out.add(b);
+      // Word by word: a phrase from the call is never kept.
+      for (const w of cap ? [b, ...b.split(/[-&]/)] : b.split("-")) if (w.length >= 2 && w.length <= 30 && ((cap && !FUNCTION.has(w)) || !plain(w))) out.add(w);
     }
     flush();
   }
@@ -475,14 +489,17 @@ const PRAISE = [
   /\bleading\s+(?!the\b|your\b|a\b|an\b|our\b|its\b|their\b|each\b|every\b|this\b|these\b|with\b|to\b|up\b|into\b|from\b|indicators?\b|causes?\b)(?:[\w-]+\s+){0,2}?(?:firms?|compan(?:y|ies)|brands?|experts?|providers?|operators?|consultan\w+|agenc(?:y|ies)|startups?|enterprises|advis[eo]rs?|practice|authorit(?:y|ies)|voices?|names?|choice|partners?|fractional|cros?|cfos?|cmos?|coos?|executives?|specialists?|practitioners?|minds?|saas|b2b)\b/i,
   /\b(?:a|the|one of the|as a) (?:\w+ )?(?:leading|premier|foremost|top|go-to|number one|best|most (?:trusted|experienced|respected|successful|sought[- ]after))\s+(?:[\w-]+\s+){0,2}?(?:firms?|compan(?:y|ies)|experts?|providers?|operators?|consultan\w+|agenc(?:y|ies)|advis[eo]rs?|practice|authorit(?:y|ies)|voices?|names?|choice|partners?|fractionals?|fractional \w+|cros?|cfos?|cmos?|coos?|executives?|specialists?|leaders?)\b/i,
   /\b(?:best[- ]in[- ]class|cutting[- ]edge|state[- ]of[- ]the[- ]art|top[- ](?:rated|tier|ranked|notch)|second to none|gold standard|unrivall?ed|unparall?eled|unmatched|unbeatable|renowned|acclaimed|prestigious|elite|sought[- ]after|highly (?:rated|regarded|respected|acclaimed)|well[- ]known|celebrated|visionary|thought leaders?|trailblaz\w+|pioneer(?:s|ed|ing)?|game[- ]chang\w+|revolutionary|groundbreaking|fastest[- ]growing|best[- ]selling)\b/i,
-  /\bproven\b(?! (?:wrong|out|right|by your|in the call))|\b(?:strong|long|excellent|solid|outstanding|exceptional|impressive|successful|our|my|perfect|clear) (?:\w+ )?track record\b|\btrack record of\b/i,
-  /\b(?:featured|seen|quoted|published|covered) (?:in|on)\b(?= (?:the )?[A-Z])|\brecogni[sz]ed (?:as|for|by)\b|\branked (?:#|no\b|number|among|first|in the|as)\b|\bvoted\b|\b(?:number one|no\. ?1|#1)\b|\brated \d/i,
-  /\b(?:certified|accredited|board[- ]certified|licensed|patented|exclusive|official|preferred|authori[sz]ed) (?:partners?|providers?|experts?|consultants?|coach(?:es)?|advis[eo]rs?|practitioners?|specialists?|professionals?|agency|reseller|by)\b|\b(?:i am|i'm|we are|we're) (?:fully )?(?:certified|accredited)\b/i,
-  /\bguarant(?:ee|ees|eed|eeing)\b|\brisk[- ]free\b|\bmoney[- ]back\b|\b(?:no|zero)[- ]risk\b|\bor you don't pay\b|\bnever (?:fails?|misses?|lost|failed|missed)\b|\bwithout fail\b|\bsure[- ]fire\b|\bcan't (?:fail|lose|miss)\b|\bcertain to\b/i,
+  /\bproven\b(?! (?:wrong|out|right|by your|in the call|way to (?:lose|fail|miss|waste)))|\b(?:strong|long|excellent|solid|outstanding|exceptional|impressive|successful|our|my|perfect|clear) (?:\w+ )?track record\b|\btrack record of\b/i,
+  /\b(?:featured|seen|quoted|published|covered) (?:in|on)\b(?= (?:the )?[A-Z])|\brecogni[sz]ed (?:as|for|by)\b|\branked (?:#|no\b|number|among|first|in the|as)\b|\bvoted\b|\b(?:number one|no\. ?1)\b|(?<!\w)#1\b|\b(?:perfect|flawless|spotless) (?:\w+ )?(?:record|rate|score)\b|\bsuccess rate\b|\brated \d/i,
+  /\b(?:certified|accredited|board[- ]certified|licensed|patented|exclusive|official|preferred|authori[sz]ed) (?:partners?|providers?|experts?|consultants?|coach(?:es)?|advis[eo]rs?|practitioners?|specialists?|professionals?|agency|reseller|by)\b|\b(?:certified|accredited) (?:in|by)\b|\b(?:i am|i'm|we are|we're) (?:fully )?(?:certified|accredited)\b/i,
+  /\bguarant(?:ee|ees|eed|eeing)\b|\brisk[- ]free\b|\brefund(?:s|ed|able)?\b|\bpay nothing\b|\bmoney[- ]back\b|\b(?:no|zero)[- ]risk\b|\bor you don't pay\b|\bnever (?:fails?|misses?|lost|failed|missed)\b|\bwithout fail\b|\bon time,? every time\b|\b(?:pays|paid|paying) for itself\b|\bwait(?:ing)? ?list\b|\bsure[- ]fire\b|\bcan't (?:fail|lose|miss)\b|\bcertain to\b/i,
   /\b(?:extensive|deep|vast|unmatched|broad|rich|wealth of|years of|decades of|hands-on) (?:\w+ ){0,2}?(?:experience|expertise)\b|\b(?:an? |the )?(?:recogni[sz]ed |leading |true |real |industry |seasoned |veteran )?(?:experts?|authority|veterans?) (?:in|on|at)\b|\b(?:seasoned|veteran|world-class|expert) (?:\w+ )?(?:operators?|executives?|leaders?|cros?|cfos?|cmos?|coos?|sellers?|advis[eo]rs?|consultants?)\b/i,
   /\b(?:our|my) (?:\w+ )?(?:clients|customers) (?:love|rave|say|swear|agree|trust|always|consistently|typically|usually|often|routinely|regularly|see|get|achieve|report|enjoy|renew|average)\b/i,
+  /\b(?:our|my) (?:previous|past|former|other|current|existing|long-time) (?:clients|customers)\b/i,
   /\b(?:most|every|all|many|several|other|past|previous) (?:of )?(?:our |my )?(?:clients|customers|companies (?:we|i) (?:work|help)\w*) (?:love|see|saw|get|got|achieve|achieved|report|reported|hit|grew|grow|renew|renewed|save|saved|cut|doubled)\b/i,
 ];
+/** Praise said as a denial ("nobody does it better"). */
+const PRAISE_NOT = /\b(?:better than (?:us|anyone|any other|the rest)|(?:nobody|no one)(?: else)? (?:(?:does|do|can do|will do) (?:it|this|that|what we do) (?:better|like|as)|delivers|matches (?:us|our)|comes close)|like no other|unlike any(?: other)?|no other (?:firm|operator|advis[eo]r|agency|consultant))\b/i;
 const DENIED = /\b(?:no|not|never|n't|without|can't|cannot|nobody|don't|doesn't|won't|isn't|aren't|instead of|rather than|avoid|neither|nor)\b[^,;]{0,24}$|n't\b[^,;]{0,24}$/i;
 /** The first praise or promise in a sentence, and its words. */
 export function praiseIn(s: string): { words: string; all: string[] } | null {
@@ -491,9 +508,11 @@ export function praiseIn(s: string): { words: string; all: string[] } | null {
     const m = s.match(re);
     if (m && !DENIED.test(s.slice(0, m.index))) all.push(m[0]);
   }
+  const not = s.match(PRAISE_NOT);
+  if (not) all.push(not[0]);
   return all.length ? { words: all[0], all } : null;
 }
-const DID = "(?:grew|doubled|tripled|quadrupled|halved|cut|reduced|increased|raised|boosted|lifted|improved|scaled|built|rebuilt|delivered|generated|saved|turned|took|won|led|ran|run|launched|transformed|exceeded|hit|beat|beaten|accelerated|shortened|helped|coached|sold|drove|driven|closed|fixed|managed|trained|recovered|slashed|eliminated|achieved|secured|expanded|advised|supported|served|worked (?:with|at|for|inside)|done (?:this|that|it|exactly this|the same)|overhauled|restructured|designed|implemented|founded|brought|grown|taken|created|hired|repaired|solved|rescued|unlocked|partnered|placed|owned|oversaw|set up|stood up|spent)";
+const DID = "(?:grew|doubled|tripled|quadrupled|halved|cut|reduced|increased|raised|boosted|lifted|improved|scaled|built|rebuilt|delivered|generated|saved|turned|took|won|led|ran|run|launched|transformed|exceeded|hit|beat|beaten|accelerated|shortened|helped|coached|sold|drove|driven|closed|fixed|managed|trained|recovered|slashed|eliminated|achieved|secured|expanded|advised|supported|served|worked (?:with|at|for|inside)|done (?:this|that|it|exactly this|the same)|overhauled|restructured|designed|implemented|founded|brought|grown|taken|created|hired|repaired|solved|rescued|unlocked|partnered|used|applied|placed|owned|oversaw|set up|stood up|spent)";
 const ADVERB = "(?:\\s+(?:have|has|had|also|then|recently|previously|already|once|personally|consistently|always|typically|usually|often|just|both|successfully|now|since|all|each|routinely|regularly|together|has been|have been))*";
 const TENSED = /\b(?:have|has|had|'ve)\b|\b(?:last|previous|prior|past|former|other|another|similar|earlier) (?:\w+ )?(?:company|companies|role|roles|job|client|clients|firm|firms|year|team|teams|engagement|engagements|seat|seats|startup|startups)\b|\b(?:at|for|with|across|inside) (?:an? |two |three |four |five |several |many |\d+ )(?:\w+[ -]){0,3}(?:company|companies|firm|firms|team|teams|business|businesses|startup|startups|client|clients|group|clinics?|organi[sz]ations?|saas)\b|\bago\b|\bfrom\b.{1,40}\bto\b|\bat [A-Z]/;
 const SAME_IN_ANY_TENSE = /^(?:cut|hit|beat|set up)$/i;
@@ -512,12 +531,14 @@ export function creditIn(s: string, self: string[], plan: boolean): { verb: stri
     // "I run the Monday review" is the plan; "I have run revenue teams" is a claim.
     if (/^run$/i.test(verb) && !/(?:\bhave|\bhas|\bhad|'ve)\b/i.test(m[0])) return null;
     if (SAME_IN_ANY_TENSE.test(verb) && !TENSED.test(t) && (plan || !/\bi\b/i.test(m[0]))) return null;
+    if (/^(?:used|applied)$/i.test(verb) && !/^\s+(?:(?:this|it|that|them)\s+)?(?:at|with|for|in|across|inside)\b/i.test(rest)) return null;
+    if (/^led$/i.test(verb) && /^\s+with\b/i.test(rest)) return null;
     if (/^spent$/i.test(verb) && !/\b(?:years?|decades?|career)\b/i.test(rest)) return null;
     if (OF_THE_DEAL.test(rest) && !TENSED.test(t)) return null;
     return { verb, rest };
   }
   // "At my last company, churn fell", "Churn fell by a third for our last client".
-  const w = t.match(/\b(?:(?:at|in|for|with) (?:my|our) (?:last|previous|prior|former|other|past|first|recent) \w+(?: \w+)?|(?:for|with|at) (?:other|past|previous|similar|several|many) (?:clients|companies|teams|firms|businesses|startups)|(?:results|outcomes|wins) (?:we|i) (?:have )?(?:delivered|driven|produced|got|achieved))\b/i);
+  const w = t.match(/\b(?:(?:at|in|for|with) (?:my|our|his|her|their) (?:last|previous|prior|former|other|past|first|recent) \w+(?: \w+)?|(?:for|with|at) (?:other|past|previous|similar|several|many) (?:clients|companies|teams|firms|businesses|startups)|(?:for|with|at|in) an? (?:similar|comparable|past|previous|former) (?:client|company|firm|business|team|startup)|(?:results|outcomes|wins) (?:we|i) (?:have )?(?:delivered|driven|produced|got|achieved))\b/i);
   if (w) return { verb: t.match(/\b(?:fell|rose|went|grew|dropped|climbed|doubled|improved|hit|cut|jumped|increased|moved|worked)\b/i)?.[0] ?? "", rest: t.slice(0, w.index!) + t.slice(w.index! + w[0].length) };
   return null;
 }
@@ -549,6 +570,8 @@ export function creditKnown(c: { verb: string; rest: string }, sentence: string,
 }
 
 /** The member's own turns of a call, normalised: what they said of themselves is theirs. With no names in the text, nothing. */
+/** A call written as turns, not a text that happens to have "Weekly: ..." in it. */
+export const isTalk = (text: string, self: string[]): boolean => turnsOf(text).some((t) => t.who && (/^(?:me|them|you|speaker|unknown|host|guest)\b/i.test(t.who) || self.some((n) => isMe(t.who, n)) || GIVEN.has(t.who.split(/\s+/)[0].toLowerCase())));
 export function ownTurns(call: string, self: string[]): string[] {
   const me = self.find((n) => n.trim());
   return turnsOf(call).filter((t) => t.who && ((me && isMe(t.who, me)) || /^me$/i.test(t.who))).map((t) => norm(t.text));

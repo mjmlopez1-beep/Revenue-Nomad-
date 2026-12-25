@@ -412,6 +412,7 @@ function spokenAt(text: string, ts: Token[], i: number): { value: number; next: 
     return f;
   };
   if (word(at) === "half" && word(at + 1) === "a" && SCALE[word(at + 2) ?? ""]) return { value: SCALE[ts[at + 2].w] / 2, next: at + 3 };
+  if (word(at) === "a" && word(at + 1) === "quarter" && SCALE[word(at + 2) ?? ""] >= 1_000_000) return { value: SCALE[ts[at + 2].w] / 4, next: at + 3 };
   let v = small();
   if (v === null) return null;
   v += part();
