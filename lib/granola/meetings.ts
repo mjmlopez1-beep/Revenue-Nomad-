@@ -3,7 +3,14 @@
  * when, how long, who was on it, the title only for the member) and one transcript's text.
  *
  * Granola's tools answer in text that is XML-like for some tools and JSON for others, and may
- * also send structuredContent. Both shapes are read here, tolerantly: a field Merlin can't find is
+ * also send structuredContent. get_meetings, as seen on Dec 25, 2026: <meetings_data><meeting
+ * id="not_..." title meeting_at="...-05:00" recording_minutes created_at updated_at url>, inside it
+ * <known_participants>, <folders/>, <private_notes status/>, <summary> in Markdown, <transcript
+ * available/> and <context_for_agents>. One not over yet is under <upcoming_meetings> with an evt_ id,
+ * ends_at and sometimes in_progress, and no summary. What people wrote inside (the summary, the notes,
+ * the context) is data: only whether there is a summary is read from it, never a name, a time or an address.
+ *
+ * Both shapes are read here, tolerantly: a field Merlin can't find is
  * left out, never guessed. Pure functions, no network, for scripts/test-granola.mts.
  */
 import type { CallTime } from "../calls/types";
@@ -14,7 +21,10 @@ export interface Meeting {
   when: string | null;
   /** The UTC offset `when` was written in, in minutes: a transcript's clock times are in it. Null when none was written. */
   offset: number | null;
+  /** From its start to its end on file; with no end, how long was recorded. A length, never a sign that it is over: a call that began late is still going then. */
   minutes: number | null;
+  /** Granola says it is on now. */
+  going: boolean;
   title: string;
   people: CallPerson[];
   /** The note's creator, when the answer marks them (not "the other side" of the call). */
@@ -55,6 +65,9 @@ const minutesBetween = (a: string | null, b: string | null) => {
 
 /** A summary that is really there: not empty, and not words saying there is none yet. */
 const summaryIn = (x: string) => !!x && !/^(?:no (?:ai )?(?:summary|notes)|not (?:yet|available|ready)|pending|none\b|null$)/i.test(x);
+
+/** recording_minutes, there once a call was recorded. */
+const recordedMinutes = (x: unknown) => (Number(x) > 0 && Number(x) <= 720 ? Math.max(1, Math.round(Number(x))) : null);
 
 /** Attributes of one XML-like tag: name="value" pairs. */
 function attrs(s: string): Record<string, string> {
@@ -115,13 +128,14 @@ function meetingOfJson(o: Record<string, unknown>): Meeting | null {
   const id = str(o.id ?? o.meeting_id ?? o.note_id ?? o.document_id);
   if (!id) return null;
   const { when, offset } = whenOf(o.meeting_at ?? o.start ?? o.start_time ?? o.scheduled_start ?? o.date ?? o.created_at);
-  const end = validIso(o.end ?? o.end_time ?? o.scheduled_end ?? o.meeting_end);
+  const end = validIso(o.end ?? o.end_time ?? o.scheduled_end ?? o.meeting_end ?? o.ends_at);
   const people = [...peopleOfJson(o.known_participants), ...peopleOfJson(o.participants), ...peopleOfJson(o.attendees)];
   const creatorRaw = o.creator ?? o.note_creator ?? o.owner;
   const creator = creatorRaw && typeof creatorRaw === "object" ? str((creatorRaw as Record<string, unknown>).email).toLowerCase() || null : typeof creatorRaw === "string" ? (creatorRaw.match(EMAIL)?.[0] ?? "").toLowerCase() || null : null;
   const dur = typeof o.duration_minutes === "number" ? Math.round(o.duration_minutes) : null;
+  const going = o.in_progress === true || o.in_progress === "true";
   const summary = [o.summary, o.summary_text, o.summary_markdown, o.ai_summary].some((x) => summaryIn(str(x)));
-  return { id, when, offset, minutes: dur && dur > 0 && dur <= 720 ? dur : minutesBetween(when, end), title: str(o.title ?? o.name).slice(0, 300), people: dedupe(people), creator, summary };
+  return { id, when, offset, minutes: dur && dur > 0 && dur <= 720 ? dur : minutesBetween(when, end) ?? recordedMinutes(o.recording_minutes), going, title: str(o.title ?? o.name).slice(0, 300), people: dedupe(people), creator, summary };
 }
 const dedupe = (ps: CallPerson[]) => {
   const m = new Map<string, CallPerson>();
@@ -141,17 +155,20 @@ function meetingsOfXml(text: string): Meeting[] {
   // Upcoming meetings (evt_...) come in their own block: never a call that happened.
   const past = text.replace(/<upcoming_meetings\b[\s\S]*?<\/upcoming_meetings>/gi, "");
   const out: Meeting[] = [];
-  for (const m of past.matchAll(/<(meeting|note|document)\b([^>]*)>([\s\S]*?)<\/\1>/gi)) {
+  // A title may hold a ">", and a meeting may be one tag with nothing inside.
+  for (const m of past.matchAll(/<(meeting|note|document)(?=[\s/>])((?:"[^"]*"|'[^']*'|\/(?!>)|[^>"'/])*)(?:\/>|>([\s\S]*?)<\/\1>)/gi)) {
     const a = attrs(m[2]);
-    const body = m[3];
+    const whole = m[3] ?? "";
+    // The words people wrote come out first: no name, time or address is read from them.
+    const body = whole.replace(/<(summary|ai_summary|private_notes|context_for_agents|excerpt|transcript)\b(?:"[^"]*"|[^>"])*?(?:\/>|>[\s\S]*<\/\1>)/gi, "");
     const id = a.id || a.meeting_id || a.note_id || child(body, "id", "meeting_id");
     if (!id) continue;
     const { when, offset } = whenOf(a.meeting_at || a.start || a.date || a.scheduled_start || child(body, "meeting_at", "start", "date") || a.created_at || child(body, "created_at"));
-    const end = validIso(a.end || a.meeting_end || a.scheduled_end || child(body, "end", "meeting_end"));
+    const end = validIso(a.end || a.meeting_end || a.scheduled_end || a.ends_at || child(body, "end", "meeting_end"));
     const blocks = [...body.matchAll(/<(known_participants|participants|attendees|creator|note_creator|owner)\b[^>]*>([\s\S]*?)<\/\1>|<(?:creator|note_creator|owner|participant)\b[^>]*\/>/gi)].map((x) => x[0]).join("\n");
     const { people, creator } = peopleIn(blocks || "");
     const dur = Number(a.duration_minutes || a.minutes || "");
-    out.push({ id: id.trim(), when, offset, summary: summaryIn(child(body, "summary", "ai_summary")), minutes: dur > 0 && dur <= 720 ? Math.round(dur) : minutesBetween(when, end), title: (a.title || child(body, "title")).slice(0, 300), people, creator });
+    out.push({ id: id.trim(), when, offset, summary: summaryIn(child(whole, "summary", "ai_summary")), going: a.in_progress === "true", minutes: dur > 0 && dur <= 720 ? Math.round(dur) : minutesBetween(when, end) ?? recordedMinutes(a.recording_minutes), title: (a.title || child(body, "title")).slice(0, 300), people, creator });
   }
   return out;
 }

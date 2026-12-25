@@ -88,7 +88,9 @@ const start3 = (p: StoredProposal) => {
 /** The term's end: from the fields, and on a rebuilt proposal, whose start is on its page and not in a field, from that start. */
 const endOfTerm = (p: StoredProposal, from: string): string | null => {
   const s = start3(p);
-  return termEndOf(s ? { ...docFields(p), "term.startDate": startDay(s) } : docFields(p), from, signedSend(p)?.sentAt);
+  // A start on the page that can't be read goes along as it is: termEndOf then gives no end, and the panel asks.
+  const start = s ? startDay(s) : p.p3 ? acceptedStart(p as With3)?.text : null;
+  return termEndOf(start ? { ...docFields(p), "term.startDate": start } : docFields(p), from, signedSend(p)?.sentAt);
 };
 /** The client signed and the member's countersignature is still to come (lib/proposals/store.ts signingState "client_signed"). */
 const waitsForMember = (p: StoredProposal | null | undefined): boolean => {
@@ -1028,12 +1030,13 @@ export async function startRenewal(token: string | null, id: string, origin?: st
     if ((s.proposals ?? []).filter((x) => x.memberId === me.id).length >= LIMITS.proposals) throw new ProposalProblem(`You have ${LIMITS.proposals} proposals, which is the most. Delete an old draft first.`);
     const from = signedBase(it, p);
     if (!from) throw new ProposalProblem("It isn't fully signed yet. Countersign it first.");
-    const end = it.renewal?.end ?? endOfTerm(p, from) ?? new Date(nowMs).toISOString().slice(0, 10);
+    const known = it.renewal?.end ?? endOfTerm(p, from);
+    const end = known ?? new Date(nowMs).toISOString().slice(0, 10);
     const copy: StoredProposal = {
       ...structuredClone(p),
       id: `pr_${randomBytes(9).toString("base64url")}`,
       title: `${p.title.replace(/\s*\((copy|renewal)\)$/i, "")} (renewal)`.slice(0, LIMITS.title),
-      fields: renewalFields(p.fields, end, nowMs, { signedAt: from, sentAt: signed.sentAt }),
+      fields: renewalFields(p.fields, end, nowMs, { signedAt: from, sentAt: signed.sentAt, unknown: !known }),
       version: 1,
       sends: [],
       createdAt: now,
@@ -1056,8 +1059,9 @@ export async function startRenewal(token: string | null, id: string, origin?: st
 
 /**
  * The rebuilt page for the next term: fresh3, with its start moved to the day after this term ends
- * (left to confirm when the first one gave none). Where a section said the first start, however it
- * was written, it reads "[to confirm]", so the ready check holds it until the member settles it.
+ * (left empty when the first one gave none Merlin can read, which the ready check holds). Where a
+ * section says the first start without a doubt (startWritten), it reads "[to confirm]", so the
+ * ready check holds that too; every other word of the page stays as the member wrote it.
  *
  * What was read from the first call stays with the first one: its lines, and what the check took
  * out. Only the words the page itself still quotes stay as a source, each as quoted and nothing
@@ -1072,8 +1076,7 @@ function renewed3(p: With3, end: string, endGiven: boolean, now: string): P3 {
   const was = (acceptedStart(p)?.text ?? p.p3.start ?? "").trim();
   const said = start3(p);
   x.start = said ? nextStartWords(end, endGiven || said.day !== null) : null;
-  // Not a date Merlin can read ("two weeks after you sign"): the same words, wherever the page says them.
-  const old = said ? startWritten(said) : was.length > 3 ? new RegExp(was.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi") : null;
+  const old = said ? startWritten(said) : null;
   if (old)
     for (const b of x.blocks) {
       if (["investment", "proof", "accept"].includes(b.kind)) continue;
