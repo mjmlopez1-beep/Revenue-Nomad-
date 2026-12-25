@@ -16,7 +16,7 @@
  */
 import { loadSeed, loadState, tableInternals as T, type State } from "../table";
 import { emailEnabled, sendEmail } from "../email";
-import { ProposalProblem, companyFor, recOf, signLink, statusOf, voidProposal, proposalInternals as PI } from "../proposals/store";
+import { ProposalProblem, companyFor, fullySignedAt, recOf, signLink, statusOf, voidProposal, proposalInternals as PI } from "../proposals/store";
 import { STATUS_WORDS, draftState } from "../proposals/sendCheck";
 import { proposalEmail } from "../proposals/emails";
 import type { StoredProposal, StoredSend } from "../proposals/types";
@@ -96,7 +96,7 @@ function proposalRow(p: StoredProposal, nowMs: number, origin?: string): SignRow
   const base = { id: p.id, kind: "proposal" as const, title: p.p3?.contract?.title || p.title || x.doc.title, with: x.signer.name, company: p.companyName, sentAt: x.sentAt, download: null as string | null, href };
   switch (st) {
     case "signed":
-      return { ...base, status: "completed", words: "Completed", action: "download", at: x.member?.at ?? x.signed?.at ?? x.sentAt, download: rec.send?.sealed?.pdf ?? rec.send?.copyUrl ?? null };
+      return { ...base, status: "completed", words: "Completed", action: "download", at: fullySignedAt(x) ?? x.sentAt, download: rec.send?.sealed?.pdf ?? rec.send?.copyUrl ?? null };
     case "client_signed":
       return { ...base, status: "you", words: "Awaiting you", action: "sign", at: x.signed?.at ?? x.sentAt };
     case "declined":

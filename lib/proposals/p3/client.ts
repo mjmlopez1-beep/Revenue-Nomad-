@@ -151,16 +151,17 @@ const sentMoney = (c: Client3, draft: Money): Money => {
 /**
  * The send an acceptance is of: the one signed; by hand (no signature on Merlin), the version the
  * client holds, or the one closed in that same tap (`at`). Null when nothing is out: never shared,
- * or taken back to draft before. Then the draft is the offer.
+ * taken back to draft before, or past its last day, when the page can change again. Then the draft
+ * is the offer.
  */
 function sendAccepted(p: Pick<StoredProposal, "sends" | "version">, sendId: string | null, at: string): StoredSend | null {
   if (sendId) return p.sends.find((s) => s.id === sendId) ?? null;
-  return [...p.sends].reverse().find((s) => s.version === p.version && !s.declined && (!s.voided || s.voided.at === at)) ?? null;
+  return [...p.sends].reverse().find((s) => s.version === p.version && !s.declined && (!s.voided || s.voided.at === at) && !(s.expiresAt && Date.parse(s.expiresAt) < Date.parse(at))) ?? null;
 }
 /** The offer accepted: read from the document that was sent, so a draft changed after it went out changes nothing. */
 function offerAccepted(p: Pick<StoredProposal, "sends" | "version" | "companyName"> & { p3: P3 }, sendId: string | null, at: string): Offer3 {
   const x = p.p3;
-  const doc = sendAccepted(p, sendId, at)?.doc.p3;
+  const doc = sendAccepted(p, sendId, at)?.doc?.p3;
   if (doc) return offerOf(doc, sentMoney(doc, x.money));
   return { company: p.companyName, role: x.role, start: x.start, daysAWeek: x.daysAWeek, terms: x.blocks.find((b) => b.kind === "terms")?.body.trim() ?? "", money: structuredClone(x.money) };
 }
@@ -196,7 +197,7 @@ export function acceptIn(p: StoredProposal, o: { at: string; sendId: string | nu
   const { money, ...offer } = offerAccepted(p as StoredProposal & { p3: P3 }, o.sendId, o.at);
   const pick = pickOfChoice(money, o.choice);
   x.accepted = { at: o.at, sendId: o.sendId, by: o.by, how: o.how, pick, money, lines: scheduleLines(money, pick) };
-  x.contract = contractOf(offer, x.accepted, o.contractId, sendAccepted(p, o.sendId, o.at)?.doc.from.name || o.from);
+  x.contract = contractOf(offer, x.accepted, o.contractId, sendAccepted(p, o.sendId, o.at)?.doc?.from.name || o.from);
   x.audit.push({ at: o.at, kind: "accepted", note: `${o.by} accepted${o.how === "by hand" ? " (marked by hand)" : ""}: ${x.accepted.lines.join(". ")}` });
   x.audit.push({ at: o.at, kind: "contract", note: `Contract created in Contracts: ${x.contract.title}` });
   return true;

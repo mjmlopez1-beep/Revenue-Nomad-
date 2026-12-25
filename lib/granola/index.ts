@@ -637,13 +637,17 @@ const endOf = (when: string, minutes: number | null) => new Date(Date.parse(when
 /**
  * The calls the watch is waiting for, and the ones it knows are over: ids and times in this
  * process's memory, never a word of a call. `held`: seen before it was whole, so it is listed once
- * it is, even when its guessed end has left the window. Lost in a restart, both are worked out again
- * from Granola's own times on the next look.
+ * it is, even when its guessed end has left the window.
+ *
+ * A restart forgets both. Nothing is lost by it: a call the watch has not handled (State.workflows
+ * keeps the ids it has), that should have ended since the member's workflow was made and within
+ * pendingMs, is waited for and listed again. Only one that takes longer than pendingMs to come
+ * whole, with a restart after that, is left out.
  */
 interface Held {
   /** Not worth asking again before this. */
   next: number;
-  /** A transcript with no times: its length, and since when it has been that long. */
+  /** The transcript's length when last read (-1: not read), and since when it has been that long. */
   size: number;
   since: number;
 }
@@ -665,13 +669,23 @@ function remember<V>(m: Map<string, V>, k: string, v: V): void {
 /** The most transcripts one look reads to see whether a call is over. The rest wait for the next look. */
 const LOOKS = 6;
 
-/** Someone may still be talking: the last words are more recent than a finished call's would be. A time ahead of the clock says nothing. */
-function stillGoing(c: Read, nowMs: number): boolean {
-  if (c.lastAt !== null && c.lastAt <= nowMs + 2 * 60_000) return nowMs < c.lastAt + quietFor(c);
+/** When the last words were said, by a clock that can be believed: a recorder a few minutes fast is, one far ahead isn't. */
+const lastWords = (c: Read, nowMs: number) => (c.lastAt !== null && c.lastAt <= nowMs + CALL_OVER.aheadMs ? c.lastAt : null);
+/** Someone may still be talking: the last words are more recent than a finished call's would be. */
+function stillGoing(c: Read, nowMs: number, quietMs: number): boolean {
+  const last = lastWords(c, nowMs);
+  if (last !== null) return nowMs < last + (c.summary ? CALL_WATCH.settleMs : quietMs);
   // No times to go by: a meeting the calendar still has on, with no summary yet.
   return c.lastAt === null && !c.summary && c.plannedEnd !== null && nowMs < c.plannedEnd;
 }
-const quietFor = (c: Pick<Read, "summary">) => (c.summary ? CALL_WATCH.settleMs : CALL_OVER.quietMs);
+/** Granola's answers that a later look won't change: no access, or no such call. */
+const FINAL = new Set<string>(["no_plan", "suspended", "ip", "forbidden", "not_found", "no_transcript"]);
+/** When the member first had something watching their calls end, and the calls it has handled. */
+function watchOf(s: State, memberId: string): { fromMs: number | null; seen: Set<string> } {
+  const w = s.workflows?.[memberId];
+  const made = [...(w?.flows ?? []).filter((f) => f.trigger === "call"), ...(w?.graphs ?? []).filter((g) => g.live?.nodes.some((n) => n.type === "trig.call"))].map((f) => Date.parse(f.createdAt)).filter(Number.isFinite);
+  return { fromMs: made.length ? Math.min(...made) - CALL_WATCH.firstLookMs : null, seen: new Set(w?.calls?.granola?.seen ?? []) };
+}
 
 /**
  * The member's calls that ended in [sinceMs, nowMs], newest first, at most `max`, read the way the
@@ -683,7 +697,8 @@ const quietFor = (c: Pick<Read, "summary">) => (c.summary ? CALL_WATCH.settleMs 
  * `whole` (the "A call ends" watch, which builds from a call once): the calendar's end, or the one
  * guessed, only says when to look. Whether it is over comes from the transcript: its last words, and
  * whether Granola has written its summary. Until then the call waits; then it is listed with its real
- * start and end, even when the end first guessed has left the window by then.
+ * start and end, even when the end first guessed has left the window by then. The calls the watch
+ * has handled are left out before anything is read, so they never take a new one's place.
  */
 export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: number, max: number, o: { whole?: boolean } = {}): Promise<EndedGranolaCall[]> {
   if (!granolaOn()) throw new GranolaProblem(W.off, 404, "off");
@@ -698,9 +713,12 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
   // The watch asks up to settleMs ago: the clock itself is that much later.
   const clock = nowMs + CALL_WATCH.settleMs;
   const inWindow = (ms: number) => ms >= sinceMs && ms <= nowMs;
+  const watch = o.whole ? watchOf(s, memberId) : null;
+  // Should have ended since the watch began, and not longer ago than a transcript may take: still to come, whatever this process remembers.
+  const due = (end: number) => inWindow(end) || (end >= (watch?.fromMs ?? sinceMs) && clock - end < CALL_WATCH.pendingMs);
   const asPlanned = (x: Listed): EndedGranolaCall => ({ id: x.id, title: x.title, startedAt: x.when, endedAt: endOf(x.when, x.minutes), with: x.with });
   const done = async (xs: (Listed | null)[], read: (id: string) => Promise<Read>) => {
-    const listed = xs.filter((x): x is Listed => !!x);
+    const listed = xs.filter((x): x is Listed => !!x && !watch?.seen.has(x.id));
     const out: EndedGranolaCall[] = [];
     let looks = 0;
     for (const x of listed.sort((a, b) => b.when.localeCompare(a.when))) {
@@ -719,11 +737,13 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
         // Not whole yet when last seen, and too soon to be now.
         if (held && clock < held.next) continue;
         if (looks >= LOOKS) {
-          if (inWindow(end) && !held) remember(heldCalls, k, { next: 0, size: -1, since: clock });
+          if (due(end) && !held) remember(heldCalls, k, { next: 0, size: -1, since: clock });
           continue;
         }
         looks++;
-        const r = await wholeYet(x, end, held, clock, inWindow(end), read);
+        const r = await wholeYet(x, end, held, clock, due(end), read);
+        // Granola isn't answering this member at all: nothing more is asked of it this minute, so nobody else's calls wait on it.
+        if (r === "stuck") return [];
         if (r === "wait") continue;
         if (r === "left") {
           heldCalls.delete(k);
@@ -732,12 +752,12 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
         remember(overCalls, k, (over = { ...r, held: !!held }));
         heldCalls.delete(k);
       }
-      if (over.held || inWindow(over.ready)) out.push({ ...planned, startedAt: over.startedAt, endedAt: over.endedAt });
+      if (over.held || due(end) || inWindow(over.ready)) out.push({ ...planned, startedAt: over.startedAt, endedAt: over.endedAt });
     }
     return out.sort((a, b) => b.endedAt.localeCompare(a.endedAt)).slice(0, max);
   };
-  /** One call that should be over: its real times when it is, "wait" while it isn't whole, "left" when it ended before the watch looked. */
-  async function wholeYet(x: Listed, end: number, held: Held | undefined, now: number, due: boolean, read: (id: string) => Promise<Read>): Promise<Omit<Over, "held"> | "wait" | "left"> {
+  /** One call that should be over: its real times when it is, "wait" while it isn't whole, "left" when it ended before the watch began, "stuck" when Granola didn't answer in time. */
+  async function wholeYet(x: Listed, end: number, held: Held | undefined, now: number, mine: boolean, read: (id: string) => Promise<Read>): Promise<Omit<Over, "held"> | "wait" | "left" | "stuck"> {
     const k = callKey(m!.id, x.id);
     const wait = (next: number, size = -1, since = now) => (remember(heldCalls, k, { next, size, since }), "wait" as const);
     const planned = { startedAt: x.when, endedAt: new Date(end).toISOString(), ready: end };
@@ -747,27 +767,31 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
     } catch (e) {
       const code = e instanceof G.GranolaError ? e.code : "";
       if (code === "bad_key" || code === "bad_client") throw e;
-      // Granola didn't answer for this one: asked again, for as long as a call may take to be written.
-      if (["busy", "server", "timeout", "unreachable", "pending"].includes(code) && now - end < CALL_WATCH.pendingMs) return due || held || code === "pending" ? wait(now + 60_000) : "left";
+      // Granola didn't answer for this one, whatever it said: asked again, for as long as a call may take to be written.
+      if (!FINAL.has(code) && now - end < CALL_WATCH.pendingMs) {
+        // What was known of it stays: one odd answer is not a look.
+        const again = mine || held || code === "pending" ? wait(now + (code === "timeout" ? CALL_OVER.lookMs : 60_000), held?.size, held?.since) : "left";
+        return code === "timeout" ? "stuck" : again;
+      }
       // Never coming (no access, gone) or too long in coming: listed as planned, and the read says why.
       return planned;
     }
     if (c.none) {
       // No transcript: one may still sync from the device it was recorded on, for a while.
-      if (!c.summary && now - end < CALL_OVER.noneMs) return due || held ? wait(now + 60_000) : "left";
+      if (!c.summary && now - end < CALL_OVER.noneMs) return mine || held ? wait(now + 60_000) : "left";
       return planned;
     }
-    if (stillGoing(c, now)) return wait(c.lastAt === null ? now + 60_000 : c.lastAt + quietFor(c));
-    const at = c.lastAt !== null && c.lastAt <= now + 2 * 60_000 ? c.lastAt : null;
-    // No times to go by and no summary: over once it has stopped growing.
-    if (at === null && !c.summary) {
-      const size = c.t.text.length;
-      if (!held || held.size !== size) return due || held ? wait(now + 60_000, size) : "left";
-      if (now - held.since < CALL_OVER.quietMs) return wait(now + 60_000, size, held.since);
-    }
+    const at = lastWords(c, now);
+    const size = c.t.text.length;
+    const same = held?.size === size;
+    const since = same ? held.since : now;
+    // Looked at every few minutes while it goes on: a summary may end the wait early.
+    if (stillGoing(c, now, CALL_OVER.quietMs)) return wait(at === null ? now + 60_000 : Math.min(at + (c.summary ? CALL_WATCH.settleMs : CALL_OVER.quietMs), now + CALL_OVER.lookMs), size, since);
+    // No summary says it is over, so nothing may have been added since the last look; and with no times to go by, for as long as a pause may be.
+    if (!c.summary && (!same || (at === null && now - since < CALL_OVER.quietMs))) return mine || held ? wait(now + 60_000, size, since) : "left";
     const startedAt = c.startedAt !== null && at !== null ? new Date(c.startedAt).toISOString() : x.when;
     const endedAt = at !== null ? new Date(at).toISOString() : c.t.minutes ? endOf(startedAt, c.t.minutes) : planned.endedAt;
-    return { startedAt, endedAt, ready: Math.max(end, at === null ? 0 : at + quietFor(c) - CALL_WATCH.settleMs) };
+    return { startedAt, endedAt, ready: Math.max(end, at === null ? 0 : at + (c.summary ? 0 : CALL_OVER.quietMs - CALL_WATCH.settleMs)) };
   }
   return withLink(m.id, {
     key: async (key) => {
@@ -866,7 +890,7 @@ export async function granolaTranscript(memberId: string, noteId: string, o: { t
 function settled(memberId: string, id: string, c: Read): GranolaTranscript {
   if (c.none) throw new G.GranolaError("no_transcript", 404);
   if (!c.t.text.trim()) throw new GranolaProblem(W.noTranscript, 404, "no_transcript");
-  if (!overCalls.has(callKey(memberId, id)) && stillGoing(c, Date.now())) throw new G.GranolaError("pending", 409);
+  if (!overCalls.has(callKey(memberId, id)) && stillGoing(c, Date.now(), CALL_OVER.pickMs)) throw new G.GranolaError("pending", 409);
   return c.t;
 }
 
