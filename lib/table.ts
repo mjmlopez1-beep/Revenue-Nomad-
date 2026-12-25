@@ -16509,6 +16509,8 @@ export async function clayNameAt(companyPub: string, name: string): Promise<{ ca
   return { california: (!!cid && isCalifornian(californians(seed), cid, name)) || null, optedOut: !!cid && askedOff(s, cid, name) };
 }
 
+/** The companies a client's name or website was found to be, kept with the graph they were read from. */
+const namedIn = new WeakMap<Graph, Map<string, string[]>>();
 /**
  * The same for any name about to be printed about a client (a shared case study's quote, lib/caseShare): may it not be? Asked each
  * time, because someone can ask for their name to go after it was written down. The client is found by its id, and by its name and
@@ -16521,7 +16523,9 @@ export function nameOffAt(seed: Seed, s: State, client: { companyId?: string | n
   let ids: string[] | null = null;
   const at = () => {
     const g = viewGraph(seed, s);
-    return [...new Set([...(client.companyId ? [client.companyId] : []), ...[client.name, client.site].flatMap((t) => (t?.trim() ? [...companiesNamed(s, g, t).at] : []))])];
+    const kept = keptGraphs.has(g) ? (namedIn.get(g) ?? namedIn.set(g, new Map()).get(g)!) : null;
+    const named = (t: string) => kept?.get(t) ?? ((x) => (kept?.set(t, x), x))([...companiesNamed(s, g, t).at]);
+    return [...new Set([...(client.companyId ? [client.companyId] : []), ...[client.name, client.site].flatMap((t) => (t?.trim() ? named(t.trim()) : []))])];
   };
   return (name) => !!name.trim() && (ids ??= at()).some((id) => isCalifornian(ca, id, name) || askedOff(s, id, name));
 }

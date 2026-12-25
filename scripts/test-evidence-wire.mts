@@ -88,7 +88,11 @@ Object.assign(process.env, {
   STRIPE_PRICE_YEAR: "price_year_evwire",
 });
 for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_GOOGLE", "RESEND_API_KEY"]) delete process.env[k];
-globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+const posted: string[] = [];
+globalThis.fetch = (async (_u: unknown, i?: RequestInit) => {
+  posted.push(typeof i?.body === "string" ? i.body : "");
+  return new Response("{}", { status: 200 });
+}) as typeof fetch;
 
 let passes = 0;
 let failures = 0;
@@ -208,6 +212,88 @@ async function main() {
   await S.deleteProposal(JORDAN, dup.id);
   check("a deleted proposal leaves every case's Used in (forgetProposalIn)", !(await usedOf("ev_lark")).includes(dup.id) && !(await usedOf("ev_nw")).includes(dup.id));
 
+  /* ---------- names that may not be printed ---------- */
+  // Someone at the client asks for their name to go after the case was written, and after a proposal with it went out.
+  console.log("\nNames that may not be printed");
+  {
+    const M = await import("../lib/mcp/evidence");
+    const kept = JSON.stringify((await T.loadState()).evidence!.mem_jordan);
+    await T.tableInternals.mutate((s) => {
+      const c = s.evidence!.mem_jordan.find((x) => x.id === "ev_lark")!;
+      Object.assign(c, { quote: { text: "It finally holds.", by: "Rae Moss", title: "COO", where: "" }, answers: { problem: "Rae Moss was the only person selling.", did: "", numbers: "" }, text: "Rae Moss was the only person selling. Rae had no forecast, and Lena Ortiz ran the demos.", showOnCard: true });
+    });
+    Object.assign(process.env, { RESEND_API_KEY: "test-key-evwire", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://127.0.0.1:9/fake-email" });
+    const GONE = /\bRae\b|Moss/;
+    const ctx = { member: (await T.loadSeed()).members.find((m) => m.id === "mem_jordan")!, origin: "https://post.example.com" };
+    const sentTo = async (company: { companyId?: string; companyName?: string }) => {
+      const p = await S.createProposal(JORDAN, { templateId: TPL, ...company });
+      const cur = await S.updateProposal(JORDAN, p.id, { proofCases: ["ev_lark"] });
+      const blocks = cur.blocks.map((b) => (b.blockId === "proof" ? { ...b, body: "Work like this before:\n{{caseStudies}}" } : b.blockId === "cover" ? { ...b, body: "We talked about how Rae Moss got there, and Rae Lind joins us." } : b.blockId === "investment" ? { ...b, body: "The fee is $12,000 a month." } : { ...b, body: `Section ${b.id} in plain words for this client.` }));
+      await S.updateProposal(JORDAN, p.id, { blocks, setFields: { "pricing.monthlyFee": "$12,000", "term.initialMonths": "6" } });
+      const live = (await T.loadState()).proposals!.find((x) => x.id === p.id)!;
+      const out = await S.sendProposal(JORDAN, p.id, { signer: { name: "Ivy Hollis", email: "ivy@cedarandpine.example" }, memberSign: "none", quiet: true }, "https://post.example.com").then((x) => x, (e: Error) => e);
+      if (out instanceof Error) throw new Error(`${out.message} ${JSON.stringify(live.blocks.map((b) => [b.blockId, b.title]))}`);
+      return (await T.loadState()).proposals!.find((x) => x.id === p.id)!;
+    };
+    const p = await sentTo({ companyId: pub("c_cp") });
+    const x = p.sends[0];
+    const tok = S.signLink("https://post.example.com", x).match(/\/sign\/(\S+)/)![1];
+    const who = { ip: "203.0.113.9", ua: "test" };
+    const proofOf = (d: { blocks: { kind?: string; text: string }[] }) => d.blocks.find((b) => b.kind === "proof")!.text;
+    const before = await S.signerView(tok, who, "https://post.example.com");
+    check("nobody asked: the sent proposal names who said it", /"It finally holds\." \(Rae Moss, COO\)/.test(proofOf(before.doc)), proofOf(before.doc));
+    const listed = async () => JSON.stringify(((await M.listEvidenceTool(ctx, { status: "all" })) as { cases: unknown[] }).cases);
+    check("  and so does the connector's list", /Rae Moss, COO/.test(await listed()), await listed());
+    await T.nameOffByName("Rae Moss", "Larkspur Learning");
+
+    const { seed, s } = await now();
+    const fresh = (await W.proofFromCases("mem_jordan", ["ev_lark"]))!;
+    check("a case put into a proposal after they asked: the title only, and their name out of its other words", /"It finally holds\." \(The COO\)/.test(fresh.text) && !GONE.test(fresh.text) && /Lena Ortiz ran the demos/.test(fresh.text), fresh.text);
+    check("  also what Merlin picks by itself, and the card", !GONE.test(JSON.stringify([await W.autoProof("mem_jordan", "c_cp"), await E.proofFor("mem_jordan", pub("c_cp")), E.readyAllIn(seed, s, "mem_jordan"), E.cardIn(seed, s, "mem_jordan")])));
+    check("the connector's list: the title only, the name out of every word", /"The COO"|The COO/.test(await listed()) && !GONE.test(await listed()) && /Lena Ortiz/.test(await listed()), await listed());
+    check("  and the closest cases it gives", !GONE.test(JSON.stringify(await M.matchEvidenceTool(ctx, { company_id: pub("c_cp") }))));
+
+    const after = await S.signerView(tok, who, "https://post.example.com");
+    check("the proposal already sent: the title only, the next time it opens", /"It finally holds\." \(The COO\)/.test(proofOf(after.doc)) && !GONE.test(proofOf(after.doc)) && /Lena Ortiz ran the demos/.test(proofOf(after.doc)), proofOf(after.doc));
+    const cover = after.doc.blocks.find((b) => b.kind === "cover")?.text ?? "";
+    check("  their whole name is out of its other sections, and another Rae keeps theirs", !/Rae Moss/.test(JSON.stringify(after.doc)) && (!cover || /Rae Lind joins us/.test(cover)), cover);
+    const stored = (await T.loadState()).proposals!.find((q) => q.id === p.id)!.sends[0];
+    check("  what is stored and its hash stay as sent", stored.hash === x.hash && JSON.stringify(stored.doc) === JSON.stringify(x.doc) && after.hash === x.hash);
+    posted.length = 0;
+    await S.requestCode(tok, who);
+    const code = posted.join(" ").match(/\b(\d{6})\b/)?.[1] ?? "";
+    check("  confirming the email shows the same words", !GONE.test(proofOf((await S.verifyCode(tok, code, who, "https://post.example.com")).doc)));
+    const signed = await S.signProposal(tok, { name: "Ivy Hollis", consent: true, hash: after.hash }, who, "https://post.example.com");
+    check("  the client can still sign it", signed.status === "signed" && !GONE.test(proofOf(signed.doc)));
+    const copy = (await S.signedCopy(signed.copyUrl!.match(/\/signed\/(\S+)/)![1]))!;
+    check("  the signed copy asks too, and its check still matches", !GONE.test(proofOf(copy.doc)) && copy.hash === x.hash && copy.hashNow === x.hash);
+
+    const DP = await import("../lib/evidence/printed");
+    const page = { blocks: [], p3: { proof: [{ title: "How Rae Moss got a forecast", client: "Larkspur Learning", story: "Rae sold alone.", outs: [{ k: "Deals Rae ran", before: "9", after: "2" }] }], blocks: [{ kind: "proof", title: "Proof", heading: "", body: "", quotes: [{ text: "Rae Moss got it done.", who: "Rae Moss" }] }, { kind: "custom", title: "Plan", heading: "", body: "As with Rae Moss. Rae Lind leads.", quotes: [] }] } } as never;
+    const pv = DP.docAsPrinted(seed, s, "mem_jordan", page) as unknown as { p3: { proof: unknown[]; blocks: { body: string }[] } };
+    check("the newer proposal page: its stories, their numbers and quotes ask the same way", !GONE.test(JSON.stringify([pv.p3.proof, pv.p3.blocks[0]])) && pv.p3.blocks[1].body === "As with someone there. Rae Lind leads.", pv);
+
+    const own = await ES.listEvidence(JORDAN, { reveal: true });
+    check("the member's own Evidence Bank shows the case as they typed it", /Rae Moss/.test(JSON.stringify(own.cases.find((c) => c.id === "ev_lark"))));
+
+    const p2 = await sentTo({ companyName: "Larkspur Learning" });
+    await T.tableInternals.mutate((s) => {
+      const q = s.proposals!.find((z) => z.id === p2.id)!.sends[0];
+      const b = q.doc.blocks.find((z) => z.kind === "proof")!;
+      b.text = b.text.replace("(The COO)", "(Rae Moss, COO)");
+      s.evidence!.mem_jordan = s.evidence!.mem_jordan.filter((c) => c.id !== "ev_lark");
+    });
+    const x2 = (await T.loadState()).proposals!.find((z) => z.id === p2.id)!.sends[0];
+    const v2 = await S.signerView(S.signLink("https://post.example.com", x2).match(/\/sign\/(\S+)/)![1], who, "https://post.example.com");
+    check("a case deleted since: the client its line names is asked about all the same", /\(The COO\)/.test(proofOf(v2.doc)) && !GONE.test(proofOf(v2.doc)), proofOf(v2.doc));
+    if (v2.doc.blocks.some((b) => b.kind === "cover")) check("  and a proposal to their own company keeps the words outside Proof", /Rae Moss got there/.test(v2.doc.blocks.find((b) => b.kind === "cover")!.text));
+
+    for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_EMAIL_API_URL"]) delete process.env[k];
+    await T.tableInternals.mutate((s) => {
+      s.evidence!.mem_jordan = JSON.parse(kept);
+    });
+  }
+
   /* ---------- the closest rows ---------- */
   console.log("\nClosest evidence");
   const cv = (await W.closestView(JORDAN, [pub("c_cp"), pub("c_hf"), pub("c_nw"), pub("c_ll")]))!;
@@ -227,9 +313,9 @@ async function main() {
     for (const c of s.evidence!.mem_jordan) c.showOnCard = c.id === "ev_nw" || c.id === "ev_draft";
   });
   {
-    const s = await T.loadState();
-    const card = W.cardCases(s, "mem_jordan");
-    check("the card: cardIn's cases (ready, switched on), title and one outcome", JSON.stringify(card) === JSON.stringify(E.cardIn(s, "mem_jordan").map((i) => ({ title: i.title, outcome: E.outcomeLine(i.outcomes[0]) }))) && card.length === 1 && card[0].outcome === "Forecast miss: 30% to 8%", card);
+    const { seed, s } = await now();
+    const card = W.cardCases(seed, s, "mem_jordan");
+    check("the card: cardIn's cases (ready, switched on), title and one outcome", JSON.stringify(card) === JSON.stringify(E.cardIn(seed, s, "mem_jordan").map((i) => ({ title: i.title, outcome: E.outcomeLine(i.outcomes[0]) }))) && card.length === 1 && card[0].outcome === "Forecast miss: 30% to 8%", card);
     check("…never the hidden client's name", !HIDDEN.test(JSON.stringify(card)));
   }
 
@@ -243,7 +329,7 @@ async function main() {
   check("off Close: the Proof view says on false and carries no case", JSON.stringify(await PF.proofView(FRED, "pr_fred_old")) === JSON.stringify({ on: false, cases: [], chosen: [], drafts: [], picked: [] }));
   const fs = await refused(S.updateProposal(FRED, "pr_fred_old", { proofCases: ["ev_nw_fred"] }));
   check("off Close: a swap is refused with the upgrade", fs?.status === 403, fs);
-  check("off Close: no card cases either", W.cardCases(await T.loadState(), "mem_fred").length === 0);
+  check("off Close: no card cases either", W.cardCases(await T.loadSeed(), await T.loadState(), "mem_fred").length === 0);
   check("off Close: no Proof pick", (await W.autoProof("mem_fred", "c_cp")) === null);
 
   /* ---------- the column ---------- */

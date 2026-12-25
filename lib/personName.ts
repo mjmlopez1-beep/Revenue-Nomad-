@@ -339,11 +339,11 @@ export function namesOff(text: string, off: (name: string) => boolean): string[]
   return [...gone];
 }
 
-/** Text with those names taken out, and the first name alone of each of them and of `known` (names already found to be off): "someone there". */
-export function withoutNames(text: string, off: (name: string) => boolean, known: readonly string[] = []): string {
+/** Text with those names taken out, and the first name alone of each of them and of `known` (names already found to be off): "someone there". `whole`: the whole names only. */
+export function withoutNames(text: string, off: (name: string) => boolean, known: readonly string[] = [], whole = false): string {
   const gone = new Set([...known.map((n) => n.trim()).filter(Boolean), ...namesOff(text, off)]);
   if (!gone.size) return text;
-  const all = [...gone, ...[...gone].map(firstNameOf).filter((n) => n.length > 1)].sort((a, b) => b.length - a.length);
+  const all = [...gone, ...(whole ? [] : [...gone]).map(firstNameOf).filter((n) => n.length > 1)].sort((a, b) => b.length - a.length);
   const any = all.map((n) => n.split(/\s+/).map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+")).join("|");
   return text.replace(new RegExp(`(?<![\\p{L}\\p{M}])(?:${any})(?![\\p{L}\\p{M}])`, "gu"), (_m, at: number) => (/(^|[.!?]\s+)$/.test(text.slice(0, at)) ? "Someone there" : "someone there"));
 }
