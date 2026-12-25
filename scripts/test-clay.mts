@@ -690,17 +690,20 @@ async function main() {
   console.log("\nNever sent");
   const n0 = reqs().length;
   const never = async (id: string) => C.findWithClay(jordan, { kind: "p", id: pub(id), field: "email" });
-  const nc = await never("p_kestrel_cali");
-  check("a person in California by their own location: never sent", nc.state === "never" && nc.message === W.never.california, nc);
+  const nc = await problem(never("p_kestrel_cali"));
+  check("a person in California by their own location is on nobody's record: nobody to look up", nc?.code === "no_person" && nc.message === W.noPerson, nc);
   const nb = await never("p_bay_bo");
   check("a person at a company with its HQ in California (no location of their own): never sent", nb.state === "never" && nb.message === W.never.california, nb);
   const nl = await never("p_london_lee");
   check("a person outside the US (an HQ in London): never sent", nl.state === "never" && nl.message === W.never.abroad, nl);
   const nn = await never("p_nowhere_nia");
   check("an HQ Merlin can't place: never sent (only people known to be in the US go)", nn.state === "never" && nn.message === W.never.abroad, nn);
+  const counted = async () => (await T.buildView(JORDAN, { asMember: true })).stats;
+  const ottoOn = await counted();
   await T.nameOffByName("Otto Optout", "Kestrel Labs");
-  const no = await never("p_kestrel_opt");
-  check("opted out (Remove my name at their company): never sent", no.state === "never" && no.message === W.never.opted_out, no);
+  const ottoOff = await counted();
+  const no = await problem(never("p_kestrel_opt"));
+  check("Remove my name at their company: on nobody's record, nobody to look up", no?.code === "no_person" && no.message === W.noPerson, no);
   const nlock = await problem(never("p_kestrel_locked"));
   check("a name the member can't see: refused, open their name first", nlock?.code === "name_first" && nlock.message === W.nameFirst, nlock);
   const nh = await problem(never("p_hidden_hal"));
@@ -796,7 +799,9 @@ async function main() {
   const vJ = await T.buildView(JORDAN, { asMember: true });
   const vJs = JSON.stringify(vJ);
   check("the exchange (the table's cells) never carries them, not even for Jordan", leaks(vJs).length === 0, leaks(vJs));
-  check("the counts are unchanged (facts, people)", JSON.stringify(vJ.stats) === statsJ0, { before: statsJ0, after: vJ.stats });
+  // Otto's own ask (Remove my name) took one person off the record, and nothing else did.
+  const counts = { ...vJ.stats, people: vJ.stats.people + ottoOn.people - ottoOff.people, facts: vJ.stats.facts + ottoOn.facts - ottoOff.facts };
+  check("the counts are unchanged (facts, people)", ottoOn.people - ottoOff.people === 1 && JSON.stringify(counts) === statsJ0, { before: statsJ0, after: vJ.stats, ottoOff });
   const exp = JSON.stringify(await T.exportState());
   check("the admin export never carries them, nor the tokens, nor the client", leaks(exp).length === 0 && !exp.includes('"clayFound"') && !exp.includes('"clay"') && !exp.includes('"clayApp"') && !fake.issued.some((t) => exp.includes(t)));
   const { forgetView } = await import("../lib/mcp/view.ts");
@@ -837,7 +842,7 @@ async function main() {
   console.log("\nThe member's own contacts (kind k)");
   await resetMinute();
   const P = await import("../lib/paths/index.ts");
-  await P.importContacts(JORDAN, "Name,Company,Title,Email\nKira Contactson,Kestrel Labs,Chief Revenue Officer,\nCali Coaster,Bayline Robotics,CEO,\nLondon Lowry,Thamesbridge Ltd,CEO,\nHilda Hiddenway,Hidden Mill,CEO,\n");
+  await P.importContacts(JORDAN, "Name,Company,Title,Email\nKira Contactson,Kestrel Labs,Chief Revenue Officer,\nCali Coaster,Bayline Robotics,CEO,\nLondon Lowry,Thamesbridge Ltd,CEO,\nHilda Hiddenway,Hidden Mill,CEO,\nCara Coastline,Kestrel Labs,VP Marketing,\nOtto Optout,Kestrel Labs,General Counsel,\n");
   const kv = await P.knownView(JORDAN);
   const kp = kv && "people" in kv ? kv.people : [];
   const kOf = (name: string) => kp.find((x) => x.name === name) ?? null;
@@ -871,6 +876,11 @@ async function main() {
   check("a contact at a company with its HQ in California: never sent", !kc.listed || (kc.code === "never" && kc.message === W.never.california), kc);
   const kl = await kNever("London Lowry");
   check("a contact at a company outside the US: never sent", !kl.listed || (kl.code === "never" && kl.message === W.never.abroad), kl);
+  // The member's own copy of two people Merlin keeps off the record: theirs to see, never sent.
+  const kq = await kNever("Cara Coastline");
+  check("a contact who is in California by their own location on file: never sent", kq.listed && kq.code === "never" && kq.message === W.never.california, kq);
+  const kt = await kNever("Otto Optout");
+  check("a contact who asked for their name to go: never sent", kt.listed && kt.code === "never" && kt.message === W.never.opted_out, kt);
   const kh = await kNever("Hilda Hiddenway");
   check("a contact at a company still locked for Jordan: not looked up", !kh.listed || kh.code === "no_company" || kh.code === "company_locked", kh);
   check("none of those reached Clay", reqs().length === k1, reqs().slice(k1));
@@ -878,7 +888,7 @@ async function main() {
   const tgt = (x: Record<string, unknown>) => { const t = RM.clayTargetOf(x as never); return t ? `${t.kind}:${t.id}:${t.at}` : null; };
   check("the note's Clay target: her record when there is one, else her as Jordan's contact (at her company), never a first name alone", tgt({ name: "Kira Contactson", companyId: pub("c_kestrel"), known: kp, people: [] }) === `k:${kid}:${pub("c_kestrel")}` && tgt({ name: "Kira", companyId: pub("c_kestrel"), known: kp, people: [] }) === null && tgt({ personId: OWEN, name: "x", companyId: "co1" }) === `p:${OWEN}:co1` && tgt({ name: "Kira Contactson", companyId: pub("c_kestrel"), known: kp.map((x) => (x === kira ? { ...x, record: "rec1" } : x)), people: [] }) === `p:rec1:${pub("c_kestrel")}`);
   check("the page never offers Clay at a company in California, outside the US or with no HQ (the person card's rule, recipient.ts)", /clayNeverOf\(\{ country: at\.c\.country/.test(readFileSync(new URL("../app/post/recipient.ts", import.meta.url), "utf8")));
-  check("no contact's name in any log line", leaks(logged.join("\n"), ["Kira Contactson", "Cali Coaster", "London Lowry", "Hilda Hiddenway", kira?.key ?? "Kira"]).length === 0);
+  check("no contact's name in any log line", leaks(logged.join("\n"), ["Kira Contactson", "Cali Coaster", "London Lowry", "Hilda Hiddenway", "Cara Coastline", "Otto Optout", kira?.key ?? "Kira"]).length === 0);
 
   /* ---------- 10. workflows ---------- */
   console.log("\nWorkflows: Find their email from My Clay");

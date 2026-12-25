@@ -52,7 +52,7 @@ function attr(tag: string, name: string): string | null {
 }
 /** The content of the first <meta> whose property or name is `key`. */
 function meta(html: string, key: string): string | null {
-  const re = /<meta\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi;
+  const re = /<meta\b(?:[^>"']|"[^"]*"|'[^']*'){0,600}>/gi;
   for (let m: RegExpExecArray | null; (m = re.exec(html)); ) {
     const k = (attr(m[0], "property") ?? attr(m[0], "name") ?? "").toLowerCase().trim();
     if (k === key) {
@@ -80,7 +80,7 @@ export function evidenceOf(html: string): Evidence {
   const head = html.slice(0, 400_000);
   const h1 = /<h1\b[^>]*>([\s\S]*?)<\/h1\s*>/i.exec(head)?.[1];
   let logoAlt: string | null = null;
-  for (const m of head.matchAll(/<img\b(?:[^>"']|"[^"]*"|'[^']*')*>/gi)) {
+  for (const m of head.matchAll(/<img\b(?:[^>"']|"[^"]*"|'[^']*'){0,600}>/gi)) {
     const alt = attr(m[0], "alt");
     const hint = `${attr(m[0], "class") ?? ""} ${attr(m[0], "src") ?? ""} ${attr(m[0], "id") ?? ""} ${alt ?? ""}`;
     if (alt && /logo/i.test(hint)) {

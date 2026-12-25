@@ -23,7 +23,7 @@ import { clientFor, googleConfigured, redirectUri, SCOPE_GMAIL, bases } from "..
 import { GoogleError, exchangeCode, refreshAccess, revoke } from "../google/api";
 import { seal, unseal } from "../google/crypto";
 import type { GoogleLink, MemberNetwork } from "../google/types";
-import { californian } from "../california";
+import { recordCalifornian } from "../california";
 import { covered } from "../policy/agree";
 import { pushInbox } from "../inbox";
 import { gmailMessageId, gmailReplied, gmailSend } from "./gmail";
@@ -160,7 +160,7 @@ function recordsAt(seed: Seed, s: State, email: string): { node: unknown; fields
   let idx = peopleByEmail.get(s);
   if (!idx) {
     idx = new Map();
-    for (const p of T.graph(seed, s).contacts.values()) {
+    for (const p of T.everyoneOf(T.graph(seed, s))) {
       const e = String(T.live(p as never, s, "email") ?? "").trim().toLowerCase();
       if (!e) continue;
       let l = idx.get(e);
@@ -201,12 +201,13 @@ export function addressProblem(seed: Seed, s: State, me: Member, raw: unknown): 
   const email = cleanAddress(raw);
   if (!email) return String(raw ?? "").trim() ? WORDS.badAddress : WORDS.noAddress;
   const recs = recordsAt(seed, s, email);
-  if (recs.some((r) => californian({ location: r.fields.location, california: r.fields.california === "true" || r.fields.california === "yes" }))) return WORDS.hidden;
+  const off = (r: { node: unknown }) => (r.node as { hidden?: string }).hidden;
+  if (recs.some((r) => off(r) === "california" || recordCalifornian(r.fields))) return WORDS.hidden;
   if (ownAddresses(s, me.id).has(email)) return null;
   if (!recs.length) return null;
   const idx = T.memberIndex(seed, s);
   const seen = recs.some((r) => T.cellOf(s, me, r.node as never, "contact", "email", idx).s === "value");
-  return seen ? null : WORDS.locked;
+  return seen ? null : recs.every(off) ? WORDS.hidden : WORDS.locked;
 }
 
 /* ---------- Google: the permission to send ---------- */
