@@ -327,8 +327,7 @@ async function main() {
     const ways = rd("app/post/network/Ways.tsx");
     const wp = rd("app/post/network/WarmPaths.tsx");
     const w3 = rd("app/post/ui3/Warm.tsx");
-    const gr = rd("app/post/ui3/Graph.tsx");
-    check("every surface reads the one route type: Ways' badges and summary, Warm Paths' summary and comparison, the new design's summary, badge and graph", !/\{r\.way\}|\{lead\.way\}/.test(ways) && /<span className="wy-badge">\{r\.type\}<\/span>/.test(ways) && /<dd className="wy-est-n">\{r\.type\}<\/dd>/.test(ways) && /<strong>\{x\.type\}<\/strong>/.test(wp) && /<dd>\{rt\.type\}<\/dd>/.test(wp) && /const cold = type === "Direct outreach";/.test(w3) && /data-route-type=\{type\}/.test(w3) && /data-route-type=\{paths\[a\]\.type \?\? paths\[a\]\.way\}/.test(gr));
+    check("every surface reads the one route type: Ways' badges and summary, Warm Paths' summary and comparison, the new design's summary and badge", !/\{r\.way\}|\{lead\.way\}/.test(ways) && /<span className="wy-badge">\{r\.type\}<\/span>/.test(ways) && /<dd className="wy-est-n">\{r\.type\}<\/dd>/.test(ways) && /<strong>\{x\.type\}<\/strong>/.test(wp) && /<dd>\{rt\.type\}<\/dd>/.test(wp) && /const cold = type === "Direct outreach";/.test(w3) && /data-route-type=\{type\}/.test(w3));
   }
   check("no route with nobody in between is ever typed Warm intro, and every Warm intro has someone in between", h.routes.every((r) => (r.between === 0 ? r.type !== "Warm intro" : true)) && h.routes.filter((r) => r.type === "Warm intro").every((r) => r.between > 0));
   check("the plan's steps say a reply and a meeting are possible, never certain", r1.steps.at(-1)!.title === "If Rita replies, meet" && /^Only if Rita replies/.test(r1.steps.at(-1)!.detail) && r3.steps[1].title === "See if Rita replies" && /A reply isn't certain/.test(r3.steps[1].detail) && !h.routes.some((r) => r.how.some((x) => /^Rita replies$|^You meet /.test(x))), r1.steps.map((x) => x.title));

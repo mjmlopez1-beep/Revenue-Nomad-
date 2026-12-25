@@ -17,8 +17,8 @@
  *
  * Nothing here reads from the table, so nothing real can show: the companies and people in the
  * pictures are invented (.example addresses, names like "Alex Sample"), and the pictures carry
- * no label saying so. For that reason the rates picture shows no amount at all: every figure is
- * drawn the way the app draws a locked one, so no invented number can pass for Merlin's. The
+ * no label saying so. For that reason no picture shows an amount, and the rates panel has no picture
+ * (its range bars with no figures said nothing). The
  * only numbers on the cards are counts, made-up dates and the app's own credit prices. The
  * functions vary from picture to picture (RevOps, People, Marketing, Customer Success, Finance,
  * Sales, Technology, Product), because Merlin covers every fractional function.
@@ -27,7 +27,6 @@ import { planShow } from "@/lib/soon";
 import type { ReactNode } from "react";
 import { IconCheck, IconLock, monoTint } from "../ui/shared";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
-import { Locked } from "./Visuals";
 import { Corner, FeatBall, FeatClose, FeatFlow, FeatRates, FeatTrail, Sun } from "./scenes";
 
 /** A made-up company's tile: two letters on a brand tint, as the app draws a company with no logo. */
@@ -123,54 +122,6 @@ function WayInVisual() {
           </span>
         </div>
       </div>
-    </div>
-  );
-}
-
-/* ---------- Rates: a range bar per function, every amount locked. No figure is ever drawn here. ---------- */
-
-const RATES = [
-  { fn: "Sales", from: 22, to: 68, mid: 44 },
-  { fn: "Finance", from: 14, to: 56, mid: 34 },
-  { fn: "Technology", from: 34, to: 84, mid: 58 },
-];
-
-function RatesVisual() {
-  return (
-    <div className="lp-v lp-v-rates" aria-hidden>
-      <div className="lp-v-top">
-        <span className="lp-v-h">Rate benchmarks</span>
-        <span className="lp-v-quiet">Median and range</span>
-      </div>
-      <div className="lp-v-seg">
-        <span>Per month</span>
-        <span className="is-off">Per hour</span>
-        <span className="lp-v-seg-gap" />
-        <span className="is-off">Client revenue: $5M–$20M</span>
-      </div>
-      {RATES.map((r) => (
-        <div key={r.fn} className="lp-v-rate">
-          <div className="lp-v-rate-top">
-            <span className="lp-v-name">{r.fn}</span>
-            <span className="lp-v-rate-med">
-              <Locked w={56} />
-              <span className="lp-v-quiet">median</span>
-            </span>
-          </div>
-          <div className="lp-v-track">
-            <span className="lp-v-range" style={{ left: `${r.from}%`, width: `${r.to - r.from}%` }} />
-            <span className="lp-v-mid" style={{ left: `${r.mid}%` }} />
-          </div>
-          <div className="lp-v-rate-ends">
-            <span style={{ left: `${r.from}%` }}>
-              <Locked w={36} />
-            </span>
-            <span style={{ left: `${r.to}%` }}>
-              <Locked w={36} />
-            </span>
-          </div>
-        </div>
-      ))}
     </div>
   );
 }
@@ -333,9 +284,9 @@ interface Feature {
   art: ReactNode;
   /** One large shape in the panel's top corner. */
   corner: ReactNode;
-  visual: ReactNode;
+  visual?: ReactNode;
   /** What the picture shows, for anyone who can't see it. */
-  alt: string;
+  alt?: string;
 }
 
 /** Which switchable features are on (View.live, signed out). Left out: both off, so nothing switchable is named. */
@@ -387,8 +338,6 @@ export function features(live: Live = OFF): Feature[] {
       body: "Median monthly and hourly rates by function, shown only once enough people share one, and ranges by client size on Pro. What should I charge works out a price for a client and shows the working.",
       art: <FeatRates />,
       corner: <Corner c="tr" t="ember" className="lp-feat-corner" />,
-      visual: <RatesVisual />,
-      alt: "Rate benchmarks: a range bar and a median for three functions. Every amount is locked until you join.",
     },
     {
       key: "close",
@@ -465,9 +414,11 @@ export default function Features({ onJoin, starter, live = OFF }: { onJoin: () =
               </div>
               <div className="lp-feat-fig">
                 <div className="lp-feat-stage">{f.art}</div>
-                <div role="img" aria-label={f.alt}>
-                  {f.visual}
-                </div>
+                {f.visual ? (
+                  <div role="img" aria-label={f.alt}>
+                    {f.visual}
+                  </div>
+                ) : null}
               </div>
             </article>
           ))}

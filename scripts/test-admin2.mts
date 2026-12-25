@@ -436,6 +436,7 @@ async function main() {
   check("one content width and a grid: 1 card a row on a phone, 2 then 3 wider", /max-width: 1152px/.test(css) && /\.ap-grid \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\)/.test(css) && /repeat\(3, minmax\(0, 1fr\)\)/.test(css));
   check("the members table: name and email one line each, cut short with the full text on hover", /\.ap \.tp-mb-table \.tp-mb-line \{[\s\S]{0,200}text-overflow: ellipsis/.test(css) && /title=\{r\.email \?\? undefined\}/.test(src("app/post/AdminMembers.tsx")));
   check("type sizes are the six tokens only", [...css.matchAll(/font-size:\s*([^;]+);/g)].every((m) => /^var\(--m-fs-(12|14|16|20|28|40)\)$/.test(m[1].trim())));
+  check("the weekly bars: any week's numbers by tap, drag or arrow key, in words under them, and a week with none has no bar", ((bars) => /role="slider"/.test(bars) && /onPointerDown=\{near\}/.test(bars) && /ArrowLeft/.test(bars) && /aria-valuetext=/.test(bars) && /className="ap-pick"/.test(bars) && /n \? "" : " none"/.test(bars))(mock.slice(mock.indexOf("function WeekBars("), mock.indexOf("function SmallTable("))) && /\.ap-bars \.ap-bar\.none,/.test(css));
   check("no em dash in the portal's words", !/—/.test(mock) && !/—/.test(src("app/post/admin2/Funnel.tsx")));
   check("the new routes never log", !/console\./.test(src("app/api/admin/portal/route.ts")) && !/console\./.test(src("app/api/admin/test-accounts/route.ts")) && !/console\./.test(src("lib/adminPortal.ts")));
   check("nothing was sent anywhere", sent.length === 0, sent);

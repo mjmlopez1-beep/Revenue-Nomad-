@@ -288,6 +288,8 @@ export interface Move {
    * (roleMoveFor). Left out, the note speaks in the member's function, as on Home, Crystal Ball and the company page.
    */
   noteFn?: string | null;
+  /** Who a note that asks for an introduction asks to meet, by name ("Tom, your CEO"). Left out, whoever leads the function. */
+  noteMeet?: string | null;
 }
 
 /** Free facts a note to the buyer may use to say why now ("When a SaaS company is past $5M and has a fractional CMO…"). */

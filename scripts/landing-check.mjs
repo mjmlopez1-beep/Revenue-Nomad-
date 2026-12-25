@@ -639,7 +639,7 @@ async function flow() {
   const feats = await page.locator("#features").innerText();
   check("the feature pictures say nothing of samples or illustrations", !/sample figures|illustration|made up|not Merlin/i.test(feats), feats.match(/[^.\n]*(sample figures|illustration|made up|not Merlin)[^.\n]*/i)?.[0]);
   const money = (feats.match(/[$€£]\s?[\d,.]+\s?[kKmMbB]?/g) ?? []).filter((x) => !/^\$\d+M$/.test(x));
-  check("and show no amount: the rates are drawn locked", money.length === 0 && (await page.locator(".lp-v-rates .lock-rest").count()) >= 3, money);
+  check("and show no amount", money.length === 0, money);
   check("the hero's headline", (await page.locator(".lp-h1").innerText()).replace(/\s+/g, " ") === "Find your next fractional client and the way in" && (await page.locator(".lp-h1 em").innerText()) === "the way in");
   // Sign in opens and closes.
   await page.locator(".lp-nav-signin").click();
