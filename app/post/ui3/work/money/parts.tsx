@@ -55,8 +55,11 @@ export function ClientField({ value, onChange, label, placeholder = "Client's na
         label={label}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        // Typed on after the tap: it is taken back.
-        onDraft={(t) => ((typed.current = t), t && (tapped.current = null))}
+        // Typed on after the tap: it is taken back. (The field runs this as an effect, so it answers nothing.)
+        onDraft={(t) => {
+          typed.current = t;
+          if (t) tapped.current = null;
+        }}
         onChange={(v) => {
           const b = tapped.current;
           tapped.current = null;
