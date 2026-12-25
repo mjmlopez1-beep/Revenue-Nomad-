@@ -25,7 +25,7 @@
 .ui3 .mo .mo-say { margin-top: 10px; }
 .ui3 .mo .mo-over { font-size: var(--m-fs-14); font-weight: 600; color: var(--mo-mute); }
 .ui3 .mo .mo-foot.left { text-align: left; }
-.ui3 .mo .mo-foot { font-size: var(--m-fs-14); color: var(--mo-mute); text-align: center; margin-top: 14px; }
+.ui3 .mo .mo-foot { font-size: var(--m-fs-14); color: var(--mo-mute); text-align: center; text-wrap: balance; margin-top: 14px; }
 .ui3 .mo .mo-err { font-size: var(--m-fs-14); font-weight: 600; color: #9a3412; margin-top: 6px; }
 .ui3 .mo .mo-lab { display: inline-block; font-size: var(--m-fs-12); line-height: 1.4; font-weight: 700; border-radius: 7px; padding: 4px 9px; background: #e4efe8; color: var(--mo-green); }
 .ui3 .mo .mo-lab.hot { background: var(--mo-hot); color: #fff; }
@@ -316,6 +316,7 @@
 .ui3 .mo .mo-pairs small.c::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 4px; margin-right: 7px; vertical-align: -1px; background: var(--mo-c); }
 .ui3 .mo .mo-quiet { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 13px 16px; border-radius: 14px; background: var(--mo-none); font-weight: 600; }
 .ui3 .mo .mo-quiet > button { flex: none; white-space: nowrap; }
+.ui3 .mo .mo-quiet > span { text-wrap: balance; }
 
 /* ---------- twelve months ---------- */
 .ui3 .mo .mo-card.month { margin-top: 12px; }

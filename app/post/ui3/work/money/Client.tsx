@@ -13,7 +13,7 @@ import { ASK, PICK, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { Legend, ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths } from "./parts";
+import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dealOf, dollars, monthWords, nextMonths } from "./parts";
 import { refusal, saying, whatIf } from "./store";
 
 /** The logo, the name and one line, over a client's own screens. */
@@ -334,7 +334,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
         </Card>
       )}
       {x.next && (
-        <B go full onClick={() => press({ id: "", client: x.id, deal: null, face: x.face }, x.next!)}>
+        <B go full onClick={() => press({ id: "", client: x.id, deal: dealOf(x), face: x.face }, x.next!)}>
           {x.next.label}
         </B>
       )}

@@ -438,13 +438,15 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap("Change something");
         await t.title("What is different for Coppervale Health?");
         await t.type("How much each month?", "9k");
+        // A first day that was read wrong is put right here too.
+        await t.day("When did work start?", "2026-10-05");
         await t.tap("Save, next SOW");
         t.check("the next one takes its place", await t.title("What notice must Norwood Dental give to opt out?"), await t.one(".mo h1"));
         await t.tap("30 days");
         await t.tap("Save, next SOW");
         await t.title("Is this right for Pinecrest Labs?");
         await t.tap("Looks right");
-        t.twin.tap({ op: "keepDraft", id: "s1", set: { amount: "$9,000" } }).tap({ op: "keepDraft", id: "s2", answers: { notice: { pick: 1 } } }).tap({ op: "keepDraft", id: "s3" });
+        t.twin.tap({ op: "keepDraft", id: "s1", set: { amount: "$9,000", start: "2026-10-05" } }).tap({ op: "keepDraft", id: "s2", answers: { notice: { pick: 1 } } }).tap({ op: "keepDraft", id: "s3" });
         await t.home("Money after three SOWs");
         await t.saved("three SOWs");
       },

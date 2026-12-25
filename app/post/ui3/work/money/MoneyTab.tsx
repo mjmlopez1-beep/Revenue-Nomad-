@@ -135,9 +135,11 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   const press: Mo["press"] = (m, b) => {
     const client = m.client;
     const deal = m.deal ?? m.deals?.[0]?.id ?? null;
-    switch (b.act as typeof b.act | "looksRight" | "changeIt") {
+    switch (b.act as typeof b.act | "looksRight" | "changeIt" | "extra") {
       case "looksRight":
         return void (deal && act({ op: "wonTerms", deal, signed: true }));
+      case "extra":
+        return void (deal && act({ op: "wonTerms", deal, signed: true, extra: true } as MoneyOp));
       case "changeIt":
         return void (deal && go({ k: "agreed", deal }));
       case "plan":
@@ -166,7 +168,8 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
       case "stillNo":
         return void (client && act({ op: "still", client, yes: b.act === "stillYes" }));
       case "stillReal":
-        return void (deal && act({ op: "stillReal", deal }));
+        // A deal, or an agreement on file that was never signed.
+        return void ((deal || client) && act((deal ? { op: "stillReal", deal } : { op: "stillReal", client }) as MoneyOp));
       case "backOn":
         return void (client && act({ op: "pause", client, from: null }));
     }

@@ -247,10 +247,14 @@ function useDeal(id: string) {
     const deal = page.proposals.deals.find((d) => d.id === id) ?? page.leftOut?.deals.find((d) => d.id === id) ?? null;
     const src = page.source.deals.find((d) => d.id === id) ?? null;
     const won = page.needPay.find((s) => s.id === id) ?? null;
-    const on = page.source.clients.find((c) => c.dealId === id);
+    // The agreement it became, when it is one on the list already.
+    const of = (t: object) => (t as { deal?: string }).deal === id;
+    const on = page.source.clients.find((c) => c.terms.some(of)) ?? page.source.clients.find((c) => c.dealId === id);
     const client = on ? [...page.clients, ...page.past].find((c) => c.id === on.id) : null;
+    const mine = on?.terms.find(of)?.id;
+    const said = (deal as { term?: TermInput } | null)?.term;
     const face = deal?.face ?? won?.face ?? client?.face ?? page.uncounted?.deals.find((d) => d.id === id)?.face ?? null;
-    const term: TermInput = won?.term ?? (src ? { kind: src.once ? "project" : "retainer", ...(src.cents ? { amount: src.cents / 100 } : {}), ...(src.noStart ? {} : { start: deal?.start ?? src.start }), ...(src.months ? { months: src.months } : {}) } : (client?.terms.find((t) => !t.past)?.value ?? { kind: "retainer" }));
+    const term: TermInput = won?.term ?? said ?? (src ? { kind: src.once ? "project" : "retainer", ...(src.cents ? { amount: src.cents / 100 } : {}), ...(src.noStart ? {} : { start: deal?.start ?? src.start }), ...(src.months ? { months: src.months } : {}) } : ((client?.terms.find((t) => t.id === mine) ?? client?.terms.find((t) => !t.past))?.value ?? { kind: "retainer" }));
     return { deal, src, face, term, replaces: replacesOf(deal) ?? replacesOf(won) };
   }, [page, id]);
 }
