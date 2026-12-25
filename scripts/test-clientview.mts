@@ -280,7 +280,9 @@ async function main() {
   const m2 = mails.length;
   const sv = await S.signProposal(link, { name: "Dana Whitfield", consent: true, hash: v0.hash }, who, BASE);
   check("signed with the choice kept (none sent with the signature)", sv.status === "signed" && sv.signedChoice?.optionId === "o_lead" && sv.signedChoice.addOns.length === 2 && sv.signedChoice.total === "$18,000 a month, plus $6,000 once");
-  check("the choice is locked after signing", /can't change now/.test(String(await refused(S.chooseOption(link, { optionId: "o_assess", addOnIds: [] }, BASE)))) && /signed already/.test(String(await refused(S.signProposal(link, { name: "Dana Whitfield", consent: true, hash: v0.hash, choice: { optionId: "o_assess", addOnIds: [] } }, who, BASE)))));
+  check("the choice is locked after signing", /can't change now/.test(String(await refused(S.chooseOption(link, { optionId: "o_assess", addOnIds: [] }, BASE)))));
+  const sv2 = await S.signProposal(link, { name: "Dana Whitfield", consent: true, hash: v0.hash, choice: { optionId: "o_assess", addOnIds: [] } }, who, BASE);
+  check("  a second signature with another choice shows what was signed, and changes nothing", sv2.status === "signed" && sv2.signedAt === sv.signedAt && sv2.signedChoice?.optionId === "o_lead" && sv2.choice?.optionId === "o_lead");
   const st = await T.loadState();
   const x = st.proposals!.find((q) => q.id === p0.id)!.sends[0];
   check("the signed record states the option and add-ons, and the audit trail does", x.signed?.choice?.option === "Assessment + Fractional CRO" && x.signed.choice.addOns.map((a) => a.name).join() === "Sales hiring support,Board-ready 2027 plan pack" && x.events.some((e) => e.kind === "signed" && /chose Assessment \+ Fractional CRO/.test(e.note ?? "")));
