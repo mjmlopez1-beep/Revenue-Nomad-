@@ -16,6 +16,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import { localDay } from "@/lib/localDay";
 import type { RouteView } from "@/lib/paths/types";
 import { proposalsSoonNow } from "@/lib/soon";
@@ -60,8 +61,8 @@ import { toUnlockButton } from "./UnlockCoButton";
 import "./company.css";
 import "./company/page.css";
 
-const DealSheet = dynamic(() => import("./company/DealSheet").then((m) => m.DealSheet), { ssr: false });
-const Charge = dynamic(() => import("./company/DealSheet").then((m) => m.ChargeSheet), { ssr: false });
+const DealSheet = onDemand((loading) => dynamic(() => import("./company/DealSheet").then((m) => m.DealSheet), { ssr: false, loading }));
+const Charge = onDemand((loading) => dynamic(() => import("./company/DealSheet").then((m) => m.ChargeSheet), { ssr: false, loading }));
 
 export function Ui3Company() {
   const c = useApp();

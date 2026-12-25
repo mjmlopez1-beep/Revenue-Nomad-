@@ -24,6 +24,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExtern
 import { crystalView, onCrystalView, setCrystalView, type CrystalView } from "./crystalView";
 import { useLookCount } from "./lookCount";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import { NO_SIGNALS_TODAY, RADAR_RANGES, freeCapWords, RANGE_RULE, STRENGTH_LEGEND, sigIsNew, type RadarRange, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type TuneGroup } from "@/lib/radar/tune";
 import { takeOpenedActNow, openedLook, useApp } from "../shell/pages";
@@ -60,9 +61,9 @@ import { HistoryCards } from "../history/History";
 import { HiringNow, useRoleCount } from "../hiring/HiringNow";
 import "./crystal.css";
 
-const Lookalikes = dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading: () => <Wait line="Loading lookalikes" shape="cards" /> });
-const Looking = dynamic(() => import("./Looking").then((m) => m.Looking), { ssr: false, loading: () => <Wait line="Loading who's looking" shape="cards" /> });
-const Legacy = dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
+const Lookalikes = onDemand((loading) => dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading }), { wait: () => <Wait line="Loading lookalikes" shape="cards" what="Lookalikes" /> });
+const Looking = onDemand((loading) => dynamic(() => import("./Looking").then((m) => m.Looking), { ssr: false, loading }), { wait: () => <Wait line="Loading who's looking" shape="cards" what="Who's looking" /> });
+const Legacy = onDemand((loading) => dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading }), { wait: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
 
 /** Each tab in a sentence, for its tooltip: what puts a company under it, and why it matters (signalWords.ts). */
 const GROUP_TIP: Record<TuneGroup, string> = Object.fromEntries(TUNE_GROUPS.map((g) => [g.key, GROUP_HELP[g.key]])) as Record<TuneGroup, string>;

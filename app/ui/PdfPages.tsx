@@ -12,10 +12,17 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 
 let lib: Promise<typeof import("pdfjs-dist")> | null = null;
 function pdfjs() {
-  return (lib ??= import("pdfjs-dist").then((m) => {
-    if (!m.GlobalWorkerOptions.workerPort) m.GlobalWorkerOptions.workerPort = new Worker(new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
-    return m;
-  }));
+  return (lib ??= import("pdfjs-dist").then(
+    (m) => {
+      if (!m.GlobalWorkerOptions.workerPort) m.GlobalWorkerOptions.workerPort = new Worker(new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url), { type: "module" });
+      return m;
+    },
+    // Not fetched (a dropped connection): the next one asks again.
+    (e) => {
+      lib = null;
+      throw e;
+    },
+  ));
 }
 
 function Page({ doc, n, w, h, children, onPointerDown }: { doc: PDFDocumentProxy | null; n: number; w: number; h: number; children?: ReactNode; onPointerDown?: (e: React.PointerEvent<HTMLDivElement>, page: number) => void }) {
