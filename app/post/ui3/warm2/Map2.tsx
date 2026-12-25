@@ -12,7 +12,7 @@ import { Failed } from "../../states";
 import { Av, Wait } from "../parts";
 import { Logo } from "./bits";
 import { useW2 } from "./data";
-import { TALL, WIDE, layout } from "./mapLayout";
+import { WIDE, layout, nameSize, phoneShape } from "./mapLayout";
 
 const WIDE_AT = "(min-width: 1000px)";
 const ZONES: [W2Zone, string][] = [
@@ -26,7 +26,8 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
   const [only, setOnly] = useState<W2Zone | null>(null);
   const [meet, setMeet] = useState(false);
   const d = r.data;
-  const sh = useMedia(WIDE_AT) ? WIDE : TALL;
+  const wide = useMedia(WIDE_AT);
+  const sh = wide || !d ? WIDE : phoneShape(d);
   const { W, H } = sh;
   const CX = W / 2;
   const CY = H / 2 - 8;
@@ -50,7 +51,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
   const more = [others ? `${others.toLocaleString("en-US")} more ${others === 1 ? "person" : "people"}` : null, d.more.companies ? plural(d.more.companies, "more company", "more companies") : null].filter(Boolean).join(" and ");
   return (
     <section className="m-panel w2-map" aria-label="Your map">
-      <div className="w2-map-d" role="group" aria-label="You, your people and the companies they open">
+      <div className={`w2-map-d${sh.sides ? " full" : ""}`} role="group" aria-label="You, your people and the companies they open">
         <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
           {people.map((p) => {
             const a = l.at.get(p.id)!;
@@ -73,7 +74,7 @@ export function MapView({ onPerson, onCo, onAll }: { onPerson: (id: string) => v
             <i>
               <Av name={p.name} s={30} id={p.member} />
             </i>
-            <em>{p.first}</em>
+            <em className={nameSize(p.first, true).lines > 1 ? "two" : undefined}>{p.first}</em>
           </button>
         ))}
         {l.cos.map((c) => (

@@ -88,6 +88,8 @@ export interface DayWay {
   record?: true;
   /** They hold a seat there now: the member catches up with them and asks for no introduction (lib/paths/ties.ts). */
   catchUp?: true;
+  /** "write": they are one of the member's LinkedIn connections, never in touch. Said as that, never as "you know". */
+  linked?: true;
   /** "find": the search that finds them, a link out. */
   href?: string;
 }

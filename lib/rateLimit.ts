@@ -39,6 +39,12 @@ export function clientIp(req: Request): string {
       }),
     );
   }
+  return clientAddress(req);
+}
+
+/** The same, never logged, whatever RN_LOG_IP_HEADERS says: for a request that promises its address is not kept (app/api/visitors). */
+export function clientAddress(req: Request): string {
+  const h = req.headers;
   const named = process.env.RN_CLIENT_IP_HEADER?.trim().toLowerCase();
   if (named) {
     const v = h.get(named)?.split(",")[0].trim();

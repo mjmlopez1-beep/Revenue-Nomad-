@@ -10,12 +10,16 @@
  *
  * Nothing here is new to an admin: the same numbers and tools are in Controls, each on its page. Only dates Merlin holds.
  */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FreshRow } from "@/lib/adminData";
 import type { PortalReport } from "@/lib/adminPortal";
 import { day, when as whenDay } from "@/lib/nyTime";
 import type { JobRow } from "@/lib/schedule";
 import type { AdminStats, View } from "@/lib/tableTypes";
+import { HOW_WORDS, RULED_WORDS, type Ruled } from "@/lib/visitors/owner";
+import type { NamedCompany, VisitorDayCounts, VisitorScore } from "@/lib/visitors/store";
+import { useToast } from "../../ui/shared";
+import { copyText } from "../hooks";
 import { RunAsk, SENDS, nextText, useJobs, when } from "../AdminJobs";
 import { Review } from "../Credits";
 import { Ic, type IconName } from "../ui3/icons";
@@ -192,6 +196,108 @@ export function Full({ d }: { d: PortalReport["data"] }) {
   );
 }
 
+type Score = VisitorScore & { limits: { day: number; month: number }; line: string | null; /** The owner alone. */ names?: NamedCompany[] };
+const num = (n: number) => n.toLocaleString("en-US");
+/** The first test: people at known employers each open one profile from work, and the owner says Right or Wrong. */
+export const TEST_PEOPLE = 30;
+const TEST_PASS = 90;
+/** The second test's share: under one in a hundred is said as that, never as none. */
+const share = (n: number, of: number) => (!of ? "None yet" : n && n * 100 < of ? "Under 1%" : `${Math.round((n / of) * 100)}%`);
+
+/**
+ * Who's looking (RN_VISITORS): the two tests that say if it goes on, and what became of every visit in 30 days, counts for
+ * everyone together (GET /api/admin/visitors).
+ */
+export function LookingCard({ d }: { d: Score }) {
+  const sum = (f: (x: VisitorDayCounts) => number) => d.days.reduce((t, x) => t + f(x), 0);
+  const visits = sum((x) => x.visits);
+  const checked = d.marks.right + d.marks.wrong;
+  const ruled = (Object.keys(RULED_WORDS) as Ruled[]).map((k) => ({ k, n: sum((x) => x.ruled[k] ?? 0) })).filter((x) => x.n).sort((a, b) => b.n - a.n);
+  const rows: [IconName, string, string | undefined, number][] = [
+    ["eye", "Visits", undefined, visits],
+    ["building", "Visits with a name", undefined, sum((x) => x.named)],
+    ["search", "Unconfirmed names", "Never shown to a member", sum((x) => x.unconfirmed)],
+    ["cal", "Couldn't be asked about", "A limit was reached, or a source was away", sum((x) => x.later)],
+    ["link", "Profiles not on Merlin", "Not counted as visits", sum((x) => x.unlinked)],
+    ["flag", "\u201cWrong company?\u201d taps", undefined, sum((x) => x.taps)],
+  ];
+  return (
+    <article className="a3-card" data-a3-looking>
+      <Tab tone="moss">Who&apos;s looking</Tab>
+      <h2>{!visits ? "No visit has reached Merlin in 30 days." : d.companies ? `${plural(d.companies, "company", "companies")} looked at members in 30 days.` : "Merlin could name no company in 30 days."}</h2>
+      <ul className="a3-list">
+        <Line icon="target" title={`Test 1: ${TEST_PEOPLE} people at work`} sub="Pass: 9 in 10 names right" n={checked ? `${d.marks.right} of ${checked} right${checked < TEST_PEOPLE ? "" : d.marks.right * 100 >= checked * TEST_PASS ? ", passed" : ", failed"}` : "None checked"} />
+        <Line icon="cal" title="Test 2: 90 days" sub={`${plural(d.trial.acted, "member")} acted on a name`} n={`${share(d.trial.named, d.trial.visits)}${d.trial.visits ? " named" : ""}`} />
+        {rows.map(([icon, title, sub, n]) => (
+          <Line key={title} icon={icon} title={title} sub={sub} n={num(n)} />
+        ))}
+        {ruled.map((x) => (
+          <Line key={x.k} icon="x" title={RULED_WORDS[x.k]} n={num(x.n)} />
+        ))}
+        <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${d.limits.day} paid answers a day, ${d.limits.month} a month`} n={num(sum((x) => x.credits))} />
+      </ul>
+      {d.line ? (
+        <div className="a3-acts">
+          <button type="button" className="a3-btn" onClick={() => void copyText(d.line!)}>
+            Copy the site&apos;s line
+          </button>
+        </div>
+      ) : null}
+      <What>Test 1 comes first: {TEST_PEOPLE} people at known employers each open one profile from work, and the owner says Right or Wrong. A name shows only when the company&apos;s own network, its own address or two sources say so. The line goes just before the end of the head on revenuenomad.com&apos;s /operators/ pages, and on no other page.</What>
+    </article>
+  );
+}
+
+/** The companies Merlin named, for the owner alone: how each was found, and Right or Wrong, which settles it for everyone. Never whose page they read. */
+export function NamesCard({ names, mark }: { names: NamedCompany[]; mark: (website: string, verdict: "right" | "wrong" | null) => Promise<void> }) {
+  const [busy, setBusy] = useState<string | null>(null);
+  const left = names.filter((x) => !x.owner).length;
+  return (
+    <article className="a3-card" data-a3-names>
+      <Tab tone={left ? "gold" : "moss"}>Only you see these</Tab>
+      <h2>{left ? `Check ${plural(left, "name")}.` : names.length === 1 ? "The one name is checked." : `All ${names.length} names are checked.`}</h2>
+      <ul className="a3-list">
+        {names.map((x) => (
+          <li key={x.website}>
+            <div className="a3-row a3-flat a3-name">
+              <span className="a3-g">
+                <b>{x.name ?? x.website}</b>
+                <span className="a3-mut">{[HOW_WORDS[x.how], x.first === x.last ? day(x.last) : `${day(x.first)} to ${day(x.last)}`, x.taps ? plural(x.taps, "member says wrong", "members say wrong") : null].filter(Boolean).join(" \u00b7 ")}</span>
+              </span>
+              <span className="a3-pick" role="group" aria-label={`Is ${x.name ?? x.website} right?`}>
+                {(["right", "wrong"] as const).map((k) => (
+                  <button key={k} type="button" className="a3-btn" aria-pressed={x.owner === k} disabled={busy === x.website} onClick={() => (setBusy(x.website), void mark(x.website, x.owner === k ? null : k).finally(() => setBusy(null)))}>
+                    {k === "right" ? "Right" : "Wrong"}
+                  </button>
+                ))}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ul>
+      <What>Right or Wrong settles a name for every member. Wrong hides it from all of them. Tap the same one again to take it back.</What>
+    </article>
+  );
+}
+function Looking() {
+  const toast = useToast();
+  const [d, setD] = useState<Score | null>(null);
+  useEffect(() => void fetch("/api/admin/visitors", { cache: "no-store" }).then((r) => (r.ok ? r.json() : null)).then(setD).catch(() => {}), []);
+  const mark = async (website: string, verdict: "right" | "wrong" | null) => {
+    const r = await fetch("/api/admin/visitors", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ website, mark: verdict }) }).catch(() => null);
+    const j = (await r?.json().catch(() => null)) as (Score & { error?: string }) | null;
+    if (r?.ok && j) setD(j);
+    else toast(j?.error ?? "That didn't go through. Try again.", true);
+  };
+  if (!d) return null;
+  return (
+    <>
+      <LookingCard d={d} />
+      {d.names?.length ? <NamesCard names={d.names} mark={mark} /> : null}
+    </>
+  );
+}
+
 export function Data({ view, stats, report, refresh }: { view: View; stats: AdminStats; report: PortalReport | null; refresh: () => Promise<void> }) {
   const { panel, failed, busy, run } = useJobs(refresh);
   const now = Date.now();
@@ -204,6 +310,7 @@ export function Data({ view, stats, report, refresh }: { view: View; stats: Admi
       </section>
       {panel ? <Jobs jobs={panel.jobs} timerOn={panel.timer.on} busy={busy} run={(r) => void run(r)} /> : null}
       {report ? <Full d={report.data} /> : null}
+      {view.me?.visitors ? <Looking /> : null}
     </>
   );
 }

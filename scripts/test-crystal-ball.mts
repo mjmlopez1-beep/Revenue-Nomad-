@@ -262,11 +262,8 @@ async function main() {
   check("the page has no second fit score: the panel reads the one fit", !("fitWords" in CM) && /fitFor\(i, ui\.me\)/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
   check("sources never name LinkedIn or Sales Navigator", !/linkedin|navigator/i.test(Object.values(CM.SOURCE_OF).join(" ")));
   check("moved places counts companies whose place changed", CM.movedCount(["a", "b", "c"], ["b", "a", "c"]) === 2 && CM.movedCount(["a"], ["a"]) === 0);
-  check("the timeline is the last 12 months up to today, with no window ahead", (() => {
-    const tl = CM.timeline([{ at: ago(0) }, { at: ago(183) }], ago(0)) as { dots: (number | null)[]; win?: unknown };
-    return Math.abs((tl.dots[0] ?? 0) - (1 - CM.TL_EDGE)) < 0.01 && (tl.dots[1] ?? 1) < 0.6 && (tl.dots[1] ?? 0) > 0.4 && !("win" in tl);
-  })());
-  check("the page draws no May hire window and no months ahead", !/May hire|12 months ahead|cb-tl-win/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
+  // Changed (owner, 2026-12-11: the timeline adds nothing): the panel has none, so there is no window to draw ahead of today.
+  check("the page draws no timeline, no May hire window and no months ahead", !/May hire|12 months ahead|cb-tl/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
   check("groups count the companies behind them", CM.groupCounts([{ kinds: ["role", "seat"] }, { kinds: ["tenure"] }]).seat === 2 && CM.groupCounts([{ kinds: ["role"] }]).role === 1);
 
   /* ---------- a leader gone while a full-time leader is in place: the ranking agrees with the panel ---------- */
@@ -420,7 +417,7 @@ async function main() {
     const sys = readFileSync(new URL("../app/ui/system.tsx", import.meta.url), "utf8");
     check("P2.5 the table's chip says the same word (never Strong, Building, Early)", /LIKELIHOOD_WORD: Record<Likelihood, "High" \| "Medium" \| "Low"> = \{ High: "High", Medium: "Medium", Low: "Low" \}/.test(sys) && !/likelihood`/.test(sys));
     check("P2.5 Today: only today's signals, else the latest with the line", cm.todayOnly([{ sigs: [{ at: "2026-12-01" }] }], "2026-12-02").none && cm.todayOnly([{ sigs: [{ at: "2026-12-02" }] }, { sigs: [] }], "2026-12-02").rows.length === 1);
-    check("P2.5 rows read once: no stray period, a date once", cm.sigLine(".  Hired a fractional CFO in Jun 2026", "Jun 1") === "Hired a fractional CFO in Jun 2026" && /sigLine\(lead\?\.whyNow \|\| lead\?\.line \|\| "", when\)/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
+    check("P2.5 rows read once: no stray period, a date once", cm.sigLine(".  Hired a fractional CFO in Jun 2026", "Jun 1") === "Hired a fractional CFO in Jun 2026" && /sigLine\(first\?\.line \?\? "", when\)/.test(readFileSync(new URL("../app/post/crystal/CrystalBall.tsx", import.meta.url), "utf8")));
   }
 }
 

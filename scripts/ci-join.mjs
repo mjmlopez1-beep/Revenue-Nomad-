@@ -7,8 +7,8 @@
  *                              (failed, cancelled, skipped, timed out) or is not in the run at all, and after JOIN_WAIT minutes
  *                              (default 60) with one still going
  *
- * A run asked for again in part has its jobs more than once: the newest of each counts. GITHUB_TOKEN, GITHUB_REPOSITORY,
- * GITHUB_RUN_ID and CI_JOBS come from the workflow. scripts/test-ci-shards.mjs checks all of it.
+ * A run asked for again in part ("Re-run failed jobs") has its jobs more than once: the newest of each counts. GITHUB_TOKEN,
+ * GITHUB_REPOSITORY, GITHUB_RUN_ID and CI_JOBS come from the workflow. scripts/test-ci-shards.mjs checks all of it.
  */
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +46,8 @@ export async function join(names, ask, { wait, sleep, say, now = Date.now }) {
     if (s && !s.going.length) return [];
     const line = s ? `Waiting for ${s.going.join(", ")}.` : "GitHub does not answer: asking again.";
     if (line !== said) say((said = line));
-    await sleep(15_000);
+    // GitHub answers a repository's runs a thousand times an hour, all of them together.
+    await sleep(20_000);
   }
   return [`${said} That took too long.${why}`];
 }

@@ -5,12 +5,13 @@
  * company node; line thickness says 1, 2, or 3 or more of you. Every number comes from the pod's own data.
  */
 import { Avatar } from "../../ui/Avatar";
-import { CLOSEST_COLUMNS, bend, curve, strokeFor, type PodLevel } from "@/lib/pods/core";
+import { CLOSEST_COLUMNS, CLOSEST_ROOM, LEVEL_SAY, bend, closestLine, curve, strokeFor, type PodLevel } from "@/lib/pods/core";
 import type { MateView, PodPageView, TargetView } from "./api";
 import { Logo } from "./parts";
 
-export const LEVEL_SAY: Record<PodLevel, string> = { inside: "Inside now", worked: "Worked there", knows: "Knows someone inside", two: "2 steps away", none: "No path yet" };
-const LINE: Record<PodLevel, string> = { inside: "#183329", worked: "#3f6b5a", knows: "#e9a92c", two: "#8a5f0e", none: "#c9d0cc" };
+export { LEVEL_SAY };
+/** Each line in its own ring's color (pods.css .pd-ring-*), so the ring, the line and the legend are one color. */
+const LINE: Record<PodLevel, string> = { inside: "#183329", worked: "#3f8f4a", knows: "#e9a92c", two: "#8a5f0e", none: "#c9d0cc" };
 
 export function Ring({ m, level, s = 40 }: { m: MateView; level: PodLevel; s?: number }) {
   return (
@@ -35,7 +36,11 @@ export function Legend() {
 
 /** Who's closest: one row per pod-mate, placed in the column of their closest path, a curve from each into the company. */
 export function Closest({ t, members }: { t: TargetView; members: MateView[] }) {
-  const ROW = 96;
+  // A long first name and its words need two lines beside the company (pods.css .pd-cl-who): every row then grows, and the
+  // faces sit lower, so nothing runs behind the company or under a face.
+  const tall = members.some((m) => closestLine(m.me ? "You" : m.first, t.ties.find((y) => y.mate === m.id)?.level ?? "none") > CLOSEST_ROOM);
+  const ROW = tall ? 116 : 96;
+  const AV = tall ? 80 : 58;
   const H = members.length * ROW;
   // Columns in percent of the width. Inside now stays well left of the company node, so a line never doubles back.
   const X: Record<PodLevel, number> = { none: 6, two: 26, knows: 42, worked: 58, inside: 72 };
@@ -58,7 +63,7 @@ export function Closest({ t, members }: { t: TargetView; members: MateView[] }) 
           {members.map((m, i) => {
             const l = levelOf(m);
             if (l === "none") return null;
-            const y = i * ROW + ROW / 2 + 10;
+            const y = i * ROW + AV;
             return (
               <path
                 key={m.id}
@@ -80,7 +85,7 @@ export function Closest({ t, members }: { t: TargetView; members: MateView[] }) 
               <div className="pd-cl-who">
                 <b>{m.me ? "You" : m.first}</b> {LEVEL_SAY[l]}
               </div>
-              <div className="pd-cl-av" style={{ left: `${X[l]}%`, top: ROW / 2 + 10 }}>
+              <div className="pd-cl-av" style={{ left: `${X[l]}%`, top: AV }}>
                 <Ring m={m} level={l} s={44} />
               </div>
             </div>

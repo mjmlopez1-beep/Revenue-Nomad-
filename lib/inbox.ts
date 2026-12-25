@@ -25,6 +25,7 @@
  * loads lib/table.ts when it runs.
  */
 import type { PipelineView } from "./pipeline";
+import { visitorsOn } from "./visitors/env";
 
 /** Lines a member's inbox keeps (newest first). */
 export const INBOX_MAX = 200;
@@ -35,8 +36,9 @@ const DAY = 86_400_000;
 /** What a line is about, for its mark and where it goes. */
 /** reply, meeting: a deal moved because they wrote back (Gmail) or a meeting is on the calendar. answer: someone asked for an intro wrote back (dealLines). */
 /** credits: the credits meter's line, once a period at 80% used and at 0 (lib/creditsMeter.ts meterBell). */
-export type InboxKind = "roles" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "radar" | "engaged" | "workflow" | "credits" | "keepsake" | "case" | "reply" | "meeting" | "answer" | "test";
-export const INBOX_KINDS: InboxKind[] = ["roles", "hire", "seat", "leader", "fact", "funding", "known", "radar", "engaged", "workflow", "credits", "keepsake", "case", "reply", "meeting", "answer", "test"];
+/** looking: a company looked at them (lib/visitors/tick.ts). The line never says which. */
+export type InboxKind = "roles" | "hire" | "seat" | "leader" | "fact" | "funding" | "known" | "looking" | "radar" | "engaged" | "workflow" | "credits" | "keepsake" | "case" | "reply" | "meeting" | "answer" | "test";
+export const INBOX_KINDS: InboxKind[] = ["roles", "hire", "seat", "leader", "fact", "funding", "known", "looking", "radar", "engaged", "workflow", "credits", "keepsake", "case", "reply", "meeting", "answer", "test"];
 
 export interface InboxEntry {
   /** Unique in the member's inbox: the event's key ("seat:<seat public id>"), so the same news never comes twice. */
@@ -71,7 +73,7 @@ export interface InboxEntry {
 export type AlertChannel = "email" | "slack" | "webhook" | "bell";
 export interface AlertLogRow {
   at: string;
-  /** The alert's key: "list:<view id>", "radar", "digest", "follows", "known", "seat", "roles", "message", "proposal". */
+  /** The alert's key: "list:<view id>", "radar", "digest", "follows", "known", "looking", "seat", "roles", "message", "proposal". */
   alert: string;
   kind: string;
   channel: AlertChannel;
@@ -79,15 +81,17 @@ export interface AlertLogRow {
   count: number;
 }
 
-/** One of the alerts that is no list, as the member set it. Left out: on, by email and in the bell, not Slack. */
+/** One of the alerts that is no list, as the member set it. Left out: on, by email and in the bell, and in Slack for "looking" alone. */
 export interface FixedPref {
   on: boolean;
   email: boolean;
   slack: boolean;
   bell: boolean;
 }
-export type FixedKey = "follows" | "known";
-export const FIXED_KEYS: FixedKey[] = ["follows", "known"];
+export type FixedKey = "follows" | "known" | "looking";
+export const FIXED_NAMES: Record<FixedKey, string> = { follows: "Companies you follow", known: "Someone you know changed jobs", looking: "A company looked at you" };
+/** The fixed alerts there are now: "looking" only while RN_VISITORS is on. */
+export const fixedKeys = (): FixedKey[] => (Object.keys(FIXED_NAMES) as FixedKey[]).filter((k) => k !== "looking" || visitorsOn());
 export const FIXED_DEFAULT: FixedPref = { on: true, email: true, slack: false, bell: true };
 export type MemberAlertPrefs = Partial<Record<FixedKey, FixedPref>>;
 
@@ -222,7 +226,7 @@ export function settleAsk(d: AlertStores, memberId: string, runId: string, answe
 }
 
 /** A fixed alert's switches as the member set them. */
-export const fixedPref = (s: AlertStores, memberId: string, k: FixedKey): FixedPref => ({ ...FIXED_DEFAULT, ...(s.alertPrefs?.[memberId]?.[k] ?? {}) });
+export const fixedPref = (s: AlertStores, memberId: string, k: FixedKey): FixedPref => ({ ...FIXED_DEFAULT, slack: k === "looking", ...(s.alertPrefs?.[memberId]?.[k] ?? {}) });
 
 /** Account closure: everything of theirs here goes. */
 export function forgetAlerts(d: AlertStores, memberId: string): void {
@@ -246,8 +250,8 @@ export function inboxOf(s: AlertStores, memberId: string, limit = 50): InboxView
 
 /** GET /api/table?alerts=1: what the Alerts page reads besides Me and the integrations. */
 export interface AlertsView {
-  /** The fixed alerts' switches. */
-  prefs: Record<FixedKey, FixedPref>;
+  /** The fixed alerts' switches ("looking" only while there is one). */
+  prefs: Record<Exclude<FixedKey, "looking">, FixedPref> & { looking?: FixedPref };
   /** Alerts sent since `since` (the member's last visit), and the day the count started. */
   sent: number;
   since: string | null;
@@ -270,7 +274,7 @@ export function alertsOf(s: AlertStores, memberId: string, sinceIso: string | nu
   // One alert sent is one row, whatever channels carried it at the same minute: email and the bell together count once.
   const sentKeys = new Set(log.filter((r) => !since || r.at > since).map((r) => `${r.alert}|${r.at.slice(0, 16)}`));
   return {
-    prefs: { follows: fixedPref(s, memberId, "follows"), known: fixedPref(s, memberId, "known") },
+    prefs: Object.fromEntries(fixedKeys().map((k) => [k, fixedPref(s, memberId, k)])) as AlertsView["prefs"],
     sent: sentKeys.size,
     since,
     countingSince: s.alertWatch?.from ?? null,
@@ -342,7 +346,7 @@ export async function alertsFor(token: string | null, since: string | null): Pro
 /**
  * The actions (POST /api/table, lib/table.ts perform):
  *   inbox.read    { ids? }                    mark lines read (all without ids)
- *   alerts.fixed  { key, on?, email?, slack?, bell? }   a fixed alert's switches (follows, known)
+ *   alerts.fixed  { key, on?, email?, slack?, bell? }   a fixed alert's switches (follows, known, looking)
  *   alerts.test   { alert }                  a test line in the bell now, saying where else this alert goes
  */
 export async function performInbox(token: string | null, a: { type: string } & Record<string, unknown>): Promise<{ message: string; inbox?: InboxView; alerts?: AlertsView }> {
@@ -356,7 +360,7 @@ export async function performInbox(token: string | null, a: { type: string } & R
   }
   if (a.type === "alerts.fixed") {
     const key = a.key;
-    if (!FIXED_KEYS.includes(key as FixedKey)) throw new ActionError("That alert isn't one Merlin has.");
+    if (!fixedKeys().includes(key as FixedKey)) throw new ActionError("That alert isn't one Merlin has.");
     const k = key as FixedKey;
     const free = T.freeNow(s0, m.id);
     if (a.slack === true && free) throw new ActionError("Slack for this alert is part of Pro.");
@@ -373,8 +377,7 @@ export async function performInbox(token: string | null, a: { type: string } & R
       d.alertPrefs[m.id] = { ...(d.alertPrefs[m.id] ?? {}), [k]: next };
       return alertsOf(d, m.id, null);
     });
-    const name = k === "follows" ? "Companies you follow" : "Someone you know changed jobs";
-    return { message: alerts.prefs[k].on ? `Saved. ${name} is on.` : `${name} is off.`, alerts };
+    return { message: alerts.prefs[k]?.on ? `Saved. ${FIXED_NAMES[k]} is on.` : `${FIXED_NAMES[k]} is off.`, alerts };
   }
   if (a.type === "alerts.test") {
     const alert = oneLine(a.alert, 80) || "test";
