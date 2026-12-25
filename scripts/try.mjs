@@ -19,12 +19,14 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { allSuites, deal, planOf, times } from "./ci-shards.mjs";
+import { allSuites, jobsOf, planOf, times } from "./ci-shards.mjs";
 
 /** The most jobs one try gets, and how many tries' jobs run at once, whoever asked: with two full runs of CI they are the 20
  *  machines this account has, so a release never waits behind a try. try.yml holds the same two numbers. */
 export const MOST_JOBS = 2;
 export const PLACES = 6;
+/** A try whose suites take less than this many seconds never waits behind a longer one: the last place is for such tries only. */
+export const SHORT = 120;
 /** A job more is worth it only when the answer comes this many seconds sooner: each one's set-up holds a machine for minutes. */
 const WORTH = 60;
 const TAIL = 40;
@@ -56,11 +58,17 @@ export function jobsFor(suites, secs) {
   return Array.from({ length: Math.min(MOST_JOBS, suites.length) }, (_, i) => i + 1).reduce((a, b) => (cost(b) < cost(a) ? b : a));
 }
 
-/** n places of the queue, one for each job: those with the fewest jobs of the tries still going (`active`: their messages). */
-export function placesFor(n, active) {
+/**
+ * A place of the queue for each job of a try (`seconds`: how long each takes): those with the fewest jobs of the tries still going
+ * (`active`: their messages). A second job gets one only when a second place is empty: it would start long after the first.
+ */
+export function placesFor(seconds, active) {
   const taken = active.split("\n").filter((l) => l.startsWith("Places: ")).flatMap((l) => [...l.matchAll(/\d+=(\d+)/g)].map((m) => Number(m[1])));
   const waiting = (p) => taken.filter((x) => x === p).length;
-  return Array.from({ length: PLACES }, (_, i) => i + 1).sort((a, b) => waiting(a) - waiting(b) || a - b).slice(0, n);
+  const short = Math.max(...seconds) < SHORT;
+  const open = Array.from({ length: PLACES }, (_, i) => i + 1).filter((p) => short || p < PLACES);
+  const best = open.sort((a, b) => waiting(a) - waiting(b) || (short ? b - a : a - b)).slice(0, seconds.length);
+  return best.filter((p, i) => !i || !waiting(p));
 }
 
 /** A failed suite's whole log, its server's under it. A failure of the server's own (test-all.sh's "<name>-cold") is in that one. */
@@ -159,15 +167,14 @@ function main([what, a, b]) {
   const json = (f) => JSON.parse(readFileSync(path.join(a, f), "utf8"));
   if (what === "plan") {
     const suites = named(a ?? "", allSuites());
-    const n = jobsFor(suites, times());
-    const places = placesFor(n, b ?? "");
-    return console.log(`Suites: ${suites.join(" ")}\nJobs: ${n}\nPlaces: ${places.map((p, i) => `${i + 1}=${p}`).join(" ")}`);
+    const places = placesFor(planOf(suites, times(), jobsFor(suites, times())).map((j) => j.seconds), b ?? "");
+    return console.log(`Suites: ${suites.join(" ")}\nJobs: ${places.length}\nPlaces: ${places.map((p, i) => `${i + 1}=${p}`).join(" ")}`);
   }
   if (what === "mine") {
     const [i, n] = String(a).split("/").map(Number);
-    const mine = deal(asked(b ?? "", allSuites()), times(), n)[i - 1];
-    if (!mine?.suites.length) throw new Error(`job ${a} has no suite`);
-    return console.log(mine.suites.join(" "));
+    const mine = jobsOf(asked(b ?? "", allSuites()), times(), n)[i - 1];
+    if (!mine?.length) throw new Error(`job ${a} has no suite`);
+    return console.log(mine.join(" "));
   }
   if (what === "logs") {
     // Folded in the page GitHub shows, and nothing in a log is taken for an order to GitHub (::stop-commands::).

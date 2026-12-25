@@ -16,7 +16,7 @@ import { createServer } from "node:http";
 import { join, others } from "./ci-join.mjs";
 import { WORKFLOW, find, fullRun, whyNot } from "./ci-proven.mjs";
 import { ALONE, ELSEWHERE, FLAGS, LANES, allSuites, deal, faults, flagSuites, planOf } from "./ci-shards.mjs";
-import { MOST_JOBS, PLACES, asked, jobsFor, named, placesFor, readJob, report as tried } from "./try.mjs";
+import { MOST_JOBS, PLACES, SHORT, asked, jobsFor, named, placesFor, readJob, report as tried } from "./try.mjs";
 
 let passed = 0;
 let failed = 0;
@@ -120,12 +120,19 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
   check("lanes: on ports of their own", portOf("one") === "port 4600 4650" && portOf("two") === "port 5600 5650" && portOf("three") === "port 6600 6650", [portOf("one"), portOf("two"), portOf("three")]);
   check("lanes: one that measures speed waits until nothing runs beside it", ns("three.start") > ns("one.end") && /^3\| ok +three/m.test(side.stdout), side.stdout.slice(-900));
   check("lanes: a suite the workflow checks elsewhere keeps its own reason, and the failed one's log is there, seed and all", said(side).skippedSuites?.[0]?.reason?.startsWith("checked in the workflow's own job") && readJob(side.stdout).kept.broken?.includes("FAIL it broke") && said(side).failures?.[0]?.seed === "MADE_UP_SEED=7" && /^\d\| FAILED +broken/m.test(side.stdout), side.stdout.slice(-900));
-  // A check that something takes less than 2 seconds is only fair on a machine that does nothing else.
+  // A check that something takes less than 2 seconds is only fair on a machine that does nothing else. The time is known by its name
+  // or by where it came from (a clock's answer less an earlier one), and the limit may have a name of its own.
   const all1 = src.split("\n");
-  const bound = /(?:\b(?:ms|took|wall|p\d\d)|Ms|pct\(\w+, ?\d+\)|\.\.\.ms\))\s*<=?\s*([\d_.]+)(?:\s*\*\s*([\d_]+))?/g;
   const num = (x) => Number((x ?? "1").replace(/_/g, ""));
+  const quickIn = (text) => {
+    const limits = new Map([...text.matchAll(/^\s*const ([A-Z][A-Z_]*) = ([\d_]+);/gm)].map((m) => [m[1], m[2]]));
+    const times = [...text.matchAll(/\b(\w+) \+?= (?:Math\.\w+\()?(?:performance|Date)\.now\(\) - \w/g)].map((m) => m[1]);
+    const bound = new RegExp(`(?:\\b(?:${["ms", "took", "wall", "hold", "held", "ttfb", "p\\d\\d", ...times].join("|")})"?\\)?|Ms|(?:pct|median)\\([\\w, ]+\\)|\\.\\.\\.ms\\)|(?:performance|Date)\\.now\\(\\) - \\w+)\\s*<=?\\s*([\\d_.]+|[A-Z][A-Z_]*)(?:\\s*\\*\\s*([\\d_]+))?`, "g");
+    return text.split("\n").find((l) => /^\s*(?:if \(.*\) )?(?:check|ok|eq)\(/.test(l) && [...l.matchAll(bound)].some((m) => num(limits.get(m[1]) ?? m[1]) * num(m[2]) < 2000));
+  };
+  check("a time limit under 2 seconds is found however it is written", ["ms < 600", "performance.now() - t0 < 50", "worst.hold <= OTHER", 'mid("held") <= OTHER', "median(gaps) <= 1_50", "one < 5", "took < 2.7 * 150"].every((x) => quickIn(`const OTHER = 500;\nconst one = performance.now() - at;\ncheck("made up", ${x});`)) && !["ms < 3000", "Date.now() - t0 < 60_000", "worst.hold <= LATER", "rows < 5"].some((x) => quickIn(`const LATER = 5_000;\ncheck("made up", ${x});`)));
   const quick = readdirSync("scripts").filter((f) => /^test-.*\.m[tj]s$/.test(f) && f !== "test-ci-shards.mjs").flatMap((f) => {
-    const hit = readFileSync(`scripts/${f}`, "utf8").split("\n").find((l) => !/^\s*(\/\/|\*|\/\*)/.test(l) && [...l.matchAll(bound)].some((m) => num(m[1]) * num(m[2]) < 2000));
+    const hit = quickIn(readFileSync(`scripts/${f}`, "utf8"));
     const names = all1.filter((l) => !l.startsWith("#") && l.includes(`scripts/${f}`)).map((l) => l.match(/(?:^|\s)(?:run|serve) (\S+) /)?.[1]);
     return hit ? names.filter((s) => !ALONE.includes(s)).map((s) => `${s} (${f}): ${hit.trim().slice(0, 90)}`) : [];
   });
@@ -315,7 +322,9 @@ const worth = (key, message, job) => {
 const planned = (suites, going) => spawnSync(process.execPath, ["scripts/try.mjs", "plan", suites, going], { encoding: "utf8" }).stdout;
 const two = `Try chosen suites on GitHub\n\n${planned("*", "Suites: copy\nJobs: 2\nPlaces: 1=1 2=2\n\nPlaces: 1=2\n")}\nCo-Authored-By: someone\n`;
 check("the Try workflow starts as many jobs as its commit says, one when it does not say", [["Jobs: 2\n", 2], ["Jobs: 1\n", 1], ["", 1]].every(([l, k]) => JSON.stringify(worth("job", wish("copy", l), 0)) === JSON.stringify(Array.from({ length: k }, (_, i) => i + 1))) && worth("job", two, 0).length === 2 && /try\.mjs mine "\$\{\{ matrix\.job \}\}\/\$\{\{ strategy\.job-total \}\}" "\$MESSAGE"/.test(tryYml), two);
-check("each job of a try waits in the place its commit gives it: those with the fewest before them", /^Places: 1=3 2=4$/m.test(two) && JSON.stringify([1, 2].map((j) => worth("group", two, j))) === '["try-place-3","try-place-4"]' && JSON.stringify(placesFor(2, "Places: 1=1 2=2\nPlaces: 1=4 2=3\nPlaces: 1=1 2=6\nPlaces: 1=5\nPlaces: 1=2\n")) === "[3,4]", two);
+check("each job of a try waits in the place its commit gives it: those with the fewest before them", /^Places: 1=3 2=4$/m.test(two) && JSON.stringify([1, 2].map((j) => worth("group", two, j))) === '["try-place-3","try-place-4"]' && JSON.stringify(placesFor([700, 700], "Places: 1=1 2=2\nPlaces: 1=4\n")) === "[3,5]", two);
+check("a second job only when a second place is empty, and the last place is never a long try's", JSON.stringify([[[700, 700], "Places: 1=1 2=2\nPlaces: 1=4 2=3\n"], [[700, 700], "Places: 1=1 2=2\nPlaces: 1=4 2=3\nPlaces: 1=5 2=1\n"]].map((x) => placesFor(...x))) === "[[5],[2]]");
+check("a try under two minutes never waits behind a longer one", JSON.stringify([[[60], ""], [[60], "Places: 1=6\n"], [[60], "Places: 1=1 2=2\nPlaces: 1=4 2=3\nPlaces: 1=5\n"], [[SHORT], ""]].map((x) => placesFor(...x))) === "[[6],[5],[6],[1]]" && /^Places: 1=6$/m.test(planned("copy", "Places: 1=1 2=2\n")), planned("copy", ""));
 const places = new Set(Array.from({ length: 9 }, (_, i) => worth("group", wish("copy", `Places: 1=${i + 1}\n`), 1)));
 check("there are no more places than that, and none is thrown out of the queue", places.size === PLACES && /\n {6}queue: max\n/.test(tryYml), [...places]);
 const mine = [1, 2].map((i) => spawnSync(process.execPath, ["scripts/try.mjs", "mine", `${i}/2`, wish("db-* copy layout pages short-cards", "Jobs: 2\n")], { encoding: "utf8" }).stdout.trim().split(" "));
@@ -402,7 +411,7 @@ check("a build that failed says so, with the end of what it said", noBuild.code 
   const tree = sh("git rev-parse 'HEAD^{tree}'").stdout.trim();
   check("it writes one branch, agent-try-<this branch>: this branch's files with one empty commit on top", refs === `agent-try-thing ${tree} ${head} Try chosen suites on GitHub`, refs);
   check("this branch stays as it was", sh("git rev-parse HEAD").stdout.trim() === head && sh("git status --porcelain").stdout === "" && sh("git branch --format='%(refname:short)'").stdout.trim() === "agent-thing");
-  check("the commit keeps the lines its parent's message ends with", /Suites: copy\nJobs: 1\nPlaces: 1=3\n\nCo-Authored-By: someone <a@example\.com>/.test(sh("git -C ../origin.git log -1 --format=%B agent-try-thing").stdout));
+  check("the commit keeps the lines its parent's message ends with", /Suites: copy\nJobs: 1\nPlaces: 1=6\n\nCo-Authored-By: someone <a@example\.com>/.test(sh("git -C ../origin.git log -1 --format=%B agent-try-thing").stdout));
   gh("failed");
   sh("echo more >> .gitignore");
   const bad1 = sh('bash scripts/try-suites.sh "copy"', { PROD_DEFAULTS: "1" });
