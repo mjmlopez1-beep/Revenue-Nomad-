@@ -266,7 +266,7 @@ async function inBrowser() {
     return async () => (p.kill("SIGTERM"), await new Promise((r) => p.once("exit", r)));
   };
   let last: Page | null = null;
-  const WIDTHS = process.env.P4_ONLY ? [] : [390, 1280];
+  const WIDTHS = [390, 1280];
   const starts: Record<string, any>[] = [];
   /** A page at this address and width, with Granola a stub: connected, one call with Vera Tran. */
   const open = async (at: string, w: number, granola = false): Promise<Page> => {
