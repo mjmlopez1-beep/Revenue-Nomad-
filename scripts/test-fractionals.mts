@@ -323,7 +323,7 @@ async function main() {
       const raw = d.records.filter((r) => !r.you).length;
       const n = FM.directoryCount(d.records, pvD);
       check("fix3 #5 Messages' \"See all N fractionals\" is the directory's own count (one card a person), never one a seat", pvD.everyone === n && n === FM.directoryRecords(d.records, pvD).filter((r) => !r.you).length && FM.directoryCount(six, null) === 1 && FM.directoryCount(d.records, null) === FM.onePerPerson(d.records).filter((r) => !r.you).length, [pvD.everyone, n, raw]);
-      check("fix3 #5 the page and the server count with the one function", /directoryCount\(recs, /.test(readFileSync(path.join(process.cwd(), "lib/peers.ts"), "utf8")) && !/onePerPerson|withPeers\(/.test(cp));
+      check("fix3 #5 the page and the server count with the one function", /directoryCountSteps\(recs, /.test(readFileSync(path.join(process.cwd(), "lib/peers.ts"), "utf8")) && !/onePerPerson|withPeers\(/.test(cp));
     }
   }
   const dana = recOf(d, "e_dana_kite")!;

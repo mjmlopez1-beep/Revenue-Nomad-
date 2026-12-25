@@ -233,8 +233,8 @@ export function Notifications({ view, onIntegrations }: { view: View; onIntegrat
                 title={FEATURE_NAME}
                 desc={
                   proNow
-                    ? `Each company as it shows${untilTrialEnds(plan) ? `, ${untilTrialEnds(plan)}` : ""}. Set it apart from its email.`
-                    : `Each morning a company that fits your ideal client moves. Set it apart from its email.`
+                    ? `Each company as it shows${untilTrialEnds(plan) ? `, ${untilTrialEnds(plan)}` : ""}. The email is set separately.`
+                    : `Each morning a company that fits your ideal client moves. The email is set separately.`
                 }
               >
                 <Switch id="nt-radar-slack" on={radarSlack} onChange={(on) => void save("radarSlack", on)} />
