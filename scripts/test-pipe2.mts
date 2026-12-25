@@ -393,6 +393,20 @@ console.log("\nA price as it is typed");
   const caret = (raw: string) => ((i) => ((t, next) => ((k) => `${next.slice(0, k)}|${next.slice(k)}`)(TD.typedCaret(next, t, i)))(raw.replace("|", ""), TD.typedDollars(raw.replace("|", ""))))(raw.indexOf("|"));
   const moves: [string, string][] = [["9000|", "9,000|"], ["12|000", "12|,000"], ["1|9,000", "1|9,000"], ["91|,000", "91|,000"], ["912|,000", "912|,000"], ["9|000", "9|,000"], ["|9000", "|9,000"], ["15|9,000", "15|9,000"]];
   check("...and the caret stays behind the digit it was behind", moves.every(([a, b]) => caret(a) === b), moves.map(([a, b]) => [a, b, caret(a)]).filter(([, b, c]) => b !== c));
+
+  // Pay by the year, the quarter or the week counts as its share of a month. What can't be read is asked about.
+  const read = (t: string, once = false) => ((v) => (v.error ? "asks" : (v.value?.amount ?? null)))(P.cleanValue(P.typedPrice(t, once)));
+  const pay: [string, number | string | null][] = [
+    ...["9000", "$9,000", "9k", "9k a month", "9k/mo", "9k mo", "9k monthly", "about 9k", "around $9,000", "~9k", "9,000 USD", "US$9,000", "9000 dollars a month"].map((t): [string, number] => [t, 9000]),
+    ...["108k a year", "108,000 per yr", "$108k/yr", "108k p.a.", "108k annually", "27k a quarter", "27k per qtr", "27k every quarter"].map((t): [string, number] => [t, 9000]),
+    ...["2k a week", "2k per wk", "4k every two weeks", "4k biweekly", "4k every other week"].map((t): [string, number] => [t, 8667]),
+    ["4k twice a month", 8000],
+    ...["$200 an hour", "9k to 12k", "tbd", "about", "dollars", "a year", "0 a year", "€9000"].map((t): [string, string] => [t, "asks"]),
+    ["", null],
+    ["  ", null],
+  ];
+  check("a price in plain words is a month's pay, and what can't be read is asked about", pay.every(([t, want]) => read(t) === want), pay.filter(([t, want]) => read(t) !== want).map(([t, want]) => [t, want, read(t)]));
+  check("...paid once, only the number is read", read("about 15k", true) === 15_000 && read("15,000 USD", true) === 15_000 && read("108k a year", true) === "asks", [read("about 15k", true), read("108k a year", true)]);
 }
 
 console.log("\nThe switch off");
@@ -437,6 +451,9 @@ console.log("\nThe switch on: a price, a start month and a win");
   ];
   check("what can't be right is said in plain words, and nothing changed", bad.every((s) => !!s && /[.]$/.test(s)) && (await byId(d.id)).once === 15000, bad);
   check("this month is a start month", (await no({ type: "pipeline.terms", id: d.id, start: "2026-12" })) === null);
+  await act({ type: "pipeline.terms", id: d.id, amount: "108k a year", per: "month" });
+  e = await byId(d.id);
+  check("a year's pay is saved as a month's", e.value === 9000 && !e.once && TD.priceOf(e) === "$9,000", [e.value, e.once]);
 
   // A month passes with nothing signed.
   await act({ type: "pipeline.terms", id: d.id, amount: 9000, per: "month", start: "2027-01", months: 6 });

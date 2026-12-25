@@ -8,7 +8,7 @@
 import { useState, type ReactNode } from "react";
 import { addsToBest, boardLine, dollars, oldTargets, proposalTotal, startMonths, toStart, uncountedOf, dealCard } from "@/lib/pipeToday";
 import { monthLong } from "@/lib/dealNext";
-import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, type PipelineRec, type Stage } from "@/lib/pipeline";
+import { OPEN_STAGES, PIPELINE_LIMITS, STAGE_WORDS, cleanValue, isOpen, noteKey, pitchesFor, startNow, typedPrice, type PipelineRec, type Stage } from "@/lib/pipeline";
 import { useToast } from "../../../../../ui/shared";
 import { benchHint } from "../../../../pipeline/AddDeal";
 import { paperSoon, proposalsSoon } from "../../../../pipeline/model";
@@ -96,8 +96,8 @@ function Money({ amount, set, once, setOnce, label }: { amount: string; set: (v:
 }
 const typed = (n: number | null | undefined) => (n ? Math.round(n).toLocaleString("en-US") : "");
 /** The dollars in what was typed, for the total. "Per month" and "once" are the buttons' to say. */
-const amountIn = (v: string): number | null => {
-  const c = cleanValue(v.trim() || null);
+const amountIn = (v: string, once: boolean): number | null => {
+  const c = cleanValue(typedPrice(v, once));
   return "value" in c ? (c.value?.amount ?? null) : null;
 };
 
@@ -144,7 +144,7 @@ function Terms({ r, move, list }: { r: PipelineRec; move: boolean; list: boolean
   const now = [amount, once, start, months];
   const [was] = useState(JSON.stringify(now));
   const { h, err, busy, run, lacks } = useForm(now, [!has && "Type the price first.", !start && "Pick the month work starts.", !once && months === null && "Pick how long it runs."]);
-  const price = amountIn(amount);
+  const price = amountIn(amount, once);
   // A price paid once adds up to itself, and is not in Best case: nothing to say.
   const total = once ? null : h.money && months !== null ? addsToBest(price, months, start, today) : proposalTotal(price, months);
   const own = months && !LENGTHS.some((l) => l.k === months) ? [{ k: months, t: `${months} months` }] : [];
