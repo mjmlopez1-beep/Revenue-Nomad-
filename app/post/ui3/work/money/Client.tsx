@@ -7,6 +7,7 @@
  * where a client comes off the list.
  */
 import { useEffect, useState, type ReactNode } from "react";
+import { plusMonths } from "@/lib/money";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
 import { ASK, PICK, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
@@ -198,10 +199,13 @@ function PauseSheet({ x, was, onClose }: { x: ClientView; was?: ClientView["paus
   const { page } = useMo();
   const now = page.today.slice(0, 7);
   const [from, setFrom] = useState(was?.from ?? nextMonths(now, 2)[1]);
-  const [to, setTo] = useState<string | null>(was?.to ?? null);
+  /** The first month work is back on, once it is known. */
+  const [back, setBack] = useState<string | null>(was?.to ? plusMonths(was.to, 1) : null);
   const [known, setKnown] = useState<"yes" | "no">(was?.to ? "yes" : "no");
-  const last = known === "yes" ? (to && to >= from ? to : from) : null;
+  const on = back && back > from ? back : plusMonths(from, 1);
+  const last = known === "yes" ? plusMonths(on, -1) : null;
   const op: MoneyOp = { op: "pause", client: x.id, from, to: last, ...(was ? { was: was.from } : {}) };
+  const same = !!was && from === was.from && last === was.to;
   return (
     <Low title={ASK.pause(x.face.name)} onClose={onClose}>
       <MonthBox q="First month off" from={was && was.from < now ? was.from : now} near={page.today} value={from} onChange={setFrom} />
@@ -214,9 +218,9 @@ function PauseSheet({ x, was, onClose }: { x: ClientView; was?: ClientView["paus
         on={known}
         set={setKnown}
       />
-      {known === "yes" && <MonthBox q="Last month off" from={from} near={page.today} value={last} onChange={setTo} />}
-      <After op={op} label="With the pause" />
-      <Save op={op} same={!!was && from === was.from && last === was.to} onDone={onClose}>
+      {known === "yes" && <MonthBox q="First month back" from={plusMonths(from, 1)} near={page.today} value={on} onChange={setBack} />}
+      <After op={same ? null : op} label="With the pause" />
+      <Save op={op} same={same} onDone={onClose}>
         Save pause
       </Save>
     </Low>
@@ -271,7 +275,7 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   const pause: Tile[] = off ? [] : [{ k: "pause", n: "pause", t: "On pause" }];
   // What was said last comes first, so it can be changed again. Someone who is gone has no price to change and no pause.
   const tiles: Tile[] = x.leaving
-    ? [leave, stay, ...(x.over ? [] : [price, ...pause, ...again])]
+    ? [leave, stay, renewed, ...(x.over ? [] : [price, ...pause, ...again])]
     : x.over
       ? [renewed, leave]
       : off

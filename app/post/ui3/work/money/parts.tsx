@@ -87,7 +87,7 @@ export interface Choice<K> {
   label: ReactNode;
 }
 /** One question and its answers, as big buttons. Nothing is on until it is tapped, unless `on` says so. */
-export function Choices<K extends string | number | null>({ q, label, items, on, set, cols, small }: { q?: string; /** What is asked, when the headline right above says it. */ label?: string; items: Choice<K>[]; on: K | undefined; set: (k: K) => void; cols?: 2 | 3 | 4 | 5; small?: boolean }) {
+export function Choices<K extends string | number | null>({ q, label, items, on, set, cols, small }: { q?: string; /** What is asked, when the headline right above says it. */ label?: string; items: Choice<K>[]; on: K | undefined; set: (k: K) => void; /** "long": side by side only where the words fit on one line. */ cols?: 2 | 3 | 4 | 5 | "long"; small?: boolean }) {
   const id = useId();
   return (
     <div className="mo-ask" role="group" aria-labelledby={q ? id : undefined} aria-label={q ? undefined : label}>
@@ -113,6 +113,7 @@ export const replacesOf = (x: { replaces?: { words: string } | null } | null | u
 export const Instead = ({ words, extra, set }: { words: string; extra: boolean; set: (extra: boolean) => void }) => (
   <Choices
     label="In place of what they pay now, or on top of it"
+    cols="long"
     items={[
       { k: "no", label: words },
       { k: "yes", label: "It's extra work" },

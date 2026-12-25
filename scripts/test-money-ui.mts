@@ -510,6 +510,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.changed(name, "On pause");
         await t.sheet(`When is ${name} on pause?`);
         await t.p.locator('.mo-sheet button[data-k="yes"]').click();
+        t.check("the first month off, and the first month back", (await t.p.getByLabel("First month off").inputValue()) === "2027-02" && (await t.p.getByLabel("First month back").inputValue()) === "2027-03", await t.words(".mo-sheet .mo-q"));
         await t.tidy("a pause");
         await t.tap("Save pause");
         t.twin.tap({ op: "pause", client: t.twin.who(name).id, from: "2027-02", to: "2027-02" });
@@ -714,10 +715,12 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("asks when", await t.sheet("When should Merlin show this again?"));
         await t.tidy("Pick a day");
         await t.tap("Tomorrow", ".mo-sheet");
-        await t.tap("Show it tomorrow", ".mo-sheet");
+        const said = await t.one(".mo-sheet .mo-line.strong");
+        t.check("the day it comes back is said before the tap", said === "Back on your list January 5.", said);
+        await t.tap("Save this day", ".mo-sheet");
         t.twin.tap({ op: "later", move: m.id, day: "2027-01-05" });
         await t.home("the card is put away until tomorrow");
-        await t.says(/./);
+        t.check("...and the answer says the same day", (await t.says(/Back on your list/)) === said, await t.words(".toast .toast-t"));
         await t.undo();
         t.twin = new Twin(t.app.source(t.key));
         await t.home("Undo brings it back");
