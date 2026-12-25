@@ -54,7 +54,7 @@ export const Q = {
   ended: (name: string): string => `Are you still working with ${said(name)}?`,
   replaces: (name: string): string => `Does this SOW replace the one on file for ${said(name)}?`,
 };
-export const FIELD = { name: "Client's name or website", month: "Amount each month", hour: "Amount an hour", project: "Amount for the project", dollars: "Amount in US dollars", days: "Days", hours: "Hours a month", date: "Pick a day" };
+export const FIELD = { name: "Client's name or website", month: "Amount each month", hour: "Amount an hour", project: "Amount for the project", dollars: "Amount in US dollars", other: "Or another amount", days: "Days", hours: "Hours a month", date: "Pick a day" };
 
 export const CHOICE = {
   monthly: "Month to month",
@@ -85,6 +85,7 @@ export const LINE = {
   monthly: "Month to month",
   renews: (months: number | undefined): string => (months ? `Renews for ${months} month${months === 1 ? "" : "s"}` : "Renews"),
   ends: "Ends",
+  fromFirst: (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"} from the first day`,
 };
 
 /** Under a "Not in the SOW" question whose answer an app sent and Merlin could not find in the words it quoted. */
@@ -118,7 +119,7 @@ export const REFUSED: Record<Refusal, string> = {
 };
 
 /** Said once with a draft when the month's readings are used: Merlin read it alone, so more of it is a question. */
-export const USED_UP = (of: number, day: string): string => `Your ${of} readings for this month are used, so Merlin asks you more. New ones start ${day}.`;
+export const USED_UP = (of: number, day: string): string => `Your ${of} readings this month are used. New ones start ${day}.`;
 
 /** Asked once, before the first file is read. */
 export const AGREE = {

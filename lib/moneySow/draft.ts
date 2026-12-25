@@ -6,6 +6,7 @@
  * Nothing is filled in for the member: a draft with one question open is not an agreement yet. Pure: no server in it.
  */
 import { isDay, plusDays, sameDay } from "../money";
+import { hostOf } from "../companyDirectory";
 import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyBook";
 import { lookAt } from "../moneyLook";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
@@ -19,7 +20,7 @@ export const DRAFT_DAYS = 14;
 /** The most drafts one member can have waiting. */
 export const SOW_DRAFTS_MAX = 60;
 
-type Set = Partial<BookTerm> & { name?: string; months?: number; site?: string };
+type Set = Partial<BookTerm> & { name?: string; months?: number; weeks?: number; site?: string };
 type Rel = NonNullable<SowDraft["rel"]>;
 const after = (day: string, s: Pick<Span, "n" | "unit">): string => {
   const m = monthsOf(s);
@@ -34,6 +35,7 @@ export function placed(term: Set, also: Partial<BookTerm> | undefined, rel: Rel 
   const t: Set = { ...term, start };
   if (rel?.length && !t.until) t.until = plusDays(after(start, rel.length), -1);
   if (t.months && !t.until) t.until = plusDays(sameDay(start, t.months), -1);
+  if (t.weeks && !t.until) t.until = plusDays(start, t.weeks * 7 - 1);
   if (rel?.steps?.length) t.steps = rel.steps.map((s) => ({ from: sameDay(start, s.month - 1), cents: s.cents }));
   if (rel?.earlyAfter && t.early !== undefined) t.earlyFrom = after(start, rel.earlyAfter);
   if (!also) return { term: t };
@@ -55,10 +57,16 @@ function asked(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): b
 /** What was typed for a question, as the part of the agreement it is, read as Money's own forms read it (lib/moneyBook.ts): "2 weeks" is 14 days, "$120,000 a year" is $10,000 a month. Null: not an answer yet. */
 function typed(a: SowAsk, v: string | number, set: Set): Set | null {
   const s = String(v ?? "").trim();
-  if (a.type === "name") return s && s.length <= 120 ? { name: s.replace(/\s+/g, " ") } : null;
+  if (a.type === "name") {
+    // "birchwellsoftware.com" where the file writes Birchwell Software, or an address nobody wrote apart: it stays an address.
+    const letters = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const host = /\s/.test(s) ? null : hostOf(s);
+    const as = [...a.choices.map((c) => c.set.name), a.guess].find((n) => n && [letters(s), host ? letters(host.split(".").slice(-2, -1)[0]) : ""].includes(letters(n)));
+    return s && s.length <= 120 ? { name: as ?? host ?? s.replace(/\s+/g, " ") } : null;
+  }
   if (a.type === "date") {
     const day = dayIn(s, a.k === "until");
-    return !day ? null : a.k === "until" ? { until: day, months: undefined } : { start: day };
+    return !day ? null : a.k === "until" ? { until: day, months: undefined, weeks: undefined } : { start: day };
   }
   if (a.type === "money") {
     const kind = set.kind ?? "retainer";
@@ -128,7 +136,7 @@ function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partia
   const name = change.name?.trim() || (set.name ?? draft.name);
   const first = set.start ?? null;
   let also = draft.also;
-  if (first && (draft.rel || set.months)) ({ term: set, also } = placed(set, draft.also, draft.rel, first));
+  if (first && (draft.rel || set.months || set.weeks)) ({ term: set, also } = placed(set, draft.also, draft.rel, first));
   return { set, also, name, next, say, first };
 }
 
@@ -165,9 +173,10 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
   if (first) put("start", FORM.start, dayFull(first));
   if (t.kind === "project") {
     if (t.until) put("until", FORM_MORE.projectEnds, dayFull(t.until));
+    else if (x.rel?.length) put("until", FORM_MORE.projectEnds, LINE.fromFirst(x.rel.length.n, x.rel.length.unit));
   } else {
     if (t.until) put("until", FORM.until, dayFull(t.until));
-    else if (x.rel?.length) put("until", FORM.until, `${x.rel.length.n} ${x.rel.length.unit}s from the first day`);
+    else if (x.rel?.length) put("until", FORM.until, LINE.fromFirst(x.rel.length.n, x.rel.length.unit));
     if ((t.until || x.rel?.length) && t.then) put("then", FORM.then, t.then === "renews" ? LINE.renews(t.renewMonths) : AFTER_WORDS[t.then]);
     if (t.early !== undefined || t.unsure?.includes("early")) put("early", FORM.early, earlyWords(t, today));
     // A contract that ends by itself has nothing to opt out of at its end.
@@ -208,7 +217,7 @@ export function finishDraft(draft: SowDraft, answers: SowAnswers = {}, change: {
   if (so.next) return { ok: false, say: so.say ?? so.next.q };
   const name = so.name;
   if (!name?.trim()) return { ok: false, say: MISSING.name };
-  const { name: _n, months: _m, site: _s, ...set } = so.set;
+  const { name: _n, months: _m, weeks: _w, site: _s, ...set } = so.set;
   if (!set.kind || !set.cents) return { ok: false, say: MISSING.money };
   const term = tidyTerm({ id: `${draft.id}t`, ...set } as BookTerm);
   const site = change.site ?? draft.site;

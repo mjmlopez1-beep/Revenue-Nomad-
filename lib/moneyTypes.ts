@@ -573,7 +573,7 @@ export interface SowRow {
 /** A button under a question. `set` is what it puts on the agreement. */
 export interface SowChoice {
   label: string;
-  set: Partial<BookTerm> & { name?: string; months?: number };
+  set: Partial<BookTerm> & { name?: string; months?: number; weeks?: number };
   page?: number;
   words?: string;
 }
@@ -587,6 +587,8 @@ export interface SowAsk {
   choices: SowChoice[];
   type?: "date" | "money" | "name" | "days" | "hours";
   field?: string;
+  /** What to fill the field in with, to check: a client only the file's name or an address in it points at. */
+  guess?: string;
   /** Asked only once question `k` is answered, and not with one of these buttons. `free`: asked as well when `k` itself isn't. */
   when?: SowWhen | SowWhen[];
 }
@@ -616,7 +618,7 @@ export interface SowDraft {
   clientId?: string;
   /** What was read and checked; whole once every question is answered. */
   term: Partial<BookTerm>;
-  /** A one-time fee beside the retainer in the same file ("$14,500 in month 1, then $8,750 a month"). */
+  /** A one-time fee beside the retainer in the same file ("$12,000 in month 1, then $7,000 a month"). */
   also?: Partial<BookTerm>;
   /** The parts that count from the first day, while that day is itself a question ("12 months from signing"). finishDraft turns them into days. */
   rel?: {
