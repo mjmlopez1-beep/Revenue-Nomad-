@@ -47,7 +47,8 @@ const tell = (s: "shown" | "note") => {
 };
 /** Read when the plan is drawn, so a note opens at the tap whatever the connection does by then (onDemand.tsx says it when one can't be had). */
 const readNotes = () => {
-  for (const f of [() => import("./NextStepSheet"), () => import("../FollowUpSheet"), () => import("./Warm"), () => import("../MoveNote"), () => import("./CompanyPeople")]) void f().catch(() => {});
+  // In the browser alone: a sheet's code stays out of the server's files.
+  if (typeof window !== "undefined") for (const f of [() => import("./NextStepSheet"), () => import("../FollowUpSheet"), () => import("./Warm"), () => import("../MoveNote"), () => import("./CompanyPeople")]) void f().catch(() => {});
 };
 /** Between two reads of the day after an answer, when the first one failed. */
 const AGAIN_MS = 1500;

@@ -12466,9 +12466,9 @@ export async function perform(
           const fromPlan = (t: { k: string; entity: Entity; node: Node; field: string }) => a.type === "unlock" && t.k === todo[0]?.k && givenFree(t);
           // The page said it was free and it no longer is, or it asked for several at once: refused, never charged.
           if ((a as { free?: unknown }).free && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
-          const units = (t: { k: string; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
+          const units = (t: { k: string; entity: Entity; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
           /** What this one costs: the day's unlock limit counts it as `units`, an email or phone as one. */
-          const cost = (t: { k: string; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
+          const cost = (t: { k: string; entity: Entity; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
           const need = todo.reduce((n, t) => n + cost(t), 0);
           const room = todo.reduce((n, t) => n + units(t), 0);
           if (room) {

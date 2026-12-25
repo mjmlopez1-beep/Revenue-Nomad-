@@ -396,7 +396,7 @@ const taps: Record<string, () => Promise<void>> = {
     check("Undo: the question is back", (await until(y.p, (v) => v.state === "ask")).head === asked.head);
     await y.p.click("[data-plan-yes]");
     const out = await until(y.p, (v) => v.state === "start" && v.rows.length === 1);
-    fault(3, "Yes: the introduction asked for waits, with They replied", out.state === "start" && out.rows.length === 1 && out.rows[0].acts.join() === "They replied" && out.head.startsWith("1 note sent."), [out.head, out.rows]);
+    fault(3, "Yes: the introduction asked for waits, with They replied", out.state === "start" && out.rows.length === 1 && out.rows[0].acts.join() === "They replied" && out.head === "1 note sent, 2 to go.", [out.head, out.rows]);
     await y.p.click("[data-plan-replied]");
     const intro = await until(y.p, (v) => v.state === "ask");
     fault(3, "They replied, on an introduction, first asks if it was made", /^Did \w+ introduce you\?$/.test(intro.head), intro.head);
@@ -593,7 +593,7 @@ async function offline() {
   await see.click();
   const busy = await see.evaluate((q: HTMLButtonElement) => [q.innerText.trim(), q.disabled]);
   check("the button says Opening until its note is drawn", busy[0] === "Opening" && busy[1] === true, busy);
-  await x.p.waitForFunction(() => !!document.querySelector(".toast, [data-plan-note]"), null, { timeout: 25_000 }).catch(() => {});
+  await x.p.waitForFunction(() => !!document.querySelector("[data-plan-note]") || /note didn't load/.test([...document.querySelectorAll<HTMLElement>(".toast")].map((q) => q.innerText).join(" ")), null, { timeout: 25_000 }).catch(() => {});
   const [note, words, v] = [await x.p.locator("[data-plan-note]").count(), await said(x.p), await look(x.p)];
   check("offline, See note keeps Home and says the note didn't load", v.state === "start" && v.h1 === 1 && !/hit a problem/.test(await x.p.evaluate(() => document.body.innerText)) && (note === 1 || /The note didn't load\. Try again\./.test(words)), [note, words, v.head]);
   await shot(x.p, "3d-no-connection", false);

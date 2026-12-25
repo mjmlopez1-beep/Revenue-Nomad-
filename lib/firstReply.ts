@@ -127,7 +127,7 @@ export interface ReplyPlan {
   /** "Did you send the note to Priya?", under a card that leads it. */
   also: PlanAsk | null;
   /** They replied and want to talk. */
-  won: { entry: string; co: DayCo; first: string; /** A person by name, and it was them who wrote. */ named: boolean; days: number; /** Their only reply on file. */ only: boolean; /** They wrote last. */ waits: boolean; seen: string } | null;
+  won: { entry: string; co: DayCo; first: string; /** A person by name, and it was them who wrote. */ named: boolean; /** Their only reply on file. */ only: boolean; /** They wrote last. */ waits: boolean; seen: string } | null;
   /** A client won in the trial (the last days). */
   win: DayCo | null;
   talks: PlanSent[];
