@@ -188,8 +188,8 @@ async function inProcess() {
   check("the week is in the record of wins, each with its call", wins.some((x) => x.what === "12 meetings booked" && x.source === `From your call Weekly sales sync, ${new Date(MON + DAY).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}` && x.see === "client"), wins);
   check("what is under way isn't a win; what only the member sees stays so", !wins.some((x) => x.what === "First ad running") && wins.find((x) => x.what === deal.what)?.see === "you");
   check("the praise is kept as words, with who said it, for the member alone", wins.some((x) => x.said && x.detail === "Renee Oduya" && x.see === "you"));
-  const Wt = await import("../lib/wins/types");
-  check("a case study takes it as its quote, never as a result", Wt.quoteFrom(wins)?.by === "Renee Oduya" && !JSON.stringify(Wt.answersFrom(wins)).includes("best month"));
+  const cs = (await W.buildCase(V, { client: (await W.winsView(V, {}, FRI)).clients[0].id, wins: wins.map((x) => x.id) }, {}, FRI)).study;
+  check("a case study takes it as its quote, never as a result", cs.quote?.by === "Renee Oduya" && cs.quote.text.includes("best month") && !JSON.stringify([cs.answers, cs.title]).includes("best month"), cs);
   check("the same person can't get it twice", (await refused(P.sendWeek(V, { ...at, to: [a1.personId] }, {}, FRI)))?.message === P.PULSE_WORDS.went && f.mails.length === 1);
   await P.sendWeek(V, { ...at, to: [a2.personId] }, {}, FRI);
   check("someone else still can, and the wins aren't doubled", f.mails.length === 2 && (await W.winsView(V, {}, FRI)).clients[0].wins.length === wins.length);
@@ -409,8 +409,8 @@ async function served() {
         await p.locator('[data-pulse-week] [role="switch"][aria-checked="false"]').waitFor();
         check("one tap turns the reading off", true);
         check(`no error in the page at ${width}`, errs.length === 0, errs);
-        const n = await noticesTwice(p);
-        check(`every notice at ${width} is one sentence, said once`, n.seen.length >= 1 && n.bad.length === 0, n);
+        const said = await noticesTwice(p);
+        check(`every notice at ${width} is one sentence, said once`, said.seen.length >= 1 && said.bad.length === 0, said);
         await ctx.close();
       }
     } finally {

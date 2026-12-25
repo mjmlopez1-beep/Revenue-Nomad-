@@ -204,6 +204,8 @@ async function served() {
             at(d(0), "Compared 9 competitors", "Shown to Marcus and the team"),
             at(d(3), "100 meetings in 90 days", "Most came from phone calls", { from: { by: "agent", app: "Claude", call: { title: "Weekly sales sync", day: d(3) } } }),
             at(d(5), "Two reps moved to the new team", "", { see: "you" }),
+            at(`${yr - 1}-12-11`, "Reply rate went from 2% to 8%", "After the new first email"),
+            at(`${yr - 1}-12-02`, "12 demos booked in one week"),
             at(`${yr - 1}-11-06`, "First sales playbook written", "Reviewed by Renee"),
             at(`${yr - 1}-09-22`, "New market picked", "At the team's offsite"),
           ],
@@ -249,7 +251,7 @@ async function served() {
         check(`the record at ${width}: the year, the client, newest first`, new RegExp(`Your ${yr} wins at Larkfield Energy`).test(words) && words.indexOf("Compared 9 competitors") < words.indexOf("100 meetings in 90 days") && !words.includes("playbook"), words);
         await card.scrollIntoViewIfNeeded();
         await flat("the record");
-        await shot("w1-record", "[data-wins]");
+        await shot("w1-record");
         await card.getByRole("button", { name: `See ${yr - 1}` }).click();
         check("the year before is one tap away", (await card.innerText()).includes("First sales playbook written"));
         await card.getByRole("button", { name: `See ${yr}` }).click();
@@ -263,7 +265,7 @@ async function served() {
         await card.getByRole("button", { name: "Add a win" }).click();
         await sheet.waitFor();
         const t0 = Date.now();
-        await sheet.getByPlaceholder("12 meetings in the first month").fill(`${width} calls logged`);
+        await sheet.getByPlaceholder("12 meetings in the first month").fill(`Weekly report ${width === 390 ? "started" : "agreed"}`);
         await flat("the form");
         await shot("w3-add");
         const small = await sheet.locator("button").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && e.getBoundingClientRect().height < 40 && !e.matches(".m-iconbtn, .m-more")).map((e) => e.textContent));
@@ -271,10 +273,10 @@ async function served() {
         await sheet.getByRole("button", { name: "Save the win" }).click();
         await sheet.waitFor({ state: "detached" });
         await card.getByRole("button", { name: "Add a win" }).click();
-        await sheet.getByPlaceholder("12 meetings in the first month").fill(`${width} calls logged`);
+        await sheet.getByPlaceholder("12 meetings in the first month").fill(`Weekly report ${width === 390 ? "started" : "agreed"}`);
         await sheet.getByRole("button", { name: "Save the win" }).click();
         await sheet.waitFor({ state: "detached" });
-        check(`one field and one tap add a win at ${width}`, (await card.innerText()).includes(`${width} calls logged`) && Date.now() - t0 < 60_000);
+        check(`one field and one tap add a win at ${width}`, (await card.innerText()).includes(`Weekly report ${width === 390 ? "started" : "agreed"}`) && Date.now() - t0 < 60_000);
 
         await card.getByRole("button", { name: "Add a win" }).click();
         await sheet.getByRole("button", { name: "Another client" }).click();
@@ -286,7 +288,7 @@ async function served() {
         check(`a client typed by name at ${width} has its own record`, new RegExp(width === 390 ? "wins at Norwood Dental" : "wins at Pinecrest Labs").test(await card.innerText()), await card.innerText());
         await card.getByRole("button", { name: "Larkfield Energy" }).click();
         await card.scrollIntoViewIfNeeded();
-        await shot("w4-clients", "[data-wins]");
+        await shot("w4-clients");
 
         await card.getByRole("button", { name: "Build the case study" }).click();
         await p.locator("[data-wins-build]").waitFor();
@@ -298,8 +300,10 @@ async function served() {
         await pageEl.waitFor();
         const seen = await pageEl.innerText();
         const count1 = (x: string) => seen.split(x).length - 1;
-        check(`the page a buyer sees opens at ${width}: a title, the dates, each win once and not the private one`, (await pageEl.locator("h1").innerText()) === "100 meetings in 90 days" && new RegExp(`Sep ${yr - 1} to`).test(seen) && ["100 meetings in 90 days", "New market picked", "First sales playbook written", "Compared 9 competitors", "calls logged"].every((x) => count1(x) >= 1) && count1("100 meetings in 90 days") === 1 && !seen.includes("Two reps moved"), seen);
+        check(`the page a buyer sees opens at ${width}: a title, the dates, each win once and not the private one`, (await pageEl.locator("h1").innerText()) === "100 meetings in 90 days" && new RegExp(`Sep ${yr - 1} to`).test(seen) && ["100 meetings in 90 days", "New market picked", "First sales playbook written", "Compared 9 competitors", "Weekly report"].every((x) => count1(x) >= 1) && count1("100 meetings in 90 days") === 1 && !seen.includes("Two reps moved"), seen);
         check(`each win at ${width} is a line of its own`, (await pageEl.locator(".cd-wins li").count()) >= 3 && !/picked\. At/.test(seen));
+        check(`the results at ${width} are numbers`, JSON.stringify(await pageEl.locator(".cd-nums li > b").allInnerTexts()) === '["2% to 8%","12"]', await pageEl.locator(".cd-nums").innerText());
+        check(`the whole page shows at ${width}, nothing cut off`, await pageEl.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1));
         await flat("the page");
         await shot("w6-page");
         if (width === 390) {
@@ -326,7 +330,8 @@ async function served() {
       }
       for (const who of ["vera", "dana", "admin"]) {
         const table = await fetch(`${srv.base}/api/table`, { headers: { cookie: `rn_table=${tok(who)}` } }).then((x) => x.text());
-        check(`the shared table for ${who} has no win in it`, table.length > 1000 && !/Compared 9|100 meetings|Weekly sales sync/.test(table), table.length);
+        // Vera's own ready case study is in her own table, as before; the record it came from never is.
+        check(`the shared table for ${who} has no win in it`, table.length > 1000 && !(who === "vera" ? /Two reps moved|Weekly sales sync|"wins"/ : /Compared 9|100 meetings|Two reps moved|Weekly sales sync/).test(table), table.length);
       }
       check("one case study came of it, private to the member", !(await fetch(`${srv.base}/api/evidence`, { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${V}` }, body: '{"op":"list","reveal":true}' }).then((x) => x.json()).then((x: { cases: unknown[] }) => x.cases.length !== 1)));
       check("the server's log names no client and no win", !/Larkfield|Norwood|meetings/.test(srv.log()));

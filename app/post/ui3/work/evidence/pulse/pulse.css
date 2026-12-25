@@ -46,7 +46,7 @@
 .ui3 .w3 .pu-mbody li > span:last-child { flex: 1; min-width: 0; }
 .ui3 .w3 .pu-goal { margin: 0 0 12px; padding: 16px; border-radius: 16px; background: #0a211c; color: #fff; }
 .ui3 .w3 .pu-goal small { color: var(--m-action); font-weight: 700; }
-.ui3 .w3 .pu-goal b { margin-top: 6px; font-size: var(--m-fs-18); }
+.ui3 .w3 .pu-goal b { margin-top: 6px; font-size: var(--m-fs-20); }
 .ui3 .w3 .pu-foot { margin: 14px 0 0; font-size: var(--m-fs-14); color: var(--m-muted); }
 .ui3 .w3 .pu-foot + .pu-foot { margin-top: 4px; }
 .ui3 .w3 .pu-person { padding: 14px; border-radius: 14px; background: var(--m-surface-2, #f4f2ea); }
