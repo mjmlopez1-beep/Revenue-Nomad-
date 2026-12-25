@@ -8,7 +8,7 @@
  *     else saved; for a member with 15,000 connections and Google connected too. The thread's own processor time, so a busy
  *     machine doesn't fail it.
  *  3. Ten calls side by side from three members: the same, and a page beside them has its turn; a member's first list ends
- *     before calls that came first, and still a call never waits for all of the lists.
+ *     before calls that came first, and still a call never waits for all of the lists. Work in pieces shares one clock a turn.
  *  4. The agent log: calls that only read save nothing, show in the member's own log at once, and a stop writes them; one that
  *     spent credits is written within 15 seconds.
  *  5. A tool that only reads leaves the member's kept pages be; one that changes something forgets them, before and after.
@@ -380,6 +380,31 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   check("and a call never waits for all of the lists: it has one of every four of their turns", ended.indexOf("call") >= 0 && ended.indexOf("call") < 3, ended.join(" "));
   if (slice === undefined) delete process.env.RN_SLICE_MS;
   else process.env.RN_SLICE_MS = slice;
+}
+{
+  // One clock a turn (lib/stateCopy.ts): ten runs that begin together and four tables beside them, every piece a millisecond.
+  const { giveWay } = await import("../lib/stateCopy");
+  const spin = () => {
+    const c = cpuMs();
+    while (cpuMs() - c < 1);
+  };
+  function* work(n: number): Generator<void, void> {
+    for (let i = 0; i < n; i++) yield spin();
+  }
+  const table = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      spin();
+      await giveWay(20);
+    }
+  };
+  const all = () => hold(() => Promise.all([...Array.from({ length: 10 }, () => Steps.handBack().then(() => Steps.runSliced(work(40), "t"))), ...Array.from({ length: 4 }, () => table(60))]));
+  let on = Infinity;
+  for (let go = 0; go < 4 && on > BAR; go++) on = Math.min(on, (await all()).ms);
+  process.env.RN_CONN_FAST = "off";
+  const off = (await all()).ms;
+  delete process.env.RN_CONN_FAST;
+  check(`work in pieces that carries on in the same turn shares one clock: never ${BAR} ms together`, on <= BAR, `${Math.round(on)} ms`);
+  check("with RN_CONN_FAST=off each has its own, as before: the check sees what it is for", off > on * 1.5, `${Math.round(off)} ms`);
 }
 
 /* ---------- 4. the agent log ---------- */
