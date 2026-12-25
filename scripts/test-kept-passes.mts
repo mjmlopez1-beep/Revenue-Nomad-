@@ -348,12 +348,13 @@ put();
   }
   const { READERS } = await import("../lib/radar/passReaders");
   const now = Object.keys(READERS).find((k) => text.includes(`"format":"${k}"`))!;
-  for (const v of ["2.2", "2.1", "1.1", "2.99", "constructor"]) {
+  for (const v of ["2.3", "2.2", "2.1", "1.1", "2.99", "constructor"]) {
     write(text.replace(`"format":"${now}"`, `"format":"${v}"`));
     const r = start("start", open);
     check(`kept passes of version ${v}: not used`, r.found === "other" && r.built > 0 && r.answer === first.answer && /another format/.test(String(r.log)), r);
   }
   check("no reader for a version that could name a person known from one member's Google account", !Object.keys(READERS).some((k) => k === "2" || /\.[01]$/.test(k) || /^[01]\./.test(k)));
+  check("nor for the last one that could hold a person now on nobody's record", !Object.hasOwn(READERS, "2.3"));
   const odd = text.replaceAll('"adjacent"', '"adjacent-2"');
   if (odd === text) throw new Error("no such kind in the file");
   write(odd);

@@ -120,11 +120,11 @@ export function newLeadersIn(s: State, g: G, inWin: (iso: string | null | undefi
     if (!inWin(x.at) || !g.companies.has(x.companyId)) continue;
     const fnRec = s.leaders?.[x.companyId]?.functions?.[x.fn];
     const nk = personKey(fnRec?.name);
-    if (!fnRec?.name || !nk) continue;
+    if (!fnRec?.name || !nk || T.nameKeptOff(g, s, x.companyId, fnRec.name)) continue;
     leaders.push({ key: `lead:${T.pubId(x.companyId)}:${x.fn}:${x.at.slice(0, 10)}`, companyId: x.companyId, companyName: g.companies.get(x.companyId)?.name ?? "", nameKey: nk, fn: x.fn, at: x.at, californian: fnRec.california === true });
   }
   for (const c of s.contacts) {
-    if (!inWin(c.at)) continue;
+    if (!inWin(c.at) || g.hidden.has(c.id)) continue;
     const name = s.values[`${c.id}.name`];
     const coId = c.companyId ?? (c.engagementId ? g.engagements.get(c.engagementId)?.companyId : undefined);
     const nk = personKey(name?.status === "live" ? name.value : null);
