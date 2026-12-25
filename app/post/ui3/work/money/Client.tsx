@@ -9,7 +9,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { plusDays, plusMonths } from "@/lib/money";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
-import { ASK, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
+import { ASK, PICK, dayLong, everyWord, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
@@ -168,7 +168,7 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
         set={(k) => (setOn(k), setMonths(Number(k) || null))}
       />
       {on === "other" && <Num label="Months" value={other} onChange={setOther} placeholder="Months" after="months" />}
-      <Dollars q={live?.value.kind === "hourly" ? "An hour now costs" : `They pay ${{ 3: "a quarter", 6: "every 6 months", 12: "a year" }[live?.value.every as 3] ?? "a month"}`} value={amount} onChange={setAmount} />
+      <Dollars q={live?.value.kind === "hourly" ? "An hour now costs" : `They pay ${everyWord(live?.value.every ?? 1)}`} value={amount} onChange={setAmount} />
       <After op={op} of="committed" label="With the renewal" before={<Pair label="Starts" value={x.renewsFrom.words} />} />
       <Save op={op} onDone={onClose}>
         Save renewal

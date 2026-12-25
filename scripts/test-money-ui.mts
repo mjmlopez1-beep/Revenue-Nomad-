@@ -890,6 +890,15 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("the way back is Money", (await t.one(".mo-back")).endsWith("Money"), await t.one(".mo-back"));
         t.check("what the deal says is filled in", (await t.words(".mo-fact")).slice(0, 2).join("; ") === "Pays you $12,000 a month Change; Starts March 1, 2027 Change", await t.words(".mo-fact"));
         await t.tidy("Did they sign?");
+        await t.p.getByRole("button", { name: "Change: what they pay" }).click();
+        await t.tap("+ Paid quarterly or yearly");
+        await t.tap("Every quarter");
+        await t.type("How much each quarter?", "36000");
+        await t.tap("Use these terms");
+        t.check("a price says its rhythm", await t.has(".mo-fact", "Pays you $36,000 a quarter Change"), await t.words(".mo-fact"));
+        await t.back();
+        await t.p.locator('[data-move="moved"] [data-act="signed"]').first().click();
+        t.check("...and what was not saved is not there", await t.has(".mo-fact", "Pays you $12,000 a month Change"), await t.words(".mo-fact"));
         const was = t.twin;
         const d = was.s.deals[0];
         t.twin = new Twin(was.s).tap({ op: "wonTerms", deal, signed: true, term: { kind: "retainer", amount: d.cents / 100, start: "2027-03-01", months: d.months! } });
