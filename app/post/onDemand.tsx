@@ -171,7 +171,7 @@ export default function onDemand<P>(make: (loading: () => JSX.Element) => Compon
     close.current = (props as { onClose?: () => void } | undefined)?.onClose;
     const stand = useMemo(() => ({ close: () => close.current?.(), history, className }), []);
     // Only a member's tap reads the page again: a part that shows nothing asks by itself, maybe while they are typing.
-    const again = useMemo(() => () => (gone.current && wait !== null ? window.location.reload() : setAsk((x) => ({ n: x.n + 1, go: false }))), []);
+    const again = useMemo(() => () => (gone.current ? window.location.reload() : setAsk((x) => ({ n: x.n + 1, go: false }))), []);
     useEffect(() => {
       if (ask.go) return;
       let live = true;
