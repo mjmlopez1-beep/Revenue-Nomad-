@@ -131,6 +131,9 @@ const cap = 1024;
 {
   const St = await import("../lib/stepping");
   const { runSliced } = await import("../lib/radar/steps");
+  // Given back at every step, so the callers' turns are mixed as finely as they can be.
+  const was = process.env.RN_SLICE_MS;
+  process.env.RN_SLICE_MS = "0.000001";
   const key = {};
   const going = new WeakMap<object, Generator<void, number>>();
   let made = 0;
@@ -148,8 +151,8 @@ const cap = 1024;
   kept = undefined;
   made = 0;
   fails = true;
-  const bad = await Promise.allSettled([ask(), ask()]);
-  ok(bad.some((x) => x.status === "rejected"), "one that throws throws on", JSON.stringify(bad));
+  const bad = await ask().then(() => "ended", () => "threw");
+  ok(bad === "threw", "one that throws throws on", bad);
   fails = false;
   made = 0;
   const again = await ask().catch(() => null);
@@ -158,6 +161,8 @@ const cap = 1024;
   const by = (a: { r: number }, b: { r: number }) => b.r - a.r;
   for (const k of [1, 50, 300, 1999, 2000, 2500])
     ok(St.runSync(St.firstOf(xs, k, by)).map((x) => x.n).join() === [...xs].sort(by).slice(0, k).map((x) => x.n).join(), `the first ${k} of a list full of ties are the ones sort gives`);
+  if (was === undefined) delete process.env.RN_SLICE_MS;
+  else process.env.RN_SLICE_MS = was;
 }
 
 // 3b. Passes under way together (many members waiting at once): one slice each turn of the loop, never all of them in one.
