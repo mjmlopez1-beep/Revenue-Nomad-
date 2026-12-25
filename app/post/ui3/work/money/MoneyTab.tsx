@@ -8,11 +8,10 @@
  * it comes back where it was scrolled to. One entry on the browser's history serves the whole stack.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { openBackEntry } from "../../../../ui/layer";
+import { backEntryIds, openBackEntry } from "../../../../ui/layer";
 import { useToast } from "../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
-import { whenSettled } from "../pipeline/new/kit";
 import type { MoneyOp } from "@/lib/moneyTypes";
 import type { PipelineRec } from "@/lib/pipeline";
 import type { MoneyTabProps } from "../pipeline/new/moneySlot";
@@ -227,19 +226,29 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   );
 }
 
+/** How often, and for how long, a screen waits for the entry of a sheet that just closed to leave the browser's history. */
+const LOOK_MS = 30;
+const LOOK_MAX_MS = 1200;
 /**
  * Back (a phone's own gesture too) goes one screen back for as long as one is open over Money. Its place on the browser's history
- * is taken at once, unless a sheet is on its way off it: one tapped open a moment later lies over it, so Back closes that first.
+ * is taken at once, so a sheet tapped open a moment later lies over it and Back closes that first. Only a sheet that is on its way
+ * off is waited for: the step back that takes its entry away would take this one too.
  */
 function Keeper({ onBack }: { onBack: () => void }) {
   const go = useRef(onBack);
   go.current = onBack;
   useEffect(() => {
     let off: (() => void) | null = null;
-    const start = () => void (off = openBackEntry(() => go.current()));
-    const stop = (window.history.state as { tpSheet?: string } | null)?.tpSheet ? whenSettled(start) : start();
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let left = LOOK_MAX_MS / LOOK_MS;
+    const look = () => {
+      const mark = (window.history.state as { tpSheet?: string } | null)?.tpSheet;
+      if (mark && !backEntryIds().includes(mark) && left-- > 0) t = setTimeout(look, LOOK_MS);
+      else off = openBackEntry(() => go.current());
+    };
+    look();
     return () => {
-      stop?.();
+      clearTimeout(t);
       off?.();
     };
   }, []);

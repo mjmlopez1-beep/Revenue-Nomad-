@@ -370,7 +370,7 @@ export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { r
   const measure = useMeasure();
   const font = typeof document !== "undefined" && document.fonts?.status === "loaded";
   // eslint-disable-next-line react-hooks/exhaustive-deps -- as in Sky
-  const d = useMemo(() => (w ? stripOf(row, months, { w, size, measure, marks }) : null), [row, months, w, size, measure, marks, font]);
+  const d = useMemo(() => (w ? stripOf(row, months, { w, h, size, measure, marks }) : null), [row, months, w, h, size, measure, marks, font]);
   const under = marks?.length ? 20 : 0;
   const notch = Math.max(4, (h - size) / 2 - 5);
   return (
@@ -379,19 +379,16 @@ export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { r
         {d && (
           <>
             <rect className="mo-f-none" x={0} y={0} width={w} height={h} rx={6} />
-            {d.pieces.map((p, i) => {
-              const r = [p.first ? 6 : 2, p.last ? 6 : 2, p.last ? 6 : 2, p.first ? 6 : 2];
-              return (
-                <g key={i}>
-                  <Shape tone={p.tone} x0={p.x0} x1={p.x1} top={0} bottom={h} r={r} />
-                  {p.t && (
-                    <text className={`mo-t${size} mo-w700 mo-i-${p.tone}`} x={p.x0 + 9} y={h / 2 + size * 0.36}>
-                      {p.t}
-                    </text>
-                  )}
-                </g>
-              );
-            })}
+            {d.pieces.map((p, i) => (
+              <g key={i}>
+                <Shape tone={p.tone} x0={p.x0} x1={p.x1} top={h - p.y1} bottom={h - p.y0} r={p.r} />
+                {p.t && (
+                  <text className={`mo-t${size} mo-w700 mo-i-${p.tone}`} x={p.x0 + 9} y={h - (p.y0 + p.y1) / 2 + size * 0.36}>
+                    {p.t}
+                  </text>
+                )}
+              </g>
+            ))}
             {d.marks.map((m) => (
               <g key={m.text}>
                 <rect className="mo-f-ink" x={m.x - 1} y={h - notch} width={2} height={notch + 9} />

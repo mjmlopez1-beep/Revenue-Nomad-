@@ -1019,10 +1019,16 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await row.click();
         await t.p.waitForSelector(".mo-who");
         t.check("a client opens at the top", (await t.p.evaluate(() => scrollY)) < 2);
+        /** Where the browser's history stands: how many entries, and whose the last one is. */
+        const at = () => t.p.evaluate(() => [history.length, history.state?.tpSheet ?? "", history.state?.tpd ?? ""]);
+        const client = await at();
         await t.tap("Something changed");
         await t.p.waitForSelector(".mo-sheet");
+        // A sheet takes its place on the history a moment after it shows; nobody's finger is that fast.
+        await t.until((was: string) => (history.state?.tpSheet ?? "") !== was, client[1]);
+        const sheet = await at();
         await t.p.goBack();
-        t.check("Back closes the sheet first", (await t.gone(".mo-sheet")) && !!(await t.p.locator(".mo-who").count()));
+        t.check("Back closes the sheet first", (await t.gone(".mo-sheet")) && !!(await t.p.locator(".mo-who").count()), { client, sheet, now: await at() });
         await t.p.goBack();
         t.check("...then the client, and Money is where it was", (await t.title(t.twin.page.head.title)) && Math.abs((await t.p.evaluate(() => scrollY)) - y) < 3, [y, await t.p.evaluate(() => scrollY)]);
         // A client's row in the 12 months, and back through both.

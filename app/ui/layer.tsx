@@ -128,7 +128,7 @@ if (typeof window !== "undefined") {
     true,
   );
 }
-/** Tests: the overlays with an entry on the history, bottom first. */
+/** The overlays with an entry on the history, bottom first: a mark that is not among them is of one that just closed. */
 export const backEntryIds = () => backEntries.filter((x) => x.pushed).map((x) => x.id);
 
 /**
