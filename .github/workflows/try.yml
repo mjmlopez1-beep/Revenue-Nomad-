@@ -74,6 +74,7 @@ jobs:
           for r in 1 2 3; do
             echo "ROUND $r"
             CI_OUT="$RUNNER_TEMP/ci-out/$r" bash scripts/test-ci.sh || rc=1
+            for f in "$RUNNER_TEMP/ci-out/$r/logs/"*.out; do grep -aE "[0-9.]+ ?ms\\b|\\bhold|slowest" "$f" | cut -c1-240 | sed "s#^#MS $r $(basename "$f" .out) | #"; done
           done
           exit $rc
       - name: Upload the logs
