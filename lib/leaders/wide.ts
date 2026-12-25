@@ -37,6 +37,9 @@ export function plainCards<T extends { text: string; heading: boolean }>(cards: 
   });
 }
 
+/** A degree printed after a name with no comma before it ("Marcus Bell Ph.D."). */
+export const withoutDegree = (name: string | undefined): string | undefined => name?.replace(/\s+(?:ph\.?\s?d|m\.?\s?d|j\.?\s?d|ed\.?\s?d|mba|cpa|esq|rn|dvm|dds)\.?$/i, "") || undefined;
+
 /* ---------- titles ---------- */
 
 const JOB_AT_START = String.raw`(?:chief\b|c[a-z]{1,2}o\b|(?:senior |executive )?vice[\s-]president\b|[se]?vp\b|head of\b|president\b|(?:managing )?director\b)`;
@@ -76,16 +79,20 @@ export function titleNamesUs(title: string, company: string | null | undefined):
   const m = /(?:,|\s[–—|·-]|\s(?:of|at)|\s*@)\s+([^,|]{2,60})$/i.exec(title.trim());
   return !!m && !!company && TOP_JOB.test(title.slice(0, m.index)) && !/\bvice[\s-]president\b/i.test(title) && sameWords(m[1], company);
 }
+const JOB_LAST = /\b(?:lead|head|officer|director|manager|chief|president|ceo|coo|cfo|cto|cmo|cro|cpo|counsel|partner|chair)$/i;
 /**
- * The other company a title names is this one's own group, written in letters: at Larkfield Energy Partners, "CEO, ILEP" is
- * the association around LEP. Three letters at least, so two companies never meet by chance on "AI" or "US".
+ * Whether a title is held at another company (lib/titleCompany.ts), with what that rule takes for one and is none: a second
+ * job after a comma ("Founder, CEO & Clinical Lead"), and this company's own group written in letters. At Larkfield Energy
+ * Partners "CEO, ILEP" is the association around LEP: three letters at least, so two companies never meet on "AI" or "US".
  */
-export function ownLetters(title: string, company: string | null | undefined, site: string | null): boolean {
+export function heldElsewhere(title: string, company: string | null | undefined, site: string | null): boolean {
   const o = otherCompanyIn(title, company);
-  if (!o || !/^\p{Lu}{4,8}$/u.test(o)) return false;
+  if (!o) return false;
+  if (JOB_LAST.test(o) && o.split(/\s+/).length <= 5) return false;
+  if (!/^\p{Lu}{4,8}$/u.test(o)) return true;
   const letters = (company ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => /^\p{Lu}/u.test(w)).map((w) => w[0]).join("");
   const host = (site ?? "").replace(/^www\./, "").split(".")[0]?.toUpperCase() ?? "";
-  return [letters, host].some((x) => x.length >= 3 && x.length <= 6 && o.includes(x));
+  return ![letters, host].some((x) => x.length >= 3 && x.length <= 6 && o.includes(x));
 }
 /** "Alderbrook, Co-founder" under a quote: the company comes first, and it is not this one. */
 export function companyFirst(title: string, company: string | null | undefined): boolean {
@@ -190,7 +197,7 @@ export function articleLike(url: string, text: string): boolean {
     return true;
   }
   const last = path.split("/").filter(Boolean).pop() ?? "";
-  return /\/(?:19|20)\d{2}\/\d{1,2}(?:\/|$)/.test(path) || last.split("-").length >= 6 || text.trim().split(/\s+/).length > 9;
+  return /\/(?:19|20)\d{2}\/\d{1,2}(?:\/|$)/.test(path) || last.split("-").length >= 6 || (sort !== "about" && text.trim().split(/\s+/).length > 9);
 }
 /** The page that says where a company is, when no other did: "Contact", "Contact us", "Our offices", "Impressum". */
 export function contactLink(url: URL, text: string): boolean {

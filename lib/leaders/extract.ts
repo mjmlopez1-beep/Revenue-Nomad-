@@ -20,7 +20,7 @@ import { sectionOf, type Section } from "./outside";
 import { namesOtherCompany } from "../titleCompany";
 import { tidyTitle } from "../titleTidy";
 import { readPage } from "../facts/html";
-import { BARE_RANK, companyFirst, creatorHere, jobsHere, longQuote, OUTSIDER, ownLetters, partCards, plainCards, startHere, titleNamesUs } from "./wide";
+import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, OUTSIDER, partCards, plainCards, startHere, titleNamesUs, withoutDegree } from "./wide";
 
 /**
  * One function's leader read on a page. `date`: the press release's day ("2024-11-05") or month, to
@@ -537,7 +537,9 @@ export function extractLeaders(html: string, url: string, release = false, names
     ...(people ? cardLeaders(html, url, names, stats, company, wide) : wide ? partLeaders(html, url, names, company) : []),
     ...(pressPage(url, release) ? pressLeaders(html, url, release, names) : []),
   ];
-  return got.filter((c) => !c.title || (oneTitle(c.title) && (!namesOtherCompany(c.title, company) || (wide && ownLetters(c.title, company, siteOf(url))))));
+  const elsewhere = (title: string) => (wide ? heldElsewhere(title, company, siteOf(url)) : namesOtherCompany(title, company));
+  const theirs = got.filter((c) => !c.title || (oneTitle(c.title) && !elsewhere(c.title)));
+  return wide ? theirs.map((c) => (c.name ? { ...c, name: withoutDegree(c.name) } : c)) : theirs;
 }
 
 /**

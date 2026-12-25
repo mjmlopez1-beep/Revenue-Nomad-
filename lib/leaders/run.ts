@@ -37,7 +37,7 @@ import { pageSort, peoplePage } from "./real";
 import { articleLike, contactLink, onePersonsPage } from "./wide";
 import { siteFactsOn } from "../facts/types";
 import { readPage } from "../facts/html";
-import { botWall, heavyPage } from "../facts/guard";
+import { botWall, heavyPage, plainMarkup } from "../facts/guard";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
 import type { FactPage } from "../facts/place";
 import { DAILY_BATCH, LEADERS_MAX_BYTES, leadersEnabled, leadersProgress, NEXT_BATCH, type LeaderFn, type LeadersOutcome, type LeadersRunSummary, type LeadersTarget } from "./types";
@@ -136,6 +136,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const wide = siteFactsOn();
   // A page built to hold the reader is not read at all.
   if (wide && heavyPage(home.html)) return { ...res, status: "skipped", why: "page too heavy" };
+  if (wide) home = { ...home, html: plainMarkup(home.html) };
   // A parked domain, a bot wall or a login page holds no leaders (lib/about/extract.ts pageJunk). An ordinary page that only
   // carries a bot check's script is no wall.
   const junk = pageJunk(home.html);
@@ -234,7 +235,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
       queue.sort((a, b) => priority(b, st) - priority(a, st));
       if (priority(queue[0], st) < MIN_PRIORITY) break;
       const it = queue.shift()!;
-      const page = await fetchPageAt(it.url, pageOpts);
+      let page = await fetchPageAt(it.url, pageOpts);
       if (!page.ok && page.reason === "robots.txt disallows") {
         // Nothing was requested: it costs no page.
         res.robots++;
@@ -251,7 +252,10 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
       if (!page.ok) continue;
       // A page that redirected off the company's own site is not read.
       if (!sameSite(new URL(page.url))) continue;
-      if (wide && heavyPage(page.html)) continue;
+      if (wide) {
+        if (heavyPage(page.html)) continue;
+        page = { ...page, html: plainMarkup(page.html) };
+      }
       res.pages++;
       const about = readFactsOf(page.html, page.url, it.kind);
       if (wide) Object.assign(st, { placed: placed(), factPages: (st.factPages ?? 0) + (about === "about" ? 1 : 0) });
