@@ -506,12 +506,14 @@ export function aftersIn(f: FileText): FoundAfter[] {
       const cell = cellAt(f, at);
       // A heading ("The work, month by month"), a row about what might happen, and what is only there to be asked for: offered.
       const plainly = (!cell || AFTER_NAME.test(named(f, at))) && !IF_WANTED.test(s) && (cell !== null || !/^(?:\W|\d)*(?:the|our|your|my)?\s*(?:plan|timeline|schedule|calendar)\b/i.test(s));
+      // Under "If plans change", on a page whose table came apart: what is done then is not what happens after.
+      const maybe = f.ifs.some((x) => at >= x.at && at < x.end);
       const next = then === "monthly" && NEXT.test(s);
       const long = then === "renews" ? spansIn(s).filter((x) => monthsOf(x) && !/^(?:'s?|s')?\s*(?:prior |advance |written )*notice/i.test(s.slice(x.end)) && /\b(?:renew\w*|successive|additional|further|for|each)\b[^.;]{0,50}$/i.test(s.slice(0, x.at))).map((x) => monthsOf(x)!) : [];
       // "Renews each year": twelve months at a time.
       const often = then === "renews" ? s.match(/\brenew\w*\b[^.;]{0,30}?\b(?:(?:each|every)\s+(year|quarter)|(annual|year|quarter)ly)\b/i) : null;
       const months = often && !long.length ? (/quarter/i.test(often[1] ?? often[2]) ? 3 : 12) : long.length && !/\b(?:like|same|equal|identical) (?:periods?|terms?|length)\b/i.test(s) ? long[long.length - 1] : undefined;
-      out.push({ ...spot(f, at, end, plainly && !ofOnePart(f, at)), then, ...(months ? { months } : {}), ...(agree ? { agree: true as const } : {}), ...(/^no\s+minimum$/i.test(m[0]) ? { least: true as const } : {}), ...(next ? { next: true as const } : {}) });
+      out.push({ ...spot(f, at, end, plainly && !maybe && !ofOnePart(f, at)), then, ...(months ? { months } : {}), ...(agree ? { agree: true as const } : {}), ...(/^no\s+minimum$/i.test(m[0]) ? { least: true as const } : {}), ...(next ? { next: true as const } : {}) });
     }
   }
   return out.sort((a, b) => a.at - b.at);

@@ -170,7 +170,7 @@ export async function readSow(token: string | null, file: SowFile, o: { agree?: 
       const two = claims && build({ f, own, today, claims, fileName: file.name });
       if (two?.ok) built = two;
       // What this reading took, in numbers, for Health's cost line (admin): nothing of the file, the client or the member.
-      if (got && claims && built.ok) run = { letters: f.text.length, secs: got.secs, stated: built.draft.rows.length, asked: asksLeft(built.draft as SowDraft), refused: refusedOf(got.reading, claims) };
+      if (got && claims && built.ok) run = { letters: f.text.length, secs: got.secs, stated: built.draft.rows.length, asked: asksLeft({ ...built.draft, at: new Date(nowMs).toISOString() }), refused: refusedOf(got.reading, claims) };
     } else if (sowState(await loadState(), me.id, nowMs).left === 0) note = USED_UP(SOW_READS_MAX, sowState(s, me.id, nowMs).resets);
   }
   const { draft: d } = built as Extract<Built, { ok: true }>;

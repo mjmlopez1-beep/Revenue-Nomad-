@@ -34,6 +34,8 @@ const DAY = 86_400_000;
 const NOW = Date.parse("2026-12-24T15:00:00Z");
 const TODAY = "2026-12-24";
 const iso = (ms: number) => new Date(ms).toISOString();
+/** Read a little better from a text file than from Word, looked at by hand: the shape and the part. */
+const RIGHT_IN_TEXT = new Set(["live4 start", "live4 until", "doc6 name"]);
 
 const people = [
   { id: "mem_vera", name: "Vera Tran", email: "vera@tranadvisory.example" },
@@ -246,6 +248,33 @@ async function main() {
     check("the same on one line: the next label is no part of the name", one.name === "Norwood Dental", one.name);
     const odd = await readAs(["Client: Norwood Dental Zebra: 14", fee]);
     check("  and where Merlin doesn't know the word before the colon, the name is asked", odd.name === null && odd.asks[0].k === "name" && odd.asks[0].choices[0]?.label === "Norwood Dental", [odd.name, odd.asks[0]]);
+    // A line that ends early was ended by its writer: what stands under it is not the rest of it.
+    const near = async (text: string[], ways = ["txt", "md", "docx", "pdf"]) => Promise.all(ways.map(async (w) => { const b = build({ f: fileText(await readLines(`sow.${w}`, w === "docx" ? wordOf([text.join("\n")]) : w === "pdf" ? await pdfOf([text.join("\n")]) : Buffer.from(text.join("\n")))), own, today: TODAY }); if (!b.ok) throw new Error(`refused: ${text[0]}`); return { ...b.draft, row: (k: string) => b.draft.rows.find((r) => r.k === k)?.value, ask: (k: string) => b.draft.asks.find((a) => a.k === k) }; }));
+    const under = await near(["Statement of Work", "For: Pinecrest Labs", "Term of work: twelve weeks, February 1 to April 23, 2027", "Fee: $36,000, a third on signing, a third at week six, a third at the end", "If Pinecrest Labs wants Vera Tran to stay on after April 23, the rate is $6,000 a month."]);
+    check("the fee, over a line about what it would be later: never the later one", under.every((d) => d.row("amount") === "$36,000 once" || (!d.row("amount") && d.ask("amount"))) && under.slice(0, 3).every((d) => d.row("amount")), under.map((d) => d.row("amount")));
+    const open = await near(["Statement of Work prepared for Norwood Dental", "The retainer is $7,000 a month from January 4, 2027."]);
+    check("a name at the end of its line is never read on into the next one", open.every((d) => d.name === "Norwood Dental" || (d.name === null && d.ask("name")!.choices[0]?.label === "Norwood Dental")), open.map((d) => [d.name, d.ask("name")?.choices]));
+    const long = await near(["This Statement of Work is entered into by and between Norwood Dental", "Partners of Colorado, LLC and Vera Tran on December 1, 2026, and it covers", "the sales work described below for the whole of the coming year, which is", "to be done from Denver. The Client pays Vera Tran a monthly fee of $7,000.", "The work starts on January 4, 2027. Either party may end it with 30 days' written notice."]);
+    check("a name the edge of the page cut in two is whole, or asked", long.every((d) => d.name === null ? !!d.ask("name") : d.name.startsWith("Norwood Dental Partners")), long.map((d) => [d.name, d.ask("name")?.choices]));
+    check("  and the pay and the days of a file cut to a width are read as ever", long.every((d) => d.row("amount") === "$7,000 a month" && d.row("start") === "January 4, 2027" && d.row("notice") === "30 days"), long.map((d) => [d.row("amount"), d.row("start"), d.row("notice")]));
+    // Nobody can tell whether the first line goes on: the file is read both ways, and what the two don't both say is asked.
+    const both = fileText(await readLines("sow.txt", Buffer.from(["Client: Birchwell Software", "The work is done from January 11 to March 31, 2027 for a price of $30,000", "Vera Tran is paid $4,000 a month after that, should there be more to do"].join("\n"))));
+    const split = build({ f: both, own, today: TODAY });
+    check("a line that may or may not go on is read both ways", !!both.other && both.other.raw.length === both.raw.length && both.other.blocks.length > both.blocks.length && split.ok && !split.draft.rows.some((r) => r.k === "amount" && r.value === "$4,000 a month"), split);
+    // Every short one again as a text file, its lines right under each other: a value is the same, or it is asked.
+    const apartSaid: string[] = [];
+    let same = 0;
+    for (const x of SHAPES) {
+      const [a, b] = [await readLines("sow.docx", wordOf(x.text)), await readLines("sow.txt", Buffer.from(x.text.map((t) => t.replace(/^#+ /, "").replace(/^\| /, "")).join("\n")))].map((d) => build({ f: fileText(d), own, today: TODAY, fileName: x.file }));
+      if (!a.ok || !b.ok) continue;
+      const had = new Map([["name", a.draft.name], ...a.draft.rows.map((r) => [r.k, r.value] as [string, string])]);
+      for (const [k, v] of [["name", b.draft.name], ...b.draft.rows.map((r) => [r.k, r.value])] as [string, string | null][]) {
+        if (v === null) continue;
+        same++;
+        if (had.get(k) !== v && !RIGHT_IN_TEXT.has(`${x.id} ${k}`)) apartSaid.push(`${x.id} ${k}: ${had.get(k) ?? "asked"} in Word, ${v} in a text file`);
+      }
+    }
+    check(`every value read from a text file is the one read from Word, or it is asked (${same} looked at)`, !apartSaid.length, apartSaid);
   }
 
   console.log("   can they leave early: \"No\" only where the SOW says no");
@@ -396,7 +425,26 @@ async function main() {
     const paid = term(D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "$120,000 a year" }, notice: { value: "2 weeks" }, signed: { pick: 1 } }));
     check("\"$120,000 a year\" is $10,000 a month, and \"2 weeks\" is 14 days", paid?.cents === 1_000_000 && paid.notice === 14 && paid.unsigned === true, paid);
     const wrong = D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "a lot" } });
-    check("what is no amount is asked again, with an example", !wrong.ok && wrong.say === W.MISSING.money, wrong);
+    check("what is no amount is asked again, with an example", !wrong.ok && wrong.say === "Type what Norwood Dental pays you, like $8,500.", wrong);
+    const byHour = [D.nextAsk(none, { kind: { pick: 1 } }), D.nextAsk(none, { kind: { pick: 1 }, amount: { value: "$200" } }), D.nextAsk(none, { kind: { pick: 2 } })];
+    check("by the hour: how much an hour, then the hours of a month; for a project, how much for the project", byHour[0]?.q === W.Q.hourly("Norwood Dental") && byHour[1]?.k === "hours" && byHour[2]?.q === W.Q.project("Norwood Dental") && byHour[2]?.field === W.FIELD.project, byHour);
+    const day = D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "$2,000 a day" } });
+    check("an amount for a day is no month's pay, and Merlin says what to type", !day.ok && /what Norwood Dental pays a month/.test(day.say), day);
+    const once = D.finishDraft(none, { kind: { pick: 2 }, amount: { value: "one-time $15,000" }, until: { value: "June 1" }, signed: { pick: 0 } });
+    check("\"one-time $15,000\" is what a project pays", once.ok && once.term.cents === 1_500_000 && once.term.kind === "project", once);
+    const when = await readAs(["Client: Norwood Dental", "The Client pays the Consultant $5,000 a month, month to month."]);
+    const first = D.finishDraft(when, { start: { value: "October 1" }, notice: { value: "none" }, signed: { pick: 0 } });
+    check("\"October 1\", typed on December 24, is this year's, and \"none\" is no notice", first.ok && first.term.start === "2026-10-01" && first.term.notice === 0, first);
+    const nobody = await readAs(["Statement of Work", "The Client pays the Consultant $5,000 a month from January 4, 2027, month to month."]);
+    const site = D.finishDraft(nobody, { name: { value: "norwood-dental.co.uk" }, notice: { value: "30" }, signed: { pick: 0 } });
+    check("a website typed for the client stays a website, for Money to put a name to", nobody.name === null && site.ok && site.name === "norwood-dental.co.uk", site);
+    const endless = D.finishDraft(nobody, { name: { value: "Norwood ".repeat(40) } });
+    check("a name longer than a name can be is asked again", !endless.ok && endless.say.length < 80, endless);
+    const slowly = process.cpuUsage();
+    D.finishDraft(nobody, { name: { value: `${"a.".repeat(200_000)}!` } });
+    D.finishDraft(when, { start: { value: "1 ".repeat(200_000) } });
+    const spent = process.cpuUsage(slowly);
+    check("400,000 letters typed into a question take no time", spent.user + spent.system < 400_000, spent);
     const two = (await readAs(shape("pilot").text)).asks.find((a) => a.k === "amount")!;
     check("under two prices the field is for another one, and starts empty", two.choices.length === 2 && two.field === W.FIELD.other && W.FIELD.other === "Or another amount" && two.guess === undefined, two);
     const rises = await readAs(shape("raise1").text);
@@ -468,6 +516,13 @@ async function main() {
     const r = await route.POST(new NextRequest("https://post.example.com/api/money/sow", { method: "POST", body: form, headers: { ...(token ? { cookie: `rn_table=${token}` } : {}), ...(soft ? { "x-rn-answer": "soft" } : {}) } }));
     return { status: r.status, body: (await r.json()) as Record<string, any>, kept: r.headers.get("cache-control") }; // eslint-disable-line @typescript-eslint/no-explicit-any
   };
+  /** An admin who looks as a member: a file is refused before anything is read of it. */
+  const asMember = async (token: string) => {
+    const form = new FormData();
+    form.set("file", new File([new Uint8Array((await fileOf("retainer")).buf)], "SOW.pdf"));
+    const r = await route.POST(new NextRequest("https://post.example.com/api/money/sow", { method: "POST", body: form, headers: { cookie: `rn_table=${token}; rn_as_member=1`, "x-rn-answer": "soft" } }));
+    return { status: r.status, body: (await r.json()) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  };
   const get = async (token: string | null) => {
     const r = await route.GET(new NextRequest("https://post.example.com/api/money/sow", { headers: token ? { cookie: `rn_table=${token}` } : {} }));
     return { status: r.status, body: (await r.json()) as Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -488,6 +543,11 @@ async function main() {
     check("signed out: sign in first", (await post(null, await fileOf("retainer"), {}, false)).status === 401 && (await get(null)).status === 401 && (await post("tok-nobody", await fileOf("retainer"), {}, false)).status === 401);
     const page = await get(tok("mem_vera"));
     check("the page knows: not agreed yet, how many are left, nothing waiting", page.status === 200 && page.body.agreed === false && page.body.left === SOW_READS_MAX && page.body.of === SOW_READS_MAX && page.body.drafts === 0 && page.body.found === null && page.body.agree?.title === W.AGREE.title, page.body);
+
+    process.env.RN_ADMIN_EMAILS = "dana.sowqa@example.com";
+    const looking = [await asMember(tok("mem_dana")), await asMember(tok("mem_vera"))];
+    delete process.env.RN_ADMIN_EMAILS;
+    check("an admin who looks as a member changes nothing, and is told why; for a member the cookie means nothing", looking[0].status === 403 && looking[0].body.ok === false && looking[0].body.say === t.AS_MEMBER_SAY && looking[0].body.error === t.AS_MEMBER_SAY && !(await mine("mem_dana")) && looking[1].body.code === "agree" && !sent.length, looking);
 
     const first = await post(tok("mem_vera"), await fileOf("retainer"), {}, false);
     check("the first file asks once, and says it before anything is sent", first.status === 428 && first.body.code === "agree" && first.body.agree?.yes === W.AGREE.yes && first.kept === "no-store", first);
