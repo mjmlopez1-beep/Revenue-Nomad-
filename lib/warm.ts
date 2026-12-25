@@ -16,7 +16,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
-import { accessesOf, keepParts, loadSeed, loadState, seatKeepCounts, tableInternals, warmTables, warmedRecords } from "./table";
+import { accessesOf, keepParts, loadSeed, loadState, memberById, seatKeepCounts, stateVersion, tableInternals, warmTables, warmedRecords } from "./table";
 import { pathsOn } from "./paths/place";
 import { worldReady } from "./paths/world";
 import { viewsServe } from "./views/web";
@@ -93,10 +93,9 @@ async function run(): Promise<void> {
       said.push(`contacts ${at()}`);
     }
     // Those here last come first: they are the ones most likely waiting.
-    const day = new Date(Date.now() - 86_400_000).toISOString();
-    const lately = Object.entries(s.seen ?? {}).filter(([, v]) => typeof v === "string" && v > day).sort((a, b) => (a[1] < b[1] ? 1 : -1)).slice(0, Math.max(RECENT, RECENT_LISTS()));
+    const lately = seenLately(s.seen).slice(0, Math.max(RECENT, RECENT_LISTS()));
     const last = lately.slice(0, RECENT);
-    for (const [id] of last) {
+    for (const id of last) {
       // A page in line goes first, and works the same thing out for itself.
       if (pagesNow()) break;
       await radar.warmDays(await loadSeed(), await loadState(), id, Date.now());
@@ -104,7 +103,7 @@ async function run(): Promise<void> {
     said.push(`days ${at()}`);
     await quiet();
     // For the plans of those here lately alone: each plan's records are a whole table's worth of memory.
-    const plans = lately.length ? new Set(await accessesOf(lately.map(([id]) => id))) : undefined;
+    const plans = lately.length ? new Set(await accessesOf(lately)) : undefined;
     await warmTables(plans);
     const { blocksOf, codecs } = await import("./viewGzip");
     for (const recs of await warmedRecords(plans)) for (const c of codecs()) await blocksOf(recs, c);
@@ -112,7 +111,7 @@ async function run(): Promise<void> {
     // Companies' lists (lib/list/targets.ts) of those here last, behind any page.
     const [{ targetsPage }, { targetsAsk }] = await Promise.all([import("./targetsPage"), import("@/app/post/ui3/targetsModel")]);
     const now = await loadState();
-    const people = lately.slice(0, RECENT_LISTS()).map(([id]) => tableInternals.memberIndex(seed, now).byId.get(id)).filter((m) => !!m);
+    const people = (await Promise.all(lately.slice(0, RECENT_LISTS()).map(memberById))).filter((m) => !!m);
     const [{ pathsView }, { warmView }] = await Promise.all([import("./paths"), import("./paths/ways")]);
     // Each member's in three pieces, the parts first: a page that comes meanwhile waits for one of them at most.
     const pieces = people.flatMap((m) => [() => pathsView(m.token, Date.now()), () => warmView(m.token, Date.now()), () => targetsPage(m.token, targetsAsk({ tab: "all" }))]);
@@ -134,22 +133,61 @@ async function run(): Promise<void> {
   }
 }
 
+/** The members seen in the last day, the latest first. */
+const seenLately = (seen: Record<string, unknown> | undefined): string[] => {
+  const day = new Date(Date.now() - 86_400_000).toISOString();
+  return Object.entries(seen ?? {})
+    .filter((x): x is [string, string] => typeof x[1] === "string" && x[1] > day)
+    .sort((a, b) => (a[1] < b[1] ? 1 : -1))
+    .map(([id]) => id);
+};
+/** The members' own pages are looked at again this long after the last time, however often a job saves. */
+const RECENT_EVERY_MS = 10 * 60_000;
+/**
+ * The days and warm paths of the members seen last, made again after a change to the table they are read from (Dec 25, 2026: a
+ * job had saved, and the first member back waited 2.7 s for their own). What still stands is found at once. Behind any page; how
+ * many pieces were done.
+ */
+export async function keepRecent(busy: () => boolean = pagesNow): Promise<number> {
+  if (!pathsOn()) return 0;
+  const [s, radar, { freshPasses, passesFresh }, { pathsView }, { warmView }] = await Promise.all([loadState(), import("./radar"), import("./radar/signals"), import("./paths"), import("./paths/ways")]);
+  // With the token that works now: the index holds the first one, which stops working when a member gets a new sign-in link.
+  const people = (await Promise.all(seenLately(s.seen).slice(0, RECENT).map(memberById))).filter((m) => !!m);
+  if (!people.length) return 0;
+  // What is read from Crystal Ball's passes of before the change is shown and never kept (passesFresh): this state's own come first.
+  const passes = async () => {
+    const [seed, s] = [await loadSeed(), await loadState()];
+    await radar.warmDays(seed, s, null, Date.now());
+    if (!passesFresh(s)) await freshPasses(seed, s, Date.now());
+  };
+  const own = people.flatMap((m) => [async () => radar.warmDays(await loadSeed(), await loadState(), m.id, Date.now()), () => pathsView(m.token, Date.now()), () => warmView(m.token, Date.now())]);
+  return behindPages([passes, ...own], busy, 300, RECENT_EVERY_MS / 2);
+}
+
 /** How often keepWarm looks: well inside the minute between a part's refresh and its end (SHARED_REFRESH_MS, SHARED_KEEP_MS). */
 export const KEEP_TICK_MS = 20_000;
 /**
  * What everyone's pages share, kept ready after the start while nobody is here (Dec 24, 2026: the first member back after a quiet
- * spell waited for it all to be built from nothing): the shared tables, and Crystal Ball's passes at each turn of the hour. Behind
- * any page. RN_KEEP_WARM=off: left to the next member who asks.
+ * spell waited for it all to be built from nothing): the shared tables, the own pages of
+ * the members seen last, and Crystal Ball's passes at each turn of the hour. Behind any page. RN_KEEP_WARM=off: left to the next member who asks.
  */
 async function keepWarm(): Promise<void> {
   if (process.env.RN_KEEP_WARM === "off") return;
   const radar = await import("./radar");
   let hour = Math.floor(Date.now() / 3_600_000);
+  let made = -1;
+  let madeAt = 0;
   for (;;) {
     await sleep(KEEP_TICK_MS, undefined, { ref: false });
     try {
       await quiet();
       await keepParts();
+      const v = stateVersion();
+      if (v !== made && Date.now() - madeAt >= RECENT_EVERY_MS) {
+        madeAt = Date.now();
+        await keepRecent();
+        made = v;
+      }
       const now = Math.floor(Date.now() / 3_600_000);
       if (now === hour) continue;
       await quiet();

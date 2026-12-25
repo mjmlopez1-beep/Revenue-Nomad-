@@ -378,7 +378,13 @@ console.log("\nThe job: daily for followed firms, every 30 days for the rest, of
 eq("due: a followed firm after a day, another after 30", [types.firmDue({ lastRead: { at: iso(NOW - 2 * 86_400_000) } }, true, NOW), types.firmDue({ lastRead: { at: iso(NOW - 2 * 86_400_000) } }, false, NOW), types.firmDue({ lastRead: { at: iso(NOW - 31 * 86_400_000) } }, false, NOW), types.firmDue({}, false, NOW)], [true, false, true, true]);
 check("a scheduled job like the others", (schedule.JOBS as readonly string[]).includes("investors"));
 check("  off by default: the due check does nothing", (await run.maybeInvestors(NOW)) === false);
+const said: string[] = [];
+const log = console.log;
+console.log = (...a: unknown[]) => void said.push(a.join(" "));
 const runRes = await run.runInvestors({ nowMs: NOW + 2 * 86_400_000, delayMs: 0, read: fake({ "https://northfieldcap.com/": `<a href="/portfolio">Portfolio</a>`, "https://northfieldcap.com/portfolio": PORTFOLIO_2, "https://brambleton-partners.com/": "<p>No portfolio here</p>" }) });
+const none = await run.runInvestors({ nowMs: NOW + 2 * 86_400_000, delayMs: 0, read: fake({}) });
+console.log = log;
+eq("each run says one line when it ends, a run with nothing due too: counts and seconds, never a name", said.filter((l) => /investor/i.test(l)).map((l) => l.replace(/\d+ s$/, "N s")), [`investors: 2 firms due, 1 read, 1 failed, ${runRes.found} companies added, N s`, `investors: ${none.firms} firms due, 0 read, ${none.failed} failed, 0 companies added, N s`]);
 eq("a run reads each due firm, followed first, and counts", [runRes.firms, runRes.read, runRes.failed], [2, 1, 1]);
 check("  and notes the run", !!(await t.loadState()).investors?.last);
 
