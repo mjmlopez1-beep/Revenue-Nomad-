@@ -421,8 +421,48 @@ export function readingOrder<T extends Box>(bs: T[]): T[] {
   return out;
 }
 
-/** One page's pieces as blocks, in reading order. */
-export function pageOrder(segs: Seg[]): Block[] {
-  const { made, rest } = grids(segs);
-  return readingOrder(withLabels([...blocksOf(rest), ...made]));
+/** A heading is as wide as the text it stands over: "Six months, in order" over a line across both columns belongs under both. */
+function headWide(bs: Block[]): (Box & { b: Block })[] {
+  return bs.map((b) => {
+    const [first, last] = [b.segs[0], b.segs.at(-1)!];
+    const out = { x: b.x, r: b.r, top: b.top, bot: b.bot, b };
+    if (b.segs.length > 3 || !(b.segs.length === 1 || b.segs.every((s) => looks(s) === looks(first)))) return out;
+    let under: Block | null = null;
+    for (const q of bs) if (q !== b && q.top <= b.bot + 1 && q.x < b.r - 1 && b.x < q.r - 1 && (!under || q.top > under.top)) under = q;
+    const s = under?.segs[0];
+    if (under && s && b.bot - under.top <= last.size * 2.4 && Math.abs(under.x - b.x) <= last.size * 1.5 && (last.size > s.size * 1.08 || (last.bold && !s.bold))) out.r = Math.max(out.r, under.r);
+    return out;
+  });
+}
+
+/** Whether what stands on a colored area is read by itself: other text stands beside it, and they are not the cells of one table. */
+function readsAlone(on: Seg[], off: Seg[]): boolean {
+  const rows = rowsOf(on);
+  if (rows.length < 2 || on.reduce((n, s) => n + words(s.text).length, 0) < 6) return false;
+  const [top, bot, x, r] = [Math.max(...on.map((s) => s.y + s.size)), Math.min(...on.map((s) => s.y)), Math.min(...on.map((s) => s.x)), Math.max(...on.map((s) => s.r))];
+  const near = off.filter((s) => s.y < top && s.y + s.size > bot && (s.r <= x + 2 || s.x >= r - 2));
+  if (rowsOf(near).length < 2) return false;
+  // Lines that share their baselines with what is beside them are rows of a table or a row of like cards (grids).
+  const shared = rows.filter((q) => near.some((s) => Math.abs(s.y - q[0].y) <= 1.6 && like(s.size, q[0].size, 1.15))).length;
+  return shared < rows.length * 0.6;
+}
+
+/** One page's pieces as blocks, in reading order. `panels` are the colored areas on it, the lowest first: two side by side are two columns. */
+export function pageOrder(segs: Seg[], panels: Box[] = []): Block[] {
+  const holds = (p: Box, s: Seg) => s.x >= p.x - 2 && s.r <= p.r + 2 && s.y >= p.bot - 1 && s.y + s.size * 0.7 <= p.top + 1;
+  const inside = (a: Box, b: Box) => a.x >= b.x - 1 && a.r <= b.r + 1 && a.top <= b.top + 1 && a.bot >= b.bot - 1;
+  const free = new Set(segs);
+  const units: (Box & { blocks: Block[] })[] = [];
+  // The largest first; what is drawn on it goes with it.
+  for (const p of [...panels].sort((a, b) => (b.r - b.x) * (b.top - b.bot) - (a.r - a.x) * (a.top - a.bot))) {
+    const on = [...free].filter((s) => holds(p, s));
+    if (!on.length || on.length === segs.length) continue;
+    if (!readsAlone(on, segs.filter((s) => !on.includes(s)))) continue;
+    on.forEach((s) => free.delete(s));
+    units.push({ x: p.x, r: p.r, top: p.top, bot: p.bot, blocks: pageOrder(on, panels.filter((q) => q !== p && inside(q, p))) });
+  }
+  const { made, rest } = grids(units.length ? segs.filter((s) => free.has(s)) : segs);
+  const own = headWide(withLabels([...blocksOf(rest), ...made]));
+  if (!units.length) return readingOrder(own).map((o) => o.b);
+  return readingOrder<Box & { blocks: Block[] }>([...units, ...own.map((o) => ({ x: o.x, r: o.r, top: o.top, bot: o.bot, blocks: [o.b] }))]).flatMap((u) => u.blocks);
 }
