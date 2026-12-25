@@ -11,6 +11,7 @@
  * neutral look (PLAIN_LOOK) wherever nothing can be trusted.
  */
 import { registrable } from "../../about/fetch";
+import { isDirectoryHost, isParkingHost } from "../../websites/verify";
 import { another, apart, chroma, con, hueGap, lum, sameHue, strong, WHITE } from "./color";
 import { FACE, faceOf, lettersOf, type FaceKey } from "./fonts";
 import { MANY, askWords, colorAsk, cornersOf, dress, nameFromDomain, PLAIN_LOOK } from "./look";
@@ -243,6 +244,8 @@ export function judge(f: Facts, at: string): BrandRead {
   if (f.trouble === "parked") return plainRead(`${f.domain} is a parked address, not a company's website.`, [site]);
   // Rule 3: the address opens another company.
   const moved = f.opened && f.opened !== registrable(f.domain) && !sameCompany(registrable(f.domain), f.opened, p);
+  if (moved && isParkingHost(f.opened!)) return { ...plainRead(`${f.domain} is a parked address, not a company's website.`, [site]), name: null };
+  if (moved && isDirectoryHost(f.opened!)) return { ...plainRead(`${f.domain} opens a page on ${f.opened}, not a website of its own.`, [site]), name: null };
   if (moved) {
     // The name on that page is the other company's too.
     return { ...plainRead(`${f.domain} opens ${f.opened}.`, [{ what: "company", say: `Is ${f.opened} the company's website now?`, choices: [{ label: `Use ${f.opened}`, pick: { site: f.opened! } }] }]), name: null };
@@ -305,7 +308,7 @@ export function judge(f: Facts, at: string): BrandRead {
   const nothing = !sure.color && !sure.logo;
   const why = !ask.length ? null : f.trouble === "blocked" ? `${f.domain} does not let Merlin read it.` : f.trouble === "away" ? `${f.domain} is down for maintenance.` : f.trouble === "heavy" ? `${f.domain} is too heavy for Merlin to read.` : f.trouble === "empty" || nothing ? `${f.domain} shows too little of the brand to be sure.` : null;
   return {
-    v: 1, domain: f.domain, name, source: sure.color || logo ? "site" : "plain", logo, logos, colors, ...(main ? { main } : {}), ...(second ? { second: second.hex } : {}),
+    v: 1, domain: f.domain, name, says: { page: p?.says ?? [], ...((best?.l ?? kept[0]?.l)?.words ? { logo: (best?.l ?? kept[0]?.l)!.words } : {}) }, source: sure.color || logo ? "site" : "plain", logo, logos, colors, ...(main ? { main } : {}), ...(second ? { second: second.hex } : {}),
     look, sure, trust: { logo: round(trustLogo), color: round(trustColor), second: second ? (second.inLogo || second.inIcon ? 0.9 : 0.6) : 0, letters: letters.trust, corners: radius === null ? 0.3 : 0.85 },
     ...(ask.length ? { ask } : {}), ...(why ? { why } : {}), at,
   };
@@ -318,5 +321,6 @@ const ENDED = /\b(is|are) (now|part of|joining)\b|\b(joins|joined|acquired|acqui
 export function sameCompany(asked: string, opened: string, p: PageRead | null): boolean {
   const [a, b] = [asked, opened].map((d) => plain(d.split(".")[0]));
   if (a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b))) return true;
-  return !!p?.name && !ENDED.test(p.name) && carries(p.name, [a]);
+  // A buyer's page about the company it bought carries that name too: the address it stands at has to agree with it as well.
+  return !!p?.name && !ENDED.test(p.name) && carries(p.name, [a]) && carries(p.name, [b]);
 }

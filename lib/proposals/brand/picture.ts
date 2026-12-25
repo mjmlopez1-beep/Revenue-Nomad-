@@ -284,6 +284,14 @@ const rawOf = async (sharp: SharpFn, b: Buffer, w: number, h: number): Promise<P
   return { px: r.data, w: r.info.width, h: r.info.height };
 };
 
+/** A picture under PNG_KEEP: fewer shades first, then smaller, step by step. */
+async function small(sharp: SharpFn, png: Buffer): Promise<Buffer> {
+  if (png.length <= PNG_KEEP) return png;
+  let out = await sharp(png).png({ palette: true, quality: 90 }).toBuffer();
+  for (let k = 2; out.length > PNG_KEEP && k <= 8; k *= 2) out = await sharp(png).resize(Math.round(KEEP_W / k), Math.round(KEEP_H / k), { fit: "inside", withoutEnlargement: true }).png({ palette: true, quality: 85 }).toBuffer();
+  return out;
+}
+
 /** An SVG (as it came, or cleaned) as a logo: cleaned, cut to its edges, measured. */
 export async function drawSvg(input: string | CleanSvg): Promise<(Drawn & { text: boolean }) | null> {
   const c = typeof input === "string" ? cleaned(input) : input;
@@ -303,7 +311,7 @@ export async function drawSvg(input: string | CleanSvg): Promise<(Drawn & { text
     let src = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
     if (svg.length > SVG_KEEP) {
       const f = Math.min(KEEP_W / m.w, KEEP_H / m.h);
-      const png = await sharp(Buffer.from(reframe(c.svg, cut, Math.max(1, Math.round(m.w * f)), Math.max(1, Math.round(m.h * f)))), { limitInputPixels: PIXELS_MOST }).png({ compressionLevel: 9 }).toBuffer();
+      const png = await sharp(Buffer.from(reframe(c.svg, cut, Math.max(1, Math.round(m.w * f)), Math.max(1, Math.round(m.h * f)))), { limitInputPixels: PIXELS_MOST }).png({ compressionLevel: 9 }).toBuffer().then((b) => small(sharp, b));
       src = `data:image/png;base64,${png.toString("base64")}`;
     }
     return { src, w: Math.round(m.w), h: Math.round(m.h), colors: m.colors, ...(m.inner ? { inner: m.inner } : {}), ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}), text: c.text };
@@ -321,9 +329,7 @@ export async function drawRaster(bytes: Uint8Array): Promise<Drawn | null> {
     if (!m) return null;
     let img = sharp(p.px, { raw: { width: p.w, height: p.h, channels: 4 } }).extract({ left: m.x, top: m.y, width: m.w, height: m.h });
     if (m.w > KEEP_W || m.h > KEEP_H) img = sharp(await img.png().toBuffer()).resize(KEEP_W, KEEP_H, { fit: "inside" });
-    let out = await img.png({ compressionLevel: 9 }).toBuffer();
-    if (out.length > PNG_KEEP) out = await sharp(out).png({ palette: true, quality: 90 }).toBuffer();
-    if (out.length > PNG_KEEP) out = await sharp(out).resize(KEEP_W / 2, KEEP_H / 2, { fit: "inside" }).png({ palette: true, quality: 85 }).toBuffer();
+    const out = await small(sharp, await img.png({ compressionLevel: 9 }).toBuffer());
     return { src: `data:image/png;base64,${out.toString("base64")}`, w: m.w, h: m.h, colors: m.colors, ...(m.inner ? { inner: m.inner } : {}), ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}) };
   } catch {
     return null;

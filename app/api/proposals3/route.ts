@@ -117,7 +117,7 @@ export const POST = guarded(async (req: NextRequest) => {
       if (limited(`p3-ai:${me.id}`, 60, 60 * 60_000)) return err("That's a lot of changes at once. Give it a few minutes.", 429);
       return answer(() => ask3(token, id, { block: b.block, instruction: b.instruction, rev: b.rev, agree: b.agree }, o));
     case "publish":
-      return answer(() => publish3(token, id, { linkDays: b.linkDays, rev: b.rev, who: { ip: clientIp(req), ua: (req.headers.get("user-agent") ?? "").slice(0, 300) } }, o));
+      return answer(() => publish3(token, id, { linkDays: b.linkDays, rev: b.rev, look: b.look, who: { ip: clientIp(req), ua: (req.headers.get("user-agent") ?? "").slice(0, 300) } }, o));
     case "mark":
       return answer(() => mark3(token, id, { state: b.state, note: b.note }, o));
     case "amend":

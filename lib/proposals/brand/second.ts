@@ -44,7 +44,7 @@ export function pageOfBranding(raw: unknown, url: string, domain: string): PageR
     const icon = kind === "icon" || /favicon|touch-?icon/i.test(whole) || (NOT_LOGO.test(less(file.replace(/logo[-_ ]?icon|icon[-_ ]?logo/gi, ""))) && !home && !(/logo/i.test(file) && carries(file, calls)));
     // A link elsewhere is somebody else's logo, unless it carries the name.
     if (href && !home && !named) return;
-    leads.push({ src: whole, home, named, org: false, header: false, logoish: /logo|brand|wordmark/i.test(words) || (kind === "logo" && (named || order === 400)), icon, other, order });
+    leads.push({ src: whole, home, named, org: false, header: false, logoish: /logo|brand|wordmark/i.test(words) || (kind === "logo" && (named || order === 400)), icon, other, order, ...(alt ? { words: alt.slice(0, 160) } : {}) });
   };
   const list = Array.isArray(b.logos) ? b.logos.map(obj) : [];
   list.slice(0, 24).forEach((l, i) => add(str(l.url), str(l.alt), str(l.href), str(l.type), 400 + i));
@@ -84,7 +84,7 @@ export function pageOfBranding(raw: unknown, url: string, domain: string): PageR
   const px = r ? (/%/.test(r) ? (parseFloat(r) >= 25 ? 99 : 8) : lengthOf(r.split(/[\s/]+/)[0])) : null;
   const icon = str(images.favicon);
   return {
-    url, name: short, calls, wordmark: false, leads, icons: icon ? [icon] : [], colors,
+    url, name: short, says: name && !junk ? [name.slice(0, 160)] : [], calls, wordmark: false, leads, icons: icon ? [icon] : [], colors,
     text: text?.hex ?? null, ground: ground?.hex ?? null,
     head: letter(sizes.h1), sub: letter(sizes.h2), body: stack("body", "primary"),
     radius: px === null ? null : Math.max(0, Math.min(99, Math.round(px))), junk, thin: false,
@@ -100,6 +100,7 @@ export function both(own: PageRead | null, seen: PageRead): PageRead {
     const was = leads.find((x) => !!x.src && !!l.src && (x.src === l.src || (file.length > 3 && fileOf(x.src) === file)));
     if (was) {
       (was.home ||= l.home), (was.named ||= l.named), (was.org ||= l.org), (was.header ||= l.header), (was.logoish ||= l.logoish);
+      was.words ??= l.words;
       was.other = (was.other || l.other) && !(was.home && (was.header || was.named));
     } else leads.push(l);
   }
@@ -115,6 +116,7 @@ export function both(own: PageRead | null, seen: PageRead): PageRead {
   return {
     ...own,
     name: own.name ?? seen.name,
+    says: [...new Set([...own.says, ...seen.says])].slice(0, 8),
     calls: [...new Set([...own.calls, ...seen.calls])],
     wordmark: own.wordmark || seen.wordmark,
     leads: leads.slice(0, 18),

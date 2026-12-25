@@ -12,7 +12,7 @@ import { useToast } from "../../../ui/shared";
 import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
 import type { P3Block, P3Library } from "@/lib/proposals/p3/types";
-import { api, dotOf, toEvidence, usd, type Res } from "../api";
+import { api, open3, dotOf, toEvidence, usd, type Res } from "../api";
 import { Ic } from "../icons";
 import { AcceptButton, BuyerPage } from "../../../sign/Client3";
 import { Canvas, PRESETS, type Tile } from "./Canvas";
@@ -83,6 +83,15 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   };
   const patch = async (p: Patch3, ok?: string) => take(await api({ op: "patch", id, rev: v.proposal.rev, ...p }), ok);
   const mark = async (state: string, ok?: string) => take(await api({ op: "mark", id, state }), ok);
+  const live = async () => {
+    setBusy("Making the link");
+    const r = await api({ op: "publish", id, rev: v.proposal.rev, look: v.brand?.mark });
+    if (take(r, "Live. The link is ready to copy.")) return true;
+    // Refused because their look came in meanwhile: the page is shown as it is now, with the reason beside it.
+    const now = v.brand ? await open3(id) : null;
+    if (now && !now.error && now.brand?.mark !== v.brand?.mark) setV(now);
+    return false;
+  };
   const block = x.blocks.find((b) => b.id === sel) ?? null;
   const hard = v.ready.filter((r) => !r.soft);
   const soft = v.ready.filter((r) => r.soft);
@@ -199,7 +208,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
             <button type="button" role="menuitem" className="danger" disabled={locked} title={locked ? "A live or accepted page can't be deleted" : undefined} onClick={() => setSure({ title: "Delete this page?", body: "It is deleted for good. This can't be undone.", yes: "Delete page", run: () => void whole("delete") })}><Ic n="trash" /> Delete page</button>
           </div>
         ) : null}
-        {share ? <SharePanel v={v} busy={!!busy} onClose={() => setShare(false)} onLive={async () => (setBusy("Making the link"), take(await api({ op: "publish", id, rev: v.proposal.rev }), "Live. The link is ready to copy."))} onMark={(s) => (s === "draft" ? void mark("draft", "Back to draft.") : setSure(s === "accepted" ? { title: "Mark it accepted?", body: "Use this when they agreed off Merlin. The link closes, the accepted version is fixed, and the pipeline moves to Won.", yes: "Mark accepted", run: () => void mark("accepted") } : { title: "Mark it declined?", body: "The link closes and the pipeline moves to Lost. You can move it back to draft later.", yes: "Mark declined", run: () => void mark("declined") }))} onDays={(n) => void patch({ linkDays: n })} onFix={fix} onCopy={() => void copy()} onGmail={() => void gmail()} onTitle={(t) => void patch({ title: t })} /> : null}
+        {share ? <SharePanel v={v} busy={!!busy} onClose={() => setShare(false)} onLive={live} onMark={(s) => (s === "draft" ? void mark("draft", "Back to draft.") : setSure(s === "accepted" ? { title: "Mark it accepted?", body: "Use this when they agreed off Merlin. The link closes, the accepted version is fixed, and the pipeline moves to Won.", yes: "Mark accepted", run: () => void mark("accepted") } : { title: "Mark it declined?", body: "The link closes and the pipeline moves to Lost. You can move it back to draft later.", yes: "Mark declined", run: () => void mark("declined") }))} onDays={(n) => void patch({ linkDays: n })} onFix={fix} onCopy={() => void copy()} onGmail={() => void gmail()} onTitle={(t) => void patch({ title: t })} /> : null}
       </header>
       {err ? <p className="pe-toast err" role="alert">{err} <button type="button" onClick={() => setErr(null)}>Dismiss</button></p> : null}
       {gone ? <p className="pe-toast" role="status">{gone.title} deleted. <button type="button" onClick={() => (void patch({ addBlock: { title: gone.title, heading: gone.heading, body: gone.body, layout: gone.layout, style: gone.style } }), setGone(null))}>Undo</button><button type="button" onClick={() => setGone(null)}>Dismiss</button></p> : null}

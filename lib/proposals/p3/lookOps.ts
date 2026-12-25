@@ -9,12 +9,13 @@
  */
 import { typedHex } from "../brand/color";
 import { withLogo } from "../brand/look";
+import { onPicks, pack, sweepLogos, unpackLook } from "../brand/logos";
 import { brandOf, readingNow } from "../brand/site";
-import { CORNERS, CORNERS_SAY, LETTERS, LETTERS_SAY, LOGO_TOO_BIG, type BrandPicks, type Corners, type Letters, type Whose } from "../brand/types";
+import { CORNERS, CORNERS_SAY, LETTERS, LETTERS_SAY, LOGO_TOO_BIG, type BrandPicks, type Corners, type KeptLook, type Letters, type Whose } from "../brand/types";
 import { uploadedLogo } from "../brand/upload";
 import { ProposalProblem } from "../store";
 import { p3BrandOn } from "./flag";
-import { brandFor, pageOf, readOf, sharedSite, siteTyped, wearers } from "./look";
+import { brandFor, doubted, dressIn, pageOf, readOf, sharedSite, siteTyped, wearers, type Wearer } from "./look";
 import { P3_OFF, p3Internals as I, type View3 } from "./server";
 
 /** How long the panel waits for a website before it shows the best so far. */
@@ -75,29 +76,36 @@ async function change(token: string | null, id: string, a: { whose?: unknown; si
   if (a.site !== undefined && !typed) throw new ProposalProblem(SAY.site[whose]);
   if (typed && sharedSite(typed, had.name)) throw new ProposalProblem(SAY.shared[whose](typed));
   const site = typed ?? had.site;
+  // "Yes, it is" and "Use x" send the website they name. The one in use typed again says the same.
+  const yes = !!typed && (typed === had.site || !!(await readOf(had, nowMs, null)).read.ask?.some((q) => q.what === "company" && q.choices.some((c) => c.pick.site === typed)));
   const at = new Date(nowMs).toISOString();
   // A website typed is read now: the one in use typed again is read again, and "Yes, it is" is about one just read. Else what is kept.
-  const read = typed ? await brandOf(typed, { again: typed === had.site && had.said, waitMs: WAIT_MS, nowMs }) : (await readOf(had, nowMs, WAIT_MS)).read;
+  const read = typed ? await brandOf(typed, { again: typed === had.site && had.sure, waitMs: WAIT_MS, nowMs }) : (await readOf(had, nowMs, WAIT_MS)).read;
   const logos = [read.logo, ...read.logos].flatMap((l) => (l ? [l.id] : []));
   return I.change(token, id, a.rev, origin, nowMs, (p, d, now) => {
     const x = p.p3;
-    const w = wearers(d, me, p)[whose];
+    const both = wearers(d, me, p);
+    const w = both[whose];
     // Another website is another brand: the look starts again from there.
     const { picks, said } = next(typed && typed !== w.site ? {} : w.picks, logos);
+    // The look is theirs only when the website is: a page that does not name the client is asked about first.
+    const now_: Wearer = { ...w, site, picks, known: true, said: w.said || !!typed, sure: w.sure || yes || (whose === "yours" && !!typed) };
+    const look = typed ? doubted(typed === w.site ? now_ : { ...now_, sure: now_.sure && (yes || whose === "yours") }, read, at) : read;
     // A website Merlin guessed and still asks about is not theirs yet. One they typed stays theirs, whatever it does today.
-    const asked = !typed && !w.said && read.ask?.some((q) => q.what === "company");
-    if (whose === "yours") ((d.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] }).own = { site: asked ? "" : site ?? "", picks, at: now };
+    const asked = !typed && !w.said && look.ask?.some((q) => q.what === "company");
+    if (whose === "yours") ((d.p3lib ??= {})[me.id] ??= { blocks: [], templates: [] }).own = { site: asked ? "" : site ?? "", picks: onPicks(picks, (l) => pack(me.id, l)), at: now };
     else if (typed) x.site = typed;
     if (whose !== (x.look?.whose ?? "client")) I.log(x, now, whose === "yours" ? "The page wears your firm's look" : `The page wears ${p.companyName}'s look`);
     if (typed) I.log(x, now, read.source === "site" ? `Look read from ${typed}` : readingNow(typed) ? `Merlin is reading ${typed} for its look` : `No look found on ${typed}, so the page is plain`);
     for (const t of said) I.log(x, now, t);
     // The look as it is after this change. The next opening (./look.ts lookNow) makes both brands again from the same picks.
-    const page = pageOf({ ...w, site, picks, known: true }, read, at);
-    const other = x.look && x.look.whose !== whose ? x.look.page : x.look?.other;
-    // Typed by the member, or "Yes, it is": theirs from now on.
-    const theirs = whose === "client" && typed ? { site: typed, name: p.companyName } : x.look?.said;
-    x.look = { whose, picks: whose === "client" ? picks : x.look?.picks ?? {}, page, ...(theirs ? { said: theirs } : {}), ...(other ? { other } : {}) };
-    x.brand = brandFor(withLogo(read, picks), site, page, at);
+    const page = pageOf(now_, look, at);
+    const was = x.look && unpackLook(x.look);
+    const other = was && was.whose !== whose ? was.page : was?.other;
+    // Typed by the member: theirs, when its page names the client. The answer to a question, or the same one typed again: theirs.
+    const theirs = whose === "client" && typed ? { site: typed, name: p.companyName, ...(yes ? { sure: true as const } : {}) } : both.client.said ? x.look?.said : undefined;
+    const mine: KeptLook = { whose, picks: whose === "client" ? picks : both.client.picks, page, for: p.companyName, ...(theirs ? { said: theirs } : {}), ...(other ? { other } : {}) };
+    dressIn(x, me.id, mine, brandFor(withLogo(look, picks), site, page, at));
   });
 }
 
@@ -110,5 +118,11 @@ export async function logo3(token: string | null, id: string, rev: unknown, byte
   await I.who(token);
   const logo = await uploadedLogo(bytes);
   if ("problem" in logo) throw new ProposalProblem(logo.problem, logo.problem === LOGO_TOO_BIG ? 413 : 400);
-  return change(token, id, { rev }, origin, nowMs, (was) => ({ picks: { ...was, upload: logo, logo: "up" }, said: ["Logo uploaded"] }));
+  const v = await change(token, id, { rev }, origin, nowMs, (was) => ({ picks: { ...was, upload: logo, logo: "up" }, said: ["Logo uploaded"] }));
+  // A logo nobody uses any more goes when a new one comes.
+  void (async () => {
+    const { s, me } = await I.who(token);
+    await sweepLogos(me.id, JSON.stringify([s.p3lib?.[me.id] ?? null, (s.proposals ?? []).filter((p) => p.memberId === me.id).map((p) => [p.p3?.look ?? null, p.sends.map((x) => x.doc.p3?.brand ?? null)])]), nowMs);
+  })().catch(() => undefined);
+  return v;
 }

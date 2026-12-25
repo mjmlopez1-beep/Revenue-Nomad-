@@ -213,6 +213,13 @@ export function normaliseSite(raw: string): string | null {
   return /^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/.test(host) && !host.includes("..") ? host : null;
 }
 
+const ENDINGS = "com|io|co|ai|net|org|agency|app|dev|us|uk|ca|de|example|au|nz|za|br|mx|sg|ie|in|eu|fr|es|it|nl|se|no|dk|ch|at|be|biz|info|health|care|dental|law|legal|tech|cloud|energy|group|inc|llc|studio|design|works|build|solutions|services|consulting|partners|capital|ventures|school|academy|clinic|shop|store";
+/** Every website named in a text, whole ("larkfield.com.au" is not larkfield.com), each once, in order. Email addresses are not websites. */
+export function sitesIn(text: string): string[] {
+  const re = new RegExp(`(?<![@a-z0-9.-])(?:https?://)?(?:www\\.)?((?:[a-z0-9-]+\\.)+(?:${ENDINGS}))(?![a-z0-9@-]|\\.(?:${ENDINGS})\\b)`, "gi");
+  return [...new Set([...String(text ?? "").matchAll(re)].map((m) => normaliseSite(m[1])).filter((x): x is string => !!x && !SHARED_MAIL.test(`${x}.`)))];
+}
+
 /** The client's website from the call: a site named in it, else the signer's or another address's company domain (never a shared mail host, never the member's own). */
 export function siteFromCall(text: string, me: { email?: string }, signerEmail?: string): string | null {
   const mine = me.email?.split("@")[1]?.toLowerCase();

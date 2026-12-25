@@ -35,7 +35,9 @@ import { domainOf } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
 import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3BrandOn, p3For } from "./flag";
-import { clientLook, lookNow, lookReady, newSite, siteFor, wear, wearing, type LookNow } from "./look";
+import { packLook, shown as withPicture } from "../brand/logos";
+import type { KeptLook } from "../brand/types";
+import { clientLook, lookNow, lookReady, newSite, siteFor, siteHeard, wear, wearing, type LookNow } from "./look";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
@@ -166,6 +168,9 @@ function valueOf(x: P3): Value3 {
   const first = t.firstMonth + t.onceTotal;
   return first > 0 ? { amount: first, words: "first month, no term set" } : { amount: null, words: "to confirm" };
 }
+/** A new proposal's look, its logo kept once and pointed at. */
+const packed = <T extends { look?: KeptLook }>(memberId: string, n: T): T => (n.look ? { ...n, look: packLook(memberId, n.look) } : n);
+const shownNow = (...a: Parameters<typeof client3>) => withPicture(client3(...a));
 function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: ReturnType<typeof PI.memberOf>, p: P, origin: string | undefined, nowMs: number, look: LookNow | null): View3 {
   const { state, steps } = state3(p, nowMs);
   const b = bank(seed, s, me.id, p.companyId, "");
@@ -183,7 +188,7 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
     link: send && state === "live" ? signLink(origin, send) : null,
     expiresAt: send?.expiresAt ?? null,
     views: send?.views ?? 0,
-    preview: send && state !== "draft" && send.doc.p3 ? structuredClone(send.doc.p3) : client3(look ? wearing(p, look) : p, from),
+    preview: send && state !== "draft" && send.doc.p3 ? structuredClone(withPicture(send.doc.p3)) : shownNow(look ? wearing(p, look) : p, from),
     ai: aiStateOf(s, me.id, nowMs),
     bank: b.rows.map((r) => ({ ...r, why: p.p3.proof.find((x) => x.id === r.id)?.why ?? r.why })),
     gmail: sendFor(s, me.id),
@@ -198,7 +203,8 @@ function viewOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: Return
 export async function get3(token: string | null, id: string, origin?: string, nowMs = Date.now()): Promise<View3> {
   const { seed, s, me } = await who(token);
   const p = mine3(s, me, id);
-  return viewOf(seed, s, me, p, origin, nowMs, await lookNow(s, me, p, nowMs, { read: state3(p, nowMs).state === "draft" }));
+  const draft = state3(p, nowMs).state === "draft";
+  return viewOf(seed, s, me, p, origin, nowMs, await lookNow(s, me, p, nowMs, { read: draft, fixed: !draft }));
 }
 async function change(token: string | null, id: string, rev: unknown, origin: string | undefined, nowMs: number, fn: (p: P, s: State, now: string) => void, o: { evenIfFixed?: boolean } = {}): Promise<View3> {
   const { seed } = await who(token);
@@ -272,6 +278,8 @@ export interface StartArgs {
   companyId?: unknown;
   companyName?: unknown;
   site?: unknown;
+  /** The member typed that website themselves; false when it was filled in from the call. */
+  siteTyped?: unknown;
   agree?: unknown;
   /** Skip Merlin: the labelled manual outline. */
   manual?: unknown;
@@ -317,7 +325,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const sName = line(out?.signer.name, 100) || ruled.name || "";
   const sEmailRaw = [out?.signer.email?.trim().toLowerCase(), ruled.email].find((e) => !!e && EMAIL.test(e) && call.toLowerCase().includes(e)) ?? "";
   const sTitle = line(out?.signer.title, 80) || (sName === ruled.name ? ruled.title ?? "" : "");
-  const found = domainOf(a.site) ?? siteFromCall(call, me, sEmailRaw || undefined) ?? (sEmailRaw && !SHARED_MAIL.test(sEmailRaw.split("@")[1]) ? sEmailRaw.split("@")[1] : null);
+  const found = p3BrandOn() ? (a.siteTyped === false ? null : domainOf(a.site)) ?? siteHeard(call, me, sEmailRaw || undefined, companyName) ?? domainOf(a.site) : domainOf(a.site) ?? siteFromCall(call, me, sEmailRaw || undefined) ?? (sEmailRaw && !SHARED_MAIL.test(sEmailRaw.split("@")[1]) ? sEmailRaw.split("@")[1] : null);
   // With the new look the website is read once the client is known, below: Merlin may have theirs on file.
   const early = p3BrandOn() ? null : clientLook(found, nowMs);
   const rec = await createProposal(
@@ -337,9 +345,9 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   const s1 = await loadState();
   const stored = (s1.proposals ?? []).find((p) => p.id === rec.id)!;
   // A website the call does not name was typed by the member, so it is taken at their word.
-  const byHand = !!domainOf(a.site) && !call.toLowerCase().includes(domainOf(a.site)!);
-  const site = byHand ? found : await siteFor(token, rec.company, found);
-  const brandJob = early ?? clientLook(site, nowMs, stored.companyName, byHand);
+  const byHand = !!domainOf(a.site) && (a.siteTyped === undefined ? !call.toLowerCase().includes(domainOf(a.site)!) : a.siteTyped === true);
+  const { site, filed } = byHand ? { site: found, filed: false } : await siteFor(token, rec.company, found);
+  const brandJob = early ?? clientLook(site, nowMs, stored.companyName, byHand || filed);
   const b = bank(seed, s1, me.id, stored.companyId, call);
   const bs = bankSources(b.all);
   const callN = norm(call);
@@ -369,7 +377,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     src: { figures: [...new Set([...callFigures, ...bs.figures])].slice(0, 2000), lines: [...quotes.map((q) => norm(q.text)), ...bs.lines].slice(0, 200), used: [FROM[kind], ...(b.picks.length ? [`${b.picks.length} ${b.picks.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), ...(stored.companyId ? ["Company facts"] : []), "Your profile"], from: line(a.label, 80) || FROM[kind] },
     flags: [],
     removed: [],
-    ...(await brandJob),
+    ...packed(me.id, await brandJob),
     site,
     marks: {},
     audit: [],
@@ -743,7 +751,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         log(x, now, `Section removed: ${b.title}`);
       }
     }
-    if (look && brand) newSite(x, look), log(x, now, brand.source === "site" ? `Brand read from ${brand.domain}` : `Couldn't read a look from ${brand.domain}, so the page uses Merlin's neutral`);
+    if (look && brand) newSite(x, p.memberId, look), log(x, now, brand.source === "site" ? `Brand read from ${brand.domain}` : `Couldn't read a look from ${brand.domain}, so the page uses Merlin's neutral`);
   });
 }
 
@@ -777,8 +785,10 @@ export async function ask3(token: string | null, id: string, a: { block?: unknow
 
 /* ---------- share, states, amendments ---------- */
 
+/** Said when the client's look came in between the last time the page was shown and "Share". */
+const LOOK_CHANGED = "The page's look just changed. Look it over, then share it.";
 /** The ready check, then a live link. Nothing is emailed: the link is shown to the member, who shares it. */
-export async function publish3(token: string | null, id: string, a: { linkDays?: unknown; rev?: unknown; who?: { ip: string; ua: string } }, origin?: string, nowMs = Date.now()): Promise<View3> {
+export async function publish3(token: string | null, id: string, a: { linkDays?: unknown; rev?: unknown; look?: unknown; who?: { ip: string; ua: string } }, origin?: string, nowMs = Date.now()): Promise<View3> {
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
   if (p0.p3.accepted) throw new ProposalProblem(ACCEPTED_FIXED, 409);
@@ -786,12 +796,14 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
   const open0 = blocking(readyCheck(p0.p3, p0.signer, { ready: 0 }));
   if (open0.length) throw new ProposalProblem(`${NOT_READY} Settle ${open0.length === 1 ? "this" : "these"} first: ${open0.slice(0, 5).map((r) => r.label).join("; ")}${open0.length > 5 ? `; and ${open0.length - 5} more` : ""}.`, 409);
   const now = new Date(nowMs).toISOString();
-  const look = await lookNow(s, me, p0, nowMs, { read: true, waitMs: 8_000 });
+  // What goes out is what was last shown: nothing new is read here, and a look that came in since is shown first.
+  const look = await lookNow(s, me, p0, nowMs);
+  if (look && typeof a.look === "string" && a.look !== look.view.mark) throw new ProposalProblem(LOOK_CHANGED, 409);
   await T.mutate((d) => {
     const p = mine3(d, PI.memberOf(seed, d, token), id);
     if (a.rev !== undefined) PI.checkRev(p, a.rev);
     const x = p.p3;
-    wear(x, look);
+    wear(x, p.memberId, look);
     // The existing send reads these: the page as plain sections, the same money as options and add-ons, the fee and term.
     const c = client3(p, { name: me.name, title: PI.titleOf(d, me), email: me.email });
     p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: plainOf(b.text) }));
@@ -846,7 +858,7 @@ export async function mark3(token: string | null, id: string, a: { state?: unkno
       delete x.marks.hand;
       if (acceptIn(p, { at: now, sendId: null, by: p.signer?.name || p.companyName, how: "by hand", choice: null, contractId: `ct_${randomBytes(9).toString("base64url")}`, from: me.name })) {
         x.marks.hand = { state: "accepted", at: now, note };
-        wear(x, look);
+        wear(x, p.memberId, look);
         log(x, now, "Marked accepted by hand");
         pipelineEvent(d, p.memberId, p.companyId, "signed", now);
       }
@@ -922,7 +934,7 @@ export async function peek3(token: string | null, raw: unknown): Promise<{ signe
   const { me } = await who(token);
   const call = text(raw, MAX_TRANSCRIPT);
   const signer = signerInCall(call, me);
-  return { signer, site: siteFromCall(call, me, signer.email), fees: scheduleLines(moneyFromCall(call)).slice(0, 6), days: daysSaid(call) };
+  return { signer, site: p3BrandOn() ? siteHeard(call, me, signer.email, "") : siteFromCall(call, me, signer.email), fees: scheduleLines(moneyFromCall(call)).slice(0, 6), days: daysSaid(call) };
 }
 export interface Deal3 {
   /** The company's public id, to start the proposal on. */
@@ -1125,12 +1137,12 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   const typed = domainOf(a.site);
   const now = new Date(nowMs).toISOString();
   const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : typed, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs);
-  const site = typed ?? (await siteFor(token, rec.company, null));
-  const look = await clientLook(site, nowMs, rec.company.name, !!typed);
+  const { site, filed } = typed ? { site: typed, filed: false } : await siteFor(token, rec.company, null);
+  const look = await clientLook(site, nowMs, rec.company.name, !!typed || filed);
   const s1 = await loadState();
   const pitch = pitchOf(s1, me.id, (s1.proposals ?? []).find((p) => p.id === rec.id)?.companyId);
   const shape: SavedTemplate["blocks"] = tpl?.blocks.length ? tpl.blocks : [{ kind: "cover", title: "Cover" }, { kind: "summary", title: "Summary" }];
-  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: pitch || PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], ...look, site, marks: {}, audit: [] };
+  const x: P3 = { v: 3, stage: "page", by: "manual", manualWhy: tpl ? `Started from your template "${tpl.name}".` : "Started as a blank page.", role: pitch || PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: ["Your typing", "Your profile"], from: tpl ? "A saved template" : "A blank page" }, flags: [], removed: [], ...packed(me.id, look), site, marks: {}, audit: [] };
   const seen = new Set<string>();
   let n = 0;
   for (const b of shape) {

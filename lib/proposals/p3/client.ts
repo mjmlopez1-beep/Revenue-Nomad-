@@ -41,7 +41,7 @@ export function client3(p: Pick<StoredProposal, "companyName" | "fields"> & { p3
     role: x.role,
     company: p.companyName,
     author: { name: from.name, title: from.title, initials: initials(from.name), firm: String(p.fields["provider.company"] ?? "").slice(0, 120), ...(from.email ? { email: from.email } : {}) },
-    brand: look ? { source: b.source, ...older(look.page), logo: null, page: wears(look.page), whose: look.whose, ...(look.other ? { other: wears(look.other) } : {}) } : { source: b.source, cover: b.cover, onCover: b.onCover, accent: b.accent, onAccent: b.onAccent, ink: b.ink, paper: b.paper, logo: b.logo },
+    brand: look ? { source: b.source, ...older(look.page), logo: null, page: wears(look.page), whose: look.whose } : { source: b.source, cover: b.cover, onCover: b.onCover, accent: b.accent, onAccent: b.onAccent, ink: b.ink, paper: b.paper, logo: b.logo },
     start: x.start,
     daysAWeek: x.daysAWeek,
     blocks: x.blocks.map((k) => ({ id: k.id, kind: k.kind, title: k.title, heading: k.heading, body: k.body, quotes: (k.quotes ?? []).map((q) => ({ text: q.text, who: q.who })), layout: layoutOf(k), ...(lookOf(k.style) ? { style: lookOf(k.style) } : {}) })),

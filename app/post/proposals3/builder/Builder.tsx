@@ -106,6 +106,10 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
   const [company, setCompany] = useState("");
   const [deal, setDeal] = useState<string | null>(null);
   const [site, setSite] = useState("");
+  /** The member typed it. One filled in from a call goes when another call is picked. */
+  const [siteTyped, setSiteTyped] = useState(false);
+  const typedRef = useRef(false);
+  typedRef.current = siteTyped;
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -124,12 +128,13 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
     return () => void (on = false);
   }, []);
   const peek = useCallback(async (t: string) => {
+    if (!typedRef.current) setSite("");
     if (t.trim().length < 80) return setHint(null);
     setPeeked(t);
     const r = await api<{ signer: { name?: string; email?: string }; site: string | null; fees: string[] }>({ op: "peek", text: t });
     if (r.error) return;
     setHint({ signer: r.signer.name ? `${r.signer.name}${r.signer.email ? `, ${r.signer.email}` : ""}` : undefined, fees: r.fees });
-    if (r.site) setSite((s) => s || r.site!);
+    if (r.site && !typedRef.current) setSite(r.site);
   }, []);
   const take = async (f: File) => {
     setErr(null);
@@ -149,7 +154,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
   const go = async (manual = false) => {
     setErr(null);
     setBusy("Reading what you dropped");
-    const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, agree: agree || undefined, ...(manual ? { manual: true } : {}) }, setBusy);
+    const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, siteTyped, agree: agree || undefined, ...(manual ? { manual: true } : {}) }, setBusy);
     setBusy(null);
     if (r.error) return setErr(r.error);
     onOpen(r, text, kind === "file" ? `File: ${label}` : kind === "granola" ? `Granola call: ${label}` : text);
@@ -163,7 +168,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
         <h1>Hello, {first}</h1>
         <p>What should the proposal say? Give Merlin the call, your notes, or five bullets.</p>
         <div className={`pb-box${over ? " over" : ""}`}>
-          {label ? <p className="pb-file"><Ic n="doc" s={15} /> {label} <button type="button" aria-label="Remove it" onClick={() => (setLabel(""), setText(""), setKind("call"), setHint(null))}><Ic n="x" s={13} /></button></p> : null}
+          {label ? <p className="pb-file"><Ic n="doc" s={15} /> {label} <button type="button" aria-label="Remove it" onClick={() => (setLabel(""), setText(""), setKind("call"), setHint(null), !siteTyped && setSite(""))}><Ic n="x" s={13} /></button></p> : null}
           <textarea ref={box} rows={kind === "bullets" ? 6 : 4} value={kind === "file" || kind === "granola" ? "" : text} readOnly={kind === "file" || kind === "granola"} onChange={(e) => setText(e.target.value)} onBlur={() => text !== peeked && void peek(text)} aria-label={kind === "bullets" ? "Five bullets" : "The call or your notes"} placeholder={kind === "file" || kind === "granola" ? `${text.split(/\s+/).length.toLocaleString("en-US")} words, ready to read.` : kind === "bullets" ? "- Who it's for\n- The problem\n- What you'd do\n- The fee and the term\n- When it starts" : "Paste the call or your notes, or drop a file here…"} />
           <button type="button" className="pb-send" aria-label={list.ai === "on" ? "Write the outline" : "Make the outline"} disabled={!ready} onClick={() => void go()}><Ic n="arrowUp" s={18} /></button>
         </div>
@@ -178,7 +183,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
           <DealPicker text={peeked} company={company} setCompany={setCompany} deal={deal} setDeal={setDeal} />
           <label className="pb-site">
             <span>Their website, for their colours</span>
-            <input className="p3-input" value={site} onChange={(e) => setSite(e.target.value)} placeholder="northwind.com" inputMode="url" />
+            <input className="p3-input" value={site} onChange={(e) => (setSite(e.target.value), setSiteTyped(!!e.target.value.trim()))} placeholder="northwind.com" inputMode="url" />
           </label>
         </div>
         {hint && (hint.signer || hint.fees.length) ? (

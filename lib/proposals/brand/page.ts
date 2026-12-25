@@ -36,6 +36,8 @@ export interface Lead {
   other: boolean;
   /** Its place among the page's pictures. */
   order: number;
+  /** What the page says it is: its alt text, its label. */
+  words?: string;
 }
 /** A color the site uses, and what for. The most telling first. */
 export interface Ui {
@@ -54,6 +56,8 @@ export interface Letter {
 export interface PageRead {
   url: string;
   name: string | null;
+  /** Its title and the names it gives itself, as written. */
+  says: string[];
   /** What the company may be called, small letters and digits only. */
   calls: string[];
   /** Its name stands in plain letters where a logo would be. */
@@ -170,6 +174,13 @@ function nameOf(root: El, ld: Ld, domain: string): string | null {
     site.find((n) => tidy(n)) ??
     (parts.length > 1 ? [...parts].sort((a, b) => a.length - b.length).find((n) => n.split(" ").length <= 5) : null);
   return pick ? tidy(pick) : null;
+}
+
+/** Its title and the names it gives itself, for ./whose.ts. */
+function saysOf(root: El, ld: Ld): string[] {
+  const out = [words(find(root, (e) => e.tag === "title" && !!e.up && e.up.tag !== "svg") ?? root, 300)];
+  for (const e of walk(root)) if (e.tag === "meta" && /^(og:site_name|application-name|apple-mobile-web-app-title)$/i.test(e.at.property ?? e.at.name ?? "") && e.at.content) out.push(e.at.content);
+  return [...new Set([...out, ...ld.names].map((t) => t.replace(/\s+/g, " ").trim().slice(0, NAME_MOST)).filter(Boolean))].slice(0, 8);
 }
 
 /* ---------- what it tells search engines ---------- */
@@ -440,6 +451,7 @@ export function* reading(o: Open, sheets: string[] | Sheet, domain: string, html
   const css = new Styles(Array.isArray(sheets) ? sheetOf(sheets) : sheets);
   const ld = ldOf(root);
   const name = nameOf(root, ld, domain);
+  const says = saysOf(root, ld);
   const calls = [...new Set([...callsOf(domain, [name, ...ld.names.slice(0, 2)]), ...callsOf(url.hostname, [name])])];
   yield;
 
@@ -514,12 +526,12 @@ export function* reading(o: Open, sheets: string[] | Sheet, domain: string, html
     // The same drawing again (the phone's menu, then the header): the best reason it has anywhere is its reason.
     const was = have.has(key) ? leads.find((l) => (l.src ?? l.svg!.svg) === key) : null;
     if (was) {
-      if (!other) (was.home ||= home), (was.named ||= named), (was.header ||= header), (was.logoish ||= logoish), (was.other = false), (was.icon &&= icon);
+      if (!other) (was.home ||= home), (was.named ||= named), (was.header ||= header), (was.logoish ||= logoish), (was.other = false), (was.icon &&= icon), (was.words ??= label.slice(0, NAME_MOST) || undefined);
       return;
     }
     if (have.has(key) || leads.length >= 14) return;
     have.add(key);
-    leads.push({ ...(src ? { src } : { svg: svg! }), home, named, org: false, header, logoish, icon, other, order });
+    leads.push({ ...(src ? { src } : { svg: svg! }), home, named, org: false, header, logoish, icon, other, order, ...(label ? { words: label.slice(0, NAME_MOST) } : {}) });
   };
   for (const e of all) {
     if (!(e.i & 31)) yield;
@@ -671,15 +683,17 @@ export function* reading(o: Open, sheets: string[] | Sheet, domain: string, html
   const said = html ? pageJunk(html) : null;
   const junk = said === "bot challenge" && size >= 80 && ways >= 8 ? null : said;
   return {
-    url: url.href, name, calls, wordmark, leads, icons: [...new Set(icons)].slice(0, 6), colors,
+    url: url.href, name, says, calls, wordmark, leads, icons: [...new Set(icons)].slice(0, 6), colors,
     text: css.color(para), ground: css.ground(bodyEl) ?? (top ? css.ground(top) : null),
     head: lettered("h1"), sub: lettered("h2") ?? lettered("h3"), body: letterOf(css, para)?.font ?? null,
     radius: [...radii].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null,
-    junk: junk ?? wall(text) ?? (size < 160 && ways < 8 && AWAY.test(`${words(find(root, (e) => e.tag === "title") ?? root, 300)} ${text}`) ? "maintenance" : null), thin: size < 40,
+    junk: junk ?? (heads.slice(0, 3).some((e) => SOLD.test(words(e, 200))) || SOLD.test(says[0] ?? "") ? "parked domain" : null) ?? wall(text) ?? (size < 160 && ways < 8 && AWAY.test(`${words(find(root, (e) => e.tag === "title") ?? root, 300)} ${text}`) ? "maintenance" : null), thin: size < 40,
   };
 }
 const RANK: Record<Ui["as"], number> = { primary: 0, button: 1, accent: 2, theme: 3, part: 4, link: 5, secondary: 6, head: 7 };
 /** Words that say the site is closed for a while. Selling maintenance ("scheduled maintenance plans") is not that. */
 const AWAY = /\b(temporarily|briefly) (offline|unavailable|down|closed)\b|\b(site|website|page)( \S+){0,2} is( currently)? (offline|unavailable|down)\b|\b(under|undergoing)( \w+)? maintenance\b|\bmaintenance mode\b|\b(down|offline|closed|unavailable) for( \w+){0,2} (maintenance|repairs|upgrades?|updates?)\b|\b(scheduled|planned)( \w+)? (maintenance|outage|downtime)\b.{0,400}\b(back|patience|inconvenience)\b|\bbe right back\b|\bbe back( \w+)? (soon|shortly)\b/i;
+/** What a registrar, a host or a shop builder writes in the place of a company's own page. Looked for in the title and the first headings only. */
+const SOLD = /\b[a-z0-9-]+\.[a-z]{2,}\b.{0,20}\b(is for sale|is no longer available)\b|\b(this|the) (premium )?(web ?site|domain|address|name)( name)?( \S+){0,2} (is|might be|may be|could be) (for sale|available)\b|\bavailable for purchase\b|\b(get|buy|own|lease) this (domain|address)\b|\bpremium domain\b|\b(was|has|have)( \w+)? (just |recently )?(been )?registered\b|\bregistered at\b|\bconnected to a (web ?)?site yet\b|\bdomain not connected\b|\b(web ?site|domain)( has)? expired\b|\bthis (shop|store|site) is (currently |temporarily )?(unavailable|private)\b|\b(shop|store) unavailable\b|\bdeleted this site\b|\bupload your (website )?files\b/i;
 /** A page that is only a cookie notice. */
 const wall = (t: string): string | null => (t.length < 1200 && (t.match(/cookies?\b/gi)?.length ?? 0) >= 3 && /accept|agree|consent|preferences/i.test(t) && t.split(" ").length < 160 ? "cookie wall" : null);

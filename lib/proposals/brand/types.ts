@@ -115,6 +115,8 @@ export interface BrandRead {
   domain: string;
   /** The company's name as its own site gives it, or null. */
   name: string | null;
+  /** What the page calls itself (its title, the names it gives) and the words of its logo: does it name the client? (./whose.ts) */
+  says?: { page: string[]; logo?: string };
   /** "site": the look is theirs. "plain": nothing we trust was found, so the look is a clean neutral one. */
   source: "site" | "plain";
   /** The logo in use, or null (the page writes the company's name). */
@@ -236,8 +238,9 @@ export interface BrandView {
   /** One tile each under "Whose look?". `ready` is false until there is a website to read, or a logo. */
   client: { name: string; site: string | null; ready: boolean; logo: string | null; deep: string; strip: boolean };
   yours: { name: string; site: string | null; ready: boolean; logo: string | null; deep: string; strip: boolean };
-  /** The look in use now. */
+  /** The look in use now, and its mark: sharing sends the mark back, so a look nobody has seen is never sent. */
   page: PageBrand;
+  mark: string;
   /** The swatches to offer: what was found, best first, then the member's own colors. */
   colors: BrandColor[];
   /** What is in use, for marking the right tile. */
@@ -276,8 +279,15 @@ export interface KeptLook {
   picks: BrandPicks;
   /** The finished look as last made, so opening a proposal never waits on a website. */
   page: PageBrand;
-  /** The website the member said is this client's: typed it, or tapped "Yes, it is". Any other must agree with the client's name. */
-  said?: { site: string; name: string };
+  /**
+   * Where the client's website comes from: the member typed it, or it stands on the client's record. Its page must still name the
+   * client, or Merlin asks. `sure`: the member answered "Yes, it is".
+   */
+  said?: { site: string; name: string; sure?: true };
+  /** Whose the picks are: the client's name when they were made. Another client's logo and colors are not this one's. */
+  for?: string;
+  /** This proposal had a look from before the switch (P3.brand): it stays there as it was. */
+  had?: true;
   /**
    * The other of the two brands, finished the same way: the member's own firm's when the page wears the client's, and the
    * client's when it wears theirs. Absent until it is known: a firm's look Merlin only guessed at never goes to a client.

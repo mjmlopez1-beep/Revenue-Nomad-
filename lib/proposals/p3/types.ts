@@ -219,10 +219,10 @@ export interface Client3 {
   /** `email`: the member's own address, so the client can write back (the mail icon on the sender card). */
   author: { name: string; title: string; initials: string; firm: string; email?: string };
   /**
-   * RN_P3_BRAND: `page` is the whole finished look the page wears, `whose` it is, and `other` the other of the two brands when it
-   * is known (the member's own firm's, or the client's). Absent without the switch, and on pages frozen before it.
+   * RN_P3_BRAND: `page` is the whole finished look the page wears, and `whose` it is. Absent without the switch, and on pages
+   * frozen before it. A frozen one points at its logo (../brand/logos.ts); an answered one has it.
    */
-  brand: Omit<Brand, "from" | "at" | "domain"> & { page?: PageBrand; whose?: Whose; other?: PageBrand };
+  brand: Omit<Brand, "from" | "at" | "domain"> & { page?: PageBrand; whose?: Whose };
   start: string | null;
   daysAWeek: string | null;
   /** `layout` and `style` are the block's look as the member set it (fixed choices only; a picture is the member's own upload). Absent on pages frozen before they existed. */

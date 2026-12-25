@@ -29,6 +29,7 @@ import { PRICES } from "../billing/rules";
 import { closeHiddenOn } from "../soon";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
+import { shown } from "./brand/logos";
 import { p3For } from "./p3/flag";
 import { acceptIn, choiceRec3, client3, legacyBlocks, state3 } from "./p3/client";
 import { STATE_SAY } from "./p3/types";
@@ -1008,7 +1009,7 @@ function viewOf(f: Found, nowMs: number, origin?: string): SignerView {
     passedTo: x.passedTo ? { name: x.passedTo.name } : null,
     // Counted along the chain (each new link carries the count so far); a link passed on has none left.
     handoffsLeft: signerStatus(f, nowMs) === "passed" ? 0 : Math.max(0, HANDOFFS - (x.handoffs ?? 0)),
-    doc: structuredClone(x.doc),
+    doc: { ...structuredClone(x.doc), ...(x.doc.p3 ? { p3: shown(x.doc.p3) } : {}) },
     hash: x.hash,
     emailHint: emailHint(x.signer.email),
     codeVerified: !!x.codeVerifiedAt,

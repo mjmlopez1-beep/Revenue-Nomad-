@@ -28,6 +28,12 @@
 .k-look.k-look :is(.pe-acc-item, .pe-stories article) { border-radius: var(--k-rc); }
 .k-look.k-look.k-look .pe-acc-title { font: 600 20px/1.35 var(--k-head); font-stretch: var(--k-hs); letter-spacing: -.01em; }
 
+/* A block the member set to dark, the client's color or a picture: every word in it is in that ground's own, and none is faded. */
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) :is(.pe-h, .pe-label, .pe-body, h3, .pe-story-who, .pe-quotes blockquote, .pe-quotes cite, .pe-bio-who b, .pe-bio-who span, .pe-avatar) { color: inherit; opacity: 1; }
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) :is(.pe-avatar, .pe-acc-item, .pe-stories article) { background: none; }
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) .pe-avatar { border: 1.5px solid currentColor; }
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) .pe-quotes blockquote { border-color: currentColor; }
+
 /* ---------- the cover ---------- */
 .k-look.k-look .pe-block.bg-cover { background: var(--k-cover); color: var(--k-on); }
 .k-look.k-look .pe-block[data-kind="cover"] { padding-top: clamp(56px, 9vw, 104px); padding-bottom: clamp(64px, 10vw, 116px); }
