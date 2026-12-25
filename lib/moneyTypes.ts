@@ -454,6 +454,8 @@ export interface RowView {
   words: string;
   /** Marks on the row's own line of time: "Opt out by Mar 1", "Ends Feb 26", "Last day Feb 13". */
   marks: { day: string; text: string }[];
+  /** A proposal to a client on the list: what counts is what it brings on top of what they pay now ("$850 more a month if they sign"). */
+  more?: true;
 }
 
 export type MoveKind =

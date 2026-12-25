@@ -723,7 +723,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     if (!total && !once) continue;
     const v = dealView(d);
     const forecast = d.saidYes ? ROW.unsigned : d.replaces ? ROW.newTerms : ROW.proposal;
-    rows.push({ id: d.id, kind: "deal", face: v.face, cells, sum: total, committed: 0, once, lines: { committed: ROW.committed, forecast, once: d.won ? ROW.project : ROW.projectMaybe }, line: d.once ? (d.won ? ROW.sum(0, once) : ROW.oneTime) : ROW.sum(0, 0), words: v.words, marks: [] });
+    rows.push({ id: d.id, kind: "deal", face: v.face, cells, sum: total, committed: 0, once, lines: { committed: ROW.committed, forecast, once: d.won ? ROW.project : ROW.projectMaybe }, line: d.once ? (d.won ? ROW.sum(0, once) : ROW.oneTime) : ROW.sum(0, 0), words: v.words, marks: [], ...((d.client ?? d.replaces) && total ? { more: true as const } : {}) });
   }
   const group = (r: RowView) => (r.sum ? (r.kind === "client" ? 0 : 1) : r.kind === "client" ? 2 : 3);
   rows.sort((a, b) => group(a) - group(b) || b.sum - a.sum || b.once - a.once || a.face.name.localeCompare(b.face.name) || a.id.localeCompare(b.id));

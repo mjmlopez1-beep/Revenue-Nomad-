@@ -28,10 +28,13 @@ export interface ChartMonth {
   best: number;
   goal: number | null;
 }
-export type ChartRow = Pick<RowView, "id" | "kind" | "cells" | "once"> & { face: { name: string; short: string } };
+export type ChartRow = Pick<RowView, "id" | "kind" | "cells" | "once" | "more"> & { face: { name: string; short: string } };
 /** What of a month's forecast is there if they sign: all of a proposal, and of a client's what waits for their signature. The rest is there if they stay. */
 export const signsOf = (r: Pick<ChartRow, "kind" | "cells">, i: number): number => (r.kind === "deal" ? r.cells[i].forecast : (r.cells[i].signs ?? 0));
 export const staysOf = (r: Pick<ChartRow, "kind" | "cells">, i: number): number => r.cells[i].forecast - signsOf(r, i);
+/** What waits for a signature that month is on top of what they pay already: "$850 more if they sign". */
+const onTop = (r: Pick<ChartRow, "kind" | "cells" | "more">, i: number): boolean => !!r.more || (r.kind === "client" && !!signsOf(r, i) && !!(r.cells[i].committed || staysOf(r, i)));
+const ifSigned = (r: Pick<ChartRow, "kind" | "cells" | "more">): string => (r.cells.some((_, i) => signsOf(r, i) && onTop(r, i)) ? "more if they sign" : "if they sign");
 /** Nothing of it is there without a signature. */
 export const waits = (r: Pick<ChartRow, "kind" | "cells">): boolean => r.cells.some((_, i) => signsOf(r, i)) && !r.cells.some((c, i) => c.committed || staysOf(r, i));
 
@@ -148,9 +151,9 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     stack(
       "p",
       months.map((m) => m.pipeline),
-      named ? [["Pipeline"]] : one ? [[one.face.name, `${usd(a)} if they sign`], [`${one.face.name} ${usd(a)}`], [one.face.short]] : [[`${out.length} proposals`, "If they sign"], [`${out.length} proposals`]],
+      named ? [["Pipeline"]] : one ? [[one.face.name, `${usd(a)} ${ifSigned(one)}`], [`${one.face.name} ${usd(a)}`], [one.face.short]] : [[`${out.length} proposals`, "If they sign"], [`${out.length} proposals`]],
       "p",
-      named ? "" : one ? `${one.face.name}, ${usd(a)} if they sign` : `${out.length} proposals, if they sign`,
+      named ? "" : one ? `${one.face.name}, ${usd(a)} ${ifSigned(one)}` : `${out.length} proposals, if they sign`,
     );
   } else {
     const lastSure = (r: ChartRow) => r.cells.reduce((n, c, i) => (c.committed ? i : n), -1);
@@ -173,7 +176,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
       const line = `${name}, ${usd(Math.max(...r.cells.map((c, i) => c.committed + stays[i])))} ${stays.some(Boolean) ? "if they stay" : "committed"}`;
       stack("c", r.cells.map((c) => c.committed), say("committed"), r.id, line);
       stack("r", stays, say("if they stay"), r.id, line);
-      stack("p", asks, say("if they sign"), `${r.id} signs`, `${name}, ${usd(Math.max(...asks))} if they sign`);
+      stack("p", asks, say(ifSigned(r)), `${r.id} signs`, `${name}, ${usd(Math.max(...asks))} ${ifSigned(r)}`);
     }
   }
 
@@ -437,7 +440,7 @@ export interface StripShape {
   marks: { x: number; text: string; side: "after" | "before"; tw: number }[];
 }
 /** One bar: a piece for as long as the amount, and how sure it is, stays the same. `marks` are days that matter ("Opt out by Mar 1"). */
-export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: string }[], o: { w: number; h: number; size?: number; measure: Measure; marks?: { day: string; text: string }[] }): StripShape {
+export function stripOf(row: Pick<ChartRow, "kind" | "cells" | "more">, months: { month: string }[], o: { w: number; h: number; size?: number; measure: Measure; marks?: { day: string; text: string }[] }): StripShape {
   const size = o.size ?? 14;
   const N = months.length;
   const cw = o.w / N;
@@ -467,7 +470,8 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: 
       const y0 = lo && lo + 1;
       const y1 = hi < o.h ? hi - 1 : hi;
       const a = usd(v[i]);
-      const say = lo || hi < o.h ? [a] : { c: [`${a} a month`, a], r: [`${a} a month if they stay`, `${a} if they stay`, "If they stay", a], p: [`${a} a month if they sign`, `${a} if they sign`, a], o: [`${a} once`, a] }[tone];
+      const plus = tone === "p" && onTop(row, i) ? `${a} more` : a;
+      const say = lo || hi < o.h ? [plus, a] : { c: [`${a} a month`, a], r: [`${a} a month if they stay`, `${a} if they stay`, "If they stay", a], p: [`${plus} a month if they sign`, `${plus} if they sign`, plus, a], o: [`${a} once`, a] }[tone];
       const [l, r] = [paid(i - 1) ? 2 : 6, paid(j + 1) ? 2 : 6];
       if (y1 > y0) pieces.push({ tone, x0, x1, y0, y1, t: (y1 - y0 >= size + 8 && say.find((s) => wide(s, size, 700) + 16 <= x1 - x0)) || "", r: [hi < o.h ? 1 : l, hi < o.h ? 1 : r, lo ? 1 : r, lo ? 1 : l] });
       i = j + 1;

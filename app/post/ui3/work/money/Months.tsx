@@ -381,7 +381,7 @@ export function Amounts({ values, all }: { values: number[]; all: number[] }) {
 /* ---------- one client's year ---------- */
 
 /** One bar, with the days that matter under it. `line`: what a screen reader hears in its place. */
-export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { row: Pick<ChartRow, "kind" | "cells">; months: ChartMonth[]; marks?: { day: string; text: string }[]; h?: number; size?: 12 | 14; line: string; axis?: boolean }) {
+export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { row: Pick<ChartRow, "kind" | "cells" | "more">; months: ChartMonth[]; marks?: { day: string; text: string }[]; h?: number; size?: 12 | 14; line: string; axis?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const w = useWidth(ref);
   const measure = useMeasure();
