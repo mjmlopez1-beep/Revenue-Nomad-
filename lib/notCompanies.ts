@@ -489,6 +489,14 @@ export function bringBack(s: Pick<State, "companies" | "flags" | "investors">, i
   if (s.investors && id in (peek(s.investors).aside ?? {})) delete s.investors.aside![id];
 }
 
+/** One row is off the list again, when an admin takes back their "Keep it": the marks a start gives it (settle). */
+export function putAside(s: Pick<State, "companies" | "flags" | "investors">, r: OddRow, now: string): void {
+  const at = peek(s.companies).findIndex((c) => c.id === r.id);
+  if (at >= 0) s.companies[at].aside = { at: now, kind: r.kind as AsideKind, ...(r.to ? { to: r.to } : {}) };
+  else (s.flags.aside ??= {})[r.id] = { at: now, kind: r.kind as AsideKind };
+  if (s.investors) (s.investors.aside ??= {})[r.id] = r.to ?? null;
+}
+
 /** Rows of each kind that go, and those that stay. */
 export function oddCounts(rows: readonly OddRow[]): { goes: Record<OddKind, number>; there: number; kept: number } {
   const goes: Record<OddKind, number> = { ...noScraps(), standin: 0, copy: 0, words: 0 };

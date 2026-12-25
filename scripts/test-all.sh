@@ -303,6 +303,8 @@ run investor-follow npx tsx scripts/test-investor-follow.mts
 run invgraph npx tsx scripts/test-invgraph.mts
 # Rows on file that are no company: counted at every start, set aside with RN_NAMES_ASIDE=1 (lib/notCompanies.ts).
 run names-aside npx tsx scripts/test-names-aside.mts
+# The admin's list of them: admins only, the numbers of the start's log line, 50 at a time, and "Keep it" through every later start (lib/notCompaniesAdmin.ts).
+run names-admin npx tsx scripts/test-names-admin.mts
 # People moves (lib/people/moves.ts, RN_PEOPLE_MOVES=1): who a member worked with at their own seats (with overlap), moves from their connections file, team pages and Google contacts, the people-move signal for that member alone shown outside the ideal client and tagged, the "Someone you worked with works here now" warm path, California names hidden, a team page's leavers kept only with the switch on, counts-only logs. In process, made-up people, no network.
 run people-moves npx tsx scripts/test-people-moves.mts
 run seniority npx tsx scripts/test-seniority.mts
