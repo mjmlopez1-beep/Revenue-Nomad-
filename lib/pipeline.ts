@@ -57,6 +57,7 @@
  */
 import { localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
+import { dollarsFor } from "./priceTyped";
 import { isDay as realDay, isMonth, monthOf, monthsApart, sameDay } from "./money";
 import { firstReplyOn } from "./firstReplyWords";
 
@@ -1207,6 +1208,7 @@ export function setWonTerms(e: PipelineEntry, terms: Omit<WonTerms, "at">, nowMs
 }
 
 /**
+ * With RN_PIPE2 off. With it on, a typed price is read as Money reads it (lib/priceTyped.ts dollarsFor).
  * Dollars as a member types them: "9000", "$9,000", "9 000", "9k", "9.5k" ($9,500). One whole number and nothing else: "9,5k",
  * "9.000" or "9000, 6" can be read two ways, so each is not a number, and is asked about. 0 for nothing.
  */
@@ -1225,7 +1227,7 @@ export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, 
   const project = x.pricing === "once";
   const pricing = x.pricing === "hourly" ? "hourly" : x.pricing === "monthly" || project ? "monthly" : null;
   if (!pricing) return { error: "Pick hourly or monthly." };
-  const rate = dollarsIn(x.rate);
+  const rate = pipe2On() && typeof x.rate === "string" ? dollarsFor(x.rate, project ? "once" : pricing === "hourly" ? "hour" : "month") : dollarsIn(x.rate);
   if (!Number.isFinite(rate) || Math.round(rate) <= 0) return { error: project ? "Type what the project pays in dollars, like 15000." : pricing === "hourly" ? "Add the rate an hour, like 175." : "Add the rate a month, like 9000." };
   if (pricing === "hourly" ? rate > 5000 : rate > 500_000) return { error: "That rate looks too high. Check it and try again." };
   const hoursRaw = x.hours === undefined || x.hours === null || x.hours === "" ? null : Number(x.hours);
@@ -1304,7 +1306,7 @@ export function cleanValue(raw: unknown, once = false): { value?: DealValue | nu
   if (raw === null || raw === undefined || (typeof raw === "string" && !raw.trim())) return { value: null };
   const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>).amount : raw;
   // "a month" behind a month's price says nothing new. Behind a price paid once it does, so that one is asked about.
-  const n = dollarsIn(typeof x === "string" && !once ? x.trim().replace(/\s*(?:(?:an?|per)\s*month|\/\s*mo(?:nth)?)\.?$/i, "") : x);
+  const n = pipe2On() && typeof x === "string" ? dollarsFor(x, once ? "once" : "month") : dollarsIn(typeof x === "string" && !once ? x.trim().replace(/\s*(?:(?:an?|per)\s*month|\/\s*mo(?:nth)?)\.?$/i, "") : x);
   if (!Number.isFinite(n) || Math.round(n) <= 0) return { error: "Type what it is worth a month in dollars, like 9000." };
   if (n > DEAL_VALUE_MAX) return { error: "That looks too high for a month. Check it and try again." };
   return { value: { amount: Math.round(n), per: "month" } };
@@ -1443,33 +1445,11 @@ export interface DealTerms {
   /** null: ongoing. */
   months?: number | null;
 }
-/** Pay by another period, as the words behind a number say it, and how many of those payments make a month. */
-const each = (unit: string, word: string) => new RegExp(`(?:(?:\\ban?\\s+|\\b(?:per|each|every)\\s+|/\\s*)(?:${unit})|\\b(?:${word}))\\.?$`, "i");
-const PERIODS: readonly (readonly [RegExp, number])[] = [
-  [each("(?:2|two|other) (?:weeks?|wks?)", "bi-?weekly|fortnightly"), 26 / 12],
-  [/(?:\btwice (?:a|per) month|\bsemi-?monthly)\.?$/i, 2],
-  [each("year|yr|annum", "yearly|annually|annual|p\\.?\\s?a"), 1 / 12],
-  [each("quarter|qtr", "quarterly"), 1 / 3],
-  [each("week|wk", "weekly"), 52 / 12],
-  [each("month|mo|mth", "monthly|mo|pm"), 1],
-];
 /**
- * A price in the words people type, as the number cleanValue reads: "about 9k", "9,000 USD", and "108k a year" as 9000 a month.
- * What it can't read stays as it was typed, so it is asked about and never dropped.
+ * A price in the words people type, as the number cleanValue reads: "about 9k", "9.500", "9k p.m.", and "108k a year" as 9000 a
+ * month. Money reads with the same code (lib/priceTyped.ts). What it can't read is NaN, so it is asked about and never dropped.
  */
-export function typedPrice(raw: unknown, once = false): unknown {
-  if (typeof raw !== "string") return raw;
-  const t = raw
-    .trim()
-    .replace(/^(?:(?:about|around|roughly|approx(?:imately)?)\b\.?|~)\s*/i, "")
-    .replace(/\bUS(?=\$)|\bUSD\b|\bdollars?\b/gi, "")
-    .replace(once ? /\s*,?\s*\b(?:once|in total|total|one[- ]time|flat(?: fee)?)\.?$/i : /$^/, "")
-    .trim();
-  if (!t) return raw;
-  const [words, times] = (!once && PERIODS.find(([w]) => w.test(t))) || [];
-  const n = words ? dollarsIn(t.replace(words, "")) : 0;
-  return n > 0 ? n * times! : t;
-}
+export const typedPrice = (raw: unknown, once = false): unknown => (typeof raw === "string" && raw.trim() ? dollarsFor(raw, once ? "once" : "month") : raw);
 /** The three things a proposal is asked (a part left out stays as it is), or the first one that can't be read. */
 export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unknown; months?: unknown }, today: string): DealTerms | DealSay {
   const out: DealTerms = {};

@@ -144,7 +144,7 @@ async function main() {
 
   console.log("4. The built app");
   const built = path.join(process.cwd(), ".next", "server", "fileprocess.js");
-  if (!existsSync(built)) console.log("   no build here: skipped");
+  if (!existsSync(built)) console.log("SKIP the built app: no build here (npm run build)");
   else {
     const p = apart<object, { got: { no?: unknown; draft: { name: string } } }>({ name: "built", start: () => [built], ms: FILE_MS, waiting: 5 });
     const r = await p.ask({ job: "firstRead", args: [{ name: "sow.txt", buf: text([]) }, by], ms: FILE_MS });

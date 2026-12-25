@@ -26,6 +26,7 @@ import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
 import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
+import { isLooking } from "./look";
 import { nameIn, siteIn, typedText } from "./moneyTyped";
 import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
 import { booked, dealFrom, dropTakenBack, hasTakenBack, markTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
@@ -300,7 +301,8 @@ export async function moneyFor(token: string | null, o: { today?: unknown } = {}
   if (!me) return null;
   const nowMs = Date.now();
   const h = hereOf(seed, s, me, o.today, nowMs);
-  if (stale(h.book, h.entries, nowMs)) void T.mutate((d) => sweepMoney(d, me.id, nowMs)).catch(() => {});
+  // An admin who looks as a member changes nothing (lib/look.ts): their own view, or the hourly look, does it.
+  if (!isLooking(me.id) && stale(h.book, h.entries, nowMs)) void T.mutate((d) => sweepMoney(d, me.id, nowMs)).catch(() => {});
   return moneyPage(outside(sourceOf(h).source));
 }
 
