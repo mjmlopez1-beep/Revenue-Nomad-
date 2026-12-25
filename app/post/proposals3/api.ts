@@ -43,6 +43,17 @@ export async function live(body: Record<string, unknown>, onStep: (label: string
     return { error: "Merlin couldn't be reached. Check your connection and try again." } as Res<View3>;
   }
 }
+/** What the builder starts with when another page opened it (Today, Pipeline, a company, the Evidence Bank): each only when there is one. */
+export interface Start3 {
+  /** The company's public id. */
+  companyId?: string | null;
+  /** Its name, when the member can see it. */
+  companyName?: string;
+  /** Evidence Bank's "Use in a new proposal": Proof starts with these. */
+  caseIds?: string[];
+  /** A call picked before the builder opened. */
+  call?: { recorder: "granola"; id: string; when: string; people: { name: string; email: string }[] };
+}
 export const open3 = (id: string): Promise<Res<View3>> => fetch(`/api/proposals3?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => ({ error: "Merlin couldn't be reached. Check your connection and try again." }));
 /** Shows an amount the server worked out. Never adds anything up. */
 export const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;

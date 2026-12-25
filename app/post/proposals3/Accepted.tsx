@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * An accepted proposal: what moved (the contract to countersign in Contracts, the pipeline, the
+ * An accepted proposal: what moved (the contract, countersigned here, the pipeline, the
  * deposit and the start, by hand), the contract built from it, and its audit trail. The accepted
  * version is fixed. "Save this as a case study" opens the Evidence Bank's add form with a start
  * from what was accepted (results left blank) and comes back here after the save.
@@ -10,7 +10,8 @@ import { useState } from "react";
 import { useToast } from "../../ui/shared";
 import type { View3 } from "@/lib/proposals/p3/server";
 import { barWords } from "../../sign/Client3";
-import { api, toEvidence, when, type Res } from "./api";
+import { Countersign } from "../MySignature";
+import { api, open3, toEvidence, when, type Res } from "./api";
 import { Ic } from "./icons";
 
 /** The Evidence Bank's add form, with a start from the accepted proposal (results left blank), returning here once saved. */
@@ -69,7 +70,7 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
               <li className={stepAt("countersign").done ? "done" : "now"}>
                 <b>{stepAt("countersign").label}</b>
                 <span>{x.contract.title}, built from the accepted option and your terms.</span>
-                {!stepAt("countersign").done ? <a className="m-btn m-btn-sm m-btn-primary" href="/?p=contracts">Countersign in Contracts</a> : null}
+                {!stepAt("countersign").done && v.proposal.status === "client_signed" ? <Countersign p={v.proposal} onDone={async () => take(await open3(id), "Countersigned. You both get the signed PDF.")} /> : null}
               </li>
               <li className="done"><b>Pipeline: {v.proposal.company.name} moved to Won</b><span>{barWords(x.accepted.money, x.accepted.pick).big}, with the schedule above as its value.</span></li>
               <li className={stepAt("deposit").done ? "done" : ""}>

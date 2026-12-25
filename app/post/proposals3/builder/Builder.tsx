@@ -12,15 +12,22 @@
  * "Build the page" turns the outline into the page. The call's text stays in this tab and is never stored.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useToast } from "../../../ui/shared";
+import type { CallPerson, GranolaCall } from "@/lib/granola/types";
 import type { ProposalsView } from "@/lib/proposals/types";
+import { fetchCalls, fetchTranscript, useGranola } from "../../granolaClient";
+import { useLeaveGuard } from "../../leaveGuard";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
-import { api, live, toEvidence, usd, when, type Res } from "../api";
+import { BrandLogo } from "../../../ui/BrandLogo";
+import { api, live, open3, toEvidence, usd, when, type Res, type Start3 } from "../api";
 import { Ic } from "../icons";
 import { FeeSummary, SignerForm } from "../editor/Fees";
 import { QuoteBlock } from "../quote/QuoteBlock";
 
-interface GCall { noteId: string; when: string; title?: string; with: { name?: string; email?: string }[] }
+/** The recorder's call the text came from: its id, when it was and who was on it. Sent with the start, so none of it is asked again. */
+type PickedCall = NonNullable<Start3["call"]>;
+const peopleIn = (list: CallPerson[]) => list.map((p) => ({ name: p.name, email: p.email })).filter((p) => p.name || p.email);
 type Kind = "call" | "bullets" | "file" | "granola";
 
 /** The pipeline deal picker: the member's deals, the best match for what was pasted, or a new company typed. */
@@ -40,6 +47,10 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
     void api<{ deals: Deal3[]; best: string | null; why: string | null }>({ op: "deals", text: t }).then((r) => {
       if (r.error) return;
       setDeals(r.deals);
+      // Opened for a company (its page, its deal): its name when the page had none, and a Won deal there is asked about, never assumed.
+      const at = deal && !renewal ? r.deals.find((d) => d.companyId === deal) : null;
+      if (at?.won) return setDeal(null), setCompany(""), setRenew(at);
+      if (at && !company) setCompany(at.name);
       const b = r.best ? r.deals.find((d) => d.companyId === r.best) : null;
       // A Won deal is never picked silently: a proposal there is a renewal, and the member says so.
       if (b && !b.won && !deal && !company) (setDeal(b.companyId), setCompany(b.name), setMatch(`Merlin's suggestion: ${r.why}.`));
@@ -77,7 +88,7 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
           </div>
         </div>
       ) : null}
-      <p className="pb-hint">{deal && renewal ? `A renewal for your won deal at ${company}. It stays Won.` : deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company. Your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
+      <p className="pb-hint">{deal && renewal ? `A renewal for your won deal at ${company}. It stays Won.` : deal && deals.length && !deals.some((d) => d.companyId === deal) ? "Your pipeline moves when they accept." : deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company. Your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
     </div>
   );
 }
@@ -99,18 +110,20 @@ export function Generating({ label, title, cover = "var(--m-forest)", on = "#f7f
   );
 }
 
-export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; onOpen: (v: View3, text: string, said: string) => void; onClose: () => void }) {
+export function BuilderStart({ list, start, onOpen, onClose }: { list: ProposalsView; start?: Start3; onOpen: (v: View3, text: string, said: string) => void; onClose: () => void }) {
   const [text, setText] = useState("");
   const [kind, setKind] = useState<Kind>("call");
   const [label, setLabel] = useState("");
-  const [company, setCompany] = useState("");
-  const [deal, setDeal] = useState<string | null>(null);
+  const toast = useToast();
+  const [company, setCompany] = useState(start?.companyName ?? "");
+  const [deal, setDeal] = useState<string | null>(start?.companyId ?? null);
+  const [call, setCall] = useState<PickedCall | null>(null);
   const [site, setSite] = useState("");
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const [calls, setCalls] = useState<GCall[] | null>(null);
+  const [calls, setCalls] = useState<GranolaCall[] | null>(null);
   const [hint, setHint] = useState<{ signer?: string; fees: string[] } | null>(null);
   const [peeked, setPeeked] = useState("");
   const file = useRef<HTMLInputElement | null>(null);
@@ -118,11 +131,15 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
   const needOk = list.ai === "on" && !list.aiAgreed;
   const first = list.me.name.split(" ")[0];
   // Granola only when the member connected it: never assumed.
+  const granola = !!useGranola().status?.connected;
   useEffect(() => {
+    if (!granola) return;
     let on = true;
-    void fetch("/api/integrations/granola/status").then((r) => (r.ok ? r.json() : null)).then((s) => (s?.connected ? fetch("/api/integrations/granola/calls?recent=1").then((r) => (r.ok ? r.json() : null)) : null)).then((c) => on && c?.calls && setCalls(c.calls.slice(0, 3))).catch(() => null);
+    void fetchCalls({ recent: true }, false).then((r) => on && r.error === undefined && setCalls(r.calls.slice(0, 3)));
     return () => void (on = false);
-  }, []);
+  }, [granola]);
+  // Opened from another page: typed text is work, so Back asks first, as the earlier start does.
+  useLeaveGuard(() => !start || !text.trim() || window.confirm("Leave without drafting? What you typed here is lost."));
   const peek = useCallback(async (t: string) => {
     if (t.trim().length < 80) return setHint(null);
     setPeeked(t);
@@ -137,22 +154,44 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
     const r = await fetch(`/api/proposals3?name=${encodeURIComponent(f.name)}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: f }).then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: { error: "Merlin couldn't be reached. Check your connection and try again." } }));
     setBusy(null);
     if (!r.ok) return setErr(r.j.error || "Merlin couldn't read that file.");
-    setText(r.j.text), setKind("file"), setLabel(r.j.label), void peek(r.j.text);
+    setText(r.j.text), setCall(null), setKind("file"), setLabel(r.j.label), void peek(r.j.text);
   };
-  const pickCall = async (c: GCall) => {
+  const pickCall = async (c: PickedCall) => {
+    setErr(null);
     setBusy("Getting the call from Granola");
-    const r = await fetch(`/api/integrations/granola/transcript?note=${encodeURIComponent(c.noteId)}`).then(async (x) => ({ ok: x.ok, j: await x.json().catch(() => ({})) })).catch(() => ({ ok: false, j: {} as { error?: string; text?: string } }));
+    const r = await fetchTranscript(c.id, false);
     setBusy(null);
-    if (!r.ok || !r.j.text) return setErr(r.j.error || "Granola didn't send that call. Paste it instead.");
-    setText(r.j.text), setKind("granola"), setLabel(c.title || "Granola call"), void peek(r.j.text);
+    if (r.error !== undefined || !r.text) return setErr(r.error || "Granola didn't send that call. Paste it instead.");
+    const people = peopleIn(r.attendees).length ? peopleIn(r.attendees) : c.people;
+    setText(r.text), setCall({ ...c, when: r.when || c.when, people }), setKind("granola"), setLabel("Granola call"), void peek(r.text);
   };
+  /** Who was on the picked call, for the member's own screen. The names go with the start as `call`, never as its label. */
+  const callWords = call?.people.length ? `Granola: ${call.people.map((p) => p.name || p.email).join(", ")}` : "Granola call";
+  const asked = start?.call;
+  useEffect(() => {
+    if (asked) void pickCall(asked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked?.id]);
   const go = async (manual = false) => {
     setErr(null);
+    // This call's draft is there already and nobody outside has seen it: it opens instead of a second one.
+    const had = call ? list.proposals.find((p) => p.p3?.state === "draft" && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && !p.send && !p.history.length) : null;
+    if (had) {
+      const v = await open3(had.id);
+      if (!v.error) return toast("This call's draft was there already. Here it is."), onOpen(v, text, callWords);
+    }
     setBusy("Reading what you dropped");
-    const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, agree: agree || undefined, ...(manual ? { manual: true } : {}) }, setBusy);
+    const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, agree: agree || undefined, ...(manual ? { manual: true } : {}), ...(call ? { call } : {}) }, setBusy);
+    let v: Res<View3> = r;
+    // The cases picked in the Evidence Bank start Proof, in place of the closest ones.
+    if (!r.error && start?.caseIds?.length) {
+      const p = await api({ op: "patch", id: r.proposal.id, rev: r.proposal.rev, proof: start.caseIds });
+      if (p.error) toast(p.error, true);
+      else v = p;
+    }
     setBusy(null);
     if (r.error) return setErr(r.error);
-    onOpen(r, text, kind === "file" ? `File: ${label}` : kind === "granola" ? `Granola call: ${label}` : text);
+    onOpen(v, text, kind === "file" ? `File: ${label}` : kind === "granola" ? callWords : text);
   };
   const ready = text.trim().length >= 20 && !(needOk && !agree) && !busy;
   if (busy && !/^Reading .*\.|Granola/.test(busy)) return <div className="pb-full"><Generating label={busy} title={company || "Your proposal"} /></div>;
@@ -163,15 +202,15 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
         <h1>Hello, {first}</h1>
         <p>What should the proposal say? Give Merlin the call, your notes, or five bullets.</p>
         <div className={`pb-box${over ? " over" : ""}`}>
-          {label ? <p className="pb-file"><Ic n="doc" s={15} /> {label} <button type="button" aria-label="Remove it" onClick={() => (setLabel(""), setText(""), setKind("call"), setHint(null))}><Ic n="x" s={13} /></button></p> : null}
-          <textarea ref={box} rows={kind === "bullets" ? 6 : 4} value={kind === "file" || kind === "granola" ? "" : text} readOnly={kind === "file" || kind === "granola"} onChange={(e) => setText(e.target.value)} onBlur={() => text !== peeked && void peek(text)} aria-label={kind === "bullets" ? "Five bullets" : "The call or your notes"} placeholder={kind === "file" || kind === "granola" ? `${text.split(/\s+/).length.toLocaleString("en-US")} words, ready to read.` : kind === "bullets" ? "- Who it's for\n- The problem\n- What you'd do\n- The fee and the term\n- When it starts" : "Paste the call or your notes, or drop a file here…"} />
+          {label ? <p className="pb-file">{call ? <BrandLogo brand="granola" size={15} named /> : <Ic n="doc" s={15} />} {call ? callWords : label} <button type="button" aria-label="Remove it" onClick={() => (setLabel(""), setText(""), setCall(null), setKind("call"), setHint(null))}><Ic n="x" s={13} /></button></p> : null}
+          <textarea ref={box} rows={kind === "bullets" ? 6 : 4} value={kind === "file" || kind === "granola" ? "" : text} readOnly={kind === "file" || kind === "granola"} onChange={(e) => (setText(e.target.value), setCall(null))} onBlur={() => text !== peeked && void peek(text)} aria-label={kind === "bullets" ? "Five bullets" : "The call or your notes"} placeholder={kind === "file" || kind === "granola" ? `${text.split(/\s+/).length.toLocaleString("en-US")} words, ready to read.` : kind === "bullets" ? "- Who it's for\n- The problem\n- What you'd do\n- The fee and the term\n- When it starts" : "Paste the call or your notes, or drop a file here…"} />
           <button type="button" className="pb-send" aria-label={list.ai === "on" ? "Write the outline" : "Make the outline"} disabled={!ready} onClick={() => void go()}><Ic n="arrowUp" s={18} /></button>
         </div>
         <div className="pb-chips">
           <button type="button" className={kind === "call" ? "on" : ""} onClick={() => (setKind("call"), box.current?.focus())}>Paste a call or notes</button>
           <button type="button" onClick={() => file.current?.click()}>Choose a file</button>
-          <button type="button" className={kind === "bullets" ? "on" : ""} onClick={() => (setKind("bullets"), setLabel(""), box.current?.focus())}>Five bullets</button>
-          {calls?.map((c) => <button key={c.noteId} type="button" onClick={() => void pickCall(c)} title={when(c.when)}>Granola: {c.title || c.with.map((w) => w.name || w.email).filter(Boolean).join(", ") || "a call"}</button>)}
+          <button type="button" className={kind === "bullets" ? "on" : ""} onClick={() => (setKind("bullets"), setLabel(""), setCall(null), box.current?.focus())}>Five bullets</button>
+          {calls?.map((c) => <button key={c.noteId} type="button" onClick={() => void pickCall({ recorder: "granola", id: c.noteId, when: c.when, people: peopleIn(c.with) })} title={when(c.when)}><BrandLogo brand="granola" size={15} named /> Granola: {c.title || c.with.map((w) => w.name || w.email).filter(Boolean).join(", ") || "a call"}</button>)}
           <input ref={file} type="file" hidden accept=".txt,.vtt,.srt,.md,.docx,.pdf" onChange={(e) => e.target.files?.[0] && void take(e.target.files[0])} />
         </div>
         <div className="pb-for">
@@ -181,6 +220,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
             <input className="p3-input" value={site} onChange={(e) => setSite(e.target.value)} placeholder="northwind.com" inputMode="url" />
           </label>
         </div>
+        {start?.caseIds?.length ? <p className="pb-hint">Proof starts with the {start.caseIds.length === 1 ? "case" : "cases"} you picked.</p> : null}
         {hint && (hint.signer || hint.fees.length) ? (
           <p className="pb-hint pb-found">
             {hint.signer ? `Signer found: ${hint.signer}. ` : "The signer isn't named in this, so you'll add them. "}

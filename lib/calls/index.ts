@@ -46,6 +46,7 @@ import {
 } from "./types";
 import { aiReadOpen, readWithAi } from "./read";
 import { templateChoices } from "../proposals/kit";
+import { p3For } from "../proposals/p3/flag";
 
 export const callTriggersOn = () => /^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "");
 
@@ -313,9 +314,15 @@ async function templateFor(s: State, m: Member, want: string | null, text: strin
 }
 
 /** A proposal (or an SOW) drafted from the call: Merlin where it is on and agreed, else Merlin's rules. Never sent. */
-async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string | null; sow: boolean; origin?: string; nowMs: number }): Promise<{ id: string; via: "merlin" | "rules" }> {
+async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string | null; sow: boolean; origin?: string; nowMs: number }): Promise<{ id: string; via: "merlin" | "rules"; opened?: boolean }> {
   const { call } = cx;
   const text = call.transcript ?? "";
+  // Version 3 on for this member (RN_PROPOSALS3): the proposal opens in its builder. An SOW keeps its own template below: version 3 has none.
+  if (!cx.sow && p3For(m.email)) {
+    const { callDoor3 } = await import("../proposals/p3/door");
+    const made = await callDoor3(m, { recorder: call.recorder, id: call.id, when: call.startedAt, people: call.names.map((name) => ({ name })), text, companyId: call.company.pub, companyName: call.company.name ?? "", domain: call.company.domain }, cx.origin, cx.nowMs);
+    if (made) return made;
+  }
   const s = await loadState();
   const callDate = dayWords(call.endedAt);
   const callWith = call.names[0] ?? "";
@@ -406,7 +413,7 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
         run.built[k] = p.id;
         built.push(d);
         lines.push({ kind: d, label: k === "sow" ? "Statement of work draft" : "Proposal draft", href: `/?p=proposals&pr=${encodeURIComponent(p.id)}` });
-        put(k, "done", `${k === "sow" ? "An SOW" : "The proposal"} is a draft in Proposals${call.company.pub ? ", linked to the company" : ""}. ${p.via === "merlin" ? "Merlin wrote it" : "Merlin's rules filled it"} from the call. Nothing is sent.`);
+        put(k, "done", p.opened ? "This call's proposal draft was there already: it is in Proposals. Nothing is sent." : `${k === "sow" ? "An SOW" : "The proposal"} is a draft in Proposals${call.company.pub ? ", linked to the company" : ""}. ${p.via === "merlin" ? "Merlin wrote it" : "Merlin's rules filled it"} from the call. Nothing is sent.`);
       } else if (k === "followup") {
         const v = s.voice?.[m.id];
         const st = v ? styleOf(v) : null;

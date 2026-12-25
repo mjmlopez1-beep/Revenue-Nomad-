@@ -300,7 +300,24 @@ export function ProposalsPage({ view, infos, home2, onSub }: { view: View; infos
   // The new design's breadcrumb follows the screen (RN_UI3 only: onSub is absent otherwise).
   useEffect(() => onSub?.(open ? open.company.name || open.title : starting && data?.canBuild ? "New proposal" : contract ? "Send a contract" : null), [onSub, open, starting, contract, data?.canBuild]);
   // Proposals, rebuilt (RN_PROPOSALS3, on for this member): its own intake, outline, editor and states. A proposal made the earlier way still opens in the editor below.
-  if (data?.v3 && !openDoc && !starting && !(openId && data.proposals.some((p) => p.id === openId && !p.p3))) return <Proposals3 list={data} initial={openId} onLegacy={setOpenId} onSub={onSub} reload={() => void reload()} />;
+  // A new proposal asked for elsewhere (Today, Pipeline, a company, the Evidence Bank) opens its builder on that company or those cases.
+  if (data?.v3 && !openDoc && !(openId && data.proposals.some((p) => p.id === openId && !p.p3))) {
+    const co = starting?.companyId ? infos.find((i) => i.c.id === starting.companyId) : undefined;
+    return (
+      <>
+        {starting && !data.canBuild && <CloseBuildPrompt />}
+        <Proposals3
+          list={data}
+          initial={openId}
+          start={starting && data.canBuild ? { companyId: starting.companyId, companyName: co && !co.c.hidden ? co.c.name : "", caseIds: peekWantCases() ?? [] } : null}
+          onStarted={() => (dropWantCases(), setStarting(null))}
+          onLegacy={setOpenId}
+          onSub={onSub}
+          reload={() => void reload()}
+        />
+      </>
+    );
+  }
   if (open && data)
     return (
       <Editor
