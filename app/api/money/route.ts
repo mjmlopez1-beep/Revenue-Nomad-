@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
+import { readText } from "@/lib/mcp/http";
 import { moneyFor, moneyTap } from "@/lib/moneyStore";
 import { NO } from "@/lib/moneyWords";
 import { parseOwn } from "@/lib/ownKeys";
@@ -16,6 +17,7 @@ const NO_STORE = { "cache-control": "no-store" };
 const err = (message: string, status = 400) => NextResponse.json({ error: message }, { status, headers: NO_STORE });
 const SIGNED_OUT = "You're signed out. Sign in again.";
 const TOO_MUCH = "That's too much to send at once.";
+const A_LOT = "That's a lot in one minute. Give it a moment, then try again.";
 /** Nobody has a Money page while the switch is off. */
 const OFF = "This page isn't here.";
 
@@ -28,7 +30,11 @@ const OFF = "This page isn't here.";
  */
 export const GET = guarded(async (req: NextRequest) => {
   if (!moneyOn()) return err(OFF, 404);
-  const page = await moneyFor(req.cookies.get(COOKIE)?.value ?? null, { today: req.nextUrl.searchParams.get("today") });
+  const token = req.cookies.get(COOKIE)?.value ?? null;
+  const me = await memberForToken(token);
+  if (!me) return err(SIGNED_OUT, 401);
+  if (limited(`money-page:${me.id}`, 240, 60_000)) return err(A_LOT, 429);
+  const page = await moneyFor(token, { today: req.nextUrl.searchParams.get("today") });
   return page ? NextResponse.json(page, { headers: NO_STORE }) : err(SIGNED_OUT, 401);
 });
 
@@ -37,10 +43,10 @@ export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return err(SIGNED_OUT, 401);
-  if (limited(`money:${me.id}`, 240, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
-  if (Number(req.headers.get("content-length") ?? 0) > MAX_BODY) return err(TOO_MUCH, 413);
-  const text = await req.text();
-  if (text.length > MAX_BODY) return err(TOO_MUCH, 413);
+  if (limited(`money:${me.id}`, 240, 60_000)) return err(A_LOT, 429);
+  // Counted as it comes in, whatever length it said it has.
+  const text = await readText(req, MAX_BODY);
+  if (text === null) return err(TOO_MUCH, 413);
   let body: unknown;
   try {
     body = parseOwn(text);

@@ -3,7 +3,7 @@
  * plain sentence that says what to type or tap instead. The server runs it inside its lock (lib/moneyStore.ts); the browser runs
  * the same code first, so a save shows at once, and a preview ("After they leave") is the page of a changed source.
  *
- *   read    what was typed or tapped: "$8,500", "8.5k" and 8500 are one amount, "2 weeks" is 14 days, "norwooddental.com" a client
+ *   read    what was typed or tapped (lib/moneyTyped.ts): "$8,500", "8.5k" and 8500 are one amount, "2 weeks" is 14 days
  *   term    one agreement from the parts that were sent (readTerm). A part left out stays as it is, so two tabs don't undo each other
  *   client  the same company is one client, however it came in: by name, website or its page on Merlin
  *   op      each request of lib/moneyTypes.ts MoneyOp
@@ -13,13 +13,16 @@
  *
  * Pure: no I/O, no clock and relative imports only.
  */
-import { hostOf, nameFromHost, suggestCompanies } from "./companyDirectory";
-import { dealMonths, isDay, isMonth, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
+import { hostOf, suggestCompanies } from "./companyDirectory";
+import { dealMonths, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
 import { finishDraft, freshDrafts } from "./moneyDrafts";
 import { asLeft, dealTerm, endOf, endedOf, findClient, finder, joined, lookAt, pauseNow, paysThen, priceOn, renewalOf, sameName, slipOf, stopOf, termPay, underneath, type Named } from "./moneyLook";
 import { cardOf } from "./moneyPage";
+import { centsOf, dayIn, daysIn, forMonths, hoursIn, monthIn, monthsIn, nameIn, nameOfSite, priceIn, samePay, siteIn, typedText, wrongAmount } from "./moneyTyped";
 import type { BookTerm, MoneyAnswer, MoneyOp, MoneySource, Pause, SourceClient, SourceDeal, SowAnswers, Suggestion, TermField, TermInput } from "./moneyTypes";
 import { AFTER_WORDS, KIND_WORDS, LOCKED, MONEY_LIMITS, NO, SAY, WANT_WORDS, lastDayOf } from "./moneyWords";
+
+export { centsOf, dayIn, daysIn, forMonths, hoursIn, monthsIn, nameIn, typedText, wrongAmount };
 
 export interface MoneyCtx {
   /** A fresh id for this tap: what it makes is named after it, so the browser's page and the server's agree. */
@@ -30,110 +33,6 @@ export interface MoneyCtx {
 type Field = Extract<MoneyAnswer, { ok: false }>["field"];
 export type MoneyDone = { ok: true; source: MoneySource; say: string; id?: string } | { ok: false; say: string; field?: Field };
 
-/* ---------- what was typed ---------- */
-
-const NUMBER = /\d{1,3}(?:[ ,.'’]\d{3})+(?:[.,]\d{1,2})?(?!\d)|\d+(?:[.,]\d+)?/g;
-const GROUPED = /^\d{1,3}(?:[ ,.'’]\d{3})+(?:[.,]\d{1,2})?$/;
-/** The number as it was meant: "8,500.50", "8.500,50", "8 500" and "8,5". Three digits after a mark split thousands, but in "8.500k". */
-function numberOf(s: string, scaled = false): number {
-  const last = Math.max(s.lastIndexOf(","), s.lastIndexOf("."));
-  const marks = s.replace(/[\d ]/g, "");
-  const thousands = GROUPED.test(s) && s.length - last - 1 === 3 && !(scaled && marks === ".") && marks[0] === marks[marks.length - 1];
-  return Number(last < 0 || thousands ? s.replace(/\D/g, "") : `${s.slice(0, last).replace(/\D/g, "")}.${s.slice(last + 1).replace(/\D/g, "")}`);
-}
-/** What was typed, as text: cut to its length before anything reads it, so no pattern runs over a page of it. Anything but text or a number is nothing. */
-export const typedText = (raw: unknown, most = 200): string => (typeof raw === "string" ? raw.slice(0, most) : typeof raw === "number" && Number.isFinite(raw) ? String(raw) : "");
-const flat = (raw: unknown) => typedText(raw).normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
-/** What a price was said to be for. */
-type Per = "hour" | "day" | "week" | "month" | "quarter" | "year";
-const PER: [Per, RegExp][] = [
-  ["hour", /\/ ?(?:hr|hour|h)s?\b|\b(?:an|per|each) ?hours?\b|\bhourly\b|\bph\b/],
-  ["day", /\/ ?days?\b|\b(?:a|per|each) ?day\b|\bdaily\b/],
-  ["week", /\/ ?(?:wk|week)s?\b|\b(?:a|per|each) ?week\b|\bweekly\b/],
-  ["quarter", /\/ ?(?:qtr|quarter|q)s?\b|\b(?:a|per|each) ?quarter\b|\bquarterly\b/],
-  ["year", /\/ ?(?:yr|year|y)s?\b|\b(?:a|per|each) ?(?:year|annum)\b|\b(?:yearly|annually|annual)\b/],
-  ["month", /\/ ?(?:mo|mth|month|m)s?\b|\b(?:a|per|each) ?(?:month|mo)\b|\bmonthly\b|\bpm\b/],
-];
-/** The months each lasts. An hour and a day say nothing about a month's pay. */
-const LASTS: Partial<Record<Per, number>> = { week: 12 / 52, month: 1, quarter: 3, year: 12 };
-type Typed = { cents: number; per?: Per };
-/** An amount of dollars, in cents. What can't be read says why, so the answer is about what was typed. */
-export function centsOf(raw: unknown): Typed | "none" | "many" | "currency" | "much" {
-  if (typeof raw === "number") return !Number.isFinite(raw) || raw < 0 ? "none" : raw * 100 >= MONEY_LIMITS.cents ? "much" : { cents: Math.round(raw * 100) };
-  const s = flat(raw);
-  if (/[€£¥₹]|\b(?:eur|euros?|gbp|pounds?|sterling|cad|aud|nzd|chf|francs?|inr|rupees?|jpy|yen)\b|\b(?:c|a|ca|au|nz)\$/.test(s)) return "currency";
-  const found = [...s.matchAll(NUMBER)];
-  if (!found.length || /^\W*[-−–(]/.test(s) || s.includes("%")) return "none";
-  if (found.length > 1) return "many";
-  const m = found[0];
-  const rest = s.slice(m.index! + m[0].length);
-  const big = rest.match(/^ ?(k|thousand|grand|mm?|mil|million)(?![a-z])/)?.[1];
-  const n = numberOf(m[0], !!big) * (!big ? 1 : /^m/.test(big) ? 1_000_000 : 1000);
-  if (!Number.isFinite(n)) return "none";
-  if (n * 100 >= MONEY_LIMITS.cents) return "much";
-  const per = PER.find(([, re]) => re.test(rest))?.[0];
-  return { cents: Math.round(n * 100), ...(per ? { per } : {}) };
-}
-/** What it comes to for so many months: "$120,000 a year" is $10,000 for one. Null: it was said for an hour or a day. */
-export const forMonths = (r: Typed, months: number): number | null => (!r.per ? r.cents : LASTS[r.per] ? Math.round((r.cents * months) / LASTS[r.per]!) : null);
-/** The same price by the month, however each was typed. */
-const samePay = (a: unknown, b: unknown): boolean => {
-  const [x, y] = [centsOf(a), centsOf(b)].map((r) => (typeof r === "string" ? null : forMonths(r, 1)));
-  return x !== null && x === y;
-};
-/** Why an amount can't be kept. `what`: the sentence for this field. */
-export const wrongAmount = (r: string, what: string) => (r === "many" ? NO.oneAmount : r === "currency" ? NO.dollars : r === "much" ? NO.tooMuch : what);
-/** One count typed with or without its word: "25", "25 hours a month", "10 hours a week". */
-function countOf(raw: unknown): { n: number; s: string } | null {
-  if (typeof raw === "number") return Number.isFinite(raw) && raw >= 0 ? { n: raw, s: "" } : null;
-  const s = flat(raw);
-  if (/^(?:none|no|zero|nothing)\b/.test(s)) return { n: 0, s };
-  const found = [...s.matchAll(NUMBER)];
-  return found.length === 1 && !/^\W*[-−–]/.test(s) ? { n: numberOf(found[0][0]), s } : null;
-}
-export function hoursIn(raw: unknown): number | null {
-  const c = countOf(raw);
-  if (!c) return null;
-  return Math.round((/\bweek|\/ ?wk\b/.test(c.s) ? (c.n * 52) / 12 : c.n) * 100) / 100;
-}
-export function daysIn(raw: unknown): number | null {
-  const c = countOf(raw);
-  return c ? Math.round(c.n * (/\bweek/.test(c.s) ? 7 : /\bmonth/.test(c.s) ? 30 : /\byear/.test(c.s) ? 365 : 1)) : null;
-}
-/** Months, one or more. */
-export function monthsIn(raw: unknown): number | null {
-  const c = countOf(raw);
-  return c ? Math.round(c.n * (/\byear|\byr/.test(c.s) ? 12 : 1)) || null : null;
-}
-const wrongMonths = (n: number | null) => (n === null ? NO.months : n > MONEY_LIMITS.months ? NO.monthsLong : null);
-const NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-/** A day as a date box sends it, or as people write it with its year. A month alone is its first day, or its last when `end`. */
-export function dayIn(raw: unknown, end = false): string | null {
-  const s = flat(raw).replace(/(\d)(?:st|nd|rd|th)\b/g, "$1").replace(/t\d{2}:.*$/, "");
-  const two = (v: string | number) => String(v).padStart(2, "0");
-  let day: string | null = null;
-  let month: string | null = null;
-  const iso = s.match(/^(\d{4})[-/](\d{1,2})(?:[-/](\d{1,2}))?$/);
-  const us = s.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
-  const word = s.match(/^(?:(\d{1,2}) )?([a-z]{3,9})\.?(?: (\d{1,2}))?,? (\d{4})$/);
-  if (iso) [month, day] = [`${iso[1]}-${two(iso[2])}`, iso[3] ? `${iso[1]}-${two(iso[2])}-${two(iso[3])}` : null];
-  else if (us) {
-    const [m, d] = Number(us[1]) > 12 ? [us[2], us[1]] : [us[1], us[2]];
-    day = `${us[3]}-${two(m)}-${two(d)}`;
-  } else if (word) {
-    const k = NAMES.indexOf(word[2].slice(0, 3)) + 1;
-    if (!k) return null;
-    month = `${word[4]}-${two(k)}`;
-    day = word[1] || word[3] ? `${month}-${two(word[1] ?? word[3])}` : null;
-  }
-  if (!day && isMonth(month)) day = end ? lastDayOf(`${month}-01`, 1) : `${month}-01`;
-  return isDay(day) && day >= "1970-01-01" && day < "2100-01-01" ? day : null;
-}
-const monthIn = (raw: unknown): string | null => {
-  const d = dayIn(raw);
-  return d && monthOf(d);
-};
-
 /* ---------- one agreement ---------- */
 
 type TermRead = { ok: true; term: BookTerm } | { ok: false; say: string; field: TermField };
@@ -141,6 +40,7 @@ const plain = (v: unknown): Record<string, unknown> => (v && typeof v === "objec
 const isKey = <T extends string>(words: Record<T, string>, v: unknown): v is T => typeof v === "string" && Object.hasOwn(words, v);
 /** Not said, or cleared. */
 const blank = (v: unknown): boolean => v === null || v === undefined || v === "";
+const wrongMonths = (n: number | null) => (n === null ? NO.months : n > MONEY_LIMITS.months ? NO.monthsLong : null);
 
 /**
  * An agreement from what was sent, over the one on file (`was`) or by itself. Parts left out stay; null clears. The same reader
@@ -174,15 +74,12 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     if (n === 1) delete t.every;
     else t.every = n;
   }
-  const what = t.kind === "project" ? NO.project : t.kind === "hourly" ? NO.hour : NO.amount(x.name);
   if (has("amount") || !was) {
-    const r = centsOf(set.amount);
-    if (typeof r === "string") return no("amount", wrongAmount(r, what));
     // A retainer's price is for its billing cycle, whatever stretch it was typed for.
-    const cents = t.kind === "retainer" ? forMonths(r, t.every ?? 1) : !r.per || (t.kind === "hourly" && r.per === "hour") ? r.cents : null;
-    if (!cents) return no("amount", what);
-    if (cents >= MONEY_LIMITS.cents) return no("amount", NO.tooMuch);
-    t.cents = cents;
+    const r = priceIn(set.amount, { kind: t.kind, every: t.every, name: x.name });
+    if (typeof r === "string") return no("amount", r);
+    if (!r.cents) return no("amount", t.kind === "project" ? NO.project : t.kind === "hourly" ? NO.hour : NO.amount(x.name));
+    t.cents = r.cents;
   }
   if (t.kind === "hourly") {
     if (has("hours") || t.hours === undefined) {
@@ -204,7 +101,7 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
   if (has("start")) {
     if (blank(set.start)) delete t.start;
     else {
-      const d = dayIn(set.start);
+      const d = dayIn(set.start, false, x.today);
       if (!d) return no("start", NO.day);
       t.start = d;
       // Work that is still to begin counts its months from its own first day.
@@ -214,7 +111,8 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
   if (has("until") && !(blank(set.until) && has("months") && !blank(set.months))) {
     if (blank(set.until)) delete t.until;
     else {
-      const d = dayIn(set.until, true);
+      // Without its year it is the first such day from today on, or from the first day of work when that is still to come.
+      const d = dayIn(set.until, true, t.start && t.start > x.today ? t.start : x.today);
       if (!d) return no("until", t.kind === "project" ? NO.projectEnds : NO.day);
       t.until = d;
     }
@@ -279,7 +177,7 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
         unsure.delete("next");
         delete t.next;
         if (!blank(set.next)) {
-          const d = dayIn(set.next);
+          const d = dayIn(set.next, false, x.today);
           if (!d) return no("next", NO.day);
           t.next = d;
         }
@@ -299,13 +197,12 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     else {
       const by = new Map<string, number>();
       for (const s of list) {
-        const from = dayIn(plain(s).from);
+        const from = dayIn(plain(s).from, false, x.today);
         if (!from) return no("steps", NO.steps);
-        const r = centsOf(plain(s).amount);
         // A month off is $0, so nothing at all is a price too.
-        const cents = typeof r === "string" ? null : t.kind === "retainer" ? forMonths(r, t.every ?? 1) : !r.per || r.per === "hour" ? r.cents : null;
-        if (cents === null) return no("steps", typeof r === "string" ? wrongAmount(r, NO.oneAmount) : NO.oneAmount);
-        by.set(from, cents);
+        const r = priceIn(plain(s).amount, { kind: t.kind, every: t.every, name: x.name });
+        if (typeof r === "string") return no("steps", r);
+        by.set(from, r.cents);
       }
       t.steps = [...by].sort(([a], [b]) => a.localeCompare(b)).map(([from, cents]) => ({ from, cents }));
     }
@@ -321,7 +218,7 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
   if (has("signed")) {
     if (blank(set.signed)) delete t.signed;
     else {
-      const d = dayIn(set.signed);
+      const d = dayIn(set.signed, false, x.today, "last");
       if (!d) return no("signed", NO.day);
       t.signed = d;
       if (!has("unsigned")) delete t.unsigned;
@@ -376,17 +273,13 @@ const sureNext = (t: BookTerm) => (t.unsure?.includes("next") ? undefined : t.ne
 
 export { dealTerm, findClient, sameName };
 type Who = Named;
-/** Marks that print nothing, or turn a line around: a name has none of them. */
-const HIDDEN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g;
-/** A name as it was typed, on one line. Longer than a name can be, it stays too long, and nothing more of it is read. */
-export const nameIn = (raw: unknown): string => typedText(raw, 3 * MONEY_LIMITS.name).replace(HIDDEN, "").replace(/\s+/g, " ").trim();
 /** A client from a name or a website, in any form. Null: neither was given. */
 export function whoIs(v: { name?: unknown; site?: unknown; company?: unknown }, asWritten = false): Who | null {
   const typed = nameIn(v.name);
-  const alone = /\s/.test(typed) ? null : hostOf(typed);
+  const alone = siteIn(typed);
   const site = (v.site ? hostOf(typedText(v.site, 300)) : null) ?? alone ?? undefined;
   // `asWritten`: an address no paper gave a name for stays the address.
-  const name = alone ? (suggestCompanies(alone, 1)[0]?.name ?? (asWritten ? alone : nameFromHost(alone))) : typed || (site ? (suggestCompanies(site, 1)[0]?.name ?? nameFromHost(site)) : "");
+  const name = alone ? (suggestCompanies(alone, 1)[0]?.name ?? (asWritten ? alone : nameOfSite(alone))) : typed || (site ? (suggestCompanies(site, 1)[0]?.name ?? nameOfSite(site)) : "");
   if (!sameName(name)) return null;
   return { name, ...(site ? { site } : {}), ...(typeof v.company === "string" && v.company ? { company: v.company.slice(0, 80) } : {}) };
 }
@@ -440,6 +333,11 @@ function setOf(raw: unknown): TermInput {
   }
   return out as TermInput;
 }
+/** What was tapped or typed for a draft's questions, and nothing else. */
+function answersOf(raw: unknown): SowAnswers {
+  const one = ({ pick, value }: Record<string, unknown>) => (Number.isInteger(pick) ? { pick: pick as number } : typeof value === "number" || typeof value === "string" ? { value: typeof value === "string" ? value.slice(0, 3 * MONEY_LIMITS.share) : value } : null);
+  return Object.fromEntries(Object.entries(plain(raw)).slice(0, 100).flatMap(([k, v]) => ((a) => (a ? [[k, a]] : []))(one(plain(v)))));
+}
 /** The member has seen what they have with this client: a win of theirs is no longer news. */
 const looked = (c: SourceClient): SourceClient => (c.terms.some((t) => t.fresh) ? { ...c, terms: c.terms.map((t) => (t.fresh ? signedNow(t) : t)) } : c);
 /** A win that was looked at, or an agreement that was signed: the marks of the wait are gone. */
@@ -470,7 +368,13 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
   };
   /** An agreement read for a client, put in its place or added. */
   const withTerm = (c: SourceClient, t: BookTerm): SourceClient => ({ ...c, terms: c.terms.some((x) => x.id === t.id) ? c.terms.map((x) => (x.id === t.id ? t : x)) : [...c.terms, t] });
-  const full = (c: SourceClient, more = 1) => c.terms.length + more > MONEY_LIMITS.terms;
+  /** One more agreement than one client, or the whole list, can hold. */
+  const full = (c: SourceClient, more = 1): string | null => (c.terms.length + more > MONEY_LIMITS.terms ? NO.terms : more > 0 && source.clients.reduce((n, x) => n + x.terms.length, more) > MONEY_LIMITS.agreements ? NO.agreements : null);
+  /** What was kept. A price typed for another stretch of time than they pay by is said back as it counts: "$120,000 a year" is $10,000 a month. */
+  const heard = (set: TermInput, t: BookTerm): string | null => {
+    const r = blank(set.amount) ? null : priceIn(set.amount, { kind: t.kind, every: t.every, name: null });
+    return r && typeof r !== "string" && r.turned ? termPay(t, today).pays : null;
+  };
   const newClient = (v: Who, id: string, more: Partial<SourceClient> = {}): SourceClient => ({ id, name: v.name, ...(v.site ? { site: v.site } : {}), ...(v.company ? { company: v.company } : {}), terms: [], from: "typed", at: ctx.at, ...more });
   const suggested = (id: unknown) => (typeof id === "string" && id ? source.suggestions.find((s) => s.id === id && !s.client) : undefined);
   const named = (s: Suggestion): Who => ({ name: s.face.name, ...(s.face.site ? { site: s.face.site } : {}), ...(s.face.company ? { company: s.face.company } : {}) });
@@ -546,9 +450,10 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const deal = extra && !op.suggestion ? null : dealFor(c, !isSteady(r.term), op.suggestion);
       const twin = c.leaving ? undefined : toldAgain(c, r.term, extra);
       if (twin) return yes(twin.fresh ? put(withTerm(c, signedNow(twin))) : c === had ? source : put(c), SAY.had(c.name), c.id);
-      if (!deal?.own && full(c)) return no(NO.terms);
+      const most = deal?.own ? null : full(c);
+      if (most) return no(most);
       const t: BookTerm = { ...r.term, ...(deal ? { id: deal.own?.id ?? `mt_${deal.id}`, deal: deal.id } : {}) };
-      return yes(put(place(c, t, extra)), had ? SAY.saved : SAY.added(c.name), c.id);
+      return yes(put(place(c, t, extra)), had ? SAY.saved(heard(set, t)) : SAY.added(c.name, heard(set, t)), c.id);
     }
 
     case "addClients": {
@@ -591,23 +496,25 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (was?.deal && !was.unsigned && set.unsigned === true) return no(NO.signedAlready(c.name));
       const r = readTerm(was ?? null, set, { id: ids.term, name: c.name, today });
       if (!r.ok) return no(r.say, r.field);
-      if (was) return yes(r.term === was ? (was.fresh ? put(withTerm(c, signedNow(was))) : source) : put(withTerm(c, r.term)), SAY.saved, c.id);
+      if (was) return yes(r.term === was ? (was.fresh ? put(withTerm(c, signedNow(was))) : source) : put(withTerm(c, r.term)), SAY.saved(heard(set, r.term)), c.id);
       // Their first agreement. A win that waits for its pay is this one.
       const deal = dealFor(c, !isSteady(r.term));
-      return yes(put(place(c, { ...r.term, ...(deal ? { id: `mt_${deal.id}`, deal: deal.id } : {}) }, false)), SAY.saved, c.id);
+      return yes(put(place(c, { ...r.term, ...(deal ? { id: `mt_${deal.id}`, deal: deal.id } : {}) }, false)), SAY.saved(heard(set, r.term)), c.id);
     }
 
     case "addTerm": {
       const c = clientOf(op.client);
       if (!c) return no(NO.client);
       const extra = op.extra === true;
-      const r = readTerm(null, setOf(op.set), { id: ids.term, name: c.name, today });
+      const set = setOf(op.set);
+      const r = readTerm(null, set, { id: ids.term, name: c.name, today });
       if (!r.ok) return no(r.say, r.field);
-      if (!c.leaving && toldAgain(c, r.term, extra)) return yes(source, SAY.saved, c.id);
-      if (full(c)) return no(NO.terms);
+      if (!c.leaving && toldAgain(c, r.term, extra)) return yes(source, SAY.saved(), c.id);
+      const most = full(c);
+      if (most) return no(most);
       // Another agreement is another one, also beside a win. Only one that waits for its pay is this very work.
       const deal = extra ? null : dealFor({ ...c, terms: [] }, !isSteady(r.term));
-      return yes(put(place(c, { ...r.term, ...(deal ? { id: `mt_${deal.id}`, deal: deal.id } : {}) }, extra)), SAY.saved, c.id);
+      return yes(put(place(c, { ...r.term, ...(deal ? { id: `mt_${deal.id}`, deal: deal.id } : {}) }, extra)), SAY.saved(heard(set, r.term)), c.id);
     }
 
     case "dropTerm": {
@@ -638,7 +545,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const site = op.site === undefined ? (v.site ?? c.site) : v.site;
       // Another name or website is another company: its page on Merlin is no longer this client's.
       const still = c.name === LOCKED || (sameName(v.name) === sameName(c.name) && !(site && c.site && site !== c.site));
-      return yes(put({ ...rest, name: v.name, ...(site ? { site } : {}), ...(company && still ? { company } : {}) }), SAY.saved, c.id);
+      return yes(put({ ...rest, name: v.name, ...(site ? { site } : {}), ...(company && still ? { company } : {}) }), SAY.saved(), c.id);
     }
 
     case "removeClient": {
@@ -671,7 +578,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const { leaving: _gone, ...rest } = c;
       const over = lookAt(rest, today).over;
       // Any day at all: ahead, past, before what is committed. A month alone is its last day.
-      const day = dayIn(op.day, true);
+      const day = dayIn(op.day, true, today, "near");
       if (!day) return no(NO.day, "day");
       // Work that ended by its own terms and went on for longer than they said: it ended on this day.
       const longer = over && day > over ? { ...rest, terms: rest.terms.map((t) => (endOf(t) === over && !replacedFrom(rest.terms, t) ? { ...t, until: day } : t)) } : null;
@@ -702,7 +609,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (bad) return no(bad, "months");
       // They stay first, and the new term starts the day after the old one ended, whatever day it is told.
       const { client: stays, base, again, also, from: next } = renewalOf(on, today, months);
-      const from = op.start ? dayIn(op.start) : next;
+      const from = op.start ? dayIn(op.start, false, today) : next;
       if (!from) return no(NO.day, "start");
       // Back only from a later day on: the time in between is what it was.
       const c = op.start && on.leaving && from > next ? backAgain(on, today, from) : stays;
@@ -738,11 +645,12 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
         const under = told ? { replaces: told.replaces, ...(told.replacesToo ? { replacesToo: told.replacesToo } : {}) } : was ? { replaces: was.id } : {};
         terms.push({ ...r.term, ...under, told: told?.told ?? today, ...(told?.deal ? { deal: told.deal } : {}) });
       }
-      const said = SAY.renewed(c.name, terms[0].until ?? null, today);
+      const said = SAY.renewed(c.name, terms[0].until ?? null, today, heard({ amount: op.amount }, terms[0]));
       const made = terms.filter((t) => !((x) => x && sameTerms(x, t))(c.terms.find((x) => x.id === t.id)));
       // Said twice, it is the same renewal: nothing changes, or its length is put right.
       if (!made.length && !on.leaving) return yes(source, said, c.id);
-      if (full(c, made.filter((t) => !c.terms.some((x) => x.id === t.id)).length)) return no(NO.terms);
+      const most = full(c, made.filter((t) => !c.terms.some((x) => x.id === t.id)).length);
+      if (most) return no(most);
       return yes(put(looked(made.reduce(withTerm, c))), said, c.id);
     }
 
@@ -752,7 +660,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (!c.terms.length) return no(NO.noPay(c.name));
       const picked = op.term ? c.terms.find((t) => t.id === op.term) : mainTerm(c, today);
       if (!picked) return no(NO.term);
-      const month = monthIn(op.from);
+      const month = monthIn(op.from, today);
       if (!month) return no(NO.priceFrom, "from");
       const t = termIn(c, picked, month);
       if (t.kind === "project") return no(NO.priceProject);
@@ -791,9 +699,9 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
         const off = p.from >= now ? [] : [{ from: p.from, to: p.to && p.to < now ? p.to : plusMonths(now, -1), back: true as const }];
         return yes(put(keep([...all.filter((x) => x !== p), ...off])), SAY.backOn(c.name), c.id);
       }
-      const from = monthIn(op.from);
+      const from = monthIn(op.from, today);
       if (!from) return no(NO.pause, "from");
-      const to = op.to === null || op.to === undefined || (op.to as string) === "" ? null : monthIn(op.to);
+      const to = blank(op.to) ? null : monthIn(op.to, today);
       if (op.to && !to) return no(NO.month, "to");
       if (to && monthsApart(from, to) < 0) return no(NO.pauseTo(from, today), "to");
       // The one that is changed goes, and so does what the new one covers: together they are one time off.
@@ -814,11 +722,11 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       };
       const cents = read(op.amount);
       if (typeof cents === "string") return no(cents, "goal");
-      const from = op.from === undefined || op.from === null ? now : monthIn(op.from);
+      const from = op.from === undefined || op.from === null ? now : monthIn(op.from, today);
       if (!from) return no(NO.month, "from");
       const steps: GoalStep[] = [{ from, cents }];
       for (const s of Array.isArray(op.steps) ? op.steps : []) {
-        const at = monthIn(plain(s).from);
+        const at = monthIn(plain(s).from, today);
         const to = read(plain(s).amount);
         if (typeof to === "string") return no(to, "goal");
         if (!at || at <= steps[steps.length - 1].from || steps.length > MONEY_LIMITS.steps) return no(NO.goalStep, "from");
@@ -840,7 +748,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const set = setOf(op.set);
       const parts = partsOf(d.term, set, who);
       if (!parts.ok) return no(parts.say, parts.field);
-      const done = finishDraft(d, plain(op.answers) as SowAnswers, { ...(op.set ? { set: parts.set } : {}), ...(name ? { name } : {}), ...(site ? { site } : {}) });
+      const done = finishDraft(d, answersOf(op.answers), { ...(op.set ? { set: parts.set } : {}), ...(name ? { name } : {}), ...(site ? { site } : {}) });
       if (!done.ok) return no(done.say);
       // Whole now: read once more as one agreement, so what is kept is what the form would have kept.
       const r = readTerm({ ...done.term, id: ids.term }, set, who);
@@ -865,9 +773,10 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const fee: BookTerm | null = done.also ? { ...done.also, id: `${id}_2`, kind: "project", until: done.also.until ?? t.start ?? today, ...mark } : null;
       // Another paper that says the same is one agreement too.
       const add = [t, ...(fee ? [fee] : [])].filter((n) => ((x) => !x || !!x.fresh)(toldAgain(c, n, extra)));
-      if (full(c, add.filter((n) => !c.terms.some((x) => x.id === n.id)).length)) return no(NO.terms);
+      const most = full(c, add.filter((n) => !c.terms.some((x) => x.id === n.id)).length);
+      if (most) return no(most);
       if (!add.length) return yes(left, SAY.had(c.name), c.id);
-      return yes(put(add.reduce((on, n) => place(on, n, extra), c), left), had ? SAY.saved : SAY.added(c.name), c.id);
+      return yes(put(add.reduce((on, n) => place(on, n, extra), c), left), had ? SAY.saved(heard(set, t)) : SAY.added(c.name, heard(set, t)), c.id);
     }
     case "dropDraft":
       return yes(source.drafts.some((d) => d.id === op.id) ? { ...source, drafts: source.drafts.filter((d) => d.id !== op.id) } : source, SAY.draftOff);
@@ -888,7 +797,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
         // "Looks right": what counts already stays as it is.
         const t = typed || extra !== onTop ? joined(rest, signedNow(r.term), today, extra) : signedNow(was);
         const next = withTerm(c0, t);
-        const say = !was.fresh ? SAY.signed(c0.name) : typed || extra !== onTop ? SAY.saved : SAY.added(c0.name);
+        const say = !was.fresh ? SAY.signed(c0.name) : typed || extra !== onTop ? SAY.saved(heard(set, t)) : SAY.added(c0.name);
         return yes(same(t, was) ? source : put({ ...next, terms: next.terms.map((x) => (x.deal === op.deal && x.fresh ? signedNow(x) : x)) }), say, c0.id);
       }
       const deal = source.deals.find((d) => d.id === op.deal);
@@ -933,10 +842,11 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const t: BookTerm = { ...r.term, ...(steps ? { steps } : {}), deal: op.deal };
       const fee: BookTerm | null = plan?.once ? { id: `${t.id}_2`, kind: "project", cents: Math.round(plan.once * 100), start, until: lastDayOf(start, 1), want: "nothing", deal: op.deal } : null;
       const add = [t, ...(fee ? [fee] : [])];
-      if (full(c, add.length)) return no(NO.terms);
+      const most = full(c, add.length);
+      if (most) return no(most);
       const extra = op.extra ?? !!deal?.extra;
       const next = add.reduce((x, n) => place(x, n, extra), c);
-      return yes(put({ ...next, dealId: c.dealId ?? op.deal }, { ...source, deals: source.deals.filter((d) => d !== deal), suggestions: source.suggestions.filter((s) => s !== won) }), SAY.signed(name), c.id);
+      return yes(put({ ...next, dealId: c.dealId ?? op.deal }, { ...source, deals: source.deals.filter((d) => d !== deal), suggestions: source.suggestions.filter((s) => s !== won) }), SAY.signed(name, heard(set, t)), c.id);
     }
 
     case "signed": {
@@ -963,7 +873,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
     }
 
     case "later": {
-      const day = dayIn(op.day);
+      const day = dayIn(op.day, false, today, "next");
       if (!day || day <= today || day > plusDays(today, 366)) return no(NO.later, "day");
       const card = typeof op.move === "string" ? cardOf(source, op.move) : null;
       if (!card) return no(NO.card);
@@ -976,7 +886,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
     }
     case "notClient": {
       const s = suggested(op.suggestion);
-      return yes(s ? { ...source, suggestions: source.suggestions.filter((x) => x !== s) } : source, s ? SAY.notClient(s.face.name) : SAY.saved);
+      return yes(s ? { ...source, suggestions: source.suggestions.filter((x) => x !== s) } : source, s ? SAY.notClient(s.face.name) : SAY.saved());
     }
     case "stillReal": {
       if ("client" in op && op.client) {
@@ -1015,24 +925,24 @@ export function dealWith(d: SourceDeal, said: TermInput, set: TermInput, extra: 
   const all = { ...said, ...set };
   if (blank(all.amount)) cents = 0;
   else if (!blank(set.amount) || !blank(set.hours) || !blank(set.every)) {
-    const what = once ? NO.project : kind === "hourly" ? NO.hour : NO.amount(name);
-    const r = centsOf(all.amount);
-    if (typeof r === "string") return { say: wrongAmount(r, what), field: "amount" };
+    const every = Number(all.every) || 1;
+    const how = once ? "project" : kind === "hourly" ? "hourly" : "retainer";
+    const r = priceIn(all.amount, { kind: how, every, name });
+    if (typeof r === "string") return { say: r, field: "amount" };
     // A proposal counts by the month: an hour's price at its usual hours, a quarter's as a third.
     const hours = kind === "hourly" ? hoursIn(all.hours) : null;
     if (kind === "hourly" && !hours) return { say: NO.hours, field: "hours" };
-    const every = Number(all.every) || 1;
-    cents = hours ? Math.round(r.cents * hours) : once ? r.cents : Math.round((forMonths(r, every) ?? 0) / every);
-    if (!(cents > 0)) return { say: what, field: "amount" };
+    cents = hours ? Math.round(r.cents * hours) : once ? r.cents : Math.round(r.cents / every);
+    if (!(cents > 0)) return { say: once ? NO.project : hours ? NO.hour : NO.amount(name), field: "amount" };
   }
   let { start, noStart, months } = d;
   if (!blank(set.start)) {
-    const m = monthIn(set.start);
+    const m = monthIn(set.start, today);
     if (!m) return { say: NO.month, field: "start" };
     [start, noStart] = [m, undefined];
   }
   if (!blank(set.until)) {
-    const day = dayIn(set.until, true);
+    const day = dayIn(set.until, true, `${start}-01` > today ? `${start}-01` : today);
     if (!day) return { say: once ? NO.projectEnds : NO.day, field: "until" };
     if (monthOf(day) < start) return { say: NO.until(`${start}-01`, today), field: "until" };
     months = Math.max(1, monthsApart(start, monthOf(plusDays(day, 1))));
