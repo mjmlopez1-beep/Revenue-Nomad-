@@ -49,6 +49,8 @@ export interface ClientNames {
   contact: string[];
   /** The client's other people. */
   people: string[];
+  /** Of those, the ones who are surely people: a line about one of them can stay with a blank. The rest may be what the client works in. */
+  real: Set<string>;
   /** Emails, phones, sites and addresses that are not the member's own. */
   contacts: string[];
   /** The member's own, as the file writes them: these stay. */
@@ -228,6 +230,20 @@ function residue(raw: string, own: string[]): string[] {
       return start < 0 ? "" : p.slice(T[start].from, T.at(-1)!.to).trim();
     })
     .filter((p) => p.length >= 2 && p.length <= 60 && toks(p).length <= 7 && !toks(p).every(says0));
+}
+
+const BEFORE_PAPER = /^\s*(?:the\s+)?(\p{Lu}.{2,48}?)(?:['’‘ʼ]s)?\s+(?:SOW|statement of work|scope of work|proposal|agreement|engagement letter)\b\s*(?:[-–—:|,]|for\b|to\b)\s*(.{3,})$/iu;
+/** What the one who does the work does, and what is said of the one it is done for. */
+const DOES = /^\s+(?:will (?:show|find|bring|deliver|write|place|swap|replace|support|assist|help|run|lead|build|prepare|conduct|perform|coach|train|send|introduce|manage|handle|set up|design|draft|work|invoice|bill)|(?:does not|doesn['’]t) (?:pay|cover|provide|include|write|do)|can (?:help|also|bring|find|support|assist|add)|brings?|finds?|places?|swaps?|offers?|delivers?|recommends?|proposes?|specializ\w+|charges?|invoices?|bills?|looks after|stands behind|replaces|guarantees|sends (?:another|a|an|the)|writes|provides (?:a|an|the|one|two|three))\b/i;
+const IS_DONE_FOR = /^(?:['’‘ʼ]s?\b|\s+(?:has|have|had|is|sells|makes|wants|needs|picks|chooses|gets|receives|owns|approves|signs|pays|gives|hired|grew|runs|keeps|may|can (?:end|stop|leave|cancel|pick|use|choose)|will (?:pay|give|provide|review|approve|pick|choose|select|own|name|keep|receive|get|hire))\b)/i;
+function doing(all: string, name: string): number {
+  let n = 0;
+  for (const m of all.matchAll(new RegExp(`(?<![\\p{L}\\d])${esc(name)}(?![\\p{L}\\d])`, "giu"))) {
+    const after = all.slice(m.index! + m[0].length, m.index! + m[0].length + 60);
+    if (DOES.test(after)) n++;
+    else if (IS_DONE_FOR.test(after) || /\b(?:for|at|with|to|joins?|inside|into|within|from|on behalf of)\s+(?:the\s+)?$/i.test(all.slice(Math.max(0, m.index! - 30), m.index!))) n--;
+  }
+  return n;
 }
 
 /** The names in a file, sorted into the client's, the writer's and the rest. `client` is the member's own answer to "Who was this for?". */
@@ -410,6 +426,21 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     }
     const f = [...found].sort((a, b) => b[1] - a[1])[0]?.[0];
     if (f) own.firms.push(f);
+  }
+  // "Finance Lantern SOW - Birchwell Fractional Head of Support": when Merlin has no firm on file, the name before the
+  // paper's is whoever wrote it, however everyday its words. Only when the title goes on to someone else, and the file
+  // speaks of the first as the one who does the work.
+  if (!own.firms.some((f) => timesIn(all, f))) {
+    for (const t of [title, ...rows.filter((r) => r.front && r.titled).slice(0, 6).map((r) => r.text)]) {
+      const m = t.match(BEFORE_PAPER);
+      if (!m || words(m[1]).length > 5 || toks(m[1]).every(says0) || !toks(m[1]).every((x) => x.cap || LITTLE.test(x.t))) continue;
+      const other = residue(m[2], [m[1]])[0];
+      if (!other || new RegExp(`\\b(?:for|to)\\s+(?:the\\s+)?${esc(m[1])}(?![\\p{L}\\d])`, "iu").test(rows.filter((r) => r.front).map((r) => r.text).join("\n"))) continue;
+      const [a, b] = [doing(all, m[1]), doing(all, other)];
+      if (a < 2 || a <= b) continue;
+      own.firms.push(m[1]);
+      break;
+    }
   }
   const ownAll = [...own.people, ...own.firms].map((x) => x.trim()).filter(Boolean);
   const ownCores = ownAll.map((o) => o.replace(/,?\s+(?:inc|llc|llp|ltd|corp|co|company)\.?$/i, "").toLowerCase());
@@ -656,11 +687,13 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     }
     return out;
   }
+  /** The member's own name or firm, or the end of it: "Finance Lantern sends" opens with a word that is no name by itself. */
+  const oursSoft = (s: string) => isMine(s) || toks(s).every((x) => ownWords.has(low(x.t)));
   const softs = new Map<string, number>();
   for (const r of rows) if (!r.titled && CLIENT_ZONES.has(r.part)) for (const s of softIn(r.text)) softs.set(s, (softs.get(s) ?? 0) + 1);
   for (const [s, n] of softs) {
     const firm = firmish(toks(s));
-    if ((n < 2 && !firm) || isMine(s) || (isFirstName(s) && !/\s/.test(s) && n < 3)) continue;
+    if ((n < 2 && !firm) || oursSoft(s) || (isFirstName(s) && !/\s/.test(s) && n < 3)) continue;
     const human = !firm && isFirstName(toks(s)[0].t);
     put(s, { client: Math.min(4, n * 0.7) + (firm ? 0.6 : 0), firm: human ? 0 : firm ? 2 : 0.5, person: human ? 1 : 0 }, "cover");
   }
@@ -739,7 +772,10 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     }
     return [...out].filter((x) => x.length >= 2);
   };
-  const contactWho = clientPeople[0] && (clientPeople[0].told || clientPeople[0].client > 0.5) ? clientPeople[0] : null;
+  // "Caselle" may be what they work in. Someone the file greets, a first name, or a full name with a title is a person.
+  const isReal = (w: Who) => w.told || [...w.forms.keys()].some((f) => isFirstName(toks(f).filter((x) => !HONOR.test(x.t))[0]?.t ?? "")) || (w.person >= 2 && [...w.forms.keys()].some((f) => toks(f).length >= 2));
+  const lead = clientPeople.find(isReal);
+  const contactWho = lead && (lead.told || lead.client > 0.5) ? lead : null;
   const long = (s: Iterable<string>) => [...new Set(s)].filter((x) => x.trim().length >= 2).sort((a, b) => b.length - a.length);
 
   const mine = [...book.values()].filter((w) => w.mine > 0 && w.mine > w.client);
@@ -790,7 +826,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     if (!where.titled && !where.history) for (const s of softIn(line)) {
       const i = line.indexOf(s);
       const span = { from: i, to: i + s.length };
-      if (i < 0 || isMine(s) || taken(span)) continue;
+      if (i < 0 || oursSoft(s) || taken(span)) continue;
       // A contract gives plain words capitals ("Work Product"): there it takes a word that ends a company's name.
       if (where.legal) {
         const T1 = toks(s);
@@ -853,6 +889,7 @@ export function namesIn(doc: NamesDoc, parts: Part[], own: OwnNames = { people: 
     companies: long(companies).slice(0, 40),
     contact: contactWho ? long(formsOf(contactWho)) : [],
     people: long(clientPeople.filter((w) => w !== contactWho).flatMap(formsOf)).slice(0, 60),
+    real: new Set(clientPeople.filter((w) => w !== contactWho && isReal(w)).flatMap(formsOf)),
     contacts: long(contacts).slice(0, 60),
     ownContacts: long(ownContacts).slice(0, 20),
     persons: [...new Set([...(contactWho ? [contactWho] : []), ...clientPeople.filter((w) => w !== contactWho)].map((w) => [...w.forms.keys()].map((f) => f.replace(/^(?:dr|mr|ms|mrs|mx|prof|rev|hon)\.?\s+/i, "")).sort((a, b) => toks(b).length - toks(a).length || b.length - a.length)[0]))].slice(0, 40),

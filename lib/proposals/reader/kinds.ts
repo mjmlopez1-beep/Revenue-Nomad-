@@ -24,6 +24,8 @@ const HEADS: [RegExp, Part, number][] = [
   [/\b(?:costs?|costing) you\b|\bis costing\b|\bcosts? of (?:waiting|doing nothing|inaction)\b/, "heard", 10],
   [/\b(understanding|current (?:state|situation|challenges?)|the (?:situation|problem|challenge|opportunity|context|issue|need)|pain points?|diagnosis|why now|your needs|(?:is|are) (?:actually )?asking for|where (?:things|it|the [a-z]+|your [a-z]+) (?:stands?|gets? stuck|breaks?|is|are)(?: today| now)?|where you(?:'re| are)(?: today| now)?)\b|^(?:right now|today|the now)$/, "heard", 8],
   [/\b(situation|background|challenges?|problems?|context|findings|needs assessment)\b/, "heard", 6],
+  // What they think of the client.
+  [/^(?:our |my |the |your )?(?:thesis|point of view|pov|take|read|hypothesis|diagnosis|big idea|bet)$|\bwhat (?:we|i) (?:think|believe)\b/, "heard", 12],
   [/^why (?:now|this|these|you|start|act|today|change)\b|^why (?:we|you) (?:should|need|must)\b|\bthe (?:reason|case) for\b|\bwhat (?:brought|brings) (?:us|you|me)\b|\bhow (?:things|it|the [a-z]+) (?:stands?|looks?|is going)\b|\bwhat (?:we|i) (?:found|see)\b|\bwhere (?:[a-z'&]+ ){1,4}(?:is|are|stands?) (?:today|now|right now)\b|\byour (?:[a-z]+ ){1,2}(?:today|now|right now|so far)\b|^today$/, "heard", 10],
   // What will be different.
   [/\bhow (?:we|you|i)(?:'ll| will|'d| would)? (?:know|measure|tell|judge|keep score)\b/, "outcomes", 10],
@@ -162,8 +164,13 @@ export function partOf(title: string, body: string, place: PartPlace = {}): Part
   if (legal >= 6 && legal / n > 0.018 && n > 160 && !(named && named[1] >= 9 && /^(?:price|sign|terms)$/.test(named[0]) && n < 420)) return { part: "agreement", by: named?.[0] === "agreement" ? "named" : "read" };
   const s: Record<Part, number> = Object.fromEntries(PARTS.map((p) => [p, 0])) as Record<Part, number>;
   for (const [p, v] of Object.entries(head) as [Part, number][]) s[p] += v;
-  // What stands above it only helps when its own words say little.
-  for (const [p, v] of Object.entries(label) as [Part, number][]) s[p] += v * (named && named[1] >= 7 ? 0.12 : 0.8);
+  // What stands above it only helps when its own words say little. But over a headline that is a sentence ("One book the
+  // team can trust."), a small label that names the part says what it is.
+  const told = best(label);
+  const sentence = words(title).length >= 4 && (/[.!?]$/.test(title.trim()) || /^\p{Ll}/u.test(title.trim()));
+  const leads = !!told && told[1] >= 8 && sentence;
+  if (leads) for (const [p, v] of Object.entries(head) as [Part, number][]) s[p] -= v * 0.7;
+  for (const [p, v] of Object.entries(label) as [Part, number][]) s[p] += v * (leads ? 1 : named && named[1] >= 7 ? 0.12 : 0.8);
   /** How thick a sign lies in the text: hits for each 100 words, held to a most. */
   const per = (re: RegExp, most: number, weight: number) => Math.min(most, (count(re, body) / Math.max(40, n)) * 100 * weight);
   const lines = Math.max(1, body.split("\n").length);

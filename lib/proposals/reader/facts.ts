@@ -60,7 +60,13 @@ const REFERENCE = /\b(?:RFP|RFQ|RFI|SOW|PO|P\.O\.|contract|project|proposal|acco
 
 export const BLANK = /\[(?:client|client contact|amount|date|name|contact|your tool)\]/g;
 /** Where a name is something people work in: "Tidy the lists in HarborPost so they fit", "HarborPost for sending". */
-const TOOL_BEFORE = /\b(?:in|into|inside|on|from|through|via|using|with|to|out of|your|the)\s+$/i;
+const TOOL_IN = /\b(?:(?:in|into|inside|using|via|out of)\s+(?:the\s+|your\s+)?|your\s+)$/i;
+/** "From", "to" and "with" stand before people and companies too: only where something is moved or joined is it a tool. */
+const TOOL_BY = /\b(?:connect|link|sync|integrat|migrat|mov|import|export|push|pull|switch|port|load|copy|copi|hook|wire|map|build|built|set(?:s|ting)? ?up|runs?|running|track|automat|clean|tid(?:y|i)|enter|record|fix|configur|log)\p{L}*\b[^.;:]*\b(?:on|from|with|to|through|the)\s+$/iu;
+const PEOPLE_GET = /\b(?:updates?|notes?|reports?|memos?|emails?|calls?|meetings?|readouts?|letters?|words?|summar(?:y|ies)|briefs?|pages?|lists?|copies|copy|numbers|invoices?)\b[^,;:]*\b(?:to|with|from|on|through)\s+(?:the\s+)?$/i;
+/** "To Norwell and the heads of": who else gets it says what the name is. */
+const PEOPLE_AFTER = /^\s*(?:,|and|&|or)\s+(?:to\s+)?(?:(?:the|your|their|its|all)\s+)?(?:\p{L}+\s+)?(?:heads?|teams?|boards?|owners?|leaders?|founders?|partners?|people|staff|others?|managers?|directors?|crew|\[client)/iu;
+const toolAt = (before: string, after: string) => TOOL_AFTER.test(after) && !PEOPLE_AFTER.test(after) && (TOOL_IN.test(before) || (TOOL_BY.test(before) && !PEOPLE_GET.test(before)));
 const TOOL_AFTER = /^(?:\s+(?:for \p{Ll}+ing|accounts?|boards?|sequences?|workflows?|dashboards?|reports?|lists?|records?|forms?|setup|settings|fields?|pipelines?|automations?|integrations?|licen[sc]es?|seats?|so|and|to|by|before|after|each|every|weekly|daily|monthly|or|where|with)\b|[.,;:)]|\s*$)/iu;
 const TOOL_WORK = /\b(?:tid(?:y|ied|ying)|clean(?:s|ed|ing)?|sets? up|setting up|setup|build(?:s|ing)?|built|updat(?:e|es|ed|ing)|log(?:s|ged|ging)?|track(?:s|ed|ing)?|sync(?:s|ed|ing)?|connect(?:s|ed|ing)?|configur\p{L}+|migrat\p{L}+|automat\p{L}+|document(?:s|ed|ing)?|organi[sz]\p{L}+|enter(?:s|ed|ing)?|record(?:s|ed|ing)?|export(?:s|ed|ing)?|import(?:s|ed|ing)?|map(?:s|ped|ping)?|sort(?:s|ed|ing)?|label(?:s|ed|ing)?|merg(?:e|es|ed|ing)|fix(?:es|ed|ing)?|reports?|dashboards?|lists?|sequences?|workflows?|fields?|records)\b/iu;
 
@@ -117,6 +123,9 @@ const PLANS = /\b(?:you|they|the (?:team|owners?|company|founders?|board)|\[clie
 /** What a proposal counts of its own: time, meetings, pages. Any other count is the client's ("31 desks"). */
 const OWN_UNIT = /^(?:hours?|hrs?|days?|weeks?|months?|minutes?|mins?|years?|quarters?|times?|calls?|meetings?|sessions?|pages?|reports?|reviews?|rounds?|drafts?|steps?|phases?|stages?|parts?|workshops?|interviews?|visits?|emails?|updates?|slides?|points?|options?|things?|goals?|jobs?|priority|priorities|metrics?|numbers?|templates?|check-?ins?|sprints?|questions?|answers?|decisions?|ideas?|tests?|lists?|plans?|playbooks?|dashboards?|scorecards?|documents?|items?|lines?|words?|sides?|people|person|owners?|leaders?|topics?|areas?|rules?|signatures?|copies|business|working|calendar|half|full|am|pm|a\.m|p\.m|percent|%|x|or|and|to|on|for|in|at|of|after|before|if)$/i;
 const SMALL = /^(?:one|two|three|1|2|3)$/i;
+/** What stands after the thing that is counted: "11 systems in scope". */
+const LINK = /^(?:or|and|to|on|for|in|at|of|after|before|if|with|across|from|by|per|that|who|which)$/i;
+const FOLK = /^(?:staff|headcount|ftes?|employees?|personnel|workers|clinicians|volunteers|contractors)$/i;
 const ODDS = /\b(?:one|two|three|four|five|six|seven|eight|nine|\d+) (?:in|out of|of every) (?:every )?(?:two|three|four|five|six|seven|eight|nine|ten|twelve|twenty|\d+|a hundred|100)\b/i;
 const PCT = /\d(?:[\d.,]*)\s?(?:%|percent\b)/i;
 /** Words of trade that are plain words too. */
@@ -124,6 +133,11 @@ const PLAIN_TOO = /^(?:mine|saw|watch|stable|produce|spice|crop|stitch|dock|pati
 
 /** A count of something only the client has. */
 function countsTheirs(s: string): boolean {
+  if (PART_OF.test(s) || FROM_TO.test(s)) return true;
+  for (const m of s.matchAll(RANGE_OF)) {
+    const after = words(m[1]);
+    if (!PLACED.test(s.slice(0, m.index)) && !after.some((w) => OWN_UNIT.test(w)) && /\p{L}{2,}[^s]s$/u.test(after[0] ?? "")) return true;
+  }
   for (const m of s.matchAll(EACH)) if (PREMISES.test(m[1]) || (isThing(m[1]) && !PLAIN_TOO.test(m[1].replace(/s$/, "")))) return true;
   for (const m of s.matchAll(THE_TWO)) {
     const after = words(m[1]).map((w) => w.replace(/['’]s?$/, ""));
@@ -131,7 +145,10 @@ function countsTheirs(s: string): boolean {
   }
   for (const m of s.matchAll(new RegExp(`(?<![\\p{L}\\d$€£#./-])(${NUM})(?:\\s+|-)((?:\\p{L}[\\p{L}'’-]*\\s*){1,3})`, "giu"))) {
     if (PLACED.test(s.slice(0, m.index))) continue;
-    const after = words(m[2]).map((w) => w.replace(/['’]s?$/, ""));
+    const all = words(m[2]).map((w) => w.replace(/['’]s?$/, "").replace(/[^\p{L}\d-]/gu, ""));
+    const link = all.findIndex((w) => LINK.test(w));
+    const after = link > 0 ? all.slice(0, link) : all;
+    if (after.some((w) => FOLK.test(w))) return true;
     if (after.some((w, i) => i < 3 && OWN_UNIT.test(w))) continue;
     const things = after.find((w) => isThing(w) || /\p{L}{3,}s$/u.test(w));
     if (!things || /(?:ss|us|is)$/.test(things)) continue;
@@ -195,6 +212,25 @@ export function blanked(text: string, a: Pick<Around, "names" | "part">, count: 
 const HAVE = /\b(?:you|they) (?:already |just |now )?(?:have|own|run|use|sell|buy|make|serve|bought|opened|hired|lost|signed|won|started) (?:now|today|already|so far|last|this|since|at the moment)\b|\b(?:bought|acquired|opened|hired|added|signed) (?:later|next|soon|since|last|this)\b|\bas (?:it|they|each(?: one)?|the deal) (?:closes?|opens?|joins?|comes? (?:in|on))\b/i;
 /** How someone of theirs talks or is: "Marcus's favorite saying", "a loud, sporty crew". */
 const MANNER = /\[client(?: contact)?\]’s\s+(?:\p{L}+\s+){0,3}(?:sayings?|motto|words|habits?|style|temper|rule of thumb|way of|favou?rite|questions?|test|bar|advice|view|take|worry|worries|fear)\b|\bnot only \[client contact\]|\bfits? (?:in with |in to |into |with )?(?:a|an|the|your|their|this)\b[^.]*\b(?:crew|team|group|culture|office|shop|people|staff|family|bunch|floor|room|place)\b/iu;
+/**
+ * What any client has, so a line may name it: "[client]'s team", "[client]'s data". Anything else of theirs ("their bank
+ * covenant", "their two depots") is a fact of the old one, and would be said of the next.
+ */
+const ANYONES = /^(?:(?:own|existing|current|internal|in-house|entire|whole|full|senior|executive|management|finance|financial|sales|marketing|people|hr|it|operations|operating|product|leadership|support|customer|success|data|brand|legal|accounting|daily|day-to-day|key|written|prior|sole|express|reasonable|chief|information|security|technology)\s+)*(?:teams?|staff|leaders?|leadership|management|board(?: of directors)?|people|employees?|personnel|managers?|directors?|officers?|executives?|founders?|owners?|side|names?|behalf|approval|consent|permission|request|expense|cost|discretion|responsibilit\w+|obligations?|duties|use|benefit|needs?|goals?|objectives?|priorities|expectations?|business|organi[sz]ation|company|operations?|offices?|premises|(?:web)?site|data|information|records?|files?|documents?|documentation|systems?|tools?|software|accounts?|books?|materials?|property|policies|procedures|process(?:es)?|brand|logo|voice|values|culture|mission|success|growth|contacts?|representatives?|designee|point of contact|sponsor|counsel|attorneys?|accountants?|auditors?|advis[eo]rs?|calendar|schedule|feedback|reviews?|signature|address|input|questions?|work|projects?|plans?|budget|pipeline|customers?|clients?|market|industry)(?![\p{L}-])/iu;
+const THEIRS = /\[client\]’s\s+([^\s,.;:)][^,.;:)]*)/gu;
+/** "5 [client] desks": how many of something they had. */
+const COUNTED = new RegExp(`(?<![\\p{L}\\d$€£#./-])${NUM}(?:\\s+of)?(?:\\s+the)?\\s+\\[client\\](?:’s)?\\s+(?!(?:will|shall|may|must|can|should|has|have|is|are|agrees?|pays?|owns?|and|or)\\b)\\p{L}{3,}`, "iu");
+const factOfTheirs = (line: string) => {
+  // "4.2 [client] reviews": a clause's number counts nothing.
+  const s = line.replace(/^\s*\d{1,2}(?:\.\d{1,2})*[.)]?\s+(?=\[client)/, "");
+  const c = COUNTED.exec(s);
+  return (!!c && !PLACED.test(s.slice(0, c.index))) || [...s.matchAll(THEIRS)].some((m) => !ANYONES.test(m[1]));
+};
+/** Demand, by the season: "two or three hires a year". */
+const RANGE_OF = /\b(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:-|–|or|to)\s*(?:\d{1,3}|two|three|four|five|six|seven|eight|nine|ten|twelve)\s+((?:[\p{L}'’-]+\s*){1,3})/giu;
+/** "The close drops from 34 days to 15": where they stand today. */
+const FROM_TO = /\b(?:drops?|falls?|goes|go|cuts?|cutting|reduc\w+|grows?|rises?|raises?|shortens?|moves?|brings?|gets?|shrinks?|down|up|improves?|speeds?|takes?)\b[^.;]{0,48}\bfrom\s+(?:about |around |over |nearly |roughly )?(?:\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve)\b)[^.;]{0,24}\bto\s+(?:about |around |under |over |just )?(?:\d|(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|a|an|less|fewer|none|zero|the)\b)/i;
+const PART_OF = /\b(?:half|a third|two thirds|a quarter|three quarters) of (?:them|these|those|your|their|the)\b/i;
 /** "Marcus's HQ board": a thing of theirs with a name of its own. */
 const THEIR_OWN = /\[client(?: contact)?\]’s\s+((?:\p{Lu}[\p{L}\d&-]*)(?:\s+\p{Lu}[\p{L}\d&-]*)*)/gu;
 const theirOwn = (s: string) => [...s.matchAll(THEIR_OWN)].some((m) => words(m[1]).some((w) => !plainRole(w)));
@@ -243,7 +279,7 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
     return x;
   };
   // The client's other people: two of them side by side are "your team" when nothing hangs on the count.
-  const people = a.names.people.flatMap((p) => [...t.matchAll(new RegExp(`(?<![\\p{L}\\d\\[])${escName(p)}(?![\\p{L}\\d])`, "gu"))].map((m) => ({ from: m.index!, to: m.index! + m[0].length, text: m[0] })));
+  const people = a.names.people.filter((p) => a.names.real.has(p)).flatMap((p) => [...t.matchAll(new RegExp(`(?<![\\p{L}\\d\\[])${escName(p)}(?![\\p{L}\\d])`, "gu"))].map((m) => ({ from: m.index!, to: m.index! + m[0].length, text: m[0] })));
   if (bound) {
     const spans = [...people, ...a.names.strange(t, where)].sort((p, q) => p.from - q.from || q.to - p.to);
     const once = spans.filter((h, i) => !spans.slice(0, i).some((q) => q.to > h.from));
@@ -266,7 +302,7 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
   }
   let odd = a.names.strange(shown, where);
   // Only a tool's name in the way: the step is the member's own, whatever it was done in.
-  if (!why && odd.length && odd.every((h) => !/\s/.test(h.text) && !a.names.maybe.some((x) => x.includes(h.text)) && TOOL_BEFORE.test(shown.slice(0, h.from)) && TOOL_AFTER.test(shown.slice(h.to)) && (isCamel(h.text) || TOOL_WORK.test(shown)))) {
+  if (!why && odd.length && odd.every((h) => !/\s/.test(h.text) && !a.names.maybe.some((x) => x.includes(h.text)) && toolAt(shown.slice(0, h.from), shown.slice(h.to)) && (isCamel(h.text) || TOOL_WORK.test(shown)))) {
     for (const h of [...odd].sort((p, q) => q.from - p.from)) shown = `${shown.slice(0, h.from).replace(/\b(?:your|the)\s+$/i, "")}[your tool]${shown.slice(h.to)}`;
     t = shown;
     odd = [];
@@ -277,7 +313,7 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
   }
   if (!why) {
     const s = t;
-    if (theirOwn(s) || (!legal && (HAVE.test(s) || MANNER.test(s)))) why = "fact";
+    if (theirOwn(s) || factOfTheirs(s) || (!legal && (HAVE.test(s) || MANNER.test(s)))) why = "fact";
     else if (!own && !legal && QUOTE.test(s)) why = "quote";
     else if (TALK.test(s)) why = "talk";
     else if ((TELLS.test(s) && !DUTY.test(s)) || BEHIND.test(s) || (!own && !legal && PLANS.test(s))) why = "fact";
