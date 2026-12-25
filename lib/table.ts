@@ -16510,6 +16510,23 @@ export async function clayNameAt(companyPub: string, name: string): Promise<{ ca
 }
 
 /**
+ * The same for any name about to be printed about a client (a shared case study's quote, lib/caseShare): may it not be? Asked each
+ * time, because someone can ask for their name to go after it was written down. The client is found by its id, and by its name and
+ * website as the member typed them, since a case can have no id.
+ */
+export function nameOffAt(seed: Seed, s: State, client: { companyId?: string | null; name?: string | null; site?: string | null }): (name: string) => boolean {
+  const ca = californians(seed);
+  if (!ca.at.size && !Object.keys(s.leadersRemoved ?? {}).length) return () => false;
+  // Which companies those are is a walk over every one: only once there is a name to ask about.
+  let ids: string[] | null = null;
+  const at = () => {
+    const g = viewGraph(seed, s);
+    return [...new Set([...(client.companyId ? [client.companyId] : []), ...[client.name, client.site].flatMap((t) => (t?.trim() ? [...companiesNamed(s, g, t).at] : []))])];
+  };
+  return (name) => !!name.trim() && (ids ??= at()).some((id) => isCalifornian(ca, id, name) || askedOff(s, id, name));
+}
+
+/**
  * Remove my name for someone a member added from their own connections file or CSV (Suggested
  * additions, lib/paths/suggest.ts): the record goes with every fact on it, and whoever paid to see
  * it gets the credit back. Remove my name's mark (leaderNameOff) keeps them from being suggested again.
