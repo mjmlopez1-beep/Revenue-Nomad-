@@ -599,6 +599,12 @@ async function main() {
     check("  and a line that is only a month is out", !months.some((l) => /November|\[date\]/.test(l)), months);
     eq("a share of what they sell is an amount wherever it stands", (await made([["The work", "scope", ["- The 8% is only for customers we win together", ...own]], HOW, ["Fees", "price", ["The fee is $9,000 per month for 6 months, plus 8% of new revenue."]]], {}, {}, (f) => ({ prices: [{ name: "", pick: false, amounts: [{ n: f.n("The fee"), amount: "$9,000", per: "month", lasts: "6 months" }, { n: f.n("The fee"), amount: "8%", per: "revenue", lasts: "" }] }] }))).parts.find((x) => x.title === "The work")?.body.split("\n")[0], "- The [amount] is only for customers we win together");
 
+    // Another country's dollars, copied letter for letter.
+    for (const [said, sign, all1 = ""] of [["C$9,000", "C$"], ["A$9,000", "A$"], ["NZD 9,000", "NZ$"], ["$9,000 CAD", "C$"], ["$9,000", "C$", " All prices are in Canadian dollars."], ["US$9,000", undefined]] as const) {
+      const d = await made([["The work", "scope", ["- The vans go to auction", ...own]], HOW, ["Fees", "price", [`The fee is ${said} per month for 6 months.${all1}`]]], { "The vans": "theirs" }, {}, (f) => ({ prices: [{ name: "", pick: false, amounts: [{ n: f.n("The fee"), amount: said, per: "month", lasts: "6 months" }] }] }));
+      check(`${said}${all1} is ${sign ?? "plain dollars"} to the closer reader too`, d.price?.monthly === 9000 && d.price.sign === sign, [d.price, d.prices]);
+    }
+
     eq("a contact with a name like a word is out where a sentence starts with it", (await lines(["- Grant joins the Monday call", "- Grant each lead a login of their own", ...own], {}, { people: ["Grant Bell", "Grant"], everyday: [] }))[0], "- [client contact] joins the Monday call");
     eq("a first name with a CEO's letters is a name", (await lines(["- Cleo, for an hour a week", ...own], {}, { people: ["Cleo"] }))[0], "- [client contact], for an hour a week");
     eq("whoever comes next may be no him", (await lines(["- Marcus runs that call and I sit next to him", "- I ask Marcus first, because it is his team", ...own])).slice(0, 2), ["- [client contact] runs that call and I sit next to [client contact]", "- I ask [client contact] first, because it is [client contact]’s team"]);
@@ -694,6 +700,40 @@ async function main() {
       const had = d.by.parts.flatMap((p) => p.doubt ?? []);
       const has = d.x.parts.flatMap((p) => (p.doubt ?? []).map((q) => p.body.split("\n")[q.at]));
       check(`a line the rules doubt is still pointed at when the reading calls it the writer's own (${as})`, had.length > 0 && had.every((h) => has.some((l) => l.includes(h.word))), [had, has]);
+    }
+
+    // A name with a small second word, and roles.
+    const THINGS: [string, string, string[]][] = [["What you get", "scope", ["- Every call starts from the Harvest board, open on one screen", "- One page each Friday with the numbers that moved", "- The numbers for Millbrook AI on one page", "- A monthly call with the owner and your head of sales", "- Each week I walk Department Heads through the list", "- A call with the Plant Controller each month", "- The Night Baker gets a login of their own", "- The goats sleep on Tuesday"]], HOW];
+    const things = await paper("Things.md", THINGS, { ...goats, "A monthly call": "blank: the owner = person; your head of sales = person", "Each week I walk": "blank: Department Heads = person", "The Night Baker": "blank: Night Baker = person" }, { names: ["Millbrook AI"], people: ["Department Heads", "Plant Controller"], others: [{ text: "Harvest board", is: "product" }, { text: "One page", is: "product" }] });
+    const thing = body(things.x, "What you get").split("\n");
+    check("a listed product is out also when only its first word is large", thing[0] === "- Every call starts from the [your tool], open on one screen", thing);
+    check("  words that are only large because a sentence starts there are none", thing.includes("- One page each Friday with the numbers that moved"), thing);
+    check("what someone does there names nobody: owner, head of sales, department heads", thing.includes("- A monthly call with the owner and your head of sales") && thing.includes("- Each week I walk Department Heads through the list") && thing.includes("- A call with the Plant Controller each month"), thing);
+    check("  a job only they have is still out", !/Baker/.test(thing.join()), thing);
+
+    // Words that tie a sentence together.
+    const TIED: [string, string, string[]][] = [["What you get", "scope", ["- A written list of the open quotes because nobody sees them except Marcus and Renee", "- A written list of the late bills because nobody sees them except Marcus before the call", "- Training on the new price book each week where Renee is slow with it", "- After the flood in the cellar, I rank every open order with your team", "- The numbers for Millbrook AI on one page", "- The goats sleep on Tuesday"]], HOW];
+    const tied = await paper("Tied.md", TIED, { ...goats, "A written list of the open": "blank: because nobody sees them except = fact", "A written list of the late": "blank: because nobody sees them except = fact", "Training on": "blank: is slow with it = fact", "After the flood": "blank: After the flood in the cellar, = fact" }, { names: ["Millbrook AI"], people: ["Marcus", "Renee"] });
+    const tie = body(tied.x, "What you get").split("\n");
+    check("a clause that comes out takes the names at its end with it", tie[0] === "- A written list of the open quotes", tie);
+    check("  where the sentence goes on, one blank stands for it", tie[1] === "- A written list of the late bills [detail] before the call", tie);
+    check("\"where\" with nothing but a blank behind it goes too", tie[2] === "- Training on the new price book each week", tie);
+    check("what opens a sentence goes with its comma", tie[3] === "- I rank every open order with your team", tie);
+    check("  and the member sees each of them as out", ["except", "slow with it", "flood"].every((w) => tied.x.parts[0].gone.some((g) => g.text.includes(w))), tied.x.parts[0].gone);
+    const RULE: [string, string, string[]][] = [["The terms", "terms", ["Either side may end this in writing unless nobody has yet replaced Marcus.", "", "Each invoice is due within ten days."]], ["What you get", "scope", ["- The numbers for Millbrook AI on one page", "- The goats sleep on Tuesday"]]];
+    const rule = body((await paper("Rule.md", RULE, { ...goats, "Either side": "blank: unless nobody has yet replaced = fact" }, { names: ["Millbrook AI"], people: ["Marcus"] })).x, "The terms");
+    check("  in a rule nothing goes without a blank in its place", /end this in writing \[[^\]]+\]\./.test(rule), rule);
+
+    // The rules on paying, off their table.
+    const BROKEN = ["Fee | $5,000 a month", "", "Billing cycle", "", "One sum, nothing on top", "", "First term", "", "3 months, then month by month", "", "Going away", "", "Three weeks of warning from either side"];
+    const LINES = [["What you get", "scope", ["- The numbers for Millbrook AI on one page", "- The goats sleep on Tuesday"]], ["Fees", "price", BROKEN]] as [string, string, string[]][];
+    const apart1 = (await paper("Broken.md", LINES, goats, { names: ["Millbrook AI"] })).x.parts.find((p) => p.part === "price")!;
+    check("a label and its rule on two lines are one, and what comes after the first term stays", ["First term: 3 months, then month by month", "Going away: Three weeks of warning from either side"].every((w) => apart1.body.includes(w)), [apart1.body, apart1.gone]);
+    const HEADED = ["| Stage | What happens | You pay |", "| --- | --- | --- |", "| Weeks 1 to 4 | Read every bill | $5,000 |", "| Weeks 5 to 8 | Write the price book | $5,000 |", "", "Invoices are due within ten days."];
+    const top = await paper("Headed.md", [LINES[0], ["Fees", "price", HEADED]], goats, { names: ["Millbrook AI"] });
+    for (const [who, t] of [["the closer reading", top.x], ["the rules alone", top.by]] as const) {
+      const fees = t.parts.find((p) => p.part === "price")!;
+      check(`the head of a price table is no rule and nothing that came out (${who})`, !/What happens/.test(fees.body + fees.gone.map((g) => g.text).join()) && fees.body.includes("Invoices are due within ten days."), [fees.body, fees.gone]);
     }
   }
 

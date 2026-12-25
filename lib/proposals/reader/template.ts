@@ -449,6 +449,20 @@ function paperName(title: string, body: string, doc: string): boolean {
 const FOR_THEM = /\bwould (?:like|love) to meet\b|\b(?:available|open|free|could start|can start) (?:from|in|on|as of)\b|\bwe (?:would|(?:'|’)d) (?:look|search) for\b|\bthe (?:person|leader|candidate) (?:we|you)\b|\bsomeone who\b|\bcandidates?\b|\bnotice period\b/i;
 const FOR_THEM_TITLE = /\bshort ?list\b|\b(?:people|persons?|leaders?|names?|ones?) (?:we|i)(?:'d|’d| would|'ll|’ll| will)? (?:put|bring|send|propose|recommend|suggest|want you to meet)\b|\bin front of you\b|\bthe right (?:person|leader|fit|hire|candidate|match)\b|\bwho (?:we|i)(?:'d|’d| would|'ll|’ll| will)? (?:look|search|find|bring|send|propose|recommend|suggest|put|have in mind)\b|\b(?:your new|proposed|recommended) (?:candidates?|placement|match|\p{L}+ (?:lead|leader))\b|\bcandidates?\b/iu;
 
+/** After a first term, more is said: "2 months, then monthly" is a rule, "for 2 months" is only the price's own length. */
+const AND_AFTER = /\b(?:then|after(?:wards?| that| which)?|until|unless|month[- ]to[- ]month|rolling|renew\w*|extend\w*|continu\w*)\b/i;
+/**
+ * The first row of a table that only names its columns: "Phase | What we do | Price" over rows where the last one holds money.
+ * `rows`: the rows under it, up to the end of the table.
+ */
+function namesColumns(cells: readonly string[], rows: readonly string[][]): boolean {
+  if (!cells.every((c) => !/\d/.test(c) && words(c).length <= 6 && !/[.!;]$/.test(c))) return false;
+  const under = rows.filter((r) => r.length === cells.length);
+  const priced = cells.map((_, i) => under.some((r) => moneyIn(r[i]).length > 0));
+  if (!priced.some(Boolean)) return false;
+  // Two columns can also be a label and what it says: "Billing | Once a month" over "Fee | $4,000". Only a column called its price is a head.
+  return cells.length > 2 || cells.some((c, i) => i > 0 && priced[i] && words(c).length <= 4 && PRICE_WORD.test(c) && !PAY_RULE.test(cells[0]) && !BESIDE.test(cells[0]));
+}
 /** How they like to be paid, whatever the price: "Bills unpaid after 21 days grow by 4%." */
 const PAY_RULE = /\b(?:charg(?:e|es|ed|ing)|cost(?:s|ed)?|priced?|fees?|rates?|invoic\w*|bills?|billed|billing|unpaid|overdue|past due|late (?:fee|payment|charge)s?|net[- ]?\d+|due (?:on|within|upon|in|by|at)|payable|paid (?:in advance|up ?front|by|on|within|monthly)|in advance|up ?front|deposit|refund\w*|interest|expenses?|travel|out[- ]of[- ]pocket|reimburs\w*|sales tax|taxes|work (?:stops|pauses)|pauses?|suspend\w*|cancel\w*|notice|auto-?renew\w*|renews?|card|bank transfer|ach|wire|sent (?:out )?(?:on|by|each|every)|split)\b/i;
 /** What else they charge for: an extra day, travel, work that is not on the page. */
@@ -465,7 +479,10 @@ const OWED = /\b(?:owes?|charge[sd]?|bill(?:s|ed)?|invoice[sd]?|flat|fees?|penal
 const MOST = /\b(?:not (?:to )?exceed|maximum|max\.?|limit(?:ed|s)?|liab\w+|insur\w+|coverage|aggregate|occurrence|budget|in (?:all|total)|total(?:s|ling)?)\b/i;
 /** "$640 a day", "$45 each". */
 const PER = new RegExp(`(?:${MONEY.source})\\s*(?:\\/|an?\\b|per\\b|each\\b|every\\b|for (?:each|every)\\b)`, "i");
-const ownAmount = (say: string, a: Around): OwnAmount => {
+const ownAmount = (said: string, a: Around): OwnAmount => {
+  // "$640" in a paper priced in Canadian dollars is C$640: on a page in dollars the bare sign would say another amount.
+  const sign = a.prices?.find((p) => p.sign)?.sign;
+  const say = sign?.endsWith("$") && /^\$/.test(said) && !/[a-z]{3}$/i.test(said) ? `${sign}${said.slice(1).trim()}` : said;
   const v = /[%]|percent/i.test(say) ? 0 : cents(say);
   const is = (a.prices ?? []).map((p) => fieldOf(p, v)).find(Boolean);
   return is ? { say, is } : { say };
@@ -592,7 +609,12 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
     hangs = false;
   };
   const upper = body.split("\n").filter((l) => /^(?:## |- )?\p{Lu}/u.test(l)).length;
-  for (const raw of unwrapped(body, false)) {
+  const all = unwrapped(body, false);
+  const cellsOf = (l: string) => l.split(" | ").map((c) => c.trim());
+  /** The words of a heading or a label, as they stand before the rule under it. */
+  const leads = (text: string) => (words(text).length <= (BESIDE.test(text) ? 4 : 2) && !/\d/.test(text) && !PRICE_WORD.test(text) ? `${text.replace(/[.:]$/, "")}: ` : "");
+  let head = "";
+  for (const [i, raw] of all.entries()) {
     const text = raw.replace(/^(?:## |- )/, "").trim();
     if (!text) continue;
     if (packs.length > 1 && !text.includes(" | ") && inPack(text, raw.startsWith("- "), raw.startsWith("## "))) continue;
@@ -602,12 +624,27 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
     }
     // A heading over a rule belongs to it: "Travel" over "At cost, with receipts". So does a question over its answer.
     if (raw.startsWith("## ") || (/\?$/.test(text) && words(text).length <= 8)) {
-      over = /\?$/.test(text) ? `${text} ` : words(text).length <= (BESIDE.test(text) ? 4 : 2) && !/\d/.test(text) && !PRICE_WORD.test(text) ? `${text.replace(/[.:]$/, "")}: ` : "";
+      over = /\?$/.test(text) ? `${text} ` : leads(text);
+      continue;
+    }
+    // A label on a line of its own, and what it says on the next: a table that a page break took apart.
+    const next = all[i + 1]?.trim() ?? "";
+    if (!raw.startsWith("- ") && !text.includes(" | ") && !over && leads(text) && /^\p{Lu}/u.test(text) && !/[.!?;,]$/.test(text) && next && !/^(?:## |- )| \| /.test(next) && (words(next).length >= 3 || /\d/.test(next)) && !moneyIn(next).length) {
+      over = leads(text);
       continue;
     }
     if (text.includes(" | ")) {
       if (packs.length > 1 && packRow(text.split(" | ").map((c) => c.trim()))) continue;
-      const cells = text.split(" | ").map((c) => c.trim()).filter(Boolean);
+      // A table that goes on over a page says its columns once more.
+      if (text === head) continue;
+      if (!all[i - 1]?.includes(" | ")) {
+        const end = all.findIndex((l, k) => k > i && !l.includes(" | "));
+        if (namesColumns(cellsOf(text), all.slice(i + 1, end < 0 ? undefined : end).map(cellsOf))) {
+          head = text;
+          continue;
+        }
+      }
+      const cells = cellsOf(text).filter(Boolean);
       const says = `${cells[0]?.replace(/[.:]$/, "")}: ${cells.slice(1).join(", ")}`;
       const sum = /^(?:sub-?)?total\b/i.test(cells[0] ?? "");
       if (cells.length > 1 && /\p{L}/u.test(cells[0]) && (BESIDE.test(cells[0]) || (PAY_RULE.test(cells[0]) && !PRICE_WORD.test(cells[0]))) && !sum) put(says, "", text);
@@ -633,12 +670,12 @@ function payRules(body: string, a: Around, count: Tally, price: PriceRead | null
       // An hourly rate beside a monthly price has no row of its own on the page: its sentence stays, with the amount.
       const aside = cash.length > 0 && cash.every((v) => v === price?.rate || (v === price?.hourly && !!(price.monthly || price.total || price.quarterly || price.weekly || price.yearly)));
       const its = !aside && (!!said || cash.some((v) => a.fees.has(v))) && !(lead && lead.index < first);
-      const long = !cash.length && !!term && !PAY_RULE.test(s) && new RegExp(`\\b(?:${term}|${NUMBERS[term] ?? "\\0"})[- ]months?\\b`, "i").test(s) && words(s).length <= 9;
+      const long = !cash.length && !!term && !PAY_RULE.test(s) && new RegExp(`\\b(?:${term}|${NUMBERS[term] ?? "\\0"})[- ]months?\\b`, "i").test(s) && words(s).length <= 9 && !AND_AFTER.test(s);
       if (its || long) {
         const t = afterPrice(s);
         hangs = true;
         if (t) put(t);
-      } else if (words(s).length >= 3 && words(s).length <= 90) put(s, over);
+      } else if (words(s).length <= 90 && (words(s).length >= 3 || (over && (PAY_RULE.test(over + s) || BESIDE.test(over + s))))) put(s, over);
       over = "";
     }
   }

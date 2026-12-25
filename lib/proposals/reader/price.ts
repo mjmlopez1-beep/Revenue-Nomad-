@@ -43,8 +43,11 @@ export interface PriceRead {
   /** The first term starts again on its own ("quarter", "month"). */
   renews?: "month" | "quarter" | "year";
   /** The money it is in, when that is not dollars. */
-  sign?: "£" | "€" | "CHF ";
+  sign?: Sign;
 }
+/** Moneys that are not the page's own. A dollar of Canada, Australia or New Zealand is one of them: C$8,400 is no $8,400. */
+export const SIGNS = ["£", "€", "CHF ", "C$", "A$", "NZ$"] as const;
+export type Sign = (typeof SIGNS)[number];
 /** One amount that could be the price, or one package the client picks from (then it has a name). */
 export interface PriceChoice {
   price: PriceRead;
@@ -78,7 +81,6 @@ export interface PricePart {
 
 /* ---------- amounts of money in a line ---------- */
 
-type Sign = NonNullable<PriceRead["sign"]>;
 interface Coin {
   v: number;
   sign?: Sign;
@@ -89,9 +91,14 @@ const NUM = "(?:\\d{1,3}(?:[,.'’\\u00a0\\u202f]\\d{3})+(?:[.,]\\d{1,2}(?!\\d))
 const SCALE = "(?:\\s?(k|mm?|bn|thousand|million|billion|grand)\\b)?";
 const CODE = "USD|EUR|GBP|CAD|AUD|NZD|CHF";
 const EACH_UNIT = "(?:mo|mth|month|week|wk|day|hour|hr|quarter|qtr|year|annum)\\b";
-const SIGNED = new RegExp(`(?:\\b(?:US|CA|AU|NZ|C|A)|\\b(?:${CODE})\\s?)?([$€£])\\s?(${NUM})${SCALE}`, "gi");
+/** Dollars this reader has no name for ("S$8,400", "$8,400 SGD"): not guessed at, so the member is asked. */
+const STRANGE = "HKD|SGD|TWD|MXN|BRL|JMD|TTD|BBD|BSD|BZD|FJD";
+const OTHER_DOLLARS = "Canadian|Australian|New Zealand|US|U\\.S\\.|American";
+const SIGNED = new RegExp(`((?:\\b(?:US|CA|AU|NZ|C|A)|\\b(?:${CODE})\\s?)?(?<!\\b(?:HK|SG?|R|MX|NT|TT|J|BZ|FJ|(?:${STRANGE})\\s?))[$€£])\\s?(${NUM})${SCALE}(?!\\s?\\(?(?:${STRANGE})\\b)`, "gi");
+/** "$8,400 CAD", "$8,400 (CAD) a month", "$8,400 Canadian": which dollar it is stands behind the amount. */
+const WHICH = new RegExp(`^\\s?\\(?(${CODE}|${OTHER_DOLLARS})\\b`, "i");
 const CODED = new RegExp(`\\b(${CODE})\\s?(${NUM})${SCALE}`, "gi");
-const NAMED = new RegExp(`(?<![\\d.,$€£])(${NUM})${SCALE}\\s?(${CODE}|dollars?|pounds?(?! of)|euros?|bucks|[€£](?!\\s?\\d))`, "gi");
+const NAMED = new RegExp(`(?<![\\d.,$€£])(${NUM})${SCALE}\\s?(${CODE}|(?:(?:${OTHER_DOLLARS})\\s)?dollars?|pounds?(?! of)|euros?|bucks|[€£](?!\\s?\\d))`, "gi");
 /** "9.5k a month", "185 an hour": no sign, but what it buys stands right after it. Money with a sign or a code this reader doesn't know ("INR 85,000") is not guessed at. */
 const NO_SIGN = "(?<![\\d.,'’%-]|\\p{Sc}\\s?|\\b(?:[A-Z]{3}|R|Rs|kr)\\.?\\s?)";
 /** In small letters or capitals. The codes before an amount are told by their capitals, so the whole pattern can't ignore them. */
@@ -99,7 +106,14 @@ const anyCase = (s: string) => s.replace(/(?<!\\)[a-z]/g, (c) => `[${c}${c.toUpp
 const PLAIN = new RegExp(`${NO_SIGN}(\\d{1,3}(?:\\.\\d)?)\\s?([kK])${anyCase("(?=\\s*(?:\\/|per|an?|each|every|for|flat|in total|all in|\\||$))")}|${NO_SIGN}(\\d{1,3},\\d{3}|[1-9]\\d{2,4})${anyCase(`(?=\\s*(?:\\/\\s?|per |an? |each |every )(?:calendar )?${EACH_UNIT})`)}`, "gu");
 const DIGIT = "one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety";
 const SPELLED = new RegExp(`\\b(?:half a|a|${DIGIT})(?:[\\s-]+(?:${DIGIT}|hundred|thousand|grand|million|half|quarter|a|and))*\\b`, "gi");
-const signOf = (s: string): Coin["sign"] => (/£|gbp|pound/i.test(s) ? "£" : /€|eur/i.test(s) ? "€" : /chf/i.test(s) ? "CHF " : undefined);
+const signOf = (s: string): Coin["sign"] => (/£|gbp|pound/i.test(s) ? "£" : /€|eur/i.test(s) ? "€" : /chf/i.test(s) ? "CHF " : /^nz|new zealand/i.test(s) ? "NZ$" : /^c(?:a|\$)/i.test(s) ? "C$" : /^a(?:\$|u)/i.test(s) ? "A$" : undefined);
+/** The dollar a paper says its prices are in, once for all of them: "All prices are in Canadian dollars", "Price (CAD)". */
+export function dollarOf(text: string): Sign | undefined {
+  if (/\bUS\$|\bUSD\b|\bUS dollars\b/i.test(text)) return undefined;
+  const code = "CAD|AUD|NZD|(?:Canadian|Australian|New Zealand) (?:dollars?|funds)";
+  const all = [...text.matchAll(new RegExp(`\\b(?:in|are|is|as|all)\\s+(${code})\\b|\\((?:all |in )*(${code})\\)|\\b(${code})\\s+(?:unless|throughout|only)\\b`, "gi"))].map((m) => signOf(m[1] ?? m[2] ?? m[3]));
+  return new Set(all).size === 1 ? all[0] : undefined;
+}
 function valueOf(num: string, scale = ""): number {
   const dec = num.match(/[.,](\d{1,2})$/) ?? (scale ? num.match(/\.(\d+)$/) : null);
   const v = Number((dec ? num.slice(0, dec.index) : num).replace(/\D/g, "")) + (dec ? Number(`0.${dec[1]}`) : 0);
@@ -113,7 +127,7 @@ export function coinsIn(text: string): Coin[] {
     if (!(v > 0) || out.some((c) => at < c.end && at + raw.length > c.at)) return;
     out.push({ v: Math.round(v * 100) / 100, at, end: at + raw.length, ...(sign ? { sign } : {}) });
   };
-  for (const m of text.matchAll(SIGNED)) add(m.index, m[0], valueOf(m[2], m[3]), signOf(m[1]));
+  for (const m of text.matchAll(SIGNED)) add(m.index, m[0], valueOf(m[2], m[3]), signOf(m[1]) ?? (/^\$/.test(m[1]) ? signOf(WHICH.exec(text.slice(m.index + m[0].length))?.[1] ?? "") : undefined));
   for (const m of text.matchAll(CODED)) add(m.index, m[0], valueOf(m[2], m[3]), signOf(m[1]));
   for (const m of text.matchAll(NAMED)) add(m.index, m[0], valueOf(m[1], m[2]), signOf(m[3]));
   for (const m of text.matchAll(PLAIN)) add(m.index, m[0], m[1] ? valueOf(m[1], "k") : valueOf(m[3]));
@@ -121,7 +135,7 @@ export function coinsIn(text: string): Coin[] {
     const said = m[0].replace(/(?:[\s-]+(?:a|and))+$/i, "");
     if (!/hundred|thousand|grand|million/i.test(said)) continue;
     const rest = text.slice(m.index + said.length);
-    const buys = rest.match(new RegExp(`^\\s*(?:(dollars?|pounds?(?! of)|euros?|bucks)\\b|(?:a|an|per|each|every)\\s+(?:calendar )?${EACH_UNIT}|flat\\b|all in\\b)`, "i"));
+    const buys = rest.match(new RegExp(`^\\s*(?:((?:(?:${OTHER_DOLLARS})\\s)?dollars?|pounds?(?! of)|euros?|bucks)\\b|(?:a|an|per|each|every)\\s+(?:calendar )?${EACH_UNIT}|flat\\b|all in\\b)`, "i"));
     if (!buys && !/\bgrand$/i.test(said)) continue;
     const v = wordsToNumber(said);
     if (v && v >= 100) add(m.index, said + (buys?.[1] ? rest.slice(0, rest.indexOf(buys[1]) + buys[1].length) : ""), v, signOf(buys?.[1] ?? ""));
@@ -589,7 +603,8 @@ export function pricesOf(parts: PricePart[]): Priced {
   const all = raw.filter((a) => !a.adds && !wrong.has(a) && !aside.has(spot(a)));
   const months = termOf(rows);
   const share = shareOf(rows);
-  const sign = [...all].sort((a, b) => b.w - a.w)[0]?.sign;
+  const most = [...all].sort((a, b) => b.w - a.w)[0];
+  const sign = most?.sign ?? all.find((a) => a.sign && a.v === most.v)?.sign ?? (most ? dollarOf(parts.map((p) => `${p.title}\n${p.body}`).join("\n")) : undefined);
   const roll = rows.filter((r) => r.part === "price" || r.part === "terms" || (r.part === "agreement" && /\b(?:term|agreement|engagement|retainer)\b/i.test(r.text))).flatMap((r) => r.text.split(/(?<=[.;])\s+/)).filter((x) => !/\b(?:secre\w*|confiden\w*|surviv\w*|warrant\w*|insurance|licen[sc]e\w*|non[- ]?(?:compete|solicit\w*)|hires?|said in|after the last day)\b/i.test(x)).join("\n");
   // Only where the deal is spoken of: a secret that "goes on for two years" renews nothing.
   const again = roll.match(/\b(?:renews?|rolls? (?:on|over)|continues?|extends?|goes on)\b[^.\n]{0,40}\b(month|quarter|year)/i)?.[1]?.toLowerCase() as PriceRead["renews"];

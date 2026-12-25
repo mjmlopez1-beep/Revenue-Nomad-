@@ -279,6 +279,13 @@ const run = async () => {
     check("euros, a first month at its own price: each row asks for its own", eu.v.p3.money.rows.every((r) => r.amount === null) && ["€7,300 a month", "€4,200 a month"].every((w) => hard(eu.v).some((l) => l.endsWith(`it was ${w}`))) && !/7,?300|4,?200/.test(seen(eu.v)), [eu.v.p3.money.rows, hard(eu.v)]);
     const ch = await made(["My day rate is CHF 1,450."]);
     check("francs by the day: asked, with no amount in the row's name", ch.c.priceSay.startsWith("CHF 1,450 a day") && ch.v.p3.money.rows.every((r) => r.amount === null && !/1,?450|CHF/.test(r.label)) && hard(ch.v).some((l) => /it was CHF 1,450 a day/.test(l)), [ch.v.p3.money.rows, hard(ch.v)]);
+    for (const [fee, was, day, day1] of [["The fee is C$8,400 a month for 6 months.", "C$8,400", "Extra days are C$640 each.", "C$640"], ["The fee is AUD 8,400 a month for 6 months.", "A$8,400", "Extra days are AUD 640 each.", "AUD 640"], ["The fee is $8,400 NZD a month for 6 months.", "NZ$8,400", "Extra days are $640 NZD each.", "$640 NZD"], ["The fee is $8,400 a month for 6 months. All prices are in Canadian dollars.", "C$8,400", "Extra days are $640 each.", "C$640"]]) {
+      const x = await made([fee, day]);
+      check(`${was} is no $8,400: the page asks for the member's price in dollars (${fee.slice(11, 24)})`, x.c.priceSay === `${was} a month for 6 months` && x.v.p3.money.rows.every((r) => r.amount === null) && !/8,?400/.test(seen(x.v)) && hard(x.v).some((l) => l.endsWith(`: your price in dollars, it was ${was} a month`)), [x.c.priceSay, x.v.p3.money.rows, hard(x.v)]);
+      check(`  and for the ${day1} in their rules`, hard(x.v).some((l) => l.endsWith(`: say ${day1} in dollars`)), hard(x.v));
+    }
+    const sg = await read(["The fee is S$8,400 a month for 6 months."]);
+    check("a dollar nobody here has a name for is not guessed at: Merlin asks", !!sg.asksPrice && !sg.price, [sg.asksPrice, sg.price]);
     const two = await made(["Pick the one that fits.", "## Desk", "£3,100 a month", "- One day a week", "## Desk and close", "£5,700 a month", "- Two days a week"]);
     check("packages in pounds: each one asks", two.v.p3.money.options?.length === 2 && two.v.p3.money.rows.every((r) => r.amount === null) && ["£3,100", "£5,700"].every((w) => hard(two.v).some((l) => l.includes(w))) && !/3,?100|5,?700/.test(seen(two.v)), [two.v.p3.money, hard(two.v)]);
     const story = await made(["The fee is £8,400 a month for 6 months."], ["# About me", "I took a parts maker from £2m to £9m in sales in four years."]);

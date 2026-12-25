@@ -11,7 +11,7 @@ import { CALLED, PART_MOST, sentences, type TemplateRead } from "../reader/templ
 import { escName } from "../reader/names";
 import type { Part } from "../reader/kinds";
 import { cents } from "../reader/facts";
-import { amountIn, inSteps, type OwnAmount, type PriceRead } from "../reader/price";
+import { SIGNS, amountIn, inSteps, type OwnAmount, type PriceRead } from "../reader/price";
 import { SHARE_OF, billedBy, choiceWords, months, priceWords } from "./priceSay";
 import { SELLS_NAME, type BlockKind, type BlockLayout, type P3Library, type PendingPart, type SavedTemplate, type TplFrom, type TplPack, type TplSells } from "./types";
 
@@ -287,7 +287,8 @@ export function cleanPrice(raw: unknown): PriceRead | null {
   if (amount(r.months, 120)) out.months = Math.round(amount(r.months, 120)!);
   if (amount(f.amount, 10_000_000)) out.first = { amount: amount(f.amount, 10_000_000)!, months: Math.round(amount(f.months, 120) ?? 1), ...(f.once === true ? { once: true as const } : {}) };
   if (amount(sh.pct, 100)) out.share = { pct: amount(sh.pct, 100)!, of: SHARE_OF.find((w) => w === sh.of) ?? "revenue" };
-  if (r.sign === "£" || r.sign === "€" || r.sign === "CHF ") out.sign = r.sign;
+  const sign = SIGNS.find((x) => x === r.sign);
+  if (sign) out.sign = sign;
   if (r.renews === "month" || r.renews === "quarter" || r.renews === "year") out.renews = r.renews;
   if (amount(r.term, 120)) out.term = Math.round(amount(r.term, 120)!);
   // "Months 1 to 3: $9,000 a month. From month 4: $4,000": two steps of one price.
@@ -311,7 +312,7 @@ export function cleanPacks(raw: unknown): TplPack[] {
 }
 type FeeRow = { label: string; amount: number | null; cadence: "one-time" | "monthly" | "quarterly" | "annually"; fromMonth?: number; toMonth?: number; /** What their paper charges for this row, in its own money. The member's alone. */ was?: string };
 /**
- * A price in pounds, euros or francs. The page writes dollars, so each row keeps its place and its months, and waits for the
+ * A price in pounds, euros, francs or another country's dollars. The page writes dollars, so each row keeps its place and its months, and waits for the
  * member's amount in dollars. The old amount is said to the member only, never in words a client reads.
  */
 function askRows(p: PriceRead, label: string, sells?: TplSells): FeeRow[] {
@@ -352,8 +353,8 @@ export function rowsFor(t: Pick<SavedTemplate, "price" | "packs" | "role" | "sel
   return t.price ? { rows: theirs(feeRows(t.price, label, t.sells)), termMonths: t.price.months ?? null } : { rows: [], termMonths: null };
 }
 
-const OTHER_MONEY = /(?:[£€]|\b(?:CHF|GBP|EUR)\b)\s?\d[\d,.]*(?:\s?(?:k|m|bn|million)\b)?|\b\d[\d,.]*(?:k|m)?\s?(?:[£€]|(?:CHF|GBP|EUR|euros?|francs)\b|pounds\b(?! of))/gi;
-/** Amounts in pounds, euros or francs in someone's words, as they are written. */
+const OTHER_MONEY = /(?:[£€]|\b(?:CA|AU|NZ|C|A)\$|\b(?:CAD|AUD|NZD)\s?\$|\b(?:CHF|GBP|EUR|CAD|AUD|NZD)\b)\s?\d[\d,.]*(?:\s?(?:k|m|bn|million)\b)?|(?:\$\s?|\b)\d[\d,.]*(?:k|m)?\s?\(?(?:CAD|AUD|NZD|(?:Canadian|Australian|New Zealand)(?: dollars?)?)\b\)?|\b\d[\d,.]*(?:k|m)?\s?(?:[£€]|(?:CHF|GBP|EUR|euros?|francs)\b|pounds\b(?! of))/gi;
+/** Amounts in another money than the page's in someone's words, as they are written. */
 export const otherMoney = (words: string): string[] => [...new Set((words.match(OTHER_MONEY) ?? []).map((x) => x.replace(/[.,]+$/, "").trim()))];
 
 /** What a page can't be shared with. [client] and [client contact] are here for when no name was on file. */

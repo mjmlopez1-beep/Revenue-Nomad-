@@ -12,8 +12,8 @@
 import { calm, isCaps, words } from "./doc";
 import { blanked, tally, weigh, whole, type Around, type Look, type Tally, type Weighed } from "./facts";
 import { PARTS, type Part } from "./kinds";
-import { SHORTHAND, canList, canName, namesIn, type OwnNames, type Where } from "./names";
-import { coinsIn, pricesOf, type PriceChoice, type PriceRead, type Priced } from "./price";
+import { SHORTHAND, canList, canName, isRole, namesIn, type OwnNames, type Where } from "./names";
+import { coinsIn, dollarOf, pricesOf, type PriceChoice, type PriceRead, type Priced } from "./price";
 import { SECTIONS_MOST, STEP_WORD, bare, clauseNo, keepsNumbers, labelText, titled, type Flow, type Section } from "./sections";
 import { storiesOf, type Story } from "./stories";
 import { CALLED, sentences, templateOf, type Second, type TemplateDoc, type TemplatePart, type TemplateRead } from "./template";
@@ -139,18 +139,19 @@ function readOf(units: readonly Unit[], edges: readonly string[], asked: readonl
   const name = (x: unknown): string[] => {
     const t = str(x, 80);
     const at = t && !t.includes(CONTACT) ? standing(lines, t) : "";
-    return at && canList(at) && !isMine(at) && (/[\p{Lu}\d]/u.test(at) || at.split(/[^\p{L}\d]+/u).some((w) => w.length > 2 && !isWord(w))) ? [at] : [];
+    return at && canList(at, lines) && !isMine(at) && (/[\p{Lu}\d]/u.test(at) || at.split(/[^\p{L}\d]+/u).some((w) => w.length > 2 && !isWord(w))) ? [at] : [];
   };
   const once = (xs: string[]) => [...new Set(xs)].slice(0, NAMES_READ);
   const clients = came.map((x) => obj(obj(x.answer).client));
   const names = once(clients.flatMap((c) => list(c.names, NAMES_READ).flatMap(name)));
-  const people = once(clients.flatMap((c) => list(c.people, NAMES_READ).flatMap(name))).filter((x) => !names.includes(x));
+  const people = once(clients.flatMap((c) => list(c.people, NAMES_READ).flatMap(name))).filter((x) => !names.includes(x) && !isRole(x) && !isRole(x, true));
   const others: Read["others"] = [];
   for (const o of clients.flatMap((c) => list(c.others, NAMES_READ).map(obj))) {
     // "Level 3" can be what the client calls one of its classes, though the words name nobody.
     const plainly = str(o.text, 40);
     const [text] = name(o.text).concat(/^\p{Lu}[\p{L}'’-]+ \d{1,4}$/u.test(plainly) && !STEP_WORD.test(plainly) ? [standing(lines, plainly)].filter(Boolean) : []);
-    if (text && NAMED.includes(o.is as Named) && !names.includes(text) && !people.includes(text) && !others.some((x) => x.text === text)) others.push({ text, is: o.is as Named });
+    // A role is nobody's name. A firm can be called like one ("Growth Leaders"), so a company it lists stays one.
+    if (text && NAMED.includes(o.is as Named) && (o.is === "company" || !isRole(text)) && !names.includes(text) && !people.includes(text) && !others.some((x) => x.text === text)) others.push({ text, is: o.is as Named });
   }
   const everyday: Read["everyday"] = new Map();
   for (const e of clients.flatMap((c) => list(c.everyday, NAMES_READ).map(obj))) {
@@ -438,6 +439,16 @@ const joined = (s: string): string =>
     return `${own}${own ? (/^[^[]*/.exec(rest)?.[0] ?? " ") : "\uFDD3"}${one}`;
     // "For both [name] and [name]" is for one now.
   }).replace(/\b(?:both|either|neither|between)\s+(?:the\s+)?\uFDD3/gi, (m) => (/^between/i.test(m) ? m : "")).replace(/\uFDD3/g, "");
+/** Words that tie a clause to the rest: "so they stop resting only with", "where [name] is still new". */
+const TIES = /^(?:so|because|since|where|when|while|whenever|until|unless|if|though|although|as|which|who|whose|whom|that|like|than|before|after|now)\b/i;
+const HOLED = "(?:\\uFDD1.\\uFDD2|\\[[^\\]\\n]+\\])";
+const HOLED_ON = `(?:(?:\\s*[,/&]|\\s+(?:and|or)\\b)*\\s*(?:(?:the|an?)\\s+)?${HOLED})`;
+const CLAUSE_ENDS = "(?=\\s*(?:[.,;:!?)]|$))";
+const CLAUSE_END = new RegExp(`^${CLAUSE_ENDS}`);
+/** "where [client contact]", when what was said of them came out too: the tie holds nothing anymore. */
+const EMPTIED = new RegExp(`(^|[\\s,]+)(?:so|because|where|when|while|whenever|unless|if|though|although|which|who|whose)\\s+(${HOLED}${HOLED_ON}*)${CLAUSE_ENDS}(\\s*,)?`, "giu");
+/** The first letter of a sentence whose opening came out. */
+const opened = (s: string): string => s.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
 /** What stands for a clause with hardly a word left in it but its blanks. */
 const WHOLE_CLAUSE = "[what you agree here]";
 /** Its number, and its name in capitals: "7. TOOLS. ". */
@@ -475,14 +486,30 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
     put(placesOf(t, `the ${x}`, "giu").filter((p) => /\p{Lu}/u.test(t.slice(p.from + 1, p.to))), "[client]");
     put(placesOf(t, x), "[client]");
   }
+  /** Holes for words that tied a clause to the rest, and whether a clause went out whole. */
+  const ties = new Set<string>();
+  let dropped = false;
+  // "Unless", "if": in a rule or a contract such a clause is a condition, so it stays as a blank.
+  const loose = kind !== "title" && !bound && !where.legal;
+  // "For once, ...", "After the flood, ...": what opens a sentence and is only true of them goes with its comma. The sentence stands without it.
+  if (mark.is === "blank" && loose) for (const w of mark.words) {
+    const x = w.text.replace(/[\s,]+$/, "");
+    const rest = w.what === "fact" && words(x).length > 1 && placesOf(t, x)[0]?.from === 0 ? /^\s*,\s*(?=\S)/.exec(t.slice(x.length)) : null;
+    if (!rest || words(t.slice(x.length + rest[0].length)).length < 4) continue;
+    t = opened(t.slice(x.length + rest[0].length));
+    dropped = true;
+  }
   const named = new Set([...a.names.companies, ...a.names.people, ...a.names.contact, ...a.names.others].map((x) => flat(x)));
-  for (const { text, what } of mark.is === "blank" ? mark.words.map((w) => ({ ...w, text: trimmed(w.text) })).filter((w) => !sayingNothing.test(w.text) && !(bound && a.part !== "price" && (EITHER_SIDE.test(w.text) || (w.what === "number" && SPAN.test(w.text) && NOTICE.test(raw))))).sort((x, y) => y.text.length - x.text.length) : []) {
+  for (const { text, what, ties: tied } of mark.is === "blank" ? mark.words.map((w) => ({ ...w, text: trimmed(w.text), ties: TIES.test(w.text) && words(w.text).length > 2 })).filter((w) => !sayingNothing.test(w.text) && !isRole(w.text) && !(bound && a.part !== "price" && (EITHER_SIDE.test(w.text) || (w.what === "number" && SPAN.test(w.text) && NOTICE.test(raw))))).sort((x, y) => y.text.length - x.text.length) : []) {
     // A name, an amount or a date: the rules blank it by themselves, or know it for the member's own rate.
     if (named.has(flat(text.replace(/['’‘ʼ]s$/, ""))) || !/[\p{L}\d]/u.test(blanked(text, a, tally()).replace(HOLE, " "))) continue;
     // Said of this line and standing in none of it: what it was about is not known, so the rules decide.
     // "Both owners": people of the client's, without a name.
     if (read.called.some((x) => flat(text).replace(/^the/, "") === flat(x))) continue;
-    if (!cut(text, what === "person" && !/\p{Lu}/u.test(text) ? "[client contact]" : BLANK_FOR[what]) && !units.some((u) => placesOf(u.text, text, "giu").length)) return undefined;
+    const n = holes.length;
+    const done = cut(text, what === "person" && (!/\p{Lu}/u.test(text) || isRole(words(text).at(-1) ?? "")) ? "[client contact]" : BLANK_FOR[what]);
+    if (done && tied) for (let i = n; i < holes.length; i++) ties.add(String.fromCharCode(0xe010 + i));
+    if (!done && !dropped && !units.some((u) => placesOf(u.text, text, "giu").length)) return undefined;
   }
   const swap = (re: RegExp, blank: string) => (t = t.replace(re, () => hole(blank)));
   for (const re of a.part === "person" || a.part === "about" ? [HOUR_OF, DAY_OF, THEN, LARGE_MONTH] : [HOUR_OF, MONTHS_ON, THEN, LARGE_MONTH]) swap(re, "[date]");
@@ -514,6 +541,18 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
   }
   // It was asked for the lines where such a name is only a word ("Grant a day off"). On any other line it is the person, also where a sentence starts with it.
   for (const nm of a.names.plain) for (const p of placesOf(s, nm).reverse()) s = `${s.slice(0, p.from)}[client contact]${s.slice(p.to)}`;
+  // A clause that came out takes the names at its end with it, and a tie with nothing but blanks behind it goes too. Blanks glued to what stands before them read like nothing.
+  const holed = (x: string) => /\uFDD1/.test(x) && !/\[(?:date|amount|number)\]/.test(x.replace(/\uFDD1(.)\uFDD2/gu, (_m, c: string) => holes[c.charCodeAt(0) - 0xe010] ?? ""));
+  if (loose) s = s.replace(new RegExp(`\\s*\\uFDD1(.)\\uFDD2${HOLED_ON}+`, "gu"), (all: string, c: string, at: number, line: string) => {
+    if (!ties.has(c)) return all;
+    dropped = true;
+    return CLAUSE_END.test(line.slice(at + all.length)) ? "" : " [detail]";
+  }).replace(EMPTIED, (all: string, before: string, blanks: string, comma: string | undefined) => {
+    if (!holed(blanks)) return all;
+    dropped = true;
+    return before ? (comma ?? "") : "";
+  });
+  if (dropped) s = opened(s.trim());
   s = joined(s.replace(/\uFDD1(.)\uFDD2/gu, (_m, c: string) => holes[c.charCodeAt(0) - 0xe010] ?? "")).replace(/\s{2,}/g, " ").trim();
   s = whole(raw, s);
   // A clause it calls the client's: the names in it are blanked, and the rules say whether the rest stays.
@@ -533,7 +572,7 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
     if (a.part !== "price" && mark.is === "blank" && mark.words.length > 1) return { text: `${CLAUSE_OPENS.exec(raw)?.[0] ?? ""}${WHOLE_CLAUSE}`, was: blanked(raw, a, tally()) };
     return a.part === "price" || mark.is === "theirs" ? undefined : settle(raw, { is: "theirs" }, units, read, a, kind, { ...where, legal: true }, count, true);
   }
-  return { text: s };
+  return { text: s, ...(dropped ? { was: blanked(raw, a, tally()) } : {}) };
 }
 
 /* ---------- the price ---------- */
@@ -572,6 +611,7 @@ const OFFERS_READ = 6;
 /** The amounts it copied, each looked up in its line. An offer with one that can't be found or read is no offer. */
 function offersIn(units: readonly Unit[], x: unknown): Offer[] {
   const texts = units.map((u) => u.text);
+  const theirs = dollarOf(texts.join("\n"));
   return list(x, OFFERS_READ)
     .map(obj)
     .flatMap((o): Offer[] => {
@@ -589,7 +629,7 @@ function offersIn(units: readonly Unit[], x: unknown): Offer[] {
             return pct > 0 && pct <= 50 ? { v: pct, per, lasts, line } : null;
           }
           const coins = coinsIn(`${copied.replace(/[\s,.;:]+$/, "")} a month`);
-          return coins.length === 1 ? { v: coins[0].v, per, lasts, line, sign: coins[0].sign ?? coinsIn(line).find((c) => c.v === coins[0].v)?.sign } : null;
+          return coins.length === 1 ? { v: coins[0].v, per, lasts, line, sign: coins[0].sign ?? coinsIn(line).find((c) => c.v === coins[0].v)?.sign ?? theirs } : null;
         });
       const all = read.filter((r): r is Amount => !!r);
       const price = all.length && all.length === read.length ? priceFrom(all) : null;
