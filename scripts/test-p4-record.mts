@@ -35,6 +35,10 @@ const COS: [string, string, string][] = [
   ["c_har", "Harborline Data", "harborline-data.example"],
   ["c_jun", "Juniper Field", "juniper-field.example"],
   ["c_kes", "Kestrel Bio", "kestrel-bio.example"],
+  ["c_lar", "Larkfield Energy", "larkfield-energy.example"],
+  ["c_mil", "Millbrook AI", "millbrook-labs.example"],
+  ["c_nor", "Norwood Dental", "norwood-dental.example"],
+  ["c_pin", "Pinecrest Labs", "pinecrest-labs.example"],
 ];
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(t0 - 60 * DAY), members, companies: COS.map(([id, name, website]) => ({ id, fields: { name, website, industry: "Software", employees: "51-200", hq: "Austin, TX" } })), engagements: [], contacts: [] }));
 const bill = { trialStartedAt: iso(t0 - 5 * DAY), trialEndsAt: iso(t0 + 400 * DAY) };
@@ -187,9 +191,9 @@ console.log("6. Won carries the start month of what was accepted");
   const at = "2026-12-28T15:00:00Z";
   const m = (t: string | null, a = at, w?: string) => RN.startSaid?.(t, a, w)?.month ?? null;
   const all = (rows: [string, string | null][], a = at) => rows.filter(([t, want]) => m(t, a) !== want).map(([t, want]) => [t, want, m(t, a)]);
-  const yes = all([["January 6", "2027-01"], ["Jan 2027", "2027-01"], ["2027-01-06", "2027-01"], ["2027-01-06T09:00:00Z", "2027-01"], ["early February", "2027-02"], ["mid-January", "2027-01"], ["Monday, January 11", "2027-01"], ["6 January 2027", "2027-01"], ["the 6th of January", "2027-01"], ["Sept. 1, 2027", "2027-09"], ["January 6-10, 2027", "2027-01"], ["January 6 to June 30", "2027-01"], ["December 2026 to June 2027", "2026-12"], ["January 6 (a Wednesday), 2027", "2027-01"], ["Jan '27", "2027-01"], ["1/2027", "2027-01"], ["1/20/2027", "2027-01"], ["May 3", "2027-05"], ["May", "2027-05"], ["in March", "2027-03"], ["December 30", "2026-12"]]);
+  const yes = all([["January 6", "2027-01"], ["Jan 2027", "2027-01"], ["2027-01-06", "2027-01"], ["2027-01-06T09:00:00Z", "2027-01"], ["early February", "2027-02"], ["mid-January", "2027-01"], ["Monday, January 11", "2027-01"], ["6 January 2027", "2027-01"], ["the 6th of January", "2027-01"], ["Sept. 1, 2027", "2027-09"], ["January 6-10, 2027", "2027-01"], ["January 6 to June 30", "2027-01"], ["December 2026 to June 2027", "2026-12"], ["January 6 (a Wednesday), 2027", "2027-01"], ["Jan '27", "2027-01"], ["1/2027", "2027-01"], ["1/20/2027", "2027-01"], ["2027-01-06 to 2027-06-30", "2027-01"], ["Jan-Mar 2027", "2027-01"], ["December to June 2027", "2026-12"], ["January 6 2027 to January 5 2028", "2027-01"], ["the first Monday in January", "2027-01"], ["on or about January 6", "2027-01"], ["Monday, Jan 4, 9 AM", "2027-01"], ["Start date: January 6, 2027.", "2027-01"], ["6 May", "2027-05"], ["May 3", "2027-05"], ["May", "2027-05"], ["in March", "2027-03"], ["December 30", "2026-12"]]);
   check("6a a start is read as its month, however it was written, across the new year", !yes.length, yes);
-  const no = all([["", null], ["As soon as you're ready", null], ["To confirm", null], ["TBD", null], ["next month", null], ["Q1 2027", null], ["January or February", null], ["between January and March", null], ["late January or mid-February", null], ["by March 1", null], ["two weeks after January 6", null], ["we may start 3 weeks in", null], ["1/6/2027", null], ["13/13/2027", null], ["January 2099", null], ["In two weeks", null]]);
+  const no = all([["", null], ["As soon as you're ready", null], ["To confirm", null], ["TBD", null], ["next month", null], ["Q1 2027", null], ["January or February", null], ["between January and March", null], ["late January or mid-February", null], ["by March 1", null], ["two weeks after January 6", null], ["we may start 3 weeks in", null], ["1/6/2027", null], ["13/13/2027", null], ["January 2099", null], ["In two weeks", null], ["We may, if all goes well, start soon", null], ["may 2 weeks after signature", null], ["march 3 steps", null], ["March through the list first", null], ["May/June", null], ["2027-01-06 or 2027-02-03", null], ["no earlier than January 6", null], ["not later than March 1", null], ["until January 6", null], ["January 6 at the latest", null], ["6 months from January 6", null], ["two weeks from January 6", null], ["as early as January 6", null], ["not January 6 but February 1", null], ["If signed, January 6", null], ["Q1 (January)", null], ["January 32", null], ["Day 1: January 6", null]]);
   check("6b words that give no one month give none: never a guess, never today", !no.length, no);
   check("6c signed a few weeks late, it keeps the month it was sent with; words from long ago count from the acceptance", m("January 11", "2027-02-03T10:00:00Z", "2027-01-04T10:00:00Z") === "2027-01" && m("November 1", "2026-12-20T10:00:00Z", "2026-10-20T10:00:00Z") === "2026-11" && m("January 11", "2026-12-20T10:00:00Z", "2026-01-04T10:00:00Z") === "2027-01" && m("January 6", "2027-01-20T10:00:00Z") === "2027-01");
 
@@ -208,6 +212,31 @@ console.log("6. Won carries the start month of what was accepted");
   await P3.mark3(JOR, id3, { state: "accepted" }, O);
   const won3 = (await deal("c_cop"))?.won;
   check("6f marked accepted by hand: the start month too", won3?.start === "2027-04", won3);
+
+  // The words were written when it was sent: last month's name, signed late, is last month.
+  const names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  const last = new Date(Date.UTC(new Date(t0).getUTCFullYear(), new Date(t0).getUTCMonth() - 1, 1));
+  const id6 = await page("c_lar", `${names[last.getUTCMonth()]} 28`);
+  const l6 = await share(id6);
+  await mutate((s) => void (s.proposals!.find((p) => p.id === id6)!.sends[0].sentAt = iso(last.getTime() + 3 * DAY)));
+  await sign(l6, id6);
+  check("6i signed late: Won counts the month from when it was sent", (await deal("c_lar"))?.won?.start === last.toISOString().slice(0, 7), (await deal("c_lar"))?.won);
+  // Two proposals at one company: the one marked accepted is the one Won is about, not the latest touched.
+  const older = await page("c_mil", "2027-04-05");
+  const newer = await page("c_mil", "2027-08-02", { rows: [{ ...ROWS[0], amount: 55_000 }] });
+  await mutate((s) => void (s.proposals!.find((p) => p.id === newer)!.updatedAt = iso(t0 + DAY)));
+  await P3.mark3(JOR, older, { state: "accepted" }, O);
+  const wm = (await deal("c_mil"))?.won;
+  check("6j marked accepted by hand: Won is that proposal's, not the latest one's there", wm?.rate === 12_000 && wm.start === "2027-04", wm);
+  // The deal's own value, filled at the win: what was accepted, not the draft.
+  const idv = await page("c_nor", "2027-04-05");
+  const lv = await share(idv);
+  await mutate((s) => {
+    delete (s.pipeline!.mem_jor.entries.find((e) => e.companyId === "c_nor") as { value?: unknown }).value;
+    s.proposals!.find((p) => p.id === idv)!.p3!.money.rows[0].amount = 88_000;
+  });
+  await sign(lv, idv);
+  check("6k the deal's value at the win is the accepted fee", (await deal("c_nor"))?.value?.amount === 12_000, (await deal("c_nor"))?.value);
 
   // The earlier editor: the start field, when the signed document says it.
   const old = async (co: string, body: string) => {
@@ -238,6 +267,8 @@ console.log("7. Contract executed: once everyone signed, at that time");
   check("7b no signature from the member: executed at the client's", step(none).done && step(none).at === signed.at, step(none));
   check("7c still to countersign: nothing is executed", !step(wait).done && step(wait).at === null && st([wait]).state === "awaiting_countersignature", step(wait));
   check("7d countersigned: executed at the countersignature", step(both).at === "2026-12-07T09:00:00Z" && st([both]).state === "executed", step(both));
+  const later = CL.state3({ version: 2, sends: [both, send({ id: "s_2", version: 2, memberMode: "after" })] as never, p3: { marks: {}, accepted: { at: "2026-12-05T10:00:00Z", sendId: "s_1", by: "Vera Tran", how: "signed" } } as never }, t0);
+  check("7g it is the send that was accepted, whatever was sent since", later.state === "executed" && later.steps[1].at === "2026-12-07T09:00:00Z", later);
   check("7e the same time as the signing record's own rule, in every mode", [now, none, wait, both].every((x) => CL.signedByAllAt?.(x) === S.fullySignedAt(x)));
 
   // The activity panel: a download before the countersignature isn't the signed PDF yet.
@@ -251,6 +282,27 @@ console.log("7. Contract executed: once everyone signed, at that time");
   await countersign(id, sentAt + 5 * MIN);
   const tl = (await C.activityView(JOR, id, O)).timeline.filter((x) => /downloaded/.test(x.text)).map((x) => x.text.replace(/^.* downloaded /, ""));
   check("7f a download between the two signatures isn't called the signed PDF", tl.join() === "the signed PDF,it", tl);
+}
+
+{
+  // Signed by the member when sending: Contracts and the deal's papers say each time as what it was.
+  const c2 = await import("../lib/documents/contracts2.ts");
+  const PA = await import("../lib/pipelineActions.ts");
+  const at = { sent: iso(t0 - 9 * DAY), signed: iso(t0 - 2 * DAY) };
+  const p = await S.createProposal(JOR, { companyId: pubId("c_pin"), title: "Signed at sending", blocks: [{ id: "a", blockId: "cover", title: "Cover", body: "For Dana Whitfield" }, { id: "b", blockId: "investment", title: "Investment", body: "$9,000 a month." }], signer: { name: "Dana Whitfield", email: "dana@client.example" } }, O);
+  await S.sendProposal(JOR, p.id, { memberSign: "none" }, O);
+  await mutate((s) => {
+    const x = s.proposals!.find((q) => q.id === p.id)!.sends[0];
+    x.sentAt = at.sent;
+    x.memberMode = "now";
+    x.member = { name: "Jordan Reyes", at: at.sent } as never;
+    x.signed = { name: "Dana Whitfield", at: at.signed } as never;
+  });
+  const s = await T.loadState();
+  const row = c2.rowsOf(s, "mem_jor", t0, O).find((r) => r.id === p.id);
+  check("7h Contracts: completed when the client signed, not when it was sent", row?.words === "Completed" && row.at === at.signed, row);
+  const log = PA.papersFor(s, "mem_jor", t0).get("c_pin")?.log ?? [];
+  check("7i the deal's papers: you signed when sending, nobody countersigned", log.some((l) => l.text === "You signed" && l.at === at.sent) && !log.some((l) => /countersigned/.test(l.text)), log);
 }
 
 /* ---------- 8. the contract is what was sent ---------- */
@@ -293,6 +345,32 @@ console.log("8. The contract is made from what was sent");
   check("8f taken back to draft, changed, then marked accepted: the offer as it stands", (await stored(b)).p3!.accepted!.lines.includes("$8,000 a month"), (await stored(b)).p3!.accepted?.lines);
 }
 
+{
+  // Shared, left past its last day, changed, then marked accepted: the change is the offer.
+  const id = await page("c_pin", "February 1, 2027");
+  await share(id);
+  await mutate((s) => {
+    const x = s.proposals!.find((q) => q.id === id)!.sends[0];
+    x.sentAt = iso(t0 - 40 * DAY);
+    x.expiresAt = iso(t0 - DAY);
+  });
+  await P3.patch3(JOR, id, { start: "April 1, 2027", money: { rows: [{ ...ROWS[0], amount: 8_000 }], termMonths: 3, noticeDays: 30 } }, O);
+  await P3.mark3(JOR, id, { state: "accepted" }, O);
+  const p = (await stored(id)).p3!;
+  check("8g the link ran out, the page changed, then marked accepted: the changed page is the contract", p.accepted!.lines.includes("$8,000 a month") && p.accepted!.money.termMonths === 3 && /starting April 1, 2027/.test(p.contract!.clauses[0].text), [p.accepted!.lines, p.contract!.clauses[0].text]);
+  check("8h   and Won", (await deal("c_pin"))?.won?.rate === 8_000 && (await deal("c_pin"))?.won?.start === "2027-04", (await deal("c_pin"))?.won);
+  const nodoc = structuredClone(await stored(id));
+  nodoc.sends[0].expiresAt = null;
+  delete (nodoc.sends[0] as { doc?: unknown }).doc;
+  let threw = "";
+  try {
+    CL.acceptedStart(nodoc as never);
+  } catch (e) {
+    threw = String(e);
+  }
+  check("8i a send with no document on file is read past, never an error", !threw, threw);
+}
+
 /* ---------- 9. a renewal is a draft ---------- */
 console.log("9. A renewal starts as a draft");
 {
@@ -327,6 +405,49 @@ console.log("9. A renewal starts as a draft");
   const dup = (await stored((await P3.duplicate3(JOR, id, O)).proposal.id)).p3!;
   check("9i a copy and a renewal leave the same things behind", !!c && Object.keys(c).sort().join() === Object.keys(dup).sort().join(), [Object.keys(c ?? {}), Object.keys(dup)]);
   check("9j a date with no year is never read as 2001", RN.dayOfText("January 6") === null && RN.termEndOf({ "start.date": "January 6", "term.initialMonths": "6" }, "2026-12-20T00:00:00Z") === "2027-07-06" && RN.dayOfText("June 30, 2027") === "2027-06-30", RN.termEndOf({ "start.date": "January 6", "term.initialMonths": "6" }, "2026-12-20T00:00:00Z"));
+  check("9k every date with a year reads as it did", ["6/1/27", "6-1-27", "1-Jun-27", "June 1 27", "June 1 '27", "1 June 27", "6/1/2027"].every((x) => RN.dayOfText(x) === "2027-06-01") && RN.dayOfText("12.31.27") === "2027-12-31" && RN.dayOfText("6/1") === null && RN.dayOfText("June 01") === null, ["6-1-27", "1-Jun-27", "June 1 27", "June 1 '27", "12.31.27"].map(RN.dayOfText));
+  const late = { signedAt: "2027-02-03T00:00:00Z", sentAt: "2027-01-04T00:00:00Z" };
+  check("9l signed late, a start with no year counts from the send: the term's end, and the renewal's dates", RN.termEndOf({ "start.date": "January 31", "term.initialMonths": "3" }, "2027-03-20T00:00:00Z", "2027-01-04T00:00:00Z") === "2027-04-30" && RN.renewalFields({ "start.date": "January 11", "term.endDate": "July 11, 2027" }, "2027-07-11", Date.parse("2027-06-20T00:00:00Z"), late)["term.endDate"] === "January 12, 2028", RN.renewalFields({ "start.date": "January 11", "term.endDate": "July 11, 2027" }, "2027-07-11", Date.parse("2027-06-20T00:00:00Z"), late));
+  check("9m a field that gave only a month gets only a month", RN.renewalFields({ "start.date": "January 2027", "term.initialMonths": "6" }, "2027-07-01", t0)["start.date"] === "July 2027", RN.renewalFields({ "start.date": "January 2027", "term.initialMonths": "6" }, "2027-07-01", t0));
+
+  // The start in the page's text, written another way than the start itself.
+  const ways: [string, string][] = [["2027-01-11", "Starting January 11, for Vera."], ["11 January 2027", "We begin on 11 January 2027 with Vera."], ["Jan 11, 2027", "Starting Monday, January 11th, for Vera."], ["January 11, 2027", "Day one is 2027-01-11 for Vera."], ["January 11, 2027", "Day one is the 11th of January for Vera."], ["January 11, 2027", "Day one is 1/11/2027 for Vera."], ["January 11, 2027", "We start in January with Vera."], ["January 2027", "Starting January 2027, for Vera."], ["Two weeks after you sign", "Starting two weeks after you sign, Vera."]];
+  const got: unknown[] = [];
+  let monthOnly = "";
+  const made: string[] = [];
+  for (const [start, cover] of ways) {
+    const a = await page("c_kes", start, { cover: `${cover} The board met January 11, 2024 and we may meet in March.` });
+    await mutate((s) => {
+      const q = s.proposals!.find((x) => x.id === a)!;
+      q.p3!.quotes = [{ at: "12:40", who: "Vera Tran", text: "PRIVATE line about the bridge round" }];
+      q.p3!.src.lines = ["private line about the bridge round", "before it every quarter the forecast is a guess after it"];
+      q.p3!.removed = ["PRIVATE figure taken out"];
+      q.p3!.blocks.find((b) => b.kind === "terms")!.quotes = [{ text: "Every quarter the forecast is a guess", who: "Vera" }];
+      q.notes = [{ id: "n", text: "PRIVATE note" }] as never;
+      q.brief = { by: "ai", people: ["PRIVATE brief"] } as never;
+    });
+    await sign(await share(a), a);
+    await countersign(a);
+    const b = await stored((await C.startRenewal(JOR, a, O)).id);
+    made.push(b.id);
+    if (start === "January 2027") monthOnly = b.p3!.start ?? "";
+    const v2 = await P3.get3(JOR, b.id, O);
+    const body = b.p3!.blocks.find((x) => x.kind === "cover")!.body;
+    if (!body.includes("[to confirm]") || !body.includes("January 11, 2024 and we may meet in March") || v2.canShare) got.push([start, body, v2.canShare]);
+    if (/PRIVATE|bridge round|before it/i.test(JSON.stringify(b)) || b.p3!.src.lines.join() !== "every quarter the forecast is a guess") got.push([start, b.p3!.src.lines, JSON.stringify(b).match(/PRIVATE \w+/g)]);
+  }
+  check("9n however the page wrote the first start, it is held to confirm; other dates stay, and nothing read from the first call comes along but the words the page still quotes", !got.length, got);
+  check("9o a start that named only its month renews to a month", monthOnly === "July 2027", monthOnly);
+  const kept = await stored(made[0]);
+  const CK = await import("../lib/proposals/p3/check.ts");
+  check("9p a quote the page keeps still passes the check", CK.checkBlocks(kept.p3!.blocks, kept.p3!.src, kept.p3!.money).removed.length === 0);
+  // The reminder, 30 days before the end the page's start gives.
+  const rem = await page("c_ald", `January 11, ${y}`);
+  await sign(await share(rem), rem);
+  await countersign(rem);
+  await C.closeTick(O, Date.parse(`${y}-06-12T12:00:00Z`));
+  const bell = (await T.loadState()).close?.inbox?.mem_jor?.find((x) => x.item === rem && x.kind === "renewal");
+  check("9q the reminder says the end counted from the page's start", /ends Jul 11/.test(bell?.text ?? ""), bell);
   void PNG;
 }
 
@@ -414,7 +535,7 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   const r0 = reads();
   const w1 = await watch(S1 + 25 * MIN, S1 + 100 * MIN, (now) => (c1.turns = said1.filter(([ms]) => ms <= now)));
   const run1 = await runs();
-  check("16g a call that runs over isn't read half way: one run, after its last words", w1.length === 1 && w1[0] >= 52 + 4 - 25 && w1[0] <= 52 + 8 - 25 && run1.length === 1, { w1, n: run1.length });
+  check("16g a call that runs over isn't read half way: one run, after its last words", w1.length === 1 && w1[0] >= 52 + 14 - 25 && w1[0] <= 52 + 19 - 25 && run1.length === 1, { w1, n: run1.length });
   check("16h   and it was read whole: what was agreed in the last minute is in it", /\$12,000/.test((await drafts())[0]?.body ?? "") && /proposal/.test((await drafts())[0]?.body ?? ""), (await drafts())[0]?.body);
   check("16i   Granola isn't asked for the transcript every minute of a long call", reads() - r0 <= 14, reads() - r0);
   check("16j nothing of the call is kept", !readFileSync(path.join(dir, "intel.json"), "utf8").includes(SENT));
@@ -432,7 +553,7 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   const c3: Fake = { id: "not_millbrook00003", start: S3, turns: talk(S3, 28), why: "transcript_pending" };
   await reset([c3]);
   const w3 = await watch(S3 + 31 * MIN, S3 + 120 * MIN, (now) => void (now >= S3 + 95 * MIN ? delete c3.why : 0));
-  check("16l a transcript that comes an hour late is still read, once", w3.length === 1 && w3[0] === 95 - 31 && (await runs()).length === 1 && (await drafts()).length === 1, w3);
+  check("16l a transcript that comes an hour late is still read, once", w3.length === 1 && w3[0] >= 95 - 31 && w3[0] <= 97 - 31 && (await runs()).length === 1 && (await drafts()).length === 1, w3);
 
   // A meeting that started late: Granola says it hasn't happened yet.
   const S4 = t0 + 4 * DAY;
@@ -443,7 +564,7 @@ console.log("16. A call is read whole, once, with its minutes beside it");
     c4.turns = said4.filter(([ms]) => ms <= now);
     if (c4.turns.length) delete c4.why;
   });
-  check("16m a call that started 40 minutes late is read when it ends, not marked as having no transcript", w4.length === 1 && w4[0] >= 65 + 4 - 30 && w4[0] <= 65 + 8 - 30 && !(await runs()).some((x) => /wasn't there/.test(x.line)), { w4, l: (await runs()).map((x) => x.line) });
+  check("16m a call that started 40 minutes late is read when it ends, not marked as having no transcript", w4.length === 1 && w4[0] >= 65 + 14 - 30 && w4[0] <= 65 + 19 - 30 && !(await runs()).some((x) => /wasn't there/.test(x.line)), { w4, l: (await runs()).map((x) => x.line) });
 
   // A restart in the middle of a long call.
   const S5 = t0 + 5 * DAY;
@@ -462,7 +583,7 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   await reset([c6]);
   const said6 = talk(S6, 60);
   const w6 = await watch(S6 + 20 * MIN, S6 + 110 * MIN, (now) => (c6.turns = said6.filter(([ms]) => ms <= now)));
-  check("16o with no times and no summary, it waits until the transcript stops growing", w6.length === 1 && w6[0] >= 60 + 4 - 20 && w6[0] <= 60 + 10 - 20, w6);
+  check("16o with no times and no summary, it waits until the transcript stops growing", w6.length === 1 && w6[0] >= 60 + 14 - 20 && w6[0] <= 60 + 19 - 20, w6);
 
   // A call that was over before the workflow was made.
   const S7 = t0 + 7 * DAY;
@@ -496,6 +617,119 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   await PV.RECORDERS.granola.listEndedSince(jor, S9, S9 + 60 * MIN, 10);
   check("16w a call with nobody from outside isn't read", reads() === n0);
 
+  /* what a second reader tried */
+  let day = 20;
+  const next = () => t0 + day++ * DAY;
+  let nid = 100;
+  const mk = (start: number, o: Partial<Fake> = {}): Fake => ({ id: `not_millbrook00${nid++}`, start, turns: [], ...o });
+  const whole2 = async () => (await runs()).length === 1 && /\$12,000/.test((await drafts())[0]?.body ?? "");
+  const go = async (o: Partial<Fake>, said: (s: number) => Fake["turns"], to: number, each: (m: number, c: Fake) => void = () => {}, lag = 0) => {
+    const S0 = next();
+    const c = mk(S0, o);
+    await reset([c]);
+    const all = said(S0);
+    const w = await watch(S0 + 20 * MIN, S0 + to * MIN, (now) => {
+      c.turns = all.filter(([ms]) => ms <= now - lag * MIN);
+      each((now - S0) / MIN, c);
+    });
+    return { at: w.map((x) => x + 20), ok: await whole2(), n: (await runs()).length };
+  };
+  const paused = (gap: number) => (s: number) => [...talk(s, 40).slice(0, 33), ...talk(s + (32 + gap) * MIN, 25)];
+  const p10 = await go({}, paused(10), 130);
+  check("16A ten minutes' silence in the middle, no summary: still one call, read whole", p10.ok, p10);
+  const lag = await go({}, (s) => talk(s, 52), 120, undefined, 20);
+  check("16B a transcript that runs 20 minutes behind the talk is waited for", lag.ok, lag);
+  const plainMcp = mcp;
+  for (const [n, error] of [["16C", "Internal error"], ["16D", "rate limit exceeded"]] as const) {
+    let bad = false;
+    mcp = (t, a) => (bad && t === "get_meeting_transcript" ? ((bad = false), { error }) : plainMcp(t, a));
+    const e = await go({}, (s) => talk(s, 52), 100, (m) => void (m === 32 && (bad = true)));
+    mcp = plainMcp;
+    check(`${n} one odd answer from Granola during the call (${error}) isn't its end`, e.ok, e);
+  }
+  const r1 = await go({ why: "no_transcript" }, (s) => talk(s, 28), 120, (m, c) => (m >= 50 && delete c.why, m === 40 && G._callsKept.clear()));
+  check("16E no transcript until 20 minutes after, with a restart between: read, once", r1.ok, r1);
+  const r2 = await go({ bare: true }, (s) => talk(s, 90), 150, (m) => void (m === 92 && G._callsKept.clear()));
+  check("16F no times in it, and a restart just after it ended: read, once", r2.ok, r2);
+  const r3 = await go({ why: "transcript_pending", summary: true }, (s) => talk(s, 28), 200, (m, c) => (m >= 120 && delete c.why, m === 119 && G._callsKept.clear()));
+  check("16G an hour and a half late, with a restart the minute before: read, once", r3.ok, r3);
+  // Made today, a workflow doesn't build from this morning's calls.
+  const S11 = next();
+  await reset([mk(S11, { turns: talk(S11, 25), bare: true }), mk(S11 + 5 * MIN, { turns: talk(S11 + 5 * MIN, 20) }), mk(S11 + 6 * MIN, { turns: talk(S11 + 6 * MIN, 20), summary: true })]);
+  const madeAt = (await T.loadState()).workflows!.mem_jor.flows[0].createdAt;
+  await mutate((d) => void (d.workflows!.mem_jor.flows[0].createdAt = iso(S11 + 120 * MIN)));
+  const dug = await watch(S11 + 121 * MIN, S11 + 175 * MIN, (now) => void (now === S11 + 140 * MIN && G._callsKept.clear()));
+  await mutate((d) => void (d.workflows!.mem_jor.flows[0].createdAt = madeAt));
+  check("16H calls that ended well before the workflow was made aren't dug up, a restart or not", dug.length === 0, dug);
+  // The list says it is over; the read that follows fails once.
+  for (const [n, error] of [["16I", "rate limit exceeded"], ["16J", "Internal error"]] as const) {
+    let k = 0;
+    mcp = (t, a) => (t === "get_meeting_transcript" && ++k === 2 ? { error } : plainMcp(t, a));
+    const e = await go({ summary: true }, (s) => talk(s, 25), 80);
+    mcp = plainMcp;
+    check(`${n} the second read fails once (${error}): asked again, not given up`, e.ok && !(await runs()).some((x) => /wasn't there/.test(x.line)), { e, l: (await runs()).map((x) => x.line) });
+  }
+  // One that comes late, behind eleven newer ones already handled.
+  const S12 = next();
+  const lateOne = mk(S12, { why: "transcript_pending", turns: talk(S12, 25), summary: true });
+  const newer = Array.from({ length: 11 }, (_, i) => mk(S12 + (40 + i * 5) * MIN, { turns: talk(S12 + (40 + i * 5) * MIN, 4), end: S12 + (44 + i * 5) * MIN, summary: true }));
+  await reset([lateOne, ...newer]);
+  await watch(S12 + 28 * MIN, S12 + 170 * MIN, (now) => void (now >= S12 + 130 * MIN && delete lateOne.why));
+  check("16K calls already handled don't take the place of one that comes late", (await runs()).length === 12, (await runs()).length);
+  // Many at once: a few read a look.
+  const S13 = next();
+  await reset(Array.from({ length: 9 }, (_, i) => mk(S13 + i * MIN, { turns: talk(S13 + i * MIN, 20), summary: true })));
+  API._pace.reset();
+  const n13 = reads();
+  const got13 = await PV.RECORDERS.granola.listEndedSince(jor, S13 + 20 * MIN, S13 + 40 * MIN, 10);
+  check("16L nine calls at once: six are looked at, the rest wait for the next look", reads() - n13 === 6 && got13.length === 6, [reads() - n13, got13.length]);
+  API._pace.reset();
+  check("16M   and none is forgotten", (await PV.RECORDERS.granola.listEndedSince(jor, S13 + 21 * MIN, S13 + 41 * MIN, 10)).length === 9);
+  // Disconnected and connected again: nothing remembered of the first connection's calls.
+  const n14 = reads();
+  await PV.RECORDERS.granola.listEndedSince(jor, S13 + 21 * MIN, S13 + 41 * MIN, 10);
+  const kept14 = reads() - n14;
+  await mutate((d) => {
+    const l = structuredClone((d as unknown as { granola: Record<string, unknown> }).granola.mem_jor);
+    G.forgetGranolaIn(d, "mem_jor");
+    (d as unknown as { granola: Record<string, unknown> }).granola = { mem_jor: l };
+  });
+  API._pace.reset();
+  await PV.RECORDERS.granola.listEndedSince(jor, S13 + 21 * MIN, S13 + 41 * MIN, 10);
+  check("16N a call known to be over isn't read again, until Granola is disconnected", kept14 === 0 && reads() - n14 === 6, [kept14, reads() - n14]);
+  // Granola hangs: one wait for the whole look.
+  {
+    const S14 = next();
+    await reset(Array.from({ length: 8 }, (_, i) => mk(S14 + i * MIN, { turns: talk(S14 + i * MIN, 20), summary: true })));
+    const [timeout0, fetch0, alive] = [AbortSignal.timeout, globalThis.fetch, setInterval(() => {}, 50)];
+    (AbortSignal as unknown as { timeout: unknown }).timeout = (ms: number) => timeout0.call(AbortSignal, ms >= 15_000 ? 100 : ms);
+    let hung = 0;
+    globalThis.fetch = (async (u: RequestInfo | URL, i?: RequestInit) => (String(i?.body ?? "").includes("get_meeting_transcript") ? (hung++, new Promise((_, no) => i!.signal!.addEventListener("abort", () => no(i!.signal!.reason)))) : fetch0(u, i))) as typeof fetch;
+    API._pace.reset();
+    await CALLS.callTick(S14 + 40 * MIN);
+    const first = hung;
+    AbortSignal.timeout = timeout0;
+    globalThis.fetch = fetch0;
+    clearInterval(alive);
+    check("16O a Granola that hangs costs a look one wait, not one a call", first === 1, first);
+    API._pace.reset();
+    await CALLS.callTick(S14 + 41 * MIN);
+    for (let k = 42; k < 60; k++) API._pace.reset(), await CALLS.callTick(S14 + k * MIN);
+    check("16P   and every call is read once it answers", (await runs()).length === 8, (await runs()).length);
+  }
+  // The recorder's clock four minutes fast, and one that is hours off.
+  const nowR = Date.now();
+  const ahead = (by: number): Fake => mk(nowR - 20 * MIN, { turns: talk(nowR - 20 * MIN, 19).map(([ms, a, b]) => [ms + by * MIN, a, b]) });
+  world = [ahead(4), ahead(90)];
+  const codes = await Promise.all(world.map((c) => G.granolaTranscript("mem_jor", c.id).then(() => "given", (e: Error & { code?: string }) => e.code)));
+  check("16Q picked while still talking, the recorder's clock a few minutes fast: still being written; hours off, its times aren't believed", codes.join() === "pending,given", codes);
+  const fast = await go({}, (s) => talk(s, 52).map(([ms, a, b]) => [ms, a, b]), 120, (_m, c) => void (c.turns = c.turns.map(([ms, a, b]) => [ms + 4 * MIN, a, b])));
+  check("16R the watch reads a call from a fast clock whole", fast.ok, fast);
+  // A recorder that gives its transcript in pages.
+  const paged = { ...PV.RECORDERS.fathom, transcript: async (_m: unknown, _id: string, cur: string | null) => (cur ? { text: "Marcus Bell: Second page.", next: null, times: [{ c: 0, s: 700 }], minutes: 12 } : { text: "Jordan Reyes: First page.", next: "2", times: [{ c: 0, s: 0 }] }) };
+  const pg = await PV.readCall(paged as never, jor, "x");
+  check("16S a second page's times count from the whole text", CT.saidAt(pg.times, pg.text.indexOf("Second")) === "11:40" && CT.saidAt(pg.times, pg.text.indexOf("First")) === "00:00" && pg.times[1].c === pg.text.indexOf("Marcus") && pg.minutes === 12, pg);
+
   /* a pasted key: Granola's REST API, with a time on every turn */
   await mutate((d) => void ((d as unknown as { granola: Record<string, unknown> }).granola = { mem_jor: { key: seal("grn_fakefakefake0000"), last4: "0000", connectedAt: iso(t0 - DAY) } }));
   const S10 = Math.floor((Date.now() - 5 * 60 * MIN) / 1000) * 1000;
@@ -503,13 +737,13 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   const note = (withT: boolean) => ({ id: "not_millbrook00012", title: "Discovery", created_at: iso(S10), attendees: [{ name: "Marcus Bell", email: "marcus@millbrook-ai.example" }], calendar_event: { scheduled_start_time: iso(S10), scheduled_end_time: iso(S10 + 30 * MIN) }, ...(withT ? { transcript: talk(S10, 45).filter(([ms]) => ms <= until).map(([ms, w, t]) => ({ speaker: { attribution: w === "Microphone" ? "me" : "them" }, text: t, start_time: iso(ms), end_time: iso(ms + 20_000) })) } : {}) });
   rest = (u) => (u.pathname === "/v1/notes" ? { notes: [{ id: "not_millbrook00012", created_at: iso(S10) }], hasMore: false } : u.pathname === "/v1/notes/not_millbrook00012" ? note(u.searchParams.get("include") === "transcript") : null);
   const seen: number[] = [];
-  for (let k = 30; k <= 70; k++) {
+  for (let k = 30; k <= 80; k++) {
     until = S10 + k * MIN;
     API._pace.reset();
     const l = await PV.RECORDERS.granola.listEndedSince(jor, until - 20 * MIN, until - 2 * MIN, 10);
     if (l.length) seen.push(k);
   }
-  check("16x by key: past its scheduled end it waits for the last words, then is listed", seen.length > 5 && seen[0] >= 49 && seen[0] <= 52, seen);
+  check("16x by key: past its scheduled end it waits for the last words, then is listed", seen.length > 5 && seen[0] >= 59 && seen[0] <= 63, seen);
   const byKey = await PV.readCall?.(PV.RECORDERS.granola, jor, "not_millbrook00012");
   check("16y by key: the same plain lines, times beside them and its own length", byKey?.minutes === 45 && byKey.text.startsWith("Jordan Reyes: Line 0") && CT.saidAt(byKey.times, byKey.text.indexOf("$12,000")) === "45:00", byKey?.times.slice(0, 2));
 }

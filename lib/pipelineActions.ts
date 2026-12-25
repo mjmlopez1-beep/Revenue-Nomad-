@@ -253,7 +253,8 @@ function proposalPaper(p: StoredProposal, nowMs: number): P.PaperRec {
     const views = y.events.filter((ev) => ev.kind === "viewed");
     if (views.length) log.push({ at: views[views.length - 1].at, text: `${firstName(y.signer?.name)} opened it ${views.length === 1 ? "once" : `${views.length} times`}` });
     if (y.signed) log.push({ at: y.signed.at, text: `Signed by ${y.signed.name || firstName(y.signer?.name)}` });
-    if (y.member) log.push({ at: y.member.at, text: "You countersigned" });
+    // A member who signs when sending signs first: only one who signs after the client countersigns.
+    if (y.member) log.push({ at: y.member.at, text: y.memberMode === "after" ? "You countersigned" : "You signed" });
     if (y.declined) log.push({ at: y.declined.at, text: "Declined" });
     if (y.voided) log.push({ at: y.voided.at, text: "Taken back" });
   }

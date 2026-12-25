@@ -129,10 +129,14 @@ export const TRANSCRIPT_MAX = 400_000;
 /** How the watch looks: back to the last look, less an overlap for notes written late, never more than LOOK_BACK_MS. */
 export const CALL_WATCH = { overlapMs: 20 * 60_000, lookBackMs: 12 * 3_600_000, firstLookMs: 60 * 60_000, perTick: 5, settleMs: 2 * 60_000, pendingMs: 3 * 3_600_000 } as const;
 /**
- * Whether a call is over, by its transcript: nobody has spoken for `quietMs`, or for the watch's
- * settleMs alone once the recorder has written its summary (it writes one only when the call ends).
+ * Whether a call is over, by its transcript. Once the recorder has written its summary (it writes
+ * one when the call ends): nobody has spoken for the watch's settleMs. With none, people may only
+ * have paused, or the transcript may be running behind them: nobody for `quietMs`, and nothing added
+ * since the last look. A member who picks a call themselves waits only `pickMs`. A clock up to
+ * `aheadMs` fast is still read; past that its times say nothing. `noneMs`: how long a call with no
+ * transcript may still get one.
  */
-export const CALL_OVER = { quietMs: 5 * 60_000, noneMs: 30 * 60_000 } as const;
+export const CALL_OVER = { quietMs: 15 * 60_000, pickMs: 5 * 60_000, aheadMs: 15 * 60_000, lookMs: 5 * 60_000, noneMs: 30 * 60_000 } as const;
 
 /* ---------- what kind of call it was (rules first) ---------- */
 

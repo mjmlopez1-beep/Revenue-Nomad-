@@ -267,8 +267,8 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
             transcript = await readTranscript(r, m, c.id);
           } catch (e) {
             const code = (e as { code?: string })?.code ?? "";
-            // Still being written: the next tick tries again, for a few hours after the call.
-            if ((code === "pending" || code === "not_found") && nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) continue;
+            // Still being written, or the recorder didn't answer this once: the next tick tries again, for a few hours after the call.
+            if (["pending", "not_found", "busy", "server", "timeout", "unreachable", "bad_answer"].includes(code) && nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) continue;
             unread = e instanceof Error && e.message ? e.message : `${r.name} didn't give the transcript.`;
           }
           handled.push(c.id);
