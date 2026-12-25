@@ -3,6 +3,7 @@
  *
  *   moneyFor(token)         GET /api/money: the whole of Money in one answer
  *   moneyTap(token, body)   POST /api/money: one tap inside the lock, and the page as it is after it
+ *   moneyTick(now)          by the clock (lib/jobs.ts): what was removed is gone the same day
  *   bookIn(s, memberId)     the record itself, for a change already inside the lock (lib/moneySow/)
  *
  * What a tap does is lib/moneyBook.ts and what a page says is lib/moneyPage.ts, both pure and shared with the browser. Here is
@@ -128,7 +129,10 @@ function merlinFor(seed: Seed, s: State, me: Member): Merlin {
       over.add(e.id);
       continue;
     }
-    seats.push({ id: `seat:${T.pubId(id)}`, companyId: e.companyId, start: start ?? "", line: seatTitle(read("role"), read("function")), ...seatPay(read("rate"), read("pricing"), Number(read("hours")) || 0, start) });
+    // What it says and pays is what the company's own page shows this member: a rate, or a role, that is locked for them there stays out of Money too.
+    const own = T.ownsSeat(seed, s, me, e);
+    const seen = (field: string) => (T.cellOf(s, me, e, "engagement", field, idx, own).s === "value" ? read(field) : null);
+    seats.push({ id: `seat:${T.pubId(id)}`, companyId: e.companyId, start: start ?? "", line: seatTitle(seen("role"), read("function")), ...seatPay(seen("rate"), read("pricing"), Number(read("hours")) || 0, start) });
   }
   seats.sort((a, b) => b.start.localeCompare(a.start) || a.id.localeCompare(b.id));
   return {
@@ -368,6 +372,31 @@ export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
   if (!held || !stale(held, entries, nowMs)) return false;
   s.money![memberId] = tidied(plainCopy(held), entries, "", nowMs);
   return true;
+}
+
+/** A deal's own Undo past its minutes. It holds what the tap changed, and on the new Pipeline only the member's next tap there clears it. */
+const lateUndo = (e: P.PipelineEntry, nowMs: number): boolean =>
+  !!e.markUndo && (P.pipe2On() || e.markUndo.post !== undefined) && !(nowMs - Date.parse(e.markUndo.at) <= P.MARK_UNDO_MS);
+const SWEEP_MS = 60 * 60_000;
+let sweptAt = 0;
+/**
+ * The look by the clock (lib/jobs.ts dueTicks), whether Money is switched on or not: what was removed is gone the same day, even
+ * when its member never opens Money again, and so out of every backup by the day the Privacy Policy says. At most hourly; how
+ * many records it cleaned.
+ */
+export async function moneyTick(nowMs: number): Promise<number> {
+  if (nowMs >= sweptAt && nowMs - sweptAt < SWEEP_MS) return 0;
+  sweptAt = nowMs;
+  const s = await loadState();
+  const logs = s.pipeline ?? {};
+  const books = Object.keys(s.money ?? {}).filter((id) => stale(s.money![id], logs[id]?.entries ?? [], nowMs));
+  const deals = Object.keys(logs).filter((id) => logs[id]?.entries?.some((e) => lateUndo(e, nowMs)));
+  if (books.length + deals.length)
+    await T.mutate((d) => {
+      for (const id of books) sweepMoney(d, id, nowMs);
+      for (const id of deals) for (const e of d.pipeline?.[id]?.entries ?? []) if (lateUndo(e, nowMs)) delete e.markUndo;
+    });
+  return books.length + deals.length;
 }
 
 /* ---------- a tap ---------- */

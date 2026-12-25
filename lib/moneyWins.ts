@@ -110,7 +110,8 @@ function whole(e: Entry, x: { term: TermInput; plan?: Plan }, name: string, toda
  * Is this agreement, typed by hand or read from a SOW, the very work the deal is about? The same facts are. So is one put on file
  * since that starts in the deal's month, or that pays its price from another one: what was agreed after the proposal is the
  * newest, whatever else has changed. Pay of more than twice as much, or less than half, is other work. For a deal still on its
- * way, what ran before the proposal went out is their present pay, never this. Anything else with this client is asked about.
+ * way, what ran before the proposal went out is their present pay, never this. "They renewed" goes on with what they had: it is
+ * the deal only at the deal's own price. Anything else with this client is asked about.
  */
 function sameWork(c: Pick<SourceClient, "at">, t: BookTerm, e: Entry, x: TermInput, today: string): "same" | "near" | null {
   if (t.deal || t.left || (t.kind === "project") !== (x.kind === "project")) return null;
@@ -122,7 +123,7 @@ function sameWork(c: Pick<SourceClient, "at">, t: BookTerm, e: Entry, x: TermInp
   const since = after || typed;
   const near = (yes: boolean) => (yes ? "near" : null);
   const asks = Math.round(Number(x.amount) * 100);
-  if (!(asks > 0)) return near(since);
+  if (!(asks > 0)) return near(since && !t.told);
   const day = t.start && t.start > today ? t.start : today;
   const alike = (a: number, b: number) => a > 0 && b > 0 && a <= 2 * b && b <= 2 * a;
   if (t.kind === "project") {
@@ -134,7 +135,7 @@ function sameWork(c: Pick<SourceClient, "at">, t: BookTerm, e: Entry, x: TermInp
   const plain = { ...t, steps: undefined };
   const [has, wants] = hourly ? [t.cents, asks] : [monthOfPay(plain, day), x.kind === "hourly" ? asks * (Number(x.hours) || 0) : Math.round(asks / (Number(x.every) || 1))];
   const starts = !from || (!!t.start && monthOf(t.start) === from);
-  if (has !== wants) return near(starts && alike(has, wants) && (from ? since : after));
+  if (has !== wants) return near(!t.told && starts && alike(has, wants) && (from ? since : after));
   // The same pay: for as long, for longer, or from a month that has moved. Work that began well before the deal's month is other work.
   if (starts) return !x.months || (!!t.until && !!t.start && lastDayOf(t.start, Number(x.months)) === t.until) ? "same" : near(since);
   return near(after && monthsApart(from!, monthOf(t.start!)) >= -1);
