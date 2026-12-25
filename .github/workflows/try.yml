@@ -65,6 +65,7 @@ jobs:
         uses: ./.github/actions/ready
       - name: Suites
         env:
+          MIDNIGHT: "1"
           ONLY_SUITES: ${{ steps.mine.outputs.suites }}
           ONLY_WHY: not asked for in this job
           PROD_DEFAULTS: "${{ contains(github.event.head_commit.message, 'Flags: production') && '1' || '' }}"

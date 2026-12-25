@@ -66,6 +66,18 @@ skipped() {
   printf '%s\n' "${SKIP_SUITES:-}" | awk -F'|' -v n="$1" '$1 == n { sub(/^[^|]*\|/, ""); print; exit }'
 }
 
+# EXPERIMENT, never merged. MIDNIGHT=1: each suite and its server run on a clock moved so that midnight UTC falls when 45% of
+# the suite's usual time has gone. MIDNIGHT=before: the same move, 90 minutes earlier, to tell the two apart.
+clock_of() { # <suite>: the settings that move its clock
+  local d now at
+  d=$(node -p "Math.max(8, JSON.parse(require('fs').readFileSync('scripts/suite-seconds.json','utf8'))['$1'] ?? 30)")
+  now=$(date +%s%N)
+  now=$((now / 1000000))
+  at=$((now / 86400000 * 86400000))
+  [ "${MIDNIGHT:-}" = before ] && at=$((at - 5400000))
+  echo "CLOCK_OFF=$(awk -v at="$at" -v d="$d" -v now="$now" 'BEGIN { printf "%d", at - d * 450 - now }') NODE_OPTIONS=--require=$PWD/scripts/clock-shift.cjs"
+}
+
 # run <name> <command...>: run one suite, print its last line and any failed checks. A suite that draws at random says its seed
 # (scripts/dice.mjs seedOf): it is put beside the result, so a failure can be run again as it was.
 run() {
@@ -78,8 +90,10 @@ run() {
     return
   fi
   t=$(date +%s%N)
+  local clock=""
+  if [ -n "${MIDNIGHT:-}" ]; then clock="${CLOCK:-$(clock_of "$name")}"; echo "CLOCK $name $(env $clock node -p 'new Date().toISOString()')"; fi
   if [ -n "${SUITE_TIMEOUT:-}" ]; then
-    timeout --kill-after=10 "$SUITE_TIMEOUT" "$@" > "$TMP/$name.out" 2>&1 || rc=$?
+    timeout --kill-after=10 "$SUITE_TIMEOUT" env $clock "$@" > "$TMP/$name.out" 2>&1 || rc=$?
   else
     "$@" > "$TMP/$name.out" 2>&1 || rc=$?
   fi
@@ -122,9 +136,11 @@ serve() {
     check_env=(SEED_FILE="$SERVE_SEED" $(node -e 'const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).members[50]; if (m) console.log(`SEED_EMAIL=${m.email} SKIN_TOKEN=${m.token}`)' "$SERVE_SEED"))
   fi
   mkdir -p "$TMP/data-$name"
+  local CLOCK=""
+  if [ -n "${MIDNIGHT:-}" ]; then CLOCK="$(clock_of "$name")"; fi
   # SERVE_STATE=<file>: the server starts on that state (its intel.json) instead of an empty one.
   if [ -n "${SERVE_STATE:-}" ]; then cp "$SERVE_STATE" "$TMP/data-$name/intel.json"; fi
-  env ${seed_env[@]+"${seed_env[@]}"} RN_STRICT_PASSES=log RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS="admin-qa@example.com${ADMIN_GMAIL:+,$ADMIN_GMAIL}" RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
+  env $CLOCK ${seed_env[@]+"${seed_env[@]}"} RN_STRICT_PASSES=log RN_DATA_DIR="$TMP/data-$name" RN_STARTER_CREDITS=25 RN_ADMIN_EMAILS="admin-qa@example.com${ADMIN_GMAIL:+,$ADMIN_GMAIL}" RN_SCAN_TEST=1 RN_CRON_SECRET=qa-cron RN_LOGO_LOOKUP=off RN_FREE_COMPANY="${FREE_COMPANY:-off}" \
     RN_SUPPORT_EMAIL="$SUPPORT_EMAIL" RN_INTRO_EMAIL="$INTRO_EMAIL" \
     node node_modules/next/dist/bin/next start -p "$PORT" > "$TMP/$name.server.log" 2>&1 &
   local pid=$!
