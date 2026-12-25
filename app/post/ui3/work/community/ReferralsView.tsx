@@ -60,7 +60,7 @@ export function ReferralsView({ peers, failed, openTeam }: { peers: PeersView | 
         {peers ? referralsHead({ leads, asks, taken }) : isOff ? "Referrals" : <span className="cmx-bone cmx-bone-h1"><span className="w-sr">Referrals</span></span>}
       </h1>
       {isOff ? (
-        <Failed what="Your referrals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => window.location.reload()} />
+        <Failed what="Your referrals" retry={() => window.location.reload()} />
       ) : !peers ? (
         <CpWait line="Loading your referrals" cards="referral" rows={2} />
       ) : (

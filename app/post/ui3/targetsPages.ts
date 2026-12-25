@@ -108,6 +108,29 @@ type State = { key: string; rows: TargetsRowWire[]; cos: Map<string, CompanyRec>
 const EMPTY: State = { key: "", rows: [], cos: new Map(), counts: null, next: null, pathsOn: false, version: "" };
 
 /**
+ * The list on screen once its first rows were read again. One read answers AGAIN_MAX rows: the ones the page had past them stay as
+ * they were read, so a member far down keeps their place. A row the answer no longer has either left the list, and goes, or moved
+ * further down, and stays: the list's own count says how many left.
+ */
+export function readAgain(cur: State, p: TargetsPage): State {
+  const cos = new Map(p.companies.map((c) => [c.id, c]));
+  const now = { key: p.key, rows: p.rows, cos, counts: p.counts, next: p.next, pathsOn: p.pathsOn, version: p.version, waysAge: p.waysAge, at: Date.now() };
+  if (cur.key !== p.key || p.next == null || cur.rows.length <= p.rows.length) return now;
+  const was = new Map(cur.rows.map((r, i) => [r.id, i]));
+  const have = new Set(p.rows.map((r) => r.id));
+  const left = cur.rows.filter((r) => !have.has(r.id));
+  const last = p.rows.reduce((m, r) => Math.max(m, was.get(r.id) ?? -1), -1);
+  // All Companies with nothing on never says its count (memberCounts). There only a company the member hid leaves, and those are counted.
+  const size = (c: TargetsCounts | null) => c?.n ?? -(c?.hiddenN ?? 0);
+  const gone = size(cur.counts) + p.rows.filter((r) => !was.has(r.id)).length - size(p.counts);
+  const rest = left.slice(Math.max(0, Math.min(gone, left.filter((r) => was.get(r.id)! < last).length)));
+  if (!rest.length) return now;
+  for (const r of rest) if (!cos.has(r.id) && cur.cos.has(r.id)) cos.set(r.id, cur.cos.get(r.id)!);
+  const rows = [...p.rows, ...rest];
+  return { ...now, rows, next: cur.next == null ? null : rows.length };
+}
+
+/**
  * The list `ask` names, a page at a time. `byId`: the whole table's companies when they are here. `changed`: the table's
  * version as the page has it; a version the rows were not read at makes the page ask again (the whole table arriving at
  * the version the first page was read at does not). `pipe`: the member's pipeline as the page has it; a change after it
@@ -128,7 +151,8 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     });
   }, []);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  /** The read that failed last: of the list itself, or of its next rows. */
+  const [failed, setFailed] = useState<"list" | "more" | null>(null);
   const askRef = useRef(ask);
   askRef.current = ask;
   const keyRef = useRef(key);
@@ -141,13 +165,16 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
   const load = useCallback((n: number, early: Promise<TargetsPage | null> | null = null) => {
     const g = ++gen.current;
     const a = askRef.current;
+    const read = () => fetchTargetsPatient(a, 0, Math.min(Math.max(n, TARGETS_PAGE), AGAIN_MAX), () => g === gen.current);
     setBusy(true);
-    void (early ?? fetchTargetsPatient(a, 0, Math.min(Math.max(n, TARGETS_PAGE), AGAIN_MAX), () => g === gen.current)).then((p) => {
+    // Whatever failed before is not said of this read.
+    setFailed(null);
+    // The early read asks once: a busy moment then is asked again here, as patiently as any other.
+    void (early ? early.then((p) => p ?? read()) : read()).then((p) => {
       if (g !== gen.current) return;
       setBusy(false);
-      if (!p || p.key !== askKey(a)) return setFailed(true);
-      setFailed(false);
-      setS({ key: p.key, rows: p.rows, cos: new Map(p.companies.map((c) => [c.id, c])), counts: p.counts, next: p.next, pathsOn: p.pathsOn, version: p.version, waysAge: p.waysAge, at: Date.now() });
+      if (!p || p.key !== askKey(a)) return setFailed("list");
+      setS((cur) => readAgain(cur, p));
     });
   }, []);
 
@@ -199,16 +226,7 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
       void fetchTargets(askRef.current, 0, n).then((p) => {
         // Another list, or a newer answer of this one, came meanwhile.
         if (!on || g !== gen.current || keyRef.current !== key) return;
-        setS((cur) => {
-          if (cur.key !== key) return cur;
-          if (!p || p.key !== key) return { ...cur, at: Date.now() };
-          // Past AGAIN_MAX rows, the ones further down stay as they were read.
-          const have = new Set(p.rows.map((r) => r.id));
-          const rest = cur.rows.length > p.rows.length && p.next != null ? cur.rows.filter((r) => !have.has(r.id)) : [];
-          const cos = new Map(rest.length ? cur.cos : []);
-          for (const c of p.companies) cos.set(c.id, c);
-          return { key, rows: [...p.rows, ...rest], cos, counts: p.counts, next: rest.length ? cur.next : p.next, pathsOn: p.pathsOn, version: p.version, waysAge: p.waysAge, at: Date.now() };
-        });
+        setS((cur) => (cur.key !== key ? cur : !p || p.key !== key ? { ...cur, at: Date.now() } : readAgain(cur, p)));
       });
     }, WAYS_WAITS_MS[waysTry.current]);
     return () => ((on = false), clearTimeout(t));
@@ -220,11 +238,11 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     const g = gen.current;
     const a = askRef.current;
     setBusy(true);
+    setFailed(null);
     void fetchTargetsPatient(a, s.next, TARGETS_PAGE, () => g === gen.current).then((p) => {
       if (g !== gen.current) return;
       setBusy(false);
-      if (!p || p.key !== askKey(a)) return setFailed(true);
-      setFailed(false);
+      if (!p || p.key !== askKey(a)) return setFailed("more");
       setS((cur) => {
         if (cur.key !== p.key) return cur;
         const have = new Set(cur.rows.map((r) => r.id));
@@ -280,7 +298,9 @@ export function useTargetsPages(ask: TargetsAsk, o: { me: Me; byId: ReadonlyMap<
     stale: !ready || busy,
     busy,
     /** The read of the list on screen failed: the page says so with Try again, never the last list's rows. */
-    failed: failed && (!s.counts || !ready),
+    failed: failed === "list" && (!s.counts || !ready),
+    /** The next rows didn't load (Show more): said by the button, which asks again. */
+    moreFailed: failed === "more" && ready,
     retry: () => load(Math.max(loaded.current, TARGETS_PAGE)),
     pathsOn: s.pathsOn,
   };

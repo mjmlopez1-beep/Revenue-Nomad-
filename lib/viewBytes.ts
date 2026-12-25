@@ -14,7 +14,7 @@
  *    answer has the same tag, and any other answer another one. The version moves with every change by anyone, most of
  *    which change nothing this member sees.
  */
-import { createHash } from "crypto";
+import { createHash, hash } from "crypto";
 import { derivedOf, packCompany, packedViewEnds, swapped } from "./viewWire";
 import type { CompanyRec, View } from "./tableTypes";
 
@@ -30,7 +30,8 @@ export function keptOf(c: CompanyRec): Kept {
     const d = derivedOf(c);
     const text = (d && swapped(d, keptOf(d.base).bytes.toString("utf8"))) ?? JSON.stringify(packCompany(c));
     const bytes = Buffer.from(text, "utf8");
-    k = { bytes, hash: createHash("sha1").update(bytes).digest() };
+    // In one call: an object for each of tens of thousands of records set the collector off in the middle of it.
+    k = { bytes, hash: hash("sha1", bytes, "buffer") };
     kept.set(c, k);
   }
   return k;

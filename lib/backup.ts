@@ -90,11 +90,37 @@ async function snapshotsByDay(dir: string): Promise<{ day: string; files: string
   return [...days.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([day, files]) => ({ day, files }));
 }
 
-/** `json`: the state's text, or a way to make it (only made when a snapshot or an upload is due, once a day or hour). */
-export async function snapshot(dataDir: string, json: string | (() => string)): Promise<void> {
+/** The bytes of a text in pieces, a megabyte at a time with the thread given back between: in one go, a large state held every page (Dec 23, 2026). A piece never ends inside a character. */
+export async function bytesOf(pieces: readonly string[]): Promise<Buffer> {
+  const out: Buffer[] = [];
+  let some: string[] = [];
+  let n = 0;
+  const flush = async () => {
+    out.push(Buffer.from(some.join(""), "utf8"));
+    some = [];
+    n = 0;
+    await new Promise<void>((r) => setImmediate(r));
+  };
+  for (const p of pieces)
+    for (let i = 0; i < p.length; ) {
+      let to = Math.min(p.length, i + MEGABYTE - n);
+      // Never between the two halves of one character.
+      if (to < p.length && (p.charCodeAt(to - 1) & 0xfc00) === 0xd800) to++;
+      some.push(p.slice(i, to));
+      n += to - i;
+      i = to;
+      if (n >= MEGABYTE) await flush();
+    }
+  if (n) await flush();
+  return Buffer.concat(out);
+}
+const MEGABYTE = 1024 * 1024;
+
+/** `json`: the state's text, or its pieces (only asked for when a snapshot or an upload is due, once a day or hour). */
+export async function snapshot(dataDir: string, json: string | (() => readonly string[])): Promise<void> {
   const day = today();
   let gz: Buffer | null = null;
-  const zipped = async () => (gz ??= await gzip(Buffer.from(typeof json === "function" ? json() : json, "utf8")));
+  const zipped = async () => (gz ??= await gzip(await bytesOf(typeof json === "function" ? json() : [json])));
   if (snappedDay !== day) {
     const dir = path.join(dataDir, "backups");
     const file = path.join(dir, `intel-${day}.json.gz`);
