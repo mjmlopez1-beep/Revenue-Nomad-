@@ -517,7 +517,8 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("nothing typed: the button says what it needs", await t.has(".mo-err", "Type the client's name first."), await t.words(".mo-err"));
         const box = t.p.locator('.mo [role=combobox]:visible').first();
         await box.fill("birchwellsoftware.com");
-        await box.press("Enter");
+        // On a phone the tap comes right after the last letter, before Merlin knows the company: the tap waits for it.
+        if (!t.ph) await box.press("Enter");
         await t.tap("Next question");
         t.check("the name that was typed is in the next question", await t.title("Which price did birchwellsoftware.com choose?"), await t.one(".mo h1"));
         const other = t.p.getByLabel("Or another amount", { exact: true }).first();
@@ -1256,6 +1257,21 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
     ],
   ],
   terms: [
+    [
+      JAN4,
+      "golden",
+      async (t) => {
+        // A new name typed, and saved with the very next tap: it is the name.
+        await t.open();
+        await t.client("Coppervale Health");
+        await t.changed("Coppervale Health", "Fix a detail");
+        await t.tap("Change the company");
+        await t.p.locator(".mo .cf-change:visible").click();
+        await t.p.locator(".mo [role=combobox]:visible").first().fill("Dunmere Freight");
+        await t.tap("Save changes");
+        t.check("a name typed right before Save is kept", await t.has(".mo-who", "Dunmere Freight"), await t.words(".mo-who"));
+      },
+    ],
     [
       JAN4,
       "golden",
