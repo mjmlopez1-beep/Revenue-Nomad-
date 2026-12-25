@@ -33,7 +33,7 @@ import { icpIsEmpty, inIcp, warmthMultiplier } from "../radar/match";
 import { crystalCompanyIds, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
 import { inTurn, runSliced, runSync, STEP_EVERY } from "../radar/steps";
-import type { Steps } from "../stepping";
+import { together, type Steps } from "../stepping";
 const tokenIds = new WeakMap<object, number>();
 let tokenNext = 0;
 const tokenId = (t: object) => tokenIds.get(t) ?? (tokenIds.set(t, ++tokenNext), tokenNext);
@@ -551,32 +551,40 @@ export const FRACTIONAL_TITLE = /\b(fractional|interim|part[- ]time|advis[eo]r|a
 const holderNames = new WeakMap<State, Map<string, string[]>>();
 const likelyOf = new WeakMap<State, Map<string, Set<string>>>();
 /** The same names as lib/likelyName.ts reads them, each to the seat names (nameMatchKey) it could be: only to ask, never to match. */
-export function likelyHolderIndex(seed: Seed, s: State): Map<string, Set<string>> {
-  let idx = likelyOf.get(s);
-  if (idx) return idx;
-  idx = new Map();
-  for (const e of graphOf(seed, s).engagements.values()) {
-    const v = T.valueOf(e, s, "operator");
-    const k = v && v.status === "live" ? nameMatchKey(v.value) : null;
-    if (k) for (const l of likelyKeys(v!.value)) (idx.get(l) ?? idx.set(l, new Set()).get(l)!).add(k);
-  }
-  likelyOf.set(s, idx);
-  return idx;
-}
+export const likelyHolderIndex = (seed: Seed, s: State): Map<string, Set<string>> => likelyOf.get(s) ?? runSync(likelyHolderSteps(seed, s));
+const likelyGoing = new WeakMap<State, Steps<Map<string, Set<string>>>>();
+/** likelyHolderIndex in steps: every seat's name is read. One run for every caller waiting on the same state. */
+export const likelyHolderSteps = (seed: Seed, s: State): Steps<Map<string, Set<string>>> =>
+  together(likelyGoing, s, () => likelyOf.get(s), function* () {
+    const idx = new Map<string, Set<string>>();
+    let at = 0;
+    for (const e of graphOf(seed, s).engagements.values()) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      const v = T.valueOf(e, s, "operator");
+      const k = v && v.status === "live" ? nameMatchKey(v.value) : null;
+      if (k) for (const l of likelyKeys(v!.value)) (idx.get(l) ?? idx.set(l, new Set()).get(l)!).add(k);
+    }
+    likelyOf.set(s, idx);
+    return idx;
+  });
 const likelyHolders = (seed: Seed, s: State): Set<string> => new Set(likelyHolderIndex(seed, s).keys());
-export function holderNameIndex(seed: Seed, s: State): Map<string, string[]> {
-  let idx = holderNames.get(s);
-  if (idx) return idx;
-  idx = new Map();
-  for (const e of graphOf(seed, s).engagements.values()) {
-    const v = T.valueOf(e, s, "operator");
-    if (!v || v.status !== "live") continue;
-    const k = nameMatchKey(v.value);
-    if (k) idx.set(k, [...(idx.get(k) ?? []), e.id]);
-  }
-  holderNames.set(s, idx);
-  return idx;
-}
+export const holderNameIndex = (seed: Seed, s: State): Map<string, string[]> => holderNames.get(s) ?? runSync(holderNameSteps(seed, s));
+const holderGoing = new WeakMap<State, Steps<Map<string, string[]>>>();
+/** holderNameIndex in steps, as likelyHolderSteps. */
+export const holderNameSteps = (seed: Seed, s: State): Steps<Map<string, string[]>> =>
+  together(holderGoing, s, () => holderNames.get(s), function* () {
+    const idx = new Map<string, string[]>();
+    let at = 0;
+    for (const e of graphOf(seed, s).engagements.values()) {
+      if ((++at & STEP_EVERY) === 0) yield;
+      const v = T.valueOf(e, s, "operator");
+      if (!v || v.status !== "live") continue;
+      const k = nameMatchKey(v.value);
+      if (k) idx.set(k, [...(idx.get(k) ?? []), e.id]);
+    }
+    holderNames.set(s, idx);
+    return idx;
+  });
 /**
  * The seats under one name, as the people they are. Seats join as one person only on proof (one LinkedIn profile or one
  * member: lib/table.ts personIndex); records that nothing links stay apart, and only the member's own "Yes, that's them"
@@ -993,7 +1001,13 @@ function introsOf(list: NetCompanyView[], loose: LooseView[]): IntroView[] {
     out.push(x);
   };
   // Someone found at a company only through a seat they held there is listed where they are now (a seat still going) when there is one.
-  const pastOnly = (c: NetCompanyView, p: NetPersonView) => !!p.seat && !p.seat.now && list.some((o) => o !== c && o.people.some((q) => q.key === p.key && !!q.seat?.now));
+  // Where each person's seats still going are, read once: asked of every company for every past seat, it held a big network for 90 ms.
+  const nowAt = new Map<string, Set<NetCompanyView>>();
+  for (const o of list) for (const q of o.people) if (q.seat?.now) (nowAt.get(q.key) ?? nowAt.set(q.key, new Set()).get(q.key)!).add(o);
+  const pastOnly = (c: NetCompanyView, p: NetPersonView) => {
+    const at = p.seat && !p.seat.now ? nowAt.get(p.key) : undefined;
+    return !!at && (at.size > 1 || !at.has(c));
+  };
   for (const c of list) {
     if (c.set?.by === "you") continue;
     const investorCo = c.set?.kind === "investor";

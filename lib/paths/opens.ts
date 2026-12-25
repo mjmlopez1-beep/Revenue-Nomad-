@@ -35,7 +35,7 @@ import { linksOf, pairOk } from "./links";
 import { nameCo, personKey } from "./match";
 import { ownDomains, pathsOn, placeConnection, placeContact } from "./place";
 import type { MemberPaths, PathsState } from "./types";
-import { directoryOf, worldOf } from "./world";
+import { directoryOfSteps, worldSteps } from "./world";
 import { runSliced } from "../radar/steps";
 import { each, runSync, type Steps } from "../stepping";
 
@@ -87,9 +87,9 @@ function* filesSteps(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ op
   const nameOnly = new Set<string>();
   const p = pathsOf(s, m.id);
   if (!p?.linkedin?.rows.length && !p?.csv?.rows.length) return { open, nameOnly };
-  const w = worldOf(seed, s, nowMs);
+  const w = yield* worldSteps(seed, s, nowMs);
   yield;
-  const dir = directoryOf(seed, s);
+  const dir = yield* directoryOfSteps(seed, s);
   yield;
   const own = ownDomains(m.email);
   const mine = personKey(m.name);
@@ -150,6 +150,8 @@ export async function opensReady(seed: Seed, s: State, m: Member, nowMs = Date.n
   const key = fileStamp(seed, s, m);
   const stands = () => ((hit) => !!hit && hit.key === key && nowMs - hit.at < ttl() && nowMs >= hit.at)(fileKept.get(m.id));
   if (stands()) return;
+  // The table's own records first: the steps read them at once.
+  await T.prepare(seed, s);
   const f = await runSliced(filesSteps(seed, s, m, nowMs), "opens");
   if (!stands()) fileKept.set(m.id, { key, at: nowMs, ...f });
 }

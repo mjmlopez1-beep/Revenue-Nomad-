@@ -17,7 +17,7 @@ import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
 import { NearMemo } from "../nearMemo";
 import { ActionError, carriedAcross, committedVersion, loadSeed, loadState, memberByToken, tableInternals as T, wonCompanyIds, type Member, type Seed, type State } from "../table";
-import { companiesSteps, holderNameIndex, nameMatchKey, seatsWith, selfTest, poolOf } from "../google";
+import { companiesSteps, holderNameSteps, nameMatchKey, seatsWith, selfTest, poolOf } from "../google";
 import { ownSeatTest } from "../google/odds";
 import { googleConfigured } from "../google/config";
 import { networkOn, whenWords, type MemberNetwork, type NetSource, type Warmth } from "../google/types";
@@ -328,7 +328,7 @@ export function* contactsSteps(seed: Seed, s: State, m: Member, nowMs = Date.now
   const saidOf = new Map<string, string>();
   const saidSeats = new Map<string, string[]>();
   if (from.google !== false) {
-    const names = holderNameIndex(seed, s);
+    const names = yield* holderNameSteps(seed, s);
     for (const x of sameSaidOf(s, m.id)) if (x.yes && names.get(x.n)?.includes(x.seat)) for (const k of x.keys) {
       saidOf.set(k, x.seat);
       saidSeats.set(x.seat, seatsWith(seed, s, x.n, x.seat));
