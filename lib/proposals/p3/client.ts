@@ -125,34 +125,78 @@ export function legacyBlocks(c: Client3): FrozenDoc["blocks"] {
 
 /* ---------- acceptance, the contract, the states ---------- */
 
-/** The contract an acceptance makes: numbered clauses from the accepted option, the dates and the member's terms. */
-export function contractOf(p: Pick<StoredProposal, "companyName"> & { p3: P3 }, a: P3Accepted, id: string, from: string): P3Contract {
+/**
+ * When a send is signed by everyone: the countersignature where the member signs after the client,
+ * else the client's signature (a member who signed when sending signed first). Null until then.
+ * The same rule as fullySignedAt in lib/proposals/store.ts, which this file can't import.
+ */
+export const signedByAllAt = (x: Pick<StoredSend, "signed" | "member" | "memberMode">): string | null => (!x.signed ? null : x.memberMode === "after" ? x.member?.at ?? null : x.signed.at);
+
+/** What the client accepts, as the page they were sent says it. */
+export interface Offer3 {
+  company: string;
+  role: string;
+  start: string | null;
+  daysAWeek: string | null;
+  /** The Terms block's words. */
+  terms: string;
+  money: Money;
+}
+const offerOf = (c: Client3, money: Money): Offer3 => ({ company: c.company, role: c.role, start: c.start, daysAWeek: c.daysAWeek, terms: c.blocks.find((b) => b.kind === "terms")?.body.trim() ?? "", money });
+/** The sent page's money, with each row's private source back where it is still the same row in the draft. */
+const sentMoney = (c: Client3, draft: Money): Money => {
+  const m = structuredClone(moneyOfClient(c.money));
+  return { ...m, rows: m.rows.map((r) => ({ ...r, source: draft.rows.find((d) => d.id === r.id && d.amount === r.amount)?.source ?? "" })) };
+};
+/**
+ * The send an acceptance is of: the one signed; by hand (no signature on Merlin), the version the
+ * client holds, or the one closed in that same tap (`at`). Null when nothing is out: never shared,
+ * or taken back to draft before. Then the draft is the offer.
+ */
+function sendAccepted(p: Pick<StoredProposal, "sends" | "version">, sendId: string | null, at: string): StoredSend | null {
+  if (sendId) return p.sends.find((s) => s.id === sendId) ?? null;
+  return [...p.sends].reverse().find((s) => s.version === p.version && !s.declined && (!s.voided || s.voided.at === at)) ?? null;
+}
+/** The offer accepted: read from the document that was sent, so a draft changed after it went out changes nothing. */
+function offerAccepted(p: Pick<StoredProposal, "sends" | "version" | "companyName"> & { p3: P3 }, sendId: string | null, at: string): Offer3 {
   const x = p.p3;
+  const doc = sendAccepted(p, sendId, at)?.doc.p3;
+  if (doc) return offerOf(doc, sentMoney(doc, x.money));
+  return { company: p.companyName, role: x.role, start: x.start, daysAWeek: x.daysAWeek, terms: x.blocks.find((b) => b.kind === "terms")?.body.trim() ?? "", money: structuredClone(x.money) };
+}
+/** The start in what was accepted, as written, and when it was written (the send). Null before an acceptance. */
+export function acceptedStart(p: Pick<StoredProposal, "sends" | "version" | "companyName"> & { p3: P3 }): { text: string | null; at: string; writtenAt: string } | null {
+  const a = p.p3.accepted;
+  if (!a) return null;
+  return { text: offerAccepted(p, a.sendId, a.at).start, at: a.at, writtenAt: sendAccepted(p, a.sendId, a.at)?.sentAt ?? a.at };
+}
+
+/** The contract an acceptance makes: numbered clauses from the accepted option, the dates and the member's terms, all as sent. */
+export function contractOf(x: Omit<Offer3, "money">, a: P3Accepted, id: string, from: string): P3Contract {
   const t = totals(a.money, a.pick);
   const opt = a.money.options?.find((o) => o.id === a.pick.optionId)?.name;
   const fees = scheduleLines(a.money, a.pick).filter((l) => !/^(Initial term|Due at signing|Total scheduled)/.test(l));
-  const terms = x.blocks.find((b) => b.kind === "terms")?.body.trim();
   const clauses = [
-    { title: "Services", text: `${from} acts as ${opt ?? x.role}${x.daysAWeek ? `, ${x.daysAWeek}` : ""} for ${p.companyName}${x.start ? `, starting ${x.start}` : ""}. Scope as set out in the accepted proposal.` },
+    { title: "Services", text: `${from} acts as ${opt ?? x.role}${x.daysAWeek ? `, ${x.daysAWeek}` : ""} for ${x.company}${x.start ? `, starting ${x.start}` : ""}. Scope as set out in the accepted proposal.` },
     { title: "Fees", text: `${fees.join(". ")}.` },
     ...(t.termMonths ? [{ title: "Term", text: `Initial term of ${t.termMonths} ${t.termMonths === 1 ? "month" : "months"}${a.money.noticeDays ? `; ${a.money.noticeDays} days' notice either way` : ""}. Total scheduled fees for the term: ${money$(t.termTotal ?? 0)}, subject to the agreed termination provisions.` }] : []),
     { title: "Due at signing", text: t.creditTotal ? `${money$(t.dueAtSigning)}, credited against the first invoices. It is not charged again.` : `${money$(t.dueAtSigning)}.` },
-    ...(terms ? [{ title: "Terms", text: terms.replace(/^[-•]\s+/gm, "").replace(/\n+/g, " ") }] : []),
+    ...(x.terms ? [{ title: "Terms", text: x.terms.replace(/^[-•]\s+/gm, "").replace(/\n+/g, " ") }] : []),
   ];
-  return { id, title: `${x.role || "Engagement"} agreement · ${p.companyName}`, createdAt: a.at, clauses };
+  return { id, title: `${x.role || "Engagement"} agreement · ${x.company}`, createdAt: a.at, clauses };
 }
 
 /**
- * Record an acceptance on the proposal, once: the option and add-ons picked, the money as it stood,
- * and the contract for the member to countersign. A second call (a retry, another tab) changes nothing.
+ * Record an acceptance on the proposal, once: the option and add-ons picked, the money as it was sent,
+ * and the contract for the member to countersign, made from the document the client was sent. A second call (a retry, another tab) changes nothing.
  */
 export function acceptIn(p: StoredProposal, o: { at: string; sendId: string | null; by: string; how: "signed" | "by hand"; choice: Choice | null; contractId: string; from: string }): boolean {
   const x = p.p3;
   if (!x || x.accepted) return false;
-  const money = structuredClone(x.money);
+  const { money, ...offer } = offerAccepted(p as StoredProposal & { p3: P3 }, o.sendId, o.at);
   const pick = pickOfChoice(money, o.choice);
   x.accepted = { at: o.at, sendId: o.sendId, by: o.by, how: o.how, pick, money, lines: scheduleLines(money, pick) };
-  x.contract = contractOf(p as StoredProposal & { p3: P3 }, x.accepted, o.contractId, o.from);
+  x.contract = contractOf(offer, x.accepted, o.contractId, sendAccepted(p, o.sendId, o.at)?.doc.from.name || o.from);
   x.audit.push({ at: o.at, kind: "accepted", note: `${o.by} accepted${o.how === "by hand" ? " (marked by hand)" : ""}: ${x.accepted.lines.join(". ")}` });
   x.audit.push({ at: o.at, kind: "contract", note: `Contract created in Contracts: ${x.contract.title}` });
   return true;
@@ -163,6 +207,17 @@ export function wonOf3(x: P3): { rate: number; months: number | null; words: str
   const v = a ? pipelineValue(a.money, a.pick) : pipelineValue(x.money);
   const t = a ? totals(a.money, a.pick) : totals(x.money);
   return v.monthly > 0 ? { rate: v.monthly, months: v.months, words: v.words, total: v.total, once: v.once, schedule: t.periods.map((p) => ({ ...p })) } : null;
+}
+
+/**
+ * A page to start again from: the outline, the blocks, the fees and the look. Nothing of the first
+ * one's life comes along: its acceptance, contract, amendments, what was served, marks, change log
+ * and audit trail. A renewal (lib/close/server.ts startRenewal) and a copy start this way.
+ */
+export function fresh3(from: P3, o: { at: string; log: string; audit: string }): P3 {
+  const { accepted, contract, amends, amendedBy, served, archivedAt, caseDraft, ...rest } = structuredClone(from);
+  void accepted, void contract, void amends, void amendedBy, void served, void archivedAt, void caseDraft;
+  return { ...rest, marks: {}, log: [{ at: o.at, text: o.log }], audit: [{ at: o.at, kind: "created", note: o.audit }] };
 }
 
 export interface Step3 {
@@ -177,7 +232,9 @@ export function state3(p: Pick<StoredProposal, "sends" | "version"> & { p3: P3 }
   const send: StoredSend | null = [...p.sends].reverse().find((s) => s.version === p.version) ?? null;
   const a = x.accepted;
   const byHand = a?.how === "by hand";
-  const executedAt = a ? (byHand ? a.at : send?.signed && send.member ? send.member.at : null) : null;
+  // The send that was accepted, and only once everyone signed it: a member who signed when sending has an earlier time, never the contract's.
+  const signedSend = a?.sendId ? p.sends.find((s) => s.id === a.sendId) ?? send : send;
+  const executedAt = a ? (byHand ? a.at : signedSend ? signedByAllAt(signedSend) : null) : null;
   const steps: Step3[] = [
     { key: "accepted", label: "Proposal accepted", done: !!a, at: a?.at ?? null },
     { key: "countersign", label: byHand ? "Signed off Merlin" : executedAt ? "Contract executed" : "Contract awaiting countersignature", done: !!executedAt, at: executedAt },
