@@ -46,7 +46,7 @@ export const BAD_EMAIL = "Check the email. It looks like pat@company.com.";
 export const firstOf = (name: string) => name.trim().split(/\s+/)[0] || "them";
 const mailHint = (first: string) => `${first.toLowerCase().replace(/[^a-z]/g, "") || "pat"}@company.com`;
 /** What happens to the address, in a few words, before it is sent. */
-export const SHARE_WORDS = "Other members can now unlock this contact.";
+export const SHARE_WORDS = "Other members can unlock this contact once you send.";
 export const KEEP_WORDS = "Used only for this invite.";
 
 export const doneOf = (r: { waiting?: number; saved?: boolean; earned?: number; bonus?: number; id?: string; fix?: true }): InviteDone => ({
