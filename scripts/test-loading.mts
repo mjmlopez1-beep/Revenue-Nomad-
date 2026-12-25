@@ -93,6 +93,9 @@ try {
     await plain.goto(`${srv.base}/robots.txt`);
     const who = () => plain.evaluate(() => fetch("/api/table?compact=1", { cache: "no-cache" }).then((r) => r.json()).then((j) => j?.me?.id ?? null));
     const mine = await who();
+    // The app's page is put away first. Open, it may ask for something while another member is signed in, and goes to Home, as it
+    // must: now and then that came after the next check had opened Crystal Ball, which then waited on Home for its list.
+    await page.goto("about:blank");
     await ctx.clearCookies();
     await ctx.addCookies([{ name: "rn_table", value: srv.adminCookie, url: srv.base }]);
     const other = await who();
