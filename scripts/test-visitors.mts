@@ -343,8 +343,17 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
   const { POLICY } = await import("../lib/policy/core");
   const words = [P.VISITORS_PART.intro, ...P.VISITORS_PART.lines, P.VISITORS_PART.cookies, P.VISITORS_CHANGE, ...P.VISITORS_SERVICES.map((x) => x.gets)].join(" ");
   check("Privacy 1.10 is a draft until its version is set in one place", !P.visitorsInPolicy() && POLICY.version === "1.9" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
-  check("its words say the code's own numbers", words.includes("up to 30 days") && words.includes(`after ${C.VISITORS_KEEP_DAYS} days`) && words.includes(`${C.POOL_PEOPLE} or more fractionals`) && words.includes(`in ${C.POOL_DAYS} days`) && words.includes(`${C.SHOWN_MAX} members at most`) && !/\u2014|\bAI\b/.test(words), words);
-  check("they say that others in the function may be told, and that every browser asks Merlin for the script", /others in that function may be told that it did, never at whom/.test(words) && /every browser that opens the page asks Merlin for it/.test(words) && /public number/.test(words) && /public directory of names/.test(words));
+  const has = (...parts: string[]) => parts.filter((x) => !words.includes(x));
+  const numbers = has(
+    "up to 30 days", `the kind of page, for ${C.VISITORS_KEEP_DAYS} days`, `until ${C.VISITORS_KEEP_DAYS} days after each was last shown to you`, `never which one, for ${C.COUNTS_KEEP_DAYS} days`, `a new one counts after ${C.FN_SETTLE_DAYS} days`,
+    `${C.POOL_PEOPLE} or more other fractionals in ${C.POOL_DAYS} days`, `once ${C.POOL_FLOOR} or more others in it have a place here`, `once ${C.POOL_FLOOR} or more others have one`, `At most ${C.SHOWN_MAX} members are told that`, `${C.POOL_DAYS} days after the visit at the latest`,
+  );
+  check("its words say the code's own numbers", !numbers.length && !/\u2014|\bAI\b/.test(words), numbers);
+  const facts = has(
+    "never at whom", "fractionals in every function together", "a company you work with shows to you as your client.", "The day you first acted on one, by adding it to your pipeline or writing to it", "The list others are told from: once a day Merlin saves the company", "No member is in it",
+    "the day it was last heard from, never the time", "every browser that opens the page asks Merlin for it", "public number", "public directory of names",
+  );
+  check("they name everything that is kept: what others are told and from which saved list, who acted and until when, and the day a place was last heard from", !facts.length && !/shows to you alone|Both are deleted/.test(words), facts);
 }
 
 /* ---------- 6. the screens ---------- */
@@ -583,6 +592,10 @@ try {
   await S.flushVisitors();
   const kept = await rows("SELECT day::text AS day, company, key, slug, fn, page FROM visitor_days");
   const columns = (await rows("SELECT string_agg(column_name, ',' ORDER BY ordinal_position) AS c FROM information_schema.columns WHERE table_name = 'visitor_days'"))[0].c;
+  const times = (await rows("SELECT table_name || '.' || column_name AS c FROM information_schema.columns WHERE table_name LIKE 'visitor\\_%' AND data_type LIKE '%time%'")).map((r) => r.c);
+  const KEPT = "acted,counts,days,members,named,networks,pages,pool,shown,sites,told,wrong";
+  const tables = (await rows("SELECT table_name AS t FROM information_schema.tables WHERE table_name LIKE 'visitor\\_%'")).map((r) => r.t.slice(8)).sort().join();
+  check("nothing kept anywhere is finer than the day, and every table there is stands in the documents", !times.length && tables === KEPT && new RegExp(`${["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen"][KEPT.split(",").length - 1]} (Postgres )?tables`).test(src("docs/data-flows.md")), [times, tables]);
   check("it is kept as a company, a page and a day, never how often or when", JSON.stringify(kept) === JSON.stringify([{ day: T0, company: "fernhill.example", key, slug: "ana-asks", fn: "Finance", page: "profile" }]) && columns === "day,company,key,slug,fn,page", [kept, columns]);
 
   /* 8. the address */

@@ -24,7 +24,7 @@ import { ownDomains } from "../paths/place";
 import { inWorker } from "../worker/role";
 import { spendOf } from "../worker/runs";
 import { visitorSitesOn, visitorsOn } from "./env";
-import { ADDRESS_PEOPLE_DAILY, KEY_RE, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, dayOf, hostOf, inUsZone, networkOf, publicAddress, settleFn, type Hit, type Settled } from "./core";
+import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, dayOf, hostOf, inUsZone, networkOf, publicAddress, settleFn, type Hit, type Settled } from "./core";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { sourcesNow } from "./sources";
 
@@ -52,8 +52,6 @@ const PENDING_MAX = 2_000;
 const FLUSH_MS = 5_000;
 const SWEEP_MS = 10 * 60_000;
 const REST_MS = 10 * 60_000;
-/** Days the scorecard's counts are kept: everyone together. */
-const COUNTS_KEEP_DAYS = 400;
 /** One address, and one network, is asked about once in this long. */
 export const ASK_AGAIN_DAYS = 30;
 const DAY = 86_400_000;

@@ -9,7 +9,7 @@
  * Every sentence is what the code does: scripts/test-visitors.mts holds the numbers to it, and the words that promise.
  */
 import { POLICY, atLeast } from "./core";
-import { POOL_DAYS, POOL_PEOPLE, SHOWN_MAX, VISITORS_KEEP_DAYS } from "../visitors/core";
+import { COUNTS_KEEP_DAYS, FN_SETTLE_DAYS, POOL_DAYS, POOL_FLOOR, POOL_PEOPLE, SHOWN_MAX, VISITORS_KEEP_DAYS } from "../visitors/core";
 
 export const VISITORS_SINCE = "1.10";
 export const visitorsInPolicy = (version: string = POLICY.version): boolean => atLeast(version, VISITORS_SINCE);
@@ -24,10 +24,12 @@ export const VISITORS_PART = {
     "What happens to the internet address: Merlin uses it to find whose network it is, and does not keep it. For that it goes to Firecrawl and the lookup sources Firecrawl uses, with nothing else about the visit. They are also asked what kind of network it belongs to, by that network's public number. If the address has a name of its own, Merlin checks that name in the internet's public directory of names. So that it doesn't ask twice, Merlin's memory holds a scrambled form of the address for up to 30 days. That form is never saved.",
     "Who is left out: a browser that sends Do Not Track or Global Privacy Control, a browser whose time zone is outside the United States, and robots. Merlin asks nobody about them.",
     "Which companies are named: only one that its own network, its own address or two sources point to. Merlin leaves out what it finds to be a home or phone network, a school, government, a hotel, guest wifi, a shared office, a VPN or a web filter. When it isn't sure, it names nobody.",
-    `What Merlin keeps: for each day, the company, the place it looked at and the kind of page. Which members were shown it. Both are deleted after ${VISITORS_KEEP_DAYS} days. A company you say is wrong is kept until you close your account, so it stays hidden.`,
-    `Who sees it: the fractional whose place it was. Once a company has looked at ${POOL_PEOPLE} or more fractionals in one function in ${POOL_DAYS} days, others in that function may be told that it did, never at whom. One company is shown to ${SHOWN_MAX} members at most. Merlin's owner sees which companies were named, to check the names, and never whose page they read.`,
-    "Your own clients: a company you work with shows to you alone, as your client. While you hold a seat there, others in your function are not told that it looked.",
-    "Your choice: turn a place off in Crystal Ball, under Who's looking, and Merlin stops there at once. Closing your account deletes your places and every day a company looked at them.",
+    `What Merlin keeps of a visit: the day, the company, the place it looked at and the kind of page, for ${VISITORS_KEEP_DAYS} days. For each of your places, the day it was last heard from, never the time.`,
+    `What Merlin keeps about you: which companies you were shown, until ${VISITORS_KEEP_DAYS} days after each was last shown to you. The day you first acted on one, by adding it to your pipeline or writing to it, never which one, for ${COUNTS_KEEP_DAYS} days. The function you go by here: a new one counts after ${FN_SETTLE_DAYS} days. A company you say is wrong, until you take that back or close your account, so it stays hidden.`,
+    `Who sees it: the fractional whose place it was. Others are told only that a company looked at ${POOL_PEOPLE} or more other fractionals in ${POOL_DAYS} days, never at whom: those in the same function, once ${POOL_FLOOR} or more others in it have a place here. With fewer, it is said of fractionals in every function together, once ${POOL_FLOOR} or more others have one. At most ${SHOWN_MAX} members are told that of one company. Merlin's owner sees which companies were named, to check the names, and never whose page they read.`,
+    `The list others are told from: once a day Merlin saves the company, the function or "all of them", the functions a member works there in, and the day it goes, ${POOL_DAYS} days after the visit at the latest. No member is in it, so it stays until that day whoever turns a place off or closes their account.`,
+    "Your own clients: a company you work with shows to you as your client. From the day after you add a seat there, others in your function are not told that it looked at other fractionals.",
+    `Your choice: turn a place off in Crystal Ball, under Who's looking, and Merlin stops there at once. Closing your account deletes your places, every day a company looked at them, and what you were shown. If you were one of the ${SHOWN_MAX}, that somebody was stays, with no name.`,
   ],
   cookies: "Merlin sets no cookie and saves nothing in the visitor's browser. The script that reports a page view is a file Merlin serves, so every browser that opens the page asks Merlin for it.",
 } as const;
@@ -40,4 +42,4 @@ export const VISITORS_SERVICES = [
   },
 ] as const;
 
-export const VISITORS_CHANGE = `Companies that look at fractionals. Merlin tells you which companies looked at your Revenue Nomad profile or your website, and uses Firecrawl to find them. Others in your function may be told that a company looked at ${POOL_PEOPLE} or more of you, never at whom.`;
+export const VISITORS_CHANGE = `Companies that look at fractionals. Merlin tells you which companies looked at your Revenue Nomad profile or your website, and uses Firecrawl to find them. Others may be told that a company looked at ${POOL_PEOPLE} or more fractionals, never at whom.`;

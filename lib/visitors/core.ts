@@ -18,8 +18,10 @@ export const ALL = "all";
 export const FN_SETTLE_DAYS = 7;
 /** Members one company is told to as one that looked at others, while its visits are kept. A visit to a member's own place takes none of these. */
 export const SHOWN_MAX = 10;
-/** Days what a company looked at is kept. */
+/** Days what a company looked at is kept, and who was shown it after it was last shown. */
 export const VISITORS_KEEP_DAYS = 60;
+/** Days the scorecard's counts are kept, everyone together, and the day a member first acted on a company shown here. */
+export const COUNTS_KEEP_DAYS = 400;
 /** A company that looks at more people than this in a day is reading the directory, not hiring from it: that day is left out of the pool. */
 export const READER_DAILY = 25;
 /** Different people one address may count for in a day. */
