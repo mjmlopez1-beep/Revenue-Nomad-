@@ -128,9 +128,11 @@ check("a suite with no time yet is still dealt out", deal([...all, "made-up-suit
     const limits = new Map([...text.matchAll(/^\s*const ([A-Z][A-Z_]*) = ([\d_]+);/gm)].map((m) => [m[1], m[2]]));
     const times = [...text.matchAll(/\b(\w+) \+?= (?:Math\.\w+\()?(?:performance|Date)\.now\(\) - \w/g)].map((m) => m[1]);
     const bound = new RegExp(`(?:\\b(?:${["ms", "took", "wall", "hold", "held", "ttfb", "p\\d\\d", ...times].join("|")})"?\\)?|Ms|(?:pct|median)\\([\\w, ]+\\)|\\.\\.\\.ms\\)|(?:performance|Date)\\.now\\(\\) - \\w+)\\s*<=?\\s*([\\d_.]+|[A-Z][A-Z_]*)(?:\\s*\\*\\s*([\\d_]+))?`, "g");
-    return text.split("\n").find((l) => /^\s*(?:if \(.*\) )?(?:check|ok|eq)\(/.test(l) && [...l.matchAll(bound)].some((m) => num(limits.get(m[1]) ?? m[1]) * num(m[2]) < 2000));
+    // Whatever the time is called, a check that prints it in ms and holds it to a named limit ("wait <= 2 * BAR", mcp-fast 2026-12-25).
+    const named = (l) => /\} ms\b/.test(l) && [...l.matchAll(/\b\w+ <=? (?:([\d_]+) \* )?([A-Z][A-Z_]*)\b/g)].some((m) => limits.has(m[2]) && num(m[1]) * num(limits.get(m[2])) < 2000);
+    return text.split("\n").find((l) => /^\s*(?:if \(.*\) )?(?:check|ok|eq)\(/.test(l) && (named(l) || [...l.matchAll(bound)].some((m) => num(limits.get(m[1]) ?? m[1]) * num(m[2]) < 2000)));
   };
-  check("a time limit under 2 seconds is found however it is written", ["ms < 600", "performance.now() - t0 < 50", "worst.hold <= OTHER", 'mid("held") <= OTHER', "median(gaps) <= 1_50", "one < 5", "took < 2.7 * 150"].every((x) => quickIn(`const OTHER = 500;\nconst one = performance.now() - at;\ncheck("made up", ${x});`)) && !["ms < 3000", "Date.now() - t0 < 60_000", "worst.hold <= LATER", "rows < 5"].some((x) => quickIn(`const LATER = 5_000;\ncheck("made up", ${x});`)));
+  check("a time limit under 2 seconds is found however it is written", ["ms < 600", "performance.now() - t0 < 50", "worst.hold <= OTHER", 'mid("held") <= OTHER', "median(gaps) <= 1_50", "one < 5", "took < 2.7 * 150", "wait <= 2 * OTHER, `${wait} ms`"].every((x) => quickIn(`const OTHER = 500;\nconst one = performance.now() - at;\ncheck("made up", ${x});`)) && !["ms < 3000", "Date.now() - t0 < 60_000", "worst.hold <= LATER", "rows < 5"].some((x) => quickIn(`const LATER = 5_000;\ncheck("made up", ${x});`)));
   const quick = readdirSync("scripts").filter((f) => /^test-.*\.m[tj]s$/.test(f) && f !== "test-ci-shards.mjs").flatMap((f) => {
     const hit = quickIn(readFileSync(`scripts/${f}`, "utf8"));
     const names = all1.filter((l) => !l.startsWith("#") && l.includes(`scripts/${f}`)).map((l) => l.match(/(?:^|\s)(?:run|serve) (\S+) /)?.[1]);
