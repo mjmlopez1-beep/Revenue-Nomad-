@@ -17,7 +17,7 @@ export interface Section {
 }
 
 const NUMBERED = /^\s*(?:(?:section|part|article|chapter)\s+)?(?:[A-H]\s?\.\s?\d{1,2}(?:\.\d{1,2})*[.):·–—-]?|\d{1,2}(?:\.\d{1,2})+|(?:\d{1,2}|[A-H]|[IVX]{1,5})\s*(?:[.):·]+|[–—-]+(?=\s)))\s*(?=\S)/i;
-const bare = (t: string) =>
+export const bare = (t: string) =>
   t
     // A picture or an arrow before the words ("🎯 Goals", "▼ Weeks 1 to 3") is decoration.
     .replace(/^(?:[\p{Extended_Pictographic}\p{So}\u{1F3FB}-\u{1F3FF}\uFE0F\u200D▶▼►◆■●]\s*)+/u, "")
@@ -134,7 +134,7 @@ function sectionStyle(heads: Head[], lines: DocLine[], pages: number): Set<strin
   return out;
 }
 
-const join = (a: string, b: string) => (/[a-z]-$/.test(a) && /^[a-z]/.test(b) ? a.slice(0, -1) + b : `${a} ${b}`);
+export const join = (a: string, b: string) => (/[a-z]-$/.test(a) && /^[a-z]/.test(b) ? a.slice(0, -1) + b : `${a} ${b}`);
 
 /** Lines back into paragraphs and items. */
 function bodyOf(lines: DocLine[], heads: Map<number, Head>, from: number, to: number): string {
@@ -206,7 +206,7 @@ const DIVIDER = /^(?:appendix|exhibit|attachment|schedule|annex|section|part)\s+
 /** "Vera Tran" or "Renee Oduya, CPA": two to four capitalized words, perhaps letters after. */
 const NAME = /^(?:[A-Z][\p{L}'’.-]*\s+){1,3}[A-Z][\p{L}'’-]+(?:,\s*[A-Z][\w\s,.-]{1,40})?$/u;
 /** "Workstream 2" or "Phase 1": the word a numbered step goes by. */
-const STEP_WORD = /^(phase|workstream|work ?stream|month|week|step|sprint|stage|day|track|pillar|part|milestone)s?\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|[ivx]+\b|[a-d]\b)/i;
+export const STEP_WORD = /^(phase|workstream|work ?stream|month|week|step|sprint|stage|day|track|pillar|part|milestone)s?\s+(?:\d|one\b|two\b|three\b|four\b|five\b|six\b|[ivx]+\b|[a-d]\b)/i;
 const stepOf = (t: string) => t.match(STEP_WORD)?.[1].toLowerCase().replace(/\s/g, "") ?? "";
 const under = (a: Section, b: Section) => {
   a.body = [a.body, `## ${b.title}`, b.body].filter(Boolean).join("\n");
@@ -281,6 +281,11 @@ function tidySections(ss: Section[]) {
 }
 
 export const SECTIONS_MOST = 60;
+/** The lines the sections were cut from, in order, with what the maker kept for themselves already out, and which of them stand out like a heading. For a closer reader (second.ts), in memory only. */
+export interface Flow {
+  lines: DocLine[];
+  heads: { at: number; n: number }[];
+}
 
 /** Words that say a part was never meant for the client. The first kind says so wherever it stands, the second only alone on its line. */
 const NEVER_SENT = /\b(?:(?:remove|delete|strip|cut|pull|take out|drop)\b[^.\n]{0,40}\bbefore (?:you |we |i |it |this )?(?:\p{L}+ ){0,2}(?:sending|sharing|sends?|shares?|goes|leaves)|(?:delete|remove|pull|cut|strip|take out) (?:this|the) (?:whole |entire )?(?:part|section|page|slide|block|box|bit)\b(?! of)|internal (?:only|use only|eyes only)|(?:do not|don(?:'|’)t|never) (?:send|share|show|forward)\b[^.\n]{0,24}\b(?:clients?|customers?|them)|not for (?:the )?(?:clients?|customers?)(?: eyes)?|for us only|(?:our|my|team) eyes only|notes? to (?:self|myself))\b/iu;
@@ -363,7 +368,7 @@ function runIns(lines: DocLine[], opens: Head[], heads: Head[]): { lines: DocLin
 }
 
 /** Small words above a slide's title, without its number: "THE PLAN / 04", "01 · Why now". */
-const labelText = (t: string) => calm(bare(t).replace(/^\s*\d{1,2}\s*[/·|–—-]\s*|\s*[/·|–—-]\s*\d{1,2}(?:\s*(?:\/|of)\s*\d{1,2})?\s*$/g, "").trim()).slice(0, 80);
+export const labelText = (t: string) => calm(bare(t).replace(/^\s*\d{1,2}\s*[/·|–—-]\s*|\s*[/·|–—-]\s*\d{1,2}(?:\s*(?:\/|of)\s*\d{1,2})?\s*$/g, "").trim()).slice(0, 80);
 const says = (l: DocLine) => /\p{L}{2}/u.test(l.text) && !/^[$€£]?\s?[\d,.]+\s?(?:%|k|m|x)?$/i.test(l.text);
 /** "7 days", "3 hires": a figure set large on a slide, with what it counts. */
 const FIGURE = /^[$€£]?\s?\d[\d,.]*\s?(?:%|k|m|x|\+)?(?:\s+\p{L}+)?$/iu;
@@ -416,7 +421,7 @@ function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Sec
 }
 
 /** The document's sections, in order. The first is the cover when there are words before the first heading. */
-export function sectionsOf(doc: Doc): { title: string; sections: Section[]; internal: string[] } {
+export function sectionsOf(doc: Doc): { title: string; sections: Section[]; internal: string[]; flow: Flow } {
   let lines = evenSizes(withoutContents(doc.lines));
   const base = bodySize(lines);
   let heads = candidates(lines, base);
@@ -429,8 +434,9 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     // A slide marked as the maker's own goes whole.
     const all = new Map(heads.map((h) => [h.at, h]));
     const { lines: clean, gone } = withoutInternal(lines, [], all);
-    const sections = bySlide(clean, new Map([...all].filter(([i]) => clean[i].text)), base);
-    if (sections.length >= 3) return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone };
+    const marks = new Map([...all].filter(([i]) => clean[i].text));
+    const sections = bySlide(clean, marks, base);
+    if (sections.length >= 3) return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone, flow: { lines: clean, heads: [...marks.values()] } };
   }
   const styles = sectionStyle(heads, lines, doc.pages);
   const main = heads.filter((h) => styles.has(h.style));
@@ -475,6 +481,7 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     opens = opens.filter((h) => lines[h.at].text);
     inside = new Map([...inside].filter(([i]) => lines[i].text));
   }
+  const flow: Flow = { lines, heads: [...opens, ...inside.values()] };
   // The small words just above a heading, at the top of a page or in capitals, are its label.
   const labels = new Map<number, string>();
   for (const h of opens) {
@@ -516,5 +523,5 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     else sections.push({ title: title.replace(CONTINUED, "") || title, body, page: h.page, ...(label ? { label } : {}) });
   });
   tidySections(sections);
-  return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone };
+  return { title, sections: sections.slice(0, SECTIONS_MOST), internal: gone, flow };
 }

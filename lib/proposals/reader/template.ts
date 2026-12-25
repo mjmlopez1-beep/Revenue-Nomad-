@@ -92,7 +92,7 @@ export function sentences(text: string): string[] {
 /** A line that ends in the middle: "A call each Friday with Marcus and". */
 const OPEN_END = /(?:,|&|\b(?:and|or|the|a|an|of|to|for|with|in|on|at|by|from|your|our|my|their|its|is|are|was|were|be|that|which|who|as|than|each|every|into|if|when))$/i;
 /** A part's lines, with those that only wrapped put back together: one sentence is weighed as one. */
-function unwrapped(body: string, small: boolean): string[] {
+export function unwrapped(body: string, small: boolean): string[] {
   const out: string[] = [];
   for (const raw of body.split("\n")) {
     const a = out.at(-1)?.trim() ?? "";
