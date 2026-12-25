@@ -11,6 +11,7 @@
  * office list with none marked, a store, a licence, where something was "born" or "made". A city that is in two countries
  * (Cambridge, Birmingham) counts only with its state or country. Pure, no network; every pattern is bounded.
  */
+import { fewKept } from "./few";
 import { cityNamed, countryNamed, geoKey, regionsNamed } from "../geo";
 import { ownObjects, typesOf, type Line, type ReadPage } from "./html";
 import { saidThen, thenLines } from "./then";
@@ -356,11 +357,9 @@ interface Patterns {
   nation: RegExp[];
   name: string;
 }
-const cache = new Map<string, Patterns>();
-function patternsFor(names: Names): Patterns {
-  const key = names.join("|");
-  const hit = cache.get(key);
-  if (hit) return hit;
+const kept = fewKept<Patterns>();
+const patternsFor = (names: Names): Patterns => kept.of(names.join("|"), () => makePatterns(names));
+function makePatterns(names: Names): Patterns {
   const { subj, name } = subjectOf(names);
   const own = `(?:our${name ? `|${name}['’]s?` : ""}|the company['’]s)`;
   const L = String.raw`(?<![\p{L}\p{N}'’])`;
@@ -395,8 +394,6 @@ function patternsFor(names: Names): Patterns {
       new RegExp(`${L}${subj}(?:${is}|\\s*,|\\s*[–—-]|\\s+as)\\s+(?:proud to be\\s+|proudly\\s+)?(?:a|an|the)\\s+((?:[\\p{L}\\p{N}-]+,?\\s+){1,9}?)(?:compan(?:y|ies)|charit(?:y|ies)|start-?up|business|brand|agency|firm|non-?profit|not-for-profit|organi[sz]ation|manufacturer|studio|social enterprise|consultancy|publisher|retailer|maker)(?![\\p{L}\\p{N}])`, u),
     ],
   };
-  if (cache.size > 2_000) cache.clear();
-  cache.set(key, p);
   return p;
 }
 

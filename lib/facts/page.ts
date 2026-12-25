@@ -6,6 +6,7 @@
  * parent group's year, an investor's fund or a testimonial's words are left alone. Two different answers are no answer.
  * Pure, no network; every pattern is bounded and every sentence short.
  */
+import { fewKept } from "./few";
 import { unfinished } from "./guard";
 import { typesOf, ownObjects, readPage, type Line, type ReadPage } from "./html";
 import { ownWords, theirBoxes } from "./others";
@@ -80,11 +81,9 @@ const MONEY = String.raw`((?:US|AUD?|CAD?|NZD?|S)?\$|€|£)\s?(\d{1,3}(?:,\d{3}
 /** Between the company and what it did: nothing that belongs to somebody else ("part of The Norwood Group, founded in 2011"). */
 const NOT_THEIRS = /\b(?:part|division|subsidiary|member|customer|client|partner|portfolio|arm|unit)\s+of\b|\b(?:of|for|with|to|by|from|at|and|like|alongside)\s+(?:the\s+)?\p{Lu}\p{Ll}/u;
 
-const cache = new Map<string, Subj>();
-function wordsFor(names: Names): Subj {
-  const key = names.join("|");
-  const hit = cache.get(key);
-  if (hit) return hit;
+const kept = fewKept<Subj>();
+const wordsFor = (names: Names): Subj => kept.of(names.join("|"), () => makeWords(names));
+function makeWords(names: Names): Subj {
   const { subj, name, plain } = subjectOf(names);
   const L = String.raw`(?<![\p{L}\p{N}'’])`;
   const E = String.raw`(?![\p{L}\p{N}])`;
@@ -129,8 +128,6 @@ function wordsFor(names: Names): Subj {
       new RegExp(`^((?:${subj}(?:${today}|\\s*,)\\s+)?(?:proudly\\s+)?backed\\s+by\\s+(?:over\\s+|more\\s+than\\s+)?)${MONEY}(\\s+(?:in|of)\\s+(?:total\\s+|venture\\s+|equity\\s+|new\\s+)*(?:funding|financing|venture\\s+capital|capital|investment)[^.;:!?]{0,60})`, u),
     ],
   };
-  if (cache.size > 2_000) cache.clear();
-  cache.set(key, s);
   return s;
 }
 
