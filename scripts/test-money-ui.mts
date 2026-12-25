@@ -1069,6 +1069,10 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const id = t.twin.who(name).id;
         await t.open();
         await t.home("one on pause, one whose pause is over");
+        await t.tap("Not yet", '[data-move="back"]');
+        t.twin.tap({ op: "pause", client: t.twin.who("Norwood Dental").id, from: "2026-11", to: "2027-01", was: "2026-11" });
+        await t.home("work is not back on yet");
+        await t.saved("work is not back on yet");
         await t.client(name);
         await t.changed(name);
         t.check("a pause can be changed, or be over", same((await t.words("[data-changed]")).slice(0, 2), ["Change the pause", "Work is back on"]), await t.words("[data-changed]"));

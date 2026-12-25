@@ -179,6 +179,11 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTab
         return void (deal ? act({ op: "stillReal", deal }) : client && act({ op: "stillReal", client }));
       case "backOn":
         return void (client && act({ op: "pause", client, from: null }));
+      case "notYet": {
+        // The pause goes on over this month; the card is back with the next one.
+        const from = page?.clients.find((c) => c.id === client)?.paused?.from;
+        return void (client && from && act({ op: "pause", client, from, to: page.today.slice(0, 7), was: from }));
+      }
     }
   };
 

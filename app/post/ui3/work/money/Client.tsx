@@ -169,8 +169,7 @@ function RenewedSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   const [on, setOn] = useState<string>("6");
   const c = page.source.clients.find((k) => k.id === x.id);
   // Of several agreements the one the server renews: its price is in the box.
-  const now = c && renewalOf(c, page.today);
-  const live = x.terms.find((t) => t.id === (now?.again ?? now?.base)?.id) ?? x.terms.find((t) => !t.past) ?? x.terms[0];
+  const live = x.terms.find((t) => t.id === x.renewsTerm) ?? x.terms.find((t) => !t.past) ?? x.terms[0];
   const was = Number(live?.value.amount ?? 0);
   const [amount, setAmount] = useState(was ? usd(was * 100) : "");
   // What is typed goes as it is: "1 year" is read by the code that keeps it, which also says when it can't be.
