@@ -240,7 +240,7 @@ async function inProcess() {
     p.sends.push({ id: "s_withdrawn", version: p.version, signer: { name: "Vera Tran", email: "vera@alderbrook.example" }, doc: { title: p.title, blocks: [], from: { name: "Sam Okafor", title: "" } }, hash: "x", sentAt: iso(-DAY), expiresAt: null, voided: { at: iso(0), why: "member" }, events: [], views: 0 } as never);
   });
   const m7 = await viaTool("not_toolcall000002");
-  check("a withdrawn draft opened again is not called unchanged", m7.proposal_id === m3.proposal_id && /withdrawn before.*draft again/.test(String(m7.next)) && !/unchanged/.test(String(m7.next)), m7.next);
+  check("a withdrawn draft opened again is not called unchanged", m7.proposal_id === m3.proposal_id && /withdrawn proposal is a draft again/.test(String(m7.next)) && !/unchanged/.test(String(m7.next)), m7.next);
 
   console.log("\nVersion 3 on for admins only");
   Object.assign(process.env, { RN_PROPOSALS3: "optin", RN_ADMIN_EMAILS: "jor.p3@example.com" });
