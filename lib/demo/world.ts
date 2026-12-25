@@ -207,7 +207,7 @@ export function demoWorld(nowMs: number, token: (who: string) => string): DemoWo
     const first = Math.max(...Object.values(at));
     return {
       id: did, companyId, stage, channel: "email", to, source: "crystal",
-      dates: Object.fromEntries(stages.map((k) => [k, when(at[k]!)])), via: { [stage]: "you" },
+      dates: Object.fromEntries(stages.map((k) => [k, when(at[k]!)])), via: Object.fromEntries(stages.map((k) => [k, "you" as const])),
       due: due === null ? null : dayOf(nowMs + due * DAY), follow: 0, lastOut: when(at.sent ?? first), seen: { seats: [] }, notes: [],
       log: stages.filter((k) => SAID[k]).map((k) => ({ at: when(at[k]!), text: SAID[k]! })),
       createdAt: when(first), updatedAt: when(at[stage]!), ...o,
