@@ -268,7 +268,7 @@ export function pricesIn(f: FileText): Price[] {
     if (rose && !per && !total && !once) per = BEFORE.find(([re]) => re.test(f.text.slice(s.at, all[i - 1].at)))?.[1] ?? null;
     const fee = Math.min(near(zone, at, end, FEE), has(FEE, says) ? 25 : Infinity, rose && has(FEE, whole) ? 25 : Infinity);
     const other = Math.min(near(zone, at, end, OTHER), short(label) && has(OTHER, label) && !b.cells ? 10 : Infinity);
-    // "~~$7,500~~ $6,750 a month": struck through.
+    // "~~$8,000~~ $7,200 a month": struck through.
     const old = (/~~\s*$/.test(pre) && /^[^~]{0,20}~~/.test(post)) || /\b(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(from, a.at - 24), a.at)) || /\(\s*(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(s.at, a.at - 24), a.at)) || /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || /\b(?:was|were|had been|up from|down from)\s*$/i.test(pre) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
     // Its own words up to it, and those of the whole sentence when it is the first sum there: "For this work I charge ... ($6,000)".
     const twin = !!all[i - 1] && all[i - 1].cents === a.cents && a.at - all[i - 1].end < 4 && a.at - all[i - 1].end >= 0;

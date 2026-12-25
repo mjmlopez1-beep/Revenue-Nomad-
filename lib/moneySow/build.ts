@@ -75,7 +75,7 @@ const SET_UP = /\b(?:set-?up|onboarding|kick-?off|start-?up|activation|implement
 const GUESS = /\b(?:estimat\w*|approx\w*|budget\w*|about|roughly|up to|not to exceed|maximum|cap(?:ped)?|guess)\b/i;
 
 /** A month that costs less than the price says: "the first month is free", "50% off for the first quarter". With an "if", the price stands. */
-const LESS = /\b(?:first|second|third|last|final|one|two|three|\d+)\s+(?:weeks?|months?|quarters?)\b[^.;\n]{0,40}\b(?:free|waived|half|no (?:charge|fee|cost)|on (?:me|us|the house)|complimentary|discount\w*|credit(?:ed)?)\b|\b(?:free|waive[sd]?|half[- ]price|no (?:charge|fee|cost)|complimentary|credit(?:s|ed)?|deduct(?:s|ed)?|appl(?:y|ied|ies)|counts?)\b[^.;\n]{0,30}\b(?:first|last|final)\s+(?:(?:two|three|\d)\s+)?(?:weeks?|months?)\b|\b\d{1,2}\s?(?:%|percent)\s+(?:off|discount|less)\b|\b(?:discount|reduction|credit)\s+of\s+(?:[$€£]|\d)|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{4})?\s+(?:is|will be|at|comes)\s+(?:not (?:be )?(?:charged|billed|invoiced)|free|no (?:charge|cost)|waived|on (?:me|us|the house))\b/i;
+const LESS = /\b(?:first|second|third|last|final|one|two|three|\d+)\s+(?:weeks?|months?|quarters?)\b[^.;\n]{0,40}\b(?:free|waived|half|no (?:charge|fee|cost)|on (?:me|us|the house)|complimentary|discount\w*|credit(?:ed)?)\b|\b(?:free|waive[sd]?|half[- ]price|no (?:charge|fee|cost)|complimentary|credit(?:s|ed)?|deduct(?:s|ed)?|appl(?:y|ied|ies)|counts?)\b[^.;\n]{0,30}\b(?:first|last|final)\s+(?:(?:two|three|\d)\s+)?(?:weeks?|months?)\b|\b\d{1,2}\s?(?:%|percent)\s+(?:off|discount|less)\b|\b(?:discount|reduction|credit)\s+of\s+(?:[$€£]|\d)|\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)(?:\s+\d{4})?\s+(?:is|will be|at|comes)\s+(?:not (?:be )?(?:charged|billed|invoiced)|free|no (?:charge|cost)|waived|on (?:me|us|the house))\b|\bpaus(?:ed|es|ing)\s+(?:for|in|during|over)\s+(?:the\s+month\s+of\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|\b(?:half|part|some|portion|rest|remainder|balance|\d{1,2}\s?(?:%|percent))\b[^.;\n]{0,20}\b(?:in|as)\s+(?:cash|stock|shares|equity|options)\b/i;
 const lessAt = (f: FileText, p: Price): boolean => {
   const b = blockAt(f, p.at);
   const k = b ? f.blocks.indexOf(b) : -1;
@@ -172,8 +172,9 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     if (!steps.length && !one.length && main.months && (main.months[0] !== 1 || (only !== null && !ends))) return ask("check", [...before, main], "retainer");
     if (lessAt(f, main)) return ask("check", [main], "retainer");
     // "$10,000 (January and February), $12,000 (from March)": a sum of the same size right beside it, and nothing says what it is.
+    // One that is said to be by the month counts wherever it stands: "so this SOW is for $3,000 a month".
     const here = blockAt(f, main.at);
-    const unsaid = steps.length ? [] : all.filter((p) => !strong.includes(p) && p.cents !== main.cents && p.cur === main.cur && (p.role === "loose" || p.role === "fee") && (!p.per || p.per === "month") && p.cents >= main.cents * 0.4 && p.cents <= main.cents * 2.5 && !!here && p.at >= here.at && p.at < here.end && p.cents * 2 !== main.cents && !LISTED.test(sentence(f, p.at)) && !/\bpro-?rat/i.test(sentence(f, p.at)));
+    const unsaid = steps.length ? [] : all.filter((p) => !strong.includes(p) && p.cents !== main.cents && p.cur === main.cur && (p.role === "loose" || p.role === "fee") && (!p.per || p.per === "month") && p.cents >= main.cents * 0.4 && p.cents <= main.cents * 2.5 && (p.per ? !p.about && !elsewhere(p.at) : !!here && p.at >= here.at && p.at < here.end && p.cents * 2 !== main.cents) && !LISTED.test(sentence(f, p.at)) && !/\bpro-?rat/i.test(sentence(f, p.at)));
     if (unsaid.length) return ask("options", [main, ...unsaid.map((p) => ({ ...p, per: "month" as const }))], "retainer");
     return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: one[0] ? { cents: one[0].cents, months: first > 1 ? covers : 0, p: one[0] } : null, ask: null };
   }
@@ -212,7 +213,7 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     const part = pricesIn(f).filter((x) => x.role === "part").map((x) => p.cents / x.cents).find((n) => Number.isInteger(n) && n > 1);
     const even = /\bequal (?:payments|installments|instalments)\b/i.test(f.text) && !(part && part <= 4 && !lengthsIn(f).some((l) => l.strong && monthsOf(l.span) === part));
     // "Unit price | $8,960", "Quantity | 6", "Total | $53,760": what one of them is, is asked.
-    const unit = [...less, ...all.filter((x) => x.role === "loose" && !x.per && x.cents >= 50_000 && x.cents < p.cents && p.cents % x.cents === 0 && p.cents / x.cents <= 36 && (p.cents / x.cents > 4 || /\b(?:unit|each|rate)\b/i.test(x.label)))];
+    const unit = [...less, ...all.filter((x) => x.role === "loose" && !x.per && x.cents >= 50_000 && x.cents < p.cents && p.cents % x.cents === 0 && p.cents / x.cents <= 36 && /\b(?:unit|each|rate)\b/i.test(x.label))];
     if (unit.length) return ask("unit", [...unit.map((x) => ({ ...x, per: "month" as const })), p], null);
     return MONTHLY.test(f.text) || even || monthRows(f) ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
   }
