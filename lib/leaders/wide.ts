@@ -94,10 +94,12 @@ export function heldElsewhere(title: string, company: string | null | undefined,
   const host = (site ?? "").replace(/^www\./, "").split(".")[0]?.toUpperCase() ?? "";
   return ![letters, host].some((x) => x.length >= 3 && x.length <= 6 && o.includes(x));
 }
+/** A job in the words themselves, the short ones by name: "CPTO" is one, "Cisco" is a company. */
+const A_JOB = /\b(?:chief|c(?:eo|oo|fo|ro|mo|to|po|io|co|hro|lo|so|iso|go|bo|pto|do|xo|ao|no|aio)|vp|svp|evp|president|director|head|manager|lead|leader|officer|partner|counsel|engineer|scientist|designer|chair\w*|principal|architect|producer|editor|coach|trainer)\b/i;
 /** "Alderbrook, Co-founder" under a quote: the company comes first, and it is not this one. */
 export function companyFirst(title: string, company: string | null | undefined): boolean {
   const m = /^([^,|]{2,60}?)\s*(?:,|\||\s[–—-]\s)\s*(.{2,60})$/.exec(title.trim());
-  return !!m && !!company && TOP_JOB.test(m[2]) && !TOP_JOB.test(m[1]) && readsAsCompany(m[1]) && !sameCompanyName(m[1], company);
+  return !!m && !!company && TOP_JOB.test(m[2]) && !TOP_JOB.test(m[1]) && !A_JOB.test(m[1]) && readsAsCompany(m[1]) && !sameCompanyName(m[1], company);
 }
 /** A job that is none here, whatever level its words have: the board, an adviser, an investor, a guest. */
 export const OUTSIDER = /\b(?:board|advis(?:or|er|ory)|investor|trustee|chair(?:man|woman|person)?|observer|mentor|ambassador|alumn\w+|volunteer|intern|student|guest|speaker|contributor)\b/i;
