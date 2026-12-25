@@ -109,6 +109,47 @@ const { limited } = await import("../lib/rateLimit");
 const { runSync } = await import("../lib/stepping");
 const { NextRequest } = await import("next/server");
 const route = await import("../app/api/mcp/route");
+
+/* ---------- 3a. whose turn it is ---------- */
+
+{
+  // First of all, while nothing else runs in this process: what a real call leaves under way takes its turns in the same line.
+  // besideAll (lib/radar/steps.ts): short calls first, a page every other turn, a member's first list three of four of the rest.
+  const slice = process.env.RN_SLICE_MS;
+  process.env.RN_SLICE_MS = "0.001";
+  const ran: string[] = [];
+  const ended: string[] = [];
+  function* work(name: string, n: number): Generator<void, string> {
+    for (let i = 0; i < n; i++) {
+      ran.push(name);
+      const t = performance.now();
+      while (performance.now() - t < 0.2);
+      yield;
+    }
+    return name;
+  }
+  const run = (name: string, n: number) => Steps.runSliced(work(name, n), "t").then((x) => ended.push(x));
+  const long = ["a", "b", "c"].map((x) => Steps.besideAll(() => run(x, 60)));
+  // All three are at it before anybody else comes, however busy the machine is.
+  while (new Set(ran).size < 3) await new Promise((r) => setImmediate(r));
+  const from = ran.length;
+  let shortAt = Infinity;
+  const short = Steps.besideAll(async () => void (shortAt = ran.length));
+  const page = run("page", 10);
+  const list = Steps.inOrder(() => run("list", 30));
+  await Promise.all([...long, short, page, list]);
+  const between = ran.slice(from, ran.lastIndexOf("page")).filter((x) => x !== "page").length;
+  check("a short call never stands behind the long ones", shortAt - from <= 10, `${shortAt - from} stretches before it`);
+  check("a page has every other turn beside them", between <= 20, `${between} stretches of theirs in a page's 10`);
+  check("a member's first list ends before the long calls that came first", ended.filter((x) => x !== "page")[0] === "list", ended.join(" "));
+  // The other way round: what a call works out may be what a page waits for, so it never waits for the last of many lists.
+  ended.length = 0;
+  await Promise.all([...["l1", "l2", "l3"].map((x) => Steps.inOrder(() => run(x, 30))), Steps.besideAll(() => run("call", 10))]);
+  check("and a call never waits for all of the lists: it has one of every four of their turns", ended.indexOf("call") >= 0 && ended.indexOf("call") < 3, ended.join(" "));
+  if (slice === undefined) delete process.env.RN_SLICE_MS;
+  else process.env.RN_SLICE_MS = slice;
+}
+
 const seed = await T.loadSeed();
 await T.loadState();
 await T.tableInternals.prepare(seed, await T.loadState());
@@ -358,41 +399,6 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
   }
   check(`ten calls side by side from three members: the thread is never held longer than ${BAR} ms`, least <= BAR, `${Math.round(least)} ms`);
   check("and a page's next stretch waits for one or two of theirs, never for all ten", wait <= 2 * BAR, `${Math.round(wait)} ms`);
-}
-{
-  // besideAll (lib/radar/steps.ts): short calls first, a page every other turn, a member's first list three of four of the rest.
-  const slice = process.env.RN_SLICE_MS;
-  process.env.RN_SLICE_MS = "0.001";
-  const ran: string[] = [];
-  const ended: string[] = [];
-  function* work(name: string, n: number): Generator<void, string> {
-    for (let i = 0; i < n; i++) {
-      ran.push(name);
-      const t = performance.now();
-      while (performance.now() - t < 0.2);
-      yield;
-    }
-    return name;
-  }
-  const run = (name: string, n: number) => Steps.runSliced(work(name, n), "t").then((x) => ended.push(x));
-  const long = ["a", "b", "c"].map((x) => Steps.besideAll(() => run(x, 60)));
-  await new Promise((r) => setTimeout(r, 3));
-  const from = ran.length;
-  let shortAt = Infinity;
-  const short = Steps.besideAll(async () => void (shortAt = ran.length));
-  const page = run("page", 10);
-  const list = Steps.inOrder(() => run("list", 30));
-  await Promise.all([...long, short, page, list]);
-  const between = ran.slice(from, ran.lastIndexOf("page")).filter((x) => x !== "page").length;
-  check("a short call never stands behind the long ones", shortAt - from <= 10, `${shortAt - from} stretches before it`);
-  check("a page has every other turn beside them", between <= 20, `${between} stretches of theirs in a page's 10`);
-  check("a member's first list ends before the long calls that came first", from > 0 && ended.filter((x) => x !== "page")[0] === "list", ended.join(" "));
-  // The other way round: what a call works out may be what a page waits for, so it never waits for the last of many lists.
-  ended.length = 0;
-  await Promise.all([...["l1", "l2", "l3"].map((x) => Steps.inOrder(() => run(x, 30))), Steps.besideAll(() => run("call", 10))]);
-  check("and a call never waits for all of the lists: it has one of every four of their turns", ended.indexOf("call") >= 0 && ended.indexOf("call") < 3, ended.join(" "));
-  if (slice === undefined) delete process.env.RN_SLICE_MS;
-  else process.env.RN_SLICE_MS = slice;
 }
 {
   // One clock a turn (lib/stateCopy.ts): ten runs that begin together and four tables beside them, every piece a millisecond.
