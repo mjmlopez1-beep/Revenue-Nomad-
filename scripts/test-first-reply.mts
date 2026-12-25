@@ -943,7 +943,7 @@ async function server() {
       await tap("CAL", "wait", q);
       const after = await asked();
       await undo("CAL", q.entry!);
-      fault(5, "the new Pipeline on: \"Not yet\" on Home is not asked again in Pipeline, which says to follow up", !!before.ask && !after.ask && /reply/i.test(before.next ?? "") && !/reply/i.test(after.next ?? "") && (await asked()).ask === true, [before.next, after.next]);
+      fault(5, "the new Pipeline on: \"Not yet\" on Home is not asked again in Pipeline, which says to follow up", !!before.ask && !after.ask && [before.next, after.next].every((x) => /^Follow up/.test(x ?? "")) && (await asked()).ask === true, [before.next, after.next]);
       delete process.env.RN_PIPE2;
       const off = await book({ day: tomorrow, time: "14:30" });
       const e2 = await at();
