@@ -5,7 +5,7 @@
  *
  * Pure: no I/O and relative imports only, safe in the browser.
  */
-import { committedTo, cyclesOf, dealMonths, monthOf, monthsApart, payAt, plusDays, plusMonths, renewsFor, replacedFrom, sameDay, settled, takesOver, type Cycle, type MoneyClient, type MoneyTerm } from "./money";
+import { committedTo, cyclesOf, dealMonths, inDollars, monthOf, monthsApart, payAt, plusDays, plusMonths, renewsFor, replacedFrom, sameDay, settled, takesOver, type Cycle, type MoneyClient, type MoneyTerm } from "./money";
 import type { BookTerm, Pause, SourceClient, SourceDeal, TermInput } from "./moneyTypes";
 import { CLIENT, LOCKED, dollars, everyWord, rate } from "./moneyWords";
 
@@ -368,6 +368,20 @@ export function renewalOf(on: SourceClient, today: string, months: number | null
   const done = months !== null && plusDays(sameDay(from, months), -1) < today;
   return out(done ? next() : from);
 }
+/** "They renewed" changes their main agreement. What else they pay goes on beside it, at its own price: the sheet says so before the tap. Null: nothing does. */
+export function besideRenewal(r: Renewal, today: string): string | null {
+  const day = r.from > today ? r.from : today;
+  const main = [r.base?.id, r.again?.id];
+  const goes = r.client.terms.filter((t) => {
+    if (t.kind === "project" || t.unsigned || t.left || main.includes(t.id) || firstMonth(t) > monthOf(day)) return false;
+    // Renewed with it, or it runs on by itself.
+    if (r.also.some((a) => (a.again ?? a.base) === t)) return true;
+    const [cut, stop] = [replacedFrom(r.client.terms, t), stopOf(t)];
+    return !(cut && cut <= monthOf(day)) && !(stop && stop < day);
+  });
+  if (!goes.length) return null;
+  return CLIENT.goesOn(goes.length === 1 ? termPay(goes[0], day).pays : `${dollars(goes.reduce((n, t) => n + monthOfPay(t, day), 0))} ${everyWord(1)}`);
+}
 /** The day "They renewed" would start from, for the six months the sheet opens with. */
 export const nextStart = (l: Look, today: string): string => renewalOf(l.client, today, 6).from;
 
@@ -380,10 +394,10 @@ export function termPay(t: BookTerm, today: string): { amount: string; per: stri
   if (t.kind === "hourly") return { amount: rate(cents), per: CLIENT.per.hour, pays: `${rate(cents)} ${CLIENT.per.hour}` };
   return { amount: dollars(cents), per: everyWord(t.every), pays: `${dollars(cents)} ${everyWord(t.every)}` };
 }
-/** What one agreement comes to a month on a day (a quarter's pay counts a third). */
+/** What one agreement comes to a month on a day (a quarter's pay counts a third), in whole dollars like every month on the page. */
 export const monthOfPay = (t: BookTerm, today: string): number => {
   const day = t.start && t.start > today ? t.start : today;
-  return t.kind === "retainer" ? Math.round(priceOn(t, day) / Math.max(1, t.every ?? 1)) : payAt(t, day).cents;
+  return t.kind === "retainer" ? inDollars(priceOn(t, day) / Math.max(1, t.every ?? 1)) : payAt(t, day).cents;
 };
 /** What someone who is gone paid by the month on their last day. */
 function lastPays(c: SourceClient, over: string): BookTerm[] {
@@ -396,7 +410,7 @@ function lastPays(c: SourceClient, over: string): BookTerm[] {
 }
 /** Everything they pay, as one line under a name: "$8,500 a month", "$12,000 a month" for two, "$15,000 once". */
 export function clientPay(l: Look, today: string): { cents: number; amount: string; per: string; pays: string } {
-  const once = (l.projects.length ? l.projects : l.over ? l.client.terms.filter((t) => t.kind === "project") : []).reduce((n, t) => n + t.cents, 0);
+  const once = (l.projects.length ? l.projects : l.over ? l.client.terms.filter((t) => t.kind === "project") : []).reduce((n, t) => n + inDollars(t.cents), 0);
   const pays = l.pays.length ? l.pays : l.over ? lastPays(l.client, l.over) : [];
   const cents = pays.reduce((n, t) => n + monthOfPay(t, today), 0);
   const and = l.projects.length && once ? `, ${CLIENT.once(once)}` : "";

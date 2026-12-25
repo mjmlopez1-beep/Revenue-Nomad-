@@ -398,11 +398,11 @@ export interface MoneyPage {
   /** "2 clients need pay": the ones on the list already. Null when all of them have it. */
   needPayWords: string | null;
   goal: GoalView;
-  /** The computer's four numbers (three until two prices are on file). */
+  /** The computer's four numbers (three until two prices are on file). `line`: small beside the number, "a month". */
   tiles: { id: "committed" | "renewals" | "proposals" | "growth"; label: string; value: string; line: string | null }[];
   /** What current clients pay a month that they could still drop by `month`: "Up for renewal by April". */
   renewals: { month: string; cents: number; clients: string[] };
-  /** Proposals out: what they come to a month, and once. */
+  /** Proposals out: what they come to a month, and once. One that is left out of Best case is out all the same. */
   proposals: { count: number; cents: number; once: number; deals: DealView[] };
   /** This year's change in what the same clients pay a month, up or down: "+$2,500". Null until two prices are on file. */
   growth: { cents: number; words: string } | null;
@@ -443,19 +443,22 @@ export interface RowView {
   id: string;
   kind: "client" | "deal";
   face: Face;
-  /** One for each month of page.months. `signs`: what of a client's forecast waits for their signature; the totals count it as Pipeline. */
-  cells: { committed: number; forecast: number; once: number; signs?: number }[];
+  /**
+   * One for each month of page.months. `signs`: what of a client's forecast waits for their signature; the totals count it as
+   * Pipeline. `optOut`: until when they can still drop that very month, "Can opt out until Jul 2".
+   */
+  cells: { committed: number; forecast: number; once: number; signs?: number; optOut?: string }[];
   /** Twelve months: Best case, the part of it committed, and projects. */
   sum: number;
   committed: number;
   once: number;
-  /** Under the name in a month's list: when that month is committed ("Committed to Mar 31"), a forecast ("Can opt out until Jan 15", "Proposal out") or a project ("Project, not in the totals"). */
+  /** Under the name in a month's list: when that month is committed ("Committed to Mar 31"), a forecast the cell itself says nothing of ("If they stay", "Proposal out") or a project ("Project, not in the totals"). */
   lines: { committed: string; forecast: string; once: string };
   /** Under the name in the list by client: "$25,500 committed", "Nothing committed yet", "One-time project, signed". */
   line: string;
   /** Beside the squares, so a small client and a large one don't look alike: "$12,000 a month, Feb to Jul". */
   words: string;
-  /** Marks on the row's own line of time: "Opt out by Mar 1", "Ends Feb 26", "Last day Feb 13". */
+  /** Marks on the row's own line of time: "Can opt out until Mar 1", "Ends Feb 26". */
   marks: { day: string; text: string }[];
   /** A proposal to a client on the list: what counts is what it brings on top of what they pay now ("$850 more a month if they sign"). */
   more?: true;
@@ -464,7 +467,7 @@ export interface RowView {
 export type MoveKind =
   /** Month to month: "Norwood Dental can opt out of the next month until January 15." */
   | "opt-out"
-  /** Four or more of them in one month, as one card: "24 clients can opt out in January." `clients` lists them. */
+  /** Four or more who can opt out in one month, by the month or at the end of a term, as one card: "24 clients can opt out in January." `clients` lists them. */
   | "opt-outs"
   /** A term that ends or renews: "Talk to Coppervale Health before March 1." */
   | "renew"
@@ -515,7 +518,7 @@ export interface MoveView {
   client: string | null;
   deal: string | null;
   deals?: DealView[];
-  /** The clients of an "opt-outs" card, soonest first: "$1,900 a month" and "Until January 6". */
+  /** The clients of an "opt-outs" card, soonest first: "$1,900 a month" and "Can opt out until January 6". */
   clients?: { id: string; face: Face; pays: string; day: string; until: string }[];
   face: Face | null;
   /** The color tab: "11 days left", "Project ends Feb 26", "Committed to March 31". `hot`: brown, for something due. */
@@ -541,7 +544,7 @@ export interface ClientView {
   over: boolean;
   /** What they pay a month now, or a project's whole price. */
   cents: number;
-  /** "Retainer", "Monthly", "Project", "Hourly", or "Retainer and project". */
+  /** "Retainer", "Monthly", "Hourly", or "Project" for one with nothing by the month. */
   type: string;
   /** "$8,500" and "a month"; "$15,000" and "one time". `pays`: both as one. Empty with no pay. */
   amount: string;
@@ -549,9 +552,9 @@ export interface ClientView {
   pays: string;
   /** Under the name on Money: "Committed to Mar 31", "Project, ends Feb 26", "Last day Feb 13", "On pause to August". */
   line: string;
-  /** Under the name on the client's own page: "$4,000 a month, month to month", "$8,500 a month, locked in to March 31". */
+  /** Under the name on the client's own page: "$4,000 a month, month to month", "$8,500 a month, locked in to March 31". A project beside pay by the month is not in it. */
   sub: string;
-  /** The client's own page: "$25,500 committed, $102,000 best case." */
+  /** The client's own page: "$25,500 committed, $102,000 best case.", "Norwood Dental has left." */
   title: string;
   /** Twelve months. */
   committed: number;
@@ -571,6 +574,8 @@ export interface ClientView {
   lastDays: { day: string; words: string; why: string }[];
   /** The day a new term would start, for "They renewed" and "New price". */
   renewsFrom: { day: string; words: string };
+  /** What else they pay, that a renewal leaves as it is: "Their $3,000 a month for the other work goes on." Null: nothing. */
+  renewsBeside: string | null;
   /** Their last day, ahead or past: "February 13". Null: they are staying, or their work ended by its own terms. */
   leaving: { day: string; words: string } | null;
   /** The pause that runs, else the next one, else the last one there was: for "Change the pause". */

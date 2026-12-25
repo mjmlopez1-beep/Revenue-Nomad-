@@ -12,8 +12,12 @@
  * The last day to opt out is the date the contract names less the notice: "30 days before March 31" is March 1, and a cycle that
  * renews on January 14 can be dropped until December 15. On that day itself it still can be.
  *
- * Money is kept in whole cents and days as YYYY-MM-DD, so nothing here depends on a clock, a time zone or rounding: `today` is
- * the member's own day (lib/localDay.ts). Pure: no I/O, no words for a screen (lib/moneyWords.ts has those).
+ * What was agreed is kept in whole cents. What a month holds is whole dollars, made so once, for each agreement and each month
+ * (shareAt, payAt): every total is added up from those, so the months on a page add up to the total beside them, and a quarter's
+ * or a year's pay to what was agreed for it.
+ *
+ * Days are YYYY-MM-DD, so nothing here depends on a clock or a time zone: `today` is the member's own day (lib/localDay.ts).
+ * Pure: no I/O, no words for a screen (lib/moneyWords.ts has those).
  */
 
 /* ---------- days and months ---------- */
@@ -158,17 +162,35 @@ const paidTo = (c: Cycle, month: string): string => plusDays(sameDay(c.anchor, c
 
 const whole = (n: number | undefined, or: number) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : or);
 const everyOf = (t: MoneyTerm) => (t.kind === "retainer" ? Math.max(1, whole(t.every, 1)) : 1);
-/** What a cycle that starts on `day` pays each of its months. */
-export function payAt(t: MoneyTerm, day: string): { cents: number; sure: number } {
+/** Whole dollars, in cents. */
+export const inDollars = (cents: number): number => Math.round(cents / 100) * 100;
+/**
+ * What share number `n` of a billing cycle pays, at the price of `day`: $10,000 a quarter is $3,333, $3,334 and $3,333, so the
+ * quarter is $10,000 again. By the month it is the month's own pay.
+ */
+function shareAt(t: MoneyTerm, day: string, n: number): { cents: number; sure: number } {
   let cents = t.cents;
   if (t.steps?.length) for (const s of [...t.steps].sort((a, b) => a.from.localeCompare(b.from))) if (s.from <= day) cents = s.cents;
   if (t.kind === "hourly") {
-    const [full, sure] = [t.hours, t.minHours].map((h) => Math.round(cents * Math.max(0, h ?? 0)));
+    const [full, sure] = [t.hours, t.minHours].map((h) => inDollars(cents * Math.max(0, h ?? 0)));
     return { cents: Math.max(full, sure), sure };
   }
-  const part = Math.round(cents / everyOf(t));
+  const step = everyOf(t);
+  const k = ((n % step) + step) % step;
+  const part = inDollars((cents * (k + 1)) / step) - inDollars((cents * k) / step);
   return { cents: part, sure: part };
 }
+/** What an agreement pays a month at the price of `day`: of a quarter's pay a third, the same for each of its months. */
+export function payAt(t: MoneyTerm, day: string): { cents: number; sure: number } {
+  if (everyOf(t) === 1) return shareAt(t, day, 0);
+  const cents = inDollars(shareAt({ ...t, every: 1 }, day, 0).cents / everyOf(t));
+  return { cents, sure: cents };
+}
+/**
+ * How far two months may lie apart and still pay the same: the odd dollars of pay by the quarter or the year, one for each such
+ * agreement. Nothing where everyone pays by the month.
+ */
+export const oddDollars = (clients: readonly Pick<MoneyClient, "terms">[]): number => 100 * clients.reduce((n, c) => n + c.terms.filter((t) => everyOf(t) > 1).length, 0);
 
 /** When it renews, for how many months: as agreed, else as long as the first time, else 12. Never less than a billing cycle. */
 export const renewsFor = (t: MoneyTerm): number => Math.max(everyOf(t), whole(t.renewMonths, 0) || (t.start && t.until ? monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1))) : 12) || 12);
@@ -232,7 +254,7 @@ export function cyclesOf(t: MoneyTerm, from: string, to: string): Cycle[] {
         else if (then === "ends") break;
         else key = then === "renews" ? `r${(r = round(day))}` : k < held ? "over" : "month";
       }
-      const pay = payAt(t, day);
+      const pay = shareAt(t, day, j);
       if (j && key === was) {
         const on = out[out.length - 1];
         if (on.cents === pay.cents && on.sure === pay.sure) on.months.push(monthOf(day));
@@ -273,6 +295,8 @@ export interface ClientMonth {
   unsigned: number;
   /** Projects that end this month. */
   once: number;
+  /** The last day they can still drop what they would pay this month, the first one where two agreements differ. Absent: nothing in it can be dropped. */
+  optOut?: string;
 }
 
 /** The last day of work under an agreement, once notice was given: the client's own last day, or the day this one was left. Undefined: none was. */
@@ -293,7 +317,7 @@ function endsBy(client: Pick<MoneyClient, "terms">, t: MoneyTerm): string | null
 export const replacedFrom = (terms: readonly MoneyTerm[], t: MoneyTerm): string | null => endsBy({ terms: terms as MoneyTerm[] }, t);
 
 export function clientMonths(client: MoneyClient, today: string, months: readonly string[]): ClientMonth[] {
-  const cells = new Map(months.map((m) => [m, { month: m, committed: 0, stays: 0, unsigned: 0, once: 0 }]));
+  const cells = new Map<string, ClientMonth>(months.map((m) => [m, { month: m, committed: 0, stays: 0, unsigned: 0, once: 0 }]));
   const [from, to] = [months[0], months[months.length - 1]];
   /** What each agreement pays in a month, for the ones that wait for a signature to take the place of it. */
   const waits = client.terms.some((t) => t.unsigned && (t.replaces || t.replacesToo?.length));
@@ -304,13 +328,14 @@ export function clientMonths(client: MoneyClient, today: string, months: readonl
     const stop = lastOn(client, t);
     if (t.kind === "project") {
       const cell = t.until && (!stop || t.until <= stop || t.until <= today) ? cells.get(monthOf(t.until)) : undefined;
-      if (cell && !(cut && cell.month >= cut)) cell.once += t.cents;
+      if (cell && !(cut && cell.month >= cut)) cell.once += inDollars(t.cents);
       continue;
     }
     for (const c of cyclesOf(t, from, to)) {
       if (stop && c.start >= stop) continue;
       // Who has given notice pays up to their last day.
-      const sure = !t.unsigned && (!!stop || settled(c, today)) ? c.sure : 0;
+      const firm = !!stop || settled(c, today);
+      const sure = !t.unsigned && firm ? c.sure : 0;
       for (const [i, m] of c.months.entries()) {
         const cell = cells.get(m);
         if (!cell || (cut && m >= cut) || (stop && sameDay(c.anchor, c.n + i) >= stop) || t.off?.includes(m)) continue;
@@ -318,6 +343,7 @@ export function clientMonths(client: MoneyClient, today: string, months: readonl
         else {
           cell.committed += sure;
           cell.stays += c.cents - sure;
+          if (!firm && (!cell.optOut || c.optOut! < cell.optOut)) cell.optOut = c.optOut!;
         }
         if (waits) paid.set(`${t.id} ${m}`, (paid.get(`${t.id} ${m}`) ?? 0) + c.cents);
       }
@@ -388,7 +414,7 @@ export function dealMonths(d: MoneyDeal, today: string, months: readonly string[
     moved: whole(d.moved, 0) + passed,
     cells: months.map((month) => {
       const k = monthsApart(start, month);
-      return { month, cents: k >= 0 && k < long ? d.cents : 0 };
+      return { month, cents: k >= 0 && k < long ? inDollars(d.cents) : 0 };
     }),
   };
 }
@@ -410,8 +436,8 @@ export interface MoneyRow {
   id: string;
   name: string;
   kind: "client" | "deal";
-  /** `signs`: what of a client's forecast waits for their signature. */
-  cells: { month: string; committed: number; forecast: number; once: number; signs?: number }[];
+  /** `signs`: what of a client's forecast waits for their signature. `optOut`: the last day they can still drop the rest of it. */
+  cells: { month: string; committed: number; forecast: number; once: number; signs?: number; optOut?: string }[];
 }
 export interface MoneyView {
   /** Twelve months, this one first: a deal that moves to this month is always in the picture. */
@@ -426,7 +452,7 @@ export interface MoneyView {
 /** What the member wants to earn in a month: the last step that has begun, or null before the first. */
 export function goalFor(goal: readonly GoalStep[] | undefined, month: string): number | null {
   let v: number | null = null;
-  for (const g of [...(goal ?? [])].sort((a, b) => a.from.localeCompare(b.from))) if (g.from <= month) v = g.cents;
+  for (const g of [...(goal ?? [])].sort((a, b) => a.from.localeCompare(b.from))) if (g.from <= month) v = inDollars(g.cents);
   return v;
 }
 
@@ -461,7 +487,7 @@ export function moneyView(input: MoneyInput, today: string, count = 12, paid?: R
 
   for (const c of input.clients) {
     const cells = byClient.get(c.id)!;
-    rows.push({ id: c.id, name: c.name, kind: "client", cells: cells.map((x) => ({ month: x.month, committed: x.committed, forecast: x.stays + x.unsigned, once: x.once, ...(x.unsigned ? { signs: x.unsigned } : {}) })) });
+    rows.push({ id: c.id, name: c.name, kind: "client", cells: cells.map((x) => ({ month: x.month, committed: x.committed, forecast: x.stays + x.unsigned, once: x.once, ...(x.unsigned ? { signs: x.unsigned } : {}), ...(x.optOut ? { optOut: x.optOut } : {}) })) });
     for (const x of cells) {
       const t = total.get(x.month)!;
       t.committed += x.committed;
@@ -523,23 +549,24 @@ export interface Gap {
   by: number;
   upTo: boolean;
 }
-function gapFrom(months: readonly MoneyMonth[]): Gap | null {
-  const short = months.filter((m) => m.goal !== null && m.best < m.goal).map((m) => ({ month: m.month, by: m.goal! - m.best }));
+function gapFrom(months: readonly MoneyMonth[], odd: number): Gap | null {
+  const short = months.filter((m) => m.goal !== null && m.best + odd < m.goal).map((m) => ({ month: m.month, by: m.goal! - m.best }));
   if (!short.length) return null;
   const by = Math.max(...short.map((s) => s.by));
-  return { month: short[0].month, by, upTo: short.some((s) => s.by !== by) };
+  return { month: short[0].month, by, upTo: short.some((s) => by - s.by > odd) };
 }
 
 /** The fact the page opens on. With a goal, how it is met or missed; without one, the month the committed income falls most. */
 export function headOf(input: MoneyInput, view: MoneyView, today: string): MoneyHead {
   const { months } = view;
+  const odd = oddDollars(input.clients);
   if (!months.some((m) => m.best || m.once || m.onceMaybe)) return { k: "empty" };
   const wanted = months.filter((m) => m.goal !== null);
   if (wanted.length) {
-    const missed = wanted.find((m) => m.committed < m.goal!);
+    const missed = wanted.find((m) => m.committed + odd < m.goal!);
     if (!missed) return { k: "at-goal", to: months[months.length - 1].month, end: true };
     if (missed !== wanted[0]) return { k: "at-goal", to: plusMonths(missed.month, -1), end: false };
-    const met = wanted.find((m) => m.best >= m.goal!);
+    const met = wanted.find((m) => m.best + odd >= m.goal!);
     if (met) {
       const i = months.indexOf(met);
       const deals = new Map(input.deals.map((d) => [d.id, d]));
@@ -562,7 +589,7 @@ export function headOf(input: MoneyInput, view: MoneyView, today: string): Money
         const names: string[] = [];
         const sure = new Set<string>();
         let n = base;
-        while (n < met.goal!) {
+        while (n + odd < met.goal!) {
           const gain = (r: (typeof left)[number]) => r.more + (alone && r.on && !sure.has(r.on) ? stays(r.on) : 0);
           const next = left.sort((a, b) => gain(b) - gain(a))[0];
           if (!next) return null;
@@ -576,12 +603,12 @@ export function headOf(input: MoneyInput, view: MoneyView, today: string): Money
       const alone = need(met.committed, true);
       const with_ = need(met.committed + met.renewals, false);
       const stay = !(alone && (!with_ || alone.length <= with_.length));
-      return { k: "goal-if", month: met.month, goal: met.goal!, deals: (stay ? with_ : alone) ?? [], stay, gap: gapFrom(months.slice(i + 1)) };
+      return { k: "goal-if", month: met.month, goal: met.goal!, deals: (stay ? with_ : alone) ?? [], stay, gap: gapFrom(months.slice(i + 1), odd) };
     }
-    return { k: "short", gap: gapFrom(wanted)! };
+    return { k: "short", gap: gapFrom(wanted, odd)! };
   }
   let worst = 0;
-  for (let i = 1; i < months.length; i++) if (months[i - 1].committed - months[i].committed > (worst ? months[worst - 1].committed - months[worst].committed : 0)) worst = i;
+  for (let i = 1; i < months.length; i++) if (months[i - 1].committed - months[i].committed > (worst ? months[worst - 1].committed - months[worst].committed : odd)) worst = i;
   if (!worst) return { k: "steady", cents: months[0].committed, to: months[months.length - 1].month };
   if (months.slice(worst).every((m) => !m.committed)) {
     const last = months[worst - 1].month;
@@ -602,7 +629,7 @@ export function monthlyAt(client: MoneyClient, day: string): number {
     const cut = endsBy(client, t);
     if (cut && m >= cut) return n;
     // The share that runs on this day: it began in this month or in the one before.
-    for (const c of cyclesOf(t, plusMonths(m, -1), m)) for (const [i, month] of c.months.entries()) if (sameDay(c.anchor, c.n + i) <= day && day <= paidTo(c, month)) return t.off?.includes(month) ? n : n + c.cents;
+    for (const c of cyclesOf(t, plusMonths(m, -1), m)) for (const [i, month] of c.months.entries()) if (sameDay(c.anchor, c.n + i) <= day && day <= paidTo(c, month)) return t.off?.includes(month) ? n : n + payAt(t, sameDay(c.anchor, c.n + i)).cents;
     return n;
   }, 0);
 }

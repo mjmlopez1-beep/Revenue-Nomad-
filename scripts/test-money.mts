@@ -143,7 +143,8 @@ eq("hours with no minimum are never committed", row(client("A", { kind: "hourly"
 eq("  a minimum is, and the rest stays forecast", row(client("A", { kind: "hourly", cents: $(200), hours: 20, minHours: 10, next: "2027-01-01", notice: 30 }), TODAY, "2027-01", 3), { committed: "2 0 0", stays: "2 4 4" });
 eq("a quarter's pay counts a third in each month", row(client("A", { cents: $(30000), every: 3, next: "2027-01-01", notice: 30 }), TODAY, "2027-01", 7), { committed: "10 10 10 0 0 0 0", stays: "0 0 0 10 10 10 10" });
 eq("a year paid ahead counts a twelfth, all committed", row(client("A", { cents: $(60000), every: 12, start: "2026-07-01", until: "2027-06-30", then: "renews", notice: 60 }), TODAY, "2027-01", 8), { committed: "5 5 5 5 5 5 0 0", stays: "0 0 0 0 0 0 5 5" });
-eq("  a third of $10,000 loses no cents to rounding a month at a time", row(client("A", { cents: $(10000), every: 3, next: "2027-01-01", notice: 30 }), TODAY, "2027-01", 1).committed, "3.33333");
+eq("  $10,000 a quarter is whole dollars every month, and $10,000 every quarter", ((c) => [row(c, TODAY, "2027-01", 3).committed, clientMonths(c, TODAY, months("2027-01", 12)).reduce((n, m) => n + m.committed + m.stays, 0)])(client("A", { cents: $(10000), every: 3, next: "2027-01-01", notice: 30 })), ["3.333 3.334 3.333", $(40000)]);
+eq("  an hour's price with cents: the month is whole dollars, the fewest hours too", row(client("A", { kind: "hourly", cents: 18750, hours: 25, minHours: 10, next: "2027-01-01", notice: 30 }), TODAY, "2027-01", 2), { committed: "1.875 0", stays: "2.813 4.688" });
 eq("pay that steps up on the way", row(client("A", { cents: $(6000), start: "2026-12-01", until: "2027-05-31", then: "ends", steps: [{ from: "2027-03-01", cents: $(8500) }] }), TODAY, "2026-12", 7).committed, "6 6 6 8.5 8.5 8.5 0");
 eq("a month agreed off is not paid", row(client("A", { cents: $(6000), until: "2027-04-30", then: "ends", off: ["2027-02"] }), TODAY, "2027-01", 4).committed, "6 0 6 6");
 
@@ -189,7 +190,10 @@ eq("when the clients have to stay too, it says so", head({ clients: [client("A",
 const steps = { ...golden, goal: [{ from: "2027-01", cents: $(20000) }, { from: "2027-07", cents: $(25000) }] };
 eq("a goal that steps up: the gap named is the biggest one, and says it is not that big all along", headOf(steps, moneyView(steps, JAN4), JAN4), { k: "goal-if", month: "2027-02", goal: $(20000), deals: ["Larkfield Energy"], stay: false, gap: { month: "2027-07", by: $(12500), upTo: true } });
 eq("a proposal with no price is counted nowhere, and named so the page can say it", ((v) => [v.sum.pipeline, v.uncounted, v.rows.length])(moneyView({ clients: [], deals: [deal("Priced", { cents: $(1000), start: "2027-01", months: 1 }), deal("Blank", {})] }, JAN4)), [$(1000), ["blank"], 1]);
-eq("a goal that steps up later", [goalFor([{ from: "2027-06", cents: 2 }, { from: "2027-01", cents: 1 }], "2027-05"), goalFor([{ from: "2027-06", cents: 2 }, { from: "2027-01", cents: 1 }], "2027-06"), goalFor([{ from: "2027-06", cents: 2 }], "2027-05"), goalFor(undefined, "2027-05")], [1, 2, null, null]);
+eq("a goal that steps up later", [goalFor([{ from: "2027-06", cents: 200 }, { from: "2027-01", cents: 100 }], "2027-05"), goalFor([{ from: "2027-06", cents: 200 }, { from: "2027-01", cents: 100 }], "2027-06"), goalFor([{ from: "2027-06", cents: 200 }], "2027-05"), goalFor(undefined, "2027-05")], [100, 200, null, null]);
+const thirds = (goal?: number) => ({ clients: [client("A", { cents: $(20000), every: 3, start: "2027-01-01", until: "2027-12-31", then: "ends" })], deals: [], ...(goal ? { goal: [{ from: "2027-01", cents: goal }] } : {}) });
+eq("the odd dollar of a quarter's pay is no fall in income", head(thirds()), { k: "steady", cents: $(6667), to: "2027-12" });
+eq("  and does not miss a goal of $20,000 a quarter", head(thirds(Math.round($(20000) / 3))), { k: "at-goal", to: "2027-12", end: true });
 
 /* ---------- 9. growth ---------- */
 console.log("9. Growth from the clients they have");
