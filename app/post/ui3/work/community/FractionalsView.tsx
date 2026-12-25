@@ -324,7 +324,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
           <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} reload={load} shown={known.map((r) => r.memberId!)} titleOf={titleOf} />
         </>
       ) : !data && failed ? (
-        <Failed what="Fellow fractionals" error="Merlin couldn't be reached. Check your connection and try again." retry={() => void load()} />
+        <Failed what="Fellow fractionals" retry={() => void load()} />
       ) : !ready || !data ? (
         <CpWait line="Loading fellow fractionals" cards={scoped ? undefined : "doors"} />
       ) : (
@@ -639,7 +639,7 @@ function Row({ r, same, known, knownFirst, muted, onOpen, reload, act }: { r: Fr
  */
 function Connected({ peers, failed, q, openMember, reload, shown, titleOf }: { shown: string[]; titleOf: (p: ConnectedPerson) => string; peers: Peers; failed: boolean; q: string; openMember: (id: string) => void; reload: () => Promise<void> }) {
   const { busy, run } = useConnect(reload);
-  if (!peers) return failed ? <Failed what="Your connections" error="Merlin couldn't be reached. Check your connection and try again." retry={() => window.location.reload()} /> : <CpWait line="Loading your connections" />;
+  if (!peers) return failed ? <Failed what="Your connections" retry={() => window.location.reload()} /> : <CpWait line="Loading your connections" />;
   const all = peers.connected ?? [];
   // Asked just now from People to connect with: that row says so already.
   const asked = (peers.asked ?? []).filter((p) => !shown.includes(p.id));

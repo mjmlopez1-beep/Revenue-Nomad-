@@ -29,6 +29,7 @@
  * the second time.
  */
 import { mergedDeals } from "./moneyWins";
+import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { companyKey } from "./scan/clean";
 import { siteKey } from "./tableFields";
 
@@ -100,7 +101,10 @@ const SYSTEM_BY = new Set(["seed", "scan", "review", "website", "found"]);
 const OWN_KEYS = new Set(["companies", "values", "unlocks", "verifications", "confirms", "ledger", "members", "companyMerges"]);
 
 /** The survivor each member-added copy folds into (copy id -> survivor id). Pure: reads only. */
-export function duplicateCompanies(s: MergeState, seed: MergeSeed): Map<string, string> {
+export const duplicateCompanies = (s: MergeState, seed: MergeSeed): Map<string, string> => runSync(duplicateSteps(s, seed));
+/** The same, in steps, on a state that never changes in place (lib/stepping.ts). */
+function* duplicateSteps(s: MergeState, seed: MergeSeed): Steps<Map<string, string>> {
+  let n = 0;
   const siteOf = (id: string, seedSite?: string) => {
     const v = s.values[`${id}.website`];
     return siteKey(v ? (v.status === "live" ? v.value : null) : seedSite);
@@ -112,11 +116,15 @@ export function duplicateCompanies(s: MergeState, seed: MergeSeed): Map<string, 
     if (r.site && !bySite.has(r.site)) bySite.set(r.site, r);
     if (r.key) byName.set(r.key, [...(byName.get(r.key) ?? []), r]);
   };
-  for (const c of seed.companies) add({ id: c.id, site: siteOf(c.id, c.fields.website), key: companyKey(c.fields.name ?? "") });
+  for (const c of seed.companies) {
+    add({ id: c.id, site: siteOf(c.id, c.fields.website), key: companyKey(c.fields.name ?? "") });
+    if ((++n & STEP_EVERY) === 0) yield;
+  }
   const seedIds = new Set(seed.companies.map((c) => c.id));
   const out = new Map<string, string>();
   const ordered = s.companies.filter((c) => !seedIds.has(c.id)).sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id));
   for (const c of ordered) {
+    if ((++n & STEP_EVERY) === 0) yield;
     const r: Rec = { id: c.id, site: siteOf(c.id), key: companyKey(c.name) };
     const memberAdded = !SYSTEM_BY.has(c.by);
     let to: Rec | undefined = r.site ? bySite.get(r.site) : undefined;
@@ -142,6 +150,40 @@ export function mergeDuplicateCompanies(s: MergeState, seed: MergeSeed, now: str
   const target = opts.dryRun ? structuredClone(s) : s;
   for (const [from, to] of pairs) mergeOne(target, seed, from, to, now, pubId, counts);
   return counts;
+}
+/** The dry run in steps, on a served state (it never changes in place): the same counts, with the thread given back between companies. */
+export function* countMergesSteps(s: MergeState, seed: MergeSeed, now: string, pubId: (id: string) => string): Steps<MergeCounts> {
+  const counts: MergeCounts = { merged: 0, seats: 0, people: 0, facts: 0, kept: 0, refunds: 0, deals: 0 };
+  const pairs = yield* duplicateSteps(s, seed);
+  if (!pairs.size) return counts;
+  const target = yield* copySteps(s);
+  for (const [from, to] of pairs) {
+    mergeOne(target, seed, from, to, now, pubId, counts);
+    yield;
+  }
+  return counts;
+}
+/** structuredClone of a state, a large collection some entries at a time. */
+function* copySteps<T extends object>(s: T): Steps<T> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(s)) {
+    if (Array.isArray(v)) {
+      const xs: unknown[] = (out[k] = []);
+      for (let i = 0; i < v.length; i += STEP_EVERY + 1) {
+        for (const x of structuredClone(v.slice(i, i + STEP_EVERY + 1))) xs.push(x);
+        yield;
+      }
+    } else if (v && typeof v === "object") {
+      const to: [string, unknown][] = [];
+      const from = Object.entries(v);
+      for (let i = 0; i < from.length; i += STEP_EVERY + 1) {
+        for (const x of structuredClone(from.slice(i, i + STEP_EVERY + 1))) to.push(x);
+        yield;
+      }
+      out[k] = Object.fromEntries(to);
+    } else out[k] = v;
+  }
+  return out as T;
 }
 
 type Deal = { id: string; companyId: string; stage: string; dates?: Record<string, string>; via?: Record<string, unknown>; notes?: { at: string; text: string }[]; log?: { at: string; text: string }[]; follow?: number; updatedAt?: string; createdAt?: string } & Record<string, unknown>;

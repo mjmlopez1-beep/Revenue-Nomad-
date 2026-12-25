@@ -18,27 +18,52 @@ export class Busy extends Error {
 
 let active = 0;
 const waiting: (() => void)[] = [];
+/** Short work's own line (inSlot `short`), and whether the last slot handed on went to it. */
+const waitingShort: (() => void)[] = [];
+let shortLast = false;
+/** Pages being answered from what is kept (besideSlots). */
+let beside = 0;
 
+/** Table builds under way or waiting for a slot now, and pages answered beside them (lib/table.ts spaces its commits while there are any). */
+export const viewLoad = (): number => active + waiting.length + waitingShort.length + beside;
+/**
+ * A page answered from what is kept: it builds nothing and holds little, so it takes no slot and never waits in line. A
+ * member who was here a minute ago stood behind everyone's first open after a deploy, 8.5 s (Dec 24, 2026). At most
+ * MAX_WAITING of them at once: a search is still a few hundredths of a second of the thread on a big table.
+ */
+export async function besideSlots<T>(work: () => Promise<T>): Promise<T> {
+  if (beside >= MAX_WAITING) throw new Busy();
+  beside++;
+  try {
+    return await work();
+  } finally {
+    beside--;
+  }
+}
+
+/** Who a free slot goes to: the short line and the other one in turn, so neither stands behind the whole of the other. */
+function nextInLine(): (() => void) | undefined {
+  shortLast = !!waitingShort.length && !(shortLast && waiting.length);
+  return (shortLast ? waitingShort : waiting).shift();
+}
 /**
  * Run `work` in one of the slots. `onStart` fires when it leaves the line. Throws Busy when the line is full. `work`
  * may hand its slot on before it is done (`release`), for a last part that holds little and runs off the server's
- * thread (the table's compression); the slot is handed on once either way.
+ * thread (the table's compression); the slot is handed on once either way. `short`: work much shorter than a table (a
+ * member's lists made again from the ones before), which waits for a slot but not behind every first table in line.
  */
-/** Table builds under way or waiting for a slot now (lib/table.ts spaces its commits while there are any). */
-export const viewLoad = (): number => active + waiting.length;
-
-export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void): Promise<T> {
+export async function inSlot<T>(work: (release: () => void) => Promise<T>, onStart?: () => void, short = false): Promise<T> {
   if (active < MAX_ACTIVE) active++;
   else {
-    if (waiting.length >= MAX_WAITING) throw new Busy();
-    // The slot of whoever finishes is handed straight to the head of the line, so `active` stays as it is.
-    await new Promise<void>((go) => waiting.push(go));
+    if (waiting.length + waitingShort.length >= MAX_WAITING) throw new Busy();
+    // The slot of whoever finishes is handed straight on, so `active` stays as it is.
+    await new Promise<void>((go) => (short ? waitingShort : waiting).push(go));
   }
   let held = true;
   const release = () => {
     if (!held) return;
     held = false;
-    const next = waiting.shift();
+    const next = nextInLine();
     if (next) next();
     else active--;
   };

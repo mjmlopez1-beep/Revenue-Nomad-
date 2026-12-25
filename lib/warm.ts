@@ -18,8 +18,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
 import { accessesOf, keepParts, loadSeed, loadState, seatKeepCounts, tableInternals, warmTables, warmedRecords } from "./table";
 import { pathsOn } from "./paths/place";
-import { directoryOf, worldOf } from "./paths/world";
+import { worldReady } from "./paths/world";
 import { viewsServe } from "./views/web";
+import { timed } from "./slow";
 import { viewLoad } from "./viewQueue";
 import { inWorker } from "./worker/role";
 
@@ -88,9 +89,7 @@ async function run(): Promise<void> {
     said.push(`passes ${at()} (${file.restored ?? "worked out"})`);
     // What a member's contacts are matched against, the same for everyone: Home asks which of its picks they have a way into.
     if (pathsOn()) {
-      const w = [await loadSeed(), await loadState()] as const;
-      worldOf(...w);
-      directoryOf(...w);
+      await worldReady(await loadSeed(), await loadState());
       said.push(`contacts ${at()}`);
     }
     // Those here last come first: they are the ones most likely waiting.
@@ -160,6 +159,27 @@ async function keepWarm(): Promise<void> {
       /* looked at again next time */
     }
   }
+}
+
+/** What the pages' answers are made with. Read in one after another, the thread given back between. */
+const CODE: (() => Promise<unknown>)[] = [
+  () => import("./radar"), () => import("./radar/signals"), () => import("./radar/passFile"), () => import("./paths"), () => import("./paths/ways"), () => import("./paths/suggest"),
+  () => import("./dayList"), () => import("./firstPage"), () => import("./targetsPage"), () => import("./list/targets"), () => import("./hiringNow"), () => import("./peers"), () => import("./fractionals"),
+  () => import("./movesView"), () => import("./today"), () => import("./messages"), () => import("./viewGzip"), () => import("./pipelineActions"),
+];
+let code: Promise<void> | null = null;
+/**
+ * The program's code, loaded before the server says it is ready (GET /api/health): loaded on the first page instead, it
+ * held that page and everyone's for about 400 ms (measured Dec 23, 2026). Never throws: what fails here fails in the page
+ * that needs it, as before.
+ */
+export function loadCode(): Promise<void> {
+  return (code ??= timed("code.load:all", async () => {
+    for (const f of CODE) {
+      await f().catch(() => {});
+      await new Promise<void>((r) => setImmediate(r));
+    }
+  }));
 }
 
 /** Start working out what everyone's pages share, once. Never throws, and nothing waits for it. */

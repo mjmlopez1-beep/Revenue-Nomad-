@@ -25,6 +25,7 @@ import { bandOf, hireWhyNow, isStage, likelihood, ownerOf, timing, windowGone, a
 import { FIT_BASE, ROLE_P, SEAT_P, UNKNOWN_CAP, fitOf, inIcp } from "../radar/match";
 import type { Icp } from "../tableTypes";
 import type { HireOdds } from "./types";
+import { runSync, STEP_EVERY, type Steps } from "../stepping";
 import { isNewRole } from "../roleDates";
 
 type G = ReturnType<typeof T.graph>;
@@ -83,7 +84,11 @@ export function ownSeatTest(seed: Seed, s: State, m: Pick<Member, "id" | "name">
 
 const NO_SIGN = "No hiring sign on Merlin yet";
 /** Each of `ids` (internal) scored for `fn`, or an empty map without a function. `m`: the member, whose own seats never count. */
-export function oddsFor(seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs = Date.now(), icp: Icp | null = null, m: Pick<Member, "id" | "name"> | null = null): Map<string, HireOdds> {
+export const oddsFor = (seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs = Date.now(), icp: Icp | null = null, m: Pick<Member, "id" | "name"> | null = null): Map<string, HireOdds> =>
+  runSync(oddsForSteps(seed, s, ids, fn, nowMs, icp, m));
+/** oddsFor in steps (lib/stepping.ts). */
+export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs: number, icp: Icp | null, m: Pick<Member, "id" | "name"> | null): Steps<Map<string, HireOdds>> {
+  let at = 0;
   const out = new Map<string, HireOdds>();
   const mine = named(fn);
   if (!mine) return out;
@@ -91,9 +96,12 @@ export function oddsFor(seed: Seed, s: State, ids: Iterable<string>, fn: string 
   const tracks = T.tracksOf(seed, s);
   const by = seatsByCompany(g, s);
   // Shown, never decided by: the last counts while this state's are worked out in steps (lib/radar/signals.ts).
+  yield;
   const counts = observedTransitionsShown(seed, s);
+  yield;
   const own = ownSeatTest(seed, s, m);
   for (const id of ids) {
+    if ((++at & STEP_EVERY) === 0) yield;
     // The member's own seats there (held now or before) say nothing about the company hiring them.
     const seats = (by.get(id) ?? []).filter((e) => !own(e));
     const facts = companyFacts(g, s, id);

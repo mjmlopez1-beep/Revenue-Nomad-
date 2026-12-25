@@ -18,7 +18,10 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DEALS, ID, PICKABLE, TOK, WORLD_UNSET, worldEnv, writeWorld, type Who } from "./homeLoopWorld.mts";
+import { oneDay } from "./oneDay.mjs";
 import type { DayPick, HomeDay } from "../lib/dayTypes";
+
+await oneDay(4); // Home's picks are a day's
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.HOME_LOOP_PORT ?? 0);
