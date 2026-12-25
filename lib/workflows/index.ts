@@ -32,7 +32,7 @@ export { workflowsOn, runEvents, approveRun, remindersDue, type WfEvent };
 
 const DAY = 86_400_000;
 const SIGNED_OUT = "You're signed out. Sign in again to change your workflows.";
-const OFF = "Workflows aren't switched on yet. They are in Beta and come soon.";
+const OFF = "Workflows are in Beta and come soon.";
 
 /** A person's name and title: 1 credit with billing off (the pilot); on Free they open with their company (owner decision, Dec 16, 2026). */
 const PERSON_PRICE = 1;

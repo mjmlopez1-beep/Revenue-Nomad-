@@ -45,7 +45,7 @@ const initialsOf = (n: string) =>
 const SAY: Record<DocSignerView["status"], { h: string; p: string }> = {
   open: { h: "", p: "" },
   waiting: { h: "It isn't your turn yet", p: "Someone signs before you. Merlin emails you when it's your turn." },
-  signed: { h: "You signed it", p: "Thank you. When everyone has signed, the final PDF with its audit trail comes to your email." },
+  signed: { h: "You signed it", p: "When everyone has signed, the final PDF with its audit trail comes to your email." },
   done: { h: "Signed by everyone", p: "The final PDF, with every signature and an audit trail page, is in your email and on its page." },
   declined: { h: "This document was declined", p: "Someone declined to sign it, so it can't be signed. The sender knows." },
   void: { h: "This was canceled", p: "The sender canceled it, so it can't be signed. Ask them if you expected to sign it." },

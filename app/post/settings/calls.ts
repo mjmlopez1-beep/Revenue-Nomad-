@@ -30,7 +30,7 @@ export async function runRemove(call: RemoveCall, apps: { id: string }[] = []): 
   switch (call.via) {
     case "google": {
       const r = await netAct(call.op);
-      return r.error ? { ok: false, error: r.error } : { ok: true, message: r.message ?? "Google is disconnected. What it gave Merlin is deleted." };
+      return r.error ? { ok: false, error: r.error } : { ok: true, message: r.message ?? "Google is disconnected, and what it gave Merlin is deleted." };
     }
     case "paths": {
       const r = await pathsAct(call.op);

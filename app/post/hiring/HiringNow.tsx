@@ -646,7 +646,7 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
     } else {
       const r = await ui.act(alertSaveBody({ ask, icp: me.icp, name, slack }), { quiet: true });
       if (!r.ok) return false;
-      toast(r.message || "Saved. Merlin tells you when a role like these is posted.");
+      toast(r.message || "Saved, and Merlin tells you when a role like these is posted.");
     }
     setAlertDone(true);
     void c.refresh();

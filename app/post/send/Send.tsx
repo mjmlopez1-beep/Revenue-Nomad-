@@ -205,7 +205,7 @@ export function WhenPick({ value, onChange, first, can }: { value: When; onChang
           {t}
         </button>
       ))}
-      {value !== "now" && <span className="sd-when-s">Merlin checks first. If {first} replied, it doesn&apos;t send and tells you.</span>}
+      {value !== "now" && <span className="sd-when-s">If {first} replies first, Merlin doesn&apos;t send it and tells you.</span>}
     </div>
   );
 }
@@ -472,7 +472,7 @@ export function SendHost() {
     if (!m) return;
     document.cookie = "rn_send_back=; Max-Age=0; path=/; SameSite=Lax";
     if (fromHash) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-    if (m[1] === "send") toast("Google said yes. Your note goes from your Gmail in 30 seconds.");
+    if (m[1] === "send") toast("Your note goes from your Gmail in 30 seconds.");
     else if (m[1] === "senddenied") toast("Google didn't give Merlin permission to send, so nothing was sent. Your note is still here.", true);
     else toast("That didn't work with Google. Nothing was sent. Try again.", true);
     if (m[2]) setBack({ id: m[2], outcome: m[1] });

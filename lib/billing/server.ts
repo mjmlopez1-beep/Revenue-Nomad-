@@ -83,7 +83,7 @@ function rateLineOf(s: State, memberId: string): string | null {
 
 export type BillingOp = "checkout" | "topup" | "portal" | "cancel" | "keep" | "pause" | "resume" | "tier" | "tierPreview" | "aipack" | "founding";
 /** /founding for a member already paying for Pro or Ultra: nothing to buy. */
-export const FOUNDING_PAID = "You're already on Pro. Your plan stays as it is.";
+export const FOUNDING_PAID = "You're already on Pro.";
 /** Said (with the portal opening) when a new checkout would make a second subscription. */
 export const LIVE_SUB_PORTAL = "You still have a plan at Stripe. Update your card or end that plan in billing first, so nothing is charged twice.";
 
@@ -254,7 +254,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
             message: op === "cancel" ? `Cancelled. Nothing is charged. You keep ${name} until ${dayWords(waiting)}, then you're on Free.` : `${name} carries on. The first charge comes on ${dayWords(waiting)}.`,
           };
         const until = rec.proUntil ? dayWords(rec.proUntil) : "the end of this period";
-        return { message: op === "cancel" ? `Cancelled. You keep ${name} until ${until}, then you're on Free. Nothing more is charged.` : `${name} carries on. Nothing changes.` };
+        return { message: op === "cancel" ? `Cancelled. You keep ${name} until ${until}, then you're on Free. Nothing more is charged.` : `${name} carries on.` };
       }
       case "pause": {
         const d0 = pauseDates(rec, nowMs);
@@ -277,7 +277,7 @@ export async function billingAction(token: string | null, op: BillingOp, body: {
           delete r.pausedUntil;
           delete r.pausedFrom;
         });
-        return { message: `The pause is off. ${paidName(rec.tier)} carries on, and the next charge comes on its usual day.` };
+        return { message: `The pause is off, ${paidName(rec.tier)} carries on, and the next charge comes on its usual day.` };
       }
       default:
         throw new ActionError("That didn't go through. Refresh the page and try again.");

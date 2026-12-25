@@ -42,7 +42,7 @@ function earnWords(g: SeatGuessView, facts: number, room: number, cap: number, c
   // "up to ~12", from the one place a seat's worth is said.
   const rest = SEAT_YIELD.replace(" credits a seat", "");
   if (g.waits) return { plus: `+${facts}`, text: "when confirmed. Another member confirms a fact on it, or an admin checks it." };
-  if (room <= 0) return { plus: null, text: `No credit today: you've earned today's ${cap}. It still saves.` };
+  if (room <= 0) return { plus: null, text: `No credit today, because you've earned today's ${cap}, but it still saves.` };
   const now = Math.min(facts, room);
   if (claims) return { plus: `up to +${now}`, text: "Merlin has a seat on file there that may be yours. Confirming claims it, and each fact it was missing earns a credit." };
   return { plus: `+${now}`, text: `${now === 1 ? "credit" : "credits"} now${now < facts ? " (today's limit)" : ""}, ${rest} with the rest` };

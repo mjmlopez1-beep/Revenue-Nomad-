@@ -302,7 +302,7 @@ export async function importExport(token: string | null, raw: unknown, nowMs = D
     c.positions ? `${withCommas(c.positions)} roles to confirm as seats` : "",
     c.follows ? `${withCommas(c.follows)} companies to follow` : "",
   ].filter(Boolean);
-  return { answer, message: [`Brought in ${parts.length ? parts.join(", ") : "your export"}. Only you see it.`, ...said].join(" ") };
+  return { answer, message: [`Brought in ${parts.length ? parts.join(", ") : "your export"}, and only you see it.`, ...said].join(" ") };
 }
 
 /**

@@ -476,7 +476,7 @@ export function Ui3Pipeline() {
           <button type="button" className="w-link" onClick={() => c.openPage("warm")}>
             Warm Paths
           </button>
-          , where Merlin shows who can introduce you. Asking costs nothing.
+          , where Merlin shows who can introduce you, and asking costs nothing.
         </p>
       )}
     </div>

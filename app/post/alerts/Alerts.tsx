@@ -778,7 +778,7 @@ function Destinations({ integ, email, first, onOp, onTest }: { integ: Integratio
             state={slack.broken ? "Needs attention" : "Connected"}
             ok={!slack.broken}
             line={slack.channel ? `${slack.channel}${slack.team ? ` in ${slack.team}` : ""}` : slack.masked}
-            sub={slack.problem ?? "Merlin can post there. It cannot read anything."}
+            sub={slack.problem ?? "Merlin can post there but cannot read anything."}
           >
             <button type="button" className="btn btn-sm btn-outline" disabled={busy} onClick={() => void run({ op: "test", field: "slack" })}>
               Send a test

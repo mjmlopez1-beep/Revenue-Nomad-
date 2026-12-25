@@ -362,7 +362,7 @@ export function ActivityPanel({ kind, id, version, onOpen, quiet }: { kind: "pro
               ) : v.renewal.end ? (
                 <>
                   <p className="ac-p">
-                    {v.renewal.due ? `It ends ${longDay(v.renewal.end)}. A good moment to propose the next term.` : `It ends ${longDay(v.renewal.end)}. Merlin reminds you 30 days before.`}
+                    {v.renewal.due ? `It ends ${longDay(v.renewal.end)}, a good moment to propose the next term.` : `It ends ${longDay(v.renewal.end)}. Merlin reminds you 30 days before.`}
                   </p>
                   <div className="ac-row">
                     <button
@@ -538,7 +538,7 @@ export function CloseOnHome() {
                 const x = await api<ActivityView>({ op: "renewal", id: r.id, ending: true });
                 if ("error" in x) return toast(x.error, true);
                 setV({ ...v, renewals: v.renewals.filter((y) => y.id !== r.id) });
-                toast("Noted. Mark the seat ended on Your seats, which earns a credit.");
+                toast("Mark the seat ended on Your seats, which earns a credit.");
               }}
             >
               It&apos;s ending

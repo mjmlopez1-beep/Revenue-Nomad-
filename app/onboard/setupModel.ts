@@ -249,7 +249,7 @@ export function seatSource(e: { source: string; cells: Record<string, { s: strin
   if (op?.mine) return "You claimed it.";
   if (e.source === "Published engagement" || e.source === "Member success story") return "From the fractional work you published in the fractional directory.";
   if (e.source === SEAT_SCAN) return "Merlin's seat scan found it with your name.";
-  if (op?.from === "records") return "Merlin's records name you here. Nobody has checked it yet.";
+  if (op?.from === "records") return "Merlin's records name you here, and nobody has checked it yet.";
   return "Another member put your name on this seat.";
 }
 

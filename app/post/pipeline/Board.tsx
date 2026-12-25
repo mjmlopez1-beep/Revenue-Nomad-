@@ -247,7 +247,7 @@ export function PipelineBoard() {
   const strip = firstDeal && !stripDone ? (
     <section className="wb-strip wb-strip-done" aria-label="About this page">
       <span className="wb-strip-t">
-        <strong>{firstDeal.name ?? "Your first deal"} is in {STAGE_WORDS[firstDeal.stage]}.</strong> Next, write your note to them. Merlin drafts it and you send it.
+        <strong>{firstDeal.name ?? "Your first deal"} is in {STAGE_WORDS[firstDeal.stage]}.</strong> Next, write your note to them.
       </span>
       {/* Straight to the drafted note, in place over the board (features audit F29); a locked company opens its page first. */}
       <button type="button" className="btn btn-pine" onClick={() => (byCo.get(firstDeal.company) && !byCo.get(firstDeal.company)!.c.hidden ? setNoteCo(firstDeal.company) : (setCompanyIntent(firstDeal.company, "draft"), c.openCompany(firstDeal.company)))}>
@@ -275,7 +275,7 @@ export function PipelineBoard() {
             <button type="button" className="mv-link" onClick={() => c.openPage("warm")}>
               Warm paths
             </button>
-            , where Merlin shows who can introduce you. It costs nothing to ask.
+            , where Merlin shows who can introduce you, and asking costs nothing.
           </p>
         )}
       </section>
@@ -473,7 +473,7 @@ function pills(r: PipelineRec): { t: string; cls: string }[] {
   if (r.lead) out.push({ t: `Referred by ${r.lead.by.split(" ")[0]}`, cls: "plain" });
   if (r.team) out.push({ t: `Teamed with ${r.team.with}`, cls: "plain" });
   if (r.ask) out.push({ t: "No reply seen", cls: "plain" });
-  if (r.stage === "won" && !r.seat) out.push({ t: "Add it as your seat. Earns credits", cls: "volt" });
+  if (r.stage === "won" && !r.seat) out.push({ t: "Add it as your seat and earn credits", cls: "volt" });
   return out;
 }
 

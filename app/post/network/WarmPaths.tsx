@@ -75,10 +75,10 @@ const BAND_W: Record<string, [number, string]> = { Strong: [6, "#073F2F"], Good:
 
 /** The quadrants, said honestly: the lines sit in the middle of the member's own companies. */
 export const QUADRANTS: Record<Zone, { title: string; hint: string }> = {
-  go: { title: "Warm path now", hint: "Fits you better, and you have a way in: someone who can introduce you to the person who decides. Ask for the intro." },
+  go: { title: "Warm path now", hint: "Fits you better, and you have a way in: ask for an intro to the person who decides." },
   find: { title: "No path yet", hint: "Fits you better, but nobody you know can introduce you yet. Connect your network, or ask a fellow fractional." },
-  warm: { title: "Stay in touch", hint: "A looser fit, but someone you know is close. Stay in touch, ask who they know." },
-  watch: { title: "Watching", hint: "A looser fit, and nobody you know is close yet. Merlin tells you when that changes." },
+  warm: { title: "Stay in touch", hint: "A looser fit, but someone you know is close, so stay in touch." },
+  watch: { title: "Watching", hint: "A looser fit, and nobody you know is close yet." },
 };
 const SRC_TAG: Record<WaySource, string> = {
   google: "Google",
@@ -975,7 +975,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
           </button>
           <button type="button" className="wp-way" onClick={() => c.openPage("peers")}>
             <strong>Ask a fellow fractional</strong>
-            <span>Fellow fractionals who serve companies like this one. Free to message.</span>
+            <span>Fellow fractionals who serve companies like this one, free to message.</span>
           </button>
           <button type="button" className="wp-way" onClick={() => void ui.act({ type: "follow", companyId: r.id, on: true } as never).then((x) => x.ok && toast(`Following ${label(r)} for new routes.`))}>
             <strong>Follow for new routes</strong>
@@ -1024,7 +1024,7 @@ function Aside({ r, noteOpen, setNote, onSources }: { r: WarmRow; noteOpen: bool
           {v.plan || sent ? (
             <div className="wp-as-box">
               <span className="wp-eyebrow">Your plan · in your pipeline</span>
-              <span>{v.plan ? `Step ${Math.min(v.plan.step, v.plan.steps)} of ${v.plan.steps}${v.plan.current ? ` · ${v.plan.current.steps[Math.min(v.plan.step, v.plan.steps) - 1]?.title ?? ""}` : ""}` : "Sent. Waiting on a reply."}</span>
+              <span>{v.plan ? `Step ${Math.min(v.plan.step, v.plan.steps)} of ${v.plan.steps}${v.plan.current ? ` · ${v.plan.current.steps[Math.min(v.plan.step, v.plan.steps) - 1]?.title ?? ""}` : ""}` : "Sent, waiting on a reply."}</span>
               <span className="wp-acts">
                 <button type="button" className="btn btn-pine" onClick={() => openWay(r.id)}>
                   Open your plan
@@ -1154,7 +1154,7 @@ function ExampleAside({ r }: { r: WarmRow }) {
           </div>
         </>
       ) : (
-        <div className="wp-as-box">No way in yet, even after connecting. Merlin would say so here.</div>
+        <div className="wp-as-box">No way in yet, even after connecting.</div>
       )}
       <span className="wp-sub">An example only: made-up people, nothing to send.</span>
     </aside>
@@ -1279,7 +1279,7 @@ function Sources({ v, first, open, onOpen, onRead }: { v: WarmView; first: boole
       on: true,
       status: "Free",
       count: `${n(v.directory)} in the directory`,
-      meta: "Who held a seat there. Free on every plan.",
+      meta: "Who held a seat there, free on every plan.",
       link: { t: "Open Fractionals", go: () => c.openPage("peers") },
       paths: paths("fellow"),
     },

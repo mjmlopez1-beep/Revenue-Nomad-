@@ -192,13 +192,13 @@ export async function save(token: string | null, raw: Record<string, unknown>, n
       Object.assign(had, { draft: version, name: name || had.name, ...cw, updatedAt: at, ...(raw.notifyOnFail === undefined ? {} : { notifyOnFail: raw.notifyOnFail !== false }) });
       if (mode) had.mode = mode;
       else delete had.mode;
-      return { id: had.id, message: had.live ? "Saved. Changes not live yet: Make live when you're ready." : "Saved as a draft. Make it live to turn it on." };
+      return { id: had.id, message: had.live ? "Saved, but not live yet: Make live when you're ready." : "Saved as a draft. Make it live to turn it on." };
     }
     if (cur) {
       // Today's workflow, saved as a graph for the first time: it keeps its id, switch and live version.
       const g = { ...cur.g, draft: version, name: name || cur.g.name, ...cw, ...(mode ? { mode } : {}), updatedAt: at };
       w.graphs.push(g);
-      return { id: g.id, message: "Saved. Changes not live yet: Make live when you're ready." };
+      return { id: g.id, message: "Saved, but not live yet: Make live when you're ready." };
     }
     // Two workflows never share a name (UX-8): a second one from the same template is numbered.
     const taken = new Set(graphsOf(w).map((x) => x.g.name.toLowerCase()));
@@ -240,7 +240,7 @@ export async function start(token: string | null, raw: Record<string, unknown>, 
   const cur = ownGraph((await loadState()).workflows?.[m.id], id).g;
   if (cur.draft) await makeLive(token, id, nowMs);
   await setOn(token, id, true);
-  return { id, message: `${cur.name} is on. Merlin watches for it now.` };
+  return { id, message: `${cur.name} is on, and Merlin watches for it now.` };
 }
 
 /** Make live: the draft runs from now on. Runs in flight finish on the version they started with. */
@@ -297,7 +297,7 @@ export async function setNodeOn(token: string | null, id: unknown, node: unknown
   const { g } = ownGraph(s.workflows?.[m.id], id);
   const nid = String(node ?? "");
   if (![g.live, g.draft].some((v) => v?.nodes.some((n) => n.id === nid))) throw new V2Problem("That step isn't in this workflow anymore.");
-  if ([g.live, g.draft].some((v) => v && G.triggerOf(v)?.id === nid)) throw new V2Problem("The trigger stays on. Turn the workflow off instead.");
+  if ([g.live, g.draft].some((v) => v && G.triggerOf(v)?.id === nid)) throw new V2Problem("The trigger stays on, so turn the workflow off instead.");
   return T.mutate((d) => {
     const w = wfIn(d, m.id);
     w.graphs ??= [];
@@ -379,7 +379,7 @@ export async function test(token: string | null, id: unknown, sample: unknown, o
       if (key) fields[key] = typeof v === "number" || typeof v === "boolean" ? v : String(v ?? "").slice(0, G.V2_LIMITS.field);
     }
   const run = await wrap(() => testRun(m.id, String(id ?? ""), { fields, company: typeof r.company === "string" ? r.company : null, line: typeof r.line === "string" ? r.line.slice(0, 200) : null }, origin, Date.now(), ver && which === "unsaved" ? ver : null));
-  return { run, which, label: TEST_WHICH[which], version: ver && which === "unsaved" ? ver : saved, message: `${TEST_WHICH[which]}. Nothing was spent or sent.` };
+  return { run, which, label: TEST_WHICH[which], version: ver && which === "unsaved" ? ver : saved, message: `${TEST_WHICH[which]}, and nothing was spent or sent.` };
 }
 
 export async function runs(token: string | null, id: unknown) {

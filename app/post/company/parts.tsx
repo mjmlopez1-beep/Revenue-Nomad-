@@ -471,7 +471,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
     <section className="co-card" aria-labelledby="co-notes-h">
       <div className="co-card-h">
         <h2 id="co-notes-h">Your notes</h2>
-        <span className="co-sub">Private. Only you see them.</span>
+        <span className="co-sub">Only you see them.</span>
       </div>
       <label className="co-lbl" htmlFor="co-note-new">
         Add a note
@@ -506,7 +506,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
           {err}
         </p>
       )}
-      {failed && notes === null && <p className="co-sub">Your notes didn&apos;t load. They are still saved.</p>}
+      {failed && notes === null && <p className="co-sub">Your notes didn&apos;t load, but they are still saved.</p>}
       <div className="co-notes" aria-live="polite">
         {(notes ?? []).map((n) => (
           <NoteRow key={n.id} n={n} act={act} />
@@ -525,7 +525,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
             <span className="co-note-d">Example</span>
             <div className="co-note-body">
               <p className="co-note-t">The CEO wants the founder out of every deal by Q2. Budget is set for one senior hire.</p>
-              <span className="co-sub">An example of a note. It isn&apos;t saved.</span>
+              <span className="co-sub">An example of a note, which isn&apos;t saved.</span>
             </div>
           </div>
         )}

@@ -276,7 +276,7 @@ export function HomePage(p: HomeProps) {
 
   // The greeting's line: today's moves, else what is new, in one sentence.
   const sub = (() => {
-    if (moveN > 0) return `${["", "One move", "Two moves", "Three moves"][Math.min(moveN, 3)]} for today. About ten minutes.`;
+    if (moveN > 0) return `${["", "One move", "Two moves", "Three moves"][Math.min(moveN, 3)]} for today, about ten minutes.`;
     const n = since && p.sinceAt ? since.radar : 0;
     if (n > 0 && sinceLow) return `${plural(n, "new company", "new companies")} in your ${FEATURE_NAME} ${sinceLow}.`;
     if (dayN > 0) return `${plural(dayN, "company", "companies")} in your ${FEATURE_NAME} today.`;
@@ -454,7 +454,7 @@ export function HomePage(p: HomeProps) {
           ) : (
             <p className={`hm-quiet${nomadAt === "since" ? " hm-quiet-art" : ""}`}>
               {nomadAt === "since" ? <NomadArt pose="rest" height={52} className="hm-quiet-nomad" /> : null}
-              <span>{p.sinceAt ? `Nothing new ${sinceLow}. No new companies, roles or messages.` : "This is your first visit. New companies, roles and messages show here next time."}</span>
+              <span>{p.sinceAt ? `No new companies, roles or messages ${sinceLow}.` : "This is your first visit. New companies, roles and messages show here next time."}</span>
             </p>
           )}
         </section>

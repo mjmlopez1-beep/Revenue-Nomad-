@@ -112,7 +112,7 @@ export function SignLegal() {
 
 const STATUS_SAY: Record<SignerView["status"], { h: string; p: string }> = {
   open: { h: "", p: "" },
-  signed: { h: "Signed", p: "Thank you. Your signed copy, with its audit trail, is on its way to your email." },
+  signed: { h: "Signed", p: "Your signed copy, with its audit trail, is on its way to your email." },
   declined: { h: "You declined this proposal", p: "The sender knows. If you change your mind, ask them for a new one." },
   void: { h: "This proposal was withdrawn", p: "The sender withdrew it, so it can't be signed. Ask them if you expected to sign it." },
   changed: { h: "There's a newer version", p: "The sender changed this proposal after sending it, so this version can't be signed. They'll send you the new one." },
@@ -649,7 +649,7 @@ export function SignView({ token, first }: { token: string; /** The link already
     ) : v.status === "signed" ? (
       <div className="cv-acceptin">
         <div className="cv-done">
-          <span className="cv-done-h">Signed. Thank you, {(v.signedName ?? d.to.name).split(" ")[0]}.</span>
+          <span className="cv-done-h">Signed, thank you, {(v.signedName ?? d.to.name).split(" ")[0]}.</span>
           <span className="cv-done-p">
             {v.signedChoice ? `You chose ${v.signedChoice.summary}: ${v.signedChoice.total}. That is locked now. ` : ""}
             {v.sealed ? `Your sealed copy is on its way to ${v.emailHint}, and here to download.` : "Your signed copy, with its audit trail, is on its way to your email."} {fromFirst} has been told.

@@ -265,7 +265,7 @@ function Skeleton({ member, problem, look = null, where = "" }: { member?: boole
 export const BUSY_TITLE = "Merlin is busy for a moment.";
 export const BUSY_LINE = "Merlin will try again in a few seconds.";
 /** After a Try now that met the same limit (button audit #26): the tap is answered, never the same screen again. */
-export const BUSY_AGAIN = "Still busy. Merlin will try again in a few seconds.";
+export const BUSY_AGAIN = "Merlin is still busy and will try again in a few seconds.";
 /** Seconds before the page tries again by itself after a 429 (the server's Retry-After when it sends one, at most 30). */
 export const BUSY_RETRY_S = 5;
 
@@ -442,7 +442,7 @@ const MESSAGE_LINK_USED = "That link was already used, or it's more than 7 days 
  */
 export const HANDOFF_ASK = "Did you ask for this link on another device just now? Sign that one in too.";
 export const HANDOFF_YES = "Yes, sign it in";
-export const HANDOFF_DONE = "Done. Your other device is signing in now.";
+export const HANDOFF_DONE = "Your other device is signing in now.";
 const HANDOFF_MS = 30_000;
 /** A link in the Crystal Ball or weekly email that was already used, or is more than 7 days old (?in=used, lib/emailIn.ts). */
 const EMAIL_LINK_USED = "That link from your email was already used, or it's more than 7 days old. Sign in to open it.";

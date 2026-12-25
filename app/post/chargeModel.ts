@@ -312,7 +312,7 @@ export function chargeWorking(b: Benchmarks, a: ChargeAsk & { fn: string }, own:
   add("The group", groupS);
   if (!g.shown || !g.shown.fig || g.shown.fig.state === "few") {
     add("What they were paid", `No figure in ${a.fn} yet. ${floorWords()}`);
-    return { steps, big: "Merlin cannot answer from the numbers yet", sub: "It will not guess. Share your own rate privately, and ask two peers to do the same.", lands: "the benchmark above is set to this group, and shows how many people it still needs.", band: null, answered: false, ask: null };
+    return { steps, big: "Merlin cannot answer from the numbers yet", sub: "Share your own rate privately, and ask two peers to do the same.", lands: "the benchmark above is set to this group, and shows how many people it still needs.", band: null, answered: false, ask: null };
   }
   const f = g.shown.fig;
   const rf = g.ranged?.fig?.state === "range" ? g.ranged.fig : null;
@@ -345,7 +345,7 @@ export function chargeWorking(b: Benchmarks, a: ChargeAsk & { fn: string }, own:
       return {
         steps,
         big: hi > lo ? `Ask ${moneyRange(lo, hi)} ${per0}` : `Start at ${money(lo)} ${per0}`,
-        sub: hi > lo ? `${hm} hours a month at the hourly figures above. Open at the high end. Keep the low end as your floor.` : `${hm} hours a month at the hourly median. Quote the hours, so the total is clear.`,
+        sub: hi > lo ? `${hm} hours a month at the hourly figures above. Open at the high end and keep the low end as your floor.` : `${hm} hours a month at the hourly median. Quote the hours, so the total is clear.`,
         lands: `${lands}.`,
         band: hi > lo ? { from: lo, to: hi } : null,
         answered: true,

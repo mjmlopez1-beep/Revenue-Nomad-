@@ -283,7 +283,7 @@ function InviteStep({ company, who, intent, role, onBack, onDone }: { company: s
               {copied ? `Copied. Paste it in a message to ${to.first}.` : "It didn't copy. Select the note and copy it yourself."}
             </p>
           )}
-          <p className="pe-muted">Merlin sends nothing. Only you send it.</p>
+          <p className="pe-muted">Merlin sends nothing, so you send it yourself.</p>
         </>
       )}
       <div className="pe-row">
@@ -628,7 +628,7 @@ export function TeamSpace({ t, onClose, openCompany }: { t: TeamRec; onClose: ()
               {company}
             </button>
           </h3>
-          {!t.name && <p className="pe-muted">Locked for you. Unlock it to see the name.</p>}
+          {!t.name && <p className="pe-muted">Unlock it to see the name.</p>}
         </div>
         <div className="pe-pair" aria-label="The team">
           <span className="pe-pair-one">

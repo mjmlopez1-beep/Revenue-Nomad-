@@ -134,7 +134,7 @@ export function claimSeatEmail(o: ClaimSeatIn): { subject: string; text: string;
   const link = oneLine(o.link);
   const stop = oneLine(o.stopUrl);
   const why = "Merlin's record shows you in this seat. Merlin sends this email once and never shares your address.";
-  const from = "Merlin, where fractionals send each other work. From Revenue Nomad.";
+  const from = "Merlin, where fractionals send each other work, from Revenue Nomad.";
   const note = footerNote();
   const text = [w.head, "", seat, "", w.line, "", `${CLAIM_SEAT_WORDS}: ${link}`, "", "--", why, `${CLAIM_STOP_WORDS}: ${stop}`, from, ...(note ? [note] : [])].join("\n");
   const body = mailAsk({ top: mailPlace({ name: company, title, line: `${company}${span ? `, ${span}` : ""}`, logo: o.logo }), head: w.head, line: w.line, href: link, button: CLAIM_SEAT_WORDS });

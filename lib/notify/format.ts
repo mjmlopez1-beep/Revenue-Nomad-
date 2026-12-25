@@ -175,7 +175,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
     if (ms.length === 1 && !joins.length) {
       const m = ms[0];
       if (m.about === "invite")
-        return { kind, count: 1, headline: `${m.from} ${cameBy(m.company)}`, lines: ["You're connected as referral partners. Your note is the first message, so say hello."], url: links.thread(base, m.conversationId) };
+        return { kind, count: 1, headline: `${m.from} ${cameBy(m.company)}`, lines: ["You're connected as referral partners, and your note is the first message."], url: links.thread(base, m.conversationId) };
       const about = m.about === "partners" ? "connecting as referral partners" : m.holder ? `your seat at ${m.company}` : `the seat at ${m.company}`;
       return { kind, count: 1, headline: `${m.from} sent you a message about ${about}`, lines: [`“${m.snippet}”`], url: links.thread(base, m.conversationId) };
     }
@@ -217,7 +217,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
       const s = ss[0];
       const lines =
         s.what === "message"
-          ? ["Reply in Merlin. It could be a chance to partner."]
+          ? ["Reply in Merlin."]
           : [`They may want to talk, or partner.${s.actor.function && s.actor.function !== "Other" ? ` They work in ${s.actor.function}.` : ""}`];
       return { kind, count: 1, headline: seatLine(s), lines, url: s.conversationId ? links.thread(base, s.conversationId) : links.company(base, s.companyId) };
     }
@@ -232,7 +232,7 @@ export function alertFor(items: AlertItem[], base: string): Alert | null {
     return {
       kind,
       count: ss.length,
-      headline: `Fractionals engaged your seats ${ss.length} times. They may want to talk, or partner.`,
+      headline: `Fractionals engaged your seats ${ss.length} times.`,
       lines,
       url: companies.size === 1 ? links.company(base, ss[0].companyId) : links.seats(base),
       entries,

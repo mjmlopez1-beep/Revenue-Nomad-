@@ -115,14 +115,14 @@ export function Home2(p: Home2Props) {
       ? `${planLine(me.plan)}Any company opens free, up to ${me.proOpens.of} a day.`
       : p.six
         ? stepsLeftLine(p.six)
-        : "Merlin's own data is all here. Your moves for today are below."
+        : "Your moves for today are below."
     : todoN
-      ? `${["", "One move", "Two moves", "Three moves", "Four moves", "Five moves"][Math.min(todoN, 5)] || `${todoN} moves`} for today. About ${Math.max(2, todoN * 2)} minutes.`
+      ? `${["", "One move", "Two moves", "Three moves", "Four moves", "Five moves"][Math.min(todoN, 5)] || `${todoN} moves`} for today, about ${Math.max(2, todoN * 2)} minutes.`
       : loading
         ? "Finding your moves for today."
         : crystalN > 0
           ? crystalLine(crystalN)
-          : "Today is done. Your lists and your Crystal Ball are below.";
+          : "Your moves for today are done.";
 
   const sinceLabel = p.sinceAt ? sinceWords(p.sinceAt) : "This week";
   const chips = [
@@ -348,7 +348,7 @@ function QuickStarts(p: Home2Props) {
           { t: "Rate benchmarks", d: `What fractional ${fn ? `${fn} leaders` : "leaders"} charge, by company size and industry.`, f: "Free to look", to: { go: () => p.openPage("rates") } }
         : me.soon?.keys.includes("proposals")
         ? // Proposals "Coming soon" (lib/soon.ts): the quick start is Contracts, while it is open.
-          { t: "Send a contract to sign", d: "Drop in your own agreement. Merlin places where everyone signs.", f: me.plan?.canClose === false ? (me.closeHidden ? "On Pro" : "On Ultra") : "Contracts", to: { go: () => p.openPage("contracts" as never) } }
+          { t: "Send a contract to sign", d: "Drop in your own agreement and Merlin places where everyone signs.", f: me.plan?.canClose === false ? (me.closeHidden ? "On Pro" : "On Ultra") : "Contracts", to: { go: () => p.openPage("contracts" as never) } }
         : { t: "Start a proposal", d: "From a call, a transcript or one of your templates.", f: me.plan?.canClose === false ? "On Ultra" : "Proposals", to: { go: () => p.openPage("proposals") } },
     { t: "Fractionals", d: "Fellow fractionals, their seats and the clients they serve.", f: "Free on every plan", to: { go: () => p.openPage("fractionals") } },
   ];
@@ -397,7 +397,7 @@ function Funnel({ me, infos, waiting, first, openPage, table, openFind }: { me: 
   const won = pipe?.counts.won ?? null;
   const n = (x: number | null) => (x === null ? "…" : x.toLocaleString("en-US"));
   const boxes = [
-    { k: "In your market", n: c ? n(c.market) : "…", s: !c ? "" : c.hasIcp ? (first ? "Companies that fit the ideal client you gave. Already filled." : "fit your ideal client") : "Every company. Say who your ideal client is to narrow it.", tone: 0, go: openFind },
+    { k: "In your market", n: c ? n(c.market) : "…", s: !c ? "" : c.hasIcp ? (first ? "Companies that fit the ideal client you gave." : "fit your ideal client") : "Every company, until you say who your ideal client is.", tone: 0, go: openFind },
     { k: "Opened", n: c ? n(c.opened) : "…", s: !c ? "" : first || !c.opened ? `Open a company.${me.proOpens ? ` Free on your plan, up to ${me.proOpens.of} a day.` : ""}` : `${n(c.locked)} still locked`, tone: 1, go: table.go },
     { k: "With a way in", n: getIn.off ? "0" : n(way), s: getIn.off || !way ? "Add a seat you held, or bring in who you know." : "from who you know and who held seats", tone: 2, go: () => openPage("getin") },
     // Counts only on Home (owner, Dec 15, 2026): members won't keep revenue records, so no dollar figure and no ask for one.

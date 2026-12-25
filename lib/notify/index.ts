@@ -148,7 +148,7 @@ export async function connect(token: string | null, field: Field, raw: unknown):
   }
   const view = await saveTested(token, field, dest, testAlert(baseOf(s)));
   const where = field === "slack" ? (dest.kind === "workflow" ? "your Slack workflow" : "Slack") : "your webhook";
-  return { message: `Connected. Merlin sent a test message to ${where}.`, view };
+  return { message: `Connected, and Merlin sent a test message to ${where}.`, view };
 }
 
 /** Post the test message to a checked URL and, once it went through, save it in the field. */
@@ -257,7 +257,7 @@ export async function confirmSlack(token: string | null): Promise<{ message: str
   const w = s.integrations?.members[m.id]?.slackWaiting;
   if (!w) throw new ActionError("There is no Slack channel waiting. Pick Add to Slack to choose one.");
   const view = await saveTested(token, "slack", { url: w.url, kind: "slack" }, helloTo(baseOf(s), w.channel), { channel: w.channel, team: w.team, viaApp: true });
-  return { message: `Connected. Merlin sent a test message to ${w.channel ?? "your Slack channel"}.`, view };
+  return { message: `Connected, and Merlin sent a test message to ${w.channel ?? "your Slack channel"}.`, view };
 }
 
 /** The member's no: the waiting channel is forgotten. Nothing was posted to it. */

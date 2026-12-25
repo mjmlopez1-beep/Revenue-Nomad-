@@ -151,7 +151,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
       <SendPromise
         off={
           <span>
-            <b>Merlin drafts, you send.</b> Merlin never sends for you.
+            <b>Merlin never sends for you.</b>
           </span>
         }
       />

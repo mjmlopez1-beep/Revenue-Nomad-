@@ -122,7 +122,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   const sentSelf = useSentAsk(async () => {
     drafts.delete(key);
     if (asking) await markWay(toast, co!.id, { id: way!.route, help, to: { name: who.name, role: who.title, ...(who.google ? { google: true } : {}) } }, true);
-    else if (job.kind !== "invite") toast("Good. Your note is out.");
+    else if (job.kind !== "invite") toast("Your note is out.");
     staleW2();
     onClose();
   }, onClose);
@@ -224,7 +224,7 @@ export function NoteSheet({ job, onClose, onOther }: { job: Job; onClose: () => 
   if (permit)
     return (
       <Sheet key="permit" tab="One time only" title="Let Merlin send from your Gmail?" onClose={onClose}>
-        <p className="m-sub">Only emails you tap Send on. Google asks once.</p>
+        <p className="m-sub">Only emails you tap Send on, and Google asks once.</p>
         {approve.err ? <p className="w2-err" role="alert">{approve.err}</p> : null}
         <div className="w2-sheet-b">
           <button type="button" className="m-btn m-btn-primary" disabled={approve.busy} onClick={() => void goMail()}>

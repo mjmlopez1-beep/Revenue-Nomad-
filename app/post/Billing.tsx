@@ -47,7 +47,7 @@ export const keepCta = (plan: PlanView) => keepWords(keepOf(plan));
 /** Back from checkout: the plan just bought, by name ("Thanks. Close is yours."). */
 export const paidThanks = (plan: PlanView | undefined) => {
   const name = paidName(plan?.paidTier ?? (plan?.name === "pro" ? plan.tier : null));
-  return plan?.firstChargeAt || plan?.proStartsAt ? `Thanks. ${name} is yours. Nothing is charged until your trial ends.` : `Thanks. ${name} is yours.`;
+  return plan?.firstChargeAt || plan?.proStartsAt ? `${name} is yours, and nothing is charged until your trial ends.` : `${name} is yours.`;
 };
 /** "keep Close" or "choose Pro", in a sentence. */
 export const keepSay = (plan: PlanView) => keepVerb(keepOf(plan));
@@ -222,7 +222,7 @@ function FreeTable() {
 
 /**
  * Once, on Home, right after the plan became Pro (PlanView.proWelcome). A short card (owner, Dec 15,
- * 2026: the long list was "hideous"): the plan's tab, "You're on Pro. Everything here is yours.", one
+ * 2026: the long list was "hideous"): the plan's tab, "You're on Pro, and everything here is yours.", one
  * line and Got it; what opened up, in the plans' own words, sits behind "What Pro opens". "Got it" puts it away for good (the noticeSeen
  * action, kept with the plan's notices like the trial-ended card). The plans sheet keeps its own.
  */
@@ -258,7 +258,7 @@ export function ProWelcome({ plan, onSeen, find }: { plan: PlanView; onSeen: () 
           )}
         </h2>
         <p className="bl-hello-story">
-          {plan.proStartsAt ? `${name} starts when your trial ends. Nothing to do.` : "Every company, seat, rate and person is open to you."}
+          {plan.proStartsAt ? `${name} starts when your trial ends.` : "Every company, seat, rate and person is open to you."}
         </p>
         <div className="bl-hello-acts">
           {find ? (
@@ -327,7 +327,7 @@ function leadFor(plan: PlanView, a: Ask): string {
     if (a.from === "credits") return `${OPEN_SHORT} Pro adds ${plan.prices.proCredits} credits each paid month for them, on top of what you earn. They start with your first paid month.`;
     return `${leadFor({ ...plan, name: "free", notLooking: false }, a)} It's yours in the trial. ${ends}`;
   }
-  if (plan.notLooking) return "Not looking for a client right now? Free is a fine plan. Pro is here for when you are, and it pauses any month your book is full.";
+  if (plan.notLooking) return "Not looking for a client right now? Free is a fine plan, and Pro pauses any month your book is full.";
   if (a.from === "views")
     return a.caught
       ? `A second view here would have caught ${a.caught} new ${a.caught === 1 ? "role" : "roles"} in the last 30 days. Free keeps one view; Pro keeps one for every market you work, with alerts as roles open.`
@@ -625,7 +625,7 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
             ? plan.proStartsAt
               ? `You're on ${planName(plan)}. It starts with its first charge on ${day(plan.proStartsAt)}, when your trial ends.`
               : plan.tier === "close" || closeHidden()
-                ? `You're on ${planName(plan)}. Everything here is yours.`
+                ? `You're on ${planName(plan)}, and everything here is yours.`
                 : `You're on Pro. Ultra adds proposals drafted from your call, sent and signed${plan.closeUntil ? `, and it's yours until ${day(plan.closeUntil)}` : ""}.`
             : leadFor(plan, a)}
         </p>
@@ -1318,7 +1318,7 @@ export function PlanManageCards({ plan, refresh, ai = true }: { plan: PlanView; 
     <>
       {askWhy && (
         <section className="tp-card bl-manage" aria-label="Why are you leaving?" data-leaving>
-          <LeavingAsk picked={why} onPick={(r) => void tell(r)} line="Optional. Your plan is cancelled either way." said={whySaid} busy={whyBusy} />
+          <LeavingAsk picked={why} onPick={(r) => void tell(r)} line="Optional, and your plan is cancelled either way." said={whySaid} busy={whyBusy} />
         </section>
       )}
       {ai && aiLeftShown(plan) && <AiUsageCard ai={plan.ai} />}

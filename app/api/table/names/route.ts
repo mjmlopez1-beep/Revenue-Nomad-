@@ -53,7 +53,7 @@ const BAD_LINK = "That claim link didn't work. It may be cut short. Open the who
 const FORGET_ANSWER =
   "We have your request. If the email you gave is at that company or is the one we have for you, open the link we just sent there and your name comes off at once. Otherwise we check the request by hand within 3 business days. Either way it stays off after that, and anyone who paid to see it gets their credit back.";
 /** A confirmation link opened: the same whatever came off. */
-const FORGET_DONE = "Done. If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
+const FORGET_DONE = "If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
 const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and Merlin sends a new one.";
 
 const origin = (req: NextRequest) =>
@@ -161,7 +161,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const message =
       op === "remove"
         ? r.done
-          ? "Done. Your name is off that seat for everyone now, and it won't show on Merlin."
+          ? "Your name is off that seat for everyone now, and it won't show on Merlin."
           : r.why === "held"
             ? "This seat is claimed by a member now, so its name is theirs. Write to support if that's wrong."
             : "There's no name on this seat, so there was nothing to take off."

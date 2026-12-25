@@ -444,7 +444,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
     if (d.kind === "column") {
       showCol(d.col);
       setFresh(new Set([d.col]));
-      return toast(`${columnOf(type, d.col)?.label ?? "The column"} shows now. It's free.`);
+      return toast(`${columnOf(type, d.col)?.label ?? "The column"} shows now, free.`);
     }
     if (d.kind === "type") return setType(d.type);
     if (d.kind === "page") {
@@ -465,7 +465,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
         toast("No case is ready in your Evidence Bank yet. Finish one and this column fills in, free.");
         return app?.openPage("evidence");
       }
-      return toast("Closest evidence shows for each company, with why. It's free.");
+      return toast("Closest evidence shows for each company, with why, free.");
     }
     if (d.kind !== "action") return;
     if (d.action === "pipeline") return needRows(() => void toPipeline())();

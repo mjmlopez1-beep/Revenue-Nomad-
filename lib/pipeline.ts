@@ -1783,7 +1783,7 @@ export function doneMove(e: PipelineEntry, nowMs: number): string | null {
   if (e.stage === "meeting") return moveEntry(e, "proposal", nowMs) ? "Moved to Proposal." : null;
   if (e.stage === "sent" || e.stage === "proposal" || (e.stage === "reach" && !!e.due)) {
     followedUp(e, "note", nowMs, nowMs);
-    return `Done. Merlin nudges you again on ${shortDay(e.due ?? dayOf(nowMs))}.`;
+    return `Merlin nudges you again on ${shortDay(e.due ?? dayOf(nowMs))}.`;
   }
   return null;
 }

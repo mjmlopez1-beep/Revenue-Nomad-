@@ -409,11 +409,11 @@ function ClientPage({ token, first }: { token: string; first: SignerView }) {
     v.status === "signed" ? (
       <div className="c3-done">
         <h3>Accepted{v.signedAt ? ` on ${day(v.signedAt)}` : ""}.</h3>
-        <p>{v.awaitingMember ? `${c.author.name} countersigns next. You'll both get the signed copy by email.` : "It is signed by both sides. The signed copy is in your email."}</p>
+        <p>{v.awaitingMember ? `${c.author.name} countersigns next. You'll both get the signed copy by email.` : "It is signed by both sides, and the signed copy is in your email."}</p>
         {v.sealed ? <a href={v.sealed.pdf} data-tracked-download onClick={() => track.downloaded()}>Download the signed PDF</a> : v.copyUrl ? <a href={v.copyUrl}>See the signed copy</a> : null}
       </div>
     ) : v.status === "declined" ? (
-      <div className="c3-done"><h3>You declined this proposal.</h3><p>{c.author.name} has been told. Nothing else happens.</p></div>
+      <div className="c3-done"><h3>You declined this proposal.</h3><p>{c.author.name} has been told, and nothing else happens.</p></div>
     ) : v.status === "expired" ? (
       <div className="c3-done"><h3>This proposal has closed.</h3><p>It was open until {day(v.expiresAt)}. Ask {c.author.name} for a new link.</p></div>
     ) : v.status !== "open" ? (

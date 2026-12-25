@@ -280,7 +280,7 @@ export function FractionalsPage() {
       {stage === 1 ? (
         <>
           <span className="wb-strip-t">
-            <strong>{me.fractionals ? `Your card is live. Members see ${cardName(me).name}.` : "Your choice is saved. You are out of the directory."}</strong> Next, connect your network. The In your contacts view then fills with the fractionals you have already met.
+            <strong>{me.fractionals ? `Your card is live, and members see ${cardName(me).name}.` : "Your choice is saved, and you are out of the directory."}</strong> Next, connect your network. The In your contacts view then fills with the fractionals you have already met.
           </span>
           <button type="button" className="btn btn-pine" onClick={() => (setBottom("dir"), setView("know"))}>
             Connect your network
@@ -788,7 +788,7 @@ export function FractionalContact({ r, reload }: { r: FractionalRec; reload: () 
   if (!status?.on || r.onMerlin || r.locked || !r.name || r.you || !r.invite) return null;
   const who = firstOfRec(r);
   const email = clayValueOf(mine, "f", r.id, "email");
-  const none = <span className="fy-sub">Not on file. No member has added it yet.</span>;
+  const none = <span className="fy-sub">Not on file yet.</span>;
   return (
     <div className="fy-clay" aria-label={`How to reach ${who}`}>
       <div className="fy-clay-row">
@@ -1451,7 +1451,7 @@ export function MutedList({ list }: { list: { id: string; name: string }[] }) {
   return (
     <div className="fy-extra">
       <h2>Muted</h2>
-      <p className="fy-note">No leads, team asks or circle posts from a muted member reach you. They are not told.</p>
+      <p className="fy-note">No leads, team asks or circle posts from a muted member reach you, and they are not told.</p>
       {list.map((m) => (
         <div key={m.id} className="fy-xrow">
           <span className="fy-lead-t">

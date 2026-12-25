@@ -80,7 +80,7 @@ export function ui3Setting<P extends Ui3Prof>(a: unknown, prof: P, x: { admin: b
     const p = { ...prof };
     if (v.ui3) p.ui3 = true;
     else delete p.ui3;
-    return { profile: p, message: v.ui3 ? "This is the new design. Everything you had is still here. You can go back from your menu." : "Back to the current design. You can try the new one again from your menu." };
+    return { profile: p, message: v.ui3 ? "This is the new design, and you can go back from your menu." : "Back to the current design, and you can try the new one again from your menu." };
   }
   for (const key of ["ui3Save", "ui3Hide"] as const) {
     const f = v[key] as { id?: unknown; on?: unknown } | undefined;
@@ -93,7 +93,7 @@ export function ui3Setting<P extends Ui3Prof>(a: unknown, prof: P, x: { admin: b
     const p = { ...prof };
     if (next.length) p[field] = next;
     else delete p[field];
-    const message = key === "ui3Save" ? (f.on ? "Saved. It's in your Saved tab." : "Taken out of Saved.") : f.on ? "Hidden from these lists." : "It's back in your lists.";
+    const message = key === "ui3Save" ? (f.on ? "Saved." : "Taken out of Saved.") : f.on ? "Hidden from these lists." : "It's back in your lists.";
     return { profile: p, message };
   }
   return null;

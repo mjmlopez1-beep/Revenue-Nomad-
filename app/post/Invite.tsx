@@ -203,7 +203,7 @@ function InviteSheet({
         <textarea ref={box} id="tp-connect-text" className="input tp-invite-text tp-connect-text" value={text} rows={9} maxLength={2000} onChange={(ev) => setText(ev.target.value)} />
         {!kept && (
           <p className="tp-invite-warn" role="alert">
-            Keep the link in it. It&apos;s how {first} claims the seat and connects with you.
+            Keep the link in it, so {first} can claim the seat and connect with you.
           </p>
         )}
         <ShareButtons

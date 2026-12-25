@@ -72,7 +72,7 @@ type Group = "know" | "alerts" | "calls";
 const GROUP_OF: Record<ConnKey, Group> = { google: "know", linkedin: "know", lix: "know", claude: "know", chatgpt: "know", csv: "know", slack: "alerts", hook: "alerts", granola: "calls" };
 const GROUPS: { k: Group; h: string; lead: string }[] = [
   { k: "know", h: "Who you know", get lead() { return `Each one turns the people you know into warm paths. ${onlyYou()}`; } },
-  { k: "alerts", h: "Where your alerts go", lead: "Merlin posts the alerts you pick. It reads nothing there." },
+  { k: "alerts", h: "Where your alerts go", lead: "Merlin posts the alerts you pick and reads nothing there." },
   { k: "calls", h: "Your calls", lead: "Draft from a call you pick." },
 ];
 /** Who you know, in the order the owner asked for: Google, LinkedIn, Claude and ChatGPT, then any other contacts file. */
@@ -126,7 +126,7 @@ export function Connections({ rows, open, setOpen, data, onNotif, flash, newGoog
     if (r.key === "linkedin" || r.key === "csv" || r.key === "lix") void loadKnown(true);
     if (r.key === "granola") void loadGranola(true);
     if (open === r.key) setOpen(null);
-    flash(`${r.name} is off. What it gave Merlin is deleted.`);
+    flash(`${r.name} is off, and what it gave Merlin is deleted.`);
   };
   /** Off to on: that source's own connect flow (model.ts connectStep). */
   const turnOn = (r: ConnRow) => {
@@ -505,7 +505,7 @@ function Detail({ k, row, data, onNotif, flash, pick, onStop, onDone }: { k: Con
           ) : k === "slack" ? (
             <>
               <strong className="st-detail-h">Get alerts in Slack</strong>
-              <span>Slack asks which channel Merlin can post to. That is all it can do. Merlin sends a test message before it saves anything.</span>
+              <span>Slack asks which channel Merlin can post to, and that is all it can do. Merlin sends a test message before it saves anything.</span>
               {integ.slackApp && (
                 <span className="st-acts">
                   <a className="btn btn-pine st-g" href="/api/integrations/slack/start">

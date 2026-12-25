@@ -132,7 +132,7 @@ export function AppDetail({ kind, apps, reloadApps, flash, side }: { kind: AppKi
               {checking ? "Checking" : "Check the connection"}
             </button>
             <span className="st-faint" role="status">
-              {said ?? `Waiting for ${name}. This card turns on by itself.`}
+              {said ?? `This card turns on by itself once ${name} connects.`}
             </span>
           </span>
           {kind === "claude" && <DevLine />}

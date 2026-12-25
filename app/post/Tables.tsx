@@ -92,7 +92,7 @@ export function FnChips({ i, mine, max = 3, gap = true, total }: { i: CoInfo; mi
         <span
           key={f}
           className={`chip tp-fn${kind === "story" ? " tp-fn-story" : kind === "hiring" ? " tp-fn-hiring" : f === mine ? " tp-fn-me" : ""}`}
-          title={kind === "story" ? storyTitle(i, f) : kind === "hiring" ? `An open ${f} role. Nobody is on file in a ${f} seat yet.` : f === mine ? "Your function" : undefined}
+          title={kind === "story" ? storyTitle(i, f) : kind === "hiring" ? `An open ${f} role, with nobody on file in a ${f} seat yet.` : f === mine ? "Your function" : undefined}
         >
           {f}
           {kind === "hiring" && <span className="tp-fn-tag"> · hiring</span>}
@@ -119,8 +119,8 @@ const postingOnly = (i: CoInfo, fn: string) => {
   return seats.length > 0 && seats.every((e) => e.source === "Demand scan");
 };
 export function storyTitle(i: CoInfo, fn: string) {
-  if (postingOnly(i, fn)) return `A ${fn} job posting came down. Nobody is on file in the seat.`;
-  return `A full-time ${fn} hire is on file. No fractional ${fn} seat is on file yet.`;
+  if (postingOnly(i, fn)) return `A ${fn} job posting came down, and nobody is on file in the seat.`;
+  return `A full-time ${fn} hire is on file, with no fractional ${fn} seat yet.`;
 }
 /** The chip's short tag: "posting closed" or "full-time". */
 export const storyTag = (i: CoInfo, fn: string) => (postingOnly(i, fn) ? "posting closed" : "full-time");
@@ -222,7 +222,7 @@ function Covered({ title, words }: { title: string; words?: string | null }) {
 /** Today's unlocks are used up and credits are left: a lock that says when, never a button. */
 function LockWait() {
   return (
-    <span className="tp-cell tp-lockwait" title="You've used today's unlocks. Your credits are still here.">
+    <span className="tp-cell tp-lockwait" title="You've used today's unlocks, and your credits are still here.">
       <IconLock />
       <span className="lock-mask" aria-hidden />
       <span className="tp-lockwait-t">Unlocks again tomorrow</span>

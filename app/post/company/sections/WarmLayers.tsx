@@ -38,7 +38,7 @@ export function WarmLayers({ i }: { i: CoInfo }) {
     const r = await post<{ message?: string }>({ action: { type: "message.connect", memberId: ask.id, text: ask.text.trim() } });
     setBusy(false);
     if (r.error) return toast(r.error);
-    toast(r.message || `Sent. ${ask.first} will see it in Messages.`);
+    toast(r.message || `Sent to ${ask.first} in Messages.`);
     setAsk(null);
   };
   return (
@@ -100,7 +100,7 @@ export function WarmLayers({ i }: { i: CoInfo }) {
           </div>
         </div>
       )}
-      {v.sight.length > 0 && <p className="co-legend">Nobody sees who anyone knows. Only the company.</p>}
+      {v.sight.length > 0 && <p className="co-legend">Nobody sees who anyone knows, only the company.</p>}
     </section>
   );
 }

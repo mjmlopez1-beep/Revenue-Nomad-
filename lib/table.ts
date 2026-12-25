@@ -5365,7 +5365,7 @@ export const FREE_COMPANY_USED = "That was your free company today, so it cost n
 export const FRACTIONALS_FREE = "Fellow fractionals are free to see on Merlin, so nothing was spent.";
 /** The email finder (perform "findEmail"): people a member can look up a day, and its words. */
 export const FINDS_DAILY = 25;
-export const FOUND_EMAIL = "Found. Only you see this email: it is never shared, sold or shown to anyone else on Merlin.";
+export const FOUND_EMAIL = "Found the email, and only you see it: it is never shared, sold or shown to anyone else on Merlin.";
 export const FIND_NONE_EMAIL = "Merlin has no email to find for this person.";
 export const FINDS_USED = `You've used the email finder ${FINDS_DAILY} times today. It finds more tomorrow.`;
 /** The trial: a request for more companies than today still opens (refused whole, nothing spent). */
@@ -11217,7 +11217,7 @@ export const UNDO_AFTER = "You've done more since that unlock, so it stays yours
 /** Said when a move names a company that isn't in the member's Crystal Ball. */
 export const MOVE_NOT_IN = `That company isn't in your ${FEATURE_NAME} any more, so it has no move. Refresh Home for today's.`;
 /** A fact an admin took off the table (review, or adminRemove): what happened to the credits. */
-const REMOVED = "Removed. Anyone who unlocked it got their credit back, and it can be added again.";
+const REMOVED = "Removed, and anyone who unlocked it got their credit back. It can be added again.";
 
 /* What a seat can't say at once (see seatCheck in perform). */
 const OPEN_NO_DATES = "This role is still open, so it has no start or end yet.";
@@ -11235,11 +11235,11 @@ const endBeforeListed = (firstSeen: string) =>
 const monthBefore = (a: string, b: string) => (a.length === 4 || b.length === 4 ? a.slice(0, 4) < b.slice(0, 4) : a < b);
 
 /** A member's own seat where another member holds an active seat in the same function: it waits for that member to confirm it. */
-export const HELD_BY_OTHER = "Someone else holds this seat. Merlin will ask them to confirm.";
+export const HELD_BY_OTHER = "Someone else holds this seat, and Merlin will ask them to confirm.";
 /** Why a seat's credits wait (pendingSeats): said after "+4 when confirmed". */
 export const PENDING_WHY = "A seat at a company new to Merlin earns once another member confirms a fact on it, or an admin checks it.";
 /** A seat at a locked company picked from suggestions (pendingSeats.blind): the company stays locked until the seat is confirmed. */
-export const BLIND_PENDING = "Your seat is saved. The company opens for you once another member confirms it, or an admin checks it.";
+export const BLIND_PENDING = "Your seat is saved, and the company opens for you once another member confirms it, or an admin checks it.";
 /** The same wait for a seat named in set-up at a company already on file. */
 export const SETUP_PENDING_WHY = "A seat from your set-up earns once another member confirms a fact on it, or an admin checks it.";
 /** An Add that found everything it sent already on file. */
@@ -11255,9 +11255,9 @@ export const SEAT_SELF_ONLY = "You can add seats you held. Pick yourself as the 
 /** Claiming a seat-scan seat that a member already claimed. */
 const SEAT_TAKEN = "Another member already claimed this seat. If it's yours, report the seat holder and an admin will look at it.";
 /** "This is me" on a seat whose name from public profiles isn't the member's own name: it waits for an admin. */
-const CLAIM_QUEUED = "Thanks. The name on this seat doesn't match yours, so an admin checks your claim first. Until then the seat keeps the name it has.";
+const CLAIM_QUEUED = "The name on this seat doesn't match yours, so an admin checks your claim first. Until then the seat keeps the name it has.";
 /** The same when the name is theirs too, with nothing yet to show they are that person: said the same whoever holds the seat. */
-const CLAIM_CHECKED = "Thanks. An admin checks this seat before it goes on your profile. Add your other seats meanwhile.";
+const CLAIM_CHECKED = "An admin checks this seat before it goes on your profile.";
 /** The same member asking again while that claim waits. */
 const CLAIM_WAITING = "You said this seat is yours, and an admin is checking it. Your name goes on it once they agree.";
 /** Unlocking a person's LinkedIn, email or phone before the member can see who they are (PERSON_DETAILS). */
@@ -11269,7 +11269,7 @@ export const COMPANY_FIRST = "Unlock the company first.";
 /** A person's email or phone at a company still locked to the member (owner decision, Dec 16, 2026): never part of a company unlock, and only after it. */
 export const CONTACT_COMPANY_FIRST = "Unlock this company first to get emails and phones.";
 /** Said after a company unlock on Free: what it opened, and what it never does. */
-export const COMPANY_OPENS_ALL = `Everything on it is open now. Emails and phones are ${CONTACT_SAY} each.`;
+export const COMPANY_OPENS_ALL = `Everything on it is open now, with emails and phones ${CONTACT_SAY} each.`;
 /** Adding a fact by clicking into a locked company would open it for nothing (typing its name in Add still works). */
 export const COMPANY_LOCKED_ADD = `This company is locked. Unlock it for ${COMPANY_PRICE_SAY}, then add what you know.`;
 /** Add with a name people try a form with, or copy from an example ("Acme", "Test", "Your client"): see isPlaceholderCompany. */
@@ -12063,7 +12063,7 @@ export async function perform(
             const all = (s.seatPrivate ??= {});
             if (!raw) {
               delete all[node.id];
-              return { message: "Taken off. Only you ever saw it.", id: outId("engagement", node.id), cells: [] };
+              return { message: "Taken off.", id: outId("engagement", node.id), cells: [] };
             }
             const { value, error } = cleanValue(INTRO_FIELD, raw);
             if (error) throw new ActionError(`${INTRO_FIELD.label}. ${error}`);
@@ -12170,7 +12170,7 @@ export async function perform(
             else if (eng) for (const f of SEAT_BUNDLE.includes(field) ? SEAT_BUNDLE : [field]) cells.push(changed("engagement", eng, f));
             else if (person) for (const f of PERSON_BUNDLE.includes(field) ? PERSON_BUNDLE : [field]) cells.push(changed("contact", person, f));
           }
-          return { message: back ? `Undone. Your ${back === 1 ? "credit is" : `${back} credits are`} back, and it's locked again.` : "Undone. It's locked again.", cells };
+          return { message: back ? `Undone, and your ${back === 1 ? "credit is" : `${back} credits are`} back, and it's locked again.` : "Undone, and it's locked again.", cells };
         }
         case "unlock":
         case "unlockMany": {
@@ -12999,7 +12999,7 @@ export async function perform(
           const had = list.find((r) => r.by === me.id);
           if (had) {
             had.role = role;
-            return { message: `Updated. Crystal Ball shows ${fn} there as led by a full-time ${role === "Other" ? `${fn} leader` : role}.` };
+            return { message: `Crystal Ball now shows ${fn} there as led by a full-time ${role === "Other" ? `${fn} leader` : role}.` };
           }
           // Credits back later (payLeaderBack) only when the member unlocked this company in the last LEADER_BACK_DAYS, from a Crystal Ball card.
           const recent = (iso: string) => nowMs - Date.parse(iso) <= LEADER_BACK_DAYS * DAY_MS;
@@ -13009,7 +13009,7 @@ export async function perform(
           const earned = awardFill(`${c.id}.${FT_LEADER_REF}${fn}`);
           const confirmed = reportsOf(list).length >= CONFIRM_MEMBERS;
           return {
-            message: `Thanks. Crystal Ball stops pointing at ${fn} there for everyone${confirmed ? ", and it's confirmed: another member said the same" : ""}.${credits(earned)}${capNote()}${
+            message: `Crystal Ball stops pointing at ${fn} there for everyone${confirmed ? ", and it's confirmed: another member said the same" : ""}.${credits(earned)}${capNote()}${
               unlockedLately && onCard ? ` If their website shows it too, you get ${LEADER_BACK} credits back.` : ""
             }`,
             capped,
@@ -13030,7 +13030,7 @@ export async function perform(
           list.push({ by: me.id, at: now });
           if (list.length > 20) list.splice(0, list.length - 20);
           const earned = awardFill(`${c.id}.${NEED_REF}${fn}`);
-          return { message: `Thanks. Members who serve ${fn} see this need, never who told us.${credits(earned)}${capNote()}`, capped };
+          return { message: `Members who serve ${fn} see this need, never who told us.${credits(earned)}${capNote()}`, capped };
         }
         case "investor": {
           // Investors you work with (lib/investors/store.ts): the member's own list. Any reasonable firm is taken.
@@ -13074,7 +13074,7 @@ export async function perform(
           if (a.answer !== "yes") {
             p.icpSuggestOff = [...new Set([...(p.icpSuggestOff ?? []), id])].slice(-60);
             s.profiles[me.id] = p;
-            return { message: "Left as it was. Nothing filters by it." };
+            return { message: "Left as it was, and nothing filters by it." };
           }
           const had: Icp = p.icp ? { ...p.icp } : { industries: [], employees: [], revenue: [], countries: [] };
           const next: Icp = { ...had };
@@ -13083,7 +13083,7 @@ export async function perform(
           p.icpAt = new Date().toISOString();
           p.icpSource = { how: "client", companyId: id, kind: sug.kind };
           s.profiles[me.id] = p;
-          return { message: "Saved as your ideal client. Lists filtered by it change now." };
+          return { message: "Saved as your ideal client, and lists filtered by it change now." };
         }
         case "profile": {
           const p = { ...(s.profiles[me.id] ?? {}) };
@@ -13150,7 +13150,7 @@ export async function perform(
           // Set-up finished ("Looks right", not Not now): the invite bonus to both, once per pair (payInviteOnSetup).
           if (!p.setupLater) {
             const r = payInviteOnSetup(s, seed, me.id, now);
-            if (r.paid || r.inviter) return { message: `Saved. You got ${REFERRAL_BONUS} credits for finishing set-up${r.inviter ? `, and so did ${r.inviter}` : ""}.` };
+            if (r.paid || r.inviter) return { message: `You got ${REFERRAL_BONUS} credits for finishing set-up${r.inviter ? `, and so did ${r.inviter}` : ""}.` };
           }
           return { message: "Saved." };
         }
@@ -13224,7 +13224,7 @@ export async function perform(
             const back = takeNameOff(s, node.id, "wrong", now);
             s.reportLog.push({ memberId: me.id, ref: k, at: now });
             return {
-              message: `Thanks. That name is off the seat for everyone now.${back ? " Anyone who paid to see it got the credit back." : ""}`,
+              message: `That name is off the seat for everyone now.${back ? " Anyone who paid to see it got the credit back." : ""}`,
               cells: ENG_KEYS.map((field) => changed("engagement", node, field)),
             };
           }
@@ -13299,7 +13299,7 @@ export async function perform(
           // Two members confirming a name from public profiles verify it. Confirming earns nothing (it came from our research, not a member).
           if (pubName && !wasVerified)
             return {
-              message: `${nameVerified(s, node.id) ? "Confirmed the seat holder. Two members have confirmed this name now, so it's verified." : "Confirmed the seat holder. Once one more member confirms it, it's verified."} ${CONFIRM_SYSTEM_SAY}`,
+              message: `${nameVerified(s, node.id) ? "Two members have confirmed the seat holder now, so it's verified." : "Confirmed the seat holder, and one more member makes it verified."} ${CONFIRM_SYSTEM_SAY}`,
               cells: [changed(a.entity, node, f.key)],
             };
           // The real count: members who confirmed it. Our own records and the scan are not confirmations.
@@ -13310,7 +13310,7 @@ export async function perform(
             grant(s, cur.by, 1, "confirm", k, now);
           // Confirming a fact from Merlin's own records or research earns nothing: said plainly, never a silent 0.
           const tail = pays ? `${credits(paidNow)}${verifiedNow ? " It counts as verified now." : ""}${capNote()}` : isSystem(cur.by) ? ` ${CONFIRM_SYSTEM_SAY}` : " It's already verified, so confirming earns nothing until it opens again.";
-          return { message: `Confirmed ${say(a.entity, f.key)}. That makes ${n} confirmation${n > 1 ? "s" : ""}.${tail}`, cells: [changed(a.entity, node, f.key)] };
+          return { message: `Confirmed ${say(a.entity, f.key)}, which makes ${n} confirmation${n > 1 ? "s" : ""}.${tail}`, cells: [changed(a.entity, node, f.key)] };
         }
         case "proveContact": {
           // Blind confirm (owner rule, Dec 16, 2026): the member types a person's email or phone they can't see yet.
@@ -13391,7 +13391,7 @@ export async function perform(
             s.values[k] = { value: value!, by: me.id, at: now, status: "live", ...(f.key === "hq" ? { geo: normalizeHq(value!) } : {}) };
             delete s.verifications[k];
             if (s.confirms) delete s.confirms[k];
-            return { message: `Fixed ${say(a.entity, f.key)}. It reads ${value} for everyone now.`, cells: [changed(a.entity, node, f.key)] };
+            return { message: `Fixed ${say(a.entity, f.key)}, and it reads ${value} for everyone now.`, cells: [changed(a.entity, node, f.key)] };
           }
           if (a.type === "fix") {
             if (cur.by === me.id) throw new ActionError("You added this one. Edit it instead.");
@@ -13402,13 +13402,13 @@ export async function perform(
               if (!open) throw new ActionError(`That's what it says already. If it's right, tap This is right.`);
               // Their own fix put back to the fact as it is: the fix is taken back (it still counts toward today's fixes).
               delete fixes[k];
-              return { message: `Your fix is taken back. ${capital(say(a.entity, f.key))} reads ${cur.value} again.`, cells: [changed(a.entity, node, f.key)] };
+              return { message: `Your fix is taken back, and ${say(a.entity, f.key)} reads ${cur.value} again.`, cells: [changed(a.entity, node, f.key)] };
             }
             if (open) {
               if (open.value === value) return { message: "That's your fix already.", cells: [changed(a.entity, node, f.key)] };
               open.value = value!;
               open.at = now;
-              return { message: `Changed your fix. You see ${value} now. Everyone else sees it once one more member agrees.`, cells: [changed(a.entity, node, f.key)] };
+              return { message: `Changed your fix to ${value}. Everyone else sees it once one more member agrees.`, cells: [changed(a.entity, node, f.key)] };
             }
             // The quiet limit: FIX_DAILY_MAX new fixes a UTC day, said at the moment it applies.
             const today = now.slice(0, 10);
@@ -13417,7 +13417,7 @@ export async function perform(
             s.fixLog.push({ memberId: me.id, ref: k, at: now });
             fixes[k] = { value: value!, by: me.id, at: now, was: cur.value, wasAt: cur.at, status: "open" };
             return {
-              message: `Fixed ${say(a.entity, f.key)}. You see ${value} now. Everyone else sees it once one more member agrees, and you earn 1 credit then.`,
+              message: `Fixed ${say(a.entity, f.key)} to ${value}. Everyone else sees it once one more member agrees, and you earn 1 credit then.`,
               cells: [changed(a.entity, node, f.key)],
             };
           }
@@ -13488,7 +13488,7 @@ export async function perform(
           s.ledger.push({ memberId: me.id, delta: paidNow, reason: "verify", ref: k, at: now });
           const which = a.pick === "fix" ? open.value : cur.value;
           return {
-            message: `${a.pick === "fix" ? `Thanks. ${capital(say(a.entity, f.key))} reads ${which} for everyone now.` : `Thanks. ${capital(say(a.entity, f.key))} stays ${which}.`}${credits(paidNow)}${capNote()}`,
+            message: `${a.pick === "fix" ? `${capital(say(a.entity, f.key))} reads ${which} for everyone now.` : `${capital(say(a.entity, f.key))} stays ${which}.`}${credits(paidNow)}${capNote()}`,
             capped,
             cells: [changed(a.entity, node, f.key)],
           };
@@ -13504,7 +13504,7 @@ export async function perform(
             s.values[k] = { ...cur, status: "live", ...(kept.length ? { kept } : {}) };
             delete s.values[k].reporters;
             delete s.values[k].reportedBy;
-            return { message: "Kept. It shows for everyone again." };
+            return { message: "Kept, and it shows for everyone again." };
           }
           // Wrong data: the field reopens, the filler loses what it earned, unlockers get theirs back.
           removeFact(k, cur);
@@ -13650,14 +13650,14 @@ export async function perform(
             if (a.op === "forgetDismiss") {
               r.status = "dismissed";
               forgetTyped();
-              return { message: "Left as it was. Nothing came off." };
+              return { message: "Left as it was, so nothing came off." };
             }
             const n = nameOffIn(s, seed, r.name, r.company, now);
             r.status = "removed";
             r.n = n;
             forgetTyped();
             console.log(`forget removed n=${n} via=admin`);
-            return { message: n ? `Done. ${n} ${n === 1 ? "name" : "names"} came off, and anyone who paid to see one got the credit back.` : "Nothing on file matched, so nothing came off. The name stays off any later read of the company's website." };
+            return { message: n ? `${n} ${n === 1 ? "name" : "names"} came off, and anyone who paid to see one got the credit back.` : "Nothing on file matched, so nothing came off. The name stays off any later read of the company's website." };
           }
           const e = g.engagements.get(inId("engagement", (a as { engagementId: string }).engagementId));
           if (!e) throw new ActionError(gone("engagement"));
@@ -13677,7 +13677,7 @@ export async function perform(
               c.decidedAt = now;
               // They share the name and are someone else: never asked about it again.
               if (c.same) notMineOf();
-              return { message: "Declined. The name on the seat stays as it was." };
+              return { message: "Declined, so the name on the seat stays as it was." };
             }
             const cur = s.values[k];
             if (cur && cur.status === "live" && cur.memberId) throw new ActionError("A member already claimed this seat. Undo their claim first.");
@@ -13687,7 +13687,7 @@ export async function perform(
               const kept = (s.seatAsk?.[who.id]?.proofs ?? []).find((x) => x.how === "admin" && rec.some((y) => x.seats.includes(y.id)))?.seats ?? [];
               keepProof(s, who.id, [...new Set([...kept, ...rec.map((x) => x.id)])], "admin", now);
               for (const x of names.claims) if (x.memberId === who.id && x.blind && x.status === "pending" && rec.some((y) => y.id === x.engagementId)) (x.status = "approved"), (x.decidedAt = now);
-              return { message: `Done. Merlin asks ${firstName(who.name)} which of these seats are theirs.` };
+              return { message: `Merlin asks ${firstName(who.name)} which of these seats are theirs.` };
             }
             // The claim goes through as the member's own: their name on the seat, and it is on their Your seats.
             s.values[k] = { value: who.name, by: who.id, memberId: who.id, at: now, status: "live" };
@@ -13699,7 +13699,7 @@ export async function perform(
             // The claim came through a member's invite link: now that it stands, it connects them (bonus and conversation).
             const link = c.via ? connectInvite(s, seed, g, who, e.id, c.via, now) : null;
             return {
-              message: `Done. The seat is ${firstName(who.name)}'s now, and it's on their Your seats.${link?.conversationId ? ` They came through ${link.inviter}'s invite, so a conversation between them is open.` : ""}`,
+              message: `The seat is ${firstName(who.name)}'s now, and it's on their Your seats.${link?.conversationId ? ` They came through ${link.inviter}'s invite, so a conversation between them is open.` : ""}`,
               cells: [changed("engagement", e, "operator")],
               ...(link?.conversationId ? { connected: link.conversationId } : {}),
             };
@@ -13729,14 +13729,14 @@ export async function perform(
             for (const c of s.conversations ?? [])
               if (c.kind === "invite" && c.b === who.id && c.about.engagementId === e.id) (c.forSeat = c.about), (c.about = { companyId: "", engagementId: "" });
             personIdxs.delete(g);
-            return { message: `Undone. The seat reads as it did before ${firstName(who.name)} claimed it.`, cells: ENG_KEYS.map((f) => changed("engagement", e, f)) };
+            return { message: `Undone, and the seat reads as it did before ${firstName(who.name)} claimed it.`, cells: ENG_KEYS.map((f) => changed("engagement", e, f)) };
           }
           const onFile = publicName(e, s)?.value ?? seedPublicName(seed, s, e.id);
           if (!onFile) throw new ActionError("There's no name from public profiles on this seat any more.");
           if (a.op === "verify") {
             names.verified[e.id] = now;
             settle("declined");
-            return { message: "Verified. The name stays on the seat, and its Verify button is gone.", cells: [changed("engagement", e, "operator")] };
+            return { message: "Verified, so the name stays on the seat.", cells: [changed("engagement", e, "operator")] };
           }
           const back = takeNameOff(s, e.id, "admin", now);
           return { message: `Removed the name.${back ? " Anyone who paid to see it got the credit back." : ""}`, cells: ENG_KEYS.map((f) => changed("engagement", e, f)) };
@@ -13804,7 +13804,7 @@ export async function perform(
           // A new account's rate can't help a group reach its floor (see benchTrust), so say when it starts to.
           // A rate from an account that does not count yet is in no figure (see benchPoints), so say when it will be.
           const young = trusted(me.id) ? "" : " Your rate counts in the benchmarks once two members confirm a fact you added.";
-          return { message: `Added to the benchmarks. Your rate is never shown with your name or the seat.${credits(earned)}${capNote()}${young}`, id, capped };
+          return { message: `Added to the benchmarks, and never shown with your name or the seat.${credits(earned)}${capNote()}${young}`, id, capped };
         }
         case "benchRateRemove": {
           const i = s.benchRates.findIndex((b) => b.id === String(a.id) && b.by === me.id);
@@ -13913,7 +13913,7 @@ export async function perform(
           }
           personIdxs.delete(g);
           const cells = [...yes, ...no].map((e) => changed("engagement", e, "operator"));
-          if (a.answer === "notMine") return { message: "Got it. Those seats aren't yours. Add the ones you held.", cells };
+          if (a.answer === "notMine") return { message: "Those seats aren't yours. Add the ones you held.", cells };
           return { message: `${claimed === 1 ? "That seat is" : `${claimed.toLocaleString("en-US")} seats are`} on your profile now.`, cells };
         }
         case "seatAsk": {
@@ -13927,7 +13927,7 @@ export async function perform(
           if (a.op === "no") {
             for (const e of recs.flat()) sayNotMine(e.id);
             if (s.seatAsk?.[me.id]) delete s.seatAsk[me.id].code;
-            return { message: "Got it. Add the seats you held." };
+            return { message: "Add the seats you held." };
           }
           if (a.op === "admin") {
             const names = (s.names ??= emptyNames());
@@ -14000,7 +14000,7 @@ export async function perform(
           if (e && e.source === SEAT_SCAN && (!valueOf(e, s, "operator") || publicName(e, s))) {
             if (!(s.notMine[me.id] ?? []).includes(e.id)) s.notMine[me.id] = [...(s.notMine[me.id] ?? []), e.id];
             if (s.names?.claims) s.names.claims = s.names.claims.filter((c) => !(c.memberId === me.id && c.engagementId === e.id && c.status === "pending"));
-            return { message: "Got it. That seat isn't yours, so Merlin leaves it for whoever held it.", id: pubId(e.id) };
+            return { message: "Merlin leaves that seat for whoever held it.", id: pubId(e.id) };
           }
           if (!e || !linkedSeat(e.id)) throw new ActionError("That seat isn't linked to you.");
           // A name a member put on the seat is hidden for everyone until an admin decides. So is a
@@ -14082,7 +14082,7 @@ export async function perform(
             const earned = taken ? ` The ${taken === 1 ? "credit" : `${taken} credits`} it earned came off your balance.` : "";
             const back = facts ? ` What you added to it came off too.${earned}` : earned;
             return {
-              message: removedSeat ? `Removed that seat.${back}` : `Got it. That seat is no longer linked to you. Your name is off it.${back}${reopened ? " The role is open again." : ""}`,
+              message: removedSeat ? `Removed that seat.${back}` : `That seat is no longer linked to you, and your name is off it.${back}${reopened ? " The role is open again." : ""}`,
               id: pubId(e.id),
               ...(removedSeat ? {} : { cells: ENG_KEYS.map((f) => changed("engagement", e, f)) }),
             };
@@ -14109,8 +14109,8 @@ export async function perform(
           }
           return {
             message: fromRecords
-              ? `Got it. Your name is off that seat. Merlin will check its records.${reopened ? " The role is open again." : ""}`
-              : `Got it. That seat is no longer linked to you.${hide ? " Members won't see the name on that seat until an admin reviews it." : ""}${reopened ? " The role is open again." : ""}`,
+              ? `Your name is off that seat, and Merlin will check its records.${reopened ? " The role is open again." : ""}`
+              : `That seat is no longer linked to you.${hide ? " Members won't see the name on that seat until an admin reviews it." : ""}${reopened ? " The role is open again." : ""}`,
             id: pubId(e.id),
             cells: [...ENG_GATED, "status"].map((f) => changed("engagement", e, f)),
           };
@@ -14202,7 +14202,7 @@ export async function perform(
           if (typeof a.names === "boolean") {
             const proven = seed.members.some((m) => m.id === me.id) || !!s.members.find((m) => m.id === me.id)?.proven;
             if (!answerNames(s, me.id, a.names, proven, Date.now())) throw new ActionError("Connect Google first, then answer.");
-            return { message: a.names ? "Saved. Merlin's emails to you can name people you know." : "Saved. Merlin's scheduled emails leave your Google account out." };
+            return { message: a.names ? "Saved, and Merlin's emails to you can name people you know." : "Saved, and Merlin's scheduled emails leave your Google account out." };
           }
           if (typeof a.podNames === "boolean") {
             if (!setNames(s, me.id, a.podNames, Date.now())) throw new ActionError("Names can't show in pods yet.");
@@ -14263,7 +14263,7 @@ export async function perform(
             if (p.radarEmail === "daily") delete p.radarEmail;
             s.profiles[me.id] = p;
             if (typeof a.radarSlack === "boolean")
-              return { message: a.radarSlack ? `${YOUR_FEATURE} posts to Slack again.` : `${YOUR_FEATURE} won't post to Slack. The email is set apart.` };
+              return { message: a.radarSlack ? `${YOUR_FEATURE} posts to Slack again.` : `${YOUR_FEATURE} won't post to Slack, and the email is set apart.` };
             return {
               message:
                 choice === "off"
@@ -14336,7 +14336,7 @@ export async function perform(
                   s.repSync = { tried };
                 }
               }
-              message = op ? "Saved. Merlin reads your Reputation Index within a day." : "Your Revenue Nomad profile link is off your profile.";
+              message = op ? "Saved, and Merlin reads your Reputation Index within a day." : "Your Revenue Nomad profile link is off your profile.";
             }
             s.profiles[me.id] = p;
             return { message };
@@ -14371,7 +14371,7 @@ export async function perform(
             }
             s.profiles[me.id] = p;
             const listed = p.fractionals === true && !p.nameHidden;
-            return { message: listed ? "Saved. Members see it on your card." : "Saved. It shows on your card once you are in the Fractionals directory." };
+            return { message: listed ? "Saved, and members see it on your card." : "Saved, and it shows on your card once you are in the Fractionals directory." };
           }
           // "Sent with Merlin" on what they send clients (lib/sentWith.ts): Close members can turn it off.
           if (typeof a.sentWith === "boolean") {
@@ -14474,10 +14474,10 @@ export async function perform(
             // "Ask Dana for an intro": the deal is Sent and waits on who was asked, with a day to nudge them (askIntro).
             if (a.intro) {
               const { entry } = askIntro(pl, { introId: plId(), entryId: plId(), companyId: co.id, introducer: { name: to.name ?? null, role: to.role ?? null, ...(to.google ? { google: true } : {}) }, source: "move", nowMs });
-              return { message: `Logged. You asked ${to.name ? firstName(to.name) : "them"}${entry.stage === "sent" && entry.due ? `, and Merlin reminds you on ${shortDay(entry.due)}` : ""}.` };
+              return { message: `Logged that you asked ${to.name ? firstName(to.name) : "them"}${entry.stage === "sent" && entry.due ? `, and Merlin reminds you on ${shortDay(entry.due)}` : ""}.` };
             }
             openEntry(pl, { id: plId(), companyId: co.id, channel, to, source: "move", via: "note", nowMs });
-            return { message: "In your pipeline. Merlin moves it when they reply, and nudges you to follow up in 3 business days." };
+            return { message: "In your pipeline, where Merlin nudges you to follow up in 3 business days." };
           }
           // Undo of a send just made: the entry it opened goes too, while nothing else happened to it.
           if (op === "undo") {
@@ -14530,7 +14530,7 @@ export async function perform(
           const all = (s.voice ??= {});
           if (a.remove) {
             delete all[me.id];
-            return { message: "Your writing voice is removed. Notes go back to the plain template." };
+            return { message: "Your writing voice is removed, and notes go back to the plain template." };
           }
           let style;
           try {
@@ -14540,13 +14540,13 @@ export async function perform(
             throw e;
           }
           all[me.id] = { ...style, at: now, by: "you" };
-          return { message: "Saved. Your notes are drafted in this voice." };
+          return { message: "Saved." };
         }
         case "linkedinRequested": {
           // Connections' "I asked for it": the member asked LinkedIn for their data download. Kept on their own profile (Me.linkedinRequestedAt) for Home's reminder.
           const prof = (s.profiles[me.id] ??= {});
           prof.linkedinRequestedAt = now;
-          return { message: "Noted. LinkedIn emails you when your file is ready, usually in about a day." };
+          return { message: "LinkedIn emails you when your file is ready, usually in about a day." };
         }
         case "milestoneSeen": {
           // Home's moment for a first was shown: it and the firsts before it are kept as seen on the member's own profile.
@@ -14561,7 +14561,7 @@ export async function perform(
           if (!s.billing?.members[me.id]?.cancelAt) throw new ActionError("There's no cancelled plan to answer this for.");
           const prof = (s.profiles[me.id] ??= {});
           prof.leaving = { reason: a.reason, at: now, kind: "cancel" };
-          return { message: "Thanks. That helps Merlin get better." };
+          return { message: "Thanks for telling Merlin." };
         }
         case "journeyMark": {
           // The activation journey's marks, on the member's own profile: nothing anyone else sees.
@@ -14785,7 +14785,7 @@ export async function perform(
           s.unlocks[k] = [...(s.unlocks[k] ?? []), me.id];
           const name = live(lockedSeats[0], s, "operator") ?? "them";
           return {
-            message: `Unlocked ${name} for 1 credit. Their name and role show on each of their seats now.`,
+            message: `Unlocked ${name} for 1 credit.`,
             id: gr.rid,
             cells: seats.flatMap((e) => ["operator", "role"].map((f) => changed("engagement", e, f))),
           };

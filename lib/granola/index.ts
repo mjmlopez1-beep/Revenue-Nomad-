@@ -255,7 +255,7 @@ export async function connectGranola(token: string | null | undefined, rawKey: u
   });
   // A sign-in this key replaces: its tokens end at Granola too.
   if (was?.via === "oauth") void endAtGranola(was);
-  return { status: statusOf(s, w.m, nowMs), message: "Granola is connected. Pick a call when you start a proposal." };
+  return { status: statusOf(s, w.m, nowMs), message: "Granola is connected, so you can pick a call when you start a proposal." };
 }
 
 /* ---------- Connect Granola: the sign-in ---------- */

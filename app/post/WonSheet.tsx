@@ -71,7 +71,7 @@ export function WonSheet({ rec, onClose }: { rec: PipelineRec; onClose: () => vo
       }
     >
       <div className="pl-won">
-        <p className="pl-won-lead">{rec.how ? `${rec.how}.` : "Merlin saw it won."} The terms are yours alone. They count, without your name, in how members do on Merlin.</p>
+        <p className="pl-won-lead">{rec.how ? `${rec.how}.` : "Merlin saw it won."} The terms are yours alone, and count without your name in how members do on Merlin.</p>
         <fieldset className="pl-won-row">
           <legend className="mn-k">Rate</legend>
           <div className="pl-seg" role="radiogroup" aria-label="Rate">
@@ -105,7 +105,7 @@ export function WonSheet({ rec, onClose }: { rec: PipelineRec; onClose: () => vo
           <span>Did this come through Merlin?</span>
         </label>
         {rec.intro && <p className="pl-won-intro">Through {rec.intro.by}&apos;s intro.</p>}
-        {rec.lead && <p className="pl-won-intro">Referred to you by {rec.lead.by}. It counts as their win too.</p>}
+        {rec.lead && <p className="pl-won-intro">Referred to you by {rec.lead.by}, and it counts as their win too.</p>}
         {rec.team && <p className="pl-won-intro">Won with {rec.team.with}, your teammate here.</p>}
         {value > 0 && <p className="pl-won-v num">About {monthWords(value)}{months ? `, ${monthWords(value * num(months)).replace(" a month", "")} in all` : ""}.</p>}
         {err && (

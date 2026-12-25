@@ -206,7 +206,7 @@ export function Ui3Workflows() {
     const Legacy = pageDef("alerts")?.component;
     return (
       <WorkMain group="Work" title="Workflows" cls="w3-wf">
-        <Band title="Workflows" sub="Tell Merlin what to watch and what to do. Nothing goes out without you." />
+        <Band title="Workflows" sub="Tell Merlin what to watch and what to do, and nothing goes out without you." />
         <div className="w3-host">{Legacy ? <Legacy /> : null}</div>
       </WorkMain>
     );
@@ -217,7 +217,7 @@ export function Ui3Workflows() {
     <WorkMain group="Work" title={tab === "editor" && cur ? cur.name : "Workflows"} crumbs={tab === "editor" && cur ? [{ label: "Workflows", go: () => setTab("mine") }] : []} cls="w3-wf">
       {/* Every screen has its title (UX-21): the list's, or the name of the workflow open in the editor. */}
       {tab !== "editor" ? (
-        <Band title="Workflows" sub="Tell Merlin what to watch and what to do. Nothing goes out without you." />
+        <Band title="Workflows" sub="Tell Merlin what to watch and what to do, and nothing goes out without you." />
       ) : (
         <Band title={cur?.name ?? "Workflow"} />
       )}
@@ -502,7 +502,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
     const had = madeFrom(list.workflows, t.t);
     if (had) {
       setPrev(null);
-      toast(`You have ${t.t} already. It's open.`);
+      toast(`You have ${t.t} already, and it's open.`);
       return onMade(had.id);
     }
     setBusy(t.k);
@@ -510,7 +510,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
     setBusy(null);
     if (r.error) return toast(r.error, true);
     setPrev(null);
-    toast(`${t.t} is ready. It's off until you make it live.`);
+    toast(`${t.t} is ready, and off until you make it live.`);
     onMade(r.id);
   };
   /** Turn it on: made (or the one made before), live and on in one tap; then a sample through it. */
@@ -550,7 +550,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
     const r = await wf<{ id: string; message: string }>("POST", "", { op: "save", name: p.t, mode: "advanced", cap: null, warn: null, version: p.version() });
     setBusy(null);
     if (r.error) return toast(r.error, true);
-    toast(`${p.t} is ready. It's off until you make it live.`);
+    toast(`${p.t} is ready, and off until you make it live.`);
     onMade(r.id);
   };
   const liveN = list.workflows.filter((x) => x.on && x.live).length;
@@ -567,7 +567,7 @@ function Templates({ list, onMade, reload }: { list: ListView; onMade: (id: stri
           <h2 id="wf3-start-h" className="w-h4">
             Start free
           </h2>
-          <p className="w-help">{list.plan.paid ? "Turn one on in a tap. Merlin tells you, reminds you or sends you a list. Nothing goes to anyone else." : `On every plan. Free includes 1 live workflow${liveN ? ", and you have 1 on now" : ""}. Turn one on in a tap.`}</p>
+          <p className="w-help">{list.plan.paid ? "Merlin tells you, reminds you or sends you a list, and nothing goes to anyone else." : `On every plan. Free includes 1 live workflow${liveN ? ", and you have 1 on now" : ""}. Turn one on in a tap.`}</p>
           <div className="wf-tgrid">
             {startShown.map((st) => {
               const had = madeFrom(list.workflows, st.t);
@@ -991,7 +991,7 @@ function Editor({ id, list, item, reload, onGone }: { id: string; list: ListView
             )}
             <span className="m-small">{cap !== null ? capLeft(spent, cap) : "Set a limit: Simple workflows need one."}</span>
           </div>
-          <p className="w-help">You&apos;re always in control. Merlin pauses spending at your monthly limit and asks before continuing.</p>
+          <p className="w-help">Merlin pauses spending at your monthly limit and asks before continuing.</p>
           <button type="button" className="w-link" onClick={() => setSheet("spend")}>
             Manage spending limit
           </button>
@@ -1216,7 +1216,7 @@ function Simple({ cfg, prices, paid, busy, save, open, setOpen, lists, holds, to
           <ul className="wfs-rows">
             {call
               ? [
-                  row("read", true, "Read what was agreed on the call", null, { cost: 0, detail: <p className="w-help">The transcript is read for this run and never kept. Only the draft is.</p> }),
+                  row("read", true, "Read what was agreed on the call", null, { cost: 0, detail: <p className="w-help">The transcript is read for this run and never kept.</p> }),
                   row("recap", true, "Draft the recap and next step in my voice", null, { sub: "Using my voice", hold: holds.s_recap, detail: <p className="w-help">What was agreed and the next step, as a draft. It goes nowhere until you approve it below.</p> }),
                 ]
               : [

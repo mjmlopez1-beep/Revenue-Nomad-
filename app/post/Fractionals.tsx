@@ -452,7 +452,7 @@ function FilterPanel({
           <span className="tp-ftoggle-l">On Merlin</span>
           <span className="num fr-chip-n">{choices.onMerlin.toLocaleString("en-US")}</span>
         </button>
-        <p className="fr-fnote">Members you can message today. Everyone else you can invite.</p>
+        <p className="fr-fnote">Message members today, and invite everyone else.</p>
       </section>
       {choices.regions.length > 0 && (
         <section className="fr-fsec" aria-labelledby="fr-f-region">
@@ -706,10 +706,10 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
         </label>
         <textarea ref={box} id={`${id}-note`} className="input fr-inv-text" value={text} rows={7} maxLength={2000} onChange={(e) => setText(e.target.value)} />
         {kept ? (
-          <p className="fr-inv-link">The link is yours. It opens {first}&apos;s seats on Merlin and connects you when they join.</p>
+          <p className="fr-inv-link">Your link opens {first}&apos;s seats on Merlin and connects you when they join.</p>
         ) : (
           <p className="fr-inv-warn" role="alert">
-            Keep the link in it. It&apos;s how {first} joins and connects with you.
+            Keep the link in it, so {first} can join and connect with you.
           </p>
         )}
         <div className="fr-inv-acts">

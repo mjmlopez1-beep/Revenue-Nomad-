@@ -270,7 +270,7 @@ export function FreeToday({ me }: { me: Me }) {
 const FIRST_WORDS: Record<"sent" | "replied" | "won", { title: (co: string | null) => string; line: string }> = {
   sent: { title: (co) => (co ? `Your first note is out, to ${co}.` : "Your first note is out."), line: "Merlin tells you when to follow up." },
   replied: { title: (co) => (co ? `Your first reply, from ${co}.` : "Your first reply."), line: "Book the conversation while it's fresh." },
-  won: { title: (co) => (co ? `Your first win: ${co}.` : "Your first win."), line: "Well earned. It's in your pipeline under Won." },
+  won: { title: (co) => (co ? `Your first win: ${co}.` : "Your first win."), line: "It's in your pipeline under Won." },
 };
 
 /** The milestone Home marks now: the member's Me.milestone, kept on screen until closed (the server clears it once recorded). */

@@ -26,7 +26,7 @@ export function useOffSwitch({ name, ask, removes, onSaid }: { name: string; ask
     }
     setBusy(false);
     setAsking(false);
-    onSaid(`${name} is off. What it gave Merlin is deleted.`);
+    onSaid(`${name} is off, and what it gave Merlin is deleted.`);
   };
   return {
     busy,

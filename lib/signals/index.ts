@@ -282,7 +282,7 @@ export async function saveSignals(token: string | null, raw: unknown, nowMs = Da
     const mine = memIn(d, m.id);
     mine.prefs = cleanPrefs(raw, mine.prefs ? cleanPrefs(mine.prefs, mine.prefs) : DEFAULT_PREFS());
   });
-  return { message: "Saved. Your Act now list follows your signals from now on.", view: await actNowView(token, nowMs) };
+  return { message: "Saved.", view: await actNowView(token, nowMs) };
 }
 
 /** A company by its public id, as the member's table names it: its internal id, or null. */

@@ -74,9 +74,9 @@ import { RnLinkCard } from "../rnlink/RnLink";
 
 type Flash = { t: string; err?: boolean } | null;
 const SLACK_WORDS = {
-  connected: "Slack is connected. A test message went to the channel you picked.",
-  confirm: "One more step. Check the channel below, then say yes. Nothing has been posted yet.",
-  denied: "Nothing was connected. You picked Cancel in Slack. Try again whenever you like.",
+  connected: "Slack is connected, and a test message went to the channel you picked.",
+  confirm: "Check the channel below, then say yes. Nothing has been posted yet.",
+  denied: "Nothing was connected, because you picked Cancel in Slack. Try again whenever you like.",
   failed: "Merlin couldn't connect Slack, so nothing was saved. Try Add to Slack again, or paste a webhook URL.",
 } as const;
 
@@ -645,7 +645,7 @@ function ProfileSec({ draft, setDraft, say, onPrivacy, onRnCard }: { draft?: Pro
         )}
         {me.keepsakes && (me.keepsakes.items.length > 0 || me.keepsakes.link) && <KeepsakesSec shelf={me.keepsakes} say={say} />}
       </div>
-      <Side kicker="YOUR CARD IN FRACTIONALS" label="Your card" foot="Other members see this card. Clients never do. Choose who sees it in Privacy.">
+      <Side kicker="YOUR CARD IN FRACTIONALS" label="Your card" foot="Other members see this card and clients never do. Choose who sees it in Privacy.">
         <CardPreview draft={d} draftName={nameErr ? undefined : nameNow || undefined} />
         <SideLines
           lines={[
@@ -765,7 +765,7 @@ function IdealSources() {
                     <small>{sourceWords(x.stated, x.from)}</small>
                   </span>
                   {!x.stated && (
-                    <button type="button" className="st-src-x" disabled={busy === `${r.k}:${x.v}`} aria-label={`Remove ${x.v}, learned from your clients`} title="Remove. It stays out even as you add clients." onClick={() => void drop(r.k, x.v, true)}>
+                    <button type="button" className="st-src-x" disabled={busy === `${r.k}:${x.v}`} aria-label={`Remove ${x.v}, learned from your clients`} title="Remove, even as you add clients." onClick={() => void drop(r.k, x.v, true)}>
                       <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true">
                         <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
                       </svg>
@@ -816,7 +816,7 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
   const rest = d.before === null ? null : d.before.filter((x) => x !== d.fn);
   const nb = d.before !== null && d.before.length > 0 && rest !== null && rest.length === 0 ? null : rest;
   const save = async () => {
-    if (!dirty) return say("Nothing to save. Changing this never spends a credit.");
+    if (!dirty) return say("Changing this never spends a credit.");
     setBusy(true);
     const changedBefore = nb !== null && !same(nb, me.before ?? null);
     const r = await c.act({ type: "profile", icp: d.icp, function: d.fn ?? "", ...(changedBefore ? { before: nb! } : {}), ...(d.looking !== base.looking && d.looking !== null ? { looking: d.looking } : {}) }, { quiet: true, silentError: true });
@@ -825,7 +825,7 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
     // The table follows the ideal client, as Your profile's sheet did.
     c.table.setFilters({ ...c.table.filters, icp: !icpEmpty(d.icp) });
     setDraft(undefined);
-    say(count ? `Saved. Find, Crystal Ball and your lists now lead with these ${count.match.toLocaleString("en-US")} companies.` : "Saved. Find, Crystal Ball and your lists show every company until you set an ideal client.");
+    say(count ? `Saved, and your lists now lead with these ${count.match.toLocaleString("en-US")} companies.` : "Saved, and your lists show every company until you set an ideal client.");
   };
   const n = (x: number) => (c.waiting ? "…" : x.toLocaleString("en-US"));
   // Settings draws before the whole table is here (shell/pages.tsx drawsWhileWaiting). This part alone lists every
@@ -860,7 +860,7 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
           dirty={dirty}
           busy={busy}
           onSave={() => void save()}
-          note={dirty ? `You have changes that are not saved yet.${count ? ` ${n(count.match)} companies match.` : ""}` : "Nothing to save. Changing this never spends a credit."}
+          note={dirty ? `You have changes that are not saved yet.${count ? ` ${n(count.match)} companies match.` : ""}` : "Changing this never spends a credit."}
           alt={!icpEmpty(d.icp) ? { text: "Clear all", go: () => setDraft({ ...d, icp: EMPTY_ICP }) } : undefined}
         />
       </div>
@@ -904,7 +904,7 @@ function VoiceSec({ draft, setDraft, say }: { draft?: VoiceDraft; setDraft: (d: 
     setBusy(false);
     if (!r.ok) return say(r.message, true);
     setDraft(undefined);
-    say("Voice saved. Merlin drafts your notes this way from now on.");
+    say("Voice saved.");
   };
   const remove = async () => {
     setBusy(true);
@@ -912,7 +912,7 @@ function VoiceSec({ draft, setDraft, say }: { draft?: VoiceDraft; setDraft: (d: 
     setBusy(false);
     if (!r.ok) return say(r.message, true);
     setDraft(undefined);
-    say("Voice removed. Merlin writes plain and neutral until you set one.");
+    say("Voice removed, so Merlin writes plain notes until you set one.");
   };
   const first = me.name.trim().split(/\s+/)[0] || "First name";
   const rows = Math.min(VOICE_PHRASES_MAX, Math.max(1, d.phrases.length + (d.phrases.every((p) => p.trim()) ? 1 : 0)));
@@ -1121,7 +1121,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
         {!slackOn && (
           <div className="st-callout">
             <span>
-              <strong>The Slack column is off because Slack is not connected.</strong> Merlin can only post to one channel you pick. It reads nothing.
+              <strong>The Slack column is off because Slack is not connected.</strong> Merlin can only post to one channel you pick and reads nothing.
             </span>
             <button type="button" className="btn btn-sm" onClick={onSlack}>
               Connect Slack

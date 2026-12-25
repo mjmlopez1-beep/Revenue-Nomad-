@@ -379,7 +379,7 @@ function ClientCard({ c, info, guess, me }: { c: NetCompanyView; info: CoInfo | 
                 setBusy("no");
                 const r = await netAct("not-a-seat", { company: c.id });
                 setBusy(null);
-                toast(r.error ?? "Got it. It stays in your network, not in Your clients.", !!r.error);
+                toast(r.error ?? "Kept in your network, not in Your clients.", !!r.error);
               }}
             >
               Not a seat

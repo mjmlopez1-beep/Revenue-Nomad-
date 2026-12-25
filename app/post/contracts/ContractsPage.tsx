@@ -487,7 +487,7 @@ export function ContractsPage() {
     const res = await dapi<DocumentRec>({ op: "void", id: r.id });
     if (res.error) return toast(res.error, true);
     putDoc(res);
-    toast("Voided. Every signer's link stopped working.");
+    toast("Voided, and every signer's link stopped working.");
   };
   // UX-8: two drafts with one name can be told apart. Only a draft can change: once sent, the name is what the signer saw.
   const doRename = async (r: Row) => {
@@ -509,7 +509,7 @@ export function ContractsPage() {
   const keep = async (r: Row) => {
     const res = await dapi<{ name: string }>({ op: "save", id: r.id });
     if (res.error) return toast(res.error, true);
-    toast(`Saved. ${res.name} is in Saved contracts with its fields in place.`);
+    toast(`${res.name} is in Saved contracts with its fields in place.`);
     void refreshSaved();
   };
   const next = (r: Row) => {
@@ -724,7 +724,7 @@ export function ContractsPage() {
       case "sent":
         return [`It went to ${ff}${r.sent ? ` on ${short(r.sent)}` : ""}. You get an alert the moment it is opened.`, "See its activity", () => setTab("activity")];
       case "signed":
-        return ["Everyone signed. The final PDF has every answer stamped in and an audit trail page. It went to you both by email.", r.doc?.copyUrl || r.example ? "Open the signed copy" : null, () => (r.example ? example() : r.doc?.copyUrl && window.open(r.doc.copyUrl, "_blank", "noopener"))];
+        return ["Everyone signed, and the final PDF with its audit trail went to you both by email.", r.doc?.copyUrl || r.example ? "Open the signed copy" : null, () => (r.example ? example() : r.doc?.copyUrl && window.open(r.doc.copyUrl, "_blank", "noopener"))];
       case "declined":
         return [`${ff} declined${r.reason ? `: ${r.reason}` : "."} Copy it, change the terms and send it again.`, "Copy to change", () => void copyToChange(r)];
       case "expired":

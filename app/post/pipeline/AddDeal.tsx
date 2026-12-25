@@ -108,7 +108,7 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
   const go = async () => {
     if (busy) return;
     // A blocked submit says why, beside the button (the company box may be scrolled out of sight).
-    if (looking) return setErr("One moment. Merlin is looking that company up.");
+    if (looking) return setErr("Merlin is looking that company up.");
     if (lockedRec) return setErr(ADD_DEAL_SAY.locked);
     if (!picked) return setErr(ADD_DEAL_SAY.none);
     const v = dealValue(val);
@@ -208,7 +208,7 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
           </span>
         )}
         <span className="pl2-small">
-          {hint ?? "Optional. What you expect it to be worth a month."}{" "}
+          {hint ?? "Optional: what you expect it to be worth a month."}{" "}
           <button type="button" className="mv-link" onClick={() => c.openPage("rates")}>
             Rate benchmarks
           </button>
@@ -229,7 +229,7 @@ export function AddDeal({ onClose, onAdded, stageAt }: { onClose: () => void; on
           </span>
         )}
         <div className="pl2-dr-foot">
-          <span className="pl2-small pl2-grow">Free. Adding a deal never spends a credit.</span>
+          <span className="pl2-small pl2-grow">Adding a deal never spends a credit.</span>
           <button type="button" className="pl2-big pl2-pine" disabled={busy} aria-busy={busy} onClick={() => void go()}>
             Add the deal
           </button>

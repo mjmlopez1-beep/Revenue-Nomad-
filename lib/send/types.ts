@@ -144,13 +144,13 @@ export const WORDS = {
   /** The promise while Gmail is not connected yet (features audit F33/17): never "from your own Gmail" before it is. */
   promiseConnect: "Your Gmail is not connected yet. Approve and send asks Google once, then sends only what you approve. Or copy the note and send it yourself.",
   /** The same place, for a member who joined before Privacy 1.8 and has not said yes: what the first tap turns on. */
-  ask: "Merlin sends this note from your Gmail when you approve it. Google asks you once.",
+  ask: "Merlin sends this note from your Gmail when you approve it, and Google asks you once.",
   /** On a page of theirs that shows a note without the sheet: the tap opens the sheet, which asks. */
   askSmall: "Nothing goes until you approve it.",
   /** An approval of theirs that never came from beside that line. */
   askFirst: "Open the note in Messages and tap Approve and send there.",
   queued: (first: string) => `Sending to ${first} from your Gmail in 30 seconds.`,
-  undone: "Undone. Nothing was sent.",
+  undone: "Undone, so nothing was sent.",
   cap: `You've sent ${DAILY_CAP} notes from Merlin in the last 24 hours. That's the daily limit, so this one waits. Send it tomorrow, or from your own mail now.`,
   grant: "Google asks you once to let Merlin send from your Gmail. You'll come back here and it sends.",
   noAddress: "Add their email address to send it.",
@@ -168,13 +168,13 @@ export const WORDS = {
   unsureYes: "Yes, it went",
   unsureNo: "No, it didn't",
   wentYes: "Marked as sent.",
-  wentNo: "Your note is ready to send again. Tap Approve and send.",
+  wentNo: "Your note is ready to send again.",
   agentOnly: "Merlin sends only after you approve it here. An agent can queue a note for you, never send one.",
   expired: "This note waited too long for your tap, so it expired. Nothing was sent.",
   /** Gmail was busy: on the person's row, the pipeline card and a toast, until it sends or fails (audit b7). */
   retrying: "Sending… retrying",
   /** The page stopped watching a note still going out: never a silent close. */
-  stillGoing: "Your note is still going out. Messages shows where it stands.",
+  stillGoing: "Your note is still going out, and Messages shows where it stands.",
 } as const;
 
 export const firstOf = (name: string | null | undefined, email?: string | null) => {

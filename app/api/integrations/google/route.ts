@@ -74,19 +74,19 @@ export const POST = guarded(async (req: NextRequest) => {
         if (limited(`google-sync:${key}`, 3, 60 * 60_000)) return fail("It's reading your calendar already. Give it a few minutes.", 429);
         return NextResponse.json({ view: await syncNow(token) }, { headers: noStore });
       case "disconnect":
-        return NextResponse.json({ view: await disconnectAll(token), message: "Disconnected. Everything Merlin kept about your network is deleted." }, { headers: noStore });
+        return NextResponse.json({ view: await disconnectAll(token), message: "Google is disconnected, and everything Merlin kept about your network is deleted." }, { headers: noStore });
       case "drop-gmail":
-        return NextResponse.json({ view: await dropGmail(token), message: "Gmail is off. What it found is deleted." }, { headers: noStore });
+        return NextResponse.json({ view: await dropGmail(token), message: "Gmail is off, and what it found is deleted." }, { headers: noStore });
       case "forget-claude":
         return NextResponse.json({ view: await forgetClaude(token), message: "Deleted what Claude saved." }, { headers: noStore });
       case "seen-found":
         return NextResponse.json({ view: await sawFound(token) }, { headers: noStore });
       case "not-a-seat":
-        return NextResponse.json({ view: await notASeat(token, body.company), message: "Got it. Merlin won't suggest that one again." }, { headers: noStore });
+        return NextResponse.json({ view: await notASeat(token, body.company), message: "Merlin won't suggest that one again." }, { headers: noStore });
       case "mark": {
         if (limited(`google-mark:${key}`, 120, 60 * 60_000)) return fail("That's a lot of changes at once. Give it a few minutes.", 429);
         const as = String(body.as ?? "");
-        const message = as === "undo" ? "Undone." : as === "rel" ? "Got it. It stays with your relationships." : "Got it. It stays set aside, and Merlin remembers it on every read.";
+        const message = as === "undo" ? "Undone." : as === "rel" ? "Kept with your relationships." : "Set aside.";
         return NextResponse.json({ view: await markNetwork(token, body), message }, { headers: noStore });
       }
       default:

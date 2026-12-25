@@ -204,7 +204,7 @@ export function trialEndedEmail(o: { first: string; counts: ValueCounts; notLook
   const lead = `You're on Free now. Your credits, your saved view and the weekly email stay, and every morning your first move opens free, with all but rates, emails and phones. Nothing was charged.`;
   const got = lines.length ? "In your trial:" : null;
   const offer = o.notLooking
-    ? `Not looking for a client right now? Free is the right plan. Pro is here when you are.`
+    ? `Not looking for a client right now? Free is the right plan.`
     : `Pro is how you win the client: ${lowerFirst(storyOf(o))} ${priceWords(o.rateLine, o)} ${ONE_CLIENT} Credits run out? ${TOPUP_CREDITS} more are $${PRICES.topup}, once.`;
   const text = [`Hi ${first},`, "", lead, "", ...(got ? [got, ...lines.map((l) => `- ${l}`), ""] : []), offer, "", link, "", "--", WHY].join("\n");
   const html = shell(
@@ -225,7 +225,7 @@ export function renewalEmail(o: { first: string; counts: ValueCounts; interval: 
   const subject = `Your ${o.interval} on Merlin ${name}`;
   const link = oneLine(o.link);
   const lead = `${name} renewed. Here's what the last ${o.interval} gave you.`;
-  const none = `A quiet stretch. ${name} keeps watching your markets, and a pause is there in Plan and billing if your book is full.`;
+  const none = `${name} keeps watching your markets, and a pause is there in Plan and billing if your book is full.`;
   const text = [`Hi ${first},`, "", lead, "", ...(lines.length ? lines.map((l) => `- ${l}`) : [none]), "", link, "", "--", WHY].join("\n");
   const html = shell(subject, lead, [mailH(subject), mailP(escHtml(lead)), lines.length ? listHtml(lines) : mailP(escHtml(none)), mailButton(link, "Open Merlin", "margin:0 0 8px")], link);
   return { subject, text, html };
@@ -257,7 +257,7 @@ export function closeEndingEmail(o: { first: string; days: number; endsOn: strin
   const subject = o.days <= 1 ? "Ultra stops tomorrow on your Pro plan" : `Ultra stops in ${o.days} days on your Pro plan`;
   const link = oneLine(o.link);
   const lead = `Your ${TRIAL_NAME} ends ${when}, on ${o.endsOn}. You're on Pro, so then ${CLOSE_STOPS}.`;
-  const offer = `To keep them, upgrade to Ultra: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year, on the plan you have. Nothing else changes.`;
+  const offer = `To keep them, upgrade to Ultra: $${PRICES.closeMonth} a month or $${PRICES.closeYear} a year, on the plan you have.`;
   const text = [`Hi ${first},`, "", lead, "", offer, "", link, "", "--", WHY].join("\n");
   const html = shell(subject, lead, [mailH(escHtml(subject)), mailP(escHtml(lead)), mailButton(link, "Upgrade to Ultra", "margin:8px 0 24px"), mailP(escHtml(offer), "margin-bottom:0;")], link);
   return { subject, text, html };

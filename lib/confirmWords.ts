@@ -58,7 +58,7 @@ export const CONTACT_SEEN_SAY: Record<ProveField, string> = {
   phone: "Their phone already shows to you, so confirming it earns nothing. Report it if it's wrong.",
 };
 /** A miss: nothing about ours is said. */
-export const PROVE_MISS_SAY = "Saved. Merlin checks it before it counts.";
+export const PROVE_MISS_SAY = "Saved, and Merlin checks it before it counts.";
 /** Out of tries for this person today. */
 export const PROVE_LIMIT_SAY = `That's ${PROVE_TRIES} tries for this person today. Try again tomorrow.`;
 /** The card's words for a hidden email or phone (app/post/ui3/PersonCard.tsx). */

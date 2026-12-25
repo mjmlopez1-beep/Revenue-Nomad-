@@ -614,7 +614,7 @@ function Ui3Warm1() {
 
 /** How long the drawing may take before the page says so (the route in words stays up). */
 export const MAP_SLOW_MS = 4000;
-export const MAP_SLOW_TEXT = "The map is taking a while. Here is your way in.";
+export const MAP_SLOW_TEXT = "The map is taking a while, so here is your way in.";
 export const MAP_SLOW_NO_TEXT = "The map is taking a while.";
 
 /**
@@ -798,7 +798,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
                   Mark as sent
                 </button>
                 <PlanNoteSkip />
-                <p className="m-small">Merlin drafts, you send. Nothing goes out until you press Send in your own mail.</p>
+                <p className="m-small">Nothing goes out until you press Send in your own mail.</p>
               </OtherWays>
             </div>
           </>
@@ -822,7 +822,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
               </button>
             </div>
             <p className="m-small" style={{ marginTop: 12 }}>
-              Merlin drafts, you send. Nothing goes out until you press Send in your own mail.
+              Nothing goes out until you press Send in your own mail.
             </p>
           </>
         ) : (

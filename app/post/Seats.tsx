@@ -89,7 +89,7 @@ const SEAT_Q: Record<string, { q: string; hint?: string }> = {
   employees: { q: "How many people worked there then?" },
   whyNow: { q: "What made them bring someone in when they did?", hint: "Pick all that fit." },
   endReason: { q: "Why did the seat end?" },
-  introducedBy: { q: "Who introduced you to them?", hint: "Only you see this. Merlin only counts it, never shows it to anyone." },
+  introducedBy: { q: "Who introduced you to them?", hint: "Only you see this, and Merlin only counts it." },
 };
 const companyQ = (name: string): Record<string, { q: string; hint?: string }> => ({
   ownership: { q: `Who owns ${name}?` },
@@ -708,7 +708,7 @@ export function SeatCard({
               )}
             </div>
           ) : (
-            <p className="ys-allin">That is everything for this seat. Thank you.</p>
+            <p className="ys-allin">That is everything for this seat.</p>
           )}
     </>
   );
@@ -762,7 +762,7 @@ export function SeatCard({
         </div>
         <div className="ys2-known">
           <strong className="ys2-known-h">On file for this seat</strong>
-          {known.length ? knownEl : <p className="ys-known-hint">Nothing on file yet. Each answer you give shows here.</p>}
+          {known.length ? knownEl : <p className="ys-known-hint">Nothing on file yet.</p>}
           <p className="ys2-known-fine">Change an answer you gave at any time. A change earns no credit. Report one somebody else gave and it hides until an admin looks.</p>
           <div className="ys2-known-foot">
             {onEdit && (
@@ -1155,7 +1155,7 @@ export function Seats({
                     <span className="ys-check" aria-hidden>
                       <IconCheck size={11} />
                     </span>{" "}
-                    All {total} filled in. Thank you.
+                    All {total} filled in.
                   </>
                 )}
               </span>
@@ -1179,7 +1179,7 @@ export function Seats({
                   <span className="ys-check" aria-hidden>
                     <IconCheck size={11} />
                   </span>
-                  <span>{note || "Got it. That seat is no longer linked to you."}</span>
+                  <span>{note || "That seat is no longer linked to you."}</span>
                 </p>
               );
             const s = byId.get(id);

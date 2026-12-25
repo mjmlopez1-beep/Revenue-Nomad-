@@ -801,7 +801,7 @@ function PodPick({ pod, title }: { pod: NonNullable<DayNetwork["pod"]>; title: b
     if (!r?.pod) return setBusy(false);
     const sent = await Promise.all(pod.who.map((x) => podAct({ op: "invite", pod: r.pod, member: x.id }).then(() => true, () => false)));
     const lost = pod.who.filter((_, k) => !sent[k]).map((x) => x.first);
-    toast(lost.length ? `Your pod is started. The invite to ${lost.join(" and ")} didn't go.` : `Your pod is started. ${names} got your invite.`, lost.length > 0);
+    toast(lost.length ? `Your pod is started, but the invite to ${lost.join(" and ")} didn't go.` : `Your pod is started, and ${names} got your invite.`, lost.length > 0);
     void loadDay();
     c.openPage("pods");
   };
@@ -907,7 +907,7 @@ function AddValue({ id, name, onClose }: { id: string; name: string; onClose: ()
   const save = async () => {
     const amount = Number(digits);
     if (!amount) return box.current?.focus();
-    if (id.startsWith("new:")) return toast("One moment. That deal is still saving.", true);
+    if (id.startsWith("new:")) return toast("That deal is still saving.", true);
     await tapDay({ t: "value", id, amount }, async () => {
       const r = await pipelineAct({ type: "pipeline.value", id, value: amount } as never);
       toast(r.message, !r.ok);

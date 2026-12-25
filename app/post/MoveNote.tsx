@@ -355,7 +355,7 @@ export function NoteSheet({
         more
         off={
           <span>
-            <b>Merlin drafts, you send.</b> Merlin never sends for you.
+            <b>Merlin never sends for you.</b>
             <span className="mn-promise-more">
               {" "}
               {onMerlin
@@ -558,7 +558,7 @@ export function NoteSheet({
         )}
         {!linkKept && (
           <p className="mn-warn" role="alert">
-            Keep the link in it. It&apos;s how {first} claims the seat and connects with you.
+            Keep the link in it, so {first} can claim the seat and connect with you.
           </p>
         )}
         {err && (

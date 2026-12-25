@@ -365,7 +365,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
           )}
           {m.partial && (
             <p className="gp-why" role="status" data-map-partial>
-              Some lines of sight are still coming in. Look again soon.
+              Some lines of sight are still coming in.
             </p>
           )}
           {paths.length > 0 && k.paths > paths.length && (

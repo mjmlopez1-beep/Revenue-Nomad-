@@ -232,7 +232,7 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
       const to = cut(g.to, 80);
       const headline = `${by} passed ${cut(f.title, 120)} to ${to} to sign`;
       return {
-        slack: { kind: "proposal", count: 1, headline, lines: [`${firstName(to) || to} gets the signing link now. Follow up with them, not ${firstName(by) || by}.`], url: f.url, button: "See activity", footer: "Proposal alerts from Merlin. Change them in Notifications." },
+        slack: { kind: "proposal", count: 1, headline, lines: [`${firstName(to) || to} gets the signing link now, so follow up with them, not ${firstName(by) || by}.`], url: f.url, button: "See activity", footer: "Proposal alerts from Merlin. Change them in Notifications." },
         // The proposal's own email says it (lib/proposals/store.ts handOff): one email, not two.
         email: null,
         inbox: { kind: "passed", item: f.item, head: "Passed on:", text: `${firstName(by) || by} to ${to}` },
@@ -251,7 +251,7 @@ export function alertWords(f: AlertFacts, notifications: string): AlertOut {
     case "renewal": {
       const r = f.renewal!;
       const headline = r.days > 0 ? `Your ${shortCo(company)} engagement ends in ${r.days} ${r.days === 1 ? "day" : "days"}` : `Your ${shortCo(company)} engagement ends today`;
-      const line = `${r.terms ? `${r.terms} ` : ""}A good moment to propose the next term. Start the renewal: Merlin copies the signed proposal as a new draft, with the dates moved on.`;
+      const line = `${r.terms ? `${r.terms} ` : ""}Start the renewal: Merlin copies the signed proposal as a new draft, with the dates moved on.`;
       return {
         slack: { kind: "proposal", count: 1, headline, lines: [line], url: `${f.url}&renew=1`, button: "Start the renewal", footer: "Proposal alerts from Merlin. Change them in Notifications." },
         email: { ...mail(headline, `${company ? `${company}: ` : ""}the term ends ${r.endWords}.`, [], ["", line], "Start the renewal", { say: `The term ends ${r.endWords}.` }), subject: headline },

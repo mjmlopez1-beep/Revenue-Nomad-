@@ -61,7 +61,7 @@ export const CRYSTAL_UPGRADE = "Upgrade to open more";
 export const CRYSTAL_FREE_TODAY = "Today's first move opens free";
 /** Free gets one move (owner, Dec 16, 2026): the one upsell line under it, with See Pro (Home, the morning email, Slack, todays_moves). */
 export const MORE_MOVES_LINE = "Pro opens all 3 moves every morning.";
-export const CRYSTAL_USED_LINE = "Today's free move is open. Pro opens all 3 moves every morning.";
+export const CRYSTAL_USED_LINE = "Today's free move is open, and Pro opens all 3 every morning.";
 /** Free sees the top of its Crystal Ball, described: this many companies (owner, Dec 16, 2026). Pro sees every one, named. */
 export const FREE_LIST_MAX = 10;
 /** Free, under a list cut at FREE_LIST_MAX: "Pro shows all 37, named." */
@@ -268,7 +268,7 @@ export type StrengthWord = (typeof STRENGTH_WORD)[keyof typeof STRENGTH_WORD];
 export const likelyWord = (band: keyof typeof STRENGTH_WORD) => `Likely: ${STRENGTH_WORD[band]}`;
 export const STRENGTH_LEGEND = "Likely: High, soon. Medium, signs adding up. Low, one sign so far.";
 /** Today's range with no signal dated today: said, and the latest shown instead. */
-export const NO_SIGNALS_TODAY = "No new signals today. Showing your latest.";
+export const NO_SIGNALS_TODAY = "No new signals today, so these are your latest.";
 
 export const RADAR_RANGES: { range: RadarRange; days: number; label: string }[] = [
   { range: "today", days: 1, label: "Today" },

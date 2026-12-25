@@ -520,7 +520,7 @@ export function sentWords(sent: number, waiting: number): { head: string; more: 
 
 /** The line above the invite screen's button when not everyone fits today: "Merlin sends 50 today. More tomorrow." */
 export function roomWords(room: number, want: number): string | null {
-  if (room <= 0) return `You sent ${MANY_DAILY} today. More tomorrow.`;
+  if (room <= 0) return `You sent ${MANY_DAILY} today, and you can send more tomorrow.`;
   return want > room ? `Merlin sends ${num(room)} today. More tomorrow.` : null;
 }
 
@@ -805,7 +805,7 @@ export function linkAsk(first: string, company: string | null, about: string): s
 /** Layer 1, someone not on Merlin yet: "Invite Pat to make this path stronger". */
 export const nudgeWords = (first: string) => `Invite ${firstOf(first)} to make this path stronger`;
 /** The map's one line about layer 3 and the setting behind it, in the legend beside "Their line of sight" (12 words at most: a card's lines are short). */
-export const SIGHT_MAP_LINE = "Only from fractionals who turn it on in Settings. Never who.";
+export const SIGHT_MAP_LINE = "Only from fractionals who turn it on in Settings, never who.";
 
 /**
  * Who each count of fractionals counts, named exactly (QA retest, Dec 17, 2026: "You know 19" in the directory beside

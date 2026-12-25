@@ -720,7 +720,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
   const roleMove = (to: string | null): Move | null => {
     if (!role) return null;
     const r = roleWay(role);
-    if (r.posting === "locked") return { ...base, do: "seePosting", title: "Reply to the open role", line: `See the posting first. Then your note${to ? ` to ${to}` : ""} is ready to send with it.` };
+    if (r.posting === "locked") return { ...base, do: "seePosting", title: "Reply to the open role", line: `See the posting first, then your note${to ? ` to ${to}` : ""} is ready to send with it.` };
     return { ...base, do: "reply", title: "Reply to the open role", line: `Apply through the posting. Your note${to ? ` to ${to}` : ""} is drafted to go with it.` };
   };
   if (way.kind === "know") {
@@ -731,7 +731,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     if (p.seat?.now || p.seat?.undated) return { ...base, do: "message", title: peerAct(first, knowTie(p) !== "never"), line: `${knowSeatLine(p, knowTie(p) !== "never")} Ask how it ${p.seat.now ? "is going" : "was"} and where you can help.` };
     if (p.seat) return { ...base, do: "message", title: `Message ${first}`, line: `${knowSeatLine(p)} Ask who decides${fnWord ? ` on ${fnWord}` : ""} there.` };
     // Without a title on file nobody can say they aren't the buyer: write to them.
-    if (p.dm || !p.title) return { ...base, do: "message", title: `Message ${first}`, line: "A short note you can edit. You send it from your own email." };
+    if (p.dm || !p.title) return { ...base, do: "message", title: `Message ${first}`, line: "A short note you can edit and send from your own email." };
     return { ...base, do: "intro", title: `Ask ${first} for an intro`, line: `${first} isn't the buyer on file, but works there. Ask for an introduction${fnWord ? ` to whoever owns ${fnWord}` : ""}.` };
   }
   if (way.kind === "buyer") {
@@ -755,7 +755,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
       way.email === "locked"
         ? `Their email is ${CONTACT_SAY} on the record. The note is ready either way.`
         : way.email
-          ? "A short note to their email on file. You send it from your own mail."
+          ? "A short note to their email on file, sent from your own mail."
           : "No email on file. Copy the note and send it where you reach them.";
     return { ...base, do: "buyer", title: `Write to ${first}`, line: `${what} ${reach}` };
   }
@@ -772,7 +772,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     return { ...base, do: "record", title: "Open the company", line: `${first} held ${seat} and isn't on Merlin yet. ${nobody}` };
   }
   if (way.kind === "role") {
-    if (way.posting === "locked") return { ...base, do: "seePosting", title: "Reply to the open role", line: "See the posting first. Then your note is ready to send with it." };
+    if (way.posting === "locked") return { ...base, do: "seePosting", title: "Reply to the open role", line: "See the posting first, then your note is ready to send with it." };
     return { ...base, do: "reply", title: "Reply to the open role", line: "Apply through the posting. Your note is drafted to go with it." };
   }
   if (find) return { ...base, do: "find", title: fnWord ? `Find who runs ${fnWord}` : "Find who decides", line: "Nobody who decides is on file yet. Look them up, then add them here and earn a credit." };
@@ -1039,7 +1039,7 @@ export function moveWithoutPerson(m: Pick<Move, "do" | "way" | "title" | "line">
   if (m.do === "reply") return { title: "Reply to the open role", line: "Apply through the posting, and let the person you know there know you did." };
   if (m.do === "intro")
     return { title: "Ask the person you know there for an intro", line: `They aren't the buyer on file, but work there. Ask for an introduction${fn ? ` to whoever owns ${fn}` : ""}.` };
-  if (m.do === "message") return { title: "Message the person you know there", line: "A short note you can edit. You send it from your own email." };
+  if (m.do === "message") return { title: "Message the person you know there", line: "A short note you can edit and send from your own email." };
   return { title: m.title, line: m.line };
 }
 
