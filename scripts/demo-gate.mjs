@@ -15,6 +15,9 @@ import net from "node:net";
 import { syncBuiltinESMExports } from "node:module";
 import { isMainThread } from "node:worker_threads";
 
+// Whoever reads the log may go away: without this the server spins on its own error message and answers nobody.
+for (const out of [process.stdout, process.stderr]) out.on("error", () => {});
+
 /** The server's exit code that asks scripts/demo.mjs to put the world back. */
 export const OVER = 86;
 /** A secret word worked out from the copy's key. */
