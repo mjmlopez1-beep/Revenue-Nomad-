@@ -27,7 +27,7 @@ const memo = new WeakMap<State, { month: number; w: World }>();
  * scripts/test-home-loop.mts reads what it reads and fails when one of these is.
  */
 export const WORLD_BLIND: ReadonlySet<string> = new Set([
-  "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes",
+  "pipeline", "routes", "routeStats", "moves", "ledger", "follows", "signals", "inbox", "personDrafts", "companyNotes", "money",
   // What a visit writes (lib/table.ts touch), beside `seen` and `ips`: the world asks of those only whether a member ever came.
   "visitDays", "zones", "firstOpen", "inviteJoins", "sentLinks", "signins", "jobRuns",
 ]);

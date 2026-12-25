@@ -2009,7 +2009,7 @@ interface Ties {
  * Parts of the state these ties do not turn on: the member's own deals and moves, which change on every tap on Home. A commit
  * that touched only these keeps the answer. scripts/test-home-loop.mts checks a kept answer against one worked out again.
  */
-export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox"]);
+export const TIES_BLIND: ReadonlySet<string> = new Set(["pipeline", "routes", "routeStats", "moves", "personDrafts", "inbox", "money"]);
 export const forgetTies = () => tiesKept.clear();
 const tiesKept = new Room<{ ver: number; day: string; built: number; v: Ties }>("Home: fractional ties", 200, 8);
 function* homeTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {

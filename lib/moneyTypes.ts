@@ -1,0 +1,636 @@
+/**
+ * Money: the exact shape of everything kept, asked and answered (RN_MONEY=1, on top of RN_PIPE2).
+ *
+ *   MoneyBook     what one member's Money keeps (State.money[memberId]). Theirs alone: never another member's, never in admin,
+ *                 an export, an email, Slack or the connector. Closing the account deletes it.
+ *   MoneySource   what a page is worked out from, with nothing internal in it. It comes with every page.
+ *   MoneyPage     GET /api/money: the whole of Money in one answer. The screens print it and work nothing out themselves.
+ *   MoneyRequest  POST /api/money: one tap. MoneyAnswer comes back with the page as it is now, so a save needs no second read.
+ *   SowDraft      a client read from an SOW, or sent by Claude or ChatGPT, waiting for "Looks right" (made by lib/moneySow/).
+ *
+ * Money is whole cents. A day is YYYY-MM-DD and a month YYYY-MM, on the member's own calendar. Every line a screen shows comes
+ * ready in the answer (`title`, `line`, `label`, `words`, `amount`), or from a function in lib/moneyWords.ts. The sums are lib/money.ts.
+ *
+ * The two makers are pure, with no server in them, so the browser runs the very same code the server does:
+ *
+ *   lib/moneyPage.ts   moneyPage(source) -> MoneyPage
+ *   lib/moneyBook.ts   applyMoney(source, op, { id, at }) -> { ok: true, source, say, id } or { ok: false, say, field }
+ *
+ * So a save shows at once: moneyPage(applyMoney(page.source, op)), then the server's own page takes its place, or the old one
+ * comes back with the server's sentence. The same two make every preview ("After they leave", "If they say yes", "Next 12 months").
+ *
+ * Types only. Nothing here runs.
+ */
+import type { AfterTerm, GoalStep, MoneyDeal, MoneyHead, MoneyTerm, PayKind } from "./money";
+
+export type { AfterTerm, GoalStep, MoneyDeal, MoneyHead, MoneyTerm, PayKind };
+
+/* ---------- what is kept: State.money[memberId] ---------- */
+
+/** How a client came in: typed by hand (a suggestion from Merlin too), an uploaded SOW, Claude or ChatGPT, or a deal that was won. */
+export type ClientFrom = "typed" | "sow" | "app" | "won";
+
+/** A project: "What do you want next?" Absent: a retainer. "nothing" shows no card. */
+export type WantNext = "retainer" | "project" | "nothing";
+/** One agreement, as kept. `unsure`: what the member answered "Not sure" to. Notice they are not sure of counts as none. */
+export interface BookTerm extends MoneyTerm {
+  unsure?: TermField[];
+  want?: WantNext;
+  /** A share of revenue or a bonus on top of the fee, in plain words, at most 120 letters. Counted nowhere: one line on the client. */
+  share?: string;
+}
+/** Time off agreed, not paid: from a month, to the last month of it. No `to`: until the member says work is back on. */
+export interface Pause {
+  from: string;
+  to?: string;
+}
+export interface BookClient {
+  id: string;
+  name: string;
+  /** Internal ids: they never leave the server. */
+  companyId?: string;
+  seatId?: string;
+  /** The deal it was won with (PipelineEntry.id). */
+  dealId?: string;
+  /** "norwooddental.com", for the logo. */
+  site?: string;
+  /** Empty: on the list, no pay yet ("Add pay"). Most have one; a retainer beside a one-time fee has two. */
+  terms: BookTerm[];
+  /** Their last day of work, ahead or long past. Their agreements stay as they were, so "They are staying" puts back exactly what was there. */
+  leaving?: string;
+  paused?: Pause;
+  from: ClientFrom;
+  /** When it was added, and last changed (ISO). */
+  at: string;
+  changed?: string;
+}
+export interface MoneyBook {
+  clients: BookClient[];
+  goal?: GoalStep[];
+  /** Read from a file or sent by an app, not checked yet. Dropped after 14 days. */
+  drafts?: SowDraft[];
+  /** The one time the member agreed to have their SOWs' words read by Anthropic (ISO). */
+  agreedAt?: string;
+  /** SOWs read this month. */
+  sowReads?: { month: string; n: number };
+  /** "Pick a day": a move's id, and the day it comes back. */
+  later?: Record<string, string>;
+  /** Suggestions the member said are not clients (Suggestion.id). */
+  not?: string[];
+  /** The last few taps, for Undo (10 minutes) and so a tap sent twice is done once. Never shown. */
+  taps?: MoneyTap[];
+}
+export interface MoneyTap {
+  /** The request's own `key`, when it had one. */
+  key?: string;
+  id: string;
+  at: string;
+  say: string;
+  /** The parts of the book the tap changed, as they were before it (JSON). Absent: nothing to undo. */
+  prev?: string;
+  /** What the tap made or changed. */
+  made?: string;
+  /** Taken back already: asked again, the answer is the same. */
+  undone?: true;
+}
+
+/* ---------- one agreement, as a form sends it ---------- */
+
+export type TermField = "kind" | "amount" | "hours" | "minHours" | "every" | "start" | "until" | "months" | "then" | "renewMonths" | "notice" | "early" | "next" | "steps" | "signed" | "unsigned" | "want" | "share";
+
+/**
+ * What the member typed or tapped. Send only the parts that were touched: a part left out stays as it is, null clears it. So two
+ * tabs on the same client never undo each other. Amounts are dollars, as typed: "$8,500", "8500", "8.5k", 8500.
+ */
+export interface TermInput {
+  kind?: PayKind;
+  /** retainer: each billing cycle. project: the whole project. hourly: one hour. */
+  amount?: string | number;
+  /** hourly: hours in a usual month, and the fewest they pay for. */
+  hours?: string | number | null;
+  minHours?: string | number | null;
+  /** retainer: months in a billing cycle. */
+  every?: 1 | 3 | 6 | 12 | null;
+  /** The first day of work, or its month ("2027-02" is the 1st). Null: before this month. */
+  start?: string | null;
+  /** "Locked in until when?" A day. Null: month to month. A project: the day it ends. */
+  until?: string | null;
+  /** "How long?" in months from `start`, in place of `until`: 3, 6 or 12. Null: Ongoing. */
+  months?: number | null;
+  /** "What happens after March 31?" */
+  then?: AfterTerm | null;
+  /** "Renews for how long?" in months. */
+  renewMonths?: number | null;
+  /** "How much notice to opt out?" in days, any number. 0: None. "unsure": Not sure, which counts as none. */
+  notice?: number | "unsure" | null;
+  /** "Can Coppervale leave before March 31?" No: null. Yes, with notice: the days. */
+  early?: number | "unsure" | null;
+  /** Month to month: the day the next month starts. */
+  next?: string | null;
+  /** "+ Price changes later": from a month (or a day), what a cycle pays. A month off is 0. */
+  steps?: { from: string; amount: string | number }[] | null;
+  signed?: string | null;
+  /** "Said yes, not signed": all of it stays a forecast. */
+  unsigned?: boolean;
+  /** A project: "What do you want next?" */
+  want?: WantNext;
+  /** A share of revenue or a bonus on top, in their own words. Null clears it. */
+  share?: string | null;
+}
+
+/* ---------- what a page is worked out from ---------- */
+
+/** A client as the browser has it: nothing internal, and its company by public id. */
+export interface SourceClient extends Omit<BookClient, "companyId" | "seatId"> {
+  /** The company's public id on Merlin, for its page and logo. */
+  company?: string;
+}
+/** A deal at Proposal, from the member's pipeline: a proposal out, or a yes that is not signed. `cents` 0: no price yet. */
+export interface SourceDeal extends MoneyDeal {
+  company?: string;
+  site?: string;
+  /** The day they said yes. */
+  saidYes?: string;
+  /** No start month yet: it is counted nowhere until it has one, and asked for ("Add a start month"). `start` is this month then. */
+  noStart?: true;
+}
+export interface MoneySource {
+  /** The member's own day. */
+  today: string;
+  clients: SourceClient[];
+  deals: SourceDeal[];
+  goal: GoalStep[];
+  /** Clients with no pay yet that are not on the list: the member's own current seats, and won deals. */
+  suggestions: Suggestion[];
+  later: Record<string, string>;
+  drafts: SowDraft[];
+  /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/store.ts sowState. */
+  sow?: SowState;
+}
+
+/* ---------- POST /api/money ---------- */
+
+/**
+ * On every request:
+ *   key  a random id for this tap. A tap sent again with the same key (a double tap, a retry on a bad line) is done once, and
+ *        gets the first answer again.
+ *   dry  nothing is saved: the answer is the page as it would be. The browser can do the same by itself (applyMoney).
+ */
+export type MoneyRequest = { key?: string; dry?: true } & MoneyOp;
+
+export type MoneyOp =
+  /**
+   * A client, with what they pay or without it yet. `company`: the public id, when it was picked from the list as they typed.
+   * `suggestion`: tapped from page.needPay (their seat or won deal comes with it). Added before under that name: it is that
+   * client again, never a second one (`id` in the answer is the one on file).
+   */
+  | { op: "addClient"; name?: string; site?: string; company?: string; suggestion?: string; term?: TermInput }
+  /** Several at once by name, no pay yet: "Add another client, name or website". */
+  | { op: "addClients"; clients: { name?: string; site?: string; company?: string; suggestion?: string }[] }
+  /** Change an agreement: only the parts sent. `term` left out: the client's only one, or their first when they have none. */
+  | { op: "setTerm"; client: string; term?: string; set: TermInput }
+  /** A second agreement. `replaces`: "Does this replace the first one?" Yes: the first ends the month this one starts. */
+  | { op: "addTerm"; client: string; set: TermInput; replaces?: string }
+  | { op: "dropTerm"; client: string; term: string }
+  | { op: "rename"; client: string; name?: string; site?: string }
+  /** Off the list, money and all. The answer has `undo`. */
+  | { op: "removeClient"; client: string }
+  /**
+   * "They are leaving": their last day of work, any day at all: ahead, today, or one long past, also one before the day their pay
+   * is committed to. What starts after it leaves every total at once. Said again, the day changes, for a client who is gone too.
+   * Null: "They are staying", and what was there before is there again.
+   */
+  | { op: "leaving"; client: string; day: string | null }
+  /** "Are you still working with Harrow Foods?" yes: month to month from here at today's price. No: it ended when the SOW said. */
+  | { op: "still"; client: string; yes: boolean }
+  /** "They renewed": for this many months (null: month to month), from the day the last term ends unless `start` says. `amount`: at a new price. */
+  | { op: "renewed"; client: string; months: number | null; amount?: string | number; start?: string; notice?: number | "unsure"; then?: AfterTerm; signed?: string }
+  /** "New price", from a month. */
+  | { op: "newPrice"; client: string; amount: string | number; from: string; term?: string }
+  /** "On pause" from a month to a month, both off. `to` null: not known yet. `from` null: they are back on. */
+  | { op: "pause"; client: string; from: string | null; to?: string | null }
+  /** A month's goal, from a month. `steps`: "+ Raise the goal later in the year". */
+  | { op: "setGoal"; amount: string | number; from?: string; steps?: { from: string; amount: string | number }[] }
+  | { op: "clearGoal" }
+  /**
+   * "Looks right". `answers`: what was tapped or typed for each question (SowAsk.k). `set`, `name`, `site`: what was changed
+   * under "Change something". One question still open: it is refused in words and the draft stays.
+   */
+  | { op: "keepDraft"; id: string; answers?: SowAnswers; set?: TermInput; name?: string; site?: string }
+  | { op: "dropDraft"; id: string }
+  /** "Did Larkfield Energy sign?" The won deal becomes a client. `signed` false: said yes, not signed (all forecast). Asked again, it changes that client. */
+  | { op: "wonTerms"; deal: string; signed: boolean; term?: TermInput }
+  /**
+   * "What will you ask for?" Nothing is saved and nothing is sent. `choice` left out: the choices (lib/moneyPlan.ts works out the
+   * very same in the browser); with it, the note too. `amount`: the member's own price for that choice.
+   */
+  | { op: "renewalPlan"; client: string; choice?: PlanChoice; months?: number; hours?: string | number; amount?: string | number }
+  /** "Pick a day" on a move: it comes back that day. */
+  | { op: "later"; move: string; day: string }
+  /** "Not a client anymore" on a suggestion. */
+  | { op: "notClient"; suggestion: string }
+  /** The deal passed its month twice and is out of Best case: count it again, from this month. The deal itself keeps it, so Pipeline says the same. */
+  | { op: "stillReal"; deal: string }
+  /** Take back a tap: `undo` from its answer, for 10 minutes. */
+  | { op: "undo"; id: string };
+
+export type MoneyOpName = MoneyOp["op"];
+
+/**
+ * What comes back. Refused: `say` is a plain sentence to show as it is, `field` the part it is about, and `page` the page as it is
+ * now when it changed underneath. (Something broken on the way, or too many taps in a minute: `{ error }` in the same plain words.)
+ */
+export type MoneyAnswer =
+  | {
+      ok: true;
+      /** One short line for the toast: "Saved.", "Norwood Dental is off your list." */
+      say: string;
+      page: MoneyPage;
+      /** The client or draft it was about. */
+      id?: string;
+      /** For `{ op: "undo", id }`. Absent when there is nothing to undo. */
+      undo?: string;
+      /** renewalPlan. */
+      plan?: RenewalPlan;
+      dry?: true;
+    }
+  | { ok: false; say: string; field?: TermField | "name" | "goal" | "day" | "from" | "to"; page?: MoneyPage };
+
+export type PlanChoice = "same" | "raise" | "hours";
+export interface RenewalPlan {
+  client: string;
+  /** "What will you ask for?" After a project: "What will you offer?" */
+  title: string;
+  /** The question over the price box, when the price is the member's to type: "What will the retainer cost each month?" Null: the choices have prices. */
+  ask: string | null;
+  /** Three. After a project one, with no price until `amount` is typed. */
+  choices: {
+    id: PlanChoice;
+    /** "Same terms", "Raise your rate", "Add hours". */
+    title: string;
+    /** "6 more months", "10% more", "10 more a month". */
+    line: string;
+    /** What they would pay each month, and the same as words: "$9,350" ("$28,050 a quarter" where they pay by the quarter). Null for hours until the member says how many they work now. */
+    cents: number | null;
+    amount: string | null;
+    on: boolean;
+  }[];
+  /** Asked when "Add hours" is tapped and no hours are on file: "How many hours a month now?" */
+  needsHours: boolean;
+  /** "You started at $6,000", "Now $8,500", "If they say yes $9,350". The first only when an earlier price is on file. */
+  facts: { label: string; value: string; good?: true }[];
+  months: number;
+  /** Once a choice is made: the note, for the member to change and send themselves. */
+  note: { to: string | null; subject: string; body: string } | null;
+}
+
+/* ---------- GET /api/money ---------- */
+
+/** A company's face: `company` is its public id on Merlin (its page and logo), `site` its website. Both null: the letter tile. */
+export interface Face {
+  name: string;
+  /** "Coppervale", where a question reads better short: "Can Coppervale leave before March 31?" */
+  short: string;
+  company: string | null;
+  site: string | null;
+}
+
+export interface MoneyPage {
+  /** The member's own day. */
+  today: string;
+  /** Nothing to count yet: open on the three ways in (page.start). */
+  empty: boolean;
+  start: {
+    /** "See which month your income drops." */
+    title: string;
+    /** "3 already on Merlin", or null when there are none. */
+    already: string | null;
+    /** "Pay you add here stays with you." */
+    private: string;
+    /** The doors that are open: reading a file (RN_MONEY_SOW), and Claude or ChatGPT. */
+    ways: { sow: boolean; app: boolean };
+  };
+  /** The one headline and the one line under it, the same on a phone and a computer. `gap`: the month that line is about. */
+  head: { k: MoneyHead["k"]; title: string; line: string | null; gap: string | null };
+  /** What is committed this month: "Committed for January", "$12,500". */
+  now: { month: string; label: string; cents: number; amount: string };
+  /** The twelve months together. One-time projects are in neither total: `once` signed, `onceMaybe` proposed. */
+  sum: { committed: number; renewals: number; pipeline: number; best: number; once: number; onceMaybe: number };
+  /** Twelve, this month first. */
+  months: MonthView[];
+  /** By calendar quarter, in order. Print the `whole` ones: the first and last may hold only part of their months. */
+  quarters: { quarter: string; label: string; from: string; to: string; whole: boolean; committed: number; best: number }[];
+  /** One row for each client with pay and each proposal: the 12 months by client. Clients first, the largest first; then proposals; then projects. */
+  rows: RowView[];
+  /** At most 3, soonest first. */
+  moves: MoveView[];
+  /** The rest, for "See them": "9 more clients can leave by February." Null when three cards hold them all. */
+  more: { count: number; words: string; moves: MoveView[] } | null;
+  /** Everyone on the list whose work is not over, in the order of the drawings: who pays most first, projects after, no pay last. */
+  clients: ClientView[];
+  /** "Past clients": everyone who left, or whose project or contract ended, the newest last day first, for good. The same view, `over`, and every change works on them. */
+  past: ClientView[];
+  /** Clients with no pay yet: on the list already, or suggested from the member's own current seats and won deals. */
+  needPay: Suggestion[];
+  /** "2 clients need pay": the ones on the list already. Null when all of them have it. */
+  needPayWords: string | null;
+  goal: GoalView;
+  /** The computer's four numbers (three until two prices are on file). */
+  tiles: { id: "committed" | "renewals" | "proposals" | "growth"; label: string; value: string; line: string | null }[];
+  /** What current clients pay a month that they could still drop by `month`: "Up for renewal by April". */
+  renewals: { month: string; cents: number; clients: string[] };
+  /** Proposals out: what they come to a month, and once. */
+  proposals: { count: number; cents: number; once: number; deals: DealView[] };
+  /** This year's change in what the same clients pay a month, up or down: "+$2,500". Null until two prices are on file. */
+  growth: { cents: number; words: string } | null;
+  /** "1 proposal isn't counted yet. Add a price.", and which. Null when every proposal has one. */
+  uncounted: { words: string; deals: { id: string; face: Face }[] } | null;
+  /** Each deal whose month passed unsigned, as its own card, the largest first: for "Go one by one", and for the deal by itself. */
+  late: MoveView[];
+  /** Deals that passed their month twice: out of Best case until "Still real". "1 deal left out". */
+  leftOut: { words: string; deals: DealView[] } | null;
+  /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients found. Check them." */
+  drafts: SowDraft[];
+  draftsWords: string | null;
+  /** Only with RN_MONEY_SOW=1: whether reading was agreed to, and how many are left this month. */
+  sow?: SowState;
+  /** What all of this was worked out from: moneyPage(source) makes the same page again. */
+  source: MoneySource;
+}
+
+export interface MonthView {
+  month: string;
+  /** "January", "Jan", 2027. */
+  name: string;
+  short: string;
+  year: number;
+  committed: number;
+  renewals: number;
+  pipeline: number;
+  best: number;
+  once: number;
+  onceMaybe: number;
+  goal: number | null;
+  /** Best case less the goal: -750000 is $7,500 short. Null with no goal. */
+  over: number | null;
+}
+
+export interface RowView {
+  /** The client's or the deal's id. */
+  id: string;
+  kind: "client" | "deal";
+  face: Face;
+  /** One for each month of page.months. */
+  cells: { committed: number; forecast: number; once: number }[];
+  /** Twelve months: Best case, the part of it committed, and projects. */
+  sum: number;
+  committed: number;
+  once: number;
+  /** Under the name in a month's list: when that month is committed ("Committed to Mar 31"), a forecast ("Can opt out until Jan 15", "Proposal out") or a project ("Project, not in the totals"). */
+  lines: { committed: string; forecast: string; once: string };
+  /** Under the name in the list by client: "$25,500 committed", "Nothing committed yet", "One-time project, signed". */
+  line: string;
+  /** Beside the squares, so a small client and a large one don't look alike: "$12,000 a month, Feb to Jul". */
+  words: string;
+  /** Marks on the row's own line of time: "Opt out by Mar 1", "Ends Feb 26", "Last day Feb 13". */
+  marks: { day: string; text: string }[];
+}
+
+export type MoveKind =
+  /** Month to month: "Norwood Dental can opt out of the next month until January 15." */
+  | "opt-out"
+  /** Four or more of them in one month, as one card: "24 clients can opt out in January." `clients` lists them. */
+  | "opt-outs"
+  /** A term that ends or renews: "Talk to Coppervale Health before March 1." */
+  | "renew"
+  /** "Turn the Pinecrest Labs project into a retainer." */
+  | "project"
+  /** Its end date passed: "Are you still working with Harrow Foods?" */
+  | "still"
+  /** "Larkfield Energy moved to March.", or several, those that moved twice too: "4 deals moved to March." */
+  | "moved"
+  /** It moved a second time, and is out of Best case: "Is the Larkfield Energy deal still real?" */
+  | "real"
+  /** A pause ends this month: "Is work back on at Juniper Field?" */
+  | "back";
+
+/**
+ * What a button does. The first four open a sheet or page; the rest are one POST or the deal's own.
+ *   plan          the renewal helper. `months` starts it on that many ("Ask for 6 months").
+ *   retainer      a retainer (or a new project, BookTerm.want) to offer after a project: the renewal helper with a price to type.
+ *   pickDay       a day picker, then { op: "later", move, day }.
+ *   clients       "See them": the card's own `clients`, one line each. A tap opens the client.
+ *   openDeal      the deal's own page in Pipeline (`deal`), or the deals one by one (page.late).
+ *   signed        "Did Larkfield Energy sign?" (wonTerms).
+ *   month         change the month work starts (Pipeline's own action).
+ *   followUp, lost, keep   Pipeline's own actions. `keep` with several `deals`: each one's month becomes this one ("Keep in March").
+ *   stillYes, stillNo, stillReal, backOn   { op: "still", yes }, { op: "stillReal", deal }, { op: "pause", from: null }.
+ */
+export type MoveAct = "plan" | "retainer" | "pickDay" | "clients" | "openDeal" | "signed" | "month" | "followUp" | "lost" | "keep" | "stillYes" | "stillNo" | "stillReal" | "backOn";
+
+export interface MoveView {
+  /** The same move keeps its id from day to day, for { op: "later" }. */
+  id: string;
+  kind: MoveKind;
+  /** One of the two is set; `deals` lists them when a card stands for several. */
+  client: string | null;
+  deal: string | null;
+  deals?: DealView[];
+  /** The clients of an "opt-outs" card, soonest first: "$1,900 a month" and "Until January 6". */
+  clients?: { id: string; face: Face; pays: string; day: string; until: string }[];
+  face: Face | null;
+  /** The color tab: "11 days left", "Project ends Feb 26", "Committed to March 31". `hot`: brown, for something due. */
+  label: string;
+  hot: boolean;
+  title: string;
+  line: string | null;
+  /** The day that matters; the cards run in this order. */
+  day: string;
+  /** The first is the main one. */
+  buttons: { label: string; act: MoveAct; months?: number }[];
+}
+
+export interface ClientView {
+  id: string;
+  face: Face;
+  from: ClientFrom;
+  /** False: no pay on file yet ("Add pay"). */
+  pay: boolean;
+  /** It is over: they left, or their project or contract ended. Such a client is in page.past. */
+  over: boolean;
+  /** What they pay a month now, or a project's whole price. */
+  cents: number;
+  /** "Retainer", "Monthly", "Project", "Hourly", or "Retainer and project". */
+  type: string;
+  /** "$8,500" and "a month"; "$15,000" and "one time". `pays`: both as one. Empty with no pay. */
+  amount: string;
+  per: string;
+  pays: string;
+  /** Under the name on Money: "Committed to Mar 31", "Project, ends Feb 26", "Last day Feb 13", "On pause to August". */
+  line: string;
+  /** Under the name on the client's own page: "$4,000 a month, month to month", "$8,500 a month, locked in to March 31". */
+  sub: string;
+  /** The client's own page: "$25,500 committed, $102,000 best case." */
+  title: string;
+  /** Twelve months. */
+  committed: number;
+  best: number;
+  once: number;
+  /** The rows of the client's own page, in order: { "Last day to opt out", "March 1" }. */
+  facts: { label: string; value: string }[];
+  /** For the computer's table: "March 31", "January 15" or "None". */
+  committedTo: { day: string; words: string } | null;
+  optOut: { day: string; words: string } | null;
+  /** What to do next, as the table's last column and the page's main button. Null: nothing now. */
+  next: { label: string; act: MoveAct; months?: number } | null;
+  /**
+   * The sheet "When is Norwood Dental's last day?": one or two days ready to tap, then "Pick a day", which takes any day at all.
+   * Two when a month became committed by itself: had they told the member in time, and telling them today.
+   */
+  lastDays: { day: string; words: string; why: string }[];
+  /** The day a new term would start, for "They renewed" and "New price". */
+  renewsFrom: { day: string; words: string };
+  /** Their last day, ahead or past: "February 13". Null: they are staying, or their work ended by its own terms. */
+  leaving: { day: string; words: string } | null;
+  paused: { from: string; to: string | null; words: string } | null;
+  terms: TermView[];
+}
+
+/** One agreement, as the check screen and the form print it. `value` is what goes back into the form. */
+export interface TermView {
+  id: string;
+  /** Taken over by a later agreement, or over: kept for "You started at $6,000". */
+  past: boolean;
+  /** "Pays you" and "$8,500 a month", "Locked in until" and "March 31, 2027", ... */
+  rows: { field: TermField; label: string; value: string }[];
+  value: TermInput & { kind: PayKind; amount: number };
+}
+
+/** A client without pay: tapped, it opens "How does Coppervale Health pay you?" with `term` filled in. */
+export interface Suggestion {
+  /** For `suggestion` in addClient; or the client's own id when `client`. */
+  id: string;
+  /** Already on the list, waiting for pay: send setTerm, not addClient. */
+  client: boolean;
+  from: "seat" | "won" | "list";
+  face: Face;
+  /** "Fractional CRO", "You won this in December", or null. */
+  line: string | null;
+  /** What Merlin has already: a won deal's terms, or the pay on their own seat. */
+  term: TermInput | null;
+  /** The pay came from their seat, where members can open it: the form marks it "Shared on Merlin". */
+  shared: boolean;
+}
+
+export interface DealView {
+  id: string;
+  face: Face;
+  /** A month's pay, or a project's when `once`. */
+  cents: number;
+  once: boolean;
+  amount: string;
+  /** The month it counts from now, and the last one (null: it runs on). */
+  start: string;
+  last: string | null;
+  /** Times its month passed unsigned. */
+  moved: number;
+  /** It moved a second time: out of Best case until "Still real". */
+  out: boolean;
+  saidYes: boolean;
+  /** The current client it is a new deal with, in place of what they pay now. */
+  client: string | null;
+  /** "$12,000 a month, Feb to Jul", "$12,000 a month from February". */
+  words: string;
+}
+
+export interface GoalView {
+  /** This month's goal, or the next to begin. Null: none set ("Set a goal"). */
+  cents: number | null;
+  /** "$20,000 a month". */
+  words: string | null;
+  steps: GoalStep[];
+  /** The months the goal is missed in the best case, from the first: "From August you are $7,500 short." Null: none. `card`: the same as a headline, "You are $7,500 short of your goal from August." */
+  gap: { month: string; by: number; upTo: boolean; words: string; card: string } | null;
+  /** What is committed this month, for "Committed today" and "To go" under the box. */
+  committed: number;
+  /** Round amounts to tap, and months to start in. */
+  ideas: { cents: number; words: string }[];
+  starts: { month: string; words: string }[];
+}
+
+/* ---------- drafts: an SOW that was read, or a client an app sent (made and checked by lib/moneySow/) ---------- */
+
+/** One line of the check card, ready to print. `page` is left out for a Word file with no page marks and for what Claude or ChatGPT sent. */
+export interface SowRow {
+  k: string;
+  /** "Pays you" and "$8,500 a month". */
+  label: string;
+  value: string;
+  page?: number;
+  /** The exact words it was read from. */
+  words?: string;
+}
+/** A button under a question. `set` is what it puts on the agreement. */
+export interface SowChoice {
+  label: string;
+  set: Partial<BookTerm> & { name?: string };
+  page?: number;
+  words?: string;
+}
+/** One question, asked one at a time, in order. `choices` may be empty; `type` is a field to fill in beside them. */
+export interface SowAsk {
+  k: string;
+  /** "What notice must Norwood Dental give to opt out?" */
+  q: string;
+  /** "Not in the SOW", "Two prices". */
+  tab: string;
+  choices: SowChoice[];
+  type?: "date" | "money" | "name" | "days" | "hours";
+  field?: string;
+  /** Asked only once question `k` is answered, and not with one of these buttons. */
+  when?: { k: string; not?: number[] };
+}
+/** An answer to each question, by its `k`: the button's place in `choices`, or what was typed. */
+export type SowAnswers = Record<string, { pick: number } | { value: string | number }>;
+export interface SowDraft {
+  id: string;
+  /** When it was read (ISO). It goes 14 days later. */
+  at: string;
+  from: "sow" | "app";
+  /** "Claude" or "ChatGPT", when one sent it. */
+  app?: string;
+  /** The file's own name, as the member has it. */
+  file?: string;
+  /** Null: the file does not say who the client is, and the first question asks. */
+  name: string | null;
+  site?: string;
+  /** Internal, both: left out of the page. `key`: the same file sent twice stays one draft. */
+  companyId?: string;
+  key?: string;
+  /** A client already in Money with this name: the agreement joins it (`term.replaces` says which it takes the place of). */
+  clientId?: string;
+  /** What was read and checked; whole once every question is answered. */
+  term: Partial<BookTerm>;
+  /** A one-time fee beside the retainer in the same file ("$14,500 in month 1, then $8,750 a month"). */
+  also?: Partial<BookTerm>;
+  /** The parts that count from the first day, while that day is itself a question ("12 months from signing"). finishDraft turns them into days. */
+  rel?: {
+    length?: { n: number; unit: "day" | "week" | "month" | "year" };
+    steps?: { month: number; cents: number }[];
+    earlyAfter?: { n: number; unit: "day" | "week" | "month" | "year" };
+    once?: number;
+  };
+  rows: SowRow[];
+  asks: SowAsk[];
+}
+/** A draft with every question answered (lib/moneySow/draft.ts finishDraft), or what is still missing in words. */
+export type SowDone = { ok: true; name: string; site?: string; companyId?: string; clientId?: string; term: BookTerm; also?: BookTerm } | { ok: false; say: string };
+/** What the upload screen needs to know before a file is picked. */
+export interface SowState {
+  /** The member agreed to have their SOWs read. */
+  agreed: boolean;
+  /** Files left to read this month, of how many, and the day the count starts again ("January 1"). */
+  left: number;
+  of: number;
+  resets: string;
+}

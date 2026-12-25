@@ -1038,6 +1038,12 @@ export interface State extends MessagingState {
   aiDrafts?: Record<string, string>;
   /** Proposals, rebuilt (RN_PROPOSALS3): each member's saved blocks and saved templates (lib/proposals/p3/server.ts). Private to the member. */
   p3lib?: Record<string, import("./proposals/p3/types").P3Library>;
+  /**
+   * Money (RN_MONEY, lib/moneyStore.ts): each member's clients, what each one pays and their goal, by member id. Theirs alone:
+   * never in another member's view, the shared table, an admin's panel, "See what members see", the export, an email, Slack or the
+   * connector, and never said in a log. The purge after an account closes deletes it.
+   */
+  money?: Record<string, import("./moneyTypes").MoneyBook>;
   /** Each member's Claude usage on Merlin's server, metered in micro-dollars, with their packs and notices (lib/proposals/aiUsage.ts), by member id. Numbers only. Theirs alone: never in another member's view or the export. */
   aiUsage?: Record<string, AiUsageRec>;
   /**
@@ -3913,6 +3919,7 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
 const QUIET: ReadonlySet<string> = new Set([
   "rev", "follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits", "seatAsk",
   "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
+  "money",
 ]);
 export const quietParts = (): string[] => [...QUIET].sort();
 /** Per commit: the members whose own entry of a quiet part it changed; null when it touched any other part. */
@@ -3941,7 +3948,7 @@ function sameVisitors(a: State, b: State): boolean {
   return true;
 }
 /** Quiet parts kept as one entry a member, under their id (State's types). Any other quiet part that changes counts as a change for everyone. */
-const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog"]);
+const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "money"]);
 /** The members whose own cards seen changed. */
 function cardsSeenBy(a: State, b: State): string[] {
   const x = a.grow?.changes ?? {};
@@ -4065,7 +4072,7 @@ export async function quietReads(): Promise<{ passes: string[]; tables: string[]
  */
 const FRESH_QUIET = new Set([
   "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays", "zones",
-  "pipeline", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
+  "pipeline", "money", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
@@ -6155,6 +6162,7 @@ function metricsCopy(s: State, ids: Set<string>): State {
     planOpens: omit(s.planOpens),
     network: omit(s.network),
     personDrafts: omit(s.personDrafts),
+    money: omit(s.money),
     seen: omit(s.seen)!,
     firstOpen: omit(s.firstOpen),
     visitDays: omit(s.visitDays),
@@ -7727,8 +7735,8 @@ const NOBODY_BLIND = new Set([
   "moves", "voice",
   // A member's Revenue Nomad link (lib/rnlink) is theirs alone: no record reads it.
   "rnlink",
-  // Each member's pipeline is theirs alone too, and so are their notes on companies.
-  "pipeline", "companyNotes", "personDrafts",
+  // Each member's pipeline is theirs alone too, and so are their notes on companies, and what their clients pay (lib/moneyStore.ts).
+  "pipeline", "companyNotes", "personDrafts", "money",
   // The bell's inbox, the alert log, the alerts' own switches and the watch pass (lib/inbox.ts): each member's alone.
   "inbox", "alertLog", "alertPrefs", "alertWatch",
   // Workflows (lib/workflows): each member's alone.
@@ -7836,7 +7844,7 @@ const signedInSet = (s: State) => {
   return ids;
 };
 /** A member's own files, contacts, routes and plans: no record and no pass over the whole table reads them. */
-const OWN_ONLY = new Set(["paths", "network", "routes", "routeStats", "pipeline", "workflows", "moves", "voice", "inbox", "personDrafts", "companyNotes", "pods"]);
+const OWN_ONLY = new Set(["paths", "network", "routes", "routeStats", "pipeline", "workflows", "moves", "voice", "inbox", "personDrafts", "companyNotes", "pods", "money"]);
 /**
  * Whether every record reads the same on committed state `b` as on `a`, both with `seed`: only parts no record reads
  * changed between them (a sign-in time, credits, unlocks, follows, a member's own pipeline: nobodyChanges found no
@@ -14907,8 +14915,9 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
   // The time zone a member's browser sent is read for their own day and never leaves.
   // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
+  // Money (lib/moneyStore.ts: who pays them, how much and until when) is theirs alone as well.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -15020,6 +15029,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del((s as State & { outbox?: Record<string, unknown> }).outbox);
   del(s.moves);
   del(s.pipeline);
+  // Money (lib/moneyStore.ts): their clients, what each pays, their goal and every draft read from a file.
+  del(s.money);
   // Your way in (lib/paths/plan.ts): every plan of theirs. State.routeStats stays: it counts outcomes by a step's shape only, no member in it.
   forgetRoutes(s.routes, id);
   del(s.voice);
@@ -15585,6 +15596,8 @@ export const tableInternals = {
     return pause ? viewGraphSliced(seed, s, pause) : viewGraph(seed, s);
   },
   graphSteps: viewGraphSteps,
+  // The company behind a public id: its own, or its seat's or person's. Null: none.
+  companyOf: (g: Graph, pub: string): string | null => companyIndex(g).get(pub) ?? null,
   pauseFor, signedIn, isSystem, valueOf, live, cellOf, identityHidden, tracksOf, pubId, inboxKey, firstName, ID_KEY,
   // What every table reads first on a served state (its graph, facts by record, members, fractionals...), worked out in steps and kept.
   prepare: (seed: Seed, s: State): Promise<void> | void => prepare(seed, s),
