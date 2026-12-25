@@ -23,7 +23,7 @@ import { useApp } from "../shell/pages";
 import { CoLink } from "../CoLink";
 import { useToast } from "../../ui/shared";
 import { useUi } from "../ui";
-import { loadPipeline, pipelineAct, usePipeline } from "../pipelineStore";
+import { loadPipeline, pipelineAct, tapDeal, usePipeline } from "../pipelineStore";
 import { openPlans } from "../Billing";
 import { openItem } from "../Activity";
 import { openContract } from "../contracts/open";
@@ -575,6 +575,12 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
     });
     setBusy(false);
   };
+  const yes = async () => {
+    if (busy || !f.entry) return;
+    setBusy(true);
+    await tapDay({ t: "followed", key: f.key, to: "replied" }, async () => (await tapDeal(toast, { type: "pipeline.move", id: f.entry!, stage: "replied" }, false, () => void loadDay())).ok);
+    setBusy(false);
+  };
   const go = async () => {
     switch (f.act) {
       case "note":
@@ -609,9 +615,15 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
       </button>
       <div className="dl-f-b">
         <span className={`dl-why ${f.tone}`}>{f.why}</span>
-        <button type="button" className="dl-link" data-follow-hide disabled={busy} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={() => void (f.hide === "later" ? later() : hide())}>
-          {f.hide === "later" ? "Not now" : "Hide"}
-        </button>
+        {f.yes ? (
+          <button type="button" className="dl-link" data-follow-yes disabled={busy} aria-label={`${f.yes}: ${f.title}`} onClick={() => void yes()}>
+            {f.yes}
+          </button>
+        ) : (
+          <button type="button" className="dl-link" data-follow-hide disabled={busy} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={() => void (f.hide === "later" ? later() : hide())}>
+            {f.hide === "later" ? "Not now" : "Hide"}
+          </button>
+        )}
         <button type="button" className="m-btn m-btn-secondary dl-f-go" data-follow-go disabled={busy} onClick={() => void go()}>
           {f.button}
         </button>

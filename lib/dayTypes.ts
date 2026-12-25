@@ -138,6 +138,8 @@ export interface DayFollow {
   co: DayCo | null;
   /** "case": the prospect's address and the case, for the member's own mail. */
   mail?: { email: string | null; caseTitle: string };
+  /** RN_PIPE2: the row asks "Did Acme reply to your note?", so its quiet button is the yes. "Not now" stays in the follow-up's own sheet. */
+  yes?: "They replied";
 }
 
 /** A fractional to connect with: one true reason, from what they already show other members. */

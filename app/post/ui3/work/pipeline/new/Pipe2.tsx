@@ -31,7 +31,7 @@ import { WorkMain } from "../../parts";
 import { BackKeeper, SidePage, Tabs, headline, whenSettled, type TabKey } from "./kit";
 import { HostCtx, nameOf, titleOf, type Host, type Pg, type Sh } from "./host";
 import { MoneyTab, type MoneyTabProps } from "./moneySlot";
-import { FirstDeal, TaskList } from "./Today";
+import { FirstDeal, TaskList, notesHead, useNotesReady } from "./Today";
 import { Closed, FindBox, Found, PhoneBoard, WideBoard, type BoardTab } from "./Board";
 import { DealPage } from "./Deal";
 import { CallPage, HoldPage, IntrosPage, LosePage, MeetPage, PersonPage, PickPage, RemindPage } from "./Ask";
@@ -353,7 +353,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
       {intros === 1 ? "See your 1 intro" : `See your ${intros} intros`}
     </button>
   );
-  const head = none ? "Add your first deal." : todayHead(cards.length);
+  const ready = useNotesReady(!none && !cards.length);
+  const head = none ? "Add your first deal." : !cards.length && ready ? notesHead(ready) : todayHead(cards.length);
 
   return (
     <HostCtx.Provider value={host}>

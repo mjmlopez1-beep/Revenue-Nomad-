@@ -455,7 +455,7 @@ function cardRow(c: TodayCard, rows: readonly DayFollow[], today: string): DayFo
     default: {
       // A step with a day of its own: "Not now" moves it. An intro ask made on Merlin opens its conversation.
       const chat = c.step === "nudge" ? rows.find((f) => f.entry === r.id && f.act === "chat") : undefined;
-      return { ...base, key: `deal:${r.id}`, hide: "later", kind: c.step === "nudge" ? "intro" : c.rank === 3 ? "late" : "due", late: c.rank === 3 ? c.order : 0, ...note, ...(chat ? { act: "chat" as const, ref: chat.ref } : {}) };
+      return { ...base, key: `deal:${r.id}`, hide: "later", kind: c.step === "nudge" ? "intro" : c.rank === 3 ? "late" : "due", late: c.rank === 3 ? c.order : 0, ...note, ...(c.step === "ask" ? { yes: "They replied" as const } : {}), ...(chat ? { act: "chat" as const, ref: chat.ref } : {}) };
     }
   }
 }

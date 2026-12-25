@@ -97,15 +97,18 @@ export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCar
 /** Nothing due on a deal while "Your first reply" on Home has notes to send (RN_FIRST_REPLY): the way there, so Today is no dead end. */
 function NotesReady() {
   const { c } = useHost();
-  const n = useDay(true).day?.reply?.picks.length ?? 0;
+  const n = useNotesReady(true);
   if (!n) return null;
   return (
-    <section className="pn-card pn-firstcard">
-      <h2>{n === 1 ? "One note is ready to send." : `${n} notes are ready to send.`}</h2>
+    <div style={{ maxWidth: 420 }}>
       <Taps items={[{ t: n === 1 ? "See the note" : "See the notes", go: () => c.openPage("today") }]} />
-    </section>
+    </div>
   );
 }
+/** `on`: only a page with nothing due reads Home's day for it. */
+export const useNotesReady = (on: boolean): number => useDay(on).day?.reply?.picks.length ?? 0;
+/** The page's headline while nothing is due on a deal and first notes wait. */
+export const notesHead = (n: number) => (n === 1 ? "One note is ready to send." : `${n} notes are ready to send.`);
 
 /** No deals yet: the first one, two ways to add it. */
 export function FirstDeal() {

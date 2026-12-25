@@ -368,6 +368,7 @@ process.env.RN_MONEY = "1";
     if (JSON.stringify(left) !== JSON.stringify(rows.map((r) => r.key).filter((k) => k !== f.key)) || JSON.stringify(back) !== JSON.stringify(rows.map((r) => r.key))) bad++, console.log("  ", f.key, f.hide, left, back);
   }
   eq("each row goes with its own button, alone, and Undo brings it back in its place", bad, 0);
+  eq("a row that asks whether they replied has its yes, and no other row has it", rows.filter((f) => f.yes).map((f) => [f.entry, f.title.startsWith("Did ")]), rows.filter((f) => f.title.startsWith("Did ")).map((f) => [f.entry, true]));
   await start();
   await performPipeline(TOK.VERA, { type: "pipeline.snooze", id: "d_ask" } as never);
   check("...and \"Not now\" on Home is \"Not now\" in Pipeline", !(await today()).some((c) => c.rec?.id === "d_ask"));

@@ -155,7 +155,7 @@ export const UNDO_MS = 9000;
  * A tap on the new Pipeline (RN_PIPE2): sent with the member's own day, said in the server's words, with Undo for every deal
  * that one tap changed. `quiet`: a page that says a refusal itself, where the member is looking.
  */
-export async function tapDeal(toast: Toast, action: Action | PipelineDealAction, quiet = false): Promise<{ ok: boolean; message: string }> {
+export async function tapDeal(toast: Toast, action: Action | PipelineDealAction, quiet = false, undone?: () => void): Promise<{ ok: boolean; message: string }> {
   const was = new Map((view?.entries ?? []).map((e) => [e.id, e.undoAt]));
   const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { ...action, today: localDay() } as never });
   if (r.error) {
@@ -167,7 +167,7 @@ export async function tapDeal(toast: Toast, action: Action | PipelineDealAction,
   const fresh = (r.pipeline?.entries ?? []).filter((e) => e.undoAt && e.undoAt !== was.get(e.id));
   const at = fresh.map((e) => e.undoAt!).sort().pop();
   const ids = fresh.filter((e) => e.undoAt === at).map((e) => e.id);
-  toast(r.message || "Saved.", false, { ms: UNDO_MS, ...(ids.length ? { action: { label: "Undo", onClick: () => undoTap(toast, ids, at) } } : {}) });
+  toast(r.message || "Saved.", false, { ms: UNDO_MS, ...(ids.length ? { action: { label: "Undo", onClick: () => undoTap(toast, ids, at, undone) } } : {}) });
   return { ok: true, message: r.message ?? "" };
 }
 
