@@ -223,7 +223,11 @@ async function walk(br: any, BASE: string, w: number) {
       for (const b of [...up.querySelectorAll<HTMLElement>("button, a[href], input, select, textarea")].filter(seen)) {
         const name = (b.getAttribute("aria-label") ?? b.innerText ?? "").trim() || (b as HTMLInputElement).labels?.[0]?.innerText || "";
         if (!name) out.push(`a ${b.tagName} with no name (${b.className})`);
-        const r = b.getBoundingClientRect();
+        const box = b.getBoundingClientRect();
+        // Where a tap lands: the button, and the room around it that is its own.
+        const more = getComputedStyle(b, "::after");
+        const room = more.content !== "none" && more.position === "absolute" && more.pointerEvents !== "none" ? -Math.min(0, parseFloat(more.top) || 0) - Math.min(0, parseFloat(more.bottom) || 0) : 0;
+        const r = { width: box.width, height: box.height + room };
         if (phone && !b.closest("nav[aria-label='Main']") && (r.width < 43.5 || r.height < 43.5)) out.push(`"${name.slice(0, 40)}" is ${Math.round(r.width)}x${Math.round(r.height)}`);
         if (b.tagName === "BUTTON" && b.scrollWidth > b.clientWidth + 1) out.push(`"${name.slice(0, 40)}" is cut at its side`);
       }
@@ -426,7 +430,12 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("late first, then the next ones, each with its one line"), same(await words(p, `${where} .pn-deal`), ["Dunmere Freight No note, 14 days", "Birchwell Software No note, 5 days", "Alderbrook Labs Added yesterday"]), await words(p, `${where} .pn-deal`));
       check(T("...and only the late one is gold"), (await p.locator(`${where} .pn-deal.is-hot`).count()) === 1);
       check(T("the board ends with its deals: no Google line, no Add from a list"), !/Google|Add from a list/.test(await p.evaluate(() => document.querySelector<HTMLElement>(".pn")!.innerText)));
-      const dress = await p.evaluate((s: string) => [...document.querySelectorAll<HTMLElement>(`${s} .m-logo`)].map((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, e.innerText.trim().length]; }), where);
+      const dress = await p.evaluate((s: string) => [...document.querySelectorAll<HTMLElement>(`${s} .m-logo:not(.locked)`)].map((e) => {
+        // The letter is the tile's own words, or drawn over a logo that never came.
+        const own = e.querySelector<HTMLElement>("span.logo");
+        const c = own ? getComputedStyle(own) : getComputedStyle(e, "::before");
+        return [c.color, getComputedStyle(e).backgroundColor, (own?.innerText ?? c.content.replace(/"/g, "")).trim().length];
+      }), where);
       check(T("a company with no logo is one white letter on a full color"), dress.length > 2 && dress.every((x: any) => x[0] === "rgb(255, 255, 255)" && x[1] !== "rgb(255, 255, 255)" && x[2] === 1), dress);
       await tidy(p, "The board");
       if (ph) await shot(p, "8-phone-board");

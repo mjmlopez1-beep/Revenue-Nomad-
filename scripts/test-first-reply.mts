@@ -855,7 +855,7 @@ async function server() {
     const told = P.planTap(log, d, { do: "made", seen: P.planSeen(d, log.intros[0]) }, Date.now()) && !!d.markUndo?.intro?.includes("Ann Lee");
     P.forgetGoogle(log, { gmail: true, calendar: true, google: true, names: new Set(["bea moss"]), emails: new Set() });
     check("Google disconnected: nobody from Google is left in a note kept", log.opened!.every((o) => !o.to.name && !o.to.google), log.opened);
-    check("nor in what a deal keeps for Undo, and the answer given stands", told && !/Ann Lee|Bea Moss/.test(JSON.stringify(log)) && log.intros[0].status === "made" && P.undoMark(log, d, Date.now()) === null, [told, log]);
+    check("nor in what a deal keeps for Undo, and the answer given stands", told && !/Ann Lee|Bea Moss/.test(JSON.stringify(log)) && log.intros[0].status === "made" && !P.undoTap(d, Date.now()) && P.undoMark(log, d, Date.now()) === null, [told, log]);
     const s = structuredClone(await T.loadState());
     purgeMember(s, await T.loadSeed(), ID.SENT, new Date().toISOString());
     check("an account closed: its notes and its answers are gone", !s.pipeline?.[ID.SENT] && JSON.stringify((await logOf("SENT")).opened).includes("Priya"));
