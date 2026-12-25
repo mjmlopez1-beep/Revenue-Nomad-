@@ -152,6 +152,8 @@ function apart(f: FileText, glued: string): { name: string; at: number } | null 
   return m && /^[\p{Lu}\d]/u.test(m[0]) && /\s/.test(m[0]) ? { name: written(f.text, m[0].replace(/\s+/g, " ")), at: m.index } : null;
 }
 
+/** A label that follows a name on the same line. */
+const NEXT_LABEL = /\s+(?:(?:(?:start|end|effective|signing|agreement|contract|sow) )?dates?|(?:start|end)(?:s|ing)?|dated|term|length|duration|fees?|price|rate|budget|retainer|notice|role|position|project(?: name| title)?|title|scope|services?|engagement|agreement|sow|re|subject|reference|address|e-?mail|phone|tel|website|contact(?: name| person)?|attn|attention|signer|signatory|signed(?: by)?|sponsor|owner|lead|(?:prepared |submitted |written )?(?:by|for|from|to)|version|location|client|customer|consultant|contractor|provider|advis[eo]r|vendor|supplier|freelancer|firm|name)$/i;
 const CLIENT_LABEL = /^(?:\W|\d)*(?:(?:the )?(?:client|customer|company|organization)(?: name| company)?|(?:prepared|created|written|designed|presented|proposed|submitted|proposal|sow|statement of work|services|agreement) (?:for|to)|for|to|sold to|bill(?:ed)? to)\s*:?\s*$/i;
 const INLINE = new RegExp(
   `\\b(?:(?:client|customer)(?: name| company)?\\s*:|(?:prepared|created|written|designed|presented|proposed|submitted)\\s+(?:for|to)\\s*:?|(?:proposal|statement of work|sow|agreement|retainer|services|plan)\\s+(?:for|to|with)\\s*:?|agreed (?:for|by)|accepted (?:for|by)|(?<=\\p{L}, )for|signed (?:for|on behalf of)|on behalf of|(?<=(?:^|\\n)\\s*)for\\s*:?)\\s+(?:the\\s+)?(?=${CAP})`,
@@ -229,6 +231,22 @@ export function clientIn(f: FileText, own: Own): Client {
   const put = (list: FoundName[], raw: string, at: number) => {
     let got = firmOf(raw);
     if (!got) return;
+    // "Client: Norwood Dental Start date: October 1", all on one line: what stands before the second colon is a label, not more of the name.
+    // "Agreed for Norwood Dental: ____" is not one of those: no label stands before the name.
+    const next = /: ?(?:the )?$/i.test(f.text.slice(Math.max(0, at + got.from - 6), at + got.from)) ? f.text.slice(at + got.from + got.name.length, at + got.from + got.name.length + 40).match(/^((?: [\p{L}-]+){0,2}) ?:/u) : null;
+    if (next) {
+      const long = got.name + next[1];
+      const label = long.match(NEXT_LABEL)?.[0];
+      if (label && long.length - label.length < got.name.length) got = { ...got, name: long.slice(0, long.length - label.length) };
+      else if (!label && !next[1]) {
+        const less = got.name.replace(/\s+\S+$/, "");
+        if (less !== got.name && !nobody(less)) (unsure = true), maybe.push({ name: less, at: at + got.from, end: at + got.from + less.length });
+        return;
+      }
+    }
+    // "Birchwell Software", with "Vera Tran" right under it: the member is no part of the client's name.
+    const us = [...own.people, ...own.firms].map((x) => x.trim()).find((x) => /\s/.test(x) && got!.name.toLowerCase().endsWith(` ${x.toLowerCase()}`));
+    if (us && !/\s(?:and|&|x|for|from|at|with|by)$/i.test(got.name.slice(0, -us.length - 1))) got = { ...got, name: got.name.slice(0, -us.length - 1) };
     const after = at + got.from + got.name.length;
     const alias = f.text.slice(after, after + 170).match(DBA);
     if (alias) got = { name: saidName(oneSentence(alias[1])), from: after + alias[0].length - alias[1].length - at };

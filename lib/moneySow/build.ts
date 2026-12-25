@@ -11,7 +11,7 @@ import { clientIn, guessed, isPerson, ofOthers, written, type Own } from "./name
 import { LISTED, pricesIn, raiseIn, sharesIn, type Per, type Price } from "./pay";
 import { nearName, saidName } from "./same";
 import { settle, uniq, type Cand, type Said, type Settled, type Why } from "./settle";
-import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noMinimum, noticesIn, signingIn, type After, type Days, type FoundDay, type FoundNotice } from "./term";
+import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noExit, noMinimum, noticesIn, signingIn, type After, type Days, type FoundDay, type FoundNotice } from "./term";
 import { blockAt, cite, sentence, sentenceAt, type Cite, type FileText } from "./text";
 import { amountsIn, dayOf, daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
 import { CHOICE, FIELD, LINE, payWords, Q, TAB } from "./words";
@@ -286,7 +286,6 @@ const AN_SOW = /\b(?:statement of work|agreement between|scope of (?:work|servic
 const CONTRACT = /\b(?:statement of work|sow|agreement|proposal|engagement|retainer|consulting|contractor|consultant|fractional|services|scope)\b/i;
 /** Something about hours paid for whether they are used or not. Where a file has none of it, nothing is asked and nothing is counted on. */
 const LEAST = /\b(?:minimum|at least|no (?:fewer|less) than|not less than|guarantee\w*|floor|whether or not|used? or not|unused|reserv\w+|holds?|commit\w*|blocks?|retain\w*)\b[^.;\n]{0,60}\bhours?\b|\bhours?\b[^.;\n]{0,60}\b(?:minimum|at least|guarantee\w*|whether or not|used? or not|unused|reserv\w+|commit\w*)\b/i;
-const EXIT_LESS = /\b(?:may not (?:be )?(?:terminate|end|cancel)\w*\b[^.;\n]{0,40}\b(?:before|early|during|prior|until|except|within)|non-?cancell?able|no early (?:exit|termination)|cannot be (?:terminated|cancell?ed|ended) (?:before|early))\b/i;
 
 export function build(x: BuildIn): Built {
   const { f, today } = x;
@@ -545,13 +544,17 @@ export function build(x: BuildIn): Built {
       const total = length.sure ? monthsOf(length.sure.v as Span) : null;
       const held = way?.after ? monthsOf(way.after) : null;
       const whole = held !== null && ((total !== null && held >= total) || (first !== null && until !== null && shift(two ? two.main.start.day : first, way!.after!) > until));
-      if (way && (way.after || way.anytime) && !way.later && !whole) early(way.days, way);
-      else if (way && !way.later && !whole && !phase && !renews && !/\b(?:initial|first|minimum) (?:term|period|commitment)\b/i.test(f.text)) early(way.days, way);
-      else if (!outs.length && free?.strong) early(0, free);
-      // "30 days' notice after the first 6 months", of a term of six: nobody leaves before it is over.
-      else if ((!EXIT_LESS.test(f.text) || outs.length) && !over && !whole) {
+      const never = noExit(f, { until, months: total, client: name });
+      const no = never && !elsewhere(never.at) ? never : null;
+      // Nobody leaves before it is over, and no way out says otherwise: a no, with the page it is on.
+      if (no && (!outs.length || way?.later)) seen("early", no);
+      else if (whole) seen("early", way!);
+      else if (!no && way && (way.after || way.anytime) && !way.later && !whole) early(way.days, way);
+      else if (!no && way && !way.later && !whole && !phase && !renews && !/\b(?:initial|first|minimum) (?:term|period|commitment)\b/i.test(f.text)) early(way.days, way);
+      else if (!no && !outs.length && free?.strong) early(0, free);
+      else if (!over) {
         const offers = out.offers.length ? out.offers.slice(0, 2).map((o) => o.v) : [30, 60];
-        asks.push({ k: "early", q: Q.early(N, until, today), tab: outs.length || free ? TAB.check : TAB.none, choices: [choice(CHOICE.no, {}), ...offers.map((n) => choice(CHOICE.yesNotice(n), { early: n, ...(end.sure ? {} : { notice: n }) }, outs.find((o) => o.days === n))), choice(CHOICE.notSure, { unsure: ["early"] })], ...whenLocked });
+        asks.push({ k: "early", q: Q.early(N, until, today), tab: no ? TAB.two : outs.length || free ? TAB.check : TAB.none, choices: [choice(CHOICE.no, {}, no ?? undefined), ...offers.map((n) => choice(CHOICE.yesNotice(n), { early: n, ...(end.sure ? {} : { notice: n }) }, outs.find((o) => o.days === n))), choice(CHOICE.notSure, { unsure: ["early"] })], ...whenLocked });
       }
     }
     if (end.sure) (term.notice = end.sure.v), seen("notice", end.sure);
@@ -591,17 +594,14 @@ export function build(x: BuildIn): Built {
     ({ term: whole, also: one } = placed(term, also, rel, first));
     if (until && !whole.until) whole.until = until;
   } else if (until) whole.until = until;
-  const card = rowsOf({ term: whole, also: one, first, rel: keep }, today).map((r): SowRow => {
+  // A button with the file's own words behind it, or a name only the file's name gives: that is there to check, not "Not in the SOW".
+  for (const a of asks) if (a.tab === TAB.none && (a.guess || a.choices.some((c) => c.words))) a.tab = TAB.check;
+  const card = rowsOf({ term: whole, also: one, first, rel: keep, monthly: locked === "monthly", open: asks.map((a) => a.k), read: true }, today).map((r): SowRow => {
     const said = rows.find((y) => y.k === r.k);
     const c = cites.get(r.k);
     const month = r.k === "start" && monthOnly.some((d) => d.day === first) && start.sure && blockAt(f, start.sure.at) ? monthYear(first!) : null;
     return { ...r, ...(said ? { value: said.value } : {}), ...(month ? { value: month } : {}), ...(c?.page ? { page: c.page } : {}), ...(c?.words ? { words: c.words } : {}) };
   });
-  if (locked === "monthly") {
-    const c = cites.get("until");
-    const at = card.findIndex((r) => ["then", "early", "notice", "signed"].includes(r.k));
-    card.splice(at < 0 ? card.length : at, 0, { k: "until", label: FORM.until, value: LINE.monthly, ...(c ?? {}) });
-  }
   return { ok: true, draft: { name, term: whole, ...(one ? { also: one } : {}), ...(keep ? { rel: keep } : {}), rows: card, asks } };
 }
 
