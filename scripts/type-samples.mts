@@ -64,6 +64,19 @@ export function samples(checker: ts.TypeChecker, type: ts.Type, w: Walk, at: str
   w.bad.push(`${at}: ${checker.typeToString(type)}`);
   return [];
 }
+/** The type written out whole, fields and unions in one order: two versions of a type print the same only when they hold the same. */
+export function shapePrint(checker: ts.TypeChecker, type: ts.Type, depth = 0): string {
+  if (depth > 14) throw new Error("too deep");
+  const go = (t: ts.Type) => shapePrint(checker, t, depth + 1);
+  if (type.isUnion()) return `(${type.types.map(go).sort().join("|")})`;
+  if (!(type.isIntersection() || type.flags & ts.TypeFlags.Object)) return checker.typeToString(type);
+  const args = () => checker.getTypeArguments(type as ts.TypeReference).map(go).join(",");
+  if (checker.isArrayType(type) || checker.isTupleType(type)) return `[${args()}]`;
+  const name = type.symbol?.name ?? "";
+  if (["Map", "ReadonlyMap", "Set", "ReadonlySet", "Date"].includes(name)) return `${name.replace("Readonly", "")}<${args()}>`;
+  const fields = checker.getPropertiesOfType(type).map((p) => `${p.name}${p.flags & ts.SymbolFlags.Optional ? "?" : ""}:${go(checker.getTypeOfSymbol(p))}`).sort();
+  return `{${[...fields, ...checker.getIndexInfosOfType(type).map((i) => `[${checker.typeToString(i.keyType)}]:${go(i.type)}`)].join(";")}}`;
+}
 const options: ts.CompilerOptions = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true, skipLibCheck: true, noEmit: true, baseUrl: ROOT, paths: { "@/*": ["./*"] }, jsx: ts.JsxEmit.Preserve, types: [], resolveJsonModule: true, allowJs: false, esModuleInterop: true };
 export function typeIn(file: string, name: string): { checker: ts.TypeChecker; type: ts.Type } {
   const program = ts.createProgram([file], options);

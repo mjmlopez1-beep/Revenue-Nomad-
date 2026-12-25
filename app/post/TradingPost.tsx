@@ -1231,9 +1231,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** Ask first when the spend calls for it (the session's first, or 2 credits or more): false when the member says Not now. */
   const confirmSpend = async (cost: number, what: string) => !needsSpendConfirm(cost) || me.credits < cost || (await askSpend({ cost, what, credits: me.credits }));
   /** After a spend: its toast says what it opened, with Undo for 10 seconds (the server's undoUnlock). */
-  const spent = (message: string, at: string) => {
+  const spent = (message: string, r: { undo?: string; undoId?: string }) => {
     markSpent();
-    showUndo(message, () => act({ type: "undoUnlock", at }));
+    showUndo(message, () => act({ type: "undoUnlock", at: r.undo ?? "", undoId: r.undoId }));
   };
   /** The unlock opens a company: at the trial's daily cap the server refuses it, so nothing is asked or quoted (price.ts). */
   const opensCompany = (t: FactRef) => t.field === "identity" || buysCompany(ownerOf.get(t.id), t);
@@ -1264,7 +1264,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
     if (opts?.quiet || freeEmail) {
       /* the caller shows it: a free email takes its place on the note's To line, which a message would cover */
-    } else if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r.undo);
+    } else if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r);
     else if (t.field === "identity" || (/^Unlocked/.test(r.message) && !plain)) toast(r.message, false, first);
     else if (firstUnlock) toast("Unlocked, and it stays unlocked for you. Add a fact you know and you earn the credit back.", false, first);
     cellFlags.set((f) => (f.pulse === k ? { pulse: null } : {}));
@@ -1281,7 +1281,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     flagOn("busy", keys);
     const r = await holdSpend(act({ type: "unlockMany", contactPrice: CONTACT_PRICE, items: items.map(({ entity, id, field }) => ({ entity, id, field })) }, { quiet: true }));
     flagOff("busy", keys);
-    if (r.ok && r.undo) spent(r.message, r.undo);
+    if (r.ok && r.undo) spent(r.message, r);
     else if (r.ok && r.message) toast(r.message);
     if (r.ok) {
       flagOn("flash", keys);

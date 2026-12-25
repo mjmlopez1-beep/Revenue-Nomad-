@@ -24,7 +24,8 @@ import { EMPTY_ORDER, fitOrder, practiceFit } from "../idealClient";
 import { freshIso, isGoodFit, isWarm, openRole } from "@/app/post/ui3/model";
 import type { QF, TabK, TargetsAsk, TargetsCounts } from "@/app/post/ui3/targetsModel";
 import type { WarmRow } from "../paths/types";
-import { rankOf } from "./names";
+import { rankSteps } from "./names";
+import { each, runSync, sortSteps, STEP_EVERY, type Steps } from "../stepping";
 
 /** A company's marks for one member. */
 const GOOD = 1;
@@ -126,7 +127,9 @@ function roleOf(i: CoInfo, fn: string | null, hour: number): Role {
 }
 
 /* ---------- a member's marks and lists ---------- */
-const sorted = (xs: number[], by: (a: number, b: number) => number): Uint32Array => Uint32Array.from(xs.sort((a, b) => by(a, b) || a - b));
+function* sorted(xs: number[], by: (a: number, b: number) => number): Steps<Uint32Array> {
+  return Uint32Array.from(yield* sortSteps(xs, (a, b) => by(a, b) || a - b));
+}
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a === b || (a.length === b.length && a.every((x, i) => x === b[i]));
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a === b || (a.size === b.size && [...a].every((x) => b.has(x)));
@@ -134,7 +137,9 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>) => a === b || (
 const FEW = 400;
 
 /** The member's lists on this view of theirs. `was`: the ones before, whose unchanged companies are not asked again. */
-export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInput, was: MemberList | null, nowMs = Date.now()): MemberList {
+export const memberList = (companies: readonly CompanyRec[], me: Me, x: ListInput, was: MemberList | null, nowMs = Date.now()): MemberList => runSync(memberListSteps(companies, me, x, was, nowMs));
+/** memberList in steps (lib/stepping.ts): the server gives its thread back between them. */
+export function* memberListSteps(companies: readonly CompanyRec[], me: Me, x: ListInput, was: MemberList | null, nowMs = Date.now()): Steps<MemberList> {
   const n = companies.length;
   const key = practiceKey(me);
   const hour = Math.floor(nowMs / 3_600_000);
@@ -201,8 +206,10 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
     }
   }
 
+  yield;
   const order = new Int32Array(n);
   const marks = new Uint16Array(n);
+  yield* each(companies, (c) => void isYours(deriveAll([c])[0]));
   const infos = deriveAll(companies as CompanyRec[]);
   /** Where each record was before, worked out only when some moved. */
   let at: Map<CompanyRec, number> | null = null;
@@ -221,6 +228,7 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
   /** Every company where it was, with the marks, the order, the name and the ways in it had: the lists are the ones before. */
   let unmoved = !!same && same.companies.length === n && same.x.counts === x.counts;
   for (let k = 0; k < n; k++) {
+    if ((k & STEP_EVERY) === STEP_EVERY) yield;
     const c = companies[k];
     const j = before(k);
     let m: number;
@@ -244,7 +252,9 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
     if (unmoved && (m !== same!.marks[k] || order[k] !== same!.order[k] || (c !== same!.companies[k] && c.name !== same!.companies[k].name))) unmoved = false;
   }
   if (unmoved) return { key, hour, companies, order, marks, x, warmBy, hiddenN, saved, hidden, own, lists: same!.lists };
-  const rank = rankOf(companies);
+  yield;
+  const rank = yield* rankSteps(companies);
+  yield;
   const all: number[] = [];
   const opps: number[] = [];
   const mine: number[] = [];
@@ -256,12 +266,13 @@ export function memberList(companies: readonly CompanyRec[], me: Me, x: ListInpu
     if (isSaved(m)) mine.push(k);
     if (m & FOLLOWED) watching.push(k);
   }
+  yield;
   const ways = (k: number) => (marks[k] & WAYS ? x.counts![companies[k].id].n : 0);
   return {
     key, hour, companies, order, marks, x, warmBy, hiddenN, saved, hidden, own,
     lists: {
-      all: sorted(all, (a, b) => order[b] - order[a] || (marks[b] & ROLE) - (marks[a] & ROLE) || rank[a] - rank[b]),
-      opps: sorted(opps, (a, b) => order[b] - order[a] || (marks[b] & HIRE) - (marks[a] & HIRE) || ways(b) - ways(a) || rank[a] - rank[b]),
+      all: yield* sorted(all, (a, b) => order[b] - order[a] || (marks[b] & ROLE) - (marks[a] & ROLE) || rank[a] - rank[b]),
+      opps: yield* sorted(opps, (a, b) => order[b] - order[a] || (marks[b] & HIRE) - (marks[a] & HIRE) || ways(b) - ways(a) || rank[a] - rank[b]),
       saved: Uint32Array.from(mine),
       watching: Uint32Array.from(watching),
     },
@@ -304,6 +315,25 @@ function lateOf(l: MemberList, fn: string | null, nowMs: number): Uint8Array {
   const infos = deriveAll(l.companies as CompanyRec[]);
   l.lateAt = nowMs;
   return (l.late = Uint8Array.from(l.companies, (c, k) => lateBits(c, infos[k], l.marks[k], fn, l.hour, nowMs)));
+}
+/** What an ask of this list reads of every record and nobody asked for yet, in steps: listAsk then only counts. */
+export function* askSteps(l: MemberList, me: Me, a: TargetsAsk, nowMs = Date.now()): Steps<void> {
+  if (!l.late) {
+    const late = new Uint8Array(l.companies.length);
+    for (let k = 0; k < late.length; k++) {
+      if ((k & STEP_EVERY) === STEP_EVERY) yield;
+      late[k] = lateBits(l.companies[k], deriveAll([l.companies[k]])[0], l.marks[k], me.function ?? null, l.hour, nowMs);
+    }
+    if (!l.late) {
+      l.lateAt = nowMs;
+      l.late = late;
+    }
+  }
+  if (a.q && !l.words) {
+    const words: string[] = [];
+    yield* each(l.companies, (c) => void words.push(wordsOf(deriveAll([c])[0])));
+    l.words ??= words;
+  }
 }
 /** targetsModel.ts QF_TESTS, on the marks. */
 function passes(m: number, late: number, qf: QF): boolean {
@@ -371,13 +401,14 @@ export function listAsk(l: MemberList, me: Me, a: TargetsAsk, nowMs = Date.now()
 
 /**
  * About what a member's ways in and lists hold that nothing else does, in bytes: the arrays to the byte, the rest at what it
- * measured. The most of it is the member's own copies of records (what they opened, follow or added), 36 bytes a company of the
- * table (25 production-shaped members at 24,000 companies: 0.76 MB of the 1 MB each).
+ * measured. `alone`: the bytes of the records built for this member alone (lib/table.ts recordsAlone: what they opened, follow or
+ * added), nearly all of it: about 9 KB each. At 36 bytes a company of the table, whatever was theirs, a member with 80 of them
+ * counted for a third of what their lists held, and one with 490 for a tenth (Dec 25, 2026).
  */
 export const waysBytes = (x: Pick<ListInput, "counts" | "warm" | "lockedAt">): number =>
   500 + (x.counts ? Object.keys(x.counts).length * 110 : 0) + (x.warm?.length ?? 0) * 900 + (x.lockedAt?.length ?? 0) * 16;
-export const listBytes = (l: MemberList): number =>
-  2_000 + l.companies.length * 36 + l.order.byteLength + l.marks.byteLength + (l.words?.length ?? 0) * 8 + l.warmBy.size * 48 + (l.x.inPipe.size + l.x.open.size) * 40 +
+export const listBytes = (l: MemberList, alone: number): number =>
+  2_000 + alone + l.companies.length * 8 + l.order.byteLength + l.marks.byteLength + (l.words?.length ?? 0) * 8 + l.warmBy.size * 48 + (l.x.inPipe.size + l.x.open.size) * 40 +
   Object.values(l.lists).reduce((n, a) => n + a.byteLength, 0);
 
 /** One row beside its company (lib/targetsPage.ts TargetsRowWire). */

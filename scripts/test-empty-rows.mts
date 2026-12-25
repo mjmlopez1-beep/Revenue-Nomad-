@@ -20,7 +20,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import Module, { register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { oneDay } from "./oneDay.mjs";
 
+await oneDay(2); // one free company a day, 40 on the trial
 (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
   m.exports = {};
 };
