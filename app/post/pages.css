@@ -662,6 +662,16 @@
   flex-direction: column;
   align-items: stretch;
 }
+/* Its button keeps its words whole: on the narrowest phone it goes under the text. */
+.tp-card.tp-set.tp-close:not([data-asking]) {
+  flex-wrap: wrap;
+}
+.tp-close:not([data-asking]) > .tp-set-t {
+  flex: 1 1 130px;
+}
+.tp-close > .btn {
+  flex: none;
+}
 .tp-close .tp-set-ask {
   display: grid;
   gap: 8px;
