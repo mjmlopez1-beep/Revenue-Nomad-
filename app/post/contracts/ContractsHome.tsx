@@ -28,6 +28,7 @@ import { IconCheck, IconChevron, IconX, useToast } from "../../ui/shared";
 import { PdfPages } from "../../ui/PdfPages";
 import { openPlans } from "../Billing";
 import { dapi, uploadPdf } from "../DocBuilder";
+import { MISSED_WORDS } from "../onDemand";
 import { CloseBuildPrompt } from "../Proposals";
 import { ProposalStatus } from "../ProposalParts";
 import { dayOf } from "../../sign/doc";
@@ -78,11 +79,15 @@ export async function readUpload(f: File, smart: boolean, onUploaded?: (d: Docum
   return { doc: res.document, reading: res.reading };
 }
 
-/** A starter contract (lib/documents/samples.ts STARTERS): made up, read like any other. */
-export async function starterFile(layout: "two-column" | "nda", member: string): Promise<File> {
-  const { makeSamplePdf, SAMPLE_NAME } = await import("@/lib/documents/samples");
-  const bytes = await makeSamplePdf(layout, { member });
-  return new File([bytes as BlobPart], SAMPLE_NAME[layout], { type: "application/pdf" });
+/** A starter contract (lib/documents/samples.ts STARTERS): made up, read like any other. None when the code that makes it couldn't be fetched. */
+export async function starterFile(layout: "two-column" | "nda", member: string): Promise<File | undefined> {
+  try {
+    const { makeSamplePdf, SAMPLE_NAME } = await import("@/lib/documents/samples");
+    const bytes = await makeSamplePdf(layout, { member });
+    return new File([bytes as BlobPart], SAMPLE_NAME[layout], { type: "application/pdf" });
+  } catch {
+    return undefined;
+  }
 }
 
 /* ---------- the flow ---------- */
@@ -782,7 +787,7 @@ export function ContractsHome({
   const smart = data.canBuild;
 
   const take = async (f: File | undefined, demo = false) => {
-    if (!f) return;
+    if (!f) return demo ? setErr(MISSED_WORDS) : undefined;
     setErr(null);
     setBusy(demo ? "Making the example" : "Merlin is reading your contract");
     const r = await readUpload(f, smart, onSaved);
