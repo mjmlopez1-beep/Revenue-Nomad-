@@ -18,7 +18,7 @@ const T = await import(path.join(ROOT, "lib/table.ts"));
 const seed = await T.loadSeed();
 await T.loadState();
 await T.tableInternals.prepare(seed, await T.loadState());
-const other = W.ACTIVE[0];
+const other = W.ACTIVE[2];
 const f0 = JSON.parse((await C.call(other, "search_companies", { limit: 5 })).text);
 const co2 = f0.companies[3].id;
 const flat = (await C.call(other, "get_company", { company: f0.companies[1].id })).text;
@@ -32,17 +32,27 @@ const TOOLS: [string, unknown][] = [
 // What everybody shares, made by another member first.
 for (const [t, a] of TOOLS) await C.call(other, t, a);
 const only = str("--only").split(",").filter(Boolean);
-const shift = arg("--shift", 0);
-const free = W.ACTIVE.slice(1).filter((_: unknown, i: number) => planOf(i + 1) !== "free");
-console.log(`${W.companies.length} companies, ${free.length} members to ask`);
-let i = shift;
-for (const [t, a] of TOOLS) {
-  const m = free[i++ % free.length];
+const V = await import(path.join(ROOT, "lib/mcp/view.ts"));
+const O = await import(path.join(ROOT, "lib/paths/opens.ts"));
+const who = (plan: (p: string) => boolean) => W.ACTIVE.filter((m: unknown, i: number) => m !== other && plan(planOf(i)));
+const groups: [string, { id: string }[]][] = [["trial", who((p) => p === "trial")], ["pro", who((p) => p === "pro" || p === "ultra")]];
+console.log(`${W.companies.length} companies; asked by ${groups.map(([p, g]) => `${g.length} on ${p}`).join(", ")}`);
+const over: string[] = [];
+let asks = 0;
+for (const [j, [t, a]] of TOOLS.entries()) {
   if (only.length && !only.includes(t)) continue;
-  (globalThis as { gc?: () => void }).gc?.();
-  const r = await profiled(() => C.call(m, t, a), 3);
-  const k = W.ACTIVE.indexOf(m);
-  console.log(`${t.padEnd(22)} ${planOf(k).padEnd(6)} ${String(Math.round(r.wall)).padStart(6)} ms, held ${r.holds.slice(0, 4).map((h: any) => `${Math.round(h.ms)}/${Math.round(h.cpu)}`).join(" ")} (wall/processor)`);
-  r.holds.slice(0, 3).forEach((h: any, j: number) => { if (h.cpu >= 50) console.log(`      ${r.why[j].slice(0, 700)}`); });
+  for (const [plan, g] of groups) {
+    const m = g[j % g.length];
+    // What the member's own file opens goes after ten minutes too: forgotten before each, whoever asks.
+    O.forgetWarmOpens();
+    V.forgetView(m.id);
+    (globalThis as { gc?: () => void }).gc?.();
+    const r = await profiled(() => C.call(m, t, a), 3);
+    asks++;
+    if ((r.holds[0]?.cpu ?? 0) > 100) over.push(`${t} ${plan} ${Math.round(r.holds[0].cpu)}`);
+    console.log(`${t.padEnd(20)} ${plan.padEnd(6)} ${String(Math.round(r.wall)).padStart(6)} ms, held ${r.holds.slice(0, 4).map((h: any) => `${Math.round(h.ms)}/${Math.round(h.cpu)}`).join(" ")} (wall/processor)`);
+    r.holds.slice(0, 3).forEach((h: any, k: number) => { if (h.cpu >= 60) console.log(`      ${r.why[k].slice(0, 700)}`); });
+  }
 }
+console.log(`over 100 ms of processor: ${over.length} of ${asks}${over.length ? `: ${over.join("; ")}` : ""}`);
 process.exit(0);
