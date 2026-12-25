@@ -1233,9 +1233,9 @@ try {
   const passed = await fromRight();
   for (let i = 0; i < 100 && !(await rows("SELECT heard FROM visitor_sites WHERE key = $1", [three.id]))[0].heard; i++) await new Promise((r) => setTimeout(r, 20));
   const late = await mine("m_ana", { op: "site", website: "forty.example", id: three.id });
-  const sitesOf = (v: Any) => v.places.filter((p: Any) => p.kind === "website").map((p: Any) => p.website).sort().join();
+  const sitesOf = (v: Any) => (v.places ?? []).filter((p: Any) => p.kind === "website").map((p: Any) => p.website).sort().join();
   check("a website typed wrong can be put right by its own member, in the same place, until it was heard from", refused === 403 && passed === 204 && otherId === 400 && late.status === 400 && late.j.error === "Merlin already hears from that website, so it stays." && sitesOf(righted) === "anaasks.example,thirty.example,two.example" && sitesOf((await mine("m_ana")).j) === "anaasks.example,thirty.example,two.example", [refused, passed, otherId, late, sitesOf(righted)]);
-  const twoId = righted.places.find((p: Any) => p.website === "two.example").id;
+  const twoId = righted.places?.find((p: Any) => p.website === "two.example")?.id ?? "none";
   check("put right to one they have already, there is one of it", sitesOf((await mine("m_ana", { op: "site", website: "anaasks.example", id: twoId })).j) === "anaasks.example,thirty.example");
   check("nobody turns another member's website off", (await mine("m_ben", { op: "place", id: placeA.id, on: false })).status === 400);
   const own1 = (await S.siteByKey(placeA.id))!;
