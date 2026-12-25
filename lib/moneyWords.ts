@@ -722,7 +722,7 @@ export const NO = {
   steps: "Pick a month for each new price.",
   shareLong: `Type it in ${MONEY_LIMITS.share} letters or fewer.`,
   stepsMany: `Merlin keeps up to ${MONEY_LIMITS.steps} price changes for one agreement.`,
-  stepsKind: "Only a retainer has price changes. Save the new price from its month.",
+  stepsKind: "A project has one price.",
   terms: `Merlin keeps up to ${MONEY_LIMITS.terms} agreements for one client.`,
   clients: `Merlin keeps up to ${MONEY_LIMITS.clients} clients. Remove one to add another.`,
   client: "That client isn't on your list anymore.",

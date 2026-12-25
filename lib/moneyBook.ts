@@ -14,7 +14,7 @@
  * Pure: no I/O, no clock and relative imports only.
  */
 import { hostOf, nameFromHost, suggestCompanies } from "./companyDirectory";
-import { dealMonths, isDay, isMonth, monthOf, monthsApart, plusDays, plusMonths, renewsFor, sameDay, type GoalStep } from "./money";
+import { dealMonths, isDay, isMonth, monthOf, monthsApart, plusDays, plusMonths, type GoalStep } from "./money";
 import { finishDraft, freshDrafts } from "./moneyDrafts";
 import { asLeft, endOf, lookAt, nextStart, priceOn, replacedFrom, stopOf, termPay } from "./moneyLook";
 import type { BookTerm, MoneyAnswer, MoneyOp, MoneySource, SourceClient, SourceDeal, SowAnswers, TermField, TermInput } from "./moneyTypes";
@@ -150,7 +150,9 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     t.kind = set.kind;
   }
   if (t.kind !== "hourly") for (const k of ["hours", "minHours"] as const) delete t[k];
-  if (t.kind !== "retainer") for (const k of ["every", "steps"] as const) delete t[k];
+  if (t.kind !== "retainer") delete t.every;
+  // A price that changes later is one of the old way to pay.
+  if (was && t.kind !== was.kind) delete t.steps;
   if (t.kind !== "project") delete t.want;
   else {
     for (const k of ["then", "renewMonths", "notice", "early", "earlyFrom", "next"] as const) delete t[k];
@@ -283,7 +285,7 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
   if (has("steps")) {
     const list = Array.isArray(set.steps) ? set.steps : [];
     if (!list.length) delete t.steps;
-    else if (t.kind !== "retainer") return no("steps", NO.stepsKind);
+    else if (t.kind === "project") return no("steps", NO.stepsKind);
     else if (list.length > MONEY_LIMITS.steps) return no("steps", NO.stepsMany);
     else {
       const by = new Map<string, number>();
@@ -292,7 +294,7 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
         if (!from) return no("steps", NO.steps);
         const r = centsOf(plain(s).amount);
         // A month off is $0, so nothing at all is a price too.
-        const cents = typeof r === "string" ? null : forMonths(r, t.every ?? 1);
+        const cents = typeof r === "string" ? null : t.kind === "retainer" ? forMonths(r, t.every ?? 1) : !r.per || r.per === "hour" ? r.cents : null;
         if (cents === null) return no("steps", typeof r === "string" ? wrongAmount(r, NO.oneAmount) : NO.oneAmount);
         by.set(from, cents);
       }
@@ -619,7 +621,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
         null,
         {
           kind,
-          amount: op.amount ?? (base ? (kind === "hourly" ? base.cents : priceOn(base, from)) / 100 : ""),
+          amount: op.amount ?? (base ? priceOn(base, from) / 100 : ""),
           ...(kind === "hourly" ? { hours: base!.hours, minHours: base!.minHours ?? null } : { every: (base?.every ?? 1) as 1 }),
           start: from,
           months,
@@ -663,18 +665,10 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
         if (!steps?.length) delete n.steps;
         return yes(put(withTerm(c, n)), said(n), c.id);
       }
-      if (t.kind === "retainer") {
-        const steps = [...(t.steps ?? []).filter((s) => monthOf(s.from) !== month), { from: first, cents }].sort((a, b) => a.from.localeCompare(b.from));
-        if (steps.length > MONEY_LIMITS.steps) return no(NO.stepsMany);
-        const n = { ...t, steps };
-        return yes(put(withTerm(c, n)), said(n), c.id);
-      }
-      // An hour's price has no steps: the same agreement goes on at the new one, on the same day of the month.
-      if (full(c)) return no(NO.terms);
-      const { signed: _signed, next, unsure, ...rest } = t;
-      const anchor = (unsure?.includes("next") ? null : next) ?? t.start ?? first;
-      const left = unsure?.filter((k) => k !== "next");
-      const n: BookTerm = { ...rest, id: ids.term, cents, start: sameDay(anchor, monthsApart(monthOf(anchor), month)), ...(left?.length ? { unsure: left } : {}), ...(t.then === "renews" ? { renewMonths: renewsFor(t) } : {}), replaces: t.id };
+      // The same agreement goes on at the new price: its locked time and its last days to opt out stay as they are.
+      const steps = [...(t.steps ?? []).filter((s) => monthOf(s.from) !== month), { from: first, cents }].sort((a, b) => a.from.localeCompare(b.from));
+      if (steps.length > MONEY_LIMITS.steps) return no(NO.stepsMany);
+      const n = { ...t, steps };
       return yes(put(withTerm(c, n)), said(n), c.id);
     }
 

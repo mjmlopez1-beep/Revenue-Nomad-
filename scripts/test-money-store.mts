@@ -511,6 +511,35 @@ part("2b. They are leaving, whenever it is said");
   await reset();
 }
 
+/* ---------- 2c. the day a month of pay starts on never changes ---------- */
+part("2c. A new price and a new term, by the hour, the month, the quarter and the year");
+{
+  const at0 = "2027-01-04";
+  const with1 = (name: string, term: object, today = at0) => after(src(today), { op: "addClient", name, term });
+  const id = (s: Src) => s.clients[0].id;
+  const facts = (s: Src) => moneyPage(s).clients[0].facts.map((f) => `${f.label}: ${f.value}`);
+  const year = (s: Src) => usd(moneyPage(s));
+
+  const cop = with1("Coppervale Health", { amount: 8500, start: "2026-10", until: "2027-03-15", then: "monthly", notice: 30 });
+  check("locked in to March 15, then by the month: twelve payments, and the page's days agree", text(year(cop)) === text([25500, 102000]) && text(facts(cop)) === text(["Committed to: March 31", "Last day to opt out: February 13", "Then month to month: April 1"]), [year(cop), facts(cop)]);
+
+  const harbor = with1("Harborline Data", { kind: "hourly", amount: 200, hours: 20, start: "2026-10", months: 6, then: "monthly", notice: 30 });
+  const dearer = after(harbor, { op: "newPrice", client: id(harbor), amount: "$250", from: "2027-04" });
+  eq("$200 an hour, $250 from April: the same agreement, three months at the old price and nine at the new", [year(dearer), dearer.clients[0].terms.length, facts(dearer)], [[0, 57000], 1, ["Last day to opt out: March 1", "Then month to month: April 1", "New price in April: $250 an hour", "Usual hours: 20 a month"]]);
+  const loose = with1("Harborline Data", { kind: "hourly", amount: 200, hours: 20, start: "2026-03", until: "2026-08-31", then: "monthly", notice: 30 });
+  eq("...the same long after the locked time", year(after(loose, { op: "newPrice", client: id(loose), amount: 250, from: "2027-02" })), [0, 59000]);
+  const twiceUp = after(dearer, { op: "newPrice", client: id(harbor), amount: 260, from: "2027-04" });
+  eq("...changed again for the same month: the newest price, once", [year(twiceUp), twiceUp.clients[0].terms[0].steps], [[0, 12000 + 5200 * 9], [{ from: "2027-04-01", cents: 26000 }]]);
+  check("...and paid by the month instead, an hour's later price goes", after(dearer, { op: "setTerm", client: id(harbor), term: dearer.clients[0].terms[0].id, set: { kind: "retainer", amount: 5000 } }).clients[0].terms[0].steps === undefined);
+
+  const dun = with1("Dunmere Freight", { amount: 30000, every: 3, start: "2026-10", notice: 30 });
+  const up = after(dun, { op: "newPrice", client: id(dun), amount: "36,000", from: "2027-02" });
+  check("$30,000 a quarter, $36,000 from February: from February, and said as a quarter's", text(year(up)[1]) === "142000" && facts(up).includes("New price in February: $36,000 a quarter") && moneyPage(up).months[1].best === 1_200_000, [year(up), facts(up)]);
+  const annual = with1("Dunmere Freight", { amount: 120000, every: 12, start: "2026-01-01", until: "2026-12-31", then: "monthly", notice: 30 }, "2026-12-10");
+  const again = after(annual, { op: "renewed", client: id(annual), months: 6 });
+  eq("$120,000 a year, renewed for 6 months: committed to June 30, and never more than a twelfth in a month", [year(again), moneyPage(again).months.every((m) => m.best === 1_000_000), moneyPage(again).clients[0].committedTo?.day], [[70000, 120000], true, "2027-06-30"]);
+}
+
 /* ---------- 3. a deal, from Proposal to a client ---------- */
 part("3. A deal that is won");
 {
@@ -788,7 +817,9 @@ const calendar = (today: string): CalDay[] => {
 };
 /**
  * A second counter, written from the approved rules and not from lib/money.ts: it walks the calendar one day at a time and asks
- * of each day whether a client's billing cycle starts on it, what it pays, and whether the client could still drop it.
+ * of each day whether a month of a client's pay starts on it, what that month pays, and whether the client could still drop it.
+ * The day of the month never changes. Pay by the quarter or the year is an equal share in each month, and what comes after the
+ * end of a term, or after the client's last day, is not part of it.
  */
 function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
   const now = nth(today);
@@ -813,43 +844,51 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
       const lock = Math.max(every, long);
       const notice = t.notice ?? 0;
       const early = (day: string) => (t.early === undefined || (t.earlyFrom && back(day, t.early) < t.earlyFrom) ? null : back(day, t.early));
+      const anchor = t.until ? (t.start ?? next!) : (t.next ?? t.start!);
+      /** The day the month of pay number `s` starts on, and the number of its bill. */
+      const on = (s: number, from = anchor) => `${monthName(nth(from) + s)}-${two(Math.min(Number(from.slice(8)), last(nth(from) + s)))}`;
+      const bill = (s: number) => Math.floor(s / every);
+      /** The first month of pay after the locked time. */
+      let free = 0;
+      if (t.until && t.start) for (free = 1; on(free) < t.until; ) free++;
+      /** The renewed time a day is in, the first being number 0. */
+      const round = (day: string) => {
+        let r = 0;
+        while (on((r + 1) * lock, next!) <= day) r++;
+        return r;
+      };
       for (const cal of calendar(today)) {
         const { day } = cal;
         if (c.leaving && day >= c.leaving) break;
-        /** The last day they can drop the cycle that starts today; undefined: none starts today; null: they can't drop it. */
-        let drop: string | null | undefined;
-        if (!t.until) {
-          const n = step(t.next ?? t.start!, cal);
-          if (n !== null && n % every === 0 && (!t.start || day >= t.start)) drop = back(day, notice);
-        } else if (day < next!) {
-          const n = step(t.start ?? next!, cal);
-          if (n !== null && n % every === 0 && (day < t.until || day === t.start) && (!t.start || day >= t.start)) drop = early(day);
-        } else if ((t.then ?? "monthly") === "monthly") {
-          const n = step(next!, cal);
-          if (n !== null && n % every === 0) drop = n === 0 ? back(t.until, notice) : back(day, notice);
-        } else if (t.then === "renews") {
-          const n = step(next!, cal);
-          if (n !== null && (n % lock) % every === 0) {
-            const round = Math.floor(n / lock) * lock;
-            // The first day of this round of the agreement, and the day they had to say no to it by.
-            const m = nth(next!) + round;
-            const first = `${monthName(m)}-${two(Math.min(Number(next!.slice(8)), last(m)))}`;
-            const no = round === 0 ? back(t.until, notice) : back(first, notice + 1);
-            const way = early(day);
-            drop = way !== null && way > no ? way : no;
-          }
+        const s = step(anchor, cal);
+        if (s === null || (t.start && day < t.start)) continue;
+        /** The first month of the same bill they would drop together with this one. */
+        let first = bill(s) * every;
+        // Month to month, no bill is older than the work.
+        if (!t.until && t.start && on(first) < t.start) continue;
+        /** The last day they can drop it. Null: they can't. */
+        let drop: string | null;
+        if (!t.until) drop = back(on(first), notice);
+        else if (s < free) drop = early(on(first));
+        else if (t.then === "ends") break;
+        else if (t.then === "renews") {
+          const r = round(day);
+          while (first < free || round(on(first)) !== r) first++;
+          const no = r === 0 ? back(t.until, notice) : back(on(r * lock, next!), notice + 1);
+          const way = early(on(first));
+          drop = way !== null && way > no ? way : no;
+        } else {
+          drop = bill(s) === bill(free) ? back(t.until, notice) : back(on(first), notice);
+          if (first < free) first = free;
         }
-        if (drop === undefined) continue;
-        const price = [...(t.steps ?? [])].filter((s) => s.from <= day).sort((x, y) => (x.from < y.from ? 1 : -1))[0]?.cents ?? t.cents;
-        const [whole, sure] = t.kind === "hourly" ? [Math.max(Math.round(t.cents * (t.hours ?? 0)), Math.round(t.cents * (t.minHours ?? 0))), Math.round(t.cents * (t.minHours ?? 0))] : [Math.round(price / every), Math.round(price / every)];
-        const held = !!c.leaving || drop === null || today > drop || day <= today;
-        for (let n = cal.n; n < cal.n + every; n++) {
-          const m = n - now;
-          if (m < 0 || m > 11 || n >= until) continue;
-          if (c.paused && monthName(n) >= c.paused.from && (!c.paused.to || monthName(n) <= c.paused.to)) continue;
-          if (t.unsigned) out[m].pipeline += whole;
-          else (firm[m] += held ? sure : 0), (stays[m] += held ? whole - sure : whole);
-        }
+        const m = cal.n - now;
+        if (m < 0 || cal.n >= until) continue;
+        if (c.paused && monthName(cal.n) >= c.paused.from && (!c.paused.to || monthName(cal.n) <= c.paused.to)) continue;
+        const price = [...(t.steps ?? [])].filter((x) => x.from <= day).sort((x, y) => (x.from < y.from ? 1 : -1))[0]?.cents ?? t.cents;
+        const [whole, sure] = t.kind === "hourly" ? [Math.max(Math.round(price * (t.hours ?? 0)), Math.round(price * (t.minHours ?? 0))), Math.round(price * (t.minHours ?? 0))] : [Math.round(price / every), Math.round(price / every)];
+        const held = !!c.leaving || drop === null || today > drop || on(first) <= today;
+        if (t.unsigned) out[m].pipeline += whole;
+        else (firm[m] += held ? sure : 0), (stays[m] += held ? whole - sure : whole);
       }
     }
   }
@@ -880,18 +919,18 @@ part("8. 300 made-up books, counted a second way");
   const near = (from: number, to: number, base = TODAY) => back(base, -int(from, to));
   const clean = <V extends object>(v: V): V => JSON.parse(JSON.stringify(v)) as V;
   const names = Object.values(CO).map((x) => x[1]);
-  // Paid by the quarter, the half year or the year, a renewal is a whole number of those: anything else is no contract.
   const steady = (id: string, today: string): BookTerm => {
     const hourly = rnd() < 0.2;
     const every = hourly ? 1 : pick(1, 1, 1, 1, 3, 3, 6, 12);
     const start = maybe(0.85, () => near(-540, 150, today));
-    const until = maybe(0.65, () => (start ? pick(back(M.sameDay(start, every * int(1, 6)), 1), near(int(5, 90), 500, start)) : near(-60, 300, today)));
+    const until = maybe(0.65, () => (start ? pick(back(M.sameDay(start, every * int(1, 6)), 1), back(M.sameDay(start, int(1, 18)), 1), near(int(5, 90), 500, start)) : near(-60, 300, today)));
     const then = until ? pick<BookTerm["then"]>("monthly", "renews", "ends", undefined) : undefined;
     const early = until ? maybe(0.25, () => pick(0, 30, 60)) : undefined;
     return clean({
       id, kind: hourly ? "hourly" : "retainer", cents: hourly ? int(80, 500) * 100 : int(10, 300) * 5000,
-      ...(hourly ? { hours: int(5, 60), minHours: maybe(0.5, () => int(1, 20)) } : { every: every === 1 ? undefined : every, steps: maybe(0.3, () => Array.from({ length: int(1, 3) }, () => ({ from: near(-200, 330, today), cents: pick(0, int(10, 300) * 5000) })).sort((a, b) => (a.from < b.from ? -1 : 1)).filter((x, i, l) => x.from !== l[i + 1]?.from)) }),
-      start, until, then, renewMonths: then === "renews" ? maybe(every > 1 ? 1 : 0.6, () => every * int(1, 4)) : undefined,
+      ...(hourly ? { hours: int(5, 60), minHours: maybe(0.5, () => int(1, 20)) } : { every: every === 1 ? undefined : every }),
+      steps: maybe(0.3, () => Array.from({ length: int(1, 3) }, () => ({ from: near(-200, 330, today), cents: pick(0, hourly ? int(80, 500) * 100 : int(10, 300) * 5000) })).sort((a, b) => (a.from < b.from ? -1 : 1)).filter((x, i, l) => x.from !== l[i + 1]?.from)),
+      start, until, then, renewMonths: then === "renews" ? maybe(0.6, () => pick(every * int(1, 4), int(1, 15))) : undefined,
       notice: maybe(0.8, () => pick(0, 14, 30, 45, 60, 90)), early, earlyFrom: early !== undefined ? maybe(0.4, () => near(0, 200, start ?? today)) : undefined,
       next: until ? undefined : start ? maybe(0.4, () => near(0, 60, start)) : near(-20, 40, today), unsigned: maybe(0.08, () => true),
     }) as BookTerm;

@@ -84,7 +84,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   const hourly = t.kind === "hourly";
   const every = t.every ?? 1;
   const long = months ?? usual(t);
-  const [now, next] = hourly ? [t.cents, t.cents] : [priceOn(t, t.start && t.start > today ? t.start : today), priceOn(t, from)];
+  const [now, next] = [priceOn(t, t.start && t.start > today ? t.start : today), priceOn(t, from)];
   const hours = hoursNow ?? t.hours ?? null;
   // A quarter more of them, in fives: 34 hours a month is 10 more.
   const more = hours ? Math.max(5, Math.round(hours / 20) * 5) : 10;
