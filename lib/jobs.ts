@@ -107,6 +107,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("Revenue Nomad expiry", async () => (await import("./rnlink/expire")).expireUnlinked(nowMs));
   // An account closed 30 days ago loses its personal data (lib/account.ts purgeDue).
   await part("account purge", async () => (await import("./account")).purgeDue(nowMs));
+  // The copy a deal keeps for its ten minutes of Undo goes: at the first look after a start, then once a day (lib/pipelineUndo.ts).
+  await part("undo copies", async () => (await import("./pipelineUndo")).undoTick(nowMs));
   // The steps members take (lib/steps, RN_EVENTS): whatever may no longer be kept goes, and what is past its time becomes weekly totals. Nothing while none were ever stored.
   await part("steps", async () => (await import("./steps/store")).sweepSteps(nowMs));
   // Companies looking at fractionals (lib/visitors, RN_VISITORS): totals past their time go, and those of a closed account. Nothing while none were ever stored.

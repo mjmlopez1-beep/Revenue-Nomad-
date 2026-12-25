@@ -1436,9 +1436,10 @@ const lower = (v: string | null | undefined) => String(v ?? "").trim().toLowerCa
  * Take what came from Google out of one member's pipeline, in place: an entry Gmail opened that
  * the member did nothing with on Merlin goes; every other entry stays with its stages, dates,
  * follow-ups, notes and what Merlin itself saw, without the person's name and title from Google,
- * without "Detected from your Gmail" or "From your calendar" on a stage, and without the email and
- * meeting times it kept to tell a newer signal from one already used. Intros asked of someone from
- * Google keep their status, without that person's name and title. Returns the counts.
+ * without "Detected from your Gmail" or "From your calendar" on a stage, without the copy kept for
+ * Undo, and without the email and meeting times it kept to tell a newer signal from one already
+ * used. Intros asked of someone from Google keep their status, without that person's name and
+ * title. Returns the counts.
  */
 export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: number; cleared: number } {
   const known = (name: string | null | undefined) => !!name && (o.names.has(lower(name)) || o.emails.has(lower(name)));
@@ -1455,6 +1456,8 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
       return false;
     }
     const before = JSON.stringify(e);
+    // The deal and its intro as they were before the last tap, kept for its Undo: that goes whole, and the tap stands.
+    delete e.markUndo;
     if (fromGoogle(e.to, opened)) {
       delete e.to.name;
       delete e.to.role;
