@@ -158,6 +158,12 @@ run critical env CRIT_PORT="$PORT" npx tsx scripts/test-critical.mts
 run types npx tsc --noEmit -p .
 # Every limit (scripts/test-limits.mts): the inventory with file:line, below, at and just above each, the words at that moment, the UTC-day reset, and a guard that fails on a new *_MAX, *_CAP or *_LIMIT in lib/ with no entry. In process.
 run limits npx tsx scripts/test-limits.mts
+# Benches of the connector, on this branch only.
+run zzconn-pro npx tsx scripts/test-zzconn.mts pro
+run zzconn-heavy npx tsx scripts/test-zzconn.mts heavy
+run zzconn-trial npx tsx scripts/test-zzconn.mts trial
+run zzconn-load npx tsx scripts/test-zzconn.mts load
+run zzconn-cmp npx tsx scripts/test-zzconn.mts cmp
 # The owner feedback trace (docs/feedback-trace.md): every Dec 3 and Dec 4 beta item's named check is still in its named file.
 run trace npx tsx scripts/test-trace.mts
 serve server node scripts/test-server.mjs

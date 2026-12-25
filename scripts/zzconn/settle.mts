@@ -1,0 +1,21 @@
+/** Loads the kept world once, lets the load's own clean-up save, and keeps the state as it stands then. */
+import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
+import { ROOT, openWorld } from "./world.mts";
+const at = process.argv[2];
+const W = await openWorld(at);
+process.once("exit", () => rmSync(W.dir, { recursive: true, force: true }));
+Object.assign(process.env, W.env);
+globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
+const T = await import(path.join(ROOT, "lib/table.ts"));
+const seed = await T.loadSeed();
+await T.loadState();
+await T.tableInternals.prepare(seed, await T.loadState());
+await T.tableInternals.mutate((d: any) => void (d.values[`${W.companies[3].id}.customerSize`] = { value: "SMB", by: W.WRITER.id, at: new Date().toISOString(), status: "live" }));
+await T.saved();
+cpSync(path.join(W.dataDir, "intel.json"), path.join(at, "data/intel.json"));
+const M = JSON.parse(readFileSync(path.join(at, "meta.json"), "utf8"));
+M.size = readFileSync(path.join(at, "data/intel.json")).length / 1e6;
+writeFileSync(path.join(at, "meta.json"), JSON.stringify(M));
+console.log(`settled: ${M.size.toFixed(1)} MB`);
+process.exit(0);
