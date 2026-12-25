@@ -12,7 +12,7 @@
  * Pure: no I/O and relative imports only.
  */
 import { clientMonths, cyclesOf, dealMonths, dealsOnTop, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, replacedFrom, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
-import { clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lockOf, lookAt, monthOfPay, nextStart, optOutOf, pauseNow, pauseOn, paysThen, priceOn, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
+import { clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lockOf, lookAt, monthOfPay, nextStart, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
   ADD_PRICE,
@@ -193,7 +193,8 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
   // Left on a day still ahead, and back later on another agreement: that day is theirs until then.
   const stops = last ?? (t?.left && t.left >= today ? t.left : undefined);
   if (stops) add(F.lastDay, dayLong(stops, today));
-  if (pause && !l.over && (!pause.to || pause.to >= now)) add(F.paused, CLIENT.pausedValue(pause.from, pause.to ?? null, today));
+  const off = l.over ? undefined : (pauseOn(c.pauses, now) ?? pauseNext(c.pauses, now));
+  if (off) add(F.paused, CLIENT.pausedValue(off.from, off.to ?? null, today));
   if (t && !l.over) {
     if (starts) add(F.starts, dayLong(starts, today));
     // The line over it says the locked time already: only another day is news.
@@ -208,14 +209,14 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       else add(F.thenMonthly, dayLong(byMonth(at), today));
       if (t.early !== undefined) add(F.early, earlyWords(t, today));
     }
-    if (over && over > now) {
-      const n = c.terms.find((x) => takesOver(x, t.id) && !x.unsigned && monthOf(x.start ?? x.next ?? "9999-12") === over);
-      // The same pay in a new term is no new price.
-      if (n && termPay(n, today).pays !== termPay(t, today).pays) add(F.newPrice(over, today), termPay(n, today).pays);
-    } else {
-      const step = [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from)).find((x) => x.from > today && x.cents !== priceOn(t, today));
-      if (step) add(F.newPrice(monthOf(step.from), today), termPay(t, step.from).pays);
-    }
+    // The next price that was agreed, in this agreement or in the one after it. The same pay in a new term is no new price.
+    const n = over && over > now ? c.terms.find((x) => takesOver(x, t.id) && !x.unsigned && monthOf(x.start ?? x.next ?? "9999-12") === over) : undefined;
+    const price = [...(t.steps ?? []).filter((x) => !over || monthOf(x.from) < over).map((x) => ({ in: t, from: x.from })), ...(n ? [{ in: n, from: n.start ?? n.next! }, ...(n.steps ?? []).map((x) => ({ in: n, from: x.from }))] : [])]
+      .filter((x) => x.from > today)
+      .sort((a, b) => a.from.localeCompare(b.from))
+      .map((x) => ({ from: x.from, pays: termPay(x.in, x.from).pays }))
+      .find((x) => x.pays !== termPay(t, today).pays);
+    if (price) add(F.newPrice(monthOf(price.from), today), price.pays);
     if (t.kind === "hourly") {
       add(F.hours, F.aMonth(t.hours ?? 0));
       if (t.minHours) add(F.minHours, F.aMonth(t.minHours));
@@ -348,7 +349,8 @@ function clientMoves(s: Seen, asked: boolean, today: string): MoveView[] {
   const c = l.client;
   const now = monthOf(today);
   if (!c.terms.length) return [];
-  const card = (o: Omit<MoveView, "client" | "deal" | "face" | "line"> & { line?: string; deal?: string }): MoveView => ({ client: c.id, deal: null, face, line: null, ...o });
+  // On its last day a card can't be put off any more.
+  const card = (o: Omit<MoveView, "client" | "deal" | "face" | "line"> & { line?: string; deal?: string }): MoveView => ({ client: c.id, deal: null, face, line: null, ...o, ...(o.until && o.until <= today ? { buttons: o.buttons.filter((b) => b !== PICK_DAY) } : {}) });
   const out: MoveView[] = [];
 
   // Won on the Pipeline page, and nobody has looked at it here yet. It counts already.

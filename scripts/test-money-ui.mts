@@ -1057,8 +1057,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       async (t) => {
         await t.open();
         await t.home("the last day to opt out is today");
-        await t.p.locator('[data-move="opt-out"] [data-act="pickDay"]').first().click();
-        t.check("no day is left to pick, and Merlin says so", (await t.says(/last day/)) === "Today is the last day to act on this." && !(await t.p.locator(".mo-sheet").count()), await t.words(".toast .toast-t"));
+        t.check("no day is left to pick, so the card doesn't offer one", same(await t.words('[data-move="opt-out"] button'), ["Ask for 6 months"]), await t.words('[data-move="opt-out"] button'));
       },
     ],
   ],

@@ -20,10 +20,12 @@ export function pauseMonths(p: Pause, today: string): string[] {
 }
 /** The pause that runs this month. */
 export const pauseOn = (pauses: readonly Pause[] | undefined, month: string): Pause | undefined => pauses?.find((p) => p.from <= month && (!p.to || p.to >= month));
-/** The one the member means by "the pause": the one that runs, else the next one, else the last there was. */
+/** The pause to come. */
+export const pauseNext = (pauses: readonly Pause[] | undefined, month: string): Pause | undefined => [...(pauses ?? [])].sort((a, b) => a.from.localeCompare(b.from)).find((p) => p.from > month);
+/** The one the member means by "the pause": the one that runs, else the one that ran until last month while nobody said that work is back on, else the next one, else the last there was. */
 export function pauseNow(pauses: readonly Pause[] | undefined, month: string): Pause | undefined {
   const by = [...(pauses ?? [])].sort((a, b) => a.from.localeCompare(b.from));
-  return pauseOn(by, month) ?? by.find((p) => p.from > month) ?? by[by.length - 1];
+  return pauseOn(by, month) ?? by.find((p) => !p.back && p.to === plusMonths(month, -1)) ?? pauseNext(by, month) ?? by[by.length - 1];
 }
 /** The client as the engine counts it. Its name is its id, so what the engine says is found again. */
 export function engineClient(c: Pick<SourceClient, "id" | "terms" | "leaving" | "pauses">, today: string): MoneyClient {
@@ -376,10 +378,19 @@ export const monthOfPay = (t: BookTerm, today: string): number => {
   const day = t.start && t.start > today ? t.start : today;
   return t.kind === "retainer" ? Math.round(priceOn(t, day) / Math.max(1, t.every ?? 1)) : payAt(t, day).cents;
 };
+/** What someone who is gone paid by the month on their last day. */
+function lastPays(c: SourceClient, over: string): BookTerm[] {
+  const firm = c.terms.filter((t) => t.kind !== "project");
+  const then = firm.filter((t) => {
+    const [cut, stop] = [replacedFrom(c.terms, t), stopOf(t)];
+    return !(t.start && t.start > over) && !(stop && stop < over) && !(cut && cut <= monthOf(over));
+  });
+  return then.length ? then : firm.slice(-1);
+}
 /** Everything they pay, as one line under a name: "$8,500 a month", "$12,000 a month" for two, "$15,000 once". */
 export function clientPay(l: Look, today: string): { cents: number; amount: string; per: string; pays: string } {
   const once = (l.projects.length ? l.projects : l.over ? l.client.terms.filter((t) => t.kind === "project") : []).reduce((n, t) => n + t.cents, 0);
-  const pays = l.pays.length ? l.pays : l.over ? l.client.terms.filter((t) => t.kind !== "project").slice(-1) : [];
+  const pays = l.pays.length ? l.pays : l.over ? lastPays(l.client, l.over) : [];
   const cents = pays.reduce((n, t) => n + monthOfPay(t, today), 0);
   const and = l.projects.length && once ? `, ${CLIENT.once(once)}` : "";
   if (pays.length === 1) {
