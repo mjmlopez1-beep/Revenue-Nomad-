@@ -8,7 +8,7 @@
  * always gives the same template.
  */
 import { LINE_MOST, timed, words, type DocLook } from "./doc";
-import { WAITS, blanked, calledIn, cents, handlesWith, tally, tradeIn, weigh, type Around, type Gone, type Look, type Tally, type Weighed } from "./facts";
+import { WAITS, blanked, calledIn, cents, handlesWith, tally, tradeIn, weigh, type Around, type Gone, type Look, type Tally, type Weighed, undated } from "./facts";
 import { CASH, MONEY, MONEY_SAID, partOf, type Part } from "./kinds";
 import { escName, namesIn, isTitled, type ClientNames, type OwnNames, type ReadNames, type Where } from "./names";
 import { amountsOf, fieldOf, inSteps, pricesOf, type OwnAmount, type PriceChoice, type PriceRead, type Priced } from "./price";
@@ -934,7 +934,7 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
     if (paying && open) for (const k of paying.packs) for (const text of [k.about ?? "", ...k.has]) if (text) gone.push({ at: paying.body ? paying.body.split("\n").length : 0, text, names: [], why: "fact", pack: true, mark: "- " });
     // Written new each time. What they say of themselves in it can still stay, if they want it to.
     if (from === "new" && !spare && !paying) {
-      if (second && s.title) spare = ownIn(s.body, a, second.look(i, a), small);
+      if (second && (s.title || s.part === "letter")) spare = ownIn(s.body, a, second.look(i, a), small);
       const look = second?.look(i, a);
       // A saying that whoever read the whole file calls the client's is no saying.
       if (!spare && !closer) spare = sayings(s.body, a).split("\n").filter((l) => { const r = l && look?.(l, "line", { titled: false, history: false, legal: false }, tally()); return r === undefined || (!!r && "text" in r); }).join("\n");
@@ -962,6 +962,18 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
     parts.splice(i + 1, 0, { title: part === "person" ? CALLED.person : "About my work", part, from: own1 ? "yours" : "new", body: own1 ? settled(k).body : "", ...(own1 && settled(k).rates.length ? { rates: settled(k).rates } : {}), length: words(said).length, gone: k.gone.slice(0, 60), ...(own1 ? {} : { spare: unmarked(k.body) }), ...(second ? { beside: true } : {}) });
   }
 
+  // A letter under the first page's own lines ("Dear Ms Bell,"): written new each time, with the member's own sentences set aside for them to keep.
+  const hello = second && known[0]?.part === "cover" ? known[0].body.split("\n").findIndex((l) => /^(?:dear|hi|hello|good (?:morning|afternoon|evening))\b[^.!?]{0,60}$/i.test(l.trim())) : -1;
+  if (second && hello >= 0 && parts[0] && !parts[0].spare) {
+    const said = known[0].body.split("\n").slice(hello + 1).join("\n");
+    const a: Around = { names, part: "letter", trade, fees, called, prices: allPrices };
+    const spare = words(said).length >= 20 ? ownIn(said, a, second.look(0, a), small) : "";
+    if (spare && spare.length <= PART_MOST) {
+      parts.splice(1, 0, { title: CALLED.letter, part: "letter", from: "new", body: "", length: words(said).length, gone: [], spare, beside: true });
+      if (priceAt !== undefined) priceAt++;
+    }
+  }
+
   // A second look at every word that stays. Whatever is still there comes out of it, line and all.
   const whose = [...names.companies, ...names.contact, ...names.people].filter((x) => x.length >= 3);
   const old = [...whose, ...names.others];
@@ -972,6 +984,16 @@ function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second
     if (p.spare) p.spare = p.spare.split("\n").filter((l) => !still(l).length).join("\n");
     dropLines(p, (l) => still(l).length > 0);
     for (const g of p.gone) if (still(g.text).length) g.told = true;
+  }
+  // And every day and month that still places a line in the old client's calendar.
+  for (const p of parts) {
+    const last = (s: string) => s.split("\n").map((l) => undated(l, p.part, count)).join("\n");
+    const title = dateless(undated(p.title, p.part, count));
+    if (title !== p.title) p.title = /\[/.test(title) || !/\p{L}{2}/u.test(title) ? CALLED[p.part] : title.replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+    if (p.label && undated(p.label, p.part) !== p.label) delete p.label;
+    p.body = last(p.body);
+    if (p.spare) p.spare = last(p.spare);
+    for (const g of p.gone) g.text = last(g.text);
   }
   doubtsIn(parts, known);
   const kept = parts.filter((p) => p.body || p.spare).map((p) => `${p.title}\n${p.body}\n${p.spare ?? ""}`).join("\n");

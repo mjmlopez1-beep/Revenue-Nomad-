@@ -42,6 +42,7 @@
 @media (prefers-reduced-motion: reduce) { .tpl-reading i { animation: none; } }
 
 /* the check */
+.tpl-alone { display: grid; gap: 4px; margin-bottom: 12px; background: #fff7e2; border-color: #ecc873; } .tpl-alone :is(h2, p) { margin: 0; } .tpl-alone p, .tpl-alone .tpl-lab { font-size: var(--m-fs-14); color: #7a4e12; }
 .tpl-cols { display: grid; grid-template: "rows top" auto "rows side" 1fr / minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px 16px; align-items: start; } .tpl-rows { grid-area: rows; } .tpl-top { grid-area: top; } .tpl-side { grid-area: side; display: grid; gap: 12px; }
 .tpl-rows { padding: 4px 16px; } .tpl-rows li { display: flex; align-items: center; gap: 8px; min-height: 48px; border-top: 1px solid #eceae1; } .tpl-rows li:first-child { border-top: 0; }
 .tpl-rows li.off .tpl-row-t { color: var(--m-muted); text-decoration: line-through; }

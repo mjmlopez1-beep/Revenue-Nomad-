@@ -269,6 +269,44 @@ export function blanked(text: string, a: Pick<Around, "names" | "part">, count: 
   return t;
 }
 
+/** A day by its number, and what may stand behind the last one of a stretch: "4 to 15 at the office", never "4 to 15 people". */
+const NTH = "\\d{1,2}(?:st|nd|rd|th)?";
+const TO = "\\s*(?:[-–—/&]|,|to|through|thru|until|till|and|or)\\s*(?:the\\s+)?";
+const ENDS = "(?![\\d%]|[.,:/]\\d|[-–—]\\p{L})(?=\\s*(?:$|[.,;:)\\]|·]|[–—-](?!\\s*\\d)|(?:at|in|on|for|with|and|or|is|are|was|we|I|you|the|by|from|of|then|when|where|if|as|so|but|before|after)\\b))";
+const LONG_MONTH = "January|February|March|April|May|June|July|August|September|October|November|December";
+const ANY_MONTH = `(?:${LONG_MONTH}|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec)\\b\\.?`;
+const WEEKDAY = "(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day";
+/** A blank for a date with some of the same stretch still beside it, before or behind. */
+const REST_BEHIND = new RegExp(`\\[date\\](?:(?:,?\\s+|${TO})${NTH}(?:${TO}${NTH})*${ENDS}|${TO}(?:early |mid[ -]|late )?(?:${ANY_MONTH}|${WEEKDAY}\\b)(?:\\s+${NTH}${ENDS})?)`, "gu");
+const REST_BEFORE = new RegExp(`(?<![\\d$€£.,#:/[-]|\\p{L})(?:${NTH}|(?:early |mid[ -]|late )?${ANY_MONTH}|${WEEKDAY})${TO}\\[date\\]|\\b${WEEKDAY},?\\s+(?:the\\s+)?\\[date\\]`, "gu");
+/** "The 14th", "between the 3rd and the 9th": a day of theirs. "The 2nd of every month" is a rule, and "the 5th floor" no day. */
+const THE_NTH = new RegExp(`\\b[Tt]he \\d{1,2}(?:st|nd|rd|th)(?:${TO}\\d{1,2}(?:st|nd|rd|th))*(?=\\s*(?:$|[.,;:)|·–—]|(?:at|in|on|for|with|and|or|is|are|was|we|I|you|to|by|from|then|when|where|if|as|so|but|before|after)\\b))`, "gu");
+const EACH_MONTH = /\b(?:each|every|per|any|monthly|a month|the month)\b/i;
+/** A line that is nothing but months, or a month over a list: "September", "Oct | Nov | Dec", "July: count the stock". */
+const MONTH_CELL = new RegExp(`(^|\\| |^(?:## |- ))(?:early |mid[ -]|late )?${ANY_MONTH}(?:${TO}${ANY_MONTH})*(?=\\s*(?:$|[|:(]|[–—-]\\s))`, "giu");
+/** A month that is no other word and nobody's name, wherever it stands; "March" and "May" where the words around them say so. */
+const ONLY_MONTH = /\b(?:January|February|July|September|October|November|December)\b(?!['’]s \p{Lu})|(?<=\b(?:[Tt]he|[Yy]our|[Oo]ur|[Tt]heir|[Aa]|[Oo]nce|[Ww]hen|[Uu]nless|[Aa]nd|[Oo]r|[Oo]f) )(?:March|May|April|June|August)\b(?! \p{Lu})|(?<=^|[.!?:] |- )(?:March|May|April|June|August) (?=(?:is|was|closes?|opens?|ends?|starts?|begins?|brings?|goes|comes|belongs)\b)/gu;
+const MORE_HOLIDAYS = /\b(?:Christmas|Boxing Day|Good Friday|Black Friday|Cyber Monday|(?:Spring |Summer |August |May )?[Bb]ank [Hh]oliday(?: weekend)?|Mother['’]?s['’]? Day|Father['’]?s['’]? Day|Valentine['’]?s(?: Day)?|Diwali|Ramadan|Eid(?: al-\p{L}+)?|Passover|Yom Kippur|Rosh Hashanah|(?:Lunar|Chinese) New Year|New Year|Canada Day|Bastille Day|St\.? Patrick['’]?s Day|Indigenous Peoples['’]? Day|Mardi Gras|Groundhog Day)\b|\b(?:(?<=\b(?:before|after|over|until|through|by|past) )the holidays|the holiday season)\b/gu;
+/**
+ * The last look at a line that stays, whoever read it: what still places it in the old client's calendar goes. Not in what
+ * the member tells of themselves, and a rule for every month stays a rule.
+ */
+export function undated(line: string, part: Part, count?: Tally): string {
+  if (part === "person" || part === "about" || part === "proof") return line;
+  const date = (m: string) => (count?.dates.add(m.toLowerCase().replace(/\s+/g, " ")), "[date]");
+  const rule = EACH_MONTH.test(line) || part === "price" || part === "terms";
+  let t = line.replace(MONTH_CELL, (m, before: string) => before + date(m.slice(before.length))).replace(MORE_HOLIDAYS, date).replace(ONLY_MONTH, (m) => date(m.trim()) + (/\s$/.test(m) ? " " : ""));
+  if (!rule) t = t.replace(THE_NTH, date);
+  if (!t.includes("[date]")) return t;
+  // Each turn takes one more piece of a stretch.
+  for (let i = 0; i < 6; i++) {
+    const was = t;
+    t = t.replace(REST_BEHIND, "[date]").replace(REST_BEFORE, "[date]").replace(/(?:the |early |mid[ -]|late )?\[date\](?:\s*(?:[-–—/&]|,|to|through|until|till|and|or)?\s*(?:the )?\[date\])+/gi, "[date]").replace(/\b(?:early|mid|late)[ -]\[date\]/gi, "[date]").replace(HOUR_LEFT, "[date]");
+    if (t === was) break;
+  }
+  return t;
+}
+
 /** Something they have, have bought or are about to: "the customer you have now", "the labs bought later". */
 const HAVE = /\b(?:you|they) (?:already |just |now )?(?:have|own|run|use|sell|buy|make|serve|bought|opened|hired|lost|signed|won|started) (?:now|today|already|so far|last|this|since|at the moment)\b|\b(?:bought|acquired|opened|hired|added|signed) (?:later|next|soon|since|last|this)\b|\bas (?:it|they|each(?: one)?|the deal) (?:closes?|opens?|joins?|comes? (?:in|on))\b/i;
 /** How someone of theirs talks or is: "Marcus's favorite saying", "a loud, sporty crew". */

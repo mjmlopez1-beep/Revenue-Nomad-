@@ -430,6 +430,8 @@ function TapLine({ x, theirs, title, onSeen }: { x: Item; theirs: string; title?
 }
 /** Open from the start: every section with a line Merlin doubts, else the first short one of their own words. */
 function firstOpen(c: TemplateCheck): number[] {
+  // Nobody but Merlin read it: every line that stays is on the screen.
+  if (c.alone) return c.rows.flatMap((r, i) => ((r.from === "yours" || r.price) && r.lines?.length ? [i] : []));
   const yours = c.rows.flatMap((r, i) => (r.from === "yours" && r.lines?.length ? [i] : []));
   const doubted = yours.filter((i) => c.rows[i].doubt?.length);
   return doubted.length ? doubted : yours.filter((i) => c.rows[i].lines!.length <= FIRST_ROWS).slice(0, 1);
@@ -438,7 +440,7 @@ function firstOpen(c: TemplateCheck): number[] {
 function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?: Said; err: string | null; busy: boolean; onBack: () => void; onKeep: (changes: Record<string, unknown>) => void }) {
   const [edit, setEdit] = useState(false);
   const [open, setOpen] = useState(() => firstOpen(c));
-  const [all, setAll] = useState(() => open.some((i) => i >= FIRST_ROWS));
+  const [all, setAll] = useState(() => !!c.alone || open.some((i) => i >= FIRST_ROWS));
   const [allNames, setAllNames] = useState(false);
   const [from, setFrom] = useState<Record<number, "yours" | "new">>({});
   const [off, setOff] = useState<number[]>([]);
@@ -458,7 +460,7 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
   const seen = useRef(new Set<string>());
   const [allOut, setAllOut] = useState(false);
   const [see, setSee] = useState<null | "price" | "packs" | "out" | "stories" | "last">(null);
-  const mine = c.source === "merlin" ? "Merlin's words" : "Your words";
+  const mine = c.source === "merlin" ? "Merlin's words" : c.alone ? "Check it" : "Your words";
   const flip = (list: string[], x: string) => (list.includes(x) ? list.filter((y) => y !== x) : [...list, x]);
   // A line goes back when each name in it is theirs. A line without one goes back when they say so.
   const byName = (g: Gone_) => g.names.length > 0 && g.names.every((n) => back.includes(n));
@@ -495,7 +497,7 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
     if (f === "yours") return itemsOf(i).every((x) => x.out) ? "New each time" : mine;
     return f === "match" ? "Best match" : f === "sign" ? "Signed online" : "New each time";
   };
-  const tone = (i: number) => (pill(i) === "New each time" ? "new" : fromOf(i));
+  const tone = (i: number) => (pill(i) === "New each time" || (c.alone && pill(i) === mine) ? "new" : fromOf(i));
   const canTurn = (i: number) => c.rows[i].from === "yours" || !!c.rows[i].spare || fromOf(i) === "yours";
   const turn = (i: number) => setFrom({ ...from, [i]: fromOf(i) === "yours" ? "new" : "yours" });
   // What a package holds is in the package, when the client picks one.
@@ -563,7 +565,7 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
             <ul className="tpl-taps">{list.map((x) => <TapLine key={x.id} x={x} theirs={theirs} onSeen={() => void seen.current.add(x.id)} />)}</ul>
           </>
         ) : <p>{off.includes(i) ? "Not in this template." : c.rows[i].price ? "Your price goes here." : f === "match" ? "Merlin picks the case studies that fit each new client." : f === "sign" ? "Your client signs on the page." : c.rows[i].long ? "Too long to keep, so it is written new for each client." : "Written new for each client, so nothing from this one is kept."}</p>}
-        {f === "new" && c.rows[i].spare && !off.includes(i) ? <button type="button" className="tpl-soft sm" onClick={() => turn(i)}>Keep {mine === "Your words" ? "your" : "Merlin's"} words</button> : null}
+        {f === "new" && c.rows[i].spare && !off.includes(i) ? <button type="button" className="tpl-soft sm" onClick={() => turn(i)}>Keep {c.source === "merlin" ? "Merlin's" : "your"} words</button> : null}
       </div>
     );
   };
@@ -571,6 +573,13 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
     <section className="tpl-one tpl-check">
       <Back to="Back" onClick={onBack} />
       <h1 tabIndex={-1}>{edit ? "Tap a section to change it." : "Is this how you sell?"}</h1>
+      {c.alone && !edit ? (
+        <div className="tpl-card tpl-alone" data-tpl-alone>
+          <span className="tpl-lab">Read without Anthropic</span>
+          <h2>Check every line before you save it</h2>
+          <p>The old client&rsquo;s name, dates or prices may still be in it.</p>
+        </div>
+      ) : null}
       <div className="tpl-cols">
         {/* What they charge comes first: nobody says "Looks right" to a price they have not seen. */}
         <div className="tpl-card tpl-facts tpl-top">
@@ -584,8 +593,8 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
                   <>
                     <span className="tpl-row-t"><Say t={r.title} /></span>
                     {off.includes(i) ? null : canTurn(i) ? (
-                      <button type="button" className={`tpl-pill turn ${fromOf(i)}`} aria-label={`${spoken(r.title)}: ${pill(i)}. Change`} onClick={() => turn(i)}>{pill(i)} <Ic n="chev" s={14} /></button>
-                    ) : <span className={`tpl-pill ${fromOf(i)}`}>{pill(i)}</span>}
+                      <button type="button" className={`tpl-pill turn ${tone(i)}`} aria-label={`${spoken(r.title)}: ${pill(i)}. Change`} onClick={() => turn(i)}>{pill(i)} <Ic n="chev" s={14} /></button>
+                    ) : <span className={`tpl-pill ${tone(i)}`}>{pill(i)}</span>}
                     <button type="button" className="tpl-x" aria-label={off.includes(i) ? `Put ${spoken(r.title)} back` : `Leave ${spoken(r.title)} out`} onClick={() => setOff(off.includes(i) ? off.filter((x) => x !== i) : [...off, i])}>{off.includes(i) ? "Put back" : <Ic n="x" s={16} />}</button>
                   </>
                 ) : (
@@ -632,7 +641,7 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
         ) : (
           <>
             <button type="button" className="tpl-soft" onClick={() => setEdit(true)}>Change</button>
-            <button type="button" className="tpl-go" data-tpl-keep disabled={busy} onClick={looks}>{busy ? "Saving" : "Looks right"}</button>
+            <button type="button" className="tpl-go" data-tpl-keep disabled={busy} onClick={looks}>{busy ? "Saving" : c.alone ? "I checked it all" : "Looks right"}</button>
           </>
         )}
       </div>
@@ -651,7 +660,7 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
       ) : null}
       {see === "out" ? (
         <Sheet title="Taken out" onClose={() => setSee(null)}>
-          {c.client ? <p>Every {c.client} name, price and date is out of your words.</p> : null}
+          {c.client && !c.alone ? <p>Every {c.client} name, price and date is out of your words.</p> : null}
           {allTaken.length ? (
             <ul className="tpl-lines">
               {(allOut ? allTaken : allTaken.slice(0, FIRST_OUT)).map((x, i, l) => (
@@ -667,7 +676,7 @@ function Check({ c, said, err, busy, onBack, onKeep }: { c: TemplateCheck; said?
       ) : null}
       {see === "stories" ? (
         <Sheet title={c.bank ? "For your Evidence Bank" : "Stories Merlin found"} onClose={() => setSee(null)}>
-          <p>{c.bank ? "Saved as private drafts when you tap Looks right." : "Evidence Bank is on the Close plan, so these are not saved."}</p>
+          <p>{c.bank ? "Saved as private drafts when you save the template." : "Evidence Bank is on the Close plan, so these are not saved."}</p>
           <ul className="tpl-list">{c.stories.map((s) => <li key={s}>{s}</li>)}</ul>
         </Sheet>
       ) : null}

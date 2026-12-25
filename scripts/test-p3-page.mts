@@ -126,6 +126,13 @@ await served(PORT + 1, { RN_P3_TEMPLATES: "1", RN_P3_SECOND: "1", RN_AI_DRAFTS: 
   await x.view("check");
   check("a no: Merlin does it alone", (await x.p.locator(".tpl-rows").innerText()).includes("The first 90 days"));
 
+  await x.shot("alone");
+  const every = await x.p.locator(".tpl-in .tpl-tap").count();
+  check("  and tells them to check every line, with all of them on the screen and none marked as fine", (await x.p.innerText("[data-tpl-alone] h2")) === "Check every line before you save it" && every >= 9 && (await x.p.locator(".tpl-pill.yours").count()) === 0 && !/Your words|Looks right/.test(await x.p.innerText(".tpl")), every);
+  await x.p.click("[data-tpl-out]");
+  check("  nothing says that every name is out", !/is out of your words/.test(await x.p.innerText('[role="dialog"]')));
+  await x.p.keyboard.press("Escape");
+
   const s = await opened(base, 390, "/?p=settings&sec=data");
   const sw = s.p.locator("#won-reads");
   await sw.waitFor({ timeout: 60_000 });

@@ -27,7 +27,7 @@ import { ProposalProblem, proposalInternals as PI } from "../store";
 import { p3TemplatesFor } from "./flag";
 import { READY } from "./ready";
 import { secondLook } from "./secondLook";
-import type { AGREE_READ } from "./secondReads";
+import { secondOn, type AGREE_READ } from "./secondReads";
 import type { FileRead } from "../reader/second";
 import { P3_OFF, p3Internals } from "./server";
 import { choiceWords, offerWords } from "./priceSay";
@@ -149,6 +149,8 @@ export interface TemplateCheck {
   ask: string[];
   /** Asked once, before a closer reader sees the words. Nothing was sent yet, and nothing is kept. */
   agree?: typeof AGREE_READ;
+  /** No closer reader went over it (they said no, none was left, or it did not answer): the page says to check every line, and marks none as safe. */
+  alone?: true;
   /** With a question: what to answer with, so the file isn't sent again. Missing, or too late: the page sends the file with the answer. */
   key?: string;
 }
@@ -337,7 +339,7 @@ async function made(token: string | null, { s, me }: Pick<Awaited<ReturnType<typ
     salt,
     marks: marksOf(t.old, salt),
   };
-  const out = checkOf(pending, t, bank, taps);
+  const out: TemplateCheck = { ...checkOf(pending, t, bank, taps), ...(secondOn() && !look.read ? { alone: true as const } : {}) };
   await write(token, nowMs, (l) => void (l.pending = pending));
   return out;
 }

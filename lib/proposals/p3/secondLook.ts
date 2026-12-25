@@ -5,7 +5,7 @@
  * work itself (../reader/second.ts).
  *
  * Nothing is sent before the member said yes, once. No yes, none left this month, a proposal too long, no answer in time: the template is
- * the rules' own, and nothing says so. Kept: that they said yes, and numbers. Never the file, its words or an answer.
+ * the rules' own, and the page tells the member to check every line (`read`). Kept: that they said yes, and numbers. Never the file, its words or an answer.
  */
 import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../../table";
 import { aiConfigured } from "../aiConfig";
@@ -26,10 +26,12 @@ export interface Look {
   agree: typeof AGREE_READ | null;
   /** The reading named the client, so "Who was this for?" is not asked. */
   who: boolean;
+  /** The template is the closer reader's. Without it the member is told to check every line. */
+  read: boolean;
 }
 /** What fromFile.ts calls once the rules have read a file. `rules` is their template of it. `say` is the member's answer to the question: "yes", "no" (this time), or nothing yet. */
 export async function secondLook(token: string | null, file: FileRead, rules: TemplateRead, say?: unknown, nowMs = Date.now()): Promise<Look> {
-  const alone: Look = { template: rules, agree: null, who: false };
+  const alone: Look = { template: rules, agree: null, who: false, read: false };
   if (!secondOn() || !aiConfigured() || say === "no") return alone;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -71,5 +73,5 @@ export async function secondLook(token: string | null, file: FileRead, rules: Te
       if (n) rec.reads = { ...rec.reads, n: n - 1 };
     }
   });
-  return { template: use?.template ?? rules, agree: null, who: !!use?.who };
+  return { template: use?.template ?? rules, agree: null, who: !!use?.who, read: !!use };
 }

@@ -100,7 +100,7 @@ const zip = (files: Record<string, string | Buffer>) => {
   return Buffer.concat([...locals, cd, end]);
 };
 const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-/** "# " a heading, "- " a list line, anything else a paragraph. */
+/** "# " a heading, "- " a list line, "**" around bold words, anything else a paragraph. */
 const docx = (lines: string[]) =>
   zip({
     "[Content_Types].xml": "<Types/>",
@@ -109,7 +109,7 @@ const docx = (lines: string[]) =>
       .map((l) => {
         const h = l.match(/^(#{1,2}) /)?.[1].length;
         const list = l.startsWith("- ");
-        return `<w:p>${h || list ? `<w:pPr>${h ? `<w:pStyle w:val="Heading${h}"/>` : `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>`}</w:pPr>` : ""}<w:r><w:t xml:space="preserve">${esc(l.replace(/^(?:#{1,2} |- )/, ""))}</w:t></w:r></w:p>`;
+        return `<w:p>${h || list ? `<w:pPr>${h ? `<w:pStyle w:val="Heading${h}"/>` : `<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>`}</w:pPr>` : ""}${l.replace(/^(?:#{1,2} |- )/, "").split("**").map((x, i) => (x ? `<w:r>${i % 2 ? "<w:rPr><w:b/></w:rPr>" : ""}<w:t xml:space="preserve">${esc(x)}</w:t></w:r>` : "")).join("")}</w:p>`;
       })
       .join("")}</w:body></w:document>`,
   });
@@ -326,6 +326,42 @@ const run = async () => {
   const c11 = await read(["The fee is $4,100 a month."], ["# What we do", "- The first call is on June 9, 3:40 at your office", "- The last call is on June 24, 11 a.m. sharp", "- Files follow the Health Insurance Portability and Accountability Act of 1996", "- Ad spend is counted apart", "PS I'm away in August", "", "# June and July: count the stock", "- Count every shelf twice"]);
   const b11 = c11.rows.map((r) => `${r.title}\n${r.body}`).join("\n");
   check("the hour goes with its day, a law keeps its year, a short word is nobody, and a title without its month opens with a capital", /call is on \[date\] at your office/.test(b11) && /call is on \[date\] sharp/.test(b11) && /Act of 1996/.test(b11) && /Ad spend is counted apart/.test(b11) && !/\[name\]/.test(JSON.stringify(c11.rows)) && c11.rows.some((r) => r.title === "Count the stock"), c11.rows);
+  {
+    const { readDoc } = await import("../lib/proposals/reader/index.ts");
+    const CLAUSES: [string, string][] = [["Services", "I keep the ledger and close the books each month, and I say in writing what is late."], ["Your part", "You give me a desk and a sign-in, and one person who answers within two working days."], ["Payment", "Bills are due within 15 days, and a late one stops the work until it is paid."], ["Confidentiality", "What either side learns about the other stays private for two years after the work ends."], ["Termination", "Either side can stop with 30 days of notice, given in writing to the other."]];
+    const under = await readDoc("a.docx", docx(["Terms of work", ...CLAUSES.flatMap(([t, b]) => [`- ${t}`, b])]));
+    const led = await readDoc("b.docx", docx(["Terms of work", ...CLAUSES.map(([t, b]) => `- **${t}.** ${b}`)]));
+    const plain = await readDoc("c.docx", docx(["# The plan", "- Count", "- Sort", "- Teach", "- Leave", "# Fees", "The fee is $4,100 a month."]));
+    const of = (d: typeof under) => d.sections.map((x) => x.title.replace(/\.$/, ""));
+    check("clauses numbered by Word itself are parts of their own, titled on their line or by their first bold words", CLAUSES.every(([t]) => of(under).includes(t) && of(led).includes(t)), [of(under), of(led)]);
+    check("  and a list stays a list", !of(plain).includes("Sort"), of(plain));
+  }
+  const { undated } = await import("../lib/proposals/reader/facts.ts");
+  const says = (l: string, part: Parameters<typeof undated>[1] = "plan") => undated(l, part);
+  const days: [string, string][] = [
+    ["I am on site [date] 4 to 15.", "I am on site [date]."], ["The count runs [date] to 22, then we stop", "The count runs [date], then we stop"], ["From the 3rd to [date] I sit with the desk", "From [date] I sit with the desk"],
+    ["Monday, [date]", "[date]"], ["I start on the 14th.", "I start on [date]."], ["Between the 6th and the 9th we count", "Between [date] we count"], ["## September", "## [date]"], ["July | August | Sept", "[date] | [date] | [date]"],
+    ["September is for the stock", "[date] is for the stock"], ["We close before Boxing Day", "We close before [date]"], ["Mid-[date] to early August", "[date]"],
+  ];
+  check("a stretch of days goes whole, and so does a bare day, a month or a holiday", days.every(([a, b]) => says(a) === b), days.map(([a]) => says(a)));
+  const stays = ["On [date], 12 vendors get a call", "[date] to 15 people come", "I use the time from [date] to 3 to 5 calls", "I send the list on the 2nd of every month", "We sit on the 5th floor", "A 2 to 4 week trial", "You may: call me", "May I ask one thing?", "I may start late, and march on", "I work [date] and 5 days after"];
+  check("  and a number that is no day stays, with a rule for every month", stays.every((x) => says(x) === x) && says("I ran a desk until September", "person") === "I ran a desk until September" && says("Bills go out on the 1st.", "terms") === "Bills go out on the 1st.", stays.map((x) => says(x)));
+  {
+    const { p3TemplatesOn } = await import("../lib/proposals/p3/flag.ts");
+    const [err, said, was] = [console.error, [] as string[], { ...process.env }];
+    console.error = (...x: unknown[]) => void said.push(x.join(" "));
+    const reader = { RN_P3_SECOND: "1", RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up", RN_AI_MODEL: "made-up" };
+    const on = (e: Record<string, string>) => {
+      for (const k of ["RN_SCAN_TEST", ...Object.keys(reader)]) delete process.env[k];
+      Object.assign(process.env, e);
+      return p3TemplatesOn();
+    };
+    const got = [on({}), on({ RN_P3_SECOND: "1" }), ...Object.keys(reader).map((k) => on({ ...reader, [k]: "" })), on(reader), on({ RN_SCAN_TEST: "1" })];
+    for (const k of Object.keys(reader)) delete process.env[k];
+    Object.assign(process.env, was);
+    console.error = err;
+    check("templates are refused without the closer reader, but on a test server, and the log says why once", JSON.stringify(got) === JSON.stringify([false, false, false, false, false, false, true, true]) && said.length === 1 && /RN_P3_TEMPLATES is refused/.test(said[0]) && !said[0].includes("made-up"), [got, said]);
+  }
   const LONG = ["# How we work together", "You get a short note every Friday. I am there two days a week. I answer within one working day.", "What you gain. The old way gets quicker.", "## Tools", "- One shared list", "- One shared inbox"];
   const c10 = await read(["The fee is $4,100 a month.", "Bills are due within 15 days.", "An extra day costs $640."], LONG);
   const at10 = (title: string) => c10.rows.findIndex((r) => r.title === title);

@@ -403,9 +403,11 @@ async function main() {
     check("  what the writer says of themselves after a past client stays, in a part of its own", x.parts.find((p) => p.part === "person")?.body.startsWith("I have run operations for eleven years"), x.parts.map((p) => [p.part, p.body]));
     const bad = (parts: unknown) => letter.shown({ ...letterRight, parts });
     const alone = bad([]);
+    const aside = alone.parts.find((p) => p.beside && p.part === "letter");
+    check("a letter on the first page: written new each time, with the member's own sentences set aside to keep", aside?.from === "new" && !aside.body && /I sit with each team for a morning|I /.test(aside.spare ?? "") && !/Marcus|Hi /.test(aside.spare ?? ""), aside);
     for (const [name, parts] of [["no list", "scope"], ["one part only", [{ first: 1, title: 0, is: "letter" }]], ["kinds that aren't one", partsFor(letter).map((p) => ({ ...p, is: "secret" }))], ["lines that aren't there", partsFor(letter).map((p) => ({ ...p, first: p.first + 500 }))], ["numbers in quotes", partsFor(letter).map((p) => ({ ...p, first: String(p.first) }))], ["more parts than a page holds", letter.units.flatMap((u) => Array.from({ length: 9 }, () => ({ first: u.n, title: 0, is: "scope" }))).concat(Array.from({ length: 99 }, () => ({ first: 1.5, title: 0, is: "scope" })))]] as [string, unknown][]) {
       const got = bad(parts);
-      check(`${name}: the rules' own parts stand, with the marks in them`, name.startsWith("more parts") ? got.left.length === 0 : same(got, alone) && JSON.stringify(got.parts.map((p) => p.title)) === JSON.stringify(letter.rules.parts.map((p) => p.title)), got.parts.map((p) => [p.title, p.part]));
+      check(`${name}: the rules' own parts stand, with the marks in them`, name.startsWith("more parts") ? got.left.length === 0 : same(got, alone) && JSON.stringify(got.parts.filter((p) => !(p.beside && p.part === "letter")).map((p) => p.title)) === JSON.stringify(letter.rules.parts.map((p) => p.title)), got.parts.map((p) => [p.title, p.part]));
     }
     const mixed = bad([...partsFor(letter)].reverse());
     check("out of order: put in order", same(mixed, x));
@@ -665,14 +667,14 @@ async function main() {
     const over = await L.secondLook(VERA, huge.file, huge.rules, undefined, NOW);
     check("a proposal too long to be read in time: the rules' own, and nobody is asked about it", over.template === huge.rules && over.agree === null && sent.length === 0);
     const yes = await look(VERA, "yes");
-    check("a yes: read, and what it found is in", sent.length === 1 && yes.agree === null && yes.who && same(yes.template, good), all(yes.template));
+    check("a yes: read, and what it found is in", sent.length === 1 && yes.agree === null && yes.who && yes.read && same(yes.template, good), all(yes.template));
     const again = await look(VERA);
     check("the next one is not asked about again", sent.length === 2 && again.agree === null && same(again.template, good));
     check("a no still means no", (await look(VERA, "no")).template === rules && sent.length === 2);
     check("the other member is asked for themselves", (await look(MARCUS)).agree !== null && sent.length === 2);
     const words = C.AGREE_READ;
     check("the question says who gets what, in few words", words.title.includes("Anthropic") && ["words", "names", "prices", "dates"].every((x) => words.line.includes(x)) && words.line.split(/\s+/).length <= 12 && [words.yes, words.no].every((b) => b.split(/\s+/).length <= 4) && !/—|\bAI\b|\bmodel\b|\btoken/i.test(Object.values(words).join(" ")), words);
-    check("  and the rest behind How this works: what is taken out, no training, what is kept, and what a no does", ["email, web and street addresses and phone numbers", "does not train on your proposal", "keeps your template, not the file", "Say no and Merlin still does it by itself"].every((x) => words.more.includes(x)), words.more);
+    check("  and the rest behind How this works: what is taken out, no training, what is kept, and what a no does", ["email, web and street addresses and phone numbers", "does not train on your proposal", "keeps your template, not the file", "Say no and Merlin does it by itself, and you check every line"].every((x) => words.more.includes(x)), words.more);
     const body0 = sent[0].body;
     check("what went holds no address, no phone, no file name and nothing else of the account", !/@|555|0142|\.md|mem_vera|tok-|Founder/.test(body0) && !/8,000|depot keys/.test(body0), body0.match(/@|555|\.md|mem_vera|tok-|Founder|8,000|depot keys/)?.[0]);
 
@@ -694,6 +696,8 @@ async function main() {
     const q3 = await upload(undefined, "yes");
     check("  after a yes the reading names the client, and nobody is asked who it was for", !q3.agree && !q3.ask.length && !!q3.id && q3.client === "Fernhollow" && !/Fernhollow/.test(q3.rows.map((r) => `${r.title} ${r.body}`).join(" ")) && sent.length === was + 1, [q3.agree, q3.ask, q3.client, sent.length - was]);
     check("  after a no the rules' own way goes on, with nothing sent", !q2.agree && (rulesAsk ? !q2.id : !!q2.id), [q2.ask, q2.id]);
+    const q4 = q2.id ? q2 : await upload("Fernhollow", "no");
+    check("  and the page is told to have every line checked. After a yes it is not", q4.alone === true && !!q4.id && !("alone" in q3), [q4.alone, q4.id, q3.alone]);
     mode = RIGHT;
     await T.mutate((s) => (delete s.aiUsage!.mem_dana, void delete s.p3lib?.mem_dana));
   }
@@ -709,7 +713,7 @@ async function main() {
       return { ...r, sent: sent.length - was, ms: Date.now() - from, rec: (await recOf("mem_vera"))! };
     };
     const down = await tries("down");
-    check("Anthropic is down: tried twice, then the rules alone, and the reading is given back", down.template === rules && down.agree === null && down.sent === 2 && down.rec.reads!.n === before.reads!.n && down.rec.log.length === before.log.length, [down.sent, down.rec.reads]);
+    check("Anthropic is down: tried twice, then the rules alone, and the reading is given back", down.template === rules && !down.read && down.agree === null && down.sent === 2 && down.rec.reads!.n === before.reads!.n && down.rec.log.length === before.log.length, [down.sent, down.rec.reads]);
     const slow = await tries("slow");
     check("too slow: the rules alone when the time is up, and it is given back", slow.template === rules && slow.ms < 2_500 && slow.rec.reads!.n === before.reads!.n, [slow.ms, slow.rec.reads]);
     for (const [name, m] of [["cut short", "cut"], ["refused", "refuse"], ["words where an answer should be", "words"]] as [string, Mode][]) {
@@ -763,7 +767,7 @@ async function main() {
     await set("mem_marcus", { agreedAt: iso(NOW), month, n: C.PROPOSAL_READS_MAX });
     let was = sent.length;
     const none = await look(MARCUS);
-    check(`${C.PROPOSAL_READS_MAX} this month: the rules alone, nothing sent, and nothing said about it`, none.template === rules && none.agree === null && sent.length === was && Object.keys(none).join() === "template,agree,who");
+    check(`${C.PROPOSAL_READS_MAX} this month: the rules alone, nothing sent, and the page is told that nobody else read it`, none.template === rules && none.agree === null && sent.length === was && !none.read && Object.keys(none).join() === "template,agree,who,read");
     await set("mem_marcus", { month, n: C.PROPOSAL_READS_MAX });
     check("  nor is it asked about when it can't be had", (await look(MARCUS)).agree === null);
     await set("mem_marcus", { agreedAt: iso(NOW), month: "2026-01", n: C.PROPOSAL_READS_MAX });
