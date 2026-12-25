@@ -11,7 +11,7 @@ import { plusMonths } from "@/lib/money";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
 import { ASK, PICK, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
-import { Strip } from "./Months";
+import { Legend, ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths } from "./parts";
 import { refusal, saying, whatIf } from "./store";
@@ -309,6 +309,9 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   );
 }
 
+/** An amount and its word never part at the end of a line: "$48,000 best case". */
+const whole = (title: string) => title.replace(/(\$[\d,.]+) (best case|committed|once)/g, (_, n: string, word: string) => `${n}\u00a0${word.replace(" ", "\u00a0")}`);
+
 export function ClientPage({ id, changed: open }: { id: string; changed?: boolean }) {
   const { page, wide, back, backTo, press } = useMo();
   const [changed, setChanged] = useState(!!open);
@@ -318,6 +321,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
   const year = row ? (
     <Card className="chart">
       <Strip row={row} months={page.months} marks={row.marks} h={46} line={row.words} axis />
+      {beside(row) && <Legend items={[ONCE]} />}
     </Card>
   ) : null;
   const facts = (
@@ -344,7 +348,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
       <Back to={backTo} onClick={back} />
       <Who x={x} />
       <h1 className="mo-h1" tabIndex={-1}>
-        {x.title}
+        {whole(x.title)}
       </h1>
       {wide && year ? (
         <div className="mo-two page">

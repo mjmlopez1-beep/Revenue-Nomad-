@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { MonthView } from "@/lib/moneyTypes";
-import { skyOf, stripOf, usd, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
+import { TIGHT, skyOf, stripOf, usd, usdShort, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
 
 const useIsoLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -361,6 +361,23 @@ export function Sky({
   );
 }
 
+/** What each month comes to, in a row under the chart. In full ("$12,500") where every amount of `all` rows has air beside it, else all of them short ("$12.5k"). */
+export function Amounts({ values, all }: { values: number[]; all: number[] }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const w = useWidth(ref);
+  const measure = useMeasure();
+  const full = !w || all.every((v) => measure(usd(v), 12, 700) + TIGHT * usd(v).length + 5 <= w / values.length);
+  return (
+    <div className="mo-m12" ref={ref}>
+      {values.map((v, i) => (
+        <span key={i} className={v ? undefined : "z"}>
+          {v ? (full ? usd(v) : usdShort(v)) : "–"}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 /* ---------- one client's year ---------- */
 
 /** One bar, with the days that matter under it. `line`: what a screen reader hears in its place. */
@@ -417,6 +434,9 @@ export function Squares({ row, months, line, letters = true, faint }: { row: Pic
   );
 }
 
+/** A client with a one-time project beside monthly pay: their bar has the project's color in it, which then needs its words. */
+export const beside = (r: Pick<ChartRow, "cells">): boolean => r.cells.some((c) => c.once) && r.cells.some((c) => c.committed || c.forecast);
+export const ONCE: { tone: Tone; t: string } = { tone: "o", t: "One-time project" };
 /** The colors in words. */
 export const Legend = ({ items }: { items: { tone: Tone; t: ReactNode }[] }) => (
   <ul className="mo-legend">

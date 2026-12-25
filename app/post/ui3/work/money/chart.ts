@@ -457,7 +457,7 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: 
       const a = usd(v[i]);
       const say = lo || hi < o.h ? [a] : { c: [`${a} a month`, a], r: [`${a} a month if they stay`, `${a} if they stay`, "If they stay", a], p: [`${a} a month if they sign`, `${a} if they sign`, a], o: [`${a} once`, a] }[tone];
       const [l, r] = [paid(i - 1) ? 2 : 6, paid(j + 1) ? 2 : 6];
-      if (y1 > y0) pieces.push({ tone, x0, x1, y0, y1, t: (y1 - y0 >= size + 4 && say.find((s) => wide(s, size, 700) + 16 <= x1 - x0)) || "", r: [hi < o.h ? 1 : l, hi < o.h ? 1 : r, lo ? 1 : r, lo ? 1 : l] });
+      if (y1 > y0) pieces.push({ tone, x0, x1, y0, y1, t: (y1 - y0 >= size + 8 && say.find((s) => wide(s, size, 700) + 16 <= x1 - x0)) || "", r: [hi < o.h ? 1 : l, hi < o.h ? 1 : r, lo ? 1 : r, lo ? 1 : l] });
       i = j + 1;
     }
   }
