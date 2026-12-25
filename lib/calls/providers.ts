@@ -42,7 +42,7 @@ const granola: CallRecorder = {
     // days is a list to pick from: as the calendar has it, with no transcript read.
     const whole = nowMs - sinceMs <= CALL_WATCH.lookBackMs + CALL_WATCH.overlapMs;
     const calls = await endedCallsFor(m.id, sinceMs, nowMs, max, { whole });
-    return calls.map((c): EndedCall => ({ id: c.id, recorder: "granola", ...(c.others.length ? { others: c.others } : {}), ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, participants: participants(m, c.with), people: peopleOf(m, c.with) }));
+    return calls.map((c): EndedCall => ({ id: c.id, recorder: "granola", ...(c.others.length ? { others: c.others } : {}), ...(c.event ? { event: c.event } : {}), ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, participants: participants(m, c.with), people: peopleOf(m, c.with) }));
   },
   async transcript(m, id) {
     // Granola's reader pages through get_meeting_transcript (or the REST API's pages) itself, up to Merlin's cap.

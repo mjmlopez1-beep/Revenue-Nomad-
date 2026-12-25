@@ -39,6 +39,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { shapeRow, shapeSearch } from "./granola-shape.mts";
 import Module, { register } from "node:module";
 
 // The picker's words import nothing with CSS, but the model files may: CSS is nothing here.
@@ -368,7 +369,7 @@ const fakeOauth = createServer(async (req: IncomingMessage, res: ServerResponse)
     if (session !== "sess_fake_1") return json(400, { jsonrpc: "2.0", id: m.id, error: { code: -32600, message: "no session" } });
     if (m.method !== "tools/call") return json(200, { jsonrpc: "2.0", id: m.id, error: { code: -32601, message: "unknown" } });
     const a = m.params?.arguments ?? {};
-    const out = (text: string, isError = false) => json(200, { jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text }], isError } });
+    const out = (text: string | string[], isError = false) => json(200, { jsonrpc: "2.0", id: m.id, result: { content: [text].flat().map((x) => ({ type: "text", text: x })), isError } });
     const people = (n: FakeNote, emails = true) =>
       n.attendees.map((x) => (x.email === ownerJ.email ? `<participant name="${xmlEsc(x.name)}" email="${x.email}" role="creator"/>` : emails ? `${xmlEsc(x.name)} &lt;${x.email}&gt;` : xmlEsc(x.name))).join("\n");
     if (m.params?.name === "search_meetings") {
@@ -383,9 +384,7 @@ const fakeOauth = createServer(async (req: IncomingMessage, res: ServerResponse)
         return out(JSON.stringify({ meetings: hit.map((n) => ({ id: n.id, title: n.title, meeting_at: iso(n.at), end: iso(n.at + n.minutes * 60_000), participants: n.attendees })), next_cursor: null }));
       // Today's call has no emails yet in the search (names only): Merlin reads it with get_meetings.
       return out(
-        `<upcoming_meetings><meeting id="evt_future0001" title="Next week" meeting_at="${iso(NOW + 2 * DAY)}"><known_participants>Dana Whitfield &lt;dana@cedarpine.example&gt;</known_participants></meeting></upcoming_meetings>\n<meetings count="${hit.length}">\n${hit
-          .map((n) => `<meeting id="${n.id}" title="${xmlEsc(n.title)}" meeting_at="${iso(n.at)}" meeting_end="${iso(n.at + n.minutes * 60_000)}">\n<known_participants total="${n.attendees.length}">\n${people(n, n.id !== "not_cedar000000001")}\n</known_participants>\n<excerpt>Summary SECRETSUMMARY</excerpt>\n</meeting>`)
-          .join("\n")}\n</meetings>`,
+        shapeSearch(hit.map((n) => shapeRow({ id: n.id, title: n.title, at: iso(n.at), event: `evd_${n.id}`, organizer: `${ownerJ.name} (${ownerJ.email})`, people: `\n${people(n, n.id !== "not_cedar000000001")}\n`, inner: "<excerpt>Summary SECRETSUMMARY</excerpt>" })), { email: ownerJ.email, before: `<upcoming_meetings><meeting id="evt_future0001" title="Next week" meeting_at="${iso(NOW + 2 * DAY)}"><known_participants>Dana Whitfield &lt;dana@cedarpine.example&gt;</known_participants></meeting></upcoming_meetings>\n` }),
       );
     }
     if (m.params?.name === "get_meetings") {

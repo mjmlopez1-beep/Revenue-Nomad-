@@ -27,6 +27,8 @@ export interface EndedCall {
   recorder: RecorderKey;
   /** Other ids of the same call, when the recorder groups its recordings: handled with this one. */
   others?: string[];
+  /** A mark for its calendar event on that date, when the recorder says which: another recording of it is this call too. */
+  event?: string;
   title?: string;
   startedAt: string;
   endedAt: string;

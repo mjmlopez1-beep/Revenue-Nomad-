@@ -15,7 +15,7 @@
  * into a log, an alert or a count.
  */
 import { GRANOLA } from "../externalSteps";
-import { randomBytes } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { seal, unseal } from "../google/crypto";
 import { domainOf, workDomain } from "../google/types";
@@ -569,7 +569,43 @@ async function callsByKey(key: string, f: Filter, own: Set<string>, titles: bool
 }
 
 /** Who else was on a meeting: not the member, not the note's creator, only real addresses. */
-const othersOf = (x: Meeting, own: Set<string>) => x.people.filter((p) => !own.has(p.email) && p.email !== x.creator && domainOf(p.email));
+function othersOf(x: Meeting, own: Set<string>): CallPerson[] {
+  const them = (p: CallPerson) => !own.has(p.email) && p.email !== x.creator && p.email !== x.me && !!domainOf(p.email);
+  // Whoever set it up is on it when the answer names nobody else; else they only lend their name.
+  const o = x.organizer;
+  const named = x.people.filter(them).map((p) => (o && !p.name && p.email === o.email ? { ...p, name: o.name } : p));
+  return named.length || !o || !them(o) ? named : [o];
+}
+/** Its people have to be asked for: none but the member's side is named, or some were left out. */
+const bareOf = (x: Meeting, own: Set<string>) => x.cut || !x.when || !othersOf({ ...x, organizer: null }, own).length;
+/** Granola reads this many meetings at once. */
+const ASK_AT_ONCE = 10;
+/**
+ * get_meetings over the meetings a search gave bare, into `found`. An answer too long for one go
+ * leaves some out: they are asked for again, and what never came is in the answer's `missing`.
+ * One that is on now after all is taken out.
+ */
+async function fillIn(c: McpClient, found: Map<string, Meeting>, ids: string[], onNow: (x: Meeting) => void = () => {}): Promise<Set<string>> {
+  let todo = ids;
+  while (todo.length) {
+    const ask = todo.slice(0, ASK_AT_ONCE);
+    const got = readMeetings(await tool(c, "get_meetings", { meeting_ids: ask, attachments: "none", max_participants: 20 })).filter((x) => ask.includes(x.id));
+    for (const x of got) {
+      const was = found.get(x.id)!;
+      if (x.going) onNow({ ...x, event: was.event ?? x.event, when: was.when ?? x.when }), found.delete(x.id);
+      else
+        found.set(x.id, {
+          ...was, when: was.when ?? x.when, offset: was.offset ?? x.offset, minutes: was.minutes ?? x.minutes, title: was.title || x.title, creator: was.creator ?? x.creator, others: [...new Set([...was.others, ...x.others])],
+          people: x.people.length ? x.people : was.people, cut: x.people.length ? x.cut : was.cut, organizer: was.organizer ?? x.organizer, event: was.event ?? x.event, series: was.event ? was.series : x.series, mine: was.mine ?? x.mine, me: was.me ?? x.me, empty: was.empty || x.empty,
+        });
+    }
+    const here = new Set(got.map((x) => x.id));
+    // None of them came: asking the same again would say the same.
+    if (!here.size) return new Set(todo);
+    todo = todo.filter((i) => !here.has(i));
+  }
+  return new Set();
+}
 
 /** A meeting from Granola's MCP tools as a call: who else was on it (without the member and the note's creator), when, how long. */
 function callOfMeeting(x: Meeting, own: Set<string>, f: Filter, titles: boolean): (GranolaCall & { hit: boolean }) | null {
@@ -593,18 +629,12 @@ async function callsByMcp(c: McpClient, f: Filter, own: Set<string>, titles: boo
   let cursor: string | null = null;
   for (let page = 0; page < 2; page++) {
     const a = await tool(c, "search_meetings", cursor ? { cursor } : args);
-    for (const x of readMeetings(a)) if (MEETING_ID.test(x.id) && !x.going && !found.has(x.id)) found.set(x.id, x);
+    for (const x of readMeetings(a)) if (MEETING_ID.test(x.id) && !x.going && !x.empty && !found.has(x.id)) found.set(x.id, x);
     cursor = nextCursor(a);
     if (!cursor || found.size >= CALLS_MAX) break;
   }
-  const bare = [...found.values()].filter((x) => !othersOf(x, own).length || !x.when).slice(0, 10);
-  if (bare.length) {
-    const a = await tool(c, "get_meetings", { meeting_ids: bare.map((x) => x.id), attachments: "none", max_participants: 20 });
-    for (const x of readMeetings(a)) {
-      const was = found.get(x.id);
-      if (was) found.set(x.id, { ...was, when: was.when ?? x.when, minutes: was.minutes ?? x.minutes, title: was.title || x.title, people: x.people.length ? x.people : was.people, creator: was.creator ?? x.creator });
-    }
-  }
+  await fillIn(c, found, [...found.values()].filter((x) => bareOf(x, own)).map((x) => x.id));
+  for (const [id, x] of found) if (x.empty) found.delete(id);
   const calls = [...found.values()]
     .map((x) => callOfMeeting(x, own, f, titles))
     .filter((x): x is GranolaCall & { hit: boolean } => !!x && Date.parse(x.when) >= fromMs && Date.parse(x.when) <= nowMs + 60_000 && x.hit)
@@ -632,7 +662,17 @@ export interface EndedGranolaCall {
   with: CallPerson[];
   /** The same event's other recordings, by id: handled with this one. */
   others: string[];
+  /** Its calendar event on that date, as the watch keeps it (eventKey). */
+  event?: string;
 }
+/**
+ * A calendar event on its date, as a mark for the watch's `seen`: never the id itself. Two recordings
+ * of one meeting share it; two dates of a series never do, even where every date carries the series' id
+ * (there only the very same start does).
+ */
+const eventKey = (x: Meeting): string | null => (x.event && x.when ? `ev:${createHash("sha256").update(`${x.event}|${x.series ? x.when : x.when.slice(0, 10)}`).digest("hex").slice(0, 16)}` : null);
+/** The most pages of the watch's search: far more calls than its window holds. */
+const SEARCH_PAGES = 5;
 /** A call with no length on file is taken to have run this long, to know when to look at it. A guess: its transcript says when it really ended. */
 const ASSUMED_MINUTES = 30;
 const endOf = (when: string, minutes: number | null) => new Date(Date.parse(when) + (minutes ?? ASSUMED_MINUTES) * 60_000).toISOString();
@@ -745,34 +785,43 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
   const ownDomains = new Set([domainOf(m.email)].filter((d): d is string => !!d));
   // A meeting started up to 12 hours before the window can end inside it.
   const fromMs = sinceMs - 12 * 3_600_000;
-  type Listed = { id: string; when: string; minutes: number | null; title: string; with: CallPerson[]; others: string[] };
+  type Listed = { id: string; when: string; minutes: number | null; title: string; with: CallPerson[]; others: string[]; event?: string; mine?: boolean };
+  /** Recordings with nothing in them, and events still on by Granola's word. */
+  const nothing = new Set<string>();
+  const onNow = new Set<string>();
   // The watch asks up to settleMs ago: the clock itself is that much later.
   const clock = nowMs + CALL_WATCH.settleMs;
   const watch = o.whole ? await watchOf(s, memberId, clock) : null;
   const inWindow = (ms: number) => ms >= Math.max(sinceMs, watch?.fromMs ?? sinceMs) && ms <= nowMs;
   // Should have ended since the watch began, and not longer ago than a transcript may take: still to come, whatever this process remembers.
   const due = (end: number) => inWindow(end) || (end >= (watch?.fromMs ?? sinceMs) && clock - end < CALL_WATCH.pendingMs);
-  const asPlanned = (x: Listed): EndedGranolaCall => ({ id: x.id, title: x.title, startedAt: x.when, endedAt: endOf(x.when, x.minutes), with: x.with, others: x.others });
+  const asPlanned = (x: Listed): EndedGranolaCall => ({ id: x.id, title: x.title, startedAt: x.when, endedAt: endOf(x.when, x.minutes), with: x.with, others: x.others, ...(x.event ? { event: x.event } : {}) });
   const done = async (xs: (Listed | null)[], read: (id: string) => Promise<Read>) => {
     // One event's recordings are one call: read under any of its ids, or listed already under another, it is not
     // listed again. One that was handled but couldn't be read says nothing of the others (UNREAD, lib/calls/types.ts).
     const seen = watch?.seen ?? new Set<string>();
-    const unreadBefore = (x: Listed) => x.others.some((i) => seen.has(UNREAD + i));
+    const unreadBefore = (x: Listed) => x.others.some((i) => seen.has(UNREAD + i)) || (!!x.event && seen.has(UNREAD + x.event));
+    // An event is handled once one of its recordings was read, whichever of them the answer lists now.
+    const handled = new Set(xs.flatMap((x) => (x?.event && (seen.has(x.event) || (seen.has(x.id) && !seen.has(UNREAD + x.id))) ? [x.event] : [])));
+    // Of one event's recordings, the member's own is the one to read first, the longest of them.
+    if (o.whole) xs = [...xs].sort((a, b) => Number(b?.mine !== false) - Number(a?.mine !== false) || (b?.minutes ?? 0) - (a?.minutes ?? 0));
     const listed: Listed[] = [];
     const byId = new Map<string, Listed>();
     for (const x of xs) {
       if (!x) continue;
       if (o.whole) {
-        if (seen.has(x.id) || x.others.some((i) => seen.has(i) && !seen.has(UNREAD + i))) continue;
-        const same = [x.id, ...x.others].map((i) => byId.get(i)).find((y) => !!y);
+        if (seen.has(x.id) || x.others.some((i) => seen.has(i) && !seen.has(UNREAD + i)) || (x.event && handled.has(x.event))) continue;
+        const same = [x.id, ...x.others, x.event ?? ""].map((i) => byId.get(i)).find((y) => !!y);
         if (same) {
+          if (!same.with.length) same.with = x.with;
+          same.event ??= x.event;
           same.others = [...new Set([...same.others, x.id, ...x.others])].filter((i) => i !== same.id);
           continue;
         }
       }
       const one = { ...x };
       listed.push(one);
-      for (const i of [x.id, ...x.others]) byId.set(i, one);
+      for (const i of [x.id, ...x.others, ...(x.event ? [x.event] : [])]) byId.set(i, one);
     }
     const out: EndedGranolaCall[] = [];
     let looks = 0;
@@ -781,6 +830,8 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
     for (const x of listed.sort((a, b) => mineFirst(b) - mineFirst(a) || b.when.localeCompare(a.when))) {
       const planned = asPlanned(x);
       const end = Date.parse(planned.endedAt);
+      // Another recording of the same meeting is still running, by Granola's word.
+      if (o.whole && x.event && onNow.has(x.event) && clock - end < CALL_WATCH.pendingMs) continue;
       // Nobody from outside the member's company: the watch leaves it alone, so its transcript isn't read here either.
       if (!o.whole || !x.with.some((p) => workDomain(p.email, ownDomains))) {
         if (inWindow(end)) out.push(planned);
@@ -805,7 +856,7 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
         if (typeof r === "object" && r.unread) {
           const tried = new Set(held?.tried);
           let next = Infinity;
-          for (const other of x.others.filter((i) => !seen.has(i)).slice(0, 5)) {
+          for (const other of x.others.filter((i) => !seen.has(i) && !nothing.has(i)).slice(0, 5)) {
             if (tried.has(other)) continue;
             const ok = callKey(memberId, other);
             const h = heldCalls.get(ok);
@@ -911,19 +962,31 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
     },
     mcp: async (c) => {
       const found = new Map<string, Meeting>();
-      const a = await tool(c, "search_meetings", { from_date: new Date(fromMs).toISOString(), to_date: new Date(nowMs).toISOString(), limit: 20, attended_only: true });
-      for (const x of readMeetings(a)) if (MEETING_ID.test(x.id) && !x.going && !found.has(x.id)) found.set(x.id, x);
-      const bare = [...found.values()].filter((x) => !othersOf(x, own).length || !x.when || x.minutes === null).slice(0, 10);
-      if (bare.length) {
-        const b = await tool(c, "get_meetings", { meeting_ids: bare.map((x) => x.id), attachments: "none", max_participants: 20 });
-        for (const x of readMeetings(b)) {
-          const was = found.get(x.id);
-          if (was && x.going) found.delete(x.id);
-          else if (was) found.set(x.id, { ...was, when: was.when ?? x.when, minutes: was.minutes ?? x.minutes, title: was.title || x.title, people: x.people.length ? x.people : was.people, creator: was.creator ?? x.creator, others: [...new Set([...was.others, ...x.others])] });
-        }
+      const handled = watch?.seen ?? new Set<string>();
+      const going = (x: Meeting) => void onNow.add(eventKey(x) ?? "");
+      // The next page only while this one hasn't reached the start of the window: newest first, as Granola lists.
+      let cursor: string | null = null;
+      for (let page = 0; page < SEARCH_PAGES; page++) {
+        const a = await tool(c, "search_meetings", cursor ? { cursor } : { from_date: new Date(fromMs).toISOString(), to_date: new Date(nowMs).toISOString(), limit: 20, attended_only: true });
+        const rows = readMeetings(a).filter((x) => MEETING_ID.test(x.id));
+        const fresh = rows.filter((x) => !found.has(x.id));
+        for (const x of fresh) if (x.going) going(x);
+        else found.set(x.id, x);
+        cursor = nextCursor(a);
+        if (!cursor || !fresh.length || rows.some((x) => x.when && Date.parse(x.when) < fromMs) || (!o.whole && found.size >= max)) break;
       }
+      // One the watch has handled, or with nothing in it, needs no more said of it.
+      const bare = [...found.values()].filter((x) => !handled.has(x.id) && !x.empty && (bareOf(x, own) || x.minutes === null)).map((x) => x.id);
+      const missing = await fillIn(c, found, bare, going);
       return done(
-        [...found.values()].map((x) => (x.when ? { id: x.id, when: x.when, minutes: x.minutes, title: x.title, with: othersOf(x, own), others: x.others } : null)),
+        [...found.values()].map((x) => {
+          // Nothing was recorded: nothing to read, now or later. Its event's other recordings are read all the same.
+          if (x.empty) return nothing.add(x.id), null;
+          // Who was on it never came: not taken for a call with nobody on it. The next look asks again.
+          if (o.whole && missing.has(x.id) && !othersOf(x, own).length) return null;
+          const event = eventKey(x);
+          return x.when ? { id: x.id, when: x.when, minutes: x.minutes, title: x.title, with: othersOf(x, own), others: x.others, ...(event ? { event } : {}), ...(x.mine === null ? {} : { mine: x.mine }) } : null;
+        }),
         (id) => readByMcp(c, m, id, false),
       );
     },
