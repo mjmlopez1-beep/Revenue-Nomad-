@@ -80,12 +80,14 @@ export function amountsIn(text: string): Amount[] {
     const mark = (m[1] ?? m[6]).toLowerCase().replace(/\s/g, m[6] ? " " : "").replace(/^(usd|cad|aud|nzd|sgd|hkd|eur|gbp|chf|inr|jpy)\$$/, "$1");
     let cur = CODE[mark] ?? "USD";
     const raw = m[2] ?? m[4];
-    const n = numberOf(raw, cur === "EUR" || cur === "CHF") * scale(m[3] ?? m[5] ?? "");
+    // "$5.000 per month": five thousand, most likely. It is asked.
+    const dots = cur !== "EUR" && cur !== "CHF" && /^\d{1,3}(?:\.\d{3})+$/.test(raw);
+    const n = (dots ? Number(raw.replace(/\./g, "")) : numberOf(raw, cur === "EUR" || cur === "CHF")) * scale(m[3] ?? m[5] ?? "");
     // "$8,500 CAD": the code after says which dollars.
     const after = text.slice(end, end + 6).match(/^\s?(CAD|AUD|NZD|SGD|HKD|USD)\b/)?.[1];
     if (cur === "USD" && after) cur = after as Cur;
     if (!Number.isFinite(n) || n <= 0) continue;
-    out.push({ cents: Math.round(n * 100), cur, at, end, words, ...(/\d\s,|,\s\d/.test(raw) || /^(?: ?, ?|\.)\d/.test(text.slice(end, end + 3)) ? { odd: true as const } : {}) });
+    out.push({ cents: Math.round(n * 100), cur, at, end, words, ...(dots || /\d\s,|,\s\d/.test(raw) || /^(?: ?, ?|\.)\d/.test(text.slice(end, end + 3)) ? { odd: true as const } : {}) });
   }
   return out;
 }

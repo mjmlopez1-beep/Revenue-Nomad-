@@ -3917,4 +3917,304 @@ Cooling off: either side can cancel within 14 days of signing.
 Cancellation after that: 60 days' notice
 = client: Norwood Dental | amount: $6,000 a month | start: January 11, 2027 | notice: 60 days
 ? until | then | early [No / Yes, 60 days' notice / Not sure] | signed
+== odd1
+# Statement of Work
+Client: Norwood Dental
+Fee: $6,000 a month
+Start: January 11, 2027
+Length: one school year
+Notice: a month
+= client: Norwood Dental | amount: $6,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== odd2
+# Statement of Work
+Client: Kestrel Bio
+Fee: $6,000 a month
+Start: January 11, 2027
+You are free to go whenever you like. I ask for 30 days so I can hand over well.
+= client: Kestrel Bio | amount: $6,000 a month | start: January 11, 2027
+? until | then | early | notice | signed
+== odd3
+# Statement of Work
+Client: Larkfield Energy
+Fee: $6,000 a month
+Start: January 11, 2027
+Term: until the next fundraise, likely six to nine months
+Notice: 30 days
+= client: Larkfield Energy | amount: $6,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== odd4
+# Statement of Work
+Client: Coppervale Health
+Fee: $6,000 a month
+Start: January 11, 2027
+The first twelve months are at this price. We talk about the price again in January 2028.
+Notice: 60 days
+= client: Coppervale Health | amount: $6,000 a month | start: January 11, 2027 | early: With 60 days' notice | notice: 60 days
+? until | then | signed
+== odd5
+# Statement of Work
+Client: Harborline Data
+Fee: $6,000 a month
+Start: January 11, 2027
+Six months, with an option for Harborline Data to extend for six more at $6,500 a month.
+= client: Harborline Data | start: January 11, 2027
+? amount [$6,000 a month / $6,500 a month] | until | then | early | notice | signed
+== odd6
+# Statement of Work
+Client: Pinecrest Labs
+Fee: $6,000 a month
+We have worked together since March 2, 2025. This SOW starts January 11, 2027 and covers one more year.
+Notice: 30 days
+= client: Pinecrest Labs | amount: $6,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== odd7
+# Statement of Work
+Client: Dunmere Freight
+Fee: $6,000 a month
+Start: January 11, 2027
+End: open
+Exit: 30 days, but not in peak season (October to December)
+= client: Dunmere Freight | amount: $6,000 a month | start: January 11, 2027
+? until | then | early [No / Yes, 30 days' notice / Not sure] | notice [30 days / Not sure] | signed
+== odd8
+# Statement of Work
+Client: Alderbrook Labs
+Fee: $6,000 a month
+Start: January 11, 2027
+Term: 12 months. It can be ended after 6 months with 30 days' notice, and after 9 months with 14 days' notice.
+= client: Alderbrook Labs | amount: $6,000 a month | start: January 11, 2027 | until: January 10, 2028
+? then | early [No / Yes, 30 days' notice / Yes, 14 days' notice / Not sure] | notice [30 days / 14 days / Not sure] | signed
+== odd9
+# Statement of Work
+Client: Millbrook AI
+Fee: $6,000 a month
+Start: January 11, 2027
+Commitment: quarter by quarter. Each quarter is renewed by email in its last month.
+= client: Millbrook AI | amount: $6,000 a month | start: January 11, 2027
+? until | then | early | notice | signed
+== odd10
+# Statement of Work
+Client: Birchwell Software
+Fee: $6,000 a month
+Start: January 11, 2027
+The plan covers 90 days. After 90 days we look at the numbers and decide whether to go on.
+Notice: 30 days
+= client: Birchwell Software | amount: $6,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== odd11
+# Statement of Work
+Client: Juniper Field Company
+Billing contact: Harbor Street Holdings, LLC
+Fee: $6,000 a month
+Start: January 11, 2027
+Notice: 30 days (60 days in the fourth quarter)
+= client: Juniper Field Company | amount: $6,000 a month | start: January 11, 2027
+? until | then | early | notice | signed
+== odd12
+# Statement of Work
+Client: Norwood Dental
+Fee: $6,000 a month
+Start: January 11, 2027
+Either side can end this with 30 days' notice. If Norwood Dental ends it before July 1, 2027, one extra month is due.
+= client: Norwood Dental | amount: $6,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== sum1
+# Statement of Work
+Client: Norwood Dental
+Start: January 11, 2027
+You pay a deposit of $3,000 now, then $5,000 each month. The deposit comes off the last invoice.
+Notice: 30 days
+= client: Norwood Dental | amount: $5,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== sum2
+# Statement of Work
+Client: Kestrel Bio
+Start: January 11, 2027
+Fee: $5,000 monthly retainer, less $500 a month while the pilot runs
+Notice: 30 days
+= client: Kestrel Bio | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$5,000 a month / $500 a month] | until | then | signed
+== sum3
+# Statement of Work
+Client: Larkfield Energy
+Start: January 11, 2027
+Fee: $5,000 per month for Vera Tran and $2,500 per month for an analyst
+Notice: 30 days
+= client: Larkfield Energy | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$5,000 a month / $2,500 a month] | until | then | signed
+== sum4
+# Statement of Work
+Client: Coppervale Health
+Start: January 11, 2027
+Fee: $5,000 per four-week period
+Notice: 30 days
+= client: Coppervale Health | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? kind | amount | until | then | signed
+== sum5
+# Statement of Work
+Client: Harborline Data
+Start: January 11, 2027
+Fee: $5,000 per month, of which $1,000 is for tools
+Notice: 30 days
+= client: Harborline Data | amount: $5,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== sum6
+# Statement of Work
+Client: Pinecrest Labs
+Start: January 11, 2027
+Year 1: $5,000 a month. Year 2: $5,500 a month.
+Term: 2 years
+= client: Pinecrest Labs | start: January 11, 2027 | until: January 10, 2029
+? amount [$5,000 a month / $5,500 a month] | then | early | notice | signed
+== sum7
+# Statement of Work
+Client: Dunmere Freight
+Start: January 11, 2027
+Fee: $5.000 per month
+Notice: 30 days
+= client: Dunmere Freight | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$5,000 a month] | until | then | signed
+== sum8
+# Statement of Work
+Client: Alderbrook Labs
+Start: January 11, 2027
+Fee: $5,000 per month plus 7% tax
+Notice: 30 days
+= client: Alderbrook Labs | amount: $5,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== sum9
+# Statement of Work
+Client: Millbrook AI
+Start: January 11, 2027
+Fee: $5,000 per month from the parent company and $2,000 per month from the subsidiary
+Notice: 30 days
+= client: Millbrook AI | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$5,000 a month / $2,000 a month] | until | then | signed
+== sum10
+# Statement of Work
+Client: Birchwell Software
+Start: January 11, 2027
+Fee: $60,000 for the year, invoiced quarterly
+Notice: 30 days
+= client: Birchwell Software | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$5,000 a month / $60,000 a year] | until | then | signed
+== sum11
+# Statement of Work
+Client: Juniper Field Company
+Start: January 11, 2027
+The first invoice is $7,500 (set-up and January). Every invoice after that is $5,000.
+Notice: 30 days
+= client: Juniper Field Company | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$7,500 once] | until | then | signed
+== sum12
+# Statement of Work
+Client: Norwood Dental
+Start: January 11, 2027
+Fee: $5,000 a month when Dana is in the office and $7,500 a month when Dana is on leave (February 1 to April 30, 2027)
+Notice: 30 days
+= client: Norwood Dental | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$5,000 a month / $7,500 a month] | until | then | signed
+== sum13
+# Statement of Work
+Client: Kestrel Bio
+Start: January 11, 2027
+Fee: a monthly amount equal to one twelfth of $90,000
+Notice: 30 days
+= client: Kestrel Bio | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$90,000 a month] | until | then | signed
+== sum14
+# Statement of Work
+Client: Larkfield Energy
+Start: January 11, 2027
+Fee: $5,000 a month, billed at $2,500 on the 1st and the 15th
+Notice: 30 days
+= client: Larkfield Energy | amount: $5,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== who1
+# Statement of Work
+Prepared for Marcus Bell, Larkfield Energy, by Vera Tran of Tran Advisory
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: Larkfield Energy | amount: $5,000 a month | start: January 11, 2027
+? until | then | early | notice | signed
+== who2
+# Statement of Work
+Tran Advisory LLC ("we") and Dunmere Freight, Inc. ("you")
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Dunmere Freight] | until | then | early | notice | signed
+== who3
+# Statement of Work
+Customer name and address: Kestrel Bio, 12 Dock Road, Boston, MA 02110
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Kestrel Bio] | until | then | early | notice | signed
+== who4
+# Fractional CMO for the Pinecrest Labs portfolio
+Client: Pinecrest Labs (for its companies Juniper Field and Kestrel Bio)
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: Pinecrest Labs | amount: $5,000 a month | start: January 11, 2027
+? until | then | early | notice | signed
+== who5
+# Statement of Work
+Hired by: Norwood Dental
+Work done at: Coppervale Health
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Norwood Dental / Coppervale Health] | until | then | early | notice | signed
+== who6
+# Statement of Work
+Agency: Harbor Street Studio
+End client: Millbrook AI
+Harbor Street Studio pays Vera Tran $5,000 a month.
+Start: January 11, 2027
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Millbrook AI / Harbor Street Studio] | until | then | early | notice | signed
+== who7
+Statement of Work | Alderbrook Labs | January 2027
+Vera Tran will act as fractional CFO for $5,000 a month from January 11, 2027.
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Alderbrook Labs] | until | then | early | notice | signed
+== who8
+# STATEMENT OF WORK
+CLIENT: BIRCHWELL SOFTWARE, INC.
+FEE: $5,000 A MONTH
+START: JANUARY 11, 2027
+NOTICE: 30 DAYS
+= client: Birchwell Software | amount: $5,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
+? until | then | signed
+== who9
+# Statement of Work
+Client: Norwood Dental Group / Norwood Dental Labs
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Norwood Dental Group] | until | then | early | notice | signed
+== who10
+# Statement of Work
+To: Accounts payable, Harborline Data
+From: Vera Tran
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Accounts] | until | then | early | notice | signed
+== who11
+# Statement of Work
+Between: Vera Tran (consultant) and Dana Whitfield (client), owner of Norwood Dental
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Dana Whitfield] | until | then | early | notice | signed
+== who12
+# Statement of Work
+Client: TBD (Larkfield Energy or its new holding company)
+Fee: $5,000 a month
+Start: January 11, 2027
+= client: ? | amount: $5,000 a month | start: January 11, 2027
+? name [Larkfield Energy] | until | then | early | notice | signed
 `);

@@ -301,7 +301,8 @@ export function pricesIn(f: FileText): Price[] {
       ...a,
       per,
       role,
-      strong: sums && !a.odd && !a.bare && !open && !onlyIf(f, a.at) && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
+      // Nobody is paid "$5 a month": a sum that small is something else.
+      strong: sums && !a.odd && !a.bare && a.cents >= (per === "hour" ? 1_000 : 10_000) && !open && !onlyIf(f, a.at) && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
       label: [label, head].map((x) => x.trim()).find(Boolean) ?? "",
       ...(per && /\b(?:estimated?|approx(?:imately)?|roughly|around|averag\w+|works out)\b[^$]{0,30}$/i.test(pre) ? { about: true as const } : {}),
       ...(open ? { open: true as const } : {}),

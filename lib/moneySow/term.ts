@@ -264,7 +264,7 @@ const flip = (day: string) => `${day.slice(0, 4)}-${day.slice(8, 10)}-${day.slic
 /** "When the round closes, or June 30": one of two days. */
 const ONE_OF = /\bor\s+(?:(?:on|until|by|from)\s+)?(?:\w+day,?\s+)?$/i;
 /** "As soon as you sign, no later than January 15", "January 15 at the latest": the first day is that one or an earlier one. */
-const AT_MOST = /\b(?:(?:no|not) later than|latest|before|by|as early as|as soon as|up to)\s*:?\s+(?:\w+day,?\s+)?(?:the\s+)?$/i;
+const BY_THEN = /\b(?:(?:no|not) later than|latest|before|by|as early as|as soon as|up to)\s*:?\s+(?:\w+day,?\s+)?(?:the\s+)?$/i;
 function found(f: FileText, d: Written, strong: boolean, o: { dated: string | null; today: string; end?: boolean; order: "month" | "day" | null }): FoundDay | null {
   const at = dayOf(d, { dated: o.dated, end: o.end, around: o.today, guess: true });
   const or = NOT_SETTLED.test(f.text.slice(d.end, d.end + 40));
@@ -274,7 +274,7 @@ function found(f: FileText, d: Written, strong: boolean, o: { dated: string | nu
   const day = d.odd && o.order === "day" ? flip(at.day) : at.day;
   const two = d.odd && !o.order;
   // The week of a day is not that day, and one of two days is neither.
-  const most = ONE_OF.test(f.text.slice(Math.max(0, d.at - 30), d.at)) || /(?<!\b(?:each|every|per|a)\s)\bw(?:eek\s+(?:of|commencing|beginning|starting)|\/c)\s+(?:the\s+)?(?:\w+day,?\s+)?$/i.test(f.text.slice(Math.max(0, d.at - 40), d.at)) || (!o.end && (AT_MOST.test(f.text.slice(Math.max(0, d.at - 40), d.at)) || /^\s*,?\s*\(?(?:at (?:the )?)?latest\b/i.test(f.text.slice(d.end, d.end + 20))));
+  const most = ONE_OF.test(f.text.slice(Math.max(0, d.at - 30), d.at)) || /(?<!\b(?:each|every|per|a)\s)\bw(?:eek\s+(?:of|commencing|beginning|starting)|\/c)\s+(?:the\s+)?(?:\w+day,?\s+)?$/i.test(f.text.slice(Math.max(0, d.at - 40), d.at)) || (!o.end && (BY_THEN.test(f.text.slice(Math.max(0, d.at - 40), d.at)) || /^\s*,?\s*\(?(?:at (?:the )?)?latest\b/i.test(f.text.slice(d.end, d.end + 20))));
   return { ...spot(f, d.at, d.end, strong && !or && !guess && !two && !most && !onlyIf(f, d.at)), day, ...(or && o.end ? { back: true as const } : {}), ...(d.d === undefined ? { month: true as const } : {}), ...(guess || two ? { unsure: true as const } : {}), ...(two ? { or: flip(at.day) } : {}) };
 }
 
