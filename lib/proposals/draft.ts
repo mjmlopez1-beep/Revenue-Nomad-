@@ -215,7 +215,7 @@ export async function draftWithClaude(token: string | null, a: DraftArgs, origin
   drafting.add(me.id);
   try {
     progress?.step("read", `Reading the call · ${words(transcript).toLocaleString("en-US")} words`);
-    return await draftNow(token, { id: me.id, name: me.name, email: me.email }, templateId, companyId, companyName, transcript, a, origin, nowMs, progress);
+    return await draftNow(token, { id: me.id, name: me.name, email: me.email }, templateId, companyId, companyName, transcript, a, origin, nowMs, progress, own);
   } finally {
     drafting.delete(me.id);
   }
@@ -233,6 +233,7 @@ async function draftNow(
   origin: string | undefined,
   nowMs: number,
   progress?: Progress,
+  own?: FromCall,
 ): Promise<DraftResult> {
   // What Merlin's own rules find in the call, before the model writes: real steps, and the signer if the model leaves them out.
   const ruled = signerInCall(transcript, me);

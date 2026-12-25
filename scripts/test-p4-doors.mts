@@ -100,6 +100,12 @@ const BUILD = { blocks: [
   { block_id: "heard", title: "What we heard", body: "Alderbrook hired eight account executives this year and bookings did not move.", heading: "Eight new reps, the same bookings.", quotes: [] },
   { block_id: "plan", title: "30/60/90 plan", body: "- Days 1 to 30: diagnose\n- Days 31 to 60: rebuild the review\n- Days 61 to 90: coach the managers", heading: "The first 90 days", quotes: [] },
 ] };
+/** The earlier builder's draft, by Merlin. */
+const DRAFT = {
+  title: "A forecast for Alderbrook Labs",
+  blocks: [{ block_id: "cover", title: "Cover", body: "A forecast you can call" }, { block_id: "what_we_heard", title: "What we heard", body: "- Bookings did not move." }, { block_id: "investment", title: "Investment", body: "$12,000 a month for two days a week." }],
+  fields: { monthly_fee: "$12,000", step_down_fee: "", allocation: "two days a week", initial_months: "6", notice_days: "30", goal: "", call_date: "", next_step: "" }, signer: { name: "Vera Tran", title: "CEO" }, signer_on_call: "yes", notes: [], to_fix: [],
+};
 let aiCompany = "Alderbrook Labs";
 let aiCalls = 0;
 const mails: string[] = [];
@@ -109,7 +115,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.startsWith(AI)) {
     aiCalls++;
     const body = JSON.parse(String(init?.body ?? "{}"));
-    const said = JSON.stringify(/^You write the page/.test(String(body.system)) ? BUILD : OUTLINE(aiCompany));
+    const said = JSON.stringify(/^You write client proposals/.test(String(body.system)) ? DRAFT : /^You write the page/.test(String(body.system)) ? BUILD : OUTLINE(aiCompany));
     return new Response(JSON.stringify({ id: "msg_fake", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: said }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 100, output_tokens: 100 } }), { status: 200, headers: { "content-type": "application/json" } });
   }
   if (url.startsWith("http://127.0.0.1:9/")) return mails.push(String(JSON.parse(String(init?.body ?? "{}")).text ?? "")), new Response(JSON.stringify({ id: "fake" }), { status: 200 });
@@ -167,7 +173,7 @@ async function inProcess() {
   aiCompany = "Alderbrook Labs";
   const byAi = await endedCall("mem_jor", "not_offcall0000005");
   const byAi2 = await endedCall("mem_jor", "not_offcall0000005");
-  check("off: with Merlin's reading on too, the same call has one draft", !!byAi.id && byAi.id === byAi2.id && (await count("mem_jor", "not_offcall0000005")) === 1, [byAi, byAi2]);
+  check("off: with Merlin's reading on too, the same call has one draft, written by Merlin once", (await mine("mem_jor")).find((p) => p.id === byAi.id)?.title === DRAFT.title && !!byAi.id && byAi.id === byAi2.id && (await count("mem_jor", "not_offcall0000005")) === 1, [byAi, byAi2]);
   const offW = await wfStart("mem_sam", "c_bi");
   check("off: a workflow's Start a proposal makes the draft it made before", offW.status === "done" && !(await mine("mem_sam")).find((p) => p.id === offW.id)?.p3 && !!(await mine("mem_sam")).find((p) => p.id === offW.id)?.templateId, offW);
 
