@@ -1282,6 +1282,10 @@ function cadenced(ms: Mention[]): Mention[] {
 
 /** "My fee is", "I charge", "the retainer would be", "I'd be at", and nothing softer. */
 const EXPLICIT = ends(String.raw`(?:\bmy (?:(?:monthly|flat|standard|usual|full) )?(?:fee|rate|retainer|price)(?: for (?:this|that|it|you|the (?:role|seat|work)))?(?: is|'s| would be| will be|:)|\bthe (?:monthly )?retainer(?: for (?:this|that|it|you))?(?: is|'s| would be| will be|:)|\bi(?:'d| would)? (?:charge|bill)(?: you)?(?: for (?:this|that|it))?|\bi(?:'d| would) (?:be|come in)(?: at)?)\s+(?:(?:a flat|flat|now|just|still) )?`);
+/** What may stand before them in the sentence: nothing that says where, when or for whom. "At Kestrel I charge" is about Kestrel. */
+const LEAD_IN = /^\W*(?:(?:um+|uh+|so|and|but|well|okay|ok|yes|yeah|sure|look|honestly|now|then|great|right|alright|for (?:this|that|you|it|a (?:role|scope|seat|job) like this|(?:one|two|three|four|five) days?(?: a week)?))\b\W*){0,6}$/;
+/** Somebody turning round: a no, a wait, or a new figure for the same thing. */
+const TURNS = /^\W*(?:(?:well|oh|um+|uh+|sorry|okay|ok|yeah|yes)\W+)?(?:no|nope|not|wait|hold on|hang on|actually|hmm+)\b|\bmake (?:that|it)\b/;
 /** "Eleven thousand a month would be my fee." */
 const MY_FEE_AFTER = new RegExp(String.raw`^${HOW_OFTEN}\W{0,3}(?:is|would be|'s) my (?:monthly )?(?:fee|rate|retainer|price)\b`);
 /** Words that make the talk about the member's own price. */
@@ -1356,18 +1360,21 @@ function gateOf(turns: Turn[], sides: Map<string, Side>, ms: Mention[], known: b
     const steps = others.length > 0 && !!stepOf(m) && others.every((x) => x.turn === m.turn && !!stepOf(x));
     if (!steps && (stepOf(m) || STEPS.test(m.sent) || others.some((x) => x.index > m.index || (x.turn === m.turn && x.stance !== "refused")))) return false;
     const rest = turns.map((_, k) => k).filter((k) => k > m.turn);
-    if (rest.some((k) => side(k) === "unknown" || NO.test(texts[k]) || TAKEN_BACK.test(texts[k]))) return false;
+    if (rest.some((k) => side(k) === "unknown" || NO.test(texts[k]) || TAKEN_BACK.test(texts[k]) || sents[k].some((s) => TURNS.test(s.text)) || numbersIn(texts[k]).some((x) => x.value !== m.amount && x.value >= m.amount / 4 && x.value <= m.amount * 4))) return false;
     const same = ms.filter((x) => x.amount === m.amount && !x.upTo);
     const reply = answerTo(m.turn);
     if (who === "client") return !m.asks || COUNTERS.test(m.sent) ? talks(m) && last(m) && plainYes(reply, m.amount) : false;
     if (!m.own) return false;
-    const explicit = EXPLICIT.test(`${plainly(m.before)} `) || MY_FEE_AFTER.test(m.after);
+    const lead = `${plainly(m.before)} `;
+    const named = EXPLICIT.test(lead);
+    if (named && !LEAD_IN.test(lead.replace(EXPLICIT, ""))) return false;
+    const explicit = named || MY_FEE_AFTER.test(m.after);
     // Agreed: the client's clear yes, right after, to a price the member put as their own.
     if ((explicit || talks(m)) && last(m) && plainYes(reply, m.amount)) return true;
     // Both said it: the client as the member's fee.
     if (explicit && same.some((x) => x.index > m.index && side(x.turn) === "client" && !x.asks && FEE_TALK.test(x.sent) && !COLD.test(texts[x.turn]) && !MAYBE.test(texts[x.turn]))) return true;
     // Said in so many words, the only price on the call, and nobody was cool about it.
-    return explicit && !steps && !m.asks && ms.every((x) => x.amount === m.amount || shapeOf(x).optional) && rest.every((k) => side(k) !== "client" || (k === rest.find((j) => side(j) === "client") ? easy(k) : !STILL.test(texts[k]) && !numbersIn(texts[k]).some((x) => x.money)));
+    return explicit && !steps && !m.asks && ms.every((x) => x.amount === m.amount || shapeOf(x).optional) && rest.every((k) => side(k) !== "client" || (k === rest.find((j) => turns[j].who === turns[k].who) ? easy(k) : !STILL.test(texts[k]) && !numbersIn(texts[k]).some((x) => x.money)));
   };
 }
 /**
