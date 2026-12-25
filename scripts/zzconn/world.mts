@@ -3,7 +3,7 @@
  * Claude connected (Free, trial, Pro, Ultra), an admin, one with a very big contact file. Every name is made up.
  * Run with the working folder in the copy to measure (ROOT).
  */
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -16,6 +16,39 @@ export const bearerOf = (id: string) => `tpat_madeup_${id}_0000000000`;
 
 /** `ACTIVE[k]`'s plan: 0 Free (trial over), 1 trial, 2 Pro, and Ultra for every third of the Pro ones. */
 export const planOf = (k: number): "free" | "trial" | "pro" | "ultra" => (k % 3 === 0 ? "free" : k % 3 === 1 ? "trial" : k % 9 === 5 ? "ultra" : "pro");
+
+/** Which of the world's people (p_pf<i>) members never see, and why: the same numbers for whoever asks about them. */
+export const hiddenWhy = (i: number): "place" | "yes" | "person_location" | "asked" | null => (i % 17 === 3 ? "place" : i % 29 === 5 ? "yes" : i % 31 === 7 ? "person_location" : i % 23 === 9 ? "asked" : null);
+/**
+ * People on nobody's record (lib/table.ts Graph.hidden): in California by their own place on file, by an import's yes, by a profile
+ * link they share with one, by their name on a seat there; and people who asked for their name to go. Members had typed something
+ * about some of them, and paid to open some.
+ */
+function hiddenPeople(seed: any, st: any, ACTIVE: { id: string }[], x: { nameKey: (n: string) => string; secret: string; iso: (d: number) => string }) {
+  const P = seed.contacts as { id: string; engagementId: string; fields: Record<string, string> }[];
+  const seat = new Map<string, any>(seed.engagements.map((e: any) => [e.id, e]));
+  P.forEach((p, i) => {
+    const why = hiddenWhy(i), co = `c_pf${i}`;
+    if (i % 3 === 0) p.fields.email = `ceo${i}@perfco${i}.example`;
+    if (why === "place") p.fields.location = "San Diego, CA";
+    else if (why === "yes") p.fields.california = "yes";
+    else if (why === "person_location") p.fields.person_location = "Oakland, California, United States";
+    else if (i % 13 === 2) p.fields.location = "Austin, Texas, United States";
+    // The same person on one more record, which says nothing of where they are.
+    if (!why && i % 97 === 11) p.fields.linkedin = P[i - ((((i - 3) % 17) + 17) % 17)]?.fields.linkedin ?? p.fields.linkedin;
+    // Their name from a public profile on the seat there.
+    const e = seat.get(p.engagementId);
+    if (why === "place" && i % 2 && e && !e.fields.source.startsWith("Member")) Object.assign(e, { holderFrom: "public profile", holderKey: `pk_ca${i}` }), (e.fields.operator = p.fields.name);
+    if (why === "asked") ((st.leadersRemoved ??= {})[co] ??= []).push(createHmac("sha256", x.secret).update(`leader:${co}:${x.nameKey(p.fields.name)}`).digest("base64url").slice(0, 20));
+    if (!why) return;
+    const m = ACTIVE[i % ACTIVE.length].id, n = ACTIVE[(i + 7) % ACTIVE.length].id;
+    if (i % 5 === 0) st.values[`${p.id}.phone`] = { value: `+1 512 555 0${100 + (i % 900)}`, by: m, at: x.iso(-3), status: "live" };
+    if (i % 7 === 0) {
+      st.unlocks[`${p.id}.linkedin`] = [n];
+      st.ledger.push({ memberId: n, delta: -1, reason: "unlock", ref: `${p.id}.linkedin`, at: x.iso(-4) });
+    }
+  });
+}
 
 /** `net`: some members have Google connected (Calendar, Contacts, Gmail headers), as members do. */
 export async function connWorld(o: { companies: number; heavy?: number; li?: number; billing?: boolean; about?: boolean; net?: boolean }) {
@@ -107,6 +140,7 @@ export async function connWorld(o: { companies: number; heavy?: number; li?: num
     }), intros: [] };
     if (k % 2) st.voice[m.id] = { greeting: "Hi {first},", signoff: "Best,", name: "first", length: "short", formality: "casual", contractions: true, exclamations: "never", emoji: false, opener: "direct", phrases: ["quick one"], at: iso(-5), by: "claude" };
   });
+  hiddenPeople(seed, st, ACTIVE, { nameKey: (await import(path.join(ROOT, "lib/personName.ts"))).nameKey, secret: W.env("http://127.0.0.1:4760").RN_ID_SECRET, iso });
   writeFileSync(W.seedFile, JSON.stringify(seed));
   writeFileSync(stateAt, JSON.stringify(st));
   const size = readFileSync(stateAt).length / 1e6;

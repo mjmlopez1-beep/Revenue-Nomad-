@@ -25,9 +25,9 @@ const world = async (n0: number, heavy0 = 30_000) => {
   await node(here, [z("settle.mts"), at]);
   return at;
 };
-/** The code as it was (speed update 2 as it stood before this work), beside this copy. */
+/** The code as it is without this work (the release branch's newest), beside this copy. */
 const oldCopy = () => {
-  const OLD = process.env.ZZ_OLD ?? "a985a8ca613d9e91727f6ea3e42232aee7187610";
+  const OLD = process.env.ZZ_OLD ?? "10f2c03d4ca8e1985e10456eb3842ebb653411fb";
   const old = path.join(tmp, "old");
   execFileSync("git", ["fetch", "--quiet", "--depth", "1", "origin", OLD], { stdio: "inherit" });
   execFileSync("git", ["worktree", "add", "--quiet", "--detach", old, "FETCH_HEAD"], { stdio: "inherit" });

@@ -65,6 +65,7 @@ const N = W.companies.length;
 {
   const seed = JSON.parse(readFileSync(W.seedFile, "utf8"));
   W.peopleIds = seed.contacts.map((x: any) => x.id);
+  W.peopleNames = seed.contacts.map((x: any) => x.fields.name);
   W.seatIds = seed.engagements.map((x: any) => x.id);
 }
 const pub = (id: string) => T.tableInternals.pubId(id) as string;
@@ -161,6 +162,9 @@ const oneWrite = (): [string, unknown] =>
     () => ["add_person", { company: co(), name: `Vera Tran${"abcdefghij"[rnd() % 10]}`, title: pick(["CEO", "VP Sales", "CFO"]), relationship: "Decision maker" }],
     () => ["save_my_network", { entries: [{ company: `perfco${rnd() % N}.example`, person_name: "Marcus Bell", person_title: "CEO", emails: 12, last_contact: "2026-12-01", both_ways: true }] }],
     () => ["save_evidence_case", { title: `Case ${rnd() % 1000}`, client_name: "Larkfield Energy", role: "Fractional VP Sales", function: "Sales", start: "2025-02", end: "2026-02", problem: "No pipeline", what_i_did: "Built the first sales team", numbers: "Win rate went from 22% to 31%.", industry: pick(F.RN_INDUSTRIES), ready: true }],
+    // Somebody members never see, typed by hand under the name on file: it shows to that member alone.
+    () => ((i) => ["add_person", { company: pub(`c_pf${i}`), name: W.peopleNames[i], title: "CEO", relationship: "Decision maker" }] as [string, unknown])(3 + 17 * (rnd() % Math.floor(N / 17 - 1))),
+    () => ((i) => ["add_person", { company: pub(`c_pf${i}`), name: W.peopleNames[i], title: "CEO", relationship: "Decision maker" }] as [string, unknown])(9 + 23 * (rnd() % Math.floor(N / 23 - 1))),
     () => ["add_my_seat", { company: `Perfco ${rnd() % N} Labs`, function: "Sales", role: "Fractional VP Sales", start: "2025-03", status: "Active" }],
   ])();
 const others = [
