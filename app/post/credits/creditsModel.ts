@@ -9,7 +9,7 @@
  * a guess. Workflows (lib/workflows, Beta) write unlock lines that carry the workflow's name
  * (`wf`), or a reason that starts "Workflow": both read as the Workflows kind.
  */
-import { FREE_EMAILS_SAY } from "@/lib/firstReplyWords";
+import { FREE_EMAIL_LINE, freeEmailsWords } from "@/lib/firstReplyWords";
 import { CONFIRM_FIRST, CONFIRM_RULE } from "@/lib/confirmWords";
 import type { LedgerRow, Me } from "@/lib/tableTypes";
 import {
@@ -107,6 +107,7 @@ const PLAN_WORDS =
 export function kindOf(l: Line): Kind {
   if (l.wf || /^\s*workflow\b/i.test(l.reason)) return "workflows";
   if (FREE_OPEN.test(l.reason)) return "opens";
+  if (l.reason === FREE_EMAIL_LINE) return "facts";
   if (l.field === PRIVATE_RATE || l.reason === "Removed") return "rates";
   if (/^Confirmed a fact that was wrong/.test(l.reason)) return "takenBack";
   // A fix another member agreed with (lib/table.ts): the fixer's credit, and the one the old value's adder lost.
@@ -332,11 +333,8 @@ export function threeLines(
     {
       n: "−",
       t: me.openAll || me.proOpens ? "You spend on email and phone." : "You spend to see.",
-      s: me.openAll
-        ? `${PRICE_SAY.pro} ${PRICE_SAY.contact}`
-        : me.proOpens
-          ? `${PRICE_SAY.trial} ${PRICE_SAY.contact}${me.plan?.freeEmails ? ` ${FREE_EMAILS_SAY}` : ""}`
-          : `${PRICE_SAY.freeCompany} ${PRICE_SAY.contact}`,
+      // Your first reply's free emails, on the trial and for a member who paid before its end (nothing for anyone else).
+      s: [me.openAll ? PRICE_SAY.pro : me.proOpens ? PRICE_SAY.trial : PRICE_SAY.freeCompany, PRICE_SAY.contact, freeEmailsWords(me.plan)].filter(Boolean).join(" "),
     },
     {
       n: "+1",

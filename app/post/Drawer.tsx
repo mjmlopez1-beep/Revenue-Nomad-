@@ -48,6 +48,7 @@ import { type Contact } from "./company/sections/env";
 import { UnlockAll, UnlockCompany, MissingFacts } from "./company/sections/Unlock";
 import { YourWayIn, wayInSeatsOf, wayInBuyersOf } from "./company/sections/WayIn";
 import { claimLine } from "./company/sections/Seats";
+import { useFreePeople } from "./ui3/homeDayStore";
 import {
   AboutSection, CapLine, capShows, DetailsSection, FollowButton, FunctionsSection, GtmSection, OpenPosting, PeerSection, PeopleSection, RecordActions, RecordEnvProvider, RecordFoot, SeatsSection, recordEnv, recordPlan, summaryLine,
 } from "./company/sections/Record";
@@ -208,7 +209,7 @@ export function Drawer({
   const website = val(c.cells.website);
   const linkedin = val(c.cells.linkedin);
   const line = summaryLine(i);
-  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free");
+  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free", useFreePeople(ui.me.plan));
   // The website is stored as its host (a LinkedIn, Google Sites or Notion page keeps its path).
   const site = website?.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
   const actions = <RecordActions i={i} focus={focus} fromBall={fromBall} />;

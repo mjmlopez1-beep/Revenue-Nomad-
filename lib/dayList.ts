@@ -38,7 +38,7 @@ import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
 import { isLate, nextOf } from "../app/post/pipeline/model";
 import { FREE_EMAILS, LAST_DAYS, PLAN_POOL, firstReply, noteTo, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
-import { freeEmails, planTrial } from "./firstReplyServer";
+import { freeAgain, freeEmails, planTrial } from "./firstReplyServer";
 import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type DayWay, type HomeDay } from "./dayTypes";
 
 /** Ways in are worked out for the targets shown and a few behind them, so the next one is ready when one is written to. */
@@ -227,10 +227,12 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
     closes: Date.parse(trial.ends) - nowMs < (LAST_DAYS + 1) * 86_400_000 ? closing() : [],
   });
   if (!p) return null;
-  // Whose email opens free: the ones the plan shows now, and no others (lib/table.ts "unlock" asks for this very list).
-  const left = Math.max(0, FREE_EMAILS - freeEmails(s.ledger, m.id).length);
+  // Whose email opens free: the ones the plan shows now, and the new one of a person whose free email was wrong. No others
+  // (lib/table.ts "unlock" asks for this very list).
+  const used = freeEmails(s.ledger, m.id);
+  const left = Math.max(0, FREE_EMAILS - used.length);
   const shown = picks.filter((k) => p.picks.some((q) => q.co.id === k.co.id));
-  const people = left ? shown.flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : [];
+  const people = [...new Set([...(left ? shown.flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : []), ...freeAgain(s, m.id, used).map((id) => T.pubId(id))])];
   const said = new Set([...p.sent, ...p.talks, p.ask, p.also, p.won].flatMap((v) => v?.entry ?? []));
   const names = [
     ...shown.flatMap((k) => k.to ?? []),

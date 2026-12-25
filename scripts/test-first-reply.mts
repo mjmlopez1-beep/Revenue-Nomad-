@@ -646,6 +646,9 @@ async function server() {
   const { dealLines } = await import("../lib/inbox");
   const { dealStep } = await import("../app/post/ui3/dealState");
   const { gmailSource, makeDirectory } = await import("../lib/google/compute");
+  const tools = await import("../lib/mcp/tools");
+  const { ledgerLine } = await import("../app/post/ledger");
+  const { creditRules, kindOf } = await import("../app/post/credits/creditsModel");
   const BASE = "https://post.example.com";
   const { pubId: pub, mutate, purgeMember } = T.tableInternals;
   const day = async (k: Who) => (await homeDay(TOK[k], "UTC"))!;
@@ -858,31 +861,79 @@ async function server() {
     const both = await Promise.all([act("TRIAL", email(one, { free: true })), act("TRIAL", email(one, { free: true }))]);
     const free = async () => (await lines("TRIAL")).filter((l: any) => l.why === "reply");
     fault(5, "two taps at once open one email, for 0 credits", both.some((r) => r.ok) && (await free()).length === 1 && (await free())[0].delta === 0 && (await credits("TRIAL")) === c0, [both.map((r) => r.message), await free()]);
-    check("the ledger and the member's history call it free", (await T.buildView(TOK.TRIAL))!.ledger.some((h: any) => h.reason === FW.FREE_EMAIL_LINE && h.delta === 0));
+    const history = async (k: Who) => (await T.buildView(TOK[k]))!.ledger.filter((h: any) => h.reason === FW.FREE_EMAIL_LINE);
+    const [line] = await history("TRIAL");
+    check("the ledger and the member's history call it free", line?.delta === 0);
+    check("Credits and usage has it under the facts unlocked, and says whose email it is, and where", kindOf(line) === "facts" && ledgerLine(line, 25).text === `Unlocked ${line.who}'s email at ${line.company}, free in your trial` && /^\S+ \S+made$/.test(line.who!) && !!line.company, [kindOf(line), ledgerLine(line, 25).text]);
+    check("it counts as an email opened: Getting started's step is done", (await T.buildView(TOK.TRIAL))!.me!.contactsUnlocked === 1);
     check("it earns nobody a credit", !(await T.loadState()).ledger.some((l: any) => l.delta > 0 && l.ref === (l.ref.match(/^p_\w+\.email$/) ? l.ref : "") && l.reason !== "fill" && l.memberId !== ID.LONG));
     const phone = await act("TRIAL", { ...email(two), field: "phone" });
     check("a phone is never free", !(await lines("TRIAL")).some((l: any) => l.why === "reply" && /phone/.test(l.ref)), phone.message);
     await act("TRIAL", email(two, { free: true }));
     check("two used, one left", (await plan("TRIAL"))!.free.left === 1, (await plan("TRIAL"))!.free);
+    // A free one that was wrong: they say so, an admin takes it down, a member adds the right one. It opens free for them again, and uses none of the three.
+    const admin = (await T.loadSeed()).members.find((m: any) => m.id === ID.CALM)!.email;
+    const down = async (k: Who, id: string) => {
+      const said = await act(k, { type: "report", entity: "contact", id, field: "email" });
+      process.env.RN_ADMIN_EMAILS = admin;
+      const r = await act("CALM", { type: "review", entity: "contact", id, field: "email", decision: "remove" });
+      delete process.env.RN_ADMIN_EMAILS;
+      return { ok: said.ok && r.ok, message: `${said.message} ${r.message}` };
+    };
+    let news = 0;
+    const right = (id: string) => act("LONG", { type: "fill", entity: "contact", id, field: "email", value: `right${++news}@madeup.example` });
+    const wrong = async (k: Who, id: string, left: number, used: number) => {
+      const c = await credits(k);
+      const off = await down(k, id);
+      const none = (await plan(k))!.free;
+      const on = await right(id);
+      const p1 = (await plan(k))!.free;
+      const twice = await Promise.all([act(k, email(id, { free: true })), act(k, email(id, { free: true }))]);
+      const p2 = (await plan(k))!.free;
+      const once = await act(k, email(id, { free: true }));
+      check(
+        `a wrong free email replaced, ${used} of the three used: the new one opens free for them, and none of the three goes`,
+        off.ok && on.ok && (await credits(k)) === c && !none.people.includes(id) && p1.people.includes(id) && p1.left === left && twice.filter((r) => r.ok).length === 1 && twice.some((r: any) => r.freeEmail?.again && r.freeEmail.left === left) && p2.left === left && !p2.people.includes(id) && !once.ok && (await credits(k)) === c,
+        [off.message, on.message, none, p1, twice.map((r) => r.message), p2, once.message, c, await credits(k)],
+      );
+    };
+    await wrong("TRIAL", two, 1, 2);
     // Paid in the trial: the free emails left are still theirs. Companies are set aside until one goes to someone Merlin has an email for.
     let payer = (await plan("PAID"))!;
     for (let k = 0; k < 4 && payer.picks.length && !payer.free.people.length; k++) (await act("PAID", { type: "move", id: payer.picks[0].co.id, op: "snooze" }), (payer = (await plan("PAID"))!));
     const p0 = await credits("PAID");
     const kept = await act("PAID", email(payer.free.people[0], { free: true }));
     fault(17, "paid: the free emails left are still theirs, for 0 credits", payer.free.left === 3 && kept.ok && (await credits("PAID")) === p0 && (await plan("PAID"))!.free.left === 2, [payer.picks.map((x) => x.co.name), payer.free, kept.message, (await plan("PAID"))!.free]);
+    await wrong("PAID", payer.free.people[0], 2, 1);
+    const says = async (k: Who) => creditRules((await T.buildView(TOK[k]))!.me as never)[0].s;
+    check("paid: How credits work says how many are left, and until when", /You still have 2 free emails from your trial, until [A-Z][a-z]{2} \d+, at companies Merlin picks for you\.$/.test(await says("PAID")), await says("PAID"));
+    check("in the trial it says the rule, and how many are left once one is used", (await says("TRIAL")).endsWith(`${FW.FREE_EMAILS_SAY} You have 1 left.`) && (await says("NEW")).endsWith(FW.FREE_EMAILS_SAY), [await says("TRIAL"), await says("NEW")]);
+    check("on Free nothing is said about them", !/free email|emails open free/.test(await says("FREE")), await says("FREE"));
     // A swap brings another person in while one is left: two different people at once, one free email.
     await act("TRIAL", { type: "move", id: (await plan("TRIAL"))!.picks[0].co.id, op: "snooze" });
     const t3 = (await plan("TRIAL"))!;
     const pair = t3.free.people;
     check("a swapped-in person is offered the one left", pair.length === 2 && t3.free.left === 1, [t3.free, t3.picks.map((x) => x.co.name)]);
+    const ctx = { member: (await T.memberForToken(TOK.TRIAL))!, origin: BASE };
+    const viaTool = (id: string, field = "email", more: object = {}) => tools.unlock(ctx as never, { entity: "person", id, field, ...more } as never).then((r: any) => r, (e: Error) => ({ refused: e.message }));
+    const [quoted] = await Promise.all(pair.map((id) => viaTool(id)));
+    check("the connector's quote says it is free, and uses one of the three", quoted.would_spend === 0 && quoted.message === `This costs nothing. It uses one of the member's 3 free emails, and none is left after it. Nothing was spent.`, quoted);
+    check("everything about that person, when that email is all there is: free too", (await viaTool(pair[0], "everything")).message === quoted.message);
+    await act("LONG", { type: "fill", entity: "contact", id: pair[0], field: "phone", value: "+1 415 555 0100" });
+    const whole = await viaTool(pair[0], "everything");
+    check("with a phone on file it is the phone that is paid for, and the free email is left out and named", whole.would_spend === 3 && !/one of the member's 3 free emails/.test(whole.message) && /Left out: 1 email that opens free on its own \(field: email\)\./.test(whole.message), whole);
     const race = await Promise.all(pair.map((id) => act("TRIAL", email(id, { free: true }))));
-    check("two people at once with one left: one opens, one is refused, nothing is spent", race.filter((r) => r.ok).length === 1 && race.some((r) => r.message === FW.FREE_EMAIL_GONE) && (await free()).length === 3 && (await credits("TRIAL")) === c0, race.map((r) => r.message));
+    check("two people at once with one left: one opens, one is refused, nothing is spent", race.filter((r) => r.ok).length === 1 && race.some((r) => r.message === FW.FREE_EMAIL_GONE) && new Set((await free()).map((l: any) => l.ref)).size === 3 && (await credits("TRIAL")) === c0, race.map((r) => r.message));
     const t4 = (await plan("TRIAL"))!;
     check("three used: none is offered", t4.free.people.length === 0 && t4.free.left === 0);
-    process.env.RN_ADMIN_EMAILS = (await T.loadSeed()).members.find((m: any) => m.id === ID.CALM)!.email;
-    const took = await act("CALM", { type: "adminRemove", entity: "contact", id: uma, field: "email" });
-    delete process.env.RN_ADMIN_EMAILS;
-    check("an email taken down later: a free open gets no credit back", one === uma && took.ok && (await credits("TRIAL")) === c0, [took.message, await credits("TRIAL")]);
+    // Both were quoted free a moment ago, and one of them no longer is: the connector opens nothing for credits it did not name.
+    const lost = pair.find((_, k) => !race[k].ok)!;
+    const priced = await viaTool(lost, "email", { confirm: true });
+    check("the connector: quoted free and free no more, so it says the price first and spends nothing", priced.confirmed === false && priced.would_spend === 3 && /^That email isn't free anymore\. This would spend 3 credits\./.test(priced.message) && (await credits("TRIAL")) === c0, priced);
+    check("the first of them is the email a member added", one === uma);
+    await wrong("TRIAL", uma, 0, 3);
+    const many = await act("TRIAL", { type: "unlockMany", items: [{ entity: "contact", id: lost, field: "email" }], free: true });
+    check("several at once are never free, whatever the page says: refused, nothing spent", !many.ok && many.message === FW.FREE_EMAIL_GONE && (await credits("TRIAL")) === c0, many.message);
     const opened = new Set([one, two, ...pair.filter((_, k) => race[k].ok)]);
     const paid = await act("TRIAL", email([three, tom, ivo, rae, gil].find((x) => !opened.has(x))!));
     check("the fourth costs 3 credits", paid.ok && (await credits("TRIAL")) === c0 - 3, [paid.message, c0, await credits("TRIAL")]);

@@ -52,8 +52,11 @@ export interface Plan {
   company: boolean;
   what: string;
 }
-/** `freePlan`: the member is on Free with billing live (planKind "free"), where a company opens everything on it at once. */
-export function planOf(i: CoInfo, freePlan = false): Plan {
+/**
+ * `freePlan`: the member is on Free with billing live (planKind "free"), where a company opens everything on it at once.
+ * `freeMail`: whose email opens free on its own (Your first reply): never part of this, nor of its price.
+ */
+export function planOf(i: CoInfo, freePlan = false, freeMail: readonly string[] = []): Plan {
   // A company found by its exact name is named but not bought: opening it is the company purchase first, so the
   // server prices what comes with it as an opening (the trial's 0), never fact by fact.
   const found = !!i.c.found && !i.c.unlocked && !i.c.hidden && !i.locked.some((t) => t.entity === "company" && t.field === "identity");
@@ -61,7 +64,7 @@ export function planOf(i: CoInfo, freePlan = false): Plan {
   // phone come only after it, never with it. So Unlock all there is the company alone.
   const buys = freePlan && (!!i.c.hidden || found);
   const contactDetail = (t: FactRef) => t.entity === "contact" && (PAID_DETAILS as readonly string[]).includes(t.field);
-  const items: FactRef[] = (found ? [{ entity: "company" as const, id: i.c.id, field: "identity" }, ...i.locked] : i.locked).filter((t) => !buys || !contactDetail(t));
+  const items: FactRef[] = (found ? [{ entity: "company" as const, id: i.c.id, field: "identity" }, ...i.locked] : i.locked).filter((t) => (!buys || !contactDetail(t)) && !(t.entity === "contact" && t.field === "email" && freeMail.includes(t.id)));
   const engs = new Map(i.engs.map((e) => [e.id, e]));
   let cost = 0;
   let contacts = 0;

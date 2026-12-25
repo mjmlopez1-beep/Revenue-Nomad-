@@ -11,9 +11,17 @@ export const PLAN_TAB = "Your first reply";
 /** Where a reply, a call or a client is on file from before. */
 export const PLAN_TAB_NEXT = "Your next reply";
 
-/** The rule in one sentence: the Terms, and How credits work for a member it is for. */
-export const FREE_EMAILS_SAY = `In a trial, up to ${FREE_EMAILS} emails open free, for the people Home suggests you write to.`;
-/** The credit history's line for an email opened free, and the refusal when one no longer is. */
+/** The rule: the Terms, and How credits work in the trial. */
+export const FREE_EMAILS_SAY = `In a trial, ${FREE_EMAILS} emails open free at companies Merlin picks for you. Set a company aside and use the free email on the next one.`;
+const DAY_WORDS = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+/** How credits work: the rule with what is left of it, and for a member who pays before the trial's end, that the rest are still theirs. */
+export function freeEmailsWords(p: { name: string; freeEmails?: number; trialEndsAt?: string | null } | null | undefined): string {
+  const n = p?.freeEmails ?? 0;
+  if (!p || !n) return "";
+  if (p.name === "trial") return `${FREE_EMAILS_SAY}${n < FREE_EMAILS ? ` You have ${n} left.` : ""}`;
+  return `You still have ${n} free ${n === 1 ? "email" : "emails"} from your trial${p.trialEndsAt ? `, until ${DAY_WORDS.format(new Date(p.trialEndsAt))}` : ""}, at companies Merlin picks for you.`;
+}
+/** The credit history's reason for an email opened free (app/post/ledger.ts writes the line), and the refusal when one no longer is. */
 export const FREE_EMAIL_LINE = "Free email in your trial";
 export const FREE_EMAIL_GONE = "That email isn't free anymore, so nothing was spent. Reload to see its price.";
 
