@@ -8958,11 +8958,13 @@ export async function memberRecs(token: string | null, opts: { asMember?: boolea
  * time, newest first), the scan summary, the benchmarks when asked for, and an admin's review
  * list. `partial` when some of it could not be built here: more than PATCH_MAX companies, or an
  * id that names nothing any more (a record that went). Null when the token is nobody's.
+ * `undone` (the time of an unlock taken back): the rows of that time that stay come too (another unlock's of the same
+ * moment), for a page that drops every row of it.
  */
 export async function viewPatch(
   token: string | null,
   ids: string[],
-  opts: { asMember?: boolean; since?: string; benchmarks?: boolean; found?: boolean; /** The most companies built (PATCH_MAX unless given: today's moves look at more). */ max?: number } = {},
+  opts: { asMember?: boolean; since?: string; undone?: string; benchmarks?: boolean; found?: boolean; /** The most companies built (PATCH_MAX unless given: today's moves look at more). */ max?: number } = {},
 ): Promise<(Pick<ActionResult, "companies" | "ledgerNew" | "benchmarks" | "scan" | "reported" | "partial" | "version"> & { me: Me }) | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -8985,7 +8987,7 @@ export async function viewPatch(
   return {
     companies: v.companies,
     me: v.me!,
-    ledgerNew: v.ledger.filter((l) => l.at >= since),
+    ledgerNew: v.ledger.filter((l) => l.at >= since || l.at === opts.undone),
     scan: v.scan,
     ...(opts.benchmarks ? { benchmarks: v.benchmarks } : {}),
     ...(v.me?.admin ? { reported: v.reported } : {}),
@@ -11034,11 +11036,26 @@ export const UNLOCK_UNDO_MS = 10_000;
 /** A little more on the server, for the trip there. */
 const UNLOCK_UNDO_GRACE_MS = 3_000;
 /**
- * Unlocks that spent credits in the last moments, by `${memberId}|${at}`: what each opened for the
- * member (every unlock key it added them to, the free parts of a bundle included), so Undo locks
- * exactly that again. Kept in memory only: after a restart the window has long passed.
+ * Unlocks that spent credits in the last moments, each under an undo id of its own (ActionResult.undoId): whose it is, when,
+ * the refs of exactly the ledger lines it wrote, and every unlock key it added the member to (the free parts of a bundle
+ * included). Undo takes those lines back and locks those keys, and nothing else. A time never names an unlock: changes made
+ * together run in one go, so two of one member's often share their millisecond. Kept in memory only: after a restart the
+ * window has long passed.
  */
-const recentUnlocks = new Map<string, { keys: string[]; at: number }>();
+type RecentUnlock = { by: string; at: string; refs: string[]; keys: string[] };
+const recentUnlocks = new Map<string, RecentUnlock>();
+/** Where a recent unlock's lines are in the ledger: all of them, or none when any is gone (a member buys a key once, so its ref and time name one line). */
+function linesOfUnlock(s: State, r: RecentUnlock): number[] {
+  const wrote = new Set(r.refs);
+  const at: number[] = [];
+  peek(s.ledger).forEach((l, i) => l.memberId === r.by && l.reason === "unlock" && l.at === r.at && wrote.has(l.ref) && at.push(i));
+  return at.length === r.refs.length ? at : [];
+}
+/** What a page open since before undo ids asks to take back, by its time alone: the member's unlock of that time, only while no other unlock of theirs has it too. */
+function onlyUnlockAt(s: State, memberId: string, at: string): RecentUnlock | undefined {
+  const lines = peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.at === at).length;
+  return [...recentUnlocks.values()].find((r) => r.by === memberId && r.at === at && r.refs.length === lines);
+}
 export const UNDO_TOO_LATE = "It's too late to undo that unlock, so it stays yours.";
 export const UNDO_AFTER = "You've done more since that unlock, so it stays yours.";
 /** Said when a move names a company that isn't in the member's Crystal Ball. */
@@ -11305,6 +11322,8 @@ export async function perform(
   const toldPrice = !!teller && wasToldContactPrice(teller);
   // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts). Asked before the change, decided again inside it.
   const planned = a?.type === "unlock" && a.entity === "contact" && a.field === "email" && !opts.dryRun ? await (await import("./firstReplyServer")).planPeople(token) : null;
+  // This unlock's undo id: one a request, so a change that runs again in its batch (flush's replay) is remembered once.
+  const undoId = a?.type === "unlock" || a?.type === "unlockMany" ? randomBytes(12).toString("base64url") : null;
   /** The action, for the log's slow line. */
   let doing = "action";
   const out = await mutate((s, seed): ActionResult & { refused?: string; connected?: string; connectedAll?: string[] } => {
@@ -11957,14 +11976,13 @@ export async function perform(
            * opened locks again, as if it never happened (its ledger lines go, so the day's counts and free
            * opens come back too). Only within UNLOCK_UNDO_MS, and only while nothing came after it that
            * could have used what it showed: any later credit line of the member's, a message or an invite.
+           * Which one: its own undo id. A page from before undo ids sends only the time (onlyUnlockAt).
+           * The record stays: this may run again in its batch, and once the lines are gone it undoes nothing.
            */
-          const at = String(a.at ?? "");
-          const key = `${me.id}|${at}`;
-          const rec = recentUnlocks.get(key);
-          const t0 = Date.parse(at);
-          if (!rec || !Number.isFinite(t0) || nowMs - t0 > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) throw new ActionError(UNDO_TOO_LATE);
-          const lines: number[] = [];
-          peek(s.ledger).forEach((l, i) => l.memberId === me.id && l.reason === "unlock" && l.at === at && lines.push(i));
+          const rec = typeof a.undoId === "string" ? recentUnlocks.get(a.undoId) : onlyUnlockAt(s, me.id, String(a.at ?? ""));
+          const t0 = rec ? Date.parse(rec.at) : NaN;
+          if (!rec || rec.by !== me.id || nowMs - t0 > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) throw new ActionError(UNDO_TOO_LATE);
+          const lines = linesOfUnlock(s, rec);
           if (!lines.length) throw new ActionError(UNDO_TOO_LATE);
           const last = Math.max(...lines);
           const since = (x: string | undefined) => !!x && Date.parse(x) >= t0;
@@ -11998,7 +12016,6 @@ export async function perform(
             else if (eng) for (const f of SEAT_BUNDLE.includes(field) ? SEAT_BUNDLE : [field]) cells.push(changed("engagement", eng, f));
             else if (person) for (const f of PERSON_BUNDLE.includes(field) ? PERSON_BUNDLE : [field]) cells.push(changed("contact", person, f));
           }
-          recentUnlocks.delete(key);
           return { message: back ? `Undone. Your ${back === 1 ? "credit is" : `${back} credits are`} back, and it's locked again.` : "Undone. It's locked again.", cells };
         }
         case "unlock":
@@ -14658,12 +14675,14 @@ export async function perform(
     const out = run();
     // A workflow's spend (lib/workflows/steps.ts spendPaid): each line it wrote carries the workflow's name, for the credit history.
     if (opts.workflow && !opts.dryRun) for (const l of s.ledger.slice(ledgerAt)) if (l.memberId === me.id && l.reason === "unlock") l.wf = [...opts.workflow].slice(0, 140).join("");
-    // An unlock that spent credits can be taken back for a moment (undoUnlock): remember what it opened.
-    if (unlocksBefore && !opts.dryRun && !refusal.message && s.ledger.slice(ledgerAt).some((l) => l.memberId === me.id && l.reason === "unlock" && l.delta < 0)) {
+    // An unlock that spent credits can be taken back for a moment (undoUnlock): remember the lines it wrote and what it opened, under its own id.
+    const bought = undoId && unlocksBefore && !opts.dryRun && !refusal.message ? s.ledger.slice(ledgerAt).filter((l) => l.memberId === me.id && l.reason === "unlock") : [];
+    if (undoId && unlocksBefore && bought.some((l) => l.delta < 0)) {
       const keys = Object.keys(s.unlocks).filter((k) => s.unlocks[k] !== unlocksBefore[k] && s.unlocks[k].includes(me.id) && !(unlocksBefore[k] ?? []).includes(me.id));
-      for (const [k, v] of recentUnlocks) if (nowMs - v.at > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) recentUnlocks.delete(k);
-      recentUnlocks.set(`${me.id}|${now}`, { keys, at: nowMs });
+      for (const [k, v] of recentUnlocks) if (nowMs - Date.parse(v.at) > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) recentUnlocks.delete(k);
+      recentUnlocks.set(undoId, { by: me.id, at: now, refs: bought.map((l) => l.ref), keys });
       out.undo = now;
+      out.undoId = undoId;
     }
     // Value in the trial's last days (a warm path unlocked: who held a seat or a person's name; an invite sent) extends it once.
     // In the trial a company opens in full (why "plan"): its seat holders and people with it, so that open is the value too.
