@@ -47,6 +47,7 @@ import {
 import { aiReadOpen, readWithAi } from "./read";
 import { templateChoices } from "../proposals/kit";
 import { p3For } from "../proposals/p3/flag";
+import { callDraftIn, updateProposal } from "../proposals/store";
 
 export const callTriggersOn = () => /^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "");
 
@@ -324,6 +325,12 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
     if (made) return made;
   }
   const s = await loadState();
+  // One call has one proposal: the member's own tap on it, or another workflow, may have made it already (an SOW is its own paper).
+  const fromCall = { recorder: call.recorder, id: call.id };
+  const already = (d: State, memberId: string) => callDraftIn({ ...d, proposals: (d.proposals ?? []).filter((p) => !SOW_TITLE.test(p.title)) }, memberId, fromCall);
+  const had = cx.sow ? null : already(s, m.id);
+  if (had) return { id: had.id, via: "rules", opened: true };
+  const own = cx.sow ? undefined : { fromCall, already };
   const callDate = dayWords(call.endedAt);
   const callWith = call.names[0] ?? "";
   let id: string | null = null;
@@ -331,7 +338,7 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
   if (aiReadOpen(s, m.id, cx.nowMs)) {
     try {
       const { draftWithClaude } = await import("../proposals/draft");
-      const r = await draftWithClaude(m.token, { templateId: cx.templateId, companyId: call.company.pub ?? undefined, companyName: call.company.name ?? "", transcript: text, callDate, callWith, agree: false }, cx.origin, cx.nowMs);
+      const r = await draftWithClaude(m.token, { templateId: cx.templateId, companyId: call.company.pub ?? undefined, companyName: call.company.name ?? "", transcript: text, callDate, callWith, agree: false }, cx.origin, cx.nowMs, undefined, own);
       id = r.proposal.id;
       via = "merlin";
     } catch (e) {
@@ -340,19 +347,18 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
   }
   if (!id) {
     const { draftFromCall } = await import("../mcp/proposals");
-    const out = await draftFromCall({ member: m, origin: cx.origin ?? "" }, { transcript: text, template: cx.templateId ?? undefined, company_id: call.company.pub ?? undefined, call_date: callDate });
+    const out = await draftFromCall({ member: m, origin: cx.origin ?? "" }, { transcript: text, template: cx.templateId ?? undefined, company_id: call.company.pub ?? undefined, call_date: callDate }, own);
     id = String(out.proposal_id ?? "");
     if (!id) throw new Error("no proposal");
   }
-  // Neither way above keeps the call it came from (version 3's start does): kept here, so Proposals marks this call "Draft ready" and a tap opens this draft (RN_PROPOSALS2).
-  const made = id;
-  await T.mutate((d) => {
-    const p = (d.proposals ?? []).find((x) => x.id === made && x.memberId === m.id);
-    if (p && !p.fromCall) p.fromCall = { recorder: call.recorder, id: call.id };
-  });
   if (cx.sow) {
-    const { updateProposal } = await import("../proposals/store");
     await updateProposal(m.token, id, { title: `Statement of work${call.company.name ? ` for ${call.company.name}` : ""}` }, cx.origin, cx.nowMs).catch(() => {});
+    // The call it came from, once its title says what it is: so it is never taken for the call's proposal above.
+    const made = id;
+    await T.mutate((d) => {
+      const p = (d.proposals ?? []).find((x) => x.id === made && x.memberId === m.id);
+      if (p) p.fromCall ??= fromCall;
+    });
   }
   return { id, via };
 }
