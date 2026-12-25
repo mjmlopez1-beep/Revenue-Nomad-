@@ -18,6 +18,7 @@
  */
 import { STRENGTH_WORD } from "@/lib/radar/types";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import { useMemo, useState } from "react";
 import type { Me } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
@@ -38,7 +39,7 @@ import type { IntroPlanView } from "@/lib/paths/intro";
 import { NO_FILTER, SIZE_GROUPS, bestPerson, clientRows, everyone, fitWords, introWho, setWords, warmRows, type EveryoneFilter, type WarmFilter } from "./model";
 import { Chip, LIKELIHOOD_TONE } from "../../ui/system";
 
-const NoteSheet = dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false });
+const NoteSheet = onDemand((loading) => dynamic(() => import("../MoveNote").then((m) => m.NoteSheet), { ssr: false, loading }));
 
 /* ---------- the note ---------- */
 

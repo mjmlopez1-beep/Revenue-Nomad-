@@ -16,7 +16,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { noteStepFor } from "@/lib/steps/store";
-import { ActionError } from "@/lib/table";
+import { lookingNow } from "@/lib/look";
+import { AS_MEMBER_SAY, ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { answerUnsure, approve, cancel, dismiss, sendOn, sendView, stopSending } from "@/lib/send";
@@ -60,6 +61,8 @@ export const POST = guarded(async (req: NextRequest) => {
     body = null;
   }
   const key = token.slice(-16);
+  // Seeing Merlin as a member, an admin changes none of their own deals: a note sent is one (lib/look.ts).
+  if (lookingNow() && (body?.op === "approve" || (body?.op === "answer" && body.went === true))) return fail(AS_MEMBER_SAY, 403);
   try {
     switch (body?.op) {
       case "approve":

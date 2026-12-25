@@ -23,6 +23,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "./onDemand";
 import type { Me } from "@/lib/tableTypes";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { MOVES_MAX, buildMove, buyerWhat, holderOnFile, knowLine, moveSent, postedWords, type Move, type MoveWire, type MovesWire } from "@/lib/moves";
@@ -44,7 +45,7 @@ import { withCommas } from "@/lib/withCommas";
  * they are fetched once Home's first paint is over, so Draft opens at once.
  */
 const loadNote = () => import("./MoveNote");
-const NoteSheet = dynamic(() => loadNote().then((m) => m.NoteSheet), { ssr: false });
+const NoteSheet = onDemand((loading) => dynamic(() => loadNote().then((m) => m.NoteSheet), { ssr: false, loading }));
 
 /** A place on Home: a link where it is one, else a button (Home.tsx Go). */
 interface Go {
