@@ -12,7 +12,7 @@
 import { domainOf, workDomain } from "../google/types";
 import { granolaOn } from "../granola/types";
 import { fathomEnded, fathomLinkOf, fathomOn, fathomTranscript } from "./fathom";
-import { RECORDER_NAMES, TRANSCRIPT_MAX, type CallRecorder, type EndedCall, type RecorderKey } from "./types";
+import { CALL_WATCH, RECORDER_NAMES, TRANSCRIPT_MAX, type CallRecorder, type CallTime, type EndedCall, type RecorderKey, type WholeCall } from "./types";
 
 type Who = { id: string; email: string; name: string };
 const ownDomains = (m: Who) => new Set([domainOf(m.email)].filter((x): x is string => !!x));
@@ -38,14 +38,17 @@ const granola: CallRecorder = {
   connected: (s, memberId) => !!(s as { granola?: Record<string, unknown> }).granola?.[memberId],
   async listEndedSince(m, sinceMs, nowMs, max) {
     const { endedCallsFor } = await import("../granola");
-    const calls = await endedCallsFor(m.id, sinceMs, nowMs, max);
+    // The watch looks back hours and builds from the call once, so it waits for the whole of it. A look back over
+    // days is a list to pick from: as the calendar has it, with no transcript read.
+    const whole = nowMs - sinceMs <= CALL_WATCH.lookBackMs + CALL_WATCH.overlapMs;
+    const calls = await endedCallsFor(m.id, sinceMs, nowMs, max, { whole });
     return calls.map((c): EndedCall => ({ id: c.id, recorder: "granola", ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, participants: participants(m, c.with), people: peopleOf(m, c.with) }));
   },
   async transcript(m, id) {
     // Granola's reader pages through get_meeting_transcript (or the REST API's pages) itself, up to Merlin's cap.
     const { granolaTranscript } = await import("../granola");
     const t = await granolaTranscript(m.id, id);
-    return { text: t.text.slice(0, TRANSCRIPT_MAX), next: null };
+    return { text: t.text.slice(0, TRANSCRIPT_MAX), next: null, times: t.times, minutes: t.minutes };
   },
 };
 
@@ -71,13 +74,23 @@ export const connectedRecorders = (s: unknown, memberId: string): CallRecorder[]
 
 /** A call's whole transcript, page after page, up to Merlin's cap. Read for the run and dropped. */
 export async function readTranscript(r: CallRecorder, m: Who, id: string): Promise<string> {
+  return (await readCall(r, m, id)).text;
+}
+/** The same, with when each part was said (saidAt, withTimes in types.ts) and the call's own length beside the text. */
+export async function readCall(r: CallRecorder, m: Who, id: string): Promise<WholeCall> {
   let text = "";
+  const times: CallTime[] = [];
+  let minutes: number | null = null;
   let cursor: string | null = null;
   for (let i = 0; i < 40; i++) {
     const p = await r.transcript(m, id, cursor);
-    text += (text && !text.endsWith("\n") ? "\n" : "") + p.text;
+    if (text && !text.endsWith("\n")) text += "\n";
+    for (const t of p.times ?? []) times.push({ c: t.c + text.length, s: t.s });
+    text += p.text;
+    minutes = p.minutes ?? minutes;
     if (!p.next || text.length >= TRANSCRIPT_MAX) break;
     cursor = p.next;
   }
-  return text.slice(0, TRANSCRIPT_MAX);
+  text = text.slice(0, TRANSCRIPT_MAX);
+  return { text, times: times.filter((t) => t.c < text.length), minutes };
 }

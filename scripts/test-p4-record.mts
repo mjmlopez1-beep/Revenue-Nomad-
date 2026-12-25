@@ -330,7 +330,189 @@ console.log("9. A renewal starts as a draft");
   void PNG;
 }
 
-//CALLS//
+/* ---------- 16. a call's minutes, and a call still going ---------- */
+console.log("16. A call is read whole, once, with its minutes beside it");
+{
+  const G = await import("../lib/granola/index.ts");
+  const MT = await import("../lib/granola/meetings.ts");
+  const API = await import("../lib/granola/api.ts");
+  const CT = await import("../lib/calls/types.ts");
+  const PV = await import("../lib/calls/providers.ts");
+  const CALLS = await import("../lib/calls/index.ts");
+  const { seal } = await import("../lib/google/crypto.ts");
+  const { parseTranscript } = await import("../lib/proposals/extract.ts");
+  const { moneyFromCall } = await import("../lib/proposals/p3/money.ts");
+  const SENT = "the violet ledger line";
+  const hms = (ms: number, off = 0) => new Date(ms + off * MIN).toISOString().slice(11, 19);
+
+  // The text the readers parse is as it was; the times are beside it.
+  const raw = ["[23:50:00] Microphone: Thanks for the time, Marcus.", "[23:50:30] Marcus Bell: The forecast is a guess.", "[23:58:10] Marcus Bell: We can do twelve thousand dollars a month.", "and thirty days' notice.", "[00:02:40] Microphone: A six-month term works."].join("\n");
+  const r = MT.transcriptLines(raw, "Jordan Reyes", "Them", 400_000);
+  const plain = "Jordan Reyes: Thanks for the time, Marcus.\nMarcus Bell: The forecast is a guess. We can do twelve thousand dollars a month. and thirty days' notice.\nJordan Reyes: A six-month term works.";
+  check("16a the text is the plain lines every reader parses, with no time in it", r.text === plain, r.text);
+  const at = (w: string) => CT.saidAt?.(r.times ?? [], r.text.indexOf(w)) ?? null;
+  check("16b each fact has the minute it was said, inside one person's long line and past midnight", at("The forecast") === "00:30" && at("twelve thousand") === "08:10" && at("notice") === "08:10" && at("six-month") === "12:40" && r.minutes === 13, r.times);
+  const stamped = CT.withTimes?.(r.text, r.times ?? []) ?? "";
+  check("16c a reader of stamped text gets one, a line for each part", stamped === "[00:00] Jordan Reyes: Thanks for the time, Marcus.\n[00:30] Marcus Bell: The forecast is a guess.\n[08:10] Marcus Bell: We can do twelve thousand dollars a month. and thirty days' notice.\n[12:40] Jordan Reyes: A six-month term works.", stamped);
+  check("16d   and the fee then says its minute; who said what reads the same either way", moneyFromCall(stamped).rows[0]?.source === "call 08:10" && JSON.stringify(parseTranscript(stamped)) === JSON.stringify(parseTranscript(r.text)), moneyFromCall(stamped).rows);
+  check("16e an hour in reads 1:02:40; no times, no minute and the same text back", CT.clockWords?.(3760) === "1:02:40" && CT.saidAt?.([], 5) === null && CT.withTimes?.(plain, []) === plain);
+
+  /* the fake Granola: one call, as it stands at a moment */
+  interface Fake { id: string; start: number; end?: number; turns: [number, string, string][]; summary?: boolean; why?: string; bare?: boolean; off?: number; people?: string }
+  let world: Fake[] = [];
+  const zone = (ms: number, off: number) => `${new Date(ms + off * MIN).toISOString().slice(0, 19)}${off < 0 ? "-" : "+"}${String(Math.floor(Math.abs(off) / 60)).padStart(2, "0")}:${String(Math.abs(off) % 60).padStart(2, "0")}`;
+  mcp = (tool, a) => {
+    const xml = (n: Fake, sum: boolean) => `<meeting id="${n.id}" title="Discovery" meeting_at="${zone(n.start, n.off ?? 0)}"${n.end ? ` meeting_end="${iso(n.end)}"` : ""}><known_participants>Jordan Reyes &lt;jor.p3@example.com&gt;, ${n.people ?? "Marcus Bell &lt;marcus@millbrook-ai.example&gt;"}</known_participants>${sum && n.summary ? "<summary>They want a forecast.</summary>" : ""}</meeting>`;
+    if (tool === "search_meetings") return `<meetings>${world.filter((n) => n.start >= Date.parse(String(a.from_date))).map((n) => xml(n, false)).join("")}</meetings>`;
+    if (tool === "get_meetings") return `<meetings>${world.filter((n) => (a.meeting_ids as string[]).includes(n.id)).map((n) => xml(n, true)).join("")}</meetings>`;
+    const n = world.find((x) => x.id === a.meeting_id)!;
+    if (n.why) return JSON.stringify({ meeting_id: n.id, transcript: null, transcript_unavailable: { reason: n.why } });
+    return JSON.stringify({ meeting_id: n.id, transcript: n.turns.map(([ms, who, t]) => `${n.bare ? "" : `[${hms(ms, n.off ?? 0)}] `}${who}: ${t}`).join("\n"), truncated: false, next_offset: null });
+  };
+  const reads = () => tools.filter((x) => x.tool === "get_meeting_transcript").length;
+  await mutate((d) => {
+    (d as unknown as { granola: Record<string, unknown> }).granola = { mem_jor: { via: "oauth", access: seal("at_FAKE"), connectedAt: iso(t0 - DAY), client: "cl_fake" } };
+    const b = d.billing!.members.mem_jor as Record<string, unknown>;
+    Object.assign(b, { tier: "close", proUntil: iso(t0 + 300 * DAY) });
+  });
+  const saved = (await T.perform(JOR, { type: "workflow.save", trigger: "call", scope: { kind: "calls" }, steps: [{ key: "followup" }], call: { sales: true, agreed: [] } } as never)) as unknown as { workflows?: { flows: { id: string }[] } };
+  check("16f a workflow watches for calls", saved.workflows?.flows.length === 1);
+  const runs = async () => (await T.loadState()).workflows?.mem_jor?.runs ?? [];
+  const drafts = async () => (await T.loadState()).workflows?.mem_jor?.drafts ?? [];
+  /** The scheduler's look each minute, from one moment to another, with the call as `at` says it stands then. */
+  const watch = async (fromMs: number, toMs: number, at: (now: number) => void) => {
+    const when: number[] = [];
+    for (let now = fromMs; now <= toMs; now += MIN) {
+      at(now);
+      // The pacing toward Granola is real time; these minutes are not.
+      API._pace.reset();
+      const before = (await runs()).length;
+      await CALLS.callTick(now);
+      if ((await runs()).length > before) when.push(Math.round((now - fromMs) / MIN));
+    }
+    return when;
+  };
+  const reset = async (world0: Fake[]) => {
+    world = world0;
+    G._callsKept.clear();
+    await mutate((d) => {
+      const w = d.workflows!.mem_jor;
+      w.runs = [];
+      w.drafts = [];
+      w.keys = [] as never;
+      delete w.calls;
+    });
+  };
+  const talk = (start: number, minutes: number, every = 1): Fake["turns"] =>
+    Array.from({ length: Math.floor(minutes / every) + 1 }, (_, i) => [start + i * every * MIN, i % 2 ? "Marcus Bell" : "Microphone", i * every === minutes ? "I'll send a proposal and a recap email. The retainer is $12,000 a month." : `Line ${i} about the pricing, the budget and the proposal, and ${SENT}.`] as [number, string, string]);
+
+  // No end on file: taken to run 30 minutes, it runs 52. Every minute the watch looks.
+  const S1 = t0 + DAY;
+  const c1: Fake = { id: "not_millbrook00001", start: S1, turns: [] };
+  await reset([c1]);
+  const said1 = talk(S1, 52);
+  const r0 = reads();
+  const w1 = await watch(S1 + 25 * MIN, S1 + 100 * MIN, (now) => (c1.turns = said1.filter(([ms]) => ms <= now)));
+  const run1 = await runs();
+  check("16g a call that runs over isn't read half way: one run, after its last words", w1.length === 1 && w1[0] >= 52 + 4 - 25 && w1[0] <= 52 + 8 - 25 && run1.length === 1, { w1, n: run1.length });
+  check("16h   and it was read whole: what was agreed in the last minute is in it", /\$12,000/.test((await drafts())[0]?.body ?? "") && /proposal/.test((await drafts())[0]?.body ?? ""), (await drafts())[0]?.body);
+  check("16i   Granola isn't asked for the transcript every minute of a long call", reads() - r0 <= 14, reads() - r0);
+  check("16j nothing of the call is kept", !readFileSync(path.join(dir, "intel.json"), "utf8").includes(SENT));
+
+  // Scheduled for 30 minutes, 47 with a summary written at the end, in a Denver calendar.
+  const S2 = t0 + 2 * DAY;
+  const c2: Fake = { id: "not_millbrook00002", start: S2, end: S2 + 30 * MIN, turns: [], off: -420 };
+  await reset([c2]);
+  const said2 = talk(S2, 47);
+  const w2 = await watch(S2 + 28 * MIN, S2 + 80 * MIN, (now) => ((c2.turns = said2.filter(([ms]) => ms <= now)), (c2.summary = now >= S2 + 48 * MIN)));
+  check("16k past its scheduled end it waits; once Granola has its summary, it is read within minutes", w2.length === 1 && w2[0] >= 47 - 28 && w2[0] <= 47 + 5 - 28, w2);
+
+  // The transcript is an hour late: far past the watch's window.
+  const S3 = t0 + 3 * DAY;
+  const c3: Fake = { id: "not_millbrook00003", start: S3, turns: talk(S3, 28), why: "transcript_pending" };
+  await reset([c3]);
+  const w3 = await watch(S3 + 31 * MIN, S3 + 120 * MIN, (now) => void (now >= S3 + 95 * MIN ? delete c3.why : 0));
+  check("16l a transcript that comes an hour late is still read, once", w3.length === 1 && w3[0] === 95 - 31 && (await runs()).length === 1 && (await drafts()).length === 1, w3);
+
+  // A meeting that started late: Granola says it hasn't happened yet.
+  const S4 = t0 + 4 * DAY;
+  const c4: Fake = { id: "not_millbrook00004", start: S4, end: S4 + 30 * MIN, turns: [], why: "not_happened_yet" };
+  await reset([c4]);
+  const said4 = talk(S4 + 40 * MIN, 25);
+  const w4 = await watch(S4 + 30 * MIN, S4 + 110 * MIN, (now) => {
+    c4.turns = said4.filter(([ms]) => ms <= now);
+    if (c4.turns.length) delete c4.why;
+  });
+  check("16m a call that started 40 minutes late is read when it ends, not marked as having no transcript", w4.length === 1 && w4[0] >= 65 + 4 - 30 && w4[0] <= 65 + 8 - 30 && !(await runs()).some((x) => /wasn't there/.test(x.line)), { w4, l: (await runs()).map((x) => x.line) });
+
+  // A restart in the middle of a long call.
+  const S5 = t0 + 5 * DAY;
+  const c5: Fake = { id: "not_millbrook00005", start: S5, turns: [] };
+  await reset([c5]);
+  const said5 = talk(S5, 90);
+  const w5 = await watch(S5 + 20 * MIN, S5 + 130 * MIN, (now) => {
+    c5.turns = said5.filter(([ms]) => ms <= now);
+    if (now === S5 + 70 * MIN || now === S5 + 93 * MIN) G._callsKept.clear();
+  });
+  check("16n a restart during the call, and one after it, lose nothing and read it once", w5.length === 1 && (await runs()).length === 1, w5);
+
+  // No times in the transcript and no summary: over once it stops growing.
+  const S6 = t0 + 6 * DAY;
+  const c6: Fake = { id: "not_millbrook00006", start: S6, turns: [], bare: true };
+  await reset([c6]);
+  const said6 = talk(S6, 60);
+  const w6 = await watch(S6 + 20 * MIN, S6 + 110 * MIN, (now) => (c6.turns = said6.filter(([ms]) => ms <= now)));
+  check("16o with no times and no summary, it waits until the transcript stops growing", w6.length === 1 && w6[0] >= 60 + 4 - 20 && w6[0] <= 60 + 10 - 20, w6);
+
+  // A call that was over before the workflow was made.
+  const S7 = t0 + 7 * DAY;
+  await reset([{ id: "not_millbrook00007", start: S7, turns: talk(S7, 40), summary: true }]);
+  check("16p a call that ended hours before the first look isn't dug up", (await watch(S7 + 4 * 60 * MIN, S7 + 4 * 60 * MIN + 40 * MIN, () => {})).length === 0);
+
+  // Someone answers at length: one stamp, minutes of talk.
+  const S8 = t0 + 8 * DAY;
+  await reset([]);
+  const long = MT.transcriptLines(`[${hms(S8)}] Marcus Bell: Hello.\n[${hms(S8 + 20 * MIN)}] Marcus Bell: ${"word ".repeat(900).trim()}`, "Jordan Reyes", "Them", 400_000, { at: iso(S8), offset: 0 });
+  check("16q the last turn's own length counts: six minutes of answer after its one stamp", Math.round(((long.lastAt ?? 0) - S8) / MIN) === 26, long.lastAt);
+  const bad = MT.transcriptLines("[00:00:05] Marcus Bell: Hello.\n[00:10:05] Marcus Bell: Bye.", "Jordan Reyes", "Them", 400_000, { at: "2026-12-20T15:00:00Z", offset: 0 });
+  check("16r stamps that aren't clock times near the meeting say nothing about when it ended, and still give its minutes", bad.lastAt === null && bad.minutes === 10, bad);
+
+  // The length the watch and the picker give, and the list a member picks from.
+  const S9 = Math.floor((Date.now() - 3 * 60 * MIN) / 1000) * 1000;
+  world = [{ id: "not_millbrook00009", start: S9, end: S9 + 60 * MIN, turns: talk(S9 + 5 * MIN, 30), summary: true }];
+  const jor = { id: "mem_jor", email: members[0].email, name: "Jordan Reyes" };
+  const [l9] = await PV.RECORDERS.granola.listEndedSince(jor, S9, S9 + 70 * MIN, 10);
+  check("16s the call's length is its transcript's, not the calendar's hour", !!l9 && Math.abs((Date.parse(l9.endedAt) - Date.parse(l9.startedAt)) / MIN - 30) < 1 && l9.startedAt === iso(S9 + 5 * MIN), l9);
+  const whole = await PV.readCall?.(PV.RECORDERS.granola, jor, "not_millbrook00009");
+  check("16t the reader gets the text, the times and the length together; the old reader the same text", whole?.minutes === 30 && whole.times.length === 31 && whole.text === (await PV.readTranscript(PV.RECORDERS.granola, jor, "not_millbrook00009")) && CT.saidAt(whole.times, whole.text.indexOf("$12,000")) === "30:00", whole?.times.slice(0, 3));
+  const r9 = reads();
+  await PV.RECORDERS.granola.listEndedSince(jor, S9 - 14 * DAY, Date.now(), 10);
+  check("16u a list of days to pick from reads no transcript", reads() === r9);
+  world = [{ id: "not_millbrook00010", start: Date.now() - 20 * MIN, turns: talk(Date.now() - 20 * MIN, 19) }];
+  const half = await G.granolaTranscript("mem_jor", "not_millbrook00010").then(() => null, (e: Error & { code?: string }) => e.code);
+  check("16v picked while people are still talking: said to be still being written, never half a call", half === "pending", half);
+  const n0 = reads();
+  world = [{ id: "not_millbrook00011", start: S9, end: S9 + 30 * MIN, turns: talk(S9, 20), people: "Sam Lee &lt;sam@example.com&gt;" }];
+  await PV.RECORDERS.granola.listEndedSince(jor, S9, S9 + 60 * MIN, 10);
+  check("16w a call with nobody from outside isn't read", reads() === n0);
+
+  /* a pasted key: Granola's REST API, with a time on every turn */
+  await mutate((d) => void ((d as unknown as { granola: Record<string, unknown> }).granola = { mem_jor: { key: seal("grn_fakefakefake0000"), last4: "0000", connectedAt: iso(t0 - DAY) } }));
+  const S10 = Math.floor((Date.now() - 5 * 60 * MIN) / 1000) * 1000;
+  let until = 0;
+  const note = (withT: boolean) => ({ id: "not_millbrook00012", title: "Discovery", created_at: iso(S10), attendees: [{ name: "Marcus Bell", email: "marcus@millbrook-ai.example" }], calendar_event: { scheduled_start_time: iso(S10), scheduled_end_time: iso(S10 + 30 * MIN) }, ...(withT ? { transcript: talk(S10, 45).filter(([ms]) => ms <= until).map(([ms, w, t]) => ({ speaker: { attribution: w === "Microphone" ? "me" : "them" }, text: t, start_time: iso(ms), end_time: iso(ms + 20_000) })) } : {}) });
+  rest = (u) => (u.pathname === "/v1/notes" ? { notes: [{ id: "not_millbrook00012", created_at: iso(S10) }], hasMore: false } : u.pathname === "/v1/notes/not_millbrook00012" ? note(u.searchParams.get("include") === "transcript") : null);
+  const seen: number[] = [];
+  for (let k = 30; k <= 70; k++) {
+    until = S10 + k * MIN;
+    API._pace.reset();
+    const l = await PV.RECORDERS.granola.listEndedSince(jor, until - 20 * MIN, until - 2 * MIN, 10);
+    if (l.length) seen.push(k);
+  }
+  check("16x by key: past its scheduled end it waits for the last words, then is listed", seen.length > 5 && seen[0] >= 49 && seen[0] <= 52, seen);
+  const byKey = await PV.readCall?.(PV.RECORDERS.granola, jor, "not_millbrook00012");
+  check("16y by key: the same plain lines, times beside them and its own length", byKey?.minutes === 45 && byKey.text.startsWith("Jordan Reyes: Line 0") && CT.saidAt(byKey.times, byKey.text.indexOf("$12,000")) === "45:00", byKey?.times.slice(0, 2));
+}
 
 check("nothing asked anything outside this machine", strays === 0, strays);
 console.log(`\n${passes} passed, ${failures} failed`);

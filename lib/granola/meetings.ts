@@ -6,16 +6,21 @@
  * also send structuredContent. Both shapes are read here, tolerantly: a field Merlin can't find is
  * left out, never guessed. Pure functions, no network, for scripts/test-granola.mts.
  */
+import type { CallTime } from "../calls/types";
 import type { CallPerson } from "./types";
 
 export interface Meeting {
   id: string;
   when: string | null;
+  /** The UTC offset `when` was written in, in minutes: a transcript's clock times are in it. Null when none was written. */
+  offset: number | null;
   minutes: number | null;
   title: string;
   people: CallPerson[];
   /** The note's creator, when the answer marks them (not "the other side" of the call). */
   creator: string | null;
+  /** Granola has written its summary, which it does once the call is over. Never the summary itself. */
+  summary: boolean;
 }
 export interface TranscriptPage {
   text: string;
@@ -34,12 +39,22 @@ const ent = (x: string) =>
     .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
     .replace(/&amp;/g, "&");
 const validIso = (x: unknown) => (typeof x === "string" && x.length < 60 && Number.isFinite(Date.parse(x)) ? new Date(Date.parse(x)).toISOString() : null);
+/** The first of these that reads as a time: when it was, and the UTC offset it was written in. */
+function whenOf(...xs: unknown[]): { when: string | null; offset: number | null } {
+  const raw = xs.find((x) => validIso(x) !== null) as string | undefined;
+  const z = raw ? /[\d.](Z|[+-]\d\d:?\d\d)$/i.exec(raw.trim())?.[1] : undefined;
+  const offset = !z ? null : /^z$/i.test(z) ? 0 : (z[0] === "-" ? -1 : 1) * (Number(z.slice(1, 3)) * 60 + Number(z.slice(-2)));
+  return { when: validIso(raw), offset };
+}
 const str = (x: unknown) => (typeof x === "string" ? x.trim() : typeof x === "number" ? String(x) : "");
 const minutesBetween = (a: string | null, b: string | null) => {
   if (!a || !b) return null;
   const m = Math.round((Date.parse(b) - Date.parse(a)) / 60_000);
   return m > 0 && m <= 12 * 60 ? m : null;
 };
+
+/** A summary that is really there: not empty, and not words saying there is none yet. */
+const summaryIn = (x: string) => !!x && !/^(?:no (?:ai )?(?:summary|notes)|not (?:yet|available|ready)|pending|none\b|null$)/i.test(x);
 
 /** Attributes of one XML-like tag: name="value" pairs. */
 function attrs(s: string): Record<string, string> {
@@ -99,13 +114,14 @@ function peopleOfJson(x: unknown): CallPerson[] {
 function meetingOfJson(o: Record<string, unknown>): Meeting | null {
   const id = str(o.id ?? o.meeting_id ?? o.note_id ?? o.document_id);
   if (!id) return null;
-  const when = validIso(o.meeting_at ?? o.start ?? o.start_time ?? o.scheduled_start ?? o.date ?? o.created_at);
+  const { when, offset } = whenOf(o.meeting_at ?? o.start ?? o.start_time ?? o.scheduled_start ?? o.date ?? o.created_at);
   const end = validIso(o.end ?? o.end_time ?? o.scheduled_end ?? o.meeting_end);
   const people = [...peopleOfJson(o.known_participants), ...peopleOfJson(o.participants), ...peopleOfJson(o.attendees)];
   const creatorRaw = o.creator ?? o.note_creator ?? o.owner;
   const creator = creatorRaw && typeof creatorRaw === "object" ? str((creatorRaw as Record<string, unknown>).email).toLowerCase() || null : typeof creatorRaw === "string" ? (creatorRaw.match(EMAIL)?.[0] ?? "").toLowerCase() || null : null;
   const dur = typeof o.duration_minutes === "number" ? Math.round(o.duration_minutes) : null;
-  return { id, when, minutes: dur && dur > 0 && dur <= 720 ? dur : minutesBetween(when, end), title: str(o.title ?? o.name).slice(0, 300), people: dedupe(people), creator };
+  const summary = [o.summary, o.summary_text, o.summary_markdown, o.ai_summary].some((x) => summaryIn(str(x)));
+  return { id, when, offset, minutes: dur && dur > 0 && dur <= 720 ? dur : minutesBetween(when, end), title: str(o.title ?? o.name).slice(0, 300), people: dedupe(people), creator, summary };
 }
 const dedupe = (ps: CallPerson[]) => {
   const m = new Map<string, CallPerson>();
@@ -130,12 +146,12 @@ function meetingsOfXml(text: string): Meeting[] {
     const body = m[3];
     const id = a.id || a.meeting_id || a.note_id || child(body, "id", "meeting_id");
     if (!id) continue;
-    const when = validIso(a.meeting_at || a.start || a.date || a.scheduled_start || child(body, "meeting_at", "start", "date") || a.created_at || child(body, "created_at"));
+    const { when, offset } = whenOf(a.meeting_at || a.start || a.date || a.scheduled_start || child(body, "meeting_at", "start", "date") || a.created_at || child(body, "created_at"));
     const end = validIso(a.end || a.meeting_end || a.scheduled_end || child(body, "end", "meeting_end"));
     const blocks = [...body.matchAll(/<(known_participants|participants|attendees|creator|note_creator|owner)\b[^>]*>([\s\S]*?)<\/\1>|<(?:creator|note_creator|owner|participant)\b[^>]*\/>/gi)].map((x) => x[0]).join("\n");
     const { people, creator } = peopleIn(blocks || "");
     const dur = Number(a.duration_minutes || a.minutes || "");
-    out.push({ id: id.trim(), when, minutes: dur > 0 && dur <= 720 ? Math.round(dur) : minutesBetween(when, end), title: (a.title || child(body, "title")).slice(0, 300), people, creator });
+    out.push({ id: id.trim(), when, offset, summary: summaryIn(child(body, "summary", "ai_summary")), minutes: dur > 0 && dur <= 720 ? Math.round(dur) : minutesBetween(when, end), title: (a.title || child(body, "title")).slice(0, 300), people, creator });
   }
   return out;
 }
@@ -190,28 +206,78 @@ function isLabel(l: string): boolean {
   const w = l.split(/\s+/);
   return w.length <= 5 && w.every((x) => /^[\p{Lu}\d]/u.test(x) || PARTICLE.test(x));
 }
+/** A stamp's clock time in seconds. A full date and time (Granola's, past midnight) is read by its clock too, so one call's stamps are all on one scale. */
 const secondsOf = (t: string) => {
-  if (/^\d{4}-/.test(t)) return Date.parse(t.replace(" ", "T")) / 1000;
-  const [h, m, s] = t.split(":").map(Number);
+  const [h, m, s] = t.replace(/^\d{4}-\d\d-\d\d[T ]/, "").replace(/(?:Z|[+-]\d\d:?\d\d)$/, "").split(":").map(Number);
   return h * 3600 + m * 60 + (s || 0);
 };
+const HALF_DAY = 43_200;
+/** How long some words take to say, at an easy 150 a minute. */
+const secondsToSay = (t: string) => Math.round(t.split(/\s+/).filter(Boolean).length / 2.5);
+
+/** One stretch of talk: who (null: whoever was speaking), what, and its clock time in seconds when there was one. */
+export interface Said {
+  who: string | null;
+  text: string;
+  at: number | null;
+}
+/**
+ * Talk as "Name: what they said" lines, one person's turns in a row joined, cut at `cap`; and beside
+ * the text, where each timed stretch starts and how many seconds into the call it was said.
+ */
+export function joinTurns(said: Iterable<Said>, cap: number): { text: string; times: CallTime[] } {
+  const out: { who: string; text: string }[] = [];
+  const times: CallTime[] = [];
+  let first: number | null = null;
+  let at = 0;
+  let size = 0;
+  for (const x of said) {
+    const last = out[out.length - 1];
+    const same = !!last && (x.who === null || last.who === x.who);
+    // Where this stretch starts: after the space in a joined line, or at the new line's name.
+    const start = same ? at + 1 : out.length ? at + 1 : 0;
+    if (same) (last.text += ` ${x.text}`), (at += x.text.length + 1);
+    else {
+      const who = x.who ?? "Speaker";
+      out.push({ who, text: x.text });
+      at = start + who.length + 2 + x.text.length;
+    }
+    if (x.at !== null) {
+      first ??= x.at;
+      times.push({ c: start, s: Math.max(Math.round(x.at - first), times[times.length - 1]?.s ?? 0) });
+    }
+    size += x.text.length + (x.who?.length ?? 7) + 3;
+    if (size > cap) break;
+  }
+  const text = out
+    .map((l) => `${l.who}: ${l.text}`)
+    .join("\n")
+    .slice(0, cap);
+  return { text, times: times.filter((t) => t.c < text.length) };
+}
 
 /**
  * Granola's transcript text ("[10:00:05] Dana Whitfield: ...", audio sources "Microphone" and
  * "System audio", or "Speaker A") as "Name: what they said", one speaker turn a line, with the
  * call's length from its first and last times. The member's own audio carries their name.
+ * `when` is the meeting's start and the offset it was written in: with them, `startedAt` and
+ * `lastAt` (ms) are when the first and the last words were really said, the last turn's own length
+ * allowed for. Null when the stamps aren't clock times near that start.
  */
-export function transcriptLines(raw: string, meName: string, themName: string, cap: number): { text: string; minutes: number | null } {
-  const out: { who: string; text: string }[] = [];
+export function transcriptLines(raw: string, meName: string, themName: string, cap: number, when: { at: string | null; offset: number | null } = { at: null, offset: null }): { text: string; minutes: number | null; times: CallTime[]; startedAt: number | null; lastAt: number | null } {
+  const said: Said[] = [];
   const times: number[] = [];
   let size = 0;
   for (const line0 of raw.replace(/\r\n?/g, "\n").split("\n")) {
     let line = line0.trim();
     if (!line) continue;
     const tm = TIME.exec(line);
+    let at: number | null = null;
     if (tm) {
-      const s = secondsOf(tm[1]);
-      if (Number.isFinite(s)) times.push(s);
+      let s = secondsOf(tm[1]);
+      // Past midnight, the clock starts again.
+      while (Number.isFinite(s) && times.length && s < times[times.length - 1] - HALF_DAY) s += 2 * HALF_DAY;
+      if (Number.isFinite(s)) times.push((at = s));
       line = line.slice(tm[0].length);
     }
     const lb = LABEL.exec(line);
@@ -228,24 +294,27 @@ export function transcriptLines(raw: string, meName: string, themName: string, c
     }
     text = text.replace(/\s+/g, " ").trim();
     if (!text) continue;
-    const last = out[out.length - 1];
-    if (last && (who === null || last.who === who)) last.text += ` ${text}`;
-    else out.push({ who: who ?? "Speaker", text });
+    said.push({ who, text, at });
     size += text.length + (who?.length ?? 7) + 3;
     if (size > cap) break;
   }
   let minutes: number | null = null;
   if (times.length > 1) {
-    let span = times[times.length - 1] - times[0];
-    if (span < 0) span += 86_400;
-    const m = Math.round(span / 60);
+    const m = Math.round((times[times.length - 1] - times[0]) / 60);
     minutes = m > 0 && m <= 12 * 60 ? m : null;
   }
-  return {
-    text: out
-      .map((l) => `${l.who}: ${l.text}`)
-      .join("\n")
-      .slice(0, cap),
-    minutes,
-  };
+  let startedAt: number | null = null;
+  let lastAt: number | null = null;
+  if (times.length && when.at && when.offset !== null) {
+    // The first stamp's distance from the meeting's start on the same clock, the short way round midnight. Hours off: not that clock.
+    const planned = Date.parse(when.at) / 1000;
+    const late = ((((times[0] - (planned + when.offset * 60)) % (2 * HALF_DAY)) + 3 * HALF_DAY) % (2 * HALF_DAY)) - HALF_DAY;
+    if (Math.abs(late) <= 3 * 3600) {
+      startedAt = Math.round((planned + late) * 1000);
+      const end = said.findLastIndex((x) => x.at !== null);
+      const tail = end < 0 ? 0 : said.slice(end).reduce((n, x) => n + secondsToSay(x.text), 0);
+      lastAt = startedAt + (times[times.length - 1] - times[0] + tail) * 1000;
+    }
+  }
+  return { ...joinTurns(said, cap), minutes, startedAt, lastAt };
 }
