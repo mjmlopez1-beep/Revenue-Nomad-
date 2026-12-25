@@ -48,7 +48,7 @@ const BEFORE: [RegExp, Per][] = [
   [/^\W*(?:hourly|per hour)\s*[:|=]\s*$/i, "hour"],
   [/^\W*(?:yearly|annually|annual|(?:per|each) year)\s*[:|=]\s*$/i, "year"],
   // "Monthly advisory: $3,500": by the month, but "Monthly payroll: $88,000" is not the pay, so nothing more than that.
-  [/^\W*monthly(?:\s+[a-z][\w-]*){1,3}\s*[:|=]\s*$/i, "month"],
+  [/^\W*monthly(?:\s+[a-z][\w-]*){1,3}(?:,[^:$€£|]{0,40})?\s*[:|=]\s*$/i, "month"],
   [new RegExp(`\\b(?:billed|charged|invoiced|payable|paid|due)\\s+monthly\\s*(?:,|at|for|:)?\\s*$`, "i"), "month"],
   [new RegExp(`(?<!\\b(?:semi|bi)[- ]?)\\b(?:monthly\\s+(?:[a-z'-]+\\s+){0,3}?${PAYS}|${PAYS}\\s+(?:per|each|every|a)\\s+(?:calendar\\s+)?month|(?:each|every|per)\\s+(?:calendar\\s+)?month)\\b[^$€£]{0,90}$`, "i"), "month"],
   [new RegExp(`\\b(?:hourly\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}|${PAYS}\\s+(?:per|an)\\s+hour)\\b[^$€£]{0,60}$`, "i"), "hour"],
@@ -133,7 +133,7 @@ const ONCE = /\b(?:one-?\s?time|one-?\s?off|lump[- ]sum|flat|fixed|project (?:fe
 const OWN = /\b(?:one-?\s?time|one-?\s?off|lump[- ]sum|set-?up|up-?front|onboarding|kick-?off|discovery|assessment|audit|diagnostic)\b/i;
 const PART = /\b(?:installments?|instalments?|milestones?|(?:first|second|third|fourth|last|final|remaining|initial) (?:part|payment|half|third|invoice)|half|balance|deposit|to start|on (?:signing|signature|day \w+|delivery|completion|acceptance)|when (?:you|we) (?:sign|start)|(?:two|three|four|five|six|equal|\d) (?:equal )?(?:parts|payments))\b/i;
 /** "$24,000, half now and half at the end": the whole of it, paid in parts. */
-const SPLIT = /\bhalf\b[^.;]{0,50}\bhalf\b|\b50\s?%[^.;]{0,50}\b50\s?%|\b(?:in|over)\s+(?:two|three|four|five|six|\d)\s+(?:equal\s+)?(?:parts|payments|installments|instalments|milestones)\b/i;
+const SPLIT = /\bhalf\b[^.;]{0,50}\bhalf\b|\b50\s?%[^.;]{0,50}\b50\s?%|\b(?:in|over)\s+(?:two|three|four|five|six|\d)\s+(?:equal\s+)?(?:parts|payments|installments|instalments|milestones)\b|\b(?:a|one)[- ]third\b[^.;]{0,60}\b(?:a|one)[- ]third\b|\bthirds\b/i;
 const BEST = /\b(?:recommend(?:ed|s)?|most popular|most people pick|best (?:fit|value)|our pick|i'?d (?:pick|choose|suggest)|my (?:honest )?(?:pick|suggestion)|suggested)\b/i;
 /** Parts of a file that never hold the member's own pay. */
 const NOWHERE = new Set(["proof", "person", "about", "heard", "outcomes", "needs", "risks", "out"]);
@@ -291,7 +291,8 @@ export function pricesIn(f: FileText): Price[] {
     else if (fee < Infinity || priced) role = (SPLIT.test(post) || (spoken && !b.cells && SPLIT.test(f.text.slice(a.end, a.end + 40).split(/[.;]\s/)[0]))) && !PART.test(pre) ? "once" : PART.test(zone) ? "part" : "loose";
     const sums = role === "fee" || role === "total" || role === "once";
     const open = isOpen(f, a.at, a.end);
-    const said = monthsSaid(zone) ?? monthsSaid(label);
+    // "$12,000 a month during the move, then $4,500 a month": something else is paid before it.
+    const said = monthsSaid(zone) ?? monthsSaid(label) ?? (!b.cells && /\b(?:then|later|next)\b[^.;:$€£]{0,40}$/i.test(f.text.slice(s.at, a.at)) ? ([0, null] as [number, null]) : null);
     const day = datesIn(zone).find((d) => /\b(?:from|starting|beginning|effective|as of|on|after)\s+(?:the\s+)?(?:\w+day,?\s+)?$/i.test(zone.slice(0, d.at)));
     const grows = /\b(?:increase[sd]?|rise[sn]?|becomes?|changes?|goes? up|new|will be|steps? up|moves? to)\b/i.test(whole);
     // First in its line or its cell, where the file gives its price, or under a line that says so.
@@ -301,7 +302,8 @@ export function pricesIn(f: FileText): Price[] {
       ...a,
       per,
       role,
-      strong: sums && !a.odd && !a.bare && !open && !onlyIf(f, a.at) && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
+      // Nobody is paid "$5 a month": a sum that small is something else.
+      strong: sums && !a.odd && !a.bare && a.cents >= (per === "hour" ? 1_000 : 10_000) && !open && !onlyIf(f, a.at) && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
       label: [label, head].map((x) => x.trim()).find(Boolean) ?? "",
       ...(per && /\b(?:estimated?|approx(?:imately)?|roughly|around|averag\w+|works out)\b[^$]{0,30}$/i.test(pre) ? { about: true as const } : {}),
       ...(open ? { open: true as const } : {}),
