@@ -10,3 +10,8 @@ data/intel-member-links.csv
 data/intel.json
 data/fit-tags*.json
 data/fit-tags*.csv
+# This branch builds the test copy only (RN_DEMO=1): members' data, encrypted or not, never enters its image. Next's own trace would
+# otherwise carry these into .next/standalone/data.
+data/*.enc
+data/*.key
+data/*.private.*
