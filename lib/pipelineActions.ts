@@ -687,8 +687,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const v = P.cleanValue(a.value);
         if (v.error) throw new ActionError(v.error);
         if (a.stage !== undefined && !P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
-        const { entry: e, created } = P.addDeal(log, { id: newId(), companyId: cid, nowMs, stage: a.stage, value: v.value ?? null, pitch: P.cleanPitch(a.pitch) });
-        if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}${v.value ? `, with ${P.monthWords(v.value.amount)} saved` : a.pitch && e.pitch ? ", with the seat you pitched saved" : ""}.`;
+        const { entry: e, created, saved } = P.addDeal(log, { id: newId(), companyId: cid, nowMs, stage: a.stage, value: v.value ?? null, pitch: P.cleanPitch(a.pitch) });
+        if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}${saved ? ", and what you typed is saved" : ""}.`;
         return `Added at ${P.STAGE_WORDS[e.stage]}. Adding a deal never spends a credit.`;
       }
       case "pipeline.value": {
