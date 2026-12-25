@@ -486,9 +486,13 @@ async function walk(br: any, BASE: string, w: number) {
         await undo(p);
         check(T("...Undo takes it back"), await until(p, () => !!document.querySelector('[data-col="sent"] [data-deal="pv_s1"]')));
         await p.locator('.pn-deal[data-deal="pv_s1"]').dragTo(p.locator('section.pn-col[data-col="proposal"]'));
-        check(T("dragged to Proposal: what was proposed is asked first"), await sheetIs(p, "What did you propose to Harborline Data?"));
+        check(T("dragged to Proposal: there at once, and what was proposed is asked"), await sheetIs(p, "What did you propose to Harborline Data?"));
         await esc(p);
-        check(T("...and closed, the deal stays where it was"), (await gone(p, ".pn-bottom")) && (await dealOf("VERA", "pv_s1")).stage === "sent");
+        check(T("...and closed, it is at Proposal without a price"), (await gone(p, ".pn-bottom")) && ((d) => d.stage === "proposal" && d.value === null)(await dealOf("VERA", "pv_s1")));
+        await hush(p);
+        await api("VERA", { type: "pipeline.move", id: "pv_s1", stage: "sent", from: "proposal" });
+        await p.reload({ waitUntil: "domcontentloaded" });
+        await p.waitForSelector(".pn-board", { timeout: 40_000 });
         for (const wide of [1024, 820]) {
           await p.setViewportSize({ width: wide, height: 800 });
           await p.waitForTimeout(400);
@@ -1183,6 +1187,31 @@ async function walk(br: any, BASE: string, w: number) {
       await p.locator(".pn-money input").fill("9k");
       await tap(p, "Save price");
       check(T("...changed and saved"), (await gone(p, ".pn-bottom")) && (await has(p, "[data-price]", "$9,000")));
+
+      // The smallest phones: nothing runs over or out.
+      if (ph) {
+        for (const small of [360, 320]) {
+          await p.setViewportSize({ width: small, height: 640 });
+          await p.waitForTimeout(300);
+          await tidy(p, `One deal on a ${small} phone`);
+          const over = await p.evaluate(() => {
+            const [a, b] = [".pn-dh [data-page-h]", ".pn-seat"].map((s) => document.querySelector(s)!.getBoundingClientRect());
+            return Math.round(a.bottom - b.top);
+          });
+          check(T(`...the seat stands under the name on ${small}`), over <= 1, over);
+          await quick(p, "Remind");
+          await h1(p, "When should Merlin remind you?");
+          await tidy(p, `Remind me on a ${small} phone`);
+          await tap(p, "‹ Kestrel Bio");
+          await p.waitForSelector(".pn-dh");
+          await p.locator("[data-price]").click();
+          await sheetIs(p, "What do you ask Kestrel Bio for?");
+          await tidy(p, `The price on a ${small} phone`);
+          await esc(p);
+          await gone(p, ".pn-bottom");
+        }
+        await p.setViewportSize({ width: w, height: 844 });
+      }
 
       // No connection: a sheet whose code can't be had says so where it stands, and the page stays.
       await p.waitForLoadState("networkidle").catch(() => {});
