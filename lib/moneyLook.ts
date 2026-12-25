@@ -218,7 +218,8 @@ export function lookAt(on: SourceClient, today: string): Look {
   const live = c.terms.filter((t) => {
     const cut = replacedFrom(c.terms, t);
     const stop = stopOf(t);
-    return !(cut && cut <= now) && !(stop && stop < today);
+    // One that another takes the place of before its own first month never comes.
+    return !(cut && (cut <= now || cut <= firstMonth(t))) && !(stop && stop < today);
   });
   const startMonth = (t: BookTerm) => monthOf(t.start ?? "0000-01-01");
   const monthly = live.filter((t) => t.kind !== "project");
@@ -233,9 +234,11 @@ export function lookAt(on: SourceClient, today: string): Look {
   const ends = live.length || !c.terms.length ? null : (c.terms.map((t) => stopOf(t) ?? "").sort().pop() || today);
   const waits = left ? [] : live.filter((t) => t.unsigned);
   const out = waits.filter((t) => slips.get(t.id)?.out);
+  // What was never signed by someone who left brings nothing, not even in the month they left.
+  const count = left ? c.terms.filter((t) => !t.unsigned) : c.terms.filter((t) => !out.includes(t));
   return {
     client: c,
-    e: engineClient(out.length ? { ...c, terms: c.terms.filter((t) => !out.includes(t)) } : c, today),
+    e: engineClient(count.length < c.terms.length ? { ...c, terms: count } : c, today),
     live,
     pays,
     projects: live.filter((t) => t.kind === "project"),

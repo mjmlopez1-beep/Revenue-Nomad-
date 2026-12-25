@@ -76,6 +76,11 @@ export function centsOf(raw: unknown): Typed | "none" | "many" | "currency" | "m
 }
 /** What it comes to for so many months: "$120,000 a year" is $10,000 for one. Null: it was said for an hour or a day. */
 export const forMonths = (r: Typed, months: number): number | null => (!r.per ? r.cents : LASTS[r.per] ? Math.round((r.cents * months) / LASTS[r.per]!) : null);
+/** The same price by the month, however each was typed. */
+const samePay = (a: unknown, b: unknown): boolean => {
+  const [x, y] = [centsOf(a), centsOf(b)].map((r) => (typeof r === "string" ? null : forMonths(r, 1)));
+  return x !== null && x === y;
+};
 /** Why an amount can't be kept. `what`: the sentence for this field. */
 export const wrongAmount = (r: string, what: string) => (r === "many" ? NO.oneAmount : r === "currency" ? NO.dollars : r === "much" ? NO.tooMuch : what);
 /** One count typed with or without its word: "25", "25 hours a month", "10 hours a week". */
@@ -502,12 +507,15 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
     return withTerm(on, joined(on.terms.filter((x) => x.id !== n.id), n, today, extra));
   };
   /**
-   * An agreement told again from the same month with other details, or signed after it had waited for that, is the one on file put
-   * right, not one more beside it. What nobody said this time stays.
+   * An agreement told again from the same month with other details, or signed after it had waited for that (from the same month or
+   * at the same pay), is the one on file put right, not one more beside it. What nobody said this time stays. The agreement of
+   * another deal keeps its own place.
    */
   const putRight = (c: SourceClient, t: BookTerm): BookTerm => {
     if (!isSteady(t) || !t.start || c.terms.some((x) => x.id === t.id)) return t;
-    const all = underneath(c.terms, t, today).filter((x) => !x.left && (x.unsigned && !t.unsigned ? true : !!x.unsigned === !!t.unsigned && startMonth(x) === startMonth(t)));
+    const pay = (x: BookTerm) => `${x.kind} ${x.cents} ${x.every ?? 1}`;
+    const same = (x: BookTerm) => (startMonth(x) === startMonth(t) ? x.unsigned || !t.unsigned : x.unsigned && !t.unsigned && pay(x) === pay(t));
+    const all = underneath(c.terms, t, today).filter((x) => !x.left && !(x.deal && t.deal && x.deal !== t.deal) && same(x));
     if (all.length !== 1) return t;
     const [x] = all;
     const { deal, won, saw, paper, told, share } = x;
@@ -892,19 +900,20 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const said: TermInput = set.kind === undefined || set.kind === last.kind ? last : { ...(last.start ? { start: last.start } : {}), ...long };
       if (!op.signed) {
         if (!deal || deal.won) return no(NO.signedAlready(name));
-        const r = dealWith(deal, said, set, op.extra, name, today);
+        const r = dealWith(caughtUp(deal, today), said, set, op.extra, name, today);
         return "say" in r ? no(r.say, r.field) : yes({ ...source, deals: source.deals.map((d) => (d === deal ? r.deal : d)) }, SAY.saidYes(name), deal.id);
       }
       // Another end picked on the form takes the place of the length proposed.
       if (set.until !== undefined) delete said.months;
       if (set.months !== undefined) delete said.until;
-      if (set.amount !== undefined) delete said.steps;
+      // Another price does too. The one it had already, sent back by the form, changes nothing about the later ones.
+      if (set.amount !== undefined && !samePay(set.amount, said.amount)) delete said.steps;
       const whole: TermInput = { ...said, ...set, unsigned: undefined };
       if (whole.kind !== "project" && !whole.start && !blank(whole.amount)) return no(NO.starts, "start");
       const r = readTerm(null, whole, { id: `mt_${op.deal}`, name, today });
       if (!r.ok) return no(r.say, r.field);
       // The fees an accepted proposal has later on count from its first month. Another price typed is the price.
-      const plan = set.amount === undefined && set.kind === undefined ? won?.plan : undefined;
+      const plan = (set.kind === undefined || set.kind === last.kind) && (set.amount === undefined || samePay(set.amount, last.amount)) && (Number(set.every) || 1) === 1 ? won?.plan : undefined;
       const start = r.term.start ?? `${now}-01`;
       const steps = set.steps === undefined && plan?.steps?.length ? plan.steps.map((s) => ({ from: `${plusMonths(monthOf(start), s.month - 1)}-01`, cents: Math.round(s.amount * 100) })) : undefined;
       const v: Who = deal ? { name, ...(deal.site ? { site: deal.site } : {}), ...(deal.company ? { company: deal.company } : {}) } : named(won!);
@@ -968,9 +977,8 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       }
       const d = "deal" in op ? source.deals.find((x) => x.id === op.deal) : undefined;
       if (!d) return no(NO.deal);
-      // As on the Pipeline: it starts this month from now on, and the times it moved stay with it.
-      const { start, moved } = dealMonths(d, today, []);
-      return yes(d.noStart || start === d.start ? source : { ...source, deals: source.deals.map((x) => (x === d ? { ...x, start, moved } : x)) }, SAY.real(d.name), d.id);
+      const next = caughtUp(d, today);
+      return yes(next === d ? source : { ...source, deals: source.deals.map((x) => (x === d ? next : x)) }, SAY.real(d.name), d.id);
     }
     // The earlier book is on the server: the page waits for its answer.
     case "undo":
@@ -983,6 +991,10 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
 /* ---------- deals ---------- */
 
 /** Said yes, not signed: the proposal stays one, at the price, month and length that were agreed. */
+const caughtUp = (d: SourceDeal, today: string): SourceDeal => {
+  const { start, moved } = dealMonths(d, today, []);
+  return d.noStart || start === d.start ? d : { ...d, start, moved };
+};
 export function dealWith(d: SourceDeal, said: TermInput, set: TermInput, extra: boolean | undefined, name: string, today: string): { deal: SourceDeal } | { say: string; field: TermField } {
   const kind = set.kind ?? said.kind;
   // What else was typed is read as it would be on an agreement, so a signature later finds nothing it can't take.
