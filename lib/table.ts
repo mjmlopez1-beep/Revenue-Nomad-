@@ -13829,7 +13829,7 @@ export async function perform(
             if (a.op === "forgetDismiss") {
               r.status = "dismissed";
               forgetTyped();
-              return { message: "Nothing changed." };
+              return { message: "Nothing came off." };
             }
             const n = nameOffIn(s, seed, r.name, r.company, now);
             r.status = "removed";
