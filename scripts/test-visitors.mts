@@ -1285,6 +1285,8 @@ try {
   check("and the page, the line and the visits answer 404", (await mine("m_ben")).status === 404 && (await hit(H("ben-books"))) === 404);
   process.env.RN_VISITORS = "1";
   // The owner's word outlives the name, by a fingerprint that says nothing of it.
+  const marksGone = (await S.visitorScore(30, NOW)).marks;
+  check("the owner's Right and Wrong still count once the names are gone", marks0.right === 1 && marks0.wrong === 1 && JSON.stringify(marksGone) === JSON.stringify(marks0), [marks0, marksGone]);
   const prints = JSON.stringify(await rows("SELECT * FROM visitor_marks"));
   nets.set(A(73), net("AS64573 Larkspur Learning"));
   const unknown1 = await count("ruled:unknown");
