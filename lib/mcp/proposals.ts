@@ -417,7 +417,7 @@ export interface FromCallArgs {
 }
 
 /** A draft from a call: Merlin's own rules read it (no model), the lines found and what was agreed fill the template. */
-export async function draftFromCall(ctx: Ctx, a: FromCallArgs): Promise<ToolOut> {
+export async function draftFromCall(ctx: Ctx, a: FromCallArgs, own?: import("../proposals/draft").FromCall): Promise<ToolOut> {
   let transcript = typeof a.transcript === "string" ? a.transcript : "";
   let callWith: { name?: string; email?: string } | undefined;
   if (!transcript.trim() && a.granola_note_id) {
@@ -455,8 +455,10 @@ export async function draftFromCall(ctx: Ctx, a: FromCallArgs): Promise<ToolOut>
   const p = await wrap(() =>
     createProposal(
       ctx.member.token,
-      { templateId, companyId: a.company_id, companyName: a.company_name, companySite: a.company_id ? null : siteFromCall(transcript, ctx.member, signer?.email), fields, notes, signerOnCall: ex.signerOnCall, ...(signer?.email ? { signer: { name: signer.name, email: signer.email, ...(signer.title ? { title: signer.title } : {}) } } : {}), source: "discovery" },
+      { templateId, companyId: a.company_id, companyName: a.company_name, companySite: a.company_id ? null : siteFromCall(transcript, ctx.member, signer?.email), fields, notes, signerOnCall: ex.signerOnCall, ...(signer?.email ? { signer: { name: signer.name, email: signer.email, ...(signer.title ? { title: signer.title } : {}) } } : {}), source: "discovery", ...(own ? { fromCall: own.fromCall } : {}) },
       ctx.origin,
+      undefined,
+      own ? { already: own.already } : {},
     ),
   );
   await countProposal(ctx.member.id, p.id);

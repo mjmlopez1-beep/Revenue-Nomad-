@@ -18,7 +18,7 @@ import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "../ui3/ui3.css";
 import type { ProposalsView } from "@/lib/proposals/types";
 import type { View3 } from "@/lib/proposals/p3/server";
-import { api, newCaseFor, open3 } from "./api";
+import { api, newCaseFor, open3, type Start3 } from "./api";
 import { Accepted } from "./Accepted";
 import { BuilderOutline, BuilderStart } from "./builder/Builder";
 import { Editor } from "./editor/Editor";
@@ -29,7 +29,7 @@ import "./p3-editor.css";
 
 interface Cur { v: View3; text: string; said: string }
 
-export function Proposals3({ list, initial, onLegacy, onSub, reload }: { list: ProposalsView; initial: string | null; onLegacy: (id: string) => void; onSub?: (t: string | null) => void; reload: () => void }) {
+export function Proposals3({ list, initial, onLegacy, onSub, reload, start, onStarted }: { list: ProposalsView; initial: string | null; /** Another page asked for a new proposal: the builder opens on it. */ start?: Start3 | null; /** The builder was closed or made its proposal: the ask is over. */ onStarted?: () => void; onLegacy: (id: string) => void; onSub?: (t: string | null) => void; reload: () => void }) {
   const [cur, setCur] = useState<Cur | null>(null);
   const [asking, setAsking] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("new") === "merlin");
   const [loading, setLoading] = useState(!!initial);
@@ -43,14 +43,15 @@ export function Proposals3({ list, initial, onLegacy, onSub, reload }: { list: P
   const name = cur ? cur.v.proposal.company.name || cur.v.proposal.title : null;
   useEffect(() => (onSub?.(name), () => onSub?.(null)), [onSub, name]);
   const setV = (v: View3) => setCur((c) => (c ? { ...c, v } : { v, text: "", said: "" }));
-  const back = () => (setCur(null), setAsking(false), reload());
+  const started = () => (setAsking(false), onStarted?.());
+  const back = () => (setCur(null), started(), reload());
   const gone = (next?: View3) => (next ? setCur({ v: next, text: "", said: "" }) : back());
   let body: React.ReactNode;
   if (loading) body = <div className="p3-wait" aria-busy="true" />;
   else if (cur) {
     const { v } = cur;
     body = v.p3.accepted && v.p3.contract ? <Accepted key={v.proposal.id} v={v} setV={setV} onBack={back} onGone={gone} /> : v.p3.stage === "outline" ? <BuilderOutline key={v.proposal.id} v={v} setV={setV} callText={cur.text} firstSaid={cur.said} onClose={back} /> : <Editor key={v.proposal.id} v={v} setV={setV} onBack={back} onGone={gone} />;
-  } else if (asking) body = <BuilderStart list={list} onOpen={(v, text, said) => (setAsking(false), setCur({ v, text, said }))} onClose={back} />;
+  } else if (asking || start) body = <BuilderStart key={start?.companyId ?? "new"} list={list} start={start ?? undefined} onOpen={(v, text, said) => (started(), setCur({ v, text, said }))} onClose={back} />;
   else body = <List list={list} onOpen={(v) => setCur({ v, text: "", said: "" })} onAsk={() => setAsking(true)} onLegacy={onLegacy} />;
   let offer: React.ReactNode = null;
   if (fresh && cur) {

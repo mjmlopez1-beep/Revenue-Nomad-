@@ -183,7 +183,7 @@ export function YourSignatureChoice({
 }
 
 /** Countersign: the client signed, it waits for the member. One tap with a saved signature. */
-export function Countersign({ p, onDone }: { p: ProposalRec; onDone: (r: ProposalRec) => void }) {
+export function Countersign({ p, line, onDone }: { p: ProposalRec; /** The one line under the headline, where the page wants its own. */ line?: string; onDone: (r: ProposalRec) => void }) {
   const [{ sig, name, loaded }] = useMySignature();
   const [input, setInput] = useState<Input | null>(null);
   const [agree, setAgree] = useState(false);
@@ -204,7 +204,7 @@ export function Countersign({ p, onDone }: { p: ProposalRec; onDone: (r: Proposa
       <p className="ms-counter-h">
         {first} signed. Countersign to finish.
       </p>
-      <p className="pp-help">It&#39;s sealed and you both get the signed PDF as soon as you do. Merlin never countersigns for you.</p>
+      <p className="pp-help">{line ?? "It's sealed and you both get the signed PDF as soon as you do. Merlin never countersigns for you."}</p>
       {!loaded ? null : sig ? (
         <SignatureShown sig={sig} name={name} />
       ) : (
