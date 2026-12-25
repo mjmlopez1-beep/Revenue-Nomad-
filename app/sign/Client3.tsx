@@ -25,7 +25,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import type { SignerView } from "@/lib/proposals/types";
 import type { Client3 } from "@/lib/proposals/p3/types";
-import { PER, defaultPick, money$, totals, type Money, type MoneyPick } from "@/lib/proposals/p3/money";
+import { leadFee, PER, defaultPick, money$, totals, type Money, type MoneyPick } from "@/lib/proposals/p3/money";
 import { QuoteView, TotalWidget } from "../post/proposals3/quote/QuoteBlock";
 import { SignView } from "./Sign";
 import { ActivityNotice, useProposalActivity } from "./activity";
@@ -53,11 +53,11 @@ const moneyOf = (c: Client3): Money => ({ ...c.money, rows: c.money.rows.map((r)
 /** The bar's two lines: the first period's fee, and what else. Never a fee times the term as the headline. */
 export function barWords(m: Money, pick: MoneyPick): { big: string; small: string } {
   const t = totals(m, pick);
-  const step = t.periods.length > 1 ? `then ${money$(t.periods[1].amount)} from month ${t.periods[1].from}` : "";
-  const e = t.every[0];
+  const f = leadFee(t);
+  const step = f.from > 1 ? `from month ${f.from}` : t.periods.length > 1 ? `then ${money$(t.periods[1].amount)} from month ${t.periods[1].from}` : "";
   return {
-    big: t.firstMonth ? `${money$(t.firstMonth)} a month` : e ? `${money$(e.amount)} ${PER[e.cadence]}` : `${money$(t.onceTotal)} once`,
-    small: [step, (t.firstMonth || e) && t.onceTotal ? `+ ${money$(t.onceTotal)} once` : "", `${money$(t.dueAtSigning)} due at signing`, t.termTotal !== null ? `${money$(t.termTotal)} for the term` : ""].filter(Boolean).join(" · "),
+    big: `${money$(f.amount)} ${PER[f.cadence]}`,
+    small: [step, f.cadence !== "one-time" && t.onceTotal ? `+ ${money$(t.onceTotal)} once` : "", `${money$(t.dueAtSigning)} due at signing`, t.termTotal !== null ? `${money$(t.termTotal)} for the term` : ""].filter(Boolean).join(" · "),
   };
 }
 /** What a block is called in the contents: its headline, else its label. */

@@ -177,13 +177,20 @@ export function subtotalWords(m: Money, rows: MoneyRow[]): string {
   });
   return parts.join(" + ");
 }
+/**
+ * The fee a pick is known by, with how often it is billed: the first month's, else a quarterly or yearly one, else the
+ * first monthly fee that starts later (`from`), else what is paid once. Never $0 while any fee is scheduled.
+ */
+export function leadFee(t: Totals): { amount: number; cadence: Cadence; from: number } {
+  if (t.firstMonth) return { amount: t.firstMonth, cadence: "monthly", from: 1 };
+  if (t.every[0]) return { amount: t.every[0].amount, cadence: t.every[0].cadence, from: 1 };
+  if (t.periods[0]) return { amount: t.periods[0].amount, cadence: "monthly", from: t.periods[0].from };
+  return { amount: t.onceTotal || t.creditTotal, cadence: "one-time", from: 1 };
+}
 /** A plan card's big figure for one pick: the first period's fee and its frequency, never a fee times the term. */
 export function headline(m: Money, pick: MoneyPick = defaultPick(m)): { amount: number; per: string; cadence: Cadence } {
-  const t = totals(m, pick);
-  if (t.firstMonth) return { amount: t.firstMonth, per: "/ month", cadence: "monthly" };
-  const e = t.every[0];
-  if (e) return { amount: e.amount, per: e.cadence === "quarterly" ? "/ quarter" : "/ year", cadence: e.cadence };
-  return { amount: t.onceTotal || t.creditTotal, per: "one-time", cadence: "one-time" };
+  const { amount, cadence } = leadFee(totals(m, pick));
+  return { amount, per: { monthly: "/ month", quarterly: "/ quarter", annually: "/ year", "one-time": "one-time" }[cadence], cadence };
 }
 /** The rows that count for a pick: the option's own, the fixed ones, and the optional ones turned on. Rows with no figure never count. */
 export function activeRows(m: Money, pick: MoneyPick = defaultPick(m)): (MoneyRow & { amount: number })[] {
@@ -272,11 +279,11 @@ export function scheduleLines(m: Money, pick: MoneyPick = defaultPick(m)): strin
 /** One sentence of the same, for the signed record, the emails and the PDF. */
 export const scheduleSentence = (m: Money, pick?: MoneyPick) => scheduleLines(m, pick).join(". ");
 
-/** What the pipeline counts for a won deal: the first month's fee as the monthly value, with the term, one-time fees and the term total alongside. */
+/** What the pipeline counts for a won deal: the first scheduled month's fee (a quarterly or yearly one as its month's share) as the monthly value, with the term, one-time fees and the term total alongside. */
 export function pipelineValue(m: Money, pick: MoneyPick = defaultPick(m)): { monthly: number; months: number | null; once: number; total: number | null; words: string } {
   const t = totals(m, pick);
-  const e = t.every[0];
-  return { monthly: t.firstMonth || (e ? Math.round(e.amount / EVERY[e.cadence]) : 0), months: t.termMonths, once: t.onceTotal, total: t.termTotal, words: scheduleLines(m, pick).filter((l) => !/^(Due at signing|Initial term)/.test(l)).join(". ") };
+  const f = leadFee(t);
+  return { monthly: f.cadence === "one-time" ? 0 : Math.round(f.amount / EVERY[f.cadence]), months: t.termMonths, once: t.onceTotal, total: t.termTotal, words: scheduleLines(m, pick).filter((l) => !/^(Due at signing|Initial term)/.test(l)).join(". ") };
 }
 
 /** What stops the money going to a client: a row with no figure, no priced row at all, no term. */

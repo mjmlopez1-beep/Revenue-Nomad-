@@ -1072,6 +1072,33 @@ await section("11. Options, titles and refused figures", async () => {
   outline = dressed("Fractional CRO", "Monday, January 11", "Monthly retainer", "Kickoff");
   v = await P3.start3(JOR, { text: `${CALL}\nJordan Reyes: I can start Monday, January 11.`, companyName: "Alderbrook Labs" }, O);
   check("  a start the call said stays", worn(v) === "Fractional CRO | Monday, January 11 | Monthly retainer | Kickoff", worn(v));
+  const startsAs: string[] = [];
+  const next = (md: string) => new Date([0, 1].map((y) => Date.parse(`${md}, ${new Date().getUTCFullYear() + y} UTC`)).find((q) => q >= Date.now() - DAY)!);
+  const weekday = (off: number) => new Date(next("January 11").getTime() + off * DAY).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  for (const [said, wrote, want] of [
+    ["the eleventh of January", "January 11", "January 11"],
+    ["the eleventh of January", "the eleventh of January", "the eleventh of January"],
+    ["January eleventh", `${weekday(0)}, January 11`, `${weekday(0)}, January 11`],
+    ["January the eleventh", "January 11th", "January 11th"],
+    ["January 11", "January eleventh", "January eleventh"],
+    ["January eleventh", `${weekday(1)}, January 11`, ""],
+    ["Monday the 11th of January", "Monday, January 11", "Monday, January 11"],
+    ["the twenty-first of February", "February 21", "February 21"],
+    ["February thirty first", "February thirty-first", "February thirty-first"],
+    ["the first of March", "March 1", "March 1"],
+    ["the eleventh of January", "January 12", ""],
+    ["the eleventh of January", "February eleventh", ""],
+    ["the twenty-first of February", "February 1", ""],
+    ["the first of March", "March twenty-first", ""],
+  ]) {
+    outline = { ...OUTLINE, start: wrote };
+    const l = await P3.start3(JOR, { text: `${CALL}\nJordan Reyes: I can start on ${said}.`, companyName: "Alderbrook Labs" }, O);
+    if ((l.p3.start ?? "") !== want) startsAs.push(`${said} / ${wrote}: ${l.p3.start}`);
+  }
+  check("  a day said or written in words is that day, and another day isn't", !startsAs.length, startsAs);
+  outline = { ...OUTLINE, money_rows: ["Globex retainer", "Tomas Lindqvist hours", "Initech days"].map((label, i) => ({ ...OUTLINE.money_rows[0], label, from_month: i ? 4 : 0 })) };
+  const three = await start();
+  check("  fee names that all fail are told apart", three.p3.money.rows.map((q) => q.label).join() === "Monthly fee,Monthly fee 2,Monthly fee 3", worn(three));
   v = await P3.patch3(JOR, v.proposal.id, { role: "CRO, the Initech way", start: "After the Initech offsite", money: { ...v.p3.money, rows: v.p3.money.rows.map((q, i) => (i ? q : { ...q, label: "Initech retainer" })) } }, O);
   const askFor = (role: string, startOn: string, labels: string[]) => ({ role, start: startOn, days_a_week: "", term_months: 6, notice_days: 30, options: [], sections: OUTLINE.sections, money_rows: v.p3.money.rows.map((q, i) => ({ ...OUTLINE.money_rows[0], label: labels[i], amount: q.amount ?? 0, cadence: q.cadence })), changes: ["x"] });
   build = askFor(v.p3.role, v.p3.start!, ["Initech retainer", "Globex kickoff"]);

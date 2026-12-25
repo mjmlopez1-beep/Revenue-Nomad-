@@ -34,7 +34,7 @@ import { domainOf, readBrand } from "./brand";
 import { blocking, checkBlocks, flagWords, knownTo, norm, readyCheck, type Extra, type ReadyItem } from "./check";
 import { acceptIn, client3, fresh3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For } from "./flag";
-import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, notThePrice, numbersIn, scheduleLines, totals, wordsToNumber, type Money, type MoneyRow } from "./money";
+import { leadFee, cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, notThePrice, numbersIn, scheduleLines, totals, wordsToNumber, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
 import { disclosureText } from "../../close/types";
@@ -716,6 +716,21 @@ function checkOptions(x: P3, src: P3["src"], extra: Extra, was: Money["options"]
     x.flags.push({ id: `option-${o.id}`, block: o.id, at: "option", text: `${o.name}: Merlin's name for it isn't in your call or your cases`, ...(f?.kind ? { kind: f.kind } : {}), ...(f?.words ? { words: f.words } : {}) });
   });
 }
+const DAY_WORDS = "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth twenty-first twenty-second twenty-third twenty-fourth twenty-fifth twenty-sixth twenty-seventh twenty-eighth twenty-ninth thirtieth thirty-first".split(" ");
+const DAY_WORD = `(${[...DAY_WORDS].reverse().map((q) => q.replace("-", "[ -]")).join("|")}|\\d{1,2}(?:st|nd|rd|th))\\b`;
+const MONTH = "(january|february|march|april|may|june|july|august|september|october|november|december)\\b";
+/** "The eleventh of January" and "January the eleventh" as "January 11", so a day said in words is found in figures and the other way round. */
+const dated = (t: string): string => {
+  const day = (q: string) => (/^\d/.test(q) ? parseInt(q, 10) : DAY_WORDS.indexOf(q.toLowerCase().replace(" ", "-")) + 1);
+  return t.replace(new RegExp(`\\b(?:the )?${DAY_WORD} (?:of )?${MONTH}`, "gi"), (_m, d: string, mo: string) => `${mo} ${day(d)}`).replace(new RegExp(`\\b${MONTH} (?:the )?${DAY_WORD}`, "gi"), (_m, mo: string, d: string) => `${mo} ${day(d)}`);
+};
+/** The day without its weekday, when that is the weekday it falls on next: worked out, not made up. */
+const lessWeekday = (t: string): string =>
+  t.replace(new RegExp(`\\b((?:mon|tues|wednes|thurs|fri|satur|sun)day),? (${MONTH.replace("\\b", "")} (\\d{1,2}))\\b`, "i"), (all, wd: string, date: string) => {
+    const from = Date.now() - 86_400_000;
+    const at = [0, 1].map((y) => Date.parse(`${date}, ${new Date().getUTCFullYear() + y} UTC`)).find((q) => q >= from);
+    return at && new Date(at).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }).toLowerCase() === wd.toLowerCase() ? date : all;
+  });
 /** Everyday names for a fee, which name nobody. */
 const FEE_WORDS = "travel expenses mileage lodging hotels flights meals copywriting licenses licences subscriptions printing reimbursement";
 const PLAIN_FEE: Record<MoneyRow["cadence"], string> = { "one-time": "One-time fee", monthly: "Monthly fee", quarterly: "Quarterly fee", annually: "Annual fee" };
@@ -728,9 +743,16 @@ function checkWords(x: P3, src: P3["src"], extra: Extra, was: { role: string; st
   if (x.role !== was.role && !ok(x.role)) x.role = was.role || title || "Engagement";
   // A start is a fact whatever its words: with no date in it, every word of it was said.
   const heard = ` ${[...[extra.call, ...(extra.own ?? [])].map((q) => norm(q ?? "")), ...src.lines].join(" ")} `;
-  const said = (t: string) => ok(t) && (/\d/.test(t) || norm(t).split(" ").filter((q) => q.length > 3).every((q) => heard.includes(` ${q} `)));
+  const days: Extra = { ...(extra.call ? { call: dated(extra.call) } : {}), own: extra.own?.map((q) => dated(q ?? "")) };
+  const said = (t: string) => (ok(t) || saidIn(lessWeekday(dated(t)), src, x.money, days)) && (/\d/.test(dated(t)) || norm(t).split(" ").filter((q) => q.length > 3).every((q) => heard.includes(` ${q} `)));
   if (x.start && x.start !== was.start && !said(x.start)) x.start = was.start;
-  for (const row of x.money.rows) if (!was.rows.some((q) => q.label === row.label) && !saidIn(row.label, src, x.money, { ...extra, own: [...(extra.own ?? []), FEE_WORDS] })) row.label = PLAIN_FEE[row.cadence];
+  // Two that fail are told apart: "Monthly fee", "Monthly fee 2".
+  const plain = (row: MoneyRow) => {
+    const taken = new Set(x.money.rows.filter((q) => q !== row).map((q) => q.label));
+    const name = PLAIN_FEE[row.cadence];
+    for (let n = 1; ; n++) if (!taken.has(n > 1 ? `${name} ${n}` : name)) return n > 1 ? `${name} ${n}` : name;
+  };
+  for (const row of x.money.rows) if (!was.rows.some((q) => q.label === row.label) && !saidIn(row.label, src, x.money, { ...extra, own: [...(extra.own ?? []), FEE_WORDS] })) row.label = plain(row);
 }
 /** A title to compare by, in any alphabet. */
 const titleKey = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
@@ -1181,7 +1203,10 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
     p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: plainOf(b.text) }));
     p.pricing = legacyPricing(x.money, x.role);
     const t = totals(x.money);
-    if (t.firstMonth) p.fields["pricing.monthlyFee"] = `$${t.firstMonth.toLocaleString("en-US")}`;
+    const f = leadFee(t);
+    // Shared before with a monthly fee, and now without one: the old figure goes.
+    if (f.cadence === "monthly") p.fields["pricing.monthlyFee"] = `$${f.amount.toLocaleString("en-US")}`;
+    else delete p.fields["pricing.monthlyFee"];
     if (t.termMonths) p.fields["term.initialMonths"] = String(t.termMonths);
     p.memberSign = "after";
     PI.touch(p, now);
