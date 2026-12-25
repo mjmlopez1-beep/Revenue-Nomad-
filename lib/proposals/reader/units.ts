@@ -22,6 +22,8 @@ export interface Unit {
   page: number;
   /** How large its letters are, against the others. */
   size: number;
+  /** Its letters' size, weight and color: two lines that share it look the same. */
+  style: string;
 }
 
 /** What stands for an address or a phone in a request. */
@@ -38,11 +40,13 @@ const POST = /\b(?:[A-Z]{2}\s+\d{5}(?:-\d{4})?|[A-Z]{1,2}\d[A-Z\d]?\s\d[A-Z]{2}|
 const STREETS = "(?:Street|St|Avenue|Ave|Road|Rd|Lane|Ln|Way|Court|Place|Square|Terrace|Row|Walk|Quay|Crescent|Mews|Gardens?|Green|Grove|Hill|Park|Wharf|Yard|Drive|Close|Parade|Rise)";
 /** A street with no number, when a post code shows it is an address: "The Old Mill, Fern Lane, Otley LS21 3AB". */
 const STREET_POST = new RegExp(`(?:(?:The\\s+)?\\p{Lu}[\\p{L}'’-]+(?:\\s\\p{Lu}[\\p{L}'’-]+)?(?<!\\b(?:Ltd|Limited|Inc|LLC|LLP|Co|Corp|Company|Group|plc|PLC)),\\s*)?(?:\\p{Lu}[\\p{L}'’-]+\\s+){1,3}${STREETS},\\s*(?:\\p{Lu}[\\p{L}'’ -]{1,32},?\\s*){0,2}(?:[A-Z]{1,2}\\d[A-Z\\d]?\\s\\d[A-Z]{2}|[A-Z]{2}\\s+\\d{5}(?:-\\d{4})?)\\b`, "gu");
+/** One plain space for each run of them, and for a letter only the file's own font knows: either can hide a phone number. */
+const spaced = (s: string): string => s.replace(/[\s\u0000-\u001f\u007f-\u009f\u2028\u2029\ue000-\uf8ff]+/g, " ").trim();
 /** Words with every email, phone, web and street address out of them. `known`: the ones the rules found, however they are written. */
 export const sendable = (text: string, known: readonly string[] = []): string =>
   [...known]
     .sort((a, b) => b.length - a.length)
-    .reduce((x, c) => (c.length > 3 ? x.split(c).join(CONTACT) : x), text)
+    .reduce((x, c) => (c.length > 3 ? x.split(spaced(c)).join(CONTACT) : x), spaced(text))
     .replace(EMAIL, CONTACT)
     .replace(EMAIL_AT, CONTACT)
     .replace(SITE, CONTACT)
@@ -53,10 +57,10 @@ export const sendable = (text: string, known: readonly string[] = []): string =>
     .replace(PHONE, CONTACT)
     .replace(PHONE_PLAIN, CONTACT)
     .replace(PHONE_ABROAD, CONTACT)
-    .replace(/[\s\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ")
     .trim();
 
-type Block = Pick<Unit, "text" | "kind" | "page" | "size">;
+/** `opens`: the bold words a line opens with, and what follows them in that line comes next. */
+type Block = Pick<Unit, "text" | "kind" | "page" | "size" | "style"> & { opens?: true };
 /** Lines back into headings, items, rows and paragraphs, as sections.ts puts them together. */
 function blocksOf({ lines, heads }: Flow): Block[] {
   const at = new Map(heads.map((h) => [h.at, h.n]));
@@ -71,10 +75,11 @@ function blocksOf({ lines, heads }: Flow): Block[] {
       continue;
     }
     const page = l.page;
+    const style = `${Math.round(l.size * 2)}${l.bold ? "b" : ""}${l.ink ?? ""}`;
     const n = at.get(i);
     if (n) {
       const text = lines.slice(i, i + n).map((q) => q.text).filter(Boolean).join(" ");
-      if (text) out.push({ text, kind: "head", page, size: Math.max(...lines.slice(i, i + n).map((q) => q.size)) });
+      if (text) out.push({ text, kind: "head", page, size: Math.max(...lines.slice(i, i + n).map((q) => q.size)), style });
       i += n - 1;
       after = null;
       continue;
@@ -84,14 +89,31 @@ function blocksOf({ lines, heads }: Flow): Block[] {
     // "Scope: I will lead ...": the bold words it opens with may be a title.
     const lead = l.lead && l.first && !l.item && !l.text.includes(" | ") && words(l.lead).length <= 8 && l.text.startsWith(l.lead) ? l.lead : "";
     const rest = lead ? l.text.slice(lead.length).trim() : "";
-    if (l.item) out.push({ text: l.text, kind: "item", page, size: l.size });
-    else if (l.text.includes(" | ")) out.push({ text: l.text, kind: "row", page, size: l.size });
-    else if (lead && /[\p{L}\d]/u.test(rest)) out.push({ text: lead, kind: "head", page, size: l.size }, { text: rest, kind: "line", page, size: l.size });
+    const as = { page, size: l.size, style };
+    if (l.item) out.push({ text: l.text, kind: "item", ...as });
+    else if (l.text.includes(" | ")) out.push({ text: l.text, kind: "row", ...as });
+    else if (lead && /[\p{L}\d]/u.test(rest)) out.push({ text: lead, kind: "head", ...as, opens: true }, { text: rest, kind: "line", ...as });
     else if (last && after && !l.first && (last.kind === "item" || last.kind === "line") && !(last.kind === "item" && (STEP_WORD.test(l.text) || (l.bold && !after.bold)))) last.text = join(last.text, l.text);
-    else out.push({ text: l.text, kind: "line", page, size: l.size });
+    else out.push({ text: l.text, kind: "line", ...as });
     after = l;
   }
   return out;
+}
+
+/** Nothing ends here. */
+const OPEN = /[^.!?:;–—-]["”’)\]]*$/;
+/** Ends on a word that asks for the next one: "Set the technical plan for". */
+const ASKS_ON = /(?:,|&|\b(?:and|or|the|a|an|of|to|for|with|in|on|at|by|from|your|our|my|than|that|who|which|already|not))$/i;
+/** "Text me the name of the size" and "you want.", in the same letters: one line that broke, however it looks. `text`: how most of the file is set. */
+function goesOn(a: Block, b: Block, text: string): boolean {
+  if (a.kind === "row" || b.kind === "row" || b.kind === "item" || !OPEN.test(a.text)) return false;
+  // "Abe Lindholm" in bold, and then "finds the people."
+  if (a.opens) return /^[\p{Ll},;)]/u.test(b.text);
+  if ((a.kind !== "head" && b.kind !== "head") || a.page !== b.page) return false;
+  const [small, asks] = [/^["“‘(]?\p{Ll}/u.test(b.text), ASKS_ON.test(a.text)];
+  if (small && asks) return true;
+  if (a.style !== b.style) return false;
+  return small || (asks && (a.kind === b.kind || a.style !== text)) || (/\b(?:Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sept?|Oct|Nov|Dec)[a-z]*\.?$/.test(a.text) && /^\d/.test(b.text));
 }
 
 /** Every heading, item, row and sentence of a file, numbered. `known`: the addresses and phones the rules found in it. */
@@ -99,22 +121,32 @@ export function unitsOf(flow: Flow, known: readonly string[] = []): Unit[] {
   const blocks = blocksOf(flow);
   const heads = blocks.filter((b) => b.kind === "head");
   const small = heads.length >= 4 && heads.filter((b) => /^\p{Ll}/u.test(bare(b.text))).length >= heads.length * 0.5;
+  const set = new Map<string, number>();
+  for (const b of blocks) set.set(b.style, (set.get(b.style) ?? 0) + b.text.length);
+  const body = [...set].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
   // A sentence that only broke over a page or a column is one.
   const mark = (b: Block) => (b.kind === "head" ? "## " : b.kind === "item" ? "- " : "");
   const whole = unwrapped(blocks.map((b) => `${mark(b)}${b.text.replace(/\n/g, " ")}`).join("\n"), small);
   const out: Unit[] = [];
   const put = (text: string, b: Block, more: boolean) => {
-    if (text.trim()) out.push({ n: out.length + 1, text: text.trim(), sent: sendable(text, known), kind: b.kind, more, page: b.page, size: b.size });
+    if (text.trim()) out.push({ n: out.length + 1, text: text.trim(), sent: sendable(text, known), kind: b.kind, more, page: b.page, size: b.size, style: b.style });
   };
   let k = 0;
   for (const raw of whole) {
     const b = blocks[k];
+    const before = blocks[k - 1];
     let so = `${mark(b)}${b.text}`.trim();
     k++;
     while (so.length < raw.trim().length && k < blocks.length) so = `${so} ${`${mark(blocks[k])}${blocks[k].text}`.trim()}`, k++;
     const text = raw.trim().slice(mark(b).trim().length).trim();
-    if (b.kind === "head" || b.kind === "row") put(text, b, false);
-    else sentences(text).forEach((s, i) => put(s, b, i > 0));
+    const on = !!before && !!out.length && goesOn(before, b, body);
+    if (on) {
+      // Bold words that open a sentence are no heading, and neither is a line that ends as one. Else it is what the line before it is.
+      if (before.opens || (before.kind === "head" && b.kind === "line" && /[.!?]["”’)]*$/.test(text))) (out[out.length - 1].kind = "line"), (before.kind = "line");
+      b.kind = before.kind === "item" ? "line" : before.kind;
+    }
+    if (b.kind === "head" || b.kind === "row") put(text, b, on);
+    else sentences(text).forEach((s, i) => put(s, b, on || i > 0));
   }
   return out;
 }

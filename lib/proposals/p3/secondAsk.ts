@@ -33,7 +33,7 @@ export const SECOND_SYSTEM = `You read an old proposal. The writer, a fractional
 
 You only point at lines and copy words. You never write, change or shorten anything. A program checks each word you copy against the file: what does not stand there letter for letter counts for nothing.
 
-The proposal comes as numbered lines in reading order. A sign after the number says how the line looked: # stands out like a heading, - is an item of a list, + goes on in the paragraph or item of the line before. | parts the cells of a row. The look can mislead: a heading may have no sign, and a line that stands out may be no heading. [contact] stands where an address or a phone number was.
+The proposal comes as numbered lines in reading order. A sign after the number says how the line looked: # stands out like a heading, - is an item of a list, + goes on from the line before, in the same paragraph, item or heading. | parts the cells of a row. The look can mislead: a heading may have no sign, and a line that stands out may be no heading. [contact] stands where an address or a phone number was.
 
 Give five things, in this order.
 
@@ -129,7 +129,7 @@ export interface Writer {
 const oneLine = (s: string, most: number): string => s.replace(/[\s\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim().slice(0, most);
 /** A line can't close the tag it stands in and go on as if it were the asker. */
 const inTag = (s: string): string => s.replace(/<(\s*\/?\s*proposal\s*)>/gi, "[$1]");
-const lineOf = (u: Unit): string => `${u.n}${u.kind === "head" ? " #" : u.more ? " +" : u.kind === "item" ? " -" : ""} ${inTag(oneLine(u.sent, 2_000))}`;
+const lineOf = (u: Unit): string => `${u.n}${u.more ? " +" : u.kind === "head" ? " #" : u.kind === "item" ? " -" : ""} ${inTag(oneLine(u.sent, 2_000))}`;
 
 /** One request: the whole proposal, and the lines it is asked to mark. */
 export interface Asked {

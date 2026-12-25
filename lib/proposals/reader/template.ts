@@ -160,6 +160,7 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
     const head = mark === "## ";
     const row = text.includes(" | ");
     const kept: string[] = [];
+    let told = false;
     const first = gone.length;
     // A row of figures ("90+ bookkeepers | 11 carriers served") is weighed one by one.
     const figures = row && !head && text.split(" | ").length >= 2 && text.split(" | ").every((c) => /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu.test(c));
@@ -168,6 +169,7 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
       const whereOf = (x: string) => ({ titled: head || (words(x).length <= 9 && isTitled(x)), history, legal });
       // Whoever read the whole file is asked first. The rules decide on what they can't say.
       const seen = a.look?.(s0, head ? "head" : row ? "row" : "line", whereOf(s0), count);
+      told ||= seen !== undefined && !!seen && "text" in seen;
       const cut = seen !== undefined || legal || history || head || row ? null : unlisted(s0);
       const s = cut?.text ?? s0;
       const w = seen !== undefined ? seen : weigh(s, a, count, whereOf(s));
@@ -190,9 +192,9 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
         if (cut) gone.push({ at: lines.length, s: kept.length, text: cut.list, names: [], why: "fact" });
       }
     }
-    // "Why it matters." with nothing left behind it says nothing.
+    // "Why it matters." with nothing left behind it says nothing. An item of a list ("Sales calls.") does, when a closer reader kept it.
     const last = gone.at(-1);
-    if (!head && !row && last?.at === lines.length && kept.length === 1 && words(kept[0]).length <= 4 && text.startsWith(kept[0].slice(0, 6))) {
+    if (!head && !row && !(told && mark && !/^\W*\d/.test(text)) && last?.at === lines.length && kept.length === 1 && words(kept[0]).length <= 4 && text.startsWith(kept[0].slice(0, 6))) {
       stayed -= words(kept[0]).length;
       const lead = gone.find((g) => g.at === lines.length)!;
       lead.text = `${kept.pop()} ${lead.text}`;
@@ -491,7 +493,7 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
     const body = kept?.body ?? (s.part === "price" ? payRules(s.body, a, count) : "");
     const long = body.length > PART_MOST;
     const tag = s.label && second ? second.look(i, a)(s.label, "title", { titled: true, history: false, legal: false }, tally()) : undefined;
-    const label = s.label && !forThem[i] && !(tag && "gone" in tag) ? smallOf(s.label, named.title, a) : "";
+    const label = s.label && !forThem[i] && (tag === undefined || (!!tag && "text" in tag && tag.text === s.label)) ? smallOf(s.label, named.title, a) : "";
     return { title: named.title, ...(label ? { label } : {}), part: s.part, from: long ? "new" : from, body: long ? "" : body, length: n, gone: gone.slice(0, 60), ...(spare && spare.length <= PART_MOST ? { spare } : {}), ...(long ? { long } : {}) };
   });
   // The client's own amounts and dates in the parts not kept are gone with them: count those too.
