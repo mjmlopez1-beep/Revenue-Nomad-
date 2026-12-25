@@ -38,6 +38,7 @@ export interface RnReadResult {
 }
 
 const keyOf = (id: string) => createHash("sha256").update(`rn-job:${id}`).digest("base64url").slice(0, 16);
+const siteOf = (t: string) => t.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#]/)[0].toLowerCase().slice(0, 120);
 /** Revenue Nomad's own revenue ranges as Merlin's. One that spans two of Merlin's is left out. */
 const REVENUE: Record<string, string> = { under_1m: "Under $1M", "1m_5m": "$1M–$5M", "5m_20m": "$5M–$20M", "20m_50m": "$20M–$50M", "50m_100m": "$50M+", over_100m: "$50M+" };
 
@@ -114,7 +115,7 @@ export async function readFromRn(token: string | null, o: { origin?: string } = 
       }
       const n = C.blank(C.newId(), nowIso);
       n.clientName = x.job.company.slice(0, L.clientName);
-      if (x.job.site) n.clientSite = x.job.site;
+      if (x.job.site) n.clientSite = siteOf(x.job.site);
       n.role = x.job.role.slice(0, L.short);
       n.fn = functionOf(x.job.role) ?? "";
       n.start = x.job.start ?? "";
