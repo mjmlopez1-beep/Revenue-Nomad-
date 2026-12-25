@@ -312,7 +312,7 @@ part("2. Every tap, and Undo");
     ["signed at last", { op: "signed", client: waits.id }, "Harborline Data is signed.", (p, b, was) => !of(waits.id, b).terms[0].unsigned && p.sum.pipeline === was.sum.pipeline - 1_800_000 && p.sum.committed === was.sum.committed + 1_800_000],
     ["extra work, not instead", { op: "dealExtra", deal: "mo_more", extra: true }, "Coppervale Health pays both.", (p, b, was) => b.agreed?.mo_more?.extra === true && p.sum.pipeline === was.sum.pipeline + 1_200_000 && was.proposals.deals.find((d) => d.id === "mo_more")!.replaces?.words === "Replaces $8,500 a month" && !p.proposals.deals.find((d) => d.id === "mo_more")!.replaces, more],
     ["they signed", { op: "wonTerms", deal: "mo_lark", signed: true, term: { then: "monthly", notice: 30 } }, "Larkfield Energy is signed.", (p, b, was) => b.clients.at(-1)!.dealId === "mo_lark" && p.months[1].committed === was.months[1].committed + 1_200_000 && p.sum.pipeline === was.sum.pipeline - 7_200_000],
-    ["they said yes, not signed", { op: "wonTerms", deal: "mo_lark", signed: false, term: { amount: "12,500" } }, "Larkfield Energy said yes. Not signed yet.", (p, b, was) => b.clients.length === 5 && p.proposals.deals.find((d) => d.id === "mo_lark")!.saidYes && p.months[1].pipeline === was.months[1].pipeline + 50_000],
+    ["they said yes, not signed", { op: "wonTerms", deal: "mo_lark", signed: false, term: { amount: "12,500" } }, "Larkfield Energy said yes but has not signed yet.", (p, b, was) => b.clients.length === 5 && p.proposals.deals.find((d) => d.id === "mo_lark")!.saidYes && p.months[1].pipeline === was.months[1].pipeline + 50_000],
   ];
   for (const [name, op, want, good, extra] of TAPS) {
     await put(base, [larkfield(), late, won, half, ...(extra ? [extra] : [])]);
@@ -914,7 +914,7 @@ part("3. A deal that is won");
   const stage = async () => (await entry("mo_lark"))!.stage;
   await put({ ...golden, drafts: [paper as never] }, [larkfield()]);
   const kept0 = await ok({ op: "keepDraft", id: "dr3" });
-  eq("a deal's signed SOW is kept: the deal is won in that tap, and the member hears it", [kept0.say, kept0.deals, await stage(), await now()], ["Larkfield Energy is on your list. Their deal is marked won.", true, "won", SIGNED]);
+  eq("a deal's signed SOW is kept: the deal is won in that tap, and the member hears it", [kept0.say, kept0.deals, await stage(), await now()], ["Larkfield Energy is on your list, and their deal is marked won.", true, "won", SIGNED]);
   check("...its price stays in Money: the deal keeps its own, and learns only the month work starts", ((e) => e.start === "2027-02" && e.won?.rate === 12000 && !/Coppervale|SOW/.test(JSON.stringify(e)))((await entry("mo_lark"))!), (await entry("mo_lark"))!.won);
   later(MIN);
   await ok({ op: "undo", id: kept0.undo! });
@@ -1076,7 +1076,7 @@ part("3. A deal that is won");
   await reset();
   const said = await ok({ op: "wonTerms", deal: "mo_lark", signed: false, term: { amount: 12500 } });
   let ask_ = await card("sign:mo_lark");
-  check("said yes, not signed: still a proposal at what was agreed, and the deal's own price is as it was", said.say === "Larkfield Energy said yes. Not signed yet." && usd(said.page)[1] === 225000 && (await entry("mo_lark"))!.value?.amount === 12000 && !/12,?500/.test(JSON.stringify(await entry("mo_lark"))) && !!(await entry("mo_lark"))!.saidYes, [usd(said.page), await entry("mo_lark")]);
+  check("said yes, not signed: still a proposal at what was agreed, and the deal's own price is as it was", said.say === "Larkfield Energy said yes but has not signed yet." && usd(said.page)[1] === 225000 && (await entry("mo_lark"))!.value?.amount === 12000 && !/12,?500/.test(JSON.stringify(await entry("mo_lark"))) && !!(await entry("mo_lark"))!.saidYes, [usd(said.page), await entry("mo_lark")]);
   eq("...with a way on: They signed, first", [ask_?.kind, ask_?.title, ask_?.buttons.map((b) => b.label)], ["unsigned", "Did Larkfield Energy sign?", ["They signed", "Follow up", "Pick a day"]]);
   await ok({ op: "wonTerms", deal: "mo_lark", signed: true });
   eq("...They signed: at what was agreed", [await now(), await filed()], [[29500 + 75000, 150000 + 137500, 1], [["Larkfield Energy", "mt_mo_lark", 12500, "2027-02-01", "2027-07-31"]]]);
@@ -1280,7 +1280,7 @@ part("4. Their own seats and won deals");
   check("one tap and its pay is in, linked to the company and the seat", client(p, "Dunmere Freight").best === 750000 * 12 && p.needPay.length === 3 && ((c) => c.companyId === CO.dunmere[0] && c.seatId === dun.id && c.from === "typed")((await book("SEATS"))!.clients[0]), (await book("SEATS"))!.clients[0]);
   await ok({ op: "addClient", name: "Harborline Data" }, "SEATS");
   p = await page("SEATS");
-  check("typed by hand, it is that seat's client: one line, with what is on file", p.needPay.length === 3 && ((x) => x?.client && x.line === "Fractional VP Sales" && x.term?.amount === 250 && x.shared)(p.needPay.find((x) => x.face.name === "Harborline Data")) && p.needPayWords === "1 client needs pay", p.needPay);
+  check("typed by hand, it is that seat's client: one line, with what is on file", p.needPay.length === 3 && ((x) => x?.client && x.line === "Fractional VP Sales" && x.term?.amount === 250 && x.shared)(p.needPay.find((x) => x.face.name === "Harborline Data")) && p.needPayWords === "3 clients need pay", p.needPay);
   await ok({ op: "removeClient", client: (await book("SEATS"))!.clients[0].id }, "SEATS");
   await ok({ op: "removeClient", client: (await book("SEATS"))!.clients[0].id }, "SEATS");
   p = await page("SEATS");

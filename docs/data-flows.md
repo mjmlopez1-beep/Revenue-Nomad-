@@ -163,6 +163,15 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - It is never in an email, Slack, a webhook, a workflow, the connector or a pod: only its own page reads it. The waiting people are left out of the admin export with the rest of `State.network`, and go with Disconnect and delete everything and with a closed account.
 - `RN_WARM2` off: today's Warm paths, unchanged, and none of the answers above.
 
+### Your first reply (`RN_FIRST_REPLY`, off by default)
+
+- What it is: for a member in their trial who is set up and looking, the top of Home names up to three companies to write to today and follows what comes back (`lib/firstReply.ts`, `lib/firstReplyServer.ts`, `app/post/ui3/FirstReply.tsx`). It is worked out from the day's own companies, their signals, the member's ways in and their pipeline as each is shown to them, and nothing goes to an outside service. Merlin sends no note.
+- What it keeps: one list on the member's pipeline (`PipelineLog.opened`), the notes they opened in Gmail or copied from there, until they say whether each went out: the company, who it is to (as a deal keeps it), the channel, if it asks for an introduction or is a follow-up, and when. One a company, 14 days at most, never a word of the note. So "Did you send the note to Omar?" can be asked on any device.
+- With Gmail connected, Merlin also keeps which correspondent the latest email in from a company came from (`NetCompany.inBy`, beside the time it already kept), so a reply is never put down to someone else there. For anyone past the people Merlin keeps at a company it keeps only that it was someone else. It goes with Gmail's data, and it is never in a view, the connector or the export.
+- Emails opened free (three a member, ever) are lines in the credit history like any other (`LedgerEntry.why` "reply").
+- Who sees it: only the member. The steps recorder (part 3b) keeps fixed labels only: the plan was shown, a note was opened, a note, a follow-up, a reply or a call was marked. Never who, and never which company.
+- Deleting: with the pipeline when the account's personal data is deleted (`purgeMember`); a name that came from Google goes with Disconnect and delete everything (`lib/pipeline.ts` `forgetGoogle`).
+
 ### Your Money (`RN_MONEY`, off by default)
 
 - What it is (`lib/moneyStore.ts`, `app/api/money`, on top of the new Pipeline, `RN_PIPE2`): a member's own clients and what they pay, added up month by month, with what their open proposals and deals would bring. The sums are `lib/money.ts`, the page is `lib/moneyPage.ts`, every sentence is `lib/moneyWords.ts`. Nothing is sent anywhere: no outside service, no email, no Slack.
@@ -173,15 +182,6 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - What others learn from a deal it marks won, as from any won deal: the member who made the introduction, or passed the lead, sees that it was won, never what it pays (`lib/pipelineActions.ts`, `lib/peers.ts`). Admin's Outcomes count it. With `RN_MONEY` on, their dollars (the prices members typed on won deals, never pay typed in Money) show only when at least 5 members are in the sum, to the nearest $1,000 (`lib/health.ts` `wonDollars`).
 - The switch, off: `GET` and `POST /api/money` answer 404, nothing is read, and what a member kept stays theirs for when it is on again.
 - Deleting: remove a client, an agreement or the goal in Money: gone from Merlin within a day, and from its backups within 30. Closing an account deletes all of it when its personal data is deleted 30 days on (`lib/table.ts` `purgeMember`).
-
-### Your first reply (`RN_FIRST_REPLY`, off by default)
-
-- What it is: for a member in their trial who is set up and looking, the top of Home names up to three companies to write to today and follows what comes back (`lib/firstReply.ts`, `lib/firstReplyServer.ts`, `app/post/ui3/FirstReply.tsx`). It is worked out from the day's own companies, their signals, the member's ways in and their pipeline as each is shown to them, and nothing goes to an outside service. Merlin sends no note.
-- What it keeps: one list on the member's pipeline (`PipelineLog.opened`), the notes they opened in Gmail or copied from there, until they say whether each went out: the company, who it is to (as a deal keeps it), the channel, if it asks for an introduction or is a follow-up, and when. One a company, 14 days at most, never a word of the note. So "Did you send the note to Omar?" can be asked on any device.
-- With Gmail connected, Merlin also keeps which correspondent the latest email in from a company came from (`NetCompany.inBy`, beside the time it already kept), so a reply is never put down to someone else there. For anyone past the people Merlin keeps at a company it keeps only that it was someone else. It goes with Gmail's data, and it is never in a view, the connector or the export.
-- Emails opened free (three a member, ever) are lines in the credit history like any other (`LedgerEntry.why` "reply").
-- Who sees it: only the member. The steps recorder (part 3b) keeps fixed labels only: the plan was shown, a note was opened, a note, a follow-up, a reply or a call was marked. Never who, and never which company.
-- Deleting: with the pipeline when the account's personal data is deleted (`purgeMember`); a name that came from Google goes with Disconnect and delete everything (`lib/pipeline.ts` `forgetGoogle`).
 
 ### Your notes on a company
 

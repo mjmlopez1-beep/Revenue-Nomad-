@@ -143,6 +143,10 @@ const CLAUDE_OK = new Set([
   "lib/moneyWords.ts",
   // Warm paths, Go deeper: the member asks their own Claude or ChatGPT who they know, and keeps the right ones (owner, 2026-12-22).
   "app/post/ui3/warm2/Deeper.tsx",
+  // Money: "Ask Claude or ChatGPT" is one of its three approved ways in: the member's own app finds their SOWs and sends the
+  // clients here to be checked, where each one says which app it came from (RN_MONEY, owner, 2026-12-24).
+  "app/post/ui3/work/money/Start.tsx",
+  "app/post/ui3/work/money/Sow.tsx",
   "app/landing/faq.ts",
   "app/landing/WorksWith.tsx",
   "app/landing/Features.tsx",

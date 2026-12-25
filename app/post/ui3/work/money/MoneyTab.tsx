@@ -1,0 +1,340 @@
+"use client";
+
+/**
+ * Money, the third tab of the new Pipeline (RN_MONEY=1 on top of RN_PIPE2=1): what is committed, when it could drop, and what to
+ * do about it. The member's own page, from their own session only.
+ *
+ * One screen shows at a time, on a stack: a phone's Back and the "‹ Money" link both take the top one off, and the screen under
+ * it comes back where it was scrolled to. One entry on the browser's history serves the whole stack.
+ */
+import { cloneElement, isValidElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { backEntryIds, openBackEntry } from "../../../../ui/layer";
+import { useToast } from "../../../../ui/shared";
+import { tapDeal, usePipeline } from "../../../pipelineStore";
+import { openCompanies, useAppMaybe } from "../../../shell/pages";
+import { plusDays } from "@/lib/money";
+import type { PipelineRec } from "@/lib/pipeline";
+import type { MoneyTabProps } from "../pipeline/new/moneySlot";
+import { ClientPage, LaterSheet, MonthSheet } from "./Client";
+import { Home, Moves, Outs } from "./Home";
+import { MoProvider, useMo, type Mo, type Route } from "./nav";
+import { B, Card, placeAt, placeNow, useWide, type Place } from "./parts";
+import { Agreed, Each, Goal, Moved, Renewal, Won } from "./Plan";
+import { Sow } from "./Sow";
+import { Add, Ask, Pay, Terms, Ways } from "./Start";
+import { loadMoney, refusal, useAct, useMoney } from "./store";
+import { Year } from "./Year";
+import "./money.css";
+
+/** Room for the schedule: a name, twelve months and a total side by side. Below it the phone's screens are shown. */
+const WIDE = 834;
+
+/** Where Back goes, in words: the name of the screen under this one. */
+function nameOf(r: Route | undefined, name: (id: string) => string | undefined): string {
+  switch (r?.k) {
+    case "year":
+      return "12 months";
+    case "client":
+      return name(r.id) ?? "Money";
+    case "add":
+      return "Your clients";
+    case "start":
+      return "Add a client";
+    case "moves":
+    case "each":
+      return "Moves";
+    case "outs":
+      return r.id.startsWith("won:") ? "Won deals" : "Opt-outs";
+    default:
+      return "Money";
+  }
+}
+
+type Low = { k: "later"; move: string } | { k: "month"; deal: string };
+
+/**
+ * The screen Pipeline asked for: a deal that was signed, one whose month passed, or a client. A deal its own sheet has just marked
+ * as won is not asked about again: Money itself has its card, or the form asks for what the deal never said.
+ */
+function asked(at: MoneyTabProps["at"], deals: readonly PipelineRec[] | undefined): Route | null {
+  if (at?.signed) {
+    const r = deals?.find((x) => x.id === at.signed);
+    if (r?.stage !== "won") return { k: "won", deal: at.signed };
+    // A start with no length runs on. A project needs its last day, which a deal never says.
+    const all = !r.once && (r.value || r.won?.monthly) && r.start;
+    return all ? null : { k: "agreed", deal: at.signed, missing: true };
+  }
+  return at?.moved ? { k: "moved", deal: at.moved } : at?.client ? { k: "client", id: at.client } : null;
+}
+/** Each ask opens its screen once: coming back to the tab later opens Money itself. */
+let opened: MoneyTabProps["at"];
+
+export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTabProps) {
+  const { page, failed } = useMoney();
+  const act = useAct();
+  const app = useAppMaybe();
+  const toast = useToast();
+  const box = useRef<HTMLDivElement>(null);
+  const wide = useWide(box, WIDE);
+  const { view } = usePipeline();
+  const [stack, setStack] = useState<Route[]>(() => {
+    const first = at === opened ? null : asked(at, view?.entries);
+    return [{ k: "home" }, ...(first ? [first] : [])];
+  });
+  const [low, setLow] = useState<Low | null>(null);
+  const here = stack[stack.length - 1];
+
+  /* ---- where each screen was scrolled to ---- */
+  const scrolls = useRef<Place[]>([]);
+  const step = useRef<"on" | "back" | null>(null);
+  const go = useCallback((r: Route) => {
+    scrolls.current.push(placeNow());
+    step.current = "on";
+    // "Something changed" is open once: Back to a client shows the client.
+    setStack((s) => [...s.map((x) => (x.k === "client" && x.changed ? { k: x.k, id: x.id } : x)), r]);
+  }, []);
+  const back = useCallback(() => {
+    step.current = "back";
+    setStack((s) => (s.length > 1 ? s.slice(0, -1) : s));
+  }, []);
+  const swap = useCallback((r: Route) => {
+    step.current = "on";
+    setStack((s) => [...s.slice(0, -1), r]);
+  }, []);
+  const home = useCallback(() => {
+    scrolls.current = [];
+    step.current = "on";
+    setStack([{ k: "home" }]);
+  }, []);
+  // "+ Add" beside the tabs adds a client here, not a deal. (On a computer the bar is the way back to the deals.)
+  const adds = isValidElement<{ onAdd?: () => void }>(bar) && !!bar.props.onAdd;
+  const tabs = useMemo(() => (adds ? cloneElement(bar as React.ReactElement<{ onAdd?: () => void; adds?: string }>, { onAdd: () => go({ k: "start" }), adds: "Add a client" }) : bar), [bar, adds, go]);
+  // Asked while Money is open already (a deal's page over it said "They signed").
+  useEffect(() => {
+    if (at === opened) return;
+    opened = at;
+    if (!at) return;
+    const r = asked(at, view?.entries);
+    setStack((s) => (JSON.stringify(s[s.length - 1]) === JSON.stringify(r ?? { k: "home" }) ? s : ((step.current = "on"), [{ k: "home" }, ...(r ? [r] : [])])));
+  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+  const key = `${stack.length}${JSON.stringify(here)}`;
+  useLayoutEffect(() => {
+    const how = step.current;
+    step.current = null;
+    if (!how) return;
+    placeAt(how === "back" ? scrolls.current.pop() : undefined);
+    box.current?.querySelector<HTMLElement>("h1[tabindex]")?.focus({ preventScroll: true });
+  }, [key]);
+
+  /* ---- what the Pipeline keeps: the month work starts, and deals kept in this month ---- */
+  const pipe = useCallback((action: Parameters<typeof tapDeal>[1]) => void tapDeal(toast, action), [toast]);
+  // A deal that changed changes the forecast: Money is read again with every new answer from Pipeline.
+  const had = useRef(view);
+  useEffect(() => {
+    if (had.current && had.current !== view) void loadMoney(true);
+    had.current = view;
+  }, [view]);
+
+  const name = (id: string) => [...(page?.clients ?? []), ...(page?.past ?? [])].find((c) => c.id === id)?.face.name;
+  const press: Mo["press"] = (m, b) => {
+    const client = m.client;
+    const deal = m.deal ?? m.deals?.[0]?.id ?? null;
+    switch (b.act) {
+      case "looksRight":
+        return void (deal && act({ op: "wonTerms", deal, signed: true }));
+      case "extra":
+        return void (deal && act({ op: "wonTerms", deal, signed: true, extra: true }));
+      case "changeIt":
+        return void (deal && go({ k: "agreed", deal }));
+      case "plan":
+        return void (client && go({ k: "renewal", id: client, ...(b.months ? { months: b.months } : {}) }));
+      case "retainer":
+        return void (client && go({ k: "renewal", id: client, retainer: true }));
+      case "pickDay": {
+        // On the last day a card is any use there is no other day to pick: Merlin says so.
+        const no = refusal({ op: "later", move: m.id, day: plusDays(page!.today, 1) });
+        return no ? toast(no.say, true) : setLow({ k: "later", move: m.id });
+      }
+      case "clients":
+        return go({ k: "outs", id: m.id });
+      case "openDeal":
+        if ((m.deals?.length ?? 0) > 1) return go({ k: "each", ids: m.deals!.map((d) => d.id) });
+        return void (deal && openDeal(deal));
+      case "signed":
+        // An agreement on file that was not signed yet: its terms are known, so one tap signs it.
+        return void (deal ? go({ k: "won", deal }) : client && act({ op: "signed", client }));
+      case "month":
+        return void (deal && setLow({ k: "month", deal }));
+      case "followUp":
+        return void (deal && openDeal(deal, "followUp"));
+      case "lost":
+        return void (deal && openDeal(deal, "lost"));
+      case "keep":
+        return pipe({ type: "pipeline.keep", ids: m.deals?.map((d) => d.id) ?? (deal ? [deal] : []) });
+      case "stillYes":
+      case "stillNo":
+        return void (client && act({ op: "still", client, yes: b.act === "stillYes" }));
+      case "stillReal":
+        // A deal, or an agreement on file that was never signed.
+        return void (deal ? act({ op: "stillReal", deal }) : client && act({ op: "stillReal", client }));
+      case "backOn":
+        return void (client && act({ op: "pause", client, from: null }));
+      case "notYet": {
+        // The pause goes on over this month; the card is back with the next one.
+        const from = page?.clients.find((c) => c.id === client)?.paused?.from;
+        return void (client && from && act({ op: "pause", client, from, to: page.today.slice(0, 7), was: from }));
+      }
+    }
+  };
+
+  const mo = useMemo<Mo | null>(
+    () =>
+      page && {
+        page,
+        wide: !!wide,
+        tabs,
+        adds,
+        go,
+        back,
+        backTo: nameOf(stack[stack.length - 2], name),
+        swap,
+        home,
+        act,
+        press,
+        toBoard,
+        openDeal,
+        addDeal,
+        findClient: () => app && openCompanies(app),
+      },
+    [page, wide, tabs, stack, act, app, toBoard, openDeal, addDeal], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
+  return (
+    // The ring around what has the focus is for the keyboard (money.css): Tab brings it, a tap takes it away.
+    <div className="mo" ref={box} onKeyDownCapture={(e) => e.key === "Tab" && box.current?.setAttribute("data-keys", "")} onPointerDownCapture={() => box.current?.removeAttribute("data-keys")}>
+      {stack.length > 1 && <Keeper onBack={back} />}
+      {!mo ? (
+        <>
+          {failed ? bar : tabs}
+          {failed ? (
+            <Card>
+              <h1 className="mo-h2" role="alert">
+                {failed}
+              </h1>
+              <div className="mo-acts">
+                <B go onClick={() => void loadMoney(true)}>
+                  Try again
+                </B>
+              </div>
+            </Card>
+          ) : (
+            <Waiting />
+          )}
+        </>
+      ) : wide === null ? null : (
+        <MoProvider value={mo}>
+          <Screen r={here} key={here.k === "pay" ? `pay${here.ids[here.n]}` : here.k === "home" ? "home" : JSON.stringify(here)} />
+          {low?.k === "later" && <LaterSheet move={low.move} onClose={() => setLow(null)} />}
+          {low?.k === "month" && <MonthOf deal={low.deal} page={mo.page} onClose={() => setLow(null)} save={(start) => pipe({ type: "pipeline.terms", id: low.deal, start })} other={() => openDeal(low.deal, "month")} />}
+        </MoProvider>
+      )}
+    </div>
+  );
+}
+
+/** How often, and for how long, a screen waits for the entry of a sheet that just closed to leave the browser's history. */
+const LOOK_MS = 30;
+const LOOK_MAX_MS = 1200;
+/**
+ * Back (a phone's own gesture too) goes one screen back for as long as one is open over Money. Its place on the browser's history
+ * is taken at once, so a sheet tapped open a moment later lies over it and Back closes that first. Only a sheet that is on its way
+ * off is waited for: the step back that takes its entry away would take this one too.
+ */
+function Keeper({ onBack }: { onBack: () => void }) {
+  const go = useRef(onBack);
+  go.current = onBack;
+  useEffect(() => {
+    let off: (() => void) | null = null;
+    let t: ReturnType<typeof setTimeout> | undefined;
+    let left = LOOK_MAX_MS / LOOK_MS;
+    const look = () => {
+      const mark = (window.history.state as { tpSheet?: string } | null)?.tpSheet;
+      if (mark && !backEntryIds().includes(mark) && left-- > 0) t = setTimeout(look, LOOK_MS);
+      else off = openBackEntry(() => go.current());
+    };
+    look();
+    return () => {
+      clearTimeout(t);
+      off?.();
+    };
+  }, []);
+  return null;
+}
+
+function MonthOf({ deal, page, onClose, save, other }: { deal: string; page: Mo["page"]; onClose: () => void; save: (month: string) => void; other: () => void }) {
+  const d = page.proposals.deals.find((x) => x.id === deal) ?? page.leftOut?.deals.find((x) => x.id === deal);
+  // Not one of the page's own proposals: its month is changed on the deal itself.
+  useEffect(() => {
+    if (!d) (onClose(), other());
+  }, [d]); // eslint-disable-line react-hooks/exhaustive-deps
+  return d ? <MonthSheet name={`work with ${d.face.name}`} start={d.start.slice(0, 7)} onClose={onClose} save={save} /> : null;
+}
+
+function Screen({ r }: { r: Route }) {
+  switch (r.k) {
+    case "start":
+      return <Ways />;
+    case "add":
+      return <Add />;
+    case "pay":
+      return <Pay ids={r.ids} n={r.n} />;
+    case "sow":
+      return <Sow id={r.id} />;
+    case "ask":
+      return <Ask />;
+    case "year":
+      return <Year by={r.by} month={r.month} />;
+    case "client":
+      return <ClientPage id={r.id} changed={r.changed} />;
+    case "terms":
+      return <Terms id={r.id} term={r.term} />;
+    case "renewal":
+      return <Renewal id={r.id} months={r.months} retainer={r.retainer} />;
+    case "goal":
+      return <Goal />;
+    case "won":
+      return <Won deal={r.deal} />;
+    case "agreed":
+      return <Agreed deal={r.deal} missing={r.missing} />;
+    case "moved":
+      return <Moved deal={r.deal} />;
+    case "each":
+      return <Each ids={r.ids} />;
+    case "moves":
+      return <Moves />;
+    case "outs":
+      return <Outs id={r.id} />;
+    default:
+      return <First />;
+  }
+}
+/** Money, or the ways in while nothing is on file. */
+function First() {
+  const { empty } = useMo().page;
+  return empty ? <Ways first /> : <Home />;
+}
+
+/** Before the first answer: the page's own shape, still. */
+const Waiting = () => {
+  const box = (height: number, width?: string) => <div className="mo-bone" style={{ height, width, borderRadius: 18 }} />;
+  return (
+    <div aria-hidden="true" className="mo-wait">
+      <div className="mo-bone head" />
+      <div className="mo-wait three">{[1, 2, 3].map((k) => <div key={k}>{box(96)}</div>)}</div>
+      <div className="mo-wait two">
+        {box(420)}
+        {box(195)}
+      </div>
+    </div>
+  );
+};

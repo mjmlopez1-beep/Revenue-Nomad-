@@ -287,7 +287,7 @@ export type MoneyOp =
    * browser); with it, the note too, and the card that asked for it is put away: it has done its work. `amount`: the member's own
    * price for that choice.
    */
-  | { op: "renewalPlan"; client: string; choice?: PlanChoice; months?: string | number; hours?: string | number; amount?: string | number }
+  | { op: "renewalPlan"; client: string; choice?: PlanChoice; /** Null after a project: a retainer with no end. */ months?: string | number | null; hours?: string | number; amount?: string | number }
   /** "Pick a day" on a move: it comes back that day, or the day before the last one it is any use. The answer names the real one. */
   | { op: "later"; move: string; day: string }
   /** "Not a client anymore" on a suggestion. */
@@ -346,9 +346,10 @@ export interface RenewalPlan {
   }[];
   /** Asked when "Add hours" is tapped and no hours are on file: "How many hours a month now?" */
   needsHours: boolean;
-  /** "You started at $6,000", "Now $8,500", "If they say yes $9,350". The first only when an earlier price is on file. */
+  /** "You started at $6,000", "Now $8,500", "If they say yes $9,350". The first only when an earlier price is on file. After a project only what the offer comes to: "If they say yes $36,000 over 6 months". */
   facts: { label: string; value: string; good?: true }[];
-  months: number;
+  /** Null: a retainer with no end, after a project. */
+  months: number | null;
   /** Once a choice is made: the note, for the member to change and send themselves. */
   note: { to: string | null; subject: string; body: string } | null;
 }
@@ -401,7 +402,7 @@ export interface MoneyPage {
   past: ClientView[];
   /** Clients with no pay yet: on the list already, or suggested from the member's own current seats and won deals. */
   needPay: Suggestion[];
-  /** "2 clients need pay": the ones on the list already. Null when all of them have it. */
+  /** "2 clients need pay": the ones on the list and the ones Merlin only knows of, but not a won deal whose own card asks for it. */
   needPayWords: string | null;
   goal: GoalView;
   /** The computer's four numbers (three until two prices are on file). `line`: small beside the number, "a month". */

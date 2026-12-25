@@ -26,6 +26,7 @@ import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../../onDemand";
+import { Loading } from "../../../states";
 import { openConversation } from "../../../Messages";
 import { isOpen, MOVE_STAGES, STAGE_WORDS, isMoveStage, shortDay, type IntroRec, type MoveStage, type PipelineRec } from "@/lib/pipeline";
 import { COMPANY_PRICE } from "@/lib/tableFields";
@@ -53,7 +54,7 @@ import { CoLink } from "../../../CoLink";
 
 const WonSheet = onDemand((loading) => dynamic(() => import("../../../WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
 // The new Pipeline (RN_PIPE2): loaded only for a member who has it.
-const Pipe2 = dynamic(() => import("./new/Pipe2").then((m) => m.Pipe2), { ssr: false, loading: () => <PipeWait /> });
+const Pipe2 = onDemand((loading) => dynamic(() => import("./new/Pipe2").then((m) => m.Pipe2), { ssr: false, loading }), { wait: PipeWait });
 
 type View = "board" | "table" | "intros";
 type Panel = { kind: "deal"; id: string } | { kind: "add" } | { kind: "pick" } | null;
@@ -89,7 +90,7 @@ export function Ui3Pipeline() {
 function PipeWait() {
   return (
     <WorkMain group="Work" title="Pipeline" cls="w3-pl">
-      <Skel shape="board" line="Loading your pipeline" />
+      <Loading shape="board" line="Loading your pipeline" what="Your pipeline" />
     </WorkMain>
   );
 }

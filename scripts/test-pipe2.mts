@@ -62,6 +62,7 @@ const N = await import("../lib/dealNext");
 const M = await import("../lib/money");
 const { setPlanShow } = await import("../lib/soon");
 const { localDay } = await import("../lib/localDay");
+const { centsOf, forMonths } = await import("../lib/priceTyped");
 setPlanShow({ soon: ["proposals", "contracts"] as never });
 
 /* ---------- made-up deals ---------- */
@@ -434,6 +435,7 @@ console.log("\nA price as it is typed");
   const keys = (s: string, from = "") => [...s].reduce((v, k) => TD.typedDollars(k === "<" ? v.slice(0, -1) : v + k, v), from);
   const by: [string, string, string?][] = [["9000", "9,000"], ["90000", "90,000"], ["1500000", "1,500,000"], ["12,000", "12,000"], ["12,0000", "120,000"], ["1,5k", "1,5k"], ["9,5k", "9,5k"], ["9.5k", "9.5k"], ["<", "900", "9,000"], ["<0", "9,000", "9,000"], ["<<<<", "", "9,000"], ["0", "150,000", "15,000"], ["k", "9,000k", "9,000"]];
   check("one key at a time the box moves its own commas and leaves the member's", by.every(([s, want, from]) => keys(s, from) === want), by.map(([s, want, from]) => [s, want, keys(s, from)]).filter(([, a, b]) => a !== b));
+  check("a price put in place of another is the member's own: 9,5 over 9,000 is asked about, never $95", TD.typedDollars("9,5", "9,000") === "9,5" && TD.typedDollars("12,500", "9,000") === "12,500" && TD.typedDollars("8,000", "9,000") === "8,000", [TD.typedDollars("9,5", "9,000"), TD.typedDollars("8,000", "9,000")]);
   /** "|" is the caret: what the member did, and what it reads. */
   const caret = (raw: string) => ((i) => ((t, next) => ((k) => `${next.slice(0, k)}|${next.slice(k)}`)(TD.typedCaret(next, t, i)))(raw.replace("|", ""), TD.typedDollars(raw.replace("|", ""))))(raw.indexOf("|"));
   const moves: [string, string][] = [["9000|", "9,000|"], ["12|000", "12|,000"], ["1|9,000", "1|9,000"], ["91|,000", "91|,000"], ["912|,000", "912|,000"], ["9|000", "9|,000"], ["|9000", "|9,000"], ["15|9,000", "15|9,000"]];
@@ -451,6 +453,9 @@ console.log("\nA price as it is typed");
     ["  ", null],
   ];
   check("a price in plain words is a month's pay, and what can't be read is asked about", pay.every(([t, want]) => read(t) === want), pay.filter(([t, want]) => read(t) !== want).map(([t, want]) => [t, want, read(t)]));
+  const shared: [string, number | string][] = [["9.500", 9500], ["9k pcm", 9000], ["9k p.m.", 9000], ["9000/m", 9000], ["9,5k", 9500], ["9,5", "asks"], ["9,50", "asks"], ["9,0000", "asks"], ["1,234,5", "asks"], ["$2,000 a day", "asks"], ["200000000", "asks"]];
+  const inMoney = (t: string) => ((n) => (typeof n === "number" ? Math.round(n) : "asks"))(((r) => (typeof r === "string" ? null : ((c) => c && c / 100)(forMonths(r, 1))))(centsOf(t)));
+  check("the ways Money reads a price are the Pipeline's too, and 9,5 is asked about in both", shared.every(([t, want]) => read(t) === want) && [...shared.slice(0, -1), ...pay.filter(([t]) => t.trim())].every(([t]) => (inMoney(t as string) || "asks") === read(t as string)), [...shared, ...pay].map(([t, want]) => [t, want, read(t as string), inMoney(t as string)]).filter(([, w, r, m]) => w !== r || m !== r));
   check("...paid once, only the number is read", read("about 15k", true) === 15_000 && read("15,000 USD", true) === 15_000 && read("108k a year", true) === "asks", [read("about 15k", true), read("108k a year", true)]);
 }
 
@@ -492,6 +497,24 @@ console.log("\nThe switch on: a price, a start month and a win");
   await act({ type: "pipeline.terms", id: d.id, amount: "15k", per: "once", start: "2027-01" });
   e = await byId(d.id);
   check("a price paid once is never a month's pay too, and has no length", e.once === 15000 && e.value === null && !e.months && TD.priceOf(e) === "$15,000 once", [e.once, e.value, e.months]);
+  {
+    // Wherever a price is typed, the server reads it as Money does.
+    const [x, y] = [await put("meeting"), await put("proposal")];
+    await act({ type: "pipeline.move", id: y.id, stage: "won", from: "proposal" });
+    const two = [await no({ type: "pipeline.terms", id: x.id, amount: "9,5", per: "month" }), await no({ type: "pipeline.value", id: x.id, value: "9,5" }), await no({ type: "pipeline.won", id: y.id, pricing: "monthly", rate: "9,5", seen: null }), await no({ type: "pipeline.won", id: y.id, pricing: "hourly", rate: "87,5", hours: 10, seen: null })];
+    check("9,5 is asked about on a proposal, on a deal and on a win, and nothing is saved", two.every((t) => !!t) && !(await byId(x.id)).value && !(await byId(y.id)).won, two);
+    const read = [];
+    for (const [raw, want] of [["9.500", 9500], ["9k pcm", 9000], ["9k p.m.", 9000], ["9000/m", 9000], ["9,5k", 9500]] as const) {
+      await act({ type: "pipeline.terms", id: x.id, amount: raw, per: "month" });
+      const terms = (await byId(x.id)).value;
+      await act({ type: "pipeline.value", id: x.id, value: null });
+      await act({ type: "pipeline.value", id: x.id, value: raw });
+      const value = (await byId(x.id)).value;
+      await act({ type: "pipeline.won", id: y.id, pricing: "monthly", rate: raw, seen: (await byId(y.id)).won?.at ?? null });
+      read.push([raw, want, terms, value, (await byId(y.id)).won?.rate]);
+    }
+    check("9.500, 9k pcm, 9k p.m., 9000/m and 9,5k are the same price in all three", read.every(([, want, ...got]) => got.every((n) => n === want)), read);
+  }
   const bad = [
     await no({ type: "pipeline.terms", id: d.id, amount: "lots" }), await no({ type: "pipeline.terms", id: d.id, start: "2026-11" }), await no({ type: "pipeline.terms", id: d.id, start: "Feb" }), await no({ type: "pipeline.terms", id: d.id, start: "2040-01" }), await no({ type: "pipeline.terms", id: d.id, months: 0 }), await no({ type: "pipeline.terms", id: d.id, months: 61 }), await no({ type: "pipeline.terms", id: d.id, amount: 900000, per: "month" }),
   ];
