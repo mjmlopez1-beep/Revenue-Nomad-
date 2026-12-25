@@ -193,8 +193,18 @@ console.log("6. Won carries the start month of what was accepted");
   const all = (rows: [string, string | null][], a = at) => rows.filter(([t, want]) => m(t, a) !== want).map(([t, want]) => [t, want, m(t, a)]);
   const yes = all([["January 6", "2027-01"], ["Jan 2027", "2027-01"], ["2027-01-06", "2027-01"], ["2027-01-06T09:00:00Z", "2027-01"], ["early February", "2027-02"], ["mid-January", "2027-01"], ["Monday, January 11", "2027-01"], ["6 January 2027", "2027-01"], ["the 6th of January", "2027-01"], ["Sept. 1, 2027", "2027-09"], ["January 6-10, 2027", "2027-01"], ["January 6 to June 30", "2027-01"], ["December 2026 to June 2027", "2026-12"], ["January 6 (a Wednesday), 2027", "2027-01"], ["Jan '27", "2027-01"], ["1/2027", "2027-01"], ["1/20/2027", "2027-01"], ["2027-01-06 to 2027-06-30", "2027-01"], ["Jan-Mar 2027", "2027-01"], ["December to June 2027", "2026-12"], ["January 6 2027 to January 5 2028", "2027-01"], ["the first Monday in January", "2027-01"], ["on or about January 6", "2027-01"], ["Monday, Jan 4, 9 AM", "2027-01"], ["Start date: January 6, 2027.", "2027-01"], ["6 May", "2027-05"], ["May 3", "2027-05"], ["May", "2027-05"], ["in March", "2027-03"], ["December 30", "2026-12"]]);
   check("6a a start is read as its month, however it was written, across the new year", !yes.length, yes);
-  const no = all([["", null], ["As soon as you're ready", null], ["To confirm", null], ["TBD", null], ["next month", null], ["Q1 2027", null], ["January or February", null], ["between January and March", null], ["late January or mid-February", null], ["by March 1", null], ["two weeks after January 6", null], ["we may start 3 weeks in", null], ["1/6/2027", null], ["13/13/2027", null], ["January 2099", null], ["In two weeks", null], ["We may, if all goes well, start soon", null], ["may 2 weeks after signature", null], ["march 3 steps", null], ["March through the list first", null], ["May/June", null], ["2027-01-06 or 2027-02-03", null], ["no earlier than January 6", null], ["not later than March 1", null], ["until January 6", null], ["January 6 at the latest", null], ["6 months from January 6", null], ["two weeks from January 6", null], ["as early as January 6", null], ["not January 6 but February 1", null], ["If signed, January 6", null], ["Q1 (January)", null], ["January 32", null], ["Day 1: January 6", null]]);
+  const no = all([["", null], ["As soon as you're ready", null], ["To confirm", null], ["TBD", null], ["next month", null], ["Q1 2027", null], ["January or February", null], ["between January and March", null], ["late January or mid-February", null], ["by March 1", null], ["two weeks after January 6", null], ["we may start 3 weeks in", null], ["1/6/2027", null], ["13/13/2027", null], ["January 2099", null], ["In two weeks", null], ["We may, if all goes well, start soon", null], ["may 2 weeks after signature", null], ["march 3 steps", null], ["March through the list first", null], ["May/June", null], ["2027-01-06 or 2027-02-03", null], ["no earlier than January 6", null], ["not later than March 1", null], ["until January 6", null], ["January 6 at the latest", null], ["6 months from January 6", null], ["two weeks from January 6", null], ["not January 6 but February 1", null], ["If signed, January 6", null], ["Q1 (January)", null], ["January 32", null], ["Day 1: January 6", null]]);
   check("6b words that give no one month give none: never a guess, never today", !no.length, no);
+  // The everyday ways a start is written, and the wordings that only look like one.
+  const [J, F, M, Y] = ["2027-01", "2027-02", "2027-03", "2027-05"];
+  const honest: [string, string | null][] = [
+["January 6",J],["Jan 6",J],["Jan. 6",J],["January 6th",J],["the 6th of January",J],["6 January",J],["6 Jan 2027",J],["January 6, 2027",J],["Jan 6 '27",J],["January 6th, 2027",J],["Monday, January 11",J],["Mon Jan 11",J],["Monday January 11, 2027",J],["Monday the 11th of January",J],["January 11 (Monday)",J],["January 11, a Monday",J],["the week of January 11",J],["week of January 11",J],["Week commencing January 11",J],["w/c January 11",J],["first week of January",J],["the first week in January",J],["the first Monday in January",J],["first Monday of January",J],["early January",J],["mid January",J],["mid-January",J],["late January",J],["the end of January",J],["end of January",J],["beginning of February",F],["in January",J],["on January 6",J],["Starting January 6",J],["Start January 6",J],["Start date: January 6",J],["Starts on January 6",J],["Starting on Monday, January 11",J],["We start January 6",J],["We'll start January 6",J],["We will start on January 6",J],["Work starts January 6",J],["Work begins January 6",J],["Kickoff January 6",J],["Kick-off on January 6",J],["Kickoff: January 6",J],["Kickoff the week of January 11",J],["Begin January 6",J],["Beginning January 6",J],["Around January 6",J],["about January 6",J],["on or around January 6",J],["on or about January 6",J],["Approximately January 6",J],["~January 6",J],["Target: January 6",J],["Target start January 6",J],["Targeting January 6",J],["Planned for January 6",J],["Effective January 6",J],["Effective January 6, 2027",J],["As of January 6",J],["As early as January 6",J],["January 6 onwards",J],["From January 6 onward",J],["January 6 or thereabouts",J],["January 6 if signed this week",J],["January 6, 9am ET",J],["January 6 at 9:00 AM",J],["January 6 (remote)",J],["January 6 (kickoff call)",J],["January 6, pending signature",J],["January 6, subject to signature",J],["January 2027",J],["January of 2027",J],["Jan 2027",J],["Jan '27",J],["2027-01-06",J],["2027-01",J],["2027/01/06",J],["1/20/2027",J],["1/20/27",J],["1/20",J],["01/2027",J],["1.20.2027",J],["January 6 to June 30",J],["January 6 through June 30, 2027",J],["January 6 - June 30",J],["January–June 2027",J],["Jan to Jun",J],["January 6, ending June 30",J],["from January 6 until June 30",J],["Q1, January",J],["This January",J],["next January",J],["next month (January)",J],["Tuesday 5 January",J],["Tuesday, 5th January 2027",J],["Jan 6th",J],["JANUARY 6",J],["January 6 2027.",J],["May 3",Y],["in May",Y],["early May",Y],["March 1",M],["March",M],["1st March",M],["March 1st",M],["February 29",null],["February 1, 2027, 2 days a week",F],["New Year, January 4",J],["January 4 (first Monday back)",J],["As agreed, January 6",J],["Our start date is January 6",J],["The start date is January 6",J],["Start of January",J],["January, week 2",J],["January 6 or 7",J],["January 6/7",J],["January 6 and 7",J],["Wed 6 Jan",J],["Thurs, Jan 7",J],["Jan 6 – ongoing",J],["January 6, ongoing",J],
+  ];
+  const missed = all(honest);
+  check("6l the everyday ways of writing a start are all read, none as another month", !missed.length && honest.length > 120, missed);
+  const looks = ["by January 6","no later than January 6","after January 6","before January 6","two weeks after January 6","two weeks from January 6","within 30 days of January 6","until January 6","January 6 at the latest","no earlier than January 6","January or February","Jan/Feb","May/June","we may start","We may, if all goes well, start soon","may 2 weeks after signature","march 3 steps","March through the list","march on","mark 3","you may 1","2027-01-06 or 2027-02-03","2026-12-30 signing, start 2027-01-06","TBD","To confirm: January 6?","January 6?","January 6 (to confirm)","January 6 TBC","1/6/2027","13/13/2027","January 32","Q1 2027","early 2027","2027","next month","Monday","the 6th","ASAP","not January 6","January 6 unless February 1","Once January closes","after the January board","6 months from January 6","January 6 2035","Two weeks after you sign","30 days after signature","Dana Mar 3","march","may 3 weeks in","dec 40","on 12","starting may","in march we march","2027-01-06 2027-02-06","January 6 to be agreed","January 6 to 2","2027-1-6-4","Mar 2 days","may 4 days","March 2 days a week","May 1 week trial"];
+  const invented = all([...looks, "Next January"].map((t) => [t, t === "Next January" ? "2027-01" : null] as [string, string | null]));
+  check("6m wordings that only look like a start give no month", !invented.length && m("next January", "2027-01-10T00:00:00Z") === null && m("next month (January)", "2027-01-10T00:00:00Z") === null && m("Q2, January") === null, invented);
   check("6c signed a few weeks late, it keeps the month it was sent with; words from long ago count from the acceptance", m("January 11", "2027-02-03T10:00:00Z", "2027-01-04T10:00:00Z") === "2027-01" && m("November 1", "2026-12-20T10:00:00Z", "2026-10-20T10:00:00Z") === "2026-11" && m("January 11", "2026-12-20T10:00:00Z", "2026-01-04T10:00:00Z") === "2027-01" && m("January 6", "2027-01-20T10:00:00Z") === "2027-01");
 
   const id = await page("c_ald", "2027-03-01");
@@ -411,7 +421,7 @@ console.log("9. A renewal starts as a draft");
   check("9m a field that gave only a month gets only a month", RN.renewalFields({ "start.date": "January 2027", "term.initialMonths": "6" }, "2027-07-01", t0)["start.date"] === "July 2027", RN.renewalFields({ "start.date": "January 2027", "term.initialMonths": "6" }, "2027-07-01", t0));
 
   // The start in the page's text, written another way than the start itself.
-  const ways: [string, string][] = [["2027-01-11", "Starting January 11, for Vera."], ["11 January 2027", "We begin on 11 January 2027 with Vera."], ["Jan 11, 2027", "Starting Monday, January 11th, for Vera."], ["January 11, 2027", "Day one is 2027-01-11 for Vera."], ["January 11, 2027", "Day one is the 11th of January for Vera."], ["January 11, 2027", "Day one is 1/11/2027 for Vera."], ["January 11, 2027", "We start in January with Vera."], ["January 2027", "Starting January 2027, for Vera."], ["Two weeks after you sign", "Starting two weeks after you sign, Vera."]];
+  const ways: [string, string][] = [["2027-01-11", "Starting January 11, for Vera."], ["11 January 2027", "We begin on 11 January 2027 with Vera."], ["Jan 11, 2027", "Starting Monday, January 11th, for Vera."], ["January 11, 2027", "Day one is 2027-01-11 for Vera."], ["January 11, 2027", "Day one is the 11th of January for Vera."], ["January 20, 2027", "Day one is 1/20/2027 for Vera."], ["January 11, 2027", "We start in January with Vera."], ["January 2027", "Starting January 2027, for Vera."]];
   const got: unknown[] = [];
   let monthOnly = "";
   const made: string[] = [];
@@ -437,6 +447,30 @@ console.log("9. A renewal starts as a draft");
     if (/PRIVATE|bridge round|before it/i.test(JSON.stringify(b)) || b.p3!.src.lines.join() !== "every quarter the forecast is a guess") got.push([start, b.p3!.src.lines, JSON.stringify(b).match(/PRIVATE \w+/g)]);
   }
   check("9n however the page wrote the first start, it is held to confirm; other dates stay, and nothing read from the first call comes along but the words the page still quotes", !got.length, got);
+  // The page's own words, for a start in each of the awkward months.
+  const says = (month: string, day: number | null, xs: [string, string][]) => xs.map(([a, b]) => [a.replace(RN.startWritten({ month, day }), "[x]"), b]).filter(([a, b]) => a !== b);
+  const words = [
+    ...says("2027-05", 3, [["We start with an audit, and you may cancel any time.", "We start with an audit, and you may cancel any time."], ["Phase 3 may slip. Week 3 may run long.", "Phase 3 may slip. Week 3 may run long."], ["Starting May 3. May 30 review.", "Starting [x]. May 30 review."], ["5/3/2027 start", "5/3/2027 start"]]),
+    ...says("2027-03", 1, [["We start with the pipeline and march it forward.", "We start with the pipeline and march it forward."], ["Phase 1 March plan. March 1 week trial.", "Phase 1 March plan. March 1 week trial."], ["Kickoff March 1, 2027", "Kickoff [x]"], ["Starting March 2027", "Starting [x]"]]),
+    ...says("2027-01", 6, [["The startup raised its round in January.", "The startup raised its round in January."], ["We started planning in January last year.", "We started planning in January last year."], ["In January 2027 the board meets on 6/1/2027.", "In January 2027 the board meets on 6/1/2027."], ["January 6-10 onboarding", "[x] onboarding"], ["We begin in January.", "We begin in [x]."], ["January 6, 2026 was the last audit.", "January 6, 2026 was the last audit."]]),
+    ...says("2027-01", null, [["We meet in January, and we start in January.", "We meet in January, and we start in [x]."], ["Starting January 2027, weekly", "Starting [x], weekly"]]),
+  ];
+  check("9s a renewal settles only what is written as the first start, never the page's ordinary words", !words.length, words);
+  // Starts Merlin can't read: nothing in the page changes, the start is left to fill in, and the panel asks for the end.
+  const odd: unknown[] = [];
+  for (const [start, terms] of [["Soon", "- We work sooner than most. Invoices are due as soon as they arrive."], ["Week 1", "- Week 1: audit.\n- Week 10: board review."], ["Immediately", "- Either side may end it immediately for breach."], ["Two weeks after you sign", "- We meet two weeks after you sign."]]) {
+    const a = await page("c_har", start, { terms });
+    await sign(await share(a), a);
+    await countersign(a);
+    const panel = (await C.activityView(JOR, a, O)).renewal;
+    const b = await stored((await C.startRenewal(JOR, a, O)).id);
+    const v3 = await P3.get3(JOR, b.id, O);
+    if (b.p3!.blocks.find((x) => x.kind === "terms")!.body !== terms || b.p3!.start !== null || v3.canShare || !v3.ready.some((x) => x.label === "Start date") || panel?.end !== null || !panel.ask) odd.push([start, b.p3!.start, b.p3!.blocks.find((x) => x.kind === "terms")!.body, panel]);
+  }
+  check("9t a start Merlin can't read: no end made up, the panel asks, the page keeps its words and waits for a start", !odd.length, odd);
+  const lost = RN.renewalFields({ "start.date": "Soon", "term.initialMonths": "6" }, "2027-01-01", t0, { ...late, unknown: true });
+  check("9u the earlier editor: the start it can't read is left blank, never dated from today; words round a date are no date", !("start.date" in lost) && RN.termEndOf({ "start.date": "Soon", "term.initialMonths": "6" }, "2026-12-20T00:00:00Z") === null && RN.termEndOf({ "start.date": "by March 1, 2027", "term.initialMonths": "6" }, "2026-12-20T00:00:00Z") === null && RN.termEndOf({ "start.date": "6/1/2027", "term.initialMonths": "6" }, "2026-12-20T00:00:00Z") === "2027-12-01" && RN.termEndOf({ "term.initialMonths": "6" }, "2026-12-20T00:00:00Z") === "2027-06-20", lost);
+  check("9v February 30 isn't March 2", ["Feb 30, 2027", "02/30/2027", "2027-02-30"].every((x) => RN.dayOfText(x) === null) && RN.dayOfText("2027-02-28") === "2027-02-28");
   check("9o a start that named only its month renews to a month", monthOnly === "July 2027", monthOnly);
   const kept = await stored(made[0]);
   const CK = await import("../lib/proposals/p3/check.ts");
@@ -727,6 +761,67 @@ console.log("16. A call is read whole, once, with its minutes beside it");
     for (let k = 42; k < 60; k++) API._pace.reset(), await CALLS.callTick(S14 + k * MIN);
     check("16P   and every call is read once it answers", (await runs()).length === 8, (await runs()).length);
   }
+  // The list answers, and the reads after it hang: one wait a look, and the pace steps back.
+  {
+    const S15 = next();
+    const five = Array.from({ length: 5 }, (_, i) => mk(S15 + i * MIN, { turns: talk(S15 + i * MIN, 25), summary: true }));
+    await reset(five);
+    CALLS.resetCallPace();
+    const [timeout0, fetch0, alive] = [AbortSignal.timeout, globalThis.fetch, setInterval(() => {}, 50)];
+    (AbortSignal as unknown as { timeout: unknown }).timeout = (ms: number) => timeout0.call(AbortSignal, ms >= 15_000 ? 60 : ms);
+    const asked = new Map<string, number>();
+    let hung = 0;
+    let stuck = true;
+    globalThis.fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+      const b = String(i?.body ?? "");
+      const id = b.includes("get_meeting_transcript") ? five.find((x) => b.includes(x.id))?.id : undefined;
+      if (id) asked.set(id, (asked.get(id) ?? 0) + 1);
+      if (stuck && id && asked.get(id)! > 1) return hung++, new Promise((_, no) => i!.signal!.addEventListener("abort", () => no(i!.signal!.reason)));
+      return fetch0(u, i);
+    }) as typeof fetch;
+    API._pace.reset();
+    await CALLS.callTick(S15 + 36 * MIN);
+    const one = hung;
+    const pace = CALLS.callPaceOf("mem_jor", "granola");
+    for (let k = 37; k <= 66; k++) API._pace.reset(), await CALLS.callTick(S15 + k * MIN, undefined, { fast: true });
+    const more = hung - one;
+    stuck = false;
+    for (let k = 67; k <= 100; k++) API._pace.reset(), await CALLS.callTick(S15 + k * MIN);
+    AbortSignal.timeout = timeout0;
+    globalThis.fetch = fetch0;
+    clearInterval(alive);
+    check("16T reads that hang after the list: one wait, then this recorder's pace steps back", one === 1 && pace?.fails === 1 && more <= 5, { one, pace, more });
+    check("16U   and nothing is given up: every call is read once it answers", (await runs()).length === 5 && !(await runs()).some((x) => /wasn't there/.test(x.line)), (await runs()).map((x) => x.line));
+  }
+  // Switched on today: a workflow made long ago starts from today, a restart or not.
+  const first = async (ago: number) => {
+    const S = next();
+    await reset([mk(S, { end: S + 30 * MIN, turns: talk(S, 29), summary: true })]);
+    return watch(S + (30 + ago) * MIN, S + (60 + ago) * MIN, (now) => void (now === S + (40 + ago) * MIN && G._callsKept.clear()));
+  };
+  const firsts = [await first(50), await first(90), await first(170)];
+  check("16V an older workflow's first look goes back an hour, and no later look goes further", firsts[0].length === 1 && !firsts[1].length && !firsts[2].length, firsts);
+  // Old calls with no summary: looked at now and then, and never in a live one's place.
+  const S16 = next();
+  await reset(Array.from({ length: 5 }, (_, i) => mk(S16 + i * MIN, { end: S16 + (30 + i) * MIN, turns: talk(S16 + i * MIN, 25) })));
+  const n16 = reads();
+  const w16 = await watch(S16 + 301 * MIN, S16 + 361 * MIN, () => {});
+  check("16W five old calls with no summary: two looks each in an hour, not one a minute, and none is built from", !w16.length && reads() - n16 <= 10, [w16, reads() - n16]);
+  const S17 = next();
+  const live = mk(S17 - 60 * MIN, { end: S17 + 290 * MIN });
+  await reset([...Array.from({ length: 9 }, (_, i) => mk(S17 + i * MIN, { end: S17 + (30 + i) * MIN, turns: talk(S17 + i * MIN, 25), bare: true })), live]);
+  const said17 = talk(S17 - 60 * MIN, 365);
+  const w17 = await watch(S17 + 301 * MIN, S17 + 400 * MIN, (now) => void (live.turns = said17.filter(([ms]) => ms <= now)));
+  check("16X a call running behind nine old ones is read, whole, when it ends", w17.length === 1 && w17[0] <= 25 && (await whole2()), w17);
+  // Four hours of call with no end on file, and one odd answer late in it.
+  for (const [n, error] of [["16Y", "Internal error"], ["16Z", "rate limit exceeded"]] as const) {
+    let bad = false;
+    mcp = (t, a) => (bad && t === "get_meeting_transcript" ? ((bad = false), { error }) : plainMcp(t, a));
+    const e = await go({}, (s) => talk(s, 260), 300, (m) => void (m === 215 && (bad = true)));
+    mcp = plainMcp;
+    check(`${n} an odd answer (${error}) three hours past a guessed end isn't the end either`, e.ok && e.at[0] >= 274, e);
+  }
+
   // The recorder's clock four minutes fast, and one that is hours off.
   const nowR = Date.now();
   const ahead = (by: number): Fake => mk(nowR - 20 * MIN, { turns: talk(nowR - 20 * MIN, 19).map(([ms, a, b]) => [ms + by * MIN, a, b]) });

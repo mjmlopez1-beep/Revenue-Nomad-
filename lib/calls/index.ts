@@ -252,6 +252,7 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
           continue;
         }
         const seen = new Set(cur?.seen ?? []);
+        const paceWas = paces.get(pk);
         paces.set(pk, paceAfter(paces.get(pk), list.some((x) => !seen.has(x.id)) ? "found" : "empty", nowMs));
         const handled: string[] = [];
         for (const c of list.filter((x) => !seen.has(x.id)).slice(0, CALL_WATCH.perTick)) {
@@ -267,8 +268,13 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
             transcript = await readTranscript(r, m, c.id);
           } catch (e) {
             const code = (e as { code?: string })?.code ?? "";
+            // Not answering at all: nothing more is asked of this recorder until its pace says so, so nobody else's calls wait on it.
+            if (code === "timeout") {
+              paces.set(pk, paceAfter(paceWas, "failed", nowMs));
+              break;
+            }
             // Still being written, or the recorder didn't answer this once: the next tick tries again, for a few hours after the call.
-            if (["pending", "not_found", "busy", "server", "timeout", "unreachable", "bad_answer"].includes(code) && nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) continue;
+            if (["pending", "not_found", "busy", "server", "unreachable", "bad_answer"].includes(code) && nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) continue;
             unread = e instanceof Error && e.message ? e.message : `${r.name} didn't give the transcript.`;
           }
           handled.push(c.id);
