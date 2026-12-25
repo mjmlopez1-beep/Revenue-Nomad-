@@ -217,7 +217,7 @@ function tagged(f: FileText, at: number): string {
 /** "Ends January 31, 2028", at the start of its sentence. */
 const ENDS_ON = /(?:^|[.;]\s+)\W*(?:(?:and|it|this)\s+)?(?:ends?|ending|finish(?:es)?|expires?|terminates?|concludes?)(?:\s+on)?\s+(?:\w+day,?\s+)?$/i;
 /** The last day, said of the writer or the work: "My last day is June 30". */
-const LAST_DAY = /\b(?:my|our|the|its)\s+(?:last|final)\s+day(?:\s+(?:of (?:work|the (?:term|engagement|project))|with you|on site))?\s+(?:is|will be)\s+(?:\w+day,?\s+)?$/i;
+const LAST_DAY = /\b(?:my|our|the|its)\s+(?:last|final)\s+day(?:\s+(?:of (?:work|the (?:term|engagement|project))|with you|on site))?\s+(?:is|will be)\s+(?:\w+day,?\s+)?$|(?:^|[.;]\s+)\W*(?:last|final)\s+day(?:\s+of work)?\s*[:,]?\s+(?:\w+day,?\s+)?$/i;
 /** The one before this: "the current term ends December 31", "the agreement that ends on January 31 is extended". Its days are never stated. */
 const BEFORE_THIS = new RegExp(`\\b(?:current|existing|present|previous|prior|last|original|old|earlier|expiring|(?:first|initial) (?:sow|agreement|contract))\\s+(?:(?!to\\b|and\\b)[\\w-]+\\s+){0,2}?${THING}\\b(?![^.;]{0,60}\\b(?:extended|renewed)\\b[^.;]{0,60}$)|\\b${THING}\\s+(?:that|which)\\s+(?:ends?|ended|expires?|expired|runs?|ran|starts?|started|began)\\b(?![^.;]{0,60}\\b(?:extended|renewed)\\b)|\\b(?:replac(?:es|ing)|supersed(?:es|ing)|takes? over from)\\b[^.;]{0,60}$`, "i");
 /** "Is extended by six months, to July 31, 2027". */
@@ -392,7 +392,8 @@ export function daysIn(f: FileText, today: string): Days {
     }
     const m = pre.match(START);
     const label = (START_NAME.test(name) || /^(?:when|from)$/.test(tag)) && (!!cell || pre.trim().length < 60);
-    if ((m || label) && !off && !NOT_START.test(pre.slice(-50)) && !(aside(f, d.at) && !label)) {
+    // "First day January 4, 2027. Last day April 30": the label is the first date's.
+    if ((m || (label && !/\b(?:last|final|ends?|ending|until|through)\b[^.;]{0,20}$/i.test(pre))) && !off && !NOT_START.test(pre.slice(-50)) && !(aside(f, d.at) && !label)) {
       // "Interest is payable each quarter, commencing August 1": what starts is not the work. Nor is "Starting January 4, your reps log every call".
       const ahead = m ? pre.slice(0, m.index) : "";
       // "As soon as January 11", "around March 1": likely, not settled.

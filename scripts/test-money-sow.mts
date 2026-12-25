@@ -25,6 +25,7 @@ import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { cardOf, questionsOf, SHAPES } from "./sow-shapes.mts";
+import { KINDS, KINDS_WANT, NOTHING } from "./sow-kinds.mts";
 import { OLD_WORD, pdfOf, pictureOf, SAMPLES, wordOf, zipOf, type Sample } from "./sow-samples.mts";
 
 (globalThis as { React?: unknown }).React = React;
@@ -467,6 +468,45 @@ async function main() {
     check("the longest file there can be, of one thing over and over, is read in seconds", !slow.length, slow);
   }
 
+  console.log("   the kinds that went wrong before");
+  {
+    const says = (d: { name: string | null; rows: { k: string; value: string }[]; asks: { k: string; when?: unknown }[] }) => `client: ${d.name ?? "?"} | ${d.rows.map((r) => `${r.k}: ${r.value}`).join(" | ")} ? ${d.asks.filter((a) => !a.when).map((a) => a.k).join(" ")}`.trim();
+    const me = { people: ["Vera Tran"], firms: ["Tran Advisory"] };
+    for (const x of KINDS) {
+      const f = fileText(await readLines("sow.txt", Buffer.from(x.text)));
+      const day = x.today ?? TODAY;
+      const alone = build({ f, own: me, today: day });
+      eq(`${x.id}: by the rules alone`, alone.ok ? says(alone.draft) : alone.code, KINDS_WANT[x.id][0]);
+      if (!x.r) continue;
+      const both = build({ f, own: me, today: day, claims: checked(f, Reading.parse({ ...NOTHING, ...x.r }), day) });
+      eq(`${x.id}: with a second reader`, both.ok ? says(both.draft) : both.code, KINDS_WANT[x.id][1]);
+    }
+    const plainOnes = ["a1", "a2", "p1", "p2", "p3", "p4", "h1", "h2", "h3", "d2", "d3", "B1", "B7", "B8", "B10", "B11", "G1"].map((id) => [id, KINDS_WANT[id][1].split(" ?")[1].trim().split(" ").filter(Boolean).length] as const);
+    check("a plainly written, signed SOW asks two questions at most", plainOnes.every(([, n]) => n <= 2), plainOnes);
+
+    // A Word file in which a change waits for a yes: the new price and the old one are both only offered.
+    const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    const p = (inner: string) => `<w:p>${inner}</w:p>`;
+    const r = (t: string) => `<w:r><w:t xml:space="preserve">${t}</w:t></w:r>`;
+    const who = 'w:id="1" w:author="Marcus Bell" w:date="2026-12-20T10:00:00Z"';
+    const ins = (t: string) => `<w:ins ${who}>${r(t)}</w:ins>`;
+    const del = (t: string) => `<w:del ${who}><w:r><w:delText xml:space="preserve">${t}</w:delText></w:r></w:del>`;
+    const wordWith = async (fee: string, term: string) => {
+      const buf = zipOf({ "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>', "word/document.xml": `<?xml version="1.0"?><w:document xmlns:w="${W}"><w:body>${p(r("Statement of Work"))}${p(r("Client: Larkfield Energy"))}${p(r("Consultant: Vera Tran"))}${p(fee)}${p(term)}${p(r("Either party may end this SOW at any time with 30 days' notice."))}</w:body></w:document>` });
+      const b = build({ f: fileText(await readLines("sow.docx", buf)), own: me, today: TODAY });
+      if (!b.ok) throw new Error(b.code);
+      return b.draft;
+    };
+    const [fee, term] = ["The fee is $9,000 a month.", "The work starts on January 11, 2027 and ends on July 10, 2027."];
+    const settled = await wordWith(r(fee), r(term));
+    eq("a Word file with no change in it is read whole", says(settled), "client: Larkfield Energy | amount: $9,000 a month | start: January 11, 2027 | until: July 10, 2027 | early: With 30 days' notice | notice: 30 days ? then signed");
+    const newPrice = await wordWith(`${r("The fee is ")}${del("$9,000")}${ins("$7,500")}${r(" a month.")}`, r(term));
+    check("a price put in as a change nobody accepted is asked, never stated", !newPrice.rows.some((x) => x.k === "amount") && newPrice.asks.some((x) => x.k === "amount" && x.tab === "Not settled yet"), newPrice.asks);
+    check("  and what nobody changed is still stated", ["start", "until", "notice"].every((k) => newPrice.rows.some((x) => x.k === k)), newPrice.rows);
+    const newEnd = await wordWith(r(fee), `${r("The work starts on January 11, 2027 and ends on ")}${del("July 10, 2027")}${ins("April 10, 2027")}${r(".")}`);
+    check("a last day put in as a change is asked, and the price is stated", !newEnd.rows.some((x) => x.k === "until") && newEnd.rows.some((x) => x.k === "amount"), newEnd.rows);
+  }
+
   console.log("2. Lies");
   {
     const f = await textOf(sample("retainer"), "pdf");
@@ -573,7 +613,7 @@ async function main() {
     const next = await post(tok("mem_vera"), await fileOf("net30", "word"));
     check("the second file asks nothing", next.body.ok && sent.length === 2 && next.body.name === "Norwood Dental", next.body);
     const p2 = await get(tok("mem_vera"));
-    check("the page counts them: \"3 clients found. Check them.\"", p2.body.drafts === 3 && p2.body.found === "3 clients found. Check them." && p2.body.agreed === true && p2.body.agree === null && p2.body.left === SOW_READS_MAX - 2, p2.body);
+    check("the page counts them: \"3 clients are ready to check.\"", p2.body.drafts === 3 && p2.body.found === "3 clients are ready to check." && p2.body.agreed === true && p2.body.agree === null && p2.body.left === SOW_READS_MAX - 2, p2.body);
     const money = await Store.moneyFor(tok("mem_vera"), {});
     check("Money's own page has the same drafts and count, with nothing internal in them", !!money && JSON.stringify(money).includes("Coppervale Health") && !JSON.stringify(money).includes(d.key!) && JSON.stringify(money).includes(`"left":${SOW_READS_MAX - 2}`), money && Object.keys(money));
   }
@@ -820,7 +860,7 @@ async function main() {
     check("  a question about what the app didn't send doesn't speak of an SOW Merlin never saw", book.drafts!.every((d) => d.asks.every((x) => x.tab !== W.TAB.none && x.tab !== W.TAB.noPrice)), c.asks.map((x) => x.tab));
     check("  the answer says who, what, what is asked, and that nothing is on the list yet", r.out.drafts[0].client === "Norwood Dental" && r.out.drafts[0].reads.includes("Pays you: $4,000 a month") && r.out.drafts[1].merlin_will_ask.length > 0 && /Nothing is on their list until they tap Looks right/.test(r.out.next), r.out);
     const page = await sowPage(tok("mem_dana"));
-    check("the page notices: \"3 clients found. Check them.\"", page!.found === "3 clients found. Check them.", page);
+    check("the page notices: \"3 clients are ready to check.\"", page!.found === "3 clients are ready to check.", page);
     const twice = await j.call({ clients: [norwood, kestrel, open] });
     check("sent again: the same three", twice.out.saved_as_drafts === 3 && (await mine("mem_dana"))!.drafts!.length === 3);
 

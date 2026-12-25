@@ -562,19 +562,19 @@ Start date: January 4, 2027. Term: 6 months.
 Client: Norwood Dental
 The fee is $4,000 every two weeks, starting January 4, 2027.
 = client: Norwood Dental
-? kind | amount | hours | start [January 4, 2027] | until | then | early | notice | signed
+? amount [$8,666.67 a month] | start [January 4, 2027] | until | then | early | notice | signed
 == biweekly2
 Client: Norwood Dental
 Fee: $4,000 bi-weekly
 Start: January 4, 2027
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | hours | until | then | early | notice | signed
+? amount [$8,666.67 a month] | until | then | early | notice | signed
 == semimonthly
 Client: Norwood Dental
 Fee: $4,000 paid twice a month
 Start: January 4, 2027
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | hours | until | then | early | notice | signed
+? amount [$8,000 a month] | until | then | early | notice | signed
 == semimonthly2
 Client: Norwood Dental
 The monthly retainer is $8,000, paid in two halves of $4,000 on the 1st and the 15th.
@@ -1816,12 +1816,12 @@ Fee: $6,000 a month plus $500 a month for software. Start: January 4, 2027.
 Client: Norwood Dental
 Fee: $3,000 twice a month. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | hours | until | then | early | notice | signed
+? amount [$6,000 a month] | until | then | early | notice | signed
 == biweekly3
 Client: Norwood Dental
 Fee: $3,000 every two weeks. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | hours | until | then | early | notice | signed
+? amount [$6,500 a month] | until | then | early | notice | signed
 == daysmonth
 Client: Norwood Dental
 Day rate: $1,500, four days a month. Start: January 4, 2027.
@@ -2692,8 +2692,8 @@ Effective: 11 January 2027
 Expires: 10 July 2027
 Compensation: USD 15,000 per month (all inclusive)
 Cancellation: thirty (30) calendar days, written, by either party
-= client: ? | amount: $15,000 a month | start: January 11, 2027 | until: July 10, 2027
-? name [Kestrel Bio] | then | early [No / Yes, 30 days' notice / Not sure] | notice [30 days / Not sure] | signed
+= client: Kestrel Bio | amount: $15,000 a month | start: January 11, 2027 | until: July 10, 2027
+? then | early [No / Yes, 30 days' notice / Not sure] | notice [30 days / Not sure] | signed
 == real7
 # Offer
 We want you to stay on after your current SOW ends on January 31, 2027. The new one would be $10,000 a month, up from $8,500, for another twelve months. Same notice, 30 days.
@@ -2992,7 +2992,7 @@ This addendum changes the agreement between Coppervale Health and Vera Tran date
 1. The monthly retainer goes up from $7,000 to $8,250 on February 1, 2027.
 2. The end date moves from January 31, 2027 to July 31, 2027.
 3. Everything else stays the same.
-= client: Coppervale Health | amount: $8,250 a month | until: July 31, 2027
+= client: Coppervale Health | amount: $7,000 a month | steps: $8,250 a month | until: July 31, 2027
 ? start | then | early | notice | signed
 == turn8
 # Services
@@ -3046,8 +3046,8 @@ Notice: 30 days
 # Statement of Work
 Prepared for the board of Pinecrest Labs
 Pinecrest Labs hires Vera Tran as interim CFO. The start date moves from January 4 to February 1, 2027. The fee stays at $11,000 a month.
-= client: ? | start: February 1, 2027
-? name [Pinecrest Labs] | amount [$11,000 a month] | until | then | early | notice | signed
+= client: Pinecrest Labs | start: February 1, 2027
+? amount [$11,000 a month] | until | then | early | notice | signed
 == end5
 Norwood Dental
 Retainer: $4,000 (January), $4,000 (February), $6,000 (March and on), 2027
@@ -3431,8 +3431,8 @@ Please sign below if you agree.
 Vera Tran
 Agreed: Renee Oduya, Millbrook AI
 Date: December 23, 2026
-= client: Millbrook AI | amount: $10,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
-? until | then | signed
+= client: Millbrook AI | amount: $10,000 a month | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days | signed: December 23, 2026
+? until | then
 == full8
 # Growth partner plan
 Prepared for Birchwell Software
@@ -3575,8 +3575,8 @@ Alderbrook Labs hires Vera Tran to lead marketing part time.
 The retainer is six thousand five hundred dollars ($6,500) monthly, due on the 1st.
 We start January 4th, 2027 and review on April 1st, 2027.
 Alderbrook Labs can cancel with 30 days' notice after the review.
-= client: ? | amount: $6,500 a month | start: January 4, 2027 | notice: 30 days
-? name [Alderbrook Labs] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+= client: Alderbrook Labs | amount: $6,500 a month | start: January 4, 2027 | notice: 30 days
+? until | then | early [No / Yes, 30 days' notice / Not sure] | signed
 == real11
 # SOW
 Millbrook AI and Tran Advisory
@@ -3649,8 +3649,8 @@ Termination: Either party on 30 days' written notice after the first 90 days
 Renewal: By mutual agreement
 Signed for the client: Marcus Bell, December 21, 2026
 Signed for the contractor: Vera Tran, December 21, 2026
-= client: Harborline Data | amount: $9,800 a month | start: February 1, 2027 | until: January 31, 2028 | early: With 30 days' notice, from May 2 | then: Renews only if you both agree
-? signed
+= client: Harborline Data | amount: $9,800 a month | start: February 1, 2027 | until: January 31, 2028 | early: With 30 days' notice, from May 2 | then: Renews only if you both agree | signed: December 21, 2026
+? 
 == norm4
 # Scope: pricing and packaging sprint
 For Kestrel Bio | By Vera Tran | December 2026
@@ -4331,8 +4331,8 @@ The Client gives the Consultant access to HubSpot within five days of the SOW ef
 ## Signatures
 Norwood Dental, LLC: Dana Whitfield, CEO, December 18, 2026
 Tran Advisory: Vera Tran, December 17, 2026
-= client: Norwood Dental | amount: $8,400 a month | start: January 11, 2027 | until: July 9, 2027 | early: With 21 days' notice | notice: 21 days
-? then | signed
+= client: Norwood Dental | amount: $8,400 a month | start: January 11, 2027 | until: July 9, 2027 | early: With 21 days' notice | notice: 21 days | signed: December 18, 2026
+? then
 == doc2
 Subject: Re: terms for the CFO work
 From: Vera Tran
@@ -4385,8 +4385,8 @@ This Amendment No. 2 is made as of December 15, 2026 between Harborline Data, In
 2. Fees. Starting January 1, 2027, the monthly fee is changed from $6,800 to $7,400.
 3. No other changes. All other terms remain in full force.
 Harborline Data, Inc. By: ____________ Tran Advisory By: ____________
-= client: Harborline Data | amount: $7,400 a month | until: June 30, 2027
-? start [January 1, 2027] | then | early | notice | signed
+= client: Harborline Data | amount: $6,800 a month | steps: $7,400 a month | until: June 30, 2027
+? start | then | early | notice | signed
 == doc6
 # Statement of Work
 **Client:** Pinecrest Labs
@@ -4428,8 +4428,8 @@ Effective as of: 02/01/2027
 2. Term. This SOW is effective for three (3) months from the date above and will thereafter continue on a month-to-month basis.
 3. Compensation. Kestrel Bio will pay Consultant $11,500.00 per month. Consultant will also be eligible for a commission of 5% of net new ARR closed during the Term.
 4. Termination. During the initial three months neither party may terminate except for cause. After that either party may terminate on 30 days' notice.
-= client: ? | amount: $11,500 a month | share: 5% of net new ARR closed during the Term | until: 3 months from the first day | early: No | then: Month to month | notice: 30 days
-? name [Kestrel Bio] | start [February 1, 2027 / January 2, 2027] | signed
+= client: ? | amount: $11,500 a month | share: 5% of net new ARR closed during the Term | start: February 1, 2027 | until: April 30, 2027 | early: No | then: Month to month | notice: 30 days
+? name [Kestrel Bio] | signed
 == new2
 # Consulting agreement
 This agreement is between Birchwell Software Corp. and Vera Tran.
@@ -4580,8 +4580,8 @@ Pay: $8,000 on the 1st of each month.
 Bonus: $10,000 if leads double by July 31, 2027.
 Dates: January 1, 2027 to December 31, 2027.
 Exit: either side, end of any month, 30 days' notice.
-= client: ? | amount: $8,000 a month | start: January 1, 2027 | until: December 31, 2027 | notice: 30 days
-? name [Dunmere Freight] | then | early [No / Yes, 30 days' notice / Not sure] | signed
+= client: Dunmere Freight | amount: $8,000 a month | start: January 1, 2027 | until: December 31, 2027 | notice: 30 days
+? then | early [No / Yes, 30 days' notice / Not sure] | signed
 == ser5
 # Agreement for advisory services
 Parties: Alderbrook Labs ("the Company"); Vera Tran ("the Advisor")
