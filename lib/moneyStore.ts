@@ -28,7 +28,7 @@ import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
 import { nameIn, siteIn, typedText } from "./moneyTyped";
 import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
-import { booked, dealFrom, dropTakenBack, hasTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
+import { booked, dealFrom, dropTakenBack, hasTakenBack, markTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
 import { CLIENT, LOCKED, MONEY_LIMITS, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
 import { parseOwn } from "./ownKeys";
@@ -255,7 +255,7 @@ const outside = (x: MoneySource): MoneySource => ({
   ...x,
   clients: x.clients.map((c) => {
     const bare = "companyId" in c ? (omit(c, "companyId") as SourceClient) : c;
-    return bare.terms.some((t) => t.won !== undefined || t.saw !== undefined || t.paper !== undefined) ? { ...bare, terms: bare.terms.map((t) => omit(t, "won", "saw", "paper") as BookTerm) } : bare;
+    return bare.terms.some((t) => t.won !== undefined || t.saw !== undefined || t.paper !== undefined || t.revoked) ? { ...bare, terms: bare.terms.map((t) => omit(t, "won", "saw", "paper", "revoked") as BookTerm) } : bare;
   }),
   drafts: x.drafts.map((d) => omit(d, "companyId", "key")),
 });
@@ -317,7 +317,8 @@ const sorted = (v: unknown): unknown =>
     : v && typeof v === "object"
       ? Object.fromEntries(
           Object.entries(v)
-            .filter(([, x]) => x !== undefined)
+            // A signature taken back since, on the Pipeline, is no change of the record's own.
+            .filter(([k, x]) => x !== undefined && k !== "revoked")
             .sort(([a], [b]) => (a < b ? -1 : 1))
             .map(([k, x]) => [k, sorted(x)]),
         )
@@ -356,6 +357,7 @@ function putBack(b: MoneyBook, p: Part): void {
 /** Lists with nothing in them are not kept, and what has had its day goes. */
 function tidied(b: MoneyBook, entries: readonly P.PipelineEntry[], today: string, nowMs: number): MoneyBook {
   sweepDrafts(b, nowMs);
+  markTakenBack(b, entries);
   dropTakenBack(b, entries, nowMs);
   if (b.later) b.later = Object.fromEntries(Object.entries(b.later).filter(([, day]) => day > today));
   if (b.not) b.not = b.not.slice(-NOT_KEPT);

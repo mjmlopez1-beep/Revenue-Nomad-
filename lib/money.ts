@@ -170,7 +170,9 @@ export const inDollars = (cents: number): number => Math.round(cents / 100) * 10
  */
 function shareAt(t: MoneyTerm, day: string, n: number): { cents: number; sure: number } {
   let cents = t.cents;
-  if (t.steps?.length) for (const s of [...t.steps].sort((a, b) => a.from.localeCompare(b.from))) if (s.from <= day) cents = s.cents;
+  // The latest price that has begun. Read for every payment on the page, so the list is never sorted here.
+  let at = "";
+  for (const s of t.steps ?? []) if (s.from <= day && s.from >= at) [at, cents] = [s.from, s.cents];
   if (t.kind === "hourly") {
     const [full, sure] = [t.hours, t.minHours].map((h) => inDollars(cents * Math.max(0, h ?? 0)));
     return { cents: Math.max(full, sure), sure };

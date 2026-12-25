@@ -54,7 +54,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
 
   const l = lookAt(c, today);
   // What is asked for comes after all that is agreed: a renewal on file is what the next one goes on from.
-  const g = renewalOf(c, today);
+  const g = renewalOf(c, today, null, true);
   const base = g.again ?? g.base;
   const lock = base ? lockOf(g.client.terms, base, base.start && base.start > today ? base.start : today) : null;
   const from = g.again && lock ? plusDays(lock.end, 1) : monthOf(g.from) < monthOf(today) ? g.next() : g.from;
