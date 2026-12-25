@@ -10,6 +10,8 @@
 import { dice, seedOf } from "./dice.mjs";
 import { rmSync } from "node:fs";
 import path from "node:path";
+import v8 from "node:v8";
+import vm from "node:vm";
 import { makeWorld, productionShape } from "./perf-world.mts";
 import { samples, typeIn, type Walk } from "./type-samples.mts";
 
@@ -210,28 +212,44 @@ async function change(): Promise<void> {
   await TP.targetsPage(m.token, ask);
   /** The page asked for, and whether the kept lists gave it or it was worked out again for the ask. */
   const asked = async () => {
+    // What never waits in the view queue (targetsKept): the kept lists' own page, and never one when they may not be served.
+    const beside = await TP.targetsKept(m.token, ask);
     const a = TP.targetsStats();
     const page = await TP.targetsPage(m.token, ask);
     const b = TP.targetsStats();
-    return { page, kept: b.kept - a.kept === 1, again: b.kept === a.kept && b.made > a.made };
+    const kept = b.kept - a.kept === 1;
+    const made = b.kept === a.kept && b.made > a.made;
+    return { page, kept: kept && strip(beside) === strip(page), again: made && beside === "again", first: made && beside === null };
   };
   const first = await TP.targetsPage(m.token, ask);
   const ready = await asked();
   check("lists that are ready answer the very page", ready.kept && !!ready.page && strip(ready.page) === strip(first));
-  check("and nobody's token gets none", (await TP.targetsPage("nobody", ask)) === null && (await TP.targetsPage(null, ask)) === null);
+  check("and nobody's token gets none", (await TP.targetsPage("nobody", ask)) === null && (await TP.targetsPage(null, ask)) === null && (await TP.targetsKept("nobody", ask)) === null && (await TP.targetsKept(null, ask)) === null);
+  // Somebody else's, to a fact on their list: they may stand 3 seconds after it, then they are made again from the ones before.
+  await tables.mutate((s) => void (s.values[`${W.companies[9].id}.industry`] = { value: "Fintech", by: W.WRITER.id, at: new Date().toISOString(), status: "live" } as never));
+  await new Promise((r) => setTimeout(r, 3100));
+  check("3 seconds after somebody else's change they are made again from the ones before", (await asked()).again);
+  await TP.targetsPage(m.token, ask);
   await T.tableInternals.mutate((s: any) => void (s.follows = { ...s.follows, [m.id]: [W.companies[3].id] }));
   // As every write of theirs does, through the app or their assistant (lib/apiGuard.ts, app/api/mcp).
   forgetReads(m.id);
-  check("after the member's own change they are not ready", (await asked()).again);
+  // Every way in is worked out anew for the next three, as long as a first list: they stand in line like one (never "again").
+  check("after the member's own change they are not ready", (await asked()).first);
   await TP.targetsPage(m.token, ask);
   await T.tableInternals.mutate((s: any) => void (s.blocks = { ...(s.blocks ?? {}), [other.id]: [m.id] }));
-  check("nor after one that gates privacy for them", (await asked()).again);
+  check("nor after one that gates privacy for them", (await asked()).first);
   await TP.targetsPage(m.token, ask);
   await new Promise((r) => setTimeout(r, 5));
   forgetReads(m.id);
-  check("nor after a write of theirs the state does not show", (await asked()).again);
+  check("nor after a write of theirs the state does not show", (await asked()).first);
+  await TP.targetsPage(m.token, ask);
+  const kept = await TP.targetsKept(m.token, ask);
+  process.env.RN_LIST_INDEX = "off";
+  const off = await TP.targetsKept(m.token, ask);
+  delete process.env.RN_LIST_INDEX;
+  check("with RN_LIST_INDEX=off the kept ones are not used", !!kept && kept !== "again" && off === null, [typeof kept, off]);
   TP.forgetTargets(m.id);
-  check("nor before they were ever made", (await asked()).again);
+  check("nor before they were ever made", (await asked()).first);
 }
 
 /* ---------- every field there is ---------- */
@@ -362,6 +380,75 @@ async function change(): Promise<void> {
   (await import("../lib/readShare")).forgetReads(m.id);
   const after = (await TP.targetsPage(m.token, TM.targetsAsk({ tab: "watching" }), 0, 200))!;
   check("a member's own change is in their very next answer", !before.companies.some((x) => x.id === c.id) && after.companies.some((x) => x.id === c.id));
+  // A save while the member's list is being worked out: whoever asks after it never gets the one begun before.
+  const S = await import("../lib/radar/steps");
+  const { forgetReads } = await import("../lib/readShare");
+  const watching = () => TP.targetsPage(m.token, TM.targetsAsk({ tab: "watching" }), 0, 200);
+  const has = (p: Awaited<ReturnType<typeof watching>>, id: string) => !!p && p.companies.some((x) => x.id === id);
+  const d = v.companies.find((x) => !x.following && x.id !== c.id && x.hidden === c.hidden)!;
+  TP.forgetTargets(m.id);
+  process.env.RN_SLICE_MS = "0.001";
+  let on = true;
+  let hold = () => {};
+  const gate = new Promise<void>((r) => (hold = r));
+  // A list that came before theirs, and takes every turn the lists have once the gate opens: theirs stands still, half made.
+  const ahead = S.inOrder(async () => {
+    await gate;
+    while (on) await S.inTurn();
+  });
+  S.stretchReset();
+  let done = false;
+  const begun = watching().finally(() => void (done = true));
+  while (!Object.values(S.stretchStats()).some((x) => x.n > x.runs)) await S.handBack();
+  hold();
+  await T.perform(m.token, { type: "follow", companyId: d.id, on: true } as never, "http://127.0.0.1:1");
+  forgetReads(m.id);
+  const half = !done;
+  const asked = watching();
+  on = false;
+  const [, second] = await Promise.all([begun, asked, ahead]);
+  delete process.env.RN_SLICE_MS;
+  check("a save while their list is being worked out is in the next answer, and in the ones after", half && has(second, d.id) && has(await watching(), d.id), [half, has(second, d.id)]);
+}
+/* ---------- many searches at once from kept lists ---------- */
+{
+  // Each is a piece of its own on a big table: nobody waits for all of them.
+  const S = await import("../lib/radar/steps");
+  const m = W.ACTIVE[1];
+  await TP.targetsPage(m.token, TM.targetsAsk({ tab: "all" }));
+  let turn = 0;
+  let on = true;
+  const clock = (async () => { for (; on; turn++) await S.handBack(); })();
+  const at: number[] = [];
+  const found = await Promise.all(["labs", "saas", "austin", "perfco 7", "marketing", "a", "e", "co 1", "fintech", "zz"].map((q) => TP.targetsKept(m.token, TM.targetsAsk({ tab: "all", q })).then((x) => (at.push(turn), x))));
+  on = false;
+  await clock;
+  check("many searches at once each take a turn of their own", found.every((x) => x && x !== "again") && new Set(at).size === at.length, at);
+}
+/* ---------- the first rows of a long list ---------- */
+{
+  // Taken without sorting the rest (lib/stepping.ts firstOf): the same rows in the same order as the whole list sorted.
+  const F = await import("../lib/firstPage");
+  const PL = await import("../app/post/place");
+  const { unpackView } = await import("../lib/viewWire");
+  const wrong: unknown[] = [];
+  let n = 0;
+  let long = 0;
+  for (const m of W.ACTIVE.slice(0, 3)) {
+    const full = await T.buildView(m.token, { metrics: false });
+    const infos = PM.deriveAll(full.companies);
+    for (const place of ["?p=table", "?v=hiring&t=seats", "?t=people", "?v=repeat", "?q=labs", "?q=perfco%2012", "?f=-&s=name", "?f=-&s=new", "?f=-&s=friendly", "?f=-&s=fit"]) {
+      const p = PL.parsePlace(full.me!, place, new Set());
+      const keys = (rows: { key: string }[]) => rows.slice(0, PL.FIRST_ROWS).map((r) => r.key).join();
+      const whole = PL.listAt(infos, full.me!, p, new Set());
+      const ans = (await F.firstPage(m.token, place)) as { view: typeof full };
+      const part = PL.listAt(PM.deriveAll(unpackView(JSON.parse(JSON.stringify(ans.view))).companies), full.me!, p, new Set());
+      n++;
+      if (whole.rows.length > 500) long++;
+      if (keys(part.rows) !== keys(whole.rows)) wrong.push({ member: m.id, place, rows: whole.rows.length });
+    }
+  }
+  check(`${n} first pages of ${W.companies.length} companies (${long} from lists of more than 500 rows): the whole list's first ${PL.FIRST_ROWS} rows, in its order`, long >= 9 && !wrong.length, wrong.slice(0, 5));
 }
 /* ---------- ways in from before are replaced on the same visit ---------- */
 {
@@ -420,6 +507,39 @@ async function change(): Promise<void> {
   check("and whoever asked last is among them", TP.targetsStats().made === s0);
   delete process.env.RN_LIST_MB;
 }
+/* ---------- and the cap counts what the lists really hold: the heap says so ---------- */
+{
+  v8.setFlagsFromString("--expose-gc");
+  const gc = vm.runInNewContext("gc") as () => void;
+  const inUse = async () => {
+    for (let k = 0; k < 3; k++) {
+      gc();
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    return process.memoryUsage().heapUsed;
+  };
+  const all = TM.targetsAsk({ tab: "all" });
+  // One on Free, one in the trial and one on Pro follow 600 companies each: as many records are built for each of them alone.
+  const three = W.ACTIVE.slice(3, 6);
+  await tables.mutate((s) => void (s.follows = { ...s.follows, ...Object.fromEntries(three.map((m) => [m.id, W.companies.slice(0, 600).map((c) => c.id)])) }));
+  // The others' after theirs: nothing else holds on to a table of these three.
+  for (const m of [...three, ...W.ACTIVE.slice(6, 10)]) {
+    TP.forgetTargets(m.id);
+    await TP.targetsPage(m.token, all);
+  }
+  await new Promise((r) => setTimeout(r, 500));
+  const seen: { member: string; counted: number; held: number }[] = [];
+  let was = await inUse();
+  for (const m of three) {
+    const counted = TP.targetsStats().bytes;
+    TP.forgetTargets(m.id);
+    const now = await inUse();
+    seen.push({ member: m.id, counted: counted - TP.targetsStats().bytes, held: was - now });
+    was = now;
+  }
+  const mb = (n: number) => (n / 1e6).toFixed(1);
+  check(`a member's lists count toward the cap at what the heap gives back without them (${seen.map((x) => `${mb(x.counted)} counted, ${mb(x.held)} MB held`).join("; ")})`, seen.every((x) => x.held > 2e6 && x.counted > x.held * 0.7 && x.counted < x.held * 1.5), seen);
+}
 // The lists made ahead after a start (lib/warm.ts): a page always goes first.
 {
   const { behindPages } = await import("../lib/warm");
@@ -449,6 +569,77 @@ async function change(): Promise<void> {
   const never = await behindPages([piece], () => true, 100, 300);
   check("and with pages asked for all the time, none is made", never === 0 && started === 8, { never, started });
   clearInterval(open);
+}
+/* ---------- a page from kept lists never waits behind the tables being built ---------- */
+// Last: the route starts the jobs that are due, which change the table under whatever runs beside them.
+{
+  process.env.RN_RADAR = "0";
+  const { GET } = await import("../app/api/table/route");
+  const { NextRequest } = await import("next/server");
+  const Q = await import("../lib/viewQueue");
+  const { forgetReads } = await import("../lib/readShare");
+  const [, , back, first, saver] = W.ACTIVE;
+  const get = async (who: { token: string }) => {
+    const r = await GET(new NextRequest("http://127.0.0.1:1/api/table?targets=1&tab=all", { headers: { cookie: `rn_table=${who.token}`, "x-forwarded-for": "10.7.7.7" } }));
+    const text = await r.text();
+    return { status: r.status, retry: r.headers.get("retry-after"), body: text.startsWith("{") ? JSON.parse(text) : text, queue: Number(/queue;dur=([\d.]+)/.exec(r.headers.get("server-timing") ?? "")?.[1] ?? NaN) };
+  };
+  const page = (x: Awaited<ReturnType<typeof get>>) => JSON.stringify([x.body.targets?.rows, x.body.targets?.counts, x.body.companies]);
+  const within = <X,>(p: Promise<X>, ms: number) => Promise.race([p, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
+  const until = async (ok: () => boolean, ms: number) => {
+    for (const t0 = Date.now(); !ok() && Date.now() - t0 < ms; ) await new Promise((r) => setTimeout(r, 10));
+    return ok();
+  };
+  // All have been here today, so what a visit notes about them is saved.
+  await get(first);
+  await get(saver);
+  const was = await get(back);
+  await until(() => Q.viewLoad() === 0, 20_000);
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  let open1!: () => void;
+  const gate1 = new Promise<void>((r) => (open1 = r));
+  const builds = Array.from({ length: Q.MAX_ACTIVE + 6 }, (_, i) => Q.inSlot(() => (i ? gate : gate1)));
+  const load = Q.viewLoad();
+  const now = await within(get(back), 20_000);
+  check("with every slot taken and more in line, a member whose lists are kept has their page, the same one, with no wait", was.status === 200 && was.body.targets.rows.length > 0 && now?.status === 200 && now.queue === 0 && page(now) === page(was), [was.status, now?.status, now?.queue]);
+  process.env.RN_LIST_ORDER = "off";
+  const mixed = get(back);
+  check("with RN_LIST_ORDER=off it stands in line too, as before", (await until(() => Q.viewLoad() === load + 1, 20_000)) && (await within(mixed, 100)) === null, [load, Q.viewLoad()]);
+  delete process.env.RN_LIST_ORDER;
+  // Somebody else's change, 3 seconds on: their lists are made again from the ones before.
+  await tables.mutate((s) => void (s.values[`${W.companies[11].id}.industry`] = { value: "Fintech", by: W.WRITER.id, at: new Date().toISOString(), status: "live" } as never));
+  await new Promise((r) => setTimeout(r, 3100));
+  const againPage = get(back);
+  check("one whose lists are made again waits for a slot too", (await until(() => Q.viewLoad() === load + 2, 20_000)) && (await within(againPage, 100)) === null, [load, Q.viewLoad()]);
+  TP.forgetTargets(first.id);
+  const firstPage = get(first);
+  check("one whose lists must be worked out stands in line", (await until(() => Q.viewLoad() === load + 3, 20_000)) && (await within(firstPage, 100)) === null, [load, Q.viewLoad()]);
+  // After a save of the member's own every way in is worked out anew: as long as a first list, never in the short line.
+  forgetReads(saver.id);
+  const savedPage = get(saver);
+  check("one whose member has just saved something stands in line with those", (await until(() => Q.viewLoad() === load + 4, 20_000)) && (await within(savedPage, 100)) === null, [load, Q.viewLoad()]);
+  let seen = 0;
+  await Q.besideSlots(async () => void (seen = Q.viewLoad()));
+  await Q.besideSlots(async () => { throw new Error("x"); }).catch(() => {});
+  check("a page beside the slots counts as one being drawn, until it is done or fails", seen === load + 5 && Q.viewLoad() === load + 4, [seen, load, Q.viewLoad()]);
+  // One slot free, the others still held: it goes to the short piece of work, past the 6 tables and the pages in line before it.
+  open1();
+  const soon = await within(againPage, 20_000);
+  check("a slot that comes free goes to the lists made again, not to the tables in line before them", soon?.status === 200 && (await within(firstPage, 0)) === null && (await within(savedPage, 0)) === null && Q.viewLoad() >= load, [soon?.status, load, Q.viewLoad()]);
+  // Beside the slots there is room for as many as may stand in line.
+  const many = Array.from({ length: Q.MAX_WAITING }, () => Q.besideSlots(() => gate));
+  const over = await get(back);
+  check(`with ${Q.MAX_WAITING} pages being answered beside the slots the next one is told to come back`, over.status === 503 && Number(over.retry) > 0, [over.status, over.retry]);
+  open();
+  await Promise.all([...builds, ...many]);
+  const theirs = await firstPage;
+  await savedPage;
+  const waited = await mixed;
+  TP.forgetTargets(back.id);
+  const clean = page(await get(back));
+  check("both pages are the one worked out from nothing", soon !== null && page(soon) === clean && page(waited) === clean);
+  check("and has theirs once a slot is free, its wait told", theirs.status === 200 && theirs.queue > 0 && (await until(() => Q.viewLoad() === 0, 20_000)), [theirs.status, theirs.queue, Q.viewLoad()]);
 }
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

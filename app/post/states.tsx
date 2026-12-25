@@ -16,6 +16,7 @@
  * That is a moment Merlin speaks, so the bones give way to the crystal ball (ball.tsx), the words and the button.
  */
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { failedBusy } from "../ui/netGuard";
 import { BallArt } from "./ball";
 import { Bones, type BoneShape } from "./bones";
 import "./states.css";
@@ -61,7 +62,7 @@ export function Loading({
     return () => clearTimeout(t);
   }, [asks]);
   const again = useContext(CodeMissed);
-  if (again) return <Failed what={what ?? (typeof head === "string" ? head : "This page")} retry={again} />;
+  if (again) return <Failed what={what ?? (typeof head === "string" ? head : "This page")} line={UNREACHED_WORDS} retry={again} />;
   return (
     <div className={`st-loading u3-wait bn${slow ? " st-state" : ""}${big ? " big" : ""}`} role="status" aria-busy data-state="loading" data-shape={shape} data-loading={mark} data-slow={slow || undefined}>
       <span className="sr-only">{line}</span>
@@ -102,11 +103,16 @@ export function Empty({ title, line, action, className }: { title: ReactNode; li
   );
 }
 
+/** Why a read failed, for the member: the server said it was busy, or it could not be reached (app/ui/netGuard.ts). */
+export const BUSY_WORDS = "Merlin is busy right now. Try again in a moment.";
+export const UNREACHED_WORDS = "Merlin couldn't be reached. Check your connection and try again.";
+export const failedWords = () => (failedBusy() ? BUSY_WORDS : UNREACHED_WORDS);
+
 export function Failed({ what, line, retry, mark }: { what: string; line?: ReactNode; retry: () => void; mark?: string }) {
   return (
     <div className="st-state st-failed" role="alert" data-state="error" data-loading={mark}>
       <b className="st-title">{what} didn&apos;t load.</b>
-      <p className="st-line">{line ?? "Merlin couldn't be reached. Check your connection and try again."}</p>
+      <p className="st-line">{line ?? failedWords()}</p>
       <div className="st-acts">
         <button type="button" className="m-btn m-btn-secondary st-retry" data-retry onClick={retry}>
           Try again

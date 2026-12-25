@@ -64,6 +64,7 @@ export async function oldCopiesTick(nowMs = Date.now()): Promise<{ undo: number;
       const entries = d.pipeline?.[id]?.entries;
       let n = 0;
       peek(entries ?? []).forEach((e, i) => {
+        // Once the new Pipeline keeps its own time for an Undo, this reads that time (its undoAtOf), or every Undo would go at once.
         if (!e.markUndo || nowMs - Date.parse(e.markUndo.at) <= MARK_UNDO_MS) return;
         if (!seen.has(e.id) && !s.network?.[id]?.google && /"google":true/.test(`${e.markUndo.prev} ${e.markUndo.intro}`)) google++;
         seen.add(e.id);
