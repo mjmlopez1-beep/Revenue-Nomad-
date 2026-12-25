@@ -127,8 +127,13 @@ function nameOf(root: El, ld: Ld, domain: string): string | null {
     const first = plain(n.split(/\s/)[0]);
     return !!p && (stem.includes(p) || p.includes(stem) || (caps.length >= 2 && stem.startsWith(caps)) || (first.length >= 4 && stem.includes(first)));
   };
-  const site = [ok(meta("og:site_name")), ok(meta("application-name")), ...ld.names.map(ok), ok(meta("apple-mobile-web-app-title"))].filter((x): x is string => !!x);
   const title = words(find(root, (e) => e.tag === "title") ?? root, 300);
+  // A site maker writes its own code there too, so what an app is called counts when the address or the title says it as well.
+  const app = (k: string) => {
+    const n = ok(meta(k));
+    return n && (near(n) || title.toLowerCase().includes(n.toLowerCase())) ? n : null;
+  };
+  const site = [ok(meta("og:site_name")), app("application-name"), ...ld.names.map(ok), app("apple-mobile-web-app-title")].filter((x): x is string => !!x);
   const parts = title.split(/\s+[|·•–—:-]+\s+|\s*[|]\s*|:\s+/).map(ok).filter((x): x is string => !!x);
   const tidy = (n: string) => (/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(n) ? null : n.replace(LEGAL, "").trim());
   // One that agrees with the address wins, wherever it stands; else what the site says it is called; else the title's shortest part.

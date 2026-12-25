@@ -267,7 +267,8 @@ export function judge(f: Facts, at: string): BrandRead {
   // Rule 3: the address opens another company.
   const moved = f.opened && f.opened !== registrable(f.domain) && !sameCompany(registrable(f.domain), f.opened, p);
   if (moved) {
-    return plainRead(`${f.domain} opens ${f.opened}.`, [{ what: "company", say: `Is ${f.opened} the company's website now?`, choices: [{ label: `Use ${f.opened}`, pick: { site: f.opened! } }] }]);
+    // The name on that page is the other company's too.
+    return { ...plainRead(`${f.domain} opens ${f.opened}.`, [{ what: "company", say: `Is ${f.opened} the company's website now?`, choices: [{ label: `Use ${f.opened}`, pick: { site: f.opened! } }] }]), name: null };
   }
 
   /* logo */
