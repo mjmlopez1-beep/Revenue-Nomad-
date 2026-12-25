@@ -33,13 +33,15 @@ import { docInviteEmail } from "../documents/emails";
 import { docFields } from "../proposals/library";
 import { arrange } from "../proposals/sections";
 import { pipelineEvent } from "../proposals/pipelineHook";
+import { acceptedStart, fresh3 } from "../proposals/p3/client";
+import type { P3 } from "../proposals/p3/types";
 import { CLOSE_BUILD } from "../proposals/mine";
 import type { ProposalRec, StoredProposal, StoredSend } from "../proposals/types";
 import type { DocSigner, StoredDocument } from "../documents/types";
 import { addonsOn, applyBeacon, emptyActivity, firstName, lastActivity, minWords, normalize, optionNow, optionsLooked, ordinal, parseBeacon, pricingVisits, timesWords, totalMs, totalVisits } from "./activity";
 import { alertWords, reminderInbox, type AlertFacts } from "./alerts";
 import { REMINDER_SAY, dueReminders, reminderNote, reminderRows, type LinkInfo } from "./reminders";
-import { daysTo, dayOfText, renewalDue, renewalFields, shortDay, termEndOf, termsLine } from "./renewal";
+import { daysTo, dayOfText, nextStartWords, renewalDue, renewalFields, shortDay, startDay, startSaid, termEndOf, termsLine } from "./renewal";
 import { engagedDue, suggest } from "./rules";
 import { deskEventsOf, deskTickOf, snapOf, type DeskEvent } from "./desk";
 import { gmailLink } from "../moveNote";
@@ -75,6 +77,17 @@ const signedSend = (p: StoredProposal) => [...p.sends].reverse().find((x) => x.s
 const signedBase = (_it: ItemActivity | null | undefined, p: StoredProposal): string | null => {
   const x = signedSend(p);
   return x ? fullySignedAt(x) : null;
+};
+type With3 = StoredProposal & { p3: P3 };
+/** Proposals, rebuilt: the start on the page that was accepted, read as a month (and a day when it gives one). */
+const start3 = (p: StoredProposal) => {
+  const s = p.p3 ? acceptedStart(p as With3) : null;
+  return s ? startSaid(s.text, s.at, s.writtenAt) : null;
+};
+/** The term's end: from the fields, and on a rebuilt proposal, whose start is on its page and not in a field, from that start. */
+const endOfTerm = (p: StoredProposal, from: string): string | null => {
+  const s = start3(p);
+  return termEndOf(s ? { ...docFields(p), "term.startDate": startDay(s) } : docFields(p), from);
 };
 /** The client signed and the member's countersignature is still to come (lib/proposals/store.ts signingState "client_signed"). */
 const waitsForMember = (p: StoredProposal | null | undefined): boolean => {
@@ -611,7 +624,7 @@ export async function closeTick(origin?: string, nowMs = Date.now()): Promise<{ 
         const from = signedBase(peek(s, p.id), p);
         if (signed?.signed && from && T.closeNow(s, p.memberId, nowMs)) {
           const it = peek(s, p.id);
-          const end = it?.renewal?.end ?? termEndOf(docFields(p), from);
+          const end = it?.renewal?.end ?? endOfTerm(p, from);
           if (end && renewalDue(end, nowMs) && !it?.renewal?.remindedAt && !it?.renewal?.startedId && !it?.renewal?.ending) {
             const a = itemOf(s, p.id, "proposal", p.memberId);
             a.renewal = { ...(a.renewal ?? {}), remindedAt: new Date(nowMs).toISOString() };
@@ -851,8 +864,8 @@ export async function activityView(token: string | null, id: string, origin?: st
     else tl.push({ at: v.at, strong: nameOf(v.r), text: `, ${ordinal(v.n)} visit${v.ms >= 30_000 ? `, ${minWords(v.ms)}` : ""}` });
   }
   for (const [k, at] of Object.entries(a.reminders.sent)) if (!k.includes(":") || links.length) tl.push({ at, text: "Reminder sent automatically" });
-  // A download after the signature is the signed PDF (the only thing counted once it is signed).
-  const signedAtMs = Date.parse((p ? signedSend(p)?.signed?.at : d?.completed?.at) ?? "");
+  // A download once everyone has signed is the signed PDF (the only thing counted once it is signed).
+  const signedAtMs = Date.parse((p ? signedBase(it, p) : d?.completed?.at) ?? "");
   for (const dl of a.downloads) tl.push({ at: dl.at, text: `${nameOf(dl.r)} downloaded ${Number.isFinite(signedAtMs) && Date.parse(dl.at) >= signedAtMs ? "the signed PDF" : "it"}` });
   if (p && x) {
     // Sent, then each hand-off along the way, each at its own time.
@@ -882,7 +895,7 @@ export async function activityView(token: string | null, id: string, origin?: st
   const from = p ? signedBase(it, p) : null;
   if (waitsForMember(p)) base.statusWords = `Signed by ${firstName(it?.countersign?.by ?? signedSend(p!)?.signed?.name ?? "") || "them"} · countersign to finish`;
   if (p && status === "signed" && from) {
-    const end = it?.renewal?.end ?? termEndOf(docFields(p), from);
+    const end = it?.renewal?.end ?? endOfTerm(p, from);
     base.renewal = {
       end: end ?? null,
       ask: !end && !it?.renewal?.skipped,
@@ -911,7 +924,7 @@ export async function inboxView(token: string | null, nowMs = Date.now()): Promi
       const it = peek(s, p.id);
       const from = signedBase(it, p);
       if (!signed?.signed || !from) continue;
-      const end = it?.renewal?.end ?? termEndOf(docFields(p), from);
+      const end = it?.renewal?.end ?? endOfTerm(p, from);
       if (!end || !renewalDue(end, nowMs) || it?.renewal?.ending || (it?.renewal?.startedId && (s.proposals ?? []).some((y) => y.id === it.renewal!.startedId))) continue;
       const days = daysTo(end, nowMs);
       renewals.push({
@@ -1014,7 +1027,7 @@ export async function startRenewal(token: string | null, id: string, origin?: st
     if ((s.proposals ?? []).filter((x) => x.memberId === me.id).length >= LIMITS.proposals) throw new ProposalProblem(`You have ${LIMITS.proposals} proposals, which is the most. Delete an old draft first.`);
     const from = signedBase(it, p);
     if (!from) throw new ProposalProblem("It isn't fully signed yet. Countersign it first.");
-    const end = it.renewal?.end ?? termEndOf(docFields(p), from) ?? new Date(nowMs).toISOString().slice(0, 10);
+    const end = it.renewal?.end ?? endOfTerm(p, from) ?? new Date(nowMs).toISOString().slice(0, 10);
     const copy: StoredProposal = {
       ...structuredClone(p),
       id: `pr_${randomBytes(9).toString("base64url")}`,
@@ -1025,11 +1038,38 @@ export async function startRenewal(token: string | null, id: string, origin?: st
       createdAt: now,
       updatedAt: now,
     };
+    // The first one's life stays with it: its kept versions, the call it came from and, on a rebuilt page, its acceptance, contract, marks and audit trail.
+    delete copy.versions;
+    delete copy.fromCall;
+    if (copy.p3) copy.p3 = renewed3(p as With3, end, !!it.renewal?.end, now);
     for (const k of Object.keys(copy.fields)) if (copy.fields[k] !== p.fields[k]) copy.sources[k] = "renewal";
     s.proposals!.push(copy);
     it.renewal = { ...(it.renewal ?? {}), startedId: copy.id };
     return recOf(copy, nowMs, origin);
   });
+}
+
+/**
+ * The rebuilt page for the next term: fresh3, with its start moved to the day after this term ends
+ * (left to confirm when the first one gave none). Where a section said the first start, it reads
+ * "[to confirm]", so the ready check holds it until the member settles it.
+ */
+function renewed3(p: With3, end: string, endGiven: boolean, now: string): P3 {
+  const x = fresh3(p.p3, { at: now, log: "Started as the renewal of a signed proposal", audit: `Renewal of ${p.title}` });
+  const was = acceptedStart(p)?.text ?? p.p3.start;
+  const said = start3(p);
+  x.start = said ? nextStartWords(end, endGiven || said.day !== null) : null;
+  const old = was?.match(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2}\b/i)?.[0] ?? null;
+  // The page's own mark for something to settle, as the check that reads what Merlin writes leaves it (p3/check.ts).
+  const said1 = old ? new RegExp(`(?:\\b\\w+day,? )?\\b${old.replace(".", "\\.")}(?:st|nd|rd|th)?(?!\\d)(?:, \\d{4})?`, "gi") : null;
+  if (said1)
+    for (const b of x.blocks) {
+      const [h, t] = [b.heading.replace(said1, "[to confirm]"), b.body.replace(said1, "[to confirm]")];
+      if (h === b.heading && t === b.body) continue;
+      (b.heading = h), (b.body = t);
+      x.flags.push({ id: `${b.id}-start`, block: b.id, text: `${b.title}: ${old} was the first start` });
+    }
+  return x;
 }
 
 /** For tests: the raw record of an item. */

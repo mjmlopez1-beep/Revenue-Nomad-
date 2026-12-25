@@ -16,6 +16,7 @@
  *
  * Off unless RN_GRANOLA=1: no card, no picker, no tool, no calls to Granola.
  */
+import type { CallTime } from "../calls/types";
 import { GRANOLA } from "../externalSteps";
 export const granolaOn = (): boolean => process.env.RN_GRANOLA === "1";
 
@@ -143,6 +144,8 @@ export interface GranolaTranscript {
   attendees: CallPerson[];
   /** "Name: what they said" lines, one speaker turn a line. */
   text: string;
+  /** When each part of `text` was said, beside it (lib/calls/types.ts saidAt, withTimes). Empty when Granola gave no times. */
+  times: CallTime[];
   /** Only when asked for (the member's own note). */
   title?: string;
 }
