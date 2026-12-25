@@ -21,6 +21,7 @@
  *
  *   RN_WORKER_PORT          the worker's port (default 3101)
  *   RN_WORKER_NODE_OPTIONS  the worker's NODE_OPTIONS (default --max-old-space-size=2048)
+ *   NODE_OPTIONS            the web process's own. A --max-old-space-size above 1024 is kept, else one is set here (webMb below)
  *   RN_NODE_TUNE            "off": NODE_OPTIONS as set, nothing added, and the worker's cap 768 MB as before (tuned below)
  *   RN_CODE_CACHE           "off": no cache of compiled code on the volume (codeCache below)
  *   RN_SERVER_CMD           the command for each process (default "node server.js"; tests: "node node_modules/next/dist/bin/next start")
@@ -28,6 +29,7 @@
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, statfsSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 const env = process.env;
@@ -75,7 +77,25 @@ function codeCache() {
  * there always wins. RN_NODE_TUNE=off: nothing is added.
  */
 const tuned = (options, flags) => (env.RN_NODE_TUNE === "off" ? options : [options, ...flags.filter((f) => !options.replaceAll("_", "-").includes(f.split("=")[0]))].filter(Boolean).join(" "));
-const webOptions = tuned(env.NODE_OPTIONS || "", ["--max-semi-space-size=64"]);
+/**
+ * How much the web process may hold (its heap's cap), when NODE_OPTIONS names none above SMALL_MB: 40% of the memory the
+ * container may use, 2 GB at least and 8 GB at most. With 25 members at once on a table of live's size the server ran out at
+ * 1,024 MB within four minutes, four times out of four (Dec 24, 2026), so a cap that small is never kept.
+ */
+const SMALL_MB = 1024;
+const CAP = /\s*--max[-_]old[-_]space[-_]size=(\d+)/g;
+/** The cap these options set, in MB (the last one named counts), or null. */
+const capOf = (options) => Number([...options.matchAll(CAP)].at(-1)?.[1] ?? 0) || null;
+function webMb() {
+  const all = os.totalmem();
+  // The container's own limit (the cgroup's memory.max), when it has one: a very large number, or 0, says it has none.
+  const limit = process.constrainedMemory?.() ?? 0;
+  const mb = (limit > 0 && limit < all ? limit : all) / 1024 / 1024;
+  return Math.round(Math.min(8192, Math.max(2048, mb * 0.4)));
+}
+const setByHand = env.NODE_OPTIONS || "";
+const tooSmall = env.RN_NODE_TUNE !== "off" && (capOf(setByHand) ?? Infinity) <= SMALL_MB;
+const webOptions = tuned(tooSmall ? setByHand.replace(CAP, "").trim() : setByHand, [`--max-old-space-size=${webMb()}`, "--max-semi-space-size=64"]);
 const workerOptions = env.RN_WORKER_NODE_OPTIONS || (env.RN_NODE_TUNE === "off" ? "--max-old-space-size=768" : "--max-old-space-size=2048");
 Object.assign(shared, codeCache());
 
@@ -110,7 +130,9 @@ function startWorker() {
     workerWait = Math.min(60_000, workerWait * 2);
   });
 }
-say(`web on port ${webPort}, worker on 127.0.0.1:${workerPort}`);
+const holds = (options) => ((mb) => (mb ? `${mb} MB` : "what Node allows"))(capOf(options));
+say(`web on port ${webPort} (may hold ${holds(webOptions)}), worker on 127.0.0.1:${workerPort} (${holds(workerOptions)})`);
+if (tooSmall) say(`NODE_OPTIONS asked for ${capOf(setByHand)} MB, too little to serve members`);
 startWorker();
 
 let webCode = 0;

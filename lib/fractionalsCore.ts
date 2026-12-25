@@ -14,6 +14,7 @@
  */
 import { seniorityOf } from "./seniority";
 import type { Icp } from "./tableTypes";
+import { runSync, STEP_EVERY, type Steps } from "./stepping";
 
 /* ---------- levels ---------- */
 
@@ -44,7 +45,11 @@ export interface SeatLink {
  * a key never brings it into their record. Seats come back in the order given; groups in the order
  * of their first seat. Union-find over seats, member nodes ("m:") and key nodes ("k:").
  */
-export function groupSeats(seats: SeatLink[], refused: (member: string, seatId: string) => boolean = () => false): { groups: string[][]; groupOf: Map<string, number> } {
+type Refused = (member: string, seatId: string) => boolean;
+export const groupSeats = (seats: SeatLink[], refused: Refused = () => false): { groups: string[][]; groupOf: Map<string, number> } => runSync(groupSeatsSteps(seats, refused));
+/** groupSeats in steps (lib/stepping.ts). */
+export function* groupSeatsSteps(seats: SeatLink[], refused: Refused): Steps<{ groups: string[][]; groupOf: Map<string, number> }> {
+  let at = 0;
   const parent = new Map<string, string>();
   const members = new Map<string, Set<string>>();
   const find = (x: string): string => {
@@ -73,6 +78,7 @@ export function groupSeats(seats: SeatLink[], refused: (member: string, seatId: 
     if (m.size) members.set(ra, m);
   };
   for (const s of seats) {
+    if ((++at & STEP_EVERY) === 0) yield;
     node(`s:${s.id}`);
     if (s.member) {
       node(`m:${s.member}`);
@@ -83,6 +89,7 @@ export function groupSeats(seats: SeatLink[], refused: (member: string, seatId: 
   // Keys: a member's own seats first, so a seat they refused can't come in ahead of them.
   const keyed = [...seats.filter((s) => s.key && s.member), ...seats.filter((s) => s.key && !s.member)];
   for (const s of keyed) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const k = `k:${s.key}`;
     node(k);
     const here = membersOf(find(`s:${s.id}`));
@@ -97,6 +104,7 @@ export function groupSeats(seats: SeatLink[], refused: (member: string, seatId: 
   const groups: string[][] = [];
   const groupOf = new Map<string, number>();
   for (const s of seats) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const r = find(`s:${s.id}`);
     let gi = byRoot.get(r);
     if (gi === undefined) {
