@@ -238,6 +238,9 @@ const REGISTERED: [string, string, string][] = [
   ["NOT_SEATS_MAX", "lib/google/types.ts", "'Not a seat' marks kept."],
   ["DRAFT_CLIENTS_MAX", "lib/setupDraft.ts", "Clients in a set-up draft."],
   ["DRAFT_VALUES_MAX", "lib/setupDraft.ts", "Values a set-up draft field takes."],
+  // Won proposals gone over for a template (RN_P3_SECOND): each one is walked in scripts/test-p3-second.mts. Past any of them Merlin's own rules do it alone, and nobody is turned away.
+  ["PROPOSAL_READS_MAX", "lib/proposals/p3/secondReads.ts", "Won proposals Anthropic goes over for one member a month."],
+  ["PROPOSAL_SITE_READS_MAX", "lib/proposals/p3/secondReads.ts", "The same for everyone together: a cap on the cost."],
   ["MAX_TEXT", "lib/linkedin/read.ts", "Characters read from a LinkedIn file."],
   ["MAX_SMALL", "lib/linkedin/read.ts", "Characters in a small LinkedIn field."],
   ["LIX_LIMITS", "lib/linkedin/types.ts", "Rows and bytes of a LinkedIn export."],
