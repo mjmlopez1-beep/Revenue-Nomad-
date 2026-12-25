@@ -249,6 +249,11 @@ export function plainNameKey(n: string, loose = false): string {
 }
 
 const distinct = (xs: string[]) => [...new Set(xs.filter(Boolean))];
+/**
+ * The sure reading where the loose one differs ("marcus bell mba", typed all small: Mba may be the surname). Kept apart from
+ * the old keys, where "marcus mba" was any Marcus with an MBA, so it hides a Marcus Mba and never Marcus Green, MBA.
+ */
+const asSurname = (k: string) => (k ? `${k} =` : "");
 const KEYS_KEPT = 60_000;
 const keysOf = new Map<string, readonly string[]>();
 /**
@@ -258,15 +263,17 @@ const keysOf = new Map<string, readonly string[]>();
 export function nameKeys(n: string): readonly string[] {
   const hit = keysOf.get(n);
   if (hit) return hit;
-  const out = distinct([nameKey(n), plainNameKey(n), plainNameKey(n, true)]);
+  const [written, sure] = [nameKey(n), plainNameKey(n)];
+  const out = distinct([written, sure, plainNameKey(n, true), asSurname(sure || written)]);
   if (keysOf.size >= KEYS_KEPT) keysOf.clear();
   keysOf.set(n, out);
   return out;
 }
 /** The keys a removal is kept under: the plain name, by both readings where they differ. As it is written when nothing plain is left ("Dr. Bell"). */
 export function removalKeys(n: string): string[] {
-  const plain = distinct([plainNameKey(n), plainNameKey(n, true)]);
-  return plain.length ? plain : distinct([nameKey(n)]);
+  const [sure, loose] = [plainNameKey(n), plainNameKey(n, true)];
+  if (!sure) return distinct([loose || nameKey(n)]);
+  return sure === loose ? [sure] : distinct([asSurname(sure), loose]);
 }
 /** Whether a removal asked for under one name takes off another: "Marcus Bell, MBA" takes off "Dr. Marcus Bell", and never "Marcus Green, MBA". */
 export function removalCovers(asked: string, onFile: string): boolean {

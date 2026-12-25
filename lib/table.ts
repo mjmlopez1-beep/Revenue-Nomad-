@@ -16058,7 +16058,7 @@ function leaderRecordOff(s: State, pid: string, now: string): boolean {
  */
 function namesOffAgain(s: State, seed: Seed, now: string): number {
   const people = new Set<string>();
-  const off = (companyId: string, name: string) => people.add(`${companyId} ${plainNameKey(name) || nameKey(name)}`);
+  const off = (companyId: string, name: string) => people.add(`${companyId} ${plainNameKey(name, true) || nameKey(name)}`);
   const theirs = (companyId: string, name: string) => askedOff(s, companyId, name);
   for (const cid of Object.keys(s.leadersRemoved ?? {}))
     for (const name of leaderNamesOff(s, cid, (x) => theirs(cid, x))) {
@@ -16069,8 +16069,9 @@ function namesOffAgain(s: State, seed: Seed, now: string): number {
     if (!s.leadersRemoved?.[e.companyId] || e.holderFrom !== PUBLIC_PROFILE || nameVerified(s, e.id)) continue;
     const name = seedPublicName(seed, s, e.id);
     if (!name || !theirs(e.companyId, name)) continue;
+    // A firm's seats lose what the state kept about them on every start (purgeFirms), this too: off it stays, and it is not news.
+    if (!s.names?.removed?.[e.id]) off(e.companyId, name);
     takeNameOff(s, e.id, "public", now);
-    off(e.companyId, name);
   }
   for (const x of suggestedOff(s, theirs, now)) off(x.companyId, x.name);
   return people.size;
