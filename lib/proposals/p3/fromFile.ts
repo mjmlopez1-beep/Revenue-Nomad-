@@ -104,7 +104,7 @@ export interface CheckRow {
   /** Their words as they will be kept, or would be if they keep a part that is written new each time. */
   body: string;
   /** What came out. `l`: this line goes back with one tap. */
-  gone: { text: string; names: string[]; why: string; l?: number }[];
+  gone: { text: string; names: string[]; why: string; l?: number; pack?: true }[];
   /** Lines that stay, though a word in them may be about the old client. One tap takes each out. */
   doubt?: { at: number; s?: number; text: string; word: string }[];
   /** Written new each time, but their own words can stay instead. */

@@ -40,15 +40,15 @@ export const READY: readonly ReadyKind[] = [
       heard,
       { title: "What will be different", kind: "outcomes", from: "new" },
       yours("The first 90 days", "plan", [
-        "## Days 1 to 30: learn it",
+        "## Days 1 to 30: learn how you work",
         "- I talk with every person on the team, one at a time.",
         "- I read the numbers you already have and tell you what they say.",
         "- We agree on the three things to fix first.",
-        "## Days 31 to 60: fix it",
+        "## Days 31 to 60: fix the first thing",
         "- The first fix is running, and written down.",
         "- One weekly meeting starts, with one page of numbers.",
         "- You see what moved and what didn't.",
-        "## Days 61 to 90: make it stick",
+        "## Days 61 to 90: hand it to your team",
         "- The other two fixes are running.",
         "- Someone on your team can run each one without me.",
         "- We decide what the next 90 days are for.",
@@ -86,7 +86,7 @@ export const READY: readonly ReadyKind[] = [
   },
   {
     sells: "audit",
-    line: "Look first, then do the work",
+    line: "An audit, then a monthly fee",
     parts: [
       cover,
       heard,
@@ -114,7 +114,7 @@ export const READY: readonly ReadyKind[] = [
       yours("You decide in between", "custom", [
         "- Part 2 starts only when you say so.",
         "- If the audit says you don't need me, I will tell you.",
-      ], "No strings"),
+      ], "Your choice"),
       yours("What I need from you", "custom", [
         "- One person who gets me what I ask for within a day.",
         "- A login to your tools before we start.",
@@ -133,7 +133,7 @@ export const READY: readonly ReadyKind[] = [
   },
   {
     sells: "project",
-    line: "One job, one price",
+    line: "One price for one job",
     parts: [
       cover,
       heard,
@@ -212,11 +212,11 @@ export const READY: readonly ReadyKind[] = [
       cover,
       heard,
       yours("The first two weeks", "plan", [
-        "## Week 1: no surprises",
+        "## Week 1: take over",
         "- I meet the team on day one, together and then one by one.",
         "- I take over the meetings that already exist.",
         "- I write down everything that is due in the next 30 days.",
-        "## Week 2: steady",
+        "## Week 2: show you where things stand",
         "- Every open decision has a name and a day.",
         "- You get one page: what is fine, what is late, what worries me.",
       ]),
@@ -248,19 +248,19 @@ export const READY: readonly ReadyKind[] = [
   },
   {
     sells: "sprint",
-    line: "One goal, 90 days",
+    line: "90 days on one goal",
     parts: [
       cover,
       heard,
       { title: "The one goal", kind: "outcomes", from: "new" },
       yours("90 days, in three parts", "plan", [
-        "## Days 1 to 30: find it",
+        "## Days 1 to 30: find where it breaks",
         "- I look at where it breaks, with the people it breaks for.",
         "- We pick one number to move, and write down where it is today.",
-        "## Days 31 to 60: fix it",
+        "## Days 31 to 60: fix the first thing",
         "- We change one thing at a time, so we know what worked.",
         "- Every Friday you see the number.",
-        "## Days 61 to 90: keep it",
+        "## Days 61 to 90: hand it to your team",
         "- What worked becomes how your team does it.",
         "- Someone on your team owns the number from here.",
       ]),
