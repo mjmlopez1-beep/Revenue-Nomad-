@@ -28,9 +28,8 @@ COPY --from=builder /app/scripts/start.mjs ./start.mjs
 COPY --from=builder /app/scripts/demo.mjs /app/scripts/demo-gate.mjs ./
 # Rebuilds intel.json from Postgres, by hand (docs/RESTORE-RUNBOOK.md, E). Never run by the server.
 COPY --from=builder /app/scripts/restore-from-postgres.mjs ./restore-from-postgres.mjs
-# Encrypted member seed (opened at runtime with RN_INTEL_SEED_KEY)
-COPY --from=builder /app/data/intel-seed.enc ./data/intel-seed.enc
-COPY --from=builder /app/data/fit-tags.enc ./data/fit-tags.enc
+# The live image also takes data/intel-seed.enc and data/fit-tags.enc. This branch builds the test copy only, whose world is made up:
+# members' encrypted data is never in its image. Never release this branch as it is.
 # Never serve the sample data from this image. If the seed does not open (RN_INTEL_SEED_KEY
 # missing or wrong), every route answers 503 and GET /api/health fails, so the deploy does not
 # go live and nobody can sign in with the sample code.
