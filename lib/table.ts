@@ -899,8 +899,8 @@ export interface State extends MessagingState {
    * file (keepFacts). Nothing about a person.
    */
   siteFacts?: Record<string, KeptFacts>;
-  /** Record ids of people from a company's website whose name a review or an admin took off: found again at every start (markBefore), so no table build walks every fact. */
-  siteNamesOff?: string[];
+  /** Record ids of whoever's name a review or an admin took off: found again at every start (markBefore), so no table build walks every fact. */
+  namesOffIds?: string[];
   /**
    * Remove my name requests from the public page (forgetAsk): the ones an admin reviews (`queue`, Pilot
    * metrics), and the confirmation links emailed to an address at the company or the person's own
@@ -4112,7 +4112,7 @@ function viewGraph(seed: Seed, s: State): Graph {
  * The top-level parts of the state the graph reads (graphSteps, and what it calls), with a margin: scripts/test-viewparts.mts
  * checks that a graph built on its state reads nothing else.
  */
-const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "leadersRemoved", "siteNamesOff", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "siteFacts", "scan"]);
+const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "leadersRemoved", "namesOffIds", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "siteFacts", "scan"]);
 /** Parts a change may touch and keep the graph: credits, unlocks, confirmations, follows and the rest no graph reads. */
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>
@@ -4301,7 +4301,7 @@ const FRESH_QUIET = new Set([
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
-  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "siteNamesOff", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen", "jobRuns", "spend",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
@@ -11919,7 +11919,7 @@ export async function perform(
      */
     const removeFact = (k: string, cur: FieldValue, why?: "retract"): number => {
       s.values[k] = { ...cur, status: "removed", ...(why === "retract" ? { back: true as const } : {}) };
-      if (!why && k.startsWith("p_site_") && k.endsWith(".name") && !s.siteNamesOff?.includes(k.slice(0, -5))) (s.siteNamesOff ??= []).push(k.slice(0, -5));
+      if (!why && k.endsWith(".name") && !s.namesOffIds?.includes(k.slice(0, -5))) (s.namesOffIds ??= []).push(k.slice(0, -5));
       delete s.values[k].reporters;
       delete s.verifications[k];
       let taken = 0;
@@ -19614,7 +19614,7 @@ function holdMembersLeaders(s: State, seed: Seed, nameOf: (companyId: string) =>
   return n;
 }
 /** What no member wrote or keeps, or is looked up by its own keys below. */
-const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen", "siteFacts", "siteNamesOff", "about", "scan", "ledger", "funding", "radar", "investors", "values", "unlocks", "verifications"]);
+const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen", "siteFacts", "namesOffIds", "about", "scan", "ledger", "funding", "radar", "investors", "values", "unlocks", "verifications"]);
 /**
  * Whether a member has this person from a company's website: something of theirs unlocked, added or confirmed, or their
  * record named in what members keep (a pipeline, a list, a note), or a person a member added there under the same name.
@@ -20005,9 +20005,9 @@ function markBefore(s: State, seed: Seed): void {
     const v = s.values[l.ref];
     if (v?.status === "removed" && v.by === l.memberId && !v.back) v.back = true;
   }
-  const off = Object.keys(s.values).filter((k) => k.startsWith("p_site_") && k.endsWith(".name") && s.values[k].status === "removed" && !s.values[k].back).map((k) => k.slice(0, -5));
-  if (off.length) s.siteNamesOff = off;
-  else delete s.siteNamesOff;
+  const off = Object.keys(s.values).filter((k) => k.endsWith(".name") && s.values[k].status === "removed" && s.values[k].value && !s.values[k].back).map((k) => k.slice(0, -5));
+  if (off.length) s.namesOffIds = off;
+  else delete s.namesOffIds;
   if (partOn("people")) return;
   let theirs: ReturnType<typeof membersPeople> | null = null;
   for (const [cid, rec] of Object.entries(s.leaders ?? {})) for (const l of rec.more ?? []) if (!l.held && (theirs ??= membersPeople(s, seed))(cid, l.name)) l.held = true;
@@ -20020,10 +20020,11 @@ const PERSON_FIELDS_SOLD = ["name", "title", "email", "phone", "linkedin"] as co
  */
 function namesTakenOff(s: State, g: Graph): Map<string, { id: string; name: string; companyId?: string }[]> {
   const out = new Map<string, { id: string; name: string; companyId?: string }[]>();
-  for (const id of new Set([...g.contacts.keys(), ...(s.siteNamesOff ?? [])])) {
+  for (const id of s.namesOffIds ?? []) {
     const v = byField(s, "values", id, "name");
     if (v?.status !== "removed" || v.back || !v.value) continue;
     const companyId = g.contacts.get(id)?.companyId;
+    if (!companyId && !id.startsWith("p_site_")) continue;
     for (const key of ownKeys(v.value)) out.set(key, [...(out.get(key) ?? []), { id, name: v.value, ...(companyId ? { companyId } : {}) }]);
   }
   return out;

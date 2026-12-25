@@ -408,7 +408,7 @@ const REFRESH_GAP_MS = () => {
 /** Each pass's last answer worked out, with the state and hour it was worked out for. */
 const lastWorked = new Map<string, { s: State; seed: Seed; hour: number; v: unknown }>();
 // MEMBER_FILES too: a signal from a member's connections file or network never outlives the file.
-const STALE_UNSAFE = new Set([...MEMBER_FILES, "companyMerges", "removedFirms", "firmReview", "notMine", "names", "leadersRemoved", "siteNamesOff", "forgets", "closures", "seatPrivate", "seed"]);
+const STALE_UNSAFE = new Set([...MEMBER_FILES, "companyMerges", "removedFirms", "firmReview", "notMine", "names", "leadersRemoved", "namesOffIds", "forgets", "closures", "seatPrivate", "seed"]);
 const privacyOf = (s: State, id: string) => {
   const p = s.profiles?.[id] as { nameHidden?: boolean; partnersOff?: boolean; fractionals?: boolean; displayName?: string } | undefined;
   return `${!!p?.nameHidden}|${!!p?.partnersOff}|${p?.fractionals ?? ""}|${p?.displayName ?? ""}`;
