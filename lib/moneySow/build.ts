@@ -7,14 +7,14 @@ import { plusDays, sameDay } from "../money";
 import type { BookTerm, SowAsk, SowChoice, SowDraft, SowRow } from "../moneyTypes";
 import { FORM } from "../moneyWords";
 import { NOBODY, placed, rowsOf } from "./draft";
-import { clientIn, guessed, isPerson, ofOthers, written, type Own } from "./names";
+import { clientIn, familyOf, guessed, isPerson, ofOthers, written, type Own } from "./names";
 import { LISTED, pricesIn, raiseIn, sharesIn, type Per, type Price } from "./pay";
 import { nearName, saidName } from "./same";
 import { settle, uniq, type Cand, type Said, type Settled, type Why } from "./settle";
-import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noExit, noMinimum, noticesIn, signingIn, type After, type Days, type FoundDay, type FoundNotice } from "./term";
-import { blockAt, cite, sentence, sentenceAt, type Cite, type FileText } from "./text";
-import { amountsIn, dayOf, daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
-import { CHOICE, FIELD, LINE, payWords, Q, TAB } from "./words";
+import { aftersIn, daysIn, freeExit, hoursIn, lengthsIn, noExit, noMinimum, noticesIn, order, signaturesIn, signingIn, type After, type Days, type FoundDay, type FoundNotice } from "./term";
+import { blockAt, cite, isOpen, sentence, sentenceAt, type Cite, type FileText } from "./text";
+import { amountsIn, datesIn, dayOf, daysOf, lastDay, monthsOf, shortDay, spanWords, type Cur, type Span } from "./values";
+import { CHOICE, FIELD, LINE, oftenWords, payWords, Q, TAB } from "./words";
 
 type Length = Pick<Span, "n" | "unit" | "business">;
 /** What a second reader says a file holds, each found in the file (lib/moneySow/check.ts). */
@@ -30,6 +30,8 @@ export interface Claims {
   length?: Said<Length>;
   after?: Said<After>;
   notice?: Said<number>;
+  /** Whether they can end it before the first term is over. */
+  early?: Said<boolean>;
   hours?: Said<number>;
   signed?: Said<string>;
 }
@@ -63,8 +65,12 @@ interface Pay {
   main: { cents: number; kind: "retainer" | "hourly" | "project"; every?: number; p: Price } | null;
   steps: { month?: number; from?: string; cents: number; p: Price }[];
   once: { cents: number; months: number; p: Price } | null;
-  ask: { why: Why | "currency" | "unit" | "options" | "check"; offers: Price[]; kind: "retainer" | "hourly" | "project" | null } | null;
+  ask: { why: Why | "currency" | "unit" | "options" | "check" | "before"; offers: Price[]; kind: "retainer" | "hourly" | "project" | null } | null;
+  /** The rows of a table that says what each stretch of months costs, first to last. */
+  rows?: { at: number; end: number }[];
 }
+/** Paid by the day, the week or every two weeks: what that comes to in a month is the member's to say. */
+const ticks = (p: Price): boolean => p.per === "week" || p.per === "day" || !!p.often;
 const fits = (p: Price) => !["not", "old", "extra", "part"].includes(p.role) && !p.about;
 const said = (p: Price) => payWords(p.cents, p.per, p.cur);
 /** "Paid in full each year", "billed quarterly": the pay is asked for that often, not only stated so. */
@@ -92,7 +98,79 @@ const lessAt = (f: FileText, p: Price): boolean => {
   return f.blocks.slice(Math.max(0, k - 1), k + 3).some((x) => !x.order && f.text.slice(x.at, x.end).split(/(?<=[.;])\s/).some((t) => LESS.test(t) && !/\b(?:if|when|unless|pre-?pa(?:y|id)|up ?front|in advance|annually)\b/i.test(t)));
 };
 
-function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) => boolean, doubt = false): Pay {
+/** Words that make rows of a table offers to pick from, not one price after the other. */
+const PICK = /\b(?:option|package|tier|plan|choice|alternative)\b/i;
+const Q_WORDS = ["first", "second", "third", "fourth"];
+/** "January to March 2027 | $6,000", "April to June 2027 | $7,500": each row has its own first day, one after the other. */
+function risingRows(f: FileText, prices: Price[], today: string): { main: Price; steps: Pay["steps"]; rows: { at: number; end: number }[] } | null {
+  const days = daysIn(f, today);
+  const list: { p: Price; from: string; to: string | null; at: number; end: number }[] = [];
+  for (const p of [...prices].sort((a, b) => a.at - b.at)) {
+    const b = blockAt(f, p.at);
+    if (!b?.cells || b.order || list.some((r) => r.at === b.at)) continue;
+    const head = f.text.slice(b.at, p.at);
+    if (PICK.test(head)) return null;
+    const inRow = (all: FoundDay[]) => all.filter((d) => d.at >= b.at && d.at < b.end && !d.open && !d.unsure && !d.or);
+    const q = head.match(/\bq([1-4])\s*,?\s*(?:of\s+)?(20\d\d)\b/i) ?? head.match(/\b(first|second|third|fourth) quarter,?\s*(?:of\s+)?(20\d\d)\b/i);
+    const n = q ? (/\d/.test(q[1]) ? Number(q[1]) : Q_WORDS.indexOf(q[1].toLowerCase()) + 1) : 0;
+    const starts = inRow(days.starts);
+    const from = q ? `${q[2]}-${String(n * 3 - 2).padStart(2, "0")}-01` : starts.length === 1 ? starts[0].day : null;
+    if (!from) continue;
+    list.push({ p, from, to: inRow(days.ends)[0]?.day ?? null, at: b.at, end: b.end });
+  }
+  const all = new Set(prices.map((p) => p.cents));
+  if (list.length < 2 || [...all].some((c) => !list.some((r) => r.p.cents === c))) return null;
+  if (list.some((r, i) => i > 0 && (r.from <= list[i - 1].from || (list[i - 1].to !== null && r.from <= list[i - 1].to!)))) return null;
+  // The rows of one table, with nothing between them.
+  const at = list.map((r) => f.blocks.findIndex((b) => b.at === r.at));
+  if (at.some((k, i) => i > 0 && k !== at[i - 1] + 1)) return null;
+  return { main: list[0].p, steps: list.slice(1).filter((r, i) => r.p.cents !== list[i].p.cents).map((r) => ({ from: r.from, cents: r.p.cents, p: r.p })), rows: list.map(({ at, end }) => ({ at, end })) };
+}
+
+const CHANGES = /\b(?:effective(?:\s+date)?|takes? effect|in effect|starts?|starting|begins?|beginning|commenc\w+|from|as of|in force)\s*(?:[:|]\s*)?(?:on\s+|as of\s+|from\s+)?(?:the\s+)?(?:\w+day,?\s+)?$/i;
+/** The day an amendment's new terms hold from. Null: it says none, or more than one. */
+function changesOn(f: FileText): string | null {
+  const us = order(f) === "month";
+  const days = new Set<string>();
+  for (const d of datesIn(f.text)) {
+    if (d.y === undefined || isOpen(f, d.at, d.end) || !CHANGES.test(f.text.slice(Math.max(0, d.at - 60), d.at)) || /\b(?:dated|agreement of|made (?:on|as of)|entered into)\b[^.;\n]{0,20}$/i.test(f.text.slice(Math.max(0, d.at - 60), d.at))) continue;
+    const day = d.odd && !us ? null : dayOf(d);
+    if (!day) return null;
+    days.add(day.day);
+  }
+  return days.size === 1 ? [...days][0] : null;
+}
+/** "Current retainer: $5,000 per month", "increases from $8,000". */
+const NOW = /\b(?:current(?:ly)?|existing|present|today'?s|old|previous|prior)\b[^.;\n$€£]{0,40}$/i;
+/**
+ * A new price that starts later is not what they pay now. The one until then is stated where the file has it, with the new one as a
+ * step; where it hasn't, the member is asked what they pay until then. An amendment that says no day asks whether it holds.
+ */
+function changed(f: FileText, was: Pay, today: string): Pay {
+  let pay = was;
+  // "Current retainer: $5,000", "New retainer: $6,000": two prices, and the file says which one is new.
+  const two = [...new Map((was.ask && ["options", "check"].includes(was.ask.why) ? was.ask.offers : []).map((p) => [p.cents, p])).values()];
+  const news = two.filter((p) => !NOW.test(f.text.slice(sentenceAt(f, p.at).at, p.at)));
+  if (two.length === 2 && news.length === 1 && two.every((p) => p.per === "month" && p.cur === "USD" && !p.open && !p.odd) && /\b(?:new|revised|updated)\b/i.test(f.text.slice(sentenceAt(f, news[0].at).at, news[0].at))) pay = { main: { cents: news[0].cents, kind: "retainer", p: news[0] }, steps: [], once: null, ask: null };
+  const out = change(f, pay, today);
+  return out === pay ? was : out;
+}
+function change(f: FileText, pay: Pay, today: string): Pay {
+  if (pay.main?.kind !== "retainer" || pay.main.every || pay.steps.length || pay.once) return pay;
+  const main = pay.main.p;
+  const amends = AMENDS.test(f.blocks.slice(0, 5).map((b) => f.text.slice(b.at, b.end)).join("\n"));
+  const olds = pricesIn(f).filter((p) => p.cents !== main.cents && p.per === main.per && p.cur === main.cur && !p.about && !p.open && (p.role === "old" || NOW.test(f.text.slice(sentenceAt(f, p.at).at, p.at))));
+  const old = new Set(olds.map((p) => p.cents)).size === 1 ? olds[0] : null;
+  if (!amends && !old) return pay;
+  const from = main.from && main.from.y !== undefined ? dayOf(main.from)?.day ?? null : changesOn(f);
+  if (!from) return amends ? { main: null, steps: [], once: null, ask: { why: "check", offers: old ? [main, old] : [main], kind: "retainer" } } : pay;
+  if (from <= today) return { ...pay };
+  const steps: Pay["steps"] = [{ from, cents: main.cents, p: main }];
+  if (old) return { ...pay, main: { cents: old.cents, kind: "retainer", p: old }, steps };
+  return amends ? { main: null, steps, once: null, ask: { why: "before", offers: [], kind: "retainer" } } : pay;
+}
+
+function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) => boolean, doubt = false, today = ""): Pay {
   const none: Pay = { main: null, steps: [], once: null, ask: null };
   // What another client paid is never said to be this one's pay.
   const all = pricesIn(f).filter(fits).map((p) => (p.strong && (doubt || elsewhere(p.at)) ? { ...p, strong: false } : p));
@@ -110,6 +188,9 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
   const open = all.filter((p) => (p.open || p.odd) && ["fee", "total", "once", "loose"].includes(p.role));
   const by = (per: Per) => strong.filter((p) => p.role === "fee" && p.per === per);
   const cents = (list: Price[]) => [...new Map(list.map((p) => [p.cents, p])).values()];
+  // "$4,250 every two weeks", "$950 per day": the price is said back and what it comes to in a month is asked. Never "a project".
+  const tick = cents([...all.filter((p) => ticks(p) && !p.open), ...theirs.flatMap(({ c, p }) => (p && !p.per && !p.open && (c.per === "day" || c.per === "week") ? [p.often ? p : { ...p, per: c.per }] : []))].filter((p) => p.cur === "USD"));
+  if (tick.length && !claims?.badPrice && !strong.some((p) => p.per)) return ask("unit", [...tick, ...cents(strong.filter((p) => (p.role === "total" || p.role === "once") && !p.own && !tick.some((t) => t.cents === p.cents)))], "retainer");
   if (!strong.length) {
     if (open.length) return ask("open", open, open[0].per === "hour" ? "hourly" : open[0].per ? "retainer" : null);
     // Nothing says plainly which sum is the pay: those that stand where the price is given, or are a fee, are offered.
@@ -158,9 +239,12 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     if (more.length) return ask("two", [...monthly, ...more.map(({ c, p }) => p ?? ({ cents: c.cents, cur: "USD", at: c.at, end: c.end, words: "", per: "month", role: "fee", strong: false, label: "" } as Price))], "retainer");
     let main = monthly[0];
     let steps: Pay["steps"] = [];
+    let rows: Pay["rows"];
     if (monthly.length > 1) {
-      const plan = scheduleOf(monthly);
+      const rising = risingRows(f, by("month"), today);
+      const plan = rising ?? scheduleOf(monthly);
       if (!plan) return ask("options", monthly, "retainer");
+      rows = rising?.rows;
       main = plan.main;
       steps = plan.steps;
     }
@@ -185,7 +269,7 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     const here = blockAt(f, main.at);
     const unsaid = steps.length ? [] : all.filter((p) => !strong.includes(p) && p.cents !== main.cents && p.cur === main.cur && (p.role === "loose" || p.role === "fee") && (!p.per || p.per === "month") && p.cents >= main.cents * 0.4 && p.cents <= main.cents * 2.5 && (p.per ? !p.about && !elsewhere(p.at) : !!here && p.at >= here.at && p.at < here.end && p.cents * 2 !== main.cents) && !LISTED.test(sentence(f, p.at)) && !/\bpro-?rat/i.test(sentence(f, p.at)));
     if (unsaid.length) return ask("options", [main, ...unsaid.map((p) => ({ ...p, per: "month" as const }))], "retainer");
-    return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: one[0] ? { cents: one[0].cents, months: first > 1 ? covers : 0, p: one[0] } : null, ask: null };
+    return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: one[0] ? { cents: one[0].cents, months: first > 1 ? covers : 0, p: one[0] } : null, ask: null, ...(rows ? { rows } : {}) };
   }
   const alone = (p: Price): Pay["once"] => {
     const one = beside(p);
@@ -261,6 +345,9 @@ function scheduleOf(list: Price[]): { main: Price; steps: Pay["steps"] } | null 
   return { main, steps };
 }
 
+/** "The first six months are fixed", "after the initial term": something may keep them until then. */
+const HOLDS = /\b(?:initial|first|minimum)\s+(?:[\w-]+\s+)?(?:term|period|commitment|months?|quarter|year|days|weeks)\b|\b(?:fixed|firm|committed|minimum|locked)\b[^.;\n]{0,30}\b(?:term|months?|weeks|period)\b|\bafter\s+(?:the\s+)?(?:first|initial)\b/i;
+
 interface Ran {
   start: FoundDay;
   end: FoundDay;
@@ -315,10 +402,14 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   const head = f.text.slice(0, 1500);
   if (!x.client && INVOICE.test(head) && !AN_SOW.test(f.text) && ((f.text.match(/\binvoice\b/gi)?.length ?? 0) > 1 || /\b(?:amount|balance|total) due\b/i.test(f.text))) return { ok: false, code: "invoice" };
   const found = clientIn(f, x.own);
-  const who = doubt?.names.length ? { sure: null, maybe: [...(found.sure ? [found.sure] : []), ...found.maybe] } : found;
+  // "Kestrel Bio Holdings, Inc." beside "Kestrel Bio, LLC": which of them it is, is asked.
+  const family = !x.client && found.sure ? familyOf(f, found.sure.name).filter((n) => found.sure!.name.toLowerCase() !== n.toLowerCase()) : [];
+  const signs = (n: string) => f.lines.some((l, i) => l.at >= f.text.length * 0.4 && f.lines[i + 1] && /^(?:by|signature|signed|name|\/s\/|its|authori[sz]ed)\b|^\/s\//i.test(f.text.slice(f.lines[i + 1].at, f.lines[i + 1].at + 24)) && nearName(saidName(f.text.slice(l.at, f.lines[i + 1].at).trim()), n) && saidName(f.text.slice(l.at, f.lines[i + 1].at).trim()).toLowerCase() === n.toLowerCase());
+  const split = family.length > 0 && !signs(found.sure!.name);
+  const who = split ? { sure: null, maybe: [found.sure!, ...family.map((n) => ({ name: n, at: f.text.indexOf(n), end: f.text.indexOf(n) + n.length })).filter((n) => n.at >= 0), ...found.maybe] } : doubt?.names.length ? { sure: null, maybe: [...(found.sure ? [found.sure] : []), ...found.maybe] } : found;
   // A line about another company ("Pinecrest Labs. A six month retainer") says nothing about this one.
   const elsewhere = (at: number): boolean => ofOthers(f, at, x.own, x.client ?? who.sure?.name ?? null);
-  const pay = payIn(f, C, elsewhere, ["amount", "steps", "also"].some(unsure));
+  const pay = changed(f, payIn(f, C, elsewhere, ["amount", "steps", "also"].some(unsure), today), today);
   const sums = pricesIn(f).some((p) => p.role !== "not" && p.role !== "extra");
   if (!x.client && !CONTRACT.test(f.text) && !pay.main && !pay.ask?.offers.length && !who.sure && !(sums && who.maybe.length)) return { ok: false, code: "none" };
 
@@ -332,7 +423,7 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
 
   /* who */
   let name: string | null = who.sure?.name ?? null;
-  const known = [...(who.sure ? [who.sure] : []), ...who.maybe].filter((n, i, list) => list.findIndex((x) => x.name === n.name) === i);
+  const known = [...(who.sure ? [who.sure] : []), ...who.maybe].filter((n, i, list) => !/^(?:inc|llc|llp|ltd|corp|co|plc|limited)\.?$/i.test(n.name) && list.findIndex((x) => x.name === n.name) === i);
   const same = nearName;
   if (x.client) name = x.client;
   else if (C?.client === "not there") name = null;
@@ -341,7 +432,11 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
     const own = [...x.own.people, ...x.own.firms].some((o) => same(o, v));
     if (own) name = who.sure?.name ?? null;
     else if (who.sure) name = same(who.sure.name, v) ? (who.sure.name.length >= v.length ? who.sure.name : v) : null;
-    else if (known.some((k) => same(k.name, v)) && !C.client.open) name = v;
+    // Companies of one family are told apart by their whole names, never by the one they share.
+    else if (split) name = signs(v) && !C.client.open ? v : null;
+    else if (known.some((k) => same(k.name, v)) && !C.client.open && (known.filter((k) => !isPerson(k.name)).length < 2 || C.client.plain)) name = v;
+    // Only people are named by the rules, and the second reader points at the company in a line that agrees or signs.
+    else if (C.client.plain && !C.client.open && !isPerson(v) && known.every((k) => isPerson(k.name)) && !familyOf(f, v).length) name = v;
     if (!name && !own && !known.some((k) => same(k.name, v))) known.push({ name: v, at: C.client.at, end: C.client.end });
     if (name) name = written(f.text, name);
   }
@@ -376,11 +471,18 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   } else {
     const a = pay.ask!;
     kind = a.kind;
+    if (pay.steps.length) {
+      term.steps = pay.steps.map((s) => ({ from: s.from!, cents: s.cents }));
+      seen("steps", pay.steps[0].p);
+    }
     const lens = uniq(lengthsIn(f).filter((l) => l.strong && !l.paid && !elsewhere(l.at)).map((l) => ({ v: l.span, key: lengthKey(l.span), at: l.at, end: l.end, strong: true })));
     const months = lens.length === 1 ? monthsOf(lens[0].v) : null;
     const set = (p: Price): SowChoice["set"] =>
       p.per === "hour" ? { kind: "hourly", cents: p.cents } : p.per === "quarter" ? { kind: "retainer", every: 3, cents: p.cents } : p.per === "year" ? { kind: "retainer", every: 12, cents: p.cents } : p.per ? { kind: "retainer", cents: p.cents } : { kind: "project", cents: p.cents };
-    if (a.why === "currency") {
+    if (a.why === "before") {
+      term.kind = "retainer";
+      asks.push({ k: "amount", q: Q.before(N, longDayOf(pay.steps[0].from!)), tab: TAB.none, choices: [], type: "money", field: FIELD.month });
+    } else if (a.why === "currency") {
       if (a.kind) term.kind = a.kind;
       asks.push({ k: "amount", q: Q.inDollars(N, said(a.offers[0])), tab: TAB.currency, choices: [], type: "money", field: FIELD.dollars });
     } else if (a.why === "unit") {
@@ -388,16 +490,18 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
       const parts = p.per === "year" ? 12 : p.per === "quarter" ? 3 : p.per === null ? months : null;
       const each = parts && p.cents % parts === 0 ? p.cents / parts : null;
       term.kind = "retainer";
-      const often = p.per === "week" || p.per === "day";
+      const often = ticks(p);
       // Two rates by the day or the week: neither is said to be theirs.
-      const one = a.offers.filter((o) => o.per === "week" || o.per === "day").length === 1;
-      const buttons = often ? a.offers.filter((o) => !o.per || o.per === "month").map((o) => choice(o.per ? said(o) : `${said(o)} once`, set(o), o)) : a.offers.flatMap((o) => [...(each ? [choice(payWords(each, "month"), { kind: "retainer", cents: each }, o)] : []), choice(o.per ? said(o) : `${said(o)} once`, set(o), o)]);
-      asks.push({ k: "amount", q: often ? (one ? Q.perMonth(N, said(p)) : Q.monthly(N)) : Q.kind(N), tab: TAB.check, choices: buttons.slice(0, CHOICES_MOST), type: "money", field: buttons.length ? FIELD.other : FIELD.month });
+      const one = a.offers.filter(ticks).length === 1;
+      // Twenty-six pays a year, or twenty-four, come to so much in a usual month.
+      const comes = (o: Price) => Math.round((o.cents * o.often!) / 12);
+      const buttons = often ? a.offers.filter((o) => (o.often && one) || (!ticks(o) && (!o.per || o.per === "month"))).map((o) => (o.often ? choice(payWords(comes(o), "month"), { kind: "retainer", cents: comes(o) }, o) : choice(o.per ? said(o) : `${said(o)} once`, set(o), o))) : a.offers.flatMap((o) => [...(each ? [choice(payWords(each, "month"), { kind: "retainer", cents: each }, o)] : []), choice(o.per ? said(o) : `${said(o)} once`, set(o), o)]);
+      asks.push({ k: "amount", q: often ? (one ? Q.perMonth(N, p.often ? oftenWords(p.cents, p.often, p.cur) : said(p)) : Q.monthly(N)) : Q.kind(N), tab: TAB.check, choices: buttons.slice(0, CHOICES_MOST), type: "money", field: buttons.length ? FIELD.other : FIELD.month });
     } else if (a.offers.length) {
       if (a.kind) term.kind = a.kind;
       const label = (p: Price) => (p.per ? said(p) : `${said(p)} once`);
       // A price by the week or the day is no month's pay: it is never a button.
-      const taps = a.offers.filter((p) => p.per !== "week" && p.per !== "day");
+      const taps = a.offers.filter((p) => !ticks(p));
       const which = a.why === "options" || (a.why === "check" && taps.length > 1);
       asks.push({ k: "amount", q: which ? Q.which(N) : a.kind === "hourly" ? Q.hourly(N) : a.kind === "project" ? Q.project(N) : a.why === "check" && !taps[0]?.per ? Q.kind(N) : Q.monthly(N), tab: a.why === "options" ? TAB.prices : a.why === "check" ? TAB.check : tab(a.why, TAB.prices), choices: a.why === "check" && taps.length === 1 && !taps[0].per && taps[0].role !== "once" && taps[0].role !== "total" ? [choice(payWords(taps[0].cents, "month", taps[0].cur), { kind: "retainer", cents: taps[0].cents }, taps[0]), choice(label(taps[0]), set(taps[0]), taps[0])] : taps.map((p) => choice(label(p), set(p), p)), type: "money", field: taps.length ? FIELD.other : a.kind === "hourly" ? FIELD.hour : a.kind === "project" ? FIELD.project : FIELD.month });
     } else {
@@ -437,13 +541,18 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   const paidFor = (at: number): boolean => { const near = nearby(at); return !pay.main && ranges(near) ? false : near.length ? near.some((p) => theirs.some((t) => t.cents === p.cents)) && (!!pay.main || theirs.every((t) => near.some((p) => p.cents === t.cents))) : !!pay.main; };
   // "$30,000 over the five months", at $6,000 a month: the sum says how long.
   const comesTo = (at: number, months: number | null): boolean => !!pay.main && pay.main.kind === "retainer" && !pay.main.every && !pay.steps.length && !!months && months > 1 && /\b(?:over|for|across)\s+(?:(?:all|the|its|a|full|whole|entire)\s+)*$/i.test(f.text.slice(sentenceAt(f, at).at, at)) && nearby(at).some((p) => !p.per && p.cents === pay.main!.cents * months);
-  const daysRead = daysIn(f, today);
+  // In a table of what each stretch of months costs, only the first row's first day and the last row's last day are the work's.
+  const table = pay.rows ?? [];
+  const inside = (d: FoundDay, rows: { at: number; end: number }[]) => rows.some((r) => d.at >= r.at && d.at < r.end);
+  const stepped = new Set(pay.steps.map((s) => s.from));
+  const all = daysIn(f, today);
+  const daysRead = { ...all, starts: all.starts.filter((d) => !inside(d, table.slice(1)) && !(AMENDS.test(head.slice(0, 400)) && stepped.has(d.day))), ends: all.ends.filter((d) => !inside(d, table.slice(0, -1))) };
   const two = ["start", "until", "also"].some(unsure) ? null : apartRows(f, pay, daysRead, C);
   const only = (d: FoundDay): Settled<string> => ({ sure: { v: d.day, key: d.day, at: d.at, end: d.end, strong: true }, why: "none", offers: [] });
   // "$6,000 in January and $4,000 a month from February": something is paid before that day.
   const apiece = pricesIn(f).filter((p) => fits(p) && p.role !== "total" && !p.months && !theirs.some((t) => t.cents === p.cents || sameMoney(t, p)));
   const unpaid = (d: FoundDay): FoundDay => ((d.paid && !paidFor(d.at)) || (d.priced && apiece.length > 0) || (d.strong && elsewhere(d.at)) ? { ...d, strong: false } : d);
-  const days = { ...daysRead, starts: daysRead.starts.map(unpaid).map((d) => (unsure("start") ? { ...d, strong: false } : d)), ends: daysRead.ends.map((d) => ((d.paid && pay.steps.length) || unsure("until") ? { ...d, strong: false } : unpaid(d))) };
+  const days = { ...daysRead, starts: daysRead.starts.map(unpaid).map((d) => (unsure("start") ? { ...d, strong: false } : d)), ends: daysRead.ends.map((d) => ((d.paid && pay.steps.length && !inside(d, table)) || unsure("until") ? { ...d, strong: false } : unpaid(d))) };
   const dayCand = (d: FoundDay): Cand<string> => ({ v: d.day, key: d.day, at: d.at, end: d.end, strong: d.strong && !d.month, ...(d.open ? { open: true as const } : {}) });
   const begins = days.starts.filter((s) => !s.effective);
   const effective = days.starts.filter((s) => s.effective);
@@ -574,6 +683,10 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
       else if (whole) seen("early", way!);
       else if (!no && way && (way.after || way.anytime) && !way.later && !whole) early(way.days, way);
       else if (!no && way && !way.later && !whole && !phase && !renews && !/\b(?:initial|first|minimum) (?:term|period|commitment)\b/i.test(f.text)) early(way.days, way);
+      // "May leave at any time and needs no reason", and further on how many days before: the two are one way out.
+      else if (!no && way && !way.later && !whole && !leaving && out.sure && free && !HOLDS.test(f.text)) early(way.days, way);
+      // A plain notice, nothing that puts it off, and the second reader points at the sentence that lets them go.
+      else if (!no && way && !way.later && !whole && !leaving && out.sure && C?.early && C.early !== "not there" && C.early.plain && C.early.v && !HOLDS.test(f.text)) early(way.days, way);
       else if (!no && !outs.length && free?.strong) early(0, free);
       else if (!over) {
         const offers = out.offers.length ? out.offers.slice(0, 2).map((o) => o.v) : [30, 60];
@@ -596,7 +709,8 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
 
   /* signed */
   const sign = signingIn(f, today);
-  const filled = sign && "day" in sign ? sign : null;
+  const both = sign && "day" in sign && sign.strong ? null : signaturesIn(f, today, x.own, x.client ?? name);
+  const filled = sign && "day" in sign && (sign.strong || !both) ? sign : both && !(sign && !("day" in sign)) ? both : null;
   const signed = settle(filled ? [{ v: filled.day, key: filled.day, at: filled.at, end: filled.end, strong: filled.strong && !unsure("signed") }] : [], C?.signed, dayKey);
   if (signed.sure && signed.sure.v <= today) (term.signed = signed.sure.v), seen("signed", signed.sure);
   else asks.push({ k: "signed", q: Q.signed(N), tab: TAB.none, choices: [choice(CHOICE.signed, { ...(signed.offers[0] && signed.offers[0].v <= today ? { signed: signed.offers[0].v } : {}) }, signed.offers[0]), choice(CHOICE.notSigned, { unsigned: true })] });
