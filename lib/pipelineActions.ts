@@ -710,9 +710,9 @@ function shown(was: unknown, now: unknown, next?: unknown): void {
 }
 /** The opened form's own id, sent with what it makes. */
 const tapId = (raw: unknown): string | null => (typeof raw === "string" && /^[\w-]{8,64}$/.test(raw) ? raw : null);
-const SAW: Partial<Record<P.Via, string>> = { calendar: " Your calendar has a meeting there.", gmail: " They wrote back already.", message: " They wrote back already.", seat: " Your seat there is on Merlin." };
+const SAW: Partial<Record<P.Via, string>> = { calendar: ", as your calendar has a meeting there", gmail: ", as they wrote back already", message: ", as they wrote back already", seat: ", as your seat there is on Merlin" };
 /** What a tap did (`said`, having put the deal at `put`), as the deal stands now: further on when a meeting there is on their calendar, or they answered already. */
-const stands = (d: P.PipelineEntry, put: P.Stage, said: string): string => (d.stage === put ? said : `Moved to ${P.STAGE_WORDS[d.stage]}.${SAW[d.via[d.stage]!] ?? ""}`);
+const stands = (d: P.PipelineEntry, put: P.Stage, said: string): string => (d.stage === put ? said : `Moved to ${P.STAGE_WORDS[d.stage]}${SAW[d.via[d.stage]!] ?? ""}.`);
 /** The deal's next day is a call's: one the member put in, or the next meeting there on their calendar (`booked`). */
 const callNext = (d: P.PipelineEntry, booked: string | undefined, today: string): boolean => !!d.due && d.due >= today && d.due === (d.meet?.day ?? booked);
 /** When a deal comes up next: its call, or the day Merlin reminds them of. "" for none. */
@@ -775,7 +775,7 @@ function undoNew(log: P.PipelineLog, raw: unknown[], at: unknown, nowMs: number)
   }
   if (!done) throw new ActionError(two ? TWO_OPEN : "That deal has moved on since. Nothing changed.");
   if (all.length === 1) return said;
-  return done === all.length ? "Undone." : `Undone. ${withCommas(all.length - done)} moved on since and ${all.length - done === 1 ? "stays" : "stay"} as ${all.length - done === 1 ? "it is" : "they are"}.`;
+  return done === all.length ? "Undone." : `Undone, except ${withCommas(all.length - done)} that moved on since.`;
 }
 
 /**
@@ -858,7 +858,7 @@ function performNew(
       if (text === "") throw new ActionError("Write a note first.");
       shown(a.was, c.text ?? "", text ?? "");
       P.undoable(e, nowMs, () => P.setCall(e, c.id, text, nowMs));
-      return text === null ? "Note deleted. The call stays." : "Note saved. Only you see it.";
+      return text === null ? "Note deleted." : "Note saved.";
     }
     case "pipeline.remind": {
       const e = entry(a.id);
@@ -901,7 +901,7 @@ function performNew(
       const n = e.notes.find((y) => P.noteKey(y) === String(a.note ?? ""));
       if (n) shown(a.was, n.text, text);
       if (!P.undoable(e, nowMs, () => P.setNote(e, String(a.note ?? ""), text, nowMs))) throw new ActionError("That note isn't there anymore.");
-      return text === null ? "Note deleted." : "Note saved. Only you see it.";
+      return text === null ? "Note deleted." : "Note saved.";
     }
     case "pipeline.lose": {
       const e = entry(a.id);
@@ -916,7 +916,7 @@ function performNew(
         P.loseEntry(e, { stage: a.stage, why: a.why, backOn, never: a.never === true }, nowMs);
         P.checkBack(e, today);
       });
-      return `${shut ? "Deal closed." : "Saved."} ${e.never ? `Merlin won't suggest ${x.nameOf(e.companyId) ?? "this company"} again.` : `Merlin reminds you to check back ${onDay(e.backOn!, today)}.`}`;
+      return `${!shut ? "Saved." : e.stage === "notnow" ? "On hold." : "Deal closed."} ${e.never ? `Merlin won't suggest ${x.nameOf(e.companyId) ?? "this company"} again.` : `Merlin reminds you to check back ${onDay(e.backOn!, today)}.`}`;
     }
     case "pipeline.clear":
     case "pipeline.wrote": {
@@ -929,7 +929,7 @@ function performNew(
         x.hold(e);
         P.undoable(e, nowMs, () => (a.type === "pipeline.clear" ? P.clearTarget(e, nowMs) : P.wroteTo(e, nowMs)));
       }
-      if (a.type === "pipeline.clear") return `Cleared ${targetsN(at.length)}. Find ${at.length === 1 ? "it" : "them"} in Closed.`;
+      if (a.type === "pipeline.clear") return `${targetsN(at.length)} moved to Closed.`;
       const said = `Moved ${targetsN(at.length)} to Sent.`;
       const one = at.length === 1;
       const { booked } = x.days(at[0].companyId);
@@ -945,7 +945,7 @@ function performNew(
       const month = monthLong(monthOf(today), today);
       // It was out of Best case (lib/pipeline.ts inDoubt), and the Money page shows that total.
       if (n === 1 && P.moneyOn() && doubt.has(kept[0]) && (kept[0].value || kept[0].once)) return `${x.nameOf(kept[0].companyId) ?? "The locked company"} counts again.`;
-      return n === 1 ? `Still in play. Work starts in ${month} now.` : `Kept ${withCommas(n)} deals in ${month}.`;
+      return n === 1 ? `Work starts in ${month} now.` : `Kept ${withCommas(n)} deals in ${month}.`;
     }
     case "pipeline.did": {
       const e = entry(a.id);

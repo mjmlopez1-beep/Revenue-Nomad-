@@ -146,28 +146,47 @@ export async function pipelineAct(action: Action, leaving = false): Promise<{ ok
   return { ok: true, message: r.message ?? "" };
 }
 
-/** Take back one tap on the deals it changed. `at`: which tap (PipelineRec.undoAt), so an old button never undoes a newer one. */
-const undoTap = (toast: Toast, ids: string[], at: string | undefined, undone?: () => void) =>
-  void pipelineAct({ type: "pipeline.unsent", ids, ...(at ? { at } : {}) } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok)));
+/** What a value form changed, with what it showed for that: an old page never puts an old price back over a newer one. */
+export const valueChange = (r: Pick<PipelineRec, "id" | "value" | "pitch">, value: string, pitch: string) => {
+  const [v0, p0] = [r.value ? String(r.value) : "", r.pitch ?? ""];
+  const [v, p] = [value.trim(), pitch.trim()];
+  const [money, seat] = [v !== v0, p !== p0];
+  return { type: "pipeline.value" as const, id: r.id, ...(money ? { value: v || null } : {}), ...(seat ? { pitch: p || null } : {}), was: { ...(money ? { value: r.value ?? null } : {}), ...(seat ? { pitch: r.pitch ?? null } : {}) } };
+};
+
+/** The tap an action was, and the deals it changed (lib/tableTypes.ts ActionResult): what its Undo takes back, and nothing else. */
+type TapDone = { at: string; ids: string[] };
+/** What Merlin says when the connection is gone (app/ui/shared.tsx post): the tap can be tried again as it was. */
+const OFFLINE = /^Merlin (?:couldn't be reached|is taking too long)/;
+const undoOf = (toast: Toast, tap: TapDone | undefined, undone?: () => void) => (tap?.ids.length ? { action: { label: "Undo", onClick: () => undoTap(toast, tap, undone) } } : {});
+/** Take back one tap on the deals it changed. With no connection the button stays: that change can still be taken back. */
+const undoTap = (toast: Toast, tap: TapDone, undone?: () => void) =>
+  void pipelineAct({ type: "pipeline.unsent", id: tap.ids[0], ids: tap.ids, at: tap.at } as never).then((u) => {
+    if (u.ok) undone?.();
+    toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok, u.ok || !OFFLINE.test(u.message) ? undefined : { ms: UNDO_MS, ...undoOf(toast, tap, undone) });
+  });
+/** A save with no answer after this long is said to have failed. Sent again it is the same note, call or price: the form's own id goes with it. */
+const PATIENCE_MS = 20_000;
+const orLate = <T extends { error?: string }>(answer: Promise<T>): Promise<T | { error: string }> =>
+  new Promise((done, fail) => {
+    const t = setTimeout(() => done({ error: "Merlin is taking too long to answer. Try again." }), PATIENCE_MS);
+    answer.then(done, fail).finally(() => clearTimeout(t));
+  });
 /** How long Undo stays up. */
 export const UNDO_MS = 9000;
 /**
  * A tap on the new Pipeline (RN_PIPE2): sent with the member's own day, said in the server's words, with Undo for every deal
- * that one tap changed. `quiet`: a page that says a refusal itself, where the member is looking.
+ * that one tap changed. `quiet`: a page that says a refusal itself, where the member is looking. `undone`: what the page does once it is taken back.
  */
-export async function tapDeal(toast: Toast, action: Action | PipelineDealAction, quiet = false): Promise<{ ok: boolean; message: string }> {
-  const was = new Map((view?.entries ?? []).map((e) => [e.id, e.undoAt]));
-  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action: { ...action, today: localDay() } as never });
+export async function tapDeal(toast: Toast, action: Action | PipelineDealAction, quiet = false, undone?: () => void): Promise<{ ok: boolean; message: string }> {
+  type Answer = { message?: string; pipeline?: PipelineView; tap?: TapDone; error?: string };
+  const r: Answer = await orLate(post<Answer>({ action: { ...action, today: localDay() } as never }));
   if (r.error) {
     if (!quiet) toast(r.error, true);
     return { ok: false, message: r.error };
   }
   setPipeline(r.pipeline);
-  // Another tab may have changed a deal since the last read: this tap's are the ones with the newest mark.
-  const fresh = (r.pipeline?.entries ?? []).filter((e) => e.undoAt && e.undoAt !== was.get(e.id));
-  const at = fresh.map((e) => e.undoAt!).sort().pop();
-  const ids = fresh.filter((e) => e.undoAt === at).map((e) => e.id);
-  toast(r.message || "Saved.", false, { ms: UNDO_MS, ...(ids.length ? { action: { label: "Undo", onClick: () => undoTap(toast, ids, at) } } : {}) });
+  toast(r.message || "Saved.", false, { ms: UNDO_MS, ...undoOf(toast, r.tap, undone) });
   return { ok: true, message: r.message ?? "" };
 }
 
@@ -194,34 +213,23 @@ type Toast = (text: string, err?: boolean, opts?: { action?: { label: string; on
  * logged (pipeline.sent with `mark`), then "Moved to Sent." with Undo (pipeline.unsent puts it back as it was).
  */
 export async function markAsSent(toast: Toast, a: Extract<Action, { type: "pipeline.sent" }>, undone?: () => void): Promise<boolean> {
-  return withUndo(toast, { ...a, mark: true }, (e) => e.company === a.companyId && !["won", "lost", "notnow"].includes(e.stage), undone);
+  return withUndo(toast, { ...a, mark: true }, undone);
 }
 /** A follow-up or a nudge the member says went out (pipeline.followed), with the same Undo. `seen`: the deal as Home's plan had it (lib/pipeline.ts noteSeen). */
-export const markFollowed = (toast: Toast, id: string, undone?: () => void, seen?: string): Promise<boolean> => withUndo(toast, { type: "pipeline.followed", id, ...(seen ? { seen } : {}) }, (e) => e.id === id, undone);
+export const markFollowed = (toast: Toast, id: string, undone?: () => void, seen?: string): Promise<boolean> => withUndo(toast, { type: "pipeline.followed", id, ...(seen ? { seen } : {}) }, undone);
 /**
  * An answer on Home's "Your first reply" (lib/pipeline.ts planTap), about the deal as its card had it, with the same Undo. When the
  * deal has moved on since, the server says where it is, nothing changes, and it is read again.
  */
 export async function planTap(toast: Toast, a: Omit<Extract<PipelineDealAction, { type: "pipeline.plan" }>, "type">, say: string, undone: () => void): Promise<boolean> {
-  const ok = await withUndo(toast, { ...a, type: "pipeline.plan" } as never, (e) => e.id === a.id, undone, say);
+  const ok = await withUndo(toast, { ...a, type: "pipeline.plan" } as never, undone, say);
   if (!ok) await loadPipeline(true);
   return ok;
 }
-async function withUndo(toast: Toast, action: Action, find: (e: PipelineView["entries"][number]) => boolean, undone?: () => void, say?: string): Promise<boolean> {
-  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action });
+async function withUndo(toast: Toast, action: Action, undone?: () => void, say?: string): Promise<boolean> {
+  const r = await post<{ message?: string; pipeline?: PipelineView; tap?: TapDone }>({ action });
   if (r.error) return toast(r.error, true), false;
   setPipeline(r.pipeline);
-  const e = r.pipeline?.entries.find(find);
-  toast(say ?? (r.message || "Moved to Sent."), false, {
-    ms: 9000,
-    ...(e
-      ? {
-          action: {
-            label: "Undo",
-            onClick: () => (e.undoAt ? undoTap(toast, [e.id], e.undoAt, undone) : void pipelineAct({ type: "pipeline.unsent", id: e.id } as never).then((u) => (u.ok && undone?.(), toast(u.message || (u.ok ? "Undone." : "That didn't go through. Try again."), !u.ok)))),
-          },
-        }
-      : {}),
-  });
+  toast(say ?? (r.message || "Moved to Sent."), false, { ms: UNDO_MS, ...undoOf(toast, r.tap, undone) });
   return true;
 }

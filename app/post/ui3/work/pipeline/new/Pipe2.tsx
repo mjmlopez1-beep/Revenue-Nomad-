@@ -13,10 +13,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { closedOf, dayReader, movedCards, notStarted, todayCards, todayHead, type Ctx } from "@/lib/pipeToday";
-import { localDay } from "@/lib/localDay";
+import { localDay, localMinutes } from "@/lib/localDay";
 import { OPEN_STAGES, STAGE_WORDS, isOpen, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { justCameBack } from "../../../../../ui/layer";
 import { useToast } from "../../../../../ui/shared";
+import onDemand, { SheetWait } from "../../../../onDemand";
 import { useLayer, useUi } from "../../../../ui";
 import { openConversation } from "../../../../Messages";
 import { useApp } from "../../../../shell/pages";
@@ -29,19 +30,20 @@ import { openDealPaper } from "../../../dealPaper";
 import { RECORDS_MAX, useRecord, useRecords } from "../../../recordStore";
 import { WorkMain } from "../../parts";
 import { BackKeeper, SidePage, Tabs, headline, whenSettled, type TabKey } from "./kit";
-import { HostCtx, nameOf, titleOf, type Host, type Pg, type Sh } from "./host";
+import { hasDraft } from "./drafts";
+import { HostCtx, lockedOf, nameOf, titleIn, type Host, type Pg, type Sh } from "./host";
 import { MoneyTab, type MoneyTabProps } from "./moneySlot";
-import { FirstDeal, TaskList } from "./Today";
+import { FirstDeal, TaskList, listWords } from "./Today";
 import { Closed, FindBox, Found, PhoneBoard, WideBoard, type BoardTab } from "./Board";
 import { DealPage } from "./Deal";
 import { CallPage, HoldPage, IntrosPage, LosePage, MeetPage, PersonPage, PickPage, RemindPage } from "./Ask";
 import { SheetHost } from "./Sheets";
 import "./pipe2.css";
 
-const WonSheet = dynamic(() => import("../../../../WonSheet").then((m) => m.WonSheet), { ssr: false });
-const FollowUpSheet = dynamic(() => import("../../../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
-const NextStepSheet = dynamic(() => import("../../../NextStepSheet").then((m) => m.NextStepSheet), { ssr: false });
-const CompanyNoteSheet = dynamic(() => import("../../../CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false });
+const WonSheet = onDemand((loading) => dynamic(() => import("../../../../WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("../../../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
+const NextStepSheet = onDemand((loading) => dynamic(() => import("../../../NextStepSheet").then((m) => m.NextStepSheet), { ssr: false, loading }));
+const CompanyNoteSheet = onDemand((loading) => dynamic(() => import("../../../CompanyPeople").then((m) => m.CompanyNoteSheet), { ssr: false, loading }));
 
 /** A sheet of the rest of the app over this page: the win's terms, a follow-up, a first note, a referral. */
 type Over = { k: "won" | "write" | "first" | "again"; id: string } | { k: "pass"; company: string };
@@ -52,15 +54,16 @@ interface Kept {
   stage: BoardTab | null;
   stack: Pg[];
   all: boolean;
-  each: boolean;
+  each: string[] | null;
 }
 let kept: Kept | null = null;
 
-/** The member's own day. It turns while the page is open, and is read again when they come back to it. */
-function useToday(): string {
+/** The member's own day, and the minutes gone by on their clock. Both turn while the page is open, and are read again when they come back to it. */
+function useToday(): { today: string; min: number } {
   const [today, setToday] = useState(() => localDay());
+  const [min, setMin] = useState(() => localMinutes());
   useEffect(() => {
-    const look = () => setToday(localDay());
+    const look = () => (setToday(localDay()), setMin(localMinutes()));
     const t = setInterval(look, 60_000);
     const seen = () => {
       if (document.visibilityState !== "visible") return;
@@ -73,7 +76,7 @@ function useToday(): string {
       document.removeEventListener("visibilitychange", seen);
     };
   }, []);
-  return today;
+  return { today, min };
 }
 
 /** A card that is done goes away with the button that was tapped: focus goes to the headline, which says what is left. */
@@ -91,8 +94,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const ui = useUi();
   const toast = useToast();
   const plans = usePlans();
-  const today = useToday();
-  const { phone } = c;
+  const { today, min } = useToday();
+  const { phone, byId } = c;
   const deals = view.entries;
   const money = !!view.money && !!MoneyTab;
 
@@ -104,7 +107,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const [side, setSide] = useState<"add" | "list" | null>(null);
   const [over, setOver] = useState<Over | null>(null);
   const [all, setAll] = useState(was?.all ?? false);
-  const [each, setEach] = useState(was?.each ?? false);
+  /** "Go one by one": the deals that moved together, answered one at a time in the shared card's place. */
+  const [each, setEach] = useState<string[] | null>(was?.each ?? null);
   const [q, setQ] = useState("");
   const [moneyAt, setMoneyAt] = useState<MoneyTabProps["at"]>(undefined);
   useEffect(() => {
@@ -120,13 +124,27 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const day = useMemo(() => dayReader(), []);
   const x = useMemo<Ctx>(() => {
     const via = new Set((plans ?? []).filter((p) => !p.done).map((p) => p.company));
-    return { today, day, money, way: (co) => recs.get(co)?.wayIn.button ?? null, warm: (co) => via.has(co) || ["know", "intro"].includes(recs.get(co)?.wayIn.kind ?? "") };
-  }, [today, day, recs, plans, money]);
-  const cards = useMemo(() => {
+    return { today, min, day, money, locked: (co) => lockedOf({ byId }, co), way: (co) => recs.get(co)?.wayIn.button ?? null, warm: (co) => via.has(co) || ["know", "intro"].includes(recs.get(co)?.wayIn.kind ?? "") };
+  }, [today, min, day, recs, plans, money, byId]);
+  const { cards, of } = useMemo(() => {
     const list = todayCards(deals, x);
-    return each ? list.flatMap((k) => (k.step === "group" ? movedCards(deals, x) : [k])) : list;
+    const left = each ? movedCards(deals, x).filter((k) => each.includes(k.rec!.id)) : [];
+    if (!each || !left.length) return { cards: list, of: null };
+    const one = left[0];
+    return { cards: list.map((k) => (k.step === "group" ? one : k)), of: { key: one.key, t: `${each.length - left.length + 1} of ${each.length}` } };
   }, [deals, x, each]);
-  const deal = (id: string) => deals.find((r) => r.id === id);
+  // A deal taken off on another device while something typed about it is still open: the words stay up, and Save says so.
+  const before = useRef(new Map<string, PipelineRec>());
+  useEffect(() => {
+    before.current = new Map(deals.map((r) => [r.id, r]));
+  }, [deals]);
+  const [gone, setGone] = useState<ReadonlyMap<string, PipelineRec>>(new Map());
+  useLayoutEffect(() => {
+    const now = new Set(deals.map((r) => r.id));
+    const lost = [...before.current].filter(([id]) => !now.has(id) && hasDraft(id));
+    if (lost.length) setGone((g) => new Map([...g, ...lost]));
+  }, [deals]);
+  const deal = (id: string) => deals.find((r) => r.id === id) ?? (hasDraft(id) ? gone.get(id) : undefined);
 
   /* ---------- what is open ---------- */
   // A page or a sheet whose deal is gone (undone, removed in another tab) closes.
@@ -208,15 +226,23 @@ export function Pipe2({ view }: { view: PipelineView }) {
     if (going.current.has(key)) return { ok: false, message: "" };
     going.current.add(key);
     setSaving([...going.current]);
-    const mine = line.current.then(() => tapDeal(toast, a, o.quiet));
+    const from = document.activeElement as HTMLElement | null;
+    const mine = line.current.then(() => tapDeal(toast, a, o.quiet, o.undone));
     line.current = mine.catch(() => {});
     try {
       return await mine;
     } finally {
       going.current.delete(key);
       setSaving([...going.current]);
-      setTimeout(steady, STEADY_MS);
+      // The button that was tapped is there again (it was refused, or its card stays): it has the focus it lost while it waited.
+      setTimeout(() => (document.activeElement === document.body && from?.isConnected ? from.focus({ preventScroll: true }) : undefined, steady()), STEADY_MS);
     }
+  };
+  const propose: Host["propose"] = async (r, quiet) => {
+    const { id } = r;
+    const done = await act({ type: "pipeline.move", id, stage: "proposal", from: r.stage }, { key: id, quiet, undone: () => setSheet((s) => (s?.k === "terms" && s.id === id ? null : s)) });
+    if (done.ok) setSheet({ k: "terms", id });
+    return done;
   };
   const openCo = async (r: PipelineRec) => {
     if (r.name !== null) return c.openCompany(r.company);
@@ -239,7 +265,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     const key = o.key ?? what;
     if (what === "pick") return go({ k: "pick" });
     if (what === "clear") return setSheet({ k: "clear" });
-    if (what === "each") return setEach(true), setAll(true);
+    if (what === "each") return setEach((o.recs ?? []).map((d) => d.id));
     if (what === "keep") return void act({ type: "pipeline.keep", ids: (o.recs ?? (r ? [r] : [])).map((d) => d.id) }, { key });
     if (!r) return;
     const { id } = r;
@@ -271,9 +297,9 @@ export function Pipe2({ view }: { view: PipelineView }) {
       case "backday":
         return go({ k: "hold", id });
       case "replied":
-        return void act({ type: "pipeline.move", id, stage: "replied" }, { key });
+        return void act({ type: "pipeline.move", id, stage: "replied", from: r.stage }, { key });
       case "reopen":
-        return void act({ type: "pipeline.reopen", id }, { key });
+        return void act({ type: "pipeline.reopen", id, from: r.stage }, { key });
       case "win":
         return won(id);
     }
@@ -285,7 +311,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     if (!r) return;
     const { id } = r;
     if (what === "call") return go({ k: "call", id });
-    if (what === "terms") return setSheet({ k: "terms", id, ...(r.stage === "proposal" ? {} : { move: true as const }) });
+    if (what === "terms") return r.stage === "proposal" ? setSheet({ k: "terms", id }) : void propose(r);
     if (what === "wrote") return void act({ type: "pipeline.wrote", ids: [id] }, { key });
     // Both have signed then: it is a win, and the one thing left is when work starts.
     if (what === "sign") return tap("signed", r);
@@ -308,6 +334,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     shut,
     sheet: setSheet,
     act,
+    propose,
     tap,
     did,
     write,
@@ -323,7 +350,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const underDeal = under?.k === "deal" ? deal(under.id) : undefined;
   const page = top && (
     <div key={topKey}>
-      <PageOf p={top} back={underDeal ? titleOf(underDeal) : phone ? "Pipeline" : null} onBack={step} deal={deal} />
+      <PageOf p={top} back={underDeal ? titleIn(x, underDeal) : phone ? "Pipeline" : null} onBack={step} deal={deal} />
     </div>
   );
   const closed = closedOf(deals, x);
@@ -348,10 +375,21 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const intros = view.intros.length;
   const introsLink = intros > 0 && (
     <button type="button" className="pn-link" data-intros onClick={() => go({ k: "intros" })}>
-      {intros === 1 ? "See your 1 intro" : `See your ${intros} intros`}
+      See your intros
     </button>
   );
-  const head = none ? "Add your first deal." : todayHead(cards.length);
+  const listTitle = none ? listWords({ c }) : "Add from a list";
+  /** Two ways to add one, in the same panel. */
+  const ways = (
+    <div className="pl2-radios" role="group" aria-label="How to add">
+      {(["add", "list"] as const).map((k) => (
+        <button key={k} type="button" className={side === k ? "on" : ""} aria-pressed={side === k} onClick={() => setSide(k)}>
+          {k === "add" ? "One company" : listTitle}
+        </button>
+      ))}
+    </div>
+  );
+  const head = none ? "Merlin tells you the next step each day." : todayHead(cards.length);
 
   return (
     <HostCtx.Provider value={host}>
@@ -371,7 +409,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
                         <h1 className="pn-h1" data-tab-h tabIndex={-1}>
                           {head}
                         </h1>
-                        {none ? <FirstDeal /> : <TaskList cards={cards} all={all} onAll={() => setAll(true)} />}
+                        {none ? <FirstDeal /> : <TaskList cards={cards} of={of} all={all} onAll={setAll} />}
                       </>
                     ) : (
                       <>
@@ -398,7 +436,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
                 <h1 className="pn-h1" data-tab-h tabIndex={-1}>
                   {board === "closed" && !q.trim() ? (closed.n === 1 ? "1 closed deal." : `${closed.n.toLocaleString("en-US")} closed deals.`) : head}
                 </h1>
-                <div className="pn-tools" data-n={money ? 4 : 3}>
+                <div className="pn-tools" data-n={money ? 4 : 3} hidden={none}>
                   <FindBox q={q} set={setQ} />
                   <button type="button" className="m-btn m-btn-secondary pn-shut" onClick={() => (setQ(""), setStage(board === "closed" && !q.trim() ? null : "closed"))}>
                     {board === "closed" && !q.trim() ? "Back to board" : `Closed ${closed.n}`}
@@ -419,14 +457,14 @@ export function Pipe2({ view }: { view: PipelineView }) {
                 <Closed />
               ) : (
                 <>
-                  {none ? <FirstDeal /> : <TaskList grid cards={cards} all={all} onAll={() => setAll(true)} />}
+                  {none ? <FirstDeal /> : <TaskList grid cards={cards} of={of} all={all} onAll={setAll} />}
                   <WideBoard intros={introsLink} />
                 </>
               )}
             </>
           )}
           {!phone && top && (
-            <SidePage label={labelOf(top, deal)} at={topKey!} onStep={step} onClose={shut} restore={() => (last.current.id ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(last.current.id)}"]`) : null)}>
+            <SidePage label={labelOf(top, deal)} at={topKey!} low={top.k === "deal" || !!underDeal} onStep={step} onClose={shut} restore={() => (last.current.id ? document.querySelector<HTMLElement>(`[data-deal="${CSS.escape(last.current.id)}"]`) : null)}>
               {page}
             </SidePage>
           )}
@@ -435,9 +473,10 @@ export function Pipe2({ view }: { view: PipelineView }) {
         </div>
         {/* The app's own panels and sheets keep their own looks: outside .pn. */}
         {side && (
-          <AddPanel label={side === "add" ? "Add a deal" : "Add from a list"} onClose={() => setSide(null)}>
+          <AddPanel label={side === "add" ? "Add a deal" : listTitle} onClose={() => setSide(null)}>
             {side === "add" ? (
               <AddDeal
+                top={ways}
                 stageAt={withClosed(deals)}
                 onClose={() => setSide(null)}
                 onAdded={(company) => {
@@ -446,7 +485,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
                 }}
               />
             ) : (
-              <AddFromList first={none} inPipeline={new Set(withClosed(deals).keys())} onClose={() => setSide(null)} onAdded={() => {}} />
+              <AddFromList first={none} title={listTitle} top={!none && ways} inPipeline={new Set(withClosed(deals).keys())} onClose={() => setSide(null)} onAdded={() => {}} />
             )}
           </AddPanel>
         )}

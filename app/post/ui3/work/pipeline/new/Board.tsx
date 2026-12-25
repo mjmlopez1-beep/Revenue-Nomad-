@@ -7,19 +7,19 @@
  */
 import { useState, type DragEvent, type ReactNode } from "react";
 import { BOARD_SHOWS, boardOf, closedOf, findDeals, priceOf, type BoardRow, type ClosedRow } from "@/lib/pipeToday";
-import { GMAIL_PRO_LINE, OPEN_STAGES, STAGE_WORDS, type MoveStage, type Stage } from "@/lib/pipeline";
+import { OPEN_STAGES, STAGE_WORDS, type MoveStage, type Stage } from "@/lib/pipeline";
 import { SendRetry } from "../../../../send/SendRetry";
 import { WIc } from "../../icons";
 import { CardBox, focusNew, useMore } from "./kit";
-import { Mark, nameOf, titleOf, useHost } from "./host";
+import { Mark, factsLine, nameOf, useHost, useTitle } from "./host";
 
 /** What an empty stage is for, in a few words. */
 const NONE: Partial<Record<Stage, string>> = {
-  reach: "Companies you want to win wait here.",
-  sent: "Deals land here when your note goes out.",
-  replied: "Deals land here when they write back.",
-  meeting: "Deals land here when a call is booked.",
-  proposal: "Deals land here when you send a price.",
+  reach: "Companies you want to win.",
+  sent: "After your first note.",
+  replied: "After the company writes back.",
+  meeting: "After a call is booked.",
+  proposal: "After you send a price.",
 };
 /** Enough of a long list of closed deals to see what is there. */
 const CLOSED_SHOWS = 10;
@@ -28,23 +28,28 @@ const QUIET_SHOWS = 3;
 
 export function DealTile({ row, drag }: { row: BoardRow; drag?: boolean }) {
   const h = useHost();
+  const title = useTitle();
   const { rec: r, text, hot } = row;
   const price = priceOf(r);
+  const facts = factsLine(h, r);
   return (
     <button
       type="button"
       className={`pn-deal${hot ? " is-hot" : ""}`}
       data-deal={r.id}
-      draggable={drag || undefined}
+      // Dropped on another stage and still on its way there: seen, and not dragged twice.
+      aria-busy={h.busy(r.id) || undefined}
+      draggable={(drag && !h.busy(r.id)) || undefined}
       onDragStart={drag ? (e) => (e.dataTransfer.setData("text/x-rn-deal", r.id), (e.dataTransfer.effectAllowed = "move")) : undefined}
       onClick={() => h.go({ k: "deal", id: r.id })}
     >
       <span className="pn-deal-n">
         <Mark r={r} s={26} />
-        <b>{titleOf(r)}</b>
+        <b>{title(r)}</b>
       </span>
+      {facts && <span className="pn-deal-w">{facts}</span>}
       <span className="pn-deal-f">
-        <span>{text}</span>
+        <span>{drag ? (row.short ?? text) : text}</span>
         {price && <span>{price}</span>}
       </span>
       <SendRetry company={r.company} className="pn-deal-s" />
@@ -109,11 +114,6 @@ function StageList({ stage }: { stage: Stage }) {
       ))}
       {!rows.length && <p className="pn-empty">{NONE[stage]}</p>}
       {left > 0 && <SeeMore n={left} go={more} />}
-      {stage === "reach" && (
-        <button type="button" className="pn-link pn-fromlist" onClick={h.list}>
-          + Add from a list
-        </button>
-      )}
     </div>
   );
 }
@@ -124,7 +124,7 @@ export function PhoneBoard({ on, set, q, setQ, intros }: { on: BoardTab; set: (k
   const n = closedOf(h.deals, h.x).n;
   return (
     <>
-      <div className="pn-findrow">
+      <div className="pn-findrow" hidden={!h.deals.length}>
         <FindBox q={q} set={setQ} />
         <button type="button" className="m-btn m-btn-secondary pn-shut" aria-pressed={on === "closed" && !q.trim()} onClick={() => (setQ(""), set("closed"))}>
           Closed {n}
@@ -145,7 +145,7 @@ export function PhoneBoard({ on, set, q, setQ, intros }: { on: BoardTab; set: (k
           {on === "closed" ? <Closed /> : <StageList stage={on} />}
         </>
       )}
-      <Sees intros={intros} />
+      {intros && <div className="pn-introlink">{intros}</div>}
     </>
   );
 }
@@ -177,11 +177,6 @@ function Column({ stage, onDrop }: { stage: Stage; onDrop: (id: string, stage: M
           See {left} more
         </button>
       )}
-      {stage === "reach" && (
-        <button type="button" className="pn-more" onClick={h.list}>
-          + Add from a list
-        </button>
-      )}
     </section>
   );
 }
@@ -191,9 +186,9 @@ export function WideBoard({ intros }: { intros: ReactNode }) {
   const drop = (id: string, stage: MoveStage) => {
     const r = h.deal(id);
     if (!r || r.stage === stage) return;
-    // A price, a start month and how long: asked as the deal reaches Proposal, on every way there.
-    if (stage === "proposal") h.sheet({ k: "terms", id, move: true });
-    else void h.act({ type: "pipeline.move", id, stage });
+    // A price, a start month and how long: asked once the deal is at Proposal, on every way there.
+    if (stage === "proposal") void h.propose(r);
+    else void h.act({ type: "pipeline.move", id, stage, from: r.stage }, { key: id });
   };
   return (
     <>
@@ -204,7 +199,7 @@ export function WideBoard({ intros }: { intros: ReactNode }) {
           ))}
         </div>
       </div>
-      <Sees intros={intros} />
+      {intros && <div className="pn-introlink">{intros}</div>}
     </>
   );
 }
@@ -212,18 +207,19 @@ export function WideBoard({ intros }: { intros: ReactNode }) {
 function ClosedLine({ row, reopen }: { row: ClosedRow; reopen?: boolean }) {
   const h = useHost();
   const { rec: r, text } = row;
+  const name = useTitle()(r);
   return (
     <li>
       <div className="pn-row">
-        <button type="button" className="pn-row-open" data-deal={r.id} aria-label={`${titleOf(r)}. ${text}. Open the deal`} onClick={() => h.go({ k: "deal", id: r.id })}>
+        <button type="button" className="pn-row-open" data-deal={r.id} aria-label={`${name}. ${text}. Open the deal`} onClick={() => h.go({ k: "deal", id: r.id })}>
           <Mark r={r} />
           <span className="pn-row-t">
-            <b>{titleOf(r)}</b>
+            <b>{name}</b>
             <small>{text}</small>
           </span>
         </button>
         {reopen && (
-          <button type="button" className="m-btn m-btn-secondary" aria-label={`Reopen the deal with ${nameOf(r)}`} disabled={h.busy(r.id)} onClick={() => void h.act({ type: "pipeline.reopen", id: r.id }, { key: r.id })}>
+          <button type="button" className="m-btn m-btn-secondary" aria-label={`Reopen the deal with ${nameOf(r)}`} disabled={h.busy(r.id)} onClick={() => void h.act({ type: "pipeline.reopen", id: r.id, from: r.stage }, { key: r.id })}>
             Reopen
           </button>
         )}
@@ -278,23 +274,5 @@ export function Closed() {
         </CardBox>
       )}
     </div>
-  );
-}
-
-/** The member's intros, then whether Google moves the cards, with the one button that changes it. */
-function Sees({ intros }: { intros: ReactNode }) {
-  const { view, c } = useHost();
-  const s = view.sees;
-  const on = s.gmail || s.calendar;
-  return (
-    <>
-      {intros && <div className="pn-introlink">{intros}</div>}
-      <div className="pn-sees">
-        {s.gmailPro ? <p data-gmail-pro>{GMAIL_PRO_LINE}</p> : <p>{on ? "Google moves your cards for you." : "Google can move your cards for you."}</p>}
-        <button type="button" onClick={() => c.openPage("settings")}>
-          {on ? "Open Settings" : "Connect Google"}
-        </button>
-      </div>
-    </>
   );
 }

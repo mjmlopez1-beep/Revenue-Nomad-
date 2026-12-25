@@ -1131,10 +1131,16 @@ export const merlinByDefault = (e: Pick<PipelineEntry, "source" | "introId" | "l
  * (lib/tableFields.ts engagement fields). A start month still to come is left for the member: the
  * form takes months that have begun.
  */
-export function wonSeatFields(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "start">, fn: string | null, nowMs: number): Record<string, string> {
+export function wonSeatFields(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "start" | "project">, fn: string | null, nowMs: number): Record<string, string> {
   const out: Record<string, string> = { type: "Fractional", status: "Active", end: "Ongoing" };
   if (fn && fn !== "Other") out.function = fn;
   if (w.start && w.start <= dayOf(nowMs).slice(0, 7)) out.start = w.start;
+  if (w.project) {
+    // One price for the project: never a monthly retainer that goes on, and a rate on a seat is by the month or the hour.
+    delete out.end;
+    out.pricing = "Project fee";
+    return out;
+  }
   out.pricing = w.pricing === "hourly" ? "Hourly" : "Monthly retainer";
   out.rate = w.pricing === "hourly" ? `$${w.rate}/hr` : w.rate >= 1000 && w.rate % 100 === 0 ? `$${w.rate / 1000}k/mo` : `$${w.rate}/mo`;
   if (w.hours) out.hours = String(w.hours);
@@ -2536,13 +2542,13 @@ export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" |
     case "nudge":
       return { title, line: `You asked ${ago(f.days)}.${followed}` };
     case "sign":
-      return { title, line: "They signed. Your signature is next." };
+      return { title, line: "They signed and your signature is next." };
     case "call":
       return { title, line: "Your call is on this day." };
     case "log":
       return { title, line: `The call was ${f.more?.call?.when ?? "lately"}.` };
     case "signed":
-      return { title, line: "They said yes. Nothing is signed yet." };
+      return { title, line: "They said yes but nothing is signed yet." };
     case "moved":
       return { title, line: (f.more?.slipped?.times ?? 0) >= 2 ? `The start month has moved ${f.more!.slipped!.times} times.` : "The month work was to start has passed." };
     case "again":
