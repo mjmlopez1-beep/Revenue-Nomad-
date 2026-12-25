@@ -4,7 +4,7 @@
  * The renewal helper, the monthly goal, a deal that was won, and a deal whose month passed.
  * Nothing on any of them is sent to anyone: the renewal is a note the member changes and sends themselves.
  */
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { plusDays, plusMonths } from "@/lib/money";
 import { renewalPlan } from "@/lib/moneyPlan";
 import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
@@ -253,7 +253,8 @@ function useDeal(id: string) {
     const mine = on?.terms.find((t) => t.deal === id && t.kind !== "project")?.id ?? on?.terms.find((t) => t.deal === id)?.id;
     const face = deal?.face ?? won?.face ?? client?.face ?? page.uncounted?.deals.find((d) => d.id === id)?.face ?? null;
     const term: TermInput = deal?.term ?? won?.term ?? client?.terms.find((t) => t.id === mine)?.value ?? { kind: "retainer" };
-    return { deal, src, face, term, replaces: replacesOf(deal) ?? replacesOf(won) };
+    // Won, as Money knows it: `counts` once nothing is missing.
+    return { deal, src, face, term, replaces: replacesOf(deal) ?? replacesOf(won), won: !!won || !!on, counts: !won && !!on };
   }, [page, id]);
 }
 /** The last day of the `n`th month from this one. */
@@ -294,14 +295,16 @@ export function Won({ deal: id }: { deal: string }) {
   const { page, back, backTo, act, home, go } = useMo();
   const { face, term, replaces } = useDeal(id);
   const [signed, setSigned] = useState(true);
-  const [t, setT] = useState<TermInput>(term);
+  /** Typed here. Until then the deal's own terms stand, as Money last read them. */
+  const [typed, setTyped] = useState<TermInput | null>(null);
+  const t = typed ?? term;
   /** Work on top of what this client pays already, not in place of it. */
   const [extra, setExtra] = useState(false);
   /** The question the form opens on, and why it had to. */
   const [change, setChange] = useState<{ at: string; say?: string } | null>(null);
   if (!face) return <Back to={backTo} onClick={back} />;
   const instead = t.kind === "project" ? null : replaces;
-  const op: MoneyOp = { op: "wonTerms", deal: id, signed, term: t, ...(instead && extra ? { extra: true } : {}) };
+  const op: MoneyOp = { op: "wonTerms", deal: id, signed, ...(typed ? { term: typed } : {}), ...(instead && extra ? { extra: true } : {}) };
   const then = whatIf(op);
   const cents = Math.round((dollars(String(t.amount ?? "")) ?? 0) * 100);
   const plus = then && signed ? then.sum.committed + then.sum.once - page.sum.committed - page.sum.once : 0;
@@ -320,7 +323,7 @@ export function Won({ deal: id }: { deal: string }) {
         op={(x) => ({ op: "wonTerms", deal: id, signed, term: x })}
         save="Use these terms"
         onSave={(o) => {
-          if (o && o.op === "wonTerms" && o.term) setT(o.term);
+          if (o && o.op === "wonTerms" && o.term) setTyped(o.term);
           setChange(null);
         }}
       />
@@ -359,11 +362,25 @@ export function Won({ deal: id }: { deal: string }) {
   );
 }
 
-/**
- * "Change it" on a deal that was won: the form, with what the deal last said filled in. While its agreement misses something, that
- * alone is asked, and what is on file stands under it.
- */
-export function Agreed({ deal: id }: { deal: string }) {
+/** How long a deal marked as won a moment ago is waited for. */
+const NEWS_MS = 5000;
+/** "Change it" on a deal that was won, and the same page by itself after a win that misses something (`missing`). */
+export function Agreed({ deal: id, missing }: { deal: string; missing?: boolean }) {
+  const { back, backTo, home } = useMo();
+  const { won, counts } = useDeal(id);
+  // What is missing is told by Money's own page of the deal as won. Nothing is: Money itself shows its card.
+  const idle = !won || (!!missing && counts);
+  const go = useRef(home);
+  go.current = home;
+  useEffect(() => {
+    if (!idle) return;
+    const t = setTimeout(() => go.current(), won ? 0 : NEWS_MS);
+    return () => clearTimeout(t);
+  }, [idle, won]);
+  return idle ? <Back to={backTo} onClick={back} /> : <AgreedForm id={id} />;
+}
+/** What the deal last said, filled in. While its agreement misses something, that alone is asked, and what is on file stands under it. */
+function AgreedForm({ id }: { id: string }) {
   const { page, back, backTo, act, home } = useMo();
   const { face, term, replaces } = useDeal(id);
   const [asks] = useState(() => [...(term.amount ? [] : ["amount"]), ...(term.start ? [] : ["start"]), ...(term.kind === "project" && !endOf(term) ? ["until"] : [])]);
