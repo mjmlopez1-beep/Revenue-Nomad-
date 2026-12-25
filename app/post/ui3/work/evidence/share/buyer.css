@@ -24,7 +24,7 @@
 .ui3 .w3 .rn-rows button > span { flex: 1; min-width: 0; }
 .ui3 .w3 .rn-rows b { display: block; font-size: var(--m-fs-16); overflow-wrap: anywhere; }
 .ui3 .w3 .rn-rows small { display: block; margin-top: 2px; font-size: var(--m-fs-14); color: var(--m-muted); overflow-wrap: anywhere; }
-.ui3 .w3 [data-rn-read].by-card { margin-bottom: 14px; }
+.ui3 .w3 [data-rn-read].by-card { margin-bottom: 48px; }
 .ui3 .w3 .rn-two { display: grid; gap: 14px; align-items: start; }
 .ui3 .w3 .rn-again { align-self: flex-start; min-height: 44px; }
 @media (min-width: 760px) {

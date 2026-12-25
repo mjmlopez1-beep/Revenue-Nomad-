@@ -570,7 +570,8 @@ async function served() {
         await p.getByRole("button", { name: "Back to links" }).click();
         await drawer.getByRole("button", { name: phone ? "Copy Dana's link" : "Copy Marcus's link" }).click();
         const head = drawer.locator("[data-link] [data-opens]").first();
-        await head.waitFor();
+        // The new link comes first; at 1280 the one from 390 is already on the list.
+        await head.filter({ hasText: phone ? "Dana" : "Marcus" }).waitFor();
         check(`a link at ${width}: made, copied and not opened yet`, /link is not opened yet/.test(await head.innerText()), await head.innerText());
         const url = await p.evaluate(() => navigator.clipboard.readText());
         check("the copied address names the client and the buyer", new RegExp(`/c/alderbrook-labs-${phone ? "dana" : "marcus"}-[a-z2-9]{12}$`).test(url), url);
@@ -619,7 +620,7 @@ async function served() {
         await bctx.close();
         const links = (await post("/api/case-share", { op: "nothing" })).status === 400 ? ((await realFetch(`${BASE}/api/case-share`, { headers: { cookie: `rn_table=${V}` } }).then((r) => r.json())) as { links: { url: string; opens: number; secs: number; parts: { id: string; secs: number }[]; askedAt: string | null }[] }).links : [];
         const lk = links.find((x) => x.url === url);
-        check(`counted at ${width}: one visit, its seconds by part, and the ask`, lk?.opens === 1 && lk.secs >= 4 && lk.secs <= 14 && lk.parts.length >= 2 && !!lk.askedAt, lk);
+        check(`counted at ${width}: one visit, its seconds by part, and the ask`, lk?.opens === 1 && lk.secs >= 4 && lk.secs <= 14 && lk.parts.filter((x) => x.id !== "end").length >= 2 && !lk.parts.some((x) => x.id === "end") && !!lk.askedAt, lk);
 
         await p.goto(`${BASE}/`);
         const mv = p.locator('[data-follow="case"], [data-case-opens]').first();

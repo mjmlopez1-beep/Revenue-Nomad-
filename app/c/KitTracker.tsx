@@ -22,15 +22,14 @@ const TALK = "cd-talk";
 /**
  * The part being read now: the one under a line that starts a third of the way down the screen and moves toward its foot as
  * the page is scrolled, so the first and the last part are both reached. A page that fits the screen whole gives each second
- * to its parts in turn by their height, as nothing says which one is read.
+ * to its parts by their height, as nothing says which one is read. The foot (the button and who told it) is never a part.
  */
 function partsNow(): [string, number][] {
-  const els = [...document.querySelectorAll<HTMLElement>(".cd [data-sec]")].map((el) => ({ id: el.dataset.sec ?? "", r: el.getBoundingClientRect() })).filter((x) => x.id && x.r.height > 0);
+  const els = [...document.querySelectorAll<HTMLElement>(".cd [data-sec]")].map((el) => ({ id: el.dataset.sec ?? "", r: el.getBoundingClientRect() })).filter((x) => x.id && x.id !== "end" && x.r.height > 0);
   const room = document.documentElement.scrollHeight - window.innerHeight;
   if (room < 40) {
-    const all = els.filter((x) => x.id !== "end");
-    const sum = all.reduce((n, x) => n + x.r.height, 0) || 1;
-    return all.map((x) => [x.id, x.r.height / sum]);
+    const sum = els.reduce((n, x) => n + x.r.height, 0) || 1;
+    return els.map((x) => [x.id, x.r.height / sum]);
   }
   const at = window.innerHeight * (0.33 + 0.5 * Math.min(1, Math.max(0, window.scrollY / room)));
   const gap = (x: { r: DOMRect }) => Math.max(x.r.top - at, at - x.r.bottom, 0);
