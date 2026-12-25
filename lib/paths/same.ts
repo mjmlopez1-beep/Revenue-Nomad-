@@ -11,7 +11,7 @@
  * from), goes when those go, is in no answer to anyone else, in no log, and changes nothing on Merlin's shared record.
  */
 import { createHash } from "node:crypto";
-import { holderNameIndex, likelyHolderIndex, nameMatchKey, peopleOfName, poolOf, selfTest } from "../google";
+import { holderNameSteps, likelyHolderSteps, nameMatchKey, peopleOfName, poolOf, selfTest } from "../google";
 import { likelyKeys, nameInAddress, readsLike, spelledName } from "../likelyName";
 import { mergeCompany, networkIds, networkOn, whenWords, type MemberNetwork, type NetPerson } from "../google/types";
 import { ActionError, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
@@ -21,7 +21,7 @@ import { personsOfContact } from "./find";
 import { ownDomains, placeContact, placeConnection } from "./place";
 import { SAME_MAX, type MemberPaths, type PathsState, type SameAsk, type SameSaid } from "./types";
 import { blockedWith } from "./links";
-import { directoryOf, worldOf } from "./world";
+import { directoryOfSteps, worldSteps } from "./world";
 import { runSync, STEP_EVERY } from "../radar/steps";
 
 type WithPaths = State & { paths?: PathsState; network?: Record<string, MemberNetwork> };
@@ -89,16 +89,16 @@ export function* asksSteps(seed: Seed, s: State, m: Member, contacts: readonly C
   const n = networkOn() ? (s as WithPaths).network?.[m.id] : undefined;
   const p = (s as WithPaths).paths?.[m.id];
   if (!n && !p?.linkedin?.rows.length && !p?.csv?.rows.length) return [];
-  const names = holderNameIndex(seed, s);
+  const names = yield* holderNameSteps(seed, s);
   yield;
-  const w = worldOf(seed, s, nowMs);
+  const w = yield* worldSteps(seed, s, nowMs);
   yield;
-  const dir = directoryOf(seed, s);
+  const dir = yield* directoryOfSteps(seed, s);
   yield;
   const own = ownDomains(m.email);
   const self = selfTest(m, n);
   const away = new Set([...(n?.notPeople ?? []).map((k) => `g:${k}`), ...(p?.away ?? [])]);
-  const likely = likelyHolderIndex(seed, s);
+  const likely = yield* likelyHolderSteps(seed, s);
   const likelyNames = (name: string | null | undefined): string[] => [...new Set(likelyKeys(name).flatMap((x) => [...(likely.get(x) ?? [])]))];
   const found = new Map<string, Option[]>();
   const add = (k: string, o: Option) => {
