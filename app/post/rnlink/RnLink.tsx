@@ -16,8 +16,10 @@
  *
  * The page never sends an email: the server looks up the member's own verified addresses with its own key.
  */
-import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { HowThis } from "../HowThis";
+import onDemand from "../onDemand";
 import {
   RN_FOUND_LINE,
   RN_WORDS,
@@ -29,7 +31,7 @@ import {
 import "./rnlink.css";
 
 /** The review sheet loads when it opens, so set-up's first screen never carries the app's sheet code. */
-const RnReview = lazy(() => import("./RnReview"));
+const RnReview = onDemand((loading) => dynamic(() => import("./RnReview"), { ssr: false, loading }), { className: "rnl-sheet" });
 
 type Wire = RnLinkWire;
 export async function call(init?: {
@@ -62,18 +64,16 @@ export { RN_FOUND_LINE, rnFound };
 /** The review sheet on its own (set-up's tile): what the card opens, with the same Add to Merlin. */
 export function RnSheet({ wire, onClose, onDone }: { wire: Wire; onClose: () => void; onDone: (next: Wire, message: string) => void | Promise<void> }) {
   return (
-    <Suspense fallback={null}>
-      <RnReview
-        wire={wire}
-        onClose={onClose}
-        onDone={async (next, message) => {
-          try {
-            window.dispatchEvent(new Event("merlin:table-owed"));
-          } catch {}
-          await onDone(next, message);
-        }}
-      />
-    </Suspense>
+    <RnReview
+      wire={wire}
+      onClose={onClose}
+      onDone={async (next, message) => {
+        try {
+          window.dispatchEvent(new Event("merlin:table-owed"));
+        } catch {}
+        await onDone(next, message);
+      }}
+    />
   );
 }
 
@@ -221,21 +221,19 @@ export function RnLinkCard({
         </HowThis>
       </div>
       {open && review ? (
-        <Suspense fallback={null}>
-          <RnReview
-            wire={w}
-            onClose={() => setOpen(false)}
-            onDone={async (next, message) => {
-              setW(next);
-              setOpen(false);
-              setSaid(message);
-              try {
-                window.dispatchEvent(new Event("merlin:table-owed"));
-              } catch {}
-              await onChanged?.();
-            }}
-          />
-        </Suspense>
+        <RnReview
+          wire={w}
+          onClose={() => setOpen(false)}
+          onDone={async (next, message) => {
+            setW(next);
+            setOpen(false);
+            setSaid(message);
+            try {
+              window.dispatchEvent(new Event("merlin:table-owed"));
+            } catch {}
+            await onChanged?.();
+          }}
+        />
       ) : null}
     </section>
   );

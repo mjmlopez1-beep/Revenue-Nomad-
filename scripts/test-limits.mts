@@ -96,6 +96,7 @@ const REGISTERED: [string, string, string][] = [
   ["SAME_MAX", "lib/paths/types.ts", "Answers to \"Is this your contact?\" kept for one member. Storage bound, the newest kept."],
   ["BLOCK_MAX", "lib/viewGzip.ts", "Records in one compressed block of the table (GET /api/table?compact=2). How the answer is cut for compressing only: every record is sent, never a stop a member meets."],
   ["HIRE_ROWS_MAX", "lib/hiringNow.ts", "Rows one Hiring now read may carry (GET /api/hiring n=). The page reads 50 at a time with Show more; a page drawn again after a change asks for what it had, up to this, and reads on from there. Service bound, never a stop for the member (checked in test-hiring-paged)."],
+  ["ANSWER_MAX", "lib/starter/provider.ts", "Bytes read of one answer from the data provider. Memory bound: a real one is a few thousand, and a longer one counts as no answer (checked in test-starter)."],
   ["CAREER_MAX", "lib/read/careers.ts", "Full-time roles kept per company from its career feed (the read). Storage bound, the newest kept."],
   ["POD_MAX", "lib/pods/core.ts", "People in one pod (owner spec, 2026-12-14): the invite and the link say \"A pod holds up to 8 people\" when it applies (checked at its edge in test-pods)."],
   ["REACH_MAX", "lib/pods/core.ts", "People Our reach lists at once (owner spec); a search narrows it (checked in test-pods)."],

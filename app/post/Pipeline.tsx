@@ -14,6 +14,7 @@ import { Loading } from "./states";
 import { useMemo, useState } from "react";
 import { RouteLine } from "./network/Ways";
 import dynamic from "next/dynamic";
+import onDemand from "./onDemand";
 import { CHANNEL_WORDS, LINE, STAGE_WORDS, monthWords, shortDay, type IntroRec, type PipelineRec, type PipelineView, type Stage } from "@/lib/pipeline";
 import { CompanyLogo, IconPencil, LockedName, useToast } from "../ui/shared";
 import { EmptyState, PageHead, Stat } from "../ui/system";
@@ -26,10 +27,10 @@ import { PassButton } from "./PeerSheets";
 import { useAppMaybe } from "./shell/pages";
 import "./pipeline.css";
 
-const FollowUpSheet = dynamic(() => import("./FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
-const WonSheet = dynamic(() => import("./WonSheet").then((m) => m.WonSheet), { ssr: false });
+const FollowUpSheet = onDemand((loading) => dynamic(() => import("./FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
+const WonSheet = onDemand((loading) => dynamic(() => import("./WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
 // The new look's board: its own chunk, so the old look's page carries none of it.
-const PipelineBoard = dynamic(() => import("./pipeline/Board").then((m) => m.PipelineBoard), { ssr: false, loading: () => <Loading line="Loading your pipeline" shape="board" /> });
+const PipelineBoard = onDemand((loading) => dynamic(() => import("./pipeline/Board").then((m) => m.PipelineBoard), { ssr: false, loading }), { wait: () => <Loading line="Loading your pipeline" shape="board" what="Your pipeline" /> });
 
 const CLOSED: Stage[] = ["quiet", "lost", "notnow"];
 const EMPTY_WORDS: Partial<Record<Stage, string>> = {
