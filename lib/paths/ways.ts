@@ -21,7 +21,7 @@
 import { noOf, Room } from "../room";
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
+import { crystalRowsAhead, crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
 import { runSliced, stepAt } from "../radar/steps";
 import { timed } from "../slow";
@@ -1377,8 +1377,12 @@ export function* warmPathAt(seed: Seed, s: State, m: Member, ids: readonly strin
   const out = new Set<string>();
   if (!pathsOn() || !ids.length) return out;
   const { cos } = yield* layersSteps(seed, s, m, nowMs);
+  let read = false;
   for (const id of ids) {
     if (!cos.has(id)) continue;
+    // A way in reads the member's Crystal Ball days (listsOf), which it would work out at once.
+    if (!read) yield* crystalRowsAhead(seed, s, m, nowMs);
+    read = true;
     yield;
     const v = wayInOf(seed, s, m, id, nowMs);
     if (v.locked || v.routes.some(isWarmRoute)) out.add(id);

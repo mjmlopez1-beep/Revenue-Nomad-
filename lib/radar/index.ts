@@ -841,6 +841,21 @@ export function crystalRowsOf(seed: Seed, s: State, m: Member, nowMs: number): M
   return out;
 }
 
+/** The member's days that crystalRowsOf reads, worked out in steps and kept, for a pass in steps that is about to call it. */
+export function* crystalRowsAhead(seed: Seed, s: State, m: Member, nowMs: number): Steps<void> {
+  s = crystalState(s);
+  if (!isCommittedState(s) || !passesReady(seed, s, nowMs)) return;
+  const c = ctxOf(seed, s, nowMs);
+  const wanted = keptDays(nowMs);
+  const k = `${m.id}\u0000${1}\u0000${wanted.join(",")}`;
+  const b = crystalBucket(m.id, nowMs);
+  const token = passToken(s);
+  const hit = dayRowsMemoOf(c).by.get(k);
+  if (hit && hit.b === b && hit.token === token) return;
+  const rows = yield* dayRowsSteps(c, m, wanted, { standing: true });
+  if (passToken(s) === token) keepDays(c, m, wanted, { standing: true }, k, { b, token, rows });
+}
+
 /** The same, as the public ids the member's table and the connector use. Empty when the token is nobody's. */
 export async function crystalPublicIds(token: string | null, nowMs = Date.now()): Promise<Set<string>> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
