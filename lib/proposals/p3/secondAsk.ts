@@ -5,7 +5,9 @@
  */
 import { aiModel } from "../aiConfig";
 import { PARTS } from "../reader/kinds";
-import type { Unit } from "../reader/units";
+import { NAMED, PER, type FileRead } from "../reader/second";
+import type { TemplateRead } from "../reader/template";
+import { sendable, unitsOf, type Unit } from "../reader/units";
 
 /** The most lines one request marks: about eight seconds of answer. A longer proposal takes two, side by side, each with the whole text. */
 export const HALF_LINES = 140;
@@ -19,9 +21,6 @@ export const OUT_TOKENS = 8000;
 const obj = (properties: Record<string, unknown>) => ({ type: "object", additionalProperties: false, required: Object.keys(properties), properties });
 const list = (items: unknown) => ({ type: "array", items });
 const [text, whole] = [{ type: "string" }, { type: "integer" }];
-/** What a name or a word that comes out was. */
-export const NAMED = ["person", "company", "place", "product"] as const;
-export const PER = ["month", "week", "day", "hour", "quarter", "year", "once", "all", "revenue", "company"] as const;
 export const SECOND_SCHEMA = obj({
   client: obj({ names: list(text), people: list(text), others: list(obj({ text, is: { type: "string", enum: NAMED } })), everyday: list(obj({ n: whole, word: text })) }),
   parts: list(obj({ first: whole, title: whole, is: { type: "string", enum: [...PARTS, "skip"] } })),
@@ -152,6 +151,17 @@ export function askedFor(units: readonly Unit[], edges: readonly string[] = []):
   const over = units[at - 2];
   if (over && over.kind === "head" && over.sent.split(/\s+/).length <= 5) at--;
   return [{ units, from: 1, to: at - 1, edges }, { units, from: at, to: last, edges }];
+}
+/** The head of a mail ("Sent: Monday, 16 November"): it says who wrote when, and nothing of the proposal. */
+const MAIL_HEAD = /^\s*(?:from|sent|to|cc|bcc|date|subject|reply-to)\s*:/i;
+const EDGES_MOST = 6;
+/** What is asked about a file that the rules have read. No requests: it has no words, or more than two of them can mark in the time there is. */
+export function readingOf(file: FileRead, rules: Pick<TemplateRead, "old">): { units: Unit[]; asked: Asked[] } {
+  const known = rules.old.filter((x) => /[@\d]|\.\w{2,}/.test(x));
+  const units = unitsOf(file.doc.flow, known);
+  if (units.length > SECOND_LINES || units.reduce((n, u) => n + u.sent.length, 0) > SECOND_LETTERS) return { units, asked: [] };
+  const edges = [...new Set((file.doc.edges ?? []).filter((e) => !MAIL_HEAD.test(e)).map((e) => sendable(e, known)).filter((e) => /\p{L}{3}/u.test(e)))].slice(0, EDGES_MOST);
+  return { units, asked: askedFor(units, edges) };
 }
 export function secondAsk({ units, from, to, edges }: Asked, who: Writer): string {
   const writer = [who.name, who.firm, who.role].map((x) => inTag(oneLine(x ?? "", 80)).replace(/\S+@\S+/g, "")).filter(Boolean).join(", ");

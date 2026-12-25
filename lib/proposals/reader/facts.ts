@@ -162,8 +162,11 @@ function countsTheirs(s: string): boolean {
 
 /** What the rules make of one line: what is left of it, or why it came out. */
 export type Weighed = { text: string } | { gone: Omit<Gone, "at"> };
-/** A second look at a line the rules have weighed (second.ts): what it gives back stands in its place. */
-export type Look = (r: Weighed, kind: "title" | "head" | "row" | "line", where: Where) => Weighed;
+/**
+ * Someone who has read the whole file says first what becomes of a line (second.ts): what is left of it, why it comes out, or null when
+ * nothing of it stands there. Undefined: they can't say, and the rules decide.
+ */
+export type Look = (raw: string, kind: "title" | "head" | "row" | "line", where: Where, count: Tally) => Weighed | null | undefined;
 export interface Around {
   names: ClientNames;
   part: Part;

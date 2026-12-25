@@ -10,8 +10,8 @@
 import { words, type DocLook } from "./doc";
 import { tally, tradeIn, blanked, weigh, type Around, type Gone, type Look, type Tally, type Weighed } from "./facts";
 import { MONEY, partOf, type Part } from "./kinds";
-import { escName, namesIn, isTitled, type ClientNames, type OwnNames } from "./names";
-import { amountsOf, pricesOf, type PriceChoice, type PriceRead } from "./price";
+import { escName, namesIn, isTitled, type ClientNames, type OwnNames, type ReadNames } from "./names";
+import { amountsOf, pricesOf, type PriceChoice, type PriceRead, type Priced } from "./price";
 import type { Section } from "./sections";
 import { storiesOf, type Story } from "./stories";
 
@@ -139,8 +139,6 @@ const PAPER_NAME = /\b(?:SOW|statement of work|scope of work|proposal|agreement|
 
 /** What a job is numbered by, whatever it is called. */
 const STEP = /^(?:workstream|phase|step|stage|week|month|day|part|track|sprint|milestone|pillar|goal|module)s?\s+(?:\d{1,2}|one|two|three|four|five|six|[a-e])\b/i;
-/** The rules' word on a line, and then whoever looks at it a second time. */
-const looked = (r: Weighed | null, a: Around, kind: Parameters<Look>[1], where: Parameters<Look>[2]): Weighed | null => (r && a.look ? a.look(r, kind, where) : r);
 interface Kept {
   body: string;
   gone: Gone[];
@@ -167,12 +165,14 @@ function clean(body: string, a: Around, count: Tally, small = false): Kept {
     const figures = row && !head && text.split(" | ").length >= 2 && text.split(" | ").every((c) => /^\W*\d[\d,.]*\s?(?:\+|%|x|k|m)?\s+\p{L}/iu.test(c));
     for (const s0 of figures ? text.split(" | ") : head || row ? [text] : sentences(text)) {
       const n = words(s0).length;
-      const cut = legal || history || head || row ? null : unlisted(s0);
+      const whereOf = (x: string) => ({ titled: head || (words(x).length <= 9 && isTitled(x)), history, legal });
+      // Whoever read the whole file is asked first. The rules decide on what they can't say.
+      const seen = a.look?.(s0, head ? "head" : row ? "row" : "line", whereOf(s0), count);
+      const cut = seen !== undefined || legal || history || head || row ? null : unlisted(s0);
       const s = cut?.text ?? s0;
-      const where = { titled: head || (words(s).length <= 9 && isTitled(s)), history, legal };
-      const w = weigh(s, a, count, where);
+      const w = seen !== undefined ? seen : weigh(s, a, count, whereOf(s));
       // "5 Larkfield desks" in a row of figures counts the client's own people.
-      const r = looked(figures && w && "text" in w && /\[client/.test(w.text) ? { gone: { text: w.text, names: [], why: "fact" } } : w, a, head ? "head" : row ? "row" : "line", where);
+      const r: Weighed | null = figures && w && "text" in w && /\[client/.test(w.text) ? { gone: { text: w.text, names: [], why: "fact" } } : w;
       if (!r) continue;
       could += n;
       if ("gone" in r) {
@@ -255,10 +255,12 @@ function headless(s: string): string {
 }
 
 /** A part's title without the old client: "What I need from Quarrystone" is "What I need from you". */
-function titleOf(s: { title: string; label?: string }, part: Part, a: Around, count: Tally, small: boolean): { title: string; theirs: boolean } {
+function titleOf(s: { title: string; label?: string }, part: Part, a: Around, count: Tally, small: boolean, look?: Look): { title: string; theirs: boolean } {
   let theirs = false;
   const put = (raw: string): string => {
-    const r = weigh(raw, { ...a, trade: a.trade }, count, { titled: true, history: part === "about" || part === "person", legal: false });
+    const where = { titled: true, history: part === "about" || part === "person", legal: false };
+    const seen = look?.(raw, "title", where, count);
+    const r = seen !== undefined ? seen : weigh(raw, { ...a, trade: a.trade }, count, where);
     if (!r) return "";
     // "Birchwell has reports to spare": a heading that says something of the client.
     if ("gone" in r && r.gone.why === "fact") return (theirs ||= raw === s.title), "";
@@ -270,10 +272,12 @@ function titleOf(s: { title: string; label?: string }, part: Part, a: Around, co
       .replace(/^\[client\]\s*(?:\||–|—|-|:|x|×)\s*/i, "")
       .replace(/\s*(?:\||–|—|-|:)?\s*\[amount\].*$/i, "")
       .trim();
+    // "What changes by June" without its month says nothing.
+    if (seen && OPEN_END.test(t) && !OPEN_END.test(raw)) return "";
     return /\[(?:amount|date|name|contact|number)\]/.test(t) || !/\p{L}{2}/u.test(t) ? "" : t;
   };
   // "someone to pick one and stay with it." starts in the middle: it is not a title, unless the whole file writes them small.
-  const middle = /^\p{Ll}+(?!\p{Lu})/u.test(s.title) && !small;
+  const middle = /^\p{Ll}+(?!\p{Lu})/u.test(s.title) && !small && !look;
   const title = middle ? "" : put(s.title);
   const out = title || (s.label ? put(s.label) : "") || CALLED[part];
   return { title: small ? out.replace(/^\p{Ll}/u, (c) => c.toUpperCase()) : out, theirs };
@@ -315,12 +319,12 @@ function payRules(body: string, a: Around, count: Tally): string {
     if (raw.startsWith("## ") || raw.includes(" | ")) continue;
     const mark = raw.match(/^- /)?.[0] ?? "";
     for (const s of sentences(raw.slice(mark.length))) {
-      if (!PAY_RULE.test(s) || words(s).length < 4 || words(s).length > 60) continue;
       const where = { titled: false, history: false, legal: true };
-      const r = weigh(s, a, count, where);
+      const seen = a.look?.(s, "line", where, count);
+      if ((seen === undefined && !PAY_RULE.test(s)) || words(s).length < 4 || words(s).length > 60) continue;
+      const r = seen !== undefined ? seen : weigh(s, a, count, where);
       if (!r || !("text" in r) || /\[(?:amount|date|name|contact|number)\]/.test(r.text) || new RegExp(MONEY.source, "i").test(r.text)) continue;
-      const l = looked(r, a, "line", where)!;
-      out.push(("text" in l ? l.text : r.text).trim());
+      out.push(r.text.trim());
     }
   }
   return [...new Set(out)].slice(0, 12).join("\n");
@@ -385,39 +389,59 @@ function namesStaying(parts: TemplatePart[], names: ClientNames): string[] {
   return [...out].filter((x, i, all) => !all.some((y, k) => k !== i && y.length > x.length && y.split(/\s+/).includes(x)));
 }
 
-/** Whoever looks at the lines after the rules. `every`: each line of that part was looked at, so the part is judged by its lines, not by its title or its place. */
+/** What someone found who read the whole file (second.ts), each thing checked against it. What is missing here the rules say themselves. */
 export interface Second {
+  /** What becomes of the lines of a part, asked in their order. */
   look: (part: number, a: Around) => Look;
+  /** Each line of that part has an answer, so the part is judged by its lines, not by its title or its place. */
   every: (part: number) => boolean;
+  /** What each section is for. */
+  kinds?: readonly Part[];
+  who?: ReadNames;
+  priced?: Priced;
+  stories?: Story[];
+}
+/** Hello and goodbye, alone on their line. */
+const GREETS = /^(?:- )?(?:(?:dear|hi|hello|hey|good (?:morning|afternoon|evening))\b[^.!?]{0,60}|(?:all the best|best|many thanks|thanks|thank you|(?:kind|warm|best) regards|regards|sincerely|cheers|warmly|yours)\b[^.!?]{0,40})[.!]?$/i;
+/** Their own lines in a part that is written new each time, for the member to put back with a tap. */
+function ownIn(body: string, a: Around, look: Look, small: boolean): string {
+  const only: Look = (raw, kind, where, count) => {
+    const r = look(raw, kind, where, count);
+    return r === undefined ? { gone: { text: raw, names: [], why: "fact" } } : r;
+  };
+  const lines = clean(body, { ...a, look: only }, tally(), small).body.split("\n");
+  const says = lines.map((l) => !l.startsWith("## ") && !GREETS.test(l) && words(l.replace(/^- /, "").replace(/\[[^\]]*\]/g, "")).length >= 4);
+  return lines.filter((l, i) => says[i] || (l.startsWith("## ") && says[i + 1])).join("\n");
 }
 /** What a file gives that a template is made of (readDoc). */
 export type TemplateDoc = { title: string; sections: Section[]; look: DocLook; edges?: string[]; file?: string; internal?: string[] };
 /**
  * The member's file as their template. `own` is what Merlin knows of the member, so they are never taken
  * for the client. `client` is their answer to "Who was this for?": a name, or "" when it is none of those shown.
- * `second` looks at each line after the rules have (second.ts); without it the rules stand alone.
+ * `second` is what a closer reader found in the file (second.ts); without it the rules stand alone.
  */
 export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms: [] }, client?: string | null, second?: Second): TemplateRead {
   const known = doc.sections.map((s, i) => {
     const at = { label: s.label, at: i, of: doc.sections.length };
-    if (i === 0 && (!s.title || paperName(s.title, s.body, doc.title))) return { title: "", label: undefined, body: [s.title, s.body].filter(Boolean).join("\n"), part: "cover" as Part };
-    const part = partOf(s.title, s.body, at).part;
+    const kind = second?.kinds?.[i];
+    if (i === 0 && (kind ?? "cover") === "cover" && (!s.title || paperName(s.title, s.body, doc.title))) return { title: "", label: undefined, body: [s.title, s.body].filter(Boolean).join("\n"), part: "cover" as Part };
+    const part = kind ?? partOf(s.title, s.body, at).part;
     // Lines to sign on under a contract's own rules: the rules are a part, the lines are the page's to give.
     const rules = unsigned(s.body);
     if (!rules.signs || words(rules.body).length < 16) return { title: s.title, label: s.label, body: s.body, part };
-    const rest = partOf(s.title, rules.body, at).part;
+    const rest = kind ?? partOf(s.title, rules.body, at).part;
     return part === "sign" && rest === "sign" ? { title: s.title, label: s.label, body: s.body, part } : { title: s.title, label: s.label, body: rules.body, part: part === "sign" ? rest : part };
   });
-  const names = namesIn(doc, known.map((s) => s.part), own, client);
+  const names = namesIn(doc, known.map((s) => s.part), own, client, second?.who);
   const count = tally();
-  const { price, prices } = pricesOf(known);
+  const { price, prices } = second?.priced ?? pricesOf(known);
   const fees = new Set([price, ...prices.map((x) => x.price)].flatMap((p) => (p ? amountsOf(p) : [])));
   const trade = new Set<string>();
   for (const s of known) if (["cover", "letter", "heard", "outcomes"].includes(s.part)) tradeIn(`${s.title} ${s.body}`, trade);
   tradeIn(`${doc.title} ${names.companies.join(" ")}`, trade);
   const mine = [...own.people, ...names.own.people].map((p) => p.toLowerCase()).filter((p) => p.length > 2);
-  const forThem = known.map((s) => {
-    if (KEEPS_ITS_KIND.has(s.part)) return false;
+  const forThem = known.map((s, i) => {
+    if (KEEPS_ITS_KIND.has(s.part) || (second?.kinds?.[i] && s.part !== "person")) return false;
     const text = `${s.title}\n${s.body}`;
     const first = /\bI(?:'|’)?(?:m|ve|ll)?\b/.test(s.body);
     // Two or three people side by side, each with what they are strongest at: put forward for that one client.
@@ -435,14 +459,11 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
   const parts: TemplatePart[] = known.map((s, i) => {
     const a: Around = { names, part: s.part, trade, fees };
     const n = words(s.body).length;
-    const named = forThem[i] && names.said(s.title, { titled: true, history: false, legal: false }).length ? { title: titleOf({ title: s.label ?? "" }, s.part === "other" ? "person" : s.part, a, count, small).title, theirs: true } : titleOf(s, s.part, a, count, small);
+    const look = second?.look(i, a);
+    const named = forThem[i] && names.said(s.title, { titled: true, history: false, legal: false }).length ? { title: titleOf({ title: s.label ?? "" }, s.part === "other" ? "person" : s.part, a, count, small, look).title, theirs: true } : titleOf(s, s.part, a, count, small, look);
     const closer = !!second?.every(i);
-    if (second) {
-      a.look = second.look(i, a);
-      const t = a.look({ text: named.title }, "title", { titled: true, history: false, legal: false });
-      named.title = "text" in t ? t.text : CALLED[s.part];
-    }
-    let from: From = forThem[i] || (named.theirs && !closer && FROM[s.part] === "yours") ? "new" : FROM[s.part];
+    if (second) a.look = second.look(i, a);
+    let from: From = !closer && (forThem[i] || (named.theirs && FROM[s.part] === "yours")) ? "new" : FROM[s.part];
     let kept: Kept | null = null;
     let spare = "";
     let gone: Gone[] = [];
@@ -458,23 +479,27 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
       // "The Count": a part that is mostly numbers and months was worked out for the old client.
       const lines = blanked(s.body, { names, part: s.part }, tally()).split("\n").filter((l) => words(l).length >= 3 && !l.startsWith("## "));
       const counts = s.part === "other" && lines.length >= 2 && lines.filter((l) => COUNTS.test(l)).length * 2 >= lines.length;
+      const few = !kept.body.trim() || (kept.stayed < 5 && kept.gone.length > 0);
       // Mostly about the old client, or nobody can say whose it is: written new each time.
-      if (share < strict || why || counts || !kept.body.trim() || (kept.stayed < 5 && kept.gone.length) || (s.part === "other" && (!names.sure || n < 12))) {
+      if (few || (closer ? share < 0.2 : share < strict || why || counts || (s.part === "other" && (!names.sure || n < 12)))) {
         from = "new";
-        if (kept.stayed >= 5 && !counts) spare = kept.body;
+        if (kept.stayed >= (closer ? 4 : 5) && (closer || !counts)) spare = kept.body;
         kept = null;
       }
     }
+    if (second && from === "new" && !spare && s.part !== "price" && s.title) spare = ownIn(s.body, a, second.look(i, a), small);
     const body = kept?.body ?? (s.part === "price" ? payRules(s.body, a, count) : "");
     const long = body.length > PART_MOST;
-    const label = s.label && !forThem[i] ? smallOf(s.label, named.title, a) : "";
+    const tag = s.label && second ? second.look(i, a)(s.label, "title", { titled: true, history: false, legal: false }, tally()) : undefined;
+    const label = s.label && !forThem[i] && !(tag && "gone" in tag) ? smallOf(s.label, named.title, a) : "";
     return { title: named.title, ...(label ? { label } : {}), part: s.part, from: long ? "new" : from, body: long ? "" : body, length: n, gone: gone.slice(0, 60), ...(spare && spare.length <= PART_MOST ? { spare } : {}), ...(long ? { long } : {}) };
   });
   // The client's own amounts and dates in the parts not kept are gone with them: count those too.
   known.forEach((s, i) => parts[i].from !== "yours" && blanked(s.body, { names, part: s.part }, count));
 
   // A second look at every word that stays. Whatever is still there comes out of it, line and all.
-  const old = [...names.companies, ...names.contact, ...names.people].filter((x) => x.length >= 3);
+  const whose = [...names.companies, ...names.contact, ...names.people].filter((x) => x.length >= 3);
+  const old = [...whose, ...names.others];
   const still = (l: string) => old.filter((x) => (/\s/.test(x) ? l.toLowerCase().includes(x.toLowerCase()) : new RegExp(`(?<![\\p{L}\\d])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\d])`, "u").test(l))).concat(names.contacts.filter((c) => l.includes(c)));
   for (const p of parts) {
     if (still(p.title).length) p.title = CALLED[p.part];
@@ -485,7 +510,7 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
   const kept = parts.filter((p) => p.body || p.spare).map((p) => `${p.title}\n${p.body}\n${p.spare ?? ""}`).join("\n");
   const left = [...new Set([...parts.map((p) => p.title), ...kept.split("\n")].flatMap(still))];
   // A story told to the old client about someone else may still name the old client.
-  const byLength = [...old].sort((a, b) => b.length - a.length);
+  const byLength = [...whose].sort((a, b) => b.length - a.length);
   const nameless = (s: string) => byLength.reduce((x, n) => x.replace(new RegExp(`(?<![\\p{L}\\d])${escName(n)}(?![\\p{L}\\d])`, /\s/.test(n) ? "giu" : "gu"), "[client]"), s);
   // A package keeps its own name, never the old client's in it: "Larkfield Starter" is "Starter".
   const offer = (n: string, i: number) => {
@@ -498,9 +523,9 @@ export function templateOf(doc: TemplateDoc, own: OwnNames = { people: [], firms
     name: role ?? "My proposal",
     sells: sellsOf(price ?? prices[0]?.price ?? null, `${doc.title} ${doc.file ?? ""} ${known.map((s) => s.title).join(" ")}`, text),
     parts,
-    stories: storiesOf(known.map((s, i) => ({ ...s, forThem: forThem[i] }))).map((s) => {
-      const whose = names.strange(s.title, { titled: true, history: false, legal: false });
-      return { ...s, title: nameless(s.title), body: nameless(s.body), ...(s.quote ? { quote: nameless(s.quote) } : {}), ...(whose.length === 1 ? { client: whose[0].text } : {}) };
+    stories: (second?.stories ?? storiesOf(known.map((s, i) => ({ ...s, forThem: forThem[i] })))).map((s) => {
+      const said = names.strange(s.title, { titled: true, history: false, legal: false });
+      return { ...s, title: nameless(s.title), body: nameless(s.body), ...(s.quote ? { quote: nameless(s.quote) } : {}), ...(said.length === 1 ? { client: said[0].text } : {}) };
     }),
     taken: { companies: names.firms, people: names.persons, contacts: count.contacts.size, prices: count.prices.size, dates: count.dates.size, notes: count.notes + (doc.internal?.length ?? 0) },
     price,
