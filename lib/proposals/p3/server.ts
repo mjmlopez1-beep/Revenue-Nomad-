@@ -35,7 +35,7 @@ import { domainOf } from "./brand";
 import { blocking, checkBlocks, norm, readyCheck, type ReadyItem } from "./check";
 import { acceptIn, client3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For } from "./flag";
-import { clientLook, lookNow, lookReady, wear, wearing, type LookNow } from "./look";
+import { clientLook, lookNow, lookReady, newSite, wear, wearing, type LookNow } from "./look";
 import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, numbersIn, scheduleLines, totals, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
@@ -738,7 +738,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
         log(x, now, `Section removed: ${b.title}`);
       }
     }
-    if (brand) (x.brand = brand), look?.look ? (x.look = look.look) : delete x.look, (x.site = brand.domain), log(x, now, brand.source === "site" ? `Brand read from ${brand.domain}` : `Couldn't read a look from ${brand.domain}, so the page uses Merlin's neutral`);
+    if (look && brand) newSite(x, look), log(x, now, brand.source === "site" ? `Brand read from ${brand.domain}` : `Couldn't read a look from ${brand.domain}, so the page uses Merlin's neutral`);
   });
 }
 
@@ -819,6 +819,7 @@ export async function mark3(token: string | null, id: string, a: { state?: unkno
   if (!(MARKS as readonly string[]).includes(String(to))) throw new ProposalProblem("That isn't a state a proposal can be moved to.");
   const note = line(a.note, 200);
   const st = state3(p0, nowMs).state;
+  const look = to === "accepted" && st === "draft" ? await lookNow(s, me, p0, nowMs) : null;
   if (to === "draft") {
     if (p0.p3.accepted) throw new ProposalProblem(ACCEPTED_FIXED, 409);
     if (st === "live") await voidProposal(token, id, origin, nowMs);
@@ -840,6 +841,7 @@ export async function mark3(token: string | null, id: string, a: { state?: unkno
       delete x.marks.hand;
       if (acceptIn(p, { at: now, sendId: null, by: p.signer?.name || p.companyName, how: "by hand", choice: null, contractId: `ct_${randomBytes(9).toString("base64url")}`, from: me.name })) {
         x.marks.hand = { state: "accepted", at: now, note };
+        wear(x, look);
         log(x, now, "Marked accepted by hand");
         pipelineEvent(d, p.memberId, p.companyId, "signed", now);
       }

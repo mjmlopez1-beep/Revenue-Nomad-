@@ -231,7 +231,7 @@ export interface PageBrand {
 
 export interface BrandView {
   whose: Whose;
-  /** One tile each under "Whose look?". `ready` is false until there is a website to read. */
+  /** One tile each under "Whose look?". `ready` is false until there is a website to read, or a logo. */
   client: { name: string; site: string | null; ready: boolean; logo: string | null; deep: string; strip: boolean };
   yours: { name: string; site: string | null; ready: boolean; logo: string | null; deep: string; strip: boolean };
   /** The look in use now. */

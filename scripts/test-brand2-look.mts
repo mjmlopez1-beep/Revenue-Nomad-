@@ -1,0 +1,449 @@
+/**
+ * Any company's branding on a proposal, the member's side (RN_P3_BRAND, lib/proposals/p3/look.ts and lookOps.ts, the Look panel).
+ * The reader itself is checked by scripts/test-brand2.mts.
+ *
+ *   npx tsx scripts/test-brand2-look.mts
+ *
+ * In process on a made-up seed: Vera Tran, a fractional VP Sales at coppervale.example, and Dana Whitfield, whose email is at a
+ * host many people share. The websites are made up too (scripts/brand-sites.mts), served on loopback. The real routes answer:
+ * /api/proposals3 for the member, /api/sign for the client. Nothing leaves the machine, and the last part proves it.
+ *
+ *  1. The switch off: every page and answer as before, and the ops refuse.
+ *  2. A new proposal wears the client's own look. The member's firm is read in the background, and is not shown to a client.
+ *  3. Each change of the panel: colors, a logo, letters, corners, a website in any form, everything back, and what it refuses.
+ *  4. A question: asked by name, answered with one tap, never in the way of a share.
+ *  5. "Yours": the firm's own look, kept for every proposal, private to the member, gone with the account.
+ *  6. What the client gets: the look as it was shown, frozen with the send, and nothing private in the raw answer.
+ *  7. A site that is slow or shut to Merlin, and one that changed after the share or the acceptance.
+ *  8. A draft from before the switch, a copy, an amendment.
+ *  9. The panel drawn in every state: its words, its buttons, and the page's style sheet.
+ */
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import Module, { register } from "node:module";
+import type { BrandChange, BrandView } from "../lib/proposals/brand/types";
+import type { View3 } from "../lib/proposals/p3/server";
+
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-brand2-look-"));
+const DAY = 86_400_000;
+const t0 = Date.now();
+const iso = (ms: number) => new Date(t0 + ms).toISOString();
+const root = path.join(import.meta.dirname, "..");
+const src = (f: string) => readFileSync(path.join(root, f), "utf8");
+const VERA = "tok-vera-look";
+const DANA = "tok-dana-look";
+const members = [
+  { id: "mem_vera", name: "Vera Tran", email: "vera@coppervale.example", title: "Fractional VP Sales", token: VERA },
+  { id: "mem_dana", name: "Dana Whitfield", email: "dana@gmail.example", title: "Fractional CFO", token: DANA },
+];
+const bill = { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(400 * DAY) };
+writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies: [], engagements: [], contacts: [] }));
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    ledger: [], values: {}, unlocks: {}, seen: Object.fromEntries(members.map((m) => [m.id, iso(-DAY)])),
+    profiles: { mem_vera: { function: "Sales", title: "Fractional VP Sales", onboarded: true }, mem_dana: { function: "Finance", title: "Fractional CFO", onboarded: true } },
+    billing: { members: { mem_vera: bill, mem_dana: bill }, events: [], payments: [], ended: [] },
+  }),
+);
+Object.assign(process.env, {
+  RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_INTEL_SEED_KEY: Buffer.alloc(32, 7).toString("base64"), RN_ID_SECRET: "test-id-secret-look",
+  RN_PUBLIC_URL: "https://post.example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1", RN_FREE_COMPANY: "off", RN_DIGEST: "0", RN_AI_DRAFTS: "0", RN_UI2: "on", RN_CONTRACTS2: "1", RN_PROPOSALS: "on", RN_PROPOSALS3: "1",
+  RN_BILLING: "1", STRIPE_SECRET_KEY: "sk_test_look", STRIPE_WEBHOOK_SECRET: "whsec_test_look", STRIPE_PRICE_MONTH: "price_month_look", STRIPE_PRICE_YEAR: "price_year_look",
+  RESEND_API_KEY: "test-key-look", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: "http://127.0.0.1:9/fake-email",
+});
+for (const k of ["RN_P3_BRAND", "RN_BRAND_LOOKUP", "FIRECRAWL_API_KEY", "ANTHROPIC_API_KEY", "RN_SCAN", "RN_REQUIRE_SEED", "RN_RADAR", "RN_GOOGLE", "RN_GRANOLA", "RN_SEAL_KEY", "RN_ADMIN_EMAILS", "RN_SEND", "RN_SOON", "RN_EMAIL_REPLY_TO"]) delete process.env[k];
+
+/** Everything that would leave the machine, refused and counted. The made-up mail service answers. */
+const out: string[] = [];
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input instanceof Request ? input.url : input);
+  if (url.startsWith("http://127.0.0.1:9/")) return new Response(JSON.stringify({ id: "fake" }), { status: 200 });
+  out.push(url.slice(0, 80));
+  throw new Error("The checks do not use the network.");
+}) as typeof fetch;
+
+const { NextRequest } = await import("next/server");
+const React = (await import("react")).default;
+(globalThis as { React?: unknown }).React = React;
+const h = React.createElement;
+const { renderToStaticMarkup } = await import("react-dom/server");
+const { MADE, MARKS, logo, serve, svg } = await import("./brand-sites.mts");
+const { brandOf, brandTest, forgetBrands, storedBrand } = await import("@/lib/proposals/brand/site");
+const { TEXT_PAIRS, reads } = await import("@/lib/proposals/brand/look");
+const { con, WHITE } = await import("@/lib/proposals/brand/color");
+const { LETTERS, CORNERS, LOGO_FILE_MAX, LOGO_TOO_BIG } = await import("@/lib/proposals/brand/types");
+const { SAY } = await import("@/lib/proposals/p3/lookOps");
+const API = await import("../app/api/proposals3/route.ts");
+const SIGN = await import("../app/api/sign/route.ts");
+const S3 = await import("@/lib/proposals/p3/server");
+const T = await import("@/lib/table");
+const { LookPanel, LOOK_SAY } = await import("@/app/post/proposals3/editor/Look");
+const { BuyerPage } = await import("@/app/sign/Client3");
+const sharp = (await import("sharp")).default;
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || detail === undefined ? "" : `\n      got ${JSON.stringify(detail)?.slice(0, 900)}`}`);
+};
+const part = (t: string) => console.log(`\n${t}`);
+
+const slowed = (s: (typeof MADE)[string], domain: string, ms: number) => ({ ...s, domain, files: { ...s.files, "/": { ...s.files["/"], late: ms } } });
+const slow = slowed(MADE.dunmere, "slow.example", 1_500);
+const srv = await serve([...Object.values(MADE), slow]);
+brandTest.opts = { resolve: async (d) => (d.endsWith(".example") ? ["127.0.0.1"] : []), allow: { loopback: true, port: srv.port } };
+
+type Ans = View3 & { error?: string; status: number };
+const call = async (mod: { POST: (r: never, c: never) => Promise<Response> }, url: string, body: BodyInit, type: string, token: string | null): Promise<Ans> => {
+  const r = await mod.POST(new NextRequest(`https://post.example.com${url}`, { method: "POST", body, headers: { "content-type": type, ...(token ? { cookie: `rn_table=${token}` } : {}) } }) as never, { params: Promise.resolve({}) } as never);
+  return { ...(JSON.parse(await r.text()) as View3), status: r.status };
+};
+const post = (body: Record<string, unknown>, token: string | null = VERA) => call(API as never, "/api/proposals3", JSON.stringify(body), "application/json", token);
+const get = async (id: string, token = VERA): Promise<Ans> => {
+  const r = await (API.GET as unknown as (r: never, c: never) => Promise<Response>)(new NextRequest(`https://post.example.com/api/proposals3?id=${id}`, { headers: { cookie: `rn_table=${token}` } }) as never, { params: Promise.resolve({}) } as never);
+  return { ...(JSON.parse(await r.text()) as View3), status: r.status };
+};
+const up = (id: string, bytes: Uint8Array, type = "image/png", token: string | null = VERA) => call(API as never, `/api/proposals3?op=logo&id=${id}`, new Blob([bytes as BlobPart]), type, token);
+const say = (id: string, c: BrandChange & { rev?: number }, token = VERA) => post({ op: "brand", id, ...c }, token);
+const sign = (link: string) => call(SIGN as never, "/api/sign", JSON.stringify({ token: link.split("/").pop(), op: "view" }), "application/json", null) as unknown as Promise<Record<string, unknown> & { status: number }>;
+const near = (a: string | undefined | null, b: string, far = 10) => !!a && Math.hypot(...[1, 3, 5].map((i) => parseInt(a.slice(i, i + 2), 16) - parseInt(b.slice(i, i + 2), 16))) <= far;
+/** A blank page with a fee and a signer, ready to share. */
+async function draft(companyName: string, site: string | null, token = VERA): Promise<Ans> {
+  let v = await post({ op: "blank", companyName, ...(site ? { site } : {}) }, token);
+  const id = v.proposal.id;
+  const ids = (k: string) => v.p3.blocks.find((b) => b.kind === k)!.id;
+  v = await post({ op: "patch", id, signer: { name: "Marcus Bell", email: "marcus@larkfield.example", title: "CEO" }, start: "Monday, January 11", daysAWeek: "2 days a week", money: { termMonths: 6, noticeDays: 30, rows: [{ id: "a", label: "Two days a week", amount: 9500, cadence: "monthly", source: "member" }] } }, token);
+  v = await post({ op: "patch", id, block: { id: ids("cover"), heading: "60 open quotes. Let's get them signed.", body: "What we heard, the first 90 days, and how we would work together." } }, token);
+  v = await post({ op: "patch", id, block: { id: ids("summary"), heading: "Every quote gets a next step", body: "Sixty quotes are open today." } }, token);
+  return v;
+}
+const page = (v: View3) => renderToStaticMarkup(h(BuyerPage as never, { c: v.preview, title: v.proposal.title, prepared: null, openUntil: null, pick: { option: null, on: [] }, open: true, onAccept: () => {}, accept: null } as never));
+const stored = async (id: string) => (await T.loadState()).proposals!.find((p) => p.id === id)!;
+
+/* ===================================================================================== */
+part("1. The switch off");
+let old: Ans;
+{
+  process.env.RN_BRAND_LOOKUP = "off";
+  old = await draft("Larkfield Energy", "larkfield.example");
+  check("a new proposal has the colors it had before, and no word of the new look in any answer", old.status === 200 && !("brand" in old) && !("look" in old.p3) && !!old.p3.brand && !("page" in old.preview.brand), { keys: Object.keys(old.preview.brand) });
+  check("  the page's brand holds the same seven colors and logo as before, and nothing else", Object.keys(old.preview.brand).sort().join() === "accent,cover,ink,logo,onAccent,onCover,paper,source", Object.keys(old.preview.brand));
+  check("  nothing of it is stored", !("look" in (await stored(old.proposal.id)).p3!));
+  const html = page(old);
+  check("  the page is drawn without it", !/k-look|k-lockup|--k-|@font-face|\/fonts\/brand\//.test(html));
+  const a = await say(old.proposal.id, { main: "#123456" });
+  const b = await up(old.proposal.id, new Uint8Array([1, 2, 3]));
+  check("the panel's two calls answer 404", a.status === 404 && b.status === 404 && a.error === S3.P3_OFF && b.error === S3.P3_OFF, [a.status, a.error, b.status, b.error]);
+  check("no website was opened", srv.asked.length === 0, srv.asked);
+  delete process.env.RN_BRAND_LOOKUP;
+}
+
+/* ===================================================================================== */
+part("2. A new proposal, with the switch on");
+process.env.RN_P3_BRAND = "1";
+let v: Ans;
+let id: string;
+const views: [string, BrandView, string?][] = [];
+{
+  v = await draft("Larkfield Energy", "larkfield.example");
+  id = v.proposal.id;
+  const b = v.brand!;
+  views.push(["a new page", b]);
+  check("it wears the client's own logo, colors and letters, with nothing to ask", b.whose === "client" && !!b.page.logo && near(b.main, "#0f2438") && near(b.second, "#f2a52e") && !b.ask.length && !b.changed.length && v.preview.brand.whose === "client", { main: b.main, second: b.second, ask: b.ask.map((q) => q.say) });
+  check("  the page and the panel hold the same look", JSON.stringify(v.preview.brand.page) === JSON.stringify(b.page));
+  check("  every word on it is readable", reads(b.page.theme));
+  check("  the older fields say the same colors, for code that reads those", v.preview.brand.cover === b.page.theme.cover && v.p3.brand.cover === b.page.theme.cover);
+  check("the client's tile is called what the member calls them", b.client.name === "Larkfield Energy" && b.client.site === "larkfield.example" && b.client.ready && !!b.client.logo);
+  const later = await get(id);
+  check("the member's own firm is found from their email, in the background, and shown on its tile", later.brand!.yours.site === "coppervale.example" && !!later.brand!.yours.logo && !later.brand!.soon, later.brand!.yours.site);
+  check("  the client is not told of it: the member has not said it is right", !("other" in later.preview.brand));
+  const dana = await draft("Norwood Dental", "norwood-dental.example", DANA);
+  check("a member whose email is at a shared mail host is not given that host's look", dana.brand!.yours.site === null && !dana.brand!.yours.logo && !srv.asked.some((x) => x.startsWith("gmail.")), dana.brand!.yours);
+  const html = page(v);
+  check("the page is drawn in it: its class, its values, its logo with a name to read out, and one or two fonts from our own server", /class="c3-shell[^"]* k-look/.test(html) && html.includes(`--k-cover:${b.page.theme.cover}`) && html.includes(b.page.logo!.src) && /alt="Larkfield Energy"|alt="Larkfield"/.test(html) && (html.match(/@font-face/g) ?? []).length === b.page.fonts.length && !/https?:\/\/(?!post\.example\.com)/.test(html.replace(/xmlns(:\w+)?="[^"]+"/g, "")), html.slice(0, 300));
+}
+
+/* ===================================================================================== */
+part("3. Each change");
+{
+  const was = v.brand!;
+  const act = async (name: string, c: BrandChange, ok: (b: BrandView, v: Ans) => boolean) => {
+    const r = await say(id, c);
+    if (r.brand) views.push([name, r.brand]);
+    check(name, r.status === 200 && !!r.brand && reads(r.brand.page.theme) && ok(r.brand, r), { status: r.status, error: r.error, changed: r.brand?.changed, main: r.brand?.main, letters: r.brand?.letters });
+    if (r.status === 200) v = r;
+  };
+  await act("a main color typed with no #, in capitals, three digits: taken", { main: "53A" }, (b) => b.main === "#5533aa" && b.changed.join() === "main" && b.colors.some((c) => c.hex === "#5533aa" && c.from === "yours"));
+  await act("a second color", { second: "#ffe600" }, (b) => b.second === "#ffe600" && b.changed.join() === "main,second");
+  await act("the main color put back", { main: null }, (b) => b.main === was.main && b.changed.join() === "second");
+  for (const l of LETTERS) await act(`${l} letters`, { letters: l }, (b) => b.letters === l && b.page.fonts.length <= 2);
+  for (const c of CORNERS) await act(`${c} corners`, { corners: c }, (b) => b.corners === c && b.page.theme.r === { square: "2px", soft: "10px", round: "99px" }[c]);
+  await act("the name in place of the logo", { logo: "none" }, (b, x) => !b.page.logo && b.logo === null && b.page.name === "Larkfield Energy" && /<b>Larkfield Energy<\/b>/.test(page(x)));
+  const others = v.brand!.logos.filter((l) => l.id !== "up");
+  await act("a logo from the site", { logo: others[0].id }, (b) => b.logo === others[0].id && !!b.page.logo);
+  await act("everything back", { reset: true }, (b) => !b.changed.length && JSON.stringify(b.page) === JSON.stringify(was.page));
+  await act("two changes in one", { letters: "bold", corners: "round" }, (b) => b.changed.join() === "letters,corners");
+
+  const before = JSON.stringify((await stored(id)).p3!.look);
+  for (const [what, c, words] of [
+    ["a color that is not one", { main: "purpleish" }, SAY.color], ["one too long", { second: "#12345678901" }, SAY.color], ["a number", { main: 7 }, SAY.color],
+    ["a logo that is not there", { logo: "zz" }, SAY.logo], ["an upload that never was", { logo: "up" }, SAY.logo],
+    ["letters nobody offers", { letters: "comic" }, SAY.letters], ["corners nobody offers", { corners: "star" }, SAY.corners],
+    ["a website that is not one", { site: "not a site" }, SAY.site.client], ["an empty one", { site: "" }, SAY.site.client], ["an address on this machine", { site: "127.0.0.1" }, SAY.site.client],
+  ] as const) {
+    const r = await say(id, c as unknown as BrandChange);
+    check(`refused, in words: ${what}`, r.status >= 400 && r.status < 500 && r.error === words, [r.status, r.error]);
+  }
+  check("  and nothing changed", JSON.stringify((await stored(id)).p3!.look) === before);
+  const stale = await say(id, { main: "#111111", rev: 1 });
+  check("an answer to an older version of the page is refused", stale.status === 409, [stale.status, stale.error]);
+
+  const asked = srv.asked.length;
+  for (const typed of ["https://WWW.Birchwell.Example/pricing?x=1#top", "hello@birchwell.example", " birchwell.example/ "]) {
+    const r = await say(id, { site: typed });
+    check(`a website typed as "${typed.trim()}"`, r.status === 200 && r.brand!.client.site === "birchwell.example" && near(r.brand!.main, "#e8ff2a") && r.p3.site === "birchwell.example", [r.status, r.error, r.brand?.client.site, r.brand?.main]);
+    v = r;
+  }
+  check("  read once, and the look started again from there", srv.asked.slice(asked).filter((x) => x === "birchwell.example/").length === 1 && !v.brand!.changed.length);
+  check("  the proposal keeps its client's name", v.proposal.company.name === "Larkfield Energy" && v.brand!.client.name === "Larkfield Energy");
+  v = await say(id, { site: "larkfield.example" });
+
+  const art = svg(logo(MARKS.ring("#0a7a4a"), "larkfield", "#0a2a1a")).body as string;
+  const png = new Uint8Array(await sharp(Buffer.from(art), { density: 200 }).png().toBuffer());
+  const u = await up(id, png);
+  if (u.brand) views.push(["an uploaded logo", u.brand]);
+  check("an uploaded logo is used at once, at a size like any other, and can be picked again", u.status === 200 && u.brand!.logo === "up" && u.brand!.logos[0].from === "upload" && u.brand!.changed.includes("logo") && u.brand!.page.logo!.src.startsWith("data:image/png;base64,") && u.brand!.page.logo!.w <= 400, [u.status, u.error]);
+  const back = await say(id, { reset: true });
+  const again = await say(id, { logo: "up" });
+  check("  undone, it stays at hand", back.brand!.logo !== "up" && back.brand!.logos.some((l) => l.id === "up") && again.brand!.logo === "up", [back.brand!.logo, back.brand!.logos.map((l) => l.id)]);
+  const big = await up(id, new Uint8Array(LOGO_FILE_MAX + 1));
+  const text = await up(id, new Uint8Array(Buffer.from("not a picture")), "image/png");
+  check("  a file over 2 MB and one that is no picture are refused, in words", big.status === 413 && big.error === LOGO_TOO_BIG && text.status === 400 && /PNG or SVG/.test(text.error ?? ""), [big.status, big.error, text.status, text.error]);
+  const theirs = await say(id, { main: "#123456" }, DANA);
+  const nobody = await call(API as never, "/api/proposals3", JSON.stringify({ op: "brand", id, main: "#123456" }), "application/json", null);
+  check("another member, or nobody, cannot change it", theirs.status === 404 && nobody.status === 401 && (await up(id, png, "image/png", DANA)).status === 404, [theirs.status, nobody.status]);
+  await say(id, { reset: true });
+  const log = (await stored(id)).p3!.log.map((l) => l.text);
+  check("the change log says each in plain words", ["Main color: #5533aa", "Main color put back", "Letters: Classic", "Corners: Square", "Logo: the name in letters", "Look put back to what was read", "Logo uploaded", "Look read from birchwell.example"].every((x) => log.includes(x)), log);
+}
+
+/* ===================================================================================== */
+part("4. A question");
+{
+  const k = await draft("Kestrel Bio", "kestrelbio.example");
+  const b = k.brand!;
+  views.push(["a question about the color", b]);
+  check("it is asked by the name on the proposal, with the logo's colors to tap, while the page is plain", b.ask[0]?.say === "Which color belongs to Kestrel Bio?" && b.ask[0].choices.length === 4 && b.ask[0].choices.every((c) => /^[A-Z][a-z]+( [a-z]+)?$/.test(c.label)) && !!b.page.logo, b.ask);
+  const line = k.ready.find((r) => r.id === "look");
+  check("  it is an optional line of the ready check, and the page can be shared without it", !!line && line.label === b.ask[0].say && "soft" in line && k.canShare, k.ready);
+  const r = await post({ op: "brand", id: k.proposal.id, ...b.ask[0].choices[2].pick });
+  views.push(["answered", r.brand!]);
+  check("  one tap answers it, and the question is gone from both", r.brand!.main === b.ask[0].choices[2].hex && !r.brand!.ask.length && !r.ready.some((x) => x.id === "look"));
+  const g = await draft("Birchwell Software", "guarded.example");
+  views.push(["a site that does not let Merlin in", g.brand!]);
+  check("a site that does not let Merlin in: the plain look with the name, the reason, and a question", !g.brand!.page.logo && g.brand!.page.name === "Birchwell Software" && g.brand!.why === "guarded.example does not let Merlin read it." && g.brand!.ask[0].say === "Do you have a logo for Birchwell Software?" && g.canShare, [g.brand!.why, g.brand!.ask]);
+  const named = await say(g.proposal.id, { logo: "none" });
+  check('  "Use the name" settles the logo, and the color is asked next', named.brand!.ask.length === 1 && named.brand!.ask[0].what === "color" && named.brand!.changed.includes("logo"), named.brand!.ask);
+  const none = await draft("Pinecrest Labs", null);
+  views.push(["no website yet", none.brand!]);
+  check("no website on file: Merlin asks for it by name", none.brand!.ask[0].say === "What is the website of Pinecrest Labs?" && !none.brand!.client.ready && none.canShare, none.brand!.ask);
+  const m = await draft("Harborline Data", "harborline-old.example");
+  views.push(["an address that is another company's now", m.brand!]);
+  check("an address that opens another company: that company's brand is not used, and Merlin asks", !m.brand!.page.logo && m.brand!.ask[0].say === "Is birchwell.example the company's website now?" && !m.brand!.page.theme.cover.startsWith("#e8"), m.brand!.ask);
+  const yes = await post({ op: "brand", id: m.proposal.id, ...m.brand!.ask[0].choices[0].pick });
+  check("  a yes reads that site", yes.brand!.client.site === "birchwell.example" && !!yes.brand!.page.logo && !yes.brand!.ask.length);
+}
+
+/* ===================================================================================== */
+part('5. "Yours"');
+{
+  const y = await say(id, { whose: "yours" });
+  views.push(["the member's own firm", y.brand!]);
+  check("the page wears the member's firm's look", y.brand!.whose === "yours" && near(y.brand!.main, "#4a1a3c", 14) && y.brand!.page.logo!.src === y.brand!.yours.logo && y.preview.brand.whose === "yours", [y.brand!.main]);
+  check("  and the client's own look comes along, for a page that shows both", !!y.preview.brand.other && near(y.preview.brand.other.theme.cover, "#0f2438"));
+  await say(id, { corners: "square" });
+  const n = await draft("Dunmere Freight", "dunmere.example");
+  check("the next proposal starts in its client's look, and now carries the firm's beside it", n.brand!.whose === "client" && near(n.brand!.main, "#6b3f1d") && !!n.preview.brand.other, n.brand!.main);
+  const n2 = await say(n.proposal.id, { whose: "yours" });
+  check('  "Yours" there has what was changed before', n2.brand!.changed.join() === "corners" && n2.brand!.page.theme.r === "2px");
+  const c = await say(n.proposal.id, { whose: "client", second: "#00aa88" });
+  const c2 = await get(id);
+  check("a change to a client's look stays on that proposal, and the firm's is not touched by it", c.brand!.second === "#00aa88" && c2.brand!.changed.join() === "corners" && c2.brand!.second !== "#00aa88");
+  const dana = await draft("Larkfield Energy", "larkfield.example", DANA);
+  check("another member's proposal for the same client has neither the changes nor the firm", dana.brand!.whose === "client" && !dana.brand!.changed.length && !dana.brand!.yours.logo && !JSON.stringify(dana).includes("coppervale"));
+  const typed = await say(dana.proposal.id, { whose: "yours", site: "millbrook.example" }, DANA);
+  check("a member with a shared mail address types their firm's website once", typed.brand!.whose === "yours" && typed.brand!.yours.site === "millbrook.example" && !!typed.brand!.page.logo && typed.p3.site === "larkfield.example", [typed.error, typed.brand?.yours.site]);
+  const bad = await say(dana.proposal.id, { whose: "yours", site: "my firm" }, DANA);
+  check("  a website that is not one is refused for the firm in its own words", bad.error === SAY.site.yours, bad.error);
+  const lib = await post({ op: "library" });
+  const list = await post({ op: "list" });
+  check("the firm's look is in no list and no library answer", !/coppervale|"own"/.test(JSON.stringify(lib)) && !/"own"|"picks"/.test(JSON.stringify(list)));
+  const s = await T.loadState();
+  check("  it is kept with the member's private library", s.p3lib!.mem_vera.own!.site === "coppervale.example" && s.p3lib!.mem_vera.own!.picks.corners === "square" && s.p3lib!.mem_dana.own!.site === "millbrook.example");
+  v = await say(id, { whose: "client" });
+  const moved = await post({ op: "patch", id: n2.proposal.id, site: "birchwell.example" });
+  check("the client's website changed elsewhere in the editor: the look follows it", moved.brand!.client.site === "birchwell.example" && near(moved.brand!.main, "#e8ff2a"), moved.brand!.main);
+  await say(n2.proposal.id, { whose: "yours" });
+  const moved2 = await post({ op: "patch", id: n2.proposal.id, site: "norwood-dental.example" });
+  check('  a page in "Yours" stays in it', moved2.brand!.whose === "yours" && moved2.p3.site === "norwood-dental.example" && !!moved2.preview.brand.other && !near(moved2.preview.brand.other.theme.cover, "#e8ff2a", 60), moved2.brand!.whose);
+}
+
+/* ===================================================================================== */
+part("6. What the client gets");
+let link = "";
+{
+  await say(id, { second: "#1188cc" });
+  const shown = (await get(id)).preview.brand;
+  const live = await post({ op: "publish", id });
+  link = live.link ?? "";
+  views.push(["a live page", live.brand!, "Move this proposal back to draft to change its look."]);
+  check("the page goes live in the look the member was shown", live.status === 200 && live.state === "live" && JSON.stringify(live.preview.brand) === JSON.stringify(shown), [live.status, live.error]);
+  const raw = await sign(link);
+  const text = JSON.stringify(raw);
+  check("the client's answer holds that look, whole", raw.status === 200 && text.includes(JSON.stringify(shown.page)), text.slice(0, 200));
+  check("  and nothing of how it was made: no picks, no colors found, no question, no reason, no website of the member's, no library", !/"(picks|logos|colors|ask|why|sure|trust|site|own|p3lib|upload|domain)":|mem_vera|kestrel|birchwell/i.test(text), text.match(/"(picks|logos|colors|ask|why|sure|trust|site|own|p3lib|upload|domain)":/g));
+  const c = await say(id, { main: "#ff0000" });
+  const cu = await up(id, new Uint8Array([1]));
+  check("a live page's look cannot be changed, and the answer says what to do", c.status === 409 && /draft/i.test(c.error ?? "") && cu.status >= 400, [c.status, c.error]);
+  const d = await post({ op: "mark", id, state: "draft" });
+  const e = await say(id, { second: null });
+  check("  back in draft it can", d.status === 200 && e.status === 200 && !e.brand!.changed.includes("second"));
+  const second = await post({ op: "publish", id });
+  check("  and the next link has the new one", (await sign(second.link!)).status === 200 && !JSON.stringify(await sign(second.link!)).includes("#1188cc"));
+  link = second.link!;
+}
+
+/* ===================================================================================== */
+part("7. Slow, shut, and changed since");
+{
+  const s = await post({ op: "blank", companyName: "Dunmere Freight" });
+  const t1 = performance.now();
+  const typed = await say(s.proposal.id, { site: "slow.example" });
+  check("a slow website answers once it is in, within the panel's few seconds", typed.status === 200 && !!typed.brand!.page.logo && performance.now() - t1 < 6_000, [typed.error, typed.brand?.why]);
+  const shut = await draft("Coppervale Health", "shut.example");
+  views.push(["a site that says no to every reader", shut.brand!]);
+  check("a site whose robots.txt says no: only that file was asked for, the page is plain, and Merlin asks", srv.asked.filter((x) => x.startsWith("shut.")).every((x) => x.endsWith("/robots.txt")) && shut.brand!.why === "shut.example does not let Merlin read it." && !shut.brand!.page.logo && shut.canShare);
+  const live = await post({ op: "publish", id: shut.proposal.id });
+  check("  it can be shared as it is", live.state === "live" && (await sign(live.link!)).status === 200);
+
+  // The client's website is redesigned after the page went out.
+  const text0 = JSON.stringify(await sign(link));
+  const mine = brandTest.dir;
+  forgetBrands();
+  const file = await storedBrand("larkfield.example");
+  const other = await storedBrand("birchwell.example");
+  const { createHash } = await import("node:crypto");
+  const at = path.join(dir, "brands", `${createHash("sha256").update("larkfield.example").digest("hex").slice(0, 32)}.json`);
+  const kept = JSON.parse(readFileSync(at, "utf8"));
+  writeFileSync(at, JSON.stringify({ ...kept, read: { ...other, domain: "larkfield.example" } }));
+  forgetBrands();
+  check("a client's website redesigned since: a draft follows it", near((await storedBrand("larkfield.example"))!.main, "#e8ff2a") && !!file && mine === undefined);
+  check("  the page that went out does not", JSON.stringify(await sign(link)) === text0 && (await get(id)).preview.brand.page!.theme.cover !== other!.main);
+  const hand = await draft("Larkfield Energy", "larkfield.example");
+  const agreed = await post({ op: "mark", id: hand.proposal.id, state: "accepted" });
+  const look = JSON.stringify(agreed.preview.brand.page);
+  views.push(["an accepted page", agreed.brand!, "An accepted proposal keeps the look it was agreed in."]);
+  writeFileSync(at, JSON.stringify(kept));
+  forgetBrands();
+  const later = await get(hand.proposal.id);
+  check("  nor one marked accepted by hand", later.p3.accepted !== undefined && JSON.stringify(later.preview.brand.page) === look && near(later.brand!.main, "#0f2438") && JSON.stringify(later.brand!.page) === look, [later.preview.brand.page?.theme.cover]);
+  const no = await say(hand.proposal.id, { main: "#ff0000" });
+  check("  an accepted one refuses a change", no.status === 409, [no.status, no.error]);
+
+  const am = await post({ op: "amend", id: hand.proposal.id });
+  const dup = await post({ op: "duplicate", id });
+  check("8. an amendment and a copy start in the look of the page they come from, and can change it", am.status === 200 && am.brand!.whose === "client" && !!am.brand!.page.logo && dup.status === 200 && !!dup.brand!.page.logo && (await say(dup.proposal.id, { letters: "classic" })).brand!.letters === "classic" && (await get(id)).brand!.letters !== "classic");
+}
+
+/* ===================================================================================== */
+part("8. A draft from before the switch");
+{
+  forgetBrands();
+  const now = await get(old.proposal.id);
+  check("it opens in the colors it had, and its client's website is read meanwhile", now.status === 200 && !!now.brand && reads(now.brand.page.theme));
+  await brandOf("larkfield.example");
+  const then = await get(old.proposal.id);
+  check("  then it wears their look by itself", near(then.brand!.main, "#0f2438") && !!then.preview.brand.page?.logo);
+  process.env.RN_P3_BRAND = "0";
+  const off = await get(old.proposal.id);
+  const offNew = await get(id);
+  check("the switch turned off again: both as before, whatever was stored", !("brand" in off) && !("page" in off.preview.brand) && !("brand" in offNew) && !("look" in offNew.p3) && !/k-look/.test(page(off)));
+  check("  a page already with a client keeps the look it went out in", JSON.stringify(await sign(link)).includes('"theme"'));
+  process.env.RN_P3_BRAND = "1";
+}
+
+/* ===================================================================================== */
+part("9. The panel, drawn");
+{
+  const panel = (look: BrandView, fixed?: string) => renderToStaticMarkup(h(LookPanel, { look, fixed, onChange: async () => null, onUpload: async () => null }));
+  const wordsOf = (html: string) => html.replace(/<style[\s\S]*?<\/style>/g, "").replace(/<svg[\s\S]*?<\/svg>/g, "").split(/<[^>]+>/).map((x) => x.replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim()).filter(Boolean);
+  views.push(["being read", { ...views[0][1], reading: "slow.example", ask: views[3][1].ask }]);
+  const bare: string[] = [];
+  const twice: string[] = [];
+  const odd: string[] = [];
+  const nameless: string[] = [];
+  for (const [name, look, fixed] of views) {
+    const html = panel(look, fixed);
+    const words = wordsOf(html);
+    for (const w of words) {
+      if (/^(It|This|That)\b/.test(w)) bare.push(`${name}: ${w}`);
+      if (/[\u2013\u2014]|\b(AI|LLM|model|token|scrape|crawl|JSON|CSS|undefined|null|NaN)\b/.test(w)) odd.push(`${name}: ${w}`);
+    }
+    const lines = words.filter((w) => w.split(" ").length > 3);
+    for (const w of lines) if (lines.indexOf(w) !== lines.lastIndexOf(w) && w !== look.page.name) twice.push(`${name}: ${w}`);
+    for (const b of html.match(/<button[^>]*>[\s\S]*?<\/button>/g) ?? []) if (!/aria-label="[^"]+"/.test(b) && !wordsOf(b).length) nameless.push(`${name}: ${b.slice(0, 90)}`);
+    if (fixed && /<button/.test(html)) odd.push(`${name}: a button on a fixed page`);
+  }
+  check(`${views.length} states of the panel: no headline opens with a bare It or This`, !bare.length, bare);
+  check("  no long dash, no word of how it is made", !odd.length, odd);
+  check("  nothing said twice on one screen", !twice.length, twice);
+  check("  every button has a name", !nameless.length, nameless);
+  const at = (n: string) => views.find(([x]) => x === n)!;
+  const q = panel(at("a question about the color")[1]);
+  check("a question shows its choices as buttons, before the parts", q.indexOf("Which color belongs to Kestrel Bio?") > 0 && q.indexOf("Which color belongs to Kestrel Bio?") < q.indexOf(">Website<") && ["Red", "Green", "Blue", "Yellow"].every((c) => q.includes(`<span>${c}</span>`)));
+  const r = panel(at("being read")[1]);
+  check("while a website is being read the panel says which, and asks nothing", r.includes("Reading slow.example") && !r.includes('class="look-ask"'));
+  const g = panel(at("a site that does not let Merlin in")[1]);
+  check("a site shut to Merlin: the reason once, then what to do", (g.match(/does not let Merlin read it/g) ?? []).length === 1 && g.includes("Upload a logo") && g.includes("Use the name"));
+  check('nothing changed: no "Undo my look changes"; something changed: there it is', !panel(views[0][1]).includes("Undo my look changes") && panel(at("two changes in one")[1]).includes("Undo my look changes"));
+  const live = panel(at("a live page")[1], at("a live page")[2]);
+  check("a live page's panel shows the look and one line", !/<button|<input/.test(live) && live.includes("Move this proposal back to draft to change its look."));
+  check("a limit is said where it applies: the picture's kinds and size", /PNG, SVG, JPG or WebP, up to 2 MB/.test(LOOK_SAY.file) && LOGO_TOO_BIG.includes("2 MB"));
+
+  const css = src("app/sign/look.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const pcss = src("app/post/proposals3/editor/look-panel.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => [m[1].trim(), m[2]] as const);
+  check(`the page's style sheet (${rules.length} rules) touches only a page with a look`, rules.length > 40 && rules.every(([sel]) => sel.split(/,(?![^(]*\))/).every((x) => /\.k-/.test(x))), rules.filter(([sel]) => !sel.split(/,(?![^(]*\))/).every((x) => /\.k-/.test(x))).map(([x]) => x));
+  const words = new Set(TEXT_PAIRS.map(([w]) => `var(--k-${w})`));
+  const loose = rules.flatMap(([sel, body]) => [...body.matchAll(/(?:^|[;\s])color:\s*([^;]+)/g)].map((m) => [sel, m[1].trim()])).filter(([, c]) => c !== "inherit" && !words.has(c));
+  check("  a word is only ever set in a color proven readable", !loose.length, loose);
+  const pairs = new Set(TEXT_PAIRS.map(([w, g]) => `var(--k-${w})|${g === "white" ? "#fff" : `var(--k-${g})`}`));
+  const both = rules.flatMap(([sel, body]) => {
+    const bg = /background:\s*([^;]+)/.exec(body)?.[1].trim();
+    const c = /(?:^|[;\s])color:\s*([^;]+)/.exec(body)?.[1].trim();
+    return bg && c && c !== "inherit" && !pairs.has(`${c}|${bg}`) ? [[sel, c, bg]] : [];
+  });
+  check("  and only on the ground it was proven on", !both.length, both);
+  check("  no word is faded", !rules.some(([, b]) => /opacity:\s*0?\.\d/.test(b)));
+  check("neither style sheet sets a font size by hand outside the six sizes where the app's own rule holds", !/font-size:\s*\d/.test(pcss.replace(/var\([^)]*\)/g, "")), pcss.match(/font-size:\s*\d[^;]*/g));
+  check("the panel's own words read on their grounds in Merlin's colors", con("#1f2a26", WHITE) > 4.5);
+
+  const A = await import("@/lib/account");
+  const had = !!(await T.loadState()).p3lib?.mem_dana.own;
+  await A.closeAccount(DANA, { origin: "https://post.example.com" });
+  await A.purgeDue(Date.now() + 31 * DAY);
+  check("a closed account takes the firm's look with it", had && !(await T.loadState()).p3lib?.mem_dana && !!(await T.loadState()).p3lib?.mem_vera.own);
+  check("nothing left the machine", !out.length, out.slice(0, 5));
+}
+await srv.close();
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

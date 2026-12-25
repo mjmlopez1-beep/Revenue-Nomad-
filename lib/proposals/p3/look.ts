@@ -4,8 +4,9 @@
  * proposal; the ops the Look panel calls are in ./lookOps.ts.
  *
  *   clientLook  what a new proposal wears, or one whose client's website changed
+ *   newSite     that look put on a proposal whose client's website was changed by hand
  *   lookNow     both brands as they stand now, and everything the Look panel needs
- *   wear        that look put on the proposal, so what is sent is what was shown
+ *   wear        that look put on the proposal, so what is sent or agreed is what was shown
  *
  * What the member changes on a client's look stays on that proposal. Their own firm's look is in their library
  * (State.p3lib[member].own), private to them, and every proposal that wears "Yours" uses it.
@@ -33,11 +34,12 @@ const FIRST_MS = 6_000;
 /** A name longer than this is not written beside a mark: the company's own short name is. */
 const NAME_BESIDE = 28;
 
-/** A website in any form a member types it (an address with a path, an email address, capitals, a port), as its bare domain. Null when it is none. */
+/** A website in any form a member types it (an address with a path, an email address, capitals, a port), as its bare domain. Null when it is none, or a bare number address. */
 export function siteTyped(raw: unknown): string | null {
   const t = String(raw ?? "").trim().replace(/^mailto:/i, "").replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split(/[/?#\s]/)[0].replace(/^.*@/, "");
   try {
-    return domainOf(new URL(`http://${t}`).hostname.replace(/\.$/, ""));
+    const host = new URL(`http://${t}`).hostname.replace(/\.$/, "");
+    return /\.\d+$/.test(host) ? null : domainOf(host);
   } catch {
     return null;
   }
@@ -102,6 +104,15 @@ export async function clientLook(site: string | null, nowMs: number): Promise<{ 
   return { brand: brandFor(read, domain, page, at), look: { whose: "client", picks: {}, page } };
 }
 
+/** The client's website, changed by hand: their look starts again from there. A page in the member's own firm's look keeps it. */
+export function newSite(x: P3, n: { brand: Brand; look?: KeptLook }): void {
+  x.site = n.brand.domain;
+  if (n.look && x.look?.whose === "yours") return void (x.look = { ...x.look, picks: {}, other: n.look.page });
+  x.brand = n.brand;
+  if (n.look) x.look = n.look;
+  else delete x.look;
+}
+
 /* ---------- how it looks now ---------- */
 
 export interface LookNow {
@@ -148,15 +159,19 @@ export async function lookNow(s: State, me: Me, p: P, nowMs: number, o: NowOpts 
   };
   const [client, yours] = await Promise.all([one(w.client), one(w.yours)]);
   const [on, by] = whose === "yours" ? [yours, client] : [client, yours];
-  const { read, page } = on;
+  const { read } = on;
   const { picks, site } = on.w;
+  // What was agreed stays as it was agreed, whatever the two websites say since.
+  const agreed = x.accepted ? x.look : undefined;
+  const page = agreed?.page ?? on.page;
+  const other = agreed ? agreed.other : by.w.known ? by.page : undefined;
   const found = [picks.upload, read.logo, ...read.logos].filter((l): l is BrandLogo => !!l);
   const logo = picks.logo === "none" ? null : picks.logo && found.some((l) => l.id === picks.logo) ? picks.logo : read.logo?.id ?? null;
   const colors = read.colors.map((c) => ({ ...c }));
   for (const hex of [picks.main, picks.second]) if (hex && !colors.some((c) => c.hex === hex)) colors.push({ hex, from: "yours" });
-  const tile = (y: typeof on) => ({ name: y.w.name || y.page.name, site: y.w.site, ready: !!y.w.site || y.w.known, logo: y.page.logo?.src ?? null, deep: y.page.theme.cover, strip: y.page.strip });
+  const tile = (y: typeof on) => ({ name: y.w.name || y.page.name, site: y.w.site, ready: !!y.w.site || !!y.page.logo, logo: y.page.logo?.src ?? null, deep: y.page.theme.cover, strip: y.page.strip });
   return {
-    look: { whose, picks: w.client.picks, page, ...(by.w.known ? { other: by.page } : {}) },
+    look: { whose, picks: w.client.picks, page, ...(other ? { other } : {}) },
     brand: brandFor(read, site, page, at),
     view: {
       whose,

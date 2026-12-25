@@ -41,6 +41,13 @@ const check = (name: string, ok: boolean, detail?: unknown) => {
 };
 const part = (t: string) => console.log(`\n${t}`);
 
+/** Everything that would leave the machine: refused, and counted for the last check. */
+const out: string[] = [];
+globalThis.fetch = (async (input: RequestInfo | URL) => {
+  out.push(String(input instanceof Request ? input.url : input).slice(0, 80));
+  throw new Error("The checks do not use the network.");
+}) as typeof fetch;
+
 const { WHITE, apart, chroma, colorName, con, lum, typedHex } = await import("@/lib/proposals/brand/color");
 const { TEXT_PAIRS, SHOWS_AT, dress, inUse, logoSize, nameFromDomain, older, pageBrand, reads, shows, theme, themeVars, PLAIN_LOOK } = await import("@/lib/proposals/brand/look");
 const { FACE, FONT_FILES, faceOf, fontFaces, fontName } = await import("@/lib/proposals/brand/fonts");
@@ -536,6 +543,8 @@ part("10. The words");
   const long = all.flatMap((x) => x.split(/(?<=[.?]) (?=[A-Z])/)).filter((x) => x.split(/\s+/).length > (/[.?]$/.test(x) && !/^Use /.test(x) ? 14 : 4));
   check("a sentence is 14 words or fewer, a button 4 or fewer", !long.length, long);
 }
+
+check("nothing left the machine", !out.length, out.slice(0, 5));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
