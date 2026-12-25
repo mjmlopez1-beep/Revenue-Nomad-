@@ -1161,7 +1161,7 @@ async function server() {
       const gone = both.flatMap((x) => x.off.filter((p) => !x.on.some((q) => q.id === p.id)).map((p) => [x.k, p.name, said(x.k, p)]));
       check("nobody the plan names is offered again as someone to connect with, and nobody else goes", !twice.length && gone.length > 0 && gone.every((x) => x[2]), [twice, gone]);
     }
-    check("a reply is named after the one written to, as before", offDays.SEEN.follow.some((f) => f.title === "Omar Haddad at Quarry Analytics replied" && f.button === "Reply to Omar"), offDays.SEEN.follow);
+    check("a reply from someone else is not put down to the one written to, with the switch off too", offDays.SEEN.follow.some((f) => f.title === "Someone at Quarry Analytics wrote back" && f.button === "Write back"), offDays.SEEN.follow);
     const refused = await act("NEW", { type: "unlock", entity: "contact", id: pub("p_lena"), field: "email", contactPrice: 3, free: true });
     check("a page that still says free is refused, never charged", !refused.ok && refused.message === FW.FREE_EMAIL_GONE, refused.message);
     // "Mark as sent" and its Undo are as they were: what the page read of the deal is not asked.
@@ -1178,8 +1178,7 @@ async function server() {
 
 /**
  * Off, everyone's day, pipeline and account are the same bytes as with the switch on and the plan taken out. Taken out with it, on
- * purpose: the member whose reply came from someone else (that row names nobody), the mark that lets the note writer use its newer
- * words (proof.newer), and, for whoever has a plan, the fractionals to connect with, who are never people the plan names already
+ * purpose: the mark that lets the note writer use its newer words (proof.newer), and, for whoever has a plan, the fractionals to connect with, who are never people the plan names already
  * ("Who sees it" has that check). (version: a stamp of each start.)
  */
 async function sameBytes() {
@@ -1190,7 +1189,7 @@ async function sameBytes() {
     const { homeDay } = await import(${JSON.stringify(path.join(ROOT, "lib/dayList.ts"))});
     const { pipelineViewFor } = await import(${JSON.stringify(path.join(ROOT, "lib/pipelineActions.ts"))});
     const { buildView } = await import(${JSON.stringify(path.join(ROOT, "lib/table.ts"))});
-    const out = {}; for (const [k, t] of ${JSON.stringify(Object.entries(TOK).filter(([k]) => k !== "SEEN"))}) {
+    const out = {}; for (const [k, t] of ${JSON.stringify(Object.entries(TOK))}) {
       const d = await homeDay(t, "UTC", NOW); delete d.reply; if (${JSON.stringify(Object.keys(TOK).filter((k) => k !== "CALM" && k !== "FREE"))}.includes(k)) delete d.network;
       const v = await buildView(t); delete v.me?.plan?.freeEmails; delete v.me?.proof?.newer; delete v.version;
       out[k] = [d, await pipelineViewFor(t, NOW), v];

@@ -27,6 +27,7 @@ import { californian } from "../california";
 import { covered } from "../policy/agree";
 import { pushInbox } from "../inbox";
 import { gmailMessageId, gmailReplied, gmailSend } from "./gmail";
+import { otherWrote } from "../paths/wrote";
 import { newMessageId, rawOf } from "./mime";
 import {
   BODY_MAX, DAILY_CAP, GRANT_WAIT_MS, KEEP_SENT_DAYS, OPEN_STATUSES, OUTBOX_MAX, SCOPE_SEND, SEND_ENV, SUBJECT_MAX, UNDO_MS, WORDS, bareSubject, cleanAddress, firstOf,
@@ -607,14 +608,15 @@ function disarm(id: string) {
   timers.delete(id);
 }
 
-/** Has the person written back since the note this follow-up follows (or since it was approved)? Null: Merlin can't tell. */
-async function repliedSince(s: State, memberId: string, it: OutboxItem, mine: Set<string>): Promise<boolean | null> {
+/** Has the person written back since the note this follow-up follows (or since it was approved)? "other": someone else there did, or it isn't known who. Null: Merlin can't tell. */
+async function repliedSince(s: State, memberId: string, it: OutboxItem, mine: Set<string>): Promise<"them" | "other" | false | null> {
   // What Your pipeline already saw (a reply on Merlin, Gmail headers, a meeting): the deal moved past Sent.
   const e = it.pipelineId ? s.pipeline?.[memberId]?.entries.find((x) => x.id === it.pipelineId) : null;
+  const by = (x: NonNullable<typeof e>) => (otherWrote(s, memberId, x) ? "other" : "them");
   const since = Date.parse(it.approvedAt ?? it.createdAt);
   const LATER = ["replied", "meeting", "proposal", "won"];
-  if (e && e.stage !== it.stageAt && LATER.includes(e.stage) && LATER.indexOf(e.stage) > LATER.indexOf(String(it.stageAt ?? ""))) return true;
-  if (e?.dates?.replied && Date.parse(e.dates.replied) > since) return true;
+  if (e && e.stage !== it.stageAt && LATER.includes(e.stage) && LATER.indexOf(e.stage) > LATER.indexOf(String(it.stageAt ?? ""))) return by(e);
+  if (e?.dates?.replied && Date.parse(e.dates.replied) > since) return by(e);
   const ml = metaLink(s, memberId);
   // Only Gmail's headers, read now, in the thread of the note before can say nobody replied. Without that permission
   // (gmail.send alone can't read mail), or with no such thread, Merlin can't tell, and never takes that for a no.
@@ -622,7 +624,8 @@ async function repliedSince(s: State, memberId: string, it: OutboxItem, mine: Se
   const prevSent = boxOf(s, memberId)?.items.find((x) => x.threadId === it.threadId && x.status === "sent" && x.messageId === it.inReplyTo);
   const after = Date.parse(prevSent?.sentAt ?? it.approvedAt ?? it.createdAt);
   const acc = await accessWith(ml.key, ml.link, ml.kind, ml.own);
-  return gmailReplied(acc, it.threadId, after - 1000, mine);
+  const from = await gmailReplied(acc, it.threadId, after - 1000, mine);
+  return !from ? false : from === String(it.to).trim().toLowerCase() ? "them" : "other";
 }
 
 /** Do what the same note used by hand does: the move sent, the company in the pipeline, the follow-up counted. */
@@ -807,7 +810,7 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
   if (problem) return void (await settle("cancelled", problem)), false;
   const mine = new Set([m.email, b.grant!.email, netOf(s, memberId)?.google?.email, netOf(s, memberId)?.gmail?.email].map((x) => String(x ?? "").toLowerCase()).filter(Boolean));
   if (it.ifNoReply) {
-    let r: boolean | null;
+    let r: Awaited<ReturnType<typeof repliedSince>>;
     try {
       r = await repliedSince(s, memberId, it, mine);
     } catch {
@@ -818,7 +821,7 @@ async function sendOne(memberId: string, id: string, nowMs: number): Promise<boo
       return false;
     }
     if (r) {
-      const first = firstOf(it.toName, it.to);
+      const first = r === "other" ? "Someone there" : firstOf(it.toName, it.to);
       await settle("replied", WORDS.replied(first));
       await T.mutate((d) => {
         pushInbox(d as never, memberId, [{ id: `send:replied:${id}`, at: iso(nowMs), kind: "workflow", line: WORDS.replied(first), sub: "Your follow-up was cancelled.", href: "/?p=messages" }]);

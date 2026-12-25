@@ -299,9 +299,9 @@ function targetsOf(pipe: PipelineView, tz: string, today: string): DayTarget[] {
 const agoDaysIn = (tz: string) => (iso: string, today: string) => Math.max(0, sigAgeDays(iso.length > 10 ? localDay(Date.parse(iso), tz) : iso, today) ?? 0);
 const lateWords = (n: number) => `Late by ${n} ${n === 1 ? "day" : "days"}`;
 /** "Marisol Vega at Alder Systems", or the company alone. */
-const whoAt = (r: Pick<PipelineRec, "to" | "name">) => {
+const whoAt = (r: Pick<PipelineRec, "to" | "name" | "other">) => {
   const co = r.name ?? "This company";
-  return r.to.name ? `${r.to.name} at ${r.name ?? "this company"}` : co;
+  return r.to.name && !r.other ? `${r.to.name} at ${r.name ?? "this company"}` : co;
 };
 
 type Row = DayFollow & { rank: number; at: string };
@@ -341,7 +341,7 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
       out.push({ ...base, key: `made:${made.id}`, hide: "row", kind: "intro", title: `${made.who} introduced you${r.name ? ` at ${r.name}` : ""}`, why: `Introduced ${ago(agoDays(made.madeAt!, today))}`, tone: "good", late, act: "note", button: "Follow up", rank: 1, at: made.madeAt! });
     } else if (met) {
       // Merlin can't see the member's calendar, and the deal's next step was the meeting: only they know.
-      out.push({ ...base, kind: "meet", title: `Did you meet ${whoAt(r).replace(/^This company$/, "this company")}?`, why: `They replied ${ago(agoDays(replied!, today))}`, tone: "quiet", late: 0, act: "met", button: "Yes, we met", rank: 4, at: r.due! });
+      out.push({ ...base, kind: "meet", title: r.other ? `Did you meet someone at ${r.name ?? "this company"}?` : `Did you meet ${whoAt(r).replace(/^This company$/, "this company")}?`, why: `They replied ${ago(agoDays(replied!, today))}`, tone: "quiet", late: 0, act: "met", button: "Yes, we met", rank: 4, at: r.due! });
     } else if (waiting) {
       out.push({ ...base, kind: "replied", title: r.other ? `Someone at ${r.name ?? "this company"} wrote back` : `${whoAt(r)} replied`, why: late ? lateWords(late) : `Replied ${ago(agoDays(replied!, today))}`, tone: late ? "late" : "good", late, act: "note", button: who ? `Reply to ${who}` : "Write back", rank: 0, at: replied! });
     } else if (late && ask) {

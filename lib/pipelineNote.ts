@@ -29,6 +29,11 @@ export interface FollowFacts {
    * from the member's own record, their proof, and the day the note went. One new, true thing, or no follow-up.
    */
   story?: { company: StoryCompany; proof: MemberProof | null; sentDay: string | null; as: string } | null;
+  /**
+   * The introduction this deal asked for, when there is one (PipelineRec.intro). Once it is answered the note is to the
+   * company, never the same ask again; made, and nothing written since (`yes`): the member's first note there.
+   */
+  intro?: { by: string; status: string; yes?: boolean } | null;
   /** Always a note: with nothing new on file, a short nudge that claims nothing (Home's Follow up), never a refusal. */
   nudge?: boolean;
 }
@@ -98,16 +103,31 @@ function nudge(f: FollowFacts): ReturnType<typeof sentences> {
   };
 }
 
+/** Introduced, and nothing written yet: a first note that says who introduced them and claims nothing else. */
+function introduced(f: FollowFacts, by: string): ReturnType<typeof sentences> {
+  const what = f.me.fn ? `I work as a fractional ${f.me.fn} leader.` : "I work as a fractional leader.";
+  return {
+    subject: f.company === "the company" ? "An introduction" : `Introduction at ${f.company}`,
+    lines: [
+      same(/^(the|a|an|someone|their)\s/i.test(by) ? "We were just introduced, so I wanted to write to you myself." : `${by.trim()} suggested I reach out.`),
+      same(what),
+      { casual: "Up for a quick call this week or next?", neutral: "Would a short call this week or next suit you?", formal: "Would a short call this week or next be convenient?" },
+    ],
+  };
+}
+
 /**
  * The follow-up, written in the member's voice (or the plain template without one). For a note with no reply (or an
  * intro ask with none), one new, true thing from the outreach engine: a trigger since the note, or a proof point the
  * first note didn't use. With nothing new on file there is no follow-up: `gate` says so, and subject and body are empty.
  */
-export function draftFollowUp(f: FollowFacts, voice?: VoiceProfile | VoiceStyle | null): { subject: string; body: string; gate?: Gate | null; facts?: StoryFact[] } {
+export function draftFollowUp(given: FollowFacts, voice?: VoiceProfile | VoiceStyle | null): { subject: string; body: string; gate?: Gate | null; facts?: StoryFact[] } {
+  const f: FollowFacts = given.channel === "intro" && given.intro && given.intro.status !== "asked" ? { ...given, channel: "email" } : given;
   const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
   let t = sentences(f);
   let facts: StoryFact[] | undefined;
-  if (f.stage === "sent" || !["replied", "meeting", "proposal"].includes(f.stage)) {
+  if (f.stage === "sent" && f.intro?.yes) t = introduced(f, f.intro.by);
+  else if (f.stage === "sent" || !["replied", "meeting", "proposal"].includes(f.stage)) {
     const st = f.story;
     const r = st
       ? followUpStory({ company: st.company, me: { first: f.me.first, name: f.me.name, as: st.as, fn: f.me.fn, proof: st.proof }, to: f.to ? { name: f.to, title: null } : null, mode: f.channel === "intro" ? "intro" : "talk" }, { day: st.sentDay })
