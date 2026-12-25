@@ -127,6 +127,8 @@ export function TalkButton({ first }: { first: string }) {
   const tap = () => {
     if (at === "busy" || at === "done") return;
     setAt("busy");
+    // No answer in 8 seconds: the button says so and can be tapped again.
+    window.setTimeout(() => setAt((x) => (x === "busy" ? "failed" : x)), 8_000);
     window.dispatchEvent(new CustomEvent(TALK, { detail: (ok: boolean) => setAt(ok ? "done" : "failed") }));
   };
   return (

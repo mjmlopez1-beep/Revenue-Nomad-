@@ -63,7 +63,7 @@ function pieces(html: string): string {
     while (i < html.length && html[i] !== '"') i += html[i] === "\\" ? 2 : 1;
     if (i >= html.length) break;
     try {
-      const t: unknown = JSON.parse(html.slice(from, i + 1));
+      const t: unknown = parseOwn(html.slice(from, i + 1));
       if (typeof t === "string") out.push(t);
     } catch {
       /* not one of the page's pieces */

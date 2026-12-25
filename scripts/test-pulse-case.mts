@@ -581,6 +581,8 @@ async function served() {
         const auto = await bctx.newPage();
         const sent: string[] = [];
         bctx.on("request", (r) => sent.push(`${r.method()} ${r.url()}`));
+        const said: string[] = [];
+        bctx.on("response", (r) => void (r.url().endsWith("/api/c") && said.push(`${r.status()} ${r.request().postData()}`)));
         await auto.goto(url);
         await auto.waitForTimeout(3500);
         check("a browser a program drives sends nothing", !sent.some((x) => x.startsWith("POST")), sent.filter((x) => x.startsWith("POST")));
@@ -606,8 +608,9 @@ async function served() {
         await b.mouse.wheel(0, phone ? 500 : 300);
         await b.waitForTimeout(3200);
         await b.getByRole("button", { name: "Talk to Vera" }).click();
-        await b.locator('[data-talk="done"]').waitFor();
-        check("a tap on Talk to Vera says what happens next", (await b.locator("[data-talk]").innerText()) === "Vera will see that you want to talk");
+        await b.locator('[data-talk="done"]').waitFor({ timeout: 12_000 }).catch(() => null);
+        const talkSaid = await b.locator("[data-talk]").innerText();
+        check("a tap on Talk to Vera says what happens next", talkSaid === "Vera will see that you want to talk", [talkSaid, said, errs]);
         if (shots) await b.screenshot({ path: path.join(shots, `6-talk-${width}.png`) });
         await b.waitForTimeout(1500);
         await b.goto("about:blank");

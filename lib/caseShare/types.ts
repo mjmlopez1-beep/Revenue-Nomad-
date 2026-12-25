@@ -136,7 +136,7 @@ export const isShareToken = (t: unknown): t is string => typeof t === "string" &
 export const SHORT_CHARS = "abcdefghjkmnpqrstuvwxyz23456789";
 export const SHORT_RE = /(?:^|-)([a-hjkmnp-z2-9]{12})$/;
 /** What a page's address may be: a token, or words that end in a short one (only while `kit`, RN_PULSE_CASE). */
-export const isPageKey = (t: unknown, kit: boolean): t is string => typeof t === "string" && (isShareToken(t) || (kit && t.length <= 90 && /^[a-z0-9-]+$/.test(t) && SHORT_RE.test(t)));
+export const isPageKey = (t: unknown, kit: boolean): t is string => isShareToken(t) || (kit && typeof t === "string" && (t as string).length <= 90 && /^[a-z0-9-]+$/.test(t) && SHORT_RE.test(t));
 /** Words in an address: "Alderbrook Labs" is "alderbrook-labs". */
 export const slugWords = (t: string, max = 28): string =>
   t

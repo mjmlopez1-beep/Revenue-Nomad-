@@ -432,7 +432,7 @@ function Bank() {
       <div className="w3-host ev3-proof">
         <ExportProof />
       </div>
-      {sharing && <ShareSheet kit={!!kit} study={sharing} onClose={() => setSharing(null)} />}
+      {sharing && <ShareSheet study={sharing} kit={!!kit} onClose={() => setSharing(null)} />}
       {ask && <QuoteAskSheet c={ask} me={{ name: c.me.name }} onClose={() => setAsk(null)} />}
       {editing && (
         <Drawer
