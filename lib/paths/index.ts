@@ -47,6 +47,7 @@ import { tieWarmth, tieWords, vouchKey } from "../linkedin/warmth";
 import { forgetSource } from "./plan";
 import { blockedWith, linksOf } from "./links";
 import { warmLayersOf } from "./layers";
+import { opensReady } from "./opens";
 import { KNOW_WORDS } from "../growCore";
 import {
   AWAY_MAX, FILE_MAX_BYTES, IMPORTS_DAILY, TARGETS_MAX, addedWords, connectionKey, contactKey, fromFile, newCount, lockedMatchesHidden, lockedWaysWords, namesOnlyWords, untouchedWords, waysWords,
@@ -733,6 +734,7 @@ export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.n
  */
 export async function waysReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
   await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  await opensReady(seed, s, m, nowMs);
   await foundReady(seed, s, m, nowMs, true);
 }
 
@@ -740,7 +742,8 @@ const foundKey = (m: Member, nowMs: number, google: boolean, hide = lockedMatche
 /** The member's ways in when they were worked out on this very state, else null: nothing is worked out. */
 export const foundOn = (s: State, m: Member, nowMs = Date.now()): Found | null => found.get(s, foundKey(m, nowMs, true)) ?? null;
 
-function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boolean): Generator<void, Found> {
+/** foundFor in steps, for work that is in steps itself. */
+export function* foundSteps(seed: Seed, s: State, m: Member, nowMs: number, google: boolean): Generator<void, Found> {
   // Google's part comes and goes with Your network (RN_GOOGLE): the answer is kept per switch too.
   const hide = lockedMatchesHidden();
   const k = foundKey(m, nowMs, google, hide);
@@ -870,11 +873,25 @@ export function knowsBy(seed: Seed, s: State, m: Member, nowMs = Date.now()): Ma
   return hit;
 }
 
+/** The member's questions, once for a served state and the ways in they were asked beside: find_clients asks about ten companies in a row. */
+const asksKept = new WeakMap<State, WeakMap<Found, Promise<ReturnType<typeof asksOf>>>>();
 /** How many seat holders at this company wait for the member's "Is this your contact?" (same.ts): no way in goes through them until then. */
 export const asksAt = async (seed: Seed, s: State, m: Member, companyId: string): Promise<number> => {
   await namesReady(s, m.id);
   const g = T.graph(seed, s);
-  return asksOf(seed, s, m, [...foundFor(seed, s, m, Date.now()).contacts.values()]).filter((a) => a.seats.some((id) => g.engagements.get(id)?.companyId === companyId)).length;
+  const nowMs = Date.now();
+  const f = foundFor(seed, s, m, nowMs);
+  const contacts = () => [...f.contacts.values()];
+  const at = (asks: ReturnType<typeof asksOf>) => asks.filter((a) => a.seats.some((id) => g.engagements.get(id)?.companyId === companyId)).length;
+  if (!connFast() || committedVersion(s) === null) return at(asksOf(seed, s, m, contacts(), nowMs));
+  let per = asksKept.get(s);
+  if (!per) asksKept.set(s, (per = new WeakMap()));
+  let asks = per.get(f);
+  if (!asks) {
+    per.set(f, (asks = opensReady(seed, s, m, nowMs).then(() => runSliced(asksSteps(seed, s, m, contacts(), nowMs), "asks"))));
+    asks.catch(() => per!.delete(f));
+  }
+  return at(await asks);
 };
 
 /** Saved views a company matches by free facts: an open role or a seat there in the view's function, the company's facts in its lists. */

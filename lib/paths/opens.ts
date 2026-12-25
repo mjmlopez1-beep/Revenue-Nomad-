@@ -36,6 +36,8 @@ import { nameCo, personKey } from "./match";
 import { ownDomains, pathsOn, placeConnection, placeContact } from "./place";
 import type { MemberPaths, PathsState } from "./types";
 import { directoryOf, worldOf } from "./world";
+import { runSliced } from "../radar/steps";
+import { each, runSync, type Steps } from "../stepping";
 
 export interface WarmOpens {
   /** Internal company id -> through the member's own file (rule 1). */
@@ -79,13 +81,16 @@ export function bothWays(s: State, a: string, b: string): boolean {
 
 const pathsOf = (s: State, id: string): MemberPaths | undefined => (s as State & { paths?: PathsState }).paths?.[id];
 
-function filesOf(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<string>; nameOnly: Set<string> } {
+const filesOf = (seed: Seed, s: State, m: Member, nowMs: number): { open: Set<string>; nameOnly: Set<string> } => runSync(filesSteps(seed, s, m, nowMs));
+function* filesSteps(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ open: Set<string>; nameOnly: Set<string> }> {
   const open = new Set<string>();
   const nameOnly = new Set<string>();
   const p = pathsOf(s, m.id);
   if (!p?.linkedin?.rows.length && !p?.csv?.rows.length) return { open, nameOnly };
   const w = worldOf(seed, s, nowMs);
+  yield;
   const dir = directoryOf(seed, s);
+  yield;
   const own = ownDomains(m.email);
   const mine = personKey(m.name);
   // "Not a relationship": by the file's own key, and by the keys the same person has when their Google contact or their messages lead.
@@ -99,8 +104,8 @@ function filesOf(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<st
     for (const id of at) open.add(id);
     if (x.companyId && !at.includes(x.companyId)) nameOnly.add(x.companyId);
   };
-  for (const r of p.linkedin?.rows ?? []) take(placeConnection(w, dir, own, m.id, r), r.u ?? null);
-  for (const r of p.csv?.rows ?? []) take(placeContact(w, dir, own, r), null);
+  yield* each(p.linkedin?.rows ?? [], (r) => take(placeConnection(w, dir, own, m.id, r), r.u ?? null));
+  yield* each(p.csv?.rows ?? [], (r) => take(placeContact(w, dir, own, r), null));
   for (const id of open) nameOnly.delete(id);
   return { open, nameOnly };
 }
@@ -134,6 +139,19 @@ function filesKept(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<
   const kept = { key, at: nowMs, ...f };
   fileKept.set(m.id, kept);
   return kept;
+}
+/**
+ * The member's file answer worked out in steps and kept, before a read that asks for it at once: a file of 30,000 people held
+ * the thread for half a second, the first time in every ten minutes. Nothing to do while the last one still stands.
+ */
+export async function opensReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
+  const p = pathsOf(s, m.id);
+  if (!pathsOn() || !isCommittedState(s) || (!p?.linkedin?.rows.length && !p?.csv?.rows.length)) return;
+  const key = fileStamp(seed, s, m);
+  const stands = () => ((hit) => !!hit && hit.key === key && nowMs - hit.at < ttl() && nowMs >= hit.at)(fileKept.get(m.id));
+  if (stands()) return;
+  const f = await runSliced(filesSteps(seed, s, m, nowMs), "opens");
+  if (!stands()) fileKept.set(m.id, { key, at: nowMs, ...f });
 }
 /** For the checks: forget every kept file answer. */
 export const forgetWarmOpens = () => fileKept.clear();

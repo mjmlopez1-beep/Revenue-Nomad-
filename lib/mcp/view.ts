@@ -5,10 +5,11 @@
  * (asMember), so what Claude says is what members see. A view is kept for a few seconds
  * while the state has not changed, so a model's burst of calls costs one build.
  */
-import { buildView, isAdmin, stateVersion, tableHolds, type Member } from "../table";
+import { buildView, isAdmin, loadSeed, loadState, stateVersion, tableHolds, type Member } from "../table";
 import type { View } from "../tableTypes";
 import { shared } from "../viewQueue";
 import { each, type Steps } from "../stepping";
+import { opensReady } from "../paths/opens";
 import { deriveAll, type CoInfo } from "@/app/post/model";
 import { connFast, inSteps } from "./fast";
 
@@ -60,6 +61,8 @@ export async function memberView(member: Member, opts: { asSeen?: boolean } = {}
   if (hit && standsNow(member.id, hit.version) && Date.now() - hit.at < KEEP_MS) return hit.mv;
   return shared(flights, `mcp:${key}`, stateVersion, async () => {
     const version = stateVersion();
+    // The companies the member's own file opens, in steps: their table asks for them at once.
+    if (connFast()) await opensReady(await loadSeed(), await loadState(), member);
     // An admin's connector answers as a member sees the table ("See it as a member" in the app): hidden companies stay hidden.
     const view = await buildView(member.token, { asMember: !whole, metrics: false });
     const { infos, byId, bySeat, byPerson } = await inSteps(indexSteps(view), "mcp.view");

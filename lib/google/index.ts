@@ -32,7 +32,7 @@ import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp, warmthMultiplier } from "../radar/match";
 import { crystalCompanyIds, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
-import { runSliced, runSync, STEP_EVERY } from "../radar/steps";
+import { inTurn, runSliced, runSync, STEP_EVERY } from "../radar/steps";
 import type { Steps } from "../stepping";
 const tokenIds = new WeakMap<object, number>();
 let tokenNext = 0;
@@ -1150,8 +1150,9 @@ export async function networkView(token: string | null, nowMs = Date.now()): Pro
   }
   const n = netOf(w.s, w.m.id);
   // At the moment the list is read (who() warmed at its own): a pass is kept per minute.
-  if (n) await warmCrystal(w.seed, w.s, w.m, nowMs).catch(() => undefined);
-  const all = companiesOf(w.seed, w.s, n, nowMs, w.m);
+  // The companies in steps, then the page's own lists from them (tens of milliseconds) in a turn of their own.
+  const all = await companiesReady(w.seed, w.s, n, nowMs, w.m);
+  await inTurn();
   const companies = all.map(({ internal: _i, ...c }) => c); // eslint-disable-line @typescript-eslint/no-unused-vars
   const srcs = [n?.cal, n?.con, n?.gm, n?.claude];
   // Someone who holds a seat at a company they can see is listed there ("You know Pat"), not under "At companies not on Merlin yet".

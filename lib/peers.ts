@@ -45,6 +45,7 @@ import { crystalCompanyIds, warmCrystal } from "./radar";
 import { connFast } from "./mcp/fast";
 import { contactsOf, contactsSteps } from "./paths";
 import { personOfContact } from "./paths/find";
+import { opensReady } from "./paths/opens";
 import { worldOf } from "./paths/world";
 import { linksOf, pairOk } from "./paths/links";
 import { picFor } from "./pictureCore";
@@ -732,6 +733,7 @@ export async function peerPicks(token: string | null, companyPub: string, rolePu
   if (connFast()) {
     await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
     await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
+    await opensReady(seed, s, me, nowMs);
   }
   return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs);
 }
