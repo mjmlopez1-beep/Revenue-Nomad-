@@ -512,7 +512,10 @@ export function* findAllSteps(w: World, me: Me, contacts: Contact[]): Generator<
       else byContact.set(r.via.key, [t]);
     }
   }
-  for (const l of byContact.values()) l.sort((a, b) => b.score - a.score || a.target.localeCompare(b.target));
+  for (const l of byContact.values()) {
+    if ((++step & STEP_EVERY) === 0) yield;
+    l.sort((a, b) => b.score - a.score || a.target.localeCompare(b.target));
+  }
   return { byCompany: out, byContact, known };
 }
 

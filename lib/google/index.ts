@@ -1639,11 +1639,15 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
   const paths = await import("../paths");
   // Both in steps: a big network and a big file held the thread for seconds between them.
   if (paths.pathsOn()) await paths.foundReady(seed, s, member, nowMs, true);
+  const all = await companiesReady(seed, s, n, nowMs, member);
+  // The rest is read at once, each part in a turn of its own.
+  await inTurn();
   const by = paths.pathsOn() ? paths.knowsBy(seed, s, member, nowMs) : null;
   const here = (id: string) => (by?.get(id) ?? []).filter((x) => !x.untouched);
-  const all = await companiesReady(seed, s, n, nowMs, member);
+  await inTurn();
   const list = by ? all.filter((c) => here(c.internal).length || c.client || c.set) : all;
   const seats = seatGuessesOf(seed, s, member, all, n, nowMs);
+  await inTurn();
   // The rest of who they know, from their contacts file, LinkedIn messages or Merlin: the same people the ways in have, at companies open to them.
   const g = graphOf(seed, s);
   const open = F.knownCompanies(g, s, T.memberIndex(seed, s), member);
