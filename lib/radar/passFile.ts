@@ -9,7 +9,9 @@
  * Kept passes are used only when all of these are the same as when they were made; anything else, and they are worked out:
  *  - what the passes read: every record of the state (lib/table.ts recordsKey, a hash of the parts themselves as loaded),
  *    members' connections files and Google networks among them;
- *  - the member seed, the switches, and the code that shapes a pass (lib/radar).
+ *  - the member seed and the switches.
+ * Made by other code that shapes a pass (lib/radar: a release), they are read only by a reader of their very version
+ * (passReaders.ts) and stand in for ten minutes at most.
  * Made in this hour by the same server code, they are this hour's. Made in the hour before, or by server code that differs
  * outside lib/radar, they stand in as the hour before's do at the turn of an hour (signals.ts staleFor): pages are
  * answered from them while this hour's are worked out in the background, seconds later.
@@ -32,10 +34,11 @@ import { timed } from "../slow";
 import { DATA_DIR, loadSeed, loadState, recordsKey, seedPrint, type Seed, type State } from "../table";
 import { NotPlain, pack, unpack } from "./pack";
 import { tableInternals as T } from "../table";
-import { DETECT_FORMAT, HOUR_MS, MEMBER_FILES, PASS_OWN_PARTS, passesKept, putPasses, useRestore, freshPasses, type KeptPasses } from "./signals";
+import { oldCodeMs, readerOf } from "./passReaders";
+import { DETECT_FORMAT, HOUR_MS, MEMBER_FILES, PASS_OWN_PARTS, passesKept, putPasses, useRestore, freshPasses, } from "./signals";
 
 /** Up by one when the file's own shape changes. */
-const FORMAT = `2.${DETECT_FORMAT}`;
+export const FORMAT = `2.${DETECT_FORMAT}`;
 const FILE = () => path.join(keptDir(DATA_DIR), "passes.bin");
 const on = () => process.env.RN_KEEP_PASSES !== "off";
 const sha = (x: string) => createHash("sha256").update(x).digest("hex");
@@ -139,16 +142,21 @@ export async function restorePasses(seed: Seed, s: State, nowMs = Date.now()): P
       if (lines.length % 8 === 0) await breathe();
     }
     const k = JSON.parse(lines.shift()!) as Head;
-    if (k.format !== FORMAT) return say("other", "another format");
+    const reader = readerOf(k.format);
+    if (!reader) return say("other", "another format");
     const hour = Math.floor(nowMs / HOUR_MS);
     if (k.hour !== hour && k.hour !== hour - 1) return say("old");
     const differ = moved(k.key, await inputsKey(seed, s));
-    if (differ.length) return say("other", `${differ.join(", ")} changed`);
-    const passes = (await timed("kept.read:all", () => unpack(lines, breathe))) as unknown as KeptPasses;
-    const own = k.hour === hour && k.lib === codeKey().lib;
-    putPasses(seed, s, hour, passes, own);
+    // The code alone may differ, for a while: nothing they were made from has changed.
+    const oldCode = differ.includes("code") || k.format !== FORMAT;
+    const records = differ.filter((x) => x !== "code");
+    if (records.length) return say("other", `${records.join(", ")} changed`);
+    const passes = reader.read(await timed("kept.read:all", () => unpack(lines, breathe)));
+    if (!passes) return say("damaged", "not what its version holds");
+    const own = !oldCode && k.hour === hour && k.lib === codeKey().lib;
+    putPasses(seed, s, hour, passes, own, oldCode ? Date.now() + oldCodeMs() : undefined);
     if (own) saved = { hour, parts: partsOf(s) };
-    return say(own ? "warm" : "stand-in");
+    return say(own ? "warm" : "stand-in", oldCode ? "made by the last release, for 10 minutes at most" : "");
   } catch (e) {
     return say("damaged", whyNot(e));
   }

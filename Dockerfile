@@ -13,10 +13,10 @@ RUN npm run build
 FROM node:22-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
-# Pilot starter credits (the landing page shows whatever this is). Heap: 1 GB held 100 concurrent
-# members (peak RSS about 700 MB); 320 MB ran out of memory at that load. Needs a 1 GB+ container.
+# Pilot starter credits (the landing page shows whatever this is).
 ENV RN_STARTER_CREDITS=25
-ENV NODE_OPTIONS=--max-old-space-size=1024
+# How much memory the server may hold is not set here: scripts/start.mjs (RN_WORKER=1) gives the web process 40% of the
+# container's, from 2 to 8 GB, and says so in its first line. A cap set in NODE_OPTIONS above 1024 wins.
 RUN addgroup -S nomad && adduser -S nomad -G nomad
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
