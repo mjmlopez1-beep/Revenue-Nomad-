@@ -274,6 +274,10 @@ class Walk {
   async open(o: { money?: boolean; reduced?: boolean } = {}) {
     this.p = await this.app.open(this.key, this.w, o);
   }
+  /** How far down the page is: its main column on a computer, the window on a phone. */
+  place(): Promise<number> {
+    return this.p.evaluate(() => scrollY + (document.querySelector(".mo")?.closest("main")?.scrollTop ?? 0));
+  }
   until(f: (a: any) => unknown, a?: unknown, ms = 8_000): Promise<boolean> {
     return this.p.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false);
   }
@@ -529,8 +533,12 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tidy("Which price?");
         await other.fill("7k");
         await other.blur();
+        if (!t.ph) await t.p.setViewportSize({ width: 1280, height: 420 });
+        await t.p.locator(".mo-b:visible", { hasText: /^\s*Next question\s*$/ }).first().scrollIntoViewIfNeeded();
+        t.check("the button is further down", (await t.place()) > 20, await t.place());
         await t.tap("Next question");
-        t.check("the next question starts at the top, and is read out", (await t.title("When does work for birchwellsoftware.com start?")) && (await t.until(() => scrollY === 0 && document.activeElement?.tagName === "H1")), await t.one(".mo h1"));
+        t.check("the next question starts at the top, and is read out", (await t.title("When does work for birchwellsoftware.com start?")) && (await t.until(() => scrollY === 0 && !document.querySelector(".mo")?.closest("main")?.scrollTop && document.activeElement?.tagName === "H1")), await t.place());
+        if (!t.ph) await t.p.setViewportSize({ width: 1280, height: 800 });
         await t.tidy("When does work start?");
         await t.p.locator('.mo [role=group] button[data-k="1"]:visible').first().click();
         await t.tap("Save, next SOW");
@@ -1442,12 +1450,16 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       async (t) => {
         await t.open();
         await t.home("Money");
+        // On a computer the page's own column scrolls. In a low window every screen is longer than it, so none starts at the top by luck.
+        if (!t.ph) await t.p.setViewportSize({ width: 1280, height: 420 });
         const row = t.p.locator(t.ph ? ".mo-cl[data-client]" : ".mo-table .who").last();
         await row.scrollIntoViewIfNeeded();
-        const y = await t.p.evaluate(() => scrollY);
+        const y = await t.place();
+        if (!t.ph) t.check("Money is scrolled down", y > 50, y);
         await row.click();
         await t.p.waitForSelector(".mo-who");
-        t.check("a client opens at the top", (await t.p.evaluate(() => scrollY)) < 2);
+        t.check("a client opens at the top, its name in sight", (await t.place()) < 2 && (await t.until(() => (document.querySelector(".mo-who")?.getBoundingClientRect().top ?? -1) >= 0)), await t.place());
+        if (!t.ph) t.check("...and it could have been scrolled", await t.p.evaluate(() => { const c = document.querySelector(".mo")!.closest("main")!; return c.scrollHeight > c.clientHeight + 20; }));
         /** Where the browser's history stands: how many entries, and whose the last one is. */
         const at = () => t.p.evaluate(() => [history.length, history.state?.tpSheet ?? "", history.state?.tpd ?? ""]);
         // The client's own place comes first, a moment after the page shows.
@@ -1461,7 +1473,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.goBack();
         t.check("Back closes the sheet first", (await t.gone(".mo-sheet")) && !!(await t.p.locator(".mo-who").count()), { client, sheet, now: await at() });
         await t.p.goBack();
-        t.check("...then the client, and Money is where it was", (await t.title(t.twin.page.head.title)) && Math.abs((await t.p.evaluate(() => scrollY)) - y) < 3, [y, await t.p.evaluate(() => scrollY)]);
+        t.check("...then the client, and Money is where it was", (await t.title(t.twin.page.head.title)) && Math.abs((await t.place()) - y) < 3, [y, await t.place()]);
         // A client's row in the 12 months, and back through both.
         await t.tap(/^\s*See by client/);
         await t.p.waitForSelector(t.ph ? ".mo-seg" : ".mo-sch");
