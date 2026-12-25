@@ -38,8 +38,8 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, activeCount, applyFilters, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, seatHeldNow, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFirst, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown, sortRows,
-  fractionalLeadFns, fullTimeLead,
+  EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, seatHeldNow, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
+  fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
 import { LEADERS_SOURCE, LEADERS_SOURCE_SAY, checkedWords, leadItems, ledFullTimeWords, monthYear } from "../leaders/types";
@@ -52,7 +52,10 @@ import { ask } from "../ask";
 import { filtersFromAsk } from "@/app/post/find/findModel";
 import { ALERT_MAX, alertMatches, alertOf, cleanCriteria, cleanListFields, describeAlert, pickFrom, type RoleFacts, type SavedSearch } from "./alerts";
 import { HuntError, alertPlanProblem, sameView, savedViewAction } from "../hunt";
-import { COUNTRIES_FIRST, inPlace, placeFilter } from "../geo";
+import { COUNTRIES_FIRST, placeFilter } from "../geo";
+import { runSliced } from "../radar/steps";
+import { connFast } from "./fast";
+import { searchSteps, searchWhole, type ListAsk } from "./searchList";
 import { forgetView, memberView, type MemberView } from "./view";
 import { rnAccountOf } from "../rnlink";
 import { spendGate } from "./log";
@@ -759,54 +762,27 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
     }
     q = "";
   }
-  const filtered = applyFilters(rowsFor("companies", mv.infos), f, tab, q, me);
-  let rows = filtered.rows;
-  if (place) rows = rows.filter((r) => inPlace({ country: r.i.c.country ?? null, region: r.i.c.region ?? null }, place!));
-  // The tab covers one of these; the others are checked here. fractional_friendly keeps its old meaning (the app no longer has that tab).
-  if (a.fractional_friendly) rows = a.hiring_now ? rows.filter((r) => r.i.c.friendly.fractional > 0) : rows.filter((r) => friendlyCo(r.i));
-  if (a.repeat_hirer && tab !== "repeat") rows = rows.filter((r) => repeatHirer(r.i));
-  if (a.following && tab !== "following") rows = rows.filter((r) => r.i.c.following);
-  if (a.unlocked && tab !== "unlocked") rows = rows.filter((r) => r.i.unlockedByMe);
-  if (hired) rows = rows.filter((r) => r.i.fnState.hired.includes(hired));
-  // "No Marketing yet": they hired fractionals in other functions and none in this one (the app's "No Marketing seat yet").
-  // A fractional or interim leader on the company's website counts as a fractional hire in that function.
-  if (notYet)
-    rows = rows.filter((r) => {
-      const frac = fractionalLeadFns(r.i);
-      return (r.i.fnState.hired.length > 0 || frac.length > 0) && !r.i.fnState.hired.includes(notYet) && !r.i.fnState.hiring.includes(notYet) && !frac.includes(notYet);
-    });
   // Recently hired lists the most recent hire first, unless another order was asked for.
   const sort: SortKey =
     a.sort === "recent_hire" ? "hired" : a.sort && ["fit", "newest", "name", "employees", "revenue"].includes(a.sort) ? (a.sort as SortKey) : hire ? "hired" : "fit";
-  rows = sortRows(rows, sort, false, q, { hire });
-  // "No Sales yet": a company whose website shows a full-time leader of that function has no opening there, so it comes after the ones with nobody on file.
-  if (notYet) rows = [...rows.filter((r) => !fullTimeLead(r.i, notYet)), ...rows.filter((r) => !!fullTimeLead(r.i, notYet))];
-  // A revenue range as asked: revenue is on file only as bands, so a band inside the range is a match and one that only
-  // overlaps it is a possible match. Matches first, each company labelled, and the counts said plainly (never one false exact count).
   const range = revenueRangeOf(f);
-  rows = revenueFirst(rows, f);
-  let matchN = 0;
-  let possibleN = 0;
-  if (range)
-    for (const r of rows) {
-      const fit = revenueFitOf(f, r.i.c);
-      if (fit === "match") matchN++;
-      else if (fit === "possible") possibleN++;
-    }
   const limit = clampLimit(a.limit, 10, 25);
   const offset = Math.max(0, Math.floor(Number(a.offset) || 0));
-  const page = rows.slice(offset, offset + limit);
+  // The rows that match, the page of them asked for and the counts said below (lib/mcp/searchList.ts), in steps.
+  const list: ListAsk = { f, tab, q, me, place, hiringNow: !!a.hiring_now, friendly: !!a.fractional_friendly, repeat: !!a.repeat_hirer, following: !!a.following, unlocked: !!a.unlocked, hired, notYet, sort, hire, offset, limit };
+  const all = rowsFor("companies", mv.infos);
+  const { total, page, matchN, possibleN, revenueBlank } = connFast() ? await runSliced(searchSteps(all, list), "mcp.search") : searchWhole(all, list);
   // How many matched only once something narrows the list: with nothing asked it would be every company on Merlin,
   // which a member never learns (owner decision 2026-12-13, lib/countRules.ts scopedCount).
   const narrowed = tab !== "all" || !!q.trim() || !!place || activeCount(f) > 0 || !!a.fractional_friendly || !!hired || !!notYet;
   return {
     ...(read ? { understood: read.understood, ...(read.notUsed.length ? { not_used: read.notUsed } : {}) } : {}),
-    ...(narrowed ? { total: rows.length } : {}),
+    ...(narrowed ? { total } : {}),
     ...(range ? { revenue_summary: revenueLine(f, matchN, possibleN, true), revenue_matches: matchN, revenue_possible: possibleN } : {}),
     // Companies with no revenue on file are left out of a revenue filter: how many, so it is never silent.
-    ...(f.revenue.length && !place && filtered.facets.revenueBlank ? { no_revenue_on_file: filtered.facets.revenueBlank } : {}),
+    ...(revenueBlank ? { no_revenue_on_file: revenueBlank } : {}),
     showing: page.length,
-    ...(offset + page.length < rows.length ? { next_offset: offset + page.length } : {}),
+    ...(offset + page.length < total ? { next_offset: offset + page.length } : {}),
     companies: page.map((r) => {
       const e = hire ? hireOfRow(r, hire.fns, hire.within) : null;
       const led = notYet ? fullTimeLead(r.i, notYet) : null;
@@ -820,7 +796,7 @@ export async function searchCompanies(ctx: Ctx, a: SearchArgs): Promise<ToolOut>
       const why = fit === "possible" ? possibleWhy(f, r.i.c) : null;
       return { ...companySummary(r.i, mv), ...(fit ? { revenue_fit: fit } : {}), ...(why ? { revenue_note: why } : {}), ...(e ? { recent_hire: recentHireOut(r.i, e) } : {}), ...(notYet ? { no_function_yet_note: note } : {}) };
     }),
-    ...(rows.length === 0
+    ...(total === 0
       ? {
           note: q
             ? "Nothing matched. Search reads company names, functions and industries, and the facts you can see. Names, roles and rates stay locked until unlocked, so search can't read them."

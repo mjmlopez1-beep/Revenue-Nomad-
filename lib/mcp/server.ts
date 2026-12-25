@@ -14,6 +14,9 @@ import { z } from "zod";
 import { BUSY_MESSAGE, DOWN_MESSAGE, isBusy, isDown } from "../apiGuard";
 import { limited } from "../rateLimit";
 import { memberRead, noteTrip } from "../usageGuard";
+import { forgetReads } from "../readShare";
+import { inOrder } from "../radar/steps";
+import { connFast } from "./fast";
 import { agentAccessOpen, billingVisit, touch } from "../table";
 import { upgradeUrl } from "../plan";
 import { AGENT_PLAN, closeTierName } from "../billing/rules";
@@ -131,6 +134,26 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?:
   }
 }
 
+/** The tool says it only reads, and nothing of the member's own changes with it (draft_outreach notes which of their cases a draft used). */
+const onlyReads = (name: string, config: unknown): boolean => !!(config as { annotations?: { readOnlyHint?: boolean } }).annotations?.readOnlyHint && name !== "draft_outreach";
+/**
+ * One tool call beside everybody else. It is a long job (lib/radar/steps.ts inOrder): however many calls are under way, together
+ * they get every other turn of the server's one thread, one after another, and a page opened meanwhile has the rest. Before and
+ * after a tool that may change something, the member's kept pages are forgotten, as the app does around anything that is not a
+ * read (lib/apiGuard.ts), so the app shows the change at once; a tool that only reads leaves them be.
+ */
+async function beside<X>(memberId: string, reads: boolean, call: () => Promise<X>): Promise<X> {
+  // As before: the route forgets them around every request (app/api/mcp/route.ts).
+  if (!connFast()) return call();
+  if (reads) return inOrder(call);
+  forgetReads(memberId);
+  try {
+    return await inOrder(call);
+  } finally {
+    forgetReads(memberId);
+  }
+}
+
 /** The proposal tools' feature: sending an uploaded document is Contracts, the rest are Proposals. */
 export const toolFeature = (name: string): SoonKey => (name === "send_document_for_signature" ? "contracts" : "proposals");
 /**
@@ -167,7 +190,8 @@ export function makeServer(ctx: T.Ctx): McpServer {
   // Each description leads with what the tool returns and when to use it (lib/mcp/routing.ts), and each answer ends
   // with up to two next moves (static words, never data), so assistants pick the right tool and keep going.
   (server as unknown as { registerTool: typeof register }).registerTool = (name, config, cb) =>
-    register(name, routed(name, config), (...a: unknown[]) => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a)).then((r) => nextMoves(name, r)));
+    register(name, routed(name, config), (...a: unknown[]) =>
+      beside(ctx.member.id, onlyReads(name, config), () => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a))).then((r) => nextMoves(name, r)));
 
   server.registerTool(
     "search_companies",

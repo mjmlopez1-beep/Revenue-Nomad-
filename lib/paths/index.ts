@@ -32,6 +32,7 @@ import { COMPANY_PRICE_SAY } from "../tableFields";
 import { STRENGTH_WORDS, strengthLine } from "../google/types";
 import { FIT_WEIGHT, INTRO_NOTE_MAX, INTRO_TARGETS_MAX, askPerson, askTo, fitWords, howThey, howYou, whyLine, type IntroAskLine, type IntroFacts, type IntroPlanView, type IntroTargetView, type ListFit } from "./intro";
 import { alertMatches, type SavedSearch } from "../mcp/alerts";
+import { connFast } from "../mcp/fast";
 import { clientKinds, myWords } from "../partners";
 import { styleOf, type VoiceProfile } from "../voice";
 import { parseConnections, parseContacts, CSV_PROBLEM_WORDS, CONTACTS_PROBLEM_WORDS } from "./csv";
@@ -709,6 +710,15 @@ export async function foundReady(seed: Seed, s: State, m: Member, nowMs = Date.n
   void import("./gaps").then((g) => g.noteGaps(seed, s, m, nowMs)).catch(() => undefined);
 }
 
+/**
+ * What a company's ways in read of the whole table (the member's Crystal Ball, the people they know), worked out in steps:
+ * call it, then ask for them on the same state, at the same moment. The connector's tools do (ways_in, get_company).
+ */
+export async function waysReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
+  await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
+  await foundReady(seed, s, m, nowMs, true);
+}
+
 const foundKey = (m: Member, nowMs: number, google: boolean, hide = lockedMatchesHidden()) => `${m.id}:${new Date(nowMs).toISOString().slice(0, 10)}:${networkOn() ? (google ? "g" : "n") : "-"}:${hide ? "h" : "s"}`;
 /** The member's ways in when they were worked out on this very state, else null: nothing is worked out. */
 export const foundOn = (s: State, m: Member, nowMs = Date.now()): Found | null => found.get(s, foundKey(m, nowMs, true)) ?? null;
@@ -1111,6 +1121,7 @@ export async function pathsLine(member: Member, companyPub: string, nowMs = Date
   const { companyInternalOf, waysTally } = await import("./ways");
   const id = companyInternalOf(seed, s, companyPub);
   if (!id) return {};
+  if (connFast()) await waysReady(seed, s, member, nowMs);
   // The same routes ways_in lists, counted by the same function: never a second number.
   const n = waysTally(seed, s, member, id, nowMs);
   const said = [n.known ? `You have ${waysWords(n.known)}.` : "", untouchedWords(n.untouched)].filter(Boolean).join(" ");
@@ -1124,8 +1135,8 @@ export async function pathsLine(member: Member, companyPub: string, nowMs = Date
 export async function accountPathsLine(member: Member, nowMs = Date.now()): Promise<{ smart_ways_in?: string }> {
   if (!pathsOn()) return {};
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const { warmOf } = await import("./ways");
-  const wc = warmOf(seed, s, member, nowMs).warmCount;
+  const { warmOf, warmReady } = await import("./ways");
+  const wc = (connFast() ? await warmReady(seed, s, member, nowMs) : warmOf(seed, s, member, nowMs)).warmCount;
   if (!wc || !wc.companies) return {};
   const head = `${warmLine(wc.companies)} through your contacts, connections or a fellow fractional, the count Warm Paths shows.`;
   const open = wc.open ? `${wc.open.toLocaleString("en-US")} of them ${wc.open === 1 ? "is a company" : "are companies"} you can see: Warm Paths in Merlin lists them with who to ask.` : "";

@@ -42,6 +42,7 @@ import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
 import { directoryCount } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
+import { connFast } from "./mcp/fast";
 import { contactsOf } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
@@ -723,7 +724,13 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
 export async function peerPicks(token: string | null, companyPub: string, rolePub: string | null, forTeam = false, nowMs = Date.now()): Promise<PeerPicks | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs) : null;
+  if (!me) return null;
+  // What the picks read of the whole table, in steps first: the member's Crystal Ball and the directory's records.
+  if (connFast()) {
+    await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
+    await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
+  }
+  return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs);
 }
 
 /* ---------- search in the sheets, and inviting a fractional who isn't on Merlin yet ---------- */
