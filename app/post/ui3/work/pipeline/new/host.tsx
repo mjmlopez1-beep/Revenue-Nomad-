@@ -85,8 +85,8 @@ export function useHost(): Host {
 /** A company as the member may read it, in a sentence and by itself. */
 export const nameOf = (r: Pick<PipelineRec, "name">) => r.name ?? "this company";
 export const titleOf = (r: Pick<PipelineRec, "name">) => r.name ?? "Locked company";
-/** Who a deal is with, by first name: "Priya". */
-export const firstOf = (r: PipelineRec) => r.to.name?.trim().split(/\s+/)[0] ?? null;
+/** Who a deal is with, by first name: "Priya". Null when someone else there wrote back (PipelineRec.other): the company is named, never the one written to. */
+export const firstOf = (r: PipelineRec) => (r.other ? null : r.to.name?.trim().split(/\s+/)[0] ?? null);
 
 export function Mark({ r, s = 42 }: { r: PipelineRec; s?: number }) {
   const { c } = useHost();

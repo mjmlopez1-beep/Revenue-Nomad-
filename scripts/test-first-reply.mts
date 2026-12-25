@@ -354,6 +354,18 @@ async function rules() {
       fault(7, `every answer's Undo puts the deal, its dates, the introduction and the question back exactly${pipe2 ? ", with the new Pipeline on too" : ""}`, rows.length === 10 && rows.every((r) => r.did && r.moved && r.back), rows.filter((r) => !r.did || !r.moved || !r.back));
     }
     {
+      // The new Pipeline is switched off between a tap and its Undo: what it kept is only what the tap changed, and the deal comes back whole.
+      const back = P.PLAN_DOS.map((what) => {
+        const w = walk();
+        const key = setup[what](w);
+        const [was, seen] = [flat(w, true), w.seen("a")];
+        P.planTap(w.log, w.by("a"), { do: what, seen, key, sig: { inAt: iso(at(3)) } }, at(4), localDay(at(4)));
+        const e = P.undoMark(w.log, w.by("a"), at(4) + 5 * 60_000);
+        return { what, ok: !!e && e !== "gone" && flat(w, true) === was, now: flat(w, true) };
+      });
+      fault(7, "the new Pipeline switched off before the Undo: the deal still comes back whole", back.every((x) => x.ok), back.filter((x) => !x.ok));
+    }
+    {
       // With the new Pipeline on, what came in between the tap and its Undo stays: a note they typed, an answer the introducer gave.
       const w = walk();
       w.askIntro("a", "quarry", 0);

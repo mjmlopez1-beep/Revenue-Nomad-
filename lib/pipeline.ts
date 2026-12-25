@@ -986,6 +986,12 @@ export function undoBeside(log: PipelineLog, u: NonNullable<PipelineEntry["markU
 export function undoMark(log: PipelineLog, e: PipelineEntry, nowMs: number): PipelineEntry | "gone" | null {
   const u = e.markUndo;
   if (!u || nowMs - Date.parse(u.at) > MARK_UNDO_MS) return null;
+  // Kept by the new Pipeline, which was switched off since: it holds only what the tap changed, never the whole deal.
+  if (u.post) {
+    if (!undoTap(e, nowMs)) return null;
+    undoBeside(log, u);
+    return e;
+  }
   undoBeside(log, u);
   const k = log.entries.indexOf(e);
   if (u.prev === null) {
