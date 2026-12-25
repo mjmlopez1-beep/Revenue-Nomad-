@@ -405,7 +405,7 @@ async function main() {
     const shell = read("app/post/ui3/Shell.tsx");
     const counts = shell.slice(shell.indexOf("function useCounts()"), shell.indexOf("export function useUi3Groups"));
     check("the sidebar's Warm Paths reads the one layered number (the page's own map once it is read, else ways in), held until it is in", /warm: holdCount\(held\.warm, paths\.ready, mapN \?\? warmPathsTotal\(paths\.view\)\)/.test(counts) && !/warmTotal\(/.test(counts));
-    check("ways in carries the layered count the map, Home's tile and the email read", /warm: warmLayersOf\(seed, s, m, nowMs\)\.counts/.test(read("lib/paths/index.ts")));
+    check("ways in carries the layered count the map, Home's tile and the email read", /const warm = \(yield\* warmLayersSteps\(seed, s, m, nowMs\)\)\.counts;[\s\S]{0,1500}\n    warm,\n/.test(read("lib/paths/index.ts")));
   }
 
   /* ---------- 12. rel22: the Warm Paths page says the same number ---------- */

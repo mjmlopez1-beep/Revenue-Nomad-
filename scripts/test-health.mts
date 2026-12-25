@@ -139,7 +139,7 @@ async function main() {
   {
     const W = await import("../lib/warm");
     check("the pages' code is read once, and never fails the answer", W.loadCode() === W.loadCode() && (await W.loadCode().then(() => true, () => false)));
-    check("the public health answer waits for it", /await loadCode\(\);[\s\S]*ok: true/.test(readFileSync(path.join(import.meta.dirname, "../app/api/health/route.ts"), "utf8")));
+    check("the public health answer waits for it", /await loadCode\(\);[\s\S]*NextResponse\.json\(h, /.test((await import("node:fs")).readFileSync(new URL("../app/api/health/route.ts", import.meta.url), "utf8")));
   }
   const H = await import("../lib/health");
   type State = Parameters<typeof H.healthStats>[0]["s"];
