@@ -114,6 +114,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
     if (x.blocks.some((b) => b.id === at)) return setSel(at), document.getElementById(`b-${at}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (at === "proof") return v.bank.length ? (setTab("library"), setFilter("stories"), setPanel(true)) : toEvidence(id);
     setDetails(true);
+    if (at === "look") window.setTimeout(() => document.getElementById("p3-look")?.scrollIntoView({ block: "start" }), 60);
   };
   const copy = async () => {
     if (!v.link) return;
@@ -222,7 +223,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           <div className="pe-details-in">
             <section className="p3-card m-tabbed"><p className="m-eyebrow tab">Pricing, as the client reads it</p><FeeSummary money={x.money} />{locked ? null : <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={editPricing}>Edit pricing on the page</button>}<p className="p3-note">Added up by Merlin from your numbers.</p></section>
             <section className="p3-card m-tabbed p3-signer"><p className="m-eyebrow tab">Who signs, and when it starts</p><SignerForm v={v} locked={locked} onSave={(p) => void patch(p, "Saved.")} /></section>
-            {v.brand ? <section className="p3-card m-tabbed"><p className="m-eyebrow tab">Look</p><Look3 v={v} take={take} /></section> : <section className="p3-card m-tabbed p3-brand">
+            {v.brand ? <section id="p3-look" className="p3-card m-tabbed"><p className="m-eyebrow tab">Look</p><Look3 v={v} take={take} /></section> : <section className="p3-card m-tabbed p3-brand">
               <p className="m-eyebrow tab">Their look</p>
               <div className="p3-swatches">{[v.preview.brand.cover, v.preview.brand.accent, v.preview.brand.ink, v.preview.brand.paper].map((c, i) => <i key={i} style={{ background: c }} title={c} />)}</div>
               <p className="p3-note">{x.brand?.source === "site" ? `Read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colours and logo."}</p>
