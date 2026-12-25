@@ -1,8 +1,9 @@
 /**
  * Where Money plugs into the new Pipeline: the third tab on a phone, and a page of its own behind the "Money" button on a
- * computer. Null until its screens are in. `view.money` (RN_MONEY=1 on top of RN_PIPE2=1) says whether this member has it: with
- * either one missing, nothing on Pipeline names Money.
+ * computer. `view.money` (RN_MONEY=1 on top of RN_PIPE2=1) says whether this member has it: with either one missing, nothing on
+ * Pipeline names Money, and its code is never asked for.
  */
+import dynamic from "next/dynamic";
 import type { ComponentType, ReactNode } from "react";
 
 export interface MoneyTabProps {
@@ -16,4 +17,4 @@ export interface MoneyTabProps {
   at?: { client?: string; signed?: string; moved?: string };
 }
 
-export const MoneyTab: ComponentType<MoneyTabProps> | null = null;
+export const MoneyTab: ComponentType<MoneyTabProps> | null = dynamic(() => import("../../money/MoneyTab").then((m) => m.MoneyTab));

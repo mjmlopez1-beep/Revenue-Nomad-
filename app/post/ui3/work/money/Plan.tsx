@@ -1,0 +1,438 @@
+"use client";
+
+/**
+ * The renewal helper, the monthly goal, a deal that was won, and a deal whose month passed.
+ * Nothing on any of them is sent to anyone: the renewal is a note the member changes and sends themselves.
+ */
+import { useMemo, useState } from "react";
+import { plusDays } from "@/lib/money";
+import { renewalPlan } from "@/lib/moneyPlan";
+import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
+import { ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, PICK, SAY, dayFull, monthWord } from "@/lib/moneyWords";
+import { copyText } from "../../../hooks";
+import { useToast } from "../../../../ui/shared";
+import { Beside } from "./Beside";
+import { usd } from "./chart";
+import { Who } from "./Client";
+import { Acts, MoveCard } from "./Home";
+import { Squares } from "./Months";
+import { useMo } from "./nav";
+import { B, Back, Card, Choices, Dollars, Fact, Instead, Lab, Logo, MonthBox, Num, Pair, dollars, monthWords, replacesOf, useTop } from "./parts";
+import { money, refusal, whatIf } from "./store";
+import { TermForm } from "./TermForm";
+
+/* ---------- "What will you ask for?" ---------- */
+
+type PlanOp = Extract<MoneyOp, { op: "renewalPlan" }>;
+
+/**
+ * The renewal's choices. They come from the server's own code, run on the page (lib/moneyPlan.ts), so they are there with the
+ * tap and follow the boxes as they are typed in. Only the note is asked of the server: it writes it in the member's voice.
+ */
+export function Renewal({ id, months, retainer }: { id: string; months?: number; retainer?: boolean }) {
+  const { page, wide, back, backTo, go } = useMo();
+  const toast = useToast();
+  const x = page.clients.find((c) => c.id === id);
+  const [tapped, setTapped] = useState<PlanChoice | null>(null);
+  const [hours, setHours] = useState("");
+  const [amount, setAmount] = useState("");
+  const [note, setNote] = useState<RenewalPlan["note"]>(null);
+  const [busy, setBusy] = useState(false);
+  const top = useTop(note ? "note" : "ask");
+  const opOf = (choice: PlanChoice | null, typed = true): PlanOp => ({
+    op: "renewalPlan",
+    client: id,
+    ...(months ? { months } : {}),
+    ...(typed && hours.trim() ? { hours } : {}),
+    ...(typed && amount.trim() ? { amount } : {}),
+    ...(choice ? { choice } : {}),
+  });
+  const { plan, no } = useMemo(() => {
+    // What was typed may not make a price yet: the choices stay as they were, and the box says what is missing.
+    const [full, ...rest] = [opOf(tapped), opOf(null), opOf(null, false)].map((o) => renewalPlan(page.source, o));
+    const good = [full, ...rest].find((r) => r.ok);
+    return { plan: good?.ok ? good.plan : null, no: full.ok ? null : full };
+  }, [page.source, id, months, tapped, hours, amount]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!x) return <Back to={backTo} onClick={back} />;
+  if (note)
+    return (
+      <div className="mo-narrow">
+        <Back to="Your choices" onClick={() => setNote(null)} />
+        <Who x={x} />
+        <h1 className="mo-h1" ref={top} tabIndex={-1}>
+          Your note is ready to send.
+        </h1>
+        <label className="mo-q" htmlFor="mo-subject">
+          Subject
+        </label>
+        <input id="mo-subject" className="mo-in" value={note.subject} onChange={(e) => setNote({ ...note, subject: e.target.value })} />
+        <label className="mo-q" htmlFor="mo-body">
+          Message
+        </label>
+        <textarea id="mo-body" className="mo-note" value={note.body} onChange={(e) => setNote({ ...note, body: e.target.value })} rows={10} />
+        <B go full onClick={() => (window.location.href = `mailto:${encodeURIComponent(note.to ?? "")}?subject=${encodeURIComponent(note.subject)}&body=${encodeURIComponent(note.body)}`)}>
+          Open in email
+        </B>
+        <B full onClick={() => void copyText(`${note.subject}\n\n${note.body}`).then((ok) => toast(ok ? "Copied." : "Copy didn't work. Select the text and copy it.", !ok))}>
+          Copy note
+        </B>
+        <p className="mo-foot">{SAY.plan}</p>
+      </div>
+    );
+  if (!plan)
+    return (
+      <div className="mo-narrow">
+        <Back to={backTo} onClick={back} />
+        <Who x={x} />
+        <h1 className="mo-h1" ref={top} tabIndex={-1}>
+          {no?.say ?? CLIENT.addPay(x.face.name)}
+        </h1>
+        <B go full onClick={() => go({ k: "pay", ids: [x.id], n: 0 })}>
+          {BUTTON.addPay}
+        </B>
+      </div>
+    );
+  const on = tapped ?? plan.choices.find((o) => o.on)?.id ?? "same";
+  const picked = plan.choices.find((o) => o.id === on) ?? plan.choices[0];
+  const one = plan.choices.length === 1;
+  /** The sentence for a box, once something is typed in it. */
+  const say = (field: string, typed: string) => (no && no.field === field && typed.trim() ? no.say : null);
+  const facts = no ? plan.facts.filter((f) => !f.good) : plan.facts;
+  const ready = !no && picked.cents !== null;
+  const draft = async () => {
+    setBusy(true);
+    const a = await money(opOf(on));
+    setBusy(false);
+    if (a.ok && a.plan?.note) setNote(a.plan.note);
+    else toast(a.ok ? "The note didn't come back. Try again." : a.say, true);
+  };
+  const face = (o: RenewalPlan["choices"][number]) => (
+    <>
+      <span>
+        {o.title}
+        <small>{o.line}</small>
+      </span>
+      {o.amount && <span>{o.amount}</span>}
+    </>
+  );
+  // What it does to the year, on a computer: the renewal, or the retainer after a project, tried and not saved.
+  const ends = x.terms.find((t) => !t.past)?.value;
+  const tried = (): MoneyOp =>
+    ends?.kind === "project"
+      ? { op: "addTerm", client: id, set: { kind: plan.ask === ASK.projectPrice ? "project" : "retainer", amount, ...(ends.until ? { start: plusDays(ends.until, 1) } : {}), months: plan.months } }
+      : { op: "renewed", client: id, months: plan.months, ...(on === "same" || ends?.kind !== "retainer" ? {} : { amount: (picked.cents! * (ends.every ?? 1)) / 100 }) };
+  return (
+    <Beside then={ready && wide ? whatIf(tried()) : null}>
+    <div className="mo-narrow">
+      <Back to={backTo} onClick={back} />
+      <Who x={x} />
+      <h1 className="mo-h1" ref={top} tabIndex={-1}>
+        {plan.title}
+      </h1>
+      <div className="mo-opts" role="group" aria-label={plan.title}>
+        {one ? (
+          <div className="mo-opt one">{face(picked)}</div>
+        ) : (
+          plan.choices.map((o) => (
+            <button key={o.id} type="button" className="mo-opt" data-choice={o.id} aria-pressed={on === o.id} onClick={() => (setTapped(o.id), setAmount(""))}>
+              {face(o)}
+            </button>
+          ))
+        )}
+      </div>
+      {plan.needsHours && on === "hours" && <Num q={ASK.hoursNow} value={hours} onChange={setHours} placeholder="20" after="hours" autoFocus error={say("hours", hours)} />}
+      {plan.ask && <Dollars q={plan.ask} value={amount} onChange={setAmount} autoFocus error={say("amount", amount)} />}
+      {facts.length > 0 && (
+        <Card className="tight">
+          {facts.map((f) => (
+            // A project is paid once and a retainer each month: said, so the two are not read as one against the other.
+            <Pair key={f.label} label={f.label} value={ends?.kind !== "project" || plan.ask === ASK.projectPrice ? f.value : `${f.value} ${f.good ? "a month" : "once"}`} good={f.good} />
+          ))}
+        </Card>
+      )}
+      <B go full disabled={!ready || busy} aria-busy={busy || undefined} onClick={() => void draft()}>
+        {busy ? "Writing the note" : one ? (plan.ask === ASK.projectPrice ? "Draft offer" : BUTTON.retainer) : retainer ? BUTTON.retainer : BUTTON.renewal}
+      </B>
+    </div>
+    </Beside>
+  );
+}
+
+/* ---------- the goal ---------- */
+
+export function Goal() {
+  const { page, wide, back, backTo, act, home } = useMo();
+  const g = page.goal;
+  const now = page.today.slice(0, 7);
+  const first = g.steps[0];
+  const [amount, setAmount] = useState(first ? usd(first.cents) : "");
+  const [from, setFrom] = useState<string>(first && first.from.slice(0, 7) > now ? first.from.slice(0, 7) : now);
+  const [steps, setSteps] = useState<{ from: string | null; amount: string }[]>(g.steps.slice(1).map((s) => ({ from: s.from.slice(0, 7), amount: usd(s.cents) })));
+  const [say, setSay] = useState<{ say: string; field: string } | null>(null);
+  const n = dollars(amount);
+  const togo = n === null ? null : n * 100 - g.committed;
+  const starts = g.starts.slice(0, 2);
+  const own = !starts.some((s) => s.month === from);
+  const op: MoneyOp = { op: "setGoal", amount, from, steps: steps.filter((s) => s.from && s.amount.trim()).map((s) => ({ from: s.from!, amount: s.amount })) };
+  const save = () => {
+    const no = refusal(op);
+    if (no) return setSay(no);
+    home();
+    void act(op);
+  };
+  return (
+    <Beside then={wide && n ? whatIf(op) : null}>
+    <div className="mo-narrow">
+      <Back to={backTo} onClick={back} />
+      <h1 className="mo-h1" tabIndex={-1}>
+        {GOAL.ask}
+      </h1>
+      <Dollars label={GOAL.ask} big value={amount} onChange={(t) => (setAmount(t), setSay(null))} placeholder="$20,000" error={say?.field === "steps" || say?.field === "from" ? null : say?.say} />
+      {g.ideas.length > 0 && <Choices label="Round amounts" items={g.ideas.slice(0, 3).map((i) => ({ k: i.cents, label: i.words }))} on={n === null ? undefined : n * 100} set={(c) => (setAmount(usd(c)), setSay(null))} cols={3} />}
+      <Choices q={GOAL.when} cols={3} items={[...starts.map((s) => ({ k: s.month, label: s.words })), { k: "own", label: own ? monthWord(from, page.today) : PICK.other }]} on={own ? "own" : from} set={(k) => setFrom(k === "own" ? (g.starts[2]?.month ?? now) : k)} />
+      {own && <MonthBox label="Starting month" from={now} near={page.today} value={from} onChange={setFrom} />}
+      <Card>
+        <Pair label={GOAL.today} value={usd(g.committed)} />
+        {togo !== null && <Pair label={togo > 0 ? GOAL.toGo : "Past your goal by"} value={usd(Math.abs(togo))} good={togo <= 0} />}
+      </Card>
+      {steps.map((s, i) => (
+        <div key={i} className="mo-step">
+          <MonthBox bare label="From which month" from={now} near={page.today} value={s.from} onChange={(m) => setSteps(steps.map((v, k) => (k === i ? { ...v, from: m } : v)))} />
+          <Dollars label={`Goal from ${s.from ? monthWords(s.from, page.today) : "then"}`} placeholder="$25,000" value={s.amount} onChange={(t) => setSteps(steps.map((v, k) => (k === i ? { ...v, amount: t } : v)))} />
+          <button type="button" className="mo-del" aria-label="Take this step off" onClick={() => setSteps(steps.filter((_, k) => k !== i))}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+      ))}
+      <Card className="slim">
+        <button type="button" className="mo-link" onClick={() => setSteps([...steps, { from: null, amount: "" }])}>
+          {GOAL.raise}
+        </button>
+      </Card>
+      {say && (say.field === "steps" || say.field === "from") && (
+        <p className="mo-err" role="alert">
+          {say.say}
+        </p>
+      )}
+      <B go full onClick={save}>
+        {first ? "Save my goal" : GOAL.set}
+      </B>
+      {first && (
+        <B
+          full
+          onClick={() => {
+            home();
+            void act({ op: "clearGoal" });
+          }}
+        >
+          {GOAL.clear}
+        </B>
+      )}
+      <p className="mo-foot">{GOAL.private}</p>
+    </div>
+    </Beside>
+  );
+}
+
+/* ---------- "Did Larkfield Energy sign?" ---------- */
+
+/** What is on file for a deal: its proposal here, or a won deal waiting for its pay. */
+function useDeal(id: string) {
+  const { page } = useMo();
+  return useMemo(() => {
+    const deal = page.proposals.deals.find((d) => d.id === id) ?? page.leftOut?.deals.find((d) => d.id === id) ?? null;
+    const src = page.source.deals.find((d) => d.id === id) ?? null;
+    const won = page.needPay.find((s) => s.id === id) ?? null;
+    const on = page.source.clients.find((c) => c.dealId === id);
+    const client = on ? [...page.clients, ...page.past].find((c) => c.id === on.id) : null;
+    const face = deal?.face ?? won?.face ?? client?.face ?? page.uncounted?.deals.find((d) => d.id === id)?.face ?? null;
+    const term: TermInput = won?.term ?? (src ? { kind: src.once ? "project" : "retainer", ...(src.cents ? { amount: src.cents / 100 } : {}), ...(src.noStart ? {} : { start: deal?.start ?? src.start }), ...(src.months ? { months: src.months } : {}) } : (client?.terms.find((t) => !t.past)?.value ?? { kind: "retainer" }));
+    return { deal, src, face, term, replaces: replacesOf(deal) ?? replacesOf(won) };
+  }, [page, id]);
+}
+/** The last day of the `n`th month from this one. */
+const lastDay = (month: string, n: number) => new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)) - 1 + n, 0)).toISOString().slice(0, 10);
+
+export function Won({ deal: id }: { deal: string }) {
+  const { page, back, act, home, go } = useMo();
+  const { face, term, replaces } = useDeal(id);
+  const [signed, setSigned] = useState(true);
+  const [t, setT] = useState<TermInput>(term);
+  /** Work on top of what this client pays already, not in place of it. */
+  const [extra, setExtra] = useState(false);
+  /** The question the form opens on, and why it had to. */
+  const [change, setChange] = useState<{ at: string; say?: string } | null>(null);
+  if (!face) return <Back to="Money" onClick={back} />;
+  const instead = t.kind === "project" ? null : replaces;
+  const op: MoneyOp = { op: "wonTerms", deal: id, signed, term: t, ...(instead && extra ? { extra: true } : {}) };
+  const then = whatIf(op);
+  const cents = Math.round((dollars(String(t.amount ?? "")) ?? 0) * 100);
+  const plus = then && signed ? then.sum.committed + then.sum.once - page.sum.committed - page.sum.once : 0;
+  const until = t.until ?? (t.start && t.months ? lastDay(t.start.slice(0, 7), t.months) : null);
+  const day = (d: string) => dayFull(d.length === 7 ? `${d}-01` : d);
+  if (change)
+    return (
+      <TermForm
+        face={face}
+        start={{ ...t, ...(until ? { until } : {}) }}
+        at={change.at}
+        say={change.say}
+        started
+        today={page.today}
+        back={() => setChange(null)}
+        backTo={ASK.signed(face.name)}
+        op={(x) => ({ op: "wonTerms", deal: id, signed, term: x })}
+        save="Use these terms"
+        onSave={(o) => {
+          if (o && o.op === "wonTerms" && o.term) setT(o.term);
+          setChange(null);
+        }}
+      />
+    );
+  const edit = (what: string, at: string) => (
+    <button type="button" className="mo-link" aria-label={`Change: ${what}`} onClick={() => setChange({ at })}>
+      Change
+    </button>
+  );
+  const project = t.kind === "project";
+  const save = () => {
+    const no = cents ? refusal(op) : { field: "amount", say: "" };
+    if (no) return setChange({ at: no.field || "amount", ...(no.say ? { say: no.say } : {}) });
+    home();
+    void act(op);
+  };
+  return (
+    <Beside then={then}>
+    <div className="mo-narrow">
+      <Back to={face.name} onClick={back} />
+      <h1 className="mo-h1" tabIndex={-1}>
+        {ASK.signed(face.name)}
+      </h1>
+      <Choices label="Signed or not" items={PICK.signed.map((x) => ({ k: x.v ? "yes" : "no", label: x.t }))} on={signed ? "yes" : "no"} set={(k) => setSigned(k === "yes")} />
+      <Card>
+        <Fact label={project ? "The whole project" : t.kind === "hourly" ? "An hour" : FORM.amount} value={cents ? `${usd(cents)}${t.kind === "retainer" ? " a month" : ""}` : "No price yet"} end={edit("what they pay", "amount")} />
+        <Fact label={FORM.start} value={t.start ? day(t.start) : "No start day yet"} end={edit("the start", "start")} />
+        <Fact label={project ? FORM_MORE.projectEnds : FORM.until} value={until ? day(until) : project ? "No end day yet" : PICK.monthToMonth} end={edit(project ? "the end" : "how long", "until")} />
+        {!project && <Fact label={FORM.notice} value={typeof t.notice === "number" ? (t.notice ? `${t.notice} days` : CLIENT.none) : "Not on file yet"} end={edit("the notice", "notice")} />}
+      </Card>
+      {instead && <Instead words={instead} extra={extra} set={setExtra} />}
+      {plus > 0 && (
+        <Card>
+          <Pair tone="c" label="Signed" value={`+${usd(plus)}`} />
+        </Card>
+      )}
+      <B go full onClick={save}>
+        {!cents ? BUTTON.addPay : signed ? ASK.addSigned : "Keep as forecast"}
+      </B>
+      {page.start.ways.sow && signed && (
+        <B full onClick={() => go({ k: "sow" })}>
+          {ASK.uploadSow}
+        </B>
+      )}
+    </div>
+    </Beside>
+  );
+}
+
+/** "Change it" on a deal that was won, or what its agreement still misses: the form, with what the deal last said filled in. */
+export function Agreed({ deal: id }: { deal: string }) {
+  const { page, back, backTo, act, home } = useMo();
+  const { face, term, replaces } = useDeal(id);
+  const [extra, setExtra] = useState(false);
+  if (!face) return <Back to={backTo} onClick={back} />;
+  const until = term.until ?? (term.start && term.months ? lastDay(term.start.slice(0, 7), term.months) : null);
+  const miss = !term.amount ? "amount" : !term.start ? "start" : !until && term.until === undefined ? "until" : undefined;
+  const more = (t: TermInput) => (replaces && extra && t.kind !== "project" ? { extra: true } : {});
+  return (
+    <TermForm
+      face={face}
+      title={`What does ${face.name} pay you?`}
+      start={{ ...term, ...(until ? { until } : {}) }}
+      at={miss}
+      edit
+      started
+      today={page.today}
+      back={back}
+      backTo={backTo}
+      op={(t) => ({ op: "wonTerms", deal: id, signed: true, term: t, ...more({ ...term, ...t }) })}
+      last={(t) => replaces && t.kind !== "project" && <Instead words={replaces} extra={extra} set={setExtra} />}
+      save="Save"
+      onSave={(op) => {
+        home();
+        void act(op ?? { op: "wonTerms", deal: id, signed: true });
+      }}
+    />
+  );
+}
+
+/* ---------- "Larkfield Energy moved to March." ---------- */
+
+/** A deal whose month passed, by itself: where it stood and where it stands now, and its answers (page.late has them). */
+export function Moved({ deal: id }: { deal: string }) {
+  const { page, tabs } = useMo();
+  const { deal, src } = useDeal(id);
+  const m = page.late.find((x) => x.deal === id);
+  if (!m || !deal || !src) return <>{tabs}</>;
+  const cells = (from: string) =>
+    page.months.map((x) => {
+      const k = (Number(x.month.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(x.month.slice(5, 7)) - Number(from.slice(5, 7));
+      return { committed: 0, once: 0, forecast: k >= 0 && k < (deal.once ? 1 : (src.months ?? Infinity)) ? deal.cents : 0 };
+    });
+  const [was, now] = [monthWords(src.start.slice(0, 7), page.today), monthWords(deal.start.slice(0, 7), page.today)];
+  return (
+    <div className="mo-narrow">
+      {tabs}
+      <h1 className="mo-h1" tabIndex={-1}>
+        {m.title}
+      </h1>
+      <Card>
+        <div className="mo-row">
+          <Logo f={deal.face} />
+          <div>
+            <Lab hot={m.hot}>{m.label}</Lab>
+          </div>
+        </div>
+        {deal.out ? (
+          <p className="mo-line">{m.line}</p>
+        ) : (
+          <>
+            <p className="mo-over">Before</p>
+            <Squares row={{ kind: "deal", cells: cells(src.start) }} months={page.months} line={`Before: from ${was}`} letters={false} faint />
+            <p className="mo-over">Now</p>
+            <Squares row={{ kind: "deal", cells: cells(deal.start) }} months={page.months} line={`Now: from ${now}`} />
+            <div className="mo-gapped">
+              <Pair label="Still in your forecast" value={`${deal.amount}${deal.once ? " once" : " a month"}`} />
+            </div>
+          </>
+        )}
+        <Acts m={m} />
+      </Card>
+    </div>
+  );
+}
+
+/** "Go one by one": each deal whose month passed, with its own answers. One that was answered leaves the page. */
+export function Each({ ids }: { ids: string[] }) {
+  const { page, back, backTo } = useMo();
+  const list = page.late.filter((m) => m.deal && ids.includes(m.deal));
+  return (
+    <>
+      <Back to={backTo} onClick={back} />
+      <h1 className="mo-h1" tabIndex={-1}>
+        {list.length ? `${list.length === 1 ? "1 deal needs" : `${list.length} deals need`} an answer.` : "Every deal has an answer."}
+      </h1>
+      <div className="mo-many">
+        {list.map((m) => (
+          <MoveCard key={m.id} m={m} />
+        ))}
+      </div>
+      {!list.length && (
+        <B full onClick={back}>
+          Back to Money
+        </B>
+      )}
+    </>
+  );
+}
