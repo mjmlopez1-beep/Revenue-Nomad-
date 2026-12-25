@@ -18,16 +18,17 @@ import { hostOf } from "./companyDirectory";
 import { peek } from "./cow";
 import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
-import { applyMoney, nameIn, typedText, type MoneyCtx } from "./moneyBook";
+import { applyMoney, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
 import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
 import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
+import { nameIn, siteIn, typedText } from "./moneyTyped";
 import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
 import { booked, dealFrom, dropTakenBack, hasTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
-import { CLIENT, LOCKED, NO, SAY, START, planNote } from "./moneyWords";
+import { CLIENT, LOCKED, MONEY_LIMITS, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
 import { parseOwn } from "./ownKeys";
 import * as P from "./pipeline";
@@ -393,7 +394,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   // Later than that, its words are gone, and still it is done once: by its key for a day, by what it made for good.
   const seenKey = key ? book.keys?.find((x) => x.k === key && nowMs - Date.parse(x.at) < KEY_MS) : undefined;
   const made = key ? (seenKey?.id ?? book.clients.find((c) => c.id === `mc_${key}` || c.terms.some((t) => t.id === `mt_${key}`))?.id) : undefined;
-  if (seenKey || made) return { ok: true, say: op.op === "undo" ? SAY.undone : SAY.saved, ...(made ? { id: made } : {}) };
+  if (seenKey || made) return { ok: true, say: op.op === "undo" ? SAY.undone : SAY.saved(), ...(made ? { id: made } : {}) };
   const save = (next: MoneyBook, id?: string) => {
     next.since ??= today;
     if (key) next.keys = [...(next.keys ?? []), { k: key, at: iso, ...(id ? { id } : {}) }];
@@ -598,8 +599,11 @@ function asked(raw: Record<string, unknown>, merlin: Merlin): MoneyOp {
   const known = (v: unknown): Record<string, unknown> => {
     const { company, ...x } = plain(v);
     const typed = nameIn(x.name);
-    const site = hostOf(typedText(x.site, 300) || typed) ?? undefined;
-    const id = company ? merlin.open(company) : x.suggestion ? null : merlin.find(hostOf(typed) ? undefined : typed, site);
+    const alone = siteIn(typed);
+    // An ending nobody would take for a website ("millbrook.example") is looked up on file as one all the same.
+    const site = (x.site ? hostOf(typedText(x.site, 300)) : null) ?? alone ?? (/\s/.test(typed) ? null : hostOf(typed)) ?? undefined;
+    // A name too long to keep is not looked up either.
+    const id = company ? merlin.open(company) : x.suggestion || typed.length > MONEY_LIMITS.name ? null : merlin.find(alone ? undefined : typed, site);
     const on = id ? merlin.face(id) : null;
     return on ? { ...x, name: on.name, ...(on.site ? { site: on.site } : {}), company: on.company } : x;
   };
@@ -613,7 +617,9 @@ function putAway(d: State, memberId: string, later: Record<string, string>, toda
   b.later = { ...b.later, ...later };
 }
 /** Taps that name a client: the companies on file are looked up by name and website. */
-const NAMING = new Set(["addClient", "addClients", "rename", "keepDraft"]);
+const NAMING = new Set<unknown>(["addClient", "addClients", "rename", "keepDraft"]);
+/** A tap is a few levels deep. One with a thousand would run every reader out of room, so nothing of it is read. */
+const tooDeep = (v: unknown, left = 12): boolean => !!v && typeof v === "object" && (left === 0 || Object.values(v).some((x) => tooDeep(x, left - 1)));
 
 /** Who the note greets: the person who decides on their deal with this client, else whom it is with. Never another fractional, and never a guess. */
 function personAt(h: Here, dealId: string | undefined, companyId: string | undefined): { name: string } | null {
@@ -629,8 +635,8 @@ function personAt(h: Here, dealId: string | undefined, companyId: string | undef
 
 /** POST /api/money. `body` is a MoneyRequest, and may carry `today`, the day on the member's own screen. Null: signed out. */
 export async function moneyTap(token: string | null, body: unknown): Promise<MoneyAnswer | null> {
-  const raw = plain(body);
-  if (NAMING.has(String(raw.op))) await T.warmSiteNames();
+  const raw = tooDeep(body) ? {} : plain(body);
+  if (NAMING.has(raw.op)) await T.warmSiteNames();
   const { seed, s } = await served();
   const me = memberByToken(seed, token, s);
   if (!me) return null;

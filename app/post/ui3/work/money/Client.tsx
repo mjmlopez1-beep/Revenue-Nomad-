@@ -8,7 +8,7 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import { plusDays, plusMonths } from "@/lib/money";
-import { monthsIn } from "@/lib/moneyBook";
+import { monthsIn } from "@/lib/moneyTyped";
 import { renewalOf } from "@/lib/moneyLook";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
 import { ASK, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";

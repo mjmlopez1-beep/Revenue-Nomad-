@@ -11,7 +11,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { plusDays, sameDay } from "@/lib/money";
 import type { AfterTerm, Face, MoneyOp, PayKind, TermInput, WantNext } from "@/lib/moneyTypes";
-import { hoursIn, monthsIn } from "@/lib/moneyBook";
+import { hoursIn, monthsIn } from "@/lib/moneyTyped";
 import { ASK, PICK } from "@/lib/moneyWords";
 import { Beside } from "./Beside";
 import { usd } from "./chart";

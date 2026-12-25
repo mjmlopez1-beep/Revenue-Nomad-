@@ -18,7 +18,7 @@ import { monthOf, monthsApart, plusDays, sameDay, type AfterTerm, type MoneyHead
 import type { BookTerm, PlanChoice, TermField, WantNext } from "./moneyTypes";
 
 /** What Money keeps at most. Each is said in words the moment it is met (NO, at the end). */
-export const MONEY_LIMITS = { clients: 500, terms: 40, steps: 24, pauses: 24, name: 120, share: 120, cents: 10_000_000_000, hours: 744, notice: 365, months: 120 };
+export const MONEY_LIMITS = { clients: 500, terms: 40, steps: 24, pauses: 24, name: 120, share: 120, cents: 10_000_000_000, hours: 744, notice: 365, months: 120, agreements: 1000 };
 
 /* ---------- numbers ---------- */
 
@@ -710,8 +710,9 @@ export function planNote(f: PlanNoteFacts): { subject: string; sentences: [strin
 /* ---------- what was done ---------- */
 
 export const SAY = {
-  saved: "Saved.",
-  added: (name: string): string => `${open(name)} is on your list.`,
+  /** `pays`: what was kept, when it was typed for another stretch of time ("$120,000 a year" is $10,000 a month). */
+  saved: (pays?: string | null): string => (pays ? `Saved at ${pays}.` : "Saved."),
+  added: (name: string, pays?: string | null): string => `${open(name)} is on your list${pays ? ` at ${pays}` : ""}.`,
   addedMany: (n: number): string => `${many(n, "client")} added.`,
   had: (name: string): string => `${open(name)} is on your list already.`,
   hadAll: "They are all on your list already.",
@@ -723,14 +724,14 @@ export const SAY = {
   ended: (name: string, day: string, today: string): string => `${open(name)} ended ${dayLong(day, today)}.`,
   /** One agreement beside work that goes on: "Dunmere Freight's $9,000 a month ended June 30." */
   endedPay: (name: string, pays: string, day: string, today: string): string => `${apostrophe(open(name))} ${pays} ended ${dayLong(day, today)}.`,
-  renewed: (name: string, to: string | null, today: string): string => (to ? `${open(name)} is locked in to ${dayLong(to, today)}.` : `${open(name)} is month to month.`),
+  renewed: (name: string, to: string | null, today: string, pays?: string | null): string => `${open(name)} is ${to ? `locked in to ${dayLong(to, today)}` : "month to month"}${pays ? ` at ${pays}` : ""}.`,
   newPrice: (name: string, pays: string, month: string, today: string): string => `${open(name)} pays ${pays} from ${monthWord(month, today)}.`,
   paused: (name: string, from: string, to: string | null, today: string): string => `${open(name)} is on pause ${to && from === to ? "in" : "from"} ${monthWord(from, today)}${to && from !== to ? ` to ${monthWord(to, today)}` : ""}.`,
   backOn: (name: string): string => `Work is back on at ${said(name)}.`,
   goal: (cents: number): string => `Your goal is ${dollars(cents)} a month.`,
   goalOff: "Your goal is cleared.",
   draftOff: "Draft removed.",
-  signed: (name: string): string => `${open(name)} is signed.`,
+  signed: (name: string, pays?: string | null): string => `${open(name)} is signed${pays ? ` at ${pays}` : ""}.`,
   saidYes: (name: string): string => `${open(name)} said yes. Not signed yet.`,
   later: (day: string, today: string): string => `Back on your list ${dayLong(day, today)}.`,
   notClient: (name: string): string => `${open(name)} won't be suggested again.`,
@@ -747,6 +748,8 @@ export const NO = {
   name: "Type the client's name or website.",
   nameLong: `Type a shorter name, up to ${MONEY_LIMITS.name} letters.`,
   amount: (name: string | null): string => (name ? `Type what ${said(name)} pays you, like $8,500.` : "Type the amount, like $8,500."),
+  /** An hour's or a day's price typed where they pay by the month, the quarter or the year. */
+  each: (name: string | null, every: number): string => `Type ${name ? `what ${said(name)} pays` : "the amount"} ${everyWord(every)}, like ${dollars(850_000 * every)}.`,
   project: "Type what the whole project pays, like $15,000.",
   hour: "Type what an hour costs, like $250.",
   oneAmount: "Type one amount, like $8,500.",
@@ -774,6 +777,7 @@ export const NO = {
   starts: "Pick the month work starts.",
   pauses: `Merlin keeps up to ${MONEY_LIMITS.pauses} pauses for one client.`,
   terms: `Merlin keeps up to ${MONEY_LIMITS.terms} agreements for one client.`,
+  agreements: `Merlin keeps up to ${group(MONEY_LIMITS.agreements)} agreements. Remove one to add another.`,
   clients: `Merlin keeps up to ${MONEY_LIMITS.clients} clients. Remove one to add another.`,
   client: "That client isn't on your list anymore.",
   term: "That agreement isn't on file anymore.",

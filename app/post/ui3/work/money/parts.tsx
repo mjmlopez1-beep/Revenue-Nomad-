@@ -8,7 +8,7 @@
  * phone opens its wheel, a computer its calendar, and a keyboard types it.
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
-import { centsOf, forMonths } from "@/lib/moneyBook";
+import { centsOf, forMonths } from "@/lib/moneyTyped";
 import type { Face } from "@/lib/moneyTypes";
 import { BUTTON } from "@/lib/moneyWords";
 import { typedCaret, typedDollars } from "@/lib/pipeToday";
