@@ -173,7 +173,7 @@ async function rules() {
   console.log("\nThe states");
   const day1 = walk().plan(0);
   check("day one: three picks and one more to swap in", day1!.state === "start" && day1!.picks.length === 3 && day1!.swap && say(day1).head === "Get your first client reply." && say(day1).line === "Three notes are ready to send." && say(day1).tab === "Your first reply", [say(day1), day1]);
-  fault(18, "\"ready to send\" is said only when everyone on the card has an email", say(walk({ mail: false }).plan(0)).line === "Merlin drafts each note. You send it.", say(walk({ mail: false }).plan(0)));
+  fault(18, "\"ready to send\" is said only when everyone on the card has an email", say(walk({ mail: false }).plan(0)).line === "Merlin drafts each note, and you send it.", say(walk({ mail: false }).plan(0)));
   const two = walk({ picks: 2 }).plan(0)!;
   check("fewer than three: what there is, and the words and the bar say two", two.picks.length === 2 && !two.swap && say(two).line === "Two notes are ready to send." && say(two).bar === "2 notes > Reply > Call" && say(two).note === "Note 1 of 2", say(two));
   check("none: no plan, so today's Home", walk({ picks: 0 }).plan(0) === null);
@@ -184,7 +184,7 @@ async function rules() {
     w.note("c", "halcyon", 5, "Marisol Vega");
     for (const d of [2, 3]) w.answer(d, 1, 1);
     const p = w.plan(6);
-    check("three sent: who to follow up with, the longest wait first, and one next note", p!.state === "waiting" && say(p).head === "3 notes sent. Follow up with two people." && p!.picks.length === 1, [say(p), p]);
+    check("three sent: who to follow up with, the longest wait first, and one next note", p!.state === "waiting" && say(p).head === "Follow up with two people." && p!.picks.length === 1, [say(p), p]);
     fault(20, "each row names the person, their company and the day", rowSays(p).join("; ") === "Omar Haddad / Quarry Analytics · sent 6 days ago / follow / They replied; June Park / Alder Systems · sent 5 days ago / follow / They replied; Marisol Vega / Halcyon Freight · sent yesterday / - / They replied", rowSays(p));
   }
 
@@ -227,7 +227,7 @@ async function rules() {
     const yes = w.copy();
     yes.answer(2, 3, 0);
     const v = yes.plan(2, 4);
-    check("a yes: the first reply, who, how many notes and days, and two more to write to", v!.state === "won" && say(v).head === "Omar replied. That's your first one." && say(v).line === "Two notes, two days." && v!.picks.length === 2 && say(v).bar === "✓ 2 notes > ✓ Reply > Call", say(v));
+    check("a yes: the first reply, who, how many notes, and two more to write to", v!.state === "won" && say(v).head === "You got your first reply from Omar." && say(v).line === null && v!.picks.length === 2 && say(v).bar === "✓ 2 notes > ✓ Reply > Call", say(v));
     const lost = yes.copy();
     P.closeEntry(lost.by("a"), "lost", at(3));
     fault(1, "that deal lost later on Pipeline: the plan is still here every day", span(3, 13).every((d) => ((p) => !!p && !p.won && has(p, "b"))(lost.plan(d, 1))), span(3, 13).map((d) => say(lost.plan(d, 1)).head));
@@ -333,7 +333,7 @@ async function rules() {
     w.note("c", "quarry", 0, "Omar Haddad", { h: 2 });
     w.made("i", "made", 6);
     const p = w.plan(6, 1);
-    fault(6, "an introduction made today leads two notes nobody asked about, and both stay in view", p!.state === "waiting" && p!.sent[0].act === "write" && say(p).head === "3 notes sent. Dana introduced you." && p!.sent.length === 3 && p!.sent.slice(1).every((r) => r.act === "follow") && p!.picks.length === 1, [say(p), rowSays(p)]);
+    fault(6, "an introduction made today leads two notes nobody asked about, and both stay in view", p!.state === "waiting" && p!.sent[0].act === "write" && say(p).head === "Dana introduced you." && p!.sent.length === 3 && p!.sent.slice(1).every((r) => r.act === "follow") && p!.picks.length === 1, [say(p), rowSays(p)]);
     const ana = w.plan(6, 1, { decides: { halcyon: "Ana Reyesmade" } });
     fault(6, "an introduction made: the row is the client's, by the name on file or the company's, and says They replied", rowSays(p)[0] === "Halcyon Freight / Introduced today / write / They replied" && !p!.sent[0].named && rowSays(ana)[0] === "Ana Reyesmade / Halcyon Freight · introduced today / write / They replied" && ana!.sent[0].named && ana!.sent[0].first === "Halcyon Freight" && [p, ana].every((x) => x!.sent[0].by === "Dana" && say(x).head === say(p).head), [rowSays(p)[0], rowSays(ana)[0], ana!.sent[0]]);
     check("whoever introduced them is never the one that note is to, even when they turn out to decide", rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } }))[0] === rowSays(p)[0], rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } })));
@@ -347,7 +347,7 @@ async function rules() {
     m.askIntro("i", "halcyon", 0, { memberId: "m1" }, { conversationId: "cv1" });
     m.note("b", "alder", 0, "June Park", { h: 1 });
     const r = m.plan(5, 1);
-    fault(6, "so does an answer to read", r!.state === "waiting" && r!.sent[0].act === "read" && r!.sent[0].chat === "cv1" && say(r).head === "2 notes sent. Dana wrote back.", [say(r), rowSays(r)]);
+    fault(6, "so does an answer to read", r!.state === "waiting" && r!.sent[0].act === "read" && r!.sent[0].chat === "cv1" && say(r).head === "Dana wrote back.", [say(r), rowSays(r)]);
     const q = walk();
     for (const [k, id] of ["a", "b", "c"].entries()) q.note(id, ["quarry", "alder", "halcyon"][k], 0, ["Omar Haddad", "June Park", "Marisol Vega"][k], { h: k });
     const day = q.plan(4, 3);
@@ -425,6 +425,88 @@ async function rules() {
     fault(7, "\"Not yet\" said twice is one answer, with the first tap's Undo", P.undoAtOf(two.by("a").markUndo!) === first);
   }
 
+  console.log("\nThe second review's points");
+  {
+    const day = (s: string | null | undefined) => s?.slice(0, 10);
+    // a1-8, a6-3: what Dana was asked is no note to Omar.
+    const w = walk();
+    w.note("a", "quarry", 0);
+    w.askIntro("a", "quarry", 5);
+    w.made("a", "declined", 6);
+    check("asking for an introduction is no note to the one written to: the row keeps the note's own day", rowSays(w.plan(6, 2))[0]?.includes("sent 6 days ago") && day(P.lastSend(w.by("a"))) === day(iso(at(0))), rowSays(w.plan(6, 2)));
+    const ask = walk();
+    ask.askIntro("a", "quarry", 0);
+    P.followedUp(ask.by("a"), "note", at(3), at(3), "nudge");
+    check("a nudge is the last word to whoever was asked, and no note to the company", day(P.lastSend(ask.by("a"), true)) === day(iso(at(3))) && P.noteOut(ask.by("a")) === null && rowSays(ask.plan(4))[0]?.includes("asked yesterday"), rowSays(ask.plan(4)));
+    // a2-2: "Yes, I sent it" minutes after a reopen, or an introduction, is a note.
+    const re = walk();
+    re.note("a", "quarry", 0);
+    P.closeEntry(re.by("a"), "lost", at(4));
+    P.reopenEntry(re.by("a"), at(5));
+    re.note("a", "quarry", 5, "Omar Haddad", { h: 0.1 });
+    check("a note minutes after the deal was reopened counts", re.by("a").follow === 1 && P.lastSend(re.by("a")) === iso(at(5, 0.1)), re.by("a"));
+    const yes = walk();
+    yes.note("a", "quarry", 0);
+    yes.askIntro("a", "quarry", 4);
+    yes.made("a", "made", 5);
+    yes.note("a", "quarry", 5, "Omar Haddad", { h: 0.1 });
+    check("a note minutes after the introduction counts, and the row is no longer the introduction's", yes.by("a").follow === 1 && yes.plan(5, 1)!.sent[0].act !== "write", [yes.by("a"), rowSays(yes.plan(5, 1))]);
+    yes.note("a", "quarry", 5, "Omar Haddad", { h: 0.2 });
+    check("the same note said twice in half an hour is still one", yes.by("a").follow === 1, yes.by("a").follow);
+    // a1-6: it went quiet long before the trial.
+    const old = walk();
+    old.note("a", "quarry", -40);
+    P.detectEntry(old.by("a"), { inAt: undefined } as never, at(-5), { gmail: true });
+    const quiet = old.by("a").stage;
+    old.note("a", "quarry", 1);
+    const counted = old.plan(1, 2)!.n.notes;
+    old.tap("a", "replied", 2);
+    check("a company that went quiet before the trial and is written to again counts, and so does its answer", quiet === "quiet" && counted === 1 && old.plan(2, 1)!.ask?.kind === "talk", [quiet, counted, old.plan(2, 1)?.state]);
+    // a1-7: nothing to do before its day.
+    const said = walk();
+    said.note("a", "quarry", 0);
+    said.note("b", "alder", 0, "June Park");
+    said.tap("a", "replied", 1);
+    said.answer(1, 1, 0);
+    said.tap("b", "replied", 2);
+    said.answer(2, 1, 0);
+    P.followedUp(said.by("a"), "note", at(2, 2), at(2, 2));
+    const on = (d: number) => said.plan(d, 3)!.sent.find((r) => r.entry === "a")?.act;
+    check("a deal answered says See deal until its day, then Follow up", on(2) === "open" && on(7) === "follow", [on(2), on(7), said.by("a").due]);
+    // a1-9: one question a day.
+    const q = walk();
+    q.note("a", "quarry", 0);
+    P.noteOpened(q.log, { companyId: "northwind", to: { name: "Priya Raman" } }, at(3));
+    const first = q.plan(4)!.ask!.kind;
+    q.log.opened![0].no = iso(at(4, 1));
+    check("\"Not yet\" on a note is the day's one question", first === "sent" && q.plan(4, 2)!.state !== "ask" && q.plan(5, 2)!.ask?.kind === "reply", [first, q.plan(4, 2)?.state, q.plan(5, 2)?.ask?.kind]);
+    const m = walk();
+    m.note("a", "quarry", 0);
+    m.askIntro("b", "halcyon", 1);
+    P.markIntro(askOf(m, "b")!, "made", "asker", at(5));
+    P.introAnswered(m.by("b"), "made", at(5));
+    m.note("b", "halcyon", 5, "Ana Reyesmade", { h: 1 });
+    check("so is an introduction the member said was made", m.plan(5, 2)!.state !== "ask" && m.plan(6, 2)!.ask?.kind === "reply", [m.plan(5, 2)?.state, m.plan(6, 2)?.ask]);
+    // a1-12: one place a deal.
+    const twice = walk();
+    twice.note("a", "quarry", 0);
+    twice.tap("a", "replied", 2);
+    P.noteOpened(twice.log, { companyId: "quarry", to: { name: "Omar Haddad" }, follow: "a" }, at(2, 1));
+    const lead = twice.plan(2, 2)!;
+    check("\"Does Omar want to talk?\" has no \"Did you send the follow-up to Omar?\" beside it", lead.ask?.kind === "talk" && !lead.also, [lead.ask, lead.also]);
+    const last = (n: number) => {
+      const e = walk({ days: 8 });
+      e.note("a", "quarry", 0);
+      e.tap("a", "replied", 1);
+      e.answer(1, 1, 0);
+      if (n > 1) (e.note("b", "alder", 0, "June Park"), e.tap("b", "replied", 2), e.answer(2, 1, 0));
+      P.noteOpened(e.log, { companyId: "quarry", to: { name: "Omar Haddad" }, follow: "a" }, at(2, 2));
+      return e.plan(6, 3)!;
+    };
+    const [one, two] = [last(1), last(2)];
+    check("in the last days a deal is a conversation or a question, never both, and the only one stays a conversation", one.state === "ending" && one.talks.map((r) => r.entry).join() === "a" && !one.also && two.talks.map((r) => r.entry).join() === "b" && two.also?.entry === "a", [one.talks, one.also, two.talks, two.also]);
+  }
+
   console.log("\n8. Who wrote");
   {
     const G = await import("../lib/google/compute");
@@ -444,11 +526,11 @@ async function rules() {
     const w = walk({ gmail: true, other: ["a"] });
     P.detectEntry(w.note("a", "quarry", 0), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1), { gmail: true });
     const p = w.plan(1, 1);
-    fault(8, "someone else wrote: no name is put to it, and \"That wasn't a reply\" is there", say(p).head === "Someone at Quarry Analytics wrote back." && say(p).line === "They wrote today. Do they want to talk?" && say(w.plan(3, 1)).line === "They wrote on Tuesday. Do they want to talk?" && asks(p) === "Yes, they do|They said not now|They said no" && p!.ask!.fix === true && !/Omar/.test(JSON.stringify([p!.ask, p!.won])), [say(p), p!.ask]);
+    fault(8, "someone else wrote: no name is put to it, and \"That wasn't a reply\" is there", say(p).head === "Someone at Quarry Analytics wrote back today." && say(p).line === "Do they want to talk?" && say(w.plan(3, 1)).head === "Someone at Quarry Analytics wrote back on Tuesday." && asks(p) === "Yes, they do|They said not now|They said no" && p!.ask!.fix === true && !/Omar/.test(JSON.stringify([p!.ask, p!.won])), [say(p), p!.ask]);
     fault(8, "\"That wasn't a reply\": the note is waiting again, and the same email never comes back as one", ((c) => P.planTap(c.log, c.by("a"), { do: "notReply", seen: c.seen("a"), sig: { inAt: iso(at(1)) } }, at(1, 2)) && c.plan(1, 3)!.sent[0]?.waits === true && !P.detectEntry(c.by("a"), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1, 4), { gmail: true }))(w.copy()));
     w.answer(1, 1, 0);
     const v = w.plan(1, 2);
-    fault(8, "nor on the card after a yes", say(v).head === "Quarry Analytics replied. That's your first one." && !v!.won!.named, [say(v), v!.won]);
+    fault(8, "nor on the card after a yes", say(v).head === "You got your first reply from Quarry Analytics." && !v!.won!.named, [say(v), v!.won]);
     check("their own reply is still put down to them, with the same way out", ((c) => say(c.plan(1, 1)).head === "Does Omar want to talk?" && c.plan(1, 1)!.ask!.fix === true)(((c) => (P.detectEntry(c.note("a", "quarry", 0), { outAt: iso(at(0)), outFirstAt: iso(at(0)), inAt: iso(at(1)) }, at(1), { gmail: true }), c))(walk({ gmail: true }))));
   }
 
@@ -504,7 +586,7 @@ async function rules() {
     const v = w.plan(12);
     fault(13, "a client won leads", say(v).head === "You won Quarry Analytics." && v!.win?.name === "Quarry Analytics" && !v!.talks.some((r) => r.entry === "a"), [say(v), v!.win]);
     // The client stays open whatever the plan, so it is not among the ones that lock (lib/table.ts knownCompanies).
-    fault(13, "and the first thing to know is that the client stays open", lock(EIGHT.slice(1)) === "Your client stays open. 7 other companies will lock again." && lock(["halcyon"]) === "Your client stays open. 1 other company will lock again." && lock([]) === "Your client stays open. Opening another company will cost 3 credits.", [lock(EIGHT.slice(1)), lock(["halcyon"]), lock([])]);
+    fault(13, "and the first thing to know is that the client stays open", lock(EIGHT.slice(1)) === "Your client stays open, and 7 other companies will lock again." && lock(["halcyon"]) === "Your client stays open, and 1 other company will lock again." && lock([]) === "Your client stays open, and another company will cost 3 credits.", [lock(EIGHT.slice(1)), lock(["halcyon"]), lock([])]);
     const many = walk();
     for (const [k, id] of ["quarry", "halcyon", "alder", "tide"].entries()) (many.note(id, id, 5, `P${k} Mademate`), P.moveEntry(many.by(id), "replied", at(7, k)));
     const m4 = many.plan(12, 0, { closes: EIGHT });
@@ -539,12 +621,12 @@ async function rules() {
     const d2 = q.plan(2, 1);
     fault(15, "nobody named: the whole company replies", say(d2).head === "Did Quarry Analytics reply?" && say(d2).line === "Your note went out on Monday." && asks(d2) === "Yes, they did|Not yet|They said no", [say(d2), asks(d2)]);
     q.answer(2, 1, 1);
-    fault(15, "and is followed up with", say(q.plan(4)).head === "1 note sent. Follow up with Quarry Analytics." && rowSays(q.plan(4))[0] === "Quarry Analytics / Sent 4 days ago / follow / They replied" && !q.plan(4)!.sent[0].named, [say(q.plan(4)), rowSays(q.plan(4))]);
+    fault(15, "and is followed up with", say(q.plan(4)).head === "Follow up with Quarry Analytics." && rowSays(q.plan(4))[0] === "Quarry Analytics / Sent 4 days ago / follow / They replied" && !q.plan(4)!.sent[0].named, [say(q.plan(4)), rowSays(q.plan(4))]);
     const l = walk();
     l.note("a", "locked", 0, null);
     const l2 = l.plan(2, 1);
     l.answer(2, 1, 1);
-    fault(15, "a locked company is \"this company\"", say(l2).head === "Did this company reply?" && say(l.plan(4)).head === "1 note sent. Follow up with this company." && l.plan(4)!.sent[0].who === "This company", [say(l2), say(l.plan(4))]);
+    fault(15, "a locked company is \"this company\"", say(l2).head === "Did this company reply?" && say(l.plan(4)).head === "Follow up with this company." && l.plan(4)!.sent[0].who === "This company", [say(l2), say(l.plan(4))]);
     const c = walk();
     c.note("a", "quarry", 0, null, { role: "Head of Sales" });
     const c2 = c.plan(2, 1);
@@ -874,7 +956,7 @@ async function server() {
       ["no", (v, e) => v.state !== "won" && e.stage === "lost" && !v.sent.some((r) => r.entry === e.id) && v.n.notes === 3],
     ]);
     await each("TALK", [
-      ["talk", (v, e) => v.state === "won" && say(v as any).head === "Omar replied. That's your first one." && e.stage === "replied"],
+      ["talk", (v, e) => v.state === "won" && say(v as any).head === "You got your first reply from Omar." && e.stage === "replied"],
       ["notnow", (v, e) => v.state === "waiting" && !v.won && e.stage === "notnow" && !v.sent.some((r) => r.entry === e.id) && v.sent.length === 2],
       ["no", (v, e) => v.state === "waiting" && !v.won && e.stage === "lost" && v.sent.length === 2],
     ]);
@@ -901,9 +983,9 @@ async function server() {
     const viewed = async (k: Who, id: string) => (await PA.pipelineViewFor(TOK[k]))!.entries.find((e) => e.id === id)!;
     const own = async () => (await logOf("CAL")).entries.find((e: any) => e.id === a.entry)! as PipelineEntry;
     const steps: [string, Record<string, unknown>, string, (e: PipelineEntry) => boolean][] = [
-      ["a note", { type: "pipeline.note", text: "They ask about the start date" }, "Undone. Back to Sent.", (e) => e.stage === "sent" && e.notes.length === 1],
-      ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }, "Undone. Back to Sent.", (e) => e.stage === "sent" && e.value?.amount === 6000 && !!e.pitch],
-      ["a call booked", { type: "pipeline.move", stage: "meeting" }, "That deal has moved on since. Nothing changed.", (e) => e.stage === "meeting"],
+      ["a note", { type: "pipeline.note", text: "They ask about the start date" }, "The deal is back at Sent.", (e) => e.stage === "sent" && e.notes.length === 1],
+      ["its value and the seat pitched", { type: "pipeline.value", value: 6000, pitch: "Fractional VP Sales" }, "The deal is back at Sent.", (e) => e.stage === "sent" && e.value?.amount === 6000 && !!e.pitch],
+      ["a call booked", { type: "pipeline.move", stage: "meeting" }, "That deal has moved on since, so nothing changed.", (e) => e.stage === "meeting"],
       ["a follow-up", { type: "pipeline.followed" }, "That can't be undone anymore. Move the deal by hand.", (e) => e.stage === "replied" && e.follow > 0],
     ];
     for (const [what, more, says, stays] of steps) {
@@ -917,7 +999,7 @@ async function server() {
     await change((s) => P.moveEntry(s.pipeline[ID.CAL].entries.find((e: any) => e.id === a.entry), "sent", Date.now() - 60_000));
     await tap("CAL", "replied", { entry: a.entry, seen: "sent|" });
     const right = await act("CAL", { type: "pipeline.unsent", id: a.entry, at: (await viewed("CAL", a.entry!)).undoAt });
-    fault(7, "with nothing done since, the same Undo works", right.ok && right.message === "Undone. Back to Sent.", right.message);
+    fault(7, "with nothing done since, the same Undo works", right.ok && right.message === "The deal is back at Sent.", right.message);
     check("what Undo keeps is never in the member's view, only when the tap was", !/markUndo|"post"|"prev"/.test(JSON.stringify(await PA.pipelineViewFor(TOK.CAL))));
   }
 
@@ -1187,7 +1269,7 @@ async function server() {
     await act("LONG", { type: "pipeline.sent", companyId: pub("c_lptidewater"), from: "network", to: { name: "Eli Novak" }, channel: "email", mark: true });
     const put = (await logOf("LONG")).entries.find((e: any) => e.companyId === "c_lptidewater");
     const undone = await act("LONG", { type: "pipeline.unsent", id: put?.id });
-    check("Mark as sent's own Undo is the one it was", undone.ok && undone.message === "Undone. It's out of your pipeline." && !(await logOf("LONG")).entries.some((e: any) => e.companyId === "c_lptidewater"), [put, undone.message]);
+    check("Mark as sent's own Undo is the one it was", undone.ok && undone.message === "The deal is out of your pipeline." && !(await logOf("LONG")).entries.some((e: any) => e.companyId === "c_lptidewater"), [put, undone.message]);
     const before = JSON.stringify((await T.loadState()).pipeline);
     const two = [await act("LONG", { type: "pipeline.plan", id: "frl1", do: "no", seen: "sent|" }), await act("LONG", { type: "pipeline.opened", companyId: pub("c_lpnorthwind"), to: { name: "Priya Raman" } })];
     check("its two actions are refused as any unknown one is, and nothing is saved", two.every((r) => !r.ok && r.message === "That isn't something Merlin can do yet. Reload the page and try again.") && JSON.stringify((await T.loadState()).pipeline) === before, two);
@@ -1295,6 +1377,12 @@ function words() {
     const seen = steps();
     P.detectEntry(g.by("a"), { metDay: iso(at(2)).slice(0, 10) } as never, at(3), { gmail: true });
     const met = steps();
+    // Disconnected, what Google saw has no mark left: it is still no step of theirs.
+    P.forgetGoogle(g.log, { gmail: true, calendar: true, google: true, names: new Set(), emails: new Set() } as never);
+    const after = steps();
+    P.followedUp(g.by("a"), "gmail", at(4), at(4));
+    P.forgetGoogle(g.log, { gmail: true, calendar: true, google: true, names: new Set(), emails: new Set() } as never);
+    check("after Disconnect and delete everything, what Google saw is still not recorded", after === "sent" && steps() === "sent", [after, steps(), g.by("a").log]);
     check("a step is the member's own tap: what only Gmail or the calendar saw is never recorded", none === "" && seen === "sent" && met === "sent" && g.by("a").stage === "meeting", [none, seen, met, g.by("a")]);
   }
   check("the steps recorded are fixed labels, in order, by the plan's own rule", ((w) => {
@@ -1302,7 +1390,7 @@ function words() {
     const got = [steps()];
     w.note("a", "quarry", 0);
     got.push(steps());
-    P.followedUp(w.by("a"), "note", at(3), at(3));
+    P.followedUp(w.by("a"), "note", at(3), at(3), "you");
     w.tap("a", "replied", 4);
     got.push(steps());
     w.answer(4, 1, 0);

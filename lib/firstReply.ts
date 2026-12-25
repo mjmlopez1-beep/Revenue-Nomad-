@@ -17,7 +17,7 @@
  */
 import type { DayCo, DayFollow, DayWay } from "./dayTypes";
 import { agoWords, factOf, firstName, leadSignal, waitsOnMember, type AskAnswer } from "./company/record";
-import { SNOOZE_FOLLOW_UP_DAYS, lastSend, noteSeen, planSeen, shortDay, type OpenedNote, type PipelineEntry, type PipelineRec, type PipelineView, type PlanDo } from "./pipeline";
+import { lastSend, noteSeen, planSeen, shortDay, type OpenedNote, type PipelineEntry, type PipelineRec, type PipelineView, type PlanDo } from "./pipeline";
 import type { Move } from "./moves";
 import type { CompanyRec } from "./tableTypes";
 import { sigAgeDays, type RadarRow } from "./radar/types";
@@ -252,7 +252,7 @@ export interface PlanIn {
   /** paid: they chose a plan during the trial. The plan goes on to the trial's own end, and never asks them to pay. */
   trial: { from: string; ends: string; paid?: boolean };
   pipe: Pick<PipelineView, "entries" | "intros" | "sees">;
-  raw: ReadonlyMap<string, Pick<PipelineEntry, "lastOut" | "channel" | "conversationId" | "log">>;
+  raw: ReadonlyMap<string, Pick<PipelineEntry, "lastOut" | "channel" | "conversationId" | "log" | "dates">>;
   answers: ReadonlyMap<string, AskAnswer>;
   /** Questions and rows put away (PipelineLog.off): key -> when. */
   off: Readonly<Record<string, string>>;
@@ -323,7 +323,7 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
   // An intro asked for at Target went out when it was asked, not when the deal last moved.
   const lastOut = (e: PipelineRec) => (e.stage === "reach" ? e.intro?.askedAt : null) ?? x.raw.get(e.id)?.lastOut ?? e.dates.sent ?? e.createdAt;
   /** The day said of it: a deal reopened or moved by hand sent nothing that day. */
-  const sentOn = (e: PipelineRec) => ((v) => (v && e.stage !== "reach" ? lastSend(v) : lastOut(e)))(x.raw.get(e.id));
+  const sentOn = (e: PipelineRec) => ((v) => (v && e.stage !== "reach" ? lastSend(v, e.intro?.status === "asked") : lastOut(e)))(x.raw.get(e.id));
   const seen = (e: PipelineRec) => planSeen(e, e.intro);
   /** Who the note went to: a name, else the role in full. */
   const to = (e: PipelineRec) => e.to.name ?? (e.to.role ? `the ${e.to.role}` : null);
@@ -339,7 +339,9 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     if (e.stage === "replied") {
       const day = e.dates.replied ?? e.updatedAt;
       const back = waitsOnMember(e, x.raw.get(e.id)?.lastOut ?? null);
-      return row(0, back ? "reply" : "follow", `replied ${agoWords(ago(day))}`, day);
+      // Answered: nothing to do before the day it comes up again.
+      const due = !!e.due && e.due <= x.today && !e.lateOff;
+      return row(back || due ? 0 : 5, back ? "reply" : due ? "follow" : "open", `replied ${agoWords(ago(day))}`, day);
     }
     if (moved(e)) {
       const day = e.dates[e.stage] ?? e.updatedAt;
@@ -372,9 +374,9 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     const f = called(who, co);
     return {
       kind: "talk", entry: e.id, co, first: f,
-      head: e.other ? `Someone at ${co.name ?? "this company"} wrote back.` : `Does ${f} want to talk?`,
+      head: e.other ? `Someone at ${co.name ?? "this company"} wrote back ${onDay(local(e.dates.replied!), x.today)}.` : `Does ${f} want to talk?`,
       // The day says which message is meant where nobody is named. A reply the member told Merlin about has only the day of their tap.
-      line: e.other ? `They wrote ${onDay(local(e.dates.replied!), x.today)}. Do they want to talk?` : `${cap(f)}${who && co.name ? ` at ${co.name}` : ""} replied.`,
+      line: e.other ? "Do they want to talk?" : `${cap(f)}${who && co.name ? ` at ${co.name}` : ""} replied.`,
       yes: isName(who) ? `Yes, ${f} does` : "Yes, they do", later: isName(who) ? `${f} said not now` : "They said not now", no: isName(who) ? `${f} said no` : "They said no",
       seen: seen(e), key: talkKey(e), ...(e.fix.includes("notReply") ? { fix: true as const } : {}), ...(e.other ? { other: true as const } : {}),
     };
@@ -396,7 +398,7 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
   const introduced = (o: PlanOpened) => es.find((e) => e.company === o.co.id && !!e.intro?.yes && !o.intro && o.at > (made(e)?.madeAt ?? "~"));
   const waitsFor = (o: PlanOpened): boolean => {
     if (o.no) return false;
-    if (o.follow) return ((e) => !!e && (e.stage === "sent" || e.stage === "replied" || e.stage === "reach") && lastOut(e) < o.at)(es.find((e) => e.id === o.follow));
+    if (o.follow) return ((e) => !!e && (e.stage === "sent" || e.stage === "replied" || e.stage === "reach") && sentOn(e) < o.at)(es.find((e) => e.id === o.follow));
     // After an introduction the deal is at Sent already, and this is the member's first note to who decides.
     return !!introduced(o) || es.filter((e) => e.company === o.co.id).every((e) => e.stage === "reach" && e.intro?.status !== "asked");
   };
@@ -427,40 +429,44 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
   const lead = r.got.filter((e) => e.stage === "replied").sort((a, b) => b.dates.replied!.localeCompare(a.dates.replied!) || a.id.localeCompare(b.id))[0] ?? null;
   const booked = r.got.some((e) => e.stage !== "replied");
   const going = es.filter((e) => r.mine(e) && (e.stage === "sent" || e.stage === "reach" || e.stage === "replied"));
+  // One card a deal: the note asked about on a card of its own waits while the main card is about that deal.
+  const also = asked && asked.entry !== null && asked.entry === lead?.id ? null : asked;
   /** Everyone else's row. A follow-up asked about on a card of its own has no row waiting beside it. */
-  const rowsBut = (id: string | null) => inOrder(going.filter((e) => e.id !== id && (e.stage !== "replied" || !!r.answer(e))).flatMap((e) => rowOf(e) ?? []).filter((v) => !v.waits || v.entry !== asked?.entry));
+  const rowsBut = (id: string | null) => inOrder(going.filter((e) => e.id !== id && (e.stage !== "replied" || !!r.answer(e))).flatMap((e) => rowOf(e) ?? []).filter((v) => v.entry !== asked?.entry));
 
   const endDay = local(x.trial.ends);
   const left = num(endDay) - num(x.today);
   const leftFull = Math.max(1, Math.ceil((Date.parse(x.trial.ends) - x.nowMs) / DAY));
   if (!x.trial.paid && Math.min(left, leftFull) <= LAST_DAYS && !(lead && !booked && ago(lead.dates.replied!) <= FRESH_WON_DAYS)) {
     // Every conversation they have going: the answers, and the introductions and answers waiting for them.
-    const talks = inOrder(es.filter((e) => (e.updatedAt >= x.trial.from || r.mine(e)) && e.stage !== "won").flatMap((e) => rowOf(e) ?? []).filter((v) => v.act && (v.act !== "follow" || !v.waits)));
+    const going = inOrder(es.filter((e) => (e.updatedAt >= x.trial.from || r.mine(e)) && e.stage !== "won").flatMap((e) => rowOf(e) ?? []).filter((v) => v.act && (v.act !== "follow" || !v.waits)));
+    // The one asked about has its card under this one. The only one there is keeps its place here, and the question waits.
+    const rest = going.filter((v) => !asked?.entry || v.entry !== asked.entry);
+    const talks = rest.length ? rest : going;
     const here = talks.slice(0, TALK_ROWS).flatMap((v) => (x.closes?.includes(v.co.id) && v.co.name) || []);
     const win = es.filter((e) => e.stage === "won" && !!r.after(e, "won")).sort((a, b) => b.dates.won!.localeCompare(a.dates.won!))[0] ?? null;
     // Whoever still waits keeps their row under the card, with "They replied".
-    if (talks.length || win) return { ...base, state: "ending", ...shown(1), talks, closes: { ...base.closes, here }, sent: rowsBut(null).filter((v) => v.waits && v.act !== "write"), win: win ? coOf(win) : null, also: asked, ends: left <= 0 ? "today" : left === 1 ? "tomorrow" : WEEK[new Date(`${endDay}T00:00:00Z`).getUTCDay()] };
+    if (talks.length || win) return { ...base, state: "ending", ...shown(1), talks, closes: { ...base.closes, here }, sent: rowsBut(null).filter((v) => v.waits && v.act !== "write"), win: win ? coOf(win) : null, also: talks.some((v) => v.entry === asked?.entry) ? null : asked, ends: left <= 0 ? "today" : left === 1 ? "tomorrow" : WEEK[new Date(`${endDay}T00:00:00Z`).getUTCDay()] };
   }
   // A call is booked: the plan did its work, and Home is their loop again.
   if (booked) return null;
   if (lead && x.off[talkKey(lead)]) {
     if (ago(lead.dates.replied!) > WON_DAYS) return null;
     const who = wrote(lead);
-    const from = es.filter(r.mine).map((e) => r.out(e)!).sort()[0]!;
     return {
-      ...base, state: "won", ...shown(2), sent: rowsBut(lead.id), also: asked,
-      won: { entry: lead.id, co: coOf(lead), first: called(who, coOf(lead)), named: isName(who), days: Math.max(1, ago(from) - ago(lead.dates.replied!)), only: first && !es.some((e) => e.id !== lead.id && answered(e)), waits: waitsOnMember(lead, x.raw.get(lead.id)?.lastOut ?? null), seen: seen(lead) },
+      ...base, state: "won", ...shown(2), sent: rowsBut(lead.id), also,
+      won: { entry: lead.id, co: coOf(lead), first: called(who, coOf(lead)), named: isName(who), only: first && !es.some((e) => e.id !== lead.id && answered(e)), waits: waitsOnMember(lead, x.raw.get(lead.id)?.lastOut ?? null), seen: seen(lead) },
     };
   }
   const rows = rowsBut(null);
   // An introduction, or an answer to read, comes before any question.
   if (rows.some((v) => v.act === "write" || v.act === "read")) return { ...base, state: "waiting", ...shown(1), sent: [...rows.filter((v) => v.act === "write" || v.act === "read"), ...rows.filter((v) => v.act !== "write" && v.act !== "read")], also: asked };
-  if (lead) return { ...base, state: "ask", ...shown(1), ask: talkAsk(lead), sent: rowsBut(lead.id), also: asked };
+  if (lead) return { ...base, state: "ask", ...shown(1), ask: talkAsk(lead), sent: rowsBut(lead.id), also };
   if (asked) return { ...base, state: "ask", ...shown(1), ask: asked, sent: rowsBut(asked.entry) };
   // Where Merlin can't see an answer itself, it asks: the oldest note first, one question a day, and again only after a newer note.
   const sees = (e: PipelineRec) => (e.intro?.status === "asked" ? !!e.intro.conversation : !!x.raw.get(e.id)?.conversationId || e.channel === "merlin" || (x.pipe.sees.gmail && e.channel === "email"));
   const on = (iso: string | undefined) => !!iso && local(iso) === x.today;
-  const askedToday = Object.entries(x.off).some(([k, at]) => k.startsWith("reply:") && on(at)) || es.some((e) => r.mine(e) && (on(e.dates.lost) || on(e.dates.notnow))) || x.pipe.intros.some((i) => i.side === "asked" && on(i.declinedAt));
+  const askedToday = Object.entries(x.off).some(([k, at]) => k.startsWith("reply:") && on(at)) || es.some((e) => r.mine(e) && (on(e.dates.lost) || on(e.dates.notnow))) || x.pipe.intros.some((i) => i.side === "asked" && (on(i.declinedAt) || (!i.byThem && on(i.madeAt)))) || (x.opened ?? []).some((o) => on(o.no));
   const unsure = askedToday ? undefined : going.filter((e) => rowOf(e)?.waits && !sees(e) && ago(lastOut(e)) >= ASK_AFTER_DAYS && !x.off[askKey(e.id, lastOut(e))]).sort((a, b) => lastOut(a).localeCompare(lastOut(b)) || a.id.localeCompare(b.id))[0];
   if (unsure) return { ...base, state: "ask", ...shown(1), ask: unsure.intro?.status === "asked" ? introAsk(unsure) : replyAsk(unsure), sent: rowsBut(unsure.id) };
   if (!rows.some((v) => v.act) && n.notes < PLAN_NOTES && picks.length) return { ...base, state: "start", ...shown(PLAN_NOTES - n.notes), sent: rows };
@@ -493,12 +499,12 @@ export const PLAN_HEAD = "Get your first client reply.";
 export const PLAN_HEAD_NEXT = "Get your next client reply.";
 export const readyLine = (n: number) => `${numWord(n)} ${n === 1 ? "note is" : "notes are"} ready to send.`;
 /** Where Merlin has no email for everyone on the card yet. */
-export const DRAFT_LINE = "Merlin drafts each note. You send it.";
+export const DRAFT_LINE = "Merlin drafts each note, and you send it.";
 /** The line over the first picks: what is ready, and what every row would say again. */
 function startLine(p: Pick<ReplyPlan, "picks" | "ready" | "same">): string {
   const n = numWord(p.picks.length);
   if (p.same === KNOWS) return p.ready ? `${n} notes are ready, and ${KNOWS}.` : "Merlin drafts each note, and knows who to write to.";
-  if (p.same) return p.ready ? `${n} notes are ready, each with a warm path in.` : "Merlin drafts each note. You have warm paths in.";
+  if (p.same) return p.ready ? `${n} notes are ready, each with a warm path in.` : "Merlin drafts each note, and you have warm paths in.";
   return p.ready ? readyLine(p.picks.length) : DRAFT_LINE;
 }
 export const NO_MORE_LINE = "No more companies fit today.";
@@ -512,7 +518,7 @@ const WON_FITS = 36;
 export function closesLine(p: Pick<ReplyPlan, "closes" | "talks" | "win">): string {
   const { n, here } = p.closes;
   // A client won stays open whatever the plan (lib/table.ts knownCompanies), and that is the first thing to know after a win.
-  if (p.win) return `Your client stays open. ${n ? `${n} other ${n === 1 ? "company" : "companies"} will lock again` : `Opening another company will cost ${COMPANY_SAY}`}.`;
+  if (p.win) return n ? `Your client stays open, and ${n} other ${n === 1 ? "company" : "companies"} will lock again.` : `Your client stays open, and another company will cost ${COMPANY_SAY}.`;
   if (n < 2) return n ? "The company you opened will lock again." : `After the trial, a company costs ${COMPANY_SAY} to open.`;
   const all = here.length === Math.min(p.talks.length, TALK_ROWS);
   const of = (k: number) => lower(numWord(k));
@@ -527,19 +533,20 @@ export function planHead(p: ReplyPlan): { head: string; line: string | null } {
       if (none) return { head: `${notes(p.n.notes)} sent.`, line: none };
       const line = p.same === KNOWS ? `${KNOWS}.` : p.same ? "You have a warm path in at each." : null;
       if (p.n.notes >= PLAN_NOTES) return { head: p.picks.length === 1 ? "Here is one more company." : `Here are ${lower(numWord(p.picks.length))} more companies.`, line };
-      return { head: `${notes(p.n.notes)} sent. ${numWord(p.picks.length)} more to go.`, line };
+      return { head: `${notes(p.n.notes)} sent, ${p.picks.length} to go.`, line };
     }
     case "waiting": {
       const k = p.sent.filter((v) => v.act === "follow").length;
       const now = p.sent[0];
-      const next = now?.act === "write" ? `${cap(now.by!)} introduced you.` : now?.act === "read" ? `${cap(now.first)} wrote back.` : k === 1 ? `Follow up with ${p.sent.find((v) => v.act === "follow")!.first}.` : k ? `Follow up with ${lower(numWord(k))} people.` : "Replies can take a few days.";
-      return { head: `${notes(p.n.notes)} sent. ${next}`, line: null };
+      const next = now?.act === "write" ? `${cap(now.by!)} introduced you.` : now?.act === "read" ? `${cap(now.first)} wrote back.` : k === 1 ? `Follow up with ${p.sent.find((v) => v.act === "follow")!.first}.` : k ? `Follow up with ${lower(numWord(k))} people.` : `${notes(p.n.notes)} sent.`;
+      // How many went out is on the first bar under it.
+      return { head: next, line: null };
     }
     case "ask":
       return { head: p.ask!.head, line: p.ask!.line };
     case "won": {
       const w = p.won!;
-      return w.only ? { head: `${cap(w.first)} replied. That's your first one.`, line: p.n.notes > 1 ? `${numWord(p.n.notes)} notes, ${lower(numWord(w.days))} ${w.days === 1 ? "day" : "days"}.` : null } : { head: `${cap(w.first)} wants to talk.`, line: null };
+      return w.only ? { head: `You got your first reply from ${w.first}.`, line: null } : { head: `${cap(w.first)} wants to talk.`, line: null };
     }
     case "ending":
       return { head: p.win ? `You won ${p.win.name && p.win.name.length <= WON_FITS ? p.win.name : "a client"}.` : `You have ${lower(numWord(p.talks.length))} ${p.talks.length === 1 ? "conversation" : "conversations"} going.`, line: closesLine(p) };
@@ -565,44 +572,47 @@ export const planTiles = (n: ReplyPlan["n"]): { n: number; label: string }[] =>
 /** On a follow-up to someone Merlin has no email for: where it goes. `back`: they wrote last. */
 export const pasteLine = (first: string, back: boolean): string => (back ? `Paste the note where ${first} wrote to you.` : `Paste the note where you wrote to ${first}.`);
 /** What an answer did, on the message with its Undo: who said it, or which company moved. */
-export function planSaid(d: PlanDo, first: string, co: string | null): string {
+export function planSaid(d: PlanDo, first: string, co: string | null, /** The day Merlin comes back to it, as the server has it. */ due?: string | null): string {
   const deal = co ?? "This company";
   switch (d) {
     case "replied":
-      return `Saved. ${cap(first)} replied.`;
+      return `Saved that ${first} replied.`;
     case "wait":
       return `Tap "They replied" when ${first} does.`;
     case "talk":
-      return `Saved. ${cap(first)} wants to talk.`;
+      return `Saved that ${first} wants to talk.`;
     case "notnow":
-      return `Saved. ${cap(first)} said not now.`;
+      return `Saved that ${first} said not now.`;
     case "no":
       return `${deal} moved to Lost.`;
     case "made":
-      return `Saved. ${cap(first)} introduced you.`;
+      return `Saved that ${first} introduced you.`;
     case "declined":
-      return `Saved. ${cap(first)} said no.`;
+      return `Saved that ${first} said no.`;
     case "booked":
       return `${deal} moved to Meeting.`;
     case "notReply":
       return `${deal} is back at Sent.`;
     case "later":
-      return `Merlin reminds you about ${first} in ${SNOOZE_FOLLOW_UP_DAYS} days.`;
+      return `Merlin reminds you about ${first}${due ? ` on ${shortDay(due)}` : " later"}.`;
   }
 }
 
 /* ---------- the steps recorded ---------- */
 
-/** Merlin read this in the member's Gmail or calendar: it moves their deal, and is never recorded as a step of theirs. */
-const byGoogle = (e: Pick<PipelineRec, "via">, k: keyof PipelineRec["via"]) => e.via[k] === "gmail" || e.via[k] === "calendar";
+/**
+ * The move carries the member's own mark. What Merlin read in their Gmail or calendar moves their deal and is never recorded as a
+ * step of theirs, and neither is a move with no mark: Google was disconnected since, and what it had seen went with it.
+ */
+const own = (e: Pick<PipelineRec, "via">, k: keyof PipelineRec["via"]) => !!e.via[k] && e.via[k] !== "gmail" && e.via[k] !== "calendar";
 /** What the member's own taps say they have reached, by the plan's own rule, wherever in Merlin they tapped. A reply counts once they said it wants to talk, or moved it on. */
 export function reachedSteps(pipe: PlanIn["pipe"] | Pick<PipelineView, "entries" | "intros">, from: string, off: PlanIn["off"] = {}): PlanStep[] {
   const r = reading(pipe.entries, pipe.intros, from);
-  const did = (e: PipelineRec, k: Moved) => !!r.after(e, k) && !byGoogle(e, k);
+  const did = (e: PipelineRec, k: Moved) => !!r.after(e, k) && own(e, k);
   const mine = pipe.entries.filter(r.mine);
   return [
-    ...(mine.some((e) => !byGoogle(e, "sent")) || pipe.intros.some((i) => i.side === "asked" && i.askedAt >= from) ? (["sent"] as const) : []),
-    ...(mine.some((e) => e.log.some((l) => l.text === "Followed up")) ? (["follow"] as const) : []),
+    ...(mine.some((e) => own(e, "sent")) || pipe.intros.some((i) => i.side === "asked" && i.askedAt >= from) ? (["sent"] as const) : []),
+    ...(mine.some((e) => e.log.some((l) => !!l.by && l.at >= from)) ? (["follow"] as const) : []),
     ...(mine.some((e) => (!!e.dates.replied && !!off[talkKey(e)]) || did(e, "meeting") || did(e, "proposal") || did(e, "won")) ? (["reply"] as const) : []),
     ...(mine.some((e) => did(e, "meeting")) ? (["call"] as const) : []),
   ];

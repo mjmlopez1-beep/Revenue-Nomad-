@@ -866,7 +866,7 @@ async function main() {
   check("Mark as sent with no deal: one made at Sent, the touch logged, said \"Moved to Sent.\"", outr?.stage === "sent" && !!outr.dates.sent && r.message === "Moved to Sent.", [outr?.stage, r.message]);
   check("the Undo it keeps is never in the member's view", !JSON.stringify(r.pipeline).includes("markUndo"));
   r = await PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never);
-  check("Undo: the deal the tap made is gone again", !(await at(ANA, "c_outr")) && /Undone/.test(r.message), r.message);
+  check("Undo: the deal the tap made is gone again", !(await at(ANA, "c_outr")) && /out of your pipeline/.test(r.message), r.message);
   check("Undo twice is refused, nothing else changes", !!(await refused(PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never))));
   await PA.performPipeline(ANA, { type: "pipeline.add", companyIds: [pub("c_outr")] } as never);
   outr = await at(ANA, "c_outr");
@@ -876,7 +876,7 @@ async function main() {
   check("Mark as sent moves it to Sent, the same deal", moved?.id === outr!.id && moved?.stage === "sent" && r.message === "Moved to Sent.", [moved?.stage, r.message]);
   r = await PA.performPipeline(ANA, { type: "pipeline.unsent", id: outr!.id } as never);
   const back = await at(ANA, "c_outr");
-  check("Undo puts it back at Target, as it was", back?.id === outr!.id && back?.stage === "reach" && !back.dates.sent && /Back to Target/.test(r.message), [back?.stage, r.message]);
+  check("Undo puts it back at Target, as it was", back?.id === outr!.id && back?.stage === "reach" && !back.dates.sent && /back at Target/.test(r.message), [back?.stage, r.message]);
   check("an Undo past its few minutes is refused", await (async () => {
     await PA.performPipeline(ANA, { type: "pipeline.sent", companyId: pub("c_outr"), from: "record", mark: true } as never);
     await T.tableInternals.mutate((s) => {

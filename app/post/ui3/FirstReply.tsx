@@ -161,7 +161,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const notYet = (a: PlanAsk) =>
     once(async () => {
       const r = await opened(a.co.id, { no: true, seen: a.seen });
-      toast(r.ok ? `Saved. The ${a.note?.follow ? "follow-up" : "note"} to ${a.first} is still here.` : r.message, !r.ok, r.ok ? { keep: true, action: { label: "Undo", onClick: () => void opened(a.co.id, { no: false }).then(again) } } : undefined);
+      toast(r.ok ? `The ${a.note?.follow ? "follow-up" : "note"} to ${a.first} is still here.` : r.message, !r.ok, r.ok ? { keep: true, action: { label: "Undo", onClick: () => void opened(a.co.id, { no: false }).then(again) } } : undefined);
       if (!r.ok) await loadPipeline(true);
       await next(r.ok);
     });
@@ -397,7 +397,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
           <BrandLogo brand="gmail" size={28} named />
           <span className="rp-t">
             <b>Let Merlin spot replies</b>
-            <small>Reads who wrote and when. Never the words.</small>
+            <small>Reads who wrote and when, never the words.</small>
           </span>
           <button type="button" className="m-btn m-btn-secondary" onClick={() => openSettings(c.openPage, "conn", "google")}>
             Connect Gmail

@@ -56,6 +56,7 @@
  * (the server and the app both load it). Ids are made by the caller.
  */
 import { localDay } from "./localDay";
+import { firstReplyOn } from "./firstReplyWords";
 
 /* ---------- stages and channels ---------- */
 
@@ -152,6 +153,8 @@ export interface PipelineTo {
 export interface PipelineNote {
   at: string;
   text: string;
+  /** A follow-up the member said went out themselves: to the company, or to whoever they asked for an introduction ("nudge"). */
+  by?: "you" | "nudge";
 }
 
 /** A Won deal's terms, as the member gave them (optional, for Add it as your seat). `rate` is dollars an hour or a month. */
@@ -416,8 +419,8 @@ export function cleanTo(raw: unknown): PipelineTo {
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
-function logLine(e: PipelineEntry, text: string, nowMs: number) {
-  e.log.push({ at: iso(nowMs), text });
+function logLine(e: PipelineEntry, text: string, nowMs: number, by?: PipelineNote["by"]) {
+  e.log.push({ at: iso(nowMs), text, ...(by ? { by } : {}) });
   if (e.log.length > PIPELINE_LIMITS.log) e.log.splice(0, e.log.length - PIPELINE_LIMITS.log);
   e.updatedAt = iso(nowMs);
 }
@@ -469,13 +472,14 @@ export function openEntry(
       logLine(had, `Sent ${CHANNEL_HOW[o.channel]}`, o.nowMs);
       return { entry: had, created: false };
     }
-    if (atMs - Date.parse(had.lastOut) < SAME_SEND_MS) return { entry: had, created: false };
+    if (sameNote(had, atMs)) return { entry: had, created: false };
     if (had.stage === "quiet") {
       moveTo(had, "sent", o.via, atMs, o.nowMs);
+      if (firstReplyOn()) had.dates.sent = at;
       had.lastOut = at;
       return { entry: had, created: false };
     }
-    followedUp(had, o.via, atMs, o.nowMs);
+    followedUp(had, o.via, atMs, o.nowMs, o.via === "note" ? "you" : undefined);
     return { entry: had, created: false };
   }
   const entry: PipelineEntry = {
@@ -677,12 +681,12 @@ function moveTo(e: PipelineEntry, stage: Stage, via: Via, atMs: number, nowMs: n
 }
 
 /** A follow-up went out: counted, logged, and the next one is due 3 business days on. */
-export function followedUp(e: PipelineEntry, via: Via, atMs: number, nowMs: number) {
+export function followedUp(e: PipelineEntry, via: Via, atMs: number, nowMs: number, by?: PipelineNote["by"]) {
   e.follow++;
   e.lastOut = iso(atMs);
   // At Target the only thing to follow up is an intro ask: the next nudge is as far on as any other.
   e.due = e.stage === "reach" ? addBusinessDays(atMs, FOLLOW_UP_BUSINESS_DAYS) : nextDue(e.stage, atMs);
-  logLine(e, `Followed up${via === "gmail" ? " (your Gmail)" : ""}`, nowMs);
+  logLine(e, `Followed up${via === "gmail" ? " (your Gmail)" : ""}`, nowMs, firstReplyOn() ? by : undefined);
 }
 
 /** Snooze the follow-up: `days` calendar days on from the later of today and its due day. */
@@ -801,18 +805,35 @@ export function correctEntry(e: PipelineEntry, sig: CompanySignals | undefined, 
 }
 const maxIso = (a: string | undefined, b: string) => (!a || b > a ? b : a);
 
-/** A line of the log that only starts a deal's silence again: reopened, moved back to Sent by hand, or a win that was none. */
-const NO_SEND = /^(Back to (?!Sent \()|You moved it to |You said that wasn't a win$)/;
-/** A line of the log that is a note, a follow-up or an intro ask going out. */
-const A_SEND = /^(Sent |Followed up|Asked for an intro$|Back to Sent \()/;
-/**
- * When the last note really went out. `lastOut` is when a deal's silence began, which is also the moment it was reopened or moved
- * by hand; then the day is the last send before that. A deal the member only ever moved to Sent went out that day, as they say.
- */
-export function lastSend(e: Pick<PipelineEntry, "lastOut" | "log">): string {
-  const at = e.log.findIndex((l) => l.at === e.lastOut && NO_SEND.test(l.text));
-  return (at < 0 ? undefined : e.log.slice(0, at).reverse().find((l) => A_SEND.test(l.text))?.at) ?? e.lastOut;
+/** What came of asking someone for an introduction: these moments are no note to the company. */
+const INTRO_LINES = ["Asked for an intro", "The intro was made", "The intro didn't happen"];
+/** When the member wrote, oldest first: to the company, or (`asker`) to whoever they asked for an introduction there, nudges included. */
+function sends(log: PipelineEntry["log"], asker: boolean): string[] {
+  const moments = new Set(log.filter((l) => INTRO_LINES.includes(l.text)).map((l) => l.at));
+  const out: string[] = [];
+  let open = false;
+  for (const l of log) {
+    const nudge = l.by ? l.by === "nudge" : open && l.text === "Followed up";
+    if (INTRO_LINES.includes(l.text)) {
+      open = l.text === INTRO_LINES[0];
+      if (open && asker) out.push(l.at);
+    } else if (nudge ? asker : !asker && !moments.has(l.at) && /^(Sent |Followed up|Back to Sent \()/.test(l.text)) out.push(l.at);
+  }
+  return out;
 }
+/**
+ * When the last note to the company really went out, or null: nothing has yet. `lastOut` is when a deal's silence began, which is
+ * also the moment it was reopened, moved by hand, or somebody was asked for an introduction there. A deal the member only ever
+ * moved to Sent went out that day, as they say. `asker`: the last word to whoever was asked for the introduction instead.
+ */
+export function noteOut(e: Pick<PipelineEntry, "lastOut" | "log"> & { dates?: PipelineEntry["dates"] }, asker = false): string | null {
+  // A send Gmail saw has a time of its own, on no line of the log.
+  if (!asker && !e.log.some((l) => l.at === e.lastOut)) return e.lastOut;
+  return sends(e.log, asker).at(-1) ?? (e.log.some((l) => l.text === INTRO_LINES[0]) ? null : (e.dates?.sent ?? null));
+}
+export const lastSend = (e: Parameters<typeof noteOut>[0], asker = false): string => noteOut(e, asker) ?? e.dates?.sent ?? e.lastOut;
+/** The same note said twice within half an hour is one. Measured from the last note itself, never from a deal reopened or an introduction since. */
+export const sameNote = (e: PipelineEntry, atMs: number, asker = false): boolean => atMs - Date.parse((firstReplyOn() ? noteOut(e, asker) : e.lastOut) ?? "") < SAME_SEND_MS;
 
 /**
  * One answer on Home's "Your first reply" (lib/firstReply.ts):
@@ -1286,6 +1307,7 @@ export function detectEntry(e: PipelineEntry, sig: CompanySignals | undefined, n
       e.seen.out = sig.outAt;
       if (e.stage === "quiet") {
         moveTo(e, "sent", "gmail", Date.parse(sig.outAt), nowMs);
+        if (firstReplyOn()) e.dates.sent = sig.outAt;
         e.lastOut = sig.outAt;
       } else followedUp(e, "gmail", Date.parse(sig.outAt), nowMs);
       changed = true;

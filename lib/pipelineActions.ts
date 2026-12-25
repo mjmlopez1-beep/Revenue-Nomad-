@@ -712,9 +712,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const e = entry(a.id);
         // `at`: the tap this button was under. A newer one, on another screen, is never taken back by it.
         const was = typeof a.at === "string" && e.markUndo && P.undoAtOf(e.markUndo) !== a.at ? null : P.undoMark(log, e, nowMs);
-        if (was === "moved") throw new ActionError("That deal has moved on since. Nothing changed.");
+        if (was === "moved") throw new ActionError("That deal has moved on since, so nothing changed.");
         if (!was) throw new ActionError("That can't be undone anymore. Move the deal by hand.");
-        return was === "gone" ? "Undone. It's out of your pipeline." : `Undone. Back to ${P.STAGE_WORDS[was.stage]}.`;
+        return was === "gone" ? "The deal is out of your pipeline." : `The deal is back at ${P.STAGE_WORDS[was.stage]}.`;
       }
       case "pipeline.plan": {
         // Home's "Your first reply": the answer to its question, on the deal as the card had it. A deal that has moved on since keeps its place.
@@ -750,9 +750,10 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         asDrawn(e.companyId, a.seen);
         if (!P.isOpen(e.stage)) throw new ActionError("That deal isn't open anymore.");
         // Said twice in half an hour is one follow-up. An answer to a reply that came since is not the same word again.
-        if (nowMs - Date.parse(e.lastOut) < 30 * 60_000 && !(firstReplyOn() && (e.dates.replied ?? "") > e.lastOut)) return "Logged.";
+        const nudge = !!P.openAsk(log, e);
+        if (P.sameNote(e, nowMs, nudge) && !(firstReplyOn() && (e.dates.replied ?? "") > P.lastSend(e, nudge))) return "Logged.";
         const was = P.beforeTap(e);
-        P.followedUp(e, "note", nowMs, nowMs);
+        P.followedUp(e, "note", nowMs, nowMs, nudge ? "nudge" : "you");
         const opened = P.dropOpened(log, e.companyId);
         // The member's own tap: taken back for a few minutes, as "Mark as sent" is.
         P.keepUndo(e, was, nowMs, opened ? { opened } : {});

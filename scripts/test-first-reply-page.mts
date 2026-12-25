@@ -260,14 +260,14 @@ const WANT: [Who, string, string, string, RegExp][] = [
   ["TRIAL", "1-locked-day-one", "start", "Get your first client reply.", /Three notes are ready, and Merlin knows who to write to\..*Northwind Labs.*Posted \d+ days ago See note/],
   ["NEW", "2-day-one", "start", "Get your first client reply.", /Three notes are ready to send\..*Priya can introduce you See note.*Swap a company/],
   ["SENT", "4-did-you-send-it", "ask", "Did you send the note to Priya?", /You opened the note about Northwind Labs yesterday\..*Yes, I sent it Not yet/],
-  ["LONG", "5-sent-and-waiting", "waiting", "3 notes sent. Follow up with two people.", /Marisol Vega Halcyon Freight · sent 6 days ago Follow up They replied June Park Alder Systems · sent 5 days ago Follow up They replied Omar Haddad Quarry Analytics · sent yesterday They replied/],
+  ["LONG", "5-sent-and-waiting", "waiting", "Follow up with two people.", /Marisol Vega Halcyon Freight · sent 6 days ago Follow up They replied June Park Alder Systems · sent 5 days ago Follow up They replied Omar Haddad Quarry Analytics · sent yesterday They replied/],
   ["CAL", "6-did-they-reply", "ask", "Did Omar reply?", /You wrote to Omar at Quarry Analytics .*Yes, Omar replied Not yet Omar said no/],
   ["TALK", "7-they-want-to-talk", "ask", "Does Omar want to talk?", /Omar at Quarry Analytics replied\. .*Yes, Omar does Omar said not now Omar said no/],
-  ["SEEN", "8-someone-else-wrote", "ask", "Someone at Quarry Analytics wrote back.", /They wrote today\. Do they want to talk\? .*Yes, they do They said not now They said no That wasn't a reply/],
-  ["MADE", "9-introduced", "waiting", "3 notes sent. Dana introduced you.", /Ana Reyesmade Halcyon Freight · introduced today See note They replied/],
-  ["AWAY", "10-win", "won", "Omar replied. That's your first one.", /Four notes, six days\..*Reply to Omar Call booked already Open Quarry Analytics.*Two more to write to today.*Waiting for a reply/],
+  ["SEEN", "8-someone-else-wrote", "ask", "Someone at Quarry Analytics wrote back today.", /Do they want to talk\? .*Yes, they do They said not now They said no That wasn't a reply/],
+  ["MADE", "9-introduced", "waiting", "Dana introduced you.", /Ana Reyesmade Halcyon Freight · introduced today See note They replied/],
+  ["AWAY", "10-win", "won", "You got your first reply from Omar.", /Reply to Omar Call booked already Open Quarry Analytics.*Two more to write to today.*Waiting for a reply/],
   ["DAY1", "11-last-days", "ending", "You have three conversations going.", /\d companies you opened will lock again, these three included\..*Keep .*a month See what stays on Free/],
-  ["WIN", "12-last-days-client-won", "ending", "You won Quarry Analytics.", /Your client stays open\. \d other companies will lock again\..*Keep .*a month See what stays on Free/],
+  ["WIN", "12-last-days-client-won", "ending", "You won Quarry Analytics.", /Your client stays open, and \d other companies will lock again\..*Keep .*a month See what stays on Free/],
   ["PAID", "13-paid", "ask", "Does Marisol want to talk?", /Marisol at Halcyon Freight replied/],
 ];
 /** Where Gmail reading is on offer, Merlin says so under the question it could answer itself. */
@@ -468,9 +468,9 @@ const taps: Record<string, () => Promise<void>> = {
     const x = await open("TALK", PHONE, (p) => p.clock.install());
     await x.p.click("[data-plan-notyet]");
     const v = await until(x.p, (q) => q.state === "waiting");
-    fault(1, "Omar said not now: nothing is celebrated, that deal is closed and the plan goes on", v.state === "waiting" && !v.rows.some((r: any) => /Omar/.test(r.who)) && v.rows.length === 2 && !/first one|First reply/.test(v.text), [v.state, v.head, v.rows]);
+    fault(1, "Omar said not now: nothing is celebrated, that deal is closed and the plan goes on", v.state === "waiting" && !v.rows.some((r: any) => /Omar/.test(r.who)) && v.rows.length === 2 && !/first reply from|First reply/.test(v.text), [v.state, v.head, v.rows]);
     const s = await strip(x.p);
-    fault(7, "what was answered stands over the card with its Undo, on one line, and covers nothing", s?.say === "Saved. Omar said not now." && s.lines === 1 && s.n === 1 && s.seen && !s.over.length && !s.toasts && s.taps.every((q: number) => q >= 43.5), s);
+    fault(7, "what was answered stands over the card with its Undo, on one line, and covers nothing", s?.say === "Saved that Omar said not now." && s.lines === 1 && s.n === 1 && s.seen && !s.over.length && !s.toasts && s.taps.every((q: number) => q >= 43.5), s);
     await shot(x.p, "7b-not-now");
     await x.p.clock.fastForward("05:00");
     fault(7, "five minutes later it is still there", (await strip(x.p))?.say === s?.say, await strip(x.p));
@@ -478,7 +478,7 @@ const taps: Record<string, () => Promise<void>> = {
     fault(7, "Undo: Omar's question is back", (await until(x.p, (q) => q.head === "Does Omar want to talk?")).head === "Does Omar want to talk?");
     await x.p.click("[data-plan-yes]");
     const won = await until(x.p, (q) => q.state === "won" && q.lime.length > 0);
-    fault(1, "a yes is the one thing celebrated", won.state === "won" && won.head === "Omar replied. That's your first one." && won.lime.join() === "Reply to Omar", [won.state, won.head, won.lime]);
+    fault(1, "a yes is the one thing celebrated", won.state === "won" && won.head === "You got your first reply from Omar." && won.lime.join() === "Reply to Omar", [won.state, won.head, won.lime]);
     const next = await strip(x.p);
     await x.p.clock.fastForward("10:00");
     fault(7, "the next answer takes its place, and it goes when it can't be taken back anymore", next?.n === 1 && next.say !== s?.say && next.on === "rp-h" && (await strip(x.p)) === null, [next, await strip(x.p)]);
@@ -515,7 +515,7 @@ const taps: Record<string, () => Promise<void>> = {
       fault(3, `${w}: "They replied" is behind Other ways on a follow-up, and asks if they want to talk`, v.head === "Does Marisol want to talk?", [v.state, v.head]);
       await undo(x.p);
       const back = await until(x.p, (q) => q.state === "waiting");
-      fault(7, `${w}: Undo: Marisol waits again`, back.head === "3 notes sent. Follow up with two people." && back.rows.length === 3, [back.head, back.rows]);
+      fault(7, `${w}: Undo: Marisol waits again`, back.head === "Follow up with two people." && back.rows.length === 3, [back.head, back.rows]);
       await x.ctx.close();
     }
   },
@@ -524,7 +524,7 @@ const taps: Record<string, () => Promise<void>> = {
     const x = await open("SEEN", PHONE);
     await x.p.click("[data-plan-fix]");
     const v = await until(x.p, (q) => q.state !== "ask");
-    fault(8, "That wasn't a reply: the note waits again", v.head === "2 notes sent. One more to go." && v.rows.some((r: any) => r.who === "Omar Haddad" && r.acts.join() === "They replied"), [v.head, v.rows]);
+    fault(8, "That wasn't a reply: the note waits again", v.head === "2 notes sent, 1 to go." && v.rows.some((r: any) => r.who === "Omar Haddad" && r.acts.join() === "They replied"), [v.head, v.rows]);
     await undo(x.p);
     fault(8, "Undo: the question is back", (await until(x.p, (q) => q.state === "ask")).head === "Someone at Quarry Analytics wrote back.");
     await x.ctx.close();
