@@ -34,7 +34,7 @@ import { domainOf, readBrand } from "./brand";
 import { blocking, checkBlocks, flagWords, knownTo, norm, readyCheck, type Extra, type ReadyItem } from "./check";
 import { acceptIn, client3, fresh3, legacyBlocks, legacyPricing, state3, type Step3 } from "./client";
 import { p3For } from "./flag";
-import { cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, notThePrice, numbersIn, scheduleLines, totals, wordsToNumber, type Money, type MoneyRow } from "./money";
+import { leadFee, cleanMoney, daysAWeek as daysSaid, figuresIn, moneyFromCall, notThePrice, numbersIn, scheduleLines, totals, wordsToNumber, type Money, type MoneyRow } from "./money";
 import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
 import { disclosureText } from "../../close/types";
@@ -1203,7 +1203,10 @@ export async function publish3(token: string | null, id: string, a: { linkDays?:
     p.blocks = legacyBlocks(c).map((b, i) => ({ id: x.blocks[i]?.id ?? `b${i}`, blockId: b.kind === "terms" || b.kind === "investment" || b.kind === "cover" ? b.kind! : "custom", title: b.title, body: plainOf(b.text) }));
     p.pricing = legacyPricing(x.money, x.role);
     const t = totals(x.money);
-    if (t.firstMonth) p.fields["pricing.monthlyFee"] = `$${t.firstMonth.toLocaleString("en-US")}`;
+    const f = leadFee(t);
+    // Shared before with a monthly fee, and now without one: the old figure goes.
+    if (f.cadence === "monthly") p.fields["pricing.monthlyFee"] = `$${f.amount.toLocaleString("en-US")}`;
+    else delete p.fields["pricing.monthlyFee"];
     if (t.termMonths) p.fields["term.initialMonths"] = String(t.termMonths);
     p.memberSign = "after";
     PI.touch(p, now);

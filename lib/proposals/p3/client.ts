@@ -9,7 +9,7 @@
  */
 import type { Choice, ChoiceRec, FrozenDoc, Pricing, StoredProposal, StoredSend } from "../types";
 import { NEUTRAL } from "./brand";
-import { PER, cleanPick, defaultPick, money$, pipelineValue, rowPrice, scheduleLines, subtotalWords, totals, type Money, type MoneyPick } from "./money";
+import { PER, cleanPick, defaultPick, leadFee, money$, pipelineValue, rowPrice, scheduleLines, subtotalWords, totals, type Money, type MoneyPick } from "./money";
 import { KIND_TITLE, layoutOf, type BlockStyle, type Client3, type P3, type P3Accepted, type P3Contract, type P3State } from "./types";
 
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
@@ -69,9 +69,10 @@ export function legacyPricing(m: Money, role: string): Pricing {
   return {
     options: opts.map((o, i) => {
       const pick: MoneyPick = { optionId: m.options && m.options.length > 1 ? o.id : null, on: [] };
-      const t = totals(m, pick);
+      // Two billings exist there: a quarterly or yearly fee reads "once", as add-ons do, and the schedule in words says how often.
+      const f = leadFee(totals(m, pick));
       const lines = scheduleLines(m, pick);
-      return { id: o.id, name: o.name, price: t.firstMonth || t.onceTotal || t.creditTotal, billing: t.firstMonth ? ("month" as const) : ("once" as const), note: lines.slice(0, 2).join(". ").slice(0, 120), included: lines, ...(i === 0 ? { recommended: true } : {}) };
+      return { id: o.id, name: o.name, price: f.amount, billing: f.cadence === "monthly" ? ("month" as const) : ("once" as const), note: lines.slice(0, 2).join(". ").slice(0, 120), included: lines, ...(i === 0 ? { recommended: true } : {}) };
     }),
     addOns: addOnsOf(m),
   };
@@ -96,16 +97,17 @@ export function choiceRec3(c: Client3, choice: Choice): ChoiceRec {
   const m = moneyOfClient(c.money);
   const pick = pickOfChoice(m, choice);
   const t = totals(m, pick);
+  const f = leadFee(t);
   const name = m.options?.find((o) => o.id === pick.optionId)?.name ?? c.role ?? "Engagement";
   const addOns = addOnsOf(m).filter((a) => pick.on.includes(a.id));
   const names = addOns.map((a) => a.name);
   return {
     optionId: choice.optionId,
     option: name,
-    price: t.firstMonth || t.onceTotal,
-    billing: t.firstMonth ? "month" : "once",
+    price: f.amount,
+    billing: f.cadence === "monthly" ? "month" : "once",
     addOns,
-    monthly: t.firstMonth,
+    monthly: f.cadence === "monthly" ? f.amount : 0,
     once: t.onceTotal,
     total: scheduleLines(m, pick).join(". "),
     summary: `${name}${names.length ? ` with ${names.join(", ")}` : ""}`,
