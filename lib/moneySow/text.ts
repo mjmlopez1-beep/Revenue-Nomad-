@@ -7,8 +7,8 @@
  * stands in [square brackets] was not settled when the file was written: it can be offered, never stated. Pure.
  */
 import type { Doc, DocLine } from "../proposals/reader/doc";
-import { partOf, type Part } from "../proposals/reader/kinds";
 import { sectionsOf } from "../proposals/reader/sections";
+import { partOf, type Part } from "./parts";
 
 /** The exact words of a file that show a value, and the page they are on (absent when the file doesn't say its pages). */
 export interface Cite {

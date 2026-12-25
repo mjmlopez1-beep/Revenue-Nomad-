@@ -106,7 +106,7 @@ const WORK = `(?:${THING}|renewal|extension|services?|work|sprint|cover|program(
 /** That work named right before the words "from", "starts" or "until". */
 const ITS = new RegExp(`\\b${WORK}\\b(?:[^.;,]|,(?=\\d)){0,40}$`, "i");
 /** "Start date: on signature, expected January 11": likely, not settled. */
-const LIKELY = /\b(?:expect(?:ed|ing)?|likely|probably|hopefully|tentative(?:ly)?|projected|estimated|aim(?:ing)?|hoping|open|flexible|on (?:signature|signing)|once|if)\b/i;
+const LIKELY = /\b(?:expect(?:ed|ing)?|likely|probably|hopefully|ideally|preferably|tentative(?:ly)?|projected|estimated|aim(?:ing)?|hoping|open|flexible|on (?:signature|signing)|once|if)\b/i;
 /** Taking the member on, anywhere in the sentence: "as your fractional CRO, starting December 1". */
 const ENGAGED = new RegExp(`\\b(?:${THING}|services|assignment|fractional|interim|act(?:s|ing)? as|serv(?:e|es|ing) as|engag(?:e|es|ed|ing)|retain(?:s|ed|ing)?|hir(?:e|es|ing))\\b`, "i");
 /** "I start", "We'd both begin". "I'll be away until" is not the work. */
@@ -154,6 +154,8 @@ export function lengthsIn(f: FileText): Length[] {
     const label = TERM_NAME.test(name) || /^\s*(?:for )?how long\s*:\s*$/i.test(f.text.slice(sen.at, s.at));
     if (/^(?:'s?|s')?\s*(?:of\s+)?(?:prior |advance |written |advanced )*(?:notice|notification)\b/i.test(post)) continue;
     if (/\b(?:notice of(?: at least| not less than| no less than)?|within|every|each|per|last|past|preceding|previous|prior|next|under|over|than|by|in|about every|of experience|up to)\s+(?:the\s+|a\s+)?$/i.test(pre) && !label && !SUM_OVER.test(pre)) continue;
+    // "Notice at least thirty days before the end of the period": how long ahead.
+    if (/^\s*(?:before|prior to|in advance|ahead of|beforehand)\b/i.test(post)) continue;
     // "Good for 30 days": the offer, not the work.
     if (/\b(?:valid|good|open|stands?|holds?|held|firm)\s+for\s+(?:the next\s+)?$/i.test(pre) && /^\s*(?:$|[.,;)]|from|after)/i.test(post) && !label) continue;
     // "For the first three months the fee is": a part of the term, not the term.
@@ -716,7 +718,7 @@ export function noticesIn(f: FileText): FoundNotice[] {
       // "Must tell the other in writing at least forty-five days before the last day of work".
       (/\b(?:tell|inform|let|write to|writes? to|warn|say so|email)\b[^.;]{0,80}$/i.test(pre) && /^\s*(?:\([^)]*\)\s*)?(?:before|ahead of|prior to)\s+(?:(?:the|its|their|your|any|that)\s+)?(?:last|final|end|leaving|stopping|ending|termination|exit|date|day)\b/i.test(post) && EXIT.test(f.text.slice(b.at, s.at))) ||
       (/\b(?:notice|notif(?:y|ies|ication))\b[^.;]{0,120}\b(?:at least|(?:not|no) (?:less|fewer|later) than)\s+$/i.test(pre) && /^\s*(?:\([^)]*\)\s*)?(?:prior|before|in advance|ahead)\b/i.test(post)) ||
-      (/^(?:\W|\d|written |cancell?ation |termination )*notice(?: period| required| to (?:end|leave|terminate|opt out))?\b/i.test(name) && /^[\s.,]*$|^,?\s*(?:on|from|by|for|either|each|both|in|before|prior)\b(?:(?!\b(?:payment|invoice)\b)[^.;]){0,50}[.;]?\s*$/i.test(b.cells ? post.replace(/\|[^]*/, "") : post) && !spansIn(pre).length);
+      (/^(?:\W|\d|written |cancell?ation |termination )*notice(?: period| required| to (?:end|leave|terminate|cancel|stop|exit|opt out))?\b/i.test(name) && /^[\s.,]*$|^,?\s*(?:at any time|on|from|by|for|either|each|both|in|before|prior)\b(?:(?!\b(?:payment|invoice)\b)[^.;]){0,50}[.;]?\s*$/i.test(b.cells ? post.replace(/\|[^]*/, "") : post) && !spansIn(pre).length);
     // "Early exit | Either side, 60 days in writing": likely the notice, and only offered.
     const byName = !isNotice && /^\W*(?:(?:early|to|for)\s+)?(?:exit|out|cancel\w*|terminat\w*|leaving|leave|opt[- ]?(?:out|ing out)|ending|stopping|stop)(?:\s+(?:it|early|this|the \w+))*\W*$/i.test(b.cells ? cellText(f, b, 0) : pre.match(/^\s*([^.:;|,$]{2,40}):/)?.[1] ?? "") && /[:|]\s*(?:(?:either|both|each|any)\s+(?:side|party|of us)s?,?\s*)?(?:with\s+|on\s+|by\s+)?(?:at least\s+)?(?:\w+\s*\()?$/i.test(pre) && !/^\W*(?:of|after|from|into|before)\b/i.test(post);
     if (!isNotice && !byName) continue;
@@ -748,7 +750,9 @@ export function noticesIn(f: FileText): FoundNotice[] {
     const that = /\b(?:after (?:that|which|this|those|these|it)|afterwards?|thereafter|then)\b/i.test(text.slice(0, Math.max(0, text.indexOf(f.text.slice(s.at, s.end)))));
     // "Out at the end of month 3 or 6": only on those days. When is asked.
     const then = /\b(?:at|by|on) the (?:end|close|last day) of (?:month \w+|quarter|week|year|(?:each|any|every|a) (?:quarter|year|term|period)|the (?:first|second|third|quarter|year|\w+ term|term))\b|\bon (?:each|any|every|the) anniversary\b/i.test(text);
-    const said = /\b(?:after|following|once|beyond|past)\b/i.test(text) ? afterSaid(f, text) : null;
+    // "This SOW ends after month 8. Either party may terminate it earlier": when it is over, not when they may leave.
+    const ways = text.replace(/\b(?:ends|expires|concludes|finishes|terminates|is over|is complete)\s+(?:automatically\s+)?after\b[^.;]*/gi, " ");
+    const said = /\b(?:after|following|once|beyond|past)\b/i.test(ways) ? afterSaid(f, ways) : null;
     const after = said ?? (that ? firmFirst(f.text.slice(Math.max(b.at, sen.at - 200), s.at)) : null);
     const is = (renewal && !rolls && !(/\bterminat\w*\b/i.test(text) && anytime)) || (labelled && /\b(?:non-?)?renew\w*\b/i.test(name)) ? ("renewal" as const) : ("out" as const);
     const held = after || is === "renewal" ? null : conditioned(text, f.text.slice(s.at, s.end)) ?? (LOCK.test(f.text) || ofOnePart(f, s.at) ? "later" : null);
@@ -770,7 +774,11 @@ export function freeExit(f: FileText): Spot | null {
     const sen = sentenceAt(f, m.index);
     const said = f.text.slice(sen.at, sen.end);
     const elsewhere = [...f.text.matchAll(NOTICE_SAID)].some((x) => (x.index < sen.at || x.index >= sen.end) && !NO_NOTICE.test(f.text.slice(sentenceAt(f, x.index).at, sentenceAt(f, x.index).end)) && !/^\W*(?:the )?(?:contractor|consultant|advis[eo]r|provider|I)\s+(?:may|can|must|will|shall)\b/i.test(f.text.slice(sentenceAt(f, x.index).at, x.index)));
-    const plain = !FOR_A_TIME.test(said) && (NO_NOTICE.test(said) || (!elsewhere && !/\b(?:reasons?|cause)\b/i.test(said)));
+    // "Notice to cancel: 60 days, at any time": a time of its own is said, so it is not a way out with none.
+    // Nor "You can cancel at any time. We ask for 30 days."
+    const nearby = f.text.slice(Math.max(b.at, sen.at - 160), Math.min(sen.end + 160, f.text.length)).replace(/\b(?:contractor|consultant|advis[eo]r|provider|I)\s+(?:may|can|must|will|shall)\b[^.;\n]*/gi, " ").replace(/\b(?:invoice\w*|pa(?:y|id|yments?)|bill\w*|net)\b[^.;\n]*/gi, " ");
+    const timed = !NO_NOTICE.test(said) && (new RegExp(`\\b(?:${N})(?:\\s*\\(\\s*${N}\\s*\\))?[\\s-]+(?:calendar |business |working |full )?(?:days?|weeks?)\\b`, "i").test(nearby) || /\bnotice\b/i.test(said.replace(/\b(?:by|on|upon|with|giving)\s+(?:written\s+)?notice\W*$/i, "")));
+    const plain = !timed && !FOR_A_TIME.test(said) && (NO_NOTICE.test(said) || (!elsewhere && !/\b(?:reasons?|cause)\b/i.test(said)));
     if (!got) got = spot(f, m.index, m.index + m[0].length, plain);
     else if (!plain) got.strong = false;
   }
