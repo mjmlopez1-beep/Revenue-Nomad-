@@ -116,6 +116,12 @@ export interface P3Flag {
   block: string;
   /** What to settle, in a few words. */
   text: string;
+  /** What was not found in the sources. Absent on drafts checked before names and claims were: a figure. */
+  kind?: "figure" | "name" | "quote" | "claim";
+  /** The words it stood for, for the member alone. */
+  words?: string;
+  /** It is in the section's own title, left as it was. Everything else reads "[to confirm]" in the page. */
+  at?: "title";
 }
 export interface P3Accepted {
   at: string;
@@ -172,8 +178,8 @@ export interface P3 {
   proofOff?: boolean;
   /** Lines from the call worth quoting. The member's alone; never the whole transcript. */
   quotes: P3Quote[];
-  /** What a figure or a quote may trace to: every number said on the call, in the member's cases and terms and typing, and the lines a quote may come from (normalised). */
-  src: { figures: number[]; lines: string[]; used: string[]; from: string };
+  /** What a figure or a quote may trace to: every number said on the call, in the member's cases and terms and typing, and the lines a quote may come from (normalised). `facts`, `names`, `self`: numbers with what they count, the names heard, the writer (check.ts knownTo). */
+  src: { figures: number[]; lines: string[]; used: string[]; from: string; facts?: string[]; names?: string[]; self?: string[] };
   flags: P3Flag[];
   /** What the check took out, for the member. */
   removed: string[];
