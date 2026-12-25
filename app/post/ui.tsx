@@ -1347,7 +1347,7 @@ const pressable = (el: Element | null) => (el?.closest?.("button, [role='button'
  * Ask before a spend: resolves true on Unlock, false on Not now (Esc, a tap outside). The popover
  * opens by the control that asked (the focused or last pressed button). Mount SpendHost once.
  */
-export function askSpend(x: { cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean }): Promise<boolean> {
+export function askSpend(x: { cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean; noUndo?: boolean }): Promise<boolean> {
   askNow?.resolve(false);
   const active = typeof document !== "undefined" && document.activeElement !== document.body ? pressable(document.activeElement) : null;
   const anchor = active ?? (lastPress?.isConnected ? lastPress : null);
@@ -1461,7 +1461,7 @@ export function SpendHost() {
             Open this company for {plural(x.cost, "credit")}? You&apos;ll see its name, website, job posting and who held the seat.
           </p>
           <p className="tp-spend-after">
-            <span className="num">{plural(after, "credit")}</span> left after. {PRICE_SAY.undo}
+            <span className="num">{plural(after, "credit")}</span> left after.{x.noUndo ? null : ` ${PRICE_SAY.undo}`}
             {x.then ? ` ${x.then}` : null}
           </p>
         </>
@@ -1471,7 +1471,7 @@ export function SpendHost() {
             Unlock {x.what} for {plural(x.cost, "credit")}?
           </p>
           <p className="tp-spend-after">
-            You&apos;ll have <span className="num">{after}</span> left. You can undo for 10 seconds.
+            You&apos;ll have <span className="num">{after}</span> left.{x.noUndo ? null : " You can undo for 10 seconds."}
             {x.then ? ` ${x.then}` : null}
           </p>
         </>
@@ -1481,7 +1481,7 @@ export function SpendHost() {
             Spend {plural(x.cost, "credit")} of your {x.credits} to see {x.what}?
           </p>
           <p className="tp-spend-after">
-            You&apos;ll have <span className="num">{plural(after, "credit")}</span> left, and you can undo it for 10 seconds.
+            You&apos;ll have <span className="num">{plural(after, "credit")}</span> left{x.noUndo ? "." : ", and you can undo it for 10 seconds."}
             {x.then ? ` ${x.then}` : null}
           </p>
         </>

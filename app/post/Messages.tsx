@@ -628,7 +628,7 @@ function Compose({
       if (needs.field === "identity" && !companyOpensNow(ui.me)) return void (await tellCapped());
       const cost = unlockSendCost(ui.me, needs);
       if (needsSpendConfirm(cost) && ui.me.credits >= cost) {
-        const yes = await askSpend({ cost, what: spendWhat(needs), credits: ui.me.credits, then: `Then your message to ${first} sends.`, go: "Unlock and send" });
+        const yes = await askSpend({ cost, what: spendWhat(needs), credits: ui.me.credits, noUndo: ui.me.undosUsed, then: `Then your message to ${first} sends.`, go: "Unlock and send" });
         if (!yes) return;
       }
       setBusy(true);

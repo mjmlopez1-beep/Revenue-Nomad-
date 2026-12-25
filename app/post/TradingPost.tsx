@@ -1228,7 +1228,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     return first ? what.replace(/^their/, `${first}'s`) : what;
   };
   /** Ask first when the spend calls for it (the session's first, or 2 credits or more): false when the member says Not now. */
-  const confirmSpend = async (cost: number, what: string) => !needsSpendConfirm(cost) || me.credits < cost || (await askSpend({ cost, what, credits: me.credits }));
+  const confirmSpend = async (cost: number, what: string) => !needsSpendConfirm(cost) || me.credits < cost || (await askSpend({ cost, what, credits: me.credits, noUndo: me.undosUsed }));
   /** After a spend: its toast says what it opened, with Undo for 10 seconds (the server's undoUnlock). */
   const spent = (message: string, r: { undo?: string; undoId?: string }) => {
     markSpent();

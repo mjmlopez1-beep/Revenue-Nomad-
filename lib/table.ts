@@ -5439,8 +5439,8 @@ function movePlanOpens(s: State, seed: Seed | null): number {
 }
 
 /** Me's plan counts: Pro and Close open everything (openAll); the trial's companies left today, of TRIAL_OPENS_DAILY. */
-function planCounts(s: State, _g: Graph, _idx: MemberIndex, memberId: string, nowMs: number): Pick<Me, "proOpens" | "openAll"> {
-  const out: Pick<Me, "proOpens" | "openAll"> = {};
+function planCounts(s: State, _g: Graph, _idx: MemberIndex, memberId: string, nowMs: number): Pick<Me, "proOpens" | "openAll" | "undosUsed"> {
+  const out: Pick<Me, "proOpens" | "openAll" | "undosUsed"> = undosOf(memberId, nowMs).size >= UNLOCK_UNDOS_DAILY ? { undosUsed: true } : {};
   const acc = accessFor(s, memberId, nowMs);
   if (acc === "open") out.openAll = true;
   if (acc === "trial") out.proOpens = { left: trialOpensLeft(s, memberId, nowMs), of: TRIAL_OPENS_DAILY };
@@ -11517,6 +11517,22 @@ const UNLOCK_UNDO_GRACE_MS = 3_000;
  */
 type RecentUnlock = { by: string; at: string; refs: string[]; keys: string[] };
 const recentUnlocks = new Map<string, RecentUnlock>();
+/**
+ * Undos a member has a UTC day: enough for a slip of the finger. Each undone unlock counts once, however often its change runs
+ * in a batch.
+ * In memory, like the unlocks themselves: a restart starts the day's count over.
+ */
+export const UNLOCK_UNDOS_DAILY = 3;
+const undosToday = new Map<string, { day: string; took: Set<RecentUnlock> }>();
+function undosOf(memberId: string, nowMs: number): Set<RecentUnlock> {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  let u = undosToday.get(memberId);
+  if (!u || u.day !== day) {
+    for (const [k, v] of undosToday) if (v.day !== day) undosToday.delete(k);
+    undosToday.set(memberId, (u = { day, took: new Set() }));
+  }
+  return u.took;
+}
 /** Where a recent unlock's lines are in the ledger: all of them, or none when any is gone (a member buys a key once, so its ref and time name one line). */
 function linesOfUnlock(s: State, r: RecentUnlock): number[] {
   const wrote = new Set(r.refs);
@@ -11529,6 +11545,7 @@ function onlyUnlockAt(s: State, memberId: string, at: string): RecentUnlock | un
   const lines = peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.at === at).length;
   return [...recentUnlocks.values()].find((r) => r.by === memberId && r.at === at && r.refs.length === lines);
 }
+export const UNDOS_USED = "You've used today's undos, so this one stays yours.";
 export const UNDO_TOO_LATE = "It's too late to undo that unlock, so it stays yours.";
 export const UNDO_AFTER = "You've done more since that unlock, so it stays yours.";
 /** Said when a move names a company that isn't in the member's Crystal Ball. */
@@ -12469,6 +12486,8 @@ export async function perform(
           if (!rec || rec.by !== me.id || nowMs - t0 > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) throw new ActionError(UNDO_TOO_LATE);
           const lines = linesOfUnlock(s, rec);
           if (!lines.length) throw new ActionError(UNDO_TOO_LATE);
+          const undos = undosOf(me.id, nowMs);
+          if (undos.size >= UNLOCK_UNDOS_DAILY && !undos.has(rec)) throw new ActionError(UNDOS_USED);
           const last = Math.max(...lines);
           const since = (x: string | undefined) => !!x && Date.parse(x) >= t0;
           if (
@@ -12477,6 +12496,7 @@ export async function perform(
             (s.conversations ?? []).some((c) => (c.a === me.id || c.b === me.id) && c.messages.some((m) => m.by === me.id && since(m.at)))
           )
             throw new ActionError(UNDO_AFTER);
+          if (!opts.dryRun) undos.add(rec);
           const back = -lines.reduce((n, i) => n + Math.min(0, s.ledger[i].delta), 0);
           // A company the trial opened with it locks again too (State.planOpens).
           for (const i of lines) {
@@ -15168,8 +15188,11 @@ export async function perform(
       const keys = Object.keys(s.unlocks).filter((k) => s.unlocks[k] !== unlocksBefore[k] && s.unlocks[k].includes(me.id) && !(unlocksBefore[k] ?? []).includes(me.id));
       for (const [k, v] of recentUnlocks) if (nowMs - Date.parse(v.at) > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) recentUnlocks.delete(k);
       recentUnlocks.set(undoId, { by: me.id, at: now, refs: bought.map((l) => l.ref), keys });
-      out.undo = now;
-      out.undoId = undoId;
+      // With the day's undos used, none is offered.
+      if (undosOf(me.id, nowMs).size < UNLOCK_UNDOS_DAILY) {
+        out.undo = now;
+        out.undoId = undoId;
+      }
     }
     // Value in the trial's last days (a warm path unlocked: who held a seat or a person's name; an invite sent) extends it once.
     // In the trial a company opens in full (why "plan"): its seat holders and people with it, so that open is the value too.
