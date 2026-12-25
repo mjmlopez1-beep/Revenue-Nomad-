@@ -195,7 +195,7 @@ function rnView(c: EvidenceCase): NonNullable<CaseView["rn"]> {
   const b = bigOf(c)[0];
   return {
     readAt: c.rn!.readAt,
-    result: o?.before && o.after ? outcomeLine(o) : b ? `${b.n} ${b.k}` : "",
+    result: o?.before && o.after ? outcomeLine(o) : b ? (b.k.startsWith("first ") ? `First ${b.n} ${b.k.slice(6)}` : `${b.n} ${b.k}`) : "",
     review: r ? { by: r.by, title: r.title, on: r.on, again: r.again } : null,
     had: !!c.rn!.had,
   };

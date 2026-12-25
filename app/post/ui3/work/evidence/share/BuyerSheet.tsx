@@ -157,7 +157,7 @@ export function BuyerSheet({ study, onClose }: { study: Study; onClose: () => vo
         const under = buyerLine(l);
         return (
           <section key={l.id} className="m-panel m-tabbed by-card" data-link={l.id} aria-label={`${possessive(first)} link`}>
-            <p className={`m-eyebrow tab ${!l.on ? "grey" : l.askedAt ? "am" : "forest"}`}>{!l.on ? "Off" : l.askedAt ? "Wants to talk" : l.opens ? "Opened" : "Not opened"}</p>
+            <p className={`m-eyebrow tab ${!l.on ? "grey" : l.askedAt ? "am" : "forest"}`}>{!l.on ? "Off" : l.opens || l.askedAt ? "Opened" : "Not opened"}</p>
             <h3 className="m-h3" data-opens>
               {buyerHead(l, Date.now(), tz())}
             </h3>

@@ -322,7 +322,7 @@ export function moveLine(m: Pick<ShareMove, "secs" | "lastAt" | "newReaders">, n
 /* ---------- a link for each buyer, in words (RN_PULSE_CASE) ---------- */
 
 export const firstOf = (name: string): string => name.trim().split(/\s+/)[0] ?? "";
-export const possessive = (name: string): string => `${name}'s`;
+export const possessive = (name: string): string => `${name}${/s$/i.test(name) ? "'" : "'s"}`;
 /** "today", "yesterday", "last Tuesday", "on Dec 3". */
 const whenWords = (iso: string, nowMs: number, tzMin: number) => dayWords(iso, nowMs, tzMin).replace(/^(?=[A-Z])/, "on ");
 /** The headline on a buyer's card: "Priya's link was opened again today". */

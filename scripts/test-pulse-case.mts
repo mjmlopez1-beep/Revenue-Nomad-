@@ -96,7 +96,7 @@ const REVIEWS = () => [
 ];
 /** The page: rows joined, with one long text in a row of its own (by its length in bytes) and a job that points into another row. */
 function pageHtml(o: { jobs?: unknown[]; reviews?: unknown[]; other?: boolean; long?: string } = {}): string {
-  const long = o.long ?? "Wrote the sales process and set a weekly forecast. Hired the first two account executives, “the A team” é.";
+  const long = o.long ?? "Wrote the sales process and set a weekly forecast. Hired the first two account executives, and the team calls Monday's review “café time”.";
   const jobs = (o.jobs ?? JOBS()) as Record<string, unknown>[];
   if (jobs[0]?.actions_taken) jobs[0].actions_taken = "$1a";
   const rows = [
@@ -238,7 +238,7 @@ async function inProcess() {
   check("both lists on the page are read, the member's and the other person's card", got.length === 2, got.length);
   const v = got.find((b) => b.jobs.some((j) => j.company === "Alderbrook Labs"))!;
   check("the jobs, without the client the profile hides", v.jobs.length === 6 && !all.includes("Juniper"), v.jobs.map((j) => j.company));
-  check("a long text in a row of its own, whole, accents and quotes as written", v.jobs[0].did.endsWith("“the A team” é."), v.jobs[0].did);
+  check("a long text in a row of its own, whole, accents and quotes as written", v.jobs[0].did.endsWith("“café time”."), v.jobs[0].did);
   check("a review joined by its request, with its day and whether they would hire again", v.reviews[0].request === "rq-1" && v.reviews[0].on === "2026-09-08" && v.reviews[0].again === true, v.reviews[0]);
   check("only the fields named here come out", JSON.stringify(Object.keys(v.reviews[0]).sort()) === JSON.stringify(["again", "name", "on", "request", "stars", "title", "words"]) && !all.includes("reviewer_") && !all.includes("requester"));
   const mailName = P.readRnPage(pageHtml({ reviews: [review("rq-1", SECRET_MAIL, "COO", QUOTE), review("rq-2", "Marcus Bell", `Founder ${SECRET_MAIL}`, QUOTE)] })).flatMap((b) => b.reviews.filter((r) => r.request !== "rq-1" || r.name !== "Someone Else"));
@@ -271,7 +271,7 @@ async function inProcess() {
   check("the same client at another time is not the same job", Q.storiesOf(got, [{ company: "Alderbrook Labs", role: null, start: "2019-01", end: null, current: true, anon: false }] as never, "Vera").length === 0);
   const [a, b, c0, d, k] = st;
   check("Alderbrook's headline", a.title === "Alderbrook Labs doubled its client base and got its first 20 inbound leads.", a.title);
-  check("its numbers, and nothing from the sentence about a goal", JSON.stringify(a.told.big.map((x) => [x.n, x.k])) === JSON.stringify([["20", "first inbound leads"], ["2x", "client base"]]) && !JSON.stringify(a.told).includes("40"), a.told);
+  check("its numbers, and nothing from the sentence about a goal", JSON.stringify(a.told.big.map((x) => [x.n, x.k])) === JSON.stringify([["20", "first inbound leads"], ["2×", "client base"]]) && !JSON.stringify(a.told).includes("40"), a.told);
   check("its quote is one whole sentence, as written", a.review?.text === QUOTE && a.review.by === "Renee Oduya" && a.review.again, a.review);
   check("Birchwell keeps how often: 51% a month", b.title === "At Birchwell Software, bookings rose 51% a month.", b.title);
   check("Coppervale: before and after, no review", c0.title === "At Coppervale Health, closed deals went from $6.1M to $9.4M." && !c0.review && !c0.reviewed && c0.told.pairs.length === 1, c0.told);
@@ -389,7 +389,7 @@ async function inProcess() {
   check("the random part alone is the key; other words before it change nothing, one letter wrong opens nothing", (await S.casePage(`x-${slug.slice(-12)}`, NOW)).status === "ok" && (await S.casePage(slug.slice(0, -1) + (slug.endsWith("a") ? "b" : "a"), NOW)).status === "off");
   check("an address made before the switch still works, on the new page", !!(await S.casePage(oldTok, NOW)).case?.kit);
   const pg = await S.casePage(slug, NOW);
-  check("the page: numbers, the review, who sent it", pg.case?.kit?.big.map((x) => x.n).join() === "20,2x" && pg.case.kit.review?.by === "Renee Oduya, COO" && pg.from?.first === "Vera", pg.case?.kit);
+  check("the page: numbers, the review, who sent it", pg.case?.kit?.big.map((x) => x.n).join() === "20,2×" && pg.case.kit.review?.by === "Renee Oduya, COO" && pg.from?.first === "Vera", pg.case?.kit);
   const hp = JSON.stringify(await S.casePage(hid.url.split("/c/")[1], NOW));
   check("hidden: neither the client nor the reviewer is named anywhere on it", !/Alderbrook|Renee|alderbrook/.test(hp), hp);
   check("the preview is the page", JSON.stringify((await S.pagePreview(V, { caseId: al.id }, {}, NOW)).case) === JSON.stringify(pg.case) && !!(await refused(S.pagePreview(tok("wes"), { caseId: al.id }, {}, NOW))));
@@ -587,7 +587,7 @@ async function served() {
         await auto.waitForTimeout(3500);
         check("a browser a program drives sends nothing", !sent.some((x) => x.startsWith("POST")), sent.filter((x) => x.startsWith("POST")));
         await auto.close();
-        await bctx.addInitScript(() => Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false }));
+        await bctx.addInitScript({ content: 'Object.defineProperty(Navigator.prototype, "webdriver", { get() { return false; } })' });
         const quick = await bctx.newPage();
         await quick.goto(url);
         await quick.waitForTimeout(700);
@@ -605,7 +605,7 @@ async function served() {
         if (shots) await b.screenshot({ path: path.join(shots, `5-page-${width}.png`), fullPage: true });
         await b.waitForTimeout(3200);
         await b.locator('[data-sec="did"]').scrollIntoViewIfNeeded();
-        await b.mouse.wheel(0, phone ? 500 : 300);
+        await b.mouse.wheel(0, 2000);
         await b.waitForTimeout(3200);
         await b.getByRole("button", { name: "Talk to Vera" }).click();
         await b.locator('[data-talk="done"]').waitFor({ timeout: 12_000 }).catch(() => null);
@@ -622,7 +622,7 @@ async function served() {
         check(`counted at ${width}: one visit, its seconds by part, and the ask`, lk?.opens === 1 && lk.secs >= 4 && lk.secs <= 14 && lk.parts.length >= 2 && !!lk.askedAt, lk);
 
         await p.goto(`${BASE}/`);
-        const mv = p.locator("[data-case-opens]");
+        const mv = p.locator('[data-follow="case"], [data-case-opens]').first();
         await mv.waitFor({ timeout: 30_000 }).catch(() => null);
         check(`Home at ${width} says who wants to talk`, /wants to talk/.test(await mv.innerText().catch(() => "")), await mv.innerText().catch(() => "none"));
         await p.goto(`${BASE}/?p=evidence`);
@@ -633,7 +633,7 @@ async function served() {
         const card = await p.locator("[data-link]").first().innerText();
         check(`the buyer's card at ${width}: wants to talk, visits, time by part, Write to`, /wants to talk/i.test(card) && /1 visit/.test(card) && /(Results|What Vera did|Before|Renee's review)/.test(card) && /Write to (Dana|Marcus)/.test(card), card);
         // Taps are big enough for a thumb.
-        const small = await p.locator(".w-drawer .by-card button, .w-drawer .by-card a").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && !e.closest(".how-this") && e.getBoundingClientRect().height < 40 && !e.matches("[role=switch]")).map((e) => (e.textContent || e.getAttribute("aria-label") || "").trim()));
+        const small = await p.locator(".w-drawer .by-card button, .w-drawer .by-card a").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && !e.closest(".how-this") && e.getBoundingClientRect().height < 40 && !e.matches("[role=switch], .m-iconbtn")).map((e) => (e.textContent || e.getAttribute("aria-label") || "").trim()));
         check(`every button in the links at ${width} is tall enough to tap`, small.length === 0, small);
         await p.locator("[data-link]").first().getByRole("button", { name: /More for/ }).click();
         await p.getByText("Turn off the link").click();

@@ -123,7 +123,7 @@ export function readResults(text: string): Told {
     const what = subject(m ? m[2] : alone?.[1]);
     if (word && what) {
       if (!fresh(what)) continue;
-      big.push({ n: word === "doubled" ? "2x" : word === "tripled" ? "3x" : "4x", k: low(what), from: s });
+      big.push({ n: word === "doubled" ? "2×" : word === "tripled" ? "3×" : "4×", k: low(what), from: s });
       heads.push(m ? { own: true, t: `${word} its ${low(what)}`, score: 3.5 } : { own: false, t: `${low(what)} ${word}`, score: 3.5 });
       continue;
     }

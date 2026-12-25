@@ -5,7 +5,7 @@
  *
  *   an open      once the page was in front of someone for 2 seconds. A link preview, a mail scanner or a browser a program
  *                drives never gets there, and never counts.
- *   each second  goes to the one part ([data-sec]) that fills most of the screen, while the page is in front and the reader
+ *   each second  goes to the part ([data-sec]) being read (partsNow), while the page is in front and the reader
  *                did something in the last minute. A page left open in a tab stops counting.
  *   a tap        on Talk to <member>.
  *
@@ -19,18 +19,24 @@ const FLUSH_MS = 15_000;
 const IDLE_MS = 60_000;
 const TALK = "cd-talk";
 
-/** The part that shows most of itself on the screen now, or "" with none. */
-function partNow(): string {
-  let best = "";
-  let most = 40;
-  document.querySelectorAll<HTMLElement>(".cd [data-sec]").forEach((el) => {
-    const r = el.getBoundingClientRect();
-    let h = Math.min(r.bottom, window.innerHeight) - Math.max(r.top, 0);
-    // The numbers sit inside the top: seen, they are what is read.
-    if (el.classList.contains("cd-nums") && h > r.height * 0.6) h += 400;
-    if (h > most) [best, most] = [el.dataset.sec ?? "", h];
-  });
-  return best;
+/**
+ * The part being read now: the one under a line that starts a third of the way down the screen and moves toward its foot as
+ * the page is scrolled, so the first and the last part are both reached. A page that fits the screen whole gives each second
+ * to its parts in turn by their height, as nothing says which one is read.
+ */
+function partsNow(): [string, number][] {
+  const els = [...document.querySelectorAll<HTMLElement>(".cd [data-sec]")].map((el) => ({ id: el.dataset.sec ?? "", r: el.getBoundingClientRect() })).filter((x) => x.id && x.r.height > 0);
+  const room = document.documentElement.scrollHeight - window.innerHeight;
+  if (room < 40) {
+    const all = els.filter((x) => x.id !== "end");
+    const sum = all.reduce((n, x) => n + x.r.height, 0) || 1;
+    return all.map((x) => [x.id, x.r.height / sum]);
+  }
+  const at = window.innerHeight * (0.33 + 0.5 * Math.min(1, Math.max(0, window.scrollY / room)));
+  const gap = (x: { r: DOMRect }) => Math.max(x.r.top - at, at - x.r.bottom, 0);
+  // The later of two at the same distance: the numbers sit inside the top.
+  const best = els.reduce<(typeof els)[number] | null>((b, x) => (!b || gap(x) <= gap(b) ? x : b), null);
+  return best ? [[best.id, 1]] : [];
 }
 
 export function KitTracker({ token }: { token: string }) {
@@ -78,9 +84,8 @@ export function KitTracker({ token }: { token: string }) {
       if (document.visibilityState !== "visible" || now - acted > IDLE_MS) return;
       seen += d;
       ms += d;
-      const id = partNow();
-      if (id) {
-        parts[id] = (parts[id] ?? 0) + d;
+      for (const [id, share] of partsNow()) {
+        parts[id] = (parts[id] ?? 0) + d * share;
         if (!reached.has(id)) {
           reached.add(id);
           queue.push({ t: "reach", id });
