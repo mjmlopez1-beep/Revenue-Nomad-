@@ -10,6 +10,7 @@
  *  2. A Word file with a client in it: their name, people, prices and dates come out, the member's own words stay.
  *  3. Saved: the template, its price, the stories as private drafts, the upload gone.
  *  4. A page started from it: the next client's name in the member's words, the fee, and no page shared with a blank left.
+ *     Blanks that stood for the same words are one question, and one answer fills them all.
  *  5. The price: asked when the file leaves it open, never guessed, and never saved without an answer. Packages stay packages, a first
  *     month at its own price is month 1, and the rules on paying stay with their amounts.
  *  6. Changes with a tap: a line put back or taken out, a part written new each time, a part left out. The old client never comes back.
@@ -295,6 +296,88 @@ const run = async () => {
   };
   const shelf = structuredClone((await lib())!);
   await dollars();
+
+  /* ================= 4c. ask once, fill everywhere ================= */
+  const once = async () => {
+    console.log("\nask once, fill everywhere");
+    const BL = await import("../lib/proposals/p3/blanks.ts");
+    const { groupsOf } = await import("../lib/proposals/reader/groups.ts");
+    type Part = { title: string; body: string; spare?: string; gone: { text: string }[] };
+    /** Groups of lines, each beside the line it came from. `people`: how many came out of the file. */
+    const groups = (rows: [was: string, now: string][], people = 2) =>
+      groupsOf({ parts: [{ title: "The plan", body: rows.map((r) => r[1]).join("\n"), gone: [] }] as Part[], taken: { people: Array(people).fill("x") } } as unknown as Parameters<typeof groupsOf>[0], { title: "", sections: [{ title: "The plan", body: rows.map((r) => r[0]).join("\n") }] } as unknown as Parameters<typeof groupsOf>[1])[0].body;
+    const sames = (n: number[]) => n.map((x) => n.indexOf(x) + 1).join(" ");
+    const cases: [string, string, [string, string][]][] = [
+      ["\"their Salesforce\" and \"Salesforce\" are one question", "1 1 1", [["- Clean up their Salesforce in week one", "- Clean up [your tool] in week one"], ["- Salesforce, week two", "- [your tool], week two"], ["- One owner for the Salesforce instance by May", "- One owner for [your tool] by May"]]],
+      ["two tools are two questions", "1 2 1", [["- Move the notes out of Notion for good", "- Move the notes out of [your tool] for good"], ["- Clean up HubSpot in week one", "- Clean up [your tool] in week one"], ["- Turn Notion off at the end", "- Turn [your tool] off at the end"]]],
+      ["one office and all the offices are one question", "1 1", [["- Walk through the yards with each lead", "- Walk through the [place] with each lead"], ["- Meet at the yard every Monday", "- Meet at the [place] every Monday"]]],
+      ["one amount, however it is written", "1 1 3", [["- Build a plan to reach $2,400,000 in new sales", "- Build a plan to reach [amount] in new sales"], ["- Map the roles the team needs to reach $2.4M", "- Map the roles the team needs to reach [amount]"], ["- Sign off every quote over $5,000 yourself", "- Sign off every quote over [amount] yourself"]]],
+      ["a first name is the person with that first name", "1 1 3", [["- Agree on the plan with Marcus Bell", "- Agree on the plan with [client contact]"], ["- Meet Marcus's team in week one", "- Meet [client contact]'s team in week one"], ["- Two days on the road with Renee Oduya", "- Two days on the road with [client contact]"]]],
+      ["the same figure of two things is two questions", "1 2 1", [["- Make 30 calls a day", "- Make [number] calls a day"], ["- Answer within 30 minutes on work days", "- Answer within [number] minutes on work days"], ["- Read 30 calls from last year", "- Read [number] calls from last year"]]],
+      ["two blanks side by side: nobody can tell, so each is asked", "1 2 3", [["- Send Marcus Bell March 3 numbers", "- Send [client contact] [date] numbers"], ["- The count starts on March 3 this year", "- The count starts on [date] this year"]]],
+      ["a line whose own words are not in the file is a question of its own", "1 2", [["- Clean up HubSpot in week one", "- Clean up [your tool] in week one"], ["- Nothing alike stands anywhere here", "- Teach everyone who sells to use [your tool]"]]],
+    ];
+    for (const [name, want, rows] of cases) check(name, sames(groups(rows)) === want, sames(groups(rows)));
+    check("the company is one question wherever it stands", sames(groups([["- Larkfield Energy signs", "- [client] signs"], ["- A page for Larkfield's board", "- A page for [client]'s board"]])) === "1 1");
+    check("a number is all that is kept", /^[\d,[\]{}":a-z]*$/.test(JSON.stringify(groupsOf({ parts: [{ title: "x", body: "- Clean up [your tool] now", gone: [] }], taken: { people: [] } } as unknown as Parameters<typeof groupsOf>[0], { title: "", sections: [{ title: "x", body: "- Clean up HubSpot now" }] } as unknown as Parameters<typeof groupsOf>[1]))));
+
+    const plan = docx(["# 90 day plan for Larkfield Energy", "Prepared for Marcus Bell, CEO, Larkfield Energy", "# What we heard", "Larkfield Energy sells to 40 utilities and closes one deal in nine.", "# Days 1 to 30: see it", "- Sit in on ten calls and read every open deal", "- Agree on one definition of a qualified lead with Marcus Bell", "- List what is missing, and who fixes each part", "- Write down how a deal moves from first call to signed", "# Days 31 to 60: fix it", "- Clean up the open deals so that each one has a next step", "- Run the first weekly pipeline meeting with Marcus", "- Show Marcus Bell one page of numbers each Friday", "- Build a plan to reach $2,400,000 in new sales by March 31", "# Days 61 to 90: hand it over", "- Your own manager runs the weekly meeting, and I sit at the back", "- Map the roles the team needs to reach $2,400,000", "- Marcus Bell decides what the next quarter is for", "# Investment", "The fee is $9,000 a month for 3 months.", "Bills are due within 15 days."]);
+    const c = await F.readTemplate3(VERA, "plan.docx", plan);
+    const put = c.rows.flatMap((r, p) => r.gone.flatMap((g) => (g.l !== undefined && /\[amount\]/.test(g.text) ? [{ p, l: g.l, names: [] }] : [])));
+    check("the check screen gets plain blanks, no numbers and no signs", put.length === 2 && !/[\uE000-\uF8FF]/.test(JSON.stringify(c)), put);
+    const k = await F.keepTemplate3(VERA, { id: c.id, changes: { back: put } });
+    const kept1 = (await lib())!.templates.find((t) => t.id === k.template.id)!;
+    check("saved with a number for each blank, and none of the old words", kept1.blocks.some((b) => b.groups?.body?.length) && !/Marcus|2,400,000|March|[\uE000-\uF8FF]/.test(JSON.stringify(kept1)), kept1.blocks.map((b) => b.groups));
+    const start = (more: object = {}) => P3.blank3(VERA, { companyName: "Norwood Dental", template: k.template.id, ...more }, O);
+    let v = await start();
+    const asks = () => v.blanks!.filter((q) => q.say === undefined);
+    const say = async (blanks: object) => (v = await P3.patch3(VERA, v.proposal.id, { rev: v.proposal.rev, blanks }, O));
+    const text = () => v.p3.blocks.map((b) => `${b.heading}\n${b.body}`).join("\n");
+    check("9 blanks are 3 questions: the contact, the goal, the day. The company is filled in", asks().length === 3 && v.blanks!.map((q) => `${q.blank} ${q.places} ${q.say ?? ""}`).join() === "[client contact] 5 ,[client] 1 Norwood Dental,[amount] 2 ,[date] 1 ", v.blanks!.map((q) => `${q.blank} ${q.places}`));
+    check("  each says every line it is about, with the blank marked", asks()[1].lines.length === 2 && asks()[1].lines.every((l) => l.bits.some((b) => b.on && b.t === "[amount]")) && /Map the roles/.test(asks()[1].lines[1].bits[0].t), asks()[1]);
+    check("  and the ready list asks once for each", v.ready.filter((r) => r.id.startsWith("blank-")).length === 3 && v.ready.some((r) => /add an amount, in 2 places$/.test(r.label)), v.ready.map((r) => r.label));
+    const [who1, goal, day] = asks().map((q) => q.group);
+    await say({ group: goal, say: "$800,000" });
+    check("one answer fills every place", (text().match(/\$800,000/g) ?? []).length === 2 && !text().includes("[amount]") && asks().length === 2, text());
+    await say({ group: goal, say: "$900,000" });
+    check("  and is changed in every place later", (text().match(/\$900,000/g) ?? []).length === 2 && !text().includes("$800,000"), text());
+    const last = v.p3.blocks.find((b) => b.body.includes("Map the roles"))!;
+    v = await P3.patch3(VERA, v.proposal.id, { rev: v.proposal.rev, block: { id: last.id, body: `- A new first line, typed by hand\n${last.body.replace("$900,000", "a million")}` } }, O);
+    await say({ group: goal, say: "$950,000" });
+    check("a place written over by hand is theirs, and the others still follow", text().includes("reach a million") && (text().match(/\$950,000/g) ?? []).length === 1, text());
+    await say({ group: who1, say: "Dana Whitfield" });
+    check("  and what moved down the page by hand is still found", (text().match(/Dana Whitfield/g) ?? []).length === 5 && !text().includes("[client contact]") && text().includes("- Dana Whitfield decides what"), text());
+    const before = text();
+    const shown = v.blanks!.find((q) => q.group === day)!.lines;
+    await say({ group: day, out: true });
+    check("\"Take it out\" does what it showed: that line goes, and nothing else", shown.length === 1 && shown[0].left === "" && text() === before.split("\n").filter((l) => !l.includes("[date]")).join("\n") && asks().length === 0, [shown, text()]);
+    await say({ back: true });
+    check("  and one tap puts it back, with its question", text() === before && asks().length === 1 && !v.p3.tpl!.last, text());
+    await say({ group: day, out: true });
+    v = await P3.patch3(VERA, v.proposal.id, { rev: v.proposal.rev, role: "Fractional CRO" }, O);
+    check("  not after something else was changed", /^409/.test((await refused(P3.patch3(VERA, v.proposal.id, { rev: v.proposal.rev, blanks: { back: true } }, O))) ?? ""));
+    check("no blank is left between the page and Share", !v.ready.some((r) => r.id.startsWith("blank-")), v.ready);
+    for (const [bad, why] of [[{ group: goal, say: "  " }, "nothing"], [{ group: goal, say: "[date]" }, "a bracket"], [{ group: 999, say: "x" }, "no such question"], [{ group: goal, say: "x".repeat(121) }, "a paragraph"]] as const) check(`  an answer that is ${why} is refused in words`, /^4\d\d [A-Z][^{}<>]+[.]$/.test((await refused(P3.patch3(VERA, v.proposal.id, { blanks: bad }, O))) ?? ""), await refused(P3.patch3(VERA, v.proposal.id, { blanks: bad }, O)));
+
+    const { startBlanks, blanksOf, takeBlankOut } = BL;
+    const block = (id: string, heading: string, body: string) => ({ id, kind: "custom" as const, title: "The work", heading, body });
+    const page = (...blocks: ReturnType<typeof block>[]) => ({ blocks, outline: [], proof: [], tpl: { id: "t", name: "t" } }) as Parameters<typeof startBlanks>[0];
+    const g = (t: string, ...n: number[]) => TP.numbered(t, n);
+    const x = page(block("a", "First steps", g("- Meet [client contact] and [client contact] in week one\n- [client contact] signs off", 1, 2, 1)));
+    startBlanks(x, { client: "Norwood Dental", contact: "Dana Whitfield" });
+    check("the contact on file fills one person, and the second person is asked for", x.blocks[0].body === "- Meet Dana Whitfield and [client contact] in week one\n- Dana Whitfield signs off" && blanksOf(x, "Norwood Dental").filter((q) => q.say === undefined).map((q) => q.ask).join() === "Who else do you work with at Norwood Dental?", x.blocks[0].body);
+    const y = page(block("a", "Move to [your tool]", "## Week one\n- Open [your tool]. Read every deal.\n- **Logins**: [your tool] admin rights\n## Week two of [date]\nA note each Friday. [date] is the last one."));
+    startBlanks(y, { client: "Norwood Dental", contact: "" });
+    const by = blanksOf(y, "Norwood Dental");
+    check("a template saved before this asks for each blank by itself", by.length === 5 && new Set(by.map((q) => q.group)).size === 5, by.map((q) => q.blank));
+    const z = page(block("a", g("Move to [your tool]", 1), g("## Week one\n- Open [your tool]. Read every deal.\n- **Logins**: [your tool] admin rights\n## Week two\n- Turn [your tool] off", 1, 1, 1)));
+    startBlanks(z, { client: "Norwood Dental", contact: "" });
+    const lines1 = blanksOf(z, "Norwood Dental")[0].lines.map((l) => l.left);
+    takeBlankOut(z, 1);
+    check("taken out: the sentence goes, the rest of its line stays, a title keeps a name, and no heading stands over nothing", z.blocks[0].heading === "The work" && z.blocks[0].body === "## Week one\n- Read every deal.", z.blocks[0]);
+    check("  as it was shown before the tap", JSON.stringify(lines1) === JSON.stringify(["The work", "Read every deal.", "", "", ""]), lines1);
+  };
+  await once();
   await T.tableInternals.mutate((s) => void (s.p3lib!.mem_vera = shelf));
   /* ================= 5. the price ================= */
   console.log("\nthe price");

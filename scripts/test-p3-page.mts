@@ -6,6 +6,7 @@
  *  - a section left out, and a line put back;
  *  - Merlin's own kinds; a file that can't be read; no connection, with every tap still there;
  *  - Anthropic's question (RN_P3_SECOND): a no sends nothing; Settings gives the yes and takes it back, and Merlin asks again;
+ *  - a page from a template: one question for each fact, one answer in every place, "Take it out" and every answer changed later;
  *  - with the switch off none of it is there.
  *
  *   npx next build && npx tsx scripts/test-p3-page.mts      PICS=<folder> keeps the pictures
@@ -202,6 +203,88 @@ await served(PORT + 3, { RN_P3_TEMPLATES: "1" }, async ({ base }) => {
   const { p } = await opened(base, 390, "/?p=settings&sec=data");
   await p.locator("text=Where your data goes").first().waitFor({ timeout: 60_000 });
   check("Settings has no such switch, and the name of who reads is nowhere", (await p.locator("#won-reads").count()) === 0 && !/Anthropic/.test(await p.innerText("body")));
+});
+
+/** A plan with few facts, said again and again. Made up. */
+const PLAN = "# 90 day plan for Larkfield Energy\nPrepared for Marcus Bell, CEO, Larkfield Energy\n## What we heard\nLarkfield Energy sells to 40 utilities and closes one deal in nine.\n## Days 1 to 30: see it\n- Sit in on ten calls and read every open deal\n- Agree on one definition of a qualified lead with Marcus Bell\n- List what is missing, and who fixes each part\n- Write down how a deal moves from first call to signed\n## Days 31 to 60: fix it\n- Clean up the open deals so that each one has a next step\n- Run the first weekly pipeline meeting with Marcus\n- Show Marcus Bell one page of numbers each Friday\n- Build a plan to reach $2,400,000 in new sales by March 31\n## Days 61 to 90: hand it over\n- Your own manager runs the weekly meeting, and I sit at the back\n- Map the roles the team needs to reach $2,400,000\n- Marcus Bell decides what the next quarter is for\n## Investment\nThe fee is $9,000 a month for 3 months.\n";
+console.log("\na page from a template: its questions");
+await served(PORT + 4, { RN_P3_TEMPLATES: "1" }, async ({ base, kept }) => {
+  for (const w of [390, 1280]) {
+    console.log(`\n${w} wide`);
+    const x = await opened(base, w);
+    const { p, view, shot } = x;
+    await x.start();
+    await x.file(PLAN);
+    await view("check");
+    await p.click("[data-tpl-out]");
+    for (const l of ["Build a plan to reach", "Map the roles"]) {
+      const row = p.locator(".tpl-lines li", { hasText: l });
+      check(`the check screen says amount for a goal, never price (${l})`, /amount/.test(await row.innerText()) && !/price/.test(await row.innerText()), await row.innerText());
+      await row.locator("[data-tpl-line]").click();
+    }
+    await shot("goal");
+    await p.keyboard.press("Escape");
+    await p.click("[data-tpl-keep]");
+    await nap(300);
+    if (await p.locator("[data-tpl-save]").count()) await p.click("[data-tpl-save]");
+    await view("saved");
+    await p.goto(`${base}/?p=proposals`, { waitUntil: "load" });
+    await p.locator("button", { hasText: "Create new" }).click({ timeout: 60_000 });
+    await p.locator('[role="menuitem"]', { hasText: "From a saved template" }).click();
+    await p.locator(".ps-sheet .pb-deal input").first().fill("Norwood Dental");
+    await p.locator(".ps-sheet button", { hasText: "Create the page" }).click();
+
+    const box = p.locator("[data-questions]");
+    await box.waitFor({ timeout: 60_000 });
+    const h = () => box.locator("h2").innerText();
+    const tab = () => box.locator(".bq-tab").innerText();
+    await nap(400);
+    await shot("questions-contact");
+    check("a new page opens on its questions, and the client is in the first one", (await h()) === "Who do you work with at Norwood Dental?" && (await tab()) === "3 questions left", [await h(), await tab()]);
+    check("  it shows a line with the blank, and the field is ready to type in", (await box.locator("mark").first().innerText()) === "their contact" && (await box.locator("input").evaluate((e: Element) => e === document.activeElement)));
+    await box.locator("input").fill("Dana Whitfield");
+    await p.keyboard.press("Enter");
+    await box.locator("h2", { hasText: "What amount goes here?" }).waitFor();
+    await box.locator("summary").click();
+    await shot("questions-amount");
+    check("one answer filled 4 places, and the next question says how many it fills", (await p.locator(".pe-canvas").innerText()).split("Dana Whitfield").length === 5 && /Fill in 2 places/.test(await box.innerText()) && (await tab()) === "2 questions left", await box.innerText());
+    await box.locator("input").fill("$800,000");
+    await box.locator("[data-bq-fill]").click();
+    await box.locator("h2", { hasText: "Which date goes here?" }).waitFor();
+    await box.locator("[data-bq-show]").click();
+    await shot("questions-out");
+    check("\"Take it out\" shows the line first, and nothing has changed yet", (await h()) === "1 line would change" && /Build a plan to reach \$800,000/.test(await box.innerText()) && (await p.locator(".pe-canvas").innerText()).includes("[date]"), await box.innerText());
+    await box.locator("[data-bq-out]").click();
+    await box.locator("h2", { hasText: "Every blank is filled in" }).waitFor();
+    check("  then it goes", !(await p.locator(".pe-canvas").innerText()).includes("Build a plan"));
+    await nap(300);
+    await shot("questions-done");
+    await box.locator("[data-bq-back]").click();
+    await box.locator("h2", { hasText: "Which date goes here?" }).waitFor();
+    check("  and one tap puts it back, with its question", (await p.locator(".pe-canvas").innerText()).includes("Build a plan"));
+    await box.locator("[data-bq-skip]").click();
+    await box.locator("h2", { hasText: "1 question still open" }).waitFor();
+    await shot("questions-list");
+    await box.locator("button", { hasText: "Change" }).first().click();
+    await box.locator("input").fill("Renee Oduya");
+    await box.locator("[data-bq-fill]").click();
+    await box.locator("h2", { hasText: "1 question still open" }).waitFor();
+    check("an answer is changed in every place at once", (await p.locator(".pe-canvas").innerText()).split("Renee Oduya").length === 5 && !(await p.locator(".pe-canvas").innerText()).includes("Dana Whitfield"));
+    await box.locator("[data-bq-page]").click();
+    await box.waitFor({ state: "detached" });
+    await shot("questions-page");
+    check("closed, the page says what is left, one tap away", /1 question to answer/.test(await p.innerText("[data-asks]")));
+    await p.locator("[data-asks] button").click();
+    await box.locator("input").fill("June 30");
+    await p.keyboard.press("Enter");
+    await box.locator("h2", { hasText: "Every blank is filled in" }).waitFor();
+    check("  and with the last one answered no blank is left", !/\[(?:date|amount|client)/.test(await p.locator(".pe-canvas").innerText()));
+    const wide = await box.evaluate((e: Element) => [...e.querySelectorAll("button")].filter((b) => b.scrollWidth > b.clientWidth + 1).length);
+    check("  no button's words are cut", wide === 0, wide);
+    await p.context().close();
+  }
+  await nap(1_500);
+  check("nothing on the disk says who or what the blanks stood for", kept().includes("Renee Oduya") && !/Larkfield Energy|Marcus Bell|2,400,000/.test(kept()));
 });
 
 console.log("\nthe switch off");

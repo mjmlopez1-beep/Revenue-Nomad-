@@ -88,6 +88,7 @@ export interface TemplateBlock {
   body?: string;
   /** The small label over it on the page, when the page has no name for its kind. None: its title stands alone. */
   label?: string;
+  groups?: TplGroups;
 }
 /** One of the packages they sell, by their own name for it. `pick`: the one they recommend. */
 export interface TplPack {
@@ -115,6 +116,14 @@ export interface SavedTemplate {
   /** The member's own firm, as their file says it: known the next time they upload one. */
   firm?: string;
 }
+/**
+ * Which blanks stood for the same words: a number for each blank, in the order they stand. Blanks with one number are one question, and
+ * one answer fills them all. The words themselves are kept nowhere. 0, or none: that blank is asked for by itself.
+ */
+export interface TplGroups {
+  title?: number[];
+  body?: number[];
+}
 /** A line that came out because Merlin could not tell whose a name in it is: it goes back with one tap. The name itself is not kept here: "[name]" stands for it. */
 export interface PendingLine {
   text: string;
@@ -124,6 +133,8 @@ export interface PendingLine {
   mark?: string;
   /** How many names are blank in it that may be the member's own. 0: the line goes back with its blanks. */
   n: number;
+  /** The groups of its blanks, in their order (TplGroups). */
+  groups?: number[];
 }
 export interface PendingPart {
   title: string;
@@ -141,6 +152,7 @@ export interface PendingPart {
   lines?: PendingLine[];
   /** The price stands in this part, and the file has no part of its own for it: on the page it comes right after. */
   priced?: true;
+  groups?: TplGroups & { spare?: number[] };
 }
 /** One upload waiting for "Looks right". Scrubbed words only: no file, no file name, no old client's name. Replaced by the next upload, gone once saved, and after 7 days. */
 export interface PendingTemplate {
@@ -235,6 +247,11 @@ export const STATE_SAY: Record<P3State, string> = {
   expired: "Expired",
 };
 
+/** An answer to a blank is a name, a date or an amount, never a paragraph. The field stops there. */
+export const ANSWER_LONG = 120;
+/** One place of a blank in a block's words (its heading, a line break, its body): where it starts, how long it is, and its group. Answered, it still knows its group, so the answer can be changed everywhere at once. */
+export type BlankSpot = [at: number, len: number, group: number];
+
 export interface P3 {
   v: 3;
   /** "outline": the short outline the member corrects. "page": the block page is built. */
@@ -292,6 +309,12 @@ export interface P3 {
      * in dollars, with what the paper says. `words`: amounts in that money in their rules on paying. The member's alone.
      */
     asks?: { rows: Record<string, string>; words: string[] };
+    /** Where the template's blanks stand in each block, by the block's id (blanks.ts). */
+    spots?: Record<string, BlankSpot[]>;
+    /** What each group is a blank for, by its number: "[your tool]". It still says so when it is answered. */
+    kinds?: Record<string, string>;
+    /** What "Take these out" took a moment ago, so that one tap puts it back. Gone with the next change. */
+    last?: { blocks: Record<string, { title: string; heading: string; body: string; spots: BlankSpot[] }> };
   };
   /** Set aside from the list by the member. Nothing else changes. */
   archivedAt?: string;

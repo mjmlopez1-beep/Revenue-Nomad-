@@ -8,6 +8,7 @@
  * always gives the same template.
  */
 import { LINE_MOST, timed, words, type DocLook } from "./doc";
+import { groupsOf, type PartGroups } from "./groups";
 import { CONDITION, WAITS, blanked, calledIn, cents, handlesWith, tally, tradeIn, weigh, type Around, type Gone, type Look, type Tally, type Weighed, undated } from "./facts";
 import { CASH, MONEY, MONEY_SAID, partOf, type Part } from "./kinds";
 import { escName, namesIn, isTitled, type ClientNames, type OwnNames, type ReadNames, type Where } from "./names";
@@ -64,6 +65,8 @@ export interface TemplateRead {
   name: string;
   sells: Sells;
   parts: TemplatePart[];
+  /** Which blanks of the parts stood for the same words, by number (groups.ts). */
+  groups?: PartGroups[];
   stories: Story[];
   taken: Taken;
   /** One clear price, or the package they recommend. */
@@ -890,7 +893,11 @@ export type TemplateDoc = { title: string; sections: Section[]; look: DocLook; e
  * for the client. `client` is their answer to "Who was this for?": a name, or "" when it is none of those shown.
  * `second` is what a closer reader found in the file (second.ts); without it the rules stand alone.
  */
-export const templateOf = (doc: TemplateDoc, own: OwnNames = { people: [], firms: [] }, client?: string | null, second?: Second): TemplateRead => timed(() => weighed(doc, own, client, second));
+export const templateOf = (doc: TemplateDoc, own: OwnNames = { people: [], firms: [] }, client?: string | null, second?: Second): TemplateRead => timed(() => {
+  const t = weighed(doc, own, client, second);
+  // With a closer reader's word the parts change once more: they are numbered then (second.ts).
+  return second ? t : { ...t, groups: groupsOf(t, doc) };
+});
 function weighed(doc: TemplateDoc, own: OwnNames, client?: string | null, second?: Second): TemplateRead {
   const known = doc.sections.map((s, i) => {
     const at = { label: s.label, at: i, of: doc.sections.length };
