@@ -32,7 +32,7 @@ const FIRM = /\b(?:inc|llc|llp|l\.l\.c|ltd|corp|co|company|group|partners|partne
 const PERSON = /^(?:(?:Mr|Ms|Mrs|Mx|Dr)\.?\s+)?[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}]\.?)?(?:\s+[\p{Lu}][\p{L}'-]+){1,2}$/u;
 /** Words that stand where a name should and are not one: a template's own, a heading, a role. */
 const NOBODY = new Set(
-  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website by between among and with dear hi hello consulting advisory contract letter amended restated its print printed signatory authorized accepted agreed whereas re subject note paid pay payment billing notice after either each both all any if then there here only also at on or of".split(" "),
+  "the a an our your my this that these those we i you it us me client customer company consultant contractor provider advisor vendor firm party parties name names organization business employer statement work sow agreement proposal services service scope fees fee term terms date effective project engagement fractional interim part-time full-time chief executive officer finance financial marketing sales revenue operations technology people product growth security cfo cmo cro coo cto chro ciso cpo monthly retainer hours signature signed title page version confidential attention from to tbd tba n/a na january february march april may june july august september october november december monday tuesday wednesday thursday friday saturday sunday what how when who why where yes no month week day year overview summary background investment pricing deliverables timeline next steps approach goals about included not is state laws law united states exhibit schedule section appendix attachment amendment order form master renewal invoice number address email phone website by between among and with dear hi hello consulting advisory contract letter amended restated its print printed signatory authorized accepted agreed whereas re subject note paid pay payment billing notice after either each both all any if then there here only also at on or of prepared submitted created written presented proposed sent issued draft two three four five six seven eight nine ten eleven twelve".split(" "),
 );
 /** Tools and big names a proposal mentions often. Never the client on frequency alone. */
 const TOOLS = new Set("hubspot salesforce stripe slack google meta facebook instagram linkedin quickbooks netsuite excel notion asana jira shopify klaviyo zoom microsoft amazon aws azure github zapier gong outreach apollo figma soc hipaa gdpr crm erp arr mrr kpi kpis okr okrs roi seo ads ceo cfo cmo cro coo cto ai api irs gst vat hr it usd us uk eu q1 q2 q3 q4 granola claude chatgpt merlin docusign".split(" "));
@@ -44,6 +44,15 @@ const mine = (name: string, own: Own) => [...own.people, ...own.firms].some((o) 
 
 /** A name stops where its sentence does: "proposal for Norwood Dental. This plan" is Norwood Dental. "St.", "Corp." and "U.S." go on. */
 const oneSentence = (s: string): string => s.replace(/(?<![\p{L}.])(?!(?:Corp|Assoc|Dept|Univ|Intl|Bros|Prof|Capt)\.)([\p{L}\d&'-]{4,})\.\s[\s\S]*$/u, "$1");
+/** Two people, not a firm: "Dana Whitfield and Marcus Bell". */
+const PAIR = /^[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}.'-]*){1,2}\s+(?:and|&)\s+[\p{Lu}][\p{L}'-]+(?:\s+[\p{Lu}][\p{L}.'-]*){1,2}$/u;
+/** An address block read as one line: "Managing Director Norwood Dental" is Norwood Dental, "Marcus Bell Bell & Oduya Freight" is Bell & Oduya Freight. */
+const JOB = /^(?:(?:Managing|Executive|Finance|Financial|Chief|Senior|Vice|Interim|Acting|Group|Head|General|Operations|Operating|Commercial|Marketing|Sales|Medical|Clinical|Technical|Information|Technology|Revenue|People|Product|Practice|Office|Program|Regional|Co|of)[\s-]+)*(?:Director|Officer|Manager|President|Partner|Founder|Principal|Owner|Chair(?:man|woman|person)?|Administrator|Treasurer|CEO|CFO|COO|CTO|CRO|CMO|CPO|CIO|CISO)\s+(?=[\p{Lu}])/u;
+const unaddressed = (s: string): string => {
+  const job = s.match(JOB)?.[0].length ?? 0;
+  const twice = [...s.matchAll(/(?<![\p{L}\d])([\p{Lu}][\p{L}'-]{2,})\s+(?=\1(?![\p{L}\d]))/gu)].at(-1);
+  return s.slice(Math.max(job, twice ? twice.index + twice[0].length : 0));
+};
 /** A capital that only starts the sentence: "Between Norwood Dental, LLC". */
 const STARTS = /^(?:Between|By|With|For|This|Dear|And|To|From|At|On|If|Then|When|While|As|In|Our|Your|My|Hi|Hello)\s+(?=[\p{Lu}\d])/u;
 /** The company in what a label holds: "Marcus Bell, COO, Larkfield Energy" is Larkfield Energy. */
@@ -53,8 +62,9 @@ function firmOf(raw: string): { name: string; from: number } | null {
     .map((b) => {
       const m = b.t.match(new RegExp(`(?<![\\p{L}\\d])${NAME}`, "u"));
       const skip = m?.[0].match(STARTS)?.[0].length ?? 0;
-      const whole = m && oneSentence(m[0].slice(skip));
-      return m && whole ? { name: saidName(whole), whole, from: b.at + m.index! + skip } : null;
+      const first = m && oneSentence(m[0].slice(skip));
+      const whole = first && unaddressed(first);
+      return m && first && whole ? { name: saidName(whole), whole, from: b.at + m.index! + skip + first.length - whole.length } : null;
     })
     .filter((b): b is { name: string; whole: string; from: number } => !!b && b.name.length > 1 && b.name.length <= 70 && !nobody(b.name) && !(TITLE.test(b.name) && !FIRM.test(b.whole)));
   const firms = ok.filter((b) => FIRM.test(b.whole));
@@ -112,8 +122,8 @@ export function clientIn(f: FileText, own: Own): Client {
     const from = at + got.from;
     const n: FoundName = { name: got.name, at: from, end: from + got.name.length };
     const b = blockAt(f, from);
-    if (!b || b.order || isOpen(f, n.at, n.end) || mine(n.name, own)) return;
-    if (![...ours].some((o) => same(o, n.name))) (PERSON.test(n.name) && !FIRM.test(raw) ? maybe : list).push(n);
+    if (!b || b.order || isOpen(f, n.at, n.end) || mine(n.name, own) || words(n.name).every((w) => TOOLS.has(w))) return;
+    if (![...ours].some((o) => same(o, n.name))) ((PERSON.test(n.name) && !FIRM.test(raw)) || (PAIR.test(n.name) && !FIRM.test(n.name)) ? maybe : list).push(n);
   };
   const defined = definedIn(f);
   for (const d of defined) if (OURS.test(d.role)) for (const x of [firmOf(d.raw)?.name, ...d.raw.split(",").map((y) => saidName(y))]) if (x && x.length > 3 && x.length < 60 && /^\p{Lu}/u.test(x) && !nobody(x)) ours.add(x);
@@ -179,7 +189,9 @@ export function clientIn(f: FileText, own: Own): Client {
   for (const n of sure) (groups.find((g) => g.some((x) => same(x.name, n.name))) ?? (groups.push([]), groups[groups.length - 1])).push(n);
   const best = groups.map((g) => ({ n: g.length, ...g.reduce((a, b) => (b.name.length > a.name.length ? b : a)) })).sort((a, b) => b.n - a.n);
   const seen: FoundName[] = [];
-  for (const n of [...best, ...maybe]) if (!seen.some((x) => same(x.name, n.name))) seen.push({ name: n.name, at: n.at, end: n.end });
+  // A firm before a person: whoever signs is not who pays.
+  const person = (n: { name: string }) => Number(!FIRM.test(n.name) && (PERSON.test(n.name) || PAIR.test(n.name)));
+  for (const n of [...best, ...[...maybe].sort((a, b) => person(a) - person(b))]) if (!seen.some((x) => same(x.name, n.name))) seen.push({ name: n.name, at: n.at, end: n.end });
   return { sure: best.length === 1 ? seen[0] : null, maybe: seen.slice(0, 3) };
 }
 

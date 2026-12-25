@@ -140,6 +140,8 @@ const DATE = new RegExp(
     `(?<![\\d-])(\\d{4})-(\\d{2})-(\\d{2})(?![\\d-])`,
     // 10/1/2026 | 10.1.26
     `(?<![\\d./-])(\\d{1,2})([/.-])(\\d{1,2})\\14(\\d{4}|\\d{2})(?![\\d./-])`,
+    // Monday 9 March. "Weeks 3 to 12 January 18" is January 18.
+    `(?<![\\p{L}\\d.,/$-])(\\d{1,2})(st|nd|rd|th)?\\s+(?:of\\s+)?(${MON})\\b(?!\\.?,?\\s+\\d)`,
   ].join("|"),
   "giu"
 );
@@ -178,7 +180,7 @@ export function datesIn(text: string): Written[] {
       const y = m[16].length === 2 ? 2000 + Number(m[16]) : Number(m[16]);
       if (a > 12 && b <= 12) out.push({ y, m: b, d: a, ...base });
       else if (a <= 12) out.push({ y, m: a, d: b, ...base, ...(b <= 12 && a !== b ? { odd: true as const } : {}) });
-    }
+    } else if (m[17] && /^[A-Z]/.test(m[19]) && (m[18] || !/^may$/i.test(m[19]))) out.push({ m: monthNo(m[19]), d: Number(m[17]), ...base });
   }
   return out.filter((d) => d.m >= 1 && d.m <= 12 && (d.y === undefined || (d.y >= 1990 && d.y <= 2100)) && (d.d === undefined || real(d.y ?? 2028, d.m, d.d)));
 }
