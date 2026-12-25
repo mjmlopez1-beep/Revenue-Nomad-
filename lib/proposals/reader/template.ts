@@ -395,7 +395,7 @@ function namesStaying(parts: TemplatePart[], names: ClientNames): string[] {
 export interface Second {
   /** What becomes of the lines of a part, asked in their order. */
   look: (part: number, a: Around) => Look;
-  /** Each line of that part has an answer, so the part is judged by its lines, not by its title or its place. */
+  /** The lines of that part have their answers, but for a few at most: it is judged by them, not by its title or its place. */
   every: (part: number) => boolean;
   /** What each section is for. */
   kinds?: readonly Part[];

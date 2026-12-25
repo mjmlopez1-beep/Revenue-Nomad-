@@ -24,10 +24,10 @@ export const readLeft = (s: Used, memberId: string, nowMs: number): boolean => r
 export const AGREE_READ = {
   tab: "Before the first one",
   title: "Can Anthropic read your proposal for Merlin?",
-  line: "Only its words are sent. Merlin keeps your template, not the file.",
+  line: "Only its words are sent, with names, prices and dates as written.",
   yes: "Yes, read it",
   no: "No, read without it",
-  more: "Anthropic does not train on your proposal. You check everything before it is saved. Say no and Merlin still does it by itself, and may leave you more to check.",
+  more: "Merlin takes out email, web and street addresses and phone numbers first. Anthropic does not train on your proposal, and Merlin keeps your template, not the file. You check everything before it is saved. Say no and Merlin still does it by itself, and may leave you more to check. After a yes, Merlin does not ask again.",
 };
 
 /** The owner's Health: "14 this month, 3.1 cents each, $0.43", and what one of them took. Nothing at all when none was read this month. */

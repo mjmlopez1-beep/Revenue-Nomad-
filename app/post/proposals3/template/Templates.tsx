@@ -39,7 +39,7 @@ type View =
   | { at: "apps" }
   | { at: "ready" }
   | { at: "reading" }
-  | { at: "who"; file: File_; ask: string[] }
+  | { at: "who"; file: File_; a: Answers; ask: string[] }
   | { at: "agree"; file: File_; a: Answers; q: NonNullable<TemplateCheck["agree"]> }
   | { at: "price"; c: TemplateCheck }
   | { at: "check"; c: TemplateCheck; said?: { sells: TplSells; price: PriceRead | null } }
@@ -72,7 +72,7 @@ export function Templates({ library, onLibrary, onUse, onBack }: { library: P3Li
     setErr(null), setView({ at: "reading" });
     const r = await readFile(f.blob, f.name, a);
     if (r.error) return setErr(r.error), setView(from.at === "who" || from.at === "agree" ? from : { at: "start" });
-    if (r.ask.length) return setView({ at: "who", file: f, ask: r.ask });
+    if (r.ask.length) return setView({ at: "who", file: f, a, ask: r.ask });
     if (r.agree) return setView({ at: "agree", file: f, a, q: r.agree });
     setView({ at: r.asksPrice ? "price" : "check", c: r });
   };
@@ -112,7 +112,7 @@ export function Templates({ library, onLibrary, onUse, onBack }: { library: P3Li
   else if (view.at === "apps") body = <Apps onBack={() => go({ at: "start" })} onUpload={upload} onRead={(t) => void read({ blob: new Blob([t], { type: "text/markdown" }), name: "proposal.md" })} />;
   else if (view.at === "ready") body = <Ready err={err} busy={busy} onBack={() => go({ at: "start" })} onPick={(k) => void ready(k)} />;
   else if (view.at === "reading") body = <Reading />;
-  else if (view.at === "who") body = <Who ask={view.ask} err={err} onBack={() => go({ at: "start" })} onPick={(client) => void read(view.file, { client })} />;
+  else if (view.at === "who") body = <Who ask={view.ask} err={err} onBack={() => go({ at: "start" })} onPick={(client) => void read(view.file, { ...view.a, client })} />;
   else if (view.at === "agree") body = <Agree q={view.q} err={err} onBack={() => go({ at: "start" })} onSay={(say) => void read(view.file, { ...view.a, say })} />;
   else if (view.at === "price") body = <WhichPrice sells={view.c.sells} prices={view.c.prices} onBack={() => go({ at: "start" })} onSay={(sells, price) => go({ at: "check", c: view.c, said: { sells, price } })} />;
   else if (view.at === "check") body = <Check key={view.c.id} c={view.c} said={view.said} err={err} busy={busy} onBack={() => go({ at: view.c.source === "file" ? "start" : "ready" })} onKeep={(ch) => void keep(view.c.id, ch)} />;

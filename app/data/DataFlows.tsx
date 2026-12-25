@@ -141,10 +141,12 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             </p>
             {won && (
               <p className="cl-p">
-                For a proposal the member won and uploads to make their template from, Merlin takes out the client&apos;s names, people, prices and dates it finds first, on its own server, with no AI
-                model. After the member&apos;s yes, one request then holds the proposal&apos;s lines, with blanks where those stood, and the member&apos;s name, firm and role: not the file, not its
-                name, and never their email or phone. The answer only marks lines as the member&apos;s own or the client&apos;s. Merlin checks each mark and does the rest itself. A member who says no gets their template without
-                an AI model. Merlin keeps the yes and, for each reading, only numbers, never a word of the proposal.
+                For a proposal the member won and uploads to make their template from, Merlin reads the file on its own server, with no AI model, and takes out every email address, phone number,
+                web address and street address it finds. After the member&apos;s yes, the request holds the proposal&apos;s words as they stand, the client&apos;s names, the prices and the dates
+                among them, and the member&apos;s name, firm and role: not the file, not its name, not the parts marked internal, and nothing else from the member&apos;s account. A long proposal
+                takes two requests. The answer points at lines and copies words from them: who the client was, whose each line is, where the parts start, the price and the past clients. Merlin
+                checks each of these against the file and does the rest itself. A member who says no gets their template without an AI model. Merlin keeps the yes and, for each reading, only
+                numbers, never a word of the proposal.
               </p>
             )}
             <p className="cl-p">

@@ -67,9 +67,9 @@ const RN_USE =
 
 /** Going over a proposal they won (lib/proposals/p3/secondLook.ts, RN_P3_SECOND): what Anthropic gets, added to its row while it is on. */
 const WON_GETS =
-  " And only after you say yes to it: the lines of a proposal you won and upload to make your template from, for that one reading, to mark what is true of that client alone. Merlin takes out the client's names, people, prices and dates it finds first, and sends your name, firm and role with the lines. Never the file or its name, and never your email or phone. Merlin keeps your template, not the file.";
+  " And only after you say yes to it: the words of a proposal you won and upload to make your template from, for that one reading, to find what is about that client alone. The words go as they stand, the client's names, the prices and the dates among them, with your name, firm and role. Merlin first takes out every email address, phone number, web address and street address it finds, and leaves out the parts marked internal. Never the file or its name, and nothing else from your account. Merlin keeps your template, not the file.";
 /** The same under "Changes to this policy". Its day and its version number come with the switch. */
-const WON_CHANGE = "Proposals you won. When you upload one to make your template from and say yes, its lines go to Anthropic's API for that one reading, after Merlin takes out the client's names it finds. Merlin keeps your template, not the file.";
+const WON_CHANGE = "Proposals you won. When you upload one to make your template from and say yes, its words go to Anthropic's API for that one reading, the client's names, the prices and the dates among them. Merlin takes out the email, web and street addresses and phone numbers it finds first. Merlin keeps your template, not the file.";
 
 const STARTS = dayWords(POLICY.starts, true);
 /** When the steps part starts for someone who joined before 1.9, in every version. */
@@ -147,10 +147,11 @@ export function PrivacyView({ support, send = false, next = true, rn = false, wo
                   {wonOn ? (
                     <li>
                       Have Anthropic read a proposal you won, when you upload one to make your template from. It is off until you say yes to it. Version {PRIVACY_BEFORE} below says Merlin sends
-                      nothing to a model provider except when it drafts or changes a proposal for you. With your yes, that changes in one way: the lines of a proposal you upload there go to
-                      Anthropic&apos;s API, for that one reading, to mark what is true of that client alone. Merlin takes out the client&apos;s names, people, prices and dates it finds first, and
-                      sends your name, firm and role with the lines. Never the file or its name, and never your email or phone. Anthropic&apos;s API terms don&apos;t let it train its models on
-                      this. Merlin keeps your template, not the file. Without your yes, Merlin makes the template on its own server and sends it to no one.
+                      nothing to a model provider except when it drafts or changes a proposal for you. With your yes, that changes in one way: the words of a proposal you upload there go to
+                      Anthropic&apos;s API, for that one reading, to find what is about that client alone. The words go as they stand, the client&apos;s names, the prices and the dates among
+                      them, with your name, firm and role. Merlin first takes out every email address, phone number, web address and street address it finds, and leaves out the parts marked
+                      internal. Never the file or its name, and nothing else from your account. Anthropic&apos;s API terms don&apos;t let it train its models on this. Merlin keeps your
+                      template, not the file. Without your yes, Merlin makes the template on its own server and sends it to no one.
                     </li>
                   ) : null}
                 </ul>

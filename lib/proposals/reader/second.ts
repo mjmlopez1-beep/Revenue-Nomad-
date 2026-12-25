@@ -179,15 +179,36 @@ function readOf(units: readonly Unit[], edges: readonly string[], asked: readonl
     offers: came.map((x) => offersIn(units, obj(x.answer).prices)),
     free: whole && came.every((x) => Array.isArray(obj(x.answer).prices) && !list(obj(x.answer).prices, 1).length),
     stories: whole
-      ? came.flatMap(({ from, to, answer }) =>
-          list(obj(answer).stories, 24).flatMap((x) => {
-            const s = obj(x);
-            const [first, last] = [int(s.first), int(s.last)];
-            return first >= from && last <= to && last >= first ? [{ name: standing(lines, str(s.name, 120)), from: first, to: last }] : [];
-          }),
+      ? apart(
+          came.flatMap(({ from, to, answer }) =>
+            list(obj(answer).stories, 24).flatMap((x) => {
+              const s = obj(x);
+              const [first, last] = [int(s.first), int(s.last)];
+              // One that goes on past the lines this request was asked about is still one story.
+              return first >= from && first <= to && last >= first && last <= units.length ? [{ name: standing(lines, str(s.name, 120)), from: first, to: last }] : [];
+            }),
+          ),
         )
       : null,
   };
+}
+
+/** Stories in their order, each line in one of them only. */
+function apart(all: (Span & { name: string })[]): (Span & { name: string })[] {
+  const out: (Span & { name: string })[] = [];
+  for (const s of [...all].sort((a, b) => a.from - b.from || b.to - a.to)) {
+    const before = out.at(-1);
+    if (before && s.from <= before.to) {
+      if (s.to <= before.to) continue;
+      if (s.name === before.name) {
+        before.to = s.to;
+        continue;
+      }
+      before.to = s.from - 1;
+    }
+    out.push({ ...s });
+  }
+  return out;
 }
 
 /** Where each part starts, in order. What one request began, the next goes on with. */
@@ -349,20 +370,21 @@ const DAY_OF = new RegExp(`(?<![\\p{L}\\d])(?:(?:Mon|Tues|Wednes|Thurs|Fri|Satur
 /** Written large in the middle of a sentence, "May" and "March" are months: "I can keep May open". */
 const LARGE_MONTH = /(?<=[\p{Ll},] )(?:March|May)(?! (?:\p{Lu}|\d)|[\p{L}\d])/gu;
 
-/** Words that bind: a rule with one of them is never dropped, only blanked. */
-const BINDS = /\b(?:shall|must|may not|agrees?|agreed|due|within|notice|liab\w+|law|courts?|pay(?:s|able|ment)?|invoices?|rights?|own(?:s|ed|ership)|confidential\w*|terminat\w+|cancel\w*|either (?:side|party)|neither)\b/i;
+/** Words that bind: among the terms, a line with one of them reads like a rule, and a rule is never dropped, only blanked. */
+const BINDS =
+  /\b(?:shall|must|may not|agrees?|agreed|agreement|due|within|notices?|liab\w+|laws?|courts?|pay(?:s|able|ments?)?|paid|invoices?|billed|rights?|own(?:s|ed|ership)|(?:is|are|stays?|remains?) (?:still )?(?:yours|mine|ours|private)|confiden\w*|terminat\w+|cancel\w*|refund\w*|insur\w*|in writing|signed|either (?:side|party|of us)|neither)\b/i;
 const BLANKS = [...new Set<string>([...Object.values(BLANK_FOR), "[client contact]"])];
 /** Two of one blank side by side are one to fill. */
 const joined = (s: string): string => BLANKS.reduce((x, b) => x.replace(new RegExp(`${esc(b)}(?:(?:\\s*,)?\\s*(?:(?:and|or|&|/)\\s*)?${esc(b)})+`, "g"), b), s);
 
 /** One line of the file, its mark, and what the rules make of what is left. Undefined: the rules decide alone. */
-function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: Around, kind: Parameters<Look>[1], where: Where, count: Tally): Weighed | null | undefined {
-  const bound = kind !== "title" && (a.part === "agreement" || (a.part === "terms" && BINDS.test(raw)));
-  const out = (w: Weighed): Weighed => ({ gone: "gone" in w ? { ...w.gone, why: "fact" } : { text: w.text, names: [], why: "fact" } });
-  if (mark.is === "theirs") {
-    if (bound) return undefined;
+function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: Around, kind: Parameters<Look>[1], where: Where, count: Tally, clause = false): Weighed | null | undefined {
+  const bound = clause || (kind !== "title" && (a.part === "agreement" || ((a.part === "terms" || a.part === "price") && BINDS.test(raw))));
+  // A rule on paying that it calls the client's: the rules know one when they see it.
+  if (mark.is === "theirs" && bound && a.part === "price") return undefined;
+  if (mark.is === "theirs" && !bound) {
     const w = weigh(raw, a, count, where);
-    return w && out(w);
+    return w && { gone: "gone" in w ? { ...w.gone, why: "fact" } : { text: w.text, names: [], why: "fact" } };
   }
   // What comes out stands as a mark no rule looks into, until the rules have weighed the rest.
   const holes: string[] = [];
@@ -392,11 +414,16 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
     s = s.replace(/\[name\]/g, (b) => (who.has(names.shift()!) ? "[client contact]" : b));
   }
   s = joined(s.replace(/\uFDD1(.)\uFDD2/gu, (_m, c: string) => holes[c.charCodeAt(0) - 0xe010] ?? "")).replace(/\s{2,}/g, " ").trim();
+  // A clause it calls the client's: the names in it are blanked, and the rules say whether the rest stays.
+  if (mark.is === "theirs" && "gone" in w) return { gone: { ...w.gone, text: big(s) } };
   // A title is said to the next client in large letters: with a blank in it, Merlin's own word stands there.
   if (kind === "title" && /\[(?!(?:client|date)\])[^\]]+\]/.test(s)) return { gone: { text: big(s), names: [], why: "fact" } };
   const [left, had] = [ownWords(s), ownWords(raw)];
   // Next to nothing of the writer's left: the line is about the old client. A clause is blanked, never emptied.
-  if (kind !== "title" && (left < Math.min(3, had) || left * 4 < had)) return bound || where.legal ? undefined : { gone: { text: big(s), names: [], why: "fact" } };
+  if (kind !== "title" && (left < Math.min(3, had) || left * 4 < had)) {
+    if (!bound && !where.legal) return { gone: { text: big(s), names: [], why: "fact" } };
+    return a.part === "price" || mark.is === "theirs" ? undefined : settle(raw, { is: "theirs" }, units, read, a, kind, { ...where, legal: true }, count, true);
+  }
   return { text: s };
 }
 
@@ -672,6 +699,8 @@ function without(t: TemplateRead, rules: TemplateRead, own: OwnNames | undefined
   };
 }
 
+/** With this share of its lines answered, a part is judged by them. The few it left out go the rules' way, and don't take the part with them. */
+const ENOUGH = 0.75;
 /** The template by the rules, with what the closer reader found in the file. Null when none of it can be used: then the rules' own is the one. */
 export function applySecond(file: FileRead, units: readonly Unit[], edges: readonly string[], asked: readonly Answered[], rules: TemplateRead): Applied | null {
   const read = units.length ? readOf(units, edges, asked, file.own) : null;
@@ -679,7 +708,7 @@ export function applySecond(file: FileRead, units: readonly Unit[], edges: reado
   const marked = [...read.marks.values()];
   const counts = { theirs: marked.filter((m) => m.is === "theirs").length, blank: marked.filter((m) => m.is === "blank").length, unread: units.length - marked.length };
   // The rules take a firm for the writer's, and the closer reader for the client's: only the member knows.
-  const clash = rules.maker && !file.client ? read.names.find((x) => flat(x) === flat(rules.maker!)) : undefined;
+  const clash = rules.maker && file.client == null ? read.names.find((x) => flat(x) === flat(rules.maker!)) : undefined;
   if (clash) return { template: { ...rules, sure: false, ask: [...new Set([clash, ...(rules.client ? [rules.client] : []), ...read.names.filter((x) => flat(x) !== flat(clash)).slice(0, 1)])] }, sections: file.doc.sections, who: false, ...counts };
   if (rules.maker) read.names = read.names.filter((x) => flat(x) !== flat(rules.maker!));
   if (!read.names.length) return null;
@@ -693,11 +722,13 @@ export function applySecond(file: FileRead, units: readonly Unit[], edges: reado
   for (const [i, s] of doc.sections.entries()) starts.push(cuts ? 0 : (finds[i](s.title || s.body.split("\n")[0], starts.at(-1) ?? 0)?.to ?? starts.at(-1) ?? 0));
   const every = doc.sections.map((s, i) => {
     let at = starts[i];
-    return s.body.split("\n").every((l) => {
+    const lines = s.body.split("\n").filter((l) => flat(l));
+    const answered = lines.filter((l) => {
       const f = finds[i](l, at);
       if (f) at = f.to;
-      return !flat(l) || (!!f && !!markOf(f.units));
+      return !!f && !!markOf(f.units);
     });
+    return answered.length >= lines.length * ENOUGH;
   });
   const known = cuts?.map((c) => ({ ...c.section, part: c.part }));
   const priced = pricedBy(units, read.offers, read.free, known ? pricesOf(known) : { price: rules.price, prices: rules.prices });

@@ -4,8 +4,8 @@
  *   readTemplate3   the uploaded file, read here on this server (lib/proposals/reader). The file itself is never kept.
  *                   What comes back is the member's own words with the old client taken out. When Merlin is not sure
  *                   whose proposal it was, it asks first and keeps nothing. No outside service sees any of it, unless
- *                   RN_P3_SECOND is on and the member said yes: then its lines, names taken out, are gone over once
- *                   more (secondLook.ts).
+ *                   RN_P3_SECOND is on and the member said yes: then Anthropic reads its words once, addresses and
+ *                   phone numbers taken out (secondLook.ts).
  *   startKind3      one of Merlin's six kinds, through the same check
  *   keepTemplate3   "Looks right": the template is saved with what the member tapped, and their stories go to their
  *                   Evidence Bank as private drafts
@@ -216,11 +216,11 @@ export async function readTemplate3(token: string | null, fileName: unknown, byt
   });
   const bank = evidenceOpen(s, me.id, nowMs);
   const asks = (ask: string[]): TemplateCheck => ({ id: "", source: "file", sells: rules.sells, role: "", price: null, priceSay: "", packs: [], asksPrice: false, prices: [], rules: "", rows: [], taken: "", client: null, stories: [], bank, still: [], ask });
-  if (rules.ask.length) return asks(rules.ask.slice(0, 4));
-  // A closer reader goes over the lines, if the member said it may. It can take a while, so no other file waits for it.
+  // A closer reader goes over it first, if the member said it may: it mostly finds who the client was. It can take a while, so no other file waits for it.
   const look = await secondLook(token, { doc, own, client: answered }, rules, say, nowMs);
   if (look.agree) return { ...asks([]), agree: look.agree };
   const t = look.template;
+  if (t.ask.length) return asks(t.ask.slice(0, 4));
   if (!t.parts.some((p) => p.body || p.from !== "yours")) throw new ProposalProblem("Merlin found no sections in that file. Try the Word or PDF you sent.", 422);
   // The reader takes the old client out of every line that stays. If one is still there, nothing is kept.
   if (t.left.length) throw new ProposalProblem("Merlin couldn't take the client out of that file. Try the Word file, or pick another one.", 422);
