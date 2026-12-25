@@ -11,10 +11,9 @@
  * Each run is named, and the longest stretch between two hand-backs is measured: one over STRETCH_SAY_MS is said in the
  * log by the pass's name and the step it was in ("slow stretch detect 4210ms at fills"), never a member or a company.
  */
-import { took } from "../slow";
-
-/** Yield after this many items (a power of two less one, for `(++n & STEP_EVERY) === 0`). */
-export const STEP_EVERY = 127;
+import { AsyncLocalStorage } from "node:async_hooks";
+import { say, took } from "../slow";
+export { STEP_EVERY, runSync } from "../stepping";
 
 /** The thread is given back after this long. */
 const SLICE_MS = () => {
@@ -22,21 +21,13 @@ const SLICE_MS = () => {
   return Number.isFinite(n) && n > 0 ? n : 25;
 };
 
-/** Run the steps to the end, at once. */
-export function runSync<T>(g: Generator<void, T>): T {
-  for (;;) {
-    const r = g.next();
-    if (r.done) return r.value;
-  }
-}
-
 /** The thread back to everything waiting (a timer, a request, the save), then on. */
 export const handBack = (): Promise<void> => new Promise((r) => setImmediate(r));
 
 /** A stretch this long or longer is said in the log. */
 const STRETCH_SAY_MS = () => {
   const n = Number(process.env.RN_STRETCH_SAY_MS);
-  return Number.isFinite(n) && n > 0 ? n : 200;
+  return Number.isFinite(n) && n > 0 ? n : 100;
 };
 /** The step a pass is in (a fixed name), set by the pass as it goes: the log says where a long stretch was. */
 let stepName = "";
@@ -56,15 +47,16 @@ export const stepTimes = (on: boolean): Record<string, number> => {
   stepClock = on ? { at: "", t: performance.now(), ms: new Map() } : null;
   return out;
 };
-type StretchTally = { n: number; max: number; at: string };
+type StretchTally = { n: number; max: number; at: string; /** Runs that ended: every other stretch ended by giving the thread back. */ runs: number };
 const stretches = new Map<string, StretchTally>();
 /** For the checks and the benches: per pass, how many stretches and the longest, with the step it ended in. */
 export const stretchStats = (): Record<string, StretchTally> => Object.fromEntries([...stretches].map(([k, t]) => [k, { ...t, max: Math.round(t.max) }]));
 export const stretchReset = (): void => stretches.clear();
-function stretchDone(name: string, t0: number, from: string) {
+function stretchDone(name: string, t0: number, from: string, ended = false) {
   const ms = performance.now() - t0;
-  const t = stretches.get(name) ?? { n: 0, max: 0, at: "" };
+  const t = stretches.get(name) ?? { n: 0, max: 0, at: "", runs: 0 };
   t.n++;
+  if (ended) t.runs++;
   if (ms > t.max) {
     t.max = ms;
     t.at = from === stepName ? stepName : `${from}..${stepName}`;
@@ -72,7 +64,7 @@ function stretchDone(name: string, t0: number, from: string) {
   stretches.set(name, t);
   if (ms >= STRETCH_SAY_MS()) {
     took(`stretch.${name}`, t0);
-    if (process.env.RN_SLOW !== "off") console.log(`slow stretch ${name} ${Math.round(ms)}ms at ${from === stepName ? stepName || "start" : `${from || "start"}..${stepName}`}`);
+    say(`slow stretch ${name} ${Math.round(ms)}ms at ${from === stepName ? stepName || "start" : `${from || "start"}..${stepName}`}`);
   }
 }
 
@@ -91,7 +83,7 @@ export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promis
     const r = g.next();
     const step = stepName;
     if (r.done) {
-      stretchDone(name, t0, from);
+      stretchDone(name, t0, from, true);
       return r.value;
     }
     if (performance.now() - t0 >= slice) {
@@ -107,11 +99,44 @@ export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promis
  * One at a time, one turn of the loop each: every caller waiting on the same pass wakes at once when it is done, and
  * their own work after it (a member's days, about 100 ms each on production's table) would run back to back, holding
  * the thread for all of them. Each waits its turn here instead, and the thread is given back between turns.
+ *
+ * A member's whole first list (inOrder) is a long job, one of many right after a start. Mixed slice by slice, all of them
+ * end late, and everyone's half-made work is in memory at once. So of the jobs waiting, the one that came first takes the
+ * turn, until it is done or waits for something else. All other work (a short read, a pass they share) has every other
+ * turn, so it never stands behind them.
  */
 const turns: (() => void)[] = [];
+/** The long jobs' waiting turns, by the job's number: the lowest came first. */
+const jobTurns = new Map<number, (() => void)[]>();
+const job = new AsyncLocalStorage<number | null>();
+let jobs = 0;
+let jobLast = false;
+/**
+ * RN_LIST_ORDER=off: first lists take their turns mixed with everything else, and a page from lists already worked out waits in
+ * line with them (lib/targetsPage.ts targetsKept), as before. Read at each list, so it needs no new build.
+ */
+export const ordered = (): boolean => process.env.RN_LIST_ORDER !== "off";
+/** Run `fn` as a long job, one after another in the order they came (above). */
+export const inOrder = <T>(fn: () => Promise<T>): Promise<T> => (ordered() ? job.run(++jobs, async () => (await inTurn(), fn())) : fn());
+/** Run `fn`, work others wait for too, in no job: it never waits for the job of whoever asked first. */
+export const forAll = <T>(fn: () => T): T => job.run(null, fn);
+/** Whether this runs in a long job (inOrder). */
+export const inJob = (): boolean => !!job.getStore();
+function takeTurn(): (() => void) | undefined {
+  if (jobTurns.size && (!jobLast || !turns.length)) {
+    const first = Math.min(...jobTurns.keys());
+    const l = jobTurns.get(first)!;
+    const go = l.shift();
+    if (!l.length) jobTurns.delete(first);
+    jobLast = true;
+    return go;
+  }
+  jobLast = false;
+  return turns.shift();
+}
 let turning = false;
 function nextTurn() {
-  const go = turns.shift();
+  const go = takeTurn();
   if (!go) {
     turning = false;
     return;
@@ -121,7 +146,13 @@ function nextTurn() {
 }
 export function inTurn(): Promise<void> {
   return new Promise((r) => {
-    turns.push(r);
+    const n = job.getStore();
+    if (!n) turns.push(r);
+    else {
+      const l = jobTurns.get(n);
+      if (l) l.push(r);
+      else jobTurns.set(n, [r]);
+    }
     if (!turning) {
       turning = true;
       setImmediate(nextTurn);
