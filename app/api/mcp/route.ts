@@ -17,6 +17,7 @@ import { sendFor } from "@/lib/send";
 import { CORS, SCOPE, mcpUrl, plansInfoOnly, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
 import { checkAccess, isOpenAIClient } from "@/lib/mcp/oauth";
 import { makeServer } from "@/lib/mcp/server";
+import { turnPlans } from "@/lib/planTurn";
 import { forgetReads } from "@/lib/readShare";
 import { parseOwn } from "@/lib/ownKeys";
 
@@ -74,6 +75,8 @@ async function handle(req: NextRequest): Promise<Response> {
       return NextResponse.json({ jsonrpc: "2.0", error: { code: -32700, message: "Parse error" }, id: null }, { status: 400, headers: CORS });
     }
 
+    // A plan that ended by the clock is saved as ended first, as for the app's pages.
+    await turnPlans();
     // A tool may change something of the member's own: their kept answers go before and after it, so the app shows it at once (lib/fresh.ts).
     forgetReads(who.member.id);
     const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName, send: sendFor(await loadState(), who.member.id) });

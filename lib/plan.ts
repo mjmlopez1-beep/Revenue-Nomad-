@@ -84,6 +84,8 @@ export interface PlanRecord {
   paidEventAt?: number;
   endedSubs?: string[];
   subEvent?: { id: string; at: number };
+  /** When the server last saved that the clock alone had changed this plan (lib/planTurn.ts). Says nothing about the plan itself. */
+  turned?: string;
   /** "test": Pro given to a test member an admin made (lib/testMembers.ts). No subscription, no payment; never counted in the metrics. */
   comp?: "test";
 }

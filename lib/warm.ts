@@ -77,6 +77,8 @@ async function run(): Promise<void> {
   try {
     const [radar, signals, file] = await Promise.all([import("./radar"), import("./radar/signals"), import("./radar/passFile")]);
     signals.useQuiet(quiet);
+    // A plan that ends while nobody asks for a page: its clock is set from here on.
+    void import("./planTurn").then((m) => m.turnPlans());
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     said.push(`state ${at()}`);
     // With the read models on, Home needs only the records' graph: the passes wait until the first pages are drawn.

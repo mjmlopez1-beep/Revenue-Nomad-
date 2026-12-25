@@ -6,6 +6,7 @@
  * Wrap every route handler under app/api/table in guarded().
  */
 import { NextResponse } from "next/server";
+import { billingOn } from "./plan";
 import { slowRequest } from "./slow";
 
 export const DOWN_MESSAGE = "Merlin is paused while a problem is fixed. Try again in a few minutes.";
@@ -85,6 +86,14 @@ async function otherMembersPage(req: unknown): Promise<Response | null> {
   return NextResponse.json({ error: "Someone else is signed in to Merlin here now." }, { status: 409, headers: { "x-rn-switched": "1", "cache-control": "no-store" } });
 }
 
+/** A plan that ended by the clock is saved as ended before a member's page is answered (lib/planTurn.ts). */
+async function plansTurned(req: unknown): Promise<void> {
+  if (!billingOn()) return;
+  const h = (req as { headers?: { get?: (k: string) => string | null } } | null)?.headers;
+  if (typeof h?.get !== "function" || !cookieToken(h.get("cookie"))) return;
+  await (await import("./planTurn")).turnPlans();
+}
+
 /**
  * A route handler that answers 503 instead of throwing when Merlin cannot serve. A request that may change something
  * forgets what was kept for its member, before it runs (a read joining a stale answer meanwhile) and after.
@@ -101,6 +110,7 @@ export function guarded<A extends unknown[]>(handler: (...args: A) => Promise<Re
         status = other.status;
         return other;
       }
+      await plansTurned(args[0]);
       const r = await handler(...args);
       status = r.status;
       return r;

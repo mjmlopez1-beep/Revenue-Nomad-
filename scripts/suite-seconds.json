@@ -253,6 +253,7 @@
 "pipeline":6,
 "pipeline2":1,
 "plan-matrix":2,
+"plan-turn":30,
 "plg":3,
 "pods":10,
 "pods-http":1,
