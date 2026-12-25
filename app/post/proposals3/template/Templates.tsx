@@ -322,7 +322,7 @@ function Check({ c, err, busy, onBack, onKeep }: { c: TemplateCheck; err: string
   const [price, setPrice] = useState<PriceRead | null>(c.price);
   const [see, setSee] = useState<null | "price" | "out" | "stories" | number>(null);
   const mine = c.source === "merlin" ? "Merlin's words" : "Your words";
-  const fromOf = (i: number) => from[i] ?? c.rows[i].from;
+  const fromOf = (i: number): CheckRow["from"] => from[i] ?? c.rows[i].from;
   const pill = (i: number) => (fromOf(i) === "yours" ? mine : fromOf(i) === "match" ? "Best match" : fromOf(i) === "sign" ? "Signed online" : "New each time");
   const canTurn = (i: number) => c.rows[i].from === "yours" || !!c.rows[i].spare;
   const turn = (i: number) => setFrom({ ...from, [i]: fromOf(i) === "yours" ? "new" : "yours" });

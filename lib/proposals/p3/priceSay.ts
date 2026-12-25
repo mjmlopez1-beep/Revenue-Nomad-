@@ -2,7 +2,7 @@
 import type { PriceRead } from "../reader/price";
 
 const usd = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
-const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
+export const months = (n: number) => `${n} ${n === 1 ? "month" : "months"}`;
 /** What they charge, in one line: "$12,000 a month for 6 months". Empty when the file gives no price. */
 export function priceWords(p: PriceRead | null | undefined): string {
   if (!p) return "";

@@ -1055,7 +1055,7 @@ export async function library3(token: string | null): Promise<P3Library> {
  * client" where a name goes. Nothing is saved.
  */
 function pageOf(seed: Awaited<ReturnType<typeof loadSeed>>, s: State, me: ReturnType<typeof PI.memberOf>, t: SavedTemplate): Client3 {
-  const x: P3 = { v: 3, stage: "page", by: "manual", role: PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: [] }, flags: [], removed: [], brand: null, site: null, marks: {}, audit: [] };
+  const x: P3 = { v: 3, stage: "page", by: "manual", role: PI.titleOf(s, me) || "Engagement", outline: [], log: [], money: cleanMoney({ rows: [], termMonths: null, noticeDays: null }), start: null, daysAWeek: null, blocks: [], proof: [], quotes: [], src: { figures: [], lines: [], used: [], from: "" }, flags: [], removed: [], brand: null, site: null, marks: {}, audit: [] };
   startFrom(x, t, { client: "your next client", contact: "", about: "", picks: bank(seed, s, me.id, null, "").picks });
   return client3({ companyName: "Your next client", fields: { "provider.company": t.firm ?? "" }, p3: x }, { name: me.name, title: PI.titleOf(s, me) });
 }

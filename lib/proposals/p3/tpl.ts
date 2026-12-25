@@ -11,7 +11,7 @@ import { CALLED, PART_MOST, sentences, type TemplateRead } from "../reader/templ
 import { escName } from "../reader/names";
 import type { Part } from "../reader/kinds";
 import type { PriceRead } from "../reader/price";
-import { priceWords } from "./priceSay";
+import { months, priceWords } from "./priceSay";
 import { SELLS_NAME, type BlockKind, type BlockLayout, type P3Library, type PendingPart, type SavedTemplate, type TplFrom, type TplSells } from "./types";
 
 /** All a template's words together. A long contract fits; a book does not. */
