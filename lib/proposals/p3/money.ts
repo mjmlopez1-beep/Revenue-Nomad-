@@ -631,7 +631,10 @@ export function isMe(who: string, me: string): boolean {
   const w = nameWords(who);
   const m = nameWords(me);
   if (w.join(" ") === "me" || w.join(" ") === "myself") return true;
-  if (!w.length || !m.length || w[0] !== m[0]) return false;
+  if (!w.length || !m.length) return false;
+  // "J. Reyes", "J Reyes".
+  if (w.length > 1 && m.length > 1 && w[0].length === 1 && w[0] === m[0][0] && w[w.length - 1] === m[m.length - 1]) return true;
+  if (w[0] !== m[0]) return false;
   return w.length === 1 || m.length === 1 || m[m.length - 1].startsWith(w[w.length - 1]);
 }
 const SELLS = /\b(?:(?:i|we)(?:'d| would| usually| normally| typically)? (?:charge|bill|invoice)|my (?:fees?|rates?|retainer|price|clients|standard|usual)|our (?:fees?|rates?|retainer) (?:is|are|would|starts)|i(?:'d| would| could| can) (?:be (?:at|in|around|there)|do (?:it|this|that) for|start with you|come in)|the retainer (?:is|would be)|when i (?:ran|led|built)|i've (?:run|led|done) this)\b/g;
@@ -654,6 +657,11 @@ function sidesOf(turns: Turn[], me: string | undefined): Map<string, Side> {
     if (best[0].v > 0 && best[0].v > best[1].v) mine.add(best[0].n);
     // One plainly buys and only one other person is there.
     else if (names.length === 2 && best[1].v < 0 && best[0].v >= 0) mine.add(best[0].n);
+  }
+  // The member is named, everyone here has a name, and none is theirs: nobody here speaks for them.
+  if (me && ![...mine].some((n) => isMe(n, me)) && names.length && names.every((n) => !/^(?:speaker|unknown|host|guest|me|them|you|caller|user)\b|^\d/i.test(n))) {
+    for (const n of names) out.set(n, "client");
+    return out;
   }
   // The member is named and isn't here: whoever talks alone is the other side.
   if (!mine.size && me && names.length === 1 && !/^(?:speaker|unknown|host|guest)\b/i.test(names[0])) out.set(names[0], "client");
@@ -703,9 +711,9 @@ const FITS = new RegExp(String.raw`^${HOW_OFTEN}\W{0,4}(?:(?:is|sounds|would be|
 const SAYS_YES = /\b(?:okay|ok|yes|yep|yeah|sure|deal|agreed|fine|perfect|great|done|alright|all right|let's do|let's go with|good with|good at|happy with|happy at|comfortable with|go with|agree to|agreed on|agree on|settle on|settled on|confirm(?:ed)?|sign up for|we'll do|i'll do|i'll take)\b/;
 /** A yes that commits: "okay" and "got it" only say it was heard. */
 const COMMITS = /\b(?:deal|agreed|done|let's (?:do|go|start|stay|call|say|shake)|works|i can (?:do|make|live)|i could (?:do|make|live)|i'll (?:do|take)|happy (?:with|at|to)|fine|sold|it is|yes|sure|perfect|absolutely|i accept|same)\b/;
-const BUDGET = /\b(?:budget(?:ed)?|set aside|allocated|earmarked|approved|signed off on|we have|we've got|we've only got|can spend|to spend|max|maximum|ceiling|tops|at most|no more than|not more than|up to|capped|needs? (?:board )?approval|need board approval)\b/;
+const BUDGET = /\b(?:budget(?:ed)?|set aside|allocated|earmarked|approved|signed off(?: on)?|we have|we've got|we've only got|can spend|to spend|max|maximum|ceiling|tops|at most|no more than|not more than|up to|capped|needs? (?:board )?approval|need board approval)\b/;
 const COUNTERS = /\b(?:(?:could|can|would|will) (?:you|we|that|it|this)|what about|how about|hop(?:ing|ed) (?:for|to)|thinking|i (?:thought|figured|expected|assumed|guessed)|we (?:can|could|would) (?:only |maybe |probably )?(?:do|pay|go|stretch|get|offer|manage)|we'd (?:do|pay|go|be|like|want|offer|need)|closer to|more like|meet (?:me|us|you|in the middle)|come down|get (?:it|you|this|that) (?:down )?to|counter|do it for|let's (?:do|say|call|go|make|split)|make it|want to (?:pay|be)|i (?:can|could) (?:do|pay|offer|go)|i'd (?:do|pay|go|say)|if we said|knock)\b/;
-const YOU_SAID = /\b(?:you (?:said|mentioned|quoted|told|charge|proposed|offered|were at|put)|you(?:'re| are) (?:at|around|asking)|your (?:fee|rate|price|retainer|number|proposal|quote)|like you said|as you said|as discussed|we (?:said|discussed|talked about|agreed))\b/;
+const YOU_SAID = /\b(?:you (?:said|mentioned|quoted|told|charge|proposed|offered|were at|put)|you(?:'re| are) (?:at|around|asking)|you want|you'd want|your (?:fee|rate|price|retainer|number|proposal|quote)|like you said|as you said|as discussed|we (?:said|discussed|talked about|agreed))\b/;
 /** Money in anything but US dollars. */
 const FOREIGN_NEAR = /(?:(?![$])\p{Sc}|\b(?:c|a|au|ca|nz|s|hk|r)\$|\b(?:eur|gbp|cad|aud|nzd|chf|jpy|inr|sek|nok|dkk|pln|zar|sgd|hkd|cny|rmb|mxn|brl|aed|ils|krw|thb|myr|czk|huf)\b|\b(?:pounds?|quid|sterling|euros?|yen|rupees?|francs?|kron(?:a|or|er)|pesos?|reais|shekels?|zloty|yuan|renminbi|dirhams?|ringgit|baht)\b|\b(?:canadian|australian|aussie|new zealand|singapore|hong kong)\b)/iu;
 const DOLLARS = /(?<![a-z])(?:us)?\$|\b(?:us )?dollars?\b|\bbucks\b|\busd\b/i;
@@ -829,8 +837,12 @@ const FEE_NOUN = String.raw`(?:fees?|retainer|price|pricing|rate|investment|numb
 const ends = (p: string) => new RegExp(`${p}\\s*\\$?\\s*$`);
 /** "my fee is", "the monthly retainer would be", "your investment is"; not "your price", not "their fee". */
 const P_FEE = ends(String.raw`(?:\bmine(?:'s| is| would be)\s+${APPROX}|(?:^|\b(?:my|our|the|this|that|so|and|plus|a|total|for you|your(?= (?:investment|monthly fee|fee))|,)\s+)(?:(?:my|our|the|a|monthly|flat|base|total|full|standard|new|current|day|one[- ]time|engagement|setup|set-up|kick-?off|onboarding|advisory|project)\s+){0,3}${FEE_NOUN}(?:\s+for (?:this|that|it|you|a \w+ seat|the \w+ (?:seat|role|work|scope)|this \w+|(?:one|two|three|four|five) days?(?: a week)?|the first \w+ months?))?${COPULA}${APPROX})`);
+/** "The number is", "the rate is": whose, unless the talk was already about the fee. */
+const P_THE = /\b(?:the|this|that)\s+(?:number|rate|quote|ask|pricing)\b/;
+/** "We're at sixty thousand a month": how the business is doing, as often as a price. */
+const P_WE_ARE = /\bwe(?:'re| are)(?: (?:now|still|currently|already|only|sitting|running|doing|about|around))?(?: at)?\s*\$?\s*$/;
 /** "I'd be", "I charge", "I'd do it for", "I could go to": a price is the only thing that verb can take here. */
-const P_FIRST = ends(String.raw`\b(?:i|we)(?:(?:'d| would|'ll| will| could| can| might|'m| am|'re| are)?\s+(?:(?:usually|normally|typically|also|probably|only|just|still|actually|then|be able to|have to|need to|want to|like to|love to)\s+){0,2}(?:be|do|charge|bill|invoice|quote|quoted|come in|come down|go|go (?:up|down|as low as)|ask|ask for|propose|suggest|land|take|accept|offer|stay|live with|agree to|drop|settle)|(?:'d| would)(?:\s+(?:probably|really|still|just))?\s+(?:need|want|say|have)|(?:'m| am| are|'re)(?:\s+(?:thinking|firm|asking|sitting|the same))?)(?:\s+(?:it|this|that|you|the same(?: thing| work| job)?|everything|the whole thing|all of (?:it|this|that)|somewhere|down))?(?:\s+(?:for|at|to|around|with|in at|down to))?\s+${APPROX}`);
+const P_FIRST = ends(String.raw`\b(?:i|we)(?:(?:'d| would|'ll| will| could| can| might|'m| am|'re| are)?\s+(?:(?:usually|normally|typically|also|probably|only|just|still|actually|then|be able to|have to|need to|want to|like to|love to)\s+){0,2}(?:be|do|charge|bill|invoice|quote|quoted|come in|come down|go|go (?:up|down|as low as)|ask|ask for|propose|suggest|land|take|accept|offer|stay|live with|agree to|drop|settle)|(?:'d| would)(?:\s+(?:probably|really|still|just))?\s+(?:need|want|say|have)|(?:'m| am| are|'re)(?:\s+(?:thinking|firm|asking|asking for|proposing|quoting|sitting|the same))?)(?:\s+(?:it|this|that|you|the same(?: thing| work| job)?|everything|the whole thing|all of (?:it|this|that)|somewhere|down))?(?:\s+(?:for|at|to|around|with|in at|down to))?\s+${APPROX}`);
 /** "I'd be with you two days a week at", "I'd come in Tuesdays for": the seller's own time, then the price. */
 const P_TIME = ends(String.raw`\b(?:i|we)(?:'d| would|'ll| will|'m| can| could)\s+(?:\w+\s+)?(?:be|come|work|start|join|help|run|sit|do)(?:\s+(?:with|you|your|team|the|a|an|and|half|one|two|three|four|five|six|nine|twelve|\d+|days?|week|weeks|months?|per|in|on|to|by|site|onsite|on-site|remotely?|person|this|it|that|part[- ]time|full[- ]time|as|fractional|interim|c[a-z]o|role|seat|work|scope|next|for|first|whole|thing|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|january|february|march|april|may|june|july|august|september|october|november|december|probably)){1,16}?\s+(?:at|for)\s+${APPROX}`);
 /** "you'd pay", "you'd be looking at", "it'll run you", "that puts you at": the price, said from the client's side of the table. */
@@ -839,7 +851,7 @@ const P_YOU = ends(String.raw`\b(?:you(?:'d| would)\s+(?:be\s+)?(?:pay|paying|lo
 const P_SCOPE = ends(String.raw`(?:^|\b(?:and|so|then|for|but|or|the|a|our|my|plus|that)\s+)(?:(?:half a|one|two|three|four|five|\d(?:\.\d)?)(?: and a half)? days?(?: a week)?|(?:option|tier|package|plan) (?:one|two|three|[abc123])|(?:the )?(?:first|second|smaller|bigger|lighter|full(?:er)?|advisory|hands-on|part[- ]time|operating|whole|base|optional|initial)(?: (?:option|one|package|version|phase|tier|month|\w+ months|side|bit|thing))?(?: ${PIECE_NOUN})?|(?:\w+ )?${PIECE_NOUN}(?: fee)?|add[- ]?on(?: for [\w ]{1,30})?)\s*${COPULA}(?:a one-time fee of\s+)?${APPROX}`);
 /** "it's", "that'd be", "call it", "so": no subject but the talk itself. */
 const P_IT = ends(String.raw`(?:^|\b(?:and|so|then|but|because|well|look|means|think|sure)\s+|,\s*)(?:(?:it|that|this)(?:(?:'d| would|'ll| will)(?: \w+)?\s+(?:be|run|cost|come (?:out )?to)|'s| is| was| costs?| comes? (?:out )?to| works out (?:to|at)| goes (?:up |down )?to| has to be| drops? to)|call it|make it|let's (?:just )?(?:say|do|call it|settle (?:at|on)|go with|stay at|meet at|make it)|how about|what about|what if (?:it (?:was|were)|we (?:did|said))|i(?:'d| would)? (?:say|think|thought)|i(?:'m| was| am) thinking|meet in the middle(?: at)?|(?:drops?|steps? down|goes (?:up |down )?|falls) to|say)\s*(?:you\s+)?${APPROX}`);
-const P_BARE = /^(?:\W{0,4}(?:okay|ok|well|so|then|no|yes|yeah|fine|maybe|say|about|around|honestly|look|sorry|and|but|or|probably|roughly|just|only|a|at|for|sure|alright|now|today|actually|ballpark|also|plus|a flat|flat|perfect|great|good|noted|right|between|from|somewhere|sorry no|scratch that|no wait|wait|would|does|how does|how would|between you and me|meet in the middle|tell you what|you know what|call it|same)\b){0,12}\W*\$?$/;
+const P_BARE = /^(?:\W{0,4}(?:okay|ok|well|so|then|no|yes|yeah|fine|maybe|say|about|around|honestly|look|sorry|and|but|or|probably|roughly|just|only|a|at|for|sure|alright|now|today|actually|ballpark|also|plus|a flat|flat|perfect|great|good|noted|right|between|from|somewhere|sorry no|scratch that|scrap that|no wait|wait|would|does|how does|how would|between you and me|meet in the middle|tell you what|you know what|call it|same)\b){0,12}\W*\$?$/;
 /** What comes right after says it: "a month is my price", "a month gets you two days", "a month fee", "dollar setup fee". */
 const T_FEE = new RegExp(String.raw`^${HOW_OFTEN}\W{0,4}(?:(?:is|'s|would be|was) (?:my|our|the|where i|what i|fair|right for|a fair)\b|(?:gets you|buys you|covers)\b|(?:for (?:the |a )?)?(?:dollar |flat |one[- ]time )?(?:monthly |setup |set-up |kick-?off |onboarding |project )?(?:fee|retainer|deposit)\b|(?:for the )?(?:dollar )?${PIECE_NOUN}\b)`);
 /** The seller's terms beside it: "two days a week, six months, thirty days' notice". */
@@ -847,7 +859,8 @@ const TERMS = /\b(?:days? a week|days? per week|months?(?:'| to start| minimum| 
 /** Money going somewhere else: a cost, a salary, a bill, somebody's price. */
 const SPENT = /\b(?:costs?|costing|charges?|charging|pays?|paid|paying|spends?|spent|spending|salary|wages?|earns?|makes?|rents?|bills?|lease|mortgage|tuition|payroll|hir(?:e|es|ing)|buy|software|subscription|licen[cs]es?|ads?|freelancers?|vendors?|tools?|premium|loan|insurance)\b/;
 /** A question about this work's price, and one about anything else's. */
-const ASKS_OURS = /\b(?:what (?:do|would|will|did|'d) (?:you|it|this|that|two|three|one)(?: \w+)? (?:charge|cost|run|be|look like|want|need|take)|what(?:'s| is| are| would)? (?:it going to cost|this going to cost|your|the (?:damage|number|fee|price|ask|cost|investment|rate)|it now|that a month|we (?:looking at|talking))|how much (?:do you|would (?:you|it|this|that|two|three)|are you|is (?:it|this|that)|does (?:it|this|that)|per month|a month|for (?:you|this|that))|how much\W*$|ballpark|your (?:fees?|rates?|price|pricing|number|retainer)|give me a (?:number|price|figure)|what does (?:it|this|that|something like that|two days|three days)|price-?wise|and (?:for )?(?:one|two|three|four|five)(?: days)?\W*$|what would (?:that|it|this|you|(?:one|two|three|four|five) days))\b/;
+const ASKS_OURS = /\b(?:what (?:do|would|will|did|'d) (?:you|it|this|that|two|three|one)(?: \w+)? (?:charge|cost|run|be|look like|want|need|take)|what(?:'s| is| are| would)? (?:it going to cost|this going to cost|your (?:\w+ )?(?:fees?|rates?|price|pricing|number|retainer|ask|cost|quote)|the (?:damage|number|fee|price|ask|cost|investment|rate)|it now|that a month|we (?:looking at|talking))|how much (?:do you|would (?:you|it|this|that|two|three)|are you|is (?:it|this|that)|does (?:it|this|that)|per month|a month|for (?:you|this|that))|how much\W*$|ballpark|your (?:fees?|rates?|price|pricing|number|retainer)|give me a (?:number|price|figure)|what does (?:it|this|that|something like that|two days|three days)|price-?wise|and (?:for )?(?:one|two|three|four|five)(?: days)?\W*$|what (?:would|do) (?:that|it|this|you|i|we|(?:one|two|three|four|five) days?) (?:be|cost|charge|look like|want|need|run|take|owe you|pay you)|what would (?:that|it|this|you)\W*$)(?:\b|$)/;
+const LEAST = new RegExp(String.raw`^${HOW_OFTEN}\W{0,4}(?:is|'s|would be)\s+(?:my|the|our)\s+(?:floor|minimum|least|lowest|bottom)\b`);
 
 /** Up to where a clause of its own begins: after a comma or a joining word. */
 const ownClause = (s: string) => s.split(/[,;:—–]|\s-\s|\b(?:but|because|which|while|and then|so then)\b/).pop() ?? "";
@@ -856,7 +869,7 @@ const plainly = (s: string) => s.replace(/(^|[\s,])(?:um+|uh+|erm?|hmm+|you know
 
 const GOES = new RegExp(String.raw`^${HOW_OFTEN}\W{0,4}(?:across|among|into|out of|from (?!month|the first|day|week|january|february|march|april|may|june|july|august|september|october|november|december|then|now|me\b)|in (?!total|all|cash|advance|fees?|month|dollars|us|january|february|march|april|may|june|july|august|september|october|november|december)\w+|on (?!top|a|the first|your side|retainer|average)\w+|for (?:ads|advertising|events|software|tools|content|freelancers|hosting|rent|travel|media|licen[cs]es))\b`);
 /** What may follow an "it's twelve a month" for it to be the fee: a stop, the terms, or who it is for. */
-const CLEAN = new RegExp(String.raw`^${HOW_OFTEN}\s*(?:$|[.!?]|[,;]?\s*(?:and|but|plus|with|then|so|all in|all-in|flat|to start|total|billed|starting|from|minimum|month to month|if|as|because|since|which|not|no|now|today|instead|when|depending|give or take|or|okay|ok|right|yes|works?|would (?:work|do it|cover|be (?:fair|right|my|the|enough))|is (?:fair|fine|my|the|where|what i|right|good)|covers|gets|on (?:top|a|the first|average)|once|one[- ]time|up ?front|cash|in (?:total|all|cash|advance|fees?)|until|through|after|before|over|a flat|per|i|we|you|it|that's|this|\d+|half a|one|two|three|four|five|six|seven|eight|nine|ten|twelve|thirty|sixty|ninety)\b|[,;]?\s*for (?:this|that|it|you|everything|all|months?|the (?:${PIECE_NOUN}|retainer|first|next|whole|full|\w+ (?:seat|role|work|scope))|a (?:minimum|\w+ (?:seat|role))|(?:\d+|half|one|two|three|four|five|six|nine|twelve)\b)|[,;]\s*(?:um|uh|like|honestly|roughly))`);
+const CLEAN = new RegExp(String.raw`^${HOW_OFTEN}\s*(?:$|[.!?]|[,;]?\s*(?:and|but|plus|with|then|so|all in|all-in|flat|to start|total|billed|starting|from|minimum|month to month|if|as|because|since|which|not|no|now|today|instead|when|depending|give or take|or|okay|ok|right|yes|it is\b|works?|would (?:work|do it|cover|be (?:fair|right|my|the|enough))|is (?:fair|fine|my|the|where|what i|right|good)|covers|gets|on (?:top|a|the first|average)|once|one[- ]time|up ?front|cash|in (?:total|all|cash|advance|fees?)|until|through|after|before|over|a flat|per|\d+|half a|one|two|three|four|five|six|seven|eight|nine|ten|twelve|thirty|sixty|ninety)\b|[,;]?\s*for (?:this|that|it|you|everything|all|months?|the (?:${PIECE_NOUN}|retainer|first|next|whole|full|\w+ (?:seat|role|work|scope))|a (?:minimum|\w+ (?:seat|role))|(?:\d+|half|one|two|three|four|five|six|nine|twelve)\b)|[,;]\s*(?:um|uh|like|honestly|roughly|i|we|you|it|that's|this)\b)`);
 const WOULD_BE = /\b(?:it|that|this)(?:'d| would|'ll| will)(?: \w+)? (?:be|run|cost|come)\b|^\W*(?:how )?(?:would|does|about)\b|\bwhat if\b|\bhow about\b|\bmeet in the middle\b|\bcall it\b|\blet's (?:say|call|do|make)\b/;
 const OURS = /\b(?:my|our|the) (?:monthly |flat )?(?:fee|retainer|rate|price)\b|\bi (?:charge|bill|price)\b|\bi(?:'d| would) (?:be|do|come in|charge)\b|\bfee\b|\bretainer\b|\bcommercials\b/;
 const WHEN = /^\W*(?:(?:from|until|after|for|in|by|over|starting)\s+(?:(?:that|then|now|on|the|first|next|months?|days?|weeks?|years?|half|a|an|this|you|week|phase|scope|work|role|seat|start|one|two|three|four|five|six|january|february|march|april|may|june|july|august|september|october|november|december)\s+){1,7}|(?:today|these days|right now|now|currently)\s+)(?=(?:it|that|i|we)\b)/;
@@ -884,16 +897,23 @@ function proofOf(before: string, after: string, p: Place): "own" | "open" | null
   // "After that it's", "for the first three months it's": when, not what.
   const clause = /[,;:]\s*$/.test(plainly(before)) ? " " : `${ownClause(lead).trim().replace(WHEN, "")} `;
   // Money crossing something: "across clients", "into content", "in signups".
-  if (GOES.test(after)) return null;
+  if (GOES.test(after) || LEAST.test(after)) return null;
   const theirs = /\b(?:your|their|his|her|its)\s+(?:\w+\s+){0,2}$/.test(lead);
   if (T_FEE.test(after) && !theirs && (P_BARE.test(clause) || P_BARE.test(lead) || /\b(?:an?|the|charge|do)\s*$/.test(lead))) return "own";
   const against = SPENT.test(lead.replace(/\bi(?:'d| would)? (?:usually |normally )?(?:charge|bill)\b|\byou(?:'d| would)(?: be)? pay(?:ing)?\b|\bit(?:(?:'ll| will|'d| would)(?: \w+)? cost| costs)\b|\byou pay me\b/g, ""));
+  // A question about something else was asked: only words that can't be the answer to it count.
+  const elseAsked = !!p.asked && !ASKS_OURS.test(p.asked) && (/\b(?:what|how|who|which|where)\b/.test(p.asked) || COUNTED.test(p.asked));
+  const unclaimed = P_THE.test(lead) && !/\bmy\b|\bour\b/.test(lead) && !p.haggling && !ASKS_OURS.test(p.asked) && !TERMS.test(p.full);
+  if (unclaimed) return null;
+  if (P_WE_ARE.test(smooth) && !p.haggling && !ASKS_OURS.test(p.asked)) return null;
   if (P_FEE.test(clause) || P_FEE.test(smooth)) {
+    if (p.asks && !/\b(?:my|our)\b/.test(lead)) return null;
     if (/\b(?:your|their|his|her|its|\w+'s)\s+(?:\w+\s+){0,2}(?:fees?|retainer|price|pricing|rate|number|quote)\b/.test(lead) && !/\byour (?:investment|fee|monthly fee)\b/.test(lead)) return null;
-    return /\b(?:retainer|fee|rate|price|number|quote) (?:for|of|on) (?:your|their|the) (?!\w+ (?:seat|role|work|scope))/.test(lead) ? null : "own";
+    return /\b(?:retainer|fee|rate|price|number|quote) (?:for|of|on) (?:your|their|the) (?!first |\w+ (?:seat|role|work|scope))/.test(lead) ? null : "own";
   }
   if (/\bwhat i(?:'d)? (?:charge|ask|bill|need|quote)(?: \w+){0,3} is\s+(?:about |around |just )?\$?\s*$/.test(lead)) return "own";
   if (P_YOU.test(smooth) && !against) return "own";
+  if (elseAsked && !/\bi(?:'d| would)? (?:charge|bill)\b/.test(lead)) return null;
   if (P_FIRST.test(smooth)) return against && !P_FIRST.test(clause) ? null : /\bi(?:'d| would) (?:say|have|think)\b/.test(clause) && against ? null : "own";
   if (P_TIME.test(smooth) && !against) return "own";
   if (/\b(?:diagnostic|assessment|audit|workshop|kick ?-?off|set ?-?up|deposit)\b/.test(smooth) && !against && (P_IT.test(clause) || P_BARE.test(clause)) && !/\b(?:your|their)\b/.test(smooth)) return "own";
@@ -902,16 +922,13 @@ function proofOf(before: string, after: string, p: Place): "own" | "open" | null
   const it = P_IT.test(clause) || P_IT.test(smooth);
   const empty = P_BARE.test(clause) || P_BARE.test(smooth) || /\b(?:days?(?: a week)?|months?|weeks?|flat|a month|(?:months?|days?(?: a week)?|weeks?)(?: deal| term| engagement| minimum| commitment)? (?:at|for)|cash|commercials|total|once|one[- ]time|mornings|afternoons|(?:mon|tues|wednes|thurs|fri)days?)\W*$/.test(clause);
   if (!it && !empty) return null;
+  const would = WOULD_BE.test(lead);
+  if (against || !CLEAN.test(after) || (p.asks && !p.haggling && !would)) return null;
+  if (ASKS_OURS.test(p.asked)) return "own";
   // "Google, five thousand a month": the word before the comma is what it is for.
   if (!it && !P_BARE.test(smooth) && !clause.trim() && !OURS.test(smooth) && !/\b(?:days?|weeks?|months?|mornings|afternoons|once|total|cash|flat|commercials|first|scope|work)\W*$/.test(smooth) && !p.haggling) return null;
-  // "So it's three thousand a month for HubSpot?", "eight thousand a month is what Marcus spends": it goes on to say what for.
-  if (against || !CLEAN.test(after)) return null;
-  const would = WOULD_BE.test(lead);
-  if (p.asks && !p.haggling && !would) return null;
   // The rest of the sentence already named the fee.
   if (/\b(?:my|our|the) (?:monthly |flat )?(?:fee|retainer|rate|price)\b|\bi (?:charge|bill|price)\b|\bi(?:'d| would) (?:be|do|come in|charge)\b|\bcommercials\b/.test(smooth) && !/\bbefore my fee\b/.test(smooth)) return "own";
-  if (ASKS_OURS.test(p.asked)) return "own";
-  if (p.asked && (/\b(?:what|how much|how many|who|which|where)\b/.test(p.asked) || COUNTED.test(p.asked))) return null;
   if (p.haggling) return "own";
   if (p.elsewhere) return null;
   const talk = `${p.before1} ${p.prior}`;
@@ -1095,7 +1112,7 @@ const MADE_BEFORE = new RegExp(`${REVENUE.source}\\W{1,3}(?:(?:is|are|was|were|o
 const COUNTED_AFTER = new RegExp(`^\\W{0,3}(?:\\w+\\W+)?${COUNTED.source}`);
 const DOES = /\b(?:clos(?:e|ed|ing)|book(?:ed|ing)?|r[ua]n(?:ning)?|ship(?:ped|ping)?|hir(?:e|ed|ing)|see(?:ing|s)?|write|do(?:ing)? about|land(?:ed|ing)?|sign(?:ed|ing)?|los(?:e|t|ing)|onboard(?:ed|ing)?|interview(?:ed|ing)?|host(?:ed|ing)?|publish(?:ed|ing)?|s[ea]nd?(?:ing|t)?|handl(?:e|ed|ing)|w[io]n(?:ning)?|add(?:ed|ing)?|visit(?:ed|ing)?)\s+(?:about |around |maybe |like |roughly |only ){0,2}$/;
 const OPTIONAL = /\b(?:optional|add[- ]?on|if you want(?: (?:it|that|one))?(?=\W*$|\W+(?:for|at))|could add|can add)\b/;
-const TAKEN_BACK = /\b(?:forget (?:that|it|i said|what i said)|scratch that|strike that|never ?mind (?:that|the number)?|ignore that|disregard|hold off on|(?:let me |want to |need to |have to )(?:rethink|redo|rework|run the numbers)|i misspoke|(?:that|it) was wrong|that's wrong|(?:don't|do not) (?:quote|hold) me|take that back|actually,? no\b(?!,? (?:\$|\d|make|call|let's|it's|twelve|ten|eleven|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|nine|eight|seven|six|five|four|three))|let me (?:send you|get back|come back|look again|think again|check (?:that|the number))|that's (?:old|out of date))\b/;
+const TAKEN_BACK = /\b(?:forget (?:that|it|i said|what i said)|scratch that|strike that|never ?mind (?:that|the number)?|ignore that|disregard|hold off on|(?:let me |want to |need to |have to )(?:rethink|redo|rework|run the numbers)|i misspoke|(?:that|it) was wrong|that's wrong|(?:don't|do not) (?:quote|hold) me|take that back|scrap that|or (?:was|is) (?:that|it)\b|let me check\b|actually,? no\b(?!,? (?:\$|\d|make|call|let's|it's|twelve|ten|eleven|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|nine|eight|seven|six|five|four|three))|let me (?:send you|get back|come back|look again|think again|check (?:that|the number))|that's (?:old|out of date))\b/;
 /** Which piece of the deal a price is for, so five thousand for the kickoff and five thousand a month stay two things. */
 const pieceOf = (m: Mention): number => PIECE.slice(0, 6).findIndex(([say]) => say.test(`${m.before} ${m.tail}`));
 /** The last word on an amount decides: a yes after a no is a yes, and a no after a yes is a no. Naming it again undoes neither, except that the member putting it back opens it. */
@@ -1115,7 +1132,7 @@ function lastWord(ms: Mention[]): void {
   }
 }
 /** The member saying the client's figure is theirs too. */
-const MATCHES = /\b(?:match(?:es)? (?:my|our|what i)|that's (?:exactly |also |right at |just )?(?:my (?:fee|rate|price|number|retainer|figure)|what i (?:charge|had|ask|would))|(?:the )?same (?:number|figure|amount|as (?:my|mine|what i))|exactly (?:my|what i)|in line with (?:my|what i)|lines up|we're aligned|right (?:at|on) my)\b/;
+const MATCHES = /\b(?:match(?:es)? (?:my|our|what i)|that's (?:exactly |also |right at |just )?(?:my (?:fee|rate|price|number|retainer|figure)|what i(?:'d)? (?:charge|had|ask|would|need|want))|(?:the )?same (?:number|figure|amount|as (?:my|mine|what i))|exactly (?:my|what i)|in line with (?:my|what i)|lines up|we're aligned|right (?:at|on) my)\b/;
 /** "Correct." to a price put as a question. */
 const CONFIRMS = /^\W*(?:(?:yes|yeah|yep|yup|oh|well|sure|that's|it's|it is|that is)\W+){0,3}(?:correct|right|exactly|indeed|spot on|bingo|it|you(?:'ve)? got it|yes|yeah|yep|yup|agreed|deal|done)\b/;
 
@@ -1128,6 +1145,7 @@ const COLD = /\b(?:no|nope|not|never|nobody|can't|cannot|couldn't|won't|wouldn't
 const WARM = /\b(?:not bad|no problem|no worries|expected more|not too bad|more than fair|won't be a problem|(?:less|lower) than i (?:thought|expected|feared))\b/;
 /** A word on it that says nothing against it. */
 const NEUTRAL = /\b(?:makes sense|helpful|good to know|clear|noted|understood?|see|hear|follow|thought|figured|expected|like (?:it|that)|love (?:it|that)|remember|think about|get back|check|need to (?:ask|run|talk|check)|have (?:a|one|another|two)|wonder|guess(?:ed)?)\b/;
+const GOOD = /\b(?:good|great|perfect\w*|fantastic|brilliant|lovely|excellent|cool|nice|sure|alright|all right|fine|you're on|worth|lets?|amazing|awesome|wonderful|super|deal|agreed|done|yes|absolutely|when|start|send|next|bravo)\b/;
 const FILLER = /^(?:\W{0,4}(?:um+|uh+|hm+|mm+|mhm|mm-hm+|yeah|yep|okay|ok|right|sure|so|well|oh|ah|got it|i see|i hear you|interesting|makes sense|cool|thanks|thank you|understood|noted|fair enough|sorry,? go on|go on)\b){1,8}\W{0,8}$/;
 const A_MONTH = /^\W{0,4}(?:yes\W+|per |a )?(?:month|quarter|year)?\W{0,4}$/;
 const PIECE: [RegExp, RegExp][] = [
@@ -1232,7 +1250,7 @@ function settle(turns: Turn[], texts: string[], sents: Sentence[][], sides: Map<
   const words = first.map((s) => s.text).join(" . ").slice(0, 400);
   // A word on "that" or "it" that is no yes: "That made me choke a little."
   const about = first.find((s) => !FILLER.test(s.text));
-  const remark = !!about && !about.asks && about.text.length < 90 && /^\W*(?:(?:okay|ok|well|so|hm+|ha|oh|right|yeah|honestly)\W+){0,2}(?:that|it|this|i)\b/.test(about.text) && !NEUTRAL.test(about.text);
+  const remark = !!about && !about.asks && about.text.length < 90 && !NEUTRAL.test(about.text) && !(GOOD.test(about.text) && !COLD.test(about.text)) && /[a-z]/.test(about.text) && !numbersIn(about.text).length;
   // Another figure back is a counter, not a yes.
   const counter = all.some((m) => m.turn === k && (m.stance === "asked" || m.stance === "budget"));
   if (!answered && mine !== "member" && !counter && (remark || COLD.test(words)) && !YES.test(words) && !WARM.test(words)) for (const m of open) if (!m.upTo && sides.get(turns[m.turn].who) !== "client") m.cold = true;
@@ -1255,7 +1273,7 @@ function secondThought(turns: Turn[], texts: string[], sents: Sentence[][], all:
 const STEPS = new RegExp(`\\bmonths?\\s+${N}\\s+(?:to|through|-)\\s+${N}|\\bfirst\\s+${N}\\s+months|\\b(?:from|starting|after|in|until|by)\\s+(?:in\\s+)?month\\s+${N}|\\b(?:drops?|steps? (?:down|up)|goes (?:to|down|up)|after that|after\\s*$|afterwards?|thereafter|(?<!(?:ok|okay|well|alright|fine|right|so) )then)\\b(?! (?:let's|how|i\\b|we\\b|could|can|would|what))`);
 const phased = (m: Mention) => STEPS.test(`${m.before} ${m.after}`.trimEnd());
 const CORRECTS = /\b(?:actually|sorry|make (?:it|that)|let's (?:do|say|call|go|settle|stay)|instead|scratch that|i mean|call it|for (?:this|you|that)(?: one)?,?|but|no,|wait|i'd do|i could|i can|down to|knock|these days|now|today|bigger so|goes (?:up )?to|moves to)\b/;
-const corrects = (m: Mention) => CORRECTS.test(m.before) || /^\W{0,3}(?:(?:a|per) month)?\W{0,3}(?:instead|actually|now)\b/.test(m.tail) || (P_BARE.test(plainly(m.before)) && /\b(?:sorry|no|scratch that|wait|misspoke)\b/.test(m.prior));
+const corrects = (m: Mention) => CORRECTS.test(m.before) || /^\W{0,3}(?:(?:a|per) month)?\W{0,3}(?:instead|actually|now)\b/.test(m.tail) || (P_BARE.test(plainly(m.before)) && /\b(?:sorry|no|scratch that|scrap that|wait|misspoke)\b/.test(m.prior));
 
 /** Every price a call or a note states: how much, who said it, and whether it was offered, asked, agreed or refused. Anything unsure is left out. */
 export function pricesIn(text: string, me?: string): SaidPrice[] {
