@@ -136,6 +136,7 @@ const said = (id: string, more: Record<string, unknown> = {}) => ({ ...sample(id
 async function main() {
   const { readLines } = await import("../lib/proposals/reader");
   const { filePid } = await import("../lib/apart/files");
+  const { roomFor, roomHeld } = await import("../lib/apart/room");
   const { fileText } = await import("../lib/moneySow/text");
   const { build } = await import("../lib/moneySow/build");
   const { check: checked, Reading } = await import("../lib/moneySow/check");
@@ -787,6 +788,15 @@ async function main() {
     check("a text of 500,000 letters is too long, and isn't opened", await readSow(tok("mem_dana"), { name: "notes.txt", buf: Buffer.from("The Client pays $8,500 a month. ".repeat(16_000)) }, { rules: true }).then((r) => !r.ok && r.code === "long"));
     check("none of them was sent anywhere or left a draft", sent.length === n && !(await mine("mem_dana"))?.drafts?.length, sent.length - n);
     const ten = await Promise.all(Array.from({ length: 45 }, () => post(tok("mem_dana"), null, {}, false)));
+    // Two other members' files take all the room there is for a third's second: the answer comes before a byte of it is read in.
+    const [one, two] = [roomFor("mem_a", 40 * 1024 * 1024)!, roomFor("mem_b", 40 * 1024 * 1024)!];
+    let taken = 0;
+    const waits = new ReadableStream<Uint8Array>({ pull: (c) => void (taken++, c.enqueue(new Uint8Array(1024))) }, { highWaterMark: 0 });
+    const full = await route.POST(new NextRequest("https://post.example.com/api/money/sow", { method: "POST", body: waits, duplex: "half", headers: { cookie: `rn_table=${tok("mem_vera")}`, "content-type": "multipart/form-data; boundary=x", "content-length": String(24 * 1024 * 1024) } } as ConstructorParameters<typeof NextRequest>[1]));
+    const fullSays = await full.json();
+    eq("Merlin is full of files: busy, try again in a minute, and nothing of this one is read", [full.status, fullSays.code, fullSays.say, fullSays.title, fullSays.line, fullSays.short, taken], [503, "busy", "Merlin is busy right now. Try this file again in a minute.", "Merlin is busy right now.", "Try this file again in a minute.", "Merlin is busy. Try again in a minute.", 0]);
+    one(), two();
+    check("  and no file read before kept its room", roomHeld() === 0, roomHeld());
     check("a flood of files waits: 429 with words, not an error page", ten.some((r) => r.status === 429 && r.body.say === W.REFUSED.wait) && ten[0].status === 400, ten.map((r) => r.status).join(" "));
   }
 

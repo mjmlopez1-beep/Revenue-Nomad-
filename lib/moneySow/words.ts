@@ -130,7 +130,7 @@ export function fileShort(name: string, most = 34): string {
   return `${[...whole].length * 2 >= [...front].length ? whole : front} … ${[...rest].length * 2 >= back ? rest : end}`;
 }
 
-export type Refusal = "agree" | "picture" | "locked" | "old" | "empty" | "big" | "long" | "slow" | "type" | "broken" | "invoice" | "none" | "wait" | "off" | "signin" | "full";
+export type Refusal = "agree" | "picture" | "locked" | "old" | "empty" | "big" | "long" | "slow" | "type" | "broken" | "invoice" | "none" | "wait" | "busy" | "off" | "signin" | "full";
 /** Why a file was not used, and what to do about it. */
 export const REFUSED: Record<Refusal, string> = {
   agree: "Say yes once and Merlin reads your SOWs.",
@@ -146,6 +146,7 @@ export const REFUSED: Record<Refusal, string> = {
   invoice: "This file is an invoice. Upload the SOW or agreement it is for.",
   none: "This file has no client or pay in it. Upload the SOW, or type the terms in.",
   wait: "That is a lot of files at once. Wait a few minutes, then add the rest.",
+  busy: "Merlin is busy right now. Try this file again in a minute.",
   off: "Reading SOWs isn't open yet.",
   signin: "Sign in to add your SOWs.",
   full: "You have 60 clients waiting to be checked. Check a few, then add more.",
@@ -166,6 +167,7 @@ const NO_FILE: Record<Refusal, { title: string; line?: string; short: string; ty
   invoice: { title: "* is an invoice.", line: "Pick the SOW or agreement it is for.", short: "This file is an invoice.", type: true },
   none: { title: "Merlin found no client or pay in *.", line: "Pick the SOW itself.", short: "This file has no client or pay in it.", type: true },
   wait: { title: "That is a lot of files at once.", line: "Wait a few minutes, then add the rest.", short: "Wait a few minutes, then try again." },
+  busy: { title: "Merlin is busy right now.", line: "Try this file again in a minute.", short: "Merlin is busy. Try again in a minute." },
   off: { title: REFUSED.off, short: REFUSED.off },
   signin: { title: REFUSED.signin, short: REFUSED.signin },
   full: { title: "60 clients are waiting to be checked.", line: "Check a few, then add more.", short: "Check a few clients, then add more." },

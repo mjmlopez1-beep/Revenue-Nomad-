@@ -3,9 +3,10 @@
  * minutes are read or stopped there, while the server answers everyone else. In process, no server, no network.
  *
  *  1. Ten made-up files, each under 100 KB, and what an app sends of its own: an answer in time, and the server's own thread never still for a second.
- *  2. The process: one at a time, stopped when late, a fresh one after, turns between members, nothing of the server's settings.
- *  3. The same answers and the same errors as reading here, for a real SOW and for files that can't be read.
- *  4. The built app has the process as one file, and it reads a file (after `npm run build`).
+ *  2. The process: one at a time, stopped when late, a fresh one after, turns for whoever was served longest ago, ten waiting for one member, nothing of the server's settings.
+ *  3. Room for files: 100 MB of them together, taken before one is read in, and never all of it by two members.
+ *  4. The same answers and the same errors as reading here, for a real SOW and for files that can't be read.
+ *  5. The built app has the process as one file, and it reads a file (after `npm run build`).
  *
  *   npx tsx scripts/test-apart.mts
  */
@@ -13,12 +14,13 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { apart, type Kind } from "../lib/apart/apart";
-import { aside, FILE_MS, filePid, FILES_WAITING_MOST } from "../lib/apart/files";
+import { aside, FILE_MS, filePid, FILES_EACH_MOST, FILES_WAITING_MOST } from "../lib/apart/files";
+import { bodyOf, ROOM_BESIDE, ROOM_BYTES, roomFor, roomHeld } from "../lib/apart/room";
 import { firstRead, secondRead } from "../lib/moneySow/open";
 import { AppProblem } from "../lib/moneySow/words";
 import { amountsIn } from "../lib/moneySow/values";
 import { readingOf } from "../lib/proposals/p3/secondAsk";
-import { Locked, NotRead, readDoc } from "../lib/proposals/reader";
+import { Locked, NotRead, READ_MAX_BYTES, readDoc } from "../lib/proposals/reader";
 import { SAMPLES, wordOf, zipOf } from "./sow-samples.mts";
 
 let passes = 0;
@@ -124,13 +126,89 @@ async function main() {
     const order: string[] = [];
     await Promise.all(["Vera", "Vera", "Vera", "Marcus"].map((who, i) => p.ask({ n: i, wait: 30 }, who).then(() => order.push(who))));
     check("members take turns: one with many files does not hold up another", order.join() === "Vera,Marcus,Vera,Vera", order);
+    // Two members who keep sending: a third is next but one at the most, whenever their file comes.
+    const t = plain("three", { waiting: 60, each: 10 });
+    const served: string[] = [];
+    const send = (who: string, wait = 15) => t.ask({ n: 1, wait }, who).then((r) => (served.push(r.why ?? who), r.why));
+    let open = true;
+    const keeps = async (who: string) => {
+      while (open) await send(who);
+    };
+    const busy = ["Vera", "Marcus"].flatMap((who) => Array.from({ length: 8 }, () => keeps(who)));
+    const waited: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      await new Promise((go) => setTimeout(go, 120));
+      const from = served.length;
+      await send("Renee");
+      waited.push(served.length - from - 1);
+    }
+    open = false;
+    await Promise.all(busy);
+    check("two members with eight files each, always: a third waits for three at the most, every time", waited.every((n) => n <= 3) && !served.includes("yours"), waited);
+    served.length = 0;
+    await Promise.all([...Array(3).fill("Vera"), ...Array(3).fill("Marcus"), ...Array(3).fill("Renee")].map((who) => send(who)));
+    const rounds = [served.slice(0, 3), served.slice(3, 6), served.slice(6)].map((r) => new Set(r).size);
+    check("three members with three files each: one of each in every round", rounds.join() === "3,3,3", served);
+    served.length = 0;
+    const flood = await Promise.all([...Array(40).fill("Vera"), ...Array(40).fill("Marcus"), "Renee"].map((who) => send(who, 2)));
+    check("a member may have ten waiting: more of theirs go without, and a third member is read all the same", flood.filter((x) => x === "yours").length === 80 - 21 && served.filter((x) => x === "Renee").length === 1 && flood[80] === undefined, served.join());
+    check("  work of no member's has no such limit", (await Promise.all(Array.from({ length: 30 }, () => t.ask({ n: 1 })))).every((x) => x.out));
+    check("a member's files, and everyone's", FILES_EACH_MOST === 10 && FILES_WAITING_MOST >= 5 * FILES_EACH_MOST);
     const many = await Promise.all(Array.from({ length: 8 }, (_, n) => p.ask({ n, wait: 5 })));
     check("past the most that may wait, the rest go without", many.filter((x) => x.why === "full").length === 2 && many.filter((x) => x.out).length === 6, many.map((x) => x.why));
     check("a process that will not start is said, not thrown", (await plain("none", { start: () => ["-e", "process.exit(1)"] }).ask({ n: 1 })).why === "down");
     check("only so many files wait", FILES_WAITING_MOST <= 100);
   }
 
-  console.log("3. The same answers");
+  console.log("3. Room for files");
+  {
+    const MB = 1024 * 1024;
+    const most = READ_MAX_BYTES + 64 * 1024;
+    check("all the files together: 100 MB", ROOM_BYTES === 100 * MB && roomHeld() === 0);
+    check("  and two members at their most leave room for a third's largest file", ROOM_BESIDE + 2 * most <= ROOM_BYTES);
+    /** A body in pieces of 1 MB, as many as are asked for, that tells how much of it was taken. `stop`: it stops coming there. */
+    const upload = (size: number, o: { said?: number | null; stop?: number } = {}) => {
+      const seen = { taken: 0, left: false };
+      const body = new ReadableStream<Uint8Array>(
+        {
+          pull(c) {
+            if (o.stop !== undefined && seen.taken >= o.stop) return new Promise<void>(() => undefined);
+            if (seen.taken >= size) return c.close();
+            const n = Math.min(MB, size - seen.taken);
+            seen.taken += n;
+            c.enqueue(new Uint8Array(n));
+          },
+          cancel: () => void (seen.left = true),
+        },
+        { highWaterMark: 0 }
+      );
+      const said = o.said === undefined ? size : o.said;
+      return { seen, req: new Request("https://post.example.com/", { method: "POST", body, duplex: "half", headers: said === null ? {} : { "content-length": String(said) } } as RequestInit) };
+    };
+    const files = ["Vera", "Marcus"].flatMap((who) => Array.from({ length: 12 }, () => ({ who, ...upload(24 * MB) })));
+    const got = await Promise.all(files.map((f) => bodyOf(f.req, f.who, most)));
+    const inside = files.filter((_, i) => typeof got[i] === "object");
+    check("24 files of 24 MB from two members: no more than 100 MB of them is let in", roomHeld() <= ROOM_BYTES && roomHeld() === inside.length * 24 * MB && inside.length >= 2, [inside.length, roomHeld() / MB]);
+    check("  the rest hear that Merlin is busy, and not a byte of theirs was read", got.filter((x) => x === "busy").length === 24 - inside.length && files.every((f, i) => got[i] !== "busy" || f.seen.taken === 0), got.map((x) => (typeof x === "string" ? x : "in")));
+    const third = await bodyOf(upload(24 * MB).req, "Renee", most);
+    check("  a third member's file of 24 MB is let in", typeof third === "object" && third.body.length === 24 * MB);
+    for (const x of [...got, third]) if (typeof x === "object") x.done(), x.done();
+    check("  and all the room is back once they are read, given back once each", roomHeld() === 0, roomHeld());
+    const small = await Promise.all(Array.from({ length: 30 }, (_, i) => bodyOf(upload(MB).req, ["Vera", "Marcus", "Renee"][i % 3], most)));
+    check("thirty files of 1 MB from three members are all let in", small.every((x) => typeof x === "object"));
+    for (const x of small) if (typeof x === "object") x.done();
+    const big = upload(most + 1);
+    check("a file that says it is too large is not read", (await bodyOf(big.req, "Vera", most)) === "big" && big.seen.taken === 0);
+    check("  nor one that says nothing or something else past what it may be", (await bodyOf(upload(most + MB, { said: null }).req, "Vera", most)) === "big" && (await bodyOf(upload(3 * MB, { said: MB }).req, "Vera", most)) === "big" && roomHeld() === 0, roomHeld());
+    const none = roomFor("Vera", ROOM_BYTES - 30 * MB)!;
+    const quiet = upload(MB, { said: null });
+    check("one that does not say how large it is takes the room of the largest", (await Promise.all([bodyOf(quiet.req, "Marcus", most), bodyOf(upload(6 * MB).req, "Renee", most)])).map((x) => (typeof x === "object" ? (x.done(), "in") : x)).join() === "in,busy");
+    none();
+    const stopped = upload(5 * MB, { stop: 2 * MB });
+    check("a file that stops coming gives its room back", (await bodyOf(stopped.req, "Vera", most, 200)) === "gone" && roomHeld() === 0 && stopped.seen.left);
+  }
+
+  console.log("4. The same answers");
   {
     const s = SAMPLES.find((x) => x.said)!;
     const file = { name: "sow.docx", buf: wordOf(s.text) };
@@ -152,7 +230,7 @@ async function main() {
     check('"$8,5000 per month" is never stated: a digit follows the number', amountsIn("$8,5000 per month")[0]?.odd === true && !amountsIn("$8,500 per month")[0].odd && !amountsIn("$85,000 per month")[0].odd);
   }
 
-  console.log("4. The built app");
+  console.log("5. The built app");
   const built = path.join(process.cwd(), ".next", "server", "fileprocess.js");
   if (!existsSync(built)) console.log("SKIP the built app: no build here (npm run build)");
   else {
