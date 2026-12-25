@@ -122,6 +122,7 @@ export function TermForm({
   save,
   onSave,
   top,
+  last,
   foot,
 }: {
   face: Face;
@@ -148,6 +149,8 @@ export function TermForm({
   onSave: (op: MoneyOp | null) => void;
   /** Something above the questions (the client's name, when a file's draft is being changed). */
   top?: ReactNode;
+  /** One more answer under the questions, for these answers. */
+  last?: (t: TermInput) => ReactNode;
   foot?: ReactNode;
 }) {
   const [d, setD] = useState<Draft>(() => draftOf(start));
@@ -172,9 +175,8 @@ export function TermForm({
 
   /* ---- what the answers come to ---- */
   const amount = dollars(d.amount, d.kind === "retainer" ? d.every : 1);
-  // `op` is a new function on every draw; what it makes depends on the answers alone.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const then = useMemo(() => (amount ? whatIf(op(edit ? changed(was, input) : input)) : null), [input, amount, edit, was]);
+  const made = amount ? JSON.stringify(op(sent)) : null;
+  const then = useMemo(() => (made ? whatIf(JSON.parse(made) as MoneyOp) : null), [made]);
   const row = then?.clients.find((x) => x.face.name === face.name) ?? null;
   const pairs: ReactNode[] = [];
   if (amount && d.kind === "hourly") {
@@ -359,6 +361,7 @@ export function TermForm({
           </div>
         </>
       )}
+      {last?.(input)}
       {pairs.length > 0 && <Card className="tight">{pairs}</Card>}
       {bad && !["amount", "until", "months", "next", "steps", ...(started ? ["start"] : []), ...(d.noticeOther ? ["notice"] : [])].includes(bad.field) && (
         <p className="mo-err" role="alert">

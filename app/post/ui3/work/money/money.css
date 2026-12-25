@@ -373,6 +373,8 @@
 .ui3 .mo .mo-tiles4 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 16px; }
 .ui3 .mo .mo-tiles4 button { display: grid; justify-items: center; align-content: center; gap: 12px; min-height: 96px; border: 1.5px solid var(--mo-choice); border-radius: 14px; padding: 14px; background: #fff; font-size: var(--m-fs-16); font-weight: 700; color: inherit; text-align: center; text-wrap: balance; cursor: pointer; }
 .ui3 .mo .mo-tiles4 svg { color: var(--mo-green); }
+/* An odd one out takes the whole row. */
+.ui3 .mo .mo-tiles4 > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 @media (hover: hover) { .ui3 .mo .mo-tiles4 button:hover, .ui3 .mo .mo-opt:not([aria-pressed="true"], .on, .one):hover, .ui3 .mo .mo-way:not(.go):hover { border-color: #a9b6ae; } }
 .ui3 .mo .mo-step { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 44px; gap: 9px; align-items: end; }
 .ui3 .mo .mo-step + .mo-step { margin-top: 9px; }

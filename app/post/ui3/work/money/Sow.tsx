@@ -12,7 +12,7 @@ import { DRAFT, many } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { HowThis } from "../../../HowThis";
 import { useMo } from "./nav";
-import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Lab, Logo, Num, isDay } from "./parts";
+import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Instead, Lab, Logo, Num, isDay, replacesOf } from "./parts";
 import { SOW_FILES, addFiles, again, answerAgree, countKept, dropFile, startCount, useSow, type SowFile } from "./sowStore";
 import { TermForm } from "./TermForm";
 
@@ -125,6 +125,8 @@ function Drop({ title }: { title: string }) {
 
 interface Kept {
   answers: SowAnswers;
+  /** On top of what this client pays already, not in place of it. */
+  extra?: boolean;
   set?: TermInput;
   name?: string;
   site?: string;
@@ -234,7 +236,7 @@ export function Sow({ id }: { id?: string }) {
       note={notes[d.id] ?? null}
       keep={(k) => {
         countKept();
-        leave({ op: "keepDraft", id: d.id, ...(Object.keys(k.answers).length ? { answers: k.answers } : {}), ...(k.set ? { set: k.set } : {}), ...(k.name ? { name: k.name } : {}), ...(k.site ? { site: k.site } : {}) }, true);
+        leave({ op: "keepDraft", id: d.id, ...(Object.keys(k.answers).length ? { answers: k.answers } : {}), ...(k.set ? { set: k.set } : {}), ...(k.name ? { name: k.name } : {}), ...(k.site ? { site: k.site } : {}), ...(k.extra ? { extra: true } : {}) }, true);
       }}
       drop={() => leave({ op: "dropDraft", id: d.id }, false)}
       wide={wide}
@@ -257,7 +259,9 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
   // Another name than the file's: typed under "Change something", or the answer to "Who is this SOW with?" and its website.
   const other = who && d.name && who.name !== d.name ? who.name : undefined;
   const site = who?.website && who.website !== d.site ? who.website : undefined;
-  const mine = { ...(other ? { name: other } : {}), ...(site ? { site } : {}) };
+  const [extra, setExtra] = useState(false);
+  const instead = replacesOf(d);
+  const mine = { ...(other ? { name: other } : {}), ...(site ? { site } : {}), ...(instead && extra ? { extra: true } : {}) };
   const next = d.from === "app" ? "Save, next client" : "Save, next SOW";
 
   if (change) {
@@ -338,6 +342,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
             <div>
               <Rows d={d} answers={answers} today={page.today} />
             </div>
+            {!open && instead && <Instead words={instead} extra={extra} set={setExtra} />}
             <div className="mo-acts" style={{ marginTop: 18 }}>
               {main}
               {!open && <B onClick={() => setChange(true)}>{DRAFT.change}</B>}
@@ -364,6 +369,7 @@ function One({ d, wide, top, list, over, answers, setAnswers, change, setChange,
       <Card>
         <Rows d={d} answers={answers} today={page.today} />
       </Card>
+      {!open && instead && <Instead words={instead} extra={extra} set={setExtra} />}
       {main}
       {!open && (
         <B full onClick={() => setChange(true)}>

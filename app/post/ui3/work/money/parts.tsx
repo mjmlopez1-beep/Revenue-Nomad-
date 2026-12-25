@@ -107,6 +107,21 @@ export function Choices<K extends string | number | null>({ q, label, items, on,
   );
 }
 
+/** "Replaces $4,000 a month": what a new agreement does to the pay a client on the list has now. Null: there is none it could take the place of. */
+export const replacesOf = (x: { replaces?: { words: string } | null } | null | undefined): string | null => x?.replaces?.words ?? null;
+/** A new agreement with a client on the list takes the place of what they pay now, from its first month on. Or it is work on top of it. */
+export const Instead = ({ words, extra, set }: { words: string; extra: boolean; set: (extra: boolean) => void }) => (
+  <Choices
+    label="In place of what they pay now, or on top of it"
+    items={[
+      { k: "no", label: words },
+      { k: "yes", label: "It's extra work" },
+    ]}
+    on={extra ? "yes" : "no"}
+    set={(k) => set(k === "yes")}
+  />
+);
+
 /** What was typed, as dollars, read by the code that keeps it: "8.5k" is 8500, and "$120,000 a year" is 10000 a month (`months`: how many the box asks for). Null when it can't be read. */
 export function dollars(t: string, months = 1): number | null {
   const r = centsOf(t);

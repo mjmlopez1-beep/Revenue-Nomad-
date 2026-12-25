@@ -12,12 +12,13 @@ import { useToast } from "../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
 import { BackKeeper } from "../pipeline/new/kit";
+import type { MoneyOp } from "@/lib/moneyTypes";
 import type { MoneyTabProps } from "../pipeline/new/moneySlot";
 import { ClientPage, LaterSheet, MonthSheet } from "./Client";
 import { Home, Moves, Outs } from "./Home";
 import { MoProvider, useMo, type Mo, type Route } from "./nav";
 import { B, Card, useWide } from "./parts";
-import { Each, Goal, Moved, Renewal, Won } from "./Plan";
+import { Agreed, Each, Goal, Moved, Renewal, Won } from "./Plan";
 import { Sow } from "./Sow";
 import { Add, Ask, Pay, Terms, Ways } from "./Start";
 import { loadMoney, useAct, useMoney } from "./store";
@@ -121,7 +122,11 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   const press: Mo["press"] = (m, b) => {
     const client = m.client;
     const deal = m.deal ?? m.deals?.[0]?.id ?? null;
-    switch (b.act) {
+    switch (b.act as typeof b.act | "looksRight" | "changeIt") {
+      case "looksRight":
+        return void (deal && act({ op: "wonTerms", deal, signed: true }));
+      case "changeIt":
+        return void (deal && go({ k: "agreed", deal }));
       case "plan":
         return void (client && go({ k: "renewal", id: client, ...(b.months ? { months: b.months } : {}) }));
       case "retainer":
@@ -134,7 +139,8 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
         if ((m.deals?.length ?? 0) > 1) return go({ k: "each", ids: m.deals!.map((d) => d.id) });
         return void (deal && openDeal(deal));
       case "signed":
-        return void (deal && go({ k: "won", deal }));
+        // An agreement on file that was not signed yet: its terms are known, so one tap signs it.
+        return void (deal ? go({ k: "won", deal }) : client && act({ op: "signed", client } as unknown as MoneyOp));
       case "month":
         return void (deal && setLow({ k: "month", deal }));
       case "followUp":
@@ -239,6 +245,8 @@ function Screen({ r }: { r: Route }) {
       return <Goal />;
     case "won":
       return <Won deal={r.deal} />;
+    case "agreed":
+      return <Agreed deal={r.deal} />;
     case "moved":
       return <Moved deal={r.deal} />;
     case "each":

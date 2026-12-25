@@ -12,8 +12,8 @@ import { ASK, PICK, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { Strip } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dayWords, dollars, monthWords, nextMonths } from "./parts";
-import { refusal, whatIf } from "./store";
+import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths } from "./parts";
+import { refusal, saying, whatIf } from "./store";
 
 /** The logo, the name and one line, over a client's own screens. */
 export const Who = ({ x }: { x: Pick<ClientView, "face" | "sub"> }) => (
@@ -193,17 +193,18 @@ function PriceSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
   );
 }
 
-function PauseSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
+/** Months off, from one month to another or to a day nobody knows yet. `was`: the pause on file, changed. */
+function PauseSheet({ x, was, onClose }: { x: ClientView; was?: ClientView["paused"]; onClose: () => void }) {
   const { page } = useMo();
   const now = page.today.slice(0, 7);
-  const [from, setFrom] = useState(nextMonths(now, 2)[1]);
-  const [to, setTo] = useState<string | null>(null);
-  const [known, setKnown] = useState<"yes" | "no">("no");
+  const [from, setFrom] = useState(was?.from ?? nextMonths(now, 2)[1]);
+  const [to, setTo] = useState<string | null>(was?.to ?? null);
+  const [known, setKnown] = useState<"yes" | "no">(was?.to ? "yes" : "no");
   const last = known === "yes" ? (to && to >= from ? to : from) : null;
-  const op: MoneyOp = { op: "pause", client: x.id, from, to: last };
+  const op: MoneyOp = { op: "pause", client: x.id, from, to: last, ...(was ? { was: was.from } : {}) };
   return (
     <Low title={ASK.pause(x.face.name)} onClose={onClose}>
-      <MonthBox q="First month off" from={now} near={page.today} value={from} onChange={setFrom} />
+      <MonthBox q="First month off" from={was && was.from < now ? was.from : now} near={page.today} value={from} onChange={setFrom} />
       <Choices
         q={ASK.back}
         items={[
@@ -215,23 +216,24 @@ function PauseSheet({ x, onClose }: { x: ClientView; onClose: () => void }) {
       />
       {known === "yes" && <MonthBox q="Last month off" from={from} near={page.today} value={last} onChange={setTo} />}
       <After op={op} label="With the pause" />
-      <Save op={op} onDone={onClose}>
+      <Save op={op} same={!!was && from === was.from && last === was.to} onDone={onClose}>
         Save pause
       </Save>
     </Low>
   );
 }
 
-type Part = "ask" | "leaving" | "renewed" | "price" | "pause" | "remove";
+type Part = "ask" | "leaving" | "renewed" | "price" | "pause" | "paused" | "remove";
 /** "What changed with Norwood Dental?" */
 export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; onClose: () => void }) {
-  const { go, act, back } = useMo();
+  const { page, go, act, back } = useMo();
   const [part, setPart] = useState<Part>(at);
   const live = x.terms.filter((t) => !t.past);
   if (part === "leaving") return <LeavingSheet x={x} onClose={onClose} />;
   if (part === "renewed") return <RenewedSheet x={x} onClose={onClose} />;
   if (part === "price") return <PriceSheet x={x} onClose={onClose} />;
   if (part === "pause") return <PauseSheet x={x} onClose={onClose} />;
+  if (part === "paused") return <PauseSheet x={x} was={x.paused} onClose={onClose} />;
   if (part === "remove")
     return (
       <Low title={`Take ${said(x.face.name)} off your list?`} onClose={onClose}>
@@ -257,13 +259,24 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   const leave: Tile = { k: "leaving", n: "leaving", t: x.leaving || x.over ? "Change the last day" : "They are leaving" };
   const stay: Tile = { k: "ask", n: "staying", t: "They are staying", go: say({ op: "leaving", client: x.id, day: null }) };
   const renewed: Tile = { k: "renewed", n: "renewed", t: "They renewed" };
-  const rest: Tile[] = [
-    renewed,
-    { k: "price", n: "price", t: "New price" },
-    x.paused ? { k: "pause", n: "renewed", t: "Work is back on", go: say({ op: "pause", client: x.id, from: null }) } : { k: "pause", n: "pause", t: "On pause" },
-  ];
+  // A pause can be changed like a last day, while it runs and after it ended. One that ended leaves room for another.
+  const again: Tile[] = x.paused
+    ? [
+        { k: "paused", n: "pause", t: "Change the pause" },
+        { k: "ask", n: "renewed", t: "Work is back on", go: say({ op: "pause", client: x.id, from: null }) },
+      ]
+    : [];
+  const off = !!x.paused && !(x.paused.to && x.paused.to < page.today.slice(0, 7));
+  const price: Tile = { k: "price", n: "price", t: "New price" };
+  const pause: Tile[] = off ? [] : [{ k: "pause", n: "pause", t: "On pause" }];
   // What was said last comes first, so it can be changed again. Someone who is gone has no price to change and no pause.
-  const tiles: Tile[] = x.leaving ? [leave, stay, ...(x.over ? [] : rest.slice(1))] : x.over ? [renewed, leave] : [leave, ...rest];
+  const tiles: Tile[] = x.leaving
+    ? [leave, stay, ...(x.over ? [] : [price, ...pause, ...again])]
+    : x.over
+      ? [renewed, leave]
+      : off
+        ? [...again, leave, renewed, price]
+        : [leave, renewed, price, ...pause, ...again];
   const more: { t: string; go: () => void }[] = [
     ...live.map((t, i) => ({ t: live.length > 1 ? `Fix agreement ${i + 1}` : "Fix a detail", go: () => (onClose(), go({ k: "terms", id: x.id, term: t.id })) })),
     { t: "Add another agreement", go: () => (onClose(), go({ k: "terms", id: x.id, term: null })) },
@@ -358,12 +371,15 @@ export function LaterSheet({ move, onClose }: { move: string; onClose: () => voi
     { k: plus(14), label: "In 2 weeks" },
   ].filter((x, i, a) => a.findIndex((y) => y.k === x.k) === i);
   const own = !!day && !items.some((x) => x.k === day);
+  const op: MoneyOp | null = day ? { op: "later", move, day } : null;
   return (
     <Low title="When should Merlin show this again?" onClose={onClose}>
       <Choices label="When" items={items} on={day ?? undefined} set={setDay} cols={3} />
       <DayChoice label="Another day" alone day={own ? day : null} on={own ? "day" : null} onDay={setDay} near={page.today} empty="Pick a day" min={plus(1)} />
-      <Save op={day ? { op: "later", move, day } : null} onDone={onClose}>
-        {day ? `Show it ${items.find((x) => x.k === day)?.label.replace(/^(Tomorrow|In)/, (t) => t.toLowerCase()).replace(/^Monday$/, "on Monday") ?? `on ${dayWords(day, page.today)}`}` : "Pick a day"}
+      {/* The day the card really comes back: never after the last day it is any use. */}
+      {op && <p className="mo-line strong">{saying(op)}</p>}
+      <Save op={op} onDone={onClose}>
+        Save this day
       </Save>
     </Low>
   );

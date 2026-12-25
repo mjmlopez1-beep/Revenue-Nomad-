@@ -16,7 +16,7 @@ import { useAppMaybe } from "../../../shell/pages";
 import { Who } from "./Client";
 import { Found } from "./Home";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, ClientField, Lab, Logo, Low } from "./parts";
+import { B, Back, Card, ClientField, Instead, Lab, Logo, replacesOf } from "./parts";
 import { SOW_FILES, addFiles, useSow } from "./sowStore";
 import { loadMoney, onList } from "./store";
 import { TermForm } from "./TermForm";
@@ -144,6 +144,9 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
   const { page, back, backTo, swap, home, act } = useMo();
   // Kept as it was when this screen opened: once saved, the page no longer lists it.
   const [s] = useState<Suggestion | null>(() => page.needPay.find((x) => x.id === ids[n]) ?? fromClient(page.clients.find((x) => x.id === ids[n])));
+  /** A won deal with a client on the list: on top of what they pay now, not in place of it. */
+  const [extra, setExtra] = useState(false);
+  const instead = replacesOf(s);
   const last = n >= ids.length - 1;
   const next = () => (last ? home() : swap({ k: "pay", ids, n: n + 1 }));
   useEffect(() => {
@@ -159,7 +162,8 @@ export function Pay({ ids, n }: { ids: string[]; n: number }) {
       today={page.today}
       back={back}
       backTo={backTo}
-      op={(t) => (s.client ? { op: "setTerm", client: s.id, set: t } : { op: "addClient", suggestion: s.id, term: t })}
+      op={(t) => (s.client ? { op: "setTerm", client: s.id, set: t } : { op: "addClient", suggestion: s.id, term: t, ...(instead && extra && t.kind !== "project" ? { extra: true } : {}) })}
+      last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
       save={last ? "Show my money" : "Save, next client"}
       onSave={(op) => {
         if (op) void act(op, { quiet: true });
@@ -194,62 +198,42 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
   const { page, back, backTo, act } = useMo();
   const x = page.clients.find((c) => c.id === id) ?? page.past.find((c) => c.id === id);
   const was = term ? x?.terms.find((t) => t.id === term) : null;
-  const live = (x?.terms ?? []).filter((t) => !t.past);
-  const [draft, setDraft] = useState<TermInput | null>(null);
+  /** Work on top of what they pay now, not in place of it. */
+  const [extra, setExtra] = useState(false);
+  const instead = was ? null : replacesOf(x);
   // Typed wrong, or no website for the logo: fixed with the rest.
   const [who, setWho] = useState<CompanyValue | null>(x ? { name: x.face.name, website: x.face.site } : null);
   if (!x || (term && !was)) return <Back to={backTo} onClick={back} />;
-  const add = (replaces: boolean) => {
-    if (!draft) return;
-    setDraft(null);
-    back();
-    void act({ op: "addTerm", client: id, set: draft, ...(replaces && live.length ? { replaces: live[live.length - 1].id } : {}) });
-  };
   return (
-    <>
-      <TermForm
-        face={x.face}
-        title={was ? `What does ${x.face.name} pay you?` : "What is the new agreement?"}
-        start={was ? was.value : null}
-        edit={!!was}
-        started={!was}
-        today={page.today}
-        back={back}
-        backTo={backTo}
-        op={(t) => (was ? { op: "setTerm", client: id, term: was.id, set: t } : { op: "addTerm", client: id, set: t })}
-        save={was ? "Save changes" : "Save agreement"}
-        onSave={(op) => {
-          if (op?.op === "addTerm" && live.length) return setDraft(op.set);
-          back();
-          const other = was && who && (who.name !== x.face.name || (who.website && who.website !== x.face.site));
-          if (other) void act({ op: "rename", client: id, name: who.name, ...(who.website ? { site: who.website } : {}) }, { quiet: !!op });
-          if (op) void act(op);
-        }}
-        top={was ? <ClientField label="Client" value={who} onChange={setWho} /> : <Who x={x} />}
-        foot={
-          was && x.terms.length > 1 ? (
-            <div className="mo-links row">
-              <button type="button" className="mo-link" onClick={() => (back(), void act({ op: "dropTerm", client: id, term: was.id }))}>
-                Remove this agreement
-              </button>
-            </div>
-          ) : undefined
-        }
-      />
-      {draft && (
-        <Low title="Does this replace the first one?" onClose={() => setDraft(null)}>
-          <Choices
-            label="Replace it or keep both"
-            items={[
-              { k: "yes", label: "Yes, replace it" },
-              { k: "no", label: "No, keep both" },
-            ]}
-            on={undefined}
-            set={(k) => add(k === "yes")}
-          />
-        </Low>
-      )}
-    </>
+    <TermForm
+      face={x.face}
+      title={was ? `What does ${x.face.name} pay you?` : "What is the new agreement?"}
+      start={was ? was.value : null}
+      edit={!!was}
+      started={!was}
+      today={page.today}
+      back={back}
+      backTo={backTo}
+      op={(t) => (was ? { op: "setTerm", client: id, term: was.id, set: t } : { op: "addTerm", client: id, set: t, ...(instead && extra && t.kind !== "project" ? { extra: true } : {}) })}
+      save={was ? "Save changes" : "Save agreement"}
+      onSave={(op) => {
+        back();
+        const other = was && who && (who.name !== x.face.name || (who.website && who.website !== x.face.site));
+        if (other) void act({ op: "rename", client: id, name: who.name, ...(who.website ? { site: who.website } : {}) }, { quiet: !!op });
+        if (op) void act(op);
+      }}
+      top={was ? <ClientField label="Client" value={who} onChange={setWho} /> : <Who x={x} />}
+      last={(t) => instead && t.kind !== "project" && <Instead words={instead} extra={extra} set={setExtra} />}
+      foot={
+        was && x.terms.length > 1 ? (
+          <div className="mo-links row">
+            <button type="button" className="mo-link" onClick={() => (back(), void act({ op: "dropTerm", client: id, term: was.id }))}>
+              Remove this agreement
+            </button>
+          </div>
+        ) : undefined
+      }
+    />
   );
 }
 

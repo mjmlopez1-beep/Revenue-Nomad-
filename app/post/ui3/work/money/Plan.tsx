@@ -17,7 +17,7 @@ import { Who } from "./Client";
 import { Acts, MoveCard } from "./Home";
 import { Squares } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, Dollars, Fact, Lab, Logo, MonthBox, Num, Pair, dollars, monthWords, useTop } from "./parts";
+import { B, Back, Card, Choices, Dollars, Fact, Instead, Lab, Logo, MonthBox, Num, Pair, dollars, monthWords, replacesOf, useTop } from "./parts";
 import { money, refusal, whatIf } from "./store";
 import { TermForm } from "./TermForm";
 
@@ -245,10 +245,11 @@ function useDeal(id: string) {
     const deal = page.proposals.deals.find((d) => d.id === id) ?? page.leftOut?.deals.find((d) => d.id === id) ?? null;
     const src = page.source.deals.find((d) => d.id === id) ?? null;
     const won = page.needPay.find((s) => s.id === id) ?? null;
-    const client = page.source.clients.find((c) => c.dealId === id) ?? null;
-    const face = deal?.face ?? won?.face ?? (client ? page.clients.find((c) => c.id === client.id)?.face : null) ?? page.uncounted?.deals.find((d) => d.id === id)?.face ?? null;
-    const term: TermInput = won?.term ?? (src ? { kind: src.once ? "project" : "retainer", ...(src.cents ? { amount: src.cents / 100 } : {}), ...(src.noStart ? {} : { start: deal?.start ?? src.start }), ...(src.months ? { months: src.months } : {}) } : { kind: "retainer" });
-    return { deal, src, face, term };
+    const on = page.source.clients.find((c) => c.dealId === id);
+    const client = on ? [...page.clients, ...page.past].find((c) => c.id === on.id) : null;
+    const face = deal?.face ?? won?.face ?? client?.face ?? page.uncounted?.deals.find((d) => d.id === id)?.face ?? null;
+    const term: TermInput = won?.term ?? (src ? { kind: src.once ? "project" : "retainer", ...(src.cents ? { amount: src.cents / 100 } : {}), ...(src.noStart ? {} : { start: deal?.start ?? src.start }), ...(src.months ? { months: src.months } : {}) } : (client?.terms.find((t) => !t.past)?.value ?? { kind: "retainer" }));
+    return { deal, src, face, term, replaces: replacesOf(deal) ?? replacesOf(won) };
   }, [page, id]);
 }
 /** The last day of the `n`th month from this one. */
@@ -256,13 +257,16 @@ const lastDay = (month: string, n: number) => new Date(Date.UTC(Number(month.sli
 
 export function Won({ deal: id }: { deal: string }) {
   const { page, back, act, home, go } = useMo();
-  const { face, term } = useDeal(id);
+  const { face, term, replaces } = useDeal(id);
   const [signed, setSigned] = useState(true);
   const [t, setT] = useState<TermInput>(term);
+  /** Work on top of what this client pays already, not in place of it. */
+  const [extra, setExtra] = useState(false);
   /** The question the form opens on, and why it had to. */
   const [change, setChange] = useState<{ at: string; say?: string } | null>(null);
   if (!face) return <Back to="Money" onClick={back} />;
-  const op: MoneyOp = { op: "wonTerms", deal: id, signed, term: t };
+  const instead = t.kind === "project" ? null : replaces;
+  const op: MoneyOp = { op: "wonTerms", deal: id, signed, term: t, ...(instead && extra ? { extra: true } : {}) };
   const then = whatIf(op);
   const cents = Math.round((dollars(String(t.amount ?? "")) ?? 0) * 100);
   const plus = then && signed ? then.sum.committed + then.sum.once - page.sum.committed - page.sum.once : 0;
@@ -313,6 +317,7 @@ export function Won({ deal: id }: { deal: string }) {
         <Fact label={project ? FORM_MORE.projectEnds : FORM.until} value={until ? day(until) : project ? "No end day yet" : PICK.monthToMonth} end={edit(project ? "the end" : "how long", "until")} />
         {!project && <Fact label={FORM.notice} value={typeof t.notice === "number" ? (t.notice ? `${t.notice} days` : CLIENT.none) : "Not on file yet"} end={edit("the notice", "notice")} />}
       </Card>
+      {instead && <Instead words={instead} extra={extra} set={setExtra} />}
       {plus > 0 && (
         <Card>
           <Pair tone="c" label="Signed" value={`+${usd(plus)}`} />
@@ -328,6 +333,37 @@ export function Won({ deal: id }: { deal: string }) {
       )}
     </div>
     </Beside>
+  );
+}
+
+/** "Change it" on a deal that was won, or what its agreement still misses: the form, with what the deal last said filled in. */
+export function Agreed({ deal: id }: { deal: string }) {
+  const { page, back, backTo, act, home } = useMo();
+  const { face, term, replaces } = useDeal(id);
+  const [extra, setExtra] = useState(false);
+  if (!face) return <Back to={backTo} onClick={back} />;
+  const until = term.until ?? (term.start && term.months ? lastDay(term.start.slice(0, 7), term.months) : null);
+  const miss = !term.amount ? "amount" : !term.start ? "start" : !until && term.until === undefined ? "until" : undefined;
+  const more = (t: TermInput) => (replaces && extra && t.kind !== "project" ? { extra: true } : {});
+  return (
+    <TermForm
+      face={face}
+      title={`What does ${face.name} pay you?`}
+      start={{ ...term, ...(until ? { until } : {}) }}
+      at={miss}
+      edit
+      started
+      today={page.today}
+      back={back}
+      backTo={backTo}
+      op={(t) => ({ op: "wonTerms", deal: id, signed: true, term: t, ...more({ ...term, ...t }) })}
+      last={(t) => replaces && t.kind !== "project" && <Instead words={replaces} extra={extra} set={setExtra} />}
+      save="Save"
+      onSave={(op) => {
+        home();
+        void act(op ?? { op: "wonTerms", deal: id, signed: true });
+      }}
+    />
   );
 }
 

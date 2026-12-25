@@ -149,6 +149,16 @@ export function refusal(op: MoneyOp): { say: string; field: string } | null {
   }
 }
 
+/** The sentence a tap is answered with, before it is made: "Back on your list January 14." Null when only the server can say. */
+export function saying(op: MoneyOp): string | null {
+  if (!shown) return null;
+  try {
+    const r = applyMoney(shown.source, op, { id: "if", at: new Date().toISOString() });
+    return r.ok ? r.say : null;
+  } catch {
+    return null;
+  }
+}
 /** The client on the list already that this tap would add again. Null: a new one. */
 export function onList(op: MoneyOp): string | null {
   if (!shown) return null;
