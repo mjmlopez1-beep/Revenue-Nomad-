@@ -21,7 +21,7 @@ export interface MoneyTabProps {
 }
 
 /** The outline Money itself starts with (MoneyTab.tsx Waiting), in the same places. */
-const BONES: [w: number | string, h: number][] = [[170, 18], [150, 42], ["88%", 24], ["100%", 300], ["100%", 150]];
+const BONES: [w: number | string, h: number][] = [[170, 18], [150, 42], ["auto", 24], ["auto", 300], ["auto", 150]];
 const Wait = () => h("div", { role: "status", "aria-busy": true, "aria-label": "Loading Money", style: { display: "grid", gap: 12 } }, BONES.map(([w, height], k) => h(Bone, { key: k, w, h: height, soft: k > 1, style: { borderRadius: k > 2 ? 18 : 12 } })));
 
 /** While Money's code is on its way, or can't be had, Today, Board and Money stay where they are: the page never falls back to the outline of the whole Pipeline. */

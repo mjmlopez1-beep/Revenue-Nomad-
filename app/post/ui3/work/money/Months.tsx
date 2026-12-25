@@ -219,7 +219,7 @@ function Tip({ m, i, cw, w, once }: { m: PickMonth; i: number; cw: number; w: nu
   useIsoLayout(() => {
     if (beside === null && !under && (ref.current?.getBoundingClientRect().top ?? 99) < 64) setUnder(true);
   }, [beside, under, i]);
-  const at = beside !== null ? { left: beside, top: 0 } : { left: Math.min(Math.max((i + 0.5) * cw - TW / 2, 0), Math.max(0, w - TW)), ...(under ? { top: "100%" } : { bottom: "calc(100% - 14px)" }) };
+  const at = beside !== null ? { left: beside, top: 0 } : { left: Math.min(Math.max((i + 0.5) * cw - TW / 2, 0), Math.max(0, w - TW)) };
   const row = (cls: string, k: string, v: number, t = usd(v)) => (
     <span className={cls}>
       <span>{k}</span>
@@ -227,7 +227,7 @@ function Tip({ m, i, cw, w, once }: { m: PickMonth; i: number; cw: number; w: nu
     </span>
   );
   return (
-    <div className="mo-tip" ref={ref} style={{ ...at, width: TW }} aria-hidden="true">
+    <div className={`mo-tip${beside !== null ? "" : under ? " under" : " over"}`} ref={ref} style={{ ...at, width: TW }} aria-hidden="true">
       <b className="mo-tip-h">{`${whole(m)} ${m.year}`}</b>
       {row("c", "Committed", m.committed)}
       {m.renewals > 0 && row("r", "Renewals", m.renewals)}
@@ -406,7 +406,7 @@ export function Amounts({ values, all }: { values: number[]; all: number[] }) {
     <div className="mo-m12" ref={ref}>
       {values.map((v, i) => (
         <span key={i} className={v ? undefined : "z"}>
-          {v ? (full ? usd(v) : usdShort(v)) : "–"}
+          {full ? usd(v) : usdShort(v)}
         </span>
       ))}
     </div>
