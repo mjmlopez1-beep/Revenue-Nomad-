@@ -127,7 +127,7 @@ async function draft(companyName: string, site: string | null, token = VERA): Pr
   const id = v.proposal.id;
   const ids = (k: string) => v.p3.blocks.find((b) => b.kind === k)!.id;
   v = await post({ op: "patch", id, signer: { name: "Marcus Bell", email: "marcus@larkfield.example", title: "CEO" }, start: "Monday, January 11", daysAWeek: "2 days a week", money: { termMonths: 6, noticeDays: 30, rows: [{ id: "a", label: "Two days a week", amount: 9500, cadence: "monthly", source: "member" }] } }, token);
-  v = await post({ op: "patch", id, block: { id: ids("cover"), heading: "60 open quotes. Let's get them signed.", body: "What we heard, the first 90 days, and how we would work together." } }, token);
+  v = await post({ op: "patch", id, block: { id: ids("cover"), heading: "Get your 60 open quotes signed", body: "What we heard, the first 90 days, and how we would work together." } }, token);
   v = await post({ op: "patch", id, block: { id: ids("summary"), heading: "Every quote gets a next step", body: "Sixty quotes are open today." } }, token);
   return v;
 }

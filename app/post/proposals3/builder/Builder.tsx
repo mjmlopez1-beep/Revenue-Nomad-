@@ -92,7 +92,7 @@ export function Generating({ label, title, cover = "var(--m-forest)", on = "#f7f
         <div className="pb-gen-card r"><i /><b>Nothing is sent to anyone</b></div>
         <div className="pb-gen-card c">
           <span className="pb-gen-cover" style={{ background: cover, color: on }}>{title}</span>
-          <b>Written from your call, in their colours</b>
+          <b>Written from your call, in their colors</b>
         </div>
       </div>
     </div>
@@ -182,7 +182,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
         <div className="pb-for">
           <DealPicker text={peeked} company={company} setCompany={setCompany} deal={deal} setDeal={setDeal} />
           <label className="pb-site">
-            <span>Their website, for their colours</span>
+            <span>Their website, for their colors</span>
             <input className="p3-input" value={site} onChange={(e) => (setSite(e.target.value), setSiteTyped(!!e.target.value.trim()))} placeholder="northwind.com" inputMode="url" />
           </label>
         </div>

@@ -232,7 +232,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           <div ref={popRef} className="pe-pop pe-stylepop" role="dialog" aria-label="Block style">
             <p>Background</p>
             <div className="pe-sws">
-              {([["paper", "Light"], ["accent", "Client colour"], ["dark", "Dark"]] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={bg === k} onClick={() => setStyle(b, { bg: k, image: undefined })}><i className={`pe-sw ${k}`} />{n}</button>)}
+              {([["paper", "Light"], ["accent", "Client color"], ["dark", "Dark"]] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={bg === k} onClick={() => setStyle(b, { bg: k, image: undefined })}><i className={`pe-sw ${k}`} />{n}</button>)}
               <button type="button" aria-pressed={bg === "image"} onClick={() => ((picFor.current = b.id), pic.current?.click())}><i className="pe-sw image" style={b.style?.image ? { backgroundImage: `url(${b.style.image})` } : undefined} />Your picture</button>
             </div>
             <p>Width</p>

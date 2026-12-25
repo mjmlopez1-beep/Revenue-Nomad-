@@ -17,7 +17,7 @@ import { PRESETS, TILE_MIME, type Tile } from "../editor/Canvas";
 export type LibFilter = "all" | "blocks" | "stories" | "saved";
 const CODE = ["investment", "proof", "accept"];
 const GROUPS: { name: string; tiles: { preset: keyof typeof PRESETS; name: string; art: string }[] }[] = [
-  { name: "Title", tiles: [{ preset: "title", name: "Centred title", art: "title" }] },
+  { name: "Title", tiles: [{ preset: "title", name: "Centered title", art: "title" }] },
   { name: "Summary", tiles: [{ preset: "summary", name: "Summary", art: "text" }] },
   { name: "Timeline", tiles: [{ preset: "timeline", name: "Steps that open", art: "timeline" }] },
   { name: "Team", tiles: [{ preset: "bio", name: "Operator bio", art: "bio" }] },

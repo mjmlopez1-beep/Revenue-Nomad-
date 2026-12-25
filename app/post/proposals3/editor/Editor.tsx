@@ -220,7 +220,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           </aside>
         )}
         <main className="pe-stage">
-          {x.by === "manual" && !locked && !preview ? <p className="pe-banner gold"><b>Manual outline.</b> {x.manualWhy} It can't be shared with any section left blank.</p> : null}
+          {x.by === "manual" && !locked && !preview ? <p className="pe-banner gold">{/^Started /.test(x.manualWhy ?? "") ? "" : `${x.manualWhy ?? ""} `}Fill in every section before you share this page.</p> : null}
           {preview ? <p className="pe-banner">Preview as the client. This is what {v.proposal.signer?.name || "they"} will see. It is not the live link and is not counted as a view. <button type="button" onClick={() => setPreview(false)}>Back to editing</button></p> : v.state === "live" ? <p className="pe-banner live">Live. Your own visits and previews are not counted. Move it back to draft (in the page menu) to change it.</p> : null}
           {canvas(!locked && !preview)}
         </main>
