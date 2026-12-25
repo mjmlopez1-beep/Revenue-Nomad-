@@ -1329,6 +1329,22 @@ console.log("\nHome's rows for a reminder and a call");
   check("a call to log opens the deal, never a drafted note", over.length === 1 && over[0][1] === "deal", over);
 }
 
+/* ---------- the same step on every page ---------- */
+console.log("\nA note with no answer, past its day");
+{
+  const N = await import("../lib/dealNext");
+  const dayAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const d = await put("sent", { person: "Tom Ashby", channel: "email" });
+  await edit(d.id, (e) => void ((e.due = dayAgo(2)), (e.dates.sent = new Date(Date.now() - 6 * 86_400_000).toISOString()), (e.lastOut = e.dates.sent), (e.to = { name: "Tom Ashby" }), delete e.conversationId));
+  const says = async () => ((r) => [!!r.ask, N.dealNext(N.factsOf(r, { today: dayAgo(0) })).title, r.next])((await byId(d.id))!);
+  const on = await says();
+  check("the deal, the Companies list and the connector say Follow up, never a question with nothing to answer it", same(on, [true, "Follow up with Tom", "Follow up, overdue"]), on);
+  process.env.RN_PIPE2 = "";
+  const off = await says();
+  process.env.RN_PIPE2 = "1";
+  check("with the switch off they ask, as today", same(off, [true, "No reply seen. Did they reply?", "No reply seen. Did they reply by email?"]), off);
+}
+
 /* ---------- the app's own words ---------- */
 console.log("\nThe screens' source");
 {
