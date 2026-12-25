@@ -1149,6 +1149,186 @@ console.log("\nTwo copies of a company joined");
   check("Never holds on a deal that went quiet", never.length === 1 && !!never[0].never, never);
 }
 
+console.log("\nThe rules of one deal: calls, days, closes and Undo");
+{
+  const T0 = Date.UTC(2026, 11, 28, 15);
+  const day = (n: number) => P.addDays("2026-12-28", n);
+  let k = 0;
+  const deal = (stage: Stage, o: object = {}) => ({ id: `r${++k}`, companyId: `rc${k}`, stage, channel: "email", to: { name: "Priya Raman", via: "you" }, source: "record", dates: { reach: at("2026-12-01"), sent: at("2026-12-10"), [stage]: at("2026-12-20") }, via: { reach: "you", [stage]: "you" }, due: day(3), follow: 0, lastOut: at("2026-12-10"), seen: {}, notes: [], log: [], createdAt: at("2026-12-01"), updatedAt: at("2026-12-20"), ...o }) as unknown as PipelineEntry;
+
+  // The evening before a call, and the morning of it.
+  const eve = deal("meeting", { meet: { day: day(1), at: at("2026-12-20") }, due: day(1) });
+  P.logCall(eve, { id: "c1", how: "again" }, T0, day(0));
+  check("a call logged the evening before the next one leaves that one booked", eve.meet?.day === day(1) && eve.due === day(1), [eve.meet, eve.due]);
+  // Eight in the evening in New York is tomorrow in UTC: the call logged then is today's, and the one the calendar has for tomorrow still comes.
+  const night = deal("meeting", { due: day(1), seen: { next: day(1) } });
+  P.logCall(night, { id: "c0", how: "again" }, Date.UTC(2026, 11, 29, 1), day(0));
+  P.detectEntry(night, { nextDay: day(1) }, Date.UTC(2026, 11, 29, 1), { meets: true, today: day(0) });
+  check("...and so does one the calendar has, logged in the evening", night.due === day(1), night.due);
+  const cal = deal("meeting", { due: day(9), seen: { next: day(2) } });
+  P.detectEntry(cal, { nextDay: day(2) }, T0, { meets: true, today: day(0) });
+  check("a note sent before a call keeps the call's day", cal.due === day(2), cal.due);
+  const put = deal("meeting", { due: day(9), seen: { put: day(0), next: day(0) } });
+  P.detectEntry(put, { nextDay: day(0) }, T0, { meets: true, today: day(0) });
+  check("...Not now on the day of the call is heard", put.due === day(9), put.due);
+  const la = deal("sent");
+  P.detectEntry(la, { nextDay: day(0) }, Date.UTC(2026, 11, 29, 1), { meets: true, today: day(0) });
+  check("a call today is today's in Los Angeles, though it is tomorrow in UTC", la.stage === "meeting" && la.due === day(0), [la.stage, la.due]);
+
+  // Reminders beside follow-ups.
+  const ring = deal("sent", { remind: { day: day(20), text: "Ring Priya", at: at("2026-12-20") }, due: day(20) });
+  P.followedUp(ring, "note", T0, T0);
+  check("a follow-up before a reminder's day waits for that day, on Today and on the board", ring.due === day(20), ring.due);
+  const asks = deal("meeting", { remind: { day: day(20), text: "Ring Priya", at: at("2026-12-20") }, due: day(20) });
+  P.logCall(asks, { id: "c2", how: "proposal" }, T0, day(0));
+  check("...but a proposal they asked for is due today", asks.due === day(0), asks.due);
+  const off = deal("sent", { due: day(3) });
+  P.setRemind(off, { day: day(80) }, T0);
+  P.setRemind(off, { day: null }, T0);
+  check("a reminder taken off leaves no wait behind", !!off.due && off.due < day(10), off.due);
+  const none = [["Pacific/Auckland", Date.UTC(2027, 0, 5, 20)], ["America/Los_Angeles", Date.UTC(2027, 0, 8, 1)]].map(([tz, ms]) => {
+    const e = deal("meeting");
+    const today = localDay(ms as number, tz as string);
+    P.logCall(e, { id: "c3", how: "nocall" }, ms as number, today);
+    return [today, e.due];
+  });
+  check("no call: the next working day of the member's own week", same(none, [["2027-01-06", "2027-01-07"], ["2027-01-07", "2027-01-08"]]), none);
+
+  // Closing, coming back, closing again.
+  const twice = deal("sent");
+  P.closeEntry(twice, "notnow", T0);
+  P.closeEntry(twice, "lost", T0 + 2 * DAY);
+  P.reopenEntry(twice, T0 + 3 * DAY);
+  P.moveEntry(twice, "notnow", T0 + 40 * DAY);
+  check("a deal closed again shows the day it closed last", twice.dates.notnow === new Date(T0 + 40 * DAY).toISOString() && !twice.dates.lost, twice.dates);
+  const quiet = (how: (e: PipelineEntry) => void) => {
+    const e = deal("sent", { follow: 2, seen: { out: at("2026-12-11") } });
+    how(e);
+    const due = Date.parse(`${e.due}T15:00:00Z`);
+    P.detectEntry(e, {}, due, { gmail: true });
+    return e.stage;
+  };
+  const backs = [(e: PipelineEntry) => (P.moveEntry(e, "lost", T0), P.reopenEntry(e, T0 + DAY)), (e: PipelineEntry) => (P.moveEntry(e, "lost", T0), P.moveEntry(e, "sent", T0 + DAY)), (e: PipelineEntry) => ((e.stage = "quiet"), P.moveEntry(e, "sent", T0 + DAY))].map(quiet);
+  check("a deal that comes back is asked about on its next follow-up day, never quiet", backs.every((s) => s === "sent"), backs);
+
+  // Undo.
+  const e = deal("proposal", { value: 9000 });
+  P.undoable(e, T0, () => P.addNote(e, "KEEPUNDO", T0));
+  check("an Undo kept by the new Pipeline is out of date for an older release, so it can't take the deal apart", Date.parse(e.markUndo!.at) < T0 - 365 * DAY && P.undoAtOf(e.markUndo!) === new Date(T0).toISOString(), e.markUndo);
+  P.moveEntry(e, "meeting", T0 + 1000);
+  const note = deal("sent");
+  P.undoable(note, T0, () => P.moveEntry(note, "meeting", T0));
+  P.moveEntry(note, "replied", T0 + 1000);
+  check("an Undo of a move is refused once the deal has moved again", !P.undoTap(note, T0 + 2000) && note.stage === "replied", note.stage);
+  const win = deal("proposal", { value: 9000, start: "2027-01", months: 6 });
+  P.undoable(win, T0, () => P.signDeal(win, null, T0));
+  win.won = { ...win.won!, rate: 9500 };
+  check("a win taken back leaves no terms on the deal", P.undoTap(win, T0 + 1000) && win.stage === "proposal" && !win.won, [win.stage, win.won]);
+}
+
+console.log("\nOne tap, one answer");
+{
+  const d = await put("proposal", { value: 9000 });
+  later(1000);
+  // As the connector and a workflow send it.
+  const won = await act({ type: "pipeline.move", id: d.id, stage: "won", from: "proposal" });
+  check("Won through a connector or a workflow keeps the price", (await stored(d.id)).won?.rate === 9000 && /\$9,000 a month/.test(won.message), [(await stored(d.id)).won, won.message]);
+  const said = await TOOLS.updatePipeline({ member: { id: me, token: tok } } as never, { entry_id: d.id, action: "move", stage: "Meeting" }).then(() => "", (x: Error) => x.message);
+  check("...and the connector is told to reopen a win, never moves one by a stage", /^That deal is won\. Use reopen/.test(said) && (await stored(d.id)).stage === "won", said);
+  const n = await put("sent");
+  for (let i = 0; i < P.PIPELINE_LIMITS.notes; i++) await edit(n.id, (e) => void e.notes.push({ id: `full${i}`, at: new Date(clock - (100 - i) * 60_000).toISOString(), text: `Note ${i}` } as never));
+  later(1000);
+  const full = await no({ type: "pipeline.note", id: n.id, text: "One more" });
+  check("one note too many: said, and none is dropped", full === P.NOTES_FULL && (await stored(n.id)).notes.length === P.PIPELINE_LIMITS.notes && (await stored(n.id)).notes[0].text === "Note 0", full);
+  const c = await put("sent");
+  for (const tap of ["tap-call-one", "tap-call-one", "tap-call-two"]) await act({ type: "pipeline.call", id: c.id, how: "again", tap });
+  check("the same call sent twice is kept once, a second call is a second one", (await stored(c.id)).calls?.length === 2, (await stored(c.id)).calls);
+  const m = await put("sent");
+  for (const tap of ["tap-note-one", "tap-note-one", "tap-note-two"]) await act({ type: "pipeline.note", id: m.id, text: "Same words", tap });
+  check("...and so is a note", (await stored(m.id)).notes.length === 2, (await stored(m.id)).notes);
+  // A price once from an earlier time, and a month's pay typed since on the older page.
+  const both = await put("proposal", { value: 9000 });
+  await edit(both.id, (e) => void (e.once = 15000));
+  check("a price once beside a newer price a month: the month's pay counts", (await byId(both.id)).value === 9000 && !(await byId(both.id)).once, [(await byId(both.id)).value, (await byId(both.id)).once]);
+  await wipe();
+}
+
+console.log("\nA call on the calendar, a tap and its Undo");
+{
+  const day = (n: number) => P.addDays(localDay(clock, "UTC"), n);
+  const next = (cid: string, d: string) => T.tableInternals.mutate((s) => {
+    const n = ((s.network ??= {})[me] ??= {} as never) as { cal?: { at: string; companies: Record<string, object> } };
+    ((n.cal ??= { at: new Date(clock).toISOString(), companies: {} } as never).companies as Record<string, object>)[cid] = { next: d };
+  });
+  const tapOf = (r: unknown) => (r as { tap: { at: string } }).tap.at;
+  const d = await put();
+  await next(d.cid, day(8));
+  later(1000);
+  const moved = await act({ type: "pipeline.move", id: d.id, stage: "meeting", from: "reach" });
+  const undone = await act({ type: "pipeline.unsent", id: d.id, at: tapOf(moved) } as never);
+  const e = await stored(d.id);
+  check("moved to Meeting by mistake with a call on the calendar: Undo leaves nothing of that day", e.stage === "reach" && !e.due && !e.seen.next, [undone.message, e.stage, e.due, e.seen]);
+  const m = await put();
+  await next(m.cid, day(6));
+  later(1000);
+  const did = await act({ type: "pipeline.wrote", ids: [m.id] } as never).catch((x: Error) => x);
+  if (!(did instanceof Error)) {
+    check("wrote to them already, with a call booked: what is said is where the deal is", (await stored(m.id)).stage === "meeting" && !/Moved to Sent/.test(did.message), [did.message, (await stored(m.id)).stage]);
+    await act({ type: "pipeline.unsent", id: m.id, at: tapOf(did) } as never);
+    check("...and Undo takes it back", (await stored(m.id)).stage === "reach", (await stored(m.id)).stage);
+  } else check("wrote to them already, with a call booked", false, did.message);
+  // A reply Merlin finds in the same moment as a tap that moved nothing is not that tap's to take back.
+  const p = await put("sent");
+  await T.tableInternals.mutate((s) => {
+    const n = s.network![me] as { cal?: { companies: Record<string, object> } };
+    delete n.cal!.companies[p.cid];
+  });
+  await next(p.cid, day(4));
+  later(1000);
+  const added = await act({ type: "pipeline.person", id: p.id, name: "Tom Ash", role: null, decides: false, tap: "tap-person-1" } as never);
+  const at1 = (await stored(p.id)).stage;
+  await act({ type: "pipeline.unsent", id: p.id, at: tapOf(added) } as never);
+  const left = await stored(p.id);
+  check("a person added as the calendar moves the deal: Undo takes the person off and leaves the deal where it is", at1 === "meeting" && left.stage === "meeting" && !left.people?.length, [at1, left.stage, left.people]);
+  await wipe();
+}
+
+console.log("\nWho the last note went to");
+{
+  const d = await put("sent");
+  await act({ type: "pipeline.person", id: d.id, name: "Priya Raman", role: null, decides: false, tap: "tap-person-2" } as never);
+  await act({ type: "pipeline.followed", id: d.id });
+  later(DAY);
+  await act({ type: "pipeline.person", id: d.id, name: "Tom Ash", role: null, decides: false, tap: "tap-person-3" } as never);
+  const tom = (await stored(d.id)).people![0];
+  await act({ type: "pipeline.person", id: d.id, person: tom.id, was: "Tom Ash", name: "Tom Ash", role: null, decides: false, main: true } as never);
+  const e = await stored(d.id);
+  check("Tom made the main person after a note to Priya: nobody wrote to Tom, so his is a first note", e.to.name === "Tom Ash" && P.wroteToAt(e) === null && P.newHere(e), [e.to, e.lastOut]);
+  await wipe();
+}
+
+console.log("\nA reminder on its own morning");
+{
+  const e = await put("sent");
+  const due = localDay(clock + DAY, "UTC");
+  await act({ type: "pipeline.remind", id: e.id, day: due, text: "Ring them" });
+  const s = await T.loadState();
+  const own = (today: string) => P.dueFollowUps(s, me, clock, undefined, { today, days: () => ({}) }).map((f) => f.entryId);
+  check("already their day, still yesterday in UTC: it is on the list", same(own(due), [e.id]), own(due));
+  check("...and not a day early", !P.dueFollowUps(s, me, clock + DAY, undefined, { today: localDay(clock, "UTC"), days: () => ({}) }).length);
+  await wipe();
+}
+
+console.log("\nHome's rows for a reminder and a call");
+{
+  const { followOf } = await import("../lib/dayList");
+  const home = (r: PipelineRec) => followOf({ entries: [r], intros: [], due: [], counts: {}, sees: { gmail: true, calendar: true } } as never, new Map([[r.id, { ...r, companyId: r.company, notes: [], log: [], seen: {}, lastOut: null } as never]]), MONDAY, clock, { off: new Set<string>(), cases: [] as never }).map((x) => [x.why, x.act, x.button]);
+  const ring = { day: MONDAY, text: "Ring Priya", at: at("2026-12-20") };
+  check("a reminder on a target or a client is a row on Home that opens the deal", same([home(rec("A", "reach", { remind: ring })), home(rec("B", "won", { remind: ring }))], [[["Ring Priya", "deal", "Open the deal"]], [["Ring Priya", "deal", "Open the deal"]]]), [home(rec("A", "reach", { remind: ring })), home(rec("B", "won", { remind: ring }))]);
+  const over = home(rec("Kestrel Bio", "meeting", { who: "Priya Raman", due: "2026-12-27", meet: { day: "2026-12-27", at: at("2026-12-20") } }));
+  check("a call to log opens the deal, never a drafted note", over.length === 1 && over[0][1] === "deal", over);
+}
+
 /* ---------- the app's own words ---------- */
 console.log("\nThe screens' source");
 {
