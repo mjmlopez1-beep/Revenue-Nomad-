@@ -5,7 +5,7 @@
  * a dropped connection never takes the page away:
  *
  *   on its way    a sheet shows its frame (after a moment: most are here before it), a page its own bones
- *   can't be had  the page stays. The sheet says "That didn't go through. Try again.", a page that it didn't load, each with a
+ *   can't be had  the page stays. The sheet says "That didn't go through.", a page that it didn't load, each with a
  *                 button that asks again. next/dynamic keeps a failed load for good, so every ask makes the part anew
  *   gone          a release took the file away while the page was open: Try again reads the page again
  *
@@ -20,10 +20,13 @@ import { askMissedStyles, stylesMissed } from "../StyleLoad";
 import { useLayer } from "../ui/layer";
 import { IconX } from "../ui/shared";
 import { Bone, Bones } from "./bones";
-import { CodeMissed, LOADING_PATIENCE_MS, LOADING_SLOW_WORDS } from "./states";
+import { CodeMissed, LOADING_PATIENCE_MS } from "./states";
 import "./onDemand.css";
 
 export const MISSED_WORDS = "That didn't go through. Try again.";
+/** A sheet's own headlines, with the button Try again under them. */
+const SHEET_MISSED = "That didn't go through.";
+const SHEET_LATE = "Merlin is taking a while.";
 
 interface Opts {
   /**
@@ -117,7 +120,7 @@ export function SheetWait() {
     return () => clearTimeout(t);
   }, [at]);
   if (at === "soon") return null;
-  return at === "late" ? <Frame says={LOADING_SLOW_WORDS} again={() => setAt("wait")} /> : <Frame />;
+  return at === "late" ? <Frame says={SHEET_LATE} again={() => setAt("wait")} /> : <Frame />;
 }
 
 /** In place of a part that shows nothing by itself (it listens for the page). */
@@ -184,7 +187,7 @@ export default function onDemand<P>(make: (loading: () => JSX.Element) => Compon
     const missed =
       wait === null ? <Quiet again={again} />
       : wait ? <CodeMissed.Provider value={again}><Wait /></CodeMissed.Provider>
-      : <Frame says={MISSED_WORDS} again={again} dialog />;
+      : <Frame says={SHEET_MISSED} again={again} dialog />;
     return (
       <Stand.Provider value={stand}>
         <Caught key={ask.n} onMiss={onMiss} missed={missed}>
