@@ -16,13 +16,14 @@
  *     nothing; the backfill and a match; POST /api/table changes mirrored; a burst of 200 writes coalesces; Postgres
  *     down mid-run with every request answered and the JSON file written, health never waiting, then caught up; the
  *     admin endpoint (admins only); drift spotted and repaired; a full resync on demand; and the speed check: p95 of
- *     POST /api/table with the mirror on within 10% of the mirror off.
+ *     POST /api/table with the mirror on within 10% of the mirror off, in one server and in turns (why: at the check).
  * Prints counts only. Every name, company and token is made up.
  */
 import net from "node:net";
 import { spawn, type ChildProcess } from "node:child_process";
-import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import pg from "pg";
 import { makeWorld } from "./perf-world.mts";
 
@@ -462,7 +463,10 @@ async function partTwo() {
 
   /* ----- the mirror on: backfill and a match ----- */
   const mirrorEnv = { DATABASE_URL: proxiedUrl(DBS[1], e2eProxy.port), RN_DB_MIRROR: "1", RN_DB_CHECK_MINUTES: "0", RN_DB_BACKOFF_MS: "200", RN_DB_BACKOFF_MAX_MS: "1000", RN_DB_RESYNC_AFTER_MS: "3000" };
-  const on = await server("on", PORT, mirrorEnv);
+  // For the speed check at the end: a signal leaves the mirror out of this server, and the next one takes it up again (lib/db/env.ts reads the flag at every commit).
+  const flipFile = path.join(W.dir, "flip.mjs");
+  writeFileSync(flipFile, `process.on("SIGUSR2", () => { process.env.RN_DB_MIRROR = process.env.RN_DB_MIRROR === "1" ? "0" : "1"; console.log("test: the mirror is " + (process.env.RN_DB_MIRROR === "1" ? "on" : "off")); });\n`);
+  const on = await server("on", PORT, { ...mirrorEnv, NODE_OPTIONS: `--max-old-space-size=1024 --import=${pathToFileURL(flipFile)}` });
   const hOn = await get(on, "/api/health", null);
   check("/api/health answers as it does without the mirror", JSON.stringify(hOn.json) === JSON.stringify(hNoUrl.json) && hOn.status === hNoUrl.status, { on: hOn.json, off: hNoUrl.json });
   check("backfill: caught up", await caughtUp(on, 120_000), await status(on));
@@ -563,40 +567,48 @@ async function partTwo() {
   c = await adminPost(on, { op: "resync" });
   check("full resync on demand: match", c.status === 200 && c.json?.result?.match === true, c.json);
 
-  /* ----- speed: p95 of POST /api/table, mirror on against off, side by side ----- */
-  const off = await server("speed-off", PORT + 1, {});
-  await pubIdsOf(off);
-  await pubIdsOf(on);
-  const speedIds = ids.slice(0, 120);
-  const rounds: { on: number; off: number; onP50: number; offP50: number }[] = [];
-  let speedOk = false;
-  for (let round = 0; round < 3 && !speedOk; round++) {
-    const msOn: number[] = [];
-    const msOff: number[] = [];
-    for (let k = 0; k < 10; k++) {
-      await follow(on, speedIds[k], round % 2 === 0, "pool");
-      await follow(off, speedIds[k], round % 2 === 0, "pool");
-    }
-    for (let k = 0; k < speedIds.length; k++) {
-      const flip = (round + k) % 2 === 0;
-      const order = flip ? [on, off] : [off, on];
-      for (const s of order) {
-        const r = await follow(s, speedIds[k], round % 2 === 1, "pool");
-        (s === on ? msOn : msOff).push(r.ms);
+  /* ----- speed: p95 of POST /api/table, the mirror on against off, in turns ----- */
+  // One server does both. Two can't be told apart to within 10%: each process settles into a faster or a slower gear as it starts, and the
+  // same save then takes 11 ms of one's thread and 13 of the other's for as long as they run, mirror or not. Measured Dec 25, 2026, a server
+  // with the mirror read from 18% faster to 19% slower than one without, on the live release as on a newer version. So one server leaves the
+  // mirror out and takes it up again (flip.mjs): the saves go in turns of 20 with it and without it, and each round compares its two p95s.
+  // The middle one of five rounds decides, so three that agree are enough: one lucky round can't pass it, nor one busy one fail it.
+  const TURN = 20;
+  const said = () => [...on.log().matchAll(/^test: the mirror is (on|off)$/gm)].map((m) => m[1]);
+  const flip = async (to: "on" | "off") => {
+    const n = said().length;
+    on.proc.kill("SIGUSR2");
+    if (!(await until(() => said().length > n, 5000, 5)) || said().at(-1) !== to) throw new Error(`the mirror did not turn ${to}`);
+  };
+  const rounds: { on: number; off: number; onP50: number; offP50: number; over: number }[] = [];
+  const within = (x: { over: number }) => x.over <= 10;
+  let mirrored = true;
+  for (let round = 0; rounds.filter(within).length < 3 && rounds.filter((x) => !within(x)).length < 3; round++) {
+    const ms = { on: [] as number[], off: [] as number[] };
+    for (let k = 0; k < 240; k++) {
+      // On, off, off, on, and the other way round in the next round, where each member takes back what they did in this one.
+      const want = [true, false, false, true][Math.floor(k / TURN) % 4] !== (round % 2 === 1);
+      if (k % TURN === 0) {
+        if (want !== mirrored) await flip((mirrored = want) ? "on" : "off");
+        // The first save of a turn isn't timed: with the mirror back, it also takes over what was saved without it.
+        await follow(on, ids[130 + k / TURN], round % 2 === 0, "pool");
       }
+      const r = await post(on, "/api/table", { action: { type: "follow", companyId: ids[(k % 120) + Math.floor(k / 120)], on: round % 2 === 0 } }, POOL[k % POOL.length]);
+      (mirrored ? ms.on : ms.off).push(r.ms);
     }
-    const res = { on: Math.round(pct(msOn, 95) * 10) / 10, off: Math.round(pct(msOff, 95) * 10) / 10, onP50: Math.round(pct(msOn, 50) * 10) / 10, offP50: Math.round(pct(msOff, 50) * 10) / 10 };
+    const r1 = (x: number) => Math.round(x * 10) / 10;
+    const res = { on: r1(pct(ms.on, 95)), off: r1(pct(ms.off, 95)), onP50: r1(pct(ms.on, 50)), offP50: r1(pct(ms.off, 50)), over: r1((pct(ms.on, 95) / pct(ms.off, 95) - 1) * 100) };
     rounds.push(res);
-    console.log(`  speed round ${round + 1}: POST /api/table p95 ${res.on} ms with the mirror, ${res.off} ms without (p50 ${res.onP50} / ${res.offP50} ms, n=${msOn.length} each)`);
-    speedOk = res.on <= res.off * 1.1;
+    console.log(`  speed round ${round + 1}: POST /api/table p95 ${res.on} ms with the mirror, ${res.off} ms without: ${res.over}% over (p50 ${res.onP50} / ${res.offP50} ms, n=${ms.on.length} each)`);
   }
-  check("speed: p95 of POST /api/table with the mirror within 10% of without", speedOk, rounds);
+  if (!mirrored) await flip("on");
+  check("speed: p95 of POST /api/table with the mirror within 10% of without", rounds.filter(within).length === 3, rounds);
+  await follow(on, ids[0], true); // a save with the mirror back brings over what was saved without it
   const st = await status(on);
   console.log(`  mirror work per pass: diff on the thread p50 ${st.diffMs?.p50} ms, p95 ${st.diffMs?.p95} ms; transaction p50 ${st.writeMs?.p50} ms, p95 ${st.writeMs?.p95} ms`);
   check("the mirror caught up after the speed run", await caughtUp(on));
   c = await adminPost(on, { op: "check" });
   check("match at the end", c.json?.result?.match === true, c.json?.result);
-  await stop(off);
   await stop(on);
   await db.end();
   rmSync(W.dir, { recursive: true, force: true });

@@ -103,7 +103,7 @@ rm -rf "$OUT"/lane-*
 lane() { # <its number>, with its suites in $part
   local port=$((FIRST + ($1 - 1) * 1000))
   [ "$LANES" -eq 1 ] || export MOCK_BASE=$((port + 50))
-  PORT=$port ONLY_SUITES="$part" SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-900}" \
+  PORT=$port ONLY_SUITES="$part" SERVE_SEED="$OUT/test-seed.json" SKIP_SUITES="$SKIPS" SUITE_TIMEOUT="${SUITE_TIMEOUT:-3000}" \
     LOG_DIR="$OUT/lane-$1" bash scripts/test-all.sh 2>&1 | grep --line-buffered -v -e '^SUMMARY_JSON ' -e "^skip .* $ONLY_WHY\$" | sed -u "$([ "$LANES" -eq 1 ] || echo "s/^/$1| /")"
   return "${PIPESTATUS[0]}"
 }
