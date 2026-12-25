@@ -24,7 +24,7 @@ import { rankedLines, type CaseLine } from "../../evidenceWire";
 import { forgetProposalIn, markUsedIn } from "../../evidence/store";
 import { MAX_TRANSCRIPT } from "../extract";
 import { pipelineEvent } from "../pipelineHook";
-import { ACCEPTED_FIXED, ProposalProblem, callDraftIn, createProposal, deleteProposal, duplicateProposal, linkDaysOf, openCallDraft, proposalInternals as PI, recOf, reopened, sendProposal, signLink, voidProposal } from "../store";
+import { ACCEPTED_FIXED, ProposalProblem, type CreateOwn, callDraftIn, createProposal, deleteProposal, duplicateProposal, linkDaysOf, openCallDraft, proposalInternals as PI, recOf, reopened, sendProposal, signLink, voidProposal } from "../store";
 import { signerInCall, siteFromCall, SHARED_MAIL } from "../startCall";
 import type { LiveProblem, Progress } from "../live";
 import type { LinkDays, ProposalRec, SignerInfo, StoredProposal } from "../types";
@@ -154,6 +154,8 @@ export interface View3 {
   /** How long the link works once shared (days; 0 for no end date). */
   linkDays: number;
   archived: boolean;
+  /** Only from start3 and blank3: this draft was there already and opened as it was, instead of a second one. */
+  opened?: true;
 }
 export interface Value3 {
   /** Every scheduled fee over the initial term; without a term, the first month and any one-time fee. Null while no fee is set. */
@@ -340,7 +342,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
   PI.buildGate(s, me.id, nowMs, origin);
   const { from: fromCall, outside } = callOf(a.call, me);
   const had = fromCall ? await openCallDraft(me.id, fromCall, true, origin, nowMs) : null;
-  if (had) return get3(token, had.id, origin, nowMs);
+  if (had) return { ...(await get3(token, had.id, origin, nowMs)), opened: true };
   const call = text(a.text, MAX_TRANSCRIPT + 1);
   const kind = (KINDS as readonly string[]).includes(String(a.kind)) ? (a.kind as (typeof KINDS)[number]) : "call";
   if (call.length < (kind === "bullets" ? 20 : 80)) throw new ProposalProblem(kind === "bullets" ? "Type a few bullets first: who it's for, the problem, the fee, the term." : "Paste the call or your notes first. A line or two isn't enough to work from.");
@@ -447,6 +449,7 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       PI.touch(p, now);
     };
   };
+  let stood = false;
   const rec = await createProposal(
     token,
     {
@@ -462,10 +465,10 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
     origin,
     nowMs,
     // The same call started twice at once: the first one saved is the draft both open.
-    { make, ...(fromCall ? { already: (d: State, memberId: string) => { const p = callDraftIn(d, memberId, fromCall, true, nowMs); return p && reopened(p, now); } } : {}) },
+    { make, ...(fromCall ? { already: (d: State, memberId: string) => { const p = callDraftIn(d, memberId, fromCall, true, nowMs); stood = !!p; return p && reopened(p, now); } } : {}) },
   );
   progress?.step("ready", "Outline ready");
-  return get3(token, rec.id, origin, nowMs);
+  return { ...(await get3(token, rec.id, origin, nowMs)), ...(stood ? { opened: true as const } : {}) };
 }
 
 /** Where these words stand in the text, whole, or -1. */
@@ -802,7 +805,7 @@ const standingOf = (s: State, memberId: string, notId: string): Record<string, s
   return last ? Object.fromEntries(["billing.dueDays", "terms.governingLaw", "provider.about"].flatMap((k) => (last.fields[k] ? [[k, last.fields[k]]] : []))) : {};
 };
 
-const BUILD_FAILED = "Merlin didn't finish the page. Your outline is just as you left it. Tap Build the page to try again, or Write it myself.";
+const BUILD_FAILED = "Merlin didn't finish the page. Your outline is just as you left it. Tap Try again, or Write it myself.";
 const BUILD_CANT = "Merlin can't write this page. Your outline is just as you left it. Tap Write it myself and fill in each section.";
 const REBUILD_FAILED = "Merlin didn't finish the new page, so your page stays as it was. Try again in a minute.";
 const REBUILD_CANT = "Merlin can't write this page again, so your page stays as it was. Edit it by hand.";
@@ -1489,7 +1492,7 @@ function pitchOf(s: State, memberId: string, companyId: string | null | undefine
 }
 
 /** A page started without a call: blank, or from a saved template's structure. Manual, so it can't be shared with blanks. Nothing is invented. */
-export async function blank3(token: string | null, a: { companyId?: unknown; companyName?: unknown; site?: unknown; template?: unknown }, origin?: string, nowMs = Date.now()): Promise<View3> {
+export async function blank3(token: string | null, a: { companyId?: unknown; companyName?: unknown; site?: unknown; template?: unknown }, origin?: string, nowMs = Date.now(), already?: CreateOwn["already"]): Promise<View3> {
   const { s, me } = await who(token);
   PI.buildGate(s, me.id, nowMs, origin);
   const picked = typeof a.companyId === "string" && a.companyId ? a.companyId : null;
@@ -1520,7 +1523,9 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
   if (!x.blocks.some((b) => b.kind === "cover")) (x.outline.unshift(sec("cover")), x.blocks.unshift({ id: rid("b"), kind: "cover", title: "Cover", heading: "", body: "" }));
   log(x, now, tpl ? `Started from your template: ${tpl.name}` : "Started as a blank page");
   audit(x, now, "created", tpl ? "Started from a saved template (structure only)" : "Started as a blank page");
+  let stood = false;
   const rec = await createProposal(token, { templateId: null, ...(picked ? { companyId: picked } : { companyName }), companySite: picked ? null : site, title: companyName ? `Proposal for ${companyName}` : "", blocks: [{ id: "p3", blockId: "custom", title: "Proposal", body: "This proposal is being built in Merlin." }], source: "manual" }, origin, nowMs, {
+    ...(already ? { already: (d: State, memberId: string) => { const p = already(d, memberId); stood = !!p; return p; } } : {}),
     make: async (companyId) => {
       const pitch = pitchOf(await loadState(), me.id, companyId);
       return (_d, p) => {
@@ -1529,7 +1534,7 @@ export async function blank3(token: string | null, a: { companyId?: unknown; com
       };
     },
   });
-  return get3(token, rec.id, origin, nowMs);
+  return { ...(await get3(token, rec.id, origin, nowMs)), ...(stood ? { opened: true as const } : {}) };
 }
 
 export type { LiveProblem };

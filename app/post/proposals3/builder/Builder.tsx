@@ -20,7 +20,7 @@ import { useLeaveGuard } from "../../leaveGuard";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
 import { BrandLogo } from "../../../ui/BrandLogo";
-import { api, live, toEvidence, usd, when, type Res, type Start3 } from "../api";
+import { api, live, open3, toEvidence, usd, when, type Res, type Start3 } from "../api";
 import { Ic } from "../icons";
 import { FeeSummary, SignerForm } from "../editor/Fees";
 import { QuoteBlock } from "../quote/QuoteBlock";
@@ -28,6 +28,10 @@ import { QuoteBlock } from "../quote/QuoteBlock";
 /** The recorder's call the text came from: its id and who was on it. Sent with the start, so none of it is asked again. */
 type PickedCall = NonNullable<Start3["call"]>;
 const peopleIn = (list: CallPerson[]) => list.map((p) => ({ name: p.name, email: p.email })).filter((p) => p.name || p.email);
+/** Who was on a call, short: two names at most, then how many more. */
+const whoWords = (names: string[], more = 0): string => (names.length + more <= 2 || !names.length ? names.join(", ") : `${names[0]} and ${names.length - 1 + more} more`);
+const callName = (c: GranolaCall) => c.title || whoWords(c.with.map((w) => w.name || w.email).filter(Boolean), c.more) || "a call";
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 type Kind = "call" | "bullets" | "file" | "granola";
 
 /** The pipeline deal picker: the member's deals, the best match for what was pasted, or a new company typed. */
@@ -118,6 +122,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
   const [company, setCompany] = useState(start?.companyName ?? "");
   const [deal, setDeal] = useState<string | null>(start?.companyId ?? null);
   const [call, setCall] = useState<PickedCall | null>(null);
+  const [who, setWho] = useState("");
   const [site, setSite] = useState("");
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -156,17 +161,20 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
     if (!r.ok) return setErr(r.j.error || "Merlin couldn't read that file.");
     setText(r.j.text), setCall(null), setKind("file"), setLabel(r.j.label), void peek(r.j.text);
   };
-  const pickCall = async (c: PickedCall) => {
+  /** `more`: people on it beyond the ones listed. The list is cut then, so none of it is sent: one name left would read as the only one. */
+  const pickCall = async (c: PickedCall, more = 0) => {
     setErr(null);
     setBusy("Getting the call from Granola");
     const r = await fetchTranscript(c.id, false);
     setBusy(null);
     if (r.error !== undefined || !r.text) return setErr(r.error || "Granola didn't send that call. Paste it instead.");
     const people = peopleIn(r.attendees).length ? peopleIn(r.attendees) : c.people;
-    setText(r.text), setCall({ ...c, people }), setKind("granola"), setLabel("Granola call"), void peek(r.text);
+    setWho(whoWords(people.map((p) => p.name || p.email), more));
+    setText(r.text), setCall({ ...c, people: more ? [] : people }), setKind("granola"), setLabel("Granola call"), void peek(r.text);
   };
   /** Who was on the picked call, for the member's own screen. The names go with the start as `call`, never as its label. */
-  const callWords = call?.people.length ? `Granola: ${call.people.map((p) => p.name || p.email).join(", ")}` : "Granola call";
+  const callWords = who ? `Granola: ${who}` : "Granola call";
+  const clear = () => (setLabel(""), setText(""), setCall(null), setWho(""), setHint(null));
   const asked = start?.call;
   useEffect(() => {
     if (asked) void pickCall(asked);
@@ -178,8 +186,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
     const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, agree: agree || undefined, ...(manual ? { manual: true } : {}), ...(call ? { call } : {}) }, setBusy);
     let v: Res<View3> = r;
     // This call's draft was there already: it opened as it was, instead of a second one.
-    const had = !r.error && list.proposals.some((p) => p.id === r.proposal.id);
-    if (had) toast("This call's draft was there already. Here it is.");
+    if (!r.error && r.opened) toast("This call's draft was there already. Here it is.");
     // The cases picked in the Evidence Bank start Proof, in place of the closest ones.
     else if (!r.error && start?.caseIds?.length) {
       const p = await api({ op: "patch", id: r.proposal.id, rev: r.proposal.rev, proof: start.caseIds });
@@ -199,15 +206,15 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
         <h1>Hello, {first}</h1>
         <p>What should the proposal say? Give Merlin the call, your notes, or five bullets.</p>
         <div className={`pb-box${over ? " over" : ""}`}>
-          {label ? <p className="pb-file">{call ? <BrandLogo brand="granola" size={15} named /> : <Ic n="doc" s={15} />} {call ? callWords : label} <button type="button" aria-label="Remove it" onClick={() => (setLabel(""), setText(""), setCall(null), setKind("call"), setHint(null))}><Ic n="x" s={13} /></button></p> : null}
+          {label ? <p className="pb-file">{call ? <BrandLogo brand="granola" size={15} named /> : <Ic n="doc" s={15} />} <span>{call ? callWords : label}</span> <button type="button" aria-label="Remove it" onClick={() => (clear(), setKind("call"))}><Ic n="x" s={13} /></button></p> : null}
           <textarea ref={box} rows={kind === "bullets" ? 6 : 4} value={kind === "file" || kind === "granola" ? "" : text} readOnly={kind === "file" || kind === "granola"} onChange={(e) => (setText(e.target.value), setCall(null))} onBlur={() => text !== peeked && void peek(text)} aria-label={kind === "bullets" ? "Five bullets" : "The call or your notes"} placeholder={kind === "file" || kind === "granola" ? `${text.split(/\s+/).length.toLocaleString("en-US")} words, ready to read.` : kind === "bullets" ? "- Who it's for\n- The problem\n- What you'd do\n- The fee and the term\n- When it starts" : "Paste the call or your notes, or drop a file here…"} />
           <button type="button" className="pb-send" aria-label={list.ai === "on" ? "Write the outline" : "Make the outline"} disabled={!ready} onClick={() => void go()}><Ic n="arrowUp" s={18} /></button>
         </div>
         <div className="pb-chips">
-          <button type="button" className={kind === "call" ? "on" : ""} onClick={() => (setKind("call"), box.current?.focus())}>Paste a call or notes</button>
+          <button type="button" className={kind === "call" ? "on" : ""} onClick={() => (label && clear(), setKind("call"), box.current?.focus())}>Paste a call or notes</button>
           <button type="button" onClick={() => file.current?.click()}>Choose a file</button>
-          <button type="button" className={kind === "bullets" ? "on" : ""} onClick={() => (setKind("bullets"), setLabel(""), setCall(null), box.current?.focus())}>Five bullets</button>
-          {calls?.map((c) => <button key={c.noteId} type="button" onClick={() => void pickCall({ recorder: "granola", id: c.noteId, people: peopleIn(c.with) })} title={when(c.when)}><BrandLogo brand="granola" size={15} named /><span>Granola: {c.title || c.with.map((w) => w.name || w.email).filter(Boolean).join(", ") || "a call"}</span></button>)}
+          <button type="button" className={kind === "bullets" ? "on" : ""} onClick={() => (label && clear(), setKind("bullets"), box.current?.focus())}>Five bullets</button>
+          {calls?.map((c) => <button key={c.noteId} type="button" onClick={() => void pickCall({ recorder: "granola", id: c.noteId, people: peopleIn(c.with) }, c.more)} title={when(c.when)}><BrandLogo brand="granola" size={15} named /><span>Granola: {callName(c)}</span><i>{calls.some((q) => q !== c && callName(q) === callName(c) && dayOf(q.when) === dayOf(c.when)) ? when(c.when) : dayOf(c.when)}</i></button>)}
           <input ref={file} type="file" hidden accept=".txt,.vtt,.srt,.md,.docx,.pdf" onChange={(e) => e.target.files?.[0] && void take(e.target.files[0])} />
         </div>
         <div className="pb-for">
@@ -220,7 +227,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
         {start?.caseIds?.length ? <p className="pb-hint">Proof starts with the {start.caseIds.length === 1 ? "case" : "cases"} you picked.</p> : null}
         {hint && (hint.signer || hint.fees.length) ? (
           <p className="pb-hint pb-found">
-            {hint.signer ? `Signer found: ${hint.signer}. ` : call?.people.length ? "" : "The signer isn't named in this, so you'll add them. "}
+            {hint.signer ? `Signer found: ${hint.signer}. ` : call ? "" : "The signer isn't named in this, so you'll add them. "}
             {hint.fees.length ? `Fees as said: ${hint.fees.slice(0, 3).join("; ")}.` : "No fee is stated, so it will be to confirm."}
           </p>
         ) : null}
@@ -258,8 +265,18 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   const [signer, setSigner] = useState(false);
   const [call, setCall] = useState(callText);
   const end = useRef<HTMLDivElement | null>(null);
-  useEffect(() => void end.current?.scrollIntoView({ block: "end" }), [x.log.length, turns.length, failed]);
-  const take = (r: Res<View3>) => {
+  useEffect(() => void end.current?.scrollIntoView({ block: "end" }), [x.log.length, turns.length, err, failed, building]);
+  const toast = useToast();
+  const take = async (r: Res<View3>) => {
+    // Changed somewhere else (409): the latest is loaded, so the next tap works, and the message stays.
+    if (r.error && r.status === 409) {
+      const now = await open3(id);
+      if (!now.error) {
+        setV(now);
+        // It is a page now, or fixed: this screen goes, so its message goes with the member.
+        if (now.p3.stage !== "outline") toast(r.error, true);
+      }
+    }
     setBusy(null);
     if (r.error) return setErr(r.error), false;
     setErr(null), setV(r);
@@ -272,15 +289,16 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
     setBusy("Changing the outline");
     const from = x.log.length;
     const r = await api<View3 & { said: string }>({ op: "edit", id, rev: v.proposal.rev, instruction: ins });
-    if (take(r)) setTurns((t) => [...t, { me: ins, said: r.said, from }]), setChat("");
+    if (await take(r)) setTurns((t) => [...t, { me: ins, said: r.said, from }]), setChat("");
   };
   /** With Merlin; or, once that has failed, the sections laid out for the member to write. */
   const build = async (manual = false) => {
     setErr(null), setFailed(null), setBuilding(manual ? "Laying out your sections" : "Building the page");
     const r = await live({ op: "build3", id, rev: v.proposal.rev, text: call, ...(manual ? { manual: true } : {}) }, setBuilding);
+    const ok = await take(r);
     setBuilding(null);
-    // Changed elsewhere (409): neither button would help, so neither shows.
-    if (!take(r) && r.status !== 409) setFailed(r.error!);
+    // Changed elsewhere (409): the latest is here, and Build the page builds it.
+    if (!ok && r.status !== 409) setFailed(r.error!);
   };
   if (building) return <div className="pb-full"><Generating label={building} title={v.proposal.title} cover={v.preview.brand.cover} on={v.preview.brand.onCover} /></div>;
 
@@ -322,7 +340,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
           {err ? <p className="p3-err" role="alert">{err}</p> : null}
           {err && err === failed ? (
             <div className="pb-renew-acts pb-failed">
-              <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => void build()}>Try again</button>
+              {/try again/i.test(err) ? <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => void build()}>Try again</button> : null}
               <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void build(true)}>Write it myself</button>
             </div>
           ) : null}

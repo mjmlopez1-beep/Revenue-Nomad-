@@ -616,7 +616,7 @@ await section("7. A build that fails changes nothing", async () => {
     aiFail = 3;
     const soft = await say();
     aiFail = 0;
-    check("a passing failure: try again, or write it myself", /Tap Build the page to try again, or Write it myself/.test(soft), soft);
+    check("a passing failure: try again, or write it myself", /Tap Try again, or Write it myself/.test(soft), soft);
     aiStop = "refusal";
     const no = await say();
     aiStop = "end_turn";

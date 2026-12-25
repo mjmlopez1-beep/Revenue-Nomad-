@@ -10,7 +10,7 @@
  *    signature, else drawn or typed there.
  *  - CountersignDue: on Home, anything the client signed over a day ago that still waits for them.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { MEMBER_CONSENT, MEMBER_SIGN_SAY, type MemberSignMode, type ProposalRec, type SignatureView } from "@/lib/proposals/types";
 import { DrawPad } from "../sign/DocSign";
 import { api } from "./ProposalParts";
@@ -20,11 +20,13 @@ import "./pricing.css";
 
 /** The member's saved signature, with their name and title from their profile, read once. */
 export function useMySignature() {
-  const [st, setSt] = useState<{ sig: SignatureView | null; name: string; title: string; loaded: boolean }>({ sig: null, name: "", title: "", loaded: false });
-  useEffect(() => {
-    void api<{ signature: SignatureView | null; name: string; title: string }>({ op: "signature_get" }).then((r) => !r.error && setSt({ sig: r.signature, name: r.name, title: r.title, loaded: true }));
+  const [st, setSt] = useState<{ sig: SignatureView | null; name: string; title: string; loaded: boolean; /** It didn't load. */ failed?: boolean }>({ sig: null, name: "", title: "", loaded: false });
+  const load = useCallback(() => {
+    setSt((x) => ({ ...x, failed: false }));
+    void api<{ signature: SignatureView | null; name: string; title: string }>({ op: "signature_get" }).then((r) => (r.error ? setSt((x) => ({ ...x, failed: true })) : setSt({ sig: r.signature, name: r.name, title: r.title, loaded: true })));
   }, []);
-  return [st, (sig: SignatureView | null) => setSt((x) => ({ ...x, sig }))] as const;
+  useEffect(() => load(), [load]);
+  return [st, (sig: SignatureView | null) => setSt((x) => ({ ...x, sig })), load] as const;
 }
 
 const NAME_RE = /^\p{L}[\p{L}'’.-]*(?: +\p{L}[\p{L}'’.-]*)+$/u;
@@ -184,7 +186,7 @@ export function YourSignatureChoice({
 
 /** Countersign: the client signed, it waits for the member. One tap with a saved signature. */
 export function Countersign({ p, line, onDone }: { p: ProposalRec; /** The one line under the headline, where the page wants its own. */ line?: string; onDone: (r: ProposalRec) => void }) {
-  const [{ sig, name, loaded }] = useMySignature();
+  const [{ sig, name, loaded, failed }, , reload] = useMySignature();
   const [input, setInput] = useState<Input | null>(null);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -213,14 +215,20 @@ export function Countersign({ p, line, onDone }: { p: ProposalRec; /** The one l
           <Consent on={agree} set={setAgree} />
         </>
       )}
-      {err && (
+      {(failed || err) && (
         <p className="pp-err" role="alert">
-          {err}
+          {failed ? "Your signature didn't load." : err}
         </p>
       )}
-      <button type="button" className="btn btn-pine" aria-busy={busy} disabled={busy || !loaded || (!sig && (!input || !agree))} onClick={go}>
-        {busy ? "Countersigning" : "Countersign"}
-      </button>
+      {failed ? (
+        <button type="button" className="btn btn-pine" onClick={reload}>
+          Try again
+        </button>
+      ) : (
+        <button type="button" className="btn btn-pine" aria-busy={busy} disabled={busy || !loaded || (!sig && (!input || !agree))} onClick={go}>
+          {busy ? "Countersigning" : "Countersign"}
+        </button>
+      )}
     </div>
   );
 }
