@@ -32,7 +32,7 @@ import { useRecord } from "./recordStore";
 import { markRoute } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
 import { usePlanNote } from "./planNote";
-import { meetAnyone, meetWords } from "@/lib/firstReplyWords";
+import { isName, meetAnyone, meetWords } from "@/lib/firstReplyWords";
 
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
@@ -89,9 +89,12 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, 
   if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} deal={deal} due={due} onClose={onClose} />;
   if (sign || answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
   // The introducer said yes: the member's first note to who decides there. Never the same ask again.
-  if (deal?.intro?.yes && i && !i.c.hidden) return to && !noTo ? <PersonDraftSheet r={{ companyId: id, label: to, named: true }} onClose={onClose} onNone={() => setNoTo(true)} /> : <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
+  if (deal?.intro?.yes && i && !i.c.hidden) {
+    const intro = c.me.proof?.newer && isName(deal.intro.by) ? deal.intro.by : null;
+    return to && !noTo ? <PersonDraftSheet r={{ companyId: id, label: to, named: true }} by={intro} onClose={onClose} onNone={() => setNoTo(true)} /> : <CompanyNoteSheet i={i} radar={null} by={intro} onClose={onClose} />;
+  }
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
-  if (by?.route) return <WaySheet id={id} name={rec?.name ?? i?.c.name ?? null} route={by.route} way={by} onClose={onClose} />;
+  if (by?.route) return <WaySheet id={id} name={rec?.name ?? i?.c.name ?? null} route={by.route} way={by} past={!!way} onClose={onClose} />;
   if (by?.record) return <RecordSheet id={id} way={by} onClose={onClose} onNone={none} />;
   if (!rec && !late) return null;
   return i ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
@@ -123,11 +126,11 @@ function RecordSheet({ id, way, onClose, onNone }: { id: string; way: DayWay; on
 }
 
 /** The note along a route: the ask to who can introduce the member, or the note to who they know or who decides. */
-function WaySheet({ id, name, route: rid, way, deal, due, onClose }: { id: string; /** The company's open deal: a route to someone already written to opens its follow-up. */ deal?: ReturnType<typeof dealOf>; due?: FollowUpRec | null; name: string | null; route: string; /** The record's own way in, when this route is it: with no route loaded, its person still gets a note. */ way?: DayWay; onClose: () => void }) {
+function WaySheet({ id, name, route: rid, way, past, deal, due, onClose }: { /** Home's plan writes past a fractional in their seat there: never to them, even when its own route is gone. */ past?: boolean; id: string; /** The company's open deal: a route to someone already written to opens its follow-up. */ deal?: ReturnType<typeof dealOf>; due?: FollowUpRec | null; name: string | null; route: string; /** The record's own way in, when this route is it: with no route loaded, its person still gets a note. */ way?: DayWay; onClose: () => void }) {
   const c = useApp();
   const toast = useToast();
   const { data, failed, off } = useWayIn(id);
-  const route = data?.routes.find((r) => r.id === rid) ?? data?.routes[0] ?? null;
+  const route = data?.routes.find((r) => r.id === rid) ?? data?.routes.find((r) => !past || !catchUpRoute(r)) ?? null;
   const known = useKnown().known;
   const via = route && route.between > 0 ? route.nodes[1] : null;
   const last = route ? route.nodes[route.nodes.length - 1] : null;

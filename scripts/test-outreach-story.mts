@@ -38,7 +38,8 @@ import {
   isPrivate,
 } from "../lib/outreachStory";
 import { historyLines, type WarmTie } from "../lib/warmNote";
-import { draftNote, type NoteFacts } from "../lib/moveNote";
+import { draftNote, introTie, noteFacts, type NoteFacts } from "../lib/moveNote";
+import { personNoteMove, type PersonNoteIn } from "../lib/moves";
 import { draftFollowUp } from "../lib/pipelineNote";
 import type { CompanyRec } from "../lib/tableTypes";
 
@@ -510,6 +511,24 @@ for (const { label, i } of ins) {
   check("draftNote locked: the one gate left, titled for it", lkG.gate?.title === GATE_TITLE && lkG.gate.fixes.length === 1, lkG.gate);
   const cold = draftNote(facts({ company: posting, proof, tie: null }, "roleCold", "Fractional VP Sales"));
   check("draftNote roleCold: drafts without a name", !cold.gate && !/Whoever/.test(cold.body) && /^Hi there,|^Hello,|^Hi,/m.test(cold.body), cold.body);
+  // Once an introduction is made, the note to who decides there opens with who made it (Home's plan and the company's page).
+  const made = draftNote(facts({ company: posting, proof, tie: introTie("Dana Whitmade") }));
+  check("after an introduction the note opens with who made it, and introduces the member once", /^Hi Riley,\n\nDana Whitmade suggested I reach out\. /.test(made.body) && (made.body.match(/introduce myself/g) ?? []).length === 1, made.body);
+  copyOk("draftNote after an introduction", `${made.subject} ${made.body}`);
+  const them = (known: Partial<WarmTie> | null): PersonNoteIn => ({
+    company: { id: "c_lark", name: "Larkfield Robotics" },
+    known: known ? { name: "Riley Chen", title: "CEO", email: null, warmth: "Warm", last: null, why: null, google: false, dm: true, warm: { connected: null, first: null, last: null, then: null, record: true, ...known } } : null,
+    record: known ? null : { id: "p_riley", engagementId: null, name: "Riley Chen", title: "CEO", rel: null },
+    email: null,
+    role: null,
+    story: posting,
+  });
+  const who = { name: "Jordan Vale", title: "Fractional VP Sales", function: "Sales", icp: null, proof } as unknown as Parameters<typeof noteFacts>[2];
+  const opens = (known: Partial<WarmTie> | null, by: string | null) => ((n) => draftNote(noteFacts({ ...n.m, ...(by ? { noteBy: by } : {}) }, n.row, who, "", NOW)!).body.split("\n\n")[1])(personNoteMove(them(known))!);
+  for (const [say, known] of [["a stranger", null], ["a bare connection", { connected: "2023-03-02" }]] as const) {
+    check(`${say} they were introduced to: the note opens with who did it`, opens(known, "Dana Whitmade").startsWith("Dana Whitmade suggested I reach out. ") && !/Dana|suggested/.test(opens(known, null)), [opens(known, "Dana Whitmade"), opens(known, null)]);
+  }
+  check("someone they have met: their own history opens it", opens({ last: { date: "2025-03-01", how: "meeting" } }, "Dana Whitmade") === opens({ last: { date: "2025-03-01", how: "meeting" } }, null) && /since we last met/.test(opens({ last: { date: "2025-03-01", how: "meeting" } }, null)), opens({ last: { date: "2025-03-01", how: "meeting" } }, "Dana Whitmade"));
   const lk = draftNote(facts({ company: locked, proof, tie: null }));
   check("draftNote locked: no note and no name", !!lk.gate && !lk.body && !JSON.stringify(lk.gate).includes("Larkfield"), lk);
 }

@@ -340,6 +340,9 @@
 .rp-paste { margin: 0; color: var(--m-muted, #5b6a64); font-family: inherit; font-size: var(--m-fs-14); font-weight: 500; line-height: 1.4; }
 .mn-acts > .rp-copy { flex: 1 1 100%; justify-content: center; }
 .sd-ways > .rp-more { flex: 1 1 100%; }
+/* Behind Other ways nothing is boxed in and nothing else is strong: the lime button above them is the one way on. */
+.mn-sheet:has([data-plan-note]) .sd-ways .ne.ne-sheet { padding: 0; border: 0; background: none; }
+.mn-sheet:has([data-plan-note]) .sd-ways :is(.ne-btn.ne-primary, .ne-clay-strong .cy-btn:not([disabled])) { border-color: var(--m-ink, #0b1d18); background: var(--m-panel, #fff); color: var(--m-ink, #0b1d18); }
 .sd-ways > .mn-promise { flex-basis: 100%; }
 .ui3 .wp-ask .rp-ask-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .ui3 .wp-ask .rp-note + textarea { margin-top: 12px; }

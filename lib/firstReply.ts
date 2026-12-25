@@ -23,7 +23,7 @@ import type { Move } from "./moves";
 import type { CompanyRec } from "./tableTypes";
 import { sigAgeDays, type RadarRow } from "./radar/types";
 import { localDay } from "./localDay";
-import { PLAN_TAB, PLAN_TAB_NEXT, isJob, type PlanStep } from "./firstReplyWords";
+import { PLAN_TAB, PLAN_TAB_NEXT, isJob, isName, noName, type PlanStep } from "./firstReplyWords";
 import { COMPANY_SAY } from "./priceWords";
 
 export * from "./firstReplyWords";
@@ -279,10 +279,6 @@ export function onDay(day: string, today: string): string {
 const coOf = (r: Pick<PipelineRec, "company" | "name">): DayCo => ({ id: r.company, name: r.name, locked: r.name === null });
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
-/** A role or "Someone you know" in place of a name: kept whole. */
-const noName = (who: string) => /^(the|[Tt]heir|[Ss]omeone|[Ww]hoever)\s/.test(who);
-/** A person by name. The words say a role in full; a button says "they", so it stays short. */
-const isName = (who: string | null): boolean => !!who && !noName(who);
 /** Who, in a sentence: "Omar", "the CFO", else the company, "this company" while it is locked. */
 const called = (who: string | null, co: DayCo): string => (who ? (noName(who) ? lower(who) : firstName(who)) : co.name ?? "this company");
 
@@ -356,7 +352,9 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     const m = made(e);
     if (m && e.intro?.yes) {
       // Whoever made it has done their part: the row is the client's, and a client often answers the introduction itself.
-      const [name, when] = [x.decides?.get(e.company) ?? null, `introduced ${agoWords(ago(m.madeAt!))}`];
+      const decides = x.decides?.get(e.company);
+      // Nobody introduces the member to themselves: then the note is to whoever decides.
+      const [name, when] = [decides && decides !== e.intro.by ? decides : null, `introduced ${agoWords(ago(m.madeAt!))}`];
       return row(1, "write", "", m.madeAt!, { who: name ?? e.name ?? "This company", named: !!name, first: called(null, co), when: name && e.name ? `${e.name} · ${when}` : cap(when), waits: true, by: called(e.intro.by, co) });
     }
     // The deal's own day, the one Pipeline and the morning email say.

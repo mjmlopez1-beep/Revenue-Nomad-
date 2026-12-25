@@ -273,7 +273,11 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
               {planMail ? inGmail(true) : null}
               <OtherWays tuck={!!plan || tuck} label={plan ? PLAN_WAYS : undefined}>
               {plan && !gmail ? noEmail("rest") : null}
-              {gmail && !planMail ? inGmail(!send.on) : null}
+              {gmail && !planMail ? (
+                <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
+                  <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+                </a>
+              ) : null}
               {plan && !gmail ? null : (
                 <button type="button" className="btn mn-go" onClick={() => void copy()}>
                   Copy note

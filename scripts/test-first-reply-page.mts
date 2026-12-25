@@ -203,6 +203,7 @@ const price = (p: any) =>
     const k = document.querySelector<HTMLElement>("[data-plan-keep]")!;
     return { keep: Math.round(keep.bottom), free: Math.round(free.bottom), bar: Math.round(Math.min(innerHeight, ...bars.map((r) => r.top))), say: k.innerText.trim(), seen: k.contains(document.elementFromPoint(keep.left + keep.width / 2, keep.bottom - 4)), scrolled: window.scrollY };
   });
+const priceSays = (at: string, m: Awaited<ReturnType<typeof price>>) => console.log(`  ${at}: the price ends at ${m.keep} px, "See what stays on Free" at ${m.free} px, the bar at the bottom starts at ${m.bar} px`);
 /** Home's day with its plan changed on the way to the page. */
 const withPlan = (change: (reply: any) => void) => (p: any) =>
   p.route(/api\/table\?home=1/, async (r: any) => {
@@ -240,6 +241,8 @@ const sheet = (p: any) =>
       covered: !!t && says.some((m) => m.top < t.bottom && m.bottom > t.top && m.left < t.right && m.right > t.left),
       fonts: [...new Set([...d.querySelectorAll<HTMLElement>("[data-plan-note] *, [data-plan-skip], [data-plan-marksent]")].map((x) => getComputedStyle(x).fontFamily.split(",")[0]))], own: getComputedStyle(d).fontFamily.split(",")[0],
       lime: [...d.querySelectorAll<HTMLElement>("a, button")].filter((x) => x.offsetParent && getComputedStyle(x).backgroundColor === LIME).map((x) => x.innerText.trim()),
+      /** Dark buttons: strong beside the lime one. */
+      dark: [...d.querySelectorAll<HTMLElement>("a, button")].filter((x) => x.offsetParent && ((q) => (q[3] ?? 1) > 0.5 && q[0] * 0.3 + q[1] * 0.59 + q[2] * 0.11 < 90)((getComputedStyle(x).backgroundColor.match(/[\d.]+/g) ?? []).map(Number))).map((x) => x.innerText.trim()),
       free: [...d.querySelectorAll<HTMLElement>('[data-contact-unlock="email"]')].map((x) => `${x.innerText.trim()}${"free" in x.dataset ? "|free" : ""}`),
       wide: d.scrollWidth - d.clientWidth,
     };
@@ -330,6 +333,7 @@ const looks = WANT.flatMap(([k, name, state, head, words]) =>
       fault(12, `${at}: one button for each person, all of one width`, talks.length > 0 && talks.length <= 3 && talks.every((r: any) => r.acts.length === 1 && /^(Write back|See deal|See note|Read it|Follow up)$/.test(r.acts[0]) && r.wide[0] === 104), v.rows);
       if (w === PHONE) {
         const m = await price(x.p);
+        priceSays(at, m);
         fault(12, `${at}: the price is on the first screen, and so is what stays on Free`, m.seen && m.scrolled === 0 && m.keep <= m.bar && m.free <= m.bar && /\$\d+ a month/.test(m.say), m);
       }
       check(`${at}: the only word on the trial's end`, !v.trial.includes("trial") && !v.trial.includes("trial-started"), v.trial);
@@ -418,6 +422,12 @@ const taps: Record<string, () => Promise<void>> = {
       fault(20, `${w}: no message covers who it goes to`, !n.covered, n.to);
       if (w === PHONE) fault(11, "and the note still shows first on a phone", n.shows >= 200 && n.noteFirst, [n.shows, n.top]);
       await shot(x.p, "3b-free-email", false);
+      await x.p.click("[data-other-ways]");
+      await x.p.waitForTimeout(700);
+      const more = (await sheet(x.p))!;
+      fault(11, `${w}: every other way waits behind Other ways, none as strong as the lime button`, more.lime.join() === "Unlock email · free" && !more.dark.length && ["Copy note", `Find ${first} on LinkedIn`, "Mark as sent"].every((q) => more.buttons.includes(q)) && more.wide <= 0, [more.lime, more.dark, more.buttons, more.wide]);
+      await shot(x.p, "3c-other-ways", false);
+      await x.p.click("[data-other-ways]");
       await x.p.locator('[data-contact-unlock="email"][data-free]').first().click();
       const got = await x.p.waitForFunction(() => /@madeup\.example/.test(document.querySelector("[role=dialog], .m-sheet")?.textContent ?? "") || [...document.querySelectorAll("input")].some((i) => /@madeup\.example/.test(i.value)), null, { timeout: 15_000 }).then(() => true, () => false);
       const now = saved().ledger.filter((l: any) => l.memberId === ID.TRIAL);
@@ -495,7 +505,7 @@ const taps: Record<string, () => Promise<void>> = {
       await x.p.click("[data-other-ways]");
       await x.p.waitForTimeout(700);
       const m = (await sheet(x.p))!;
-      fault(11, `${w}: who it goes to, its subject and every other way to them wait behind Other ways`, /^To/.test(m.to ?? "") && /Subject/.test(m.text) && ["Find Marisol on LinkedIn", "Not now", "They replied", "Mark as sent"].every((q) => m.buttons.some((y: string) => y.startsWith(q))) && m.lime.join() === "Copy note" && m.wide <= 0, [m.to, m.buttons, m.lime, m.wide]);
+      fault(11, `${w}: who it goes to, its subject and every other way to them wait behind Other ways`, /^To/.test(m.to ?? "") && /Subject/.test(m.text) && ["Find Marisol on LinkedIn", "Not now", "They replied", "Mark as sent"].every((q) => m.buttons.some((y: string) => y.startsWith(q))) && m.lime.join() === "Copy note" && !m.dark.length && m.wide <= 0, [m.to, m.buttons, m.lime, m.dark, m.wide]);
       await shot(x.p, "5c-other-ways", false);
       await x.p.fill("#fu-to", "marisol@madeup.example");
       const typed = (await sheet(x.p))!;
@@ -600,6 +610,7 @@ async function longPrice() {
     const v = await look(x.p);
     const m = await price(x.p);
     const long = name === LONG_CO;
+    priceSays(`${k}, four conversations, ${long ? "the longest names" : name}`, m);
     fault(12, `${k}: four conversations and ${long ? "the longest names" : `"${name}"`}: the price is still on a phone's first screen`, m.seen && m.scrolled === 0 && m.keep <= m.bar, [m, v.head, v.rows]);
     check(`${k}: its headline and its line say ${long ? "it without the name" : "the name in full"}`, (k === "WIN" ? v.head === `You won ${long ? "a client" : name}.` : v.text.includes(long ? ", one of these included." : `, ${name} included.`)) && v.text.includes(LONG_CO), [v.head, v.text.slice(0, 260)]);
     check(`${k}: and nothing is cut off the side`, v.wide <= 0 && !v.over.length && !v.cut.length && !v.small.length && /See all 4/.test(v.text), [v.wide, v.over, v.cut, v.small]);
@@ -620,6 +631,7 @@ async function lateAnswer() {
   await shot(x.p, "11c-an-answer", false);
   await x.p.evaluate(() => window.scrollTo(0, 0));
   const now = await price(x.p);
+  priceSays("DAY1, right after an answer", now);
   fault(12, "and the price is still on a phone's first screen, one line lower at most", now.seen && now.scrolled === 0 && now.keep <= now.bar && now.keep - was.keep <= 48, [was, now]);
   await undo(x.p);
   fault(7, "Undo: three conversations again", (await until(x.p, (q) => q.head === "You have three conversations going.")).state === "ending");
@@ -634,6 +646,7 @@ async function introduced() {
   await x.p.waitForTimeout(700);
   const n = (await sheet(x.p))!;
   fault(6, "See note after an introduction opens the note to the one the row names", v.rows[0].who === "Ana Reyesmade" && /^A note to Ana/.test(n.title) && /Halcyon Freight · Dana introduced you/.test(n.plan ?? "") && /^Hi Ana\b/.test(n.note) && n.noteFirst, [v.rows[0], n.title, n.plan, n.note.slice(0, 200)]);
+  check("and the note opens with who made the introduction", /^Hi Ana,\s+Dana Whitmade suggested I reach out\. /.test(n.note) && (n.note.match(/introduce myself/g) ?? []).length <= 1, n.note.slice(0, 260));
   await shot(x.p, "9b-the-note-after", false);
   await x.p.keyboard.press("Escape");
   await x.p.waitForSelector("[data-plan-note]", { state: "detached", timeout: 10_000 });

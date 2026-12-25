@@ -336,6 +336,7 @@ async function rules() {
     fault(6, "an introduction made today leads two notes nobody asked about, and both stay in view", p!.state === "waiting" && p!.sent[0].act === "write" && say(p).head === "3 notes sent. Dana introduced you." && p!.sent.length === 3 && p!.sent.slice(1).every((r) => r.act === "follow") && p!.picks.length === 1, [say(p), rowSays(p)]);
     const ana = w.plan(6, 1, { decides: { halcyon: "Ana Reyesmade" } });
     fault(6, "an introduction made: the row is the client's, by the name on file or the company's, and says They replied", rowSays(p)[0] === "Halcyon Freight / Introduced today / write / They replied" && !p!.sent[0].named && rowSays(ana)[0] === "Ana Reyesmade / Halcyon Freight · introduced today / write / They replied" && ana!.sent[0].named && ana!.sent[0].first === "Halcyon Freight" && [p, ana].every((x) => x!.sent[0].by === "Dana" && say(x).head === say(p).head), [rowSays(p)[0], rowSays(ana)[0], ana!.sent[0]]);
+    check("whoever introduced them is never the one that note is to, even when they turn out to decide", rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } }))[0] === rowSays(p)[0], rowSays(w.plan(6, 1, { decides: { halcyon: "Dana Whitlock" } })));
     const wrote = w.copy();
     P.noteOpened(wrote.log, { companyId: "halcyon", to: { name: "Ana Reyesmade", role: "CEO" }, channel: "email" }, at(6, 2));
     const o = wrote.plan(6, 3, { decides: { halcyon: "Ana Reyesmade" } });
@@ -1194,6 +1195,28 @@ async function server() {
     check("an email that reads Home's day records no step of theirs", stepsStatus() === null && !mail.length, mail);
     check("their own page records each step once, however often Home is asked for", page.join() === "LONG sent" && again.join() === page.join() && once, [page, again, once]);
     check("the emails' way to the day is the one that records nothing", /const day = await homeDay\(token, tz, nowMs\);/.test(src("lib/cadence/run.ts")) && /homeDay\(token, tz, Date\.now\(\), [^\n]*, true\)/.test(src("app/api/table/route.ts")));
+  }
+
+  console.log("\nThe prizes for signing up");
+  {
+    // Nothing lies over the one thing to do: what they won by signing up is on their shelf, and pops up once their first note is out.
+    const prizes = { e: { founding: iso(Date.now() - 3 * DAY), quill: iso(Date.now() - 2 * DAY) }, r: 0 };
+    process.env.RN_KEEPSAKES = "1";
+    await change((s) => (s.keepsakes = { v: 0, at: iso(Date.now()), since: iso(Date.now() - 80 * DAY), m: { [ID.TRIAL]: prizes, [ID.FREE]: structuredClone(prizes) } }));
+    const shelf = async (k: Who) => ((await T.buildView(TOK[k]))!.me as any).keepsakes as { fresh: { k: string }[]; items: unknown[] };
+    const pops = async (k: Who) => (await shelf(k)).fresh.map((x) => x.k).join();
+    delete process.env.RN_FIRST_REPLY;
+    const off = await pops("TRIAL");
+    process.env.RN_FIRST_REPLY = "1";
+    const [wait, has, free] = [await pops("TRIAL"), (await shelf("TRIAL")).items.length, await pops("FREE")];
+    check("a member with the plan and no note out: they are on the shelf and don't pop up; off, or with no plan, they do", off === "founding,quill" && wait === "" && has === 2 && free === "founding,quill", [off, wait, has, free]);
+    const s = await T.loadState();
+    const asked = { ...s, pipeline: { [ID.TRIAL]: { entries: [], intros: [{ askedAt: iso(Date.now()) }] } } } as any;
+    check("an introduction asked for is a first note too", S.prizesWait(s, ID.TRIAL, Date.now()) && !S.prizesWait(asked, ID.TRIAL, Date.now()));
+    const sent = await act("TRIAL", { type: "pipeline.sent", companyId: pub("c_lpmapleton"), from: "network", to: { name: "Rae Longmade" }, channel: "email", mark: true });
+    check("the first note is out: they pop up", sent.ok && (await pops("TRIAL")) === "founding,quill", [sent.message, await pops("TRIAL")]);
+    await change((x) => delete x.keepsakes);
+    delete process.env.RN_KEEPSAKES;
   }
 
   console.log("\nWhat it costs");
