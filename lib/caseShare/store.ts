@@ -12,10 +12,11 @@
  *   recordBeacon({token, events, cookie, memberToken})   what the page saw, first-party only, with the bell's alert
  */
 import { createHash, randomBytes } from "crypto";
-import { loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { loadSeed, loadState, memberByToken, nameOffAt, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
+import { withoutNames } from "../personName";
 import { caseIn, quoteOut, safeText, usable } from "../evidence/store";
 import { datesOf, type EvidenceCase } from "../evidence/types";
 import {
@@ -221,10 +222,15 @@ export async function shareMoves(token: string | null, nowMs = Date.now()): Prom
 
 /* ---------- the public page ---------- */
 
-/** The case as a prospect may read it: named unless the link hides the client, then the description and scrubbed words. */
-function pageCase(c0: EvidenceCase, hide: boolean): NonNullable<CasePage["case"]> {
+/**
+ * The case as a prospect may read it: named unless the link hides the client, then the description and scrubbed words. `off`:
+ * whose name may not be printed (someone at the client who asked for it to go, or in California), asked each time the page opens.
+ */
+function pageCase(c0: EvidenceCase, hide: boolean, off: (name: string) => boolean = () => false): NonNullable<CasePage["case"]> {
   const c: EvidenceCase = { ...c0, clientNamed: !hide && !!c0.clientName };
-  const t = (x: string) => safeText(c, x ?? "");
+  const known = c.quote?.by && off(c.quote.by) ? [c.quote.by] : [];
+  const t = (x: string) => withoutNames(safeText(c, x ?? ""), off, known);
+  const quote = quoteOut(c, off);
   return {
     title: t(c.title),
     client: c.clientNamed ? c.clientName! : c.clientLabel,
@@ -236,7 +242,7 @@ function pageCase(c0: EvidenceCase, hide: boolean): NonNullable<CasePage["case"]
     numbers: c.outcomes.length ? "" : t(c.answers.numbers),
     outcomes: c.outcomes.map((x) => ({ k: t(x.k), before: x.before, after: x.after, ...(x.unit ? { unit: x.unit } : {}) })),
     took: t(c.took ?? ""),
-    quote: quoteOut(c) ?? null,
+    quote: quote ? { text: t(quote.text), by: quote.by } : null,
     workType: c.workType.slice(0, 4),
   };
 }
@@ -273,7 +279,7 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
   const name = line(p.displayName || m.name, 60);
   return {
     status: "ok",
-    case: pageCase(c, f.link.hideClient),
+    case: pageCase(c, f.link.hideClient, nameOffAt(seed, s, { companyId: c.companyId, name: c.clientName, site: c.clientSite })),
     from: { name, title: line(p.title || m.title || "", 80), first: name.split(/\s+/)[0] ?? name, initials: initialsOf(name) },
   };
 }

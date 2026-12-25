@@ -163,17 +163,17 @@ export const safeText = (c: EvidenceCase, t: string) => (c.clientNamed ? t : scr
  * named and the person isn't in California by where they're based (lib/california.ts), else their
  * title only ("The CEO"), else nothing.
  */
-export function quoteByOut(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "quote">): string {
+export function quoteByOut(c: Pick<EvidenceCase, "clientNamed" | "clientName" | "quote">, off: (name: string) => boolean = () => false): string {
   const q = c.quote;
   if (!q) return "";
   const title = q.title.trim();
-  if (q.by.trim() && c.clientNamed && c.clientName && nameMayShow({ location: q.where })) return title ? `${q.by.trim()}, ${title}` : q.by.trim();
+  if (q.by.trim() && c.clientNamed && c.clientName && nameMayShow({ location: q.where }) && !off(q.by)) return title ? `${q.by.trim()}, ${title}` : q.by.trim();
   return title ? `The ${title.replace(/^the\s+/i, "")}` : "";
 }
 /** A case's quote as it may go out (scrubbed while the client is hidden), or undefined without one. */
-export function quoteOut(c: EvidenceCase): { text: string; by: string } | undefined {
+export function quoteOut(c: EvidenceCase, off?: (name: string) => boolean): { text: string; by: string } | undefined {
   if (!c.quote?.text) return undefined;
-  return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c)) };
+  return { text: safeText(c, c.quote.text), by: safeText(c, quoteByOut(c, off)) };
 }
 /** Usable in proposals, matching and the card: ready, and checked by the member when their agent saved it. */
 export const usable = (c: EvidenceCase) => caseReady(c) && !c.review;
