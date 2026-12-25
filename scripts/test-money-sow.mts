@@ -186,7 +186,7 @@ async function main() {
   const shape = (id: string) => SHAPES.find((x) => x.id === id)!;
   for (const x of SHAPES) {
     const b = build({ f: fileText(await readLines("sow.docx", wordOf(x.text))), own, today: TODAY, fileName: x.file });
-    eq(`${x.id}: the card`, b.ok ? cardOf(b.draft) : b.code, x.card);
+    eq(`${x.id}: the card`, b.ok ? cardOf(b.draft) : `refused: ${b.code}`, x.card);
     eq(`${x.id}: the questions`, b.ok ? questionsOf(b.draft) : "", x.asks);
   }
   console.log(`   ${SHAPES.length} short ones, each with one thing said one way`);

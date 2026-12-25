@@ -6,7 +6,7 @@
  * writer "charges", what it "costs", or it stands alone where the file gives its price. Any other sum is only ever offered. Pure.
  */
 import { amountsIn, datesIn, monthsOf, NUMBER_WORDS, spansIn, wordsToNumber, type Amount, type Written } from "./values";
-import { blockAt, cellAt, isOpen, partAt, sentenceAt, type FileText } from "./text";
+import { blockAt, cellAt, isOpen, onlyIf, partAt, sentenceAt, type FileText } from "./text";
 
 export type Per = "month" | "quarter" | "year" | "week" | "day" | "hour";
 export type Role = "fee" | "total" | "once" | "part" | "extra" | "old" | "not" | "loose";
@@ -43,6 +43,10 @@ const ADVERB = new RegExp(`^\\)?\\s*${TAX},?\\s*(monthly|quarterly|annually|year
 const LATE = /^[^.;|$€£]{0,90}?\b(?:(?:of\s+)?(?:each|every)\s+(?:calendar\s+)?month|per\s+(?:calendar\s+)?month|(?:paid|payable|billed|invoiced|due|charged)\s+monthly|monthly\s+in\s+(?:advance|arrears)|(?:1st|first)(?:\s+(?:business\s+)?day)?\s+of\s+(?:the|each|every)\s+month)\b/i;
 const PAYS = "(?:fee|retainer|rate|price|payment|investment|amount|charge|cost|compensation|installment|instalment|billing)s?";
 const BEFORE: [RegExp, Per][] = [
+  // "Monthly: $8,000", "Yearly: $96,000".
+  [/^\W*(?:monthly|(?:per|each|every|a) month)\s*[:|=]\s*$/i, "month"],
+  [/^\W*(?:hourly|per hour)\s*[:|=]\s*$/i, "hour"],
+  [/^\W*(?:yearly|annually|annual|(?:per|each) year)\s*[:|=]\s*$/i, "year"],
   [new RegExp(`\\b(?:billed|charged|invoiced|payable|paid|due)\\s+monthly\\s*(?:,|at|for|:)?\\s*$`, "i"), "month"],
   [new RegExp(`(?<!\\b(?:semi|bi)[- ]?)\\b(?:monthly\\s+(?:[a-z'-]+\\s+){0,3}?${PAYS}|${PAYS}\\s+(?:per|each|every|a)\\s+(?:calendar\\s+)?month|(?:each|every|per)\\s+(?:calendar\\s+)?month)\\b[^$€£]{0,90}$`, "i"), "month"],
   [new RegExp(`\\b(?:hourly\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}|${PAYS}\\s+(?:per|an)\\s+hour)\\b[^$€£]{0,60}$`, "i"), "hour"],
@@ -108,7 +112,7 @@ const voice = (pre: string, post: string): boolean => [IS_FEE, PAID_BY, CHARGED,
 const DOUBT = /\b(?:if (?:you|we|i|the client)(?:'d| would| want| wish| need| like| decide| stop| end| leave)|unless(?!\s+(?:both|the (?:parties|two)|we|all|otherwise)\b[^.;]{0,24}\b(?:agree|approv|sign))|(?<!unless )otherwise|instead|alternatively|used to|last year|year one|previously|would have|could have|might|full[- ]time|hiring|new hire|salary|temp(?:orary)? agency|agency quoted|quoted you|competitors?|market rate|usual(?:ly)?|normal(?:ly)?|typical(?:ly)?|on average|compared? (?:to|with)|versus|my guess|guess|estimat\w*|roughly|approx\w*|weeks? (?:we|i|you) (?:did|worked|do)|months? (?:we|i|you) (?:did|worked|do))\b/i;
 
 /** "My standard rate is $10,000 a month. For you it is $8,500". "Standard rate after that: $6,000" is what comes next. */
-const LISTED = /^(?![^]*\b(?:after|then|thereafter|once|from month|following)\b)[^]*\b(?:standard|regular|list|rack|going|published|everyday) (?:(?:monthly|hourly|daily|day) )?(?:rates?|prices?|fees?)\b/i;
+export const LISTED = /^(?![^]*\b(?:after|then|thereafter|once|from month|following)\b)[^]*\b(?:standard|regular|list|rack|going|published|everyday) (?:(?:monthly|hourly|daily|day) )?(?:rates?|prices?|fees?)\b/i;
 /** "Fee: $4,000 bi-weekly", "$2,500 per board pack": neither by the month nor once, so no button says so. */
 const ODD_TIMES = /^\s*,?\s*(?:paid\s+|payable\s+|billed\s+|due\s+)?(?:bi-?weekly|semi-?monthly|bi-?monthly|twice|every (?:two|other|second|\d)|fortnight|in\s+(?:\w+|\d{1,2})\s+(?:equal\s+)?(?:monthly\s+)?(?:payments|installments|instalments|invoices)|(?:(?:per|each|an?)\s+|\/\s*)(?!(?:(?:calendar|full|billing|working)\s+)?(?:month|mo|mth|quarter|qtr|year|week|day|diem|hour|hr|yr|wk|annum)\b)[a-z])/i;
 /** A row of a table about something else: "Full-time hire | $300,000". */
@@ -119,9 +123,9 @@ const FEE = /\b(?:retainers?|fees?|compensation|rates?|investment|pric(?:e|es|in
 const NEVER = /\b(?:late (?:payment )?(?:fees?|charges?)|success fees?|referral fees?|finder'?s fees?|cancell?ation fees?|termination fees?|legal fees|attorneys'? fees|auditor'?s'? fees|filing fees|platform fees?|software fees?|agency fees?|media (?:spend|budget|buy)|ad(?:vertising)? (?:spend|budget)|insurance|liabilit\w+|per claim|per occurrence|in (?:the )?aggregate|capped|cap of|not (?:to )?exceed|limited to|penalt(?:y|ies)|interest|commissions?|bonus(?:es)?|signing bonus|equity|stock|line of credit|credit line|loan|debt|salar(?:y|ies))\b/i;
 /** What somebody pays the client: their own sales. "We will pay you" is the client writing to the member. */
 const PAYS_YOU = /(?<!\b(?:we|company|client|customer)\s+(?:will |shall |would |can |agree to |to )?)\bpa(?:ys?|id|ying) you\b/i;
-const OTHER = /\b(?:ads?|advertis\w+|meta|google|linkedin|spen(?:d|t|ding)|revenue|sales|orders?|arr|mrr|pipeline|bookings?|raised|funding|saved?|savings|expenses?|travel|mileage|hotels?|airfare|reimburs\w+|goals?|targets?|grew|grow|customers?|leads?|users?|seats?|licen[cs]es?|software|tools?|subscriptions?|hosting|refund(?:s|ed)?|deposits?|threshold|under|over|budgets?|agency|staff|taxes|payroll|grants?|profits?|margins?|losses|lost|quotes|deals?|demos?|overtime|rent|shelves|stock|inventory|worth|bills?)\b/gi;
-const EXTRA = /\b(?:additional|extra|outside|beyond|overages?|overtime|exceed\w*|in excess|out[- ]of[- ]scope|over and above|(?:above|over) (?:the |those |these |this )?(?:\d+|retainer|allotted|included|monthly)|past (?:that|this|those)|change orders?|ad[- ]hoc|(?:any )?other work|any (?:further |additional )?work|further work|more hours|after[- ]hours|rush|add-?ons?|optional|billed sep[ae]rately|you can add|stay on|after the (?:program(?:me)?|project|engagement|sprint|cover) ends|(?:as|if|when|where) (?:\w+ )?(?:is |are )?(?:needed|requested|required)|(?:up)?on request|t&m|time and materials?)\b/i;
-const TOTAL = /\b(?:totals?|altogether|in all|overall|contract value|sum of)\b/i;
+const OTHER = /\b(?:ads?|advertis\w+|meta|google|linkedin|spen(?:d|t|ding)|revenue|sales|orders?|arr|mrr|pipeline|bookings?|raised|funding|saved?|savings|expenses?|travel|mileage|hotels?|airfare|reimburs\w+|goals?|targets?|grew|grow|customers?|leads?|users?|seats?|licen[cs]es?|software|tools?|subscriptions?|hosting|refund(?:s|ed)?|deposits?|threshold|(?:under|over)(?=\s+(?:about\s+)?[$€£])|budgets?|agency|staff|taxes|payroll|grants?|profits?|margins?|losses|lost|quotes|deals?|demos?|overtime|rent|shelves|stock|inventory|worth|bills?)\b/gi;
+const EXTRA = /\b(?:additional|extra|outside|beyond|overages?|overtime|exceed\w*|in excess|out[- ]of[- ]scope|over and above|(?:above|over) (?:the |those |these |this )?(?:\d+|retainer|allotted|included|monthly)|past (?:that|this|those)|change (?:orders?|requests?)|ad[- ]hoc|(?:any )?other work|any (?:further |additional )?work|further work|more hours|after[- ]hours|rush|add-?ons?|optional|billed sep[ae]rately|you can add|stay on|after the (?:program(?:me)?|project|engagement|sprint|cover) ends|(?:as|if|when|where) (?:\w+ )?(?:is |are )?(?:needed|requested|required)|(?:up)?on request|t&m|time and materials?)\b/i;
+const TOTAL = /\b(?:totals?|altogether|in all|overall|contract value|sum of|(?:all|both)(?: of them)?(?: (?:two|three|four|five|six))? (?:together|combined))\b/i;
 const ONCE = /\b(?:one-?\s?time|one-?\s?off|lump[- ]sum|flat|fixed|project (?:fee|price|cost)|set-?up|up-?front|once(?!\s+(?:a|an|per|each|every|the|it|you|we|i|they|that|this|signed|both|approved)\b)|onboarding|kick-?off|discovery|assessment|audit|diagnostic)\b/i;
 /** Said to be a fee of its own, not only a fixed one. */
 const OWN = /\b(?:one-?\s?time|one-?\s?off|lump[- ]sum|set-?up|up-?front|onboarding|kick-?off|discovery|assessment|audit|diagnostic)\b/i;
@@ -262,11 +266,12 @@ export function pricesIn(f: FileText): Price[] {
     if (rose && !per && !total && !once) per = BEFORE.find(([re]) => re.test(f.text.slice(s.at, all[i - 1].at)))?.[1] ?? null;
     const fee = Math.min(near(zone, at, end, FEE), has(FEE, says) ? 25 : Infinity, rose && has(FEE, whole) ? 25 : Infinity);
     const other = Math.min(near(zone, at, end, OTHER), short(label) && has(OTHER, label) && !b.cells ? 10 : Infinity);
-    const old = /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || /\b(?:was|were|had been|up from|down from)\s*$/i.test(pre) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
+    // "~~$7,500~~ $6,750 a month": struck through.
+    const old = (/~~\s*$/.test(pre) && /^[^~]{0,20}~~/.test(post)) || /\b(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(from, a.at - 24), a.at)) || /\(\s*(?:was|previously|formerly|up from|down from|instead of)\s*:?\s*$/i.test(f.text.slice(Math.max(s.at, a.at - 24), a.at)) || /\b(?:previous(?:ly)?|prior|former(?:ly)?|old|original(?:ly)?|existing|instead of|in place of|replac(?:es|ing)(?: the)?)\b[^$.;]{0,60}$/i.test(pre) || /\b(?:was|were|had been|up from|down from)\s*$/i.test(pre) || (/\bfrom\s*$/i.test(pre) && !!all[i + 1] && /^[^$€£.;]{0,40}\bto\s*(?:US)?$/i.test(f.text.slice(a.end, all[i + 1].at)));
     // Its own words up to it, and those of the whole sentence when it is the first sum there: "For this work I charge ... ($6,000)".
     const twin = !!all[i - 1] && all[i - 1].cents === a.cents && a.at - all[i - 1].end < 4 && a.at - all[i - 1].end >= 0;
     const lead = b.cells ? pre : f.text.slice(s.at, twin ? all[i - 1].at : a.at);
-    const spoken = voice(pre, post) || (a.at - b.at === pre.length && (NAMED.test(pre) || SET_UP.test(pre))) || (!!b.cells && /^\W*$/.test(pre) && SET_UP.test(label)) || (!per && SAID_ONCE.test(post) && !has(OTHER, whole)) || (a.at - s.at < 3 && FROM_THEN.test(post) && !has(OTHER, whole) && !NEVER.test(whole)) || ((from === s.at || twin) && voice(lead, post)) || (rose && has(FEE, whole));
+    const spoken = voice(pre, post) || (a.at - b.at === pre.length && (NAMED.test(pre) || SET_UP.test(pre))) || (!!b.cells && /^\W*$/.test(pre) && SET_UP.test(label)) || (!per && SAID_ONCE.test(post) && !has(OTHER, whole)) || (a.at - b.at === pre.length && BEFORE.slice(0, 3).some(([re]) => re.test(pre))) || (a.at - s.at < 3 && FROM_THEN.test(post) && !has(OTHER, whole) && !NEVER.test(whole)) || ((from === s.at || twin) && voice(lead, post)) || (rose && has(FEE, whole));
     const priced = part?.part === "price";
     // The line or two above an item in a list of prices: "Extra workshops. Optional."
     const over = priced && !b.cells ? f.blocks.slice(Math.max(0, k - 2), k).filter((x) => !x.cells && x.page === b.page).map((x) => f.text.slice(x.at, x.end)).filter((t) => t.length < 160).join(" ") : "";
@@ -294,7 +299,7 @@ export function pricesIn(f: FileText): Price[] {
       ...a,
       per,
       role,
-      strong: sums && !a.odd && !a.bare && !open && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
+      strong: sums && !a.odd && !a.bare && !open && !onlyIf(f, a.at) && (!among || rose) && !(b.cells ? DOUBT.test(zone) || NOT_THEIRS.test(label) : DOUBT.test(whole) || LISTED.test(whole)) && (spoken || (alone && (!!per || once || total))),
       label: [label, head].map((x) => x.trim()).find(Boolean) ?? "",
       ...(per && /\b(?:estimated?|approx(?:imately)?|roughly|around|averag\w+|works out)\b[^$]{0,30}$/i.test(pre) ? { about: true as const } : {}),
       ...(open ? { open: true as const } : {}),
@@ -312,7 +317,7 @@ export function pricesIn(f: FileText): Price[] {
     const was = out[i - 1];
     if (!was?.strong || p.strong || p.bare || p.role !== "fee" || was.role !== "fee" || p.per !== was.per || p.open || p.odd) return;
     const s = sentenceAt(f, p.at);
-    if (was.at >= s.at && !blockAt(f, p.at)?.cells && !DOUBT.test(f.text.slice(s.at, s.end))) p.strong = true;
+    if (was.at >= s.at && !blockAt(f, p.at)?.cells && !DOUBT.test(f.text.slice(s.at, s.end)) && !onlyIf(f, p.at)) p.strong = true;
   });
   // "The price is $27,500. You pay $9,500 when we begin, $9,000 at week five and $9,000 at the end": the parts say what the whole is.
   for (const whole of out.filter((p) => p.role === "loose" && !p.per && !p.open && !p.odd && !p.bare)) {
