@@ -262,8 +262,8 @@ const REGISTERED: [string, string, string][] = [
   // Clients from their SOW (RN_MONEY_SOW): each one is walked in scripts/test-money-sow.mts, with the words the member reads.
   ["SOW_READS_MAX", "lib/moneySow/reads.ts", "SOWs Anthropic reads for one member a month. Past it Merlin's own rules read the file, and say so."],
   ["SOW_SITE_READS_MAX", "lib/moneySow/reads.ts", "The same for everyone together: a cap on the cost."],
-  ["SOW_PAGES_MAX", "lib/moneySow/read.ts", "Pages of one file (\"This file is over 60 pages. Upload the SOW on its own.\")."],
-  ["SOW_LETTERS_MAX", "lib/moneySow/reading.ts", "Letters of one file, about 60 full pages: the same words."],
+  ["SOW_PAGES_MAX", "lib/moneySow/text.ts", "Pages of one file (\"This file is over 60 pages. Upload the SOW on its own.\")."],
+  ["SOW_LETTERS_MAX", "lib/moneySow/text.ts", "Letters of one file, about 60 full pages: the same words."],
   ["SOW_DRAFTS_MAX", "lib/moneySow/draft.ts", "Clients waiting to be checked (\"You have 60 clients waiting to be checked. Check a few, then add more.\")."],
   ["APP_CLIENTS_MAX", "lib/moneySow/app.ts", "Clients in one add_my_clients call from the member's Claude or ChatGPT."],
   ["DRAFT_VALUES_MAX", "lib/setupDraft.ts", "Values a set-up draft field takes."],

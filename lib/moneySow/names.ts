@@ -513,12 +513,14 @@ export function clientIn(f: FileText, own: Own): Client {
   for (const [name, c] of [...count].sort((a, b) => b[1].n - a[1].n).slice(0, 4)) if (c.n >= 3 && c.n * 2 > most && c.the * 2 < c.n && !PERSON.test(name)) maybe.push({ name, at: c.at, end: c.at + name.length });
   // One name, however it is written each time: the longest is the whole of it.
   const groups: FoundName[][] = [];
-  for (const n of sure) (groups.find((g) => g.some((x) => same(x.name, n.name))) ?? (groups.push([]), groups[groups.length - 1])).push(n);
+  // Two hundred of them, and no one of them is the client: the rest are not compared with every one before.
+  for (const n of sure) if (groups.length < 200) (groups.find((g) => g.some((x) => same(x.name, n.name))) ?? (groups.push([]), groups[groups.length - 1])).push(n);
   const best = groups.map((g) => ({ n: g.length, ...g.reduce((a, b) => (b.name.length > a.name.length ? b : a)) })).sort((a, b) => b.n - a.n);
   const seen: FoundName[] = [];
   // A firm before a person: whoever signs is not who pays.
   const person = (n: { name: string }) => Number(!FIRM.test(n.name) && (PERSON.test(n.name) || PAIR.test(n.name)));
   for (const n of [...best, ...[...maybe].sort((a, b) => person(a) - person(b))]) {
+    if (seen.length >= 200) break;
     const had = seen.find((x) => same(x.name, n.name));
     if (!had) seen.push({ name: n.name, at: n.at, end: n.end });
     // "Coppervale", used all through, and "Coppervale Health" alone on the cover: the whole of it is offered.

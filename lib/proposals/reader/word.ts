@@ -165,7 +165,7 @@ function bodyLines(x: string, st: ReturnType<typeof stylesOf>, tally: Tally): { 
     const t = l.caps ? r.text.toUpperCase() : r.text;
     const n = t.trim().length;
     if (n) {
-      if (!p.text.trim()) p.page = page;
+      if (!p.n) p.page = page;
       fresh = false;
       const size = l.size ?? 11;
       p.sizes.set(size, (p.sizes.get(size) ?? 0) + n);

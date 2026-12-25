@@ -49,6 +49,10 @@ export interface FileText {
   other?: FileText;
 }
 
+/** The longest SOW read, in pages. Past it a file is refused, never cut: the terms could be on the page left out. */
+export const SOW_PAGES_MAX = 60;
+/** And in letters: about 60 full pages. No more than this is ever sent. */
+export const SOW_LETTERS_MAX = 240_000;
 /** The longest quote a member is shown or a draft keeps. */
 export const QUOTE_LETTERS = 160;
 
