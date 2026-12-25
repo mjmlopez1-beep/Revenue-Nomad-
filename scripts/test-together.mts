@@ -273,7 +273,7 @@ process.env.RN_MONEY = "1";
   await start("proposal");
   const out = await seen();
   const a = await go(keep);
-  eq("a proposal is out, its signed SOW is saved: the deal is won in that tap, and the member hears it", [a.ok, said(a), await at(), (a as { deals?: true }).deals], [true, "Larkfield Energy is on your list. Their deal is marked won.", ["won"], true]);
+  eq("a proposal is out, its signed SOW is saved: the deal is won in that tap, and the member hears it", [a.ok, said(a), await at(), (a as { deals?: true }).deals], [true, "Larkfield Energy is on your list, and their deal is marked won.", ["won"], true]);
   eq("...Money has them once, at the SOW's pay, and asks nothing", await seen(), ONE);
   eq("...the deal knows the month work starts, and its own price is as it was", [(await entry()).start, (await entry()).value], [month(2), { amount: 12000, per: "month" }]);
   const day = await home0();
@@ -292,7 +292,7 @@ process.env.RN_MONEY = "1";
   const w = await go(keep);
   eq("a SOW that is not signed yet: the deal stays where it is", [w.ok, said(w), await at(), await filed()], [true, "Larkfield Energy is on your list.", ["proposal"], [[[1_200_000, true, null]]]]);
   const y = await go({ op: "signed", client: (w as { id: string }).id } as MoneyOp);
-  eq("...They signed: won with it", [y.ok, said(y), await at(), await seen()], [true, "Larkfield Energy is signed. Their deal is marked won.", ["won"], ONE]);
+  eq("...They signed: won with it", [y.ok, said(y), await at(), await seen()], [true, "Larkfield Energy is signed, and their deal is marked won.", ["won"], ONE]);
   eq("...and back with one Undo", [(await go({ op: "undo", id: (y as { undo: string }).undo } as MoneyOp)).ok, await at(), await filed()], [true, ["proposal"], [[[1_200_000, true, null]]]]);
 
   await start("proposal", { cents: 3_000_000 });
