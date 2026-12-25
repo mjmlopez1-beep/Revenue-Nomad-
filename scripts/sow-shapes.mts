@@ -188,7 +188,7 @@ Notice. Three weeks from either side, by email.
 ? name [Dunmere Freight] | then | signed
 == sprint
 # A 12 week pricing sprint for Kestrel Bio
-$24,000 for all 12 weeks: half when we begin, half when we finish.
+$24,000 covers the whole sprint: half when we begin, half when we finish.
 We start on Monday, January 11, 2027.
 = client: ? | start: January 11, 2027 | until: April 4, 2027
 ? name [Kestrel Bio] | amount [$24,000 once] | then | early | notice | signed
@@ -983,8 +983,8 @@ Fee: $6,000 a month from January 4, 2027. Month to month. No notice needed.
 == jan
 Client: Norwood Dental
 $8,000/month from Jan through June 2027
-= client: Norwood Dental | start: January 2027 | until: June 30, 2027
-? amount [$8,000 a month] | then | early | notice | signed
+= client: Norwood Dental | amount: $8,000 a month | start: January 2027 | until: June 30, 2027
+? then | early | notice | signed
 == janmar
 Client: Norwood Dental
 Term: Mar-Nov 2027
@@ -1127,7 +1127,7 @@ A full-time CFO costs about $25,000 a month. I cost $7,000 a month, starting Jan
 Client: Norwood Dental
 Coaching is $1,500 a month per manager, for four managers, starting January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? amount [$1,500 a month] | until | then | early | notice | signed
+? kind | amount | until | then | early | notice | signed
 == tiers3
 Client: Norwood Dental
 Light $4,000 a month. Standard $7,000 a month. Full $11,000 a month. Norwood Dental chose Standard, from January 4, 2027.
@@ -1156,8 +1156,8 @@ Rate: $200/hour. Minimum 20 hours a month. From January 4, 2027.
 == overage2
 Client: Norwood Dental
 $6,000 a month for 30 hours, from January 4, 2027. Extra hours at $220.
-= client: Norwood Dental | amount: $6,000 a month
-? start | until | then | early | notice | signed
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == equity2
 Client: Norwood Dental
 $5,000 a month from January 4, 2027, plus 0.25% of the company's shares over two years.
@@ -1181,60 +1181,60 @@ $5,000 a month plus 8% sales tax, from January 4, 2027.
 == latefee
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. Late payments carry 1.5% a month.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == subclient
 Prepared for Harborline Data
 The work is for Harborline Data's customer Norwood Dental.
 $5,000 a month from January 4, 2027.
-= client: Harborline Data | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Harborline Data | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == viaagency
 Client: Norwood Dental (billed through Harborline Data)
 $5,000 a month from January 4, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == parentco
 This SOW is between Vera Tran and Norwood Dental, a division of Larkfield Energy.
 $5,000 a month from January 4, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == billto
 Bill to: Larkfield Energy, attention Renee Oduya
 Client: Norwood Dental
 $5,000 a month from January 4, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == personclient
 Prepared for Dana Whitfield, CEO, Norwood Dental
 $5,000 a month from January 4, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == persononly
 Prepared for Dana Whitfield
 $5,000 a month from January 4, 2027.
-= client: ? | start: January 4, 2027
-? name [Dana Whitfield] | amount [$5,000 a month] | until | then | early | notice | signed
+= client: ? | amount: $5,000 a month | start: January 4, 2027
+? name [Dana Whitfield] | until | then | early | notice | signed
 == toline
 To: Dana Whitfield
 From: Vera Tran
 Re: Fractional CFO for Norwood Dental
 $5,000 a month from January 4, 2027.
-= client: ? | start: January 4, 2027
-? name [Norwood Dental] | amount [$5,000 a month] | until | then | early | notice | signed
+= client: ? | amount: $5,000 a month | start: January 4, 2027
+? name [Norwood Dental] | until | then | early | notice | signed
 == references
 # Proposal for Norwood Dental
 I have done this for Kestrel Bio and Juniper Field.
 $5,000 a month from January 4, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == casestudy
 # Proposal
 Case study: Kestrel Bio grew 40% in six months.
 Prepared for Norwood Dental
 $5,000 a month from January 4, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == kickoffdate
 Client: Norwood Dental
 Kickoff call: December 28, 2026. Work starts January 11, 2027. $5,000 a month.
@@ -1248,15 +1248,15 @@ Work begins the Monday after signing. $5,000 a month.
 == withinweeks
 Client: Norwood Dental
 Work begins within two weeks of signing. $5,000 a month for six months.
-= client: Norwood Dental | until: 6 months from the first day
-? amount [$5,000 a month] | start | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | until: 6 months from the first day
+? start | then | early | notice | signed
 == proposaldate
 Client: Norwood Dental
 Date: December 14, 2026
 Valid until: January 31, 2027
 $5,000 a month for six months.
-= client: Norwood Dental | until: 6 months from the first day
-? amount [$5,000 a month] | start | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | until: 6 months from the first day
+? start | then | early | notice | signed
 == issued
 Client: Norwood Dental
 Issued December 14, 2026. This offer is good through January 15, 2027. $5,000 a month.
@@ -1270,28 +1270,28 @@ $5,000 a month. The first invoice goes out on January 1, 2027.
 == reviewdate
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. We review the scope on April 1, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == goalby
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. The goal is a new pricing page by March 31, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == phaseend
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. Phase 1 ends February 12, 2027.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == twolengths
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. The plan covers the first 90 days. The term is 12 months.
-= client: Norwood Dental | start: January 4, 2027 | until: January 3, 2028
-? amount [$5,000 a month] | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | early | notice | signed
 == roadmap
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. A 12-month roadmap is ready by February.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == projectthen
 Client: Norwood Dental
 A 6-week audit for $12,000, starting January 4, 2027. If it goes well, we talk about a monthly retainer.
@@ -1305,48 +1305,48 @@ A 6-week audit for $12,000, starting January 4, 2027. After that you may continu
 == extendmay
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 for six months. It may be extended if both sides agree in writing.
-= client: Norwood Dental | start: January 4, 2027 | until: July 3, 2027 | then: Renews only if you both agree
-? amount [$5,000 a month] | early | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: July 3, 2027 | then: Renews only if you both agree
+? early | signed
 == evergreen
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 for six months. It keeps going after that unless one of us stops it.
-= client: Norwood Dental | start: January 4, 2027 | until: July 3, 2027
-? amount [$5,000 a month] | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: July 3, 2027
+? then | early | notice | signed
 == rollsyear
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 to December 31, 2027. It rolls over each January unless cancelled by December 1.
-= client: Norwood Dental | start: January 4, 2027 | until: December 31, 2027
-? amount [$5,000 a month] | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: December 31, 2027
+? then | early | notice | signed
 == noticebydate
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 to December 31, 2027. Tell me by November 30 if you do not want to renew.
-= client: Norwood Dental | start: January 4, 2027 | until: December 31, 2027
-? amount [$5,000 a month] | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: December 31, 2027
+? then | early | notice | signed
 == latepaynotice
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. I may stop work on 10 days' notice if an invoice is late.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == pricenotice
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. The fee may change with 60 days' notice.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == leavenotice
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. I take two weeks off in August and give 30 days' notice of it.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == breach2
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. Either party may terminate for material breach on 15 days' notice if it is not cured.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == breachplain
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. Either party may terminate for convenience on 60 days' notice, or for material breach on 15 days' notice.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early [No / Yes, 60 days' notice / Yes, 15 days' notice / Not sure] | notice [60 days / 15 days / Not sure] | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early [No / Yes, 60 days' notice / Yes, 15 days' notice / Not sure] | notice [60 days / 15 days / Not sure] | signed
 == killfee
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 for 12 months. If you leave early, you pay a fee of two months.
@@ -1355,39 +1355,39 @@ $5,000 a month from January 4, 2027 for 12 months. If you leave early, you pay a
 == norefund
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 for 12 months. No early termination.
-= client: Norwood Dental | start: January 4, 2027 | until: January 3, 2028
-? amount [$5,000 a month] | then | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | notice | signed
 == firm2
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 for 12 months. This is a firm 12-month commitment.
-= client: Norwood Dental | start: January 4, 2027 | until: January 3, 2028
-? amount [$5,000 a month] | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | early | notice | signed
 == signedby
 Client: Norwood Dental
 $5,000 a month from January 4, 2027.
 Please sign by December 31, 2026.
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == signednames
 Client: Norwood Dental
 $5,000 a month from January 4, 2027.
 Signed: Dana Whitfield, December 21, 2026
 Signed: Vera Tran, December 22, 2026
-= client: Norwood Dental | start: January 4, 2027 | signed: December 22, 2026
-? amount [$5,000 a month] | until | then | early | notice
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027 | signed: December 22, 2026
+? until | then | early | notice
 == signedone
 Client: Norwood Dental
 $5,000 a month from January 4, 2027.
 Signature: Vera Tran Date: December 22, 2026
 Signature: ____________ Date: ____________
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == accepted
 Client: Norwood Dental
 $5,000 a month from January 4, 2027.
 Accepted by Dana Whitfield on December 22, 2026
-= client: Norwood Dental | start: January 4, 2027
-? amount [$5,000 a month] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $5,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
 == automonth2
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. Term: 6 months.
@@ -1486,7 +1486,7 @@ If either of us wants to stop, 30 days' notice in writing is all it takes.
 == quarterend2
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. Term: 12 months.
-Either side may stop at the end of any quarter with 30 days' notice.
+Either side may stop at the end of a quarter, on 30 days' notice.
 = client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028 | notice: 30 days
 ? then | early [No / Yes, 30 days' notice / Not sure] | signed
 == within30
@@ -1636,4 +1636,562 @@ Fee: $6,000 a month from January 4, 2027. Term: 12 months.
 It renews for a further 12 months unless one side gives 60 days' notice before the end of the term.
 = client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028 | then: Renews for 12 months | notice: 60 days
 ? early | signed
+== onsign
+Client: Norwood Dental
+Fee: $6,000 a month. Start date: on signature, expected January 11, 2027.
+= client: Norwood Dental | amount: $6,000 a month
+? start | until | then | early | notice | signed
+== whichlater
+Client: Norwood Dental
+Fee: $6,000 a month.
+Start date: January 11, 2027 or when the NDA is signed, whichever is later
+= client: Norwood Dental | amount: $6,000 a month
+? start [January 11, 2027] | until | then | early | notice | signed
+== ifsigned
+Client: Norwood Dental
+Fee: $6,000 a month. We start on January 11, 2027 if this is signed by January 4.
+= client: Norwood Dental | amount: $6,000 a month | start: January 11, 2027
+? until | then | early | notice | signed
+== newstart
+Client: Norwood Dental
+Fee: $6,000 a month. The original start date was November 2, 2026. The new start date is January 11, 2027.
+= client: Norwood Dental | amount: $6,000 a month
+? start [January 11, 2027] | until | then | early | notice | signed
+== q1
+Client: Norwood Dental
+Fee: $6,000 a month. Start: Q1 2027. Term: 6 months.
+= client: Norwood Dental | amount: $6,000 a month | until: 6 months from the first day
+? start | then | early | notice | signed
+== noyear2
+Client: Norwood Dental
+Date: December 14, 2026
+Fee: $6,000 a month.
+Start: Monday, January 11
+End: Friday, June 25
+= client: Norwood Dental | amount: $6,000 a month | start: January 11, 2027 | until: June 25, 2027
+? then | early | notice | signed
+== tbd2
+Client: Norwood Dental
+Fee: $6,000 a month.
+Start date: TBD
+Term: 6 months
+= client: Norwood Dental | amount: $6,000 a month | until: 6 months from the first day
+? start | then | early | notice | signed
+== orhired
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027.
+End date: June 30, 2027 or when the new CFO starts, whichever is first
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until [Month to month / June 30, 2027] | then | early | notice | signed
+== orhired2
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. The term is six months, or until a CFO is hired.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== extendable
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027.
+Term: 6 months, can be extended by 3 months
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027
+? then | early | notice | signed
+== sixtonine
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027.
+Term: six to nine months
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== six12
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027.
+Term: 6-12 months
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== quarters2
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027.
+Term: 2 quarters
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027
+? then | early | notice | signed
+== throughjune
+Client: Norwood Dental
+Fee: $6,000 a month.
+Duration: January through June 2027
+= client: Norwood Dental | amount: $6,000 a month | start: January 2027 | until: June 30, 2027
+? then | early | notice | signed
+== seriesb
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. The term runs until the Series B closes.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== planmonth
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. This SOW covers a 12-month plan. The term is month to month.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: Month to month
+? notice | signed
+== hoursweek
+Client: Norwood Dental
+Rate: $200 an hour, about 10 hours a week, from January 4, 2027.
+= client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
+? hours | until | then | early | notice | signed
+== hoursrange
+Client: Norwood Dental
+Rate: $200 an hour, 10 to 15 hours a week, from January 4, 2027.
+= client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
+? hours | until | then | early | notice | signed
+== hoursupto
+Client: Norwood Dental
+Rate: $200 an hour, up to 40 hours a month, from January 4, 2027.
+= client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
+? hours [40 hours] | until | then | early | notice | signed
+== minweek
+Client: Norwood Dental
+Rate: $200 an hour with a minimum of 10 hours a week, from January 4, 2027.
+= client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
+? hours | minHours [None] | until | then | early | notice | signed
+== docusign
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027.
+DocuSign completed: December 21, 2026
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== slashs
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027.
+By: /s/ Dana Whitfield Date: 12/21/2026
+By: /s/ Vera Tran Date: 12/22/2026
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | signed: December 22, 2026
+? until | then | early | notice
+== dated
+Client: Norwood Dental
+Dated December 21, 2026
+Fee: $6,000 a month from January 4, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== onemore
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 6 months. It renews automatically for one more six-month term.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027 | then: Renews for 6 months
+? early | notice | signed
+== needsnew
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 6 months. At the end of the term this SOW ends. Any extension needs a new SOW.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027 | then: Renews only if you both agree
+? early | signed
+== renegotiate
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 6 months. After six months we can renegotiate.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027
+? then | early | notice | signed
+== yearmonthly
+Client: Norwood Dental
+Fee: $72,000 for twelve months, billed monthly at $6,000. Start: January 4, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | early | notice | signed
+== yearpaidmonthly
+Client: Norwood Dental
+Fee: $72,000 a year, paid monthly. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$6,000 a month / $72,000 a year] | until | then | early | notice | signed
+== range
+Client: Norwood Dental
+Fee: $6,000 to $8,000 a month, depending on scope. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$8,000 a month] | until | then | early | notice | signed
+== sixk
+Client: Norwood Dental
+Fee: $6K/month. Start: January 4, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== twoworks
+Client: Norwood Dental
+Fees: $6,000 a month for the CFO work and $2,000 a month for the bookkeeping. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$6,000 a month / $2,000 a month] | until | then | early | notice | signed
+== plussoft
+Client: Norwood Dental
+Fee: $6,000 a month plus $500 a month for software. Start: January 4, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== twicemonth
+Client: Norwood Dental
+Fee: $3,000 twice a month. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? kind | amount | until | then | early | notice | signed
+== biweekly2
+Client: Norwood Dental
+Fee: $3,000 every two weeks. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? kind | amount | until | then | early | notice | signed
+== daysmonth
+Client: Norwood Dental
+Day rate: $1,500, four days a month. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount | until | then | early | notice | signed
+== feepaid
+Client: Norwood Dental
+Fee: $6,000. Paid monthly. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? kind | amount | until | then | early | notice | signed
+== feeterm
+Client: Norwood Dental
+Fee: $6,000. Term: 6 months. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027 | until: July 3, 2027
+? kind | amount | then | early | notice | signed
+== retainerterm
+Client: Norwood Dental
+Retainer: $6,000. Term: 6 months. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027 | until: July 3, 2027
+? kind | amount | then | early | notice | signed
+== feeperseat
+Client: Norwood Dental
+Fee: $600 per seat per month, for ten seats. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? kind | amount | until | then | early | notice | signed
+== lastinvoice
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. The last invoice is sent on June 30, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== threeparties
+This SOW is between Vera Tran, Norwood Dental and Kestrel Bio.
+Fee: $6,000 a month from January 4, 2027.
+= client: ? | amount: $6,000 a month | start: January 4, 2027
+? name [Norwood Dental / Kestrel Bio] | until | then | early | notice | signed
+== joint
+Clients: Norwood Dental and Kestrel Bio
+Fee: $6,000 a month from January 4, 2027.
+= client: ? | amount: $6,000 a month | start: January 4, 2027
+? name [Norwood Dental and Kestrel Bio] | until | then | early | notice | signed
+== formerly
+Client: Norwood Dental (formerly Larkfield Energy)
+Fee: $6,000 a month from January 4, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== assigned
+Client: Norwood Dental
+This SOW replaces the SOW between Vera Tran and Larkfield Energy dated June 1, 2026.
+Fee: $6,000 a month from January 4, 2027.
+= client: ? | amount: $6,000 a month | start: January 4, 2027
+? name [Norwood Dental / Larkfield Energy] | until | then | early | notice | signed
+== projectname
+Project: Kestrel Bio launch
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== hundreds
+Client: Norwood Dental
+Fee: $6000/mo from Jan 4 2027
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== nodollar
+Client: Norwood Dental
+Fee: 6,000 a month from January 4, 2027
+= client: Norwood Dental | start: January 4, 2027
+? kind | amount | until | then | early | notice | signed
+== usd2
+Client: Norwood Dental
+Fee: USD 6,000 per month, from January 4, 2027
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== canadian
+Client: Norwood Dental
+Fee: CAD $6,000 per month, from January 4, 2027
+= client: Norwood Dental | start: January 4, 2027
+? amount | until | then | early | notice | signed
+== perdeliver
+Client: Norwood Dental
+Fee: $2,500 per board pack, one pack a month. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? kind | amount | until | then | early | notice | signed
+== success
+Client: Norwood Dental
+Fee: $6,000 a month, plus 2% of the money raised. Start: January 4, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== minretainer
+Client: Norwood Dental
+A minimum retainer of $6,000 a month applies. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$6,000 a month] | until | then | early | notice | signed
+== hoursbank
+Client: Norwood Dental
+A block of 40 hours for $8,000. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? kind | amount | until | then | early | notice | signed
+== equalpay
+Client: Norwood Dental
+$36,000 in six equal monthly payments. Start: January 4, 2027. End: June 30, 2027.
+= client: Norwood Dental | start: January 4, 2027 | until: June 30, 2027
+? kind | amount | then | early | notice | signed
+== exhibit
+STATEMENT OF WORK NO. 3
+Under the Consulting Agreement dated March 2, 2026 between Tran Advisory and Norwood Dental, Inc.
+Services: fractional CFO.
+Fees: $6,000 per month.
+Term: January 4, 2027 through June 30, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: June 30, 2027
+? then | early | notice | signed
+== msafee
+Client: Norwood Dental
+This SOW is under the MSA dated March 2, 2026.
+Fee under this SOW: $6,000 a month from January 4, 2027. Fee under SOW 2: $4,000 a month.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$6,000 a month / $4,000 a month] | until | then | early | notice | signed
+== oldsow
+Client: Norwood Dental
+SOW 1 ended on December 18, 2026. SOW 2 starts January 4, 2027. Fee: $6,000 a month.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== amount3
+Client: Norwood Dental
+Deposit: $2,000
+Monthly fee: $6,000
+Late fee: $150
+Start: January 4, 2027
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== table1
+Client: Norwood Dental
+| Item | Detail
+| Fee | $6,000 per month
+| Term | 6 months
+| Start | January 4, 2027
+| Notice | 30 days
+| Renewal | Automatic, for 6 months
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027 | then: Renews for 6 months | notice: 30 days
+? early [No / Yes, 30 days' notice / Not sure] | signed
+== table2
+Client: Norwood Dental
+| Service | Price
+| Fractional CFO, two days a week | $6,000 / month
+| Board pack (optional) | $1,200 / quarter
+Start date: January 4, 2027
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== table3
+Client: Norwood Dental
+| | Year 1 | Year 2
+| Monthly fee | $6,000 | $6,600
+| Start | January 4, 2027 | January 4, 2028
+= client: Norwood Dental
+? amount [$6,000 a month / $6,600 a month] | start [January 4, 2027 / January 4, 2028] | until | then | early | notice | signed
+== table4
+Client: Norwood Dental
+| Month | Fee
+| January 2027 | $4,000
+| February 2027 | $6,000
+| March 2027 | $6,000
+= client: Norwood Dental
+? amount [$4,000 a month / $6,000 a month] | start | until | then | early | notice | signed
+== table5
+Client: Norwood Dental
+| Month | Fee
+| January 2027 | $6,000
+| February 2027 | $6,000
+| March 2027 | $6,000
+| Total | $18,000
+= client: Norwood Dental
+? amount [$18,000 once] | start | until | then | early | notice | signed
+== table6
+Client: Norwood Dental
+| Phase | When | Fee
+| Diagnose | January 2027 | $8,000
+| Fix | February to June 2027 | $6,000 a month
+= client: Norwood Dental | also: $8,000 | amount: $6,000 a month | start: February 2027 | until: June 30, 2027
+? then | early | notice | signed
+== table7
+Client: Norwood Dental
+| Plan | Lite | Core | Full
+| Per month | $4,000 | $6,000 | $9,000
+We agreed on Core. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$4,000 a month / $6,000 a month / $9,000 a month] | until | then | early | notice | signed
+== twodates
+Client: Norwood Dental
+Effective date: December 21, 2026
+Start date: January 4, 2027
+Fee: $6,000 a month
+Term: 6 months
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until [Month to month / June 20, 2027 / July 3, 2027] | then | early | notice | signed
+== effonly
+This Statement of Work is effective as of January 4, 2027 (the "Effective Date") between Norwood Dental, Inc. ("Client") and Vera Tran ("Consultant").
+The term begins on the Effective Date and continues for six (6) months.
+Client will pay Consultant $6,000 per month.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027
+? then | early | notice | signed
+== defterm
+Client: Norwood Dental
+Fee: $6,000 a month.
+The "Term" is the period from January 4, 2027 until December 31, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: December 31, 2027
+? then | early | notice | signed
+== initial
+Client: Norwood Dental
+Fee: $6,000 a month.
+Initial Term: January 4, 2027 to June 30, 2027. Renewal Term: July 1, 2027 to December 31, 2027.
+= client: Norwood Dental | amount: $6,000 a month
+? start [January 4, 2027 / July 1, 2027] | until [Month to month / June 30, 2027 / December 31, 2027] | then | early | notice | signed
+== pastdates
+Client: Norwood Dental
+Fee: $6,000 a month. Term: March 2, 2026 to August 31, 2026.
+= client: Norwood Dental | amount: $6,000 a month | start: March 2, 2026 | until: August 31, 2026
+? then [Yes / No] | notice | signed
+== nonrenew
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months, renewing yearly unless either party gives 60 days' written notice of non-renewal.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028 | then: Renews for 12 months | notice: 60 days
+? early | signed
+== convenience
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months.
+Client may terminate for convenience on 45 days' prior written notice. Consultant may terminate only for non-payment.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028 | early: With 45 days' notice | notice: 45 days
+? then | signed
+== cause
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months.
+This SOW may be terminated only for cause.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | early | notice | signed
+== noterm
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months.
+Neither party may terminate this SOW before the end of the term.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | early | notice | signed
+== feeonexit
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months.
+You can leave early by paying the next month's fee.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | early | notice | signed
+== notice1m
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months.
+Notice: one month from either side.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028 | early: With 30 days' notice | notice: 30 days
+? then | signed
+== notice1cal
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months.
+Either side may end this with one calendar month's notice.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028 | early: With 30 days' notice | notice: 30 days
+? then | signed
+== noticerange
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months.
+Either side may end this with 30 to 60 days' notice.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | early [No / Yes, 60 days' notice / Not sure] | notice [60 days / Not sure] | signed
+== noticefirm
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027. Term: 12 months.
+Either side may end this with thirty (60) days' notice.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: January 3, 2028
+? then | early [No / Yes, 30 days' notice / Not sure] | notice [30 days / Not sure] | signed
+== payterms
+Client: Norwood Dental
+Fee: $6,000 a month from January 4, 2027, due within 15 days of the invoice. Unpaid invoices may stop the work on 10 days' notice.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== hourscap
+Client: Norwood Dental
+Fee: $6,000 a month for up to 25 hours, from January 4, 2027. Hours over 25 are $240 each.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== hourlyplus
+Client: Norwood Dental
+$240 an hour, billed monthly. We expect 25 hours a month. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$240 an hour] | until | then | early | notice | signed
+== hourlyexpect
+Client: Norwood Dental
+Rate: $240 an hour. Expected hours: 25 a month. Start: January 4, 2027.
+= client: Norwood Dental | amount: $240 an hour | start: January 4, 2027
+? hours | until | then | early | notice | signed
+== hourlymin
+Client: Norwood Dental
+Rate: $240 an hour, with at least 15 hours billed each month. Start: January 4, 2027.
+= client: Norwood Dental | amount: $240 an hour | start: January 4, 2027
+? hours | minHours [None] | until | then | early | notice | signed
+== dayweek
+Client: Norwood Dental
+$1,400 a day, two days a week. Start: January 4, 2027. End: June 30, 2027.
+= client: Norwood Dental | start: January 4, 2027 | until: June 30, 2027
+? amount | then | early | notice | signed
+== projectdates
+Client: Norwood Dental
+Project fee: $24,000. Work runs January 4 to March 26, 2027.
+= client: Norwood Dental | amount: $24,000 once | start: January 4, 2027 | until: March 26, 2027
+? signed
+== projecthalf
+Client: Norwood Dental
+Fixed price: $24,000. 50% on signing, 50% on delivery. Delivery: March 26, 2027.
+= client: Norwood Dental | amount: $24,000 once
+? start | until | signed
+== projectnotice
+Client: Norwood Dental
+Fixed price: $24,000 for the project, which starts January 4, 2027 and is done by March 26, 2027. Either side may stop with 10 days' notice.
+= client: Norwood Dental | amount: $24,000 once
+? start [January 4, 2027] | until | signed
+== projectretainer
+Client: Norwood Dental
+Phase 1: pricing audit, $12,000 fixed, January 4 to January 29, 2027. Phase 2: retainer, $6,000 a month, February 1 to July 31, 2027.
+= client: Norwood Dental | also: $12,000 | amount: $6,000 a month | start: February 1, 2027 | until: July 31, 2027
+? then | early | notice | signed
+== quarterly
+Client: Norwood Dental
+Fee: $18,000 a quarter, paid at the start of each quarter, from January 1, 2027.
+= client: Norwood Dental | amount: $18,000 a quarter | start: January 1, 2027
+? until | then | early | notice | signed
+== annualup
+Client: Norwood Dental
+Fee: $72,000 a year, paid up front on January 4, 2027.
+= client: Norwood Dental
+? amount [$6,000 a month / $72,000 a year] | start | until | then | early | notice | signed
+== weekfee
+Client: Norwood Dental
+$1,500 a week for 12 weeks, from January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027 | until: March 28, 2027
+? amount | then | early | notice | signed
+== sowtitle
+# Norwood Dental: fractional CFO
+Vera Tran, December 14, 2026
+$6,000 a month, starting January 4, 2027, for six months.
+= client: ? | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027
+? name [Norwood Dental] | then | early | notice | signed
+== mailbody
+Hi Dana,
+Great to talk today. Here is what we said: I start on January 4, 2027, two days a week, for $6,000 a month. Either of us can stop with 30 days' notice.
+Vera
+= client: ? | start: January 4, 2027 | early: With 30 days' notice | notice: 30 days
+? name | amount [$6,000 a month] | until | then | signed
+== mailsig
+Hi Dana,
+$6,000 a month from January 4, 2027.
+Best,
+Vera Tran
+Tran Advisory
+vera@tranadvisory.example
+Dana Whitfield, CEO, Norwood Dental, dana@norwooddental.example
+= client: ? | amount: $6,000 a month | start: January 4, 2027
+? name [Norwood Dental] | until | then | early | notice | signed
+== quotes
+Client: Norwood Dental
+"Vera saved us $40,000 a month." Marcus Bell, Larkfield Energy
+Fee: $6,000 a month from January 4, 2027.
+= client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
+? until | then | early | notice | signed
+== options2
+Client: Norwood Dental
+Choose one: 3 months at $7,000 a month, or 12 months at $6,000 a month. Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$7,000 a month / $6,000 a month] | until | then | early | notice | signed
+== optionsrec
+Client: Norwood Dental
+Core: $6,000 a month. Plus: $9,000 a month (recommended). Start: January 4, 2027.
+= client: Norwood Dental | start: January 4, 2027
+? amount [$9,000 a month / $6,000 a month] | until | then | early | notice | signed
 `);

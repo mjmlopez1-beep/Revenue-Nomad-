@@ -296,6 +296,13 @@ export function clientIn(f: FileText, own: Own): Client {
   }
   for (const m of f.text.matchAll(BETWEEN)) {
     if (m.index > 6000 || blockAt(f, m.index)?.order) continue;
+    // "Between Vera Tran, Norwood Dental and Kestrel Bio": three parties. Which of the two pays is asked.
+    const more = m[0].slice(m[0].indexOf(m[1]) + m[1].length).match(new RegExp(`^((?:,\\s*${NAME})+),?\\s+and\\s`, "u"))?.[1].split(/,\s*/).filter((x) => x.trim() && !mine(x, own) && !/^(?:llc|inc|ltd|corp|co|lp|llp|pllc|gmbh|plc)\b/i.test(x)) ?? [];
+    if (more.length) {
+      unsure = true;
+      for (const x of [m[1], ...more, m[2]]) if (!mine(x, own)) put(maybe, x, m.index + m[0].indexOf(x));
+      continue;
+    }
     const [a, b] = [m[1], m[2]].map((x) => ({ raw: x, at: m.index + m[0].indexOf(x), me: mine(x, own) || [...ours].some((o) => same(o, x)) }));
     if (a.me !== b.me) put(sure, a.me ? b.raw : a.raw, a.me ? b.at : a.at);
     else if (!a.me) put(maybe, a.raw, a.at), put(maybe, b.raw, b.at);

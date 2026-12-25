@@ -66,6 +66,10 @@ const said = (p: Price) => payWords(p.cents, p.per, p.cur);
 const YEARLY = /\b(?:paid|payable|billed|invoiced?|due)\b[^.;\n]{0,40}\b(?:annually|yearly|once a year|in full (?:each|every) year)\b|\bannual (?:payment|invoice)s?\b/i;
 const MONTHLY = /\b(?:paid|payable|billed|invoiced?|due|in)\b[^.;\n]{0,50}\b(?:monthly|each month|every month|equal monthly (?:payments|installments|instalments))\b|\bmonthly (?:payments|installments|instalments|invoices)\b/i;
 
+/** "January 2027 | $6,000" over "February 2027 | $6,000": a table with what each month costs. */
+const MONTH_ROW = /^\W*(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|month \d{1,2})\W*(?:\d{4})?\W*$/i;
+const monthRows = (f: FileText): boolean => f.blocks.filter((b) => b.cells && !b.order && MONTH_ROW.test(f.text.slice(b.cells[0].at, b.cells[0].end)) && amountsIn(f.text.slice(b.at, b.end)).length > 0).length > 1;
+
 const SET_UP = /\b(?:set-?up|onboarding|kick-?off|start-?up|activation|implementation)\b/i;
 /** A sum that is only what it might come to. */
 const GUESS = /\b(?:estimat\w*|approx\w*|budget\w*|about|roughly|up to|not to exceed|maximum|cap(?:ped)?|guess)\b/i;
@@ -105,7 +109,7 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     const first = near.filter((p) => p.alone);
     const list = first.length ? first : near;
     // Prices with no "a month" beside them: by the month when the file says it bills so, once when it doesn't.
-    const each = list.map((p) => (!p.per && p.role !== "total" && MONTHLY.test(f.text) && list.length > 1 ? { ...p, per: "month" as const } : p));
+    const each = list.map((p) => (!p.per && p.role !== "total" && (MONTHLY.test(f.text) || monthRows(f)) && list.length > 1 ? { ...p, per: "month" as const } : p));
     const one = (per: (p: Price) => boolean) => each.length > 0 && each.every(per);
     return ask(claims?.badPrice ? "clash" : near.length ? "check" : "none", each, one((p) => p.per === "hour") ? "hourly" : one((p) => !!p.per) ? "retainer" : one((p) => !p.per) && each.length > 1 ? "project" : null);
   }
@@ -165,6 +169,10 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     const one = beside(p);
     return one.length === 1 ? { cents: one[0].cents, months: 0, p: one[0] } : null;
   };
+  // "Phase 1: $12,000 fixed. Phase 2: $7,000 a month", and only the first is said plainly: which of them is the pay is asked.
+  const less = cents(all.filter((p) => p.role === "fee" && p.per === "month" && !p.open && !p.odd && !strong.includes(p)));
+  const apiece = less.filter((p) => ![...hourly, ...quarterly, ...yearly].some((x) => sameMoney(x, p)) && !totals.some((t) => t.cents > p.cents && t.cents % p.cents === 0));
+  if (apiece.length) return ask("options", [...hourly, ...quarterly, ...yearly, ...totals, ...onceAll, ...apiece], hourly.length || totals.length || onceAll.length ? null : "retainer");
   if (hourly.length) {
     // "Total estimate (200 hours): $40,000" is what the hours come to. A total that isn't one is another price.
     const fixed = totals.filter((t) => !hourly.some((h) => sameMoney(t, h)) && !GUESS.test(sentence(f, t.at)));
@@ -191,7 +199,7 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     // A total that is billed by the month is not a project, nor one paid in as many parts as it has months.
     const part = pricesIn(f).filter((x) => x.role === "part").map((x) => p.cents / x.cents).find((n) => Number.isInteger(n) && n > 1);
     const even = /\bequal (?:payments|installments|instalments)\b/i.test(f.text) && !(part && part <= 4 && !lengthsIn(f).some((l) => l.strong && monthsOf(l.span) === part));
-    return MONTHLY.test(f.text) || even ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
+    return MONTHLY.test(f.text) || even || monthRows(f) ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
   }
   return ask(whole.length > 1 ? "options" : "none", whole, "project");
 }
@@ -425,6 +433,8 @@ export function build(x: BuildIn): Built {
     asks.push({ k: "until", q: kind === "project" ? Q.ends(N) : Q.until(N), tab: tab(why, TAB.dates), choices: kind === "project" ? choices.slice(0, CHOICES_MOST) : choices.length ? [choice(CHOICE.monthly, {}), ...choices.slice(0, CHOICES_MOST)] : usual, type: "date", field: FIELD.date });
   };
   const lengthChoice = (c: Cand<Length>): SowChoice => (monthsOf(c.v) !== null ? choice(CHOICE.months(monthsOf(c.v)!), { months: monthsOf(c.v)! }, c) : lastOf(c.v) ? choice(longDayOf(lastOf(c.v)!), { until: lastOf(c.v)! }, c) : c.v.unit === "week" ? choice(CHOICE.weeks(c.v.n), { weeks: c.v.n }, c) : choice(spanWords(c.v), {}, c));
+  // "The term is month to month", beside a length that says otherwise: which it is, is asked.
+  const monthlyTerm = afters.some((a) => a.then === "monthly" && a.strong && !a.next && /\b(?:term|length|duration|agreement|sow|engagement|contract|retainer)\s*(?:[:|]|is|will be|shall be|runs|goes|continues)\s*(?:on\s+(?:a\s+)?)?$/i.test(f.text.slice(sentenceAt(f, a.at).at, a.at)));
   const twoStarts = !two && !!effective.length && !!begins.length && start.sure && effective.some((e) => e.strong && e.day !== start.sure!.v);
   if (end.sure) {
     const worked = length.sure && first ? lastDay(first, length.sure.v as Span) : null;
@@ -435,7 +445,8 @@ export function build(x: BuildIn): Built {
     const e = effective.find((x) => x.strong)!;
     const [a, b] = [lastDay(e.day, length.sure.v as Span), lastDay(start.sure!.v, length.sure.v as Span)];
     untilAsk("two", [choice(longDayOf(a), { until: a }, e), choice(longDayOf(b), { until: b }, start.sure!)]);
-  } else if (length.sure) {
+  } else if (length.sure && monthlyTerm) untilAsk("two", [lengthChoice(length.sure)]);
+  else if (length.sure) {
     seen("until", length.sure);
     if (first) (locked = "date"), (until = lastDay(first, length.sure.v as Span));
     else (locked = "length"), (rel.length = { n: length.sure.v.n, unit: length.sure.v.unit });

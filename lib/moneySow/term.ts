@@ -57,7 +57,7 @@ export interface FoundNotice extends Spot {
   anytime?: true;
   /** Only after this much of it. */
   after?: Span;
-  /** "After that either side can stop", and the file doesn't say plainly after what. */
+  /** "After that each side may leave", and the file doesn't say plainly after what. */
   later?: true;
 }
 
@@ -109,6 +109,12 @@ const PRICED = /\b(?:fees?|price|pricing|retainer|investment|cost|rate|engagemen
 /** "$30,000 over the five months". */
 const SUM_OVER = /[$€£]\s?\d[\d,.]*\s+(?:\w+\s+)?over\s+(?:the\s+|a\s+)?$/i;
 /** How long the contract runs. A renewal's length, a notice and "the first three months" are something else. */
+/** "Six to nine months", "30 to 60 days' notice": the second of the two is not the answer. */
+const AMONG = new RegExp(`(?<![\\p{L}\\d])(?:\\d{1,3}|${NUMBER_WORDS})\\s*(?:to|or|-|–)\\s*$`, "iu");
+/** What a stretch of time beside these words is about: a plan, a forecast. Not how long the client stays. */
+const LONG_PLAN = /^[\s-]*(?:[\w-]+\s+){0,2}?(?:plan|road ?map|forecast|budget|model|projections?|outlook|calendar|view|history|pipeline|cash[- ]flow|window|look-?back|horizon|goals?|targets?|strategy)\b/i;
+/** Said right after a day or a length, it is not settled: "or until a CFO is hired", "whichever is later". That it may be ended is another matter. */
+const NOT_SETTLED = /^\s*,?\s*\(?\s*(?:or\s+(?!(?:until\s+|upon\s+|on\s+)?(?:it\s+is\s+)?(?:earlier\s+|sooner\s+)?(?:terminat|cancel|ended\b))(?:until|till|when|whenever|upon|on|as|less|more|longer|so|earlier|sooner|later|after|before|the)\b|whichever|depending|tb[cda]\b|tentative|provisional|to be (?:confirmed|agreed)|estimated|approximate|subject to|pending)/i;
 export function lengthsIn(f: FileText): Length[] {
   const out: Length[] = [];
   for (const s of spansIn(f.text)) {
@@ -130,8 +136,8 @@ export function lengthsIn(f: FileText): Length[] {
     if (/\b(?:the|after|during|in|within|for the)\s+(?:first|initial|last|final|next|preceding|previous|remaining)\s+$/i.test(pre) && !/^\s+(?:\w+\s+)?(?:term|period)\b/i.test(post)) continue;
     if (/\b(?:after|following|before)\s+(?:a\s+|the\s+)?(?:further\s+)?$/i.test(pre)) continue;
     const zone = `${pre.slice(-90)} ${post.slice(0, 90)}`;
-    if (NOT_LONG.test(name) || (!label && (NOT_LONG.test(zone) || (!name && NOT_LONG.test(partAt(f, s.at)?.title ?? ""))))) continue;
-    // "for three years after this Agreement ends": duties that outlast it.
+    if ((LONG_PLAN.test(post) && !label) || NOT_LONG.test(name) || (!label && (NOT_LONG.test(zone) || (!name && NOT_LONG.test(partAt(f, s.at)?.title ?? ""))))) continue;
+    // "for two years after the SOW is over": duties that outlast it.
     if (/^\s*(?:after\b|afterwards?\b|following\b|from the (?:end|date of termination))/i.test(post)) continue;
     // "renews for successive twelve month terms", "extend by three months".
     if (/\b(?:renew\w*|exten\w+|successive|additional|further|subsequent)\b[^.;]{0,60}$/i.test(pre) || /^\s*(?:\w+\s+)?(?:extension|renewal|renewals)\b/i.test(post) || /\brenewal\b/i.test(name)) continue;
@@ -157,7 +163,7 @@ export function lengthsIn(f: FileText): Length[] {
           (/^\s*[,:(]\s*/.test(post) && datesIn(post.slice(0, 70)).length > 1)));
     // "$9,000 per month for ten months", and "5 months" alone on a line where the price is.
     const paid = !said && !told && ((/[$€£]\s?\d[\d,.]*[^.;$€£]{0,60}\bfor\s+(?:all\s+|the\s+)?(?:full\s+|first\s+)?$/i.test(pre) && !/^\s*(?:of|before|after)\b/i.test(post)) || ((part === "price" || part === "terms") && !PAST.test(post) && /^\W*(?:for\s+)?$/i.test(pre) && /^\s*(?:$|[.,]|to start|minimum|then\b)/i.test(post) && (!name || TERM_NAME.test(name) || PRICED.test(name))));
-    out.push({ ...spot(f, s.at, s.end, (said || paid) && !s.odd), span: s, ...(paid ? { paid: true as const } : {}), ...(/\b(?:initial|first|minimum)\s+(?:term|period)?/i.test(`${pre.slice(-30)} ${post.slice(0, 30)} ${name}`) ? { first: true as const } : {}) });
+    out.push({ ...spot(f, s.at, s.end, (said || paid) && !s.odd && !AMONG.test(pre) && !NOT_SETTLED.test(post)), span: s, ...(paid ? { paid: true as const } : {}), ...(/\b(?:initial|first|minimum)\s+(?:term|period)?/i.test(`${pre.slice(-30)} ${post.slice(0, 30)} ${name}`) ? { first: true as const } : {}) });
   }
   return out;
 }
@@ -219,12 +225,13 @@ function order(f: FileText): "month" | "day" | null {
 const flip = (day: string) => `${day.slice(0, 4)}-${day.slice(8, 10)}-${day.slice(5, 7)}`;
 function found(f: FileText, d: Written, strong: boolean, o: { dated: string | null; today: string; end?: boolean; order: "month" | "day" | null }): FoundDay | null {
   const at = dayOf(d, { dated: o.dated, end: o.end, around: o.today, guess: true });
+  const or = NOT_SETTLED.test(f.text.slice(d.end, d.end + 40));
   if (!at) return null;
   // A day of the week with no date anywhere in the file to go by: this year's is a guess, so it is offered.
   const guess: Day["year"] | null = at.year === "said" ? null : o.dated ? null : at.year;
   const day = d.odd && o.order === "day" ? flip(at.day) : at.day;
   const two = d.odd && !o.order;
-  return { ...spot(f, d.at, d.end, strong && !guess && !two), day, ...(d.d === undefined ? { month: true as const } : {}), ...(guess || two ? { unsure: true as const } : {}), ...(two ? { or: flip(at.day) } : {}) };
+  return { ...spot(f, d.at, d.end, strong && !or && !guess && !two), day, ...(or && o.end ? { back: true as const } : {}), ...(d.d === undefined ? { month: true as const } : {}), ...(guess || two ? { unsure: true as const } : {}), ...(two ? { or: flip(at.day) } : {}) };
 }
 
 /** A row of a table that also says what is paid each month: its dates are when it is paid. */
@@ -337,7 +344,7 @@ export function daysIn(f: FileText, today: string): Days {
       return;
     }
     // "Six months from March 1, 2027".
-    if (/(?:\b(?:months?|weeks?|days?|year|quarter|hour)|\/\s?(?:mo|mth|wk|hr|yr|qtr))\s*,?\s+from\s+(?:\w+day,?\s+)?$/i.test(pre) && !aside(f, d.at)) {
+    if (/(?:\b(?:months?|weeks?|days?|year|quarter|hour)|\/\s?(?:mo|mth|wk|hr|yr|qtr))(?:\s+for\s+(?:up\s+to\s+)?\d{1,3}\s+hours?)?\s*,?\s+from\s+(?:\w+day,?\s+)?$/i.test(pre) && !aside(f, d.at)) {
       const s = found(f, d, !PAST.test(pre) && !NOT_LONG.test(`${name} ${pre}`), o);
       if (s) starts.push(s);
     }
@@ -379,12 +386,12 @@ export function daysIn(f: FileText, today: string): Days {
 /* ---------- what happens after ---------- */
 
 const AFTERS: [RegExp, After, true?][] = [
-  [/\b(?:will|shall|does|do|may)\s+not\s+(?:automatically\s+)?(?:be\s+)?(?:auto(?:matically)?[- ]?)?renew(?:ed)?\b|\bno\s+(?:automatic|auto)[- ]?renewal\b|\bnot\s+(?:auto(?:matically)?[- ]?)renew\w*/gi, "ends"],
+  [/\b(?:will|shall|does|do|may)\s+not\s+(?:automatically\s+)?(?:be\s+)?(?:auto(?:matically)?[- ]?)?renew(?:ed)?\b|\bno\s+(?:automatic|auto)[- ]?renewal\b|\bnot\s+(?:auto(?:matically)?[- ]?)renew\w*|(?<=(?:^|\n|\|\s*)(?:renewals?|extensions?)\s*[:|]\s*)(?:none\b|no\b(?!\s+\w)|not automatic)/gi, "ends"],
   [/\b(?:renew\w*|exten(?:d\w*|sions?)|continue\w*)\b[^.;]{0,80}\b(?:mutual(?:ly)?(?:\s+\w+)?\s+(?:agree\w*|consent)|written agreement|by agreement|agreement (?:of|between|by) both|if both|both (?:parties|sides|of us) (?:agree|sign)|new (?:sow|statement of work|agreement)|agreed (?:in writing|by both))\b|\bunless\s+(?:both|the|we|all)\s+(?:parties|sides|of us|both)\s+(?:\w+\s+)?(?:sign|agree|extend|renew)\w*\b|\b(?:mutual(?:ly)?(?:\s+\w+)?\s+(?:agree\w*|consent)|by agreement|if both (?:parties |sides |of us )?agree)\b[^.;]{0,60}\b(?:renew\w*|exten\w+)/gi, "ends", true],
   [/\b(?:option|right|opportunity)\s+to\s+(?:renew|extend)\b/gi, "ends", true],
   // "Automatically renews on a month-to-month basis" goes on by the month.
   [/\b(?:renew\w*|extend\w*|continu\w*|convert\w*|roll\w*|revert\w*|becom\w*|mov\w*|go(?:es)?|switch\w*)\b[^.;]{0,60}?\bmonth[- ]?to[- ]?month\b/gi, "monthly"],
-  [/\bauto(?:matic(?:ally)?)?[- ]?renew\w*|\brenew\w*\s+automatic(?:ally)?|\bautomatically\s+(?:be\s+)?(?:renew\w*|extend\w*|continue\w*)|\brenews?\s+(?:for|every|each)\b|\bsuccessive\s+(?:[\w()-]+\s+){0,4}?(?:terms?|periods?)\b/gi, "renews"],
+  [/\bauto(?:matic(?:ally)?)?[- ]?renew\w*|\brenew\w*\s+automatic(?:ally)?|\bautomatically\s+(?:be\s+)?(?:renew\w*|extend\w*|continue\w*)|\brenew(?:s|ed|ing)?\s+(?:for|every|each|yearly|annually|quarterly)\b|(?<=(?:^|\n|\|\s*)(?:renewals?|extensions?)\s*[:|]\s*)(?:automatic\w*|auto\b)|\bsuccessive\s+(?:[\w()-]+\s+){0,4}?(?:terms?|periods?)\b/gi, "renews"],
   [/\bmonth[- ]?to[- ]?month\b|\b(?:continues?|goes|runs|carr(?:y|ies) on|renews|is)\s+(?:on\s+)?month by month\b|\bmonthly\s+(?:basis\s+)?(?:thereafter|after(?:wards)?)\b|\b(?:continues?|rolls?(?:\s+over)?|goes|moves?)\s+(?:on\s+)?(?:to\s+)?(?:a\s+)?(?:rolling\s+)?month(?:ly|-to-month)\s*(?:basis)?\b|\brolling\s+monthly\b/gi, "monthly"],
   [/\b(?:ends?|expires?|terminates?|concludes?)\s+(?:automatically\s+)?(?:at|on|upon)\s+(?:the\s+)?(?:end|expiration|completion|conclusion|delivery)\b|\bends?\s+on\s+(?:its\s+)?(?:end|last)\s+(?:date|day)\b|\b(?:and|it|which|sow|agreement|engagement|contract)\s+(?:then|will then)\s+ends?\b|\bthen\s+(?:it\s+)?ends\b|\b(?:it|sow|agreement|engagement|contract|term)\s+(?:will\s+)?ends?\s+(?:on|at|after)\s+(?:that|this)\s+(?:date|day|time|point)\b/gi, "ends"],
   [/\b(?:continues?|remains?|stays?)\s+(?:in\s+(?:full\s+)?(?:force|effect)\s+)?(?:and\s+(?:effect|ongoing)\s+)?until\s+(?:it\s+is\s+)?(?:terminated|ended|cancell?ed|either|one of|you|we)\b|\bfor as long as it\b|\bongoing\s+(?:basis|until|(?:agreement|engagement|contract|retainer|term)\b)|\bopen[- ]ended\b|\bno\s+(?:fixed\s+term|minimum(?:\s+(?:term|commitment))?|long[- ]term (?:contract|commitment))\b|(?<=(?:^|\n)\s*(?:contract |engagement |agreement )?(?:term|length|duration|end date)\s*[:|]\s*)(?:ongoing|open|rolling|until (?:further notice|cancell?ed|terminated|ended|stopped))\b/gi, "monthly"],
@@ -485,7 +492,8 @@ const NO_CONDITION: RegExp[] = [
   /\bmonth[- ](?:to|by|on|for)[- ]month\b/gi,
 ];
 /** Whether the way out has a condition that no rule here places on the calendar. Then "can they leave early" is asked, and for one case the notice too. */
-function conditioned(s: string): "later" | "case" | null {
+function conditioned(whole: string, notice: string): "later" | "case" | null {
+  const s = whole.split(/,?\s+(?:and|but|or)\s+(?=(?:if|when|after|once|in|during|should|where)\b)/i).find((x) => x.includes(notice)) ?? whole;
   const rest = NO_CONDITION.reduce((x, re) => x.replace(re, " "), s);
   return ONE_CASE.test(rest) ? "case" : PUT_OFF.test(rest) ? "later" : null;
 }
@@ -518,7 +526,7 @@ export function noticesIn(f: FileText): FoundNotice[] {
     // "If Dana comes back early, ten days' notice is enough": one case, beside the notice for all the rest.
     const back = /\b(?:if|when|should|in case)\b[^.;]{0,40}\b(?:comes? back|(?:is|are) back|returns?|back early)\b[^.;]{0,30}$/i.test(text.slice(0, Math.max(0, text.indexOf(f.text.slice(s.at, s.end)))));
     const labelled = /notice/i.test(name) && (!!b.cells || (s.at - b.at < 40 && b.end - s.end < 3) || /\b(?:either|both|each) (?:side|party|way|of us|sides|parties)\b/i.test(text));
-    // "Then month to month with 30 days' written notice by either party" is a way out too.
+    // "Then month-to-month on 30 days' notice from each side" is a way out too.
     const exits = EXIT.test(text) || PAUSE.test(text) || labelled || EXIT.test(name) || /\b(?:until|unless)\s+(?:either|one|you|the client|we)\b[^.;]{0,30}\b(?:gives?|provides?)\b|\bnotice\s+(?:by|from|on)\s+(?:either|both|each|any)\b|\bmonth[- ]to[- ]month\b[^.;]{0,40}\b(?:with|on|and)\b/i.test(text);
     // "Renews month to month unless cancelled with 30 days' notice": the notice of the months that follow.
     const rolls = /\bmonth[- ]?to[- ]?month\b/i.test(text);
@@ -529,19 +537,19 @@ export function noticesIn(f: FileText): FoundNotice[] {
     if (mine) continue;
     const days = daysOf(s);
     if (days > 365) continue;
-    // "After that either side can stop": after what the sentence before says.
+    // "After that each side may leave": after what the sentence before says.
     const that = /\b(?:after (?:that|which|this|those|these|it)|afterwards?|thereafter|then)\b/i.test(text.slice(0, Math.max(0, text.indexOf(f.text.slice(s.at, s.end)))));
     // "Out at the end of month 3 or 6": only on those days. When is asked.
     const then = /\b(?:at|by|on) the (?:end|close|last day) of (?:month \w+|quarter|week|year|(?:each|any|every|a) (?:quarter|year|term|period)|the (?:first|second|third|quarter|year|\w+ term|term))\b|\bon (?:each|any|every|the) anniversary\b/i.test(text);
     const said = /\b(?:after|following|once|beyond|past)\b/i.test(text) ? afterSaid(f, text) : null;
     const after = said ?? (that ? firmFirst(f.text.slice(Math.max(b.at, sen.at - 200), s.at)) : null);
     const is = renewal && !rolls && !(/\bterminat\w*\b/i.test(text) && ANYTIME.test(text)) ? ("renewal" as const) : ("out" as const);
-    const held = after || is === "renewal" ? null : conditioned(text) ?? (LOCK.test(f.text) ? "later" : null);
-    out.push({ ...spot(f, s.at, s.end, !s.odd && !back && held !== "case" && !(PAUSE.test(text) && !EXIT.test(text))), days, span: s, is, ...(ANYTIME.test(text) ? { anytime: true as const } : {}), ...(after ? { after } : that || then || (renewal && rolls) || held ? { later: true as const } : {}) });
+    const held = after || is === "renewal" ? null : conditioned(text, f.text.slice(s.at, s.end)) ?? (LOCK.test(f.text) ? "later" : null);
+    out.push({ ...spot(f, s.at, s.end, !s.odd && !AMONG.test(pre) && !back && held !== "case" && !(PAUSE.test(text) && !EXIT.test(text))), days, span: s, is, ...(ANYTIME.test(text) ? { anytime: true as const } : {}), ...(after ? { after } : that || then || (renewal && rolls) || held ? { later: true as const } : {}) });
   }
   return out;
 }
-/** "You can stop whenever you like": out at any time, with no notice asked for. */
+/** "You may leave whenever you want": out at any time, with no notice asked for. */
 const FOR_A_TIME = /\b(?:first|initial|during|within|before|until|if|unless|after|once|following|beyond|only|pilot|trial)\b/i;
 export function freeExit(f: FileText): Spot | null {
   let got: Spot | null = null;
@@ -577,7 +585,7 @@ export function hoursIn(f: FileText): Hours[] {
   }
   return out;
 }
-/** "You only pay for hours worked": nothing is promised. */
+/** "Only the hours worked are billed": nothing is promised. */
 export function noMinimum(f: FileText): Spot | null {
   const m = f.text.match(/\b(?:only (?:pay|billed|charged|invoiced?|bill)\b[^.\n]{0,30}\bhours? (?:actually )?(?:worked|used)|(?:hours|time) actually worked|no minimum(?! (?:term|length|period|contract|commitment|engagement|stay))(?: (?:hours?|number of hours))?|pay (?:only )?for (?:the )?hours (?:you use|worked))\b/i);
   if (!m || m.index === undefined || blockAt(f, m.index)?.order) return null;
