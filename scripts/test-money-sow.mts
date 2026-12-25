@@ -473,7 +473,7 @@ async function main() {
     const lie = (more: Record<string, unknown>, of = "retainer", g = f) => {
       const b = build({ f: g, own, today: TODAY, claims: checked(g, Reading.parse(said(of, more)), TODAY) });
       if (!b.ok) throw new Error("refused");
-      return { row: (k: string) => b.draft.rows.find((r) => r.k === k)?.value, asked: b.draft.asks.map((a) => a.k), ask: (k: string) => b.draft.asks.find((a) => a.k === k), name: b.draft.name };
+      return { row: (k: string) => b.draft.rows.find((r) => r.k === k)?.value, asked: b.draft.asks.map((a) => a.k), ask: (k: string) => b.draft.asks.find((a) => a.k === k), words: (k: string) => b.draft.rows.find((r) => r.k === k)?.words, name: b.draft.name };
     };
     const price = (amount: string, quote: string, per = "month") => ({ prices: [{ amount, per, from_month: null, to_month: null, quote }] });
     const nine = lie(price("$9,000", "The Client pays a monthly retainer of $9,000, invoiced on the first of each month"));
@@ -490,7 +490,7 @@ async function main() {
     const wrongDay = lie({ first_day: { date: "2026-11-01", quote: "This SOW starts on October 1, 2026" } });
     check("a day its own quote doesn't hold is a question", wrongDay.asked.includes("start") && wrongDay.row("start") === undefined, wrongDay);
     const net = lie({ notice: { number: 30, unit: "day", quote: "invoiced on the first of each month and payable net 30" } });
-    check("\"net 30\" is not a notice", net.asked.includes("notice") && net.row("notice") === undefined, net);
+    check("\"net 30\" is not a notice: the 30 days that are one stand with their own sentence, never with the bill's", net.row("notice") === "30 days" && !/net 30/.test(net.words("notice") ?? "net 30"), net);
     const who = lie({ client: { name: "Pinecrest Labs", quote: "Client | Pinecrest Labs" } });
     check("a client the file doesn't name is a question", who.name !== "Pinecrest Labs" && (who.name === null) === who.asked.includes("name"), who);
     const nothing = lie({ client: null, prices: [], first_day: null, last_day: null, length: null, after: null, notice: null, signed: null });
@@ -639,7 +639,7 @@ async function main() {
     await T.mutate((s) => void (Store.bookIn(s, "mem_renee").sowReads = { month, n: SOW_READS_MAX }));
     const r = await readSow(tok("mem_renee"), await fileOf("steps"), { agree: true });
     const d = (await mine("mem_renee"))!.drafts!.find((x) => r.ok && x.id === r.id);
-    check("a member's readings are used: Merlin reads it by itself, says so, and sends nothing", r.ok && r.note === W.USED_UP(SOW_READS_MAX, sowState(await t.loadState(), "mem_renee", Date.now()).resets) && /^30 SOWs read this month\. More from [A-Z][a-z]+ 1\.$/.test(r.note) && sent.length === n && d?.key?.[0] === "r" && d.name === "Larkfield Energy", r);
+    check("a member's readings are used: Merlin reads it by itself, says so, and sends nothing", r.ok && r.note === W.USED_UP(SOW_READS_MAX, sowState(await t.loadState(), "mem_renee", Date.now()).resets) && /^30 SOWs read this month, more from [A-Z][a-z]+ 1\.$/.test(r.note) && sent.length === n && d?.key?.[0] === "r" && d.name === "Larkfield Energy", r);
     check("  and the count never passes the most", (await mine("mem_renee"))!.sowReads!.n === SOW_READS_MAX && sowState(await t.loadState(), "mem_renee", Date.now()).left === 0);
     await T.mutate((s) => void (Store.bookIn(s, "mem_renee").sowReads = { month: "2026-01", n: SOW_READS_MAX }));
     check("  a new month starts them again", sowState(await t.loadState(), "mem_renee", Date.now()).left === SOW_READS_MAX);

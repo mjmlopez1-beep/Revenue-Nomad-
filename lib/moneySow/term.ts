@@ -684,7 +684,7 @@ export function freeExit(f: FileText): Spot | null {
     if (!b || b.order || aside(f, m.index)) continue;
     const sen = sentenceAt(f, m.index);
     const said = f.text.slice(sen.at, sen.end);
-    const elsewhere = [...f.text.matchAll(NOTICE_SAID)].some((x) => x.index < sen.at || x.index >= sen.end);
+    const elsewhere = [...f.text.matchAll(NOTICE_SAID)].some((x) => (x.index < sen.at || x.index >= sen.end) && !NO_NOTICE.test(f.text.slice(sentenceAt(f, x.index).at, sentenceAt(f, x.index).end)) && !/^\W*(?:the )?(?:contractor|consultant|advis[eo]r|provider|I)\s+(?:may|can|must|will|shall)\b/i.test(f.text.slice(sentenceAt(f, x.index).at, x.index)));
     const plain = !FOR_A_TIME.test(said) && (NO_NOTICE.test(said) || (!elsewhere && !/\b(?:reasons?|cause)\b/i.test(said)));
     if (!got) got = spot(f, m.index, m.index + m[0].length, plain);
     else if (!plain) got.strong = false;
