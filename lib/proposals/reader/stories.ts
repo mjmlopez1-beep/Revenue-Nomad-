@@ -14,6 +14,8 @@ export interface Story {
   /** What that client said, with who said it. */
   quote?: string;
   said?: string;
+  /** Whose work it was, when the title names them. */
+  client?: string;
 }
 const QUOTE = /^[“"]([^”"]{12,600})[”"]?\.?\s*(?:[-–—~|]\s*)?(.{0,140})$/;
 const isQuote = (t: string) => /^[“"]/.test(t) && words(t).length >= 4;

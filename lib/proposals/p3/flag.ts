@@ -16,3 +16,11 @@ const adminEmail = (email: string | null | undefined) => {
 };
 /** Is the rebuilt Proposals on for this member (by their email: an admin, under optin). */
 export const p3For = (email: string | null | undefined, mode: P3Mode = p3Mode()): boolean => mode === "on" || (mode === "optin" && adminEmail(email));
+
+/**
+ * Templates that hold the member's own words (RN_P3_TEMPLATES=1, on top of the rebuilt Proposals): upload a proposal that
+ * won, check what Merlin read, and start the next one from it; or start from one of Merlin's six kinds. Unset: the
+ * library, the list, the blank page and every answer are as they were.
+ */
+export const p3TemplatesOn = (): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env.RN_P3_TEMPLATES ?? "" : "").trim());
+export const p3TemplatesFor = (email: string | null | undefined): boolean => p3TemplatesOn() && p3For(email);

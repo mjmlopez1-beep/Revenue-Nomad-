@@ -6,6 +6,7 @@
  * what must be settled before the page can be shared. Pure.
  */
 import { numbersIn, moneyProblems, totals, type Money } from "./money";
+import { blankWords } from "./tpl";
 import type { P3, P3Block, P3Flag } from "./types";
 
 export const TO_CONFIRM = "[to confirm]";
@@ -104,6 +105,8 @@ export function readyCheck(p3: P3, signer: { name: string; email: string } | nul
       if (!/[A-Za-z0-9]/.test(b.body) && b.kind !== "cover") out.push({ id: `empty-${b.id}`, label: `${b.title}: write it`, at: b.id });
       else if (b.kind === "cover" && !/[A-Za-z0-9]/.test(b.heading)) out.push({ id: `empty-${b.id}`, label: "Cover: write the headline", at: b.id });
       else if (UNSETTLED.test(words)) out.push({ id: `confirm-${b.id}`, label: `${b.title}: a figure to confirm`, at: b.id });
+      // A page from a template waits until each of its blanks is answered.
+      else if (p3.tpl && blankWords(words)) out.push({ id: `blank-${b.id}`, label: `${b.heading || b.title}: ${blankWords(words)}`, at: b.id });
     }
   } else out.push({ id: "build", label: "Build the page", at: "build" });
   if (!p3.proof.length && !p3.proofOff) out.push({ id: "proof", label: "No case study yet. Add one", soft: true, at: "proof" });
