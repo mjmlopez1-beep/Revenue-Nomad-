@@ -34,9 +34,9 @@ export const signsOf = (r: Pick<ChartRow, "kind" | "cells">, i: number): number 
 export const staysOf = (r: Pick<ChartRow, "kind" | "cells">, i: number): number => r.cells[i].forecast - signsOf(r, i);
 /** What waits for a signature that month is on top of what they pay already: "$850 more if they sign". */
 const onTop = (r: Pick<ChartRow, "kind" | "cells" | "more">, i: number): boolean => !!r.more || (r.kind === "client" && !!signsOf(r, i) && !!(r.cells[i].committed || staysOf(r, i)));
-const ifSigned = (r: Pick<ChartRow, "kind" | "cells" | "more">): string => (r.cells.some((_, i) => signsOf(r, i) && onTop(r, i)) ? "more if they sign" : "if they sign");
-/** Nothing of it is there without a signature. */
-export const waits = (r: Pick<ChartRow, "kind" | "cells">): boolean => r.cells.some((_, i) => signsOf(r, i)) && !r.cells.some((c, i) => c.committed || staysOf(r, i));
+const plus = (r: Pick<ChartRow, "kind" | "cells" | "more">): boolean => r.cells.some((_, i) => signsOf(r, i) && onTop(r, i));
+/** The most a client's next agreement would bring a month on top of what they pay now. Zero: there is none. */
+export const topOf = (r: Pick<ChartRow, "kind" | "cells">): number => Math.max(0, ...r.cells.map((_, i) => (onTop(r, i) ? signsOf(r, i) : 0)));
 
 export interface Txt {
   x: number;
@@ -148,35 +148,39 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     stack("r", months.map((m) => m.renewals), named ? [["Renewals"]] : [["Your clients", "If they stay"], ["If they stay"]]);
     const one = out.length === 1 ? out[0] : null;
     const a = one ? Math.max(...one.cells.map((_, i) => signsOf(one, i))) : 0;
+    const more = one && plus(one) ? " more" : "";
     stack(
       "p",
       months.map((m) => m.pipeline),
-      named ? [["Pipeline"]] : one ? [[one.face.name, `${usd(a)} ${ifSigned(one)}`], [`${one.face.name} ${usd(a)}`], [one.face.short]] : [[`${out.length} proposals`, "If they sign"], [`${out.length} proposals`]],
+      named ? [["Pipeline"]] : one ? [[one.face.name, `${usd(a)}${more} if they sign`], [`${one.face.name} ${usd(a)}${more}`], [one.face.short]] : [[`${out.length} proposals`, "If they sign"], [`${out.length} proposals`]],
       "p",
-      named ? "" : one ? `${one.face.name}, ${usd(a)} ${ifSigned(one)}` : `${out.length} proposals, if they sign`,
+      named ? "" : one ? `${one.face.name}, ${usd(a)}${more} if they sign` : `${out.length} proposals, if they sign`,
     );
   } else {
     const lastSure = (r: ChartRow) => r.cells.reduce((n, c, i) => (c.committed ? i : n), -1);
     const size = (r: ChartRow) => Math.max(...r.cells.map((c) => c.committed + c.forecast));
-    const first = (r: ChartRow) => r.cells.findIndex((c) => c.forecast);
-    const clients = paid.filter((r) => !waits(r)).sort((a, b) => lastSure(b) - lastSure(a) || size(b) - size(a));
-    const signs = paid.filter(waits).sort((a, b) => first(a) - first(b) || size(b) - size(a));
-    for (const r of [...clients, ...signs]) {
-      const { name, short } = r.face;
-      const say = (cond: string) => (level: number) => [
-        [name, `${usd(level)} ${cond}`],
-        [name, usd(level)],
-        [`${name} ${usd(level)} ${cond}`],
-        [`${name} ${usd(level)}`],
-        ...(cond === "committed" ? [["Committed", usd(level)], ["Committed"]] : []),
-        [short, usd(level)],
-        [short],
-      ];
-      const [stays, asks] = [r.cells.map((_, i) => staysOf(r, i)), r.cells.map((_, i) => signsOf(r, i))];
-      const line = `${name}, ${usd(Math.max(...r.cells.map((c, i) => c.committed + stays[i])))} ${stays.some(Boolean) ? "if they stay" : "committed"}`;
-      stack("c", r.cells.map((c) => c.committed), say("committed"), r.id, line);
-      stack("r", stays, say("if they stay"), r.id, line);
-      stack("p", asks, say(ifSigned(r)), `${r.id} signs`, `${name}, ${usd(Math.max(...asks))} ${ifSigned(r)}`);
+    const clients = paid.filter((r) => r.cells.some((c, i) => c.committed || staysOf(r, i))).sort((a, b) => lastSure(b) - lastSure(a) || size(b) - size(a));
+    const say = ({ name, short }: ChartRow["face"], cond: string, more = "") => (level: number) => [
+      [name, `${usd(level)}${more} ${cond}`],
+      [name, usd(level) + more],
+      [`${name} ${usd(level)}${more} ${cond}`],
+      [`${name} ${usd(level)}${more}`],
+      ...(cond === "committed" ? [["Committed", usd(level)], ["Committed"]] : []),
+      [short, usd(level) + more],
+      [short],
+    ];
+    for (const r of clients) {
+      const stays = r.cells.map((_, i) => staysOf(r, i));
+      const line = `${r.face.name}, ${usd(Math.max(...r.cells.map((c, i) => c.committed + stays[i])))} ${stays.some(Boolean) ? "if they stay" : "committed"}`;
+      stack("c", r.cells.map((c) => c.committed), say(r.face, "committed"), r.id, line);
+      stack("r", stays, say(r.face, "if they stay"), r.id, line);
+    }
+    // What waits for a signature stands on everything that is there already, a client's own next agreement too.
+    const first = (r: ChartRow) => r.cells.findIndex((_, i) => signsOf(r, i));
+    for (const r of paid.filter((r) => first(r) >= 0).sort((a, b) => first(a) - first(b) || size(b) - size(a))) {
+      const asks = r.cells.map((_, i) => signsOf(r, i));
+      const more = plus(r) ? " more" : "";
+      stack("p", asks, say(r.face, "if they sign", more), `${r.id} signs`, `${r.face.name}, ${usd(Math.max(...asks))}${more} if they sign`);
     }
   }
 
@@ -430,6 +434,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
 export interface StripPiece extends Rect {
   tone: Tone;
   t: string;
+  size: number;
   /** Rounded at the top left, the top right, the foot's right and the foot's left: the bar's own corners, and small ones inside it. */
   r: [number, number, number, number];
 }
@@ -470,10 +475,13 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells" | "more">, months: 
       const y0 = lo && lo + 1;
       const y1 = hi < o.h ? hi - 1 : hi;
       const a = usd(v[i]);
-      const plus = tone === "p" && onTop(row, i) ? `${a} more` : a;
-      const say = lo || hi < o.h ? [plus, a] : { c: [`${a} a month`, a], r: [`${a} a month if they stay`, `${a} if they stay`, "If they stay", a], p: [`${plus} a month if they sign`, `${plus} if they sign`, plus, a], o: [`${a} once`, a] }[tone];
+      // On top of another part of the month: that much more.
+      const n = tone !== "o" && (lo || (tone === "p" && onTop(row, i))) ? `${a} more` : a;
+      const say = { c: [`${n} a month`, n], r: [`${n} a month if they stay`, `${n} if they stay`, ...(lo ? [] : ["If they stay"]), n], p: [`${n} a month if they sign`, `${n} if they sign`, n], o: [`${a} once`, a] }[tone];
+      // A thin part keeps its words in small letters, while there is room for them.
+      const s = y1 - y0 >= size + 8 ? size : y1 - y0 >= 16 ? 12 : 0;
       const [l, r] = [paid(i - 1) ? 2 : 6, paid(j + 1) ? 2 : 6];
-      if (y1 > y0) pieces.push({ tone, x0, x1, y0, y1, t: (y1 - y0 >= size + 8 && say.find((s) => wide(s, size, 700) + 16 <= x1 - x0)) || "", r: [hi < o.h ? 1 : l, hi < o.h ? 1 : r, lo ? 1 : r, lo ? 1 : l] });
+      if (y1 > y0) pieces.push({ tone, x0, x1, y0, y1, size: s, t: (s && say.find((t) => wide(t, s, 700) + 16 <= x1 - x0)) || "", r: [hi < o.h ? 1 : l, hi < o.h ? 1 : r, lo ? 1 : r, lo ? 1 : l] });
       i = j + 1;
     }
   }

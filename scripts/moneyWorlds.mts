@@ -149,7 +149,9 @@ export const WORLDS: Record<string, () => MoneySource> = {
     }),
   /** Five deals won in one good week: one card. */
   wins: () => base({ clients: [coppervale(), ...["Larkfield Energy", "Kestrel Bio", "Dunmere Freight", "Harborline Data", "Alderbrook Labs"].map((n, k) => fresh(deal(n, { cents: usd(4000 + k * 1000), start: "2027-02", months: 6 })))] }),
-  /** Two said yes and have not signed: a deal, and new terms that are on file already. */
+  /** New terms on file with a client who pays today, not signed: what they add is on top until then. */
+  waits: () => base({ clients: [client("Coppervale Health", now, { ...now, cents: usd(9350), start: "2027-04-01", until: "2027-09-30", signed: undefined, unsigned: true, replaces: "t1" }), norwood()] }),
+  /** Two said yes and have not signed: a deal, and a client who pays nothing yet. */
   yes: () => base({ clients: [coppervale(), client("Kestrel Bio", { cents: usd(9000), start: "2027-03-01", until: "2027-08-31", then: "monthly", notice: 30, unsigned: true })], deals: [{ ...larkfield(), saidYes: "2027-01-02" }] }),
   /** A client who pays today said yes to new terms: what they pay stays until they sign, and only the difference is on top. */
   offer: () => base({ clients: [coppervale(), norwood()].map((c, k) => (k ? c : { ...c, id: "c-copper" })), deals: [{ ...deal("Coppervale Health", { cents: usd(9350), start: "2027-04", months: 6 }), saidYes: "2027-01-02", client: "c-copper", replaces: "c-copper" }] }),

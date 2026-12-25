@@ -11,7 +11,7 @@ import { plusDays, plusMonths } from "@/lib/money";
 import type { ClientView, MoneyOp } from "@/lib/moneyTypes";
 import { ASK, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
-import { Legend, ONCE, Strip, beside } from "./Months";
+import { ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dollars, monthWords, nextMonths } from "./parts";
 import { refusal, saying, whatIf } from "./store";
@@ -323,8 +323,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
   if (!x) return <Back to={backTo} onClick={back} />;
   const year = row ? (
     <Card className="chart">
-      <Strip row={row} months={page.months} marks={row.marks} h={46} line={row.words} axis />
-      {beside(row) && <Legend items={[ONCE]} />}
+      <Strip row={row} months={page.months} marks={row.marks} h={46} line={row.words} axis legend={beside(row) ? [ONCE] : []} />
     </Card>
   ) : null;
   const facts = (

@@ -209,10 +209,10 @@ const untidy = (phone: boolean): string[] => {
 /* ---------- the same member in this process ---------- */
 
 let taps = 0;
-/** Every tap made on the screen is made here too, by the code the server runs: the page it comes to is what the screen must say. */
 /** Every card there is: those on Money, and those behind "See them". */
 const cardsNow = (x: MoneyPage) => [...x.moves, ...(x.more?.moves ?? [])];
 
+/** Every tap made on the screen is made here too, by the code the server runs: the page it comes to is what the screen must say. */
 class Twin {
   constructor(public s: MoneySource) {}
   get page(): MoneyPage {
@@ -930,6 +930,26 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
     ],
     [
       JAN4,
+      "waits",
+      async (t) => {
+        const name = "Coppervale Health";
+        const id = t.twin.who(name).id;
+        await t.open();
+        await t.home("new terms agreed with a client, and not signed");
+        await t.client(name);
+        t.check("their page says what waits", (await t.words(".mo-pair")).includes("Not signed yet $9,350 from April 1"), await t.words(".mo-pair"));
+        t.check("...and what it adds", (await t.words(".mo-legend li")).join() === "$850 more if they sign", await t.words(".mo-legend li"));
+        await t.tidy("one client, new terms not signed");
+        await t.tap("They signed");
+        t.twin.tap({ op: "signed", client: id });
+        t.check("signed: their year is the new terms'", await t.title(t.twin.who(name).title), await t.one(".mo h1:not(.w-sr)"));
+        t.check("...and nothing waits", await t.gone(".mo-legend"));
+        await t.back();
+        await t.home("Money on the new terms");
+      },
+    ],
+    [
+      JAN4,
       "offer",
       async (t) => {
         const deal = t.twin.s.deals[0].id;
@@ -1340,7 +1360,7 @@ async function sweep(t: Walk) {
 }
 
 /** Members whose walk holds Money against the engine itself, and looks at each of their screens. */
-const WALKED = new Set(["again", "missing", "wins", "yes", "lastDay"]);
+const WALKED = new Set(["again", "missing", "wins", "yes", "waits", "lastDay"]);
 
 /** Every short class name the walks have seen on Money's own elements ("n", "two", "hot"). A logo and the company box are the app's own pieces, with their own sheets. */
 const worn = new Set<string>();

@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { MonthView } from "@/lib/moneyTypes";
-import { TIGHT, skyOf, staysOf, stripOf, usd, usdShort, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
+import { TIGHT, skyOf, staysOf, stripOf, topOf, usd, usdShort, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
 
 const useIsoLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -381,7 +381,7 @@ export function Amounts({ values, all }: { values: number[]; all: number[] }) {
 /* ---------- one client's year ---------- */
 
 /** One bar, with the days that matter under it. `line`: what a screen reader hears in its place. */
-export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { row: Pick<ChartRow, "kind" | "cells" | "more">; months: ChartMonth[]; marks?: { day: string; text: string }[]; h?: number; size?: 12 | 14; line: string; axis?: boolean }) {
+export function Strip({ row, months, marks, h = 32, size = 14, line, axis, legend }: { row: Pick<ChartRow, "kind" | "cells" | "more">; months: ChartMonth[]; marks?: { day: string; text: string }[]; h?: number; size?: 12 | 14; line: string; axis?: boolean; /** Under the bar, on the client's own page: what its colors say, and an amount that had no room in it. */ legend?: { tone: Tone; t: string }[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const w = useWidth(ref);
   const measure = useMeasure();
@@ -390,35 +390,40 @@ export function Strip({ row, months, marks, h = 32, size = 14, line, axis }: { r
   const d = useMemo(() => (w ? stripOf(row, months, { w, h, size, measure, marks }) : null), [row, months, w, h, size, measure, marks, font]);
   const under = marks?.length ? 20 : 0;
   const notch = Math.max(4, (h - size) / 2 - 5);
+  const more = legend && d && !d.pieces.some((p) => p.tone === "p" && p.t) ? topOf(row) : 0;
+  const words = [...(more ? [{ tone: "p" as const, t: `${usd(more)} more if they sign` }] : []), ...(legend ?? [])];
   return (
-    <div className="mo-chart mo-strip" ref={ref} role="img" aria-label={line}>
-      <svg width={w} height={h + under} style={{ height: h + under }} aria-hidden="true">
-        {d && (
-          <>
-            <rect className="mo-f-none" x={0} y={0} width={w} height={h} rx={6} />
-            {d.pieces.map((p, i) => (
-              <g key={i}>
-                <Shape tone={p.tone} x0={p.x0} x1={p.x1} top={h - p.y1} bottom={h - p.y0} r={p.r} />
-                {p.t && (
-                  <text className={`mo-t${size} mo-w700 mo-i-${p.tone}`} x={p.x0 + 9} y={h - (p.y0 + p.y1) / 2 + size * 0.36}>
-                    {p.t}
+    <>
+      <div className="mo-chart mo-strip" ref={ref} role="img" aria-label={line}>
+        <svg width={w} height={h + under} style={{ height: h + under }} aria-hidden="true">
+          {d && (
+            <>
+              <rect className="mo-f-none" x={0} y={0} width={w} height={h} rx={6} />
+              {d.pieces.map((p, i) => (
+                <g key={i}>
+                  <Shape tone={p.tone} x0={p.x0} x1={p.x1} top={h - p.y1} bottom={h - p.y0} r={p.r} />
+                  {p.t && (
+                    <text className={`mo-t${p.size} mo-w700 mo-i-${p.tone}`} x={p.x0 + 9} y={h - (p.y0 + p.y1) / 2 + p.size * 0.36}>
+                      {p.t}
+                    </text>
+                  )}
+                </g>
+              ))}
+              {d.marks.map((m) => (
+                <g key={m.text}>
+                  <rect className="mo-f-ink" x={m.x - 1} y={h - notch} width={2} height={notch + 9} />
+                  <text className="mo-t12 mo-w700 mo-i-ink" x={m.side === "after" ? m.x + 6 : m.x - 6} y={h + 15} textAnchor={m.side === "after" ? "start" : "end"}>
+                    {m.text}
                   </text>
-                )}
-              </g>
-            ))}
-            {d.marks.map((m) => (
-              <g key={m.text}>
-                <rect className="mo-f-ink" x={m.x - 1} y={h - notch} width={2} height={notch + 9} />
-                <text className="mo-t12 mo-w700 mo-i-ink" x={m.side === "after" ? m.x + 6 : m.x - 6} y={h + 15} textAnchor={m.side === "after" ? "start" : "end"}>
-                  {m.text}
-                </text>
-              </g>
-            ))}
-          </>
-        )}
-      </svg>
-      {axis && <Axis months={months} cw={w / months.length} />}
-    </div>
+                </g>
+              ))}
+            </>
+          )}
+        </svg>
+        {axis && <Axis months={months} cw={w / months.length} />}
+      </div>
+      {words.length > 0 && <Legend items={words} />}
+    </>
   );
 }
 

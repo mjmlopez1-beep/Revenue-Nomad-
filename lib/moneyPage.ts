@@ -223,6 +223,13 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
     }
   }
   if (!l.over) for (const x of l.projects) if (x.until) add(F.projectEnds, dayLong(x.until, today));
+  // Beside what they pay now: the agreement that "They signed" is about.
+  if (!l.unsigned)
+    for (const w of l.waits) {
+      const p = termPay(w, today);
+      const pays = p.per === everyWord(1) ? p.amount : p.pays;
+      add(F.waits, w.start && w.start > today ? CLIENT.sub.starts(pays, w.start, today) : pays);
+    }
   for (const x of l.live) if (x.share) add(FORM.share, x.share);
 
   const mine = moves.find((m) => m.client === c.id && !["still", "back", "won", "unsigned", "real"].includes(m.kind));
