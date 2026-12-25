@@ -14656,7 +14656,7 @@ export async function perform(
               return { message: `Logged that you asked ${to.name ? firstName(to.name) : "them"}${entry.stage === "sent" && entry.due ? `, and Merlin reminds you on ${shortDay(entry.due)}` : ""}.` };
             }
             openEntry(pl, { id: plId(), companyId: co.id, channel, to, source: "move", via: "note", nowMs });
-            return { message: "Merlin will remind you to follow up in 3 business days." };
+            return { message: "Added to your pipeline, with a reminder to follow up in 3 business days." };
           }
           // Undo of a send just made: the entry it opened goes too, while nothing else happened to it.
           if (op === "undo") {

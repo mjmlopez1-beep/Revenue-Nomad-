@@ -641,7 +641,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
           e.markUndo = { at: new Date(nowMs).toISOString(), prev: created ? null : prev };
           return created || stageWas !== e.stage ? "Moved to Sent." : e.stage === "sent" ? "Logged at Sent." : `This deal stays at ${P.STAGE_WORDS[e.stage]}.`;
         }
-        return created ? `Merlin will remind you to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
+        return created ? `Added to your pipeline, with a reminder to follow up in ${a.week === true ? "a week" : "3 business days"}.` : "Logged in your pipeline.";
       }
       case "pipeline.add": {
         // From a list (the workbench): each company the member can see waits at Target. A locked one is skipped and said.
