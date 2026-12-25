@@ -124,7 +124,7 @@ import { emptyConnector, type ConnectorState } from "./mcp/types";
 import { alertMatches } from "./mcp/alerts";
 import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
-import { nameKey, sameName } from "./personName";
+import { nameKey, nameKeys, plainNameKey, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
@@ -870,8 +870,9 @@ export interface State extends MessagingState {
   leaders?: Record<string, LeadersRecord>;
   /**
    * People who asked to be removed (Remove my name) at a company, by internal company id: one-way
-   * keys of their name (leaderKey), never the name. A leader read from the website under one of
-   * them is never kept or shown there again.
+   * keys of their name, never the name. Kept since Dec 25, 2026 as the plain name (lib/personName.ts
+   * removalKeys: no title, degree or "Jr."), before that as it was typed. A leader read from the website
+   * under one of them is never kept or shown there again (askedOff).
    */
   leadersRemoved?: Record<string, string[]>;
   /**
@@ -2050,6 +2051,9 @@ async function loadServed(): Promise<State> {
       // The dry run copies the whole state to count: not while members wait for their first page after a start.
       else if (!inWorker()) (setTimeout(() => void loadState().then(fold).catch(() => undefined), 90_000) as { unref?: () => void }).unref?.();
     }
+    // Someone who asked to be taken off and is back on file under another form of their name (namesOffAgain). A count only, never a name.
+    const offAgain = seedNow && !inWorker() && Object.keys(s.leadersRemoved ?? {}).length ? namesOffAgain(s, seedNow, new Date().toISOString()) : null;
+    if (offAgain !== null) console.log(`Names taken off again at start: ${offAgain}`);
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
     // Something to remove: it goes through a save of its own right after this load, a backup first.
     let cleanupDue = false;
@@ -2062,7 +2066,8 @@ async function loadServed(): Promise<State> {
       } else cleanupDue = true;
     }
     // The read models' version (lib/views/version.ts): kept from the file it was counted in, never from a backup.
-    if (!inWorker()) checkLoaded(s, { fromFile: stateFrom?.origin === "file", writtenMs: await fs.stat(STATE_PATH).then((x) => x.mtimeMs, () => null) });
+    // Names that came off just now are in answers made before: a new line, so none of those is served.
+    if (!inWorker()) checkLoaded(s, { fromFile: stateFrom?.origin === "file" && !offAgain, writtenMs: await fs.stat(STATE_PATH).then((x) => x.mtimeMs, () => null) });
     else workerCarry(s, seedNow);
     const from = inWorker() ? "file" : await originOf(DATA_DIR, stateFrom?.origin ?? "file");
     serve(s);
@@ -15483,7 +15488,7 @@ export const tableInternals = {
   // How a Crystal Ball company opens for the member today (its email's buttons say the same).
   crystalOf, freeMoveOf,
   // Own sites (lib/ownsites): Undo takes every found email back, with refunds; members whose own choice keeps them out of view are never read.
-  refundOwnEmails, privateMemberKeys,
+  refundOwnEmails, privateMemberKeys, keepsOut: (priv: Set<string>, name: string) => keepsOut(priv, name),
   // Peers (lib/peers.ts): a passed lead's company opens for the peer free; the passer's credits go within the daily earning cap.
   giftCompany, grant, knownCompanies, seenCompanies, releaseHeld,
   // Open data on paid plans: what the member's plan opens (accessOf), the trial's opens.
@@ -15802,8 +15807,8 @@ export async function nameOffByToken(token: unknown, how: "notme" | "remove", me
 /**
  * The public Remove my name page: a name and a company. Every name from public profiles on a seat
  * at that company (matched by its name or website, as Add matches companies) that is the same
- * person (sameName) and nobody has verified or claimed comes off at once, with refunds. Returns how
- * many came off. The page answers the same whatever this returns, so it can't be used to look up names.
+ * person (removalCovers: with or without a title, a degree or "Jr." on either side) and nobody has
+ * verified or claimed comes off at once, with refunds. Returns how many came off. The page answers the same whatever this returns, so it can't be used to look up names.
  */
 export async function nameOffByName(nameRaw: unknown, companyRaw: unknown): Promise<number> {
   const name = tidy(nameRaw, 80);
@@ -15831,12 +15836,12 @@ function nameOffIn(s: State, seed: Seed, name: string, company: string, now: str
   for (const e of seed.engagements) {
     if (!at.has(e.companyId) || nameVerified(s, e.id)) continue;
     const onFile = seedPublicName(seed, s, e.id);
-    if (!onFile || !sameName(onFile, name)) continue;
+    if (!onFile || !removalCovers(name, onFile)) continue;
     takeNameOff(s, e.id, "public", now);
     n++;
   }
   for (const cid of at) n += leaderNameOff(s, g, cid, name, now);
-  n += suggestedOff(s, at, name, now);
+  n += suggestedOff(s, (cid, x) => at.has(cid) && removalCovers(name, x), now).length;
   return n;
 }
 
@@ -15876,7 +15881,7 @@ function forgetEmailOk(s: State, seed: Seed, name: string, company: string, emai
   for (const w of sites) if (domain === w || domain.endsWith(`.${w}`)) return true;
   // Their own address on file: from their own website (a prospect's firm, or a seat holder's own site).
   for (const [k, p] of Object.entries(seed.ownSiteProspects ?? {})) {
-    if (!p?.name || !sameName(p.name, name)) continue;
+    if (!p?.name || !removalCovers(name, p.name)) continue;
     if (!((key && p.firm && keyOfCompany(p.firm) === key) || (site && siteKey(p.site) === site))) continue;
     if (s.ownEmails?.[k]?.email?.toLowerCase() === inbox) return true;
   }
@@ -15884,7 +15889,7 @@ function forgetEmailOk(s: State, seed: Seed, name: string, company: string, emai
     if (!ids.has(p.companyId)) continue;
     const who = live(p, s, "name") ?? p.seedFields.name;
     const mail = live(p, s, "email") ?? p.seedFields.email;
-    if (who && mail && sameName(String(who), name) && String(mail).toLowerCase() === inbox) return true;
+    if (who && mail && removalCovers(name, String(who)) && String(mail).toLowerCase() === inbox) return true;
   }
   return false;
 }
@@ -15910,8 +15915,8 @@ export async function forgetAsk(nameRaw: unknown, companyRaw: unknown, emailRaw:
       f.links[forgetHash(token)] = { name, company, at: now };
       return { confirm: { to: email, token } };
     }
-    // The same name and company already waiting: one request.
-    const same = f.queue.find((x) => x.status === "pending" && sameName(x.name, name) && keyOfCompany(x.company) === keyOfCompany(company));
+    // The same name and company already waiting: one request. Two people with one degree are two ("Marcus Bell MBA", "Marcus Green MBA").
+    const same = f.queue.find((x) => x.status === "pending" && sameName(x.name, name) && plainNameKey(x.name) === plainNameKey(name) && keyOfCompany(x.company) === keyOfCompany(company));
     if (!same) {
       f.queue.push({ id: `fq_${randomBytes(6).toString("base64url")}`, name, company, ...(mailOk ? { email } : {}), at: now, status: "pending" });
       if (f.queue.length > FORGET_MAX) f.queue.splice(0, f.queue.length - FORGET_MAX);
@@ -15948,8 +15953,7 @@ export async function clayPersonPlace(personPub: string, name: string): Promise<
     const f = p.seedFields;
     const location = live(p, s, "location") ?? f.location ?? f.person_location ?? null;
     const ca = f.california;
-    const key = name ? leaderKey(p.companyId, name) : "";
-    return { location, california: ca === "true" ? true : ca === "false" ? false : null, optedOut: !!key && !!s.leadersRemoved?.[p.companyId]?.includes(key) };
+    return { location, california: ca === "true" ? true : ca === "false" ? false : null, optedOut: !!name && askedOff(s, p.companyId, name) };
   }
   return null;
 }
@@ -15957,22 +15961,23 @@ export async function clayPersonPlace(personPub: string, name: string): Promise<
 export async function clayOptedOutAt(companyPub: string, name: string): Promise<boolean> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const cid = companyIndex(viewGraph(seed, s)).get(companyPub);
-  const key = cid && name ? leaderKey(cid, name) : "";
-  return !!key && !!s.leadersRemoved?.[cid!]?.includes(key);
+  return !!cid && !!name && askedOff(s, cid, name);
 }
 
 /**
  * Remove my name for someone a member added from their own connections file or CSV (Suggested
  * additions, lib/paths/suggest.ts): the record goes with every fact on it, and whoever paid to see
  * it gets the credit back. Remove my name's mark (leaderNameOff) keeps them from being suggested again.
+ * `theirs` says whose name comes off at a company. Returns who came off, by company.
  */
-function suggestedOff(s: State, at: Set<string>, name: string, now: string): number {
-  let n = 0;
+function suggestedOff(s: State, theirs: (companyId: string, name: string) => boolean, now: string): { companyId: string; name: string }[] {
+  const off: { companyId: string; name: string }[] = [];
   const gone = new Set<string>();
   for (const p of s.contacts) {
-    if ((p as { via?: string }).via !== "suggest" || !p.companyId || !at.has(p.companyId)) continue;
+    if ((p as { via?: string }).via !== "suggest" || !p.companyId) continue;
     const v = s.values[fkey(p.id, "name")];
-    if (!v || !sameName(v.value, name)) continue;
+    if (!v || !theirs(p.companyId, v.value)) continue;
+    off.push({ companyId: p.companyId, name: v.value });
     for (const f of ["name", "title", "relationship"]) {
       const k = fkey(p.id, f);
       if (f !== "relationship") refundPaid(s, k, now, "name");
@@ -15980,54 +15985,95 @@ function suggestedOff(s: State, at: Set<string>, name: string, now: string): num
       delete s.verifications[k];
     }
     gone.add(p.id);
-    n++;
   }
   if (gone.size) s.contacts = s.contacts.filter((p) => !gone.has(p.id));
-  return n;
+  return off;
 }
 
 /**
  * Remove my name for a leader read from the company's website: their name and title come off the
- * company's record (State.leaders) and stay off on every later read (State.leadersRemoved holds a
- * one-way key, never the name), their record there goes, and whoever paid to see anything on it
+ * company's record (State.leaders) and stay off on every later read (State.leadersRemoved holds
+ * one-way keys, never the name), their record there goes, and whoever paid to see anything on it
  * gets the credit back. The mark is kept even when no one of that name is on file, so a later read
- * never keeps them. Returns 1 when someone of that name came off.
+ * never keeps them. The page may print the name with a title, a degree or "Jr." that they left out, or
+ * without one they typed: it comes off all the same (removalCovers). Returns 1 when someone of that name came off.
  */
 function leaderNameOff(s: State, g: Graph, companyId: string, name: string, now: string): number {
-  const key = leaderKey(companyId, name);
-  if (!key) return 0;
+  if (!removalKeys(name).length) return 0;
+  keepAskedOff(s, companyId, name);
+  const names = leaderNamesOff(s, companyId, (x) => removalCovers(name, x));
+  let off = names.length ? 1 : 0;
+  // Their record is made from the name as the page prints it: as they typed it, and as it stood there.
+  for (const pid of new Set([name, ...names].map((x) => leaderPersonId(companyId, x)))) if (leaderRecordOff(s, pid, now) || g.contacts.get(pid)?.site) off = 1;
+  return off;
+}
+/** Keep that whoever goes by this name asked to be taken off at this company: the plain name's one-way keys, 200 a company at most. */
+function keepAskedOff(s: State, companyId: string, name: string): void {
+  const due = removalKeys(name).map((k) => nameMark(companyId, k)).filter((k) => !s.leadersRemoved?.[companyId]?.includes(k));
+  if (!due.length) return;
   const marks = ((s.leadersRemoved ??= {})[companyId] ??= []);
-  if (!marks.includes(key)) marks.push(key);
+  marks.push(...due);
   if (marks.length > 200) marks.splice(0, marks.length - 200);
+}
+/** The name, title and page come off every leader at a company whose name `theirs` says yes to, wherever the state holds it. Returns the names that showed. */
+function leaderNamesOff(s: State, companyId: string, theirs: (name: string) => boolean): string[] {
+  const names: string[] = [];
   const rec = s.leaders?.[companyId];
-  let off = 0;
   if (rec) {
     for (const [fn, l] of Object.entries(rec.functions)) {
-      if (!l.name || !sameName(l.name, name)) continue;
+      if (!l.name || !theirs(l.name)) continue;
+      names.push(l.name);
       const { name: _n, title: _t, page: _p, ...rest } = l; // eslint-disable-line @typescript-eslint/no-unused-vars
       rec.functions[fn] = rest;
-      off = 1;
     }
-    if (rec.top && sameName(rec.top.name, name)) {
+    if (rec.top && theirs(rec.top.name)) {
+      names.push(rec.top.name);
       delete rec.top;
-      off = 1;
     }
     // What was moved aside (lib/leaders/real.ts setAside) keeps no name they asked to take off either.
-    for (const [fn, l] of Object.entries(rec.aside?.functions ?? {})) if (l.name && sameName(l.name, name)) delete rec.aside!.functions![fn];
-    if (rec.aside?.top && sameName(rec.aside.top.name, name)) delete rec.aside.top;
+    for (const [fn, l] of Object.entries(rec.aside?.functions ?? {})) if (l.name && theirs(l.name)) delete rec.aside!.functions![fn];
+    if (rec.aside?.top && theirs(rec.aside.top.name)) delete rec.aside.top;
+    if (rec.aside?.seen?.some((r) => theirs(r.n))) rec.aside.seen = rec.aside.seen.filter((r) => !theirs(r.n));
   }
-  // Their record on Merlin: what members added to it and paid for goes with it, the credit back.
-  const pid = leaderPersonId(companyId, name);
-  if (g.contacts.get(pid)?.site || Object.keys(s.unlocks).some((k) => k.startsWith(`${pid}.`)) || Object.keys(s.values).some((k) => k.startsWith(`${pid}.`))) {
-    for (const f of ["name", "title", "relationship", "email", "phone", "linkedin"]) {
-      const k = fkey(pid, f);
-      refundPaid(s, k, now, "name");
-      delete s.values[k];
-      delete s.verifications[k];
+  // Nor do the people the page listed before (people moves): "someone you worked with" is a name too.
+  if (s.peopleSeen?.some((r) => r.companyId === companyId && theirs(r.n))) s.peopleSeen = s.peopleSeen.filter((r) => r.companyId !== companyId || !theirs(r.n));
+  return names;
+}
+/** A website leader's record goes: what members added to it and paid for on it, the credit back. Whether there was anything. */
+function leaderRecordOff(s: State, pid: string, now: string): boolean {
+  if (!Object.keys(s.unlocks).some((k) => k.startsWith(`${pid}.`)) && !Object.keys(s.values).some((k) => k.startsWith(`${pid}.`))) return false;
+  for (const f of ["name", "title", "relationship", "email", "phone", "linkedin"]) {
+    const k = fkey(pid, f);
+    refundPaid(s, k, now, "name");
+    delete s.values[k];
+    delete s.verifications[k];
+  }
+  return true;
+}
+/**
+ * As the state loads: a name that is on file although its person asked to be taken off there. Until Dec 25, 2026 a removal
+ * held only for the name as it was typed, so "Marcus Bell" came back with the page's "Marcus Bell, MBA". It comes off
+ * again as Remove my name takes it off (the leaders, a seat's name from public profiles, a suggested person), credits
+ * back. Runs on every start and finds nothing twice. Returns how many people, each counted once a company.
+ */
+function namesOffAgain(s: State, seed: Seed, now: string): number {
+  const people = new Set<string>();
+  const off = (companyId: string, name: string) => people.add(`${companyId} ${plainNameKey(name) || nameKey(name)}`);
+  const theirs = (companyId: string, name: string) => askedOff(s, companyId, name);
+  for (const cid of Object.keys(s.leadersRemoved ?? {}))
+    for (const name of leaderNamesOff(s, cid, (x) => theirs(cid, x))) {
+      leaderRecordOff(s, leaderPersonId(cid, name), now);
+      off(cid, name);
     }
-    off = 1;
+  for (const e of seed.engagements) {
+    if (!s.leadersRemoved?.[e.companyId] || e.holderFrom !== PUBLIC_PROFILE || nameVerified(s, e.id)) continue;
+    const name = seedPublicName(seed, s, e.id);
+    if (!name || !theirs(e.companyId, name)) continue;
+    takeNameOff(s, e.id, "public", now);
+    off(e.companyId, name);
   }
-  return off;
+  for (const x of suggestedOff(s, theirs, now)) off(x.companyId, x.name);
+  return people.size;
 }
 
 /* ---------- Referral partners (app/post/Partners.tsx) ---------- */
@@ -18777,10 +18823,11 @@ const isFirmNode = (node: CompanyNode, s: State) => {
 const LEADER_NAMES_COUNTRY = "United States";
 const leaderMayShow = (l: { california?: true }) => nameMayShow({ california: l.california === true });
 const namesAllowedAt = (c: Node | undefined, s: State) => !!c && geoOf(c, s).country === LEADER_NAMES_COUNTRY;
-/** A person at a company as a one-way key of their first and last name (nameKey): the record's id and Remove my name's mark. Never the name. */
+/** A name's key (lib/personName.ts) at a company, one way: never the name. */
+const nameMark = (companyId: string, k: string) => (k ? createHmac("sha256", ID_KEY).update(`leader:${companyId}:${k}`).digest("base64url").slice(0, 20) : "");
+/** A person at a company as a one-way key of their first and last name (nameKey), as the page prints it: the record's id. */
 function leaderKey(companyId: string, name: string): string {
-  const k = nameKey(name);
-  return k ? createHmac("sha256", ID_KEY).update(`leader:${companyId}:${k}`).digest("base64url").slice(0, 20) : "";
+  return nameMark(companyId, nameKey(name));
 }
 /**
  * Before the stored clean-up (setAside): someone it would move whom a member has is held where they are. Has: their record
@@ -18818,15 +18865,25 @@ function holdMembersLeaders(s: State, seed: Seed, nameOf: (companyId: string) =>
 }
 /** The record id of a leader from the website: built from the company and the person's key, so it holds no name. */
 const leaderPersonId = (companyId: string, name: string) => `p_site_${leaderKey(companyId, name)}`;
-/** They asked to be removed at this company (Remove my name, State.leadersRemoved). */
-const leaderOff = (s: State, companyId: string, name: string) => {
-  const k = leaderKey(companyId, name);
-  return !k || (s.leadersRemoved?.[companyId] ?? []).includes(k);
-};
+/**
+ * Did whoever goes by this name ask to be taken off at this company (Remove my name, State.leadersRemoved)? The one place
+ * that says so. A mark holds no name, so nothing can be put right in one: the name is looked up under every key it may have
+ * been kept by (lib/personName.ts nameKeys), as it is written and plain, without the title, degree or "Jr." a page adds and
+ * drops. Marks kept at a copy of the company before it became this one (lib/companyMerge.ts) were made with the copy's id.
+ */
+function askedOff(s: State, companyId: string, name: string): boolean {
+  const marks = s.leadersRemoved?.[companyId];
+  if (!marks?.length) return false;
+  const ids = [companyId];
+  for (let i = 0; i < ids.length; i++) for (const m of s.companyMerges ?? []) if (m.to === ids[i] && !ids.includes(m.from)) ids.push(m.from);
+  return nameKeys(name).some((k) => ids.some((id) => marks.includes(nameMark(id, k))));
+}
+/** Never shown at this company: they asked to be removed, or it is no first and last name at all. */
+const leaderOff = (s: State, companyId: string, name: string) => !nameKey(name) || askedOff(s, companyId, name);
 /**
  * Members whose profile keeps them out of view (Profile.fractionals false, or Referral partners
- * off, which Fractionals reads as hidden too), as name keys: a leader of that name read from a
- * website isn't shown, so a fractional who is a member keeps their own choice.
+ * off, which Fractionals reads as hidden too), as name keys (removalKeys): a leader of that name read
+ * from a website isn't shown (keepsOut), so a fractional who is a member keeps their own choice.
  */
 function privateMemberKeys(seed: Seed, s: State): Set<string> {
   const out = new Set<string>();
@@ -18834,12 +18891,13 @@ function privateMemberKeys(seed: Seed, s: State): Set<string> {
     const p = s.profiles[m.id];
     // A closed account keeps out of view like a member who said no (State.closures).
     if (s.closures?.[m.id] || (p && (p.fractionals === false || p.partnersOff))) {
-      const k = nameKey(m.name);
-      if (k) out.add(k);
+      for (const k of removalKeys(m.name)) out.add(k);
     }
   }
   return out;
 }
+/** Whether a name is one of those members': with or without a title, a degree or "Jr." on either side. */
+const keepsOut = (priv: Set<string>, name: string) => priv.size > 0 && nameKeys(name).some((k) => priv.has(k));
 /** The named leaders of a record: the top leader first, then each function's in the order functions are listed. */
 function namedLeaders(rec: Pick<LeadersRecord, "functions" | "top">): (LeaderFn & { name: string; title: string })[] {
   const out: (LeaderFn & { name: string; title: string })[] = [];
@@ -18854,12 +18912,17 @@ function namedLeaders(rec: Pick<LeadersRecord, "functions" | "top">): (LeaderFn 
  * A record's names where they may stay: at a United States company, never for someone who asked
  * to be removed there, never for a member whose profile keeps them out of view. Elsewhere the
  * function's leader stays without a name, and the top leader (kept only for the name) goes.
+ * A removal kept as it was typed ("Marcus Bell PhD", before Dec 25, 2026) that a page still answers to
+ * is kept as the plain name too, so it holds when the page drops the degree.
  * Returns how many distinct people stayed named.
  */
 function keepNamesWhereAllowed(s: State, seed: Seed, node: Node | undefined, companyId: string, rec: Pick<LeadersRecord, "functions" | "top">, priv?: Set<string>): number {
   const allowed = namesAllowedAt(node, s);
   const hidden = priv ?? privateMemberKeys(seed, s);
-  const ok = (name: string, l: { california?: true }) => allowed && leaderMayShow(l) && !leaderOff(s, companyId, name) && !hidden.has(nameKey(name));
+  const ok = (name: string, l: { california?: true }) => {
+    if (askedOff(s, companyId, name)) keepAskedOff(s, companyId, name);
+    return allowed && leaderMayShow(l) && !leaderOff(s, companyId, name) && !keepsOut(hidden, name);
+  };
   for (const [fn, l] of Object.entries(rec.functions)) {
     if (!l.name || ok(l.name, l)) continue;
     const { name: _n, title: _t, page: _p, ...rest } = l; // eslint-disable-line @typescript-eslint/no-unused-vars
@@ -18912,7 +18975,7 @@ function ownSitePeople(seed: Seed, s: State, g: Graph) {
       const v = valueOf(e, s, "operator");
       if (!e || !v?.pub || v.status !== "live") continue;
       priv ??= privateMemberKeys(seed, s);
-      if (priv.has(nameKey(v.value))) continue;
+      if (keepsOut(priv, v.value)) continue;
       const id = ownPersonId(seatId);
       if (g.contacts.has(id)) continue;
       peers.push(id);
@@ -18945,7 +19008,7 @@ function starterSeatPeople(seed: Seed, s: State, g: Graph) {
     const ev = s.values[fkey(starterPersonId(seatId), "email")];
     if (!e || !v?.pub || v.status !== "live" || !ev) continue;
     priv ??= privateMemberKeys(seed, s);
-    if (priv.has(nameKey(v.value))) continue;
+    if (keepsOut(priv, v.value)) continue;
     const id = starterPersonId(seatId);
     if (g.contacts.has(id)) continue;
     g.contacts.set(id, {
@@ -18972,7 +19035,7 @@ function starterChecks(seed: Seed, s: State, g: Graph) {
     const p = g.contacts.get(id);
     if (!p || s.values[fkey(id, "email")]?.by !== STARTER_BY) continue;
     const name = valueOf(p, s, "name")?.value ?? "";
-    if (!name || priv.has(nameKey(name))) continue;
+    if (!name || keepsOut(priv, name)) continue;
     const geo = geoOf(g.companies.get(p.companyId), s);
     const ca = p.seedFields.california;
     const never = neverWhy({
@@ -18988,7 +19051,7 @@ function starterChecks(seed: Seed, s: State, g: Graph) {
 /** A person Merlin's starter set added (State.contacts by STARTER_BY) may be on the record now: the rules asked again on read. */
 function starterPersonShows(s: State, g: Graph, companyId: string, id: string, priv: Set<string>): boolean {
   const name = s.values[fkey(id, "name")];
-  if (!name || name.status !== "live" || priv.has(nameKey(name.value))) return false;
+  if (!name || name.status !== "live" || keepsOut(priv, name.value)) return false;
   const geo = geoOf(g.companies.get(companyId), s);
   return !neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: leaderOff(s, companyId, name.value) });
 }
@@ -19011,7 +19074,7 @@ function ownEmailHeld(s: State, me: Member | null, node: Node | undefined, entit
 function ownProspectOff(s: State, seed: Seed, name: string, companyKey: string | null, site: string | null, now: string): number {
   let n = 0;
   for (const [k, p] of Object.entries(seed.ownSiteProspects ?? {})) {
-    if (!p?.name || !sameName(p.name, name)) continue;
+    if (!p?.name || !removalCovers(name, p.name)) continue;
     const firmMatch = !!companyKey && !!p.firm && keyOfCompany(p.firm) === companyKey;
     const siteMatch = !!site && siteKey(p.site) === site;
     if (!firmMatch && !siteMatch) continue;
@@ -19088,7 +19151,7 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
     }
     const here = byCompany.get(cid) ?? [];
     for (const l of namedLeaders(rec)) {
-      if (!leaderMayShow(l) || leaderOff(s, cid, l.name) || priv.has(nameKey(l.name))) continue;
+      if (!leaderMayShow(l) || leaderOff(s, cid, l.name) || keepsOut(priv, l.name)) continue;
       if (here.some((p) => !p.site && sameName(valueOf(p, s, "name")?.value ?? "", l.name))) continue;
       const id = leaderPersonId(cid, l.name);
       if (g.contacts.has(id)) continue;
@@ -19150,7 +19213,7 @@ function nameSeatsFromPages(seed: Seed, s: State, g: Graph): boolean {
   let named = false;
   for (const [cid, ls] of wanted)
     for (const l of ls) {
-      if (leaderOff(s, cid, l.name!) || priv.has(nameKey(l.name!))) continue;
+      if (leaderOff(s, cid, l.name!) || keepsOut(priv, l.name!)) continue;
       const here = seats.get(cid) ?? [];
       // Already the holder of a seat there, in any function: never put on a second one.
       if (here.some((e) => sameName(valueOf(e, s, "operator")?.value ?? "", l.name!))) continue;

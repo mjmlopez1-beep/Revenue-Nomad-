@@ -12,7 +12,6 @@
  * finds are marked pending and are never usable. State.ownSitesJob.people holds each person's last
  * try, so a restart carries on, and a miss is tried again after RETRY_DAYS.
  */
-import { nameKey } from "../personName";
 import { siteKey } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import type { ReadOutcome, ReadTarget } from "./read";
@@ -38,7 +37,7 @@ function namesByKey(seed: Seed, s: State): Map<string, string> {
     const k = e.holderKey;
     if (!k || !links[k] || out.has(k)) continue;
     const name = e.holderFrom === "public profile" ? e.fields.operator : "";
-    if (!name || s.values[`${e.id}.operator`] || priv.has(nameKey(name))) continue;
+    if (!name || s.values[`${e.id}.operator`] || T.keepsOut(priv, name)) continue;
     out.set(k, name);
   }
   return out;
@@ -71,7 +70,7 @@ export async function ownTargets(o: { nowIso?: string; dry?: boolean; knownFirst
   // Prospects (outreach only): a known own-firm site, read with the seat holders' known sites.
   const priv = T.privateMemberKeys(seed, s);
   for (const [key, p] of Object.entries(seed.ownSiteProspects ?? {})) {
-    if (!p?.name || !p.site || links[key] || priv.has(nameKey(p.name))) continue;
+    if (!p?.name || !p.site || links[key] || T.keepsOut(priv, p.name)) continue;
     const prev = job.people[key];
     if (!dueOwn(prev, s.ownEmails?.[key], nowMs, !!o.dry)) continue;
     out.push({ key, name: p.name, site: p.site, ...(p.firm ? { firm: p.firm } : {}), how: "known site", prospect: true, rank: 0, prevAt: prev && !prev.dry ? prev.at : "" });
