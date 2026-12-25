@@ -1333,7 +1333,7 @@ export function spendWhat(t: FactRef): string {
   return factWhat(t);
 }
 
-type SpendAsk = { id: number; cost: number; what: string; credits: number; then?: string; go?: string; capped?: boolean; anchor: HTMLElement | null; resolve: (ok: boolean) => void; /** Said yes: the work is under way (holdSpend), the question stays up and busy. */ busy?: boolean; held?: boolean };
+type SpendAsk = { id: number; cost: number; what: string; credits: number; then?: string; go?: string; noUndo?: boolean; capped?: boolean; anchor: HTMLElement | null; resolve: (ok: boolean) => void; /** Said yes: the work is under way (holdSpend), the question stays up and busy. */ busy?: boolean; held?: boolean };
 let askNow: SpendAsk | null = null;
 const askSubs = new Set<() => void>();
 const askSet = (x: SpendAsk | null) => {
