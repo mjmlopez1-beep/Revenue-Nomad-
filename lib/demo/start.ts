@@ -35,15 +35,17 @@ export async function demoCrystal(nowMs: number): Promise<void> {
 
 /**
  * Who looked at the fractionals' pages this week, in the copy's own database. Without one (or with RN_VISITORS off) there is no such
- * card. A database that holds anything but the copy's own rows is left alone, and the start stops.
+ * card. A database that holds anything but the copy's own rows is left alone, and the start stops. `kept`: the world was there
+ * before; a database given to the copy since is filled now, or "Start over" would not know it for its own.
  */
-export async function demoVisits(v: DemoVisits, nowMs: number): Promise<boolean> {
+export async function demoVisits(v: DemoVisits, nowMs: number, kept = false): Promise<boolean> {
   const { visitorsOn } = await import("../visitors/env");
   if (!visitorsOn()) return false;
   const { getVisitorsPool } = await import("../db/pool");
   const db = await getVisitorsPool();
   const tables = await db.query<{ n: string }>("SELECT table_name AS n FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema')");
   const names = new Set(tables.rows.map((r) => r.n));
+  if (kept && names.has("demo_copy")) return true;
   if (names.size && !names.has("demo_copy")) throw new Error("the test copy needs a database of its own: this one holds something else, and nothing was changed in it");
   await db.query("CREATE TABLE IF NOT EXISTS demo_copy (made timestamptz NOT NULL)");
   const { visitorsPool } = await import("../visitors/store");
@@ -67,7 +69,9 @@ export async function startDemo(env: Record<string, string | undefined> = proces
   const held = existsSync(DATA_DIR) ? readdirSync(DATA_DIR).filter((f) => f !== "lost+found" && f !== "kept") : [];
   if (held.length && !held.includes(MARK)) throw new Error(`the test copy needs an empty folder: ${DATA_DIR} holds something else, and nothing was changed in it`);
   if (existsSync(mark) && held.includes("intel.json")) {
-    console.log(`test copy: the world made ${String(JSON.parse(readFileSync(mark, "utf8")).at).slice(0, 10)} is kept`);
+    const at = String(JSON.parse(readFileSync(mark, "utf8")).at);
+    await demoVisits(demoWorld(Date.parse(at), demoToken(key)).visits, Date.parse(at), true);
+    console.log(`test copy: the world made ${at.slice(0, 10)} is kept`);
     return "kept";
   }
   mkdirSync(DATA_DIR, { recursive: true });
