@@ -524,7 +524,7 @@ await section("7. A build that fails changes nothing", async () => {
   let e = await liveEnd({ op: "build3", id, rev: v.proposal.rev, text: CALL }, JOR);
   aiFail = 0;
   check("the first build fails: the outline stays, whole, and still Merlin's", (await same(was)) && (await stored(id)).p3!.stage === "outline" && (await stored(id)).p3!.by === "merlin");
-  check("  the member reads what happened and what to tap", e.t === "error" && /outline is just as you left it/.test(e.message ?? "") && /Build the page/.test(e.message ?? "") && !/—/.test(e.message ?? ""), e);
+  check("  the member reads what happened and what to tap", e.t === "error" && /outline is just as you left it/.test(e.message ?? "") && /Tap Try again, or Write it myself/.test(e.message ?? "") && !/—/.test(e.message ?? ""), e);
   build = { blocks: page().blocks.map((b) => ({ ...b, body: " ", heading: "" })) };
   e = await liveEnd({ op: "build3", id, text: CALL }, JOR);
   check("an answer with no words in it is a failed build too", e.t === "error" && (await same(was)), e.message ?? e.t);

@@ -16,9 +16,14 @@
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
+import Module, { createRequire, register } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
+
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const PORT = Number(process.env.P4_DOORS_PORT ?? 0);
@@ -90,8 +95,9 @@ Vera Tran: We hired eight account executives this year and bookings did not move
 Jordan Reyes: It is twelve thousand dollars a month for six months, with thirty days notice either way.
 Vera Tran: That works. Every quarter the forecast is a guess until week ten.
 Jordan Reyes: I would be in two days a week, starting Monday, January 11. I'll send you a proposal by Friday.`;
+let aiSigner: object | null = null;
 const OUTLINE = (company: string) => ({
-  title: company ? `Fractional CRO for ${company}` : "", role: "Fractional CRO", company, signer: { name: "Vera Tran", title: "CEO", email: "vera@alderbrook.example" }, start: "Monday, January 11", days_a_week: "two days a week", term_months: 6, notice_days: 30,
+  title: company ? `Fractional CRO for ${company}` : "", role: "Fractional CRO", company, signer: aiSigner ?? { name: "Vera Tran", title: "CEO", email: "vera@alderbrook.example" }, start: "Monday, January 11", days_a_week: "two days a week", term_months: 6, notice_days: 30,
   sections: [{ kind: "cover", title: "Cover", line: "A forecast you can call." }, { kind: "heard", title: "What we heard", line: "Eight new reps, the same bookings." }, { kind: "plan", title: "30/60/90 plan", line: "Diagnose, rebuild, coach." }],
   money_rows: [{ label: "Monthly retainer", amount: 12000, cadence: "monthly", from_month: 1, to_month: 0, optional: false, default_on: false, credit: false, said_at: "" }], options: [], quotes: [],
 });
@@ -108,6 +114,8 @@ const DRAFT = {
 };
 let aiCompany = "Alderbrook Labs";
 let aiCalls = 0;
+/** Done once while the next answer is being written: a tap in the middle of it. */
+let whileWriting: (() => Promise<unknown>) | null = null;
 const mails: string[] = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -115,6 +123,9 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (url.startsWith(AI)) {
     aiCalls++;
     const body = JSON.parse(String(init?.body ?? "{}"));
+    const during = whileWriting;
+    whileWriting = null;
+    await during?.();
     const said = JSON.stringify(/^You write client proposals/.test(String(body.system)) ? DRAFT : /^You write the page/.test(String(body.system)) ? BUILD : OUTLINE(aiCompany));
     return new Response(JSON.stringify({ id: "msg_fake", type: "message", role: "assistant", model: body.model, content: [{ type: "text", text: said }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 100, output_tokens: 100 } }), { status: 200, headers: { "content-type": "application/json" } });
   }
@@ -124,6 +135,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 
 let acceptedId = "";
 let outlineId = "";
+let outline2 = "";
 let pubOf: (id: string) => string = () => "";
 async function inProcess() {
   const T = await import("../lib/table");
@@ -138,13 +150,13 @@ async function inProcess() {
   const mine = async (id: string) => ((await T.loadState()).proposals ?? []).filter((p) => p.memberId === id);
   const members = JSON.parse(JSON.stringify((await T.loadSeed()).members)) as import("../lib/table").Member[];
   /** A call that ended, through the call workflow's own steps. */
-  const endedCall = async (who: "mem_jor" | "mem_sam", id: string, step: "proposal" | "sow" = "proposal", company: object = {}, transcript = CALL) => {
+  const endedCall = async (who: "mem_jor" | "mem_sam", id: string, step: "proposal" | "sow" = "proposal", company: object = {}, transcript = CALL, people?: { name: string; email: string }[]) => {
     const rules = CT.readByRules(transcript);
     const run = { id: `run_${id}`, wf: "wf_1", at: iso(0), line: "Your call ended", href: "/", steps: [], estimate: 0, spent: 0 } as never as import("../lib/workflows/types").WfRun;
     const notes: { status: string; note: string }[] = [];
     await C.runCallFlow({
       m: members.find((m) => m.id === who)!, f: { id: "wf_1", name: "Calls", on: true, trigger: "call", scope: { kind: "calls" }, steps: [{ key: step }], call: { ...WT.CALL_DEFAULT, sales: false, agreed: [], template: "sprint-90" } } as never,
-      call: { recorder: "granola", id, startedAt: iso(-DAY), endedAt: iso(-DAY + 1_800_000), minutes: 30, names: ["Vera Tran"], company: { id: "c_al", pub: pub("c_al"), name: "Alderbrook Labs", label: "Alderbrook Labs", domain: "alderbrook.example", stage: null, ...company }, ruled: "sales", transcript, reading: async () => ({ kind: "sales", via: "rules", agreed: [step], summary: "", items: [], next: [], followup: null, deck: null, rules }) } as never,
+      call: { recorder: "granola", id, startedAt: iso(-DAY), endedAt: iso(-DAY + 1_800_000), minutes: 30, names: ["Vera Tran"], ...(people ? { people } : {}), company: { id: "c_al", pub: pub("c_al"), name: "Alderbrook Labs", label: "Alderbrook Labs", domain: "alderbrook.example", stage: null, ...company }, ruled: "sales", transcript, reading: async () => ({ kind: "sales", via: "rules", agreed: [step], summary: "", items: [], next: [], followup: null, deck: null, rules }) } as never,
       run, keys: [step], status: new Map(), put: (_k, status, note) => void notes.push({ status, note }), bells: [], origin: O, nowMs: Date.now(),
     });
     return { id: (run.built as Record<string, string> | undefined)?.[step], ...notes[0] };
@@ -177,6 +189,34 @@ async function inProcess() {
   const offW = await wfStart("mem_sam", "c_bi");
   check("off: a workflow's Start a proposal makes the draft it made before", offW.status === "done" && !(await mine("mem_sam")).find((p) => p.id === offW.id)?.p3 && !!(await mine("mem_sam")).find((p) => p.id === offW.id)?.templateId, offW);
 
+  // The member taps the call while Merlin is still writing it: only the save can see that one.
+  let mid = "";
+  whileWriting = async () => (mid = (await Q.quickProposal(JOR, { call: { recorder: "granola", id: "not_offcall0000006" }, companyId: pub("c_al") }, O)).proposal.id);
+  const late = await endedCall("mem_jor", "not_offcall0000006");
+  check("off: a tap while Merlin is writing: the save finds it, one draft", !!mid && late.id === mid && (await count("mem_jor", "not_offcall0000006")) === 1, [mid, late]);
+
+  console.log("\nThe connector's draft from a Granola call");
+  const MP = await import("../lib/mcp/proposals");
+  let read = 0;
+  MP.setGranolaTranscript(async () => (read++, { transcript: CALL, attendees: PEOPLE }));
+  const viaTool = (note: string, more: object = {}) => MP.draftFromCall({ member: members.find((m) => m.id === "mem_sam")!, origin: O } as never, { granola_note_id: note, company_id: pub("c_du"), ...more });
+  const m1 = await viaTool("not_toolcall000001");
+  const m2 = await viaTool("not_toolcall000001");
+  check("the call is kept, so the same call asked for again is the same draft, and the call isn't read twice", !!m1.proposal_id && m2.proposal_id === m1.proposal_id && m2.already_there === true && read === 1 && (await count("mem_sam", "not_toolcall000001")) === 1, [m1.proposal_id, m2.proposal_id, read]);
+  const [m3, m4] = await Promise.all([viaTool("not_toolcall000002"), viaTool("not_toolcall000002")]);
+  check("  asked for twice at once: one draft", m3.proposal_id === m4.proposal_id && (await count("mem_sam", "not_toolcall000002")) === 1);
+  const tick = await endedCall("mem_sam", "not_toolcall000001");
+  check("  and its workflow opens that draft too", tick.id === m1.proposal_id, tick);
+
+  console.log("\nVersion 3 on for admins only");
+  Object.assign(process.env, { RN_PROPOSALS3: "optin", RN_ADMIN_EMAILS: "jor.p3@example.com" });
+  const p3Of = async (who: string, id?: string) => !!(await mine(who)).find((p) => p.id === id)?.p3;
+  const [oj, os] = [await endedCall("mem_jor", "not_optin00000001"), await endedCall("mem_sam", "not_optin00000002")];
+  check("a call: the admin's is version 3, the other member's is as before", (await p3Of("mem_jor", oj.id)) && !!os.id && !(await p3Of("mem_sam", os.id)), [oj, os]);
+  const [wj, ws] = [await wfStart("mem_jor", "c_co"), await wfStart("mem_sam", "c_co")];
+  check("a workflow's Start a proposal: the same", (await p3Of("mem_jor", wj.id)) && !!ws.id && !(await p3Of("mem_sam", ws.id)), [wj, ws]);
+  delete process.env.RN_ADMIN_EMAILS;
+
   process.env.RN_PROPOSALS3 = "1";
   console.log("\nA call that ended, with version 3 on");
   const a = await endedCall("mem_jor", "not_doorcall000001");
@@ -191,6 +231,7 @@ async function inProcess() {
   const again = await endedCall("mem_jor", "not_doorcall000001");
   check("the same call again opens that draft: no second one, and the call isn't read again", again.id === a.id && !!a.id && (await mine("mem_jor")).length === n1 && aiCalls === ai1 && /there already/.test(again.note ?? ""), again);
   const other = await endedCall("mem_jor", "not_doorcall000002");
+  outline2 = other.id ?? "";
   check("another call with the same company is its own proposal", !!other.id && other.id !== a.id && (await mine("mem_jor")).length === n1 + 1);
   const s1 = await endedCall("mem_sam", "not_doorcall000003");
   const ps = (await mine("mem_sam")).find((p) => p.id === s1.id);
@@ -217,12 +258,41 @@ async function inProcess() {
   await P3.archive3(JOR, w.id!, true, O).catch(() => null);
   const w3 = await wfStart("mem_jor", "c_bi");
   check("one the member archived is never brought back: a new page", !!w3.id && w3.id !== w.id);
+  const theirs = await wfStart("mem_sam", "c_bi");
+  check("another member's draft for the same company is never opened: each their own", !!theirs.id && theirs.id !== w3.id && (await p3Of("mem_sam", theirs.id)), [w3.id, theirs]);
+  const both = await Promise.all([wfStart("mem_jor", "c_ha"), wfStart("mem_jor", "c_ha")]);
+  check("two workflows on one company at once: one draft", !!both[0].id && both[0].id === both[1].id && (await mine("mem_jor")).filter((p) => p.companyId === "c_ha" && p.p3).length === 1, both);
+  // Who was on the call, with an email: the signer's address comes from there when the call doesn't say it.
+  aiSigner = { name: "", title: "", email: "" };
+  const quiet = CALL.replace(", vera@alderbrook.example", "").replaceAll("Vera Tran:", "Speaker 1:").replace("I am the CEO and I sign anything like this", "Good to see you");
+  const one = await endedCall("mem_jor", "not_people00000001", "proposal", {}, quiet, [{ name: "Vera Tran", email: "vera@alderbrook.example" }]);
+  check("the one person on the call signs, by the name and email the recorder gave", ((g) => g?.name === "Vera Tran" && g.email === "vera@alderbrook.example")((await mine("mem_jor")).find((p) => p.id === one.id)?.signer), (await mine("mem_jor")).find((p) => p.id === one.id)?.signer);
+  const three = await endedCall("mem_jor", "not_people00000002", "proposal", {}, quiet, [{ name: "Vera Tran", email: "vera@alderbrook.example" }, { name: "Marcus Bell", email: "marcus@alderbrook.example" }]);
+  check("  with two on it, nobody is guessed", !(await mine("mem_jor")).find((p) => p.id === three.id)?.signer?.email);
+  aiSigner = null;
+
+  console.log("\nWhat was asked for in the app is read, never taken");
+  const g = globalThis as { window?: unknown; CustomEvent?: unknown };
+  g.window = { location: { search: "" }, dispatchEvent: () => true, addEventListener: () => {}, removeEventListener: () => {} };
+  const ACT = await import("../app/post/Activity");
+  const WP = await import("../app/post/WriteProposal");
+  const ui = { openPage: () => {} };
+  ACT.openItem(ui, { pr: "pr_asked" });
+  check("a proposal asked for is there however often the page is drawn, until it has opened", ACT.peekItem("pr") === "pr_asked" && ACT.peekItem("pr") === "pr_asked" && ACT.peekItem("dc") === null && (ACT.itemDone(), ACT.peekItem("pr") === null));
+  ACT.openItem(ui, { dc: "dc_asked" });
+  WP.proposalFor(ui, "co_asked");
+  check("  the same for a company", WP.peekWantCompany() === "co_asked" && WP.peekWantCompany() === "co_asked");
+  ACT.dropItem(), WP.dropWantCompany();
+  check("  and once they are on another page, both are let go", ACT.peekItem("dc") === null && WP.peekWantCompany() === null);
+  delete g.window;
 
   console.log("\nAn accepted proposal, for the app");
-  let v = await P3.start3(JOR, { text: CALL, kind: "call", companyId: pub("c_al") }, O);
+  let v = await P3.start3(JOR, { text: CALL, kind: "call", companyId: pub("c_al"), call: { recorder: "granola", id: "not_shared00000001" } }, O);
   acceptedId = v.proposal.id;
   v = await P3.build3(JOR, acceptedId, { text: CALL }, O);
   v = await P3.publish3(JOR, acceptedId, {}, O).catch(async (e) => (console.log("not shared:", e.message, JSON.stringify((await P3.get3(JOR, acceptedId, O)).ready)), v));
+  const live = [await endedCall("mem_jor", "not_shared00000001"), await wfStart("mem_jor", "c_al")];
+  check("a proposal that is with the client is never opened as a draft: not by its call, not by its company", live.every((x) => x.status === "done" && !!x.id && x.id !== acceptedId), live);
   const tok = v.link!.split("/sign/")[1];
   const who = { ip: "203.0.113.9", ua: "test-browser" };
   await S.requestCode(tok, who);
@@ -233,6 +303,9 @@ async function inProcess() {
   const signed = await SIGN.POST(new NextRequest(`${O}/api/sign`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": who.ip }, body: JSON.stringify({ token: tok, op: "sign", name: "Vera Tran", consent: true, hash: view.hash }) }));
   v = await P3.get3(JOR, acceptedId, O);
   check("the client accepted, and it waits for the member", signed.status === 200 && v.state === "awaiting_countersignature" && v.proposal.status === "client_signed", [signed.status, v.state, v.proposal.status]);
+  // One more like it, for the audit trail in process.
+  const again3 = (await T.loadState()).proposals!.find((p) => p.id === acceptedId)!;
+  check("  its audit trail has no countersignature yet", !again3.p3!.audit.some((e) => e.kind === "countersigned"));
   await new Promise((r) => setTimeout(r, 1500));
 }
 
@@ -267,6 +340,9 @@ async function inBrowser() {
   };
   let last: Page | null = null;
   const WIDTHS = [390, 1280];
+  const GCALL = { noteId: "not_pickedcall00001", when: iso(-DAY), minutes: 30, with: PEOPLE, more: 0 };
+  let gcalls: (typeof GCALL)[] = [GCALL];
+  const dayOf = (at: string) => new Date(at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   const starts: Record<string, any>[] = [];
   /** A page at this address and width, with Granola a stub: connected, one call with Vera Tran. */
   const open = async (at: string, w: number, granola = false): Promise<Page> => {
@@ -277,8 +353,8 @@ async function inBrowser() {
     if (granola) {
       const json = (r: any, body: unknown) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
       await ctx.route("**/api/integrations/granola/status", (r: any) => json(r, { status: { on: true, connected: true, via: "oauth", canDraft: true } }));
-      await ctx.route("**/api/integrations/granola/calls?**", (r: any) => json(r, { calls: [{ noteId: "not_pickedcall00001", when: iso(-DAY), minutes: 30, with: PEOPLE, more: 0 }], by: { kind: "recent" }, days: 30 }));
-      await ctx.route("**/api/integrations/granola/transcript?**", (r: any) => json(r, { noteId: "not_pickedcall00001", when: iso(-DAY), minutes: 30, attendees: PEOPLE, text: CALL }));
+      await ctx.route("**/api/integrations/granola/calls?**", (r: any) => json(r, { calls: gcalls, by: { kind: "recent" }, days: 30 }));
+      await ctx.route("**/api/integrations/granola/transcript?**", (r: any) => json(r, { ...((c) => ({ noteId: c.noteId, when: c.when, attendees: c.with }))(gcalls.find((c) => r.request().url().includes(c.noteId))!), minutes: 30, text: CALL }));
     }
     const p = (last = await ctx.newPage());
     p.on("pageerror", (e: Error) => errors.push(`${at} ${w}: ${e.message}`));
@@ -286,6 +362,13 @@ async function inBrowser() {
     await p.goto(`${BASE}${at}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     return p;
   };
+  /** On a phone, everything to tap is 44px tall at least. A tick box counts with its label. */
+  const small = (p: Page, root: string): Promise<string[]> =>
+    p.evaluate((q: string) => [...document.querySelectorAll<HTMLElement>(`${q} button, ${q} a, ${q} input, ${q} textarea`)].flatMap((e) => {
+      const b = (e.closest("label") && (e as HTMLInputElement).type === "checkbox" ? e.closest("label")! : e).getBoundingClientRect();
+      return b.width && (b.height < 43.5 || b.width < 43.5) ? [`${(e.innerText || e.getAttribute("aria-label") || e.tagName).slice(0, 30)} ${Math.round(b.width)}x${Math.round(b.height)}`] : [];
+    }), root);
+  const post3 = (p: Page, body: object): Promise<any> => p.evaluate(async (b: object) => (await fetch("/api/proposals3", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(b) })).json(), body);
   const shot = async (p: Page, name: string) => {
     const wide = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     check(`  ${name}: nothing runs off the side`, wide <= 0, wide);
@@ -315,7 +398,13 @@ async function inBrowser() {
       check(`a company's Write a proposal opens the new builder on that company, at ${w}`, (await seen(p, ".pb-start")) && (await company(p)) === "Coppervale Health", await company(p));
       await shot(p, `door-company-${w}`);
       check("  Granola's calls are offered when it is connected", await seen(p, '.pb-chips button:has-text("Granola: Vera Tran")', 8000));
-      if (w === 390) return p.context().close();
+      if (w === 390) {
+        await p.click('.pb-chips button:has-text("Granola: Vera Tran")');
+        await seen(p, ".pb-file");
+        const tiny = await small(p, ".pb-start");
+        check("  on a phone, nothing to tap is under 44px", !tiny.length, tiny);
+        return p.context().close();
+      }
       await p.click('.pb-chips button:has-text("Granola: Vera Tran")');
       await seen(p, ".pb-file");
       await shot(p, `granola-picked-${w}`);
@@ -350,13 +439,56 @@ async function inBrowser() {
       check("  a build Merlin doesn't finish says so, with Try again and Write it myself", (await seen(p, 'text="Write it myself"', 60_000)) && (await p.locator('text="Try again"').count()) > 0 && (await p.locator(".pb-two").count()) === 1);
       check("  both in sight", await p.locator('text="Write it myself"').isVisible() && ((b) => !!b && b.y + b.height <= p.viewportSize().height)(await p.locator('text="Write it myself"').boundingBox()));
       await shot(p, `build-failed-${w}`);
-      if (w === 390) return p.context().close();
+      check("  the words name the button beside them", /Tap Try again, or Write it myself/.test(await p.locator(".pb-two .p3-err").innerText()));
+      if (w === 390) {
+        const tiny = await small(p, ".pb-two");
+        check("  on a phone, nothing to tap is under 44px", !tiny.length, tiny);
+        return p.context().close();
+      }
       await p.click('text="Write it myself"');
       check("  Write it myself lays the sections out in the editor", await seen(p, ".pe-full"));
       const v = await p.evaluate(async (x: string) => (await fetch(`/api/proposals3?id=${x}`)).json(), outlineId);
       check("  as a page, with every section of the outline", v.p3?.stage === "page" && ["cover", "heard", "plan", "investment", "accept"].every((k) => v.p3.blocks.some((b: any) => b.kind === k)), v.p3?.blocks?.map((b: any) => b.kind));
       await p.context().close();
     });
+  await guard("an outline changed in another tab", async () => {
+    const p = await open(`/?p=proposals&pr=${outline2}`, 1280);
+    await seen(p, ".pb-two");
+    const v = await p.evaluate(async (x: string) => (await fetch(`/api/proposals3?id=${x}`)).json(), outline2);
+    await post3(p, { op: "patch", id: outline2, rev: v.proposal.rev, title: "Changed in the other tab" });
+    await p.click(".pb-build");
+    check("an outline changed in another tab: the message, in sight, and the latest on the screen", (await seen(p, "text=changed in another tab")) && (await seen(p, 'h2:has-text("Changed in the other tab")')) && ((b) => !!b && b.y > 0 && b.y + b.height <= 800)(await p.locator(".pb-two .p3-err").boundingBox()));
+    check("  with no button there that can't help", !(await p.locator('text="Write it myself"').count()));
+    await p.click(".pb-build");
+    check("  Build the page then builds the latest: no second refusal", (await seen(p, "text=didn't finish the page", 60_000)) && !(await p.locator("text=changed in another tab").count()));
+    await p.context().close();
+  });
+  await guard("two calls alike, and a crowded one", async () => {
+    const crowd = Array.from({ length: 8 }, (_, k) => ({ name: k ? `Guest Number${k}` : "Renee Oduya", email: `g${k}@birchwell.example` }));
+    gcalls = [{ ...GCALL, noteId: "not_alike00000001" }, { ...GCALL, noteId: "not_alike00000002", when: iso(-4 * DAY) }, { ...GCALL, noteId: "not_crowd00000001", with: crowd, more: 3 }];
+    const p = await open("/?p=proposals&new=1", 390, true);
+    await seen(p, '.pb-chips button:has-text("Granola: Vera Tran")');
+    const chips: string[] = await p.locator('.pb-chips button:has-text("Granola")').allInnerTexts();
+    check("two calls with one person are told apart by their day", chips.length === 3 && chips[0].includes(dayOf(iso(-DAY))) && chips[1].includes(dayOf(iso(-4 * DAY))) && chips[0] !== chips[1], chips);
+    check("  a crowded call names one and counts the rest", /Renee Oduya and 10 more/.test(chips[2]), chips[2]);
+    await p.click('.pb-chips button:has-text("Renee Oduya")');
+    await seen(p, ".pb-file");
+    await shot(p, "crowded-call-390");
+    const x = await p.locator('.pb-file button[aria-label="Remove it"]').boundingBox();
+    const tag = await p.locator(".pb-file").boundingBox();
+    check("  its remove button keeps its size, inside its tag", !!x && !!tag && x.width >= 43.5 && x.height >= 43.5 && x.x + x.width <= tag.x + tag.width + 1, [x, tag]);
+    await p.fill("#pb-co", "Birchwell Software");
+    await p.click(".pb-send");
+    await seen(p, ".pb-two");
+    check("  a list the recorder cut is not sent as if it were everyone", starts.at(-1)?.call?.id === "not_crowd00000001" && starts.at(-1)?.call.people.length === 0, starts.at(-1)?.call);
+    await p.goto(`${BASE}/?p=proposals&new=1`);
+    await p.click(`.pb-chips button:has-text("${dayOf(iso(-4 * DAY))}")`);
+    await seen(p, ".pb-file");
+    await p.click('text="Paste a call or notes"');
+    check("  Paste a call or notes lets the picked call go: no tag, an empty box", !(await p.locator(".pb-file").count()) && (await p.inputValue(".pb-box textarea")) === "" && (await p.locator(".pb-box textarea").isEditable()));
+    gcalls = [GCALL];
+    await p.context().close();
+  });
   await guard("Granola in the builder at 390", async () => {
     const p = await open("/?p=proposals&new=1", 390, true);
     check("a reload at the start opens the new builder", await seen(p, ".pb-start"));
@@ -381,6 +513,22 @@ async function inBrowser() {
     await p.goBack();
     await p.waitForTimeout(500);
     check("  Back with something typed asks first, and stays", /Leave without drafting/.test(asked) && (await p.locator(".pb-start").count()) === 1, asked);
+    await p.context().close();
+  });
+  await guard("walked away before Proposals loaded", async () => {
+    const p = await open("/?p=pipeline", 1280);
+    let free: () => void = () => {};
+    const held = new Promise<void>((r) => (free = r));
+    await p.route("**/api/proposals", async (r: any) => (r.request().method() === "GET" && (await held), r.continue()));
+    await p.click('text="Dunmere Freight" >> visible=true');
+    await p.click('button:has-text("Start a proposal"):visible');
+    await p.waitForTimeout(600);
+    const rail = (name: string) => p.evaluate((t: string) => ([...document.querySelectorAll<HTMLElement>("a,button")].find((e) => e.innerText.trim() === t && e.offsetParent)?.click()), name);
+    await rail("Home");
+    await p.waitForTimeout(600);
+    free();
+    await rail("Proposals");
+    check("a company the member walked away from doesn't open later: Proposals is its list", (await seen(p, ".pl3")) && !(await p.waitForTimeout(800), await p.locator(".pb-start").count()));
     await p.context().close();
   });
   // A slower machine: React may drop its first drawing of the page and start again. The company asked for is still there (it was lost in 1 tap of 3).
@@ -415,6 +563,25 @@ async function inBrowser() {
     const v = await p.evaluate(async (x: string) => (await fetch(`/api/proposals3?id=${x}`)).json(), id);
     check("  and Proof holds that case, picked by the member", v.p3?.proof.length === 1 && v.p3.proof[0].id === "ev_forecast001", v.p3?.proof);
     await p.context().close();
+    // The call has a draft already, made in another tab since this page loaded, and the member took Proof off it.
+    gcalls = [{ ...GCALL, noteId: "not_twotabs0000001" }];
+    const q = await open("/?p=evidence", 1280, true);
+    await q.click('button:has-text("Use in proposal"):visible');
+    await seen(q, ".pb-start");
+    const other = await q.evaluate(async (text: string) => {
+      const r = await (await fetch("/api/proposals/live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op: "start3", text, kind: "granola", companyName: "Millbrook AI", manual: true, call: { recorder: "granola", id: "not_twotabs0000001" } }) })).text();
+      return JSON.parse(r.split("\n").filter((l) => l.startsWith("data: ")).at(-1)!.slice(6)).result;
+    }, CALL);
+    await post3(q, { op: "patch", id: other.proposal.id, rev: other.proposal.rev, proof: [] });
+    await q.click('.pb-chips button:has-text("Granola: Vera Tran")');
+    await seen(q, ".pb-file");
+    await q.fill("#pb-co", "Millbrook AI");
+    await q.click(".pb-send");
+    await seen(q, ".pb-two");
+    const now = await q.evaluate(async (x: string) => (await fetch(`/api/proposals3?id=${x}`)).json(), other.proposal.id);
+    check("  a call's draft made in another tab opens, says so, and its Proof is left as it was", (await q.locator("text=draft was there already").count()) > 0 && now.p3.proof.length === 0, now.p3?.proof);
+    gcalls = [GCALL];
+    await p.context().close();
   });
   for (const w of WIDTHS)
     await guard(`countersigning at ${w}`, async () => {
@@ -422,7 +589,24 @@ async function inBrowser() {
       check(`an accepted proposal is countersigned where it opens, at ${w}`, (await seen(p, ".p3-acc")) && (await seen(p, '.p3-acc [data-section="countersign"] .btn', 6000)));
       await p.locator(".p3-line .now").scrollIntoViewIfNeeded();
       await shot(p, `accepted-${w}`);
-      if (w === 390) return p.context().close();
+      if (w === 390) {
+        const tiny = await small(p, ".p3-one");
+        check("  on a phone, nothing to tap is under 44px", !tiny.length, tiny);
+        await p.context().close();
+        // The signature doesn't load: said, with a way on.
+        const q = await open("/?p=proposals", w);
+        let down = true;
+        await q.route("**/api/proposals", (r: any) => (down && /signature_get/.test(r.request().postData() ?? "") ? r.abort() : r.continue()));
+        await q.goto(`${BASE}/?p=proposals&pr=${acceptedId}`);
+        const card = q.locator('.p3-acc [data-section="countersign"]');
+        check("  a signature that doesn't load says so, with Try again and no dead button", (await seen(q, "text=Your signature didn't load.")) && (await card.locator("button").count()) === 1 && (await card.locator("button").innerText()) === "Try again");
+        await q.locator(".p3-line .now").scrollIntoViewIfNeeded();
+        await shot(q, "signature-failed-390");
+        down = false;
+        await card.locator("button").click();
+        check("  Try again brings it", await seen(q, '[data-section="countersign"] .ms-consent'));
+        return q.context().close();
+      }
       const box = p.locator('.p3-acc [data-section="countersign"]');
       check("  nothing is signed until the member agrees", await box.locator(".btn").last().isDisabled());
       await box.locator('.ms-consent input[type="checkbox"]').check();
@@ -432,6 +616,7 @@ async function inBrowser() {
       await shot(p, `countersigned-${w}`);
       const v = await p.evaluate(async (x: string) => (await fetch(`/api/proposals3?id=${x}`)).json(), acceptedId);
       check("  and kept: fully signed by both, once", v.state === "executed" && v.proposal.status === "signed", [v.state, v.proposal?.status]);
+      check("  the audit trail says who countersigned, once", v.p3.audit.filter((e: any) => /^Jordan Reyes countersigned/.test(e.note)).length === 1 && (await p.locator('.p3-audit:has-text("Jordan Reyes countersigned")').count()) === 1, v.p3.audit.at(-1));
       await p.reload();
       check("  still so after a reload", await seen(p, 'li.done b:has-text("Contract executed")'));
       await p.context().close();
