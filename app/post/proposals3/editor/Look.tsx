@@ -35,12 +35,12 @@ export const LOOK_SAY = {
   whose: "Whose look?",
   yours: "Yours",
   kept: "Your firm's look is kept for every proposal.",
-  noName: "Merlin needs a website. Type its address, like their-site.com.",
+  noName: "Type the website's address, like their-site.com.",
   file: "PNG, SVG, JPG or WebP, up to 2 MB.",
   sending: "Sending your logo",
   colors: "Every word stays readable on any color.",
   hex: "Type a color as 6 letters and numbers, like #1f2a44.",
-  how: "Merlin opens the company's home page and takes its logo, its colors, its letters and its corners. Many companies' letters are private, so the page uses free ones that feel the same. When Merlin is not sure of a logo or a color, it asks you. What you change on a client's look stays on this proposal.",
+  how: "Merlin takes the logo, colors, letters and corners from the company's home page, and asks you when it is not sure. Many companies' letters are private, so the page uses free ones that look alike. What you change on a client's look stays on this proposal.",
 } as const;
 
 const wordsOn = (ground: string) => (con(WHITE, ground) >= 4.5 ? WHITE : "#0b1016");

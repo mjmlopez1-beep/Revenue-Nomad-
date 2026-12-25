@@ -322,5 +322,7 @@ export function sameCompany(asked: string, opened: string, p: PageRead | null): 
   const [a, b] = [asked, opened].map((d) => plain(d.split(".")[0]));
   if (a === b || (a.length >= 4 && b.includes(a)) || (b.length >= 4 && a.includes(b))) return true;
   // A buyer's page about the company it bought carries that name too: the address it stands at has to agree with it as well.
-  return !!p?.name && !ENDED.test(p.name) && carries(p.name, [a]) && carries(p.name, [b]);
+  // "hbl" of "Harborline Data": its letters in order, from the first.
+  const short = (name: string) => b.length >= 2 && b.length <= 5 && [...name].reduce((n, c) => (c === b[n] ? n + 1 : n), 0) === b.length && name[0] === b[0];
+  return !!p?.name && !ENDED.test(p.name) && carries(p.name, [a]) && (carries(p.name, [b]) || short(plain(p.name)));
 }

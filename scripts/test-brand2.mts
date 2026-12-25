@@ -63,6 +63,7 @@ const { canDraw, drawAny, logoPng, measure } = await import("@/lib/proposals/bra
 const { uploadedLogo, LOGO_UNREAD } = await import("@/lib/proposals/brand/upload");
 const { sameCompany } = await import("@/lib/proposals/brand/judge");
 const { itsSite } = await import("@/lib/proposals/brand/page");
+const { namesIt, sameClient } = await import("@/lib/proposals/brand/whose");
 const sharp = (await import("sharp")).default;
 
 /** The same numbers every run. */
@@ -414,6 +415,14 @@ part("7. A logo file is data");
     const l = await uploadedLogo(bytes);
     check(`${name} is taken as the logo: its colors, its edges, where it can be read`, !("problem" in l) && l.id === "up" && l.from === "upload" && /^data:image\/(png|svg\+xml);base64,/.test(l.src) && l.onLight === onLight && l.onDark === onDark && !l.mark && Math.abs(l.w / l.h - 7.5) < 0.4 && l.colors!.some(([c]) => near(c, "#12305c", 12)) && l.colors!.some(([c]) => near(c, "#c22b2b", 12)), "problem" in l ? l : { ...l, src: l.src.slice(0, 40) });
   }
+  // What one upload may leave behind, whatever it is made of.
+  const noise = Buffer.alloc(1600 * 500 * 4);
+  for (let i = 0, x = 7; i < noise.length; i++) noise[i] = i % 4 === 3 ? 255 : (x = (x * 1103515245 + 12345) & 0x7fffffff) >> 16;
+  const loud = await sharp(noise, { raw: { width: 1600, height: 500, channels: 4 } }).png().toBuffer();
+  const dots = Array.from({ length: 6000 }, (_, i) => `<circle cx="${(i * 37) % 800}.${i % 97}" cy="${(i * 53) % 240}" r="${1 + (i % 9)}" fill="#${((i * 2654435) & 0xffffff).toString(16).padStart(6, "0")}"/>`).join("");
+  const kept = await Promise.all([loud, await sharp(loud).flatten().jpeg({ quality: 90 }).toBuffer(), Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 240">${dots}</svg>`), Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 500"><rect width="300" height="500" fill="#224488"/><image width="1600" height="500" href="data:image/png;base64,${loud.toString("base64").slice(0, 1_500_000)}"/></svg>`)].filter((b) => b.length <= LOGO_FILE_MAX).map((b) => uploadedLogo(new Uint8Array(b))));
+  const sizes = kept.map((l) => ("problem" in l ? 0 : l.src.length));
+  check(`  ${sizes.length} of the heaviest kept in at most 125 KB each`, sizes.length >= 3 && sizes.some((n) => n > 0) && sizes.every((n) => n < 125_000), sizes);
   const evil = await uploadedLogo(new Uint8Array(Buffer.from(EVIL)));
   check("an uploaded SVG is cleaned like any other", !("problem" in evil) && !/script|https:|onload/i.test(Buffer.from(evil.src.split(",")[1], "base64").toString()), "problem" in evil ? evil : "");
   const meta = new Uint8Array(await sharp(Buffer.from(art)).png().withExif({ IFD0: { Artist: "Dana Whitfield", Copyright: "private note" } }).toBuffer());
@@ -439,6 +448,28 @@ part("7. A logo file is data");
   const same = p2 && measure(await sharp(Buffer.from(p2.png)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).then((r) => ({ px: r.data, w: r.info.width, h: r.info.height })));
   check("  and it is the same logo", !!same && near(same.colors[0][0], "#0f2438", 8));
   check("  no logo, or an address in place of a picture: nothing", (await logoPng(null)) === null && (await logoPng({ src: "https://tracker.example/x.png", w: 10, h: 10 })) === null);
+}
+
+/* ===================================================================================== */
+part("7b. Whose website it is");
+{
+  const at = "larkfield.example";
+  const read = async (title: string, logoWords: string, more = "") => reading(site(at, "Larkfield Energy", { "/": html(page({ title, logo: home(logoWords ? `<img class="logo" src="/logo.svg" alt="${logoWords}">` : ""), more: `<h1>${title}</h1>${more}` })), "/site.css": css(sheet({ btn: "#224488" })), "/logo.svg": svg(logo(MARKS.waves("#224488"), "sign", "#224488")) }));
+  const ok: string[] = [];
+  for (const [t, l] of [["Larkfield Energy | Home", "Larkfield Energy"], ["Heat pumps in Fairview", "Larkfield Energy logo"], ["Larkfield Energy, Inc.", ""], ["LARKFIELD ENERGY", "logo"]]) if (!namesIt("Larkfield Energy", await read(t, l))) ok.push(`${t} / ${l}`);
+  check("a page whose title or logo holds the client's whole name is theirs", !ok.length, ok);
+  const no: string[] = [];
+  const SALE = ["The domain name larkfield.example is for sale!", "larkfield.example is for sale", "Larkfield Energy might be available for purchase", "Get this domain", "larkfield.example was recently registered at Registry", "larkfield.example isn't connected to a website yet", "Website Expired", "This shop is currently unavailable", "Premium domain larkfield.example", "This site is currently private"];
+  for (const [t, l] of [...SALE.map((t) => [t, "Registry"]), ["Larkfield | Dunmere Group", "Dunmere Group"], ["Larkfield Energy | Dunmere Group", "Dunmere Group"], ["Birchwell Bingo", "Birchwell Bingo"], ["Larkfield Foods", "Larkfield Foods"], ["Larkfield", "Larkfield"], ["Juniper Field", "Juniper Field"], ["Larkfield Energy is now part of Dunmere", "Dunmere"]]) {
+    const r = await read(t, l);
+    if (r.source === "site" && namesIt("Larkfield Energy", r)) no.push(`${t} / ${l}`);
+  }
+  check("a registrar, a name for sale, a buyer, a new owner, or one shared word is not", !no.length, no);
+  const same: [string, string, boolean][] = [["Larkfield Energy", "Larkfield Energy, Inc.", true], ["Larkfeild Energy", "Larkfield Energy", true], ["Larkfield Energy", "Larkfield Foods", false], ["Kanto", "Canta", false], ["Pinecrest Labs", "Millbrook AI", false]];
+  check("a client's name put right is the same client, another name is not", same.every(([a, b, y]) => sameClient(a, b) === y), same.filter(([a, b, y]) => sameClient(a, b) !== y));
+  const buyer = site("dunmeregroup.example", "Dunmere Group", { "/": html(page({ title: "Larkfield | Dunmere Group", logo: home('<img src="/logo.svg" alt="Dunmere Group">') })), "/logo.svg": svg(logo(MARKS.bars("#6b3f1d"), "dunmere", "#6b3f1d")) });
+  const pg = (name: string) => ({ name }) as Parameters<typeof sameCompany>[2];
+  check("an address that opens its buyer's page about it is the buyer's", !sameCompany(at, buyer.domain, pg("Larkfield, a Dunmere brand")) && !sameCompany("millpond.example", buyer.domain, pg("Millpond | Dunmere Group")));
 }
 
 /* ===================================================================================== */

@@ -112,7 +112,7 @@ export function doubted(w: Wearer, read: BrandRead, at: string): BrandRead {
   if (sharedSite(w.site, w.name)) return { ...blank, why: `${w.site} is not ${w.whose === "yours" ? "your firm's" : "the client's"} own website.` };
   // A firm with no name on file: its logo stands on "Yours" before the member taps it.
   if (w.whose === "yours" ? !w.name || [w.name, w.spare].some((n) => n && namesIt(n, read)) : w.said && namesIt(w.name, read)) return read;
-  return { ...blank, ...(read.name ? { why: `The name on it is ${read.name}.` } : {}), ask: [{ what: "company", say: w.name ? `Is ${w.site} the website of ${w.name}?` : `Is ${w.site} the client's website?`, choices: [{ label: "Yes, it is", pick: { site: w.site } }] }] };
+  return { ...blank, ...(read.name ? { why: `The name on ${w.site} is ${read.name}.` } : {}), ask: [{ what: "company", say: w.name ? `Is ${w.site} the website of ${w.name}?` : `Is ${w.site} the client's website?`, choices: [{ label: "Yes, it is", pick: { site: w.site } }] }] };
 }
 /**
  * What a wearer's website says of them. `known`: it was read before. A website never read is waited for this long, and one read

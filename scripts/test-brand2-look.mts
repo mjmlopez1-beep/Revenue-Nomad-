@@ -21,7 +21,7 @@
  * 10. A hundred taps drawn at random: what the member said stays, and each brand keeps its own changes.
  * 11. The panel drawn in every state: its words, its buttons, and the page's style sheet.
  */
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Module, { register } from "node:module";
@@ -83,6 +83,7 @@ const { brandOf, brandTest, forgetBrands, storedBrand } = await import("@/lib/pr
 const { TEXT_PAIRS, reads } = await import("@/lib/proposals/brand/look");
 const { con } = await import("@/lib/proposals/brand/color");
 const { LETTERS, CORNERS, LOGO_FILE_MAX, LOGO_TOO_BIG } = await import("@/lib/proposals/brand/types");
+const { unpackLook, forgetLogos, pack, sweepLogos } = await import("@/lib/proposals/brand/logos");
 const { SAY } = await import("@/lib/proposals/p3/lookOps");
 const API = await import("../app/api/proposals3/route.ts");
 const SIGN = await import("../app/api/sign/route.ts");
@@ -212,11 +213,15 @@ part("3. Each change");
   check("an answer to an older version of the page is refused", stale.status === 409, [stale.status, stale.error]);
 
   const asked = srv.asked.length;
+  let asks = 0;
   for (const typed of ["https://WWW.Birchwell.Example/pricing?x=1#top", "hello@birchwell.example", " birchwell.example/ "]) {
-    const r = await say(id, { site: typed });
+    let r = await say(id, { site: typed });
+    // Its page names another company: one tap says it is theirs all the same.
+    if (r.brand!.ask[0]?.what === "company") asks++, (r = await say(id, r.brand!.ask[0].choices[0].pick));
     check(`a website typed as "${typed.trim()}"`, r.status === 200 && r.brand!.client.site === "birchwell.example" && near(r.brand!.main, "#e8ff2a") && r.p3.site === "birchwell.example", [r.status, r.error, r.brand?.client.site, r.brand?.main]);
     v = r;
   }
+  check("  its page names another company, so Merlin asked, once", asks === 1, asks);
   check("  read once, and the look started again from there", srv.asked.slice(asked).filter((x) => x === "birchwell.example/").length === 1 && !v.brand!.changed.length);
   check("  the proposal keeps its client's name", v.proposal.company.name === "Larkfield Energy" && v.brand!.client.name === "Larkfield Energy");
   v = await say(id, { site: "larkfield.example" });
@@ -275,7 +280,7 @@ part("4. A question");
   const quiet = (x: Ans) => !x.brand!.ask.length && !x.brand!.why && !x.ready.some((r) => r.id === "look");
   check("a site that was shut, and one upload: the page wears the logo and its color, with nothing left to ask or explain", shut.brand!.ask[0].say === "Do you have a logo for Coppervale Health?" && quiet(given) && near(given.brand!.page.theme.cover, "#0a7a4a") && near(given.brand!.main, "#0a7a4a") && given.brand!.logo === "up", { ask: given.brand!.ask, why: given.brand!.why, cover: given.brand!.page.theme.cover });
   const next = await get(shut.proposal.id);
-  check("  the next visit shows the same page, and so does what is kept", JSON.stringify(next.brand!.page) === JSON.stringify(given.brand!.page) && JSON.stringify((await stored(shut.proposal.id)).p3!.look!.page) === JSON.stringify(given.brand!.page) && next.preview.brand.cover === given.brand!.page.theme.cover);
+  check("  the next visit shows the same page, and so does what is kept", JSON.stringify(next.brand!.page) === JSON.stringify(given.brand!.page) && JSON.stringify(unpackLook((await stored(shut.proposal.id)).p3!.look!).page) === JSON.stringify(given.brand!.page) && next.preview.brand.cover === given.brand!.page.theme.cover);
   const words = await say(shut.proposal.id, { logo: "none" });
   check('  "the name" in its place keeps the color', !words.brand!.page.logo && near(words.brand!.page.theme.cover, "#0a7a4a") && quiet(words));
   const undone = await say(shut.proposal.id, { reset: true });
@@ -290,9 +295,11 @@ part("4. A question");
   check("a company with no website: its logo is enough, and Merlin stops asking for one", quiet(bare) && near(bare.brand!.page.theme.cover, "#0a7a4a") && bare.brand!.client.ready && bare.brand!.client.site === null, bare.brand!.ask);
   const taken = await say(m.proposal.id, { site: "harborline-old.example" }).then((x) => up(x.proposal.id, green));
   check("  an address that is another company's now: the same", quiet(taken) && !/birchwell/i.test(JSON.stringify(taken.preview)), taken.brand!.ask);
-  const which = await draft("Juniper Field", "icons.example");
+  const nameless = await draft("Juniper Field", "icons.example");
+  // Its page says "Welcome" and no name.
+  const which = await say(nameless.proposal.id, nameless.brand!.ask[0].choices[0].pick);
   const first = await say(which.proposal.id, which.brand!.ask[0].choices[0].pick);
-  check('"Which logo?" answered with one of those found: its color comes with it', which.brand!.ask[0].say === "Which logo belongs to Juniper Field?" && quiet(first) && near(first.brand!.page.theme.cover, "#cc2222"), [first.brand!.ask, first.brand!.page.theme.cover]);
+  check('"Which logo?" answered with one of those found: its color comes with it', nameless.brand!.ask[0].what === "company" && which.brand!.ask[0].say === "Which logo belongs to Juniper Field?" && quiet(first) && near(first.brand!.page.theme.cover, "#cc2222"), [first.brand!.ask, first.brand!.page.theme.cover]);
   const firm = await say(shut.proposal.id, { whose: "yours" }, DANA);
   check("  not by another member", firm.status === 404);
   const hers = await draft("Dunmere Freight", "dunmere.example", DANA);
@@ -308,10 +315,10 @@ part('5. "Yours"');
   const y = await say(id, { whose: "yours" });
   views.push(["the member's own firm", y.brand!]);
   check("the page wears the member's firm's look", y.brand!.whose === "yours" && near(y.brand!.main, "#4a1a3c", 14) && y.brand!.page.logo!.src === y.brand!.yours.logo && y.preview.brand.whose === "yours", [y.brand!.main]);
-  check("  and the client's own look comes along, for a page that shows both", !!y.preview.brand.other && near(y.preview.brand.other.theme.cover, "#0f2438"));
+  check("  the client's page holds that look alone", !("other" in y.preview.brand) && !JSON.stringify(y.preview).includes("0f2438"));
   await say(id, { corners: "square" });
   const n = await draft("Dunmere Freight", "dunmere.example");
-  check("the next proposal starts in its client's look, and now carries the firm's beside it", n.brand!.whose === "client" && near(n.brand!.main, "#6b3f1d") && !!n.preview.brand.other, n.brand!.main);
+  check("the next proposal starts in its client's look, and its page has nothing of the firm's", n.brand!.whose === "client" && near(n.brand!.main, "#6b3f1d") && !("other" in n.preview.brand) && !!n.brand!.yours.logo && !JSON.stringify(n.preview).includes(n.brand!.yours.logo), n.brand!.main);
   const n2 = await say(n.proposal.id, { whose: "yours" });
   check('  "Yours" there has what was changed before', n2.brand!.changed.join() === "corners" && n2.brand!.page.theme.r === "2px");
   const c = await say(n.proposal.id, { whose: "client", second: "#00aa88" });
@@ -329,11 +336,12 @@ part('5. "Yours"');
   const s = await T.loadState();
   check("  it is kept with the member's private library", s.p3lib!.mem_vera.own!.site === "coppervale.example" && s.p3lib!.mem_vera.own!.picks.corners === "square" && s.p3lib!.mem_dana.own!.site === "millbrook.example");
   v = await say(id, { whose: "client" });
-  const moved = await post({ op: "patch", id: n2.proposal.id, site: "birchwell.example" });
-  check("the client's website changed elsewhere in the editor: the look follows it", moved.brand!.client.site === "birchwell.example" && near(moved.brand!.main, "#e8ff2a"), moved.brand!.main);
+  const moving = await post({ op: "patch", id: n2.proposal.id, site: "birchwell.example" });
+  const moved = await say(n2.proposal.id, moving.brand!.ask[0].choices[0].pick);
+  check("the client's website changed elsewhere in the editor: one tap, as its page names another company, and the look follows", moving.brand!.ask[0].what === "company" && !moving.brand!.page.logo && moved.brand!.client.site === "birchwell.example" && near(moved.brand!.main, "#e8ff2a"), moved.brand!.main);
   await say(n2.proposal.id, { whose: "yours" });
   const moved2 = await post({ op: "patch", id: n2.proposal.id, site: "norwood-dental.example" });
-  check('  a page in "Yours" stays in it', moved2.brand!.whose === "yours" && moved2.p3.site === "norwood-dental.example" && !!moved2.preview.brand.other && !near(moved2.preview.brand.other.theme.cover, "#e8ff2a", 60), moved2.brand!.whose);
+  check('  a page in "Yours" stays in it', moved2.brand!.whose === "yours" && moved2.p3.site === "norwood-dental.example" && !near(unpackLook((await stored(n2.proposal.id)).p3!.look!).other?.theme.cover, "#e8ff2a", 60), moved2.brand!.whose);
 }
 
 /* ===================================================================================== */
@@ -414,18 +422,102 @@ part("7. Slow, shut, and changed since");
 }
 
 /* ===================================================================================== */
+part("7b. A logo is kept once, and pointed at");
+{
+  const KEEP = path.join(dir, "members", "mem_vera", "logos");
+  const a = await draft("Dunmere Freight", "dunmere.example");
+  const files = () => readdirSync(KEEP).filter((f) => /^[0-9a-f]{40}$/.test(f)).length;
+  const n0 = files();
+  const heavy = await up(a.proposal.id, await sharp({ create: { width: 700, height: 260, channels: 3, background: "#ffffff" } }).composite([{ input: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="640" height="200"><defs><linearGradient id="g"><stop stop-color="#0a7a4a"/><stop offset="1" stop-color="#0a9a7a"/></linearGradient></defs><rect width="200" height="200" fill="url(#g)"/><rect x="230" y="40" width="60" height="160" fill="#0a7a4a"/><rect x="310" y="40" width="60" height="160" fill="#0a7a4a"/><rect x="390" y="40" width="60" height="160" fill="#0a7a4a"/></svg>') }]).png().toBuffer());
+  const copies = await Promise.all([1, 2, 3].map(() => post({ op: "duplicate", id: a.proposal.id })));
+  const went = await post({ op: "publish", id: a.proposal.id });
+  const st = await T.loadState();
+  const mine = st.proposals!.filter((p) => p.memberId === "mem_vera");
+  check("three copies and a share of a page with an uploaded logo: one more file, and no picture in the members' database", heavy.status === 200 && copies.every((c) => c.status === 200) && went.state === "live" && files() === n0 + 1 && !JSON.stringify([mine.map((p) => p.p3?.look), mine.flatMap((p) => p.sends.map((x) => x.doc.p3?.brand)), st.p3lib]).includes("data:image"), { files: files() - n0, live: went.state, error: went.error, status: copies.map((c) => c.status) });
+  const kept = JSON.stringify((await stored(a.proposal.id)).p3!.look);
+  check("  a kept look is a few thousand letters", kept.length < 4_000, kept.length);
+  const raw = JSON.stringify(await sign(went.link!));
+  check("  the client's page has the picture itself, and no pointer or member's id", raw.includes(heavy.brand!.page.logo!.src) && !/logo:mem_|mem_vera/.test(raw));
+  check("  nor has any answer to the member", !/logo:mem_/.test(JSON.stringify([went, copies, await get(a.proposal.id)])));
+  const name = /logo:mem_vera\/([0-9a-f]{40})/.exec(kept)![1];
+  const words = readFileSync(path.join(KEEP, name), "utf8");
+  rmSync(path.join(KEEP, name));
+  forgetLogos();
+  const lost = (await sign(went.link!)) as unknown as { doc: { p3: { brand: { page: { logo: unknown; name: string } } } } };
+  check("  the file gone: the name in letters stands there, and the page opens", lost.doc.p3.brand.page.logo === null && lost.doc.p3.brand.page.name === "Dunmere Freight");
+  writeFileSync(path.join(KEEP, name), words);
+  const spare = pack("mem_vera", `data:image/png;base64,${Buffer.from("spare").toString("base64")}`).split("/")[1];
+  const all = JSON.stringify(st.proposals);
+  const soon = await sweepLogos("mem_vera", all);
+  const late = await sweepLogos("mem_vera", all, Date.now() + 40 * DAY);
+  check("  one nobody points at goes after a month, not before, and none in use goes", soon === 0 && late >= 1 && !readdirSync(KEEP).includes(spare) && readdirSync(KEEP).includes(name), [soon, late]);
+  // A look that came in between the last answer and "Share".
+  const s1 = await draft("Dunmere Freight", "dunmere.example");
+  const no = await post({ op: "publish", id: s1.proposal.id, look: "0123456789abcdef" });
+  const yes = await post({ op: "publish", id: s1.proposal.id, look: s1.brand!.mark });
+  check("a page whose look changed since it was last shown is not shared: the member sees it first", no.status === 409 && /look just changed/.test(no.error ?? "") && yes.state === "live", [no.status, no.error, yes.error]);
+}
+
+/* ===================================================================================== */
+part("7c. Whose website it is");
+{
+  const wide = await draft("Larkfield Energy", "larkfield.example");
+  await up(wide.proposal.id, new Uint8Array(Buffer.from(logo(MARKS.waves("#d2203a"), "larkfield", "#d2203a"))), "image/svg+xml");
+  await say(wide.proposal.id, { main: "#d2203a" });
+  const copy = await post({ op: "duplicate", id: wide.proposal.id });
+  const rename = (id2: string, name: string) => T.tableInternals.mutate((s) => void (s.proposals!.find((p) => p.id === id2)!.companyName = name));
+  await rename(copy.proposal.id, "Larkfield Energy Inc");
+  const same = await get(copy.proposal.id);
+  check("a client's name put right keeps the look", same.brand!.logo === "up" && same.brand!.main === "#d2203a", [same.brand!.logo, same.brand!.main]);
+  await rename(copy.proposal.id, "Pinecrest Labs");
+  const other = await get(copy.proposal.id);
+  check("a copy whose client is another one has nothing of the first: no logo, no color, and Merlin asks", !other.brand!.page.logo && other.brand!.main !== "#d2203a" && !other.brand!.logos.length && !JSON.stringify(other.preview).includes("d2203a") && other.brand!.ask.length > 0, [other.brand!.logo, other.brand!.main, other.brand!.ask]);
+  const shared = await post({ op: "publish", id: copy.proposal.id });
+  check("  nor is anything of the first shared", shared.state === "live" && !/d2203a|Larkfield Energy"/.test(JSON.stringify(((await sign(shared.link!)) as { doc?: { p3?: { brand?: unknown } } }).doc?.p3?.brand)), shared.error);
+
+  // Out with a client, or agreed, before the switch: it stays as it was, and Merlin reads nothing for it.
+  process.env.RN_P3_BRAND = "0";
+  const before = [await draft("Larkfield Energy", "larkfield.example"), await draft("Larkfield Energy", "larkfield.example")];
+  for (const x of before) await post({ op: "publish", id: x.proposal.id });
+  await post({ op: "mark", id: before[1].proposal.id, state: "accepted" });
+  const looked = await Promise.all(before.map((x) => get(x.proposal.id)));
+  process.env.RN_P3_BRAND = "1";
+  const since = await Promise.all(before.map((x) => get(x.proposal.id)));
+  const asIs = (v: Ans) => JSON.stringify([v.preview, v.p3.brand, v.state]);
+  check("a page out or agreed before the switch never changes its look, nor offers to", looked.map((v) => v.state).join() === "live,accepted" && since.every((v, i) => asIs(v) === asIs(looked[i]) && !("brand" in v)), since.map((v) => [v.state, Object.keys(v.preview.brand)]));
+  const drafted = await post({ op: "mark", id: before[0].proposal.id, state: "draft" });
+  check("  back in draft, the first can wear one", !!drafted.brand, drafted.error);
+  const CALL = (text: string, more: object = {}) => S3.start3(VERA, { text: `[00:01] Marcus Bell: Sixty quotes are open today and nobody follows up. ${text} We want one person on it two days a week.`, kind: "call", companyName: "Larkfield Energy", manual: true, ...more });
+  const n = srv.asked.length;
+  const abroad = await CALL("Our site is larkfield.com.au by the way.");
+  check('a site ending in ".com.au" is read whole, not as the ".com" of another company', abroad.p3.site === "larkfield.com.au" && !srv.asked.slice(n).some((x) => x.startsWith("larkfield.com/")), abroad.p3.site);
+  const later = await CALL("The quotes are in birchwell.example now. Ours is larkfield.example.");
+  check("of several sites in a call, Merlin asks about the one with the client's name", later.p3.site === "larkfield.example" && later.brand!.ask[0]?.say === "Is larkfield.example the website of Larkfield Energy?", later.p3.site);
+  const second = await CALL("Ours is larkfield.example.", { site: "birchwell.example", siteTyped: false });
+  check("a website left in the field by another call gives way to this call's own", second.p3.site === "larkfield.example", second.p3.site);
+  const typed = await CALL("The notes are on birchwell.example.", { site: "larkfield.example", siteTyped: true });
+  check("  one the member typed stays, and is worn at once as its page names the client", typed.p3.site === "larkfield.example" && !!typed.brand!.page.logo && !typed.brand!.ask.length, typed.brand!.ask);
+  const builder = src("app/post/proposals3/builder/Builder.tsx");
+  check("  the builder says which it is, and clears a filled one with the next call", /siteTyped, agree/.test(builder) && /if \(!typedRef\.current\) setSite\(""\)/.test(builder));
+}
+
+/* ===================================================================================== */
 part("8. A draft from before the switch");
 {
   forgetBrands();
   const now = await get(old.proposal.id);
   check("it opens in the colors it had, and its client's website is read meanwhile", now.status === 200 && !!now.brand && reads(now.brand.page.theme));
   await brandOf("larkfield.example");
-  const then = await get(old.proposal.id);
-  check("  then it wears their look by itself", near(then.brand!.main, "#0f2438") && !!then.preview.brand.page?.logo);
+  const asks = await get(old.proposal.id);
+  check("  nobody has said that website is theirs, so Merlin asks", asks.brand!.ask[0]?.what === "company" && !asks.brand!.page.logo, asks.brand!.ask);
+  const then = await say(old.proposal.id, asks.brand!.ask[0].choices[0].pick);
+  check("  one tap, and it wears their look", near(then.brand!.main, "#0f2438") && !!then.preview.brand.page?.logo);
   process.env.RN_P3_BRAND = "0";
   const off = await get(old.proposal.id);
   const offNew = await get(id);
   check("the switch turned off again: both as before, whatever was stored", !("brand" in off) && !("page" in off.preview.brand) && !("brand" in offNew) && !("look" in offNew.p3) && !/k-look/.test(page(off)));
+  const was = (await stored(old.proposal.id)).p3!;
+  check("  a draft from before has the colors it had before the switch, to the letter", JSON.stringify(off.p3.brand) === JSON.stringify(old.p3.brand) && !!was.look?.had, [off.p3.brand, old.p3.brand]);
   check("  a page already with a client keeps the look it went out in", JSON.stringify(await sign(link)).includes('"theme"'));
   process.env.RN_P3_BRAND = "1";
 }
@@ -441,7 +533,7 @@ part("9. A website that may be somebody else's");
   const f = await start("birchwell.example");
   views.push(["a website found in a call", f.brand!]);
   const q = f.brand!.ask[0];
-  check("a call that names somebody else's website: Merlin asks if it is the client's, and says whose name is on it", f.p3.site === "birchwell.example" && q.say === "Is birchwell.example the website of Larkfield Energy?" && q.choices.map((c) => c.label).join() === "Yes, it is" && f.brand!.why === "The name on it is Birchwell Software.", { ask: f.brand!.ask, why: f.brand!.why });
+  check("a call that names somebody else's website: Merlin asks if it is the client's, and says whose name is on it", f.p3.site === "birchwell.example" && q.say === "Is birchwell.example the website of Larkfield Energy?" && q.choices.map((c) => c.label).join() === "Yes, it is" && f.brand!.why === "The name on birchwell.example is Birchwell Software.", { ask: f.brand!.ask, why: f.brand!.why });
   const p3 = (await stored(f.proposal.id)).p3!;
   check("  nothing of that company is on the page, in the panel's swatches and logos, or kept", !/birchwell/i.test(seen(f)) && !f.brand!.colors.length && !f.brand!.logos.length && f.preview.brand.page!.name === "Larkfield Energy" && !/birchwell/i.test(JSON.stringify([p3.look, { ...p3.brand, domain: "" }])) && p3.brand!.source === "neutral", seen(f).slice(0, 300));
   check("  the ready check has the question, and it holds nothing back", f.ready.some((r) => r.id === "look" && r.label === q.say && !!(r as { soft?: boolean }).soft));
@@ -454,16 +546,21 @@ part("9. A website that may be somebody else's");
   check('  "Yes, it is": the look goes on at once, with the color picked, and the website is not opened again', !!yes.brand!.page.logo && !yes.brand!.ask.some((a) => a.what === "company") && near(yes.brand!.main, "#1f7a4d") && srv.asked.length === reads0, { ask: yes.brand!.ask, asked: srv.asked.slice(reads0) });
   const back = await get(f.proposal.id);
   check("  it stays so on the next visit", !!back.brand!.page.logo && !back.brand!.ask.some((a) => a.what === "company"));
+  await T.tableInternals.mutate((s) => void (s.proposals!.find((p) => p.id === long.proposal.id)!.companyName = "Larkfield Energy, Inc."));
   const right = await say(long.proposal.id, { site: "larkfield.example" });
-  check("  or the right website typed instead: their look, and no question", right.brand!.client.site === "larkfield.example" && near(right.brand!.main, "#0f2438") && !right.brand!.ask.length, right.brand!.ask);
+  check("  or the right website typed instead, and its page names the client: their look, and no question", right.brand!.client.site === "larkfield.example" && near(right.brand!.main, "#0f2438") && !right.brand!.ask.length, right.brand!.ask);
 
-  const own = await start("larkfield.example");
-  check("a call that names the client's own website: their look, and no question", !!own.brand!.page.logo && near(own.brand!.main, "#0f2438") && !own.brand!.ask.length, own.brand!.ask);
+  const heard = await start("larkfield.example");
+  check("a call that names the client's own website: nobody said it is theirs, so Merlin asks", heard.brand!.ask[0]?.say === "Is larkfield.example the website of Larkfield Energy?" && !heard.brand!.page.logo, heard.brand!.ask);
+  const own = await say(heard.proposal.id, heard.brand!.ask[0].choices[0].pick);
+  check("  one tap, and it is theirs", !!own.brand!.page.logo && near(own.brand!.main, "#0f2438") && !own.brand!.ask.length, own.brand!.ask);
   const filled = await start("birchwell.example", "Larkfield Energy", { site: "birchwell.example" });
   check("the builder's website field, filled in by Merlin from the call, is asked about all the same", filled.brand!.ask[0].say === q.say && !filled.brand!.page.logo, filled.brand!.ask);
   const hand = await post({ op: "blank", companyName: "Three Rivers Group", site: "larkfield.example" });
   const typed = await start("birchwell.example", "Three Rivers Group", { site: "www.larkfield.example/about" });
-  check("a website the member typed is taken at their word, whatever its name", !!hand.brand!.page.logo && !hand.brand!.ask.length && near(typed.brand!.main, "#0f2438") && !typed.brand!.ask.length, [hand.brand!.ask, typed.brand!.ask]);
+  check("a website the member typed whose page names another company: asked about, not worn", [hand, typed].every((x) => x.brand!.ask[0]?.say === "Is larkfield.example the website of Three Rivers Group?" && !x.brand!.page.logo) && typed.p3.site === "larkfield.example", [hand.brand!.ask, typed.brand!.ask]);
+  const isTheirs = await say(hand.proposal.id, hand.brand!.ask[0].choices[0].pick);
+  check("  one tap, and it is taken at their word", !!isTheirs.brand!.page.logo && !isTheirs.brand!.ask.length);
   await T.tableInternals.mutate((s) => void (s.proposals!.find((p) => p.id === hand.proposal.id)!.companyName = "Pinecrest Labs"));
   const renamed = await get(hand.proposal.id);
   check("  a yes is for that client: the same page for another one asks again", renamed.brand!.ask[0]?.say === "Is larkfield.example the website of Pinecrest Labs?" && !renamed.brand!.page.logo, renamed.brand!.ask);
@@ -479,7 +576,7 @@ part("9. A website that may be somebody else's");
   const file2 = await start("birchwell.example", "Norwood Dental");
   check("  with a call that names somebody else's website: theirs on file is read instead", file2.p3.site === "norwood-dental.example" && !!file2.brand!.page.logo && file2.brand!.page.logo.src === file.brand!.page.logo?.src && !file2.brand!.ask.length, { site: file2.p3.site, ask: file2.brand!.ask });
   const file3 = await start("birchwell.example", "Norwood Dental", { site: "larkfield.example" });
-  check("  one the member typed goes before it", file3.p3.site === "larkfield.example" && near(file3.brand!.main, "#0f2438"), file3.p3.site);
+  check("  one the member typed goes before it", file3.p3.site === "larkfield.example" && file3.brand!.ask[0]?.what === "company" && !file3.brand!.page.logo, [file3.p3.site, file3.brand!.ask]);
 
   const before = srv.asked.length;
   const said: string[] = [];
@@ -512,12 +609,15 @@ part("9. A website that may be somebody else's");
   const gone = await say(own.proposal.id, { site: "harborline-old.example" });
   const restyled = await say(own.proposal.id, { letters: "classic" });
   check("  one they typed stays theirs while Merlin asks where it went, whatever else is changed", gone.brand!.ask[0]?.say === "Is birchwell.example the website of Tran Advisory now?" && restyled.brand!.yours.site === "harborline-old.example" && (await T.loadState()).p3lib!.mem_vera.own!.site === "harborline-old.example" && restyled.brand!.letters === "classic", { ask: gone.brand!.ask, site: restyled.brand!.yours.site });
-  for (const name of ["Coppervale", "Coppervale Health Advisors", ""]) {
+  for (const name of ["Coppervale", "Coppervale Health LLC", ""]) {
     await firmIs(name);
     const y = await say(own.proposal.id, { whose: "yours" });
     if (!y.brand!.page.logo || y.brand!.ask.length) said.push(`firm ${name}: ${JSON.stringify(y.brand!.ask)}`);
   }
-  check("  a firm whose name agrees, or that has none on file, is not asked about", !said.length, said);
+  check("  a firm the page names, or that has no name on file, is not asked about", !said.length, said);
+  await firmIs("Coppervale Health Advisors");
+  const part1 = await say(own.proposal.id, { whose: "yours" });
+  check("  one whose whole name is not on the page is", part1.brand!.ask[0]?.what === "company" && !part1.brand!.page.logo, part1.brand!.ask);
 }
 
 /* ===================================================================================== */
