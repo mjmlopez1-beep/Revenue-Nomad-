@@ -291,6 +291,12 @@ try {
       if (frac) {
         await p.locator("[data-w2-invite]").click();
         await sleep(800);
+        // Until 2026-12-25 the note carried the member's own sign-in link: whoever got the invite could open the member's account.
+        const code = ((await (await fetch(`${main.url}/api/table`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } })).json()) as { me?: { inviteCode?: string } }).me?.inviteCode;
+        const link = (await sheet(p).locator(".w2-link").innerText()).trim();
+        const goes = await sheet(p).locator("a[href]").evaluateAll((l) => l.map((a) => decodeURIComponent((a as HTMLAnchorElement).href)));
+        check("the invite carries the member's invite link, in the note and in the email it opens", !!code && link === `${main.url}/?ref=${code}` && goes.length === 2 && goes.every((h) => h.includes(link)), [code, link, goes]);
+        check("...and never the link that signs in as them", !/[?&]k=/.test([link, ...goes].join(" ")) && !(await p.content()).includes(X.TOK("jo")), link);
         await look(p, "note-invite", w);
         await p.keyboard.press("Escape");
       }
