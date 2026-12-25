@@ -19,7 +19,7 @@
  *     nothing else; the admin gets them.
  *  3. The response headers (SEC-3): Content-Security-Policy, Permissions-Policy and Cross-Origin-Opener-Policy on pages
  *     and API answers; the sign-in cookie HttpOnly and SameSite=Lax (Secure over https).
- *  4. Signing in (SEC-2): the member's own sign-in link comes only from POST { myLink: true }; an emailed link works once.
+ *  4. Signing in (SEC-2): the member's own sign-in link comes only from POST { myLink: "settings" }; an emailed link works once.
  *  5. In Chromium: every kind of page with no Content-Security-Policy violation and no console error; no sign-in cookie
  *     in document.cookie; the account menu has Sign out and, for a member, no Pilot metrics; Sign out signs out.
  */
@@ -557,9 +557,9 @@ console.log("\n3. The response headers and the cookies (SEC-3)");
 step = "sign-in";
 console.log("\n4. Signing in (SEC-2)");
 {
-  const mine = await req("POST", "/api/table", { as: "m_free", body: { myLink: true } });
-  check("the member's own link comes from POST { myLink: true }, never cached", mine.status === 200 && mine.json?.link === `${BASE}/?k=${TOK.m_free}` && /no-store/.test(mine.headers.get("cache-control") ?? ""), { status: mine.status, keys: Object.keys(mine.json ?? {}) });
-  const none = await req("POST", "/api/table", { body: { myLink: true } });
+  const mine = await req("POST", "/api/table", { as: "m_free", body: { myLink: "settings" } });
+  check("the member's own link comes from POST { myLink: \"settings\" }, never cached", mine.status === 200 && mine.json?.link === `${BASE}/?k=${TOK.m_free}` && /no-store/.test(mine.headers.get("cache-control") ?? ""), { status: mine.status, keys: Object.keys(mine.json ?? {}) });
+  const none = await req("POST", "/api/table", { body: { myLink: "settings" } });
   check("signed out, there is no link to hand over (401)", none.status === 401 && onlyError(none), none.status);
   // An emailed link: once.
   const before = mails.length;
