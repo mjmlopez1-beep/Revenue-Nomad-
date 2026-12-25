@@ -265,6 +265,13 @@ export function wayInTo(x: RecordInput): DayWay {
   }
   return r;
 }
+/**
+ * The way to the client itself: the same rule without the fractionals in a seat there now. Home's plan asks a client for a reply,
+ * so at a company where the way in is a hello to a fellow fractional, its note goes to whoever decides, or can bring them in.
+ */
+export function clientWay(x: RecordInput): DayWay {
+  return wayInTo(x.ways ? { ...x, ways: { ...x.ways, routes: x.ways.routes.filter((r) => !catchUpRoute(r)) } } : x);
+}
 
 /* ---------- the next step ---------- */
 
@@ -304,6 +311,8 @@ export interface CompanyRecord {
   status: CompanyStatus;
   reason: { line: string; signal: string } | null;
   wayIn: DayWay;
+  /** Where `wayIn` is a fractional in their seat there: the way to the client itself. Only for Home's plan, which asks for it. */
+  client?: DayWay;
   nextStep: NextStep;
 }
 /** Why now, in one sentence, with its signal's age. Null with no signal and no open role on file. */

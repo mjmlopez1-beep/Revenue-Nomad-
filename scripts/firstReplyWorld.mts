@@ -145,6 +145,8 @@ export function writeFirstReplyWorld(dir: string, t0 = Date.now()): void {
   for (const c of seed.contacts) c.fields.email = `${c.fields.name.split(" ")[0].toLowerCase()}@madeup.example`;
   for (const [id, co, name] of [["p_cob", "c_lpcobaltrob", "Rae Lindqmade"], ["p_fern", "c_lpfernhill", "Uma Frostmade"], ["p_map", "c_lpmapleton", "Gil Haydenmade"]])
     seed.contacts.push({ id, companyId: co, fields: { name, title: "CEO", relationship: "Decision maker", ...(id === "p_fern" ? {} : { email: `${id}@madeup.example` }) } });
+  // A fellow fractional is there now, so Brightline's own page says "Say hello to Owen". The plan's note is to its CEO all the same.
+  seed.engagements.push({ id: "e_frowen", companyId: "c_lpbrightline", verified: true, fields: { source: "Member", operator: "Owen Blakemade", role: "Fractional CFO", function: "Finance", type: "Fractional", status: "Active", start: "2025-06", end: "Ongoing" } });
   writeFileSync(sf, JSON.stringify(seed));
 }
 export const firstReplyEnv = (dir: string, base?: string): Record<string, string> => ({ ...worldEnv(dir, base), RN_FIRST_REPLY: "1" });

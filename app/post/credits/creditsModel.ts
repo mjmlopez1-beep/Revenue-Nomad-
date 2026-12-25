@@ -333,8 +333,8 @@ export function threeLines(
     {
       n: "−",
       t: me.openAll || me.proOpens ? "You spend on email and phone." : "You spend to see.",
-      // Your first reply's free emails, on the trial and for a member who paid before its end (nothing for anyone else).
-      s: [me.openAll ? PRICE_SAY.pro : me.proOpens ? PRICE_SAY.trial : PRICE_SAY.freeCompany, PRICE_SAY.contact, freeEmailsWords(me.plan)].filter(Boolean).join(" "),
+      // Then Your first reply's free emails, on the trial and for a member who paid before its end (nothing for anyone else).
+      s: `${me.openAll ? `${PRICE_SAY.pro} ${PRICE_SAY.contact}` : me.proOpens ? `${PRICE_SAY.trial} ${PRICE_SAY.contact}` : `${PRICE_SAY.freeCompany} ${PRICE_SAY.contact}`} ${freeEmailsWords(me.plan)}`.trim(),
     },
     {
       n: "+1",

@@ -196,6 +196,11 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
     </button>
   );
   const whenPick = <WhenPick value={when} onChange={setWhen} first={toFirst ?? "they"} can={wait} />;
+  const inGmail = (lead: boolean) => (
+    <a className={`btn${lead ? " btn-pine" : ""} mn-go`} href={gmail!} target="_blank" rel="noreferrer" onClick={() => used()}>
+      <BrandLogo brand="gmail" size={16} named /> Open in Gmail
+    </a>
+  );
   const inMail = gmail ? (
     <a className="mn-other" href={mailtoLink(toAddr, send.on ? subjectOut : subject, body)} onClick={() => used()}>
       Another mail app
@@ -217,11 +222,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
           {gmail ? null : noEmail("rest")}
           {send.on && gmail ? whenPick : null}
           {send.on && gmail ? approveBtn(false) : null}
-          {gmail ? (
-            <a className="btn mn-go" href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
-              <BrandLogo brand="gmail" size={16} named /> Open in Gmail
-            </a>
-          ) : null}
+          {gmail ? inGmail(false) : null}
           {inMail}
           {answers}
           {markSent}
@@ -269,18 +270,10 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
             <div className="mn-acts">
               {send.on && approveBtn(true)}
               {!gmail && noEmail(plan ? "first" : undefined)}
-              {planMail ? (
-                <a className="btn btn-pine mn-go" href={gmail!} target="_blank" rel="noreferrer" onClick={() => used()}>
-                  <BrandLogo brand="gmail" size={16} named /> Open in Gmail
-                </a>
-              ) : null}
+              {planMail ? inGmail(true) : null}
               <OtherWays tuck={!!plan || tuck} label={plan ? PLAN_WAYS : undefined}>
               {plan && !gmail ? noEmail("rest") : null}
-              {gmail && !planMail ? (
-                <a className={`btn${send.on ? "" : " btn-pine"} mn-go`} href={gmail} target="_blank" rel="noreferrer" onClick={() => used()}>
-                  <BrandLogo brand="gmail" size={16} named /> Open in Gmail
-                </a>
-              ) : null}
+              {gmail && !planMail ? inGmail(!send.on) : null}
               {plan && !gmail ? null : (
                 <button type="button" className="btn mn-go" onClick={() => void copy()}>
                   Copy note

@@ -421,6 +421,14 @@ const taps: Record<string, () => Promise<void>> = {
       await x.p.locator('[data-contact-unlock="email"][data-free]').first().click();
       const got = await x.p.waitForFunction(() => /@madeup\.example/.test(document.querySelector("[role=dialog], .m-sheet")?.textContent ?? "") || [...document.querySelectorAll("input")].some((i) => /@madeup\.example/.test(i.value)), null, { timeout: 15_000 }).then(() => true, () => false);
       const now = saved().ledger.filter((l: any) => l.memberId === ID.TRIAL);
+      if (w === COMPUTER) {
+        // A fractional is in a seat there now, so the company's own page says hello to them. The tap still finds the plan's note, and the plan stays.
+        const co = v0.picks[at].head;
+        await x.p.keyboard.press("Escape");
+        await x.p.waitForFunction(() => !document.querySelector("[data-plan-note]"), null, { timeout: 15_000 }).catch(() => {});
+        const v = await until(x.p, (q) => q.picks.some((r: any) => /Write to Ivo/.test(r.sub ?? "")));
+        check("where a fractional works now the note is to who decides, and closing it leaves the company on the card", first === "Ivo" && /Brightline Health/.test(co) && v.state === "start" && v.picks.length === 3 && v.picks.some((r: any) => /Brightline Health/.test(r.head) && r.sub === "Write to Ivo, the CEO"), [first, co, v.picks]);
+      }
       fault(5, `${w}: one tap opens it, no price asked, no credit spent`, got && now.filter((l: any) => l.why === "reply").length === at + 1 && now.reduce((s: number, l: any) => s + l.delta, 0) === c0, [got, now.slice(-3), await said(x.p)]);
       await x.ctx.close();
     }

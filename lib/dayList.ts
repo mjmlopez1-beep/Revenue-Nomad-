@@ -24,7 +24,7 @@ import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
 import { committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
-import { companyInternalOf, wayInOf } from "./paths/ways";
+import { companyInternalOf, onceOpen, wayInOf } from "./paths/ways";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
 import { businessDaysSince, dealMoves } from "./dealMoves";
 import { askAnswers, companyRecords } from "./company/records";
@@ -198,17 +198,19 @@ async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<Re
   const rows = new Map(pool.map((p) => [p.wire.id, p.wire.row] as const));
   // An introduction made: the note goes to who decides there, the person the company's own page names.
   const met = x.pipe.entries.filter((e) => e.intro?.yes).map((e) => e.company);
-  const ways = await companyRecords(token, [...pool.map((p) => p.wire.id), ...met], { tz, nowMs, pipe: x.pipe, rows });
-  const decides = new Map(met.flatMap((id) => ((who) => (who && !/^(Who decides$|Whoever |Their )/.test(who) ? [[id, who] as const] : []))(ways.get(id)?.wayIn.nodes.find((n) => n.role === "decides")?.label)));
+  const ways = await companyRecords(token, [...pool.map((p) => p.wire.id), ...met], { tz, nowMs, pipe: x.pipe, rows, client: true });
+  const decides = new Map(met.flatMap((id) => ((who) => (who && !/^(Who decides$|Whoever |Their )/.test(who) ? [[id, who] as const] : []))((ways.get(id)?.client ?? ways.get(id)?.wayIn)?.nodes.find((n) => n.role === "decides")?.label)));
   const opens = s.planOpens?.[m.id] ?? {};
   const picks = planPicks(
     pool.flatMap(({ wire, move }) => {
       const rec = recs.get(wire.id);
       if (!rec) return [];
       const id = companyInternalOf(seed, s, wire.id);
-      const way = ways.get(wire.id)?.wayIn ?? null;
-      const mail = hasMail(rec, way, move, () => (id ? wayInOf(seed, s, m, id, nowMs).routes.find((r) => r.id === way!.route)?.steps[0] : undefined));
-      return [{ row: wire.row, rec, open: move.open, kind: move.way.kind, way, warm: !!wire.warm, mail, fresh: !!id && !!opens[id] && localDay(Date.parse(opens[id]), tz) === today, fn: mv.me.function ?? null, today }];
+      const { wayIn: way = null, client } = ways.get(wire.id) ?? {};
+      const to = client ?? way;
+      const mail = hasMail(rec, to, move, () => (id ? wayInOf(seed, s, m, id, nowMs).routes.find((r) => r.id === to!.route)?.steps[0] : undefined));
+      const once = rec.hidden && id ? onceOpen(seed, s, m, id, nowMs) : null;
+      return [{ row: wire.row, rec, open: move.open, kind: move.way.kind, way, client, warm: !!wire.warm, once, mail, fresh: !!id && !!opens[id] && localDay(Date.parse(opens[id]), tz) === today, fn: mv.me.function ?? null, today }];
     }),
     mv.me.proOpens ? mv.me.proOpens.left : Infinity,
   );

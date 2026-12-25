@@ -38,8 +38,9 @@ export const planToast =
 export function PlanSaid({ live = false }: { live?: boolean }) {
   const v = useSyncExternalStore(sub, () => now, () => null);
   const box = useRef<HTMLDivElement>(null);
+  // Brought into view when it is said, and left where it is when Home is opened again.
   useEffect(() => {
-    if (v) box.current?.scrollIntoView({ block: "nearest" });
+    if (v && v.until - Date.now() > STAYS_MS - 5000) box.current?.scrollIntoView({ block: "nearest" });
   }, [v]);
   // A phone put away stops the timer: what ran out meanwhile goes the moment the page is back.
   useEffect(() => {

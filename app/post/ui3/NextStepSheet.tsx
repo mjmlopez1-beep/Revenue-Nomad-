@@ -35,7 +35,7 @@ import { meetAnyone, meetWords } from "@/lib/firstReplyWords";
 const FollowUpSheet = dynamic(() => import("../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false });
 const AskSheet = dynamic(() => import("./Warm").then((m) => m.AskSheet), { ssr: false });
 
-export function NextStepSheet({ id, rec: given, onClose: close, route, to, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** After an introduction: who decides there, as the page that opened it named them (Home's plan). */ to?: string; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
+export function NextStepSheet({ id, rec: given, onClose: close, route, way, to, onNone }: { id: string; rec: CompanyRecord | null; onClose: () => void; /** The way in to write from, in place of the record's own (Home's plan, past a fractional in their seat there). */ way?: DayWay; /** After an introduction: who decides there, as the page that opened it named them (Home's plan). */ to?: string; /** A way in other than the record's own (a person's row on the company page). */ route?: string | null; /** Nobody to write to from here: the company page opens the note to whoever decides. Else the company's page opens. */ onNone?: () => void }) {
   const c = useApp();
   // Closed once, whoever closes it: a page with several notes to write moves on by one.
   const gone = useRef(false);
@@ -47,6 +47,7 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, to, onNon
   // Tapped before the page had the company's record: it is on its way, and the note waits for the person it names.
   const own = useRecord(id);
   const rec = given ?? own;
+  const by = way ?? rec?.wayIn ?? null;
   const [late, setLate] = useState(false);
   // Nobody by that name to write to after all: the note to whoever decides.
   const [noTo, setNoTo] = useState(false);
@@ -72,7 +73,7 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, to, onNon
   // Nothing to draft from here: the company's own page has every way to reach it.
   const closed = !!deal && !isOpen(deal.stage);
   const none = onNone ?? (() => c.openCompany(id));
-  const away = !route && !answer && !asked && !(deal && isOpen(deal.stage) && deal.stage !== "reach") && (!i || i.c.hidden ||  (!!rec && !rec.wayIn.route && !rec.wayIn.record && rec.wayIn.kind !== "write"));
+  const away = !route && !answer && !asked && !(deal && isOpen(deal.stage) && deal.stage !== "reach") && (!i || i.c.hidden || (!!by && !by.route && !by.record && by.kind !== "write"));
   useEffect(() => {
     if (route) return;
     if (answer) (onClose(), openConversation(c.openPage, answer));
@@ -85,8 +86,8 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, to, onNon
   // The introducer said yes: the member's first note to who decides there. Never the same ask again.
   if (deal?.intro?.yes && i && !i.c.hidden) return to && !noTo ? <PersonDraftSheet r={{ companyId: id, label: to, named: true }} onClose={onClose} onNone={() => setNoTo(true)} /> : <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;
-  if (rec?.wayIn.route) return <WaySheet id={id} name={rec.name} route={rec.wayIn.route} way={rec.wayIn} onClose={onClose} />;
-  if (rec?.wayIn.record) return <RecordSheet id={id} way={rec.wayIn} onClose={onClose} onNone={none} />;
+  if (by?.route) return <WaySheet id={id} name={rec?.name ?? i?.c.name ?? null} route={by.route} way={by} onClose={onClose} />;
+  if (by?.record) return <RecordSheet id={id} way={by} onClose={onClose} onNone={none} />;
   if (!rec && !late) return null;
   return i ? <CompanyNoteSheet i={i} radar={null} onClose={onClose} /> : null;
 }

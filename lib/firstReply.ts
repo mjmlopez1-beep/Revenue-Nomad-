@@ -54,6 +54,8 @@ export interface PlanPick {
   why: string;
   /** Opened with one of the trial's free opens first. */
   open: boolean;
+  /** The way its note is written from, only where the company's own page leads with a fractional who works there now. */
+  way?: DayWay;
 }
 export interface PlanSent {
   entry: string;
@@ -149,8 +151,13 @@ export interface PickIn {
   open: Move["open"];
   /** What Merlin has on who is there, with the member's own locks (buildMove). */
   kind: Move["way"]["kind"];
+  /** Its way in, as its own page has it. */
   way: DayWay | null;
+  /** Where that is a fractional in their seat there: the way to the client itself (lib/company/record.ts clientWay). */
+  client?: DayWay | null;
   warm: boolean;
+  /** Still locked: whom the member could write to once it is open (lib/paths/ways.ts onceOpen). */
+  once?: "warm" | "named" | null;
   /** The one the note goes to has an email: the member's own, or one on file here. */
   mail?: boolean;
   /** Opened for the member today: it keeps its place on the card. */
@@ -189,16 +196,19 @@ export function whyNow(co: string | null, row: RadarRow, open: Move["open"], tod
 /** At a company still locked, where nobody is named yet. */
 const KNOWS = "Merlin knows who to write to";
 const WARM = "You have a warm path in";
+/** The plan's note goes to the client: past a fractional in their seat there, to whoever decides or can bring the member in. */
+const clientOf = (x: Pick<PickIn, "way" | "client">): DayWay | null => x.client ?? x.way;
 /** How near the way in is, the best first, and its words. Null: no way the plan may offer. */
-export function planWay(x: Pick<PickIn, "way" | "kind" | "warm">): { rank: number; sub: string } | null {
-  const w = x.way;
+export function planWay(x: Pick<PickIn, "way" | "client" | "kind" | "warm" | "once">): { rank: number; sub: string } | null {
+  const w = clientOf(x);
   if (!w || w.catchUp) return null;
   const to = noteTo(w);
   const f = to ? firstName(to) : "";
   if (w.kind === "locked") {
-    // The names open with the company. What is said here is only that Merlin has someone to write to.
-    if (x.warm || x.kind === "know") return { rank: WARM_LOCKED, sub: WARM };
-    return x.kind === "buyer" ? { rank: 5, sub: KNOWS } : null;
+    // The names open with the company. What is said here is only that Merlin has someone to write to, and only where the tap finds them.
+    const near = x.warm || x.kind === "know";
+    if (!x.once || !(near || x.kind === "buyer")) return null;
+    return near && x.once === "warm" ? { rank: WARM_LOCKED, sub: WARM } : { rank: 5, sub: KNOWS };
   }
   if (!w.route && !w.record) return null;
   if (w.kind === "intro") return /can introduce you\.$/.test(w.head) ? { rank: 0, sub: `${f} can introduce you` } : / knows .*\.$/.test(w.head) ? { rank: 0, sub: w.head.replace(/\.$/, "") } : { rank: 3, sub: w.head.replace(/\.$/, "") };
@@ -225,7 +235,7 @@ export function planPicks(xs: readonly PickIn[], opensLeft: number): PlanPicked[
       const name = locked ? x.row.name ?? x.rec.shownName ?? null : x.rec.name;
       const line = factOf(name, x.rec, row, x.open, x.fn).replace(/\.$/, "");
       const day = ((when) => (when && x.open && tidy(x.open.title) ? `posted ${when}` : when))(sinceWhen(row, x.open, x.today));
-      return [{ rank: x.fresh ? Math.min(way.rank, WARM_LOCKED) : way.rank, fresh: !!x.fresh, k, p: { co: { id: x.rec.id, name, locked }, head: line, sub: way.sub, why: whyNow(name, row, x.open, x.today), open: locked, to: locked ? null : noteTo(x.way), mail: !!x.mail, day: day && cap(day) } }];
+      return [{ rank: x.fresh ? Math.min(way.rank, WARM_LOCKED) : way.rank, fresh: !!x.fresh, k, p: { co: { id: x.rec.id, name, locked }, head: line, sub: way.sub, why: whyNow(name, row, x.open, x.today), open: locked, to: locked ? null : noteTo(clientOf(x)), mail: !!x.mail, day: day && cap(day), ...(x.client && !locked ? { way: x.client } : {}) } }];
     })
     .sort((a, b) => Math.min(a.rank, 4) - Math.min(b.rank, 4) || Number(b.fresh) - Number(a.fresh) || Number(b.p.mail) - Number(a.p.mail) || a.rank - b.rank || a.k - b.k)
     .map((x) => x.p);
@@ -409,7 +419,7 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     // every pick; a warm path is only said above when every row has one.
     const n = (s: string) => xs.filter((p) => p.sub === s).length;
     const same = n(KNOWS) > 1 ? KNOWS : xs.length > 1 && n(WARM) === xs.length ? WARM : null;
-    return { picks: xs.map(({ co, head, sub, day, why, open }) => ({ co, head, sub: same && sub === same ? (day ?? null) : sub, why, open })), same, ready: xs.length > 0 && xs.every((p) => p.mail !== false), swap: picks.length > xs.length };
+    return { picks: xs.map(({ co, head, sub, day, why, open, way }) => ({ co, head, sub: same && sub === same ? (day ?? null) : sub, why, open, ...(way ? { way } : {}) })), same, ready: xs.length > 0 && xs.every((p) => p.mail !== false), swap: picks.length > xs.length };
   };
   const base: Omit<ReplyPlan, "free"> = {
     state: "start", first, goal: Math.min(PLAN_NOTES, n.notes + picks.length + pending.size), ...shown(0), swap: false,

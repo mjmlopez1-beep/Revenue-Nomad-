@@ -137,7 +137,7 @@ async function rules() {
     write: { kind: "write", head: "Write to the CEO.", route: "r", nodes: [node("Tom Marsh")] },
     find: { kind: "find", head: "Find who decides.", nodes: [] },
   } as Record<string, any>;
-  const pick = (id: string, w: any, o: any = {}) => ({ row: o.row ?? { ...row("funding", "2026-12-20"), name: id }, rec: { id, name: o.hidden ? null : id, hidden: o.hidden ?? false, engagements: [], people: [], cells: {} }, open: o.open ?? null, kind: o.kind ?? "buyer", way: w, warm: !!o.warm, mail: o.mail, fresh: o.fresh, fn: "Sales", today: "2026-12-24" }) as any;
+  const pick = (id: string, w: any, o: any = {}) => ({ row: o.row ?? { ...row("funding", "2026-12-20"), name: id }, rec: { id, name: o.hidden ? null : id, hidden: o.hidden ?? false, engagements: [], people: [], cells: {} }, open: o.open ?? null, kind: o.kind ?? "buyer", way: w, client: o.client, warm: !!o.warm, once: o.once, mail: o.mail, fresh: o.fresh, fn: "Sales", today: "2026-12-24" }) as any;
   const order = (...xs: any[]) => F.planPicks(xs, 40).map((x) => x.co.id).join();
   const got = F.planPicks([pick("D", way.write), pick("K", way.know), pick("I", way.can), pick("X", way.find), pick("N", null)], 40);
   check("the nearest way in first: an introduction, someone they know, then who decides", got.map((x) => x.co.id).join() === "I,K,D", got);
@@ -151,10 +151,22 @@ async function rules() {
   }
   check("the note's title says who it goes to and their job, whole or not at all", F.noteTitle("Tom", "CEO") === "A note to Tom, the CEO" && F.noteTitle("Tom", "Chief Marketing Officer") === "A note to Tom" && F.noteTitle("Tom", null) === "A note to Tom" && F.noteTitle("Tom", "Works with clients") === "A note to Tom", [F.noteTitle("Tom", "Chief Marketing Officer"), F.noteTitle("Tom", "Works with clients")]);
   const shut = { kind: "locked", nodes: [] };
-  const locked = (id: string, o: any = {}) => pick(id, shut, { hidden: true, row: { ...row("funding", "2026-12-20"), name: id }, ...o });
+  const locked = (id: string, o: any = {}) => pick(id, shut, { hidden: true, once: o.warm ? "warm" : "named", row: { ...row("funding", "2026-12-20"), name: id }, ...o });
   const lark = F.planPicks([locked("Lark"), locked("Wren", { warm: true })], 1);
   fault(18, "a locked company says what Merlin knows, in plain words, never a name", lark.map((x) => x.sub).join("|") === "You have a warm path in|Merlin knows who to write to" && lark.every((x) => x.to === null && x.open), lark);
   check("a locked company needs a free open left", F.planPicks([locked("Lark")], 0).length === 0);
+  {
+    // A fractional works there now: the company's own page says hello to them, and the plan's note is to the client.
+    const hello = { kind: "intro", head: "Owen Blake works there now.", route: "o", catchUp: true, nodes: [node("Owen Blake", "via"), node("Tom Marsh", "decides")] };
+    const past = F.planPicks([pick("H", hello, { client: way.write })], 40);
+    check("past a fractional who works there now, to who decides, with that way kept on the pick", past.length === 1 && past[0].sub === "Write to Tom, the CEO" && past[0].to === "Tom Marsh" && past[0].way === (way.write as any), past);
+    check("nobody else to write to there: no pick", !F.planPicks([pick("H", hello), pick("J", hello, { client: way.find }), pick("K", hello, { client: hello })], 40).length);
+    check("every other pick is as its own page has it", got.every((x) => !("way" in x)));
+    const none = F.planPicks([locked("Lark", { once: null }), locked("Wren", { warm: true, once: null }), locked("Moth", { kind: "find" }), locked("Finch", { kind: "holder" })], 40);
+    check("a locked company is offered only when the tap will find someone to write to", !none.length, none);
+    const peer = F.planPicks([locked("Wren", { warm: true, once: "named" }), locked("Finch", { once: "warm" })], 40);
+    check("a warm path is said only where it leads to the client, and a match in their own files is never told early", peer.map((x) => x.sub).join("|") === "Merlin knows who to write to|Merlin knows who to write to", peer.map((x) => x.sub));
+  }
   fault(18, "people with an email come first, within each kind of way in", order(pick("A", way.write), pick("B", way.write, { mail: true }), pick("C", way.know), pick("E", way.know, { mail: true }), pick("I", way.can)) === "I,E,C,B,A" && order(locked("L"), pick("W", way.write, { mail: false }), locked("M", { mail: true })) === "M,W,L", [order(locked("L"), pick("W", way.write, { mail: false }), locked("M", { mail: true }))]);
   check("a company opened today keeps its place on the card", order(pick("A", way.write, { mail: true }), pick("B", way.write, { fresh: true })) === "B,A");
 
@@ -918,6 +930,23 @@ async function server() {
     const t = (await plan("TRIAL"))!;
     check("nothing is free while the company is locked", t.free.left === 3 && t.free.people.length === 0);
     const [tom, ivo, uma, rae, gil] = ["p_tom", "p_ivo", "p_fern", "p_cob", "p_map"].map((x) => pub(x));
+    {
+      // Still locked, and the only one on file there leads another function, or has no name: once open there would be no note to see.
+      const { onceOpen } = await import("../lib/paths/ways");
+      const at = async (c: string) => ((s) => onceOpen(s[0], s[1], T.memberByToken(s[0], TOK.TRIAL, s[1])!, c))([await T.loadSeed(), await T.loadState()] as const);
+      const names = async () => (await plan("TRIAL"))!.picks.map((x) => x.co.name);
+      const as = (field: string, value: string) => change((s) => (s.values[`p_ivo.${field}`] = { value, by: "seed", at: new Date().toISOString(), status: "live" }));
+      const back = (field: string) => change((s) => delete s.values[`p_ivo.${field}`]);
+      const was = [await names(), await at("c_lpbrightline")];
+      await as("title", "CFO");
+      const other = [await names(), await at("c_lpbrightline")];
+      await back("title");
+      await change((s) => (s.values["p_ivo.name"] = { value: "", by: "seed", at: new Date().toISOString(), status: "removed" }));
+      const gone = [await names(), await at("c_lpbrightline")];
+      await back("name");
+      check("a locked company with nobody the member could write to once it is open is not offered, and the next one takes its place", was[0]!.includes("Brightline Health" as never) && was[1] === "named" && [other, gone].every(([p, o]) => (p as string[]).length === 3 && !p!.includes("Brightline Health" as never) && o === null), [was, other, gone]);
+      check("put right, it is back", (await names()).join() === (was[0] as string[]).join());
+    }
     fault(18, "someone with no email on file is not among the three ready to send", t.picks.map((x) => x.co.name).join() === "Northwind Labs,Brightline Systems,Mapleton Health" || !t.picks.some((x) => x.co.name === "Fernhill Data"), t.picks.map((x) => x.co.name));
     const added = await act("LONG", { type: "fill", entity: "contact", id: uma, field: "email", value: "uma@fernhilldata.example" });
     check("another member adds that person's email", added.ok, added.message);
@@ -925,6 +954,14 @@ async function server() {
     for (const p of t0.picks) await act("TRIAL", { type: "unlock", entity: "company", id: p.co.id, field: "identity", from: "crystal" });
     const t1 = (await plan("TRIAL"))!;
     check("opened: the three stay, and the ones their notes go to are the free ones, nobody else", t1.picks.map((x) => x.co.id).sort().join() === t0.picks.map((x) => x.co.id).sort().join() && t1.free.people.length === 3 && t1.free.people.every((x) => [tom, ivo, uma, rae, gil].includes(x)), [t0.picks.map((x) => x.co.name), t1.picks.map((x) => x.co.name), t1.free]);
+    {
+      // Brightline has a fractional in a seat there now, as a client of theirs. Its page says hello to them. The plan goes to its CEO.
+      const bright = t1.picks.find((x) => x.co.name === "Brightline Health")!;
+      const own = (await companyRecords(TOK.TRIAL, [bright.co.id])).get(bright.co.id)!;
+      check("a fractional works there now: opened, the company stays, and its note is to who decides", bright.sub === "Write to Ivo, the CEO" && t1.free.people.includes(ivo) && bright.way?.button === "Write to Ivo" && !!bright.way.route, bright);
+      check("its own page still says hello to the fractional, and carries nothing of the plan's", own.wayIn.button === "Say hello to Owen" && !!own.wayIn.catchUp && !("client" in own), own);
+      check("no other pick carries a way of its own", t1.picks.every((x) => x === bright || !("way" in x)));
+    }
     {
       // "Open all" on a company's page leaves the email that opens free out, and out of its price (a4-4). With nothing else locked there is no such button.
       const { planOf } = await import("../app/post/company/sections/Unlock");
@@ -967,6 +1004,8 @@ async function server() {
       return { ok: said.ok && r.ok, message: `${said.message} ${r.message}` };
     };
     let news = 0;
+    // The member who adds the right ones sees every company they are at.
+    await act("LONG", { type: "unlock", entity: "company", id: pub("c_lpmapleton"), field: "identity", from: "crystal" });
     const right = (id: string) => act("LONG", { type: "fill", entity: "contact", id, field: "email", value: `right${++news}@madeup.example` });
     const wrong = async (k: Who, id: string, left: number, used: number) => {
       const c = await credits(k);

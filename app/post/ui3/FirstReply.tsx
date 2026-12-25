@@ -108,7 +108,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   /** The company being opened for its note. */
   const [opening, setOpening] = useState<string | null>(null);
   // The note open now, by company: it stays open while the day is read again under it.
-  const [note, setNote] = useState<{ co: DayCo; tab: string; why: string; /** After an introduction: who the row named. */ to?: string; swap?: true } | null>(null);
+  const [note, setNote] = useState<{ co: DayCo; tab: string; why: string; /** After an introduction: who the row named. */ to?: string; way?: PlanPick["way"]; swap?: true } | null>(null);
   const [follow, setFollow] = useState<{ entry: string; title: string; why: string; paste: string } | null>(null);
   const [swap, setSwap] = useState(false);
   // "They replied" on a row that waits on an introduction: its own question first.
@@ -181,11 +181,14 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
         // Who is there, and whose email is free, come with it: both are read before the note is drawn.
         await Promise.race([Promise.all([loadDay(), readAnew(x.co.id)]), new Promise((r) => setTimeout(r, OPENED_WAIT_MS))]);
       }
-      const now = dayNow()?.reply ?? p;
+      const day = dayNow();
+      // Nothing the plan can write there after all, and no other company left: what they opened shows, never a tap that does nothing.
+      if (day && !day.reply) return c.openCompany(x.co.id);
+      const now = day?.reply ?? p;
       const y = now.picks.find((v) => v.co.id === x.co.id) ?? x;
       tell("note");
       if (c.start.journey.next?.key === "draft") void c.act({ type: "journeyMark", what: "draft" }, { quiet: true, silentError: true });
-      setNote({ co: y.co, tab: noteTab(now), why: y.why, swap: true });
+      setNote({ co: y.co, tab: noteTab(now), why: y.why, way: y.way, swap: true });
     });
   const skip = (co: DayCo) =>
     once(async () => {
@@ -405,7 +408,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
       <ToastVia value={toast}>
         {note ? (
           <PlanNoteCtx.Provider value={{ tab: note.tab, why: note.why, skip: note.swap ? () => void skip(note.co) : null, used: (n) => void opened(note.co.id, n), notYet: () => void opened(note.co.id, { no: true }) }}>
-            <NextStepSheet key={note.co.id} id={note.co.id} rec={null} to={note.to} onClose={() => (setNote(null), void loadDay())} />
+            <NextStepSheet key={note.co.id} id={note.co.id} rec={null} to={note.to} way={note.way} onClose={() => (setNote(null), void loadDay())} />
           </PlanNoteCtx.Provider>
         ) : null}
         {fRec ? (
