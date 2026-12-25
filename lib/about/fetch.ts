@@ -25,6 +25,7 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import zlib from "node:zlib";
 import type { LookupFunction } from "node:net";
 import { pageJunk } from "./extract";
+import { heavyPage } from "./heavy";
 import { notePage } from "../worker/meter";
 import { parseOwn } from "../ownKeys";
 
@@ -361,8 +362,20 @@ async function follow(start: URL, o: FetchOpts, max: number, kind: "html" | "rob
       url = next;
       continue;
     }
+    if (kind === "html" && raw.body && heavyPage(raw.body)) throw new Refused("page too heavy");
     return { raw, url };
   }
+}
+
+/** How much of one robots.txt line is read: no real rule is longer. */
+const RULE_CHARS = 2_000;
+/** One robots.txt line as [line, key, value], without its comment; null when it is no rule. */
+function ruleLine(raw: string): [string, string, string] | null {
+  const line = raw.slice(0, RULE_CHARS).trim();
+  if (/[\r\u2028\u2029]/.test(line)) return null;
+  const at = line.indexOf(":");
+  const key = at < 0 ? "" : line.slice(0, at).trimEnd();
+  return /^[a-z-]+$/i.test(key) ? [line, key, line.slice(at + 1).split("#", 1)[0].trim()] : null;
 }
 
 /** Whether robots.txt lets our agent fetch "/": the group for merlin-about if there is one, else the one for *. */
@@ -371,7 +384,7 @@ export function robotsAllowsRoot(txt: string): boolean {
   let cur: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
   for (const line of txt.split(/\r?\n/)) {
-    const m = /^\s*([a-z-]+)\s*:\s*(.*?)\s*(#.*)?$/i.exec(line);
+    const m = ruleLine(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
     const val = m[2];
@@ -403,7 +416,7 @@ function robotsRules(txt: string): { allow: boolean; path: string }[] {
   let cur: (typeof groups)[number] | null = null;
   let lastWasAgent = false;
   for (const line of txt.split(/\r?\n/)) {
-    const m = /^\s*([a-z-]+)\s*:\s*(.*?)\s*(#.*)?$/i.exec(line);
+    const m = ruleLine(line);
     if (!m) continue;
     const key = m[1].toLowerCase();
     const val = m[2];
@@ -421,6 +434,22 @@ function robotsRules(txt: string): { allow: boolean; path: string }[] {
   return (mine.length ? mine : groups.filter((g) => g.agents.includes("*"))).flatMap((g) => g.rules);
 }
 
+/** Whether one robots.txt rule covers `p`: the pieces between its "*" stand in `p` in order, from the start, and to the end after a final "$". One pass, whatever the rule. */
+function ruleMatches(rule: string, p: string): boolean {
+  const end = rule.endsWith("$");
+  const parts = (end ? rule.slice(0, -1) : rule).split("*");
+  if (!p.startsWith(parts[0])) return false;
+  if (parts.length === 1) return !end || p === parts[0];
+  const last = parts.length - 1;
+  let at = parts[0].length;
+  for (let i = 1; i < (end ? last : parts.length); i++) {
+    const k = p.indexOf(parts[i], at);
+    if (k < 0) return false;
+    at = k + parts[i].length;
+  }
+  return !end || (p.length - parts[last].length >= at && p.endsWith(parts[last]));
+}
+
 /**
  * Whether robots.txt lets our agent fetch `path` (with its query): the longest rule that matches
  * the start of the path wins, Allow wins a tie, "*" matches anything and a final "$" the end. An
@@ -431,12 +460,7 @@ export function robotsAllowsPath(txt: string, path: string): boolean {
   let best: { allow: boolean; len: number } | null = null;
   for (const r of robotsRules(txt)) {
     if (!r.path) continue;
-    const end = r.path.endsWith("$");
-    const body = (end ? r.path.slice(0, -1) : r.path)
-      .split("*")
-      .map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&"))
-      .join(".*");
-    if (!new RegExp(`^${body}${end ? "$" : ""}`).test(p)) continue;
+    if (!ruleMatches(r.path, p)) continue;
     if (!best || r.path.length > best.len || (r.path.length === best.len && r.allow)) best = { allow: r.allow, len: r.path.length };
   }
   return !best || best.allow;
@@ -580,9 +604,35 @@ export function sniffIcon(b: Uint8Array): string | null {
   if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
   if (b.length >= 12 && String.fromCharCode(...b.subarray(0, 4)) === "RIFF" && String.fromCharCode(...b.subarray(8, 12)) === "WEBP") return "image/webp";
   // SVG: text whose first element is <svg (after a BOM, an XML declaration, comments and a DOCTYPE).
-  const head = Buffer.from(b.subarray(0, 4096)).toString("utf8").replace(/^\uFEFF/, "");
-  if (/^\s*(<\?xml[^>]*\?>\s*)?(<!--[\s\S]*?-->\s*|<!DOCTYPE[^>[]*>\s*)*<svg[\s>]/i.test(head)) return "image/svg+xml";
-  return null;
+  return startsWithSvg(Buffer.from(b.subarray(0, 4096)).toString("utf8")) ? "image/svg+xml" : null;
+}
+
+/** Whether the text's first element is <svg, past a BOM, one XML declaration, comments and DOCTYPEs. One step after the other, whatever the file. */
+function startsWithSvg(head: string): boolean {
+  let at = head.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const skip = () => {
+    while (at < head.length && /\s/.test(head[at])) at++;
+  };
+  skip();
+  if (/^<\?xml/i.test(head.slice(at, at + 5))) {
+    const gt = head.indexOf(">", at);
+    if (gt < 0 || head[gt - 1] !== "?") return false;
+    at = gt + 1;
+    skip();
+  }
+  for (;;) {
+    if (head.startsWith("<!--", at)) {
+      const e = head.indexOf("-->", at + 4);
+      if (e < 0) return false;
+      at = e + 3;
+    } else if (/^<!DOCTYPE$/i.test(head.slice(at, at + 9))) {
+      const e = head.indexOf(">", at + 9);
+      if (e < 0 || head.slice(at + 9, e).includes("[")) return false;
+      at = e + 1;
+    } else break;
+    skip();
+  }
+  return /^<svg[\s>]$/i.test(head.slice(at, at + 5));
 }
 
 /**

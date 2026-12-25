@@ -2332,6 +2332,8 @@ export interface GoogleForget {
   names: Set<string>;
   emails: Set<string>;
   also?: Set<string>;
+  /** Of those, the ones only the rest of their Google still has (Drop Gmail): Google's mark stays on them. */
+  still?: Set<string>;
   /** Nothing is deleted: an email is made without their Google (lib/cadence/own.ts). A deal whose first email only Gmail saw (merlinActed) is not in it. */
   email?: true;
 }
@@ -2421,7 +2423,8 @@ export function forgetGoogle(log: PipelineLog, o: GoogleForget): { removed: numb
       delete p.wrote;
     }
     delete p.role;
-    delete p.google;
+    if (stays && o.still?.has(alsoKey(at, p.name!))) p.google = true;
+    else delete p.google;
     return true;
   };
   let removed = 0;

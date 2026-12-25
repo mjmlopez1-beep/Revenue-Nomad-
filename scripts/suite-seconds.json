@@ -292,6 +292,7 @@
 "rates-credits":1,
 "read-gaps":2,
 "read-models":125,
+"reads-kept":2,
 "referrals":2,
 "relmap":2,
 "restore-drill":14,

@@ -157,7 +157,7 @@ export interface TermInput {
   renewMonths?: string | number | null;
   /** "How much notice to opt out?" in days, any number, or as typed: "2 weeks". 0: None. "unsure": Not sure, which counts as none. */
   notice?: string | number | null;
-  /** "Can Coppervale leave before March 31?" No: null. Yes, with notice: the days, or as typed. "unsure": yes, on a notice nobody knows yet. */
+  /** "Can Coppervale leave before March 31?" No: null. Yes, with notice: the days, or as typed. "unsure": Not sure, which counts as leaving any day, so nothing locked is called committed. */
   early?: string | number | null;
   /** Month to month: the day the next month starts. */
   next?: string | null;
