@@ -169,11 +169,14 @@ import { viaWeb } from "./worker/remote";
 import { inWorker } from "./worker/role";
 import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } from "./worker/tiers";
 import {
-  REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, READER_VERSION as LEADERS_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
+  REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, leadersReader, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
   LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
+import { siteFactsOn, type PostingFacts, type SiteFacts } from "./facts/types";
+import { bandOf } from "./facts/page";
+import { mayTake, mergeFacts, noFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
 import { tidyTitle, tidyTitleAt } from "./titleTidy";
 import { TOP_SEAT, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
@@ -875,6 +878,13 @@ export interface State extends MessagingState {
    */
   leadersRemoved?: Record<string, string[]>;
   /**
+   * What each company's own pages (or a posting of its) say about it, by internal company id: where its headquarters are,
+   * how many people work there, the year it was founded, the money it says it raised, each with its page and day
+   * (lib/facts, RN_SITE_FACTS=1). The headquarters and the size also stand as values by "website" where nothing else is on
+   * file (keepFacts). Nothing about a person.
+   */
+  siteFacts?: Record<string, SiteFacts>;
+  /**
    * Remove my name requests from the public page (forgetAsk): the ones an admin reviews (`queue`, Pilot
    * metrics), and the confirmation links emailed to an address at the company or the person's own
    * (`links`, by SHA-256 of the token, never the token). Nothing comes off until one of them says so.
@@ -1431,7 +1441,7 @@ function tidyTitles(s: State): number {
   for (const k in s.values) if (k.endsWith(".title") || k.endsWith(".role")) at(s.values[k], "value", true);
   for (const m of s.members) at(m, "title", true);
   for (const p of Object.values(s.profiles)) at(p, "title");
-  for (const r of Object.values(s.leaders ?? {})) for (const l of [r.top, ...Object.values(r.functions)]) at(l, "title", true);
+  for (const r of Object.values(s.leaders ?? {})) for (const l of [r.top, ...Object.values(r.functions), ...(r.more ?? [])]) at(l, "title", true);
   for (const r of s.peopleSeen ?? []) at(r, "title");
   for (const p of Object.values((s as State & { paths?: Record<string, import("./paths/types").MemberPaths> }).paths ?? {})) {
     for (const r of p.linkedin?.rows ?? []) at(r, "p");
@@ -3815,7 +3825,7 @@ function viewGraph(seed: Seed, s: State): Graph {
  * The top-level parts of the state the graph reads (graphSteps, and what it calls), with a margin: scripts/test-viewparts.mts
  * checks that a graph built on its state reads nothing else.
  */
-const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "scan"]);
+const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "scan", "siteFacts"]);
 /** Parts a change may touch and keep the graph: credits, unlocks, confirmations, follows and the rest no graph reads. */
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>
@@ -3994,7 +4004,7 @@ const FRESH_QUIET = new Set([
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
-  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen", "jobRuns", "spend",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
@@ -5551,10 +5561,11 @@ function valueOf(node: Node | undefined, s: State, field: string): FieldValue | 
  * system value by "website" on a fact members add too. It shows "From the company's website,
  * checked Nov 24", a member's own answer replaces it, and nobody earns for it.
  */
-const SITE_FACTS: ReadonlySet<string> = new Set(SITE_SELL_FIELDS);
+const SITE_FACTS: ReadonlySet<string> = new Set([...SITE_SELL_FIELDS, "hq", "employees"]);
 const siteFact = (entity: Entity, key: string, v: FieldValue | null | undefined): boolean => !!v && entity === "company" && v.by === ABOUT_BY && SITE_FACTS.has(key);
 /** The day the site was last read for it, else the day the value was written. */
-const siteCheckedAt = (s: State, companyId: string, v: FieldValue) => {
+const siteCheckedAt = (s: State, companyId: string, v: FieldValue, key?: string) => {
+  if (key === "hq" || key === "employees") return s.siteFacts?.[companyId]?.[key === "hq" ? "place" : "size"]?.at ?? v.at;
   const st = s.about?.companies[companyId];
   return st?.sellsOk && st.sellsAt && st.sellsAt > v.at ? st.sellsAt : v.at;
 };
@@ -5900,7 +5911,7 @@ function cellOf(s: State, me: Member | null, node: Node | undefined, entity: Ent
     : site
       ? ({ from: "website" } as const)
       : siteFact(entity, key, v)
-        ? ({ from: "website", checked: siteCheckedAt(s, node!.id, v) } as const)
+        ? ({ from: "website", checked: siteCheckedAt(s, node!.id, v, key) } as const)
       : v.by === "seed"
         ? ({ from: node!.research?.has(key) || v.pub ? "research" : "records" } as const)
         : fromScan
@@ -7677,7 +7688,7 @@ const BY_RECORD = new Set(["values", "verifications"]);
  * that company's record alone (its leaders, the people they add, when it was checked). The job saves a batch every
  * few seconds, and each save compared the whole map as text and then built every table whole (2026-12-21).
  */
-const BY_COMPANY_KEY = new Set(["leaders"]);
+const BY_COMPANY_KEY = new Set(["leaders", "siteFacts"]);
 /** Rows that name a company (a leader gone from or new on its website, a person seen on its page): a row added or taken away reaches that company's record. */
 const BY_COMPANY_ROW = new Set(["leaderDepartures", "leaderArrivals", "peopleSeen"]);
 /** The ids whose entry differs between two maps by id. */
@@ -18316,6 +18327,61 @@ export const digestEnabled = () => digestOn();
 
 /* ---------- About texts from company websites (lib/about) ---------- */
 
+/* ---------- what a company's own pages and its postings say about it (lib/facts, RN_SITE_FACTS=1) ---------- */
+
+/** Who wrote a value, as lib/facts/keep.ts weighs it: the company's own site, a posting or a board's card, Merlin's records, or a person. */
+const writerOf = (by: string): Writer => (by === ABOUT_BY ? "site" : by === "scan" ? "posting" : isSystem(by) ? "records" : "person");
+/** A headquarters somebody typed (a member or an admin), not one Merlin read. */
+const typedHq = (c: Node, s: State) => {
+  const v = byField(s, "values", c.id, "hq");
+  return !!v && v.status === "live" && writerOf(v.by) === "person";
+};
+/**
+ * One of a company's facts from its own site or a posting, written where it may stand (lib/facts/keep.ts mayTake: a
+ * member's answer, a removed or a reported one is never touched). A live system value nobody earns for. True when it was written.
+ */
+function takeFact(s: State, node: CompanyNode, field: FactField, raw: string, from: "site" | "posting", at: string, place?: SiteFacts["place"]): boolean {
+  const def = fieldDef("company", field);
+  const { value, error } = def ? cleanValue(def, raw) : { value: null, error: "no field" };
+  if (error || !value) return false;
+  const k = fkey(node.id, field);
+  const stored = s.values[k];
+  const on = { stored: stored ? { value: stored.value, status: stored.status, writer: writerOf(stored.by) } : null, records: node.seedFields[field] ?? null };
+  if (!mayTake(field, on, { value, from, place })) return false;
+  const geo = field === "hq" && place ? normalizeHq(value) : null;
+  s.values[k] = {
+    value,
+    by: from === "site" ? ABOUT_BY : "scan",
+    at,
+    status: "live",
+    ...(geo ? { geo: geo.country === place!.country ? geo : { country: place!.country, region: place!.region } } : {}),
+  };
+  delete s.verifications[k];
+  return true;
+}
+/**
+ * What a read of a company's own pages (or of a posting) said about the company: kept with its page and day
+ * (State.siteFacts), and its headquarters and size put on the record where they may stand. Returns how many went on the record.
+ */
+function keepFacts(s: State, node: CompanyNode, read: SiteFacts | undefined, now: string): number {
+  if (!read || !siteFactsOn() || noFacts(read)) return 0;
+  const all = (s.siteFacts ??= {});
+  const prev = all[node.id];
+  const facts = mergeFacts(prev, read, Date.parse(now));
+  all[node.id] = facts;
+  let n = 0;
+  // Let go for its age: what it put on the record goes with it.
+  for (const [k, field] of [["place", "hq"], ["size", "employees"]] as const) {
+    const v = s.values[fkey(node.id, field)];
+    if (prev?.[k] && !facts[k] && v?.status === "live" && v.by === (prev[k]!.from === "posting" ? "scan" : ABOUT_BY)) delete s.values[fkey(node.id, field)];
+  }
+  const { place, size } = facts;
+  if (place && takeFact(s, node, "hq", place.text, place.from === "posting" ? "posting" : "site", place.at, place)) n++;
+  const band = bandOf(size);
+  if (size && band && takeFact(s, node, "employees", band, size.from === "posting" ? "posting" : "site", size.at)) n++;
+  return n;
+}
+
 /** Whether the website reader may write this fact about how a company sells: nobody else has (our records, a member, an admin's removal). */
 function siteMayWrite(s: State, node: CompanyNode, field: string): boolean {
   if (node.seedFields[field]) return false;
@@ -18323,6 +18389,8 @@ function siteMayWrite(s: State, node: CompanyNode, field: string): boolean {
   return !stored || (stored.by === ABOUT_BY && stored.status === "live");
 }
 
+/** What a posting said of the company (About, industry), written by the scan: the company's own site is asked too, and beats it. */
+const postedLine = (v: FieldValue) => siteFactsOn() && v.by === "scan" && v.status === "live";
 /**
  * Whether a company is due a read of its website: for an About text (`about`), for how it sells
  * (`sells`, only with sellsEnabled), or both. Null when neither.
@@ -18339,10 +18407,11 @@ function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { do
   const about = (() => {
     if (node.seedFields.about) return false;
     const stored = s.values[fkey(node.id, "about")];
-    // An About from anyone else stays. One of ours an admin removed (or that is under review) is not put back.
-    if (stored && (stored.by !== ABOUT_BY || stored.status !== "live")) return false;
+    // An About from anyone else stays (a posting's own line about the company gives way to its site). One of ours an admin removed (or that is under review) is not put back.
+    const posted = !!stored && postedLine(stored);
+    if (stored && !posted && (stored.by !== ABOUT_BY || stored.status !== "live")) return false;
     if (!prev || !Number.isFinite(age)) return true;
-    if (stored) return age >= REFRESH_DAYS * DAY;
+    if (stored && !posted) return age >= REFRESH_DAYS * DAY;
     return prev.s === "filled" || age >= RETRY_DAYS * DAY;
   })();
   const sells = (() => {
@@ -18442,6 +18511,8 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
         continue;
       }
       out.push(aboutPart(o, node, prev));
+      // Where the company is, how many work there and the rest its pages say of it, from the same read (lib/facts).
+      keepFacts(s, node, o.facts, now);
       // How it sells, from the same read. The status keeps when the site was last tried for it, whatever the About came to.
       const st = about.companies[o.companyId];
       if (!st) continue;
@@ -18502,7 +18573,7 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
         else about.companies[o.companyId] = { s: o.s === "filled" ? "skipped" : o.s, ...(o.why ? { why: o.why } : {}), at: now, ...(o.host ? { host: o.host } : {}) };
         return o.s === "failed" ? "failed" : "skipped";
       }
-      if (node.seedFields.about || (stored && !ours)) {
+      if (node.seedFields.about || (stored && !ours && !postedLine(stored))) {
         about.companies[o.companyId] = { s: "skipped", why: "about already on file", at: now };
         return "kept";
       }
@@ -18527,14 +18598,15 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
     function industryFromAbout(node: CompanyNode, text: string) {
       const k = fkey(node.id, "industry");
       const stored = s.values[k];
-      if (stored && (stored.by !== ABOUT_BY || stored.status !== "live")) return;
+      const posted = !!stored && postedLine(stored);
+      if (stored && !posted && (stored.by !== ABOUT_BY || stored.status !== "live")) return;
       const current = stored?.status === "live" ? stored.value : node.seedFields.industry ?? null;
-      const base = stored ? node.seedFields.industry ?? null : current;
+      const base = stored && !posted ? node.seedFields.industry ?? null : current;
       const next = refineIndustry(base, `${node.name} ${text}`, { sellsTo: live(node, s, "sellsTo"), linkedinIndustry: node.seedFields.linkedinIndustry ?? null, siteText: node.seedFields.siteTitle ?? null });
       if (next && next !== current) {
         s.values[k] = { value: next, by: ABOUT_BY, at: now, status: "live" };
         delete s.verifications[k];
-      } else if (!next && stored) {
+      } else if (!next && stored && !posted) {
         delete s.values[k];
         delete s.verifications[k];
       }
@@ -18757,7 +18829,8 @@ const isFirmNode = (node: CompanyNode, s: State) => {
  */
 const LEADER_NAMES_COUNTRY = "United States";
 const leaderMayShow = (l: { california?: true }) => nameMayShow({ california: l.california === true });
-const namesAllowedAt = (c: Node | undefined, s: State) => !!c && geoOf(c, s).country === LEADER_NAMES_COUNTRY;
+/** (With RN_SITE_FACTS on, never where the company's own site puts it in another country, whatever Merlin's records say. An HQ a member typed stands.) */
+const namesAllowedAt = (c: Node | undefined, s: State) => !!c && geoOf(c, s).country === LEADER_NAMES_COUNTRY && !(siteFactsOn() && outsideUs(s.siteFacts?.[c.id]) && !typedHq(c, s));
 /** A person at a company as a one-way key of their first and last name (nameKey): the record's id and Remove my name's mark. Never the name. */
 function leaderKey(companyId: string, name: string): string {
   const k = nameKey(name);
@@ -18821,14 +18894,15 @@ function privateMemberKeys(seed: Seed, s: State): Set<string> {
   }
   return out;
 }
-/** The named leaders of a record: the top leader first, then each function's in the order functions are listed. */
-function namedLeaders(rec: Pick<LeadersRecord, "functions" | "top">): (LeaderFn & { name: string; title: string })[] {
+/** The named leaders of a record: the top leader first, then each function's in the order functions are listed, then the others its pages list with a leader's title (RN_SITE_FACTS=1). */
+function namedLeaders(rec: Pick<LeadersRecord, "functions" | "top" | "more">): (LeaderFn & { name: string; title: string })[] {
   const out: (LeaderFn & { name: string; title: string })[] = [];
   const add = (l: LeaderFn | undefined) => {
     if (l?.name && l.title && !out.some((x) => sameName(x.name, l.name!))) out.push(l as LeaderFn & { name: string; title: string });
   };
   add(rec.top);
   for (const fn of FUNCTIONS) add(rec.functions[fn]);
+  if (siteFactsOn()) for (const l of rec.more ?? []) add(l);
   return out;
 }
 /**
@@ -18837,7 +18911,7 @@ function namedLeaders(rec: Pick<LeadersRecord, "functions" | "top">): (LeaderFn 
  * function's leader stays without a name, and the top leader (kept only for the name) goes.
  * Returns how many distinct people stayed named.
  */
-function keepNamesWhereAllowed(s: State, seed: Seed, node: Node | undefined, companyId: string, rec: Pick<LeadersRecord, "functions" | "top">, priv?: Set<string>): number {
+function keepNamesWhereAllowed(s: State, seed: Seed, node: Node | undefined, companyId: string, rec: Pick<LeadersRecord, "functions" | "top" | "more">, priv?: Set<string>): number {
   const allowed = namesAllowedAt(node, s);
   const hidden = priv ?? privateMemberKeys(seed, s);
   const ok = (name: string, l: { california?: true }) => allowed && leaderMayShow(l) && !leaderOff(s, companyId, name) && !hidden.has(nameKey(name));
@@ -18847,6 +18921,10 @@ function keepNamesWhereAllowed(s: State, seed: Seed, node: Node | undefined, com
     rec.functions[fn] = rest;
   }
   if (rec.top && !ok(rec.top.name, rec.top)) delete rec.top;
+  // The others are kept for their names alone, as the top leader is.
+  const more = (rec.more ?? []).filter((l) => ok(l.name, l));
+  if (more.length) rec.more = more;
+  else delete rec.more;
   return namedLeaders(rec).length;
 }
 /* ---------- the seat holder's email from their own website (lib/ownsites) ---------- */
@@ -19055,7 +19133,7 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
   const added: PersonNode[] = [];
   for (const [cid, rec] of Object.entries(s.leaders ?? {})) {
     if ((++step & 127) === 0 && due()) yield;
-    if (!rec.top && !Object.values(rec.functions).some((l) => l.name)) continue;
+    if (!rec.top && !rec.more?.length && !Object.values(rec.functions).some((l) => l.name)) continue;
     const c = g.companies.get(cid);
     if (!c || !namesAllowedAt(c, s)) continue;
     priv ??= privateMemberKeys(seed, s);
@@ -19209,7 +19287,9 @@ function leadersDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { 
   const prev = s.leaders?.[node.id] ?? null;
   if (!prev) return { domain, prev };
   // Read by an older reader (lib/leaders/types.ts READER_VERSION): due again now, whatever its age.
-  if ((prev.v ?? 1) < LEADERS_READER_VERSION) return { domain, prev };
+  if ((prev.v ?? 1) < leadersReader()) return { domain, prev };
+  // Read while nobody knew where the company was, so the names on its page were let go, and it is known to be in the United States now: read again.
+  if (siteFactsOn() && prev.nameless && namesAllowedAt(node, s)) return { domain, prev };
   const age = nowMs - Date.parse(prev.checkedAt);
   if (!Number.isFinite(age)) return { domain, prev };
   // With RN_TIERS on, the company's tier sets the clock (lib/worker/tiers.ts FIELD_DAYS.leaders); off, the fixed 75 and 30 days.
@@ -19283,9 +19363,10 @@ export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> 
   for (const node of g.companies.values()) {
     const tier = tiers?.get(node.id) ?? (tiers ? 5 : undefined);
     const due = leadersDue(s, node, nowMs, tier);
-    if (due && !isFirmNode(node, s)) out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev, w: w.get(node.id) ?? 0, ...(tier ? { tier } : {}) });
+    if (due && !isFirmNode(node, s))
+      out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev, w: w.get(node.id) ?? 0, ...(tier ? { tier } : {}), ...(siteFactsOn() && live(node, s, "hq") ? { placed: true } : {}) });
   }
-  const oldRead = (t: LeadersTarget) => !!t.prev && (t.prev.v ?? 1) < LEADERS_READER_VERSION;
+  const oldRead = (t: LeadersTarget) => !!t.prev && (t.prev.v ?? 1) < leadersReader();
   out.sort(
     (a, b) =>
       Number(b.w > 0) - Number(a.w > 0) ||
@@ -19351,6 +19432,8 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     for (const o of outcomes) {
       if (!g.companies.has(o.companyId)) continue;
       const prev = all[o.companyId];
+      // Where the company is, by its own pages, goes on file first: whether anyone may be named there is read from it below.
+      keepFacts(s, g.companies.get(o.companyId)!, o.facts, now);
       const counts = { pages: o.pages, ...(o.team ? { team: true } : {}), ...(o.press ? { press: true } : {}), ...(o.robots ? { robots: o.robots } : {}) };
       if (o.status === "found" || o.status === "none") {
         const shownNow = new Set(o.shown ?? []);
@@ -19405,12 +19488,14 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         const sameReading = !!prev && prev.hash === hash && (!!prev.teamAt || !o.team);
         const hashAt = sameReading ? prev!.hashAt ?? prev!.teamAt ?? prev!.readAt ?? prev!.checkedAt : now;
         // Names stay only where they may (a United States company, nobody who asked to be removed, a member's own choice).
-        const named: Pick<LeadersRecord, "functions" | "top"> = { functions, top: mergeTop(prev?.top, o.top) ?? (prev?.top?.held ? prev.top : undefined) };
-        o.named = keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
+        const node = g.companies.get(o.companyId);
+        const named: Pick<LeadersRecord, "functions" | "top" | "more"> = { functions, top: mergeTop(prev?.top, o.top) ?? (prev?.top?.held ? prev.top : undefined), ...(o.more?.length ? { more: o.more.map((l) => ({ ...l })) } : {}) };
+        const nameless = siteFactsOn() && !namesAllowedAt(node, s) && namedLeaders(named).length > 0;
+        o.named = keepNamesWhereAllowed(s, seed, node, o.companyId, named, priv);
         all[o.companyId] = {
-          status: found ? "found" : "none", checkedAt: now, ok: true, v: LEADERS_READER_VERSION, by: LEADERS_READER_VERSION, hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
+          status: found ? "found" : "none", checkedAt: now, ok: true, v: leadersReader(), by: leadersReader(), hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
           ...(teamUrl ? { teamUrl } : {}), ...(teamMiss ? { teamMiss } : {}),
-          ...(named.top ? { top: named.top } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
+          ...(named.top ? { top: named.top } : {}), ...(named.more ? { more: named.more } : {}), ...(nameless ? { nameless: true as const } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
         payLeaderBack(s, o.companyId, functions, now);
       } else {
@@ -19424,13 +19509,13 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         // the current reader's version, so an unproven teamAt is let go here rather than carried forward as proven.
         const teamAt = prev && teamEvidence(prev) ? prev.teamAt ?? (wasOk && prev.team ? prev.checkedAt : undefined) : undefined;
         // The names on file stay only where they still may; this read kept none of its own.
-        const named: Pick<LeadersRecord, "functions" | "top"> = { functions, ...(prev?.top ? { top: prev.top } : {}) };
+        const named: Pick<LeadersRecord, "functions" | "top" | "more"> = { functions, ...(prev?.top ? { top: prev.top } : {}), ...(prev?.more ? { more: prev.more } : {}) };
         keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         o.named = 0;
         all[o.companyId] = {
-          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: LEADERS_READER_VERSION, by: LEADERS_READER_VERSION, ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
+          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: leadersReader(), by: leadersReader(), ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
           ...(readAt ? { readAt } : {}), ...(teamAt ? { teamAt } : {}), ...(teamAt && prev?.teamUrl ? { teamUrl: prev.teamUrl } : {}), ...(prev?.teamMiss ? { teamMiss: prev.teamMiss } : {}),
-          ...(named.top ? { top: named.top } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
+          ...(named.top ? { top: named.top } : {}), ...(named.more ? { more: named.more } : {}), ...(prev?.nameless ? { nameless: true as const } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
       }
       n++;

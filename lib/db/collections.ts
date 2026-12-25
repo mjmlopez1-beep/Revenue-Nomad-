@@ -51,7 +51,7 @@ const SHARED_ARRAYS = [
 const SHARED_RECORDS = [
   "confirms", "ips", "fixes", "notMine", "shares", "firstOpen", "visitDays", "zones", "seen", "ownEmails", "emailHistory",
   "planOpens", "finds", "leaders", "leadersRemoved", "leaderReports", "found", "findMisses", "seatPrivate", "salesBuild",
-  "teamBuild", "careerRoles", "pe", "needReports", "sellers", "deptHeadcount", "headcount", "voice", "setupDrafts",
+  "teamBuild", "careerRoles", "siteFacts", "pe", "needReports", "sellers", "deptHeadcount", "headcount", "voice", "setupDrafts",
   "betaWaitlist", "testMarks", "memberSignatures", "myTemplates", "aiDrafts", "aiUsage", "evidenceAi", "auditAi",
   "blocks", "tokens", "emailGrants", "messageAi", "seatAsk",
   // Each member's bell, read by member (lib/data/questions.ts): rows of its own once the feed is on, else one state_kv row as in

@@ -35,6 +35,8 @@ export interface FactAt {
   page: string;
   /** When (ISO). */
   at: string;
+  /** Read on a job posting of the company's. Absent: on its own site. */
+  from?: "posting";
 }
 export interface PlaceFact extends FactAt, Place {
   how: PlaceHow;

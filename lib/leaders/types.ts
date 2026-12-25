@@ -11,7 +11,7 @@
  * to be removed (Remove my name), and never for a member whose profile keeps them out of view.
  */
 
-import type { SiteFacts } from "../facts/types";
+import { siteFactsOn, type SiteFacts } from "../facts/types";
 
 /** How the record names the source. */
 export const LEADERS_SOURCE = "Company website";
@@ -39,6 +39,13 @@ export const REFRESH_DAYS = 75;
  *    adviser, a speaker, a customer or a member of an outside group is not staff (lib/leaders/outside.ts).
  */
 export const READER_VERSION = 6;
+/**
+ * The reader with RN_SITE_FACTS on (lib/leaders/wide.ts, lib/facts): it reads more pages right, keeps who else leads there
+ * and what the pages say of the company, so what any earlier one read is due again.
+ */
+export const WIDE_READER_VERSION = 7;
+/** The reader's version now, by the switch. */
+export const leadersReader = (): number => (siteFactsOn() ? WIDE_READER_VERSION : READER_VERSION);
 /** From this reader on, everyone read is a real person on a page of the company's people (lib/leaders/real.ts). What an older one stored is checked as the state loads (setAside). */
 export const REAL_PEOPLE_VERSION = 6;
 /**
@@ -144,6 +151,8 @@ export interface LeadersRecord {
   top?: LeaderTop;
   /** Others the pages list with a leader's title (LEADERS_MORE_MOST of them). */
   more?: LeaderMore[];
+  /** The last read found people whose names were let go only because nobody knew the company to be in the United States: read again once that is known. */
+  nameless?: true;
   /** The team or leadership page the last team read was on (never an address that spells a name). */
   teamUrl?: string;
   /**
