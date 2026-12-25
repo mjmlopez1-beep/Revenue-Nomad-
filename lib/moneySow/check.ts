@@ -111,7 +111,7 @@ export function check(f: FileText, r: Reading, today: string): Claims {
   if (r.hours) {
     const n = r.hours.number;
     out.hours = at(r.hours.quote, n, (t) => {
-      for (const m of t.matchAll(new RegExp(`(\\d{1,3}|${NUMBER_WORDS})(?=[^.;\\d]{0,24}\\bhours?\\b)`, "gi"))) if ((/^\d/.test(m[1]) ? Number(m[1]) : wordsToNumber(m[1])) === n) return { at: m.index, end: m.index + m[1].length };
+      for (const m of t.matchAll(new RegExp(`(\\d{1,3}|${NUMBER_WORDS})(?=[^.;\\d]{0,24}\\bhours?\\b)`, "gi"))) if ((/^\d/.test(m[1]) ? Number(m[1]) : wordsToNumber(m[1])) === n && !/\b(?:up to|(?:no|not|never) more than|maximum(?: of)?|not (?:to )?exceed(?:ing)?|capped at|at most)\s*$/i.test(t.slice(0, m.index))) return { at: m.index, end: m.index + m[1].length };
       return null;
     });
   }

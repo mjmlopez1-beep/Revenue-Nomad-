@@ -5,7 +5,9 @@
 import type { MoneyBook, SowState } from "../moneyTypes";
 import { dayWords, monthOf, resetsOn } from "../proposals/aiUsage";
 
+/** By estimate an ordinary SOW costs 1 to 5 cents to read and the longest one taken 33 (scripts/sow-cost.mts, at the prices in lib/proposals/aiUsage.ts), so 30 are about a dollar. Health shows what the real ones cost. */
 export const SOW_READS_MAX = 30;
+/** Everyone together: about $26 a month at 2.6 cents each. */
 export const SOW_SITE_READS_MAX = 1_000;
 
 export type Books = { money?: Record<string, MoneyBook> };

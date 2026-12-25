@@ -329,7 +329,8 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
                 there already.
               </p>
               <p className="cl-p">
-                Merlin counts how many files it read for you each month, as a number, to keep reading within fair limits. Only you see your drafts and your clients. They are not in anyone else&apos;s
+                Merlin counts how many files it read for you each month, to keep reading within fair limits, and what each reading took: its length, its cost and how many values it found, never a word of the file.
+                Only you see your drafts and your clients. They are not in anyone else&apos;s
                 view, in an email or in Revenue Nomad&apos;s copy for admins. When you close your account they stay for the 30 days you can bring it back, then they are deleted with your personal data.
               </p>
             </section>

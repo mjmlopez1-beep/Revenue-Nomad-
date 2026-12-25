@@ -618,7 +618,7 @@ export interface SowDraft {
   clientId?: string;
   /** What was read and checked; whole once every question is answered. */
   term: Partial<BookTerm>;
-  /** A one-time fee beside the retainer in the same file ("$14,500 in month 1, then $8,750 a month"). */
+  /** A one-time fee beside the retainer in the same file ("$12,000 in month 1, then $7,000 a month"). */
   also?: Partial<BookTerm>;
   /** The parts that count from the first day, while that day is itself a question ("12 months from signing"). finishDraft turns them into days. */
   rel?: {

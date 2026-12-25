@@ -371,11 +371,11 @@ interface Who {
   company?: string;
 }
 /** A client from a name or a website, in any form. Null: neither was given. */
-export function whoIs(v: { name?: unknown; site?: unknown; company?: unknown }): Who | null {
+export function whoIs(v: { name?: unknown; site?: unknown; company?: unknown }, asWritten = false): Who | null {
   const typed = String(v.name ?? "").replace(/\s+/g, " ").trim();
   const alone = /\s/.test(typed) ? null : hostOf(typed);
   const site = (v.site ? hostOf(String(v.site)) : null) ?? alone ?? undefined;
-  const name = alone ? (suggestCompanies(alone, 1)[0]?.name ?? nameFromHost(alone)) : typed || (site ? (suggestCompanies(site, 1)[0]?.name ?? nameFromHost(site)) : "");
+  const name = alone ? (suggestCompanies(alone, 1)[0]?.name ?? (asWritten ? alone : nameFromHost(alone))) : typed || (site ? (suggestCompanies(site, 1)[0]?.name ?? nameFromHost(site)) : "");
   if (!sameName(name)) return null;
   return { name, ...(site ? { site } : {}), ...(typeof v.company === "string" && v.company ? { company: v.company } : {}) };
 }
@@ -724,7 +724,8 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       // Whole now: read once more as one agreement, so what is kept is what the form would have kept.
       const r = readTerm({ ...done.term, id: ids.term }, set, who);
       if (!r.ok) return no(r.say, r.field);
-      const v = whoIs({ name: op.name ?? done.name, site: op.site ?? done.site });
+      // An address no paper gave a name for stays the address: nobody calls them "Birchwellsoftware".
+      const v = whoIs({ name: op.name ?? done.name, site: op.site ?? done.site }, true);
       if (!v) return no(NO.name, "name");
       if (v.name.length > MONEY_LIMITS.name) return no(NO.nameLong, "name");
       const had = clientOf(done.clientId) ?? findClient(source.clients, v);

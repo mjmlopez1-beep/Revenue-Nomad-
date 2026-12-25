@@ -33,6 +33,8 @@ export interface FileText {
   raw: string;
   text: string;
   blocks: Block[];
+  /** Under a heading about other clients ("Where I have done this"), up to the next heading. */
+  told: { at: number; end: number; title: string }[];
   /** The part of the file each place is in ("price", "terms", "proof"): a hint only, never a value. */
   parts: { at: number; part: Part; named: boolean; title: string }[];
   lines: { at: number; page: number }[];
@@ -101,7 +103,7 @@ export function fileText(doc: Doc & { edges?: DocLine[]; pagesKnown?: boolean })
   const text = raw.split("\n").map(plain).join("\n");
   for (const b of blocks) b.order = ORDER.test(text.slice(b.at, b.end));
   const open = [...raw.matchAll(/\[[^[\]\n]{0,200}\]/g)].map((m) => ({ at: m.index, end: m.index + m[0].length }));
-  return { raw, text, blocks, lines, open, parts: partsOf(doc, text), pages: doc.pages, pagesKnown: doc.pagesKnown ?? false, title: doc.title };
+  return { raw, text, blocks, lines, open, told: toldIn(doc, blocks, text), parts: partsOf(doc, text), pages: doc.pages, pagesKnown: doc.pagesKnown ?? false, title: doc.title };
 }
 /** Sentences sent on their own, by the member's Claude or ChatGPT, each a paragraph: there is no file and no page to point at. */
 export const quotesText = (quotes: readonly string[]): FileText =>
@@ -112,6 +114,21 @@ export const isOpen = (f: FileText, at: number, end: number): boolean => {
   const o = last(f.open, end - 1);
   return !!o && o.end > at;
 };
+
+/** What a heading says when the lines under it are about somebody else: other clients, earlier work, what people say. */
+const OTHERS = /^(?:\W|\d)*(?:where (?:i|we)(?:'ve| have)|(?:(?:some|a few|my|our) )?(?:selected|recent|past|previous|similar|other|related|earlier) (?:work|clients?|engagements?|projects?|results?|roles?)|clients? (?:like|i've|we've|i have|we have|i work)|(?:work|companies|teams|people) (?:like|i've|we've|i have|we have)|who (?:i|we)(?:'ve| have)|(?:my |our )?track record|(?:a )?case stud(?:y|ies)|(?:client )?(?:references?|testimonials?|stories)|what (?:clients|others|people|they) (?:say|said)|(?:i've|we've|i have|we have) done this|done this before|(?:my |our |relevant )?(?:background|experience|history)|about (?:me|us|vera)|proof)\b/i;
+/** Those parts of a file. A short part has no section of its own in `parts`, so its heading is looked for here. */
+function toldIn(doc: Doc, blocks: Block[], text: string): FileText["told"] {
+  const levels = new Set(doc.lines.filter((l) => l.level).map((l) => plain(l.text.replace(/\s+/g, " ").trim())));
+  const sizes = [...blocks].filter((b) => !b.edge).sort((a, b) => a.size - b.size);
+  let half = sizes.reduce((n, b) => n + b.end - b.at, 0) / 2;
+  const body = sizes.find((b) => (half -= b.end - b.at) <= 0)?.size ?? 11;
+  const heads = blocks.filter((b) => {
+    const t = text.slice(b.at, b.end);
+    return !b.edge && !b.cells && !b.item && t.length < 70 && !/[.;,:]$/.test(t) && !/[$€£]\s?\d/.test(t) && (b.bold || b.size > body * 1.08 || levels.has(t));
+  });
+  return heads.flatMap((b, i) => (OTHERS.test(text.slice(b.at, b.end)) ? [{ at: b.at, end: heads[i + 1]?.at ?? text.length, title: text.slice(b.at, b.end) }] : []));
+}
 
 const flat = (s: string) => plain(s).replace(/^(?:- |#+ )/, "").replace(/\s+/g, " ").trim();
 /** Where each section starts, and what it is for. Sections come in the order of the file, so each is looked for after the last. */
@@ -136,6 +153,8 @@ function partsOf(doc: Doc, text: string): FileText["parts"] {
 }
 /** The part of the file a place is in, or null. */
 export function partAt(f: FileText, at: number): { part: Part; named: boolean; title: string } | null {
+  const told = f.told.find((p) => at >= p.at && at < p.end);
+  if (told) return { part: "proof", named: true, title: told.title };
   let was: FileText["parts"][number] | null = null;
   for (const p of f.parts) {
     if (p.at > at) break;

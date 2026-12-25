@@ -5,7 +5,8 @@
 const LEGAL_END = /[\s,]+(?:inc(?:orporated)?|l\.?l\.?c|l\.?l\.?p|ltd|limited|corp(?:oration)?|plc|pllc|p\.?c|gmbh|b\.?v|pty)\.?$/i;
 /** A name as a person says it: "Norwood Dental, LLC" is "Norwood Dental". */
 export function saidName(raw: string): string {
-  let s = raw.replace(/\s+/g, " ").replace(/^[\s"'(,.:;-]+|[\s"'(,:;-]+$/g, "").replace(/^the\s+(?=\p{Lu})/iu, "").trim();
+  // "Bell-" at the end of one line and "Oduya" on the next.
+  let s = raw.replace(/\s+/g, " ").replace(/(\p{L})- (?=\p{Lu})/gu, "$1-").replace(/^[\s"'(,.:;-]+|[\s"'(,:;-]+$/g, "").replace(/^the\s+(?=\p{Lu})/iu, "").trim();
   for (let i = 0; i < 2; i++) s = s.replace(LEGAL_END, "").trim() || s;
   return s.replace(/[.,;:]+$/, "").trim();
 }

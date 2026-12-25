@@ -43,6 +43,7 @@ export const Q = {
   perMonth: (name: string, words: string): string => `${said(name)} pays ${words}. How much is that each month?`,
   hours: (name: string): string => `How many hours does ${said(name)} use in a usual month?`,
   minHours: (name: string): string => `What are the fewest hours ${said(name)} pays for?`,
+  later: (name: string): string => `Does ${said(name)} pay more later?`,
   start: (name: string): string => `When does work for ${said(name)} start?`,
   until: (name: string): string => `How long is ${said(name)} locked in?`,
   ends: (name: string): string => `When does the project for ${said(name)} end?`,
@@ -70,6 +71,7 @@ export const CHOICE = {
   signed: "Yes, signed",
   notSigned: "Said yes, not signed",
   yes: "Yes",
+  same: "No, the same price",
   replace: "Yes, replace it",
   both: "No, keep both",
   started: "It already started",
@@ -85,6 +87,7 @@ export const LINE = {
   monthly: "Month to month",
   renews: (months: number | undefined): string => (months ? `Renews for ${months} month${months === 1 ? "" : "s"}` : "Renews"),
   ends: "Ends",
+  fromFirst: (n: number, unit: string): string => `${n} ${unit}${n === 1 ? "" : "s"} from the first day`,
 };
 
 /** Under a "Not in the SOW" question whose answer an app sent and Merlin could not find in the words it quoted. */
