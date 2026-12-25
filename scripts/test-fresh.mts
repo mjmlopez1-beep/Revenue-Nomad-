@@ -125,6 +125,7 @@ for (const k of ["names", "closures", "forgets", "grow", "flags", "ownEmails", "
   await expect("a card about a new setting seen", [A], (s) => void (s.grow = { ...grow(s), changes: { ...((grow(s).changes as object) ?? {}), [A]: { shown: { steps: new Date().toISOString() } } } }));
   check("  and nobody else's table or lists are made again for it", T.tableHolds(B, v1) && !T.tableHolds(A, v1), [T.tableHolds(B, v1), T.tableHolds(A, v1)]);
   check("  nor what is worked out for everyone", (await import("../lib/paths/world")).worldOf(await T.loadSeed(), await T.loadState()) === w1);
+  check("  though a pass from before is told a part of grow changed", T.touchedSince(v1)?.has("grow") && T.touchedBetween(T1, await T.loadState())?.has("grow"), [...(T.touchedSince(v1) ?? [])]);
   await expect("a switch about recorded steps", "all", (s) => void (s.grow = { ...grow(s), steps: { off: { [A]: new Date().toISOString() } } }));
   await expect("a card seen and a switch in one save", "all", (s) => void (s.grow = { ...grow(s), steps: {}, changes: { [B]: { closed: { steps: new Date().toISOString() } } } }));
 }

@@ -184,6 +184,19 @@ async function main() {
       check(`${p}: and the table opens what that member's opens (${a.length} companies)`, a.length > 20 && a.join() === m.join(), a.map((x, i) => [x, m[i]]).filter(([x, y]) => x !== y).slice(0, 1));
     }
   }
+  // The other ways a record is read: one company sent after an action, the About texts, and Hiring now's own records.
+  const parts = async (k: string, as: boolean) => {
+    const ids = seed.companies.slice(20, 28).map((c) => pub(c.id));
+    const how = (c: { id: string; hidden?: boolean; cells: object; engagements: { id: string; cells: object }[] }) => { const st = (x: object) => Object.entries(x).map(([f, y]) => `${f}:${(y as { s: string }).s}`); return [c.id, !!c.hidden, st(c.cells), c.engagements.map((e) => [e.id, st(e.cells)])]; };
+    const sent = (await t.viewPatch(k, ids, { asMember: as }))!;
+    const about = (await t.aboutCells(k, ids, { asMember: as }))!.about;
+    const recs = (await t.memberRecs(k, { asMember: as }))!;
+    const list = [...recs.base].map(([id, rec]) => recs.own.get(id) ?? recs.shown(id, rec));
+    return { sent: JSON.stringify([!!sent.me.admin, "reported" in sent, sent.companies.map(how)]), about: JSON.stringify(ids.map((id) => [id, about[id]?.s])), recs: JSON.stringify([recs.free, recs.named, list.filter((c) => ids.includes(c.id)).map(how)]) };
+  };
+  const [pa, pm, pw] = [await parts(tok("adm", "free"), true), await parts(tok("mem", "free"), false), await parts(tok("adm", "free"), false)];
+  for (const k of ["sent", "about", "recs"] as const) check(`free: ${{ sent: "what an action sends back", about: "the About texts", recs: "Hiring now's records" }[k]} as a member are that member's`, pa[k] === pm[k], [pa[k].slice(0, 300), pm[k].slice(0, 300)]);
+  check("the check can tell: the admin view's own differ", pw.sent !== pm.sent && pw.recs !== pm.recs, [pw.sent.slice(0, 200), pw.recs.slice(0, 200)]);
   check("the check can tell: the admin view's prices are its own", differs > 0, differs);
 
   /* 4. their own account, as a member */

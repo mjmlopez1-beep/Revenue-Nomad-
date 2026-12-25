@@ -135,6 +135,12 @@ const isMember = new Set(members.map((m) => m.id));
 const entityOf = (id: string) => (id.startsWith("e_") ? "engagement" : id.startsWith("p_") ? "contact" : "company") as "company" | "engagement" | "contact";
 
 async function main() {
+  // The server says it is ready only once the pages' code is in (lib/warm.ts loadCode), read once however often it is asked.
+  {
+    const W = await import("../lib/warm");
+    check("the pages' code is read once, and never fails the answer", W.loadCode() === W.loadCode() && (await W.loadCode().then(() => true, () => false)));
+    check("the public health answer waits for it", /await loadCode\(\);[\s\S]*ok: true/.test(readFileSync(path.join(import.meta.dirname, "../app/api/health/route.ts"), "utf8")));
+  }
   const H = await import("../lib/health");
   type State = Parameters<typeof H.healthStats>[0]["s"];
   const h = H.healthStats({

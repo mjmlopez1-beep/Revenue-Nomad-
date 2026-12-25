@@ -127,6 +127,39 @@ const cap = 1024;
   else process.env.RN_SLICE_MS = was;
 }
 
+// 3a. Work several callers want at once is done once, one that failed is tried again, and the first of a list are sort's own.
+{
+  const St = await import("../lib/stepping");
+  const { runSliced } = await import("../lib/radar/steps");
+  const key = {};
+  const going = new WeakMap<object, Generator<void, number>>();
+  let made = 0;
+  let kept: number | undefined;
+  let fails = false;
+  function* make(): Generator<void, number> {
+    made++;
+    for (let i = 0; i < 20; i++) yield;
+    if (fails) throw new Error("made up");
+    return (kept = 7);
+  }
+  const ask = () => runSliced(St.together(going, key, () => kept, make), "t");
+  const got = await Promise.all([ask(), ask(), ask()]);
+  ok(made === 1 && got.join() === "7,7,7", "work three callers want at once is done once", JSON.stringify([made, got]));
+  kept = undefined;
+  made = 0;
+  fails = true;
+  const bad = await Promise.allSettled([ask(), ask()]);
+  ok(bad.some((x) => x.status === "rejected"), "one that throws throws on", JSON.stringify(bad));
+  fails = false;
+  made = 0;
+  const again = await ask().catch(() => null);
+  ok(again === 7 && made === 1, "and is worked out anew for whoever asks next", JSON.stringify([again, made]));
+  const xs = Array.from({ length: 2000 }, (_, n) => ({ n, r: (n * 7) % 5 }));
+  const by = (a: { r: number }, b: { r: number }) => b.r - a.r;
+  for (const k of [1, 50, 300, 1999, 2000, 2500])
+    ok(St.runSync(St.firstOf(xs, k, by)).map((x) => x.n).join() === [...xs].sort(by).slice(0, k).map((x) => x.n).join(), `the first ${k} of a list full of ties are the ones sort gives`);
+}
+
 // 3b. Passes under way together (many members waiting at once): one slice each turn of the loop, never all of them in one.
 {
   const St = await import("../lib/radar/steps");

@@ -10,6 +10,10 @@
  *
  *  - "turns": first lists run one after another; what everybody waits for goes on while the list that asked for it first waits.
  *
+ *  - "many": 25 members open Companies at once after a start: what they share is worked out once, and their first lists are
+ *    done one after another, in the order they asked. Ways in from before stand ten minutes, and what was read across a change
+ *    of Crystal Ball's passes is not kept.
+ *
  *   npx tsx scripts/test-stepped.mts
  */
 import { spawnSync } from "node:child_process";
@@ -102,6 +106,63 @@ if (how) {
     console.log(`OUT ${JSON.stringify({ out })}`);
     process.exit(0);
   }
+  if (how === "many") {
+    const Sig = await import("../lib/radar/signals");
+    const seed = await T.loadSeed();
+    const ask = (t: string) => G.targetsPage(t, targetsAsk({ tab: "all" }));
+    // What everybody shares first, so what follows is each member's own list.
+    await ask(people[0].token);
+    S.stretchReset();
+    const builds = Sig.passStats().builds;
+    const done: number[] = [];
+    const t0 = performance.now();
+    const at0: number[] = [];
+    const rest = people.slice(1);
+    await Promise.all(rest.map((m, i) => ask(m.token).then(() => (done.push(i), at0.push(performance.now() - t0)))));
+    out.order = JSON.stringify(done);
+    out.first = String(at0[0] / at0[at0.length - 1]);
+    out.shared = JSON.stringify({ passes: Sig.passStats().builds - builds, made: G.targetsStats().made, members: people.length });
+    // The passes everyone waits for, asked for first by a list that waits its turn.
+    const T0 = await T.loadState();
+    let on = true;
+    let begun = () => {};
+    const gate = new Promise<void>((ok) => (begun = ok));
+    const ahead = S.inOrder(async () => { await gate; while (on) await S.inTurn(); });
+    const hour = now + 2 * 3_600_000;
+    const behind = S.inOrder(async () => { const p = Sig.standingSignalsSliced(seed, T0, hour); begun(); await p; });
+    await gate;
+    out.passes = String(await Promise.race([Sig.standingSignalsSliced(seed, T0, hour).then(() => true), new Promise<boolean>((ok) => setTimeout(() => ok(false), 30_000))]));
+    on = false;
+    await Promise.all([ahead, behind]);
+    // Somebody else's change: the ways in from before stand (said by their age), and eleven minutes on they do not.
+    const co = [...T.tableInternals.graph(seed, T0).companies.keys()][5];
+    now += 1000;
+    const change = (v: string) => T.tableInternals.mutate((d) => void (d.values[`${co}.industry`] = { value: v, by: people[1].id, at: new Date().toISOString(), status: "live" } as never), { graph: true });
+    await change("Fintech");
+    const age = async () => ((await ask(people[3].token)) as unknown as { targets: { waysAge?: number } }).targets.waysAge ?? 0;
+    now += 5000;
+    const soon = await age();
+    now += 11 * 60_000;
+    // One more, so the list is made again: from ways in of now, not from the ones before.
+    await change("Healthcare");
+    now += 5000;
+    out.ways = JSON.stringify([soon, await age()]);
+    // The passes are replaced while a member's Warm paths and Crystal Ball days are worked out: right for that page, never kept.
+    const s2 = await T.loadState();
+    const m = T.memberByToken(seed, people[4].token, s2)!;
+    await Sig.freshPasses(seed, s2, now);
+    Sig.taintState(s2);
+    const one = W.warmReady(seed, s2, m, now);
+    for (let i = 0; i < 3; i++) await S.handBack();
+    Sig.untaintIfKept(seed, s2, now);
+    const fresh = Sig.passesFresh(s2);
+    const a = await one;
+    const b = await W.warmReady(seed, s2, m, now);
+    const c = await W.warmReady(seed, s2, m, now);
+    out.kept = JSON.stringify([fresh, a === b, b === c]);
+    console.log(`OUT ${JSON.stringify({ out })}`);
+    process.exit(0);
+  }
   const all = () => people.flatMap((m, i) => { const p = pages(m.token); return [...p.slice(i), ...p.slice(0, i)].map(([n, f]) => [m, n, f] as const); });
   const ask = async (round: string) => {
     const one = async (m: { id: string; token: string }, n: string, f: () => Promise<unknown>) => {
@@ -169,7 +230,7 @@ const at = String(Math.floor(Date.now() / 86_400_000) * 86_400_000 - 12 * 3_600_
 const run = (h: string, slice: string) => {
   const dir = path.join(kits, h);
   cpSync(W.dataDir, dir, { recursive: true });
-  const env = { ...process.env, ...W.env("http://127.0.0.1:1"), RN_DATA_DIR: dir, RN_SLOW: "off", RN_KEPT_CHECK_MS: "0", RN_PASS_STALE_MIN_MS: "100000000", RN_SLICE_MS: slice, ...(h === "turns" ? { RN_VIEW_SLICE_MS: slice } : {}), STEPPED: h, STEPPED_AT: at, STEPPED_MEMBERS: members(h === "turns" ? 6 : 5) };
+  const env = { ...process.env, ...W.env("http://127.0.0.1:1"), RN_DATA_DIR: dir, RN_SLOW: "off", RN_KEPT_CHECK_MS: "0", RN_PASS_STALE_MIN_MS: "100000000", RN_SLICE_MS: slice, ...(h === "turns" ? { RN_VIEW_SLICE_MS: slice } : {}), STEPPED: h, STEPPED_AT: at, STEPPED_MEMBERS: members(h === "many" ? 25 : h === "turns" ? 6 : 5) };
   const r = spawnSync(process.execPath, ["--import", "tsx", new URL(import.meta.url).pathname], { env, encoding: "utf8", maxBuffer: 1 << 26 });
   const line = /^OUT (.*)$/m.exec(r.stdout ?? "");
   if (!line) throw new Error(`${h}: ${(r.stderr || r.stdout || "").slice(-1500)}`);
@@ -200,5 +261,21 @@ const turns = run("turns", "0.001").out;
 check("a save goes on while the list that made it waits its turn", turns.save === "true", turns);
 check("so does what every page of a state reads first", turns.prepare === "true", turns);
 check("and what every table reads of every member", turns.table === "true", turns);
+const many = run("many", "1").out;
+{
+  const order = JSON.parse(many.order) as number[];
+  const shared = JSON.parse(many.shared) as { passes: number; made: number; members: number };
+  // A list may wait for something other than its turn, so two neighbors can swap; nobody is passed by three.
+  check("first lists asked for at once are done in the order they were asked", order.length === 24 && order.every((x, i) => Math.abs(x - i) <= 2), order);
+  check("  the first long before the last, never all of them late", Number(many.first) < 0.4, many.first);
+  check("  each worked out once, and the shared passes not again", shared.made === shared.members && shared.passes === 0, shared);
+  check("a pass everyone reads goes on while the list that asked for it waits its turn", many.passes === "true", many.passes);
+  const [soon, later] = JSON.parse(many.ways) as number[];
+  check("ways in from before stand for a while after somebody else's change, said by their age", soon > 0, many.ways);
+  check("  and never past ten minutes", later === 0, many.ways);
+  const [fresh, sameAsOne, sameAfter] = JSON.parse(many.kept) as boolean[];
+  check("Warm paths read across a change of the passes are not kept", fresh && !sameAsOne, many.kept);
+  check("  the ones worked out after it are", sameAfter, many.kept);
+}
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

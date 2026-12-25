@@ -325,6 +325,8 @@ async function inProcess() {
     const disk = { ...structuredClone(dupState), contacts: [], verifications: {} };
     const before0 = JSON.stringify(disk);
     const dry = CM.mergeDuplicateCompanies(disk, seedNow, new Date().toISOString(), (x) => x, { dryRun: true });
+    const stepped = (await import("../lib/stepping")).runSync(CM.countMergesSteps(disk, seedNow, new Date().toISOString(), (x) => x));
+    check("the count in steps, for the log, is the dry run's", JSON.stringify(stepped) === JSON.stringify(dry) && JSON.stringify(disk) === before0, [stepped, dry]);
     check("the dry run counts what it would do and changes nothing", dry.merged === 2 && dry.seats === 2 && dry.deals === 1 && dry.refunds === 1 && dry.kept >= 1 && JSON.stringify(disk) === before0, dry);
     const s = await t.loadState();
     const ids = s.companies.map((c) => c.id);
