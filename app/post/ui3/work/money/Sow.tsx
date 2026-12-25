@@ -13,7 +13,6 @@ import { LINE, fileShort } from "@/lib/moneySow/words";
 import type { BookTerm, Face, SowAnswers, SowAsk, SowDraft, TermInput } from "@/lib/moneyTypes";
 import { CLIENT, DRAFT, many } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
-import { Bone } from "../../../bones";
 import { HowThis } from "../../../HowThis";
 import { useMo } from "./nav";
 import { B, Back, Card, ClientField, DayCell, Dollars, Fact, Instead, Lab, Logo, Num, isDay, replacesOf, useTop } from "./parts";
@@ -91,7 +90,7 @@ function AskBox({ a, step, on, set, who, setWho }: { a: SowAsk; /** "Question 1 
   const cols = cells === 1 ? 1 : cells === 2 || cells === 4 || a.choices.some((c) => c.label.length > 12) ? 2 : 3;
   return (
     <>
-      <div className="mo-step">
+      <div className="mo-askhead">
         <Lab hot>{a.tab}</Lab>
         {step && <small>{step}</small>}
       </div>
@@ -324,8 +323,8 @@ export function Sow({ id }: { id?: string }) {
             <Card className="mo-bones">
               {[70, 55, 62, 48, 58].map((w) => (
                 <div key={w} aria-hidden="true">
-                  <Bone w="26%" h={12} soft />
-                  <Bone w={`${w}%`} h={16} soft />
+                  <div className="mo-bone" style={{ width: "26%", height: 12 }} />
+                  <div className="mo-bone" style={{ width: `${w}%`, height: 16 }} />
                 </div>
               ))}
             </Card>
