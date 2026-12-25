@@ -9,19 +9,22 @@
  * company and "Where Merlin looks" are screens of their own, each with its own entry on the history, so Back goes to the list.
  *
  * The words (lib/visitors/words.ts) name the company and never the person: Merlin can't tell who it was.
+ *
+ * A company the member's plan doesn't name (view.plan) comes from the server with no name, website or id, only what it is, and is drawn from
+ * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
-import type { OwnRow } from "@/lib/visitors/core";
+import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, countWords, dayWord, isNews, lookedWords, newFunctionWords, othersOne, othersWords, peersWord, readPricing, trailOf, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
 import { copyText, useMedia } from "../hooks";
-import { shown, type CoInfo } from "../model";
+import type { CoInfo } from "../model";
 import { usePipeline } from "../pipelineStore";
 import { call as askRn } from "../rnlink/RnLink";
 import { openSettings } from "../settings/at";
@@ -30,7 +33,7 @@ import { useUi } from "../ui";
 import { PageShell } from "./frames";
 import { Ic } from "./icons";
 import { Av, CoLogo, Wait } from "./parts";
-import { coFacts, coTitle } from "./model";
+import { coTitle } from "./model";
 import { pipeAddedToast, useCoActs } from "./data";
 import { dealOf, dealWord, stepWords } from "./dealState";
 import { setLookCount } from "./lookCount";
@@ -41,8 +44,8 @@ import "./looking.css";
 const API = "/api/visitors/mine";
 type Own = LookingRow & OwnRow;
 const isOwn = (r: LookingRow): r is Own => !!r.days;
-/** A card's own key: its place in the list when nothing names the company. */
-const keyOf = (r: LookingRow, n: number) => r.id ?? r.website ?? `locked ${n}`;
+/** A card's own key: Slack's link names a company by its id. */
+const keyOf = (r: LookingRow) => r.id ?? r.key;
 /** A website in a headline never breaks at its hyphen (a word joiner after it, which takes no room). */
 const whole = (name: string) => name.replace(/-/g, "-\u2060");
 
@@ -83,15 +86,17 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
     void ask().then((r) => (r.view ? setView(r.view) : setFailed(true)));
   }, []);
   // Read again when the member says what they do: whose peers they are changes with it.
-  useEffect(load, [load, c.me.function]);
+  // A plan taken, or a company opened in the trial, changes what shows by name.
+  const opened = useMemo(() => [...(view?.mine ?? []), ...(view?.others ?? [])].filter((r) => r.id && r.shut && c.byId.get(r.id) && !c.byId.get(r.id)!.c.hidden).length > 0, [view, c.byId]);
+  useEffect(load, [load, c.me.function, c.me.plan?.name, c.me.plan?.tier, opened]);
   useEffect(() => void (view && (lookOpenedDone(), setLookCount(view.mine.filter(isNews).length))), [view]);
 
   const mine = view?.mine ?? [];
   const others = view?.others ?? [];
   const at = tab === "you" && !mine.length && others.length ? "others" : tab === "others" && !others.length ? "you" : tab;
   const groups = at === "you" ? groupsOf(mine) : [{ name: null, rows: others }];
-  const rows = groups.flatMap((g) => g.rows).map((r, n) => ({ r, k: keyOf(r, n) }));
-  const ids = useMemo(() => [...new Set([...(view?.mine ?? []), ...(view?.others ?? [])].flatMap((r) => (r.id && !r.locked ? [r.id] : [])))], [view]);
+  const rows = groups.flatMap((g) => g.rows).map((r) => ({ r, k: keyOf(r) }));
+  const ids = useMemo(() => [...new Set([...(view?.mine ?? []), ...(view?.others ?? [])].flatMap((r) => (r.id && !r.shut ? [r.id] : [])))], [view]);
   const step = useNextStep(ids);
   // Slack's "Write a note": the company's next step, once it is here.
   const [wrote, setWrote] = useState(false);
@@ -144,14 +149,18 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
     );
   const news = mine.filter(isNews).length;
   const peers = othersWords(others.length, view.peers);
+  const unnamed = (at === "you" ? mine.filter(isNews) : others).filter((r) => r.locked).length;
+  /** Pro or Ultra with none of the month's names left, and a company here that has none. */
+  const full = !!view.plan && view.plan.name !== "free" && view.plan.used >= NAMES_MONTH_MAX[view.plan.name] && rows.some((x) => x.r.locked);
   const go = (t: "you" | "others") => (setTab(t), setSel(null));
   return (
     <PageShell template="list">
       <div className={`u3-wrap lk${picked ? " picked" : ""}`} data-looking="list">
         <div className="lk-top">
           {head}
-          <h1 className="lk-h1">{at === "you" ? countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers.head}</h1>
+          <h1 className="lk-h1">{at === "you" ? full && unnamed && unnamed < news ? moreWords(unnamed) : countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers.head}</h1>
           {at === "others" ? <p className="lk-line">{view.from && view.peers ? newFunctionWords(view.from) : peers.line}</p> : null}
+          {view.plan ? <Names plan={view.plan} today={view.today} full={full} unnamed={rows.filter((x) => x.r.locked).length} /> : null}
         </div>
         <div className="lk-cols">
           <div className="lk-list">
@@ -191,12 +200,89 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
             <div className="lk-phone">
               <Back onClick={() => setSel(null)} />
             </div>
-            <One key={row.k} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.peers} go={step.go} set={(v) => (setView(v), setSel(null))} />
+            <One key={row.k} plan={view.plan} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.peers} go={step.go} set={(v) => (setView(v), setSel(null))} />
           </div>
         </div>
       </div>
       <FromVisit.Provider value>{step.sheet}</FromVisit.Provider>
     </PageShell>
+  );
+}
+
+/** What the plan names: on Free the way to names, on Pro and Ultra how many of the month's are used, and once they all are, when the next come. */
+export function Names({ plan, today, full, unnamed }: { plan: NonNullable<LookingView["plan"]>; today: string; full: boolean; unnamed: number }) {
+  if (plan.name === "free")
+    return unnamed ? (
+      <button type="button" className="m-btn m-btn-primary lk-see" onClick={() => openPlans("looking")}>
+        {seeNames(unnamed)}
+      </button>
+    ) : null;
+  const month = monthWords(today).month;
+  if (full)
+    return (
+      <article className="lk-detail lk-full" data-looking-full>
+        <span className="lk-tab gold">{namesUsed(plan)}</span>
+        <h2>{newNames(plan.name, today)}</h2>
+        {plan.ultra ? (
+          <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
+            Get {NAMES_MONTH_MAX.ultra} with Ultra
+          </button>
+        ) : null}
+      </article>
+    );
+  const share = Math.min(1, plan.used / NAMES_MONTH_MAX[plan.name]);
+  return (
+    <div className="lk-use">
+      <p>
+        <b>{namesUsed(plan)}</b>
+        <span>{month}</span>
+      </p>
+      <i aria-hidden>
+        <i style={{ width: `${share * 100}%` }} />
+      </i>
+    </div>
+  );
+}
+/** One company the plan doesn't name: what it did, what it is, and what its name opens. The blurred shapes hold nothing. */
+export function OneUnnamed({ r, plan, today, fn }: { r: LookingRow; plan: NonNullable<LookingView["plan"]>; today: string; fn: string | null }) {
+  const own = isOwn(r);
+  const chips = [r.about.size, r.about.place, r.about.know ? KNOW : null].filter((x): x is string => !!x);
+  const lines = ["Company", r.opens?.person ? "Who to write to" : null, r.opens?.way ? "Your way in" : null].filter((x): x is string => !!x);
+  return (
+    <div className="lk-both">
+      <article className="lk-detail" data-looking-one>
+        <span className="lk-tab">{own ? "Looked at you" : "Looked at others"}</span>
+        <h2 className="big">{own ? unnamedWords(r.about, r) : othersOne(kindWords(r.about), fn)}</h2>
+        {chips.length ? (
+          <p className="lk-chips">
+            {chips.map((x) => (
+              <span key={x}>{x}</span>
+            ))}
+          </p>
+        ) : null}
+        <ul className="lk-blur" aria-hidden>
+          {lines.map((x, n) => (
+            <li key={x}>
+              {x}
+              <i style={{ width: [148, 112, 128][n] }} />
+            </li>
+          ))}
+        </ul>
+        {plan.name === "free" || plan.ultra ? (
+          <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("looking")}>
+            {plan.name === "free" ? seeNames(1) : `Get ${NAMES_MONTH_MAX.ultra} with Ultra`}
+          </button>
+        ) : (
+          <p className="lk-in">{newNames(plan.name, today)}</p>
+        )}
+      </article>
+      {r.about.hiring ? (
+        <article className="lk-detail">
+          <span className="lk-tab gold">Open role</span>
+          <h2>This company is hiring a {r.about.hiring}.</h2>
+        </article>
+      ) : null}
+    </div>
   );
 }
 
@@ -263,7 +349,13 @@ const Back = ({ onClick }: { onClick: () => void }) => (
 
 /** The company's logo, by its record, or by its website when Merlin has no record of it yet. */
 function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
-  if (i) return <CoLogo i={i} s={s} />;
+  if (r.locked && !r.id)
+    return (
+      <span className="lk-lock" aria-hidden style={{ width: s, height: s }}>
+        <Ic n="lock" />
+      </span>
+    );
+  if (i && (r.locked || !r.shut)) return <CoLogo i={i} s={s} />;
   const name = r.name ?? r.website;
   return (
     <span className={`m-logo${name ? "" : " locked"}`} data-initials={name ? companyInitials(name).slice(0, 2) : undefined} aria-hidden style={{ "--s": `${s}px`, "--fs": `${Math.round(s / 2.6)}px`, ...(name ? { "--mt-bg": coTint(name).background, "--mt-fg": coTint(name).color } : {}) } as React.CSSProperties}>
@@ -271,31 +363,24 @@ function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
     </span>
   );
 }
-const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : "A locked company") : (r.name ?? r.website ?? "This company"));
-/** What the company is: its industry, its size, its place. */
-function factsOf(r: LookingRow, i: CoInfo | null): string[] {
-  if (!i) return [];
-  if (r.locked) return [coFacts(i)].filter(Boolean);
-  const size = shown(i.c.cells.employees);
-  return [shown(i.c.cells.industry) ?? "", size ? `${size} people` : "", shown(i.c.cells.hq) ?? ""].filter(Boolean);
-}
+const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : kindTitle(r.about)) : (r.name ?? r.website ?? "This company"));
+const KNOW = "You know someone here";
 /** Why now, as the company's one record says it (lib/company/record.ts), without its name. */
 const whyOf = (r: LookingRow, rec: CompanyRecord | null) => (!r.locked && rec?.reason ? whyShort(rec.reason.line, rec.name) : null);
 const CLIENT_WORDS = { now: "Your client", past: "Past client" } as const;
 
-/** One company in the list: its name, one line that says something new, and what stands out. */
+/** One company in the list: its name or its kind, its size and place, and what stands out. */
 export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoInfo | null; rec: CompanyRecord | null; today: string; on: boolean; onClick: () => void }) {
   const own = isOwn(r);
-  const why = whyOf(r, rec);
-  const way = r.locked || r.client ? null : wayTag(rec);
-  // An earlier one says when it looked, so why now is a tag there.
+  const way = r.locked || r.client ? (r.about.know ? KNOW : null) : wayTag(rec);
+  // An earlier one says when it looked.
   const late = own && !r.dayCount;
-  const line = late ? whereWords(r) : why ?? (own ? whereWords(r) : factsOf(r, i).slice(0, 2).join(" · ") || null);
+  const line = late ? whereWords(r) : sizePlace(r.about) ?? (own ? whereWords(r) : r.locked ? null : r.about.kind);
   const tags = [
     r.client ? ["client", CLIENT_WORDS[r.client]] : null,
     own && !late && r.back ? ["again", "Back again"] : null,
     own && !late && readPricing(r) ? ["hot", "Read pricing"] : null,
-    late && why ? ["", why] : null,
+    !r.client && r.about.hiring ? ["way", `Hiring a ${r.about.hiring}`] : null,
     way ? ["way", way] : null,
   ].filter((x): x is string[] => !!x);
   return (
@@ -306,7 +391,7 @@ export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoIn
           <b>{nameOf(r, i)}</b>
           {own && !late ? <span>{dayWord(r.latest, today)}</span> : null}
         </span>
-        {line ? <span className={`lk-sub${line === why ? " why" : ""}`}>{line}</span> : null}
+        {line ? <span className="lk-sub">{line}</span> : null}
         {tags.length ? (
           <span className="lk-tags">
             {tags.map(([k, t]) => (
@@ -323,7 +408,10 @@ export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoIn
 }
 
 /** One company: why now, its visits, who the member can reach there, and the next step. */
-export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; set: (v: LookingView) => void }) {
+export function One({ plan, ...x }: { plan: LookingView["plan"]; r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; set: (v: LookingView) => void }) {
+  return plan && x.r.locked ? <OneUnnamed r={x.r} plan={plan} today={x.today} fn={x.fn} /> : <OneNamed {...x} />;
+}
+function OneNamed({ r, rec, today, fn, go, set }: { r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; set: (v: LookingView) => void }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -335,7 +423,8 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
   const said = r.locked ? "This company" : name;
   const own = isOwn(r);
   const deal = r.id ? dealOf(pipe?.entries, r.id) : null;
-  const [kind, ...rest] = factsOf(r, i);
+  const kind = r.about.kind;
+  const rest = sizePlace(r.about);
   const why = whyOf(r, rec);
   const trail = own ? trailOf(r, today).slice(0, 7) : [];
   const way = r.locked || r.client ? null : rec?.wayIn;
@@ -358,7 +447,7 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
         <div>
           {r.locked ? <b>{name}</b> : null}
           {kind ? <small>{kind}</small> : null}
-          {rest.length ? <small>{rest.join(" · ")}</small> : null}
+          {rest ? <small>{rest}</small> : null}
           {r.client ? (
             <span className="lk-tags">
               <i className="client">{CLIENT_WORDS[r.client]}</i>
@@ -397,8 +486,8 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
           </div>
         </>
       ) : null}
-      {r.locked || r.client ? (
-        <button type="button" className={`m-btn ${r.locked ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => (r.id ? c.openCompany(r.id) : openPlans("locked"))}>
+      {r.locked || r.client || r.shut ? (
+        <button type="button" className={`m-btn ${r.shut ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => (r.id ? c.openCompany(r.id) : openPlans("looking"))}>
           {r.id ? "Open the company" : "See Pro"}
         </button>
       ) : r.id ? (

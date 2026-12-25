@@ -27,7 +27,8 @@ import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
 import { visitorSitesOn, visitorsOn } from "./env";
-import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, dayOf, hostOf, inUsZone, networkOf, publicAddress, settleFn, type Hit, type Settled } from "./core";
+import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, dayOf, hostOf, inUsZone, monthOf, networkOf, publicAddress, settleFn, type Hit, type Settled, type VisitorPlan } from "./core";
+import { visitorPlan } from "./plan";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
 
@@ -296,6 +297,43 @@ export async function claimShown(member: string, own: readonly string[], others:
     return new Set(r.rows.map((x) => x.company));
   });
 }
+/**
+ * The companies this member may see by name on a paid plan (core.ts NAMES_MONTH_MAX), and how many names they used this month. `news`: those
+ * that aren't open to them anyway, the ones to name first at the front; `latest`: the day it last looked at them, or null for one that looked at others.
+ *
+ * A name once given stays, whatever the plan does in between, so a member who comes back to Pro sees it again and it isn't counted twice.
+ * It counts in the month it was given, and in a later one when the company looks at them again and there is room. One that was hidden
+ * with "Wrong company?", or is hidden from everyone, doesn't count.
+ */
+export async function claimNames(member: string, plan: VisitorPlan, news: readonly { company: string; latest: string | null }[], nowMs = Date.now()): Promise<{ named: Set<string>; used: number }> {
+  if (plan === "free") return { named: new Set(), used: 0 };
+  return inLane(async () => {
+    const p = await visitorsPool();
+    const [today, month] = [dayOf(nowMs), monthOf(nowMs)];
+    const rows = (
+      await p.query<{ company: string; month: string; last: string; wrong: boolean }>(
+        `SELECT company, month::text AS month, last::text AS last, (company IN (SELECT company FROM visitor_wrong WHERE member = $1) OR company IN (${SETTLED})) AS wrong FROM visitor_names WHERE member = $1`,
+        [member],
+      )
+    ).rows;
+    const named = new Set(rows.map((r) => r.company));
+    const counts = new Set(rows.filter((r) => r.month === month).map((r) => r.company));
+    let used = rows.filter((r) => r.month === month && !r.wrong).length;
+    const add: string[] = [];
+    // New ones first: what was named before is seen by name either way.
+    for (const x of [...news.filter((x) => !named.has(x.company)), ...news.filter((x) => named.has(x.company) && !!x.latest && x.latest >= month)]) {
+      if (used >= NAMES_MONTH_MAX[plan] || counts.has(x.company)) continue;
+      counts.add(x.company);
+      named.add(x.company);
+      add.push(x.company);
+      used++;
+    }
+    if (add.length) await p.query("INSERT INTO visitor_names (member, company, month, last) SELECT $1, c, $3::date, $4::date FROM unnest($2::text[]) AS t(c) ON CONFLICT DO NOTHING", [member, add, month, today]);
+    const seen = news.map((x) => x.company).filter((x) => named.has(x));
+    if (seen.length) await p.query("UPDATE visitor_names SET last = $3::date WHERE member = $1 AND company = ANY($2) AND last < $3::date", [member, seen, today]);
+    return { named, used };
+  });
+}
 /** Members who added a company to their pipeline, or wrote to it, once it was shown to them: the day they first did. For the second test. */
 export async function noteActed(nowMs = Date.now()): Promise<void> {
   const p = await visitorsPool();
@@ -467,8 +505,12 @@ async function onFile(seed: Seed, s: State): Promise<OnFile> {
     },
   };
 }
-/** Whose network an address is, by the rule in owner.ts, asked once in ASK_AGAIN_DAYS. Every question waits on its own limit here. */
-async function whose(address: string, hash: string, site: Site, nowMs: number, seed: Seed, s: State): Promise<Found> {
+/**
+ * Whose network an address is, by the rule in owner.ts, asked once in ASK_AGAIN_DAYS. Every question waits on its own limit here. One that
+ * costs counts for `payer`, the member whose place was looked at, against their plan's month (core.ts MEMBER_CREDITS_MAX) and against
+ * everyone's. An answer Merlin already has costs nobody. With none left only the free source is asked.
+ */
+async function whose(address: string, hash: string, site: Site, payer: string, nowMs: number, seed: Seed, s: State): Promise<Found> {
   const had = st.known.get(hash);
   if (had) return had;
   const now = st.asking.get(hash);
@@ -491,12 +533,22 @@ async function whose(address: string, hash: string, site: Site, nowMs: number, s
   /** A question that costs: its price is taken before it is asked, so the last credits are never spent twice, and put right by what it did cost. */
   const paid = async <X extends { credits: number }>(price: number, q: () => Promise<X | null>, share = async () => true): Promise<X | null> => {
     const limit = creditLimits();
-    if (braked || !(await may("credits", price, limit.day, limit.month))) return null;
+    const month = monthOf(nowMs);
+    const most = MEMBER_CREDITS_MAX[visitorPlan(s, payer, nowMs) ?? "pro"];
+    const taken = !braked && (await inLane(async () => {
+      const p = await visitorsPool();
+      const spent = (await p.query<{ n: number }>("SELECT n FROM visitor_spent WHERE member = $1 AND month = $2::date", [payer, month])).rows[0]?.n ?? 0;
+      if (spent + price > most || !(await take(p, day, "credits", price, limit.day, limit.month))) return false;
+      await p.query("INSERT INTO visitor_spent AS v (member, month, n) VALUES ($1, $2::date, $3) ON CONFLICT (member, month) DO UPDATE SET n = v.n + excluded.n", [payer, month, price]);
+      return true;
+    }));
+    if (!taken) return null;
     const asks = await share();
     const x = asks ? await answered(q()) : null;
     // No answer: it may have cost its price, so that stays counted.
     const cost = x ? Math.ceil(x.credits) : asks ? price : 0;
-    if (cost !== price) await (await visitorsPool()).query("UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = 'credits'", [day, cost - price]);
+    if (cost !== price)
+      await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = 'credits'", [day, cost - price, payer, month]);
     return x;
   };
   const ask: Ask = {
@@ -565,7 +617,7 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     };
     if (!inUsZone(hit.zone)) return count("ruled:abroad");
     if (!address) return count("ruled:unknown");
-    const found = await whose(address, hash, site, nowMs, seed, s);
+    const found = await whose(address, hash, site, person, nowMs, seed, s);
     if (found.s !== "company") return count(found.s === "ruled" ? `ruled:${found.why}` : found.s);
     const company = found.host;
     if (company === site.host || memberFirms(seed, s).has(company)) return count("ruled:peer");
@@ -633,7 +685,7 @@ export function flushVisitors(): Promise<void> {
 }
 
 /* ---------- deleting ---------- */
-const OF_MEMBER = ["visitor_wrong", "visitor_told", "visitor_shown", "visitor_acted", "visitor_members"] as const;
+const OF_MEMBER = ["visitor_wrong", "visitor_told", "visitor_shown", "visitor_acted", "visitor_members", "visitor_names", "visitor_spent"] as const;
 // One of a company's SHOWN_MAX places stays taken, by nobody ("gone:"), so what one member closes never tells another of a company.
 const WIPE = `WITH ${OF_MEMBER.map((x) => `${x}_gone AS (DELETE FROM ${x} WHERE member = ANY($1)${x === "visitor_shown" ? " AND NOT place" : ""})`).join(", ")},
   places AS (UPDATE visitor_shown SET member = 'gone:' || gen_random_uuid() WHERE member = ANY($1) AND place),
@@ -670,6 +722,7 @@ export async function sweepVisitors(nowMs = Date.now(), everyMs = SWEEP_MS): Pro
       for (const [what, days] of [
         ["visitor_days WHERE day", VISITORS_KEEP_DAYS], ["visitor_told WHERE day", VISITORS_KEEP_DAYS], ["visitor_shown WHERE last", VISITORS_KEEP_DAYS], ["visitor_named WHERE last", VISITORS_KEEP_DAYS],
         ["visitor_networks WHERE day", ASK_AGAIN_DAYS], ["visitor_counts WHERE day", COUNTS_KEEP_DAYS], ["visitor_acted WHERE day", COUNTS_KEEP_DAYS], ["visitor_pool WHERE until", 1],
+        ["visitor_names WHERE last", VISITORS_KEEP_DAYS], ["visitor_spent WHERE month", VISITORS_KEEP_DAYS],
       ] as const)
         await p.query(`DELETE FROM ${what} <= $1::date`, [dayOf(nowMs, days)]);
       st.sweptAt = nowMs;

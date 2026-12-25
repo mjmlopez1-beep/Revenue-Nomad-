@@ -11,6 +11,7 @@ import { CONTACT_CONFIRMED_SAY, CONTACT_EARN, CONTACT_SAY } from "../priceWords"
 import { FEATURE_NAME } from "../radar/types";
 import { COMPANY_PRICE, OPEN_LINE, RATES_PRO, TRIAL_OPENS_DAILY } from "../tableFields";
 import { CLOSE_PROPOSALS, FREE_SAVED_VIEWS, PRICES, PRO_CREDITS, TIER_NAME, WORKFLOW_PLAN } from "./rules";
+import { NAMES_MONTH_MAX } from "../visitors/core";
 import { SOON_TAG, planShow, type PlanShow } from "../soon";
 
 /** What adding a fact earns, on every plan: Free's list and the comparison's row. */
@@ -266,7 +267,9 @@ export function planLadder(plans: ShownPlan[], rows: ShownRow[], soonClose: bool
 /** A plan card: `allowance` is what the plan gives, in one short line (never stacked rules); `items` is what else it has. */
 export type PlanCard = { key: "free" | "pro" | "close"; name: string; month: number; year: number; soon: boolean; allowance: string; items: string[] };
 
-export function planCards(show: PlanShow = planShow()): PlanCard[] {
+/** `looking`: Who's looking is on for this member (Me.visitors), and each paid plan says how many names it has a month. */
+export function planCards(show: PlanShow = planShow(), looking = false): PlanCard[] {
+  const names = (plan: "pro" | "ultra") => (looking ? [`${NAMES_MONTH_MAX[plan]} company names a month in Who's looking`] : []);
   const props = !show.soon.includes("proposals");
   const ev = !show.soon.includes("evidence");
   const cts = !show.soon.includes("contracts");
@@ -281,7 +284,7 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       year: 0,
       soon: false,
       allowance: "Your first move each day, free",
-      items: [EARN_ROW, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`],
+      items: [EARN_ROW, `${FREE_SAVED_VIEWS} saved list, with a weekly email`, `${COMPANY_PRICE} credits opens a company, rates aside`, ...(looking ? ["What kind of company looked at you"] : [])],
     },
     {
       key: "pro",
@@ -292,6 +295,7 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       allowance: `Everything open, and ${PRO_CREDITS} credits a month`,
       items: [
         "Every alert, in Slack too",
+        ...names("pro"),
         ...(proHas && cts ? ["Your contracts sent for e-signature"] : []),
         ...(proHas && ev ? ["Evidence Bank"] : []),
         "Use Merlin from Claude or ChatGPT",
@@ -306,7 +310,7 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
       // Ultra coming soon with Proposals and Contracts held back (owner, 2026-12-19): the card shows them as Ultra's, with no
       // price or button, so it is never sold. Ultra on sale with both held back (owner, 2026-12-15): it sells neither.
       allowance: ultraSoon && (!props || !cts) ? `Everything in Pro, plus ${[!props ? "proposals" : null, !cts ? "contracts" : null].filter(Boolean).join(" and ")}` : !props && !cts ? "Everything in Pro, and more" : ultraSoon || props ? "Everything in Pro, and proposals" : "Everything in Pro, and your contracts",
-      items: ultraSoon && (!props || !cts)
+      items: [...names("ultra"), ...(ultraSoon && (!props || !cts)
         ? [...(!props ? ["Proposals drafted from your call"] : []), ...(!cts ? ["Contracts sent and signed"] : []), ...(!ev ? ["Evidence Bank"] : [])]
         : !props && !cts
         ? [`Up to ${WORKFLOW_PLAN.close.flows} workflows`, ...(ev ? ["Evidence Bank"] : [])]
@@ -316,7 +320,7 @@ export function planCards(show: PlanShow = planShow()): PlanCard[] {
             "Your contracts sent for e-signature",
             ...(ev ? ["Evidence Bank"] : []),
             ...(props ? ["Proposals drafted from your call", "Your pipeline moves to Won when they sign"] : ["Your pipeline moves to Won when they sign"]),
-          ].slice(0, 5),
+          ].slice(0, 5))],
     },
   ];
 }

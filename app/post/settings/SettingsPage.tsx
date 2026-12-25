@@ -1405,7 +1405,7 @@ function PlanSec() {
   // The plans as every plan list shows them (lib/billing/compare.ts planCards): Ultra "Coming soon" while it isn't on sale.
   // The trial reads as Pro while Ultra isn't on sale; a plan paid for as Close before is Ultra.
   const cur = p.name === "free" ? "free" : p.name === "trial" ? (closeHidden() ? "pro" : "close") : p.tier === "close" ? "close" : "pro";
-  const plans = planCards().map((x) => ({ k: x.key, n: x.name, price: x.soon ? null : `$${x.month}`, lines: [x.allowance, ...x.items] }));
+  const plans = planCards(undefined, !!me.visitors).map((x) => ({ k: x.key, n: x.name, price: x.soon ? null : `$${x.month}`, lines: [x.allowance, ...x.items] }));
   return (
     <div className="st-body">
       <div className="st-col">

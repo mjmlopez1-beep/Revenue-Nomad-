@@ -459,11 +459,13 @@ const React = await import("react");
   const rec = (o: { why?: string; way?: object } = {}) => ({ id: "co_1", name: "Copperleaf Logistics", reason: o.why ? { line: o.why, signal: "Hiring" } : null, status: { key: "none" }, nextStep: { label: "" }, wayIn: o.way ?? null }) as never;
   const connected = { ...(way("write", "Omar Haddad", "decides", "Omar Haddad decides there.", true) as unknown as { wayIn: object }).wayIn, button: "Write to Omar" };
   const sub = { ...connected, nodes: [{ label: "You", sub: null, role: "you" }, { label: "Omar Haddad", sub: "CEO \u00b7 hired their fractional RevOps lead", role: "decides" }] };
-  const r = (o: object = {}) => ({ id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false, client: null, ...read, ...o }) as never;
+  const facts = { kind: "Logistics", size: "200 to 500 people", place: "Texas", hiring: "Fractional CFO", know: false };
+  const none = { kind: null, size: null, place: null, hiring: null, know: false };
+  const r = (o: object = {}) => ({ id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false, shut: !!(o as { locked?: boolean }).locked, client: null, key: "h_x", opens: null, about: facts, ...read, ...o }) as never;
   const cardOf = (x: unknown, c: unknown = null, today = T0) => text(draw(el(L.Card, { r: x, i: null, rec: c, today, on: false, onClick: noop })));
-  const oneOf = (x: unknown, c: unknown = null, fn: string | null = "Finance") => draw(el(L.One, { r: x, rec: c, today: T0, fn, go: noop, set: noop }));
+  const oneOf = (x: unknown, c: unknown = null, fn: string | null = "Finance", plan: unknown = null) => draw(el(L.One, { r: x, plan, rec: c, today: T0, fn, go: noop, set: noop }));
   const hiring = "Copperleaf Logistics is hiring a Fractional CFO.";
-  check("a card says why now and the tie the member has there, each once", JSON.stringify(cardOf(r(), rec({ why: hiring, way: sub }))) === JSON.stringify(["Copperleaf Logistics", "Today", "Hiring a Fractional CFO", "Back again", "Read pricing", "You're connected with Omar"]), cardOf(r(), rec({ why: hiring, way: sub })));
+  check("a card says its size and place, that it is hiring, and the tie the member has there, each once", JSON.stringify(cardOf(r(), rec({ why: hiring, way: sub }))) === JSON.stringify(["Copperleaf Logistics", "Today", "200 to 500 people \u00b7 Texas", "Back again", "Read pricing", "Hiring a Fractional CFO", "You're connected with Omar"]), cardOf(r(), rec({ why: hiring, way: sub })));
   const page = text(oneOf(r(), rec({ why: hiring, way: sub })));
   check("the page says someone at the company, and who decides there, never that they looked", page.includes("Someone at Copperleaf Logistics read your pricing.") && page.indexOf("Who decides there") + 1 === page.indexOf("Omar Haddad, CEO") && page.includes("You're connected with Omar") && page.includes("Hiring a Fractional CFO") && page.includes("Write to Omar") && !page.some((x) => /RevOps/.test(x)), page);
   check("the company's name is said once on its page", page.filter((x) => /Copperleaf Logistics/.test(x)).length === 1, page);
@@ -474,7 +476,7 @@ const React = await import("react");
   check("an earlier company says when it last looked, and is in a group of its own", cardOf(earlier, rec({ why: hiring })).join() === `Copperleaf Logistics,Last looked ${W.dayWord(back(20), T0)},Hiring a Fractional CFO` && JSON.stringify(L.groupsOf([r(), earlier, r({ client: "now" })] as never).map((g) => [g.name, g.rows.length])) === JSON.stringify([[null, 1], ["Earlier", 1], ["Companies you've worked with", 1]]) && L.groupsOf([]).length === 0, cardOf(earlier, rec({ why: hiring })));
   const lockedPage = text(oneOf(r({ locked: true, name: null, website: null })));
   check("a locked company is described, never named, and Wrong company needs a name to be wrong", lockedPage.includes("Someone at this company read your pricing.") && !lockedPage.some((x) => /Copperleaf|Wrong company/.test(x)) && page.includes("Wrong company?"), lockedPage);
-  const hid = [{ ref: "h_1", id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false }, { ref: "h_2", id: null, name: null, website: null, locked: true }] as never;
+  const hid = [{ ref: "h_1", id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false }, { ref: "h_2", id: null, name: null, website: null, locked: true, shut: true }].map((x) => ({ key: x.ref, shut: false, opens: null, about: none, ...x })) as never;
   const hides = draw(el(L.HiddenList, { rows: hid, set: noop }));
   const after = (r: object, mine: object[], others: object[] = []) => L.againWords("Quarry Tools", { id: null, name: null, website: null, locked: false, ...r } as never, { mine, others } as never);
   check(
@@ -485,10 +487,10 @@ const React = await import("react");
   );
   check(
     "the hidden ones stand behind one line, each with Show again, and none, no line; Undo stays when it doesn't go through",
-    text(draw(el(L.Hidden, { rows: hid, set: noop }))).join() === "2 hidden" && draw(el(L.Hidden, { rows: [], set: noop })) === "" && text(hides).join() === "Copperleaf Logistics,Show again,A locked company,Show again" && /aria-label="Show Copperleaf Logistics again"/.test(hides) && /toast\(y\.error!, true, \{ action \}\)/.test(src("app/post/ui3/Looking.tsx")) && /onClick=\{\(\) => setOpen\(!open\)\}/.test(src("app/post/ui3/Looking.tsx")) && /\{open \? <HiddenList rows=\{rows\} set=\{set\} \/> : null\}/.test(src("app/post/ui3/Looking.tsx")) && (src("app/post/ui3/Looking.tsx").match(/<Hidden rows=\{view\.hidden\}/g) ?? []).length === 2,
+    text(draw(el(L.Hidden, { rows: hid, set: noop }))).join() === "2 hidden" && draw(el(L.Hidden, { rows: [], set: noop })) === "" && text(hides).join() === "Copperleaf Logistics,Show again,A company,Show again" && /aria-label="Show Copperleaf Logistics again"/.test(hides) && /toast\(y\.error!, true, \{ action \}\)/.test(src("app/post/ui3/Looking.tsx")) && /onClick=\{\(\) => setOpen\(!open\)\}/.test(src("app/post/ui3/Looking.tsx")) && /\{open \? <HiddenList rows=\{rows\} set=\{set\} \/> : null\}/.test(src("app/post/ui3/Looking.tsx")) && (src("app/post/ui3/Looking.tsx").match(/<Hidden rows=\{view\.hidden\}/g) ?? []).length === 2,
     text(hides),
   );
-  const other = { id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false } as never;
+  const other = { id: "co_1", key: "h_x", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false, shut: false, opens: null, about: facts } as never;
   check("one at others says 3 or more, has Wrong company too, and no visits", (() => { const t = text(oneOf(other)); return t.includes("Copperleaf Logistics looked at 3 or more other CFOs in the last 7 days.") && t.includes("Wrong company?") && !/lk-trail/.test(oneOf(other)); })());
   check("a list over every function says fractionals, never the function, on the tab, in the headline and on a company's page", W.peersWord(null) === "fractionals" && W.othersWords(4, null).head === "4 companies looked at other fractionals." && text(oneOf(other, null, null)).includes("Copperleaf Logistics looked at 3 or more other fractionals in the last 7 days.") && !/(othersWords\([^)]*|peersWord\(|fn=\{)view\.fn/.test(src("app/post/ui3/Looking.tsx")));
   check("while a changed function waits, the line above the list says from when it counts, in 12 words or fewer", W.newFunctionWords("2027-01-01") === "Your new function counts here from Jan 1." && /view\.from && view\.peers \? newFunctionWords\(view\.from\) : peers\.line/.test(src("app/post/ui3/Looking.tsx")));
@@ -500,8 +502,41 @@ const React = await import("react");
   check("on a phone the company is a screen of its own, and Where Merlin looks is one everywhere: Back closes it and stays in Crystal Ball", /on \? openBackEntry\(\(\) => f\.current\(\)\) : undefined/.test(screen) && /useScreen\(setup && !!row, \(\) => setSetup\(false\)\)/.test(screen) && /useScreen\(one && !setup && !!picked, \(\) => setSel\(null\)\)/.test(screen));
   check("a website in the headline stays on one line at its hyphen, and a long one never stretches the card", text(oneOf(r({ id: null, name: null, website: "fernhill-data.example" }))).includes("Someone at fernhill-\u2060data.example read your pricing.") && /\.lk-detail h2 \{[^}]*overflow-wrap: anywhere/.test(src("app/post/ui3/looking.css")));
   check("a company on file asks for its logo by its own id, one that isn't by its website", /<CompanyLogo [^>]*domain=\{r\.website\}[^>]*seed=\{r\.id \?\? undefined\}/.test(src("app/post/ui3/Looking.tsx")));
-  check("two companies with no name are two cards", /r\.id \?\? r\.website \?\? `locked \$\{n\}`/.test(src("app/post/ui3/Looking.tsx")));
+  check("two companies with no name are two cards: each row has a key of its own", /const keyOf = \(r: LookingRow\) => r\.id \?\? r\.key;/.test(src("app/post/ui3/Looking.tsx")));
   check("each card has an arrow, and its tags are not the buttons' color", (() => { const css = src("app/post/ui3/looking.css"); return /class="[^"]*lk-go/.test(draw(el(L.Card, { r: r(), i: null, rec: null, today: T0, on: false, onClick: noop }))) && /\.lk-tags \.again \{ background: #f1f6df/.test(css) && !/\.lk-tags[^\n]*var\(--m-(lime|accent|cta)/.test(css); })());
+  // A company the plan doesn't name.
+  const PLAN = (name: string, used = 0, ultra = false) => ({ name, used, ultra });
+  const bare = (o: object = {}) => r({ id: null, name: null, website: null, locked: true, opens: { person: true, way: true }, days: [{ day: T0, pages: ["profile"] }, { day: back(2), pages: ["profile"] }], dayCount: 2, back: true, ...o });
+  const freePage = text(oneOf(bare(), null, "Finance", PLAN("free")).replace(/<\/(article|ul)>/g, "|"));
+  check(
+    "Free: what it is and did, what its name opens, one way to it, and its open role, with the days counted and never how often",
+    JSON.stringify(freePage) === JSON.stringify(["Looked at you", "A logistics company read your profile on 2 of the last 7 days.", "200 to 500 people", "Texas", "Company", "Who to write to", "Your way in", "See who it is with Pro", "Open role", "This company is hiring a Fractional CFO."]) &&
+      cardOf(bare()).join("|") === "Logistics company|Today|200 to 500 people \u00b7 Texas|Back again|Hiring a Fractional CFO",
+    [freePage, cardOf(bare())],
+  );
+  const said = (o: object, d: object = {}) => W.unnamedWords({ ...facts, ...o } as never, { days: [{ day: T0, pages: ["profile"] }], dayCount: 1, latest: T0, back: false, ...d } as never);
+  check(
+    "its sentence reads right for every kind, and says no more than the visits do",
+    [said({}), said({ kind: "Insurance" }), said({ kind: "IT" }), said({ kind: null }), said({}, { back: true }), said({}, { days: [{ day: T0, pages: ["home"] }] }), said({}, { days: [{ day: T0, pages: ["pricing", "profile"] }], back: true })].join(" ") ===
+      "A logistics company read your profile. An insurance company read your profile. An IT company read your profile. A company read your profile. A logistics company read your profile again. A logistics company looked at you. A logistics company read your pricing.",
+    [said({}), said({ kind: "IT" })],
+  );
+  const onNames = (plan: unknown, full: boolean, unnamed: number) => text(draw(el(L.Names, { plan, today: "2026-12-25", full, unnamed })));
+  check(
+    "over the list: Free has the way to names, Pro how many of the month are used, and a full month when the next come, with Ultra only while it can be bought",
+    onNames(PLAN("free"), false, 3).join() === "See their names with Pro" && onNames(PLAN("free"), false, 1).join() === "See who it is with Pro" && !onNames(PLAN("free"), false, 0).length &&
+      onNames(PLAN("pro", 12), false, 0).join("|") === "12 of 50 names|December" && onNames(PLAN("pro", 50, true), true, 2).join("|") === "50 of 50 names|50 new names on January 1.|Get 200 with Ultra" &&
+      onNames(PLAN("pro", 50), true, 2).join("|") === "50 of 50 names|50 new names on January 1." && onNames(PLAN("ultra", 200), true, 2).join("|") === "200 of 200 names|200 new names on January 1." && onNames(PLAN("pro", 120), true, 2)[0] === "50 of 50 names",
+    [onNames(PLAN("pro", 12), false, 0), onNames(PLAN("pro", 50, true), true, 2)],
+  );
+  const fullPage = [oneOf(bare(), null, "Finance", PLAN("pro", 50, true)), oneOf(bare(), null, "Finance", PLAN("pro", 50))].map(text);
+  check("one company past the month's names leads to Ultra while it can be bought, else says when new names come", fullPage[0].includes("Get 200 with Ultra") && !fullPage[1].some((x) => /Ultra|with Pro/.test(x)) && fullPage[1].includes("50 new names on January 1.".replace("January 1", W.monthWords(T0).next)), fullPage);
+  check("the month and the day of the next names, over a year's end and in a short month", JSON.stringify([W.monthWords("2026-12-31"), W.monthWords("2027-02-01")]) === JSON.stringify([{ month: "December", next: "January 1" }, { month: "February", next: "March 1" }]));
+  const inTrial = oneOf(r({ shut: true }), null, "Finance", PLAN("pro", 3));
+  check("in the trial a company named here and not opened yet has its name, its own logo and one tap to open it", text(inTrial).includes("Someone at Copperleaf Logistics read your pricing.") && text(inTrial).includes("Open the company") && !text(inTrial).includes("Write a note") && text(inTrial).includes("Wrong company?"), text(inTrial));
+  const { planCards } = await import("../lib/billing/compare");
+  const lines = (looking: boolean, ultra = false) => planCards({ closeHidden: !ultra, soon: [] } as never, looking).map((x) => x.items.filter((i) => /names a month|looked at you/.test(i)).join());
+  check("each plan says what it has here in one line, and nothing of it while the switch is off", [lines(true), lines(true, true)].every((x) => x.join("|") === "What kind of company looked at you|50 company names a month in Who's looking|200 company names a month in Who's looking") && lines(false).join("") === "" && JSON.stringify(planCards()) === JSON.stringify(planCards(undefined, false)), lines(true));
   const place = (o: object = {}) => ({ id: "profile", kind: "profile", website: null, connected: true, linked: true, missing: false, on: true, status: "working", ...o });
   const setup = (places: object[], more: object = {}) => draw(el(L.SetUp, { view: { today: T0, fn: "Finance", peers: "Finance", from: null, mine: [], others: [], places, sites: false, ...more }, set: noop, title: "Where Merlin looks" }));
   const link0 = text(setup([place({ linked: false, connected: false, on: false, status: "waiting" })]));
@@ -524,7 +559,7 @@ const React = await import("react");
     text(web()),
   );
   check("a member with no function is asked for it", text(setup([place()], { fn: null })).includes("Pick your function") && !text(setup([place()])).includes("Pick your function"));
-  check("a card and the page never say one sentence twice", [page, clientPage, lockedPage, link0].every((t) => new Set(t).size === t.length), [page, clientPage, lockedPage, link0].map((t) => t.filter((x, n) => t.indexOf(x) !== n)));
+  check("a card and the page never say one sentence twice", [page, clientPage, lockedPage, link0, freePage, ...fullPage].every((t) => new Set(t).size === t.length), [page, clientPage, lockedPage, link0].map((t) => t.filter((x, n) => t.indexOf(x) !== n)));
 
   const day0 = { day: T0, ruled: { home: 5, vpn: 2 }, visits: 200, companies: 2, named: 9, unconfirmed: 1, later: 3, unlinked: 40, taps: 2, lookups: 9, networks: 4, credits: 14 };
   const score = (o: object = {}) => text(draw(el(D.LookingCard, { d: { days: [day0], companies: 2, marks: { right: 0, wrong: 0 }, trial: { visits: 200, named: 1, acted: 1 }, limits: { day: 100, month: 1_000 }, line: "<script>", plain: "<script async>", ...o } })));
@@ -568,6 +603,14 @@ const PEOPLE = [...FILL.map((id) => M(id, `Filler ${"ABCDEFGHIJKL"[Number(id.sli
 const co = (id: string, name: string, website: string, industry = "SaaS") => ({ id, fields: { name, website, industry } });
 /** Ten more on file that no member opened, in the order of their names. */
 const LOCKED = ["Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Gum", "Hazel", "Ivy", "Juneberry"].map((x) => [`c_tree_${x.toLowerCase()}`, `${x.toLowerCase()}works.example`, `${x} Works`] as const);
+/** Companies to describe: five alike, five alike but for the state, and four with nobody else of their kind. */
+const like = (kind: string, ids: string[], industry: string, employees: string, hqs: string[]) => ids.map((id, i) => ({ id, fields: { name: `${kind} Zebrano ${"ABCDE"[i]}`, website: `zebrano-${id.slice(2)}.example`, industry, employees, hq: hqs[i % hqs.length] } }));
+const five = (x: string) => [1, 2, 3, 4, 5].map((n) => `c_${x}${n}`);
+const STAFF = five("staff");
+const CROWD = [
+  ...like("Freight", five("freight"), "Freight & Trucking", "201\u2013500", ["Dallas, TX"]), ...like("Staffing", STAFF, "Staffing & Recruiting", "11\u201350", ["Columbus, OH"]),
+  ...like("Builders", five("build"), "General Contractors & Builders", "51\u2013200", ["Columbus, OH", "Dallas, TX"]), ...like("Law", five("law").slice(1), "Law Firms & Legal Departments", "11\u201350", ["Dallas, TX"]),
+];
 const seat = (id: string, companyId: string, more: object) => ({ id, companyId, verified: true, fields: { source: "Member", operator: "Ana Asks", role: "Fractional CFO", function: "Finance", type: "Fractional", start: "2025-06", ...more } });
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify({
   builtAt: ago(90),
@@ -575,9 +618,11 @@ writeFileSync(path.join(dir, "seed.json"), JSON.stringify({
   companies: [co("c_fern", "Fernhill Data", "fernhill.example"), co("c_lark", "Larkspur Learning", "larkspur.example", "Education"), co("c_junip", "Juniper Grid", "junipergrid.example"), co("c_past", "Quarry Tools", "quarrytools.example"), co("c_inn", "Harbor House", "harborhouse.example", "Hotels & Resorts"),
     // One name twice, one website twice, and one company twice.
     co("c_birch1", "Birch Row Works", "birchrow.example"), co("c_birch2", "Birch Row Works", ""), co("c_elder1", "Elder Foods", "elder.example"), co("c_elder2", "Elder Retail Stores", "elder.example"), co("c_moss1", "Moss Landing", "mosslanding.example"), co("c_moss2", "Moss Landing Foods", "mosslanding.example"),
-    ...LOCKED.map(([id, site, name]) => co(id, name, site))],
+    ...LOCKED.map(([id, site, name]) => co(id, name, site)), ...CROWD],
   // Ana works at Juniper Grid now, and did at Quarry Tools.
-  engagements: [seat("e_now", "c_junip", { status: "Active", end: "Ongoing" }), seat("e_was", "c_past", { status: "Ended", end: "2025-12" })],
+  engagements: [seat("e_now", "c_junip", { status: "Active", end: "Ongoing" }), seat("e_was", "c_past", { status: "Ended", end: "2025-12" }),
+    // Five staffing firms hire a CFO, and one freight company does.
+    ...[...STAFF, "c_freight1"].map((id) => ({ id: `e_open_${id}`, companyId: id, verified: true, fields: { source: "Member", role: "Fractional CFO", function: "Finance", type: "Fractional", status: "Open role" } }))],
   contacts: [],
 }));
 const link = (slug: string) => ({ at: ago(3), found: true, imported: { at: ago(3), seats: 0, facts: 0 }, kept: { url: `https://www.revenuenomad.com/operators/${slug}` } });
@@ -712,9 +757,9 @@ try {
   const kept = await rows("SELECT day::text AS day, company, key, slug, fn, page FROM visitor_days");
   const columns = (await rows("SELECT string_agg(column_name, ',' ORDER BY ordinal_position) AS c FROM information_schema.columns WHERE table_name = 'visitor_days'"))[0].c;
   const times = (await rows("SELECT table_name || '.' || column_name AS c FROM information_schema.columns WHERE table_name LIKE 'visitor\\_%' AND data_type LIKE '%time%'")).map((r) => r.c);
-  const KEPT = "acted,counts,days,marks,members,named,networks,pages,pool,shown,sites,told,wrong";
+  const KEPT = "acted,counts,days,marks,members,named,names,networks,pages,pool,shown,sites,spent,told,wrong";
   const tables = (await rows("SELECT table_name AS t FROM information_schema.tables WHERE table_name LIKE 'visitor\\_%'")).map((r) => r.t.slice(8)).sort().join();
-  check("nothing kept anywhere is finer than the day, and every table there is stands in the documents", !times.length && tables === KEPT && new RegExp(`${["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen"][KEPT.split(",").length - 1]} (Postgres )?tables`).test(src("docs/data-flows.md")), [times, tables]);
+  check("nothing kept anywhere is finer than the day, and every table there is stands in the documents", !times.length && tables === KEPT && new RegExp(`${["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"][KEPT.split(",").length - 1]} (Postgres )?tables`).test(src("docs/data-flows.md")), [times, tables]);
   check("it is kept as a company, a page and a day, never how often or when", JSON.stringify(kept) === JSON.stringify([{ day: T0, company: "fernhill.example", key, slug: "ana-asks", fn: "Finance", page: "profile" }]) && columns === "day,company,key,slug,fn,page", [kept, columns]);
 
   /* 8. the address */
@@ -860,7 +905,7 @@ try {
   check("their own client shows as that, now or past, at their own profile", by(v1, "Juniper Grid")?.client === "now" && by(v1, "Quarry Tools")?.client === "past" && by(v1, "Fernhill Data")?.client === null, v1.mine.map((r: Any) => [r.name, r.client]));
   check("the number on the tab counts companies that are not their clients", (await mine("m_ana", undefined, "?count=1")).j.n === 3);
   const gus = (await mine("m_gus")).j;
-  check("the third one tells every fractional of that function that it looked, and never at whom or how many", gus.peers === "Finance" && names(gus.others) === "Fernhill Data,Quarry Tools" && JSON.stringify(Object.keys(gus.others[0]).sort()) === JSON.stringify(["id", "locked", "name", "website"]) && !/ana|ben-|cat-|slug|m_|people|count/.test(JSON.stringify(gus.others)), gus.others);
+  check("the third one tells every fractional of that function that it looked, and never at whom or how many", gus.peers === "Finance" && names(gus.others) === "Fernhill Data,Quarry Tools" && JSON.stringify(Object.keys(gus.others[0]).sort()) === JSON.stringify(["about", "id", "key", "locked", "name", "opens", "shut", "website"]) && !/ana|ben-|cat-|slug|m_|people|count/.test(JSON.stringify(gus.others.map((x: Any) => ({ ...x, key: "", id: "" })))), gus.others);
   check("a company where a member holds that seat is told to nobody else, at others or at their own profile", !names(gus.others).includes("Juniper") && !by((await mine("m_ben")).j, "Juniper Grid") && !!by((await mine("m_ben")).j, "Quarry Tools"), [names(gus.others), names((await mine("m_ben")).j.mine)]);
   check("a member's own client is never at others for them, now or past", names(v1.others) === "", v1.others);
   // Fernhill looked at Ana. Ben wins it in a pipeline nobody else sees, Cat has a case still going there, Eve a seat nobody confirmed.
@@ -1048,6 +1093,143 @@ try {
   const free = (await mine("m_ana")).j;
   await plans(false);
   check("on Free a company Merlin has no record of is not named, and one the member opened still is", names(v1.mine).includes("northwindlabs.example") && names(free.mine) === "Fernhill Data,Juniper Grid,Quarry Tools,locked,locked" && !/northwind/i.test(JSON.stringify(free)), names(free.mine));
+
+  /* what a plan shows (core.ts NAMES_MONTH_MAX), on Filler L, who knows no company here */
+  {
+    const L = "m_f12";
+    const { forgetAbout } = await import("../lib/visitors/about");
+    const { visitorPlan } = await import("../lib/visitors/plan");
+    forgetAbout();
+    const iso = (d: number) => new Date(NOW + d * DAY).toISOString();
+    const KINDS = {
+      free: {}, pro: { proUntil: iso(200), paidSince: iso(-20), interval: "month", tier: "pro" }, ultra: { proUntil: iso(200), paidSince: iso(-20), interval: "month", tier: "close" }, trial: { trialStartedAt: iso(-1), trialEndsAt: iso(13) },
+    } as const;
+    const onPlan = (k: keyof typeof KINDS, id = L) => t.tableInternals.mutate((d) => void (((d as Any).billing ??= { members: {}, events: [], payments: [], ended: [] }).members[id] = KINDS[k]));
+    const visits = (sites: string[], day = T0) => db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, c, $2, 'filler-12', 'Finance', 'profile' FROM unnest($3::text[]) AS c ON CONFLICT DO NOTHING", [day, key, sites]);
+    const site = (id: string) => `zebrano-${id.slice(2)}.example`;
+    const SITES = CROWD.map((c) => c.fields.website);
+    await S.flushVisitors();
+    await db.query("CREATE TEMP TABLE counts0 AS SELECT * FROM visitor_counts"); // the scorecard, below, is of the visits outside this part
+    await plans(true);
+    await db.query("DELETE FROM visitor_days WHERE slug = 'filler-12'");
+    await visits(SITES);
+    const see = async (ms = NOW) => pageAt(L, ms);
+    const planned = async (k: keyof typeof KINDS) => (await onPlan(k), visitorPlan(await t.loadState(), L, NOW));
+    check("the trial is Pro here, Ultra is Ultra, and while plans aren't live there is no plan and no limit", [await planned("trial"), await planned("ultra"), await planned("pro"), await planned("free")].join() === "pro,ultra,pro,free" && visitorPlan({ billing: undefined } as never, L) === "free" && (await (async () => { await plans(false); const x = visitorPlan(await t.loadState(), L); await plans(true); return x; })()) === null);
+
+    // 1. Free: nothing of which company it is, anywhere.
+    const first = await see();
+    const all = JSON.stringify([first, (await mine(L)).j, await R.visitorFacts(await me(L), NOW).then(() => null)]);
+    const ids = CROWD.map((c) => t.tableInternals.pubId(c.id));
+    check("Free: the answer has no name, website, id or first letters of a company the member doesn't have open", first.mine.length === CROWD.length && first.mine.every((r) => r.locked && r.name === null && r.website === null && r.id === null) && !/zebrano|Freight Z|Builders Z|c_freight|c_law/i.test(all) && !ids.some((id) => all.includes(id)) && Object.keys(first.mine[0]).sort().join() === "about,back,client,dayCount,days,id,key,latest,locked,name,opens,shut,website", Object.keys(first.mine[0]));
+    check("each has a key of its own, which is not the one another member gets for that company", new Set(first.mine.map((r) => r.key)).size === CROWD.length && (await (async () => { await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, $2, $3, 'filler-11', 'Finance', 'profile')", [T0, SITES[0], key]); const o = await pageAt("m_f11", NOW); await db.query("DELETE FROM visitor_days WHERE company = $1 AND slug = 'filler-11'", [SITES[0]]); return o.mine.length > 0 && !o.mine.some((r) => first.mine.some((x) => x.key === r.key)); })()));
+    await looking(L, { on: true });
+    const bells = JSON.stringify((await t.loadState()) as Any);
+    await Tick.visitorsTick(NOW + 1_000);
+    await settled();
+    check("and nor has a notification, an email or a Slack post", !/zebrano/i.test(JSON.stringify([(await t.loadState() as Any).inbox?.[L], (await t.loadState() as Any).alertWatch?.members?.[L], slack, mails])) && bells.length > 0);
+    check("no assistant tool, page or email reads who looked past this one answer", !["lib/mcp", "lib/cadence", "lib/radar"].some((d) => readdirSync(path.join(ROOT, d), { recursive: true }).some((f) => /\.tsx?$/.test(String(f)) && /visitorFacts|lookingView|visitor_(days|named|names|shown)/.test(src(path.join(d, String(f)))))));
+    const guessed = await mine(L, { op: "wrong", website: SITES[0] });
+    check("guessing the website of one of them gets the answer any other guess gets", guessed.status === 400 && JSON.stringify(guessed.j) === JSON.stringify((await mine(L, { op: "wrong", website: "never.example" })).j));
+
+    // 2. What is said fits five companies or more.
+    const groups = Object.entries(Object.groupBy(first.mine, (r) => JSON.stringify(r.about))).map(([k, v]) => [JSON.parse(k), v!.length] as const);
+    const said = (kind: string | null) => groups.filter(([a]) => a.kind === kind).map(([a, n]) => `${a.size}/${a.place}/${a.hiring} x${n}`).join();
+    check(
+      "what is said of a company with no name fits 5 on Merlin or more: one freight company's open role isn't said, builders have no state, and a law firm among four is only a company",
+      said("Freight") === "200 to 500 people/Texas/null x5" && said("Construction") === "50 to 200 people/null/null x5" && said("Staffing") === "10 to 50 people/Ohio/Fractional CFO x5" && said(null) === "null/null/null x4" && groups.every(([a]) => !a.know),
+      groups,
+    );
+
+    // 3. The names of a month.
+    await onPlan("pro");
+    const pro = await see();
+    const count = async (month = C.monthOf(NOW)) => Number((await rows("SELECT count(*) AS n FROM visitor_names WHERE member = $1 AND month = $2::date", [L, month]))[0].n);
+    check("Pro: each is named, and said in full, and each counts once however often the page is read or the company returns", pro.mine.every((r) => !r.locked && !!r.name && !!r.id) && pro.plan?.name === "pro" && pro.plan.used === (await count()) && (await see()).plan!.used === pro.plan.used && (await visits(SITES, C.dayOf(Y)), await see()).plan!.used === pro.plan.used && pro.mine.filter((r) => r.about.hiring).length === 6, pro.plan);
+    // The month is nearly full: room for two.
+    const fill = (n: number, month = C.monthOf(NOW)) => db.query("INSERT INTO visitor_names (member, company, month, last) SELECT $1, 'spare' || i || '.example', $2::date, $3::date FROM generate_series(1, $4::int) AS i ON CONFLICT DO NOTHING", [L, month, T0, n]);
+    const reset = async () => void (await db.query("DELETE FROM visitor_names WHERE member = $1", [L]));
+    await db.query("DELETE FROM visitor_pool"); // nothing at others, so the count is their own visitors alone
+    await reset();
+    await fill(48);
+    await db.query("DELETE FROM visitor_days WHERE slug = 'filler-12'");
+    await visits([site("c_law2")], C.dayOf(NOW, 2));
+    await visits([site("c_freight1"), site("c_freight2")]);
+    await visits([site("c_build1")], C.dayOf(NOW, 3));
+    const nearly = await see();
+    check("past the month's 50, the latest visitors have the names, and the rest show as on Free", nearly.plan!.used === 50 && names(nearly.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && !/zebrano-(law|build)/.test(JSON.stringify(nearly)), [nearly.plan, names(nearly.mine)]);
+    const gave = (await mine(L, { op: "wrong", website: site("c_freight1") })).j;
+    check("Wrong company? gives its name back, and the next one has it", gave.plan.used === 50 && names(gave.mine) === "Freight Zebrano B,Law Zebrano A,locked" && gave.hidden.length === 1, [gave.plan, names(gave.mine)]);
+    const undone = (await mine(L, { op: "right", ref: gave.hidden[0].ref })).j;
+    check("shown again, it is still named, and nobody else loses theirs", names(undone.mine) === "Freight Zebrano A,Freight Zebrano B,Law Zebrano A,locked", names(undone.mine));
+    // The next month.
+    const nextMonth = Date.parse(`${C.monthOf(NOW + 32 * DAY - (new Date(NOW).getUTCDate() - 1) * DAY)}T18:00:00Z`);
+    const later = await see(nextMonth);
+    check("the next month has 50 new ones: the one that waited is named, and what was named before still is and doesn't count until it returns", later.mine.length === 4 && later.mine.every((r) => !r.locked) && later.plan!.used === 1, [later.plan, names(later.mine)]);
+    await visits([site("c_freight2")], C.dayOf(nextMonth));
+    check("one that returns then counts in that month, once", (await see(nextMonth)).plan!.used === 2 && (await see(nextMonth)).plan!.used === 2);
+    await db.query("DELETE FROM visitor_days WHERE slug = 'filler-12' AND day > $1::date", [T0]);
+    await db.query("DELETE FROM visitor_names WHERE month > $1::date", [C.monthOf(NOW)]);
+    // One they have open anyway.
+    await reset();
+    await t.tableInternals.mutate((d) => void ((d as Any).unlocks["c_build1.identity"] = [L]));
+    check("one the member has open doesn't count", (await see()).plan!.used === 3 && !(await rows("SELECT 1 FROM visitor_names WHERE company = $1", [site("c_build1")])).length);
+    await onPlan("free");
+    const opened = await see();
+    check("and keeps its name on Free, where the others lose theirs", names(opened.mine) === "Builders Zebrano A,locked,locked,locked", names(opened.mine));
+
+    // 6. Plans that change.
+    await onPlan("pro");
+    const backOn = await see();
+    check("back on Pro the same names show again, and none is counted twice", names(backOn.mine) === "Builders Zebrano A,Freight Zebrano A,Freight Zebrano B,Law Zebrano A" && backOn.plan!.used === 3, backOn.plan);
+    await reset();
+    await onPlan("ultra");
+    await fill(120);
+    check("Ultra has 200, and a move from it to Pro in a full month keeps what was named", (await see()).mine.every((r) => !r.locked) && (await onPlan("pro"), await see()).mine.every((r) => !r.locked) && (await see()).plan!.used === 123);
+    await reset();
+    await onPlan("trial");
+    const tried = await see();
+    check("in the trial they are named here and still to be opened everywhere else, one tap each", tried.mine.filter((r) => r.shut).length === 3 && tried.mine.every((r) => !!r.name && !!r.id && !r.locked) && tried.plan!.used === 3);
+    const onSale = async (o: object) => { Object.assign(process.env, o); const x = (await see()).plan!.ultra; for (const k of Object.keys(o)) delete process.env[k]; return x; };
+    const sale = { RN_ULTRA: "1", STRIPE_PRICE_CLOSE_MONTH: "made-up", STRIPE_PRICE_CLOSE_YEAR: "made-up" };
+    check("Ultra is offered only while it can be bought, and never to who has it", !(await onSale({})) && (await onSale(sale)) && (await onPlan("ultra"), !(await onSale(sale))));
+    await S.wipeVisitors(L);
+    check("a closed account takes its names and its count with it", (await count()) === 0);
+
+    // 4. What one member's visits may cost in a month.
+    const limits = { RN_VISITORS_CREDITS_DAY: "5000", RN_VISITORS_CREDITS_MONTH: "5000" };
+    Object.assign(process.env, limits);
+    let at = 0;
+    const spend = async (k: keyof typeof KINDS, had: number) => {
+      await onPlan(k, "m_f11");
+      await db.query("DELETE FROM visitor_spent");
+      if (had) await db.query("INSERT INTO visitor_spent (member, month, n) VALUES ('m_f11', $1::date, $2)", [C.monthOf(NOW), had]);
+      const a = `192.0.2.${100 + ++at}`;
+      nets.set(a, net("AS64599 Unheard Of Works LLC"));
+      firms.set(a, { sites: [`paid${at}.example`], credits: 5 });
+      const n = asked.paid.length;
+      await visit(a, "filler-11");
+      return { paid: asked.paid.length - n, spent: Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_spent WHERE member = 'm_f11'"))[0].n), again: async () => { await visit(a, "filler-10"); return asked.paid.length - n; } };
+    };
+    const one = await spend("free", 0);
+    check("a paid answer counts for the member whose place was looked at, and the same answer costs nobody again", one.paid === 1 && one.spent >= 5 && one.spent <= 6 && (await one.again()) === 1 && (await rows("SELECT member FROM visitor_spent")).map((r) => r.member).join() === "m_f11", one);
+    const tries = [await spend("free", 56), await spend("free", 55), await spend("pro", 60), await spend("pro", 1_196), await spend("trial", 1_195), await spend("ultra", 1_196), await spend("ultra", 4_796)];
+    check("a month's paid answers for one member stop at 60 credits on Free, 1,200 on Pro and the trial, 4,800 on Ultra: past it only the free source is asked", tries.map((x) => x.paid).join() === "0,1,1,0,1,1,0" && tries.every((x) => x.spent <= 4_800), tries.map((x) => [x.paid, x.spent]));
+    check("and their page stays as it was, with no error", (await mine("m_f11")).status === 200);
+    for (const k of Object.keys(limits)) delete process.env[k];
+    await db.query("DELETE FROM visitor_spent");
+    await db.query("DELETE FROM visitor_days WHERE slug IN ('filler-10', 'filler-11', 'filler-12') AND (company LIKE 'zebrano%' OR company LIKE 'paid%')");
+    await db.query("DELETE FROM visitor_named WHERE company LIKE 'paid%'");
+    await db.query("DELETE FROM visitor_names");
+    await S.flushVisitors();
+    await db.query("WITH a AS (DELETE FROM visitor_counts) SELECT 1");
+    await db.query("INSERT INTO visitor_counts SELECT * FROM counts0");
+    await t.tableInternals.mutate((d) => void ((d as Any).billing = undefined, delete (d as Any).unlocks["c_build1.identity"]));
+    await S.syncProfiles();
+    await db.query("UPDATE visitor_pages SET since = '2000-01-01'");
+    await backToToday();
+    await plans(false);
+  }
 
   // Ten members at most, of what looked at others.
   await Promise.all(Array.from({ length: 12 }, (_, i) => S.claimShown(`m_z${i}`, ["popular.example"], [], NOW)));

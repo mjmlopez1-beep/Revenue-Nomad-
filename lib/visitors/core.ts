@@ -29,6 +29,16 @@ export const ADDRESS_PEOPLE_DAILY = 15;
 /** A website counts for its owner at once, and for the pool only from this many days after it was added. */
 export const SITE_SETTLE_DAYS = 7;
 export const SITES_MAX = 3;
+/** What a plan holds here (plan.ts). The trial is Pro. */
+export type VisitorPlan = "free" | "pro" | "ultra";
+/** Companies named for one member in a calendar month (owner, Dec 25, 2026). Past it a new one is described, as on Free. */
+export const NAMES_MONTH_MAX: Record<VisitorPlan, number> = { free: 0, pro: 50, ultra: 200 };
+/** Firecrawl credits visits to one member's places may use in a calendar month, inside the limits for everyone (store.ts creditLimits). */
+export const MEMBER_CREDITS_MAX: Record<VisitorPlan, number> = { free: 60, pro: 1_200, ultra: 4_800 };
+/** A company that is described and not named shares what is said of it with this many companies on Merlin, itself included. */
+export const FACTS_FLOOR = 5;
+/** The first day of the month `nowMs` is in, as the days here go (YYYY-MM-01). */
+export const monthOf = (nowMs: number): string => `${dayOf(nowMs).slice(0, 7)}-01`;
 export const BODY_MAX = 512;
 
 export const PAGE_KINDS = ["profile", "home", "pricing", "about", "other"] as const;

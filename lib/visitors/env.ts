@@ -52,6 +52,14 @@ export const schemaVisitors = (): string[] => [
   `CREATE TABLE IF NOT EXISTS visitor_networks (asn text PRIMARY KEY, kind text, site text, day date NOT NULL)`,
 ];
 
+/** Migration 2102: what a plan holds. */
+export const schemaVisitorsPlans = (): string[] => [
+  // One row: this member was given this company's name, and it counts in this month. `last`: the latest day it looked.
+  `CREATE TABLE IF NOT EXISTS visitor_names (member text NOT NULL, company text NOT NULL, month date NOT NULL, last date NOT NULL, PRIMARY KEY (member, company, month))`,
+  // Credits the visits to a member's places used in a month. Never on which company.
+  `CREATE TABLE IF NOT EXISTS visitor_spent (member text NOT NULL, month date NOT NULL, n int NOT NULL, PRIMARY KEY (member, month))`,
+];
+
 /** Migration 2101: what others are told is saved once a day (lib/visitors/pool.ts), a changed function waits, and nothing at all is finer than the day. */
 export const schemaVisitorsSaved = (): string[] => [
   // One row: a company that looked at enough fractionals of a function (or "all"), the last day each kind of reader is told, and the functions in which a member works there. Never whom it looked at.

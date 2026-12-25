@@ -7,7 +7,8 @@ import { seatWord } from "../oppKind";
 import { firstOf } from "../partners";
 import { shortDay } from "../pipeline";
 import type { CompanyRecord } from "../company/record";
-import { POOL_PEOPLE, type OwnRow, type PageKind } from "./core";
+import type { About } from "./about";
+import { NAMES_MONTH_MAX, POOL_PEOPLE, type OwnRow, type PageKind, type VisitorPlan } from "./core";
 
 type Row = Pick<OwnRow, "days" | "dayCount" | "latest" | "back">;
 
@@ -48,6 +49,38 @@ export const isNews = (r: { dayCount?: number; client?: "now" | "past" | null })
 /** The headline: companies at the member in the last 7 days, or only ones they have worked with. Most visits can't be told, so none is never "nobody looked". */
 export const countWords = (n: number, clients = 0): string =>
   n ? `${companies(n)} looked at you ${LATELY}.` : clients ? `${clients === 1 ? "A company" : companies(clients)} you've worked with looked at you ${LATELY}.` : "No company Merlin could name this week.";
+/* ---------- a company with no name ---------- */
+/** "Logistics company", as the name of its card. */
+export const kindTitle = (a: About): string => (a.kind ? `${a.kind} company` : "A company");
+/** "A logistics company", at the start of a sentence. */
+export const kindWords = (a: About): string => {
+  const kind = a.kind && a.kind !== a.kind.toUpperCase() ? a.kind.toLowerCase() : a.kind;
+  return kind ? `${/^[aeio]/i.test(kind) ? "An" : "A"} ${kind} company` : "A company";
+};
+/** "200 to 500 people · Texas", or null. */
+export const sizePlace = (a: About): string | null => [a.size, a.place].filter(Boolean).join(" · ") || null;
+/** "A logistics company read your profile on 2 of the last 7 days." It counts days, never how often. */
+export function unnamedWords(a: About, r: Row): string {
+  const days = r.days.slice(0, Math.max(1, r.dayCount));
+  const did = readPricing(r) ? "read your pricing" : days.every((d) => d.pages.every((x) => x === "profile")) ? "read your profile" : "looked at you";
+  return `${kindWords(a)} ${did}${readPricing(r) ? "" : r.dayCount > 1 ? ` on ${r.dayCount} of the last 7 days` : r.back ? " again" : ""}.`;
+}
+/** The button that opens the plans, over a list and on one company. */
+export const seeNames = (n: number): string => (n === 1 ? "See who it is with Pro" : "See their names with Pro");
+
+/* ---------- the names of a month ---------- */
+/** "December", and "January 1", the day the next names come: the server's day (YYYY-MM-DD). */
+export function monthWords(today: string): { month: string; next: string } {
+  const [y, m] = today.split("-").map(Number);
+  const name = (ms: number) => new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(ms);
+  return { month: name(Date.UTC(y, m - 1, 1)), next: `${name(Date.UTC(y, m, 1))} 1` };
+}
+/** "12 of 50 names". Never more than the plan has, after a move from Ultra to Pro. */
+export const namesUsed = (p: { name: VisitorPlan; used: number }): string => `${Math.min(p.used, NAMES_MONTH_MAX[p.name])} of ${NAMES_MONTH_MAX[p.name]} names`;
+export const newNames = (plan: VisitorPlan, today: string): string => `${NAMES_MONTH_MAX[plan]} new names on ${monthWords(today).next}.`;
+/** The headline when names are used up: only the ones without one, which are why the card below it is there. */
+export const moreWords = (n: number): string => `${n.toLocaleString("en-US")} more ${n === 1 ? "company" : "companies"} looked at you ${LATELY}.`;
+
 /** "CFOs", or "fractionals" for a member whose function is Other or not known. */
 export const peersWord = (fn: string | null): string => (fn && fn !== "Other" ? seatWord(fn) : "fractionals");
 /** At others: never whom, or how many. */
