@@ -434,6 +434,15 @@ interface Kept {
 }
 /** A name as two sources of it are compared. */
 const spell = (name: string | null | undefined) => asDraftName(shownName(name ?? ""));
+/** The same for a whole list, in small steps. */
+async function spelled(names: (string | null | undefined)[]): Promise<Set<string>> {
+  const out = new Set<string>();
+  for (let i = 0; i < names.length; i++) {
+    if (i % 500 === 499) await giveWay();
+    out.add(spell(names[i]));
+  }
+  return out;
+}
 
 /**
  * Of these (a company's public id and a name, as personDraftKey spells them), the ones the member has from somewhere other than
@@ -444,12 +453,7 @@ async function alsoKnown(seed: Seed, s: State, memberId: string, what: Going, ke
   if (!keys.length) return new Set();
   const n = netOf(s, memberId);
   const files = (s as State & { paths?: Record<string, MemberPaths> }).paths?.[memberId];
-  const names = [...(files?.linkedin?.rows ?? []).map((r) => `${r.f} ${r.l}`), ...(files?.csv?.rows ?? []).map((r) => r.n), ...peopleIn(what === "gmail" ? [n?.cal, n?.con] : []).map((p) => p.name)];
-  const have = new Set<string>();
-  for (let i = 0; i < names.length; i++) {
-    if (i % 500 === 499) await giveWay();
-    have.add(spell(names[i]));
-  }
+  const have = await spelled([...(files?.linkedin?.rows ?? []).map((r) => `${r.f} ${r.l}`), ...(files?.csv?.rows ?? []).map((r) => r.n), ...peopleIn(what === "gmail" ? [n?.cal, n?.con] : []).map((p) => p.name)]);
   if (!keys.every((k) => have.has(draftName(k)))) {
     const at = new Set(keys.map((k) => k.slice(0, k.indexOf("|"))));
     const put = (companyId: string | null, name: string | undefined) => void (companyId && name && have.add(`${T.pubId(companyId)}|${spell(name)}`));
@@ -473,12 +477,13 @@ async function keptFrom(seed: Seed, s: State, memberId: string, what: Going): Pr
   const n = netOf(s, memberId);
   const drafts = Object.keys(s.personDrafts?.[memberId] ?? {});
   const log = s.pipeline?.[memberId];
-  if (!n || (!drafts.length && !log)) return { notes: [], people: new Set() };
-  const goes = new Set(peopleIn(what === "gmail" ? [n.gm] : [n.cal, n.con, n.gm]).map((p) => spell(p.name)));
-  const notes = drafts.filter((k) => goes.has(draftName(k)));
-  const people = [...(log?.entries ?? []).map((e) => ({ at: e.companyId as string | null, p: e.to })), ...(log?.opened ?? []).map((x) => ({ at: x.companyId as string | null, p: x.to })), ...(log?.intros ?? []).map((i) => ({ at: i.companyId, p: i.introducer }))]
-    .filter((x) => x.p.name && !x.p.google && goes.has(spell(x.p.name)))
+  const on = [...(log?.entries ?? []).map((e) => ({ at: e.companyId as string | null, p: e.to })), ...(log?.opened ?? []).map((x) => ({ at: x.companyId as string | null, p: x.to })), ...(log?.intros ?? []).map((i) => ({ at: i.companyId, p: i.introducer }))]
+    .filter((x) => x.p.name && !x.p.google)
     .map((x) => ({ key: `${x.at ? T.pubId(x.at) : ""}|${spell(x.p.name)}`, also: P.alsoKey(x.at, x.p.name!) }));
+  if (!n || (!drafts.length && !on.length)) return { notes: [], people: new Set() };
+  const goes = await spelled(peopleIn(what === "gmail" ? [n.gm] : [n.cal, n.con, n.gm]).map((p) => p.name));
+  const notes = drafts.filter((k) => goes.has(draftName(k)));
+  const people = on.filter((x) => goes.has(draftName(x.key)));
   const known = await alsoKnown(seed, s, memberId, what, [...notes, ...people.map((x) => x.key)]);
   return { notes: notes.filter((k) => !known.has(k)), people: new Set(people.filter((x) => known.has(x.key)).map((x) => x.also)) };
 }
