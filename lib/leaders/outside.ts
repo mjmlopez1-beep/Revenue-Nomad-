@@ -50,11 +50,15 @@ const STAFF = new RegExp(
 /** Two groups under one heading ("Our Board & Advisors", "Investors and Board"): read as the board is, by the wider reading only (lib/leaders/wide.ts). */
 const GROUP = String.raw`(?:board(?: of (?:directors|trustees|advis(?:or|er)s))?|directors|trustees|investors?|backers|partners|observers|advis(?:or|er)s|advisory(?: board)?|mentors)`;
 const MIXED = new RegExp(String.raw`^${LEAD}${GROUP}(?:\s*,\s*${GROUP})*\s*(?:&|\band\b)\s*(?:our\s+)?${GROUP}$`);
+/** More parts whose people work elsewhere, by the wider reading only: who a firm works with, guests of a show or an event, people remembered. */
+const ELSEWHERE = new RegExp(
+  String.raw`^(?:in (?:loving )?memor(?:y|iam)(?: of.*)?|remembering .{2,60})$|\b(?:leaders|executives|people|companies|brands|teams|clients|customers|founders|organi[sz]ations|those|who|whom) we(?:'ve| have)? (?:worked|work|partnered|partner|served|serve|supported|support|helped|help)(?: with)?$|^(?:on|from|listen to|hear)\b.{0,30}\bpodcast\b.*$|^${LEAD}(?:(?:recent|latest|past|upcoming|featured|all)\s+)*(?:podcasts?|webinars?|episodes?|interviews?|conferences?|panels?|case stud(?:y|ies)|(?:client|customer|success) stor(?:y|ies)|(?<=(?:recent|latest|past|upcoming|featured)\s)events?|events?(?=\s+(?:guests?|speakers?|hosts?)$))(?:\s+(?:guests?|speakers?|hosts?|interviews?|episodes?))?$`,
+);
 /** What a heading says of the people under it, or null when it is no heading of people. */
 export function sectionOf(line: string, wide = false): Section | null {
   const t = flat(line);
   if (!t || t.length > 90) return null;
-  if (OUTSIDE.test(t) || SAYS.test(t)) return "outside";
+  if (OUTSIDE.test(t) || SAYS.test(t) || (wide && ELSEWHERE.test(t))) return "outside";
   if (BOARD.test(t) || (wide && MIXED.test(t))) return "board";
   return STAFF.test(t) ? "staff" : null;
 }

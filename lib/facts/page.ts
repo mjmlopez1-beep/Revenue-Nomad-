@@ -8,6 +8,7 @@
  */
 import { unfinished } from "./guard";
 import { typesOf, ownObjects, readPage, type ReadPage } from "./html";
+import { ownWords } from "./others";
 import { headquarters, ownOrg, pageSays, placesOn, QUOTED, saysWho, sentencesOf, siteNames, subjectOf, type FactPage, type Names, type PagePlaces } from "./place";
 import type { RaiseFact, SiteFacts, SizeFact } from "./types";
 
@@ -151,7 +152,8 @@ const yearOk = (y: number, now: string) => y >= 1600 && y <= Number(now.slice(0,
 export function readFacts(html: string, about: { names: Names; site: string; kind: FactPage; now: string }): PageRead {
   return factsIn(readPage(html), about);
 }
-export function factsIn(page: ReadPage, { names, site, kind, now }: { names: Names; site: string; kind: FactPage; now: string }): PageRead {
+export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Names; site: string; kind: FactPage; now: string }): PageRead {
+  const page = ownWords(whole);
   const all = [...new Set([...names, ...siteNames(page, site)].filter(Boolean))];
   const out: PageRead = { places: { said: [], data: [], footer: [], contact: [], several: false }, sizes: [], founded: [], raises: [] };
   if (kind === "other") return out;

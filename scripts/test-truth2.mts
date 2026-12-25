@@ -155,6 +155,14 @@ const about = (s: string) => page(`<h1>About Alderbrook Labs</h1><p>${s}</p>`);
 eq("size: how many people work there", factsOf(about("We are a team of 140 people across four states.")).size?.n, 140);
 eq("size: the people it serves are not its people", factsOf(about("More than 140 people use Alderbrook Labs every day, and we trained 300 employees at our customers.")).size?.n, null);
 eq("size: how many they are, and never how many they were", ["We are a 60-person company building tools for dentists.", "We are now a team of 60 people.", "When we started we were a team of 3 people.", "We are a 12-person team within a larger group."].map((x) => factsOf(page(`<h1>About us</h1><p>${x}</p>`)).size?.n ?? null), [60, 60, null, null]);
+{
+  // A customer's own words, with no quotation marks around them.
+  const words = "<p>We are a team of 60 people. We were founded in 2009. We are headquartered in Dallas, Texas. We raised $30 million in Series B funding.</p>";
+  const facts = (body: string) => { const f = factsOf(page(`<h1>About Alderbrook Labs</h1>${body}`)); return [f.size?.n ?? null, f.founded?.year ?? null, f.place?.text ?? null, f.raise?.amount ?? null]; };
+  const none = [null, null, null, null], all = [60, 2009, "Dallas, Texas", 30_000_000];
+  eq("facts: what a customer says of itself is not the company's", [`<blockquote>${words}</blockquote>`, `<div class="customer-review">${words}</div>`, `<h2>What our customers say</h2>${words}`, `<h2>Case study: Norwood Dental</h2><h3>The company</h3>${words}`, `<h2>Customer stories</h2>${words}`].map(facts), Array(5).fill(none));
+  eq("  the next part of the page is its own again, and so are its story and its form for a quote", [`<h2>Testimonials</h2><p>Great people.</p><h2>Who we are</h2>${words}`, `<h2>Our story</h2>${words}`, `<div class="has-testimonials">${words}</div>`, `<div class="get-quote-form">${words}</div>`].map(facts), Array(4).fill(all));
+}
 eq("size: a floor that may be two sizes gives none", bandOf({ n: 45, plus: true }), null);
 eq("size: a floor well inside one size gives it", bandOf({ n: 60, plus: true }), "51–200");
 {
@@ -203,6 +211,36 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
   check("people: a job at another company is not here", got.top === "Renee Oduya" && !got.fns.Sales, got);
 }
 {
+  // Somebody else's people on a company's own team page: each trap beside the shape of a team that looks like it.
+  const boss = card("Renee Oduya", "Chief Executive Officer");
+  const everyone = (body: string) => { const g = peopleOn(page(body)); return [g.top, ...Object.values(g.fns), ...g.more.map((x) => x.split(",")[0])].filter(Boolean).sort(); };
+  const said = `<p>“They changed our pipeline.”</p>`;
+  eq("people: a customer's card gives nobody, however the page says it is one", [
+    `${boss}<div class="testimonial">${said}<h4>Marcus Bell</h4><p>VP of Sales</p></div>`,
+    `${boss}<div class="HomeSlider_quoteBox__x1"><p>Great people.</p><h4>Marcus Bell</h4><p>VP of Sales</p></div>`,
+    `${boss}<blockquote><p>Great people to work with.</p><div>Marcus Bell, VP of Sales</div></blockquote>`,
+    `${boss}<h2>What our clients say</h2><div><p>Great people.</p><p>Marcus Bell</p><p>VP of Sales</p></div>`,
+    `${boss}<div>${said}<h4>Marcus Bell</h4><p>VP of Sales</p></div>`,
+    `${boss}<div><div>${said}</div><div><h4>Marcus Bell</h4><p>VP of Sales</p></div></div>`,
+    `${boss}<div><p>Kestrel Bio changed how our whole lab works, and the team is great.</p><h4>Marcus Bell</h4><p>VP of Sales</p><p>Larkfield Energy</p></div>`,
+    `${boss}<img alt="Marcus Bell, VP of Sales at Larkfield Energy">`,
+    `${boss}${ld({ "@type": "Organization", name: "Kestrel Bio", review: [{ "@type": "Review", author: { "@type": "Person", name: "Marcus Bell", jobTitle: "VP of Sales" } }] })}`,
+  ].map((x) => everyone(`<h1>Our team</h1>${x}`)), Array(9).fill(["Renee Oduya"]));
+  const both = ["Marcus Bell", "Renee Oduya"];
+  eq("  a team with mottos, bios, an intro, a site builder's testimonial blocks or a quote button is a team", [
+    `${boss}${card("Marcus Bell", "VP of Sales").replace("</div>", "<p>“Always be kind.”</p></div>")}`,
+    `<div><h3>Renee Oduya</h3><p>CEO</p><p>“Always be kind.”</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`,
+    `<div><h3>Renee Oduya</h3><p>CEO</p><p>Renee has led the company since its first day in the lab.</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`,
+    `<section><p>Meet the people who make it happen every single day.</p><h3>Renee Oduya</h3><p>CEO</p><h3>Marcus Bell</h3><p>VP of Sales</p></section>`,
+    `<h2>Our team</h2>${[["Renee Oduya", "CEO"], ["Marcus Bell", "VP of Sales"]].map(([n, t]) => `<div class="elementor-testimonial"><div>Leads with care and a plan.</div><div>${n}</div><div>${t}</div></div>`).join("")}`,
+    `<section class="team request-a-quote-bar">${boss}${card("Marcus Bell", "VP of Sales")}</section>`,
+    `${boss}<div class="card"><p>Marcus Bell, our VP of Sales, at the lab bench in spring.</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`,
+  ].map((x) => everyone(`<h1>Our team</h1>${x}`)), Array(7).fill(both));
+  eq("  the founder who signs the company's own letter is its founder", everyone(`<h1>About us</h1><section><h2>A letter</h2><p>We started this company because our own lab ran on paper.</p><p>Renee Oduya</p><p>Founder & CEO</p></section>`), ["Renee Oduya"]);
+  eq("people: a title at another company is held there", [card("Marcus Bell", "Chief Revenue Officer, Larkfield Energy"), card("Marcus Bell", "CFO of Norwood Dental"), `<p>Marcus Bell, CFO of Norwood Dental, says the books close in a day.</p>`].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(["Renee Oduya"]));
+  eq("  an area or a region after the comma is what they lead", [card("Marcus Bell", "VP of Sales, Diagnostics"), card("Marcus Bell", "Chief Financial Officer, North America"), card("Marcus Bell", "Director, Soil Programs")].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(both));
+  eq("people: guests, people remembered and those a firm works with are not its staff", ["On our podcast", "In memory of", "Leaders we work with", "Upcoming webinars", "Past events", "Our partners"].map((h) => everyone(`<h1>Our team</h1>${boss}<h2>${h}</h2>${card("Marcus Bell", "VP of Sales")}`)), Array(6).fill(["Renee Oduya"]));
+  eq("  a department named for its events is, and so is a firm's own partner", [everyone(`<h1>Our team</h1>${boss}<h2>Sales & events</h2>${card("Marcus Bell", "VP of Sales")}<h2>Events</h2>`), everyone(`<h1>Our team</h1><h2>Our partners</h2>${card("Renee Oduya", "Founder and Managing Partner")}`)], [both, ["Renee Oduya"]]);
   const theme = peopleOn(page(`<h1>Our team</h1>${card("John Doe", "Chief Executive Officer")}${card("Priya Nandakumar", "VP of Marketing")}`));
   check("people: beside a theme's own stand-in nobody on the page is taken", !theme.top && !Object.keys(theme.fns).length && !theme.more.length, theme);
   const form = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "Chief Executive Officer")}${card("Priya Nandakumar", "VP of Marketing")}<form><label>Your name</label><input placeholder="Jane Doe"><label>Email</label><input placeholder="jane.doe@mail.test"></form>`));

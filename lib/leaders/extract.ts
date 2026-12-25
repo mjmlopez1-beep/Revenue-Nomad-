@@ -21,7 +21,8 @@ import { namesOtherCompany } from "../titleCompany";
 import { tidyTitle } from "../titleTidy";
 import { readPage } from "../facts/html";
 import { madeUpPeople } from "../facts/guard";
-import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, OUTSIDER, partCards, plainCards, startHere, titleNamesUs, withoutDegree } from "./wide";
+import { ownWords } from "../facts/others";
+import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, OUTSIDER, partCards, partnersPart, partnersTitle, plainCards, spokenFor, startHere, titleNamesUs, withoutDegree } from "./wide";
 
 /**
  * One function's leader read on a page. `date`: the press release's day ("2024-11-05") or month, to
@@ -246,13 +247,15 @@ function titleLine(s: string): ReturnType<typeof classifyAll> {
   const t = s.trim();
   return mayBeTitle(t) ? classifyAll(t) : [];
 }
+/** A line in which somebody says something is a sentence ("CFO of Norwood Dental, says the books close in a day"). */
+const SPEAKS = /\b(?:says|said|explains|explained|tells|told|adds|added|recalls|shares|writes)\b/i;
 /**
  * titleLine as the wider reading has it (lib/leaders/wide.ts): a second job at the parent leads no function here, "Creator
  * of Acme" made Acme, and a leader's title with no function of ours is still a leader's title.
  */
 function wideLine(s: string, company: string | null | undefined, site: string | null): ReturnType<typeof classifyAll> {
   const t = s.trim();
-  if (!mayBeTitle(t) || companyFirst(t, company)) return [];
+  if (!mayBeTitle(t) || SPEAKS.test(t) || companyFirst(t, company)) return [];
   const got = classifyAll(jobsHere(t, company));
   if (got.length) return got;
   if (creatorHere(t, company, site)) return [{ fn: TOP_FN, level: "C-level", kind: "full-time", top: 2 }];
@@ -313,24 +316,33 @@ function cardLines(html: string): { text: string; heading: boolean }[] {
 }
 
 /** Photo cards' alt text that names a person and a title: "Jane Doe, Chief Revenue Officer at Acme", "Jane Doe | CRO". [name, title] pairs, never kept. */
-function altCards(html: string): [string, string][] {
+function altCards(html: string, elsewhere?: (title: string) => boolean): [string, string][] {
   const out: [string, string][] = [];
   const re = /<img\b[^>]*?\balt\s*=\s*(?:"([^"]*)"|'([^']*)')/gi;
   const body = bodyOf(html);
   for (let m: RegExpExecArray | null; (m = re.exec(body)) && out.length < 200; ) {
     const alt = cleanText(m[1] ?? m[2] ?? "");
     const split = /^(.{4,40}?)\s*(?:,|\s[–—|·-]\s|:)\s*(.{2,90}?)(?:\s+(?:at|@)\s+[^,]{1,60})?$/.exec(alt);
+    // "Jane Doe, VP Sales at Other Co" is a customer's photo.
+    if (split && elsewhere && elsewhere(alt.slice(alt.indexOf(split[2])))) continue;
     if (split) out.push([split[1], split[2]]);
   }
   return out;
 }
 
+/** The object around a pair in a page's data also holds a quote or a company of its own: a customer's card. */
+function saidInData(body: string, from: number, to: number): boolean {
+  const open = Math.max(body.lastIndexOf("{", from), body.lastIndexOf("}", from), from - 1_500);
+  const ends = ["{", "}"].map((c) => body.indexOf(c, to)).filter((k) => k >= 0);
+  const around = body.slice(Math.max(0, open), Math.min(ends.length ? Math.min(...ends) : body.length, to + 1_500));
+  return /"(?:quote|quotes|testimonial|review|rating|stars|company|companyName|company_name|organi[sz]ation|customer|client)"\s*:/i.test(around);
+}
 /**
  * A page drawn by script keeps its team in the data it renders from: {"name":"Jane Doe","title":
  * "Chief Revenue Officer"} (or jobTitle, position, role, designation), in either order, in one
  * object. [name, title] pairs, never kept. JSON-LD is read on its own (jsonLd).
  */
-function scriptCards(html: string): [string, string][] {
+function scriptCards(html: string, wide = false): [string, string][] {
   const out: [string, string][] = [];
   const re = /<script\b(?![^>]*application\/ld\+json)[^>]*>([\s\S]*?)<\/script\s*>/gi;
   let budget = 600_000;
@@ -344,7 +356,7 @@ function scriptCards(html: string): [string, string][] {
     if (!/"(?:jobTitle|job_title|title|position|role|designation)"/.test(body)) continue;
     pairs.forEach((p, n) => {
       p.lastIndex = 0;
-      for (let x: RegExpExecArray | null; (x = p.exec(body)) && out.length < 200; ) out.push(n === 0 ? [x[1], x[2]] : [x[2], x[1]]);
+      for (let x: RegExpExecArray | null; (x = p.exec(body)) && out.length < 200; ) if (!wide || !saidInData(body, x.index, x.index + x[0].length)) out.push(n === 0 ? [x[1], x[2]] : [x[2], x[1]]);
     });
   }
   return out;
@@ -551,7 +563,7 @@ export function extractLeaders(html: string, url: string, release = false, names
 function partLeaders(html: string, url: string, names: Set<string> | undefined, company: string | null | undefined): Candidate[] {
   const sort = pageSort(url);
   if (sort === "sells" || sort === "reads") return [];
-  const page = readPage(html);
+  const page = ownWords(readPage(html));
   const site = siteOf(url);
   const cards = partCards(page, { name: looksLikeName, title: anyTitle, noise: (t) => CARD_NOISE.test(t) });
   const lines = page.lines.filter((l) => l.zone === "main" && !CARD_NOISE.test(l.text));
@@ -607,13 +619,25 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
   const count = personCards(html, cards);
   // Person cards of any title (a CEO and a founder too): two or more make an about page a team page.
   if (stats) stats.cards += count;
+  // Who a page's own data has as the writer of a review is a customer.
+  const critics = new Set<string>();
+  const keyOf = (name: string) => nameTokens(bareName(name)).join(" ");
+  if (wide)
+    for (const d of jsonLd(html))
+      walk(d, (o) => {
+        if (!types(o).some((t) => /(?:Review|Quotation|Testimonial)$/i.test(t))) return;
+        for (const a of [o.author, o.creator, o.spokenByCharacter].flat()) {
+          const n = typeof a === "string" ? a : (a as { name?: unknown } | undefined)?.name;
+          if (typeof n === "string") critics.add(keyOf(n));
+        }
+      });
   // JSON-LD Person: a name and a jobTitle.
   for (const d of jsonLd(html)) {
     walk(d, (o) => {
       if (!types(o).some((t) => /^Person$/i.test(t))) return;
       const name = typeof o.name === "string" ? o.name : [o.givenName, o.familyName].filter((x) => typeof x === "string").join(" ");
       const job = typeof o.jobTitle === "string" ? o.jobTitle : Array.isArray(o.jobTitle) && typeof o.jobTitle[0] === "string" ? o.jobTitle[0] : "";
-      if (!name.trim() || !job) return;
+      if (!name.trim() || !job || critics.has(keyOf(name))) return;
       addNames(names, name);
       // A heading's words or a list of titles is no person, and one who works for another organization is not theirs.
       const org = (Array.isArray(o.worksFor) ? o.worksFor[0] : o.worksFor) as { name?: unknown } | string | undefined;
@@ -631,12 +655,16 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
   // Whose section each line is in: an adviser, a speaker or a customer is not staff, whatever their title (lib/leaders/outside.ts).
   // Headings one after another with nobody between them are a menu of tabs, unless the page wrote them as headings.
   const at: (Section | null)[] = [];
+  const amongPartners: boolean[] = [];
   let section: Section | null = /(?:^|\/)(?:board|board-of-directors|directors)\/?(?:$|[?#])/i.test(url) ? "board" : null;
   for (let n = 0; n < lines.length; n++) {
     const s = sectionOf(lines[n], wide);
     if (s && (cards[n].heading || !((n > 0 && sectionOf(lines[n - 1], wide)) || (n + 1 < lines.length && sectionOf(lines[n + 1], wide))))) section = s;
     at.push(section);
+    amongPartners.push(wide && (s ? partnersPart(lines[n]) : (amongPartners[n - 1] ?? false)));
   }
+  // Who is named only among what customers say, by the names of the page's own parts and its headings.
+  const spoken = wide ? spokenFor(readPage(html), (l) => ((who) => (who && looksLikeName(who) ? keyOf(who) : null))(looksLikeName(l) ? l : /^(.{4,40}?)\s*(?:,|\s[–\u2014|·-]\s|:)\s*.{2,90}$/.exec(l)?.[1]), anyTitle) : null;
   const outside = new Set<string>();
   const staff = new Set<string>();
   for (let n = 0; n < lines.length; n++) {
@@ -645,7 +673,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
   }
   const isOutside = (name: string) => {
     const k = nameTokens(bareName(name)).join(" ");
-    return outside.has(k) && !staff.has(k);
+    return (outside.has(k) && !staff.has(k)) || critics.has(k) || (!!spoken && !spoken.built && spoken.only(k));
   };
   // Which side of its title a card's name is on, read from the cards with a name on one side only: a
   // grid of "Name, Title, Name, Title" has a name on both sides of most titles, and the page decides.
@@ -690,6 +718,8 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
     }
     if (!named) continue;
     if (who && companysOwnName(who, company, printed, site)) continue;
+    if (amongPartners[n] && !partnersTitle(printed)) continue;
+    if (spoken && who && (critics.has(keyOf(who)) || (spoken.only(keyOf(who)) && !(spoken.built && at[n] === "staff")))) continue;
     for (const k of [n - 1, n + 1]) if (nameAt(k)) addNames(names, lines[k]);
     // A quotation right over the card: it may be a customer's, unless the page says it is the staff's part.
     const loose = wide && at[n] !== "staff" && (longQuote(lines[n - 1]) || (nameAt(n - 1) && longQuote(lines[n - 2])));
@@ -724,8 +754,8 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
     for (const c of found)
       if (!fromText.has(c.fn) && !out.some((x) => x.fn === c.fn && x.how === "team page" && x.level === c.level)) out.push({ ...c, how: "team page", url, ...(who && printed ? { name: who, title: printed } : {}) });
   };
-  for (const [name, title] of altCards(html)) extra(title, name);
-  for (const [name, title] of scriptCards(html)) if (onPage(name)) extra(title, name);
+  for (const [name, title] of altCards(html, wide ? (t) => heldElsewhere(t, company, site) : undefined)) extra(title, name);
+  for (const [name, title] of scriptCards(html, wide)) if (onPage(name)) extra(title, name);
   return out;
 }
 

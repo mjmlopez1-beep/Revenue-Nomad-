@@ -8,7 +8,8 @@
  * What each rule must not take is as important as what it takes: a customer's quote with a title under it, a founder of
  * another company, a job at the parent company, an article about teams. Pure, no network.
  */
-import type { ReadPage } from "../facts/html";
+import type { Line, ReadPage } from "../facts/html";
+import { othersWords } from "../facts/others";
 import { nameWordsOf } from "../nameWords";
 import { otherCompanyIn, readsAsCompany, sameCompanyName } from "../titleCompany";
 import { companysOwnName, pageSort, strangersPage } from "./real";
@@ -86,13 +87,32 @@ const JOB_LAST = /\b(?:lead|head|officer|director|manager|chief|president|ceo|co
  * Partners "CEO, ILEP" is the association around LEP: three letters at least, so two companies never meet on "AI" or "US".
  */
 export function heldElsewhere(title: string, company: string | null | undefined, site: string | null): boolean {
-  const o = otherCompanyIn(title, company);
+  const o = otherCompanyIn(title, company) ?? tailCompany(title, company);
   if (!o) return false;
   if (JOB_LAST.test(o) && o.split(/\s+/).length <= 5) return false;
   if (!/^\p{Lu}{4,8}$/u.test(o)) return true;
   const letters = (company ?? "").split(/[^\p{L}\p{N}]+/u).filter((w) => /^\p{Lu}/u.test(w)).map((w) => w[0]).join("");
   const host = (site ?? "").replace(/^www\./, "").split(".")[0]?.toUpperCase() ?? "";
   return ![letters, host].some((x) => x.length >= 3 && x.length <= 6 && o.includes(x));
+}
+/** "CFO of Norwood Dental": nobody leads finance of a function, so what follows is a company or a part of one. */
+const CHIEF_OF = /\b(?:c(?:eo|oo|fo|ro|mo|to|po|io|co|hro|lo|so|iso|go|bo|pto|do)|chief [\p{L}& ]{3,40} officer)\s+(?:of|for)\s+([^,;|()]+)/iu;
+/** The chief of a function, first in the title. After a vice president's or a director's comma stands what they lead ("Director, Soil Programs"), after a chief's rarely. */
+const A_CHIEF = /^(?:(?:interim|acting|global|group|deputy|former)\s+|co-?)*(?:chief\b|c(?:oo|fo|ro|mo|to|po|io|co|hro|lo|so|iso|go|bo|pto|do)\b)/i;
+/** A company named after such a title ("Chief Revenue Officer, Larkfield Energy"). A word of this company's own name in it makes it one of its parts. */
+function tailCompany(title: string, company: string | null | undefined): string | null {
+  if (!company) return null;
+  const t = title.replace(/\s+/g, " ").trim();
+  if (/\b(?:former(?:ly)?|ex|previously|past|prior|retired)\b/i.test(t)) return null;
+  const mine = new Set(nameWordsOf(company).map((w) => w.toLowerCase()).filter((w) => w.length > 3));
+  const other = (raw: string | undefined) => {
+    const v = (raw ?? "").replace(/^[\s(]+|[\s).]+$/g, "").trim();
+    return v && !A_JOB.test(v) && readsAsCompany(v) && !sameCompanyName(v, company) && !nameWordsOf(v).some((w) => mine.has(w.toLowerCase())) ? v : null;
+  };
+  const of = other(CHIEF_OF.exec(t)?.[1]);
+  if (of) return of;
+  const parts = t.split(/\s*[,|]\s*|\s+[-–—·•]\s+/);
+  return parts.length > 1 && A_CHIEF.test(parts[0]) ? other(parts[parts.length - 1]) : null;
 }
 /** A job in the words themselves, the short ones by name: "CPTO" is one, "Cisco" is a company. */
 const A_JOB = /\b(?:chief|c(?:eo|oo|fo|ro|mo|to|po|io|co|hro|lo|so|iso|go|bo|pto|do|xo|ao|no|aio)|vp|svp|evp|president|director|head|manager|lead|leader|officer|partner|counsel|engineer|scientist|designer|chair\w*|principal|architect|producer|editor|coach|trainer)\b/i;
@@ -125,6 +145,9 @@ export function startHere(text: string, plain: string | null, sameJob: (role: st
 
 const flat = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, "").replace(/[^\p{L}\p{N}& -]+/gu, " ").replace(/\s+/g, " ").trim().toLowerCase();
 const TEAM_PART = /^(?:(?:meet|our|the|about)\s+)*(?:(?:core|founding|executive|leadership|management|senior)\s+)?(?:team|leadership|founders?|co-?founders|people|crew|leaders)$|^(?:who we are|who are we)$|^(?:meet )?the (?:team|people|founders?|humans) behind .{2,40}$/;
+/** "Our partners": a firm's own, or the companies it works with. Only a title that says so makes someone one of theirs. */
+export const partnersPart = (heading: string): boolean => /^(?:(?:our|the|meet|meet our|meet the)\s+)?partners$/.test(flat(heading));
+export const partnersTitle = (title: string): boolean => /\b(?:partner|principal|founder|owner|shareholder|member|counsel|attorney|president|ceo|chief executive|managing)\b/i.test(title);
 /** A heading that opens a company's own people, whole and plain ("Meet the team."). */
 export const teamHeading = (s: string): boolean => s.length <= 60 && TEAM_PART.test(flat(s));
 
@@ -171,6 +194,53 @@ export function partCards(page: ReadPage, is: { name: (s: string) => boolean; ti
 
 /* ---------- people who are not theirs, on a page that is ---------- */
 
+const OPENS = /^["“”«]/, CLOSES = /["“”»][.!]?$/;
+/** Lines one customer's card has over the name and under it. */
+const SAID_OVER = 6, SAID_UNDER = 5;
+/**
+ * The name at `i` signs the words over it: they open a small block of the page that holds this one person. With quotation
+ * marks that is a customer or a guest. Without them two sentences' worth may still be ("The rollout took a week. VP of
+ * Sales"), but under a founder's or a CEO's name they are the company's own letter. Every name of a team stands in a block
+ * with others, or opens its own; the motto that ends one card is a block away from the next name.
+ */
+function signs(lines: readonly Line[], i: number, isTitle: (s: string) => boolean): boolean {
+  let k = i - 1;
+  while (k >= 0 && i - k <= SAID_OVER && lines[k].low >= lines[i].low) k--;
+  if (k < 0 || i - k > SAID_OVER) return false;
+  let end = i + 1;
+  while (end < lines.length && end - i <= SAID_UNDER && lines[end].low > lines[k].low) end++;
+  if (end - i > SAID_UNDER) return false;
+  // One person has one title; a company's name under it may read like a second name ("Larkfield Energy").
+  if (lines.slice(k, end).filter((l) => isTitle(l.text)).length > 1) return false;
+  const over = lines.slice(k, i);
+  // A photo's text that says who is on it is no quotation.
+  const own = lines[i].text.split(/[\s,]+/)[0];
+  if (over.some((l) => l.text.includes(own))) return false;
+  if (OPENS.test(over[0].text) || CLOSES.test(over[over.length - 1].text)) return true;
+  const title = lines[i + 1];
+  return end > i + 1 && !TOP_JOB.test(title.text) && over.every((l) => !l.heading) && over.some((l) => l.text.length >= 40 && /[.!?]$/.test(l.text));
+}
+/**
+ * Whoever a page names only among what others say of it: a customer, a reviewer. The page's own parts and headings say so
+ * (lib/facts/others.ts), and so do the words a name signs. `built`: a site builder's testimonial blocks are also used
+ * for teams, and where nobody stands outside of them and no line in them is a quotation, a plain team heading may decide.
+ */
+export function spokenFor(page: ReadPage, nameOn: (line: string) => string | null, isTitle: (s: string) => boolean): { only: (key: string) => boolean; built: boolean } {
+  const theirs = othersWords(page);
+  const inside = new Set<string>();
+  const own = new Set<string>();
+  let quotes = false;
+  const lines = page.lines.filter((l) => l.zone !== "hidden");
+  lines.forEach((l, i) => {
+    if (theirs.has(l)) quotes ||= OPENS.test(l.text) || CLOSES.test(l.text);
+    const who = nameOn(l.text);
+    if (!who) return;
+    const signed = !theirs.has(l) && signs(lines, i, isTitle);
+    if (signed) quotes = true;
+    (theirs.has(l) || signed ? inside : own).add(who);
+  });
+  return { only: (key) => inside.has(key) && !own.has(key), built: inside.size > 1 && own.size === 0 && !quotes };
+}
 /** A quotation of some length: a customer's words stand right over their name. */
 export const longQuote = (s: string | undefined): boolean => !!s && s.length >= 40 && (/^["“«]/.test(s) || /["”»]\.?$/.test(s));
 

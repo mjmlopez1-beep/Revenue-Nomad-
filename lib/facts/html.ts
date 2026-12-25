@@ -14,8 +14,11 @@ export type Zone = "main" | "footer" | "header" | "nav" | "hidden";
 export interface Line {
   text: string;
   zone: Zone;
-  /** It is a heading (h1 to h6). */
+  /** It is a heading (h1 to h6), and of which level. */
   heading: boolean;
+  level?: number;
+  /** It stands in a part the page itself calls a testimonial, a review or a quote (lib/facts/others.ts). */
+  said?: true;
   /** It is the text of a link to another page (a link to a map, a phone or an address to write to is none). */
   link?: true;
   /** How far the page stepped out between the line before and this one: the fewest open tags in between. Two lines of one small block ("300", "employees") stand closer than two blocks do. */
@@ -77,14 +80,28 @@ function zoneOf(tag: string, attrs: string): Zone | null {
   return null;
 }
 
+/** A part named for what others say ("testimonial-card", "quoteBox", "customer-reviews"). A form for a quote, a style's own words and a flag on the whole page ("has-reviews") name no such part. */
+const SAID = /(?:^|[_-])(?:testimonials?|reviews?|reviewer|quotes?|quotation|blockquotes?)(?=$|[_-])/i;
+const NOT_SAID = /[[\]:]|^(?:has|no|not|with|without|page|template|post|menu|nav|theme|js)-|(?:request|get|free|instant|a|price|insurance)[_-]quotes?|quotes?[_-](?:form|request|btn|button|link|cta|calculator)/i;
+function saidIn(tag: string, attrs: string): boolean {
+  if (tag === "blockquote") return true;
+  if (!/testimonial|review|quot/i.test(attrs) || tag === "html" || tag === "body" || tag === "main") return false;
+  return `${attr(attrs, "id")} ${attr(attrs, "class")}`
+    .slice(0, 1_200)
+    .replace(/([a-z\d])([A-Z])/g, "$1-$2")
+    .split(/\s+/)
+    .some((w) => SAID.test(w) && !NOT_SAID.test(w));
+}
+
 /** Read one page. Never throws. */
 export function readPage(html: string): ReadPage {
   const out: ReadPage = { title: "", meta: {}, lines: [], ld: [] };
   const n = html.length;
-  const stack: { tag: string; zone: Zone }[] = [];
+  const stack: { tag: string; zone: Zone; said: boolean }[] = [];
   let over = 0;
   let zone: Zone = "main";
-  let heading = false;
+  let level = 0; // of the heading it is in, 0 outside of one
+  let said = false;
   let link = false;
   let low = 0; // the fewest open tags since the last line
   let buf = "";
@@ -94,7 +111,7 @@ export function readPage(html: string): ReadPage {
     if (buf) {
       const text = tidy(buf);
       if (text && out.lines.length < LINES_KEPT) {
-        out.lines.push(link ? { text, zone, heading, low, link } : { text, zone, heading, low });
+        out.lines.push({ text, zone, heading: level > 0, low, ...(level ? { level } : {}), ...(said ? { said } : {}), ...(link ? { link } : {}) });
         low = stack.length;
       }
       buf = "";
@@ -187,7 +204,7 @@ export function readPage(html: string): ReadPage {
       continue;
     }
     flush();
-    if (/^h[1-6]$/.test(tag)) heading = !close;
+    if (/^h[1-6]$/.test(tag)) level = close ? 0 : Number(tag[1]);
     if (tag === "a") link = !close && !MAP_LINK.test(attr(attrs, "href").trim());
     if (!close) {
       if (stack.length >= DEPTH) over++;
@@ -195,7 +212,8 @@ export function readPage(html: string): ReadPage {
         const own: Zone | null = zone === "hidden" ? null : zoneOf(tag, attrs);
         // A menu or a header inside the footer is still the footer; a hidden part stays hidden.
         const z: Zone = own === "hidden" ? "hidden" : zone === "footer" ? "footer" : own ?? zone;
-        stack.push({ tag, zone: z });
+        said ||= saidIn(tag, attrs);
+        stack.push({ tag, zone: z, said });
         zone = z;
       }
     } else if (over > 0) over--;
@@ -210,6 +228,7 @@ export function readPage(html: string): ReadPage {
       if (at >= 0) {
         stack.length = at;
         zone = at ? stack[at - 1].zone : "main";
+        said = at > 0 && stack[at - 1].said;
         if (at < low) low = at;
       }
     }

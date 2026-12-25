@@ -9,6 +9,7 @@
  * the company it is listed under. Titles only: never a name, an email or a phone. Pure, no network.
  */
 import { typesOf, ownObjects, readPage, type Line } from "./html";
+import { ownWords } from "./others";
 import { factsIn, oneRaise, oneSize, oneYear, bandOf, rangeOf, type Size } from "./page";
 import { headquarters, namePattern, onePlace, sentencesOf } from "./place";
 import type { PostingFacts } from "./types";
@@ -337,7 +338,7 @@ function where(value: string): string | null {
 export function postingFacts(html: string, { company, title, url, now }: PostingAbout): PostingFacts | null {
   const page = readPage(html);
   const jobs = ownObjects(page.ld).filter((o) => typesOf(o).includes("JobPosting"));
-  const shown = page.lines.filter((l) => l.zone !== "hidden" && l.zone !== "nav" && l.zone !== "footer");
+  const shown = ownWords(page).lines.filter((l) => l.zone !== "hidden" && l.zone !== "nav" && l.zone !== "footer");
   let body = bodyOf(shown, title);
   // A page that hides the posting behind its own script still says it in its data.
   const job = jobs.find((j) => bare(String(j.title ?? "")) === bare(title)) ?? (jobs.length === 1 && !body.found && bare(String(jobs[0].title ?? "")).startsWith(bare(title)) ? jobs[0] : undefined);
