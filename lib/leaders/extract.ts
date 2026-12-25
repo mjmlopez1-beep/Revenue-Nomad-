@@ -22,7 +22,7 @@ import { tidyTitle } from "../titleTidy";
 import { readPage, type ReadPage } from "../facts/html";
 import { madeUpPeople } from "../facts/guard";
 import { ownWords } from "../facts/others";
-import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, OUTSIDER, partCards, partnersPart, partnersTitle, plainCards, spokenFor, startHere, titleNamesUs, withoutDegree } from "./wide";
+import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, OUTSIDER, partCards, partnersPart, partnersTitle, plainCards, spokenFor, startHere, titleNamesUs } from "./wide";
 
 /**
  * One function's leader read on a page. `date`: the press release's day ("2024-11-05") or month, to
@@ -205,6 +205,17 @@ const stopWords = (t: string): string => {
 const initialOnly = (w: string) => /^\p{L}\.?$/u.test(w);
 /** A person's name: 2 to 4 words, each capitalised (or a particle), letters only, with a first and a last name of 2 letters or more (never a fragment). */
 export function looksLikeName(s: string): boolean {
+  if (s.length > 160) return false;
+  const known = READ_NAMES.get(s);
+  if (known !== undefined) return known;
+  if (READ_NAMES.size >= 2_000) READ_NAMES.clear();
+  const is = readsAsName(s);
+  READ_NAMES.set(s, is);
+  return is;
+}
+/** The last lines asked about: a page's cards ask the same one up to ten times. */
+const READ_NAMES = new Map<string, boolean>();
+function readsAsName(s: string): boolean {
   const t = tidyName(bareName(s));
   // A page's words (NAME_STOP), a greeting or a heading ("Welcome Read", lib/nameWords.ts; "Tool Catalog", real.ts) is no name.
   if (t.length < 4 || t.length > 40 || NAME_STOP.test(stopWords(t)) || neverAName(t) || pageHeading(t)) return false;
@@ -278,14 +289,18 @@ function bodyOf(html: string): string {
 }
 
 const BLOCK = /<\/?(?:div|p|h[1-6]|li|ul|ol|section|article|figure|figcaption|td|th|tr|table|dt|dd|dl|br|hr|main|aside|blockquote|address|picture|img)\b[^>]*>/gi;
+/** The lines of a page read for people and appointments: a real page has some two thousand, a list of tens of thousands only keeps the worker. */
+const LINES_READ = 6_000;
 /** The page as lines of text: one per block, and (for cards) inline tags split too. */
 function linesOf(html: string, splitInline: boolean): string[] {
   let s = bodyOf(html).replace(BLOCK, "\n");
   if (splitInline) s = s.replace(/<\/?(?:span|a|strong|b|em|i|small|label)\b[^>]*>/gi, "\n");
-  return s
-    .split(/\n+/)
-    .map((x) => cleanText(x))
-    .filter(Boolean);
+  const out: string[] = [];
+  for (const x of s.split(/\n+/)) {
+    const t = cleanText(x.length > 50_000 ? x.slice(0, 50_000) : x);
+    if (t && out.push(t) >= LINES_READ) break;
+  }
+  return out;
 }
 
 /** Words a card holds between a name and a title, or after them, that are neither. */
@@ -393,15 +408,20 @@ const MONTH_NAMES = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "se
 const MONTH_RE = String.raw`(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\.?`;
 const pad = (n: number) => String(n).padStart(2, "0");
 /** A day ("2024-11-05") or a month ("2024-11") from the start of `s`, if it holds a date. Years outside 1990 to next year are not dates. */
+const DATE_FORMS = [
+  new RegExp(String.raw`\b${MONTH_RE}\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+((?:19|20)\d{2})\b`, "i"),
+  new RegExp(String.raw`\b(\d{1,2})\s+${MONTH_RE},?\s+((?:19|20)\d{2})\b`, "i"),
+  new RegExp(String.raw`\b${MONTH_RE},?\s+((?:19|20)\d{2})\b`, "i"),
+];
 export function dateIn(s: string, nowYear = new Date().getUTCFullYear()): string | null {
   const ok = (y: number) => y >= 1990 && y <= nowYear + 1;
   let m = /\b((?:19|20)\d{2})-(\d{2})(?:-(\d{2}))?(?:[T\s]|\b)/.exec(s);
   if (m && ok(Number(m[1])) && Number(m[2]) >= 1 && Number(m[2]) <= 12) return m[3] ? `${m[1]}-${m[2]}-${m[3]}` : `${m[1]}-${m[2]}`;
-  m = new RegExp(String.raw`\b${MONTH_RE}\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+((?:19|20)\d{2})\b`, "i").exec(s);
+  m = DATE_FORMS[0].exec(s);
   if (m && ok(Number(m[3]))) return `${m[3]}-${pad(MONTH_NAMES.indexOf(m[1].slice(0, 3).toLowerCase()) + 1)}-${pad(Number(m[2]))}`;
-  m = new RegExp(String.raw`\b(\d{1,2})\s+${MONTH_RE},?\s+((?:19|20)\d{2})\b`, "i").exec(s);
+  m = DATE_FORMS[1].exec(s);
   if (m && ok(Number(m[3]))) return `${m[3]}-${pad(MONTH_NAMES.indexOf(m[2].slice(0, 3).toLowerCase()) + 1)}-${pad(Number(m[1]))}`;
-  m = new RegExp(String.raw`\b${MONTH_RE},?\s+((?:19|20)\d{2})\b`, "i").exec(s);
+  m = DATE_FORMS[2].exec(s);
   if (m && ok(Number(m[2]))) return `${m[2]}-${pad(MONTH_NAMES.indexOf(m[1].slice(0, 3).toLowerCase()) + 1)}`;
   return null;
 }
@@ -555,8 +575,8 @@ export function extractLeaders(html: string, url: string, release = false, names
     ...(pressPage(url, release) ? pressLeaders(html, url, release, names) : []),
   ];
   const elsewhere = (title: string) => (wide ? heldElsewhere(title, company, siteOf(url)) : namesOtherCompany(title, company));
-  const theirs = got.filter((c) => !c.title || (oneTitle(c.title) && !elsewhere(c.title)));
-  return wide ? theirs.map((c) => (c.name ? { ...c, name: withoutDegree(c.name) } : c)) : theirs;
+  // A name stays as the page prints it, its degree too: what someone asked to have taken off is found by it.
+  return got.filter((c) => !c.title || (oneTitle(c.title) && !elsewhere(c.title)));
 }
 
 /**

@@ -38,9 +38,6 @@ export function plainCards<T extends { text: string; heading: boolean }>(cards: 
   });
 }
 
-/** A degree printed after a name with no comma before it ("Marcus Bell Ph.D."). */
-export const withoutDegree = (name: string | undefined): string | undefined => name?.replace(/\s+(?:ph\.?\s?d|m\.?\s?d|j\.?\s?d|ed\.?\s?d|mba|cpa|esq|rn|dvm|dds)\.?$/i, "") || undefined;
-
 /* ---------- titles ---------- */
 
 const JOB_AT_START = String.raw`(?:chief\b|c[a-z]{1,2}o\b|(?:senior |executive )?vice[\s-]president\b|[se]?vp\b|head of\b|president\b|(?:managing )?director\b)`;

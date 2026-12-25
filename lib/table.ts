@@ -19712,6 +19712,9 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
     for (const l of namedLeaders(rec)) {
       if (!leaderMayShow(l) || leaderOff(s, cid, l.name) || keepsOut(priv, l.name)) continue;
       if (here.some((p) => !p.site && sameName(valueOf(p, s, "name")?.value ?? "", l.name))) continue;
+      // The same with a degree behind the name on one side only ("Marcus Bell Ph.D.").
+      const plain = partOn("people") ? plainNameKey(l.name) : "";
+      if (plain && here.some((p) => plainNameKey(valueOf(p, s, "name")?.value ?? "") === plain)) continue;
       // An admin took this person's name off here: another title, or a degree behind the name, does not bring them back.
       off ??= namesTakenOff(s, g);
       if (off.size && nameKeys(l.name).some((k) => off!.get(k)?.some((x) => x.companyId === cid || x.id === leaderPersonId(cid, x.name)))) continue;
