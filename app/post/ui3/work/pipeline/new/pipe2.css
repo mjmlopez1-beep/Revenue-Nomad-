@@ -19,7 +19,7 @@
 .ui3.ui3 .pn.pn .pn-h1:focus, .ui3.ui3 .pn.pn [data-page-h]:focus { outline: none; }
 .ui3.ui3 .pn.pn .pn-line { margin-top: 4px; font-size: var(--m-fs-16); line-height: 1.4; color: var(--m-muted); text-wrap: balance; }
 .ui3.ui3 .pn.pn :is(.pn-line, .pn-row-t small).is-hot { color: var(--m-gold-ink); }
-.ui3.ui3 .pn.pn .pn-link { min-height: 44px; padding: 0; font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-garden); text-align: left; }
+.ui3.ui3 .pn.pn .pn-link { flex: none; min-height: 44px; padding: 0; font: 700 var(--m-fs-16)/1.3 var(--m-f-text); color: var(--m-garden); text-align: left; }
 /* Under a mouse only: a finger would leave the line there after its tap. */
 @media (hover: hover) {
   .ui3.ui3 .pn.pn :is(.pn-link, .pn-did, .pn-back, .pn-seat, .pn-more, .pn-acts button):hover, .ui3.ui3 .pn.pn :is(.pn-face, button.pn-sec):hover b { text-decoration: underline; text-underline-offset: 3px; }

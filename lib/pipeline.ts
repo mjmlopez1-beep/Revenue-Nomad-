@@ -2791,6 +2791,8 @@ export interface PipelineRec {
   fix: ("notReply" | "notMeeting" | "notWon" | "lost" | "notnow" | "reopen" | "remove")[];
   /** No reply seen and none could be (no Gmail, not on Merlin): the card asks "Did they reply by email?" with Replied and Meeting (askReply). */
   ask?: boolean;
+  /** RN_PIPE2: that question is a "They replied" beside the step, so the step itself is said plainly (lib/dealNext.ts). */
+  askTap?: true;
   /** The member hid this deal's late reminder on Home (lateHidden): it stays off the Late card until the next move changes. */
   lateOff?: true;
   /** With RN_FIRST_REPLY on: the reply Merlin saw in Gmail came from someone else there, so no page puts it down to the one written to. */
