@@ -152,11 +152,15 @@ const sameAsFresh = async (label: string, expectCarry: boolean) => {
 {
   const s = await T.loadState();
   const m = memberOf(s, members[1]);
-  R.dayRowsKept(seed, s, m, NOW);
+  // A new UTC day has a list of days of its own, so it is worked out at midnight whatever the window. In the day's last half
+  // hour these checks read from 23:30, so both windows end before midnight.
+  const day = 86_400_000;
+  const at = Math.min(NOW, (Math.floor(NOW / day) + 1) * day - 2 * CRYSTAL_KEEP_MS);
+  R.dayRowsKept(seed, s, m, at);
   const b0 = R.dayRowsStats().builds;
   // The last moment of this member's window, and the first moment of the next one.
-  const b = crystalBucket(m.id, NOW);
-  let end = NOW;
+  const b = crystalBucket(m.id, at);
+  let end = at;
   while (crystalBucket(m.id, end + 1000) === b) end += 1000;
   R.dayRowsKept(seed, s, m, end);
   check("inside the member's window: the kept days", R.dayRowsStats().builds === b0);
