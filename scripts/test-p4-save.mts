@@ -1077,6 +1077,10 @@ await section("11. Options, titles and refused figures", async () => {
   build = askFor(v.p3.role, v.p3.start!, ["Initech retainer", "Globex kickoff"]);
   v = await P3.edit3(JOR, v.proposal.id, { instruction: "tidy it up" }, O);
   check("in the chat box: what the member typed stays, a made-up fee name is a plain one", worn(v) === "CRO, the Initech way | After the Initech offsite | Initech retainer | One-time fee", worn(v));
+  build = askFor(v.p3.role, v.p3.start!, ["Travel expenses", "Copywriting"]);
+  const everyday = await P3.edit3(JOR, v.proposal.id, { instruction: "tidy it up" }, O);
+  check("  everyday fee names stay", everyday.p3.money.rows.map((q) => q.label).join() === "Travel expenses,Copywriting", worn(everyday));
+  await P3.patch3(JOR, v.proposal.id, { money: v.p3.money }, O);
   build = askFor("CRO for Globex", "Monday, March 9", ["Initech retainer", "One-time fee"]);
   v = await P3.edit3(JOR, v.proposal.id, { instruction: "make it stronger" }, O);
   check("  a made-up role and start over the member's: theirs stay", worn(v) === "CRO, the Initech way | After the Initech offsite | Initech retainer | One-time fee", worn(v));

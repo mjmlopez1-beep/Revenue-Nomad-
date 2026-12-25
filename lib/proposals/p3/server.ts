@@ -710,6 +710,8 @@ function checkOptions(x: P3, src: P3["src"], extra: string[], was: Money["option
     x.flags.push({ id: `option-${o.id}`, block: o.id, at: "option", text: `${o.name}: Merlin's name for it isn't in your call or your cases`, ...(f?.kind ? { kind: f.kind } : {}), ...(f?.words ? { words: f.words } : {}) });
   });
 }
+/** Everyday names for a fee, which name nobody. */
+const FEE_WORDS = "travel expenses mileage lodging hotels flights meals copywriting licenses licences subscriptions printing reimbursement";
 const PLAIN_FEE: Record<MoneyRow["cadence"], string> = { "one-time": "One-time fee", monthly: "Monthly fee", quarterly: "Quarterly fee", annually: "Annual fee" };
 /**
  * The role, the start and the fees' names in Merlin's own words, checked the same way: the client reads them all. What was
@@ -722,7 +724,7 @@ function checkWords(x: P3, src: P3["src"], extra: string[], was: { role: string;
   const heard = ` ${[...extra.map(norm), ...src.lines].join(" ")} `;
   const said = (t: string) => ok(t) && (/\d/.test(t) || norm(t).split(" ").filter((q) => q.length > 3).every((q) => heard.includes(` ${q} `)));
   if (x.start && x.start !== was.start && !said(x.start)) x.start = was.start;
-  for (const row of x.money.rows) if (!was.rows.some((q) => q.label === row.label) && !ok(row.label)) row.label = PLAIN_FEE[row.cadence];
+  for (const row of x.money.rows) if (!was.rows.some((q) => q.label === row.label) && !saidIn(row.label, src, x.money, [...extra, FEE_WORDS])) row.label = PLAIN_FEE[row.cadence];
 }
 /** A title to compare by, in any alphabet. */
 const titleKey = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
