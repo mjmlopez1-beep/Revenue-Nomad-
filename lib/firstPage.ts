@@ -19,8 +19,11 @@ import { radarView } from "./radar";
 import { radarRangeOf } from "./radar/types";
 import { packCompany, type TodayView } from "./viewWire";
 import type { View } from "./tableTypes";
-import { deriveAll } from "@/app/post/model";
-import { FIRST_ROWS, isHome, listAt, parsePlace, type FirstList } from "@/app/post/place";
+import { runSliced } from "./radar/steps";
+import { timed } from "./slow";
+import type { Steps } from "./stepping";
+import { deriveSteps, type Row } from "@/app/post/model";
+import { FIRST_ROWS, isHome, listSteps as listAtSteps, parsePlace, type FirstList } from "@/app/post/place";
 
 /** A later page of the list (?from=N): where it starts, where the next starts (null at the end), and its rows' keys in order. */
 export type ListPage = { from: number; next: number | null; keys: string[] };
@@ -44,7 +47,8 @@ export async function firstPage(
   if (!view.me) return null;
   opts.built?.(view);
   const from = Math.max(0, Math.floor(Number(opts.from) || 0));
-  const first = listFor(view, place, opts.off ?? "").first;
+  const list = await timed("first.list:all", () => runSliced(listSteps(view, place, opts.off ?? "", from), "first"));
+  const first = list.first;
   // "Since your last visit": the companies they follow that changed, counted as the page counts them (on the previous visit's own text).
   const since = opts.since ? String(opts.since).slice(0, 40) : "";
   const follows = since ? view.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > since).length : undefined;
@@ -52,8 +56,8 @@ export async function firstPage(
   // instead of waiting for the whole table (owner audit 2026-12-10, PERF-1). The page still asks for the list itself
   // (?radar=1); this only carries the records its rows are matched to.
   const more = from ? null : await radarIds(token, place);
-  const v = firstView(view, place, opts.off ?? "", from, more);
-  return { view: v, first: follows === undefined ? first : { ...first, follows }, ...(from ? { page: pageOf(view, place, opts.off ?? "", from) } : {}) };
+  const v = firstView(view, list, from, more);
+  return { view: v, first: follows === undefined ? first : { ...first, follows }, ...(from ? { page: pageOf(list, from) } : {}) };
 }
 
 /** How many of Crystal Ball's companies the first screen carries at most: past it the page waits for the whole table as before. */
@@ -69,43 +73,26 @@ async function radarIds(token: string | null, place: string): Promise<Set<string
 
 const offSet = (off: string) => new Set(off.split(",").map((x) => x.trim()).filter(Boolean));
 
-/** The first page's counts and the ids of the companies it carries, from the member's whole view. */
-function listOf(view: View, place: string, off: string) {
+/** The list's counts, and its rows in order up to the end of the page that starts at `from`: the rows after it are counted, never sorted. */
+type Listed = { first: FirstList; rows: Row[]; c: string | null };
+/** In steps (lib/radar/steps.ts runSliced): sorting and counting 24,000 companies in one piece held the thread for most of a second (2026-12-23). */
+function* listSteps(view: View, place: string, off: string, from: number): Steps<Listed> {
   const me = view.me!;
   const p = parsePlace(me, place, offSet(off));
-  const { rows, first } = listAt(deriveAll(view.companies), me, p, offSet(off));
-  const ids = new Set<string>();
-  for (const r of rows.slice(0, FIRST_ROWS)) ids.add(r.i.c.id);
-  // A link to a company (?c=) opens its record at once.
-  if (p.c) ids.add(p.c);
-  return { first, ids, rows, c: p.c };
+  const { rows, first } = yield* listAtSteps(yield* deriveSteps(view.companies), me, p, offSet(off), from + FIRST_ROWS);
+  return { first, rows, c: p.c };
 }
-
-/** The ids of the companies of rows [from, from + FIRST_ROWS). */
-function idsFrom(view: View, place: string, off: string, from: number): Set<string> {
-  const l = listFor(view, place, off);
-  if (!from) return l.ids;
-  return new Set(l.rows.slice(from, from + FIRST_ROWS).map((r) => r.i.c.id));
+/** The ids of the companies of rows [from, from + FIRST_ROWS); on the first page a link to a company (?c=) opens its record at once too. */
+const idsFrom = (l: Listed, from: number): Set<string> => new Set([...l.rows.slice(from, from + FIRST_ROWS).map((r) => r.i.c.id), ...(!from && l.c ? [l.c] : [])]);
+function pageOf(l: Listed, from: number): ListPage {
+  const start = Math.min(from, l.first.n);
+  const page = l.rows.slice(start, start + FIRST_ROWS);
+  return { from: start, next: start + page.length < l.first.n ? start + page.length : null, keys: page.map((r) => r.key) };
 }
-function pageOf(view: View, place: string, off: string, from: number): ListPage {
-  const rows = listFor(view, place, off).rows;
-  const start = Math.min(from, rows.length);
-  const page = rows.slice(start, start + FIRST_ROWS);
-  return { from: start, next: start + page.length < rows.length ? start + page.length : null, keys: page.map((r) => r.key) };
-}
-const memo = new WeakMap<View, Map<string, ReturnType<typeof listOf>>>();
-const listFor = (view: View, place: string, off: string) => {
-  let m = memo.get(view);
-  if (!m) memo.set(view, (m = new Map()));
-  const k = `${place}\u0000${off}`;
-  let x = m.get(k);
-  if (!x) m.set(k, (x = listOf(view, place, off)));
-  return x;
-};
 
 /** The view with only the first page's companies, in the view's own order, packed as the view packs them (lib/viewWire.ts). */
-export function firstView(view: View, place: string, off = "", from = 0, more: Set<string> | null = null): View & { packed: true } {
-  const list = idsFrom(view, place, off, from);
+function firstView(view: View, l: Listed, from: number, more: Set<string> | null): View & { packed: true } {
+  const list = idsFrom(l, from);
   const ids = more ? new Set([...list, ...more]) : list;
   // The rates are the Rates page's, which waits for the full view.
   const { benchmarks: _b, ...rest } = view;

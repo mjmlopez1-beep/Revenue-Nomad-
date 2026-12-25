@@ -22,7 +22,7 @@
  *   PERF_SUSTAIN_S=30   seconds of the sustained mixed load (memory stability)
  *   PERF_LOG=1          print the server's slow sections and pauses at the end
  *   PERF_SOFT=1         print the numbers, exit 0 whatever they are (for measuring an old build)
- *   PERF_NODE_OPTIONS   the server's Node options (default --max-old-space-size=1024, as the Dockerfile sets)
+ *   PERF_NODE_OPTIONS   the server's Node options (default --max-old-space-size=1024, less than production's)
  *
  * No private data and no network: every name, company and token is made up, in a temporary folder removed at the end.
  */
@@ -76,7 +76,7 @@ Object.assign(env, {
   NODE_ENV: "production",
   // PERF_CPU_PROF=<dir>: a CPU profile of the server, written when it stops (node --cpu-prof).
   // PERF_HEAP_PROF=<dir>: a sampling heap profile of what is still held when it stops (node --heap-prof).
-  // The heap's cap production runs with (the Dockerfile's NODE_OPTIONS); PERF_NODE_OPTIONS replaces it.
+  // The heap's cap, half the least production runs with (scripts/start.mjs webMb); PERF_NODE_OPTIONS replaces it.
   NODE_OPTIONS: [
     process.env.PERF_NODE_OPTIONS ?? "--max-old-space-size=1024",
     process.env.PERF_CPU_PROF ? `--cpu-prof --cpu-prof-dir=${process.env.PERF_CPU_PROF}` : "",

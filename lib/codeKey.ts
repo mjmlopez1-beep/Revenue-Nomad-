@@ -5,6 +5,6 @@
 export const codeKey = () => ({ lib: process.env.RN_CODE_LIB || "", radar: process.env.RN_CODE_RADAR || "" });
 
 /** Switches that never change what an answer says, or differ between the two processes. */
-const APART = /^RN_(ROLE|WORKER|WEB_|VIEWS|DB_|DATA_DIR|SERVER_CMD|LOOP|SLOW|STRETCH|SLICE|SCHEDULER|PUBLIC_URL|CODE_|WARM_)|SECRET|KEY|TOKEN|PASS/;
+const APART = /^RN_(ROLE|WORKER|WEB_|VIEWS|DB_|DATA_DIR|SERVER_CMD|LOOP|SLOW|STRETCH|SLICE|SCHEDULER|PUBLIC_URL|CODE_|WARM_|KEEP_WARM|LIST_)|SECRET|KEY|TOKEN|PASS/;
 /** The switches (RN_*) an answer can depend on, as set now. */
 export const switches = (): string[] => Object.keys(process.env).filter((k) => /^RN_/.test(k) && !APART.test(k)).sort().map((k) => `${k}=${process.env[k]}`);

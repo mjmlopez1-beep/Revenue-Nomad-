@@ -15,7 +15,7 @@
  *
  * RN_LIST_INDEX=off: worked out as before, each time from every row, six members' kept (the check compares the two).
  */
-import { buildView, loadState, memberForToken, stateVersion, tableHolds } from "./table";
+import { buildView, loadState, memberForToken, recordsAlone, stateVersion, tableHolds } from "./table";
 import { pathsView } from "./paths";
 import { warmView } from "./paths/ways";
 import { detectNow, pipelineStagesFor, pipelineViewFor } from "./pipelineActions";
@@ -24,9 +24,11 @@ import { packCompany, packedOwn } from "./viewWire";
 import type { CompanyRec, Me, View } from "./tableTypes";
 import type { WarmRow } from "./paths/types";
 import { heavyLoad, lastWrite } from "./readShare";
+import { roughBytes } from "./room";
 import {forcedVersion, mayServe } from "./fresh";
-import { listAsk, listBytes, memberList, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
-import { inTurn } from "./radar/steps";
+import { askSteps, listAsk, listBytes, memberListSteps, waysBytes, rowAt, type ListInput, type MemberList } from "./list/targets";
+import { inOrder, inTurn, ordered, runSliced } from "./radar/steps";
+import { timed } from "./slow";
 import { viewLoad } from "./viewQueue";
 import { deriveAll, type CoInfo } from "@/app/post/model";
 import { askKey, baseRows, memberCounts, targetLists, targetRows, targetsCounts, targetsList, type TargetLists, type TargetsAsk, type TargetsCounts } from "@/app/post/ui3/targetsModel";
@@ -117,10 +119,14 @@ export const forgetTargets = (member: string | null | undefined) => void (member
 
 /* ---------- from the index ---------- */
 const indexOn = () => process.env.RN_LIST_INDEX !== "off";
-/** Members whose lists are kept, at most: about a megabyte each at 24,000 companies, so LISTS_MB is met first on a big table. */
+/** Members whose lists are kept, at most: about a megabyte each at 24,000 companies, more for one with many companies of their own (weightOf). */
 const LISTS = 300;
-/** And at most this much memory for all of them together (RN_LIST_MB). The ones not asked for longest go first. */
-const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 64))(Number(process.env.RN_LIST_MB)) * 1_000_000;
+/**
+ * And at most this much memory for all of them together (RN_LIST_MB). The ones not asked for longest go first. 256 MB since what a member's
+ * own records hold is counted (Dec 25, 2026): 64 would be some 64 ordinary members, or 15 with many companies of their own, and all that a
+ * server keeps levels off near 930 MB of its 8,192.
+ */
+const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 256))(Number(process.env.RN_LIST_MB)) * 1_000_000;
 /**
  * Ways in from before stand after somebody else's change while new ones are worked out behind the page, as Crystal Ball's passes do
  * (owner decision, 2026-12-22: nobody waits on them), for a member who asked in the last WAYS_STALE_MS. Never past a change of
@@ -128,7 +134,7 @@ const listsMax = () => ((n) => (Number.isFinite(n) && n > 0 ? n : 64))(Number(pr
  */
 export const WAYS_STALE_MS = 10 * 60_000;
 type Ways = { version: number; startedAt: number; at: number; day: number; x: Pick<ListInput, "counts" | "warm" | "lockedAt">; pathsOn: boolean };
-type Lists = { version: number; startedAt: number; at: number; day: number; me: Me; list: MemberList; ways: Ways; mail: boolean; /** The member's pipeline as it was read (the very object: a change makes another). */ pipe: unknown; viewVersion: string; codes: View["codes"] };
+type Lists = { version: number; startedAt: number; at: number; day: number; me: Me; list: MemberList; /** What the records built for this member alone weigh, in bytes. */ alone: number; ways: Ways; mail: boolean; /** The member's pipeline as it was read (the very object: a change makes another). */ pipe: unknown; viewVersion: string; codes: View["codes"] };
 const lists = new Map<string, Lists>();
 const making = new Map<string, Promise<Lists>>();
 const waysMaking = new Map<string, Promise<Ways>>();
@@ -137,13 +143,18 @@ const waysKept = new Map<string, Ways>();
 let listsMade = 0;
 let listsKept = 0;
 export const targetsStats = () => ({ made: listsMade, kept: listsKept, members: lists.size, bytes: bytesKept() });
+/** What records weigh, from at most 32 of them, evenly taken: 500 read whole would hold the thread for some 10 ms. */
+const weightOf = (recs: readonly CompanyRec[]): number => {
+  const some = recs.filter((_, i) => i % Math.ceil(recs.length / 32) === 0);
+  return some.length ? (some.reduce((n, c) => n + roughBytes(c), 0) / some.length) * recs.length : 0;
+};
 /** What each member's kept lists and ways in weigh. */
 const weights = new Map<string, number>();
 const weigh = (member: string): void => {
   const l = lists.get(member);
   const w = waysKept.get(member);
   if (!l && !w) return void weights.delete(member);
-  weights.set(member, (l ? listBytes(l.list) + waysBytes(l.ways.x) : 0) + (w && w !== l?.ways ? waysBytes(w.x) : 0));
+  weights.set(member, (l ? listBytes(l.list, l.alone) + waysBytes(l.ways.x) : 0) + (w && w !== l?.ways ? waysBytes(w.x) : 0));
 };
 const bytesKept = () => [...weights.values()].reduce((a, b) => a + b, 0);
 const drop = (m: string): void => void (lists.delete(m), waysKept.delete(m), weights.delete(m));
@@ -192,11 +203,10 @@ function waysNow(token: string, member: string, nowMs: number): Promise<Ways> {
   }
   return f;
 }
-/** The member's ways in: this state's, or the ones before while they may stand. */
-async function waysFor(token: string, member: string, nowMs: number): Promise<Ways> {
+/** The member's ways in from before, while they may stand. */
+function waysStand(member: string, nowMs: number): Ways | null {
   const was = waysKept.get(member);
-  if (was && was.day === dayOf(nowMs) && Date.now() - was.at < WAYS_STALE_MS && was.version >= forcedVersion(member) && lastWrite(member) < was.startedAt) return was;
-  return waysNow(token, member, nowMs);
+  return was && was.day === dayOf(nowMs) && Date.now() - was.at < WAYS_STALE_MS && was.version >= forcedVersion(member) && lastWrite(member) < was.startedAt ? was : null;
 }
 
 /** The member's pipeline on the state now. Their table never shows it (tableHolds), and their lists do. */
@@ -206,21 +216,24 @@ async function makeLists(token: string, member: string, nowMs: number, was: List
   const startedAt = Date.now();
   const pipeWas = await pipelineOf(member);
   // The pipeline is a list here: a read of it that fails fails the page's (it says so, with Try again), never "0 in your pipeline".
-  const [view, ways, pipe] = await Promise.all([buildView(token, { sharedCodes: true, lists: true, metrics: false }), waysFor(token, member, nowMs), pipelineStagesFor(member, nowMs)]);
+  const [view, ways, pipe] = await Promise.all([buildView(token, { sharedCodes: true, lists: true, metrics: false }), waysStand(member, nowMs) ?? waysNow(token, member, nowMs), pipelineStagesFor(member, nowMs)]);
   if (!view.me) throw new Error("signed out");
   const inPipe = new Set(pipe.entries.filter((e) => !["lost", "notnow"].includes(e.stage)).map((e) => e.company));
   const open = new Set(pipe.entries.filter((e) => isOpen(e.stage)).map((e) => e.company));
   await inTurn();
   listsMade++;
-  const list = memberList(view.companies, view.me, { ...ways.x, inPipe, open }, was?.list ?? null, nowMs);
-  return { version, startedAt, at: Date.now(), day: dayOf(nowMs), me: view.me, list, ways, mail: pipe.later, pipe: pipeWas, viewVersion: view.version ?? "", codes: view.codes };
+  const me = view.me;
+  const list = await timed("list.index:all", () => runSliced(memberListSteps(view.companies, me, { ...ways.x, inPipe, open }, was?.list ?? null, nowMs), "list"));
+  return { version, startedAt, at: Date.now(), day: dayOf(nowMs), me: view.me, list, alone: weightOf(recordsAlone(view.companies)), ways, mail: pipe.later, pipe: pipeWas, viewVersion: view.version ?? "", codes: view.codes };
 }
 /** Worked out once however many ask, and kept unless a newer one is. */
 function freshLists(token: string, member: string, nowMs: number): Promise<Lists> {
   const fk = `${member}\u0000${stateVersion()}\u0000${lastWrite(member)}`;
   let f = making.get(fk);
   if (!f) {
-    f = makeLists(token, member, nowMs, lists.get(member))
+    const was = lists.get(member);
+    // A first list is long, and many come at once after a start: one after another. One made again from the last is short.
+    f = (was ? makeLists(token, member, nowMs, was) : inOrder(() => makeLists(token, member, nowMs, undefined)))
       .then((l) => {
         const now = lists.get(member);
         if (!now || now.version < l.version || now.startedAt <= l.startedAt) keepList(member, l);
@@ -294,8 +307,11 @@ async function runBehind(): Promise<void> {
     running = false;
   }
 }
-async function pageFromIndex(token: string, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): Promise<TargetsAnswer> {
-  return pageOf(await listsOf(token, member, nowMs), member, ask, from, n, nowMs);
+async function pageFrom(k: Lists, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): Promise<TargetsAnswer> {
+  await runSliced(askSteps(k.list, k.me, ask, nowMs), "ask");
+  // Many may ask at once from what is kept, and what is left is one piece: each at a turn of its own.
+  await inTurn();
+  return timed("list.ask", () => pageOf(k, member, ask, from, n, nowMs));
 }
 function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: number, nowMs: number): TargetsAnswer {
   const { rows, counts } = listAsk(k.list, k.me, ask, nowMs);
@@ -318,12 +334,26 @@ function pageOf(k: Lists, member: string, ask: TargetsAsk, from: number, n: numb
   };
 }
 
+/**
+ * The same page from the member's kept lists, while they may be served as they are (readyLists). When they must be worked out
+ * first the member's table is built, so targetsPage waits in the view queue, and this one never does (lib/viewQueue.ts
+ * besideSlots). "again": they are made again from the ones before, a short piece of work (inSlot `short`). Null: from nothing, or
+ * with every way in worked out anew (after a save of their own), which is as long as a first list and waits in line like one.
+ * Null too with RN_LIST_ORDER or RN_LIST_INDEX off: every page waits in one line, as before.
+ */
+export async function targetsKept(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | "again" | null> {
+  const m = token && indexOn() && ordered() ? await memberForToken(token) : null;
+  if (!token || !m) return null;
+  const k = await readyLists(token, m.id, nowMs);
+  return k ? pageFrom(k, m.id, ask, from, n, nowMs) : lists.has(m.id) && waysStand(m.id, nowMs) ? "again" : null;
+}
+
 /** One page of Companies for `token`'s member, or null when the token is nobody's. */
 export async function targetsPage(token: string | null, ask: TargetsAsk, from = 0, n = TARGETS_PAGE, nowMs = Date.now()): Promise<TargetsAnswer | null> {
   if (!token) return null;
   const m = await memberForToken(token);
   if (!m) return null;
-  if (indexOn()) return pageFromIndex(token, m.id, ask, from, n, nowMs);
+  if (indexOn()) return pageFrom(await listsOf(token, m.id, nowMs), m.id, ask, from, n, nowMs);
   const k = await listsFor(token, m.id, nowMs);
   const { base, rows } = targetsList(k.lists, ask, nowMs);
   const start = Math.max(0, Math.min(Math.floor(from) || 0, rows.length));
