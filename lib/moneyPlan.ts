@@ -2,8 +2,8 @@
  * "What will you ask for?": the renewal helper's three choices, what each comes to, and the facts its note is written from.
  * After a project it is one choice, a retainer or a new project, at a price the member types.
  *
- * Nothing here is saved, and nothing is sent. The page can show the choices from this very code; the server adds the note's
- * words in the member's own voice (lib/moneyStore.ts).
+ * Nothing is sent, and nothing here is saved. The page can show the choices from this very code; the server adds the note's
+ * words in the member's own voice, and with the note written its card has done its work (lib/moneyStore.ts).
  *
  * Pure: no I/O and relative imports only, safe in the browser.
  */
@@ -60,7 +60,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   const g = renewalOf(c, today);
   const base = g.again ?? g.base;
   const lock = base ? lockOf(g.client.terms, base, base.start && base.start > today ? base.start : today) : null;
-  const from = g.again && lock ? plusDays(lock.end, 1) : g.from;
+  const from = g.again && lock ? plusDays(lock.end, 1) : monthOf(g.from) < monthOf(today) ? g.next() : g.from;
 
   /* After a project: one offer, at a price only the member knows. */
   if (!base) {

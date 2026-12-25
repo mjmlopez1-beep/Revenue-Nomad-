@@ -191,6 +191,8 @@ export interface SourceDeal extends MoneyDeal {
   won?: true;
   /** Everything that was said about it so far, as the form sends it. */
   term?: TermInput;
+  /** Only inside a tap: the agreement on file it was signed as (its SOW was kept before the deal was moved). Such a deal is on no page: that work is no proposal any more. */
+  own?: string;
 }
 export interface MoneySource {
   /** The member's own day. */
@@ -277,8 +279,9 @@ export type MoneyOp =
   /** A proposal to a client they have: "It's extra work" (true), or in place of what they pay (false). The deal itself says nothing of it. */
   | { op: "dealExtra"; deal: string; extra: boolean }
   /**
-   * "What will you ask for?" Nothing is saved and nothing is sent. `choice` left out: the choices (lib/moneyPlan.ts works out the
-   * very same in the browser); with it, the note too. `amount`: the member's own price for that choice.
+   * "What will you ask for?" Nothing is sent. `choice` left out: the choices (lib/moneyPlan.ts works out the very same in the
+   * browser); with it, the note too, and the card that asked for it is put away: it has done its work. `amount`: the member's own
+   * price for that choice.
    */
   | { op: "renewalPlan"; client: string; choice?: PlanChoice; months?: string | number; hours?: string | number; amount?: string | number }
   /** "Pick a day" on a move: it comes back that day, or the day before the last one it is any use. The answer names the real one. */

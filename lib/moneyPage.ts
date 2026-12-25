@@ -11,8 +11,8 @@
  *
  * Pure: no I/O and relative imports only.
  */
-import { clientMonths, cyclesOf, dealMonths, dealsOnTop, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, replacedFrom, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
-import { clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lockOf, lookAt, monthOfPay, nextStart, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
+import { clientMonths, cyclesOf, dealMonths, dealsOnTop, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
+import { BACK_MONTHS, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lockOf, lookAt, monthOfPay, nextStart, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
   ADD_PRICE,
@@ -400,10 +400,10 @@ function clientMoves(s: Seen, asked: boolean, today: string): MoveView[] {
     return out;
   }
 
-  // Off, or off until last month: is work back on?
+  // Off with no end known, or a pause that is over: is work back on? Asked until it is answered, for three months.
   const off = pauseNow(c.pauses, now);
-  if (off && !off.back && (off.to ? off.to === plusMonths(now, -1) : off.from < now))
-    out.push(card({ id: `back:${c.id}`, kind: "back", label: MOVE.onPause(off.to ?? null, today), hot: false, title: MOVE.back(c.name, null, today), day: `${now}-01`, until: off.to ? monthEnd(now) : null, buttons: [{ label: BUTTON.backOn, act: "backOn" }, PICK_DAY] }));
+  if (off && !off.back && (off.to ? off.to < now && off.to >= plusMonths(now, -BACK_MONTHS) : off.from < now))
+    out.push(card({ id: `back:${c.id}`, kind: "back", label: MOVE.onPause(off.to ?? null, today), hot: false, title: MOVE.back(c.name, null, today), day: off.to ? `${plusMonths(off.to, 1)}-01` : `${now}-01`, until: off.to ? monthEnd(plusMonths(off.to, BACK_MONTHS)) : null, buttons: [{ label: BUTTON.backOn, act: "backOn" }, PICK_DAY] }));
 
   // Said yes, not signed. A month that passed moves it, and the second time it is out of Best case until the member answers.
   if (l.waits.length) {
@@ -771,14 +771,14 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
 
   /* The numbers on top. */
   const by = plusMonths(now, 3);
-  const byAt = 3;
-  // What each client pays in that month and could still not: what is not committed then, and what ends by its own terms before it.
+  // What each client pays in that month and could still not: a month they can still drop, and what ends by its own terms before it.
   const renew = running
     .filter((s) => !s.l.client.leaving)
     .map((s) => {
       const c = s.l.client;
-      const over = c.terms.filter((t) => t.kind !== "project" && !t.unsigned && !t.left && (endOf(t) ?? "") >= today && monthOf(endOf(t)!) < by && !((cut) => cut && cut <= by)(replacedFrom(c.terms, t)) && !pauseOn(c.pauses, by));
-      return { s, cents: paid.get(c.id)![byAt].stays + sum(over, (t) => monthOfPay(t, endOf(t)!)) };
+      const pays = pauseOn(c.pauses, by) ? [] : c.terms.filter((t) => t.kind !== "project" && !t.unsigned && !t.left && !t.off?.includes(by) && !((cut) => cut && cut <= by)(replacedFrom(c.terms, t)));
+      const over = pays.filter((t) => (endOf(t) ?? "") >= today && monthOf(endOf(t)!) < by);
+      return { s, cents: sum(pays, (t) => sum(cyclesOf(t, by, by).filter((x) => x.months.includes(by) && !settled(x, today)), (x) => x.cents)) + sum(over, (t) => monthOfPay(t, endOf(t)!)) };
     })
     .filter((r) => r.cents > 0)
     .sort((a, b) => b.cents - a.cents);
