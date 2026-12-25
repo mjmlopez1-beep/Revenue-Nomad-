@@ -131,6 +131,7 @@ await served(PORT + 1, { RN_P3_TEMPLATES: "1", RN_P3_SECOND: "1", RN_AI_DRAFTS: 
   await sw.scrollIntoViewIfNeeded();
   await s.shot("settings");
   check("Settings: off after a no", (await sw.getAttribute("aria-checked")) === "false");
+  check("  the page names who reads in that one title only", (await s.p.innerText("body")).split("Anthropic").length === 2 && (await sw.locator("xpath=ancestor-or-self::*[contains(., 'Anthropic reads proposals you won')][1]").count()) === 1);
   await sw.click();
   await s.p.locator('#won-reads[aria-checked="true"]').waitFor();
   await s.p.reload({ waitUntil: "load" });
@@ -148,6 +149,13 @@ await served(PORT + 1, { RN_P3_TEMPLATES: "1", RN_P3_SECOND: "1", RN_AI_DRAFTS: 
   check("  the next proposal asks again", true);
 });
 
+console.log("\nthe templates on, the closer reader off");
+await served(PORT + 3, { RN_P3_TEMPLATES: "1" }, async ({ base }) => {
+  const { p } = await opened(base, 390, "/?p=settings&sec=data");
+  await p.locator("text=Where your data goes").first().waitFor({ timeout: 60_000 });
+  check("Settings has no such switch, and the name of who reads is nowhere", (await p.locator("#won-reads").count()) === 0 && !/Anthropic/.test(await p.innerText("body")));
+});
+
 console.log("\nthe switch off");
 await served(PORT + 2, {}, async ({ base }) => {
   const { p } = await opened(base, 390);
@@ -156,6 +164,6 @@ await served(PORT + 2, {}, async ({ base }) => {
   check("none of it is there", (await p.locator("[data-tpl-open]").count()) === 0);
   await p.goto(`${base}/?p=settings&sec=data`, { waitUntil: "load" });
   await p.locator("text=Where your data goes").first().waitFor({ timeout: 60_000 });
-  check("  nor in Settings", (await p.locator("#won-reads").count()) === 0);
+  check("  nor in Settings, where the name of who reads is nowhere", (await p.locator("#won-reads").count()) === 0 && !/Anthropic/.test(await p.innerText("body")));
 });
 await done();

@@ -246,6 +246,8 @@ async function main() {
   check("no exclamation marks, no dashes as punctuation", words.length > 200 && !flat.some((w) => /!|—|–| - /.test(w)), flat.filter((w) => /!|—|–| - /.test(w)).slice(0, 4));
   // Their yes sends a proposal's words to that company, so the switch that gives it, or takes it back, names the company (RN_P3_SECOND).
   const WON_READS = "Anthropic reads proposals you won";
+  const title = page.split(WON_READS).length - 1;
+  check("  that switch is there once, and only for a member the server sends an answer for (RN_P3_SECOND on)", title === 1 && /\{me\.wonReads === undefined \? null : \(\s*<SwitchRow\s+id="won-reads"\s+t="Anthropic reads proposals you won"/.test(page), title);
   check("never Anthropic, but for the one switch that says who reads a won proposal; Claude only as an app the member connects", !/Anthropic/.test(all.replace(WON_READS, "")) && words.filter((w) => /Claude/.test(w)).every((w) => /such as Claude|Claude, ChatGPT|Claude or another agent|"Claude"|Claude Code/.test(`"${w}"`) || /Connect Claude/.test(w)), words.filter((w) => /Claude/.test(w)));
   // Owner beta (2026-12-04): the one exception is a Claude or ChatGPT card's Check the connection while it waits, and its Copy this request (AppConnect.tsx).
   const voltUsers = ["Connections.tsx", "SettingsPage.tsx", "ClayConnRow.tsx", "FathomRow.tsx", "ConnCard.tsx"].filter((f) => /st-volt/.test(code(f)));
