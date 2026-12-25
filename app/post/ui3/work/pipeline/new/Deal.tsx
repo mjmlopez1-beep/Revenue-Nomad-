@@ -9,7 +9,7 @@ import { monthLong, paperOpens } from "@/lib/dealNext";
 import { DEAL_PEOPLE_MAX, OPEN_STAGES, STAGE_WORDS, isOpen, shortDay, startNow, type PipelineRec } from "@/lib/pipeline";
 import { SendRetry } from "../../../../send/SendRetry";
 import { CardBox, Page, useMore } from "./kit";
-import { Mark, nameOf, titleOf, useHost, whole } from "./host";
+import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "./host";
 
 /** Rows of history before "See 6 more". */
 const HISTORY_SHOWS = 4;
@@ -22,7 +22,11 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
   const shut = r.stage === "lost" || r.stage === "notnow";
   const at = stepAt(r);
   const price = priceOf(r);
-  const priceTap = r.stage === "won" ? () => h.won(r.id) : r.stage === "proposal" ? () => h.sheet({ k: "terms", id: r.id }) : () => h.sheet({ k: "value", id: r.id });
+  const facts = factsLine(h, r);
+  const seat = r.pitch ?? mySeat(h);
+  // One button for one thing: what the card has is left out of the row under it.
+  const has = (go: string) => card.taps.some((t) => t.go === go);
+  const priceTap = r.stage === "proposal" ? () => h.sheet({ k: "terms", id: r.id }) : () => h.sheet({ k: "value", id: r.id });
   return (
     <Page
       back={back}
@@ -34,20 +38,25 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
           </button>
           <div>
             <h1 data-page-h tabIndex={-1}>
-              {titleOf(r)}
+              {titleIn(x, r)}
             </h1>
-            {(open || r.pitch) && (
-              <button type="button" className="pn-seat" onClick={() => h.sheet({ k: "seat", id: r.id })}>
-                {r.pitch ?? "Add the seat you pitch"}
-              </button>
+            {facts ? (
+              <small>{facts}</small>
+            ) : (
+              (open || r.pitch) && (
+                <button type="button" className={`pn-seat${seat ? "" : " is-add"}`} onClick={() => h.sheet({ k: "seat", id: r.id })}>
+                  {seat ?? "+ Add your seat"}
+                </button>
+              )
             )}
           </div>
-          {open || r.stage === "won" ? (
+          {open ? (
             <button type="button" className="m-btn m-btn-secondary" data-price onClick={priceTap}>
               {price ?? "Add a price"}
             </button>
           ) : (
-            price && <b className="pn-worth">{price}</b>
+            // What a win pays is its card's own headline.
+            price && r.stage !== "won" && <b className="pn-worth">{price}</b>
           )}
         </div>
       }
@@ -66,12 +75,14 @@ export function DealPage({ r, back, onBack }: { r: PipelineRec; back: string | n
           </span>
         </button>
       )}
-      <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={whole(card.title, r)} line={card.line} busy={h.busy("next")} taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
+      <CardBox id="next" lab={card.label} tone={card.tone} cls={open ? `is-next${card.tone === "hot" ? " is-hot" : ""}` : undefined} title={whole(card.title, r)} line={card.line} lineHot={card.tone === "hot"} busy={h.busy("next")} taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, { key: "next" }) }))} />
       <div className="pn-quick" role="group" aria-label="Quick actions">
-        <button type="button" onClick={() => h.write(r)}>
-          Email
-        </button>
-        {!shut && (
+        {r.name !== null && (
+          <button type="button" onClick={() => h.write(r)}>
+            Email
+          </button>
+        )}
+        {!shut && !has("log") && (
           <button type="button" onClick={() => h.go({ k: "call", id: r.id })}>
             Log call
           </button>
@@ -115,7 +126,7 @@ function Terms({ r }: { r: PipelineRec }) {
             <b>{amount ?? "No price yet"}</b>
             {when && <small>{when}</small>}
           </span>
-          <span className="pn-link">{!amount ? "Add a price" : !from ? "Add a month" : "Change"}</span>
+          <span className="pn-link">{!amount ? "Add a price" : !from ? "Add start month" : "Change"}</span>
         </button>
       )}
       {paper &&
@@ -167,26 +178,27 @@ function People({ r }: { r: PipelineRec }) {
 
 function History({ r }: { r: PipelineRec }) {
   const h = useHost();
-  const rows = historyOf(r);
+  const rows = historyOf(r, h.x.day);
   const { shown, left, more } = useMore(rows, HISTORY_SHOWS, r.id);
-  const day = (v: HistoryRow) => shortDay(h.x.day(v.at));
+  const words = (v: HistoryRow) => (
+    <>
+      <span>
+        <b className={v.note ? "pn-note" : undefined}>{v.text}</b>
+        {v.sub && <small className="pn-note">{v.sub}</small>}
+      </span>
+      <small>{shortDay(v.day)}</small>
+    </>
+  );
   return (
     <section className="pn-card pn-secs" aria-label="History">
       {shown.map((v) =>
-        v.note ? (
-          <button key={v.key} type="button" className="pn-sec" aria-label={`Change your note: ${v.text}`} onClick={() => h.sheet({ k: "note", id: r.id, note: v.note! })}>
-            <span>
-              <b className="pn-note">{v.text}</b>
-            </span>
-            <small>{day(v)}</small>
+        v.note || v.call ? (
+          <button key={v.key} type="button" className="pn-sec" aria-label={`Change your note: ${v.sub ?? v.text}`} onClick={() => h.sheet({ k: "note", id: r.id, note: v.note ?? null, ...(v.call ? { call: v.call } : {}) })}>
+            {words(v)}
           </button>
         ) : (
           <div key={v.key} className="pn-sec">
-            <span>
-              <b>{v.text}</b>
-              {v.sub && <small>{v.sub}</small>}
-            </span>
-            <small>{day(v)}</small>
+            {words(v)}
           </div>
         ),
       )}

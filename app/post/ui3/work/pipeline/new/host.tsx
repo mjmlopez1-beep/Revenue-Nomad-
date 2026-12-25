@@ -10,7 +10,10 @@ import type { Action } from "../../../../../ui/shared";
 import type { Ctx, DidGo, TapGo } from "@/lib/pipeToday";
 import type { LostWhy, PipelineDealAction, PipelineRec, PipelineView } from "@/lib/pipeline";
 import type { useApp } from "../../../../shell/pages";
-import { CoMark } from "../../parts";
+import { CoTile } from "../../CoTile";
+import { coTitle } from "../../../model";
+import { regionOf, shown } from "../../../../model";
+import { withCommas } from "@/lib/withCommas";
 
 /** A page over the tabs: one deal, or one question about it. */
 export type Pg =
@@ -28,13 +31,14 @@ export type Pg =
   | { k: "intros" };
 /** The sheet from the bottom: a short question over the page it is about. */
 export type Sh =
-  /** What a proposal comes to. `move`: the deal goes to Proposal with the answer, or without one. `list`: one of several to finish, so the next comes after it. */
-  | { k: "terms"; id: string; move?: true; list?: true }
+  /** What a proposal comes to. `list`: one of several to finish, so the next comes after it. */
+  | { k: "terms"; id: string; list?: true }
   | { k: "signed"; id: string }
   | { k: "month"; id: string }
   | { k: "value"; id: string }
   | { k: "seat"; id: string }
-  | { k: "note"; id: string; note: string | null }
+  /** A note, or the words kept with a call. Neither: a new note. */
+  | { k: "note"; id: string; note: string | null; call?: string }
   | { k: "stage"; id: string }
   /** Asked after "They said yes" on a call. */
   | { k: "yes"; id: string }
@@ -63,7 +67,9 @@ export interface Host {
   shut: () => void;
   sheet: (s: Sh | null) => void;
   /** Run it, say what happened, with Undo. `quiet`: the page says a refusal itself. */
-  act: (a: P2Act, o?: { key?: string; quiet?: boolean }) => Promise<{ ok: boolean; message: string }>;
+  act: (a: P2Act, o?: { key?: string; quiet?: boolean; undone?: () => void }) => Promise<{ ok: boolean; message: string }>;
+  /** Move it to Proposal, then ask what was proposed. The deal is there already, whatever becomes of the question. */
+  propose: (r: PipelineRec, quiet?: boolean) => Promise<{ ok: boolean; message: string }>;
   tap: (go: TapGo, r: PipelineRec | null, o?: { recs?: readonly PipelineRec[]; key?: string }) => void;
   did: (go: DidGo, r: PipelineRec | null, o?: { recs?: readonly PipelineRec[]; key?: string }) => void;
   /** Email: the first note at Target or on a closed deal, else the follow-up. */
@@ -82,17 +88,34 @@ export function useHost(): Host {
   return h;
 }
 
-/** A company as the member may read it, in a sentence and by itself. */
+/** A company as the member may read it, in a sentence. */
 export const nameOf = (r: Pick<PipelineRec, "name">) => r.name ?? "this company";
-export const titleOf = (r: Pick<PipelineRec, "name">) => r.name ?? "Locked company";
+/** A company the member has not opened, by what is free to know: "A SaaS company", and "51-200 people, Colorado". */
+export function lockedOf(c: Pick<ReturnType<typeof useApp>, "byId">, company: string): { title: string; facts: string } | null {
+  const i = c.byId.get(company);
+  if (!i) return null;
+  const size = shown(i.c.cells.employees);
+  const at = shown(i.c.cells.hq) ?? regionOf(i.c);
+  return { title: coTitle(i), facts: [size ? `${withCommas(size).replace(/\u2013/g, "-")} people` : null, at].filter(Boolean).join(", ") };
+}
+/** A company by itself: its name, or what is free to know of it. */
+export const titleIn = (x: Ctx, r: Pick<PipelineRec, "name" | "company">): string => r.name ?? x.locked?.(r.company)?.title ?? "A locked company";
+export function useTitle(): (r: Pick<PipelineRec, "name" | "company">) => string {
+  const { x } = useHost();
+  return (r) => titleIn(x, r);
+}
+/** What else is free to know about a locked company. Null for an open one. */
+export const factsLine = (h: Host, r: Pick<PipelineRec, "name" | "company">): string | null => (r.name === null && h.x.locked?.(r.company)?.facts) || null;
 /** The longest name a card's headline keeps on one line, on the narrowest card there is. */
 const NAME_FITS = 16;
 /** A card's headline with the company's name kept together: "Is the Larkfield Energy" over "deal still real?". */
 export const whole = (title: string, r?: Pick<PipelineRec, "name"> | null): string => (r?.name && r.name.length <= NAME_FITS ? title.split(r.name).join(r.name.replace(/\s+/g, "\u00a0")) : title);
+/** The seat they pitch by default: the title on their own profile. Null with none there. */
+export const mySeat = (h: Host): string | null => (h.c.me.title && h.c.me.title !== "Member" ? h.c.me.title : null);
 /** Who a deal is with, by first name: "Priya". Null when someone else there wrote back (PipelineRec.other): the company is named, never the one written to. */
 export const firstOf = (r: PipelineRec) => (r.other ? null : r.to.name?.trim().split(/\s+/)[0] ?? null);
 
 export function Mark({ r, s = 42 }: { r: PipelineRec; s?: number }) {
   const { c } = useHost();
-  return <CoMark i={c.byId.get(r.company) ?? null} name={titleOf(r)} s={s} />;
+  return <CoTile i={c.byId.get(r.company) ?? null} name={r.name ?? "Locked company"} s={s} />;
 }

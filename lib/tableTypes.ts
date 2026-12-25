@@ -15,7 +15,7 @@ import type { MeSteps } from "./policy/steps";
 import type { StorageReport } from "./storage";
 import type { Freshness, UsageFunnel } from "./funnel";
 import type { MovesWire } from "./moves";
-import type { Channel, ManualStage, MoveStage, PipelineView } from "./pipeline";
+import type { Channel, ManualStage, MoveStage, PipelineView, Stage } from "./pipeline";
 import type { PeersView } from "./peersCore";
 import type { VoiceProfile } from "./voice";
 import type { CreditsMeter } from "./creditsMeter";

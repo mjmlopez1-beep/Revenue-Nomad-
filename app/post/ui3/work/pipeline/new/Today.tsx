@@ -6,12 +6,14 @@
  */
 import { TODAY_SHOWS, dollars, nextUp, uncountedOf, type TodayCard } from "@/lib/pipeToday";
 import { useDay } from "../../../homeDayStore";
+import { icpEmpty } from "../../../../model";
 import { CardBox, Taps, focusNew } from "./kit";
-import { Mark, nameOf, titleOf, useHost, whole } from "./host";
+import { Mark, nameOf, useHost, useTitle, whole } from "./host";
 
 /** `grid`: one of three side by side, too narrow for "Already did it" beside its label, so there it stands under the buttons. */
-export function TaskCard({ card, grid }: { card: TodayCard; grid?: boolean }) {
+export function TaskCard({ card, grid, of }: { card: TodayCard; grid?: boolean; /** "1 of 4": deals that moved together, one at a time. */ of?: string | null }) {
   const h = useHost();
+  const title = useTitle();
   const { rec: r, did } = card;
   const open = r ? () => h.go({ k: "deal", id: r.id }) : undefined;
   const o = { recs: card.recs, key: card.key };
@@ -36,7 +38,7 @@ export function TaskCard({ card, grid }: { card: TodayCard; grid?: boolean }) {
           </button>
         )
       }
-      side={!grid && done}
+      side={of ? <span className="pn-of">{of}</span> : !grid && done}
       end={grid && done}
       taps={card.taps.map((t) => ({ t: t.t, go: () => h.tap(t.go, r, o) }))}
     >
@@ -46,7 +48,7 @@ export function TaskCard({ card, grid }: { card: TodayCard; grid?: boolean }) {
             <li key={d.id}>
               <button type="button" onClick={() => h.go({ k: "deal", id: d.id })}>
                 <Mark r={d} s={26} />
-                <span>{titleOf(d)}</span>
+                <span>{title(d)}</span>
                 <span>{d.once ? dollars(d.once) : d.value ? dollars(d.value) : ""}</span>
               </button>
             </li>
@@ -57,28 +59,37 @@ export function TaskCard({ card, grid }: { card: TodayCard; grid?: boolean }) {
   );
 }
 
-/** The cards, three at first. `grid`: side by side over the board. */
-export function TaskList({ cards, all, onAll, grid }: { cards: readonly TodayCard[]; all: boolean; onAll: () => void; grid?: boolean }) {
+/** The cards, three at first. `grid`: side by side over the board. `of`: the place in line of the one deal that stands for several (its key, "1 of 4"). */
+export function TaskList({ cards, all, onAll, of, grid }: { cards: readonly TodayCard[]; all: boolean; onAll: (all: boolean) => void; of?: { key: string; t: string } | null; grid?: boolean }) {
   const h = useHost();
   const shown = all ? cards : cards.slice(0, TODAY_SHOWS);
   const next = cards.length ? null : nextUp(h.deals, h.x);
   const un = uncountedOf(h.deals, h.x.today, h.money);
+  /** The shared card is as tall as its deals: it stands beside the next two, one over the other. */
+  const wide = grid && shown[0]?.recs ? shown.slice(0, 3) : null;
+  const put = (k: TodayCard) => <TaskCard key={k.key} card={k} grid={grid} of={of?.key === k.key ? of.t : null} />;
   return (
     <>
       {next && <p className="pn-line pn-none">{next}</p>}
       {!cards.length && <NotesReady />}
-      <div className={grid ? "pn-todo" : undefined} data-n={shown.length}>
-        {shown.map((k) => (
-          <TaskCard key={k.key} card={k} grid={grid} />
-        ))}
-      </div>
-      {shown.length < cards.length && (
+      {wide && wide.length > 1 && (
+        <div className="pn-todo is-wide">
+          {put(wide[0])}
+          <div>{wide.slice(1).map(put)}</div>
+        </div>
+      )}
+      {(!wide || wide.length < 2 || shown.length > 3) && (
+        <div className={grid ? "pn-todo" : undefined} data-n={shown.length}>
+          {(wide && wide.length > 1 ? shown.slice(3) : shown).map(put)}
+        </div>
+      )}
+      {cards.length > TODAY_SHOWS && (
         <div className="pn-after">
           <span>
             {shown.length} of {cards.length}
           </span>
-          <button type="button" className="pn-link" onClick={(e) => (focusNew(e.currentTarget), onAll())}>
-            See all
+          <button type="button" className="pn-link" onClick={(e) => (all || focusNew(e.currentTarget), onAll(!all))}>
+            {all ? "Show fewer" : "See all"}
           </button>
         </div>
       )}
@@ -110,6 +121,8 @@ export const useNotesReady = (on: boolean): number => useDay(on).day?.reply?.pic
 /** The page's headline while nothing is due on a deal and first notes wait. */
 export const notesHead = (n: number) => (n === 1 ? "One note is ready to send." : `${n} notes are ready to send.`);
 
+/** What the second way to a first deal is called, here and on the panel it opens. */
+export const listWords = (h: Pick<ReturnType<typeof useHost>, "c">): string => (icpEmpty(h.c.me.icp) ? "Pick from a list" : "See companies that fit");
 /** No deals yet: the first one, two ways to add it. */
 export function FirstDeal() {
   const h = useHost();
@@ -119,7 +132,7 @@ export function FirstDeal() {
       <Taps
         items={[
           { t: "Add a deal", go: h.add },
-          { t: "Pick from a list", go: h.list },
+          { t: listWords(h), go: h.list },
         ]}
       />
     </section>

@@ -20,6 +20,8 @@ import type { Me } from "@/lib/tableTypes";
 import type { FollowUpRec, PipelineRec } from "@/lib/pipeline";
 import { draftFollowUp } from "@/lib/pipelineNote";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
+import { dealNext, factsOf } from "@/lib/dealNext";
+import { localDay } from "@/lib/localDay";
 import { firstOf } from "@/lib/partners";
 import { useToast } from "../ui/shared";
 import { copyText } from "./hooks";
@@ -53,7 +55,11 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   // Waiting on an intro: the nudge goes to the person asked, whoever the deal is for.
   const ask = askedOf(rec);
   // Someone else there wrote back: the thanks is not to the one first written to.
-  const to0 = ask ? ask.by : rec.other ? null : rec.to.name;
+  const facts = factsOf(rec, { today: localDay() });
+  const to0 = ask ? ask.by : rec.other || (rec.to.fresh && facts.waits) ? null : rec.to.name;
+  // The deal's own next step: a call that didn't happen is never thanked for, a yes is never asked to decide.
+  const step = ask || paper ? null : dealNext(facts).key;
+  const fresh = !ask && !!facts.fresh;
   const toFirst = to0 ? firstOf(to0) : null;
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   // What a follow-up may add: the company's own record and the member's proof (lib/outreachStory.ts followUpStory).
@@ -61,10 +67,11 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   const draft = useMemo(() => {
     const story = info && !info.c.hidden ? { company: companyStory(info.c, null, fn), proof: me.proof ?? null, sentDay: (f?.sentAt ?? rec.dates.sent ?? null)?.slice(0, 10) ?? null, as: fn ? `a fractional ${fn} leader` : "a fractional leader" } : null;
     return draftFollowUp(
-      { to: to0, company, stage: ask ? "sent" : rec.stage, channel: ask ? "intro" : rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}), story, nudge },
+      { to: to0, company, stage: ask ? "sent" : rec.stage, channel: ask ? "intro" : rec.channel, days: f?.days ?? 0, follow: rec.follow, me: { first: firstOf(me.name), name: me.name, fn }, ...(paper ? { paper } : {}), story, nudge, step, how: facts.how, fresh },
       me.voice ?? null,
     );
-  }, [rec, f, me, company, fn, paper, info, nudge, to0, ask]);
+  }, [rec, f, me, company, fn, paper, info, nudge, to0, ask, step, facts.how, fresh]);
+  const title = ask ? `A nudge to ${toFirst}` : `A ${fresh ? "first note" : "follow-up"} to ${toFirst ?? (rec.other || (rec.to.fresh && facts.waits) ? company : rec.to.label)}`;
   // Free: outreach drafts are for open companies; follow-ups are drafted on Pro and the trial. The member writes their own here.
   const freePlan = planKind(me) === "free";
   const [subject, setSubject] = useState(draft.subject);
@@ -240,7 +247,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
   if (draft.gate && !freePlan)
     return (
       <Sheet
-        title={ask ? `A nudge to ${toFirst}` : `A follow-up to ${toFirst ?? (rec.other ? company : rec.to.label)}`}
+        title={title}
         onClose={onClose}
         dialog
         className="mn-sheet"
@@ -259,7 +266,7 @@ export function FollowUpSheet({ f, rec, me, onClose, paper, onReplied, nudge = t
     );
   return (
     <Sheet
-      title={plan?.title ?? (ask ? `A nudge to ${toFirst}` : `A follow-up to ${toFirst ?? (rec.other ? company : rec.to.label)}`)}
+      title={plan?.title ?? title}
       onClose={onClose}
       dialog
       className="mn-sheet"

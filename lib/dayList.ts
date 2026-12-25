@@ -25,11 +25,12 @@ import { committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyI
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
 import { companyInternalOf, onceOpen, wayInOf } from "./paths/ways";
-import { FOLLOW_UP_BUSINESS_DAYS, LINE, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
+import { FOLLOW_UP_BUSINESS_DAYS, LINE, backDue, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
 import { businessDaysSince, dealMoves } from "./dealMoves";
 import { askAnswers, companyRecords } from "./company/records";
 import { agoWords as ago, askLine, askOf, factOf, firstName as first, signalWords, type AskAnswer } from "./company/record";
 import { dealNext, factsOf, waitsOnMember } from "./dealNext";
+import { setAside } from "./pipeToday";
 import { homeNetwork } from "./peers";
 import { handBack } from "./radar/steps";
 import { icpIsBlank } from "./idealClient";
@@ -320,6 +321,10 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
     const back = r.remind && r.remind.day <= today ? r.remind : null;
     if (back && ((r.stage === "reach" && r.intro?.status !== "asked") || r.stage === "won") && !x.off.has(`remind:${r.id}|${back.at}`))
       out.push({ entry: r.id, co: coOf(r), key: `remind:${r.id}|${back.at}`, hide: "row", kind: "due", title: whoAt(r), why: back.text ?? "You asked to be reminded", tone: "quiet", late: 0, act: "deal", button: "Open the deal", rank: 3, at: back.day });
+    // A closed deal's day to check back has come (RN_PIPE2), as on Pipeline's Today.
+    const again = raw.get(r.id);
+    if (again && r.backOn && backDue({ entries: [...raw.values()] }, again, today) && !x.off.has(`back:${r.id}|${r.backOn}`))
+      out.push({ entry: r.id, co: coOf(r), key: `back:${r.id}|${r.backOn}`, hide: "row", kind: "due", title: `Check back with ${r.name ?? "this company"}`, why: "The day you picked", tone: "quiet", late: 0, act: "deal", button: "Open the deal", rank: 3, at: r.backOn });
     if (!isOpen(r.stage) || (r.stage === "reach" && r.intro?.status !== "asked")) continue;
     const e = raw.get(r.id);
     const base = { entry: r.id, co: coOf(r), hide: "deal" as const, key: `deal:${r.id}` };
@@ -331,6 +336,8 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
     const facts = { ...factsOf(r, { lastOut: e?.lastOut ?? null, today }), paper: null };
     const next = dealNext(facts);
     const step = next.button ?? "Follow up";
+    // "Pick a day": the member put it away until then. Something new, or the day of its call, brings it back.
+    if (setAside(r, today) && next.key !== "call") continue;
     // A call ahead, or one to log, is on the deal itself: never a drafted note.
     const act = next.key === "call" || next.key === "log" ? "deal" : "note";
     // Their signature is in and the member's is not: it waits on the member alone.

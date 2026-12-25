@@ -302,7 +302,7 @@ async function walk(br: any, BASE: string, w: number) {
         same(was.map((c) => [c.lab, c.t, c.taps, c.line]), [
           ["Replied 9 days ago", "Juniper Field is waiting for you to write back.", ["Write back", "Pick a day"], ""],
           ["Proposal, 3 days late", "Check in with Marcus at Larkfield Energy.", ["Draft check-in", "Pick a day"], ""],
-          ["Not started", "7 targets have no note yet. Start with 3.", ["Pick 3", "Clear old ones"], ""],
+          ["Not started", "7 targets have no note yet.", ["Pick 3", "Clear old ones"], ""],
         ]),
         was,
       );
@@ -390,12 +390,12 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("Clear old ones shows what it would clear, ticked"), (await sheetIs(p, "Clear these old targets?")) && same(await words(p, ".pn-tick .pn-row-t"), ["Dunmere Freight No note, 14 days"]), await words(p, ".pn-tick .pn-row-t"));
       await tidy(p, "Clear old ones");
       await tap(p, "Clear 1 target");
-      check(T("...then says where it went"), (await says(p, /^Cleared/)) === "Cleared 1 target. Find it in Closed.", await toast(p));
-      check(T("...and the card counts the rest"), await has(p, "[data-card] h2", "6 targets have no note yet. Start with 3."), (await cards(p)).map((c) => c.t));
+      check(T("...then says where it went"), (await says(p, /moved to Closed/)) === "1 target moved to Closed.", await toast(p));
+      check(T("...and the card counts the rest"), await has(p, "[data-card] h2", "6 targets have no note yet."), (await cards(p)).map((c) => c.t));
       r = await dealOf("VERA", "pv_t1");
       check(T("...on hold, not for good"), r.stage === "notnow" && r.lostWhy === "cleared" && !r.never, r);
       await undo(p);
-      check(T("Undo: seven again"), await has(p, "[data-card] h2", "7 targets have no note yet. Start with 3."));
+      check(T("Undo: seven again"), await has(p, "[data-card] h2", "7 targets have no note yet."));
       await p.context().close();
     }
 
@@ -897,7 +897,7 @@ async function walk(br: any, BASE: string, w: number) {
       await today(two);
       await tap(two, "Still real");
       check(T("Still real: asked no more, from this month on"), (await gone(two, '[data-card^="moved:"]')) && ((e) => e.start === monthAt(T0, 0) && e.moved === 2 && e.stage === "proposal")(await dealOf("TWICE", "pw_p1")), await dealOf("TWICE", "pw_p1"));
-      check(T("...said with Undo"), /^Still in play\. Work starts in /.test(await says(two, /^Still in play/)), await toast(two));
+      check(T("...said with Undo"), /^Work starts in \w+ now\.$/.test(await says(two, /^Work starts/)), await toast(two));
       await undo(two);
       check(T("...Undo asks it again"), await until(two, () => !!document.querySelector('[data-card^="moved:"]')));
       await two.context().close();

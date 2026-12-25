@@ -338,7 +338,7 @@ function startOf(entries: readonly PipelineRec[], x: Ctx): TodayCard | null {
     return card(r, x, { ...base, title: say.title, taps: [writes(r, say.button, "first"), PICK_A_DAY], did: { t: ALREADY, go: "wrote" } });
   }
   const n = Math.min(START_WITH, free.length);
-  return { ...card(null, x, { ...base, title: `${count(all.length, "target")} have no note yet.${n < all.length ? ` Start with ${n}.` : ""}`, taps: [{ t: `Pick ${n}`, go: "pick" }, ...(oldTargets(entries, x).length ? [{ t: "Clear old ones", go: "clear" as const }] : [])], did: { t: ALREADY, go: "list" } }), key: "start" };
+  return { ...card(null, x, { ...base, title: `${count(all.length, "target")} have no note yet.`, taps: [{ t: `Pick ${n}`, go: "pick" }, ...(oldTargets(entries, x).length ? [{ t: "Clear old ones", go: "clear" as const }] : [])], did: { t: ALREADY, go: "list" } }), key: "start" };
 }
 
 /** The deals whose start month passed, one card each (what "Go one by one" shows). */

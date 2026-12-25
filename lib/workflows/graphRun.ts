@@ -841,6 +841,7 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       const { STAGE_WORDS } = await import("../pipeline");
       const stage = String(s0.stage ?? "replied") as keyof typeof STAGE_WORDS;
       if (cx.test) return void put(cx, n, "done", `Test: would move the deal to ${STAGE_WORDS[stage]}. Nothing was moved.`);
+      if (e.stage === "won" && stage !== "won") return void put(cx, n, "skipped", "That deal is won, so nothing was moved.");
       const { perform } = await import("../table");
       await perform(m.token, { type: "pipeline.move", id: e.id, stage, from: e.stage } as never);
       return void put(cx, n, "done", `Moved the deal to ${STAGE_WORDS[stage]}.`, 0, { output: { Stage: STAGE_WORDS[stage] } });
