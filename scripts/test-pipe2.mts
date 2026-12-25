@@ -435,6 +435,7 @@ console.log("\nA price as it is typed");
   const keys = (s: string, from = "") => [...s].reduce((v, k) => TD.typedDollars(k === "<" ? v.slice(0, -1) : v + k, v), from);
   const by: [string, string, string?][] = [["9000", "9,000"], ["90000", "90,000"], ["1500000", "1,500,000"], ["12,000", "12,000"], ["12,0000", "120,000"], ["1,5k", "1,5k"], ["9,5k", "9,5k"], ["9.5k", "9.5k"], ["<", "900", "9,000"], ["<0", "9,000", "9,000"], ["<<<<", "", "9,000"], ["0", "150,000", "15,000"], ["k", "9,000k", "9,000"]];
   check("one key at a time the box moves its own commas and leaves the member's", by.every(([s, want, from]) => keys(s, from) === want), by.map(([s, want, from]) => [s, want, keys(s, from)]).filter(([, a, b]) => a !== b));
+  check("a price put in place of another is the member's own: 9,5 over 9,000 is asked about, never $95", TD.typedDollars("9,5", "9,000") === "9,5" && TD.typedDollars("12,500", "9,000") === "12,500" && TD.typedDollars("8,000", "9,000") === "8,000", [TD.typedDollars("9,5", "9,000"), TD.typedDollars("8,000", "9,000")]);
   /** "|" is the caret: what the member did, and what it reads. */
   const caret = (raw: string) => ((i) => ((t, next) => ((k) => `${next.slice(0, k)}|${next.slice(k)}`)(TD.typedCaret(next, t, i)))(raw.replace("|", ""), TD.typedDollars(raw.replace("|", ""))))(raw.indexOf("|"));
   const moves: [string, string][] = [["9000|", "9,000|"], ["12|000", "12|,000"], ["1|9,000", "1|9,000"], ["91|,000", "91|,000"], ["912|,000", "912|,000"], ["9|000", "9|,000"], ["|9000", "|9,000"], ["15|9,000", "15|9,000"]];
