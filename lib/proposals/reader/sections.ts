@@ -168,6 +168,23 @@ function withoutContents(lines: DocLine[]): DocLine[] {
   return listed >= rest.length * 0.7 && rest.length >= 4 ? lines.filter((l) => l.page !== page) : lines;
 }
 
+const entry = (t: string) => bare(t.replace(/ \| /g, " ")).toLowerCase().replace(/(?:[.\s…]*)\b\d{1,3}$/, "").replace(/[^\p{L}\d]+/gu, " ").trim();
+/** The headings listed once more, one a line, with no title over the list (a page's own index, an agenda): it goes. */
+function withoutIndex(lines: DocLine[], heads: Head[]): DocLine[] {
+  const at = new Map<string, number>();
+  for (const h of heads) if (entry(h.text)) at.set(entry(h.text), h.at);
+  const drop = new Set<number>();
+  for (let i = 0; i < lines.length; i++) {
+    let n = 0;
+    while (i + n < lines.length && words(lines[i + n].text).length <= 16 && (at.get(entry(lines[i + n].text)) ?? -1) > i + n) n++;
+    // Each of them comes later, outside the list.
+    const run = Array.from({ length: n }, (_, k) => i + k).filter((k) => at.get(entry(lines[k].text))! >= i + n);
+    if (run.length >= 4 && run.length === n) run.forEach((k) => drop.add(k));
+    if (n) i += n - 1;
+  }
+  return drop.size ? lines.filter((_, i) => !drop.has(i)) : lines;
+}
+
 const CONTINUED = /[\s,:;–—-]*\(?\b(?:continued|cont(?:'|’)?d|cont\.?)\)?\s*$/i;
 /** The clauses under a contract's own heading are inside it, though they look like the sections before it. */
 function inAgreement(opens: Head[], inside: Map<number, Head>): Head[] {
@@ -402,7 +419,9 @@ function bySlide(lines: DocLine[], inside: Map<number, Head>, base: number): Sec
 export function sectionsOf(doc: Doc): { title: string; sections: Section[]; internal: string[] } {
   let lines = evenSizes(withoutContents(doc.lines));
   const base = bodySize(lines);
-  const heads = candidates(lines, base);
+  let heads = candidates(lines, base);
+  const listed = withoutIndex(lines, heads);
+  if (listed !== lines) heads = candidates((lines = listed), base);
   const big = [...heads].filter((h) => h.page <= 1).sort((a, b) => b.rank - a.rank || a.at - b.at)[0];
   const named = heads.find((h) => h.page <= 1 && COVERISH.test(h.text));
   const title = doc.title || (named ? bare(named.text) : big ? bare(big.text) : "");
@@ -436,7 +455,13 @@ export function sectionsOf(doc: Doc): { title: string; sections: Section[]; inte
     if (/\d/.test(bare(h.text)) && !onItsOwn(h)) return false;
     return h.page > 1 || alike(h) > 1;
   };
-  let opens = marked.length >= 3 ? marked : heads.filter((h) => styles.has(h.style) || higher(h));
+  // Where small labels open the parts, big words like those under the labels open one too when no label stands over them on their page.
+  const face = (h: Head) => h.style.split("|")[2];
+  const titled = tags ? heads.filter((h) => main.some((t) => t.at + t.n === h.at && t.page === h.page)) : [];
+  const least = Math.min(...titled.map((h) => h.size));
+  const unlabelled = (h: Head) =>
+    titled.length >= 2 && !main.includes(h) && !titled.includes(h) && h.size >= least * 0.98 && h.size >= base * 1.5 && titled.some((t) => face(t) === face(h)) && !FIGURE.test(h.text) && !/^["“]/.test(h.text) && /\p{L}{2}/u.test(h.text) && (!!partNamed(bare(h.text)) || !main.some((t) => t.page === h.page && t.at < h.at));
+  let opens = marked.length >= 3 ? marked : heads.filter((h) => styles.has(h.style) || higher(h) || unlabelled(h));
   let inside = new Map(heads.filter((h) => !opens.includes(h)).map((h) => [h.at, h]));
   const run = runIns(lines, opens, heads);
   if (run) {
