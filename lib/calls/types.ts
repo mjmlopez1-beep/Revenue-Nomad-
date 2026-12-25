@@ -131,16 +131,21 @@ export const TRANSCRIPT_MAX = 400_000;
 /** How the watch looks: back to the last look, less an overlap for notes written late, never more than LOOK_BACK_MS. */
 export const CALL_WATCH = { overlapMs: 20 * 60_000, lookBackMs: 12 * 3_600_000, firstLookMs: 60 * 60_000, perTick: 5, settleMs: 2 * 60_000, pendingMs: 3 * 3_600_000 } as const;
 /**
+ * Beside a handled call's id in the cursor's `seen`, when its transcript couldn't be read: another
+ * recording of the same event may still be.
+ */
+export const UNREAD = "unread:";
+/**
  * A watch switched on again after a while off: the earliest its calls are looked for (ms), or null
  * when it was on all along. It was off when the last look is old and every call workflow on now was
- * switched on (or made) since; one that has been on from before says the server was down instead,
- * and its calls are still wanted. An edit counts as switching on, only after such a gap. Pure.
+ * switched on since (Workflow.onAt); one that has been on from before, or has no such time, says the
+ * recorder or the server was down instead, and those calls are still wanted. Pure.
  */
-export function backOnFrom(w: { flows?: { id: string; on: boolean; trigger: string; updatedAt: string }[]; graphs?: { id: string; on: boolean; updatedAt: string; live?: { nodes: { type: string }[] } | null }[]; calls?: Record<string, { at: string } | undefined> } | undefined, key: RecorderKey, nowMs: number): number | null {
+export function backOnFrom(w: { flows?: { id: string; on: boolean; trigger: string; onAt?: string }[]; graphs?: { id: string; on: boolean; onAt?: string; live?: { nodes: { type: string }[] } | null }[]; calls?: Record<string, { at: string } | undefined> } | undefined, key: RecorderKey, nowMs: number): number | null {
   const last = Date.parse(w?.calls?.[key]?.at ?? "");
   if (!w || !Number.isFinite(last) || nowMs - last < 30 * 60_000) return null;
   const graphs = (w.graphs ?? []).filter((g) => g.live?.nodes.some((n) => n.type === "trig.call"));
-  const on = [...(w.flows ?? []).filter((f) => f.on && f.trigger === "call" && !graphs.some((g) => g.id === f.id)), ...graphs.filter((g) => g.on)].map((f) => Date.parse(f.updatedAt)).filter(Number.isFinite);
+  const on = [...(w.flows ?? []).filter((f) => f.on && f.trigger === "call" && !graphs.some((g) => g.id === f.id)), ...graphs.filter((g) => g.on)].map((f) => Date.parse(f.onAt ?? ""));
   return on.length && on.every((t) => t > last) ? Math.min(...on) - CALL_WATCH.firstLookMs : null;
 }
 /**

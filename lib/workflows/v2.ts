@@ -258,6 +258,8 @@ export async function makeLive(token: string | null, id: unknown, nowMs = Date.n
     const x = (w.graphs ??= []).find((y) => y.id === g.id);
     if (!x || !x.draft) throw new V2Problem(GONE, 404);
     if (x.live) x.versions = [x.live, ...x.versions].slice(0, G.V2_LIMITS.versions);
+    // On, and now set off by something else: it starts watching for that now.
+    if (x.on && (!x.live || G.triggerOf(x.live)?.type !== G.triggerOf(x.draft)?.type)) x.onAt = at;
     x.live = { ...x.draft, savedAt: at };
     x.draft = null;
     x.updatedAt = at;
@@ -283,6 +285,7 @@ export async function setOn(token: string | null, id: unknown, on: boolean) {
     // Today's workflow not saved as a graph: its own switch, exactly as Alerts turns it.
     const x = stored ? w.graphs?.find((y) => y.id === g.id) : w.flows.find((y) => y.id === g.id);
     if (!x) throw new V2Problem(GONE, 404);
+    if (on && !x.on) x.onAt = at;
     x.on = on;
     x.updatedAt = at;
     if (stored && on) (x as G.GraphWorkflow).fails = 0;

@@ -109,7 +109,7 @@ const AFTER = [
   at(",? week [1-5]$"),
   at(",? \\d(?:\\.5)? days? (?:a|per) week$"),
   // In brackets, only words that say how or that it is the start. "(postponed)", "(two weeks later)", "(invoice date)" could mean another date.
-  at(" ?\\((?:remote|remotely|virtual|online|in person|on-?site|on zoom|by zoom|by video|kick-?off(?: call| meeting| day)?|start|start date|first day|day one|first monday back|new year|as agreed|as discussed)\\)$"),
+  at(` ?\\((?:remote|remotely|hybrid|virtual|online|in person|on-?site|on zoom|by zoom|by video|(?:our |your |the )?(?:kick-?off(?: call| meeting| day)?|first day(?: back)?|first ${WEEKDAY}(?: back)?)|start|start date|day one|new year|as agreed|as discussed)\\)$`),
 ];
 /** What joins the start to an end: "to June 30", "- March", ", ends June 30". */
 const RANGE = at("(?:,? (?:to|through|thru|until|till|ending|ends)(?: on)? | ?[-–] ?)");
