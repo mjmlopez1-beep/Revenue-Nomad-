@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { dice } from "./dice.mjs";
 import { WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
-import { FAULTS, FR_ID as ID, FR_TOK as TOK, ONLY_ON_PAGE, OPENED, firstReplyEnv, writeFirstReplyWorld, type FrWho as Who } from "./firstReplyWorld.mts";
+import { FAULTS, FR_ID as ID, FR_TOK as TOK, ONLY_ON_PAGE, OPENED, firstReplyEnv, oneDay, writeFirstReplyWorld, type FrWho as Who } from "./firstReplyWorld.mts";
 import type { HomeDay } from "../lib/dayTypes";
 import type { PipelineEntry, PipelineLog, PlanDo } from "../lib/pipeline";
 
@@ -39,6 +39,7 @@ const DAY = 86_400_000;
 const dir = mkdtempSync(path.join(tmpdir(), "rn-first-reply-"));
 const world = path.join(dir, "world");
 mkdirSync(world);
+await oneDay();
 writeFirstReplyWorld(world);
 Object.assign(process.env, firstReplyEnv(world));
 for (const k of WORLD_UNSET) delete process.env[k];
