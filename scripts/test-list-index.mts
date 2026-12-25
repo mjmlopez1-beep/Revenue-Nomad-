@@ -511,24 +511,12 @@ async function change(): Promise<void> {
 {
   v8.setFlagsFromString("--expose-gc");
   const gc = vm.runInNewContext("gc") as () => void;
-  const reading = async () => {
+  const inUse = async () => {
     for (let k = 0; k < 3; k++) {
       gc();
       await new Promise((r) => setTimeout(r, 20));
     }
     return process.memoryUsage().heapUsed;
-  };
-  // Something else still being let go of (an old state, a save) once counted as a member's lists: 29 MB, then 5.5. So a reading
-  // counts when three in a row, 0.2 s apart, say the same to 0.2 MB. What a member's lists must weigh is as strict as before.
-  const inUse = async () => {
-    const last: number[] = [];
-    for (let k = 0; k < 50; k++) {
-      last.push(await reading());
-      const three = last.slice(-3);
-      if (three.length === 3 && Math.max(...three) - Math.min(...three) < 0.2e6) break;
-      await new Promise((r) => setTimeout(r, 200));
-    }
-    return last.at(-1)!;
   };
   const all = TM.targetsAsk({ tab: "all" });
   // One on Free, one in the trial and one on Pro follow 600 companies each: as many records are built for each of them alone.
