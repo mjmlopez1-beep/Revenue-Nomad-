@@ -9,6 +9,7 @@
  * A connect surface: it names the member's own apps.
  */
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import { useState } from "react";
 import { ASK_AGENT_PROMPT, FIND_WORDS, type FindSource } from "@/lib/growCore";
 import { ServiceIcon, type Service } from "../../ui/ServiceIcon";
@@ -16,7 +17,7 @@ import { useApp } from "../shell/pages";
 import { openSettings } from "../settings/at";
 import { Ic } from "./icons";
 
-const ImportPicker = dynamic(() => import("./ImportPicker").then((m) => m.ImportPicker), { ssr: false });
+const ImportPicker = onDemand((loading) => dynamic(() => import("./ImportPicker").then((m) => m.ImportPicker), { ssr: false, loading }));
 const ICON: Record<FindSource, Service> = { linkedin: "linkedin", google: "google", granola: "granola", claude: "claude" };
 
 /** `onLeave`: a sheet holding Find more closes before Settings or Agent access opens behind it. */

@@ -27,6 +27,7 @@ import { GoogleFastest, SampleWarmPath } from "./SampleWarm";
 import { BallArt } from "../ball";
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 import { LOCKED_WAYS_WHY, routeTextOf, type RouteText, type RouteView } from "@/lib/paths/types";
 import { PATH_LEVEL_HINT, PATH_LEVEL_WORDS, routeLabel, routeLevel, type RouteType } from "@/lib/paths/rank";
 import { gmailLink, mailtoLink } from "@/lib/moveNote";
@@ -67,9 +68,9 @@ import type { RouteNode } from "@/lib/paths/types";
 import { SendRetry } from "../send/SendRetry";
 import { CoLink } from "../CoLink";
 
-const Warm2 = dynamic(() => import("./warm2/Warm2").then((m) => m.Warm2), { ssr: false, loading: () => <Wait big line="Finding your warm paths" shape="list" head="Warm Paths" /> });
-const LegacyWarm = dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait line="Loading every way in" shape="table" /> });
-const LegacyWay = dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait line="Loading your way in" shape="list" /> });
+const Warm2 = onDemand((loading) => dynamic(() => import("./warm2/Warm2").then((m) => m.Warm2), { ssr: false, loading }), { wait: () => <Wait big line="Finding your warm paths" shape="list" head="Warm Paths" /> });
+const LegacyWarm = onDemand((loading) => dynamic(() => import("../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading }), { wait: () => <Wait line="Loading every way in" shape="table" /> });
+const LegacyWay = onDemand((loading) => dynamic(() => import("../network/Ways").then((m) => m.WayInPage), { ssr: false, loading }), { wait: () => <Wait line="Loading your way in" shape="list" /> });
 
 let lastCo: string | null = null;
 

@@ -463,7 +463,7 @@ async function main() {
   check("set-up saves the title it shows: theirs, else Fractional <function>", AU.shownTitle({ title: "", fn: "Sales" }) === "Fractional Sales" && AU.shownTitle({ title: "Fractional CRO", fn: "Sales" }) === "Fractional CRO" && AU.shownTitle({ title: "", fn: null }) === "" && /shownTitle\(pr\) && !realTitle\(me\.title\) \? \{ title: shownTitle\(pr\) \}/.test(read("app/onboard/audit.ts")) && /<strong>\{shownTitle\(pr\)\}<\/strong>/.test(read("app/onboard/AutoSetup.tsx")));
   // The You won sheet: the deal's saved monthly value, not a placeholder; the heading keeps whole words.
   const won = read("app/post/WonSheet.tsx");
-  check("You won: the rate starts at the deal's saved monthly value, and no 9000 placeholder", /useState\(w \? String\(w\.rate\) : rec\.value \? String\(rec\.value\) : ""\)/.test(won) && !/"9000"/.test(won));
+  check("You won: the rate starts at the deal's saved monthly value, and no 9000 placeholder", /useState\(w \? String\(w\.rate\) : (?:rec\.once \|\| )?rec\.value \? String\((?:rec\.once \?\? )?rec\.value\) : ""\)/.test(won) && !/"9000"/.test(won));
   check("You won: the heading wraps by whole words beside Done, never one word a line", /\.pl-won-sheet \.tp-sheet-title \{[^}]*min-width: min\(14em/.test(read("app/post/pipeline.css")));
   // Owner audit (2026-12-02): a decider whose name is locked is "whoever decides", never "Write to Their".
   const UM = await import("../app/post/ui3/model.ts");

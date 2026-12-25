@@ -18,6 +18,7 @@
  */
 import { randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, normName, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { isLooking } from "./look";
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
@@ -182,9 +183,11 @@ function detectIn(s: State, memberId: string, see: P.DetectInput, nowMs: number)
 /**
  * Bring a member's pipeline up to date with what Merlin sees, writing only when something moved
  * (a dry run on a copy of their pipeline first). After a sync of their Google account, and before
- * their pipeline is shown. `after`: run on their pipeline in the same change, when something moved.
+ * their pipeline is shown. `after`: run on their pipeline in the same change, when something moved. An
+ * admin who is looking as a member changes nothing (lib/look.ts): their own view brings it up to date.
  */
 export async function detectNow(memberId: string, nowMs = Date.now(), after?: (log: P.PipelineLog) => void): Promise<number> {
+  if (isLooking(memberId)) return 0;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = T.memberIndex(seed, s).byId.get(memberId);
   if (!me) return 0;
@@ -485,6 +488,8 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   const nameOf = nameFor(seed, s, me);
   const log = s.pipeline?.[me.id] ?? P.emptyPipeline();
   const view = P.emptyPipelineView(nowMs);
+  // What is due is read on the member's own day, as their pages read it (lib/localDay.ts).
+  const today = (view.today = localDay(nowMs, zoneOf(s, me.id)));
   const introById = new Map(log.intros.map((i) => [i.id, i]));
   // Peers (lib/peers.ts): who passed a lead, and the teams the member is on, by company.
   const teamAt = new Map<string, { id: string; with: string }>();
@@ -513,7 +518,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
     if (e.stage === "lost" || e.stage === "notnow" || e.stage === "quiet" || e.stage === "won") fix.push("reopen");
     // Never "Did they reply by email?" of a deal waiting on an introducer: nobody at the company was written to. Nor, with the new
     // Pipeline on, about a note the member said "Not yet" to on Home: its next step is the follow-up.
-    const ask = !(own && log.off?.[P.askKey(e.id, e.lastOut)]) && !P.openAsk(log, e) && !P.saidYes(e, e.introId ? introById.get(e.introId) : null) && P.askReply(e, gmail, nowMs);
+    const ask = !(own && log.off?.[P.askKey(e.id, e.lastOut)]) && !P.openAsk(log, e) && !P.saidYes(e, e.introId ? introById.get(e.introId) : null) && P.askReply(e, gmail, nowMs, today);
     if (e.stage !== "won") fix.push("remove");
     const intro = e.introId ? introById.get(e.introId) : undefined;
     const said = intro ? answers.get(intro.id) : undefined;
@@ -533,7 +538,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       due: P.isOpen(e.stage) ? e.due : null,
       follow: e.follow,
       ...(e.stage === "replied" ? { waits: waitsOnMember(e, e.lastOut) } : {}),
-      next: ask && !own ? P.askWords(e.channel) : P.nextStep(e, nowMs, P.openAsk(log, e) ? { repliedAt: said?.at, back: said?.back } : null, paperFact(e.companyId), own ? { ...moreFacts({ ...e, ...days }, own.today, own.min), ...(P.newHere(e) ? { fresh: true } : {}) } : {}),
+      next: ask && !own ? P.askWords(e.channel) : P.nextStep(e, nowMs, P.openAsk(log, e) ? { repliedAt: said?.at, back: said?.back } : null, paperFact(e.companyId), own ? { ...moreFacts({ ...e, ...days }, own.today, own.min), ...(P.newHere(e) ? { fresh: true } : {}) } : {}, today),
       fix,
       ...(ask ? { ask: true, ...(own ? { askTap: true as const } : {}) } : {}),
       ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),

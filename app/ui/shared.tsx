@@ -867,7 +867,7 @@ export function CompanyLogo({
   }
   if (idx >= sources.length)
     return (
-      <span className={cls} aria-hidden data-co-initials style={{ ...(tint ?? coTint(name)), borderColor: "transparent" }}>
+      <span className={cls} aria-hidden data-co-initials style={{ ...coTint(name), ...tint, borderColor: "transparent" }}>
         {letters === 1 ? companyInitials(name).slice(0, 1) : companyInitials(name)}
       </span>
     );

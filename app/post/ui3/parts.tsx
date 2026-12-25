@@ -384,6 +384,6 @@ export function RowMenu({ label, items, title, className }: { label: string; ite
 }
 
 /** The new design's loading state is the app's one (states.tsx Loading): the page's shape in bones, named by `line`. `big`: a page's own first load. */
-export function Wait({ line = "Loading", big, retry, shape, rows, head, pills }: { line?: string; big?: boolean; retry?: (() => void) | null; shape?: BoneShape; rows?: number; head?: string | boolean; pills?: boolean }) {
-  return <Loading line={line} big={big} retry={retry} shape={shape} rows={rows} head={head} pills={pills} />;
+export function Wait({ line = "Loading", big, retry, shape, rows, head, pills, what }: { line?: string; big?: boolean; retry?: (() => void) | null; shape?: BoneShape; rows?: number; head?: string | boolean; pills?: boolean; what?: string }) {
+  return <Loading line={line} big={big} retry={retry} shape={shape} rows={rows} head={head} pills={pills} what={what} />;
 }
