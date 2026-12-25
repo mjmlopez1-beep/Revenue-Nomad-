@@ -8,6 +8,7 @@
  * ABOUT_PORT is where the mock server listens (4952 when not given). The storage checks run
  * lib/table.ts in this process on a made-up seed in a temporary data folder.
  */
+import { diceInt } from "./dice.mjs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { gzipSync } from "node:zlib";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -175,8 +176,7 @@ const oldText = (raw: string) => {
   if (/[<&]/.test(s)) s = ent(s.replace(/<[^>]*>/g, " "));
   return s.replace(/\s+/g, " ").trim();
 };
-let dice = 11;
-const roll = (n: number) => (dice = (dice * 1103515245 + 12345) & 0x7fffffff) % n;
+const roll = diceInt(11);
 const some = (of: string[], most: number) => Array.from({ length: roll(most) }, () => of[roll(of.length)]).join("");
 const textOdd: unknown[] = [];
 for (let i = 0; i < 5_000; i++) {
