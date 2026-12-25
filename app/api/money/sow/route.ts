@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
-import { memberForToken } from "@/lib/table";
+import { AS_MEMBER_SAY, isAdmin, memberForToken } from "@/lib/table";
 import { moneySowOn } from "@/lib/moneySow/flag";
 import { readSow, sowPage, type SowAnswer } from "@/lib/moneySow/read";
 import { AGREE, notUsed, REFUSED, type Refusal } from "@/lib/moneySow/words";
@@ -44,6 +44,8 @@ export const POST = guarded(async (req: NextRequest) => {
   const token = req.cookies.get(COOKIE)?.value ?? null;
   const me = await memberForToken(token);
   if (!me) return no("signin");
+  // "See what members see": an admin's own Money shows to them there, and nothing changes from it (app/api/money/route.ts).
+  if (req.cookies.get("rn_as_member")?.value === "1" && isAdmin(me)) return NextResponse.json({ error: AS_MEMBER_SAY, ok: false, ...notUsed("off", null, AS_MEMBER_SAY), title: AS_MEMBER_SAY, short: AS_MEMBER_SAY }, { status: 403, headers: NO_STORE });
   if (limited(`sow:${me.id}`, FILES_PER_10_MIN, 10 * 60_000)) return no("wait");
   const form = await formOf(req);
   if (form === "big") return no("big");

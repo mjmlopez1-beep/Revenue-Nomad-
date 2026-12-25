@@ -2,15 +2,15 @@
  * "What will you ask for?": the renewal helper's three choices, what each comes to, and the facts its note is written from.
  * After a project it is one choice, a retainer or a new project, at a price the member types.
  *
- * Nothing here is saved, and nothing is sent. The page can show the choices from this very code; the server adds the note's
- * words in the member's own voice (lib/moneyStore.ts).
+ * Nothing is sent, and nothing here is saved. The page can show the choices from this very code; the server adds the note's
+ * words in the member's own voice, and with the note written its card has done its work (lib/moneyStore.ts).
  *
  * Pure: no I/O and relative imports only, safe in the browser.
  */
 import { monthOf, monthsApart, plusDays, renewsFor } from "./money";
-import { centsOf, hoursIn, monthsIn, wrongAmount } from "./moneyBook";
 import { endOf, lockEnd, lockOf, lookAt, priceOn, renewalOf } from "./moneyLook";
-import type { BookTerm, MoneyAnswer, MoneyOp, MoneySource, PlanChoice, RenewalPlan } from "./moneyTypes";
+import { hoursIn, monthsIn, priceIn } from "./moneyTyped";
+import type { BookTerm, MoneyAnswer, MoneyOp, MoneySource, PayKind, PlanChoice, RenewalPlan } from "./moneyTypes";
 import { ASK, CLIENT, MONEY_LIMITS, NO, OFFER, PLAN, PLAN_FACTS, dollars, everyWord, planLine, rate, type PlanNoteFacts } from "./moneyWords";
 
 type Field = Extract<MoneyAnswer, { ok: false }>["field"];
@@ -48,9 +48,6 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   const months = typed(op.months) ? monthsIn(op.months) : null;
   if (typed(op.months) && !months) return no(NO.months, "months");
   if (months && months > MONEY_LIMITS.months) return no(NO.monthsLong, "months");
-  const said = typed(op.amount) ? centsOf(op.amount) : null;
-  if (typeof said === "string") return no(wrongAmount(said, NO.amount(c.name)), "amount");
-  const price = said?.cents || null;
   const hoursNow = typed(op.hours) ? hoursIn(op.hours) : null;
   if (typed(op.hours) && !hoursNow) return no(NO.hours, "hours");
   if (hoursNow && hoursNow > MONEY_LIMITS.hours) return no(NO.tooManyHours, "hours");
@@ -60,12 +57,18 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   const g = renewalOf(c, today);
   const base = g.again ?? g.base;
   const lock = base ? lockOf(g.client.terms, base, base.start && base.start > today ? base.start : today) : null;
-  const from = g.again && lock ? plusDays(lock.end, 1) : g.from;
+  const from = g.again && lock ? plusDays(lock.end, 1) : monthOf(g.from) < monthOf(today) ? g.next() : g.from;
+
+  /** What was typed as the price, for the way they will pay. */
+  const priced = (kind: PayKind, each = 1) => (typed(op.amount) ? priceIn(op.amount, { kind, every: each, name: c.name }) : { cents: 0 });
 
   /* After a project: one offer, at a price only the member knows. */
   if (!base) {
     const t = lastOf(l.projects.length ? l.projects : c.terms)!;
     const ask = t.want === "project" ? "project" : "retainer";
+    const said = priced(ask);
+    if (typeof said === "string") return no(said, "amount");
+    const price = said.cents || null;
     const long = months ?? 6;
     const amount = price ? dollars(price) : null;
     const plan: RenewalPlan = {
@@ -86,6 +89,9 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   const t = lock?.term ?? base;
   const hourly = t.kind === "hourly";
   const every = t.every ?? 1;
+  const said = priced(hourly ? "hourly" : "retainer", every);
+  if (typeof said === "string") return no(said, "amount");
+  const price = said.cents || null;
   const long = months ?? usual(t);
   const running = l.pays[0] ?? t;
   const [now, next] = [priceOn(running, running.start && running.start > today ? running.start : today), priceOn(t, from)];

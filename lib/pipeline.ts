@@ -2383,9 +2383,11 @@ export interface OutcomeStats {
   wonThroughMerlin: number;
   /** Won from a signed proposal (the proposal builder moved it to Won: its via is "proposal"). */
   wonFromProposal: number;
-  /** The month's value of every Won deal with terms, and of those through Merlin (dollars). */
+  /** The month's value of every Won deal with terms, and of those through Merlin (dollars), each with how many members it is made of. */
   monthlyValue: number;
   monthlyValueThroughMerlin: number;
+  monthlyMembers: number;
+  monthlyMembersThroughMerlin: number;
   /** Won deals that became a seat. */
   wonSeats: number;
   followUpsDue: number;
@@ -2417,6 +2419,8 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
   let wonFromProposal = 0;
   let monthly = 0;
   let monthlyMerlin = 0;
+  let monthlyMembers = 0;
+  let monthlyMembersMerlin = 0;
   let wonSeats = 0;
   let due = 0;
   const intros = { asked: 0, made: 0, declined: 0, won: 0 };
@@ -2425,6 +2429,7 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
   for (const log of Object.values(state.pipeline ?? {})) {
     if (!log) continue;
     if (log.entries?.length) members++;
+    const [before, beforeMerlin] = [monthly, monthlyMerlin];
     const wonIntro = new Set<string>();
     for (const e of log.entries ?? []) {
       entries++;
@@ -2446,6 +2451,8 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
         if (e.introId) wonIntro.add(e.introId);
       }
     }
+    if (monthly > before) monthlyMembers++;
+    if (monthlyMerlin > beforeMerlin) monthlyMembersMerlin++;
     for (const i of log.intros ?? []) {
       intros[i.status]++;
       if (wonIntro.has(i.id)) intros.won++;
@@ -2471,6 +2478,8 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
     wonFromProposal,
     monthlyValue: monthly,
     monthlyValueThroughMerlin: monthlyMerlin,
+    monthlyMembers,
+    monthlyMembersThroughMerlin: monthlyMembersMerlin,
     wonSeats,
     followUpsDue: due,
     detected,

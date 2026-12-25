@@ -3,6 +3,7 @@
  *
  *   moneyFor(token)         GET /api/money: the whole of Money in one answer
  *   moneyTap(token, body)   POST /api/money: one tap inside the lock, and the page as it is after it
+ *   moneyTick(now)          by the clock (lib/jobs.ts): what was removed is gone the same day
  *   bookIn(s, memberId)     the record itself, for a change already inside the lock (lib/moneySow/)
  *
  * What a tap does is lib/moneyBook.ts and what a page says is lib/moneyPage.ts, both pure and shared with the browser. Here is
@@ -18,16 +19,17 @@ import { hostOf } from "./companyDirectory";
 import { peek } from "./cow";
 import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
-import { applyMoney, nameIn, typedText, type MoneyCtx } from "./moneyBook";
+import { applyMoney, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
 import { cardsOf, moneyPage } from "./moneyPage";
 import { renewalPlan } from "./moneyPlan";
 import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
+import { nameIn, siteIn, typedText } from "./moneyTyped";
 import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
-import { booked, dealFrom, dropTakenBack, hasTakenBack, saysOf, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
-import { CLIENT, LOCKED, NO, SAY, START, planNote } from "./moneyWords";
+import { booked, dealFrom, dropTakenBack, hasTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
+import { CLIENT, LOCKED, MONEY_LIMITS, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
 import { parseOwn } from "./ownKeys";
 import * as P from "./pipeline";
@@ -129,7 +131,10 @@ function merlinFor(seed: Seed, s: State, me: Member): Merlin {
       over.add(e.id);
       continue;
     }
-    seats.push({ id: `seat:${T.pubId(id)}`, companyId: e.companyId, start: start ?? "", line: seatTitle(read("role"), read("function")), ...seatPay(read("rate"), read("pricing"), Number(read("hours")) || 0, start) });
+    // What it says and pays is what the company's own page shows this member: a rate, or a role, that is locked for them there stays out of Money too.
+    const own = T.ownsSeat(seed, s, me, e);
+    const seen = (field: string) => (T.cellOf(s, me, e, "engagement", field, idx, own).s === "value" ? read(field) : null);
+    seats.push({ id: `seat:${T.pubId(id)}`, companyId: e.companyId, start: start ?? "", line: seatTitle(seen("role"), read("function")), ...seatPay(seen("rate"), read("pricing"), Number(read("hours")) || 0, start) });
   }
   seats.sort((a, b) => b.start.localeCompare(a.start) || a.id.localeCompare(b.id));
   return {
@@ -174,11 +179,12 @@ function monthAt(iso: string, zone: string): string {
   const [a, b] = [-14, 14].map((h) => new Date(ms + h * 3_600_000).toISOString().slice(0, 7));
   return a === b ? a : monthOf(localDay(ms, zone));
 }
-/** A page's source, its suggestions with what they stand for, and the agreements that count nowhere since their signature was taken back. */
+/** A page's source, its suggestions with what they stand for, the agreements that count nowhere since their signature was taken back, and the ones on file for deals still on their way. */
 interface Seen {
   source: MoneySource;
   offers: Offer[];
   away: Map<string, BookTerm[]>;
+  signed: Map<string, string>;
 }
 /**
  * Everything one member's Money is worked out from, nothing internal in it but what `outside` takes off. Their won deals are
@@ -219,7 +225,9 @@ function sourceOf(h: Here): Seen {
     }
   }
 
-  const deals = entries.flatMap((e) => (e.stage === "proposal" ? (dealFrom(e, book.agreed?.[e.id], merlin.face(e.companyId), clientAt, today) ?? []) : []));
+  const pageOf = (e: P.PipelineEntry) => ((f) => (f ? clientAt(f) : undefined))(merlin.face(e.companyId));
+  const signed = clients.length ? signedAs(entries, book, pageOf, today) : new Map<string, string>();
+  const deals = entries.flatMap((e) => (e.stage === "proposal" && !signed.has(e.id) ? (dealFrom(e, book.agreed?.[e.id], merlin.face(e.companyId), clientAt, today) ?? []) : []));
   // A project that was won stays in its month until its last day is known.
   for (const { e, term } of wins) {
     const d = term.kind === "project" && Number(term.amount) > 0 && term.start ? dealFrom(e, book.agreed?.[e.id], merlin.face(e.companyId), clientAt, today) : null;
@@ -229,6 +237,7 @@ function sourceOf(h: Here): Seen {
   return {
     offers,
     away,
+    signed,
     source: {
       today,
       clients,
@@ -367,9 +376,34 @@ export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
   return true;
 }
 
+/** A deal's own Undo past its minutes. It holds what the tap changed, and on the new Pipeline only the member's next tap there clears it. */
+const lateUndo = (e: P.PipelineEntry, nowMs: number): boolean =>
+  !!e.markUndo && (P.pipe2On() || e.markUndo.post !== undefined) && !(nowMs - Date.parse(e.markUndo.at) <= P.MARK_UNDO_MS);
+const SWEEP_MS = 60 * 60_000;
+let sweptAt = 0;
+/**
+ * The look by the clock (lib/jobs.ts dueTicks), whether Money is switched on or not: what was removed is gone the same day, even
+ * when its member never opens Money again, and so out of every backup by the day the Privacy Policy says. At most hourly; how
+ * many records it cleaned.
+ */
+export async function moneyTick(nowMs: number): Promise<number> {
+  if (nowMs >= sweptAt && nowMs - sweptAt < SWEEP_MS) return 0;
+  sweptAt = nowMs;
+  const s = await loadState();
+  const logs = s.pipeline ?? {};
+  const books = Object.keys(s.money ?? {}).filter((id) => stale(s.money![id], logs[id]?.entries ?? [], nowMs));
+  const deals = Object.keys(logs).filter((id) => logs[id]?.entries?.some((e) => lateUndo(e, nowMs)));
+  if (books.length + deals.length)
+    await T.mutate((d) => {
+      for (const id of books) sweepMoney(d, id, nowMs);
+      for (const id of deals) for (const e of d.pipeline?.[id]?.entries ?? []) if (lateUndo(e, nowMs)) delete e.markUndo;
+    });
+  return books.length + deals.length;
+}
+
 /* ---------- a tap ---------- */
 
-type Done = { ok: true; say: string; id?: string; undo?: string } | { ok: false; say: string; field?: Extract<MoneyAnswer, { ok: false }>["field"] };
+type Done = { ok: true; say: string; id?: string; undo?: string; deals?: true } | { ok: false; say: string; field?: Extract<MoneyAnswer, { ok: false }>["field"] };
 
 /** One tap on the change's own draft of the state. Refused: nothing is written. */
 function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Merlin, day: unknown, nowMs: number): Done {
@@ -389,7 +423,7 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   // Later than that, its words are gone, and still it is done once: by its key for a day, by what it made for good.
   const seenKey = key ? book.keys?.find((x) => x.k === key && nowMs - Date.parse(x.at) < KEY_MS) : undefined;
   const made = key ? (seenKey?.id ?? book.clients.find((c) => c.id === `mc_${key}` || c.terms.some((t) => t.id === `mt_${key}`))?.id) : undefined;
-  if (seenKey || made) return { ok: true, say: op.op === "undo" ? SAY.undone : SAY.saved, ...(made ? { id: made } : {}) };
+  if (seenKey || made) return { ok: true, say: op.op === "undo" ? SAY.undone : SAY.saved(), ...(made ? { id: made } : {}) };
   const save = (next: MoneyBook, id?: string) => {
     next.since ??= today;
     if (key) next.keys = [...(next.keys ?? []), { k: key, at: iso, ...(id ? { id } : {}) }];
@@ -430,16 +464,17 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
     if (e && was.deal) (e.markUndo = was.deal.mark), P.undoTap(e, nowMs);
     book.taps = taps.map((x) => (x === t ? { ...omit(x, "prev"), undone: true as const } : x));
     save(book, t.made);
-    return did;
+    return { ...did, ...(was.deal ? { deals: true as const } : {}) };
   }
 
   const ctx: MoneyCtx = { id: key && !h.entries.some((e) => e.id === key) ? key : randomBytes(8).toString("hex"), at: iso };
-  const from = op.op === "wonTerms" || op.op === "dealExtra" ? withDeal(seen.source, op.deal, h) : seen.source;
+  const from = op.op === "wonTerms" || op.op === "dealExtra" ? withDeal(seen, op.deal, h) : seen.source;
   const r = applyMoney(from, op, ctx);
   if (!r.ok) return r;
 
   const next = keptOf(h, { ...seen, source: from }, r.source, op);
-  const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, r.source, today, nowMs) : op.op === "stillReal" && "deal" in op && op.deal ? keepDeal(d, me.id, op.deal, today, nowMs) : undefined;
+  const won = op.op === "wonTerms" ? undefined : winWith(d, me.id, h, seen.source, r.source, next);
+  const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, r.source, today, nowMs) : op.op === "stillReal" && "deal" in op && op.deal ? keepDeal(d, me.id, op.deal, today, nowMs) : won;
   // The deal's own words as they are now: what is typed on it later is told from them.
   const deals = new Map(dealsNow().map((e) => [e.id, e]));
   if (op.op === "wonTerms" || op.op === "dealExtra") {
@@ -455,16 +490,18 @@ function tapIn(d: State, me: Member, op: MoneyOp, key: string | null, merlin: Me
   if (!parts.length && !deal) return { ok: true, say: r.say, ...id };
   const undo = randomBytes(8).toString("hex");
   const before: Before = { parts, ...(deal ? { deal } : {}) };
-  next.taps = [...taps, { key: mark, id: undo, at: iso, say: r.say, ...(r.id ? { made: r.id } : {}), prev: JSON.stringify(before) }];
+  const say = won ? `${r.say} ${SAY.dealWon}` : r.say;
+  next.taps = [...taps, { key: mark, id: undo, at: iso, say, ...(r.id ? { made: r.id } : {}), prev: JSON.stringify(before) }];
   save(next, r.id);
-  return { ok: true, say: r.say, ...id, undo };
+  return { ok: true, say, ...id, undo, ...(deal ? { deals: true as const } : {}) };
 }
-/** "They signed" about a deal still on its way: it is a proposal for this tap. */
-function withDeal(source: MoneySource, id: string, h: Here): MoneySource {
+/** "They signed" about a deal still on its way: it is a proposal for this tap. `own`: the agreement on file it was signed as. */
+function withDeal({ source, signed }: Seen, id: string, h: Here): MoneySource {
   const e = h.entries.find((x) => x.id === id);
   if (!e || source.deals.some((x) => x.id === id) || !(P.isOpen(e.stage) || e.stage === "quiet")) return source;
   const deal = dealFrom(e, h.book.agreed?.[id], h.merlin.face(e.companyId), finder(source.clients), h.today);
-  return deal ? { ...source, deals: [...source.deals, deal] } : source;
+  const own = signed.get(id);
+  return deal ? { ...source, deals: [...source.deals, own ? { ...deal, own } : deal] } : source;
 }
 
 /** The record after a tap. Every client it did not touch stays as it is on file, internal ids and all; a won deal nobody touched here is not in it at all. */
@@ -577,6 +614,31 @@ function tellPipeline(d: State, memberId: string, id: string, now: MoneySource, 
   return undoOf(e, before, nowMs);
 }
 
+/**
+ * A signed agreement came on file that a deal was waiting for: a SOW that was kept, a client typed by hand, "They signed" on one
+ * that had not. That deal is won in the same change, whatever stage it was at, so no page shows it as still open, and one Undo
+ * takes back both. Only an agreement this tap brought or signed does that: never a new price, a name or a last day. No deal, or
+ * one that is won already: nothing in the Pipeline moves.
+ */
+function winWith(d: State, memberId: string, h: Here, was: MoneySource, now: MoneySource, next: MoneyBook): Before["deal"] {
+  const signed = (list: readonly SourceClient[]) => new Map(list.flatMap((c) => c.terms.flatMap((t) => (t.unsigned ? [] : [[t.id, t] as const]))));
+  const [before, after] = [signed(was.clients), signed(now.clients)];
+  if (![...after.keys()].some((id) => !before.has(id))) return undefined;
+  const at = finder(now.clients);
+  const own = signedAs(h.entries, next, (e) => ((f) => (f ? at(f) : undefined))(h.merlin.face(e.companyId)), h.today);
+  const [id, term] = [...own].find(([, t]) => after.has(t) && !before.has(t)) ?? [];
+  const e = id && d.pipeline?.[memberId]?.entries.find((x) => x.id === id);
+  if (!e) return undefined;
+  const t = after.get(term!)!;
+  const prev = P.beforeTap(e);
+  // Pay typed in Money stays in Money: the deal is won at its own price, and learns only the month work starts.
+  P.signDeal(e, monthOf(t.start ?? t.next ?? h.today), h.nowMs);
+  // One deal, one agreement. It keeps its own id: moved back or lost, the deal leaves it on file as the member's own.
+  next.clients = next.clients.map((c) => (c.terms.some((x) => x.id === term) ? { ...c, dealId: c.dealId ?? id, terms: c.terms.map((x) => (x.id === term ? { ...x, deal: id } : x)) } : c));
+  if (next.agreed) next.agreed = omit(next.agreed, id!);
+  return undoOf(e, prev, h.nowMs);
+}
+
 /** "Still real" on Money is the very tap of the Pipeline's own card: one record, on the deal itself. Returns that change's own Undo. */
 function keepDeal(d: State, memberId: string, id: string, today: string, nowMs: number): Before["deal"] {
   const e = d.pipeline?.[memberId]?.entries.find((x) => x.id === id);
@@ -593,8 +655,11 @@ function asked(raw: Record<string, unknown>, merlin: Merlin): MoneyOp {
   const known = (v: unknown): Record<string, unknown> => {
     const { company, ...x } = plain(v);
     const typed = nameIn(x.name);
-    const site = hostOf(typedText(x.site, 300) || typed) ?? undefined;
-    const id = company ? merlin.open(company) : x.suggestion ? null : merlin.find(hostOf(typed) ? undefined : typed, site);
+    const alone = siteIn(typed);
+    // An ending nobody would take for a website ("millbrook.example") is looked up on file as one all the same.
+    const site = (x.site ? hostOf(typedText(x.site, 300)) : null) ?? alone ?? (/\s/.test(typed) ? null : hostOf(typed)) ?? undefined;
+    // A name too long to keep is not looked up either.
+    const id = company ? merlin.open(company) : x.suggestion || typed.length > MONEY_LIMITS.name ? null : merlin.find(alone ? undefined : typed, site);
     const on = id ? merlin.face(id) : null;
     return on ? { ...x, name: on.name, ...(on.site ? { site: on.site } : {}), company: on.company } : x;
   };
@@ -608,7 +673,9 @@ function putAway(d: State, memberId: string, later: Record<string, string>, toda
   b.later = { ...b.later, ...later };
 }
 /** Taps that name a client: the companies on file are looked up by name and website. */
-const NAMING = new Set(["addClient", "addClients", "rename", "keepDraft"]);
+const NAMING = new Set<unknown>(["addClient", "addClients", "rename", "keepDraft"]);
+/** A tap is a few levels deep. One with a thousand would run every reader out of room, so nothing of it is read. */
+const tooDeep = (v: unknown, left = 12): boolean => !!v && typeof v === "object" && (left === 0 || Object.values(v).some((x) => tooDeep(x, left - 1)));
 
 /** Who the note greets: the person who decides on their deal with this client, else whom it is with. Never another fractional, and never a guess. */
 function personAt(h: Here, dealId: string | undefined, companyId: string | undefined): { name: string } | null {
@@ -624,8 +691,8 @@ function personAt(h: Here, dealId: string | undefined, companyId: string | undef
 
 /** POST /api/money. `body` is a MoneyRequest, and may carry `today`, the day on the member's own screen. Null: signed out. */
 export async function moneyTap(token: string | null, body: unknown): Promise<MoneyAnswer | null> {
-  const raw = plain(body);
-  if (NAMING.has(String(raw.op))) await T.warmSiteNames();
+  const raw = tooDeep(body) ? {} : plain(body);
+  if (NAMING.has(raw.op)) await T.warmSiteNames();
   const { seed, s } = await served();
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -647,8 +714,8 @@ export async function moneyTap(token: string | null, body: unknown): Promise<Mon
     return { ok: true, say: SAY.plan, page: moneyPage(outside({ ...source, later: { ...source.later, ...later } })), id: op.client, plan: { ...r.plan, note } };
   }
   if (raw.dry) {
-    const { source } = sourceOf(h);
-    const r = op.op === "undo" ? ({ ok: false, say: NO.op } as const) : applyMoney(op.op === "wonTerms" || op.op === "dealExtra" ? withDeal(source, op.deal, h) : source, op, { id: "dry", at: new Date(nowMs).toISOString() });
+    const seen = sourceOf(h);
+    const r = op.op === "undo" ? ({ ok: false, say: NO.op } as const) : applyMoney(op.op === "wonTerms" || op.op === "dealExtra" ? withDeal(seen, op.deal, h) : seen.source, op, { id: "dry", at: new Date(nowMs).toISOString() });
     return r.ok ? { ok: true, say: r.say, page: moneyPage(outside(r.source)), dry: true, ...(r.id ? { id: r.id } : {}) } : r;
   }
 

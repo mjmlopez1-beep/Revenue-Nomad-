@@ -6,10 +6,9 @@
  * Nothing is filled in for the member: a draft with one question open is not an agreement yet. Pure: no server in it.
  */
 import { isDay, monthOf, monthsApart, plusDays, sameDay } from "../money";
-import { hostOf } from "../companyDirectory";
-import { centsOf, dayIn, daysIn, forMonths, hoursIn } from "../moneyBook";
+import { dayIn, daysIn, hoursIn, nameIn, nameOfSite, priceIn, siteIn } from "../moneyTyped";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
-import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, noticeWords, said } from "../moneyWords";
+import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, MONEY_LIMITS, NO, noticeWords, said } from "../moneyWords";
 import { sameClient } from "./same";
 import { monthsOf, type Span } from "./values";
 import { CHOICE, LINE, MISSING, needOf, payWords } from "./words";
@@ -62,35 +61,38 @@ function canCome(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">):
     return !was || !("pick" in was && w.not?.includes(was.pick));
   });
 }
-/** What was typed for a question, as the part of the agreement it is, read as Money's own forms read it (lib/moneyBook.ts): "2 weeks" is 14 days, "$120,000 a year" is $10,000 a month. Null: not an answer yet. */
-function typed(a: SowAsk, v: string | number, set: Set): Set | null {
-  const s = String(v ?? "").trim();
+/** Small letters, and nothing between them. */
+const letters = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/**
+ * What was typed for a question, as the part of the agreement it is, read as Money's own forms read it (lib/moneyTyped.ts): "2 weeks"
+ * is 14 days, "$120,000 a year" is $10,000 a month, "March 31" is the next one. A sentence: not an answer yet, and what to type instead.
+ */
+function typed(a: SowAsk, v: string | number, set: Set, who: string | null, today: string): Set | string {
   if (a.type === "name") {
+    const s = nameIn(v);
     // "birchwellsoftware.com" where the file writes Birchwell Software, or an address nobody wrote apart: it stays an address.
-    const letters = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
-    const host = /\s/.test(s) ? null : hostOf(s);
-    const as = [...a.choices.map((c) => c.set.name), a.guess].find((n) => n && [letters(s), host ? letters(host.split(".").slice(-2, -1)[0]) : ""].includes(letters(n)));
-    return s && s.length <= 120 ? { name: as ?? host ?? s.replace(/\s+/g, " ") } : null;
+    const host = siteIn(s);
+    const as = [...a.choices.map((c) => c.set.name), a.guess].find((n) => n && [letters(s), host ? letters(nameOfSite(host)) : ""].includes(letters(n)));
+    return !s ? MISSING.name : s.length > MONEY_LIMITS.name ? NO.nameLong : { name: as ?? host ?? s };
   }
   if (a.type === "date") {
-    const day = dayIn(s, a.k === "until");
-    return !day ? null : a.k === "until" ? { until: day, months: undefined, weeks: undefined } : { start: day };
+    const day = dayIn(v, a.k === "until", today);
+    return !day ? MISSING.date : a.k === "until" ? { until: day, months: undefined, weeks: undefined } : { start: day };
   }
   if (a.type === "money") {
     const kind = set.kind ?? "retainer";
-    const r = centsOf(v);
-    const cents = typeof r === "string" ? null : kind === "retainer" ? forMonths(r, set.every ?? 1) : !r.per || (kind === "hourly" && r.per === "hour") ? r.cents : null;
-    return cents ? { cents, kind } : null;
+    const r = priceIn(v, { kind, every: set.every, name: who });
+    return typeof r === "string" ? r : { cents: r.cents, kind };
   }
   if (a.type === "days") {
     const n = daysIn(v);
-    return n === null || n > 365 ? null : a.k === "early" ? { early: n } : { notice: n };
+    return n === null ? MISSING.days : n > MONEY_LIMITS.notice ? NO.noticeLong : a.k === "early" ? { early: n } : { notice: n };
   }
   if (a.type === "hours") {
     const n = hoursIn(v);
-    return n === null || n > 744 ? null : a.k === "minHours" ? { minHours: n } : { hours: n };
+    return n === null ? MISSING.hours : n > MONEY_LIMITS.hours ? NO.tooManyHours : a.k === "minHours" ? { minHours: n } : { hours: n };
   }
-  return null;
+  return MISSING.answer;
 }
 
 /** The parts of an agreement each question is about: one of them changed by hand is an answer too. */
@@ -127,21 +129,21 @@ function soFar(draft: SowDraft, answers: SowAnswers = {}, change: { set?: Partia
   let next: SowAsk | null = null;
   let say: string | null = null;
   const met: string[] = [];
+  // "October 1", typed with no year, is the one near the day the file was read.
+  const today = draft.at.slice(0, 10);
   for (const a of draft.asks) {
     if (!asked(a, answers, draft)) continue;
     if (a.k === "name" ? change.name : PARTS[a.k]?.some((k) => change.set && k in change.set)) continue;
     const was = answers[a.k];
-    let got: Set | null = null;
-    if (was && "pick" in was) got = a.choices[was.pick]?.set ?? null;
-    else if (was) got = typed(a, was.value, set);
-    if (got) {
+    const got = !was ? null : "pick" in was ? (a.choices[was.pick]?.set ?? null) : typed(a, was.value, set, change.name?.trim() || (set.name ?? draft.name), today);
+    if (got && typeof got !== "string") {
       set = { ...set, ...got };
       met.push(a.k);
       continue;
     }
     if (!next) {
       next = a;
-      say = was && a.type ? MISSING[a.type] : null;
+      say = got || null;
     }
   }
   set = { ...set, ...change.set };

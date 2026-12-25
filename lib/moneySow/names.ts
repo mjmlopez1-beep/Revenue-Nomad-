@@ -3,6 +3,7 @@
  * "Client")', "Prepared for Norwood Dental", "Agreed for Norwood Dental"). The member and their own firm are never the client.
  * A name only used a lot is offered, never stated, and "[Client name]" is nobody. Pure.
  */
+import { nameOfSite } from "../moneyTyped";
 import { nearName, saidName } from "./same";
 import { blockAt, isOpen, partAt, sentenceAt, type FileText } from "./text";
 
@@ -139,10 +140,10 @@ export function guessed(f: FileText, fileName: string | undefined, own: Own): { 
   }
   const hosts = new Set([...f.text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)].map((m) => m[1].toLowerCase()));
   const theirs = [...hosts].filter((h) => {
-    const label = h.split(".").slice(-2, -1)[0];
+    const label = siteWord(h);
     return !MAILBOX.test(label) && !TOOLS.has(label) && ![...ours].some((o) => o.length > 3 && label.includes(o));
   });
-  return theirs.length === 1 ? (apart(f, theirs[0].split(".").slice(-2, -1)[0]) ?? { name: theirs[0] }) : null;
+  return theirs.length === 1 ? (apart(f, siteWord(theirs[0])) ?? { name: theirs[0] }) : null;
 }
 /** "birchwellsoftware", where the file writes Birchwell Software. */
 function apart(f: FileText, glued: string): { name: string; at: number } | null {
@@ -199,6 +200,8 @@ function definedIn(f: FileText): Party[] {
 const BEFORE_NOW = /\b(?:was|were|had|did|ran|led|wrote|built|made|helped|joined|used to|last year|previously|(?:in|since) (?:19|20)\d\d)\b/i;
 /** "Last year I wrote the growth plan for Pinecrest Labs": the sentence tells of somebody else's work, up to here. */
 const toldOf = (f: FileText, at: number): boolean => { const lead = f.text.slice(sentenceAt(f, at).at, at); return BEFORE_NOW.test(lead) && /\b(?:I|we)\b/i.test(lead); };
+/** The name in an address, all in one: "norwood-dental.co.uk" is "norwooddental". */
+const siteWord = (host: string): string => nameOfSite(host).replace(/\s+/g, "").toLowerCase();
 /** What a title is of when it says who for: "Interim COO for Dunmere Freight", "Year two for Kestrel Bio". */
 const TITLED = /\b(?:sow|statement|work|proposal|plan|agreement|retainer|sprint|cover|project|program(?:me)?|audit|engagement|support|services?|leadership|leader|advis\w+|interim|fractional|seat|role|year|months?|weeks?|days?|help|finance|marketing|sales|revenue|revops|operations|people|product|pricing|cfo|cmo|coo|cro|cto|chro|cpo|ciso)\b/i;
 /** A paragraph about another company than the client: "Pinecrest Labs. A six month retainer". Never in a table, whose rows hold only a few words. */
@@ -461,7 +464,7 @@ export function siteIn(text: string, name: string): string | undefined {
   const w = saidName(name).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   for (const m of text.matchAll(/(?:@|\bwww\.|\bhttps?:\/\/(?:www\.)?)((?:[a-z0-9-]+\.)+[a-z]{2,})\b/gi)) {
     const host = m[1].toLowerCase();
-    const label = host.split(".").slice(-2, -1)[0].replace(/-/g, "");
+    const label = siteWord(host);
     if (label.length >= 4 && w.some((_, i) => w.slice(0, i + 1).join("") === label)) return host;
   }
   return undefined;
