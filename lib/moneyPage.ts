@@ -11,7 +11,7 @@
  *
  * Pure: no I/O and relative imports only.
  */
-import { clientMonths, dealMonths, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
+import { clientMonths, cyclesOf, dealMonths, goalFor, growthThisYear, headOf, monthOf, monthsApart, moneyView, plusDays, plusMonths, quartersOf, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
 import { clientPay, committedDay, endOf, lastDaysOf, lockEnd, lookAt, nextStart, optOutOf, priceOn, replacedFrom, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceDeal, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
@@ -49,6 +49,7 @@ import {
   moreWords,
   needPayWords,
   noticeWords,
+  rate,
   shortNames,
   uncountedWords,
   type GapFacts,
@@ -155,7 +156,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
                   ? CLIENT.project(p.until, today)
                   : CLIENT.monthly;
 
-  const words = t?.kind === "hourly" && l.pays.length === 1 ? CLIENT.hourly(t.cents, Math.max(t.hours ?? 0, t.minHours ?? 0)) : pay.pays;
+  const words = t?.kind === "hourly" && l.pays.length === 1 ? CLIENT.hourly(priceOn(t, starts ?? today), Math.max(t.hours ?? 0, t.minHours ?? 0)) : pay.pays;
   const sub = !c.terms.length
     ? CLIENT.noPay
     : l.over
@@ -189,7 +190,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       const after = dayLong(plusDays(lock, 1), today);
       if (t.then === "ends") add(F.ends, dayLong(lock, today));
       else if (t.then === "renews") add(F.renews(renewMonths(t)), after);
-      else add(F.thenMonthly, after);
+      else add(F.thenMonthly, dayLong(byMonth(t), today));
       if (t.early !== undefined) add(F.early, earlyWords(t, today));
     }
     if (over && over > monthOf(today)) {
@@ -197,7 +198,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       if (n) add(F.newPrice(over, today), termPay(n, today).pays);
     } else {
       const step = [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from)).find((x) => x.from > today && x.cents !== priceOn(t, today));
-      if (step) add(F.newPrice(monthOf(step.from), today), dollars(step.cents));
+      if (step) add(F.newPrice(monthOf(step.from), today), termPay(t, step.from).pays);
     }
     if (t.kind === "hourly") {
       add(F.hours, F.aMonth(t.hours ?? 0));
@@ -251,6 +252,8 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
     terms: c.terms.map((x) => termView(x, !l.live.includes(x), today)),
   };
 }
+/** The first day they pay for by the month after a locked time: the same day of the month as ever, once what is paid for by then is over. */
+const byMonth = (t: BookTerm): string => cyclesOf(t, monthOf(t.until!), plusMonths(monthOf(t.until!), 13)).find((c) => c.at !== "early")?.start ?? plusDays(t.until!, 1);
 const renewMonths = (t: BookTerm) => {
   if (t.renewMonths) return t.renewMonths;
   return t.start && t.until ? Math.max(1, monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1)))) : 12;
@@ -280,7 +283,7 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
     }
     if (t.then !== "ends") add("notice", noticeWords(t));
     if (!t.until && t.next && !unsure("next") && !t.left) add("next", dayLong(t.next, today));
-    for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) add("steps", `${dollars(s.cents)} from ${s.from.endsWith("-01") ? monthWord(monthOf(s.from), today) : dayLong(s.from, today)}`);
+    for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) add("steps", `${t.kind === "hourly" ? rate(s.cents) : dollars(s.cents)} from ${s.from.endsWith("-01") ? monthWord(monthOf(s.from), today) : dayLong(s.from, today)}`);
   }
   if (t.share) add("share", t.share);
   if (t.kind === "project") add("want", WANT_WORDS[t.want ?? "retainer"]);

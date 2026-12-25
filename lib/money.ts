@@ -85,7 +85,7 @@ export interface MoneyTerm {
   earlyFrom?: string;
   /** Month to month: the day a cycle starts (any one of them: the rest follow). */
   next?: string;
-  /** Pay that changes on the way ("$6,000 for three months, then $8,500"): from each day on, what a cycle pays. */
+  /** Pay that changes on the way ("$6,000 for three months, then $8,500"): from each day on, what a cycle pays (hourly: an hour). */
   steps?: { from: string; cents: number }[];
   /** Agreed, but not signed: all of it is forecast. */
   unsigned?: boolean;
@@ -133,25 +133,37 @@ export interface MoneyInput {
 
 /* ---------- one agreement ---------- */
 
-/** One billing cycle. `cents` is each month's part of it, `sure` the part that can be committed, `optOut` the last day the client can drop it (null: they can't). */
+/**
+ * One billing cycle, or a part of one: pay by the quarter or the year counts as an equal share in each month it covers, and a
+ * share after the end of a term, or at a new price, is a part of its own. `cents` is each month's share, `sure` what can be
+ * committed of it, `optOut` the last day the client can drop it (null: they can't), and `at` what they would drop: the time
+ * after the locked one ("end"), a month of a client who goes on by the month, or a stretch of the locked time itself ("early").
+ */
 export interface Cycle {
+  /** The first day of its first share. */
   start: string;
   months: string[];
   cents: number;
   sure: number;
   optOut: string | null;
+  at: "early" | "end" | "month";
+  /** The day every share is counted from, and the number of its first one: each starts that many months on. */
+  anchor: string;
+  n: number;
 }
+/** The last day a cycle's share for `month` pays for. */
+const paidTo = (c: Cycle, month: string): string => plusDays(sameDay(c.anchor, c.n + monthsApart(c.months[0], month) + 1), -1);
 
 const whole = (n: number | undefined, or: number) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : or);
 const everyOf = (t: MoneyTerm) => (t.kind === "retainer" ? Math.max(1, whole(t.every, 1)) : 1);
 /** What a cycle that starts on `day` pays each of its months. */
 export function payAt(t: MoneyTerm, day: string): { cents: number; sure: number } {
-  if (t.kind === "hourly") {
-    const full = Math.round(t.cents * Math.max(0, t.hours ?? 0));
-    return { cents: Math.max(full, Math.round(t.cents * Math.max(0, t.minHours ?? 0))), sure: Math.round(t.cents * Math.max(0, t.minHours ?? 0)) };
-  }
   let cents = t.cents;
-  for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) if (s.from <= day) cents = s.cents;
+  if (t.steps?.length) for (const s of [...t.steps].sort((a, b) => a.from.localeCompare(b.from))) if (s.from <= day) cents = s.cents;
+  if (t.kind === "hourly") {
+    const [full, sure] = [t.hours, t.minHours].map((h) => Math.round(cents * Math.max(0, h ?? 0)));
+    return { cents: Math.max(full, sure), sure };
+  }
   const part = Math.round(cents / everyOf(t));
   return { cents: part, sure: part };
 }
@@ -163,73 +175,83 @@ export const renewsFor = (t: MoneyTerm): number => Math.max(everyOf(t), whole(t.
 const CYCLES_MAX = 400;
 
 /**
- * The billing cycles of an agreement that touch the months `from` to `to`, in order. A cycle that would start on the very day
- * the contract ends is not one: "January 15 to July 15" is six months, not seven.
+ * The billing cycles of an agreement that touch the months `from` to `to`, in order. The day they start on never changes: after
+ * a locked time that ended inside a month, the next one starts on the same day of the month as before, so no month holds two.
+ * A cycle that would start on the very day the contract ends is not one: "January 15 to July 15" is six months, not seven.
  */
 export function cyclesOf(t: MoneyTerm, from: string, to: string): Cycle[] {
   if (t.kind === "project" || !(t.cents > 0)) return [];
+  const { until, start: begun } = t;
+  const after = until ? plusDays(until, 1) : null;
+  const anchor = until ? (begun ?? after!) : (t.next ?? begun);
+  if (!anchor) return [];
   const step = everyOf(t);
   const notice = whole(t.notice, 0);
+  const then = t.then ?? "monthly";
   const out: Cycle[] = [];
-  const add = (start: string, optOut: string | null) => {
-    const first = monthOf(start);
-    const months = step === 1 ? [first] : Array.from({ length: step }, (_, k) => plusMonths(first, k));
-    if (months[step - 1] < from || months[0] > to) return;
-    out.push({ start, months, ...payAt(t, start), optOut });
-  };
-  /** Cycles counted on from `anchor`, the first being number `k`. */
-  const run = (anchor: string, k: number, more: (start: string) => boolean, optOut: (start: string, k: number) => string | null) => {
-    for (let i = 0; i < CYCLES_MAX; i++, k++) {
-      const start = sameDay(anchor, k * step);
-      if (monthOf(start) > to || !more(start)) return;
-      add(start, optOut(start, k));
-    }
-  };
   /** The first cycle number, counted from `anchor`, that can touch `from`. */
-  const firstK = (anchor: string) => Math.floor(monthsApart(monthOf(anchor), from) / step) - 1;
-
-  if (!t.until) {
-    const anchor = t.next ?? t.start;
-    if (!anchor) return [];
-    const k0 = firstK(anchor);
-    const begun = t.start;
-    let k = begun ? Math.max(k0, Math.ceil(monthsApart(monthOf(anchor), monthOf(begun)) / step)) : k0;
-    if (begun && sameDay(anchor, k * step) < begun) k++;
-    run(anchor, k, () => true, (start) => plusDays(start, -notice));
-    return out;
+  let k = Math.floor(monthsApart(monthOf(anchor), from) / step) - 1;
+  /** Cycles below this number start inside the locked time. */
+  let held = 0;
+  if (begun) {
+    k = Math.max(k, until ? 0 : Math.ceil(monthsApart(monthOf(anchor), monthOf(begun)) / step));
+    if (!until && sameDay(anchor, k * step) < begun) k++;
+    if (until) for (held = Math.max(1, Math.floor(monthsApart(monthOf(begun), monthOf(until)) / step)); sameDay(begun, held * step) < until; ) held++;
   }
-
-  // Locked in. The days cycles start on: from the first day of work, or counted back from the day after the locked time.
-  const after = plusDays(t.until, 1);
   /** The last day to leave early before the cycle that starts on `start`. Null: the contract gives no such day. */
-  const lockedOut = (start: string) => {
+  const early = (start: string): string | null => {
     if (t.early === undefined) return null;
     const by = plusDays(start, -whole(t.early, 0));
     return t.earlyFrom && by < t.earlyFrom ? null : by;
   };
-  if (t.start) {
-    const begin = t.start;
-    run(begin, Math.max(0, firstK(begin)), (start) => start < t.until! || start === begin, lockedOut);
-  } else {
-    const k = firstK(after);
-    if (k < 0) run(after, k, (start) => start < t.until!, lockedOut);
-  }
-  const then = t.then ?? "monthly";
-  if (then === "ends") return out;
-  // The day the contract names, less the notice. The months after count from the day each one starts.
-  const firstOut = plusDays(t.until, -notice);
-  if (then === "monthly") {
-    run(after, Math.max(0, firstK(after)), () => true, (start, k) => (k === 0 ? firstOut : plusDays(start, -notice)));
-    return out;
-  }
-  const long = renewsFor(t);
-  for (let r = 0; r < CYCLES_MAX; r++) {
-    const begins = sameDay(after, r * long);
-    if (monthOf(begins) > to) break;
-    const ends = plusDays(sameDay(after, (r + 1) * long), -1);
-    if (monthOf(ends) < from) continue;
-    const outBy = r === 0 ? firstOut : plusDays(plusDays(begins, -1), -notice);
-    run(after, (r * long) / step, (start) => start < ends || start === begins, (start) => later(outBy, lockedOut(start) ?? outBy));
+  const long = until && then === "renews" ? renewsFor(t) : 0;
+  /** The renewed term a day falls in, the first being number 0. */
+  const round = (day: string): number => {
+    let r = Math.max(0, Math.floor(monthsApart(monthOf(after!), monthOf(day)) / long) - 1);
+    while (sameDay(after!, (r + 1) * long) <= day) r++;
+    return r;
+  };
+  /** Is the share that starts on `day`, number `j` of cycle `at`, inside the locked time? */
+  const isHeld = (at: number, j: number, day: string) => at < held && (j === 0 || day < until!);
+  /** The time after the locked one has begun inside the last cycle of it. */
+  const goesOver = held > 0 && step > 1 && !isHeld(held - 1, step - 1, sameDay(anchor, held * step - 1));
+  for (let i = 0; i < CYCLES_MAX; i++, k++) {
+    const start = sameDay(anchor, k * step);
+    if (monthOf(start) > to) break;
+    if (until && k >= held && then === "ends") break;
+    if ((step === 1 ? monthOf(start) : plusMonths(monthOf(start), step - 1)) < from) continue;
+    let was = "";
+    for (let j = 0; j < step; j++) {
+      const day = j ? sameDay(anchor, k * step + j) : start;
+      let key = "";
+      let r = 0;
+      if (until) {
+        if (isHeld(k, j, day)) key = "held";
+        else if (then === "ends") break;
+        else key = then === "renews" ? `r${(r = round(day))}` : k < held ? "over" : "month";
+      }
+      const pay = payAt(t, day);
+      if (j && key === was) {
+        const on = out[out.length - 1];
+        if (on.cents === pay.cents && on.sure === pay.sure) on.months.push(monthOf(day));
+        else out.push({ ...on, ...pay, months: [monthOf(day)], n: k * step + j });
+        continue;
+      }
+      was = key;
+      const cycle: Cycle = { start: day, months: [monthOf(day)], ...pay, optOut: null, at: "month", anchor, n: k * step + j };
+      if (!until) cycle.optOut = plusDays(start, -notice);
+      else if (key === "held") (cycle.optOut = early(start)), (cycle.at = "early");
+      else if (key === "month" && (k > held || goesOver)) cycle.optOut = plusDays(start, -notice);
+      else if (key[0] !== "r") (cycle.optOut = plusDays(until, -notice)), (cycle.at = "end");
+      else {
+        // The day the contract names, less the notice: of the locked time, or of the renewed one before this.
+        const by = plusDays(r === 0 ? until : plusDays(sameDay(after!, r * long), -1), -notice);
+        const way = early(day);
+        if (way && way > by) (cycle.optOut = way), (cycle.at = "early");
+        else (cycle.optOut = by), (cycle.at = "end");
+      }
+      out.push(cycle);
+    }
   }
   return out;
 }
@@ -274,9 +296,9 @@ export function clientMonths(client: MoneyClient, today: string, months: readonl
       if (stop && c.start >= stop) continue;
       // Who has given notice pays up to their last day.
       const sure = !t.unsigned && (!!stop || settled(c, today)) ? c.sure : 0;
-      for (const m of c.months) {
+      for (const [i, m] of c.months.entries()) {
         const cell = cells.get(m);
-        if (!cell || (cut && m >= cut) || t.off?.includes(m)) continue;
+        if (!cell || (cut && m >= cut) || (stop && sameDay(c.anchor, c.n + i) >= stop) || t.off?.includes(m)) continue;
         if (t.unsigned) cell.unsigned += c.cents;
         else {
           cell.committed += sure;
@@ -296,7 +318,7 @@ export function nextOptOut(client: MoneyClient, today: string): { by: string; fr
     .filter((t) => !t.unsigned && !t.left)
     .flatMap((t) => {
       const cut = endsBy(client, t);
-      return cyclesOf(t, from, plusMonths(from, 24)).filter((c) => !settled(c, today) && !(cut && monthOf(c.start) >= cut));
+      return cyclesOf(t, from, plusMonths(from, 24)).filter((c) => !settled(c, today) && !(cut && c.months[0] >= cut));
     })
     .sort((a, b) => a.optOut!.localeCompare(b.optOut!) || a.start.localeCompare(b.start));
   return open.length ? { by: open[0].optOut!, from: open[0].start } : null;
@@ -315,10 +337,10 @@ export function committedTo(client: MoneyClient, today: string): string | null {
       if (end && end >= today) last = last === null ? end : later(last, end);
       continue;
     }
-    for (const c of cyclesOf(t, plusMonths(from, -everyOf(t)), plusMonths(from, 60))) {
-      if (!(c.sure > 0) || (cut && monthOf(c.start) >= cut) || (stop && c.start >= stop)) continue;
+    for (const c of cyclesOf(t, plusMonths(from, -1), plusMonths(from, 60))) {
+      if (!(c.sure > 0) || (cut && c.months[0] >= cut) || (stop && c.start >= stop)) continue;
       if (!stop && !settled(c, today)) continue;
-      let end = plusDays(sameDay(c.start, everyOf(t)), -1);
+      let end = paidTo(c, cut && c.months[c.months.length - 1] >= cut ? plusMonths(cut, -1) : c.months[c.months.length - 1]);
       if (t.until && (t.then ?? "monthly") === "ends" && end > t.until) end = t.until;
       if (stop && end > stop) end = stop;
       if (end >= today) last = last === null ? end : later(last, end);
@@ -502,7 +524,7 @@ export function headOf(input: MoneyInput, view: MoneyView, today: string): Money
   if (!worst) return { k: "steady", cents: months[0].committed, to: months[months.length - 1].month };
   if (months.slice(worst).every((m) => !m.committed)) {
     const last = months[worst - 1].month;
-    const rolling = input.clients.length > 0 && months[worst].renewals > 0 && input.clients.every((c) => c.terms.every((t) => t.kind === "project" || !t.until || t.until < today));
+    const rolling = input.clients.length > 0 && months[worst].renewals > 0 && input.clients.every((c) => c.terms.every((t) => t.kind === "project" || !t.until || (t.until < today && t.then !== "renews")));
     return { k: "none-after", month: last, rolling };
   }
   return { k: "drops", month: months[worst].month, to: months[worst].committed, by: months[worst - 1].committed - months[worst].committed };
@@ -518,10 +540,9 @@ export function monthlyAt(client: MoneyClient, day: string): number {
     if (t.unsigned || t.kind === "project" || (t.start && t.start > day) || (stop && day >= stop)) return n;
     const cut = endsBy(client, t);
     if (cut && m >= cut) return n;
-    const on = cyclesOf(t, plusMonths(m, -everyOf(t)), m).filter((c) => c.start <= day);
-    const last = on[on.length - 1];
-    // Between a contract's last cycle and the end of what it paid for, that cycle still runs.
-    return last && day < sameDay(last.start, everyOf(t)) ? n + last.cents : n;
+    // The share that runs on this day: it began in this month or in the one before.
+    for (const c of cyclesOf(t, plusMonths(m, -1), m)) for (const [i, month] of c.months.entries()) if (sameDay(c.anchor, c.n + i) <= day && day <= paidTo(c, month)) return n + c.cents;
+    return n;
   }, 0);
 }
 /** What this year's changes of terms with the same clients added to a month (or took from it). A client who began this year starts from their first month. */
