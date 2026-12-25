@@ -346,16 +346,19 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
     const code = /^<script>([^<]*)<\/script>$/.exec(line)?.[1];
     if (code === undefined) return ["asks at once, and the page's load waits"];
     vm.runInNewContext(code, { window: { addEventListener: (what: string, f: () => void) => void (what === "load" && waits.push(f)) }, document: doc, setTimeout: (f: () => void) => void later.push(f) });
+    const timers = () => { while (later.length) later.shift()!(); };
+    timers(); // a timer set while the page loads runs before it has loaded
     const steps = [added.length];
-    for (const f of waits) f();
+    if (readyState !== "complete") for (const f of waits) f(); // a page that has loaded never says so again
     steps.push(added.length); // the load event itself is over before anything is asked
-    for (const f of later) f();
+    timers();
+    steps.push(added.length);
     return [steps.join(), ...added];
   };
   const asks = "https://merlin.example.com/api/visitors/script data-site=v_KEY";
   check(
     "the line asks Merlin for its script only once the page has loaded, once, with whose site it is; a page that is already there is asked at once",
-    [["loading", "0,0"], ["interactive", "0,0"], ["complete", "0,0"]].every(([state, steps]) => inPage(siteLine("https://merlin.example.com", "v_KEY"), state).join("|") === `${steps}|${asks}`) && inPage(siteLine("https://merlin.example.com", "v_KEY", true), "loading")[1] === `${asks} data-profiles=/operators/`,
+    [["loading", "0,0,1"], ["interactive", "0,0,1"], ["complete", "1,1,1"]].every(([state, steps]) => inPage(siteLine("https://merlin.example.com", "v_KEY"), state).join("|") === `${steps}|${asks}`) && inPage(siteLine("https://merlin.example.com", "v_KEY", true), "loading")[1] === `${asks} data-profiles=/operators/`,
     [inPage(siteLine("https://merlin.example.com", "v_KEY"), "loading"), inPage(siteLine("https://merlin.example.com", "v_KEY", true), "complete")],
   );
   check("the second choice, for a website that blocks scripts written in its pages, is a plain tag", plainLine("https://merlin.example.com", "v_KEY", true) === '<script async src="https://merlin.example.com/api/visitors/script" data-site="v_KEY" data-profiles="/operators/"></script>');
@@ -424,7 +427,7 @@ const React = await import("react");
   );
   check(
     "the hidden ones stand behind one line, each with Show again, and none, no line; Undo stays when it doesn't go through",
-    text(draw(el(L.Hidden, { rows: hid, set: noop }))).join() === "2 hidden" && draw(el(L.Hidden, { rows: [], set: noop })) === "" && text(hides).join() === "Copperleaf Logistics,Show again,A locked company,Show again" && /aria-label="Show Copperleaf Logistics again"/.test(hides) && /toast\(y\.error!, true, \{ action \}\)/.test(src("app/post/ui3/Looking.tsx")) && (src("app/post/ui3/Looking.tsx").match(/<Hidden rows=\{view\.hidden\}/g) ?? []).length === 2,
+    text(draw(el(L.Hidden, { rows: hid, set: noop }))).join() === "2 hidden" && draw(el(L.Hidden, { rows: [], set: noop })) === "" && text(hides).join() === "Copperleaf Logistics,Show again,A locked company,Show again" && /aria-label="Show Copperleaf Logistics again"/.test(hides) && /toast\(y\.error!, true, \{ action \}\)/.test(src("app/post/ui3/Looking.tsx")) && /onClick=\{\(\) => setOpen\(!open\)\}/.test(src("app/post/ui3/Looking.tsx")) && /\{open \? <HiddenList rows=\{rows\} set=\{set\} \/> : null\}/.test(src("app/post/ui3/Looking.tsx")) && (src("app/post/ui3/Looking.tsx").match(/<Hidden rows=\{view\.hidden\}/g) ?? []).length === 2,
     text(hides),
   );
   const other = { id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false } as never;
@@ -457,6 +460,7 @@ const React = await import("react");
   check(
     "a website that waits for its line has the line to copy or email, the plain one behind How this works, and a way to put a mistyped one right until it was heard from",
     text(web().replace(/<\/a>/g, "|</a>")).slice(5).join("|") === "Copy the line|Email my web person|How this works|The line loads after your page, so your website never waits for Merlin. If your website blocks scripts written in its pages, use the plain line instead.|Copy the plain line|Change the website|Hear when a company looks.|Choose alerts" &&
+      /onClick=\{\(\) => copy\(waits\.line!\)\}>\s*Copy the line/.test(src("app/post/ui3/Looking.tsx")) && /onClick=\{\(\) => copy\(waits\.plain!\)\}>\s*Copy the plain line/.test(src("app/post/ui3/Looking.tsx")) &&
       !text(web({ connected: true })).includes("Change the website") && decodeURIComponent(/mailto:[^"]+/.exec(web().replace(/&amp;/g, "&"))![0]).includes(`${waiting.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waiting.plain}`),
     text(web()),
   );
@@ -468,6 +472,12 @@ const React = await import("react");
   const s0 = score();
   check("the scorecard counts different companies, wrong ones, and the visits nobody could be asked about", s0.includes("2 companies looked at members in 30 days.") && [["Visits with a name", "9"], ["Couldn't be asked about", "A limit was reached, or a source was away", "3"], ["Profiles not on Merlin", "Not counted as visits", "40"], ["\u201cWrong company?\u201d taps", "2"]].every((x) => s0.join("|").includes(x.join("|"))), s0);
   check("test 1: 30 people at work, 9 in 10 names right; test 2: 90 days, the share named and who acted", s0.join("|").includes("Test 1: 30 people at work|Pass: 9 in 10 names right|None checked") && s0.join("|").includes("Test 2: 90 days|1 member acted on a name|Under 1% named") && !s0.some((x) => /20 companies|20 real/.test(x)), s0);
+  const d3 = src("app/post/admin3/Data3.tsx");
+  check(
+    "it has both lines to copy, each on its own button, and says where the credits stop, all in",
+    s0.includes("Copy the site's line") && s0.includes("Copy the plain line") && s0.join("|").includes("Firecrawl credits|Stops at 100 a day, 1,000 a month|14") && /copyText\(d\.line!\)\}>\s*Copy the site&apos;s line/.test(d3) && /copyText\(d\.plain!\)\}>\s*Copy the plain line/.test(d3),
+    s0,
+  );
   const verdict = (right: number, wrong: number) => score({ marks: { right, wrong } }).find((x) => / right/.test(x) && / of /.test(x) && !/Pass/.test(x));
   check("9 in 10 of 30 passes, less fails, and fewer than 30 is not said to do either", verdict(27, 3) === "27 of 30 right, passed" && verdict(26, 4) === "26 of 30 right, failed" && verdict(20, 1) === "20 of 21 right", [verdict(27, 3), verdict(26, 4), verdict(20, 1)]);
   const named = [{ website: "fernhill.example", name: "Fernhill Data", id: "co_1", how: "network", first: back(3), last: T0, taps: 1, owner: null }, { website: "northwindlabs.example", name: null, id: null, how: "sources", first: T0, last: T0, taps: 0, owner: "right" }];
@@ -1106,7 +1116,9 @@ try {
   check("one that is locked for them now is listed without its name or website, and still comes back", names(named2.hidden) === "Fernhill Data,northwindlabs.example" && hidden2.join(" ") === "false,Fernhill Data,fernhill.example true,," && back2.status === 200 && back2.j.hidden.length === 1 && names((await mine("m_ana")).j.mine).includes("northwindlabs.example"), [names(named2.hidden), hidden2]);
   await mine("m_ana", { op: "wrong", website: "fernhill.example" });
   check("one member is one vote, however often they tap", !(await S.settledWrong()).has("fernhill.example") && Number((await rows("SELECT count(*) AS n FROM visitor_wrong"))[0].n) === 1);
-  await mine("m_ben", { op: "wrong", website: "fernhill.example" });
+  const benHid = (await mine("m_ben", { op: "wrong", website: "fernhill.example" })).j;
+  const refs = [refOf((await mine("m_ana")).j, "fernhill.example"), refOf(benHid, "fernhill.example")];
+  check("two members who hid the same company hold a different key to it, so nobody can compare", !!refs[0] && !!refs[1] && refs[0] !== refs[1], refs);
   const n1 = askedOf(A(1));
   const unknown0 = await count("ruled:unknown");
   await visit(A(1), "gus-gains");
