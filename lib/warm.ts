@@ -18,8 +18,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { heavyLoad } from "./readShare";
 import { accessesOf, keepParts, loadSeed, loadState, seatKeepCounts, tableInternals, warmTables, warmedRecords } from "./table";
 import { pathsOn } from "./paths/place";
-import { directoryOfSteps, worldSteps } from "./paths/world";
-import { runSliced } from "./radar/steps";
+import { worldReady } from "./paths/world";
 import { viewsServe } from "./views/web";
 import { timed } from "./slow";
 import { viewLoad } from "./viewQueue";
@@ -90,9 +89,7 @@ async function run(): Promise<void> {
     said.push(`passes ${at()} (${file.restored ?? "worked out"})`);
     // What a member's contacts are matched against, the same for everyone: Home asks which of its picks they have a way into.
     if (pathsOn()) {
-      const w = [await loadSeed(), await loadState()] as const;
-      await runSliced(worldSteps(...w), "world");
-      await runSliced(directoryOfSteps(...w), "directory");
+      await worldReady(await loadSeed(), await loadState());
       said.push(`contacts ${at()}`);
     }
     // Those here last come first: they are the ones most likely waiting.
