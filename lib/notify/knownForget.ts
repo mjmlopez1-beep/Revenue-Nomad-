@@ -21,9 +21,18 @@ function namesNow(s: State, memberId: string): Set<string> {
   return names;
 }
 
+/** Every word of a row, whichever part of it holds them. */
+function wordsOf(x: unknown): string {
+  const out: string[] = [];
+  JSON.stringify(x, (_, v) => (typeof v === "string" && out.push(v), v));
+  return out.join("\n");
+}
+/** A name as a whole: "Ann Lee" is not in "Ann Leeson", "Joann Lee" or "Ann Lee-Smith". */
+const whole = (name: string) => new RegExp(`(?<![\\p{L}\\p{N}\\p{M}]|\\p{L}-)${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}\\p{M}]|-\\p{L})`, "u");
+
 /** Takes them out and answers how many went. */
 export function forgetKnown(s: State, memberId: string): number {
-  type Row = { kind?: string; line?: string };
+  type Row = { kind?: string; line?: string; alert?: string };
   const watch = s.alertWatch?.members[memberId];
   const flows = s.workflows?.[memberId];
   const lists: [on: object | undefined, key: string][] = [
@@ -31,15 +40,18 @@ export function forgetKnown(s: State, memberId: string): number {
     [flows, "runs"], [flows, "graphRuns"], [flows, "reminders"], [flows, "drafts"],
   ];
   const rows = (on: object | undefined, key: string): Row[] => peek((on as Record<string, Row[] | undefined> | undefined)?.[key]) ?? [];
-  const all = lists.flatMap(([on, key]) => rows(on, key));
+  // A member asking to connect, or two who should know each other (lib/connectAsk.ts, lib/grow.ts), is about members, not from a source.
+  const members = (x: Row) => x.alert === "grow";
+  const all = lists.flatMap(([on, key]) => rows(on, key)).filter((x) => !members(x));
   const told = new Set(all.map((x) => knownName(x.line ?? "")));
   for (const r of peek(flows?.graphRuns) ?? []) if (r.event.trigger === "known" && r.item.Person) told.add(String(r.item.Person));
   if (![...told].some(Boolean) && !all.some((x) => x.kind === "known")) return 0;
   const left = namesNow(s, memberId);
-  const gone = [...told].filter((n): n is string => !!n && !left.has(n)).map((n) => JSON.stringify(n).slice(1, -1));
+  const gone = [...told].filter((n): n is string => !!n && !left.has(n)).map(whole);
   // A line of any other kind (a reply, a meeting) is about them on Merlin, not from a source. With no source left at all, a line
   // that names nobody ("Someone you know started at a locked company") goes too.
-  const goes = (x: Row) => (x.kind === "known" && !left.size) || ((!x.kind || /^(known|workflow|note)$/.test(x.kind)) && gone.some((n) => JSON.stringify(x).includes(n)));
+  const names = (x: Row) => ((w) => gone.some((n) => n.test(w)))(gone.length ? wordsOf(x) : "");
+  const goes = (x: Row) => !members(x) && ((x.kind === "known" && !left.size) || ((!x.kind || /^(known|workflow|note)$/.test(x.kind)) && names(x)));
   let n = 0;
   for (const [on, key] of lists) {
     const was = rows(on, key);

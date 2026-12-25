@@ -15361,7 +15361,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
 /**
  * The rest of an account's purge, looked for again at every account purged before (lib/oldCopies.ts): their set-up draft, saved
  * proposal blocks and templates, the company cards they shared, the leads they referred by email (the other person's name and
- * address, and their words), and the email their own sign-up replaced on a record. True when there was anything.
+ * address, and their words), their own address on a lead someone referred to them, and the email their own sign-up replaced on a
+ * record. True when there was anything.
  */
 function purgeRest(s: State, id: string): boolean {
   let any = false;
@@ -15374,12 +15375,16 @@ function purgeRest(s: State, id: string): boolean {
   del(s.p3lib);
   del(s.peers?.offers);
   for (const [k, x] of Object.entries(readOf(s.shares ?? {}))) if (x.by === id) del(s.shares, k);
-  // A link they joined through goes too: it has their address on it (as an invite does).
-  const theirs = (l: { by: string; joined?: string }) => l.by === id || l.joined === id;
-  if (s.peers?.links && readOf(s.peers.links).some(theirs)) {
-    s.peers.links = readOf(s.peers.links).filter((l) => !theirs(l));
+  if (s.peers?.links && readOf(s.peers.links).some((l) => l.by === id)) {
+    s.peers.links = readOf(s.peers.links).filter((l) => l.by !== id);
     any = true;
   }
+  // A lead they accepted is the sender's row, with the sender's own words: only the address on it goes.
+  readOf(s.peers?.links ?? []).forEach((l, i) => {
+    if (l.joined !== id || !l.email) return;
+    s.peers!.links![i].email = "";
+    any = true;
+  });
   for (const [k, rows] of Object.entries(readOf(s.emailHistory ?? {}))) {
     const rest = rows.filter((r) => r.member !== id);
     if (rest.length === rows.length) continue;

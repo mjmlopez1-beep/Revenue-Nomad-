@@ -13,11 +13,14 @@
  *   - a deal Gmail opened stays once the member did anything to it by hand (each thing a deal's card, Home or the connector can
  *     do), and still does when Gmail moved it on afterwards;
  *   - who the deal is with, and who was asked for an intro, stays when the member has them from elsewhere too: on their
- *     proposal, on the company's record as they see it, added there by them, in their own file;
+ *     proposal, on the company's record as they see it, added there by them, in their own file, in any script, marked as from
+ *     Google or not; Google's mark goes, and the title that came with it;
  *   - nobody the member knew from Google alone is named anywhere in what is left, marked as from Google or not;
  *   - a deal Gmail opened that nobody touched goes whole, whatever Gmail, the calendar and silence did to it since;
  *   - an email made without the member's Google (lib/cadence/own.ts) reads as before;
- *   - the log says how many deals this keeps.
+ *   - the log says how many deals this keeps;
+ *   - a contact from Google they set aside goes;
+ *   - the bell loses its lines about someone only Google knew, by their whole name, and nothing about members (forgetKnown).
  */
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -72,6 +75,9 @@ const members = [
 /** Someone each member has from somewhere other than Google too. */
 const THEIRS: Record<string, string> = { mem_all: "Vera Tran", mem_drop: "Marcus Bell", mem_gm30: "Renee Oduya", mem_g30: "Dana Whitfield" };
 const theirs = (me: string) => THEIRS[me];
+/** Two people with names in another script: every member has the first in their own file, and Google alone has the second. */
+const FILED = "Мария Пример";
+const UNFILED = "Ольга Приклад";
 
 let CASES: Case[] = [];
 /** The person Gmail saw the email go to at a deal's company. */
@@ -128,6 +134,24 @@ async function main() {
       },
       stays: (e) => !e.to.name && !e.to.role && e.value?.amount === 3000,
     },
+    {
+      key: "both", what: "a deal with someone in the member's own file, picked from their Google contacts: the name stays, Google's title goes", company: "Ironwood Dental", by: "member", person: theirs, make: add({ value: 2000 }),
+      then: async (x) => {
+        await act(x.token, { type: "pipeline.move", id: (await x.deal())?.id, stage: "reach" });
+        await act(x.token, { type: "pipeline.sent", companyId: pubOf.f(x.co), from: "network", channel: "email", to: { name: theirs(x.me), role: "Titled Fromgoogle", google: true } });
+      },
+      stays: (e, me) => e.to.name === theirs(me) && !e.to.role && !e.to.google,
+    },
+    {
+      key: "script", what: "a deal with a Google contact whose name is in another script, without the mark: the name goes", company: "Lanternfish Games", by: "member", person: () => UNFILED, make: add({ value: 2500 }),
+      then: async (x) => {
+        await act(x.token, { type: "pipeline.move", id: (await x.deal())?.id, stage: "reach" });
+        await act(x.token, { type: "pipeline.sent", companyId: pubOf.f(x.co), from: "network", channel: "email", to: { name: UNFILED } });
+      },
+      stays: (e) => !e.to.name,
+    },
+    { key: "script2", what: "one with someone in the member's own file, in another script", company: "Marlowe Transit", by: "gmail", person: () => FILED, then: by("pipeline.value", { value: 1500 }), stays: (e) => e.to.name === FILED && !e.to.google },
+    { key: "again", what: "one the member adds again by hand, at $9,000 a month", company: "Netherfield Paper", by: "gmail", then: add({ value: 9000 }), stays: (e) => e.value?.amount === 9000 && e.stage === "sent" },
     { key: "value", what: "a price typed on a deal Gmail opened", company: "Kestrel Bio", by: "gmail", then: by("pipeline.value", { value: "9k" }), stays: (e) => e.value?.amount === 9000 },
     { key: "seat", what: "a seat pitched on one", company: "Larkfield Energy", by: "gmail", then: by("pipeline.value", { pitch: "Fractional CRO" }), stays: (e) => e.pitch === "Fractional CRO" },
     { key: "off", what: "a price typed and taken off again", company: "Millbrook AI", by: "gmail", then: async (x) => (await by("pipeline.value", { value: 4000 })(x), await by("pipeline.value", { value: null })(x)) },
@@ -145,6 +169,7 @@ async function main() {
     // Each member has the first in their own LinkedIn file, and the second from Gmail alone.
     { key: "intro", what: "one with an intro asked of someone in the member's own file", company: "Dune Analytics", by: "gmail", person: theirs, then: (x) => act(x.token, { type: "pipeline.sent", companyId: pubOf.f(x.co), from: "network", intro: true, to: { name: theirs(x.me) } }), stays: (e) => !!e.introId },
     { key: "intro2", what: "one with an intro asked of a Google contact", company: "Thornbury Foods", by: "gmail", then: (x) => act(x.token, { type: "pipeline.sent", companyId: pubOf.f(x.co), from: "network", intro: true, to: { name: guest(CASES.find((c) => c.key === "intro2")!) } }), stays: (e) => !!e.introId },
+    { key: "intro3", what: "one with an intro asked of someone in the member's own file, picked from their Google contacts", company: "Osprey Hill Farms", by: "gmail", person: theirs, then: (x) => act(x.token, { type: "pipeline.sent", companyId: pubOf.f(x.co), from: "network", intro: true, to: { name: theirs(x.me), role: "Titled Fromgoogle", google: true } }), stays: (e) => !!e.introId },
     // A way in chosen and a lead a peer passed: the pipeline's own part of each.
     { key: "route", what: "one with a way in chosen", company: "Copperleaf Kitchens", by: "gmail", then: (x) => change((s) => P.routeEntry(s.pipeline[x.me], { id: "pl_no", companyId: x.co, channel: "email", source: "record", nowMs: Date.now() })), stays: (e) => !!e.route },
     { key: "lead", what: "one a peer passed a lead for", company: "Bluefin Foods", by: "gmail", then: (x) => change((s) => P.openLead(s.pipeline[x.me], { id: "pl_no", companyId: x.co, nowMs: Date.now(), lead: { passId: "ps_1", by: "mem_peer" } })), stays: (e) => !!e.lead },
@@ -182,7 +207,7 @@ async function main() {
       values: {},
       // Each company is open to each member, and the person at one of them.
       unlocks: Object.fromEntries([...CASES.map((c) => `${id(c)}.identity`), "p_record.name", "p_record.title"].map((k) => [k, members.map((m) => m.id)])),
-      paths: Object.fromEntries(members.map((m) => [m.id, { linkedin: { at: iso(-9 * DAY), kept: 1, read: 1, rows: [{ f: theirs(m.id).split(" ")[0], l: theirs(m.id).split(" ")[1], c: "Elsewhere Example", t: "Founder" }] } }])),
+      paths: Object.fromEntries(members.map((m) => [m.id, { linkedin: { at: iso(-9 * DAY), kept: 1, read: 1, rows: [{ f: theirs(m.id).split(" ")[0], l: theirs(m.id).split(" ")[1], c: "Elsewhere Example", t: "Founder" }, { f: FILED.split(" ")[0], l: FILED.split(" ")[1], c: "Elsewhere Example", t: "Founder" }] }, away: ["g:guest0@c-price.example", "l:someone|elsewhere"] }])),
       seen: Object.fromEntries(members.map((m) => [m.id, iso(-HOUR)])),
       profiles: Object.fromEntries(members.map((m) => [m.id, { function: "Sales", onboarded: true, icp: { industries: [], employees: [], revenue: [], countries: [] } }])),
       radar: {
@@ -217,6 +242,7 @@ async function main() {
   const PA = await import("../lib/pipelineActions");
   const { ownRead } = await import("../lib/cadence/own");
   const { pipelineHookNow } = await import("../lib/proposals/pipelineHook");
+  const { forgetKnown } = await import("../lib/notify/knownForget");
   const { oldCopiesTick } = await import("../lib/oldCopies");
   hookOf.f = (...a) => pipelineHookNow()!(...(a as Parameters<NonNullable<ReturnType<typeof pipelineHookNow>>>));
   pubOf.f = (x) => T.tableInternals.pubId(x);
@@ -274,7 +300,7 @@ async function main() {
   const inMail = ((mail.s as Any).pipeline.mem_all.entries as Entry[]).map((e) => e.companyId.slice(2)).sort();
   check(
     "an email made without their Google leaves out the deals whose first email only Gmail saw, but the ones with a note, a follow-up, an intro, a proposal",
-    JSON.stringify(inMail) === JSON.stringify(["added", "followed", "intro", "intro2", "note", "record", "typed", "unmarked"]) && !JSON.stringify((mail.s as Any).pipeline.mem_all).includes("Fromgoogle"),
+    JSON.stringify(inMail) === JSON.stringify(["added", "both", "followed", "intro", "intro2", "intro3", "note", "record", "script", "typed", "unmarked"]) && !JSON.stringify((mail.s as Any).pipeline.mem_all).includes("Fromgoogle"),
     inMail,
   );
 
@@ -320,15 +346,32 @@ async function main() {
   for (const c of CASES.filter((x) => x.by === "member")) check(`${c.what}: stays as it was`, say(c).ok, say(c).detail);
   console.log("\nA deal Gmail opened, touched by hand, stays without the name from Google");
   for (const c of CASES.filter((x) => x.by === "gmail" && !x.goes)) check(`${c.what}: stays as it was`, say(c).ok, say(c).detail);
-  const asked = await Promise.all(members.map(async (m) => ((await T.loadState()) as Any).pipeline[m.id].intros.map((i: Any) => [i.companyId, i.status, i.introducer.name ?? null])));
-  check("the asks stay too, with who was asked in the member's own file, without the Google contact", asked.every((x, i) => JSON.stringify(x) === JSON.stringify([["c_intro", "asked", theirs(members[i].id)], ["c_intro2", "asked", null]])), asked);
+  const asked = await Promise.all(members.map(async (m) => ((await T.loadState()) as Any).pipeline[m.id].intros.map((i: Any) => [i.companyId, i.status, i.introducer.name ?? null, ...(i.introducer.google || i.introducer.role ? ["from Google"] : [])])));
+  check("the asks stay too, with who was asked in the member's own file, without the Google contact", asked.every((x, i) => JSON.stringify(x) === JSON.stringify([["c_intro", "asked", theirs(members[i].id)], ["c_intro2", "asked", null], ["c_intro3", "asked", theirs(members[i].id)]])), asked);
   console.log("\nA deal Gmail opened that nobody touched goes");
   for (const c of CASES.filter((x) => x.goes)) check(`${c.what}: gone, name and all`, members.every((m) => !after[m.id].some((e) => e.companyId === id(c))), members.map((m) => [m.way, after[m.id].find((e) => e.companyId === id(c))]));
   const file = JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8"));
   const mine = (m: string) => JSON.stringify([file.pipeline?.[m], file.network?.[m]?.gm, file.network?.[m]?.gmail]);
-  check("nobody Merlin knew from Gmail alone is named in what is left", members.every((m) => !mine(m.id).includes("Fromgoogle")), members.filter((m) => mine(m.id).includes("Fromgoogle")).map((m) => m.way));
+  check("nobody Merlin knew from Gmail alone is named in what is left", members.every((m) => !/Fromgoogle|Приклад/.test(mine(m.id))), members.filter((m) => /Fromgoogle|Приклад/.test(mine(m.id))).map((m) => m.way));
   check("  nor how it knew: no 'your Gmail' on a stage or in the log", members.every((m) => !/your Gmail|"gmail"/.test(mine(m.id))));
   check("  the calendar's people go with the account, and stay when only Gmail goes", !JSON.stringify([file.network?.mem_all, file.network?.mem_g30]).includes("Fromgoogle") && members.slice(1, 3).every((m) => !!file.network[m.id].cal));
+
+  check("a contact from Google they had set aside goes, one from their own file stays set aside", members.every((m) => JSON.stringify(file.paths[m.id].away) === '["l:someone|elsewhere"]'), members.map((m) => file.paths[m.id].away));
+
+  /* ---------- the bell ---------- */
+  console.log("\nThe bell, once Google is gone");
+  const ann = { id: "k1", kind: "known", alert: "known", line: "Ann Lee, someone you know, is a new Sales leader at Alderbrook Labs" };
+  const bell = (files: object | undefined) => ({
+    inbox: { m: [ann, { id: "k2", kind: "known", alert: "grow", line: "Marcus Bell wants to connect" }, { id: "k3", kind: "known", alert: "grow", line: "You and Ann Lee should know each other" }, { id: "k4", kind: "reply", line: "Ann Lee wrote back" }] },
+    workflows: { m: { reminders: [{ id: "r1", text: "Call Ann Leeson about pricing" }, { id: "r2", text: "Hello,\nAnn Lee" }, { id: "r3", text: "Call Mary-Ann Lee" }, { id: "r4", text: "Call Ann Lee-Smith" }], drafts: [{ id: "d1", body: "Hi Ann Leeson, congratulations" }, { id: "d2", body: "To Ann Lee: congratulations" }] } },
+    ...(files ? { paths: { m: files } } : {}),
+  });
+  const leftIn = (files?: object) => ((s) => (forgetKnown(s as never, "m"), [s.inbox.m, s.workflows.m.reminders, s.workflows.m.drafts].map((l) => (l as { id: string }[]).map((x) => x.id).join())))(bell(files));
+  const want = ["k2,k3,k4", "r1,r3,r4", "d1"];
+  check("with nothing else connected: the line about Ann Lee goes, a request to connect and a member's reply stay", leftIn()[0] === want[0], leftIn());
+  check("  her reminder and her draft go; Ann Leeson's, Mary-Ann Lee's and Ann Lee-Smith's stay", leftIn().slice(1).join("/") === want.slice(1).join("/"), leftIn());
+  check("  the same with a file that does not have her", leftIn({ csv: { rows: [{ n: "Ann Leeson" }] } }).join("/") === want.join("/"), leftIn({ csv: { rows: [{ n: "Ann Leeson" }] } }));
+  check("  with a file that has her, everything stays", leftIn({ csv: { rows: [{ n: "Ann Lee" }] } })[0] === "k1,k2,k3,k4", leftIn({ csv: { rows: [{ n: "Ann Lee" }] } }));
 
   /* ---------- the rule alone: Gmail's own moves over time ---------- */
   console.log("\nGmail, the calendar and silence over time");
