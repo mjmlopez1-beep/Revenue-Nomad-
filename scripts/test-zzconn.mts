@@ -49,7 +49,7 @@ else if (what === "busy") {
     for (const [name, cwd] of [["OLD", old], ["NEW", here]] as const) {
       if (process.env.ZZ_ONLY === "new" && name === "OLD") continue;
       console.log(`\n===== ${name} CODE, go ${go}`);
-      await node(cwd, [z("load.mts"), "--world", w, "--part", "paging", ...(process.env.ZZ_ONLY ? ["--why"] : [])], { ZZ_BUSY: "1", ZZ_WAVES: "1", ZZ_QUIET: "1" });
+      await node(cwd, [z("load.mts"), "--world", w, "--part", "paging", ...(process.env.ZZ_ONLY || process.env.ZZ_WHY ? ["--why"] : [])], { ZZ_BUSY: "1", ZZ_WAVES: "1", ZZ_QUIET: "1" });
     }
 }
 else if (what === "first") await both((w) => [z("first.mts"), "--world", w]);

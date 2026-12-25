@@ -165,6 +165,10 @@ run zzconn-trial npx tsx scripts/test-zzconn.mts trial
 run zzconn-load npx tsx scripts/test-zzconn.mts load
 run zzconn-holds node --expose-gc --max-old-space-size=3500 --import tsx scripts/zzconn/holds.mts
 run zzconn-holds-b node --expose-gc --max-old-space-size=3500 --import tsx scripts/zzconn/holds.mts
+run zzconn-live-holds env NODE_OPTIONS=--max-semi-space-size=64 node --expose-gc --max-old-space-size=3500 --import tsx scripts/zzconn/holds.mts
+run zzconn-live-holds-b env NODE_OPTIONS=--max-semi-space-size=64 node --expose-gc --max-old-space-size=3500 --import tsx scripts/zzconn/holds.mts
+run zzconn-live-busy env NODE_OPTIONS=--max-semi-space-size=64 ZZ_WHY=1 npx tsx scripts/test-zzconn.mts busy
+run zzconn-live-load env NODE_OPTIONS=--max-semi-space-size=64 npx tsx scripts/test-zzconn.mts load
 run zzconn-paging npx tsx scripts/test-zzconn.mts paging
 run zzconn-busy npx tsx scripts/test-zzconn.mts busy
 run zzconn-new-busy env ZZ_ONLY=new npx tsx scripts/test-zzconn.mts busy
