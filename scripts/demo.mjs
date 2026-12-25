@@ -76,7 +76,8 @@ for (const sig of ["SIGTERM", "SIGINT"])
     child.kill(sig);
     setTimeout(() => child?.kill("SIGKILL"), 20_000).unref();
   });
-say(`the way in is ${address}/demo/${key}`);
+// The key itself is never written to the log.
+say(`the way in is ${address}/demo/ and then RN_DEMO_KEY`);
 say(`the host's health check is /demo/up/${CHECK_WORD(key, "up")}`);
 if (!env.RN_DEMO_DATABASE_URL) say("no database of its own (RN_DEMO_DATABASE_URL): the card of companies that looked is absent");
 start();
