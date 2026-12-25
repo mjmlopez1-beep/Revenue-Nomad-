@@ -9,13 +9,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { plusDays, plusMonths, sameDay } from "@/lib/money";
 import { monthsIn } from "@/lib/moneyTyped";
-import { renewalOf } from "@/lib/moneyLook";
+import { paysThen, renewalOf } from "@/lib/moneyLook";
 import type { ClientView, MoneyOp, MoneyPage } from "@/lib/moneyTypes";
-import { ASK, BUTTON, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
+import { ASK, BUTTON, CLIENT, PICK, dayLong, own as whose, said } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { ONCE, Strip, beside } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Logo, Low, MonthBox, MonthCell, Num, Pair, dayShort, dollars, monthWords, nextMonths, useThere } from "./parts";
+import { B, Back, Card, Choices, DayRow, DayChoice, Dollars, Instead, Lab, Logo, Low, MonthBox, MonthCell, Num, Pair, dayShort, dollars, monthWords, nextMonths, useThere } from "./parts";
 import { refusal, saying, whatIf } from "./store";
 
 /** The logo, the name and one line, over a client's own screens. */
@@ -348,6 +348,29 @@ export function Changed({ x, at = "ask", onClose }: { x: ClientView; at?: Part; 
   );
 }
 
+/** New monthly terms that are out to them: in place of what they pay by then, or on top of it. Tapped the other way, it is taken back. */
+function Offers({ id }: { id: string }) {
+  const { page, act } = useMo();
+  const c = page.source.clients.find((x) => x.id === id);
+  if (!c) return null;
+  return page.source.deals.map((d) => {
+    const pays = d.client === id && !d.once && !d.won && d.cents > 0 ? paysThen(c, { id: d.id, kind: "retainer", start: `${d.start}-01` }, page.today) : null;
+    return (
+      pays && (
+        <Card key={d.id}>
+          <div data-offer={d.id}>
+            <Lab quiet>{d.saidYes ? CLIENT.unsigned : "Proposal out"}</Lab>
+            <h2 className="mo-h2" style={{ margin: "8px 0 12px" }}>
+              {usd(d.cents)} a month
+            </h2>
+            <Instead words={CLIENT.replaces(pays)} extra={!!d.extra} set={(extra) => extra !== !!d.extra && act({ op: "dealExtra", deal: d.id, extra })} />
+          </div>
+        </Card>
+      )
+    );
+  });
+}
+
 /** An amount and its word never part at the end of a line: "$48,000 best case". */
 const whole = (title: string) => title.replace(/(\$[\d,.]+) (best case|committed|once)/g, (_, n: string, word: string) => `${n}\u00a0${word.replace(" ", "\u00a0")}`);
 
@@ -374,6 +397,7 @@ export function ClientPage({ id, changed: open }: { id: string; changed?: boolea
           ))}
         </Card>
       )}
+      <Offers id={x.id} />
       {x.next && (
         <B go full onClick={() => press({ id: "", client: x.id, deal: x.deal, face: x.face }, x.next!)}>
           {x.next.label}

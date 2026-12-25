@@ -61,8 +61,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const readHome = () => {
   const t = (e: Element | null | undefined) => (e as HTMLElement | null)?.innerText.replace(/\s+/g, " ").trim() ?? "";
   const all = (s: string, in_: ParentNode = document) => [...in_.querySelectorAll<HTMLElement>(s)].filter((e) => e.getClientRects().length);
-  const row = (e: HTMLElement) => [t(e.querySelector(".n b") ?? e.querySelector(".who > span:last-child")), t(e.querySelector(".n small")), t(e.querySelector(".v"))];
-  const cells = (e: HTMLElement) => [t(e.querySelector(".who > span:last-child")), ...[...e.querySelectorAll("td")].map(t)];
+  // A long name is cut on the screen, and whole for a screen reader.
+  const name = (e: HTMLElement) => t(e.querySelector(".mo-cut .w-sr") ?? e.querySelector(".n b") ?? e.querySelector(".who > span:last-child"));
+  const row = (e: HTMLElement) => [name(e), t(e.querySelector(".n small")), t(e.querySelector(".v"))];
+  const cells = (e: HTMLElement) => [name(e), ...[...e.querySelectorAll("td")].map(t)];
   return {
     title: t(all(".mo h1")[0]),
     line: t(all(".mo-line.strong")[0]),
@@ -85,18 +87,22 @@ function homeOf(x: MoneyPage, ph: boolean): Home {
   // A computer has room for two beside the chart; the table's own column says the others.
   const cards = ph ? x.moves : x.moves.slice(0, 2);
   const rest = ph ? [] : x.moves.slice(2).filter((m) => !m.client || !x.clients.slice(0, 10).some((c) => c.id === m.client && c.next));
+  // Someone a card still asks about ("Are you still working with …?") is no past client yet.
+  const asked = new Set(cardsNow(x).filter((m) => m.kind === "still").map((m) => m.client));
+  const over = x.past.filter((c) => !asked.has(c.id));
+  const ends = (c: ClientView) => (c.type === "Project" && c.committedTo ? `Ends ${c.committedTo.words}` : (c.committedTo?.words ?? "None"));
   const row = (c: ClientView) => [c.face.name, c.line, c.pay ? `${c.amount} ${c.per}`.trim() : "Add pay"];
   return {
     title: x.head.title,
     line: x.head.line ?? "",
     sums: live ? [usd(x.sum.committed), usd(x.sum.best)] : [],
-    tiles: ph || !live ? [] : x.tiles.map((t) => [t.label, t.value, ...(t.line ? [t.line] : [])]),
+    tiles: ph || !live ? [] : x.tiles.map((t) => [t.label, t.line ? `${t.value} ${t.line}` : t.value]),
     moves: cards.map((m) => ({ kind: m.kind, label: m.label, title: m.title, line: m.line ?? "", taps: m.buttons.map((b) => b.label) })),
     quiet: [...rest.map((m) => m.title), ...(x.more ? [x.more.words] : []), ...(x.needPayWords ? [`${x.needPayWords}.`] : []), ...(x.uncounted ? [x.uncounted.words.replace(/ [^.]+[.]$/, "")] : [])],
     clients: ph ? cut(x.clients, 8).map(row) : [],
-    past: ph ? cut(x.past, 3).map(row) : [],
-    table: ph ? [] : cut(x.clients, 10).map((c) => [c.face.name, c.pay ? c.type : "", c.pays, c.pay ? (c.committedTo?.words ?? "None") : "", c.pay ? (c.optOut?.words ?? "None") : "", !c.pay ? "Add pay" : (c.next?.label ?? "")]),
-    gone: ph ? [] : cut(x.past, 5).map((c) => [c.face.name, c.pay ? c.type : "", c.pays, c.lastDays[0]?.words ?? "", "", "Something changed"]),
+    past: ph ? cut(over, 3).map(row) : [],
+    table: ph ? [] : cut(x.clients, 10).map((c) => [c.face.name, c.pay ? c.type : "", c.pays, c.pay ? ends(c) : "", c.pay ? (c.optOut?.words ?? "None") : "", !c.pay ? "Add pay" : (c.next?.label ?? "")]),
+    gone: ph ? [] : cut(over, 5).map((c) => [c.face.name, c.pay ? c.type : "", c.pays, c.lastDays[0]?.words ?? "", "Something changed"]),
   };
 }
 
@@ -270,6 +276,10 @@ class Walk {
   /** The words of each visible one. */
   words(sel: string): Promise<string[]> {
     return this.p.evaluate((s: string) => [...document.querySelectorAll<HTMLElement>(s)].filter((e) => e.getClientRects().length).map((e) => e.innerText.replace(/\s+/g, " ").trim()), sel);
+  }
+  /** Names, whole: a long one is cut on the screen and whole for a screen reader. */
+  names(sel: string): Promise<string[]> {
+    return this.p.evaluate((q: string) => [...document.querySelectorAll<HTMLElement>(q)].filter((e) => e.getClientRects().length).map((e) => (e.querySelector(".w-sr") ?? e).textContent!.trim()), sel);
   }
   async one(sel: string) {
     return (await this.words(sel))[0] ?? "";
@@ -790,7 +800,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const helper = async (what: string, op: { choice?: PlanChoice; hours?: string }) => {
           const r = renewalPlan(t.twin.s, { op: "renewalPlan", client: id, ...op });
           if (!r.ok) return t.check(`${what}: ${r.say}`, false);
-          const want = { choices: r.plan.choices.map((c) => [c.title, c.line, c.amount].filter(Boolean).join(" ")), facts: r.plan.facts.map((f) => `${f.label} ${f.value}`) };
+          const want = { choices: r.plan.choices.map((c) => [c.title, c.line, c.amount ?? "Set hours"].filter(Boolean).join(" ")), facts: r.plan.facts.map((f) => `${f.label} ${f.value}`) };
           const read = async () => ({ choices: await t.words("[data-choice]"), facts: await t.words(".mo-narrow .mo-pair") });
           let got = await read();
           for (let k = 0; k < 30 && !same(got, want); k++) (await t.p.waitForTimeout(100), (got = await read()));
@@ -897,6 +907,30 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.twin.tap({ op: "wonTerms", deal, signed: true, extra: true });
         await t.home("extra work: both count");
         await t.saved("extra work");
+      },
+    ],
+    [
+      JAN4,
+      "offer",
+      async (t) => {
+        const name = "Coppervale Health";
+        const deal = t.twin.s.deals.find((d) => d.replaces)!.id;
+        await t.open();
+        const was = t.twin.page.sum.pipeline;
+        await t.client(name);
+        const both = async () => (await t.words("[data-offer] button")).join(", ");
+        t.check("a proposal to a client: in place of what they pay, or on top", (await both()) === "Replaces $8,500 a month, It's extra work", await both());
+        await t.tidy("a client with a proposal out");
+        await t.tap("It's extra work", "[data-offer]");
+        t.twin.tap({ op: "dealExtra", deal, extra: true });
+        t.check("on top of it, the year holds both", t.twin.page.sum.pipeline > was, [was, t.twin.page.sum.pipeline]);
+        await t.saved("a proposal on top");
+        await t.tap("Replaces $8,500 a month", "[data-offer]");
+        t.twin.tap({ op: "dealExtra", deal, extra: false });
+        t.check("taken back", t.twin.page.sum.pipeline === was, [was, t.twin.page.sum.pipeline]);
+        await t.back();
+        await t.home("the proposal in place of it again");
+        await t.saved("the proposal in place of it again");
       },
     ],
     [
@@ -1404,7 +1438,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.goBack();
         t.check("...then the client, and Money is where it was", (await t.title(t.twin.page.head.title)) && Math.abs((await t.p.evaluate(() => scrollY)) - y) < 3, [y, await t.p.evaluate(() => scrollY)]);
         // A client's row in the 12 months, and back through both.
-        await t.tap("See by client");
+        await t.tap(/^\s*See by client/);
         await t.p.waitForSelector(t.ph ? ".mo-seg" : ".mo-sch");
         await t.p.locator("[data-row] button, button[data-row]").first().click();
         await t.p.waitForSelector(".mo-who");
@@ -1430,10 +1464,10 @@ async function sweep(t: Walk) {
   await t.home("Money");
   await t.tidy("Money");
   if (x.months.some((m) => m.best > 0)) {
-    await t.tap("See by client");
+    await t.tap(/^\s*See by client/);
     await t.p.waitForSelector(t.ph ? ".mo-seg" : ".mo-sch");
     if (t.ph) {
-      t.check("each client's year, with its sum", same((await t.words(".mo-yc .n b")).slice(0, 10), x.rows.slice(0, x.rows.length > 11 ? 10 : 11).slice(0, 10).map((r) => r.face.name)), await t.words(".mo-yc .n b"));
+      t.check("each client's year, with its sum", same((await t.names(".mo-yc .n b")).slice(0, 10), [...x.rows.filter((r) => r.kind === "client").slice(0, x.rows.filter((r) => r.kind === "client").length > 11 ? 10 : 11), ...x.rows.filter((r) => r.kind === "deal")].slice(0, 10).map((r) => r.face.name)), await t.names(".mo-yc .n b"));
       await t.tidy("12 months by client");
       await t.tap("By month");
       const q = x.quarters.filter((v) => v.whole);
@@ -1448,7 +1482,7 @@ async function sweep(t: Walk) {
     await t.back();
     await t.title(x.head.title);
   }
-  const c = x.clients.find((v) => v.pay) ?? x.past[0];
+  const c = x.clients.find((v) => v.pay) ?? x.past.find((v) => !cardsNow(x).some((m) => m.kind === "still" && m.client === v.id));
   if (!c) return;
   await t.client(c.face.name);
   t.check("one client: the headline and every fact", (await t.title(c.title)) && same((await t.words(".mo-pair")).slice(0, c.facts.length), c.facts.map((f) => `${f.label} ${f.value}`)), { got: await t.words(".mo-pair"), want: c.facts });
