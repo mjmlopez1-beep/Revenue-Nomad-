@@ -246,6 +246,17 @@ async function main() {
   await seen(own, true);
   check("their own pages first, then Hiring now as a member, then their own again: the same", JSON.stringify(again) === JSON.stringify(first) && JSON.stringify(await mineNow()) === JSON.stringify(first), again);
   check("the check can tell: their own view of Hiring now opens more", JSON.stringify((await seen(own, false)).role) !== JSON.stringify(like.role), like.role);
+
+  /* 7. the new Pipeline (RN_PIPE2): an admin looking as a member sees their own page and can't change it */
+  process.env.RN_PIPE2 = "1";
+  const deal = { type: "pipeline.deal", companyId: pub("c_t2"), stage: "proposal", value: "9000" };
+  const mine = async () => JSON.stringify((await state()).pipeline?.["m_adm_pro"] ?? null);
+  const before = await mine();
+  const looked = await act(tok("adm", "pro"), deal, true);
+  check("new Pipeline, looking as a member: a save is refused in one plain line, and nothing is kept", looked.status !== 200 && !!looked.j.error && (await mine()) === before, looked);
+  const saved = await act(tok("adm", "pro"), deal, false);
+  check("  in the admin view the same tap saves", saved.status === 200 && (await mine()) !== before, saved.status);
+  delete process.env.RN_PIPE2;
 }
 
 main()

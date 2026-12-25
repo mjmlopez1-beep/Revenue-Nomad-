@@ -17,7 +17,7 @@ import { localDay, localMinutes } from "@/lib/localDay";
 import { OPEN_STAGES, STAGE_WORDS, isOpen, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { justCameBack } from "../../../../../ui/layer";
 import { useToast } from "../../../../../ui/shared";
-import onDemand, { SheetWait } from "../../../../onDemand";
+import onDemand from "../../../../onDemand";
 import { useLayer, useUi } from "../../../../ui";
 import { openConversation } from "../../../../Messages";
 import { useApp } from "../../../../shell/pages";

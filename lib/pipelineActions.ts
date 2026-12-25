@@ -1156,9 +1156,9 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (v.error) throw new ActionError(v.error);
         if (a.stage !== undefined && !P.isMoveStage(a.stage)) throw new ActionError("Pick a stage: Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now.");
         const n0 = log.entries.length;
-        const { entry: e, created, woke } = P.addDeal(log, { id: newId(), companyId: cid, nowMs, stage: a.stage, value: v.value ?? null, pitch: P.cleanPitch(a.pitch), wake: p2 });
+        const { entry: e, created, woke, saved } = P.addDeal(log, { id: newId(), companyId: cid, nowMs, stage: a.stage, value: v.value ?? null, pitch: P.cleanPitch(a.pitch), wake: p2 });
         if (woke) return `Back in your pipeline, at ${P.STAGE_WORDS[e.stage]}.`;
-        if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}.`;
+        if (!created) return `It's in your pipeline already, at ${P.STAGE_WORDS[e.stage]}${saved ? ", and what you typed is saved" : ""}.`;
         const room = p2 ? roomWords(n0 + 1 - log.entries.length) : "";
         return tell(e, (d) => `Added at ${P.STAGE_WORDS[d.stage]}. Adding a deal never spends a credit.${room}`);
       }

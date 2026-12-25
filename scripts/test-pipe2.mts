@@ -891,6 +891,55 @@ console.log("\nWhat stays private");
   check("Google data deleted: the person, and the words that name them, are gone; the rest stays", !JSON.stringify(log).includes(SECRET[4]) && left.people?.length === 1 && left.calls![1].text === "Tom was on it" && !left.calls![0].text && left.remind?.day === "2027-03-01", left);
 }
 
+console.log("\nDisconnect Google: what the member made or typed stays");
+{
+  await wipe();
+  const forget = (e: PipelineEntry, o: object = {}) => {
+    const log = JSON.parse(JSON.stringify({ entries: [e], intros: [] })) as Parameters<typeof P.forgetGoogle>[0];
+    P.forgetGoogle(log, { gmail: true, calendar: true, google: true, names: new Set(["gwen mailmark"]), emails: new Set(), ...o });
+    return log.entries[0] as PipelineEntry | undefined;
+  };
+  const gmail = async (o: object) => {
+    const d = await put("reach");
+    await edit(d.id, (e) => Object.assign(e, { stage: "sent", source: "gmail", dates: { sent: iso(clock) }, via: { sent: "gmail" }, to: { name: "Gwen Mailmark", role: "ZTITLEGM", google: true }, log: [{ at: iso(clock), text: "Sent by email (your Gmail)" }], updatedAt: iso(clock), ...o }));
+    return d.id;
+  };
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const bare = await gmail({});
+  check("a deal only Gmail ever touched goes", !forget(await stored(bare)));
+  await act({ type: "pipeline.person", id: bare, person: "main", name: "Gwen M. Mailmark", role: "ZTITLEGM" });
+  const kin = forget(await stored(bare));
+  check("a middle initial added to a Google name: the deal stays, her name and Google's title go", !!kin && !kin.to.name && !kin.to.role && !kin.to.typed, kin);
+  const own = await gmail({});
+  await act({ type: "pipeline.person", id: own, name: "Tom Ash", role: "CEO" });
+  await act({ type: "pipeline.person", id: own, person: (await stored(own)).people!.find((p) => p.name === "Tom Ash")!.id, main: true });
+  await act({ type: "pipeline.call", id: own, how: "again", text: "Tom wants numbers" });
+  await act({ type: "pipeline.remind", id: own, day: P.addDays(P.dayOf(clock), 30), text: "Write to Tom" });
+  const typed = forget(await stored(own));
+  check("a person the member typed and made the main one stays, with the call and the reminder about them", typed?.to.name === "Tom Ash" && typed.calls?.[0].text === "Tom wants numbers" && typed.remind?.text === "Write to Tom" && !JSON.stringify(typed).includes("Mailmark"), typed);
+  const hand = await put("sent", { value: 9000 });
+  await edit(hand.id, (e) => Object.assign(e, { via: { ...e.via, sent: "gmail" }, seen: { ...e.seen, next: "2027-12-20" }, due: "2027-12-20", stage: "meeting" }));
+  const kept = forget(await stored(hand.id));
+  check("a deal added by hand with a price stays, and the calendar's day goes", kept?.value?.amount === 9000 && kept.due !== "2027-12-20", kept);
+
+  const { oldCopiesTick } = await import("../lib/oldCopies");
+  const quiet = async () => {
+    const log = console.log;
+    console.log = () => {};
+    delete (globalThis as { __merlinOldCopies?: number }).__merlinOldCopies;
+    await oldCopiesTick(clock).finally(() => (console.log = log));
+  };
+  const last = await put("sent");
+  await act({ type: "pipeline.remind", id: last.id, day: P.addDays(P.dayOf(clock), 9), text: "Undo me" });
+  await quiet();
+  const u = (await stored(last.id)).markUndo;
+  check("the daily sweep leaves an Undo from this minute", !!u, u);
+  later(P.MARK_UNDO_MS + 1000);
+  await quiet();
+  check("...and takes it once its ten minutes are over", !(await stored(last.id)).markUndo);
+  await wipe();
+}
+
 /* ---------- 10. Already did it, an introducer's answer, and a contract on a deal ---------- */
 console.log("\nAlready did it, on every kind of card");
 {
@@ -1035,6 +1084,7 @@ console.log("\nA won deal, and a tap on something changed elsewhere");
   const price = await put("proposal", { value: 9000 });
   await act({ type: "pipeline.value", id: price.id, value: "12000" });
   check("an old page's price never goes back over a newer one", (await no({ type: "pipeline.value", id: price.id, value: "8000", was: { value: 9000 } })) === P.CHANGED && (await byId(price.id)).value === 12000);
+  later(1000);
   const same2 = await act({ type: "pipeline.move", id: price.id, stage: "proposal" });
   check("a tap that changed nothing offers no Undo", !(same2 as { tap?: { ids: string[] } }).tap?.ids.length, same2);
   await wipe();
@@ -1077,7 +1127,7 @@ console.log("\nHome and the company page say what Pipeline says");
   const top = (r: PipelineRec) => topOf({ name: r.name, locked: false, record: { status: { key: r.stage, word: "", line: "", at: null, ask: null }, wayIn: { kind: "write", nodes: [], head: "", button: "", route: null }, nextStep: { key: "follow", label: "Follow up", due: null, late: 0 } } as never, deal: r, today: MONDAY, daysSince: () => 1 });
   check("the company page on that day", top(shut).head === "Check back with Millbrook AI.", top(shut));
   const said = rec("Kestrel Bio", "proposal", { who: "Priya Raman", saidYes: "2026-12-22" });
-  check("...they said yes: not \"your proposal is with them\"", top(said).head === "Priya said yes but has not signed yet." && top(said).act === "deal", top(said));
+  check("...they said yes: not \"your proposal is with them\"", top(said).head === "Kestrel Bio said yes but has not signed yet." && top(said).act === "deal", top(said));
   const over = rec("Kestrel Bio", "meeting", { who: "Priya Raman", meet: { day: "2026-12-27", at: at("2026-12-20") } });
   check("...a call that is over: how did it go", /^How did the call/.test(top(over).head), top(over));
 }
@@ -1087,7 +1137,7 @@ console.log("\nTwo copies of a company joined");
   const { mergeDuplicateCompanies } = await import("../lib/companyMerge");
   const join = (a: object, b: object) => {
     const base = (id: string, companyId: string) => ({ id, companyId, notes: [], log: [], dates: {}, via: {}, follow: 0, createdAt: "2026-12-01T10:00:00.000Z", updatedAt: "2026-12-20T10:00:00.000Z" });
-    const s = { companies: { cx1: { id: "cx1", name: "Pinewell Labs", domain: "pinewell.example", at: "2026-12-01T00:00:00.000Z", by: me }, cx2: { id: "cx2", name: "Pinewell Labs", domain: "pinewell.example", at: "2026-12-02T00:00:00.000Z", by: me } }, pipeline: { [me]: { entries: [{ ...base("e1", "cx1"), ...a }, { ...base("e2", "cx2"), ...b }], intros: [] } } };
+    const s = { companies: [{ id: "cx1", name: "Pinewell Labs", at: "2026-12-01T00:00:00.000Z", by: me }, { id: "cx2", name: "Pinewell Labs", at: "2026-12-02T00:00:00.000Z", by: me }], engagements: [], contacts: [], values: {}, unlocks: {}, verifications: {}, ledger: [], pipeline: { [me]: { entries: [{ ...base("e1", "cx1"), ...a }, { ...base("e2", "cx2"), ...b }], intros: [] } } };
     mergeDuplicateCompanies(s as never, { companies: [], engagements: [] } as never, "2026-12-28T00:00:00.000Z", (id) => id);
     return s.pipeline[me].entries as unknown as (PipelineEntry & { notes: { text: string }[]; log: { text: string }[] })[];
   };
