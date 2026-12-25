@@ -1060,6 +1060,55 @@ await section("11. Options, titles and refused figures", async () => {
   v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
   check("  a title the member did change is theirs", !about(v) && /Globex playbook/.test(v.p3.blocks.find((b) => b.kind === "plan")!.body), v.p3.flags);
 
+  // The role, the start and the fees' names in Merlin's words.
+  const dressed = (role: string, startOn: string, label: string, once: string) => ({ ...OUTLINE, role, start: startOn, money_rows: [{ ...OUTLINE.money_rows[0], label }, { ...OUTLINE.money_rows[0], label: once, cadence: "one-time" }] });
+  const worn = (l: V) => [l.p3.role, l.p3.start, ...l.p3.money.rows.map((q) => q.label)].join(" | ");
+  outline = dressed("CRO, as at Globex", "Monday, March 9", "Globex retainer", "The Tomas Lindqvist kickoff");
+  v = await start();
+  check("a role, a start and fee names nobody said: the member's own title, a start to confirm, plain names", worn(v) === "Fractional CRO |  | Monthly fee | One-time fee" && !/Globex|Lindqvist|March/.test(JSON.stringify(v.preview) + JSON.stringify(v.p3.outline)), worn(v));
+  outline = dressed("Interim sales leader", "As soon as the board meets", "Monthly retainer", "Kickoff");
+  v = await start();
+  check("  a start in words nobody said is to confirm too, and honest names stay", worn(v) === "Interim sales leader |  | Monthly retainer | Kickoff", worn(v));
+  outline = dressed("Fractional CRO", "Monday, January 11", "Monthly retainer", "Kickoff");
+  v = await P3.start3(JOR, { text: `${CALL}\nJordan Reyes: I can start Monday, January 11.`, companyName: "Alderbrook Labs" }, O);
+  check("  a start the call said stays", worn(v) === "Fractional CRO | Monday, January 11 | Monthly retainer | Kickoff", worn(v));
+  v = await P3.patch3(JOR, v.proposal.id, { role: "CRO, the Initech way", start: "After the Initech offsite", money: { ...v.p3.money, rows: v.p3.money.rows.map((q, i) => (i ? q : { ...q, label: "Initech retainer" })) } }, O);
+  const askFor = (role: string, startOn: string, labels: string[]) => ({ role, start: startOn, days_a_week: "", term_months: 6, notice_days: 30, options: [], sections: OUTLINE.sections, money_rows: v.p3.money.rows.map((q, i) => ({ ...OUTLINE.money_rows[0], label: labels[i], amount: q.amount ?? 0, cadence: q.cadence })), changes: ["x"] });
+  build = askFor(v.p3.role, v.p3.start!, ["Initech retainer", "Globex kickoff"]);
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "tidy it up" }, O);
+  check("in the chat box: what the member typed stays, a made-up fee name is a plain one", worn(v) === "CRO, the Initech way | After the Initech offsite | Initech retainer | One-time fee", worn(v));
+  build = askFor(v.p3.role, v.p3.start!, ["Travel expenses", "Copywriting"]);
+  const everyday = await P3.edit3(JOR, v.proposal.id, { instruction: "tidy it up" }, O);
+  check("  everyday fee names stay", everyday.p3.money.rows.map((q) => q.label).join() === "Travel expenses,Copywriting", worn(everyday));
+  await P3.patch3(JOR, v.proposal.id, { money: v.p3.money }, O);
+  build = askFor("CRO for Globex", "Monday, March 9", ["Initech retainer", "One-time fee"]);
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "make it stronger" }, O);
+  check("  a made-up role and start over the member's: theirs stay", worn(v) === "CRO, the Initech way | After the Initech offsite | Initech retainer | One-time fee", worn(v));
+  build = askFor("CRO, the Initech way", "Monday, March 9", ["Initech retainer", "Discovery sprint"]);
+  v = await P3.edit3(JOR, v.proposal.id, { instruction: "start Monday, March 9 and call the one-time fee Discovery sprint" }, O);
+  check("  and what they ask for there is theirs", worn(v) === "CRO, the Initech way | Monday, March 9 | Initech retainer | Discovery sprint", worn(v));
+
+  // A deleted block, put back.
+  outline = { ...OUTLINE, sections: OUTLINE.sections.map((q) => (q.kind === "plan" ? { ...q, title: "The Globex playbook" } : q)) };
+  v = await start();
+  build = { blocks: page().blocks.map((b) => (b.block_id === "plan" ? { ...b, title: "The Globex playbook" } : b)) };
+  v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+  v = await P3.patch3(JOR, v.proposal.id, { start: "Monday, January 11" }, O);
+  const goneOne = v.p3.blocks.find((b) => b.kind === "plan")!;
+  v = await P3.patch3(JOR, v.proposal.id, { removeBlock: goneOne.id }, O);
+  v = await P3.patch3(JOR, v.proposal.id, { addBlock: { title: goneOne.title, heading: goneOne.heading, body: goneOne.body } }, O);
+  check("a deleted block put back: its made-up title is still to settle", !v.canShare && v.ready.some((q) => q.label === "Section title: Globex to confirm"), v.ready);
+  const backId = v.p3.blocks.find((b) => b.title === goneOne.title)!.id;
+  v = await P3.patch3(JOR, v.proposal.id, { block: { id: backId, title: goneOne.title } }, O);
+  check("  typed by the member, it is theirs", v.canShare, v.ready);
+  const libr = await P3.saveBlock3(JOR, v.proposal.id, { block: backId, name: "Playbook" });
+  outline = OUTLINE;
+  v = await start();
+  build = page();
+  v = await P3.build3(JOR, v.proposal.id, { text: CALL }, O);
+  v = await P3.insertSaved3(JOR, v.proposal.id, { saved: libr.blocks[0].id }, O);
+  check("  and a block from their own library keeps its title", !v.p3.flags.length, v.p3.flags);
+
   // A title nobody said.
   outline = { ...OUTLINE, sections: OUTLINE.sections.map((q) => (q.kind === "plan" ? { ...q, title: "The Globex playbook" } : q)) };
   v = await start();

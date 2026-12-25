@@ -440,6 +440,8 @@ export async function start3(token: string | null, a: StartArgs, origin?: string
       if ((sName || (isOne && sEmailRaw)) && !p.signer) p.signer = { name: sName, email: sName ? "" : sEmailRaw, ...(sTitle ? { title: sTitle } : {}) };
       const src = known3(p, p.p3, me, PI.titleOf(d, me), standingOf(d, me.id, p.id));
       checkOptions(p.p3, src, [call]);
+      checkWords(p.p3, src, [call], { role: out?.role ? "" : p.p3.role, start: null, rows: [] }, PI.titleOf(d, me));
+      withCodeSections(p.p3);
       // The title is on the client's page, the tab and the contract: one that says what no source does is the plain one.
       if (out?.title && !saidIn(p.title, src, p.p3.money, [call])) (p.title = `Proposal for ${p.companyName || "your client"}`), log(p.p3, now, "Title kept plain: Merlin's own said something that isn't in your call or your cases");
       PI.touch(p, now);
@@ -560,6 +562,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     const x = p.p3;
     const pairs = blocksOf(x);
     const options = structuredClone(x.money.options);
+    const was = { role: x.role, start: x.start, rows: structuredClone(x.money.rows) };
     x.outline = structuredClone(n.outline);
     x.money = structuredClone(n.money);
     x.role = n.role;
@@ -570,6 +573,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
     x.src = knownTo(x.src, { texts: [ins] });
     if (x.src.notPrice) x.src.notPrice = x.src.notPrice.filter((v) => !typed.has(v));
     checkOptions(x, known3(p, x, me, PI.titleOf(d, me), standingOf(d, me.id, id)), [ins], options);
+    checkWords(x, known3(p, x, me, PI.titleOf(d, me), standingOf(d, me.id, id)), [ins], was, PI.titleOf(d, me));
     withCodeSections(x);
     if (x.stage === "page") syncBlocks(x, pairs, standingOf(d, me.id, id));
     for (const c of n.changes) log(x, now, c);
@@ -705,6 +709,22 @@ function checkOptions(x: P3, src: P3["src"], extra: string[], was: Money["option
     o.name = `Option ${i + 1}`;
     x.flags.push({ id: `option-${o.id}`, block: o.id, at: "option", text: `${o.name}: Merlin's name for it isn't in your call or your cases`, ...(f?.kind ? { kind: f.kind } : {}), ...(f?.words ? { words: f.words } : {}) });
   });
+}
+/** Everyday names for a fee, which name nobody. */
+const FEE_WORDS = "travel expenses mileage lodging hotels flights meals copywriting licenses licences subscriptions printing reimbursement";
+const PLAIN_FEE: Record<MoneyRow["cadence"], string> = { "one-time": "One-time fee", monthly: "Monthly fee", quarterly: "Quarterly fee", annually: "Annual fee" };
+/**
+ * The role, the start and the fees' names in Merlin's own words, checked the same way: the client reads them all. What was
+ * there before (`was`) stays, and stands in for what fails; else the member's title, a start to confirm, a plain name.
+ */
+function checkWords(x: P3, src: P3["src"], extra: string[], was: { role: string; start: string | null; rows: MoneyRow[] }, title: string): void {
+  const ok = (t: string) => saidIn(t, src, x.money, extra);
+  if (x.role !== was.role && !ok(x.role)) x.role = was.role || title || "Engagement";
+  // A start is a fact whatever its words: with no date in it, every word of it was said.
+  const heard = ` ${[...extra.map(norm), ...src.lines].join(" ")} `;
+  const said = (t: string) => ok(t) && (/\d/.test(t) || norm(t).split(" ").filter((q) => q.length > 3).every((q) => heard.includes(` ${q} `)));
+  if (x.start && x.start !== was.start && !said(x.start)) x.start = was.start;
+  for (const row of x.money.rows) if (!was.rows.some((q) => q.label === row.label) && !saidIn(row.label, src, x.money, [...extra, FEE_WORDS])) row.label = PLAIN_FEE[row.cadence];
 }
 /** A title to compare by, in any alphabet. */
 const titleKey = (t: string) => t.toLowerCase().replace(/\s+/g, " ").trim();
@@ -932,7 +952,7 @@ function cleanStyle(raw: unknown): BlockStyle | undefined {
 const cleanLayout = (raw: unknown): BlockLayout | undefined => ((BLOCK_LAYOUTS as readonly string[]).includes(String(raw)) ? (raw as BlockLayout) : undefined);
 
 /** The member's own edits. What they type is theirs: its figures and sentences become allowed sources. */
-export async function patch3(token: string | null, id: string, a: Patch3, origin?: string, nowMs = Date.now()): Promise<View3> {
+export async function patch3(token: string | null, id: string, a: Patch3, origin?: string, nowMs = Date.now(), /** The block added is from the member's own library. */ saved = false): Promise<View3> {
   const { seed, s, me } = await who(token);
   const p0 = mine3(s, me, id);
   open(p0, nowMs);
@@ -1081,8 +1101,9 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       const after = x.blocks.findIndex((q) => q.id === r.after);
       const at = after >= 0 ? after + 1 : Math.max(0, x.blocks.findIndex((q) => q.kind === "investment"));
       const nb: P3Block = { id: rid("b"), kind: "custom", title, heading: text(r.heading, 200), body: text(r.body, 6000), ...(cleanLayout(r.layout) ? { layout: cleanLayout(r.layout) } : {}), ...(cleanStyle(r.style) ? { style: cleanStyle(r.style) } : {}) };
-      // A copy of a block says nothing new.
-      changed(line(r.title, 60) || "New section", ...x.blocks.map((q) => q.title));
+      // A copy of a block, or a deleted one put back, says nothing new: its title is checked, not taken as typed.
+      if (saved) typed(title);
+      else x.flags.push(...checkBlocks([{ ...nb, heading: "", body: "" }], known3(p, x, me, PI.titleOf(s, me), standing), x.money).flags.map((f, i) => ({ ...f, id: `${nb.id}-t${i}` })));
       changed(nb.heading, ...x.blocks.map((q) => q.heading)), changed(nb.body, ...x.blocks.map((q) => q.body));
       const own = sectionsOf(x);
       x.blocks.splice(at, 0, nb);
@@ -1457,7 +1478,7 @@ export async function insertSaved3(token: string | null, id: string, a: { saved?
   const { s, me } = await who(token);
   const b = libOf(s, me.id).blocks.find((q) => q.id === a.saved);
   if (!b) throw new ProposalProblem("That saved block isn't in your library anymore.", 409);
-  return patch3(token, id, { rev: a.rev, addBlock: { title: b.title, heading: b.heading, body: b.body, layout: b.layout ?? layoutOfKind(b.kind), style: b.style, after: a.after } }, origin, nowMs);
+  return patch3(token, id, { rev: a.rev, addBlock: { title: b.title, heading: b.heading, body: b.body, layout: b.layout ?? layoutOfKind(b.kind), style: b.style, after: a.after } }, origin, nowMs, true);
 }
 
 /** The seat the member is pitching at this company, from their latest deal there (its pitch, in their words), for the cover's eyebrow. */
