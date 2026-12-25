@@ -19,6 +19,7 @@ import type { LookingRow, LookingView } from "@/lib/visitors/read";
 import { ADD_WORDS, countWords, dayWord, isNews, lookedWords, newFunctionWords, othersOne, othersWords, peersWord, readPricing, trailOf, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
+import { HowThis } from "../HowThis";
 import { copyText, useMedia } from "../hooks";
 import { shown, type CoInfo } from "../model";
 import { usePipeline } from "../pipelineStore";
@@ -440,7 +441,8 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   };
   const own = view.places.filter((p) => p.kind === "website");
   const waits = own.find((p) => p.status === "waiting") ?? null;
-  const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nThank you.`)}` : null;
+  const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nThank you.`)}` : null;
+  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Copied. Paste it just before </head> on your website." : line, !ok));
   return (
     <div className="lk-set">
       <article className="lk-detail">
@@ -465,12 +467,18 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
         </ul>
         {view.sites && waits ? (
           <>
-            <button type="button" className="m-btn m-btn-primary" onClick={() => void copyText(waits.line!).then((ok) => toast(ok ? "Copied. Paste it just before </head> on your website." : waits.line!, !ok))}>
+            <button type="button" className="m-btn m-btn-primary" onClick={() => copy(waits.line!)}>
               Copy the line
             </button>
             <a className="m-btn m-btn-secondary" href={mail!}>
               Email my web person
             </a>
+            <HowThis>
+              <p>The line loads after your page, so your website never waits for Merlin. If your website blocks scripts written in its pages, use the plain line instead.</p>
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => copy(waits.plain!)}>
+                Copy the plain line
+              </button>
+            </HowThis>
           </>
         ) : view.sites && !own.length ? (
           <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site }))}>

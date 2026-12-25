@@ -33,7 +33,7 @@ import { lookingOpen } from "../lib/visitors/env";
 import { FUNCTIONS } from "../lib/tableFields";
 import { joinedWith18 } from "./policyOn.mts";
 import { firecrawl, sourcesNow, useSources, type Sources } from "../lib/visitors/sources";
-import { visitorsScript } from "../lib/visitors/script";
+import { plainLine, siteLine, visitorsScript } from "../lib/visitors/script";
 
 (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
   m.exports = {};
@@ -334,6 +334,31 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
   q.go(4);
   check("on Revenue Nomad only a profile's own page is sent, by its name in the address", JSON.parse(String(p.posts[0]?.init.body)).p === "jo-doe" && q.posts.length === 0);
   check("Global Privacy Control, Do Not Track, a robot and a tab nobody looks at send nothing", [run({ nav: { globalPrivacyControl: true } }), run({ nav: { doNotTrack: "1" } }), run({ nav: { webdriver: true } }), run({ seen: "hidden" })].every((r) => (r.go(9), r.posts.length === 0)));
+  // The line itself, in a page that is still loading and in one that has loaded (as a tag manager adds it).
+  const inPage = (line: string, readyState: string) => {
+    const added: string[] = [];
+    const waits: (() => void)[] = [];
+    const later: (() => void)[] = [];
+    const doc = {
+      readyState, head: { appendChild: (x: { src?: string; at: string[] }) => void added.push([x.src, ...x.at].join(" ")) },
+      createElement: (tag: string) => ({ tag, at: [] as string[], setAttribute(k: string, v: string) { this.at.push(`${k}=${v}`); } }),
+    };
+    const code = /^<script>([^<]*)<\/script>$/.exec(line)?.[1];
+    if (code === undefined) return ["asks at once, and the page's load waits"];
+    vm.runInNewContext(code, { window: { addEventListener: (what: string, f: () => void) => void (what === "load" && waits.push(f)) }, document: doc, setTimeout: (f: () => void) => void later.push(f) });
+    const steps = [added.length];
+    for (const f of waits) f();
+    steps.push(added.length); // the load event itself is over before anything is asked
+    for (const f of later) f();
+    return [steps.join(), ...added];
+  };
+  const asks = "https://merlin.example.com/api/visitors/script data-site=v_KEY";
+  check(
+    "the line asks Merlin for its script only once the page has loaded, once, with whose site it is; a page that is already there is asked at once",
+    [["loading", "0,0"], ["interactive", "0,0"], ["complete", "0,0"]].every(([state, steps]) => inPage(siteLine("https://merlin.example.com", "v_KEY"), state).join("|") === `${steps}|${asks}`) && inPage(siteLine("https://merlin.example.com", "v_KEY", true), "loading")[1] === `${asks} data-profiles=/operators/`,
+    [inPage(siteLine("https://merlin.example.com", "v_KEY"), "loading"), inPage(siteLine("https://merlin.example.com", "v_KEY", true), "complete")],
+  );
+  check("the second choice, for a website that blocks scripts written in its pages, is a plain tag", plainLine("https://merlin.example.com", "v_KEY", true) === '<script async src="https://merlin.example.com/api/visitors/script" data-site="v_KEY" data-profiles="/operators/"></script>');
   check("the line keeps nothing in the browser", !/cookie|localStorage|sessionStorage|indexedDB|referrer[^P]|userAgent/.test(visitorsScript("https://merlin.example.com")));
 }
 
@@ -417,7 +442,7 @@ const React = await import("react");
   check("a card and the page never say one sentence twice", [page, clientPage, lockedPage, link0].every((t) => new Set(t).size === t.length), [page, clientPage, lockedPage, link0].map((t) => t.filter((x, n) => t.indexOf(x) !== n)));
 
   const day0 = { day: T0, ruled: { home: 5, vpn: 2 }, visits: 200, companies: 2, named: 9, unconfirmed: 1, later: 3, unlinked: 40, taps: 2, lookups: 9, networks: 4, hits: 2, credits: 14 };
-  const score = (o: object = {}) => text(draw(el(D.LookingCard, { d: { days: [day0], companies: 2, marks: { right: 0, wrong: 0 }, trial: { visits: 200, named: 1, acted: 1 }, limits: { day: 20, month: 200 }, line: "<script>", ...o } })));
+  const score = (o: object = {}) => text(draw(el(D.LookingCard, { d: { days: [day0], companies: 2, marks: { right: 0, wrong: 0 }, trial: { visits: 200, named: 1, acted: 1 }, limits: { day: 20, month: 200 }, line: "<script>", plain: "<script async>", ...o } })));
   const s0 = score();
   check("the scorecard counts different companies, wrong ones, and the visits nobody could be asked about", s0.includes("2 companies looked at members in 30 days.") && [["Visits with a name", "9"], ["Couldn't be asked about", "A limit was reached, or a source was away", "3"], ["Profiles not on Merlin", "Not counted as visits", "40"], ["\u201cWrong company?\u201d taps", "2"]].every((x) => s0.join("|").includes(x.join("|"))), s0);
   check("test 1: 30 people at work, 9 in 10 names right; test 2: 90 days, the share named and who acted", s0.join("|").includes("Test 1: 30 people at work|Pass: 9 in 10 names right|None checked") && s0.join("|").includes("Test 2: 90 days|1 member acted on a name|Under 1% named") && !s0.some((x) => /20 companies|20 real/.test(x)), s0);
@@ -1074,7 +1099,7 @@ try {
   const none0 = (await adm("m_own", { website: "northwindlabs.example", mark: null })).j;
   check("a mark changed or taken back is counted once", flip.marks.right === 0 && flip.marks.wrong === 1 && none0.marks.right === 0 && none0.marks.wrong === 0, [flip.marks, none0.marks]);
   const second = await adm("m_adm");
-  check("another admin gets counts and the site's line, with no company, no member and no say", second.status === 200 && second.j.days.length > 0 && second.j.line.includes('data-profiles="/operators/"') && !("names" in second.j) && !/fernhill|larkspur|northwind|m_ana/.test(JSON.stringify(second.j)) && (await adm("m_adm", { website: "fernhill.example", mark: "wrong" })).status === 403 && (await adm("m_ana")).status === 403 && (await adm("m_own", undefined, "; rn_as_member=1")).status === 403, second);
+  check("another admin gets counts and the site's line, with no company, no member and no say", second.status === 200 && second.j.days.length > 0 && second.j.line.includes('s.setAttribute("data-profiles","/operators/")') && second.j.plain.includes('data-profiles="/operators/"') && !("names" in second.j) && !/fernhill|larkspur|northwind|m_ana/.test(JSON.stringify(second.j)) && (await adm("m_adm", { website: "fernhill.example", mark: "wrong" })).status === 403 && (await adm("m_ana")).status === 403 && (await adm("m_own", undefined, "; rn_as_member=1")).status === 403, second);
   check("not even the owner sees whose page a company read", !/m_ana|ana-asks|Ana Asks|ben-books/.test(JSON.stringify(none0)));
   said.length = 0;
   await S.sayVisitorDay(NOW + DAY);
@@ -1113,7 +1138,7 @@ try {
   process.env.RN_VISITORS_SITES = "1";
   const s1 = await mine("m_ana", { op: "site", website: "https://www.AnaAsks.example/home" });
   const placeA = s1.j.places.find((p: Any) => p.kind === "website");
-  check("on, any form of the website is taken, once, with its line to paste", placeA?.website === "anaasks.example" && placeA.status === "waiting" && placeA.line === `<script async src="https://merlin.example.com/api/visitors/script" data-site="${placeA.id}"></script>` && (await mine("m_ana", { op: "site", website: "anaasks.example" })).j.places.length === 2);
+  check("on, any form of the website is taken, once, with its line to paste", placeA?.website === "anaasks.example" && placeA.status === "waiting" && placeA.line === siteLine("https://merlin.example.com", placeA.id) && placeA.plain === plainLine("https://merlin.example.com", placeA.id) && (await mine("m_ana", { op: "site", website: "anaasks.example" })).j.places.length === 2);
   check("Revenue Nomad's site is nobody's own, and the limit of 3 is said", (await mine("m_ana", { op: "site", website: "revenuenomad.com" })).status === 400 && (await mine("m_ana", { op: "site", website: "two.example" })).status === 200 && (await mine("m_ana", { op: "site", website: "three.example" })).status === 200 && (await mine("m_ana", { op: "site", website: "four.example" })).j.error === `You can add up to ${C.SITES_MAX} websites.`);
   check("nobody turns another member's website off", (await mine("m_ben", { op: "place", id: placeA.id, on: false })).status === 400);
   const own1 = (await S.siteByKey(placeA.id))!;

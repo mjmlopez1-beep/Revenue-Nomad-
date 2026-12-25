@@ -13,9 +13,9 @@ import { rnLinkOn } from "../rnlink/client";
 import { visitorSitesOn, visitorsOn } from "./env";
 import { POOL_DAYS, VISITORS_KEEP_DAYS, countsFrom, dayOf, ownVisitors, placeStatus, type OwnRow, type PageKind, type PlaceStatus } from "./core";
 import { othersFor, workThere, workedAt } from "./pool";
+import { plainLine, siteLine } from "./script";
 import { isNews } from "./words";
 import { claimShown, fnOf, lockedOrder, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
-
 
 /** A company as this member may see it. Locked: only that there is one. */
 export interface SeenCompany {
@@ -141,12 +141,11 @@ export interface LookingView {
   from: string | null;
   mine: LookingRow[];
   others: LookingRow[];
-  places: (VisitorPlace & { /** What a member's website adds. */ line?: string })[];
+  /** `line`: what a member's website adds. `plain`: the same for a website that blocks scripts written in its pages. */
+  places: (VisitorPlace & { line?: string; plain?: string })[];
   /** Members may add their own website (RN_VISITORS_SITES). */
   sites: boolean;
 }
-/** The line a website adds. `profiles`: revenuenomad.com's, where only a fractional's own page counts. */
-export const siteLine = (origin: string, key: string, profiles = false): string => `<script async src="${origin}/api/visitors/script" data-site="${key}"${profiles ? ' data-profiles="/operators/"' : ""}></script>`;
 /** What the screen draws (app/post/ui3/Looking.tsx). */
 export async function lookingView(me: Member, origin: string, nowMs = Date.now()): Promise<LookingView | null> {
   const f = await visitorFacts(me, nowMs);
@@ -160,7 +159,7 @@ export async function lookingView(me: Member, origin: string, nowMs = Date.now()
     mine: f.mine.map(({ company, ...r }) => ({ ...r, ...row(company) })),
     others: f.pool.map((r) => row(r.company)),
     // A profile that can't be added while the Revenue Nomad link is off is no place to offer.
-    places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id) } : p)),
+    places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id), plain: plainLine(origin, p.id) } : p)),
     sites: visitorSitesOn(),
   };
 }

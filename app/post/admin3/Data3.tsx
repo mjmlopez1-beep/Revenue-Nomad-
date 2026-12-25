@@ -196,7 +196,7 @@ export function Full({ d }: { d: PortalReport["data"] }) {
   );
 }
 
-type Score = VisitorScore & { limits: { day: number; month: number }; line: string | null; /** The owner alone. */ names?: NamedCompany[] };
+type Score = VisitorScore & { limits: { day: number; month: number }; line: string | null; /** For a site that blocks scripts written in its pages. */ plain: string | null; /** The owner alone. */ names?: NamedCompany[] };
 const num = (n: number) => n.toLocaleString("en-US");
 /** The first test: people at known employers each open one profile from work, and the owner says Right or Wrong. */
 export const TEST_PEOPLE = 30;
@@ -241,9 +241,12 @@ export function LookingCard({ d }: { d: Score }) {
           <button type="button" className="a3-btn" onClick={() => void copyText(d.line!)}>
             Copy the site&apos;s line
           </button>
+          <button type="button" className="a3-btn" onClick={() => void copyText(d.plain!)}>
+            Copy the plain line
+          </button>
         </div>
       ) : null}
-      <What>Test 1 comes first: {TEST_PEOPLE} people at known employers each open one profile from work, and the owner says Right or Wrong. A name shows only when the company&apos;s own network, its own address or two sources say so. The line goes just before the end of the head on revenuenomad.com&apos;s /operators/ pages, and on no other page.</What>
+      <What>Test 1 comes first: {TEST_PEOPLE} people at known employers each open one profile from work, and the owner says Right or Wrong. A name shows only when the company&apos;s own network, its own address or two sources say so. The line goes just before the end of the head on revenuenomad.com&apos;s /operators/ pages, and on no other page. It loads after the page does, so a page never waits for Merlin. The plain line does make it wait: use that one only if the site blocks scripts written in its pages.</What>
     </article>
   );
 }
