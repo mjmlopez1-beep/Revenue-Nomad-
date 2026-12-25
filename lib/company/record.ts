@@ -23,7 +23,7 @@ import type { RouteNode, RouteView, WayInView } from "../paths/types";
 import { STAGE_WORDS, isOpen, shortDay, type IntroRec, type PipelineRec, type Stage } from "../pipeline";
 import { sigAgeDays, sigRuleAge, type RadarRow, type RadarSigView } from "../radar/types";
 import { gapWords, leaderOfRec } from "../read/leaderStatus";
-import { shortSeatRole } from "../seatTitle";
+import { shortTitle } from "../seatTitle";
 import { isLate, nextOf } from "../../app/post/pipeline/model";
 import type { DayWay } from "../dayTypes";
 
@@ -153,8 +153,6 @@ export function signalWords(row: Pick<RadarRow, "sigs" | "kinds">, open: Move["o
 
 /** "CRO · decides" reads "CRO"; "Decides" says nothing the node's place doesn't. */
 const subOf = (n: RouteNode): string | null => (n.seat ? (n.at === "held" ? n.seat.replace(/^Fractional\b/, "Past") : n.seat) : null) ?? shortTitle(n.sub?.replace(/\s*·\s*decides\b.*$/i, "").replace(/^(decides|whoever decides)\b.*$/i, "").trim() || null);
-/** "Chief Revenue Officer" reads "CRO", as it does everywhere a card is small (lib/seatTitle.ts). */
-const shortTitle = (t: string | null): string | null => (t && /^(chief|vice president)\b/i.test(t) ? shortSeatRole(t) || t : t);
 const isNamed = (n: RouteNode | undefined): boolean => !!n && !n.locked && !n.company;
 const lc = (v: string) => (/^(Their|The|A|An|Whoever)\b/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v);
 

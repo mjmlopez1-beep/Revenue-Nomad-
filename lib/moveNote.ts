@@ -362,7 +362,7 @@ function storyTemplate(f: NoteFacts): Template {
   // the ask (the bridge goes first).
   const toned = (l: StoryLine): Tone =>
     l.part === "ask"
-      ? { casual: l.text.replace("could I send a", "could I send over a"), neutral: l.text, formal: l.text.replace("could I send a", "may I send you a").replace("I can send a short note", "I would be glad to send a short note") }
+      ? { casual: l.text.replace("could I send a", "could I send over a").replace("role. Could I send a", "role. Could I send over a"), neutral: l.text, formal: l.text.replace("could I send a", "may I send you a").replace("role. Could I send a", "role. May I send you a").replace("I can send a short note", "I would be glad to send a short note") }
       : same(l.text);
   const asTemplate = (x: Story): Template => ({
     subject: x.subject,

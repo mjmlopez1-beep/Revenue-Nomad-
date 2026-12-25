@@ -16,13 +16,13 @@
  * lib/dayList.ts builds the input; `firstReply` decides the state. Pure: relative imports only.
  */
 import type { DayCo, DayFollow, DayWay } from "./dayTypes";
-import { agoWords, factOf, firstName, waitsOnMember, type AskAnswer } from "./company/record";
+import { agoWords, factOf, firstName, leadSignal, waitsOnMember, type AskAnswer } from "./company/record";
 import { SNOOZE_FOLLOW_UP_DAYS, noteSeen, planSeen, shortDay, type OpenedNote, type PipelineEntry, type PipelineRec, type PipelineView, type PlanDo } from "./pipeline";
 import type { Move } from "./moves";
 import type { CompanyRec } from "./tableTypes";
 import { sigAgeDays, type RadarRow } from "./radar/types";
 import { localDay } from "./localDay";
-import { PLAN_TAB, PLAN_TAB_NEXT, type PlanStep } from "./firstReplyWords";
+import { PLAN_TAB, PLAN_TAB_NEXT, isJob, type PlanStep } from "./firstReplyWords";
 import { COMPANY_SAY } from "./priceWords";
 
 export * from "./firstReplyWords";
@@ -48,7 +48,7 @@ export interface PlanPick {
   head: string;
   /** "Dana can introduce you". Where the rows would say the same (ReplyPlan.same): "Posted 2 days ago", or nothing. */
   sub: string | null;
-  /** Beside "Why now" on the note: "Head of Sales posted 4 days ago". */
+  /** Beside "Note 1 of 3": "Northwind Labs · posted 4 days ago". */
   why: string;
   /** Opened with one of the trial's free opens first. */
   open: boolean;
@@ -56,8 +56,10 @@ export interface PlanPick {
 export interface PlanSent {
   entry: string;
   co: DayCo;
-  /** "Omar Haddad", "The CFO"; with nobody named, the company. */
+  /** "Omar Haddad", "The CFO"; with nobody named, the company. After an introduction, who decides there: the note goes to them. */
   who: string;
+  /** write: who made the introduction, in a sentence ("Dana"). */
+  by?: string;
   /** In a sentence: "Omar", "the CFO", "Quarry Analytics", "this company". */
   first: string;
   /** A person by name: their picture, and a button that says "Omar". A role or a company has the logo, and "Write back". */
@@ -167,19 +169,19 @@ export function realRow(row: RadarRow, open: Move["open"]): RadarRow | null {
   return !row.sigs?.length && row.kinds[0] && REAL_SIGNALS.has(row.kinds[0]) && row.lines[0] ? { ...row, kinds: [row.kinds[0]], lines: [row.lines[0]] } : null;
 }
 
-/** "posted 4 days ago" for an open role, else "4 days ago". Only a day on file is said. */
+/** "4 days ago": how long ago the role was posted, else its signal. Only a day on file is said. */
 function sinceWhen(row: RadarRow, open: Move["open"], today: string): string | null {
-  const g = open ? (row.sigs ?? []).find((x) => x.kind === "role") : (row.sigs ?? [])[0];
-  const day = open?.since?.slice(0, 10) ?? g?.at ?? null;
+  const day = open?.since?.slice(0, 10) ?? leadSignal(row, !!open)?.at ?? null;
   const n = day ? sigAgeDays(day, today) : null;
-  const when = n !== null && n >= 0 && n < 60 ? agoWords(n) : null;
-  return when && open && tidy(open.title) ? `posted ${when}` : when;
+  return n !== null && n >= 0 && n < 60 ? agoWords(n) : null;
 }
-/** "Head of Sales posted 4 days ago". */
-export function whyNow(head: string, row: RadarRow, open: Move["open"], today: string): string {
+/** The news in Merlin's own short words for it (lib/radar/format.ts KIND). */
+const NEWS: Partial<Record<RadarRow["kinds"][number], string>> = { funding: "raised money", departure: "leader left" };
+/** Which company and why now, on one line of the note's sheet: "Northwind Labs · posted 4 days ago", "Fernhill Data · raised money 2 days ago". */
+export function whyNow(co: string | null, row: RadarRow, open: Move["open"], today: string): string {
   const when = sinceWhen(row, open, today);
-  if (open && tidy(open.title)) return `${tidy(open.title)} ${when ?? "is open now"}`;
-  return when ? `${head}, ${when}` : head;
+  const news = open ? null : NEWS[leadSignal(row, false)?.kind ?? row.kinds[0]];
+  return `${co ?? "This company"} · ${news ? [news, when].filter(Boolean).join(" ") : when ? `posted ${when}` : "open now"}`;
 }
 
 /** At a company still locked, where nobody is named yet. */
@@ -201,7 +203,7 @@ export function planWay(x: Pick<PickIn, "way" | "kind" | "warm">): { rank: numbe
   if (w.kind === "know") return { rank: 1, sub: /^You know the (.+) directly\.$/.test(w.head) ? `You know ${f}, the ${/^You know the (.+) directly\.$/.exec(w.head)![1]}` : `You know ${f}` };
   if (w.kind === "write") {
     const t = w.nodes[w.nodes.length - 1]?.sub;
-    return { rank: 4, sub: t && t.length <= 24 && !/\b(hired|managed)\b|^(a leader|decision maker)$/i.test(t) ? `Write to ${f}, the ${t}` : `Write to ${f}` };
+    return { rank: 4, sub: t && t.length <= 24 && isJob(t) ? `Write to ${f}, the ${t}` : `Write to ${f}` };
   }
   return null;
 }
@@ -220,8 +222,8 @@ export function planPicks(xs: readonly PickIn[], opensLeft: number): PlanPicked[
       if (!row || !way || (locked && opensLeft <= 0)) return [];
       const name = locked ? x.row.name ?? x.rec.shownName ?? null : x.rec.name;
       const line = factOf(name, x.rec, row, x.open, x.fn).replace(/\.$/, "");
-      const day = sinceWhen(row, x.open, x.today);
-      return [{ rank: x.fresh ? Math.min(way.rank, WARM_LOCKED) : way.rank, fresh: !!x.fresh, k, p: { co: { id: x.rec.id, name, locked }, head: line, sub: way.sub, why: whyNow(line, row, x.open, x.today), open: locked, to: locked ? null : noteTo(x.way), mail: !!x.mail, day: day && cap(day) } }];
+      const day = ((when) => (when && x.open && tidy(x.open.title) ? `posted ${when}` : when))(sinceWhen(row, x.open, x.today));
+      return [{ rank: x.fresh ? Math.min(way.rank, WARM_LOCKED) : way.rank, fresh: !!x.fresh, k, p: { co: { id: x.rec.id, name, locked }, head: line, sub: way.sub, why: whyNow(name, row, x.open, x.today), open: locked, to: locked ? null : noteTo(x.way), mail: !!x.mail, day: day && cap(day) } }];
     })
     .sort((a, b) => Math.min(a.rank, 4) - Math.min(b.rank, 4) || Number(b.fresh) - Number(a.fresh) || Number(b.p.mail) - Number(a.p.mail) || a.rank - b.rank || a.k - b.k)
     .map((x) => x.p);
@@ -332,7 +334,7 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
     const a = said(e);
     if (a) return row(2, "read", `answered ${agoWords(ago(a.at))}`, a.at, { chat: a.conversation });
     const m = made(e);
-    if (m && e.intro?.yes) return row(1, "write", `introduced you ${agoWords(ago(m.madeAt!))}`, m.madeAt!);
+    if (m && e.intro?.yes) return row(1, "write", `introduced you ${agoWords(ago(m.madeAt!))}`, m.madeAt!, { by: called(e.intro.by, co) });
     // The deal's own day, the one Pipeline and the morning email say.
     const due = !!e.due && e.due <= x.today && !e.lateOff;
     const asked = e.intro?.status === "asked";
@@ -352,7 +354,7 @@ export function firstReply(x: PlanIn): Omit<ReplyPlan, "free"> | null {
       kind: "talk", entry: e.id, co, first: f,
       head: e.other ? `Someone at ${co.name ?? "this company"} wrote back.` : `Does ${f} want to talk?`,
       line: e.other ? "Do they want to talk?" : `${cap(f)}${who && co.name ? ` at ${co.name}` : ""} replied ${day}.`,
-      yes: isName(who) ? `Yes, ${f} does` : "Yes, they do", later: "Not now", no: isName(who) ? `${f} said no` : "They said no",
+      yes: isName(who) ? `Yes, ${f} does` : "Yes, they do", later: isName(who) ? `${f} said not now` : "They said not now", no: isName(who) ? `${f} said no` : "They said no",
       seen: seen(e), key: talkKey(e), ...(e.fix.includes("notReply") ? { fix: true as const } : {}), ...(e.other ? { other: true as const } : {}),
     };
   };
@@ -540,7 +542,7 @@ export function planSaid(d: PlanDo, first: string, co: string | null): string {
     case "talk":
       return `Saved. ${cap(first)} wants to talk.`;
     case "notnow":
-      return `${deal} moved to Not now.`;
+      return `Saved. ${cap(first)} said not now.`;
     case "no":
       return `${deal} moved to Lost.`;
     case "made":

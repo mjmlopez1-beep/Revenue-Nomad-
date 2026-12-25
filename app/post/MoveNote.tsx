@@ -56,7 +56,8 @@ import { useAppMaybe } from "./shell/pages";
 import { DontMention } from "./ui3/LookNote";
 import { Avatar } from "../ui/Avatar";
 import { SentButtons, SentCard, SubjectBox, sentHead, useSentAsk } from "./SentAsk";
-import { seatTitle } from "@/lib/seatTitle";
+import { seatTitle, shortTitle } from "@/lib/seatTitle";
+import { noteTitle } from "@/lib/firstReplyWords";
 import "./movenote.css";
 import { BrandLogo } from "../ui/BrandLogo";
 
@@ -282,7 +283,9 @@ export function NoteSheet({
     toast(r.message || "Sent.", false, { action: { label: "Open conversation", onClick: () => (c ? openConversation(ui.openPage, c.id) : ui.openPage("messages")) } });
     onSent("merlin");
   };
-  const title = (facts.kind === "roleCold" || (facts.kind === "buyer" && !!m.open)) && !to ? "A note for the open role" : `A note to ${first ?? "them"}`;
+  // From Home's plan the title says who they are too. An ask for an introduction keeps to the name.
+  const job = way.kind === "buyer" ? way.title : way.kind === "know" ? way.person.title : null;
+  const title = (facts.kind === "roleCold" || (facts.kind === "buyer" && !!m.open)) && !to ? "A note for the open role" : plan && first && !help ? noteTitle(first, shortTitle(job)) : `A note to ${first ?? "them"}`;
   // Approve and send: every note but a message to a seat holder on Merlin (that one goes on Merlin).
   const sendable = send.on && !onMerlin;
   const approveIt = () => {

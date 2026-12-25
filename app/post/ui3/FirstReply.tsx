@@ -66,6 +66,7 @@ function When({ say }: { say: string }) {
     </small>
   );
 }
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A row's own button. */
 function rowSay(r: PlanSent): { label: string; say: string } | null {
   switch (r.act) {
@@ -186,7 +187,7 @@ export function FirstReply({ plan: p, pipe }: { plan: ReplyPlan; pipe: PipelineV
   const goFollow = (entry: string, title: string, why: string) => (pipe?.entries.some((e) => e.id === entry) ? setFollow({ entry, title, why }) : goDeal(entry));
   const rowGo = (r: PlanSent) => {
     if (r.act === "read") return openConversation(c.openPage, r.chat!);
-    if (r.act === "write") return setNote({ co: r.co, tab: "Next note", why: `${r.who} introduced you` });
+    if (r.act === "write") return setNote({ co: r.co, tab: "Next note", why: `${r.co.name ?? "This company"} · ${cap(r.by ?? "")} introduced you` });
     if (r.act === "open") return goDeal(r.entry);
     goFollow(r.entry, rowSay(r)!.say, r.when);
   };

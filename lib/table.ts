@@ -78,7 +78,7 @@ import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timin
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
 import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
-import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE } from "./firstReplyWords";
+import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE, firstReplyOn } from "./firstReplyWords";
 import { freeEmails, planTrial } from "./firstReplyServer";
 import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
 import { BACKUP_FILE, holdUploads, readMaybeGzip, snapshot } from "./backup";
@@ -15232,7 +15232,7 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
           return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
         })
     : [];
-  return { cases, seats };
+  return { cases, seats, ...(firstReplyOn() ? { newer: true as const } : {}) };
 }
 /**
  * The company's side of an outreach story on the server (lib/paths, workflows): the same facts the member's own record

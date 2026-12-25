@@ -16,7 +16,7 @@ export interface PlanNote {
   title?: string;
   /** "Note 1 of 3". Empty on a follow-up. */
   tab: string;
-  /** "Head of Sales posted 4 days ago"; on a follow-up "Quarry Analytics · sent 5 days ago". */
+  /** Which company, and why now: "Northwind Labs · posted 4 days ago", "Halcyon Freight · Dana introduced you"; on a follow-up "Quarry Analytics · sent 5 days ago". */
   why: string;
   /** Not this company: it leaves the plan, and the next one takes its place. Null where there is nothing to swap. */
   skip: (() => void) | null;
