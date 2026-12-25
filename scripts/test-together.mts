@@ -9,6 +9,7 @@
  *   3  what Money keeps reaches the member's own pages and nothing else: no email and no connector reads it
  *   4  the prizes for signing up wait until the first note went out, and only for a member who has the plan
  *   5  "Yes, I sent it" from Your first reply, taken back with the new Pipeline's Undo: the note is asked about again
+ *   6  a signed SOW wins the deal that waited for it, whatever stage it was at, in one tap and with one Undo; nothing else does
  */
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -238,6 +239,81 @@ process.env.RN_PIPE2 = "1";
   delete process.env.RN_PIPE2;
   const off = await act({ type: "pipeline.unsent", id: e.id });
   eq("the new Pipeline switched off meanwhile: Undo still takes it back, and asks again", [again.refused ?? false, off.refused ?? false, await kept(), (await log()).entries.find((x) => x.id === e.id)!.follow], [false, false, [["Priya Raman", false, true]], e.follow]);
+}
+
+/* ---------- 6 ---------- */
+
+part("6. A signed SOW wins the deal that waited for it");
+process.env.RN_PIPE2 = "1";
+process.env.RN_MONEY = "1";
+{
+  const { performPipeline } = await import("../lib/pipelineActions");
+  type Term = Record<string, unknown>;
+  const START = `${month(2)}-01`;
+  const TERM = { kind: "retainer", cents: 1_200_000, start: START, until: new Date(Date.parse(`${month(8)}-01T00:00:00Z`) - DAY).toISOString().slice(0, 10), then: "ends" };
+  /** Vera's Pipeline with this deal at Larkfield (none: null), and their SOW, read and waiting to be saved. */
+  const start = (stage: string | null, term: Term = {}, more: Record<string, unknown> = {}, clients: unknown[] = []) =>
+    T.tableInternals.mutate((s) => {
+      const e = stage && { ...(deal("d_lk", "c_tolarkfield", stage, t0, { ago: 6, to: { name: "Marcus Bell", role: "CRO" }, ...(stage === "proposal" ? { value: 12000 } : {}) }) as Record<string, unknown>), ...(stage === "proposal" ? { start: month(2), months: 6 } : {}), ...more };
+      (s.pipeline ??= {})[ID.VERA] = { intros: [], entries: (e ? [e] : []) as never };
+      (s.money ??= {})[ID.VERA] = { clients: clients as never, drafts: [{ id: "dr_lk", at: iso(t0), from: "sow", file: "Larkfield SOW.pdf", name: "Larkfield Energy", companyId: "c_tolarkfield", key: "f_lk", term: { ...TERM, ...term } as never, rows: [], asks: [] }] };
+    });
+  let n = 0;
+  const go = async (op: MoneyOp) => (await moneyTap(TOK.VERA, { ...op, key: `together-six-${++n}` }))!;
+  const at = async () => (await T.loadState()).pipeline![ID.VERA].entries.map((e) => e.stage);
+  const entry = async () => (await T.loadState()).pipeline![ID.VERA].entries[0];
+  const filed = async () => ((await T.loadState()).money?.[ID.VERA]?.clients ?? []).map((c) => c.terms.map((t) => [t.cents, !!t.unsigned, t.deal ?? null]));
+  const seen = async () => ((p) => ({ clients: p.clients.filter((c) => c.face.name === "Larkfield Energy").length, best: p.sum.best, proposals: p.proposals.count, asks: p.needPay.length }))((await moneyFor(TOK.VERA))!);
+  const keep = { op: "keepDraft", id: "dr_lk" } as MoneyOp;
+  const said = (a: { ok: boolean; say?: string }) => a.say;
+  const ONE = { clients: 1, best: 7_200_000, proposals: 0, asks: 0 };
+
+  await start("proposal");
+  const out = await seen();
+  const a = await go(keep);
+  eq("a proposal is out, its signed SOW is saved: the deal is won in that tap, and the member hears it", [a.ok, said(a), await at(), (a as { deals?: true }).deals], [true, "Larkfield Energy is on your list. Their deal is marked won.", ["won"], true]);
+  eq("...Money has them once, at the SOW's pay, and asks nothing", await seen(), ONE);
+  eq("...the deal knows the month work starts, and its own price is as it was", [(await entry()).start, (await entry()).value], [month(2), { amount: 12000, per: "month" }]);
+  const day = await home0();
+  eq("...Home counts one won deal at that price, and no proposal", [day.pipeline.find((s) => s.key === "won")?.deals.map((d) => d.value), day.pipeline.find((s) => s.key === "proposal")?.deals.length ?? 0], [[12000], 0]);
+  const u = await go({ op: "undo", id: (a as { undo: string }).undo } as MoneyOp);
+  eq("...one Undo takes back both: the deal is at Proposal, the SOW waits to be saved", [u.ok, await at(), (await T.loadState()).money![ID.VERA].drafts?.length, await filed(), (u as { deals?: true }).deals, await seen()], [true, ["proposal"], 1, [], true, out]);
+  eq("...saved again after that, it is won again", [(await go(keep)).ok, await at(), await seen()], [true, ["won"], ONE]);
+
+  for (const stage of ["meeting", "replied", "sent", "reach"]) {
+    await start(stage);
+    const k = await go(keep);
+    eq(`the deal was still at ${stage}: won, once in Money, and Undo puts it back there`, [k.ok, await at(), await seen(), (await go({ op: "undo", id: (k as { undo: string }).undo } as MoneyOp)).ok, await at()], [true, ["won"], ONE, true, [stage]]);
+  }
+
+  await start("proposal", { unsigned: true });
+  const w = await go(keep);
+  eq("a SOW that is not signed yet: the deal stays where it is", [w.ok, said(w), await at(), await filed()], [true, "Larkfield Energy is on your list.", ["proposal"], [[[1_200_000, true, null]]]]);
+  const y = await go({ op: "signed", client: (w as { id: string }).id } as MoneyOp);
+  eq("...They signed: won with it", [y.ok, said(y), await at(), await seen()], [true, "Larkfield Energy is signed. Their deal is marked won.", ["won"], ONE]);
+  eq("...and back with one Undo", [(await go({ op: "undo", id: (y as { undo: string }).undo } as MoneyOp)).ok, await at(), await filed()], [true, ["proposal"], [[[1_200_000, true, null]]]]);
+
+  await start("proposal", { cents: 3_000_000 });
+  await go(keep);
+  eq("a SOW for more than twice as much is other work: the proposal stays open", await at(), ["proposal"]);
+
+  await start("proposal");
+  const k = await go(keep);
+  const move = (stage: string) => performPipeline(TOK.VERA, { type: "pipeline.move", id: "d_lk", stage } as never) as Promise<{ refused?: boolean }>;
+  await move("proposal");
+  eq("moved back to Proposal by the member: the SOW's agreement stays on file, counted once, and nothing is asked", [await at(), await seen()], [["proposal"], ONE]);
+  await go({ op: "setTerm", client: (k as { id: string }).id, term: (await T.loadState()).money![ID.VERA].clients[0].terms[0].id, set: { share: "2% of new revenue" } } as MoneyOp);
+  eq("...and no later change to it marks the deal won again", await at(), ["proposal"]);
+
+  await start(null);
+  const none = await go(keep);
+  eq("no deal with them at all: a client, and no deal is made up", [none.ok, said(none), await at(), (await seen()).clients, (none as { deals?: true }).deals], [true, "Larkfield Energy is on your list.", [], 1, undefined]);
+
+  const first = { id: "mc_lk", name: "Larkfield Energy", companyId: "c_tolarkfield", dealId: "d_lk", from: "won", at: iso(t0 - 40 * DAY), terms: [{ id: "mt_d_lk", kind: "retainer", cents: 700_000, start: `${month(-1)}-01`, notice: 30, deal: "d_lk", won: iso(t0 - 40 * DAY) }] };
+  await start("won", {}, { dates: { won: iso(t0 - 40 * DAY) }, won: { pricing: "monthly", rate: 7000, hours: null, start: month(-1), months: null, merlin: false, at: iso(t0 - 40 * DAY) }, value: undefined }, [first]);
+  const before = JSON.stringify(await entry());
+  const second = await go(keep);
+  eq("a second SOW, the first deal won long ago: nothing in Pipeline moves", [second.ok, JSON.stringify(await entry()) === before, (second as { deals?: true }).deals, (await seen()).clients], [true, true, undefined, 1]);
 }
 
 rmSync(dir, { recursive: true, force: true });
