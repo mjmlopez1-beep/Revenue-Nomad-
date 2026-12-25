@@ -41,7 +41,7 @@ import { seatTitle } from "../seatTitle";
 import { peerWords } from "./words";
 import { personKey } from "./match";
 import { noteSentTo } from "./wrote";
-import { PATH_RAW, leadersOfContact, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
+import { leadersOfContact, pathRaw, peerSeat, personsOfContact, tieToPeer, type Contact, type WLeader, type WSeat, type World } from "./find";
 import { saidKnown } from "./tieLabel";
 import { NearMemo } from "../nearMemo";
 import { seatNameFor } from "../seatName";
@@ -525,7 +525,7 @@ function knowsWho(nodes: RouteNode[], links: RouteLink[]): string {
 }
 /** One way in the finder found, as a route. */
 function draftOf(cx: Cx, p: PathView, companyId: string): Draft | null {
-  const raw = PATH_RAW.get(p);
+  const raw = pathRaw(p);
   if (!raw) return null;
   const parts = raw.parts;
   const c = raw.contact;
