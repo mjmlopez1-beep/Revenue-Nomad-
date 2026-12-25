@@ -11,6 +11,7 @@
  * past that it is one Merlin cannot read, which is an answer like any other, and is kept like one.
  */
 import { registrable } from "../../about/fetch";
+import { heavyPage } from "../../about/heavy";
 import { importsOf, sheetOf, Sheets, Styles } from "./css";
 import { meter, piece, TooMuch, type Meter } from "./fuel";
 import { judge, type Facts, type FoundLogo, type Trouble } from "./judge";
@@ -265,7 +266,7 @@ export async function readSite(domain: string, io: BrandIo, at: string, o: ReadO
     return { read: first, paid: true, trouble };
   }
   let seen: PageRead = pageOfBranding(more.branding, there.href, domain);
-  if (more.html) {
+  if (more.html && !heavyPage(more.html)) {
     const p = await pageFrom(more.html, there.href);
     // A wall is told by the page that came, not by what was said of its brand.
     if (p) seen = { ...both(p, seen), junk: p.junk ?? seen.junk };

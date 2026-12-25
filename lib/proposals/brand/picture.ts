@@ -1,5 +1,5 @@
 /**
- * Logos and first screens as pictures (server only): drawn with sharp, then measured. What comes out of here is safe to show:
+ * Logos and first screens as pictures (server only): drawn with sharp (an SVG in ./drawing.ts), then measured. What comes out of here is safe to show:
  * an SVG rebuilt by ./svg.ts, or a PNG drawn again from the pixels.
  *
  * Measured from the pixels, never guessed from a file's name: the logo's real edges, its colors and the part each covers, a
@@ -7,6 +7,8 @@
  * Without sharp (it comes with Next) nothing is measured and the caller asks instead.
  */
 import { apart, con, hexOf, lum, rgbOf, WHITE } from "./color";
+import { sniffIcon } from "../../about/fetch";
+import { drawing } from "./drawing";
 import { meter, piece, TooMuch } from "./fuel";
 import { boxOf, cleanSvg, reframe, type CleanSvg } from "./svg";
 
@@ -279,7 +281,24 @@ export function measure(p: Pixels): Measured | null {
   return g && lum(g) < 0.9 ? { x: 0, y: 0, w: p.w, h: p.h, colors: [[g, 0.5], ...colors.map(([c, s]): [string, number] => [c, s / 2])], box: g, letters } : { x: x0, y: y0, w, h, colors, ...inner, ...(g ? { box: WHITE } : {}), letters, ...(photo ? { photo } : {}) };
 }
 
+/** What the bytes themselves say: a picture made of pixels. The library would draw an SVG or a PDF too, whatever the file is called. */
+function isPixels(b: Uint8Array): boolean {
+  const four = (at: number) => String.fromCharCode(...b.subarray(at, at + 4));
+  return /^image\/(png|jpeg|gif|webp)$/.test(sniffIcon(b) ?? "") || (four(4) === "ftyp" && /^(avif|avis|mif1)$/.test(four(8))) || /^(II\*\0|MM\0\*)$/.test(four(0));
+}
+/** A drawing by its bytes, also one whose DOCTYPE holds names of its own, as some drawing programs write it. */
+export function isDrawing(b: Uint8Array): boolean {
+  if (sniffIcon(b) === "image/svg+xml") return true;
+  const head = Buffer.from(b.subarray(0, 8_192)).toString("utf8").replace(/^\uFEFF/, "").trimStart();
+  return /^<(\?xml|!--|!doctype svg|svg)/i.test(head) && /<svg[\s>]/i.test(head) && !/<html[\s>]/i.test(head);
+}
+/** An SVG's pixels, drawn inside this size. */
+const svgPixels = async (svg: string, w: number, h: number): Promise<Pixels | null> => {
+  const d = await drawing({ svg: Buffer.from(svg), w, h, as: "pixels" });
+  return d && { px: d.data, w: d.w, h: d.h };
+};
 const rawOf = async (sharp: SharpFn, b: Buffer, w: number, h: number): Promise<Pixels> => {
+  if (!isPixels(b)) throw new Error("not a picture");
   const r = await sharp(b, { failOn: "error", limitInputPixels: PIXELS_MOST, animated: false }).resize(w, h, { fit: "inside", withoutEnlargement: true }).toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { px: r.data, w: r.info.width, h: r.info.height };
 };
@@ -300,10 +319,9 @@ export async function drawSvg(input: string | CleanSvg): Promise<(Drawn & { text
   try {
     const k = Math.min(1400 / c.w, 320 / c.h);
     const box = boxOf(c.svg);
-    const big = Buffer.from(reframe(c.svg, box, Math.max(1, Math.round(c.w * k)), Math.max(1, Math.round(c.h * k))));
-    const p = await rawOf(sharp, big, 1400, 320);
-    const m = measure(p);
-    if (!m) return null;
+    const p = await svgPixels(reframe(c.svg, box, Math.max(1, Math.round(c.w * k)), Math.max(1, Math.round(c.h * k))), 1400, 320);
+    const m = p && measure(p);
+    if (!p || !m) return null;
     // Seen through its real edges, so every logo is drawn at its true size.
     const s = c.w / p.w;
     const cut = [box[0] + m.x * s, box[1] + m.y * (c.h / p.h), m.w * s, m.h * (c.h / p.h)];
@@ -311,7 +329,9 @@ export async function drawSvg(input: string | CleanSvg): Promise<(Drawn & { text
     let src = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
     if (svg.length > SVG_KEEP) {
       const f = Math.min(KEEP_W / m.w, KEEP_H / m.h);
-      const png = await sharp(Buffer.from(reframe(c.svg, cut, Math.max(1, Math.round(m.w * f)), Math.max(1, Math.round(m.h * f)))), { limitInputPixels: PIXELS_MOST }).png({ compressionLevel: 9 }).toBuffer().then((b) => small(sharp, b));
+      const d = await drawing({ svg: Buffer.from(reframe(c.svg, cut, Math.max(1, Math.round(m.w * f)), Math.max(1, Math.round(m.h * f)))), as: "png" });
+      if (!d) return null;
+      const png = await small(sharp, d.data);
       src = `data:image/png;base64,${png.toString("base64")}`;
     }
     return { src, w: Math.round(m.w), h: Math.round(m.h), colors: m.colors, ...(m.inner ? { inner: m.inner } : {}), ...(m.box ? { box: m.box } : {}), letters: m.letters, ...(m.photo ? { photo: true } : {}), text: c.text };
@@ -336,7 +356,7 @@ export async function drawRaster(bytes: Uint8Array): Promise<Drawn | null> {
   }
 }
 /** Any logo file by its bytes. */
-export const drawAny = async (bytes: Uint8Array, type: string | null): Promise<(Drawn & { text?: boolean }) | null> => (type === "image/svg+xml" ? drawSvg(Buffer.from(bytes).toString("utf8").replace(/^\uFEFF/, "")) : drawRaster(bytes));
+export const drawAny = async (bytes: Uint8Array, type: string | null): Promise<(Drawn & { text?: boolean }) | null> => (type === "image/svg+xml" || isDrawing(bytes) ? drawSvg(Buffer.from(bytes).toString("utf8").replace(/^\uFEFF/, "")) : drawRaster(bytes));
 
 /** A logo in a finished look (./types.ts PageBrand) as a PNG, for what cannot draw an SVG (a PDF, an email). `scale` times the size it is shown at. */
 export async function logoPng(logo: { src: string; w: number; h: number } | null, scale = 2): Promise<{ png: Uint8Array; w: number; h: number } | null> {
@@ -348,8 +368,11 @@ export async function logoPng(logo: { src: string; w: number; h: number } | null
     const [w, h] = [Math.max(1, Math.round(logo.w * scale)), Math.max(1, Math.round(logo.h * scale))];
     const svg = m[1].toLowerCase() === "image/svg+xml" ? cleaned(bytes.toString("utf8")) : null;
     if (/svg/i.test(m[1]) && !svg) return null;
-    const png = await sharp(svg ? Buffer.from(reframe(svg.svg, boxOf(svg.svg), w, h)) : bytes, { limitInputPixels: PIXELS_MOST }).resize(w, h, { fit: "inside" }).png({ compressionLevel: 9 }).toBuffer();
-    return { png, w: logo.w, h: logo.h };
+    if (!svg && !isPixels(bytes)) return null;
+    const png = svg
+      ? (await drawing({ svg: Buffer.from(reframe(svg.svg, boxOf(svg.svg), w, h)), w, h, grow: true, as: "png" }))?.data
+      : await sharp(bytes, { limitInputPixels: PIXELS_MOST }).resize(w, h, { fit: "inside" }).png({ compressionLevel: 9 }).toBuffer();
+    return png ? { png, w: logo.w, h: logo.h } : null;
   } catch {
     return null;
   }
@@ -412,9 +435,9 @@ export async function iconColors(bytes: Uint8Array, type: string | null): Promis
   try {
     let p: Pixels | null = null;
     if (type === "image/x-icon") p = await icoPixels(sharp, Buffer.from(bytes));
-    else if (type === "image/svg+xml") {
+    else if (type === "image/svg+xml" || isDrawing(bytes)) {
       const c = cleaned(Buffer.from(bytes).toString("utf8").replace(/^\uFEFF/, ""));
-      if (c) p = await rawOf(sharp, Buffer.from(reframe(c.svg, boxOf(c.svg), 128, Math.max(1, Math.round((128 * c.h) / c.w)))), 128, 128);
+      if (c) p = await svgPixels(reframe(c.svg, boxOf(c.svg), 128, Math.max(1, Math.round((128 * c.h) / c.w))), 128, 128);
     } else p = await rawOf(sharp, Buffer.from(bytes), 128, 128);
     return p ? colorsOf(p, undefined, 0.03) : [];
   } catch {
@@ -426,6 +449,7 @@ export async function screenPixels(bytes: Uint8Array): Promise<Pixels | null> {
   const sharp = await loadSharp();
   if (!sharp) return null;
   try {
+    if (!isPixels(bytes)) return null;
     // Its own pixels, no smoothing: a color is counted as it was painted.
     const r = await sharp(Buffer.from(bytes), { failOn: "error", limitInputPixels: PIXELS_MOST }).resize(1280, 1280, { fit: "inside", withoutEnlargement: true, kernel: "nearest" }).toColourspace("srgb").ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     // One screen only, whatever was sent.

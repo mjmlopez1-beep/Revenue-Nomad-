@@ -60,7 +60,8 @@ type BrandPicks = import("@/lib/proposals/brand/types").BrandPicks;
 const { readSite } = await import("@/lib/proposals/brand/read");
 const { cleanSvg } = await import("@/lib/proposals/brand/svg");
 const { canDraw, drawAny, logoPng, measure } = await import("@/lib/proposals/brand/picture");
-const { uploadedLogo, LOGO_UNREAD } = await import("@/lib/proposals/brand/upload");
+const { drawing, drawingPid, DRAW_MS } = await import("@/lib/proposals/brand/drawing");
+const { uploadedLogo, LOGO_UNDRAWN, LOGO_UNREAD } = await import("@/lib/proposals/brand/upload");
 const { sameCompany } = await import("@/lib/proposals/brand/judge");
 const { itsSite } = await import("@/lib/proposals/brand/page");
 const { namesIt, sameClient } = await import("@/lib/proposals/brand/whose");
@@ -407,6 +408,11 @@ part("6. The second look");
   check("the page behind the guard gives the whole brand", through.read.sure.color && !!through.read.logo && near(through.read.main, "#e8ff2a"), { sure: through.read.sure, main: through.read.main, ask: say(through.read) });
   const off = await run(MADE.harborline, second({}, "http://birchwell.example/", { html: String(MADE.birchwell.files["/"].body) }));
   check("when it lands on another company, that brand is not used", off.read.source === "plain" && !off.read.logo && off.read.ask?.[0].what === "company", { ask: say(off.read), why: off.read.why });
+  let [stop, last] = [0, performance.now()];
+  const beat = setInterval(() => ((stop = Math.max(stop, performance.now() - last)), (last = performance.now())), 5);
+  const heavy = await run(MADE.harborline, second({ brandName: "Harborline", colors: { primary: "#1767d2" } }, "http://harborline.example/", { html: "<!--".repeat(225_000), shot: await screen("#0a1a33", "#1767d2", 0.02) }));
+  clearInterval(beat);
+  check("a page of its that is too much to read is left out, and the rest of its answer is used", heavy.read.sure.color && heavy.read.main === "#1767d2" && stop < 1_000, { main: heavy.read.main, stop: Math.round(stop) });
   const none = await readSite("harborline.example", ioOf(MADE.harborline, { second: async () => null }), iso(0));
   const threw = await readSite("harborline.example", ioOf(MADE.harborline, { second: async () => { throw new Error("no"); } }), iso(0));
   check("refused or broken, our own read stands", !none.paid && !threw.paid && none.read.ask?.[0].what === "color" && threw.read.ask?.[0].what === "color");
@@ -483,6 +489,46 @@ part("7. A logo file is data");
   const same = p2 && measure(await sharp(Buffer.from(p2.png)).ensureAlpha().raw().toBuffer({ resolveWithObject: true }).then((r) => ({ px: r.data, w: r.info.width, h: r.info.height })));
   check("  and it is the same logo", !!same && near(same.colors[0][0], "#0f2438", 8));
   check("  no logo, or an address in place of a picture: nothing", (await logoPng(null)) === null && (await logoPng({ src: "https://tracker.example/x.png", w: 10, h: 10 })) === null);
+}
+
+/* ===================================================================================== */
+part("7a. A drawing is made in a process of its own");
+{
+  const roll = dice(11);
+  const line = (n: number) => `M${Array.from({ length: n }, () => `${(roll() * 900).toFixed(1)} ${(roll() * 300).toFixed(1)}`).join("L")}z`;
+  const svgOf = (body: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 900 300" width="900" height="300">${body}</svg>`);
+  const up = async (b: Buffer) => {
+    const l = await uploadedLogo(new Uint8Array(b));
+    return "problem" in l ? l.problem : "drawn";
+  };
+  const plain = svgOf('<path d="M0 0h400v120h-400z" fill="#224488"/><path d="M500 0h300v200h-300z" fill="#c22b2b"/>');
+  const before = drawingPid();
+  const tangled = { "one line of 60,000 points": svgOf(`<path d="${line(60_000)}"/>`), "one of 2,600": svgOf(`<path d="${line(2_600)}"/>`), "a polygon": svgOf(`<polygon points="${line(4_000).replace(/[MLz]/g, " ")}"/>`), "one line copied 40 times": svgOf(`<defs><path id="a" d="${line(1_000)}"/></defs>${'<use xlink:href="#a"/>'.repeat(40)}`), "80 lines of 500": svgOf(Array.from({ length: 80 }, () => `<path d="${line(500)}"/>`).join("")) };
+  const t0 = performance.now();
+  const says = await Promise.all(Object.values(tangled).map(up));
+  check(`${says.length} drawings with too much in them are refused before they are drawn, with what to do`, says.every((x) => x === LOGO_UNDRAWN) && /as a PNG/.test(LOGO_UNDRAWN) && drawingPid() === before && performance.now() - t0 < 3_000, says);
+  // As much as a real logo may hold: many short shapes, and one long line that hardly crosses itself.
+  const curl = `M450 150${Array.from({ length: 1_900 }, (_, i) => `L${(450 + i * 0.07 * Math.cos(i / 40)).toFixed(1)} ${(150 + i * 0.07 * Math.sin(i / 40)).toFixed(1)}`).join("")}`;
+  const rich = svgOf(`<path d="${curl}" fill="#224488"/>${Array.from({ length: 300 }, (_, i) => `<path fill="#c22b2b" d="M${(i % 30) * 30} ${Math.floor(i / 30) * 30}h20v9h-9v9h-11z"/>`).join("")}`);
+  check("a real logo is drawn, and so is one as rich as the richest found", (await up(plain)) === "drawn" && (await up(rich)) === "drawn");
+  // Past every count, and never done: the process goes, the server does not notice, and the next one is drawn.
+  const first = drawingPid();
+  const c0 = process.cpuUsage();
+  const t1 = performance.now();
+  const [never, file, next] = await Promise.all([drawing({ svg: tangled["one line of 60,000 points"], as: "pixels" }), sharp(Buffer.from(plain)).png().toBuffer(), drawing({ svg: plain, w: 450, h: 150, as: "pixels" })]);
+  const c1 = process.cpuUsage(c0);
+  check("a drawing that is never done is stopped, and the next one is drawn", never === null && file.length > 0 && next?.w === 450 && next.data.length === 450 * 150 * 4 && !!first && drawingPid() !== first && performance.now() - t1 < DRAW_MS + 15_000, { never: !!never, next: next && [next.w, next.h], first, now: drawingPid() });
+  check("  and the server itself hardly works at it", (c1.user + c1.system) / 1000 < 2_000, c1);
+  check("something that is no drawing gives nothing", (await drawing({ svg: Buffer.from("hello"), as: "png" })) === null && (await up(plain)) === "drawn");
+  // The way a drawing program saves it: names of its own in the DOCTYPE, and a note to itself where words could stand.
+  const saved = Buffer.from(`<?xml version="1.0"?>\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [\n<!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">\n]>\n${plain.toString().replace(/(<svg[^>]*>)([^]*)<\/svg>/, '$1<switch><foreignObject requiredExtensions="&ns_ai;" width="1" height="1"><i:note>x</i:note></foreignObject><g>$2</g></switch></svg>')}`);
+  const own = await drawAny(saved, null);
+  check("a logo as a drawing program saves it is kept as a drawing, whole", !!own && own.text === false && /^data:image\/svg/.test(own.src) && own.colors.length === 2, own && { ...own, src: own.src.slice(0, 30) });
+  // Told by its bytes, whatever name it comes under.
+  const data = `data:image/png;base64,${tangled["one line of 60,000 points"].toString("base64")}`;
+  const t2 = performance.now();
+  const under = [await drawAny(tangled["one line of 60,000 points"], "image/png"), await drawAny(Buffer.concat([Buffer.from("<!DOCTYPE svg [<!ENTITY a '1'>]>"), tangled["one line of 60,000 points"]]), "image/png"), await logoPng({ src: data, w: 90, h: 30 })];
+  check("a drawing called a PNG is still a drawing", under.every((x) => x === null) && (await drawAny(plain, "image/png"))?.colors[0]?.[0] === "#c22b2b" && performance.now() - t2 < 3_000, under.map((x) => !!x));
 }
 
 /* ===================================================================================== */
@@ -705,7 +751,7 @@ part("9. Money");
 /* ===================================================================================== */
 part("10. The words");
 {
-  const all = [...new Set([...said, LOGO_TOO_BIG, LOGO_UNREAD])];
+  const all = [...new Set([...said, LOGO_TOO_BIG, LOGO_UNREAD, LOGO_UNDRAWN])];
   check(`${all.length} sentences and buttons: a plain period or question, no long dash, nothing about how it is made`, all.length > 12 && all.every((x) => !/[\u2013\u2014]/.test(x) && !/\b(AI|LLM|model|token|scrap|crawl|pars(e|er|ing)|API|JSON|fetch|bot|robots|HTTP|error|null|undefined)\b/i.test(x)), all);
   check("none opens with a bare It or This", all.every((x) => !/^(it|this|that('s)? (is|was))\b/i.test(x) || /^That (file|logo)\b/.test(x)), all.filter((x) => /^(it|this|that)\b/i.test(x)));
   const long = all.flatMap((x) => x.split(/(?<=[.?]) (?=[A-Z])/)).filter((x) => x.split(/\s+/).length > (/[.?]$/.test(x) && !/^Use /.test(x) ? 14 : 4));

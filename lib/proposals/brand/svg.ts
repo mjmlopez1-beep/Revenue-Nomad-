@@ -33,6 +33,19 @@ const OUT_MOST = 1_200_000;
 const SHAPES_MOST = 6_000;
 /** The most shapes there may be to draw once every copy is made. */
 const COPIES_MOST = 20_000;
+/**
+ * The most numbers one shape's line may hold, and the most work all of it may be, every copy made: a line can cross itself, so
+ * what it takes grows with the square of its length. Of 1,614 drawings on real sites the longest line held 3,879 numbers, and the heaviest came to 32,000.
+ */
+export const LINE_MOST = 5_000;
+export const EFFORT_MOST = 40_000;
+/** What one shape takes. */
+const effort = (el: El): number => {
+  let [numbers, letters] = [0, 0];
+  for (const k of ["d", "points"]) for (const [x] of (el.at[k] ?? "").matchAll(/(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?|[a-df-z]/gi)) x > "9" ? letters++ : numbers++;
+  const n = Math.max(numbers, letters);
+  return n > LINE_MOST ? Infinity : 20 + n + (n * n) / 2_000;
+};
 /** A paint is a name, a color or a part of the file: never longer. */
 const PAINT_MOST = 400;
 
@@ -130,7 +143,8 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
   const make = (el: El, depth: number): string => {
     if (shapes > SHAPES_MOST || depth > 60 || size > OUT_MOST) return "";
     if (el.tag === "text" || el.tag === "foreignobject") {
-      text = true;
+      // A drawing program's own note to itself ("requiredExtensions"), or no words at all, leaves nothing out.
+      if (!el.at.requiredextensions && [...walk(el)].some((x) => x.tag !== "style" && x.kids.some((k) => typeof k === "string" && k.trim()))) text = true;
       return "";
     }
     const group = AS_GROUP.has(el.tag);
@@ -205,7 +219,8 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
     if (x) body = `<defs>${make(x, 1)}</defs>${body}`;
   }
   if (!shapes || !/<(path|rect|circle|ellipse|line|polyline|polygon|image|use)\b/.test(body) || size > OUT_MOST || shapes > SHAPES_MOST) return null;
-  if (/#i\d/.test(body) && toDraw(body) > COPIES_MOST) return null;
+  const work = toDraw(body);
+  if (work.shapes > COPIES_MOST || work.effort > EFFORT_MOST) return null;
 
   const num = (v: string | undefined) => (v && !/%|vw|vh|auto|inherit/i.test(v) ? lengthOf(v) : null);
   let box = /^[\s,]*(-?[\d.]+(?:e-?\d+)?)[\s,]+(-?[\d.]+(?:e-?\d+)?)[\s,]+([\d.]+)[\s,]+([\d.]+)[\s,]*$/i.exec(top.at.viewbox ?? "")?.slice(1).map(Number) ?? null;
@@ -225,22 +240,26 @@ export function cleanSvg(input: string | El, o: SvgOpts = {}): CleanSvg | null {
   }
   return { svg: wrap(box, root.join(" "), body), w: box[2], h: box[3], text };
 }
-/** How many shapes a browser has to draw, every copy made: a `use` in a `use`, a clip in a clip. One that holds itself is never done. */
-function toDraw(body: string): number {
+/** How many shapes a browser has to draw, and how much work they are, every copy made: a `use` in a `use`, a clip in a clip. One that holds itself is never done. */
+function toDraw(body: string): { shapes: number; effort: number } {
   const top = parse(`<svg>${body}</svg>`);
   const at = new Map<string, El>();
   for (const x of walk(top)) if (x.at.id && !at.has(x.at.id)) at.set(x.at.id, x);
-  const known = new Map<El, number>();
-  const count = (el: El): number => {
+  const known = new Map<El, { shapes: number; effort: number }>();
+  const count = (el: El): { shapes: number; effort: number } => {
     const was = known.get(el);
-    if (was !== undefined) return was;
-    known.set(el, Infinity);
-    let n = 1;
-    for (const x of el.kids) if (isEl(x)) n += count(x);
+    if (was) return was;
+    known.set(el, { shapes: Infinity, effort: Infinity });
+    const n = { shapes: 1, effort: effort(el) };
+    const add = (x: El) => {
+      const m = count(x);
+      (n.shapes += m.shapes), (n.effort += m.effort);
+    };
+    for (const x of el.kids) if (isEl(x)) add(x);
     for (const k of ["xlink:href", "clip-path", "mask", "fill", "stroke"]) {
       const v = el.at[k];
       const to = v ? at.get(hash(v) ?? local(v) ?? "") : undefined;
-      if (to && !to.tag.endsWith("gradient")) n += count(to);
+      if (to && !to.tag.endsWith("gradient")) add(to);
     }
     known.set(el, n);
     return n;
