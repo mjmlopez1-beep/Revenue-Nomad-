@@ -51,7 +51,7 @@
 .ui3 .mo .mo-acts.four > * { padding: 0 8px; }
 .ui3 .mo .mo-acts.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .ui3 .mo .mo-acts.three > * { padding: 0 4px; white-space: normal; }
-.ui3 .mo .mo-back { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; padding: 0; margin: 0 0 14px; font-size: var(--m-fs-16); font-weight: 700; color: var(--mo-ink); cursor: pointer; }
+.ui3 .mo .mo-back { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; padding: 0; margin: 0 0 14px; font-size: var(--m-fs-16); font-weight: 700; color: var(--mo-ink); cursor: pointer; }
 .ui3 .mo .mo-link { border: 0; background: none; padding: 0; font-size: var(--m-fs-16); font-weight: 700; color: var(--mo-green); cursor: pointer; text-align: left; }
 .ui3 .mo .mo-link.hot { font-size: var(--m-fs-14); color: var(--mo-hot); }
 .ui3 .mo .mo-links { margin-top: 14px; display: grid; gap: 4px; }
@@ -129,21 +129,21 @@
 .ui3 .mo .mo-q { display: block; font-size: var(--m-fs-16); font-weight: 700; margin: 20px 0 0; color: var(--mo-ink); }
 .ui3 .mo .mo-q.sm { font-size: var(--m-fs-14); }
 .ui3 .mo .mo-ch { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 12px; }
-.ui3 .mo .mo-ch.c1 { grid-template-columns: minmax(0, 1fr); margin-top: 9px; }
-.ui3 .mo .mo-ch.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ui3 .mo .mo-ch.mo-c1 { grid-template-columns: minmax(0, 1fr); margin-top: 9px; }
+.ui3 .mo .mo-ch.mo-c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 /* A website is one long word: a little more room for it, and a second line when it needs one, never "birchwellsoftware.c…". */
 .ui3 .mo .mo-find .cf-picked { gap: 9px; }
 .ui3 .mo .mo-find .cf-picked strong { white-space: normal; overflow-wrap: anywhere; }
 .ui3 .mo .mo-find .cf-picked .cf-change { padding-inline: 4px; }
-.ui3 .mo .mo-ch.clong { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
+.ui3 .mo .mo-ch.mo-clong { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); }
 .ui3 .mo .mo-ch.odd > :last-child { grid-column: 1 / -1; }
 .ui3 .mo .mo-ch small { font-weight: 600; }
 .ui3 .mo .mo-ch > * { min-height: 50px; padding: 4px 6px; border: 1.5px solid var(--mo-choice); border-radius: 12px; background: #fff; color: var(--mo-ink); font-size: var(--m-fs-16); font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
-.ui3 .mo .mo-ch.c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
-.ui3 .mo .mo-ch.c5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
-.ui3 .mo .mo-ch.c5 > * { grid-column: span 2; }
-.ui3 .mo .mo-ch.c5 > :nth-child(n + 4) { grid-column: span 3; }
-.ui3 .mo .mo-ch:is(.c3, .c4, .c5) > * { font-size: var(--m-fs-14); padding: 4px 2px; }
+.ui3 .mo .mo-ch.mo-c4 { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.ui3 .mo .mo-ch.mo-c5 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.ui3 .mo .mo-ch.mo-c5 > * { grid-column: span 2; }
+.ui3 .mo .mo-ch.mo-c5 > :nth-child(n + 4) { grid-column: span 3; }
+.ui3 .mo .mo-ch:is(.mo-c3, .mo-c4, .mo-c5) > * { font-size: var(--m-fs-14); padding: 4px 2px; }
 @media (hover: hover) { .ui3 .mo .mo-ch > *:hover { border-color: #a9b6ae; } }
 .ui3 .mo .mo-ch > :is([aria-pressed="true"], .on) { border-color: var(--mo-green); background: #e9f2ec; box-shadow: inset 0 0 0 1px var(--mo-green); }
 .ui3 .mo .mo-ch-day { position: relative; display: grid; place-items: center; }
@@ -159,7 +159,7 @@
 .ui3 .mo .mo-side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; align-items: end; }
 .ui3 .mo .mo-more { margin-top: 14px; }
 .ui3 .mo .mo-seg { display: grid; grid-template-columns: 1fr 1fr; background: #eceae0; border-radius: 12px; padding: 4px; margin: 14px 0 4px; }
-.ui3 .mo .mo-seg button { min-height: 42px; border: 0; border-radius: 9px; background: none; color: var(--mo-ink); font-size: var(--m-fs-16); font-weight: 700; cursor: pointer; }
+.ui3 .mo .mo-seg button { min-height: 42px; text-align: center; border: 0; border-radius: 9px; background: none; color: var(--mo-ink); font-size: var(--m-fs-16); font-weight: 700; cursor: pointer; }
 .ui3 .mo .mo-seg button[aria-pressed="true"] { background: #fff; }
 
 /* ---------- the three ways in ---------- */

@@ -25,7 +25,7 @@ export function Logo({ f, s = 42 }: { f: Face; s?: number }) {
   if (i && !i.c.hidden) return <CoMark i={i} s={s} />;
   return (
     <span className="m-logo" style={{ "--s": `${s}px`, "--fs": avFs(s) } as CSSProperties} aria-hidden="true">
-      <CompanyLogo name={f.name || "?"} domain={f.site} seed={f.company ?? f.name} letters={s < 30 ? 1 : 2} />
+      <CompanyLogo name={f.name || "?"} domain={f.site} seed={f.company ?? f.name} letters={s < 24 ? 1 : 2} />
     </span>
   );
 }
@@ -96,7 +96,7 @@ export function Choices<K extends string | number | null>({ q, label, items, on,
           {q}
         </p>
       )}
-      <div className={`mo-ch c${cols ?? (items.length === 2 ? 2 : 3)}`}>
+      <div className={`mo-ch mo-c${cols ?? (items.length === 2 ? 2 : 3)}`}>
         {items.map((x) => (
           <button key={String(x.k)} type="button" data-k={String(x.k)} aria-pressed={on === x.k} onClick={() => set(x.k)}>
             {x.label}
@@ -307,7 +307,7 @@ export function DayChoice({ q, label, day, on, onDay, other, onOther, near, empt
           {q}
         </p>
       )}
-      <div className={`mo-ch c${alone ? 1 : 2}`}>{alone ? one : [one, two]}</div>
+      <div className={`mo-ch mo-c${alone ? 1 : 2}`}>{alone ? one : [one, two]}</div>
     </div>
   );
 }
@@ -328,7 +328,7 @@ function MonthList({ id, label, value, onChange, from, n = 24 }: { id?: string; 
 }
 /** One of the answers is a month: it reads "Pick a month" until there is one. */
 export const MonthCell = ({ label, value, onChange, from, near }: { label: string; value: string | null; onChange: (month: string) => void; from: string; near?: string }) => (
-  <div className="mo-ch c1">
+  <div className="mo-ch mo-c1">
     <span className={`mo-ch-day${value ? " on" : ""}`}>
       <span aria-hidden="true">{value ? monthWords(value, near) : "Pick a month"}</span>
       <MonthList label={label} value={value} onChange={onChange} from={from} />
