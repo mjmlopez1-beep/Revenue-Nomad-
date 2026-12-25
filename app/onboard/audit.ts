@@ -391,7 +391,7 @@ function clientsOf(infos: CoInfo[], me: Me, a: AuditInput, fn: string | null, li
       const ended = current ? "" : " Add the month it ended on Your seats.";
       out.push({
         ...base, key: `a:${k}`, kind: "add", seatId: null, mayWait: held,
-        note: held ? HELD_BY_OTHER_WORDS : c ? `On Merlin. Your past seat is added.${ended}` : `New to Merlin. The company and your past seat are added.${ended}`,
+        note: held ? HELD_BY_OTHER_WORDS : c ? `This adds your past seat.${ended}` : `This adds the company and your past seat.${ended}`,
       });
     }
   }
@@ -435,7 +435,7 @@ const midName = (n: string) => n.replace(/^(An?) /, (m) => m.toLowerCase());
 const fromWords = (from: string[]) => `From ${from.slice(0, 2).map(midName).join(", ")}${from.length > 2 ? ` and ${from.length - 2} more` : ""}`;
 
 /** Beside a claimed seat an admin checks first. */
-export const CHECKING_NOTE = "An admin checks the name. Then the seat is yours.";
+export const CHECKING_NOTE = "The seat is yours once an admin checks the name.";
 /** What a claimed seat's function is (Me.claimed): its title's, else the one on file. Null with none. */
 export const claimedFn = (me: Pick<Me, "claimed">): string | null =>
   fnFromTitles((me.claimed ?? []).map((x) => x.role ?? "")) ?? (me.claimed ?? []).map((x) => x.fn).find((f): f is string => !!f && f !== "Other" && FUNCTIONS.includes(f)) ?? null;

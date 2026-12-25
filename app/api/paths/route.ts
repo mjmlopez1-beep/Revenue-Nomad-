@@ -156,14 +156,14 @@ export const POST = guarded(async (req: NextRequest) => {
         if (limited(`paths-away:${key}`, 240, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
         const on = body.on !== false;
         if (on) noteStepFor(token, { name: "set_aside", data: { from: "warm" } });
-        return NextResponse.json({ known: await setAway(token, body.key, on), message: on ? "Set aside. Merlin remembers it on every read." : "Back in People I know." }, { headers: noStore });
+        return NextResponse.json({ known: await setAway(token, body.key, on), message: on ? "Set aside." : "Back in People I know." }, { headers: noStore });
       }
       case "same": {
         // "Is this your contact?" (lib/paths/same.ts): the member's yes, no or Undo. The answer names nobody in the log.
         if (limited(`paths-same:${key}`, 240, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
         const undo = body.on === false;
         const known = await setSame(token, body.seat, body.pick, undo);
-        return NextResponse.json({ known, message: undo ? "Taken back." : body.pick ? "Saved. Only you see this." : "Saved. Merlin won't ask again." }, { headers: noStore });
+        return NextResponse.json({ known, message: undo ? "Taken back." : body.pick ? "Only you see this answer." : "Merlin won't ask you that again." }, { headers: noStore });
       }
       case "way": {
         if (limited(`paths-way:${key}`, 120, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);

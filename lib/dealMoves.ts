@@ -74,11 +74,11 @@ export function dealMoves(entries: readonly PipelineRec[], nowMs: number = Date.
     const what = p.kind === "contract" ? "contract" : "proposal";
     const base = { id: e.id, company: e.company };
     if (p.tone === "you" && p.signedAt) {
-      out.push({ ...base, kind: "countersign", title: `${co} signed your ${what}. ${p.kind === "contract" ? "Sign it" : "Countersign it"} today?`, line: `Signed ${shortDay(p.signedAt)}. It waits on your signature.`, act: "paper", label: p.kind === "contract" ? "Sign the contract" : "Countersign it", at: p.signedAt });
+      out.push({ ...base, kind: "countersign", title: `${co} signed your ${what}. ${p.kind === "contract" ? "Sign it" : "Countersign it"} today?`, line: `They signed ${shortDay(p.signedAt)}.`, act: "paper", label: p.kind === "contract" ? "Sign the contract" : "Countersign it", at: p.signedAt });
       continue;
     }
     if (p.tone === "done" && p.signedAt) {
-      out.push({ ...base, kind: "signed", title: `Your ${what} with ${co} is signed. Mark the deal won?`, line: `Signed by both on ${shortDay(p.signedAt)}. The deal is still open in your pipeline.`, act: "deal", label: "Open the deal", at: p.signedAt });
+      out.push({ ...base, kind: "signed", title: `Your ${what} with ${co} is signed. Mark the deal won?`, line: `You both signed on ${shortDay(p.signedAt)}.`, act: "deal", label: "Open the deal", at: p.signedAt });
       continue;
     }
     if (p.tone !== "live" || !p.sentAt) continue;
@@ -86,15 +86,15 @@ export function dealMoves(entries: readonly PipelineRec[], nowMs: number = Date.
     if (opens > 0 && p.openedAt) {
       const quiet = businessDaysSince(p.openedAt, nowMs);
       if (quiet <= FRESH_OPEN_BUSINESS_DAYS) {
-        out.push({ ...base, kind: "opened", title: `Your ${what} to ${co} was opened. Follow up today?`, line: `Opened ${shortDay(p.openedAt)}, ${times(opens)} in all. Not signed yet.`, act: "followup", label: "Follow up", at: p.openedAt });
+        out.push({ ...base, kind: "opened", title: `Your ${what} to ${co} was opened. Follow up today?`, line: `Opened ${shortDay(p.openedAt)}, ${times(opens)} so far.`, act: "followup", label: "Follow up", at: p.openedAt });
       } else if (quiet >= STALL_BUSINESS_DAYS) {
-        out.push({ ...base, kind: "stalled", title: `Your ${what} to ${co} hasn't moved in ${quiet} business days. Check in?`, line: `Last opened ${shortDay(p.openedAt)}. Not signed yet.`, act: "followup", label: "Check in", at: p.openedAt });
+        out.push({ ...base, kind: "stalled", title: `Your ${what} to ${co} hasn't moved in ${quiet} business days. Check in?`, line: `They last opened it ${shortDay(p.openedAt)}.`, act: "followup", label: "Check in", at: p.openedAt });
       }
       continue;
     }
     const waited = businessDaysSince(p.sentAt, nowMs);
     if (waited >= STALL_BUSINESS_DAYS)
-      out.push({ ...base, kind: "unopened", title: `Your ${what} to ${co} hasn't been opened in ${waited} business days. Nudge them?`, line: `Sent ${shortDay(p.sentAt)}. Not opened yet.`, act: "followup", label: "Nudge them", at: p.sentAt });
+      out.push({ ...base, kind: "unopened", title: `Your ${what} to ${co} hasn't been opened in ${waited} business days. Nudge them?`, line: `You sent it ${shortDay(p.sentAt)}.`, act: "followup", label: "Nudge them", at: p.sentAt });
   }
   out.sort((a, b) => RANK[a.kind] - RANK[b.kind] || b.at.localeCompare(a.at));
   return out.slice(0, Math.max(0, max));

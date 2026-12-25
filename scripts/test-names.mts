@@ -536,7 +536,7 @@ if (up) {
   await dan.act({ type: "unlock", entity: "engagement", id: pSeat.id, field: "operator" });
   const dan0 = await credits(dan);
   r = await cat.act({ type: "verify", entity: "engagement", id: pSeat.id, field: "operator" });
-  check("one confirmation: still unverified, and it says one more verifies it", r.status === 200 && !!r.json?.cells?.[0]?.cell?.unverified && /Once one more member confirms it/.test(r.json?.message ?? ""), r.json);
+  check("one confirmation: still unverified, and it says one more verifies it", r.status === 200 && !!r.json?.cells?.[0]?.cell?.unverified && /One more member makes it verified/.test(r.json?.message ?? ""), r.json);
   r = await dan.act({ type: "verify", entity: "engagement", id: pSeat.id, field: "operator" });
   check("two members confirming it verify the name", r.status === 200 && /so it's verified/.test(r.json?.message ?? "") && !r.json?.cells?.[0]?.cell?.unverified, r.json);
   check("confirming earns nothing", (await credits(dan)) === dan0);

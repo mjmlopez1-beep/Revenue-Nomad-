@@ -398,7 +398,7 @@ if (up) {
   // Release: "This isn't me" gives it back, and the unlock is refunded.
   const bobMid = await credits(bob);
   r = await ann.act({ type: "notMine", engagementId: s0.id });
-  check("This isn't me releases a claimed seat", r.status === 200 && /Your name is off it/.test(r.json?.message ?? ""), r.json);
+  check("This isn't me releases a claimed seat", r.status === 200 && /^Your name is off that seat\./.test(r.json?.message ?? ""), r.json);
   av = await ann.view();
   bv = await bob.view();
   check("released: claimable again, not theirs, no name", !!seatAt(bv, "Corvid Freight").claimable && seatAt(bv, "Corvid Freight").cells.operator.s === "empty" && !seatAt(av, "Corvid Freight").yours);

@@ -655,7 +655,7 @@ function Settings({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
     // The invite screen holds the invite link and the pod's activity log too.
     ...(pod.isLeader ? [{ key: "invite", label: "Invite, link and activity", sub: `${pod.room > 0 ? `${count(pod.room, "spot", "spots")} left` : "The pod is full"} · ${pod.link ? "Your link is on" : "Your link is off"}`, on: () => go({ k: "invite", id: pod.id }) }] : []),
     ...(pod.isLeader ? [{ key: "rename", label: "Rename the pod", sub: pod.name, on: () => setRenaming(pod.name) }] : []),
-    { key: "sharing", label: sharing ? "Stop sharing with this pod" : shareCopy(pod.namesOn).switchLabel, sub: !sharing ? "Your pod sees nobody you know" : pod.myNames ? "This pod sees names" : "Your pod sees a count. Never who.", on: () => void run({ op: "share", pod: pod.id, on: !sharing }) },
+    { key: "sharing", label: sharing ? "Stop sharing with this pod" : shareCopy(pod.namesOn).switchLabel, sub: !sharing ? "Your pod sees nobody you know" : pod.myNames ? "This pod sees names" : "Your pod sees how many, but not who", on: () => void run({ op: "share", pod: pod.id, on: !sharing }) },
     // The one switch for names, every pod at once: the same one Settings has.
     ...(pod.reach ? [{ key: "names", label: pod.namesOn ? "Turn names off" : "Turn names on", sub: pod.namesOn ? "In every pod you're in, at once" : NAMES_SWITCH.turnOn, on: () => void run({ op: "names", on: !pod.namesOn }, () => void c.refresh()) }] : []),
     { key: "share", label: "What you share", sub: "Your sources and hidden people", on: () => go({ k: "share" }) },

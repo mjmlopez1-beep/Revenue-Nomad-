@@ -399,7 +399,7 @@ export function RadarPage({
         <section className="tp-card rd-empty rd-empty-pic">
           <Spot name="ballEmpty" size={104} />
           <p className="rd-note">
-            Nothing moved at companies that fit your ideal client {when}. Merlin never sends a day with nothing in it.
+            Nothing moved at companies that fit your ideal client {when}.
           </p>
         </section>
       ) : phone ? (

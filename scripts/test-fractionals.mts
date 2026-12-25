@@ -640,11 +640,11 @@ async function main() {
     check("a member in the directory is open to leads until they say no", (await danaOf("mem_robin"))?.leads === "open" && (await t.buildView(DANA)).me!.leads === true);
     const saved = await t.perform(DANA, { type: "settings", headline: "  I rebuild   finance\nat SaaS companies  ", city: " Denver, CO " }, BASE);
     const dr = await danaOf("mem_robin");
-    check("one line about her and where she is based: saved tidy, on her card for others", /Members see it on your card/.test(saved.message) && dr?.headline === "I rebuild finance at SaaS companies" && dr?.city === "Denver, CO", { m: saved.message, h: dr?.headline, c: dr?.city });
+    check("one line about her and where she is based: saved tidy, on her card for others", /Members can see it on your card/.test(saved.message) && dr?.headline === "I rebuild finance at SaaS companies" && dr?.city === "Denver, CO", { m: saved.message, h: dr?.headline, c: dr?.city });
     const dm = (await t.buildView(DANA)).me!;
     check("and in her own Me, and on her own record", dm.headline === "I rebuild finance at SaaS companies" && dm.city === "Denver, CO" && (await dirOf("mem_dana")).records.find((r) => r.you)?.headline === "I rebuild finance at SaaS companies");
     const long = await t.perform(DANA, { type: "settings", headline: "x".repeat(300) }, BASE);
-    check("the line is cut at CARD_LINE_MAX, and the page says the same number", long.message.startsWith("Saved") && (await t.buildView(DANA)).me!.headline!.length === t.CARD_LINE_MAX && fm.CARD_LINE_MAX === t.CARD_LINE_MAX && fm.CARD_CITY_MAX === t.CARD_CITY_MAX);
+    check("the line is cut at CARD_LINE_MAX, and the page says the same number", /on your card/.test(long.message) && (await t.buildView(DANA)).me!.headline!.length === t.CARD_LINE_MAX && fm.CARD_LINE_MAX === t.CARD_LINE_MAX && fm.CARD_CITY_MAX === t.CARD_CITY_MAX);
     for (const bad of ["Write to dana@kite.example", "See https://kite.example", "Call +1 303 555 0100"])
       check(`refused on the card: ${bad.split(" ")[0].toLowerCase()} ${bad.includes("@") ? "an email" : bad.includes("http") ? "a link" : "a phone number"}`, /Leave out emails, links and phone numbers/.test((await refusal(t.perform(DANA, { type: "settings", headline: bad }, BASE))) ?? ""));
     await t.perform(DANA, { type: "settings", headline: "I rebuild finance at SaaS companies" }, BASE);
@@ -662,7 +662,7 @@ async function main() {
     check("empty takes it off", !(await t.buildView(tok("mem_theo"))).me!.headline && !(await t.buildView(tok("mem_theo"))).me!.city);
     // Open to leads off.
     const off = await t.perform(DANA, { type: "settings", leads: false }, BASE);
-    check("Open to leads off: others see Not now, her Me says so", /Leads are off/.test(off.message) && (await danaOf("mem_robin"))?.leads === "off" && (await t.buildView(DANA)).me!.leads === false);
+    check("Open to leads off: others see Not now, her Me says so", /Nobody can refer you a company until you turn this back on/.test(off.message) && (await danaOf("mem_robin"))?.leads === "off" && (await t.buildView(DANA)).me!.leads === false);
     const pe = await import("../lib/peers");
     const passOff = await refusal(pe.performPeer(ROBIN, { type: "peer.pass", memberId: pub("mem_dana"), companyId: pub("c_kite"), note: "" } as never));
     check("and a lead passed to her is refused", !!passOff && /not taking leads/.test(passOff), passOff);

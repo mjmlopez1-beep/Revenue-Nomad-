@@ -183,7 +183,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       on: true,
       gets: "Companies that fit you, every morning",
       label: "Get your daily picks in Slack",
-      why: "Or by email. Only you see them.",
+      why: "You can get them by email instead. Only you see them.",
       go: "Connect Slack",
       // Slack connected (a direct message, or a channel they confirmed), or "Get them by email" (journeyMark slackEmail).
       done: !!st.slack,
@@ -374,8 +374,8 @@ export const journeyCount = (j: Pick<Journey, "done" | "of">) => `${j.done} of $
 /** Home's first-visit line: "4 steps left to get set up. About 10 minutes." */
 export function stepsLeftLine(c: Pick<StartCard, "done" | "of" | "minutes">): string {
   const left = c.of - c.done;
-  if (left <= 0) return "You are set up. Your moves for today are below.";
-  return `${left} ${left === 1 ? "step" : "steps"} left to get set up. About ${Math.max(1, c.minutes)} ${c.minutes === 1 ? "minute" : "minutes"}.`;
+  if (left <= 0) return "Here are your moves for today.";
+  return `${left} ${left === 1 ? "step" : "steps"} left to get set up. It takes about ${Math.max(1, c.minutes)} ${c.minutes === 1 ? "minute" : "minutes"}.`;
 }
 /** A JourneyKey, told apart from the old six steps' keys (a button may run either). */
 export const isJourneyKey = (k: string): k is JourneyKey => (JOURNEY_ORDER as readonly string[]).includes(k) || (JOURNEY_EXTRAS as readonly string[]).includes(k);

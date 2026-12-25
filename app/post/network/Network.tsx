@@ -461,7 +461,7 @@ function ConnectHero({ view, onClaude }: { view: NetworkView; onClaude: () => vo
       <p className="nw-small">Read-only. Takes a minute or two to map. Disconnect and delete everything any time.</p>
       <GooglePolicyLink />
       <button type="button" className="nw-link" onClick={onClaude}>
-        Rather keep it in Claude? Use your own Claude instead
+        Use your own Claude instead
       </button>
     </div>
   );
@@ -693,7 +693,7 @@ export function WayInPeople({ c, company }: { c: NetCompanyView; company: string
               Done
             </button>
           </div>
-          <SendPromise small off={<span className="nw-small">Merlin never sends for you. You review and send it yourself.</span>} />
+          <SendPromise small off={<span className="nw-small">You review the note and send it yourself.</span>} />
         </div>
       )}
       <p className="nw-small">{c.people.every((x) => x.seat) ? `From your own contacts. ${onlyYou("this")}` : `Named for you free: you already know someone here. ${onlyYou("this")}`}</p>

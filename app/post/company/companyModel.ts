@@ -205,12 +205,12 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     }
     return { title: deal.next ? deal.next.replace(/\.$/, "") : p.label, body: [deal.how, o.due].filter(Boolean).join(". ") || `It is at ${STAGE_WORDS[deal.stage]} in your pipeline.`, go: p.go, btn: p.label, due };
   }
-  if (deal) return { title: "Keep following them", body: "Merlin tells you when a seat ends, a role opens or a new leader joins here. That is the moment to come back.", go: "pipeline", btn: "See your pipeline" };
+  if (deal) return { title: "Keep following them", body: "Merlin tells you when a seat ends, a role opens or a new leader joins here.", go: "pipeline", btn: "See your pipeline" };
   const member = i.engs.find((e) => !e.yours && e.cells.operator?.s === "value" && !!e.cells.operator.member && !e.cells.operator.member.you);
   if (member && member.cells.operator?.s === "value") {
     const n = member.cells.operator.v;
     const fn = shown(member.cells.function);
-    return { title: `Message ${n}`, body: `${first(n)} held their ${fn ? `${fn} ` : ""}seat and is on Merlin. A fractional who worked there is the warmest way in, and messaging is free.`, go: "ways", btn: `Write to ${first(n)}` };
+    return { title: `Message ${n}`, body: `${first(n)} held their ${fn ? `${fn} ` : ""}seat and is on Merlin. Messaging them is free.`, go: "ways", btn: `Write to ${first(n)}` };
   }
   const buyer = i.people.find(({ p }) => p.cells.name?.s === "value" && ["Decision maker", "Hiring for the seat", "Reported to"].includes(shown(p.cells.relationship) ?? "") && decidesFor(p, o.fn, i.c.name, sizeOnFile(i.c)));
   if (buyer && buyer.p.cells.name?.s === "value") {
@@ -219,5 +219,5 @@ export function nextMoveOf(i: CoInfo, deal: PipelineRec | null, o: { freeOpen: b
     const rel = (shown(buyer.p.cells.relationship) ?? "Decision maker").toLowerCase();
     return { title: `Reach out to ${n}`, body: `${t ? `${t}, ` : ""}${rel} here. Merlin drafts the note in your voice and you send it from your own mail.`, go: "draft", draftId: buyer.p.id, btn: `Draft a note to ${first(n)}` };
   }
-  return { title: "Add it to your targets", body: "It goes into your pipeline as a target. Then Merlin moves the stage as you reach out, talk and send a proposal.", go: "add", btn: CO_ACT_WORDS.pipeline };
+  return { title: "Add it to your targets", body: "Merlin adds it to your pipeline and moves the stage as you reach out, talk and send a proposal.", go: "add", btn: CO_ACT_WORDS.pipeline };
 }

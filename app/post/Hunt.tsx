@@ -71,7 +71,7 @@ const flip = (list: string[], v: string) => (list.includes(v) ? list.filter((x) 
 
 /** The question the newer criteria sit under, in Settings and in onboarding. */
 export const SELL_Q = "How do your best clients sell?";
-export const SELL_NOTE = "Optional. Pick what you know and skip the rest.";
+export const SELL_NOTE = "Pick what you know and skip the rest.";
 
 /**
  * How the member's best clients sell: who they sell to (up to a few industries), how big their

@@ -181,7 +181,7 @@ export function ChangeItPanel({
         <div className="ci-asked">{preview.instruction}</div>
         <div className="ci-done">
           <span className="ci-done-t">
-            Done. {preview.changes.length} {preview.changes.length === 1 ? "section" : "sections"} changed{preview.changes.length ? ":" : "."}
+            {preview.changes.length} {preview.changes.length === 1 ? "section" : "sections"} changed{preview.changes.length ? ":" : "."}
           </span>
           {preview.changes.map((c) => (
             <div key={c.id + c.title} className="ci-sum">

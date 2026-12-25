@@ -47,7 +47,7 @@ export function FixMenu({ rec, label }: { rec: PipelineRec; label?: string }) {
         : f === "lost" || f === "notnow"
           ? { type: "pipeline.close", id: rec.id, stage: f }
           : f === "reopen"
-            ? { type: "pipeline.reopen", id: rec.id }
+            ? { type: "pipeline.reopen", id: rec.id, from: rec.stage }
             : { type: "pipeline.remove", id: rec.id },
     );
     setBusy(false);
@@ -74,7 +74,7 @@ export function MoveMenu({ rec }: { rec: PipelineRec }) {
   const run = async (stage: MoveStage, el: HTMLElement) => {
     if (busy) return;
     setBusy(true);
-    const r = await pipelineAct({ type: "pipeline.move", id: rec.id, stage });
+    const r = await pipelineAct({ type: "pipeline.move", id: rec.id, stage, from: rec.stage });
     setBusy(false);
     el.closest("details")?.removeAttribute("open");
     toast(r.message, !r.ok);
@@ -103,7 +103,7 @@ export function AskReply({ rec }: { rec: PipelineRec }) {
   const run = async (stage: "replied" | "meeting") => {
     if (busy) return;
     setBusy(true);
-    const r = await pipelineAct({ type: "pipeline.move", id: rec.id, stage });
+    const r = await pipelineAct({ type: "pipeline.move", id: rec.id, stage, from: rec.stage });
     setBusy(false);
     toast(r.message, !r.ok);
   };

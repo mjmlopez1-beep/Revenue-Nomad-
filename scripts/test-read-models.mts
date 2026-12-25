@@ -100,6 +100,8 @@ if (process.argv[2] === "small-writes") {
 }
 
 const { makeWorld } = await import("./perf-world.mts");
+const { dice, seedOf } = await import("./dice.mjs");
+const roll = dice(seedOf("READ_MODELS_SEED"));
 const ADMIN_URL = process.env.RN_TEST_DATABASE_URL ?? "";
 const PORT = Number(process.env.VIEWS_PORT ?? 5391);
 let passed = 0;
@@ -285,7 +287,7 @@ async function units() {
   check("an older version never replaces it", !(await S_.writeModel(doc(5, 9), schema)) && !(await S_.writeModel(doc(4, 99), schema)) && !(await S_.writeModel(doc(5, 10, 0), schema)));
   check("a newer one does, and a newer line whatever its count", (await S_.writeModel(doc(5, 11), schema)) && (await S_.writeModel(doc(6, 1), schema)) && (await S_.readModel("m_unit", "unit", schema))!.version.line === 6);
   {
-    const order = Array.from({ length: 30 }, (_, i) => i + 1).sort(() => Math.random() - 0.5);
+    const order = Array.from({ length: 30 }, (_, i) => i + 1).sort(() => roll() - 0.5);
     await Promise.all(order.map((n) => S_.writeModel(doc(7, n), schema)));
     check("30 builds finishing out of order: the newest stays", (await S_.readModel("m_unit", "unit", schema))!.version.n === 30);
   }
@@ -323,12 +325,23 @@ async function units() {
   const buildAll = async () => {
     for (let i = 0; i < 100; i++) {
       await B.look(seed, await T.loadState());
-      if (!(await B.work(seed))) return;
+      if (await B.work(seed)) continue;
+      // A row that is being written at this moment is passed over by the claim: the worker takes it on its next turn, and so does this.
+      if (!(await S_.storeStats(schema)).queued) return;
+      await sleep(20);
     }
   };
   const buildFor = async (ids: string[]) => {
     await S_.enqueue(ids.map((memberId) => ({ memberId, kind: K.CRYSTAL, priority: 1, want: { line: 0, n: 0 } })), schema);
-    while (await B.work(seed));
+    // Done when none of these is left to build. A claim that comes back empty is not enough: the page's own ask, written 25 ms
+    // after it is read, can hold the row just then, and the claim passes over a held row.
+    const end = Date.now() + 10_000;
+    for (;;) {
+      if (await B.work(seed)) continue;
+      if ((await Promise.all(ids.map((id) => S_.askTaken(id, K.CRYSTAL, schema)))).every(Boolean)) return;
+      if (Date.now() > end) throw new Error("buildFor: an answer is still waiting to be built after 10 s");
+      await sleep(20);
+    }
   };
   await buildAll();
   check("the members seen lately have their answers built", Number((await S_.storeStats(schema)).kinds.find((k) => k.kind === "crystal.range")?.rows) === kept.length, await S_.storeStats(schema));
@@ -350,13 +363,13 @@ async function units() {
     return { s, m, at, model, x: K.judgeCrystal(seed, s, m, model, R.crystalWanted(v, at), at) };
   };
   const text = (d: { p: unknown; ready: boolean; byDay: Map<string, unknown>; icpOut?: unknown }) => JSON.stringify([d.p, d.ready, [...d.byDay], d.icpOut], (_k, v) => (v instanceof Map || v instanceof Set ? [...v] : v));
-  const someone = () => kept[Math.floor(Math.random() * kept.length)];
-  const co = () => W.companies[Math.floor(Math.random() * 400)].id;
+  const someone = () => kept[Math.floor(roll() * kept.length)];
+  const co = () => W.companies[Math.floor(roll() * 400)].id;
   const iso = (d = 0) => new Date(Date.now() - d * DAY).toISOString();
   const FN = ["Marketing", "Sales", "Finance", "RevOps", "Operations", "Technology"];
   // Industries as the loaded state spells them (the app saves them that way).
   const INDS = [...new Set(Object.values((await T.loadState()).profiles).flatMap((p) => p.icp?.industries ?? []))];
-  const anyFn = () => FN[Math.floor(Math.random() * FN.length)];
+  const anyFn = () => FN[Math.floor(roll() * FN.length)];
   let seq = 0;
   /** Random changes of every sort the days read, and some they don't. */
   const changes: [string, (s: S) => void][] = [
@@ -397,7 +410,7 @@ async function units() {
       s.follows = { ...obj(s, "follows"), [someone()]: [co()] };
       s.seen = { ...obj(s, "seen"), [someone()]: iso() };
     }],
-    ["a company taken out", (s) => void (s.companies = arr(s, "companies").filter((c) => !String(c.id).startsWith("c_rnd") || Math.random() > 0.4))],
+    ["a company taken out", (s) => void (s.companies = arr(s, "companies").filter((c) => !String(c.id).startsWith("c_rnd") || roll() > 0.4))],
   ];
   const tally = { fresh: 0, stale: 0, no: 0, wrong: 0, freshRows: 0, staleLeak: 0 };
   const wrong: string[] = [];
@@ -636,7 +649,9 @@ async function units() {
     await buildFor([m.id]);
     const got = (await judge(m.id, "range")).x;
     const first = got.use === "no" ? undefined : [...got.rows.byDay.values()].flat()[0]?.c;
-    await mutate((s) => {
+    check("built again, their answer is used and lists a company", !!first, got.use === "no" ? got.why : got.use);
+    // Never a deal with no company: it would leave this member's answer unused in every check after this one.
+    if (first) await mutate((s) => {
       const p = obj(s, "pipeline") as Record<string, { entries?: object[] }>;
       s.pipeline = { ...p, [m.id]: { ...p[m.id], entries: [...(p[m.id]?.entries ?? []), { id: "dwon", companyId: first, stage: "won", dates: { won: iso() }, via: {}, due: null, follow: 0, lastOut: iso(), seen: {}, notes: [], log: [] }] } };
     });

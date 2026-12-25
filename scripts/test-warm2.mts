@@ -402,7 +402,7 @@ async function main() {
   // "No reply yet" said there: the step says a nudge is drafted, so it carries it, and the page offers the follow-up.
   const nr = await Ways.wayAct(X.TOK("au"), pub(X.CO.fernhill), { do: "step", step: 2, answer: "noreply" });
   const nrStep = nr.view.plan?.current?.steps.find((x) => x.n === 2);
-  check("No reply yet: a nudge is said to be drafted only when the step carries one, and the page offers the follow-up", /^Got it\./.test(nr.message) && !!nrStep && /drafted/i.test(nr.message + JSON.stringify(nr.view.plan!.log)) === !!nrStep.nudge?.body && K.wayStep((await company("au", X.CO.fernhill)).ways[0], true)?.kind === "follow", [nr.message, nrStep]);
+  check("No reply yet: a nudge is said to be drafted only when the step carries one, and the page offers the follow-up", /^Merlin (drafted|reminds)/.test(nr.message) && !!nrStep && /drafted/i.test(nr.message + JSON.stringify(nr.view.plan!.log)) === !!nrStep.nudge?.body && K.wayStep((await company("au", X.CO.fernhill)).ways[0], true)?.kind === "follow", [nr.message, nrStep]);
   check("a page's heading saved as a person decides nothing: no decision maker is said, and no note to them is offered", fern.decider === null && fern.direct === null, [fern.decider, fern.direct]);
   check("...and is nowhere by name", !/Tool Catalog/.test((await auAll()) + joAll) && !(await search("au", "Tool Catalog")).people.length && !(await search("jo", "Tool Catalog")).people.length);
 

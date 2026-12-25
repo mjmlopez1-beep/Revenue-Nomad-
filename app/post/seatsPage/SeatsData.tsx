@@ -193,7 +193,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
     if (d.kind === "column") {
       showCol(d.col);
       setFresh(new Set([d.col]));
-      return toast(`${columnOf("engagements", d.col)?.label ?? "The column"} shows now. It's free.`);
+      return toast(`${columnOf("engagements", d.col)?.label ?? "The column"} is showing now.`);
     }
     if (d.kind === "type") {
       t.setRecordType(d.type);
@@ -204,7 +204,7 @@ export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bott
       if ((d.trigger === "leader" || d.trigger === "funding") && live.plan?.tier === "free") return void import("../Billing").then((m) => m.openPlans("billing"));
       return setSaveOpen(true);
     }
-    if (d.kind === "evidence") return toast("Evidence Bank is coming. Your seats will each start a draft case there.");
+    if (d.kind === "evidence") return toast("When Evidence Bank opens, each of your seats starts a draft case there.");
     if (d.kind !== "action") return;
     if (d.action === "pipeline") return needRows(() => void toPipeline())();
     if (d.action === "notes") return needRows(draftNotes)();

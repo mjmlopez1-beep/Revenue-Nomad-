@@ -93,6 +93,9 @@ try {
     await plain.goto(`${srv.base}/robots.txt`);
     const who = () => plain.evaluate(() => fetch("/api/table?compact=1", { cache: "no-cache" }).then((r) => r.json()).then((j) => j?.me?.id ?? null));
     const mine = await who();
+    // The app's page is put away first. Open, it may ask for something while another member is signed in, and goes to Home, as it
+    // must: now and then that came after the next check had opened Crystal Ball, which then waited on Home for its list.
+    await page.goto("about:blank");
     await ctx.clearCookies();
     await ctx.addCookies([{ name: "rn_table", value: srv.adminCookie, url: srv.base }]);
     const other = await who();
@@ -116,6 +119,7 @@ try {
 
   // ---- PERF-1 and UX-5: Crystal Ball's full load ----
   {
+    api.reset();
     const free = await hold(/\/api\/table\?compact=2/, 4000);
     await page.goto(srv.base + "/?p=radar", { waitUntil: "commit" });
     const looks = new Set<string>();
@@ -136,7 +140,10 @@ try {
       }
       await page.waitForTimeout(40);
     }
-    ok("PERF-1 Crystal Ball draws before the whole table is here", drawnAt >= 0, "still waiting 3.5 s in, the whole table held for 4 s");
+    // Not drawn: what the page says and what each address answered, so a red on GitHub can be told apart (a refused read, or a page that hangs).
+    const says = drawnAt >= 0 ? "" : JSON.stringify(((await page.locator("main").first().innerText({ timeout: 2000 }).catch(() => "no page")) || "nothing").slice(0, 300));
+    const heard = drawnAt >= 0 ? "" : api.done().map((r) => `${r.status} ${r.url.slice(0, 60)}`).join(", ");
+    ok("PERF-1 Crystal Ball draws before the whole table is here", drawnAt >= 0, `still waiting 3.5 s in, the whole table held for 4 s. The page says ${says}. Answered: ${heard}`);
     ok("UX-5 a full load has one loading look", looks.size === 1 && looks.has("the bones"), `saw: ${[...looks].join(", ") || "none"}`);
     await free();
     await whenReady(page, PAGES[1].ready, 60_000).catch(() => null);

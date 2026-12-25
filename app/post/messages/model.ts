@@ -171,7 +171,7 @@ export function contextLine(c: ConversationRec, k: Kind, lead?: LeadRec | null):
       if (!c.about.companyId) return c.started ? `${first} joined Merlin through your invite. You are connected.` : `You joined Merlin through ${first}'s invite. You are connected.`;
       return c.started ? `${first} claimed their seat at ${co} through your invite. You are connected as referral partners.` : `You claimed your seat at ${co} through ${first}'s invite. You are connected as referral partners.`;
     case "team":
-      return c.started ? `You asked ${first} to team up on ${co}. This is your shared thread.` : `${first} asked you to team up on ${co}. This is your shared thread.`;
+      return c.started ? `You asked ${first} to team up on ${co}.` : `${first} asked you to team up on ${co}.`;
     case "lead":
       if (!lead) return `You and ${first} are fellow fractionals on Merlin.`;
       // It opened nothing (locked to the sender too, or open to the peer already): nothing says it did.
@@ -218,7 +218,7 @@ export interface ExampleRow {
 }
 export const EXAMPLE_ROWS: readonly ExampleRow[] = [
   { example: true, reason: "intro", kind: "intro", about: "A software company · Fractional CRO", last: "Happy to introduce you. What should I say about you?" },
-  { example: true, reason: "lead", kind: "lead", about: "A fintech company · you referred it", last: "Taking it. Thank you. You earned 5 credits." },
+  { example: true, reason: "lead", kind: "lead", about: "A fintech company · you referred it", last: "They took it. You earned 5 credits." },
   { example: true, reason: "q", kind: "q", about: "A SaaS company · Fractional CMO", last: "You: What did the CEO care about most in your first 90 days?" },
 ];
 
