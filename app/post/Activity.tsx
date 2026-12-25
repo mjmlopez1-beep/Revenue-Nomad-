@@ -80,6 +80,10 @@ export const itemDone = () => {
   want = null;
   startUsed = true;
 };
+/** The member is on another page now: what they asked for and walked away from never opens later. */
+export const dropItem = () => {
+  want = null;
+};
 /** The address asked for the follow-up drafted (&draft=1) or the renewal (&renew=1). */
 const startFlag = (k: "draft" | "renew") => new URLSearchParams(START).get(k) === "1";
 

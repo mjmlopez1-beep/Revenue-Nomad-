@@ -6,7 +6,7 @@
 import { figuresIn, isMe, numbersIn, turnsOf, unstamped } from "./money";
 import { EITHER, GIVEN, PLAIN } from "./plainWords";
 
-export const norm = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[^a-z0-9' ]+/g, " ").replace(/\s+/g, " ").trim();
+export const norm = (s: string) => s.toLowerCase().replace(/[’‘]/g, "'").replace(/[^\p{L}\p{M}\p{N}' ]+/gu, " ").replace(/\s+/g, " ").trim();
 const words = (s: string) => new Set(s.split(/\s+/));
 
 /* ---------- numbers, with what they count ---------- */
@@ -16,7 +16,8 @@ type Unit = string;
 const KINDS: [string, RegExp][] = [
   ["rep", /^(?:reps?|sellers?|aes?|salespeople|salespersons?|sdrs?|bdrs?|closers?)$/],
   ["lead", /^(?:managers?|directors?|leaders?|vps?|heads?|chiefs?|supervisors?)$/],
-  ["person", /^(?:people|persons?|employees?|members?|staff|headcount|teammates?|hires?|executives?|execs?|consultants?|marketers?|engineers?|recruiters?|founders?|csms?|candidates?|workers?|colleagues?|operators?|analysts?|coaches|drivers?|dentists?|clinicians?)$/],
+  ["person", /^(?:people|persons?|employees?|members?|staff|headcount|teammates?|hires?|executives?|execs?|consultants?|marketers?|engineers?|recruiters?|founders?|csms?|candidates?|workers?|colleagues?|operators?|analysts?|coaches|drivers?|dentists?|clinicians?|guys?|gals?|folks|kids?|lads?|men|women|hands)$/],
+  ["place", /^(?:stores?|locations?|shops?|sites?|branches|branch|clinics?|offices?|outlets?|practices?|restaurants?)$/],
   ["client", /^(?:customers?|clients?|accounts?|logos?|compan(?:y|ies)|businesses|firms?|brands?|organi[sz]ations?|startups?)$/],
   ["deal", /^(?:deals?|opportunit(?:y|ies)|opps?)$/],
   ["meet", /^(?:meetings?|calls?|demos?|sessions?|interviews?|workshops?|check-?ins?)$/],
@@ -51,6 +52,12 @@ const monthOf = (w: string) => {
 };
 const LABEL = /(?:^|[^\p{L}])(days?|weeks?|months?|quarters?|years?|phases?|steps?|stages?|parts?|options?|sprints?|milestones?|priorit(?:y|ies)|goals?|items?|sections?|tiers?|versions?|chapters?|pillars?|rows?|cases?|no\.|number|#)\s*(?:(?:\d+|[a-z]+)\s*(?:to|-|–|through|and|,|&)\s*)?$/iu;
 
+/** A word as two characters: enough to tell "reports" from "trucks" again, not enough to read back what was said. */
+const mark = (w: string): string => {
+  let h = 7;
+  for (const c of w) h = (h * 31 + c.codePointAt(0)!) % 1296;
+  return h.toString(36).padStart(2, "0");
+};
 /** The unit words after a number: what is being counted. */
 function unitAfter(all: string): Unit {
   const rest = all.slice(0, 160);
@@ -71,7 +78,7 @@ function unitAfter(all: string): Unit {
     for (let j = i + 1; j < run.length && kindOf(run[j]); j++) k = kindOf(run[j]);
     return k!;
   }
-  return `n:${[...new Set(run.slice(0, 3).map(stem))].join(",")}`;
+  return `n:${[...new Set(run.slice(0, 3).map((w) => mark(stem(w))))].sort().join(",")}`;
 }
 
 const SHORT: [RegExp, Unit][] = [[/^x$/i, "x"], [/^mins?$/i, "t:minute"], [/^h(?:rs?)?$/i, "t:hour"], [/^d(?:ays?)?$/i, "t:day"], [/^w(?:ee)?(?:ks?)?$/i, "t:week"], [/^mos?$/i, "t:month"], [/^y(?:rs?)?$/i, "t:year"], [/^(?:pct|pp|pts?|bps)$/i, "%"], [/^(?:am|pm)$/i, "clock"]];
@@ -169,31 +176,79 @@ export function numbersOf(text: string): Num[] {
 }
 
 /** Said as part of the plan itself, not as a fact: 30/60/90, a numbered step, "three priorities". */
-const SHAPE = /^\s*[-–]?\s*(?:[a-z]+\s+){0,2}?(?:things?|priorit(?:y|ies)|steps?|phases?|parts?|workstreams?|goals?|questions?|options?|ways?|areas?|stages?|sections?|points?|items?|outcomes?|moves?|pillars?|milestones?|jobs?|decisions?|reasons?|places?|rules?|commitments?|deliverables?|problems?|issues?|causes?|fixes|changes|numbers?|habits?|documents?|pages?|lists?|sentences?|tracks?|pieces?|themes?|topics?|sprints?|fronts?|checkpoints?|risks?|actions?|tasks?|ideas?|tests?|levers?|blockers?|gaps?|wins|halves)\b/i;
+const COUNTS_ITSELF = /^\s*[-–]?\s*(?:[a-z]+\s+){0,2}?(?:things?|priorit(?:y|ies)|steps?|phases?|parts?|workstreams?|goals?|questions?|options?|ways?|areas?|stages?|sections?|points?|moves?|pillars?|milestones?|decisions?|reasons?|rules?|sentences?|tracks?|pieces?|themes?|topics?|sprints?|checkpoints?|outcomes?|commitments?|deliverables?)\b/i;
+/** Things a client can have too, so only the plan may count them unsaid. */
+const COUNTS_WORK = /^\s*[-–]?\s*(?:[a-z]+\s+){0,2}?(?:items?|jobs?|places?|problems?|issues?|causes?|fixes|changes|numbers?|habits?|documents?|pages?|lists?|fronts?|risks?|actions?|tasks?|ideas?|tests?|levers?|blockers?|gaps?|wins|halves|offers?|drafts?)\b/i;
+/** A sentence about what will be done, not about how things are. */
+const WILL_DO = /\b(?:we|i|we'll|i'll|i'm|we're|you'll|you will|you get|you'd|will|let's|here(?:'s| is| are)?|below|together|agree|expect)\b/i;
+const YOU_HAVE = /\b(?:you|your \w+|they|there)(?:'ve| have| has| had|'re| are| were| lost| missed| cancell?ed| ran| run)\b/i;
+export const willDo = (sentence: string): boolean => {
+  const s = sentence.replace(/[’‘]/g, "'");
+  return WILL_DO.test(s) && !(YOU_HAVE.test(s) && !/\b(?:we|i|we'll|i'll|you'll|you will|will)\b/i.test(s));
+};
+/** The sentence around a place in a text. */
+export function around(text: string, i: number): string {
+  const back = text.slice(Math.max(0, i - 400), i).split(/[.!?](?=\s)|\n/).pop() ?? "";
+  return back + text.slice(i, i + 400).split(/[.!?](?=\s|$)|\n/)[0];
+}
 const MARKS = new Set([1, 30, 31, 60, 61, 90, 91]);
 const WEEKS = new Set([1, 4, 5, 8, 9, 12, 13]);
-export function planShape(text: string, x: Num, months: number): boolean {
+/** `plan`: the text is the plan, or how the work runs. `counted`: the sources count the same thing with another number. */
+export function planShape(text: string, x: Num, months: number, plan: boolean, counted: boolean): boolean {
   const before = text.slice(Math.max(0, x.index - 24), x.index);
-  const rest = text.slice(x.end);
+  const rest = text.slice(x.end, x.end + 120);
   const v = x.value;
   if (x.unit === "%" || x.unit === "$" || x.unit === "x" || x.of !== undefined) return false;
   // "one of the managers", "the one thing", "no one".
   if (v === 1 && !/\d/.test(text.slice(x.index, x.end))) return true;
-  if (v === 0) return true;
+  if (v === 0 || x.unit === "#") return true;
   if (v === 2 && /\b(?:in|into)\s*$/i.test(before) && !x.unit) return true;
   if (/(?:^|\n)[ \t>*#-]*$/.test(before) && /^[.)](?:\s|$)/.test(rest)) return true;
   if (/\bthe\s*$/i.test(before) && v <= 3 && (!x.unit || (x.unit.startsWith("n:") && !/^\s*[a-z]+s\b/i.test(rest)))) return true;
-  if ([30, 60, 90].includes(v) && !/\bfrom\s+(?:\d+\s*(?:days?\s*)?to\s*)?$/i.test(before) && !(/^\s*(?:days?\s*)?to\s+\d/i.test(rest) && /\bfrom\s*$/i.test(before)) && (/^\s*[/,–-]\s*(?:60|90)\b/.test(rest) || /\b(?:30|60)\s*[/,–-]\s*$/.test(before) || /^[\s-]+days?\b/i.test(rest) || /^\s*(?:,|and|or|to)\s*(?:day\s*)?(?:60|90)\b/i.test(rest))) return true;
-  if (x.unit === "#") return true;
+  const sentence = around(text, x.index);
+  const ours = plan || willDo(sentence);
+  const span = !/\bfrom\s+(?:\d+\s*(?:days?\s*)?to\s*)?$/i.test(before) && !(/^\s*(?:days?\s*)?to\s+\d/i.test(rest) && /\bfrom\s*$/i.test(before));
+  if ([30, 60, 90].includes(v) && span) {
+    if (/^\s*[/,–-]\s*(?:60|90)\b/.test(rest) || /\b(?:30|60)\s*[/,–-]\s*$/.test(before) || /^\s*(?:,|and|or|to)\s*(?:day\s*)?(?:60|90)\b/i.test(rest)) return true;
+    if (/^[\s-]+days?\b/i.test(rest) && (ours || /\b(?:first|next|a|the|over)\s*$/i.test(before))) return true;
+  }
   if (x.label === "day" || x.label === "") return MARKS.has(v) || (!!x.opens && v <= 90);
   if (x.label === "week") return WEEKS.has(v) || (!!x.opens && v <= 13);
   if (x.label === "month") return v <= Math.max(3, months + 1);
   if (x.label === "quarter" || x.label === "year") return v === 1;
   if (x.label) return v <= 9;
   if (x.unit === "t:week" && v === 2 && /\b(?:first|every)\s*$/i.test(before)) return true;
-  if (v <= 9 && Number.isInteger(v) && SHAPE.test(rest)) return true;
-  return false;
+  // How long a meeting we hold runs.
+  if (x.unit === "t:minute" && ours && [15, 20, 30, 45, 60, 90].includes(v) && /\b(?:meet|call|review|session|huddle|check-?in|stand-?up|kickoff|talk|speak)\w*\b/i.test(sentence) && !YOU_HAVE.test(sentence) && /\b(?:we|i|our|weekly|monday|friday)\b/i.test(sentence)) return true;
+  if (!Number.isInteger(v) || v > 9 || counted) return false;
+  if (COUNTS_ITSELF.test(rest)) return ours || !YOU_HAVE.test(sentence);
+  return COUNTS_WORK.test(rest) && ours;
 }
+/** Do the sources count this kind of thing already ("four pages")? Then another count of it is a claim, not the plan's shape. */
+export const countedAs = (x: Num, k: FactMap): boolean => {
+  if (!x.unit.startsWith("n:")) return false;
+  const want = x.unit.slice(2).split(",");
+  for (const set of k.values()) for (const u of set) if (u.startsWith("n:") && u.slice(2).split(",").some((w) => want.includes(w))) return true;
+  return false;
+};
+
+const MONTH_NAMES = "January|February|March|April|May|June|July|August|September|October|November|December";
+const WHEN_SAID = new RegExp(String.raw`\b(?:(?<=\b(?:in|by|of|since|until|till|through|from|to|this|last|next|every|on|before|after|and|or|early|late|mid|mid-|each|around|during) )(?:${MONTH_NAMES})|(?:January|February|April|June|July|August|September|October|November|December)|(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)days?|(?<=\b(?:in|by|this|last|next|over|during|since|before|after) (?:the )?)(?:spring|summer|autumn|winter))\b`, "g");
+/** A month, a weekday or a season as a fact ("You renew in November") that no source names. The plan's own days are its to set. */
+export function datesNotSaid(text: string, said: Set<string>, plan: boolean, heading: boolean): Hit[] {
+  if (plan) return [];
+  const out: Hit[] = [];
+  for (const m of text.matchAll(WHEN_SAID)) {
+    const w = m[0].toLowerCase();
+    // "Reclaim Fridays", "Calm before spring": a headline's color, not a date.
+    if (heading && !MONTH_NAMES.toLowerCase().includes(w)) continue;
+    if (said.has(w) || said.has(w.replace(/s$/, "")) || said.has(`${w}s`) || [...ABBR(w)].some((a) => said.has(a)) || willDo(around(text, m.index))) continue;
+    out.push({ index: m.index, end: m.index + m[0].length, words: m[0] });
+  }
+  return out;
+}
+const CALENDAR = words("january february april june july august september october november december monday tuesday wednesday thursday friday saturday sunday mondays tuesdays wednesdays thursdays fridays spring summer autumn winter");
+const ABBR = (w: string) => [w.slice(0, 3), w.slice(0, 4)];
 
 /** Each number of a text as "value|unit", and each pair as "3/5": small enough to keep beside a draft, and none of the talk itself. */
 export function numberFacts(text: string): string[] {
@@ -204,6 +259,8 @@ export function numberFacts(text: string): string[] {
     if (x.of !== undefined) out.add(`${x.value}/${x.of}`).add(`${x.of}|${x.unit}`);
   }
   for (const m of t.matchAll(/\b(?:a|one|1) (day|week|month|year|hour) and a half\b/gi)) out.add(`1.5|t:${m[1].toLowerCase()}`);
+  // "A couple of managers", "a dozen vans", "half a dozen".
+  for (const m of t.matchAll(/\b(?:(half a dozen)|(?:a )?(couple|pair)(?: of)?|(?:a |one |like )?(dozen))\s/gi)) out.add(`${m[1] ? 6 : m[2] ? 2 : 12}|${unitAfter(t.slice(m.index + m[0].length - 1, m.index + m[0].length + 160))}`);
   for (const m of t.matchAll(/\bhalf(?:[- ]an?)?[- ](day|week|month|year|hour)\b/gi)) out.add(`0.5|t:${m[1].toLowerCase()}`);
   // The amounts spoken prices mean ("eighteen five a month").
   const seen = new Set([...out].map((f) => f.split("|")[0]));
@@ -302,6 +359,10 @@ const TOOL_AFTER = /^\s+(?:channel|call|calls|doc|docs|sheet|sheets|meeting|mess
 const DELIVERS = /^(?:reviews?|plans?|calls?|scorecards?|playbooks?|dashboards?|reports?|meetings?|kickoffs?|models?|maps?|audits?|assessments?|programs?|process|frameworks?|rhythm|numbers?|forecasts?|engine|sprints?|workshops?|sessions?|huddles?|clinics?|standups?|guides?|templates?|checklists?|agendas?|memos?|briefs?|sheets?|profiles?|pages?|stages?|definitions?|criteria|targets?|goals?|terms?|summary|outcomes?|results|steps?)$/;
 const ACTS = /^\s*(?:'s\b|’s\b|,\s*(?:the|our|your|who)\b|(?:said|says|told|asked|mentioned|runs?|leads?|led|owns?|manages?|reports?|joined|joins|wants?|will|has|had|is|was|signs?|decides?|approves?|heads|and [A-Z]|at [A-Z]|from [A-Z])\b)/;
 
+/** What follows a name that opens a sentence: "Kestrel, our partner", "Bessemer says", "Delphine and Marcus", "Gainsight will", "Birchwell cut its misses", "Birchwell retainer". */
+const AS_NAME = /^\s*(?:['’]s\b|,\s|(?:and|or|&)\s+\p{Lu}|(?:is|was|has|had|will|can|did|does|should|would|and I)\b|(?:cut|saw|grew|went|got|won|lost|hit|ran|built|made|took|brought|came|kept|paid|sold|found|chose|spent|knew|began|became|gave|left|told|said|did|beat|led|held|met|quit)\b|\p{Ll}+(?:s|ed)\b(?!\s+(?:and|or)\s+\p{Ll}+s?\b))/u;
+/** A piece of work with a name before it: "Birchwell retainer". Not "Offboarding plan", nor "Deduplicate account lists". */
+const NAMED_WORK = /^\s*(?:retainer|kick-?off|fee|price|project|way|playbook|plan|program|method|model|engagement|rollout|contract|deal|account|case|story|package|add-on|workshop|review|audit|phase|pilot|sprint|setup|set-up|team|board)\b(?!\s+\p{Ll}+s\b)/u;
 const FORMS: [RegExp, string[]][] = [
   [/ies$/, ["y"]],
   [/ied$/, ["y"]],
@@ -381,7 +442,7 @@ export function namesNotKnown(text: string, k: Named): Hit[] {
       const starts = /(?:^|[.!?:;•|]["”’)]?\s+|["“‘(\[]|[–—]\s*|\*\*?|\s-\s)\s*$/.test(pre) || /^[\s>*#-]*$/.test(pre) || /^\s*(?:\d+[.)]|[-*•])\s*$/.test(pre);
       const fine = (t: Tok) => {
         const b = bare(t.w);
-        if (b.length < 2 || known(t.w) || BIZ.has(b) || ACRONYMS.has(b)) return true;
+        if (b.length < 2 || known(t.w) || BIZ.has(b) || BIZ.has(b.replace(/s$/, "")) || ACRONYMS.has(b)) return true;
         if (TOOLS.has(b) && (TOOL_BEFORE.test(l.slice(0, t.index)) || TOOL_AFTER.test(l.slice(t.end)) || (run.length > 1 && run.every((r) => TOOLS.has(bare(r.w)))))) return true;
         if (CHANNELS.has(b) && !AS_CLIENT.test(l.slice(0, t.index))) return true;
         if (/-/.test(b) && b.split("-").every((p) => plain(p) || BIZ.has(p) || known(p))) return true;
@@ -401,7 +462,9 @@ export function namesNotKnown(text: string, k: Named): Hit[] {
             const nx = toks[toks.indexOf(t) + 1];
             return ACTS.test(l.slice(t.end)) || (!!nx?.cap && !fine(nx) && !plain(nx.w));
           }
-          return !plain(b);
+          if (plain(b)) return false;
+          // A lone word opening a line is a verb as often as a name ("Unstick the pipeline"): it is somebody only when the line treats it so.
+          return title || AS_NAME.test(l.slice(t.end)) || (!b.endsWith("ing") && NAMED_WORK.test(l.slice(t.end))) || run.length > 1;
         });
       } else {
         // The first word of a sentence is capitalised anyway.
@@ -436,28 +499,38 @@ export function namesNotKnown(text: string, k: Named): Hit[] {
   }
   return out;
 }
-/** The names a text holds, to know them again later: its capitalised runs, and any word that isn't an everyday one (a call typed out in lower case). */
+/**
+ * The names a text holds, to know them again later. Kept beside a draft, so it must never hold the
+ * talk: only words capitalised in the middle of a sentence, in runs of up to four, and none at all
+ * from a stretch written mostly in capitals (a title, a shouted transcript) or in a script with no
+ * capitals. Speakers' names are kept whatever the script.
+ */
 export function namesHeard(text: string): string[] {
   const out = new Set<string>();
-  for (const line of unstamped(text).split("\n")) {
-    const toks = [...line.matchAll(TOK)];
-    let run: string[] = [];
-    let last = -1;
-    const flush = () => {
-      if (run.length > 1) out.add(run.join(" "));
-      run = [];
-    };
-    for (const m of toks) {
-      const b = bare(m[0]);
-      const cap = /^\p{Lu}/u.test(m[0]) || /\p{Ll}\p{Lu}/u.test(m[0]);
-      const gap = last >= 0 ? line.slice(last, m.index) : "";
-      if (!cap || !/^(?: | & )?$/.test(gap)) flush();
-      if (cap && !FUNCTION.has(b)) run.push(b);
-      last = m.index + m[0].length;
-      // Word by word: a phrase from the call is never kept.
-      for (const w of cap ? [b, ...b.split(/[-&]/)] : b.split("-")) if (w.length >= 2 && w.length <= 30 && ((cap && !FUNCTION.has(w)) || !plain(w))) out.add(w);
+  for (const t of turnsOf(text)) {
+    const who = norm(t.who.replace(/\(.*?\)|,.*$/g, ""));
+    if (who && who.length <= 60) for (const w of [who, ...who.split(" ")]) if (w.length >= 2 || /\p{Lo}/u.test(w)) out.add(w);
+    // From two closed lists, whatever the capitals: a month or a season, a common first name.
+    for (const m of t.text.toLowerCase().matchAll(/\p{L}+/gu)) if (CALENDAR.has(m[0]) || (GIVEN.has(m[0]) && !EITHER.has(m[0]) && !PLAIN.has(m[0]))) out.add(m[0]);
+    for (const part of t.text.split(/[.!?…:;•|\n]+|["“”«»]/)) {
+      const toks = [...part.matchAll(TOK)];
+      const caps = toks.filter((m) => /^\p{Lu}/u.test(m[0]));
+      if (!caps.length || (toks.length >= 3 && caps.length / toks.length > 0.5)) continue;
+      let run: string[] = [];
+      let last = -1;
+      const flush = () => {
+        if (run.length && run.length <= 4) for (const w of [run.join(" "), ...run]) out.add(w);
+        run = [];
+      };
+      toks.forEach((m, i) => {
+        const b = bare(m[0]);
+        const cap = (i > 0 && /^\p{Lu}/u.test(m[0])) || /\p{Ll}\p{Lu}/u.test(m[0]) || (i === 0 && GIVEN.has(b) && !EITHER.has(b)) || (i === 0 && toks.length === 1 && /^\p{Lu}\p{Ll}/u.test(m[0]) && !plain(b));
+        if (!cap || (last >= 0 && !/^(?: | & )$/.test(part.slice(last, m.index)))) flush();
+        if (cap && !FUNCTION.has(b) && b.length >= 2 && b.length <= 30) run.push(b);
+        last = m.index + m[0].length;
+      });
+      flush();
     }
-    flush();
   }
   return [...out];
 }
@@ -553,26 +626,32 @@ const VERBS = [
   "done did run ran",
 ].map((x) => words(x));
 const COUNTS_LITTLE = words("company companies client clients business team teams year years month months quarter quarters time times way one last previous other similar same first helped their them there where with from that this have been into than over across inside more most also then when what which while about after before");
-/** Is a credited result in what the member put on file or said? `lines` are normalised texts of theirs. */
-export function creditKnown(c: { verb: string; rest: string }, sentence: string, lines: string[]): boolean {
+/** A text of the member's own, read once. */
+export interface OwnLine {
+  words: Set<string>;
+  stems: Set<string>;
+  text: string;
+}
+export const ownLine = (text: string): OwnLine => {
+  const ws = text.split(" ").filter(Boolean);
+  return { words: new Set(ws), stems: new Set(ws.map(stem)), text };
+};
+/** Is a credited result in what the member put on file or said? */
+export function creditKnown(c: { verb: string; rest: string }, sentence: string, lines: OwnLine[]): boolean {
   const verb = c.verb.toLowerCase().split(" ")[0];
   const kin = VERBS.filter((v) => v.has(verb));
   const general = !verb || VERBS[5].has(verb) || !kin.length;
   const want = [...new Set(norm(sentence).split(" ").filter((w) => (w.length >= 4 || /^\d+$/.test(w)) && !COUNTS_LITTLE.has(w) && !kin.some((v) => v.has(w)) && w !== verb).map(stem))];
   return lines.some((l) => {
-    const ws = l.split(" ");
-    const have = new Set(ws.map(stem));
+    if (want.length && want.filter((w) => l.stems.has(w)).length / want.length < 0.7) return false;
+    if (!want.length) return l.words.has(verb);
+    if (/^(?:doubled|tripled|quadrupled|halved)$/.test(verb) && !l.stems.has(stem(verb)) && !/\b(?:twice|triple|double|half)\b/.test(l.text)) return false;
     // "went from 31 to 8" is a cut and a growth alike.
-    if (!general && !ws.some((w) => w === verb || kin.some((v) => v.has(w))) && !/\bwent from\b|\bfrom \d/.test(l)) return false;
-    if (/^(?:doubled|tripled|quadrupled|halved)$/.test(verb) && !have.has(stem(verb)) && !/\b(?:twice|triple|double|half)\b/.test(l)) return false;
-    if (!want.length) return ws.includes(verb);
-    return want.filter((w) => have.has(w)).length / want.length >= 0.7;
+    return general || l.words.has(verb) || kin.some((v) => [...v].some((w) => l.words.has(w))) || /\bwent from\b|\bfrom \d/.test(l.text);
   });
 }
 
 /** The member's own turns of a call, normalised: what they said of themselves is theirs. With no names in the text, nothing. */
-/** A call written as turns, not a text that happens to have "Weekly: ..." in it. */
-export const isTalk = (text: string, self: string[]): boolean => turnsOf(text).some((t) => t.who && (/^(?:me|them|you|speaker|unknown|host|guest)\b/i.test(t.who) || self.some((n) => isMe(t.who, n)) || GIVEN.has(t.who.split(/\s+/)[0].toLowerCase())));
 export function ownTurns(call: string, self: string[]): string[] {
   const me = self.find((n) => n.trim());
   return turnsOf(call).filter((t) => t.who && ((me && isMe(t.who, me)) || /^me$/i.test(t.who))).map((t) => norm(t.text));

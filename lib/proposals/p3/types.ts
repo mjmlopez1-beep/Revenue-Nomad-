@@ -177,7 +177,7 @@ export interface P3 {
   /** Lines from the call worth quoting. The member's alone; never the whole transcript. */
   quotes: P3Quote[];
   /** What a figure or a quote may trace to: every number said on the call, in the member's cases and terms and typing, and the lines a quote may come from (normalised). `facts`, `names`, `self`: numbers with what they count, the names heard, the writer (check.ts knownTo). */
-  src: { figures: number[]; lines: string[]; used: string[]; from: string; facts?: string[]; names?: string[]; self?: string[]; /** Amounts the call named that are not the price: a budget, a refusal. Never a fee unless the member types it. */ notPrice?: number[] };
+  src: { figures: number[]; lines: string[]; used: string[]; from: string; facts?: string[]; names?: string[]; self?: string[]; maybe?: number; /** Amounts the call named that are not the price: a budget, a refusal. Never a fee unless the member types it. */ notPrice?: number[] };
   flags: P3Flag[];
   /** What the check took out, for the member. */
   removed: string[];

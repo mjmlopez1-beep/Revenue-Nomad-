@@ -24,6 +24,10 @@ export function dayOfText(raw: string | null | undefined): string | null {
   const d = new Date(ms);
   if (d.getUTCFullYear() < 2000 || d.getUTCFullYear() > 2100) return null;
   if (d.getUTCFullYear() === 2001 && !/2001|(?:[a-z]+|\d+)\D+\d+\D+01$/i.test(t)) return null;
+  // February 30 rolls over to March 2: not a day anyone typed.
+  const figures = /^(?:\d{4}\D\d{1,2}|\d{1,2})\D(\d{1,2})(?:\D\d{2,4})?$/.exec(t);
+  if (figures && Number(figures[1]) !== d.getUTCDate()) return null;
+  if ((t.match(/[a-z]+|\d+/gi) ?? []).length >= 3 && !new RegExp(`(?<!\\d)0?${d.getUTCDate()}(?!\\d)`).test(t)) return null;
   return d.toISOString().slice(0, 10);
 }
 
@@ -61,10 +65,18 @@ const DAYNO = "(\\d{1,2})(?:st|nd|rd|th)?(?![\\d:])";
 const YEAR = "(20\\d\\d|'\\d\\d)(?!\\d)";
 const WEEKDAY = "(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:day)?(?![a-z])\\.?";
 const at = (re: string) => new RegExp(`^${re}`);
-/** "Start date:", "starting", "on", "from", "on or about": words before a date that don't move it. */
-const LEAD = at("(?:(?:we |work )?(?:start|begin|kick ?off)(?:s|ing)?(?: date)?|start date|kickoff)?[:,]? ?(?:(?:on or about|on|in|from|around|about) )?");
+/** "Start date:", "we'll start on", "target:", "effective", "from": words before a date that don't move it. */
+const LEAD = at(
+  "(?:as agreed,? |new year,? )?" +
+    "(?:(?:(?:our |the |your )?(?:target )?(?:start|kick[- ]?off)(?: date)?(?: is|:|,)?|(?:we |we'll |we will |(?:the )?work (?:will )?)?(?:start|begin|kick[- ]?off)(?:s|ing|ning)?|target(?:ing)?(?: start)?:?|planned(?: for| start:?)?) )?" +
+    "(?:(?:on or (?:about|around)|on|in|from|around|about|approximately|effective|as of|as early as|this) |~ ?)?",
+);
+/** "next January", "next month (January)", "Q1, January": the date after them must agree. */
+const NEXT = at("next (?!month)");
+const NEXT_MONTH = /^next month \(([^()]+)\)$/;
+const QUARTER = at("q([1-4]),? ");
 /** "early", "the week of", "the first Monday in": which part of a month. The month is still that one. */
-const PART = at("(?:early|mid|late|(?:the )?(?:start|beginning|middle|end|first half|second half|1st half|2nd half|(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th) )?week|(?:first|second|third|fourth|last) " + WEEKDAY + ") (?:of|in))[ -](?:the )?");
+const PART = at("(?:(?:early|mid|late|(?:the )?(?:start|beginning|middle|end|first half|second half|1st half|2nd half|(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th) )?week|(?:first|second|third|fourth|last) " + WEEKDAY + ") (?:of|in))[ -]|(?:the )?(?:week (?:commencing|beginning|starting)|w/c) )(?:the )?");
 const WEEKDAY_FIRST = at(`${WEEKDAY},? `);
 const FORMS: [RegExp, (x: RegExpExecArray) => Said | null][] = [
   [at("(20\\d\\d)[-/.](\\d{1,2})(?:[-/.](\\d{1,2}))?(?!\\d)(?:[t ]\\d\\d:\\d\\d(?::\\d\\d)?(?:\\.\\d+)?(?:z|[+-]\\d\\d:?\\d\\d)?)?"), (x) => ({ y: Number(x[1]), m: Number(x[2]), d: x[3] ? Number(x[3]) : null })],
@@ -77,8 +89,10 @@ const FORMS: [RegExp, (x: RegExpExecArray) => Said | null][] = [
     },
   ],
   [at("(\\d{1,2})/(20\\d\\d)(?!\\d)"), (x) => ({ m: Number(x[1]), d: null, y: Number(x[2]) })],
-  // "January 6-10": the first day.
-  [at(`${MON} ${DAYNO}(?: ?(?:-|–|/|to) ?${DAYNO}(?! ?(?:of )?${MON}))?(?:,? (?:of )?${YEAR})?`), (x) => ({ m: monthNo(x[1]), d: Number(x[2]), y: yearOf(x[5]) })],
+  // "1/20": only when the second number can't be a month.
+  [at("(\\d{1,2})/(1[3-9]|2\\d|3[01])(?![\\d/])"), (x) => ({ m: Number(x[1]), d: Number(x[2]), y: null })],
+  // "January 6-10", "January 6 or 7": the first day.
+  [at(`${MON} ${DAYNO}(?: ?(?:-|–|/|to|or|and) ?${DAYNO}(?! ?(?:of )?${MON}))?(?:,? (?:of )?${YEAR})?`), (x) => (x[3] && Number(x[3]) <= Number(x[2]) ? null : { m: monthNo(x[1]), d: Number(x[2]), y: yearOf(x[5]) })],
   [at(`(?:the )?${DAYNO} (?:of )?${MON}(?:,? ${YEAR})?`), (x) => ({ m: monthNo(x[2]), d: Number(x[1]), y: yearOf(x[3]) })],
   [at(`${MON}(?:,? (?:of )?${YEAR})?`), (x) => ({ m: monthNo(x[1]), d: null, y: yearOf(x[2]) })],
   [at(`(20\\d\\d) ${MON}`), (x) => ({ m: monthNo(x[2]), d: null, y: Number(x[1]) })],
@@ -88,12 +102,21 @@ const monthNo = (w: string) => LONG.findIndex((l) => l.startsWith(w.slice(0, 3))
 const WEEKDAY_AFTER = at(`(?:,? (?:a )?| ?\\((?:a )?)${WEEKDAY}\\)?`);
 const YEAR_AFTER = at(`,? ${YEAR}`);
 const TIME_AFTER = at("(?:,| at|, at)? \\d{1,2}(?::\\d\\d(?: ?[ap]\\.?m\\.?)?| ?[ap]\\.?m\\.?)(?: [a-z]{1,2}t)?(?![a-z\\d])");
+/** Words after a date that leave it where it is: "onwards", "if signed this week", "(remote)", ", 2 days a week". */
+const AFTER = [
+  at("(?:,? onwards?|,? ?[-–]? ?ongoing| or thereabouts| or so)(?![a-z])"),
+  at(",? (?:if signed(?: this week| by then)?|(?:pending|subject to|on|upon) (?:signature|signing))$"),
+  at(",? week [1-5]$"),
+  at(",? \\d(?:\\.5)? days? (?:a|per) week$"),
+  // In brackets, only words that say how or that it is the start. "(postponed)", "(two weeks later)", "(invoice date)" could mean another date.
+  at(" ?\\((?:remote|remotely|virtual|online|in person|on-?site|on zoom|by zoom|by video|kick-?off(?: call| meeting| day)?|start|start date|first day|day one|first monday back|new year|as agreed|as discussed)\\)$"),
+];
 /** What joins the start to an end: "to June 30", "- March", ", ends June 30". */
 const RANGE = at("(?:,? (?:to|through|thru|until|till|ending|ends)(?: on)? | ?[-–] ?)");
 
 /** One date at the start of `t`, with what may stand round it, and what is left after it. */
 function dateIn(t: string): { said: Said; rest: string } | null {
-  let r = t.replace(PART, "").replace(WEEKDAY_FIRST, "");
+  let r = t.replace(PART, "").replace(WEEKDAY_FIRST, "").replace(at("the (?=\\d)"), "");
   for (const [re, read] of FORMS) {
     const x = re.exec(r);
     if (!x) continue;
@@ -102,7 +125,8 @@ function dateIn(t: string): { said: Said; rest: string } | null {
     r = r.slice(x[0].length).replace(WEEKDAY_AFTER, "");
     const y = said.y === null ? YEAR_AFTER.exec(r) : null;
     if (y) (said.y = yearOf(y[1])), (r = r.slice(y[0].length));
-    return { said, rest: r.replace(TIME_AFTER, "") };
+    r = r.replace(TIME_AFTER, "");
+    return { said, rest: AFTER.reduce((x, re) => x.replace(re, ""), r) };
   }
   return null;
 }
@@ -119,12 +143,23 @@ function dateIn(t: string): { said: Said; rest: string } | null {
  * was sent with; words older than that count from the acceptance. Pure.
  */
 export function startSaid(raw: string | null | undefined, acceptedAt: string, writtenAt: string = acceptedAt): StartSaid | null {
-  const t = String(raw ?? "").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim().replace(/[.!]$/, "").toLowerCase();
+  const typed = String(raw ?? "").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim().replace(/[.!]$/, "");
+  let t = typed.toLowerCase();
   const accepted = Date.parse(acceptedAt);
   if (!t || t.length > 200 || !Number.isFinite(accepted)) return null;
-  const first = dateIn(t.replace(LEAD, ""));
+  const nextMonth = NEXT_MONTH.exec(t);
+  if (nextMonth) t = nextMonth[1];
+  const quarter = QUARTER.exec(t);
+  if (quarter) t = t.slice(quarter[0].length);
+  const next1 = NEXT.test(t);
+  if (next1) t = t.replace(NEXT, "");
+  // "beginning of February" is a part of a month, "beginning February 1" a start: read as it is first.
+  const first = dateIn(t) ?? dateIn(t.replace(LEAD, ""));
   if (!first) return null;
   const { m, d } = first.said;
+  if (quarter && Math.ceil(m / 3) !== Number(quarter[1])) return null;
+  // "may" and "march" alone in small letters are as likely the verbs.
+  if (d === null && first.said.y === null && /\b(?:may|march)\b/.test(typed)) return null;
   let year = first.said.y;
   if (first.rest) {
     const join = RANGE.exec(first.rest);
@@ -141,6 +176,10 @@ export function startSaid(raw: string | null | undefined, acceptedAt: string, wr
     const written = Date.parse(writtenAt);
     k = next(Number.isFinite(written) ? monthIdx(Math.min(written, accepted)) : nowIdx);
     if (k < nowIdx - 3) k = next(nowIdx);
+    const said = Number.isFinite(written) ? monthIdx(written) : nowIdx;
+    // "Next January" said in January is a year on; "next month" is the one after.
+    if (next1 && k === said) return null;
+    if (nextMonth && k !== said + 1) return null;
   }
   if (k < 2000 * 12 || k > nowIdx + 36) return null;
   const [yy, mm] = [Math.floor(k / 12), (k % 12) + 1];
@@ -149,23 +188,42 @@ export function startSaid(raw: string | null | undefined, acceptedAt: string, wr
 }
 
 /**
- * Every way a page may write that start: the month in full or short, either order, with its weekday
- * or its year, in figures, the month with its year, and the month alone where the words say it is
- * when the work starts. Another year's date is left alone.
+ * That start where a page says it without a doubt, to be settled again in a renewal: the month by
+ * name with its day (either order, with its weekday or year), the date in figures with the year
+ * first, the month right after "start", "begin" or "kickoff", and day and month figures only when
+ * the numbers say which is which. Everything else is the page's own words and stays: "you may
+ * cancel", "march it forward", "in January", another year's January. Pure.
  */
 export function startWritten(s: StartSaid): RegExp {
   const [y, m] = s.month.split("-").map(Number);
-  const long = LONG[m - 1];
-  const name = `(?:${long}|${long.slice(0, m === 9 ? 4 : 3)}|${long.slice(0, 3)})(?![a-z])\\.?`;
+  const verb = m === 3 || m === 5;
+  const forms = [LONG[m - 1], ...(m === 9 ? ["sept"] : []), LONG[m - 1].slice(0, 3)].map((w) => {
+    const cap = w[0].toUpperCase() + w.slice(1);
+    return verb ? `${cap}|${w.toUpperCase()}` : `[${w[0]}${cap[0]}]${w.slice(1)}|${w.toUpperCase()}`;
+  });
+  const name = `(?:${forms.join("|")})(?![A-Za-z])(?:\\.(?=,| ?\\d))?`;
   const yy = `(?:${y}|'${String(y).slice(2)})(?!\\d)`;
-  const other = `(?!,? ?(?:20\\d\\d|'\\d\\d))`;
-  const wd = `(?:${WEEKDAY},? )?`;
-  const all = [`${name},? (?:of )?${yy}`, `${y}[-/.]${two(m)}(?![-/.]?\\d)`, `(?<=(?:start|begin|began|kick)[^.!?\\n]{0,40})${name}(?! ?\\d)${other}`];
+  const other = "(?!,? ?(?:20\\d\\d|'\\d\\d))";
+  const year = `(?:,? (?:of )?${yy}|${other})`;
+  const day = "(?:[Mm]on|[Tt]ues|[Ww]ednes|[Tt]hurs|[Ff]ri|[Ss]atur|[Ss]un)day,? |(?:Mon|Tues?|Wed|Thu(?:rs?)?|Fri|Sat|Sun)\\.?,? ";
+  const after = "(?<=\\b(?:[Ss]tart|[Ss]tarts|[Ss]tarting|[Bb]egin|[Bb]egins|[Bb]eginning|[Kk]ick[- ]?off|[Kk]icks off|[Kk]icking off)(?: date)?(?: is)?[:,]? (?:in |on |from |early |mid[- ]|late )?)";
+  const all: string[] = [];
   if (s.day) {
-    const d = `0?${s.day}(?:st|nd|rd|th)?(?![\\d:])`;
-    all.unshift(`${wd}${name} ${d}(?:(?:,? (?:of )?|, )${yy}|${other})`, `${wd}(?:the )?${d} (?:of )?${name}(?:,? ${yy}|${other})`, `${y}[-/.]0?${m}[-/.]0?${s.day}(?!\\d)`, `0?${m}[/.-]0?${s.day}[/.-](?:${y}|${String(y).slice(2)})(?!\\d)`, `0?${s.day}[/.-]0?${m}[/.-](?:${y}|${String(y).slice(2)})(?!\\d)`);
-  }
-  return new RegExp(`(?<![\\w/])(?:${all.join("|")})`, "gi");
+    // A number of something is not a day: "March 2 days a week".
+    const unit = "(?! ?(?:%|(?:days?|weeks?|hours?|months?|years?|reps?|people|times?|sessions?|calls?)\\b))";
+    const d = `0?${s.day}(?:st|nd|rd|th)?(?![\\d:])${unit}`;
+    all.push(
+      `(?:${day})?${name} ${d}(?: ?[-–] ?\\d{1,2}(?!\\d))?${year}`,
+      // The day first: with "the", "of", its ending, a weekday, a year, or where a date can stand. "Phase 1 March plan" is none of these.
+      `(?:(?:${day})(?:the )?${d} (?:of )?${name}|(?:the )?0?${s.day}(?:st|nd|rd|th) (?:of )?${name}|${d} of ${name})${year}`,
+      `(?:the )?${d} ${name},? ${yy}`,
+      `(?<=(?:^|[(:;,] ?|\\b(?:on|from|starting|start|begin|by|until|to) ))${d} ${name}${other}`,
+      `${y}[-/.]0?${m}[-/.]0?${s.day}(?!\\d)`,
+    );
+    if (s.day > 12 || s.day === m) all.push(`(?:0?${m}([/.-])0?${s.day}|0?${s.day}([/.-])0?${m})[/.-](?:${y}|${String(y).slice(2)})(?!\\d)`);
+    all.push(`${after}${name}(?:${verb ? `,? ${yy}` : year})(?! ?\\d)`);
+  } else all.push(`${after}${name}(?:${verb ? `(?: \\d{1,2}(?:st|nd|rd|th)?(?!\\d)${year}|,? ${yy})` : `(?: \\d{1,2}(?:st|nd|rd|th)?(?!\\d))?${year}`})`, `${y}[-/.]${two(m)}(?![-/.]?\\d)`);
+  return new RegExp(`(?<![\\w/])(?:${all.join("|")})`, "gm");
 }
 /** Months since year 0, in UTC. */
 const monthIdx = (ms: number) => new Date(ms).getUTCFullYear() * 12 + new Date(ms).getUTCMonth();
@@ -179,23 +237,29 @@ const monthsOf = (f: Record<string, string>): number | null => {
   return Number.isInteger(n) && n > 0 && n <= 60 ? n : null;
 };
 
+const DATE_ALONE = new RegExp(`^(?:${WEEKDAY},? )?(?:\\d{1,4}[-/. ]${MON}|${MON}|\\d{1,4})[-/. ]+\\d{1,4}(?:st|nd|rd|th)?(?:[-/., ]+'?\\d{2,4})?$`, "i");
+/** A start was given, whether or not it can be read. */
+const startGiven = (f: Record<string, string>) => [f["term.startDate"], f["start.date"]].some((v) => !!String(v ?? "").trim());
 /** The start a field gives, as a day, and whether it named the day. A date with its year as typed; else read as startSaid does. */
 function startIn(f: Record<string, string>, signedAt: string, sentAt: string): { day: string; exact: boolean } | null {
   for (const v of [f["term.startDate"], f["start.date"]]) {
     const said = startSaid(v, signedAt, sentAt);
     if (said) return { day: startDay(said), exact: said.day !== null };
-    const typed = dayOfText(v);
+    // A whole date and nothing else: "by March 1, 2027" is not one.
+    const typed = DATE_ALONE.test(String(v ?? "").trim()) ? dayOfText(v) : null;
     if (typed) return { day: typed, exact: true };
   }
   return null;
 }
-/** The term's end (YYYY-MM-DD) from a signed proposal's fields, or null when they don't say. `sentAt`: when its words were written, for a start with no year. */
+/** The term's end (YYYY-MM-DD) from a signed proposal's fields, or null when they don't say, or give a start Merlin can't read (the member is asked, never told a wrong end). `sentAt`: when its words were written, for a start with no year. */
 export function termEndOf(f: Record<string, string>, signedAt: string, sentAt: string = signedAt): string | null {
   const end = dayOfText(f["term.endDate"]);
   if (end) return end;
   const months = monthsOf(f);
   if (!months) return null;
-  return addMonths(startIn(f, signedAt, sentAt)?.day ?? signedAt.slice(0, 10), months);
+  const start = startIn(f, signedAt, sentAt);
+  if (!start && startGiven(f)) return null;
+  return addMonths(start?.day ?? signedAt.slice(0, 10), months);
 }
 
 /** Days from now to the end (negative once it passed). */
@@ -212,15 +276,20 @@ export const shortDay = (day: string) => new Date(`${day}T00:00:00Z`).toLocaleDa
  * The renewal draft's fields: the date it is prepared, and the term moved on by one term (the new
  * one starts the day after the old one ends). What the member typed elsewhere stays as it was.
  */
-export function renewalFields(f: Record<string, string>, end: string, nowMs: number, was: { signedAt: string; sentAt: string } = { signedAt: new Date(nowMs).toISOString(), sentAt: new Date(nowMs).toISOString() }): Record<string, string> {
+export function renewalFields(f: Record<string, string>, end: string, nowMs: number, was: { signedAt: string; sentAt: string; /** The end isn't known: a start that can't be read is left to fill in, never dated from today. */ unknown?: boolean } = { signedAt: new Date(nowMs).toISOString(), sentAt: new Date(nowMs).toISOString() }): Record<string, string> {
   const out = { ...f };
   const months = monthsOf(f);
   const start = addDays(end, 1);
   out["proposal.date"] = fmt(new Date(nowMs).toISOString().slice(0, 10));
   const first = startIn(f, was.signedAt, was.sentAt);
   const words = nextStartWords(end, first?.exact ?? true);
-  if (f["term.startDate"]) out["term.startDate"] = words;
-  if (f["start.date"]) out["start.date"] = words;
+  for (const k of ["term.startDate", "start.date"]) {
+    if (!f[k]) continue;
+    if (first || !was.unknown) out[k] = words;
+    else delete out[k];
+  }
+  if (was.unknown && !first && !dayOfText(f["term.endDate"])) delete out["term.endDate"];
+  else
   if (f["term.endDate"]) {
     const oldStart = first?.day ?? null;
     const span = months ?? (oldStart ? Math.max(1, Math.round((Date.parse(end) - Date.parse(oldStart)) / (30.44 * DAY))) : 12);

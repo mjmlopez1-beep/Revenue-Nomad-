@@ -162,7 +162,7 @@ export async function signingList(token: string | null, origin?: string, nowMs =
         const status = statusOf(p, nowMs);
         // One status for a proposal, the same words Proposals shows (sendCheck.ts draftState): a draft with a blank is never "Ready to send".
         const d = draftState(p);
-        return { id: p.id, title: p.title, company: p.companyName, signer: p.signer ? { name: p.signer.name, email: p.signer.email, title: p.signer.title ?? "" } : null, status, ready: d.ready, words: status === "draft" ? d.words : STATUS_WORDS[status] ?? status, left: d.left };
+        return { id: p.id, title: p.title, company: p.companyName, signer: p.signer ? { name: p.signer.name, email: p.signer.email, title: p.signer.title ?? "" } : null, status, ready: d.ready && !p.p3, words: status === "draft" ? d.words : STATUS_WORDS[status] ?? status, left: d.left };
       }),
     people,
   };

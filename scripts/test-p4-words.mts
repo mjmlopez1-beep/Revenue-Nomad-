@@ -19,6 +19,7 @@
 import * as M from "../lib/proposals/p3/money.ts";
 import * as CK from "../lib/proposals/p3/check.ts";
 import * as BR from "../lib/proposals/brief.ts";
+import { AIMED, BLIND, REVIEWED } from "./p4-words-calls.mts";
 import { WORLDS, type World } from "./p4-words-world.mts";
 import type { P3, P3Block } from "../lib/proposals/p3/types.ts";
 
@@ -104,7 +105,7 @@ const CALLS: [string, number[]][] = [
   ["Jordan Reyes: It's twelve a month.\nRachel Lind: That's not going to work.",[]],
   ["Jordan Reyes: It's twelve a month.\nRachel Lind: That won't be a problem.",[12000]],
   ["Jordan Reyes: It's twelve a month.\nRachel Lind: That's not too bad.",[12000]],
-  ["Jordan Reyes: We'd grow revenue ten percent a month. It costs eleven a month.",[11000]],
+  ["Jordan Reyes: We'd grow revenue ten percent a month. It costs eleven a month.",[]],
   ["Rachel Lind: We need eight a month from marketing, eight qualified leads.\nJordan Reyes: Sure.",[]],
   ["Rachel Lind: Pipeline is twelve a month right now.\nJordan Reyes: Twelve million?",[]],
   ["Jordan Reyes: The kickoff is five thousand and the retainer is twelve thousand a month.\nRachel Lind: The retainer works. The kickoff is too much.",[12000]],
@@ -257,6 +258,98 @@ console.log("2. Who said it, and where it stood");
   check("  never the agreed one", !agreed.includes(12500), agreed);
 }
 
+/** A wrong price in front of a client is worse than a missing one: over every set, no row that isn't the fee; what is missed is counted, and may only fall. */
+{
+  const SHORT: Record<string, string> = { monthly: "m", "one-time": "once", quarterly: "q", annually: "y" };
+  const wrong: unknown[] = [];
+  let missed = 0;
+  let priced = 0;
+  const look = (t: string, want: string[], got: string[]) => {
+    if (want.length) priced++;
+    if (got.some((g) => !want.includes(g))) wrong.push({ t, want, got });
+    else if (want.some((w) => !got.includes(w))) missed++;
+  };
+  for (const [, t, want] of REVIEWED) look(t, want, M.moneyFromCall(t, { name: JOR }).rows.map((r) => `${r.amount}${SHORT[r.cadence]}`));
+  for (const [t, want] of [...AIMED, ...BLIND]) look(t, want ? want.split(",") : [], amounts(M.moneyFromCall(t, { name: JOR })).map(String));
+  check(`${REVIEWED.length + AIMED.length + BLIND.length} more calls, ${priced} with a fee: not one wrong row`, !wrong.length, wrong);
+  check(`  and no more than 30 fees missed (${missed})`, missed <= 30, missed);
+}
+{
+  const one = (t: string) => M.moneyFromCall(t, { name: JOR });
+  for (const n of ["Zoë", "José de la Cruz", "Élodie Marchand", "Юлия", "王芳", "vera", "VERA TRAN", "Vera Tran (Harborline)", "Vera Tran, CFO", "O’Neil"]) {
+    const m = one(`Jordan: Tell me about the budget.\n${n}: We could pay twelve thousand a month.\nJordan: Thanks.`);
+    check(`${n} is a speaker of their own: their figure is the client's, and no row`, !m.rows.length && m.said.length === 1 && m.said[0].who === n && m.said[0].side === "client", m);
+  }
+  check("  so are the member's own names in any script", M.isMe("Zoë", "Zoë Núñez") && M.isMe("Zoe N.", "Zoë Núñez") && M.isMe("Юлия", "Юлия Иванова") && !M.isMe("Юлия Бел", "Юлия Иванова"));
+  const m = one("Jordan: My fee is ten thousand a month.\nthe other person on the line: we could pay four thousand a month.");
+  check("an opening nobody can place is someone new, never the last speaker going on", M.turnsOf("Jordan: Hello.\nthe other person on the line: hi there").length === 2 && amounts(m).join() === "10000", m);
+  for (const t of ["It'd be £9,000 a month.", "It'd be ₹300,000 a month.", "C$12,000 a month.", "It's 12,000 EUR a month.", "Nine grand sterling a month.", "Eleven thousand euros per month."]) {
+    const r = one(`Jordan: ${t}\nVera: Good, let's do it.`);
+    check(`another currency is no row, and nothing may use it: "${t}"`, !r.rows.length && !r.maybe && !!r.gone?.length && M.notThePrice(r).length > 0, r);
+  }
+  const back = one("Jordan: My fee is twelve thousand a month. Wait, forget I said that.\nVera: ok");
+  check("a figure taken back: no row, no question, and nothing may use it", !back.rows.length && !back.maybe && M.notThePrice(back).includes(12000), back);
+  const cool = one("[00:22:10] Jordan: My fee is eighteen five a month.\n[00:22:20] Vera: Yikes.");
+  check("a price met with neither yes nor no is a question for the member: Is this your price?", !cool.rows.length && cool.maybe?.amount === 18500 && cool.maybe.cadence === "monthly" && cool.maybe.at === "00:22:10" && /eighteen five a month/.test(cool.maybe.quote), cool);
+  check("  and nothing Merlin writes may use it before the answer", M.notThePrice(cool).includes(18500));
+  const never = ["Vera: Our budget is nine thousand a month.\nJordan: Noted.", "Jordan: My fee is nine thousand a month.\nVera: No way.", "Jordan: An SDR costs about six thousand a month.\nVera: ok", "Jordan: Usually it's between ten and fifteen thousand a month.\nVera: Okay."].map(one);
+  check("  never a budget, a refusal, somebody else's price or a range", never.every((r) => !r.maybe && !r.rows.length), never);
+  check("  and never beside a row that was sure", !one("Jordan: My fee is nine thousand a month.\nVera: ok").maybe);
+}
+{
+  // The rules one at a time, each with the call that needs it.
+  const none: [string, string][] = [["the client's own offer is not the member's", "Vera: I'd be at nine thousand a month for this."], ["someone else's price", "Jordan: The last agency was at nine thousand a month.\nVera: ok"], ["what the client makes", "Jordan: My fee depends on revenue of ninety thousand a month.\nVera: ok"], ["what the client already spends", "Jordan: So your current fee is nine thousand a month?\nVera: Yes."], ["two prices for two shapes of work, and nobody picked", "Jordan: One day is eight thousand a month, two days is fourteen thousand a month.\nVera: Hm."], ["a yes with a condition on it", "Vera: Could you do ten a month?\nJordan: Ten works if it's one day a week."], ["a figure only said back", "Vera: Our budget is twelve a month.\nJordan: Twelve a month, got it."]];
+  none.push(["two shapes of work priced one after the other, and nobody picked", "Jordan: My fee for two days is fifteen thousand a month.\nVera: And one day?\nJordan: One day is ten thousand a month."], ["the member took a lower figure on a condition", "Jordan: My fee is fourteen a month.\nVera: I'd say ten.\nJordan: Ten works if it's one day a week."], ["the client came back with less after the yes", "Jordan: My fee is fourteen a month.\nVera: Done.\nJordan: Great.\nVera: Actually, we can only go to twelve.\nJordan: Let me think."], ["everyone there is paid in pounds", "Vera: We pay everyone in pounds, by the way.\nJordan: My fee is nine thousand a month.\nVera: ok"], ["what the member did elsewhere", "Jordan: With another client my fee is nine thousand a month.\nVera: ok"]);
+  for (const t of ["Vera: We could do ninety thousand a month in new revenue.\nJordan: ok", "Vera: We could get the last agency down to nine thousand a month.\nJordan: ok"]) check(`nothing is reported as the client's offer either: "${t.split("\n")[0].slice(6)}"`, !M.moneyFromCall(t, JOR).said.length, M.moneyFromCall(t, JOR).said);
+  for (const [why, t] of none) check(`no row: ${why}`, !M.moneyFromCall(t, JOR).rows.length, M.moneyFromCall(t, JOR));
+}
+
+/** Calls that end on a price: what it is, however they got there. Its last word decides. */
+const ENDED: [string, number][] = [
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: 18,000 is too much for us.\nJordan Reyes: Understood.\nVera Tran: Okay, fine, we will do it.", 18000],
+  ["Vera Tran: We can't do 18,000 a month.\nVera Tran: Actually the board approved it, 18,000 it is.", 18000],
+  ["Vera Tran: We can't do 18,000 a month.\nJordan Reyes: I understand.\nVera Tran: Actually the board approved it, 18,000 it is.", 18000],
+  ["Vera Tran: Our budget is 15,000 a month.\nJordan Reyes: That matches my fee.", 15000],
+  ["Vera Tran: So you're at 15,000 a month?\nJordan Reyes: Correct.", 15000],
+  ["Vera Tran: So that's fifteen a month?\nJordan Reyes: Exactly.", 15000],
+  ["Jordan Reyes: My fee is twelve a month.\nVera Tran: No way.\nJordan Reyes: I hear you.\nVera Tran: Alright, twelve a month. Let's go.", 12000],
+  ["Jordan Reyes: My fee is $14,000 a month.\nVera Tran: That's steep.\nJordan Reyes: It's what the seat takes.\nVera Tran: You're right. We'll take it.", 14000],
+  ["Vera Tran: The most we can spend is ten thousand a month.\nJordan Reyes: That's exactly my rate.", 10000],
+  ["Vera Tran: We budgeted nine a month.\nJordan Reyes: Nine a month works for me.", 9000],
+  ["Vera Tran: We have 11,000 a month set aside.\nJordan Reyes: Perfect, that's what I charge.", 11000],
+  ["Vera Tran: Could you do ten a month?\nJordan Reyes: I can't do ten.\nVera Tran: It's all we have.\nJordan Reyes: Okay, ten a month. Let's start.", 10000],
+  ["Jordan Reyes: $16,000 a month.\nVera Tran: We can't justify $16,000.\nJordan Reyes: Fair enough.\nVera Tran: I talked to finance. $16,000 is approved.", 16000],
+  ["Jordan Reyes: I'd be at thirteen a month.\nVera Tran: Too high.\nJordan Reyes: Okay.\nVera Tran: You know what, deal.", 13000],
+  ["Vera Tran: Your rate is 12,500 a month, right?\nJordan Reyes: That's right.\nVera Tran: Good.", 12500],
+  ["Vera Tran: Our ceiling is 15,000 a month.\nJordan Reyes: Then we're aligned, 15,000 a month.", 15000],
+  ["Vera Tran: 8,000 a month is our budget.\nJordan Reyes: Same number I had in mind.", 8000],
+  ["Vera Tran: We said no to 20,000 a month last week.\nJordan Reyes: You did.\nVera Tran: We changed our minds. 20,000 a month is fine.", 20000],
+];
+/** Calls where the last word on a price was no, or another took its place: that price is not the fee. */
+const GONE: [string, number, number[]][] = [
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: Okay, that works.\nJordan Reyes: Great.\nVera Tran: Sorry, finance says we can't do 18,000.", 18000, []],
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: 18,000 is too much for us.\nJordan Reyes: How about a two-week pilot instead?\nVera Tran: Okay, let's do it.", 18000, []],
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: That's too much.\nJordan Reyes: I could do 15,000 a month.\nVera Tran: Okay, let's do it.", 18000, [15000]],
+  ["Vera Tran: Our budget is 8,000 a month.\nJordan Reyes: My fee is 12,000 a month.", 8000, [12000]],
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: 18,000 is too much for us.\nJordan Reyes: Understood.", 18000, []],
+];
+{
+  const wrong = ENDED.flatMap(([t, want]) => [JOR, undefined].flatMap((me) => {
+    const m = M.moneyFromCall(t, me);
+    const got = amounts(m);
+    const lost = M.notThePrice(m).includes(want);
+    return lost || (me && got.join() !== String(want)) ? [{ t, me, got, lost, said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
+  }));
+  check(`${ENDED.length} calls that end on a price: it is the row, and never on the list of what isn't the price`, !wrong.length, wrong);
+  const kept = GONE.flatMap(([t, gone, rows]) => {
+    const m = M.moneyFromCall(t, JOR);
+    return amounts(m).join() !== rows.join() || !M.notThePrice(m).includes(gone) ? [{ t, rows: amounts(m), not: M.notThePrice(m), said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
+  });
+  check(`${GONE.length} calls where the last word on a price was no, or another took its place: it is on that list, and no row`, !kept.length, kept);
+  const lone = M.moneyFromCall("Vera Tran: Our budget is 15,000 a month.\nJordan Reyes: Tell me about the team.", JOR);
+  check("a budget with nothing else on the table is no row, and isn't ruled out either", !lone.rows.length && !M.notThePrice(lone).length, [lone, M.notThePrice(lone)]);
+}
+
 /* ---------- 3. honest proposals ---------- */
 console.log("3. Whole honest proposals raise nothing");
 const caseText = (w: World) => w.cases.map((c) => `${c.title}. ${c.story}\n${c.client}\n${c.outs}`);
@@ -265,7 +358,7 @@ function sources(w: World) {
   const src = { figures: [...M.figuresIn(w.call), ...caseText(w).flatMap(M.figuresIn)], lines: w.cases.map((c) => CK.norm(`${c.title} ${c.story}`)) };
   return CK.knownTo ? CK.knownTo(src, { call: w.call, texts: [...caseText(w), w.about, "15 days", "Texas"], names: [w.company, w.signer, w.role, w.start], self: [w.me, w.firm] }) : src;
 }
-const run = (w: World, blocks: P3Block[]) => CK.checkBlocks(blocks, sources(w), M.moneyFromCall(w.call, w.me), [w.call, w.about].filter(Boolean));
+const run = (w: World, blocks: P3Block[]) => CK.checkBlocks(blocks, sources(w), M.moneyFromCall(w.call, w.me), { call: w.call, own: [w.about] });
 for (const w of WORLDS) {
   const r = run(w, w.blocks);
   check(`${w.name}: ${w.blocks.length} sections, no false alarm, not a word changed`, !r.flags.length && !r.removed.length && r.blocks.every((x, i) => x.body === w.blocks[i].body.trim() && x.heading === w.blocks[i].heading), { flags: r.flags, removed: r.removed });
@@ -579,6 +672,98 @@ console.log("5. An unconfirmed one stops the send; the member's words stay their
   check("nothing of the call is kept but its numbers and names: no sentence of it", !w.call.split("\n").some((l) => kept.includes(CK.norm(l.replace(/^\[[^\]]*\]\s*[^:]+:\s*/, "")).slice(0, 40))));
   check("no names given and no call: knownTo leaves the sources as they were, so no name is checked", !("names" in CK.knownTo({ figures: [], lines: [] }, { names: ["Vera Tran"] })));
   check("the change log's words: 2 figures and 1 name", CK.flagWords(run(w, [one("23% and 41 trucks for Priya.")]).flags) === "2 figures and 1 name", CK.flagWords(run(w, [one("23% and 41 trucks for Priya.")]).flags));
+}
+
+/* ---------- the review's findings ---------- */
+console.log("What the review found");
+{
+  const M0: M.Money = { rows: [], termMonths: null, noticeDays: null };
+  const call = "Vera: we have nine reps.\nJordan: ok";
+  const base = { figures: M.figuresIn(call), lines: [] as string[] };
+  const bio = (t: string) => CK.checkBlocks([one(t, { kind: "operator", title: "Meet your operator" })], CK.knownTo(base, { call, texts: [t], self: [JOR] }), M0, { call, own: [t] });
+  const BIOS = ["I'm an award-winning CRO. I've grown 14 companies from $2M to $40M.", "Anna: “Jordan is the best CFO we ever had.”\nI've led 7 teams.", "Weekly: I ran 3 of 5 teams.\nMe: trusted by 200 founders.", "Host: the podcast. I guarantee results in 45 days.", "Юлия Иванова ran sales with me at “Кестрел”.", "Ça a doublé: 1.234,56 € en 3 mois.", "Dana O’Neil-de la Cruz, née Núñez, hired me (2x)."];
+  const hurt = BIOS.map((t) => ({ t, r: bio(t) })).filter((x) => x.r.flags.length || x.r.removed.length || x.r.blocks[0].body !== x.t);
+  check(`the member's own bio stays word for word, whatever its lines open with (${BIOS.length})`, !hurt.length, hurt);
+  check("  the client saying it on the call makes it nobody's claim but theirs", CK.checkBlocks([one("Results are guaranteed.")], CK.knownTo(base, { call: "Vera: are results guaranteed\nJordan: ok", self: [JOR] }), M0, { call: "Vera: are results guaranteed\nJordan: ok" }).flags.length === 1);
+
+  // Nothing of the talk is kept.
+  const TALKS: [string, string][] = [
+    ["all capitals", "VERA: WE ARE LOSING THREE SELLERS AND THE BOARD WANTS HARRISON FIRED BEFORE CHRISTMAS.\nJORDAN: OH NO."],
+    ["every word capitalised", "Vera: We Are Quietly Selling The Company And Nobody Knows Yet"],
+    ["French", "Véra: nous allons licencier trois vendeurs avant noël et personne ne le sait\nJordan: je comprends"],
+    ["Russian", "Вера: Мы тайно продаём компанию, и никто об этом не знает\nJordan: ok"],
+    ["Chinese", "王芳: 我们正在秘密出售公司没有人知道\nJordan: ok"],
+    ["lower case", "vera: we have 3 reps quietly leaving in march, 2 lawsuits pending from former employees, and our 41 biggest customers hate onboarding\njordan: ok"],
+    ["headline capitals with small words between", "Vera: Quietly Firing Harrison before Christmas Party Season"],
+    ["one long run of capitals", "Vera: we think the board will go and Fire Harrison Before Christmas Party Starts because of all the trouble in there"],
+    ["German", "Vera: Wir verkaufen heimlich die Firma an Harborline und niemand im Vorstand weiß davon\nJordan: ok"],
+  ];
+  for (const [name, t] of TALKS) {
+    const kept = CK.knownTo({ figures: [], lines: [] }, { call: t, self: [JOR] });
+    const said = CK.norm(t.split("\n")[0].replace(/^[^:]+:/, "")).split(" ");
+    const store = JSON.stringify([kept.names, kept.facts]).toLowerCase();
+    const pairs = said.slice(1).filter((w, i) => store.includes(`${said[i]} ${w}`));
+    const single = said.filter((w) => w.length > 3 && kept.names!.includes(w));
+    check(`a call in ${name}: no two words of it are kept together, and hardly any alone`, !pairs.length && single.length <= 3, { pairs, single, names: kept.names, facts: kept.facts });
+    check("  what is kept is in no order of the talk", JSON.stringify(kept.names) === JSON.stringify([...kept.names!].sort()) && JSON.stringify(kept.facts) === JSON.stringify([...kept.facts!].sort()));
+  }
+  const many = CK.knownTo({ figures: [], lines: [] }, { call: Array.from({ length: 9000 }, (_, i) => `Vera: then Aq${i.toString(36)}x called about ${i} trucks`).join("\n"), self: [JOR] });
+  check("  and there is an end to it, however long the call", many.names!.length <= 600 && many.facts!.length <= 1500);
+
+  const counted = CK.knownTo({ figures: [], lines: [] }, { call: "Vera: we lost 41 trucks and wrote four documents\nJordan: ok", self: [JOR] });
+  check("  what a number counted is kept as a mark, never as the word", !/truck|document|lost|wrote/.test(JSON.stringify(counted.facts)) && counted.facts!.some((f) => f.startsWith("41|n:")), counted.facts);
+  const docs = (c: string) => CK.checkBlocks([one("We'll go through the three documents together.", { kind: "heard" })], CK.knownTo({ figures: [], lines: [] }, { call: c, self: [JOR] }), M0, { call: c }).flags.map((f) => f.words);
+  check("a count of the work is the plan's to set, until the call counted the same thing", !docs("Vera: we need help\nJordan: ok").length && docs("Vera: we wrote four documents\nJordan: ok").length === 1, [docs("Vera: we need help\nJordan: ok"), docs("Vera: we wrote four documents\nJordan: ok")]);
+
+  // Facts the plan may not wave through.
+  const c2 = "Vera: Our controller left in September and we renew in April. The plan is four pages, on Tuesday.\nJordan: ok, let me look, we start in January.";
+  const s2 = CK.knownTo({ figures: M.figuresIn(c2), lines: [] }, { call: c2, self: [JOR] });
+  const at = (t: string, o: Partial<P3Block> = {}) => CK.checkBlocks([one(t, { kind: "heard", title: "What we heard", ...o })], s2, M0, { call: c2 }).flags.map((f) => f.words);
+  const DATES = ["Your controller left in June.", "You renew in November.", "The board meets every Thursday.", "Renewal is due by the end of May.", "The plan runs to nine pages.", "You have seven problems.", "There are eight documents to sign.", "Sales fell in the winter.", "The contract is up on the third of October.", "Two tests failed.", "Your deals take 90 days to close."];
+  check(`a month, a weekday or a small count nobody said is a fact like any other (${DATES.length})`, DATES.every((t) => at(t).length), DATES.filter((t) => !at(t).length));
+  const OURS = ["Your controller left in September.", "You renew in April.", "We meet every Monday for 30 minutes.", "I'll fix three problems first.", "We start in January.", "By day 30 you have one plan."];
+  check(`  what was said, and what will be done, is not (${OURS.length})`, OURS.every((t) => !at(t).length), OURS.map((t) => [t, at(t)]).filter(([, x]) => x.length));
+  const HEADS = ["Wake up the list", "Calm the chaos before spring", "Unstick the pipeline", "Untangle the comp plan", "Tame the forecast", "Bring order to Fridays", "Win back lapsed buyers", "Declutter the CRM", "Mark the wins", "Will this work? Yes", "Grant everyone access", "Kill the spreadsheet", "Ditch the spreadsheets", "Reclaim Fridays", "Plug the leaks", "Defrost cold accounts", "Revive the newsletter", "Offboarding plan", "Deduplicate account lists", "Unblock deal flow"];
+  const wrongHeads = HEADS.filter((h) => at("Fine.", { heading: h }).length);
+  check(`a headline that opens with a verb names nobody (${HEADS.length})`, !wrongHeads.length, wrongHeads);
+  const OPENERS = ["Globex cut misses in the first quarter.", "Globex retainer", "Globex kickoff", "Globex saw the same thing.", "Birchwell grew after this.", "Initech pilot", "Zendria went first."];
+  const letBy = OPENERS.filter((t) => !at(t).length);
+  check(`a made-up company that opens a line is flagged, a fee's name included (${OPENERS.length})`, !letBy.length, letBy);
+  const SAME: [string, string][] = [["them: three guys on the road", "Three reps are on the road."], ["Vera: we have nine folks in sales", "Nine sales reps carry the number."], ["Vera: like 40 stores", "You run 40 locations."], ["Vera: a couple of managers quit", "Two managers quit."], ["Vera: like a dozen vans", "You run 12 vans."], ["Vera: we do 3 mil a year", "Revenue is $3 million a year."], ["Vera: half a million in bookings", "Bookings are $500,000."]];
+  const off = SAME.filter(([c, t]) => CK.checkBlocks([one(t, { kind: "heard" })], CK.knownTo({ figures: M.figuresIn(c), lines: [] }, { call: `${c}\nJordan: ok`, self: [JOR] }), M0, { call: `${c}\nJordan: ok` }).flags.length);
+  check(`the same count in another word is the same count (${SAME.length})`, !off.length, off);
+  const ru = "Юлия: Мы теряем клиентов каждый месяц.\nJordan: ok";
+  const q = CK.checkBlocks([one("ok", { quotes: [{ text: "Мы теряем клиентов каждый месяц.", who: "Юлия" }, { text: "Мы всё продали вчера утром.", who: "Юлия" }] })], CK.knownTo({ figures: [], lines: [] }, { call: ru, self: [JOR] }), M0, { call: ru });
+  check("a real quote stays in any script, and a made-up one goes", q.blocks[0].quotes?.length === 1 && q.removed.length === 1, q);
+  const maybe = { ...CK.knownTo({ figures: [18500], lines: [] }, { call: "Jordan: My fee is eighteen five a month.\nVera: Yikes.", self: [JOR] }), maybe: 18500 };
+  const cost = one("The work is $18,500 a month.", { kind: "heard" });
+  check("a figure the member is being asked about can't be written before they answer", CK.checkBlocks([cost], maybe, M0, { call: "Jordan: My fee is eighteen five a month.\nVera: Yikes." }).flags.length === 1);
+  check("  once it is a fee row, it can", !CK.checkBlocks([cost], maybe, { ...M0, rows: [{ id: "a", label: "Retainer", amount: 18500, cadence: "monthly", source: "member" }] }, {}).flags.length);
+  check("a pair is one claim: 5 of 8 isn't said by someone who said 3 of 8 and 5 of something", CK.checkBlocks([one("5 of the 8 reps hit quota.")], CK.knownTo({ figures: [], lines: [] }, { call: "Vera: three of the eight reps hit quota and 5 reps left\nJordan: ok", self: [JOR] }), M0, { call: "Vera: three of the eight reps hit quota and 5 reps left\nJordan: ok" }).flags.length === 1);
+  check("two known words nobody put together aren't a person: Dana Bell", run(WORLDS[0], [one("Dana Bell signs.")]).flags.some((f) => f.words === "Dana Bell"));
+  check("what somebody is said to have said has to have been said", run(WORLDS[0], [one("Vera told us customers complain constantly about invoices.")]).flags.some((f) => f.kind === "claim"));
+}
+{
+  // Speed: the longest text the server takes, made to hurt. Each has a second; the check allows the machine three.
+  const N = 400_000;
+  const rep = (t: string) => t.repeat(Math.ceil(N / t.length)).slice(0, N);
+  const HURT: [string, string][] = [["one price over and over", rep("$12,000 a month. ")], ["no full stop", rep("twelve a month ")], ["numbers and commas", rep("1,111,")], ["words for numbers", rep("two and a half ")], ["a price a turn", Array.from({ length: 13_000 }, (_, i) => `${i % 2 ? "Jordan" : "Vera"}: how about $${10_000 + i} a month?`).join("\n")], ["a speaker a line", Array.from({ length: 12_000 }, (_, i) => `Xq${i.toString(36)}: that works, $${9000 + i} a month`).join("\n")], ["one letter", "a".repeat(N)], ["no words", rep("\t \t")]];
+  const page = Array.from({ length: 12 }, (_, i) => one(["I grew teams. ", "half of ", "Vera said abcdefgh ijklmnop qrstuvwx ", "I am award-winning. ", '"ab cd" ', "Abcq "][i % 6].repeat(1000).slice(0, 6000), { id: `b${i}` }));
+  const slow: string[] = [];
+  const timed = (what: string, f: () => void) => {
+    const a = performance.now();
+    f();
+    const ms = performance.now() - a;
+    if (ms > 3000) slow.push(`${what}: ${Math.round(ms)} ms`);
+  };
+  for (const [name, t] of HURT) {
+    let kept = { figures: [] as number[], lines: [] as string[] };
+    timed(`${name}, prices`, () => void M.moneyFromCall(t, JOR));
+    timed(`${name}, figures`, () => void M.figuresIn(t));
+    timed(`${name}, known`, () => void (kept = CK.knownTo(kept, { call: t, self: [JOR] })));
+    timed(`${name}, page`, () => void CK.checkBlocks(page, kept, { rows: [], termMonths: null, noticeDays: null }, { call: t }));
+  }
+  check(`${HURT.length} hostile calls of ${N.toLocaleString("en-US")} characters, with a page made to hurt: none takes long`, !slow.length, slow);
 }
 
 /* ---------- 6. the call brief ---------- */

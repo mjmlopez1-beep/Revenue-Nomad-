@@ -668,9 +668,11 @@ export const isOpenDraft = (p: StoredProposal, nowMs = Date.now()): boolean => {
 };
 /** One that also reads "Draft" everywhere: what "Draft ready" may be said of. */
 export const isReadyDraft = (p: StoredProposal, nowMs = Date.now()): boolean => isOpenDraft(p, nowMs) && statusOf(p, nowMs) === "draft";
-/** The member's newest open draft of this call. `p3`: only the rebuilt ones. */
+/** A call workflow's statement of work, by the title it gives one: its own paper, never the call's proposal. */
+const isSow = (p: StoredProposal) => !p.p3 && /^Statement of work\b/i.test(p.title);
+/** The member's newest open draft of this call, never its statement of work. `p3`: only the rebuilt ones. */
 export const callDraftIn = (s: State, memberId: string, call: { recorder: string; id: string }, p3 = false, nowMs = Date.now()): StoredProposal | null =>
-  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && (!p3 || !!p.p3) && isOpenDraft(p, nowMs)) ?? null;
+  [...(s.proposals ?? [])].reverse().find((p) => p.memberId === memberId && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && (!p3 || !!p.p3) && !isSow(p) && isOpenDraft(p, nowMs)) ?? null;
 /** A withdrawn proposal worked on again is a draft: a new version, with the withdrawal in its history. Its old link stays dead. Nothing on any other. */
 export function reopened(p: StoredProposal, now: string): StoredProposal {
   const at = currentSend(p)?.voided?.at;
@@ -691,6 +693,12 @@ export async function openCallDraft(memberId: string, call: { recorder: string; 
     return p && recOf(reopened(p, new Date(nowMs).toISOString()), nowMs, origin);
   });
 }
+
+/** The same lookup for a create's own save (CreateOwn.already): two at once on one call make one draft. */
+export const callAlready = (call: { recorder: string; id: string }, p3 = false, nowMs = Date.now()): NonNullable<CreateOwn["already"]> => (s, memberId) => {
+  const p = callDraftIn(s, memberId, call, p3, nowMs);
+  return p && reopened(p, new Date(nowMs).toISOString());
+};
 
 export async function createProposal(
   token: string | null,
@@ -903,7 +911,7 @@ export function gateContext(s: State, memberId: string, p: Pick<StoredProposal, 
 export async function sendProposal(
   token: string | null,
   id: string,
-  a: { signer?: unknown; message?: unknown; memberSign?: unknown; linkDays?: unknown; who?: Client; /** Proposals, rebuilt: make the link without emailing it (the member shares it themselves). */ quiet?: boolean },
+  a: { signer?: unknown; message?: unknown; memberSign?: unknown; linkDays?: unknown; who?: Client; /** Proposals, rebuilt: publish3 alone passes it, once the page is ready. The link is made and not emailed (the member shares it themselves). */ quiet?: boolean },
   origin?: string,
   nowMs = Date.now(),
 ): Promise<{ proposal: ProposalRec; message: string }> {
@@ -917,6 +925,8 @@ export async function sendProposal(
   if (a.memberSign !== undefined && !modeOf(a.memberSign)) throw new ProposalProblem("Pick how you sign: now, after they sign, or not at all.");
   // Their own signature: as picked here, else as kept on the proposal, else now when they have a saved one (none otherwise, as before).
   const p0 = mine(s0, me0, id);
+  // A rebuilt proposal is a page: it goes live from its own Share (publish3), which checks it whole and builds what is signed.
+  if (p0.p3 && !a.quiet) throw new ProposalProblem("This proposal is shared from its page on Merlin. Open it there and tap Share.", 409);
   // The link's length: as picked here, else as kept on the proposal (the connector sets it ahead), else 30 days.
   const days = a.linkDays === undefined || a.linkDays === null || a.linkDays === "" ? p0.linkDays ?? SIGN_DAYS : linkDaysOf(a.linkDays);
   const saved = await savedSignatureOf(s0, me0.id);
@@ -1387,6 +1397,7 @@ export async function countersignProposal(
       if (x.member) return false;
       if (!awaitingMember(x)) throw new ProposalProblem("There's nothing to countersign.", 409);
       x.member = memberSigned({ name: me.name, title: titleOf(s, me) }, saved ? "saved" : input.kind, input.kind, input.kind === "typed" ? input.typed : undefined, png, x.hash, now, who);
+      p.p3?.audit.push({ at: now, kind: "countersigned", note: `${me.name} countersigned the contract` });
       x.events.push({ kind: "countersigned", at: now, note: `${me.name} countersigned (${saved ? `saved signature, ${input.kind}` : input.kind})`, ...(who.ip ? { ip: who.ip.slice(0, 64) } : {}), ...(who.ua ? { ua: who.ua.slice(0, 300) } : {}) });
       touch(p, now);
       pipelineEvent(s, me.id, p.companyId, "signed", now);

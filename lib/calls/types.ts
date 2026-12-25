@@ -25,6 +25,8 @@ export const RECORDER_NAMES: Record<RecorderKey, string> = { granola: "Granola",
 export interface EndedCall {
   id: string;
   recorder: RecorderKey;
+  /** Other ids of the same call, when the recorder groups its recordings: handled with this one. */
+  others?: string[];
   title?: string;
   startedAt: string;
   endedAt: string;
@@ -128,6 +130,19 @@ export interface CallRecorder {
 export const TRANSCRIPT_MAX = 400_000;
 /** How the watch looks: back to the last look, less an overlap for notes written late, never more than LOOK_BACK_MS. */
 export const CALL_WATCH = { overlapMs: 20 * 60_000, lookBackMs: 12 * 3_600_000, firstLookMs: 60 * 60_000, perTick: 5, settleMs: 2 * 60_000, pendingMs: 3 * 3_600_000 } as const;
+/**
+ * A watch switched on again after a while off: the earliest its calls are looked for (ms), or null
+ * when it was on all along. It was off when the last look is old and every call workflow on now was
+ * switched on (or made) since; one that has been on from before says the server was down instead,
+ * and its calls are still wanted. An edit counts as switching on, only after such a gap. Pure.
+ */
+export function backOnFrom(w: { flows?: { id: string; on: boolean; trigger: string; updatedAt: string }[]; graphs?: { id: string; on: boolean; updatedAt: string; live?: { nodes: { type: string }[] } | null }[]; calls?: Record<string, { at: string } | undefined> } | undefined, key: RecorderKey, nowMs: number): number | null {
+  const last = Date.parse(w?.calls?.[key]?.at ?? "");
+  if (!w || !Number.isFinite(last) || nowMs - last < 30 * 60_000) return null;
+  const graphs = (w.graphs ?? []).filter((g) => g.live?.nodes.some((n) => n.type === "trig.call"));
+  const on = [...(w.flows ?? []).filter((f) => f.on && f.trigger === "call" && !graphs.some((g) => g.id === f.id)), ...graphs.filter((g) => g.on)].map((f) => Date.parse(f.updatedAt)).filter(Number.isFinite);
+  return on.length && on.every((t) => t > last) ? Math.min(...on) - CALL_WATCH.firstLookMs : null;
+}
 /**
  * Whether a call is over, by its transcript. Once the recorder has written its summary (it writes
  * one when the call ends): nobody has spoken for the watch's settleMs. With none, people may only
