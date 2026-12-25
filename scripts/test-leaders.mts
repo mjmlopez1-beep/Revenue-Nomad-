@@ -193,6 +193,27 @@ eq("Disallow / refuses every path", robotsAllowsPath("User-agent: *\nDisallow: /
 eq("a longer Allow wins", robotsAllowsPath("User-agent: *\nDisallow: /\nAllow: /leadership\n", "/leadership"), true);
 eq("wildcards and $", [robotsAllowsPath("User-agent: *\nDisallow: /*.pdf$\n", "/a/b.pdf"), robotsAllowsPath("User-agent: *\nDisallow: /*.pdf$\n", "/a/b.pdf?x=1")], [false, true]);
 eq("our own group wins over *", robotsAllowsPath("User-agent: *\nDisallow: /\n\nUser-agent: merlin-about\nDisallow: /press\n", "/team"), true);
+// A rule is read in one pass, however many "*" it has.
+const stars = Date.now();
+eq("a rule of 400 stars is read at once", [robotsAllowsPath(`User-agent: *\nDisallow: /${"*a".repeat(400)}b$\n`, `/${"a".repeat(2_000)}`), robotsAllowsPath(`User-agent: *\nDisallow: /${"*a".repeat(400)}\n`, `/${"a".repeat(2_000)}`)], [true, false]);
+eq("  and so are 2,000 of them, and a line of 200,000 blanks", [robotsAllowsPath("User-agent: *\n" + `Disallow: /${"*a*".repeat(30)}z\n`.repeat(2_000), `/${"a".repeat(500)}`), robotsAllowsPath(`User-agent: *\nDisallow: /x${" ".repeat(200_000)}y\n`, "/team")], [true, true]);
+check("  all of it in under half a second", Date.now() - stars < 500, Date.now() - stars);
+// The new way of matching gives what the pattern gave.
+const oldRule = (rule: string, p: string) => {
+  const end = rule.endsWith("$");
+  const body = (end ? rule.slice(0, -1) : rule).split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*");
+  return new RegExp(`^${body}${end ? "$" : ""}`).test(p);
+};
+let dice = 7;
+const roll = (n: number) => (dice = (dice * 1103515245 + 12345) & 0x7fffffff) % n;
+const some = (of: string[], most: number) => Array.from({ length: roll(most) }, () => of[roll(of.length)]).join("");
+const ruleOdd: unknown[] = [];
+for (let i = 0; i < 20_000; i++) {
+  const rule = `/${some(["a", "b", "/", "*", ".", "$", "?", "ab", "+", "("], 7)}${roll(4) ? "" : "$"}`;
+  const p = `/${some(["a", "b", "/", ".", "ab", "?", "$", "+", "("], 9)}`;
+  if (robotsAllowsPath(`User-agent: *\nDisallow: ${rule}\n`, p) === oldRule(rule, p)) ruleOdd.push([rule, p]);
+}
+eq("the same answer as before on 20,000 made-up rules", ruleOdd.slice(0, 3), []);
 eq("the root check is unchanged", [robotsAllowsRoot("User-agent: *\nDisallow: /\n"), robotsAllowsRoot("User-agent: *\nDisallow: /team\n")], [false, true]);
 
 /* ---------- the mock web ---------- */
