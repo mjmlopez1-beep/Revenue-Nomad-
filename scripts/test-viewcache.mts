@@ -20,6 +20,9 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(3); // what is kept is a day's, and its own clock goes 2 and a half minutes on
 
 const dir = mkdtempSync(path.join(tmpdir(), "rn-viewcache-"));
 const DAY = 24 * 60 * 60 * 1000;

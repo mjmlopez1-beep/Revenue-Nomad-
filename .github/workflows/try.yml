@@ -25,11 +25,12 @@ jobs:
       fail-fast: false
       matrix:
         job: "${{ fromJSON(contains(github.event.head_commit.message, 'Jobs: 2') && '[1,2]' || '[1]') }}"
-    # Four of these jobs run at once at most, whoever asked. With two full runs of CI they are the 20 machines this account has, so
-    # a release never waits behind a try. Each waits its turn in one of four places, first come, first served: "Places: 1=4 2=1" in
-    # the message gives job 1 place 4 and job 2 place 1 (scripts/try.mjs picks those with the fewest before them).
+    # Six of these jobs run at once at most, whoever asked. With two full runs of CI they are the 20 machines this account has, so
+    # a release never waits behind a try. Each waits its turn in one of six places, first come, first served: "Places: 1=4 2=1" in
+    # the message gives job 1 place 4 and job 2 place 1 (scripts/try.mjs picks those with the fewest before them, and keeps the
+    # sixth for tries under two minutes).
     concurrency:
-      group: "try-place-${{ contains(github.event.head_commit.message, format(' {0}=4', matrix.job)) && 4 || contains(github.event.head_commit.message, format(' {0}=3', matrix.job)) && 3 || contains(github.event.head_commit.message, format(' {0}=2', matrix.job)) && 2 || 1 }}"
+      group: "try-place-${{ contains(github.event.head_commit.message, format(' {0}=6', matrix.job)) && 6 || contains(github.event.head_commit.message, format(' {0}=5', matrix.job)) && 5 || contains(github.event.head_commit.message, format(' {0}=4', matrix.job)) && 4 || contains(github.event.head_commit.message, format(' {0}=3', matrix.job)) && 3 || contains(github.event.head_commit.message, format(' {0}=2', matrix.job)) && 2 || 1 }}"
       queue: max
     env:
       NEXT_TELEMETRY_DISABLED: "1"
