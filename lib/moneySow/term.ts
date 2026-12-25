@@ -205,6 +205,8 @@ const LAST_DAY = /\b(?:my|our|the|its)\s+(?:last|final)\s+day(?:\s+(?:of (?:work
 const BEFORE_THIS = new RegExp(`\\b(?:current|existing|present|previous|prior|last|original|old|earlier|expiring|(?:first|initial) (?:sow|agreement|contract))\\s+(?:(?!to\\b|and\\b)[\\w-]+\\s+){0,2}?${THING}\\b(?![^.;]{0,60}\\b(?:extended|renewed)\\b[^.;]{0,60}$)|\\b${THING}\\s+(?:that|which)\\s+(?:ends?|ended|expires?|expired|runs?|ran|starts?|started|began)\\b(?![^.;]{0,60}\\b(?:extended|renewed)\\b)`, "i");
 /** "Is extended by six months, to July 31, 2027". */
 const EXTENDED = new RegExp(`\\b(?:${WORK}|date)\\b[^.;]{0,90}\\b(?:extend(?:s|ed)?|renew(?:s|ed)?|continue[sd]?)\\b[^.;]{0,60}\\b(?:to|through|until)\\s+(?:\\w+day,?\\s+)?$`, "i");
+/** "The term is one year commencing on the Effective Date". */
+const FROM_EFFECTIVE = /\b(?:commenc\w*|begin\w*|starts?|starting|from|as of|effective|runs?)\b[^.;\n()]{0,30}\bthe\s+["']?(?:effective|start|commencement) date\b/i;
 /** "The end date moves from January 31 to July 31": the second of the two is the day now. */
 const MOVED = /\b(?:(end(?:ing)?|last|final|expir\w+|completion)|start(?:ing)?|first)\s+(?:date|day)\b[^.;]{0,30}\b(?:moves?|moved|shifts?|changes?|changed|pushed|put back|goes)\b[^.;]{0,50}$/i;
 /** Leave cover: "Dana goes on leave January 11 and comes back June 1". Likely the last day, never stated. */
@@ -296,6 +298,12 @@ export function daysIn(f: FileText, today: string): Days {
     const post = f.text.slice(d.end, to);
     const name = named(f, d.at);
     const part = inPart(f, d.at);
+    // 'Entered into as of January 6, 2027 (the "Effective Date")', in a file whose term runs from that day.
+    if (/^\s*,?\s*\(\s*(?:the\s+|an?\s+)?["']*(?:effective|start|commencement) date\b/i.test(post)) {
+      const s = found(f, d, FROM_EFFECTIVE.test(f.text), o);
+      if (s) starts.push({ ...s, effective: true });
+      return;
+    }
     const moved = pre.match(MOVED);
     if (moved) {
       const x = /\bto\s+(?:\w+day,?\s+)?$/i.test(pre) ? found(f, d, true, { ...o, end: !!moved[1] }) : null;

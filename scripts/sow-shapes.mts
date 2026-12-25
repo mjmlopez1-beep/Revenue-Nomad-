@@ -2314,7 +2314,7 @@ Client: Alderbrook Labs
 [x] Option B: $9,000 a month, two days a week
 Start: February 1, 2027
 = client: Alderbrook Labs | start: February 1, 2027
-? amount [$6,000 a month / $9,000 a month] | until | then | early | notice | signed
+? amount [$9,000 a month] | until | then | early | notice | signed
 == discounted2
 Client: Alderbrook Labs
 My standard rate is $10,000 a month. For Alderbrook I am offering $8,500 a month. Start: February 1, 2027.
@@ -3203,4 +3203,145 @@ Last month: July 2027
 Either party may cancel with one month of notice.
 = client: Birchwell Software | amount: $5,900 a month | start: February 2027 | until: July 31, 2027 | early: With 30 days' notice | notice: 30 days
 ? then | signed
+== next1
+# Statement of Work
+Client: Norwood Dental
+Fee type: [x] Monthly retainer [ ] Hourly [ ] Fixed
+Amount: $6,300
+Start: 01/11/2027
+End: 07/10/2027
+Notice: 30 days
+= client: Norwood Dental | amount: $6,300 a month | early: With 30 days' notice | notice: 30 days
+? start [January 11, 2027 / November 1, 2027] | until | then | signed
+== next2
+# Team and price
+Client: Larkfield Energy
+Fractional CFO: $6,000 a month
+Bookkeeper: $2,000 a month
+Total: $8,000 a month
+Start date: February 1, 2027. The term is six months.
+= client: Larkfield Energy | amount: $8,000 a month | start: February 1, 2027 | until: July 31, 2027
+? then | early | notice | signed
+== next3
+Client: Alderbrook Labs
+Retainer: $7,000/mo (was $6,200)
+Term: Jan - Jun 2027
+Notice: 1 month
+= client: Alderbrook Labs | amount: $7,000 a month | start: January 2027 | until: June 30, 2027 | early: With 30 days' notice | notice: 30 days
+? then | signed
+== next4
+Client: Coppervale Health
+The fee is $9,000 a month. December 2026 is not charged. Work starts December 21, 2026.
+The term is one year.
+= client: Coppervale Health | start: December 21, 2026 | until: December 20, 2027
+? amount [$9,000 a month] | then | early | notice | signed
+== next5
+Client: Harborline Data
+Term: evergreen
+Fee: $5,250 per month, reviewed every January
+Effective: 01/01/2027
+Termination: either party, 90 days
+= client: Harborline Data | amount: $5,250 a month | start: January 1, 2027
+? until | then | early [No / Yes, 90 days' notice / Not sure] | notice [90 days / Not sure] | signed
+== next6
+This Agreement is entered into as of January 6, 2027 (the "Effective Date") by and between Birchwell Software, Inc. (the "Client") and Vera Tran (the "Consultant").
+The term of this Agreement is one (1) year commencing on the Effective Date.
+As full compensation, Client shall pay Consultant $7,750 per month.
+Either party may terminate this Agreement at any time upon sixty (60) days' written notice.
+= client: Birchwell Software | amount: $7,750 a month | start: January 6, 2027 | until: January 5, 2028 | early: With 60 days' notice | notice: 60 days
+? then | signed
+== next7
+Re: Re: CFO help
+Works for me. To confirm: $4,200 a month, two mornings a week, from the first week of February until the end of June. If it goes well we talk about the fall.
+Dana Whitfield
+Norwood Dental
+> On December 17, 2026 Vera Tran wrote:
+> I can do two mornings a week for $4,500 a month.
+= client: ?
+? name [Norwood Dental] | amount [$4,200 a month / $4,500 a month] | start | until | then | early | notice | signed
+== next8
+Client: Millbrook AI
+Success-based: $3,000 a month base, plus $10,000 when the round closes
+Start: January 25, 2027
+Either side can end it with 30 days' notice
+= client: Millbrook AI | start: January 25, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$3,000 a month] | until | then | signed
+== next9
+Client: Dunmere Freight
+Weeks 1 to 4: $4,000 a week. From week 5: $2,500 a week.
+Start: January 25, 2027
+= client: Dunmere Freight | start: January 25, 2027
+? amount | until | then | early | notice | signed
+== next10
+Client: Pinecrest Labs
+Fee: $6,000/month for 3 months, renewable
+Start: 25 January 2027
+Cancel: 2 weeks
+= client: Pinecrest Labs | amount: $6,000 a month | start: January 25, 2027 | until: April 24, 2027
+? then | early [No / Yes, 14 days' notice / Not sure] | notice [14 days / Not sure] | signed
+== next11
+# Statement of Work
+Client: Kestrel Bio
+Fee: Eight thousand five hundred dollars per month
+Start: January 25, 2027
+Length: ten months
+Notice: forty-five days
+= client: Kestrel Bio | amount: $8,500 a month | start: January 25, 2027 | until: November 24, 2027 | early: With 45 days' notice | notice: 45 days
+? then | signed
+== next12
+Client: Coppervale Health
+Fee: $7,000 a month
+Billing starts: February 1, 2027
+Work starts: January 18, 2027
+Term ends: July 31, 2027
+Either party may end the SOW with 30 days' notice after April 30, 2027.
+= client: Coppervale Health | amount: $7,000 a month | start: January 18, 2027 | until: July 31, 2027 | notice: 30 days
+? then | early [No / Yes, 30 days' notice / Not sure] | signed
+== box1
+# Statement of Work
+Client: Norwood Dental
+Fee: [ ] $9,000 a month [x] $6,300 a month
+Start date: January 11, 2027
+Renewal: ☐ Ends on the last day ☒ Month to month after the first six months
+Term: 6 months
+Notice: 30 days
+= client: Norwood Dental | amount: $6,300 a month | start: January 11, 2027 | until: July 10, 2027 | then: Month to month | notice: 30 days
+? early [No / Yes, 30 days' notice / Not sure] | signed
+== box2
+# Order form
+Client: Kestrel Bio
+Choose one:
+☐ Two days a week, $8,000 a month
+☐ Three days a week, $11,000 a month
+Start: February 1, 2027
+Either side can end it with 30 days' notice.
+= client: Kestrel Bio | start: February 1, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$8,000 a month / $11,000 a month] | until | then | signed
+== box3
+# Order form
+Client: Kestrel Bio
+Choose one:
+☐ Two days a week, $8,000 a month
+☑ Three days a week, $11,000 a month
+Start: February 1, 2027
+Either side can end it with 30 days' notice.
+= client: Kestrel Bio | start: February 1, 2027 | early: With 30 days' notice | notice: 30 days
+? amount [$11,000 a month] | until | then | signed
+== box4
+Client: Harborline Data
+Billing: Hourly ☐ Monthly ☒ Fixed ☐
+Rate: $7,200
+Start: January 18, 2027
+Can be ended early: Yes ☒ No ☐
+Notice: 45 days
+= client: Harborline Data | amount: $7,200 a month | start: January 18, 2027 | early: With 45 days' notice | notice: 45 days
+? until | then | signed
+== box5
+Client: Pinecrest Labs
+Monthly fee: $[X]
+Start: February 1, 2027
+Notice: [ ] days
+Term: [6] months
+= client: Pinecrest Labs | start: February 1, 2027
+? kind | amount | until [Month to month / 6 months] | then | early | notice | signed
 `);
