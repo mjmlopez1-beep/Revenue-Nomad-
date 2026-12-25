@@ -1524,7 +1524,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         p.needs.push({ id: newId("pn"), by: me.id, companyId: co, fns: fresh, note, at: now });
         p.board.cards.push({ id: newId("bc"), companyId: co, column: "suggested", by: me.id, at: now, for: freshFor, helping: [me.id], fromInside: true, fns: fresh, note });
         p.version++;
-        return { message: freshFor.length ? `It's on the board for ${freshFor.map(first).join(" and ")}.` : "It's on the board. Nobody in the pod covers that yet.", pod: p.id };
+        return { message: freshFor.length ? `It's on the board for ${freshFor.map(first).join(" and ")}.` : "It's on the board, but nobody in the pod covers that yet.", pod: p.id };
       }
       case "card": {
         const p = mine(a.pod);

@@ -72,7 +72,7 @@ type Group = "know" | "alerts" | "calls";
 const GROUP_OF: Record<ConnKey, Group> = { google: "know", linkedin: "know", lix: "know", claude: "know", chatgpt: "know", csv: "know", slack: "alerts", hook: "alerts", granola: "calls" };
 const GROUPS: { k: Group; h: string; lead: string }[] = [
   { k: "know", h: "Who you know", get lead() { return `Each one turns the people you know into warm paths. ${onlyYou()}`; } },
-  { k: "alerts", h: "Where your alerts go", lead: "Merlin posts the alerts you pick. It can't read anything there." },
+  { k: "alerts", h: "Where your alerts go", lead: "Merlin posts the alerts you pick but can't read anything there." },
   { k: "calls", h: "Your calls", lead: "Draft from a call you pick." },
 ];
 /** Who you know, in the order the owner asked for: Google, LinkedIn, Claude and ChatGPT, then any other contacts file. */

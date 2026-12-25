@@ -389,7 +389,7 @@ export async function approveRun(memberId: string, runId: string, yes: boolean, 
       const r = wfIn(d, memberId).runs.find((x) => x.id === runId);
       if (!r?.ask || r.ask.answer) return;
       r.ask = { ...r.ask, answer: "no", at };
-      r.steps = r.steps.map((x) => (x.status === "waiting" ? { ...x, status: "skipped", note: "You said no. You weren't charged.", credits: 0 } : x));
+      r.steps = r.steps.map((x) => (x.status === "waiting" ? { ...x, status: "skipped", note: "You said no, so you weren't charged.", credits: 0 } : x));
       settleAsk(d, memberId, runId, "no");
     });
     return "Nothing was spent.";

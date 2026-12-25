@@ -920,7 +920,7 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
   const ASKS: { tab: AskTab; q: string; n: string; tag?: string; link?: { page: ShellPage; label: string } }[] = [
     { tab: "find", q: firstQ, n: first ? "Free. Uses your ideal client from sign-up." : "Free. Uses your ideal client.", tag: first ? "Start here" : undefined },
     { tab: "find", q: "What is the best way into [a company you want as a client]?", n: "Free." },
-    { tab: "find", q: "What are my three moves today? Draft each note in my voice.", n: "Free. You send the notes yourself." },
+    { tab: "find", q: "What are my three moves today? Draft each note in my voice.", n: "You send the notes yourself" },
     { tab: "find", q: "What is new in open Sales roles this week?", n: "Free." },
     { tab: "find", q: "What does a fractional RevOps lead charge?", n: "Free. From rate benchmarks." },
     { tab: "find", q: "Who decides at [a company I have opened]? Tell me the cost first.", n: "Asks first. Names open with the company." },

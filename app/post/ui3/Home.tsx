@@ -237,7 +237,7 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
               The trial ended into Free: the card for the member's lane takes its place (AfterTrial.tsx). */}
           {me.plan?.afterTrial ? (
             // One row for both: the trial ended, and what is open on Free now.
-            <Fold name="free" title="Your trial ended. You're on Free now." act={{ label: "See Pro", go: () => openPlans("trial") }}>
+            <Fold name="free" title="You're on Free now that your trial ended." act={{ label: "See Pro", go: () => openPlans("trial") }}>
               <AfterTrialCard after={me.plan.afterTrial} />
               <FreeToday me={me} />
             </Fold>

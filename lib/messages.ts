@@ -548,7 +548,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           if (decision === "removed" && m) {
             m.removed = true;
             m.text = "";
-            return { message: "Message removed. Both members can see an admin took it down." };
+            return { message: "Both members can see that an admin removed this message." };
           }
           return { message: "The message stays up." };
         }

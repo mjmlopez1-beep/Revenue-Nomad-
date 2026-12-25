@@ -1517,7 +1517,7 @@ export function answerRunFull(memberId: string, runId: string, yes: boolean, ori
       const st = send.workflowNoteStatus(await loadState(), memberId, w.outbox ?? "");
       if (!yes) {
         if (st?.status === "draft" || st?.status === "grant") await send.dropWorkflowNote(memberId, w.outbox!);
-        await resumeBy(cx, "skipped", "You skipped it. Merlin didn't send it.");
+        await resumeBy(cx, "skipped", "You skipped it, so it wasn't sent.");
         return said("Nothing was sent.");
       }
       // "I sent it myself": the member sent it from their own Gmail window. Merlin's copy goes, unsent, and the run carries on as sent.
@@ -1589,7 +1589,7 @@ async function capAnswer(cx: Cx, yes: boolean): Promise<string> {
   const at = iso(cx.nowMs);
   const deferred = run.deferred.map((id) => cx.byId.get(id)!).filter(Boolean);
   if (!yes) {
-    for (const n of deferred) put(cx, n, "skipped", "You said no. You weren't charged.", 0);
+    for (const n of deferred) put(cx, n, "skipped", "You said no, so you weren't charged.", 0);
     run.ask = { ...(run.ask ?? { credits: 0 }), answer: "no", at };
     run.deferred = [];
     await drive(cx);
@@ -1716,7 +1716,7 @@ function tickOne(memberId: string, runId: string, origin: string | undefined, no
         r.note = NOT_SENT_YET;
         return persist(cx).then(() => true);
       }
-      if (!st || st.status === "cancelled") return resumeBy(cx, "skipped", "You skipped it in your outbox. Merlin didn't send it.").then(() => true);
+      if (!st || st.status === "cancelled") return resumeBy(cx, "skipped", "You skipped it in your outbox, so it wasn't sent.").then(() => true);
       if (w.expires <= nowIso) return expireTap(cx).then(() => true);
       return false;
     }
@@ -1736,7 +1736,7 @@ async function expireTap(cx: Cx): Promise<void> {
   if (cx.test) return resumeBy(cx, "expired", "Test: nobody tapped it in time.");
   if (w.outbox) await (await import("../send")).dropWorkflowNote(cx.m.id, w.outbox);
   const out = G.outEdges(cx.ver, w.node, "expired").length ? "expired" : "skipped";
-  await resumeBy(cx, out, "The time to approve it ran out. Merlin didn't send it.");
+  await resumeBy(cx, out, "Nothing was sent because the time to approve it ran out.");
 }
 
 /** A reply since the wait began: Your pipeline saw it (a reply on Merlin, Gmail headers, a meeting), or the outbox marked the note replied. */

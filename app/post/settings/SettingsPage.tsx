@@ -1121,7 +1121,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
         {!slackOn && (
           <div className="st-callout">
             <span>
-              <strong>The Slack column is off because Slack is not connected.</strong> Merlin posts to one channel you pick. It can't read anything.
+              <strong>The Slack column is off because Slack is not connected.</strong> Merlin can post to one channel you pick but can't read anything.
             </span>
             <button type="button" className="btn btn-sm" onClick={onSlack}>
               Connect Slack

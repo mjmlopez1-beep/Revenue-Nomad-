@@ -265,7 +265,7 @@ function Skeleton({ member, problem, look = null, where = "" }: { member?: boole
 export const BUSY_TITLE = "Merlin is busy for a moment.";
 export const BUSY_LINE = "Merlin will try again in a few seconds.";
 /** After a Try now that met the same limit (button audit #26): the tap is answered, never the same screen again. */
-export const BUSY_AGAIN = "Still busy. Merlin will try again in a few seconds.";
+export const BUSY_AGAIN = "Merlin is busy and will try again in a few seconds.";
 /** Seconds before the page tries again by itself after a 429 (the server's Retry-After when it sends one, at most 30). */
 export const BUSY_RETRY_S = 5;
 

@@ -1959,7 +1959,7 @@ export function planLinesOf(seed: Seed, s: State, m: Member, nowMs = Date.now())
       done: v.done,
       move: v.done ? `Meeting with ${people[people.length - 1]} booked` : waiting && p.nudge ? `Check in with ${whoNow}` : st ? st.title : r.title,
       line: v.done
-        ? "Every step is done. Send the proposal next."
+        ? "Send the proposal next."
         : waiting
           ? p.nudge
             ? `You asked ${whoNow} ${daysAgo(lastSent(p) ?? p.at, nowMs)}. No reply yet.${st?.nudge ? " A short nudge is drafted." : ""}`
@@ -2052,7 +2052,7 @@ export async function wayAct(token: string | null, pub: unknown, op: WayOp, nowM
     if (op.do === "drop") {
       if (had) delete mine[id];
       if (!Object.keys(mine).length) delete plans(s)[w.m.id];
-      message = "You dropped the plan. The deal is still in your pipeline.";
+      message = "The plan is gone, but the deal is still in your pipeline.";
       return;
     }
     if (!had) throw new ActionError("Pick a route first.");

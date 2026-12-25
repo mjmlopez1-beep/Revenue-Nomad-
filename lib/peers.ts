@@ -1835,7 +1835,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const mail = emailOk(them.id)
           ? { to: them.email, ...teamEmail({ first: firstOf(me.name), company: theirName, pair: pairWords, note, link: link(them.id, `/?p=peers&team=${t.id}`), settingsUrl: link(them.id, NOTIFICATIONS_PATH) }) }
           : undefined;
-        return { message: `Asked ${first} to team up. The ask is in Peers and Messages.`, mail, convId: c.id, me: me.id };
+        return { message: `You asked ${first} to team up.`, mail, convId: c.id, me: me.id };
       }
       case "peer.teamAnswer": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && y.with === me.id);

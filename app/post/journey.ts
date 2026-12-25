@@ -374,7 +374,7 @@ export const journeyCount = (j: Pick<Journey, "done" | "of">) => `${j.done} of $
 /** Home's first-visit line: "4 steps left to get set up. About 10 minutes." */
 export function stepsLeftLine(c: Pick<StartCard, "done" | "of" | "minutes">): string {
   const left = c.of - c.done;
-  if (left <= 0) return "You're set up. Here are your moves for today.";
+  if (left <= 0) return "Here are your moves for today.";
   return `${left} ${left === 1 ? "step" : "steps"} left to get set up. It takes about ${Math.max(1, c.minutes)} ${c.minutes === 1 ? "minute" : "minutes"}.`;
 }
 /** A JourneyKey, told apart from the old six steps' keys (a button may run either). */

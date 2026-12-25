@@ -182,7 +182,7 @@ export const ALERT_ROWS: { kind: CloseAlertKind; label: string; line: string }[]
   { kind: "reader", label: "Someone new opened it", line: "A new person opens the link, say a forward to their boss." },
   { kind: "question", label: "They asked a question", line: "A question on the proposal. The email has the question, and your reply goes straight to them." },
   { kind: "passed", label: "Passed to someone else to sign", line: "They sent it on to the person who signs." },
-  { kind: "countersign", label: "Signed, your turn to countersign", line: "They signed. Countersign to finish it." },
+  { kind: "countersign", label: "Signed, your turn to countersign", line: "Countersign to finish it." },
   { kind: "signed", label: "Signed or declined", line: "As it happens. The signed copy and a decline always come by email too." },
   { kind: "renewal", label: "Renewal coming up", line: "30 days before a signed engagement ends." },
 ];

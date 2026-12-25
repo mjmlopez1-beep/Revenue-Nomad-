@@ -26,9 +26,9 @@ export const GROUP_TONE: Record<TuneGroup, "gold" | "moss" | "plum" | "sky" | "e
 export type Strength = "High" | "Medium" | "Low";
 /** Each band in one plain sentence (STRENGTH_LEGEND in short): the one scale, Likely: High, Medium or Low. */
 export const STRENGTH_HELP: Record<Strength, string> = {
-  High: "Likely: High. Several things changed there lately. Reach out now.",
-  Medium: "Likely: Medium. A few things changed lately. Get to know someone there.",
-  Low: "Likely: Low. One thing changed so far. Keep an eye on this company.",
+  High: "Likely: High. Several things changed there lately.",
+  Medium: "Likely: Medium. A few things changed there lately.",
+  Low: "Likely: Low. One thing changed there so far.",
 };
 export const STRENGTHS: Strength[] = ["High", "Medium", "Low"];
 /**
