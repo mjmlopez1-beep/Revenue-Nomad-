@@ -154,6 +154,8 @@ export function lengthsIn(f: FileText): Length[] {
     const label = TERM_NAME.test(name) || /^\s*(?:for )?how long\s*:\s*$/i.test(f.text.slice(sen.at, s.at));
     if (/^(?:'s?|s')?\s*(?:of\s+)?(?:prior |advance |written |advanced )*(?:notice|notification)\b/i.test(post)) continue;
     if (/\b(?:notice of(?: at least| not less than| no less than)?|within|every|each|per|last|past|preceding|previous|prior|next|under|over|than|by|in|about every|of experience|up to)\s+(?:the\s+|a\s+)?$/i.test(pre) && !label && !SUM_OVER.test(pre)) continue;
+    // "Notice at least thirty days before the end of the period": how long ahead.
+    if (/^\s*(?:before|prior to|in advance|ahead of|beforehand)\b/i.test(post)) continue;
     // "Good for 30 days": the offer, not the work.
     if (/\b(?:valid|good|open|stands?|holds?|held|firm)\s+for\s+(?:the next\s+)?$/i.test(pre) && /^\s*(?:$|[.,;)]|from|after)/i.test(post) && !label) continue;
     // "For the first three months the fee is": a part of the term, not the term.
@@ -748,7 +750,9 @@ export function noticesIn(f: FileText): FoundNotice[] {
     const that = /\b(?:after (?:that|which|this|those|these|it)|afterwards?|thereafter|then)\b/i.test(text.slice(0, Math.max(0, text.indexOf(f.text.slice(s.at, s.end)))));
     // "Out at the end of month 3 or 6": only on those days. When is asked.
     const then = /\b(?:at|by|on) the (?:end|close|last day) of (?:month \w+|quarter|week|year|(?:each|any|every|a) (?:quarter|year|term|period)|the (?:first|second|third|quarter|year|\w+ term|term))\b|\bon (?:each|any|every|the) anniversary\b/i.test(text);
-    const said = /\b(?:after|following|once|beyond|past)\b/i.test(text) ? afterSaid(f, text) : null;
+    // "This SOW ends after month 8. Either party may terminate it earlier": when it is over, not when they may leave.
+    const ways = text.replace(/\b(?:ends|expires|concludes|finishes|terminates|is over|is complete)\s+(?:automatically\s+)?after\b[^.;]*/gi, " ");
+    const said = /\b(?:after|following|once|beyond|past)\b/i.test(ways) ? afterSaid(f, ways) : null;
     const after = said ?? (that ? firmFirst(f.text.slice(Math.max(b.at, sen.at - 200), s.at)) : null);
     const is = (renewal && !rolls && !(/\bterminat\w*\b/i.test(text) && anytime)) || (labelled && /\b(?:non-?)?renew\w*\b/i.test(name)) ? ("renewal" as const) : ("out" as const);
     const held = after || is === "renewal" ? null : conditioned(text, f.text.slice(s.at, s.end)) ?? (LOCK.test(f.text) || ofOnePart(f, s.at) ? "later" : null);

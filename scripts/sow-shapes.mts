@@ -369,7 +369,7 @@ Start January 4, 2027. You or I may stop with two weeks notice.
 == emails
 Client: Norwood Dental
 We agreed on 7k a month from the 4th of January 2027, with a three month minimum. After that you or I may stop with 30 days notice.
-= client: Norwood Dental | early: With 30 days' notice | notice: 30 days
+= client: Norwood Dental | early: With 30 days' notice, after the first 3 months | notice: 30 days
 ? amount [$7,000 a month] | start | until | then | signed
 == deposit
 Client: Norwood Dental

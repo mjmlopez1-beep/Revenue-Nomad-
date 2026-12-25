@@ -159,7 +159,9 @@ function risingRows(f: FileText, prices: Price[], today: string): { main: Price;
     const q = head.match(/\bq([1-4])\s*,?\s*(?:of\s+)?(20\d\d)\b/i) ?? head.match(/\b(first|second|third|fourth) quarter,?\s*(?:of\s+)?(20\d\d)\b/i);
     const n = q ? (/\d/.test(q[1]) ? Number(q[1]) : Q_WORDS.indexOf(q[1].toLowerCase()) + 1) : 0;
     const starts = inRow(days.starts);
-    const from = q ? `${q[2]}-${String(n * 3 - 2).padStart(2, "0")}-01` : starts.length === 1 ? starts[0].day : cellDay(f.text.slice(b.cells[0].at, b.cells[0].end)) ?? b.cells.map((c) => cellFrom(f.text.slice(c.at, c.end))).find(Boolean) ?? null;
+    // "2027 | $6,000": a price for each year.
+    const year = f.text.slice(b.cells[0].at, b.cells[0].end).match(/^\W*(?:calendar\s+(?:year\s+)?|year\s+)?(20\d\d)\W*$/i)?.[1];
+    const from = year ? `${year}-01-01` : q ? `${q[2]}-${String(n * 3 - 2).padStart(2, "0")}-01` : starts.length === 1 ? starts[0].day : cellDay(f.text.slice(b.cells[0].at, b.cells[0].end)) ?? b.cells.map((c) => cellFrom(f.text.slice(c.at, c.end))).find(Boolean) ?? null;
     if (!from) continue;
     list.push({ p, from, to: inRow(days.ends)[0]?.day ?? null, at: b.at, end: b.end });
   }
@@ -172,6 +174,11 @@ function risingRows(f: FileText, prices: Price[], today: string): { main: Price;
   return { main: list[0].p, steps: list.slice(1).filter((r, i) => r.p.cents !== list[i].p.cents).map((r) => ({ from: r.from, cents: r.p.cents, p: r.p })), rows: list.map(({ at, end }) => ({ at, end })) };
 }
 
+const A_MONTH = "(?:[Tt]rial|[Pp]ilot|(?:[Ff]irst|[Ll]ast|[Ss]econd) (?:month|two months|\\d+ (?:days|weeks))|January|February|March|April|May|June|July|August|September|October|November|December)";
+const NO_PAY = "(?:at no (?:charge|cost)|free of charge|(?:is|are) (?:free|unpaid|not (?:billed|charged|paid))|without (?:charge|pay)|on (?:me|the house)|[Nn]o (?:fee|charge|payment) (?:is|will be) (?:due|charged|payable|owed)|[Nn]o (?:fee|charge))";
+/** "February is a trial month at no charge", "No fee is due in December": a month in the term that nobody pays for. */
+const UNPAID = new RegExp(`\\b${A_MONTH}\\b[^.;\\n]{0,40}\\b${NO_PAY}\\b|\\b${NO_PAY}\\b[^.;\\n]{0,30}\\b${A_MONTH}\\b`);
+const BILLED_FOR = /\b(?:billed|payable|charged)\s+(?:only\s+)?(?:for|in|over)\s+(?:the\s+)?(?:\w+\s+)?months\b/i;
 const CHANGES = /\b(?:effective(?:\s+date)?|takes? effect|in effect|starts?|starting|begins?|beginning|commenc\w+|from|as of|in force)\s*(?:[:|]\s*)?(?:on\s+|as of\s+|from\s+)?(?:the\s+)?(?:\w+day,?\s+)?$/i;
 /** The day an amendment's new terms hold from. Null: it says none, or more than one. */
 function changesOn(f: FileText, price?: Price): string | null {
@@ -317,6 +324,8 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     const other = [...hourly, ...often, ...quarterly, ...yearly].filter((p) => !monthly.some((m) => sameMoney(m, p)));
     if (!steps.length) other.push(...unlike(main));
     if (other.length) return ask("options", [main, ...other], "retainer");
+    // "No fee is due in December and January": every month at that price would be too much.
+    if (UNPAID.test(f.text) && BILLED_FOR.test(f.text)) return ask("check", [main], "retainer");
     // "$12,000 one time in month 1, then $7,000": a fee of its own beside the retainer.
     const one = beside(main);
     if (one.length > 1) return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: null, ask: null };
@@ -721,6 +730,12 @@ function buildOne(x: BuildIn, doubt?: Doubt): Built {
   // A trial, or a stretch of dates nothing explains, before the day the file calls the first: which of them it is, is asked.
   const sooner = !start.sure || two ? [] : [...daysRead.before, ...days.starts.filter((d) => !d.strong)].filter((d) => !d.open && !d.month && d.day < start.sure!.v && apart(start.sure!.v, d.day) > 3 && apart(start.sure!.v, d.day) < 200 && (!daysRead.dated || d.day > daysRead.dated));
   if (sooner.length) start = { sure: null, why: "two", offers: uniq([start.sure!, ...sooner.map(dayCand)]) };
+  // The first weeks cost nothing: when the pay starts is not the day the work does, so both are offered.
+  if (start.sure && pay.main && UNPAID.test(f.text) && !BILLED_FOR.test(f.text)) {
+    // "From March 1, 2027 the fee is $5,200 a month".
+    const from = datesIn(f.text).flatMap((d) => (d.y !== undefined && !d.odd && /\b(?:from|starting|beginning)\s*$/i.test(f.text.slice(Math.max(0, d.at - 12), d.at)) && /^[\s,]*(?:(?:the|my|your|our)\s+)?(?:monthly\s+)?(?:fee|price|rate|retainer|you\b|client\b|i charge)/i.test(f.text.slice(d.end, d.end + 40)) ? [{ v: dayOf(d)?.day ?? "", at: d.at, end: d.end }] : []));
+    start = { sure: null, why: "two", offers: uniq([...from.filter((d) => d.v > start.sure!.v).map((d) => ({ ...d, key: d.v, strong: false })), ...days.starts.filter((d) => d.day > start.sure!.v && !d.open).map(dayCand), start.sure]) };
+  }
   // The day an amendment names is when the change holds. Whether the work began that day is asked.
   if (start.sure && !two && AMENDS.test(f.blocks.slice(0, 5).map((b) => f.text.slice(b.at, b.end)).join("\n"))) start = { sure: null, why: "none", offers: start.offers };
   if (start.sure) {

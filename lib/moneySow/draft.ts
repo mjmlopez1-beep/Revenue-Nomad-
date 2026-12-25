@@ -10,7 +10,7 @@ import { dayIn, daysIn, hoursIn, nameIn, nameOfSite, priceIn, siteIn } from "../
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
 import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, MONEY_LIMITS, NO, noticeWords, said } from "../moneyWords";
 import { sameClient } from "./same";
-import { monthsOf, type Span } from "./values";
+import { monthsOf, type Span, spanWords } from "./values";
 import { CHOICE, FIELD, LINE, MISSING, needOf, payWords, Q } from "./words";
 
 /** A draft nobody checked goes after this long. */
@@ -230,7 +230,7 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
     }
     // Said either way, a no too. Once the locked time is over there is nothing left to leave early.
     const over = !!t.until && t.until < today;
-    if (x.open?.includes("early") ? false : x.read && t.early !== undefined ? true : locked && !over) put("early", FORM.early, t.unsure?.includes("early") ? CHOICE.notSure : earlyWords(t, today));
+    if (x.open?.includes("early") ? false : x.read && t.early !== undefined ? true : locked && !over) put("early", FORM.early, t.unsure?.includes("early") ? CHOICE.notSure : `${earlyWords(t, today)}${t.early !== undefined && x.rel?.earlyAfter && !t.earlyFrom && !first ? `, after the first ${spanWords(x.rel.earlyAfter)}` : ""}`);
     if (locked && t.then) put("then", FORM.then, t.then === "renews" ? LINE.renews(t.renewMonths) : AFTER_WORDS[t.then]);
     // A contract that ends by itself has nothing to opt out of at its end.
     if (t.then !== "ends" && (t.notice !== undefined || t.unsure?.includes("notice"))) put("notice", FORM.notice, noticeWords(t));
