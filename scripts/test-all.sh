@@ -1065,6 +1065,13 @@ run ci-shards node scripts/test-ci-shards.mjs
 # On GitHub nothing is left out quietly (scripts/test-ci-skips.mjs, scripts/ci-skips.mjs): a missing browser or build stops the run, a suite that skips something not listed fails, every suite finds Playwright in npm's global folder and says SKIP when it leaves a part out. In process.
 run ci-skips node scripts/test-ci-skips.mjs
 
+# The weekly email's longest hold in two versions, on this branch only (scripts/zz-freeze.mjs). Never for a release.
+run freeze-1 node scripts/zz-freeze.mjs 7e98d3308ccceeaaf6beb512c134da720e17fbd9 a8c4b04a3b74b6ec2d701e33ef450674359b0c7c
+run freeze-2 node scripts/zz-freeze.mjs a8c4b04a3b74b6ec2d701e33ef450674359b0c7c 7e98d3308ccceeaaf6beb512c134da720e17fbd9
+run freeze-3 node scripts/zz-freeze.mjs 7e98d3308ccceeaaf6beb512c134da720e17fbd9 a8c4b04a3b74b6ec2d701e33ef450674359b0c7c
+run freeze-quiet node scripts/zz-freeze.mjs 7e98d3308ccceeaaf6beb512c134da720e17fbd9 a8c4b04a3b74b6ec2d701e33ef450674359b0c7c a8c4b04a3b74b6ec2d701e33ef450674359b0c7c 7e98d3308ccceeaaf6beb512c134da720e17fbd9
+run freeze-why node scripts/zz-freeze.mjs --why 7e98d3308ccceeaaf6beb512c134da720e17fbd9 a8c4b04a3b74b6ec2d701e33ef450674359b0c7c
+
 [ -n "${LIST_SUITES:-}" ] && exit 0
 echo
 SECS=$((($(date +%s%N) - T0) / 1000000000))
