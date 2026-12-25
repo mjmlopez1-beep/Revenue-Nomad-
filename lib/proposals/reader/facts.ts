@@ -135,6 +135,10 @@ function countsTheirs(s: string): boolean {
   return false;
 }
 
+/** What the rules make of one line: what is left of it, or why it came out. */
+export type Weighed = { text: string } | { gone: Omit<Gone, "at"> };
+/** A second look at a line the rules have weighed (second.ts): what it gives back stands in its place. */
+export type Look = (r: Weighed, kind: "title" | "head" | "row" | "line", where: Where) => Weighed;
 export interface Around {
   names: ClientNames;
   part: Part;
@@ -142,6 +146,7 @@ export interface Around {
   trade: Set<string>;
   /** What the member charges: those amounts are theirs to blank, not the client's. */
   fees: Set<number>;
+  look?: Look;
 }
 const plainWord = (w: string) => w.toLowerCase().replace(/[^\p{L}-]/gu, "");
 /** The words that name what a client makes, sells or works in. */
