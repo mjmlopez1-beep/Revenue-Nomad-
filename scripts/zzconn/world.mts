@@ -27,13 +27,22 @@ export const hiddenWhy = (i: number): "place" | "yes" | "person_location" | "ask
 function hiddenPeople(seed: any, st: any, ACTIVE: { id: string }[], x: { nameKey: (n: string) => string; secret: string; iso: (d: number) => string }) {
   const P = seed.contacts as { id: string; engagementId: string; fields: Record<string, string> }[];
   const seat = new Map<string, any>(seed.engagements.map((e: any) => [e.id, e]));
+  // Past seats that carry the name of the person at that company, who is in California: the seat keeps its place and loses the name.
+  for (const e of seed.engagements) {
+    const k = e.id.startsWith("e_pfp") ? Number(e.id.slice(5)) : -1;
+    if (k % 34 !== 4) continue;
+    const j = Number(e.companyId.slice(4));
+    P[j].fields.location = "Fresno, California";
+    Object.assign(e, { holderFrom: "public profile", holderKey: `pk_past${j}` });
+    e.fields.operator = P[j].fields.name;
+  }
   P.forEach((p, i) => {
     const why = hiddenWhy(i), co = `c_pf${i}`;
     if (i % 3 === 0) p.fields.email = `ceo${i}@perfco${i}.example`;
     if (why === "place") p.fields.location = "San Diego, CA";
     else if (why === "yes") p.fields.california = "yes";
     else if (why === "person_location") p.fields.person_location = "Oakland, California, United States";
-    else if (i % 13 === 2) p.fields.location = "Austin, Texas, United States";
+    else if (i % 13 === 2 && !p.fields.location) p.fields.location = "Austin, Texas, United States";
     // The same person on one more record, which says nothing of where they are.
     if (!why && i % 97 === 11) p.fields.linkedin = P[i - ((((i - 3) % 17) + 17) % 17)]?.fields.linkedin ?? p.fields.linkedin;
     // Their name from a public profile on the seat there.
