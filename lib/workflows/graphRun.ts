@@ -953,10 +953,12 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
     case "act.proposal": {
       if (!run.event.company) return void put(cx, n, "skipped", "Nothing to propose to: this isn't about a company.");
       if (cx.test) return void put(cx, n, "done", "Test: would start a proposal draft. Nothing was made.");
-      const { quickProposal } = await import("../proposals/quick");
-      const q = await quickProposal(m.token, { companyId: run.event.company }, cx.origin, cx.nowMs);
-      run.built = { ...(run.built ?? {}), proposal: q.proposal.id };
-      return void put(cx, n, "done", q.opened ? "Its proposal draft was there already: it is in Proposals." : "A proposal draft is in Proposals. Nothing is sent.", 0, { output: { Proposal: q.proposal.id } });
+      // Version 3 on for this member (RN_PROPOSALS3): its own draft, in its own builder.
+      const q = (await import("../proposals/p3/flag")).p3For(m.email)
+        ? await (await import("../proposals/p3/door")).companyDoor3(m, run.event.company, cx.origin, cx.nowMs)
+        : await (await import("../proposals/quick")).quickProposal(m.token, { companyId: run.event.company }, cx.origin, cx.nowMs).then((r) => ({ id: r.proposal.id, opened: r.opened }));
+      run.built = { ...(run.built ?? {}), proposal: q.id };
+      return void put(cx, n, "done", q.opened ? "Its proposal draft was there already: it is in Proposals." : "A proposal draft is in Proposals. Nothing is sent.", 0, { output: { Proposal: q.id } });
     }
     case "notify.me": {
       await newNode(cx, { ...n, type: "notify.bell" });

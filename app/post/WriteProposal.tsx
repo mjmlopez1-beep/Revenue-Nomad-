@@ -28,12 +28,16 @@ export function startProposal(): string | null {
 }
 export const startDone = () => {
   startUsed = true;
-};
-/** The company "Write a proposal" was pressed on, once. */
-export const takeWantCompany = () => {
-  const c = want;
   want = null;
-  return c;
+};
+/**
+ * The company "Write a proposal" was pressed on, until the page has opened on it (startDone). Read, never taken:
+ * React can start drawing the page, drop that try and draw it again, and a company taken by the first is lost.
+ */
+export const peekWantCompany = () => want;
+/** The member is on another page now: a company they asked for and walked away from never opens later. */
+export const dropWantCompany = () => {
+  want = null;
 };
 
 /**

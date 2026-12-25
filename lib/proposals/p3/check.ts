@@ -139,8 +139,7 @@ function knownFrom(src: Sources, m: Money, given: Extra): Known {
   const mine = (given.own ?? []).filter((x): x is string => typeof x === "string" && !!x.trim());
   const extra = [...(call.trim() ? [call] : []), ...mine];
   const lines = [...src.lines, ...extra.map(norm)].filter(Boolean);
-  const labels = [...m.rows.map((r) => r.label), ...(m.sections ?? []).map((q) => q.title), m.plan?.name ?? "", ...(m.plan?.features ?? [])].map(norm);
-  const facts = new Set<string>([...(src.facts ?? []), ...extra.flatMap((x) => (x === norm(x) ? coarse(x) : numberFacts(x))), ...labels.flatMap(coarse)]);
+  const facts = new Set<string>([...(src.facts ?? []), ...extra.flatMap((x) => (x === norm(x) ? coarse(x) : numberFacts(x)))]);
   const held = src.maybe && !moneyFigures(m).includes(src.maybe) ? src.maybe : 0;
   if (held) for (const f of [`${held}|$`, `${held}|`, `${held}|t:month`]) facts.delete(f);
   // What a number counted is known exactly for the call and the cases; a typed line adds to it, and never makes a number good for anything else.
@@ -154,8 +153,8 @@ function knownFrom(src: Sources, m: Money, given: Extra): Known {
   const { units, pairs } = factMap(facts);
   // A figure on file with nothing to say what it counted.
   for (const v of src.figures) if (!units.has(v) && v !== held) units.set(v, new Set(["*"]));
-  const said = new Set([...lines, ...labels].join(" ").split(" "));
-  const all = ` ${[...lines, ...labels, ...(src.names ?? []).map(norm)].join(" | ")} `;
+  const said = new Set(lines.join(" ").split(" "));
+  const all = ` ${[...lines, ...(src.names ?? []).map(norm)].join(" | ")} `;
   const names = src.names ? { words: new Set([...said, ...src.names.flatMap((n) => [n, ...n.split(" ")])]), together: (p: string) => all.includes(` ${p} `) } : null;
   const self = src.self ?? [];
   // The member's own: their cases and typing, what they said on the call, and notes with no speakers, which are theirs.

@@ -71,6 +71,8 @@ export interface GranolaLink {
   connectedAt: string;
   /** The last time a call to Granola with this key went through. */
   okAt?: string;
+  /** When the "A call ends" watch first looked at this connection, less its first look back (ISO): calls that ended before it are the member's past, never built from. */
+  watchFrom?: string;
   /** Granola refused the key (revoked, or the plan ended): when that was found. The member connects a new one. */
   badAt?: string;
 }

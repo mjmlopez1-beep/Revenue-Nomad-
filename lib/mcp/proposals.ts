@@ -34,7 +34,7 @@ import { KEY_FIELDS, proposalKit } from "../proposals/kit";
 import { templatesOf } from "../proposals/mine";
 import { loadState } from "../table";
 import { problemsInWords, sendProblems } from "../proposals/sendCheck";
-import { CLOSE_BUILD, ProposalProblem, STALE, createProposal, docFields, getProposal, linkDaysOf, listProposals, sendProposal, updateProposal } from "../proposals/store";
+import { CLOSE_BUILD, ProposalProblem, STALE, callAlready, createProposal, docFields, getProposal, linkDaysOf, listProposals, openCallDraft, sendProposal, updateProposal } from "../proposals/store";
 import { PricingProblem, cleanPricing, priced } from "../proposals/pricing";
 import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
@@ -416,10 +416,31 @@ export interface FromCallArgs {
   signer?: { name: string; email?: string; title?: string };
 }
 
+/** This call's draft, as it stands: nothing was read, made or changed. */
+async function thereAlready(ctx: Ctx, p: ProposalRec): Promise<ToolOut> {
+  const out = await proposalOut(ctx, p);
+  return {
+    saved: true,
+    already_there: true,
+    ...out,
+    blanks_to_settle: (out.blanks as string[]).map((k) => ({ key: k, label: fieldLabel(k) })),
+    transcript_kept: false,
+    next: "This call already had a draft, so this is that one, unchanged. Show it to the member and carry on from it.",
+  };
+}
+
 /** A draft from a call: Merlin's own rules read it (no model), the lines found and what was agreed fill the template. */
-export async function draftFromCall(ctx: Ctx, a: FromCallArgs): Promise<ToolOut> {
+export async function draftFromCall(ctx: Ctx, a: FromCallArgs, own?: import("../proposals/draft").FromCall): Promise<ToolOut> {
   let transcript = typeof a.transcript === "string" ? a.transcript : "";
   let callWith: { name?: string; email?: string } | undefined;
+  // One call has one draft: a Granola call's is looked up before the call is read, and kept with the draft made from it.
+  const note = String(a.granola_note_id ?? "").trim();
+  if (!own && /^[\w-]{1,80}$/.test(note)) {
+    const fromCall = { recorder: "granola", id: note };
+    const had = await openCallDraft(ctx.member.id, fromCall, false, ctx.origin);
+    if (had) return thereAlready(ctx, had);
+    own = { fromCall, already: callAlready(fromCall) };
+  }
   if (!transcript.trim() && a.granola_note_id) {
     if (!granola) throw new ToolProblem("Merlin can't read Granola notes for this member yet. Read the call in Granola yourself and pass its text as transcript.");
     const got = await granola(ctx.member.id, String(a.granola_note_id));
@@ -455,8 +476,10 @@ export async function draftFromCall(ctx: Ctx, a: FromCallArgs): Promise<ToolOut>
   const p = await wrap(() =>
     createProposal(
       ctx.member.token,
-      { templateId, companyId: a.company_id, companyName: a.company_name, companySite: a.company_id ? null : siteFromCall(transcript, ctx.member, signer?.email), fields, notes, signerOnCall: ex.signerOnCall, ...(signer?.email ? { signer: { name: signer.name, email: signer.email, ...(signer.title ? { title: signer.title } : {}) } } : {}), source: "discovery" },
+      { templateId, companyId: a.company_id, companyName: a.company_name, companySite: a.company_id ? null : siteFromCall(transcript, ctx.member, signer?.email), fields, notes, signerOnCall: ex.signerOnCall, ...(signer?.email ? { signer: { name: signer.name, email: signer.email, ...(signer.title ? { title: signer.title } : {}) } } : {}), source: "discovery", ...(own ? { fromCall: own.fromCall } : {}) },
       ctx.origin,
+      undefined,
+      own ? { already: own.already } : {},
     ),
   );
   await countProposal(ctx.member.id, p.id);

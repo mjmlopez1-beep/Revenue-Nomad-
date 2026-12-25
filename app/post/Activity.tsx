@@ -64,20 +64,26 @@ export function useOpenItem(open: (x: { pr?: string; dc?: string }) => void) {
     return () => window.removeEventListener(OPEN_EVENT, on);
   }, [open]);
 }
-/** The proposal (pr) or document (dc) to open, once: one picked in the app, else the address's (?p=proposals&dc=ID). */
-export function takeItem(k: "pr" | "dc"): string | null {
-  if (want?.[k]) {
-    const v = want[k]!;
-    want = null;
-    return v;
-  }
+/**
+ * The proposal (pr) or document (dc) to open: one picked in the app, else the address's (?p=proposals&dc=ID). Kept until
+ * the page has opened it (itemDone), since the page can be drawn more than once before it shows.
+ */
+export function peekItem(k: "pr" | "dc"): string | null {
+  if (want?.[k]) return want[k]!;
   if (k === "dc" && !startUsed) {
-    startUsed = true;
     const q = new URLSearchParams(START);
     return q.get("p") === "proposals" ? q.get("dc") : null;
   }
   return null;
 }
+export const itemDone = () => {
+  want = null;
+  startUsed = true;
+};
+/** The member is on another page now: what they asked for and walked away from never opens later. */
+export const dropItem = () => {
+  want = null;
+};
 /** The address asked for the follow-up drafted (&draft=1) or the renewal (&renew=1). */
 const startFlag = (k: "draft" | "renew") => new URLSearchParams(START).get(k) === "1";
 

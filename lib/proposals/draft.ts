@@ -24,7 +24,7 @@ import { blockDef, newBlockId } from "./library";
 import { MAX_TRANSCRIPT } from "./extract";
 import { aiConfigured, aiModel, aiTestBase } from "./aiConfig";
 import { proposalKit, type ProposalKit } from "./kit";
-import { ProposalProblem, createProposal } from "./store";
+import { type CreateOwn, ProposalProblem, createProposal } from "./store";
 import type { ProposalRec } from "./types";
 import { AI_PACK_LINK, budgetOf, chargeIn, countProposalIn, newProposalGate, usedUpWords } from "./aiUsage";
 import { blanksOf, docFields } from "./library";
@@ -164,6 +164,12 @@ export interface DraftArgs {
 /** Members with a draft on its way, so two at once can't both pass the budget. */
 const drafting = new Set<string>();
 
+/** The recorder's call a draft is from, set by Merlin's own code (never from a request): kept in the draft's one save, and a draft of it already there stands in for a new one. */
+export interface FromCall {
+  fromCall: { recorder: string; id: string };
+  already: NonNullable<CreateOwn["already"]>;
+}
+
 export interface DraftResult {
   proposal: ProposalRec;
   toFix: string[];
@@ -179,7 +185,7 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
  * (the live view, lib/proposals/live.ts) the answer is streamed and each real step is reported:
  * the call read, the goal and the signer found, the rate figure, each section as it is written.
  */
-export async function draftWithClaude(token: string | null, a: DraftArgs, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<DraftResult> {
+export async function draftWithClaude(token: string | null, a: DraftArgs, origin?: string, nowMs = Date.now(), progress?: Progress, own?: FromCall): Promise<DraftResult> {
   if (!aiConfigured()) throw new ProposalProblem(AI_OFF, 409);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
@@ -209,7 +215,7 @@ export async function draftWithClaude(token: string | null, a: DraftArgs, origin
   drafting.add(me.id);
   try {
     progress?.step("read", `Reading the call · ${words(transcript).toLocaleString("en-US")} words`);
-    return await draftNow(token, { id: me.id, name: me.name, email: me.email }, templateId, companyId, companyName, transcript, a, origin, nowMs, progress);
+    return await draftNow(token, { id: me.id, name: me.name, email: me.email }, templateId, companyId, companyName, transcript, a, origin, nowMs, progress, own);
   } finally {
     drafting.delete(me.id);
   }
@@ -227,6 +233,7 @@ async function draftNow(
   origin: string | undefined,
   nowMs: number,
   progress?: Progress,
+  own?: FromCall,
 ): Promise<DraftResult> {
   // What Merlin's own rules find in the call, before the model writes: real steps, and the signer if the model leaves them out.
   const ruled = signerInCall(transcript, me);
@@ -341,9 +348,11 @@ async function draftNow(
       ...(sName && sEmail ? { signer: { name: sName, email: sEmail, ...(sTitle ? { title: sTitle } : {}) } } : {}),
       signerOnCall: d.signer_on_call === "yes" ? true : d.signer_on_call === "no" ? false : null,
       source: "claude",
+      ...(own ? { fromCall: own.fromCall } : {}),
     },
     origin,
     nowMs,
+    own ? { already: own.already } : {},
   );
   // Saved: now it counts as one new proposal, and costs what the API says it used.
   await T.mutate((s) => {

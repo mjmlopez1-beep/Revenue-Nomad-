@@ -41,11 +41,13 @@ import {
 } from "../workflows/types";
 import { connectedRecorders, readTranscript, recorderOf, RECORDERS } from "./providers";
 import {
-  CALL_WATCH, claudeLink, claudePrompt, deckByRules, followupByRules, isSalesKind, kindByRules, kindByWords, readByRules, readyLine, slidesText, summaryByRules,
+  CALL_WATCH, backOnFrom, claudeLink, claudePrompt, deckByRules, followupByRules, isSalesKind, kindByRules, kindByWords, readByRules, readyLine, slidesText, summaryByRules,
   type CallKind, type EndedCall, type RecorderKey, type RulesReading, type Slide,
 } from "./types";
 import { aiReadOpen, readWithAi } from "./read";
 import { templateChoices } from "../proposals/kit";
+import { p3For } from "../proposals/p3/flag";
+import { callAlready, openCallDraft, updateProposal } from "../proposals/store";
 
 export const callTriggersOn = () => /^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "");
 
@@ -152,6 +154,8 @@ export interface CallCtx {
   endedAt: string;
   minutes: number | null;
   names: string[];
+  /** The same people with their emails, when the recorder gave them (at most 8: EndedCall.people). */
+  people?: { name: string; email: string }[];
   company: CallCompany;
   /** The rules' kind, before the transcript. */
   ruled: CallKind;
@@ -213,9 +217,11 @@ export function paceAfter(p: CallPace | undefined, outcome: "found" | "empty" | 
   return { nextAt: nowMs + (nowMs - activeAt >= CALL_PACE.quietAfterMs ? CALL_PACE.quietMs : CALL_PACE.everyMs), fails: 0, activeAt };
 }
 const paces = new Map<string, CallPace>();
+/** The calls whose transcript read hung, per member and recorder, the last to hang last. This process only. */
+const hungReads = new Map<string, string[]>();
 /** Tests: the pace of a member's recorder, and a clean slate. */
 export const callPaceOf = (memberId: string, recorder: string) => paces.get(`${memberId}:${recorder}`);
-export const resetCallPace = () => paces.clear();
+export const resetCallPace = () => (paces.clear(), hungReads.clear());
 /**
  * Look for calls that ended and run the workflows they set off. Cheap when nobody has a call
  * workflow on; nothing while the switches are off. Never throws. Resolves with the runs made.
@@ -241,7 +247,7 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
         const pk = `${memberId}:${r.key}`;
         if (o.fast && (paces.get(pk)?.nextAt ?? 0) > nowMs) continue;
         const cur = s.workflows![memberId].calls?.[r.key];
-        const sinceMs = cur ? Math.max(Date.parse(cur.at) - CALL_WATCH.overlapMs, nowMs - CALL_WATCH.lookBackMs) : nowMs - CALL_WATCH.firstLookMs;
+        const sinceMs = cur ? Math.max(Date.parse(cur.at) - CALL_WATCH.overlapMs, nowMs - CALL_WATCH.lookBackMs, backOnFrom(s.workflows![memberId], r.key, nowMs) ?? 0) : nowMs - CALL_WATCH.firstLookMs;
         let list: EndedCall[];
         try {
           list = await r.listEndedSince(m, sinceMs, nowMs - CALL_WATCH.settleMs, CALL_WATCH.perTick * 2);
@@ -252,13 +258,16 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
           continue;
         }
         const seen = new Set(cur?.seen ?? []);
+        const paceWas = paces.get(pk);
         paces.set(pk, paceAfter(paces.get(pk), list.some((x) => !seen.has(x.id)) ? "found" : "empty", nowMs));
         const handled: string[] = [];
-        for (const c of list.filter((x) => !seen.has(x.id)).slice(0, CALL_WATCH.perTick)) {
+        // A call whose read hung is read after the others, the last to hang last: it never stands in their way.
+        const hung = hungReads.get(pk) ?? [];
+        for (const c of list.filter((x) => !seen.has(x.id)).sort((a, b) => hung.indexOf(a.id) - hung.indexOf(b.id)).slice(0, CALL_WATCH.perTick)) {
           const company = await companyOfCall(seed, s, m, c);
           const ruled = kindByRules({ title: c.title, external: c.participants.domains.length, stage: company.stage });
           if (ruled === "internal") {
-            handled.push(c.id);
+            handled.push(c.id, ...(c.others ?? []));
             continue;
           }
           let transcript: string | null = null;
@@ -267,13 +276,22 @@ export async function callTick(nowMs = Date.now(), origin?: string, o: { fast?: 
             transcript = await readTranscript(r, m, c.id);
           } catch (e) {
             const code = (e as { code?: string })?.code ?? "";
+            // Not answering at all: nothing more is asked of this recorder until its pace says so, so nobody else's calls wait on it. For a few hours after the call, then it is listed as unread.
+            if (code === "timeout") {
+              paces.set(pk, paceAfter(paceWas, "failed", nowMs));
+              if (nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) {
+                hungReads.set(pk, [...hung.filter((x) => x !== c.id), c.id].slice(-20));
+                break;
+              }
+            }
             // Still being written, or the recorder didn't answer this once: the next tick tries again, for a few hours after the call.
-            if (["pending", "not_found", "busy", "server", "timeout", "unreachable", "bad_answer"].includes(code) && nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) continue;
+            if (["pending", "not_found", "busy", "server", "unreachable", "bad_answer"].includes(code) && nowMs - Date.parse(c.endedAt) < CALL_WATCH.pendingMs) continue;
             unread = e instanceof Error && e.message ? e.message : `${r.name} didn't give the transcript.`;
           }
-          handled.push(c.id);
+          handled.push(c.id, ...(c.others ?? []));
           const minutes = Math.round((Date.parse(c.endedAt) - Date.parse(c.startedAt)) / 60_000);
-          const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, company, ruled, transcript, ...(unread ? { unread } : {}) };
+          // The people with their emails go along only when the list is whole (EndedCall.people keeps 8), so nobody is taken for the one who signs because others were cut.
+          const base: Omit<CallCtx, "reading"> = { recorder: r.key, id: c.id, ...(c.title ? { title: c.title } : {}), startedAt: c.startedAt, endedAt: c.endedAt, minutes: minutes > 0 && minutes < 12 * 60 ? minutes : null, names: c.participants.names, ...(c.people && c.participants.emails.length <= 8 ? { people: c.people } : {}), company, ruled, transcript, ...(unread ? { unread } : {}) };
           const call: CallCtx = { ...base, reading: makeReading(m, s, base, want, nowMs) };
           evs.push({ memberId, key: `call:${r.key}:${c.id}`, trigger: "call", at: c.endedAt, companyId: company.id, line: `Your call with ${company.label} ended`, href: company.pub && company.name ? `/?c=${encodeURIComponent(company.pub)}` : "/?p=alerts", call, ...({ fields: { "Pipeline stage": company.stage ?? null } } as object) });
         }
@@ -312,11 +330,28 @@ async function templateFor(s: State, m: Member, want: string | null, text: strin
   return bestTemplate(templateChoices(s, m.id, false), text).id;
 }
 
+/** Who was on the call, each with an email when it is known, and everyone who was named. */
+const peopleOf = (c: CallCtx): { name: string; email?: string }[] => {
+  const known = c.people ?? [];
+  return [...known, ...c.names.filter((n) => !known.some((p) => p.name === n)).map((name) => ({ name }))];
+};
+
 /** A proposal (or an SOW) drafted from the call: Merlin where it is on and agreed, else Merlin's rules. Never sent. */
-async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string | null; sow: boolean; origin?: string; nowMs: number }): Promise<{ id: string; via: "merlin" | "rules" }> {
+async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string | null; sow: boolean; origin?: string; nowMs: number }): Promise<{ id: string; via: "merlin" | "rules"; opened?: boolean }> {
   const { call } = cx;
   const text = call.transcript ?? "";
+  // Version 3 on for this member (RN_PROPOSALS3): the proposal opens in its builder. An SOW keeps its own template below: version 3 has none.
+  if (!cx.sow && p3For(m.email)) {
+    const { callDoor3 } = await import("../proposals/p3/door");
+    const made = await callDoor3(m, { recorder: call.recorder, id: call.id, people: peopleOf(call), text, companyId: call.company.pub, companyName: call.company.name ?? "", domain: call.company.domain }, cx.origin, cx.nowMs);
+    if (made) return made;
+  }
   const s = await loadState();
+  // One call has one proposal: the member's own tap on it, or another workflow, may have made it already (an SOW is its own paper).
+  const fromCall = { recorder: call.recorder, id: call.id };
+  const had = cx.sow ? null : await openCallDraft(m.id, fromCall, false, cx.origin, cx.nowMs);
+  if (had) return { id: had.id, via: "rules", opened: true };
+  const own = cx.sow ? undefined : { fromCall, already: callAlready(fromCall, false, cx.nowMs) };
   const callDate = dayWords(call.endedAt);
   const callWith = call.names[0] ?? "";
   let id: string | null = null;
@@ -324,7 +359,7 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
   if (aiReadOpen(s, m.id, cx.nowMs)) {
     try {
       const { draftWithClaude } = await import("../proposals/draft");
-      const r = await draftWithClaude(m.token, { templateId: cx.templateId, companyId: call.company.pub ?? undefined, companyName: call.company.name ?? "", transcript: text, callDate, callWith, agree: false }, cx.origin, cx.nowMs);
+      const r = await draftWithClaude(m.token, { templateId: cx.templateId, companyId: call.company.pub ?? undefined, companyName: call.company.name ?? "", transcript: text, callDate, callWith, agree: false }, cx.origin, cx.nowMs, undefined, own);
       id = r.proposal.id;
       via = "merlin";
     } catch (e) {
@@ -333,19 +368,18 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
   }
   if (!id) {
     const { draftFromCall } = await import("../mcp/proposals");
-    const out = await draftFromCall({ member: m, origin: cx.origin ?? "" }, { transcript: text, template: cx.templateId ?? undefined, company_id: call.company.pub ?? undefined, call_date: callDate });
+    const out = await draftFromCall({ member: m, origin: cx.origin ?? "" }, { transcript: text, template: cx.templateId ?? undefined, company_id: call.company.pub ?? undefined, call_date: callDate }, own);
     id = String(out.proposal_id ?? "");
     if (!id) throw new Error("no proposal");
   }
-  // The call it came from, so Proposals marks this call "Draft ready" and a tap opens this draft (RN_PROPOSALS2).
-  const made = id;
-  await T.mutate((d) => {
-    const p = (d.proposals ?? []).find((x) => x.id === made && x.memberId === m.id);
-    if (p && !p.fromCall) p.fromCall = { recorder: call.recorder, id: call.id };
-  });
   if (cx.sow) {
-    const { updateProposal } = await import("../proposals/store");
     await updateProposal(m.token, id, { title: `Statement of work${call.company.name ? ` for ${call.company.name}` : ""}` }, cx.origin, cx.nowMs).catch(() => {});
+    // The call it came from, once its title says what it is: so it is never taken for the call's proposal above.
+    const made = id;
+    await T.mutate((d) => {
+      const p = (d.proposals ?? []).find((x) => x.id === made && x.memberId === m.id);
+      if (p) p.fromCall ??= fromCall;
+    });
   }
   return { id, via };
 }
@@ -406,7 +440,7 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
         run.built[k] = p.id;
         built.push(d);
         lines.push({ kind: d, label: k === "sow" ? "Statement of work draft" : "Proposal draft", href: `/?p=proposals&pr=${encodeURIComponent(p.id)}` });
-        put(k, "done", `${k === "sow" ? "An SOW" : "The proposal"} is a draft in Proposals${call.company.pub ? ", linked to the company" : ""}. ${p.via === "merlin" ? "Merlin wrote it" : "Merlin's rules filled it"} from the call. Nothing is sent.`);
+        put(k, "done", p.opened ? "This call's proposal draft was there already: it is in Proposals. Nothing is sent." : `${k === "sow" ? "An SOW" : "The proposal"} is a draft in Proposals${call.company.pub ? ", linked to the company" : ""}. ${p.via === "merlin" ? "Merlin wrote it" : "Merlin's rules filled it"} from the call. Nothing is sent.`);
       } else if (k === "followup") {
         const v = s.voice?.[m.id];
         const st = v ? styleOf(v) : null;

@@ -359,8 +359,10 @@ const TOOL_AFTER = /^\s+(?:channel|call|calls|doc|docs|sheet|sheets|meeting|mess
 const DELIVERS = /^(?:reviews?|plans?|calls?|scorecards?|playbooks?|dashboards?|reports?|meetings?|kickoffs?|models?|maps?|audits?|assessments?|programs?|process|frameworks?|rhythm|numbers?|forecasts?|engine|sprints?|workshops?|sessions?|huddles?|clinics?|standups?|guides?|templates?|checklists?|agendas?|memos?|briefs?|sheets?|profiles?|pages?|stages?|definitions?|criteria|targets?|goals?|terms?|summary|outcomes?|results|steps?)$/;
 const ACTS = /^\s*(?:'s\b|’s\b|,\s*(?:the|our|your|who)\b|(?:said|says|told|asked|mentioned|runs?|leads?|led|owns?|manages?|reports?|joined|joins|wants?|will|has|had|is|was|signs?|decides?|approves?|heads|and [A-Z]|at [A-Z]|from [A-Z])\b)/;
 
-/** What follows a name that opens a sentence: "Kestrel, our partner", "Bessemer says", "Delphine and Marcus", "Gainsight will". */
-const AS_NAME = /^\s*(?:['’]s\b|,\s|(?:and|or|&)\s+\p{Lu}|(?:is|was|has|had|will|can|did|does|should|would|and I)\b|\p{Ll}+(?:s|ed)\b(?!\s+(?:and|or)\s+\p{Ll}+s?\b))/u;
+/** What follows a name that opens a sentence: "Kestrel, our partner", "Bessemer says", "Delphine and Marcus", "Gainsight will", "Birchwell cut its misses", "Birchwell retainer". */
+const AS_NAME = /^\s*(?:['’]s\b|,\s|(?:and|or|&)\s+\p{Lu}|(?:is|was|has|had|will|can|did|does|should|would|and I)\b|(?:cut|saw|grew|went|got|won|lost|hit|ran|built|made|took|brought|came|kept|paid|sold|found|chose|spent|knew|began|became|gave|left|told|said|did|beat|led|held|met|quit)\b|\p{Ll}+(?:s|ed)\b(?!\s+(?:and|or)\s+\p{Ll}+s?\b))/u;
+/** A piece of work with a name before it: "Birchwell retainer". Not "Offboarding plan", nor "Deduplicate account lists". */
+const NAMED_WORK = /^\s*(?:retainer|kick-?off|fee|price|project|way|playbook|plan|program|method|model|engagement|rollout|contract|deal|account|case|story|package|add-on|workshop|review|audit|phase|pilot|sprint|setup|set-up|team|board)\b(?!\s+\p{Ll}+s\b)/u;
 const FORMS: [RegExp, string[]][] = [
   [/ies$/, ["y"]],
   [/ied$/, ["y"]],
@@ -462,7 +464,7 @@ export function namesNotKnown(text: string, k: Named): Hit[] {
           }
           if (plain(b)) return false;
           // A lone word opening a line is a verb as often as a name ("Unstick the pipeline"): it is somebody only when the line treats it so.
-          return title || AS_NAME.test(l.slice(t.end)) || run.length > 1;
+          return title || AS_NAME.test(l.slice(t.end)) || (!b.endsWith("ing") && NAMED_WORK.test(l.slice(t.end))) || run.length > 1;
         });
       } else {
         // The first word of a sentence is capitalised anyway.
