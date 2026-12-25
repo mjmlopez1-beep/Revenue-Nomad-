@@ -138,6 +138,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
         <div className="u3-wrap" data-looking="setup">
           {row ? <Back onClick={() => setSetup(false)} /> : head}
           <SetUp view={view} set={setView} title={row ? "Where Merlin looks" : view.places.some((p) => p.status === "working") ? countWords(0) : "See which companies look at you."} />
+          {row ? null : <div className="lk-set"><Hidden rows={view.hidden} set={setView} /></div>}
         </div>
       </PageShell>
     );
@@ -181,6 +182,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
                 </ul>
               </Fragment>
             ))}
+            <Hidden rows={view.hidden} set={setView} />
             <button type="button" className="lk-text" onClick={() => (setSetup(true), window.scrollTo({ top: 0 }))}>
               Where Merlin looks
             </button>
@@ -345,7 +347,9 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
     setBusy(false);
     if (!x.view) return toast(x.error!, true);
     set(x.view);
-    toast(`${name} is hidden.`, false, { action: { label: "Undo", onClick: () => void ask({ op: "right", website: r.website }).then((y) => (y.view ? set(y.view) : toast(y.error!, true))) } });
+    const ref = x.view.hidden.find((h) => h.website === r.website)?.ref;
+    const action = { label: "Undo", onClick: () => void ask({ op: "right", ref }).then((y) => (y.view ? set(y.view) : toast(y.error!, true, { action }))) };
+    toast(`${name} is hidden.`, false, { action });
   };
   return (
     <article className="lk-detail" data-looking-one>
@@ -421,6 +425,50 @@ export function One({ r, rec, today, fn, go, set }: { r: LookingRow; rec: Compan
         </button>
       ) : null}
     </article>
+  );
+}
+
+/** What this member hid with "Wrong company?", behind one line, each with its way back. */
+export function Hidden({ rows, set }: { rows: LookingView["hidden"]; set: (v: LookingView) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!rows.length) return null;
+  return (
+    <>
+      <button type="button" className="lk-text" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {rows.length} hidden
+      </button>
+      {open ? <HiddenList rows={rows} set={set} /> : null}
+    </>
+  );
+}
+export function HiddenList({ rows, set }: { rows: LookingView["hidden"]; set: (v: LookingView) => void }) {
+  const c = useApp();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const again = async (ref: string, name: string) => {
+    setBusy(true);
+    const x = await ask({ op: "right", ref });
+    setBusy(false);
+    if (!x.view) return toast(x.error!, true);
+    set(x.view);
+    toast(`${name} is no longer hidden.`);
+  };
+  return (
+    <ul className="lk-hidden">
+      {rows.map((r) => {
+        const i = r.id ? c.byId.get(r.id) ?? null : null;
+        const name = nameOf(r, i);
+        return (
+          <li key={r.ref}>
+            <Logo r={r} i={i} s={36} />
+            <b>{name}</b>
+            <button type="button" className="m-btn m-btn-secondary m-btn-sm" aria-label={`Show ${name} again`} disabled={busy} onClick={() => void again(r.ref, name)}>
+              Show again
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

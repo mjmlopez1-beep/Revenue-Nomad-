@@ -28,8 +28,8 @@ const answer = async (req: NextRequest, me: Member) => NextResponse.json(await l
  * GET                                  the companies, and the places Merlin looks.
  * GET ?count=1                         { n }: the number on the tab.
  * POST { op: "place", id, on }         one of their places on or off.
- * POST { op: "wrong", website }        "Wrong company?": they don't see it again, and it is a vote.
- * POST { op: "right", website }        Undo of that.
+ * POST { op: "wrong", website }        "Wrong company?": they don't see it until they show it again, and it is one vote.
+ * POST { op: "right", ref }            Undo of that, and "Show again": `ref` is the hidden one's own.
  * POST { op: "site", website }         their own website (RN_VISITORS_SITES).
  * Each POST answers with the view as it is now.
  */
@@ -46,7 +46,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (me instanceof Response) return me;
   if (limited(`looking-set:${me.id}`, 60, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   if (Number(req.headers.get("content-length") ?? 0) > 2_000) return err(AGAIN, 413);
-  const b = (await bodyOf(req).catch(() => null)) as { op?: unknown; id?: unknown; on?: unknown; website?: unknown } | null;
+  const b = (await bodyOf(req).catch(() => null)) as { op?: unknown; id?: unknown; on?: unknown; website?: unknown; ref?: unknown } | null;
   const site = typeof b?.website === "string" ? b.website.trim().slice(0, 300) : "";
   try {
     if (b?.op === "place" && typeof b.id === "string" && typeof b.on === "boolean") {
@@ -58,9 +58,9 @@ export const POST = guarded(async (req: NextRequest) => {
     } else if (b?.op === "wrong" && site) {
       // Only one they see by name. Any other gets the same answer, so a guess never says which company a locked one is.
       const v = await lookingView(me, publicOrigin(req));
-      if (!v || ![...v.mine, ...v.others].some((r) => r.website === hostOf(site)) || !(await wrongCompany(me, site))) return err(AGAIN);
-    } else if (b?.op === "right" && site) {
-      if (!(await rightCompany(me, site))) return err(AGAIN);
+      if (!v || ![...v.mine, ...v.others].some((r) => r.website === hostOf(site)) || !(await wrongCompany(me.id, site))) return err(AGAIN);
+    } else if (b?.op === "right" && typeof b.ref === "string") {
+      if (!(await rightCompany(me.id, b.ref))) return err(AGAIN);
     } else if (b?.op === "site") {
       const r = await addWebsite(me.id, site);
       if (!r.ok) return err(r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");

@@ -15,7 +15,7 @@ import { POOL_DAYS, VISITORS_KEEP_DAYS, countsFrom, dayOf, ownVisitors, placeSta
 import { othersFor, workThere, workedAt } from "./pool";
 import { plainLine, siteLine } from "./script";
 import { isNews } from "./words";
-import { claimShown, fnOf, lockedOrder, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
+import { claimShown, fnOf, hiddenRef, lockedOrder, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
 
 /** A company as this member may see it. Locked: only that there is one. */
 export interface SeenCompany {
@@ -53,6 +53,8 @@ export interface VisitorFacts {
   mine: ({ company: SeenCompany; client: ClientTag | null } & Omit<OwnRow, "company">)[];
   /** Companies that looked at 3 or more other fractionals of that list, as the day's saved list has them. */
   pool: { company: SeenCompany }[];
+  /** What they hid with "Wrong company?", each with what shows it again. */
+  hidden: { ref: string; company: SeenCompany }[];
 }
 
 /** Everything a screen needs for this member, or null while off. `pool`: what is at others too (an alert never reads it). */
@@ -70,8 +72,8 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
       [dayOf(nowMs, VISITORS_KEEP_DAYS), me.id],
     )
   ).rows;
-  const voted = (await p.query<{ company: string }>("SELECT company FROM visitor_wrong WHERE member = $1", [me.id])).rows;
-  const never = new Set([...wrong, ...voted.map((r) => r.company)]);
+  const voted = (await p.query<{ company: string }>("SELECT company FROM visitor_wrong WHERE member = $1", [me.id])).rows.map((r) => r.company);
+  const never = new Set([...wrong, ...voted]);
 
   const { host } = T.sitesAndNames(seed, s);
   const idOf = (company: string) => host.get(company) ?? null;
@@ -118,6 +120,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
     ],
     mine: mine.sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || by(a.company, b.company)).map((r) => ({ ...r, company: seen(r.company), client: client(r.company) })),
     pool: others.filter((x) => may.has(x)).sort(by).map((x) => ({ company: seen(x) })),
+    hidden: voted.sort(by).map((x) => ({ ref: hiddenRef(me.id, x), company: seen(x) })),
   };
 }
 
@@ -141,6 +144,8 @@ export interface LookingView {
   from: string | null;
   mine: LookingRow[];
   others: LookingRow[];
+  /** What they hid. `ref`: what "Show again" sends. */
+  hidden: (LookingRow & { ref: string })[];
   /** `line`: what a member's website adds. `plain`: the same for a website that blocks scripts written in its pages. */
   places: (VisitorPlace & { line?: string; plain?: string })[];
   /** Members may add their own website (RN_VISITORS_SITES). */
@@ -158,6 +163,7 @@ export async function lookingView(me: Member, origin: string, nowMs = Date.now()
     from: f.from,
     mine: f.mine.map(({ company, ...r }) => ({ ...r, ...row(company) })),
     others: f.pool.map((r) => row(r.company)),
+    hidden: f.hidden.map((r) => ({ ref: r.ref, ...row(r.company) })),
     // A profile that can't be added while the Revenue Nomad link is off is no place to offer.
     places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id), plain: plainLine(origin, p.id) } : p)),
     sites: visitorSitesOn(),

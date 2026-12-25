@@ -413,6 +413,13 @@ const React = await import("react");
   check("an earlier company says when it last looked, and is in a group of its own", cardOf(earlier, rec({ why: hiring })).join() === `Copperleaf Logistics,Last looked ${W.dayWord(back(20), T0)},Hiring a Fractional CFO` && JSON.stringify(L.groupsOf([r(), earlier, r({ client: "now" })] as never).map((g) => [g.name, g.rows.length])) === JSON.stringify([[null, 1], ["Earlier", 1], ["Companies you've worked with", 1]]) && L.groupsOf([]).length === 0, cardOf(earlier, rec({ why: hiring })));
   const lockedPage = text(oneOf(r({ locked: true, name: null, website: null })));
   check("a locked company is described, never named, and Wrong company needs a name to be wrong", lockedPage.includes("Someone at this company read your pricing.") && !lockedPage.some((x) => /Copperleaf|Wrong company/.test(x)) && page.includes("Wrong company?"), lockedPage);
+  const hid = [{ ref: "h_1", id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false }, { ref: "h_2", id: null, name: null, website: null, locked: true }] as never;
+  const hides = draw(el(L.HiddenList, { rows: hid, set: noop }));
+  check(
+    "the hidden ones stand behind one line, each with Show again, and none, no line; Undo stays when it doesn't go through",
+    text(draw(el(L.Hidden, { rows: hid, set: noop }))).join() === "2 hidden" && draw(el(L.Hidden, { rows: [], set: noop })) === "" && text(hides).join() === "Copperleaf Logistics,Show again,A locked company,Show again" && /aria-label="Show Copperleaf Logistics again"/.test(hides) && /toast\(y\.error!, true, \{ action \}\)/.test(src("app/post/ui3/Looking.tsx")) && (src("app/post/ui3/Looking.tsx").match(/<Hidden rows=\{view\.hidden\}/g) ?? []).length === 2,
+    text(hides),
+  );
   const other = { id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false } as never;
   check("one at others says 3 or more, has Wrong company too, and no visits", (() => { const t = text(oneOf(other)); return t.includes("Copperleaf Logistics looked at 3 or more other CFOs in the last 7 days.") && t.includes("Wrong company?") && !/lk-trail/.test(oneOf(other)); })());
   check("a list over every function says fractionals, never the function, on the tab, in the headline and on a company's page", W.peersWord(null) === "fractionals" && W.othersWords(4, null).head === "4 companies looked at other fractionals." && text(oneOf(other, null, null)).includes("Copperleaf Logistics looked at 3 or more other fractionals in the last 7 days.") && !/(othersWords\([^)]*|peersWord\(|fn=\{)view\.fn/.test(src("app/post/ui3/Looking.tsx")));
@@ -1060,6 +1067,19 @@ try {
   check("a guess at a locked company's website gets the same answer as any other, and is no vote", (await mine("m_ana")).j.mine.some((r: Any) => r.locked) && guess.status === never1.status && JSON.stringify(guess.j) === JSON.stringify(never1.j) && (await rows("SELECT 1 FROM visitor_wrong")).length === 0, [guess, never1]);
   const w = await mine("m_ana", { op: "wrong", website: "fernhill.example" });
   check("Wrong company hides it for that member, and for them alone", w.status === 200 && !by(w.j, "Fernhill Data") && !names(w.j.others).includes("Fernhill") && !!by((await mine("m_ben")).j, "Fernhill Data") && names((await mine("m_gus")).j.others).includes("Fernhill"));
+  // What was hidden, and the way back: theirs alone, and never a name they may no longer see.
+  const refOf = (v: Any, website: string | null) => v.hidden.find((h: Any) => h.website === website)?.ref ?? null;
+  const again = async (id: string, website: string) => mine(id, { op: "right", ref: refOf((await mine(id)).j, website) });
+  const ref = refOf(w.j, "fernhill.example");
+  check("what a member hid is listed for them alone, with a way to show it again that nobody else can use", w.j.hidden.length === 1 && w.j.hidden[0].name === "Fernhill Data" && /^h_[\w-]{12}$/.test(ref) && (await mine("m_ben")).j.hidden.length === 0 && (await mine("m_ben", { op: "right", ref })).status === 400 && (await mine("m_ana", { op: "right", ref: "h_madeupmadeup" })).status === 400 && (await mine("m_ana", { op: "right", website: "fernhill.example" })).status === 400 && (await mine("m_ana")).j.hidden.length === 1, w.j.hidden);
+  // One Merlin has no record of, which nobody on Free may see by name.
+  const named2 = (await mine("m_ana", { op: "wrong", website: "northwindlabs.example" })).j;
+  await plans(true);
+  const free2 = (await mine("m_ana")).j;
+  const hidden2 = free2.hidden.map((h: Any) => [h.locked, h.name, h.website].join());
+  const back2 = await mine("m_ana", { op: "right", ref: refOf(free2, null) });
+  await plans(false);
+  check("one that is locked for them now is listed without its name or website, and still comes back", names(named2.hidden) === "Fernhill Data,northwindlabs.example" && hidden2.join(" ") === "false,Fernhill Data,fernhill.example true,," && back2.status === 200 && back2.j.hidden.length === 1 && names((await mine("m_ana")).j.mine).includes("northwindlabs.example"), [names(named2.hidden), hidden2]);
   await mine("m_ana", { op: "wrong", website: "fernhill.example" });
   check("one member is one vote, however often they tap", !(await S.settledWrong()).has("fernhill.example") && Number((await rows("SELECT count(*) AS n FROM visitor_wrong"))[0].n) === 1);
   await mine("m_ben", { op: "wrong", website: "fernhill.example" });
@@ -1067,22 +1087,25 @@ try {
   const unknown0 = await count("ruled:unknown");
   await visit(A(1), "gus-gains");
   check("two votes settle it for everyone, and a new visit is not kept", S.VOTES_SETTLE === 2 && !by((await mine("m_cat")).j, "Fernhill Data") && !names((await mine("m_gus")).j.others).includes("Fernhill") && (await count("ruled:unknown")) === unknown0 + 1 && (await rows("SELECT 1 FROM visitor_days WHERE company = 'fernhill.example' AND slug = 'gus-gains'")).length === 0);
-  check("Undo brings a company back, for everyone but the other who said so", !!by((await mine("m_ben", { op: "right", website: "fernhill.example" })).j, "Fernhill Data") && !!by((await mine("m_cat")).j, "Fernhill Data") && !by((await mine("m_ana")).j, "Fernhill Data") && !!by((await mine("m_ana", { op: "right", website: "fernhill.example" })).j, "Fernhill Data"));
+  check("Undo brings a company back, for everyone but the other who said so", !!by((await again("m_ben", "fernhill.example")).j, "Fernhill Data") && !!by((await mine("m_cat")).j, "Fernhill Data") && !by((await mine("m_ana")).j, "Fernhill Data") && !!by((await again("m_ana", "fernhill.example")).j, "Fernhill Data"));
   await visit(A(1), "gus-gains");
   await S.flushVisitors();
   check("and the answer with it: that address is not asked about again", askedOf(A(1)) === n1 && (await rows("SELECT 1 FROM visitor_days WHERE company = 'fernhill.example' AND slug = 'gus-gains'")).length === 1);
   await visit(A(1), "olive-owner");
   await S.flushVisitors();
   await mine("m_own");
-  await mine("m_own", { op: "wrong", website: "fernhill.example" });
+  const ownTap = (await mine("m_own", { op: "wrong", website: "fernhill.example" })).j;
+  check("one member's tap alone hides a company from nobody else, the owner's tap on their own page included", !by(ownTap, "Fernhill Data") && !!by((await mine("m_cat")).j, "Fernhill Data") && names((await mine("m_gus")).j.others).includes("Fernhill") && (await rows("SELECT owner FROM visitor_named WHERE company = 'fernhill.example'"))[0].owner === null);
+  await again("m_own", "fernhill.example");
+  await S.markCompany("fernhill.example", "wrong", NOW);
   const alone = by((await mine("m_cat")).j, "Fernhill Data");
-  await mine("m_own", { op: "right", website: "fernhill.example" });
-  check("the owner alone settles it too, and Undo takes that back", !alone && !!by((await mine("m_cat")).j, "Fernhill Data"));
+  await S.markCompany("fernhill.example", null, NOW);
+  check("the owner's word on the admin page settles it for everyone, and can be taken back", !alone && !!by((await mine("m_cat")).j, "Fernhill Data"));
   for (const id of ["m_ana", "m_ben"]) await mine(id, { op: "wrong", website: "fernhill.example" });
   await S.markCompany("fernhill.example", "right", NOW);
   check("the owner's Right stands over two votes", !!by((await mine("m_cat")).j, "Fernhill Data") && !by((await mine("m_ana")).j, "Fernhill Data"));
   await S.markCompany("fernhill.example", null, NOW);
-  await mine("m_ben", { op: "right", website: "fernhill.example" });
+  await again("m_ben", "fernhill.example");
 
   /* the scorecard */
   await S.flushVisitors();

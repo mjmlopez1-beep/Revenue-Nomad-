@@ -9,8 +9,8 @@
  * starts and replaced after 30 days. Neither is written anywhere: IPv4 has so few addresses that a stored hash beside its key would be the
  * address again. A restart forgets both and may ask again, inside the same daily and monthly limits.
  * WHO. A visit counts only for a place that is on, asked again in the very statement that writes it: Off stops at once.
- * WRONG. "Wrong company?" hides a company from that member and is a vote. Two votes, or the owner, hide it from everyone, and
- * Undo brings it back: what was found is kept, never changed.
+ * WRONG. "Wrong company?" hides a company from that member and is a vote, the owner's tap too. Two votes, or the owner's word on the
+ * admin page, hide it from everyone. Undo and "Show again" bring it back at any time: what was found is kept, never changed.
  * GONE. Days go after VISITORS_KEEP_DAYS. A closed account takes its places and their days with it at once, and the sweep does it
  * again by the state, with RN_VISITORS off too once anything was ever stored (the mark file).
  */
@@ -18,7 +18,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Pool } from "pg";
-import { DATA_DIR, isAdmin, isOwner, loadSeed, loadState, tableInternals, testAccountIds, type Member, type Seed, type State } from "../table";
+import { DATA_DIR, isAdmin, loadSeed, loadState, tableInternals, testAccountIds, type Seed, type State } from "../table";
 import { FUNCTIONS, functionOf, isSharedHost } from "../tableFields";
 import { ownDomains } from "../paths/place";
 import { inWorker } from "../worker/role";
@@ -228,25 +228,25 @@ export async function settledWrong(): Promise<Set<string>> {
   );
   return new Set(r.rows.map((x) => x.company));
 }
-/** "Wrong company?": this member never sees it here again, and it is a vote. Only for one that was shown to them. */
-export async function wrongCompany(me: Member, website: string, nowMs = Date.now()): Promise<boolean> {
+/** "Wrong company?": this member doesn't see it here until they show it again, and it is one vote, whoever they are. Only for one that was shown to them. */
+export async function wrongCompany(member: string, website: string, nowMs = Date.now()): Promise<boolean> {
   const company = hostOf(website);
   if (!visitorsOn() || !company) return false;
   const r = await (await visitorsPool()).query(
     `INSERT INTO visitor_wrong (member, company, day) SELECT member, company, $3::date FROM visitor_shown WHERE member = $1 AND company = $2
      ON CONFLICT (member, company) DO UPDATE SET day = visitor_wrong.day`,
-    [me.id, company, dayOf(nowMs)],
+    [member, company, dayOf(nowMs)],
   );
-  if (r.rowCount && isOwner(me)) await markCompany(company, "wrong", nowMs);
   return !!r.rowCount;
 }
-/** Undo of the above: the vote is gone, and what was found shows again. */
-export async function rightCompany(me: Member, website: string, nowMs = Date.now()): Promise<boolean> {
-  const company = hostOf(website) ?? "";
+/** What stands for a company this member hid, theirs alone. It says nothing of its name, which they may no longer see. */
+export const hiddenRef = (member: string, company: string): string => tableInternals.pubId(`hidden ${member} ${company}`);
+/** Undo, and "Show again": the vote is gone, and what was found shows again. */
+export async function rightCompany(member: string, ref: string): Promise<boolean> {
   if (!visitorsOn()) return false;
-  const r = await (await visitorsPool()).query("DELETE FROM visitor_wrong WHERE member = $1 AND company = $2", [me.id, company]);
-  if (isOwner(me)) await markCompany(company, null, nowMs);
-  return !!r.rowCount;
+  const p = await visitorsPool();
+  const had = (await p.query<{ company: string }>("SELECT company FROM visitor_wrong WHERE member = $1", [member])).rows.find((r) => hiddenRef(member, r.company) === ref);
+  return !!had && !!(await p.query("DELETE FROM visitor_wrong WHERE member = $1 AND company = $2", [member, had.company])).rowCount;
 }
 /** The owner's word on a name, or null to take it back. It settles it for everyone, and the first test counts it. */
 export async function markCompany(company: string, mark: "right" | "wrong" | null, nowMs = Date.now()): Promise<boolean> {
