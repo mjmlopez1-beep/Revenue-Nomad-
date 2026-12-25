@@ -56,10 +56,12 @@ const oldNameIn = (line: string, names: ClientNames): boolean => [...names.compa
 
 /** What stands for the member's own address and phone in a request. */
 export const MINE = "[my contact]";
-const EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
+const EMAIL = /[\w.+-]+(?:@|\s?[[(]\s?at\s?[\])]\s?)[\w-]+(?:\.[\w-]+)+/gi;
 const PHONE = /(?<![\d$€£.,-])\+?(?:\d{1,3}[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?![\d,%])/g;
+/** Written as other countries do: "+44 20 7946 0958", "020 7946 0958", "030/901820". A date is no phone. */
+const PHONE_ABROAD = /(?<![\p{L}\d$€£.,/-])(?!\d{1,2}[./]\d{1,2}[./]\d{2,4}(?!\d))(?:\+\s?\d|\(?0)(?:[ ()./-]{0,3}\d){7,14}(?![\d,%])/gu;
 const sendable = (text: string, names: ClientNames): string =>
-  [...names.ownContacts].sort((a, b) => b.length - a.length).reduce((x, c) => (c ? x.split(c).join(MINE) : x), text).replace(EMAIL, MINE).replace(PHONE, MINE).replace(/[\s\u0000-\u001f\u007f-\u009f]/g, " ").trim();
+  [...names.ownContacts].sort((a, b) => b.length - a.length).reduce((x, c) => (c ? x.split(c).join(MINE) : x), text).replace(EMAIL, MINE).replace(PHONE, MINE).replace(PHONE_ABROAD, MINE).replace(/[\s\u0000-\u001f\u007f-\u009f]/g, " ").trim();
 
 const CONTRACT: ReadonlySet<string> = new Set(["agreement", "terms", "price"]);
 const KIND = { title: "title", head: "heading", row: "row", line: "line" } as const;

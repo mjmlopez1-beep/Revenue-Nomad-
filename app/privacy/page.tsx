@@ -4,6 +4,7 @@ import { PRIVACY_BEFORE, supportAddress } from "../legal/LegalShell";
 import { PrivacyView } from "./Privacy";
 import { sendOn } from "@/lib/send";
 import { rnLinkOn } from "@/lib/rnlink/client";
+import { secondOn } from "@/lib/proposals/p3/secondReads";
 
 /** Read per request, so the support address set at run time (RN_SUPPORT_EMAIL) is on the page. */
 export const dynamic = "force-dynamic";
@@ -20,5 +21,5 @@ export const metadata: Metadata = {
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string | string[] }> }) {
   const { v } = await searchParams;
-  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} />;
+  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} won={secondOn()} next={v !== PRIVACY_BEFORE} />;
 }

@@ -12,9 +12,7 @@ import { budgetOf, chargeIn, monthOf, recToChange, type ReadRun } from "../aiUsa
 import { applySecond, linesFor, type FileRead } from "../reader/second";
 import type { TemplateRead } from "../reader/template";
 import { readSecond } from "./secondRead";
-import { AGREE_READ, agreedToRead, readLeft, readsOf } from "./secondReads";
-
-export const secondOn = (): boolean => /^(1|on|true|yes)$/i.test((process.env.RN_P3_SECOND ?? "").trim());
+import { AGREE_READ, agreedToRead, readLeft, readsOf, secondOn } from "./secondReads";
 
 /** One more may be read for them now: of this month's readings, and of what Merlin spends on one member. */
 const open = (s: State, memberId: string, nowMs: number): boolean => readLeft(s, memberId, nowMs) && budgetOf(s, memberId, nowMs).open;

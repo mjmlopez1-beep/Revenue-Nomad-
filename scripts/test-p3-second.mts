@@ -16,6 +16,7 @@
  *  8. An answer that is cut short, refused, slow, down or half there.
  *  9. None left: one member's month, everyone's, and the hidden cost cap.
  * 10. What is kept, and what the owner sees.
+ * 11. What the public pages say, with the switch off and on.
  */
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -248,6 +249,11 @@ async function main() {
     const mine = await fileOf(["# How we work", "Write to vera@tranadvisory.example or call (303) 555-0142 any time.", "", "We meet every week and I send a short note after each call.", "", "# Terms", "- Either side can stop with 30 days of notice", "", "Prepared for Larkfield Energy"]);
     const own1 = S.linesFor(mine).map((l) => l.text).join("\n");
     check("the member's own address and phone never go either", !/@|555/.test(own1) && own1.includes("We meet every week"), own1);
+    // Made-up numbers from the ranges kept free for that.
+    const ways = ["+44 20 7946 0958", "020 7946 0958", "+33 1 99 00 12 34", "030/901820", "07700 900123", "+1 (303) 555 0142", "303.555.0142", "vera [at] tranadvisory.example"];
+    const abroad = S.linesFor(await fileOf(["# How we work", "We meet every week and I send a short note after each call.", "", ...ways.map((x) => `- Reach me on ${x} any time you like`), "- The plan runs 12 weeks in 3 steps of 4 weeks", "", "Prepared for Larkfield Energy"]));
+    check("however a phone or an address is written", abroad.filter((l) => /^Reach me on \[(?:my )?contact\] any time/.test(l.text)).length === ways.length, abroad.map((l) => l.text));
+    check("  and a line of figures is no phone", abroad.some((l) => l.text === "The plan runs 12 weeks in 3 steps of 4 weeks"), abroad.map((l) => l.text));
   }
 
   console.log("2. A good answer");
@@ -488,6 +494,29 @@ async function main() {
     for (const r of Object.values(bare.aiUsage ?? {})) for (const l of r.log) delete l.read;
     check("  and the page as it was when none was read", drawn(bare).includes("Drafting calls") && !drawn(bare).includes("Proposal reading") && !drawn(bare).includes("One proposal, on average"));
     check("  nothing at all when none was read", Object.keys(C.readSpent({ aiUsage: {} }, NOW)).length === 0 && Object.keys(C.readSpent({ aiUsage: { x: { month: "2026-01", usedMicros: 0, packMicros: 0, log: [{ at: iso(NOW), inTok: 1, outTok: 1, micros: 1 }] } } }, NOW)).length === 0);
+  }
+
+  console.log("11. The public pages");
+  {
+    const { default: Privacy } = await import("../app/privacy/page");
+    const { default: Data } = await import("../app/data/page");
+    const textOf = (h: string) => h.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ").replace(/ ([.,:;])/g, "$1");
+    const pages = async () => {
+      const [now, before] = await Promise.all([Privacy({ searchParams: Promise.resolve({}) }), Privacy({ searchParams: Promise.resolve({ v: "1.7" }) })]);
+      return [now, before, Data()].map((x) => textOf(renderToStaticMarkup(x)));
+    };
+    secondIs(false);
+    const off = await pages();
+    secondIs(true);
+    const on = await pages();
+    const about = /proposals? (?:you|they|the member) won|won proposal/i;
+    check("the switch off: none of the pages says a word of it", off.every((x) => x.length > 5_000 && !about.test(x)), off.map((x) => x.match(about)?.[0]));
+    check("on: who gets it, what goes, what never does, and what is kept", ["only after you say yes to it: the lines of a proposal you won", "Merlin takes out the client's names, people, prices and dates it finds first", "sends your name, firm and role with the lines", "Never the file or its name, and never your email or phone.", "Merlin keeps your template, not the file.", "or goes over one you won after you say yes", "If you said yes to Anthropic reading it, Merlin keeps that you did", "Proposals you won. When you upload one"].every((x) => on[0].includes(x)), on[0].slice(on[0].indexOf("Anthropic ("), on[0].indexOf("Anthropic (") + 1_500));
+    const cut = (x: string) => [x.slice(0, x.indexOf("Everything below is version 1.7")), x.slice(x.indexOf("Everything below is version 1.7"))];
+    check("the version people joined with before is word for word as it was, with this above it as something to turn on", cut(on[1])[1].length > 5_000 && cut(on[1])[1] === cut(off[1])[1] && !about.test(cut(off[1])[0]) && /It is off until you say yes to it\. Version 1\.7 below says/.test(cut(on[1])[0]) && cut(on[1])[0].includes("Without your yes, Merlin makes the template on its own server and sends it to no one."), cut(on[1])[0].slice(-1_400));
+    check("the data page says the same, and what a no does", ["going over a proposal they won to make their template", "one request then holds the proposal's lines, with blanks where those stood", "A member who says no gets their template without an AI model.", "Anthropic reading won proposals: off unless turned on.", "no proposal you won goes to Anthropic's API until you say yes"].every((x) => on[2].includes(x)), on[2].slice(0, 2_500));
+    const doc = readFileSync(new URL("../docs/data-flows.md", import.meta.url), "utf8");
+    check("the doc beside it names the switch and the two monthly limits as they are", doc.includes("`RN_P3_SECOND=1`") && doc.includes(`(${C.PROPOSAL_READS_MAX} for a member, ${C.PROPOSAL_SITE_READS_MAX.toLocaleString("en-US")} for everyone)`) && doc.includes(`longer than ${R.SECOND_WAIT_MS / 1000} seconds`));
   }
 }
 

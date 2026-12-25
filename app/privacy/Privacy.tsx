@@ -65,6 +65,12 @@ const RN_LOOKUP =
 const RN_USE =
   "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it. Then your past clients, function, one line and ideal client can go on it, and other members can see your past clients and one line. Once Revenue Nomad turns on Use my profile, one tap adds them, your results become drafts in your Evidence Bank, and your badge and score show on your card until you turn that off in Settings. Your hourly rate, your drafts and your profile link show only to you.";
 
+/** Going over a proposal they won (lib/proposals/p3/secondLook.ts, RN_P3_SECOND): what Anthropic gets, added to its row while it is on. */
+const WON_GETS =
+  " And only after you say yes to it: the lines of a proposal you won and upload to make your template from, for that one reading, to mark what is true of that client alone. Merlin takes out the client's names, people, prices and dates it finds first, and sends your name, firm and role with the lines. Never the file or its name, and never your email or phone. Merlin keeps your template, not the file.";
+/** The same under "Changes to this policy". Its day and its version number come with the switch. */
+const WON_CHANGE = "Proposals you won. When you upload one to make your template from and say yes, its lines go to Anthropic's API for that one reading, after Merlin takes out the client's names it finds. Merlin keeps your template, not the file.";
+
 const STARTS = dayWords(POLICY.starts, true);
 /** When the steps part starts for someone who joined before 1.9, in every version. */
 const STEPS_WHEN = `${STEPS_NOTICE_DAYS} days after Merlin first shows you the card about it`;
@@ -83,9 +89,11 @@ const CHANGES = [
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
-export function PrivacyView({ support, send = false, next = true, rn = false, visitors = visitorsInPolicy() }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, rn = false, won = false, visitors = visitorsInPolicy() }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Anthropic goes over won proposals (RN_P3_SECOND). In 1.7 only among what a member may turn on. */ won?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean }) {
   const sendOn = send;
   send = send && next;
+  const wonOn = won;
+  won = won && next;
   const own = next ? PRIVACY_VERSION : PRIVACY_BEFORE;
   const parts: Part[] = [
     ...(next
@@ -134,6 +142,15 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                       Find my profile, in Settings. Merlin looks for your Revenue Nomad profile only when you tap it, and sends only the email you sign in with, to Revenue
                       Nomad&apos;s own service. It keeps a copy of what it uses from the answer, and shows it to you first. If you add nothing from it, or Merlin looked on an
                       earlier visit, the copy is deleted 30 days after the last lookup. <a href="/privacy#collect">What it keeps</a> is listed in version {PRIVACY_VERSION}.
+                    </li>
+                  ) : null}
+                  {wonOn ? (
+                    <li>
+                      Have Anthropic read a proposal you won, when you upload one to make your template from. It is off until you say yes to it. Version {PRIVACY_BEFORE} below says Merlin sends
+                      nothing to a model provider except when it drafts or changes a proposal for you. With your yes, that changes in one way: the lines of a proposal you upload there go to
+                      Anthropic&apos;s API, for that one reading, to mark what is true of that client alone. Merlin takes out the client&apos;s names, people, prices and dates it finds first, and
+                      sends your name, firm and role with the lines. Never the file or its name, and never your email or phone. Anthropic&apos;s API terms don&apos;t let it train its models on
+                      this. Merlin keeps your template, not the file. Without your yes, Merlin makes the template on its own server and sends it to no one.
                     </li>
                   ) : null}
                 </ul>
@@ -186,7 +203,10 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
               Earlier versions of a proposal: when you accept a change Merlin made, or bring a version back, the version before is kept with the proposal (up to 20) so
               you can compare it or restore it. Only you see them.
             </li>
-            <li>Your own templates, if you upload a past proposal: the headings and text read from it. The file itself is not kept.</li>
+            <li>
+              Your own templates, if you upload a past proposal: the headings and text read from it. The file itself is not kept.
+              {won ? " If you said yes to Anthropic reading it, Merlin keeps that you did, and how many it read for you each month, as numbers." : ""}
+            </li>
             <li>
               Your saved signature, if you set one: the words you typed, or the drawing, kept privately on Merlin&apos;s server. Only you can apply it. Each time you
               sign a proposal or a document with it, a copy goes with that signed record, with the time and how it was applied. You can replace or delete it at any time.
@@ -371,7 +391,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
           <li>We never use Google data for advertising, and we show no ads.</li>
           <li>
             We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
-            a proposal for you: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript is not kept.
+            a proposal for you{won ? ", or goes over one you won after you say yes" : ""}: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript{won ? " or the file" : ""} is not kept.
           </li>
           {next ? (
             <li>
@@ -533,7 +553,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
             {next ? " That includes whether you added your Revenue Nomad profile, and your badge level if you did." : ""}
           </p>
           <p className="cl-p">
-            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting you can turn on. You can see and
+            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting{won ? " and the reading of a proposal you won, both of which" : ""} you can turn on. You can see and
             disconnect every assistant you added in Your credits, under Connected apps.
           </p>
           <p className="cl-p">
@@ -553,7 +573,10 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
             {[...PROCESSORS, ...(visitors ? VISITORS_SERVICES.map(({ who, gets }) => ({ who, gets, next: undefined })) : [])].map((p) => (
               <li key={p.who}>
                 <h3 className="df-h3">{p.who}</h3>
-                <p>{next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}</p>
+                <p>
+                  {next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}
+                  {won && p.who.startsWith("Anthropic") ? WON_GETS : ""}
+                </p>
               </li>
             ))}
           </ul>
@@ -676,7 +699,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                 {own} says that {PRIVACY_BEFORE} didn&apos;t:
               </p>
               <ul className="df-bullets">
-                {[...CHANGES, ...(visitors ? [VISITORS_CHANGE] : [])].map((x) => (
+                {[...CHANGES, ...(won ? [WON_CHANGE] : []), ...(visitors ? [VISITORS_CHANGE] : [])].map((x) => (
                   <li key={x}>{x}</li>
                 ))}
                 <li>The steps you take in Merlin, and who sees them. It is the one part that is also for members who joined before.</li>

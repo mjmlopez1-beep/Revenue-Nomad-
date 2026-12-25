@@ -10,6 +10,9 @@ import { monthOf, type AiUsageLog, type AiUsageRec } from "../aiUsage";
 export const PROPOSAL_READS_MAX = 30;
 export const PROPOSAL_SITE_READS_MAX = 1_000;
 
+/** RN_P3_SECOND=1. Unset: nothing is asked, sent, counted or said about it anywhere. */
+export const secondOn = (): boolean => /^(1|on|true|yes)$/i.test((process.env.RN_P3_SECOND ?? "").trim());
+
 type Used = Pick<State, "aiUsage">;
 export const readsOf = (rec: Pick<AiUsageRec, "reads"> | undefined, month: string): number => (rec?.reads?.month === month ? (rec.reads.n ?? 0) : 0);
 export const siteReads = (s: Used, nowMs: number): number => Object.values(s.aiUsage ?? {}).reduce((n, rec) => n + readsOf(rec, monthOf(nowMs)), 0);
