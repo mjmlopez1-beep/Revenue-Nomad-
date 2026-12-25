@@ -6,6 +6,7 @@
  * Wrap every route handler under app/api/table in guarded().
  */
 import { NextResponse } from "next/server";
+import { looking } from "./look";
 import { slowRequest } from "./slow";
 
 export const DOWN_MESSAGE = "Merlin is paused while a problem is fixed. Try again in a few minutes.";
@@ -85,6 +86,16 @@ async function otherMembersPage(req: unknown): Promise<Response | null> {
   return NextResponse.json({ error: "Someone else is signed in to Merlin here now." }, { status: 409, headers: { "x-rn-switched": "1", "cache-control": "no-store" } });
 }
 
+/** The admin who sees Merlin as a member in this browser, or null (nobody else's cookie counts). */
+async function lookingAdmin(req: unknown): Promise<string | null> {
+  const h = (req as { headers?: { get?: (k: string) => string | null } } | null)?.headers;
+  const cookie = typeof h?.get === "function" ? h.get("cookie") : null;
+  if (!cookie || !/(?:^|;\s*)rn_as_member=1(?:;|$)/.test(cookie)) return null;
+  const { isAdmin, memberForToken } = await import("./table");
+  const m = await memberForToken(cookieToken(cookie));
+  return m && isAdmin(m) ? m.id : null;
+}
+
 /**
  * A route handler that answers 503 instead of throwing when Merlin cannot serve. A request that may change something
  * forgets what was kept for its member, before it runs (a read joining a stale answer meanwhile) and after.
@@ -101,7 +112,8 @@ export function guarded<A extends unknown[]>(handler: (...args: A) => Promise<Re
         status = other.status;
         return other;
       }
-      const r = await handler(...args);
+      const admin = await lookingAdmin(args[0]);
+      const r = await (admin ? looking(admin, () => handler(...args)) : handler(...args));
       status = r.status;
       return r;
     } catch (e) {

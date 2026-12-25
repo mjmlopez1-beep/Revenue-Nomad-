@@ -62,7 +62,7 @@ export function Loading({
     return () => clearTimeout(t);
   }, [asks]);
   const again = useContext(CodeMissed);
-  if (again) return <Failed what={what ?? (typeof head === "string" ? head : "This page")} retry={again} />;
+  if (again) return <Failed what={what ?? (typeof head === "string" ? head : "This page")} line={UNREACHED_WORDS} retry={again} />;
   return (
     <div className={`st-loading u3-wait bn${slow ? " st-state" : ""}${big ? " big" : ""}`} role="status" aria-busy data-state="loading" data-shape={shape} data-loading={mark} data-slow={slow || undefined}>
       <span className="sr-only">{line}</span>

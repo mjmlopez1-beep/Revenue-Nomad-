@@ -628,6 +628,40 @@ console.log("\nOne company, one key");
 
 }
 
+/* ---------- the rate limiter (lib/rateLimit.ts) ---------- */
+console.log("\nThe rate limiter");
+{
+  const { limited } = await import("../lib/rateLimit");
+  const realNow = Date.now;
+  const walk = Map.prototype[Symbol.iterator];
+  const t0 = realNow() + DAY;
+  let now = t0;
+  let steps = 0;
+  /** A map of thousands gone through is counted by what it holds, so the check never depends on how fast the machine is. */
+  Map.prototype[Symbol.iterator] = function (this: Map<unknown, unknown>) {
+    if (this.size > 5000) steps += this.size;
+    return walk.call(this);
+  };
+  Date.now = () => now;
+  try {
+    for (let i = 0; i < 20_000; i++) limited(`robust-a:${i}`, 1, 60_000);
+    check("20,000 new addresses at once do not go through the whole list for each one", steps < 60_000, steps);
+    check("and each is still held to its own limit", limited("robust-a:7", 1, 60_000) && limited("robust-a:19999", 1, 60_000) && !limited("robust-b:1", 1, 60_000));
+    now = t0 + 61_000;
+    steps = 0;
+    limited("robust-c:1", 1, 60_000);
+    const first = steps;
+    now += 10_000;
+    steps = 0;
+    limited("robust-c:2", 1, 60_000);
+    check("windows that are over are let go of", first > 20_000 && steps === 0, [first, steps]);
+    check("and an address whose window is over starts again", !limited("robust-a:7", 1, 60_000));
+  } finally {
+    Date.now = realNow;
+    Map.prototype[Symbol.iterator] = walk;
+  }
+}
+
 /* ---------- the view queue (lib/viewQueue.ts) ---------- */
 console.log("\nThe cap on table views");
 {

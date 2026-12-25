@@ -199,7 +199,8 @@ export function Dollars({ q, value, onChange, placeholder = "$8,500", big, autoF
         maxLength={40}
         onChange={(e) => {
           const raw = e.target.value;
-          const typed = typedDollars(raw);
+          // What it said before goes with it: its own commas move with the digits, so one more 0 after "$9,000" is "$90,000".
+          const typed = typedDollars(raw, value.replace(/^\$/, ""));
           const next = typed ? `$${typed}` : "";
           caret.current = typedCaret(next, raw, e.target.selectionStart ?? raw.length);
           // Only a comma or the sign was typed or taken: nothing is drawn again, and the caret still has its place.

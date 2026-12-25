@@ -57,6 +57,7 @@
  */
 import { localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
+import { dollarsFor } from "./priceTyped";
 import { isDay as realDay, isMonth, monthOf, monthsApart, sameDay } from "./money";
 
 /* ---------- stages and channels ---------- */
@@ -1060,6 +1061,7 @@ export function setWonTerms(e: PipelineEntry, terms: Omit<WonTerms, "at">, nowMs
 }
 
 /**
+ * With RN_PIPE2 off. With it on, a typed price is read as Money reads it (lib/priceTyped.ts dollarsFor).
  * Dollars as a member types them: "9000", "$9,000", "9 000", "9k", "9.5k" ($9,500). One whole number and nothing else: "9,5k",
  * "9.000" or "9000, 6" can be read two ways, so each is not a number, and is asked about. 0 for nothing.
  */
@@ -1078,7 +1080,7 @@ export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, 
   const project = x.pricing === "once";
   const pricing = x.pricing === "hourly" ? "hourly" : x.pricing === "monthly" || project ? "monthly" : null;
   if (!pricing) return { error: "Pick hourly or monthly." };
-  const rate = dollarsIn(x.rate);
+  const rate = pipe2On() && typeof x.rate === "string" ? dollarsFor(x.rate, project ? "once" : pricing === "hourly" ? "hour" : "month") : dollarsIn(x.rate);
   if (!Number.isFinite(rate) || Math.round(rate) <= 0) return { error: project ? "Type what the project pays in dollars, like 15000." : pricing === "hourly" ? "Add the rate an hour, like 175." : "Add the rate a month, like 9000." };
   if (pricing === "hourly" ? rate > 5000 : rate > 500_000) return { error: "That rate looks too high. Check it and try again." };
   const hoursRaw = x.hours === undefined || x.hours === null || x.hours === "" ? null : Number(x.hours);
@@ -1157,7 +1159,7 @@ export function cleanValue(raw: unknown, once = false): { value?: DealValue | nu
   if (raw === null || raw === undefined || (typeof raw === "string" && !raw.trim())) return { value: null };
   const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>).amount : raw;
   // "a month" behind a month's price says nothing new. Behind a price paid once it does, so that one is asked about.
-  const n = dollarsIn(typeof x === "string" && !once ? x.trim().replace(/\s*(?:(?:an?|per)\s*month|\/\s*mo(?:nth)?)\.?$/i, "") : x);
+  const n = pipe2On() && typeof x === "string" ? dollarsFor(x, once ? "once" : "month") : dollarsIn(typeof x === "string" && !once ? x.trim().replace(/\s*(?:(?:an?|per)\s*month|\/\s*mo(?:nth)?)\.?$/i, "") : x);
   if (!Number.isFinite(n) || Math.round(n) <= 0) return { error: "Type what it is worth a month in dollars, like 9000." };
   if (n > DEAL_VALUE_MAX) return { error: "That looks too high for a month. Check it and try again." };
   return { value: { amount: Math.round(n), per: "month" } };
@@ -1296,33 +1298,11 @@ export interface DealTerms {
   /** null: ongoing. */
   months?: number | null;
 }
-/** Pay by another period, as the words behind a number say it, and how many of those payments make a month. */
-const each = (unit: string, word: string) => new RegExp(`(?:(?:\\ban?\\s+|\\b(?:per|each|every)\\s+|/\\s*)(?:${unit})|\\b(?:${word}))\\.?$`, "i");
-const PERIODS: readonly (readonly [RegExp, number])[] = [
-  [each("(?:2|two|other) (?:weeks?|wks?)", "bi-?weekly|fortnightly"), 26 / 12],
-  [/(?:\btwice (?:a|per) month|\bsemi-?monthly)\.?$/i, 2],
-  [each("year|yr|annum", "yearly|annually|annual|p\\.?\\s?a"), 1 / 12],
-  [each("quarter|qtr", "quarterly"), 1 / 3],
-  [each("week|wk", "weekly"), 52 / 12],
-  [each("month|mo|mth", "monthly|mo|pm"), 1],
-];
 /**
- * A price in the words people type, as the number cleanValue reads: "about 9k", "9,000 USD", and "108k a year" as 9000 a month.
- * What it can't read stays as it was typed, so it is asked about and never dropped.
+ * A price in the words people type, as the number cleanValue reads: "about 9k", "9.500", "9k p.m.", and "108k a year" as 9000 a
+ * month. Money reads with the same code (lib/priceTyped.ts). What it can't read is NaN, so it is asked about and never dropped.
  */
-export function typedPrice(raw: unknown, once = false): unknown {
-  if (typeof raw !== "string") return raw;
-  const t = raw
-    .trim()
-    .replace(/^(?:(?:about|around|roughly|approx(?:imately)?)\b\.?|~)\s*/i, "")
-    .replace(/\bUS(?=\$)|\bUSD\b|\bdollars?\b/gi, "")
-    .replace(once ? /\s*,?\s*\b(?:once|in total|total|one[- ]time|flat(?: fee)?)\.?$/i : /$^/, "")
-    .trim();
-  if (!t) return raw;
-  const [words, times] = (!once && PERIODS.find(([w]) => w.test(t))) || [];
-  const n = words ? dollarsIn(t.replace(words, "")) : 0;
-  return n > 0 ? n * times! : t;
-}
+export const typedPrice = (raw: unknown, once = false): unknown => (typeof raw === "string" && raw.trim() ? dollarsFor(raw, once ? "once" : "month") : raw);
 /** The three things a proposal is asked (a part left out stays as it is), or the first one that can't be read. */
 export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unknown; months?: unknown }, today: string): DealTerms | DealSay {
   const out: DealTerms = {};
@@ -1934,11 +1914,11 @@ export const hasInbound = (e: Pick<PipelineEntry, "conversationId" | "channel">,
 
 /**
  * "No reply seen. Did they reply by email?": a deal at Sent where Merlin can't see a reply, once
- * its follow-up is due or it would have gone quiet. The card offers Replied and Meeting.
+ * its follow-up is due or it would have gone quiet. The card offers Replied and Meeting. `today`: the member's own day.
  */
-export function askReply(e: Pick<PipelineEntry, "stage" | "due" | "follow" | "lastOut" | "conversationId" | "channel">, gmail: boolean, nowMs: number): boolean {
+export function askReply(e: Pick<PipelineEntry, "stage" | "due" | "follow" | "lastOut" | "conversationId" | "channel">, gmail: boolean, nowMs: number, today = dayOf(nowMs)): boolean {
   if (e.stage !== "sent" || hasInbound(e, gmail)) return false;
-  return (!!e.due && e.due <= dayOf(nowMs)) || quietBy(e, nowMs);
+  return (!!e.due && e.due <= today) || quietBy(e, nowMs, today);
 }
 /** The question, in words: by email, or on LinkedIn. */
 export const askWords = (channel: Channel) => `No reply seen. Did they reply ${channel === "linkedin" ? "on LinkedIn" : "by email"}?`;
@@ -2496,21 +2476,21 @@ export function backDue(log: Pick<PipelineLog, "entries">, e: PipelineEntry, tod
 }
 
 /**
- * The follow-ups due for a member at `nowMs`: open entries whose follow-up day is today or past,
- * the most overdue first. What Home shows above the moves and what the morning email can list.
+ * The follow-ups due for a member at `nowMs`: open entries whose follow-up day is today or past on the member's own
+ * calendar (their last known time zone), the most overdue first. What the pipeline's answer and the morning email list.
  * `see`: what Merlin sees (as for detectAll), so the list is as of now even before the stored
  * entries are moved; without it the stored stages are read as they are. Nothing is written.
  */
-export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog> }, memberId: string, nowMs: number = Date.now(), see?: Omit<DetectInput, "newAt" | "newId">, /** RN_PIPE2: the member's own day, and the days of the last and next meeting at a company, for a call or a start month that passed. `all`: reminders on a target or a client and closed deals to check back on too, which have no follow-up of their own. */ own?: { today: string; min?: number | null; days: (companyId: string) => { booked?: string; met?: string }; all?: boolean }): FollowUpItem[] {
+export function dueFollowUps(state: { pipeline?: Record<string, PipelineLog>; zones?: Record<string, string> }, memberId: string, nowMs: number = Date.now(), see?: Omit<DetectInput, "newAt" | "newId">, /** RN_PIPE2: the member's own day, and the days of the last and next meeting at a company, for a call or a start month that passed. `all`: reminders on a target or a client and closed deals to check back on too, which have no follow-up of their own. */ own?: { today: string; min?: number | null; days: (companyId: string) => { booked?: string; met?: string }; all?: boolean }): FollowUpItem[] {
   const stored = state.pipeline?.[memberId];
   if (!stored) return [];
   const log: PipelineLog = see ? (JSON.parse(JSON.stringify(stored)) as PipelineLog) : stored;
   if (see) detectAll(log, see, nowMs);
-  const today = own?.today ?? dayOf(nowMs);
+  const today = own?.today ?? localDay(nowMs, state.zones?.[memberId] ?? "UTC");
   const reminds = (e: PipelineEntry) => !!own && !!e.remind && e.remind.day <= own.today;
   const back = (e: PipelineEntry) => !!own?.all && backDue(log, e, own.today);
   return log.entries
-    .filter((e) => (isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs) && !openAsk(log, e)?.repliedAt) && !lateHidden(e)) || (own?.all && !e.due && (e.stage === "reach" || e.stage === "won") && reminds(e)) || back(e))
+    .filter((e) => (isOpen(e.stage) && !!e.due && e.due <= today && !(e.stage === "sent" && quietBy(e, nowMs, today) && !openAsk(log, e)?.repliedAt) && !lateHidden(e)) || (own?.all && !e.due && (e.stage === "reach" || e.stage === "won") && reminds(e)) || back(e))
     .map((e) => {
       const sentAt = e.lastOut ?? e.dates.sent ?? e.createdAt;
       const stageAt = e.dates[e.stage] ?? sentAt;
@@ -2528,7 +2508,7 @@ function metDays(e: PipelineEntry, today: string): number | null {
   return day && day <= today && day > (e.dates.meeting ?? "").slice(0, 10) ? daysFrom(day, today) : null;
 }
 /** An entry at Sent that would go quiet now (read without changing it). Never one with a reminder set (RN_PIPE2). */
-const quietBy = (e: Pick<PipelineEntry, "follow" | "due" | "lastOut"> & Partial<Pick<PipelineEntry, "remind">>, nowMs: number) => !(pipe2On() && e.remind) && ((e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= dayOf(nowMs)) || (nowMs - Date.parse(e.lastOut)) / DAY >= QUIET_DAYS);
+const quietBy = (e: Pick<PipelineEntry, "follow" | "due" | "lastOut"> & Partial<Pick<PipelineEntry, "remind">>, nowMs: number, today: string) => !(pipe2On() && e.remind) && ((e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= today) || (nowMs - Date.parse(e.lastOut)) / DAY >= QUIET_DAYS);
 
 const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? name;
 /** "the CEO" from "CEO". */
@@ -2593,9 +2573,8 @@ export function followUpWords(f: Pick<FollowUpItem, "stage" | "channel" | "to" |
  * The next step on an entry, in a few words ("Follow up Nov 24", "Book a meeting", "Add it as your seat"), or null when there
  * is none: the one step every page says (lib/dealNext.ts), with its day and nobody named (the connector reads it too).
  */
-export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number, ask?: (Pick<IntroRecord, "repliedAt"> & { back?: boolean }) | null, paper: NextFacts["paper"] = null, /** RN_PIPE2 (lib/dealNext.ts moreFacts). */ more: Partial<NextFacts> = {}): string | null {
+export function nextStep(e: Pick<PipelineEntry, "stage" | "due" | "seatId"> & Partial<Pick<PipelineEntry, "route">>, nowMs: number, ask?: (Pick<IntroRecord, "repliedAt"> & { back?: boolean }) | null, paper: NextFacts["paper"] = null, /** RN_PIPE2 (lib/dealNext.ts moreFacts). */ more: Partial<NextFacts> = {}, /** The member's own day. */ today = dayOf(nowMs)): string | null {
   const n = dealNext({ ...more, stage: e.stage, route: !!e.route, seat: !!e.seatId, waits: true, paper, sends: sendsNow(), intro: ask ? { by: "them", state: !ask.repliedAt ? "asked" : ask.back ? "back" : "answered" } : null });
-  const today = dayOf(nowMs);
   const when = !e.due ? "" : e.due < today ? ", overdue" : e.due === today ? " today" : ` ${shortDay(e.due)}`;
   if (n.key === "nudge") return e.due && e.due > today ? `${n.plain}${when}` : n.plain;
   if (n.key === "follow") return when ? `${n.plain}${when}` : e.stage === "sent" ? "Wait to hear back" : n.plain;
@@ -2930,7 +2909,7 @@ export interface PipelineView {
    * `gmailPro`: Free with Gmail connected or offered: Gmail moves deals on Pro and the trial only (GMAIL_PRO_LINE).
    */
   sees: { calendar: boolean; gmail: boolean; gmailOffered: boolean; google: boolean; gmailPro?: true };
-  /** The server's UTC day, for "overdue" and "today". */
+  /** The member's own day, for "overdue" and "today". */
   today: string;
   /** The new Pipeline is on (RN_PIPE2): the page draws its Today, Board and deal pages. */
   pipe2?: true;

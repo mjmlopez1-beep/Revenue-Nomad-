@@ -621,6 +621,16 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.open();
         await t.tap("Set a goal");
         await t.title("What do you want to earn each month?");
+        // Letter by letter, as a thumb types it: one more 0 after "$9,000" is "$90,000", and a digit taken off leaves a whole price.
+        const goal = t.p.getByLabel("What do you want to earn each month?", { exact: true }).first();
+        await goal.pressSequentially("90000");
+        t.check("90000 typed letter by letter reads $90,000", (await goal.inputValue()) === "$90,000", await goal.inputValue());
+        await goal.press("Backspace");
+        t.check("...and with a digit taken off, $9,000", (await goal.inputValue()) === "$9,000", await goal.inputValue());
+        await goal.fill("9,5");
+        await goal.blur();
+        await t.tap("Set my goal");
+        t.check("9,5 can be read two ways: the box asks, and nothing is saved", (await t.has(".mo-err", "Type the amount in full, like $9,500.")) && (await goal.inputValue()) === "$9,5", [await t.words(".mo-err"), await goal.inputValue()]);
         await t.type("What do you want to earn each month?", "20k");
         t.check("what is committed today, and what is to go", same((await t.words(".mo-narrow .mo-pair")).slice(0, 2), ["Committed today $12,500", "To go $7,500"]), await t.words(".mo-narrow .mo-pair"));
         await t.tidy("the goal");

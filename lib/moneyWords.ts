@@ -15,10 +15,11 @@
  * Pure: no I/O and relative imports only, so the browser and the server say the same.
  */
 import { monthOf, monthsApart, plusDays, sameDay, type AfterTerm, type MoneyHead, type PayKind } from "./money";
+import { TOO_MUCH } from "./priceTyped";
 import type { BookTerm, PlanChoice, TermField, WantNext } from "./moneyTypes";
 
 /** What Money keeps at most. Each is said in words the moment it is met (NO, at the end). */
-export const MONEY_LIMITS = { clients: 500, terms: 40, steps: 24, pauses: 24, name: 120, share: 120, cents: 10_000_000_000, hours: 744, notice: 365, months: 120, agreements: 1000 };
+export const MONEY_LIMITS = { clients: 500, terms: 40, steps: 24, pauses: 24, name: 120, share: 120, cents: TOO_MUCH, hours: 744, notice: 365, months: 120, agreements: 1000 };
 
 /* ---------- numbers ---------- */
 
@@ -786,6 +787,8 @@ export const NO = {
   project: "Type what the whole project pays, like $15,000.",
   hour: "Type what an hour costs, like $250.",
   oneAmount: "Type one amount, like $8,500.",
+  /** "9,5": $9.50 or $9,500. */
+  comma: "Type the amount in full, like $9,500.",
   dollars: "Merlin counts in US dollars. Type the amount in dollars.",
   tooMuch: "Type an amount under $100,000,000.",
   hours: "Type the hours in a usual month, like 25.",

@@ -318,6 +318,25 @@ const sentNames = () => sent.map((s) => s.body.alexandria.options.name ?? nameOf
 
 const types = await import("../lib/starter/types");
 const provider = await import("../lib/starter/provider");
+console.log("\nAn answer that never ends");
+{
+  // A source that keeps sending: 64 KB at a time, up to 40 MB, and how much of it was taken.
+  const piece = new Uint8Array(65_536).fill(32);
+  const endless = (status = 200) => {
+    const at = { sent: 0, stopped: false };
+    const f = (async () => new Response(new ReadableStream({ pull: (c) => void ((at.sent += piece.length) > 40_000_000 ? c.close() : c.enqueue(piece)), cancel: () => void (at.stopped = true) }), { status })) as unknown as typeof fetch;
+    return { at, f };
+  };
+  const o = { apiKey: "made-up", requestId: "r" };
+  const [one, two, three] = [endless(), endless(), endless(402)];
+  eq("a lookup's is an error that costs nothing", await provider.findWorkEmail("Riley Stone", "alderrobotics.test", { ...o, fetch: one.f }), { s: "error", code: "provider", credits: 0 });
+  eq("  a web search's too", await provider.webSearch("made up", { ...o, fetch: two.f }), { s: "error", code: "provider", credits: 0 });
+  eq("  and a refusal is still read by its status", await provider.findWorkEmail("Riley Stone", "alderrobotics.test", { ...o, fetch: three.f }), { s: "error", code: "key", credits: 0, spent: true });
+  check("  each is let go of after about 1 MB, not read to its end", [one, two, three].every((x) => x.at.stopped && x.at.sent < 1_500_000), [one.at, two.at, three.at]);
+  const big = JSON.stringify({ data: { alexandria: [{ data: { contact: { email: "riley@alderrobotics.test", note: "é".repeat(400_000) } } }] } });
+  eq("  a long one under the limit is read whole", (await provider.findWorkEmail("Riley Stone", "alderrobotics.test", { ...o, fetch: (async () => new Response(big)) as unknown as typeof fetch })).s, "hit");
+}
+
 console.log("\nWhich address is kept");
 eq("verified, on the company's own domain: kept", types.acceptEmail("Riley@AlderRobotics.test", "alderrobotics.test", true), { ok: true, email: "riley@alderrobotics.test" });
 eq("  a subdomain of it: kept", types.acceptEmail("t@mail.alderrobotics.test", "alderrobotics.test", true).ok, true);

@@ -12,6 +12,7 @@
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
+import onDemand from "../../onDemand";
 import {
   REL_WORDS, W2_PAGE, companyHead, coSay, factOf, homeHead, knownLine, knowsThere, meetLine, nobodyHead, personHead, personLead, plural, statusOf, stepOf, waitingLine, wayStep, waysHead, waysTitle,
   type Rel, type W2Card, type W2Co, type W2Company, type W2Help, type W2Home, type W2List, type W2Meet, type W2Person, type W2Row, type W2Way, type W2Who,
@@ -43,9 +44,9 @@ import { NoteSheet, useSame, type Job } from "./Notes";
 import "../auditPages.css";
 import "./warm2.css";
 
-const ImportPicker = dynamic(() => import("../ImportPicker").then((m) => m.ImportPicker), { ssr: false });
-const LegacyWay = dynamic(() => import("../../network/Ways").then((m) => m.WayInPage), { ssr: false, loading: () => <Wait line="Loading your way in" shape="list" /> });
-const LegacyAll = dynamic(() => import("../../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading: () => <Wait line="Loading every company" shape="table" /> });
+const ImportPicker = onDemand((loading) => dynamic(() => import("../ImportPicker").then((m) => m.ImportPicker), { ssr: false, loading }));
+const LegacyWay = onDemand((loading) => dynamic(() => import("../../network/Ways").then((m) => m.WayInPage), { ssr: false, loading }), { wait: () => <Wait line="Loading your way in" shape="list" /> });
+const LegacyAll = onDemand((loading) => dynamic(() => import("../../network/WarmPaths").then((m) => m.WarmPaths), { ssr: false, loading }), { wait: () => <Wait line="Loading every company" shape="table" /> });
 
 type ListK = W2Row["k"] | "now";
 type View = { v: "home" } | { v: "person"; id: string } | { v: "co"; id: string } | { v: "nobody"; name: string } | { v: "list"; k: ListK } | { v: "plan"; id: string } | { v: "all" };
