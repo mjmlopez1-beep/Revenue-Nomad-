@@ -206,6 +206,11 @@ function untitled(words: string[], loose: boolean): string[] {
   const from = words.findIndex((w) => !isTitle(w));
   return from < 0 ? [] : words.slice(from);
 }
+/** One word, or one with small words before it or "Jr." behind it: a last name and no first ("Bell", "van der Berg", "Bell Jr."). */
+const lastNameAlone = (ws: string[]) => {
+  const own = ws.filter((w) => !SUFFIXES.has(key(w)));
+  return own.length > 0 && own.slice(0, -1).every((w) => PARTICLES.has(w));
+};
 const plainWords = (x: string) =>
   x
     .split(/[\s,]+/)
@@ -247,9 +252,11 @@ function plainNameWords(n: string, loose: boolean): string[] {
     .replace(/((?!\p{Script=Latin})\p{L}\p{M}*)[·・‧](?=\p{L})/gu, "$1 ")
     // "Dr.Marcus Bell": the space is missing.
     .replace(/^\s*((?:dr|mr|mrs|ms|mx|prof|rev)\.)(?=\p{L}\p{L})/iu, "$1 ");
-  // A whole name before the first comma or separator: what follows is about them. One word there is a last name first ("Bell, Marcus").
-  const head = untitled(plainWords(s.split(/,|\s[-–—|/·•:]\s|[|•·]/)[0]), loose);
-  const ws = keyOfWords(head) ? head : untitled(plainWords(s), loose);
+  // A whole name before the first comma or separator: what follows is about them. A last name alone there comes first ("Bell, Marcus, MBA").
+  const parts = s.split(/,|\s[-–—|/·•:]\s|[|•·]/).map((x) => untitled(plainWords(x), loose));
+  const head = parts[0];
+  const lastFirst = s.includes(",") && lastNameAlone(head) && parts[1]?.length && parts[1].some((w) => letters(w) >= 2 && !lettersAfter(w, true, true) && !SUFFIXES.has(key(w)));
+  const ws = lastFirst ? [...parts[1], ...head] : keyOfWords(head) ? head : untitled(plainWords(s), loose);
   const mixed = /\p{Ll}/u.test(ws.join("")) && /\p{Lu}/u.test(ws.join(""));
   while (ws.length > 1) {
     const w = ws[ws.length - 1];
@@ -308,6 +315,10 @@ export function ownKeys(n: string): readonly string[] {
 }
 /** Kept by spelling: a graph asks it of everyone at a company with someone in California. */
 const ownKeysOf = new Map<string, readonly string[]>();
+/** The one person a name on file is, whatever stands around it: "Marcus Bell MBA" and "MARCUS BELL" are one. */
+export const plainPerson = (n: string): string => plainNameKey(n, true) || plainNameKey(n) || nameKey(n);
+/** The name is its first and last word and no more ("Marcus Ma"): an old removal's mark for it says all of it. */
+export const isAllOfKey = (n: string): boolean => nameWords(n).length === 2;
 /** Whether a removal asked for under one name takes off another: "Marcus Bell, MBA" takes off "Dr. Marcus Bell", and never "Marcus Green, MBA". */
 export function removalCovers(asked: string, onFile: string): boolean {
   const keys = ownKeys(onFile);
