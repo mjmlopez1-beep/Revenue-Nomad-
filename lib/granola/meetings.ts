@@ -95,6 +95,8 @@ function tagEnd(t: string, from: number): number {
     // A quote opens only after "=": the apostrophe in "Dana's" is a letter.
     else if ((c === '"' || c === "'") && t[i - 1] === "=") quote = c;
     else if (c === ">") return i + 1;
+    // Another tag opens: this one never closed.
+    else if (c === "<") return -1;
   }
   return -1;
 }
@@ -190,7 +192,7 @@ function withoutWords(text: string): string {
   return out.join("");
 }
 /** The ids in a duplicate_recordings, however they are set out: only whole, well-formed ones, never the meeting's own. */
-const idsIn = (x: unknown, own: string): string[] => [...new Set((typeof x === "string" ? x : JSON.stringify(x ?? "")).slice(0, BLOCK_CAP).split(/[^A-Za-z0-9_-]+/).filter((i) => MEETING_ID.test(i) && i !== own))].slice(0, 50);
+const idsIn = (x: unknown, own: string): string[] => [...new Set((typeof x === "string" ? x : JSON.stringify(x ?? "")).slice(0, BLOCK_CAP).split(/[^A-Za-z0-9_-]+/).filter((i) => MEETING_ID.test(i) && i !== own))].slice(0, 10);
 
 /** People in a block of text: <participant name= email=/> tags, "Name <email>" pairs, then bare emails. */
 function peopleIn(body: string): { people: CallPerson[]; creator: string | null } {
