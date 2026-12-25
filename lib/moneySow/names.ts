@@ -231,6 +231,8 @@ function onLine(f: FileText, name: string, at: number): string | null {
   if (new RegExp(`^,?\\s+${LEGAL}\\b`, "i").test(f.text.slice(end, end + 16))) return name;
   const whole = (n: string) => places(f.text, n).filter((m) => m.index !== at && !f.lines.some((l) => l.at > m.index && l.at < m.index + m[0].length));
   if (whole(name).length) return name;
+  // Cut at the same place more than once, and what is left says it is a company: "Harborline Data" over "Studio", twice.
+  if (FIRM.test(rest) || (/\s/.test(rest.trim()) && places(f.text, name).length > 1)) return name;
   return whole(first).length ? first : null;
 }
 /** Nothing else on its line. */
@@ -309,6 +311,21 @@ export function clientIn(f: FileText, own: Own): Client {
     if (!pair || me(pair[1]) === me(pair[2])) continue;
     if (me(pair[2])) put(sure, pair[1], b.at);
     else put(sure, pair[2], b.at + pair[0].length - pair[2].length);
+  }
+  // "KESTREL BIO, LLC" with "By:" or "Signature:" right under it: the company that signs.
+  f.lines.forEach((l, i) => {
+    const next = f.lines[i + 1];
+    if (!next || l.at < f.text.length * 0.4 || !/^(?:by|signature|signed|name|\/s\/|its|authori[sz]ed)\b|^\/s\//i.test(f.text.slice(next.at, next.at + 24))) return;
+    const t = f.text.slice(l.at, next.at).replace(/^\s*(?:for|client|customer|company)\s*:?\s+/i, "").trim();
+    if (t.length > 70 || !FIRM.test(t) || !new RegExp(`^${NAME}(?:,?\\s+${LEGAL}\\.?)?$`, "u").test(t)) return;
+    put(sure, t, f.text.indexOf(t, l.at));
+  });
+  // "Harborline Data, a wholly owned subsidiary of Pinecrest Labs": two companies, and which of them pays is not for a rule to say.
+  for (const m of f.text.matchAll(new RegExp(`(${NAME})(?:,?\\s+${LEGAL}\\.?)?,?\\s+(?:which\\s+)?(?:is\\s+)?(?:an?\\s+|the\\s+)?(?:[a-z-]+\\s+){0,2}(?:affiliate|subsidiary|division|parent(?:\\s+company)?)\\s+of\\s+(${NAME})`, "gu"))) {
+    if (blockAt(f, m.index)?.order || mine(m[1], own) || mine(m[2], own) || nobody(m[1]) || nobody(m[2])) continue;
+    unsure = true;
+    put(maybe, m[1], m.index);
+    put(maybe, m[2], m.index + m[0].length - m[2].length);
   }
   const defined = definedIn(f);
   for (const d of defined) if (OURS.test(d.role)) for (const x of [firmOf(d.raw)?.name, ...d.raw.split(",").map((y) => saidName(y))]) if (x && x.length > 3 && x.length < 60 && /^\p{Lu}/u.test(x) && !nobody(x)) ours.add(x);
@@ -454,6 +471,22 @@ export function clientIn(f: FileText, own: Own): Client {
     }
   for (const n of seen.slice(0, 3)) n.name = written(f.text, n.name);
   return { sure: best.length === 1 && !unsure ? seen[0] : null, maybe: seen.slice(0, 3) };
+}
+
+/**
+ * Other companies of the same family, each written with its own legal ending: "Kestrel Bio Holdings, Inc." beside "Kestrel Bio, LLC".
+ * One of them signs and pays, and the name they share doesn't say which.
+ */
+export function familyOf(f: FileText, name: string): string[] {
+  const first = name.split(/\s+/)[0];
+  if (first.length < 4) return [];
+  const out = new Map<string, string>();
+  for (const m of f.text.matchAll(new RegExp(`(?<![\\p{L}\\d])(${plain(first)}(?:\\s+(?:&\\s+|of\\s+)?\\p{Lu}[\\p{L}'&-]*){0,5}?),?\\s+(?:${LEGAL})(?![\\p{L}])`, "giu"))) {
+    if (blockAt(f, m.index)?.order) continue;
+    const n = saidName(m[1]);
+    out.set(n.toLowerCase(), out.get(n.toLowerCase()) && /\p{Ll}/u.test(out.get(n.toLowerCase())!) ? out.get(n.toLowerCase())! : n);
+  }
+  return out.size > 1 ? [...out.values()].map((n) => written(f.text, n)) : [];
 }
 
 /**

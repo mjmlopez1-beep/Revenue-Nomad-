@@ -23,6 +23,8 @@ export interface DocLine {
   ink?: string;
   /** The bold words it opens with when the rest of it is not bold ("Scope." in "Scope. I will lead the team"). */
   lead?: string;
+  /** Words in it were put in or taken out as a change that nobody has accepted yet (Word's tracked changes). */
+  tracked?: true;
 }
 export interface DocLook {
   /** Fill colors by the area they cover, largest first (white and near-white left out). */
