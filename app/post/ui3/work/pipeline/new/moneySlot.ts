@@ -30,5 +30,5 @@ const MoneyWait = () => {
   const tabs = useContext(Tabs);
   return h(Fragment, null, tabs, useContext(CodeMissed) ? h(Loading, { line: "Loading Money", what: "Money" }) : h(Wait));
 };
-const Tab = onDemand<MoneyTabProps>((loading) => dynamic(() => import("../../money/MoneyTab").then((m) => m.MoneyTab), { ssr: false, loading }), { wait: MoneyWait });
+const Tab: ComponentType<MoneyTabProps> = onDemand((loading) => dynamic(() => import("../../money/MoneyTab").then((m) => m.MoneyTab), { ssr: false, loading }), { wait: MoneyWait });
 export const MoneyTab: ComponentType<MoneyTabProps> | null = (p) => h(Tabs.Provider, { value: p.tabs }, h(Tab, p));

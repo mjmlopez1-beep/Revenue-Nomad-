@@ -74,7 +74,7 @@ writeFileSync(
     myTemplates: { mem_ana: [{ id: "mt_aaaaaaaaaaaa", title: "Ana's SOW", fileName: "sow.md", kind: "md", blocks: [], createdAt: ago(DAY) }] },
     // The rebuilt Proposals' library (lib/proposals/p3): a saved block and a template each, in their own words.
     p3lib: {
-      mem_ana: { blocks: [{ id: "lb_ana", name: "How I work", kind: "how", title: "How we'll work", heading: "", body: "Ana's own saved words.", at: ago(DAY) }], templates: [{ id: "lt_ana", name: "Ana's retainer", blocks: [{ kind: "how", title: "How we'll work" }], at: ago(DAY) }] },
+      mem_ana: { blocks: [{ id: "lb_ana", name: "Ana's saved block", kind: "how", title: "How we'll work", heading: "", body: "Ana's own saved words.", at: ago(DAY) }], templates: [{ id: "lt_ana", name: "Ana's retainer", blocks: [{ kind: "how", title: "How we'll work" }], at: ago(DAY) }] },
       mem_theo: { blocks: [], templates: [{ id: "lt_theo", name: "Theo's retainer", blocks: [{ kind: "cover", title: "Cover" }], at: ago(DAY) }] },
     },
     pipeline: { mem_ana: { entries: [], intros: [] } },
@@ -93,7 +93,6 @@ writeFileSync(
     // What she left in smaller places, and Theo's own beside it: a set-up draft, saved proposal blocks, a shared company card, a lead
     // referred by email, a company page's offer she put away, and the email her sign-up replaced.
     setupDrafts: { mem_ana: { at: ago(DAY), note: "Ana's set-up draft" }, mem_theo: { at: ago(DAY), note: "Theo's set-up draft" } },
-    p3lib: { mem_ana: { blocks: [{ id: "b1", title: "Ana's saved block" }], templates: [] } },
     shares: { shareofana: { by: "mem_ana", companyId: "c_acme", at: ago(DAY) }, shareoftheo: { by: "mem_theo", companyId: "c_acme", at: ago(DAY) } },
     peers: {
       passes: [], teams: [], circles: [], mutes: {}, seen: {},

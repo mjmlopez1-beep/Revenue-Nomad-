@@ -394,17 +394,17 @@ async function rules() {
       fault(7, `every answer's Undo puts the deal, its dates, the introduction and the question back exactly${pipe2 ? ", with the new Pipeline on too" : ""}`, rows.length === 10 && rows.every((r) => r.did && r.moved && r.back), rows.filter((r) => !r.did || !r.moved || !r.back));
     }
     {
-      // The new Pipeline is switched off between a tap and its Undo: what it kept is only what the tap changed, never the whole deal, so it is too late and the deal stands as the tap left it.
+      // The new Pipeline is switched off between a tap and its Undo: both keep the same few things, so the deal goes back all the same.
       const back = P.PLAN_DOS.map((what) => {
         const w = walk();
         const key = setup[what](w);
-        const [was, seen] = [flat(w, true), w.seen("a")];
+        const [was, seen] = [flat(w), w.seen("a")];
         P.planTap(w.log, w.by("a"), { do: what, seen, key, sig: { inAt: iso(at(3)) } }, at(4), localDay(at(4)));
-        const left = flat(w, true);
+        const left = flat(w);
         const e = P.undoMark(w.log, w.by("a"), at(4) + 5 * 60_000);
-        return { what, ok: e === null && left !== was && flat(w, true) === left, now: flat(w, true) };
+        return { what, ok: !!e && typeof e === "object" && left !== was && flat(w) === was, now: flat(w) };
       });
-      fault(7, "the new Pipeline switched off before the Undo: too late is the answer, and the deal is never half taken back", back.every((x) => x.ok), back.filter((x) => !x.ok));
+      fault(7, "the new Pipeline switched off before the Undo: every answer still goes back whole", back.every((x) => x.ok), back.filter((x) => !x.ok));
     }
     {
       // With the new Pipeline on, what came in between the tap and its Undo stays: a note they typed, an answer the introducer gave.

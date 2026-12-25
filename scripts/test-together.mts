@@ -238,9 +238,8 @@ process.env.RN_PIPE2 = "1";
   // The switch turned off between the tap and its Undo.
   const again = await act({ type: "pipeline.followed", id: e.id });
   delete process.env.RN_PIPE2;
-  const stood = JSON.stringify((await log()).entries.find((x) => x.id === e.id));
   const off = await act({ type: "pipeline.unsent", id: e.id }).then((r) => (r.refused ? String(r.message) : "went through"), (x: Error) => x.message);
-  eq("the new Pipeline switched off meanwhile: Undo says it is too late, and the deal is untouched", [again.refused ?? false, off, JSON.stringify((await log()).entries.find((x) => x.id === e.id)) === stood], [false, "That can't be undone anymore. Move the deal by hand.", true]);
+  eq("the new Pipeline switched off meanwhile: Undo still takes back that one tap, and nothing else", [again.refused ?? false, off, (await log()).entries.find((x) => x.id === e.id)!.follow, await kept()], [false, "went through", e.follow, [["Priya Raman", false, true]]]);
 }
 
 /* ---------- 6 ---------- */
