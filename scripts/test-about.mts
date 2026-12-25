@@ -59,7 +59,9 @@ Object.assign(process.env, {
 for (const k of ["RN_ABOUT", "RN_SCAN_TEST", "RN_ABOUT_TEST_PORT", "RESEND_API_KEY", "RN_EMAIL_FROM", "RN_SCAN"]) delete process.env[k];
 
 const { extractAbout, capText, cleanText, junkReason, pageJunk } = await import("../lib/about/extract");
-const { addressAllowed, fetchHomepage, publicName, registrable, robotsAllowsRoot, testAllowance, MAX_BYTES, TIMEOUT_MS, ABOUT_UA } = await import("../lib/about/fetch");
+const { addressAllowed, fetchHomepage, publicName, registrable, robotsAllowsRoot, sniffIcon, testAllowance, MAX_BYTES, TIMEOUT_MS, ABOUT_UA } = await import("../lib/about/fetch");
+const { heavyPage } = await import("../lib/about/heavy");
+const { iconCandidates, manifestLink } = await import("../lib/logo");
 
 let passed = 0;
 let failed = 0;
@@ -124,6 +126,66 @@ const noStops = "word ".repeat(200).trim();
 check("no sentence to cut at: cut at a word, with an ellipsis", capText(noStops).length <= 500 && capText(noStops).endsWith("…"), capText(noStops).slice(-10));
 eq("entities decoded once more when doubled", cleanText("Tom &amp;amp; Jerry"), "Tom & Jerry");
 
+/* ---------- very long pages ---------- */
+console.log("\nVery long pages");
+
+/** How long `f` took, in ms. */
+const ms = (f: () => unknown) => {
+  const from = performance.now();
+  f();
+  return performance.now() - from;
+};
+const fill = (piece: string, size = MAX_BYTES) => `<html><body>${piece.repeat(Math.ceil(size / piece.length)).slice(0, size)}`;
+const read = (h: string) => {
+  pageJunk(h);
+  extractAbout(h, "Larkfield Energy");
+  iconCandidates(h, "https://larkfield.test/");
+  manifestLink(h, "https://larkfield.test/");
+};
+// A page whose tags never close is no page to read.
+const endless = ["<link ", "<link rel=icon ", "<meta ", '<meta name="description" ', "<", "<!--", "<script ", "<script>", "<style>", "<svg ", "<title>", "<main>", "<nav>", "<a ", "<h2>"];
+const reads = endless.map((x) => {
+  const h = fill(x);
+  let heavy = false;
+  const guard = ms(() => (heavy = heavyPage(h)));
+  return { x, heavy, guard, took: heavy ? 0 : ms(() => read(h)) };
+});
+check("a page of tags that never close is refused before it is read", reads.every((r) => r.heavy), reads.filter((r) => !r.heavy).map((r) => r.x));
+check("  and telling so takes no time", Math.max(...reads.map((r) => r.guard)) < 150, reads.map((r) => [r.x, Math.round(r.guard)]));
+// Long, but closed: read as before.
+const longPages = ["<p>Larkfield Energy sells solar roofs to schools.</p>", '<a href="/team">Our team</a>', "<div class=card><h3>Jane Marlow</h3><p>CEO</p></div>", "<li>One more line", "<br>", "a < b and so on<br>", "&lt;", "&amp;", "<script>var a = 1 < 2;</script>", '<link rel="icon" href="/i.png">', "<!-- a -->"].map((x) => ({ x, h: fill(x) }));
+check("a long page whose tags close is read", longPages.every((r) => !heavyPage(r.h)), longPages.filter((r) => heavyPage(r.h)).map((r) => r.x));
+const longest = longPages.map((r) => [r.x, Math.round(ms(() => read(r.h)))] as const);
+check("  each in under a second", longest.every((r) => r[1] < 1_000), longest);
+
+// Taking the tags out in one pass gives what the patterns gave.
+const oldText = (raw: string) => {
+  let s = raw.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ");
+  const ent = (v: string) => v.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+  s = ent(s);
+  if (/[<&]/.test(s)) s = ent(s.replace(/<[^>]*>/g, " "));
+  return s.replace(/\s+/g, " ").trim();
+};
+let dice = 11;
+const roll = (n: number) => (dice = (dice * 1103515245 + 12345) & 0x7fffffff) % n;
+const some = (of: string[], most: number) => Array.from({ length: roll(most) }, () => of[roll(of.length)]).join("");
+const textOdd: unknown[] = [];
+for (let i = 0; i < 5_000; i++) {
+  const s = some(["<", ">", "<b>", "</b>", "<!--", "-->", "&lt;", "&gt;", "&amp;", "word ", "x", " ", "<!-- c -->", "-", '<a title="x > y">'], 12);
+  if (cleanText(s) !== oldText(s)) textOdd.push([s, cleanText(s), oldText(s)]);
+}
+eq("the text without its tags is the same on 5,000 made-up snippets", textOdd.slice(0, 3), []);
+
+// A picture's first bytes: a file of comments is told apart at once, and what was a picture still is.
+const comments = Buffer.from("<!---->".repeat(585) + "x");
+let kind: string | null = "";
+const took = ms(() => (kind = sniffIcon(comments)));
+check("a file of 585 comments is no picture, and that takes no time", kind === null && took < 100, [kind, Math.round(took)]);
+const svgs = ["<svg>", "\uFEFF<svg xmlns='x'>", " \n<?xml version='1.0'?>\n<!-- made by hand -->\n<!DOCTYPE svg PUBLIC 'a'>\n<svg >", "<!-- a --><!-- b --><SVG\n>"];
+eq("an SVG is known behind its declaration, comments and DOCTYPE", svgs.map((x) => sniffIcon(Buffer.from(x))), svgs.map(() => "image/svg+xml"));
+const notSvgs = ["<html><svg>", "<svgx>", "<!-- <svg> ", "<?xml version='1.0'><svg>", "<!DOCTYPE svg [<!ENTITY a 'b'>]><svg>", "hello <svg>", ""];
+eq("  and nothing else is", notSvgs.map((x) => sniffIcon(Buffer.from(x))), notSvgs.map(() => null));
+
 /* ---------- addresses and robots ---------- */
 console.log("\nAddresses, names and robots.txt");
 
@@ -183,6 +245,8 @@ const sites: Record<string, (req: IncomingMessage, res: ServerResponse) => void 
     r.on("error", () => {});
     more();
   },
+  // A page of tags that never close (300 KB).
+  "endless.test": (_q, r) => send(r, fill("<link ", 300 * 1024)),
   "json.test": (_q, r) => send(r, JSON.stringify({ description: LONG }), 200, "application/json"),
   "redir.test": (_q, r) => redirect(r, `http://www.meta.test:${PORT}/`),
   "hop.test": (_q, r) => redirect(r, "http://10.0.0.8/"),
@@ -287,6 +351,9 @@ check("  within the time limit (robots and page)", Date.now() - t0 < 2500, Date.
 p = await get("huge.test");
 check("a huge page is cut at 512 KB", p.ok && p.truncated && p.html.length <= MAX_BYTES && p.html.length > MAX_BYTES - 70_000, p.ok ? [p.truncated, p.html.length] : p);
 check("  and its description is still read", p.ok && extractAbout(p.html, "Huge").ok);
+const e0 = Date.now();
+eq("a page of tags that never close is skipped", await get("endless.test"), { ok: false, kind: "skipped", reason: "page too heavy" });
+check("  at once", Date.now() - e0 < 1_000, Date.now() - e0);
 p = await get("gzip.test");
 check("gzip is decompressed", p.ok && extractAbout(p.html, "Gzip").ok, p);
 p = await get("latin.test");

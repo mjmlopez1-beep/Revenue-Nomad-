@@ -47,12 +47,25 @@ export function decodeEntities(s: string): string {
   });
 }
 
+/** `s` with each stretch from `open` up to the next `close` replaced by a space. One pass: once no `close` is left, nothing more is looked for. */
+function without(s: string, open: string, close: string): string {
+  let out = "";
+  let from = 0;
+  for (let i = s.indexOf(open); i >= 0; i = s.indexOf(open, from)) {
+    const e = s.indexOf(close, i + open.length);
+    if (e < 0) break;
+    out += `${s.slice(from, i)} `;
+    from = e + close.length;
+  }
+  return from ? out + s.slice(from) : s;
+}
+
 /** Tags out, entities decoded, control and invisible characters out, whitespace to single spaces. */
 export function cleanText(raw: string): string {
-  let s = raw.replace(/<!--[\s\S]*?-->/g, " ").replace(/<[^>]*>/g, " ");
+  let s = without(without(raw, "<!--", "-->"), "<", ">");
   // Twice: "&amp;amp;" and markup written as entities ("&lt;b&gt;") are common in meta tags.
   s = decodeEntities(s);
-  if (/[<&]/.test(s)) s = decodeEntities(s.replace(/<[^>]*>/g, " "));
+  if (/[<&]/.test(s)) s = decodeEntities(without(s, "<", ">"));
   return s
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f​-‏‪-‮⁠-⁤﻿]/g, "")
     .replace(/\s+/g, " ")
