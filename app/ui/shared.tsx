@@ -312,12 +312,13 @@ export async function post<T = Record<string, unknown>>(body: unknown, /** The s
 }
 
 /**
- * The member's own permanent sign-in link, read only at the moment they ask for it (POST { myLink: true }). The table
+ * The member's own permanent sign-in link, read only at the moment they ask for it (POST { myLink: "settings" }). The table
  * never carries the token (owner QA audit 2026-12-10, SEC-1), so no page holds the link until then. Null when it
- * could not be read.
+ * could not be read. Whoever opens the link is signed in as the member, so it is for Settings' Copy alone and leaves this
+ * file only on the clipboard: an invite or a note carries inviteUrl (app/post/earnBack.ts).
  */
-export async function myLink(): Promise<string | null> {
-  const r = await post<{ link?: string }>({ myLink: true });
+async function myLink(): Promise<string | null> {
+  const r = await post<{ link?: string }>({ myLink: "settings" });
   return typeof r.link === "string" && r.link ? r.link : null;
 }
 
