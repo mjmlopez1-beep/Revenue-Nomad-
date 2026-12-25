@@ -8,7 +8,6 @@
  * that never arrived, is taken off again and its sentence is shown. Taps are sent one after another, so a quick second one is
  * never overtaken by the first. The member's own, from their own session only.
  */
-import { loadPipeline } from "../../../pipelineStore";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { applyMoney } from "@/lib/moneyBook";
 import { moneyPage } from "@/lib/moneyPage";

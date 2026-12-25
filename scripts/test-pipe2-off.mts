@@ -901,17 +901,29 @@ console.log("\nA won deal, and a deal that comes back");
 
   {
     const met = day(NOW + 8 * DAY);
-    const e = { id: "e12", companyId: A, stage: "replied", channel: "email", source: "record", dates: { sent: iso(NOW - 9 * DAY), replied: iso(NOW - 4 * DAY) }, via: {}, to: {}, due: met, follow: 0, lastOut: iso(NOW - 9 * DAY), seen: { next: met }, notes: [], log: [], createdAt: iso(NOW - 9 * DAY), updatedAt: iso(NOW) } as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-    P.forgetGoogle({ entries: [e], intros: [] }, { gmail: false, calendar: true, google: false, names: new Set(), emails: new Set() });
+    const at = (o = {}) => ({ id: "e12", companyId: A, stage: "replied", channel: "email", source: "record", dates: { sent: iso(NOW - 9 * DAY), replied: iso(NOW - 4 * DAY) }, via: {}, to: {}, due: met, follow: 0, lastOut: iso(NOW - 9 * DAY), seen: { next: met }, notes: [], log: [], createdAt: iso(NOW - 9 * DAY), updatedAt: iso(NOW), ...o }) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const off = (e: Record<string, unknown>) => P.forgetGoogle({ entries: [e], intros: [] }, { gmail: false, calendar: true, google: false, names: new Set(), emails: new Set() });
+    const e = at();
+    off(e);
     check(kind("12"), !!e.due && e.due !== met && !e.seen.next, [`It is due ${e.due}, and the calendar said ${e.seen.next ?? "nothing"}.`]);
+    // The member's own day stays, on another day and on the very day of that meeting.
+    const own = [at({ due: day(NOW + 6 * DAY) }), at({ due: day(NOW + 3 * DAY), log: [] })];
+    P.snoozeFollowUp(own[1], 5, NOW);
+    const days = own.map((x) => x.due);
+    own.forEach(off);
+    check("...a day the member moved it to stays, on the day of that meeting too", days[1] === met && own.every((x, i) => x.due === days[i]), [JSON.stringify([days, own.map((x) => x.due)])]);
   }
   for (const stage of CLOSED) {
     const e = { id: "e10", companyId: A, stage, channel: "email", source: "record", dates: { sent: iso(NOW - 40 * DAY), [stage]: iso(NOW - 9 * DAY) }, via: { [stage]: "you" }, to: {}, due: null, follow: 3, lastOut: iso(NOW - 30 * DAY), seen: {}, notes: [], log: [], createdAt: iso(NOW - 41 * DAY), updatedAt: iso(NOW - 9 * DAY) } as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+    P.moveEntry(e, stage === "lost" ? "meeting" : stage, NOW - 5 * DAY);
+    if (stage === "lost") P.closeEntry(e, "lost", NOW - 4 * DAY);
+    const first = e.log.filter((l: { text: string }) => /lost/i.test(l.text)).length;
     P.moveEntry(e, "sent", NOW);
     const count = e.follow;
     const day = e.dates[stage] ?? null;
     P.moveEntry(e, "lost", NOW + DAY);
     check(`${kind(stage === "quiet" ? "10" : "11")} (from ${P.STAGE_WORDS[stage]})`, count === 0 && day === null && e.dates.lost === iso(NOW + DAY), [`It counts ${count}, keeps ${day}, and closed again it says ${e.dates.lost}.`]);
+    if (stage === "lost") check("...and its history keeps both days", first === 1 && e.log.filter((l: { text: string }) => /lost/i.test(l.text)).map((l: { at: string }) => l.at).join() === [iso(NOW - 4 * DAY), iso(NOW + DAY)].join(), [JSON.stringify(e.log)]);
   }
 }
 

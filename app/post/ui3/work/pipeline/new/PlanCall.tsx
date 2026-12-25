@@ -20,12 +20,10 @@ export interface PlanMeet {
 export function PlanCall({ r, busy, onClose, onSave }: { r: PipelineRec; busy: boolean; onClose: () => void; /** null: "Skip for now", the call is booked and its day is not known. */ onSave: (meet: PlanMeet | null) => void }) {
   const [today] = useState(() => localDay());
   const days = callDays(today);
-  const [on, setOn] = useState<string | null>(null);
-  const [day, setDay] = useState("");
+  const [v, setV] = useState<{ on: string | null; day: string }>({ on: null, day: "" });
   const [time, setTime] = useState("");
   const [said, setSaid] = useState<string | null>(null);
-  const at = dayOn(days, on, day);
-  const pick = (set: () => void) => (set(), setSaid(null));
+  const at = dayOn(days, v.on, v.day);
   const save = () => {
     // A day typed by hand can be one that is over: said here, before anything is sent.
     const ok = at ? cleanAhead(at, today) : null;
@@ -35,7 +33,7 @@ export function PlanCall({ r, busy, onClose, onSave }: { r: PipelineRec; busy: b
   return (
     <div className="pn">
       <Bottom title={`When is the call with ${firstOf(r) ?? nameOf(r)}?`} onClose={onClose}>
-        <Days label="The day of the call" choices={days} on={on} set={(k) => pick(() => setOn(k))} day={day} setDay={(d) => pick(() => setDay(d))} from={today} today={today} />
+        <Days label="The day of the call" choices={days} {...v} put={(x) => (setV((was) => ({ ...was, ...x })), setSaid(null))} from={today} today={today} />
         <label className="pn-lb">
           <span>What time? You can leave this empty.</span>
           <input className="pn-in" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
