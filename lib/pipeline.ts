@@ -1099,13 +1099,39 @@ export interface DealTerms {
   /** null: ongoing. */
   months?: number | null;
 }
+/** Pay by another period, as the words behind a number say it, and how many of those payments make a month. */
+const each = (unit: string, word: string) => new RegExp(`(?:(?:\\ban?\\s+|\\b(?:per|each|every)\\s+|/\\s*)(?:${unit})|\\b(?:${word}))\\.?$`, "i");
+const PERIODS: readonly (readonly [RegExp, number])[] = [
+  [each("(?:2|two|other) (?:weeks?|wks?)", "bi-?weekly|fortnightly"), 26 / 12],
+  [/(?:\btwice (?:a|per) month|\bsemi-?monthly)\.?$/i, 2],
+  [each("year|yr|annum", "yearly|annually|annual|p\\.?\\s?a"), 1 / 12],
+  [each("quarter|qtr", "quarterly"), 1 / 3],
+  [each("week|wk", "weekly"), 52 / 12],
+  [each("month|mo|mth", "monthly|mo|pm"), 1],
+];
+/**
+ * A price in the words people type, as the number cleanValue reads: "about 9k", "9,000 USD", and "108k a year" as 9000 a month.
+ * What it can't read stays as it was typed, so it is asked about and never dropped.
+ */
+export function typedPrice(raw: unknown, once = false): unknown {
+  if (typeof raw !== "string") return raw;
+  const t = raw
+    .trim()
+    .replace(/^(?:(?:about|around|roughly|approx(?:imately)?)\b\.?|~)\s*/i, "")
+    .replace(/\bUS(?=\$)|\bUSD\b|\bdollars?\b/gi, "")
+    .trim();
+  if (!t) return raw;
+  const [words, times] = (!once && PERIODS.find(([w]) => w.test(t))) || [];
+  const n = words ? dollarsIn(t.replace(words, "")) : 0;
+  return n > 0 ? n * times! : t;
+}
 /** The three things a proposal is asked (a part left out stays as it is), or the first one that can't be read. */
 export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unknown; months?: unknown }, today: string): DealTerms | DealSay {
   const out: DealTerms = {};
   if (raw.amount !== undefined) {
     const once = raw.per === "once";
     if (!once && raw.per !== undefined && raw.per !== "month") return { error: "Pick a month or once." };
-    const v = cleanValue(raw.amount);
+    const v = cleanValue(typedPrice(raw.amount, once));
     if (v.error) return { error: once ? (/too high/.test(v.error) ? "That looks too high. Check it and try again." : "Type what the project pays in dollars, like 15000.") : v.error };
     if (once && v.value) (out.once = v.value.amount), (out.value = null);
     else (out.value = v.value ?? null), (out.once = null);

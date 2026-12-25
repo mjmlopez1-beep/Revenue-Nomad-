@@ -245,6 +245,11 @@ async function walk(br: any, BASE: string, w: number) {
   };
   /** Focus is on this element (a reader hears it, Tab goes on from it). */
   const focused = (p: any, sel: string) => until(p, (s: string) => !!document.activeElement?.matches(s), sel, 4000);
+  /** Escape, once the sheet on top listens for it (app/ui/layer.tsx marks it then): a walk can press it in the very frame that draws the sheet, a person can't. */
+  const esc = async (p: any) => {
+    await until(p, () => ((d) => !!d && !!(d.closest("[data-layer]") ?? d.querySelector("[data-layer]")))([...document.querySelectorAll('[role="dialog"]')].filter((e) => e.getClientRects().length).pop()), undefined, 4000);
+    await p.keyboard.press("Escape");
+  };
   /** A tile on the board, wherever it is in its stage. */
   const board = async (p: any, stage: string) => {
     if (ph) {
@@ -325,7 +330,7 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("...and gone the moment it is"), await gone(p, ".pn-say", 1500));
       check(T("a day of their own reads on the button"), await has(p, ".pn-big", `Remind me on ${md(20)}`), await words(p, ".pn-big"));
       if (ph) await tap(p, "‹ Pipeline");
-      else await p.keyboard.press("Escape");
+      else await esc(p);
       check(T("leaving the page saves nothing"), (await gone(p, "[data-page-h]")) && !(await dealOf("VERA", "pv_r1")).remind);
 
       // Already did it.
@@ -341,7 +346,7 @@ async function walk(br: any, BASE: string, w: number) {
       // The drafts of the rest of the app.
       await tap(p, "Draft check-in");
       check(T("Draft check-in opens the note to Marcus"), await until(p, () => /Marcus/.test(document.querySelector<HTMLElement>('.mn-sheet, [role="dialog"]')?.innerText ?? "")));
-      await p.keyboard.press("Escape");
+      await esc(p);
       check(T("...and closes back to Today"), await gone(p, '[role="dialog"]'));
 
       // Three to start with.
@@ -460,7 +465,7 @@ async function walk(br: any, BASE: string, w: number) {
         check(T("...Undo takes it back"), await until(p, () => !!document.querySelector('[data-col="sent"] [data-deal="pv_s1"]')));
         await p.locator('.pn-deal[data-deal="pv_s1"]').dragTo(p.locator('section.pn-col[data-col="proposal"]'));
         check(T("dragged to Proposal: what was proposed is asked first"), await sheetIs(p, "What did you propose to Harborline Data?"));
-        await p.keyboard.press("Escape");
+        await esc(p);
         check(T("...and closed, the deal stays where it was"), (await gone(p, ".pn-bottom")) && (await dealOf("VERA", "pv_s1")).stage === "sent");
         for (const wide of [1024, 820]) {
           await p.setViewportSize({ width: wide, height: 800 });
@@ -715,7 +720,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "Skip for now");
       check(T("Skip for now moves it all the same"), (await has(p, ".pn-stage-t b", "Proposal")) && (await dealOf("VERA", id)).stage === "proposal");
       if (ph) await tap(p, "‹ Pipeline");
-      else await p.keyboard.press("Escape");
+      else await esc(p);
       await gone(p, "[data-page-h]");
       await today(p);
       check(T("...and Today says one has no price, with the way to add it"), (await has(p, ".pn-after span", "1 proposal needs a price.")) && (await words(p, ".pn-after button")).includes("Add a price"), await words(p, ".pn-after"));
@@ -746,7 +751,7 @@ async function walk(br: any, BASE: string, w: number) {
       await openDeal(p, "proposal", "pv_m1");
       await p.locator("[data-price]").click();
       check(T("a whole proposal has nothing to skip"), (await sheetIs(p, "What did you propose to Kestrel Bio?")) && !(await words(p, ".pn-bottom .pn-big")).includes("Skip for now"), await words(p, ".pn-bottom .pn-big"));
-      await p.keyboard.press("Escape");
+      await esc(p);
       await gone(p, ".pn-bottom");
       await api("VERA", { type: "pipeline.move", id: "pv_m1", stage: "meeting" });
       await p.reload({ waitUntil: "domcontentloaded" });
@@ -799,7 +804,7 @@ async function walk(br: any, BASE: string, w: number) {
       await tap(p, "Deal is lost", '[data-card^="moved:"]');
       check(T("Deal is lost asks why"), await h1(p, "Why did Larkfield Energy end?"));
       if (ph) await tap(p, "‹ Pipeline");
-      else await p.keyboard.press("Escape");
+      else await esc(p);
       await gone(p, "[data-page-h]");
       await hush(p);
       await tap(p, "They signed", '[data-card^="moved:"]');
@@ -813,7 +818,8 @@ async function walk(br: any, BASE: string, w: number) {
       await until(p, () => /Saved|terms/i.test(document.querySelector<HTMLElement>(".toast .toast-t")?.innerText ?? ""), undefined, 6000);
       const w1 = await dealOf("PASSED", "pp_p1");
       check(T("...and the deal is won"), w1.stage === "won" && w1.won?.rate === 12000, [w1.stage, w1.won]);
-      await gone(p, ".pl-won");
+      check(T("...saved, and the sheet is gone"), await gone(p, ".pl-won"));
+      if (await p.locator(".pl-won").count()) await esc(p);
       await hush(p);
       // Its own page: what it pays, and no way to end a client by mistake.
       if (ph) await p.locator('.pn-tabs button[data-tab="board"]').click();
@@ -840,7 +846,7 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("...asked on its own page too, the same way"), await until(two, () => ((e) => /Is this deal still real\?/.test(e) && /Still real/.test(e))(document.querySelector<HTMLElement>('[data-card="next"]')?.innerText ?? "")), await one(two, '[data-card="next"]'));
       await tidy(two, "The month passed twice, on the deal");
       if (ph) await tap(two, "‹ Pipeline");
-      else await two.keyboard.press("Escape");
+      else await esc(two);
       await gone(two, "[data-page-h]");
       await today(two);
       await tap(two, "Still real");
@@ -872,7 +878,7 @@ async function walk(br: any, BASE: string, w: number) {
       await shot(q, "p-clear-old");
       for (const k of [0, 1, 2]) await q.locator(".pn-tick").nth(k).click();
       check(T("...none ticked keeps them all"), await has(q, ".pn-big", "Keep them all"));
-      await q.keyboard.press("Escape");
+      await esc(q);
       await gone(q, ".pn-bottom");
       // Intros.
       if (ph) await q.locator('.pn-tabs button[data-tab="board"]').click();
@@ -925,14 +931,14 @@ async function walk(br: any, BASE: string, w: number) {
       check(T("...and Back is the same deal"), await has(p, ".pn [data-page-h]", co, 15_000), await head(p));
       await p.waitForTimeout(500);
       if (ph) await tap(p, "‹ Pipeline");
-      else await p.keyboard.press("Escape");
+      else await esc(p);
       check(T("...then the list"), await gone(p, "[data-page-h]"));
       if (!ph) {
         await p.locator('.pn-deal[data-deal="pv_m1"]').click();
         await p.waitForSelector(".pn-dh");
         await tap(p, "Change", '[data-card="next"]');
         await h1(p, "When is the call with Priya?");
-        await p.keyboard.press("Escape");
+        await esc(p);
         check(T("Escape goes one step back in the panel"), await h1(p, "Kestrel Bio"));
         await p.mouse.click(200, 500);
         check(T("a tap outside closes it all, and focus is on the deal it came from"), (await gone(p, ".pn-side")) && (await focused(p, '[data-deal="pv_m1"]')));

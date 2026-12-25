@@ -17,7 +17,7 @@ import { pipelineAct } from "./pipelineStore";
 import { ClientPicks } from "./ClientPicks";
 import "./pipeline.css";
 
-export function WonSheet({ rec, onClose }: { rec: PipelineRec; onClose: () => void }) {
+export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: () => void; /** The new Pipeline: once the terms are saved, the sheet has done its work. */ shuts?: boolean }) {
   const ui = useUi();
   const toast = useToast();
   const w = rec.won;
@@ -65,7 +65,7 @@ export function WonSheet({ rec, onClose }: { rec: PipelineRec; onClose: () => vo
               Add it as your seat
             </button>
           )}
-          <button type="button" className={`btn${rec.seat ? " btn-volt" : ""}`} disabled={busy || !rate} aria-busy={busy} onClick={() => void save().then((ok) => ok && rec.seat && onClose())}>
+          <button type="button" className={`btn${rec.seat ? " btn-volt" : ""}`} disabled={busy || !rate} aria-busy={busy} onClick={() => void save().then((ok) => ok && (rec.seat || shuts) && onClose())}>
             {saved ? "Save the terms" : "Save the terms only"}
           </button>
         </div>
