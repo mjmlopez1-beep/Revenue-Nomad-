@@ -51,7 +51,8 @@ export function PulseArea({ view, seats, onView, onWins }: { view: PulseView; se
     if (failed(r)) return toast(r.error, true), null;
     onView({ reads: r.reads, granola: r.granola, auto: r.auto, clients: r.clients });
     if (r.clientId) setPick(r.clientId);
-    if (said) toast(typeof said === "string" ? said : said(r));
+    const line = typeof said === "string" ? said : said?.(r);
+    if (line) toast(line);
     if (body.op === "send" || body.op === "keep") onWins();
     return r;
   };
@@ -286,7 +287,7 @@ function WeekCard({ c, view, act, busy, onAdd }: { c: PulseClientView; view: Pul
       ) : null}
       {readable && (!w || w.state === "quiet") ? (
         <div className="wn-acts">
-          <button type="button" className="m-btn m-btn-primary by-wide" disabled={!!busy} onClick={() => void act({ op: "read", id: c.id }, (a) => (a.clients.find((x) => x.id === c.id)?.week?.lines.length ? "Your week is ready to check" : "Nothing new came up on your calls"))}>
+          <button type="button" className="m-btn m-btn-primary by-wide" disabled={!!busy} onClick={() => void act({ op: "read", id: c.id }, (a) => (a.clients.find((x) => x.id === c.id)?.week?.lines.length ? "" : "Nothing new came up on your calls"))}>
             {busy === "read" ? "Reading your calls" : w ? "Read again" : "Read this week now"}
           </button>
           {w ? (

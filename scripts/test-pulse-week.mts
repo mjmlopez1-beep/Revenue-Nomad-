@@ -305,14 +305,19 @@ async function served() {
         const shot = async (name: string, sel?: string) => {
           if (!shots) return;
           await p.waitForTimeout(400);
+          // A toast still up from the tap before is not part of the picture.
+          for (const x of await p.locator(".toasts button").all()) await x.click({ timeout: 500 }).catch(() => undefined);
+          await p.waitForTimeout(300);
           if (!sel) return void (await p.screenshot({ path: path.join(shots, `${name}-${width}.png`) }));
+          await p.setViewportSize({ width, height: 2600 });
+          await p.evaluate(() => window.scrollTo(0, 0));
           const l = p.locator(sel).first();
-          await l.scrollIntoViewIfNeeded();
           const y = await l.evaluate((el) => {
             const r = el.getBoundingClientRect();
             return { x: r.x + scrollX, y: r.y + scrollY, width: r.width, height: r.height };
           });
           await p.screenshot({ path: path.join(shots, `${name}-${width}.png`), fullPage: true, clip: { x: Math.max(0, y.x - 16), y: Math.max(0, y.y - 28), width: y.width + 32, height: y.height + 44 } });
+          await p.setViewportSize({ width, height: width === 390 ? 844 : 800 });
         };
         const flat = async (name: string) => check(`${name} at ${width}: no sideways scroll`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
         const go = async () => {
@@ -325,6 +330,7 @@ async function served() {
         await shot("p1-connect", "[data-pulse-card]");
         await post("/api/integrations/granola/connect", { key: KEY });
         await go();
+        await start.getByRole("button", { name: "Larkfield Energy" }).click();
         check(`the ask at ${width} names the client and where the words go`, /Read my Larkfield Energy calls every week\?/.test(await start.innerText()) && /Anthropic/.test(await start.innerText()), await start.innerText());
         const asked0 = f.asked.length;
         await flat("the ask");

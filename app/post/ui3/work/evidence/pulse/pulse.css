@@ -19,7 +19,7 @@
 .ui3 .w3 .pu-what small, .ui3 .w3 .pu-left small { display: block; margin-top: 2px; font-size: var(--m-fs-14); color: var(--m-muted); overflow-wrap: anywhere; }
 .ui3 .w3 .pu-what:hover b { text-decoration: underline; }
 .ui3 .w3 li.off .pu-what b { color: var(--m-muted); }
-.ui3 .w3 .pu-eye { flex: none; min-width: 92px; max-width: 132px; min-height: 44px; padding: 4px 12px; border: 0; border-radius: 10px; background: #eceeec; color: #4f5b56; font: inherit; font-size: var(--m-fs-14); font-weight: 700; line-height: 1.2; cursor: pointer; }
+.ui3 .w3 .pu-eye { flex: none; min-width: 92px; max-width: 132px; min-height: 44px; padding: 4px 12px; border: 0; border-radius: 10px; background: #eceeec; color: #4f5b56; font: inherit; font-size: var(--m-fs-14); font-weight: 700; line-height: 1.2; text-align: center; cursor: pointer; }
 .ui3 .w3 .pu-eye[aria-pressed="true"] { background: #e4efe8; color: #255c45; }
 .ui3 .w3 .pu-eye:disabled { opacity: 0.6; cursor: default; }
 .ui3 .w3 .pu-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 0 14px 40px; font-size: var(--m-fs-14); font-weight: 700; }
