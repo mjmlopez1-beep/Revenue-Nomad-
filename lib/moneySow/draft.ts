@@ -89,6 +89,7 @@ function typed(a: SowAsk, v: string | number, set: Set): Set | null {
 const PARTS: Record<string, (keyof BookTerm)[]> = {
   kind: ["kind"],
   amount: ["cents"],
+  steps: ["steps"],
   hours: ["hours"],
   minHours: ["minHours"],
   start: ["start"],
