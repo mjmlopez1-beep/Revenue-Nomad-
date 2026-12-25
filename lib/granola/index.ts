@@ -24,7 +24,7 @@ import * as G from "./api";
 import * as O from "./oauth";
 import { McpClient, codeOfToolError, type ToolAnswer } from "./mcp";
 import { joinTurns, nextCursor, readMeetings, readTranscriptPage, transcriptLines, type Meeting, type Said } from "./meetings";
-import { CALL_OVER, CALL_WATCH, backOnFrom } from "../calls/types";
+import { CALL_OVER, CALL_WATCH, UNREAD, backOnFrom } from "../calls/types";
 import {
   CALLS_MAX, CALL_DAYS, GRANOLA_WORDS as W, KEY_SHAPE, MEETING_ID, NOTES_READ_MAX, NOTE_ID, granolaOn,
   type CallPerson, type CallsAnswer, type GranolaCall, type GranolaLink, type GranolaStatus, type GranolaTranscript,
@@ -663,6 +663,10 @@ interface Over {
   endedAt: string;
   /** When it could first be read whole. */
   ready: number;
+  /** It can't be read: no access, no transcript, or none in time. */
+  unread?: true;
+  /** Another recording of the same event, read in its place. */
+  as?: string;
   held: boolean;
 }
 const heldCalls = new Map<string, Held>();
@@ -748,13 +752,26 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
   const due = (end: number) => inWindow(end) || (end >= (watch?.fromMs ?? sinceMs) && clock - end < CALL_WATCH.pendingMs);
   const asPlanned = (x: Listed): EndedGranolaCall => ({ id: x.id, title: x.title, startedAt: x.when, endedAt: endOf(x.when, x.minutes), with: x.with, others: x.others });
   const done = async (xs: (Listed | null)[], read: (id: string) => Promise<Read>) => {
-    // One event's recordings are one call: handled under any of its ids, or listed already under another, it is not listed again.
-    const taken = new Set<string>(watch?.seen);
-    const listed = xs.filter((x): x is Listed => {
-      if (!x || (o.whole && [x.id, ...x.others].some((i) => taken.has(i)))) return false;
-      for (const i of [x.id, ...x.others]) taken.add(i);
-      return true;
-    });
+    // One event's recordings are one call: read under any of its ids, or listed already under another, it is not
+    // listed again. One that was handled but couldn't be read says nothing of the others (UNREAD, lib/calls/types.ts).
+    const seen = watch?.seen ?? new Set<string>();
+    const unreadBefore = (x: Listed) => x.others.some((i) => seen.has(UNREAD + i));
+    const listed: Listed[] = [];
+    const byId = new Map<string, Listed>();
+    for (const x of xs) {
+      if (!x) continue;
+      if (o.whole) {
+        if (seen.has(x.id) || x.others.some((i) => seen.has(i) && !seen.has(UNREAD + i))) continue;
+        const same = [x.id, ...x.others].map((i) => byId.get(i)).find((y) => !!y);
+        if (same) {
+          same.others = [...new Set([...same.others, x.id, ...x.others])].filter((i) => i !== same.id);
+          continue;
+        }
+      }
+      const one = { ...x };
+      listed.push(one);
+      for (const i of [x.id, ...x.others]) byId.set(i, one);
+    }
     const out: EndedGranolaCall[] = [];
     let looks = 0;
     // The watch's own calls first, so older ones never take the looks a live one needs; the newest first in each.
@@ -779,14 +796,28 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
           continue;
         }
         looks++;
-        const r = await wholeYet(x, end, held, clock, due(end), read);
+        let r = await wholeYet(x, end, held, clock, due(end), read);
+        // The recording shown can't be read (a colleague's, or one with no transcript): another of the same event may be, the member's own among them.
+        if (typeof r === "object" && r.unread)
+          for (const other of x.others.filter((i) => !seen.has(i)).slice(0, 5)) {
+            const ok = callKey(memberId, other);
+            const r2 = await wholeYet({ ...x, id: other }, end, heldCalls.get(ok), clock, due(end), read);
+            if (r2 === "wait") remember(heldCalls, k, { next: heldCalls.get(ok)?.next ?? 0, size: -1, since: clock, good: held?.good ?? 0 });
+            if (typeof r2 === "object" && r2.unread) continue;
+            r = typeof r2 === "object" ? { ...r2, as: other } : r2;
+            if (typeof r2 === "object") remember(overCalls, ok, { ...r2, held: true });
+            break;
+          }
         // Granola isn't answering this member at all: nothing more is asked of it this minute, so nobody else's calls wait on it.
         if (r === "stuck") return [];
         if (r === "wait") continue;
         remember(overCalls, k, (over = { ...r, held: !!held && !held.old }));
         heldCalls.delete(k);
       }
-      if (over.held || due(end) || inWindow(over.ready)) out.push({ ...planned, startedAt: over.startedAt, endedAt: over.endedAt });
+      // Said once already that it couldn't be read, under another of its ids.
+      if (over.unread && unreadBefore(x)) continue;
+      const id = over.as ?? x.id;
+      if (over.held || due(end) || inWindow(over.ready)) out.push({ ...planned, id, others: [x.id, ...x.others].filter((i) => i !== id), startedAt: over.startedAt, endedAt: over.endedAt });
     }
     return out.sort((a, b) => b.endedAt.localeCompare(a.endedAt)).slice(0, max);
   };
@@ -802,7 +833,7 @@ export async function endedCallsFor(memberId: string, sinceMs: number, nowMs: nu
     };
     // How long it has kept the watch waiting: from when it should have ended, or from when it was last read.
     const late = now - Math.max(end, was?.good ?? 0);
-    const planned = { startedAt: x.when, endedAt: new Date(end).toISOString(), ready: end };
+    const planned = { startedAt: x.when, endedAt: new Date(end).toISOString(), ready: end, unread: true as const };
     let c: Read;
     try {
       c = await read(x.id);
@@ -991,7 +1022,9 @@ const PAGE_CHARS = 40_000;
  * through next_offset until the end or Merlin's size cap (MAX_TRANSCRIPT). Returned, never kept.
  */
 async function readByMcp(c: McpClient, m: Member, id: string, titles: boolean): Promise<Read> {
-  const meta = readMeetings(await tool(c, "get_meetings", { meeting_ids: [id], attachments: "none", max_participants: 20 })).find((x) => x.id === id);
+  const told = readMeetings(await tool(c, "get_meetings", { meeting_ids: [id], attachments: "none", max_participants: 20 }));
+  // Asked for by one of an event's ids, Granola may answer with the one it shows.
+  const meta = told.find((x) => x.id === id) ?? told.find((x) => x.others.includes(id));
   if (!meta) throw new G.GranolaError("not_found", 404);
   // On now, by Granola's own word.
   if (meta.going) throw new G.GranolaError("pending", 409);
