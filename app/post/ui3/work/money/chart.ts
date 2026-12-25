@@ -450,6 +450,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
       text(on[0] - 6, on[1], t, 12, 700, p?.tone ?? "ink");
     }
   }
+  // Over its own months or not at all: the line over the chart says it too.
   const g = [...missed].sort((a, b) => b.j - b.i - (a.j - a.i))[0];
   if (g) {
     const by = Math.max(...g.by);
@@ -463,7 +464,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
       const mid = floor + (roof - floor - size) / 2;
       for (const x of [Math.max((a + b - w) / 2, a + 4), b - w - 10, a + 10, nowX + 8])
         for (const y of [mid, roof - size - 3, roof - size - 1])
-          if (y >= floor + 2 && y + size <= roof && b - a >= w + 8 && x + w <= b && !(x < nowX + 4 && x + w > nowX - 4) && !hits({ x0: x, x1: x + w, y0: y, y1: y + size }, placed, 1)) {
+          if (y >= floor + 2 && y + size <= roof && b - a >= w + 8 && x >= a && x + w <= b && !(x < nowX + 4 && x + w > nowX - 4) && !hits({ x0: x, x1: x + w, y0: y, y1: y + size }, placed, 1)) {
             text(x, y, t, s, 700, "hot");
             break fit;
           }

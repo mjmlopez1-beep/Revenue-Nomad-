@@ -25,6 +25,9 @@ import {
   type MoneyInput,
   type MoneyTerm,
 } from "../lib/money";
+import { skyOf, type SkyShape } from "../app/post/ui3/work/money/chart";
+import { moneyPage } from "../lib/moneyPage";
+import { WORLDS } from "./moneyWorlds.mts";
 
 let passed = 0;
 let failed = 0;
@@ -282,6 +285,35 @@ for (let d = 1; d <= 31; d++)
     if (new Set(seen).size !== seen.length) twice++;
   }
 eq("no month is billed twice, whatever day a contract begins or ends", twice, 0);
+
+/* ---- "$7,500 short" on the chart: over the empty months it is about, never over a block or another word ---- */
+{
+  const wide = (t: string, size: number) => t.length * size * 0.56;
+  /** What is wrong with where the words stand, if anything. */
+  const wrong = (d: SkyShape): string | null => {
+    for (const t of d.texts.filter((x) => x.ink === "hot")) {
+      const box = { x0: t.x, x1: t.x + wide(t.t, t.size), y0: t.y, y1: t.y + t.size + 4 };
+      const on = (b: { x0: number; x1: number; y0: number; y1: number }) => box.x0 < b.x1 - 1 && box.x1 > b.x0 + 1 && box.y0 < b.y1 - 1 && box.y1 > b.y0 + 1;
+      if (d.blocks.some(on)) return `"${t.t}" is over a block`;
+      if (d.texts.some((o) => o !== t && on({ x0: o.x, x1: o.x + wide(o.t, o.size), y0: o.y, y1: o.y + o.size + 4 }))) return `"${t.t}" is over other words`;
+      for (let i = Math.floor(box.x0 / d.cw + 0.01); i * d.cw < box.x1 - 1; i++) if (!d.gaps.some((g) => Math.abs(g.x0 - i * d.cw) < 1)) return `"${t.t}" is over a month that reaches the goal`;
+    }
+    return null;
+  };
+  const bad: string[] = [];
+  let said = 0;
+  for (const [name, world] of Object.entries(WORLDS)) {
+    const page = moneyPage(world());
+    for (const h of [110, 150, 160, 172])
+      for (let w = 250; w <= 1000; w += 6) {
+        const d = skyOf(page.months, page.rows, page.today, { w, h, num: 14, measure: wide });
+        said += d.texts.filter((t) => t.ink === "hot").length;
+        const say = wrong(d);
+        if (say) bad.push(`${name} ${w}x${h}: ${say}`);
+      }
+  }
+  check("how much is missing stands over the empty months it is about, on every made-up chart at every width", said > 1000 && !bad.length, `${said} said, ${bad.length} wrong: ${bad.slice(0, 4).join("; ")}`);
+}
 
 console.log(`\n${failed ? "FAILED" : "ok"} money: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
