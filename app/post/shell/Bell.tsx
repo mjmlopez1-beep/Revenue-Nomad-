@@ -23,6 +23,7 @@ import type { InboxView } from "@/lib/inbox";
 import { errorText, timeAgo, useToast } from "../../ui/shared";
 import { openItem } from "../Activity";
 import { openConversation } from "../messages/data";
+import { setCrystalView } from "../ui3/crystalView";
 import { setDealFocus } from "../ui3/dealFocus";
 import { Anchored, UiCtx } from "../ui";
 import { plural } from "../hooks";
@@ -73,6 +74,8 @@ function goHref(href: string, ui: { openCompany: (id: string) => void; openPage:
   if (c && ui) return ui.openCompany(c);
   if (q.get("v") === "hiring") return go.hiring();
   const p = q.get("p");
+  // A company looked at them: Crystal Ball, on Who's looking.
+  if (p === "radar" && q.get("look")) setCrystalView("looking");
   if (p === "radar" || q.get("sig")) return go.radar();
   if (p === "messages") return go.messages();
   if (p === "peers" && ui) {

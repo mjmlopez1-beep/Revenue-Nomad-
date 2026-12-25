@@ -438,22 +438,43 @@
   align-items: flex-end;
   gap: 4px;
   height: 130px;
+  border-radius: 6px;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.ap-barcol.on {
+  border-radius: 6px 6px 0 0;
+  background: var(--m-hover, #eef1ef);
+}
+.ap-pick {
+  margin: 0;
+  font-size: var(--m-fs-14);
+  font-weight: 600;
 }
 .ap-barcol {
   flex: 1;
   height: 100%;
   display: flex;
   align-items: flex-end;
+  justify-content: center;
   gap: 2px;
 }
 .ap-bar {
   flex: 1;
-  min-height: 2px;
-  border-radius: 5px 5px 0 0;
+  max-width: 24px;
+  min-height: 4px;
+  border-radius: 4px 4px 0 0;
   background: var(--ap-forest-2);
 }
 .ap-bar.two {
   background: #e0b54a;
+}
+.ap-bars .ap-bar.none,
+.ap-spark-bars .none {
+  min-height: 2px;
+  height: 2px;
+  border-radius: 0;
+  background: #d5dbd7;
 }
 .ap-axis {
   display: flex;
@@ -492,7 +513,7 @@
 }
 .ap-spark-bars span {
   flex: 1;
-  min-height: 2px;
+  min-height: 3px;
   background: #17a673;
   border-radius: 2px 2px 0 0;
 }
