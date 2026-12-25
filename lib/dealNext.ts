@@ -72,6 +72,8 @@ export interface NextFacts {
   locked?: boolean;
   /** Merlin can't see replies here, and the follow-up day has passed. */
   ask?: boolean;
+  /** ...and the page has a "They replied" of its own (RN_PIPE2): the step is said as a step, never as a question with nothing to answer it. */
+  askTap?: boolean;
   /** The deal's own proposal or contract. `mine`: the client signed, and the member's signature is next. */
   paper?: { kind: "proposal" | "contract"; mine?: boolean } | null;
   /** What goes out after a meeting (sendsNow). Null: neither is open yet, so the next move is a follow-up. */
@@ -151,6 +153,7 @@ export function dealNext(f: NextFacts): DealNext {
     case "sent":
       if (intro?.state === "yes") return { key: "yes", title: `${intro.by} said yes`, button: "Follow up", plain: "Follow up" };
       if (f.fresh) return { key: "follow", ...writeTo(f), plain: "Write your note" };
+      if (f.ask && f.askTap) return { key: "ask", title: `Follow up${withWho(f)}`, button: "Follow up", plain: "Follow up" };
       if (f.ask) return { key: "ask", title: "No reply seen. Did they reply?", button: "Follow up", plain: "No reply seen. Did they reply?" };
       return { key: "follow", title: `Follow up${withWho(f)}`, button: "Follow up", plain: "Follow up" };
     case "replied":
@@ -389,6 +392,7 @@ export function factsOf(r: PipelineRec, x: { way?: string | null; lastOut?: stri
     route: !!r.route,
     locked: r.name === null,
     ask: !!r.ask,
+    ...(r.askTap ? { askTap: true } : {}),
     paper: r.paper ? { kind: r.paper.kind, mine: r.paper.tone === "you" } : null,
     sends: sendsNow(),
     way: x.way ?? null,
