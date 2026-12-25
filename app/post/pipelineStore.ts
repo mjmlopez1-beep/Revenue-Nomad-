@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { post, type Action } from "../ui/shared";
-import { isOpen, type PipelineDealAction, type PipelineView } from "@/lib/pipeline";
+import { isOpen, type PipelineDealAction, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { localDay } from "@/lib/localDay";
 
 let view: PipelineView | null = null;

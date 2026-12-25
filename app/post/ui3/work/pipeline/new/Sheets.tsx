@@ -547,6 +547,7 @@ function MoreBody({ r }: { r: PipelineRec }) {
   const there = new Set(dealCard(r, h.x).taps.map((t) => t.go));
   const did = didWords(r, h.x);
   // A tap that opens a sheet of another page waits for this one to be gone (Pipe2 `later`).
+  const go = (f: () => void) => () => (h.sheet(null), f());
   const rows: ([string, () => void] | null | false)[] = [
     r.stage === "sent" && !there.has("replied") && ["They replied", go(() => h.tap("replied", r))],
     did && [did.t, go(() => h.did(did.go, r))],
