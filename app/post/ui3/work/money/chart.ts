@@ -29,6 +29,11 @@ export interface ChartMonth {
   goal: number | null;
 }
 export type ChartRow = Pick<RowView, "id" | "kind" | "cells" | "once"> & { face: { name: string; short: string } };
+/** What of a month's forecast is there if they sign: all of a proposal, and of a client's what waits for their signature. The rest is there if they stay. */
+export const signsOf = (r: Pick<ChartRow, "kind" | "cells">, i: number): number => (r.kind === "deal" ? r.cells[i].forecast : (r.cells[i].signs ?? 0));
+export const staysOf = (r: Pick<ChartRow, "kind" | "cells">, i: number): number => r.cells[i].forecast - signsOf(r, i);
+/** Nothing of it is there without a signature. */
+export const waits = (r: Pick<ChartRow, "kind" | "cells">): boolean => r.cells.some((_, i) => signsOf(r, i)) && !r.cells.some((c, i) => c.committed || staysOf(r, i));
 
 export interface Txt {
   x: number;
@@ -135,11 +140,11 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
   };
   if (byKind) {
     const named = o.by === "kind";
-    const out = paid.filter((r) => r.kind === "deal");
+    const out = paid.filter((r) => r.cells.some((_, i) => signsOf(r, i)));
     stack("c", months.map((m) => m.committed), [["Committed"]]);
     stack("r", months.map((m) => m.renewals), named ? [["Renewals"]] : [["Your clients", "If they stay"], ["If they stay"]]);
     const one = out.length === 1 ? out[0] : null;
-    const a = one ? Math.max(...one.cells.map((c) => c.forecast)) : 0;
+    const a = one ? Math.max(...one.cells.map((_, i) => signsOf(one, i))) : 0;
     stack(
       "p",
       months.map((m) => m.pipeline),
@@ -151,9 +156,9 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     const lastSure = (r: ChartRow) => r.cells.reduce((n, c, i) => (c.committed ? i : n), -1);
     const size = (r: ChartRow) => Math.max(...r.cells.map((c) => c.committed + c.forecast));
     const first = (r: ChartRow) => r.cells.findIndex((c) => c.forecast);
-    const clients = paid.filter((r) => r.kind === "client").sort((a, b) => lastSure(b) - lastSure(a) || size(b) - size(a));
-    const deals = paid.filter((r) => r.kind === "deal").sort((a, b) => first(a) - first(b) || size(b) - size(a));
-    for (const r of [...clients, ...deals]) {
+    const clients = paid.filter((r) => !waits(r)).sort((a, b) => lastSure(b) - lastSure(a) || size(b) - size(a));
+    const signs = paid.filter(waits).sort((a, b) => first(a) - first(b) || size(b) - size(a));
+    for (const r of [...clients, ...signs]) {
       const { name, short } = r.face;
       const say = (cond: string) => (level: number) => [
         [name, `${usd(level)} ${cond}`],
@@ -164,9 +169,11 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
         [short, usd(level)],
         [short],
       ];
-      const line = `${name}, ${usd(size(r))} ${r.kind === "deal" ? "if they sign" : r.cells.some((c) => c.forecast) ? "if they stay" : "committed"}`;
+      const [stays, asks] = [r.cells.map((_, i) => staysOf(r, i)), r.cells.map((_, i) => signsOf(r, i))];
+      const line = `${name}, ${usd(Math.max(...r.cells.map((c, i) => c.committed + stays[i])))} ${stays.some(Boolean) ? "if they stay" : "committed"}`;
       stack("c", r.cells.map((c) => c.committed), say("committed"), r.id, line);
-      stack(r.kind === "deal" ? "p" : "r", r.cells.map((c) => c.forecast), say(r.kind === "deal" ? "if they sign" : "if they stay"), r.id, line);
+      stack("r", stays, say("if they stay"), r.id, line);
+      stack("p", asks, say("if they sign"), `${r.id} signs`, `${name}, ${usd(Math.max(...asks))} if they sign`);
     }
   }
 
@@ -437,24 +444,24 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells">, months: { month: 
   const wide = (t: string, s: number, weight: number) => o.measure(t, s, weight) + (s <= 12 ? TIGHT * t.length : 0);
   const pieces: StripPiece[] = [];
   const paid = (i: number) => i >= 0 && i < N && !!(row.cells[i].committed || row.cells[i].forecast);
-  /** From where to where in the bar's height a part of a month stands. One that is sure in part (the fewest hours they pay for) has the sure part at its foot; a project beside monthly pay is on top. */
-  const span = (i: number, key: "committed" | "forecast" | "once"): [number, number] => {
-    const c = row.cells[i];
-    const all = c.committed + c.forecast + c.once;
-    const under = key === "committed" ? 0 : key === "forecast" ? c.committed : c.committed + c.forecast;
-    return [Math.round((under / all) * o.h), Math.round(((under + c[key]) / all) * o.h)];
+  /** A month's parts, from the foot of the bar up. One that is sure in part (the fewest hours they pay for) has the sure part at its foot; a project beside monthly pay is on top. */
+  const TONES = ["c", "r", "p", "o"] as const;
+  const layers = row.cells.map((c, i) => ({ c: c.committed, r: staysOf(row, i), p: signsOf(row, i), o: c.once }));
+  const span = (i: number, tone: (typeof TONES)[number]): [number, number] => {
+    const all = TONES.reduce((n, t) => n + layers[i][t], 0);
+    const under = TONES.slice(0, TONES.indexOf(tone)).reduce((n, t) => n + layers[i][t], 0);
+    return [Math.round((under / all) * o.h), Math.round(((under + layers[i][tone]) / all) * o.h)];
   };
-  const forecast: Tone = row.kind === "deal" ? "p" : "r";
-  for (const [tone, key] of [["c", "committed"], [forecast, "forecast"], ["o", "once"]] as const) {
-    const v = row.cells.map((c) => c[key]);
+  for (const tone of TONES) {
+    const v = layers.map((x) => x[tone]);
     for (let i = 0; i < N; ) {
       if (!v[i]) {
         i++;
         continue;
       }
-      const [lo, hi] = span(i, key);
+      const [lo, hi] = span(i, tone);
       let j = i;
-      while (j + 1 < N && v[j + 1] === v[i] && span(j + 1, key).join() === `${lo},${hi}`) j++;
+      while (j + 1 < N && v[j + 1] === v[i] && span(j + 1, tone).join() === `${lo},${hi}`) j++;
       const x0 = i * cw + (i ? 1 : 0);
       const x1 = (j + 1) * cw - (j < N - 1 ? 1 : 0);
       const y0 = lo && lo + 1;

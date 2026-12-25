@@ -686,7 +686,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   const rows: RowView[] = [];
   for (const s of seen) {
     const c = s.l.client;
-    const cells = s.row.cells.map(({ committed, forecast, once }) => ({ committed, forecast, once }));
+    const cells = s.row.cells.map(({ committed, forecast, once, signs }) => ({ committed, forecast, once, ...(signs ? { signs } : {}) }));
     const committed = sum(cells, (x) => x.committed);
     const total = committed + sum(cells, (x) => x.forecast);
     const once = sum(cells, (x) => x.once);

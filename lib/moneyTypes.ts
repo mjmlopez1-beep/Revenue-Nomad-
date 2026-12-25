@@ -440,8 +440,8 @@ export interface RowView {
   id: string;
   kind: "client" | "deal";
   face: Face;
-  /** One for each month of page.months. */
-  cells: { committed: number; forecast: number; once: number }[];
+  /** One for each month of page.months. `signs`: what of a client's forecast waits for their signature; the totals count it as Pipeline. */
+  cells: { committed: number; forecast: number; once: number; signs?: number }[];
   /** Twelve months: Best case, the part of it committed, and projects. */
   sum: number;
   committed: number;

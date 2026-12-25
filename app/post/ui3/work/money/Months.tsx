@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { MonthView } from "@/lib/moneyTypes";
-import { TIGHT, skyOf, stripOf, usd, usdShort, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
+import { TIGHT, skyOf, staysOf, stripOf, usd, usdShort, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
 
 const useIsoLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -427,7 +427,7 @@ export function Squares({ row, months, line, letters = true, faint }: { row: Pic
   return (
     <div className={`mo-sq${faint ? " faint" : ""}`} role="img" aria-label={line}>
       {row.cells.map((c, i) => (
-        <i key={months[i].month} className={c.committed ? "c" : c.forecast ? (row.kind === "deal" ? "p" : "r") : c.once ? "o" : undefined} />
+        <i key={months[i].month} className={c.committed ? "c" : c.forecast ? (staysOf(row, i) ? "r" : "p") : c.once ? "o" : undefined} />
       ))}
       {letters && months.map((m) => <span key={m.month}>{m.short[0]}</span>)}
     </div>

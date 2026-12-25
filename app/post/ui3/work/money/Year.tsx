@@ -7,7 +7,7 @@
  */
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MonthView, RowView } from "@/lib/moneyTypes";
-import { usd, usdShort } from "./chart";
+import { signsOf, usd, usdShort } from "./chart";
 import { Amounts, Legend, ONCE, Sky, Strip, beside } from "./Months";
 import { useAll, useLegend, useOnce } from "./Home";
 import { useMo } from "./nav";
@@ -242,11 +242,11 @@ function Phone({ by: first, month }: { by?: "month" | "client"; month?: string }
 const ROWS = 8;
 /** Several rows as one: "32 more clients". */
 function together(rows: RowView[], months: MonthView[]): { months: MonthView[]; sum: number; row: Pick<RowView, "kind" | "cells"> } {
-  const cells = months.map((_, i) => rows.reduce((n, r) => ({ committed: n.committed + r.cells[i].committed, forecast: n.forecast + r.cells[i].forecast, once: 0 }), { committed: 0, forecast: 0, once: 0 }));
+  const cells = months.map((_, i) => rows.reduce((n, r) => ({ committed: n.committed + r.cells[i].committed, forecast: n.forecast + r.cells[i].forecast, signs: n.signs + signsOf(r, i), once: 0 }), { committed: 0, forecast: 0, signs: 0, once: 0 }));
   return {
     row: { kind: "client", cells },
     sum: rows.reduce((n, r) => n + r.sum, 0),
-    months: months.map((m, i) => ({ ...m, committed: cells[i].committed, renewals: cells[i].forecast, pipeline: 0, best: cells[i].committed + cells[i].forecast, once: 0, onceMaybe: 0, goal: null, over: null })),
+    months: months.map((m, i) => ({ ...m, committed: cells[i].committed, renewals: cells[i].forecast - cells[i].signs, pipeline: cells[i].signs, best: cells[i].committed + cells[i].forecast, once: 0, onceMaybe: 0, goal: null, over: null })),
   };
 }
 
