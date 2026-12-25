@@ -519,7 +519,7 @@ console.log("16. A call is read whole, once, with its minutes beside it");
   check("16b each fact has the minute it was said, inside one person's long line and past midnight", at("The forecast") === "00:30" && at("twelve thousand") === "08:10" && at("notice") === "08:10" && at("six-month") === "12:40" && r.minutes === 13, r.times);
   const stamped = CT.withTimes?.(r.text, r.times ?? []) ?? "";
   check("16c a reader of stamped text gets one, a line for each part", stamped === "[00:00] Jordan Reyes: Thanks for the time, Marcus.\n[00:30] Marcus Bell: The forecast is a guess.\n[08:10] Marcus Bell: We can do twelve thousand dollars a month. and thirty days' notice.\n[12:40] Jordan Reyes: A six-month term works.", stamped);
-  check("16d   and the fee then says its minute; who said what reads the same either way", moneyFromCall(stamped).rows[0]?.source === "call 08:10" && JSON.stringify(parseTranscript(stamped)) === JSON.stringify(parseTranscript(r.text)), moneyFromCall(stamped).rows);
+  check("16d   and the fee then says its minute; who said what reads the same either way", moneyFromCall(stamped).said[0]?.at === "08:10" && JSON.stringify(parseTranscript(stamped)) === JSON.stringify(parseTranscript(r.text)), moneyFromCall(stamped).said);
   check("16e an hour in reads 1:02:40; no times, no minute and the same text back", CT.clockWords?.(3760) === "1:02:40" && CT.saidAt?.([], 5) === null && CT.withTimes?.(plain, []) === plain);
 
   /* the fake Granola: one call, as it stands at a moment */

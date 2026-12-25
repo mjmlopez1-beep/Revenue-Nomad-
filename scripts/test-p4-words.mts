@@ -331,11 +331,18 @@ console.log("2. Who said it, and where it stood");
     ["taken back after the yes", "Jordan: My fee is twelve thousand a month.\nVera: Deal.\nJordan: Scratch that, let me rework it."],
     ["a condition on it", "Jordan: My fee is twelve thousand a month if you take the full year.\nVera: Okay."],
     ["a condition on the yes", "Jordan: I'm asking twelve thousand a month.\nVera: Deal, if Tom signs."],
-    ["the yes is to something else said after it", "Jordan: I'm asking twelve thousand a month. Shall we meet Monday?\nVera: Yes."],
+    ["the yes is to something else said after it", "Jordan: I'm asking twelve thousand a month. Shall we meet Monday?\nVera: Deal."],
     ["the yes comes after other talk", "Jordan: I'm asking twelve thousand a month.\nVera: Tell me about the team.\nJordan: Four people.\nVera: Deal."],
     ["somebody nobody can place", "Jordan: My fee is twelve thousand a month.\nSpeaker 3: Okay."],
     ["two people by the member's name", "Jordan: My fee is twelve thousand a month.\nJordan Reyes: Okay.\nVera: Okay."],
     ["what the member charges somewhere else", "Jordan: At Dunmere I charge twelve thousand a month.\nVera: Deal."],
+    ["a price that ends", "Jordan: My fee is twelve thousand a month until June.\nVera: Okay."],
+    ["a much smaller figure after the yes", "Jordan: My fee is twelve thousand a month.\nVera: Deal.\nJordan: Great.\nVera: We could pay two thousand a month."],
+    ["two prices in one breath", "Jordan: I'm asking twelve thousand a month. Or I'd do ten thousand a month for less.\nVera: Deal."],
+    ["the first of two prices in one breath is still on the table", "Jordan: Two days is sixteen thousand a month, or I'd do one for ten thousand a month.\nVera: Deal."],
+    ["too much, said later", "Jordan: My fee is twelve thousand a month.\nVera: Okay.\nJordan: Good.\nVera: It's just out of reach."],
+    ["a yes, and nothing that says it is the fee", "Jordan: That comes to twelve thousand a month.\nVera: Yes."],
+    ["a yes to something else's price, in talk of fees", "Vera: What's your fee?\nJordan: We'll get there. The warehouse takes twelve thousand a month.\nVera: Yes."],
     ["another currency on the call", "Vera: We pay in euros.\nJordan: My fee is twelve thousand a month.\nVera: Deal."],
     ["a price that changes, with no months said for it", "Jordan: My fee is twelve thousand a month for the first two months, then more.\nVera: Deal."],
   ];
@@ -343,9 +350,11 @@ console.log("2. Who said it, and where it stood");
   const kept = M.moneyFromCall("[00:09:30] Jordan: I'm asking twelve thousand a month.\n[00:09:40] Vera: Okay.", JOR).maybe;
   check("  and it comes back as the question, with its words and its minute", kept?.amount === 12000 && kept.at === "00:09:30" && kept.quote === "I'm asking twelve thousand a month", kept);
   const steps = M.moneyFromCall("Jordan: My fee is twelve thousand a month for months one to three, then nine thousand a month from month four.\nVera: Deal.", JOR).rows;
+  check("  a yes after a second price is a yes to that one alone", got("Jordan: I'm asking twelve thousand a month.\nVera: Mm-hm.\nJordan: The kickoff is four thousand dollars, one time.\nVera: Deal.") === "4000");
   check("  two prices with their months, agreed together, are two rows", steps.map((r) => `${r.amount} ${r.fromMonth ?? ""}-${r.toMonth ?? ""}`).join() === "12000 -3,9000 4-", steps);
   const typed = (notes: boolean) => amounts(M.moneyFromCall("- For Alderbrook\n- $8,000 a month for six months\n- Start in March", { name: JOR, notes })).join();
   check("  the member's own typed note of the fee is a row; the same lines from a call with no names are not", typed(true) === "8000" && !typed(false));
+  check("  and two prices in the notes are none", !amounts(M.moneyFromCall("- $8,000 a month for six months\n- $6,000 a month\n", { name: JOR, notes: true })).length);
 }
 
 /** Calls that end on a price: what it is, however they got there. Its last word decides. */

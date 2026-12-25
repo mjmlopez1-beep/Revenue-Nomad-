@@ -1035,7 +1035,6 @@ function mentionsIn(turns: Turn[], sides: Map<string, Side>): Mention[] {
           else if (met && !m.asks && (SAYS_YES.test(m.before) || FITS.test(m.tail) || /\bwe can do\b/.test(m.before))) m.stance = "agreed";
           else if ((YOU_SAID.test(m.before) && !/\bif we said\b/.test(m.before)) || /\b(?:come|go|get|move) down\b.*\bfrom\s*\$?$/.test(m.before)) m.echo = true;
           else if (roof || BUDGET.test(own)) m.stance = "budget";
-          else if (floor) continue;
           else if (m.asks && m.cadence && (P_IT.test(plainly(m.before)) || /\bso\W*$/.test(m.before)) && !COUNTERS.test(own)) m.echo = true;
           else if ((COUNTERS.test(own) || (haggling && (SAYS_YES.test(m.before) || FITS.test(m.tail) || P_BARE.test(plainly(ownClause(m.before)))))) && !SPENT.test(m.before.replace(/\b(?:pay|spend)\b/g, ""))) m.stance = "asked";
           else {
@@ -1354,14 +1353,15 @@ function gateOf(turns: Turn[], sides: Map<string, Side>, ms: Mention[], known: b
   return (m) => {
     const who = side(m.turn);
     if (who === "unknown" || m.upTo || m.back || m.soft || m.cond || m.foreign || m.stance === "refused") return false;
-    if (CONDITION.test(m.sent) || SPENT.test(m.sent.replace(/\b(?:charge|bill|pay you)\b/g, "")) || GOES.test(m.after) || FOR_OTHER.test(m.after) || !CLEAN.test(m.after.replace(/^\s*(?:dollars?|bucks)\b/, ""))) return false;
+    if (CONDITION.test(m.sent) || SPENT.test(m.sent.replace(/\b(?:charge|bill|pay you)\b/g, "")) || !CLEAN.test(m.after.replace(/^\s*(?:dollars?|bucks)\b/, ""))) return false;
     // Another figure for the same thing: later, or in the same breath.
     const others = ms.filter((x) => x.amount !== m.amount && kind(x) === kind(m));
     const steps = others.length > 0 && !!stepOf(m) && others.every((x) => x.turn === m.turn && !!stepOf(x));
     if (!steps && (stepOf(m) || STEPS.test(m.sent) || others.some((x) => x.index > m.index || (x.turn === m.turn && x.stance !== "refused")))) return false;
     const rest = turns.map((_, k) => k).filter((k) => k > m.turn);
-    if (rest.some((k) => side(k) === "unknown" || NO.test(texts[k]) || TAKEN_BACK.test(texts[k]) || sents[k].some((s) => TURNS.test(s.text)) || numbersIn(texts[k]).some((x) => x.value !== m.amount && x.value >= m.amount / 4 && x.value <= m.amount * 4))) return false;
-    const same = ms.filter((x) => x.amount === m.amount && !x.upTo);
+    if (rest.some((k) => side(k) === "unknown" || NO.test(texts[k]) || TAKEN_BACK.test(texts[k]) || sents[k].some((s) => TURNS.test(s.text)))) return false;
+    // A figure of about that size said after it, whatever it was for.
+    if ([m.turn, ...rest].some((k) => numbersIn(texts[k]).some((x) => turns[k].index + x.index > m.index && !ms.some((y) => y.index === turns[k].index + x.index) && x.value !== m.amount && x.value >= m.amount / 4 && x.value <= m.amount * 4))) return false;
     const reply = answerTo(m.turn);
     if (who === "client") return !m.asks || COUNTERS.test(m.sent) ? talks(m) && last(m) && plainYes(reply, m.amount) : false;
     if (!m.own) return false;
@@ -1371,8 +1371,6 @@ function gateOf(turns: Turn[], sides: Map<string, Side>, ms: Mention[], known: b
     const explicit = named || MY_FEE_AFTER.test(m.after);
     // Agreed: the client's clear yes, right after, to a price the member put as their own.
     if ((explicit || talks(m)) && last(m) && plainYes(reply, m.amount)) return true;
-    // Both said it: the client as the member's fee.
-    if (explicit && same.some((x) => x.index > m.index && side(x.turn) === "client" && !x.asks && FEE_TALK.test(x.sent) && !COLD.test(texts[x.turn]) && !MAYBE.test(texts[x.turn]))) return true;
     // Said in so many words, the only price on the call, and nobody was cool about it.
     return explicit && !steps && !m.asks && ms.every((x) => x.amount === m.amount || shapeOf(x).optional) && rest.every((k) => side(k) !== "client" || (k === rest.find((j) => turns[j].who === turns[k].who) ? easy(k) : !STILL.test(texts[k]) && !numbersIn(texts[k]).some((x) => x.money)));
   };
