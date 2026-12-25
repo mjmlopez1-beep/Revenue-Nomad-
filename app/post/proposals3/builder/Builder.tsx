@@ -20,12 +20,12 @@ import { useLeaveGuard } from "../../leaveGuard";
 import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
 import { BrandLogo } from "../../../ui/BrandLogo";
-import { api, live, open3, toEvidence, usd, when, type Res, type Start3 } from "../api";
+import { api, live, toEvidence, usd, when, type Res, type Start3 } from "../api";
 import { Ic } from "../icons";
 import { FeeSummary, SignerForm } from "../editor/Fees";
 import { QuoteBlock } from "../quote/QuoteBlock";
 
-/** The recorder's call the text came from: its id, when it was and who was on it. Sent with the start, so none of it is asked again. */
+/** The recorder's call the text came from: its id and who was on it. Sent with the start, so none of it is asked again. */
 type PickedCall = NonNullable<Start3["call"]>;
 const peopleIn = (list: CallPerson[]) => list.map((p) => ({ name: p.name, email: p.email })).filter((p) => p.name || p.email);
 type Kind = "call" | "bullets" | "file" | "granola";
@@ -88,7 +88,7 @@ export function DealPicker({ text, company, setCompany, deal, setDeal }: { text:
           </div>
         </div>
       ) : null}
-      <p className="pb-hint">{deal && renewal ? `A renewal for your won deal at ${company}. It stays Won.` : deal && deals.length && !deals.some((d) => d.companyId === deal) ? "Your pipeline moves when they accept." : deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company. Your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
+      <p className="pb-hint">{deal && renewal ? `A renewal for your won deal at ${company}. It stays Won.` : deal && !deals.some((d) => d.companyId === deal) ? "Your pipeline moves when they accept." : deal ? `Linked to your pipeline deal. ${match ?? ""}` : company.trim() ? "A new company. Your pipeline moves when they accept." : "Pick the deal this is for, or type a new company."}</p>
     </div>
   );
 }
@@ -163,7 +163,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
     setBusy(null);
     if (r.error !== undefined || !r.text) return setErr(r.error || "Granola didn't send that call. Paste it instead.");
     const people = peopleIn(r.attendees).length ? peopleIn(r.attendees) : c.people;
-    setText(r.text), setCall({ ...c, when: r.when || c.when, people }), setKind("granola"), setLabel("Granola call"), void peek(r.text);
+    setText(r.text), setCall({ ...c, people }), setKind("granola"), setLabel("Granola call"), void peek(r.text);
   };
   /** Who was on the picked call, for the member's own screen. The names go with the start as `call`, never as its label. */
   const callWords = call?.people.length ? `Granola: ${call.people.map((p) => p.name || p.email).join(", ")}` : "Granola call";
@@ -174,17 +174,14 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
   }, [asked?.id]);
   const go = async (manual = false) => {
     setErr(null);
-    // This call's draft is there already and nobody outside has seen it: it opens instead of a second one.
-    const had = call ? list.proposals.find((p) => p.p3?.state === "draft" && p.fromCall?.recorder === call.recorder && p.fromCall.id === call.id && !p.send && !p.history.length) : null;
-    if (had) {
-      const v = await open3(had.id);
-      if (!v.error) return toast("This call's draft was there already. Here it is."), onOpen(v, text, callWords);
-    }
     setBusy("Reading what you dropped");
     const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, agree: agree || undefined, ...(manual ? { manual: true } : {}), ...(call ? { call } : {}) }, setBusy);
     let v: Res<View3> = r;
+    // This call's draft was there already: it opened as it was, instead of a second one.
+    const had = !r.error && list.proposals.some((p) => p.id === r.proposal.id);
+    if (had) toast("This call's draft was there already. Here it is.");
     // The cases picked in the Evidence Bank start Proof, in place of the closest ones.
-    if (!r.error && start?.caseIds?.length) {
+    else if (!r.error && start?.caseIds?.length) {
       const p = await api({ op: "patch", id: r.proposal.id, rev: r.proposal.rev, proof: start.caseIds });
       if (p.error) toast(p.error, true);
       else v = p;
@@ -210,7 +207,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
           <button type="button" className={kind === "call" ? "on" : ""} onClick={() => (setKind("call"), box.current?.focus())}>Paste a call or notes</button>
           <button type="button" onClick={() => file.current?.click()}>Choose a file</button>
           <button type="button" className={kind === "bullets" ? "on" : ""} onClick={() => (setKind("bullets"), setLabel(""), setCall(null), box.current?.focus())}>Five bullets</button>
-          {calls?.map((c) => <button key={c.noteId} type="button" onClick={() => void pickCall({ recorder: "granola", id: c.noteId, when: c.when, people: peopleIn(c.with) })} title={when(c.when)}><BrandLogo brand="granola" size={15} named /> Granola: {c.title || c.with.map((w) => w.name || w.email).filter(Boolean).join(", ") || "a call"}</button>)}
+          {calls?.map((c) => <button key={c.noteId} type="button" onClick={() => void pickCall({ recorder: "granola", id: c.noteId, people: peopleIn(c.with) })} title={when(c.when)}><BrandLogo brand="granola" size={15} named /><span>Granola: {c.title || c.with.map((w) => w.name || w.email).filter(Boolean).join(", ") || "a call"}</span></button>)}
           <input ref={file} type="file" hidden accept=".txt,.vtt,.srt,.md,.docx,.pdf" onChange={(e) => e.target.files?.[0] && void take(e.target.files[0])} />
         </div>
         <div className="pb-for">
@@ -223,7 +220,7 @@ export function BuilderStart({ list, start, onOpen, onClose }: { list: Proposals
         {start?.caseIds?.length ? <p className="pb-hint">Proof starts with the {start.caseIds.length === 1 ? "case" : "cases"} you picked.</p> : null}
         {hint && (hint.signer || hint.fees.length) ? (
           <p className="pb-hint pb-found">
-            {hint.signer ? `Signer found: ${hint.signer}. ` : "The signer isn't named in this, so you'll add them. "}
+            {hint.signer ? `Signer found: ${hint.signer}. ` : call?.people.length ? "" : "The signer isn't named in this, so you'll add them. "}
             {hint.fees.length ? `Fees as said: ${hint.fees.slice(0, 3).join("; ")}.` : "No fee is stated, so it will be to confirm."}
           </p>
         ) : null}
@@ -251,6 +248,8 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   const [busy, setBusy] = useState<string | null>(null);
   const [building, setBuilding] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  /** What the page's build said when it failed: its two ways on show while that is still the last thing said. */
+  const [failed, setFailed] = useState<string | null>(null);
   const [chat, setChat] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [fees, setFees] = useState(false);
@@ -259,7 +258,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   const [signer, setSigner] = useState(false);
   const [call, setCall] = useState(callText);
   const end = useRef<HTMLDivElement | null>(null);
-  useEffect(() => void end.current?.scrollIntoView({ block: "end" }), [x.log.length, turns.length]);
+  useEffect(() => void end.current?.scrollIntoView({ block: "end" }), [x.log.length, turns.length, failed]);
   const take = (r: Res<View3>) => {
     setBusy(null);
     if (r.error) return setErr(r.error), false;
@@ -275,11 +274,13 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
     const r = await api<View3 & { said: string }>({ op: "edit", id, rev: v.proposal.rev, instruction: ins });
     if (take(r)) setTurns((t) => [...t, { me: ins, said: r.said, from }]), setChat("");
   };
-  const build = async () => {
-    setErr(null), setBuilding("Building the page");
-    const r = await live({ op: "build3", id, rev: v.proposal.rev, text: call }, setBuilding);
+  /** With Merlin; or, once that has failed, the sections laid out for the member to write. */
+  const build = async (manual = false) => {
+    setErr(null), setFailed(null), setBuilding(manual ? "Laying out your sections" : "Building the page");
+    const r = await live({ op: "build3", id, rev: v.proposal.rev, text: call, ...(manual ? { manual: true } : {}) }, setBuilding);
     setBuilding(null);
-    take(r);
+    // Changed elsewhere (409): neither button would help, so neither shows.
+    if (!take(r) && r.status !== 409) setFailed(r.error!);
   };
   if (building) return <div className="pb-full"><Generating label={building} title={v.proposal.title} cover={v.preview.brand.cover} on={v.preview.brand.onCover} /></div>;
 
@@ -319,6 +320,12 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
             </div>
           ) : null}
           {err ? <p className="p3-err" role="alert">{err}</p> : null}
+          {err && err === failed ? (
+            <div className="pb-renew-acts pb-failed">
+              <button type="button" className="m-btn m-btn-primary m-btn-sm" onClick={() => void build()}>Try again</button>
+              <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => void build(true)}>Write it myself</button>
+            </div>
+          ) : null}
           <div ref={end} />
         </div>
         {turns.length ? <div className="pb-ready"><Ic n="doc" s={22} /><b>Ready to edit?</b><button type="button" onClick={() => void build()}>Build the page</button></div> : null}

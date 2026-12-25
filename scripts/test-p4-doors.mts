@@ -9,7 +9,7 @@
  *  2. A workflow's "Start a proposal" makes a version 3 page, and opens the one there already.
  *  3. Version 3 off: both doors make what they made before.
  *  4. In the app: a company, a deal and the Evidence Bank open the new builder on that company, deal or case; Granola's
- *     calls show, and the picked call's id and people go with the start; an accepted proposal is countersigned there.
+ *     calls show, a build that fails offers Write it myself, and the picked call's id and people go with the start; an accepted proposal is countersigned there.
  *  5. Version 3 off: the same door opens the earlier start.
  *
  * Every company, person, call and token is made up. The AI, email and Granola are fakes; nothing leaves the machine.
@@ -55,7 +55,7 @@ writeFileSync(
   }),
 );
 const bill = { tier: "close", proUntil: iso(400 * DAY) };
-const deal = (id: string, companyId: string, stage: string, more: object = {}) => ({ id, companyId, stage, channel: "email", to: {}, source: "me", dates: { reach: iso(-20 * DAY), [stage]: iso(-2 * DAY) }, via: {}, due: null, follow: 0, lastOut: iso(-2 * DAY), seen: {}, notes: [], log: [], pitch: "Fractional CRO", updatedAt: iso(-2 * DAY), ...more });
+const deal = (id: string, companyId: string, stage: string, more: object = {}) => ({ id, companyId, stage, channel: "email", to: {}, source: "record", dates: { reach: iso(-20 * DAY), [stage]: iso(-2 * DAY) }, via: {}, due: null, follow: 0, lastOut: iso(-2 * DAY), seen: {}, notes: [], log: [], pitch: "Fractional CRO", updatedAt: iso(-2 * DAY), ...more });
 writeFileSync(
   path.join(world, "intel.json"),
   JSON.stringify({
@@ -67,7 +67,7 @@ writeFileSync(
     billing: { members: { mem_jor: bill, mem_sam: bill }, events: [], payments: [], ended: [] },
     // Jordan said yes to Merlin reading calls. Sam hasn't.
     aiDrafts: { mem_jor: iso(-5 * DAY) },
-    pipeline: { mem_jor: { entries: [deal("pl_du", "c_du", "meeting", { to: { name: "Marcus Bell", role: "CEO" } }), deal("pl_ha", "c_ha", "won")] } },
+    pipeline: { mem_jor: { entries: [deal("pl_du", "c_du", "meeting", { to: { name: "Marcus Bell", role: "CEO" } }), deal("pl_ha", "c_ha", "won")], intros: [] } },
     evidence: {
       mem_jor: [
         { id: "ev_forecast001", status: "ready", clientNamed: false, clientLabel: "A software company, $20M to $50M", title: "Forecast the board could trust", role: "Fractional CRO", fn: "Sales", start: "2025-01", end: "2025-09", hours: "20", size: "201–500", revenue: "$20M–$50M", motion: "Sales-led", industry: "Software", soldTo: "Finance teams", problems: ["Forecast accuracy"], workType: [], outcomes: [{ k: "Forecast miss", before: "31%", after: "8%" }], workedWith: [], answers: [], usedIn: [], files: [], text: "The forecast missed every quarter. I rebuilt the pipeline review and the forecast call. Forecast miss went from 31% to 8%.", createdAt: iso(-40 * DAY), updatedAt: iso(-40 * DAY) },
@@ -117,6 +117,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
 }) as typeof fetch;
 
 let acceptedId = "";
+let outlineId = "";
 let pubOf: (id: string) => string = () => "";
 async function inProcess() {
   const T = await import("../lib/table");
@@ -162,6 +163,7 @@ async function inProcess() {
   const pa = (await mine("mem_jor")).find((p) => p.id === a.id);
   check("the call's proposal is a version 3 outline for that company, written from the call", a.status === "done" && pa?.p3?.stage === "outline" && pa.p3.by === "merlin" && pa.companyId === "c_al" && pa.p3.money.rows.some((r) => r.amount === 12000), [a, pa?.templateId, !!pa?.p3]);
   check("  the call it came from is kept on it, and nothing was sent", pa?.fromCall?.recorder === "granola" && pa.fromCall.id === "not_doorcall000001" && !pa.sends.length, pa?.fromCall);
+  outlineId = a.id ?? "";
   const n1 = (await mine("mem_jor")).length;
   const ai1 = aiCalls;
   const again = await endedCall("mem_jor", "not_doorcall000001");
@@ -279,7 +281,7 @@ async function inBrowser() {
   };
 
   console.log("\nThe app, version 3 on");
-  let stop = await serve("on", { RN_PROPOSALS3: "1" });
+  let stop = await serve("on", { RN_PROPOSALS3: "1", RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-ant-test-fake", RN_AI_MODEL: "model-from-the-env", RN_AI_TEST_BASE_URL: "http://127.0.0.1:9/nobody" });
   for (const w of [390, 1280])
     await guard(`a company's Write a proposal, at ${w}`, async () => {
       const p = await companyDoor(w);
@@ -293,12 +295,39 @@ async function inBrowser() {
       await p.click(".pb-send");
       check("  the outline is made", await seen(p, ".pb-two"));
       const s = starts.at(-1);
-      check("  the start carries the picked call: its id, when it was, and who was on it by name and email", s?.op === "start3" && s.companyId === pubOf("c_co") && s.call?.recorder === "granola" && s.call.id === "not_pickedcall00001" && !!s.call.when && JSON.stringify(s.call.people) === JSON.stringify(PEOPLE), s?.call);
+      check("  the start carries the picked call: its id, and who was on it by name and email", s?.op === "start3" && s.companyId === pubOf("c_co") && s.call?.recorder === "granola" && s.call.id === "not_pickedcall00001" && JSON.stringify(s.call.people) === JSON.stringify(PEOPLE), s?.call);
       check("  and no one's name rides in its label", !/Vera/.test(String(s?.label)), s?.label);
       await p.waitForTimeout(600);
       check("  the ask is over: the address no longer says new, and the outline stays", !/new=1/.test(p.url()) && (await p.locator(".pb-two").count()) === 1, p.url());
       await p.click('[aria-label="Close"]:visible').catch(() => p.click(".pb-x"));
       check("  closing it goes to the list, not back to the start", (await seen(p, ".pl3")) && !(await p.locator(".pb-start").count()));
+      const kept = await p.evaluate(async () => (await (await fetch("/api/proposals")).json()).proposals.find((x: any) => x.fromCall?.id === "not_pickedcall00001"));
+      check("  the call is kept on the proposal", kept?.fromCall.recorder === "granola", kept?.fromCall);
+      await p.reload();
+      await p.goto(`${BASE}/?p=proposals&new=1`);
+      await p.click('.pb-chips button:has-text("Granola: Vera Tran")');
+      await seen(p, ".pb-file");
+      await p.fill("#pb-co", "Coppervale Health");
+      await p.click(".pb-send");
+      await seen(p, ".pb-two");
+      const all = await p.evaluate(async () => (await (await fetch("/api/proposals")).json()).proposals.filter((x: any) => x.fromCall?.id === "not_pickedcall00001").length);
+      check("  the same call picked again opens that draft, not a second one, and says so", all === 1 && (await p.locator("text=draft was there already").count()) > 0, all);
+      await p.context().close();
+    });
+  for (const w of [390, 1280])
+    await guard(`a build that fails, at ${w}`, async () => {
+      const p = await open(`/?p=proposals&pr=${outlineId}`, w);
+      await seen(p, ".pb-two");
+      check(`Write it myself isn't offered before a build has failed, at ${w}`, !(await p.locator('text="Write it myself"').count()));
+      await p.click(".pb-build");
+      check("  a build Merlin doesn't finish says so, with Try again and Write it myself", (await seen(p, 'text="Write it myself"', 60_000)) && (await p.locator('text="Try again"').count()) > 0 && (await p.locator(".pb-two").count()) === 1);
+      check("  both in sight", await p.locator('text="Write it myself"').isVisible() && ((b) => !!b && b.y + b.height <= p.viewportSize().height)(await p.locator('text="Write it myself"').boundingBox()));
+      await shot(p, `build-failed-${w}`);
+      if (w === 390) return p.context().close();
+      await p.click('text="Write it myself"');
+      check("  Write it myself lays the sections out in the editor", await seen(p, ".p3-full"));
+      const v = await p.evaluate(async (x: string) => (await fetch(`/api/proposals3?id=${x}`)).json(), outlineId);
+      check("  as a page, with every section of the outline", v.p3?.stage === "page" && ["cover", "heard", "plan", "investment", "accept"].every((k) => v.p3.blocks.some((b: any) => b.kind === k)), v.p3?.blocks?.map((b: any) => b.kind));
       await p.context().close();
     });
   await guard("Granola in the builder at 390", async () => {
@@ -373,7 +402,7 @@ async function inBrowser() {
   stop = await serve("off", {});
   await guard("off: a company's Write a proposal", async () => {
     const p = await companyDoor(1280);
-    check("off: a company's Write a proposal opens the earlier start, never the new builder", (await seen(p, "text=New proposal for Coppervale Health")) && !(await p.locator(".pb-start, .ui3.p3").count()));
+    check("off: a company's Write a proposal opens the earlier start, never the new builder", (await seen(p, "text=New proposal from a call")) && !(await p.locator(".pb-start, .ui3.p3").count()));
     await shot(p, "off-company-1280");
     await p.context().close();
   });

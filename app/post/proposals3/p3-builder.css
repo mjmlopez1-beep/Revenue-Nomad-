@@ -23,6 +23,7 @@
 .pb-file button { border: 0; background: none; color: inherit; display: grid; place-items: center; cursor: pointer; padding: 2px; }
 .pb-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 14px 0 0; }
 .pb-chips button { border: 1px solid var(--m-line-2); background: color-mix(in srgb, var(--m-panel, #fff) 70%, transparent); color: var(--m-ink-2); border-radius: 999px; padding: 7px 13px; font: 500 var(--m-fs-14)/1 var(--m-f-text); cursor: pointer; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pb-chips button:has(.brand-logo) { display: inline-flex; align-items: center; gap: 6px; } .pb-chips button > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; margin: -.125em 0; }
 .pb-chips button:hover, .pb-chips button.on { border-color: var(--m-amethyst); color: var(--m-am-ink); background: var(--m-panel, #fff); }
 .pb-for { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin-top: 26px; text-align: left; }
 .pb-for label, .pb-site span { display: block; font: 600 var(--m-fs-12)/1 var(--m-f-text); color: var(--m-ink-2); margin-bottom: 6px; }

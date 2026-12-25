@@ -320,7 +320,7 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
   // Version 3 on for this member (RN_PROPOSALS3): the proposal opens in its builder. An SOW keeps its own template below: version 3 has none.
   if (!cx.sow && p3For(m.email)) {
     const { callDoor3 } = await import("../proposals/p3/door");
-    const made = await callDoor3(m, { recorder: call.recorder, id: call.id, when: call.startedAt, people: call.names.map((name) => ({ name })), text, companyId: call.company.pub, companyName: call.company.name ?? "", domain: call.company.domain }, cx.origin, cx.nowMs);
+    const made = await callDoor3(m, { recorder: call.recorder, id: call.id, people: call.names.map((name) => ({ name })), text, companyId: call.company.pub, companyName: call.company.name ?? "", domain: call.company.domain }, cx.origin, cx.nowMs);
     if (made) return made;
   }
   const s = await loadState();
@@ -344,7 +344,7 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
     id = String(out.proposal_id ?? "");
     if (!id) throw new Error("no proposal");
   }
-  // The call it came from, so Proposals marks this call "Draft ready" and a tap opens this draft (RN_PROPOSALS2).
+  // Neither way above keeps the call it came from (version 3's start does): kept here, so Proposals marks this call "Draft ready" and a tap opens this draft (RN_PROPOSALS2).
   const made = id;
   await T.mutate((d) => {
     const p = (d.proposals ?? []).find((x) => x.id === made && x.memberId === m.id);

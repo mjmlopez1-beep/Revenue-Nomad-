@@ -70,7 +70,7 @@ export function Accepted({ v, setV, onBack, onGone }: { v: View3; setV: (v: View
               <li className={stepAt("countersign").done ? "done" : "now"}>
                 <b>{stepAt("countersign").label}</b>
                 <span>{x.contract.title}, built from the accepted option and your terms.</span>
-                {!stepAt("countersign").done && v.proposal.status === "client_signed" ? <Countersign p={v.proposal} onDone={async () => take(await open3(id), "Countersigned. You both get the signed PDF.")} /> : null}
+                {!stepAt("countersign").done && v.proposal.status === "client_signed" ? <Countersign p={v.proposal} line="You both get the sealed PDF once you do." onDone={async () => take(await open3(id), "Countersigned. You both get the signed PDF.")} /> : null}
               </li>
               <li className="done"><b>Pipeline: {v.proposal.company.name} moved to Won</b><span>{barWords(x.accepted.money, x.accepted.pick).big}, with the schedule above as its value.</span></li>
               <li className={stepAt("deposit").done ? "done" : ""}>

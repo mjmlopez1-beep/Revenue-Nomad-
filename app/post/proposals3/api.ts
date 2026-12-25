@@ -52,7 +52,7 @@ export interface Start3 {
   /** Evidence Bank's "Use in a new proposal": Proof starts with these. */
   caseIds?: string[];
   /** A call picked before the builder opened. */
-  call?: { recorder: "granola"; id: string; when: string; people: { name: string; email: string }[] };
+  call?: { recorder: "granola"; id: string; people: { name: string; email: string }[] };
 }
 export const open3 = (id: string): Promise<Res<View3>> => fetch(`/api/proposals3?id=${encodeURIComponent(id)}`).then((r) => r.json()).catch(() => ({ error: "Merlin couldn't be reached. Check your connection and try again." }));
 /** Shows an amount the server worked out. Never adds anything up. */
