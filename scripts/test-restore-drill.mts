@@ -39,9 +39,11 @@ import { createServer, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { oneDay } from "./oneDay.mjs";
 
 const THIS = fileURLToPath(import.meta.url);
 const args = process.argv.slice(2);
+if (!args.length) await oneDay(1); // a backup is a day's, for its children too
 const DAY = 86_400_000;
 const TODAY = new Date().toISOString().slice(0, 10);
 

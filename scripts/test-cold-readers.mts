@@ -13,6 +13,9 @@
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FNS, makeWorld } from "./perf-world.mts";
+import { oneDay } from "./oneDay.mjs";
+
+await oneDay(1); // what is warmed is a day's
 
 let passed = 0;
 let failed = 0;
