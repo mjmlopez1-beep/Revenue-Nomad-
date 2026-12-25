@@ -29,7 +29,7 @@ import { QuoteBlock } from "../quote/QuoteBlock";
 type PickedCall = NonNullable<Start3["call"]>;
 const peopleIn = (list: CallPerson[]) => list.map((p) => ({ name: p.name, email: p.email })).filter((p) => p.name || p.email);
 /** Who was on a call, short: two names at most, then how many more. */
-const whoWords = (names: string[], more = 0): string => (names.length + more <= 2 || !names.length ? names.join(", ") : `${names[0]} and ${names.length - 1 + more} more`);
+const whoWords = (names: string[], more = 0): string => (names.length + more <= 2 || !names.length ? names.join(", ") : `${names[0].length > 26 ? `${names[0].slice(0, 25).trim()}…` : names[0]} and ${names.length - 1 + more} more`);
 const callName = (c: GranolaCall) => c.title || whoWords(c.with.map((w) => w.name || w.email).filter(Boolean), c.more) || "a call";
 const dayOf = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 type Kind = "call" | "bullets" | "file" | "granola";
@@ -271,10 +271,11 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
     // Changed somewhere else (409): the latest is loaded, so the next tap works, and the message stays.
     if (r.error && r.status === 409) {
       const now = await open3(id);
-      if (!now.error) {
+      if (now.error) r = { ...r, error: "This proposal changed in another tab or window. Reload the page to see the latest." };
+      else {
         setV(now);
         // It is a page now, or fixed: this screen goes, so its message goes with the member.
-        if (now.p3.stage !== "outline") toast(r.error, true);
+        if (now.p3.stage !== "outline") toast(r.error!, true);
       }
     }
     setBusy(null);

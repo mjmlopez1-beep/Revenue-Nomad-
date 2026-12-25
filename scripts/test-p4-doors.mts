@@ -208,6 +208,26 @@ async function inProcess() {
   const tick = await endedCall("mem_sam", "not_toolcall000001");
   check("  and its workflow opens that draft too", tick.id === m1.proposal_id, tick);
 
+  // The registered tools themselves, as the connector calls them (the made-up seed; no HTTP, no sign-in).
+  const tools = new Map<string, (a: object) => Promise<any>>();
+  const tool = (who: string, name: string, a: object): Promise<any> => {
+    MP.registerProposalTools({ registerTool: (n: string, _o: unknown, f: (a: object) => Promise<any>) => tools.set(n, f) } as never, { member: members.find((m) => m.id === who)!, origin: O } as never, (async (_c: unknown, work: () => Promise<unknown>) => work().catch((e: Error) => ({ refused: e.message }))) as never);
+    return tools.get(name)!(a);
+  };
+  const m5 = await tool("mem_sam", "draft_proposal_from_call", { granola_note_id: "not_toolcall000001", template: "sprint-90", company_id: pub("c_bi") });
+  const kept = (await mine("mem_sam")).find((p) => p.id === m1.proposal_id)!;
+  check("another template and company asked for on a call that has a draft: both are said not applied, each with how to change it", m5.proposal_id === m1.proposal_id && m5.not_applied?.length === 2 && /sprint-90.*create_or_update_proposal/.test(m5.not_applied[0]) && /company.*Dunmere Freight.*company_id/i.test(m5.not_applied[1]) && /Tell the member/.test(m5.next) && kept.companyId === "c_du", m5.not_applied);
+  check("  asked for as it is, nothing is said to be missing", !m2.not_applied && /unchanged/.test(String(m2.next)), m2.not_applied);
+  const m6 = await tool("mem_sam", "create_or_update_proposal", { proposal_id: m1.proposal_id, title: "Changed by the tool" });
+  check("  and a proposal of the earlier builder is still changed there", m6.saved === true && m6.title === "Changed by the tool", m6);
+  // Withdrawn, then asked for again.
+  await T.tableInternals.mutate((d) => {
+    const p = d.proposals!.find((x) => x.id === m3.proposal_id)!;
+    p.sends.push({ id: "s_withdrawn", version: p.version, signer: { name: "Vera Tran", email: "vera@alderbrook.example" }, doc: { title: p.title, blocks: [], from: { name: "Sam Okafor", title: "" } }, hash: "x", sentAt: iso(-DAY), expiresAt: null, voided: { at: iso(0), why: "member" }, events: [], views: 0 } as never);
+  });
+  const m7 = await viaTool("not_toolcall000002");
+  check("a withdrawn draft opened again is not called unchanged", m7.proposal_id === m3.proposal_id && /withdrawn before.*draft again/.test(String(m7.next)) && !/unchanged/.test(String(m7.next)), m7.next);
+
   console.log("\nVersion 3 on for admins only");
   Object.assign(process.env, { RN_PROPOSALS3: "optin", RN_ADMIN_EMAILS: "jor.p3@example.com" });
   const p3Of = async (who: string, id?: string) => !!(await mine(who)).find((p) => p.id === id)?.p3;
@@ -270,6 +290,44 @@ async function inProcess() {
   const three = await endedCall("mem_jor", "not_people00000002", "proposal", {}, quiet, [{ name: "Vera Tran", email: "vera@alderbrook.example" }, { name: "Marcus Bell", email: "marcus@alderbrook.example" }]);
   check("  with two on it, nobody is guessed", !(await mine("mem_jor")).find((p) => p.id === three.id)?.signer?.email);
   aiSigner = null;
+
+  console.log("\nThe connector and a version 3 proposal");
+  const reads = read;
+  const c1 = await tool("mem_jor", "draft_proposal_from_call", { granola_note_id: "not_connector00001", company_id: pub("c_al"), template: "sprint-90" });
+  const pc = (await mine("mem_jor")).find((p) => p.id === c1.proposal_id);
+  check("a call through the connector starts the outline every door makes, and says the template was not applied", !!pc?.p3 && pc.p3.stage === "outline" && pc.fromCall?.id === "not_connector00001" && c1.not_applied?.length === 1 && /sprint-90/.test(c1.not_applied[0]), c1);
+  check("  the answer is its link and what to do, never an empty page's words", !("blocks" in c1) && !("blanks" in c1) && c1.edit_on_merlin === `${O}/?p=proposals&pr=${c1.proposal_id}` && /Open it in Merlin to finish it/.test(c1.next ?? ""), c1);
+  const door1 = await endedCall("mem_jor", "not_connector00001");
+  const door2 = await P3.start3(JOR, { text: CALL, companyName: "Alderbrook Labs", call: { recorder: "granola", id: "not_connector00001" } }, O);
+  const c2 = await tool("mem_jor", "draft_proposal_from_call", { granola_note_id: "not_doorcall000002" });
+  check("one call, one draft, whichever door is first: the connector, the workflow or the app", door1.id === c1.proposal_id && door2.proposal.id === c1.proposal_id && c2.proposal_id === other.id && c2.already_there === true && read === reads + 1 && (await count("mem_jor", "not_connector00001")) === 1, [c1.proposal_id, door1.id, door2.proposal.id, c2.proposal_id, other.id]);
+  const c3 = await tool("mem_jor", "draft_proposal_from_call", { transcript: CALL, company_name: "Kestrel Bio" });
+  check("  a pasted call too, for a company Merlin doesn't have", !!(await mine("mem_jor")).find((p) => p.id === c3.proposal_id)?.p3 && c3.company === "Kestrel Bio", c3);
+  const n4 = (await mine("mem_jor")).length;
+  const c4 = await tool("mem_jor", "draft_proposal_from_call", { transcript: "Someone: We talked for a while about the forecast and the team, and agreed to speak again before the end of the month." });
+  check("  with no company given or named, it asks, and makes nothing", /Pass the company/.test(c4.refused ?? "") && (await mine("mem_jor")).length === n4, c4);
+  const was = JSON.stringify((await mine("mem_jor")).find((p) => p.id === c1.proposal_id));
+  const plain = (x: { refused?: string }) => /changed and shared there/.test(x.refused ?? "") && (x.refused ?? "").includes(c1.proposal_id);
+  const tries = [
+    await tool("mem_jor", "create_or_update_proposal", { proposal_id: c1.proposal_id, title: "Written by the tool", blocks: [{ block_id: "cover", body: "Words that never show" }] }),
+    await tool("mem_jor", "change_proposal", { proposal_id: c1.proposal_id, sections: [{ title: "Cover", body: "Words that never show" }], apply: true }),
+    await tool("mem_jor", "change_proposal", { proposal_id: c1.proposal_id, instruction: "Make it two phases" }),
+    await tool("mem_jor", "send_proposal_for_signature", { proposal_id: c1.proposal_id, signer_name: "Vera Tran", signer_email: "vera@alderbrook.example", my_signature: "none" }),
+    await tool("mem_jor", "send_proposal_for_signature", { proposal_id: c1.proposal_id, signer_name: "Vera Tran", signer_email: "vera@alderbrook.example", my_signature: "none", confirm: true }),
+  ];
+  check("no tool writes or sends it: each refuses in plain words, with the link", tries.every(plain), tries);
+  check("  and nothing about it changed, and nothing went out", JSON.stringify((await mine("mem_jor")).find((p) => p.id === c1.proposal_id)) === was);
+  const c5 = await tool("mem_jor", "get_proposal", { proposal_id: c1.proposal_id });
+  check("  read through the connector, it is its link too", !("blocks" in c5) && c5.edit_on_merlin === c1.edit_on_merlin, c5);
+  const { NextRequest: NR } = await import("next/server");
+  const PR = await import("../app/api/proposals/route");
+  // An outline with a signer and words the earlier gate would let by: only the rule itself stops it.
+  const viaApp = await PR.POST(new NR(`${O}/api/proposals`, { method: "POST", headers: { "content-type": "application/json", cookie: `rn_table=${JOR}` }, body: JSON.stringify({ op: "send", id: outlineId, quiet: true, signer: { name: "Vera Tran", email: "vera@alderbrook.example" }, memberSign: "none" }) }));
+  const said = await viaApp.json();
+  check("the app's earlier send refuses it too, whatever the request says", viaApp.status === 409 && /tap Share/.test(said.error ?? "") && !(await mine("mem_jor")).find((p) => p.id === outlineId)!.sends.length, [viaApp.status, said.error]);
+  const C2 = await import("../lib/documents/contracts2");
+  const listed = (await C2.signingList(JOR, O)).proposals.filter((p) => pc && [outlineId, c1.proposal_id].includes(p.id));
+  check("  and Contracts never offers it as ready to send: it opens on its page", listed.length > 0 && listed.every((p) => !p.ready), listed);
 
   console.log("\nWhat was asked for in the app is read, never taken");
   const g = globalThis as { window?: unknown; CustomEvent?: unknown };
@@ -461,6 +519,12 @@ async function inBrowser() {
     check("  with no button there that can't help", !(await p.locator('text="Write it myself"').count()));
     await p.click(".pb-build");
     check("  Build the page then builds the latest: no second refusal", (await seen(p, "text=didn't finish the page", 60_000)) && !(await p.locator("text=changed in another tab").count()));
+    // The latest can't be loaded this time.
+    const third = await p.evaluate(async (x: string) => (await fetch(`/api/proposals3?id=${x}`)).json(), outline2);
+    await post3(p, { op: "patch", id: outline2, rev: third.proposal.rev, title: "Changed a third time" });
+    await p.route("**/api/proposals3?id=**", (q: any) => q.abort());
+    await p.click(".pb-build");
+    check("  when the latest can't be loaded, the message doesn't say it was", (await seen(p, "text=Reload the page to see the latest")) && !(await p.locator("text=Merlin loaded the latest").count()));
     await p.context().close();
   });
   await guard("two calls alike, and a crowded one", async () => {
@@ -488,6 +552,11 @@ async function inBrowser() {
     await seen(p, ".pb-file");
     await p.click('text="Paste a call or notes"');
     check("  Paste a call or notes lets the picked call go: no tag, an empty box", !(await p.locator(".pb-file").count()) && (await p.inputValue(".pb-box textarea")) === "" && (await p.locator(".pb-box textarea").isEditable()));
+    gcalls = [{ ...GCALL, noteId: "not_longname000001", with: crowd.map((x, k) => (k ? x : { ...x, name: "Bartholomew-Maximilian Featherstonehaugh-Cholmondeley" })), more: 22 }];
+    await p.goto(`${BASE}/?p=proposals&new=1`);
+    await seen(p, '.pb-chips button:has-text("Granola")');
+    const long = p.locator('.pb-chips button:has-text("Granola") > span').last();
+    check("  a very long first name never hides how many more", /and 29 more$/.test(await long.innerText()) && (await long.evaluate((e: HTMLElement) => e.scrollWidth <= e.clientWidth + 1)), await long.innerText());
     gcalls = [GCALL];
     await p.context().close();
   });

@@ -24,6 +24,7 @@ const companyDraftIn = (s: State, memberId: string, companyId: string): StoredPr
 
 export interface DoorCall {
   recorder: string;
+  /** The recorder's id for it, or "" for a call with none (pasted): then nothing ties it to one already drafted. */
   id: string;
   people: { name: string; email?: string }[];
   text: string;
@@ -37,8 +38,8 @@ export interface DoorCall {
 /** The proposal for a call: its draft if there is one, else start3's outline from the call. Null when version 3 can't start from it (no company known, or too few words). */
 export async function callDoor3(m: { id: string; token: string }, c: DoorCall, origin?: string, nowMs = Date.now()): Promise<Made3 | null> {
   const s = await loadState();
-  const fromCall = { recorder: c.recorder, id: c.id };
-  const had = await openCallDraft(m.id, fromCall, true, origin, nowMs);
+  const fromCall = c.id ? { recorder: c.recorder, id: c.id } : null;
+  const had = fromCall && await openCallDraft(m.id, fromCall, true, origin, nowMs);
   if (had) return { id: had.id, via: "rules", opened: true };
   const text = c.text.trim().slice(0, MAX_TRANSCRIPT);
   if (text.length < 80 || (!c.companyId && !c.companyName && !c.domain)) return null;
