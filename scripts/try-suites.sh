@@ -12,7 +12,8 @@
 # build here leaves the type check out: ask for the suite "types".
 #
 # Six jobs of tries run at once at most, whoever asked, so that a full run of CI finds its machines free. The others wait their
-# turn on GitHub ("pending"), in the place of the queue with the fewest before them.
+# turn on GitHub ("pending"), in the place of the queue with the fewest before them. The sixth place is for tries whose suites take
+# under two minutes, so a short one never waits behind a long one.
 #
 # Exits 0 when every suite passed, 1 when one failed, 2 when one could not be run. TRY_MINUTES (default 60) is the longest wait.
 # It needs gh signed in, for the REST API only.
