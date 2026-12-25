@@ -712,6 +712,8 @@ export function planNote(f: PlanNoteFacts): { subject: string; sentences: [strin
 export const SAY = {
   saved: "Saved.",
   added: (name: string): string => `${open(name)} is on your list.`,
+  /** After any of these, when the agreement was the one a deal waited for: "Larkfield Energy is on your list. Their deal is marked won." */
+  dealWon: "Their deal is marked won.",
   addedMany: (n: number): string => `${many(n, "client")} added.`,
   had: (name: string): string => `${open(name)} is on your list already.`,
   hadAll: "They are all on your list already.",

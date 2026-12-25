@@ -771,7 +771,8 @@ part("3. A deal that is won");
   const LARK = { amount: 12000, start: "2027-02-01", until: "2027-07-31", then: "monthly", notice: 30 };
   const paper = { id: "dr3", at: iso(), from: "sow", file: "Larkfield SOW.pdf", name: "Larkfield Energy", companyId: CO.lark[0], key: "f3", term: { kind: "retainer", cents: 1_200_000, start: "2027-02-01", until: "2027-07-31", then: "monthly", notice: 30 }, rows: [], asks: [] };
   // A minute between one tap and the next.
-  const sign = () => (later(MIN), pipe({ type: "pipeline.signed", id: "mo_lark", start: "2027-02" }));
+  // An agreement that came on file signed has won the deal already: there is nothing left to tap.
+  const sign = async () => (later(MIN), (await entry("mo_lark"))!.stage === "won" ? undefined : pipe({ type: "pipeline.signed", id: "mo_lark", start: "2027-02" }));
   const move = (stage: string) => (later(MIN), pipe({ type: "pipeline.move", id: "mo_lark", stage }));
   const typed = (term?: object) => (later(MIN), ok({ op: "addClient", name: "Larkfield Energy", ...(term ? { term } : {}) }));
   const WAYS: [string, () => Promise<unknown>][] = [
@@ -831,7 +832,8 @@ part("3. A deal that is won");
       if (way !== "won on the Pipeline page") continue;
       const was = client(q, "Larkfield Energy").terms[0].value;
       later(MIN);
-      await pipe({ type: "pipeline.won", id: "mo_lark", pricing: "monthly", rate: 14000, start: "2027-02", months: 6 });
+      // The form opens with the month the deal says, which it has from the SOW.
+      await pipe({ type: "pipeline.won", id: "mo_lark", pricing: "monthly", rate: 14000, start: (await entry("mo_lark"))!.start, months: 6 });
       const [on, x] = [client(await page(), "Larkfield Energy"), await filed()];
       if (on.pays !== "$14,000 a month" || on.terms.length !== 1 || text([on.terms[0].value.start, on.terms[0].value.until]) !== text([was.start, was.until]) || x.length !== 1) lost.push([how, "then $14,000 typed on the won deal", on.pays, on.terms.map((t) => t.value), x]);
     }

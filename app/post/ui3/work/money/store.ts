@@ -13,6 +13,7 @@ import { applyMoney } from "@/lib/moneyBook";
 import { moneyPage } from "@/lib/moneyPage";
 import type { MoneyAnswer, MoneyOp, MoneyPage } from "@/lib/moneyTypes";
 import { errorText, useToast } from "../../../../ui/shared";
+import { loadPipeline } from "../../../pipelineStore";
 
 const OFFLINE = "Merlin couldn't be reached. Check your connection and try again.";
 const REFUSED = "That didn't go through. Try again.";
@@ -124,6 +125,8 @@ export function money(op: MoneyOp): Promise<MoneyAnswer> {
     going = going.filter((x) => x !== g);
     if (a.page) take(a.page);
     redraw();
+    // A deal changed with it: Today, the board and Home read it again.
+    if (a.ok && a.deals) void loadPipeline(true);
     return a;
   });
 }
