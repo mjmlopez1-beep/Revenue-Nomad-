@@ -8,7 +8,7 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MonthView, RowView } from "@/lib/moneyTypes";
 import { signsOf, usd, usdShort } from "./chart";
-import { Amounts, Legend, ONCE, Sky, Strip, beside } from "./Months";
+import { Amounts, Cut, Legend, ONCE, Sky, Strip, Total, beside, vsGoal } from "./Months";
 import { useAll, useLegend, useOnce } from "./Home";
 import { useMo } from "./nav";
 import { B, Back, Card, Lab, Logo, Pair } from "./parts";
@@ -75,7 +75,7 @@ function Month({ i, set }: { i: number; set: (i: number) => void }) {
       </div>
       <Pair label="Committed" value={usd(m.committed)} />
       <Pair label="Best case" value={usd(m.best)} />
-      {m.over !== null && <Pair label={m.over < 0 ? "Short of your goal" : "Over your goal"} value={usd(Math.abs(m.over))} />}
+      {m.over !== null && <Pair label="Best case vs goal" value={vsGoal(m.over)} />}
       {shown.length > 0 && (
         <ul className="mo-list lined">
           {shown.map((r) => {
@@ -85,8 +85,10 @@ function Month({ i, set }: { i: number; set: (i: number) => void }) {
               <li key={r.id}>
                 <Row r={r} onClick={() => r.kind === "client" && go({ k: "client", id: r.id })}>
                   <span className="n">
-                    <b>{r.face.name}</b>
-                    <small>{!all ? r.lines.once : c.committed ? r.lines.committed : r.lines.forecast}</small>
+                    <b>
+                      <Cut t={r.face.name} />
+                    </b>
+                    <small>{!all ? r.lines.once : c.committed ? r.lines.committed : (c.optOut ?? r.lines.forecast)}</small>
                   </span>
                   <span className="v">
                     {usd(all || c.once)}
@@ -117,38 +119,45 @@ function Row({ r, onClick, children }: { r: RowView; onClick: () => void; childr
   );
 }
 
-/** "By client": each one's year, the largest first. */
+/** "By client": each one's year, the largest first. What waits for a signature comes after the clients, however many those are. */
 function ByClient() {
   const { page, go, openDeal } = useMo();
-  const { shown, left, more } = useAll(page.rows, 10);
+  const { shown, left, more } = useAll(
+    page.rows.filter((r) => r.kind === "client"),
+    10,
+  );
   const legend = useLegend(page.months);
+  const card = (r: RowView) => {
+    const only = !r.sum && r.once > 0;
+    const at = only ? page.months[r.cells.findIndex((c) => c.once)] : null;
+    return (
+      <section key={r.id} className="mo-card mo-yc" data-row={r.id}>
+        <button type="button" className="mo-cl" onClick={() => (r.kind === "deal" ? openDeal(r.id) : go({ k: "client", id: r.id }))}>
+          <Logo f={r.face} />
+          <span className="n">
+            <b>
+              <Cut t={r.face.name} />
+            </b>
+            <small>{r.line}</small>
+          </span>
+          <span className="v">
+            {usd(only ? r.once : r.sum)}
+            <small>{at ? at.name : "12 months"}</small>
+          </span>
+        </button>
+        {!only && <Strip row={r} months={page.months} marks={r.marks} line={`${r.face.name}: ${r.words}`} axis />}
+      </section>
+    );
+  };
   return (
     <>
-      {shown.map((r) => {
-        const only = !r.sum && r.once > 0;
-        const at = only ? page.months[r.cells.findIndex((c) => c.once)] : null;
-        return (
-          <section key={r.id} className="mo-card mo-yc" data-row={r.id}>
-            <button type="button" className="mo-cl" onClick={() => (r.kind === "deal" ? openDeal(r.id) : go({ k: "client", id: r.id }))}>
-              <Logo f={r.face} />
-              <span className="n">
-                <b>{r.face.name}</b>
-                <small>{r.line}</small>
-              </span>
-              <span className="v">
-                {usd(only ? r.once : r.sum)}
-                <small>{at ? at.name : "12 months"}</small>
-              </span>
-            </button>
-            {!only && <Strip row={r} months={page.months} marks={r.marks} line={`${r.face.name}: ${r.words}`} axis />}
-          </section>
-        );
-      })}
+      {shown.map(card)}
       {left > 0 && (
         <B full onClick={more}>
           Show all {left}
         </B>
       )}
+      {page.rows.filter((r) => r.kind === "deal").map(card)}
       <Legend items={shown.some(beside) ? [...legend, ONCE] : legend} />
     </>
   );
@@ -175,6 +184,12 @@ function Phone({ by: first, month }: { by?: "month" | "client"; month?: string }
   const card = useRef<HTMLDivElement>(null);
   const gap = page.goal.gap;
   const goal = page.goal.cents !== null;
+  // Under a goal that is missed the page ends with what to do about it. The month's own list opens when it is asked for.
+  const [listed, setListed] = useState(!gap || !!month);
+  const see = (i: number) => {
+    setAt(i);
+    setListed(true);
+  };
   return (
     <>
       <Back to={backTo} onClick={back} />
@@ -184,11 +199,11 @@ function Phone({ by: first, month }: { by?: "month" | "client"; month?: string }
       <div className="mo-sums">
         <Card>
           <small>Committed</small>
-          <b className="mo-n">{usd(page.sum.committed)}</b>
+          <Total cents={page.sum.committed} all={[page.sum.committed, page.sum.best]} />
         </Card>
         <Card>
           <small>Best case</small>
-          <b className="mo-n">{usd(page.sum.best)}</b>
+          <Total cents={page.sum.best} all={[page.sum.committed, page.sum.best]} />
         </Card>
       </div>
       <div className="mo-seg" role="group" aria-label="Show the 12 months">
@@ -204,7 +219,7 @@ function Phone({ by: first, month }: { by?: "month" | "client"; month?: string }
         <>
           <Card className="chart">
             <Goal />
-            <Sky months={page.months} rows={page.rows} today={page.today} h={150} sel={at} onPick={setAt} onceWords={once} />
+            <Sky months={page.months} rows={page.rows} today={page.today} h={150} sel={at} onPick={see} onceWords={once} />
             <Quarters />
             <Legend items={legend} />
           </Card>
@@ -218,8 +233,8 @@ function Phone({ by: first, month }: { by?: "month" | "client"; month?: string }
                 </B>
                 <B
                   onClick={() => {
-                    setAt(page.months.findIndex((m) => m.month === gap.month));
-                    card.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    see(page.months.findIndex((m) => m.month === gap.month));
+                    requestAnimationFrame(() => void card.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
                   }}
                 >
                   See {page.months.find((m) => m.month === gap.month)?.name}
@@ -228,7 +243,7 @@ function Phone({ by: first, month }: { by?: "month" | "client"; month?: string }
             </section>
           )}
           <div ref={card} className="mo-anchor">
-            <Month i={at} set={setAt} />
+            {(listed || !gap) && <Month i={at} set={setAt} />}
           </div>
         </>
       )}
@@ -269,9 +284,9 @@ function Schedule() {
   const open = (r: RowView) => (r.kind === "deal" ? openDeal(r.id) : go({ k: "client", id: r.id }));
   const row = (r: RowView, sum: React.ReactNode) => (
     <div key={r.id} className="mo-sg rule client">
-      <button type="button" className="name" data-row={r.id} title={r.face.name} onClick={() => open(r)}>
+      <button type="button" className="name" data-row={r.id} onClick={() => open(r)}>
         <Logo f={r.face} s={26} />
-        <span>{r.face.name}</span>
+        <Cut t={r.face.name} size={14} />
       </button>
       <Strip row={r} months={months} marks={r.marks} line={`${r.face.name}: ${r.words}`} />
       {sum}
@@ -300,9 +315,9 @@ function Schedule() {
         <div className="mo-sg top">
           <div className="mo-side-sums">
             <small className="c">Committed</small>
-            <b className="mo-n">{usd(page.sum.committed)}</b>
+            <Total cents={page.sum.committed} all={[page.sum.committed, page.sum.best]} />
             <small>Best case</small>
-            <b className="mo-n">{usd(page.sum.best)}</b>
+            <Total cents={page.sum.best} all={[page.sum.committed, page.sum.best]} />
           </div>
           <Sky months={months} rows={page.rows} today={page.today} h={clients.length > 12 ? 110 : 172} by="kind" num={14} axis="big" lane={false} onceWords={once} />
           <small className="foot">12 months</small>

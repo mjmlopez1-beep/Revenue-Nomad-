@@ -823,6 +823,9 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   const handled = (s: Suggestion) => (s.from === "won" ? onFile.has(s.id) : paidFor.has(`n:${s.face.name.toLowerCase()}`) || (!!s.face.company && paidFor.has(`c:${s.face.company}`)));
   const fresh = source.suggestions.filter((s) => !used.has(s.id) && !handled(s)).map((s) => ({ ...s, face: { ...s.face, short: names(s.face.name) } }));
   const needPay = [...waiting, ...fresh];
+  // The totals miss each of them, on the list or only known of. A won deal whose own card asks is not counted a second time.
+  const carded = new Set(wins.slice(0, APART).map((m) => m.deal));
+  const need = needPay.filter((s) => !carded.has(s.id)).length;
 
   const blank = open.filter((d) => !slips.has(d.id));
   const quarters = quartersOf(view.months).map((q) => {
@@ -847,7 +850,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     clients,
     past,
     needPay,
-    needPayWords: waiting.length ? needPayWords(waiting.length) : null,
+    needPayWords: need ? needPayWords(need) : null,
     goal,
     tiles,
     renewals,

@@ -14,7 +14,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { MonthView } from "@/lib/moneyTypes";
-import { TIGHT, skyOf, staysOf, stripOf, topOf, usd, usdShort, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
+import { TIGHT, skyOf, staysOf, stripOf, topOf, twoLines, usd, usdShort, type Block, type ChartMonth, type ChartRow, type Measure, type Tone, type Txt } from "./chart";
 
 const useIsoLayout = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
@@ -55,6 +55,41 @@ function useWidth(ref: React.RefObject<HTMLElement | null>): number {
   return w;
 }
 
+/** A name on two lines at most, cut after a whole word. A screen reader, and a pointer on it, get all of it. */
+export function Cut({ t, size = 16 }: { t: string; size?: 14 | 16 }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const w = useWidth(ref);
+  const measure = useMeasure();
+  const s = w ? twoLines(t, w, size, 700, measure) : t;
+  return (
+    <span className="mo-cut" ref={ref} title={s === t ? undefined : t}>
+      {s === t ? (
+        t
+      ) : (
+        <>
+          <span aria-hidden="true">{s}</span>
+          <span className="w-sr">{t}</span>
+        </>
+      )}
+    </span>
+  );
+}
+/** One of the totals that stand side by side (`all`), in big letters. Where one of them has no room for that, each is a size smaller. */
+export function Total({ cents, all }: { cents: number; all: number[] }) {
+  const ref = useRef<HTMLElement>(null);
+  const w = useWidth(ref);
+  const measure = useMeasure();
+  // 28px, drawn 0.8px a letter closer (money.css .mo-n.big).
+  const tight = !!w && all.some((n) => measure(usd(n), 28, 700) - 0.8 * usd(n).length > w);
+  return (
+    <b className={`mo-n${tight ? "" : " big"}`} ref={ref}>
+      {usd(cents)}
+    </b>
+  );
+}
+/** How far a month's best case is from the goal: "+$4,500", "−$7,500". */
+export const vsGoal = (over: number): string => `${over < 0 ? "−" : over ? "+" : ""}${usd(Math.abs(over))}`;
+
 /* ---------- small drawing helpers ---------- */
 
 /** A box from y0 up to y1 (heights from the ground, H the ground's line), each corner with its own radius: tl, tr, br, bl. */
@@ -70,9 +105,9 @@ const edgePath = (x0: number, x1: number, top: number, bottom: number, [tl, tr]:
   const arc = (r: number, turn: 0 | 1, x: number, y: number) => (r ? `A${r} ${r} 0 0 ${turn} ${x} ${y}` : "");
   return `M${x0} ${top + a}${arc(a, 1, x0 + a, top)}H${x1 - b}${arc(b, 1, x1, top + b)}V${top + b + 2}${arc(b, 0, x1 - b, top + 2)}H${x0 + a}${arc(a, 0, x0, top + a + 2)}Z`;
 };
-/** A tint keeps a solid 2px edge along its top; Committed is solid. The edge is laid over the tint, never under it: under it, it showed as a hairline between two months. */
+/** A tint keeps a solid 2px edge along its top; Committed is solid, and so is a strip too thin for both. The edge is laid over the tint, never under it: under it, it showed as a hairline between two months. */
 function Shape({ tone, x0, x1, top, bottom, r }: { tone: Tone; x0: number; x1: number; top: number; bottom: number; r: number[] }) {
-  if (tone === "c" || tone === "o" || bottom - top <= 2) return <path className={`mo-f-${tone}`} d={boxPath(x0, x1, top, bottom, r)} />;
+  if (tone === "c" || tone === "o" || bottom - top <= 5) return <path className={`mo-f-${tone}`} d={boxPath(x0, x1, top, bottom, r)} />;
   return (
     <>
       <path className={`mo-f-${tone}t`} d={boxPath(x0, x1, top, bottom, r)} />
@@ -94,6 +129,7 @@ export const MONTHS = ["January", "February", "March", "April", "May", "June", "
 const whole = (m: { month: string }) => MONTHS[Number(m.month.slice(5, 7)) - 1];
 
 type PickMonth = ChartMonth & Partial<Pick<MonthView, "once" | "onceMaybe" | "over">>;
+const offGoal = (m: PickMonth): number => (m.goal === null ? 0 : (m.over ?? m.best - m.goal));
 /** A month's parts as one spoken line: what the arrow keys read out, and one row of the list. */
 export const monthLine = (m: PickMonth): string =>
   [
@@ -101,7 +137,7 @@ export const monthLine = (m: PickMonth): string =>
     m.renewals ? `${usd(m.renewals)} if clients stay` : "",
     m.pipeline ? `${usd(m.pipeline)} if proposals sign` : "",
     `${usd(m.best)} best case`,
-    m.goal !== null && m.best < m.goal ? `${usd(m.goal - m.best)} under your goal` : "",
+    offGoal(m) < 0 ? `${usd(-offGoal(m))} under your goal` : "",
     m.once ? `${usd(m.once)} once, not in the totals` : "",
   ]
     .filter(Boolean)
@@ -175,7 +211,7 @@ function usePick(months: PickMonth[], label: string, sel: number | null | undefi
 
 /** The month's parts in a small card: beside the month it is about, or over the chart where a phone has no room beside it (under it, when there is none above). */
 function Tip({ m, i, cw, w, once }: { m: PickMonth; i: number; cw: number; w: number; once?: string }) {
-  const TW = 244;
+  const TW = 228;
   const ref = useRef<HTMLDivElement>(null);
   const [under, setUnder] = useState(false);
   const [a, b] = [i * cw - 10 - TW, (i + 1) * cw + 10];
@@ -184,10 +220,10 @@ function Tip({ m, i, cw, w, once }: { m: PickMonth; i: number; cw: number; w: nu
     if (beside === null && !under && (ref.current?.getBoundingClientRect().top ?? 99) < 64) setUnder(true);
   }, [beside, under, i]);
   const at = beside !== null ? { left: beside, top: 0 } : { left: Math.min(Math.max((i + 0.5) * cw - TW / 2, 0), Math.max(0, w - TW)), ...(under ? { top: "100%" } : { bottom: "calc(100% - 14px)" }) };
-  const row = (cls: string, k: string, v: number) => (
+  const row = (cls: string, k: string, v: number, t = usd(v)) => (
     <span className={cls}>
       <span>{k}</span>
-      <b>{usd(v)}</b>
+      <b>{t}</b>
     </span>
   );
   return (
@@ -197,7 +233,7 @@ function Tip({ m, i, cw, w, once }: { m: PickMonth; i: number; cw: number; w: nu
       {m.renewals > 0 && row("r", "Renewals", m.renewals)}
       {m.pipeline > 0 && row("p", "Pipeline", m.pipeline)}
       {row("all", "Best case", m.best)}
-      {m.goal !== null && row("goal", m.best < m.goal ? "Short of your goal" : "Over your goal", Math.abs(m.best - m.goal))}
+      {m.goal !== null && row("goal", "Best case vs goal", 0, vsGoal(offGoal(m)))}
       {!!m.once && row("o", once ?? "Projects, once", m.once)}
     </div>
   );
@@ -212,7 +248,7 @@ export const MonthList = ({ months, label }: { months: PickMonth[]; label: strin
   </ul>
 );
 
-/** The months under a chart. The year stands under January and under the first month. On a very narrow phone every second one is named, January among them. */
+/** The months under a chart. The year stands under January and under the first month, but not under a December right before one. On a very narrow phone every second one is named, January among them. */
 function Axis({ months, cw, at, big }: { months: ChartMonth[]; cw: number; at?: number | null; big?: boolean }) {
   const s = big ? 14 : 12;
   const H = s + 26;
@@ -233,7 +269,7 @@ function Axis({ months, cw, at, big }: { months: ChartMonth[]; cw: number; at?: 
             <text className={`mo-t${s} ${on ? "mo-w700 mo-i-white" : i === 0 ? "mo-w800 mo-i-ink" : "mo-w600 mo-i-mute"}`} x={mid} y={s + 5} textAnchor="middle">
               {m.short}
             </text>
-            {(i === 0 || m.month.endsWith("-01")) && (
+            {(m.month.endsWith("-01") || (i === 0 && !months[1]?.month.endsWith("-01"))) && (
               <text className="mo-t12 mo-w600 mo-i-mute" x={mid} y={s + 21} textAnchor="middle">
                 {m.year}
               </text>
@@ -320,8 +356,8 @@ export function Sky({
               {d.risers.map((r, i) => (
                 <rect key={i} className={`mo-f-${r.tone}`} x={r.x0} width={r.x1 - r.x0} y={H - r.y1} height={r.y1 - r.y0} />
               ))}
-              {/* One band over the whole month, colors and all. */}
-              {pick.at !== null && <rect className="mo-mark-on" x={pick.at * d.cw} y={0} width={d.cw} height={full} rx={6} />}
+              {/* One band over the month's own blocks, from just above the tallest one to the ground. */}
+              {pick.at !== null && <path className="mo-mark-on" d={boxPath(pick.at * d.cw, (pick.at + 1) * d.cw, H - Math.max(d.tops[pick.at], 20) - 4, H, [6, 6, 0, 0])} />}
               <rect className="mo-f-line" x={0} y={full} width={w} height={1} />
               <Goals goals={d.goals} H={H} />
               {d.now && (
@@ -333,9 +369,8 @@ export function Sky({
                   </text>
                 </>
               )}
-              {d.texts.map((t, i) => (
-                <Word key={i} t={t} H={H} />
-              ))}
+              {/* While a month's card lies over the chart, it does the talking: half a word beside it says nothing. */}
+              {pick.card === null && d.texts.map((t, i) => <Word key={i} t={t} H={H} />)}
             </>
           )}
         </svg>
@@ -352,7 +387,7 @@ export function Sky({
         </ul>
       )}
       {d?.once && (
-        <p className="mo-once" style={{ paddingLeft: Math.min(d.once.x, Math.max(0, w - 17 - measure(d.once.line, 12, 600) - 2)) }}>
+        <p className="mo-once" style={{ paddingLeft: d.below.length ? 0 : Math.min(d.once.x, Math.max(0, w - 17 - measure(d.once.line, 12, 600) - 2)) }}>
           {d.once.line}
         </p>
       )}
@@ -366,7 +401,7 @@ export function Amounts({ values, all }: { values: number[]; all: number[] }) {
   const ref = useRef<HTMLDivElement>(null);
   const w = useWidth(ref);
   const measure = useMeasure();
-  const full = !w || all.every((v) => measure(usd(v), 12, 700) + TIGHT * usd(v).length + 5 <= w / values.length);
+  const full = !w || all.every((v) => measure(usd(v), 12, 700) + TIGHT * usd(v).length + 8 <= w / values.length);
   return (
     <div className="mo-m12" ref={ref}>
       {values.map((v, i) => (

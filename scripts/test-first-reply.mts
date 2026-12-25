@@ -988,7 +988,7 @@ async function server() {
     const v = (await PA.pipelineViewFor(TOK[k]))!;
     const e = v.entries.find((x) => x.id === omar(k))!;
     // Home's day is kept for a while under one switch: another time zone is another day, so each switch is read for itself.
-    const d = (await homeDay(TOK[k], process.env.RN_PIPE2 === "1" ? "Etc/UTC" : "UTC"))!;
+    const d = (await homeDay(TOK[k], process.env.RN_PIPE2 === "1" ? "Atlantic/Reykjavik" : "UTC"))!;
     return {
       other: !!e.other, row: d.follow.find((f) => f.entry === e.id)?.title, button: d.follow.find((f) => f.entry === e.id)?.button, deal: dealStep(e), step: (await companyRecords(TOK[k], [e.company])).get(e.company)?.nextStep.label,
       bell: dealLines({ items: [{ id: "x", at: "", kind: "reply", line: "", href: null, deal: e.id, read: false } as any], unread: 1 }, v).items[0]?.line,

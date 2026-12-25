@@ -397,7 +397,7 @@ export interface MoneyPage {
   past: ClientView[];
   /** Clients with no pay yet: on the list already, or suggested from the member's own current seats and won deals. */
   needPay: Suggestion[];
-  /** "2 clients need pay": the ones on the list already. Null when all of them have it. */
+  /** "2 clients need pay": the ones on the list and the ones Merlin only knows of, but not a won deal whose own card asks for it. */
   needPayWords: string | null;
   goal: GoalView;
   /** The computer's four numbers (three until two prices are on file). `line`: small beside the number, "a month". */
