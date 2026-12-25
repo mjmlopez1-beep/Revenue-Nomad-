@@ -9,7 +9,7 @@
 import { unfinished } from "./guard";
 import { typesOf, ownObjects, readPage, type ReadPage } from "./html";
 import { ownWords } from "./others";
-import { headquarters, ownOrg, pageSays, placesOn, QUOTED, saysWho, sentencesOf, siteNames, subjectOf, type FactPage, type Names, type PagePlaces } from "./place";
+import { headquarters, ownOrg, pageSays, placesOn, QUOTED, saysWho, sentencesOf, siteNames, subjectOf, supposes, type FactPage, type Names, type PagePlaces } from "./place";
 import type { RaiseFact, SiteFacts, SizeFact } from "./types";
 
 export type Size = Omit<SizeFact, "page" | "at"> & { about?: true };
@@ -37,14 +37,34 @@ const sizeOf = (over: string | undefined, about: string | undefined, num: string
 };
 
 const ADJ = String.raw`(?:(?:full[- ]time|dedicated|talented|passionate|global|remote|distributed|growing|diverse|experienced|skilled|amazing|world-class|small|lean|nimble|tight-knit|close-knit|international|fully|strong|in-house|incredible|great|highly|committed|creative|expert|friendly|hard-?working|multidisciplinary|cross-functional|local|now|and),?\s+)`;
+/** People of the company's own. "People" may also be those it serves, "specialists" a network's. */
+const STAFF = String.raw`(?:employees|team\s?members|team\s?mates|staff(?:\s+members)?|colleagues)`;
 const EMP = String.raw`(?:employees|team\s?members|team\s?mates|staff(?:\s+members)?|professionals|colleagues|associates|specialists|experts|people(?=\s*(?:[.,;!)]|$|across|in\b|around|worldwide|globally|on\b|working|strong|and growing|and counting|inside|throughout|based|who (?:work|make|build))))`;
 /** Behind the number, words that make it the people served, not the people who work there. */
 const SERVED = /^\s*(?:using|use|served|trained|helped|reached|attending|who (?:use|trust|love|rely)|on (?:our|the) (?:platform|waitlist|list|app)|signed|enrolled|placed|hired|at (?:our|their|your) (?:customers|clients)|of our (?:customers|clients))/i;
+/**
+ * Behind the number, all that may stand there when it counts the whole company: nothing, "across nine states", "who care".
+ * "9 team members in Denver", "14 people in sales" and "5 people on our board" are a part of it.
+ */
+const MANY = String.raw`(?:over\s+|more\s+than\s+)?(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|several|many|multiple)\b`;
+const WHOLE = new RegExp(
+  String.raw`^\s*(?:$|[.,;:!)(|•–—-]|(?:and|or|strong|today|now|total|overall|worldwide|globally|nationwide|across|around|throughout|serving|helping|building|making|supporting|dedicated|committed|with|from|covering|plus)\b|(?:working|based|located|living|spread|spanning)\s+(?:across|around|throughout|over|between|worldwide|globally|remotely|from|with|to|in\s+${MANY})\b|spanning\s+${MANY}|who\s+(?:work|make|build|care|help|share|live)\b|in\s+(?:total\b|${MANY})|on\s+(?:staff|(?:our|the)\s+(?:team|staff|payroll))\b)`,
+  "i",
+);
+/** A team, a list or a network behind the number: its size, not the company's. */
+const PART = /^[^.;:!?]{0,60}?\b(?:in|on|for|of|at|to)\s+(?:our\s+|the\s+|its\s+)?(?:sales|marketing|support|engineering|product|finance|design|operations|hr|legal|research|customer\s+success|network|board|(?:wait(?:ing)?\s?)?list|call|community|month|year|foundation|division|department)\b/i;
+/** Inside another company, whose name follows. */
+const INSIDE = /^[^.;:!?]{0,40}?\b(?:inside|within|at|under)\s+(?:the\s+)?\p{Lu}/u;
+/** Not who works there: "a team of 4 founders". */
+const FEW = /^\s*(?:[\p{L}-]+\s+){0,2}?(?:(?:co-?)?founders|partners|advis[eo]rs|investors|volunteers|students|interns|friends|siblings|brothers|sisters|parents)\b/iu;
+/** Two companies counted as one. */
+const TOGETHER = /\b(?:together|combined|jointly|collectively|alongside)\b/i;
 /** Before the number, words that make it somebody else's size ("companies with 50 to 500 employees"). */
 const OTHERS = /\b(?:companies|businesses|organi[sz]ations|teams|firms|clients?|customers?|employers|startups|brands|enterprises|agencies|partners?|members?)\s+(?:(?:with|of|that have|who have|employing|having)\s+)?(?:over|more than|up to|at least|about|around|from|between|fewer than|less than|under)?\s*$/i;
 
 interface Subj {
-  sizes: RegExp[];
+  /** Each gives what stands before the number (over, about), the number and its plus. `people`: the match ends with the people counted. */
+  sizes: { re: RegExp; people?: true }[];
   founded: RegExp[];
   since: RegExp[];
   raised: RegExp[];
@@ -53,6 +73,8 @@ const MONTH = "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|jul
 const YEAR = "((?:1[6-9]|20)\\d\\d)";
 const WHEN = `(?:(?:early|late|mid|the\\s+(?:spring|summer|fall|autumn|winter)\\s+of)[\\s-]+)?(?:${MONTH}\\s+(?:of\\s+)?)?${YEAR}(?!\\d)`;
 const MADE = "(?:co-?)?(?:founded|established|formed|started|launched|created|born)";
+/** Between "raised" and the money: words of the deal itself, never another company's name. */
+const DEAL = String.raw`(?:(?:its|our|a|an|the|new|latest|first|second|third|initial|over|more|than|approximately|nearly|about|around|roughly|almost|oversubscribed|upsized|additional|another|further|extra|total|of|round|pre-?seed|seed|angel|series|[a-h]|funding|financing|investment|equity|venture|capital|growth|strategic|in|with|to|date|and|up|closing|close|raise),?\s+)`;
 const MONEY = String.raw`((?:US|AUD?|CAD?|NZD?|S)?\$|€|£)\s?(\d{1,3}(?:,\d{3})+|\d{1,4}(?:\.\d{1,3})?)\s?(\+)?\s?(k|m|mm|mn|mil|million|bn|b|billion)?(?![\p{L}\d])\s?(\+)?`;
 /** Between the company and what it did: nothing that belongs to somebody else ("part of The Norwood Group, founded in 2011"). */
 const NOT_THEIRS = /\b(?:part|division|subsidiary|member|customer|client|partner|portfolio|arm|unit)\s+of\b|\b(?:of|for|with|to|by|from|at|and|like|alongside)\s+(?:the\s+)?\p{Lu}\p{Ll}/u;
@@ -62,29 +84,37 @@ function wordsFor(names: Names): Subj {
   const key = names.join("|");
   const hit = cache.get(key);
   if (hit) return hit;
-  const { subj, name } = subjectOf(names);
+  const { subj, name, plain } = subjectOf(names);
   const L = String.raw`(?<![\p{L}\p{N}'’])`;
   const E = String.raw`(?![\p{L}\p{N}])`;
   const is = String.raw`(?:\s+(?:is|are|was|were|has been|have been)|['’]re)`;
   // How many they are today: "we were a team of 3" is how it began.
   const today = String.raw`(?:\s+(?:is|are)|['’]re)`;
+  const grown = `(?:${today}(?:\\s+(?:now|proudly|currently))?|(?:\\s+ha(?:s|ve)|['’]ve)\\s+grown\\s+(?:in)?to)`;
   const u = "iu";
   const s: Subj = {
     sizes: [
-      new RegExp(`${L}${subj}${today}(?:\\s+(?:now|currently|just|only|still))?\\s+an?\\s+${ADJ}{0,3}${ABOUT_N}${NUM}(\\+)?[\\s-](?:person|people|employee|member)\\s+(?:company|start-?up|firm|agency|business|organi[sz]ation|studio|team)${E}(?!\\s+(?:within|inside|at|in|of|for)\\b)`, u),
-      new RegExp(`${L}${subj}(?:${today}(?:\\s+(?:now|proudly|currently))?|\\s+ha(?:s|ve)\\s+grown\\s+(?:in)?to)\\s+(?:a\\s+|an\\s+)?${ADJ}{0,4}(?:team|staff|company|group|crew|workforce)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?${E}(?!\\s*(?:years|countries|offices|brands|companies|locations|%))`, u),
-      new RegExp(`${L}${subj}\\s+(?:now\\s+|currently\\s+|proudly\\s+)?(?:has|have|employs?)\\s+(?:grown\\s+to\\s+|a\\s+(?:team|staff)\\s+of\\s+)?${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u),
-      new RegExp(`${L}(?:our${name ? `|${name}['’]s?` : ""}|the company['’]s)\\s+${ADJ}{0,4}(?:team|staff|workforce|crew|family)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u),
-      new RegExp(`(?:^|[,;]\\s+|\\s(?=we\\s))${subj}${E}[^.;:!?"“”]{0,140}?,?\\s+with\\s+(?:a\\s+(?:team|staff)\\s+of\\s+)?${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u),
+      { re: new RegExp(`${L}${subj}${today}(?:\\s+(?:now|currently|just|only|still))?\\s+an?\\s+${ADJ}{0,3}${ABOUT_N}${NUM}(\\+)?[\\s-](?:person|people|employee|member)\\s+(?:company|start-?up|firm|agency|business|organi[sz]ation|studio|team)${E}(?!\\s+(?:within|inside|at|in|of|for)\\b)`, u) },
+      { re: new RegExp(`${L}${subj}${grown}\\s+(?:a\\s+|an\\s+)?${ADJ}{0,4}(?:team|staff|crew|workforce)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?${E}(?!\\s*(?:years|countries|offices|brands|companies|locations|%))`, u) },
+      // "A group of 12" may be twelve clinics: the people have to be named.
+      { re: new RegExp(`${L}${subj}${grown}\\s+(?:a\\s+|an\\s+)?${ADJ}{0,4}(?:company|group)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u), people: true },
+      { re: new RegExp(`${L}${subj}\\s+(?:now\\s+|currently\\s+|proudly\\s+)?(?:has|have|employs?)\\s+(?:grown\\s+to\\s+)?${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}(?:${STAFF}|people)${E}`, u), people: true },
+      { re: new RegExp(`${L}${subj}\\s+(?:now\\s+|currently\\s+|proudly\\s+)?(?:has|have|employs?)\\s+a\\s+${ADJ}{0,3}(?:team|staff)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u), people: true },
+      { re: new RegExp(`${L}(?:our${plain ? `|${plain}['’]s?` : ""}|the company['’]s)\\s+${ADJ}{0,4}(?:team|staff|workforce|crew|family)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u) },
+      // "We are a design studio in Denver with 45 employees", never "We work with clinics with 45 employees".
+      { re: new RegExp(`(?:^|[,;]\\s+|\\s(?=we\\s))${subj}${today}(?:\\s+(?:now|proudly|still))?\\s+(?:a|an|the|one\\s+of\\s+the)\\s(?:(?!\\b(?:of|for|with|to|by|from|at|and|that|which|who|serving|helping)\\s)[^.,;:!?"“”]){1,110}?,?\\s+with\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${STAFF}${E}`, u), people: true },
+      // Behind a comma "with" speaks of the company again: "We build kits for clinics, with 45 employees in nine states".
+      { re: new RegExp(`(?:^|[,;]\\s+|\\s(?=we\\s))${subj}${E}(?:(?!,\\s+(?:an?|the|whose|which|who)\\s)[^.;:!?"“”]){0,140}?,\\s+with\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${STAFF}${E}`, u), people: true },
+      { re: new RegExp(`(?:^|[,;]\\s+|\\s(?=we\\s))${subj}${E}(?:(?!,\\s+(?:an?|the|whose|which|who)\\s)[^.;:!?"“”]){0,140}?,?\\s+with\\s+(?:a|our)\\s+${ADJ}{0,3}(?:team|staff)\\s+of\\s+${ABOUT_N}${NUM}(\\+)?\\s+${ADJ}{0,3}${EMP}`, u), people: true },
     ],
     founded: [
       new RegExp(`${L}${subj}(?:${is})?\\s+(?:first\\s+|originally\\s+|officially\\s+)?${MADE}\\s+(?:by\\s+[^.;]{2,90}?\\s+)?(?:back\\s+)?in\\s+${WHEN}`, u),
       ...(name ? [new RegExp(`${L}${name}(?:${is}|\\s*,|\\s*\\()([^.;]{0,110}?)[,\\s(]\\s*(?:co-?)?(?:founded|established|formed)\\s+(?:by\\s+[^.;]{2,60}?\\s+)?(?:back\\s+)?in\\s+${WHEN}`, u)] : []),
       new RegExp(`^(?:${MADE}|est\\.?)\\s+(?:by\\s+[^.;,]{2,60}?\\s+)?(?:back\\s+)?(?:in\\s+)?${WHEN}(?:[^.;]{0,60}?,\\s+${subj}${E}|\\s*[.•·|]?\\s*$)`, u),
-      ...(name
+      ...(plain
         ? [
-            new RegExp(`\\b(?:co-?)?(?:founded|started|established|launched)\\s+${name}\\s+(?:back\\s+)?in\\s+${WHEN}`, u),
-            new RegExp(`^in\\s+${WHEN},?\\s+[^.;]{2,60}?\\s+(?:co-?)?(?:founded|started|established|launched)\\s+${name}${E}`, u),
+            new RegExp(`\\b(?:co-?)?(?:founded|started|established|launched)\\s+${plain}\\s+(?:back\\s+)?in\\s+${WHEN}`, u),
+            new RegExp(`^in\\s+${WHEN},?\\s+[^.;]{2,60}?\\s+(?:co-?)?(?:founded|started|established|launched)\\s+${plain}${E}`, u),
           ]
         : []),
     ],
@@ -93,9 +123,9 @@ function wordsFor(names: Names): Subj {
       new RegExp(`\\bsince\\s+we\\s+(?:first\\s+)?(?:got\\s+started|started|opened|began|were\\s+founded|opened\\s+our\\s+doors)\\s+in\\s+${WHEN}`, u),
     ],
     raised: [
-      new RegExp(`${L}${subj}((?:\\s+(?:has|have|had|just|recently|now|also|successfully|proudly|today))*\\s+(?:rais(?:es|ed|ing)|secur(?:es|ed)|clos(?:es|ed)|land(?:s|ed)|complet(?:es|ed)|announc(?:es|ed)|receiv(?:es|ed))\\s+[^.;:!?]{0,80}?)${MONEY}([^.;:!?]{0,90})`, u),
-      new RegExp(`${L}((?:announcing|we\\s+closed|news:?|our|its|latest)(?:\\s+(?:our|its|a|an|the|new|latest|recent|oversubscribed))*\\s+)${MONEY}(\\s+[^.;:!?]{0,60})`, u),
-      new RegExp(`^((?:[^.;:!?]{0,60}\\s)?(?:is\\s+|are\\s+|proudly\\s+)?backed\\s+by\\s+(?:over\\s+|more\\s+than\\s+)?)${MONEY}(\\s+(?:in|of)\\s+(?:total\\s+|venture\\s+|equity\\s+|new\\s+)*(?:funding|financing|venture\\s+capital|capital|investment)[^.;:!?]{0,60})`, u),
+      new RegExp(`${L}${subj}((?:\\s+(?:has|have|had|just|recently|now|also|successfully|proudly|today))*\\s+(?:rais(?:es|ed|ing)|secur(?:es|ed)|clos(?:es|ed)|land(?:s|ed)|complet(?:es|ed)|announc(?:es|ed)|receiv(?:es|ed))\\s+${DEAL}{0,12})${MONEY}([^.;:!?]{0,90})`, u),
+      new RegExp(`${L}((?:announcing|we\\s+closed|news:?|our|latest)(?:\\s+(?:our|its|a|an|the|new|latest|recent|oversubscribed))*\\s+)${MONEY}(\\s+[^.;:!?]{0,60})`, u),
+      new RegExp(`^((?:${subj}(?:${today}|\\s*,)\\s+)?(?:proudly\\s+)?backed\\s+by\\s+(?:over\\s+|more\\s+than\\s+)?)${MONEY}(\\s+(?:in|of)\\s+(?:total\\s+|venture\\s+|equity\\s+|new\\s+)*(?:funding|financing|venture\\s+capital|capital|investment)[^.;:!?]{0,60})`, u),
     ],
   };
   if (cache.size > 2_000) cache.clear();
@@ -168,12 +198,14 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
     if (m) out.raises.push({ ...m, ...more });
   };
   const sentence = (s: string, quoted: boolean, before = "") => {
-    if (s.length < 8 || s.length > 700) return;
+    if (s.length < 8 || s.length > 700 || supposes(s)) return;
     if (!quoted && /\d/.test(s)) {
       if (/employee|person|member|team|staff|people|professionals|crew|workforce|specialists|experts|associates|colleagues/i.test(s))
-        for (const re of w.sizes) {
+        for (const { re, people: named } of TOGETHER.test(s) ? [] : w.sizes) {
           const m = re.exec(s);
-          if (!m || SERVED.test(s.slice(m.index + m[0].length)) || OTHERS.test(m[0].slice(0, m[0].lastIndexOf(m[3])))) continue;
+          if (!m) continue;
+          const rest = s.slice(m.index + m[0].length);
+          if (SERVED.test(rest) || OTHERS.test(m[0].slice(0, m[0].lastIndexOf(m[3]))) || PART.test(rest) || INSIDE.test(rest) || (named ? !WHOLE.test(rest) : FEW.test(rest))) continue;
           const z = sizeOf(m[1], m[2], m[3], m[4]);
           if (z) out.sizes.push(z);
           break;

@@ -11,7 +11,7 @@
 import { typesOf, ownObjects, readPage, type Line } from "./html";
 import { ownWords } from "./others";
 import { factsIn, oneRaise, oneSize, oneYear, bandOf, rangeOf, type Size } from "./page";
-import { headquarters, namePattern, onePlace, sentencesOf } from "./place";
+import { headquarters, namePattern, NOT_SUBJECT, onePlace, sentencesOf, supposes } from "./place";
 import type { PostingFacts } from "./types";
 
 export interface PostingAbout {
@@ -256,7 +256,7 @@ const KINDS: [string, string][] = [
 function kindOf(sentences: string[], subj: string): string | null {
   const found = new Set<string>();
   for (const s of sentences)
-    for (const [kind, words] of KINDS) if (new RegExp(`(?<![\\p{L}\\p{N}])${subj}(?:\\s+(?:is|are|remains?)|['’]re)\\s+(?:(?:now|proudly|currently|still)\\s+)?(?:an?\\s+|the\\s+)?${PLAIN}${words}(?![\\p{L}\\p{N}])(?!\\s+(?:clients|customers|companies|organi[sz]ations\\s+(?:to|with|that|who)|sector|leaders|partners))`, "iu").test(s)) found.add(kind);
+    for (const [kind, words] of supposes(s) ? [] : KINDS) if (new RegExp(`(?<![\\p{L}\\p{N}])${subj}(?:\\s+(?:is|are|remains?)|['’]re)\\s+(?:(?:now|proudly|currently|still)\\s+)?(?:an?\\s+|the\\s+)?${PLAIN}${words}(?![\\p{L}\\p{N}])(?!\\s+(?:clients|customers|companies|organi[sz]ations\\s+(?:to|with|that|who)|sector|leaders|partners))`, "iu").test(s)) found.add(kind);
   return found.size === 1 ? [...found][0] : null;
 }
 
@@ -413,7 +413,7 @@ export function postingFacts(html: string, { company, title, url, now }: Posting
   const np = namePattern(company);
   const sentences = own.filter((l) => l.text.length > 20).flatMap((l) => sentencesOf(l.text));
   const stage = get("stage").map((v) => STAGES.find(([, re]) => re.test(v))?.[0]).find((x) => !!x);
-  const kind = kindOf(sentences, np ? `(?:we|${np}(?:\\s+\\p{Lu}[\\p{L}'’-]+){0,2})` : "(?:we)");
+  const kind = kindOf(sentences, np ? `(?:we|${NOT_SUBJECT}${np}(?:\\s+\\p{Lu}[\\p{L}'’-]+){0,2})` : "(?:we)");
   if (stage && kind && stage !== kind) {
     // The board says one thing and the company another: neither.
   } else if (stage ?? kind) out.ownership = stage ?? kind!;

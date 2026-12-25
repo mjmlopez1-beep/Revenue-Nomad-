@@ -328,11 +328,21 @@ const HQ_WORD = String.raw`(?:head\s?quarters|hq|head office|home office|main of
 const WIDE = String.raw`(?:corporate|company|global|world|worldwide|main|international|new|brand[- ]new|official|own)`;
 const OURS = "our (?:company|firm|team|agency|studio|business|organi[sz]ation|non-?profit|charity|practice|start-?up)|the company";
 
-/** "We are", "Acme is": the company as the subject of a sentence. `name` is "" when the company's name says nothing. */
-export function subjectOf(names: Names): { subj: string; name: string } {
+/**
+ * Before the company's name, a word that makes somebody else the subject: "the founder of Acme is based in Austin", "VP Sales at
+ * Acme, based in Austin", "Norwood Dental and Acme have 4,000 employees". Nothing before that word ("At Acme, we ...") is fine.
+ */
+export const NOT_SUBJECT =
+  String.raw`(?<!\S\s{1,3}(?:of|by|at|and|or|with|to|for|from|in|into|on|behind|inside|like|than|through|via|versus|vs\.?|between|under|alongside|including|plus|&|\+|joins?|joined|joining|leaves?|left|leaving|owns?|owned|acquires?|acquired|acquiring|buys?|bought|buying|leads?|led|leading|runs?|ran|running|(?:co-?)?found(?:s|ed|ing)|start(?:s|ed|ing)|buil(?:t|ds?|ding)|advis(?:es|ed|ing)|back(?:s|ed|ing)?|help(?:s|ed|ing)?|serv(?:es?|ed|ing))\s{1,3}(?:the\s{1,3})?)` +
+  String.raw`(?<!\b(?:before|joining|leaving)\s{1,3}(?:the\s{1,3})?)`;
+/** A question, or a case put: "If we are based in Denver, how do we meet?" says nothing. */
+export const supposes = (sentence: string): boolean => /\?["”')\s]*$/.test(sentence) || /\b(?:if|whether|unless)\s+(?:we|our|the)\b/i.test(sentence);
+
+/** "We are", "Acme is": the company as the subject of a sentence, its name as one, and its name anywhere (`plain`). Empty when the name says nothing. */
+export function subjectOf(names: Names): { subj: string; name: string; plain: string } {
   const each = [...new Set(names.map(namePattern).filter(Boolean))].sort((a, b) => b.length - a.length).slice(0, 4);
   const name = each.length > 1 ? `(?:${each.join("|")})` : each[0] ?? "";
-  return { subj: `(?:we|${OURS}${name ? `|${name}` : ""})`, name };
+  return { subj: `(?:we|${NOT_SUBJECT}(?:${OURS}${name ? `|${name}` : ""}))`, name: name ? `(?:${NOT_SUBJECT}${name})` : "", plain: name };
 }
 /** The names a company goes by: Merlin's own, and the one its site gives itself (og:site_name, its data). */
 export type Names = readonly (string | null | undefined)[];
@@ -353,7 +363,8 @@ function patternsFor(names: Names): Patterns {
   const { subj, name } = subjectOf(names);
   const own = `(?:our${name ? `|${name}['’]s?` : ""}|the company['’]s)`;
   const L = String.raw`(?<![\p{L}\p{N}'’])`;
-  const is = String.raw`(?:\s+(?:is|are|was|has been|have been|remains?)|['’]re)`;
+  // Today: "was headquartered in" is where it no longer is.
+  const is = String.raw`(?:\s+(?:is|are|has been|have been|remains?)|['’]re)`;
   // What may stand between "we are" and "based": "a small, remote-first team". Never another name ("a partner of Foo based in").
   const kind = String.raw`(?:\s+(?:a|an|the)\s(?:(?!\b(?:of|for|with|to|by|from|at|and|that|which|who)\s)[^.,;:!?"“”]){1,70}?)?`;
   const now = String.raw`(?:\s+(?:proudly|currently|now|also|still|and))?`;
@@ -363,15 +374,18 @@ function patternsFor(names: Names): Patterns {
     called: [
       new RegExp(`${L}${subj}${is}${kind}${now}\\s+headquartered\\s+(?:in|at|near|out of)\\s+(.{2,120})`, u),
       new RegExp(`^(?:proudly\\s+)?headquartered\\s+(?:in|at|near)\\s+(.{2,60}?),\\s+(?:${subj})${"(?![\\p{L}\\p{N}])"}`, u),
-      new RegExp(`${L}${own}\\s+(?:${WIDE}\\s+)*${HQ_WORD}\\s*(?:is|are|,)?\\s*(?:located\\s+|based\\s+)?(?:in|at)\\s+(.{2,120})`, u),
+      new RegExp(`(?<!\\b(?:clos(?:e|es|ed|ing)|left|leav(?:e|es|ing)|vacat(?:es?|ed|ing)|sold|shut|outgr[eo]w|lost)\\s{1,3}(?:down\\s{1,3})?)${L}${own}\\s+(?:${WIDE}\\s+)*${HQ_WORD}\\s*(?:is|are|,)?\\s*(?:located\\s+|based\\s+)?(?:in|at)\\s+(.{2,120})`, u),
       ...(name ? [new RegExp(`${L}${name}\\s*,?\\s*(?:\\([^)]{1,40}\\)\\s*)?(?:,\\s*(?:a|an)\\s[^.,;:]{1,60}?)?,?\\s+(?:is\\s+)?headquartered\\s+(?:in|at|near)\\s+(.{2,120})`, u)] : []),
-      new RegExp(`^${subj}(?![\\p{L}\\p{N}])[^.;:!?"“”]{0,90}?\\s+with\\s+(?:(?:its|our)\\s+)?(?:${WIDE}\\s+)*(?:headquarters|hq|head office)\\s+(?:based\\s+)?in\\s+(.{2,120})`, u),
+      // "We are a design studio with headquarters in Denver", never "We work with Larkfield, a company with headquarters in Houston".
+      new RegExp(`^${subj}(?:${is}\\s+(?:a|an|the)\\s(?:(?!\\b(?:of|for|with|to|by|from|at|and|that|which|who)\\s)[^.,;:!?"“”]){1,70}?|(?![\\p{L}\\p{N}]))?,?\\s+with\\s+(?:(?:its|our)\\s+)?(?:${WIDE}\\s+)*(?:headquarters|hq|head office)\\s+(?:based\\s+)?in\\s+(.{2,120})`, u),
+      new RegExp(`^${subj}(?![\\p{L}\\p{N}])[^.;:!?"“”]{0,90}?\\s+with\\s+our\\s+(?:${WIDE}\\s+)*(?:headquarters|hq|head office)\\s+(?:based\\s+)?in\\s+(.{2,120})`, u),
     ],
     based: [
       new RegExp(`${L}${subj}${is}${kind}${now}\\s+(?:based|located)\\s+(?:in|out of|near|at)\\s+(.{2,120})`, u),
       new RegExp(`^(?:proudly\\s+)?(?:based|located)\\s+(?:in|out of)\\s+(.{2,60}?),\\s+(?:${subj})${"(?![\\p{L}\\p{N}])"}`, u),
       ...(name ? [new RegExp(`${L}${name}\\s*,\\s*(?:(?:a|an)\\s[^.,;:]{1,60}?,?\\s+)?(?:based|located)\\s+(?:in|out of)\\s+(.{2,120})`, u)] : []),
-      new RegExp(`${L}our\\s+(?:office|facility|studio|workshop|lab|laborator(?:y|ies)|plant|campus)\\s+is\\s+(?:located\\s+)?in\\s+(.{2,120})`, u),
+      // A plant, a lab or a campus may be one of several places.
+      new RegExp(`${L}our\\s+(?:office|studio|workshop)\\s+is\\s+(?:located\\s+)?in\\s+(.{2,120})`, u),
     ],
     dash: [
       new RegExp(`${L}${subj}(?:${is}|\\s*[,–—-]|\\s*\\()\\s+(?:proud to be\\s+)?(?:a|an|the)\\s+((?:[\\p{L}\\p{N}-]+,?\\s+){0,7}?[\\p{L}.'’]+)-based\\s+(\\p{L}+)`, u),
@@ -437,6 +451,7 @@ export interface Said {
 export function placeSaid(sentence: string, names: Names, quoted = false): Said | null {
   if (sentence.length < 8 || sentence.length > 700) return null;
   if (!/headquarter|\bhq\b|based|located|head office|main office|home office|corporate office/i.test(sentence) && !NATION_HINT.test(sentence)) return null;
+  if (supposes(sentence)) return null;
   const p = patternsFor(names);
   const mine = (m: RegExpExecArray) => !quoted || (!!p.name && new RegExp(p.name, "iu").test(m[0]) && !/^\W*(?:we|our)\b/i.test(m[0]));
   for (const re of p.called) {
