@@ -7,7 +7,8 @@
  * forms, and Anthropic is a pretend one here, so nothing leaves the machine. Every SOW is made up (scripts/sow-samples.mts) and is
  * turned into a real PDF and a real Word file first.
  *
- *  1. The files: every line and every question right, read by Merlin's rules alone and with a second reader that reads well.
+ *  1. The files: every line and every question right, read by Merlin's rules alone and with a second reader that reads well. Then short
+ *     ones that say one thing one way (scripts/sow-shapes.mts), whose SOW it is, answers as they are typed, and a file made to be slow.
  *  2. Lies: a price, a day, a client or a quote that isn't in the file becomes a question. So does "net 30" as notice, and an order in the file.
  *  3. From a file to a draft: the yes asked once, nothing sent before it or without it, the same file twice, a slow, broken, cut or refused answer.
  *  4. The month's readings, for one member and for everyone, and the hidden cost cap: past each, Merlin still reads the file by itself.
@@ -23,6 +24,7 @@ import path from "node:path";
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PDFDocument, StandardFonts } from "pdf-lib";
+import { cardOf, questionsOf, SHAPES } from "./sow-shapes.mts";
 import { OLD_WORD, pdfOf, pictureOf, SAMPLES, wordOf, zipOf, type Sample } from "./sow-samples.mts";
 
 (globalThis as { React?: unknown }).React = React;
@@ -176,6 +178,82 @@ async function main() {
   }
   console.log(`   ${SAMPLES.length} SOWs, as a PDF and as a Word file: ${lines} lines and ${asks} questions looked at`);
 
+  const readAs = async (text: string[], fileName = "SOW.docx") => {
+    const b = build({ f: fileText(await readLines("sow.docx", wordOf(text))), own, today: TODAY, fileName });
+    if (!b.ok) throw new Error(`refused: ${b.code}`);
+    return { id: "sd_test", at: iso(NOW), from: "sow" as const, ...b.draft };
+  };
+  const shape = (id: string) => SHAPES.find((x) => x.id === id)!;
+  for (const x of SHAPES) {
+    const b = build({ f: fileText(await readLines("sow.docx", wordOf(x.text))), own, today: TODAY, fileName: x.file });
+    eq(`${x.id}: the card`, b.ok ? cardOf(b.draft) : b.code, x.card);
+    eq(`${x.id}: the questions`, b.ok ? questionsOf(b.draft) : "", x.asks);
+  }
+  console.log(`   ${SHAPES.length} short ones, each with one thing said one way`);
+
+  console.log("   whose SOW it is");
+  {
+    const fee = "The fee is $6,000 a month, starting January 4, 2027.";
+    const cases: [string, string | null, string | undefined, string[], string?][] = [
+      ["only an address in it", null, "birchwellsoftware.com", ["# Statement of work", fee, "Send invoices to accounts@birchwellsoftware.com."]],
+      ["only the file's own name says who", null, "Birchwell Software", ["# Statement of work", fee], "birchwell-software_sow_final.docx"],
+      ["all in capitals", "Birchwell Software", undefined, ["# STATEMENT OF WORK", "CLIENT: BIRCHWELL SOFTWARE", fee]],
+      ["d/b/a: the name people use", "Birchwell Software", undefined, ['This SOW is between Birchwell Holdings, LLC, a Delaware company, d/b/a Birchwell Software ("Client") and Vera Tran ("Consultant").', fee]],
+      ["LLC dropped", "Birchwell Software", undefined, ["Client: Birchwell Software, LLC", fee]],
+      ["Inc. dropped", "Birchwell Software", undefined, ["Client: Birchwell Software Inc.", fee]],
+      ["a name with an ampersand", "Bell & Oduya Freight", undefined, ["Client: Bell & Oduya Freight, Inc.", fee]],
+    ];
+    for (const [what, who, guess, text, file] of cases) {
+      const d = await readAs(text, file);
+      const ask = d.asks.find((a) => a.k === "name");
+      check(`${what}: ${who ?? `"${W.Q.name}", with ${guess} filled in`}`, d.name === who && (who ? !ask : ask?.q === W.Q.name && ask.guess === guess) && !JSON.stringify(d).includes("Birchwellsoftware"), [d.name, ask]);
+    }
+    const typed = async (id: string, value: string) => {
+      const d = await readAs(shape(id).text, shape(id).file);
+      const answers: Record<string, { pick: number } | { value: string }> = { name: { value } };
+      for (let a = D.nextAsk(d, answers); a; a = D.nextAsk(d, answers)) answers[a.k] = a.choices.length ? { pick: 0 } : { value: a.type === "date" ? "2027-01-04" : "30" };
+      const done = D.finishDraft(d, answers);
+      return done.ok ? done.name : done.say;
+    };
+    eq("a website typed for a client the file names is that name", await typed("filetext", "www.birchwellsoftware.com"), "Birchwell Software");
+    eq("a website for a client nobody wrote down stays the address", await typed("address", "https://birchwellsoftware.com/contact"), "birchwellsoftware.com");
+  }
+
+  console.log("   answers as they are typed");
+  {
+    const Book = await import("../lib/moneyBook");
+    const d = await readAs(shape("cappedhours").text);
+    const term = (x: ReturnType<typeof D.finishDraft>) => (x.ok ? x.term : null);
+    const hourly = term(D.finishDraft(d, { hours: { value: "10 hours a week" }, until: { pick: 3 }, then: { pick: 2 }, early: { pick: 0 }, notice: { value: "2 weeks" }, signed: { pick: 0 } }));
+    check("\"10 hours a week\" is the hours of a month, as Money's own forms read it", hourly?.hours === Book.hoursIn("10 hours a week") && hourly!.hours! > 40 && hourly?.until === "2028-01-03", hourly);
+    const none = await readAs(["Client: Norwood Dental", "The Consultant leads sales two days a week. Work starts on January 4, 2027, month to month."]);
+    check("no price at all: how they pay is asked first, then how much", none.asks[0]?.k === "kind" && none.asks[0].tab === W.TAB.noPrice && none.asks[1]?.k === "amount" && none.asks[1].field === W.FIELD.month, none.asks);
+    const paid = term(D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "$120,000 a year" }, notice: { value: "2 weeks" }, signed: { pick: 1 } }));
+    check("\"$120,000 a year\" is $10,000 a month, and \"2 weeks\" is 14 days", paid?.cents === 1_000_000 && paid.notice === 14 && paid.unsigned === true, paid);
+    const wrong = D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "a lot" } });
+    check("what is no amount is asked again, with an example", !wrong.ok && wrong.say === W.MISSING.money, wrong);
+    const two = (await readAs(shape("pilot").text)).asks.find((a) => a.k === "amount")!;
+    check("under two prices the field is for another one, and starts empty", two.choices.length === 2 && two.field === W.FIELD.other && W.FIELD.other === "Or another amount" && two.guess === undefined, two);
+    const rises = await readAs(shape("raise1").text);
+    const up = term(D.finishDraft(rises, { steps: { pick: 0 }, then: { pick: 2 }, early: { pick: 0 }, signed: { pick: 0 } }));
+    const flat6 = term(D.finishDraft(rises, { steps: { pick: 1 }, then: { pick: 2 }, early: { pick: 0 }, signed: { pick: 0 } }));
+    check("a raise in percent is worked out only as a button: yes is a new price from that day, no is none", JSON.stringify(up?.steps) === '[{"from":"2028-01-01","cents":630000}]' && flat6?.steps === undefined && D.rowsNow(rises, { steps: { pick: 0 } }, TODAY).some((r) => r.k === "steps" && r.value === "$6,300 a month"), [up, flat6]);
+  }
+
+  console.log("   a file made to be slow");
+  {
+    const long = (x: string) => x.repeat(Math.ceil(240_000 / x.length)).slice(0, 240_000);
+    const line = (text: string) => ({ text, page: 1, size: 11, bold: false, italic: false, first: true });
+    const slow: string[] = [];
+    for (const x of ["Alder and of the Birch & ", "$8,500 a month and ", "October 1, 2026 to ", "Either party may end this SOW with ", "between Alder and "]) {
+      const at = process.cpuUsage();
+      build({ f: fileText({ lines: (long(x).match(/[\s\S]{1,90}/g) ?? []).map(line), pages: 60, pagesKnown: true, edges: [], look: { fills: [], faces: [] }, title: "" } as never), own, today: TODAY });
+      const took = process.cpuUsage(at);
+      if (took.user + took.system > 8_000_000) slow.push(`${x}: ${Math.round((took.user + took.system) / 1000)} ms`);
+    }
+    check("the longest file there can be, of one thing over and over, is read in seconds", !slow.length, slow);
+  }
+
   console.log("2. Lies");
   {
     const f = await textOf(sample("retainer"), "pdf");
@@ -319,12 +397,24 @@ async function main() {
 
   console.log("4. The month's readings");
   {
+    // What each reading took, for the admin: numbers only.
+    const { aiUsageTotals } = await import("../lib/proposals/aiUsage");
+    const s = await t.loadState();
+    const runs = Object.values(s.aiUsage ?? {}).flatMap((u) => u.log ?? []).filter((l) => l.sow);
+    const each = (l: (typeof runs)[number]) => Object.values(l.sow!);
+    check("each reading leaves its length, its seconds and its counts, as numbers and nothing else", runs.length === 6 && runs.every((l) => each(l).length === 5 && each(l).every((v) => typeof v === "number" && v >= 0) && l.sow!.letters > 300 && l.sow!.stated > 0) && runs.some((l) => l.sow!.refused > 0), runs);
+    const line = aiUsageTotals(s).sow;
+    check("the admin reads: 6 this month, 2.6 cents each, $0.16", line?.spent === "6 this month, 2.6 cents each, $0.16" && /letters, 3,000 tokens in, 700 out/.test(line.each) && !/mem_|Coppervale|Norwood|Birchwell|Vera|Marcus|\$8,500/.test(JSON.stringify(line)), line);
+    const usageOf = (id: string) => JSON.stringify(s.aiUsage?.[id] ?? {});
+    check("  and no word of a file, no client and no file's name is beside them", !/Coppervale|Norwood|Birchwell|SOW\.pdf|retainer/i.test(usageOf("mem_vera") + usageOf("mem_marcus")));
+  }
+  {
     const month = iso(Date.now()).slice(0, 7);
     const n = sent.length;
     await T.mutate((s) => void (Store.bookIn(s, "mem_renee").sowReads = { month, n: SOW_READS_MAX }));
     const r = await readSow(tok("mem_renee"), await fileOf("steps"), { agree: true });
     const d = (await mine("mem_renee"))!.drafts!.find((x) => r.ok && x.id === r.id);
-    check("a member's readings are used: Merlin reads it by itself, says so, and sends nothing", r.ok && /readings for this month are used/.test(r.note ?? "") && sent.length === n && d?.key?.[0] === "r" && d.name === "Larkfield Energy", r);
+    check("a member's readings are used: Merlin reads it by itself, says so, and sends nothing", r.ok && r.note === W.USED_UP(SOW_READS_MAX, sowState(await t.loadState(), "mem_renee", Date.now()).resets) && /^Your 30 readings this month are used\. New ones start [A-Z][a-z]+ 1\.$/.test(r.note) && sent.length === n && d?.key?.[0] === "r" && d.name === "Larkfield Energy", r);
     check("  and the count never passes the most", (await mine("mem_renee"))!.sowReads!.n === SOW_READS_MAX && sowState(await t.loadState(), "mem_renee", Date.now()).left === 0);
     await T.mutate((s) => void (Store.bookIn(s, "mem_renee").sowReads = { month: "2026-01", n: SOW_READS_MAX }));
     check("  a new month starts them again", sowState(await t.loadState(), "mem_renee", Date.now()).left === SOW_READS_MAX);

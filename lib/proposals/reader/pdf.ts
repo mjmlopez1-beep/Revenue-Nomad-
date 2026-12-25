@@ -4,7 +4,7 @@
  * and footers aside. Pictures are not opened. Words set on their side are left out.
  */
 import { BULLET, LINES_MOST, NoText, tidy, words, type Doc, type DocLine } from "./doc";
-import { pageOrder, type Seg } from "./layout";
+import { pageOrder, type Box, type Seg } from "./layout";
 import { pdfPages, type RawItem } from "./pdfPages";
 
 const faceOf = (raw: string) => {
@@ -155,7 +155,7 @@ const SEGS_MOST = 2_500;
 
 export async function readPdf(buf: Buffer): Promise<Doc> {
   const raw = await pdfPages(buf);
-  const pages: { segs: Seg[]; h: number; w: number }[] = [];
+  const pages: { segs: Seg[]; h: number; w: number; panels: Box[] }[] = [];
   const fills = new Map<string, number>();
   const faces = new Map<string, number>();
   let area = 0;
@@ -165,7 +165,9 @@ export async function readPdf(buf: Buffer): Promise<Doc> {
     for (const s of segs) if (s.face) faces.set(s.face, (faces.get(s.face) ?? 0) + s.text.length);
     for (const [hex, a] of p.fills) fills.set(hex, (fills.get(hex) ?? 0) + a);
     area += p.w * p.h;
-    pages.push({ segs, h: p.h, w: p.w });
+    // A color behind the whole page is the page.
+    const panels = p.panels.filter(([x, bot, r, top]) => (r - x) * (top - bot) < p.w * p.h * 0.92).map(([x, bot, r, top]) => ({ x, bot, r, top }));
+    pages.push({ segs, h: p.h, w: p.w, panels });
     await new Promise((go) => setImmediate(go));
   }
   if (!pages.some((p) => p.segs.some((s) => /[\p{L}\d]{2}/u.test(s.text)))) throw new NoText("This PDF is a picture. Try the Word file.");
@@ -201,7 +203,7 @@ export async function readPdf(buf: Buffer): Promise<Doc> {
         if (l && !edges.has(key)) edges.set(key, l);
       }
     }
-    for (const b of pageOrder(kept))
+    for (const b of pageOrder(kept, p.panels))
       b.segs.forEach((s, k) => {
         const l = lines.length < LINES_MOST ? line(s, i + 1, k === 0 || !!s.start || !!s.dot || onPurpose(b.segs, k, p.w)) : null;
         if (l) lines.push(l);

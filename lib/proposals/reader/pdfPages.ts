@@ -46,6 +46,8 @@ export interface RawPage {
   fills: [string, number][];
   /** Small filled shapes, by their middle and size: the dots of a list drawn, not typed. */
   dots: [number, number, number][];
+  /** Larger filled shapes, in the order they are drawn: left, bottom, right, top, measured like the words. */
+  panels: [number, number, number, number][];
 }
 type Sent = { page: RawPage } | { done: true } | { error: "locked" | "broken" | "code"; why?: string };
 
@@ -76,6 +78,7 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
     const ops = await page.getOperatorList();
     const fills = new Map<string, number>();
     const dots: [number, number, number][] = [];
+    const panels: [number, number, number, number][] = [];
     let m = [1, 0, 0, 1, 0, 0];
     let color = "#000000";
     const keep: { m: number[]; color: string }[] = [];
@@ -109,6 +112,11 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
         if (w >= 1.2 && h >= 1.2 && w < 34 && h < 34 && Math.abs(w - h) < Math.max(w, h) * 0.35 && dots.length < 3000) {
           const c = by(v.transform, by(m, [1, 0, 0, 1, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2]));
           dots.push([c[4], v.height - c[5], Math.max(w, h)]);
+        } else if (w > 80 && h > 36 && panels.length < 400) {
+          const t = by(v.transform, m);
+          const xs = [t[0] * box[0] + t[2] * box[1] + t[4], t[0] * box[2] + t[2] * box[3] + t[4]];
+          const ys = [t[1] * box[0] + t[3] * box[1] + t[5], t[1] * box[2] + t[3] * box[3] + t[5]];
+          panels.push([Math.max(0, Math.min(xs[0], xs[1])), v.height - Math.min(v.height, Math.max(ys[0], ys[1])), Math.min(v.width, Math.max(xs[0], xs[1])), v.height - Math.max(0, Math.min(ys[0], ys[1]))]);
         }
       }
     }
@@ -164,7 +172,7 @@ async function pull(pdfjs: any, data: Uint8Array, pagesMost: number, piecesMost:
       }
     }
     page.cleanup();
-    await send({ page: { w: v.width, h: v.height, items, fonts, fills: [...fills], dots } });
+    await send({ page: { w: v.width, h: v.height, items, fonts, fills: [...fills], dots, panels } });
   }
   await task.destroy();
   await send({ done: true });

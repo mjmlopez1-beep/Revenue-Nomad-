@@ -70,6 +70,15 @@ const SET_UP = /\b(?:set-?up|onboarding|kick-?off|start-?up|activation|implement
 /** A sum that is only what it might come to. */
 const GUESS = /\b(?:estimat\w*|approx\w*|budget\w*|about|roughly|up to|not to exceed|maximum|cap(?:ped)?|guess)\b/i;
 
+/** A month that costs less than the price says: "the first month is free", "50% off for the first quarter". With an "if", the price stands. */
+const LESS = /\b(?:first|second|third|last|final|one|two|three|\d+)\s+(?:weeks?|months?|quarters?)\b[^.;\n]{0,40}\b(?:free|waived|half|no (?:charge|fee|cost)|on (?:me|us|the house)|complimentary|discount\w*|credit(?:ed)?)\b|\b(?:free|waive[sd]?|half[- ]price|no (?:charge|fee|cost)|complimentary|credit(?:s|ed)?|deduct(?:s|ed)?|appl(?:y|ied|ies)|counts?)\b[^.;\n]{0,30}\b(?:first|last|final)\s+(?:(?:two|three|\d)\s+)?(?:weeks?|months?)\b|\b\d{1,2}\s?(?:%|percent)\s+(?:off|discount|less)\b|\b(?:discount|reduction|credit)\s+of\s+(?:[$€£]|\d)/i;
+const lessAt = (f: FileText, p: Price): boolean => {
+  const b = blockAt(f, p.at);
+  const k = b ? f.blocks.indexOf(b) : -1;
+  if (k < 0) return false;
+  return f.blocks.slice(Math.max(0, k - 1), k + 3).some((x) => !x.order && f.text.slice(x.at, x.end).split(/(?<=[.;])\s/).some((t) => LESS.test(t) && !/\b(?:if|when|unless|pre-?pa(?:y|id)|up ?front|in advance|annually)\b/i.test(t)));
+};
+
 function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) => boolean): Pay {
   const none: Pay = { main: null, steps: [], once: null, ask: null };
   // What another client paid is never said to be this one's pay.
@@ -146,6 +155,10 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     if (one.length > 1) return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: null, ask: null };
     const first = main.months?.[0] ?? 1;
     const covers = one[0]?.months?.[1] ?? (first > 1 ? first - 1 : 0);
+    // "After that, $6,000 a month": what is paid before it was not read. And a month that is free or at half price.
+    const before = all.filter((p) => p.per === "month" && p.role === "fee" && p.cents !== main.cents);
+    if (!steps.length && !one.length && main.months && main.months[0] !== 1) return ask("check", [...before, main], "retainer");
+    if (lessAt(f, main)) return ask("check", [main], "retainer");
     return { main: { cents: main.cents, kind: "retainer", p: main }, steps, once: one[0] ? { cents: one[0].cents, months: first > 1 ? covers : 0, p: one[0] } : null, ask: null };
   }
   const alone = (p: Price): Pay["once"] => {

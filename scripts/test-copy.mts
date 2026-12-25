@@ -92,7 +92,7 @@ const KEEP = ["lib/keepsakes/catalog.ts"];
 // The Revenue Nomad link's card and review words (lib/rnlink/model.ts RN_WORDS and its lines).
 const RNLINK = ["lib/rnlink/model.ts"];
 // Every sentence of Money (owner, 2026-12-24): its headline, cards, forms, refusals and the note it writes.
-const MONEY = ["lib/moneyWords.ts", "lib/moneyPage.ts", "lib/moneyPlan.ts", "lib/moneyBook.ts"];
+const MONEY = ["lib/moneyWords.ts", "lib/moneyPage.ts", "lib/moneyPlan.ts", "lib/moneyBook.ts", "lib/moneySow/words.ts"];
 const MEMBER = [...APP, ...LANDING, ...MAIL, ...STEPS, ...KEEP, ...RNLINK, ...MONEY];
 
 console.log("\n1. No em dash where a member reads");
