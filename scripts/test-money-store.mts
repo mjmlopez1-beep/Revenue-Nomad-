@@ -1377,6 +1377,28 @@ part("6. Two tabs at once");
   const typed = await facts();
   const no1 = await tap({ op: "undo", id: off.undo! });
   check("off the list, then typed in again: Undo says so, and changes nothing", !no1.ok && no1.say === "Norwood Dental is on your list again, so nothing was undone." && (await facts()) === typed, no1.ok || no1.say);
+  // The same client under another way of writing it: by website, or an entry renamed to it.
+  for (const again of ["website", "rename"]) {
+    await reset();
+    const gone = await ok({ op: "removeClient", client: ids.Norwood });
+    later(MIN);
+    if (again === "website") await ok({ op: "addClient", name: `https://www.${site(CO.norwood[1])}/about`, term: { amount: 4200 } });
+    else {
+      await ok({ op: "addClient", name: "Quillmere Labs", term: { amount: 4200 } });
+      await ok({ op: "rename", client: (await book())!.clients.at(-1)!.id, name: "NORWOOD Dental" });
+    }
+    const then = await facts();
+    const no = await tap({ op: "undo", id: gone.undo! });
+    check(`...the same when it came back by ${again === "website" ? "its website" : "a new name on another entry"}`, !no.ok && (await facts()) === then, no.ok || no.say);
+  }
+  // A card nobody showed: put off, it would stay in the record for good.
+  await reset();
+  const book0 = await facts();
+  for (const move of ["renew:" + "x".repeat(140), "renew:mc_nobody", "nonsense", ""]) {
+    const r = await tap({ op: "later", move, day: "2027-01-20" });
+    if (r.ok || (await facts()) !== book0) check(`a made-up card is never put off: ${move.slice(0, 20)}`, false, r);
+  }
+  eq("a made-up card is never put off: that is said, and nothing is kept", [(await tap({ op: "later", move: "renew:mc_nobody", day: "2027-01-20" })).say, (await facts()) === book0, Object.keys((await book())!.later ?? {}).length], ["That card is gone already.", true, 0]);
   await reset();
   const won1 = await ok({ op: "wonTerms", deal: "mo_lark", signed: true });
   later(MIN);
