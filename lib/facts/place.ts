@@ -627,6 +627,12 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
           const a = addressIn(text);
           if (a) at = a.mail ? null : a.place;
           else if (n === 1 || !/\d/.test(text)) at = onePlace(next[n - 1].text);
+          // Another city right under it, with no heading between: a list, and which one the word is for is not said.
+          const after = at?.city && next[n] ? onePlace(next[n].text) : null;
+          if (after?.city && after.city !== at!.city) {
+            at = null;
+            break;
+          }
           if (a) break;
         }
       } else {
