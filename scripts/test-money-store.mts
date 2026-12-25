@@ -823,6 +823,15 @@ part("3. A deal that is won");
   await ok({ op: "wonTerms", deal: "mo_plan", signed: true });
   eq("...the same once it was looked at", [client(await page(), "Harborline Data").committed / 100, client(await page(), "Harborline Data").once / 100, (await filed()).length], [97500, 4500, 2]);
 
+  // It came with no start month. The form sends back all it shows: the later fees stay.
+  await put(golden, [deal("mo_plan", CO.harbor[0], "won", { won: { ...plan, start: null } })]);
+  eq("an accepted proposal with no start month: it is asked for", (await card("won:mo_plan"))?.title, "When does work start at Harborline Data?");
+  await ok({ op: "wonTerms", deal: "mo_plan", signed: true, term: { kind: "retainer", amount: 18500, months: 6, start: "2027-02", then: "ends" } });
+  eq("...signed from February with the same first fee: the later fees and the first one are there", [client(await page(), "Harborline Data").committed / 100, client(await page(), "Harborline Data").once / 100], [97500, 4500]);
+  await put(golden, [deal("mo_plan", CO.harbor[0], "won", { won: { ...plan, start: null } })]);
+  await ok({ op: "wonTerms", deal: "mo_plan", signed: true, term: { kind: "retainer", amount: 20000, months: 6, start: "2027-02", then: "ends" } });
+  eq("...at another price: that is the price", [client(await page(), "Harborline Data").committed / 100, client(await page(), "Harborline Data").once / 100], [120000, 0]);
+
   /* A deal with a client they have: in place of what they pay by the month, unless it is extra work. */
   const more = (o: object = {}, stage: Stage = "proposal") => deal("mo_more", CO.norwood[0], stage, { value: { amount: 6000, per: "month" }, start: "2027-04", months: 12, ...o });
   await put(golden, [more()]);
@@ -855,6 +864,15 @@ part("3. A deal that is won");
   await put(golden, [more({}, "won"), { ...more({ start: "2027-06", months: 6 }, "won"), id: "mo_more2", value: { amount: 1000, per: "month" } } as unknown as PipelineEntry]);
   p = await page();
   check("a second deal won with the same client is asked about too, never dropped", cards(p).filter((m) => m.kind === "won").length === 2 && client(p, "Norwood Dental").terms.length === 3, cards(p).map((m) => m.id));
+
+  // Two deals with one client that start the same month: the newer one is what they pay, each keeps its own agreement, and neither is asked about again.
+  for (const stage of ["won", "proposal"] as const) {
+    await put(golden, [more({}, stage), { ...more({}, stage), id: "mo_more2", value: { amount: 7000, per: "month" } } as unknown as PipelineEntry]);
+    await ok({ op: "wonTerms", deal: "mo_more", signed: true });
+    await ok({ op: "wonTerms", deal: "mo_more2", signed: true });
+    p = await page();
+    eq(`two deals with one client from April, ${stage === "won" ? "won on the Pipeline page" : "signed in Money"}: $7,000 from then on, and both are on file`, [usd(p)[1], cards(p).filter((m) => m.kind === "won").length, (await book())!.clients.find((x) => x.id === ids.Norwood)!.terms.map((t) => t.deal ?? null)], [150000 + 27000, 0, [null, "mo_more", "mo_more2"]]);
+  }
 
   // All of what they pay by the month together, the same on every way in.
   const two_ = async (deals: PipelineEntry[]) => {
@@ -889,6 +907,27 @@ part("3. A deal that is won");
   const old_ = await tap({ op: "wonTerms", deal: "mo_lark", signed: false });
   const old2 = await tap({ op: "setTerm", client: (await book())!.clients.at(-1)!.id, set: { unsigned: true } });
   check("...an old page can't turn that back into not signed", !old_.ok && !old2.ok && old_.say === "Larkfield Energy signed already. Move the deal in Pipeline to change that." && old2.say === old_.say && text(await now()) === text([104500, 287500, 1]), [old_.say, old2.say]);
+
+  // A yes after its month had passed is an answer: the deal starts this month, and moved once.
+  await put(golden, [deal("mo_lark", CO.lark[0], "proposal", { value: { amount: 12000, per: "month" }, start: "2026-12", months: 6 })]);
+  await ok({ op: "wonTerms", deal: "mo_lark", signed: false, term: { amount: 12500 } });
+  const slid = (await entry("mo_lark"))!;
+  eq("they said yes a month late: from January, moved once, and it counts", [usd(await page()), slid.start, slid.moved, !!(await card("sign:mo_lark"))], [[29500, 150000 + 75000], "2027-01", 1, true]);
+  later(28 * DAY);
+  const feb = await page();
+  later(-28 * DAY);
+  check("...and unsigned when February comes, it is out until they answer", feb.today === "2027-02-01" && feb.leftOut?.deals[0]?.id === "mo_lark" && feb.sum.pipeline === 0 && ((m) => m?.kind === "real")([...feb.moves, ...(feb.more?.moves ?? [])].find((m) => m.deal === "mo_lark")), [feb.today, feb.leftOut, feb.sum.pipeline, feb.moves.map((m) => [m.id, m.kind, m.title])]);
+
+  // A signed copy of what waited for its signature is that agreement, from another month too. At another price it is one of its own.
+  const waits = { kind: "retainer", amount: 6000, start: "2027-03", months: 6, unsigned: true };
+  await put(golden, []);
+  await ok({ op: "addClient", name: "Kestrel Bio", term: waits });
+  await ok({ op: "addClient", name: "Kestrel Bio", term: { ...waits, start: "2027-04", unsigned: false } });
+  eq("said yes from March, signed from April at the same price: one agreement, and no question left", [usd(await page())[1], (await book())!.clients.at(-1)!.terms.length, !!cards(await page()).find((m) => m.kind === "unsigned")], [150000 + 54000, 1, false]);
+  await put(golden, []);
+  await ok({ op: "addClient", name: "Kestrel Bio", term: waits });
+  await ok({ op: "addClient", name: "Kestrel Bio", term: { ...waits, amount: 5000, start: "2027-02", unsigned: false } });
+  eq("...signed from February at another price: that is what counts, and nothing asks about the other", [usd(await page())[1], !!cards(await page()).find((m) => m.kind === "unsigned")], [150000 + 55000, false]);
 
   /* Money the two pages say the same about. */
   await put(golden, [larkfield()]);
@@ -1221,6 +1260,8 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
       // Not signed, and the month work was to start has passed: so many months later, all of it. The second time it is in no total.
       const late = written.unsigned && written.start && !written.begun ? Math.max(0, now - nth(written.start)) : 0;
       if (late && late + (written.moved ?? 0) >= 2) continue;
+      // They left and never signed it.
+      if (written.unsigned && c.leaving && c.leaving < today) continue;
       const moved = (day: string) => `${monthName(nth(day) + late)}-${two(Math.min(Number(day.slice(8)), last(nth(day) + late)))}`;
       const t: BookTerm = late ? { ...written, start: moved(written.start!), ...(written.until ? { until: back(moved(back(written.until, -1)), 1) } : {}), ...(written.next ? { next: moved(written.next) } : {}), ...(written.steps ? { steps: written.steps.map((x) => ({ ...x, from: moved(x.from) })) } : {}) } : written;
       const heirs = c.terms.filter((x) => x.replaces === t.id && x !== t && !x.unsigned).map((x) => nth(x.start ?? x.next ?? "9999-12-01"));
@@ -1287,7 +1328,9 @@ function diary(b: MoneyBook, deals: MoneyDeal[], today: string): Sums[] {
     for (const m of new Set(news.map((x) => x.m))) {
       const here = news.filter((x) => x.m === m);
       const sum = (l: typeof here) => l.reduce((n, x) => n + x.cents, 0);
-      out[m].pipeline += sum(here.filter((x) => !x.t.replaces)) + Math.max(0, sum(here.filter((x) => x.t.replaces)) - mine[m]);
+      const more = sum(here.filter((x) => !x.t.replaces)) + Math.max(0, sum(here.filter((x) => x.t.replaces)) - mine[m]);
+      out[m].pipeline += more;
+      mine[m] += more;
     }
   }
   /** Proposals that would take the place of what a client pays: of several, only one can be signed. */
