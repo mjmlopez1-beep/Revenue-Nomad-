@@ -337,6 +337,11 @@ export function clientIn(f: FileText, own: Own): Client {
     const firm = i > 0 && /^(?:attn|attention)\b/i.test(l.t) ? top[i - 1].t : "";
     if (firm && new RegExp(`^${NAME}$`, "u").test(firm) && !TITLE.test(firm) && !nobody(firm)) put(sure, firm, f.text.indexOf(firm, top[i - 1].at));
   });
+  // "Millbrook AI and Tran Advisory", alone on a line at the top.
+  for (const b of f.blocks.slice(0, 5)) {
+    const pair = b.cells || b.order ? null : f.text.slice(b.at, b.end).match(new RegExp(`^(${NAME}) (?:and|&) (${NAME})$`, "u"));
+    if (pair && mine(pair[1], own) !== mine(pair[2], own)) put(maybe, mine(pair[1], own) ? pair[2] : pair[1], b.at + (mine(pair[1], own) ? pair[0].length - pair[2].length : 0));
+  }
   // "Birchwell Software and Vera Tran signed an agreement on April 6, 2026".
   for (const m of f.text.matchAll(new RegExp(`(?<=^|[.\\n]\\s*)(${NAME})\\s+and\\s+(${NAME})\\s+(?:have\\s+)?(?:signed|entered|agree[ds]?|made|extend(?:ed|s)?|renew(?:ed|s)?|amend(?:ed|s)?|continue[ds]?)\\b`, "gu"))) {
     const [a, b] = [mine(m[1], own), mine(m[2], own)];

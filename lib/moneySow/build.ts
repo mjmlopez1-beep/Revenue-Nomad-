@@ -64,7 +64,7 @@ const fits = (p: Price) => !["not", "old", "extra", "part"].includes(p.role) && 
 const said = (p: Price) => payWords(p.cents, p.per, p.cur);
 /** "Paid in full each year", "billed quarterly": the pay is asked for that often, not only stated so. */
 const YEARLY = /\b(?:paid|payable|billed|invoiced?|due)\b[^.;\n]{0,40}\b(?:annually|yearly|once a year|in full (?:each|every) year)\b|\bannual (?:payment|invoice)s?\b/i;
-const MONTHLY = /\b(?:paid|payable|billed|invoiced?|due|in)\b[^.;\n]{0,50}\b(?:monthly|each month|every month|equal monthly (?:payments|installments|instalments))\b|\bmonthly (?:payments|installments|instalments|invoices)\b/i;
+const MONTHLY = /\b(?:paid|payable|billed|invoiced?|due|in)\b[^.;\n]{0,50}\b(?:monthly|each month|every month|equal monthly (?:payments|installments|instalments))\b|\bmonthly (?:payments|installments|instalments|invoices|billing)\b|\b(?:payments?|billing|invoic(?:es?|ing))\b[^.;\n]{0,40}\b(?:monthly|each month|every month)\b/i;
 
 /** "January 2027 | $6,000" over "February 2027 | $6,000": a table with what each month costs. */
 const MONTH_ROW = /^\W*(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|month \d{1,2})\W*(?:\d{4})?\W*$/i;
@@ -211,6 +211,9 @@ function payIn(f: FileText, claims: Claims | undefined, elsewhere: (at: number) 
     // A total that is billed by the month is not a project, nor one paid in as many parts as it has months.
     const part = pricesIn(f).filter((x) => x.role === "part").map((x) => p.cents / x.cents).find((n) => Number.isInteger(n) && n > 1);
     const even = /\bequal (?:payments|installments|instalments)\b/i.test(f.text) && !(part && part <= 4 && !lengthsIn(f).some((l) => l.strong && monthsOf(l.span) === part));
+    // "Unit price | $8,960", "Quantity | 6", "Total | $53,760": what one of them is, is asked.
+    const unit = [...less, ...all.filter((x) => x.role === "loose" && !x.per && x.cents >= 50_000 && x.cents < p.cents && p.cents % x.cents === 0 && p.cents / x.cents <= 36 && (p.cents / x.cents > 4 || /\b(?:unit|each|rate)\b/i.test(x.label)))];
+    if (unit.length) return ask("unit", [...unit.map((x) => ({ ...x, per: "month" as const })), p], null);
     return MONTHLY.test(f.text) || even || monthRows(f) ? ask("unit", [p], null) : { ...none, main: { cents: p.cents, kind: "project", p } };
   }
   return ask(whole.length > 1 ? "options" : "none", whole, "project");

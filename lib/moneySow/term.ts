@@ -121,6 +121,19 @@ const AMONG = new RegExp(`(?<![\\p{L}\\d])(?:\\d{1,3}|${NUMBER_WORDS})\\s*(?:to|
 const LONG_PLAN = /^[\s-]*(?:[\w-]+\s+){0,2}?(?:plan|road ?map|forecast|budget|model|projections?|outlook|calendar|view|history|pipeline|cash[- ]flow|window|look-?back|horizon|goals?|targets?|strategy)\b/i;
 /** Said right after a day or a length, it is not settled: "or until a CFO is hired", "whichever is later". That it may be ended is another matter. */
 const NOT_SETTLED = /^\s*,?\s*\(?\s*(?:or\s+(?!(?:until\s+|upon\s+|on\s+)?(?:it\s+is\s+)?(?:earlier\s+|sooner\s+)?(?:terminat|cancel|ended\b))(?:until|till|when|whenever|upon|on|as|less|more|longer|so|earlier|sooner|later|after|before|the)\b|whichever|depending|tb[cda]\b|tentative|provisional|to be (?:confirmed|agreed)|estimated|approximate|subject to|pending)/i;
+/** "Phase 3, Run. From April 5, month to month": said of one part of the work, in a file that has several. */
+const ONE_PART = /^(?:\W|\d)*(?:phase|stage|step|part|option|package|tier|track|workstream)\s*(?:[1-9]|one|two|three|four|five|[a-e])\b/i;
+const partsNamed = new WeakMap<FileText, number>();
+function ofOnePart(f: FileText, at: number): boolean {
+  let n = partsNamed.get(f);
+  if (n === undefined) partsNamed.set(f, (n = new Set(f.blocks.map((b) => f.text.slice(b.at, Math.min(b.end, b.at + 40)).match(ONE_PART)?.[0].toLowerCase()).filter(Boolean)).size));
+  if (n < 2) return false;
+  const b = blockAt(f, at);
+  if (!b) return false;
+  if (ONE_PART.test(f.text.slice(b.at, Math.min(b.end, b.at + 40)))) return true;
+  const up = f.blocks[f.blocks.indexOf(b) - 1];
+  return !!up && !up.cells && !b.cells && up.end - up.at < 80 && ONE_PART.test(f.text.slice(up.at, up.end));
+}
 /** How long the contract runs. A renewal's length, a notice and "the first three months" are something else. */
 export function lengthsIn(f: FileText): Length[] {
   const out: Length[] = [];
@@ -174,7 +187,7 @@ export function lengthsIn(f: FileText): Length[] {
           (/^\s*[,:(]\s*/.test(post) && datesIn(post.slice(0, 70)).length > 1)));
     // "$9,000 per month for ten months", and "5 months" alone on a line where the price is.
     const paid = !said && !told && ((/[$€£]\s?\d[\d,.]*[^.;$€£]{0,60}\bfor\s+(?:all\s+|the\s+)?(?:full\s+|first\s+)?$/i.test(pre) && !/^\s*(?:of|before|after)\b/i.test(post)) || ((part === "price" || part === "terms") && !PAST.test(post) && /^\W*(?:for\s+)?$/i.test(pre) && /^\s*(?:$|[.,]|to start|minimum|then\b)/i.test(post) && (!name || TERM_NAME.test(name) || PRICED.test(name))));
-    out.push({ ...spot(f, s.at, s.end, (said || paid) && !s.odd && !AMONG.test(pre) && !NOT_SETTLED.test(post) && !onlyIf(f, s.at)), span: s, ...(paid ? { paid: true as const } : {}), ...(/\b(?:initial|first|minimum)\s+(?:term|period)?/i.test(`${pre.slice(-30)} ${post.slice(0, 30)} ${name}`) ? { first: true as const } : {}) });
+    out.push({ ...spot(f, s.at, s.end, (said || paid) && !s.odd && !AMONG.test(pre) && !NOT_SETTLED.test(post) && !onlyIf(f, s.at) && !ofOnePart(f, s.at)), span: s, ...(paid ? { paid: true as const } : {}), ...(/\b(?:initial|first|minimum)\s+(?:term|period)?/i.test(`${pre.slice(-30)} ${post.slice(0, 30)} ${name}`) ? { first: true as const } : {}) });
   }
   return out;
 }
@@ -188,7 +201,7 @@ const NOT_WORK = /\b(?:payable|payments?|pays?|paid|invoic\w+|billing|billed|int
 /** Where the work first happens, said another way ("I will see you on Monday, March 8"): offered, never stated. */
 const SOFT_START = /\b(?:see you|walk in(?:to)?|be (?:at|in|on)|arrive|join you|come in|meet you|onsite|on site)\b[^.;]{0,50}\b(?:on|from)\s+(?:\w+day,?\s+)?$/i;
 const START_NAME = /^(?:\W|\d|the |target |proposed |planned |estimated |anticipated |project |engagement |contract |agreement |sow |service )*(?:start(?:s|ing)?(?: date| day)?|first (?:day|month)(?: of work)?|effective date|commencement(?: date)?|commences?|begin(?:s|ning)?(?: date)?|kick-?off(?: date)?|date of commencement|effective(?: from| as of)?\W*$)(?:\b|$)/i;
-const END_NAME = /^(?:\W|\d|the |target |proposed |planned |estimated |anticipated |project |engagement |contract |agreement |sow |service |term )*(?:end(?:s|ing)?(?: date| day)?|last (?:day|month)|final (?:day|month)|expir\w+(?: date)?|completion(?: date)?|end of (?:the )?term|through)\b/i;
+const END_NAME = /^(?:\W|\d|the |new |revised |target |proposed |planned |estimated |anticipated |project |engagement |contract |agreement |sow |service |term )*(?:end(?:s|ing)?(?: date| day)?|last (?:day|month)|final (?:day|month)|expir\w+(?: date)?|completion(?: date)?|end of (?:the )?term|through)\b/i;
 /** "From: February 1, 2027", "To | July 31, 2027", "Dates: February 8 to April 30": the label, and the day right after it. A plan's own "When" is not one. */
 function tagged(f: FileText, at: number): string {
   const b = blockAt(f, at);
@@ -488,7 +501,7 @@ export function aftersIn(f: FileText): FoundAfter[] {
       // "Renews each year": twelve months at a time.
       const often = then === "renews" ? s.match(/\brenew\w*\b[^.;]{0,30}?\b(?:(?:each|every)\s+(year|quarter)|(annual|year|quarter)ly)\b/i) : null;
       const months = often && !long.length ? (/quarter/i.test(often[1] ?? often[2]) ? 3 : 12) : long.length && !/\b(?:like|same|equal|identical) (?:periods?|terms?|length)\b/i.test(s) ? long[long.length - 1] : undefined;
-      out.push({ ...spot(f, at, end, plainly), then, ...(months ? { months } : {}), ...(agree ? { agree: true as const } : {}), ...(/^no\s+minimum$/i.test(m[0]) ? { least: true as const } : {}), ...(next ? { next: true as const } : {}) });
+      out.push({ ...spot(f, at, end, plainly && !ofOnePart(f, at)), then, ...(months ? { months } : {}), ...(agree ? { agree: true as const } : {}), ...(/^no\s+minimum$/i.test(m[0]) ? { least: true as const } : {}), ...(next ? { next: true as const } : {}) });
     }
   }
   return out.sort((a, b) => a.at - b.at);
@@ -610,7 +623,7 @@ export function noticesIn(f: FileText): FoundNotice[] {
     const said = /\b(?:after|following|once|beyond|past)\b/i.test(text) ? afterSaid(f, text) : null;
     const after = said ?? (that ? firmFirst(f.text.slice(Math.max(b.at, sen.at - 200), s.at)) : null);
     const is = (renewal && !rolls && !(/\bterminat\w*\b/i.test(text) && ANYTIME.test(text))) || (labelled && /\b(?:non-?)?renew\w*\b/i.test(name)) ? ("renewal" as const) : ("out" as const);
-    const held = after || is === "renewal" ? null : conditioned(text, f.text.slice(s.at, s.end)) ?? (LOCK.test(f.text) ? "later" : null);
+    const held = after || is === "renewal" ? null : conditioned(text, f.text.slice(s.at, s.end)) ?? (LOCK.test(f.text) || ofOnePart(f, s.at) ? "later" : null);
     out.push({ ...spot(f, s.at, s.end, !s.odd && !AMONG.test(pre) && !back && held !== "case" && !(PAUSE.test(text) && !EXIT.test(text)) && !byName), days, span: s, is, ...(ANYTIME.test(text) ? { anytime: true as const } : {}), ...(after ? { after } : that || then || (renewal && rolls) || held ? { later: true as const } : {}) });
   }
   return out;

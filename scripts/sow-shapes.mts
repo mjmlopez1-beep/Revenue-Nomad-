@@ -3465,4 +3465,135 @@ Way out: one week's notice, either side
 Vera Tran, December 18, 2026
 = client: ?
 ? name [Juniper Field Co] | amount | start [January 15, 2027] | until | then | early | notice | signed
+== real1
+# STATEMENT OF WORK
+SOW Number: 004
+Effective Date: January 4, 2027
+Client: Dunmere Freight, Inc.
+Service Provider: Tran Advisory LLC
+Project Name: Fractional Operations Leadership
+1.0 BACKGROUND
+Client's operations team has grown from 40 to 95 people in 18 months.
+2.0 SCOPE
+Provider will run the weekly operating review, own the hiring plan for up to 12 roles and rebuild the carrier scorecard.
+3.0 TIME COMMITMENT
+Up to 10 hours per week. Unused hours do not carry over.
+4.0 COMPENSATION
+$2,250 per week, billed every four weeks ($9,000).
+5.0 TERM AND TERMINATION
+Twelve weeks from the Effective Date. Either party may terminate with one (1) week's written notice.
+= client: Dunmere Freight | start: January 4, 2027 | until: March 28, 2027 | early: With 7 days' notice | notice: 7 days
+? amount [$9,000 once] | then | signed
+== real2
+# Proposal and agreement
+To: Dana Whitfield, Norwood Dental
+From: Vera Tran
+Date: December 20, 2026
+What you asked for: someone senior in finance before the bank meeting in March.
+What you get: a fractional CFO, one day a week, from January 11.
+What it costs: $5,500 a month. The first invoice is prorated.
+How long: through the end of June, and then we decide together.
+How to stop: tell me a month before.
+= client: Norwood Dental | amount: $5,500 a month | start: January 11, 2027
+? until | then | early | notice | signed
+== real3
+# Agreement
+between
+Vera Tran
+and
+Coppervale Health
+Scope: interim head of people while Coppervale Health hires
+Dates: 1 February 2027 to 30 April 2027
+Fee: $12,000 per month plus expenses
+Hours: 3 days a week
+Notice: two weeks
+Governing law: Colorado
+= client: Coppervale Health | amount: $12,000 a month | start: February 1, 2027 | until: April 30, 2027 | early: With 14 days' notice | notice: 14 days
+? then | signed
+== real4
+# Consulting services order
+Customer | Kestrel Bio
+Order date | 12/18/2026
+Service | Fractional CPO, 32 hours a month
+Unit price | $8,960.00
+Quantity | 6
+Total | $53,760.00
+Service period | 01/01/2027 - 06/30/2027
+Payment | Monthly, in advance
+= client: Kestrel Bio
+? amount [$8,960 a month / $53,760 once] | start [January 1, 2027] | until | then | early | notice | signed
+== real5
+Advisory agreement
+Between Pinecrest Labs and Vera Tran, dated January 2, 2027
+Vera will advise the founders on pricing and sales for a flat $2,000 each month. There is no end date. Either side can stop at the end of any month by email.
+Vera also gets 0.1% of the company in options that vest over 12 months.
+= client: Pinecrest Labs
+? kind | amount | start | until | then | early | notice | signed
+== real6
+# SOW: Demand generation reset
+Client: Birchwell Software
+Phase 1, Diagnose. January 11 to February 5, 2027. $7,500.
+Phase 2, Rebuild. February 8 to April 2, 2027. $16,000.
+Phase 3, Run. From April 5, 2027. $6,000 a month, month to month, 30 days' notice.
+Phases 1 and 2 are agreed with this SOW. Phase 3 starts only if Birchwell Software says so in writing.
+= client: Birchwell Software | notice: 30 days
+? amount [$6,000 a month] | start [January 11, 2027 / February 8, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+== real7
+# Letter agreement
+Larkfield Energy, attention Marcus Bell
+Marcus, as discussed:
+Role: fractional CRO
+Start: the week of February 1, 2027
+Fee: $9,000/month for February and March, $11,000/month from April
+Term: 9 months
+Out: 45 days, any time after June 30, 2027
+Vera
+= client: ? | start: February 1, 2027 | until: October 31, 2027
+? name [Larkfield Energy] | amount [$9,000 a month / $11,000 a month] | then | early | notice | signed
+== real8
+# Extension
+SOW 2 between Harborline Data and Vera Tran is extended by three months.
+New end date: March 31, 2027. The rate stays at $6,400 a month. Everything else is as before.
+Signed December 21, 2026
+Harborline Data: Marcus Bell
+Vera Tran
+= client: Harborline Data | until: March 31, 2027
+? amount [$6,400 a month] | start | then | early | notice | signed
+== real9
+# Fractional CTO retainer
+For: Juniper Field Company
+Included: 20 hours a month
+Price: $5,000 a month. Pay for the year up front and it is $54,000.
+Begins: February 15, 2027
+Ends: February 14, 2028
+Notice: none, it is a fixed term
+= client: Juniper Field Company | amount: $5,000 a month | start: February 15, 2027 | until: February 14, 2028
+? then | early | notice | signed
+== real10
+# Work agreement
+Alderbrook Labs hires Vera Tran to lead marketing part time.
+The retainer is six thousand five hundred dollars ($6,500) monthly, due on the 1st.
+We start January 4th, 2027 and review on April 1st, 2027.
+Alderbrook Labs can cancel with 30 days' notice after the review.
+= client: ? | amount: $6,500 a month | start: January 4, 2027 | notice: 30 days
+? name [Alderbrook Labs] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+== real11
+# SOW
+Millbrook AI and Tran Advisory
+Engagement: pricing project
+Fee: 50% ($9,000) at the start and 50% ($9,000) at the end
+Start: January 18, 2027
+Finish: March 12, 2027
+= client: ? | start: January 18, 2027
+? name [Millbrook AI] | kind | amount | until | then | early | notice | signed
+== real12
+# Scope and fees
+Client: Norwood Dental
+Monthly advisory: $3,500
+Quarterly board deck: $1,500 per quarter
+Annual budget: $4,000, one time each year in October
+Start date: January 1, 2027. End date: December 31, 2027.
+Cancel any time with 60 days' notice.
+= client: Norwood Dental | start: January 1, 2027 | until: December 31, 2027 | early: With 60 days' notice | notice: 60 days
+? amount [$3,500 a month / $1,500 a quarter] | then | signed
 `);

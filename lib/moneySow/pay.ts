@@ -47,6 +47,8 @@ const BEFORE: [RegExp, Per][] = [
   [/^\W*(?:monthly|(?:per|each|every|a) month)\s*[:|=]\s*$/i, "month"],
   [/^\W*(?:hourly|per hour)\s*[:|=]\s*$/i, "hour"],
   [/^\W*(?:yearly|annually|annual|(?:per|each) year)\s*[:|=]\s*$/i, "year"],
+  // "Monthly advisory: $3,500": by the month, but "Monthly payroll: $88,000" is not the pay, so nothing more than that.
+  [/^\W*monthly(?:\s+[a-z][\w-]*){1,3}\s*[:|=]\s*$/i, "month"],
   [new RegExp(`\\b(?:billed|charged|invoiced|payable|paid|due)\\s+monthly\\s*(?:,|at|for|:)?\\s*$`, "i"), "month"],
   [new RegExp(`(?<!\\b(?:semi|bi)[- ]?)\\b(?:monthly\\s+(?:[a-z'-]+\\s+){0,3}?${PAYS}|${PAYS}\\s+(?:per|each|every|a)\\s+(?:calendar\\s+)?month|(?:each|every|per)\\s+(?:calendar\\s+)?month)\\b[^$€£]{0,90}$`, "i"), "month"],
   [new RegExp(`\\b(?:hourly\\s+(?:[a-z'-]+\\s+){0,2}?${PAYS}|${PAYS}\\s+(?:per|an)\\s+hour)\\b[^$€£]{0,60}$`, "i"), "hour"],
@@ -305,7 +307,7 @@ export function pricesIn(f: FileText): Price[] {
       ...(open ? { open: true as const } : {}),
       ...(role === "once" && (besides || OWN.test(zone) || OWN.test(says)) ? { own: true as const } : {}),
       ...(alone ? { alone: true as const } : {}),
-      ...(!per && ODD_TIMES.test(post) ? { times: true as const } : {}),
+      ...(!per && (ODD_TIMES.test(post) || /\b(?:every|each)\s+(?:other|two|three|four|six|\d+)\s+(?:weeks?|months?)\s*\($/i.test(pre)) ? { times: true as const } : {}),
       ...(!b.cells && b.end - b.at - (a.end - a.at) < 12 ? { lone: true as const } : {}),
       ...(said ? { months: said } : {}),
       ...(day && grows ? { from: day } : {}),
