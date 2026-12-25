@@ -30,6 +30,7 @@ import * as C from "../lib/visitors/core";
 import * as O from "../lib/visitors/owner";
 import * as W from "../lib/visitors/words";
 import { lookingOpen } from "../lib/visitors/env";
+import { FUNCTIONS } from "../lib/tableFields";
 import { joinedWith18 } from "./policyOn.mts";
 import { firecrawl, sourcesNow, useSources, type Sources } from "../lib/visitors/sources";
 import { visitorsScript } from "../lib/visitors/script";
@@ -201,23 +202,43 @@ const back = (n: number) => C.dayOf(NOW, n);
 check("a day starts at 5 am in New York: one evening in Los Angeles is one day, and one visit", C.dayOf(Date.parse("2026-12-23T04:50:00Z")) === "2026-12-22" && C.dayOf(Date.parse("2026-12-23T05:10:00Z")) === "2026-12-22" && C.dayOf(Date.parse("2026-12-23T09:59:00Z")) === "2026-12-22" && C.dayOf(Date.parse("2026-12-23T10:01:00Z")) === "2026-12-23" && C.dayOf(Date.parse("2026-12-23T10:01:00Z"), 1) === "2026-12-22");
 const row = (company: string, person: string, o: Partial<C.DayRow> = {}): C.DayRow => ({ day: back(1), company, person, fn: "Finance", page: "home", counts: true, ...o });
 const none = new Set<string>();
-const pool = (rows: C.DayRow[], reader: string | null = "me", at = NOW, never: ReadonlySet<string> = none) => C.pooled(rows, reader, never, at);
 const three = (o: Partial<C.DayRow> = {}) => ["p1", "p2", "p3"].map((p) => row("a.example", p, o));
-check("2 other fractionals show a member nothing; 3 do, with the company and the function and nothing more", pool(three().slice(1)).length === 0 && JSON.stringify(pool(three())) === JSON.stringify([{ company: "a.example", fn: "Finance" }]));
-check("the reader is left out: a company at them and 2 others is not at 3 others", pool([row("a.example", "me"), ...three().slice(1)]).length === 0 && pool([row("a.example", "me"), ...three()]).length === 1);
-check("a visit today changes nothing until the day is over, so nobody can watch it move", pool([...three().slice(1), row("a.example", "p1", { day: T0 })]).length === 0 && pool([...three().slice(1), row("a.example", "p1", { day: T0 })], "me", NOW + DAY).length === 1);
-check("one person with several places, pages and days counts once", pool([row("a.example", "p1"), row("a.example", "p1", { page: "profile" }), row("a.example", "p1", { day: back(2) }), row("a.example", "p2")]).length === 0);
-check("3 in different functions, or over 7 days ago, are not 3", pool([...three().slice(1), row("a.example", "p1", { fn: "Sales" })]).length === 0 && pool([...three().slice(1), row("a.example", "p1", { day: back(8) })]).length === 0 && pool([...three().slice(1), row("a.example", "p1", { day: back(7) })]).length === 1);
-check("a place that is off, or too new, does not count for others", pool([...three().slice(1), row("a.example", "p1", { counts: false })]).length === 0);
-check("a company reading the whole directory in a day is left out that day, and a member's own firm always", C.READER_DAILY === 25 && pool(Array.from({ length: C.READER_DAILY + 1 }, (_, i) => row("a.example", `p${i}`))).length === 0 && pool(three(), "me", NOW, new Set(["a.example"])).length === 0);
-const mineRows = [row("a.example", "me", { day: T0, page: "pricing" }), row("a.example", "me", { day: back(2), page: "about" }), row("a.example", "me", { day: back(4) }), row("b.example", "me", { page: "profile" }), row("c.example", "you"), row("d.example", "me", { day: back(20) })];
-const own = C.ownVisitors(mineRows, "me", none, NOW);
+/** This many members with a place that counts, in each function and over all. */
+const linkedAt = (n: number) => new Map([C.ALL, "Finance", "Sales"].map((fn) => [fn, n]));
+/** What one reader is told of these visits on a day, from the list that day saves. */
+const told = (rows: C.DayRow[], o: { place?: boolean; looked?: boolean; at?: number; linked?: number; fn?: string } = {}) =>
+  C.dueOf(rows, linkedAt(o.linked ?? 30), o.at ?? NOW).filter((d) => d.fn === (o.fn ?? "Finance") && C.isDue(d, C.dayOf(o.at ?? NOW), { place: !!(o.place || o.looked), looked: !!o.looked })).map((d) => d.company).join();
+check("2 other fractionals show a member nothing; 3 do, and what is saved is the company, whose list and its days, never a person", told(three().slice(1)) === "" && told(three()) === "a.example" && Object.keys(C.dueOf(three(), linkedAt(30), NOW)[0]).sort().join() === "company,fn,linked,seen,until" && !/p1|p2|p3/.test(JSON.stringify(C.dueOf(three(), linkedAt(30), NOW))));
+check("the reader is left out: a company at them and 2 others is not at 3 others", told([row("a.example", "me"), ...three().slice(1)], { looked: true }) === "" && told([row("a.example", "me"), ...three()], { looked: true }) === "a.example");
+check("a visit today changes nothing until the day is over, so nobody can watch it move", told([...three().slice(1), row("a.example", "p1", { day: T0 })]) === "" && told([...three().slice(1), row("a.example", "p1", { day: T0 })], { at: NOW + DAY }) === "a.example");
+check("one person with several places, pages and days counts once", told([row("a.example", "p1"), row("a.example", "p1", { page: "profile" }), row("a.example", "p1", { day: back(2) }), row("a.example", "p2")]) === "");
+check("3 in different functions, or over 7 days ago, are not 3 of one function; over every function they are", told([...three().slice(1), row("a.example", "p1", { fn: "Sales" })]) === "" && told([...three().slice(1), row("a.example", "p1", { fn: "Sales" })], { fn: C.ALL }) === "a.example" && told([...three().slice(1), row("a.example", "p1", { day: back(8) })], { fn: C.ALL }) === "" && told([...three().slice(1), row("a.example", "p1", { day: back(7) })]) === "a.example");
+check("a place that is off, or too new, does not count for others", told([...three().slice(1), row("a.example", "p1", { counts: false })]) === "");
+check("a company reading the whole directory in a day is left out that day", C.READER_DAILY === 25 && told(Array.from({ length: C.READER_DAILY + 1 }, (_, i) => row("a.example", `p${i}`))) === "" && told(Array.from({ length: C.READER_DAILY }, (_, i) => row("a.example", `p${i}`))) === "a.example");
+check("a list needs 10 others with a place that counts: 9 show nothing, 10 do, and a reader with a place of their own is never one of the 10", C.POOL_FLOOR === 10 && [9, 10, 11].map((n) => `${told(three(), { linked: n })}/${told(three(), { linked: n, place: true })}`).join() === "/,a.example/,a.example/a.example" && told([row("a.example", "me"), ...three()], { linked: 10, looked: true }) === "");
+check("a function with fewer reads the list over every function, and so does a member with none", C.listOf("Finance", linkedAt(10), false) === "Finance" && C.listOf("Finance", linkedAt(10), true) === C.ALL && C.listOf("Finance", linkedAt(9), false) === C.ALL && C.listOf("", linkedAt(30), false) === C.ALL && C.listOf("Legal", linkedAt(30), false) === C.ALL);
+{
+  const due = C.dueOf([row("a.example", "p1"), row("a.example", "p2", { day: back(3) }), row("a.example", "p3", { day: back(5) }), row("a.example", "p4", { day: back(6) })], linkedAt(11), NOW).find((d) => d.fn === "Finance")!;
+  const shows = (reader: { place: boolean; looked: boolean }) => [0, 1, 2, 3].map((n) => C.isDue(due, C.dayOf(NOW + n * DAY), reader)).join();
+  check("it shows until 7 days after the visit that makes the third person, and one day less for a reader it looked at too, who needs a fourth", due.until === C.dayOf(NOW + 2 * DAY) && shows({ place: false, looked: false }) === "true,true,true,false" && shows({ place: true, looked: false }) === "true,true,true,false" && shows({ place: true, looked: true }) === "true,true,false,false", due);
+}
+{
+  const day = (n: number) => NOW + n * DAY;
+  const finance = C.settleFn(null, "Finance", NOW);
+  const changed = C.settleFn(finance, "Legal", NOW);
+  let many = finance;
+  for (let i = 0; i < 100; i++) many = C.settleFn(many, ["Legal", "Sales", "Marketing", "Finance"][i % 4], NOW + i * 4);
+  check("a first function counts at once, a changed one from the 7th day, and 100 changes in half a second show one list", C.FN_SETTLE_DAYS === 7 && finance.fn === "Finance" && C.settleFn(C.settleFn(null, "", NOW), "Sales", NOW).fn === "Sales" && changed.fn === "Finance" && C.countsFrom(changed) === C.dayOf(day(7)) && C.settleFn(changed, "Legal", day(6)).fn === "Finance" && C.settleFn(changed, "Legal", day(7)).fn === "Legal" && many.fn === "Finance", [finance, changed, many]);
+  check("back to the old one is no change, and another change waits its own 7 days", C.countsFrom(C.settleFn(changed, "Finance", day(3))) === null && C.settleFn(C.settleFn(changed, "Sales", day(5)), "Sales", day(8)).fn === "Finance");
+}
+const mineRows = [row("a.example", "me", { day: T0, page: "pricing" }), row("a.example", "me", { day: back(2), page: "about" }), row("a.example", "me", { day: back(4) }), row("b.example", "me", { page: "profile" }), row("d.example", "me", { day: back(20) })];
+const own = C.ownVisitors(mineRows, none, NOW);
 check("a member sees each company at their own places: its days, the pages and whether it came back", own.length === 3 && own[0].company === "a.example" && own[0].dayCount === 3 && own[0].back && own[0].days.map((d) => d.pages.join()).join("|") === "pricing|about|home" && !own[1].back, own);
 check("one from before the last 7 days stays, with the day it last looked", own[2].company === "d.example" && own[2].dayCount === 0 && W.whereWords(own[2]) === `Last looked ${W.dayWord(back(20), T0)}` && !W.isNews(own[2]), [own[2], W.whereWords(own[2])]);
 check("an alert is for a first visit, one that came back, or pricing, and once a day", C.deservesAlert(own[0], T0, null) === "pricing" && C.deservesAlert({ ...own[1], latest: T0 }, T0, back(1)) === "first" && C.deservesAlert(own[0], T0, T0) === null && C.deservesAlert(own[1], T0, null) === null);
 const [read, first] = own;
-const again = C.ownVisitors([row("a.example", "me", { day: back(2), page: "pricing" }), row("a.example", "me", { day: T0 })], "me", none, NOW)[0];
-const long = C.ownVisitors([row("a.example", "me", { day: back(40), page: "profile" }), row("a.example", "me", { day: T0, page: "profile" })], "me", none, NOW)[0];
+const again = C.ownVisitors([row("a.example", "me", { day: back(2), page: "pricing" }), row("a.example", "me", { day: T0 })], none, NOW)[0];
+const long = C.ownVisitors([row("a.example", "me", { day: back(40), page: "profile" }), row("a.example", "me", { day: T0, page: "profile" })], none, NOW)[0];
 check("the words are about someone at the company, never the company's head", W.lookedWords("Fernhill Data", read) === "Someone at Fernhill Data read your pricing." && W.lookedWords("Larkspur", first) === "Someone at Larkspur looked at you." && W.lookedWords("Fernhill Data", again) === "Someone at Fernhill Data looked at you again.");
 check("pricing is said of the day it was read, on the page and in the alert", !W.readPricing(again) && C.deservesAlert(again, T0, null) === "back" && W.trailOf(again, T0).map((x) => `${x.page} ${x.hot}`).join() === "Home page false,Pricing page true" && W.trailOf(read, T0)[0].day === "Today");
 check("days are counted in the last 7, and an older visit has its date", W.whereWords(read) === "Your website, 3 days in the last 7" && W.whereWords(first) === "Your website and profile".replace("website and ", "Revenue Nomad ") && W.whereWords(long) === "Your Revenue Nomad profile" && W.visitLine(long) === `The last visit was ${W.dayWord(back(40), T0)}.` && W.visitLine(read) === "3 days in the last 7.", [W.whereWords(first), W.visitLine(long)]);
@@ -230,7 +251,7 @@ check(
     W.wayTag(way("intro", "Lena Fischer", "via", "You're connected with Lena, who holds their RevOps seat now.")) === "You're connected with Lena" && W.wayTag(way("intro", "Lena Fischer", "via", "Lena Fischer works there now.")) === null && W.wayTag(way("write", "Omar Haddad", "decides", "Omar Haddad decides there.")) === null && W.wayTag(null) === null,
 );
 check("why now is the record's own line, without the name twice", W.whyShort("Copperleaf Logistics is hiring a Fractional CFO.", "Copperleaf Logistics") === "Hiring a Fractional CFO" && W.whyShort("Copperleaf Logistics raised $4M in October.", "Copperleaf Logistics") === "Raised $4M in October" && W.whyShort("New CEO at Copperleaf Logistics.", "Copperleaf Logistics") === "New CEO");
-check("a place works, waits for its line, or is off", C.placeStatus(true, NOW - DAY, NOW) === "working" && C.placeStatus(true, null, NOW) === "waiting" && C.placeStatus(true, NOW - 15 * DAY, NOW) === "waiting" && C.placeStatus(false, NOW, NOW) === "off");
+check("a place works, waits for its line, or is off", C.placeStatus(true, back(13), NOW) === "working" && C.placeStatus(true, null, NOW) === "waiting" && C.placeStatus(true, back(14), NOW) === "waiting" && C.placeStatus(false, T0, NOW) === "off");
 {
   const on = { RN_VISITORS: "1", DATABASE_URL: "x" };
   const has = { found: true, imported: {} };
@@ -351,6 +372,8 @@ const React = await import("react");
   check("a locked company is described, never named, and Wrong company needs a name to be wrong", lockedPage.includes("Someone at this company read your pricing.") && !lockedPage.some((x) => /Copperleaf|Wrong company/.test(x)) && page.includes("Wrong company?"), lockedPage);
   const other = { id: "co_1", name: "Copperleaf Logistics", website: "copperleaf.example", locked: false } as never;
   check("one at others says 3 or more, has Wrong company too, and no visits", (() => { const t = text(oneOf(other)); return t.includes("Copperleaf Logistics looked at 3 or more other CFOs in the last 7 days.") && t.includes("Wrong company?") && !/lk-trail/.test(oneOf(other)); })());
+  check("a list over every function says fractionals, never the function, on the tab, in the headline and on a company's page", W.peersWord(null) === "fractionals" && W.othersWords(4, null).head === "4 companies looked at other fractionals." && text(oneOf(other, null, null)).includes("Copperleaf Logistics looked at 3 or more other fractionals in the last 7 days.") && !/(othersWords\([^)]*|peersWord\(|fn=\{)view\.fn/.test(src("app/post/ui3/Looking.tsx")));
+  check("while a changed function waits, the line above the list says from when it counts, in 12 words or fewer", W.newFunctionWords("2027-01-01") === "Your new function counts here from Jan 1." && /view\.from && view\.peers \? newFunctionWords\(view\.from\) : peers\.line/.test(src("app/post/ui3/Looking.tsx")));
   const fresh = oneOf(r({ id: null, name: null }));
   check("a company Merlin has no record of is added by its website, on the company's own form", text(fresh).includes("Add this company") && /ui\.openAdd\(\{ query: r\.website \?\? "", mode: "company" \}\)/.test(src("app/post/ui3/Looking.tsx")));
   const screen = src("app/post/ui3/Looking.tsx");
@@ -361,7 +384,7 @@ const React = await import("react");
   check("two companies with no name are two cards", /r\.id \?\? r\.website \?\? `locked \$\{n\}`/.test(src("app/post/ui3/Looking.tsx")));
   check("each card has an arrow, and its tags are not the buttons' color", (() => { const css = src("app/post/ui3/looking.css"); return /class="[^"]*lk-go/.test(draw(el(L.Card, { r: r(), i: null, rec: null, today: T0, on: false, onClick: noop }))) && /\.lk-tags \.again \{ background: #f1f6df/.test(css) && !/\.lk-tags[^\n]*var\(--m-(lime|accent|cta)/.test(css); })());
   const place = (o: object = {}) => ({ id: "profile", kind: "profile", website: null, connected: true, linked: true, missing: false, on: true, status: "working", ...o });
-  const setup = (places: object[], more: object = {}) => draw(el(L.SetUp, { view: { today: T0, fn: "Finance", mine: [], others: [], places, sites: false, ...more }, set: noop, title: "Where Merlin looks" }));
+  const setup = (places: object[], more: object = {}) => draw(el(L.SetUp, { view: { today: T0, fn: "Finance", peers: "Finance", from: null, mine: [], others: [], places, sites: false, ...more }, set: noop, title: "Where Merlin looks" }));
   const link0 = text(setup([place({ linked: false, connected: false, on: false, status: "waiting" })]));
   check("Where Merlin looks says where, with one button to add the profile and one for alerts", JSON.stringify(link0) === JSON.stringify(["Where Merlin looks", "Revenue Nomad profile", "Not on Merlin yet", "Add it", "Hear when a company looks.", "Choose alerts"]), link0);
   check("that button opens Settings at the Revenue Nomad card, which is there", /if \(step === "settings"\) return openSettings\(c\.openPage, "profile", null, "rn-link"\)/.test(screen) && /<div id="rn-link" tabIndex=\{-1\}>\s*<RnLinkCard/.test(src("app/post/settings/SettingsPage.tsx")));
@@ -404,9 +427,10 @@ await db.connect();
 const dir = mkdtempSync(path.join(tmpdir(), "rn-visitors-"));
 const ago = (d: number) => new Date(NOW - d * DAY).toISOString();
 const M = (id: string, name: string, more: object = {}) => ({ id, name, email: `${id.slice(2)}@${id.slice(2)}firm-made-up.co`, title: "Fractional CFO", token: `tok-${id}`, at: ago(60), ...more });
-/** Five in Finance with a profile each, one in Marketing without, the owner (the first admin), a second admin, and one who has not said what they do. */
-const PROFILES: Record<string, string> = { m_ana: "ana-asks", m_ben: "ben-books", m_cat: "cat-counts", m_eve: "eve-evens", m_gus: "gus-gains", m_own: "olive-owner" };
-const PEOPLE = [M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people-made-up.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people-made-up.co", title: "Fractional COO" }), M("m_nia", "Nia New", { title: "Advisor" })];
+/** Five in Finance with a profile each, one in Marketing without, the owner (the first admin), a second admin, and one who has not said what they do. Nine more in Finance fill the floor of 10 others. */
+const FILL = Array.from({ length: 9 }, (_, i) => `m_f${i + 1}`);
+const PROFILES: Record<string, string> = { m_ana: "ana-asks", m_ben: "ben-books", m_cat: "cat-counts", m_eve: "eve-evens", m_gus: "gus-gains", m_own: "olive-owner", ...Object.fromEntries(FILL.map((id) => [id, `filler-${id.slice(3)}`])) };
+const PEOPLE = [...FILL.map((id) => M(id, `Filler ${"ABCDEFGHI"[Number(id.slice(3)) - 1]}`)), M("m_ana", "Ana Asks"), M("m_ben", "Ben Books"), M("m_cat", "Cat Counts"), M("m_eve", "Eve Evens"), M("m_gus", "Gus Gains"), M("m_dan", "Dan Deals", { title: "Fractional CMO" }), M("m_own", "Olive Owner", { email: "owner@merlin-people-made-up.co" }), M("m_adm", "Ada Admin", { email: "second@merlin-people-made-up.co", title: "Fractional COO" }), M("m_nia", "Nia New", { title: "Advisor" })];
 const co = (id: string, name: string, website: string, industry = "SaaS") => ({ id, fields: { name, website, industry } });
 const seat = (id: string, companyId: string, more: object) => ({ id, companyId, verified: true, fields: { source: "Member", operator: "Ana Asks", role: "Fractional CFO", function: "Finance", type: "Fractional", start: "2025-06", ...more } });
 writeFileSync(path.join(dir, "seed.json"), JSON.stringify({
@@ -477,6 +501,8 @@ try {
   const names = (list: Any[]) => list.map((r) => r.name ?? r.website ?? (r.locked ? "locked" : "?")).sort().join();
   /** Their page as it is on another day. */
   const pageAt = async (id: string, ms: number) => (await R.lookingView(await me(id), "https://merlin.example.com", ms))!;
+  /** The day's list of what others are told is made once a day. This forgets it, so the next page makes it from what is kept now. */
+  const remake = () => db.query("WITH a AS (DELETE FROM visitor_pool) DELETE FROM visitor_counts WHERE what LIKE 'linked:%'");
 
   /* 7. off, then on */
   const offLine = await lineRoute.GET(new NextRequest("https://merlin.example.com/api/visitors/script"));
@@ -523,10 +549,11 @@ try {
   const offEarly = await mine("m_cat", { op: "place", id: "profile", on: false });
   check("a profile linked a moment ago shows on, and can be turned off at once", early.j.places[0].on === true && early.j.places[0].status === "waiting" && offEarly.status === 200 && offEarly.j.places[0].status === "off", [early, offEarly]);
   await mine("m_cat", { op: "place", id: "profile", on: true });
+  await db.query("UPDATE visitor_pages SET since = '2000-01-01'"); // on since long ago, for what follows
   await S.syncProfiles();
   const key = (await S.profilesKey())!;
   const site = (await S.siteByKey(key))!;
-  check("the profiles that count are those members linked to Merlin themselves", (await rows("SELECT slug, fn, member FROM visitor_pages ORDER BY slug")).map((r) => `${r.slug}:${r.fn}:${r.member}`).join() === Object.entries(PROFILES).map(([id, slug]) => `${slug}:Finance:${id}`).join());
+  check("the profiles that count are those members linked to Merlin themselves", (await rows("SELECT slug, fn, member FROM visitor_pages")).map((r) => `${r.slug}:${r.fn}:${r.member}`).sort().join() === Object.entries(PROFILES).map(([id, slug]) => `${slug}:Finance:${id}`).sort().join());
   const H = (slug: string, zone = EASTERN) => ({ k: key, p: slug, z: zone });
   const line = await lineRoute.GET(new NextRequest("https://merlin.example.com/api/visitors/script"));
   check("on, the line's script is served to any site", line.status === 200 && /javascript/.test(line.headers.get("content-type") ?? "") && line.headers.get("cross-origin-resource-policy") === "cross-origin");
@@ -649,6 +676,7 @@ try {
     await S.flushVisitors();
     for (const x of ["visitor_days", "visitor_counts", "visitor_told", "visitor_shown WHERE first"]) await db.query(`DELETE FROM ${x.includes(" ") ? x : `${x} WHERE day`} > $1::date`, [T0]);
     await db.query("UPDATE visitor_named SET last = $1::date WHERE last > $1::date", [T0]);
+    await remake();
     await S.syncProfiles();
   };
   for (const x of ["visitor_days", "visitor_named"]) await db.query(`DELETE FROM ${x} WHERE company LIKE 'examplemaker%'`);
@@ -661,6 +689,7 @@ try {
   for (const who of ["ben-books", "cat-counts", "eve-evens"]) for (const a of [7, 8]) await visit(A(a), who, Y);
   for (const who of ["ben-books", "cat-counts", "olive-owner"]) await visit(A(6), who, Y);
   await S.flushVisitors();
+  await remake();
   const v1 = (await mine("m_ana")).j;
   const by = (v: Any, name: string) => v.mine.find((r: Any) => r.name === name);
   check("the member sees who looked at their own profile", by(v1, "Fernhill Data")?.website === "fernhill.example" && !!by(v1, "Fernhill Data")?.id && by(v1, "Fernhill Data").dayCount === 2 && v1.mine.length === 5 && v1.places[0].status === "working" && v1.places[0].linked, v1);
@@ -669,16 +698,96 @@ try {
   check("their own client shows as that, now or past, at their own profile", by(v1, "Juniper Grid")?.client === "now" && by(v1, "Quarry Tools")?.client === "past" && by(v1, "Fernhill Data")?.client === null, v1.mine.map((r: Any) => [r.name, r.client]));
   check("the number on the tab counts companies that are not their clients", (await mine("m_ana", undefined, "?count=1")).j.n === 3);
   const gus = (await mine("m_gus")).j;
-  check("the third one tells every fractional of that function that it looked, and never at whom or how many", names(gus.others) === "Fernhill Data,Quarry Tools" && JSON.stringify(Object.keys(gus.others[0]).sort()) === JSON.stringify(["id", "locked", "name", "website"]) && !/ana|ben-|cat-|slug|m_|people|count/.test(JSON.stringify(gus.others)) && (await mine("m_dan")).j.others.length === 0, gus.others);
+  check("the third one tells every fractional of that function that it looked, and never at whom or how many", gus.peers === "Finance" && names(gus.others) === "Fernhill Data,Quarry Tools" && JSON.stringify(Object.keys(gus.others[0]).sort()) === JSON.stringify(["id", "locked", "name", "website"]) && !/ana|ben-|cat-|slug|m_|people|count/.test(JSON.stringify(gus.others)), gus.others);
   check("a company where a member holds that seat is told to nobody else, at others or at their own profile", !names(gus.others).includes("Juniper") && !by((await mine("m_ben")).j, "Juniper Grid") && !!by((await mine("m_ben")).j, "Quarry Tools"), [names(gus.others), names((await mine("m_ben")).j.mine)]);
   check("a member's own client is never at others for them, now or past", names(v1.others) === "", v1.others);
   await visit(A(1), "eve-evens", Y);
   await S.flushVisitors();
+  check("today's list is made once: a visit written late for yesterday waits for tomorrow", names((await mine("m_ana")).j.others) === "");
+  await remake();
   check("the reader is never one of the 3", names((await mine("m_ana")).j.others) === "Fernhill Data");
   check("an admin sees who looked at their own profile, and it never counts as one of the 3", names((await mine("m_own")).j.mine) === "Larkspur Learning" && !gus.others.some((r: Any) => r.locked));
   check("what happened today reaches others tomorrow, so nobody can watch it move", (await mine("m_gus")).j.others.length === 2 && (await pageAt("m_gus", NOW + DAY)).others.length === 3);
   await backToToday();
   check("signed out, nobody sees anything", (await mine(null)).status === 401);
+
+  /* what others are told: one saved list a day, for 10 others or more */
+  const others = async (id: string, ms = NOW) => { const v = await pageAt(id, ms); return `${v.peers ?? "all"}: ${names(v.others)}`; };
+  /** This many of the nine fillers go by Marketing here, this many are off, and the day's list is made anew. */
+  const fill = async (marketing: number, off = 0) => {
+    await db.query("UPDATE visitor_members SET fn = CASE WHEN member = ANY($1) THEN 'Marketing' ELSE 'Finance' END WHERE member LIKE 'm\\_f_'", [FILL.slice(0, marketing)]);
+    await db.query("UPDATE visitor_pages SET live = NOT (member = ANY($1)) WHERE member LIKE 'm\\_f_'", [FILL.slice(FILL.length - off)]);
+    await remake();
+  };
+  // Fourteen are linked: Ana, Ben, Cat, Eve, Gus and the nine. The owner's profile is an admin's, and no admin is one of them.
+  const byFloor: string[] = [];
+  for (const [marketing, off] of [[3, 0], [4, 0], [4, 3], [4, 4], [4, 5]]) {
+    await fill(marketing, off);
+    byFloor.push(`${await others("m_gus")} / ${await others("m_dan")}`);
+  }
+  const [ours, theirs] = ["Fernhill Data,Quarry Tools", "locked,locked,locked"];
+  check(
+    "a function's list needs 10 other members in it with a place that counts; with 9 its members read the one over every function, and with 9 over every function nobody reads any",
+    byFloor.join("; ") === [`Finance: ${ours} / all: ${theirs}`, `all: ${ours} / all: ${theirs}`, `all: ${ours} / all: ${theirs}`, `all:  / all: ${theirs}`, "all:  / all: "].join("; "),
+    byFloor,
+  );
+  await fill(0);
+  // Changing what you do: a list for Marketing is there today and on the 6th and 7th day from now.
+  const fnTo = (id: string, fn: string) => t.perform(`tok-${id}`, { type: "profile", function: fn } as never);
+  for (const d of [0, 6, 7]) await db.query("INSERT INTO visitor_counts (day, what, n) SELECT $1::date, 'linked:' || x, 30 FROM unnest($2::text[]) AS x ON CONFLICT (day, what) DO UPDATE SET n = excluded.n", [C.dayOf(NOW + d * DAY), [C.ALL, "Finance", "Marketing"]]);
+  await db.query("INSERT INTO visitor_pool (company, fn, until, linked, seen) SELECT * FROM unnest($1::text[], $2::text[], $3::date[], $3::date[], $3::date[])", [["market.example", "money.example"], ["Marketing", "Finance"], [T0, T0].map(() => C.dayOf(NOW + 9 * DAY))]);
+  const before100 = await others("m_gus");
+  const lists = new Set<string>();
+  for (const fn of FUNCTIONS) (await fnTo("m_gus", fn), lists.add(await others("m_gus")));
+  check("a member who picks every function there is, one after the other, still reads one list, their own", FUNCTIONS.length > 5 && [...lists].join("; ") === before100 && /^Finance: .*money\.example/.test(before100) && !before100.includes("market"), [before100, ...lists]);
+  await fnTo("m_gus", "Marketing");
+  const waits = (await pageAt("m_gus", NOW)).from;
+  const later = [await others("m_gus", NOW + 6 * DAY), await others("m_gus", NOW + 7 * DAY)];
+  check("a changed function counts here from the 7th day, and the page says from when", waits === C.dayOf(NOW + 7 * DAY) && /^Finance: .*money/.test(later[0]) && later[1] === "Marketing: market.example" && (await pageAt("m_gus", NOW + 7 * DAY)).from === null, [waits, later]);
+  await fnTo("m_gus", "Finance");
+  await db.query("DELETE FROM visitor_members WHERE member = 'm_gus'");
+  await backToToday();
+  // Mapleworks looked at three of the fillers yesterday, and Tin at Eve, one filler and Ben, whose place is off.
+  const looked = (company: string, slugs: string[]) => db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, $2, $3, x, 'Finance', 'profile' FROM unnest($4::text[]) AS x", [C.dayOf(Y), company, key, slugs]);
+  await looked("mapleworks.example", ["filler-1", "filler-2", "filler-3"]);
+  await looked("tin.example", ["eve-evens", "filler-4", "ben-books"]);
+  await mine("m_ben", { op: "place", id: "profile", on: false });
+  await remake();
+  const morning = await others("m_gus");
+  await mine("m_ben", { op: "place", id: "profile", on: true });
+  await t.tableInternals.mutate((d) => void ((d as Any).pipeline = { m_ben: { entries: [{ id: "d_1", companyId: "c_fern", stage: "won", channel: "email", to: {}, source: "you", dates: {}, via: {}, due: null, follow: 0 }], intros: [] } }));
+  const { closeAccount: close } = await import("../lib/account");
+  await close("tok-m_f1");
+  await mine("m_f2", { op: "place", id: "profile", on: false });
+  await t.tableInternals.mutate((d) => void delete (d as Any).rnlink.m_f3);
+  await S.syncProfiles();
+  const saved = await rows("SELECT * FROM visitor_pool WHERE company = 'mapleworks.example'");
+  check(
+    "nothing one member does moves what others are told that day: a win nobody else knows of, a place switched on or off, a profile taken away, an account closed",
+    morning === "Finance: Fernhill Data,mapleworks.example" && (await others("m_gus")) === morning, [morning, await others("m_gus")],
+  );
+  check("what is saved is the company, whose list, its days and the functions someone works there in, with no member in it", saved.length === 2 && saved.every((r) => Object.keys(r).sort().join() === "company,fn,held,linked,seen,until") && !/m_|filler|eve|ben/.test(JSON.stringify(await rows("SELECT * FROM visitor_pool"))), saved);
+  const week: string[] = [];
+  for (let d = 1; d <= 7; d++) week.push(await others("m_gus", NOW + d * DAY));
+  check("a company that reached 3 shows until its day, though all three of them are gone, and then goes", week.map((x) => x.includes("mapleworks")).join() === "true,true,true,true,true,true,false", week);
+  check("a win known to nobody else hides the company from that function from the next day", !week[0].includes("Fernhill") && week[0].includes("Quarry Tools"), week[0]);
+  check("on again counts for others from that day on, so off and on never shows who was one of the 3", !week.some((x) => x.includes("tin.example")), week);
+  // Gus is one of three at Tin now. Their own days go with their profile; the list must not tell them of the other two.
+  await looked("tin.example", ["gus-gains"]);
+  await db.query("DELETE FROM visitor_days WHERE company = 'tin.example' AND slug = 'ben-books'");
+  await remake();
+  const with3 = [await others("m_gus"), await others("m_ana")];
+  const gusLink = ((await t.loadState()) as Any).rnlink.m_gus;
+  await t.tableInternals.mutate((d) => void delete (d as Any).rnlink.m_gus);
+  await S.syncProfiles();
+  const without = [await others("m_gus"), await others("m_gus", NOW + DAY)];
+  check("a member it looked at is told only at 3 others, and taking their profile away does not tell them of 2", !with3[0].includes("tin.example") && with3[1].includes("tin.example") && !without.join().includes("tin.example") && (await rows("SELECT 1 FROM visitor_days WHERE slug = 'gus-gains'")).length === 0, [with3, without]);
+  await t.tableInternals.mutate((d) => { (d as Any).rnlink.m_gus = gusLink; delete (d as Any).pipeline; });
+  await db.query("DELETE FROM visitor_days WHERE company IN ('tin.example', 'mapleworks.example')");
+  await db.query("DELETE FROM visitor_shown WHERE company LIKE '%.example' AND company NOT IN ('fernhill.example', 'quarrytools.example', 'junipergrid.example', 'larkspur.example', 'northwindlabs.example')");
+  await db.query("UPDATE visitor_members SET lost = NULL");
+  await db.query("UPDATE visitor_pages SET live = true, since = '2000-01-01'");
+  await backToToday();
   const long = NOW - 40 * DAY;
   await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'northwindlabs.example', $2, 'gus-gains', 'Finance', 'profile')", [C.dayOf(long), key]);
   const g40 = (await mine("m_gus")).j.mine;
@@ -689,13 +798,15 @@ try {
   for (const slug of ["ben-books", "cat-counts", "eve-evens"]) await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'fernhill.example', $2, $3, 'Marketing', 'profile')", [C.dayOf(Y), key, slug]);
   await visit(A(1), "nia-new");
   await S.flushVisitors();
+  await remake();
   const nia = await mine("m_nia");
   const twice = (await rows("SELECT DISTINCT fn FROM visitor_days WHERE company = 'fernhill.example' AND day = $1::date", [C.dayOf(Y)])).length;
-  check("a member with no function has a profile that works, sees who looked at it, and sees a company at others once, whatever functions it looked at", nia.j.fn === null && nia.j.places[0].status === "working" && nia.j.mine.length === 1 && twice === 2 && nia.j.others.length === 2 && new Set(nia.j.others.map((r: Any) => r.id)).size === 2, nia.j);
+  check("a member with no function has a profile that works, sees who looked at it, and sees a company at others once, whatever functions it looked at", nia.j.fn === null && nia.j.peers === null && nia.j.places[0].status === "working" && nia.j.mine.length === 1 && twice === 2 && nia.j.others.length === 2 && new Set(nia.j.others.map((r: Any) => r.id)).size === 2, nia.j);
   const niaOff = await mine("m_nia", { op: "place", id: "profile", on: false });
   check("and can turn it off", niaOff.status === 200 && niaOff.j.places[0].status === "off", niaOff);
   await db.query("DELETE FROM visitor_days WHERE fn = 'Marketing' OR slug = 'nia-new' OR day = $1::date", [C.dayOf(long)]);
   await db.query("DELETE FROM visitor_shown WHERE member = 'm_nia'");
+  await remake();
   const forget = () => t.tableInternals.mutate((d) => void delete (d as Any).rnlink.m_nia);
   await forget();
   await S.syncProfiles();
@@ -895,7 +1006,8 @@ try {
   const offNow = await mine("m_ben", { op: "place", id: "profile", on: false });
   await visit(A(2), "ben-books");
   await S.flushVisitors();
-  // Fernhill was at Ana, Ben, Cat and Eve: for Gus that leaves 3, for Eve 2.
+  // Fernhill was at Ana, Ben, Cat and Eve: a list made without Ben leaves 3 for Gus, and 2 for Eve.
+  await remake();
   check("Off stops at once, a visit on its way included, and no longer counts for others", offNow.j.places[0].status === "off" && (await benAt()) === 0 && !names((await mine("m_eve")).j.others).includes("Fernhill") && names((await mine("m_gus")).j.others).includes("Fernhill"));
   await S.syncProfiles();
   check("the list of profiles made again leaves Off off", (await mine("m_ben")).j.places[0].status === "off");
@@ -906,7 +1018,10 @@ try {
   for (const on of [false, true]) await mine("m_eve", { op: "place", id: "profile", on });
   await S.flushVisitors();
   check("nor is one that waited when a place went off and on again at once", (await rows("SELECT 1 FROM visitor_days WHERE slug = 'eve-evens' AND company = 'northwindlabs.example'")).length === 0);
-  check("and On counts for others again", names((await mine("m_eve")).j.others).includes("Fernhill"));
+  await remake();
+  check("and On counts for others from that day on: the days before it stay out", !names((await mine("m_eve")).j.others).includes("Fernhill"));
+  await db.query("UPDATE visitor_pages SET since = '2000-01-01'");
+  await remake();
 
   /* their own website */
   check("a member's own website waits for its own switch", (await mine("m_ana", { op: "site", website: "anaasks.example" })).status === 400 && !(await mine("m_ana")).j.sites);
@@ -928,9 +1043,11 @@ try {
   await at(A(11), "home", Y);
   for (const who of ["ben-books", "cat-counts"]) await visit(A(11), who, Y);
   await S.flushVisitors();
+  await remake();
   const young = names((await mine("m_gus")).j.others);
-  await db.query("UPDATE visitor_sites SET since = since - interval '8 days' WHERE key = $1", [own1.key]);
+  await db.query("UPDATE visitor_sites SET since = since - 8 WHERE key = $1", [own1.key]);
   await S.syncProfiles();
+  await remake();
   check("a new website counts for its owner at once and for others only after a week", (await mine("m_ana")).j.mine.some((r: Any) => r.website === "foxgloveenergy.example") && !young.includes("foxglove") && names((await mine("m_gus")).j.others).includes("foxglove"), [young, names((await mine("m_gus")).j.others)]);
 
   /* gone */
@@ -950,7 +1067,7 @@ try {
     await db.query("INSERT INTO visitor_named (company, how, first, last) VALUES ($2, 'network', $1::date, $1::date)", [back(d), name]);
   }
   await db.query("UPDATE visitor_named SET first = $1::date, last = $1::date WHERE company = 'larkspur.example'", [back(200)]);
-  await db.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ('v_gone', 'website', 'm_nobody', 'gone.example', now())");
+  await db.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ('v_gone', 'website', 'm_nobody', 'gone.example', current_date)");
   delete process.env.RN_VISITORS;
   await S.sweepVisitors(NOW, -Infinity); // whenever it last ran
   const left60 = async (table: string) => (await rows(`SELECT DISTINCT company FROM ${table} WHERE company IN ('old.example', 'kept.example', 'larkspur.example') ORDER BY 1`)).map((r) => r.company).join();

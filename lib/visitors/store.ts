@@ -24,7 +24,7 @@ import { ownDomains } from "../paths/place";
 import { inWorker } from "../worker/role";
 import { spendOf } from "../worker/runs";
 import { visitorSitesOn, visitorsOn } from "./env";
-import { ADDRESS_PEOPLE_DAILY, KEY_RE, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, dayOf, hostOf, inUsZone, networkOf, publicAddress, type Hit } from "./core";
+import { ADDRESS_PEOPLE_DAILY, KEY_RE, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, dayOf, hostOf, inUsZone, networkOf, publicAddress, settleFn, type Hit, type Settled } from "./core";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { sourcesNow } from "./sources";
 
@@ -64,8 +64,9 @@ export interface Site {
   member: string;
   host: string;
   live: boolean;
-  since: number;
-  heard: number | null;
+  /** Days, as text: when it was added or last switched on, and last heard from. */
+  since: string;
+  heard: string | null;
 }
 interface Pending {
   day: string;
@@ -95,9 +96,7 @@ interface Shared {
   saidAt: number;
   sweptAt: number;
   restTill: number;
-  heard: Map<string, number>;
-  /** Goes up with every change a read must see (lib/visitors/read.ts). */
-  version: number;
+  heard: Map<string, string>;
   counts: { counted: number; dropped: number; lookups: number };
   /** The scorecard's counts that wait to be written, by day and word. */
   tally: Map<string, { day: string; what: string; n: number }>;
@@ -106,11 +105,10 @@ interface Shared {
 const g = globalThis as { __merlinVisitors?: Shared };
 const st: Shared = (g.__merlinVisitors ??= {
   salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), asking: new Map(), people: new Map(), used: new Map(), pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
-  saidAt: 0, sweptAt: 0, restTill: 0, heard: new Map(), version: 0, counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
+  saidAt: 0, sweptAt: 0, restTill: 0, heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
 });
 /** Counts only. Null while off. */
 export const visitorsStatus = () => (visitorsOn() ? { ...st.counts } : null);
-export const visitorsVersion = () => st.version;
 
 /* ---------- the connection ---------- */
 const markFile = () => path.join(DATA_DIR, "visitors.on");
@@ -137,19 +135,18 @@ function say(what: string, e: unknown) {
   const code = (e as { code?: unknown })?.code;
   console.error(`visitors: ${what} (${typeof code === "string" && /^\w{1,20}$/.test(code) ? code : "error"})`);
 }
-function inLane<R>(f: () => Promise<R>): Promise<R> {
+/** One at a time, for what reads and then writes. Never from inside another. */
+export function inLane<R>(f: () => Promise<R>): Promise<R> {
   const run = st.lane.then(f, f);
   st.lane = run.catch(() => undefined);
   return run;
 }
 
 /* ---------- places ---------- */
-type SiteRow = Omit<Site, "since" | "heard"> & { since: Date; heard: Date | null };
-const siteOf = (r: SiteRow): Site => ({ ...r, since: r.since.getTime(), heard: r.heard?.getTime() ?? null });
 export async function siteByKey(key: string): Promise<Site | null> {
   if (!KEY_RE.test(key)) return null;
-  const r = await (await visitorsPool()).query<SiteRow>("SELECT * FROM visitor_sites WHERE key = $1", [key]);
-  return r.rows[0] ? siteOf(r.rows[0]) : null;
+  const r = await (await visitorsPool()).query<Site>("SELECT key, kind, member, host, live, since::text AS since, heard::text AS heard FROM visitor_sites WHERE key = $1", [key]);
+  return r.rows[0] ?? null;
 }
 const newKey = () => `v_${randomBytes(18).toString("base64url")}`;
 
@@ -166,8 +163,7 @@ export async function addWebsite(member: string, raw: string, nowMs = Date.now()
     if (same) return { ok: true as const, key: same.key };
     if (had.length >= SITES_MAX) return { ok: false as const, why: "full" as const };
     const key = newKey();
-    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ($1, 'website', $2, $3, to_timestamp($4 / 1000.0))", [key, member, host, nowMs]);
-    st.version++;
+    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ($1, 'website', $2, $3, $4::date)", [key, member, host, dayOf(nowMs)]);
     return { ok: true as const, key };
   });
 }
@@ -179,15 +175,16 @@ export async function profilesKey(nowMs = Date.now()): Promise<string | null> {
     const had = await p.query<{ key: string }>("SELECT key FROM visitor_sites WHERE kind = 'profiles' LIMIT 1");
     if (had.rows[0]) return had.rows[0].key;
     const key = newKey();
-    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ($1, 'profiles', '', 'revenuenomad.com', to_timestamp($2 / 1000.0))", [key, nowMs]);
+    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ($1, 'profiles', '', 'revenuenomad.com', $2::date)", [key, dayOf(nowMs)]);
     return key;
   });
 }
 /**
  * The profiles members linked, with whose each is: a view of any other is dropped, so nobody can make fractionals up. Off stays off.
- * One that is no longer linked takes its days with it.
+ * One that is no longer linked takes its days with it, and the day that happened is kept: what was saved for others from them still is
+ * (lib/visitors/pool.ts).
  */
-export async function setProfiles(key: string, list: readonly { slug: string; fn: string; member: string }[]): Promise<number> {
+export async function setProfiles(key: string, list: readonly { slug: string; fn: string; member: string }[], nowMs = Date.now()): Promise<number> {
   if (!visitorsOn()) return 0;
   const by = new Map<string, { fn: string; member: string }>();
   // Two members on one profile: the first.
@@ -197,27 +194,30 @@ export async function setProfiles(key: string, list: readonly { slug: string; fn
     await p.query(
       `WITH t AS (SELECT * FROM unnest($2::text[], $3::text[], $4::text[]) AS t(slug, fn, member)),
          gone AS (DELETE FROM visitor_pages v WHERE v.key = $1 AND v.live AND NOT EXISTS (SELECT 1 FROM t WHERE t.slug = v.slug)),
-         days AS (DELETE FROM visitor_days d WHERE d.key = $1 AND NOT EXISTS (SELECT 1 FROM t WHERE t.slug = d.slug))
+         days AS (DELETE FROM visitor_days d WHERE d.key = $1 AND NOT EXISTS (SELECT 1 FROM t WHERE t.slug = d.slug) RETURNING d.slug),
+         lost AS (INSERT INTO visitor_members (member, lost) SELECT DISTINCT v.member, $5::date FROM days JOIN visitor_pages v ON v.key = $1 AND v.slug = days.slug ON CONFLICT (member) DO UPDATE SET lost = excluded.lost)
        INSERT INTO visitor_pages (key, slug, fn, member) SELECT s.key, t.slug, t.fn, t.member FROM t JOIN visitor_sites s ON s.key = $1 AND s.kind = 'profiles'
        ON CONFLICT (key, slug) DO UPDATE SET fn = excluded.fn, member = excluded.member`,
-      [key, [...by.keys()], [...by.values()].map((x) => x.fn), [...by.values()].map((x) => x.member)],
+      [key, [...by.keys()], [...by.values()].map((x) => x.fn), [...by.values()].map((x) => x.member), dayOf(nowMs)],
     );
-    st.version++;
     return by.size;
   });
 }
 const forget = (is: (x: Pending) => boolean) => {
   for (const [k, x] of st.pending) if (is(x)) st.pending.delete(k);
 };
-/** On or Off for one of this member's own places: a website's key, or "profile". False when it is not theirs. */
-export async function setPlace(member: string, id: string, live: boolean): Promise<boolean> {
+/**
+ * On or Off for one of this member's own places: a website's key, or "profile". False when it is not theirs. On again starts anew for
+ * others, so turning a place off and on never shows whether it was one of the 3 (a profile's earlier days don't count, a website settles again).
+ */
+export async function setPlace(member: string, id: string, live: boolean, nowMs = Date.now()): Promise<boolean> {
   if (!visitorsOn()) return false;
   const profile = id === "profile";
   // What waits goes first: a visit from before Off is not written after it.
   if (!live) forget((x) => x.person === member && (profile ? !!x.slug : x.key === id));
   const p = await visitorsPool();
-  const r = profile ? await p.query("UPDATE visitor_pages SET live = $2 WHERE member = $1", [member, live]) : await p.query("UPDATE visitor_sites SET live = $3 WHERE key = $1 AND member = $2 AND kind = 'website'", [id, member, live]);
-  st.version++;
+  const set = "live = $2, since = CASE WHEN $2 AND NOT live THEN $3::date ELSE since END WHERE member = $1";
+  const r = profile ? await p.query(`UPDATE visitor_pages SET ${set}`, [member, live, dayOf(nowMs)]) : await p.query(`UPDATE visitor_sites SET ${set} AND key = $4 AND kind = 'website'`, [member, live, dayOf(nowMs), id]);
   return (r.rowCount ?? 0) > 0;
 }
 
@@ -240,7 +240,6 @@ export async function wrongCompany(me: Member, website: string, nowMs = Date.now
     [me.id, company, dayOf(nowMs)],
   );
   if (r.rowCount && isOwner(me)) await markCompany(company, "wrong", nowMs);
-  st.version++;
   return !!r.rowCount;
 }
 /** Undo of the above: the vote is gone, and what was found shows again. */
@@ -249,7 +248,6 @@ export async function rightCompany(me: Member, website: string, nowMs = Date.now
   if (!visitorsOn()) return false;
   const r = await (await visitorsPool()).query("DELETE FROM visitor_wrong WHERE member = $1 AND company = $2", [me.id, company]);
   if (isOwner(me)) await markCompany(company, null, nowMs);
-  st.version++;
   return !!r.rowCount;
 }
 /** The owner's word on a name, or null to take it back. It settles it for everyone, and the first test counts it. */
@@ -264,7 +262,6 @@ export async function markCompany(company: string, mark: "right" | "wrong" | nul
     await p.query("UPDATE visitor_named SET owner = $2, marked = $3::date WHERE company = $1", [company, mark, mark && today]);
     const moved = [...(had.owner ? [[had.marked ?? today, had.owner, -1] as const] : []), ...(mark ? [[today, mark, 1] as const] : [])];
     for (const [day, what, n] of moved) await p.query("INSERT INTO visitor_counts AS c (day, what, n) VALUES ($1::date, $2, $3) ON CONFLICT (day, what) DO UPDATE SET n = c.n + excluded.n", [day, what, n]);
-    st.version++;
     return true;
   });
 }
@@ -324,6 +321,31 @@ export const sees = (seed: Seed, s: State, id: string): boolean => {
   const m = tableInternals.memberIndex(seed, s).byId.get(id);
   return !!m && !s.closures?.[id] && (isAdmin(m) || realAccount(seed, s, id));
 };
+
+/**
+ * The function each of these members goes by here (core.ts settleFn), and the day their place was last taken away. It is written down so
+ * a change waits its days, and the state is read in the lane, so changes that come fast are still one after another.
+ */
+export async function settledFns(ids: readonly string[], nowMs = Date.now()): Promise<Map<string, Settled & { lost: string | null }>> {
+  if (!ids.length) return new Map();
+  return inLane(async () => {
+    const p = await visitorsPool();
+    const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    const byId = tableInternals.memberIndex(seed, s).byId;
+    const had = new Map((await p.query<Settled & { member: string; lost: string | null }>("SELECT member, fn, next, since::text AS since, lost::text AS lost FROM visitor_members WHERE member = ANY($1)", [ids])).rows.map((r) => [r.member, r]));
+    const out = new Map(ids.flatMap((id) => {
+      const m = byId.get(id);
+      const was = had.get(id);
+      return m ? [[id, { ...settleFn(was ?? null, fnOf(s, m), nowMs), lost: was?.lost ?? null }] as const] : [];
+    }));
+    const moved = [...out].filter(([id, x]) => { const w = had.get(id); return !w || w.fn !== x.fn || w.next !== x.next || w.since !== x.since; });
+    if (moved.length)
+      await p.query("INSERT INTO visitor_members (member, fn, next, since) SELECT * FROM unnest($1::text[], $2::text[], $3::text[], $4::date[]) ON CONFLICT (member) DO UPDATE SET fn = excluded.fn, next = excluded.next, since = excluded.since", [
+        moved.map(([id]) => id), moved.map(([, x]) => x.fn), moved.map(([, x]) => x.next), moved.map(([, x]) => x.since),
+      ]);
+    return out;
+  });
+}
 
 /* ---------- a visit ---------- */
 function hashed(address: string, nowMs: number): string {
@@ -504,7 +526,7 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     const day = dayOf(nowMs);
     await (await visitorsPool()).query("INSERT INTO visitor_named AS v (company, how, first, last) VALUES ($1, $2, $3::date, $3::date) ON CONFLICT (company) DO UPDATE SET how = excluded.how, last = greatest(v.last, excluded.last)", [company, found.how, day]);
     count("named");
-    const x: Pending = { day, company, key: site.key, slug: hit.slug, fn: page ? page.fn : fnOf(s, tableInternals.memberIndex(seed, s).byId.get(person)!), page: hit.page, person };
+    const x: Pending = { day, company, key: site.key, slug: hit.slug, fn: page ? page.fn : ((await settledFns([person], nowMs)).get(person)?.fn ?? ""), page: hit.page, person };
     if (st.pending.size >= PENDING_MAX) return void st.counts.dropped++;
     st.pending.set(JSON.stringify([x.day, company, x.key, x.slug, x.fn, x.page]), x);
     soon();
@@ -518,13 +540,13 @@ export const fnOf = (s: State, m: { id: string; title?: string | null }): string
   const f = s.profiles?.[m.id]?.function || functionOf(m.title ?? "") || "";
   return FUNCTIONS.includes(f) ? f : "";
 };
-/** The place's line works: when it was last heard from, at most once an hour. */
+/** The place's line works: the day it was last heard from. */
 async function markHeard(key: string, nowMs: number): Promise<void> {
-  if (nowMs - (st.heard.get(key) ?? 0) < 3_600_000) return;
+  const day = dayOf(nowMs);
+  if (st.heard.get(key) === day) return;
   if (st.heard.size >= KNOWN_MAX) st.heard.clear();
-  st.heard.set(key, nowMs);
-  await (await visitorsPool()).query("UPDATE visitor_sites SET heard = to_timestamp($2 / 1000.0) WHERE key = $1", [key, nowMs]);
-  st.version++;
+  st.heard.set(key, day);
+  await (await visitorsPool()).query("UPDATE visitor_sites SET heard = greatest(heard, $2::date) WHERE key = $1", [key, day]);
 }
 
 /** Write what waits. Never throws. */
@@ -550,7 +572,6 @@ export function flushVisitors(): Promise<void> {
         [took.map((x) => x.day), took.map((x) => x.company), took.map((x) => x.key), took.map((x) => x.slug), took.map((x) => x.fn), took.map((x) => x.page), ROWS_DAILY],
       );
       st.counts.counted += r.rowCount ?? 0;
-      st.version++;
     } catch (e) {
       st.counts.dropped += took.length;
       say("Postgres did not take the last visits; they are dropped", e);
@@ -559,7 +580,7 @@ export function flushVisitors(): Promise<void> {
 }
 
 /* ---------- deleting ---------- */
-const OF_MEMBER = ["visitor_wrong", "visitor_told", "visitor_shown", "visitor_acted"] as const;
+const OF_MEMBER = ["visitor_wrong", "visitor_told", "visitor_shown", "visitor_acted", "visitor_members"] as const;
 const WIPE = `WITH ${OF_MEMBER.map((x) => `${x}_gone AS (DELETE FROM ${x} WHERE member = ANY($1))`).join(", ")},
   sites AS (DELETE FROM visitor_sites WHERE member = ANY($1) AND kind = 'website' RETURNING key), pages AS (DELETE FROM visitor_pages WHERE member = ANY($1) RETURNING key, slug)
   DELETE FROM visitor_days d WHERE d.key IN (SELECT key FROM sites) OR EXISTS (SELECT 1 FROM pages p WHERE p.key = d.key AND p.slug = d.slug)`;
@@ -570,7 +591,6 @@ export async function wipeVisitors(member: string): Promise<boolean> {
     try {
       forget((x) => x.person === member);
       await (await visitorsPool()).query(WIPE, [[member]]);
-      st.version++;
       return true;
     } catch (e) {
       st.sweptAt = 0;
@@ -595,30 +615,25 @@ export async function sweepVisitors(nowMs = Date.now(), everyMs = SWEEP_MS): Pro
       // A name the owner said is wrong stays, so it stays hidden.
       for (const [what, days] of [
         ["visitor_days WHERE day", VISITORS_KEEP_DAYS], ["visitor_told WHERE day", VISITORS_KEEP_DAYS], ["visitor_shown WHERE last", VISITORS_KEEP_DAYS], ["visitor_named WHERE owner IS DISTINCT FROM 'wrong' AND last", VISITORS_KEEP_DAYS],
-        ["visitor_networks WHERE day", ASK_AGAIN_DAYS], ["visitor_counts WHERE day", COUNTS_KEEP_DAYS], ["visitor_acted WHERE day", COUNTS_KEEP_DAYS],
+        ["visitor_networks WHERE day", ASK_AGAIN_DAYS], ["visitor_counts WHERE day", COUNTS_KEEP_DAYS], ["visitor_acted WHERE day", COUNTS_KEEP_DAYS], ["visitor_pool WHERE until", 1],
       ] as const)
         await p.query(`DELETE FROM ${what} <= $1::date`, [dayOf(nowMs, days)]);
       st.sweptAt = nowMs;
-      st.version++;
     } catch (e) {
       say("the clean-up waits for Postgres", e);
     }
   });
 }
 
-/** The profiles visits may count for: those members linked to Merlin themselves, with their function when they have one. The scheduler keeps the list. */
-export async function syncProfiles(): Promise<void> {
+/** The profiles visits may count for: those members linked to Merlin themselves, with the function they go by here when they have one. The scheduler keeps the list. */
+export async function syncProfiles(nowMs = Date.now()): Promise<void> {
   if (!visitorsOn()) return;
   try {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-    const byId = tableInternals.memberIndex(seed, s).byId;
-    const list = Object.keys(s.rnlink ?? {}).flatMap((id) => {
-      const m = byId.get(id);
-      const slug = m && sees(seed, s, id) ? profileSlug(s, id) : null;
-      return slug ? [{ slug, fn: fnOf(s, m!), member: id }] : [];
-    });
-    const key = await profilesKey();
-    if (key) await setProfiles(key, list);
+    const slugs = Object.keys(s.rnlink ?? {}).flatMap((member) => (sees(seed, s, member) && profileSlug(s, member) ? [{ member, slug: profileSlug(s, member)! }] : []));
+    const fns = await settledFns(slugs.map((x) => x.member), nowMs);
+    const key = await profilesKey(nowMs);
+    if (key) await setProfiles(key, slugs.map((x) => ({ ...x, fn: fns.get(x.member)?.fn ?? "" })), nowMs);
   } catch (e) {
     say("the list of profiles waits for Postgres", e);
   }

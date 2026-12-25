@@ -53,6 +53,8 @@ export const peersWord = (fn: string | null): string => (fn && fn !== "Other" ? 
 /** At others: never whom, or how many. */
 export const othersWords = (n: number, fn: string | null): { head: string; line: string } => ({ head: `${companies(n)} looked at other ${peersWord(fn)}.`, line: n === 1 ? `At ${POOL_PEOPLE} or more of them ${LATELY}.` : `Each looked at ${POOL_PEOPLE} or more ${LATELY}.` });
 export const othersOne = (name: string, fn: string | null): string => `${name} looked at ${POOL_PEOPLE} or more other ${peersWord(fn)} ${LATELY}.`;
+/** In place of the line above the list, while a changed function waits (core.ts FN_SETTLE_DAYS). */
+export const newFunctionWords = (from: string): string => `Your new function counts here from ${shortDay(from)}.`;
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
 export const ADD_WORDS = {
   busy: "Looking for it",

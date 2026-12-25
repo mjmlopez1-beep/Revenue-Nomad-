@@ -16,7 +16,7 @@ export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS =
 export const lookingOpen = (link: { at?: string; found: boolean; imported?: unknown } | null | undefined, canLink: boolean, env: Env = process.env): boolean =>
   visitorsOn(env) && (visitorSitesOn(env) || !!link?.imported || (canLink && !(link?.at && !link.found)));
 
-/** Migration 2100. No column holds an address, a browser, a full page address or a time finer than the day. */
+/** Migration 2100. No column holds an address, a browser, a full page address or, once 2101 has run, a time finer than the day. */
 export const schemaVisitors = (): string[] => [
   `CREATE TABLE IF NOT EXISTS visitor_sites (key text PRIMARY KEY, kind text NOT NULL, member text NOT NULL, host text NOT NULL, live boolean NOT NULL DEFAULT true, since timestamptz NOT NULL, heard timestamptz)`,
   `CREATE INDEX IF NOT EXISTS visitor_sites_member_idx ON visitor_sites (member)`,
@@ -38,4 +38,22 @@ export const schemaVisitors = (): string[] => [
   `CREATE TABLE IF NOT EXISTS visitor_counts (day date NOT NULL, what text NOT NULL, n int NOT NULL, PRIMARY KEY (day, what))`,
   // What kind of network a public number is ("AS64500"). Nothing here says who came from it.
   `CREATE TABLE IF NOT EXISTS visitor_networks (asn text PRIMARY KEY, kind text, site text, day date NOT NULL)`,
+];
+
+/** Migration 2101: what others are told is saved once a day (lib/visitors/pool.ts), a changed function waits, and nothing at all is finer than the day. */
+export const schemaVisitorsSaved = (): string[] => [
+  // One row: a company that looked at enough fractionals of a function (or "all"), the last day each kind of reader is told, and the functions in which a member works there. Never whom it looked at.
+  `CREATE TABLE IF NOT EXISTS visitor_pool (company text NOT NULL, fn text NOT NULL, until date NOT NULL, linked date, seen date, held text[] NOT NULL DEFAULT '{}', PRIMARY KEY (company, fn))`,
+  // The function each member goes by here and one that waits, and the day their place was last taken away with its days.
+  `CREATE TABLE IF NOT EXISTS visitor_members (member text PRIMARY KEY, fn text NOT NULL DEFAULT '', next text, since date, lost date)`,
+  // One of the SHOWN_MAX places; false: it looked at the member themselves, which takes none.
+  `ALTER TABLE visitor_shown ADD COLUMN IF NOT EXISTS place boolean NOT NULL DEFAULT true`,
+  // The day a profile was linked, or last switched on: for others only days from then on count.
+  `ALTER TABLE visitor_pages ADD COLUMN IF NOT EXISTS since date NOT NULL DEFAULT '2000-01-01'`,
+  `DO $$ BEGIN
+     IF (SELECT data_type FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'visitor_sites' AND column_name = 'heard') <> 'date' THEN
+       ALTER TABLE visitor_sites ALTER COLUMN heard TYPE date USING ((heard - interval '5 hours') AT TIME ZONE 'America/New_York')::date,
+         ALTER COLUMN since TYPE date USING ((since - interval '5 hours') AT TIME ZONE 'America/New_York')::date;
+     END IF;
+   END $$`,
 ];

@@ -2,7 +2,8 @@
 
 /**
  * "Who's looking", Crystal Ball's third view (RN_VISITORS, lib/visitors; owner approved the design Dec 24, 2026): the companies
- * Merlin could name that looked at the member's own profile or website, and those that looked at 3 or more others of their function.
+ * Merlin could name that looked at the member's own profile or website, and those that looked at 3 or more others: of their function, or
+ * of any while too few in theirs have a place here (view.peers).
  * One company opens with why now, its visits, the person the member can reach there and the one next step (NextStep.tsx, the same
  * draft as everywhere, with "Don't mention the visit" above it). A section with nothing in it is not drawn. On a phone the list, the
  * company and "Where Merlin looks" are screens of their own, each with its own entry on the history, so Back goes to the list.
@@ -15,7 +16,7 @@ import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
 import type { OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, countWords, dayWord, isNews, lookedWords, othersOne, othersWords, peersWord, readPricing, trailOf, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, countWords, dayWord, isNews, lookedWords, newFunctionWords, othersOne, othersWords, peersWord, readPricing, trailOf, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { copyText, useMedia } from "../hooks";
@@ -140,7 +141,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
       </PageShell>
     );
   const news = mine.filter(isNews).length;
-  const peers = othersWords(others.length, view.fn);
+  const peers = othersWords(others.length, view.peers);
   const go = (t: "you" | "others") => (setTab(t), setSel(null));
   return (
     <PageShell template="list">
@@ -148,7 +149,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
         <div className="lk-top">
           {head}
           <h1 className="lk-h1">{at === "you" ? countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers.head}</h1>
-          {at === "others" ? <p className="lk-line">{peers.line}</p> : null}
+          {at === "others" ? <p className="lk-line">{view.from && view.peers ? newFunctionWords(view.from) : peers.line}</p> : null}
         </div>
         <div className="lk-cols">
           <div className="lk-list">
@@ -158,7 +159,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
                   At you{news ? ` · ${news}` : ""}
                 </button>
                 <button type="button" aria-pressed={at === "others"} onClick={() => go("others")}>
-                  At other {peersWord(view.fn)} · {others.length}
+                  At other {peersWord(view.peers)} · {others.length}
                 </button>
               </div>
             ) : null}
@@ -187,7 +188,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
             <div className="lk-phone">
               <Back onClick={() => setSel(null)} />
             </div>
-            <One key={row.k} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.fn} go={step.go} set={(v) => (setView(v), setSel(null))} />
+            <One key={row.k} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.peers} go={step.go} set={(v) => (setView(v), setSel(null))} />
           </div>
         </div>
       </div>

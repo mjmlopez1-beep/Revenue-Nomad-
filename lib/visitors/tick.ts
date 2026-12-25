@@ -1,6 +1,6 @@
 /**
- * The scheduler's part (lib/jobs.ts): the list of profiles, what is past its time, yesterday's counts in the log, and "A company looked at
- * you", a switch in Notifications like the others (lib/inbox.ts "looking"): Slack and the bell on the day, one line in Monday's email.
+ * The scheduler's part (lib/jobs.ts): the list of profiles, what is past its time, the day's list of what looked at others (pool.ts),
+ * yesterday's counts in the log, and "A company looked at you", a switch in Notifications like the others (lib/inbox.ts "looking"): Slack and the bell on the day, one line in Monday's email.
  *
  * Slack names the company to a member who can see it, once a company a day. The bell and the email's line wait in the state file, so they say
  * that a company looked, or how many, and never which. Nothing names a person, and a member's own client is never news.
@@ -9,6 +9,7 @@ import { FIXED_NAMES, emptyWatch, fixedPref, logAlert, pushInbox, type QueuedLin
 import { loadSeed, loadState, tableInternals, type Member } from "../table";
 import { POOL_DAYS, dayOf, deservesAlert } from "./core";
 import { visitorsOn } from "./env";
+import { makePool } from "./pool";
 import { lookingCount, visitorFacts, type VisitorFacts } from "./read";
 import { flushVisitors, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
 import { countWords, lookedWords, visitLine } from "./words";
@@ -31,7 +32,8 @@ export async function visitorsTick(nowMs = Date.now()): Promise<number> {
   try {
     await sweepVisitors(nowMs);
     if (!visitorsOn()) return 0;
-    await syncProfiles();
+    await syncProfiles(nowMs);
+    await makePool(nowMs);
     await sayVisitorDay(nowMs);
     if (Math.abs(nowMs - actedAt) >= HOUR) {
       actedAt = nowMs;
