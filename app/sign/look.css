@@ -1,0 +1,100 @@
+/*
+ * A company's look on a proposal (RN_P3_BRAND, ./Look.tsx). Everything hangs on .k-look, which only a page with a look of its
+ * own has, and every value is one of the theme's (--k-*, lib/proposals/brand/types.ts BrandTheme): each word reads on its
+ * ground at 4.5 to 1 or better, so nothing here sets a word in a color, or fades it, by hand. The class is written twice or
+ * three times where a rule has to win over one of the page's own (client3.css, page3.css, quote.css), whatever comes first.
+ */
+
+/* ---------- the logo and the name ---------- */
+.k-lockup { display: inline-flex; align-items: center; gap: 10px; min-width: 0; max-width: 100%; }
+.k-lockup img { display: block; flex: none; width: calc(var(--k-w) * var(--k-small, 1)); height: auto; max-width: 100%; }
+.k-lockup b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 700 calc(var(--k-fs) * var(--k-small, 1))/1.3 var(--k-head); font-stretch: var(--k-hs); letter-spacing: -.01em; color: inherit; }
+
+/* ---------- letters: what the client reads is in the company's, the editor's own buttons stay in Merlin's ---------- */
+.k-look :is(.pe-in, .pe-mount, .c3-top, .c3-toc, .c3-bar, .c3-notice, .c3-sentwith), .c3-sheet.k-look { --m-f-display: var(--k-head); --m-f-text: var(--k-body); font-family: var(--k-body); }
+.k-look.k-look.k-look :is(.pe-mount, .c3-top, .c3-toc, .c3-bar, .c3-notice, .c3-sentwith) *, .c3-sheet.k-look.k-look.k-look * { font-family: inherit; }
+.k-look.k-look.k-look :is(.k-lockup b, .pe-h, .pe-in h3, .pe-mount h2, .pe-mount .c3-form h3, .pe-quotes blockquote, .q-price, .c3-sheet-in h2) { font-family: var(--k-head); font-stretch: var(--k-hs); }
+.k-look.k-look.k-look :is(.pe-h, .pe-mount h2, .c3-sheet-in h2) { font-weight: var(--k-hw); letter-spacing: calc(-.03em * var(--k-tr)); }
+.k-look.k-look .pe-h { font-size: calc(clamp(30px, 5.4vw, 46px) * var(--k-scale)); line-height: calc(var(--k-lh) + .06); margin-bottom: 26px; }
+.k-look.k-look .pe-label { font: 600 16px/1.4 var(--k-body); letter-spacing: 0; margin-bottom: 14px; }
+
+/* ---------- the page: white, in the company's own dark ---------- */
+.pe-canvas.k-look { background: #fff; color: var(--k-ink); }
+.k-look.k-look .bg-paper :is(.pe-h, h3) { color: var(--k-ink); }
+.k-look.k-look.k-look .bg-paper :is(.pe-label, .pe-story-who, .pe-quotes cite, .pe-bio-who span) { color: var(--k-soft); opacity: 1; }
+.k-look.k-look .bg-paper .pe-quotes blockquote { border-color: var(--k-accw); }
+.k-look.k-look .bg-paper :is(.pe-acc-item, .pe-stories article) { border-color: var(--k-line); background: #fff; }
+.k-look.k-look .bg-paper .pe-avatar { background: var(--k-tint); color: var(--k-ink); opacity: 1; }
+.k-look.k-look :is(.pe-acc-item, .pe-stories article) { border-radius: var(--k-rc); }
+.k-look.k-look.k-look .pe-acc-title { font: 600 20px/1.35 var(--k-head); font-stretch: var(--k-hs); letter-spacing: -.01em; }
+
+/* A block the member set to dark, the client's color or a picture: every word in it is in that ground's own, and none is faded. */
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) :is(.pe-h, .pe-label, .pe-body, h3, .pe-story-who, .pe-quotes blockquote, .pe-quotes cite, .pe-bio-who b, .pe-bio-who span, .pe-avatar) { color: inherit; opacity: 1; }
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) :is(.pe-avatar, .pe-acc-item, .pe-stories article) { background: none; }
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) .pe-avatar { border: 1.5px solid currentColor; }
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) .pe-quotes blockquote { border-color: currentColor; }
+
+/* The dark veil over a member's picture, deep enough for white words on a white picture. */
+.k-look.k-look .pe-block.bg-image { box-shadow: inset 0 0 0 9999px rgba(10, 16, 13, .26); }
+.k-look.k-look.k-look :is(.bg-dark, .bg-accent, .bg-cover, .bg-image) .pe-in :is(a, button):focus-visible { outline-color: currentColor; }
+
+/* ---------- the cover ---------- */
+.k-look.k-look .pe-block.bg-cover { background: var(--k-cover); color: var(--k-on); }
+.k-look.k-look .pe-block[data-kind="cover"] { padding-top: clamp(56px, 9vw, 104px); padding-bottom: clamp(64px, 10vw, 116px); }
+.k-look.k-look .pe-cover-in { max-width: 1040px; text-align: left; }
+.k-look.k-look.k-look.k-look .pe-cover-in .pe-h { max-width: 15ch; font-size: calc(clamp(40px, 7vw, 76px) * var(--k-scale)); line-height: var(--k-lh); letter-spacing: calc(-.04em * var(--k-tr)); margin-bottom: 28px; }
+.k-look.k-look .bg-cover .pe-h::first-line { color: var(--k-acc); }
+.k-look.k-look .pe-cover-in .pe-body { max-width: 620px; font-size: 18px; }
+.k-look.k-look .pe-cover-who { font: 500 17px/1.4 var(--k-body); letter-spacing: 0; text-transform: none; margin-bottom: 18px; opacity: 1; }
+.k-look.k-look .pe-prepared { margin-top: 22px; font-size: 17px; opacity: 1; }
+.k-look.k-look .pe-dates { margin-top: 14px; font-size: 15px; opacity: 1; }
+.k-look .pe-dates i { font-style: normal; }
+@media (max-width: 480px) { .k-look .pe-dates i { display: none; } .k-look .pe-dates span { display: block; margin-top: 2px; } }
+.k-look.k-look .bg-cover :is(.pe-cover-who, .pe-prepared, .pe-dates) { color: var(--k-on2); }
+.k-look.k-look .bg-cover .pe-body a { color: var(--k-acc); }
+
+/* ---------- the top bar: the company's logo on its own ground, or on white when that ground hides it ---------- */
+.k-look.k-look :is(.c3-top, .pe-buyerbar) { background: var(--k-cover); color: var(--k-on); border-bottom-color: var(--k-cl); }
+.k-look .pe-buyerbar .k-lockup { flex: 1; }
+.k-look.k-look :is(.c3-icon, .pe-bb-menu) { color: inherit; }
+.k-look.k-look .c3-top .c3-icon:hover { background: var(--k-dk); }
+.k-look.k-look .c3-top-r small { color: var(--k-on2); opacity: 1; }
+.k-look.k-look :is(.c3-top .c3-btn, .pe-bb-accept) { background: var(--k-acc); color: var(--k-onacc); }
+.k-look.k-look .c3-top :is(button, a):focus-visible { outline-color: var(--k-on); }
+.k-look.k-look.k-strip :is(.c3-top, .pe-buyerbar) { background: #fff; color: var(--k-ink); border-bottom-color: var(--k-line); }
+.k-look.k-look.k-strip .c3-top .c3-icon:hover { background: var(--k-tint); }
+.k-look.k-look.k-strip .c3-top-r small { color: var(--k-soft); }
+.k-look.k-look.k-strip :is(.c3-top .c3-btn, .pe-bb-accept) { background: var(--k-accb); color: var(--k-onaccb); }
+.k-look.k-look.k-strip .c3-top :is(button, a):focus-visible { outline-color: var(--k-ink); }
+
+/* ---------- contents and sender ---------- */
+.k-look.k-look .c3-toc { color: var(--k-soft); border-right-color: var(--k-line); }
+.k-look.k-look .c3-toc ol button:is(:hover, .on) { background: var(--k-tint); color: var(--k-ink); }
+.k-look.k-look .c3-sender { border-top-color: var(--k-line); }
+.k-look.k-look :is(.c3-sender b, .c3-mail a) { color: var(--k-ink); } .k-look.k-look .c3-sender small { opacity: 1; }
+.k-look.k-look .c3-avatar { background: var(--k-tint); color: var(--k-ink); }
+
+/* ---------- buttons, the price, signing ---------- */
+.k-look.k-look :is(.c3-btn, .pe-bb-accept) { border-radius: var(--k-r); font-weight: 700; }
+.k-look.k-look .pe-mount .c3-btn, .c3-sheet.k-look.k-look .c3-btn { background: var(--k-accb); color: var(--k-onaccb); }
+.k-look.k-look .c3-bar { background: var(--k-deep); color: var(--k-ondeep); } .k-look.k-look .c3-bar span { color: var(--k-deep2); opacity: 1; }
+.k-look.k-look .c3-bar .c3-btn:focus-visible { outline-color: currentColor; outline-offset: -5px; }
+.k-look.k-look .c3-bar .c3-btn { background: var(--k-accd); color: var(--k-onaccd); }
+.k-look.k-look .c3 { color: var(--k-ink); }
+.k-look.k-look.k-look .c3 h2 { color: var(--k-ink); font-size: calc(clamp(28px, 4.6vw, 42px) * var(--k-scale)); }
+.k-look.k-look.k-look .c3 .c3-eyebrow { font: 600 16px/1.4 var(--k-body); letter-spacing: 0; text-transform: none; color: var(--k-soft); margin-bottom: 10px; }
+.k-look.k-look .c3-rule { border-color: var(--k-line); }
+.k-look.k-look .c3-investment { background: var(--k-tint); box-shadow: 0 0 0 100vmax var(--k-tint); }
+.k-look.k-look :is(.q-plan, .q-sec, .q-total, .c3-done) { border-radius: var(--k-rc); }
+.k-look.k-look :is(.q-plan, .q-total) { background: #fff; border-color: var(--k-line); }
+.k-look.k-look.k-look .q-price { font-weight: var(--k-hw); letter-spacing: calc(-.02em * var(--k-tr)); }
+.k-look.k-look .q-sec > header { border-radius: calc(var(--k-rc) - 1px) calc(var(--k-rc) - 1px) 0 0; }
+.k-look.k-look .q-sec.q-opt:not(.on) .q-table { opacity: 1; }
+.k-look.k-look.k-look .q-sec.q-opt:not(.on) .q-table :is(.q-desc, .q-tr > span) { color: var(--k-soft); }
+.k-look.k-look.k-look :is(.q-desc small, dd small, .c3-mail .c3-link) { color: var(--k-soft); opacity: 1; }
+.k-look.k-look.k-look :is(.c3-input, .c3-sig) { border-color: var(--k-soft); }
+.k-look.k-look .c3-input { border-radius: min(var(--k-r), 14px); }
+.c3-sheet.k-look.k-look .c3-sheet-in { background: #fff; color: var(--k-ink); }
+.k-look.k-look :is(.c3-notice .sg-notice, .c3-sentwith .sg-sentwith a) { color: var(--k-soft); }
+
+@media (max-width: 899px) { .k-look { --k-small: .87; } }

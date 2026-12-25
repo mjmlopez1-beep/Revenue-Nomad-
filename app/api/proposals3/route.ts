@@ -8,6 +8,8 @@ import { p3For, p3TemplatesFor } from "@/lib/proposals/p3/flag";
 import { answerTemplate3, forgetTemplate3, keepTemplate3, openTemplate3, readTemplate3, startKind3 } from "@/lib/proposals/p3/fromFile";
 import { READ_MAX_BYTES } from "@/lib/proposals/reader/index";
 import { P3_OFF, activity3, amend3, archive3, ask3, blank3, deals3, delete3, dropSaved3, duplicate3, edit3, get3, insertSaved3, library3, list3, mark3, patch3, peek3, publish3, readFile3, saveBlock3, saveTemplate3, sell3 } from "@/lib/proposals/p3/server";
+import { brand3, logo3 } from "@/lib/proposals/p3/lookOps";
+import { LOGO_FILE_MAX, LOGO_TOO_BIG } from "@/lib/proposals/brand/types";
 import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +57,8 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "insertSaved", id, saved, after?, rev? }   A saved block put into the page.
  * POST { op: "dropSaved", saved }                  Remove a saved block or template.
  * POST { op: "activity", id }                      Deal desk: what the client did on the shared page (the member's alone; facts in words).
+ * POST { op: "brand", id, rev?, ...BrandChange }   The Look panel (RN_P3_BRAND): whose look, a color, a logo, letters, corners, a website, or everything back.
+ * POST (a picture) ?op=logo&id=ID&rev=REV          The logo of the brand in use (RN_P3_BRAND): PNG, SVG, JPG or WebP, up to 2 MB.
  * POST (a file, any type but JSON) ?name=FILE     A dropped .txt, .vtt, .srt, .docx or .pdf as text: { text, label }. Not kept.
  *
  * Templates from a proposal that won (RN_P3_TEMPLATES, lib/proposals/p3/fromFile.ts). Off: these answer as any unknown op does.
@@ -99,6 +103,13 @@ export const POST = guarded(async (req: NextRequest) => {
     return answer(() => readTemplate3(token, req.nextUrl.searchParams.get("name"), bytes, client, Date.now(), say));
   }
   if (!/json/i.test(type)) {
+    const q = req.nextUrl.searchParams;
+    if (q.get("op") === "logo") {
+      if (Number(req.headers.get("content-length") ?? 0) > LOGO_FILE_MAX) return err(LOGO_TOO_BIG, 413);
+      if (limited(`p3-logo:${me.id}`, 40, 10 * 60_000)) return err("That's a lot of logos at once. Give it a few minutes.", 429);
+      const logo = new Uint8Array(await req.arrayBuffer());
+      return answer(() => logo3(token, (q.get("id") ?? "").slice(0, 60), q.has("rev") ? Number(q.get("rev")) : undefined, logo, o));
+    }
     if (Number(req.headers.get("content-length") ?? 0) > MAX_FILE) return err("That file is over 12 MB. Paste the text, or drop a smaller copy.", 413);
     const bytes = new Uint8Array(await req.arrayBuffer());
     if (bytes.length > MAX_FILE) return err("That file is over 12 MB. Paste the text, or drop a smaller copy.", 413);
@@ -138,7 +149,7 @@ export const POST = guarded(async (req: NextRequest) => {
       if (limited(`p3-ai:${me.id}`, 60, 60 * 60_000)) return err("That's a lot of changes at once. Give it a few minutes.", 429);
       return answer(() => ask3(token, id, { block: b.block, instruction: b.instruction, rev: b.rev, agree: b.agree }, o));
     case "publish":
-      return answer(() => publish3(token, id, { linkDays: b.linkDays, rev: b.rev, who: { ip: clientIp(req), ua: (req.headers.get("user-agent") ?? "").slice(0, 300) } }, o));
+      return answer(() => publish3(token, id, { linkDays: b.linkDays, rev: b.rev, look: b.look, who: { ip: clientIp(req), ua: (req.headers.get("user-agent") ?? "").slice(0, 300) } }, o));
     case "mark":
       return answer(() => mark3(token, id, { state: b.state, note: b.note }, o));
     case "amend":
@@ -165,6 +176,9 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => dropSaved3(token, { saved: b.saved }));
     case "activity":
       return answer(() => activity3(token, id));
+    case "brand":
+      if (b.site !== undefined && limited(`p3-site:${me.id}`, 40, 60 * 60_000)) return err("That's a lot of websites at once. Give it a few minutes.", 429);
+      return answer(() => brand3(token, id, b, o));
     default:
       return err("That didn't go through. Refresh the page and try again.");
   }

@@ -37,3 +37,5 @@ export function p3TemplatesOn(): boolean {
   return false;
 }
 export const p3TemplatesFor = (email: string | null | undefined): boolean => p3TemplatesOn() && p3For(email);
+/** Any company's branding on a proposal, read from its website and changed by hand (lib/proposals/brand). On top of RN_PROPOSALS3. Unset: a page's colors come from ./brand.ts, as before. */
+export const p3BrandOn = (): boolean => /^(1|on|true|yes)$/i.test((typeof process !== "undefined" ? process.env.RN_P3_BRAND ?? "" : "").trim());

@@ -69,7 +69,10 @@ export interface BrandFound {
   colors: { hex: string; from: "theme-color" | "manifest" | "CSS variables" | "logo" }[];
 }
 const attr = (tag: string, name: string) => tag.match(new RegExp(`\\b${name}\\s*=\\s*("([^"]*)"|'([^']*)'|([^\\s>]+))`, "i"))?.slice(2).find((x) => x !== undefined) ?? "";
-const BRAND_VAR = /--(?:[a-z0-9-]*-)?(brand|primary|accent|main|theme|secondary|highlight|cta|link)(?:-[a-z0-9-]*)?\s*:\s*([^;}{]+)[;}]/gi;
+/** A named color of a style sheet, and its value. */
+const NAMED_COLOR = /--([a-z0-9-]{1,60})\s{0,20}:([^;}{]{1,400})[;}]/gi;
+/** The words that say a name is the brand's; the last one in it counts ("--primary-link" is a link's). */
+const BRAND_WORD = /^(brand|primary|accent|main|theme|secondary|highlight|cta|link)$/;
 
 /** The colours a homepage (and any CSS read with it, and its manifest) names as its brand. Pure. */
 export function brandColors(html: string, css: string[] = [], manifest: unknown = null, logo: RGB | null = null): BrandFound {
@@ -86,7 +89,10 @@ export function brandColors(html: string, css: string[] = [], manifest: unknown 
   }
   const styles = [...[...html.matchAll(/<style\b[^>]*>([\s\S]*?)<\/style>/gi)].map((m) => m[1]), ...css].join("\n").slice(0, 600_000);
   const rank = ["brand", "primary", "main", "theme", "accent", "cta", "highlight", "secondary", "link"];
-  const vars = [...styles.matchAll(BRAND_VAR)].map((m) => ({ k: m[1].toLowerCase(), v: m[2] })).sort((a, b) => rank.indexOf(a.k) - rank.indexOf(b.k));
+  const vars = [...styles.matchAll(NAMED_COLOR)].flatMap((m) => {
+    const k = m[1].toLowerCase().split("-").reverse().find((w) => BRAND_WORD.test(w));
+    return k && m[2].trim() ? [{ k, v: m[2].trim() }] : [];
+  }).sort((a, b) => rank.indexOf(a.k) - rank.indexOf(b.k));
   for (const v of vars.slice(0, 40)) add(v.v, "CSS variables");
   if (logo) add(toHex(logo), "logo");
   return { colors: out.slice(0, 12) };

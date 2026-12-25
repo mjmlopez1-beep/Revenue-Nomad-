@@ -12,11 +12,12 @@ import { useToast } from "../../../ui/shared";
 import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
 import type { P3Block, P3Library } from "@/lib/proposals/p3/types";
-import { api, dotOf, toEvidence, usd, type Res } from "../api";
+import { api, open3, dotOf, toEvidence, usd, type Res } from "../api";
 import { Ic } from "../icons";
 import { AcceptButton, BuyerPage } from "../../../sign/Client3";
 import { Canvas, PRESETS, type Tile } from "./Canvas";
 import { FeeSummary, SignerForm, SiteForm } from "./Fees";
+import { Look3, LookSoon } from "./Look";
 import { Panel, type LibFilter } from "../library/Library";
 import { SharePanel } from "../share/Share";
 import { ActivityPanel } from "./Activity";
@@ -82,6 +83,15 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   };
   const patch = async (p: Patch3, ok?: string) => take(await api({ op: "patch", id, rev: v.proposal.rev, ...p }), ok);
   const mark = async (state: string, ok?: string) => take(await api({ op: "mark", id, state }), ok);
+  const live = async () => {
+    setBusy("Making the link");
+    const r = await api({ op: "publish", id, rev: v.proposal.rev, look: v.brand?.mark });
+    if (take(r, "Live. The link is ready to copy.")) return true;
+    // Refused because their look came in meanwhile: the page is shown as it is now, with the reason beside it.
+    const now = v.brand ? await open3(id) : null;
+    if (now && !now.error && now.brand?.mark !== v.brand?.mark) setV(now);
+    return false;
+  };
   const block = x.blocks.find((b) => b.id === sel) ?? null;
   const hard = v.ready.filter((r) => !r.soft);
   const soft = v.ready.filter((r) => r.soft);
@@ -114,6 +124,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
     if (x.blocks.some((b) => b.id === at)) return setSel(at), document.getElementById(`b-${at}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
     if (at === "proof") return v.bank.length ? (setTab("library"), setFilter("stories"), setPanel(true)) : toEvidence(id);
     setDetails(true);
+    if (at === "look") window.setTimeout(() => document.getElementById("p3-look")?.scrollIntoView({ block: "start" }), 60);
   };
   const copy = async () => {
     if (!v.link) return;
@@ -163,9 +174,10 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
   );
   return (
     <div className="pe-full">
+      <LookSoon v={v} setV={setV} />
       <header className="pe-top">
         <button type="button" className="pe-icon" aria-label="Back to Proposals" onClick={onBack}><Ic n="back" s={20} /></button>
-        <label className="pe-name"><input aria-label="Page title" key={v.proposal.title} defaultValue={v.proposal.title} disabled={locked} onBlur={(e) => e.target.value.trim() && e.target.value !== v.proposal.title && void patch({ title: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Ic n="pencil" s={14} /></label>
+        <label className="pe-pagename"><input aria-label="Page title" key={v.proposal.title} defaultValue={v.proposal.title} disabled={locked} onBlur={(e) => e.target.value.trim() && e.target.value !== v.proposal.title && void patch({ title: e.target.value })} onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()} /><Ic n="pencil" s={14} /></label>
         <span className="pe-top-r">
           {busy ? <span className="pe-busy" aria-live="polite">{busy}…</span> : null}
           {/* The page's value: the server's money result (View3.value). Never added up in the app. */}
@@ -174,7 +186,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           <button type="button" className={`pe-icon${preview ? " on" : ""}`} aria-pressed={preview} aria-label="Preview as the client" title="Preview as the client (never counted as a view)" onClick={() => setPreview(!preview)}><Ic n="eye" s={19} /></button>
           {!locked && v.ready.length ? <button type="button" className={`pe-count${hard.length ? "" : " clear"}`} aria-expanded={readyOpen} aria-label={hard.length ? `Ready check: ${hard.length} to settle` : "Ready check: clear"} title="Ready check" onClick={() => (setReadyOpen(!readyOpen), setMore(false))}>{hard.length || <Ic n="check" s={14} />}</button> : null}
           {shared ? <button type="button" className={`pe-icon${activity ? " on" : ""}`} aria-pressed={activity} aria-label="Activity" title="Activity: what the client did on the page" onClick={() => (setActivity(!activity), setDetails(false), setShare(false))}><Ic n="pulse" s={19} /></button> : null}
-          <button type="button" className="pe-share" aria-expanded={share} onClick={() => setShare(!share)}>Share</button>
+          <button type="button" className="pe-sharebtn" aria-expanded={share} onClick={() => setShare(!share)}>Share</button>
           <button type="button" className="pe-icon" aria-label="Page options" aria-expanded={more} onClick={() => (setMore(!more), setReadyOpen(false))}><Ic n="vdots" s={20} /></button>
         </span>
         {readyOpen ? (
@@ -197,7 +209,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
             <button type="button" role="menuitem" className="danger" disabled={locked} title={locked ? "A live or accepted page can't be deleted" : undefined} onClick={() => setSure({ title: "Delete this page?", body: "It is deleted for good. This can't be undone.", yes: "Delete page", run: () => void whole("delete") })}><Ic n="trash" /> Delete page</button>
           </div>
         ) : null}
-        {share ? <SharePanel v={v} busy={!!busy} onClose={() => setShare(false)} onLive={async () => (setBusy("Making the link"), take(await api({ op: "publish", id, rev: v.proposal.rev }), "Live. The link is ready to copy."))} onMark={(s) => (s === "draft" ? void mark("draft", "Back to draft.") : setSure(s === "accepted" ? { title: "Mark it accepted?", body: "Use this when they agreed off Merlin. The link closes, the accepted version is fixed, and the pipeline moves to Won.", yes: "Mark accepted", run: () => void mark("accepted") } : { title: "Mark it declined?", body: "The link closes and the pipeline moves to Lost. You can move it back to draft later.", yes: "Mark declined", run: () => void mark("declined") }))} onDays={(n) => void patch({ linkDays: n })} onFix={fix} onCopy={() => void copy()} onGmail={() => void gmail()} onTitle={(t) => void patch({ title: t })} /> : null}
+        {share ? <SharePanel v={v} busy={!!busy} onClose={() => setShare(false)} onLive={live} onMark={(s) => (s === "draft" ? void mark("draft", "Back to draft.") : setSure(s === "accepted" ? { title: "Mark it accepted?", body: "Use this when they agreed off Merlin. The link closes, the accepted version is fixed, and the pipeline moves to Won.", yes: "Mark accepted", run: () => void mark("accepted") } : { title: "Mark it declined?", body: "The link closes and the pipeline moves to Lost. You can move it back to draft later.", yes: "Mark declined", run: () => void mark("declined") }))} onDays={(n) => void patch({ linkDays: n })} onFix={fix} onCopy={() => void copy()} onGmail={() => void gmail()} onTitle={(t) => void patch({ title: t })} /> : null}
       </header>
       {err ? <p className="pe-toast err" role="alert">{err} <button type="button" onClick={() => setErr(null)}>Dismiss</button></p> : null}
       {gone ? <p className="pe-toast" role="status">{gone.title} deleted. <button type="button" onClick={() => (void patch({ addBlock: { title: gone.title, heading: gone.heading, body: gone.body, layout: gone.layout, style: gone.style } }), setGone(null))}>Undo</button><button type="button" onClick={() => setGone(null)}>Dismiss</button></p> : null}
@@ -209,7 +221,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           </aside>
         )}
         <main className="pe-stage">
-          {x.by === "manual" && !locked && !preview ? <p className="pe-banner gold"><b>Manual outline.</b> {x.manualWhy} It can't be shared with any section left blank.</p> : null}
+          {x.by === "manual" && !locked && !preview && hard.length ? <p className="pe-banner gold">{/^Started /.test(x.manualWhy ?? "") ? "" : `${x.manualWhy ?? ""} `}Fill in every section before you share this page.</p> : null}
           {preview ? <p className="pe-banner">Preview as the client. This is what {v.proposal.signer?.name || "they"} will see. It is not the live link and is not counted as a view. <button type="button" onClick={() => setPreview(false)}>Back to editing</button></p> : v.state === "live" ? <p className="pe-banner live">Live. Your own visits and previews are not counted. Move it back to draft (in the page menu) to change it.</p> : null}
           {canvas(!locked && !preview)}
         </main>
@@ -221,12 +233,12 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
           <div className="pe-details-in">
             <section className="p3-card m-tabbed"><p className="m-eyebrow tab">Pricing, as the client reads it</p><FeeSummary money={x.money} />{locked ? null : <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={editPricing}>Edit pricing on the page</button>}<p className="p3-note">Added up by Merlin from your numbers.</p></section>
             <section className="p3-card m-tabbed p3-signer"><p className="m-eyebrow tab">Who signs, and when it starts</p><SignerForm v={v} locked={locked} onSave={(p) => void patch(p, "Saved.")} /></section>
-            <section className="p3-card m-tabbed p3-brand">
+            {v.brand ? <section id="p3-look" className="p3-card m-tabbed"><p className="m-eyebrow tab">Look</p><Look3 v={v} take={take} /></section> : <section className="p3-card m-tabbed p3-brand">
               <p className="m-eyebrow tab">Their look</p>
               <div className="p3-swatches">{[v.preview.brand.cover, v.preview.brand.accent, v.preview.brand.ink, v.preview.brand.paper].map((c, i) => <i key={i} style={{ background: c }} title={c} />)}</div>
-              <p className="p3-note">{x.brand?.source === "site" ? `Read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colours and logo."}</p>
+              <p className="p3-note">{x.brand?.source === "site" ? `Read from ${x.brand.domain} (${x.brand.from.join(", ")}), contrast-checked.` : "Merlin's neutral look. Add their website to use their colors and logo."}</p>
               {locked ? null : <SiteForm site={x.site ?? ""} onSave={(s) => (setBusy("Reading their site"), void patch({ site: s }))} />}
-            </section>
+            </section>}
           </div>
         </aside>
       ) : null}

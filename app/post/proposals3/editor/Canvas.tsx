@@ -16,6 +16,7 @@ import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import type { MoneyPick } from "@/lib/proposals/p3/money";
 import { layoutOf, type BlockLayout, type BlockStyle, type P3Block, type SavedBlock } from "@/lib/proposals/p3/types";
 import { BlockBody, blockLook } from "../../../sign/Client3";
+import { LookFonts, Lockup, lookClass, lookVars } from "../../../sign/Look";
 import { QuoteBlock } from "../quote/QuoteBlock";
 import { AcceptBlock } from "../accept/AcceptBlock";
 import { usd } from "../api";
@@ -190,7 +191,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
     img.src = URL.createObjectURL(f);
   };
   const scrollTo = (kind: string) => (setPlus(null), document.querySelector(`[data-kind="${kind}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }));
-  const vars = { "--c-cover": br.cover, "--c-on-cover": br.onCover, "--c-accent": br.accent, "--c-on-accent": br.onAccent, "--c-ink": br.ink, "--c-paper": br.paper } as React.CSSProperties;
+  const vars = { "--c-cover": br.cover, "--c-on-cover": br.onCover, "--c-accent": br.accent, "--c-on-accent": br.onAccent, "--c-ink": br.ink, "--c-paper": br.paper, ...lookVars(br.page) } as React.CSSProperties;
 
   const toolbar = (b: P3Block, i: number) => {
     const fixed = b.kind === "investment" || b.kind === "accept";
@@ -231,7 +232,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           <div ref={popRef} className="pe-pop pe-stylepop" role="dialog" aria-label="Block style">
             <p>Background</p>
             <div className="pe-sws">
-              {([["paper", "Light"], ["accent", "Client colour"], ["dark", "Dark"]] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={bg === k} onClick={() => setStyle(b, { bg: k, image: undefined })}><i className={`pe-sw ${k}`} />{n}</button>)}
+              {([["paper", "Light"], ["accent", "Client color"], ["dark", "Dark"]] as const).map(([k, n]) => <button key={k} type="button" aria-pressed={bg === k} onClick={() => setStyle(b, { bg: k, image: undefined })}><i className={`pe-sw ${k}`} />{n}</button>)}
               <button type="button" aria-pressed={bg === "image"} onClick={() => ((picFor.current = b.id), pic.current?.click())}><i className="pe-sw image" style={b.style?.image ? { backgroundImage: `url(${b.style.image})` } : undefined} />Your picture</button>
             </div>
             <p>Width</p>
@@ -280,7 +281,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
           {heading("h1", v.proposal.title)}
           {edit ? <Ed className="pe-body" rich value={b.body} onSave={save} ph="A line or two under the title (optional)" /> : b.body ? <div className="pe-body"><Rich text={b.body} /></div> : null}
           <p className="pe-prepared">Prepared for {v.preview.company || "your client"}<br />Prepared by {v.preview.author.name}{v.preview.author.firm && v.preview.author.firm !== v.preview.author.name ? `, ${v.preview.author.firm}` : v.preview.author.title ? `, ${v.preview.author.title}` : ""}</p>
-          <p className="pe-dates">{day(v.proposal.updatedAt)}{v.expiresAt ? ` · Open until ${day(v.expiresAt)}` : ""}</p>
+          <p className="pe-dates">{day(v.proposal.updatedAt)}{v.expiresAt ? br.page ? <><i> · </i><span>{`Open until ${day(v.expiresAt)}`}</span></> : ` · Open until ${day(v.expiresAt)}` : ""}</p>
         </div>
       );
     if (b.kind === "proof")
@@ -329,10 +330,11 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
   };
 
   return (
-    <div className={`pe-canvas${edit ? " edit" : ""}`} style={vars}>
+    <div className={`pe-canvas${edit ? " edit" : ""}${lookClass(br.page)}`} style={vars}>
+      {br.page ? <LookFonts fonts={br.page.fonts} /> : null}
       <div className="pe-buyerbar">
         <span className="pe-bb-menu" aria-hidden><Ic n="menu" s={20} /></span>
-        <span className="pe-bb-title">{v.proposal.title}</span>
+        {br.page ? <Lockup page={br.page} /> : <span className="pe-bb-title">{v.proposal.title}</span>}
         {/* The total is the server's (View3.value), worked out by the money code. Nothing is added up here. */}
         <span className="pe-bb-total">{v.value.amount === null ? "Fee to confirm" : usd(v.value.amount)}</span>
         <button type="button" className="pe-bb-accept" onClick={() => document.querySelector('[data-kind="accept"]')?.scrollIntoView({ behavior: "smooth", block: "center" })}>Accept</button>

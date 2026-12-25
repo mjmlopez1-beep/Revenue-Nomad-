@@ -11,6 +11,16 @@ export async function api<T = View3>(body: Record<string, unknown>): Promise<Res
     return { error: "Merlin couldn't be reached. Check your connection and try again." } as Res<T>;
   }
 }
+/** A logo for the look in use (RN_P3_BRAND): the file as it is, with its own type, never as JSON. */
+export async function uploadLogo3(id: string, file: File): Promise<Res<View3>> {
+  try {
+    const r = await fetch(`/api/proposals3?op=logo&id=${encodeURIComponent(id)}`, { method: "POST", headers: { "Content-Type": /^image\//.test(file.type) ? file.type : "application/octet-stream" }, body: file });
+    const j = await r.json().catch(() => ({}));
+    return r.ok ? j : { ...j, error: j.error || "That logo didn't go through. Try again.", status: r.status };
+  } catch {
+    return { error: "Merlin couldn't be reached. Check your connection and try again." } as Res<View3>;
+  }
+}
 /** A streamed job (intake, building the page): each step as it happens, then the result. */
 export async function live(body: Record<string, unknown>, onStep: (label: string) => void): Promise<Res<View3>> {
   try {

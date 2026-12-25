@@ -168,7 +168,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
               </div>
             ) : null}
             <DealPicker text="" company={company} setCompany={setCompany} deal={deal} setDeal={setDeal} />
-            <label className="pb-site"><span>Their website, for their colours</span><input className="p3-input" value={site} onChange={(e) => setSite(e.target.value)} placeholder="northwind.com" inputMode="url" /></label>
+            <label className="pb-site"><span>Their website, for their colors</span><input className="p3-input" value={site} onChange={(e) => setSite(e.target.value)} placeholder="northwind.com" inputMode="url" /></label>
             <div className="ps-two"><button type="button" className="ps-btn" onClick={() => setStart(null)}>Cancel</button><button type="button" className="ps-btn solid" disabled={busy || (!deal && !company.trim())} onClick={() => void blank()}>{busy ? "Making it…" : "Create the page"}</button></div>
           </div>
         </div>
