@@ -62,3 +62,6 @@ export function offerWords(t: { price?: PriceRead | null; packs?: { price: Price
   const least = by && packs.every((x) => x.price[by]) ? [...packs].sort((a, b) => a.price[by]! - b.price[by]!)[0] : null;
   return `${packs.length} packages${least ? `, from ${choiceWords(least.price)}` : ""}`;
 }
+
+/** The money a template is priced in, when it is not dollars. */
+export const signIn = (t: { price?: PriceRead | null; packs?: { price: PriceRead }[] }): string | undefined => [t.price, ...(t.packs ?? []).map((k) => k.price)].find((p) => p?.sign)?.sign;

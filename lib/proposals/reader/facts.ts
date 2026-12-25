@@ -179,7 +179,7 @@ function countsTheirs(s: string): boolean {
 }
 
 /** What the rules make of one line: what is left of it, or why it came out. */
-export type Weighed = { text: string } | { gone: Omit<Gone, "at"> };
+export type Weighed = { text: string; /** Its words as they were, when one blank stands for nearly all of them: listed as out. */ was?: string } | { gone: Omit<Gone, "at"> };
 /**
  * Someone who has read the whole file says first what becomes of a line (second.ts): what is left of it, why it comes out, or null when
  * nothing of it stands there. Undefined: they can't say, and the rules decide. `as` is for a line that is weighed in its own way (a rule
@@ -383,6 +383,12 @@ function onlyThen(s: string, called?: Set<string>): boolean {
   return REASON.test(s) || GOT.test(s) || EVENT.test(s) || SEASON.test(s) || BROKEN.test(s) || IN_YOURS.test(s) || [...s.matchAll(THAT_ONE)].some((m) => !NOT_ONE.test(m[1]));
 }
 
+const LEFT_OPEN = /\b(?:to|for|with|by|at|from|of|via|through|between|the|your|our|their)(?=\s*(?:[,;:)]|\.(?:\s|$)|$))/giu;
+/** "Reports to, with a note each Friday": where something came out behind a word that asks for it, a blank says so. */
+export function whole(was: string, left: string): string {
+  return left.replace(LEFT_OPEN, (m, at: number) => (was.includes(left.slice(at, at + m.length + 1).trim()) && new RegExp(`\\b${m}(?=\\s*(?:[,;:)]|\\.(?:\\s|$)|$))`, "iu").test(was) ? m : `${m} [detail]`));
+}
+
 /** One sentence, item or row: what is left of it, or why it came out. In a contract nothing comes out: a name is blanked, the clause stays. */
 export function weigh(line: string, a: Around, count: Tally, where: Where): { text: string } | { gone: Omit<Gone, "at"> } | null {
   inTime();
@@ -393,6 +399,8 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
   let noted = false;
   // The maker's own [brackets] first: a blank stays one, a note to themselves goes.
   let t = line.replace(/\[([^[\]\n]{0,300})\]/g, (_m, inner: string) => {
+    // Whoever read the whole file blanked these words already: a blank in the maker's own brackets is that blank.
+    if (/^\s*\uFDD1.\uFDD2\s*$/u.test(inner)) return inner.trim();
     const kept = ownBlank(inner, (s) => {
       const x = blanked(s, a, count, { client: "the client", contact: "" });
       if (a.names.strange(x, { ...where, history: false, legal: false }).length) return null;
@@ -406,7 +414,7 @@ export function weigh(line: string, a: Around, count: Tally, where: Where): { te
     holes.push(kept);
     return `\uE000${holes.length - 1}\uE001`;
   });
-  if (noted) t = t.replace(/\s{2,}/g, " ").replace(/\s+([,.;:])/g, "$1").replace(/^[\s,.;:–—-]+$/, "").trim();
+  if (noted) t = whole(line, t.replace(/\s{2,}/g, " ").replace(/\s+([,.;:])/g, "$1").replace(/^[\s,.;:–—-]+$/, "").trim());
   if (a.rates) t = t.replace(new RegExp(CASH.source, "gi"), (m) => `\uE000${holes.push(m) - 1}\uE001`);
   // The member's own phone and address stay as they are.
   for (const c of a.names.ownContacts) t = t.split(c).reduce((x, y) => `${x}\uE000${holes.push(c) - 1}\uE001${y}`);

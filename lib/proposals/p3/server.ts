@@ -40,8 +40,8 @@ import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
 import { disclosureText } from "../../close/types";
 import { READY, SELLS_LINE } from "./ready";
-import { offerWords, shareWords } from "./priceSay";
-import { PART_MOST, filled, pageText, rowsFor, slimLibrary } from "./tpl";
+import { offerWords, shareWords, signIn } from "./priceSay";
+import { PART_MOST, filled, otherMoney, pageText, rowsFor, slimLibrary } from "./tpl";
 import { BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, SELLS_NAME, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate, type TplSells } from "./types";
 
 export const P3_OFF = "That isn't switched on.";
@@ -563,6 +563,8 @@ export interface Patch3 {
   start?: unknown;
   daysAWeek?: unknown;
   money?: unknown;
+  /** A fee row whose dollars have the same figure as the member's pounds, euros or francs, and they say it is right. */
+  dollars?: unknown;
   /** The Accept block: { others: [{ name, email }], agreeTerms }. */
   accept?: unknown;
   /** The outline's sections, in order: { id?, kind, title, line }. A section left out is removed. */
@@ -637,6 +639,7 @@ export async function patch3(token: string | null, id: string, a: Patch3, origin
       log(x, now, `Pricing updated: ${x.money.rows.length} ${x.money.rows.length === 1 ? "row" : "rows"}${x.money.termMonths ? `, ${x.money.termMonths} month term` : ""}`);
       audit(x, now, "pricing", scheduleLines(x.money).join(". "));
     }
+    if (typeof a.dollars === "string" && x.tpl?.asks && x.money.rows.some((r) => r.id === a.dollars && r.amount)) delete x.tpl.asks.rows[a.dollars];
     if (a.accept !== undefined) {
       const r = (a.accept && typeof a.accept === "object" ? a.accept : {}) as Record<string, unknown>;
       const others = (Array.isArray(r.others) ? r.others : []).slice(0, 4).flatMap((o) => {
@@ -1118,7 +1121,8 @@ function pitchOf(s: State, memberId: string, companyId: string | null | undefine
 function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string; about: string; picks: P3Proof[] }): void {
   x.role = t.role || x.role;
   x.tpl = { id: t.id, name: t.name, ...(t.sells ? { sells: t.sells } : {}) };
-  x.money = cleanMoney({ ...rowsFor(t), noticeDays: null });
+  const fee = rowsFor(t);
+  x.money = cleanMoney({ ...fee, noticeDays: null });
   x.proof = o.picks;
   const own1 = (s1: string) => filled(s1, o.client, o.contact);
   const labels = new Set<string>();
@@ -1162,6 +1166,10 @@ function startFrom(x: P3, t: SavedTemplate, o: { client: string; contact: string
   const said = x.blocks.map((b) => `${b.heading}\n${b.body}`).join("\n");
   const again = t.price ? [...new Set([...amountsOf(t.price), amountIn(t.price, "sum") ?? 0])].filter((v) => v > 0 && numbersIn(said).some((n) => n.money && n.value === v)) : [];
   if (again.length && x.tpl) x.tpl.fees = again;
+  // Pounds, euros or francs: the page writes dollars, so each amount is asked for, never turned into one.
+  const theirs = [t.price, ...(t.packs ?? []).map((k) => k.price)].flatMap((p) => (p?.sign ? [...amountsOf(p), amountIn(p, "sum") ?? 0] : []));
+  const waits = [...new Set([...otherMoney(rules.join("\n")), ...otherMoney(said).filter((a) => theirs.some((v) => numbersIn(a).some((n) => n.value === v)))])];
+  if (x.tpl && (signIn(t) || waits.length)) x.tpl.asks = { rows: Object.fromEntries(fee.rows.flatMap((r) => (r.was ? [[r.id, r.was]] : []))), words: waits.slice(0, 40) };
   x.src.figures = [...new Set([...figuresIn(said), ...x.money.rows.flatMap((r) => (r.amount ? [r.amount] : []))])].slice(0, 2000);
   x.src.lines = said.split("\n").map(norm).filter((l) => l.length > 12).slice(0, 200);
   x.src.used = ["Your template", ...(x.proof.length ? [`${x.proof.length} ${x.proof.length === 1 ? "case" : "cases"} from your Evidence Bank`] : []), "Your profile"];

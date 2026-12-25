@@ -350,7 +350,7 @@ export function Canvas({ v, pick, setPick, edit, sel, setSel, patch, saved, onAs
               {b.kind === "investment" || b.kind === "accept" ? (
                   /* PRICING BLOCK MOUNT and ACCEPT BLOCK MOUNT: both are drawn by the client page's own block (BlockBody), with the quote editor and the accept settings standing in them. */
                   <BlockBody c={v.preview} b={cb} pick={pick} onPick={setPick} title={v.proposal.title} prepared={v.proposal.updatedAt} openUntil={v.expiresAt}
-                    quote={edit ? <QuoteBlock money={x.money} role={x.role} locked={locked} pick={pick} onPick={setPick} onSave={(m) => patch({ money: m }, "Fees saved.")} /> : undefined}
+                    quote={edit ? <QuoteBlock asks={x.tpl?.asks?.rows} money={x.money} role={x.role} locked={locked} pick={pick} onPick={setPick} onSave={(m) => patch({ money: m }, "Fees saved.")} /> : undefined}
                     accept={<AcceptBlock signer={v.proposal.signer ?? null} cfg={x.acceptCfg} hasTerms={x.blocks.some((q) => q.kind === "terms" && !!q.body.trim())} locked={locked || !edit} onPatch={(p) => patch(p, "Saved.")} />} />
               ) : (
                 inner(b)

@@ -10,13 +10,13 @@
  * What no answer can do: put in a word that is not in the file, drop a clause of a contract, or bring back a name. Pure.
  */
 import { calm, isCaps, words } from "./doc";
-import { blanked, tally, weigh, type Around, type Look, type Tally, type Weighed } from "./facts";
+import { blanked, tally, weigh, whole, type Around, type Look, type Tally, type Weighed } from "./facts";
 import { PARTS, type Part } from "./kinds";
-import { SHORTHAND, canName, type OwnNames, type Where } from "./names";
+import { SHORTHAND, canList, canName, namesIn, type OwnNames, type Where } from "./names";
 import { coinsIn, pricesOf, type PriceChoice, type PriceRead, type Priced } from "./price";
-import { SECTIONS_MOST, STEP_WORD, bare, labelText, type Flow, type Section } from "./sections";
+import { SECTIONS_MOST, STEP_WORD, bare, clauseNo, keepsNumbers, labelText, titled, type Flow, type Section } from "./sections";
 import { storiesOf, type Story } from "./stories";
-import { CALLED, templateOf, type Second, type TemplateDoc, type TemplatePart, type TemplateRead } from "./template";
+import { CALLED, sentences, templateOf, type Second, type TemplateDoc, type TemplatePart, type TemplateRead } from "./template";
 import { CONTACT, type Unit } from "./units";
 import { isFirstName, isTool, isWord } from "./vocab";
 import { wordsToNumber } from "../p3/money";
@@ -97,6 +97,8 @@ interface Read {
   /** Each says the file gives no price. */
   free: boolean;
   stories: (Span & { name: string })[] | null;
+  /** What the paper calls the client from then on, when it says more than "the Client" and one of its lines had to be blanked for it: "the Plant". */
+  called: string[];
 }
 
 type Obj = Record<string, unknown>;
@@ -127,7 +129,7 @@ function wordsOf(s: string): { text: string; what: What }[] | null {
 }
 
 /** What the answers say, as far as the file bears them out. Null when none of it can be used. */
-function readOf(units: readonly Unit[], edges: readonly string[], asked: readonly Answered[], own: OwnNames | undefined): Read | null {
+function readOf(units: readonly Unit[], edges: readonly string[], asked: readonly Answered[], own: OwnNames | undefined, told: readonly (string | null | undefined)[] = []): Read | null {
   const came = asked.filter((x) => x.answer && typeof x.answer === "object");
   if (!came.length) return null;
   const lines = [...units.map((u) => u.text), ...edges];
@@ -137,7 +139,7 @@ function readOf(units: readonly Unit[], edges: readonly string[], asked: readonl
   const name = (x: unknown): string[] => {
     const t = str(x, 80);
     const at = t && !t.includes(CONTACT) ? standing(lines, t) : "";
-    return at && canName(at) && !isMine(at) && (/[\p{Lu}\d]/u.test(at) || at.split(/[^\p{L}\d]+/u).some((w) => w.length > 2 && !isWord(w))) ? [at] : [];
+    return at && canList(at) && !isMine(at) && (/[\p{Lu}\d]/u.test(at) || at.split(/[^\p{L}\d]+/u).some((w) => w.length > 2 && !isWord(w))) ? [at] : [];
   };
   const once = (xs: string[]) => [...new Set(xs)].slice(0, NAMES_READ);
   const clients = came.map((x) => obj(obj(x.answer).client));
@@ -169,13 +171,17 @@ function readOf(units: readonly Unit[], edges: readonly string[], asked: readonl
       for (let n = a; n <= b; n++) marks.set(n, marks.has(n) ? stricter(marks.get(n)!, mark) : mark);
     }
   }
-  // Whoever finds nothing of the old client in a whole proposal did not read it, or did as the file told them.
-  if (!names.length || ![...marks.values()].some((m) => m.is !== "own")) return null;
+  // Whoever finds nothing of the old client in a whole proposal did not read it, or did as the file told them. That no line names the
+  // client can be true: many a proposal says it in its file name only. One that names somebody no line knows read something else.
+  const claims = clients.some((c) => !Array.isArray(c.names) || c.names.some((x) => !told.some((y) => y && flat(y) === flat(str(x)))));
+  if (!names.length && claims) return null;
+  if (![...marks.values()].some((m) => m.is !== "own")) return null;
 
   const whole = came.length === asked.length;
   const offers = came.map((x) => offersIn(units, obj(x.answer).prices));
   return {
     names,
+    called: [...new Set(names.flatMap((x) => lines.flatMap((l) => placesOf(l, x).flatMap((p) => /^[^()“"]{0,60}\([^()“"]{0,24}[“"](?:[Tt]he\s+)?(\p{Lu}[\p{L}'’ -]{2,30})[”"]/u.exec(l.slice(p.to))?.[1] ?? []))))].filter((x) => !EITHER_SIDE.test(x) && [...marks.values()].some((m) => m.is === "blank" && m.words.some((w) => flat(w.text).replace(/^the/, "") === flat(x)))),
     people,
     others,
     everyday,
@@ -269,7 +275,7 @@ interface Cut {
   under: readonly Unit[];
 }
 /** Lines as a part's body holds them: a paragraph, an item or a row each. */
-function bodyOf(units: readonly Unit[], part?: Part): string {
+function bodyOf(units: readonly Unit[], part?: Part, numbered = keepsNumbers(units.map((u) => u.text), true)): string {
   const rows: { text: string; u: Unit }[] = [];
   let n = -1;
   for (const u of units) {
@@ -286,7 +292,7 @@ function bodyOf(units: readonly Unit[], part?: Part): string {
       // On a slide every line can be a large one: one after the other in the same letters, or with nothing under it, it is what the part says.
       // "OUR USUAL / CHOICE" over a package is a badge, and nothing it holds.
       const listed = (same(i, i - 1) || same(i, i + 1)) && !(part === "price" && isCaps(text) && words(text).length <= 4);
-      return listed || i === rows.length - 1 ? `${listed ? "- " : ""}${text}` : `## ${calm(bare(text))}`;
+      return listed || i === rows.length - 1 ? `${listed ? "- " : ""}${text}` : `## ${titled(text, numbered)}`;
     })
     .filter((l) => l !== "## ")
     .join("\n");
@@ -302,6 +308,7 @@ function titleIn(text: string): { title: string; rest: string } {
 function cutBy(units: readonly Unit[], parts: readonly PartAt[]): Cut[] {
   const out: Cut[] = [];
   // Lines before the first part are the front page.
+  const numbered = keepsNumbers(units.map((u) => u.text));
   const all: PartAt[] = parts[0]?.first > 1 ? [{ first: 1, title: 0, is: "cover" }, ...parts] : [...parts];
   all.forEach((p, i) => {
     if (p.is === "skip") return;
@@ -310,15 +317,18 @@ function cutBy(units: readonly Unit[], parts: readonly PartAt[]): Cut[] {
     const page = mine[0].page;
     const at = p.title ? p.title - p.first : -1;
     // The front page has no title of its own: its words say whose proposal it is.
-    if (!mine[at] || (!out.length && p.is === "cover")) return void out.push({ section: { title: "", body: bodyOf(mine, p.is), page }, part: p.is, units: mine, under: mine });
+    if (!mine[at] || (!out.length && p.is === "cover")) return void out.push({ section: { title: "", body: bodyOf(mine, p.is, numbered || undefined), page }, part: p.is, units: mine, under: mine });
     // A title that broke in two is one.
     let end = at + 1;
     while (mine[end]?.more) end++;
-    const { title, rest } = titleIn(bodyOf(mine.slice(at, end)).replace(/^(?:## |- )/, ""));
+    const raw = bodyOf(mine.slice(at, end), undefined, true).replace(/^(?:## |- )/, "");
+    const { title, rest } = titleIn(raw);
+    const no = numbered ? clauseNo(raw) : "";
+    const body1 = (us: readonly Unit[]) => bodyOf(us, p.is as Part, numbered || undefined);
     const over = at > 0 && words(mine[at - 1].text).length <= 8 && !/[.;,]$/.test(mine[at - 1].text) ? labelText(mine[at - 1].text) : "";
     const [front, back] = [mine.slice(0, over ? at - 1 : at), mine.slice(end)];
-    const body = [bodyOf(front, p.is), rest, bodyOf(back, p.is)].filter(Boolean).join("\n");
-    out.push({ section: { title: calm(title).slice(0, 120), body, page, ...(over ? { label: over } : {}) }, part: p.is, units: mine, under: [...front, ...back] });
+    const body = [body1(front), rest, body1(back)].filter(Boolean).join("\n");
+    out.push({ section: { title: calm(title).slice(0, 120), body, page, ...(over ? { label: over } : {}), ...(no ? { no } : {}) }, part: p.is, units: mine, under: [...front, ...back] });
   });
   return out;
 }
@@ -414,9 +424,29 @@ const BLANKS = [...new Set<string>([...Object.values(BLANK_FOR), "[client contac
 const TELLS_NOTHING = "(?:both|either|neither|each|all|every|any|some|and|or|but|the|an?|of|to|in|on|at|by|for|from|with|that|this|it|he|she|him|his|hers?|they|them|theirs?|you|your|we|our|done|thanks)";
 const sayingNothing = new RegExp(`^${TELLS_NOTHING}(?:[\\s,]+${TELLS_NOTHING})*$`, "i");
 /** "the co-op or": the words to blank without what only ties them to the rest. */
-const trimmed = (s: string): string => s.replace(/^(?:and|or|but)\s+|[\s,]+(?:and|or|but)$|[\s,;:]+$/gi, "").trim();
-/** Two of one blank side by side are one to fill. */
-const joined = (s: string): string => BLANKS.reduce((x, b) => x.replace(new RegExp(`${esc(b)}(?:(?:\\s*,)?\\s*(?:(?:and|or|&|/)\\s*)?${esc(b)})+`, "g"), b), s);
+const trimmed = (s: string): string => s.replace(/^(?:and|or|but)\s+|[\s,]+(?:and|or|but)$|[\s,;:]+$/gi, "").replace(/^(?:(?:to|for|with|by|at|from|of)\s+)(?=\S)/i, "").trim();
+const SIDE_BY_SIDE = new RegExp(`(?:${["[client]", ...BLANKS].map(esc).join("|")})(?:(?:\\s*[,/&]|\\s+(?:and|or)\\b)*\\s*(?:(?:the|an?)\\s+)?(?:${["[client]", ...BLANKS].map(esc).join("|")}))+`, "g");
+/** Blanks side by side are one to fill. The client's own fills itself. */
+const joined = (s: string): string =>
+  s.replace(SIDE_BY_SIDE, (all) => {
+    // "Tran Advisory gives [client] [detail]": the client's own stays, and what is beside it is one.
+    const own = /^\[client\](?!$)/.test(all) ? "[client]" : "";
+    const rest = all.slice(own.length);
+    const kinds = [...new Set(rest.match(HOLE))].filter((k) => !own || k !== "[client]");
+    if (own && !kinds.length) return own;
+    const one = kinds.length === 1 ? kinds[0] : (kinds.find((k) => k.startsWith("[client")) ?? "[detail]");
+    return `${own}${own ? (/^[^[]*/.exec(rest)?.[0] ?? " ") : "\uFDD3"}${one}`;
+    // "For both [name] and [name]" is for one now.
+  }).replace(/\b(?:both|either|neither|between)\s+(?:the\s+)?\uFDD3/gi, (m) => (/^between/i.test(m) ? m : "")).replace(/\uFDD3/g, "");
+/** What stands for a clause with hardly a word left in it but its blanks. */
+const WHOLE_CLAUSE = "[what you agree here]";
+/** Its number, and its name in capitals: "7. TOOLS. ". */
+const CLAUSE_OPENS = /^\s*\d{1,2}(?:\.\d{1,2})*[.)]?\s+(?:\p{Lu}[\p{Lu} &-]{2,40}[.:]\s+)?/u;
+/** What a contract calls either side, or its own papers: the same for every client. */
+const EITHER_SIDE = /^(?:the\s+)?(?:clients?|company|customer|consultant|contractor|provider|advis[eo]r|part(?:y|ies)|services?|agreement|deliverables?|effective date)$/i;
+/** "Within 30 days", "14 days of notice": how the writer works with anyone. */
+const NOTICE = /\b(?:notice|invoices?|unpaid|overdue|late|due|cure|remed\w+|dispute|terminat\w+|cancel\w*)\b/i;
+const SPAN = /^(?:\w+[ -]?)?(?:\(?\d{1,3}\)?|ten|fourteen|fifteen|thirty|forty[ -]five|sixty|ninety)\)?(?:[ -](?:calendar |business |working )?(?:days?|hours?|months?))?$/i;
 
 /** One line of the file, its mark, and what the rules make of what is left. Undefined: the rules decide alone. */
 function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: Around, kind: Parameters<Look>[1], where: Where, count: Tally, clause = false): Weighed | null | undefined {
@@ -438,12 +468,20 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
     put(at, blank);
     return at.length > 0;
   };
+  /** Names the rules see here on their own. What they take out stays out, also when only one half of a pair is known. */
+  const alone = kind === "title" ? [] : a.names.strange(t, where).map((h) => h.text.replace(/['’‘ʼ]s?$/, ""));
+  for (const x of kind === "title" ? [] : read.called) {
+    t = t.replace(new RegExp(`\\s*\\([^()“"]{0,24}[“"](?:the\\s+)?${esc(x)}[”"]\\s*\\)`, "giu"), "");
+    put(placesOf(t, `the ${x}`, "giu").filter((p) => /\p{Lu}/u.test(t.slice(p.from + 1, p.to))), "[client]");
+    put(placesOf(t, x), "[client]");
+  }
   const named = new Set([...a.names.companies, ...a.names.people, ...a.names.contact, ...a.names.others].map((x) => flat(x)));
-  for (const { text, what } of mark.is === "blank" ? mark.words.map((w) => ({ ...w, text: trimmed(w.text) })).filter((w) => !sayingNothing.test(w.text)).sort((x, y) => y.text.length - x.text.length) : []) {
+  for (const { text, what } of mark.is === "blank" ? mark.words.map((w) => ({ ...w, text: trimmed(w.text) })).filter((w) => !sayingNothing.test(w.text) && !(bound && a.part !== "price" && (EITHER_SIDE.test(w.text) || (w.what === "number" && SPAN.test(w.text) && NOTICE.test(raw))))).sort((x, y) => y.text.length - x.text.length) : []) {
     // A name, an amount or a date: the rules blank it by themselves, or know it for the member's own rate.
     if (named.has(flat(text.replace(/['’‘ʼ]s$/, ""))) || !/[\p{L}\d]/u.test(blanked(text, a, tally()).replace(HOLE, " "))) continue;
     // Said of this line and standing in none of it: what it was about is not known, so the rules decide.
     // "Both owners": people of the client's, without a name.
+    if (read.called.some((x) => flat(text).replace(/^the/, "") === flat(x))) continue;
     if (!cut(text, what === "person" && !/\p{Lu}/u.test(text) ? "[client contact]" : BLANK_FOR[what]) && !units.some((u) => placesOf(u.text, text, "giu").length)) return undefined;
   }
   const swap = (re: RegExp, blank: string) => (t = t.replace(re, () => hole(blank)));
@@ -457,6 +495,15 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
   // Their bank, their suppliers, their towns. "Penhallow" alone still says "Penhallow Savings".
   const others = [...read.others, ...a.names.others.filter((x) => !read.others.some((o) => o.text === x)).map((x) => ({ text: x, is: read.others.find((o) => o.text.includes(x))?.is ?? ("company" as Named) }))];
   for (const o of others.sort((x, y) => y.text.length - x.text.length)) put(placesOf(t, o.text), BLANK_FOR[o.is]);
+  // "Granite" for "Granite Paper": the short of a company's name, where a sentence has it with its capital.
+  for (const o of read.others) {
+    const short = o.is === "company" ? /^\p{Lu}[\p{L}'’-]+(?=\s+\p{Lu})/u.exec(o.text)?.[0] : undefined;
+    if (short && !where.titled && canList(short)) put([...plain(t).matchAll(new RegExp(`(?<=[\\p{Ll},] )${esc(plain(short))}(?![\\p{L}\\d-]| \\p{Lu})`, "gu"))].map((m) => ({ from: m.index, to: m.index + m[0].length })), "[name]");
+  }
+  if (alone.length) {
+    const now = a.names.strange(t, where).map((h) => h.text);
+    for (const x of new Set(alone)) if (!now.some((y) => y.includes(x))) put(placesOf(t, x), "[name]");
+  }
   const w = weigh(t, a, count, where);
   if (!w) return null;
   let s = "text" in w ? w.text : w.gone.text;
@@ -468,14 +515,22 @@ function settle(raw: string, mark: Mark, units: readonly Unit[], read: Read, a: 
   // It was asked for the lines where such a name is only a word ("Grant a day off"). On any other line it is the person, also where a sentence starts with it.
   for (const nm of a.names.plain) for (const p of placesOf(s, nm).reverse()) s = `${s.slice(0, p.from)}[client contact]${s.slice(p.to)}`;
   s = joined(s.replace(/\uFDD1(.)\uFDD2/gu, (_m, c: string) => holes[c.charCodeAt(0) - 0xe010] ?? "")).replace(/\s{2,}/g, " ").trim();
+  s = whole(raw, s);
   // A clause it calls the client's: the names in it are blanked, and the rules say whether the rest stays.
   if (mark.is === "theirs" && "gone" in w) return { gone: { ...w.gone, text: big(s) } };
   // A title is said to the next client in large letters: with a blank in it, Merlin's own word stands there.
   if (kind === "title" && /\[(?!(?:client|date)\])[^\]]+\]/.test(s)) return { gone: { text: big(s), names: [], why: "fact" } };
   const [left, had] = [ownWords(s), ownWords(raw)];
+  // Three blanks and a word or two between them say nothing: one blank does, or the line is out.
+  const many = (s.match(HOLE) ?? []).length;
+  if (kind !== "title" && many >= 3 && left < many * 2 && !/\[amount\]/.test(s)) {
+    if (!bound && !where.legal) return { gone: { text: big(s), names: [], why: "fact" } };
+    return { text: `${CLAUSE_OPENS.exec(raw)?.[0] ?? ""}${WHOLE_CLAUSE}`, was: blanked(raw, a, tally()) };
+  }
   // Next to nothing of the writer's left: the line is about the old client. A clause is blanked, never emptied.
   if (kind !== "title" && (left < Math.min(had > 3 ? 3 : 2, had) || left * 4 < had)) {
     if (!bound && !where.legal) return { gone: { text: big(s), names: [], why: "fact" } };
+    if (a.part !== "price" && mark.is === "blank" && mark.words.length > 1) return { text: `${CLAUSE_OPENS.exec(raw)?.[0] ?? ""}${WHOLE_CLAUSE}`, was: blanked(raw, a, tally()) };
     return a.part === "price" || mark.is === "theirs" ? undefined : settle(raw, { is: "theirs" }, units, read, a, kind, { ...where, legal: true }, count, true);
   }
   return { text: s };
@@ -766,11 +821,16 @@ export interface Applied {
   unread: number;
 }
 /** The rules' own names stay out, wherever they put them: one they would not let through can't come back by another reading of the file. */
-function without(t: TemplateRead, rules: TemplateRead, own: OwnNames | undefined): TemplateRead {
+function without(t: TemplateRead, rules: TemplateRead, own: OwnNames | undefined, read: Read): TemplateRead {
   const mine = [...(own?.people ?? []), ...(own?.firms ?? []), ...(rules.maker ? [rules.maker] : [])].map((x) => x.toLowerCase());
   const known = new Set(t.old);
   const more = rules.old.filter((x) => x.length >= 3 && !known.has(x) && !mine.some((o) => o.includes(x.toLowerCase()))).sort((a, b) => b.length - a.length);
-  const out = (s: string, as: string) => more.reduce((x, n) => x.replace(new RegExp(`(?<![\\p{L}\\d])${esc(n)}(?![\\p{L}\\d])`, /\s/.test(n) ? "giu" : "gu"), as), s);
+  // A name made of everyday words comes out with those capitals only, on every line the closer reader did not mark as the plain word.
+  const listed = read.others.filter((o) => !canName(o.text)).sort((a, b) => b.text.length - a.text.length);
+  const out = (s: string, as: string) => {
+    const x = more.reduce((y, n) => y.replace(new RegExp(`(?<![\\p{L}\\d])${esc(n)}(?![\\p{L}\\d])`, /\s/.test(n) ? "giu" : "gu"), as), s);
+    return listed.reduce((y, o) => placesOf(y, o.text).reverse().reduce((z, p) => `${z.slice(0, p.from)}${as === "[name]" ? BLANK_FOR[o.is] : as}${z.slice(p.to)}`, y), x);
+  };
   return {
     ...t,
     parts: t.parts.map(({ label, spare, ...p }) => ({
@@ -786,11 +846,42 @@ function without(t: TemplateRead, rules: TemplateRead, own: OwnNames | undefined
   };
 }
 
+/** Whose proposal the file's own name says it is: "Larkfield Energy - Fractional CFO Plan.docx". */
+function byFileName(file: FileRead): string | null {
+  const title = (file.doc.file ?? "").replace(/\.\w{2,5}$/, "").replace(/_/g, " ").trim();
+  if (!title) return null;
+  const n = namesIn({ title, sections: [] }, [], file.own);
+  return n.client ?? n.maybe[0] ?? null;
+}
+/** A line the rules are not sure of is shown to the member, also when whoever read the whole file calls it the member's own. */
+function keepDoubts(parts: TemplatePart[], rules: readonly TemplatePart[]): void {
+  const said = (s: string) => new Set(words(s.replace(HOLE, " ").toLowerCase()).map(flat).filter((w) => w.length > 2));
+  for (const d of rules.flatMap((p) => p.doubt ?? [])) {
+    const want = said(d.text);
+    let best: { p: TemplatePart; at: number; s?: number; text: string; fit: number } | null = null;
+    for (const p of parts) {
+      if (p.from !== "yours") continue;
+      p.body.split("\n").forEach((l, at) => {
+        const mark = l.match(/^(?:## |- )/)?.[0] ?? "";
+        const all = l.includes(" | ") || mark === "## " ? [] : sentences(l.slice(mark.length));
+        (all.length < 2 ? [l.slice(mark.length)] : all).forEach((text, s) => {
+          const has = said(text);
+          const fit = [...want].filter((w) => has.has(w)).length / Math.max(1, want.size);
+          if (has.has(flat(d.word)) && fit >= 0.6 && fit > (best?.fit ?? 0)) best = { p, at, ...(all.length < 2 ? {} : { s }), text, fit };
+        });
+      });
+    }
+    const b = best as { p: TemplatePart; at: number; s?: number; text: string } | null;
+    if (!b || (b.p.doubt ?? []).some((x) => x.at === b.at && x.s === b.s)) continue;
+    b.p.doubt = [...(b.p.doubt ?? []), { at: b.at, ...(b.s === undefined ? {} : { s: b.s }), text: b.text, word: d.word }].sort((x, y) => x.at - y.at || (x.s ?? 0) - (y.s ?? 0)).slice(0, 40);
+  }
+}
+
 /** With this share of its lines answered, a part is judged by them. The few it left out go the rules' way, and don't take the part with them. */
 const ENOUGH = 0.75;
 /** The template by the rules, with what the closer reader found in the file. Null when none of it can be used: then the rules' own is the one. */
 export function applySecond(file: FileRead, units: readonly Unit[], edges: readonly string[], asked: readonly Answered[], rules: TemplateRead): Applied | null {
-  const read = units.length ? readOf(units, edges, asked, file.own) : null;
+  const read = units.length ? readOf(units, edges, asked, file.own, [file.client, rules.client]) : null;
   if (!read) return null;
   const marked = [...read.marks.values()];
   const counts = { theirs: marked.filter((m) => m.is === "theirs").length, blank: marked.filter((m) => m.is === "blank").length, unread: units.length - marked.length };
@@ -798,7 +889,8 @@ export function applySecond(file: FileRead, units: readonly Unit[], edges: reado
   const clash = rules.maker && file.client == null ? read.names.find((x) => flat(x) === flat(rules.maker!)) : undefined;
   if (clash) return { template: { ...rules, sure: false, ask: [...new Set([clash, ...(rules.client ? [rules.client] : []), ...read.names.filter((x) => flat(x) !== flat(clash)).slice(0, 1)])] }, sections: file.doc.sections, who: false, ...counts };
   if (rules.maker) read.names = read.names.filter((x) => flat(x) !== flat(rules.maker!));
-  if (!read.names.length) return null;
+  // No line names the client. The member's word does, or the rules do. Else what the file is called may, and Merlin asks whether that is right.
+  const guess = !read.names.length && file.client == null && !rules.client && !rules.ask.length ? byFileName(file) : null;
 
   const cuts = read.parts && cutBy(units, withYears(units, read.parts, read));
   const doc: TemplateDoc = cuts ? { ...file.doc, sections: cuts.map((c) => c.section) } : file.doc;
@@ -843,7 +935,11 @@ export function applySecond(file: FileRead, units: readonly Unit[], edges: reado
     ...(priced ? { priced } : {}),
     ...(cuts && stories ? { stories, beside: besideThem(cuts, read) } : {}),
   };
-  const template = without(templateOf(doc, file.own, file.client, second), rules, file.own);
+  const template = without(templateOf(doc, file.own, guess ?? file.client, second), rules, file.own, read);
+  if (guess) Object.assign(template, { sure: false, client: null, ask: [guess] });
+  // Somebody on the client's side is not who it was for.
+  template.ask = template.ask.filter((x) => !read.people.some((p) => flat(p) === flat(x)));
+  keepDoubts(template.parts, rules.parts);
   // Words beside the past work make a part that the file has none of.
   let at = 0;
   const pairs = template.parts.map((p): [TemplatePart, Section] => [p, p.beside ? { title: p.title, body: p.body || (p.spare ?? ""), page: doc.sections[at - 1]?.page ?? 1 } : doc.sections[at++]]);
@@ -853,5 +949,5 @@ export function applySecond(file: FileRead, units: readonly Unit[], edges: reado
     if (!q || !r || q.part !== p.part || q.title !== p.title || q.from !== "new" || p.from !== "new" || q.body || p.body || (q.spare && p.spare)) return [...out, [p, s]];
     return [...out.slice(0, -1), [{ ...q, ...(p.spare ? { spare: p.spare } : {}), length: q.length + p.length, gone: [...q.gone, ...p.gone].slice(0, 60) }, { ...r, body: `${r.body}\n${s.body}` }]];
   }, []);
-  return { template: { ...template, parts: one.map(([p]) => p) }, sections: one.map(([, s]) => s), who: true, ...counts };
+  return { template: { ...template, parts: one.map(([p]) => p) }, sections: one.map(([, s]) => s), who: read.names.length > 0, ...counts };
 }

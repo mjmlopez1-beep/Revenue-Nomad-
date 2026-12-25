@@ -10,7 +10,7 @@ import { useToast } from "../../../ui/shared";
 import type { ProposalStatus, ProposalsView } from "@/lib/proposals/types";
 import type { Row3, View3 } from "@/lib/proposals/p3/server";
 import type { P3Library } from "@/lib/proposals/p3/types";
-import { offerWords } from "@/lib/proposals/p3/priceSay";
+import { offerWords, signIn } from "@/lib/proposals/p3/priceSay";
 import { api, day, dotOf, open3, usd, when } from "../api";
 import { Ic } from "../icons";
 import { PageHead } from "../../ui3/frames";
@@ -161,7 +161,7 @@ export function List({ list, onOpen, onAsk, onLegacy }: { list: ProposalsView; o
         <div className="ps-modal" role="dialog" aria-modal="true" aria-labelledby="pl3-start-h">
           <div className="ps-sheet left">
             <h2 id="pl3-start-h">{start.template ? "From a saved template" : "Blank page"}</h2>
-            <p>{picked?.sells ? "Your words and your price are in it. Pick the client." : start.template ? "The template gives the page its blocks and looks. The words, fees and dates are yours to add." : "A cover, a summary, the fees and Accept. Merlin writes nothing here."}</p>
+            <p>{picked?.sells ? (signIn(picked) ? "Your words are in it. The page asks you for your price in dollars." : "Your words and your price are in it. Pick the client.") : start.template ? "The template gives the page its blocks and looks. The words, fees and dates are yours to add." : "A cover, a summary, the fees and Accept. Merlin writes nothing here."}</p>
             {start.template ? (
               <div className="pl3-tpls" role="radiogroup" aria-label="Template">
                 {lib.templates.map((t) => <label key={t.id}><input type="radio" name="pl3-tpl" checked={start.template === t.id} onChange={() => setStart({ template: t.id })} /><span><b>{t.name}</b><em>{t.sells ? [t.role, offerWords(t)].filter(Boolean).join(" · ") || `Saved ${day(t.at)}` : `${t.blocks.length} blocks · saved ${day(t.at)}`}</em></span></label>)}

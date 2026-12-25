@@ -309,11 +309,20 @@ export function cleanPacks(raw: unknown): TplPack[] {
   out.forEach((p, i) => i !== out.findIndex((q) => q.pick) && delete p.pick);
   return out.length > 1 ? out : [];
 }
-type FeeRow = { label: string; amount: number | null; cadence: "one-time" | "monthly" | "quarterly" | "annually"; fromMonth?: number; toMonth?: number };
+type FeeRow = { label: string; amount: number | null; cadence: "one-time" | "monthly" | "quarterly" | "annually"; fromMonth?: number; toMonth?: number; /** What their paper charges for this row, in its own money. The member's alone. */ was?: string };
+/**
+ * A price in pounds, euros or francs. The page writes dollars, so each row keeps its place and its months, and waits for the
+ * member's amount in dollars. The old amount is said to the member only, never in words a client reads.
+ */
+function askRows(p: PriceRead, label: string, sells?: TplSells): FeeRow[] {
+  const { sign, ...plain } = p;
+  const each = { "one-time": "", monthly: " a month", quarterly: " a quarter", annually: " a year" };
+  return feeRows(plain, label, sells).map((r) => (r.amount ? { ...r, amount: null, was: `${choiceWords({ sign, total: r.amount }).replace(/ in total$/, "")}${each[r.cadence]}` } : { ...r, label, was: choiceWords(p) }));
+}
 /** One price as the page's fee rows. The page adds up months, quarters and years, in dollars: anything else waits as an amount to fill in, with their price beside it. */
 function feeRows(p: PriceRead, label: string, sells?: TplSells): FeeRow[] {
   const say = (x: PriceRead): FeeRow[] => [{ label: `${label}, ${choiceWords(x)}`, amount: null, cadence: "one-time" }];
-  if (p.sign) return say(p);
+  if (p.sign) return askRows(p, label, sells);
   const monthly = p.monthly ?? p.then ?? (p.hourly && p.hours && !p.total ? p.hourly * p.hours : undefined);
   const rows: FeeRow[] = [];
   // Only what the paper calls a fee of its own is paid on top of the first month. "Month 1: $7,700, then $3,500" is month 1.
@@ -328,9 +337,10 @@ function feeRows(p: PriceRead, label: string, sells?: TplSells): FeeRow[] {
   return rows;
 }
 /** The fee rows a page starts with: what they usually charge for this, theirs to change. Packages stay packages: the client picks one. */
-export function rowsFor(t: Pick<SavedTemplate, "price" | "packs" | "role" | "sells">): { rows: Record<string, unknown>[]; termMonths: number | null; options?: Record<string, unknown>[] } {
+export function rowsFor(t: Pick<SavedTemplate, "price" | "packs" | "role" | "sells">): { rows: (Record<string, unknown> & { id: string; was?: string })[]; termMonths: number | null; options?: Record<string, unknown>[] } {
   const label = t.role || (t.sells ? SELLS_NAME[t.sells] : "") || "Monthly fee";
-  const theirs = (rows: FeeRow[]) => rows.map((r) => ({ ...r, source: "member" }));
+  let n = 0;
+  const theirs = (rows: FeeRow[]) => rows.map((r) => ({ ...r, id: `rt${++n}`, source: "member" }));
   if (t.packs && t.packs.length > 1) {
     const terms = new Set(t.packs.map((k) => k.price.months ?? null));
     return {
@@ -342,14 +352,18 @@ export function rowsFor(t: Pick<SavedTemplate, "price" | "packs" | "role" | "sel
   return t.price ? { rows: theirs(feeRows(t.price, label, t.sells)), termMonths: t.price.months ?? null } : { rows: [], termMonths: null };
 }
 
+const OTHER_MONEY = /(?:[£€]|\b(?:CHF|GBP|EUR)\b)\s?\d[\d,.]*(?:\s?(?:k|m|bn|million)\b)?|\b\d[\d,.]*(?:k|m)?\s?(?:[£€]|(?:CHF|GBP|EUR|euros?|francs)\b|pounds\b(?! of))/gi;
+/** Amounts in pounds, euros or francs in someone's words, as they are written. */
+export const otherMoney = (words: string): string[] => [...new Set((words.match(OTHER_MONEY) ?? []).map((x) => x.replace(/[.,]+$/, "").trim()))];
+
 /** What a page can't be shared with. [client] and [client contact] are here for when no name was on file. */
-export const TPL_BLANK = /\[(?:client contact|client|contact|date|amount|name|number|your tool|place|detail)\]/g;
+export const TPL_BLANK = /\[(?:client contact|client|contact|date|amount|name|number|your tool|place|detail|what [^\][\n]{3,60})\]/g;
 export const blanksIn = (text: string): string[] => text.match(TPL_BLANK) ?? [];
 const FILL: Record<string, string> = { "[client]": "their name", "[client contact]": "who you work with", "[contact]": "a contact", "[date]": "a date", "[amount]": "an amount", "[name]": "a name", "[number]": "a number", "[your tool]": "your tool", "[place]": "a place", "[detail]": "a detail" };
 /** What is still open in a block, for the ready list: "add a date", "add a date and 2 more". */
 export function blankWords(text: string): string | null {
   const all = blanksIn(text);
-  return all.length ? `add ${FILL[all[0]]}${all.length > 1 ? ` and ${all.length - 1} more` : ""}` : null;
+  return all.length ? `add ${FILL[all[0]] ?? all[0].slice(1, -1)}${all.length > 1 ? ` and ${all.length - 1} more` : ""}` : null;
 }
 /** A line made of cells reads as a list on the page: "Read the bills | 1 to 2 weeks | Do first" is "Read the bills: 1 to 2 weeks, Do first". */
 export function pageText(body: string): string {

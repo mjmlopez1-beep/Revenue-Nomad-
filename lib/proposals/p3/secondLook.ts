@@ -5,13 +5,15 @@
  * work itself (../reader/second.ts).
  *
  * Nothing is sent before the member said yes, once. No yes, none left this month, a proposal too long, no answer in time: the template is
- * the rules' own, and the page tells the member to check every line (`read`). Kept: that they said yes, and numbers. Never the file, its words or an answer.
+ * the rules' own, and the page tells the member to check every line (`read`). Kept: that they said yes, and numbers. Never the file, its words or an
+ * answer, but for the minutes a question to the member is open (fromFile.ts `hold`): then they wait in memory, so one upload is sent once.
  */
 import { loadSeed, loadState, memberByToken, tableInternals as T, type State } from "../../table";
 import { aiConfigured } from "../aiConfig";
 import { budgetOf, chargeIn, monthOf, recToChange, type ReadRun } from "../aiUsage";
-import { applySecond, type Applied, type FileRead } from "../reader/second";
+import { applySecond, type Answered, type Applied, type FileRead } from "../reader/second";
 import type { TemplateRead } from "../reader/template";
+import type { Unit } from "../reader/units";
 import { readingOf } from "./secondAsk";
 import { readSecond } from "./secondRead";
 import { AGREE_READ, agreedToRead, readLeft, readsOf, secondOn } from "./secondReads";
@@ -28,11 +30,53 @@ export interface Look {
   who: boolean;
   /** The template is the closer reader's. Without it the member is told to check every line. */
   read: boolean;
+  /** What came back, when it can be used again: it waits with the file while the member says who the client was (fromFile.ts `hold`). */
+  got?: Got;
 }
-/** What fromFile.ts calls once the rules have read a file. `rules` is their template of it. `say` is the member's answer to the question: "yes", "no" (this time), or nothing yet. */
-export async function secondLook(token: string | null, file: FileRead, rules: TemplateRead, say?: unknown, nowMs = Date.now()): Promise<Look> {
+/** One reading's answers, and the numbered lines they point at. In this server's memory only, for as long as the file is. */
+export interface Got {
+  units: Unit[];
+  answers: Answered[];
+}
+/** An answer that says of no line that it is the old client's did not read the file. It is not kept, and the file may be read once more. */
+const usable = (answers: readonly Answered[]): boolean =>
+  answers.some(({ answer }) => {
+    const lines = (answer as { lines?: unknown } | null)?.lines;
+    return Array.isArray(lines) && lines.some((l) => typeof l === "string" && /^\s*#?\d[^a-z]*(?:to\s*\d+)?[^a-z]*(?:theirs|blank)\b/i.test(l));
+  });
+/** The answers with the client the member named: what the reading left open is settled, and the rest of it stands. */
+function namedBy(answers: readonly Answered[], names: (string | null | undefined)[]): Answered[] {
+  const said = names.filter((x): x is string => !!x?.trim());
+  if (!said.length) return [...answers];
+  return answers.map((a) => {
+    if (!a.answer || typeof a.answer !== "object") return a;
+    const was = (a.answer as { client?: { names?: unknown } }).client;
+    return { ...a, answer: { ...a.answer, client: { ...was, names: [...said, ...(Array.isArray(was?.names) ? was.names : [])] } } };
+  });
+}
+/** The answers put to work on the file, with the member's own word on who the client was. Null: the rules' own is the one to show. */
+function applied(file: FileRead, { units, answers }: Got, rules: TemplateRead): { two: Applied | null; use: Applied | null } {
+  let two: Applied | null = null;
+  try {
+    two = applySecond(file, units, file.doc.edges ?? [], namedBy(answers, file.client ? [file.client, rules.client] : []), rules);
+  } catch (e) {
+    console.error("second read: the answer could not be used", (e as Error)?.name);
+  }
+  // The rules' last look went over it again. Should anything of the old client stand in it after all, theirs is the one to show.
+  return { two, use: two && (!two.template.left.length || rules.left.length > 0) ? two : null };
+}
+/**
+ * What fromFile.ts calls once the rules have read a file. `rules` is their template of it. `say` is the member's answer to the question:
+ * "yes", "no" (this time), or nothing yet. `before`: what came back for this same upload a moment ago. It is used again, so a proposal is
+ * sent once however many questions the member answers about it.
+ */
+export async function secondLook(token: string | null, file: FileRead, rules: TemplateRead, say?: unknown, nowMs = Date.now(), before?: Got): Promise<Look> {
   const alone: Look = { template: rules, agree: null, who: false, read: false };
   if (!secondOn() || !aiConfigured() || say === "no") return alone;
+  if (before) {
+    const { use } = applied(file, before, rules);
+    return { template: use?.template ?? rules, agree: null, who: !!use?.who, read: !!use, got: before };
+  }
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me || !open(s, me.id, nowMs)) return alone;
@@ -54,14 +98,8 @@ export async function secondLook(token: string | null, file: FileRead, rules: Te
   const from = Date.now();
   // Their firm as their account has it. A firm the rules only take for theirs may be the client's.
   const got = await readSecond(asked, { name: me.name, firm: file.own?.firms[0] ?? null, role: rules.name === "My proposal" ? null : rules.name });
-  let two: Applied | null = null;
-  try {
-    two = got && applySecond(file, units, file.doc.edges ?? [], got.answers, rules);
-  } catch (e) {
-    console.error("second read: the answer could not be used", (e as Error)?.name);
-  }
-  // The rules' last look went over it again. Should anything of the old client stand in it after all, theirs is the one to show.
-  const use = two && (!two.template.left.length || rules.left.length > 0) ? two : null;
+  const came: Got | null = got && { units, answers: got.answers };
+  const { two, use } = came ? applied(file, came, rules) : { two: null, use: null };
   const run: ReadRun = { lines: units.length, secs: Math.round((Date.now() - from) / 100) / 10, theirs: two?.theirs ?? 0, blank: two?.blank ?? 0, unread: two?.unread ?? units.length };
   await T.mutate((d, sd) => {
     // Closed while it was read: nothing is written of them.
@@ -73,5 +111,5 @@ export async function secondLook(token: string | null, file: FileRead, rules: Te
       if (n) rec.reads = { ...rec.reads, n: n - 1 };
     }
   });
-  return { template: use?.template ?? rules, agree: null, who: !!use?.who, read: !!use };
+  return { template: use?.template ?? rules, agree: null, who: !!use?.who, read: !!use, ...(came && usable(came.answers) ? { got: came } : {}) };
 }
