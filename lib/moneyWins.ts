@@ -1,0 +1,331 @@
+/**
+ * A member's deals, as their own Money counts them (server only: it reads the Pipeline's own record).
+ *
+ *   booked(...)     the clients as they count today: every won deal is one agreement with one client, however it came in
+ *   dealFrom(...)   a proposal, with what was agreed about it in Money
+ *   dropDeal(...)   a deal taken out of the pipeline leaves nothing here (lib/pipelineActions.ts)
+ *
+ * The rules (owner and lead, Dec 24, 2026):
+ *   One deal is one agreement, `mt_<deal>`. A deal that was won counts at once, by what the deal says and what was agreed in
+ *   Money, until the member has looked at it (`fresh`). From then on it is the member's own agreement, and only what is typed on
+ *   the deal later changes it: the newest one typed wins, wherever it was typed.
+ *   A signature taken back leaves nothing behind: its agreement counts nowhere from that moment, waits only as long as that tap
+ *   can be undone, and never comes back by itself. Signed again, the newest terms win.
+ *   Pay typed in Money stays in Money: nothing here writes a price on a deal.
+ */
+import { peek } from "./cow";
+import { monthOf, monthsApart, plusDays, plusMonths } from "./money";
+import { dealTerm, dealWith, goesOn, readTerm } from "./moneyBook";
+import { finder, joined, monthOfPay, paysThen } from "./moneyLook";
+import type { Agreed, BookTerm, MoneyBook, SourceClient, SourceDeal, Suggestion, TermInput } from "./moneyTypes";
+import { lastDayOf } from "./moneyWords";
+import { parseOwn } from "./ownKeys";
+import * as P from "./pipeline";
+import type { State } from "./table";
+
+/** A company as this member may see it: a locked one has its page and no name. */
+export interface OnFile {
+  name: string;
+  site?: string;
+  /** Its public id. */
+  company: string;
+  hidden?: true;
+}
+type Entry = P.PipelineEntry;
+const omit = <V extends object, K extends string>(v: V, ...keys: K[]): Omit<V, K> => {
+  const out = { ...v } as Record<string, unknown>;
+  for (const k of keys) delete out[k];
+  return out as Omit<V, K>;
+};
+
+/** When it was won. Won again, it is another day: another signature. */
+export const wonAt = (e: Entry): string => e.dates.won ?? e.won?.at ?? "";
+/** The signing a "not a client" was said about. */
+export const signingOf = (e: Entry): string => `${e.id}|${wonAt(e)}`;
+/** Paid once for the whole project. Terms typed on the win by the month are what it is then. */
+const isOnce = (e: Entry): boolean => !!e.once && (!e.won || (e.won.pricing === "monthly" && e.won.rate === e.once && (e.won.months ?? 1) === 1));
+/** What the deal itself says about its pay, its start and its length, as marks: a mark that is another one later was typed on the deal since. */
+export function saysOf(e: Entry): [pay: string, start: string, months: string] {
+  const w = e.won;
+  const amount = w?.rate ?? e.value?.amount;
+  const plan = `${w?.schedule?.length ? ` ${w.schedule.map((x) => `${x.from}:${x.amount}`).join(",")}` : ""}${w?.once ? ` +${w.once}` : ""}`;
+  const pay = isOnce(e) ? `once ${e.once}` : w?.pricing === "hourly" ? `hour ${w.rate} ${w.hours ?? ""}` : amount ? `month ${amount}${plan}` : "";
+  return [pay, w?.start ?? e.start ?? "", isOnce(e) ? "" : String(w?.months ?? e.months ?? "")];
+}
+/** The marks an agreement keeps of its deal. */
+export const stampOf = (e: Entry): Pick<BookTerm, "won" | "saw"> => ({ won: wonAt(e), saw: saysOf(e).join("|") });
+
+type Plan = NonNullable<Suggestion["plan"]>;
+/** The deal's own terms, as a form would send them. Its start month and its length are asked together: a start with no length runs on. */
+function ownTerm(e: Entry): { term: TermInput; plan?: Plan } {
+  const w = e.won;
+  const start = w?.start ?? e.start ?? null;
+  const from = start ? { start } : {};
+  if (isOnce(e)) return { term: { kind: "project", amount: e.once, ...from } };
+  const months = w?.months ?? e.months ?? null;
+  const long = months || start ? { months } : {};
+  if (w?.pricing === "hourly") return { term: { kind: "hourly", amount: w.rate, ...(w.hours ? { hours: Math.round((w.hours * 52) / 12) } : {}), ...from, ...long } };
+  const amount = w?.schedule?.[0]?.amount ?? w?.rate ?? e.value?.amount;
+  const steps = (w?.schedule ?? []).filter((x) => x.from > 1).map((x) => ({ month: x.from, amount: x.amount }));
+  const plan = { ...(steps.length ? { steps } : {}), ...(w?.once ? { once: w.once } : {}) };
+  return { term: { kind: "retainer", ...(amount ? { amount } : {}), ...from, ...long }, ...(Object.keys(plan).length ? { plan } : {}) };
+}
+const PAY = ["kind", "amount", "hours", "minHours", "every", "steps"] as const;
+const GROUPS: readonly (readonly (keyof TermInput)[])[] = [PAY, ["start", "next"], ["until", "months"]];
+/** What was agreed in Money goes over what the deal says, part by part, but for a part that was typed on the deal since. */
+function withAgreed(e: Entry, a: Agreed | undefined): { term: TermInput; plan?: Plan } {
+  const own = ownTerm(e);
+  if (!a?.term) return own;
+  const [says, saw] = [saysOf(e), (a.saw ?? "").split("|")];
+  const out: Record<string, unknown> = { ...a.term };
+  let paid = true;
+  GROUPS.forEach((keys, k) => {
+    if (says[k] === (saw[k] ?? "") && keys.some((x) => a.term![x] !== undefined)) return;
+    if (!k) paid = false;
+    // Another way to pay was agreed: the length on the deal was for the old one.
+    if (k === 2 && a.term!.kind && a.term!.kind !== own.term.kind) return;
+    for (const x of keys) {
+      delete out[x];
+      if (own.term[x] !== undefined) out[x] = own.term[x];
+    }
+  });
+  if (out.kind === undefined) out.kind = own.term.kind;
+  return { term: out as TermInput, ...(own.plan && !paid ? { plan: own.plan } : {}) };
+}
+
+/** A won deal as agreements, or null while something is missing: its price, the month work starts, a project's last day. */
+function whole(e: Entry, x: { term: TermInput; plan?: Plan }, name: string, today: string): BookTerm[] | null {
+  const once = x.term.kind === "project";
+  if (once ? !x.term.until : !x.term.start) return null;
+  const r = readTerm(null, x.term, { id: `mt_${e.id}`, name, today });
+  if (!r.ok) return null;
+  const t: BookTerm = { ...r.term, deal: e.id, fresh: true };
+  const start = t.start;
+  if (start && x.plan?.steps) t.steps = x.plan.steps.map((s) => ({ from: `${plusMonths(monthOf(start), s.month - 1)}-01`, cents: Math.round(s.amount * 100) }));
+  return start && x.plan?.once ? [t, { id: `${t.id}_2`, kind: "project", cents: Math.round(x.plan.once * 100), start, until: lastDayOf(start, 1), want: "nothing", deal: e.id, fresh: true }] : [t];
+}
+/** Is this agreement, typed by hand, the very work the deal was won for? The same pay from the same month for as long; with no price on the deal, one put on file since the deal was opened. */
+function sameWork(c: SourceClient, t: BookTerm, e: Entry, x: TermInput, today: string): boolean {
+  if (t.deal || t.left || (t.kind === "project") !== (x.kind === "project")) return false;
+  const from = typeof x.start === "string" ? monthOf(x.start) : null;
+  const opened = e.createdAt.slice(0, 10);
+  if (!(Number(x.amount) > 0)) return c.at >= e.createdAt || (!!t.start && t.start >= opened);
+  const day = t.start && t.start > today ? t.start : today;
+  const pays = t.kind === "project" ? t.cents : t.kind === "hourly" ? t.cents : monthOfPay({ ...t, steps: undefined }, day);
+  if (t.kind === "hourly" ? x.kind !== "hourly" || Math.round(Number(x.amount) * 100) !== pays : x.kind === "hourly" || Math.round(Number(x.amount) * 100) !== pays) return false;
+  if (t.kind === "project") return !from || !t.start || (from >= monthOf(t.start) && (!t.until || from <= monthOf(t.until)));
+  if (from && (!t.start || monthOf(t.start) !== from)) return false;
+  return !x.months || (!!t.until && !!t.start && lastDayOf(t.start, Number(x.months)) === t.until);
+}
+/** What was typed on the deal since the agreement was last touched goes onto it, part by part. */
+function follow(t: BookTerm, e: Entry, name: string, today: string): BookTerm {
+  if (t.saw === undefined || t.id.endsWith("_2")) return t;
+  const [says, saw] = [saysOf(e), t.saw.split("|")];
+  if (says.every((v, k) => v === (saw[k] ?? ""))) return t;
+  const { term: own } = ownTerm(e);
+  const set: TermInput = {};
+  if (says[0] !== saw[0] && says[0]) {
+    if (own.kind !== t.kind) Object.assign(set, omit(own, "start"));
+    // By the quarter it is three of those months.
+    else if (own.kind === "retainer") set.amount = `${own.amount} a month`;
+    else Object.assign(set, { amount: own.amount }, own.hours ? { hours: own.hours } : {});
+    if (own.kind !== "project") set.steps = null;
+  }
+  if (says[1] !== (saw[1] ?? "") && says[1]) {
+    set.start = says[1];
+    // As long as before, from its new first month.
+    if (t.start && t.until && t.kind !== "project") set.months = Math.max(1, monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1))));
+  }
+  if (says[2] !== (saw[2] ?? "") && t.kind !== "project") set.months = says[2] ? Number(says[2]) : null;
+  const r = readTerm(t, set, { id: t.id, name, today });
+  return r.ok ? r.term : t;
+}
+
+/** The Undo of the tap that closed this deal still runs, and brings the signature back: what it was before. */
+function mayReturn(e: Entry | undefined, nowMs: number): boolean {
+  const u = e?.markUndo;
+  if (!u?.prev || !(nowMs - Date.parse(u.at) <= P.MARK_UNDO_MS)) return false;
+  return (parseOwn(u.prev) as { stage?: unknown } | null)?.stage === "won";
+}
+/** Agreements whose signature was taken back, or given again since: the deal's own, and the renewals that go on from them. One the member typed by hand is theirs, whatever became of the deal. */
+function takenBack(terms: readonly BookTerm[], deals: ReadonlyMap<string, Entry>): Set<string> {
+  const out = new Set<string>();
+  for (const t of terms) {
+    const e = t.deal ? deals.get(t.deal) : undefined;
+    if (e && t.id.startsWith(`mt_${t.deal}`) && (e.stage !== "won" || (t.won !== undefined && wonAt(e) > t.won))) out.add(t.id);
+  }
+  for (let n = -1; n !== out.size; ) {
+    n = out.size;
+    for (const t of terms) if (t.told && !t.deal && t.replaces && out.has(t.replaces)) out.add(t.id);
+  }
+  return out;
+}
+
+export interface Win {
+  e: Entry;
+  term: TermInput;
+  plan?: Plan;
+  /** The client on the list at the same company. */
+  client?: SourceClient;
+}
+export interface Booked {
+  /** The clients as they count today, their won deals in place. */
+  clients: SourceClient[];
+  /** Agreements in the record that count nowhere: their signature was taken back. By client. */
+  away: Map<string, BookTerm[]>;
+  /** Won deals that miss something before they can count, the newest first. */
+  wins: Win[];
+}
+/** How long after its end a win nobody has looked at is still news. */
+const OLD = 90;
+/**
+ * `clients`: the record's own, with their page and website as this member may see them. `face`: a company as this member may see
+ * it. `over`: this member's own seat that ended, by its id.
+ */
+export function booked(book: MoneyBook, clients: readonly SourceClient[], entries: readonly Entry[], face: (companyId: string) => OnFile | null, over: (seatId: string) => boolean, today: string): Booked {
+  const deals = new Map(entries.map((e) => [e.id, e]));
+  const away = new Map<string, BookTerm[]>();
+  const onFile = new Set<string>();
+  const shown: SourceClient[] = [];
+  for (const c of clients) {
+    const back = takenBack(c.terms, deals);
+    let terms: BookTerm[] = c.terms;
+    if (c.terms.some((t) => t.deal))
+      terms = c.terms.flatMap((t) => {
+        if (back.has(t.id)) return [];
+        const e = t.deal ? deals.get(t.deal) : undefined;
+        if (!t.deal) return [t];
+        // Typed by hand, for a deal that is not won now: it is their own agreement, and that deal's no more.
+        if (e && (e.stage !== "won" || (t.won !== undefined && wonAt(e) > t.won))) return [omit(t, "deal", "won", "saw") as BookTerm];
+        onFile.add(t.deal);
+        return [e ? follow(t, e, c.name, today) : t];
+      });
+    if (back.size) {
+      away.set(c.id, c.terms.filter((t) => back.has(t.id)));
+      terms = terms.filter((t) => !back.has(t.id));
+    }
+    const mine = c.dealId ? deals.get(c.dealId) : undefined;
+    const off = !!mine && mine.stage !== "won";
+    if (!terms.length && c.from === "won" && (c.terms.length > 0 || off)) continue;
+    shown.push(terms === c.terms && !off ? c : { ...(off ? (omit(c, "dealId") as SourceClient) : c), terms });
+  }
+
+  const place = new Map(shown.map((c, i) => [c.id, i]));
+  let find = finder(shown);
+  const put = (c: SourceClient) => {
+    const i = place.get(c.id);
+    if (i === undefined) {
+      place.set(c.id, shown.length);
+      shown.push(c);
+      find.add(c);
+    } else {
+      shown[i] = c;
+      find = finder(shown);
+    }
+  };
+  const not = new Set(book.not);
+  const since = book.since ?? today;
+  const wins: Win[] = [];
+  const news = entries.filter((e) => e.stage === "won" && !onFile.has(e.id) && !not.has(signingOf(e)) && !(e.seatId && over(e.seatId)));
+  for (const e of news.sort((a, b) => wonAt(a).localeCompare(wonAt(b)) || a.id.localeCompare(b.id))) {
+    const f = face(e.companyId);
+    if (!f) continue;
+    const agreed = book.agreed?.[e.id];
+    const x = withAgreed(e, agreed);
+    const c = find(f) ?? shown[place.get(`mc_${e.id}`) ?? -1];
+    const twin = c?.terms.find((t) => sameWork(c, t, e, x.term, today));
+    if (c && twin) {
+      // Typed by hand already: one agreement, and now it is signed.
+      put({ ...c, terms: c.terms.map((t) => (t === twin ? { ...(omit(t, "unsigned", "moved", "begun") as BookTerm), deal: e.id } : t)) });
+      continue;
+    }
+    const terms = whole(e, x, f.name, today);
+    const end = terms?.[0].until;
+    if (end && plusDays(end, OLD) < since) continue;
+    if (!terms) {
+      if (P.wonActive(e.won, Date.parse(`${since}T12:00:00Z`))) wins.push({ e, ...x, ...(c ? { client: c } : {}) });
+      continue;
+    }
+    const on: SourceClient = c ? goesOn(c, terms[0], today) : { id: `mc_${e.id}`, name: f.name, ...(f.site ? { site: f.site } : {}), company: f.company, terms: [], from: "won", dealId: e.id, at: wonAt(e) || e.createdAt };
+    put(terms.reduce((n, t) => ({ ...n, terms: [...n.terms, joined(n.terms, t, today, !!agreed?.extra)] }), on));
+  }
+  return { clients: shown, away, wins: wins.reverse() };
+}
+
+/** A deal as Money counts it: its price, the month work starts and for how long, as the member last set them, there or here. */
+export function dealFrom(e: Entry, agreed: Agreed | undefined, face: OnFile | null, clientAt: (v: OnFile) => SourceClient | undefined, today: string): SourceDeal | null {
+  if (!face) return null;
+  const c = clientAt(face);
+  const own = ownTerm(e).term;
+  const once = own.kind === "project";
+  const start = typeof own.start === "string" ? own.start : null;
+  let d: SourceDeal = {
+    id: e.id,
+    name: face.name,
+    cents: Math.round(Number(once ? e.once : (e.won?.rate ?? e.value?.amount ?? 0)) * 100),
+    ...(once ? { once: true } : {}),
+    start: start ?? monthOf(today),
+    ...(start ? {} : { noStart: true as const }),
+    ...(own.months && !once ? { months: Number(own.months) } : {}),
+    ...(e.moved ? { moved: e.moved } : {}),
+    company: face.company,
+    ...(face.site ? { site: face.site } : {}),
+    ...(c ? { client: c.id } : {}),
+    ...(agreed?.extra ? { extra: true as const } : {}),
+    ...(e.saidYes ? { saidYes: e.saidYes } : {}),
+  };
+  if (agreed?.term) {
+    const { term } = withAgreed(e, agreed);
+    const r = dealWith(d, dealTerm(d, today), term, agreed.extra, face.name, today);
+    if ("deal" in r) d = { ...(omit(r.deal, "saidYes") as SourceDeal), ...(e.saidYes ? { saidYes: e.saidYes } : {}) };
+  }
+  // Offered to a client who pays by the month: in place of what they pay then, unless it is extra work.
+  const pays = c && !d.once && !d.extra && paysThen(c, { id: d.id, kind: "retainer", start: `${d.start}-01` }, today);
+  return { ...(omit(d, "replaces") as SourceDeal), ...(pays ? { replaces: c.id } : {}) };
+}
+
+/* ---------- what goes ---------- */
+
+const keepsAgreed = (b: MoneyBook, id: string, e: Entry | undefined, nowMs: number): boolean =>
+  !!e && !b.clients.some((c) => c.terms.some((t) => t.deal === id)) && (P.isOpen(e.stage) || e.stage === "quiet" || e.stage === "won" || (!!e.markUndo && nowMs - Date.parse(e.markUndo.at) <= P.MARK_UNDO_MS));
+/** Is something here only because a tap could still be undone, and no longer can be? */
+export function hasTakenBack(b: MoneyBook, entries: readonly Entry[], nowMs: number): boolean {
+  if (!b.agreed && !b.clients.some((c) => c.terms.some((t) => t.deal))) return false;
+  const deals = new Map(entries.map((e) => [e.id, e]));
+  if (Object.keys(b.agreed ?? {}).some((id) => !keepsAgreed(b, id, deals.get(id), nowMs))) return true;
+  return b.clients.some((c) => ((back) => c.terms.some((t) => back.has(t.id) && !(t.deal && mayReturn(deals.get(t.deal), nowMs)) && !(t.told && !t.deal && c.terms.some((x) => x.deal && back.has(x.id) && mayReturn(deals.get(x.deal), nowMs)))))(takenBack(c.terms, deals)));
+}
+/** Take out for good what a signature that was taken back left: its agreement, the client when that was all, and what was agreed on a deal that closed. `now`: at once, its Undo or not. */
+export function dropTakenBack(b: MoneyBook, entries: readonly Entry[], nowMs: number): void {
+  const deals = new Map(entries.map((e) => [e.id, e]));
+  b.clients = b.clients.flatMap((c) => {
+    const back = takenBack(c.terms, deals);
+    if (!back.size || c.terms.some((t) => t.deal && back.has(t.id) && mayReturn(deals.get(t.deal), nowMs))) return [c];
+    const terms = c.terms.filter((t) => !back.has(t.id));
+    return terms.length || c.from !== "won" ? [{ ...c, terms }] : [];
+  });
+  if (b.agreed) {
+    b.agreed = Object.fromEntries(Object.entries(b.agreed).filter(([id]) => keepsAgreed(b, id, deals.get(id), nowMs)));
+    if (!Object.keys(b.agreed).length) delete b.agreed;
+  }
+}
+/** The deal was taken out of the pipeline (lib/pipelineActions.ts, pipeline.remove; there is no Undo of that): what it left in Money goes with it, in the same change. With Money off too. */
+export function dropDeal(s: State, memberId: string, id: string): void {
+  const held = peek(s.money)?.[memberId];
+  if (!held || (!held.agreed?.[id] && !held.clients.some((c) => c.terms.some((t) => t.deal === id)))) return;
+  const b = s.money![memberId];
+  b.clients = b.clients.flatMap((c) => {
+    if (!c.terms.some((t) => t.deal === id)) return [c];
+    const gone = new Set(c.terms.filter((t) => t.deal === id && t.id.startsWith(`mt_${id}`)).map((t) => t.id));
+    for (let n = -1; n !== gone.size; ) {
+      n = gone.size;
+      for (const t of c.terms) if (t.told && !t.deal && t.replaces && gone.has(t.replaces)) gone.add(t.id);
+    }
+    const terms = c.terms.filter((t) => !gone.has(t.id)).map((t) => (t.deal === id ? (omit(t, "deal", "won", "saw") as BookTerm) : t));
+    return terms.length || c.from !== "won" ? [{ ...c, terms }] : [];
+  });
+  if (b.agreed?.[id]) {
+    delete b.agreed[id];
+    if (!Object.keys(b.agreed).length) delete b.agreed;
+  }
+}

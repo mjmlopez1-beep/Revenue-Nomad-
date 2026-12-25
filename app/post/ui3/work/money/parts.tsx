@@ -10,6 +10,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type ReactNode } from "react";
 import { centsOf, forMonths } from "@/lib/moneyBook";
 import type { Face } from "@/lib/moneyTypes";
+import { BUTTON } from "@/lib/moneyWords";
 import { typedCaret, typedDollars } from "@/lib/pipeToday";
 import { CompanyField, type CompanyValue } from "../../../../ui/CompanyField";
 import { CompanyLogo } from "../../../../ui/shared";
@@ -87,7 +88,7 @@ export interface Choice<K> {
   label: ReactNode;
 }
 /** One question and its answers, as big buttons. Nothing is on until it is tapped, unless `on` says so. */
-export function Choices<K extends string | number | null>({ q, label, items, on, set, cols, small }: { q?: string; /** What is asked, when the headline right above says it. */ label?: string; items: Choice<K>[]; on: K | undefined; set: (k: K) => void; /** "long": side by side only where the words fit on one line. */ cols?: 2 | 3 | 4 | 5 | "long"; small?: boolean }) {
+export function Choices<K extends string | number | null>({ q, label, items, on, set, cols, small }: { q?: string; /** What is asked, when the headline right above says it. */ label?: string; items: Choice<K>[]; on: K | undefined; set: (k: K) => void; /** "long": side by side only where the words fit on one line. */ cols?: 1 | 2 | 3 | 4 | 5 | "long"; small?: boolean }) {
   const id = useId();
   return (
     <div className="mo-ask" role="group" aria-labelledby={q ? id : undefined} aria-label={q ? undefined : label}>
@@ -107,10 +108,8 @@ export function Choices<K extends string | number | null>({ q, label, items, on,
   );
 }
 
-/** "Replaces $4,000 a month": what a new agreement does to the pay a client on the list has now. Null: there is none it could take the place of. */
-export const replacesOf = (x: object | null | undefined): string | null => (x as { replaces?: { words: string } | null } | null | undefined)?.replaces?.words ?? null;
-/** The won deal behind a client's newest agreement, while nobody has looked at it here: for the buttons that answer it. */
-export const dealOf = (x: object): string | null => (x as { deal?: string | null }).deal ?? null;
+/** "Replaces $4,000 a month": what a new agreement does to all a client on the list pays by the month now. Null: there is none it could take the place of. */
+export const replacesOf = (x: { replaces?: { words: string } | null } | null | undefined): string | null => x?.replaces?.words ?? null;
 /** A new agreement with a client on the list takes the place of what they pay now, from its first month on. Or it is work on top of it. */
 export const Instead = ({ words, extra, set }: { words: string; extra: boolean; set: (extra: boolean) => void }) => (
   <Choices
@@ -118,7 +117,7 @@ export const Instead = ({ words, extra, set }: { words: string; extra: boolean; 
     cols="long"
     items={[
       { k: "no", label: words },
-      { k: "yes", label: "It's extra work" },
+      { k: "yes", label: BUTTON.extra },
     ]}
     on={extra ? "yes" : "no"}
     set={(k) => set(k === "yes")}
@@ -327,11 +326,11 @@ function MonthList({ id, label, value, onChange, from, n = 24 }: { id?: string; 
   );
 }
 /** One of the answers is a month: it reads "Pick a month" until there is one. */
-export const MonthCell = ({ label, value, onChange, from, near }: { label: string; value: string | null; onChange: (month: string) => void; from: string; near?: string }) => (
+export const MonthCell = ({ label, value, onChange, from, n, near }: { label: string; value: string | null; onChange: (month: string) => void; from: string; n?: number; near?: string }) => (
   <div className="mo-ch mo-c1">
     <span className={`mo-ch-day${value ? " on" : ""}`}>
       <span aria-hidden="true">{value ? monthWords(value, near) : "Pick a month"}</span>
-      <MonthList label={label} value={value} onChange={onChange} from={from} />
+      <MonthList label={label} value={value} onChange={onChange} from={from} n={n} />
     </span>
   </div>
 );

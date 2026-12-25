@@ -12,7 +12,7 @@ import { backEntryIds, openBackEntry } from "../../../../ui/layer";
 import { useToast } from "../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../pipelineStore";
 import { openCompanies, useAppMaybe } from "../../../shell/pages";
-import type { MoneyOp } from "@/lib/moneyTypes";
+import { plusDays } from "@/lib/money";
 import type { PipelineRec } from "@/lib/pipeline";
 import type { MoneyTabProps } from "../pipeline/new/moneySlot";
 import { ClientPage, LaterSheet, MonthSheet } from "./Client";
@@ -22,7 +22,7 @@ import { B, Card, useWide } from "./parts";
 import { Agreed, Each, Goal, Moved, Renewal, Won } from "./Plan";
 import { Sow } from "./Sow";
 import { Add, Ask, Pay, Terms, Ways } from "./Start";
-import { loadMoney, useAct, useMoney } from "./store";
+import { loadMoney, refusal, useAct, useMoney } from "./store";
 import { Year } from "./Year";
 import "./money.css";
 
@@ -44,7 +44,7 @@ function nameOf(r: Route | undefined, name: (id: string) => string | undefined):
     case "each":
       return "Moves";
     case "outs":
-      return "Opt-outs";
+      return r.id.startsWith("won:") ? "Won deals" : "Opt-outs";
     default:
       return "Money";
   }
@@ -135,19 +135,22 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
   const press: Mo["press"] = (m, b) => {
     const client = m.client;
     const deal = m.deal ?? m.deals?.[0]?.id ?? null;
-    switch (b.act as typeof b.act | "looksRight" | "changeIt" | "extra") {
+    switch (b.act) {
       case "looksRight":
         return void (deal && act({ op: "wonTerms", deal, signed: true }));
       case "extra":
-        return void (deal && act({ op: "wonTerms", deal, signed: true, extra: true } as MoneyOp));
+        return void (deal && act({ op: "wonTerms", deal, signed: true, extra: true }));
       case "changeIt":
         return void (deal && go({ k: "agreed", deal }));
       case "plan":
         return void (client && go({ k: "renewal", id: client, ...(b.months ? { months: b.months } : {}) }));
       case "retainer":
         return void (client && go({ k: "renewal", id: client, retainer: true }));
-      case "pickDay":
-        return void (m.id && setLow({ k: "later", move: m.id }));
+      case "pickDay": {
+        // On the last day a card is any use there is no other day to pick: Merlin says so.
+        const no = refusal({ op: "later", move: m.id, day: plusDays(page!.today, 1) });
+        return no ? toast(no.say, true) : setLow({ k: "later", move: m.id });
+      }
       case "clients":
         return go({ k: "outs", id: m.id });
       case "openDeal":
@@ -155,7 +158,7 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
         return void (deal && openDeal(deal));
       case "signed":
         // An agreement on file that was not signed yet: its terms are known, so one tap signs it.
-        return void (deal ? go({ k: "won", deal }) : client && act({ op: "signed", client } as unknown as MoneyOp));
+        return void (deal ? go({ k: "won", deal }) : client && act({ op: "signed", client }));
       case "month":
         return void (deal && setLow({ k: "month", deal }));
       case "followUp":
@@ -169,7 +172,7 @@ export function MoneyTab({ tabs, toBoard, openDeal, addDeal, at }: MoneyTabProps
         return void (client && act({ op: "still", client, yes: b.act === "stillYes" }));
       case "stillReal":
         // A deal, or an agreement on file that was never signed.
-        return void ((deal || client) && act((deal ? { op: "stillReal", deal } : { op: "stillReal", client }) as MoneyOp));
+        return void (deal ? act({ op: "stillReal", deal }) : client && act({ op: "stillReal", client }));
       case "backOn":
         return void (client && act({ op: "pause", client, from: null }));
     }

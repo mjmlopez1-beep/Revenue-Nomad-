@@ -7,10 +7,11 @@
  */
 import { useEffect, useState, type ReactNode } from "react";
 import type { ClientView, MonthView, MoveView } from "@/lib/moneyTypes";
+import { BUTTON } from "@/lib/moneyWords";
 import { usd } from "./chart";
 import { Sky } from "./Months";
 import { useMo } from "./nav";
-import { B, Back, Card, Lab, Logo, dealOf } from "./parts";
+import { B, Back, Card, Lab, Logo } from "./parts";
 
 /** The colors on this chart, in words: only the ones it shows. One proposal is named: "Forecast: Larkfield signs". */
 export function useLegend(months: MonthView[]) {
@@ -27,8 +28,10 @@ export function useLegend(months: MonthView[]) {
 /** A move's buttons. The first is the one to tap. */
 export function Acts({ m }: { m: MoveView }) {
   const { press } = useMo();
+  const n = m.buttons.length;
+  // Three stand in one row while their words are short. With "They signed" or "It's extra work" the first one goes over the other two.
   return (
-    <div className={`mo-acts${m.buttons.length === 3 ? " three" : m.buttons.length > 3 ? " four" : ""}`}>
+    <div className={`mo-acts${n > 3 ? " four" : n < 3 ? "" : m.buttons.some((b) => b.label.length > 10) ? " four top" : " three"}`}>
       {m.buttons.map((b, i) => (
         <B key={b.act + b.label} go={i === 0} data-act={b.act} onClick={() => press(m, b)}>
           {b.label}
@@ -101,18 +104,24 @@ export function Found() {
     </section>
   );
 }
+/** "1 proposal isn't counted yet. Add a price.": the fact, and its last sentence as the button beside it. */
+export const parted = (words: string): [fact: string, button: string] => {
+  const m = /^(.+[.]) ([^.]+)[.]$/.exec(words);
+  return m ? [m[1], m[2]] : [words, "Open"];
+};
 function Asks() {
   const { page, go, openDeal } = useMo();
+  const [blank, add] = parted(page.uncounted?.words ?? "");
   return (
     <>
       {page.needPayWords && (
-        <Quiet act="Add pay" onClick={() => go({ k: "add" })}>
-          {page.needPayWords}
+        <Quiet act={BUTTON.addPay} onClick={() => go({ k: "add" })}>
+          {page.needPayWords}.
         </Quiet>
       )}
       {page.uncounted && (
-        <Quiet act="Add a price" onClick={() => openDeal(page.uncounted!.deals[0].id)}>
-          {page.uncounted.words}
+        <Quiet act={add} onClick={() => openDeal(page.uncounted!.deals[0].id)}>
+          {blank}
         </Quiet>
       )}
     </>
@@ -354,7 +363,7 @@ function Table({ only, past }: { only?: ClientView[]; past?: boolean }) {
                   Add pay
                 </button>
               ) : x.next ? (
-                <button type="button" className="mo-link" onClick={() => press({ id: "", client: x.id, deal: dealOf(x), face: x.face }, x.next!)}>
+                <button type="button" className="mo-link" onClick={() => press({ id: "", client: x.id, deal: x.deal, face: x.face }, x.next!)}>
                   {x.next.label}
                 </button>
               ) : null}

@@ -178,9 +178,9 @@ const ok = async (op: Op, who: Who = "VERA"): Promise<Done> => {
 };
 const page = async (who: Who = "VERA", today?: string) => (await S.moneyFor(TOK[who], { today }))!;
 const book = async (who: Who = "VERA"): Promise<MoneyBook | undefined> => (await T.loadState()).money?.[ID[who]];
-/** What is on file but the taps kept for Undo. */
+/** What is on file but the taps kept for Undo, their keys and the day of the first one. */
 const facts = async (who: Who = "VERA") => {
-  const { taps: _taps, ...b } = (await book(who)) ?? { clients: [] };
+  const { taps: _taps, keys: _keys, since: _since, ...b } = (await book(who)) ?? { clients: [] };
   return text(b);
 };
 const entry = async (id: string, who: Who = "VERA") => (await T.loadState()).pipeline?.[ID[who]]?.entries.find((e) => e.id === id);
@@ -192,7 +192,7 @@ const put = (b: MoneyBook | null, deals: PipelineEntry[] | null = null, who: Who
   });
 /** The same without the note of when each client was last changed. */
 const record = async (who: Who = "VERA") => {
-  const { taps: _taps, ...b } = (await book(who)) ?? { clients: [] };
+  const { taps: _taps, keys: _keys, since: _since, ...b } = (await book(who)) ?? { clients: [] };
   return text({ ...b, clients: b.clients.map(({ changed: _c, ...c }) => c) });
 };
 /** One deal as the Pipeline keeps it. */
