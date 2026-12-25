@@ -110,6 +110,8 @@ const PAY_BEFORE = new RegExp(`\\b(hourly|monthly|weekly|daily|annual|yearly)\\s
 /** Money that is not this job's pay: what clients pay or save, a budget to run, a sum to raise. */
 const NOT_PAY_BEFORE = /\b(?:clients?|customers?|patients?|users?|members|bill(?:s|ed|ing)?|charges?|charged|saves?|saving|worth|value|valued|manag(?:e|ed|ing)|budgets?|spend(?:s|ing)?|spent|revenue|sales|arr|mrr|donat\w*|bonus(?:es)?|commissions?|stipend|allowance|fund(?:ed|raising)?)\b[^.;:$€£]{0,40}$/i;
 const NOT_PAY_AFTER = /^\s*(?:\+\s*)?(?:in|of|on)?\s*(?:[\p{L}-]+\s+){0,3}(?:spend|budgets?|revenue|mrr|arr|sales|media|donations|savings|stipend|allowance|bonus|commission|subscription|plan)\b/iu;
+/** What others are paid: the market, or the people who already work there. */
+const OTHERS_PAY = /\b(?:(?:market|industry|going|average)\s+(?:rate|pay|salary)s?|our\s+(?:[\p{L}-]+\s+){1,3}?(?:earn|make|are\s+paid|get\s+paid))\b[^.;:$€£]{0,40}$/iu;
 /** Money for the whole job, of which this role is a part: "$150,000 a year, full-time equivalent, pro-rated". */
 const WHOLE_JOB = /\b(?:full[\s-]?time equivalent|fte|pro[\s-]?rat(?:a|ed)|annuali[sz]ed|(?:on a|if) full[\s-]?time)\b/i;
 /** "$100/hr - $150/hr": the unit said twice is one range. */
@@ -123,7 +125,11 @@ export interface Pay {
   hi: number;
   unit: "hr" | "day" | "wk" | "mo" | "yr";
   sign: string;
+  /** One number that is only an end: "up to $150 an hour", "from $100 an hour", "$100+ an hour". */
+  end?: "most" | "least";
 }
+const MOST = /\b(?:up\s+to|as\s+much\s+as|max(?:imum)?(?:\s+of)?|no\s+more\s+than)\s*$/i;
+const LEAST = /\b(?:from|start(?:s|ing)?\s+(?:at|from)|at\s+least|min(?:imum)?(?:\s+of)?)\s*$/i;
 function payOf(sign: string, a: string, ka: string | undefined, b: string | undefined, kb: string | undefined, unit: string): Pay | null {
   const n = (x: string, k: string | undefined) => Number(x.replace(/,/g, "")) * (k ? 1_000 : 1);
   const u = UNIT_OF[unit.toLowerCase()];
@@ -138,19 +144,21 @@ function payOf(sign: string, a: string, ka: string | undefined, b: string | unde
 export function paysIn(raw: string): Pay[] {
   const text = raw.replace(TWICE, "$1 $3");
   const out: Pay[] = [];
-  const add = (p: Pay | null, from: number, to: number) => {
-    if (!p || (p.unit === "yr" && WHOLE_JOB.test(text.slice(Math.max(0, from - 70), to + 70))) || NOT_PAY_BEFORE.test(text.slice(Math.max(0, from - 70), from)) || NOT_PAY_AFTER.test(text.slice(to, to + 60))) return;
-    out.push(p);
+  const add = (p: Pay | null, from: number, to: number, plus?: string) => {
+    if (!p || (p.unit === "yr" && WHOLE_JOB.test(text.slice(Math.max(0, from - 70), to + 70))) || NOT_PAY_BEFORE.test(text.slice(Math.max(0, from - 70), from)) || OTHERS_PAY.test(text.slice(Math.max(0, from - 90), from)) || NOT_PAY_AFTER.test(text.slice(to, to + 60))) return;
+    const before = text.slice(Math.max(0, from - 30), from) + text.slice(from, to).split(/(?:(?:US|USD|CA|CAD|C|AU|AUD|A|NZ|NZD)\s?)?[$€£]/)[0];
+    const end = p.hi > p.lo ? undefined : MOST.test(before) ? "most" : plus || LEAST.test(before) ? "least" : undefined;
+    out.push(end ? { ...p, end } : p);
   };
-  for (const m of text.matchAll(PAY)) add(payOf(m[1], m[2], m[3], m[4], m[5], m[7]), m.index, m.index + m[0].length);
-  for (const m of text.matchAll(PAY_BEFORE)) add(payOf(m[2], m[3], m[4], m[5], m[6], m[1]), m.index, m.index + m[0].length);
+  for (const m of text.matchAll(PAY)) add(payOf(m[1], m[2], m[3], m[4], m[5], m[7]), m.index, m.index + m[0].length, m[6]);
+  for (const m of text.matchAll(PAY_BEFORE)) add(payOf(m[2], m[3], m[4], m[5], m[6], m[1]), m.index, m.index + m[0].length, m[7]);
   return out;
 }
 const sum = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
-export const payText = (p: Pay): string => `${p.sign}${sum(p.lo)}${p.hi > p.lo ? `–${p.sign}${sum(p.hi)}` : ""}/${p.unit}`;
+export const payText = (p: Pay): string => `${p.end === "most" ? "Up to " : p.end === "least" ? "From " : ""}${p.sign}${sum(p.lo)}${p.hi > p.lo ? `–${p.sign}${sum(p.hi)}` : ""}/${p.unit}`;
 /** One pay: the board's own field, when the words do not say another; else the one the words give. Two different ones are none. */
 function onePay(board: Pay[], words: Pay[]): Pay | null {
-  const same = (a: Pay, b: Pay) => a.unit === b.unit && a.sign === b.sign && a.lo === b.lo && a.hi === b.hi;
+  const same = (a: Pay, b: Pay) => a.unit === b.unit && a.sign === b.sign && a.lo === b.lo && a.hi === b.hi && a.end === b.end;
   const meets = (a: Pay, b: Pay) => a.unit !== b.unit || (a.lo <= b.hi && b.lo <= a.hi);
   const first = board[0] ?? words[0];
   if (!first) return null;
@@ -164,6 +172,10 @@ const N_HOURS = String.raw`(\d{1,3})(?:\s*(?:[-–—]|to)\s*(\d{1,3}))?\s*(\+)?
 const HOURS_WEEK = new RegExp(`\\b${N_HOURS}\\.?\\s*(?:of work\\s*)?(?:\\/|per|a|each|every)\\s*(?:week|wk)\\b|\\b${N_HOURS}\\s+weekly\\b`, "gi");
 const HOURS_MONTH = new RegExp(`\\b${N_HOURS}\\s*(?:\\/|per|a|each|every)\\s*(?:month|mo)\\b`, "i");
 const HOURS_ALONE = new RegExp(`^\\s*(?:~|about|approximately|around|roughly|approx\\.?|up to)?\\s*${N_HOURS}\\b\\.?\\s*(?:\\/|per|a)?\\s*(?:week|wk)?`, "i");
+/** Hours a week that are not this role's: what the product saves, when a clinic is open, what the others work, the hours to share with another time zone. */
+const NOT_HOURS_BEFORE =
+  /\b(?:sav(?:e|es|ed|ing)|free(?:s|d|ing)?\s+up|reclaim\w*|reduc\w+|cut(?:s|ting)?|los(?:e|es|ing)|wast\w+|overlap\w*|open|operat(?:es?|ing|ional)|(?:our|the)\s+(?:[\p{L}-]+\s+){0,2}(?:clients|customers|users|employees|team|staff|crew|people)\s+(?:works?|spends?|gets?|gains?))\b[^.;:]{0,60}$/iu;
+const NOT_HOURS_AFTER = /^\s*(?:(?:of|in)\s+)?(?:saved|savings|overlap|back)\b/i;
 const NOT_FIXED = /\b(?:tbd|to be (?:determined|decided|agreed|discussed|confirmed)|negotiable)\b/i;
 interface Week {
   lo: number;
@@ -185,7 +197,7 @@ function hoursIn(board: string[], words: string): Hours {
       if (m) seen.push(week(m[1], m[2], m[3]));
     }
   }
-  for (const m of words.matchAll(HOURS_WEEK)) seen.push(week(m[1] ?? m[4], m[2] ?? m[5], m[3] ?? m[6]));
+  for (const m of words.matchAll(HOURS_WEEK)) if (!NOT_HOURS_BEFORE.test(words.slice(Math.max(0, m.index - 100), m.index)) && !NOT_HOURS_AFTER.test(words.slice(m.index + m[0].length, m.index + m[0].length + 30))) seen.push(week(m[1] ?? m[4], m[2] ?? m[5], m[3] ?? m[6]));
   const said = seen.filter((x): x is Week | "open" => !!x);
   if (!said.length) return null;
   if (said.includes("open")) return "open";
