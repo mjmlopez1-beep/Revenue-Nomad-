@@ -1652,15 +1652,16 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
   const g = graphOf(seed, s);
   const open = F.knownCompanies(g, s, T.memberIndex(seed, s), member);
   const got = new Set(all.map((c) => c.internal));
-  const more = [...(by?.keys() ?? [])]
-    .filter((id) => !got.has(id) && open.has(id) && here(id).length > 0)
+  const moreIds = [...(by?.keys() ?? [])].filter((id) => !got.has(id) && open.has(id) && here(id).length > 0);
+  const more = moreIds
+    .slice(0, most)
     .map((id) => ({ company_id: T.pubId(id), company: T.live(g.companies.get(id), s, "name"), people: here(id).length, decision_makers: here(id).filter((x) => x.decides).length, how: howHere(here(id).map((x) => x.how)) }));
   const byPub = new Map(list.map((c) => [c.id, c]));
   const warm = warmPaths(list)
     .map((id) => byPub.get(id)!)
     .slice(0, 25);
   return {
-    companies_you_know_people_at: list.length + more.length,
+    companies_you_know_people_at: list.length + moreIds.length,
     // The same list Your network opens on, in its order (never who the member knows there).
     warm_paths: warm.map((c) => ({
       company_id: c.id,
@@ -1694,7 +1695,7 @@ export async function myNetworkForClaude(member: Member, nowMs = Date.now(), mos
       ...(c.client?.active ? { client_now: true } : {}),
     });
     }),
-    ...(more.length ? { from_your_other_sources: more.slice(0, most) } : {}),
+    ...(more.length ? { from_your_other_sources: more } : {}),
     // The same guesses Your seats shows as "We think you held these seats" (never who they met there).
     ...(seats.length
       ? {
