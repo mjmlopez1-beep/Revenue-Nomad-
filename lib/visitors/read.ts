@@ -50,6 +50,8 @@ export interface VisitorPlace {
   missing: boolean;
   on: boolean;
   status: PlaceStatus;
+  /** It has been on for a week, or a company looked there: before that, no company is no news. */
+  settled: boolean;
 }
 /** The member's own client: they work there now, or did. */
 export type ClientTag = "now" | "past";
@@ -79,9 +81,9 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
   const go = (await settledFns([me.id], nowMs)).get(me.id);
   const [seed, s, p, wrong] = await Promise.all([loadSeed(), loadState(), visitorsPool(), settledWrong()]);
   const T = tableInternals;
-  const sites = (await p.query<{ key: string; host: string; live: boolean; heard: string | null }>("SELECT key, host, live, heard::text AS heard FROM visitor_sites WHERE member = $1 AND kind = 'website' ORDER BY since, key", [me.id])).rows;
+  const sites = (await p.query<{ key: string; host: string; live: boolean; since: string; heard: string | null }>("SELECT key, host, live, since::text AS since, heard::text AS heard FROM visitor_sites WHERE member = $1 AND kind = 'website' ORDER BY since, key", [me.id])).rows;
   const linked = !!profileSlug(s, me.id);
-  const page = (await p.query<{ live: boolean; heard: string | null }>("SELECT v.live, s.heard::text AS heard FROM visitor_pages v JOIN visitor_sites s ON s.key = v.key WHERE v.member = $1 LIMIT 1", [me.id])).rows[0];
+  const page = (await p.query<{ live: boolean; since: string; heard: string | null }>("SELECT v.live, v.since::text AS since, s.heard::text AS heard FROM visitor_pages v JOIN visitor_sites s ON s.key = v.key WHERE v.member = $1 LIMIT 1", [me.id])).rows[0];
   const own = (
     await p.query<{ day: string; company: string; page: PageKind }>(
       "SELECT day::text AS day, company, page FROM visitor_days WHERE day > $1::date AND (key, slug) IN (SELECT key, '' FROM visitor_sites WHERE member = $2 UNION ALL SELECT key, slug FROM visitor_pages WHERE member = $2)",
@@ -147,13 +149,14 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
     return c.locked ? `1${lockedOrder(company)}` : `0${(c.name ?? company).toLowerCase()} ${company}`;
   };
   const by = (a: string, b: string) => (place(a) < place(b) ? -1 : 1);
+  const settled = (since: string | undefined) => own.length > 0 || (!!since && since <= dayOf(nowMs, 7));
   return {
     fn: fnOf(s, me) || null,
     peers: around.fn,
     from: go ? countsFrom(go) : null,
     places: [
-      { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting" },
-      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard, nowMs) })),
+      { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting", settled: settled(page?.since) },
+      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard, nowMs), settled: settled(x.since) })),
     ],
     // A client of theirs that is still locked for them (a seat they have yet to confirm) isn't there: "Your client" would say which company it is.
     mine: mine.filter((r) => !(plan && client(r.company) && seen(r.company).locked)).sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || by(a.company, b.company)).map((r) => ({ ...r, ref: lookRef(me.id, r.company), company: seen(r.company), client: client(r.company) })),

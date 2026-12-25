@@ -1077,7 +1077,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
               </span>
             </div>
             {rows.map((r) => (
-              <div key={r.id} className="st-grid-row" role="row">
+              <div key={r.id} id={`notif-${r.id}`} tabIndex={-1} className="st-grid-row" role="row">
                 <span role="cell" className="st-two">
                   <span>
                     <strong>{r.name}</strong>

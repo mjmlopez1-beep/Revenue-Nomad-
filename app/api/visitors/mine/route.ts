@@ -6,7 +6,7 @@ import { bodyOf } from "@/lib/ownKeys";
 import { memberForToken, type Member } from "@/lib/table";
 import { visitorsOn } from "@/lib/visitors/env";
 import { lookingCount, lookingView } from "@/lib/visitors/read";
-import { addWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
+import { addWebsite, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX, hostOf } from "@/lib/visitors/core";
 
 export const dynamic = "force-dynamic";
@@ -31,6 +31,7 @@ const answer = async (req: NextRequest, me: Member) => NextResponse.json(await l
  * POST { op: "wrong", website }        "Wrong company?": they don't see it until they show it again, and it is one vote.
  * POST { op: "right", ref }            Undo of that, and "Show again": `ref` is the hidden one's own.
  * POST { op: "site", website, id? }    their own website (RN_VISITORS_SITES). `id`: in place of this one, typed wrong and never heard from.
+ * POST { op: "unsite", id }            one of their websites taken off, with its visits.
  * Each POST answers with the view as it is now.
  */
 export const GET = guarded(async (req: NextRequest) => {
@@ -61,6 +62,8 @@ export const POST = guarded(async (req: NextRequest) => {
       if (!v || ![...v.mine, ...v.others].some((r) => r.website === hostOf(site)) || !(await wrongCompany(me.id, site))) return err(AGAIN);
     } else if (b?.op === "right" && typeof b.ref === "string") {
       if (!(await rightCompany(me.id, b.ref))) return err(AGAIN);
+    } else if (b?.op === "unsite" && typeof b.id === "string") {
+      if (!(await removeWebsite(me.id, b.id))) return err(AGAIN);
     } else if (b?.op === "site") {
       const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null);
       if (!r.ok) return err(r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");

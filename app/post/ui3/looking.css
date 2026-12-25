@@ -49,12 +49,15 @@
 .u3p .lk-trail span { font-size: var(--m-fs-14); font-weight: 500; color: var(--m-muted); }
 .u3p .lk-role { margin: 18px 0 8px; font-size: var(--m-fs-14); font-weight: 700; color: var(--m-muted); }
 .u3p .lk-person { display: flex; align-items: center; gap: 12px; padding: 13px; border-radius: 13px; background: #f1f6df; }
+/* With the list beside it, the card over the list says it already. */
+@media (min-width: 1000px) { .u3p .lk-next { display: none; } }
 .u3p .lk-in { margin: 12px 0 0; text-align: center; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
 
 /* set-up */
 .u3p .lk-set { display: grid; gap: 12px; max-width: 560px; }
 .u3p .lk-places { list-style: none; margin: 16px 0 0; padding: 0; }
 .u3p .lk-places li { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 12px 0; border-top: 1px solid var(--m-line); }
+.u3p .lk-drop { min-height: 44px; margin: 0 0 -10px; font-size: var(--m-fs-14); font-weight: 700; color: var(--m-muted); text-decoration: underline; text-underline-offset: 3px; }
 .u3p .lk-places:last-child li:last-child { padding-bottom: 0; }
 .u3p .lk-places li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .u3p .lk-dot { flex: none; width: 11px; height: 11px; margin: 0 4px; border-radius: 50%; background: #b9b6a9; box-shadow: 0 0 0 4px #efede4; }

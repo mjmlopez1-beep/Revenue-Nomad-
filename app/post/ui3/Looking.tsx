@@ -13,13 +13,14 @@
  * A company the member's plan doesn't name (view.plan) comes from the server with no name, website or id, only what it is, and is drawn from
  * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
+import type { PipelineRec } from "@/lib/pipeline";
 import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
@@ -35,7 +36,7 @@ import { Ic } from "./icons";
 import { Av, CoLogo, Wait } from "./parts";
 import { coTitle } from "./model";
 import { pipeAddedToast, useCoActs } from "./data";
-import { dealOf, dealWord, stepWords } from "./dealState";
+import { askedOf, dealOf, dealWord, pastTarget, stepWords } from "./dealState";
 import { setLookCount } from "./lookCount";
 import { FromVisit } from "./LookNote";
 import { useNextStep } from "./NextStep";
@@ -44,8 +45,8 @@ import "./looking.css";
 const API = "/api/visitors/mine";
 type Own = LookingRow & OwnRow;
 const isOwn = (r: LookingRow): r is Own => !!r.days;
-/** A card's own key: Slack's link names a company by its id. */
-const keyOf = (r: LookingRow) => r.id ?? r.key;
+/** Its own key, the same when it gets a record or a name. Slack's link names a company by its id. */
+const isAt = (r: LookingRow, sel: string | null) => !!sel && (r.key === sel || r.id === sel);
 /** A website in a headline never breaks at its hyphen (a word joiner after it, which takes no room). */
 const whole = (name: string) => name.replace(/-/g, "-\u2060");
 
@@ -95,7 +96,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   const others = view?.others ?? [];
   const at = tab === "you" && !mine.length && others.length ? "others" : tab === "others" && !others.length ? "you" : tab;
   const groups = at === "you" ? groupsOf(mine) : [{ name: null, rows: others }];
-  const rows = groups.flatMap((g) => g.rows).map((r) => ({ r, k: keyOf(r) }));
+  const rows = groups.flatMap((g) => g.rows).map((r) => ({ r, k: r.key }));
   const ids = useMemo(() => [...new Set([...(view?.mine ?? []), ...(view?.others ?? [])].flatMap((r) => (r.id && !r.shut ? [r.id] : [])))], [view]);
   const step = useNextStep(ids);
   // Slack's "Write a note": the company's next step, once it is here.
@@ -112,11 +113,15 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   }, [view, c.byId]);
   useEffect(() => void (filed && load()), [filed, load]);
 
-  const picked = rows.find((x) => x.k === sel) ?? null;
+  const picked = rows.find((x) => isAt(x.r, sel)) ?? null;
   const row = picked ?? rows[0] ?? null;
   const one = useMedia("(max-width: 999px)");
   useScreen(setup && !!row, () => setSetup(false));
   useScreen(one && !setup && !!picked, () => setSel(null));
+  // On a phone the company is a screen of its own: closed, the list is where it was.
+  const listAt = useRef(0);
+  const alone = one && !!picked;
+  useLayoutEffect(() => void (alone || !listAt.current || (window.scrollTo(0, listAt.current), (listAt.current = 0))), [alone]);
 
   if (!view)
     return (
@@ -142,7 +147,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
       <PageShell template="list">
         <div className="u3-wrap" data-looking="setup">
           {row ? <Back onClick={() => setSetup(false)} /> : head}
-          <SetUp view={view} set={setView} title={row ? "Where Merlin looks" : view.places.some((p) => p.status === "working") ? countWords(0) : "See which companies look at you."} />
+          <SetUp view={view} set={setView} title={row ? "Where Merlin looks" : view.places.some((p) => p.status === "working" && p.settled) ? countWords(0) : "See which companies look at you."} />
           {row ? null : <div className="lk-set"><Hidden rows={view.hidden} set={setView} /></div>}
         </div>
       </PageShell>
@@ -158,8 +163,8 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
       <div className={`u3-wrap lk${picked ? " picked" : ""}`} data-looking="list">
         <div className="lk-top">
           {head}
-          <h1 className="lk-h1">{at === "you" ? full && unnamed && unnamed < news ? moreWords(unnamed) : countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers.head}</h1>
-          {at === "others" ? <p className="lk-line">{view.from && view.peers ? newFunctionWords(view.from) : peers.line}</p> : null}
+          <h1 className="lk-h1">{at === "you" ? full && unnamed && unnamed < news ? moreWords(unnamed) : countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers}</h1>
+          {at === "others" && view.from && view.peers ? <p className="lk-line">{newFunctionWords(view.from)}</p> : null}
           {view.plan ? <Names plan={view.plan} today={view.today} full={full} unnamed={rows.filter((x) => x.r.locked).length} /> : null}
         </div>
         <div className="lk-cols">
@@ -167,10 +172,10 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
             {mine.length && others.length ? (
               <div className="m-seg lk-seg" role="group" aria-label="Who they looked at">
                 <button type="button" aria-pressed={at === "you"} onClick={() => go("you")}>
-                  At you{news ? ` · ${news}` : ""}
+                  At you{news ? `\u00a0·\u00a0${news}` : ""}
                 </button>
                 <button type="button" aria-pressed={at === "others"} onClick={() => go("others")}>
-                  At other {peersWord(view.peers)} · {others.length}
+                  At other {`${peersWord(view.peers)}\u00a0· ${others.length}`.replace("· ", "·\u00a0")}
                 </button>
               </div>
             ) : null}
@@ -184,7 +189,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
                     const k = rows.find((x) => x.r === r)!.k;
                     return (
                       <li key={k}>
-                        <Card r={r} i={r.id ? c.byId.get(r.id) ?? null : null} rec={r.id ? step.records.get(r.id) ?? null : null} today={view.today} on={k === row.k} onClick={() => (setSel(k), window.scrollTo({ top: 0 }))} />
+                        <Card r={r} i={r.id ? c.byId.get(r.id) ?? null : null} rec={r.id ? step.records.get(r.id) ?? null : null} today={view.today} on={k === row.k} onClick={() => ((listAt.current = one ? window.scrollY : 0), setSel(k), window.scrollTo({ top: 0 }))} />
                       </li>
                     );
                   })}
@@ -200,7 +205,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
             <div className="lk-phone">
               <Back onClick={() => setSel(null)} />
             </div>
-            <One key={row.k} plan={view.plan} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.peers} go={step.go} set={(v) => (setView(v), setSel(null))} />
+            <One key={row.k} plan={view.plan} r={row.r} rec={row.r.id ? step.records.get(row.r.id) ?? null : null} today={view.today} fn={view.peers} go={step.go} hold={() => setSel(row.r.key)} set={(v) => (setView(v), setSel((x) => (isAt(row.r, x) ? null : x)))} />
           </div>
         </div>
       </div>
@@ -273,7 +278,7 @@ export function OneUnnamed({ r, plan, today, fn }: { r: LookingRow; plan: NonNul
             {plan.name === "free" ? seeNames(1) : `Get ${NAMES_MONTH_MAX.ultra} with Ultra`}
           </button>
         ) : (
-          <p className="lk-in">{newNames(plan.name, today)}</p>
+          <p className="lk-in lk-next">{newNames(plan.name, today)}</p>
         )}
       </article>
       {r.about.hiring ? (
@@ -365,6 +370,8 @@ function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
 }
 const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : kindTitle(r.about)) : (r.name ?? r.website ?? "This company"));
 const KNOW = "You know someone here";
+/** Its row in Notifications (settings/SettingsPage.tsx NotifSec). */
+const ALERT_ROW = "notif-looking";
 /** Why now, as the company's one record says it (lib/company/record.ts), without its name. */
 const whyOf = (r: LookingRow, rec: CompanyRecord | null) => (!r.locked && rec?.reason ? whyShort(rec.reason.line, rec.name) : null);
 const CLIENT_WORDS = { now: "Your client", past: "Past client" } as const;
@@ -407,11 +414,18 @@ export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoIn
   );
 }
 
+/** Who the card shows at a company: the way in, or, once something went out, the person the deal is with, as the button writes to them. */
+export function personAt(rec: Pick<CompanyRecord, "wayIn"> | null, deal: PipelineRec | null): { is: string; label: string; sub: string | null; tie: string | null } | null {
+  if (pastTarget(deal)) return deal!.to.name && !deal!.other && !askedOf(deal) ? { is: "Your contact there", label: deal!.to.name, sub: deal!.to.role ?? null, tie: null } : null;
+  const n = rec?.wayIn?.nodes.find((x) => x.role !== "you" && x.label !== "Who decides");
+  return n ? { is: n.role === "decides" ? "Who decides there" : "Your way in", label: n.label, sub: n.sub ?? null, tie: tieWords(n.role === "decides" ? wayTag(rec) : rec!.wayIn.head) } : null;
+}
+
 /** One company: why now, its visits, who the member can reach there, and the next step. */
-export function One({ plan, ...x }: { plan: LookingView["plan"]; r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; set: (v: LookingView) => void }) {
+export function One({ plan, ...x }: { plan: LookingView["plan"]; r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; /** Stay on this one while it gets its record. */ hold: () => void; set: (v: LookingView) => void }) {
   return plan && x.r.locked ? <OneUnnamed r={x.r} plan={plan} today={x.today} fn={x.fn} /> : <OneNamed {...x} />;
 }
-function OneNamed({ r, rec, today, fn, go, set }: { r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; set: (v: LookingView) => void }) {
+function OneNamed({ r, rec, today, fn, go, hold, set }: { r: LookingRow; rec: CompanyRecord | null; today: string; fn: string | null; go: (id: string) => void; hold: () => void; set: (v: LookingView) => void }) {
   const c = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -427,9 +441,8 @@ function OneNamed({ r, rec, today, fn, go, set }: { r: LookingRow; rec: CompanyR
   const rest = sizePlace(r.about);
   const why = whyOf(r, rec);
   const trail = own ? trailOf(r, today).slice(0, 7) : [];
-  const way = r.locked || r.client ? null : rec?.wayIn;
-  const who = way?.nodes.find((n) => n.role !== "you" && n.label !== "Who decides") ?? null;
-  const tie = who && way ? (who.role === "decides" ? wayTag(rec) : way.head.replace(/\.$/, "")) : null;
+  const who = r.locked || r.client ? null : personAt(rec, deal);
+  const tie = who?.tie ?? null;
   const wrong = async () => {
     setBusy(true);
     const x = await ask({ op: "wrong", website: r.website });
@@ -473,7 +486,7 @@ function OneNamed({ r, rec, today, fn, go, set }: { r: LookingRow; rec: CompanyR
       ) : null}
       {who ? (
         <>
-          <p className="lk-role">{who.role === "decides" ? "Who decides there" : "Your way in"}</p>
+          <p className="lk-role">{who.is}</p>
           <div className="lk-person">
             <Av name={who.label} s={42} />
             <div>
@@ -498,13 +511,13 @@ function OneNamed({ r, rec, today, fn, go, set }: { r: LookingRow; rec: CompanyR
           {deal ? (
             <p className="lk-in">{dealWord(deal)}</p>
           ) : (
-            <button type="button" className="m-btn m-btn-secondary" disabled={acts.busy === r.id} onClick={() => void acts.addPipe(r.id!).then((x) => pipeAddedToast(toast, x, { id: r.id!, openCompany: c.openCompany, draft: () => go(r.id!) }))}>
+            <button type="button" className="m-btn m-btn-secondary" disabled={acts.busy === r.id} onClick={() => void acts.addPipe(r.id!).then((x) => pipeAddedToast(toast, x, { id: r.id!, openCompany: c.openCompany, draft: () => go(r.id!), behind: true }))}>
               Add to targets
             </button>
           )}
         </>
       ) : (
-        <button type="button" className="m-btn m-btn-primary" onClick={() => ui.openAdd({ query: r.website ?? "", mode: "company" })}>
+        <button type="button" className="m-btn m-btn-primary" onClick={() => (hold(), ui.openAdd({ query: r.website ?? "", mode: "company" }))}>
           Add this company
         </button>
       )}
@@ -572,6 +585,8 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   const [site, setSite] = useState("");
   /** The website being corrected: one that was never heard from. */
   const [edit, setEdit] = useState<string | null>(null);
+  /** The website whose Remove was tapped once: one with visits asks again. */
+  const [drop, setDrop] = useState<string | null>(null);
   const profile = useAddProfile(set);
   const send = async (body: object) => {
     setBusy(true);
@@ -585,7 +600,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   const waits = own.find((p) => p.status === "waiting") ?? null;
   const editing = !!waits && !waits.connected && edit === waits.id;
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nThank you.`)}` : null;
-  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Copied. Paste it just before </head> on your website." : line, !ok));
+  const copy = (line: string) => void copyText(line).then((ok) => toast(ok ? "Copied, now paste it just before </head> on your website." : line, !ok));
   return (
     <div className="lk-set">
       <article className="lk-detail">
@@ -597,6 +612,11 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               <div>
                 <b>{p.kind === "profile" ? "Revenue Nomad profile" : p.website}</b>
                 <small>{p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
+                {p.kind === "website" ? (
+                  <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
+                    {drop === p.id ? "Remove it with its visits" : "Remove"}
+                  </button>
+                ) : null}
               </div>
               {p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
@@ -617,7 +637,8 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               Email my web person
             </a>
             <HowThis>
-              <p>The line loads after your page, so your website never waits for Merlin. If your website blocks scripts written in its pages, use the plain line instead.</p>
+              <p>Use the plain line if your website blocks scripts written in its pages.</p>
+              <p>If your website has a content security policy, allow {/\/\/([^"/]+)/.exec(waits.plain!)?.[1] ?? "Merlin"} in it for scripts and connections.</p>
               <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => copy(waits.plain!)}>
                 Copy the plain line
               </button>
@@ -644,7 +665,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
       <article className="lk-detail lk-row">
         <Ic n="bell" />
         <b>Hear when a company looks.</b>
-        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "notif")}>
+        <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => openSettings(c.openPage, "notif", null, ALERT_ROW)}>
           Choose alerts
         </button>
       </article>

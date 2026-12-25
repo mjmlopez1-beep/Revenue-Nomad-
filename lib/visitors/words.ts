@@ -84,7 +84,7 @@ export const moreWords = (n: number): string => `${n.toLocaleString("en-US")} mo
 /** "CFOs", or "fractionals" for a member whose function is Other or not known. */
 export const peersWord = (fn: string | null): string => (fn && fn !== "Other" ? seatWord(fn) : "fractionals");
 /** At others: never whom, or how many. */
-export const othersWords = (n: number, fn: string | null): { head: string; line: string } => ({ head: `${companies(n)} looked at other ${peersWord(fn)}.`, line: n === 1 ? `At ${POOL_PEOPLE} or more of them ${LATELY}.` : `Each looked at ${POOL_PEOPLE} or more ${LATELY}.` });
+export const othersWords = (n: number, fn: string | null): string => (n === 1 ? othersOne("A company", fn) : `${companies(n)} each looked at ${POOL_PEOPLE} or more other ${peersWord(fn)} ${LATELY}.`);
 export const othersOne = (name: string, fn: string | null): string => `${name} looked at ${POOL_PEOPLE} or more other ${peersWord(fn)} ${LATELY}.`;
 /** In place of the line above the list, while a changed function waits (core.ts FN_SETTLE_DAYS). */
 export const newFunctionWords = (from: string): string => `Your new function counts here from ${shortDay(from)}.`;
@@ -106,6 +106,12 @@ export function wayTag(rec: Pick<CompanyRecord, "wayIn"> | null | undefined): st
   if (w.linked && end) return `You're connected with ${firstOf(end.label)}`;
   if (w.kind !== "intro") return null;
   return / can introduce you\.$/.test(w.head) ? `${firstOf(w.nodes[1].label)} can introduce you` : (/^You're connected with [^,.]+/.exec(w.head)?.[0] ?? null);
+}
+/** The same tie under that person's own name, which it doesn't say again. */
+export function tieWords(tie: string | null): string | null {
+  if (!tie) return null;
+  const t = tie.replace(/\.$/, "");
+  return / can introduce you$/.test(t) ? "Can introduce you" : /^You know \S+$/.test(t) ? "You know them" : /^You're connected with [^,.]+$/.test(t) ? "You're connected" : t;
 }
 /** Why now, without the company's name: under its name already. "Copperleaf is hiring a CFO." is "Hiring a CFO". */
 export function whyShort(line: string, name: string | null): string {

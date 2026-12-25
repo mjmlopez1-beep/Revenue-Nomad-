@@ -110,7 +110,7 @@ async function post(m: Member, rows: VisitorFacts["mine"], today: string, nowMs:
     const ok = await n.postToKind(
       m.id, "slack",
       {
-        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [visitLine(r)], footer: "Once a day for each company. Turn it off in Notifications.",
+        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [visitLine(r)], footer: "You can turn these posts off in Notifications.",
         ...(id ? { url: `${at}&write=1`, button: "Write a note", second: { text: "See the visits", url: at } } : { url: at, button: "See the visits" }),
         entries: [{ title: visitLine(r).replace(/\.$/, ""), ...(id ? { image: { url: `${base}/api/logo/${encodeURIComponent(id)}?mail=1`, alt: name } } : {}) }],
       },
