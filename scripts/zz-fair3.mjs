@@ -32,8 +32,7 @@ const made = (name, sha, patch) => {
   return dir;
 };
 const dirs = {
-  live: made("live", old),
-  mine: made("mine", neu),
+  ...(half === "a" ? { live: made("live", old), mine: made("mine", neu) } : {}),
   // ZZ_BUSY ms of the thread at every commit with the mirror on, and with ZZ_WAIT the answer waits until Postgres has the change.
   pays: made("pays", neu, (dir) => {
     const hook = path.join(dir, "lib/db/hook.ts");
@@ -90,7 +89,7 @@ const go = (name, env = {}, file = "test-db-mirror.mts") => {
 const was = (env) => ["pays", env, "zz-old-mirror.mts"];
 const runs = {
   a: [["mine"], ["live"], ["pays", { ZZ_BUSY: "4" }], ["live"], ["mine"], ["pays", { ZZ_RARE: "40,200" }], ["mine"], ["live"], ["pays", { ZZ_BUSY: "2.5" }], ["live"], ["mine"], ["pays", { ZZ_RARE: "15,40" }], ["mine"], ["live"], ["pays", { ZZ_BUSY: "1" }]],
-  b: [["live"], ["mine"], was({ ZZ_BUSY: "4" }), ["mine"], ["live"], ["pays", { ZZ_RARE: "10,10" }], ["live"], ["mine"], was({ ZZ_RARE: "40,200" }), ["mine"], ["live"], was({ ZZ_BUSY: "4" }), ["live"], ["mine"], ["pays", { ZZ_BUSY: "4" }], was({ ZZ_BUSY: "4" }), was({ ZZ_RARE: "40,200" })],
+  b: [was({ ZZ_BUSY: "4" }), was({ ZZ_RARE: "40,200" }), was({ ZZ_BUSY: "4" }), was({ ZZ_RARE: "40,200" }), was({ ZZ_BUSY: "4" }), was({ ZZ_RARE: "15,40" }), was({ ZZ_BUSY: "4" }), was({ ZZ_BUSY: "2.5" }), was({ ZZ_BUSY: "2.5" }), was({ ZZ_BUSY: "2.5" })],
 };
 for (const x of runs[half]) go(...x);
 for (const [k, l] of Object.entries(all)) console.log(`** ${k}: the speed check ${l.map((x) => (x.red ? "RED" : "green")).join(" ")}; other checks red ${l.reduce((a, x) => a + x.other, 0)}; over by, %: ${l.map((x) => x.looks).join(" | ")}; ${l.map((x) => x.secs).join(" ")} s`);
