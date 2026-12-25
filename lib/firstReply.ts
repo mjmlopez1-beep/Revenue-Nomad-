@@ -498,6 +498,8 @@ const notes = (n: number) => `${n} ${n === 1 ? "note" : "notes"}`;
 export const planTab = (p: Pick<ReplyPlan, "first">) => (p.first ? PLAN_TAB : PLAN_TAB_NEXT);
 /** The longest company name said in the line that asks to pay. */
 const HERE_FITS = 24;
+/** The longest client name in the headline over it: a longer one takes more than three lines on a phone, and pushes the price off its first screen. */
+const WON_FITS = 36;
 /** What locks again with the trial, in one line: the companies it opened, counted, with the people named under it, or what the next one costs. The day is on the tab. */
 export function closesLine(p: Pick<ReplyPlan, "closes" | "talks" | "win">): string {
   const { n, here } = p.closes;
@@ -532,7 +534,7 @@ export function planHead(p: ReplyPlan): { head: string; line: string | null } {
       return w.only ? { head: `${cap(w.first)} replied. That's your first one.`, line: p.n.notes > 1 ? `${numWord(p.n.notes)} notes, ${lower(numWord(w.days))} ${w.days === 1 ? "day" : "days"}.` : null } : { head: `${cap(w.first)} wants to talk.`, line: null };
     }
     case "ending":
-      return { head: p.win ? `You won ${p.win.name ?? "a client"}.` : `You have ${lower(numWord(p.talks.length))} ${p.talks.length === 1 ? "conversation" : "conversations"} going.`, line: closesLine(p) };
+      return { head: p.win ? `You won ${p.win.name && p.win.name.length <= WON_FITS ? p.win.name : "a client"}.` : `You have ${lower(numWord(p.talks.length))} ${p.talks.length === 1 ? "conversation" : "conversations"} going.`, line: closesLine(p) };
   }
 }
 /** The bars: which step is done, which is now. The first is done once three notes went out, or someone wants to talk before that. */

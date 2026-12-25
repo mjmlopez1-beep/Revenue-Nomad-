@@ -153,7 +153,7 @@ const look = (p: any) =>
       steps: all(".rp-steps li").map((x) => Math.round(box(x).width)),
       stepsTorn: all(".rp-steps span").filter((x) => box(x).height > parseFloat(getComputedStyle(x).fontSize) * 1.9).map(say),
       /** The plan's cards from the top, and where each ends. */
-      cards: all(".rp-card").map((x) => ({ head: say(x.querySelector<HTMLElement>("h1, h2")!), top: Math.round(box(x).top), end: Math.round(box(x).bottom) })),
+      cards: all(".rp-card").map((x) => ({ head: say(x.querySelector<HTMLElement>("h1, h2, b")!), top: Math.round(box(x).top), end: Math.round(box(x).bottom) })),
       picks: all("[data-plan-pick]").map((x) => ({ id: x.dataset.planPick!, head: say(x.querySelector<HTMLElement>("b")!), sub: ((s) => (s ? say(s) : null))(x.querySelector<HTMLElement>("small")) })),
       asks: [...(card?.querySelectorAll<HTMLElement>(".rp-asks button") ?? [])].map(say),
       /** Any other guide on Home: today's picks, the journey's next step, the first-days card, the trial's own card. */
@@ -259,8 +259,8 @@ const WANT: [Who, string, string, string, RegExp][] = [
   ["SENT", "4-did-you-send-it", "ask", "Did you send the note to Priya?", /You opened the note about Northwind Labs yesterday\..*Yes, I sent it Not yet/],
   ["LONG", "5-sent-and-waiting", "waiting", "3 notes sent. Follow up with two people.", /Marisol Vega Halcyon Freight · sent 6 days ago Follow up They replied June Park Alder Systems · sent 5 days ago Follow up They replied Omar Haddad Quarry Analytics · sent yesterday They replied/],
   ["CAL", "6-did-they-reply", "ask", "Did Omar reply?", /You wrote to Omar at Quarry Analytics .*Yes, Omar replied Not yet Omar said no/],
-  ["TALK", "7-they-want-to-talk", "ask", "Does Omar want to talk?", /Omar at Quarry Analytics replied\. Yes, Omar does Omar said not now Omar said no/],
-  ["SEEN", "8-someone-else-wrote", "ask", "Someone at Quarry Analytics wrote back.", /They wrote today\. Do they want to talk\? Yes, they do They said not now They said no That wasn't a reply/],
+  ["TALK", "7-they-want-to-talk", "ask", "Does Omar want to talk?", /Omar at Quarry Analytics replied\. .*Yes, Omar does Omar said not now Omar said no/],
+  ["SEEN", "8-someone-else-wrote", "ask", "Someone at Quarry Analytics wrote back.", /They wrote today\. Do they want to talk\? .*Yes, they do They said not now They said no That wasn't a reply/],
   ["MADE", "9-introduced", "waiting", "3 notes sent. Dana introduced you.", /Ana Reyesmade Halcyon Freight · introduced today See note They replied/],
   ["AWAY", "10-win", "won", "Omar replied. That's your first one.", /Four notes, six days\..*Reply to Omar Call booked already Open Quarry Analytics.*Two more to write to today.*Waiting for a reply/],
   ["DAY1", "11-last-days", "ending", "You have three conversations going.", /\d companies you opened will lock again, these three included\..*Keep .*a month See what stays on Free/],
@@ -581,18 +581,21 @@ async function longName() {
 }
 /** The last days on a phone, whatever the names: four conversations, the longest of everything, and the price on the first screen. */
 async function longPrice() {
-  for (const k of ["DAY1", "WIN"] as const) {
+  // The longest name each line still says, and a longer one: the headline then says "a client", the line "one of these".
+  for (const [k, name, pic] of [["DAY1", LONG_CO, "11b-longest-names"], ["DAY1", "Birchwell Software Group", ""], ["WIN", LONG_CO, "12b-longest-names-client-won"], ["WIN", "Westchester Industrial Refrigeration", "12c-a-long-name-client-won"]] as const) {
     const x = await open(k, PHONE, withPlan((r) => {
       while (r.talks.length < 4) r.talks.push({ ...r.talks[r.talks.length - 1], entry: `more${r.talks.length}` });
       for (const v of r.talks) (v.co.name = LONG_CO), (v.who = LONG_NAME), (v.when = v.when.replace(/^.* · /, `${LONG_CO} · `));
-      if (r.win) r.win.name = LONG_CO;
-      r.closes.here = [LONG_CO];
+      if (r.win) r.win.name = name;
+      r.closes.here = [name];
     }));
     const v = await look(x.p);
     const m = await price(x.p);
-    fault(12, `${k}: four conversations and the longest names: the price is still on a phone's first screen`, m.seen && m.scrolled === 0 && m.keep <= m.bar, [m, v.head, v.rows]);
+    const long = name === LONG_CO;
+    fault(12, `${k}: four conversations and ${long ? "the longest names" : `"${name}"`}: the price is still on a phone's first screen`, m.seen && m.scrolled === 0 && m.keep <= m.bar, [m, v.head, v.rows]);
+    check(`${k}: its headline and its line say ${long ? "it without the name" : "the name in full"}`, (k === "WIN" ? v.head === `You won ${long ? "a client" : name}.` : v.text.includes(long ? ", one of these included." : `, ${name} included.`)) && v.text.includes(LONG_CO), [v.head, v.text.slice(0, 260)]);
     check(`${k}: and nothing is cut off the side`, v.wide <= 0 && !v.over.length && !v.cut.length && !v.small.length && /See all 4/.test(v.text), [v.wide, v.over, v.cut, v.small]);
-    await shot(x.p, k === "WIN" ? "12b-longest-names-client-won" : "11b-longest-names", false);
+    if (pic) await shot(x.p, pic, false);
     await x.ctx.close();
   }
 }

@@ -49,12 +49,12 @@ const KEEP_MS = 60_000;
 
 /** The day, and the plan's steps the member's own taps show (lib/firstReply.ts reachedSteps): recorded only when their page asks. */
 interface Made {
-  day: HomeDay | null;
+  day: HomeDay;
   reached?: { id: string; from: string; steps: PlanStep[] };
 }
 /** Each member's day for the commit it was worked out on, and the ones being worked out now. */
-const kept = new Room<{ at: number; v: Made }>("Home: the day", 300, 12);
-const flights = new Map<string, { at: number; v: Promise<Made> }>();
+const kept = new Room<{ at: number; v: Made | null }>("Home: the day", 300, 12);
+const flights = new Map<string, { at: number; v: Promise<Made | null> }>();
 
 /** The member's day, in their browser's time zone (`zone`), else the last one it sent. Null when the token is nobody's. `page`: Home itself asks, not an email or a check of ours. */
 export async function homeDay(token: string | null, zone: string | null = null, nowMs = Date.now(), since: string | null = null, page = false): Promise<HomeDay | null> {
@@ -86,25 +86,24 @@ async function dayFor(token: string | null, zone: string | null, nowMs: number, 
   }
 }
 
-const NOBODY: Made = { day: null };
-async function build(token: string, tz: string, nowMs: number, since: string | null): Promise<Made> {
+async function build(token: string, tz: string, nowMs: number, since: string | null): Promise<Made | null> {
   const today = localDay(nowMs, tz);
   // Each part's time, in the slow log and scripts/bench-day.mts: which part of the day is the heavy one.
   let at = performance.now();
   const lap = (part: string) => (took(`home ${part}`, at), (at = performance.now()));
   // The pipeline first: it brings the member's deals up to date with what Merlin sees, and the picks read them.
   const pipe = await pipelineViewFor(token, nowMs);
-  if (!pipe) return NOBODY;
+  if (!pipe) return null;
   lap("pipeline");
   const plan = firstReplyOn() ? await planFor(token, nowMs) : null;
   const mv = await movesFor(token, { nowMs, tz, ...(plan ? { pool: PLAN_POOL } : {}) });
-  if (!mv) return NOBODY;
+  if (!mv) return null;
   lap("picks");
   const week = mv.radar.ready ? await radarView(token, null, new Date(nowMs).toISOString(), "7d") : null;
   lap("week");
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
-  if (!m) return NOBODY;
+  if (!m) return null;
   const log = s.pipeline?.[m.id];
   const raw = new Map((log?.entries ?? []).map((e) => [e.id, e] as const));
   const listed = week ? ledBy(week, mv) : null;
