@@ -112,26 +112,24 @@ export function secondAsk(piece: readonly Line[], who: Writer): string {
 export function piecesOf(lines: readonly Line[]): Line[][] {
   const parts: Line[][] = [];
   for (const l of lines) (parts.at(-1)?.[0].part === l.part ? parts.at(-1)! : parts[parts.push([]) - 1]).push(l);
-  const cut = (all: Line[][], most: number): Line[][] => {
+  const cut = (most: number): Line[][] => {
     const out: Line[][] = [];
-    for (const p of all) {
+    for (const p of parts) {
       if (out.length && out.at(-1)!.length + p.length <= most) out.at(-1)!.push(...p);
       else for (let i = 0; i < p.length; i += most) out.push(p.slice(i, i + most));
     }
     return out;
   };
-  const fit = (all: Line[][]): Line[][] => {
-    let best = cut(all, PIECE_LINES);
-    for (let most = PIECE_LINES - 1; most * best.length >= lines.length; most--) {
-      const next = cut(all, most);
-      if (next.length <= best.length) best = next;
-    }
-    return best;
-  };
-  const all = fit(parts);
-  if (all.length <= PIECES_MOST) return all;
-  const clause = (p: Line[]) => p.some((l) => l.contract);
-  return fit([...parts.filter((p) => !clause(p)), ...parts.filter(clause)]).slice(0, PIECES_MOST);
+  let best = cut(PIECE_LINES);
+  for (let most = PIECE_LINES - 1; most > 0 && most * best.length >= lines.length; most--) {
+    const next = cut(most);
+    if (next.length <= best.length) best = next;
+  }
+  if (best.length <= PIECES_MOST) return best;
+  // Too many that way: cut anywhere. What doesn't fit even so stays as the rules had it, clauses of a contract first.
+  const all = lines.length > PIECE_LINES * PIECES_MOST ? [...lines.filter((l) => !l.contract), ...lines.filter((l) => l.contract)] : [...lines];
+  const each = Math.min(PIECE_LINES, Math.ceil(all.length / PIECES_MOST));
+  return Array.from({ length: PIECES_MOST }, (_, i) => all.slice(i * each, (i + 1) * each));
 }
 
 /** The request itself, for the scripts that measure it with the same words. `plain`: without the setting for how hard it thinks, for a model that knows none. */

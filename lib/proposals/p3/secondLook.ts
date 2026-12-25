@@ -16,13 +16,8 @@ import { AGREE_READ, agreedToRead, readLeft, readsOf } from "./secondReads";
 
 export const secondOn = (): boolean => /^(1|on|true|yes)$/i.test((process.env.RN_P3_SECOND ?? "").trim());
 
-/** Takes one of the month's readings before the request goes, so files sent together never pass the most. Inside a save. */
-function takeReadIn(d: State, memberId: string, nowMs: number): boolean {
-  if (!readLeft(d, memberId, nowMs)) return false;
-  const rec = recToChange(d, memberId, nowMs);
-  rec.reads = { ...rec.reads, month: monthOf(nowMs), n: readsOf(rec, monthOf(nowMs)) + 1 };
-  return true;
-}
+/** One more may be read for them now: of this month's readings, and of what Merlin spends on one member. */
+const open = (s: State, memberId: string, nowMs: number): boolean => readLeft(s, memberId, nowMs) && budgetOf(s, memberId, nowMs).open;
 
 /**
  * What fromFile.ts calls once the rules know whose proposal it was. `rules` is their template of `file`. `say` is the member's answer to
@@ -33,13 +28,18 @@ export async function secondLook(token: string | null, file: FileRead, rules: Te
   if (!secondOn() || !aiConfigured() || say === "no") return alone;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  if (!me) return alone;
+  // Nobody is asked about a reading that can't be had.
+  if (!me || !open(s, me.id, nowMs)) return alone;
   if (!agreedToRead(s, me.id) && say !== "yes") return { template: rules, agree: AGREE_READ };
   const lines = linesFor(file);
-  const go = await T.mutate((d) => {
-    const rec = recToChange(d, me.id, nowMs);
-    rec.reads = { ...rec.reads, agreedAt: rec.reads?.agreedAt ?? new Date(nowMs).toISOString() };
-    return lines.length > 0 && budgetOf(d, me.id, nowMs).open && takeReadIn(d, me.id, nowMs);
+  if (!lines.length) return alone;
+  const here = (d: State, sd: typeof seed) => memberByToken(sd, token, d)?.id === me.id;
+  const go = await T.mutate((d, sd) => {
+    // Taken before the request goes, so files sent together never pass the most.
+    if (!here(d, sd) || !open(d, me.id, nowMs)) return false;
+    const [rec, month] = [recToChange(d, me.id, nowMs), monthOf(nowMs)];
+    rec.reads = { agreedAt: rec.reads?.agreedAt ?? new Date(nowMs).toISOString(), month, n: readsOf(rec, month) + 1 };
+    return true;
   });
   if (!go) return alone;
   const from = Date.now();
@@ -54,7 +54,7 @@ export async function secondLook(token: string | null, file: FileRead, rules: Te
   const run: ReadRun = { lines: lines.length, secs: Math.round((Date.now() - from) / 100) / 10, theirs: said.filter((m) => m.is === "theirs").length, blank: said.filter((m) => m.is === "blank").length, unread: lines.length - said.length };
   await T.mutate((d, sd) => {
     // Closed while it was read: nothing is written of them.
-    if (memberByToken(sd, token, d)?.id !== me.id) return;
+    if (!here(d, sd)) return;
     if (got) chargeIn(d, me.id, nowMs, got).read = run;
     else {
       const rec = recToChange(d, me.id, nowMs);

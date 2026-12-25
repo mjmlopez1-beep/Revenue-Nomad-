@@ -50,6 +50,8 @@ const ownWords = (s: string): number => words(s.replace(HOLE, " ")).filter((w) =
 const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 /** A name stands in a line, in small letters or capitals. */
 const holds = (line: string, name: string): boolean => name.trim().length > 1 && new RegExp(`(?<![\\p{L}\\d])${esc(plain(name.trim()))}(?![\\p{L}\\d])`, name.trim().length < 4 ? "u" : "iu").test(plain(line));
+/** A name, or one word of it: "Whitfield" alone still says who. */
+const holdsAny = (line: string, name: string): boolean => holds(line, name) || (name.match(/\p{Lu}[\p{L}\d'’]{2,}/gu) ?? []).some((w) => new RegExp(`(?<![\\p{L}\\d])${esc(plain(w))}(?![\\p{L}\\d])`, "u").test(plain(line)));
 const oldNameIn = (line: string, names: ClientNames): boolean => [...names.companies, ...names.contact, ...names.people, ...names.contacts].some((x) => holds(line, x));
 
 /** What stands for the member's own address and phone in a request. */
@@ -64,7 +66,7 @@ const KIND = { title: "title", head: "heading", row: "row", line: "line" } as co
 /** The most letters of one line that is sent. A longer one is no sentence: it stays as the rules had it. */
 const LINE_LETTERS = 2_000;
 
-interface At {
+export interface At {
   part: number;
   key: string;
   kind: Line["kind"];
@@ -185,7 +187,7 @@ function blankIn(text: string, said: { text: string; what: What }[]): { text: st
 
 const out = (text: string): Weighed => ({ gone: { text, names: [], why: "fact" } });
 /** One line, with what the rules made of it and a mark that fits. */
-function settle(r: Weighed, m: Mark, { kind, a, where }: At): Weighed {
+export function settle(r: Weighed, m: Mark, { kind, a, where }: At): Weighed {
   const kept = "text" in r;
   const text = kept ? r.text : r.gone.text;
   // A title is said to the next client in large letters: with anything of the old one in it, Merlin's own word stands there.
@@ -193,7 +195,7 @@ function settle(r: Weighed, m: Mark, { kind, a, where }: At): Weighed {
   const contract = CONTRACT.has(a.part);
   if (m.is === "theirs") return kept && !contract ? out(text) : r;
   // What a line the rules took out may not hold when it comes back: a name it came out for, one of the old client's, or one the rules can't place.
-  const free = (t: string) => kept || (!r.gone.names.some((x) => holds(t, x)) && !oldNameIn(t, a.names) && !a.names.strange(t, where).length);
+  const free = (t: string) => kept || (!r.gone.names.some((x) => holdsAny(t, x)) && !oldNameIn(t, a.names) && !a.names.strange(t, where).length);
   // A heading that came out for a name has kept what it can already.
   const back = (t: string): Weighed => (kept || (kind !== "heading" || r.gone.why !== "name") && free(t) ? { text: t } : r);
   if (m.is === "own") return back(text);
