@@ -110,6 +110,17 @@ It pushes what you have committed, plus one empty commit that names the suites, 
 - The repository is public: a commit that holds a private file is refused before the push.
 - A try proves only what it ran. A release still needs a green CI.
 
+### A suite that holds one day
+
+A suite whose world is one day's (one free company a day, the picks of the day, one backup a day) calls `await oneDay(n)` from `scripts/oneDay.mjs` before it first reads the time. With midnight UTC `n` minutes away or less it waits for the new day, so no day ends halfway. Give `n` a little more than the suite takes, plus what the suite moves its own clock.
+
+Every suite ran with the clock moved so that midnight fell in its middle (Dec 25, 2026). Four of them fail on a moved clock for a reason that has nothing to do with the day, so don't look for one:
+
+- `db-claims`: Postgres gives a claim its time, and Postgres keeps the real clock.
+- `read-models`: Postgres and the disk give their own times to what is stored.
+- `kept-passes`: it checks Node's own settings (`NODE_OPTIONS`), which is where the moved clock came in.
+- `burst`: it measures speed, and two other suites ran beside it. It runs alone now.
+
 ### A suite that draws at random
 
 It takes its seed from `seedOf("MY_SEED")` in `scripts/dice.mjs`, which prints it. The runner puts the seed beside the result, for example `FAILED  list-index  1 failed (LIST_SEED=483920)`. The same draw runs again with `LIST_SEED=483920 npx tsx scripts/test-list-index.mts`.
