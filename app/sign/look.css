@@ -92,6 +92,7 @@
 .k-look.k-look .q-sec.q-opt:not(.on) .q-table { opacity: 1; }
 .k-look.k-look.k-look .q-sec.q-opt:not(.on) .q-table :is(.q-desc, .q-tr > span) { color: var(--k-soft); }
 .k-look.k-look.k-look :is(.q-desc small, dd small, .c3-mail .c3-link) { color: var(--k-soft); opacity: 1; }
+.k-look.k-look.k-look :is(.c3-input, .c3-sig) { border-color: var(--k-soft); }
 .k-look.k-look .c3-input { border-radius: min(var(--k-r), 14px); }
 .c3-sheet.k-look.k-look .c3-sheet-in { background: #fff; color: var(--k-ink); }
 .k-look.k-look :is(.c3-notice .sg-notice, .c3-sentwith .sg-sentwith a) { color: var(--k-soft); }
