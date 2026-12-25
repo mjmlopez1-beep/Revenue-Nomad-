@@ -440,7 +440,11 @@ export function readOf(x: ReadIn): Read | null {
     wl = { text: `Check who leads ${word} first${top ? `. Until then, ${top.name}, ${top.title}` : ""}`, source: "Who leads it decides who to write to", confidence: "Not known" };
   } else {
     approach = { kind: "founder", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm: null };
-    wl = { text: top ? `${top.name}, ${top.title}` : "The founder or CEO (not on file yet)", source: top ? "From people on file" : "Nobody who decides is on file", confidence: top ? "Confirmed" : "Not known" };
+    // Nobody named: the title the open role's own posting says it reports to, when it gives one.
+    const saysTo = top ? null : (x.c.engagements ?? []).find((e) => !!e.reportsTo && !e.closed)?.reportsTo ?? null;
+    wl = saysTo
+      ? { text: `Their ${saysTo} (name not on file)`, source: "From their job posting", confidence: "Likely" }
+      : { text: top ? `${top.name}, ${top.title}` : "The founder or CEO (not on file yet)", source: top ? "From people on file" : "Nobody who decides is on file", confidence: top ? "Confirmed" : "Not known" };
   }
 
   /* One person, one story: with the page's routes, the read's person and the Warm path agree. */

@@ -176,6 +176,7 @@ import {
 import { mergeFunctions, mergeTop } from "./leaders/pick";
 import { siteFactsOn, type PostingFacts, type PostingOutcome, type PostingSaid, type PostingTarget, type SiteFacts } from "./facts/types";
 import { bandOf } from "./facts/page";
+import { hoursOf, saidRaiseLine, sameRaise } from "./facts/words";
 import { mayTake, mergeFacts, noFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
 import { tidyTitle, tidyTitleAt } from "./titleTidy";
 import { TOP_SEAT, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside } from "./leaders/real";
@@ -9486,6 +9487,7 @@ async function fullView(
         // A fractional service a firm named (not a leader's seat): fractional friendly, never a hire (isHire).
         ...(e.service ? { service: true } : {}),
         ...(track ? { opened: track.firstSeen.slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
+        ...(track?.said?.reportsTo && !track.closedAt && !hidden && siteFactsOn() ? { reportsTo: track.said.reportsTo } : {}),
         // What kind of opportunity a listing is (lib/oppKind.ts), only when it is not a direct client's: the group it shows in.
         ...(track || isOpenRole(e, s, tracks) ? oppView(oppOf(g, e, s, tracks), c.name) : {}),
       };
@@ -9597,6 +9599,7 @@ async function fullView(
     const careers = careersView(s.careerRoles?.[c.id], hidden, c.name, nowMs);
     const raised = raisesBy.get(c.id);
     const funding = raised ? companyFunding(raised, hidden) : undefined;
+    const saidRaise = siteFactsOn() && !hidden ? s.siteFacts?.[c.id]?.raise : undefined;
     const warmWhy = !hidden && me && !(isAdmin(me) && !asMember) ? warmOpenFor(g, s, idx, me, c.id) : null;
     const rec: CompanyRec = {
       id: pubId(c.id),
@@ -9635,6 +9638,7 @@ async function fullView(
       ...(careers ? { careers } : {}),
       // Raises from SEC filings: a public-source company fact, free like industry and size (the band and month at a locked company).
       ...(funding ? { funding } : {}),
+      ...(saidRaise && !sameRaise(saidRaise, raised ?? []) ? { saysRaised: { line: saidRaiseLine(saidRaise), checkedAt: saidRaise.at } } : {}),
     };
     companies.push(rec);
     if (forPreview)

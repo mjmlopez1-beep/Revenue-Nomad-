@@ -311,6 +311,8 @@ function companySummary(i: CoInfo, mv?: MemberView): ToolOut {
           last_raise: lastRaiseWords(c.funding, Date.now()),
         }
       : {}),
+    // What the company's own page or posting says it raised.
+    ...(c.saysRaised ? { says_raised: c.saysRaised.line } : {}),
     seats: i.engs.length,
     ...(c.friendly.open ? { open_roles: c.friendly.open } : {}),
     ...(c.friendly.operators ? { fellow_fractionals: c.friendly.operators } : {}),
@@ -413,6 +415,7 @@ export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
     ...(holder?.s === "value" && holder.unverified ? { holder_verified: false } : {}),
     ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
     ...(e.posted ? { posted: e.posted } : {}),
+    ...(e.reportsTo ? { reports_to: e.reportsTo } : {}),
     ...(e.closed ? { closed: dayOfIso(e.closedAt ?? e.closed) } : {}),
     ...(e.unseen ? { note: "Not seen in the last scan of its job board, so it may have closed." } : {}),
     ...(holder?.s === "value" && !e.yours && !holder.member?.you ? { reach_them: reachOf(e, i, mv, base) } : {}),

@@ -211,8 +211,12 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
   const teamAt = leads?.teamAt ?? null;
 
   // 3. The postings' own words.
-  const reports = inFn.map((r) => r.cues?.reportsTo).find((t): t is string => !!t && leaderIn(t, fn).ok) ?? null;
-  const reportsRole = reports ? inFn.find((r) => r.cues?.reportsTo === reports) ?? null : null;
+  // An open role on file whose own posting says whom it reports to (EngagementRec.reportsTo) says the same as the career feed's.
+  const fed = inFn.map((r) => r.cues?.reportsTo).find((t): t is string => !!t && leaderIn(t, fn).ok) ?? null;
+  const openSays = fed ? null : (x.c.engagements ?? []).find((e) => !!e.reportsTo && !e.closed && leaderIn(e.reportsTo, fn).ok) ?? null;
+  const reports = fed ?? openSays?.reportsTo ?? null;
+  const fedRole = fed ? inFn.find((r) => r.cues?.reportsTo === fed) ?? null : null;
+  const reportsRole = fedRole ? { title: fedRole.title, day: fedRole.day } : openSays ? { title: cellV(openSays.cells.role as { s: string; v?: string } | undefined) ?? "open role", day: openSays.posted ?? openSays.opened ?? null } : null;
   const noLeadCue = inFn.find((r) => !r.lead && (r.cues?.founder || r.cues?.first)) ?? null;
   const leadPosting = inFn.find((r) => r.lead && leaderIn(r.title, fn).ok && !leaderIn(r.title, fn).fractional) ?? inFn.find((r) => r.lead && leaderIn(r.title, fn).ok) ?? null;
   // A fractional or interim leader's seat posted on file (the weekly scan's open roles) is the leader's seat too.

@@ -168,6 +168,8 @@ export interface EngagementRec {
    * it: the page labels it "Unconfirmed", never "Current", and leaves it out of the counts it shows (audit b9).
    */
   unconfirmed?: true;
+  /** The title the open role's own posting says it reports to (lib/facts/posting.ts, RN_SITE_FACTS=1): a title, never a name. Left out at a locked company. */
+  reportsTo?: string;
   /**
    * The seat's title reads below Lead: a Manager or Staff title ("Fractional Finance Manager",
    * "Fractional Content Engineer", isBelowLead in lib/seniority.ts). The server reads the stored
@@ -355,6 +357,8 @@ export interface CompanyRec {
    * exact amount and day (they would find the filing on EDGAR, and with it the name). Left out when none.
    */
   funding?: CompanyFunding;
+  /** The money the company's own page or posting says it raised (lib/facts, RN_SITE_FACTS=1), as one line with its source, and the day it was read. Left out at a locked company, and when the filings give the same raise. */
+  saysRaised?: { line: string; checkedAt: string };
 }
 
 export interface Me {
