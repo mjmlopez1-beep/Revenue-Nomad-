@@ -126,7 +126,7 @@ async function ask<S extends z.ZodTypeAny>(memberId: string, system: string, con
   const client = new Anthropic({ apiKey: String(process.env.ANTHROPIC_API_KEY).trim(), ...(base ? { baseURL: base } : {}), maxRetries: 1, timeout: 2 * 60_000 });
   let msg: Anthropic.Message;
   try {
-    msg = await client.messages.create({ model: aiModel(), max_tokens: 6000, system, messages: [{ role: "user", content }], output_config: { format: { type: "json_schema", schema: schema as Record<string, unknown> } } } as Anthropic.MessageCreateParamsNonStreaming);
+    msg = await client.messages.create({ model: aiModel(), max_tokens: 12000, system, messages: [{ role: "user", content }], output_config: { format: { type: "json_schema", schema: schema as Record<string, unknown> } } } as Anthropic.MessageCreateParamsNonStreaming);
   } catch (e) {
     // The status only: never the request, which holds the notes.
     console.error("pulse: the request failed", e instanceof Anthropic.APIError ? e.status : (e as Error)?.name);
