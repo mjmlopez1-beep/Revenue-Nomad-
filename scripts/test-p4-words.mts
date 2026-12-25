@@ -257,6 +257,52 @@ console.log("2. Who said it, and where it stood");
   check("  never the agreed one", !agreed.includes(12500), agreed);
 }
 
+/** Calls that end on a price: what it is, however they got there. Its last word decides. */
+const ENDED: [string, number][] = [
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: 18,000 is too much for us.\nJordan Reyes: Understood.\nVera Tran: Okay, fine, we will do it.", 18000],
+  ["Vera Tran: We can't do 18,000 a month.\nVera Tran: Actually the board approved it, 18,000 it is.", 18000],
+  ["Vera Tran: We can't do 18,000 a month.\nJordan Reyes: I understand.\nVera Tran: Actually the board approved it, 18,000 it is.", 18000],
+  ["Vera Tran: Our budget is 15,000 a month.\nJordan Reyes: That matches my fee.", 15000],
+  ["Vera Tran: So you're at 15,000 a month?\nJordan Reyes: Correct.", 15000],
+  ["Vera Tran: So that's fifteen a month?\nJordan Reyes: Exactly.", 15000],
+  ["Jordan Reyes: My fee is twelve a month.\nVera Tran: No way.\nJordan Reyes: I hear you.\nVera Tran: Alright, twelve a month. Let's go.", 12000],
+  ["Jordan Reyes: My fee is $14,000 a month.\nVera Tran: That's steep.\nJordan Reyes: It's what the seat takes.\nVera Tran: You're right. We'll take it.", 14000],
+  ["Vera Tran: The most we can spend is ten thousand a month.\nJordan Reyes: That's exactly my rate.", 10000],
+  ["Vera Tran: We budgeted nine a month.\nJordan Reyes: Nine a month works for me.", 9000],
+  ["Vera Tran: We have 11,000 a month set aside.\nJordan Reyes: Perfect, that's what I charge.", 11000],
+  ["Vera Tran: Could you do ten a month?\nJordan Reyes: I can't do ten.\nVera Tran: It's all we have.\nJordan Reyes: Okay, ten a month. Let's start.", 10000],
+  ["Jordan Reyes: $16,000 a month.\nVera Tran: We can't justify $16,000.\nJordan Reyes: Fair enough.\nVera Tran: I talked to finance. $16,000 is approved.", 16000],
+  ["Jordan Reyes: I'd be at thirteen a month.\nVera Tran: Too high.\nJordan Reyes: Okay.\nVera Tran: You know what, deal.", 13000],
+  ["Vera Tran: Your rate is 12,500 a month, right?\nJordan Reyes: That's right.\nVera Tran: Good.", 12500],
+  ["Vera Tran: Our ceiling is 15,000 a month.\nJordan Reyes: Then we're aligned, 15,000 a month.", 15000],
+  ["Vera Tran: 8,000 a month is our budget.\nJordan Reyes: Same number I had in mind.", 8000],
+  ["Vera Tran: We said no to 20,000 a month last week.\nJordan Reyes: You did.\nVera Tran: We changed our minds. 20,000 a month is fine.", 20000],
+];
+/** Calls where the last word on a price was no, or another took its place: that price is not the fee. */
+const GONE: [string, number, number[]][] = [
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: Okay, that works.\nJordan Reyes: Great.\nVera Tran: Sorry, finance says we can't do 18,000.", 18000, []],
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: 18,000 is too much for us.\nJordan Reyes: How about a two-week pilot instead?\nVera Tran: Okay, let's do it.", 18000, []],
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: That's too much.\nJordan Reyes: I could do 15,000 a month.\nVera Tran: Okay, let's do it.", 18000, [15000]],
+  ["Vera Tran: Our budget is 8,000 a month.\nJordan Reyes: My fee is 12,000 a month.", 8000, [12000]],
+  ["Jordan Reyes: It is 18,000 a month.\nVera Tran: 18,000 is too much for us.\nJordan Reyes: Understood.", 18000, []],
+];
+{
+  const wrong = ENDED.flatMap(([t, want]) => [JOR, undefined].flatMap((me) => {
+    const m = M.moneyFromCall(t, me);
+    const got = amounts(m);
+    const lost = M.notThePrice(m).includes(want);
+    return lost || (me && got.join() !== String(want)) ? [{ t, me, got, lost, said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
+  }));
+  check(`${ENDED.length} calls that end on a price: it is the row, and never on the list of what isn't the price`, !wrong.length, wrong);
+  const kept = GONE.flatMap(([t, gone, rows]) => {
+    const m = M.moneyFromCall(t, JOR);
+    return amounts(m).join() !== rows.join() || !M.notThePrice(m).includes(gone) ? [{ t, rows: amounts(m), not: M.notThePrice(m), said: m.said.map((x) => `${x.amount} ${x.side} ${x.stance}`) }] : [];
+  });
+  check(`${GONE.length} calls where the last word on a price was no, or another took its place: it is on that list, and no row`, !kept.length, kept);
+  const lone = M.moneyFromCall("Vera Tran: Our budget is 15,000 a month.\nJordan Reyes: Tell me about the team.", JOR);
+  check("a budget with nothing else on the table is no row, and isn't ruled out either", !lone.rows.length && !M.notThePrice(lone).length, [lone, M.notThePrice(lone)]);
+}
+
 /* ---------- 3. honest proposals ---------- */
 console.log("3. Whole honest proposals raise nothing");
 const caseText = (w: World) => w.cases.map((c) => `${c.title}. ${c.story}\n${c.client}\n${c.outs}`);
