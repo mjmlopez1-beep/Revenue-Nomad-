@@ -93,6 +93,7 @@ export default async function Page({ params }: { params: Promise<{ token: string
 
         <ProposalView
           doc={d}
+          accepted
           titleAs="h2"
           choice={c.signed.choice ? { optionId: c.signed.choice.optionId, addOnIds: c.signed.choice.addOns.map((a) => a.id) } : null}
           sign={

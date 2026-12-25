@@ -413,7 +413,7 @@ async function inProcess() {
       return out.join(" ").replace(/\s+/g, " ");
     };
     const plain = (el: unknown) => renderToStaticMarkup(el as never).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
-    type Case = { say: string; money: object; choice?: { optionId: string; addOnIds: string[] }; pdf: string[]; copy: string[]; fee: string; not?: RegExp; won: null | number; value?: null | number };
+    type Case = { say: string; money: object; choice?: { optionId: string; addOnIds: string[] }; pdf: string[]; copy: string[]; fee: string; not?: RegExp; won: null | number; value?: null | number; total?: string; due?: string };
     const r = (id: string, label: string, amount: number, cadence: string, more: object = {}) => ({ id, label, amount, cadence, source: "member", ...more });
     const three = {
       termMonths: 12, noticeDays: 30,
@@ -429,6 +429,17 @@ async function inProcess() {
       { say: "a plain monthly fee, its add-on left off", money: { termMonths: 6, noticeDays: 30, rows: [r("a", "Fee", 12000, "monthly"), r("b", "Coaching", 500, "monthly", { optional: true })] }, pdf: ["$12,000 a month $12,000 a month. Due at signing: $12,000", "No add-ons chosen."], copy: ["$12,000 a month", "Coaching · $500 a month"], fee: "$12,000 a month", not: / once/, won: 12000 },
       { say: "a plain one-time fee", money: { termMonths: 3, noticeDays: 30, rows: [r("a", "Audit", 8000, "one-time")] }, pdf: ["$8,000 once"], copy: ["$8,000 once"], fee: "$8,000 once", not: /a (?:month|quarter|year)\b/, won: null, value: null },
     ];
+    // One accepted total: an option that isn't the default, add-ons, both, and a plain monthly fee.
+    const depth = { termMonths: 6, noticeDays: 30, options: [{ id: "full", name: "Full seat", recommended: true }, { id: "light", name: "Light touch" }], rows: [r("f", "Full seat", 18000, "monthly", { option: "full" }), r("l", "Light touch", 6000, "monthly", { option: "light" }), r("b", "Coaching", 4000, "monthly", { optional: true })] };
+    const single = { termMonths: 6, noticeDays: 30, rows: [r("a", "Retainer", 10000, "monthly"), r("b", "Coaching", 4000, "monthly", { optional: true })] };
+    cases.push(
+      { say: "the lighter option", money: depth, choice: { optionId: "light", addOnIds: [] }, pdf: ["Light touch $6,000 a month", "Also offered: Full seat ($18,000 a month)"], copy: ["$6,000 a month"], fee: "$6,000 a month", won: 6000, total: "$36,000", due: "$6,000" },
+      { say: "an add-on taken", money: single, choice: { optionId: "base", addOnIds: ["b"] }, pdf: ["$10,000 a month", "Coaching · $4,000 a month"], copy: ["$10,000 a month", "Coaching · $4,000 a month"], fee: "$14,000 a month", won: 14000, total: "$84,000", due: "$14,000" },
+      { say: "the lighter option with an add-on", money: depth, choice: { optionId: "light", addOnIds: ["b"] }, pdf: ["Light touch $6,000 a month", "Coaching · $4,000 a month"], copy: ["$6,000 a month"], fee: "$10,000 a month", won: 10000, total: "$60,000", due: "$10,000" },
+      { say: "an add-on that was on, taken off", money: { ...single, rows: [single.rows[0], { ...single.rows[1], defaultOn: true }] }, choice: { optionId: "base", addOnIds: [] }, pdf: ["$10,000 a month", "No add-ons chosen."], copy: ["$10,000 a month"], fee: "$10,000 a month", won: 10000, total: "$60,000", due: "$10,000" },
+    );
+    Object.assign(cases[4], { total: "$72,000", due: "$12,000" });
+    const said = (t: string, label: string) => [...new Set([...t.matchAll(new RegExp(`${label}: (\\$\\d[\\d,]*\\d)`, "g"))].map((m) => m[1]))].join();
     for (const c of cases) {
       await T.tableInternals.mutate((d) => void (d.pipeline && delete d.pipeline.mem_sam));
       let q = await P3.start3(sam, { text: CALL, manual: true, companyId: pub("c_ha") }, O);
@@ -456,7 +467,21 @@ async function inProcess() {
       check(`${c.say}: the sealed PDF says it, in its own text`, res.status === 200 && c.pdf.every((w) => words.includes(w)) && !(c.not && c.not.test(words)), [res.status, c.pdf.filter((w) => !words.includes(w)), c.not?.exec(words)?.[0], words.slice(words.indexOf("02 "), words.indexOf("02 ") + 900)]);
       const ch = x.signed!.choice!;
       check("  the PDF prints the whole total, never cut at the box's edge", words.includes(`Your investment ${ch.total}`), words.slice(words.indexOf("Your investment"), words.indexOf("Your investment") + 260));
-      const page = plain(React.createElement(ProposalView, { doc: x.doc, choice: { optionId: ch.optionId, addOnIds: ch.addOns.map((a) => a.id) }, sign: null } as never));
+      const took = { optionId: ch.optionId, addOnIds: ch.addOns.map((a) => a.id) };
+      const page = plain(React.createElement(ProposalView, { doc: x.doc, choice: took, accepted: true, sign: null } as never));
+      if (c.total) {
+        const [total, due] = ["Total scheduled fees for the term", "Due at signing"];
+        check(`  one term total, ${c.total}, and one amount due, in the PDF`, said(words, total) === c.total && said(words, due) === c.due, [said(words, total), said(words, due)]);
+        check("  and on the signed page", said(page, total) === c.total && said(page, due) === c.due, [said(page, total), said(page, due)]);
+        const deal3 = p.p3!.contract!.clauses;
+        check("  the contract's is the same", deal3.some((k) => k.title === "Term" && k.text.includes(`: ${c.total},`)) && deal3.some((k) => k.title === "Due at signing" && k.text.startsWith(c.due!)), deal3);
+        check("  and the document that was signed is untouched: its hash still holds", S.hashDoc(x.doc) === x.hash && x.signed!.hash === x.hash && x.doc.blocks.some((b) => b.kind === "investment"));
+      }
+      if (c === cases[4]) {
+        check("  a plain monthly PDF keeps its Investment section", /Investment Investment \$12,000 a month Due at signing: \$12,000 Initial term: 6 months, then 30 days' notice Total scheduled fees for the term: \$72,000, subject to the agreed termination provisions Optional: Coaching: \$500 a month/.test(words), words.slice(words.indexOf("Your investment"), words.indexOf("Your investment") + 700));
+        const open = plain(React.createElement(ProposalView, { doc: x.doc, choice: took, onPick() {}, onAddOn() {}, sign: null } as never));
+        check("  before anyone accepted, the page has it too", open.includes("Optional:") && said(open, "Total scheduled fees for the term") === "$72,000");
+      }
       check("  the signed copy's page too", c.copy.every((w) => page.includes(w)) && !(c.not && c.not.test(page)), [c.copy.filter((w) => !page.includes(w)), page.slice(Math.max(0, (c.not?.exec(page)?.index ?? 0) - 200), (c.not?.exec(page)?.index ?? 0) + 60)]);
       check("  the alert and the renewal line name the fee that was accepted", feeSaid(p) === c.fee && termsLine(feeSaid(p), null) === `You're at ${c.fee}.`, feeSaid(p));
       const e = (await T.loadState()).pipeline?.mem_sam?.entries.find((y) => y.companyId === "c_ha");
@@ -471,6 +496,9 @@ async function inProcess() {
       const at1 = only([r("a", "Fee", 9000, cad)]);
       check("  and one from month 1 doesn't", !/from month/.test(M3.scheduleLines(at1).join() + barWords(at1, M3.defaultPick(at1)).small + plain(React.createElement(TotalWidget, { m: at1, pick: M3.defaultPick(at1) }))));
     }
+    const PL = await import("../lib/pipeline");
+    const kept = deal("pl_kept", "c_ha", "proposal", { value: { amount: 7500, per: "month", by: "proposal" } }) as never as import("../lib/pipeline").PipelineEntry;
+    check("a member who saves the very figure Merlin filled in makes it theirs", PL.setDeal(kept, { value: { amount: 7500, per: "month" } }, Date.now()) && !kept.value?.by && kept.value?.amount === 7500, kept.value);
     const two = only([r("a", "Fee", 9000, "quarterly"), r("b", "Later", 2000, "quarterly", { fromMonth: 7 })]);
     check("two quarterly fees that start apart are never one figure", M3.scheduleLines(two).slice(0, 2).join("|") === "$9,000 a quarter|$2,000 a quarter from month 7" && M3.totals(two).termTotal === 9000 * 4 + 2000 * 2 && M3.totals(two).dueAtSigning === 9000, M3.scheduleLines(two));
     const add = only([r("a", "Fee", 90000, "annually"), r("b", "Coaching", 500, "monthly", { optional: true })]);

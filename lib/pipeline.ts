@@ -944,7 +944,7 @@ export function setDeal(e: PipelineEntry, o: { value?: DealValue | null; pitch?:
       else delete e.value;
       logLine(e, now === null ? "Value taken off" : `Value: ${monthWords(now)}`, nowMs);
       changed = true;
-    }
+    } else if (o.value && e.value?.by) (e.value = o.value), (changed = true); // the figure Merlin filled in, now the member's own
   }
   if (o.pitch !== undefined && (o.pitch ?? null) !== (e.pitch ?? null)) {
     if (o.pitch) e.pitch = o.pitch;

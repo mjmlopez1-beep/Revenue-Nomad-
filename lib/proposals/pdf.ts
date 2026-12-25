@@ -13,7 +13,7 @@ import fontkit from "@pdf-lib/fontkit";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { codePoints, pdfText, stampWhen, unicodeFont, type Ink } from "../documents/pdf";
 import { finishSeal, placeSeal } from "../seal";
-import { priceWords } from "./p3/priceWords";
+import { drawnAs, priceWords } from "./p3/priceWords";
 import { includedRows } from "./pricing";
 import { arrange, parseText } from "./sections";
 import type { ChoiceRec, StoredSend } from "./types";
@@ -64,9 +64,9 @@ export interface ProposalPdfInput {
 /** The final PDF, sealed. Returns its bytes, the digest printed on it and its SHA-256. */
 export async function buildProposalPdf(a: ProposalPdfInput): Promise<{ bytes: Uint8Array; digest: string; sha256: string; pages: number }> {
   const x = a.send;
-  const d = x.doc;
   const sig = x.signed!;
   const choice: ChoiceRec | undefined = sig.choice;
+  const d = drawnAs(x.doc, choice && { optionId: choice.optionId, addOnIds: choice.addOns.map((o) => o.id) });
   const pdf = await PDFDocument.create();
   const at = new Date(sig.at);
   pdf.setTitle(d.title.slice(0, 200));
@@ -223,7 +223,8 @@ export async function buildProposalPdf(a: ProposalPdfInput): Promise<{ bytes: Ui
       y -= 46 + more;
       const others = p.options.filter((o) => o.id !== choice.optionId);
       if (others.length) text(`Also offered: ${others.map((o) => `${o.name} (${say.option(o)})`).join("; ")}.`, { size: 9, color: MUTED, gap: 4 });
-      if (p.options.length > 1) {
+      // A version 3 option's lines are its fees: the accepted one's are in its box above, and nothing is left to compare.
+      if (p.options.length > 1 && !d.p3) {
         const rows = includedRows(p);
         if (rows.length) {
           text("What each option includes", { font: bold, color: INK, gap: 2, size: 9.5 });

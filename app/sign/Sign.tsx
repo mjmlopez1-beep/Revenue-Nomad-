@@ -20,7 +20,7 @@ import { Logo } from "../ui/Logo";
 import { Spot } from "../ui/fractions/art";
 import type { Choice, SignerView } from "@/lib/proposals/types";
 import { choiceRec, startOption } from "@/lib/proposals/pricing";
-import { priceWords } from "@/lib/proposals/p3/priceWords";
+import { drawnAs, priceWords } from "@/lib/proposals/p3/priceWords";
 import { dayOf } from "./doc";
 import { Parties, ProposalView, SealCard, memberState, totalWords } from "./ProposalView";
 import { DrawPad } from "./DrawPad";
@@ -681,7 +681,8 @@ export function SignView({ token, first }: { token: string; /** The link already
   /* ----- the summary beside the proposal ----- */
   const say = priceWords(d);
   const t = picked ? totalWords(picked, say) : null;
-  const pickedOpt = d.pricing && choice ? d.pricing.options.find((o) => o.id === choice.optionId) ?? null : null;
+  const priced = v.status === "signed" ? drawnAs(d, choice).pricing : d.pricing;
+  const pickedOpt = priced && choice ? priced.options.find((o) => o.id === choice.optionId) ?? null : null;
   const signedDone = v.status === "signed" && !v.awaitingMember;
   const side = (
     <div className="cv-sidein" ref={sideRef} data-region="side">
@@ -834,6 +835,7 @@ export function SignView({ token, first }: { token: string; /** The link already
       <main className="cv-main">
         <ProposalView
           doc={d}
+          accepted={v.status === "signed"}
           openUntil={open ? v.expiresAt ?? "none" : null}
           canSign={open}
           choice={choice}

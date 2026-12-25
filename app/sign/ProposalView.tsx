@@ -18,7 +18,7 @@
  */
 import type { ReactNode } from "react";
 import { choiceRec, includedRows, money, priced, startOption } from "@/lib/proposals/pricing";
-import { priceWords, type PriceWords } from "@/lib/proposals/p3/priceWords";
+import { drawnAs, priceWords, type PriceWords } from "@/lib/proposals/p3/priceWords";
 import { arrange, leadCards, milestones, phases, readMinutes, statCards, type Placed } from "@/lib/proposals/sections";
 import { type Choice, type ChoiceRec, type FrozenDoc, type Pricing } from "@/lib/proposals/types";
 import { DocText, dayOf } from "./doc";
@@ -47,6 +47,8 @@ export function totalWords(r: ChoiceRec, say?: PriceWords): { line: string; sub:
 
 export interface ProposalViewProps {
   doc: FrozenDoc;
+  /** The client accepted `choice`: the page states that one total (a version 3 document; every other reads as it was sent). */
+  accepted?: boolean;
   /** The link's last day while it can still be signed; "none" when it has no end date. */
   openUntil?: string | null;
   /** What's picked (open), or what was signed. */
@@ -70,8 +72,9 @@ export interface ProposalViewProps {
   sealed?: boolean;
 }
 
-export function ProposalView({ doc: d, openUntil, choice, onPick, onAddOn, sign, canSign, titleAs = "h1", guide, side, signedAt, sealed }: ProposalViewProps) {
+export function ProposalView({ doc, accepted, openUntil, choice, onPick, onAddOn, sign, canSign, titleAs = "h1", guide, side, signedAt, sealed }: ProposalViewProps) {
   const Title = titleAs;
+  const d = accepted ? drawnAs(doc, choice) : doc;
   const g = arrange(d);
   const p = d.pricing;
   const pick: Choice | null = p ? choice ?? { optionId: startOption(p), addOnIds: [] } : null;
@@ -153,7 +156,7 @@ export function ProposalView({ doc: d, openUntil, choice, onPick, onAddOn, sign,
                   </span>
                 )}
               </div>
-              {p && pick && rec && <Options p={p} say={say} pick={pick} rec={rec} from={d.from.name} onPick={onPick} onAddOn={onAddOn} live={live} />}
+              {p && pick && rec && <Options p={p} settled={!!accepted && !!d.p3} say={say} pick={pick} rec={rec} from={d.from.name} onPick={onPick} onAddOn={onAddOn} live={live} />}
               {g.invest.map((b) => (
                 <InvestText key={b.id} b={b} />
               ))}
@@ -420,9 +423,9 @@ function ScopeBlock({ b, kicker, lead }: { b: Placed; kicker: ReactNode; lead: b
 
 /* ---------- 02 Timeline and investment ---------- */
 
-function Options({ p, say, pick, rec, from, onPick, onAddOn, live }: { p: Pricing; say: PriceWords; pick: Choice; rec: ChoiceRec; from: string; onPick?: (id: string) => void; onAddOn?: (id: string, on: boolean) => void; live: boolean }) {
+function Options({ p, settled, say, pick, rec, from, onPick, onAddOn, live }: { p: Pricing; /** Accepted, on a version 3 document: nothing left to compare. */ settled: boolean; say: PriceWords; pick: Choice; rec: ChoiceRec; from: string; onPick?: (id: string) => void; onAddOn?: (id: string, on: boolean) => void; live: boolean }) {
   const many = p.options.length > 1;
-  const rows = many ? includedRows(p) : [];
+  const rows = many && !settled ? includedRows(p) : [];
   const t = totalWords(rec, say);
   // The figure, then how often it is billed.
   const price = (o: Pricing["options"][number]) => {
