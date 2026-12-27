@@ -31,6 +31,21 @@ import path from "node:path";
 const dir = mkdtempSync(path.join(tmpdir(), "rn-radar-"));
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
+// A seat's start is a month, and the suite walks four days on: from the 26th or so "last month" is over 30 days old by then,
+// and what the checks call recent no longer is. On those days the whole suite runs as on the 24th.
+const late = Math.max(0, new Date().getUTCDate() - 24) * DAY;
+if (late) {
+  const Real = Date;
+  globalThis.Date = class extends Real {
+    constructor(...a: [] | [number | string | Date]) {
+      if (a.length) super(...(arguments as unknown as [number])); // eslint-disable-line prefer-rest-params
+      else super(Real.now() - late);
+    }
+    static now() {
+      return Real.now() - late;
+    }
+  } as DateConstructor;
+}
 const t0 = Date.now();
 const ago = (ms: number) => new Date(t0 - ms).toISOString();
 /** "YYYY-MM", `n` months before now. */
