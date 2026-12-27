@@ -35,7 +35,7 @@ function MailSheet({ c, mail, waiting, act, busy, onClose, onNext }: { c: PulseC
           <Av name={app.me.name} id={app.me.id} s={42} />
           <span>
             <b>{app.me.name}</b>
-            <small>{mail.subject}</small>
+            <small>To {them || "your client"}</small>
           </span>
         </div>
         <div className="pu-mbody">
@@ -99,7 +99,7 @@ function MailSheet({ c, mail, waiting, act, busy, onClose, onNext }: { c: PulseC
           </button>
         </form>
       )}
-      <button type="button" className="m-btn m-btn-primary by-wide" disabled={!mail.rows.length} onClick={onNext}>
+      <button type="button" className="m-btn m-btn-primary by-wide pu-next" disabled={!mail.rows.length} onClick={onNext}>
         {mail.rows.length ? "Choose who gets it" : "Nothing to send yet"}
       </button>
     </Sheet>

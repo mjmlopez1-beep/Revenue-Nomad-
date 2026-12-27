@@ -1,5 +1,5 @@
 /* The weekly pulse (PulseArea.tsx, SendSheets.tsx): a client's week, line by line, and the email before it goes. */
-.ui3 .w3 .pu-area { display: flex; flex-direction: column; margin-bottom: 48px; }
+.ui3 .w3 .pu-area { display: flex; flex-direction: column; gap: 24px; margin-bottom: 48px; }
 .ui3 .w3 .pu-card { margin-bottom: 0; }
 .ui3 .w3 > .pu-card, .ui3 .w3 .pu-card:last-child { margin-bottom: 0; }
 .ui3 .w3 [data-pulse-card] { margin-bottom: 48px; }
@@ -9,7 +9,7 @@
 .ui3 .w3 .pu-group ul, .ui3 .w3 .pu-left, .ui3 .w3 .pu-mail ul { list-style: none; margin: 0; padding: 0; }
 .ui3 .w3 .pu-group li { border-top: 1px solid var(--m-line); }
 .ui3 .w3 .pu-group li:first-child { border-top: 0; }
-.ui3 .w3 .pu-row { display: flex; align-items: center; gap: 12px; }
+.ui3 .w3 .pu-row { display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 4px 0; }
 .ui3 .w3 .pu-m { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #e4efe8; color: #255c45; font-size: var(--m-fs-14); font-weight: 800; }
 .ui3 .w3 .pu-m.p { background: #f8e7c9; color: #7a4e12; }
 .ui3 .w3 .pu-m.w { background: var(--m-action); color: #0c1f1a; }
@@ -57,3 +57,5 @@
 .ui3 .w3 .pu-opts i { flex: none; width: 22px; height: 22px; border: 2px solid #7a8680; border-radius: 50%; }
 .ui3 .w3 .pu-opts [aria-checked="true"] { border-color: #255c45; background: #f1f7f3; }
 .ui3 .w3 .pu-opts [aria-checked="true"] i { border: 7px solid #255c45; }
+/* The one button of the email's sheet stays in sight under a long email. */
+.ui3 .w3 .pu-next { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 12px #fff; }

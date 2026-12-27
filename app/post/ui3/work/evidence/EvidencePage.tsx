@@ -267,7 +267,12 @@ function Bank() {
   const needle = q.trim().toLowerCase();
   const shown = cases.filter((x) => (tag === "all" || x.workType.includes(tag)) && (!needle || `${x.client.name ?? ""} ${x.client.label} ${x.title} ${x.role} ${x.answers.problem} ${x.answers.numbers} ${x.workType.join(" ")}`.toLowerCase().includes(needle)));
   const resumeCase = resume ? cases.find((x) => x.id === resume.caseId) : null;
-  const sub = cases.length ? `Private to you. ${plural(ready, "case study", "case studies")} ready for proposals${toFinish ? `, ${toFinish} to finish` : ""}.` : "Your proof, private to you. Merlin puts the closest case study into your proposals.";
+  // The new bank says one plain sentence; the page as it is live today keeps its words.
+  const sub = kit
+    ? cases.length
+      ? `${plural(ready, "case study", "case studies")} ready for your proposals${toFinish ? ` and ${toFinish} to finish` : ""}`
+      : "Merlin puts your closest case study into each proposal"
+    : cases.length ? `Private to you. ${plural(ready, "case study", "case studies")} ready for proposals${toFinish ? `, ${toFinish} to finish` : ""}.` : "Your proof, private to you. Merlin puts the closest case study into your proposals.";
 
   return (
     <>

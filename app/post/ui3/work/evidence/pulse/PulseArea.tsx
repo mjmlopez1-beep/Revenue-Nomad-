@@ -477,7 +477,7 @@ function LeftCard({ c, w, act, busy }: { c: PulseClientView; w: WeekView; act: D
             <li key={x.id}>
               <span>
                 <b>{x.what || LEFT_WORDS[x.kind][0]}</b>
-                <small>{x.kind === "one" ? "Your 1-on-1s are never read" : x.what ? LEFT_WORDS[x.kind][0] : call ? `${dayWords(call.day)}, ${call.title}` : ""}</small>
+                <small>{x.kind === "one" ? "Your one-on-ones are never read" : x.what ? LEFT_WORDS[x.kind][0] : call ? `${dayWords(call.day)}, ${call.title}` : ""}</small>
               </span>
               {can ? (
                 <button type="button" className="pu-eye" aria-pressed="false" disabled={busy} onClick={() => void act({ op: "in", id: c.id, week: w.id, left: x.id }, "The line is in your week")}>
