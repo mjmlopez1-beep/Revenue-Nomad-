@@ -9354,6 +9354,24 @@ export async function aboutCells(token: string | null, ids: string[], opts: { as
   for (const c of v.companies) about[c.id] = c.cells.about ?? { s: "empty" };
   return { about };
 }
+/** siteReadAt by a company's public id, for the connector. */
+export async function siteReadDay(publicId: string): Promise<string | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = viewGraph(seed, s);
+  const id = companyIndex(g).get(publicId);
+  return id && g.companies.has(id) ? siteReadAt(readOf(s), id)?.slice(0, 10) ?? null : null;
+}
+/** The last day a read reached the company's own website, whoever read it: a try that failed does not count. Null: never, so what is on file came with the records or from a posting. */
+function siteReadAt(s: State, companyId: string): string | null {
+  const a = s.about?.companies[companyId];
+  const l = s.leaders?.[companyId];
+  const days = [
+    a && ((a.s === "filled" && !a.why) || a.why === "about already on file") ? a.at : null,
+    a?.sellsOk ? a.sellsAt ?? null : null,
+    l ? l.readAt ?? (leadersReadOk(l) ? l.checkedAt : null) : null,
+  ];
+  return days.reduce<string | null>((last, x) => (x && (!last || x > last) ? x : last), null);
+}
 
 /**
  * The domain a company's logo is drawn from, for GET /api/logo/<id> (lib/logo.ts): its website's
@@ -17945,11 +17963,36 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     }
     for (const [name, b] of Object.entries(boards)) if (nowMs - Date.parse(b.at ?? now) > BOARD_FORGET_AFTER) delete boards[name];
 
+    // The links each company's own career page listed in this scan: a role the screen passes over is still posted there.
+    const listedAt = new Map<string, Set<string>>();
+    const stillListed = (r: RoleTrack) => {
+      if (!partOn("pay") || throughAnother(r.kind)) return false;
+      let on = listedAt.get(r.companyId);
+      if (!on) {
+        const rec = readOf(s.careerRoles ?? {})[r.companyId];
+        listedAt.set(r.companyId, (on = new Set(rec && Math.abs(nowMs - Date.parse(rec.at)) < DAY_MS ? rec.roles.map((x) => keyOfLink(x.u)) : [])));
+      }
+      return on.size > 0 && [r.url, ...(r.urls ?? [])].some((u) => u && on.has(keyOfLink(u)));
+    };
     const closedNow: RoleTrack[] = [];
     for (const [k, r] of Object.entries(roles)) {
-      if (r.closedAt || seen.has(k)) continue;
+      if (seen.has(k) || (r.closedAt && r.closedBy !== "scan")) continue;
       const e = g.engagements.get(r.engagementId);
       if (!e) continue;
+      if (stillListed(r)) {
+        r.lastSeen = now;
+        delete r.misses;
+        delete r.missAt;
+        delete r.absentAt;
+        if (r.closedAt && !claimed(r.engagementId)) {
+          r.closedAt = null;
+          delete r.closedBy;
+          put(r.engagementId, "status", "Open role");
+          res.reopened++;
+        }
+        continue;
+      }
+      if (r.closedAt) continue;
       if (r.source !== "seed" && answeredNow.has(r.source)) r.absentAt ??= now;
       const unseen = nowMs - Date.parse(r.lastSeen);
       let due = clean.size > 0 && unseen > (r.source === "seed" ? SEED_ROLE_LIFE : STALE_AFTER);
@@ -18536,6 +18579,24 @@ export function noteCareers(d: State, seed: Seed, byDomain: Map<string, RawRole[
   return added;
 }
 
+const cleanLink = (u: string) => cleanValue(fieldDef("engagement", "posting")!, u).value ?? "";
+/** Open roles on file that came from a board several companies share and are another company's: each says so, and is never this company's opening. */
+function noteOthersRoles(d: State, byDomain: Map<string, RawRole[]>, ids: ReadonlyMap<string, string>): void {
+  const links = new Map<string, Set<string>>();
+  for (const [domain, jobs] of byDomain) {
+    const id = ids.get(domain);
+    if (id) links.set(id, new Set(jobs.map((j) => urlKey(cleanLink(j.url)))));
+  }
+  for (const [key, was] of Object.entries(readOf(d.scan.roles))) {
+    const theirs = links.get(was.companyId);
+    if (!theirs || was.closedAt || !was.source.startsWith("careers:") || ![was.url, ...(was.urls ?? [])].some((u) => u && theirs.has(urlKey(cleanLink(u))))) continue;
+    const r = d.scan.roles[key];
+    r.kind = "via";
+    r.poster ??= "firm";
+    r.kindWhy = "The posting is about another company";
+  }
+}
+
 /** Let go of boards that are another company's: the domain is looked up again later, and what their feed gave moves aside. Counts only in the log. */
 function dropBoards(d: State, g: Graph, boards: Map<string, AtsBoard>, at: string, ids: ReadonlyMap<string, string>): void {
   const aside = (d.scan.atsAside ??= {});
@@ -18596,7 +18657,8 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const sales = new Map<string, number>();
   const teams = new Map<string, Record<string, number>>();
   const roles = new Map<string, RawRole[]>();
-  const sources = atsSources(boards, { fetch: opts.feed ?? fetchFeed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), roles: (d, j) => roles.set(d, j) });
+  const others = new Map<string, RawRole[]>();
+  const sources = atsSources(boards, { fetch: opts.feed ?? fetchFeed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), roles: (d, j) => roles.set(d, j), others: (d, j) => others.set(d, j) });
   const save = async () => {
     // Everything read before the change: who is on file where, and what each posting says (18,000 postings of a few pages each).
     await warmSiteNames();
@@ -18614,6 +18676,7 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
       if (sales.size) noteSalesHires(d, seedD, sales, at, ids);
       if (teams.size) noteTeamHires(d, seedD, teams, at, ids);
       if (roles.size) noteCareers(d, seedD, roles, at, ids);
+      if (others.size) noteOthersRoles(d, others, ids);
       return { found: Object.values(fresh).filter((e) => e.board).length, tried: Object.keys(fresh).length, gone: gone.size };
     }, { graph: true });
   };

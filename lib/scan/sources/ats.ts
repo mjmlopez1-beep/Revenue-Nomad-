@@ -650,6 +650,8 @@ export function atsSources(
     teamCount?: (domain: string, counts: Record<string, number>) => void;
     /** Every role the feed lists, full-time included, for the read's open roles (lib/read/careers.ts). */
     roles?: (domain: string, jobs: ScanRawJob[]) => void;
+    /** The postings on its board that are another company's (ownPostings). */
+    others?: (domain: string, jobs: ScanRawJob[]) => void;
   } = {},
 ): ScanSource[] {
   const fetch = opts.fetch ?? fetchFeed;
@@ -667,6 +669,7 @@ export function atsSources(
         const listed = parseFeed(board, feedBody(board, r.text), company);
         const parsed = listed && partOn("pay") ? ownPostings(listed, company) : listed;
         if (parsed) ok++;
+        if (parsed && listed && parsed.length < listed.length) opts.others?.(company.domain.toLowerCase(), listed.filter((j) => !parsed.includes(j)));
         // Only a feed that answered and read counts: a failure is never read as no sales hires.
         if (parsed) opts.salesCount?.(company.domain.toLowerCase(), salesHireCount(parsed));
         if (parsed) opts.teamCount?.(company.domain.toLowerCase(), teamHireCounts(parsed));

@@ -343,9 +343,14 @@ const LABEL_SAYS: Record<string, RegExp> = {
   Sales: /\bcro\b|revenue/i, Marketing: /\bcmo\b|marketing/i, Growth: /\bcgo\b|growth/i, "Customer Success": /\bcco\b|customer/i, Finance: /\bcfo\b|financ/i,
   Technology: /\bcto\b|technolog|technical/i, Operations: /\bcoo\b|operat/i, People: /\bchro\b|people|human/i, Product: /\bcpo\b|product/i, Legal: /\bclo\b|legal/i,
 };
-/** A website title worth keeping beside the function: a C-level one the short label would rename. */
+/** What a VP's, a head's or a director's title has to say for "VP Marketing" to be that job, where the function's own name is not the only word for it. */
+const FN_SAYS: Record<string, RegExp> = {
+  Sales: /\bsales\b/i, RevOps: /\brev(?:enue)?[ -]?op(?:s|erations)\b/i, Partnerships: /\bpartner(?:s|ships?)?\b/i, Technology: /\btech(?:nology|nical)?\b/i, People: /\bpeople\b/i, Operations: /\bop(?:s|erations)\b/i, "Customer Success": /\b(?:customer|client) success\b/i,
+};
+const fnSaid = (fn: string, title: string) => (FN_SAYS[fn] ? FN_SAYS[fn].test(title) : title.toLowerCase().includes(fn.toLowerCase()));
+/** A website title worth keeping beside the function: one the short label would rename ("VP Corporate Communication" is never "VP Marketing"). */
 export const sitesTitle = (fn: string, level: LeaderLevel, title: string | null | undefined): string | undefined =>
-  level === "C-level" && title && title.length <= 60 && LABEL_SAYS[fn] && !LABEL_SAYS[fn].test(title) ? title : undefined;
+  title && title.length <= 60 && (level === "C-level" ? LABEL_SAYS[fn] && !LABEL_SAYS[fn].test(title) : !fnSaid(fn, title)) ? title : undefined;
 /** What a leader line calls the job: their own title when the label would rename it, else the label. */
 export const leadTitle = (l: Pick<LeadLine, "fn" | "level"> & { title?: string }): string => l.title ?? roleLabel(l.fn, l.level);
 

@@ -27,7 +27,7 @@ import { kindLabel as radarKindLabel } from "@/lib/radar/format";
 import { seatTitle } from "../seatTitle";
 import { sendWords } from "./send";
 import { randomBytes } from "crypto";
-import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadSeed, loadState, onFreePlan, perform, savedViewsFull, updateConnector, viewPatch, type Member } from "../table";
+import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadSeed, loadState, onFreePlan, perform, savedViewsFull, siteReadDay, updateConnector, viewPatch, type Member } from "../table";
 import { upgradeUrl } from "../plan";
 import { TRIAL_NAME, planName } from "../billing/rules";
 import type { Action, Cell, EngagementRec, IcpKey, Me, PersonRec, RateStat } from "../tableTypes";
@@ -424,6 +424,7 @@ export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
     ...(holder?.s === "value" && holder.unverified ? { holder_verified: false } : {}),
     ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
     ...(e.posted ? { posted: e.posted } : {}),
+    ...(open && e.lastSeen ? { last_listed: dayOfIso(e.lastSeen) } : {}),
     ...(e.reportsTo ? { reports_to: e.reportsTo } : {}),
     ...(e.closed ? { closed: dayOfIso(e.closedAt ?? e.closed) } : {}),
     ...(e.unseen ? { note: "Not seen in the last scan of its job board, so it may have closed." } : {}),
@@ -858,7 +859,9 @@ export async function getCompany(ctx: Ctx, a: { company: string }): Promise<Tool
   const mv = await memberView(ctx.member);
   const i = companyInfo(mv, a.company);
   // [smart ways in] how many ways in through people the member knows, never who: the app shows them.
-  return { ...companyOut(i, mv, publicBase() ?? ctx.origin, await aboutOf(ctx, i)), ...readOut(i, mv), ...(await pathsLine(ctx.member, i.c.id).catch(() => ({}))) };
+  // The day the company's own website was last read: what is on file from before that read came with the records.
+  const read = i.c.hidden || i.c.cells.website?.s !== "value" ? null : { website_read: (await siteReadDay(i.c.id)) ?? "Not read yet" };
+  return { ...companyOut(i, mv, publicBase() ?? ctx.origin, await aboutOf(ctx, i)), ...(read ?? {}), ...readOut(i, mv), ...(await pathsLine(ctx.member, i.c.id).catch(() => ({}))) };
 }
 
 export interface RoleArgs {

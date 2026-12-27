@@ -67,6 +67,8 @@ const seed = {
     co("c_blank", "Marrowstone"),
     co("c_two", "Alderwick"),
     co("c_one", "Alderstone"),
+    co("c_brand", "Wexcombe", { website: "wexcombe.ai", hq: "Reno, Nevada" }),
+    co("c_posted", "Ashgrove", { hq: "Reno, Nevada" }),
   ],
   engagements: [
     { id: "e_sup1", companyId: "c_supplier", verified: false, fields: { source: "Seat scan", type: "Fractional", function: "Marketing", role: "Fractional CMO", start: "2025-01", status: "Active" } },
@@ -416,6 +418,36 @@ const job = (title: string, description: string) => ({ title, url: "https://boar
 const ai = { name: "Harborline.ai", domain: "harborline.ai" };
 eq("job board: a brand's board, only the postings that name this company's site", ownPostings([job("Browser engineer", "Read www.harborline.org/mission or write to jobs@harborline.org"), job("Designer", "See harborline.org and harborline.ai"), job("Research lead", "You will work on harborline.ai")], ai).map((j) => j.title), ["Research lead"]);
 eq("job board: a board that names no other site comes back whole", ownPostings([job("Engineer", "Come work with us"), job("Designer", "harborline.ai is hiring")], ai).length, 2);
+
+/* ---------- 7b. a title is never renamed into another job, and teaching work is no leader's seat ---------- */
+
+{
+  const { leadPhrase, sitesTitle } = await import("../lib/leaders/types");
+  const called = (fn: string, level: "C-level" | "VP" | "Head" | "Director", title: string) => leadPhrase({ fn, level, kind: "full-time", ...(sitesTitle(fn, level, title) ? { title } : {}) });
+  for (const [fn, level, title, want] of [
+    ["Marketing", "VP", "VP, Corporate Communication", "full-time VP, Corporate Communication"],
+    ["Marketing", "VP", "Vice President, Marketing", "full-time VP Marketing"],
+    ["Marketing", "Head", "Head of Public Relations", "full-time Head of Public Relations"],
+    ["Marketing", "Head", "Head of Marketing and Public Relations", "full-time Head of Marketing"],
+    ["Sales", "VP", "VP of Business Development", "full-time VP of Business Development"],
+    ["Sales", "VP", "Senior Vice President of Sales, Americas", "full-time VP Sales"],
+    ["Technology", "VP", "VP, Engineering", "full-time VP, Engineering"],
+    ["Technology", "VP", "VP Technology", "full-time VP Technology"],
+    ["People", "Director", "Director of HR", "full-time Director of HR"],
+    ["RevOps", "Director", "Director, Revenue Operations", "full-time Director of RevOps"],
+    ["Sales", "C-level", "Chief Revenue Officer", "full-time CRO"],
+  ] as const) eq(`title: "${title}" leading ${fn}`, called(fn, level, title), want);
+
+  const { careersView } = await import("../lib/read/careers");
+  const { rolesOf } = await import("../lib/read/theRead");
+  const role = (title: string) => {
+    const careers = careersView({ at: NOW, roles: [{ t: title, u: "https://jobs.test/a", s: day(2), f: null, l: 1 }] }, false, "Larkfield Energy", t0);
+    const r = rolesOf({ engagements: [], careers } as never, null, t0)[0];
+    return [r.lead, r.fractional];
+  };
+  eq("teaching: an instructor of record on a contract is neither a leader's seat nor a fractional one", role("Instructor of Record / Program Director (Contract)"), [false, false]);
+  eq("  a director of the people who teach, on a contract, is both", role("Director of Instructor Success (Contract)"), [true, true]);
+}
 
 /* ---------- 8. the money check of the paid reader ---------- */
 
@@ -1012,6 +1044,69 @@ await again();
   const signals = (id: string) => buyingSignals(info(id), { function: "Sales" } as never).find((x) => x.key === "hiringNow")?.on ?? null;
   check("a role the last scan did not see is no sign of hiring now", !gone || gone.quiet === true || !!gone.closed, gone);
   eq("and the company does not read as hiring now, one with a live role does", [signals("c_unseen"), signals("c_post")], [false, true]);
+}
+
+/* A board a brand shares: a role on file from it that is the other company's is let go in the scan that finds it out. */
+{
+  const links = (n: number) => `https://boards.greenhouse.io/wexcombe/jobs/${n}`;
+  const body = (org: string) => ({ jobs: [
+    { title: "Fractional Head of Marketing", absolute_url: links(1), first_published: iso(4), content: `A fractional head of marketing, 15 hours a week. Read ${org}/mission.` },
+    { title: "Fractional CFO", absolute_url: links(2), first_published: iso(4), content: "A fractional CFO, 10 hours a week, for wexcombe.ai." },
+    { title: "Browser Engineer", absolute_url: links(3), first_published: iso(4), content: `Full-time with benefits. Read ${org}/mission.` },
+  ] });
+  await T.mutate((s) => { ((s.scan as any).ats ??= {})["wexcombe.ai"] = { at: iso(2), board: { ats: "greenhouse", slug: "wexcombe" } }; }); // eslint-disable-line @typescript-eslint/no-explicit-any
+  const { collectOpenRoles } = await import("../lib/scan/collect");
+  const night = async (org: string, on: string) => {
+    const feed = async (u: string) => (/boards\/wexcombe\/jobs/.test(u) ? { status: 200, text: JSON.stringify(body(org)) } : { status: 404, text: "" });
+    const cs = await t.careerSources({ feed, site: (async () => null) as never, now: Date.parse(on), max: 0 });
+    const got = await collectOpenRoles({ sources: cs.sources, now: Date.parse(on) });
+    await cs.save();
+    await t.applyScan({ roles: got.all, sources: got.sources, screenedOut: (got as { screenedOut?: never[] }).screenedOut ?? [] } as never, on);
+    await again();
+  };
+  const listed = () => (info("c_brand").c.careers?.roles ?? []).map((r) => r.title).sort();
+  const hires = (title: string) => ((e) => (e ? !e.closed && !e.quiet && !e.unseen : null))(eng("c_brand", title));
+  await night("our site", iso(1));
+  eq("shared board: with nothing on it about a neighbor, every role is the company's", [hires("Fractional Head of Marketing"), hires("Fractional CFO"), listed().length], [true, true, 3]);
+  await night("wexcombe.org", NOW);
+  eq("shared board: the role on file that is the neighbor's is no hire of this company's, its own still is", [eng("c_brand", "Fractional Head of Marketing")?.kind, hires("Fractional Head of Marketing"), hires("Fractional CFO")], ["via", false, true]);
+  eq("  and only its own is in its open roles", listed(), ["Fractional CFO"]);
+}
+
+/* A role the screen passes over, on a career page that still lists it: never "closed" for that. */
+{
+  const link = (n: number) => `https://boards.greenhouse.io/ashgrove/jobs/${n}`;
+  const mine = (n: number, title: string) => ({ ...scanned(n, "Ashgrove", "c_posted", title, "Marketing"), url: link(n), source: "careers:greenhouse" });
+  const scan = (r: ReturnType<typeof mine>[]) => ({ roles: r, sources: [{ source: "careers:greenhouse", fetched: 20, matched: 2 }] }) as unknown as Parameters<typeof t.applyScan>[0];
+  await t.applyScan(scan([mine(11, "Fractional Head of Brand"), mine(12, "Fractional Head of Content"), mine(13, "Fractional Head of Growth")]), iso(20));
+  await T.mutate((s) => {
+    const by = (n: number) => Object.values(s.scan.roles).find((r) => r.url.endsWith(`ashgrove/jobs/${n}`))! as { closedAt: string | null; closedBy?: string; engagementId: string };
+    for (const [n, how] of [[11, "scan"], [12, "scan"], [13, "posting-closed"]] as const) {
+      const r = by(n);
+      r.closedAt = iso(3);
+      r.closedBy = how;
+      s.values[`${r.engagementId}.status`] = { value: "Closed", by: "scan", at: iso(3), status: "live" };
+    }
+    (s as any).careerRoles = { ...(s as any).careerRoles, c_posted: { at: NOW, roles: [11, 13].map((n) => ({ t: "A role", u: link(n), s: day(20), f: "Marketing" })) } }; // eslint-disable-line @typescript-eslint/no-explicit-any
+  });
+  process.env.RN_SITE_FACTS = "0";
+  await t.applyScan(scan([]), NOW);
+  process.env.RN_SITE_FACTS = "1";
+  await again();
+  eq("still posted: with the switch off a closed role stays closed", !!eng("c_posted", "Fractional Head of Brand")?.closed, true);
+  await t.applyScan(scan([]), NOW);
+  await again();
+  eq("still posted: open while its career page lists it; one it does not list, and one its own page calls closed, stay closed", ["Brand", "Content", "Growth"].map((x) => !!eng("c_posted", `Fractional Head of ${x}`)?.closed), [false, true, true]);
+}
+
+/* The day a company's website was last read, and the day a posting was last listed. */
+{
+  const { getCompany } = await import("../lib/mcp/tools");
+  const ask = async (id: string) => (await getCompany({ member: { id: "m1", token: "tok-vera", name: "Vera Tran" }, origin: "https://merlin.test" } as never, { company: info(id).c.id })) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const [read, never] = [await ask("c_none"), await ask("c_posted")];
+  eq("dates: the day its website was read, and that it never was", [read.website_read, never.website_read], [day(0), "Not read yet"]);
+  const seats = (await ask("c_post")).seats as { role?: string; last_listed?: string }[];
+  eq("dates: an open role says when its board last listed it", seats.find((x) => x.role === "Fractional VP Sales")?.last_listed, day(0));
 }
 
 /* ---------- 15. someone new, someone gone, someone who asked to be removed ---------- */

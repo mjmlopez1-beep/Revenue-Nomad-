@@ -26,6 +26,7 @@ import type { OppWay } from "../opportunity";
 import type { RouteView } from "../paths/types";
 import { canIntroduce, catchUpRoute, helloRoute, metFirst, peerAct, thereNow } from "../paths/ties";
 import type { CompanyCareers } from "./careers";
+import { TEACHING_WORK } from "../seniority";
 import { leaderTitle } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
 import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
@@ -204,7 +205,7 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
     push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), from: "scan" });
   }
   for (const r of c.careers?.roles ?? []) {
-    push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
+    push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title) && !TEACHING_WORK.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
   }
   return out.sort((x, y) => Number(!!x.old) - Number(!!y.old) || Number(y.mine) - Number(x.mine) || flat(y.day).localeCompare(flat(x.day)));
 }
