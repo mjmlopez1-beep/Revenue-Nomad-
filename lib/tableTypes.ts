@@ -385,6 +385,8 @@ export interface Me {
   freeCompany?: boolean;
   /** The trial, billing live: companies it still opens in full today, of TRIAL_OPENS_DAILY. Left out otherwise. */
   proOpens?: { left: number; of: number };
+  /** Today's undos of an unlock are used (UNLOCK_UNDOS_DAILY): no page offers one before the spend. */
+  undosUsed?: true;
   /**
    * A first the member reached and hasn't seen marked yet (lib/milestones.ts milestoneDue): their first note sent,
    * first reply or first win, from their own pipeline, in the last MILESTONE_FRESH_DAYS days. `company` is its public

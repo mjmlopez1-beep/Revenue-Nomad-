@@ -94,6 +94,7 @@ const REGISTERED: [string, string, string][] = [
   ["NOTES_MAX", "lib/pulse/read.ts", "Characters of one call's notes read for the weekly pulse (RN_PULSE). Service bound, for what a read may cost: real notes are shorter."],
   ["BARE_MAX", "lib/pulse/read.ts", "Characters read of a call that has no notes, for the weekly pulse. Service bound, for what a read may cost."],
   ["WEEK_MAX", "lib/pulse/read.ts", "Characters of one client's whole week read at once. Service bound, for what a read may cost."],
+  ["UNLOCK_UNDOS_DAILY", "lib/table.ts", "Unlocks one member can take back in a UTC day; past it no Undo is offered, and one offered before says \"You've used today's undos, so this one stays yours.\" (checked at its edge in test-undo-unlock)."],
   ["NAMED_MAX", "lib/google/types.ts", "Contacts kept by name alone (no title) from Google, for \"Is this your contact?\". Storage bound: only names that match one seat holder are kept."],
   ["SMALL_MAX", "lib/paths/evidence.ts", "People at a company small enough that two who overlapped there would have met. A rule about evidence, checked at its edge in test-ties."],
   ["SAME_MAX", "lib/paths/types.ts", "Answers to \"Is this your contact?\" kept for one member. Storage bound, the newest kept."],
