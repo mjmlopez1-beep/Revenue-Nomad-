@@ -185,6 +185,10 @@ export interface MailRow {
   what: string;
   detail: string;
 }
+/** How far a line is, in words: the email and its preview say it beside the icon, so it reads with pictures off. */
+export const MARK_WORDS: Record<MailRow["mark"], string> = { done: "Done", going: "Under way", not: "Not started", else: "Also done", team: "Your team" };
+/** The small line under what happened: "Done · All from phone calls". */
+export const underLine = (r: Pick<MailRow, "mark" | "detail">): string => [MARK_WORDS[r.mark], r.detail].filter(Boolean).join(" \u00B7 ");
 export interface WeekMail {
   subject: string;
   title: string;

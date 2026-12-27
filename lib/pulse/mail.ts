@@ -5,7 +5,7 @@
  */
 import { MAIL, escHtml, footerNote, mailButton, mailFootLink, mailH, mailShell, oneLine } from "../email";
 import { artShell } from "../emailArt";
-import type { MailRow, WeekMail } from "./types";
+import { MARK_WORDS, underLine, type MailRow, type WeekMail } from "./types";
 
 const MARK: Record<MailRow["mark"], [string, string, string]> = {
   done: ["\u2713", "#E4EFE8", "#255C45"],
@@ -14,12 +14,11 @@ const MARK: Record<MailRow["mark"], [string, string, string]> = {
   else: ["+", "#C9F24B", "#0C1F1A"],
   team: ["\u2605", "#E4EFE8", "#255C45"],
 };
-export const MARK_WORDS: Record<MailRow["mark"], string> = { done: "Done", going: "Under way", not: "Not started", else: "Also done", team: "Your team" };
 const first = (n: string) => oneLine(n).split(" ")[0].slice(0, 40);
 
-const row = (r: MailRow) => {
+const row = (r: MailRow, under = underLine(r)) => {
   const [m, bg, fg] = MARK[r.mark];
-  return `<tr><td width="40" valign="top" style="padding:12px 0;border-top:1px solid ${MAIL.line}"><div role="img" aria-label="${MARK_WORDS[r.mark]}" style="width:28px;height:28px;border-radius:14px;background:${bg};color:${fg};font:700 14px/28px ${MAIL.font};text-align:center">${m}</div></td><td valign="top" style="padding:14px 0 12px;border-top:1px solid ${MAIL.line};font:700 16px/22px ${MAIL.font};color:${MAIL.ink}">${escHtml(r.what)}${r.detail ? `<div style="font:400 14px/20px ${MAIL.font};color:${MAIL.muted}">${escHtml(r.detail)}</div>` : ""}</td></tr>`;
+  return `<tr><td width="40" valign="top" style="padding:12px 0;border-top:1px solid ${MAIL.line}"><div aria-hidden="true" style="width:28px;height:28px;border-radius:14px;background:${bg};color:${fg};font:700 14px/28px ${MAIL.font};text-align:center">${m}</div></td><td valign="top" style="padding:14px 0 12px;border-top:1px solid ${MAIL.line};font:700 16px/22px ${MAIL.font};color:${MAIL.ink}">${escHtml(r.what)}${under ? `<div style="font:400 14px/20px ${MAIL.font};color:${MAIL.muted}">${escHtml(under)}</div>` : ""}</td></tr>`;
 };
 const table = (rows: string) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px">${rows}</table>`;
 
@@ -60,8 +59,8 @@ export function weekEmail(o: { member: string; mail: WeekMail; stop: string }): 
   const body = [
     mailH(escHtml(m.title), "margin:0 0 20px"),
     m.goal ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 20px"><tr><td bgcolor="${MAIL.pine}" style="background-color:${MAIL.pine};border-radius:16px;padding:18px"><div style="font:700 14px/20px ${MAIL.font};color:${MAIL.volt}">The goal</div><div style="margin-top:6px;font:700 20px/26px ${MAIL.font};color:${MAIL.bone}">${escHtml(m.goal)}</div></td></tr></table>` : "",
-    table(m.rows.map(row).join("")),
-    next.length ? `<p style="margin:0 0 4px;font:700 14px/20px ${MAIL.font};color:${MAIL.muted}">Next</p>${table(m.next.map((n) => row({ mark: "going", what: n.what, detail: n.due })).join(""))}` : "",
+    table(m.rows.map((r) => row(r)).join("")),
+    next.length ? `<p style="margin:0 0 4px;font:700 14px/20px ${MAIL.font};color:${MAIL.muted}">Next</p>${table(m.next.map((n) => row({ mark: "going", what: n.what, detail: "" }, n.due)).join(""))}` : "",
   ].join("\n");
   // The member's name where Merlin's own emails wear its wordmark: this one is theirs. No picture is loaded from anywhere.
   const top = `<tr><td bgcolor="${MAIL.pine}" class="cb-gut cb-bar" style="padding:16px 28px;background-color:${MAIL.pine};border-radius:14px 14px 0 0;font:700 18px/24px ${MAIL.font};color:${MAIL.bone}">${escHtml(me)}</td></tr>`;

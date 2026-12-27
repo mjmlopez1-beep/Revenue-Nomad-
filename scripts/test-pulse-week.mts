@@ -182,6 +182,8 @@ async function inProcess() {
   check("one email, to the person tapped alone", f.mails.length === 1 && m.to === "renee@larkfield.example" && went.sentNow.join() === "Renee Oduya");
   check("in the member's name, and replies go to the member", m.from === '"Vera Tran" <post@example.com>' && m.reply === "vera.pulserig@example.com", [m.from, m.reply]);
   check("it says what the member saw", m1.rows.every((r) => m.text.includes(r.what) && m.html.includes(r.what)) && m.text.includes("The goal: 50 meetings a month") && !/discount|1:1|best month|Two new deals/.test(m.text + m.html));
+  const plain = m.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  check("done and under way are said in words, in the email and in its plain text", /12 meetings booked Done/.test(plain) && /First ad running Under way/.test(plain) && m.text.includes("Done: 12 meetings booked") && m.text.includes("Under way: First ad running"), plain);
   check("the footer: where a reply goes, who sent it, how to stop", m.text.includes("Reply and it goes to Vera") && m.text.includes("Sent by Merlin for Vera") && m.html.includes("Stop these emails"));
   const links = [...m.html.matchAll(/(?:href|src)="([^"]+)"/g)].map((x) => x[1]);
   check("no picture and no link but the one that stops it: opens aren't counted", !/<img/i.test(m.html) && links.length > 0 && links.every((x) => /\/api\/pulse\/stop\?t=/.test(x)), links);
@@ -290,6 +292,29 @@ async function inProcess() {
     check(name, w.state === "ready" && !w.goesAt && f.mails.length === was + mails && !f.mails.slice(was).some((m) => m.to.includes(a2email)), { w, mails: f.mails.length - was });
   };
   const cur = async () => ({ id, week: (await last()).id });
+  await waits("a week with no call in it: it waits", (w) => void (w.calls = []));
+  // The real reading, on a Friday with no call at all.
+  const quietFri = FRI + 21 * DAY;
+  const nMails = f.mails.length;
+  await K.pulseTick(quietFri);
+  await K.pulseTick(quietFri + HOUR);
+  await K.pulseTick(quietFri + 2 * HOUR);
+  check("read by Merlin and no calls that week: nobody gets anything, the member no notice", (await last()).state === "quiet" && !(await last()).goesAt && f.mails.length === nMails, await last());
+  await T.tableInternals.mutate((s) => void (s.pulse!.mem_vera.find((c) => c.id === id)!.weeks.pop()));
+  // The plan ends: before the look, and in the hour after it.
+  const plan = (await state()).billing!.members.mem_vera;
+  const setPlan = (x: typeof plan) => T.tableInternals.mutate((s) => void (s.billing!.members.mem_vera = x));
+  const ended = (await state()).billing!.members.mem_free;
+  await setPlan(ended);
+  await waits("the member's plan had ended: nothing goes, and nobody is told", undefined);
+  await setPlan(plan);
+  await waits("the plan ended in the hour: it doesn't go", undefined, async () => setPlan(ended), undefined, 1);
+  await setPlan(plan);
+  const stopKey = (await lark()).people.find((p) => p.id === a2.personId)!.stop;
+  const tapStop = (d: string) => S.POST(new Request(`https://post.example.com/api/pulse/stop?t=${stopKey}`, { method: "POST", body: `do=${d}`, headers: { "content-type": "application/x-www-form-urlencoded" } }));
+  await waits("the client tapped Stop these emails in the hour: it doesn't go", undefined, async () => tapStop("stop"), undefined, 1);
+  await waits("  nor any week after it, and the member isn't told one will", undefined);
+  await tapStop("start");
   await waits("a line left to answer: it waits", (w) => void (w.lines[0].ask = "right"));
   await waits("a call not known to be theirs: it waits", (w) => void w.ask.push({ id: "k2", title: "New note", day: w.start }));
   await waits("a kind word with nobody's name: it waits", (w) => void w.praise.push({ id: "p1", quote: "Great week", call: "k1" }));
@@ -471,6 +496,14 @@ async function served() {
         check("the preview holds what the client gets, not what is the member's alone", seen.includes("50 meetings a month") && seen.includes("Dealer list ready") && !seen.includes("Two new deals"), seen);
         await p.waitForTimeout(2500);
         await shot("p7-email");
+        const inMail = await sheet.locator(".pu-mbody li").allInnerTexts();
+        check("the preview says in words what is done and what is under way", inMail.some((x) => /12 meetings booked\s+Done/.test(x)) && inMail.some((x) => /First ad running\s+Under way/.test(x)), inMail);
+        const clear = await sheet.evaluate((el) => {
+          el.scrollTop = el.scrollHeight;
+          return el.querySelector(".m-acts")!.getBoundingClientRect().top - [...el.querySelectorAll(".pu-foot")].at(-1)!.getBoundingClientRect().bottom;
+        });
+        check(`at ${width}: scrolled down, the email's last line is clear of the button`, clear >= 16, clear);
+        await shot("p7-email-end");
         await sheet.getByRole("button", { name: "Choose who gets it" }).click();
         await sheet.getByRole("button", { name: "+ Renee Oduya" }).click();
         await sheet.locator("[data-send]", { hasText: "Send to Renee" }).waitFor();

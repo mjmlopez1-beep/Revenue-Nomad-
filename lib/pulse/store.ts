@@ -618,7 +618,7 @@ export async function sendTo(memberId: string, clientId: string, weekId: string,
     const w = weekIn(c, weekId);
     if (w.state === "kept" || w.state === "quiet") throw new PulseProblem(w.state === "quiet" ? PULSE_WORDS.empty : PULSE_WORDS.went, 409);
     // With no tap: the member's yes, the hour and every line are looked at again, in the write that marks it sent.
-    if (o.alone && !(pulseAutoOn() && w.state === "ready" && nothingLeft(w) && Date.parse(goingAt(c, w) ?? "") <= nowMs && autoPeople(c).length === ids.length && granolaLinked(s, memberId))) throw new PulseProblem(PULSE_WORDS.week, 409);
+    if (o.alone && !(pulseAutoOn() && w.state === "ready" && w.calls.length > 0 && nothingLeft(w) && Date.parse(goingAt(c, w) ?? "") <= nowMs && autoPeople(c).length === ids.length && granolaLinked(s, memberId))) throw new PulseProblem(PULSE_WORDS.week, 409);
     if (!ids.length) throw new PulseProblem(PULSE_WORDS.who);
     const to = ids.map((id) => c.people.find((p) => p.id === id)).filter((p) => !!p);
     if (!to.length) throw new PulseProblem(PULSE_WORDS.who);
@@ -636,6 +636,12 @@ export async function sendTo(memberId: string, clientId: string, weekId: string,
   const went: string[] = [];
   const not: string[] = [];
   for (const p of go.to) {
+    // They may have tapped "Stop these emails" since the write above.
+    const now = byStop(await loadState(), p.stop);
+    if (!now || now.p.stoppedAt) {
+      not.push(p.id);
+      continue;
+    }
     const stop = `${origin}/api/pulse/stop?t=${p.stop}`;
     const m = weekEmail({ member: go.me.name, mail: go.mail, stop });
     let sure = false;

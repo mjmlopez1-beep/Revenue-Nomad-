@@ -6,12 +6,12 @@
  */
 import { useState, type FormEvent } from "react";
 import { useApp } from "../../../../shell/pages";
-import { PULSE_KEEP, and, type PulseClientView, type SendHow, type WeekMail } from "@/lib/pulse/types";
+import { PULSE_KEEP, and, underLine, type PulseClientView, type SendHow, type WeekMail } from "@/lib/pulse/types";
 import { Av, Sheet } from "../../parts";
 import type { Do } from "./PulseArea";
 
 const firstOf = (n: string) => n.trim().split(/\s+/)[0] ?? "";
-const MARK = { done: ["\u2713", "Done", ""], going: ["\u2192", "Under way", "p"], not: ["\u00B7", "Not started", "n"], else: ["+", "Also done", "w"], team: ["\u2605", "Your team", ""] } as const;
+const MARK = { done: ["\u2713", ""], going: ["\u2192", "p"], not: ["\u00B7", "n"], else: ["+", "w"], team: ["\u2605", ""] } as const;
 
 export function SendSheets({ c, mail, waiting, act, busy, onClose, auto }: { c: PulseClientView; mail: WeekMail; waiting: number; act: Do; busy: string | null; onClose: () => void; auto: boolean }) {
   const [step, setStep] = useState<"mail" | "who">("mail");
@@ -24,14 +24,22 @@ function MailSheet({ c, mail, waiting, act, busy, onClose, onNext }: { c: PulseC
   const them = firstOf(c.people.find((p) => !p.stopped)?.name ?? c.seen[0]?.name ?? "");
   const me = firstOf(app.me.name);
   return (
-    <Sheet title={them ? `What ${them} gets` : "What your client gets"} onClose={onClose}>
+    <Sheet
+      title={them ? `What ${them} gets` : "What your client gets"}
+      onClose={onClose}
+      foot={
+        <button type="button" className="m-btn m-btn-primary by-wide" disabled={!mail.rows.length} onClick={onNext}>
+          {mail.rows.length ? "Choose who gets it" : "Nothing to send yet"}
+        </button>
+      }
+    >
       {waiting ? (
         <p className="m-small" data-waiting>
           {waiting === 1 ? "1 line waits for your answer and isn't in it" : `${waiting} lines wait for your answers and aren't in it`}
         </p>
       ) : null}
       {goal === null ? (
-        <button type="button" className="w-link pu-more" onClick={() => setGoal(c.goal)}>
+        <button type="button" className="w-link pu-more pu-setgoal" onClick={() => setGoal(c.goal)}>
           {c.goal ? "Change the goal" : "Add the goal"}
         </button>
       ) : (
@@ -67,12 +75,12 @@ function MailSheet({ c, mail, waiting, act, busy, onClose, onNext }: { c: PulseC
           <ul>
             {mail.rows.map((r, i) => (
               <li key={i}>
-                <span className={`pu-m ${MARK[r.mark][2]}`} role="img" aria-label={MARK[r.mark][1]}>
+                <span className={`pu-m ${MARK[r.mark][1]}`} aria-hidden="true">
                   {MARK[r.mark][0]}
                 </span>
                 <span>
                   <b>{r.what}</b>
-                  {r.detail ? <small>{r.detail}</small> : null}
+                  <small>{underLine(r)}</small>
                 </span>
               </li>
             ))}
@@ -99,9 +107,6 @@ function MailSheet({ c, mail, waiting, act, busy, onClose, onNext }: { c: PulseC
           <p className="pu-foot">Sent by Merlin for {me}</p>
         </div>
       </article>
-      <button type="button" className="m-btn m-btn-primary by-wide pu-next" disabled={!mail.rows.length} onClick={onNext}>
-        {mail.rows.length ? "Choose who gets it" : "Nothing to send yet"}
-      </button>
     </Sheet>
   );
 }

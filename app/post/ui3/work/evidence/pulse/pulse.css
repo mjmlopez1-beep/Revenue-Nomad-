@@ -57,5 +57,8 @@
 .ui3 .w3 .pu-opts i { flex: none; width: 22px; height: 22px; border: 2px solid #7a8680; border-radius: 50%; }
 .ui3 .w3 .pu-opts [aria-checked="true"] { border-color: #255c45; background: #f1f7f3; }
 .ui3 .w3 .pu-opts [aria-checked="true"] i { border: 7px solid #255c45; }
-/* The one button of the email's sheet stays in sight under a long email. */
-.ui3 .w3 .pu-next { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 12px #fff; }
+/* The one button of the email's sheet stays in sight under a long email, on a bar of its own with room above it. */
+.ui3 .w3 .m-sheet:has(.pu-mail) .m-acts { position: sticky; bottom: -24px; z-index: 1; margin: 24px -24px -24px; padding: 12px 24px 24px; background: var(--m-panel); border-top: 1px solid var(--m-line); }
+.ui3 .w3 .m-sheet:has(.pu-mail) .m-acts > .m-btn { flex: 1; }
+.ui3 .w3 .pu-setgoal { margin: -16px 0 -12px; }
+@media (max-width: 760px) { .ui3 .w3 .m-sheet:has(.pu-mail) .m-acts { bottom: calc(-26px - env(safe-area-inset-bottom, 0px)); margin-bottom: calc(-26px - env(safe-area-inset-bottom, 0px)); padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); } }

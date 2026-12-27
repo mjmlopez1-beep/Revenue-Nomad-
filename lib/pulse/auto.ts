@@ -29,8 +29,8 @@ const at = (s: State, h: Hit): { c: PulseClient; w: PulseWeek } | null => {
 };
 /** This week, read by Merlin, still waiting, on a client that sends by itself. */
 const open = (c: PulseClient, w: PulseWeek | undefined): w is PulseWeek => c.on && c.send === "auto" && !!w && w.state === "ready" && w.by === "merlin" && !w.held;
-/** May it go with no tap: nothing to answer, and someone to get it. */
-export const sureToGo = (c: PulseClient, w: PulseWeek | undefined): boolean => pulseAutoOn() && emailEnabled() && open(c, w) && nothingLeft(w) && autoPeople(c).length > 0;
+/** May it go with no tap: a week with a call in it, nothing to answer, and someone to get it. */
+export const sureToGo = (c: PulseClient, w: PulseWeek | undefined): boolean => pulseAutoOn() && emailEnabled() && open(c, w) && w.calls.length > 0 && nothingLeft(w) && autoPeople(c).length > 0;
 
 function hold(s: State, memberId: string, c: PulseClient, w: PulseWeek, nowMs: number, line = `Your week at ${c.name} is ready`): void {
   delete w.goesAt;
