@@ -18,8 +18,9 @@ import {
   EMPTY_FILTERS, ENG_GATED, LIST_OPTIONS, NOT_YET_ON_OPEN_ROLE, activeChips, activeCount, applyFilters, coverOf, daysListed, deriveAll, isOpenRole, hasRoleDates, isOpenSeat, isUnheldOpenRole,
   bandRange, bestFit, countryOf, criteriaOf, icpLabel, icpMatch, icpTest, icpUnknown, industryWords, openSince, regionOf, splitByFn, viewName, withIcpSpelled, activeChips,
   cardSeat, newRolesFor, newThisWeek, rolesThisWeek, personCoverOf, personNoun, personUnseen, PERSON_NO_ADD, seatBundled, seatBothLocked, seatNoun, seatWhat, waitWords, AFTER_NAME, AFTER_COMPANY, CONTACT_AFTER_COMPANY,
-  checkSteps, fitReason, fitTier, listedDays, lockedInEngagement, mySeats, namedFn, notMineLabel, placeWords, rowsFor, searchWords, seatMissingCount, sortRows, sortFor, sortsFor, SORTS, TABS, repeatHirer, tabOf, tabTest, toggleTest,
+  checkSteps, fitReason, fitTier, fitTierOf, listedDays, lockedInEngagement, mySeats, namedFn, notMineLabel, placeWords, rowsFor, searchWords, seatMissingCount, sortRows, sortFor, sortsFor, SORTS, TABS, repeatHirer, tabOf, tabTest, toggleTest,
 } from "../app/post/model";
+import { buyingSignals } from "../app/post/ui3/model";
 import { holderSeen, holderTarget, lockedHolder, personTarget, sameBuy, startSteps, stepOneKind } from "../app/post/getStarted";
 import { isTodayAnswer, radarSince, rolesSince, sinceWords } from "../app/post/todayModel";
 import { SEAT_YIELD, inviteMailto, inviteMessage, tappedWhat, wallBack } from "../app/post/earnBack";
@@ -426,6 +427,38 @@ check("a value showing without a paid flag is not an unlock", !recordsName.eng &
   const [i] = deriveAll([c]);
   check("only a closed posting: the fit reads Posting closed, not Full-time only or Past seat", fitTier(c.friendly, 1, true).label === "Posting closed" && fitTier(c.friendly, 1).label === "Full-time only");
   check("its reason says when the posting came down", /^A job posting here came down on Oct 20\b/.test(fitReason(i)), fitReason(i));
+}
+
+/* ---------- what is left on file is said as what it is, never as a member story ---------- */
+
+{
+  const quiet = { score: 5, tier: "Low" as const, fractional: 0, open: 0, functions: [], hiring: [], operators: 0, recent: 0 };
+  const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const of = (e: EngagementRec | EngagementRec[], f: Partial<typeof quiet> = {}) => {
+    const c = co("Alderbrook Labs", Array.isArray(e) ? e : [e]);
+    c.friendly = { ...quiet, ...f };
+    return deriveAll([c])[0];
+  };
+  const post = (extra: Partial<EngagementRec> = {}, role = "Fractional CFO") => eng({ function: val("Finance"), role: val(role), type: val("Fractional"), status: val("Open role", { system: true }) }, { source: "Demand scan", opened: day(20), posted: day(21), lastSeen: `${day(1)}T06:00:00.000Z`, ...extra });
+  const says = (i: ReturnType<typeof of>) => `${fitTierOf(i).label} | ${fitReason(i)}`;
+  const hiringSignal = (i: ReturnType<typeof of>) => buyingSignals(i, { function: "Finance" }).find((g) => g.key === "hiringNow")!.on;
+  const cases: [string, ReturnType<typeof of>, string, boolean][] = [
+    ["a posting the last scan did not list", of(post({ unseen: true })), "Posting on file | The last scan of the job board did not list the job posting on file here.", false],
+    ["two of them", of([post({ unseen: true }), post({ unseen: true, posted: day(3) }, "Fractional COO")]), "Posting on file | The last scan of the job board did not list the latest job posting on file here.", false],
+    ["a posting at a staffing firm's client", of(post({ kind: "via" })), "Posting on file | The job posting on file here is for a role at another company.", false],
+    ["an open application", of(post({}, "General Application")), "Posting on file | The job posting on file here is an open application, not a job.", false],
+    ["a posting over 180 days old that nobody saw lately", of(post({ posted: day(300), opened: day(290), lastSeen: `${day(60)}T06:00:00.000Z` })), "Posting on file | The job posting on file here is over 180 days old.", false],
+    ["a real member story about a full-time hire", of(eng({ function: val("Sales"), type: val("Full-time") }, { source: "Member success story" })), "Full-time only | 1 member story mentions them. Add the seat and the score goes up.", false],
+    ["a full-time seat from another source is no story", of(eng({ function: val("Sales"), type: val("Full-time") }, { source: "Clay" })), "Full-time only | 1 full-time seat is on file here, and no fractional hire yet.", false],
+    ["a seat waiting for a second member", of(eng({ function: val("Sales") }, { source: "Member added", unconfirmed: true })), "Unconfirmed seat | 1 unconfirmed seat is on file here.", false],
+    ["a posting the scan still lists reads as before", of(post(), { open: 1, hiring: ["Finance"] } as never), "Hiring now | 1 open role now", true],
+    ["a fractional hire reads as before", of(eng({ function: val("Sales"), type: val("Fractional") }, { source: "Member success story" }), { fractional: 1, functions: ["Sales"] } as never), "Past seat | 1 fractional seat in Sales", false],
+    ["nothing on file reads as before", of([]), "No seats | No seats on file yet.", false],
+  ];
+  for (const [what, i, want, hot] of cases) {
+    check(`${what}: ${want}`, says(i) === want, says(i));
+    check(`${what}: ${hot ? "is" : "is not"} a hiring now signal`, hiringSignal(i) === hot);
+  }
 }
 
 /* ---------- Your seats: what is still missing ---------- */

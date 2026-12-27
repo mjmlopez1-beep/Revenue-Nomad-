@@ -38,7 +38,7 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, seatHeldNow, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
+  EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTierOf, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, leftWhy, repeatHirer, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
   fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
@@ -191,7 +191,7 @@ const missingOf = (cells: Record<string, Cell>, keys: Record<string, string>, sk
 
 /* ---------- records ---------- */
 
-const fitOf = (i: CoInfo) => fitTier(i.c.friendly, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i)).label;
+const fitOf = (i: CoInfo) => fitTierOf(i).label;
 
 /** A fractional seat there started, ended or may still have been held in the last two years (no end on file): never "none in the last two years". */
 export function seatLately(i: CoInfo, nowMs = Date.now()): boolean {
@@ -225,7 +225,12 @@ export function fitWhy(i: CoInfo): string {
     case "Posting closed":
       return "A job posting here came down with nobody named in the seat. They went looking, but no hire is on file.";
     case "Full-time only":
-      return "Only full-time or unconfirmed seats are on file, no fractional hire yet.";
+      return "Only full-time seats are on file, no fractional hire yet.";
+    // A posting that no longer says they are hiring, an unconfirmed seat, a record that is no leader's seat: said as what it is.
+    case "Posting on file":
+    case "Unconfirmed seat":
+    case "Seat on file":
+      return leftWhy(i);
     default:
       return "No seats on file yet.";
   }
