@@ -61,7 +61,7 @@ export const SEC_LEAD: Record<SecKey, string> = {
   voice: "How Merlin writes as you. Style only, never the text of a message. Only you see it.",
   conn: "What Merlin is allowed to read, and where it can post. Each row says what it reads and what it never does.",
   notif: "What Merlin sends you by email, in Slack and on the bell, event by event. The same switches as Alerts and workflows.",
-  sig: "Set it once. Merlin applies it when you send a proposal signed, or countersign after your client.",
+  sig: "Merlin adds it when you send a proposal signed, or countersign after your client.",
   priv: "Who can see you, your name and your seats.",
   agents: "Use Merlin from your own agent, and teach it your network and your voice.",
   plan: "What you are on, what each plan gives, and where your credits go.",
@@ -117,7 +117,7 @@ export function setupMeter(x: SetupInput): { items: SetupItem[]; done: number; o
     of: items.length,
     next,
     text: `${done} of ${items.length} done`,
-    note: next ? `Next: ${next.next.charAt(0).toLowerCase()}${next.next.slice(1)}. ${next.why}` : "All set. Nothing is waiting on you.",
+    note: next ? `Next: ${next.next.charAt(0).toLowerCase()}${next.next.slice(1)}. ${next.why}` : "Nothing is waiting on you.",
   };
 }
 
@@ -307,7 +307,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       status: sl.state === "loading" ? "Loading" : sl.state === "on" ? "Connected" : sl.state === "stopped" ? "Stopped" : wait ? "Needs your yes" : "Not connected",
       since: s ? (s.channel ? `${s.channel}${s.team ? ` in ${s.team}` : ""}` : `Since ${day(s.addedAt)}`) : wait ? `Nothing posted to ${wait.channel ?? "the channel"} yet` : "Email alerts still reach you",
       trouble: !!s && (s.broken || !!s.problem),
-      reads: "Nothing. It can only post to the one channel you pick.",
+      reads: "Nothing in Slack.",
       never: "Read your messages, your channels or your people.",
       last: s ? (s.lastOkAt ? `Posted ${day(s.lastOkAt)}` : "Not posted yet") : "Nothing yet",
       feeds: ALERT_FEEDS,
@@ -323,7 +323,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       status: !integ ? "Loading" : h ? (h.broken ? "Stopped" : "Connected") : "Not connected",
       since: h ? `URL ends ${h.masked.slice(-4)}` : "Optional",
       trouble: !!h && (h.broken || !!h.problem),
-      reads: "Nothing. Merlin posts one alert at a time to your URL.",
+      reads: "Nothing in your tool.",
       never: "Read anything inside your tool.",
       last: h ? (h.lastOkAt ? `Posted ${day(h.lastOkAt)}` : "Not posted yet") : "Nothing yet",
       feeds: ALERT_FEEDS.slice(0, 1),
@@ -365,7 +365,7 @@ export function connRows(x: ConnInput): ConnRow[] {
       status: !x.apps ? "Loading" : apps.length ? "Connected" : "Not connected",
       since: apps.length ? `Since ${day(apps[0].connectedAt)}${lastUsed ? ` · used ${day(lastUsed.lastUsedAt)}` : ""}` : "Optional",
       trouble: false,
-      reads: "What you can already see in Merlin. It acts as you.",
+      reads: "Whatever you can see in Merlin.",
       never: "Spend a credit or send for signature without asking you first.",
       last: lastUsed ? `Used ${day(lastUsed.lastUsedAt)}` : "Nothing yet",
       feeds: [

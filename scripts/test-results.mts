@@ -217,8 +217,8 @@ async function leaving() {
   const React = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   const LA = await import("../app/post/LeavingAsk");
-  const ask = renderToStaticMarkup(React.createElement(LA.LeavingAsk, { picked: "price", onPick: () => {}, line: "Optional. Your plan is cancelled either way." }));
-  check("the question: five buttons, the one picked pressed, and it says it is optional", (ask.match(/<button/g) ?? []).length === 5 && ask.includes('aria-pressed="true" data-reason="price"') && ask.includes("Optional."), ask);
+  const ask = renderToStaticMarkup(React.createElement(LA.LeavingAsk, { picked: "price", onPick: () => {}, line: "You can skip this. Your plan is cancelled either way." }));
+  check("the question: five buttons, the one picked pressed, and it says it is optional", (ask.match(/<button/g) ?? []).length === 5 && ask.includes('aria-pressed="true" data-reason="price"') && ask.includes("You can skip this."), ask);
   const css = src("app/post/leaving.css");
   check("big tap targets: at least 52px tall, 16px words", /\.lv-opt \{[^}]*min-height: 52px[^}]*font-size: 16px/.test(css));
   check("closing never waits on it: the close sends a reason only when picked", src("app/post/Settings.tsx").includes("...(why ? { reason: why } : {})"));
@@ -270,7 +270,7 @@ async function leaving() {
     const said = await t.perform("tok-mem_ana", { type: "leaving", reason: "price" });
     const s1 = await t.loadState();
     check("after cancelling: stored on the member, the reason and when only", s1.profiles.mem_ana?.leaving?.reason === "price" && s1.profiles.mem_ana.leaving.kind === "cancel" && !!s1.profiles.mem_ana.leaving.at && Object.keys(s1.profiles.mem_ana.leaving).length === 3, s1.profiles.mem_ana?.leaving);
-    check("  thanked in Merlin's words", /^Thanks\./.test(said.message) && !TOOL_WORDS.test(said.message), said.message);
+    check("  thanked in Merlin's words", /^Thanks for telling Merlin\./.test(said.message) && !TOOL_WORDS.test(said.message), said.message);
 
     await A.closeAccount("tok-mem_bo", { origin: BASE, reason: "fulltime" });
     await A.closeAccount("tok-mem_cy", { origin: BASE, reason: "nonsense" });

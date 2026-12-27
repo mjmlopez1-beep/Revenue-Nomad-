@@ -108,7 +108,7 @@ async function main() {
   const stSeen = CM.strengthOf({ band: "High", sigs: [{ ...seenSig, band: "High" }] }, "2026-12-11");
   check("its strength says first seen, and is not dated", stSeen.reason === "1 signal, first seen Dec 3" && !stSeen.dated, stSeen);
   const SW = await import("../app/post/ui3/signalWords");
-  check("High with nothing dated never says reach out now", !/reach out now/i.test(SW.strengthHelp(stSeen)) && /reach out now/i.test(SW.strengthHelp({ word: "High", dated: true })), SW.strengthHelp(stSeen));
+  check("High with nothing dated never says reach out now", !/hire a fractional soon/i.test(SW.strengthHelp(stSeen)) && /hire a fractional soon/i.test(SW.strengthHelp({ word: "High", dated: true })), SW.strengthHelp(stSeen));
 
   console.log("\nNew: first seen in the last 7 days");
   check("a state Merlin first saw 6 days ago carries that day, and is New", rowOf("c_seen")?.sigs?.[0]?.seen === ago(6) && isNew("c_seen"), rowOf("c_seen"));

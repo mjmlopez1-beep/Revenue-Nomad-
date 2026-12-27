@@ -1297,7 +1297,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
       const drop = new Set(old.slice(0, Math.max(0, old.length - ARCHIVE_KEEP)).map((x) => x.id));
       if (drop.size) p.board.cards = p.board.cards.filter((x) => !drop.has(x.id));
       p.version++;
-      return { message: why ? `Marked ${closeLabel(why).toLowerCase()}. The card is in Archived.` : "Archived. Bring it back any time.", pod: p.id };
+      return { message: why ? `Marked ${closeLabel(why).toLowerCase()}. The card is in Archived.` : "You can bring it back any time from Archived.", pod: p.id };
     };
     switch (a.op) {
       case "start": {
@@ -1306,7 +1306,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const name = cleanName(a.name) || podNameOf(icp);
         const p = newPod(newId("pod"), name, me.id, icp, randomBytes(12).toString("base64url"), now);
         st.list.push(p);
-        return { message: `${name} is started. Invite your pod.`, pod: p.id };
+        return { message: `${name} is started.`, pod: p.id };
       }
       case "invite": {
         const p = mine(a.pod);
@@ -1378,7 +1378,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         const id = memberOfPub(p, a.member);
         if (!id || id === me.id) throw new ActionError("That pod-mate isn't in this pod.");
         removeFromPod(p, id, me.id, now);
-        return { message: `${first(id)} is out of the pod. Their contacts no longer show.`, pod: p.id };
+        return { message: `${first(id)} is out of the pod. You no longer see who they know.`, pod: p.id };
       }
       case "newLink": {
         const p = mine(a.pod);
@@ -1392,7 +1392,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         p.link = key;
         logPush(p, { kind: "linkMade", who: "", by: me.id, at: now });
         p.version++;
-        return { message: `New link made. It works for ${LINK_DAYS} days.`, pod: p.id };
+        return { message: `Your new link works for ${LINK_DAYS} days.`, pod: p.id };
       }
       case "linkOff": {
         const p = mine(a.pod);
@@ -1403,7 +1403,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         linkOff(p, was, now);
         logPush(p, { kind: "linkOff", who: "", by: me.id, at: now });
         p.version++;
-        return { message: "The invite link is off. Old copies no longer work.", pod: p.id };
+        return { message: "The invite link no longer works.", pod: p.id };
       }
       case "rename": {
         const p = mine(a.pod);
@@ -1477,7 +1477,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         (s.conversations ??= []).push(conv);
         p.asks.push({ id: askId, by: me.id, to, companyId: co, key: c.key, conv: conv.id, at: now, status: "open" });
         p.version++;
-        return { message: `Asked ${first(to)} for an intro. It's in Messages.`, pod: p.id };
+        return { message: `Asked ${first(to)} for an intro in Messages.`, pod: p.id };
       }
       case "answer": {
         const conv = (s.conversations ?? []).find((c) => c.id === String(a.conv ?? ""));
@@ -1492,7 +1492,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
           conv.status = "closed";
           conv.closedBy = me.id;
         }
-        return { message: ans === "made" ? `Marked as made. ${first(conv.a)} sees it.` : "Not now. The ask is closed." };
+        return { message: ans === "made" ? `${first(conv.a)} can see you made the intro.` : "The ask is closed." };
       }
       case "need": {
         const p = mine(a.pod);
@@ -1515,16 +1515,16 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
             if (liveCards(p).length >= CARDS_MAX) throw new ActionError(CARDS_FULL);
             delete back.archived;
             p.version++;
-            return { message: "You told the pod this before. The card is back on the board.", pod: p.id };
+            return { message: "The card is back on the board.", pod: p.id };
           }
-          return { message: "You told the pod this already. The card is on the board.", pod: p.id };
+          return { message: "The card is already on the board.", pod: p.id };
         }
         if (liveCards(p).length >= CARDS_MAX) throw new ActionError(CARDS_FULL);
         const freshFor = p.members.filter((m) => m.id !== me.id && fresh.includes(fnOfMember(s, idx.byId.get(m.id) ?? me) ?? "")).map((m) => m.id);
         p.needs.push({ id: newId("pn"), by: me.id, companyId: co, fns: fresh, note, at: now });
         p.board.cards.push({ id: newId("bc"), companyId: co, column: "suggested", by: me.id, at: now, for: freshFor, helping: [me.id], fromInside: true, fns: fresh, note });
         p.version++;
-        return { message: freshFor.length ? `Told the pod. On the board for ${freshFor.map(first).join(" and ")}.` : "Told the pod. Nobody covers that yet, so it waits on the board.", pod: p.id };
+        return { message: freshFor.length ? `It's on the board for ${freshFor.map(first).join(" and ")}.` : "It's on the board, but nobody in the pod covers that yet.", pod: p.id };
       }
       case "card": {
         const p = mine(a.pod);
@@ -1662,7 +1662,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         }
         if (!Number.isFinite(amount) || amount < 1 || amount > RATE_MAX) throw new ActionError("Type your rate as a number of dollars, like 150.");
         (pt.rates ??= {})[me.id] = { amount, unit: isRateUnit(a.unit) ? a.unit : "hour" };
-        return { message: "Your rate is saved. Only you see it.", pod: p.id };
+        return { message: "Only you see your rate.", pod: p.id };
       }
       case "shareDeal": {
         // A deal from the member's own pipeline, onto the pod's board at the deal's stage, with the member as owner.
@@ -1684,7 +1684,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
           back.for = [...new Set([...back.for, me.id])];
         } else p.board.cards.push({ id: newId("bc"), companyId: co, column: col, by: me.id, at: now, for: [me.id], helping: [] });
         p.version++;
-        return { message: `Shared with ${p.name}. On the board in ${columnLabel(col)}.`, pod: p.id };
+        return { message: `${p.name} can see it on the board, in ${columnLabel(col)}.`, pod: p.id };
       }
       case "talk": {
         const p = mine(a.pod);
@@ -1733,7 +1733,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
       await T.mutate((s) => {
         for (const p of s.pods?.list ?? []) for (const pt of p.pitches) if (pt.id === pid) pt.proposalId = rec.id;
       });
-      return { ...out, message: "Sent to the pod to review. The draft is in Proposals.", proposal: rec.id };
+      return { ...out, message: "Your pod can review it now. The draft is in Proposals.", proposal: rec.id };
     } catch {
       return { ...out, message: "Sent to the pod to review." };
     }

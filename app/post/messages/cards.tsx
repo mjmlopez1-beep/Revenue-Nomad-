@@ -44,7 +44,7 @@ export function PodAskCard({ c, put }: { c: ConversationRec; put: (c: Conversati
           </button>
         </div>
       ) : (
-        <span className="ms2-small">{ask.status === "made" ? "The intro is made." : ask.status === "no" ? "Not now. The ask is closed." : `Waiting on ${c.with.first}.`}</span>
+        <span className="ms2-small">{ask.status === "made" ? "The intro is made." : ask.status === "no" ? "The ask is closed." : `Waiting on ${c.with.first}.`}</span>
       )}
       {err && (
         <span className="ms2-err" role="alert">

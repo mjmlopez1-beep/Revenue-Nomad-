@@ -32,7 +32,7 @@ export function NotificationsCard({ onOpen }: { onOpen?: () => void }) {
 /** "Send me a new sign-in link": a one-time link and code by email (email on only). */
 export async function emailMeLink(toast: (text: string, err?: boolean) => void) {
   const r = await post<{ message?: string }>({ emailMe: true });
-  toast(r.error ?? r.message ?? "Sent. Check your email.", !!r.error);
+  toast(r.error ?? r.message ?? "Sent to your email.", !!r.error);
 }
 
 /** A link to the public "Where Merlin's data goes" page (app/data), with the Privacy Policy (app/privacy) and Terms of Service (app/terms). */
@@ -214,7 +214,7 @@ export function CloseAccount({ startAsking = false }: { startAsking?: boolean })
           <p className="cr-note">{CLOSE_ACCOUNT.restore}</p>
           <p className="cr-note">{CLOSE_ACCOUNT.after}</p>
           <p className="cr-note">{CLOSE_ACCOUNT.plan}</p>
-          <LeavingAsk picked={why} onPick={(r) => setWhy((cur) => (cur === r ? null : r))} line="Optional. Your account closes either way." busy={busy} />
+          <LeavingAsk picked={why} onPick={(r) => setWhy((cur) => (cur === r ? null : r))} line="You can skip this. Your account closes either way." busy={busy} />
           <span className="tp-linkcard-acts">
             <button type="button" className="btn btn-sm tp-btn-red" disabled={busy} aria-busy={busy} onClick={() => void close()}>
               {busy ? "Closing" : CLOSE_ACCOUNT.confirm}

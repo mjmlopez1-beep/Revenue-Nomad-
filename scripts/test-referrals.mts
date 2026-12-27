@@ -228,7 +228,7 @@ async function main() {
   const later = await t.perform(SAM, { type: "profile", function: "Sales", setupLater: true }, ORIGIN);
   check("Not now pays nothing", (await referralCredits(sam!.id)) === 0 && (await referralCredits("mem_ivy")) === 0 && !/credits/.test(later.message), later.message);
   const done1 = await t.perform(SAM, { type: "profile", function: "Sales", setupLater: false }, ORIGIN);
-  check("Looks right (finishing set-up) pays the invite bonus and says so", done1.message === `Saved. You got ${REFERRAL_BONUS} credits for finishing set-up, and so did Ivy.`, done1.message);
+  check("Looks right (finishing set-up) pays the invite bonus and says so", done1.message === `You got ${REFERRAL_BONUS} credits for finishing set-up, and so did Ivy.`, done1.message);
   check(`the invitee gets ${REFERRAL_BONUS}, the inviter gets ${REFERRAL_BONUS}`, (await referralCredits(sam!.id)) === REFERRAL_BONUS && (await referralCredits("mem_ivy")) === REFERRAL_BONUS, { sam: await referralCredits(sam!.id), ivy: await referralCredits("mem_ivy") });
   s = await state();
   check("the invitee is marked paid", s.referralPaid.includes(sam!.id) && s.referralPaid.filter((x) => x === sam!.id).length === 1);

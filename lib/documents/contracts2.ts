@@ -184,7 +184,7 @@ export async function remindNow(token: string | null, id: string, origin?: strin
   if (p0) {
     const x0 = currentSend(p0);
     const st = statusOf(p0, nowMs);
-    if (!x0 || (st !== "sent" && st !== "viewed")) throw new ProposalProblem(st === "client_signed" ? "They signed. It's your turn: Sign now." : "It isn't waiting for anyone.");
+    if (!x0 || (st !== "sent" && st !== "viewed")) throw new ProposalProblem(st === "client_signed" ? "It's your turn to sign." : "It isn't waiting for anyone.");
     if (soon(x0.remindedAt)) throw new ProposalProblem(`You reminded ${first(x0.signer.name)} today. You can again tomorrow.`, 429);
     const mail = proposalEmail({ signer: x0.signer.name, member: me.name, memberTitle, title: x0.doc.title, company: x0.doc.company, link: signLink(origin, x0), expiresAt: x0.expiresAt, note: REMIND_NOTE });
     if (!(await sendEmail(x0.signer.email, `Reminder: ${mail.subject}`, mail.text, mail.html, me.email ? { replyTo: me.email } : {}))) throw new ProposalProblem("The reminder didn't go out. Try again in a moment.", 502);
@@ -198,7 +198,7 @@ export async function remindNow(token: string | null, id: string, origin?: strin
   if (!DI.live(d0, nowMs)) throw new ProposalProblem(docStatus(d0, nowMs) === "signed" ? "Everyone signed it." : "It isn't waiting for anyone.");
   const turn = turnOf(d0);
   const theirs = turn.filter((x) => !x.sender);
-  if (!theirs.length) throw new ProposalProblem("It's your turn. Sign now.");
+  if (!theirs.length) throw new ProposalProblem("It's your turn to sign.");
   const due = theirs.filter((x) => !soon(d0.reminded?.[x.id]));
   if (!due.length) throw new ProposalProblem(`You reminded ${names(theirs.map((x) => first(x.name)))} today. You can again tomorrow.`, 429);
   const ok: string[] = [];
@@ -235,7 +235,7 @@ export async function signerLink(token: string | null, id: string, signer?: unkn
   if (!DI.live(d, nowMs)) throw new ProposalProblem("There's no live link to copy.");
   const turn = turnOf(d).filter((x) => !x.sender);
   const x = typeof signer === "string" && signer ? turn.find((y) => y.id === signer) : turn[0];
-  if (!x) throw new ProposalProblem(turnOf(d).some((y) => y.sender) ? "It's your turn. Sign now." : "It isn't their turn yet.");
+  if (!x) throw new ProposalProblem(turnOf(d).some((y) => y.sender) ? "It's your turn to sign." : "It isn't their turn yet.");
   return { link: DI.signLinkOf(origin, d, x), name: x.name };
 }
 
@@ -274,5 +274,5 @@ export async function cancelItem(token: string | null, id: string, origin?: stri
       if (d) DI.ev(d, "cancel_sent", at, { note: `Told ${sent.join(", ")}` });
     });
   }
-  return { message: sent.length ? `Canceled. Merlin told ${names(to.filter((r) => sent.includes(r.email)).map((r) => first(r.name)))}.` : "Canceled. The links stopped working.", told: sent.length };
+  return { message: sent.length ? `Merlin told ${names(to.filter((r) => sent.includes(r.email)).map((r) => first(r.name)))}.` : "The signing links no longer work.", told: sent.length };
 }

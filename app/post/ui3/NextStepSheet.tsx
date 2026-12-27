@@ -3,7 +3,8 @@
 /**
  * One next step a company, on every page (lib/company/record.ts nextStepOf): its words, and what tapping it opens. The note
  * goes to the person the record names, a deal past Target gets its follow-up, an intro ask waiting gets a nudge (never the
- * same ask again), and an answer opens the conversation. Merlin drafts, the member sends.
+ * same ask again), an answer opens the conversation, and a paper the client signed opens to be signed. Merlin drafts, the
+ * member sends.
  *
  * The words are in dealState.ts (stepWords) and the hook in NextStep.tsx, so a page loads this sheet only when it opens.
  */
@@ -26,7 +27,8 @@ import { catchUpRoute } from "@/lib/paths/ties";
 import { seatOfName } from "./coIntel";
 import { CompanyNoteSheet, holderDraft, useSeatKnown } from "./CompanyPeople";
 import { DraftSheet, PersonDraftSheet, personNote, useResolved } from "./PersonCard";
-import { askedOf, dealOf } from "./dealState";
+import { askedOf, dealOf, paperToSign, stepOnDeal } from "./dealState";
+import { openDealPaper } from "./dealPaper";
 import { useRecord } from "./recordStore";
 import { markRoute } from "./askRoute";
 import { setDealFocus } from "./dealFocus";
@@ -69,18 +71,21 @@ export function NextStepSheet({ id, rec: given, onClose: close, route, onNone }:
   }, [step, onClose]);
   const answer = (asked?.repliedAt ? asked.conversation : null) ?? (key === "answer" ? rec?.status.ask?.conversation : null) ?? null;
   // Nothing to draft from here: the company's own page has every way to reach it.
-  const closed = !!deal && !isOpen(deal.stage);
+  const closed = !!deal && (!isOpen(deal.stage) || (!route && stepOnDeal(deal)));
+  // The client signed: the member's own signature is the step (lib/dealNext.ts "sign"), never another note to them.
+  const sign = route ? null : paperToSign(deal);
   const none = onNone ?? (() => c.openCompany(id));
   const away = !route && !answer && !asked && !(deal && isOpen(deal.stage) && deal.stage !== "reach") && (!i || i.c.hidden ||  (!!rec && !rec.wayIn.route && !rec.wayIn.record && rec.wayIn.kind !== "write"));
   useEffect(() => {
     if (route) return;
-    if (answer) (onClose(), openConversation(c.openPage, answer));
+    if (sign) (onClose(), openDealPaper(c, sign));
+    else if (answer) (onClose(), openConversation(c.openPage, answer));
     else if (closed) (onClose(), setDealFocus(deal!.id), c.openPage("pipeline"));
     else if (away) (onClose(), none());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [answer, away, closed]);
+  }, [answer, away, closed, sign?.id]);
   if (route) return <WaySheet id={id} name={rec?.name ?? null} route={route} deal={deal} due={due} onClose={onClose} />;
-  if (answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
+  if (sign || answer || closed || away || (step !== null && opened.current !== null && opened.current !== step)) return null;
   // The introducer said yes: the member's first note to who decides there. Never the same ask again.
   if (deal?.intro?.yes && i && !i.c.hidden) return <CompanyNoteSheet i={i} radar={null} onClose={onClose} />;
   if (deal && isOpen(deal.stage) && (deal.stage !== "reach" || asked)) return <FollowUpSheet f={due} rec={deal} me={c.me} onClose={onClose} />;

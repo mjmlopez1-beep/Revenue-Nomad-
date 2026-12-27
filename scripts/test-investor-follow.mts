@@ -79,12 +79,12 @@ eq("the short name", [types.shortFirm("Northfield Capital"), types.shortFirm("Th
 
 console.log("\nThe member's list: added, never refused, private");
 const add1 = await t.perform("tok-rita", { type: "investor", op: "add", name: "Northfield Capital", website: "northfieldcap.com", rel: "know" });
-check("a firm Merlin never saw is added to Merlin", /^Added Northfield Capital\./.test(add1.message) && !!add1.id, add1);
+check("a firm Merlin never saw is added to Merlin", /Northfield Capital buys a company\.$/.test(add1.message) && !!add1.id, add1);
 const nfId = add1.id!;
 const again = await t.perform("tok-rita", { type: "investor", op: "add", name: "www.northfieldcap.com", rel: "placed" });
 check("the same firm typed as a website is the same firm, with the new relationship", again.id === nfId && /on your list already/.test(again.message), again);
 const add2 = await t.perform("tok-rita", { type: "investor", op: "add", website: "https://www.brambleton-partners.com/about", rel: "pitched" });
-check("a website alone adds the firm by its name", /^Added Brambleton Partners\./.test(add2.message), add2);
+check("a website alone adds the firm by its name", /Brambleton Partners buys a company\.$/.test(add2.message), add2);
 let s0 = await t.loadState();
 eq("both firms are on Merlin", Object.values(s0.investors?.firms ?? {}).map((f) => [f.name, f.website]).sort(), [["Brambleton Partners", "brambleton-partners.com"], ["Northfield Capital", "northfieldcap.com"]]);
 const ritaView = await t.buildView("tok-rita", { fresh: true });

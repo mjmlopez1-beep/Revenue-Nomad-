@@ -391,7 +391,7 @@ export default function Features({ onJoin, starter, live = OFF }: { onJoin: () =
           <h2 className="lp-h2" id="feats-h">
             What you can do with Merlin
           </h2>
-          <p className="lp-lead">Find the client, get in, price it and close it. It works the same way in every fractional function.</p>
+          <p className="lp-lead">Find the client, get in, price it and close it, in every fractional function.</p>
         </div>
         <div className="lp-feat-list">
           {features(live).map((f) => (

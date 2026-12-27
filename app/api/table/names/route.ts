@@ -54,9 +54,9 @@ const BAD_LINK = "That claim link didn't work. It may be cut short. Open the who
 const FORGET_ANSWER =
   "We have your request. If the email you gave is at that company or is the one we have for you, open the link we just sent there and your name comes off at once. Otherwise we check the request by hand within 3 business days. Either way it stays off after that, and anyone who paid to see it gets their credit back.";
 /** A confirmation link opened and the name came off. */
-const FORGET_DONE = "Done. If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
+const FORGET_DONE = "If your name was on Merlin at that company, on a seat or read from the company's website, it's off now and stays off. Anyone who paid to see it got their credit back.";
 /** The link opened, and nothing there could come off. Said only to whoever proved an email there (the ask itself never tells), so nobody leaves thinking a name is gone. */
-const FORGET_NONE = "Merlin found no name like yours to take off at that company, so nothing changed. Check the spelling and ask again. If your name still shows there, write to support.";
+const FORGET_NONE = "Merlin found no name like yours to take off at that company. Check the spelling and ask again, or write to support if your name still shows there.";
 const FORGET_STALE = "That link has expired or was used already. Ask again from the Remove my name page and Merlin sends a new one.";
 
 const origin = (req: NextRequest) =>
@@ -164,13 +164,13 @@ export const POST = guarded(async (req: NextRequest) => {
     const message =
       op === "remove"
         ? r.done
-          ? "Done. Your name is off that seat for everyone now, and it won't show on Merlin."
+          ? "Your name is off that seat for everyone now, and it won't show on Merlin."
           : r.why === "held"
             ? "This seat is claimed by a member now, so its name is theirs. Write to support if that's wrong."
             : "There's no name on this seat, so there was nothing to take off."
         : r.done
-          ? "Thanks for telling Merlin. That name is off the seat, so nobody is shown as holding it."
-          : "Thanks for telling Merlin. It leaves this seat for whoever held it.";
+          ? "That name is off the seat now."
+          : "Merlin leaves this seat for whoever held it.";
     return NextResponse.json({ ok: true, done: r.done, message }, { headers: { "cache-control": "no-store" } });
   }
 
@@ -191,7 +191,7 @@ export const POST = guarded(async (req: NextRequest) => {
     const r = await nameOffSeat(t, body.seat);
     if (!r.done && r.why === "invalid") return err(BAD_LINK);
     return NextResponse.json(
-      { ok: true, done: r.done, message: r.done ? "Thanks. That seat's name is off, so it isn't yours on Merlin." : "That seat is claimed by a member now, so its name is theirs." },
+      { ok: true, done: r.done, message: r.done ? "That seat isn't yours on Merlin." : "That seat is claimed by a member now, so its name is theirs." },
       { headers: { "cache-control": "no-store" } },
     );
   }

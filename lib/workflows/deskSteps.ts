@@ -108,7 +108,7 @@ export async function storiesFor(m: Pick<Member, "id" | "name">, companyPub: str
   const E = await import("../evidence/store");
   let cases = E.proofIn(seed, s, m.id, companyId, 3, nowMs);
   // Nothing close to this company: the member's newest ready cases (still their own, real work).
-  if (!cases.length) cases = E.readyAllIn(s, m.id).slice(0, 2);
+  if (!cases.length) cases = E.readyAllIn(seed, s, m.id).slice(0, 2);
   if (!cases.length) return { empty: true };
   const { outcomeLine } = await import("../evidence/types");
   const v = await voiceOf(m.id);

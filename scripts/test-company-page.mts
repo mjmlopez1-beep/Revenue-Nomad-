@@ -148,7 +148,7 @@ async function main() {
   check("(Cedar and Pine is locked for Jordan)", !!cedar && !!cedar.hidden);
   const TEXT = "Dana wants the founder out of every deal by Q2. Budget for one senior hire.";
   const a1 = await act(J, { type: "companyNote", op: "add", companyId: cedar.id, text: TEXT });
-  check("a note on a locked company is kept, and the answer is the company's notes", a1.ok && a1.r.notes?.length === 1 && a1.r.notes[0].text === TEXT && /Only you see it/.test(a1.r.message), a1);
+  check("a note on a locked company is kept, and the answer is the company's notes", a1.ok && a1.r.notes?.length === 1 && a1.r.notes[0].text === TEXT && /Only you see this note/.test(a1.r.message), a1);
   const got = await T.companyNotesFor(J, cedar.id);
   check("GET ?notes= reads them back", got?.notes.length === 1 && got.notes[0].text === TEXT);
   check("another member reads none of them", (await T.companyNotesFor(R, cedar.id))?.notes.length === 0);
@@ -240,13 +240,13 @@ async function main() {
   const rInfo = M.deriveAll(vR.companies).find((i) => i.c.id === pub(CO.cedar.id))!;
   const notesFirst = page(rInfo, "notes", true);
   const notesLater = page(rInfo, "notes", false);
-  check("Notes and activity: the box, its label, and that only the member sees them", /<label[^>]*for="co-note-new"[^>]*>Add a note<\/label>/.test(notesFirst) && /Private\. Only you see them\./.test(notesFirst));
+  check("Notes and activity: the box, its label, and that only the member sees them", /<label[^>]*for="co-note-new"[^>]*>Add a note<\/label>/.test(notesFirst) && />Only you see them\.</.test(notesFirst));
   // No "What this page is for" banner, first visit or later (short cards, owner, Dec 6, 2026).
   check("no strip saying what the page is for, on a first visit or later, at a locked company", !/What this page is for\./.test(notesFirst) && !/What this page is for\./.test(notesLater));
   check("the page's tabs: seven, one selected, roving tabindex, and the panel labelled by it", (notesFirst.match(/role="tab"/g) ?? []).length === 7 && (notesFirst.match(/aria-selected="true"/g) ?? []).length === 1 && /id="co-tab-notes"[^>]*aria-selected="true"[^>]*tabindex="0"/.test(notesFirst) && /role="tabpanel" aria-labelledby="co-tab-notes"/.test(notesFirst));
   check("the header: the breadcrumb, Previous and Next with their keys, and Back (Esc)", /aria-label="Breadcrumb"/.test(notesFirst) && /title="Previous in the list \(K\)"/.test(notesFirst) && /title="Next in the list \(J\)"/.test(notesFirst) && /title="Back to the list \(Esc\)"/.test(notesFirst));
   const parts = src("app/post/company/parts.tsx");
-  check("a first visit's Example note says Example and that it isn't saved, and is never sent (no action carries it)", /co-example/.test(parts) && /It isn&apos;t saved/.test(parts) && !/act\("add", \{ text: "The CEO wants/.test(parts));
+  check("a first visit's Example note says Example and that it isn't saved, and is never sent (no action carries it)", /co-example/.test(parts) && /This example note isn&apos;t saved/.test(parts) && !/act\("add", \{ text: "The CEO wants/.test(parts));
   check("Closest evidence shows on Close only (Evidence Bank is Close), and not while it is coming soon", /\{closeOn && !evidenceSoonNow\(\) && <EvidenceCard companyId=\{i\.c\.id\}/.test(src("app/post/company/CompanyPage.tsx")) && !/Evidence Bank is coming/.test(parts));
   check("…the member's closest case with its match and why, or the way to the first case", /useClosest\(\[companyId\], true\)/.test(parts) && /Closest case study · private/.test(parts) && /No finished case yet/.test(parts) && /No close case/.test(parts) && /It fills the case studies in every proposal\./.test(parts));
 

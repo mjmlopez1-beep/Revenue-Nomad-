@@ -495,7 +495,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
       {/* The whole card opens the record (owner beta 2026-12-03: "I click it, it does nothing"): the name's button stretches
           over the card (crystal.css .op-hit::after), so a click anywhere on it that isn't another control opens the record,
           and the keyboard reaches it as the one button with the company's name. */}
-      <div className="op-main">
+      <div className={`op-main${go !== CO_ACT_WORDS.open ? " op-free" : ""}`}>
         <button type="button" className="m-co op-hit" onClick={onExplore} data-card-open aria-label={`Open ${name}: ${oppTitle(row, fn, lead)}`}>
           <CoLogo i={i} s={48} name={row.name} />
           <div>

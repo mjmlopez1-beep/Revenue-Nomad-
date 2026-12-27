@@ -103,8 +103,8 @@ export function startGranola(back?: string): void {
 
 export type { GranolaNotice } from "./granolaNotice";
 export const GRANOLA_NOTICE_WORDS: Record<GranolaNotice, string> = {
-  connected: "Granola connected. Pick a call when you start a proposal.",
-  denied: "Nothing was connected. You said no at Granola. Connect whenever you like.",
+  connected: "Granola is connected. You can pick a call when you start a proposal.",
+  denied: "You said no in Granola, so nothing was connected. Connect whenever you like.",
   failed: "Merlin couldn't connect Granola, so nothing was saved. Try again in a moment.",
   unavailable: "Connecting with Granola isn't available right now. Paste a Granola API key instead, or try again later.",
 };
