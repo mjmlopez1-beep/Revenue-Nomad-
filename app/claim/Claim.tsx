@@ -59,7 +59,7 @@ function after(message: string, lead: string): string {
 }
 
 /** A waiting claim (RN_LANDING): what is checked, and what happens then. */
-const CHECKED = "An admin checks that the seat is yours. Then it shows on Your seats.";
+const CHECKED = "It shows on Your seats once an admin checks it.";
 /**
  * After the claim (owner, Dec 22, 2026, RN_LANDING): a new member goes straight on to set-up, the same one everyone gets,
  * with the seat in it already (Me.claimed). True when the page is on its way there.
@@ -75,7 +75,7 @@ function settled(r: ClaimAnswer, fresh: ClaimPage | null): Done {
   // Through an invite: the conversation with whoever sent the link is open (lib/table.ts connectedNote), the seat proven or not.
   const messages = /conversation is open in Messages/.test(r.message ?? "");
   if (r.waiting || fresh?.status === "waiting") return { title: "Your claim is being checked", text: fresh?.me?.next ? CHECKED : after(r.message ?? "", "Thanks."), messages };
-  const text = after(after(r.message ?? "", "It's yours."), "This seat is yours already.") || "It's on Your seats, where you can fill in what's missing. Each answer earns a credit.";
+  const text = after(after(r.message ?? "", "It's yours."), "This seat is yours already.") || "It's on Your seats. Fill in what's missing there and earn a credit for each answer.";
   const p = fresh?.status === "yours" && !messages ? fresh.promise : undefined;
   return { title: "It's yours", text, seats: fresh?.status === "yours" && !messages, messages, ...(p ? { go: { href: p.go, label: p.button } } : {}) };
 }
@@ -277,7 +277,7 @@ function Activate({
               Your email
             </label>
             <input id={`${id}-email`} className="input" type="email" inputMode="email" autoComplete="email" placeholder="you@yourfirm.com" key="email" {...mail.box} />
-            <p className="cl-help">To sign you in. Other members never see it.</p>
+            <p className="cl-help">Used to sign you in. Other members never see it.</p>
           </>
         )}
         {needName && (
@@ -601,7 +601,7 @@ export function ClaimView({ token, mark = null, initial, refCode, mailKey = null
       <>
         <h1 className="cl-h">This is your seat</h1>
         <p className="cl-seat">{seatLine(info.seat)}</p>
-        <p className="cl-p">{info.promise && info.promise.k !== "control" ? info.promise.line : "It's on Your seats, where you can fill in what's missing. Each answer earns a credit."}</p>
+        <p className="cl-p">{info.promise && info.promise.k !== "control" ? info.promise.line : "It's on Your seats. Fill in what's missing there and earn a credit for each answer."}</p>
         <a className="btn btn-pine btn-lg cl-wide" href={fresher ? "/" : info.promise?.go ?? "/?p=seats"}>
           {fresher ? "Set up Merlin" : info.promise?.button ?? "Open Your seats"}
         </a>

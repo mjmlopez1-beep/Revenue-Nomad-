@@ -83,7 +83,7 @@ const iso = (ms: number) => new Date(ms).toISOString();
   const MS = src("app/post/MoveNote.tsx");
   check("0.1 the note's sheet never sends a fix to the Evidence Bank (Coming soon in production)", !/openPage\("evidence"\)/.test(MS) && !/k === "case"/.test(MS));
   check("0.1 Add a past seat opens Add a seat you held, inline under the note", /k === "seat"\) ui\.openAdd\(\{ mine: true \}\)/.test(MS) && /data-note-improve/.test(MS) && /FIX_WORDS\.seat/.test(MS));
-  check("0.1 nothing sends without the member's tap: the sheet still only drafts", /Merlin drafts, you send\./.test(MS));
+  check("0.1 nothing sends without the member's tap: the sheet still only drafts", /Merlin never sends for you\./.test(MS));
 }
 
 /* ---------- 0.3: never a move at a deal the member closed or passed on; late first ---------- */

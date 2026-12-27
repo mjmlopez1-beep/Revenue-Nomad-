@@ -333,7 +333,7 @@ function PickRow({ p }: { p: DayPick }) {
     run(async () => {
       await tapDay({ t: "notNow", id }, async () => {
         const r = await ui.act({ type: "move", id, op: "snooze" }, { quiet: true, silentError: true });
-        toast(r.ok ? "Not now. Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true }).then(() => loadDay()) } } : undefined);
+        toast(r.ok ? "Merlin can show it again in 7 days." : r.message || "That didn't save. Try again.", !r.ok, r.ok ? { action: { label: "Undo", onClick: () => void ui.act({ type: "move", id, op: "undo" }, { quiet: true, silentError: true }).then(() => loadDay()) } } : undefined);
         return r.ok;
       });
     });
@@ -591,7 +591,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
         if (busy) return;
         setBusy(true);
         await tapDay({ t: "followed", key: f.key, to: "meeting" }, async () => {
-          const r = await pipelineAct({ type: "pipeline.move", id: f.entry!, stage: "meeting" });
+          const r = await pipelineAct({ type: "pipeline.move", id: f.entry!, stage: "meeting", from: "replied" });
           toast(r.message, !r.ok);
           return r.ok;
         });
@@ -621,7 +621,7 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
           me={c.me}
           {...(f.kind === "event" && f.paper ? { paper: f.paper } : {})}
           onClose={() => setNote(false)}
-          onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied" })))) : undefined}
+          onReplied={rec.ask ? () => (setNote(false), void tapDay({ t: "followed", key: f.key, to: "replied" }, async () => ((r) => (toast(r.message, !r.ok), r.ok))(await pipelineAct({ type: "pipeline.move", id: rec.id, stage: "replied", from: rec.stage })))) : undefined}
         />
       ) : null}
     </li>
@@ -802,7 +802,7 @@ function PodPick({ pod, title }: { pod: NonNullable<DayNetwork["pod"]>; title: b
     if (!r?.pod) return setBusy(false);
     const sent = await Promise.all(pod.who.map((x) => podAct({ op: "invite", pod: r.pod, member: x.id }).then(() => true, () => false)));
     const lost = pod.who.filter((_, k) => !sent[k]).map((x) => x.first);
-    toast(lost.length ? `Your pod is started. The invite to ${lost.join(" and ")} didn't go.` : `Your pod is started. ${names} got your invite.`, lost.length > 0);
+    toast(lost.length ? `Your pod is started, but Merlin couldn't invite ${lost.join(" and ")}.` : `${names} got your pod invite.`, lost.length > 0);
     void loadDay();
     c.openPage("pods");
   };
@@ -908,9 +908,9 @@ function AddValue({ id, name, onClose }: { id: string; name: string; onClose: ()
   const save = async () => {
     const amount = Number(digits);
     if (!amount) return box.current?.focus();
-    if (id.startsWith("new:")) return toast("One moment. That deal is still saving.", true);
+    if (id.startsWith("new:")) return toast("That deal is still saving.", true);
     await tapDay({ t: "value", id, amount }, async () => {
-      const r = await pipelineAct({ type: "pipeline.value", id, value: amount } as never);
+      const r = await pipelineAct({ type: "pipeline.value", id, value: amount, was: { value: null } } as never);
       toast(r.message, !r.ok);
       return r.ok;
     });

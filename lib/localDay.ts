@@ -5,6 +5,7 @@
  * deals, said "1 day late". Every place that compares a due day to today takes today from here.
  *
  *   localDay(nowMs, tz)  "YYYY-MM-DD" in that time zone (the browser's own when tz is left out)
+ *   localMinutes(nowMs, tz)  the minutes since midnight on that day's clock (a call that started an hour ago)
  *   memberTimeZone()     the browser's time zone, or UTC when it can't say
  *   realZone(raw)        a time zone someone sent, as its IANA name, or null when it is none
  *
@@ -53,6 +54,20 @@ export function localHour(nowMs: number = Date.now(), tz: string = memberTimeZon
     /* falls through to UTC */
   }
   return new Date(nowMs).getUTCHours();
+}
+
+/** The minutes since midnight (0 to 1439) at `nowMs` on the clock of `tz` (default: the member's own). An unknown zone reads as UTC. */
+export function localMinutes(nowMs: number = Date.now(), tz: string = memberTimeZone()): number {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(new Date(nowMs));
+    const of = (t: string) => Number(parts.find((p) => p.type === t)?.value);
+    const m = (of("hour") % 24) * 60 + of("minute");
+    if (Number.isFinite(m)) return m;
+  } catch {
+    /* falls through to UTC */
+  }
+  const d = new Date(nowMs);
+  return d.getUTCHours() * 60 + d.getUTCMinutes();
 }
 
 /** The greeting for the member's own hour (features audit #25): never "Good evening" in the small hours. */

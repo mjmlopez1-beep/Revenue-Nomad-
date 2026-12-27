@@ -7,6 +7,8 @@
  */
 import { useMemo } from "react";
 import { STAGE_WORDS, isOpen, type PipelineRec, type Stage } from "@/lib/pipeline";
+import { dealNext, factsOf } from "@/lib/dealNext";
+import { localDay } from "@/lib/localDay";
 import { firstOf } from "@/lib/partners";
 import type { CompanyRecord } from "@/lib/company/record";
 import { usePipeline } from "../pipelineStore";
@@ -27,14 +29,12 @@ export function dealWord(d: Pick<PipelineRec, "stage" | "intro"> | null | undefi
   const a = askedOf(d);
   return a ? `Asked ${firstOf(a.by)}` : stageLabel(d?.stage);
 }
-/** The one next step's button before the company's record is here, from the deal alone (lib/company/record.ts nextStepOf says the same). */
-export function dealStep(d: PipelineRec | null): string | null {
-  const a = askedOf(d);
-  if (a) return a.repliedAt ? "Read the answer" : `Nudge ${firstOf(a.by)}`;
-  if (!d || d.stage === "reach") return null;
-  if (!isOpen(d.stage)) return "Open the deal";
-  return d.stage === "replied" && !d.follow ? (d.to.name && !d.other ? `Reply to ${firstOf(d.to.name)}` : "Write back") : "Follow up";
-}
+/** The one next step's button from the deal alone (lib/dealNext.ts, as the company's record says it too). Null at Target: the company's way in names it. */
+export const dealStep = (d: PipelineRec | null): string | null => (d ? dealNext(factsOf(d, { today: localDay() })).button : null);
+/** The proposal or contract the member signs next: the client signed, and the page it is signed on is open. */
+export const paperToSign = (d: PipelineRec | null) => (d?.paper && dealNext(factsOf(d, { today: localDay() })).key === "sign" ? d.paper : null);
+/** The step is on the deal itself (a call ahead, or one to log), so it opens the deal on Pipeline and never a drafted note. */
+export const stepOnDeal = (d: PipelineRec): boolean => ["call", "log"].includes(dealNext(factsOf(d, { today: localDay() })).key);
 
 /** The next step's button. A company not in the pipeline yet says its way in ("Ask Priya"): adding it has its own button. */
 export const stepWords = (r: CompanyRecord | null | undefined, deal: PipelineRec | null = null): string | null => dealStep(deal) ?? (r ? (r.status.key === "none" ? r.wayIn.button : r.nextStep.label) || null : null);

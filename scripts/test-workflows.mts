@@ -181,7 +181,7 @@ async function main() {
   console.log("\nRN_WORKFLOWS off");
   delete process.env.RN_WORKFLOWS;
   check("off: the tab reads Coming soon", JSON.stringify(await W.workflowsFor(J)) === JSON.stringify({ on: false }));
-  check("off: nothing saves", /switched on/.test(await refused(act(J, { type: "workflow.save", trigger: "seat", scope: { kind: "list", list: "al_jordan01" }, steps: [{ key: "tell" }] }))));
+  check("off: nothing saves", /come soon/.test(await refused(act(J, { type: "workflow.save", trigger: "seat", scope: { kind: "list", list: "al_jordan01" }, steps: [{ key: "tell" }] }))));
   check("off: nothing runs", (await W.runEvents([{ memberId: "mem_jordan", key: "x", trigger: "seat", at: iso(t0), companyId: "c_north", line: "x", href: "/", lists: ["al_jordan01"] }])) === 0);
   process.env.RN_WORKFLOWS = "1";
 

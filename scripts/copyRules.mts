@@ -20,3 +20,13 @@ export const WE = /\bWe couldn['’]t\b|\bWe['’]ll\b|\bTell us\b|\bAsk us\b|\b
 export const NOT_NETWORK_WORDS = /Connect your contacts/i;
 /** "we" anywhere in rendered words (the page check, where quotes and members' own words are taken out first). */
 export const WE_ANY = /\b(?:[Ww]e|[Ww]e['’](?:ll|re|ve|d)|us|[Oo]ur|[Oo]urs)\b/;
+/**
+ * Two short sentences where one plain one says it (owner, Dec 25, 2026): "Your case study is done. You asked no one."
+ * reads "A new case study is ready". Each pattern is one habit, kept narrow so help text and an error with its way out pass.
+ */
+export const TWO_BEAT: [name: string, pattern: RegExp][] = [
+  ["a filler word, then the news", /^(?:Done|Got it|Thanks|Thank you|Noted|All set|Sent|Good|Well earned|One moment|One more step)\. (?=[A-Z$])/],
+  ["one word, then a second sentence", /^(?:Saved|Undone|Voided|Disconnected|Removed|Kept|Logged|Verified|Declined|Updated|Connected|Approved|Following|Reported|Published|Live|Claimed|Set aside|Taken off|Left as it was|Not now)\. (?=[A-Z$])/],
+  ["Merlin does this, you do that", /\bMerlin (?:drafts|finds|writes|watches|works|asks), you \w+/i],
+  ["a sign-off or a slogan", /You asked no one|Nothing slips|Let them work|One tap and it stops|always in control|the moment to come back|Well earned|You can help each other|remembers it on every read|writes itself|Thank you for thinking of them|Yours can be the first|Your day starts here/i],
+];

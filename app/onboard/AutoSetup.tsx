@@ -446,7 +446,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
    */
   const applyDraft = async (d: SetupDraft) => {
     setErr(null);
-    setBusy("Your draft is here. Opening it");
+    setBusy("Opening your draft");
     if (d.fn) setFn(d.fn);
     setDrafted({ icp: d.icp, clientCount: d.clientCount, looking: d.looking });
     if (d.before.length) setPicks((p) => ({ ...p, before: d.before }));
@@ -654,7 +654,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
         <span className="as-top-r">
           {/* Step 4 (Connect Slack) comes after set-up is saved: no Not now there, only Slack or the email (mockup S1). */}
           {phase === "slack" ? null : (
-            <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Look around first. Your answers so far are kept, and Home has Finish set-up.">
+            <button type="button" className="as-later" onClick={() => void notNow()} disabled={!!busy} title="Your answers so far are kept, and Home has Finish set-up.">
               Not now
             </button>
           )}

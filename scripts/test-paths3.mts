@@ -355,7 +355,7 @@ async function main() {
   const hl = ((await W.planLines(SAM)) as { plans: import("../lib/paths/types.ts").PlanLine[] }).plans.find((x) => x.company === pub("c_halcyon"));
   check("the route line's next step keeps a name's capital: Next: Casey may introduce you to Rita", hl?.next === "Next: Casey may introduce you to Rita", hl?.next);
   const stale = await act("c_halcyon", { do: "step", step: 1, answer: "sent" }).catch((e: Error) => e.message);
-  check("the same answer again (a second tab) is refused", typeof stale === "string" && /moved on/.test(stale), stale);
+  check("the same answer again (a second tab) is refused", typeof stale === "string" && /already done that step/.test(stale), stale);
   const s2 = await act("c_halcyon", { do: "step", step: 2, answer: "noreply" });
   check("No reply yet: the nudge drafted and dated, still on step 2", s2.view.plan!.step === 2 && !!s2.view.plan!.nudge && /drafted a short nudge for you to send on/.test(s2.message) && !!s2.view.routes[0].steps[1].nudge?.body, s2.message);
   const statsNow = JSON.parse(stateFile()).routeStats;
@@ -495,7 +495,7 @@ async function main() {
   check("on a phone: the route top to bottom (rn-growy) and Other routes", /rn-growy/.test(phoneChoose) && /Other routes/.test(text(phoneChoose)) && !/rn-grow"/.test(phoneChoose));
   check("the plan at step 1: the drafted note and the action", /Drafted for you/.test(text(body(go1.view, "plan"))) && /Send to Casey on Merlin/.test(text(body(go1.view, "plan"))));
   const planHtml = body(s2.view, "plan");
-  check("the plan at step 2 after No reply yet: the nudge drafted, the link flowing, the person pulsing", /Got it\. Merlin drafted a short nudge/.test(text(planHtml)) && /rn-flow/.test(planHtml) && /rn-pulse/.test(planHtml) && /Send the nudge/.test(text(planHtml)) && /Casey can't help/.test(text(planHtml)), text(planHtml).slice(0, 500));
+  check("the plan at step 2 after No reply yet: the nudge drafted, the link flowing, the person pulsing", /Merlin drafted a short nudge/.test(text(planHtml)) && /rn-flow/.test(planHtml) && /rn-pulse/.test(planHtml) && /Send the nudge/.test(text(planHtml)) && /Casey can't help/.test(text(planHtml)), text(planHtml).slice(0, 500));
   check("the decision card (plan B) and what has happened, and Switch route", /Your decision/.test(text(planHtml)) && /If it stalls/.test(text(planHtml)) && /What's happened/.test(text(planHtml)) && /Switch route/.test(text(planHtml)) && /Asked Casey for an intro/.test(text(planHtml)));
   const pbHtml = body(s3.view, "choose");
   check("plan B: the banner says why, and plan B leads", /Casey couldn't help this time/.test(text(pbHtml)) && /Go with Ana's route/.test(text(pbHtml)));

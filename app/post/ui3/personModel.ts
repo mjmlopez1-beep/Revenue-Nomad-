@@ -450,7 +450,7 @@ export function contactSub(s: ContactState, first: string | null): string {
   if (s.k === "unlock" && s.via === "company") return "";
   if (s.k === "have")
     return s.src === "clay"
-      ? "Found with your Clay. Private to you until you add it."
+      ? "You found this with your Clay. Only you see it until you add it."
       : s.src === "yours"
         ? `Only you see it. ${s.add === false || s.add === undefined ? "It stays yours." : "It isn't on Merlin until you add it."}`
         : "On Merlin and open to you.";
@@ -462,7 +462,7 @@ export function contactSub(s: ContactState, first: string | null): string {
         ? `It's on Merlin and opens after ${who}'s name: 1 credit opens their name and title first.`
         : "It's on Merlin. Nothing is spent until you say yes.";
   if (s.field === "phone") return "Nobody on Merlin has it yet. Clay finds work emails only, so it isn't asked for a phone.";
-  if (s.clay === "ready") return `Nobody on Merlin has it yet. Find ${who}'s email looks it up with your own Clay. Private to you until you add it.`;
+  if (s.clay === "ready") return `Nobody on Merlin has it yet. Find ${who}'s email looks it up with your own Clay. Only you see it until you add it.`;
   if (s.clay === "connect") return `Nobody on Merlin has it yet. Find ${who}'s work email with your own Clay, or add it if you know it.`;
   if (s.clay === "never") return "Nobody on Merlin has it yet. Add it if you know it.";
   if (s.clay === "no_site") return "Nobody on Merlin has it yet. Clay needs the company's website to look them up, and it isn't on file.";
@@ -521,9 +521,9 @@ export function whyTheyMatter(x: WhyIn): string[] {
   const out: string[] = [];
   if (x.known) out.push(`A warm path in: you know them${x.known.why ? ` (${x.known.why.replace(/\.$/, "")})` : ""}.`);
   // In the seat now: a peer, never a way to who decides (lib/paths/ties.ts).
-  if (x.seat?.active) out.push(`A fellow fractional, their ${x.seat.what} now${x.seat.member ? ", and on Merlin" : ""}. You can help each other.`);
+  if (x.seat?.active) out.push(`A fellow fractional, their ${x.seat.what} now${x.seat.member ? ", and on Merlin" : ""}.`);
   // No dates on their seat (lib/seatNow.ts): they may still be there, so a peer too.
-  else if (x.seat?.undated) out.push(`A fellow fractional, once their ${x.seat.what}${x.seat.member ? ", and on Merlin" : ""}. You can help each other.`);
+  else if (x.seat?.undated) out.push(`A fellow fractional, once their ${x.seat.what}${x.seat.member ? ", and on Merlin" : ""}.`);
   else if (x.seat) out.push(`A warm path in: a fellow fractional, once their ${x.seat.what}. They may know who decides and how the company buys${x.seat.member ? ", and they're on Merlin" : ""}.`);
   if (x.reportsTo) out.push(`A direct path in: a ${x.reportsTo.role} here would report to them${x.reportsTo.why ? ` (${x.reportsTo.why})` : ""}.`);
   const rel = (x.rel ?? "").toLowerCase();

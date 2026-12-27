@@ -519,11 +519,16 @@ async function change(): Promise<void> {
   v8.setFlagsFromString("--expose-gc");
   const gc = vm.runInNewContext("gc") as () => void;
   const inUse = async () => {
-    for (let k = 0; k < 3; k++) {
+    // What a member's lists held is freed a moment later than the lists are let go: read once two readings in a row agree.
+    let was = Infinity;
+    for (let k = 0; k < 60; k++) {
       gc();
-      await new Promise((r) => setTimeout(r, 20));
+      await new Promise((r) => setTimeout(r, 50));
+      const now = process.memoryUsage().heapUsed;
+      if (k > 2 && Math.abs(was - now) < 100_000) return now;
+      was = now;
     }
-    return process.memoryUsage().heapUsed;
+    return was;
   };
   const all = TM.targetsAsk({ tab: "all" });
   // One on Free, one in the trial and one on Pro follow 600 companies each: as many records are built for each of them alone.

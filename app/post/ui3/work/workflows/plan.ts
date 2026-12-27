@@ -93,7 +93,7 @@ export function planStages(cfg: SimpleCfg, prices: StepPrices | undefined, paid:
 
 /** The preview's spending line: the most a run can cost and the monthly limit that stops it. */
 export function planSpendLine(cfg: SimpleCfg, prices: StepPrices | undefined, paid: boolean): string {
-  if (kindOf(cfg.trigger) !== "company" && paid) return "Expected cost: no credits. Nothing in it opens a company or a person, so a run spends nothing.";
+  if (kindOf(cfg.trigger) !== "company" && paid) return "Expected cost: no credits.";
   if (!paid) return "Research and drafting are on Pro. Your approval stays yours on every plan.";
   const n = simpleCeiling(prices, cfg, paid);
   if (!n) return "Nothing in it costs credits on your plan.";

@@ -132,7 +132,7 @@ export function AppDetail({ kind, apps, reloadApps, flash, side }: { kind: AppKi
               {checking ? "Checking" : "Check the connection"}
             </button>
             <span className="st-faint" role="status">
-              {said ?? `Waiting for ${name}. This card turns on by itself.`}
+              {said ?? `This card turns on by itself once ${name} connects.`}
             </span>
           </span>
           {kind === "claude" && <DevLine />}
@@ -238,7 +238,7 @@ function Payoff({ kind }: { kind: AppKind }) {
       </span>
       {network && (base || counts.at) ? (
         <div className="st-payoff-counts" role="status" aria-live="polite">
-          {base && !landed ? <span className="st-faint">Waiting for {name}. The numbers update here by themselves.</span> : null}
+          {base && !landed ? <span className="st-faint">Waiting for {name}. The numbers change on their own.</span> : null}
           <dl>
             <div>
               <dt>Contacts and connections at companies on Merlin</dt>

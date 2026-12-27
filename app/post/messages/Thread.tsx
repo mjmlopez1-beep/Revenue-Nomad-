@@ -345,7 +345,7 @@ const Lines = memo(function Lines({
                       )}
                     </div>
                   )}
-                  {m.reported && <p className="ms2-rep">Reported. An admin reads this one message only.</p>}
+                  {m.reported && <p className="ms2-rep">An admin will read this message and nothing else in the conversation.</p>}
                 </div>
               ))}
             </div>

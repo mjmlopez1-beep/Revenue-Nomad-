@@ -808,6 +808,7 @@ export function CompanyLogo({
   seed,
   noLogo,
   letters = 2,
+  tint,
 }: {
   name: string;
   domain: string | null;
@@ -817,6 +818,8 @@ export function CompanyLogo({
   noLogo?: boolean;
   /** How many initials a lettered tile shows: 1 on a tile too small for two wide letters ("QA", "WM"). */
   letters?: 1 | 2;
+  /** The lettered tile's own colors, where a page has a rule for them (app/post/ui3/work/CoTile.tsx). */
+  tint?: { background: string; color: string };
 }) {
   const sources = useMemo(() => {
     if (noLogo) return [];
@@ -862,7 +865,7 @@ export function CompanyLogo({
   }
   if (idx >= sources.length)
     return (
-      <span className={cls} aria-hidden data-co-initials style={{ ...coTint(name), borderColor: "transparent" }}>
+      <span className={cls} aria-hidden data-co-initials style={{ ...coTint(name), ...tint, borderColor: "transparent" }}>
         {letters === 1 ? companyInitials(name).slice(0, 1) : companyInitials(name)}
       </span>
     );

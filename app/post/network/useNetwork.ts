@@ -105,9 +105,9 @@ export const GOOGLE_PENDING =
   "Google is still checking Merlin, so it may turn your account away for now. Your LinkedIn connections file or a contacts CSV works without it.";
 
 export const NOTICE_WORDS: Record<GoogleNotice, string> = {
-  connected: "Google is connected. Merlin is mapping who you know. It takes a minute or two.",
-  gmail: "Gmail is added. Merlin is reading who you email with, headers only.",
-  denied: "Nothing was connected. You picked Cancel at Google. Connect whenever you like.",
+  connected: "Merlin is finding who you know. It takes a minute or two.",
+  gmail: "Merlin is reading who you email with. It never reads what you wrote.",
+  denied: "You cancelled in Google, so nothing was connected. Connect whenever you like.",
   blocked: GOOGLE_BLOCKED,
   scopes: "Nothing was connected. Merlin needs Calendar or Contacts ticked on Google's page to find who you know.",
   failed: "Merlin couldn't connect Google, so nothing was saved. Try again in a moment.",
@@ -146,7 +146,7 @@ export function countsLine(x: { meetings: number; emails: number; upcoming?: num
  */
 export const READ_WORDS = {
   reading: "Reading…",
-  done: "Read. Your network is up to date.",
+  done: "Your network is up to date.",
   failed: "Google didn't answer. Try again in a few minutes.",
 } as const;
 /** The stored google.error on the card, in words: the last read did not finish. */

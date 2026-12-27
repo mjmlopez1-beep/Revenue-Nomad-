@@ -21,7 +21,7 @@ import { plural } from "../hooks";
 import { roleDateWords } from "@/lib/roleDates";
 import { useNetCompany } from "../network/useNetwork";
 import { WarmthChip } from "../network/parts";
-import { pipelineAct, setPipeline, useAddingTargets } from "../pipelineStore";
+import { pipelineAct, setPipeline, useAddingTargets, valueChange } from "../pipelineStore";
 import { fillOf, isListedRole, isOpenRole, onFile, timelineOf, type NextMoveCard, type TabKey } from "./companyModel";
 import { useCompanyNotes, type NoteRec } from "./notesStore";
 import { earnable } from "./sections/env";
@@ -471,7 +471,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
     <section className="co-card" aria-labelledby="co-notes-h">
       <div className="co-card-h">
         <h2 id="co-notes-h">Your notes</h2>
-        <span className="co-sub">Private. Only you see them.</span>
+        <span className="co-sub">Only you see them.</span>
       </div>
       <label className="co-lbl" htmlFor="co-note-new">
         Add a note
@@ -525,7 +525,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
             <span className="co-note-d">Example</span>
             <div className="co-note-body">
               <p className="co-note-t">The CEO wants the founder out of every deal by Q2. Budget is set for one senior hire.</p>
-              <span className="co-sub">An example of a note. It isn&apos;t saved.</span>
+              <span className="co-sub">This example note isn&apos;t saved.</span>
             </div>
           </div>
         )}
@@ -601,7 +601,7 @@ export function StagePicker({ i, deal }: { i: CoInfo; deal: PipelineRec | null }
       id = r.pipeline?.entries.find((e) => e.company === i.c.id)?.id ?? null;
     }
     if (id && s !== (deal?.stage ?? "reach")) {
-      const r = await pipelineAct({ type: "pipeline.move", id, stage: s });
+      const r = await pipelineAct({ type: "pipeline.move", id, stage: s, from: deal?.stage ?? "reach" });
       msg = r.message;
     }
     setBusy(null);
@@ -656,7 +656,7 @@ export function DealWorth({ deal }: { deal: PipelineRec }) {
     if (busy) return;
     setBusy(true);
     setSay(null);
-    const r = await pipelineAct({ type: "pipeline.value", id: deal.id, value: val.trim() || null, pitch: pitch.trim() || null } as never);
+    const r = await pipelineAct(valueChange(deal, val, pitch) as never);
     setBusy(false);
     setSay({ t: r.message, bad: !r.ok });
     if (r.ok) setEdit(false);
@@ -666,7 +666,7 @@ export function DealWorth({ deal }: { deal: PipelineRec }) {
       <div className="co-card-h">
         <h2 id="co-worth-h">What it is worth</h2>
         <span className="co-sub">
-          {won ? `Won at ${money(deal.won!.monthly)} a month, from the terms.` : deal.value ? `${money(deal.value)} a month, as you typed it.` : "No value yet. Type what it is worth a month and Pipeline's totals count it."}
+          {won ? `Won at ${money(deal.won!.monthly)} a month, from the terms.` : deal.value ? `${money(deal.value)} a month, as you typed it.` : "Type what it is worth a month and Pipeline's totals count it."}
           {deal.pitch ? ` You pitch ${deal.pitch}.` : ""}
         </span>
       </div>

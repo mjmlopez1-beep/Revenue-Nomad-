@@ -231,7 +231,7 @@ async function main() {
   const k1 = await route(FREE, "POST", { op: "start", name: known.t, mode: "advanced", cap: null, warn: null, version: known.version() });
   const kId = String(k1.j.id);
   const kg = (await graphs("mem_free")).find((g) => g.id === kId);
-  check("Turn it on: one tap makes it, publishes it and turns it on", k1.status === 200 && !!kg?.on && !!kg?.live && !kg?.draft && /is on\. Merlin watches for it now\.$/.test(k1.j.message), k1.j);
+  check("Turn it on: one tap makes it, publishes it and turns it on", k1.status === 200 && !!kg?.on && !!kg?.live && !kg?.draft && /is on\.$/.test(k1.j.message), k1.j);
   const kt = await route(FREE, "POST", { op: "test", id: kId, sample: { line: known.sample, fields: known.fields } });
   const told = kt.j.run?.nodes.find((x: { type: string }) => x.type === "notify.tell");
   check("see it work: the sample says what Merlin would tell you, naming the made-up person", kt.status === 200 && /^A sample: Alex Rivera, someone you know, is a new Sales leader at Example Co$/.test(String(told?.output?.Line ?? "")) && told?.status === "done", kt.j.run?.nodes);

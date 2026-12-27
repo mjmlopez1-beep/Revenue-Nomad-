@@ -43,8 +43,8 @@ const monthlyDone = () => page("Fractionals to invite is off", "Merlin won't sen
 const schedOf = (q: URLSearchParams): "weekly" | "podpicks" | null => ((r) => (r === "weekly" || r === "podpicks" ? r : null))(q.get("r"));
 const sched = () => import("@/lib/cadence/run");
 const SCHED: Record<"weekly" | "podpicks", { ask: string; what: string; off: string; done: string }> = {
-  weekly: { ask: "Stop the weekly email?", what: "It is Merlin's Sunday email: new roles in your function and what is new on your map. One tap and it stops.", off: "The weekly email is off", done: "Merlin won't send you the weekly email again. Turn it back on in Notifications." },
-  podpicks: { ask: "Stop emails about pods?", what: "It is Merlin's monthly email about a pod that fits you. One tap and it stops.", off: "Emails about pods are off", done: "Merlin won't email you about pods that fit again. Turn it back on in Notifications." },
+  weekly: { ask: "Stop the weekly email?", what: "It is Merlin's Sunday email: new roles in your function and what is new on your map.", off: "The weekly email is off", done: "Merlin won't send you the weekly email again. Turn it back on in Notifications." },
+  podpicks: { ask: "Stop emails about pods?", what: "It is Merlin's monthly email about a pod that fits you.", off: "Emails about pods are off", done: "Merlin won't email you about pods that fit again. Turn it back on in Notifications." },
 };
 const schedDone = (k: "weekly" | "podpicks") => page(SCHED[k].off, SCHED[k].done, 200, { href: NOTIFICATIONS, label: "Open Notifications" });
 
@@ -130,7 +130,7 @@ export const GET = guarded(async (req: NextRequest) => {
     return html(
       confirmPageHtml({
         title: "Stop Fractionals to invite?",
-        body: "It is Merlin's monthly email of fractionals you know who aren't on Merlin yet. One tap and it stops.",
+        body: "It is Merlin's monthly email of fractionals you know who aren't on Merlin yet.",
         button: "Stop this email",
         action: selfAction(q),
         keep: "Nothing has changed yet. To keep the email, close this page.",
@@ -143,7 +143,7 @@ export const GET = guarded(async (req: NextRequest) => {
   return html(
     confirmPageHtml({
       title: "Stop the weekly email?",
-      body: "It is Merlin's weekly email of new open roles. One tap and it stops.",
+      body: "It is Merlin's weekly email of new open roles.",
       button: "Unsubscribe",
       action: selfAction(q),
       keep: "Nothing has changed yet. To keep the email, close this page.",

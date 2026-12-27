@@ -220,7 +220,7 @@ async function main() {
   const zen = withFile.clients.find((c) => c.company === "Zennor Holdings");
   check("a seat Merlin found there under another, unverified name is a claim that waits for a check", otter?.kind === "claim" && otter.mayWait === true && otter.pre && /An admin checks this seat first/.test(otter.note), otter);
   check("a seat Merlin found there with nobody on it becomes theirs", wex?.kind === "claim" && wex.mayWait === false && wex.pre, wex);
-  check("a company Merlin does not have is added with their seat, and a full-time job starts unticked", zen?.kind === "add" && zen.companyId === null && zen.pre === false && /New to Merlin/.test(zen.note), zen);
+  check("a company Merlin does not have is added with their seat, and a full-time job starts unticked", zen?.kind === "add" && zen.companyId === null && zen.pre === false && /adds the company and your past seat/.test(zen.note), zen);
   check("a client already proposed from the seats on file is not proposed twice", withFile.clients.length === 5);
 
   /* ---------- 4. removal ---------- */
@@ -306,7 +306,7 @@ async function main() {
   const mine = model.mySeats(infos, pv.me!);
   check("the seats found under their own name are theirs at once (the name on file is theirs)", mine.filter((s) => /Larkmere|Brindle/.test(s.i.c.name)).length === 2 && (pv.me!.foundSeats ?? []).length === 0, mine.map((s) => s.i.c.name));
   const ot = infos.flatMap((i) => i.engs.map((e) => ({ i, e }))).find((x) => x.e.id === otter!.seatId);
-  check("the seat under another unverified name is pending: an admin checks it, and it keeps the name it has", /claimSeat: Thanks\. The name on this seat doesn't match yours/.test(said.join("\n")) && ot?.e.claimWaiting === true && !ot.e.yours, said);
+  check("the seat under another unverified name is pending: an admin checks it, and it keeps the name it has", /claimSeat: The name on this seat doesn't match yours/.test(said.join("\n")) && ot?.e.claimWaiting === true && !ot.e.yours, said);
   const claims = ((await snap()).names as { claims: { memberId: string; status: string }[] } | undefined)?.claims ?? [];
   check("that claim waits in the admins' queue", claims.filter((c) => c.memberId === pat.id && c.status === "pending").length === 1, claims);
   const wx = infos.flatMap((i) => i.engs).find((e) => e.id === wex!.seatId);

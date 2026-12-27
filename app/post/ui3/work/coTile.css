@@ -1,0 +1,6 @@
+/* A company's tile on the new Pipeline page and in Money (CoTile.tsx): one white letter on its own color, with no line around
+ * it. A logo that is in keeps its white ground. `--ring` stands between tiles that overlap. */
+.ui3.ui3 .m-logo.m-logo.co-tile:not(.locked) { box-shadow: var(--ring, none); }
+.ui3.ui3 .m-logo.m-logo.co-tile:not(.locked):not(:has(> img[data-loaded])) { background: var(--mt-bg); }
+.ui3.ui3 .m-logo.m-logo.co-tile:not(.locked):has(> img[data-loaded]) { box-shadow: var(--ring, 0 0 0 1px #dde2df); }
+.ui3.ui3 .m-logo.m-logo.co-tile.co-tile > span.logo, .ui3.ui3 .m-logo.m-logo.co-tile[data-initials]::before { font-weight: 800; }

@@ -43,7 +43,7 @@ function contextLine(c: ConversationRec): string {
   if (c.kind === "partners") return c.started ? `You and ${c.with.first} are peers on Merlin.` : `${c.with.first} found you in Peers and wrote to you.`;
   if (c.kind === "team") {
     const co = c.about.company && c.about.company !== HIDDEN_COMPANY ? c.about.company : "a company";
-    return c.started ? `You asked ${c.with.first} to team up on ${co}. This is your shared thread.` : `${c.with.first} asked you to team up on ${co}. This is your shared thread.`;
+    return c.started ? `You asked ${c.with.first} to team up on ${co}.` : `${c.with.first} asked you to team up on ${co}.`;
   }
   const d = seatDetail(c);
   const at = `${c.about.company && c.about.company !== HIDDEN_COMPANY ? c.about.company : "a company that's hiring"}${d ? ` (${d})` : ""}`;

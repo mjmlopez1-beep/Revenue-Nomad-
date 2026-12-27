@@ -238,7 +238,7 @@ async function main() {
   // The outreach engine (lib/outreachStory.ts) never refuses (owner, Dec 15, 2026). Casey has no case or seat yet, so the live
   // run drafts from a plainer rung of the ladder: a draft in Messages, and nothing is sent.
   const draftStep = r1?.nodes.find((x) => x.node === "s_draft");
-  check("…with no proof on file, still a draft: the step says it waits in Messages and nothing is sent", draftStep?.status === "done" && /A note is drafted in Messages/.test(draftStep.note ?? "") && /nothing is sent/.test(draftStep.note ?? ""), [draftStep, (await t.loadState()).inbox?.mem_c]);
+  check("…with no proof on file, still a draft: the step says the draft is in Messages", draftStep?.status === "done" && /^Your draft note is in Messages\.$/.test(draftStep.note ?? ""), [draftStep, (await t.loadState()).inbox?.mem_c]);
   const spentSoFar = (await runs()).reduce((s, r) => s + r.spent, 0);
   await W.runEvents([evOf("seat:u2", "c_halcyon")]);
   await settle();

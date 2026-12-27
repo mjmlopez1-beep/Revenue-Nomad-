@@ -87,7 +87,7 @@ import { VOICE_FIELDS, VoiceProblem, cleanVoice, styleOf, voiceRows } from "../v
 import { saveSetupDraft, saveVoice, setupDone, voiceOf } from "../table";
 import { DraftProblem, cleanSetupDraft, draftRows } from "../setupDraft";
 // Your pipeline (lib/pipeline.ts, lib/pipelineActions.ts): the member's own deals, moved by what Merlin sees.
-import { CHANNEL_WORDS, MOVE_STAGES, STAGE_WORDS, monthWords, whoWords, type MoveStage, type PipelineView } from "../pipeline";
+import { CHANNEL_WORDS, MOVE_STAGES, STAGE_WORDS, monthWords, pipe2On, whoWords, type MoveStage, type PipelineView } from "../pipeline";
 import { dueFollowUpsFor, pipelineViewFor } from "../pipelineActions";
 
 export interface Ctx {
@@ -1727,7 +1727,7 @@ export async function myPipeline(ctx: Ctx): Promise<ToolOut> {
       follow_ups_sent: e.follow,
       ...(e.notes.length ? { notes: e.notes.map((n) => ({ at: n.at.slice(0, 10), text: n.text })) } : {}),
       log: e.log.slice(-10).map((l) => `${l.at.slice(0, 10)}: ${l.text}`),
-      ...(e.won ? { won: { rate: e.won.pricing === "hourly" ? `$${e.won.rate}/hr` : `$${e.won.rate}/mo`, ...(e.won.hours ? { hours_a_week: e.won.hours } : {}), month_value: monthWords(e.won.monthly), ...(typeof e.won.total === "number" ? { total_for_term: `$${e.won.total.toLocaleString("en-US")}`, schedule: (e.won.schedule ?? []).map((p) => ({ months: p.from === p.to ? `${p.from}` : `${p.from} to ${p.to}`, a_month: `$${p.amount.toLocaleString("en-US")}` })), ...(e.won.once ? { one_time_fees: `$${e.won.once.toLocaleString("en-US")}` } : {}) } : {}), through_merlin: e.won.merlin } } : {}),
+      ...(e.won ? { won: { rate: e.won.project ? `$${e.won.rate} once` : e.won.pricing === "hourly" ? `$${e.won.rate}/hr` : `$${e.won.rate}/mo`, ...(e.won.hours ? { hours_a_week: e.won.hours } : {}), ...(e.won.project ? {} : { month_value: monthWords(e.won.monthly) }), ...(typeof e.won.total === "number" ? { total_for_term: `$${e.won.total.toLocaleString("en-US")}`, schedule: (e.won.schedule ?? []).map((p) => ({ months: p.from === p.to ? `${p.from}` : `${p.from} to ${p.to}`, a_month: `$${p.amount.toLocaleString("en-US")}` })), ...(e.won.once ? { one_time_fees: `$${e.won.once.toLocaleString("en-US")}` } : {}) } : {}), through_merlin: e.won.merlin } } : {}),
       ...(e.intro ? { intro: { by: e.intro.member ? e.intro.by : "someone the member knows", status: e.intro.status } } : {}),
       ...(e.lead ? { passed_by_peer: e.lead.by.split(" ")[0] } : {}),
     })),
@@ -1760,15 +1760,17 @@ export async function updatePipeline(ctx: Ctx, a: { entry_id?: string; company_i
   const what = String(a.action ?? "");
   const to = MOVE_BY_WORDS[String(a.stage ?? "").trim().toLowerCase()];
   if (what === "move" && !to) throw new ToolProblem("For move, give stage: one of Target, Sent, Replied, Meeting, Proposal, Won, Lost or Not now. Went quiet is Merlin's alone.");
+  // A win has its own terms and seat: only reopening takes it back, never a move the member didn't see it lose them by.
+  if (pipe2On() && e.stage === "won" && (what === "move" ? to !== "won" : what === "lost" || what === "not_now")) throw new ToolProblem("That deal is won. Use reopen to take the win back, only when the member asks.");
   const act: Action | null =
     what === "move"
-      ? { type: "pipeline.move", id: e.id, stage: to! }
+      ? { type: "pipeline.move", id: e.id, stage: to!, from: e.stage }
       : what === "lost"
         ? { type: "pipeline.close", id: e.id, stage: "lost" }
         : what === "not_now"
           ? { type: "pipeline.close", id: e.id, stage: "notnow" }
           : what === "reopen"
-            ? { type: "pipeline.reopen", id: e.id }
+            ? { type: "pipeline.reopen", id: e.id, from: e.stage }
             : what === "note"
               ? { type: "pipeline.note", id: e.id, text: String(a.note ?? "") }
               : null;

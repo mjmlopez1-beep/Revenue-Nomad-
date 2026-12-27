@@ -17,7 +17,7 @@ import { upgradeUrl } from "../plan";
 import { publicBase } from "../links";
 import { pushInbox } from "../inbox";
 import { caseDates, winParts, type WinParts } from "../wins/caseOf";
-import { withoutNames } from "../personName";
+import { printer, type Printer } from "../evidence/printed";
 import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence/store";
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
@@ -249,7 +249,7 @@ export function movesIn(s: State, memberId: string, nowMs = Date.now()): ShareMo
     if (!asked && l.doneAt && l.doneAt >= v.lastAt) continue;
     const c = caseIn(s, memberId, l.caseId);
     if (!c || !usable(c)) continue;
-    out.push({ linkId: l.id, caseId: l.caseId, name: l.to.name, company: l.to.company ?? null, email: l.to.email ?? null, opens: v.opens, secs: v.secs, lastAt: v.lastAt, newReaders: v.newReaders, caseTitle: pageCase(c, l.hideClient).title, ...(asked ? { asked: true as const } : {}) });
+    out.push({ linkId: l.id, caseId: l.caseId, name: l.to.name, company: l.to.company ?? null, email: l.to.email ?? null, opens: v.opens, secs: v.secs, lastAt: v.lastAt, newReaders: v.newReaders, caseTitle: titleOut(c, l.hideClient), ...(asked ? { asked: true as const } : {}) });
   }
   return out.sort((a, b) => b.lastAt.localeCompare(a.lastAt)).slice(0, MOVES_SHOWN);
 }
@@ -262,14 +262,13 @@ export async function shareMoves(token: string | null, nowMs = Date.now()): Prom
 /* ---------- the public page ---------- */
 
 /**
- * The case as a prospect may read it: named unless the link hides the client, then the description and scrubbed words. `off`:
- * whose name may not be printed (someone at the client who asked for it to go, or in California), asked each time the page opens.
+ * The case as a prospect may read it: named unless the link hides the client, then the description and scrubbed words. `say`: its words
+ * without whoever's name may not be printed (../evidence/printed.ts), asked each time the page opens.
  */
-function pageCase(c0: EvidenceCase, hide: boolean, kit = pulseCaseOn(), off: (name: string) => boolean = () => false): NonNullable<CasePage["case"]> {
+function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer): NonNullable<CasePage["case"]> {
   const c: EvidenceCase = { ...c0, clientNamed: !hide && !!c0.clientName };
-  const known = c.quote?.by && off(c.quote.by) ? [c.quote.by] : [];
-  const t = (x: string) => withoutNames(safeText(c, x ?? ""), off, known);
-  const quote = quoteOut(c, off);
+  const t = (x: string) => say.t(safeText(c, x ?? ""));
+  const quote = quoteOut({ ...c, quote: say.quote });
   const w = kit ? winParts(c) : null;
   return {
     title: t(c.title),
@@ -282,11 +281,13 @@ function pageCase(c0: EvidenceCase, hide: boolean, kit = pulseCaseOn(), off: (na
     numbers: c.outcomes.length ? "" : t(c.answers.numbers),
     outcomes: c.outcomes.map((x) => ({ k: t(x.k), before: x.before, after: x.after, ...(x.unit ? { unit: x.unit } : {}) })),
     took: t(c.took ?? ""),
-    quote: quote ? { text: t(quote.text), by: quote.by } : null,
+    quote: quote ? { text: quote.text, by: quote.by } : null,
     workType: c.workType.slice(0, 4),
     ...(kit ? { kit: kitOf(c, t, w, quote?.by ?? "") } : {}),
   };
 }
+/** Its title as the page heads it, for the member's own lists and bell. */
+const titleOut = (c: EvidenceCase, hide: boolean) => safeText({ ...c, clientNamed: !hide && !!c.clientName }, c.title);
 /** What the new page adds (RN_PULSE_CASE). `c` already names or hides the client as the link says; `said` is who the quote is from, as it may be printed. */
 function kitOf(c: EvidenceCase, t: (x: string) => string, w: WinParts | null, said: string): NonNullable<NonNullable<CasePage["case"]>["kit"]> {
   const big: { n: string; k: string; d?: string }[] = [
@@ -298,8 +299,6 @@ function kitOf(c: EvidenceCase, t: (x: string) => string, w: WinParts | null, sa
   return { big, words: w ? t(w.words) : big.length ? "" : t(c.answers.numbers), ...(w?.lead ? { lead: t(w.lead) } : {}), ...(w?.list.length ? { wins: w.list.map((x) => ({ what: t(x.what), detail: t(x.detail) })) } : {}), review: r ? { by, first: /^The /.test(by) ? "" : firstOf(by), on: r.on, again: r.again } : null };
 }
 
-/** Whose name may not be printed about a case's client, as of now (lib/table.ts nameOffAt). */
-const offAt = (seed: Seed, s: State, c: EvidenceCase) => nameOffAt(seed, s, { companyId: c.companyId, name: c.clientName, site: c.clientSite });
 /** The new page, for this link: while RN_PULSE_CASE is on, and after it for a link made then, so a page already sent stays as it was. */
 const kitFor = (l: ShareLink | undefined): boolean => pulseCaseOn() || !!l?.short;
 
@@ -337,7 +336,7 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
   const pic = s.profiles[f.memberId]?.picture;
   return {
     status: "ok",
-    case: pageCase(c, f.link.hideClient, kit, offAt(seed, s, c)),
+    case: pageCase(c, f.link.hideClient, kit, printer(seed, s, c)),
     from: { ...from, ...(kit && pic?.kind === "photo" ? { photo: `/api/c/photo/${encodeURIComponent(token)}?v=${encodeURIComponent(pic.v)}` } : {}) },
   };
 }
@@ -355,7 +354,7 @@ export async function pagePreview(token: string | null, a: { caseId?: unknown; h
   const c = typeof a.caseId === "string" ? caseIn(s, me.id, a.caseId) : null;
   if (!c) throw new ShareProblem("That case study isn't in your Evidence Bank.", 404);
   const pic = s.profiles[me.id]?.picture;
-  return { status: "ok", case: pageCase(c, a.hideClient === true, true, offAt(seed, s, c)), from: { ...fromOf(s, me), ...(pic?.kind === "photo" ? { photo: photoPath(T.pubId(me.id), pic.v) } : {}) } };
+  return { status: "ok", case: pageCase(c, a.hideClient === true, true, printer(seed, s, c)), from: { ...fromOf(s, me), ...(pic?.kind === "photo" ? { photo: photoPath(T.pubId(me.id), pic.v) } : {}) } };
 }
 
 /** The sender's headshot on a page that is on, or null: no link, turned off, no headshot. Only the link opens it. */
@@ -481,7 +480,7 @@ export async function recordBeacon(b: BeaconIn, nowMs = Date.now()): Promise<Bea
     }
     r.last = now;
     if (alert) {
-      const title = pageCase(c, l.hideClient).title;
+      const title = titleOut(c, l.hideClient);
       const who = l.to.name;
       const head = alert.kind === "talk" ? `${who} wants to talk` : alert.kind === "first" ? `${who} opened your case study` : alert.kind === "reader" ? `Someone new opened ${who}'s link` : `${who} is back on your case study`;
       const sub = alert.kind === "reader" ? `Likely forwarded · ${title}` : alert.kind === "back" ? `Opened ${l.opens.length} times · ${title}` : title;

@@ -815,7 +815,7 @@ export function FactCell({
         ? "Another member reported this one of yours. An admin will take a look."
         : // The reporter's own report (the server marks it byMe). Otherwise the line reads true for anyone.
           cell.byMe
-          ? "You reported this. Merlin will review it."
+          ? "You reported this. An admin will review it."
           : "This was reported as wrong. Members can't see it until an admin reviews it.";
       return (
         <span className={`${cls} tp-none tp-review-hid`} data-cell={k} data-review="hidden" title={why}>
@@ -837,7 +837,7 @@ export function ReviewMark({ t, review, iv }: { t: FactRef; review: "verify" | "
   const [done, setDone] = useState(!!iv);
   if (review === "reported")
     return (
-      <span className="chip tp-review tp-review-sm" data-review="reported" title="You reported this. Merlin will review it.">
+      <span className="chip tp-review tp-review-sm" data-review="reported" title="You reported this. An admin will review it.">
         Under review
       </span>
     );

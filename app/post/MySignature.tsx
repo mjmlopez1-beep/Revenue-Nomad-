@@ -160,7 +160,7 @@ export function YourSignatureChoice({
   title: string;
 }) {
   const say: Record<MemberSignMode, string> = {
-    now: "Your saved signature, name, title and today's date go on it as it goes out. When they sign, it's done.",
+    now: "Your saved signature, name, title and today's date go on it when you send it. It's finished when they sign.",
     after: "They sign first. Then you countersign, in one tap, and only then is it sealed and sent to you both.",
     none: "It says prepared and sent by you, with no signature from you.",
   };

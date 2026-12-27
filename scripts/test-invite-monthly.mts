@@ -517,7 +517,7 @@ async function main() {
     check("its signature is no other email's", (await R.POST(new NextRequest(other, { method: "POST" }))).status === 400);
     check("the mail app's one tap turns it off, and this email alone", (await R.POST(new NextRequest(url, { method: "POST", body: new URLSearchParams({ "List-Unsubscribe": "One-Click" }) }))).status === 200 && (await off()) && !(await t.loadState()).profiles.mem_one.peerEmailOff && !(await t.loadState()).profiles.mem_one.digestOff);
     const me = async (id: string) => (await t.buildView(`tok-${id}`)).me!;
-    check("Settings shows it off, and turns it on again", (await me("one")).inviteMonthly === false && /Off\./.test((await t.perform("tok-one", { type: "settings", inviteMonthly: false })).message) && /^On\./.test((await t.perform("tok-one", { type: "settings", inviteMonthly: true })).message) && (await me("one")).inviteMonthly === true);
+    check("Settings shows it off, and turns it on again", (await me("one")).inviteMonthly === false && /You won't get this email any more\./.test((await t.perform("tok-one", { type: "settings", inviteMonthly: false })).message) && /^You'll get this email once a month/.test((await t.perform("tok-one", { type: "settings", inviteMonthly: true })).message) && (await me("one")).inviteMonthly === true);
     const A = await import("../app/post/alerts/model.ts");
     const S = await import("../app/post/settings/model.ts");
     const rowOf = (x: Any) => A.alertGroups({ me: x as never, email: true, digest: true, integ: null, close: null, alerts: null, starters: [], nowMs: WED }).flatMap((g) => g.rows).find((r) => r.id === "toinvite");
