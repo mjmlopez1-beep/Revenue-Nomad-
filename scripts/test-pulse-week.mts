@@ -370,9 +370,9 @@ async function served() {
   const sdir = newDir("pulseweek-http");
   writeData(sdir);
   const now = Date.now();
-  // This week's calls, all over by now, on any day the suite runs: in the last hours, but never before Monday began.
+  // This week's calls, all over by now, on any day the suite runs: in the last hours, but never before Monday began, and on Friday when it runs at a weekend.
   const monday = Date.parse(`${day(now - ((new Date(now).getUTCDay() + 6) % 7) * DAY)}T00:00:00Z`);
-  const f = await startFakes(weekCalls((n) => Math.max(monday + n * 60_000, now - (9 - n) * 30 * 60_000), 1));
+  const f = await startFakes(weekCalls((n) => Math.max(monday + n * 60_000, Math.min(now, monday + 5 * DAY - 60 * 60_000) - (9 - n) * 30 * 60_000), 1));
   const pw = findPlaywright();
   check("Playwright is here", !!pw);
   const shots = shotsDir();

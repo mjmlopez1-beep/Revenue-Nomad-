@@ -30,6 +30,24 @@ function MailSheet({ c, mail, waiting, act, busy, onClose, onNext }: { c: PulseC
           {waiting === 1 ? "1 line waits for your answer and isn't in it" : `${waiting} lines wait for your answers and aren't in it`}
         </p>
       ) : null}
+      {goal === null ? (
+        <button type="button" className="w-link pu-more" onClick={() => setGoal(c.goal)}>
+          {c.goal ? "Change the goal" : "Add the goal"}
+        </button>
+      ) : (
+        <form
+          className="pu-inline"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void act({ op: "goal", id: c.id, goal: goal.trim() }).then((r) => r && setGoal(null));
+          }}
+        >
+          <input className="w-in" autoFocus aria-label="What you are working toward" placeholder="50 meetings a month" value={goal} maxLength={PULSE_KEEP.goal} onChange={(e) => setGoal(e.target.value)} />
+          <button type="submit" className="m-btn m-btn-secondary" disabled={busy}>
+            Save
+          </button>
+        </form>
+      )}
       <article className="pu-mail" data-pulse-mail>
         <div className="pu-from">
           <Av name={app.me.name} id={app.me.id} s={42} />
@@ -81,24 +99,6 @@ function MailSheet({ c, mail, waiting, act, busy, onClose, onNext }: { c: PulseC
           <p className="pu-foot">Sent by Merlin for {me}</p>
         </div>
       </article>
-      {goal === null ? (
-        <button type="button" className="w-link pu-more" onClick={() => setGoal(c.goal)}>
-          {c.goal ? "Change the goal" : "Add the goal"}
-        </button>
-      ) : (
-        <form
-          className="pu-inline"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void act({ op: "goal", id: c.id, goal: goal.trim() }).then((r) => r && setGoal(null));
-          }}
-        >
-          <input className="w-in" autoFocus aria-label="What you are working toward" placeholder="50 meetings a month" value={goal} maxLength={PULSE_KEEP.goal} onChange={(e) => setGoal(e.target.value)} />
-          <button type="submit" className="m-btn m-btn-secondary" disabled={busy}>
-            Save
-          </button>
-        </form>
-      )}
       <button type="button" className="m-btn m-btn-primary by-wide pu-next" disabled={!mail.rows.length} onClick={onNext}>
         {mail.rows.length ? "Choose who gets it" : "Nothing to send yet"}
       </button>
