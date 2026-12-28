@@ -6,9 +6,9 @@ import { bodyOf } from "@/lib/ownKeys";
 import { loadState, memberForToken, type Member } from "@/lib/table";
 import { visitorsSeen } from "@/lib/visitors/env";
 import { lookingCount, lookingHome, lookingView } from "@/lib/visitors/read";
-import { addWebsite, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
+import { addWebsite, profileSlug, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX, hostOf } from "@/lib/visitors/core";
-import { companySiteWords } from "@/lib/visitors/words";
+import { companySiteWords, notTheirsWords } from "@/lib/visitors/words";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -34,6 +34,7 @@ const answer = async (req: NextRequest, me: Member) => NextResponse.json(await l
  * POST { op: "wrong", website }        "Wrong company?": they don't see it until they show it again, and it is one vote.
  * POST { op: "right", ref }            Undo of that, and "Show again": `ref` is the hidden one's own.
  * POST { op: "site", website, id?, mine? }  their own website (RN_VISITORS_SITES). `id`: in place of this one, typed wrong and never heard from.
+ *                                      400 says why it can't be theirs, and { profile } when it is Revenue Nomad's and their profile there is what to add.
  *                                      409 with { firm }: a company on file has it, and `mine` says that firm is their own.
  * POST { op: "unsite", id }            one of their websites taken off, with its visits.
  * Each POST answers with the view as it is now.
@@ -73,7 +74,11 @@ export const POST = guarded(async (req: NextRequest) => {
       const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null, b.mine === true);
       // Asked, never refused, while it may be their own firm: `firm` is its name.
       if (!r.ok && r.why === "company" && !r.tie) return NextResponse.json({ error: companySiteWords(r.company, null), firm: r.company }, { status: 409, headers: NO_STORE });
-      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company, r.tie) : r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
+      if (!r.ok && r.why === "rn") {
+        const added = !!profileSlug(await loadState(), me.id);
+        return NextResponse.json({ error: notTheirsWords(r, added), ...(added ? {} : { profile: true }) }, { status: 400, headers: NO_STORE });
+      }
+      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company, r.tie) : r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : notTheirsWords(r));
     } else return err(AGAIN);
     return await answer(req, me);
   } catch {
