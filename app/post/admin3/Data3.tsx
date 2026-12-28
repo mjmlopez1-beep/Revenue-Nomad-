@@ -23,7 +23,7 @@ import { copyText } from "../hooks";
 import { RunAsk, SENDS, nextText, useJobs, when } from "../AdminJobs";
 import { Review } from "../Credits";
 import { Ic, type IconName } from "../ui3/icons";
-import { Bar, Head, Line, Tab, What } from "./Portal3";
+import { Fold, Bar, Head, Line, Tab, What } from "./Portal3";
 
 const DAY = 86_400_000;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -293,17 +293,22 @@ export function SelfCard({ d, limits, mark }: { d: SelfScore; limits: Score["lim
     <article className="a3-card" data-a3-self>
       <Tab tone="gold">Only you see this</Tab>
       <h2>{!d.visits ? "No one visited Merlin's public pages in 30 days." : d.companies ? `Merlin named ${plural(d.companies, "company", "companies")} that visited it in 30 days.` : "Merlin could name no company that visited it in 30 days."}</h2>
+      {d.names.length ? <NameRows names={d.names} mark={mark} sub={(x) => [x.name ? x.website : null, x.pages.map((p) => SELF_WORDS[p]).join(", "), day(x.last), HOW_WORDS[x.how]]} /> : null}
       <ul className="a3-list">
         <Line icon="eye" title="Visits" n={num(d.visits)} />
-        <Line icon="search" title="Looked up" n={num(d.looked)} />
         <Line icon="building" title="Got a name" n={num(d.named)} />
-        {why.map((x) => (
-          <Line key={x.k} icon="x" title={SELF_WHY[x.k]} n={num(x.n)} />
-        ))}
-        {d.asked ? <Line icon="flag" title="Asked not to be tracked" sub="Pages opened, not among the visits" n={num(d.asked)} /> : null}
         <Line icon="coin" title="Firecrawl credits" sub={`Part of the ${num(limits.day)} a day, ${num(limits.month)} a month`} n={num(d.credits)} />
       </ul>
-      {d.names.length ? <NameRows names={d.names} mark={mark} sub={(x) => [x.name ? x.website : null, x.pages.map((p) => SELF_WORDS[p]).join(", "), day(x.last), HOW_WORDS[x.how]]} /> : null}
+      {why.length || d.asked ? (
+        <Fold label="Why the rest have no name">
+          <ul className="a3-list">
+            {why.map((x) => (
+              <Line key={x.k} icon="x" title={SELF_WHY[x.k]} n={num(x.n)} />
+            ))}
+            {d.asked ? <Line icon="flag" title="Asked not to be tracked" sub="Pages opened, not among the visits" n={num(d.asked)} /> : null}
+          </ul>
+        </Fold>
+      ) : null}
       <What>A name is what the sources say, not proof. Tap Right only when you know who visited: ask someone to open Merlin from their office, then see if their company shows here. Signed-in members and personal links are never counted. One address is one visit a day.</What>
     </article>
   );
