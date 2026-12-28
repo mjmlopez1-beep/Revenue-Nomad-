@@ -176,6 +176,10 @@ export const ROUTING: Record<string, Routing> = {
     returns: "Returns the member's cases ranked for one company as Same, Close or Different, with what matches in words.",
     when: "asks which of their past work fits a prospect company, or what proof to use in a proposal",
   },
+  case_study_steps: {
+    returns: "Returns the fields and rules of a two-page case study, and the member's past clients that have none yet.",
+    when: "asks to build case studies from their past client work",
+  },
   save_evidence_case: {
     returns: "Returns a case study as saved: a private draft the member checks in Merlin before it is used anywhere.",
     when: "describes a past result or engagement and wants it saved as a case study",

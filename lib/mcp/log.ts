@@ -373,6 +373,8 @@ export interface AgentOffer {
   calls?: boolean;
   /** The record of wins (RN_PULSE_WINS): add_win. */
   wins?: boolean;
+  /** The two-page case studies (RN_CASES): case_study_steps. */
+  cases?: boolean;
   /** The weekly pulse (RN_PULSE): weekly_pulse. */
   pulse?: boolean;
   /** Approve, then send (RN_SEND): queue_note. */

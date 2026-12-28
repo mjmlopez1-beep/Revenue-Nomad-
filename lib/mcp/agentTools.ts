@@ -39,7 +39,7 @@ export interface AgentTool {
   /** Where its result lands in the app. */
   land?: AgentLand;
   /** Only where the server offers it: Google network (RN_GOOGLE), ways in (RN_PATHS), Granola (RN_GRANOLA), call triggers (RN_CALL_TRIGGERS), Approve and send (RN_SEND), clients from an SOW (RN_MONEY_SOW). */
-  needs?: "network" | "paths" | "granola" | "calls" | "send" | "sow" | "wins" | "pulse";
+  needs?: "network" | "paths" | "granola" | "calls" | "send" | "sow" | "wins" | "pulse" | "cases";
 }
 
 export const AGENT_GROUPS: { id: AgentGroup; name: string; d: string }[] = [
@@ -87,6 +87,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("read", "get_call_pack", "A call, ready for Claude", "After a sales call: the summary, what was agreed, your template, closest cases and voice", "Read a call's pack", { cost: "close", land: "proposals", needs: "calls" }),
   T("read", "list_evidence", "Your Evidence Bank", "Your case studies, the client hidden unless you named it", "Read your Evidence Bank", { cost: "close", land: "evidence" }),
   T("read", "match_evidence", "Match your evidence", "Your closest cases for one company, in words", "Matched your evidence to a company", { cost: "close", land: "evidence" }),
+  T("read", "case_study_steps", "Steps for a case study", "What a case study needs, and your past clients without one", "Read the steps for a case study", { cost: "close", land: "evidence", needs: "cases" }),
 
   T("add", "add_my_seat", "Add your seat", "A seat you held. It becomes a way in and a draft case study", "Added your seat", { cost: "earn", land: "seats" }),
   T("add", "add_company_fact", "Add a company fact", "A fact Merlin does not have yet", "Added a company fact", { cost: "earn", land: "companies" }),

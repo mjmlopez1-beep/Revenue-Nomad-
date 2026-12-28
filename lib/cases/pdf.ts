@@ -478,7 +478,8 @@ export async function drawPaper(d: PaperDoc, pics: { photo?: Uint8Array | Buffer
       return { top, body, gap, h: top.h + (few ? 40 : 24) + body.reduce((a, b) => a + b.h, 0) + gap * (body.length - 1) };
     };
     const room = H - 46 - 12;
-    let k = 1;
+    // A short page is set a little larger; a full one gets smaller until it fits.
+    let k = few || mid ? 1 : 1.15;
     let p = make(k);
     while (p.h > room && k > 0.5) p = make((k -= 0.03));
     p.top.draw(0);

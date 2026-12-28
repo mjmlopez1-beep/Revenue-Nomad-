@@ -39,6 +39,7 @@ import { caseDates, plainNumbers, winsOn } from "../wins/caseOf";
 import { casesOn } from "../cases/flag";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
+import { hideOne } from "../caseShare/store";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
@@ -749,13 +750,10 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (me0) seats = seatRecordsIn(seed0, s0, me0.id);
   }
   const settle = (work: EvidenceCase) => {
-    if (o.page && casesOn()) {
-      work.page = { ...work.page, ...o.page };
-      compose(work);
-    }
-    if (o.agent === undefined) return;
-    const seat = seatFor(work, seats);
+    if (o.page && casesOn()) work.page = { ...work.page, ...o.page };
+    const seat = o.agent === undefined ? undefined : seatFor(work, seats);
     if (seat) applySeatRecord(work, seat);
+    if (o.page && casesOn()) compose(work);
   };
   return T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
@@ -785,7 +783,14 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (!work.checks) delete c.checks;
     if (!work.wins) delete c.wins;
     if (!work.page) delete c.page;
+    const was = c.clientNamed;
+    const name = c.clientName;
     Object.assign(c, work);
+    // Hidden here: the client's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
+    if (casesOn() && was && !c.clientNamed) {
+      if (c.page) delete c.page.brand;
+      for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id && l.paper) hideOne(s, l, name, true, nowMs);
+    }
     return caseView(c, o.agent === undefined);
   });
 }

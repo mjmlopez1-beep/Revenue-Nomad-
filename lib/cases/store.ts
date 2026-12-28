@@ -260,7 +260,13 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
   return T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
     gate(s, me.id, id, nowMs, o.origin);
-    if (id) return rowOf(s, me.id, change(s, me.id, id, (c) => put(seed, s, me, c, p, nowMs)), false, nowMs);
+    if (id) {
+      const was = mineOf(s, me.id).find((x) => x.id === id);
+      const c = change(s, me.id, id, (x) => put(seed, s, me, x, p, nowMs));
+      // Another client: the yes was for the old one, and an address that named them ends.
+      if (was?.clientNamed && !c.clientNamed) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, was.clientName, true, nowMs);
+      return rowOf(s, me.id, c, false, nowMs);
+    }
     const mine = (caseParts.allOf(s)[me.id] ??= []);
     if (mine.length >= EVIDENCE_LIMITS.cases) throw new EvidenceProblem(FULL, 409);
     const c = caseParts.blank(caseParts.newId(), iso(nowMs));
@@ -330,11 +336,9 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
     return rowOf(s, me.id, c, false, nowMs);
   });
 }
-export async function removeStudy(token: string | null, idRaw: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<{ ok: true }> {
+export async function removeStudy(token: string | null, idRaw: unknown): Promise<{ ok: true }> {
   return T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
-    void o;
-    void nowMs;
     // Taking something of theirs away works on every plan.
     const mine = s.evidence?.[me.id] ?? [];
     const k = mine.findIndex((x) => x.id === idRaw);
