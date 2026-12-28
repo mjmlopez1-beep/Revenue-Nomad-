@@ -9,7 +9,7 @@
  * focus, when the tab shows again, and by a gentle poll. "Only your pod sees this" is drawn once, at the foot of the
  * screen, by this page alone, and never under a card only the member sees.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
 import { HowThis } from "../HowThis";
@@ -77,9 +77,9 @@ export interface PodsLook {
 }
 
 export function PodsPage({ look }: { look?: PodsLook } = {}) {
-  const [asked, setScreen] = useState<Screen>(firstScreen);
+  const [named, setScreen] = useState<Screen>(firstScreen);
   // Members is a page of its own only in the look that has it; elsewhere it is on Overview, as any address nobody knows is.
-  const screen = useMemo<Screen>(() => (!look && asked.k === "pod" && asked.tab === "members" ? { k: "pod", id: asked.id, tab: "overview" } : asked), [asked, look]);
+  const screen = useMemo<Screen>(() => (!look && named.k === "pod" && named.tab === "members" ? { k: "pod", id: named.id, tab: "overview" } : named), [named, look]);
   const rootRef = useRef<HTMLDivElement>(null);
   const go = useCallback((s: Screen, how: "push" | "replace" = "push") => {
     podsOpenedDone();

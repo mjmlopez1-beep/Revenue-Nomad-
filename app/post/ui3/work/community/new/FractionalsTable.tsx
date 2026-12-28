@@ -27,7 +27,8 @@ const canTick = (r: FractionalRec) => !r.memberId && !r.onMerlin && !r.you && !!
 /**
  * Each person once. When the first group comes after the list, some of its people may already have a row on screen. That row turns
  * into the next person's, in the same place, only while nobody can be about to tap it: at once when the group is in view and a mouse
- * is elsewhere, else as the page scrolls or the mouse leaves. Taps rest for half a second as it turns.
+ * is elsewhere, else as the page scrolls or the mouse leaves. Taps rest for half a second as it turns; a key press goes through (no detail), as
+ * the focus never leaves its own row.
  */
 function useOnce(x: FxLook, seen: number, late: boolean): [FractionalRec[], (e: MouseEvent<HTMLElement>) => void] {
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
@@ -173,7 +174,7 @@ export function FractionalsTable({ x }: { x: FxLook }) {
             x.settled ? <div className="cx3-none cmx">{x.noOne}</div> : <RowsWait line="Loading fellow fractionals" />
           ) : (
             <>
-              <table className="cx3-t cx3-fx" data-fx-list onClickCapture={(e) => (x.still(e), still(e))}>
+              <table className="cx3-t cx3-fx" data-fx-list onClickCapture={(e) => void (e.detail && (x.still(e), still(e)))}>
                 <thead>
                   <tr>
                     <th scope="col">
