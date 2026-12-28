@@ -44,8 +44,10 @@ const check = (name: string, ok: boolean, got?: unknown) => {
   else failed++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || got === undefined ? "" : `\n      got ${JSON.stringify(got)?.slice(0, 500)}`}`);
 };
-const env: Record<string, string | undefined> = { ...process.env, ...W.worldEnv(dir, BASE), RN_ADMIN_EMAILS: "loop-calm@example.com", RN_JOBS: "0", RN_WORKFLOWS: "1", RN_WORKFLOWS_V2: "1", RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up-key", RN_AI_MODEL: "made-up", RN_SCAN_TEST: "1", RN_AI_TEST_BASE_URL: "http://127.0.0.1:9" };
+const env: Record<string, string | undefined> = { ...process.env, ...W.worldEnv(dir, BASE), RN_ADMIN_EMAILS: "loop-calm@example.com", RN_JOBS: "0", RN_WORKFLOWS: "1", RN_WORKFLOWS_V2: "1" };
 for (const k of W.WORLD_UNSET) delete env[k];
+// Merlin can write (so Workflows asks), and nothing can go out: the service it would write with is a closed door on this machine.
+Object.assign(env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up-key", RN_AI_MODEL: "made-up", RN_SCAN_TEST: "1", RN_AI_TEST_BASE_URL: "http://127.0.0.1:9" });
 delete env.DATABASE_URL;
 const srv = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: "ignore" });
 const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));

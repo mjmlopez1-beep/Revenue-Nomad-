@@ -64,6 +64,7 @@ try {
   check("nothing of a yes is kept, and the other member's stands", kept.every((x) => !x) && !s.money?.m_ana?.agreedAt && s.aiDrafts?.m_bo === AT, kept);
   const { agreedAt } = await import("../lib/proposals/draft");
   check("the part that asks reads it as never given", agreedAt(s, "m_ana") === null);
+  check("with the last one gone the page is told there are none, so no row stays on screen", JSON.stringify((await t.buildView("tok-m_ana", { fresh: true })).me!.yeses) === "[]");
   check("tapped twice: nothing breaks", (await back("m_ana", "drafts"))!.startsWith("Taken back"));
   check("anything else is refused", (await back("m_ana", "constructor"))!.startsWith("refused") && (await back("m_ana", 1))!.startsWith("refused"));
   // A yes kept somewhere new must be on the list too: every record that holds one is named here.
@@ -103,7 +104,7 @@ try {
     for (const k of Object.keys(AI)) delete process.env[k];
   }
   await back("m_ana", "drafts");
-  check("a yes on Workflows is for workflows alone: every other use still asks", (await t.perform("tok-m_bo", { type: "settings", yesAgain: Y.ASKED.workflows } as never)).message === "Merlin writes for your workflows." && (await wf("m_bo")) && agreedAt(await t.loadState(), "m_bo") === null && (await asks("m_bo")) === undefined && (await again("m_bo")) === "drafts,messages,evidence,resume" && (await yeses("m_bo")) === "drafts,workflows,messages,evidence,resume");
+  check("a yes on Workflows is for workflows alone: every other use still asks", (await t.perform("tok-m_bo", { type: "settings", yesAgain: Y.ASKED.workflows } as never)).message === "Merlin writes for your workflows." && (await wf("m_bo")) && agreedAt(await t.loadState(), "m_bo") === null && (await asks("m_bo")) === null && (await again("m_bo")) === "drafts,messages,evidence,resume" && (await yeses("m_bo")) === "drafts,workflows,messages,evidence,resume");
   check("the name of a proposal's words is no yes for workflows", /Refresh the page/.test(await t.perform("tok-m_ana", { type: "settings", yesAgain: Y.ASKED.drafts } as never).then(() => "taken", (e: Error) => e.message)) && !(await wf("m_ana")));
   const was = (await t.loadState()).workflowAi!.m_bo;
   await t.perform("tok-m_bo", { type: "settings", yesAgain: Y.ASKED.workflows } as never);

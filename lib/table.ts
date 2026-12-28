@@ -10632,9 +10632,10 @@ async function fullView(
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
       ...podsMe(s, me.id),
       steps: stepsFor(s, me.id, nowMs, stepsOn()),
-      ...((y) => (y.length ? { yeses: y } : {}))(yesesOf(s, me.id)),
-      ...((y) => (y.length ? { yesesAgain: y } : {}))(yesesAgain(s, me.id)),
-      ...((a) => (a ? { workflowsAsk: a } : {}))(aiConfigured() ? workflowsAsk(s, me.id) : null),
+      // Always sent, empty too: an answer is laid over what the page has, so a last one taken back or a yes just given has to say so.
+      yeses: yesesOf(s, me.id),
+      yesesAgain: yesesAgain(s, me.id),
+      workflowsAsk: aiConfigured() ? workflowsAsk(s, me.id) : null,
       ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
