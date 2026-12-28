@@ -16053,13 +16053,19 @@ export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string): Set
   for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.stage === "won") out.add(e.companyId);
   return out;
 }
-/** The seats the member holds or held at one company, as memberSeatCompanyIds finds them (a full-time one too). `employer`: all are full-time. `past`: none goes on. Null: none, or one that waits to be confirmed. */
-function seatsHeldAt(seed: Seed, s: State, memberId: string, companyId: string): { employer: boolean; past: boolean } | null {
+/**
+ * What the member's own work at one company makes it: their seats there, as memberSeatCompanyIds finds them (a full-time one too), and
+ * their ready case studies. `client`: any of it is not a full-time job. `past`: none of that goes on. Null: nothing there, or a seat that waits to be confirmed.
+ */
+function workedAt(seed: Seed, s: State, memberId: string, companyId: string): { client: boolean; past: boolean } | null {
   const g = viewGraph(seed, s);
   const theirs = new Set(memberSeatIds(g, s, memberId));
   for (const e of s.engagements) if (e.by === memberId && s.values[`${e.id}.operator`]?.by === memberId) theirs.add(e.id);
-  const at = [...theirs].flatMap((id) => g.engagements.get(id) ?? []).filter((e) => e.companyId === companyId);
-  return !at.length ? null : { employer: at.every((e) => live(e, s, "type") === "Full-time"), past: !at.some((e) => goingNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end"))) };
+  const seats = [...theirs].flatMap((id) => g.engagements.get(id) ?? []).filter((e) => e.companyId === companyId);
+  const clients = seats.filter((e) => live(e, s, "type") !== "Full-time");
+  const cases = (s.evidence?.[memberId] ?? []).filter((k) => k.companyId === companyId && caseReady(k) && !k.review);
+  if (!seats.length && !cases.length) return null;
+  return { client: clients.length + cases.length > 0, past: !clients.some((e) => goingNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end"))) && !cases.some((k) => k.end === "Ongoing") };
 }
 /**
  * First win (lib/firstWinView.ts): the reveal seen with these sources, and on "Show my 3 best" the three opened. `open`:
@@ -16485,7 +16491,7 @@ export const tableInternals = {
   californianSeats: (seed: Seed): ReadonlySet<string> => californians(seed).seats,
   nameKeptOff: (g: Graph, s: State, companyId: string, name: string) => ((seed) => (seed ? nameKeptOff(seed, s, companyId, name) : leaderOff(s, companyId, name)))(graphSeeds.get(g)),
   // The ideal client that learns (lib/idealClient.ts): what fit reads for a member, their own clients, a company's facts as the criteria read them.
-  idealFor, idealIcpOf, seatsHeldAt, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
+  idealFor, idealIcpOf, workedAt, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
   // Growing through members (lib/grow.ts): the seats under a member's name, for the companies a fractional the member knows opens.
   memberSeatIds,
   // Starter emails (lib/starter): each seat's one-way person key, and the fractional firms (never a company to ask at).

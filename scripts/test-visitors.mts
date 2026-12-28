@@ -456,7 +456,7 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
     const { createHash } = await import("node:crypto");
     const print = (sites: boolean) => createHash("sha256").update(JSON.stringify([P.visitorsPart(false, sites), P.visitorsServices(sites), P.visitorsChange(sites)])).digest("hex").slice(0, 16);
     const all = (sites: boolean) => [...P.visitorsPart(false, sites).lines, P.visitorsPart(false, sites).cookies, P.visitorsChange(sites)].join(" ");
-    const NEW = ["Your own website: add only one that is yours", "Merlin keeps your yes and its day until you take the website off.", "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control", "It never sends that address to another lookup source.", "keeps its own log of requests to it, and that log holds internet addresses", "The plain line, for websites that block scripts written in their pages, cannot check first, so there every browser asks for it.", "linked to Merlin or you add your own website"];
+    const NEW = ["Your own website: add only one that is yours", "Merlin keeps your yes and its day until you take the website off. The website of your client or a company in your pipeline can't be added.", "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control", "It never sends that address to another lookup source.", "keeps its own log of requests to it, and that log holds internet addresses", "The plain line, for websites that block scripts written in their pages, cannot check first, so there every browser asks for it.", "linked to Merlin or you add your own website"];
     check("with members' own websites off, the policy's part, its service and its change are word for word as published", print(false) === "78bd7a4cfbfac1f4" && !P.sitesSaid({ RN_VISITORS: "1" }) && !P.sitesSaid({ RN_VISITORS_SITES: "1" }) && NEW.every((x) => !all(false).includes(x)), print(false));
     check("on, they say what a website adds: whose it must be, the yes that is kept, how a visitor says no, California's one lookup, the host's log and the plain line", P.sitesSaid({ RN_VISITORS: "1", RN_VISITORS_SITES: "1" }) && NEW.every((x) => all(true).includes(x)) && !all(true).includes("so every browser that opens the page asks") && !/\u2014|\bAI\b/.test(all(true)), NEW.filter((x) => !all(true).includes(x)));
     check("the notice a member pastes says what the plain line asks for, and that nothing is looked up or counted then", W.NOTICE.endsWith("A browser that sends Do Not Track or Global Privacy Control is left out. On some websites it still asks Merlin for one file, so its internet address reaches Merlin and Merlin's host, as with any file on a web page. Merlin looks nothing up and counts no visit."));
@@ -1885,9 +1885,36 @@ try {
         for (const [k, v] of [["operator", called], ["type", type], ["status", status], ["start", "2024-01"], ...(end ? [["end", end]] : [])]) x.values[`e_madeseat.${k}`] = { value: v, by: "m_f3", at: ago(5), status: "live" };
       });
       const seats: string[] = [];
-      for (const [type, status, end] of [["Fractional", "Active", null], ["Fractional", "Ended", "2025-02"], ["Full-time", "Active", null], ["Full-time", "Ended", "2025-02"]] as const) (await seat(type, status, end), seats.push(await add("m_f3", "fernhill.example", { mine: true })));
+      for (const [type, status, end] of [["Fractional", "Active", null], ["Fractional", "Ended", "2025-02"]] as const) (await seat(type, status, end), seats.push(await add("m_f3", "fernhill.example", { mine: true })));
+      const REFUSED = ["client", "past client"].map((w) => `Fernhill Data is your ${w}. Add your own website.`);
+      check("so is one that is their client, now or before", seats.join("|") === REFUSED.join("|"), seats);
+      // Their employer, now or before: often their own firm, so it is asked about like any other.
+      for (const id of ["m_f3", "m_f4"]) await drop(id);
+      const jobs: string[] = [];
+      for (const [status, end] of [["Active", null], ["Ended", "2025-02"]] as const) {
+        await seat("Full-time", status, end);
+        jobs.push(await add("m_f3", "fernhill.example"), await add("m_f3", "fernhill.example", { mine: true }));
+        const p = sitesOf((await mine("m_f3")).j)[0];
+        jobs.push(`${p?.website} ${p?.on} ${p?.company ?? "-"}`);
+        await drop("m_f3");
+      }
+      check("an employer, now or before, is asked about, never refused flat, and a yes adds the website", jobs.join("|") === [1, 2].map(() => `${ASKED}|ok|fernhill.example true -`).join("|"), jobs);
+      const study = (end: string | null) => t.tableInternals.mutate((d) => void ((d as Any).evidence = { ...(d as Any).evidence, m_f3: end ? [{ id: "k_made", title: "Made-up close", companyId: fern, clientName: "Fernhill Data", clientLabel: "A data company", fn: "Finance", start: "2024-01", end, answers: { problem: "The monthly books closed twenty days late and nobody trusted them.", did: "Rebuilt the close calendar and trained the two people who run it." }, outcomes: [], status: "ready" }] : [] }));
+      const both: string[] = [];
+      await deal("reach");
+      both.push(await add("m_f3", "fernhill.example", { mine: true }));
+      await deal("won");
+      both.push(await add("m_f3", "fernhill.example", { mine: true }));
+      await deal(null);
+      for (const end of ["Ongoing", "2025-02"]) (await study(end), both.push(await add("m_f3", "fernhill.example", { mine: true })));
+      await study(null);
+      // A second seat there, a client's, long over: the job goes on, the client is a past one.
+      await t.tableInternals.mutate((d) => { const x = d as Any; x.engagements.push({ id: "e_madetwo", companyId: fern, fn: "Finance", by: "m_f3", at: ago(5) }); for (const [k, v] of [["operator", called], ["type", "Fractional"], ["status", "Ended"], ["start", "2023-01"], ["end", "2023-06"]]) x.values[`e_madetwo.${k}`] = { value: v, by: "m_f3", at: ago(5), status: "live" }; });
+      await seat("Full-time");
+      both.push(await add("m_f3", "fernhill.example", { mine: true }));
+      await t.tableInternals.mutate((d) => { const x = d as Any; x.engagements = x.engagements.filter((e: Any) => e.id !== "e_madetwo"); for (const k of Object.keys(x.values)) if (k.startsWith("e_madetwo.")) delete x.values[k]; });
+      check("an employer that is also in their pipeline, or their client by a deal, a case study or another seat, is refused: the client wins", both.join("|") === ["Fernhill Data is your target. Add your own website.", ...[0, 0, 1, 1].map((i) => REFUSED[i])].join("|"), both);
       await seat(null);
-      check("so is one where they hold or held a seat: client, past client, employer or past employer", seats.join("|") === ["client", "past client", "employer", "past employer"].map((w) => `Fernhill Data is your ${w}. Add your own website.`).join("|"), seats);
       for (const id of ["m_f3", "m_f4"]) await drop(id);
       // On file later: under the member's email, and under nobody's.
       await add("m_f3", "f3firm-made-up.co");

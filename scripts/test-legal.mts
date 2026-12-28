@@ -152,6 +152,14 @@ async function main() {
         if (x.whole !== none.whole || x.words !== then9) changed.push(say);
       }
       check("1.9 is as it was published whatever is turned on, above the policy and in it", ["RN_PIPE2", "RN_MONEY", "RN_MONEY_SOW", "RN_SEND", "RN_FIRST_REPLY"].every((k) => names.includes(k)) && none.words === then9 && !changed.length, changed);
+      const changed7: string[] = [];
+      for (const [say, env] of [["nothing on", {}], ["all 1", every("1")], ["all on", every("on")], ...names.map((k) => [k, { [k]: "1" }] as const), ["money and SOWs", { RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1" }]] as [string, Record<string, string>][]) {
+        const x = await page(PRIVACY_BEFORE, env);
+        if (x.words.replace(fixed, "") !== then7) changed7.push(say);
+      }
+      check("1.7 is word for word as it was published whatever is turned on, each switch alone and all together", !changed7.length, changed7);
+      const olds = readdirSync(new URL("./fixtures", import.meta.url)).flatMap((f) => /^privacy-(.+)\.txt$/.exec(f)?.[1] ?? []).sort();
+      check("those are all the older versions there are", olds.join() === [PRIVACY_BEFORE, "1.9"].sort().join() && !olds.includes(PRIVACY_VERSION), olds);
       const now = await page(undefined, every("1"));
       check("and the version people join with does say what is turned on: Money, and the people in a deal", ["What you keep in Money", "the people you add to a deal"].every((x) => now.whole.includes(x) && !none.whole.includes(x)));
     }
