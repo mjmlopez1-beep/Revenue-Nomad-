@@ -55,7 +55,7 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
     return (
       <Ground>
         <Head title="Referrals" line={failed ? "Your referrals didn't load." : undefined} />
-        {failed ? <Failed what="Your referrals" retry={() => window.location.reload()} /> : <div className="bi-card c3-tab"><RowsWait line="Loading your referrals" rows={5} /></div>}
+        {failed ? <Failed what="Your referrals" retry={() => window.location.reload()} /> : <div className="bi-card cx3-tab"><RowsWait line="Loading your referrals" rows={5} /></div>}
       </Ground>
     );
   const sentBy = new Map(peers.sent.map((l) => [l.id, l]));
@@ -75,7 +75,7 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
           )}
         </Head>
         {(taken || leads.length > 0 || asks.length > 0) && (
-          <div className="c3-leads" data-waiting>
+          <div className="cx3-leads" data-waiting>
             {taken && <Lead key={taken.id} l={peers.inbox.find((x) => x.id === taken.id) ?? taken} pic={picOf(taken.who.id)} taken first busy={false} onAnswer={() => undefined} />}
             {leads.map((l, i) => (
               <Lead key={l.id} l={l} pic={picOf(l.who.id)} first={!taken && !i} busy={busy === l.id} onAnswer={(take, why) => void answer(l, take, why)} />
@@ -86,21 +86,21 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
           </div>
         )}
         {list.length ? (
-          <section data-referred aria-labelledby="c3-referred">
-            <h2 className="c3-h2" id="c3-referred">
+          <section data-referred aria-labelledby="cx3-referred">
+            <h2 className="cx3-h2" id="cx3-referred">
               Companies you referred
             </h2>
-            <div className="bi-card c3-tab">
-              <table className="c3-t c3-rf">
+            <div className="bi-card cx3-tab">
+              <table className="cx3-t cx3-rf">
                 <thead>
                   <tr>
                     <th scope="col">Company</th>
                     <th scope="col">Referred to</th>
-                    <th scope="col" className="c3-said">
+                    <th scope="col" className="cx3-said">
                       What happened
                     </th>
                     <th scope="col">
-                      <span className="w-sr">What you can do</span>
+                      <span className="sr-only">What you can do</span>
                     </th>
                   </tr>
                 </thead>
@@ -111,23 +111,23 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
                     const i = l.company ? c.byId.get(l.company) ?? null : null;
                     return (
                       <tr key={l.id} data-refd={l.status}>
-                        <td className="c3-co">
+                        <td className="cx3-co">
                           <Company i={i} name={l.name ?? l.label} line={i ? shown(i.c.cells.industry) : null} />
                         </td>
-                        <td className="c3-to">
+                        <td className="cx3-to">
                           <Person name={formerLine(s?.who.name ?? l.first)} id={s?.who.id ?? l.id} pic={picOf(s?.who.id)} s={30} />
                         </td>
-                        <td className="c3-said">{l.status === "pipeline" && s?.answeredAt ? formerLine(`${l.first} took it ${daysAgo(s.answeredAt)}`) : referredLine(l, daysAgo)}</td>
-                        <td className="c3-act">
-                          {got ? <span className="c3-tag g">+{plural(got, "credit")}</span> : l.status === "sent" ? <span className="c3-tag">Waiting</span> : null}
+                        <td className="cx3-said">{l.status === "pipeline" && s?.answeredAt ? formerLine(`${l.first} took it ${daysAgo(s.answeredAt)}`) : referredLine(l, daysAgo)}</td>
+                        <td className="cx3-act">
+                          {got ? <span className="cx3-tag g">+{plural(got, "credit")}</span> : l.status === "sent" ? <span className="cx3-tag">Waiting</span> : null}
                           {l.kind === "member" && s ? (
-                            <ConnectButton member={{ id: s.who.id, first: s.who.first }} conversationId={l.conversationId ?? s.conversationId} label={<span>Message<span className="w-sr"> {s.who.first}</span></span>} className="bi-btn low c3-do" />
+                            <ConnectButton member={{ id: s.who.id, first: s.who.first }} conversationId={l.conversationId ?? s.conversationId} label={<span>Message<span className="sr-only"> {s.who.first}</span></span>} className="bi-btn low cx3-do" />
                           ) : l.kind === "link" && l.status === "sent" ? (
-                            <button type="button" className="bi-btn low c3-do" disabled={busy === l.id} onClick={() => void run(l.id, { type: "peer.linkOff", id: l.id })}>
+                            <button type="button" className="bi-btn low cx3-do" disabled={busy === l.id} onClick={() => void run(l.id, { type: "peer.linkOff", id: l.id })}>
                               Turn off
                             </button>
                           ) : l.kind === "link" && l.status === "expired" ? (
-                            <button type="button" className="bi-btn low c3-do" disabled={busy === l.id} onClick={() => void run(l.id, { type: "peer.linkAgain", id: l.id })}>
+                            <button type="button" className="bi-btn low cx3-do" disabled={busy === l.id} onClick={() => void run(l.id, { type: "peer.linkAgain", id: l.id })}>
                               Send new link
                             </button>
                           ) : null}
@@ -145,11 +145,11 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
             </div>
           </section>
         ) : (
-          <section className="bi-card c3-first" data-referred>
+          <section className="bi-card cx3-first" data-referred>
             <div aria-hidden="true">
               <Av name={c.me.name} s={56} pic={c.me.picture} />
               <i />
-              <span className="c3-co-ph">
+              <span className="cx3-co-ph">
                 <WIc n="building" />
               </span>
               <i />
@@ -161,9 +161,9 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
             </button>
           </section>
         )}
-        {peers.passesLeft <= 3 && <p className="c3-say">{peers.passesLeft === 0 ? "You can refer again tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today.`}</p>}
+        {peers.passesLeft <= 3 && <p className="cx3-say">{peers.passesLeft === 0 ? "You can refer again tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today.`}</p>}
         <Together peers={peers} records={records} openTeam={openTeam} openPartners={openPartners} />
-        <div className="c3-foot cmx">
+        <div className="cx3-foot cmx">
           <HowCredits />
         </div>
       </Ground>
@@ -175,13 +175,13 @@ export function Referrals3({ peers, records, failed, openTeam, openPartners }: {
 type Pic = Parameters<typeof Person>[0]["pic"];
 /** Who and the company at the left, what is asked in one line, the answers at the right. */
 const Wait = ({ who, pic, co, tag, title, line, children, ...p }: { who: { id: string; name: string }; pic?: Pic; co: ReactNode; tag: string; title: string; line?: string | null; children: ReactNode }) => (
-  <section className="bi-card c3-lead" {...p}>
-    <span className="c3-duo" aria-hidden="true">
+  <section className="bi-card cx3-lead" {...p}>
+    <span className="cx3-duo" aria-hidden="true">
       <Av name={who.name} s={50} id={who.id} pic={pic} />
       <i>{co}</i>
     </span>
     <div>
-      <span className="c3-tag g">{tag}</span>
+      <span className="cx3-tag g">{tag}</span>
       <h2>{title}</h2>
       {line && <small>{line}</small>}
     </div>
@@ -243,7 +243,7 @@ function Together({ peers, records, openTeam, openPartners }: { peers: PeersView
   const row = (k: string, icon: "users" | "msg" | "flag", title: string, line: string, label: string, go: (() => void) | null, body?: ReactNode) => (
     <li key={k} data-way={k}>
       <div>
-        <span className="c3-ic" aria-hidden="true">
+        <span className="cx3-ic" aria-hidden="true">
           <WIc n={icon} />
         </span>
         <span>
@@ -254,15 +254,15 @@ function Together({ peers, records, openTeam, openPartners }: { peers: PeersView
           {on === k ? "Close" : label}
         </button>
       </div>
-      {on === k && <div className="c3-in w3-host">{body}</div>}
+      {on === k && <div className="cx3-in w3-host">{body}</div>}
     </li>
   );
   return (
-    <section aria-labelledby="c3-together">
-      <h2 className="c3-h2" id="c3-together">
+    <section aria-labelledby="cx3-together">
+      <h2 className="cx3-h2" id="cx3-together">
         Work together
       </h2>
-      <ul className="bi-card c3-ways">
+      <ul className="bi-card cx3-ways">
         {!c.me.icp
           ? row("partners", "users", "Referral partners", "Say who your clients are first", "Set ideal client", c.openProfile)
           : row("partners", "users", "Referral partners", c.waiting || !records.length ? "Finding people who worked with companies like your clients" : n ? `${plural(n, "fractional")} worked at companies like your clients` : "Nobody at companies like your clients yet", "See partners", openPartners)}

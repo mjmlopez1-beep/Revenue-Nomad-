@@ -52,8 +52,8 @@ export function PodTalk3({ pod, run }: { pod: PodPageView; run: Run }) {
   }, [pod.id, last]);
   const people = [...pod.members].sort((a, b) => Number(b.me) - Number(a.me));
   return (
-    <div className="ms2 c3-talk">
-      <div className="ms2-cols c3-ms">
+    <div className="ms2 cx3-talk">
+      <div className="ms2-cols cx3-ms">
         <section className="ms2-th" aria-label={`Messages in ${pod.name}`}>
           <div ref={sc} className="ms2-sc" tabIndex={0} role="log" aria-label={`Messages in ${pod.name}`} onScroll={(e) => void (atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)}>
             <div className="ms2-sc-in">
@@ -71,14 +71,14 @@ export function PodTalk3({ pod, run }: { pod: PodPageView; run: Run }) {
                           {m.pitch && <PitchMine key={`${m.pitch.id}:${m.pitch.rate?.amount ?? ""}:${m.pitch.rate?.unit ?? ""}`} pod={pod} p={m.pitch} run={run} />}
                           {m.mine && !m.pitch && !/^I started a pod proposal for /.test(m.text) &&
                             (asking === m.id ? (
-                              <span className="c3-sure">
+                              <span className="cx3-sure">
                                 Delete this message?
                                 <button type="button" className="bi-btn low" onClick={() => void unsend(m.id)}>Yes</button>
                                 <button type="button" className="bi-btn low" onClick={() => setAsking(null)}>No</button>
                               </span>
                             ) : (
-                              <button type="button" className="bi-lk c3-del" onClick={() => setAsking(m.id)}>
-                                Delete<span className="w-sr"> {m.text.slice(0, 40)}</span>
+                              <button type="button" className="bi-lk cx3-del" onClick={() => setAsking(m.id)}>
+                                Delete<span className="sr-only"> {m.text.slice(0, 40)}</span>
                               </button>
                             ))}
                         </div>
@@ -108,11 +108,11 @@ export function PodTalk3({ pod, run }: { pod: PodPageView; run: Run }) {
             />
           </div>
         </section>
-        <aside className="c3-side" aria-label="People in this pod">
+        <aside className="cx3-side" aria-label="People in this pod">
           <h2>{count(pod.size, "person", "people")}</h2>
           <ul>
             {people.map((m) => (
-              <li key={m.id} className="c3-p">
+              <li key={m.id} className="cx3-p">
                 <Av name={m.name} id={m.id} pic={m.pic} s={36} />
                 <span>
                   <b>{m.name}</b>

@@ -3736,7 +3736,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const Companies2 = tableSlot ? pageDef(tableSlot)?.component ?? null : null;
   /** The entry on screen (the record's, Home's, the list page's or the page's): whether it draws its own header and strip. */
   const defShown = resultsShown ? null : RecordPage ? pageDef("company2") : onScreen === "today" ? (Home2 ? pageDef("home2") : null) : onScreen === "table" ? (Companies2 && tableSlot ? pageDef(tableSlot) : null) : defNow;
-  const headOwn = !!defShown?.ownHeader && !!defShown.component;
+  // Pods in the look of Dec 28, 2026 (RN_COMM3) stands under the app's own top bar, as the rest of Community does.
+  const headOwn = !!defShown?.ownHeader && !!defShown.component && !(ui3 && me.comm3 && defShown === pageDef("pods"));
 
   /*
    * ----- the new design (RN_UI3): its shell in place of the new look's rail, header and tab bar -----

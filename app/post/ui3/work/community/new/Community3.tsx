@@ -73,7 +73,7 @@ export function Community3({ tab }: { tab: "fractionals" | "referrals" }) {
     toTop(root.current, window);
   }, [partners]);
   return (
-    <WorkMain group="Community" title={partners ? "Referral partners" : tab === "referrals" ? "Referrals" : "Fractionals"} cls={`w3-cm w3-cm-${tab} c3m`}>
+    <WorkMain group="Community" title={partners ? "Referral partners" : tab === "referrals" ? "Referrals" : "Fractionals"} cls={`w3-cm w3-cm-${tab} cx3m`}>
       <div ref={root}>
         {partners ? (
           <Partners3 records={records} ready={!!data || !!failed} reload={load} back={() => goPartners(false)} />

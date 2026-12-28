@@ -25,11 +25,11 @@ export function Filters3({ x }: { x: FxFiltersLook }) {
         </>
       }
     >
-      <div role="group" aria-labelledby="c3-only">
-        <h3 id="c3-only">Show only</h3>
-        <div className="c3-chips wrap">
+      <div role="group" aria-labelledby="cx3-only">
+        <h3 id="cx3-only">Show only</h3>
+        <div className="cx3-chips wrap">
           {x.chips.map((o) => (
-            <button key={o.key} type="button" className="c3-ch" data-fx-chip={o.key} aria-pressed={o.on} disabled={!o.on && !o.n} onClick={() => x.onChip(o.key)}>
+            <button key={o.key} type="button" className="cx3-ch" data-fx-chip={o.key} aria-pressed={o.on} disabled={!o.on && !o.n} onClick={() => x.onChip(o.key)}>
               {o.label}
               <u>{num(o.n)}</u>
             </button>
@@ -50,19 +50,19 @@ function List({ l, open, flip, pick }: { l: FxFiltersLook["lists"][number]; open
   const hit = all.filter(([v]) => v.toLowerCase().includes(q.trim().toLowerCase()));
   const what = l.title.split(" ")[0].toLowerCase();
   return (
-    <div className="c3-list" role="group" aria-label={l.title}>
+    <div className="cx3-list" role="group" aria-label={l.title}>
       <h3>{l.title}</h3>
-      <button type="button" className={`c3-drop${l.on ? "" : " any"}`} aria-expanded={open} aria-label={`${l.title}: ${l.on || "Any"}`} onClick={flip} data-fx-list-open={l.k}>
+      <button type="button" className={`cx3-drop${l.on ? "" : " any"}`} aria-expanded={open} aria-label={`${l.title}: ${l.on || "Any"}`} onClick={flip} data-fx-list-open={l.k}>
         {l.on || "Any"}
         <WIc n="down" />
       </button>
       {open && (
-        <div className="bi-card c3-opts">
-          <label className="c3-field">
+        <div className="bi-card cx3-opts">
+          <label className="cx3-field">
             <WIc n="search" />
             <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Find ${/^[aeiou]/.test(what) ? "an" : "a"} ${what}`} aria-label={`Find ${/^[aeiou]/.test(what) ? "an" : "a"} ${what}`} autoComplete="off" />
           </label>
-          <div className="c3-opts-l" data-fx-options={l.k}>
+          <div className="cx3-opts-l" data-fx-options={l.k}>
             {l.on && !q && (
               <button type="button" onClick={() => pick(l.on)}>
                 Any

@@ -17,8 +17,8 @@ import "./messages3.css";
 export function Messages3() {
   const c = useApp();
   return (
-    <WorkMain group="Community" title="Messages" cls="w3-cm w3-cm-messages c3m">
-      <Ground cls="c3-msg">
+    <WorkMain group="Community" title="Messages" cls="w3-cm w3-cm-messages cx3m">
+      <Ground cls="cx3-msg">
         <MessagesPage
           onBack={() => c.openPage("peers")}
           openCompany={(id) => c.openCompany(id)}

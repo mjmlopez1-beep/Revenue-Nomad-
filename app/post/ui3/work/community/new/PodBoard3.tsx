@@ -61,10 +61,10 @@ export function Board3({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
   const inMenu = menu ? pod.board.cards.find((c) => c.id === menu.id) ?? null : null;
   return (
     <section aria-label="Board">
-      <div className="c3-chips c3-bchips">
+      <div className="cx3-chips cx3-bchips">
         <div role="group" aria-label="Show">
           {BOARD_FILTERS.map((x) => (
-            <button key={x.key} type="button" className="c3-ch" aria-pressed={filter === x.key} onClick={() => (setFilter(x.key), void run({ op: "filter", pod: pod.id, filter: x.key }))}>
+            <button key={x.key} type="button" className="cx3-ch" aria-pressed={filter === x.key} onClick={() => (setFilter(x.key), void run({ op: "filter", pod: pod.id, filter: x.key }))}>
               {x.label} <u>{num(seen.filter((c) => is(c, x.key)).length)}</u>
             </button>
           ))}
@@ -76,26 +76,26 @@ export function Board3({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
           {pod.board.archived.length > 0 && (
             <button type="button" className="bi-lk" aria-haspopup="dialog" data-archived onClick={() => setArchived(true)}>{`Archived ${num(pod.board.archived.length)}`}</button>
           )}
-          <button type="button" className="bi-lk" aria-expanded={how} aria-controls="c3-how" onClick={() => setHow((x) => !x)}>How this works</button>
+          <button type="button" className="bi-lk" aria-expanded={how} aria-controls="cx3-how" onClick={() => setHow((x) => !x)}>How this works</button>
         </div>
       </div>
-      <div id="c3-how" className="bi-card bi-pd c3-how" data-how hidden={!how}>
+      <div id="cx3-how" className="bi-card bi-pd cx3-how" data-how hidden={!how}>
         {`The board uses your pipeline's stages: ${LIST}. ${LABELS[0]} is the pod's own, before anyone takes the card. ${BOARD_CLOSES.map((c) => c.label).join(" and ")} move a card to Archived. Moving a card here never changes your own pipeline. The board holds up to ${count(pod.board.max, "card", "cards")}.`}
       </div>
-      {full && <p className="c3-say">{CARDS_FULL}</p>}
-      <div className="c3-stages" role="group" aria-label="Stage">
+      {full && <p className="cx3-say">{CARDS_FULL}</p>}
+      <div className="cx3-stages" role="group" aria-label="Stage">
         {BOARD_COLUMNS.map((col) => (
-          <button key={col.key} type="button" className="c3-ch" aria-pressed={stage === col.key} onClick={() => setStage(col.key)}>
+          <button key={col.key} type="button" className="cx3-ch" aria-pressed={stage === col.key} onClick={() => setStage(col.key)}>
             {col.label} <u>{cards.filter((c) => c.column === col.key).length}</u>
           </button>
         ))}
       </div>
-      <div className="c3-cols">
+      <div className="cx3-cols">
         {BOARD_COLUMNS.map((col) => {
           const all = cards.filter((c) => c.column === col.key);
           const list = wide.includes(col.key) ? all : all.slice(0, FIRST);
           return (
-            <section key={col.key} className={`c3-col${stage === col.key ? " on" : ""}`} aria-label={`${col.label}, ${count(all.length, "company", "companies")}`}>
+            <section key={col.key} className={`cx3-col${stage === col.key ? " on" : ""}`} aria-label={`${col.label}, ${count(all.length, "company", "companies")}`}>
               <h2>
                 {col.label} <small>{num(all.length)}</small>
               </h2>
@@ -103,9 +103,9 @@ export function Board3({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
                 <Card key={c.id} c={c} pod={pod} dim={hidden.has(c.id)} onOpen={() => setOpen(c.id)} onMenu={(at) => setMenu((m) => (m ? null : { id: c.id, at }))} menuOpen={menu?.id === c.id} onHelp={() => help(c)} />
               ))}
               {all.length > list.length && (
-                <button type="button" className="bi-lk c3-colmore" onClick={() => setWide((x) => [...x, col.key])}>{`See ${all.length - list.length} more`}</button>
+                <button type="button" className="bi-lk cx3-colmore" onClick={() => setWide((x) => [...x, col.key])}>{`See ${all.length - list.length} more`}</button>
               )}
-              {!all.length && <p className="c3-none-here">{col.key === "won" ? "Move a company here when they sign." : "None yet"}</p>}
+              {!all.length && <p className="cx3-none-here">{col.key === "won" ? "Move a company here when they sign." : "None yet"}</p>}
             </section>
           );
         })}
@@ -114,11 +114,11 @@ export function Board3({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
       {shown && <CardPanel c={shown} pod={pod} hidden={hidden.has(shown.id)} onClose={() => setOpen(null)} move={(to) => move(shown, to)} plan={() => plan(shown)} hide={() => hide(shown)} archive={() => archive(shown)} help={() => help(shown)} />}
       {archived && (
         <Panel label="Archived" onClose={() => setArchived(false)} head={<h2>{`${count(pod.board.archived.length, "company", "companies")} off the board`}</h2>}>
-          {full && <p className="c3-say">{CARDS_FULL}</p>}
-          <ul className="c3-rows">
+          {full && <p className="cx3-say">{CARDS_FULL}</p>}
+          <ul className="cx3-rows">
             {pod.board.archived.map((c) => (
               <li key={c.id}>
-                <span className="c3-p">
+                <span className="cx3-p">
                   <Logo t={c.company} />
                   <span>
                     <b>{c.company.name}</b>
@@ -126,7 +126,7 @@ export function Board3({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
                   </span>
                 </span>
                 <button type="button" className="bi-btn low" disabled={full} onClick={() => void run({ op: "archive", pod: pod.id, card: c.id, on: false })}>
-                  Bring back<span className="w-sr"> {c.company.name}</span>
+                  Bring back<span className="sr-only"> {c.company.name}</span>
                 </button>
               </li>
             ))}
@@ -154,25 +154,25 @@ function Card({ c, pod, dim, onOpen, onMenu, menuOpen, onHelp }: { c: CardView; 
   const line = cardLine(c);
   const face = who.length > 2 ? who.slice(0, 1) : who;
   return (
-    <article className={`bi-card c3-bc${dim ? " dim" : ""}`} data-card-co={c.company.id}>
-      <div className="c3-bc-t">
+    <article className={`bi-card cx3-bc${dim ? " dim" : ""}`} data-card-co={c.company.id}>
+      <div className="cx3-bc-t">
         <Logo t={c.company} />
         {who.length > 0 && (
-          <span className="c3-stk" role="img" aria-label={`Helping: ${who.map((m) => (m.me ? "you" : m.first)).join(", ")}`}>
+          <span className="cx3-stk" role="img" aria-label={`Helping: ${who.map((m) => (m.me ? "you" : m.first)).join(", ")}`}>
             {face.map((m) => av(m, 26))}
             {who.length > face.length && <small>{`+${who.length - face.length}`}</small>}
           </span>
         )}
-        <button type="button" className="c3-dots" data-card-menu aria-label={`More for ${c.company.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(e) => onMenu(e.currentTarget)}>
+        <button type="button" className="cx3-dots" data-card-menu aria-label={`More for ${c.company.name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(e) => onMenu(e.currentTarget)}>
           <WIc n="more" />
         </button>
       </div>
-      <button type="button" className="c3-bc-n" data-card-open aria-haspopup="dialog" onClick={onOpen}>
+      <button type="button" className="cx3-bc-n" data-card-open aria-haspopup="dialog" onClick={onOpen}>
         {c.company.name}
       </button>
       {line && (
         <small>
-          {line.said && <span className="w-sr">{line.said} </span>}
+          {line.said && <span className="sr-only">{line.said} </span>}
           {line.text}
         </small>
       )}
@@ -190,7 +190,7 @@ function CardPanel({ c, pod, hidden, onClose, move, plan, hide, archive, help }:
   const forWho = mates(pod, c.forIds ?? []);
   const helping = mates(pod, c.helping);
   const people = (ms: Mate[]) => (
-    <span className="c3-people">
+    <span className="cx3-people">
       {ms.map((m) => (
         <span key={m.id}>
           {av(m, 26)}
@@ -221,16 +221,16 @@ function CardPanel({ c, pod, hidden, onClose, move, plan, hide, archive, help }:
         </>
       }
     >
-      <h3 id="c3-stage">Stage</h3>
-      <div className="c3-seven" role="group" aria-labelledby="c3-stage">
+      <h3 id="cx3-stage">Stage</h3>
+      <div className="cx3-seven" role="group" aria-labelledby="cx3-stage">
         {BOARD_COLUMNS.map((x) => (
-          <button key={x.key} type="button" className="c3-ch" data-stage={x.key} aria-pressed={c.column === x.key} onClick={() => c.column !== x.key && move(x.key)}>
+          <button key={x.key} type="button" className="cx3-ch" data-stage={x.key} aria-pressed={c.column === x.key} onClick={() => c.column !== x.key && move(x.key)}>
             {x.label}
           </button>
         ))}
       </div>
       {c.note && (
-        <div className="c3-note">
+        <div className="cx3-note">
           {by && av(by, 34)}
           <div>
             <b>{c.by === "You" ? "Your note" : `${c.by}'s note`}</b>
@@ -238,15 +238,15 @@ function CardPanel({ c, pod, hidden, onClose, move, plan, hide, archive, help }:
           </div>
         </div>
       )}
-      <dl className="c3-dl">
+      <dl className="cx3-dl">
         {forWho.length > 0 && <div><dt>For</dt><dd>{people(forWho)}</dd></div>}
-        {c.fns.length > 0 && <div><dt>Function</dt><dd>{c.fns.map((f) => <span key={f} className="c3-tag">{f}</span>)}</dd></div>}
-        {c.fromInside && <div><dt>Came from</dt><dd><span className="c3-tag g">From inside</span></dd></div>}
+        {c.fns.length > 0 && <div><dt>Function</dt><dd>{c.fns.map((f) => <span key={f} className="cx3-tag">{f}</span>)}</dd></div>}
+        {c.fromInside && <div><dt>Came from</dt><dd><span className="cx3-tag g">From inside</span></dd></div>}
         <div><dt>Helping</dt><dd>{helping.length ? people(helping) : "Nobody yet"}</dd></div>
         {c.own && <div><dt>Your pipeline</dt><dd>{c.own}</dd></div>}
       </dl>
       {leaving ? (
-        <div className="c3-note c3-leave" role="group" aria-label="Archive this card">
+        <div className="cx3-note cx3-leave" role="group" aria-label="Archive this card">
           <div>
             <b>Why is it leaving the board?</b>
             <div>
@@ -259,10 +259,10 @@ function CardPanel({ c, pod, hidden, onClose, move, plan, hide, archive, help }:
           </div>
         </div>
       ) : (
-        <div className="c3-links">
+        <div className="cx3-links">
           <button type="button" className="bi-lk" onClick={() => app.openCompany(c.company.id)}>See company</button>
           <button type="button" className="bi-lk" onClick={hide}>{hidden ? "Show it again" : "Hide for me"}</button>
-          <button type="button" className="bi-lk c3-red" onClick={() => setLeaving(true)}>Archive</button>
+          <button type="button" className="bi-lk cx3-red" onClick={() => setLeaving(true)}>Archive</button>
         </div>
       )}
     </Panel>
@@ -332,18 +332,18 @@ export function AddCompany({ pod, run, onClose }: { pod: PodPageView; run: Run; 
         </button>
       }
     >
-      <h3 id="c3-addco">The company&apos;s name or website</h3>
+      <h3 id="cx3-addco">The company&apos;s name or website</h3>
       <CompanyField value={value} known={known} label="The company's name or website" autoFocus onChange={(v) => void choose(v)} />
-      {full && <p className="c3-say">{CARDS_FULL}</p>}
-      {got?.locked && <p className="c3-small">This company shows on the board without its name until you open it.</p>}
-      {err && <p className="c3-err" role="alert">{err}</p>}
+      {full && <p className="cx3-say">{CARDS_FULL}</p>}
+      {got?.locked && <p className="cx3-small">This company shows on the board without its name until you open it.</p>}
+      {err && <p className="cx3-err" role="alert">{err}</p>}
       {near.length > 0 && !full && (
         <>
           <h3>Companies your pod knows</h3>
-          <ul className="c3-rows">
+          <ul className="cx3-rows">
             {near.map((t) => (
               <li key={t.id}>
-                <span className="c3-p">
+                <span className="cx3-p">
                   <Logo t={t} />
                   <span>
                     <b>{t.name}</b>
@@ -351,7 +351,7 @@ export function AddCompany({ pod, run, onClose }: { pod: PodPageView; run: Run; 
                   </span>
                 </span>
                 <button type="button" className="bi-btn low" data-add-co={t.id} onClick={() => void put(t.id)}>
-                  Add<span className="w-sr"> {t.name}</span>
+                  Add<span className="sr-only"> {t.name}</span>
                 </button>
               </li>
             ))}

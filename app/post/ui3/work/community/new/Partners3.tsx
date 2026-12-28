@@ -60,7 +60,7 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
   return (
     <>
       <Ground>
-        <button type="button" className="bi-lk c3-back" onClick={back} data-back>
+        <button type="button" className="bi-lk cx3-back" onClick={back} data-back>
           <WIc n="back" /> Referrals
         </button>
         <Head title="Referral partners" line={!c.me.icp ? "Say who your clients are to see who worked with them." : wait ? undefined : all.length ? `${num(all.length)} ${all.length === 1 ? "fractional" : "fractionals"} worked at companies like your clients.` : "Nobody has worked at companies like your clients yet."}>
@@ -76,13 +76,13 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
             </button>
           </div>
         ) : (
-          <div className="c3-part">
-            <div className="bi-card c3-fns" role="group" aria-label="Function">
-              <label className="c3-field">
+          <div className="cx3-part">
+            <div className="bi-card cx3-fns" role="group" aria-label="Function">
+              <label className="cx3-field">
                 <WIc n="search" />
                 <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a function" aria-label="Find a function" autoComplete="off" />
               </label>
-              <div className="c3-fns-l">
+              <div className="cx3-fns-l">
                 {!q.trim() && (
                   <button type="button" aria-pressed={!fn} onClick={() => pick(null)} data-partner-fn="">
                     All functions<span>{wait ? "" : num(all.length)}</span>
@@ -97,7 +97,7 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
                 {!found.length && <p>No function named {q.trim()}.</p>}
               </div>
             </div>
-            <div className="bi-card c3-tab">
+            <div className="bi-card cx3-tab">
               {wait ? (
                 <RowsWait line="Loading referral partners" />
               ) : !list.length ? (
@@ -111,17 +111,17 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
                 </div>
               ) : (
                 <>
-                  <table className="c3-t c3-pt" data-partners>
+                  <table className="cx3-t cx3-pt" data-partners>
                     <thead>
                       <tr>
                         <th scope="col">Fractional</th>
-                        <th scope="col" className="c3-fn">
+                        <th scope="col" className="cx3-fn">
                           Function
                         </th>
                         <th scope="col">Company</th>
                         <th scope="col">Started</th>
                         <th scope="col">
-                          <span className="w-sr">Message or invite</span>
+                          <span className="sr-only">Message or invite</span>
                         </th>
                       </tr>
                     </thead>
@@ -139,7 +139,7 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
                 </>
               )}
               {!wait && unnamed > 0 && (
-                <p className="c3-unnamed">
+                <p className="cx3-unnamed">
                   {num(unnamed)} more {unnamed === 1 ? "seat has" : "seats have"} nobody named yet.
                 </p>
               )}
@@ -171,21 +171,21 @@ function Row({ p, reload }: { p: P; reload: () => Promise<void> }) {
     ) : who && e.invite ? (
       <InviteConnect e={e} name={who} card />
     ) : (
-      <button type="button" className="bi-btn low c3-do" onClick={open}>
+      <button type="button" className="bi-btn low cx3-do" onClick={open}>
         See company
       </button>
     );
   return (
     <tr data-partner={e.id} data-partner-on={r?.memberId || holderIsMember(e) ? "1" : "0"}>
-      <td className="c3-who">
+      <td className="cx3-who">
         <Person name={who ?? "Name locked"} title={seatLead(e)} id={r?.memberId ?? r?.id ?? e.id} pic={r?.pic} hid={!who} />
       </td>
-      <td className="c3-fn">{p.fn}</td>
-      <td className="c3-co">
+      <td className="cx3-fn">{p.fn}</td>
+      <td className="cx3-co">
         <Company i={i} line={shown(i.c.cells.industry)} focus={e.id} green />
       </td>
-      <td className="c3-start">{/^\d{4}(-\d{2})?$/.test(p.start) ? fmtMonth(p.start) : p.start}</td>
-      <td className="c3-act">{act}</td>
+      <td className="cx3-start">{/^\d{4}(-\d{2})?$/.test(p.start) ? fmtMonth(p.start) : p.start}</td>
+      <td className="cx3-act">{act}</td>
     </tr>
   );
 }

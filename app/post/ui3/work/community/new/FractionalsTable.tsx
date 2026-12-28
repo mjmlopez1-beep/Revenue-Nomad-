@@ -68,27 +68,27 @@ export function FractionalsTable({ x }: { x: FxLook }) {
             </button>
           )}
         </Head>
-        <div className="c3-chips" role="group" aria-label="Show">
+        <div className="cx3-chips" role="group" aria-label="Show">
           {x.views.map((v) => (
-            <button key={v.k} type="button" className="c3-ch" data-fx-view={v.k} aria-pressed={x.viewOn === v.k} onClick={() => x.onView(v.k)}>
+            <button key={v.k} type="button" className="cx3-ch" data-fx-view={v.k} aria-pressed={x.viewOn === v.k} onClick={() => x.onView(v.k)}>
               {v.label}
               {v.n != null && <u>{num(v.n)}</u>}
             </button>
           ))}
-          <button type="button" className="c3-ch end" aria-haspopup="dialog" data-fx-filters onClick={x.openFilters}>
+          <button type="button" className="cx3-ch end" aria-haspopup="dialog" data-fx-filters onClick={x.openFilters}>
             <WIc n="tidy" /> All filters
             {x.filtersOn > 0 && <u>{x.filtersOn} on</u>}
           </button>
         </div>
         {full && (
-          <p className="c3-say" role="status" data-picks-full>
+          <p className="cx3-say" role="status" data-picks-full>
             Up to {INVITE_LIST_MAX} people at a time. Send these first.
           </p>
         )}
-        {x.state && <div className="cmx c3-state">{x.state}</div>}
-        <div className="bi-card c3-tab">
+        {x.state && <div className="cmx cx3-state">{x.state}</div>}
+        <div className="bi-card cx3-tab">
           <form
-            className="c3-find"
+            className="cx3-find"
             role="search"
             onSubmit={(e) => {
               e.preventDefault();
@@ -115,29 +115,29 @@ export function FractionalsTable({ x }: { x: FxLook }) {
               </button>
             )}
           </form>
-          {x.onNow && <div className="cmx c3-on">{x.onNow}</div>}
+          {x.onNow && <div className="cmx cx3-on">{x.onNow}</div>}
           {x.inConnected ? (
-            <div className="c3-conn cmx">{x.connected}</div>
+            <div className="cx3-conn cmx">{x.connected}</div>
           ) : x.failed ? (
             <Failed what="Fellow fractionals" retry={x.retry} />
           ) : !x.ready ? (
             <RowsWait line="Loading fellow fractionals" />
           ) : !all ? (
-            x.settled ? <div className="c3-none cmx">{x.noOne}</div> : <RowsWait line="Loading fellow fractionals" />
+            x.settled ? <div className="cx3-none cmx">{x.noOne}</div> : <RowsWait line="Loading fellow fractionals" />
           ) : (
             <>
-              <table className="c3-t c3-fx" data-fx-list>
+              <table className="cx3-t cx3-fx" data-fx-list>
                 <thead>
                   <tr>
                     <th scope="col">
-                      <span className="w-sr">Pick</span>
+                      <span className="sr-only">Pick</span>
                     </th>
                     <th scope="col">Fractional</th>
                     <th scope="col">Function</th>
                     <th scope="col">Company</th>
                     <th scope="col">Why them</th>
                     <th scope="col">
-                      <span className="w-sr">Message or invite</span>
+                      <span className="sr-only">Message or invite</span>
                     </th>
                   </tr>
                 </thead>
@@ -165,7 +165,7 @@ export function FractionalsTable({ x }: { x: FxLook }) {
         </div>
         {x.mutedList && <div className="cmx">{x.mutedList}</div>}
         {!x.inConnected && (
-          <div className="c3-foot cmx">
+          <div className="cx3-foot cmx">
             <HowCredits />
           </div>
         )}
@@ -213,20 +213,20 @@ function Row({ r, d, x, on, full, flip }: { r: FractionalRec; d?: Door; x: FxLoo
   const name = r.name ?? "A fractional";
   return (
     <tr data-fx-card={r.id} data-key={keyOf(r)} {...(d ? { "data-door": d.kind, "data-door-who": r.id, "data-door-co": d.co, "data-door-now": d.now ? "1" : "0" } : {})}>
-      <td className="c3-tick">
+      <td className="cx3-tick">
         {canTick(r) && (
           <label>
             <input type="checkbox" checked={on} disabled={full && !on} title={full && !on ? `Up to ${INVITE_LIST_MAX} people at a time.` : undefined} onChange={flip} aria-label={`Pick ${name}`} data-pick={r.id} />
           </label>
         )}
       </td>
-      <td className="c3-who">
+      <td className="cx3-who">
         <Person name={name} title={leadTitle(r)} id={r.memberId ?? r.id} pic={r.pic} hid={r.locked} onOpen={open} />
       </td>
-      <td className="c3-fn">{r.fn}</td>
-      <td className="c3-co">{at ? <Company i={at.i} line={seatTime(at.now, at.i, at.id)} focus={at.id} /> : r.seats.length ? <span className="c3-lock">Locked company</span> : null}</td>
-      <td className="c3-why">{why && <span className={`c3-tag ${why.c}`}>{why.t}</span>}</td>
-      <td className="c3-act">
+      <td className="cx3-fn">{r.fn}</td>
+      <td className="cx3-co">{at ? <Company i={at.i} line={seatTime(at.now, at.i, at.id)} focus={at.id} /> : r.seats.length ? <span className="cx3-lock">Locked company</span> : null}</td>
+      <td className="cx3-why">{why && <span className={`cx3-tag ${why.c}`}>{why.t}</span>}</td>
+      <td className="cx3-act">
         <PersonAct r={r} reload={x.reload} onOpen={open} />
       </td>
     </tr>
