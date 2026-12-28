@@ -56,7 +56,7 @@
 .ui3 .cmx .cmx-doors[data-n="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ui3 .cmx .cmx-doors[data-n="1"] { grid-template-columns: minmax(0, 1fr); }
 /* Referral partners, opened: one, two or three fill the row at any width. */
-.ui3 .w3.cmx .cm-partners { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+.ui3 .w3.cmx .cm-partners { margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
 .ui3 .cmx .cmx-doors > .cmx-card { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 14px; padding: 20px; }
 .ui3 .cmx .cmx-chain { display: flex; padding: 14px 4px; border-radius: 12px; background: var(--m-bg); }
 .ui3 .cmx .warm .cmx-chain { background: rgba(255, 255, 255, .7); }
@@ -164,6 +164,9 @@
   .ui3 .cmx .cmx-list > li > .cmx-nopill { display: none; }
   .ui3 .cmx .cmx-list > li > .cmx-go { grid-column: 3; grid-row: 1 / span 2; }
   .ui3 .cmx .cmx-list .cmx-go > :is(.m-btn, .btn, .cn-sent), .ui3 .cmx .cmx-list .cn-sent > .btn { min-width: 0; padding: 0 14px; font-size: var(--m-fs-14); }
+  /* A sent invite reads "Sent", whole, as every phone list says it. */
+  .ui3 .cmx .cmx-list .cn-pill .cn-long { display: none; }
+  .ui3 .cmx .cmx-list .cn-pill .cn-short { display: inline; }
   .ui3 .cmx .cmx-dot { display: none; }
   .ui3 .cmx .cmx-who > span > .cmx-why { display: block; }
   .ui3 .cmx .cmx-wide { display: none; }

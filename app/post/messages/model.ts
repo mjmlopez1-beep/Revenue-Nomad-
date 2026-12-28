@@ -12,6 +12,7 @@
  *   Invite claimed  opened by itself when a fractional claimed their seat through the member's invite
  * A company is named only as the server sent it: a locked one reads as its free facts, never a guess.
  */
+import { formerLine } from "@/lib/formerName";
 import type { ConversationRec } from "@/lib/tableTypes";
 import type { LeadRec } from "@/lib/peersCore";
 import type { IntroRec } from "@/lib/pipeline";
@@ -109,6 +110,9 @@ export function filterCounts(list: readonly ConversationRec[], x: ThreadCtx): Re
   return out;
 }
 
+/** The kinds "By kind" lists: those the member has, and the one picked now even at none, so it can be seen and left. */
+export const kindsShown = (counts: Record<FilterKey, number>, now: FilterKey) => FILTERS.filter((f) => f.key !== "all" && f.key !== "unread" && (counts[f.key] > 0 || f.key === now));
+
 /** The company as the member sees it: its name, else the lead's free facts, else "A locked company". */
 export function companyWords(c: ConversationRec, lead?: LeadRec | null): string {
   if (lead) return lead.name ?? (lead.kind ? `A locked ${lead.kind}` : "A locked company");
@@ -145,7 +149,8 @@ export function lastLine(c: ConversationRec, draft?: string | null): string {
 const seatAt = (c: ConversationRec) => `${c.about.seat ? `${c.about.seat} ` : ""}seat at ${lower(companyWords(c) || "a company")}${c.about.years ? `, ${c.about.years}` : ""}`;
 
 /** The header's line under the name: what the conversation is about. */
-export function aboutLine(c: ConversationRec, k: Kind, lead?: LeadRec | null): string {
+export const aboutLine = (c: ConversationRec, k: Kind, lead?: LeadRec | null): string => formerLine(aboutLineOf(c, k, lead));
+function aboutLineOf(c: ConversationRec, k: Kind, lead?: LeadRec | null): string {
   const first = c.with.first;
   if (k === "peer") return "Fellow fractionals on Merlin. No seat in question.";
   if (c.pod) return c.pod.members.length ? `Your pod with ${c.pod.members.join(", ")}.` : "Your pod. Invite people from the pod page.";
@@ -158,7 +163,8 @@ export function aboutLine(c: ConversationRec, k: Kind, lead?: LeadRec | null): s
 }
 
 /** The line above the first message: why this conversation exists. */
-export function contextLine(c: ConversationRec, k: Kind, lead?: LeadRec | null): string {
+export const contextLine = (c: ConversationRec, k: Kind, lead?: LeadRec | null): string => formerLine(contextLineOf(c, k, lead));
+function contextLineOf(c: ConversationRec, k: Kind, lead?: LeadRec | null): string {
   const first = c.with.first;
   const co = lower(companyWords(c) || "a company");
   if (c.pod) return "Your pod's group thread. Everyone in the pod reads it.";
@@ -182,8 +188,14 @@ export function contextLine(c: ConversationRec, k: Kind, lead?: LeadRec | null):
   }
 }
 
-/** Why the reply box is gone, said plainly, and whether to offer other ways in. */
+/** The person closed their account: there is no profile to open and nobody to write to. */
+export const hasLeft = (c: Pick<ConversationRec, "pod" | "with">): boolean => !c.pod && !c.with.id;
+/** In place of the box to write in, for someone who left. */
+export const LEFT_LINE = "This person has left Merlin and can't get messages.";
+
+/** Why the reply box is gone, said plainly, and whether to offer other ways in. Someone who left has LEFT_LINE there instead. */
 export function closedNote(c: ConversationRec): { text: string; alt: boolean } | null {
+  if (hasLeft(c)) return null;
   const first = c.with.first;
   if (c.blocked) return { text: `You blocked ${first}. They cannot start a conversation with you or write here.`, alt: false };
   if (c.status !== "closed") return null;

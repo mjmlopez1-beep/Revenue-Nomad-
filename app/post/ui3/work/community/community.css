@@ -14,7 +14,8 @@
 
 /* Invite a fractional: one field, a list, a preview, Send. */
 .ui3 .ivs-field { display: grid; gap: 8px; }
-.ui3 .ivs-list .ivs-row { flex-wrap: wrap; }
+.ui3 .ivs-list .ivs-row { flex: none; flex-wrap: wrap; } /* A row keeps its height: the list scrolls. */
+.ui3 .ivs-list .av > .av-art { width: 100%; height: 100%; }
 .ui3 .ivs-mail { flex: 1 1 100%; display: grid; gap: 6px; padding-left: 48px; }
 .ui3 .ivs-other { flex: 1 1 100%; padding-left: 48px; text-align: left; }
 .ui3 .ivs-preview { display: grid; gap: 8px; margin: 12px 0; }

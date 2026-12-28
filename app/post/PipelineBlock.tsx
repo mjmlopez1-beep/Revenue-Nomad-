@@ -8,6 +8,7 @@
  * terms and Add it as your seat. Nothing shows at a company that isn't in their pipeline. The
  * member's alone: it comes from their own pipeline, never anyone else's.
  */
+import { formerLine } from "@/lib/formerName";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "./onDemand";
@@ -45,7 +46,7 @@ export function PipelineBlock({ i }: { i: CoInfo }) {
         <p className="pl-block-next">
           {rec.won ? `${rateWords(rec.won)}${rec.won.project ? "" : `, about ${monthWords(rec.won.monthly)}`}.${termTotalWords(rec.won) ? ` ${termTotalWords(rec.won)}.` : ""}` : "Won."} {rec.seat ? "Your seat here is confirmed by this win." : null}
           {rec.intro ? ` Through ${rec.intro.by}'s intro.` : null}
-          {rec.lead ? ` Referred to you by ${rec.lead.by}. They can see you won it.` : null}
+          {rec.lead ? formerLine(` Referred to you by ${rec.lead.by}. They can see you won it.`) : null}
         </p>
       ) : rec.ask ? (
         <AskReply rec={rec} />
@@ -57,7 +58,7 @@ export function PipelineBlock({ i }: { i: CoInfo }) {
       ) : null}
       {(rec.lead || rec.team) && rec.stage !== "won" && (
         <p className="pl-peer">
-          {rec.lead ? `Referred to you by ${rec.lead.by}` : ""}
+          {rec.lead ? formerLine(`Referred to you by ${rec.lead.by}`) : ""}
           {rec.lead && rec.team ? " · " : ""}
           {rec.team ? `Teamed with ${rec.team.with}` : ""}
         </p>

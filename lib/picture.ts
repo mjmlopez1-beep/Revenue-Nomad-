@@ -64,7 +64,7 @@ export function sniffImage(b: Uint8Array): "jpeg" | "png" | "webp" | null {
 type SharpFn = typeof import("sharp");
 let sharpP: Promise<SharpFn | null> | null = null;
 /** sharp, from Next's own dependencies; null where it can't load (uploads then say so). */
-const loadSharp = () =>
+export const loadSharp = () =>
   (sharpP ??= import("sharp")
     .then((m) => ((m as unknown as { default?: SharpFn }).default ?? (m as unknown as SharpFn)))
     .catch(() => null));

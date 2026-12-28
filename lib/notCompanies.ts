@@ -21,7 +21,7 @@ import { peek } from "./cow";
 import { displayCompanyName, LINK_NOTE } from "./companyDisplayName";
 import { lonePageWord, noScraps, readsAsLine, SCRAP_KINDS, scrapCounts, scrapKind, siteSays, standInPhrase, withoutPageWords, type ScrapKind } from "./companyNet";
 import { firmHost, firmNameFromHost, INVESTOR_BY, type InvestorsState } from "./investors/types";
-import { companyKey, isPlaceholderCompany } from "./scan/clean";
+import { companyKey, describedCompany, isPlaceholderCompany } from "./scan/clean";
 import { noFacts } from "./emptyRow";
 import { siteKey } from "./tableFields";
 import type { CompanyRow, Seed, State } from "./table";
@@ -42,7 +42,7 @@ export interface OddRow {
   now?: string;
   /** A copy: the company it is a copy of (internal id). */
   to?: string;
-  /** It stays as it is: a seat or something of a member's is there, an admin kept it, or nothing says whether its page word is its own. */
+  /** It stays as it is: a seat or something of a member's is there, an admin kept it, or nothing says whether its page word is its own, or whom a description ("Healthcare Startup") is of. */
   stays?: "there" | "kept" | "unsure";
 }
 /** What one member paid for one row and has not had back. */
@@ -168,6 +168,8 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
     return v ? (v.status === "live" ? v.value : null) : seedSite ?? null;
   };
   const nobody = (name: string) => standInPhrase(name) && !isPlaceholderCompany(name);
+  /** A listing's words for a company it does not name ("Healthcare Startup"), with no website to say whose: only listed, for an admin. */
+  const described = (name: string, id: string, seedSite?: string) => describedCompany(name) && !isPlaceholderCompany(name) && !siteOf(id, seedSite);
   const isNet = (name: string, id: string, seedSite?: string) => (scrapKind(name) ? scrapKind(name, siteOf(id, seedSite)) : null);
   const rows: OddRow[] = [];
   let byPortfolio = 0;
@@ -180,6 +182,7 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
     const name = c.fields.name ?? "";
     if (nobody(name)) rows.push({ id: c.id, name, kind: "standin" });
     else if (isNet(name, c.id, c.fields.website)) byOthers++;
+    else if (described(name, c.id, c.fields.website)) rows.push({ id: c.id, name, kind: "standin", stays: "unsure" });
     if (due()) yield;
   }
   for (const c of s.companies) {
@@ -189,6 +192,7 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
     if (c.by !== INVESTOR_BY) {
       if (net) byOthers++;
       else if (ours(c.by) && nobody(c.name)) rows.push({ id: c.id, name: c.name, kind: "standin" });
+      else if (ours(c.by) && described(c.name, c.id)) rows.push({ id: c.id, name: c.name, kind: "standin", stays: "unsure" });
       continue;
     }
     if (nobody(c.name)) {
@@ -269,7 +273,7 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
   const ids = new Map<string, string>();
   const watch = (id: string, companyId: string) => void (ids.set(id, companyId), ids.set(pubId(id), companyId));
   for (const r of rows) {
-    if (r.kind !== "words" && !kept[r.id]) watch(r.id, r.id), at.set(r.id, 0);
+    if (r.kind !== "words" && !r.stays && !kept[r.id]) watch(r.id, r.id), at.set(r.id, 0);
     if (due()) yield;
   }
   if (at.size) {
@@ -353,7 +357,7 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
   }
   for (const r of rows) {
     if (kept[r.id]) r.stays = "kept";
-    else if (r.kind !== "words") {
+    else if (r.kind !== "words" && !r.stays) {
       const bits = at.get(r.id)!;
       // A stand-in goes with the hires our imports filed under it, as every other stand-in does. What a member opened stays:
       // there was something on it. Anywhere else an unlock alone keeps nothing: it is given back.
@@ -534,10 +538,11 @@ export function namesLine(look: NamesLook, on: boolean): string {
   const sum = (aside: boolean) => look.paid.filter((p) => p.aside === aside).reduce((a, p) => [a[0] + 1, a[1] + p.credits], [0, 0]);
   const [u1, c1] = sum(true);
   const [u2, c2] = sum(false);
+  const described = look.rows.filter((r) => r.stays === "unsure" && r.kind === "standin").length;
   return (
     `companies: not a company set aside ${SCRAP_KINDS.reduce((m, k) => m + goes[k], 0)} (${scrapCounts(goes)}), names tidied ${goes.words}, same company on file already ${goes.copy}, ` +
     `kept because a seat or a member is there ${there}, added by portfolio ${look.byPortfolio}, by others ${look.byOthers}, credits given back ${c1 + c2}; ` +
-    `paid unlocks on rows set aside ${u1} (${c1} credits), on rows with nothing on file ${u2} (${c2} credits), stand-ins set aside ${goes.standin}, left as they are for an admin to look at ${unsure}, kept by an admin ${kept}` +
+    `paid unlocks on rows set aside ${u1} (${c1} credits), on rows with nothing on file ${u2} (${c2} credits), stand-ins set aside ${goes.standin}, left as they are for an admin to look at ${unsure}, kept by an admin ${kept}${described ? `, of those to look at ${described} say what a company is and name none` : ""}` +
     (on ? "" : " (counted only, nothing changed: RN_NAMES_ASIDE=1 sets them aside)")
   );
 }

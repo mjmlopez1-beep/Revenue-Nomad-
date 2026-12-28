@@ -37,6 +37,8 @@ const HEADING_ANY = new Set(
     "and with your our this these those into " +
     // A press page's.
     "headshots headshot interviews inquiries enquiries brochure brochures factsheet factsheets boilerplate logos downloads downloadable screenshots gallery guidelines releases relations recognition requests testimonial speakers advisory resolution disclaimer trademarks copyright " +
+    // What a firm says it knows ("Planning Expertise"), and the page of someone on it.
+    "expertise specialties disciplines competencies credentials accreditations " +
     // A job in capitals is a title, never part of a name.
     "ceo cfo cmo cro cto chro ciso " +
     // The same words on pages in other languages.
@@ -104,6 +106,17 @@ export function companysOwnName(name: string, company: string | null | undefined
   return false;
 }
 
+/**
+ * The name is only words of the title beside it ("Harbor Desk" over "Director of Harbor Desk"): a part of the company,
+ * not who leads it. A founder's title may hold their own name ("Rowan Vale, Founder of Rowan Vale Studio").
+ */
+export function namedInTitle(name: string, title: string | null | undefined): boolean {
+  const ws = nameWordsOf(name);
+  if (ws.length < 2 || !title || NAMESAKE.test(title)) return false;
+  const has = new Set(nameWordsOf(title));
+  return ws.every((w) => has.has(w));
+}
+
 /* ---------- 2. the title ---------- */
 
 /** A line that opens like a list of who something is for, or like a sentence, never like a title. */
@@ -123,6 +136,26 @@ const BARE_RANK = /^(?:(?:senior|executive|corporate|group|first)\s+)*(?:vp|svp|
 /** What a page offers about its leaders, right after their job: "Co-Founder and CEO Interviews", "Founder Headshots", "CEO Bio". */
 const ABOUT_THEM = /\b(?:ceo|cfo|coo|cro|cmo|cto|founders?|officers?|president|director|leadership|executives?|team)(?:['’]s?)?\s+(?:interviews?|headshots?|bios?|biograph(?:y|ies)|photos?|pictures?|images?|logos?|quotes?|profiles?|videos?|spotlights?|q\s?&\s?a|(?:media|press)\s+kits?)\s*$/i;
 
+/** A chief's own job, spelled out or short. */
+const CHIEF = /^(?:(?:fractional|interim|acting|global|group|deputy)\s+)*(?:chief\s+(?!of staff\b)[a-z][a-z ]*?\s+officer|c[efomrti]o|chro|ciso)\b/i;
+/**
+ * A job below every leader's. Not the letters after a chief's name ("Chartered Accountant"), an office of the company's own
+ * ("Clerk", "Representative Director"), a licence or a chair at a school ("Associate Broker", "Assistant Clinical Professor"), nor a
+ * specialist or an "Accountant" with no more said, whom a small firm's chief may well be too.
+ */
+const BELOW =
+  /\b(?:(?<!\bchartered financial )analyst|(?<=[a-z] )(?<!\b(?:public|chartered|certified|professional|management) )accountant|bookkeeper|paralegal|assistant(?!\s+(?:secretary|treasurer|(?:[a-z]+\s+)?professor|vice|general|clerk))|coordinator|(?:accounting|payroll|office|file|data entry) clerk|(?:sales|service|support) representative|receptionist|technician|intern|associate(?!\s+(?:chief|vice|director|general|partner|vp|(?:[a-z]+\s+)?professor|dean|broker)\b))\b/i;
+/**
+ * Several people's jobs on one line ("Chief Financial Officer, Senior Accountant"): a list with a chief's job in it and one
+ * below every leader's. Two jobs of a leader's, of the same work too, are one person's ("COO and General Counsel", "Chief
+ * People Officer and Head of People"), and so is what "and" ties to a chief's ("COO and Office Coordinator").
+ */
+function severalJobs(t: string): boolean {
+  const list = t.split(/\s*[,;/|•·]\s*(?:and\s+|&\s*)?/i);
+  const chief = (p: string) => p.split(/\s+(?:and|&)\s+/i).some((x) => CHIEF.test(x.trim()));
+  return list.length > 1 && list.some(chief) && list.some((p) => !chief(p) && BELOW.test(p));
+}
+
 /** The text is one person's own job title: "Chief Revenue Officer", "President, CEO and Chairman". Never "For: VP Strategy, Chief of Staff, COO", "CEOs" or "CEO or founder". */
 export function oneTitle(raw: string): boolean {
   const t = String(raw ?? "").replace(/\s+/g, " ").trim();
@@ -133,6 +166,7 @@ export function oneTitle(raw: string): boolean {
   // Three jobs or more on one line that nobody holds together ("VP Strategy, Chief of Staff, COO", "CEO, CFO, COO"): a list
   // of people. A founder's line, and "Executive Vice President, CFO and Treasurer", are one person's.
   if (TOP_JOB.test(t)) return true;
+  if (severalJobs(t)) return false;
   const jobs = t.split(/\s*[,;/|•·]\s*(?:and\s+|&\s*)?|\s+(?:and|&)\s+/i).filter((p) => JOB.test(p) && !BARE_RANK.test(p.trim()));
   const own = jobs.filter((p) => !WITH_ANOTHER.test(p)).length;
   if (own >= 3 || (own >= 2 && jobs.some((p) => /\bceo\b|chief executive/i.test(p)))) return false;
@@ -144,7 +178,7 @@ export function oneTitle(raw: string): boolean {
  * page's words or the company's own name, or the title nobody holds. Never asked of what a member typed (lib/table.ts).
  */
 export const notAPerson = (name: string | null | undefined, title: string | null | undefined, company: string | null | undefined, site?: string | null): boolean =>
-  !!name && (pageHeading(name) || companysOwnName(name, company, title, site) || (!!title && ABOUT_THEM.test(title.trim())));
+  !!name && (pageHeading(name) || namedInTitle(name, title) || companysOwnName(name, company, title, site) || (!!title && ABOUT_THEM.test(title.trim())));
 
 /* ---------- 3. the page ---------- */
 
@@ -287,7 +321,7 @@ export type FalseLeader = "name" | "title" | "page" | "other company";
 /** Why a stored leader is not a person who leads there, or null when they stand. */
 export function falseLeader(l: LeaderFn, company: string | null | undefined): FalseLeader | null {
   if (l.held) return null;
-  if (l.name && (pageHeading(l.name) || companysOwnName(l.name, company, l.title))) return "name";
+  if (l.name && (pageHeading(l.name) || namedInTitle(l.name, l.title) || companysOwnName(l.name, company, l.title))) return "name";
   if (l.title && !oneTitle(l.title)) return "title";
   if (l.title && namesOtherCompany(l.title, company)) return "other company";
   // The page they were read on: `page` when it could not be `url` (it spells their name), else `url`.

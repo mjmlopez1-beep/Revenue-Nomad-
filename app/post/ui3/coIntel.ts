@@ -20,6 +20,7 @@
  *                 current fractional in the member's own function (their client, owner rule F4).
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
+import { firstOrFormer } from "@/lib/formerName";
 import { seatTitle } from "@/lib/seatTitle";
 import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
@@ -317,7 +318,7 @@ export function seatDates(x: Pick<SeatLine, "start" | "end" | "active"> & { endL
   return s ? `from ${s}, ${noEnd}` : noEnd.charAt(0).toUpperCase() + noEnd.slice(1);
 }
 
-const firstWord = (n: string) => n.trim().split(/\s+/)[0] || n;
+const firstWord = (n: string) => firstOrFormer(n, n);
 
 /** The line under a fractional way in: when, as a sentence ("Since May 2026", "2024 to 2025"), and On Merlin. Never the title again. */
 export function seatWayDates(s: Pick<SeatLine, "start" | "end" | "active" | "member"> & { endLocked?: boolean }): string | null {
@@ -488,6 +489,8 @@ export interface OpenRoleLine {
   id: string;
   title: string;
   fn: string | null;
+  /** How the work is done: Fractional, Interim, Contract. */
+  type?: string | null;
   /** The day the posting says it was posted, else the day Merlin first saw it (YYYY-MM-DD), else null. */
   posted: string | null;
   /** True when `posted` is the day the board gave (not the day Merlin first saw it). */
@@ -504,7 +507,7 @@ export function openRolesOf(i: Pick<CoLike, "engs">): OpenRoleLine[] {
     .map((e) => {
       const fn = val(e.cells.function);
       const posted = (e.posted ?? e.opened ?? null)?.slice(0, 10) ?? null;
-      return { id: e.id, title: val(e.cells.role) ?? (fn ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate) };
+      return { id: e.id, title: val(e.cells.role) ?? (fn && fn !== "Other" ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate), type: val(e.cells.type) };
     })
     .sort((a, b) => String(b.posted ?? "").localeCompare(String(a.posted ?? "")));
 }

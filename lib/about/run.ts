@@ -15,7 +15,8 @@
  * company with a website is read, not only those with no About, and each again after 90 days.
  *
  * Started on its schedule (maybeAbout: at most DAILY_LIMIT companies, each day by default), by
- * "Run now" in Pilot metrics (action "aboutNow") and after each weekly scan, all only with
+ * "Run now" in Pilot metrics (action "aboutNow") and after each scan (afterScan.ts: the companies it
+ * brought in first), all only with
  * RN_ABOUT=1. scripts/about-run.mts runs it once against a data folder.
  */
 import { createHash } from "node:crypto";
@@ -261,7 +262,7 @@ export async function aboutOne(t: AboutTarget, opts: FetchOpts = {}, fetchPage: 
       sells = { ...sells, sellsTo: RN_INDUSTRIES.filter((i) => all.has(i)).slice(0, SELLS_TO_MAX) };
     }
   }
-  const more = { ...tried, ...(sells ? { sells } : {}), ...where, ...(facts ? { facts } : {}), stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()), ...(investorGraphEnabled() ? await backersRead(read, page, opts, fetchPage === fetchHomepage ? undefined : fetchPage) : {}) };
+  const more = { ...tried, ...(sells ? { sells } : {}), ...where, ...(facts ? { facts } : {}), ...(found?.from !== "tld" ? { title: titleOf(page.html).slice(0, 200) } : {}), stack: stackOf(page.html), marks: marksOf(page.html, new Date().toISOString()), ...(investorGraphEnabled() ? await backersRead(read, page, opts, fetchPage === fetchHomepage ? undefined : fetchPage) : {}) };
   if (!got.ok) return { companyId: t.companyId, s: "skipped", why: got.reason, host: page.host, ...more };
   // A notice about an old name, or a list of headlines, says nothing of what the company does.
   if (wide && noAbout(got.text)) return { companyId: t.companyId, s: "skipped", why: "not a description", host: page.host, ...more };
@@ -460,6 +461,11 @@ export function runAbout(o: RunOpts = {}): Promise<AboutRunSummary> {
     }
   }, (r) => ({ done: r.done, failed: r.failed, read: r.filled + r.unchanged, got: r.filled }), () => ({ done: aboutProgress.run?.done ?? 0, failed: aboutProgress.run?.failed ?? 0 }));
   return flight.__merlinAboutFlight;
+}
+
+/** Wait until no run is going (asked again after each: another may start first). */
+export async function aboutRunOver(): Promise<void> {
+  while (flight.__merlinAboutFlight) await flight.__merlinAboutFlight.catch(() => undefined);
 }
 
 /* ---------- the scheduled read ---------- */

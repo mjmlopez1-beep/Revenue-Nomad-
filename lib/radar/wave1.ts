@@ -684,7 +684,7 @@ export function* waveFindingsSteps(c: WaveCtx, history = leadershipByCompany(c.s
       if (!companyId) continue;
       const lead = c.leadsOf(companyId);
       const mkt = s.leaders?.[companyId]?.functions?.Marketing;
-      if (!lead.teamAt || (mkt && MKT_LEADER_LEVELS.includes(mkt.level)) || lead.ft.Marketing) continue;
+      if (!lead.teamAt || s.leaders?.[companyId]?.quiet?.includes("Marketing") || (mkt && MKT_LEADER_LEVELS.includes(mkt.level)) || lead.ft.Marketing) continue;
       const day = dayWords(m.at);
       add({
         key: `alumni:${pub(companyId)}:${m.k}`, kind: "seat-need", companyId, fn: "Marketing", title: m.p, atMs, happened: m.at.slice(0, 10), until: atMs + M_SEQ_TO * DAY, onlyFor: memberId,
@@ -848,7 +848,7 @@ export function revopsSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesB
   if (suppressed.length) return { ...none, suppressed };
   const ftOpen = roles.find((r) => r.l && (r.f === "RevOps" || OPS_LEADER.test(r.t)) && fresh(r, POSTING_DAYS));
   // "No ops leader listed" rests on a team page read and confirmed by a second read (the reading first seen before the latest read).
-  const teamAt = lead.teamAt;
+  const teamAt = lr?.quiet?.includes("RevOps") ? null : lead.teamAt;
   const confirmed = !!teamAt && !!lr?.hashAt && lr.hashAt < teamAt && lr.ok !== false;
   const noLeader = teamAt ? "No RevOps leader is listed." : "No RevOps leader on file.";
 
@@ -1128,7 +1128,7 @@ export function salesSeatNeed(c: WaveCtx, companyId: string, raisesOf = raisesBy
 
   const salesFn = lr?.functions?.Sales;
   const salesLeader = (!!salesFn && salesFn.kind === "full-time") || !!lead.ft.Sales;
-  const teamAt = lead.teamAt;
+  const teamAt = lr?.quiet?.includes("Sales") ? null : lead.teamAt;
   const confirmed = !!teamAt && !!lr?.hashAt && lr.hashAt < teamAt && lr.ok !== false;
   const noLeader = !!teamAt && !salesLeader;
   const arrivals = arrivalsAt(s, companyId, history).filter((x) => Date.parse(x.at) <= hiMs);
@@ -1368,7 +1368,7 @@ export function marketingSeatNeed(c: WaveCtx, companyId: string, sellerOf: (s: S
   const diff = st?.diff && ago(st.diff.at) <= 180 && Date.parse(st.diff.at) <= hiMs ? st.diff : null;
   const aboutV = s.values[`${companyId}.about`];
   const aboutText = aboutV?.status === "live" ? aboutV.value : "";
-  const teamAt = lead.teamAt;
+  const teamAt = lr?.quiet?.includes("Marketing") ? null : lead.teamAt;
   const confirmed = !!teamAt && !!lr?.hashAt && lr.hashAt < teamAt && lr.ok !== false;
   const mkt = lr?.functions?.Marketing;
   const mktLeader = (!!mkt && MKT_LEADER_LEVELS.includes(mkt.level)) || !!lead.ft.Marketing;

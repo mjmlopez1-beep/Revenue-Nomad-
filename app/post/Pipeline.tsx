@@ -9,6 +9,7 @@
  * by hand, on every plan), and asks "Did they reply by email?" where Merlin can't see a reply. The
  * page says what Merlin can see for this member, and what connecting Gmail would add.
  */
+import { firstOrFormer, formerLine } from "@/lib/formerName";
 import { GMAIL_PRO_LINE } from "@/lib/pipeline";
 import { Loading } from "./states";
 import { useMemo, useState } from "react";
@@ -186,7 +187,7 @@ function Card({ e, i, due, onOpen, onDraft, onWon }: { e: PipelineRec; i: CoInfo
       {e.route && <RouteLine company={e.company} />}
       {(e.lead || e.team) && (
         <span className="pl-peer">
-          {e.lead ? `Referred to you by ${e.lead.by.split(" ")[0]}` : ""}
+          {e.lead ? formerLine(`Referred to you by ${firstOrFormer(e.lead.by)}`) : ""}
           {e.lead && e.team ? " · " : ""}
           {e.team ? `Teamed with ${e.team.with}` : ""}
         </span>

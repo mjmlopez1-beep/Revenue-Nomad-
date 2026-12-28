@@ -23,6 +23,7 @@
  * company is described, never named. An invitee's address is kept only while their invite is open, then
  * only as a one-way hash. Merlin never emails anyone the member didn't pick.
  */
+import { firstOrFormer } from "./formerName";
 import { createHash, randomBytes } from "crypto";
 import { fitOrder, practiceFit } from "./idealClient";
 import { INVITE_BONUS, inviteBonusDue, inviteBonusRef, podHead } from "./day1";
@@ -1269,7 +1270,7 @@ function sideOf(seed: Seed, s: State, id: string, viewer: string): KnownSide {
   const fn = prof.function ?? functionOf(prof.title || idx.byId.get(id)?.title);
   const seats = [...seatCosOf(seed, s, id)].map((co) => ({ id: co, name: T.identityHidden(g, s, idx, tracks, v, co) && !seatCosOf(seed, s, viewer).has(co) ? null : g.companies.get(co)?.name ?? null }));
   const targets = [...new Set([...(s.pipeline?.[id]?.entries ?? []).filter((e) => e.source !== "gmail").map((e) => e.companyId), ...(s.follows?.[id] ?? [])])];
-  return { first: T.memberNameById(seed, s, id, viewer).split(" ")[0] || "They", fn: fn && fn !== "Other" ? fn : null, seats, industries: prof.icp?.industries ?? [], targets };
+  return { first: firstOrFormer(T.memberNameById(seed, s, id, viewer), "They"), fn: fn && fn !== "Other" ? fn : null, seats, industries: prof.icp?.industries ?? [], targets };
 }
 
 /**

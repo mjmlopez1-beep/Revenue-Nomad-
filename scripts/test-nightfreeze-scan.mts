@@ -52,6 +52,13 @@ const boardAt = (i: number) => (i * 17) % w.N;
   s.scan = { lastRunAt: null, sources: [], roles: {}, ats: Object.fromEntries(Array.from({ length: BOARDS }, (_, i) => [`perfco${boardAt(i)}.example`, { board: { ats: i % 2 ? "lever" : "greenhouse", slug: `board${i}` }, at: at(-20), ...(i % 40 === 9 ? { via: "guess", rule: 1 } : { via: "site" }) }])) };
   s.companyNotes = Object.fromEntries(Array.from({ length: w.N }, (_, i) => [`c_pf${i}`, { made: "x".repeat(1500) }]));
   writeFileSync(stateFile, JSON.stringify(s));
+  // Nobody wrote down an industry, and every company has a long About: the scan reads the words of those hiring now (lib/industryMap.ts).
+  const seed = JSON.parse(readFileSync(w.seedFile, "utf8"));
+  for (const [i, c] of seed.companies.entries()) {
+    delete c.fields.industry;
+    if (i % 37) c.fields.about = `${i % 5 ? "Good work for families and farms" : `Perfco ${i} is a freight brokerage in Ohio`}. ${"We care for every load, every road and every person on the way, in small towns and large ones. ".repeat(9)}`;
+  }
+  writeFileSync(w.seedFile, JSON.stringify(seed));
 }
 Object.assign(process.env, w.env("http://localhost"), { RN_SLOW_SECTION_MS: "100000" });
 /** A line dated by the real clock (a credit given back as the state loads) reads "now" in the digest. */
@@ -182,6 +189,11 @@ const count = `${s.companies.length} companies, ${s.engagements.length} seats, $
 }
 say(JSON.stringify(out.map((x) => ({ ...x, sources: undefined }))));
 check("the scans keep what they kept before", count === KEPT, count);
+{
+  const s = await T.loadState();
+  const got = Object.entries(s.values).filter(([k, v]) => /^c_pf\d+\.industry$/.test(k) && v.value === "Freight & Trucking").length;
+  check("the companies hiring now whose words name an industry have it", got > 20, got);
+}
 check(`no change of the scan's holds the thread over ${LIMIT} ms`, worst.change <= LIMIT, worst);
 check(`and nothing else it does holds it over ${OTHER} ms at a stretch`, worst.hold <= OTHER, worst);
 

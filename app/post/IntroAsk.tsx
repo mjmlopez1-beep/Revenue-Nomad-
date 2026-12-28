@@ -7,6 +7,7 @@
  * for an introduction; someone in the seat now is caught up with, never asked for one (owner, Dec 23, 2026). Nothing is sent
  * from here: the member sends it themself.
  */
+import { firstOrFormer } from "@/lib/formerName";
 import { useState } from "react";
 import { peerDraft } from "@/lib/moveNote";
 import { peerAct } from "@/lib/paths/ties";
@@ -15,7 +16,7 @@ import type { KnownPersonView } from "@/lib/paths/types";
 import type { VoiceProfile } from "@/lib/voice";
 import "./introAsk.css";
 
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
+const firstOf = (name: string) => firstOrFormer(name, name);
 
 export const linkedInSearch = (name: string, company?: string | null) =>
   `https://www.linkedin.com/search/results/people/?keywords=${encodeURIComponent([name, company].filter(Boolean).join(" "))}`;

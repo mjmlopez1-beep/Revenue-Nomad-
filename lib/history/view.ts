@@ -12,6 +12,7 @@
  *  - A company locked for the member is "this company", with no logo and no name anywhere in the answer.
  *  - A person a page marks as in California is never named (lib/people/moves.ts).
  */
+import { firstOrFormer } from "../formerName";
 import { isCommittedState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { companyFacts, detectSignals, detectSignalsSliced } from "../radar/signals";
 import { inIcp } from "../radar/match";
@@ -75,7 +76,7 @@ export interface CompanyBackers {
 }
 
 const nameKey = (n: string) => n.trim();
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+const firstOf = (name: string) => firstOrFormer(name, name);
 /** "Acme Logistics" -> "Acme" for a button ("Open Acme"); a one-word name stays whole. */
 export const shortCo = (name: string) => {
   const w = name.trim().split(/\s+/);

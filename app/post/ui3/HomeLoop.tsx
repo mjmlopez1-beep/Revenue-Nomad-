@@ -9,6 +9,7 @@
  * Every button does the one thing it names. A draft opens Merlin's own note sheets, where nothing goes out without the
  * member's tap, and a target moves to Sent only when they say the note is out or it was sent there.
  */
+import { firstOrFormer } from "@/lib/formerName";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../onDemand";
@@ -258,7 +259,7 @@ export function DayLogo({ co, s }: { co: DayCo; s: number }) {
   return <CoLogo i={i} s={s} />;
 }
 
-const firstOf = (n: string) => n.trim().split(/\s+/)[0] || n;
+const firstOf = (n: string) => firstOrFormer(n, n);
 
 /* ---------- 1. Crystal Ball ---------- */
 

@@ -1,7 +1,8 @@
 /**
  * The paid page reader (RN_PAID_READER=1, on top of RN_SITE_FACTS=1 and FIRECRAWL_API_KEY; off by default): one page of a
- * company's own site that Merlin's own fetcher came back from with nothing, because the site turned it away or because the
- * page is drawn by script. Firecrawl's scrape endpoint returns the page as a browser gets it:
+ * company's own site that Merlin's own fetcher came back from with nothing, because the
+ * page is drawn by script. A page the site turned Merlin away from (a bot check, access denied, too many visits) is never
+ * bought: that is the site's no. Firecrawl's scrape endpoint returns the page as a browser gets it:
  *
  *   POST https://api.firecrawl.dev/v2/scrape
  *   { "url": "https://acme.com/team", "formats": ["rawHtml"] }
@@ -31,10 +32,6 @@ const TIMEOUT_MS = 60_000;
 const MAX_CHARS = 3_000_000;
 /** Price of a page when the answer does not say. */
 const PAGE_CREDITS = 1;
-
-/** What Merlin's own fetcher says of a page the site keeps from it, after robots.txt allowed it. */
-const BLOCKED = /^(?:bot challenge|access denied|http (?:401|403|406|429|503))$/;
-export const blockedPage = (reason: string | null | undefined): boolean => !!reason && BLOCKED.test(reason);
 
 /** A page as a browser gets it, and the address it ended at. */
 export interface PaidPage {

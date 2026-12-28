@@ -65,10 +65,16 @@ export interface ScanCollectResult {
    */
   screenedOut?: ScanScreenedOut[];
   /**
-   * Links a board of fractional work only still lists, posted too long ago to come in as new. A
-   * role already followed under one of them is still up: it stays open, and comes back.
+   * Links still listed that do not come in as new: posted too long ago on a board of fractional work, or
+   * left out only for the company's name. A role already followed under one of them is still up: it stays
+   * open, and comes back.
    */
   stillUp?: string[];
+  /**
+   * Roles left out because the listing may not name the company ("Healthcare Startup", or a board that hides its link).
+   * One whose name is that of a company on file with a website is taken as that company's; any other makes no row.
+   */
+  unsure?: ScanRole[];
 }
 
 /** A source the run did not read, or that keeps giving far less than it does (applyScan). */

@@ -1,4 +1,5 @@
 /** The headlines of Fractionals and Referrals, and the lines under them. Pure, so the checks read them (scripts/test-commpages.mts). */
+import { formerLine } from "@/lib/formerName";
 import { REFER_STATUS_WORDS, type LeadRec, type ReferredRec } from "@/lib/peersCore";
 import type { FxView } from "../../../fractionalsModel";
 import { doorsHead } from "./doors";
@@ -40,7 +41,7 @@ export function referredHead(sent: Pick<LeadRec, "credited" | "who" | "at" | "an
 }
 /** Where a referral the member sent stands, in one line. */
 export const referredLine = (l: Pick<ReferredRec, "status" | "first" | "at">, ago: (iso: string) => string): string =>
-  l.status === "pipeline" ? `In ${l.first}'s pipeline` : l.status === "sent" ? `Sent ${ago(l.at)}` : l.status === "expired" ? "The link expired" : l.status === "off" ? "The link is turned off" : REFER_STATUS_WORDS[l.status];
+  l.status === "pipeline" ? formerLine(`In ${l.first}'s pipeline`) : l.status === "sent" ? `Sent ${ago(l.at)}` : l.status === "expired" ? "The link expired" : l.status === "off" ? "The link is turned off" : REFER_STATUS_WORDS[l.status];
 /** "today", "yesterday", "5 days ago". */
 export function daysAgo(iso: string, now = Date.now()): string {
   const d = Math.max(0, Math.floor((now - Date.parse(iso)) / 86_400_000));
