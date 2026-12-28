@@ -177,8 +177,10 @@ RN_PREVIEW_OPEN_ROLE_COMPANIES=0 serve preview-lock env PREVIEW_LOCKED=1 node sc
 run explore npx tsx scripts/test-explore.mts
 # The Claude connector. RN_MCP_TEST=1: 2-second tokens for one test app, a short refresh grace, and metadata documents over http on localhost.
 RN_MCP_TEST=1 serve mcp node scripts/test-mcp.mjs
-# What Claude's and ChatGPT's directories check (scripts/test-mcp-directory.mts): the 401 and both discovery documents, registration for both callbacks, PKCE S256 and a form token request, a metadata document shaped like ChatGPT's, every tool's title and explicit read-only, destructive and open-world hints, plans links for ChatGPT, the domain check and the connector page.
+# What Claude's and ChatGPT's directories check (scripts/test-mcp-directory.mts): the 401 and both discovery documents, registration for both callbacks, PKCE S256 and a form token request, a metadata document shaped like ChatGPT's, every tool's title and explicit read-only, destructive and open-world hints, the words both refuse, every tool run once for each app, no plans link or price for ChatGPT, the ChatGPT package (scripts/plugin-zip.mts), the domain check and the connector page.
 RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory npx tsx scripts/test-mcp-directory.mts
+# The same with unlock offered to ChatGPT too (RN_MCP_OPENAI_UNLOCK=1), as it would be if it is opened later.
+RN_MCP_TEST=1 RN_MCP_OPENAI_UNLOCK=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory-unlock npx tsx scripts/test-mcp-directory.mts
 # What members read about prices: the connector's words and unlock plans for the bundles (who held a seat with their role, contact details after the name, people after the company) on view data shaped as the server sends it, and the landing page's matrix and Questions.
 run prices npx tsx scripts/test-prices.mts
 # An email or phone costs 3 and earns 3 (Dec 23, 2026): the charge, the refusals, undo, the cap, and that no file types the number again.
@@ -304,6 +306,8 @@ run opp-kinds npx tsx scripts/test-opp-kinds.mts
 # One rule for "hiring now" (scripts/test-hiring-truth.mts, lib/openNow.ts): every function and every kind of role in a made-up
 # world, the same companies on every surface, and a source check that no file decides "open" by a rule of its own.
 run hiring-truth npx tsx scripts/test-hiring-truth.mts
+# ChatGPT gets open roles from cleared sources only (scripts/test-cleared-roles.mts, lib/scan/cleared.ts): a made-up world read through every read tool, with and without the uncleared roles on file, answers ChatGPT the same word for word, and Claude is told of them all.
+run cleared-roles npx tsx scripts/test-cleared-roles.mts
 # Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
 run funding npx tsx scripts/test-funding.mts
 # Investors you work with (lib/investors): the firm field (a name or website in any form, suggestions, an unknown firm added), the member's private list, the portfolio reader on fixture pages, the diff (a first read is a baseline, an unchanged page is no news, a new company is), investor-new-company and investor-add-on (High for a follower above an open role, capped and unnamed for anyone else), Free's lock rules, the RevOps private equity path, the job, admin counts, my_account and alerts, the words. In process, made-up firms, no network.
@@ -548,6 +552,8 @@ run admin2 npx tsx scripts/test-admin2.mts
 run adminpromise npx tsx scripts/test-admin-promise.mts
 # What is new in the privacy settings and "Let Merlin record what I do" (lib/policy/changes.ts, lib/policy/steps.ts): one card on Home for every change not closed, its buttons and the X, who may be recorded and from when (14 full days after the card was on their screen, never without it), an admin looking as a member marks nothing, the switch. In process, on made-up people.
 run changes npx tsx scripts/test-changes.mts
+# What a member let Merlin send to Anthropic, taken back in Settings, and Remove my name in members' unsent drafts (scripts/test-yeses.mts, lib/policy/yeses.ts, owner 2026-12-28). In process, no network.
+run yeses npx tsx scripts/test-yeses.mts
 # The same card in Chromium (scripts/test-changes-web.mts), phone and desk: marked only once it is really on the member's screen, never by an admin looking as a member; See settings, Not now, the X, a second device.
 run changes-web npx tsx scripts/test-changes-web.mts
 # The one-time removal of the audit's test records (DATA-5: lib/testCleanup.ts, lib/testCleanupCore.ts, loadState, lib/backup.ts snapshotBefore): on a made-up state with the targets under made-up ids and look-alikes that must stay, the backup first (and nothing changed when it can't be written), every target gone with what hangs on it, the look-alikes untouched, a second run and a resumed run counted once, one log line of counts; going forward, no test company named to a real member in a list, Peers or the connector. In process.

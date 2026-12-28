@@ -290,7 +290,7 @@ async function main() {
   const s8 = await MC.saveEvidenceTool(ctx, { client_name: "Fabrikam Labs", story } as never);
   const c8 = (await T.loadState()).evidence!.mem_jordan.find((x) => x.clientName === "Fabrikam Labs");
   check("story keeps the whole write-up as written, never shortened", s8.saved === true && !!c8 && c8.text === story && c8.textBy === "member" && c8.review === true, { len: c8?.text.length, want: story.length });
-  check("the tool tells the agent to look in earlier chats and keep every detail", /earlier chats, projects and files/.test(src("lib/mcp/evidence.ts")) && /story: z\.string\(\)/.test(src("lib/mcp/evidence.ts")));
+  check("the copied request says where to look; the tool says only what it saves and to keep every detail", /past chats, my projects and any files/.test(prompt) && !/earlier chats|projects and files/.test(src("lib/mcp/evidence.ts")) && /goes in whole/.test(src("lib/mcp/evidence.ts")) && /story: z\.string\(\)/.test(src("lib/mcp/evidence.ts")));
 }
 
 main()

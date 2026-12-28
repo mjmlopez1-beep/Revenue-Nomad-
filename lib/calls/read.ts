@@ -5,8 +5,8 @@
  * a short summary and the next steps, and, when the workflow drafts them, the follow-up email in
  * the member's voice and a deck's outline. Structured outputs, checked here.
  *
- * Only where Merlin drafts already run: on, Close (the trial counts), the member agreed once
- * that a transcript goes to Anthropic to write a draft (State.aiDrafts), and some of their AI usage
+ * Only where Merlin drafts already run: on, Close (the trial counts), the member said yes for their
+ * workflows (State.workflowAi, never the yes of a proposal), and some of their AI usage
  * is left (lib/proposals/aiUsage.ts budgetOf). Each request is charged from the API's usage, with
  * the usage notices (chargeIn). Otherwise Merlin's own rules read the call (lib/calls/types.ts).
  *
@@ -17,15 +17,21 @@ import { z } from "zod";
 import { loadState, tableInternals as T, type State } from "../table";
 import { aiConfigured, aiModel, aiTestBase } from "../proposals/aiConfig";
 import { budgetOf, chargeIn } from "../proposals/aiUsage";
-import { agreedAt } from "../proposals/draft";
+import { workflowsYes } from "../policy/yeses";
 import type { CallKind, Slide } from "./types";
 import type { Deliverable } from "../workflows/types";
 import { parseOwn } from "../ownKeys";
 
 /** Merlin may read this member's call now: on, Close, agreed, AI usage left. */
 export function aiReadOpen(s: State, memberId: string, nowMs = Date.now()): boolean {
-  return aiConfigured() && T.closeNow(s, memberId, nowMs) && !!agreedAt(s, memberId) && budgetOf(s, memberId, nowMs).open;
+  return aiConfigured() && T.closeNow(s, memberId, nowMs) && workflowsYes(s, memberId) && budgetOf(s, memberId, nowMs).open;
 }
+
+/** Everything is there but the member's yes for their workflows: a step says so, and Merlin's rules do it. */
+export function needsYes(s: State, memberId: string, nowMs = Date.now()): boolean {
+  return aiConfigured() && T.closeNow(s, memberId, nowMs) && !workflowsYes(s, memberId);
+}
+export const YES_FIRST = "Merlin needs your yes on the Workflows page to do more.";
 
 const str = { type: "string" } as const;
 const bool = { type: "boolean" } as const;

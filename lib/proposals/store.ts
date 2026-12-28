@@ -19,6 +19,7 @@
  * exact document shown, checked again at signing and kept with the signature, the content frozen
  * from then on); and a copy both sides keep (emailed, printable, with the audit trail).
  */
+import { saysWho } from "../policy/yeses";
 import { signerNameOk, signerNameProblem, tidySignerName } from "../signerName";
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { isLooking } from "../look";
@@ -355,7 +356,7 @@ export async function listProposals(token: string | null, origin?: string, nowMs
     templates: templateChoices(s, me.id, free),
     mySignature: await signatureViewOf(s, me.id, { name: me.name, title: titleOf(s, me) }),
     ai: !aiConfigured() ? "off" : free ? "plan" : "on",
-    aiAgreed: !!s.aiDrafts?.[me.id],
+    aiAgreed: saysWho(s.aiDrafts?.[me.id]),
     // New proposals left (the new-proposal button says it), and when none is: the words, the pack's button and link.
     ...(!free ? { proposalsLeft: aiMeter(s, me.id, nowMs) } : {}),
     ...((u) => (u ? { aiUsedUp: { words: u, pack: AI_PACK_LINK, button: PACK_BUTTON } } : {}))(

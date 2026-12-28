@@ -30,5 +30,6 @@
  "lib/radar/signals.ts": "seat",
  "lib/read/theRead.ts": "page: the postings the read quotes, full-time ones said as such",
  "lib/roleLevel.ts": "rule",
- "lib/table.ts": "buy, seat, rule"
+ "lib/table.ts": "buy, seat, rule",
+ "lib/scan/clearedOnFile.ts": "rule: which listings ChatGPT is not given, open or closed"
 }

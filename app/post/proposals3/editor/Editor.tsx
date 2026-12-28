@@ -203,7 +203,13 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
       <div className="pe-work">
         {preview ? null : (
           <aside className={`pe-panel${panel ? " open" : ""}`} aria-label="Library and Merlin">
-            {panel ? <Panel v={v} tab={tab} setTab={setTab} filter={filter} setFilter={setFilter} saved={lib.blocks} block={block} locked={locked} busy={!!busy} onInsert={(t) => void insert(t)} onDropSaved={async (sid) => { const r = await api<P3Library>({ op: "dropSaved", saved: sid }); if (!r.error) setLib(r); }} onAsk={async (bid, ins) => (setBusy("Merlin is rewriting it"), take(await api({ op: "ask", id, rev: v.proposal.rev, block: bid, instruction: ins })))} patch={(p, ok) => void patch(p, ok)} /> : null}
+            {panel ? <Panel v={v} tab={tab} setTab={setTab} filter={filter} setFilter={setFilter} saved={lib.blocks} block={block} locked={locked} busy={!!busy} onInsert={(t) => void insert(t)} onDropSaved={async (sid) => { const r = await api<P3Library>({ op: "dropSaved", saved: sid }); if (!r.error) setLib(r); }} onAsk={async (bid, ins, agree) => {
+              setBusy("Merlin is rewriting it");
+              const r = await api({ op: "ask", id, rev: v.proposal.rev, block: bid, instruction: ins, ...(agree ? { agree } : {}) });
+              if (r.status !== 428) return take(r);
+              setBusy(null), setErr("Merlin asks once more. Tick the box beside Ask Merlin, then try again.");
+              return "ask";
+            }} patch={(p, ok) => void patch(p, ok)} /> : null}
             <button type="button" className="pe-collapse" aria-label={panel ? "Close the panel" : "Open the library"} aria-expanded={panel} onClick={() => setPanel(!panel)}><Ic n={panel ? "back" : "chev"} s={14} /></button>
           </aside>
         )}

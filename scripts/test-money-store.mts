@@ -1890,10 +1890,10 @@ part("10. What stays private");
 
   check("the download names no Money at all", !("money" in ((await T.exportState()) as object)));
   check("nothing about it is in the server's log, in this whole run", !logged.some((l) => SECRET.some((w) => l.includes(w)) || /Coppervale|Norwood|8,500/.test(l)), logged.find((l) => /Coppervale|Norwood|8,500/.test(l)));
-  // Nobody else reads it: the record is named in a few places of the whole app.
+  // Nobody else reads it: the record is named in a few places of the whole app (lib/policy/yeses.ts: only whether they said yes to reading SOWs).
   const files = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
   const readers = [...files("lib"), ...files("app")].filter((f) => /\b(?:s|d|st|state|draft|served|now|cur|next)\??\.money\b(?!\s*:)/.test(readFileSync(path.join(ROOT, f), "utf8").replace(/^\s*(?:\*|\/\/).*$/gm, "")));
-  check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|moneyWins|table)\.ts$|^lib\/moneySow\//.test(f)), readers);
+  check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|moneyWins|table|policy\/yeses)\.ts$|^lib\/moneySow\//.test(f)), readers);
   const other = [await tap({ op: "removeClient", client: ids.Coppervale }, "DANA"), await tap({ op: "wonTerms", deal: "mo_lark", signed: true }, "DANA"), await tap({ op: "undo", id: (await book())!.taps!.at(-1)!.id }, "DANA")];
   check("another member can't touch it, and learns nothing by trying", other.every((r) => !r.ok) && !JSON.stringify(other).includes("Coppervale") && !(await book("DANA")) && (await book())!.clients.length === 5, other.map((r) => r.say));
 
@@ -1948,7 +1948,7 @@ part("10. What stays private");
   delete process.env.RN_MONEY;
   const off = pages();
   process.env.RN_MONEY = own;
-  check("Money off: neither the Privacy Policy, 1.9 or 1.7, nor the data page says a word about it", off.every((x) => x.length > 20_000 && !/\bMoney\b/.test(x)));
+  check("Money off: 1.7 doesn't say a word about it; today's policy and the data page say the same as with it on, and when it starts", off.every((x) => x.length > 20_000) && !/\bMoney\b/.test(off[1]) && [0, 2].every((i) => off[i] === on[i] && off[i].includes("This starts once Money is on Your pipeline.")));
   check("Money on: each says what is kept, that only the member sees it, and that closing the account deletes it", on.every((x) => /your clients: what each one pays|your clients, what each one pays/.test(x) && /Only you see (it|your clients)/.test(x)) && /all you keep in Money/.test(on[0]) && /closing your account deletes all of it/.test(on[1]) && /Closing your account deletes all of it/.test(on[2]));
   const was = (x: string) => x.slice(x.indexOf("Everything below is version 1.7"));
   check("1.7 as it was published is the same with Money on, and no page has an em dash", was(on[1]).length > 20_000 && was(on[1]) === was(off[1]) && !on.some((x) => x.includes("\u2014")));

@@ -65,7 +65,7 @@ const seed = {
     co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
     ...["c_ra:Ashgrove", "c_rb:Brindlewood", "c_rc:Cinderford", "c_rd:Dovecote", "c_re:Elmhollow"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_old", "Hollowbrook", { hq: "Denver, Colorado" }),
-    ...["c_qa:Quillmark", "c_qb:Quillmark Works", "c_qc:Quillmark Labs", "c_qd:Quillmark Farms", "c_rf:Foxmoor", "c_rg:Glenhollow", "c_rh:Hazelwick", "c_sa:Stonemere", "c_sb:Saltmarsh", "c_sc:Silverbeck", "c_sd:Summerlea", "c_ta:Tarnbrook", "c_tb:Thornmere", "c_tc:Tilford", "c_td:Tolwick", "c_ua:Underhay", "c_ub:Upwell", "c_uc:Ulverton", "c_ud:Ufford"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
+    ...["c_qa:Quillmark", "c_qb:Quillmark Works", "c_qc:Quillmark Labs", "c_qd:Quillmark Farms", "c_rf:Foxmoor", "c_rg:Glenhollow", "c_rh:Hazelwick", "c_sa:Stonemere", "c_sb:Saltmarsh", "c_sc:Silverbeck", "c_sd:Summerlea", "c_ta:Tarnbrook", "c_tb:Thornmere", "c_tc:Tilford", "c_td:Tolwick", "c_ua:Underhay", "c_ub:Upwell", "c_uc:Ulverton", "c_ud:Ufford", "c_oa:Outerby", "c_ob:Oakhollow", "c_oc:Orchard Vale", "c_od:Otterford"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
     co("c_blank", "Marrowstone"),
     co("c_two", "Alderwick"),
@@ -293,8 +293,9 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
   for (const on of [false, true]) {
     const say = on ? "people part on" : "switch off";
     eq(`rules, ${say}: several people's jobs on one line are nobody's title, two jobs one person holds are`, ["Chief Technology Officer, Senior Accountant", "CTO, Tax Analyst", "Chief Technology Officer and Director of Technology", "CTO, Head of Technology", "CTO and Representative Director", "CTO and Tax Specialist", "Chief Technology Officer and General Counsel", "CTO and Principal Engineer"].map((x) => seat(page(two + card("Marcus Bell", x)), on, "Technology")), [null, null, ...Array(6).fill("Marcus Bell")]);
-    // With the people part on, words after a comma that it does not know read as another company's name (lib/titleCompany.ts): not looked at here.
-    if (!on) eq("  a chair at a school, a licence and a plain Accountant beside a chief's job are one person's", ["Chief Technology Officer, Assistant Clinical Professor", "Chief Technology Officer, Associate Professor", "Chief Technology Officer, Associate Broker", "Chief Technology Officer / Accountant"].map((x) => seat(page(two + card("Marcus Bell", x)), on, "Technology")), Array(4).fill("Marcus Bell"));
+    eq("  a chair at a school, a licence and a plain Accountant beside a chief's job are one person's", ["Chief Technology Officer, Assistant Clinical Professor", "Chief Technology Officer, Associate Professor", "Chief Technology Officer, Associate Broker", "Chief Technology Officer / Accountant", "Chief Technology Officer, Certified Public Accountant", "Chief Technology Officer, Adjunct Professor at Norwood University", "CTO, Clinical Professor, Norwood University"].map((x) => seat(page(two + card("Marcus Bell", x)), on, "Technology")), Array(7).fill("Marcus Bell"));
+    eq("  and a company after the comma is still another one's", ["Chief Technology Officer, Larkfield Energy", "CTO, Adjunct Professor, Larkfield Energy", "CTO at Norwood Dental, Associate Broker"].map((x) => seat(page(two + card("Marcus Bell", x)), on, "Technology")), on ? [null, null, null] : ["Marcus Bell", "Marcus Bell", null]);
+    if (on) eq("  a company with a trade's name is still a company", ["Chief Operating Officer, Compass Realtor", "Chief Operating Officer, The Family Attorney", "Chief Operating Officer, Real Estate Broker"].map((x) => seat(page(two + card("Marcus Bell", x)), on, "Operations")), [null, null, "Marcus Bell"]);
     eq("  a heading is not a name", [["Planning Expertise", "VP of Sales"], ["Harbor Desk", "Director of Harbor Desk Sales"], ["Marcus Bell", "VP of Sales"]].map(([n, x]) => seat(page(two + card(n, x)), on, "Sales")), [null, null, "Marcus Bell"]);
     const hidden = data({ "@type": "Person", name: "Marketing Lead", jobTitle: "VP of Marketing" }) + data({ "@type": "Person", name: "Arlo", jobTitle: "VP of Marketing" });
     eq("  a seat with nobody's name comes from hidden data only where the page shows no team", [seat(page(two + hidden), on, "Marketing"), seat(page(`<h1>Our team</h1>${hidden}`), on, "Marketing")], [null, "nobody named"]);
@@ -310,6 +311,33 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
   const got = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "CEO")}${card("Milo Farrow", "VP Sales at Birchwell Software")}`));
   check("people: a job at another company is not here", got.top === "Renee Oduya" && !got.fns.Sales, got);
 }
+{
+  // A chair at a school beside the job says nothing of where the job is; the same word in another job, or in a company's name, does.
+  const { AT_SCHOOL, otherCompanyIn } = await import("../lib/titleCompany");
+  const table: [string, string, boolean][] = [
+    ["CFO, Professor and CEO of Larkfield Energy", "CFO, Professor and CEO of Larkfield Energy", true],
+    ["CTO, Adjunct Professor and CEO at Larkfield Energy", "CTO, Adjunct Professor and CEO at Larkfield Energy", true],
+    ["CEO, Professor (Larkfield Energy)", "CEO, Professor (Larkfield Energy)", true],
+    ["CFO, Professor of Law and Partner at Larkfield Energy", "CFO, Professor of Law and Partner at Larkfield Energy", true],
+    ["Founder, Professor Plum Games", "Founder, Professor Plum Games", true],
+    ["CEO, The Nutty Professor LLC", "CEO, The Nutty Professor LLC", true],
+    ["CTO, Professor of Law - Larkfield Energy", "CTO, Professor of Law - Larkfield Energy", false],
+    ["CTO, Adjunct Professor, Larkfield Energy", "CTO, Larkfield Energy", false],
+    ["CTO, Adjunct Professor, Norwood School Supplies", "CTO, Norwood School Supplies", false],
+    ["CFO, Adjunct Professor, CEO at Norwood School", "CFO, CEO at Norwood School", true],
+    ["CFO, Adjunct Professor at Norwood University", "CFO", false],
+    ["CFO | Senior Lecturer in Finance | Author", "CFO | Author", false],
+    ["Chief Technology Officer, Assistant Clinical Professor", "Chief Technology Officer", false],
+    ["CTO, Clinical Professor of Medicine, Norwood University", "CTO", false],
+    ["CTO, Visiting Research Professor, University of Norwood", "CTO", false],
+    ["CTO, Distinguished Professor", "CTO", false],
+  ];
+  eq("a chair at a school comes out of a title alone, and only where nothing else is in it", table.map(([x]) => x.replace(AT_SCHOOL, "")), table.map((x) => x[1]));
+  eq("  and who leads elsewhere still does", table.map(([x]) => !!otherCompanyIn(x, "Kestrel Bio")), table.map((x) => x[2]));
+  const lead = (x: string) => extractLeaders(page(`<h1>Our team</h1>${card("Renee Oduya", "Chief Executive Officer")}${card("Dana Whitfield", "VP of Marketing")}${card("Marcus Bell", x)}`), "https://kestrelbio.test/team", false, undefined, undefined, "Kestrel Bio", true).some((l) => l.name === "Marcus Bell");
+  eq("  the five the review found lead nobody here", table.slice(0, 3).concat(table.slice(4, 6)).map(([x]) => lead(x)), Array(5).fill(false));
+}
+
 {
   {
     // Forty thousand cards on one page: a second or so, and nobody from it. A long real page is read whole.
@@ -1572,6 +1600,43 @@ for (const how of ["0", "1"]) {
     await read("c_old", "Hollowbrook", "Hollowbrook makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "Chief Revenue Officer"]], iso(4));
     eq("  and stays hidden at the next read, under another title", people("c_old").filter((n) => /Bell/.test(n)), []);
   });
+
+  /* Leaders shown for where the records put the company, whose own page says another country: the people part hides them, and pays back first. */
+  {
+    const LON = { text: "London, United Kingdom", country: "United Kingdom", region: null, own: true, from: "site", page: "https://out.test/about", at: iso(7) };
+    const who: [string, string][] = [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]];
+    const cos = [["c_oa", "Outerby"], ["c_ob", "Oakhollow"], ["c_oc", "Orchard Vale"], ["c_od", "Otterford"]] as const;
+    const key = (id: string, n = "Marcus Bell") => `${T.leaderPersonId(id, n)}.email`;
+    const back = async (id: string) => (await loadState()).ledger.filter((l: { delta: number; ref: string }) => l.delta > 0 && l.ref === key(id)).map((l: { delta: number }) => l.delta);
+    let line = "";
+    await withParts("0", async () => {
+      await T.mutate((s) => cos.forEach(([id]) => void (s.values[`${id}.hq`] = { value: "Austin, Texas", by: id === "c_oc" ? "m2" : "scan", at: iso(20), status: "live" } as never)));
+      for (const [id, name] of cos) await t.saveLeaders([{ ...outcome(id, name, said(name, `${name} makes wire.`, who)), facts: undefined }] as never, null, iso(9));
+      await T.mutate((s) => {
+        for (const [id] of cos) {
+          // c_oc's place was typed by a member and stands; c_od's page names a place in the United States.
+          (s.siteFacts ??= {})[id] = { place: id === "c_od" ? { ...LON, text: "Austin, Texas", country: "United States", region: "Texas" } : LON } as never;
+          s.values[key(id)] = { value: `marcus@${id}.test`, by: "m1", at: iso(7), status: "live" } as never;
+          s.unlocks[key(id)] = ["m2"];
+          s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: key(id), at: iso(6) } as never);
+        }
+        T.markBefore(s, seed0);
+        line = T.outsideLine(s, seed0, T.outsidePaidBack(s, seed0, NOW));
+      });
+      await again();
+      eq("people part off: whose own page says another country are counted at the start, and nobody goes or is paid back", [line, cos.map(([id]) => people(id).includes("Marcus Bell")), (await Promise.all(cos.map(([id]) => back(id)))).flat()],
+        ["Leaders opened at companies whose own page says another country: 2 people at 2 companies, 2 paid openings, 6 credits to give back once the people part is on.", Array(4).fill(true), []]);
+    });
+    // A read that comes before a start: the opening is paid back before the names go.
+    await t.saveLeaders([{ ...outcome("c_oa", "Outerby", said("Outerby", "Outerby makes wire.", who)), facts: undefined }] as never, null, iso(5));
+    await again();
+    const kept = Object.values((await loadState()).leaders.c_oa.functions as Record<string, { name?: string }>).some((l) => l.name);
+    eq("people part on: a read gives the credits back before the names go", [kept, people("c_oa").filter(Boolean), await back("c_oa"), await back("c_ob")], [false, [], [3], []]);
+    const start = async () => { let n = 0; await T.mutate((s) => void (n = T.outsidePaidBack(s, seed0, NOW))); return n; };
+    const runs = [await start(), await start()];
+    await again();
+    eq("  and a start does for the others, once each; a place a member typed and one in the United States keep theirs", [runs, await Promise.all(cos.map(([id]) => back(id))), cos.map(([id]) => people(id).includes("Marcus Bell"))], [[1, 0], [[3], [3], [], []], [false, false, true, true]]);
+  }
 
   /* A customer's shop an earlier read took for the founder, for the first name and the job its owner signs with. */
   for (const [first, how, ids] of [["1", "1", ["c_sa", "c_sb", "c_sc", "c_sd"]], ["0", "0", ["c_ta", "c_tb", "c_tc", "c_td"]], ["0", "1", ["c_ua", "c_ub", "c_uc", "c_ud"]]] as const)

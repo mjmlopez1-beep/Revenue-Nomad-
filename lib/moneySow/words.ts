@@ -206,5 +206,5 @@ export const AGREE = {
 export class AppProblem extends Error {}
 
 /** "Say this to Claude: Find my signed SOWs and add my clients to Merlin." */
-export const APP_SAY = "Find my signed SOWs and add my clients to Merlin.";
+export const APP_SAY = "Find my signed SOWs in my files and add my clients to Merlin.";
 export const cur = (c: Cur): string => CUR_NAME[c];

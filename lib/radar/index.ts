@@ -815,6 +815,12 @@ export function crystalCompanyIds(seed: Seed, s: State, m: Member, nowMs: number
   return ids;
 }
 
+/** crystalCompanyIds without the signals `drop` names: a company that is there for them alone is left out. For an app that is not given them (lib/scan/clearedOnFile.ts). */
+export function crystalIdsExcept(seed: Seed, s: State, m: Member, nowMs: number, drop: (x: RadarSentRow) => boolean): Set<string> {
+  const { byDay } = dayRows(ctxOf(seed, crystalState(s), nowMs), m, keptDays(nowMs), { standing: true });
+  return new Set([...byDay.values()].flatMap((rows) => rows.flatMap((x) => (drop(x) ? [] : [x.c]))));
+}
+
 /**
  * Crystal Ball's companies for a decision inside a write (T.mutate: an unlock from Crystal Ball, a move), which must never
  * work a pass out. The route warms and reads them first (`warmed`, from the state it started on); inside the write they

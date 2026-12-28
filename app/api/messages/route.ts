@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
-import { MessageAiProblem, agreeMessageAi, draftReply, messageAiView } from "@/lib/messagesAi";
+import { MessageAiProblem, draftReply, messageAiView } from "@/lib/messagesAi";
 import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
@@ -28,7 +28,6 @@ async function answer(work: () => Promise<unknown>) {
  * written by the AI counts against the member's AI usage, as a proposal's does.
  *
  * GET                                          MessageAiView: off, plan or on; agreed; used up.
- * POST { op: "agree" }                         They agree once: MessageAiView.
  * POST { op: "draft", conversationId, short?, agree? }   { text, ai }: a reply for their composer, never stored.
  *                                              409 off, 403 off Close, 428 agree first, 402 used up (with `link`).
  */
@@ -54,7 +53,6 @@ export const POST = guarded(async (req: NextRequest) => {
     return err("That didn't go through. Refresh the page and try again.");
   }
   if (!b || typeof b !== "object" || Array.isArray(b)) return err("That didn't go through. Refresh the page and try again.");
-  if (b.op === "agree") return answer(() => agreeMessageAi(token));
   if (b.op === "draft") return answer(() => draftReply(token, { conversationId: b.conversationId, short: b.short, agree: b.agree }));
   return err("That didn't go through. Refresh the page and try again.");
 });

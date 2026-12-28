@@ -36,10 +36,11 @@ import type { ProposalBlock, ProposalRec, ProposalVersion, StoredProposal } from
 import { sectionsSoFar } from "./streamParse";
 import type { Progress } from "./live";
 import { ownOf, parseOwn } from "../ownKeys";
+import { askWords, saidYes } from "../policy/yeses";
 
 export const CHANGE_OFF = "Asking Merlin to change it isn't switched on yet. You can edit any section directly.";
 export const CHANGE_PLAN = `Changing a proposal by asking is on Ultra: $${PRICES.closeMonth} a month. You can edit any section directly.`;
-export const CHANGE_CONSENT = "Merlin makes the change from this proposal, the lines you kept from the call and your request. Nothing changes until you accept it.";
+export const CHANGE_CONSENT = "Merlin sends this proposal, the lines you kept from the call and your request to Anthropic to make the change. Nothing changes until you accept it.";
 export const CHANGE_BUSY = "A change is on its way already. Wait for it, then ask for the next one.";
 /** The most versions kept a proposal: the oldest go first. */
 export const VERSIONS_KEPT = 20;
@@ -139,7 +140,7 @@ export async function proposeChange(token: string | null, id: string, a: { instr
   const instruction = PI.cleanLine(a.instruction, MAX_INSTRUCTION);
   if (instruction.length < 4) throw new ProposalProblem("Say what you want different, in a sentence.");
   if (!agreedAt(s, me.id)) {
-    if (a.agree !== true) throw new ProposalProblem(CHANGE_CONSENT, 428);
+    if (!saidYes("drafts", a.agree)) throw new ProposalProblem(askWords(CHANGE_CONSENT, a.agree), 428);
     await agreeToAi(token, nowMs);
   }
   // Changes don't use the member's proposals. A quiet cap per proposal, then the hidden safety cap.

@@ -20,6 +20,7 @@
  *  7.     Make a template from one you've sent asks for the AI's OK; the server records only one given.
  *  8.     A term the call stated is never the template's default; one it can't read is left to confirm.
  */
+import { yesNow } from "../lib/policy/yeses";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -63,7 +64,7 @@ writeFileSync(
     profiles: { mem_jor: { function: "Finance", title: "Fractional CFO", onboarded: true }, mem_sam: { function: "Sales", title: "Fractional CRO", onboarded: true }, mem_fre: { function: "Sales", onboarded: true } },
     billing: { members: { mem_jor: bill(true), mem_sam: bill(true), mem_fre: bill(false) }, events: [], payments: [], ended: [] },
     // Jordan said yes to Merlin's AI before; Sam never did.
-    aiDrafts: { mem_jor: iso(-5 * DAY) },
+    aiDrafts: { mem_jor: yesNow(Date.now() - 5 * DAY) },
     // An earlier proposal of Jordan's with a 3-month term: it never stands in for a term a call stated.
     proposals: [
       { id: "pr_old0000000001", memberId: "mem_jor", companyId: null, companyPub: null, companyName: "Larkspur Learning", templateId: "fractional-sales-leader", title: "Old one", blocks: [], fields: { "term.initialMonths": "3", "pricing.monthlyFee": "$30,000" }, sources: {}, notes: [], signerOnCall: null, signer: null, version: 1, createdAt: iso(-30 * DAY), updatedAt: iso(-30 * DAY), sends: [] },
@@ -389,11 +390,11 @@ console.log("\n7. Make a template from one you've sent");
   const r = await LR.learnTemplate(SAM, [md], {});
   const st = await T.loadState();
   check("without the member's OK: no consent recorded, no AI request, headings only, said why", !st.aiDrafts?.mem_sam && aiCalls === a0 && r.by === "rules" && /needs your OK/.test(r.note ?? ""));
-  const r2 = await LR.learnTemplate(SAM, [md], { agree: true });
+  const r2 = await LR.learnTemplate(SAM, [md], { agree: "drafts-2" });
   check("with the OK the member gave: recorded, read by the AI", !!(await T.loadState()).aiDrafts?.mem_sam && r2.by === "ai" && aiCalls === a0 + 1);
   const LT = src("app/post/proposalsPage/LearnTemplate.tsx");
   const LTM = await import("../app/post/proposalsPage/LearnTemplate.tsx");
-  check("the app sends the OK only when the member ticked it (never agree: true by default)", !/agree: true \}\)/.test(LT.replace("...(agreeNow ? { agree: true } : {})", "")) && !("agree" in LTM.learnBody([], false)) && LTM.learnBody([], true).agree === true && /learnBody\(files, !aiAgreed && agree\)/.test(LT) && /type="checkbox" checked=\{agree\}/.test(LT));
+  check("the app sends the OK only when the member ticked it (never by default), by the name of the words it showed", !/agree: true/.test(LT) && !("agree" in LTM.learnBody([], false)) && LTM.learnBody([], true).agree === "drafts-2" && /learnBody\(files, asked && agree\)/.test(LT) && /type="checkbox" checked=\{agree\}/.test(LT));
   check("  both homes tell it whether the member said yes before", /LearnTemplate aiAgreed=\{data\.aiAgreed\}/.test(src("app/post/proposalsPage/Home2.tsx")) && /LearnTemplate aiAgreed=\{data\.aiAgreed\}/.test(src("app/post/ui3/work/proposals/ProposalsHome.tsx")));
 }
 
@@ -414,7 +415,8 @@ console.log("\nCopy");
 {
   const files = ["lib/proposals/sendCheck.ts", "lib/proposals/scrub.ts", "app/post/proposalsPage/progress.ts", "app/post/proposalsPage/historyStep.ts", "app/post/proposalsPage/LearnTemplate.tsx", "app/post/ProposalStart.tsx", "lib/proposals/templateParse.ts"];
   check("no em dashes in the new words", files.every((f) => !src(f).includes("—")));
-  check("Merlin's AI, never a model's name, in what the member reads", files.every((f) => !/\b(Claude|Anthropic|GPT)\b/.test(src(f).replace(/^\s*(\/\/|\*).*$/gm, ""))));
+  // The line beside a yes says who gets the words (Dec 28, 2026): "to Anthropic to write", and nowhere else.
+  check("Merlin's AI, never a model's name, in what the member reads", files.every((f) => !/\b(Claude|Anthropic|GPT)\b/.test(src(f).replace(/^\s*(\/\/|\*).*$/gm, "").replace(/ to Anthropic(?= to (write|learn|make) )/g, ""))));
 }
 
 void HAL;

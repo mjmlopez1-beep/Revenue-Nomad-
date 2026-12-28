@@ -5,15 +5,15 @@
     "email": "hello@revenuenomad.com"
   },
   "metadata": {
-    "description": "Merlin, by Revenue Nomad: find, prep and win fractional clients from Claude.",
-    "version": "1.0.0"
+    "description": "Merlin, by Revenue Nomad: find and prepare for fractional clients from Claude.",
+    "version": "1.1.0"
   },
   "plugins": [
     {
       "name": "merlin",
       "source": "./plugin/merlin",
-      "description": "Find your next fractional client with Merlin: who is hiring fractionals now, your way in, call prep, outreach in your voice and proposals from your calls.",
-      "version": "1.0.0",
+      "description": "Merlin for fractional leaders: which companies are hiring fractionals now, who held each seat and what it paid, your way in, call prep, and outreach drafted in your own voice.",
+      "version": "1.1.0",
       "category": "productivity",
       "homepage": "https://merlin.revenuenomad.com"
     }

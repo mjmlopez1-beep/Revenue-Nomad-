@@ -13,6 +13,7 @@ import { Sheet } from "../ui";
 import { errorText } from "../../ui/shared";
 import { api } from "../ProposalParts";
 import "./p2.css";
+import { ASKED } from "@/lib/policy/yeses";
 
 const toB64 = (f: File) =>
   new Promise<string>((done, fail) => {
@@ -45,11 +46,13 @@ function Sections({ label, xs, onChange }: { label: string; xs: LearnedSection[]
 }
 
 /** The read request's body: the AI's OK only when the member gave it here (never assumed). Pure. */
-export const learnBody = (files: { name: string; data: string }[], agreeNow: boolean) => ({ files, ...(agreeNow ? { agree: true } : {}) });
+export const learnBody = (files: { name: string; data: string }[], agreeNow: boolean) => ({ files, ...(agreeNow ? { agree: ASKED.drafts } : {}) });
 
 export function LearnTemplate({ onClose, onSaved, aiAgreed = false }: { onClose: () => void; onSaved: (t: MyTemplate[]) => void; /** The member said yes to Merlin before (ProposalsView.aiAgreed). */ aiAgreed?: boolean }) {
   // Merlin reads the files only with the member's OK, asked here like every other AI step.
   const [agree, setAgree] = useState(false);
+  // Or it was taken back somewhere else since this page opened: the server says so and the box shows.
+  const [asked, setAsked] = useState(!aiAgreed);
   const [proposal, setProposal] = useState<File | null>(null);
   const [agreement, setAgreement] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,9 +64,10 @@ export function LearnTemplate({ onClose, onSaved, aiAgreed = false }: { onClose:
     setErr(null);
     try {
       const files = await Promise.all([proposal, agreement].filter((f): f is File => !!f).map(async (f) => ({ name: f.name, data: await toB64(f) })));
-      const r = await fetch("/api/proposals/template?learn=1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(learnBody(files, !aiAgreed && agree)) });
+      const r = await fetch("/api/proposals/template?learn=1", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(learnBody(files, asked && agree)) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setErr(errorText(r.status, j.error, "Merlin couldn't read that file. Try again."));
+      else if ((j as LearnedTemplate).ask && !asked) setAsked(true), setErr("Merlin asks once more before it sends your files. Tick the box, or read it again without.");
       else setGot(j as LearnedTemplate);
     } catch {
       setErr("Merlin couldn't be reached. Check your connection and try again.");
@@ -108,10 +112,10 @@ export function LearnTemplate({ onClose, onSaved, aiAgreed = false }: { onClose:
             <input type="file" accept=".pdf,.docx,.md,.txt" onChange={(e) => setAgreement(e.target.files?.[0] ?? null)} />
           </label>
           <p className="p2-muted">The files are read once and not kept. The template is yours alone: never shown to another member or used for anyone else.</p>
-          {!aiAgreed && (
+          {asked && (
             <label className="p2-note p2-agree">
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-              <span>Let Merlin read the files to learn how they&#39;re built. It keeps the template, not the files. Without it, Merlin reads the headings only.</span>
+              <span>Let Merlin send the files to Anthropic to learn how they&#39;re built. Merlin keeps the template, not the files. Without it, Merlin reads the headings only.</span>
             </label>
           )}
         </>
