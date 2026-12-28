@@ -58,7 +58,7 @@ The web process is the only process that writes `intel.json`.
   50 website lookups on top of the night's 250, then the About reads with the companies hiring now in front, inside the same 500.
   Only free fetches; each step still needs its own switch (`RN_SITE_FACTS`, `RN_WEBSITES`, `RN_ABOUT`).
 - `RN_PAID_READER=1` (off by default, on top of the `people` part, with `FIRECRAWL_API_KEY`) buys a page of a company's own site that came
-  back empty or blocked, 1 credit each: at most 200 a night and 3 a company, only while the month's budget has room
+  back empty because it is drawn by script, 1 credit each (never one the site turned Merlin away from): at most 200 a night and 3 a company, only while the month's budget has room
   (`lib/facts/paid.ts`).
 - Spend brakes (`lib/worker/spend.ts`) are measured against `RN_SPEND_BUDGET_USD` (75 by default). The fixed monthly
   infrastructure cost (`RN_SPEND_BASE_USD`) counts toward it.

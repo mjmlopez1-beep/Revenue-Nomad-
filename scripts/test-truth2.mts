@@ -65,7 +65,7 @@ const seed = {
     co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
     ...["c_ra:Ashgrove", "c_rb:Brindlewood", "c_rc:Cinderford", "c_rd:Dovecote", "c_re:Elmhollow"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_old", "Hollowbrook", { hq: "Denver, Colorado" }),
-    ...["c_rf:Foxmoor", "c_rg:Glenhollow", "c_rh:Hazelwick", "c_sa:Stonemere", "c_sb:Saltmarsh", "c_sc:Silverbeck", "c_sd:Summerlea", "c_ta:Tarnbrook", "c_tb:Thornmere", "c_tc:Tilford", "c_td:Tolwick", "c_ua:Underhay", "c_ub:Upwell", "c_uc:Ulverton", "c_ud:Ufford"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
+    ...["c_qa:Quillmark", "c_qb:Quillmark Works", "c_qc:Quillmark Labs", "c_qd:Quillmark Farms", "c_rf:Foxmoor", "c_rg:Glenhollow", "c_rh:Hazelwick", "c_sa:Stonemere", "c_sb:Saltmarsh", "c_sc:Silverbeck", "c_sd:Summerlea", "c_ta:Tarnbrook", "c_tb:Thornmere", "c_tc:Tilford", "c_td:Tolwick", "c_ua:Underhay", "c_ub:Upwell", "c_uc:Ulverton", "c_ud:Ufford"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
     co("c_blank", "Marrowstone"),
     co("c_two", "Alderwick"),
@@ -280,6 +280,28 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
 {
   const got = peopleOn(page(`<h1>Our team</h1><h2>Leadership</h2>${card("Renee Oduya", "Chief Executive Officer")}<h2>Advisory board</h2>${card("Milo Farrow", "Chief Revenue Officer")}<h2>Investors</h2>${card("Greta Solberg", "Managing Partner")}<h2>What our customers say</h2>${card("Arlo Finch", "VP Sales")}`));
   check("people: advisers, investors and customers are never staff", got.top === "Renee Oduya" && !got.fns.Sales && !/Milo|Greta|Arlo/.test(JSON.stringify(got)), got);
+}
+{
+  // The four rules of the fresh check (Dec 28, 2026), each beside the page that looks like it.
+  const { classifyTitle } = await import("../lib/leaders/extract");
+  const { recruitsForOthers } = await import("../lib/leaders/recruits");
+  const read = (html: string, on: boolean, firm = false) => extractLeaders(html, "https://kestrelbio.test/team", false, undefined, undefined, "Kestrel Bio", on, firm);
+  const seat = (html: string, on: boolean, fn: string, firm = false) => ((l) => (l ? (l.name ?? "nobody named") : null))(pickFunctions(read(html, on, firm), NOW)[fn]);
+  const two = card("Renee Oduya", "Chief Executive Officer") + card("Dana Whitfield", "Chief Financial Officer");
+  const data = (o: object) => `<script type="application/ld+json">${JSON.stringify({ "@type": "Organization", employee: o })}</script>`;
+  for (const on of [false, true]) {
+    const say = on ? "people part on" : "switch off";
+    eq(`rules, ${say}: several people's jobs on one line are nobody's title, two jobs one person holds are`, ["Chief Technology Officer, Senior Accountant", "Chief Technology Officer and Director of Technology", "Chief Technology Officer and General Counsel", "CTO and Principal Engineer"].map((x) => seat(page(two + card("Marcus Bell", x)), on, "Technology")), [null, null, "Marcus Bell", "Marcus Bell"]);
+    eq("  a heading is not a name", [["Planning Expertise", "VP of Sales"], ["Harbor Desk", "Director of Harbor Desk Sales"], ["Marcus Bell", "VP of Sales"]].map(([n, x]) => seat(page(two + card(n, x)), on, "Sales")), [null, null, "Marcus Bell"]);
+    const hidden = data({ "@type": "Person", name: "Marketing Lead", jobTitle: "VP of Marketing" }) + data({ "@type": "Person", name: "Arlo", jobTitle: "VP of Marketing" });
+    eq("  a seat with nobody's name comes from hidden data only where the page shows no team", [seat(page(two + hidden), on, "Marketing"), seat(page(`<h1>Our team</h1>${hidden}`), on, "Marketing")], [null, "nobody named"]);
+    eq("  hiring for others, or beside another job, is not the People seat", ["Head of Talent Solutions", "VP of Sales and Recruiting", "Director of Recruiting", "Head of People", "Director of Human Resources"].map((x) => [seat(page(two + card("Vera Tran", x)), on, "People"), seat(page(two + card("Vera Tran", x)), on, "People", true)]), [[null, null], [null, null], ["Vera Tran", null], ["Vera Tran", "Vera Tran"], ["Vera Tran", "Vera Tran"]]);
+  }
+  const start = (line: string, on: boolean) => pickFunctions(read(page(`${two}<div class="card"><h3>Marcus Bell</h3><p>VP of Sales</p><p>${line}</p></div>`), on), NOW).Sales?.since ?? null;
+  eq("rules, people part on: the year someone joined is not their start once the page tells of another job there", ["Marcus joined in 2012 and has held a variety of roles.", "Marcus joined in 2012 as an analyst. He later became head of our west office.", "Joined in 2021. Marcus sells to hospitals.", "Marcus joined in 2021. Before joining, he was promoted twice at a bank."].map((x) => start(x, true)), [null, null, "2021", "2021"]);
+  eq("  switch off: as before", start("Marcus joined in 2012 and has held a variety of roles.", false), "2012");
+  eq("rules: a firm that recruits for others says so in its name, its industry or its own title", [{ name: "Fernhill Staffing" }, { name: "Fernhill", industry: "Staffing & Recruiting" }, { name: "Fernhill", html: "<title>Fernhill | Executive Search Firm</title>" }, { name: "Fernhill", html: '<title>Fernhill</title><meta name="description" content="Tools for bakeries. We are hiring.">' }].map(recruitsForOthers), [true, true, true, false]);
+  eq("security titles lead Technology, a guard's and a building's do not", ["Head of Security", "VP, Cloud Security", "Director of Security Operations", "Chief Information Security Officer", "Director of Physical Security", "Head of Food Security", "VP of Security Sales"].map((x) => classifyTitle(x).map((c) => c.fn).join("+")), ["Technology", "Technology", "Technology", "Technology", "", "", "Sales"]);
 }
 {
   const got = peopleOn(page(`<h1>Our team</h1>${card("Renee Oduya", "CEO")}${card("Milo Farrow", "VP Sales at Birchwell Software")}`));
@@ -539,7 +561,7 @@ eq("job board: a board that names no other site comes back whole", ownPostings([
 
 /* ---------- 8. the money check of the paid reader ---------- */
 
-const { paidReader, blockedPage } = await import("../lib/facts/paid");
+const { paidReader } = await import("../lib/facts/paid");
 const { siteFactsOn, paidReaderOn } = await import("../lib/facts/types");
 {
   const asked: string[] = [];
@@ -559,7 +581,6 @@ const { siteFactsOn, paidReaderOn } = await import("../lib/facts/types");
   eq("paid reader: credits used up stop the run", asked.length, 3);
   const gone = paidReader({ apiKey: "k", allowed: async () => true, fetch: answer({ data: { rawHtml: "<html>Not found</html>", metadata: { statusCode: 404 } } }) });
   eq("paid reader: a page that is not there says nothing, and is counted", [await gone.read("https://kestrelbio.test/team"), gone.used.credits], [null, 1]);
-  check("paid reader: asked only for a page the site kept back, never for one robots.txt closes", blockedPage("bot challenge") && blockedPage("http 403") && !blockedPage("robots.txt disallows") && !blockedPage("not found") && !blockedPage("http 404"));
   check("paid reader: off without its own switch, its key and the readers' switch", !paidReaderOn({ RN_SITE_FACTS: "1", FIRECRAWL_API_KEY: "k" }) && !paidReaderOn({ RN_SITE_FACTS: "1", RN_PAID_READER: "1" }) && !paidReaderOn({ RN_PAID_READER: "1", FIRECRAWL_API_KEY: "k" }) && paidReaderOn({ RN_SITE_FACTS: "1", RN_PAID_READER: "1", FIRECRAWL_API_KEY: "k" }));
   check("the switch is off by default", !siteFactsOn({}) && !siteFactsOn({ RN_SITE_FACTS: "0" }) && siteFactsOn({ RN_SITE_FACTS: "1" }));
 }
@@ -871,6 +892,9 @@ const asked: string[] = [];
 const link = (href: string, text: string) => `<a href="${href}">${text}</a>`;
 const site = (name: string, body: string, footer = `© ${name}`) => page(body, { title: name, footer });
 const team = (...who: [string, string][]) => `<h1>Our team</h1>${who.map(([n, x]) => card(n, x)).join("")}`;
+/** What an ordinary page behind a bot check carries, and enough words to be one. */
+const MARK = '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script>';
+const PLAIN = Array.from({ length: 16 }, (_, k) => `<p>We build tools for small teams, and part ${k + 1} of this page says how they plan a week together.</p>`).join("");
 const sites: Record<string, Site> = {
   // Nobody knows where it is: its contact page says so, and its team page then names its people.
   "none.test": {
@@ -910,6 +934,10 @@ const sites: Record<string, Site> = {
     },
     "/about": site("Slow", "<h1>About us</h1><p>Slow is headquartered in Reno, Nevada.</p>"),
   },
+  // An ordinary site whose pages carry a bot check's script, one that shows the check itself, and one that shows it on its second page.
+  "marked.test": { "/": site("Marked", `${MARK}<h1>Marked</h1>${PLAIN}${link("/team", "Our team")}`), "/team": site("Marked", `${MARK}${team(["Renee Oduya", "CEO"], ["Marcus Bell", "VP of Marketing"])}${PLAIN}`) },
+  "checked.test": { "/": `<html><head><title>Just a moment...</title>${MARK}</head><body><p>Checking your browser</p></body></html>`, "/team": site("Checked", team(["Renee Oduya", "CEO"], ["Marcus Bell", "VP of Marketing"])) },
+  "halfway.test": { "/": site("Halfway", `<h1>Halfway</h1>${PLAIN}${link("/team", "Our team")}${link("/about", "About us")}`), "/team": `<html><head><title>Just a moment...</title>${MARK}</head><body><p>Checking your browser</p></body></html>`, "/about": site("Halfway", team(["Renee Oduya", "CEO"], ["Marcus Bell", "VP of Marketing"])) },
   // A site that turns the reader away, and one whose robots.txt does.
   "wall.test": { "/": (r) => (r.writeHead(403, { "content-type": "text/html" }), void r.end("<html><body>Forbidden</body></html>")) },
   "closed.test": { "/robots.txt": "User-agent: *\nDisallow: /", "/": site("Closed", "<h1>Closed</h1>") },
@@ -956,7 +984,21 @@ const one = (host: string, name: string, o = {}) => leadersOne({ companyId: "c_x
   const without = await one("wall.test", "Wall");
   eq("paid reader: without it, a site that turns us away is that", [without.why, bought.length], ["access denied", 0]);
   const got = await one("wall.test", "Wall", { paid });
-  check("paid reader: with it, that site's home page is bought", bought.length >= 1 && got.status !== "failed", [bought, got]);
+  eq("paid reader: with it too: a site's no is never bought around", [got.why, bought.length], ["access denied", 0]);
+  for (const how of ["0", "1"]) {
+    const was = process.env.RN_SITE_FACTS;
+    process.env.RN_SITE_FACTS = how;
+    const say = how === "1" ? "people part on" : "switch off";
+    const read = await one("marked.test", "Marked", { paid });
+    eq(`bot check, ${say}: an ordinary page that carries its script is read`, [read.status, read.top?.name, read.functions.Marketing?.name], ["found", "Renee Oduya", "Marcus Bell"]);
+    asked.length = 0;
+    const no = await one("checked.test", "Checked", { paid });
+    eq("  a site that shows the check is left alone, and nothing is bought", [no.status, no.why, asked.filter((x) => !/robots/.test(x)).length, bought.length], ["skipped", "bot challenge", 1, 0]);
+    asked.length = 0;
+    const half = await one("halfway.test", "Halfway", { paid });
+    eq("  one that shows it on the way is asked for nothing more", [half.top?.name ?? null, asked.includes("halfway.test/about"), bought.length], [null, false, 0]);
+    process.env.RN_SITE_FACTS = was;
+  }
   bought.length = 0;
   await one("closed.test", "Closed", { paid });
   eq("paid reader: never a page robots.txt closes", bought, []);
@@ -1230,6 +1272,59 @@ await again();
   await t.saveLeaders([california], null, iso(-2));
   await again();
   eq("nobody in California is named", people("c_quiet"), []);
+}
+
+/* ---------- 15a. what an earlier reader took by mistake goes at the next read, and can come back ---------- */
+
+for (const how of ["0", "1"]) {
+  const was = process.env.RN_SITE_FACTS;
+  process.env.RN_SITE_FACTS = how;
+  const say = how === "1" ? "people part on" : "switch off";
+  const [id, held] = how === "1" ? ["c_qa", "c_qb"] : ["c_qc", "c_qd"];
+  const l = (level: string, name?: string, title?: string, at = pageOf(id)) => ({ level, kind: "full-time", how: "team page", url: at, seenAt: iso(5), ...(name ? { name, title } : {}) });
+  const seats = (at: string) => ({
+    Technology: l("C-level", "Planning Knowhow", "Chief Technology Officer, Senior Analyst", at),
+    People: l("Head", "Marcus Bell", "Head of Talent Solutions", at),
+    Growth: l("VP", undefined, undefined, at),
+    Finance: l("C-level", "Dana Whitfield", "Chief Financial Officer", at),
+  });
+  const { leaderPersonId } = T;
+  const opened = (cid: string, name: string) => `${leaderPersonId(cid, name)}.email`;
+  await T.mutate((s: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    for (const cid of [id, held]) {
+      s.leaders[cid] = { status: "found", checkedAt: iso(5), readAt: iso(5), teamAt: iso(5), teamUrl: pageOf(cid), ok: true, v: 6, by: 6, team: true, functions: seats(pageOf(cid)) };
+      for (const n of ["Planning Knowhow", "Marcus Bell"]) {
+        s.unlocks[opened(cid, n)] = ["m2"];
+        s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: opened(cid, n), at: iso(5) });
+      }
+    }
+    (s.leaderArrivals ??= []).push({ companyId: id, fn: "Growth", kind: "full-time", level: "VP", at: iso(5) });
+    // At the second company a member added the same person themselves.
+    s.contacts.push({ id: `p_${held}`, companyId: held, engagementId: null, by: "m2", at: iso(4) });
+    s.values[`p_${held}.name`] = { value: "Marcus Bell", by: "m2", at: iso(4), status: "live" };
+  });
+  const st0 = await loadState();
+  const [came, left] = [(st0.leaderArrivals ?? []).length, (st0.leaderDepartures ?? []).length];
+  const html = page(team(["Renee Oduya", "Chief Executive Officer"], ["Dana Whitfield", "Chief Financial Officer"], ["Vera Tran", "Director of Human Resources"], ["Jonah Whitlock", "Head of Security"]), { title: "Quillmark", footer: "© Quillmark" });
+  const narrow = (cid: string) => {
+    const at = pageOf(cid);
+    const c = extractLeaders(html, at, false, undefined, undefined, "Quillmark", how === "1");
+    const functions = pickFunctions(c, NOW), top = pickTop(c, NOW);
+    return { companyId: cid, status: "found" as const, functions, ...(top ? { top } : {}), pages: 1, team: true, press: false, robots: 0, teamUrl: at, shown: [normUrl(new URL(at))] };
+  };
+  for (const when of [iso(3), iso(2)]) await t.saveLeaders([narrow(id), narrow(held)], null, when);
+  await again();
+  const st = await loadState();
+  const rec = st.leaders[id];
+  eq(`${say}: several jobs as one title, a service's head and a seat with nobody's name are set aside at the next read`, [Object.keys(rec.aside?.functions ?? {}).sort(), rec.functions.People?.name, rec.functions.Finance?.name, rec.functions.Growth ?? null, rec.functions.Technology?.name], [["Growth", "People", "Technology"], "Vera Tran", "Dana Whitfield", null, "Jonah Whitlock"]);
+  const back = (cid: string, n: string) => st.ledger.filter((x: { delta: number; ref: string }) => x.delta > 0 && x.ref === opened(cid, n)).map((x: { delta: number }) => x.delta);
+  eq("  whoever paid has it back, once", [back(id, "Planning Knowhow"), back(id, "Marcus Bell"), st.unlocks[opened(id, "Marcus Bell")] ?? null], [[3], [3], null]);
+  eq("  nobody new, nobody gone, and the false news goes with its seat", [(st.leaderArrivals ?? []).length, (st.leaderDepartures ?? []).length, rec.aside?.arrivals?.length], [came - 1, left, 1]);
+  eq("  whoever a member added stays, and so does what was paid", [people(held).includes("Marcus Bell"), back(held, "Marcus Bell"), st.unlocks[opened(held, "Marcus Bell")]], [true, [], ["m2"]]);
+  await T.mutate((s: any) => void real.putBack(s.leaders[id], "Growth")); // eslint-disable-line @typescript-eslint/no-explicit-any
+  await t.saveLeaders([narrow(id)], null, iso(1));
+  check("  an admin's undo stands at the reads after it", !!(await loadState()).leaders[id].functions.Growth?.held, (await loadState()).leaders[id].functions);
+  process.env.RN_SITE_FACTS = was;
 }
 
 /* ---------- 15b. what is a member's stays a member's, and a wrong place heals ---------- */
@@ -1546,7 +1641,7 @@ server.close();
   const off = out ? JSON.parse(out) : null;
   check("switch off: a second start ran", !!off, (r.stdout ?? "").slice(-400) + (r.stderr ?? "").slice(-600));
   if (off) {
-    eq("switch off: the reader before this one, no postings to read", [off.reader, off.postings], [6, 0]);
+    eq("switch off: the reader before this one, no postings to read", [off.reader, off.postings], [8, 0]);
     eq("switch off: what a page said is not kept, and nothing on file moves", [off.kept, off.hq], [false, off.hqBefore]);
     eq("switch off: no line about a raise, a role or whom it reports to", [off.saysRaised, off.quiet, off.reportsTo], [null, null, null]);
     eq("switch off: labels as before", off.label, "IT Services");

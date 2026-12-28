@@ -756,6 +756,8 @@ function functionOfWords(role: string): string | null {
     [/marketing|^(?!.*\b(?:medical|clinical|physician)\b).*\bcmo\b|\bbrand|\bcontent\b|\bcommunications?\b|public relations|\bpr\b/, "Marketing"],
     [SOCIAL_WORK, "Marketing"],
     [SALES_WORK, "Sales"],
+    // "Director of Security Operations" runs security, not the company's operations.
+    [SECURITY_LEAD, "Technology"],
     ...NON_GTM_RULES,
     // A vice president runs a part of the company: their title names which, or says nothing.
     [/\bceo\b|chief executive|(?<!\bvice[ -])\bpresident\b|general manager|\bgm\b|founder|managing director|chief of staff/, "Executive"],
@@ -763,6 +765,25 @@ function functionOfWords(role: string): string | null {
   for (const [re, fn] of rules) if (re.test(r)) return fn;
   return null;
 }
+
+/** What the word security says of a building, a guard, a benefit or a country. */
+const NOT_SYSTEMS = String.raw`\b(?:physical|guards?|protective|executive protection|loss prevention|campus|events?|venue|hospital|social|food|national|homeland|airport|building|facilit(?:y|ies)|safety)\b`;
+const SECURITY_OF = String.raw`(?:global|corporate|enterprise|product|application|app|cloud|platform|network|infrastructure|data|cyber|information|it)`;
+/**
+ * Leading the security of a company's systems and data: "Head of Security", "VP, Cloud Security", "Director of Cybersecurity",
+ * "Information Security Officer". A guard's work, a building's and "Social Security" are other work, and selling it is Sales.
+ */
+const SECURITY_LEAD = new RegExp(
+  String.raw`^(?!.*${NOT_SYSTEMS}).*(?:` +
+    [
+      String.raw`\b(?:head|[se]?vp|vice president|director|lead|leader|chief|manager)(?: of|,)?(?: (?:${SECURITY_OF}|technology|engineering|trust|risk|compliance|privacy|&|and),?)* (?:security|cyber ?security|infosec)\b(?! (?:guards?|forces?|patrol|clearance|deposit|council|studies|policy))`,
+      String.raw`\b(?:${SECURITY_OF} security|cyber ?security|infosec) (?:lead|leader|director|officer|head|manager)\b`,
+      String.raw`\bsecurity (?:engineer\w*|architect\w*|operations)\b`,
+    ].join("|") +
+    ")",
+);
+/** The title leads the security of a company's systems (and nothing sold). */
+export const securityLead = (title: string | null | undefined): boolean => SECURITY_LEAD.test(` ${String(title ?? "").toLowerCase()} `) && functionOf(title) === "Technology";
 
 /** Leading a company's data or its software that learns: technology work. "Data entry" and "data center sales" are not. */
 const DATA_LEAD =

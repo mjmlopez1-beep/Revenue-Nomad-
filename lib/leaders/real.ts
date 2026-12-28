@@ -37,6 +37,8 @@ const HEADING_ANY = new Set(
     "and with your our this these those into " +
     // A press page's.
     "headshots headshot interviews inquiries enquiries brochure brochures factsheet factsheets boilerplate logos downloads downloadable screenshots gallery guidelines releases relations recognition requests testimonial speakers advisory resolution disclaimer trademarks copyright " +
+    // What a firm says it knows ("Planning Expertise"), and the page of someone on it.
+    "expertise specialties disciplines competencies credentials accreditations " +
     // A job in capitals is a title, never part of a name.
     "ceo cfo cmo cro cto chro ciso " +
     // The same words on pages in other languages.
@@ -104,6 +106,17 @@ export function companysOwnName(name: string, company: string | null | undefined
   return false;
 }
 
+/**
+ * The name is only words of the title beside it ("Harbor Desk" over "Director of Harbor Desk"): a part of the company,
+ * not who leads it. A founder's title may hold their own name ("Rowan Vale, Founder of Rowan Vale Studio").
+ */
+export function namedInTitle(name: string, title: string | null | undefined): boolean {
+  const ws = nameWordsOf(name);
+  if (ws.length < 2 || !title || NAMESAKE.test(title)) return false;
+  const has = new Set(nameWordsOf(title));
+  return ws.every((w) => has.has(w));
+}
+
 /* ---------- 2. the title ---------- */
 
 /** A line that opens like a list of who something is for, or like a sentence, never like a title. */
@@ -123,6 +136,40 @@ const BARE_RANK = /^(?:(?:senior|executive|corporate|group|first)\s+)*(?:vp|svp|
 /** What a page offers about its leaders, right after their job: "Co-Founder and CEO Interviews", "Founder Headshots", "CEO Bio". */
 const ABOUT_THEM = /\b(?:ceo|cfo|coo|cro|cmo|cto|founders?|officers?|president|director|leadership|executives?|team)(?:['’]s?)?\s+(?:interviews?|headshots?|bios?|biograph(?:y|ies)|photos?|pictures?|images?|logos?|quotes?|profiles?|videos?|spotlights?|q\s?&\s?a|(?:media|press)\s+kits?)\s*$/i;
 
+/** A chief's own job, spelled out or short. */
+const CHIEF = /^(?:(?:fractional|interim|acting|global|group|deputy)\s+)*(?:chief\s+(?!of staff\b)[a-z][a-z ]*?\s+officer|c[efomrti]o|chro|ciso)\b/i;
+/** A job below every leader's: nobody holds one beside a chief's. */
+const BELOW = /\b(?:analyst|accountant|bookkeeper|paralegal|assistant(?!\s+(?:secretary|treasurer|professor|vice|general))|coordinator|specialist|clerk|representative|receptionist|technician|intern|associate(?!\s+(?:chief|vice|director|general|partner|vp|professor|dean)\b))\b/i;
+/** One function at two ranks, a chief's and a director's or a manager's: the work left when the rank's own words are gone. */
+const RANKED = /^(?:(?:senior|deputy|associate|assistant)\s+)?(?:(?:director|manager|head)(?:\s+of|,)?\s+(.+)|(.+?)\s+(?:director|manager))$/i;
+const WORK: Record<string, string> = { ceo: "executive", cfo: "finance", coo: "operations", cto: "technology", cio: "information", cmo: "marketing", cro: "revenue", chro: "people", ciso: "security" };
+const SAME_WORK: Record<string, string> = { financial: "finance", operating: "operations", "human resources": "people", hr: "people", technical: "technology" };
+const workOf = (p: string): string | null => {
+  const t = p.trim().toLowerCase().replace(/^(?:(?:fractional|interim|acting|global|group|deputy)\s+)*/, "");
+  const said = /^chief\s+(.+?)\s+officer\b/.exec(t)?.[1] ?? WORK[/^[a-z]+/.exec(t)?.[0] ?? ""];
+  return said ? (SAME_WORK[said] ?? said) : null;
+};
+/**
+ * Several people's jobs on one line ("Chief Financial Officer, Senior Accountant", "Chief Technology Officer and Director of
+ * Technology"): a chief's beside one below every leader's, or beside a lower rank of the very same work. A chief who holds
+ * another job of a leader's stays one person ("COO and General Counsel", "CFO and Controller").
+ */
+function severalJobs(parts: string[]): boolean {
+  const chiefs = parts.filter((p) => CHIEF.test(p.trim()));
+  if (!chiefs.length || parts.length < 2) return false;
+  const works = new Set(chiefs.map(workOf));
+  // "CEO and Executive Director" is how a nonprofit prints one.
+  works.delete("executive");
+  return parts.some((p) => {
+    const t = p.trim();
+    if (CHIEF.test(t)) return false;
+    if (BELOW.test(t)) return true;
+    const m = RANKED.exec(t);
+    const work = m && (m[1] ?? m[2]).toLowerCase();
+    return !!work && works.has(SAME_WORK[work] ?? work);
+  });
+}
+
 /** The text is one person's own job title: "Chief Revenue Officer", "President, CEO and Chairman". Never "For: VP Strategy, Chief of Staff, COO", "CEOs" or "CEO or founder". */
 export function oneTitle(raw: string): boolean {
   const t = String(raw ?? "").replace(/\s+/g, " ").trim();
@@ -133,7 +180,9 @@ export function oneTitle(raw: string): boolean {
   // Three jobs or more on one line that nobody holds together ("VP Strategy, Chief of Staff, COO", "CEO, CFO, COO"): a list
   // of people. A founder's line, and "Executive Vice President, CFO and Treasurer", are one person's.
   if (TOP_JOB.test(t)) return true;
-  const jobs = t.split(/\s*[,;/|•·]\s*(?:and\s+|&\s*)?|\s+(?:and|&)\s+/i).filter((p) => JOB.test(p) && !BARE_RANK.test(p.trim()));
+  const parts = t.split(/\s*[,;/|•·]\s*(?:and\s+|&\s*)?|\s+(?:and|&)\s+/i);
+  if (severalJobs(parts)) return false;
+  const jobs = parts.filter((p) => JOB.test(p) && !BARE_RANK.test(p.trim()));
   const own = jobs.filter((p) => !WITH_ANOTHER.test(p)).length;
   if (own >= 3 || (own >= 2 && jobs.some((p) => /\bceo\b|chief executive/i.test(p)))) return false;
   return true;
@@ -144,7 +193,7 @@ export function oneTitle(raw: string): boolean {
  * page's words or the company's own name, or the title nobody holds. Never asked of what a member typed (lib/table.ts).
  */
 export const notAPerson = (name: string | null | undefined, title: string | null | undefined, company: string | null | undefined, site?: string | null): boolean =>
-  !!name && (pageHeading(name) || companysOwnName(name, company, title, site) || (!!title && ABOUT_THEM.test(title.trim())));
+  !!name && (pageHeading(name) || namedInTitle(name, title) || companysOwnName(name, company, title, site) || (!!title && ABOUT_THEM.test(title.trim())));
 
 /* ---------- 3. the page ---------- */
 
@@ -287,7 +336,7 @@ export type FalseLeader = "name" | "title" | "page" | "other company";
 /** Why a stored leader is not a person who leads there, or null when they stand. */
 export function falseLeader(l: LeaderFn, company: string | null | undefined): FalseLeader | null {
   if (l.held) return null;
-  if (l.name && (pageHeading(l.name) || companysOwnName(l.name, company, l.title))) return "name";
+  if (l.name && (pageHeading(l.name) || namedInTitle(l.name, l.title) || companysOwnName(l.name, company, l.title))) return "name";
   if (l.title && !oneTitle(l.title)) return "title";
   if (l.title && namesOtherCompany(l.title, company)) return "other company";
   // The page they were read on: `page` when it could not be `url` (it spells their name), else `url`.

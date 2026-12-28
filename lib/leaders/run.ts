@@ -31,6 +31,7 @@ import { pageJunk } from "../about/extract";
 import { fetchHomepage, fetchPageAt, fetchRobotsTxt, fetchXmlAt, registrable, robotsAllowsPath, startUrl, testAllowance, Refused, type FetchOpts, type Page } from "../about/fetch";
 import { claimLeadersDay, leadersTargets, loadState, saveLeaders } from "../table";
 import { isDue, settingOf } from "../schedule";
+import { recruitsForOthers } from "./recruits";
 import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind, type Refused as NotTheirs } from "./extract";
 import { sameName } from "../personName";
 import { pickFunctions, pickMore, pickTop } from "./pick";
@@ -39,7 +40,7 @@ import { articleLike, contactLink, onePersonsPage } from "./wide";
 import { companyFactsOn, paidReaderOn, partOn } from "../facts/types";
 import { readPage } from "../facts/html";
 import { botWall, emptyPage, heavyPage, ownPage, plainMarkup } from "../facts/guard";
-import { blockedPage, PAID_COMPANY_MAX, paidReader, type PaidReader } from "../facts/paid";
+import { PAID_COMPANY_MAX, paidReader, type PaidReader } from "../facts/paid";
 import { readPostings } from "../facts/postings";
 import { factsIn, foldFacts, type ReadAt } from "../facts/page";
 import type { FactPage } from "../facts/place";
@@ -104,6 +105,8 @@ function priority(it: Item, st: { team: boolean; press: boolean; wide?: boolean;
   return base - (it.from === "sitemap" ? 5 : 0);
 }
 const MIN_PRIORITY = 15;
+/** What a page says when the site is refusing automated readers. */
+const TURNED_AWAY = /^(?:bot challenge|http 429)$/;
 
 export interface OneOpts {
   fetch?: FetchOpts;
@@ -134,16 +137,18 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   }
   const own = startUrl(t.domain, opts.allow);
   let bought = 0;
-  /** With the paid reader on, a page our own fetcher came back from with nothing, after robots.txt allowed it. */
+  /** With the paid reader on, a page the site served and draws by script, after robots.txt allowed it. */
   const buy = async (url: string): Promise<Page | null> => {
     if (!o.paid || bought >= PAID_COMPANY_MAX) return null;
     bought++;
     const got = await o.paid(url);
     return got && { ok: true, url: got.url, host: new URL(got.url).hostname, status: 200, html: got.html, truncated: false };
   };
-  const shut = (p: Page) =>
-    p.ok ? !heavyPage(p.html) && (pageJunk(p.html) === "bot challenge" ? botWall(readPage(p.html)) : /<script\b/i.test(p.html) && emptyPage(readPage(p.html))) : blockedPage(p.reason);
-  if (o.paid && own && shut(home)) home = (await buy(home.ok ? home.url : own.href)) ?? home;
+  /** A bot check stands where the page should be. An ordinary page that only carries the check's script is none. */
+  const walled = (html: string) => pageJunk(html) === "bot challenge" && (heavyPage(html) || botWall(readPage(html)));
+  /** The page came back and next to nothing is written on it. Never one the site turned Merlin away from: that is a no. */
+  const drawn = (p: Page) => p.ok && !heavyPage(p.html) && !pageJunk(p.html) && /<script\b/i.test(p.html) && emptyPage(readPage(p.html));
+  if (o.paid && own && drawn(home)) home = (await buy(home.ok ? home.url : own.href)) ?? home;
   if (!home.ok) return { ...res, status: home.kind, why: home.reason, robots: home.reason === "robots.txt disallows" ? 1 : 0 };
   const site = registrable(home.host);
   // A homepage that ends up on another company's site (an acquirer, a parked page) is not this company's.
@@ -157,7 +162,9 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   // A parked domain, a bot wall or a login page holds no leaders (lib/about/extract.ts pageJunk). An ordinary page that only
   // carries a bot check's script is no wall.
   const junk = pageJunk(home.html);
-  if (junk && !(wide && junk === "bot challenge" && !botWall(readPage(home.html)))) return { ...res, status: "skipped", why: junk };
+  if (junk && (junk !== "bot challenge" || walled(home.html))) return { ...res, status: "skipped", why: junk };
+  const firm = recruitsForOthers({ name: t.name, industry: t.industry, html: home.html });
+  if (firm) res.recruits = true;
   const sameSite = (u: URL) => registrable(u.hostname) === site && (u.protocol === "http:" || u.protocol === "https:");
 
   // robots.txt once per host, each page's own path checked against it.
@@ -222,7 +229,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const placed = () => !!t.placed || !!foldFacts(facts, "").place;
   readFactsOf(home.html, home.url, "home");
   // Its people only under a plain team heading, or named as this very company's founder: never a customer (lib/leaders/wide.ts).
-  if (wide) cands.push(...extractLeaders(home.html, home.url, false, names, undefined, t.name, true));
+  if (wide) cands.push(...extractLeaders(home.html, home.url, false, names, undefined, t.name, true, firm));
 
   try {
     // No team page linked from the homepage: the sitemap may list one (it is not a page read).
@@ -259,9 +266,11 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
         res.robots++;
         continue;
       }
+      // The site shows a check instead of the page, or asks for fewer visits: Merlin asks it for nothing more.
+      if (page.ok ? walled(page.html) : TURNED_AWAY.test(page.reason)) break;
       await pause();
       // A page the site links to that came back with nothing: bought, with the paid reader on. Never a guess, never the press.
-      if (o.paid && it.from !== "guess" && (it.kind === "team" || it.kind === "about" || it.kind === "contact") && shut(page)) page = (await buy(it.url)) ?? page;
+      if (o.paid && it.from !== "guess" && (it.kind === "team" || it.kind === "about" || it.kind === "contact") && drawn(page)) page = (await buy(it.url)) ?? page;
       // A guessed address that isn't there (a 404) costs a guess, not a page: up to GUESS_MISSES of them, so the common
       // addresses (/leadership, /team, /our-team, /management, /about, /about-us) all get their turn.
       if (!page.ok && it.from === "guess" && guessMisses < GUESS_MISSES) {
@@ -283,7 +292,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
       if (it.kind === "press" || it.kind === "release") st.press = res.press = true;
       if (normUrl(new URL(page.url)) !== normUrl(new URL(it.url))) via.set(normUrl(new URL(page.url)), via.get(normUrl(new URL(it.url))) ?? home.url);
       const cards = { cards: 0, refused };
-      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards, t.name, wide);
+      const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards, t.name, wide, firm);
       // Its people count only on a page of the company's people: "a team page" is never a homepage or a product page.
       const theirs = peoplePage(page.url, page.html);
       cands.push(...got);
