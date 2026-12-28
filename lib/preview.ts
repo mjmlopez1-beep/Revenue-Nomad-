@@ -36,7 +36,7 @@ import { previewCompanies, type PreviewCompany } from "./table";
 import { FUNCTIONS, INDUSTRY_GROUPS, RN_EMPLOYEES, RN_INDUSTRIES, siteKey } from "./tableFields";
 import { titleWithout } from "./scan/clean";
 import { isBelowLead, isDirectorPlus, isGtmFunction, keepsNonGtm } from "./seniority";
-import { countryName, countryOf, deriveAll, fractionalLeadFns, fullTimeLead, isFirm, isHire, isOpenRole, known, repeatHirer, shown, type CoInfo } from "@/app/post/model";
+import { countryName, countryOf, deriveAll, fractionalLeadFns, fullTimeLead, isFirm, isHire, isOpenRole, known, repeatHirer, shown, type CoInfo, isDemandRole, isHiringRole } from "@/app/post/model";
 import type { EngagementRec } from "./tableTypes";
 
 /**
@@ -278,7 +278,7 @@ function pickExample(infos: Source["infos"], open: boolean): { x: PreviewExample
     const anyOpen = i.engs.filter(isOpenRole);
     if (anyOpen.length && !open) continue;
     // The hero leads with GTM leadership roles only: a company whose open roles are all something else shows its seat alone.
-    const roles = anyOpen.filter(gtmLeader);
+    const roles = anyOpen.filter((e) => isHiringRole(e) && gtmLeader(e));
     const seats = i.engs.filter((e) => isHire(e) && known(e.cells.operator) && fnOf(e));
     if (!seats.length) continue;
     const role = roles.length ? newestOpen(roles) : null;
@@ -341,7 +341,7 @@ async function sourceNow(): Promise<Source> {
   if (cap > 0 && ex?.seed) namedOpen.add(ex.seed);
   const newest = infos
     .filter(({ i }) => listedCo(i))
-    .map(({ i, p }) => ({ seed: p.seed, role: newestOpen(i.engs.filter((e) => isOpenRole(e) && PREVIEW_FUNCTIONS.includes(fnOf(e) ?? ""))) }))
+    .map(({ i, p }) => ({ seed: p.seed, role: newestOpen(i.engs.filter((e) => isHiringRole(e) && PREVIEW_FUNCTIONS.includes(fnOf(e) ?? ""))) }))
     .filter((x) => x.role)
     .map((x) => ({ seed: x.seed, at: x.role.posted ?? x.role.opened ?? "", lead: gtmLeader(x.role) }))
     .sort((a, b) => Number(b.lead) - Number(a.lead) || b.at.localeCompare(a.at) || a.seed.localeCompare(b.seed));
@@ -419,7 +419,7 @@ export async function preview(q: { fn?: string | null; industry?: string | null;
       counts[k]++;
       if (at0) here[k]++;
     };
-    const openHere = i.engs.filter((e) => isOpenRole(e) && fnOf(e) === fn);
+    const openHere = i.engs.filter((e) => isHiringRole(e) && fnOf(e) === fn);
     const seats = i.engs.filter((e) => isHire(e) && fnOf(e) === fn);
     const held = seats.filter((e) => known(e.cells.operator));
     if (hired.includes(fn)) add("hired");
@@ -577,7 +577,7 @@ export async function describedPreview(rawFn: string | null | undefined): Promis
   const past: { row: DescribedRow; at: string }[] = [];
   for (const { i, p } of src.infos) {
     if (!listedCo(i)) continue;
-    const openHere = i.engs.filter((e) => isOpenRole(e) && fnOf(e) === fn);
+    const openHere = i.engs.filter((e) => isHiringRole(e) && fnOf(e) === fn);
     const seat = i.engs.filter((e) => !isOpenRole(e) && fnOf(e) === fn);
     if (!openHere.length && !(i.fns.includes(fn) && seat.length)) continue;
     const hired = [...new Set(i.fnState.hired.filter((f) => f !== "Other"))].sort((a, b) => Number(b === fn) - Number(a === fn));
@@ -588,7 +588,7 @@ export async function describedPreview(rawFn: string | null | undefined): Promis
       revenue: shown(i.c.cells.revenue),
       region: i.c.region || countryOfInfo(i),
       hired: hired.slice(0, 4),
-      openRoles: i.engs.filter(isOpenRole).length,
+      openRoles: i.engs.filter(isDemandRole).length,
     };
     if (openHere.length) {
       const role = newestOpen(openHere);

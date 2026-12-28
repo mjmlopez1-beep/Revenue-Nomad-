@@ -40,7 +40,7 @@ import { IcpSuggestCard } from "../IcpSuggest";
 import { ShellHeader } from "../shell/Header";
 import { PageStrip } from "../shell/PageStrip";
 import { BeforeFields, EMPTY_ICP, IcpFields, countriesByCount, industriesByCount } from "../Hunt";
-import { fitsIcp, icpEmpty, icpSourceWords, isFirm, isLiveRole, shown, statedIcp } from "../model";
+import { fitsIcp, icpEmpty, icpSourceWords, isFirm, shown, statedIcp } from "../model";
 import { planKind, planRuleLine } from "../display";
 import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { planCards } from "@/lib/billing/compare";
@@ -59,7 +59,7 @@ import { planLine } from "../navModel";
 import { CARD_LINE_MAX, CARD_CITY_MAX } from "../fractionalsModel";
 import { alertGroups, type ChanKey, type Row } from "../alerts/model";
 import { onSettingsAt, settingsAt, takeSettingsAt, takeSlackNotice, atOf, type ConnKey } from "./at";
-import { RADAR_FREQ, SET_LIST, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, type SecKey, type NotifCall } from "./model";
+import { RADAR_FREQ, SET_LIST, secLead, chipCall, connRows, listsLine, notifRows, sampleNote, secName, type SecKey, type NotifCall, isHiringRole } from "./model";
 import { Connections, googleNoticeWords, type ConnData } from "./Connections";
 import { useClay } from "../clayClient";
 import { closePref, send } from "./calls";
@@ -810,7 +810,7 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
     // With no ideal client the match is every company on Merlin: never counted for a member (owner decision 2026-12-13).
     if (icpEmpty(d.icp)) return null;
     const m = list.filter((i) => fitsIcp(d.icp, i.c));
-    return { match: m.length, hiring: m.filter((i) => i.engs.some(isLiveRole)).length };
+    return { match: m.length, hiring: m.filter((i) => i.engs.some(isHiringRole)).length };
   }, [c.infos, d.icp]);
   // Their own function can't come before them; taking off the only pick leaves it unanswered.
   const rest = d.before === null ? null : d.before.filter((x) => x !== d.fn);

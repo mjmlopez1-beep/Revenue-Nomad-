@@ -120,7 +120,7 @@ function hasEmail(p: PNode, s: State): boolean {
 export function companyOrder(seed: Seed, s: State, g: G): CNode[] {
   const tracks = T.tracksOf(seed, s);
   const open = new Set<string>();
-  for (const e of g.engagements.values()) if (!open.has(e.companyId) && T.isOpenRole(e, s, tracks)) open.add(e.companyId);
+  for (const e of g.engagements.values()) if (!open.has(e.companyId) && T.hiringRole(g, e, s, tracks)) open.add(e.companyId);
   const icps = Object.values(s.profiles)
     .map((p) => p.icp)
     .filter((x): x is Icp => !!x && !icpIsBlank(x));

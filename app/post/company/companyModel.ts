@@ -5,8 +5,9 @@
  * (CoInfo), so a locked company's name, website and people never reach it.
  */
 import type { Cell, EngagementRec } from "@/lib/tableTypes";
+import { openOnFile } from "@/lib/openNow";
 import { STAGE_WORDS, type PipelineRec, type Stage } from "@/lib/pipeline";
-import { isOpenSeat, shown, type CoInfo } from "../model";
+import { isDemandRole, isOpenSeat, shown, type CoInfo } from "../model";
 import { bestBuyer } from "@/lib/moves";
 import { decidesFor, sizeOnFile } from "@/lib/decidesTitle";
 import { roleDateWords } from "@/lib/roleDates";
@@ -19,8 +20,8 @@ export const TABS = ["overview", "seats", "people", "ways", "roles", "notes", "d
 export type TabKey = (typeof TABS)[number];
 export const TAB_NAME: Record<TabKey, string> = { overview: "Overview", seats: "Seats", people: "People", ways: "Warm paths", roles: "Open roles", notes: "Notes and activity", deal: "Deal" };
 
-/** A role still open: the scan follows it and it has not closed, or it is marked Open role. */
-export const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
+/** A posting on file, for telling it from a seat somebody held. A role that is open now is isDemandRole (lib/openNow.ts). */
+export const isOpenRole = (e: EngagementRec) => openOnFile(e);
 /** A role the scan listed, open or closed since: the Open roles tab lists these. */
 export const isListedRole = (e: EngagementRec) => !!e.opened || isOpenSeat(e);
 
@@ -106,7 +107,7 @@ export function timelineOf(i: CoInfo, nowMs = Date.now(), fmt: (m: string) => st
       const label = [fn, role ?? (listed ? "open role" : null)].filter(Boolean).join(" · ") || "A fractional seat";
       // One word set for a role's date (lib/roleDates.ts): "Posted" with the employer's day, else "Seen by Merlin".
       const startWords = listed ? roleDateWords(e.posted, e.opened, (d) => fmt(d.slice(0, 7)))! : fmt(shown(e.cells.start)!);
-      if (listed && isOpenRole(e)) return { id: e.id, label, when: startWords, left: at(start.m), width: Math.max(0.012, 1 / span), kind: "open" };
+      if (listed && isDemandRole(e)) return { id: e.id, label, when: startWords, left: at(start.m), width: Math.max(0.012, 1 / span), kind: "open" };
       const endCell = e.cells.end;
       const status = shown(e.cells.status);
       const endV = shown(endCell);

@@ -27,7 +27,7 @@
  * Pure and client safe: no state, no environment. lib/counts.ts is the server's side.
  */
 import { isRecruiterPosting, openRole } from "@/app/post/ui3/model";
-import { coFitFacts, isHiringRole, isFirm, isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
+import { coFitFacts, isHiringRole, isFirm, namedFn, shown, type CoInfo, isDemandRole } from "@/app/post/model";
 import { crystalFits, icpIsBlank, nearIcp, type FitFacts } from "./idealClient";
 import { ownCompanyIds } from "./matchRules";
 import { isLeadOpening, roleGeoOk } from "./roleLevel";
@@ -178,7 +178,7 @@ export function seatsOf(infos: readonly CoInfo[]): SeatCount {
   let openRoles = 0;
   for (const i of infos) {
     onFile += i.engs.length;
-    openRoles += i.engs.filter(isOpenRole).length;
+    openRoles += i.engs.filter(isDemandRole).length;
   }
   return { onFile, openRoles };
 }

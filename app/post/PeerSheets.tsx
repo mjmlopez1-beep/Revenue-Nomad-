@@ -31,7 +31,7 @@ import { linkedinGo } from "@/lib/linkedinLink";
 import { Sheet, useUi } from "./ui";
 import { findPeers, loadInviteTo, loadPicks, openPeersAt, peersAct, referralsPage, usePeers } from "./peersStore";
 import { openConversation } from "./Messages";
-import { isOpenSeat, type CoInfo } from "./model";
+import { type CoInfo, isHiringRole } from "./model";
 import { makeBlock } from "@/lib/proposals/library";
 import type { ProposalBlock } from "@/lib/proposals/types";
 import "./peers.css";
@@ -53,7 +53,7 @@ function CompanyPick({ infos, onPick }: { infos: CoInfo[]; onPick: (id: string) 
   const named = useMemo(() => infos.filter((i) => !i.c.hidden && i.c.name), [infos]);
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const hits = t ? named.filter((i) => i.c.name.toLowerCase().includes(t)) : named.filter((i) => i.engs.some(isOpenSeat));
+    const hits = t ? named.filter((i) => i.c.name.toLowerCase().includes(t)) : named.filter((i) => i.engs.some(isHiringRole));
     return hits.slice(0, 8);
   }, [q, named]);
   return (

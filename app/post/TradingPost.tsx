@@ -51,11 +51,11 @@ import { addTarget as searchAddTarget } from "./search/searchModel";
 import { SearchResults } from "./search/SearchResults";
 import type { CompanyRec } from "@/lib/tableTypes";
 import {
-  COMPANY_FILL, EMPTY_FILTERS, RECORD_TYPES, SORTS, TABS, tabOf, sortFor, sortsFor, activeChips, activeCount, applyFilters, cardSeat, cellKey, deriveAll, hasRoleDates, isOpenSeat, mySeats, newRolesFor,
+  COMPANY_FILL, EMPTY_FILTERS, RECORD_TYPES, SORTS, TABS, tabOf, sortFor, sortsFor, activeChips, activeCount, applyFilters, cardSeat, cellKey, deriveAll, hasRoleDates, mySeats, newRolesFor,
   notMineLabel, rowsFor, seatsHeld, seatsMissing, shown, sortRows, clearedFilters, icpEmpty, namedFn, splitByFn, hireCounts, isFirm, viewName, criteriaOf, withIcpSpelled, bestFit, icpTest,
   icpApplies, icpMatch, newThisWeek, buysCompany, ICP_FREE_TABS, TYPE_PARAM, absolutePlace, decodeFilters, encodeFilters, hiredOn, placeFilters, suggestHiredFn,
   type CheckStep, type CoInfo, type FactRef, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
-  statedIcp, fitsIcp,
+  statedIcp, fitsIcp, isHiringRole,
 } from "./model";
 import { COLS_PARAM, colsOf, PLACE_KEYS, PLACE_PAGES, PRESET_KEYS, freshCount, listKeyOf, parsePlace, placeDefaults, placeRows, placeSortDefault, presetFacets, savedViewPlace, ui2PageOf, weekN, type FirstList, type Ui2Page } from "./place";
 import { ui2Action } from "@/lib/ui2";
@@ -1463,7 +1463,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       for (let idx = 0; idx < list.length; idx++) {
         const r = list[idx];
         if (!r.i.c.hidden) continue;
-        const mine = !!fn && (r.e ? [r.e] : r.i.engs).some((e) => isOpenSeat(e) && shown(e.cells.function) === fn);
+        const mine = !!fn && (r.e ? [r.e] : r.i.engs).some((e) => isHiringRole(e) && shown(e.cells.function) === fn);
         const rank = (mine ? 0 : 2e7) + (r.i.c.following ? 0 : 1e7) + idx;
         if (rank >= bestRank) continue;
         bestRank = rank;

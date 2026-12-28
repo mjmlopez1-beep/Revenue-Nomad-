@@ -231,7 +231,7 @@ export function FunctionsSection({ i, title }: { i: CoInfo; title?: string }) {
   const fnCounts = fnCountsOf(i);
   const mine = ui.me.function;
   const hired = [...i.fnState.hired].sort((a, b) => (a === mine ? -1 : b === mine ? 1 : (fnCounts.get(b) ?? 0) - (fnCounts.get(a) ?? 0)));
-  const hiringFns = i.fnState.hiring;
+  const hiringFns = i.hiringFns;
   const storyFns = i.fnState.story;
   const fg = fnGap(i, mine);
   const gap = fg.gap;

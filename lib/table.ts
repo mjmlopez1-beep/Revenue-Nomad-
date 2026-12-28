@@ -100,7 +100,6 @@ import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
-import { evergreenTitle, postingOld } from "./openings";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
@@ -119,6 +118,7 @@ import type {
 } from "./tableTypes";
 import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
+import { companyNow, listedNow, roleNow, type OpenFacts } from "./openNow";
 import { companyHiring, countsAsDemand, handName, kindNow, OPP_KINDS, throughAnother, type OppClass, type OppKind, type PosterKind } from "./oppKind";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
@@ -7242,14 +7242,14 @@ function isOpenRole(e: EngNode, s: State, tracks: Tracks): boolean {
   return status ? status === "Open role" : e.source === "Demand scan";
 }
 
-/**
- * An open role that says someone is hiring now (app/post/model.ts isLiveRole, the same rule): the last scan saw it, it was
- * listed in the last 180 days or their board still lists it, and it is a job rather than an open application (lib/openings.ts).
- */
-function liveRole(e: EngNode, s: State, tracks: Tracks): boolean {
-  if (!isOpenRole(e, s, tracks)) return false;
+/** An open role's facts as the one rule for "hiring now" reads them (lib/openNow.ts), and as the member's record carries them. */
+function openFacts(e: EngNode, s: State, tracks: Tracks): Omit<OpenFacts, "kind"> {
   const t = tracks.get(e.id);
-  return !(t && (isUnseen(t) || postingOld(t.postedAt ?? t.firstSeen, Date.now(), t.lastSeen))) && !evergreenTitle(live(e, s, "role"));
+  return { open: true, unseen: !!t && isUnseen(t), day: t ? (t.postedAt ?? t.firstSeen) : null, seen: t?.lastSeen, title: live(e, s, "role") };
+}
+/** The posting is up (lib/openNow.ts listedNow; app/post/model.ts isLiveRole, the same rule). */
+function liveRole(e: EngNode, s: State, tracks: Tracks): boolean {
+  return isOpenRole(e, s, tracks) && listedNow(openFacts(e, s, tracks), Date.now());
 }
 
 /** What an open role's record says with RN_SITE_FACTS on (EngagementRec.reportsTo, quiet, support). Nothing from its title or its posting at a locked company. */
@@ -7259,7 +7259,7 @@ function roleMarks(g: Graph, e: EngNode, s: State, tracks: Tracks, hidden: boole
   const { kind } = oppOf(g, e, s, tracks);
   return {
     ...(said?.reportsTo && !hidden && !throughAnother(kind) ? { reportsTo: said.reportsTo } : {}),
-    ...(!liveRole(e, s, tracks) || !companyHiring(kind) ? { quiet: true as const } : {}),
+    ...(!hiringRole(g, e, s, tracks) ? { quiet: true as const } : {}),
     ...(title && roleLevel(title, live(e, s, "type")) === "support" ? { support: true as const } : {}),
   };
 }
@@ -7310,10 +7310,16 @@ function oppOf(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks
   const about = live(c, s, "about") ?? null;
   const title = live(e, s, "role") ?? "";
   const type = live(e, s, "type") ?? null;
-  const k = `${t?.kind ?? ""}\u0001${t?.poster ?? ""}\u0001${t?.kindWhy ?? ""}\u0001${name}\u0001${site ?? ""}\u0001${title}\u0001${type ?? ""}\u0001${about ?? ""}`;
+  // Below the scan's own bar (lib/seniority.ts, offBarRole): an entry-level job, teaching, junior pay, or a scanned opening outside
+  // go-to-market below Director. On file or not, it is a job and no leader's seat.
+  const low =
+    !!title &&
+    (isEntryLevel(title) || TEACHING_WORK.test(title) || juniorPay(title, live(e, s, "rate")) || (e.source === "Demand scan" && !live(e, s, "operator") && !keepsNonGtm(title, live(e, s, "function"))));
+  const k = `${low ? 1 : 0}\u0001${t?.kind ?? ""}\u0001${t?.poster ?? ""}\u0001${t?.kindWhy ?? ""}\u0001${name}\u0001${site ?? ""}\u0001${title}\u0001${type ?? ""}\u0001${about ?? ""}`;
   const hit = oppCache.get(k);
   if (hit) return hit;
-  const out = kindNow(t?.kind ? { kind: t.kind, poster: t.poster, why: t.kindWhy } : null, { company: name, domain: site, about, title, type });
+  const read = kindNow(t?.kind ? { kind: t.kind, poster: t.poster, why: t.kindWhy } : null, { company: name, domain: site, about, title, type });
+  const out: OppClass = low && countsAsDemand(read.kind) ? { ...read, kind: "project", why: "below a leader's level" } : read;
   if (oppCache.size > 20_000) oppCache.clear();
   oppCache.set(k, out);
   return out;
@@ -7324,7 +7330,7 @@ function oppOf(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks
  * and an individual contributor contract are open on file but never a company hiring now.
  */
 function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
-  return liveRole(e, s, tracks) && countsAsDemand(oppOf(g, e, s, tracks).kind);
+  return isOpenRole(e, s, tracks) && roleNow({ ...openFacts(e, s, tracks), kind: oppOf(g, e, s, tracks).kind }, Date.now());
 }
 /**
  * The company the role is filed under is hiring: an open role at a direct client only (lib/oppKind.ts companyHiring).
@@ -7332,7 +7338,7 @@ function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: T
  * company hiring, in Crystal Ball, a company's counts or any count of companies.
  */
 function hiringRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
-  return liveRole(e, s, tracks) && companyHiring(oppOf(g, e, s, tracks).kind);
+  return isOpenRole(e, s, tracks) && companyNow({ ...openFacts(e, s, tracks), kind: oppOf(g, e, s, tracks).kind }, Date.now());
 }
 /**
  * An open role the scan added that fails the seniority bar (lib/seniority.ts): outside GTM and
@@ -7813,7 +7819,7 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
       // A talent network's, a firm's or a staffing firm's listing is no hiring signal at the poster, and neither is a
       // listing through an intermediary for a client it does not name (lib/oppKind.ts companyHiring): on file, never counted here.
       // Nor is a posting over 180 days old that nobody has seen lately, one the last scan no longer saw, or an open application (liveRole).
-      if (!liveRole(e, s, tracks) || !companyHiring(oppOf(g, e, s, tracks).kind)) continue;
+      if (!hiringRole(g, e, s, tracks)) continue;
       open++;
       if (fn) hiring.add(fn);
       continue;
@@ -10941,8 +10947,8 @@ function* countScan(g: Graph, s: State, tracks: Tracks, nowMs: number): Steps<Sc
     if ((++n & STEP_EVERY) === 0) yield;
     const t = tracks.get(e.id);
     // A role a clean scan no longer saw is not counted as open, or as new.
-    // Active demand only (lib/oppKind.ts): a talent network's listing is on file but no company hiring.
-    const open = demandRole(g, e, s, tracks) && !(t && isUnseen(t));
+    // The one rule for an open role (lib/openNow.ts): a talent network's listing is on file but no company hiring.
+    const open = demandRole(g, e, s, tracks);
     if (open) openNow++;
     if (!t) continue;
     if (t.closedAt) {
@@ -11022,7 +11028,7 @@ function freshnessOf(seed: Seed, s: State, g: Graph, tracks: Tracks, nowMs: numb
   const openRoles: { posted: string | null }[] = [];
   for (const e of g.engagements.values()) {
     const t = tracks.get(e.id);
-    if (liveRole(e, s, tracks)) openRoles.push({ posted: t?.postedAt ?? t?.firstSeen ?? null });
+    if (demandRole(g, e, s, tracks)) openRoles.push({ posted: t?.postedAt ?? t?.firstSeen ?? null });
   }
   return freshness({ nowMs, companies: g.companies.keys(), facts, openRoles });
 }
@@ -18268,7 +18274,8 @@ export async function oppKindReport(nowMs = Date.now()): Promise<{ at: string; d
       const o = oppOf(g, e, s, tracks);
       const fn = fnOf(e, s) ?? "Other";
       const open = !t.closedAt;
-      const demand = open && countsAsDemand(o.kind);
+      // Hiring now by the one rule (lib/openNow.ts).
+      const demand = open && demandRole(g, e, s, tracks);
       const f = (w.byFunction[fn] ??= { listings: 0, open: 0, demand: 0, byKind: {} });
       w.listings++;
       f.listings++;
@@ -20618,7 +20625,7 @@ export function companyTiers(seed: Seed, s: State, g: Graph, nowMs = Date.now())
   const seats = new Set<string>();
   const open = new Set<string>();
   for (const e of g.engagements.values()) {
-    if (isOpenRole(e, s, tracks)) open.add(e.companyId);
+    if (isOpenRole(e, s, tracks)) void (hiringRole(g, e, s, tracks) && open.add(e.companyId));
     else seats.add(e.companyId);
   }
   const companyOf = (id: string) => recordCo(g, id);
@@ -20670,7 +20677,7 @@ function* leadersWeightsSteps(seed: Seed, s: State, g: Graph): Generator<void, M
   const tracks = tracksOf(seed, s);
   const open = new Set<string>();
   for (const e of g.engagements.values()) {
-    if (!open.has(e.companyId) && isOpenRole(e, s, tracks)) {
+    if (!open.has(e.companyId) && hiringRole(g, e, s, tracks)) {
       open.add(e.companyId);
       bump(e.companyId, 2);
     }
@@ -21150,7 +21157,7 @@ export async function sharePage(token: unknown): Promise<SharePage> {
   const by = seed.members.find((m) => m.id === x.by) ?? s.members.find((m) => m.id === x.by);
   const tracks = tracksOf(seed, s);
   const engs = [...g.engagements.values()].filter((e) => e.companyId === c.id);
-  const open = engs.filter((e) => isOpenRole(e, s, tracks));
+  const open = engs.filter((e) => hiringRole(g, e, s, tracks));
   const fns = (xs: EngNode[]) => [...new Set(xs.map((e) => fnOf(e, s)).filter((f): f is string => !!f && f !== "Other"))];
   const geo = geoOf(c, s);
   return {
@@ -21162,7 +21169,7 @@ export async function sharePage(token: unknown): Promise<SharePage> {
       employees: live(c, s, "employees"),
       revenue: live(c, s, "revenue"),
       region: geo.region ?? geo.country ?? null,
-      hired: fns(engs.filter((e) => !open.includes(e))).slice(0, 6),
+      hired: fns(engs.filter((e) => !isOpenRole(e, s, tracks))).slice(0, 6),
       openRoles: open.length,
       openFns: fns(open).slice(0, 6),
     },

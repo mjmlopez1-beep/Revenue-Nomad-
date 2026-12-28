@@ -30,7 +30,7 @@ import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, 
 import { companyHiring } from "../oppKind";
 import { crystalFits, fitParts, icpIsBlank, ICP_KEYS } from "../idealClient";
 import type { Icp, IcpKey } from "../tableTypes";
-import { coFitFacts, shown, isDemandRole, isLiveRole, isOpenRole, type CoInfo } from "@/app/post/model";
+import { coFitFacts, shown, isDemandRole, isOpenRole, type CoInfo } from "@/app/post/model";
 import { recipientEmail } from "@/app/post/recipientModel";
 import { draftNote, gmailLink, noteFacts, peerDraft, type NoteFacts } from "../moveNote";
 import { companyStory, peerTieOf, pickRecipient } from "../outreachStory";
@@ -79,7 +79,7 @@ export function prepQuestions(i: CoInfo, fn: string | null): string[] {
     const what = shown(ended.cells.role) ?? (shown(ended.cells.function) ? `fractional ${shown(ended.cells.function)} seat` : "fractional seat");
     out.push(`Your ${what} ended${shown(ended.cells.end) && shown(ended.cells.end) !== "Ongoing" ? ` in ${shown(ended.cells.end)}` : ""}. What worked, and what would you want done differently this time?`);
   }
-  const open = i.engs.filter(isLiveRole)[0];
+  const open = i.engs.filter(isDemandRole)[0];
   if (open) {
     const title = shown(open.cells.role) ? `${shown(open.cells.role)} role` : shown(open.cells.function) ? `${shown(open.cells.function)} role` : "role";
     out.push(`You have an open ${title}${open.openedAt || open.opened ? ` listed ${day(open.openedAt ?? open.opened)}` : ""}. What has to be true by day 90 for that hire to be a win?`);
@@ -139,7 +139,7 @@ export async function prepMeeting(ctx: T.Ctx, a: { company?: string }): Promise<
     ...T.readOut(i, mv),
     ...(co.funding ? { funding: co.funding, last_raise: co.last_raise } : {}),
     seat_history: ((co.seats as T.ToolOut[]) ?? []).filter((s) => !s.open_role),
-    open_roles: i.engs.filter(isOpenRole).map((e) => T.roleOut(i, e, mv)),
+    open_roles: i.engs.filter(isDemandRole).map((e) => T.roleOut(i, e, mv)),
     people: co.people ?? [],
     ways_in: ways ?? { warm_paths: co.warm_paths },
     your_pipeline: deals.length ? deals : "Not in the member's pipeline yet.",
@@ -307,7 +307,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
   const nameCell = p?.cells.name;
   const full = nameCell?.s === "value" ? nameCell.v : bySeat ? (shown(bySeat.e.cells.operator) ?? null) : null;
   const myFull = me.name;
-  const open = i.engs.filter(isLiveRole)[0];
+  const open = i.engs.filter(isDemandRole)[0];
   const fn = me.function;
   // Someone in the member's own network (their LinkedIn connections or contacts file, matched to this record): the one warm
   // note the app drafts to them (lib/moveNote.ts, lib/warmNote.ts), from facts on file only. Never someone from their Google

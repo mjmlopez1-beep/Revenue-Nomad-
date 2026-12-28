@@ -1,4 +1,5 @@
 import type { Engagement, JobFunction, RawJob } from "../types";
+import { ADVISOR_SEAT } from "../matchRules";
 import { isDirectorPlus } from "../seniority";
 
 /**
@@ -39,14 +40,6 @@ export interface WorkSignal {
 const TITLE_CONTRACT =
   /\bcontract(?:or)?\b(?![\s-]*(?:manag|negotiat|admin|renewal|specialist|analyst|lifecycle|review|value|compliance|law|attorney|counsel|coordinat|desk|ops\b|operations))|\b1099\b/i;
 const TITLE_FREELANCE = /\bfreelance(?:r)?\b/i;
-/**
- * An advisor seat: the title is Advisor and nothing more ("Advisor", "Advisor, GTM", "Advisor to the CEO"), a board's or a
- * leader's ("Advisory Board Member", "Advisory CFO"), or a GTM word comes right before it ("GTM Advisor"). "Sales Advisor" is a
- * store job, and "Advisory Solution Consultant", "Advisory Manager" and "Advisor Relations Manager" are grades and teams at
- * large employers: full-time jobs (checked against the live list, Dec 24, 2026).
- */
-const TITLE_ADVISOR =
-  /^\W*advis(?:or|er)s?\b(?=\s*(?:$|[,:;(|/&–—-]|(?:to|for|on)\b))|^\W*advisory\b(?=\s*(?:$|[,:;(|/&–—-]|(?:board|council|role|seat|position|engagement|capacity|c[a-z]{1,2}o|chief|vp|vice president|head)\b))|\b(?:gtm|go[\s-]to[\s-]market|revenue|growth|board|strategic|startup)\s+advis(?:or|er)s?\b|\b(?:gtm|go[\s-]to[\s-]market|revenue|growth|board|strategic|startup)\s+advisory\b(?=\s*(?:$|[,:;(|/&–—-]|(?:board|role|seat|position|engagement)\b))/i;
 /** An employee hired for a fixed time ("12 Month Fixed-Term Contract", "6 month FTC", "Maternity Cover"): a full-time job with an end date. */
 const TITLE_FIXED_TERM = /\bfixed[\s-]?term\b|\bftc\b|\b(?:maternity|paternity|parental)(?:\s+leave)?\s+cover\b/i;
 /** Work the title calls fractional, interim or freelance, whatever its contract. */
@@ -59,7 +52,7 @@ const TITLE_WORK: [WorkType, RegExp][] = [
   ["Interim", /\binterim\b/i],
   ["Project", TITLE_FREELANCE],
   ["Project", TITLE_CONTRACT],
-  ["Advisory", TITLE_ADVISOR],
+  ["Advisory", ADVISOR_SEAT],
 ];
 
 /**
@@ -193,7 +186,7 @@ export function scoreJob(raw: RawJob): ScoredTags {
 
   let score = 0;
   const engagement: Engagement[] = [];
-  const inTitle: Partial<Record<Engagement, RegExp>> = { Contract: new RegExp(`${TITLE_CONTRACT.source}|${TITLE_FREELANCE.source}`, "i"), Advisory: TITLE_ADVISOR };
+  const inTitle: Partial<Record<Engagement, RegExp>> = { Contract: new RegExp(`${TITLE_CONTRACT.source}|${TITLE_FREELANCE.source}`, "i"), Advisory: ADVISOR_SEAT };
   for (const [tag, re, pts] of ENGAGEMENT_PATTERNS) {
     // Title matches count full points; description-only matches count half.
     if ((inTitle[tag] ?? re).test(title)) {

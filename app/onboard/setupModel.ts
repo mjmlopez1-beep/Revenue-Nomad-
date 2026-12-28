@@ -30,7 +30,7 @@ import { hiringOf } from "@/lib/countRules";
 const SEAT_SCAN = "Seat scan";
 import { fitsIcp,
   EMPTY_FILTERS, absolutePlace, applyFilters, coFitFacts, isOpenRole, countryOf, criteriaOf, icpEmpty, icpLabel, likeCountryWords, mySeats, namedFn, regionOf, rowsFor, shown,
-  type CoInfo, type Filters, type LikeTrait, type Row,
+  type CoInfo, type Filters, type LikeTrait, type Row, isHiringRole,
 } from "@/app/post/model";
 import { likeCriteria, likeFilters, profileOf, profileWords, rankLike, traitChips, withoutTrait, type LikeRow } from "@/app/post/find/lookalikes";
 import { firstView } from "./firstView";
@@ -139,7 +139,7 @@ export function idealCounts(infos: CoInfo[], me: Me, a: { fn: string | null; icp
   const rows = applyFilters(all, f, "all", "", who, true).rows.filter(fit).sort((x, y) => y.i.c.friendly.score - x.i.c.friendly.score);
   const hiringIds = new Set(applyFilters(all, f, "hiring", "", who, true).rows.filter(fit).map((r) => r.i.c.id));
   const likely = infos.length ? firstView(infos, me, { fn: a.fn, icp: a.icp, before: a.before ?? a.suggested, suggested: a.suggested }).first : 0;
-  const day = dayOneCounts(a.fn, a.icp, onFile.map((r) => ({ facts: coFitFacts(r.i.c), openFns: r.i.engs.filter(isOpenRole).map((e) => shown(e.cells.function) ?? "").filter(Boolean) })));
+  const day = dayOneCounts(a.fn, a.icp, onFile.map((r) => ({ facts: coFitFacts(r.i.c), openFns: r.i.engs.filter(isHiringRole).map((e) => shown(e.cells.function) ?? "").filter(Boolean) })));
   // "Fit and hiring for Sales now" is Home's number by the same function (lib/countRules.ts hiringOf), never a second rule.
   const h = namedFn(a.fn) ? hiringOf(onFile.map((r) => r.i), who) : null;
   const roles: DayOneCounts = h ? { ...day, yours: h.companies, yoursOutside: h.outside } : day;

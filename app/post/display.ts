@@ -13,7 +13,7 @@ import { webLink } from "@/lib/links";
 import { COMPANY_PRICE, TRIAL_OPENS_DAILY, trialCapped } from "@/lib/tableFields";
 import { CAPPED_SHORT, CONTACT_PRICE, OPEN_EMPTY, isContactDetail } from "@/lib/priceWords";
 import type { LeadLine } from "@/lib/leaders/types";
-import { fnGap, isOpenRole, shown, type CoInfo, type FactRef } from "./model";
+import { fnGap, shown, type CoInfo, type FactRef, isDemandRole } from "./model";
 import { withCommas } from "@/lib/withCommas";
 
 /** One chip in a company's functions: hired fractionally, an open role only, or only in member stories. */
@@ -71,7 +71,7 @@ export function confirmedWords(n: number): string {
  */
 export function postingToOpen(i: CoInfo, focus: string | null): { e: EngagementRec; href: string } | null {
   if (i.c.hidden || !i.c.unlocked) return null;
-  const withPosting = i.engs.filter((e) => isOpenRole(e) && !!webLink(shown(e.cells.posting)));
+  const withPosting = i.engs.filter((e) => isDemandRole(e) && !!webLink(shown(e.cells.posting)));
   const e = withPosting.find((x) => x.id === focus) ?? withPosting[0];
   return e ? { e, href: webLink(shown(e.cells.posting))! } : null;
 }

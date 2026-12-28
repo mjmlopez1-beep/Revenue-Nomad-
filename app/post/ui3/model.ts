@@ -18,13 +18,13 @@ import { fnWord, leadFnOf, leaderStatus, leaderWords, type LeaderIn } from "@/li
 import { roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
-import { companyHiring } from "@/lib/oppKind";
+import { RECRUITER_TITLE } from "@/lib/oppKind";
 import { roleClass } from "@/lib/roleLevel";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
 import { NOTHING_HERE } from "@/lib/priceWords";
 import { EMPTY_ORDER, ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
-import { alsoDerive, coFitFacts, icpKeyOf, isFullTimeJob, isHiringRole, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
+import { alsoDerive, coFitFacts, icpKeyOf, isFullTimeJob, isHiringRole, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
 import type { EngagementRec } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { raiseMonth, raisedWithin } from "@/lib/funding/types";
@@ -281,12 +281,11 @@ export interface OpenRole {
   /** A leadership opening in the member's function, still listed (lib/roleLevel.ts): an AE or SDR posting is never "mine". */
   mine: boolean;
 }
-const isOpen = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
 /**
  * A posting to hire a recruiter ("GTM Recruiter", "Talent Acquisition Partner") is not a fractional GTM seat,
  * whatever function the posting was filed under: never a hiring signal (owner audit 2026-12-03).
  */
-export const RECRUITER_TITLE = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
+export { RECRUITER_TITLE };
 export const isRecruiterPosting = (e: Pick<EngagementRec, "cells">) => RECRUITER_TITLE.test(shown(e.cells.role) ?? "");
 export function openRole(i: CoInfo, myFn: string | null): OpenRole | null {
   // Kept with the company's record for the minute ("3 days ago" reads the clock), as its fit is (fitFor).
@@ -301,8 +300,8 @@ const roleKept = new WeakMap<CoInfo, { fn: string | null; minute: number; role: 
 function openRoleNow(i: CoInfo, myFn: string | null): OpenRole | null {
   const fn = namedFn(myFn);
   // A full-time job is no fractional match (lib/matchRules.ts): never the role a company is "hiring" for here.
-  // A talent network's listing, or one through an intermediary for an unnamed client, is no company hiring (lib/oppKind.ts companyHiring).
-  const open = i.engs.filter((e) => isOpen(e) && companyHiring(e.kind) && !isRecruiterPosting(e) && !isFullTimeJob(e));
+  // A talent network's listing, or one through an intermediary for an unnamed client, is no company hiring: the one rule for hiring now (lib/openNow.ts).
+  const open = i.engs.filter((e) => isHiringRole(e) && !isRecruiterPosting(e) && !isFullTimeJob(e));
   if (!open.length) return null;
   const now = Date.now();
   const lead = (e: EngagementRec) => !!fn && shown(e.cells.function) === fn && roleClass(e, now) === "lead";

@@ -22,6 +22,7 @@
  *
  * Pure: no I/O and relative imports only (lib/table.ts's side and the app both load it).
  */
+import { companyHiringNow } from "./openNow";
 import { CONTACT_PRICE, CONTACT_SAY } from "./priceWords";
 import { seatTitle, shortSeatRole } from "./seatTitle";
 import { wayInKind } from "./wayIn";
@@ -400,7 +401,7 @@ function openRole(c: CompanyRec, row: RadarRow, me: MoveMe): EngagementRec | nul
   // A leader's opening only (lib/roleLevel.ts, owner Dec 21, 2026): an Account Executive or SDR posting is a supporting
   // signal, never "the open role" a fractional VP replies to. Still listed, and where the member works.
   const now = Date.now();
-  const open = c.engagements.filter((e) => openRoleSeat(e) && companyHiring(e.kind) && !e.unseen && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? "") && isLeadOpening(e, now, me.icp?.countries));
+  const open = c.engagements.filter((e) => companyHiringNow(e, now) && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? "") && isLeadOpening(e, now, me.icp?.countries));
   const mine = me.function ? open.filter((e) => cellV(e.cells.function) === me.function) : [];
   return mine[0] ?? (row.kinds.includes("role") ? open.find((e) => !me.function || !cellV(e.cells.function)) ?? null : null);
 }

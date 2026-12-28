@@ -408,7 +408,7 @@ const RECENT_HIRE_MONTHS = 18;
 function signalsAt(cx: Cx, id: string, fit: number): Signals {
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
   const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter((e) => e && !own(e));
-  const open = engs.filter((e) => T.isOpenRole(e, cx.s, cx.tracks));
+  const open = engs.filter((e) => T.hiringRole(cx.g, e, cx.s, cx.tracks));
   const openMine = open.find((e) => cx.fn && T.fnOf(e, cx.s) === cx.fn) ?? open[0] ?? null;
   const held = engs.filter((e) => !T.isOpenRole(e, cx.s, cx.tracks) && !!T.live(e, cx.s, "operator"));
   const nowIdx = cx.w.nowIdx;
@@ -1201,7 +1201,7 @@ function* oddsSteps(cx: Cx, L: Lists, ids: string[]): Steps<Map<string, OddsX>> 
       continue;
     }
     const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter((e) => e && !own(e));
-    const open = engs.some((e) => T.isOpenRole(e, cx.s, cx.tracks));
+    const open = engs.some((e) => T.hiringRole(cx.g, e, cx.s, cx.tracks));
     const held = engs.filter((e) => !T.isOpenRole(e, cx.s, cx.tracks) && !!T.live(e, cx.s, "operator"));
     const band = oddsFallback({ openRole: open, pastHires: held.length, fnsHired: new Set(held.map((e) => T.fnOf(e, cx.s))).size });
     out.set(id, { band, score: band === "High" ? 0.6 : band === "Medium" ? 0.3 : 0.05, why: open ? "An open fractional role now" : held.length >= 2 ? "Hired fractionals before" : "No hiring sign on Merlin yet" });
