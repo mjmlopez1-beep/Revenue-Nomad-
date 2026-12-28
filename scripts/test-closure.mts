@@ -246,6 +246,11 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const gone = await restoreGet(new NextRequest(`${BASE}/api/account/restore?k=${"y".repeat(32)}`, { headers: { "x-forwarded-for": "203.0.113.9" } }));
   check("a restore link that no longer works opens the home page at ?restore=gone, signed out", gone.status === 303 && /\/\?restore=gone$/.test(gone.headers.get("location") ?? "") && !gone.cookies.get("rn_table"), [gone.status, gone.headers.get("location")]);
+  // Counted by the address the host saw (lib/rateLimit.ts clientIp), never by what the caller wrote before it.
+  const tryFrom = async (seen: string, n: number) => restoreGet(new NextRequest(`${BASE}/api/account/restore?k=${"z".repeat(32)}`, { headers: { "x-forwarded-for": `198.51.100.${n}, ${seen}` } }));
+  const { limited } = await import("../lib/rateLimit");
+  for (let n = 1; n <= 20; n++) await tryFrom("203.0.113.40", n);
+  check("20 tries an hour from one address, whatever it claims to be", limited("restore:203.0.113.40", 20, 60 * 60_000) && !limited("restore:203.0.113.41", 20, 60 * 60_000) && !limited("restore:198.51.100.1", 20, 60 * 60_000));
   const landing = src("app/landing/skin/SkinLanding.tsx");
   check("the landing page draws the note as a status, above the headline", /accountNoteOf\(window\.location\.search\)/.test(landing) && /<p className="mk-note" role="status">\s*\{accountNote\}\s*<\/p>/.test(landing) && landing.indexOf("mk-note") < landing.indexOf("mk-display") && /\.mk-note \{/.test(src("app/landing/skin/skin.css")));
 

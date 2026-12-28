@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { limited } from "@/lib/rateLimit";
+import { clientIp, limited } from "@/lib/rateLimit";
 import { restoreByLink } from "@/lib/account";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,7 @@ const COOKIE = "rn_table";
  */
 export async function GET(req: NextRequest) {
   const base = process.env.RN_PUBLIC_URL?.replace(/\/$/, "") || req.nextUrl.origin;
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = clientIp(req);
   if (limited(`restore:${ip}`, 20, 60 * 60_000)) return NextResponse.redirect(`${base}/?restore=gone`, 303);
   const m = await restoreByLink(req.nextUrl.searchParams.get("k"));
   if (!m) return NextResponse.redirect(`${base}/?restore=gone`, 303);

@@ -40,6 +40,7 @@ export function DeeperCard({ on }: { on: NonNullable<W2Home["deeper"]> }) {
 /**
  * The words travel in the link (lib/agentAsk.ts), so nothing has to be copied or pasted, and it is a plain link, so no browser
  * holds the new tab back. Merlin is told first, when the sheet opens: what the app saves then waits for the member's Keep.
+ * And told again at the tap, so a sheet left open for days still waits for them (lib/google askedDeeper).
  */
 function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
   const toast = useToast();
@@ -59,12 +60,19 @@ function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
       on = false;
     };
   }, [turn]);
+  const goes = () => {
+    setGone(true);
+    void w2Post({ op: "w2ask" });
+  };
   const copy = async () => {
     const ok = await copyText(DEEPER_PROMPT);
     toast(ok ? `Copied. Paste it into ${NAME[app]}.` : "That didn't copy. Select the words and copy them yourself.", !ok);
   };
   return (
     <Sheet tab="Go deeper" title={gone ? `Now press send in ${NAME[app]}.` : `Ask ${NAME[app]} who you know.`} onClose={onClose}>
+      <span className="sr-only" role="status">
+        {gone ? `Now press send in ${NAME[app]}.` : ""}
+      </span>
       <blockquote className="w2-prompt">{DEEPER_PROMPT}</blockquote>
       <div className="w2-sheet-b">
         {ready === "no" ? (
@@ -72,7 +80,15 @@ function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
             <p className="w2-err" role="alert">
               {err}
             </p>
-            <button type="button" className="m-btn m-btn-primary" onClick={() => setTurn((n) => n + 1)}>
+            <button
+              type="button"
+              className="m-btn m-btn-primary"
+              onClick={(e) => {
+                // This button goes while Merlin asks again: the title keeps the keyboard's place in the sheet.
+                e.currentTarget.closest("[role=dialog]")?.querySelector("h2")?.focus();
+                setTurn((n) => n + 1);
+              }}
+            >
               Try again
             </button>
           </>
@@ -82,7 +98,7 @@ function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
             {`Open ${NAME[app]}`}
           </button>
         ) : (
-          <a className="m-btn m-btn-primary" href={askLinks(DEEPER_PROMPT)[app]} target="_blank" rel="noopener noreferrer" data-w2-ask={app} onClick={() => setGone(true)}>
+          <a className="m-btn m-btn-primary" href={askLinks(DEEPER_PROMPT)[app]} target="_blank" rel="noopener noreferrer" data-w2-ask={app} onClick={goes}>
             <BrandLogo brand={app} size={18} named />
             {`Open ${NAME[app]}`}
           </a>
