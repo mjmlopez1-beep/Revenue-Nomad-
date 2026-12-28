@@ -223,7 +223,7 @@ export function FractionalsTable({ x }: { x: FxLook }) {
               {more && <div ref={x.end} aria-hidden />}
               {left > 0 && (
                 <button type="button" className="bi-more" onClick={() => (setMore(true), x.more())} data-fx-more>
-                  See {num(left)} more
+                  {x.scoped ? `See ${num(left)} more` : "See more"}
                 </button>
               )}
             </>

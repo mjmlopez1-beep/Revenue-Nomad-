@@ -26,7 +26,7 @@ import { IntroLine } from "./IntroLine";
 import { Prop } from "../ui/fractions/lazy";
 import { EmptyState, PageHead } from "../ui/system";
 import { useAppMaybe } from "./shell/pages";
-import { Messages2, type MessagesHead } from "./messages/Messages2";
+import { Messages2 } from "./messages/Messages2";
 import { SEAT_LOCKED_FIRST, openConversation, readM, rememberOne, send, tellUnread, unlockSendCost, unlockSendPrice, useConversationAbout, useConversations, when, type Act, type ActAnswer } from "./messages/data";
 
 export { useUnread, openConversation, startSeatMessage } from "./messages/data";
@@ -73,9 +73,9 @@ function closedLine(c: ConversationRec): string | null {
 /* ---------- the page ---------- */
 
 /** Messages: the new look's three columns (messages/Messages2.tsx), or the old look's list and conversation. */
-export function MessagesPage({ head, ...p }: { onBack: () => void; openCompany: (id: string) => void; head?: MessagesHead }) {
+export function MessagesPage(p: { onBack: () => void; openCompany: (id: string) => void }) {
   const app = useAppMaybe();
-  return app?.ui2 ? <Messages2 head={head} /> : <MessagesOld {...p} />;
+  return app?.ui2 ? <Messages2 /> : <MessagesOld {...p} />;
 }
 
 function MessagesOld({ onBack, openCompany }: { onBack: () => void; openCompany: (id: string) => void }) {

@@ -114,7 +114,7 @@ html:not(.u3-railed) .ui3:not(.tp-navbar) .cx3m > .u3-views { display: none; }
 .ui3 .cx3-lead { display: flex; align-items: center; gap: 20px; padding: 20px 22px; }
 .ui3 .cx3-lead > div:not(.bi-act) { flex: 1; min-width: 0; }
 .ui3 .cx3-lead > .bi-act { flex-wrap: wrap; justify-content: flex-end; }
-.ui3.ui3 .cx3 .cx3-lead h2 { margin: 6px 0 2px; font-size: var(--m-fs-18); }
+.ui3.ui3 .cx3 .cx3-lead h2 { margin: 6px 0 2px; font-size: var(--m-fs-20); }
 .ui3 .cx3-lead small { display: block; overflow-wrap: anywhere; }
 .ui3 .cx3-duo { display: flex; align-items: center; flex: none; }
 .ui3 .cx3-duo i { display: flex; font-style: normal; margin-left: -8px; border: 3px solid #fff; border-radius: 17px; background: #fff; }

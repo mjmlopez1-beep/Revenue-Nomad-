@@ -18,8 +18,7 @@
 .ui3 .cx3 .ms2-dot { background: #c9f24b; }
 .ui3 .cx3 .ms2-th { background: #f8faf9; }
 .ui3 .cx3 .ms2-th-h { padding: 12px 22px; background: #fff; }
-.ui3.ui3 .cx3 .ms2-who h2 { font-size: var(--m-fs-18); }
-.ui3.ui3 .cx3 .ms2-layer .ms2-who h2 { font-size: var(--m-fs-16); overflow-wrap: normal; }
+.ui3.ui3 .cx3 .ms2-who h2 { font-size: var(--m-fs-16); overflow-wrap: normal; }
 .ui3 .cx3 .ms2-both { background: var(--cx3-quiet); color: var(--cx3-quiet-ink); }
 .ui3 .cx3 .ms2-b { border-color: var(--bi-line); background: #fff; }
 .ui3 .cx3 .ms2-grp.me .ms2-b { border-color: #d9ede4; background: #d9ede4; color: var(--bi-ink); }

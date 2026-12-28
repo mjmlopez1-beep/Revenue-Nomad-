@@ -283,7 +283,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
     return () => io.disconnect();
   }, [rows.length, n]);
 
-  const views: { k: View; label: string; n?: number }[] = [{ k: "all", label: VIEW_WORDS.all, n: look && data ? counts.all : undefined }, { k: "connected", label: "Connected", n: ready || inConnected ? conns?.length : undefined }, ...FX_VIEWS.filter((v) => v.key !== "all").map((v) => ({ k: v.key as View, label: VIEW_WORDS[v.key], n: data ? counts[v.key] : undefined }))];
+  const views: { k: View; label: string; n?: number }[] = [{ k: "all", label: VIEW_WORDS.all }, { k: "connected", label: "Connected", n: ready || inConnected ? conns?.length : undefined }, ...FX_VIEWS.filter((v) => v.key !== "all").map((v) => ({ k: v.key as View, label: VIEW_WORDS[v.key], n: data ? counts[v.key] : undefined }))];
   const viewOn: View = inConnected ? "connected" : viewNow;
   const waiting = inConnected ? !peers && !peersFailed : !ready && !failed;
   // Over people already on screen the headline stays the one line it was.

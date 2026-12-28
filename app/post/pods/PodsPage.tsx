@@ -264,29 +264,34 @@ export function PodsPage({ look }: { look?: PodsLook } = {}) {
   else body = <MateNet pod={pod} mate={screen.mate} go={go} run={run} />;
   // A screen with a card only the member sees (the leader's activity, their own rate in Talk, what they share) never says the pod sees it all.
   const onlyYou = screen.k === "share" || (screen.k === "invite" && !!pod?.isLeader) || (screen.k === "pod" && screen.tab === "talk" && !!pod?.talk.some((m) => m.pitch));
-  if (look) {
-    const framed = !!pod && (screen.k === "pod" || screen.k === "settings");
+  const framed = !!look && !!pod && (screen.k === "pod" || screen.k === "settings");
+  // Said once: at the foot, except where a pod's own tabs already say it.
+  const foot = onlyYou || framed ? null : (
+    <p className="pd-only">
+      {!look && (
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path d="M4.5 7V5.5a3.5 3.5 0 0 1 7 0V7M3.5 7h9v6.5h-9z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+        </svg>
+      )}
+      {ONLY_POD}
+    </p>
+  );
+  if (look)
     return (
       <look.Ground>
         <div className={`pd-root${busy > 0 ? " pd-busy" : ""}`} ref={rootRef}>
           {flash.node}
           {framed ? <look.Pod pod={pod!} list={list} screen={screen} go={go} run={run} onlyYou={onlyYou}>{body}</look.Pod> : body}
-          {onlyYou || framed ? null : <p className="pd-only">{ONLY_POD}</p>}
+          {foot}
         </div>
       </look.Ground>
     );
-  }
   return (
     <div className={`pd-root${inPod ? " pd-inpod" : ""}${busy > 0 ? " pd-busy" : ""}`} ref={rootRef}>
       {inPod ? <PodBar pod={pod!} list={list} screen={screen} go={go} /> : null}
       {flash.node}
       {body}
-      {onlyYou ? null : <p className="pd-only">
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-          <path d="M4.5 7V5.5a3.5 3.5 0 0 1 7 0V7M3.5 7h9v6.5h-9z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-        </svg>
-        {ONLY_POD}
-      </p>}
+      {foot}
     </div>
   );
 }

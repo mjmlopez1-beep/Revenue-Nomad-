@@ -505,12 +505,20 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   );
   const top = head?.({ all, onNew: () => setFinding(true) }) ?? null;
   const listCol = <List bare={!!head} all={all} shown={shown} on={phone ? null : open?.id ?? null} filter={filter} setFilter={pickFilter} tctx={tctx} drafts={drafts} notes={notes} onOpen={openThread} onHover={warmThread} onFind={() => setFinding(true)} showAll={showAll} />;
-  const firstNote = <FirstNote picks={dir && peers ? picks : null} seatOf={(p) => seatInfo(p.seat)} onWrite={(p) => writeTo(p.memberId)} onAll={() => app.openPage("fractionals")} />;
+  const firstCard = <FirstNote picks={dir && peers ? picks : null} seatOf={(p) => seatInfo(p.seat)} onWrite={(p) => writeTo(p.memberId)} onAll={() => app.openPage("fractionals")} />;
+  const firstNote = top ? (
+    <>
+      {top}
+      {firstCard}
+    </>
+  ) : (
+    firstCard
+  );
 
   if (phone)
     return (
       <div className="ms2 ms2-phone">
-        {top}
+        {!first && top}
         {first ? firstNote : listCol}
         {phoneOpen && (open || outside || (m === "compose" && to)) && (
           <PhoneLayer onClose={() => setPhoneOpen(false)}>
@@ -528,7 +536,6 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   if (first && m === "thread")
     return (
       <div className="ms2">
-        {top}
         {firstNote}
         {over}
       </div>

@@ -134,6 +134,7 @@ async function pages() {
       const rows: { act: string; tick: boolean }[] = await p.locator("tr[data-fx-card]").evaluateAll((xs: Element[]) => xs.map((x) => ({ act: ((x.querySelector(".cx3-act") as HTMLElement).innerText ?? "").trim(), tick: !!x.querySelector("[data-pick]") })));
       check("Message for people on Merlin, Invite and a tick for those who are not", rows.length >= 8 && rows.every((r) => r.tick === /^Invite\b/.test(r.act)) && rows.some((r) => r.tick) && rows.some((r) => /^Message/.test(r.act)), rows);
     }
+    check("no line says how many people are on file", (await p.locator(".cx3-chips button").first().innerText()).trim() === "All" && (await p.locator("[data-fx-more]").innerText()).trim() === "See more");
     // Everyone, so there are three to tick whoever came first.
     await p.locator("[data-fx-more]").click().catch(() => {});
     await p.locator("[data-pick]").nth(2).waitFor();
