@@ -583,8 +583,13 @@ eq("reads the cards of the jobs page", talent.map((j) => [j.company, j.title, j.
     if (x instanceof Error) throw x;
     return x;
   };
-  eq("the board is read at /talent, and the home page is not asked", [(await readBoard(web(talentPage, homePage))).length, asked], [2, ["https://www.fractionaljobs.io/talent"]]);
+  eq("the board is read at /talent, first", [(await readBoard(web(talentPage, homePage))).length, asked[0]], [2, "https://www.fractionaljobs.io/talent"]);
   eq("  no card there: the home page, as before", [(await readBoard(web(homePage, boardHtml))).length, (await readBoard(web(new Error("HTTP 404"), boardHtml))).length], [5, 5]);
+  const few = `<html><body>${card({ company: "Kestrel Freight", role: "Head of Marketing", slug: "featured", site: "https://kestrelfreight.example/", hours: "10 hrs", rate: "$100 / hr", where: "Remote", fn: "Marketing", date: "November 13, 2026" })}</body></html>`;
+  const full = `<html><body>${Array.from({ length: 6 }, (_, i) => talentCard(`Alderway ${i}`, "Head of Finance", `alderway-${i}`)).join("")}</body></html>`;
+  eq("  one featured job never wins over the full list, on either page", [(await readBoard(web(few, boardHtml))).length, (await readBoard(web(few, homePage))).length, (await readBoard(web(few, new Error("HTTP 500")))).length], [5, 1, 1]);
+  asked.length = 0;
+  eq("  more than a handful is the list: the other page is not asked", [(await readBoard(web(full, homePage))).length, asked.length], [6, 1]);
   eq("  no card on either page gives none", (await readBoard(web(homePage, homePage))).length, 0);
   eq("  a page that fails is said when the other gives none", await readBoard(web(new Error("HTTP 403 from www.fractionaljobs.io"), homePage)).catch((e: Error) => e.message), "HTTP 403 from www.fractionaljobs.io");
   eq("the crawler reads the board with the same reader", (await import("../lib/crawler/sources/fractionaljobs")).fetchJobs, (await import("../lib/scan/sources/fractionaljobs")).fetchJobs);
@@ -598,6 +603,13 @@ eq("keeps the GTM roles at named companies", boardRoles.map((r) => `${r.company}
 eq("  with the board's facts", [boardRoles[0]?.function, boardRoles[0]?.type, boardRoles[0]?.rate, boardRoles[0]?.hoursPerWeek, boardRoles[0]?.domain], ["Marketing", "Fractional", "$100–$125/hr", null, "kestrelfreight.example"]);
 eq("  a company site that differs from the name is still taken from the board", [boardRoles[2]?.domain, boardRoles[2]?.rate, boardRoles[2]?.function], ["heypebble.example", "$6K–$9K/mo", "Partnerships"]);
 eq("  drops the unnamed company", screenJob(parsed[1], NOW).skip, "company");
+{
+  // The board hides the website link of a company it does not name, whatever words stand in its place.
+  const on = (company: string, site?: string) => screenJob(parseFractionalJobs(card({ company, role: "Chief Financial Officer", slug: "x", site, hours: "10 hrs", rate: "$100 / hr", where: "Remote", fn: "Finance", date: "November 13, 2026" }))[0], NOW);
+  const unnamed = ["A Family Office", "An AI Lab", "A Hospital Network", "A Law Office", "A D2C Skincare Line", "A PE-Backed HVAC Roll-Up", "Financial Services SaaS Startup", "Healthcare Startup", "Climate Tech Company", "Top 10 Law Firm"];
+  eq("  a hidden website link says so, however the company is described", unnamed.filter((n) => on(n).skip !== "company"), []);
+  eq("  a company with a website stays, 'The ... Company' and 'A ...' too", ["The Larkspur Company", "A Kind Table", "Mossgate Startup Law"].filter((n) => !on(n, "https://www.larkspur.example/").role), []);
+}
 check("  keeps the Director-level finance seat (a Controller), as the owner asked", !!screenJob(parsed[2], NOW).role);
 eq("  and files it under Finance", screenJob(parsed[2], NOW).role?.function, "Finance");
 eq("  drops the 40 hour a week seat", screenJob(parsed[3], NOW).skip, "full-time");
