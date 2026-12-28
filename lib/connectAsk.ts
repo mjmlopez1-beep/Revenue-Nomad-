@@ -10,6 +10,7 @@
  * "Not now" is never told to the one who asked: the answer here, the counts, the limits and what blocking, hiding or closing does
  * are the same as for a request nobody answered (askOf, asksBy, askRoom, dropAsks). Asking again reaches nobody.
  */
+import { firstOrFormer } from "./formerName";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { MESSAGE_LIMITS } from "./messages";
 import { askBellId, askOf, askRoom, dropAskBell, growOf } from "./growCore";
@@ -55,7 +56,7 @@ export async function connectAct(token: string | null, ask: boolean, pub: string
     }
     if (hiddenMember(s, me.id)) throw new ActionError("You're hidden from other members. Show yourself in Fractionals to connect.");
     if (!id || !mayKnow(seed, s, me, id) || !pairOk(seed, s, me.id, id)) throw new ActionError("Merlin can't connect you with them from here.");
-    const first = T.memberNameById(seed, s, id, me.id).split(" ")[0] || "them";
+    const first = firstOrFormer(T.memberNameById(seed, s, id, me.id), "them");
     const mine = askOf(g, me.id, id);
     if (linked || theirs?.yes || mine?.yes) return { message: `You and ${first} are connected.`, connect: "connected" };
     if (theirs) {

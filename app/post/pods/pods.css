@@ -207,6 +207,7 @@
 @media (min-width: 760px) { .pd-search { grid-template-columns: 1fr 1fr auto; } }
 
 /* talk */
+@media (min-width: 900px) { .pd-talk .pd-thread { max-height: max(360px, calc(100vh - 330px)); } }
 .pd-talk { gap: 16px; }
 .pd-thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; max-height: 560px; overflow-y: auto; }
 .pd-thread li { display: flex; gap: 10px; align-items: flex-start; }
@@ -274,7 +275,9 @@
 .pd-planpick { max-width: 560px; margin: 0 auto; width: 100%; }
 /* The board: the pipeline's stages. Desktop: the columns scroll sideways inside their own box, never the page. Phones: one stage at a time, picked from a row of stages with counts. */
 .pd-cols { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; align-items: flex-start; }
-.pd-col { flex: 0 0 248px; }
+.pd-col { flex: 1 0 200px; min-width: 0; }
+/* The seven stages take the whole page, so a wide screen shows Proposal and Won too. */
+.pd-sec-board { max-width: none; }
 .pd-stagepick { display: none; }
 .pd-bfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; }
 @media (max-width: 759px) {
@@ -342,6 +345,8 @@
 .pd-ov-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
 @media (min-width: 760px) { .pd-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { .pd-ov-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; } .pd-ov-grid.two { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+/* Alone in the pod there is no reach card: What changed takes the row. */
+.pd-ov-grid.one { grid-template-columns: minmax(0, 1fr); }
 .pd-ov-card { padding: 24px; gap: 12px; }
 .pd-ov-card > .pd-acts { margin-top: auto; padding-top: 8px; }
 .pd-ov-card .pd-h2 { font-size: 20px; }

@@ -18,6 +18,7 @@
  * Nothing locked leaves here: a locked company has no name, no domain and no logo, its role reads by its function,
  * its rate by its state ("Rates are on Pro"), and its ways in and who decides by their count.
  */
+import { firstOrFormer } from "./formerName";
 import { functionOf } from "./tableFields";
 import { decidesFor, sizeOnFile } from "./decidesTitle";
 import { memberRecs, stateVersion, tableInternals as T, type MemberRecs } from "./table";
@@ -453,7 +454,7 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
           ways.push({ key: `k${ways.length}`, name: p.name, sub: [how, p.title].filter(Boolean).join(" \u00b7 "), google });
         }
         for (const mid of x.links) ways.push({ key: `l${ways.length}`, name: T.memberNameById(R.seed, R.s, mid, R.member.id), sub: x.now?.includes(mid) ? "Fractional \u00b7 works here now" : x.seated?.includes(mid) ? "Fractional \u00b7 held a seat here" : "Fractional on Merlin", google: false });
-        for (const mid of x.sight) ways.push({ key: `s${ways.length}`, name: (T.memberNameById(R.seed, R.s, mid, R.member.id).split(" ")[0] || "A fractional"), sub: "Fractional \u00b7 knows someone here", google: false });
+        for (const mid of x.sight) ways.push({ key: `s${ways.length}`, name: firstOrFormer(T.memberNameById(R.seed, R.s, mid, R.member.id), "A fractional"), sub: "Fractional \u00b7 knows someone here", google: false });
       }
     } else if (f.lockedWays.has(id)) warmN = 1;
   }

@@ -14,6 +14,7 @@
  * Merlin's record is matched only to people the member already has: nobody else is ever named (owner rule). Only the
  * member's own data, read for that member alone; nothing here is kept or shown to anyone else.
  */
+import { firstOrFormer } from "./formerName";
 import { fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { contactsReady } from "./paths";
 import { personOfContact } from "./paths/find";
@@ -82,7 +83,7 @@ export function memberSeen(seed: Seed, s: State, me: Pick<Member, "id">, id: str
   const at = (c: { messages: { at: string }[]; createdAt: string }) => c.messages[c.messages.length - 1]?.at ?? c.createdAt;
   const conv = (s.conversations ?? []).filter((c) => (c.a === me.id && c.b === id) || (c.b === me.id && c.a === id)).sort((a, b) => at(b).localeCompare(at(a)))[0];
   const t = conv ? threadOfConv(conv, me.id, nowMs) : undefined;
-  return { id: T.pubId(id), name, first: name.split(" ")[0] || name, ...(linksOf(seed, s, me).has(id) ? { connected: true as const } : askOf(s.grow, me.id, id) && !askOf(s.grow, me.id, id)!.yes ? { asked: true as const } : {}), ...(t ? { thread: { id: t.id, words: t.words } } : {}) };
+  return { id: T.pubId(id), name, first: firstOrFormer(name, name), ...(linksOf(seed, s, me).has(id) ? { connected: true as const } : askOf(s.grow, me.id, id) && !askOf(s.grow, me.id, id)!.yes ? { asked: true as const } : {}), ...(t ? { thread: { id: t.id, words: t.words } } : {}) };
 }
 
 /**
@@ -325,7 +326,7 @@ export async function minePeople(
     const name = T.memberNameById(seed, s, id, me.id);
     const { ownTitle } = await import("./memberName");
     const seen = memberSeen(seed, s, me, id, nowMs);
-    members.push({ id: T.pubId(id), name, first: seen?.first ?? name.split(" ")[0], initials: initialsFrom(name), title: ownTitle(s.profiles[id] ?? {}) || "", linked: links.has(id), ...(seen?.asked ? { asked: true as const } : {}), ...(seen?.thread ? { thread: seen.thread } : {}) });
+    members.push({ id: T.pubId(id), name, first: seen?.first ?? firstOrFormer(name), initials: initialsFrom(name), title: ownTitle(s.profiles[id] ?? {}) || "", linked: links.has(id), ...(seen?.asked ? { asked: true as const } : {}), ...(seen?.thread ? { thread: seen.thread } : {}) });
   }
   members.sort((a, b) => Number(a.linked) - Number(b.linked) || a.name.localeCompare(b.name));
 

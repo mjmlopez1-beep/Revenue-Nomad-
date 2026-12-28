@@ -19,6 +19,7 @@
  * (lib/grow.ts growTick). Typed-in addresses (grow.invite, src "one") never count. Distinct addresses only (the one-way
  * hash), so the same person twice is one. Once per member, ever (the ledger's ref).
  */
+import { firstOrFormer } from "./formerName";
 
 /** Credits for inviting INVITE_BONUS_MIN or more fractionals from the member's own network list. */
 export const INVITE_BONUS = 10;
@@ -124,7 +125,7 @@ export function tieLine(t: Tie): string {
 
 /* ---------- step 6: the note ---------- */
 
-const firstOf = (n: string) => n.trim().split(/\s+/)[0] || n.trim();
+const firstOf = (n: string) => firstOrFormer(n);
 /** "a fractional CMO" / "an operator": the seat they hire, when the signal names it. */
 const aSeat = (seat: string) => `${/^[aeiou]/i.test(seat) ? "an" : "a"} ${seat}`;
 

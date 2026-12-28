@@ -16,6 +16,7 @@
  * view never carries another member's entry, note or contact. An intro another member asked of
  * this member shows them who asked and the company (as they themselves see it), and nothing else.
  */
+import { firstOrFormer, isReferredLine, keptWithoutName } from "./formerName";
 import { randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, normName, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import { isLooking } from "./look";
@@ -278,7 +279,7 @@ function onlyInGoogle(s: State & { paths?: Record<string, MemberPaths> }, meId: 
 /* ---------- the member's own proposals and contracts, by company ---------- */
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const firstName = (name: string | undefined | null) => String(name ?? "").trim().split(/\s+/)[0] || "They";
+const firstName = (name: string | undefined | null) => firstOrFormer(name, "They");
 
 /** One proposal as its deal shows it: the current send's state and what happened, newest first. Read from the stored proposal only. */
 function proposalPaper(p: StoredProposal, nowMs: number): P.PaperRec {
@@ -464,6 +465,9 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   // What is due is read on the member's own day, as their pages read it (lib/localDay.ts).
   const today = (view.today = localDay(nowMs, zoneOf(s, me.id)));
   const introById = new Map(log.intros.map((i) => [i.id, i]));
+  /** A "Maya referred this to you" line is about the referral the member took at that moment: is the one who sent it still on Merlin? */
+  const taken = (s.peers?.passes ?? []).filter((q) => q.to === me.id && q.entryId && q.answeredAt);
+  const referrerHere = (e: P.PipelineEntry, at: string) => idx.byId.has(taken.find((q) => q.entryId === e.id && q.answeredAt === at)?.by ?? "");
   // Peers (lib/peers.ts): who passed a lead, and the teams the member is on, by company.
   const teamAt = new Map<string, { id: string; with: string }>();
   for (const t of s.peers?.teams ?? []) {
@@ -518,7 +522,8 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),
       ...(other(e) ? { other: true as const } : {}),
       notes: own ? e.notes.map((n) => ({ ...n, id: P.noteKey(n) })) : e.notes,
-      log: e.log.slice(-30),
+      // Who referred it is kept in the log by first name, one line for each fractional who did: once that one left Merlin, their line names nobody.
+      log: e.log.slice(-30).map((l) => (isReferredLine(l.text) && !referrerHere(e, l.at) ? { ...l, text: keptWithoutName(l.text) } : l)),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
       ...(e.seatId ? { seat: T.pubId(e.seatId) } : {}),
       ...(intro ? { intro: { id: intro.id, by: introWho(intro), status: intro.status, ...(intro.introducer.memberId ? { member: true } : {}), askedAt: intro.askedAt, ...answered(intro, said), ...(P.saidYes(e, intro) ? { yes: true as const } : {}) } } : {}),

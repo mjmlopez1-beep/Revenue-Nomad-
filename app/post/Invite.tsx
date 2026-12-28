@@ -151,11 +151,11 @@ export function InvitePanel({ fn, code, onSent }: { fn: string | null; code: str
  * (EngagementRec.invite). Opens the note in a sheet. Once sent it reads "Invited Nov 18", and the
  * sheet can be opened again to send it once more (no second invite is recorded).
  */
-export function InviteConnect({ e, name }: { e: EngagementRec; name: string; company?: string; emailTo?: string | null }) {
+export function InviteConnect({ e, name, card }: { e: EngagementRec; name: string; company?: string; emailTo?: string | null; /** On a small card with another button beside it (ConnectInvite). */ card?: boolean }) {
   const ui = useUi();
   if (!e.invite) return null;
   // Invite (app/post/ConnectInvite.tsx): the seat's holder, found by the seat. "Invite sent" once sent, "Connected" once they join.
-  return <ConnectInvite p={{ who: `s:${e.id}`, name, fn: shown(e.cells.function) ?? null, path: e.invite.path, at: e.invite.at, n: e.invite.n, connected: e.invite.connected }} me={ui.me.name} />;
+  return <ConnectInvite p={{ who: `s:${e.id}`, name, fn: shown(e.cells.function) ?? null, path: e.invite.path, at: e.invite.at, n: e.invite.n, connected: e.invite.connected }} me={ui.me.name} card={card} />;
 }
 
 function InviteSheet({

@@ -353,6 +353,8 @@ async function main() {
   const ball = await runOf(google, role, "trig.role", BEST);
   check("any other news asks, and says nothing of what Google alone tells in her best opportunities", ball.bodies.length === 4 && !ball.bodies.some((b) => WHO.test(b) || NAMES.test(b) || /Quiltmade/.test(b)), ball.bodies.map((b) => b.match(/.{0,120}worked with.{0,80}/i)?.[0] ?? b.length));
   check("nor a count of who she knows there", !ball.bodies.some((b) => private_.test(bare(b).replace("I know  there,  ways in", ""))), ball.bodies.map(bare).filter((b) => private_.test(b)));
+  const deal = await runOf(google, { ...role, fields: { "Pipeline stage": "replied-made", "Deal note": "note-made" } }, "trig.role");
+  check("nor the stage of a deal, which mail or the calendar can have moved, while its other words still go", deal.bodies.length === 4 && deal.bodies.some((b) => /note-made/.test(b)) && !deal.bodies.some((b) => /replied-made/.test(b)), deal.bodies.map((b) => b.slice(-400)));
   // Her file itself says they moved: from one upload to the next, the old company and then the new one.
   const refiled = (s: Any) => void (google(s), file(s), (s.paths[RITA.id].linkedin.moved = [{ k: "made-up-key", c: "Northmade Clinics", p: "Head of Sales", at: ago(3), w: "Oldmade Retail" }]));
   const both5 = await runOf(refiled, role, "trig.role", BEST);

@@ -22,6 +22,7 @@
  * - an end month that only says the seat is still going is free (the server shows it).
  * Results are small JSON objects with each record's public id for follow-up calls.
  */
+import { firstOrFormer } from "../formerName";
 import { roleStateWords } from "../openNow";
 import { INVESTOR_REL_WORDS } from "@/lib/investors/types";
 import { kindLabel as radarKindLabel } from "@/lib/radar/format";
@@ -1780,7 +1781,7 @@ export async function myPipeline(ctx: Ctx): Promise<ToolOut> {
       log: e.log.slice(-10).map((l) => `${l.at.slice(0, 10)}: ${l.text}`),
       ...(e.won ? { won: { rate: e.won.project ? `$${e.won.rate} once` : e.won.pricing === "hourly" ? `$${rateText(e.won.rate)}/hr` : `$${e.won.rate}/mo`, ...(e.won.hours ? { hours_a_week: e.won.hours } : {}), ...(e.won.project ? {} : { month_value: monthWords(e.won.monthly) }), ...(typeof e.won.total === "number" ? { total_for_term: `$${e.won.total.toLocaleString("en-US")}`, schedule: (e.won.schedule ?? []).map((p) => ({ months: p.from === p.to ? `${p.from}` : `${p.from} to ${p.to}`, a_month: `$${p.amount.toLocaleString("en-US")}` })), ...(e.won.once ? { one_time_fees: `$${e.won.once.toLocaleString("en-US")}` } : {}) } : {}), through_merlin: e.won.merlin } } : {}),
       ...(e.intro ? { intro: { by: e.intro.member ? e.intro.by : "someone the member knows", status: e.intro.status } } : {}),
-      ...(e.lead ? { passed_by_peer: e.lead.by.split(" ")[0] } : {}),
+      ...(e.lead ? { passed_by_peer: firstOrFormer(e.lead.by) } : {}),
     })),
     follow_ups_due: due.map((f) => ({ entry_id: f.entryId, company_id: f.companyPub, follow_up: f.title, line: f.line, due: f.due })),
     intros: v.intros.map((i) => ({

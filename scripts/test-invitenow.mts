@@ -764,8 +764,11 @@ async function walk(br: any, w: number) {
     await shot("10-connect");
     await os.locator("[data-invite-email]").fill("holder.connect@typed.example.com");
     await os.locator("[data-invite-email]").press("Enter");
-    await p.getByText("Invite sent").first().waitFor();
-    check(T("sent, and the card says so"), mails.at(-1) === "holder.connect@typed.example.com", mails);
+    // The row says it whole: "Invite sent", and "Sent" on a phone, where the name keeps its room.
+    const pill = p.locator("[data-fx-card] [data-connect-pending]").first();
+    await pill.waitFor();
+    const says = await pill.evaluate((el: Element) => [...el.querySelectorAll("span")].filter((x) => getComputedStyle(x).display !== "none").map((x) => ({ t: x.textContent!.trim(), whole: x.scrollWidth <= x.clientWidth || getComputedStyle(x).display === "inline" })));
+    check(T("sent, and the card says so"), mails.at(-1) === "holder.connect@typed.example.com" && says.length === 1 && says[0].whole && says[0].t === ((await p.evaluate(() => innerWidth)) < 700 ? "Sent" : "Invite sent"), { says, last: mails.at(-1) });
     // The sheet closes after a send, then takes its own entry off the history (app/ui/layer.tsx goBack). That step back would cut
     // the next page's load short, so it is over before another member's page is asked for.
     await os.waitFor({ state: "detached" });

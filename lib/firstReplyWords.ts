@@ -2,6 +2,7 @@
  * "Your first reply": its switch, its limits and its fixed words. Nothing is imported here, because
  * lib/table.ts and the steps recorder load it before anything else. The plan is in lib/firstReply.ts.
  */
+import { isFormerName } from "./formerName";
 export const firstReplyOn = (): boolean => process.env.RN_FIRST_REPLY === "1";
 
 /** Emails opened free for the plan's own picks, once a person and this many a member, ever (lib/table.ts "unlock"). */
@@ -37,7 +38,7 @@ export function noteTitle(first: string, title: string | null | undefined): stri
 }
 
 /** A role, "Someone you know" or "A former member" in place of a name: kept whole. */
-export const noName = (who: string): boolean => /^(the|[Tt]heir|[Ss]omeone|[Ww]hoever)\s|^A former member$/.test(who);
+export const noName = (who: string): boolean => /^(the|[Tt]heir|[Ss]omeone|[Ww]hoever)\s/.test(who) || isFormerName(who);
 /** A person by name. The words say a role in full; a button says "they", so it stays short. */
 export const isName = (who: string | null | undefined): who is string => !!who && !noName(who);
 
