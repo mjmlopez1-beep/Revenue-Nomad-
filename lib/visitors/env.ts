@@ -12,6 +12,13 @@ export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(en
 /** Merlin's own public pages too, for the owner alone (store.ts noteSelf): RN_VISITORS_SELF=1 beside RN_VISITORS=1. Off by default. */
 export const selfOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SELF === "1";
 /**
+ * The new Who's looking page, its set-up with three places and its card on Home (app/post/ui3/look2): RN_LOOK2=1 beside RN_VISITORS=1. Off by
+ * default, and any other value is off: every answer and page is then as it was.
+ */
+/** Days Home keeps quiet after Not now. */
+export const LOOK_LATER_DAYS = 30;
+export const look2On = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_LOOK2 === "1";
+/**
  * What a member may see of it: nothing at all until revenuenomad.com's line was first heard from (State.flags.siteHeard, set once by
  * store.ts), since the line can only be added after the switch is on. Members who add their own website (RN_VISITORS_SITES) have a line without it.
  */
@@ -31,9 +38,10 @@ const aheadOfPolicy = (env: Env): boolean => {
  * Whether Who's looking is there for a member: they have a place to look at, or can add one. `link`: their Revenue Nomad profile as Merlin
  * has it (State.rnlink). Someone Revenue Nomad has no profile for would open a page they can do nothing on, so there is no tab. An old
  * answer that was let go (lib/rnlink/expire.ts) keeps no `at`: that is not asked, never a no.
+ * With the new page (look2On) they can create one from it, so their tab stays.
  */
 export const lookingOpen = (link: { at?: string; found: boolean; imported?: unknown } | null | undefined, canLink: boolean, env: Env = process.env): boolean =>
-  visitorsOn(env) && (visitorSitesOn(env) || !!link?.imported || (canLink && !(link?.at && !link.found)));
+  visitorsOn(env) && (visitorSitesOn(env) || !!link?.imported || (canLink && (look2On(env) || !(link?.at && !link.found))));
 
 /** Migration 2100. No column holds an address, a browser, a full page address or, once 2101 has run, a time finer than the day. */
 export const schemaVisitors = (): string[] => [

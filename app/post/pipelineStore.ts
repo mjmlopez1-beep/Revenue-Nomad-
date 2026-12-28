@@ -150,6 +150,8 @@ export async function pipelineAct(action: Action, leaving = false): Promise<{ ok
   return { ok: true, message: r.message ?? "" };
 }
 
+/** The deals just added at these companies, still at Target: what one Undo takes out. */
+export const dealsAt = (companies: readonly string[]): string[] => (view?.entries ?? []).filter((e) => companies.includes(e.company) && e.stage === "reach").map((e) => e.id);
 /** This deal as it was last read. */
 export const dealNow = (id: string): PipelineRec | undefined => view?.entries.find((e) => e.id === id);
 

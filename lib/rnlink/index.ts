@@ -152,11 +152,12 @@ const hasNew = (r: Review) =>
 
 /**
  * GET /api/rnlink: the member's own link. Off: { on: false } and nothing fetched. A lookup older than 7 days (or none)
- * is asked for here, for a member Privacy 1.8 covers; `again` is Check again (once a day). Null when the token is nobody's.
+ * is asked for here, for a member Privacy 1.8 covers; `again` is Check again (once a day); `find` is Find my profile on Who's looking,
+ * right after they made one: a "none" is asked again once it is RETRY_MS old. Null when the token is nobody's.
  */
 export async function rnLinkFor(
   token: string | null,
-  o: { again?: boolean; nowMs?: number } = {},
+  o: { again?: boolean; find?: boolean; nowMs?: number } = {},
 ): Promise<RnLinkWire | null> {
   const nowMs = o.nowMs ?? Date.now();
   const [seed, s0] = await Promise.all([loadSeed(), loadState()]);
@@ -171,6 +172,8 @@ export async function rnLinkFor(
   const byItself = covered(s0, me.id);
   if ((o.again && canCheck) || (byItself && stale && !((retryAt.get(me.id) ?? 0) > nowMs)))
     await check(me, !!o.again && canCheck, nowMs);
+  else if (o.find && !was?.found && !(nowMs - Date.parse(was?.at ?? "") < RETRY_MS) && !((retryAt.get(me.id) ?? 0) > nowMs))
+    await check(me, false, nowMs);
   const s = await loadState();
   const rec = s.rnlink?.[me.id];
   if (!rec?.at) return byItself ? { on: true, status: "later", canCheck: false } : { on: true, status: "ask", canCheck: true };

@@ -1322,6 +1322,14 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         return `Back to ${P.STAGE_WORDS[e.stage]}.`;
       }
       case "pipeline.remove": {
+        if (Array.isArray(a.ids)) {
+          // Undo of a list just added: only what is still as it was added. A deal the member did something with since stays.
+          const ids = new Set(a.ids.filter((x): x is string => typeof x === "string").slice(0, P.PIPELINE_ADD_MAX));
+          const out = log.entries.filter((e) => ids.has(e.id) && e.stage === "reach" && !e.notes.length && !e.value && !e.pitch && !e.introId && !e.route && !e.conversationId && nowMs - Date.parse(e.createdAt) < 30 * 60_000);
+          if (!out.length) throw new ActionError(TOO_LATE);
+          for (const e of out) log.entries.splice(log.entries.indexOf(e), 1);
+          return `${out.length === 1 ? "1 company" : `${withCommas(out.length)} companies`} taken out of your targets.`;
+        }
         const e = entry(a.id);
         if (e.stage === "won") throw new ActionError("A won deal stays in your pipeline.");
         log.entries.splice(log.entries.indexOf(e), 1);

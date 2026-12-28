@@ -22,6 +22,8 @@ export function dayWord(day: string, today: string): string {
   const back = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
   return back <= 0 ? "Today" : back === 1 ? "Yesterday" : back < 7 ? new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(Date.parse(day)) : shortDay(day);
 }
+/** The kinds of page in one day, the one that says the most first, as the page names them. */
+export const pagesOf = (pages: readonly PageKind[]): { kind: PageKind; word: string }[] => ORDER.filter((k) => pages.includes(k)).map((kind) => ({ kind, word: PAGE_WORDS[kind].replace(/^Your /, "") }));
 /** On its latest visit. */
 export const readPricing = (r: Pick<Row, "days">): boolean => !!r.days[0]?.pages.includes("pricing");
 
@@ -91,10 +93,13 @@ export const othersOne = (name: string, fn: string | null): string => `${name} l
 /** In place of the line above the list, while a changed function waits (core.ts FN_SETTLE_DAYS). */
 export const newFunctionWords = (from: string): string => `Your new function counts here from ${shortDay(from)}.`;
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
+/** For the privacy page of a member's own website: what Merlin's line there does, in the words of Merlin's own policy (lib/policy/visitors.ts). */
+export const NOTICE = "This website uses Merlin to learn which companies visit it. Merlin gets your internet address, your browser's name and time zone, the kind of page and the day. It uses Firecrawl and the sources Firecrawl uses to find the company whose network the address belongs to. It never tries to name you and does not save the address. A browser that sends Do Not Track or Global Privacy Control is left out.";
 export const ADD_WORDS = {
   busy: "Looking for it",
   linked: "Your Revenue Nomad profile is on Merlin now.",
   none: "No public Revenue Nomad profile has your sign-in email.",
+  notYet: "No public profile has your sign-in email yet. Try again in 10 minutes.",
   later: "Revenue Nomad didn't answer. Try again in 10 minutes.",
   failed: "That didn't go through. Try again.",
 } as const;
