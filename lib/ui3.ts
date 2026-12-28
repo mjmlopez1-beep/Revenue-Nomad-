@@ -26,6 +26,9 @@ export function ui3Mode(): Ui3Mode {
   return v === "on" ? "on" : v === "optin" ? "optin" : "off";
 }
 
+/** The look of Dec 28, 2026 for Community (RN_COMM3=1, on top of RN_UI3). Off, every Community page is as it was. */
+export const comm3On = (): boolean => ui3Mode() !== "off" && process.env.RN_COMM3 === "1";
+
 /** A company's public id as the client has it ("c_" and an opaque tail). */
 export const UI3_ID_RE = /^[a-z]_[A-Za-z0-9_-]{4,40}$/;
 /** At most this many saved, and this many hidden, companies are kept. */

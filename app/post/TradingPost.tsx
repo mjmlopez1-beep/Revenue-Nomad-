@@ -384,6 +384,11 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
     // Its list's filter (urlFilter.ts ?cf=), so Back to Contracts comes back to it.
     if (cur.get("p") === "contracts" && cur.get("cf")) q.set("cf", cur.get("cf")!);
   }
+  // Referral partners has an address of its own inside Referrals (RN_COMM3, ui3/work/community/new/Community3.tsx), so a reload or Back opens it again.
+  if (x.p === "referrals" && me.comm3 && typeof window !== "undefined") {
+    const cur = new URLSearchParams(window.location.search);
+    if (cur.get("p") === "referrals" && cur.get("rp") === "partners") q.set("rp", "partners");
+  }
   // Pods keeps the open pod, tab and screen in the address (pods/live.ts POD_KEYS, written by pods/PodsPage.tsx), so a reload reopens them.
   if (x.p === "pods" && typeof window !== "undefined") {
     const cur = new URLSearchParams(window.location.search);
@@ -3731,7 +3736,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const Companies2 = tableSlot ? pageDef(tableSlot)?.component ?? null : null;
   /** The entry on screen (the record's, Home's, the list page's or the page's): whether it draws its own header and strip. */
   const defShown = resultsShown ? null : RecordPage ? pageDef("company2") : onScreen === "today" ? (Home2 ? pageDef("home2") : null) : onScreen === "table" ? (Companies2 && tableSlot ? pageDef(tableSlot) : null) : defNow;
-  const headOwn = !!defShown?.ownHeader && !!defShown.component;
+  // Pods in the look of Dec 28, 2026 (RN_COMM3) stands under the app's own top bar, as the rest of Community does.
+  const headOwn = !!defShown?.ownHeader && !!defShown.component && !(ui3 && me.comm3 && defShown === pageDef("pods"));
 
   /*
    * ----- the new design (RN_UI3): its shell in place of the new look's rail, header and tab bar -----

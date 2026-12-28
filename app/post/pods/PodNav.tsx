@@ -20,7 +20,7 @@ import type { PodPageView, PodsListView } from "./api";
 import { SECTIONS, type Go, type Screen, type Section } from "./parts";
 import "./podnav.css";
 
-const SECTION_ICON: Record<Section, IconName> = { overview: "grid", companies: "building", board: "pipe", talk: "chat" };
+const SECTION_ICON: Record<Section, IconName> = { overview: "grid", companies: "building", board: "pipe", talk: "chat", members: "team" };
 
 /** What the bar says the member is on: the section, or the screen inside the pod. */
 export function screenLabel(s: Screen): string {

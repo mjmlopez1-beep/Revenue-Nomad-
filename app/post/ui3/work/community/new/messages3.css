@@ -1,0 +1,50 @@
+/* Messages and a pod's messages in the look of Dec 28, 2026 (RN_COMM3): messages2.css as it is, on Community's ground. Only under .cx3. */
+.ui3 .cx3 .ms2-cols { grid-template-columns: 336px minmax(0, 1fr); height: calc(100dvh - 224px); margin: 0 0 24px; border-color: var(--bi-line); border-radius: 16px; background: #fff; }
+.ui3 .cx3 .ms2-cols.det { grid-template-columns: 300px minmax(0, 1fr) 300px; }
+/* With less room the card about someone stands over the messages, as it does elsewhere on a small screen. */
+@container bi (max-width: 1000px) {
+  .ui3 .cx3 .ms2-cols.det { position: relative; grid-template-columns: 300px minmax(0, 1fr); }
+  .ui3 .cx3 .ms2-cols.det > .ms2-dt { position: absolute; inset: 0 0 0 auto; z-index: 5; width: 320px; background: #fff; box-shadow: -18px 0 50px rgba(11, 29, 24, .16); }
+}
+.ui3 .cx3 .ms2-cols.solo { grid-template-columns: minmax(0, 1fr); }
+.tp-navbar .cx3 .ms2-cols { height: calc(100dvh - 300px); }
+.ui3 .cx3 .ms2-list-h { gap: 10px; padding: 14px 12px 10px; }
+.ui3 .cx3 .ms2-find { min-height: 40px; border-color: #cbd5d0; border-radius: 11px; background: #fff; }
+.ui3 .cx3 .ms2-filters { gap: 8px; }
+.ui3.ui3 .cx3 .ms2-filter { padding: 0 12px; border: 1px solid var(--bi-field); border-radius: 10px; background: #fff; color: var(--bi-ink); font-weight: 600; }
+.ui3 .cx3 .ms2-filter u { text-decoration: none; font-weight: 500; color: var(--bi-mut); }
+.ui3.ui3 .cx3 .ms2-filter:is([aria-pressed="true"], [data-on]) { border-color: var(--bi-go); background: var(--cx3-pick); color: var(--bi-go); font-weight: 700; }
+.ui3 .cx3 .ms2-row[aria-current] { background: var(--cx3-pick); }
+.ui3 .cx3 .ms2-dot { background: #c9f24b; }
+.ui3 .cx3 .ms2-th { background: #f8faf9; }
+.ui3 .cx3 .ms2-th-h { padding: 12px 22px; background: #fff; }
+.ui3.ui3 .cx3 .ms2-who h2 { font-size: var(--m-fs-16); overflow-wrap: normal; }
+.ui3 .cx3 .ms2-both { background: var(--cx3-quiet); color: var(--cx3-quiet-ink); }
+.ui3 .cx3 .ms2-b { border-color: var(--bi-line); background: #fff; }
+.ui3 .cx3 .ms2-grp.me .ms2-b { border-color: #d9ede4; background: #d9ede4; color: var(--bi-ink); }
+.ui3 .cx3 :is(.ms2-card, .ms2-ask) { border-color: var(--bi-line); background: var(--cx3-band); }
+.ui3 .cx3 .ms2-cp { border-top: 1px solid var(--bi-line); background: #fff; }
+.ui3 .cx3 .ms2-composer { padding-top: 14px; }
+.ui3 .cx3 .ms2-cx { border-color: #b9c5bf; border-radius: 14px; background: #fff; }
+.ui3 .cx3 .ms2-phone .ms2-list-h { padding: 0 0 10px; }
+.ui3 .cx3 .ms2-phone .ms2-filter { min-height: 44px; }
+.ui3 .cx3 .ms2-first { padding-top: 0; } .ui3.ui3 .cx3 .ms2-first h1 { font-size: var(--m-fs-20); }
+
+/* ---------- a pod's messages, with its people ---------- */
+.ui3 .cx3 .cx3-ms.ms2-cols { grid-template-columns: minmax(0, 1fr) 270px; height: calc(100dvh - 258px); overflow: hidden; }
+.tp-navbar .cx3 .cx3-ms.ms2-cols { height: calc(100dvh - 330px); }
+.ui3 .cx3-side { padding: 18px; border-left: 1px solid var(--bi-line); overflow-y: auto; }
+.ui3 .cx3 .cx3-side li { padding: 8px 0; } .ui3.ui3 .cx3 .cx3-side h2 { margin-bottom: 8px; }
+.ui3.ui3 .cx3 .cx3-del { display: block; min-height: 28px; margin-left: auto; color: var(--bi-mut); font-weight: 600; }
+/* Under a mouse it stands beside the message, once the mouse or the keyboard is there. */
+@media (hover: hover) {
+  .ui3.ui3 .cx3 .cx3-del { position: absolute; top: 50%; right: calc(100% + 10px); transform: translateY(-50%); opacity: 0; }
+  .ui3.ui3 .cx3 :is(.ms2-m:hover .cx3-del, .cx3-del:focus-visible) { opacity: 1; }
+}
+@container bi (max-width: 833px) {
+  .ui3 .cx3 .cx3-ms.ms2-cols { grid-template-columns: minmax(0, 1fr); } .ui3 .cx3-side { display: none; }
+}
+@container bi (max-width: 600px) {
+  /* The box to write in stands over the bar at the foot. */
+  .tp-navbar .cx3 .cx3-ms.ms2-cols { height: max(320px, calc(100dvh - 430px)); min-height: 0; }
+}

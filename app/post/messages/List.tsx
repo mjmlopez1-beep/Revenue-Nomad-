@@ -24,8 +24,10 @@ export const useModKey = () => {
 };
 
 export function List({
-  all, shown, on, filter, setFilter, tctx, drafts, notes, onOpen, onHover, onFind, showAll,
+  all, shown, on, filter, setFilter, tctx, drafts, notes, onOpen, onHover, onFind, showAll, bare,
 }: {
+  /** The page has its own head over the card, which says who wrote and starts a message. */
+  bare?: boolean;
   all: ConversationRec[];
   shown: ConversationRec[];
   /** The conversation open beside the list. */
@@ -48,21 +50,22 @@ export function List({
   return (
     <section className="ms2-list" aria-label="Conversations">
       <div className="ms2-list-h">
-        <div className="ms2-list-t">
+        {bare ? null : <div className="ms2-list-t">
           <h1>{wroteLine(waiting)}</h1>
           <button type="button" className="ms2-ib ms2-new" aria-label="New message" title="New message" onClick={onFind}>
             <Ic n="pencil" />
           </button>
-        </div>
+        </div>}
         <button type="button" className="ms2-find" onClick={onFind}>
           <Ic n="search" />
-          <span>Find a person or conversation</span>
+          <span>{bare ? "Find a person or message" : "Find a person or conversation"}</span>
           <kbd>{mod} K</kbd>
         </button>
         <div className="ms2-filters" role="group" aria-label="Show">
           {FILTERS.slice(0, 2).map((f) => (
             <button key={f.key} type="button" className="ms2-filter" aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
               {f.label}
+              {bare && f.key === "unread" && waiting > 0 && <u>{waiting}</u>}
             </button>
           ))}
           <KindMenu filter={filter} set={setFilter} all={all} tctx={tctx} />

@@ -95,7 +95,7 @@ export function toTop(from: Scrolls | null | undefined, win?: { scrollTo: (x: nu
 
 /** The keys Pods keeps in the address. The shell keeps them while the page is Pods (TradingPost.tsx placeUrl). */
 export const POD_KEYS = ["pod", "pv", "co", "mate", "only", "join", "link"] as const;
-const SECTION_KEYS: readonly Section[] = ["overview", "companies", "board", "talk"];
+const SECTION_KEYS: readonly Section[] = ["overview", "companies", "board", "talk", "members"];
 
 /**
  * The screen an address names. A pod with no screen named opens on Overview. ?p=pods alone (the Pods item) is "home",
@@ -119,7 +119,7 @@ export function screenFromQuery(q: URLSearchParams | null): Screen {
   if (pv === "invite") return { k: "invite", id: pod };
   if (pv === "settings") return { k: "settings", id: pod };
   if (pv === "mate" && q.get("mate")) return { k: "mate", id: pod, mate: q.get("mate")! };
-  if (pv === "board" || pv === "talk") return { k: "pod", id: pod, tab: pv };
+  if (pv === "board" || pv === "talk" || pv === "members") return { k: "pod", id: pod, tab: pv };
   if (pv === "reach") return { k: "pod", id: pod, tab: "companies", view: "reach" };
   if (pv === "companies" || pv === "targets" || q.get("only") === "adds") return q.get("only") === "adds" ? { k: "pod", id: pod, tab: "companies", only: "adds" } : { k: "pod", id: pod, tab: "companies" };
   return { k: "pod", id: pod, tab: "overview" };
