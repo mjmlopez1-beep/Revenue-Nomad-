@@ -47,7 +47,19 @@ const setTo = (v: string | undefined, dflt: number) => (/^\d{1,6}$/.test(v?.trim
 export const creditLimits = (env: Record<string, string | undefined> = process.env) => ({ day: setTo(env.RN_VISITORS_CREDITS_DAY, CREDITS_DAILY), month: setTo(env.RN_VISITORS_CREDITS_MONTH, CREDITS_MONTH_MAX) });
 /** Of those, what the kind of a network may take, 1 credit each. An answer is kept for ASK_AGAIN_DAYS. */
 export const NETWORKS_DAILY = 20;
-export const NETWORKS_MONTH_MAX = 100;
+/** As many as the month's credits, so the credits are what a month ends on, not the networks. */
+export const NETWORKS_MONTH_MAX = 1_000;
+/** Of all that, what Merlin's own pages (noteSelf) may use. Past it their visits wait, and members' go on. */
+export const SELF_CREDITS_DAILY = 20;
+export const SELF_CREDITS_MONTH_MAX = 200;
+/** Never past a fifth of everyone's, when those are set lower. */
+export const selfLimits = (env: Record<string, string | undefined> = process.env) => {
+  const all = creditLimits(env);
+  return { day: Math.min(SELF_CREDITS_DAILY, Math.floor(all.day / 5)), month: Math.min(SELF_CREDITS_MONTH_MAX, Math.floor(all.month / 5)) };
+};
+/** Networks new to Merlin, counted on their own: they never take one of members' NETWORKS_DAILY. */
+export const SELF_NETWORKS_DAILY = 4;
+export const SELF_NETWORKS_MONTH_MAX = 25;
 /** Paid questions of whose an address is, for the addresses of one network in a day: many visitors from one network never take everyone's. */
 export const NETWORK_ASKS_DAILY = 2;
 /** "Wrong company?" from this many members hides a company from everyone. */
@@ -467,8 +479,9 @@ export const visitorsHeld = () => ({ answers: st.known.size, today: st.people.si
 export const addressKey = (address: string, nowMs = Date.now()): string => hashed(address, nowMs);
 
 const DAY_N = "coalesce((SELECT n FROM visitor_counts WHERE day = $1::date AND what = $2), 0)";
+type Capped = "lookups" | "networks" | "credits" | "self:networks" | "self:credits";
 /** Takes `n` of today's `what`, in one statement. False: not that many left. With `month`, not in the month either. */
-async function take(p: Pool, day: string, what: "lookups" | "networks" | "credits", n: number, daily: number, month: number | null): Promise<boolean> {
+async function take(p: Pool, day: string, what: Capped, n: number, daily: number, month: number | null): Promise<boolean> {
   const r = await p.query(
     `INSERT INTO visitor_counts AS c (day, what, n) SELECT $1::date, $2, $5::int WHERE ${DAY_N} + $5::int <= $3::int
        AND ($4::int IS NULL OR (SELECT coalesce(sum(n), 0) FROM visitor_counts WHERE what = $2 AND day >= date_trunc('month', $1::date) AND day < date_trunc('month', $1::date) + interval '1 month') + $5::int <= $4::int)
@@ -565,20 +578,23 @@ async function onFile(seed: Seed, s: State): Promise<OnFile> {
 async function whose(address: string, hash: string, site: Site, payer: string, nowMs: number, seed: Seed, s: State): Promise<Found> {
   const had = st.known.get(hash);
   if (had) return had;
-  const now = st.asking.get(hash);
+  // Merlin's own pages ask beside members' places: a member's visit never waits on, or gives up with, one of theirs.
+  const self = site.kind === "merlin";
+  const lane = self ? "self " : "";
+  const now = st.asking.get(lane + hash);
   if (now) return now;
   const from = sourcesNow();
   if (!from || nowMs < st.restTill || nowMs < (st.failed.get(hash) ?? 0) || st.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
   const used = st.used.get(site.key) ?? 0;
   if (site.kind !== "profiles" && used >= SITE_LOOKUPS_DAILY) return { s: "later" };
-  const block = `block ${hashed(blockOf(address), nowMs)}`;
+  const block = `${lane}block ${hashed(blockOf(address), nowMs)}`;
   const byBlock = st.used.get(block) ?? 0;
   if (byBlock >= BLOCK_LOOKUPS_DAILY) return { s: "later" };
   st.used.set(block, byBlock + 1);
   st.used.set(site.key, used + 1);
   const day = dayOf(nowMs);
   // One at a time, so a limit's last one is never taken twice.
-  const may = async (what: "lookups" | "networks" | "credits", n: number, daily: number, month: number | null) => inLane(async () => take(await visitorsPool(), day, what, n, daily, month));
+  const may = async (what: Capped, n: number, daily: number, month: number | null) => inLane(async () => take(await visitorsPool(), day, what, n, daily, month));
   /** The month's brake on all paid lookups (lib/worker/spend.ts) has stopped them. */
   const braked = spendOf(s, nowMs, null).level === "stop";
   const answered = async <X>(what: string, q: Promise<X | null>): Promise<X | null> => {
@@ -599,27 +615,30 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   /** A question that costs: its price is taken before it is asked, so the last credits are never spent twice, and put right by what it did cost. */
   const paid = async <X extends { credits: number }>(what: string, price: number, q: () => Promise<X | null>, share = async () => true): Promise<X | null> => {
     const limit = creditLimits();
+    const own = selfLimits();
     const month = monthOf(nowMs);
     const most = MEMBER_CREDITS_MAX[visitorPlan(s, payer, nowMs) ?? "pro"];
-    const self = site.kind === "merlin";
     const taken = !braked && (await inLane(async () => {
       const p = await visitorsPool();
-      // Merlin's own pages are nobody's month: only everyone's limits hold there.
-      if (self) return take(p, day, "credits", price, limit.day, limit.month);
+      // Merlin's own pages are nobody's month: they have a small share of everyone's, and never go past it.
+      if (self) {
+        if (!(await take(p, day, "self:credits", price, own.day, own.month))) return false;
+        if (await take(p, day, "credits", price, limit.day, limit.month)) return true;
+        await p.query("UPDATE visitor_counts SET n = greatest(0, n - $2::int) WHERE day = $1::date AND what = 'self:credits'", [day, price]);
+        return false;
+      }
       const spent = (await p.query<{ n: number }>("SELECT n FROM visitor_spent WHERE member = $1 AND month = $2::date", [payer, month])).rows[0]?.n ?? 0;
       if (spent + price > most || !(await take(p, day, "credits", price, limit.day, limit.month))) return false;
       await p.query("INSERT INTO visitor_spent AS v (member, month, n) VALUES ($1, $2::date, $3) ON CONFLICT (member, month) DO UPDATE SET n = v.n + excluded.n", [payer, month, price]);
       return true;
     }));
     if (!taken) return null;
-    if (self) tally(nowMs, "self:credits", price);
     const asks = await share();
     const x = asks ? await answered(what, q()) : null;
     // No answer: it may have cost its price, so that stays counted.
     const cost = x ? Math.ceil(x.credits) : asks ? price : 0;
-    if (self && cost !== price) tally(nowMs, "self:credits", cost - price);
     if (cost !== price)
-      await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = 'credits'", [day, cost - price, payer, month]);
+      await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = ANY($5)", [day, cost - price, payer, month, self ? ["credits", "self:credits"] : ["credits"]]);
     return x;
   };
   /** The number of the network this address is on, once it is known. */
@@ -632,20 +651,21 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
       number = /^AS\d+(?=\s|$)/i.exec(n?.org ?? "")?.[0].toUpperCase() ?? "";
       return n;
     },
-    kind: (asn) => shared(asn, async () => {
+    kind: (asn) => shared(lane + asn, async () => {
       const p = await visitorsPool();
       const kept = (await p.query<Kind>("SELECT kind, site FROM visitor_networks WHERE asn = $1 AND day > $2::date", [asn, dayOf(nowMs, ASK_AGAIN_DAYS)])).rows[0];
       if (kept) return kept;
-      const k = await paid("kind", KIND_PRICE, () => from.kind(asn), () => may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX));
+      const k = await paid("kind", KIND_PRICE, () => from.kind(asn), () => (self ? may("self:networks", 1, SELF_NETWORKS_DAILY, SELF_NETWORKS_MONTH_MAX) : may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX)));
       if (!k) return null;
       await p.query("INSERT INTO visitor_networks (asn, kind, site, day) VALUES ($1, $2, $3, $4::date) ON CONFLICT (asn) DO UPDATE SET kind = excluded.kind, site = excluded.site, day = excluded.day", [asn, k.kind, k.site, day]);
       return { kind: k.kind, site: k.site };
     }),
     pointsBack: (name, a) => from.pointsBack(name, a),
     company: async (a) => {
-      const left = () => (st.nets.get(number) ?? 0) < NETWORK_ASKS_DAILY;
+      const at = lane + number;
+      const left = () => (st.nets.get(at) ?? 0) < NETWORK_ASKS_DAILY;
       if (!left()) return null;
-      return (await paid("company", HIT_PRICE, () => from.company(a), async () => left() && !!st.nets.set(number, (st.nets.get(number) ?? 0) + 1)))?.sites ?? null;
+      return (await paid("company", HIT_PRICE, () => from.company(a), async () => left() && !!st.nets.set(at, (st.nets.get(at) ?? 0) + 1)))?.sites ?? null;
     },
   };
   const asked = onFile(seed, s).then((file) => whoseNetwork(address, ask, file)).then((x) => {
@@ -654,11 +674,11 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     st.known.set(hash, x);
     return x;
   });
-  st.asking.set(hash, asked);
+  st.asking.set(lane + hash, asked);
   try {
     return await asked;
   } finally {
-    st.asking.delete(hash);
+    st.asking.delete(lane + hash);
   }
 }
 
@@ -731,8 +751,8 @@ const SELF: Site = { key: "merlin", kind: "merlin", member: "", host: new URL(SI
 /** A browser that asks not to be tracked opened one: a number, and nothing about it is read. */
 export const noteSelfAsked = (nowMs = Date.now()): void => (selfOn() ? tally(nowMs, "self:asked") : undefined);
 /**
- * Someone who isn't signed in opened one of Merlin's own public pages (RN_VISITORS_SELF, app/api/visitors/self). The same rules, sources and
- * limits as a visit to a member, kept in a table of its own that nothing a member sees ever reads, and counted under "self:". It is
+ * Someone who isn't signed in opened one of Merlin's own public pages (RN_VISITORS_SELF, app/api/visitors/self). The same rules and sources
+ * as a visit to a member, with a small share of the limits (SELF_CREDITS_DAILY and the rest), kept in a table of its own that nothing a member sees ever reads, and counted under "self:". It is
  * no word from revenuenomad.com. Never throws.
  */
 export async function noteSelf(hit: SelfHit, raw: string, nowMs = Date.now()): Promise<void> {
@@ -776,6 +796,8 @@ export interface SelfScore {
   named: number;
   asked: number;
   credits: number;
+  /** The most credits its visits may use in a day and a month. */
+  most: { day: number; month: number };
   why: Partial<Record<Ruled | "unconfirmed" | "later", number>>;
   companies: number;
   names: SelfCompany[];
@@ -798,7 +820,7 @@ export async function selfScore(days = 30, nowMs = Date.now()): Promise<SelfScor
   const get = (k: string) => n.get(k) ?? 0;
   const why = Object.fromEntries([...n].flatMap(([k, x]) => (k.startsWith("ruled:") ? [[k.slice(6), x]] : k === "unconfirmed" || k === "later" ? [[k, x]] : [])).filter(([, x]) => Number(x) > 0));
   return {
-    visits: get("visits"), looked: get("looked"), named: get("named"), asked: get("asked"), credits: get("credits"), why, companies: rows[0]?.total ?? 0,
+    visits: get("visits"), looked: get("looked"), named: get("named"), asked: get("asked"), credits: get("credits"), most: selfLimits(), why, companies: rows[0]?.total ?? 0,
     names: rows.map(({ total: _, ...r }) => ({ ...r, name: nameOf(r.website)?.name ?? null, owner: marks.get(printOf(r.website)) ?? null })),
   };
 }

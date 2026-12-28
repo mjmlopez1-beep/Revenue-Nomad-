@@ -287,17 +287,17 @@ function NameRows<X extends { website: string; name: string | null; owner: "righ
 const SELF_WORDS: Record<SelfCompany["pages"][number], string> = { home: "Home", founding: "Founding", beta: "Beta", rates: "Rates", connector: "Connector", privacy: "Privacy", terms: "Terms", data: "Your data" };
 const SELF_WHY = { ...RULED_WORDS, unconfirmed: "Not sure, so not named", later: "A limit was reached, or a source was away" };
 /** Which companies open Merlin's own public pages (RN_VISITORS_SELF): 30 days, for the owner alone. Never a visitor, or how often one came. */
-export function SelfCard({ d, limits, mark }: { d: SelfScore; limits: Score["limits"]; mark: Mark }) {
+export function SelfCard({ d, mark }: { d: SelfScore; mark: Mark }) {
   const why = (Object.keys(SELF_WHY) as (keyof typeof SELF_WHY)[]).map((k) => ({ k, n: d.why[k] ?? 0 })).filter((x) => x.n).sort((a, b) => b.n - a.n);
   return (
     <article className="a3-card" data-a3-self>
       <Tab tone="gold">Only you see this</Tab>
-      <h2>{!d.visits ? "No one visited Merlin's public pages in 30 days." : d.companies ? `Merlin named ${plural(d.companies, "company", "companies")} that visited it in 30 days.` : "Merlin could name no company that visited it in 30 days."}</h2>
+      <h2>{!d.visits ? "No one visited Merlin's public pages in 30 days." : d.companies ? `Merlin named ${plural(d.companies, "company", "companies")} that visited Merlin in 30 days.` : "Merlin could name no company that visited Merlin in 30 days."}</h2>
       {d.names.length ? <NameRows names={d.names} mark={mark} sub={(x) => [x.name ? x.website : null, x.pages.map((p) => SELF_WORDS[p]).join(", "), day(x.last), HOW_WORDS[x.how]]} /> : null}
       <ul className="a3-list">
         <Line icon="eye" title="Visits" n={num(d.visits)} />
         <Line icon="building" title="Got a name" n={num(d.named)} />
-        <Line icon="coin" title="Firecrawl credits" sub={`Part of the ${num(limits.day)} a day, ${num(limits.month)} a month`} n={num(d.credits)} />
+        <Line icon="coin" title="Firecrawl credits" sub={`Stops at ${num(d.most.day)} a day, ${num(d.most.month)} a month`} n={num(d.credits)} />
       </ul>
       {why.length || d.asked ? (
         <Fold label="Why the rest have no name">
@@ -355,7 +355,7 @@ function Looking() {
   return (
     <>
       <LookingCard d={d} />
-      {d.self ? <SelfCard d={d.self} limits={d.limits} mark={mark} /> : null}
+      {d.self ? <SelfCard d={d.self} mark={mark} /> : null}
       {d.names?.length ? <NamesCard names={d.names} unchecked={d.unchecked ?? 0} mark={mark} /> : null}
     </>
   );
