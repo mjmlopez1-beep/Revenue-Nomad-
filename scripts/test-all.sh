@@ -34,6 +34,7 @@ export -n PORT MOCK_BASE # each suite below is told its own port
 # (scripts/test-ci.sh PROD_DEFAULTS=1). The suites that depend on them read them and check what each value means;
 # the beta suite, the "beta" journeys and scripts/test-soon.mts turn them off again to check the defaults members get.
 export RN_ULTRA="${RN_ULTRA-on}" RN_PROPOSALS="${RN_PROPOSALS-on}" RN_CONTRACTS_OPEN="${RN_CONTRACTS_OPEN-on}"
+export RN_LIKE2=1
 # The servers are started with these as RN_SUPPORT_EMAIL and RN_INTRO_EMAIL, and the checks expect them in View.contact.
 SUPPORT_EMAIL="support-qa@example.com"
 INTRO_EMAIL="intro-qa@example.com"
