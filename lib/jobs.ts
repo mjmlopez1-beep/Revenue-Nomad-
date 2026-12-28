@@ -148,6 +148,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
     void import("./enrich/deptHeadcount")
       .then((m) => alone("headcount", () => m.maybeDeptHeadcount(nowMs)))
       .catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
+  // The second reader of how a company sells (lib/sells2, RN_SELLS2=1): goes on with a run or a test an admin started. Nothing starts by itself.
+  if (process.env.RN_SELLS2) await part("sells2", async () => (await import("./sells2/run")).sells2Tick(nowMs));
   // A starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record.
   if (process.env.RN_STARTER === "1") await part("starter emails", async () => (await import("./starter/run")).maybeStarter());
   // Keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most

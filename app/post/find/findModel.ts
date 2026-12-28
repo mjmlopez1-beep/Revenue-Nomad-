@@ -300,7 +300,7 @@ export function findRun(kind: FindKind, infos: CoInfo[], me: Me, f: Filters, q: 
   const all = baseRows(kind, infos);
   const { rows, facets } = applyFilters(all, f, "all", q, me);
   // Lookalikes on Best fit: the most traits shared first.
-  const sorted = kind === "lookalikes" && sort === "best" && !q ? rankLike(rows, f.like).map((x) => x.row) : sortRows(rows, sortsFor(KIND_TYPE[kind]).some((s) => s.key === sort) ? sort : "best", false, q, { me });
+  const sorted = kind === "lookalikes" && sort === "best" && !q ? rankLike(rows, f.like, [], !!me.like2).map((x) => x.row) : sortRows(rows, sortsFor(KIND_TYPE[kind]).some((s) => s.key === sort) ? sort : "best", false, q, { me });
   if (kind === "fractionals") {
     const fr = directory ? fractionalsAt(directory, rows) : null;
     return { rows: sorted, facets, fractionals: fr, n: fr?.length ?? 0 };

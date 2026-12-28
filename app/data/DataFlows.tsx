@@ -106,7 +106,7 @@ const googleSend = (send: boolean): Service[] => [
   ...(visitorsInPolicy() ? visitorsServices() : []),
 ];
 
-export function DataFlows({ send = false, pods = false, rn = false, warm2 = false, sow = false }: { /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). */ sow?: boolean; /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
+export function DataFlows({ send = false, pods = false, rn = false, warm2 = false, sow = false, sites = false }: { /** Merlin reads companies' own pages with a model (lib/sells2, RN_SELLS2). */ sites?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). */ sow?: boolean; /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
   /** The one way another member sees anything of who a member knows. */
   const inPod = pods ? ` The one exception is pods. ${POD_SEES} ${POD_BEFORE}` : "";
   /** Money is on (lib/moneyStore.ts, RN_MONEY on top of RN_PIPE2). */
@@ -131,7 +131,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               When an AI model is used
             </h2>
             <p className="cl-p">
-              Merlin uses an AI model only when a member asks it to draft or read something for them, and each use is off until the member agrees: drafting or changing a
+              {sites ? "For members, Merlin uses an AI model only when one of them asks it to draft" : "Merlin uses an AI model only when a member asks it to draft"} or read something for them, and each use is off until the member agrees: drafting or changing a
               proposal, reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case, reading a resume the member picks while
               setting up{sow ? ", reading an SOW the member adds in Money" : ""}, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
               never the transcript, file or conversation it was given, and Anthropic does not use it for training.
@@ -147,6 +147,13 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
                 For an SOW, that request holds the words of the file and nothing else: not the file, not its name, and nothing from the member&apos;s account. Merlin takes the words out of the PDF or Word file on its own
                 server first. Every price, date and notice that comes back is looked up in the file, and what isn&apos;t written there is asked, never filled in. A member who says no can still
                 add an SOW: Merlin reads it by its own rules, with no AI model, and asks about more of it.
+              </p>
+            )}
+            {sites && (
+              <p className="cl-p">
+                Merlin also uses an AI model to read how a company sells. The words of the company&apos;s own public pages (its homepage, and its pricing and industries or customers pages) go to
+                Anthropic&apos;s API with the pages&apos; addresses. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about a member goes with them. Merlin keeps an answer only
+                when the sentence it came from is on the page.
               </p>
             )}
             <p className="cl-p">
@@ -165,7 +172,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <h2 className="df-h" id="df-train">
               Does any of it train someone&apos;s AI model?
             </h2>
-            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft{sow ? " or a reading" : ""} is not used to train its models, and Merlin sends nothing to any other model provider.</p>
+            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft{sow || sites ? " or a reading" : ""} is not used to train its models, and Merlin sends nothing to any other model provider.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
               never used to train AI models. It is used only to show a member their own network, on Merlin and in Merlin&apos;s emails to that member alone, and is

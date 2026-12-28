@@ -26,8 +26,8 @@ import { post, useToast } from "../../ui/shared";
 import { clayTapWaiting } from "../clayClient";
 import { referOfferFor } from "../company/referOffer";
 import { RecordEnvProvider, recordEnv } from "../company/sections/Record";
-import { defaultSeeds, profileOf } from "../find/lookalikes";
-import { likeParts, likeShared, shown, type CoInfo, isDemandRole } from "../model";
+import { defaultSeeds, like2Row, profileOf } from "../find/lookalikes";
+import { likeParts, likeShared, likeTest, shown, type CoInfo, isDemandRole } from "../model";
 import { useKnown } from "../network/usePaths";
 import { useWayIn } from "../network/useWays";
 import { useMedia } from "../hooks";
@@ -138,9 +138,16 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   // The member's past client most like it, by the traits they share.
   const like = useMemo(() => {
     let out: { name: string; same: number; of: number } | null = null;
+    let best = 0;
     for (const sid of defaultSeeds(c.infos, me)) {
       const s = sid === id ? null : c.byId.get(sid);
       if (!s || s.c.hidden) continue;
+      if (me.like2) {
+        const tokens = profileOf([s], null, true);
+        const r = like2Row({ key: id, i }, tokens);
+        if (likeTest(tokens, [], true)({ key: id, i }) && r.shared.length && (!best || r.points > best)) [out, best] = [{ name: s.c.name, same: r.shared.length, of: r.of }, r.points];
+        continue;
+      }
       const parts = likeParts(profileOf([s]));
       const same = parts.traits.length ? likeShared(parts, { key: id, i }).length : 0;
       if (same && (!out || same > out.same)) out = { name: s.c.name, same, of: parts.traits.length };

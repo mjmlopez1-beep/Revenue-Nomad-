@@ -1,0 +1,183 @@
+/**
+ * Checks of likeness by the new rule (lib/like.ts, RN_LIKE2), against the older count of shared traits, on 200 made-up
+ * companies whose right answers are known: each is made from one of 20 kinds of business (what it sells, to whom), and a
+ * company is truly like a client when both are of the same kind. Size, revenue and region are drawn at random, and facts go
+ * missing at random, the way they do on file.
+ *
+ *   npx tsx scripts/test-like2.mts
+ */
+import type { Cell, CompanyRec, Me } from "../lib/tableTypes";
+import { ANY, NO_FACTS, like2On, likeWhy, likeness, sameWhat, type LikeFacts } from "../lib/like";
+import { EMPTY_FILTERS, applyFilters, decodeFilters, deriveAll, encodeFilters, likeParts, likeTest, rowsFor } from "../app/post/model";
+import { like2Row, likeFilters, lookalikesFor, profileOf, rankLike, traitChips, withoutTrait } from "../app/post/find/lookalikes";
+import { likeStep } from "../app/onboard/setupModel";
+import { sellsMoreOf, type Answer } from "../lib/sells2/types";
+import { RN_INDUSTRIES } from "../lib/tableFields";
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)}`.slice(0, 600)}`);
+};
+
+/* ---------- the rule, one case at a time ---------- */
+
+const f = (x: Partial<LikeFacts>): LikeFacts => ({ ...NO_FACTS, ...x });
+const client = f({ sellsTo: ["Restaurants"], what: ["payroll software"], industry: ["SaaS"], customerSize: ["SMB"], model: ["B2B"], fns: ["Sales"], employees: ["51–200"], revenue: ["$5M–$20M"], region: ["Texas"] });
+const is = (x: Partial<LikeFacts>, p = client) => likeness(p, f(x)).match;
+check("size, revenue and region alone are never a match", !is({ employees: ["51–200"], revenue: ["$5M–$20M"], region: ["Texas"] }) && !is({ employees: ["51–200"], revenue: ["$5M–$20M"], region: ["Texas"], industry: ["Construction"] }));
+check("nor with the function hired and the model besides", !is({ employees: ["51–200"], revenue: ["$5M–$20M"], region: ["Texas"], fns: ["Sales"], model: ["B2B"], customerSize: ["SMB"] }));
+check("the same customers and something else are", is({ sellsTo: ["Restaurants"], customerSize: ["SMB"] }) && is({ sellsTo: ["Restaurants"], what: ["payroll platform for restaurants"] }));
+check("the same industry and something else are", is({ industry: ["SaaS"], fns: ["Sales"] }) && is({ industry: ["SaaS"], employees: ["51–200"], revenue: ["$5M–$20M"] }));
+check("the same industry alone is not", !is({ industry: ["SaaS"] }) && !is({ industry: ["SaaS"], region: ["Ohio"] }));
+check("unknown is no miss: the same industry and size, with nothing else on file, still match", is({ industry: ["SaaS"], employees: ["51–200"] }));
+check("  and stand lower than one with more shared", likeness(client, f({ industry: ["SaaS"], employees: ["51–200"] })).points < likeness(client, f({ industry: ["SaaS"], employees: ["51–200"], sellsTo: ["Restaurants"] })).points);
+check("  and higher than one whose customers are known to differ", likeness(client, f({ industry: ["SaaS"], employees: ["51–200"] })).points > likeness(client, f({ industry: ["SaaS"], employees: ["51–200"], sellsTo: ["Government"] })).points);
+check("known to sell to someone else: the industry and size are not enough", !is({ industry: ["SaaS"], employees: ["51–200"], revenue: ["$5M–$20M"], sellsTo: ["Government"] }));
+check("selling to any business is neither the same nor different", (() => { const l = likeness(client, f({ industry: ["SaaS"], fns: ["Sales"], sellsTo: [ANY] })); return l.match && !l.shared.includes("sellsTo") && !l.missed.includes("sellsTo"); })());
+check("two that sell to any business share their customers", likeness(f({ sellsTo: [ANY], customerSize: ["SMB"] }), f({ sellsTo: [ANY], customerSize: ["SMB"] })).match);
+check("a related industry counts, for less, and leads to a match only with the same thing sold", !is({ industry: ["Enterprise Software"], employees: ["51–200"], revenue: ["$5M–$20M"] }) && is({ industry: ["Enterprise Software"], what: ["restaurant payroll"] }));
+check("a client with industry and region alone on file still finds its like", is({ industry: ["SaaS"], region: ["Texas"] }, f({ industry: ["SaaS"], region: ["Texas"] })));
+check("nothing on file on either side is never a match", !is({}) && !is({ industry: ["SaaS"] }, NO_FACTS));
+check("what it sells is read by the words that say something", sameWhat("payroll software", "payroll for restaurants") && !sameWhat("payroll software", "billing software") && !sameWhat("commercial roofing", "commercial cleaning") && !sameWhat("software platform", "software platform"));
+const why = (x: Partial<LikeFacts>) => { const l = likeness(client, f(x)); return likeWhy(l, client, f(x)); };
+check("the why line names the customers first", why({ sellsTo: ["Restaurants"], industry: ["SaaS"], employees: ["51–200"], region: ["Texas"] }) === "Also sells to Restaurants, same industry and same size", why({ sellsTo: ["Restaurants"], industry: ["SaaS"], employees: ["51–200"], region: ["Texas"] }));
+check("  what it sells in its own words", why({ industry: ["SaaS"], what: ["payroll for cafes"] }) === "Also sells payroll for cafes and same industry", why({ industry: ["SaaS"], what: ["payroll for cafes"] }));
+check("  and a related industry as one", why({ industry: ["Enterprise Software"], what: ["payroll for cafes"], fns: ["Sales"] }) === "Also sells payroll for cafes, a related industry and also hired Sales", why({ industry: ["Enterprise Software"], what: ["payroll for cafes"], fns: ["Sales"] }));
+check("the switch is off by default", !like2On({}) && !like2On({ RN_LIKE2: "0" }) && like2On({ RN_LIKE2: "1" }));
+
+/* ---------- 200 made-up companies ---------- */
+
+type Kind = { industry: string; to: string; what: string; size: string; model: string; fn: string };
+const K = (industry: string, to: string, what: string, size: string, model: string, fn: string): Kind => ({ industry, to, what, size, model, fn });
+const KINDS: Kind[] = [
+  K("SaaS", "Restaurants", "shift scheduling software", "SMB", "B2B", "Sales"),
+  K("SaaS", "Healthcare Providers & Health Systems", "patient intake software", "Enterprise", "B2B", "Marketing"),
+  K("SaaS", "General Contractors & Builders", "job costing software", "Mid-market", "B2B", "Sales"),
+  K("SaaS", "Law Firms & Legal Departments", "contract review software", "Mid-market", "B2B", "Marketing"),
+  K("SaaS", "Banking & Credit Unions", "loan origination software", "Enterprise", "B2B", "Sales"),
+  K("Cybersecurity", "Banking & Credit Unions", "fraud detection", "Enterprise", "B2B", "Marketing"),
+  K("Cybersecurity", "Healthcare Providers & Health Systems", "device security monitoring", "Enterprise", "B2B", "Sales"),
+  K("Fintech", "Restaurants", "card payment terminals", "SMB", "B2B", "Finance"),
+  K("Fintech", "General Contractors & Builders", "invoice financing", "SMB", "B2B", "Finance"),
+  K("Advertising & Media Agencies", "Healthcare Providers & Health Systems", "patient acquisition campaigns", "Mid-market", "B2B", "Sales"),
+  K("Advertising & Media Agencies", "Law Firms & Legal Departments", "legal search advertising", "SMB", "B2B", "Sales"),
+  K("Staffing & Recruiting", "Healthcare Providers & Health Systems", "travel nurse staffing", "Enterprise", "B2B", "Operations"),
+  K("Staffing & Recruiting", "General Contractors & Builders", "skilled trades staffing", "Mid-market", "B2B", "Operations"),
+  K("General Contractors & Builders", "Commercial Real Estate", "warehouse building", "Enterprise", "B2B", "Finance"),
+  K("General Contractors & Builders", "State & Local Government", "bridge repair", "Enterprise", "B2B", "Operations"),
+  K("Freight & Trucking", "Restaurants", "refrigerated freight", "Mid-market", "B2B", "Operations"),
+  K("Freight & Trucking", "Brick & Mortar Retail", "parcel fulfilment", "SMB", "B2B", "Operations"),
+  K("EdTech", "K-12 Schools & Districts", "classroom reading lessons", "Mid-market", "B2B", "Marketing"),
+  K("Consumer Goods & CPG (Non-Food)", "", "outdoor clothing", "", "D2C", "Marketing"),
+  K("Consumer Goods & CPG (Non-Food)", "", "pet food", "", "D2C", "Marketing"),
+];
+check("the made-up industries are on the platform's own list", KINDS.every((k) => RN_INDUSTRIES.includes(k.industry) && (!k.to || RN_INDUSTRIES.includes(k.to))));
+let seedN = 7;
+const rnd = () => ((seedN = (seedN * 48271) % 2147483647) / 2147483647);
+const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
+const val = (v: string): Cell => ({ s: "value", v, ver: 0 }) as Cell;
+const EMPTY: Cell = { s: "empty" };
+const SIZES = ["11–50", "51–200", "201–500"];
+const REV = ["$1M–$5M", "$5M–$20M", "$20M–$50M"];
+const PLACES = ["Austin, TX", "Columbus, OH", "Denver, CO", "Boston, MA"];
+/** `told`: how many companies have what they sell and to whom on file. */
+function world(told: number): { recs: CompanyRec[]; kind: Map<string, number> } {
+  seedN = 7;
+  const kind = new Map<string, number>();
+  const recs = Array.from({ length: 200 }, (_, n) => {
+    const at = n % KINDS.length;
+    const k = KINDS[at];
+    const id = `c_${n}`;
+    kind.set(id, at);
+    const mine = n < KINDS.length;
+    const put = (v: string, p: number) => (rnd() < p && v ? val(v) : EMPTY);
+    const own = mine || rnd() < told;
+    const hired = mine || rnd() < 0.3;
+    // Two in ten sell under the related name of their industry, and one in five hired another function.
+    const ind = k.industry === "SaaS" && rnd() < 0.2 ? "Enterprise Software" : k.industry;
+    const fn = rnd() < 0.8 ? k.fn : pick(["Sales", "Marketing", "Finance", "Operations"]);
+    return {
+      id,
+      name: `Made-up ${n}`,
+      iconDomain: null,
+      cells: { website: EMPTY, industry: mine ? val(ind) : put(ind, 0.95), employees: mine ? val(pick(SIZES)) : put(pick(SIZES), 0.85), revenue: mine ? val(pick(REV)) : put(pick(REV), 0.6), hq: mine ? val(pick(PLACES)) : put(pick(PLACES), 0.9), sellsTo: own ? val(k.to || "") : EMPTY, customerSize: own ? put(k.size, 0.6) : EMPTY, businessModel: own ? val(k.model) : EMPTY },
+      ...(own ? { sellsMore: { what: k.what } } : {}),
+      friendly: { score: 30, tier: "Medium", fractional: 1, open: 0, functions: hired ? [fn] : [], operators: 0, recent: 0 },
+      engagements: hired ? [{ id: `e_${n}`, source: "", verified: false, cells: { function: val(fn), status: val("Ended"), type: val("Fractional"), start: val("2025-09") }, people: [], ...(mine ? { yours: true } : {}) }] : [],
+      people: [],
+      following: false,
+      facts: { known: 0, locked: 0, missing: 0 },
+      updatedAt: null,
+      mine: false,
+    } as unknown as CompanyRec;
+  });
+  for (const r of recs) if ((r.cells.sellsTo as { v?: string }).v === "") r.cells.sellsTo = EMPTY;
+  return { recs, kind };
+}
+const meOf = (two: boolean) => ({ id: "m1", function: "Sales", icp: null, savedViews: [], benchRates: [], earnCap: 25, ...(two ? { like2: true } : {}) }) as unknown as Me;
+interface Score { listed: number; right: number; precision: number; recall: number; top5: number }
+function score(told: number, two: boolean): Score {
+  const { recs, kind } = world(told);
+  const infos = deriveAll(recs);
+  const me = meOf(two);
+  let listed = 0;
+  let right = 0;
+  let top = 0;
+  let topOf = 0;
+  for (let at = 0; at < KINDS.length; at++) {
+    const { ranked } = lookalikesFor(infos, me, [`c_${at}`]);
+    const hits = ranked.map((r) => kind.get(r.row.i.c.id) === at);
+    listed += hits.length;
+    right += hits.filter(Boolean).length;
+    top += hits.slice(0, 5).filter(Boolean).length;
+    topOf += 5;
+  }
+  const all = 200 - KINDS.length;
+  return { listed, right, precision: right / Math.max(1, listed), recall: right / all, top5: top / topOf };
+}
+const pct = (x: number) => `${Math.round(x * 100)}%`;
+const table: Record<string, { old: Score; now: Score }> = {};
+for (const told of [0.11, 0.6, 0.9]) {
+  const [old, now] = [score(told, false), score(told, true)];
+  table[told] = { old, now };
+  for (const [w, x] of [["old", old], ["new", now]] as const) console.log(`     ${pct(told)} of companies say who they sell to, ${w} rule: ${x.listed} listed, ${pct(x.precision)} right; ${pct(x.recall)} of the right ones listed; ${pct(x.top5)} of the first five right`);
+}
+for (const told of [0.11, 0.6, 0.9]) {
+  const { old, now } = table[told];
+  check(`with ${pct(told)} told, more of what is listed is right than before`, now.precision > old.precision, table[told]);
+  check(`  and more of the first five are`, now.top5 > old.top5, table[told]);
+}
+check("once most companies say who they sell to, four of the first five are right", table[0.9].now.top5 >= 0.8, table[0.9].now);
+check("  and nine in ten of the right ones the older rule lists are still listed", table[0.9].now.right >= 0.9 * table[0.9].old.right, table[0.9]);
+
+/* ---------- the places that read it ---------- */
+
+const { recs } = world(0.9);
+const infos = deriveAll(recs);
+const on = meOf(true);
+const off = meOf(false);
+const seed = infos[0];
+const t2 = profileOf([seed], null, true);
+const t1 = profileOf([seed]);
+check("with the switch off, the profile is the one it was", !t1.some((t) => /^[acwbt]:/.test(t)) && JSON.stringify(t2.filter((t) => !/^[acwbt]:/.test(t))) === JSON.stringify(t1), { t1, t2 });
+check("the older rule passes over the new tokens, so a list saved with them reads the same once it is off", (() => { const a = likeTest(t1); const b = likeTest(t2); return rowsFor("companies", infos).every((r) => a(r) === b(r)); })());
+check("the page shows the same traits as before", JSON.stringify(traitChips(t1)) === JSON.stringify(traitChips(t2)) && JSON.stringify(likeParts(t1).traits) === JSON.stringify(likeParts(t2).traits));
+check("the tokens keep their way through an address", JSON.stringify(decodeFilters(encodeFilters({ ...EMPTY_FILTERS, like: t2 })).like) === JSON.stringify(t2));
+const none = withoutTrait(withoutTrait(t2, "sellsTo"), "industry");
+check("with its customers and industry turned off nothing is alike", !none.some((t) => /^[siacwbt]:/.test(t)) && applyFilters(rowsFor("companies", infos), likeFilters(none), "all", "", on, true).rows.length === 0, none);
+const ranked = lookalikesFor(infos, on, ["c_0"]).ranked;
+check("the best match says why in plain words", /^Also sells to /.test(ranked[0]?.why ?? "") && ranked[0].like === "Made-up 0", ranked[0]?.why);
+check("a match counts only the traits on file on both sides", ranked.every((r) => r.of !== undefined && r.shared.length <= r.of && r.of <= likeParts(t2).traits.length));
+const step = likeStep(infos, on, ["c_0"]);
+check("set-up's lookalikes are the same list", JSON.stringify(step.ranked.map((r) => r.row.i.c.id)) === JSON.stringify(ranked.map((r) => r.row.i.c.id)));
+check("with the switch off no row carries the new rule's marks", rankLike(applyFilters(rowsFor("companies", infos), likeFilters(t1), "all", "", off, true).rows, t1, [seed]).every((r) => r.of === undefined && r.share === undefined));
+check("a company with nothing shared has an empty why", like2Row({ key: "x", i: deriveAll([{ ...recs[5], id: "x", cells: { ...recs[5].cells, industry: EMPTY, employees: EMPTY, revenue: EMPTY, hq: EMPTY, sellsTo: EMPTY, customerSize: EMPTY, businessModel: EMPTY }, sellsMore: undefined, engagements: [], friendly: { ...recs[5].friendly, functions: [] } } as never])[0] }, t2).why === "");
+const said = (v: string) => ({ v, q: "x", url: "https://alderbrook.test/" });
+const ans: Answer = { sellsTo: [said("SaaS")], any: said("yes"), team: [said("Finance")], what: said("payroll software") };
+check("a hidden company's own words never leave the server", JSON.stringify(sellsMoreOf(ans, true)) === JSON.stringify({ sellsMore: { any: true, team: ["Finance"] } }) && sellsMoreOf(ans, false).sellsMore?.what === "payroll software" && !sellsMoreOf(undefined, false).sellsMore);
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

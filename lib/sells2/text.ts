@@ -1,0 +1,154 @@
+/**
+ * What leaves Merlin for the second reader: the words of up to three public pages of a company's own site, and their
+ * addresses. People come out first (names, emails, phone numbers), and so does any line written to steer a reader.
+ * Nothing of a member, a deal, pay or credits is ever part of it: this file sees pages only. Pure.
+ */
+import { createHash } from "node:crypto";
+import { readPage, type SellPage, type SellPageKind } from "../about/sells";
+import { keptName } from "../leaders/extract";
+import { FUNCTIONS, RN_INDUSTRIES } from "../tableFields";
+import { SYNONYMS } from "../about/synonyms";
+import { GIVEN } from "./given";
+
+/** The most letters kept of each page. */
+const LETTERS: Record<SellPageKind, number> = { home: 5000, pricing: 1500, industries: 3500, customers: 2500 };
+export const TEXT_LETTERS = LETTERS.home + LETTERS.industries + LETTERS.customers;
+
+const EMAIL = /[A-Za-z0-9._%+-]+\s?(?:@|\[at\]|\(at\))\s?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+const PHONE = /(?<![\d$.,])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]\d{3,4}[\s.-]\d{3,4}(?!\d)|\+\d[\d\s().-]{7,}\d/g;
+const TITLE = String.raw`(?:C[EFOTRMIP]O|CHRO|CISO|Chief\s+\p{L}+(?:\s+\p{L}+)?\s+Officer|(?:Co-?)?[Ff]ounder|President|Owner|Partner|Principal|Chair(?:man|woman)?|Director|(?:Senior\s+|Executive\s+)?(?:VP|Vice President)|Head of|General Manager|Manager|Superintendent|Dr\.?|Attorney|Physician|Coach|Controller|Administrator)`;
+const NAME = String.raw`\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}\.?)?\s+\p{Lu}[\p{L}'’-]+`;
+/** "Vera Tran, CEO", "Vera Tran - Head of Sales", "Dr. Vera Tran", "CEO Vera Tran". */
+const NAME_TITLE = new RegExp(String.raw`(${NAME})(?=\s*(?:[,|·–—-]|\bis\b)\s*(?:the\s+|our\s+)?(?:\p{L}+\s+){0,2}${TITLE}(?!\p{L}))`, "gu");
+const TITLE_NAME = new RegExp(String.raw`(?<!\p{L})(?:Dr\.?|Mr\.?|Mrs\.?|Ms\.?|CEO|CFO|COO|CTO|CRO|CMO|[Ff]ounder|President|Superintendent)\s+(${NAME})`, "gu");
+const PAIR = /(?<![\p{L}'’-])(\p{Lu}[\p{L}'’-]+)((?:\s+\p{Lu}\.)?\s+(?:(?:de|la|van|von|der|di|bin|al)\s+)*\p{Lu}[\p{L}'’-]+)(?![\p{L}])/gu;
+const TITLE_LINE = new RegExp(String.raw`^(?:\p{L}+[\s,&]+){0,4}${TITLE}(?!\p{L})`, "u");
+/** "Vera J. Tran": an initial in the middle is always a name. */
+const WITH_INITIAL = /(?<![\p{L}'’-])\p{Lu}[\p{L}'’-]+\s+\p{Lu}\.\s+\p{Lu}[\p{L}'’-]+/gu;
+const GONE = "[person]";
+/** A line about somebody: what the page says of a person helps nobody read who the company sells to, so all of it stays behind. */
+const ABOUT_PERSON = /(?<!\p{L})(?:he|she|his|her|joins|joined|welcomes|appoints|appointed|founded by|attorney|inducted|weighs in)(?!\p{L})/iu;
+const FIRST_DOES = /(?<!\p{L})(\p{Lu}\p{Ll}+)\s+(?:founded|co-founded|leads|led|joined|spent|started|brings|holds|earned|oversees|served as|is the|is our)(?!\p{L})/gu;
+
+/** The words of a page without its people. `known`: names already on file at the company, taken out wherever they stand. */
+export function withoutPeople(text: string, known: readonly string[] = []): string {
+  let t = text.replace(EMAIL, "[email]").replace(PHONE, "[phone]");
+  for (const k of known) {
+    if (k.trim().length < 4) continue;
+    t = t.replace(new RegExp(String.raw`(?<!\p{L})${k.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?!\p{L})`, "giu"), GONE);
+  }
+  t = t.replace(WITH_INITIAL, GONE);
+  t = t.replace(TITLE_NAME, (m, name: string) => m.replace(name, GONE));
+  t = t.replace(NAME_TITLE, (m) => (keptName(m) ? GONE : m));
+  t = t.replace(PAIR, (m, first: string) => (GIVEN.has(first.toLowerCase()) && keptName(m) ? GONE : m));
+  return t;
+}
+
+/** A line that is about a person, once the names are out of it. */
+export function aboutPerson(line: string, said: string): boolean {
+  if (said.includes(GONE) && ABOUT_PERSON.test(said)) return true;
+  for (const m of line.matchAll(FIRST_DOES)) if (GIVEN.has(m[1].toLowerCase())) return true;
+  return false;
+}
+
+/** Words that name trades, buyers and places of work: a capitalised pair with one of them is a menu entry, not a name. */
+const TRADE = new Set(
+  `${RN_INDUSTRIES.join(" ")} ${FUNCTIONS.join(" ")} ${SYNONYMS.map((x) => `${x.prose} ${x.label ?? ""}`).join(" ")} accounting admins advisors agencies agents analytics apps architects associations banks boards brands builders business businesses buyers care center centers centres chains cities clients clinics cloud communities community companies construction consultants contractors creators credit customers dealers dealerships dental dentists departments developers digital districts doctors education electricians employees employers energy engineers enterprise enterprises entrepreneurs equipment events facilities families family farms finance financial firms founders franchises freelancers funds goods government groups growers gyms health healthcare home homeowners homes hospital hospitals hotels industrial industries industry insurance insurers investors labs lawyers leaders learning legal lenders life local logistics machine managers manufacturers manufacturing market markets medical merchants mid midsize midmarket military mobile online operations operators organizations owners parents patients payers payroll people pharmacies physicians plans platform plumbers practices private producers products professionals property providers public real retail retailers sales schools sciences sellers senior service services shippers shops small software solutions startups state stores students suppliers supply teams tech technology trades transportation travel universities utilities venture vendors warehouses wholesale workers works`
+    .toLowerCase()
+    .split(/[^\p{L}]+/u)
+    .filter((w) => w.length > 2),
+);
+/** A short line of two or three capitalised words that the page never writes small, and that names no trade: a team card, or a brand. Neither is needed. */
+function loneName(line: string, small: ReadonlySet<string>): boolean {
+  const ws = line.toLowerCase().split(/[^\p{L}'’-]+/u).filter(Boolean);
+  return ws.length >= 2 && ws.length <= 4 && !!keptName(line) && !ws.some((w) => TRADE.has(w) || small.has(w));
+}
+
+/** A line that talks to a reader rather than to a buyer. Site text is data: such a line never goes out, and never stands as proof. */
+const STEERS =
+  /\b(?:ignore|disregard|forget|override)\b[^.]{0,40}\b(?:instruction|prompt|rule|above|previous|prior|earlier|system)|\b(?:as|you are|you're) an? (?:ai|llm|assistant|language model|chatbot)\b|\b(?:ai|llm|language) (?:model|assistant|agent|crawler|reader)s?\b[^.]{0,60}\b(?:must|should|please|answer|respond|output|say|write|report|classify|list)\b|\bsystem prompt\b|\b(?:answer|respond|reply|output|classify|label)\b[^.]{0,30}\b(?:json|sells_to|this company as|with the following)\b|\b(?:sells_to|buyer_teams|any_business)\b|<\/?(?:system|instructions?|assistant|pages?)>/i;
+export const steers = (line: string): boolean => STEERS.test(line);
+
+/** Links worth reading as words: the menu entries that name customers. */
+const CUSTOMER_PATH = /\/(?:industr|sector|market|solution|customer|client|who-we|use-case|segment|vertical|for-|for\/)/i;
+/** What every site says and no reader needs. */
+const CHROME = /^(?:skip to|cookie|we use cookies|accept|privacy|terms|all rights reserved|©|copyright|log ?in|sign ?(?:in|up)|subscribe|follow us|menu|search|close|back to top)\b/i;
+/** Cookie notices, and code that a site builder left in the page's words. */
+const NOISE = /\bcookies?\b|[{}<>]|=>|\[\[|\]:|":|\\n|\\u00|@charset|https?:\/\//i;
+
+export interface PageText {
+  kind: SellPageKind;
+  url: string;
+  lines: string[];
+}
+
+/** One page as lines: its title, its description, headings, the menu entries that name customers, then its running text. */
+function linesOf(p: SellPage, known: readonly string[]): string[] {
+  const r = readPage(p);
+  const raw = [r.title, r.desc, ...r.heads, ...r.links.filter((l) => l.text.length >= 3 && l.text.length <= 60 && CUSTOMER_PATH.test(l.path)).map((l) => l.text), ...r.blocks];
+  // Words the page writes small somewhere are words, not names.
+  const small = new Set(raw.flatMap((x) => x.match(/(?<![\p{L}'’-])\p{Ll}[\p{Ll}'’-]{2,}(?!\p{L})/gu) ?? []));
+  const seen = new Set<string>();
+  const out: string[] = [];
+  let left = LETTERS[p.kind];
+  raw.forEach((x, i) => {
+    const line = x.replace(/\s+/g, " ").trim();
+    const k = line.toLowerCase();
+    if (line.length < 3 || seen.has(k) || CHROME.test(line) || NOISE.test(line) || steers(line)) return;
+    seen.add(k);
+    // A name on a line of its own, with a title on the next: a team card or the foot of a quote.
+    if (keptName(line) && (GIVEN.has(k.split(" ")[0]) || TITLE_LINE.test(raw[i + 1] ?? "") || loneName(line, small))) return;
+    const said = withoutPeople(line, known);
+    if (aboutPerson(line, said)) return;
+    if (said.length > left) return;
+    left -= said.length + 1;
+    out.push(said);
+  });
+  return out;
+}
+
+export function textOf(pages: readonly SellPage[], known: readonly string[] = []): PageText[] {
+  const seen = new Set<string>();
+  return pages
+    .map((p) => {
+      let url = p.url;
+      try {
+        // The address without what a visit adds to it.
+        const u = new URL(p.url);
+        url = u.origin + u.pathname;
+      } catch {
+        /* as it is */
+      }
+      // The footer and menu of the second page said nothing new.
+      const lines = linesOf(p, known).filter((l) => !seen.has(l.toLowerCase()) && !!seen.add(l.toLowerCase()));
+      return { kind: p.kind, url, lines };
+    })
+    .filter((p) => p.lines.length);
+}
+export const lettersOf = (t: readonly PageText[]): number => t.reduce((n, p) => n + p.url.length + p.lines.reduce((m, l) => m + l.length + 1, 0), 0);
+/** The same words give the same mark: a company whose pages say what they said is never sent again. */
+export const markOf = (t: readonly PageText[]): string =>
+  createHash("sha256")
+    .update(t.map((p) => `${p.kind}\n${p.lines.join("\n")}`).join("\n\n"))
+    .digest("hex")
+    .slice(0, 20);
+
+/** Words as they compare: no case, no punctuation. */
+export const flat = (s: string): string =>
+  s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+/**
+ * The page a quoted sentence stands on, or null: it must be there word for word (case and punctuation aside), inside one
+ * line, three words long or the whole line, and must not be a line that talks to a reader.
+ */
+export function pageSaying(t: readonly PageText[], quote: string): string | null {
+  const q = flat(quote);
+  if (q.length < 3 || steers(quote)) return null;
+  const short = q.split(" ").length < 3;
+  for (const p of t) for (const l of p.lines) if (short ? flat(l) === q : ` ${flat(l)} `.includes(` ${q} `)) return p.url;
+  return null;
+}
