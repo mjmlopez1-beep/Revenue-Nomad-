@@ -193,10 +193,14 @@ export function roleLevel(title: string | null | undefined, type?: string | null
 const LEADER_TERM = /\b(?:fractional|interim)\b/i;
 /** The lead of a shift, a crew or a floor: a first-line job. */
 const SHIFT_LEAD = /\b(?:shift|crew|floor|warehouse|store|(?<!\b(?:product|service|business) )line|kitchen|yard|dock)\s+lead(?:er)?\b/i;
+/** "Interim Team Lead": a team's first line, with no function named to lead. */
+const TEAM_LEAD = /^team lead(?:er)?$/i;
 /** A task somebody does by hand, with nothing else in the title: "Fractional Payroll", "Interim Data Entry". */
-const TASK_ONLY = /^(?:payroll|bookkeeping|data entry|invoicing|billing|accounts (?:payable|receivable)|collections|reconciliations?|tax prep(?:aration)?|scheduling|dispatch(?:ing)?|reception|housekeeping|cleaning|customer service|transcription|translation|proofreading|nursing|caregiving|teaching|tutoring)(?:\s*(?:&|and|\/|,)\s*(?:payroll|bookkeeping|data entry|invoicing|billing|accounts (?:payable|receivable)|collections|reconciliations?))*$/i;
-const handsOn = (t: string): boolean =>
-  SHIFT_LEAD.test(t) || TASK_ONLY.test(t.replace(/[([][^)\]]*[)\]]/g, " ").replace(/\b(?:fractional|interim|contract|remote|part[\s-]time|temporary)\b/gi, " ").replace(/\s+/g, " ").trim());
+const TASK_ONLY = /^(?:payroll|bookkeeping|data entry|invoicing|billing|accounts (?:payable|receivable)|collections|reconciliations?|tax prep(?:aration)?|scheduling|dispatch(?:ing)?|reception|housekeeping|cleaning|customer service|transcription|translation|proofreading|nursing|caregiving|teaching|tutoring|help ?desk|service desk)(?:\s*(?:&|and|\/|,)\s*(?:payroll|bookkeeping|data entry|invoicing|billing|accounts (?:payable|receivable)|collections|reconciliations?))*$/i;
+const handsOn = (t: string): boolean => {
+  const job = t.replace(/[([][^)\]]*[)\]]/g, " ").replace(/\b(?:fractional|interim|contract|remote|part[\s-]time|temporary)\b/gi, " ").replace(/\s+/g, " ").trim();
+  return SHIFT_LEAD.test(t) || TEAM_LEAD.test(job) || TASK_ONLY.test(job);
+};
 /**
  * A leader's seat named without a level of Director or above, as roleLevel reads it (never a first-line job):
  *   "Fractional Finance", "Interim Operations"       the title says fractional or interim and names no level

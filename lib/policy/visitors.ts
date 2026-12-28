@@ -19,14 +19,32 @@ export const visitorsInForce = (p: { version: string; starts: string } = POLICY,
 export const leftOutLine = (pacific = pacificAsked()): string =>
   `Who is left out: a browser that sends Do Not Track or Global Privacy Control, a browser whose time zone is outside the United States${pacific ? "" : " or is Pacific Time, California's"}, and robots. Merlin asks nobody about them.`;
 
+/**
+ * Members may add their own website (lib/visitors/env.ts visitorSitesOn, read here from the setting alone): the words below that are only true
+ * then show with it, so words and feature go live together. Off, the part is as it was published.
+ */
+export const sitesSaid = (env: Record<string, string | undefined> = process.env): boolean => env.RN_VISITORS === "1" && env.RN_VISITORS_SITES === "1";
+/** The day those words were written, shown as "Updated" beside the effective date. Nobody is asked again: a website starts only with the member who adds it. */
+export const SITES_UPDATED = "2026-12-28";
+/** What starts the part for a member, in a sentence. */
+export const visitorsWhen = (sites = sitesSaid()): string => `once your Revenue Nomad profile is linked to Merlin${sites ? " or you add your own website" : ""}`;
+const HOST_LOGS = "Railway, which runs Merlin's server, keeps its own log of requests to it, and that log holds internet addresses.";
+const CALIFORNIA = "Merlin learns that any other address is in California only from its first lookup, at Firecrawl and IPinfo. It never sends that address to another lookup source.";
+/** Only while members may add their own website. */
+const SITE_LINES = [
+  "Your own website: add only one that is yours, and put the words Merlin gives you on its privacy page. When a company on Merlin has that website, Merlin may ask you whether it is your own firm. Merlin keeps your yes and its day until you take the website off. The website of your client or a company in your pipeline can't be added.",
+  "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves which company visited, when it can tell, and nothing that says who you are.",
+];
+
 /** Read as the page is served. */
-export const visitorsPart = (pacific = pacificAsked()) => ({
+export const visitorsPart = (pacific = pacificAsked(), sites = sitesSaid()) => ({
   title: "Companies that look at fractionals",
   intro: "Merlin tells a fractional which companies looked at their Revenue Nomad profile, or at their own website once they add Merlin's line to it. It names a company, and never tries to name the person who visited.",
   lines: [
     "What Merlin gets: the visitor's internet address, their browser's name and time zone, which profile or what kind of page it was (home, pricing, about or other), and the day.",
-    "What happens to the internet address: Merlin uses it to find whose network it is, and does not keep it. For that it goes to Firecrawl and the lookup sources Firecrawl uses, with nothing else about the visit. They are also asked what kind of network it belongs to, by that network's public number. If the address has a name of its own, Merlin checks that name in the internet's public directory of names. So that it doesn't ask twice, Merlin's memory holds a scrambled form of the address for up to 30 days. That form is never saved.",
-    leftOutLine(pacific),
+    "What happens to the internet address: Merlin uses it to find whose network it is, and does not keep it. For that it goes to Firecrawl and the lookup sources Firecrawl uses, with nothing else about the visit. They are also asked what kind of network it belongs to, by that network's public number. If the address has a name of its own, Merlin checks that name in the internet's public directory of names. So that it doesn't ask twice, Merlin's memory holds a scrambled form of the address for up to 30 days. That form is never saved." + (sites ? ` ${HOST_LOGS}` : ""),
+    leftOutLine(pacific) + (sites && !pacific ? ` ${CALIFORNIA}` : ""),
+    ...(sites ? SITE_LINES : []),
     "Which companies are named: only one that its own network, its own address or two sources point to. Merlin leaves out what it finds to be a home or phone network, a school, government, a hotel, guest wifi, a shared office, a VPN or a web filter. When it isn't sure, it names nobody.",
     `What Merlin keeps of a visit: the day, the company, the place it looked at and the kind of page, for ${VISITORS_KEEP_DAYS} days. For each of your places, the day it was last heard from, never the time. The names of the companies go ${VISITORS_KEEP_DAYS} days after their last visit. If Merlin's owner marked a name right or wrong, that word stays with a scrambled form of the name, so the same name is treated the same way if it comes back.`,
     `What Merlin keeps about you: which companies you were shown, until ${VISITORS_KEEP_DAYS} days after each was last shown to you, and those shown by name on a paid plan with the month each counts in. How many paid lookups the visits to your places used in a month, for ${VISITORS_KEEP_DAYS} days after that month begins. The day you first acted on one, by adding it to your pipeline or writing to it, never which one, for ${COUNTS_KEEP_DAYS} days. The function you go by here: a new one counts after ${FN_SETTLE_DAYS} days. A company you say is wrong, until you take that back or close your account, so it stays hidden.`,
@@ -36,10 +54,16 @@ export const visitorsPart = (pacific = pacificAsked()) => ({
     "Your own clients: a company you work with shows to you as your client. From the day after you add a seat there, others in your function are not told that it looked at other fractionals.",
     `Your choice: turn a place off in Crystal Ball, under Who's looking, and Merlin stops there at once. Take a website off there, and its visits go with it. Closing your account deletes your places, every day a company looked at them, and what you were shown. A profile you had turned off stays noted as off for the 30 days in which your account can come back. If you were one of the ${SHOWN_MAX}, that somebody was stays, with no name.`,
   ],
-  cookies: "Merlin sets no cookie and saves nothing in the visitor's browser. The script that reports a page view is a file Merlin serves, so every browser that opens the page asks Merlin for it. On Merlin's own pages it is part of the page.",
+  cookies: "Merlin sets no cookie and saves nothing in the visitor's browser. " +
+    (sites
+      ? "The script that reports a page view is a file Merlin serves. Merlin's usual line does not ask for it in a browser that sends Do Not Track or Global Privacy Control. The plain line, for websites that block scripts written in their pages, cannot check first, so there every browser asks for it."
+      : "The script that reports a page view is a file Merlin serves, so every browser that opens the page asks Merlin for it.") +
+    " On Merlin's own pages it is part of the page.",
 });
 
-export const VISITORS_SERVICES = [
+/** Who is told what, on /privacy and /data. */
+export const visitorsServices = (sites = sitesSaid()) => VISITORS_SERVICES.map((x) => ({ ...x, ...(sites ? { when: "Only for visits to a profile a member linked, a website a member added, and Merlin's own public pages. Never for a browser that sends Do Not Track or Global Privacy Control." } : {}) }));
+const VISITORS_SERVICES = [
   {
     who: "Firecrawl, and the lookup sources it uses (IPinfo and MoltSets)",
     gets: "The internet address of someone who looked at a fractional's profile or website, or at Merlin's own public pages, and the public number of its network, to find which company's network it is. Nothing else about the visit, and nothing about you.",
@@ -47,4 +71,4 @@ export const VISITORS_SERVICES = [
   },
 ] as const;
 
-export const VISITORS_CHANGE = `Companies that look at fractionals. Once your Revenue Nomad profile is linked to Merlin, it tells you which companies looked at that profile or your website, and uses Firecrawl to find them. Others may be told that a company looked at ${POOL_PEOPLE} or more fractionals, never at whom. Merlin also looks up which company visits its own public pages, and only Merlin's owner sees that.`;
+export const visitorsChange = (sites = sitesSaid()) => `Companies that look at fractionals. Once your Revenue Nomad profile is linked to Merlin${sites ? " or you add your own website" : ""}, it tells you which companies looked at that profile or your website, and uses Firecrawl to find them. Others may be told that a company looked at ${POOL_PEOPLE} or more fractionals, never at whom. Merlin also looks up which company visits its own public pages, and only Merlin's owner sees that.`;

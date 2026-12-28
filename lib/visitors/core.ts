@@ -33,7 +33,7 @@ export const SITES_MAX = 3;
 export type VisitorPlan = "free" | "pro" | "ultra";
 /** Companies named for one member in a calendar month (owner, Dec 25, 2026). Past it a new one is described, as on Free. */
 export const NAMES_MONTH_MAX: Record<VisitorPlan, number> = { free: 0, pro: 50, ultra: 200 };
-/** Firecrawl credits visits to one member's places may use in a calendar month, inside the limits for everyone (store.ts creditLimits). */
+/** Firecrawl credits visits to one member's places may use in a calendar month, and never past a fifth of everyone's (store.ts memberLimits). */
 export const MEMBER_CREDITS_MAX: Record<VisitorPlan, number> = { free: 60, pro: 1_200, ultra: 4_800 };
 /** A company that is described and not named shares what is said of it with this many companies on Merlin, itself included. */
 export const FACTS_FLOOR = 5;
@@ -98,6 +98,21 @@ export function hostOf(raw: string | null | undefined): string | null {
   } catch {
     return null;
   }
+}
+/** Website builders that give each website a name of its own under theirs ("yourname.carrd.co"). */
+const BUILDERS = new Set([
+  "carrd.co", "crd.co", "squarespace.com", "wixsite.com", "wixstudio.com", "webflow.io", "framer.website", "framer.site", "framer.app", "framer.ai", "framer.media", "framer.photos", "framer.wiki", "wordpress.com",
+  "weebly.com", "square.site", "godaddysites.com", "mystrikingly.com", "strikingly.com", "jimdosite.com", "jimdofree.com", "site123.me", "webador.com", "durable.site", "hostingersite.com", "myshopify.com",
+  "mykajabi.com", "podia.com", "substack.com", "ghost.io", "tumblr.com", "blogspot.com", "super.site", "typedream.app", "softr.app", "lovable.app", "replit.app", "netlify.app", "vercel.app", "pages.dev",
+  "web.app", "firebaseapp.com", "github.io", "gitlab.io",
+]);
+/** Names a builder keeps for itself. */
+const BUILDER_OWN = new Set(["account", "accounts", "admin", "api", "app", "blog", "community", "developer", "developers", "docs", "forum", "help", "login", "mail", "status", "support"]);
+/** "name": one website of its own at a builder. "builder": the builder's own. Null: at none of them. */
+export function builderPage(host: string): "name" | "builder" | null {
+  const p = host.split(".");
+  const at = p.findIndex((_, i) => BUILDERS.has(p.slice(i).join(".")));
+  return at < 0 ? null : at === 1 && !BUILDER_OWN.has(p[0]) ? "name" : "builder";
 }
 /** The page is on the site's own host, with or without "www.". A header can be made up: this keeps honest copies out, it proves nothing. */
 export const fromHost = (origin: string | null, host: string): boolean => /^https:\/\//i.test(origin ?? "") && !/:\d+$/.test(origin!) && hostOf(origin) === host;
@@ -205,7 +220,8 @@ export function deservesAlert(r: Pick<OwnRow, "days" | "latest" | "back">, today
 
 /** A place that has not reported in for this long waits for its line again. */
 export const QUIET_DAYS = 14;
-export type PlaceStatus = "working" | "waiting" | "off";
+/** "company": it is the website of a company on file, so nothing is looked up there (store.ts companyOfSite). */
+export type PlaceStatus = "working" | "waiting" | "off" | "company";
 export const placeStatus = (live: boolean, heard: string | null, nowMs: number): PlaceStatus => (!live ? "off" : heard && heard > dayOf(nowMs, QUIET_DAYS) ? "working" : "waiting");
 
 /* ---------- what others are told ---------- */

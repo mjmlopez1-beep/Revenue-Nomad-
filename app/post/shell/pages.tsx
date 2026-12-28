@@ -403,10 +403,10 @@ export const takeOpenedActNow = (): boolean => {
 /** Who's looking (RN_VISITORS): the app opened from its Slack post, ?p=radar&look=<company> (or 1), &write=1 with the note open. It
  * holds through a remount of the page while the app settles, and ends once Who's looking is drawn (lookOpenedDone). */
 let lookDone = false;
-export const openedLook = (): { id: string | null; write: boolean } | null => {
+export const openedLook = (): { id: string | null; write: boolean; /** What the page showed (RN_LOOK2, ui3/look2/model.ts lookCode). */ show: string } | null => {
   const q = new URLSearchParams(lookDone ? "" : openedWith);
   const v = q.get("look");
-  return v ? { id: v === "1" ? null : v, write: q.get("write") === "1" } : null;
+  return v ? { id: v === "1" ? null : v, write: q.get("write") === "1", show: q.get("show") ?? "" } : null;
 };
 export const lookOpenedDone = () => {
   lookDone = true;

@@ -266,7 +266,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
-import { lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
+import { LOOK_LATER_DAYS, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
 setPipelineHook(proposalToPipeline);
@@ -593,6 +593,8 @@ interface Profile {
   /** Onboarding's "How many clients do you have now?" (CLIENT_COUNTS) and "Are you looking for a new client?". */
   clientCount?: string;
   looking?: boolean;
+  /** When they said Not now to Home's card for Who's looking (RN_LOOK2): away for LOOK_LATER_DAYS. */
+  lookLater?: string;
   /** "Try the new Merlin" (lib/ui2.ts): the new look, while RN_UI2 is optin. */
   ui2?: boolean;
   /** The "what this page is for" strips they dismissed in the new look (page keys, lib/ui2.ts). */
@@ -10741,7 +10743,7 @@ async function fullView(
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
       // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000 } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -15130,6 +15132,13 @@ export async function perform(
                 : "You're out of the Fractionals directory. Members you already talk to can still write to you.",
             };
           }
+          // Home's card for Who's looking: Not now, and its Undo.
+          if (typeof a.lookLater === "boolean") {
+            const p = (s.profiles[me.id] ??= {});
+            if (a.lookLater) p.lookLater = now;
+            else delete p.lookLater;
+            return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+          }
           // The new look (lib/ui2.ts): "Try the new Merlin", "Back to the old look", and the page strips dismissed.
           // The new design (lib/ui3.ts): "Try the new design", and its Saved and Hidden companies.
           {
@@ -16046,6 +16055,20 @@ export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string): Set
   return out;
 }
 /**
+ * What the member's own work at one company makes it: their seats there, as memberSeatCompanyIds finds them (a full-time one too), and
+ * their ready case studies. `client`: any of it is not a full-time job. `past`: none of that goes on. Null: nothing there, or a seat that waits to be confirmed.
+ */
+function workedAt(seed: Seed, s: State, memberId: string, companyId: string): { client: boolean; past: boolean } | null {
+  const g = viewGraph(seed, s);
+  const theirs = new Set(memberSeatIds(g, s, memberId));
+  for (const e of s.engagements) if (e.by === memberId && s.values[`${e.id}.operator`]?.by === memberId) theirs.add(e.id);
+  const seats = [...theirs].flatMap((id) => g.engagements.get(id) ?? []).filter((e) => e.companyId === companyId);
+  const clients = seats.filter((e) => live(e, s, "type") !== "Full-time");
+  const cases = (s.evidence?.[memberId] ?? []).filter((k) => k.companyId === companyId && caseReady(k) && !k.review);
+  if (!seats.length && !cases.length) return null;
+  return { client: clients.length + cases.length > 0, past: !clients.some((e) => goingNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end"))) && !cases.some((k) => k.end === "Ongoing") };
+}
+/**
  * First win (lib/firstWinView.ts): the reveal seen with these sources, and on "Show my 3 best" the three opened. `open`:
  * the three best's public ids, worked out on the server (never what a page sends). The first open on the member's
  * account opens each one still locked for them in full, for no credit (the company's unlock, as Free's first move:
@@ -16469,7 +16492,7 @@ export const tableInternals = {
   californianSeats: (seed: Seed): ReadonlySet<string> => californians(seed).seats,
   nameKeptOff: (g: Graph, s: State, companyId: string, name: string) => ((seed) => (seed ? nameKeptOff(seed, s, companyId, name) : leaderOff(s, companyId, name)))(graphSeeds.get(g)),
   // The ideal client that learns (lib/idealClient.ts): what fit reads for a member, their own clients, a company's facts as the criteria read them.
-  idealFor, idealIcpOf, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
+  idealFor, idealIcpOf, workedAt, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
   // Growing through members (lib/grow.ts): the seats under a member's name, for the companies a fractional the member knows opens.
   memberSeatIds,
   // Starter emails (lib/starter): each seat's one-way person key, and the fractional firms (never a company to ask at).
@@ -18018,6 +18041,14 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     if (v === undefined) cleaned.set(raw, (v = cleanValue(fieldDef("engagement", "posting")!, raw).value ?? ""));
     return v;
   };
+  /** A fact as it is kept, each worked out once: every one a listing gives is, before the change. */
+  const facts = new Map<string, string>();
+  const cleanFact = (field: string, value: unknown): string => {
+    const k = `${field}|${typeof value}|${value}`;
+    let v = facts.get(k);
+    if (v === undefined) facts.set(k, (v = cleanValue(fieldDef("engagement", field)!, value).value ?? ""));
+    return v;
+  };
   const linkKeys = new Map<string, string>();
   const keyOfLink = (u: string): string => {
     let k = linkKeys.get(u);
@@ -18043,7 +18074,11 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
   const listings: NonNullable<ReturnType<typeof read>>[] = [];
   for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
     const x = read(raw);
-    if (x) listings.push(x);
+    if (x) {
+      listings.push(x);
+      const rate = typeof raw.rate === "string" ? raw.rate : null;
+      for (const [f, v] of [["role", x.title], ["function", x.fn], ["posting", x.links[0]], ["rate", rate]] as const) if (v) cleanFact(f, v);
+    }
     if (due()) await breathe();
   }
   const res = await mutate((s, seed): ScanApplyResult => {
@@ -18062,7 +18097,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
 
     const keyOfEng = new Map<string, string>();
     const keyOfUrl = new Map<string, string>();
-    for (const [k, r] of Object.entries(roles)) {
+    for (const [k, r] of Object.entries(readOf(roles))) {
       keyOfEng.set(r.engagementId, k);
       for (const u of [r.url, ...(r.urls ?? [])]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
     }
@@ -18085,10 +18120,10 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       s.values[k] = { value, by: "scan", at: now, status: "live" };
     };
     const roleSlug = (e: Node) => textKey(live(e, s, "role") ?? "");
-    const openNow = (e: EngNode) => {
+    const openNow = (e: EngNode, at: State = s) => {
       const k = keyOfEng.get(e.id);
-      if (k) return !roles[k].closedAt; // a followed role: its track decides (see isOpenRole)
-      const status = live(e, s, "status");
+      if (k) return !at.scan.roles[k].closedAt; // a followed role: its track decides (see isOpenRole)
+      const status = live(e, at, "status");
       return status ? status === "Open role" : e.source === "Demand scan";
     };
     const trusted = trustOf(seed, readOf(s));
@@ -18151,7 +18186,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         const known = g.engagements.get(r.engagementId);
         const lacks = (f: string) => !!known && !valueOf(known, s, f);
         if (raw.rate && lacks("rate")) {
-          const rate = cleanValue(def("rate"), raw.rate).value;
+          const rate = cleanFact("rate", raw.rate);
           if (rate) put(r.engagementId, "rate", rate);
         }
         const hrs = Math.round(Number(raw.hoursPerWeek));
@@ -18221,7 +18256,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       /** Fill a gap with what the posting says. Whatever is already on the record stays. */
       const fill = (field: string, value: unknown) => {
         if (value === null || value === undefined || value === "" || valueOf(eng, s, field)) return;
-        const clean = cleanValue(def(field), value).value;
+        const clean = cleanFact(field, value);
         if (clean) put(eng.id, field, clean);
       };
       fill("role", title);
@@ -18245,16 +18280,18 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     // A role the scan added that a board still lists but the screen now leaves out (not fractional
     // work) is taken off the table, not closed, and its unlocks are paid back (lib/scan/remove.ts).
     // So is an open role the scan added that is outside GTM and below Director (the seniority bar).
+    // Which go is only read, before anything is taken off: from the state as it is now, with no draft made for each role looked at.
+    const plain = readOf(s);
     const { removed, belowBar, refunded: refundedOnRemove } = removeScreenedOut(s, found?.screenedOut, {
       seen,
       keyOfUrl: (u) => keyOfUrl.get(keyOfLink(u)),
       engagementCompany: g.engagements,
       contactCompany: new Map(everyoneOf(g).map((p) => [p.id, p])),
       seedCompanies: new Set(seed.companies.map((c) => c.id)),
-      isOpen: (id) => !!g.engagements.get(id) && openNow(g.engagements.get(id)!),
+      isOpen: (id) => !!g.engagements.get(id) && openNow(g.engagements.get(id)!, plain),
       offBar: (id) => {
         const e = g.engagements.get(id);
-        return !!e && !keepsNonGtm(live(e, s, "role"), live(e, s, "function"), live(e, s, "type"));
+        return !!e && !keepsNonGtm(live(e, plain, "role"), live(e, plain, "function"), live(e, plain, "type"));
       },
       now,
     });
@@ -18362,8 +18399,9 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       return on.size > 0 && [r.url, ...(r.urls ?? [])].some((u) => u && on.has(keyOfLink(u)));
     };
     const closedNow: RoleTrack[] = [];
-    for (const [k, r] of Object.entries(roles)) {
-      if (seen.has(k) || (r.closedAt && r.closedBy !== "scan")) continue;
+    for (const [k, was] of Object.entries(readOf(roles))) {
+      if (seen.has(k) || (was.closedAt && was.closedBy !== "scan")) continue;
+      const r = roles[k];
       const e = g.engagements.get(r.engagementId);
       if (!e) continue;
       if (stillListed(r)) {
@@ -18401,7 +18439,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       closedNow.push(r);
     }
 
-    refunded += refundClosed(s, closedNow, (companyId) => (engsAt.get(companyId) ?? []).some(openNow), now);
+    refunded += refundClosed(s, closedNow, (companyId) => (engsAt.get(companyId) ?? []).some((e) => openNow(e)), now);
 
     s.scan.lastRunAt = now;
     s.scan.lastOkAt = clean.size ? now : okBefore;

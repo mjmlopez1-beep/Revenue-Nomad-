@@ -12,6 +12,8 @@ import { CONFIRM_FIRST, CONFIRM_MONTHS, CONFIRM_WRONG_RULE } from "@/lib/confirm
 import { CLOSE_PROPOSALS, EXTEND_DAYS, FREE_SAVED_VIEWS, PACK_PROPOSALS, PAUSE_MONTHS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL, TRIAL_PROPOSALS } from "@/lib/billing/rules";
 import { CLOSE_ADDS, PLAN_ROWS, PRO_LEAVES_OUT, plansShown, proLeavesOut, rowsShown, rowsSoon } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
+import { dayWords } from "@/lib/policy/core";
+import { SITES_UPDATED, sitesSaid } from "@/lib/policy/visitors";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { FREE_EMAILS_SAY, firstReplyOn } from "@/lib/firstReplyWords";
 import { SENDER_DUTY } from "@/lib/proposals/types";
@@ -198,6 +200,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
             <li>harass, threaten or mislead anyone, or pretend to be someone else;</li>
             <li>send spam, or outreach that breaks anti-spam or privacy law, such as the CAN-SPAM Act. Honour every request to stop, and say who you are;</li>
             <li>use what you see on Merlin to decide on someone&apos;s employment, credit, insurance or housing;</li>
+            {sitesSaid() ? <li>put Merlin&apos;s line for Who&apos;s looking on a website that isn&apos;t yours. Add only a website that is yours, and say on its privacy page what the line does;</li> : null}
             <li>add anything false, unlawful or that you aren&apos;t allowed to share.</li>
           </ul>
           <p className="cl-p">Outreach you send from what you find on Merlin is yours. You are responsible for following the law that applies to it.</p>
@@ -391,6 +394,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
       title="Terms of Service"
       version={TERMS_VERSION}
       effective={{ day: TERMS_EFFECTIVE, words: TERMS_EFFECTIVE_WORDS }}
+      updated={sitesSaid() ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined}
       intro={
         <p className="cl-p">
           The short version: add only what you are allowed to share, use the data fairly and lawfully, check what matters before you rely on it, and cancel a paid plan whenever you
