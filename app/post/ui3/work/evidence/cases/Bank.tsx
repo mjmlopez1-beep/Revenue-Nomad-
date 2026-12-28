@@ -1,0 +1,324 @@
+"use client";
+/**
+ * Evidence Bank with the two-page case studies (RN_CASES). Empty: one start screen with two ways in, the member's own Claude or
+ * ChatGPT, or 7 questions. Then a picture of each case study with what happened to it last, what is left to finish, and the past
+ * clients with none. Free makes one, through the questions. The member's own page: clients show by name here.
+ */
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useToast } from "../../../../../ui/shared";
+import * as evidence from "../../../../evidence/api";
+import { backToProposal, evidenceHandoff, onOpenEvidence, takeEvidenceSeat } from "../../../../evidence/open";
+import type { LinkView } from "@/lib/caseShare/types";
+import type { App } from "../../../../../onboard/connectApps";
+import { WIc } from "../../icons";
+import { Failed, More, Skel, type MenuItem } from "../../parts";
+import * as api from "./api";
+import { AppButtons, BuildWith, asked, landed } from "./BuildWith";
+import { Check } from "./Check";
+import { EXAMPLE } from "./example";
+import { Flow, type Seed } from "./Flow";
+import { ASK, DETAIL, docOf, gapSteps, lineOf, nameOf, type StepKey } from "./model";
+import { Ready } from "./Ready";
+import { Shot } from "./Shot";
+import { LinkFor, Note, PlanCard, UseIt } from "./Use";
+import "./cases.css";
+
+type Scr = { k: "home" } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView };
+interface Asking {
+  id: string | null;
+  steps: StepKey[];
+  seed?: Seed;
+  app?: string;
+  then: "ready" | "check";
+  back?: string | null;
+}
+
+export function CaseBank() {
+  const toast = useToast();
+  const [v, setV] = useState<api.CasesView | null>(null);
+  const [err, setErr] = useState("");
+  const [scr, setScr] = useState<Scr>({ k: "home" });
+  const [flow, setFlow] = useState<Asking | null>(null);
+  const [sure, setSure] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    const r = await api.list();
+    if (api.failed(r)) return setErr(r.error);
+    setErr("");
+    setV(r);
+  }, []);
+  useEffect(() => void load(), [load]);
+  const go = (x: Scr) => {
+    setScr(x);
+    window.scrollTo(0, 0);
+  };
+  const put = (r: api.CaseRow) => setV((x) => (x ? { ...x, cases: x.cases.some((y) => y.id === r.id) ? x.cases.map((y) => (y.id === r.id ? r : y)) : [r, ...x.cases] } : x));
+  const row = (id: string) => v?.cases.find((x) => x.id === id) ?? null;
+
+  /** Free holds one: a second start goes back to the first. */
+  const full = !!v && v.can === "one" && v.cases.length > 0;
+  const ask = (seed?: Seed, back?: string | null) => setFlow({ id: null, steps: ASK, seed, then: "ready", back });
+  const finish = (r: api.CaseRow) => setFlow({ id: r.id, steps: r.c.page.at || !r.gaps.length ? ASK : gapSteps(r.gaps), then: "ready" });
+  const gaps = (r: api.CaseRow) => setFlow({ id: r.id, steps: gapSteps(r.gaps), app: r.from ?? undefined, then: r.from ? "check" : "ready" });
+  const openRow = (r: api.CaseRow) => (r.at === "ready" ? go({ k: "ready", id: r.id }) : r.at === "check" ? (r.gaps.length ? gaps(r) : go({ k: "check", id: r.id })) : finish(r));
+
+  /* Opened from a seat, or from a proposal that has no case study yet. */
+  const came = useRef(false);
+  const seatAt = useCallback((x: api.CasesView, seat: string | null) => {
+    if (!seat) return;
+    const cl = x.clients.find((y) => y.seatId === seat);
+    const had = cl?.caseId ? x.cases.find((y) => y.id === cl.caseId) : undefined;
+    if (had) return had.locked ? undefined : openRow(had);
+    if (x.can === "one" && x.cases.length) return;
+    ask({ seatId: seat });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (!v || came.current) return;
+    came.current = true;
+    const h = evidenceHandoff();
+    if (h && !h.opened && !(v.can === "one" && v.cases.length)) {
+      h.opened = true;
+      return ask({ name: h.client, problem: h.problem, scope: h.scope, role: h.role }, h.back);
+    }
+    seatAt(v, takeEvidenceSeat());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v]);
+  useEffect(() => onOpenEvidence((seat) => v && seatAt(v, seat)), [v, seatAt]);
+
+  if (err && !v) return <Failed error={err} retry={() => void load()} />;
+  if (!v) return <Skel />;
+
+  const home = () => (go({ k: "home" }), void load());
+  const over = flow ? (
+    <Flow
+      key={`${flow.id ?? "new"}:${flow.steps.join()}`}
+      view={v}
+      row={flow.id ? row(flow.id) : null}
+      steps={flow.steps}
+      seed={flow.seed}
+      app={flow.app}
+      side={flow.steps === DETAIL ? 2 : 1}
+      last={flow.steps === ASK ? "Make the page" : flow.steps === DETAIL ? "Finish the page" : "See the page"}
+      onRow={put}
+      onClose={() => (setFlow(null), void load())}
+      onDone={(r) => {
+        put(r);
+        const { back, then } = flow;
+        setFlow(null);
+        if (back) return backToProposal(back, { id: r.id, title: docOf(r.c, v.me).head });
+        go({ k: r.at === "ready" ? "ready" : then === "ready" && r.at === "going" ? "check" : then, id: r.id });
+        void load();
+      }}
+    />
+  ) : null;
+
+  const at = "id" in scr ? row(scr.id) : null;
+  let body: React.ReactNode;
+  if (scr.k === "build")
+    body = <BuildWith key={scr.app} app={scr.app} view={v} reload={load} onBack={home} onApp={(app) => go({ k: "build", app })} onQuestions={() => (home(), ask())} onCheck={(r) => go({ k: r.at === "ready" ? "ready" : "check", id: r.id })} onGaps={gaps} />;
+  else if (scr.k !== "home" && at) {
+    const up = scr.k === "note" ? ({ k: "link", id: at.id } as const) : scr.k === "link" ? ({ k: "use", id: at.id } as const) : null;
+    body = (
+      <>
+        <button type="button" className="cs-lk cs-back" onClick={() => (up ? go(up) : home())}>
+          <WIc n="back" /> {scr.k === "note" ? "The link" : scr.k === "link" ? "Use it" : "Evidence Bank"}
+        </button>
+        {scr.k === "check" ? (
+          <Check key={at.id} row={at} view={v} onRow={put} onDone={(r) => go({ k: "ready", id: r.id })} />
+        ) : scr.k === "ready" ? (
+          <Ready key={at.id} row={at} view={v} onRow={put} onUse={() => go({ k: "use", id: at.id })} onChange={() => go({ k: "check", id: at.id })} onDetail={() => setFlow({ id: at.id, steps: DETAIL, then: "ready" })} />
+        ) : scr.k === "use" ? (
+          <UseIt row={at} view={v} onRow={put} onLink={() => go({ k: "link", id: at.id })} />
+        ) : scr.k === "link" ? (
+          <LinkFor row={at} view={v} onRow={() => void load()} onBooking={(booking) => setV({ ...v, booking })} onNote={(link) => go({ k: "note", id: at.id, link })} />
+        ) : (
+          <Note key={scr.link.id} row={at} link={scr.link} view={v} />
+        )}
+      </>
+    );
+  } else body = <Home v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} />;
+  return (
+    <div className="cs">
+      {body}
+      {over}
+    </div>
+  );
+}
+
+function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }: { v: api.CasesView; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
+  const [adding, setAdding] = useState(false);
+  const free = v.can === "one";
+  const waiting = asked.get();
+  const got = waiting ? landed(v, waiting).filter((r) => r.at !== "ready").length : 0;
+  const build = (app: App) => go({ k: "build", app });
+  const ways = (
+    <div className="cs-ways">
+      {free ? null : (
+        <section className="cs-card" data-way="app">
+          <span className="cs-tab green">From work you already have</span>
+          <div>
+            <h2 className="cs-big">Claude or ChatGPT builds it from your past work</h2>
+            <AppButtons go={build} cls="full" />
+          </div>
+        </section>
+      )}
+      <section className="cs-card" data-way="questions">
+        <span className="cs-tab">About 2 minutes</span>
+        <div>
+          <h2 className="cs-big">Answer 7 questions and Merlin designs it</h2>
+          <button type="button" className={`m-btn ${free ? "m-btn-primary" : "m-btn-secondary"} cs-b1 full`} onClick={ask} data-questions>
+            Start the questions
+          </button>
+        </div>
+      </section>
+      {free ? <PlanCard line="Claude or ChatGPT can build your case studies on Pro" /> : null}
+    </div>
+  );
+  if (!v.cases.length || adding)
+    return (
+      <div data-start>
+        {adding ? (
+          <button type="button" className="cs-lk cs-back" onClick={() => setAdding(false)}>
+            <WIc n="back" /> Evidence Bank
+          </button>
+        ) : null}
+        <h1>{v.cases.length ? "Build your next case study" : "Build your first case study"}</h1>
+        <div className="cs-st">
+          {ways}
+          <figure className="cs-ex">
+            <figcaption className="cs-tab">Example</figcaption>
+            <Shot d={EXAMPLE} label="An example case study" />
+          </figure>
+        </div>
+      </div>
+    );
+  const drop = async (r: api.CaseRow) => {
+    setSure(null);
+    const x = await api.remove(r.id);
+    if (api.failed(x)) return say(x.error, true);
+    await reload();
+    say(`${nameOf(r.c)} is removed`);
+  };
+  const card = async (r: api.CaseRow) => {
+    const x = await evidence.setCard(r.id, !r.card);
+    if (evidence.failed(x)) return say(x.error, true);
+    await reload();
+    say(r.card ? "Taken off your Fractionals card" : "Your Fractionals card shows it");
+  };
+  const going = v.cases.filter((r) => r.at === "going" && !r.locked);
+  const done = v.cases.filter((r) => r.at !== "going" || r.locked);
+  const left = v.clients.filter((x) => !x.caseId);
+  const side = going.length || (left.length && !free) || got || full;
+  return (
+    <div data-bank>
+      <div className="cs-hd">
+        <h1>Evidence Bank</h1>
+        {full ? null : v.cases.length >= v.limit ? (
+          <p className="cs-sub">{`Evidence Bank holds ${v.limit} case studies`}</p>
+        ) : (
+          <button type="button" className="m-btn m-btn-primary cs-b1" onClick={() => setAdding(true)}>
+            <WIc n="plus" /> New case study
+          </button>
+        )}
+      </div>
+      <div className={side ? "cs-bk" : ""}>
+        <div className={`cs-tiles${side ? " two" : ""}`}>
+          {done.map((r) => {
+            const menu: MenuItem[] = [
+              ...(r.at === "ready" && !free ? [{ t: r.card ? "Take it off my card" : "Show on my Fractionals card", go: () => void card(r) }] : []),
+              { t: "Remove it", danger: true, go: () => setSure(r.id) },
+            ];
+            return (
+              <article key={r.id} className="cs-tile" data-case={nameOf(r.c)}>
+                <button type="button" className="cs-pic" aria-label={`Open ${nameOf(r.c)}`} disabled={r.locked} onClick={() => openRow(r)}>
+                  <Shot d={docOf(r.c, v.me)} h={0.86} />
+                </button>
+                <div>
+                  <h2>{nameOf(r.c)}</h2>
+                  <p>{r.locked ? "Pro opens this one" : r.at === "check" ? (r.gaps.length ? `${r.gaps.length} ${r.gaps.length === 1 ? "part is" : "parts are"} missing` : "Check it before you use it") : lineOf(r)}</p>
+                  {sure === r.id ? (
+                    <div className="cs-acts" role="alertdialog" aria-label={`Remove ${nameOf(r.c)}`}>
+                      <button type="button" className="m-btn m-btn-primary" onClick={() => void drop(r)}>
+                        Remove it
+                      </button>
+                      <button type="button" className="m-btn m-btn-secondary" onClick={() => setSure(null)}>
+                        Keep it
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="cs-acts">
+                      {r.locked ? null : r.at === "check" ? (
+                        <button type="button" className="m-btn m-btn-primary" onClick={() => openRow(r)}>
+                          {r.gaps.length ? "Fill it in" : "Check it"}
+                        </button>
+                      ) : (
+                        <>
+                          <button type="button" className="m-btn m-btn-secondary" onClick={() => go({ k: "use", id: r.id })}>
+                            Use it
+                          </button>
+                          <button type="button" className="m-btn m-btn-secondary" onClick={() => openRow(r)}>
+                            Change it
+                          </button>
+                        </>
+                      )}
+                      <More label={`More for ${nameOf(r.c)}`} items={menu} />
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        {side ? (
+          <aside>
+            {got && waiting ? (
+              <section className="cs-card" data-landed>
+                <span className="cs-tab">New</span>
+                <div>
+                  <h2>{got === 1 ? "A new case study is ready to check" : `${got} new case studies are ready to check`}</h2>
+                  <button type="button" className="m-btn m-btn-primary" onClick={() => build(waiting.app)}>
+                    See {got === 1 ? "it" : "them"}
+                  </button>
+                </div>
+              </section>
+            ) : null}
+            {going.map((r) => {
+              const n = r.c.page.at ? 7 - r.c.page.at + 1 : r.gaps.length || 7;
+              return (
+                <section key={r.id} className="cs-card" data-finish={nameOf(r.c)}>
+                  <span className="cs-tab gold">To finish</span>
+                  <div>
+                    <h2>{`${nameOf(r.c)} has ${n} ${n === 1 ? "question" : "questions"} left`}</h2>
+                    <div className="cs-pg" aria-hidden="true">
+                      {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+                        <i key={i} className={i <= 7 - n ? "on" : ""} />
+                      ))}
+                    </div>
+                    <div className="cs-acts">
+                      <button type="button" className="m-btn m-btn-primary" onClick={() => finish(r)}>
+                        Finish it
+                      </button>
+                      <button type="button" className="m-btn m-btn-secondary" onClick={() => (sure === r.id ? void drop(r) : setSure(r.id))}>
+                        {sure === r.id ? "Yes, remove it" : "Remove it"}
+                      </button>
+                    </div>
+                  </div>
+                </section>
+              );
+            })}
+            {full && v.plan ? <PlanCard line={v.plan.line.replace(/\.$/, "")} /> : null}
+            {left.length && !free ? (
+              <section className="cs-card" data-left>
+                <span className="cs-tab">Past clients</span>
+                <div>
+                  <h2>{left.length === 1 ? `${left[0].name} has no case study yet` : `${left.length} past clients have no case study yet`}</h2>
+                  <AppButtons go={build} cls="full quiet" />
+                </div>
+              </section>
+            ) : null}
+          </aside>
+        ) : null}
+      </div>
+    </div>
+  );
+}

@@ -77,6 +77,8 @@ export interface CaseRow {
   /** The company's id on Merlin as the app knows it, for its logo. */
   co: string | null;
   locked: boolean;
+  /** Shown on their Fractionals card. */
+  card: boolean;
   used: { opened: { name: string; opens: number; asked: boolean } | null; links: number; proposals: number; drafts: number };
 }
 export interface PastClient {
@@ -124,6 +126,7 @@ export function rowOf(s: State, memberId: string, c: EvidenceCase, locked: boole
     checks: [...(c.checks ?? [])],
     co: c.companyId ? T.pubId(c.companyId) : null,
     locked,
+    card: c.showOnCard,
     used: { opened: seen ? { name: seen.l.to.name, opens: seen.v.opens, asked: !!seen.v.askedAt } : null, links: links.filter((l) => l.on).length, proposals: c.usedIn.length, drafts: (c.drafted ?? []).filter((d) => Date.parse(d.at) >= nowMs - WEEK).length },
   };
 }

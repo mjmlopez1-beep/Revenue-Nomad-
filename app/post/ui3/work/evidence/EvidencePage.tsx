@@ -51,6 +51,7 @@ import { RnCard } from "./RnCard";
 import { PulseArea } from "./pulse/PulseArea";
 import { WinsCard } from "./wins/WinsCard";
 import { CasePageSheet } from "./wins/CasePageSheet";
+import { CaseBank } from "./cases/Bank";
 import { ShareButton, ShareSheet } from "./share/ShareSheet";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
@@ -88,6 +89,13 @@ async function matchFor(companyId: string): Promise<{ cases: RankedCase[]; skipp
 export function Ui3Evidence() {
   const c = useApp();
   const open = evidenceOpen(c.me.plan);
+  // The two-page case studies (RN_CASES, lib/cases): the whole page is theirs, and Free makes one.
+  if (c.me.cases)
+    return (
+      <WorkMain group="Work" title="Evidence Bank" cls="w3-ev">
+        <CaseBank />
+      </WorkMain>
+    );
   if (!open)
     return (
       <WorkMain group="Work" title="Evidence Bank" cls="w3-ev">
