@@ -10,6 +10,7 @@ import type { Cell, CompanyRec, Me } from "../lib/tableTypes";
 import { ANY, LIKE_RULE, NO_FACTS, like2On, likePoints, likeWhy, likeness, sameWhat, type LikeFacts } from "../lib/like";
 import { EMPTY_FILTERS, applyFilters, decodeFilters, deriveAll, encodeFilters, likeFactsAt, likeParts, likeTest, rowsFor } from "../app/post/model";
 import { like2Row, likeFilters, lookalikesFor, profileOf, rankLike, traitChips, withoutTrait } from "../app/post/find/lookalikes";
+import { dice } from "./dice.mjs";
 import { listAct, listsOf, starterLists } from "../app/post/find/lists";
 import { likeStep } from "../app/onboard/setupModel";
 import { sellsMoreOf, type Answer } from "../lib/sells2/types";
@@ -86,8 +87,7 @@ const KINDS: Kind[] = [
   K("Consumer Goods & CPG (Non-Food)", "", "pet food", "", "D2C", "Marketing"),
 ];
 check("the made-up industries are on the platform's own list", KINDS.every((k) => RN_INDUSTRIES.includes(k.industry) && (!k.to || RN_INDUSTRIES.includes(k.to))));
-let seedN = 7;
-const rnd = () => ((seedN = (seedN * 48271) % 2147483647) / 2147483647);
+let rnd = dice(7);
 const pick = <T,>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)];
 const val = (v: string): Cell => ({ s: "value", v, ver: 0 }) as Cell;
 const EMPTY: Cell = { s: "empty" };
@@ -96,7 +96,7 @@ const REV = ["$1M–$5M", "$5M–$20M", "$20M–$50M"];
 const PLACES = ["Austin, TX", "Columbus, OH", "Denver, CO", "Boston, MA"];
 /** `told`: how many companies have what they sell and to whom on file. `read`: by the second reader, who alone says what they sell. */
 function world(told: number, read = true): { recs: CompanyRec[]; kind: Map<string, number> } {
-  seedN = 7;
+  rnd = dice(7);
   const kind = new Map<string, number>();
   const recs = Array.from({ length: 200 }, (_, n) => {
     const at = n % KINDS.length;
