@@ -480,6 +480,8 @@ async function inBrowser() {
       p2.setDefaultTimeout(30_000);
       await p2.goto(`${BASE}/?p=warm&w=${north}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
       await p2.locator("main button", { hasText: "Via Owen" }).first().click();
+      // Before the drawing is here the same button opens the short note instead (checked above): this is the ask behind the drawing.
+      await p2.locator('[data-map-state="ready"]').waitFor();
       await p2.locator("main button.m-btn-primary", { hasText: "Say hello to Owen" }).first().click();
       await p2.locator(".wp-ask").getByRole("button", { name: "Copy note" }).waitFor();
       await footer("the ask", p2);
