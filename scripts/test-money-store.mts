@@ -1885,7 +1885,9 @@ part("10. What stays private");
   const sums = (n: number) => wins(n).filter((r) => r.unit === "$").map((r) => [r.label, r.n]);
   eq("...it shows from five members on, to the nearest $1,000; how many were won always shows", [sums(1), sums(4), sums(5), sums(9), wins(1).find((r) => r.label === "Won")?.n], [[], [], [["Won, a month", 22000]], [["Won, a month", 39000], ["Won through Merlin, a month", 22000]], 1]);
   delete process.env.RN_MONEY;
-  eq("...and with Money off it reads as before", sums(1), [["Won, a month", 4321], ["Won through Merlin, a month", 4321]]);
+  eq("...and the same with Money off", [sums(1), sums(4), sums(5)], [[], [], [["Won, a month", 22000]]]);
+  process.env.RN_MONEY = "owner";
+  eq("...and with Money for the owner alone", [sums(1), sums(4), sums(5)], [[], [], [["Won, a month", 22000]]]);
   process.env.RN_MONEY = "1";
 
   check("the download names no Money at all", !("money" in ((await T.exportState()) as object)));

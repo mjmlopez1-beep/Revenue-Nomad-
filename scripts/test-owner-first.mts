@@ -274,7 +274,7 @@ try {
   is("on: everyone", await three(MEMBER.token), [true, true, true, 200, 200]);
   // Where the owner's rules may start: these files and no other. A new one is a decision, not an accident.
   const files = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
-  is("the owner's rules start in four places only", [...files("app"), ...files("lib")].filter((f) => f !== "lib/ownerFirst.ts" && /\b(asOwner|ownerPage|ownerRules)\(/.test(readFileSync(path.join(ROOT, f), "utf8"))).sort(), ["app/api/money/aim/route.ts", "app/api/money/route.ts", "app/api/table/route.ts", "lib/pipelineActions.ts"]);
+  is("the owner's rules start in five places only", [...files("app"), ...files("lib")].filter((f) => f !== "lib/ownerFirst.ts" && /\b(asOwner|ownerPage|ownerRules)\(/.test(readFileSync(path.join(ROOT, f), "utf8"))).sort(), ["app/api/money/aim/route.ts", "app/api/money/route.ts", "app/api/table/route.ts", "lib/pipelineActions.ts", "lib/table.ts"]);
 
   /* ---------- 3 ---------- */
   say("\nAt the same moment");
@@ -293,6 +293,48 @@ try {
     check("40 pages opened together, the owner's as a member among them: each their own", mixed.every(([w, ...p]) => p.every((x) => x === (w === 0))), mixed);
     const taps = await Promise.all([R.act(OWNER.token, { type: "pipeline.remind", id: "pd_s1", day: "2027-01-12", text: "Ask about the budget" }), R.act(ADMIN.token, { type: "pipeline.remind", id: "pp_m1", day: "2027-01-12", text: "Made up" }), R.act(OWNER.token, { type: "pipeline.note", id: "pd_s1", text: "They like the plan." })]);
     check("two taps of the owner's and one of another admin's together: the owner's are saved, the other is refused", taps[0].status === 200 && taps[1].status >= 400 && taps[2].status === 200 && (await stored("pd_s1")).remind?.text === "Ask about the budget" && !(await stored("pp_m1", ADMIN.id)).remind, taps.map((t) => [t.status, t.body?.error]));
+  }
+
+  /* ---------- a proposal sent and signed outside the Pipeline page ---------- */
+  say("\nA proposal of the owner's, sent and signed outside the Pipeline page");
+  {
+    const { pipelineEvent } = await import("../lib/proposals/pipelineHook");
+    const row = (id: string, cadence: string, amount: number) => ({ id, label: id, amount, cadence, optional: false, by: "member" });
+    const monthly = { termMonths: 6, rows: [row("retainer", "monthly", 9000)] };
+    const once = { termMonths: null, rows: [row("audit", "one-time", 15000)] };
+    const at = (n: number) => new RealDate(MON - n * 60_000).toISOString();
+    /** What each member's deal has once a proposal of theirs was sent, then signed, by a request that is nobody's own page. */
+    const NONE = { value: undefined, once: undefined, months: undefined, start: undefined, stage: "sent" };
+    const run = async (who: string, co: string, money: unknown, typed: Any = {}) => {
+      const say2: Any[] = [];
+      for (const [kind, n] of [["proposal_sent", 30], ["signed", 10]] as const)
+        await T.tableInternals.mutate((s: Any) => {
+          const id = `prop-${who}-${co}`;
+          s.proposals = [...(s.proposals ?? []).filter((p: Any) => p.id !== id), { id, memberId: who, companyId: co, p3: { money }, sends: [{ sentAt: at(30), ...(kind === "signed" ? { signed: { at: at(10) } } : {}) }], signer: { name: "Priya Raman", email: "priya@example.com" }, updatedAt: at(n) }];
+          if (kind === "proposal_sent") Object.assign(s.pipeline[who].entries.find((e: Any) => e.companyId === co) ?? {}, NONE, typed);
+          pipelineEvent(s, who, co, kind, at(n));
+          const e = s.pipeline[who].entries.filter((x: Any) => x.companyId === co).at(-1);
+          say2.push([e.stage, e.value?.amount ?? null, e.once ?? null, e.months ?? null]);
+        });
+      // As it was: these deals are other parts' too.
+      return say2;
+    };
+    const before = structuredClone((await T.loadState()) as Any);
+    const [a, b, c] = [CO.juniper[0], CO.norwood[0], CO.kestrel[0]];
+    is("one paid monthly: the deal has its price and how long it runs, from the day it is sent", await run(OWNER.id, a, monthly), [["proposal", 9000, null, 6], ["won", 9000, null, 6]]);
+    is("one paid once: the deal has that fee", await run(OWNER.id, b, once), [["proposal", null, 15000, null], ["won", null, 15000, null]]);
+    is("a price the owner typed is never replaced", (await run(OWNER.id, c, monthly, { value: { amount: 4000, per: "month" } }))[0], ["proposal", 4000, null, null]);
+    is("another admin's proposal does as today: its price alone", await run(ADMIN.id, a, monthly), [["proposal", 9000, null, null], ["won", 9000, null, null]]);
+    is("...and a fee paid once stays off a member's deal", (await run(MEMBER.id, a, once)).map((x) => x.slice(2)), [[null, null], [null, null]]);
+    await asOwner(OWNER.id, async () => is("...even when the owner's own request is what moves it", await run(MEMBER.id, b, monthly), [["proposal", 9000, null, null], ["won", 9000, null, null]]));
+    all3("1");
+    is("on for everyone, a member's has both", (await run(MEMBER.id, c, monthly))[0], ["proposal", 9000, null, 6]);
+    all3("owner");
+    await T.tableInternals.mutate((s: Any) => {
+      for (const m of [OWNER, ADMIN, MEMBER]) s.pipeline[m.id] = structuredClone(before.pipeline[m.id]);
+      if (before.proposals) s.proposals = structuredClone(before.proposals);
+      else delete s.proposals;
+    });
   }
 
   /* ---------- 4 ---------- */

@@ -2,13 +2,15 @@
  * The new Pipeline and Money for the owner's own account first: RN_PIPE2=owner, RN_MONEY=owner, RN_BI=owner (each beside =1, on
  * for everyone; anything else is off).
  *
- * A switch that says "owner" is off everywhere (lib/pipeline.ts pipe2On, moneyOn, biOn), and on only inside `asOwner`. Two
+ * A switch that says "owner" is off everywhere (lib/pipeline.ts pipe2On, moneyOn, biOn), and on only inside `asOwner`. Three
  * places go inside it, and only for the owner's own member record (lib/table.ts isOwner: the first address in RN_ADMIN_EMAILS):
  *
  *   ownerPage     the owner's own requests for their Pipeline and Money, from their own session. Never while they see Merlin as
  *                 a member, and never by an address, a header or a setting of the browser.
  *   ownerRules    bringing the owner's own deals up to date with their calendar and email, whoever asks (lib/pipelineActions.ts
  *                 detectNow), so a deal's days are kept by one set of rules.
+ *   a proposal    one of the owner's sent, signed or declined, whoever's request that is (lib/table.ts setPipelineHook): their deal
+ *                 gets its price, how long it runs and a price paid once.
  *
  * So what nobody thought of stays off: the connector, emails, Slack, the bell, workflows, jobs, admin, other members and other
  * admins. Work for everyone that such a request starts leaves it again (`everyones`): the state's one writer, a list that is

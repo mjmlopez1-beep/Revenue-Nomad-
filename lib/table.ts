@@ -71,7 +71,7 @@ import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { changesDeals } from "./look";
-import { askedHere, everyones } from "./ownerFirst";
+import { askedHere, asOwner, everyones, ownerFirst } from "./ownerFirst";
 import { publicBase } from "./links";
 import { localDay, realZone } from "./localDay";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
@@ -276,7 +276,13 @@ import { rnLinkOn } from "./rnlink/client";
 import { LOOK_LATER_DAYS, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
-setPipelineHook(proposalToPipeline);
+// While the new Pipeline is the owner's alone (lib/ownerFirst.ts), a proposal of theirs fills in their deal by the rules their pages
+// have (its price, how long it runs, a price paid once), wherever it was sent or signed. Every other member's by today's.
+setPipelineHook((s, memberId, ...rest) => {
+  const fill = () => proposalToPipeline(s, memberId, ...rest);
+  if (!ownerFirst()) return fill();
+  return seedCache && isOwner(memberIndex(seedCache.seed, s).byId.get(memberId) ?? null) ? asOwner(memberId, fill) : everyones(fill);
+});
 export type { Action, ActionResult, View } from "./tableTypes";
 
 /** Credits every member starts with (25 unless RN_STARTER_CREDITS says otherwise). */
