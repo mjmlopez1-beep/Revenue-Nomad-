@@ -16,7 +16,7 @@
  *
  * Every company, person and token is made up (scripts/commFaultsWorld.mts, scripts/homeLoopWorld.mts).
  */
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -86,15 +86,19 @@ async function pages() {
   const server = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: ["ignore", "inherit", "inherit"] });
   const require = createRequire(import.meta.url);
   const pw = (() => {
-    for (const p of ["playwright", ...(process.env.NODE_PATH ?? "").split(path.delimiter).filter(Boolean).map((x) => path.join(x, "playwright")), "/opt/node22/lib/node_modules/playwright"]) {
-      try {
-        return require(p);
-      } catch {}
+    try {
+      return require("playwright");
+    } catch {}
+    try {
+      return require(path.join(spawnSync("npm", ["root", "-g"], { encoding: "utf8" }).stdout.trim(), "playwright"));
+    } catch {
+      return null;
     }
-    return null;
   })();
-  check("Chromium is here", !!pw);
-  if (!pw) return void server.kill();
+  if (!pw) {
+    console.log("SKIP the pages in Chromium: Playwright is not installed");
+    return void server.kill();
+  }
   const browser = await pw.chromium.launch();
   try {
     for (let i = 0; i < 120; i++) {
@@ -264,6 +268,7 @@ async function pages() {
 try {
   words();
   if (PORT) await pages();
+  else console.log("SKIP the pages in Chromium: set COMMFAULTS_PORT (after a build)");
 } catch (e) {
   check("the checks ran to the end", false, (e as Error).stack?.slice(0, 900));
 }
