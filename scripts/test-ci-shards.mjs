@@ -15,7 +15,7 @@ import path from "node:path";
 import { createServer } from "node:http";
 import { join, others } from "./ci-join.mjs";
 import { WORKFLOW, find, fullRun, whyNot } from "./ci-proven.mjs";
-import { ALONE, ELSEWHERE, FLAGS, LANES, allSuites, deal, faults, flagSuites, planOf } from "./ci-shards.mjs";
+import { ALONE, ELSEWHERE, FLAGS, LANES, allSuites, deal, faults, flagSuites, newest, planOf } from "./ci-shards.mjs";
 import { MOST_JOBS, PLACES, SHORT, asked, jobsFor, named, placesFor, readJob, report as tried } from "./try.mjs";
 
 let passed = 0;
@@ -222,6 +222,20 @@ check("no suites at all is a failure", faults([], n, good()).length > 0);
 const dir = mkdtempSync(path.join(tmpdir(), "ci-shards-"));
 good().forEach((g, i) => (mkdirSync(path.join(dir, `j${i}`)), writeFileSync(path.join(dir, `j${i}`, "summary.json"), JSON.stringify(g))));
 check("the command passes on good reports", cli("verify", String(n), dir).status === 0, cli("verify", String(n), dir).stdout.slice(0, 400));
+{
+  // "Re-run failed jobs": the job that failed hands in its results again, beside the first ones.
+  const again = mkdtempSync(path.join(tmpdir(), "ci-again-"));
+  const put = (name, r) => (mkdirSync(path.join(again, name)), writeFileSync(path.join(again, name, "summary.json"), JSON.stringify(r)));
+  good().forEach((g, i) => put(`suite-results-${i + 1}-1`, i === 1 ? { ...g, ok: false } : g));
+  check("a job that failed once and was not run again is a failure", cli("verify", String(n), again).status === 1);
+  put("suite-results-2-2", good()[1]);
+  check("run again and passed: its newest results count, beside the others' first ones", cli("verify", String(n), again).status === 0, cli("verify", String(n), again).stdout.slice(-400));
+  put("suite-results-3-10", { ...good()[2], ok: false });
+  put("suite-results-3-9", good()[2]);
+  check("the newest is by number, and a newer failure is a failure", cli("verify", String(n), again).status === 1 && newest(["suite-results-3-9", "suite-results-3-10", "production"]).join() === "suite-results-3-10,production");
+  rmSync(again, { recursive: true, force: true });
+  check("each job's results are handed in under its attempt's number", yml.includes("name: suite-results-${{ matrix.job }}-${{ github.run_attempt }}\n") && yml.includes("pattern: suite-results-*\n"));
+}
 rmSync(path.join(dir, "j0"), { recursive: true });
 check("and exits 1 when one is missing", cli("verify", String(n), dir).status === 1);
 check("and when none came", cli("verify", String(n), path.join(dir, "nothing")).status === 1);

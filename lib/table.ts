@@ -253,7 +253,7 @@ import { inCalifornia, nameMayShow, recordCalifornian } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
 import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
 import { namesAsideOn, nearStandIn, oldPortfolioReader, scrapKind, standInPhrase, withoutPageWords } from "./companyNet";
-import { bringBack, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
+import { bringBack, copyOf, liveSite, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
 import { noFacts as nothingKnown } from "./emptyRow";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
@@ -1965,6 +1965,12 @@ async function namesPass(s: State, seed: Seed): Promise<void> {
   }
 }
 
+/** The public id of the company a row was set aside as a copy of, or null for any other row (app/page.tsx: an old ?c= link). */
+export async function realCompany(pub: string): Promise<string | null> {
+  const to = copyOf(await loadState(), (id) => pubId(id) === pub);
+  return to ? pubId(to) : null;
+}
+
 export async function loadState(): Promise<State> {
   const aside = asideNow.getStore();
   return aside?.on ? aside.s : loadServed();
@@ -3386,7 +3392,7 @@ function* graphSteps(seed: Seed, s: State): Generator<void, Graph, void> {
     // The portfolio reader is no member either: its rows go by their names without a page's words, once those are set aside.
     const tidied = aside && c.by === INVESTOR_BY && !s.flags.keptRows?.[c.id];
     const typed = c.by !== "scan" && c.by !== "review";
-    const name = tidied ? portfolioName(c) : typed ? c.name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name);
+    const name = tidied ? portfolioName(c, liveSite(s, c.id)) : typed ? c.name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || c.name : displayCompanyName(c.name);
     const node: CompanyNode = { id: c.id, seedFields: { name: tidied ? name : c.name }, name };
     if (c.by === "scan") researchFill(seed, s, node);
     g.companies.set(c.id, node);
@@ -6921,16 +6927,16 @@ function portfolioResolver(seed: Seed, s: State, nowIso: string): CoResolve {
   /** Where each company's row is, looked up once a read renames one. Rows are only ever added at the end here. */
   let rows: Map<string, number> | null = null;
   const net = !oldPortfolioReader();
-  const clean = (name: string) => (net ? withoutPageWords(name) : name);
+  const clean = (name: string, site?: string | null) => (net ? withoutPageWords(name, site) : name);
   return {
     find: (name, site) => {
       on ??= sitesAndNames(seed, s);
       const host = siteKey(site);
-      const key = keyOfCompany(clean(name));
+      const key = keyOfCompany(clean(name, site));
       return (host && (on.site.get(host) ?? madeSite.get(host))) || (key && (on.name.get(key) ?? madeName.get(key) ?? (net ? on.tidied.get(key) : undefined))) || null;
     },
     create: (raw, site) => {
-      const name = tidy(tidyCompanyName(clean(tidy(raw, COMPANY_NAME_MAX))), COMPANY_NAME_MAX);
+      const name = tidy(tidyCompanyName(clean(tidy(raw, COMPANY_NAME_MAX), site)), COMPANY_NAME_MAX);
       const key = keyOfCompany(name);
       if (name.length < 2 || !key || placeholderName(name) || companyFirm(name)) return null;
       if (net && (scrapKind(name, site) || standInPhrase(name))) return null;
@@ -6989,7 +6995,7 @@ function* siteNamesSteps(g: Graph, s: State): Generator<void, SiteNames> {
   }
   for (const c of s.companies) {
     if (c.by !== INVESTOR_BY || !g.companies.has(c.id)) continue;
-    const name = c.clean ?? withoutPageWords(c.name);
+    const name = c.clean ?? withoutPageWords(c.name, live(g.companies.get(c.id)!, s, "website"));
     const key = name === c.name ? "" : keyOfCompany(name);
     if (key && !out.tidied.has(key)) out.tidied.set(key, c.id);
   }

@@ -13,8 +13,8 @@ import { loadSeed, loadState, tableInternals as T } from "./table";
 export const ODD_PAGE = 50;
 const LOOK_MS = 10 * 60_000;
 
-/** A list to look through: the rows of one kind, those that stay because something is there, or those an admin kept. */
-export const ODD_LISTS = [...ODD_KINDS, "there", "kept"] as const;
+/** A list to look through: the rows of one kind, those that stay because something is there or because nothing tells what they are, or those an admin kept. */
+export const ODD_LISTS = [...ODD_KINDS, "unsure", "there", "kept"] as const;
 export type OddList = (typeof ODD_LISTS)[number];
 
 export interface OddShown {
@@ -35,6 +35,7 @@ export interface OddView {
   at: string;
   counts: Record<OddKind, number>;
   there: number;
+  unsure: number;
   kept: number;
   list?: { of: OddList; page: number; total: number; rows: OddShown[] };
 }
@@ -68,14 +69,14 @@ async function look(): Promise<Look> {
 export const forgetLook = () => void (kept = null);
 
 /** A row an admin kept stays in its kind's list, marked, so the pages behind it do not move while they look through. */
-const inList = (r: Row, of: OddList) => (of === "there" ? r.stays === "there" : of === "kept" ? r.stays === "kept" : r.kind === of && r.stays !== "there");
+const inList = (r: Row, of: OddList) => (of === "there" || of === "unsure" || of === "kept" ? r.stays === of : r.kind === of && r.stays !== "there" && r.stays !== "unsure");
 
 /** The numbers, and one page of one list when `of` names it. */
 export async function oddView(of?: OddList, page = 1): Promise<OddView> {
   const l = await look();
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const { goes, there, kept: n } = oddCounts(l.rows);
-  const v: OddView = { on: !!s.flags.namesAside, at: new Date(l.at).toISOString(), counts: goes, there, kept: n };
+  const { goes, there, unsure, kept: n } = oddCounts(l.rows);
+  const v: OddView = { on: !!s.flags.namesAside, at: new Date(l.at).toISOString(), counts: goes, there, unsure, kept: n };
   if (!of) return v;
   const all = l.rows.filter((r) => inList(r, of));
   const at = Math.min(Math.max(1, Math.floor(page) || 1), Math.max(1, Math.ceil(all.length / ODD_PAGE)));
@@ -91,6 +92,7 @@ export async function oddView(of?: OddList, page = 1): Promise<OddView> {
 export async function keepOdd(pub: string, keep: boolean): Promise<{ ok: true; kept: boolean } | { ok: false; error: string }> {
   const r = (await look()).byPub.get(pub);
   if (!r) return { ok: false, error: "That row is not on this list any more. Open the list again." };
+  if (r.stays === "unsure") return { ok: false, error: "That row stays anyway: nothing says the word is the page's." };
   if (r.stays === "there") return { ok: false, error: "That row stays anyway: a seat or a member is there." };
   await T.mutate((s) => {
     const now = new Date().toISOString();

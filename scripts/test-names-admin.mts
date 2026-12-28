@@ -210,6 +210,8 @@ console.log("\n4. The page");
   check("  the last page leads back, and no further", /The 50 before/.test(text(l2).join(" ")) && !/Next 50/.test(l2));
   const th = draw(React.createElement(O.OddRows, { v: pageOf("there", 1) as never, busy: null, keep: () => {} }));
   check("  a row that stays has no button, and the reason stands once", !/<button/.test(th) && (th.match(/a seat or a member is there/gi) ?? []).length === 1, text(th));
+  const un = draw(React.createElement(O.OddRows, { v: { ...off.home, unsure: 1, list: { of: "unsure", page: 1, total: 1, rows: [{ id: "c_made", name: "Open Alder Pump", kind: "words", now: "Alder Pump" }] } } as never, busy: null, keep: () => {} }));
+  check("  a name nothing tells about is only shown, with both readings and no button", !/<button/.test(un) && text(un).includes("1 name may carry a page's word.") && text(un).includes("Alder Pump, or its whole name"), text(un));
   const lines = [...says, ...text(l1), ...text(th)];
   check("no line says a person's name or a dash", !lines.some((x) => /\u2014|Renee|Vera|Marcus/.test(x)));
 }

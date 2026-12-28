@@ -62,6 +62,11 @@ if (step) {
   out.kinds = Object.fromEntries(Object.entries(w.at).map(([k, ids]) => [k, ids.filter((id) => g.companies.has(id)).length]));
   out.dirty = Object.entries(w.clean).filter(([id, name]) => g.companies.has(id) && g.companies.get(id)!.name !== name).length;
   out.seats = g.engagements.size;
+  {
+    // An old link to a second row of a company (app/page.tsx), to a row that is no company, and to a company.
+    const to = await T.realCompany(pubId(at.copyFree));
+    out.links = [to ? [...g.companies.keys()].some((id) => pubId(id) === to) && !g.companies.has(at.copyFree) : null, await T.realCompany(pubId(at.untouched)), await T.realCompany(pubId(at.wordsPaid))];
+  }
   const Gr = await import("../lib/investors/graph");
   const twin = (id: string) => [...g.companies.values()].find((c) => c.name === w.clean[id] || (s0.companies.find((x) => x.id === id)?.name ?? "").includes(` ${c.name} `))?.id;
   out.backers = { row: Gr.backersOf(s0.investors, at.copyFree).length, twin: Gr.backersOf(s0.investors, twin(at.copyFree) ?? "").length, untouched: Gr.backersOf(s0.investors, at.untouched).length };
@@ -136,7 +141,7 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), got);
 
-const { lookSteps, namesLine, oddCounts, settle, unsettle } = await import("../lib/notCompanies");
+const { copyOf, lookSteps, namesLine, oddCounts, portfolioName, settle, unsettle } = await import("../lib/notCompanies");
 type State = Parameters<typeof lookSteps>[1];
 type Seed = Parameters<typeof lookSteps>[0];
 const pub = (id: string) => `${id[0]}_${createHash("sha256").update(id).digest("hex").slice(0, 12)}`;
@@ -208,6 +213,54 @@ console.log("\n1. 26,000 rows, 2,100 of them wrong");
   eq("a page fact at a row, or a name taken off, keeps nothing; a client in a member's Money does", [staysWith({ siteFacts: { [round]: {} }, namesOffIds: [round] }), staysWith({ money: { mem_free: { clients: [{ companyId: round }] } } })], [null, "there"]);
 }
 
+console.log("\n1b. A bad row beside the real company: what is there stays reachable, what was paid comes back");
+{
+  const real = "c_real0000001";
+  const bad = "c_bad00000001";
+  const row = (id: string, name: string, by = "portfolio") => ({ id, name, by, at: "2026-12-20T00:00:00.000Z" });
+  const val = (value: string, by = "portfolio") => ({ value, by, at: "2026-12-20T00:00:00.000Z", status: "live" });
+  const seed = { members: [{ id: "mem_a" }], companies: [{ id: real, fields: { name: "Alder Pump" } }], engagements: [], contacts: [] } as unknown as Seed;
+  const run = (name: string, more: Record<string, unknown> = {}) => {
+    const s = { ...structuredClone(EMPTY), companies: [row(bad, name)], ...more } as unknown as State;
+    const did = settle(s, look(seed, s).look, "2026-12-28T00:00:00.000Z");
+    const c = s.companies[0];
+    const again = settle(s, look(seed, s).look, "2026-12-29T00:00:00.000Z");
+    return { s, did, c, shown: portfolioName(c), again: again.marked + again.back + again.named + again.refunds };
+  };
+  for (const name of ["View Alder Pump company page", "Visit Alder Pump website", "Read more about Alder Pump", "Logo of Alder Pump", "Learn more: Alder Pump", "View Alder Pump Site"]) {
+    const r = run(name);
+    eq(`"${name}", nothing there: a copy of the real one, and a second start changes nothing`, [r.c.aside?.kind, r.c.aside?.to, r.again], ["copy", real, 0]);
+    const there = {
+      "a member's fact": { values: { [`${bad}.industry`]: val("SaaS", "mem_a") } },
+      "a member's seat": { engagements: [{ id: "e_seat0000001", companyId: bad, by: "mem_a", at: "2026-12-20" }] },
+      "a person": { contacts: [{ id: "p_kim00000001", companyId: bad, by: "mem_a", at: "2026-12-20" }] },
+      "a pipeline entry": { pipeline: { mem_a: { deals: { [pub(bad)]: { stage: "target" } } } } },
+    };
+    const kept = Object.entries(there).map(([what, more]) => [what, run(name, more)] as const);
+    eq("  with a fact, a seat, a person or a pipeline entry there: the row stays, as Alder Pump", kept.filter(([, x]) => x.c.aside || x.shown !== "Alder Pump" || x.again).map(([what, x]) => [what, x.c.aside, x.shown]), []);
+    const paid = run(name, { unlocks: { [`${bad}.identity`]: ["mem_a"] }, ledger: [{ memberId: "mem_a", delta: -3, reason: "unlock", ref: `${bad}.identity`, at: "2026-12-21" }] });
+    eq("  paid for: a copy, and its 3 credits are back, once", [paid.c.aside?.to, paid.did.credits, paid.s.ledger.reduce((n, l) => n + l.delta, 0), paid.again], [real, 3, 0, 0]);
+  }
+  const site = (name: string, value: string) => run(name, { values: { [`${bad}.website`]: val(value) } });
+  eq("a name whose own website says it whole keeps it", ["visitalderpump.com", "alderpumplogo.com"].map((v, i) => site(["Visit Alder Pump", "Alder Pump Logo"][i], v)).map((x) => [x.c.aside, portfolioName(x.c, x.s.values[`${bad}.website`].value)]), [[undefined, "Visit Alder Pump"], [undefined, "Alder Pump Logo"]]);
+  const lonely = ["Visit Alder Pump", "Open Alder Pump", "Discover Alder Pump", "Alder Pump Site", "Alder Pump Logo", "Alder Pump Website"];
+  eq("one page word, no website, and the rest of the name on file: two companies, nothing written", lonely.map((n) => run(n)).filter((x, i) => x.c.aside || x.c.clean || x.shown !== lonely[i] || x.did.marked + x.did.named + x.did.refunds + x.again), []);
+  const listed = look(seed, { ...structuredClone(EMPTY), companies: [row(bad, "Open Alder Pump")] } as unknown as State).look;
+  eq("  it is only listed, for an admin, and the start's line counts it", [listed.rows, / left as they are for an admin to look at 1,/.test(namesLine(listed, true))], [[{ id: bad, name: "Open Alder Pump", kind: "words", now: "Alder Pump", stays: "unsure" }], true]);
+  eq("  its website is the rest of the name: a copy", site("Visit Alder Pump", "alderpump.com").c.aside?.to, real);
+  eq("  its website has the full name, or something else: the name stays", ["shop.openalderpump.com", "openalderpumphq.com", "alder.com", "bigbarn.com"].map((v) => site("Open Alder Pump", v)).filter((x) => x.c.aside || x.c.clean), []);
+  eq("a link to the copy leads to the real one, and a link to any other row nowhere", (() => {
+    const { s } = run("View Alder Pump company page");
+    const at = [copyOf(s, (id) => id === bad), copyOf(s, (id) => id === real)];
+    unsettle(s);
+    return [...at, copyOf(s, (id) => id === bad)];
+  })(), [real, null, null]);
+  const lone = site("Copperfen Site", "copperfen.com");
+  eq("  its website says who it is: that name, and no change the time after", [portfolioName(lone.c, "copperfen.com"), lone.c.aside, lone.again], ["Copperfen", undefined, 0]);
+  unsettle(lone.s);
+  eq("  the switch off: the row is under the name on file", [lone.c.name, !!lone.s.flags.namesAside], ["Copperfen Site", false]);
+}
+
 /* ---------- 2. the starts, each a process of its own ---------- */
 
 console.log("\n2. The starts: off, on, on again, off again");
@@ -265,7 +318,7 @@ const at = rowsOf(w);
   writeFileSync(path.join(dir, "intel.json"), JSON.stringify(state));
 }
 type Start = {
-  state: string; list: string; size: number; names: Record<string, string | null>; kinds: Record<string, number>; dirty: number; seats: number; backers: { row: number; twin: number; untouched: number };
+  state: string; list: string; size: number; names: Record<string, string | null>; kinds: Record<string, number>; dirty: number; seats: number; links: unknown[]; backers: { row: number; twin: number; untouched: number };
   credits: Record<string, number>; back: [string, string, number][]; deals: [string, boolean][]; unlocks: Record<string, string[]>; did?: Record<string, string>; whole?: number; said: string[]; added?: unknown; addedShown?: number;
 };
 function start(name: string, env: Record<string, string> = {}): Start {
@@ -291,7 +344,7 @@ const total = w.seed.companies.length + (w.state.companies as unknown[]).length;
 
 const first = start("first", { NAMES_TOUCH: "1" });
 eq("the switch off: every row is on the list, under the name it has on file", [first.size, first.names.untouched, first.names.wordsFollowed], [total, (w.state.companies as { id: string; name: string }[]).find((c) => c.id === at.untouched)!.name, (w.state.companies as { id: string; name: string }[]).find((c) => c.id === at.wordsFollowed)!.name]);
-check("  the start says what it would do, in counts, and that it did nothing", first.said.length === 1 && /^companies: not a company set aside \d+ \(sale notes \d+, rounds \d+, labels \d+, what it does \d+, tickers \d+\), names tidied \d+, same company on file already \d+, kept because a seat or a member is there \d+, added by portfolio \d+, by others 2, credits given back 15; paid unlocks on rows set aside 3 \(9 credits\), on rows with nothing on file 2 \(6 credits\), stand-ins set aside 3, kept by an admin 0 \(counted only, nothing changed: RN_NAMES_ASIDE=1 sets them aside\)$/.test(first.said[0]), first.said);
+check("  the start says what it would do, in counts, and that it did nothing", first.said.length === 1 && /^companies: not a company set aside \d+ \(sale notes \d+, rounds \d+, labels \d+, what it does \d+, tickers \d+\), names tidied \d+, same company on file already \d+, kept because a seat or a member is there \d+, added by portfolio \d+, by others 2, credits given back 15; paid unlocks on rows set aside 3 \(9 credits\), on rows with nothing on file 2 \(6 credits\), stand-ins set aside 3, left as they are for an admin to look at 0, kept by an admin 0 \(counted only, nothing changed: RN_NAMES_ASIDE=1 sets them aside\)$/.test(first.said[0]), first.said);
 check("  no name is in that line", !w.seed.companies.slice(0, 50).some((c) => first.said[0]?.includes(c.fields.name)) && !/Acquired by|Series|View/.test(first.said[0] ?? ""));
 eq("every member's step went through", Object.entries(first.did ?? {}).filter(([, m]) => m.startsWith("REFUSED")), []);
 
@@ -322,6 +375,7 @@ eq("  one a member holds a seat at, whose link is the buyer's: it stays, and the
 eq("a label with the company's own website and a member's seat takes the company's name in place", on.names.ownSite, "Seafernkilns");
 eq("a followed company loses the page's words, and is followed as before", on.names.wordsFollowed, w.clean[at.wordsFollowed]);
 eq("a second row of a company with a deal on it stays a company of its own, by its clean name", on.names.copyDeal, onFile(at.copyDeal).replace(/^View | company page$/g, ""));
+eq("an old link to a second row leads to the company with the switch on, and any other link stays as it is", [off.links, on.links], [[null, null, null], [true, null, null]]);
 check("a second row nobody touched goes, and its investor stands at the company", on.backers.row === 0 && on.backers.twin > 0 && off.backers.row === 1, [off.backers, on.backers]);
 eq("  a row that is no company has no investor either", [off.backers.untouched, on.backers.untouched], [1, 0]);
 eq("a stand-in goes with the hire our import filed under it; one a member holds a seat at or opened stays", [on.names.standinFree, asOnFile(["standinSeat", "standinOpened"], on), off.seats - on.seats], [null, [], 2]);

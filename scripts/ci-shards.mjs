@@ -102,6 +102,16 @@ export const planOf = (suites, times, n, lanes = LANES) => jobsOf(suites, times,
   return { suites: mine, seconds: Math.max(...all.slice(0, -1)) + all.at(-1) };
 });
 
+/** Of the folders a run's results came in ("suite-results-<job>-<attempt>"), each job's newest attempt. Any other folder is one of its own. */
+export function newest(names) {
+  const by = new Map();
+  for (const name of names) {
+    const [, job, attempt] = /^(suite-results-\d+)-(\d+)$/.exec(name) ?? [null, name, 0];
+    if (!by.has(job) || Number(attempt) > by.get(job).attempt) by.set(job, { name, attempt: Number(attempt) });
+  }
+  return [...by.values()].map((x) => x.name);
+}
+
 /** The seconds each suite took on CI. */
 export const times = () => JSON.parse(readFileSync(TIMES, "utf8"));
 function main([what, a, b, ...more]) {
@@ -125,7 +135,7 @@ function main([what, a, b, ...more]) {
     return console.log(`${all.length} suites${fresh.length ? `; no time yet: ${fresh.join(", ")}` : ""}`);
   }
   if (what === "verify") {
-    const files = existsSync(b) ? readdirSync(b, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(b, d.name, "summary.json")).filter((f) => existsSync(f)) : [];
+    const files = existsSync(b) ? newest(readdirSync(b, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)).map((d) => path.join(b, d, "summary.json")).filter((f) => existsSync(f)) : [];
     const read = (f) => {
       try {
         return JSON.parse(readFileSync(f, "utf8"));

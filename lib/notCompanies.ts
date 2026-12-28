@@ -19,7 +19,7 @@
  */
 import { peek } from "./cow";
 import { displayCompanyName, LINK_NOTE } from "./companyDisplayName";
-import { noScraps, readsAsLine, SCRAP_KINDS, scrapCounts, scrapKind, siteSays, standInPhrase, withoutPageWords, type ScrapKind } from "./companyNet";
+import { lonePageWord, noScraps, readsAsLine, SCRAP_KINDS, scrapCounts, scrapKind, siteSays, standInPhrase, withoutPageWords, type ScrapKind } from "./companyNet";
 import { firmHost, firmNameFromHost, INVESTOR_BY, type InvestorsState } from "./investors/types";
 import { companyKey, isPlaceholderCompany } from "./scan/clean";
 import { noFacts } from "./emptyRow";
@@ -42,8 +42,8 @@ export interface OddRow {
   now?: string;
   /** A copy: the company it is a copy of (internal id). */
   to?: string;
-  /** It stays as it is: a seat or something of a member's is there, or an admin kept it. */
-  stays?: "there" | "kept";
+  /** It stays as it is: a seat or something of a member's is there, an admin kept it, or nothing says whether its page word is its own. */
+  stays?: "there" | "kept" | "unsure";
 }
 /** What one member paid for one row and has not had back. */
 export interface PaidRow {
@@ -63,15 +63,21 @@ export interface NamesLook {
 
 const shownKept = new Map<string, string>();
 /** The name a row the portfolio reader added goes by while the switch is on: its better reading, else its own, without the page's words. */
-export function portfolioName(c: Pick<CompanyRow, "name" | "clean">): string {
+export function portfolioName(c: Pick<CompanyRow, "name" | "clean">, site?: string | null): string {
   const from = c.clean ?? c.name;
-  let shown = shownKept.get(from);
+  const key = site ? `${from}\n${site}` : from;
+  let shown = shownKept.get(key);
   if (shown === undefined) {
     if (shownKept.size > 100_000) shownKept.clear();
-    shownKept.set(from, (shown = displayCompanyName(withoutPageWords(from))));
+    shownKept.set(key, (shown = displayCompanyName(withoutPageWords(from, site))));
   }
   return shown;
 }
+/** The website on file for a row that was added here, unless somebody took it off. */
+export const liveSite = (s: Pick<State, "values">, id: string): string | null => {
+  const v = s.values[`${id}.website`];
+  return v?.status === "live" ? v.value : null;
+};
 /** The name it shows by with the switch off (lib/table.ts graph): as it was taken, a link's note aside. */
 const shownBefore = (name: string) => name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || name;
 
@@ -197,19 +203,23 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
       rows.push(now ? { id: c.id, name: c.name, kind: "words", now: portfolioName({ name: now }) } : { id: c.id, name: c.name, kind: net });
       continue;
     }
-    const now = portfolioName(c);
+    const now = portfolioName(c, siteOf(c.id));
     if (now !== shownBefore(c.name)) rows.push({ id: c.id, name: c.name, kind: "words", now });
     // Nothing in the words says so, but every page it came from does (lib/investors/store.ts settleHoldings).
     else if (at?.scrap && !at.names.length) {
       byPortfolio++;
       rows.push({ id: c.id, name: c.name, kind: at.scrap });
+    } else {
+      // "Open Alder" beside a company called Alder: two companies, for all anyone knows. Only listed, for an admin.
+      const rest = lonePageWord(now, siteOf(c.id));
+      if (rest) rows.push({ id: c.id, name: c.name, kind: "words", now: rest, stays: "unsure" });
     }
   }
 
   // 2. A real company whose clean name, or website, is on file already: a copy of that one.
-  const tidied = rows.filter((r) => r.kind === "words" && !kept[r.id]);
+  const tidied = rows.filter((r) => r.kind === "words" && !r.stays && !kept[r.id]);
   if (tidied.length) {
-    const odd = new Set(rows.map((r) => r.id));
+    const odd = new Set(rows.filter((r) => r.stays !== "unsure").map((r) => r.id));
     const heads = new Set<string>();
     const byKey = new Map<string, OddRow[]>();
     const bySite = new Map<string, OddRow[]>();
@@ -448,7 +458,7 @@ export function settle(s: State, look: NamesLook, now: string): Settled {
     } else if (c.aside) delete c.aside, n.back++;
     // Another page, or its website, has the name: the row goes by that one from here.
     const name = names.get(c.id);
-    if (name && portfolioName(c) !== name) (c.clean = name), n.named++;
+    if (name && portfolioName(c, liveSite(s, c.id)) !== name) (c.clean = name), n.named++;
   }
   // An import's own rows can't carry a mark: theirs are kept beside.
   const seedMarks = { ...s.flags.aside };
@@ -481,6 +491,12 @@ export function unsettle(s: State): boolean {
   return was;
 }
 
+/** The company a row set aside as a copy is a copy of (internal ids), or null. An old link to the one opens the other. */
+export function copyOf(s: Pick<State, "companies" | "flags">, is: (id: string) => boolean): string | null {
+  if (!s.flags.namesAside) return null;
+  return peek(s.companies).find((c) => c.aside?.kind === "copy" && c.aside.to && is(c.id))?.aside?.to ?? null;
+}
+
 /** One row is back on the list, for whoever says it is a company (an admin, or the reader once it knows the name). */
 export function bringBack(s: Pick<State, "companies" | "flags" | "investors">, id: string): void {
   const at = peek(s.companies).findIndex((c) => c.id === id);
@@ -498,28 +514,30 @@ export function putAside(s: Pick<State, "companies" | "flags" | "investors">, r:
 }
 
 /** Rows of each kind that go, and those that stay. */
-export function oddCounts(rows: readonly OddRow[]): { goes: Record<OddKind, number>; there: number; kept: number } {
+export function oddCounts(rows: readonly OddRow[]): { goes: Record<OddKind, number>; there: number; kept: number; unsure: number } {
   const goes: Record<OddKind, number> = { ...noScraps(), standin: 0, copy: 0, words: 0 };
   let there = 0;
   let kept = 0;
+  let unsure = 0;
   for (const r of rows) {
     if (r.stays === "kept") kept++;
+    else if (r.stays === "unsure") unsure++;
     else if (r.stays) there++;
     else goes[r.kind]++;
   }
-  return { goes, there, kept };
+  return { goes, there, kept, unsure };
 }
 
 /** The start's line: counts only, never a name. `on`: the switch is on, so what it says is done. */
 export function namesLine(look: NamesLook, on: boolean): string {
-  const { goes, there, kept } = oddCounts(look.rows);
+  const { goes, there, kept, unsure } = oddCounts(look.rows);
   const sum = (aside: boolean) => look.paid.filter((p) => p.aside === aside).reduce((a, p) => [a[0] + 1, a[1] + p.credits], [0, 0]);
   const [u1, c1] = sum(true);
   const [u2, c2] = sum(false);
   return (
     `companies: not a company set aside ${SCRAP_KINDS.reduce((m, k) => m + goes[k], 0)} (${scrapCounts(goes)}), names tidied ${goes.words}, same company on file already ${goes.copy}, ` +
     `kept because a seat or a member is there ${there}, added by portfolio ${look.byPortfolio}, by others ${look.byOthers}, credits given back ${c1 + c2}; ` +
-    `paid unlocks on rows set aside ${u1} (${c1} credits), on rows with nothing on file ${u2} (${c2} credits), stand-ins set aside ${goes.standin}, kept by an admin ${kept}` +
+    `paid unlocks on rows set aside ${u1} (${c1} credits), on rows with nothing on file ${u2} (${c2} credits), stand-ins set aside ${goes.standin}, left as they are for an admin to look at ${unsure}, kept by an admin ${kept}` +
     (on ? "" : " (counted only, nothing changed: RN_NAMES_ASIDE=1 sets them aside)")
   );
 }

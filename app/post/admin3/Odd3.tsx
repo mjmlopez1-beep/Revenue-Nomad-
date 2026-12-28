@@ -28,16 +28,17 @@ const LISTS: Record<OddList, { icon: IconName; title: string; like?: string; hea
   standin: { icon: "lock", title: "Companies nobody named", like: "\u201cUnder NDA\u201d", head: (n) => `${many(n, "row stands", "rows stand")} for a company nobody named.` },
   copy: { icon: "layers", title: "On file twice", head: (n) => `${many(n, "company is", "companies are")} on file twice.` },
   words: { icon: "pencil", title: "A page's words on a name", like: "\u201cView Alder Pump company page\u201d", head: (n) => `${many(n, "name carries", "names carry")} a page's words.` },
+  unsure: { icon: "search", title: "Names to look at", like: "\u201cVisit Alder Pump\u201d, with no website to tell", head: (n) => `${many(n, "name", "names")} may carry a page's word.` },
   there: { icon: "seat", title: "Stay on the list", like: "A seat or a member is there", head: (n) => `${many(n, "row stays", "rows stay")}: a seat or a member is there.` },
   kept: { icon: "check2", title: "Kept by an admin", head: (n) => `${many(n, "row stays", "rows stay")} because an admin kept ${n === 1 ? "it" : "them"}.` },
 };
 const ORDER = Object.keys(LISTS) as OddList[];
-const countOf = (v: OddView, k: OddList) => (k === "there" ? v.there : k === "kept" ? v.kept : v.counts[k]);
+const countOf = (v: OddView, k: OddList) => (k === "there" ? v.there : k === "unsure" ? v.unsure : k === "kept" ? v.kept : v.counts[k]);
 
 /** The numbers. Pure, for the checks. */
 export function OddNumbers({ v }: { v: OddView }) {
   // A name that only loses a page's words stays on the list, as do the rows that stay.
-  const off = ORDER.filter((k) => k !== "words" && k !== "there" && k !== "kept").reduce((n, k) => n + countOf(v, k), 0);
+  const off = ORDER.filter((k) => k !== "words" && k !== "unsure" && k !== "there" && k !== "kept").reduce((n, k) => n + countOf(v, k), 0);
   return (
     <article className="a3-card" data-a3-odd="">
       <Tab tone={!off || v.on ? "moss" : "gold"}>{v.on ? "Set aside" : "Only counted"}</Tab>
@@ -58,10 +59,10 @@ export function OddRows({ v, busy, keep }: { v: OddView; busy: string | null; ke
   const { of, page, total, rows } = v.list!;
   const x = LISTS[of];
   const from = (page - 1) * PAGE;
-  const say = (r: OddShown) => (r.kept ? (r.kind === "words" ? "Keeps this name" : "Stays on the list") : of === "there" ? LISTS[r.kind].title : r.now ? `${v.on ? "Shows" : "Would show"} as ${r.now}` : r.same ? `Same as ${r.same}` : null);
+  const say = (r: OddShown) => (r.kept ? (r.kind === "words" ? "Keeps this name" : "Stays on the list") : of === "there" ? LISTS[r.kind].title : of === "unsure" ? `${r.now}, or its whole name` : r.now ? `${v.on ? "Shows" : "Would show"} as ${r.now}` : r.same ? `Same as ${r.same}` : null);
   return (
     <article className="a3-card" data-a3-odd={of}>
-      <Tab tone={of === "there" || of === "kept" ? "moss" : "gold"}>{x.title}</Tab>
+      <Tab tone={of === "there" || of === "unsure" || of === "kept" ? "moss" : "gold"}>{x.title}</Tab>
       <h2>{total ? x.head(total) : "No row is left here."}</h2>
       <ul className="a3-list">
         {rows.map((r) => (
@@ -71,7 +72,7 @@ export function OddRows({ v, busy, keep }: { v: OddView; busy: string | null; ke
                 <b>{r.name}</b>
                 {say(r) ? <span className="a3-mut">{say(r)}</span> : null}
               </span>
-              {of === "there" ? null : (
+              {of === "there" || of === "unsure" ? null : (
                 <span className="a3-pick">
                   <button type="button" className="a3-btn" aria-pressed={!!r.kept} aria-label={`Keep it: ${r.name}`} disabled={busy === r.id} onClick={() => keep(r)}>
                     Keep it
@@ -98,7 +99,7 @@ export function OddRows({ v, busy, keep }: { v: OddView; busy: string | null; ke
           Every kind
         </a>
       </div>
-      {of === "there" ? null : <What>Keep it leaves a row as it is, for good, whatever the next start reads. Tap it again to take that back.</What>}
+      {of === "there" || of === "unsure" ? null : <What>Keep it leaves a row as it is, for good, whatever the next start reads. Tap it again to take that back.</What>}
     </article>
   );
 }
