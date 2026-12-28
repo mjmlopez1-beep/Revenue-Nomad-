@@ -219,6 +219,39 @@ async function inProcess() {
   check("removed: it goes, with its links", !(left.evidence?.mem_vera ?? []).some((c) => c.id === id) && !(left.caseShare?.mem_vera ?? []).some((l) => l.caseId === id) && (await CS.casePage(l2, NOW)).status !== "ok");
 }
 
+/** What the member's Claude saves in the served part: two whole, one with gaps. */
+const FROM_CLAUDE = [
+  {
+    client_name: "Coppervale Health", client_does: "Home care for older adults", start: "2026-05", end: "Ongoing", problem: "Referrals went unanswered for days and nobody owned them.", what_i_did: "Built one intake team and a daily referral review.",
+    results: [{ label: "Referrals answered in a day", before: "40", after: "92", unit: "%", source: { kind: "report", what: "Your May report", date: "2026-05" } }, { label: "Days to first visit", before: "9", after: "3", source: { kind: "report", what: "Your May report", date: "2026-05" } }],
+    headline: "Referrals answered in a day went from 40% to 92%", quotes: [{ text: "Families hear from us the same day now.", by: "Renee Oduya", title: "COO", source: { kind: "email", what: "A thank-you note", date: "2026-09" } }],
+    owned: [{ name: "Intake", detail: "One team of four" }, { name: "Referral review", detail: "Every morning" }], steps: [{ date: "2026-05", what: "The intake team starts" }, { date: "2026-08", what: "Every referral has an owner" }], still_running: ["The morning review", "The intake script"],
+  },
+  { client_name: "Dunmere Freight", client_does: "Freight for food makers", start: "2024-02", end: "2024-12", problem: "Quotes took a week to go out.", what_i_did: "Wrote one quote template and a price list.", results: [{ label: "Hours to a quote", after: "4" }], quotes: [{ text: "We answer before anyone else does.", title: "CEO" }] },
+  { client_name: "Norwood Dental", client_does: "Twelve dental practices", role: "Fractional VP Sales", start: "2023-03", end: "2024-01", problem: "Each practice sold its own plan.", what_i_did: "Built one member plan for every practice.", results: [{ label: "Member plans sold a month", before: "35", after: "110", source: { kind: "books", what: "Their books", date: "2024-01" } }] },
+];
+/** Connect Vera's Claude as Claude does it (register, sign-in, token), and save over the connector. */
+async function connectClaude(base: string) {
+  const { createHash, randomBytes } = await import("node:crypto");
+  const back = "https://claude.ai/api/mcp/auth_callback";
+  const post = async (url: string, body: unknown, headers: Record<string, string> = {}) => (await fetch(`${base}${url}`, { method: "POST", redirect: "manual", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) })).json();
+  const { client_id } = await post("/api/oauth/register", { client_name: "Claude", redirect_uris: [back], token_endpoint_auth_method: "none" });
+  const verifier = randomBytes(32).toString("base64url");
+  const q = new URLSearchParams({ response_type: "code", client_id, redirect_uri: back, state: "st", code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256", resource: `${base}/api/mcp`, scope: "table" });
+  const to = (await fetch(`${base}/api/oauth/authorize?${q}`, { redirect: "manual" })).headers.get("location") ?? "";
+  const yes = await post("/api/oauth/authorize", { r: new URL(to, base).searchParams.get("r"), allow: true }, { cookie: `rn_table=${V}`, origin: base });
+  const form = new URLSearchParams({ grant_type: "authorization_code", code: new URL(yes.redirect).searchParams.get("code") ?? "", client_id, redirect_uri: back, code_verifier: verifier, resource: `${base}/api/mcp` });
+  const { access_token } = (await (await fetch(`${base}/api/oauth/token`, { method: "POST", body: form })).json()) as { access_token: string };
+  check("Claude connects through Merlin's own sign-in", !!access_token);
+  let n = 0;
+  const tool = async (name: string, args: unknown) => {
+    const r = await fetch(`${base}/api/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${access_token}`, "mcp-protocol-version": "2025-06-18" }, body: JSON.stringify({ jsonrpc: "2.0", id: ++n, method: "tools/call", params: { name, arguments: args } }) });
+    return r.text();
+  };
+  check("  the steps come over the connector", /still_running/.test(await tool("case_study_steps", {})));
+  return async (x: unknown) => /saved\W+true/.test(await tool("save_evidence_case", x));
+}
+
 async function served() {
   say("\n8. Served");
   const port = Number(process.env.CASES_PORT || process.env.PORT || 5896);
@@ -300,7 +333,7 @@ async function served() {
         await g.locator(`[data-look="${look}"]`).click();
         await g.locator(`[data-look="${look}"][aria-checked="true"]`).waitFor();
         await g.waitForTimeout(300);
-        if (look !== "full") await shot(`08-look-${look}`, true);
+        await shot(`08-look-${look}`, true);
       }
       await g.getByRole("button", { name: "Add the detail" }).click();
       await g.locator('[data-flow="chart"]').waitFor();
@@ -365,6 +398,34 @@ async function served() {
       check("the follow-up is drafted with the case study and its link", /Dana/.test(note) && note.includes("/c/"), note);
       await shot("15-follow-up", phone);
 
+      // Claude: connected over the real sign-in, asked, and three case studies saved over the real connector.
+      await g.reload();
+      await g.locator("[data-bank]").waitFor({ timeout: 40_000 });
+      const save = await connectClaude(app.base);
+      await g.getByRole("button", { name: "New case study" }).click();
+      await g.locator('[data-build="claude"]').click();
+      await g.locator('[data-send="claude"]').waitFor({ timeout: 15_000 });
+      check("Claude connected: the request, ready to send", /Using Merlin, build my case studies/.test(await g.locator('[data-send="claude"]').innerText()) && /claude\.ai/.test((await g.locator("[data-open-app]").getAttribute("href")) ?? ""));
+      await shot("17-press-send", phone);
+      await g.getByRole("button", { name: "Copy the request" }).click();
+      await g.locator('[data-waiting="claude"]').waitFor();
+      await shot("18-waiting", phone);
+      for (const x of FROM_CLAUDE) check(`Claude saves ${x.client_name}`, await save(x));
+      await g.locator("[data-got]").nth(2).waitFor({ timeout: 40_000 });
+      check("three show by themselves, and the one with gaps asks only for them", (await g.locator("[data-got]").count()) === 3 && /missing/.test(await g.locator('[data-got="Dunmere Freight"]').innerText()), await g.locator("[data-built]").innerText());
+      await g.waitForTimeout(3_500);
+      await shot("19-three-arrived", phone);
+      await g.locator('[data-got="Dunmere Freight"]').getByRole("button", { name: /Answer/ }).click();
+      await g.locator("[data-flow]").first().waitFor();
+      await shot("20-only-the-gaps", phone);
+      await g.reload();
+      await g.locator("[data-bank]").waitFor({ timeout: 40_000 });
+      await g.locator('[data-case="Coppervale Health"]').getByRole("button", { name: "Check it" }).click();
+      await g.locator("[data-check]").waitFor();
+      check("Claude's page is checked before it is used, its client hidden", /Coppervale/.test(await g.locator("[data-check]").innerText()));
+      await shot("21-check-from-claude", phone);
+      await g.evaluate(() => localStorage.setItem("rn_cases_app", JSON.stringify({ app: "chatgpt", at: new Date(Date.now() - 11 * 60_000).toISOString() })));
+
       const fc = await browser.newContext(view);
       await fc.addCookies([{ name: "rn_table", value: tok("free"), url: app.base }]);
       const fp = await fc.newPage();
@@ -372,6 +433,37 @@ async function served() {
       await fp.locator("[data-start]").waitFor({ timeout: 40_000 });
       check("Free starts with the questions, and Pro is one card", (await fp.locator('[data-way="app"]').count()) === 0 && (await fp.locator("[data-plan]").count()) === 1);
       if (shots) await fp.screenshot({ path: path.join(shots, `16-free-${width}.png`), fullPage: phone });
+      fp.on("pageerror", (e) => errs.push(String(e)));
+      await fp.locator("[data-questions]").click();
+      await fp.locator('[data-flow="client"]').waitFor();
+      const on = async (to: string) => (await fp.locator("[data-next]").click(), fp.locator(`[data-flow="${to}"]`).waitFor({ timeout: 15_000 }));
+      const tap = (x: string) => fp.locator(`[data-pick="${x}"]`).first().click();
+      await fp.locator('[data-flow="client"] input').first().fill("Pinecrest Labs");
+      await fp.keyboard.press("Tab");
+      await on("when");
+      await on("wrong");
+      await tap("Leads got no reply");
+      await on("did");
+      await tap("Hired reps");
+      await on("nums");
+      await tap("Win rate");
+      await fp.getByLabel("Win rate, before").fill("20");
+      await fp.getByLabel("Win rate, after").fill("29");
+      await tap("Their CRM");
+      await on("quote");
+      await on("name");
+      await fp.locator('[data-name="hide"]').click();
+      await fp.locator("[data-next]").click();
+      await fp.locator("[data-ready]").waitFor({ timeout: 30_000 });
+      check("Free makes one, the client hidden", !/Pinecrest/.test(await fp.locator("[data-ready] .pp-doc").first().innerText()) && /29%/.test(await fp.locator("[data-ready]").innerText()));
+      if (shots) await fp.screenshot({ path: path.join(shots, `22-free-made-${width}.png`), fullPage: true });
+      await fp.locator("[data-use]").click();
+      await fp.locator("[data-useit]").waitFor();
+      if (shots) await fp.screenshot({ path: path.join(shots, `23-free-use-${width}.png`), fullPage: phone });
+      await fp.locator(".cst-back").first().click();
+      await fp.locator("[data-bank]").waitFor();
+      check("Free's bank: their one, and no button for a second", (await fp.locator("[data-case]").count()) === 1 && (await fp.getByRole("button", { name: "New case study" }).count()) === 0);
+      if (shots) await fp.screenshot({ path: path.join(shots, `24-free-bank-${width}.png`), fullPage: phone });
       check(`no page error at ${width}`, !errs.length, errs);
     } catch (e) {
       check(`the walk at ${width} ran to its end`, false, String(e));
