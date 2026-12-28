@@ -22,7 +22,7 @@ const dir = mkdtempSync(path.join(tmpdir(), "rn-steps-"));
 const DAY = 86_400_000;
 const at = (d: string) => Date.parse(d);
 const M = (id: string, name: string) => ({ id, name, email: `${id}@merlin-people.co`, title: "Fractional CMO", token: `tok-${id}` });
-let now = at("2026-12-28T20:00:00Z");
+let now = at("2026-12-29T20:00:00Z");
 // The whole clock, `new Date()` too: the server reads it both ways.
 const RealDate = Date;
 globalThis.Date = class extends RealDate {

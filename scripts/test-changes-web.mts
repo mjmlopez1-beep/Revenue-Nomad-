@@ -49,6 +49,8 @@ for (const k of W.WORLD_UNSET) delete env[k];
 // Merlin can write (so Workflows asks), and nothing can go out: the service it would write with is a closed door on this machine.
 Object.assign(env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up-key", RN_AI_MODEL: "made-up", RN_SCAN_TEST: "1", RN_AI_TEST_BASE_URL: "http://127.0.0.1:9" });
 delete env.DATABASE_URL;
+// On the evening before the release day the policy's card is not due yet: the server then runs on the release day itself.
+if (new Date().toISOString().slice(0, 10) < POLICY.released) Object.assign(env, { RN_TEST_NOW: `${POLICY.released}T12:00:00Z`, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${path.join(ROOT, "scripts/shiftClock.cjs")}`.trim() });
 const srv = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: "ignore" });
 const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Kept = { shown?: Record<string, string>; closed?: Record<string, string> } | undefined;
