@@ -6,7 +6,7 @@
  * fills in at once and "Skip" loses nothing. How far they got is kept too (lib/moneyAim.ts Aim.setup).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { dayFull, examplePage, startBy, type SetupStep } from "@/lib/moneyAim";
+import { aimHead, examplePage, startBy, type SetupStep } from "@/lib/moneyAim";
 import { plusDays, plusMonths } from "@/lib/money";
 import { START } from "@/lib/moneyWords";
 import type { ClientView, Face, MoneyOp, MoneyPage, Suggestion, TermInput } from "@/lib/moneyTypes";
@@ -431,7 +431,7 @@ function GoalStep(): ReactNode {
     <>
       <header className="bi-hd">
         <h1 tabIndex={-1}>Set your goal.</h1>
-        {start.k === "by" && <span className="w-sr" role="status">{`Start looking for a client by ${dayFull(start.day, page.today)}.`}</span>}
+        {(start.k === "by" || start.k === "now") && <span className="w-sr" role="status">{aimHead(start, page.today)}</span>}
       </header>
       <AimAsk />
       <Year page={page} h={wide ? 360 : 260} goal start={start} />

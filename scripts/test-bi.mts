@@ -55,6 +55,13 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   // Only January is short: nobody can be won in time for it.
   const near = pageOf("committed", { clients: WORLDS.committed().clients.map((c, k) => (k ? { ...c, terms: c.terms.map((t) => ({ ...t, start: "2027-02-01" })) } : c)) });
   is("only a month too near to fill is short", [startBy(near, 3).k, aimHead(startBy(near, 3), p.today)], ["now", "Start looking for a client now."]);
+  // Short already, and on into the month a new client could start: no day to wait for, whatever winning takes.
+  const months = (short: number[]) => ({ ...p, months: p.months.map((m, i) => ({ ...m, goal: 2_000_000, best: short.includes(i) ? 1_250_000 : 2_000_000 })) });
+  const all = months([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  is("short every month: now, not a day", [1, 3, 6].map((m) => aimHead(startBy(all, m), p.today)), Array(3).fill("Start looking for a client now."));
+  is("short without a break into the month to fill: now", startBy(months([0, 1, 2, 3, 4]), 3).k, "now");
+  is("one covered month in between keeps the day", startBy(months([0, 1, 2, 4, 5]), 3), { k: "by", day: "2027-02-01", short: "2027-05", by: 750_000 });
+  is("this month covered keeps the day", (startBy(months([1, 2, 3, 4, 5]), 3) as any).day, "2027-02-01");
   let past = 0;
   for (const key of Object.keys(WORLDS)) for (const m of [1, 3, 6, 12]) {
     const pg = pageOf(key);
@@ -283,6 +290,18 @@ try {
     await p.getByRole("button", { name: "Done" }).click();
     is("a lower goal is met", await words(p, "h1"), "Your goal is met through November 2027.");
   });
+  for (const w of [1440, 390])
+    await walk("short already", "biNever", w, async (p) => {
+      await half(p, "money");
+      is(`${w}: short every month says now`, await words(p, ".bi-page h1"), "Start looking for a client now.");
+      const t = (await p.locator(".bi-chart svg").textContent()) ?? "";
+      check(`${w}: the chart marks today, and no day`, t.includes("Start now") && !/Start by/.test(t), t);
+      const at = await p.locator(".bi-chart svg circle").first().getAttribute("cx");
+      const [first, second] = await p.locator(".bi-months button").evaluateAll((b: any[]) => b.slice(0, 2).map((x) => x.offsetLeft + x.offsetParent.offsetLeft));
+      check(`${w}: the mark is at December 28, inside December`, Number(at) > first + (second - first) * 0.8 && Number(at) < second, [at, first, second]);
+      is(`${w}: nothing to be reminded of`, await p.getByRole("button", { name: /Remind me/ }).count(), 0);
+      is(`${w}: it fits`, await fits(p), []);
+    });
   await walk("board", "bi:board", 1440, async (p) => {
     await p.locator('.bi-tabs [data-half="won"]').click();
     await p.getByText("Can opt out until Jan 15").waitFor();

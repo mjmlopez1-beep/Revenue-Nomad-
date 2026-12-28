@@ -107,7 +107,7 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
     return () => ro.disconnect();
   }, []);
   const onlyOnce = page.sum.best === 0 && page.sum.once + page.sum.onceMaybe > 0;
-  const flag = start?.k === "by" ? start : null;
+  const flag = start?.k === "by" || start?.k === "now" ? start : null;
   const small = w < 560;
   const L = 48, T = flag ? 42 : 20, B = 30, H = h - T - B;
   const goals = goal && page.months.some((m) => m.goal !== null);
@@ -117,7 +117,9 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
   const step = stepOf(top);
   const X = (m: number) => L + (m * (w - L)) / 12;
   const Y = (v: number) => T + H - (v / top) * H;
-  const sx = flag ? X(page.months.findIndex((m) => m.month === flag.day.slice(0, 7))) : null;
+  // The marker: on the first of its month, or at today in this one.
+  const [year, month, date] = page.today.split("-").map(Number);
+  const sx = !flag ? null : flag.k === "by" ? X(page.months.findIndex((m) => m.month === flag.day.slice(0, 7))) : X((date - 1) / new Date(Date.UTC(year, month, 0)).getUTCDate());
   const goalLine = goals ? page.months.map((m, i) => (m.goal === null ? "" : `${i === 0 || page.months[i - 1].goal === null ? "M" : "L"}${X(i)} ${Y(m.goal)}L${X(i + 1)} ${Y(m.goal)}`)).join("") : "";
   const last = [...page.months].reverse().find((m) => m.goal !== null);
   // Months short by the same, side by side, are one hatched stretch.
@@ -162,7 +164,7 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
     if (up?.block !== (k < 0 ? undefined : k) || up?.month !== undefined) setUp(k < 0 ? null : { block: k });
   };
   const line = page.months.map((m, i) => `${i ? "V" : `M${X(0)} `}${Y(m.best)}H${X(i + 1)}`).join("");
-  const word = flag ? `Start by ${dayFull(flag.day, page.today)}` : "";
+  const word = !flag ? "" : flag.k === "by" ? `Start by ${dayFull(flag.day, page.today)}` : "Start now";
   const fw = wide(word, 13) + 34;
   const fx = sx === null ? 0 : Math.min(Math.max(sx - fw / 2, 0), w - fw);
   const tip = at === null ? null : page.months[at];

@@ -72,10 +72,11 @@ export type StartBy =
   | { k: "goal" }
   /** Every month ahead reaches the goal in the best case. */
   | { k: "met"; through: string }
-  /** Only months nearer than a client can be won by are short, or the day is today. */
+  /** Short from this month on without a break, only months nearer than a client can be won by are short, or the day is today. */
   | { k: "now"; short: string; by: number }
   | { k: "by"; day: string; short: string; by: number };
-/** The first short month that can still be filled in time, less the time it takes to win a client. */
+/** The first short month that can still be filled in time, less the time it takes to win a client. A shortage that is here already
+ *  and runs on into that month has no day to wait for: now. */
 export function startBy(page: Pick<MoneyPage, "today" | "empty" | "goal" | "months">, months: number): StartBy {
   if (page.empty) return { k: "none" };
   if (page.goal.cents === null) return { k: "goal" };
@@ -85,6 +86,7 @@ export function startBy(page: Pick<MoneyPage, "today" | "empty" | "goal" | "mont
   const m = short.find((x) => dayOf(x.month) >= page.today);
   if (!m) return { k: "now", short: short[0].month, by: shortOf(short[0]) };
   const day = dayOf(m.month);
+  if (page.months.slice(0, page.months.indexOf(m) + 1).every((x) => shortOf(x) > 0)) return { k: "now", short: short[0].month, by: shortOf(short[0]) };
   return day === page.today ? { k: "now", short: m.month, by: shortOf(m) } : { k: "by", day, short: m.month, by: shortOf(m) };
 }
 /** "May 1": a day in full. */
