@@ -5,7 +5,7 @@
  *
  * Limits: 60 tool calls a minute and 2,000 a day per member (in memory, one server process).
  * Agent access is on Pro, Close and the trial. On Free while billing is live, sign-in still works, and
- * every tool call is refused with AGENT_PLAN and the upgrade link (in ChatGPT the plan alone, no link: lib/mcp/http.ts forOpenAI). Merlin's AI isn't used here, so
+ * every tool call is refused with AGENT_PLAN and the upgrade link (in ChatGPT the plan alone, no link: lib/mcp/apps.ts). Merlin's AI isn't used here, so
  * agent access itself costs no credits; unlocks through it keep their prices.
  */
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -20,6 +20,7 @@ import { connFast } from "./fast";
 import { opensReady } from "../paths/opens";
 import { agentAccessOpen, billingVisit, loadSeed, loadState, touch } from "../table";
 import { upgradeUrl } from "../plan";
+import { forApp, lockSay, opensFor, say } from "./apps";
 import { AGENT_PLAN, closeTierName } from "../billing/rules";
 import { BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, SOURCED_VIA, STATUSES, OPEN_LINE, EMPTY_OPENS_DAILY, TRIAL_OPENS_DAILY } from "../tableFields";
 import { COUNTRIES_FIRST } from "../geo";
@@ -69,24 +70,28 @@ const BOTH_SOON = "- Proposals and Contracts are coming soon on Merlin, so no to
 const CONTRACTS_SOON = " Contracts is coming soon on Merlin, so no tool here sends one.";
 /**
  * The credit rules for ChatGPT (OpenAI's plugin guidelines, 5.1): what is locked and that every unlock asks first, with no plan,
- * price or trial. my_account and each quote say what a thing takes for this member.
+ * price or trial. `opens`: ChatGPT has the unlock tool (RN_MCP_OPENAI_UNLOCK, lib/mcp/apps.ts); without it, the member opens things in the app.
  */
-const CREDITS_PLAIN = `- Some facts are locked for the member. my_account says what their account opens and how many credits they have, and each quote from unlock says what a thing takes, before anything is spent.
+const creditsPlain = (opens: boolean) => `- Some facts are locked for the member. my_account says what their account opens${opens ? " and how many credits they have, and each quote from unlock says what a thing takes, before anything is spent" : ". No tool here opens a locked fact or spends a credit: the member does that in the Merlin app"}.
 - A locked company is known by its id. Its industry, size, revenue, HQ region, which functions it hired fractionals for and when, and its open roles' titles, functions and listed dates always show. Describe a locked company by those facts and its id, never guess its name, and never tell the member a company will open before it has.
-- At a locked company, its people, who held its seats, and every email and phone there open only after the company. unlock refuses them before with "Unlock this company first to get emails and phones." Unlock the company first.
+- At a locked company, its people, who held its seats, and every email and phone there open only after the company.${opens ? ' unlock refuses them before with "Unlock this company first to get emails and phones." Unlock the company first.' : ""}
 - A company that reads nothing_on_file has nothing on Merlin yet. Say so plainly, and never offer it as a lead. A person's email and phone each open on their own. Each open role says whether a rate was posted: never promise a rate that isn't there.
 - When the member names a company in full or gives its website, find_company finds it even while it is locked, named for that answer only. Never use find_company to guess at names: a part of a name finds nothing.
 - Adding a fact Merlin is missing earns the member credits. Confirming one another member added is done in the Merlin app.
-- Each locked value says what opens it, and what has to come first. Pass that on as it is.`;
+${opens ? "- Each locked value says what opens it, and what has to come first. Pass that on as it is." : "- When the member asks for a locked fact, say it is locked and that they can open it in the Merlin app. Don't press them to."}`;
+/** Asking first, in the same words for every app that can spend a credit. */
+const ASK_FIRST = "- Never spend a credit without asking. Call unlock without confirm first, tell the member what it costs and what it opens, and call it again with confirm true only after they say yes.";
 /** The credit rules with every plan and price, for the apps whose directory allows them. */
-const creditRules = () => `- Plans: ${OPEN_LINE} On Pro and Ultra every company, seat, holder, rate, end month, posting and person (name, title and LinkedIn profile) shows with no credit and no daily cap, and only a person's email and phone cost ${CONTACT_SAY} each. The trial is the same for up to ${TRIAL_OPENS_DAILY} companies a UTC day, each opened in full for 0 credits (past that, more open tomorrow; nothing is spent). On Free the rules below apply. my_account says which plan the member is on. The email finder is a member's private tool in the Merlin app: what it finds is never in the exchange, never sold, and never shown to anyone else, here included.
-- On Free: a company's facts open with the company, never one at a time. Unlocking a company costs ${COMPANY_SAY} and opens everything on it but rates: every seat fact (who held each seat and the role, end months, postings) and its people's names, titles and LinkedIn profiles. Free shows no rates at all: what a seat paid, an open role's posted rate and the rate benchmarks read "${RATES_PRO}" (they show on the trial, Pro and Ultra). The member's own rates always show to them. A person's email and phone are never part of a company unlock: each costs ${CONTACT_SAY}, on every plan, and only once the company is open to the member. Adding a missing email or phone earns ${CONTACT_EARN_SAY}, and any other missing fact ${OTHER_EARN_SAY} (${EARN_CAP_SAY}). An email or phone Merlin already holds earns nothing. When another member confirms an email or phone the member added, the member who added it earns ${CONTACT_CONFIRMED_SAY}, once, within the same cap. Confirming a fact another member added earns 1 credit too, in the Merlin app: the first 3 members for a new fact, then 1 member every 12 months once it is verified (never their own fact, once each time it is open, within the same cap ${EARN_WINDOW}). If a fact they confirmed is proven wrong within 90 days, that credit is taken back. Confirming earns only before the member can see the value: never on a fact they paid credits to see, and never on a person's email or phone once it shows. Before an email or phone shows, the member can type the one they have in the Merlin app: a match earns 1 credit under the same rules and shows it, a miss earns nothing and shows nothing. Free facts are always visible: a company's industry, size, revenue and HQ region, and a seat's function, type, status, start, why they hired, hours a week, and its end month while the seat is still going.
-- On Free every company is a "Locked company" (known by its id) until the member unlocks it for ${COMPANY_SAY} (on Free, Today's first move, the top of the member's Crystal Ball and the only move todays_moves gives on Free, opens for 0 credits with all but rates, emails and phones, in the Merlin app only, and every other company is described, never named; in the trial a company opens in full for 0 credits, up to ${TRIAL_OPENS_DAILY} a day; on Pro and Ultra nothing is locked. my_account says which applies), which opens its name, website, logo and LinkedIn, the job posting of its open roles (with the posted hours when the posting gave them), who held each seat, end months and its people, all but rates, emails and phones. A company the member added to, held a seat at, or paid for anything at is already theirs. So is a company the member has a warm path into, with no credit, for as long as the path is there: someone in the connections they uploaded who is on Merlin's record at that company, someone they know there from their connected Google, or a fractional they are connected with on Merlin who held a seat there. A match to the company's name alone opens nothing, and nor does a second-hand introduction. Never tell the member a company will open before it has. Before that its industry, size, revenue, HQ region, which functions it hired fractionals for and when, and its open roles' titles, functions and listed dates show. Describe a locked company by those facts and its id, never guess its name. Each open role says whether a rate was posted ("No rate posted", or "on file"): never promise a rate that isn't there.
-- ${CREDIT_RULES.empty} Such a company reads nothing_on_file: a member opens up to ${EMPTY_OPENS_DAILY} of them a UTC day (past that, more open tomorrow; nothing is spent), outside the trial's opens and the day's unlocks, and it costs ${COMPANY_SAY} on Free again once a fact is there, for whoever has not opened it. Say plainly that Merlin knows nothing about it yet, and never offer it as a lead.
-- At a locked company, its people, who held its seats, and every email and phone there open only after the company. unlock refuses them before with "Unlock this company first to get emails and phones." Unlock the company first.
-- When the member names a company in full or gives its website, find_company finds it even while it is locked, named for that answer only (${FIND_SAY}). It stays locked in the lists: unlocking it keeps it named. Never use find_company to guess at names: a part of a name finds nothing.
-- Fellow fractionals are free on every plan: who held a seat and the role they held show at no charge once the member can see the company, and the Fractionals page never costs a credit. Only a fractional who keeps out of the directory stays locked: there 1 credit opens who held the seat and the role together, and their name and role then show on every other seat of theirs at no charge. A person's email and phone keep their price. A seat with nobody named yet (seat_holder "Nobody named yet") has no one to unlock, and its role shows free or locked like any other fact.
-- A person's name, title and LinkedIn open with their company. Their email and phone are ${CONTACT_SAY} each, only once the company is open. A relationship (like Decision maker) is free.
+const creditRules = () => `- Plans: ${OPEN_LINE} On Pro and Ultra every company, seat, holder, rate, end month, posting and person shows with no credit and no daily cap. The trial is the same for up to ${TRIAL_OPENS_DAILY} companies a UTC day, each opened in full for 0 credits (past that, more open tomorrow; nothing is spent). my_account says which plan the member is on.
+- On Free: a company's facts open with the company, never one at a time. Unlocking a company costs ${COMPANY_SAY} and opens everything on it but rates, emails and phones. What a seat paid, a posted rate and the benchmarks read "${RATES_PRO}"; the member's own rates always show to them.
+- On Free every company is a "Locked company" (known by its id) until the member unlocks it. Its industry, size, revenue, HQ region, which functions it hired fractionals for and when, its open roles' titles and listed dates, and each seat's function, type, status, start, why they hired, hours a week, and its end month while the seat is still going always show. Describe a locked company by those facts and its id, and never guess its name. Never tell the member a company will open before it has.
+- Open with no credit: a company the member added to, held a seat at, paid for anything at or has a warm path into, and on Free Today's first move, in the Merlin app only. ${CREDIT_RULES.empty} Such a company reads nothing_on_file, up to ${EMPTY_OPENS_DAILY} a UTC day: say plainly that Merlin knows nothing about it yet, and never offer it as a lead.
+- A person's name, title and LinkedIn open with their company. Their email and phone are ${CONTACT_SAY} each, only once the company is open. At a locked company, its people, who held its seats, and every email and phone there open only after the company. unlock refuses them before with "Unlock this company first to get emails and phones." Unlock the company first.
+- Fellow fractionals are free on every plan: who held a seat and the role they held show once the member can see the company. Only a fractional who keeps out of the directory stays locked: 1 credit opens who held the seat and the role together. A seat with nobody named yet has no one to unlock.
+- Each open role says whether a rate was posted ("No rate posted", or "on file"): never promise a rate that isn't there.
+- When the member names a company in full or gives its website, find_company finds it even while it is locked, named for that answer only (${FIND_SAY}). Never use find_company to guess at names: a part of a name finds nothing.
+- Earning: adding a missing email or phone earns ${CONTACT_EARN_SAY}, and ${CONTACT_CONFIRMED_SAY} when another member confirms it. Any other missing fact earns ${OTHER_EARN_SAY} (${EARN_CAP_SAY}). A fact Merlin already holds earns nothing. Confirming a fact another member added earns 1 credit, in the Merlin app. Confirming earns only before the member can see the value, and never for their own fact. If a fact they confirmed is proven wrong within 90 days, that credit is taken back.
+- The email finder is a member's private tool in the Merlin app: what it finds is never in the exchange, never sold, and never shown to anyone else, here included.
 - Each locked value says what its credit opens, and what has to come first. Pass that on as it is.`;
 const instructionsText = (PROPOSALS: string, openai = false) => `When to use Merlin
 Merlin answers questions about fractional work for the member who is signed in: which companies hire fractionals and for which seat, who held a seat and what it paid, open fractional roles, who decides at a company, what to charge, their pipeline, and what changed this week. Four tools each answer a whole question in one call: find_clients, prep_meeting, draft_outreach and weekly_changes. todays_moves answers "what should I do today". A question to start with: "Which companies are hiring a fractional in my function right now, and what is my best way in at each?" (find_clients).
@@ -94,8 +99,8 @@ Merlin answers questions about fractional work for the member who is signed in: 
 Merlin is a data exchange for fractional operators, run by Revenue Nomad for its members. Members share what they know about fractional work to earn credits, and use credits to see which companies hire fractionals (sales, marketing, RevOps, customer success, finance, technology and more), for which seat, who held each seat, what it paid, who decides there (where members have added them), and which fractional roles are open now.
 
 How the exchange works
-${openai ? CREDITS_PLAIN : creditRules()}
-- Never spend a credit without asking. Call unlock without confirm first, tell the member what it costs and what it opens, and call it again with confirm true only after they say yes.
+${openai ? creditsPlain(opensFor(true)) : creditRules()}
+${opensFor(openai) ? ASK_FIRST : "- Never tell the member that you opened a locked fact or spent a credit: nothing here can."}
 
 Using it well
 - Fractional friendly means the company hired fractionals before (past seats on file). A repeat hirer has 2 or more fractional hires on file, or hires in 2 or more functions. Hiring now means it has an open fractional role.
@@ -112,7 +117,7 @@ Using it well
 ${PROPOSALS}
 - Evidence Bank${openai ? "" : ` (${closeTierName()})`}: list_evidence gives the member's own case studies, match_evidence ranks them for a company in words (Same, Close or Different, never a percentage), and save_evidence_case saves one as a private draft the member checks in Merlin before it is used anywhere. A client reads as its label unless the member named it: never add or guess a client's name, and use only the numbers the member gave.
 - Each company and open role carries fit (Hiring now, Repeat hirer, Recent seat, Current seat, Past seat, Posting closed, Full-time only, No seats) and fit_reason, one line saying why. Pass the reason on with the tier.
-- Peers: list_peers gives fellow fractionals to work with (members only; people from the member's own Google or LinkedIn are never named). pass_lead refers a company that isn't the member's fit to a peer: it asks first, like unlock, and refers only with confirm true after the member says yes. leads_passed_to_me gives the referrals for them and the ones they sent.
+- Peers: list_peers gives fellow fractionals to work with (members only; people from the member's own Google or LinkedIn are never named). pass_lead refers a company that isn't the member's fit to a peer: it asks first, and refers only with confirm true after the member says yes. leads_passed_to_me gives the referrals for them and the ones they sent.
 - Never tell the member how big Merlin is: no count of all its companies, seats, fractionals, people, open roles or rates. A count comes only with a filter (a function, an industry, a search, a place) or for the member's own things (their pipeline, follows, seats, saved views). search_companies and list_open_roles carry total only when narrowed.
 - Always pass ids from earlier results back in follow-up calls. Say "a locked company" rather than guessing a name, and never guess one from its industry, size or place.`;
 /** The instructions for a member: Proposals' line as it is for them (coming soon, or the builder), and Contracts'. */
@@ -136,7 +141,7 @@ async function run(ctx: T.Ctx, work: () => Promise<T.ToolOut>, opts: { anyPlan?:
   if (slow) return text({ error: slow }, true);
   // Free, while billing is live: no agent access (lib/billing). Pro, Close and the trial keep the limits above.
   // set_up_my_merlin is open on every plan: a new member drafts their set-up before their trial starts.
-  if (!opts.anyPlan && !(await agentAccessOpen(id).catch(() => true))) return text({ error: `${AGENT_PLAN} ${upgradeUrl(ctx.origin, "agent")}`, upgrade: upgradeUrl(ctx.origin, "agent") }, true);
+  if (!opts.anyPlan && !(await agentAccessOpen(id).catch(() => true))) return text(say({ error: `${AGENT_PLAN} ${upgradeUrl(ctx.origin, "agent")}`, upgrade: upgradeUrl(ctx.origin, "agent") }, { error: AGENT_PLAN.replace(/ Move to Pro .*$/, "") }), true);
   // A visit, as in the app (written at most once per 6 hours).
   void touch(ctx.member.token).catch(() => {});
   void billingVisit(ctx.member.token, ctx.origin).catch(() => {});
@@ -190,7 +195,10 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, openWorldHint: fals
 /** Writes that spend, send, overwrite, take away or delete: clients ask the member before each call. */
 const CHANGE = { readOnlyHint: false, destructiveHint: true, openWorldHint: false } as const;
 
-export function makeServer(ctx: T.Ctx): McpServer {
+/** The server for one member and app. Built as that app, so a tool's words are the ones it gets (lib/mcp/apps.ts). */
+export const makeServer = (ctx: T.Ctx): McpServer => forApp(!!ctx.openai, () => serverFor(ctx));
+
+function serverFor(ctx: T.Ctx): McpServer {
   const server = new McpServer({ name: "merlin", title: "Merlin", version: "1.0.0", websiteUrl: ctx.origin }, { instructions: sendWords(instructionsFor(soonFor("proposals", ctx.member.email), soonFor("contracts", ctx.member.email), ctx.openai), ctx.send) });
   // Agent access (lib/mcp/log.ts): every tool, here and in the files below, goes through agentCall: a tool the member
   // switched off refuses in plain words, unlock checks the daily spend limit, and each call leaves a row in the log
@@ -200,8 +208,8 @@ export function makeServer(ctx: T.Ctx): McpServer {
   // Each description leads with what the tool returns and when to use it (lib/mcp/routing.ts), and each answer ends
   // with up to two next moves (static words, never data), so assistants pick the right tool and keep going.
   (server as unknown as { registerTool: typeof register }).registerTool = (name, config, cb) =>
-    register(name, routed(name, config), (...a: unknown[]) =>
-      beside(ctx.member.id, onlyReads(name, config), () => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a))).then((r) => nextMoves(name, r, !soonFor("proposals", ctx.member.email))));
+    register(name, routed(name, config), (...a: unknown[]) => forApp(!!ctx.openai, () =>
+      beside(ctx.member.id, onlyReads(name, config), () => agentCall({ memberId: ctx.member.id, app: ctx.app, page, base: publicBase() ?? ctx.origin }, name, a.length > 1 ? a[0] : undefined, () => cb(...a))).then((r) => nextMoves(name, r, !soonFor("proposals", ctx.member.email)))));
 
   server.registerTool(
     "search_companies",
@@ -255,7 +263,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
     {
       title: "Find a company by its exact name",
       description:
-        `A company by its exact full name or its website (acme.com), even one that is locked for the member: it comes back named, with its website, LinkedIn, About and free facts, for this answer only. Its lists and get_company keep it locked. Unlocking the company keeps it named; adding a fact or a seat there makes it the member's. Its job postings, seats and people open with the company. A part of a name finds nothing. Each new company named counts toward a daily limit, and the answer says when the limit is reached.`,
+        `A company by its exact full name or its website (acme.com), even one that is locked for the member: it comes back named, with its website, LinkedIn, About and free facts, for this answer only. Its lists and get_company keep it locked. Once the member opens the company it stays named; adding a fact or a seat there makes it the member's. Its job postings, seats and people open with the company. A part of a name finds nothing. Each new company named counts toward a daily limit, and the answer says when the limit is reached.`,
       inputSchema: { name: z.string().describe("The company's exact full name (legal suffixes like Inc. and a leading The don't matter) or its website.") },
       annotations: { title: "Find a company by its exact name", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
@@ -267,7 +275,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
     {
       title: "Get a company",
       description:
-        `Everything the member can see about one company: its facts, each seat (function, type, status, dates, who held it, rate, why they hired, open or closed), the people there with their relationship, warm_paths (the best ways in: the fractional who held a seat and the exec who hired them, and once a seat holder is unlocked, the next step with them: Message, or Invite with the link), what is still locked, and which facts are missing that the member could add. Locked values say what opens them and what comes first: at a locked company, its seats, people, emails and phones open after the company; a person's email and phone each open on their own once the company is open. The ids here work with unlock, add_person and follow_company.`,
+        `Everything the member can see about one company: its facts, each seat (function, type, status, dates, who held it, rate, why they hired, open or closed), the people there with their relationship, warm_paths (the best ways in: the fractional who held a seat and the exec who hired them, and once the member can see a seat holder, the next step with them: Message, or Invite with the link), what is still locked, and which facts are missing that the member could add. Locked values say what opens them and what comes first: at a locked company, its seats, people, emails and phones open after the company; a person's email and phone each open on their own once the company is open. The ids here work with ${lockSay("unlock, ", "")}add_person and follow_company.`,
       inputSchema: { company },
       annotations: { title: "Get a company", ...READ },
     },
@@ -279,7 +287,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
     {
       title: "List open roles",
       description:
-        `Open fractional GTM roles from the weekly scan of job boards, newest first, with when each was first listed. Each shows its title, function and whether a rate was posted. Most sit at a locked company: the company's industry, size and region show (or say they are not on file yet), and unlocking the company opens the job posting, with the posted hours when it gave them. since_days 7 answers "what's new this week". Filter by function and by the company's industry, size, revenue, HQ, or past fractional hires.`,
+        `Open fractional GTM roles from the weekly scan of job boards, newest first, with when each was first listed. Each shows its title, function and whether a rate was posted. Most sit at a locked company: the company's industry, size and region show (or say they are not on file yet), and the job posting, with the posted hours when it gave them, opens with the company. since_days 7 answers "what's new this week". Filter by function and by the company's industry, size, revenue, HQ, or past fractional hires.`,
       inputSchema: {
         function: fn.optional(),
         since_days: z.number().int().optional().describe("Only roles first listed in the last N days (7 for this week)."),
@@ -315,14 +323,15 @@ export function makeServer(ctx: T.Ctx): McpServer {
     {
       title: "My account",
       description:
-        "The member's credits, their ideal client (the industries, company sizes, revenue and countries of the companies they want as clients), what they earned today, unlocks left today, the seats they hold on file with what is still missing on each, the companies they follow, how many searches they saved and their invite link.",
+        "The member's credits, their ideal client (the industries, company sizes, revenue and countries of the companies they want as clients), what they earned today, the seats they hold on file with what is still missing on each, the companies they follow, how many searches they saved and their invite link.",
       inputSchema: {},
       annotations: { title: "My account", ...READ },
     },
     () => run(ctx, () => T.myAccount(ctx)),
   );
 
-  server.registerTool(
+  // Opening locked facts from ChatGPT waits behind RN_MCP_OPENAI_UNLOCK (lib/mcp/apps.ts): off, the tool is not offered and its call is refused as an unknown tool.
+  if (opensFor(!!ctx.openai)) server.registerTool(
     "unlock",
     {
       title: "Unlock",
@@ -399,7 +408,7 @@ export function makeServer(ctx: T.Ctx): McpServer {
         sourced: z.string().optional().describe(list(SOURCED_VIA)),
         pricing: z.string().optional().describe(list(PRICING_MODELS)),
         rate: z.string().optional().describe("As the member says it: 5000, $5,000, 5k, $5k/mo, 5000/month, 150/hr or $150 an hour. With no unit, 1,000 and up reads as a month, under it as an hour (or as the pricing model says)."),
-        rate_visibility: z.enum(["members", "benchmarks_only"]).optional().describe("members: members who unlock it see it. benchmarks_only: it only counts in the benchmarks, never shown with their name or the seat."),
+        rate_visibility: z.enum(["members", "benchmarks_only"]).optional().describe("members: members who open it see it. benchmarks_only: it only counts in the benchmarks, never shown with their name or the seat."),
         hours: z.union([z.string(), z.number()]).optional().describe("Hours a week."),
         revenue_then: z.string().optional().describe(`The client's revenue at the time: ${list(RN_REVENUE)}`),
         employees_then: z.string().optional().describe(`The client's employees at the time: ${list(RN_EMPLOYEES)}`),
@@ -441,7 +450,8 @@ export function makeServer(ctx: T.Ctx): McpServer {
       description:
         'Save, update or delete a saved search for new open roles, like "fractional Marketing roles at SaaS companies $5M to $20M". New matches go in the member\'s weekly email after each scan (once email is set up). These are the same saved lists the member sees in the Merlin app. action save takes the criteria and an optional name (and optionally the list\'s kind, columns and alert), update takes the id (from my_saved_searches) and the kind, columns or alert to change (its triggers, how often and where it goes), delete takes the id.',
       inputSchema: {
-        action: z.enum(["save", "update", "delete"]),
+        // An app that kept the list from before my_saved_searches still sends "list": it is told where the list is now.
+        action: z.enum(["save", "update", "delete"], { error: 'action is "save", "update" or "delete". To see the saved searches, use my_saved_searches.' }),
         id: z.string().optional().describe("For update and delete."),
         name: z.string().optional(),
         function: fn.optional(),

@@ -16516,6 +16516,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 }
 
 export const tableInternals = {
+  companyOrder,
   // The second reader (lib/sells2/store.ts) writes how a company sells by the same rule the website reader does.
   writeSells,
   markBefore,

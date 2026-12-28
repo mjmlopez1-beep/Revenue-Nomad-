@@ -41,7 +41,8 @@ import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
 import { directoryCountSteps } from "@/app/post/fractionalsModel";
-import { crystalCompanyIds, warmCrystal } from "./radar";
+import { crystalCompanyIds, crystalIdsExcept, warmCrystal } from "./radar";
+import { sentRestsOn, type Uncleared } from "./scan/clearedOnFile";
 import { connFast } from "./mcp/fast";
 import { contactsOf, contactsSteps } from "./paths";
 import { personOfContact } from "./paths/find";
@@ -247,7 +248,7 @@ function wireInvite(x: Ctx, inv: NonNullable<FractionalRec["invite"]>): NonNulla
   return rest;
 }
 
-function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefined, known?: { name: string; from: KnownFrom[]; why: string }): PeerRec {
+function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefined, known?: { name: string; from: KnownFrom[]; why: string }, cut?: Uncleared): PeerRec {
   const name = memberId ? x.nameOf(memberId) : known?.name ?? rec?.name ?? "A fractional";
   const fn = memberId ? x.fnOfMember(memberId) ?? rec?.fn ?? null : rec?.fn ?? null;
   // What they're working on: their current seats as the directory shows them to the viewer (its locks), the company named only when the viewer can see it.
@@ -260,7 +261,8 @@ function peerCard(x: Ctx, memberId: string | null, rec: FractionalRec | undefine
           const coId = x.pubCompany.get(st.co) ?? "";
           const seatId = x.pubSeat.get(st.id);
           const e = seatId ? x.g.engagements.get(seatId) : undefined;
-          const role = e ? T.cellOf(x.s, x.me, e, "engagement", "role", x.idx) : null;
+          // A seat that came with a listing an app is not given is named by its function alone.
+          const role = e && !cut?.ids.has(e.id) ? T.cellOf(x.s, x.me, e, "engagement", "role", x.idx) : null;
           const f = e ? T.fnOf(e, x.s) : null;
           // A company locked to the viewer goes out by its free facts only, with no id (owner decision 2026-12-10).
           return { co: linkShut(x, coId) ? null : st.co, name: x.companyName(coId), kind: x.companyKind(coId), role: role?.s === "value" ? role.v : f ? `Fractional ${f}` : null };
@@ -505,8 +507,8 @@ export function connectWaits(x: Ctx): { asks: ConnectedPerson[]; asked: Connecte
 /* ---------- the views ---------- */
 
 /** The Peers page, in steps: its records are the directory's, thousands of them. */
-const viewOf = (seed: Seed, s: State, me: Member, nowMs: number): Promise<PeersView> => runSliced(viewSteps(seed, s, me, nowMs), "peers");
-function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<PeersView> {
+const viewOf = (seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncleared): Promise<PeersView> => runSliced(viewSteps(seed, s, me, nowMs, cut), "peers");
+function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number, cut?: Uncleared): Steps<PeersView> {
   const x = ctxOf(seed, s, me, nowMs);
   yield;
   const recs = yield* recsSteps(seed, s, me, nowMs);
@@ -541,11 +543,11 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
     if (memberId) {
       if (!x.peerOk(memberId) || seenIds.has(memberId)) continue;
       seenIds.add(memberId);
-      know.push(peerCard(x, memberId, byMember.get(T.pubId(memberId)), { name: x.nameOf(memberId), from: c.src as KnownFrom[], why: c.why }));
+      know.push(peerCard(x, memberId, byMember.get(T.pubId(memberId)), { name: x.nameOf(memberId), from: c.src as KnownFrom[], why: c.why }, cut));
     } else if (rec && !seenIds.has(rec.id)) {
       seenIds.add(rec.id);
       // Not on Merlin yet: named by the viewer's own contact, never by a name Merlin holds that they haven't unlocked.
-      know.push(peerCard(x, null, rec, { name: c.name, from: c.src as KnownFrom[], why: c.why }));
+      know.push(peerCard(x, null, rec, { name: c.name, from: c.src as KnownFrom[], why: c.why }, cut));
     }
   }
   const knowOrder = (r: PeerRec) => (r.onMerlin ? 0 : 1) + (r.known?.from.includes("messages") ? 0 : 0.5);
@@ -554,16 +556,18 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   yield;
   // Peers who serve your kind of clients: members in complementary functions, the viewer's Crystal Ball and kind of client first.
   const shape = x.shapeOf(me.id);
+  // Crystal Ball without the open roles an app is not given: a peer is never counted at a company that is there for one alone.
+  const ballCut = cut ? new Set([...crystalIdsExcept(seed, s, me, nowMs, (q) => sentRestsOn(q, cut))].map((id) => T.pubId(id))) : null;
   const serveScored: { r: PeerRec; score: number }[] = [];
   for (const m of x.idx.all) {
     if (seenIds.has(m.id) || !x.peerOk(m.id) || x.hidden(m.id)) continue;
     const fn = x.fnOfMember(m.id);
     if (!complements(myFn, fn)) continue;
     const rec = byMember.get(T.pubId(m.id));
-    const ball = rec?.ball?.n ?? 0;
+    const ball = ballCut && rec?.ball ? new Set(rec.seats.map((q) => q.co).filter((id) => ballCut.has(id))).size : rec?.ball?.n ?? 0;
     const overlap = overlapOf(shape, x.shapeOf(m.id));
     const score = ball * 4 + (rec?.fits ? 3 : 0) + overlap + (rec?.now ? 1 : 0) + (x.related(m.id) ? 1 : 0);
-    const card = peerCard(x, m.id, rec);
+    const card = peerCard(x, m.id, rec, undefined, cut);
     card.why = ball
       ? `Serves ${ball} ${ball === 1 ? "company" : "companies"} in your Crystal Ball`
       : rec?.fits || overlap
@@ -616,14 +620,15 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
 }
 
 /** GET ?peers=1. Null when signed out. */
-export async function peersView(token: string | null, nowMs = Date.now()): Promise<PeersView | null> {
+/** `cut`: the open roles an app is not given (lib/scan/clearedOnFile.ts). */
+export async function peersView(token: string | null, nowMs = Date.now(), cut?: Uncleared): Promise<PeersView | null> {
   let [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
   // A fractional they invited joined, or they joined from an invite: the team-up or referral waits first.
   if (await settleJoinsFor(seed, s, me.id)) [seed, s] = await Promise.all([loadSeed(), loadState()]);
   await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
-  return viewOf(seed, s, me, nowMs);
+  return viewOf(seed, s, me, nowMs, cut);
 }
 
 function homeOf(seed: Seed, s: State, me: Member, nowMs: number): PeersHome {
@@ -660,11 +665,11 @@ export async function peersHome(token: string | null, nowMs = Date.now()): Promi
 
 /* ---------- who to refer a company to, or team up with ---------- */
 
-function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: string | null, forTeam: boolean, nowMs: number): PeerPicks | null {
+function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: string | null, forTeam: boolean, nowMs: number, skip?: ReadonlySet<string>): PeerPicks | null {
   const x = ctxOf(seed, s, me, nowMs);
   const companyId = x.pubCompany.get(companyPub);
   if (!companyId) return null;
-  const roles = openRolesAt(x, companyId);
+  const roles = openRolesAt(x, companyId).filter((e) => !skip?.has(e.id));
   const roleId = rolePub ? x.pubSeat.get(rolePub) : undefined;
   const role = roleId && roles.some((e) => e.id === roleId) ? roleOf(x, roleId) : null;
   const myFn = x.fnOfMember(me.id);
@@ -729,7 +734,7 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
 }
 
 /** GET ?peers=picks&c=ID[&role=ID][&for=team]. Null when signed out or the company isn't on Merlin. */
-export async function peerPicks(token: string | null, companyPub: string, rolePub: string | null, forTeam = false, nowMs = Date.now()): Promise<PeerPicks | null> {
+export async function peerPicks(token: string | null, companyPub: string, rolePub: string | null, forTeam = false, nowMs = Date.now(), /** Open roles (internal ids) an app is not given. */ skip?: ReadonlySet<string>): Promise<PeerPicks | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) return null;
@@ -738,7 +743,7 @@ export async function peerPicks(token: string | null, companyPub: string, rolePu
     await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
     await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
   }
-  return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs);
+  return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs, skip);
 }
 
 /* ---------- search in the sheets, and inviting a fractional who isn't on Merlin yet ---------- */

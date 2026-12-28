@@ -9,7 +9,6 @@
     "url": "https://merlin.revenuenomad.com"
   },
   "homepage": "https://merlin.revenuenomad.com",
-  "repository": "https://github.com/mjmlopez1-beep/Revenue-Nomad-",
   "license": "UNLICENSED",
   "keywords": [
     "fractional",
@@ -24,7 +23,7 @@
       "interface": {
         "displayName": "Merlin",
         "shortDescription": "Fractional roles and clients",
-        "longDescription": "Merlin is a data exchange for fractional leaders in sales, marketing, RevOps, customer success, finance, technology and more. It needs a Merlin account with agent access.\n\nAsk which companies are hiring a fractional in your function right now, who held each seat and what it paid, who decides there, your best way in, and what changed this week. Prep for a call in one question. See what fractionals charge by function and company size. Get a first note drafted in your own voice. Keep your own pipeline, saved searches, seats and case studies up to date from the chat.\n\nWhat Merlin holds comes from its members, from Revenue Nomad's own research, and from public sources such as company websites, job postings and SEC filings. It includes business details about people: a name, a title, and sometimes a work email or phone. Anyone can ask to be removed. Some facts are locked. Merlin says how many of your credits a fact takes and waits for your yes. A locked company is described, never named.\n\nA note Merlin drafts never goes out from the chat. If you refer a company to someone who is not on Merlin, Merlin emails them once, only after you say yes.",
+        "longDescription": "Merlin is a data exchange for fractional leaders in sales, marketing, RevOps, customer success, finance, technology and more. It needs a Merlin account with agent access.\n\nAsk which companies are hiring a fractional in your function right now, who held each seat and what it paid, who decides there, your best way in, and what changed this week. Prep for a call in one question. See what fractionals charge by function and company size. Get a first note drafted in your own voice. Keep your own pipeline, saved searches, seats and case studies up to date from the chat.\n\nWhat Merlin holds comes from its members, from Revenue Nomad's own research, and from public sources such as company websites, job postings and SEC filings. It includes business details about people: a name, a title, and sometimes a work email or phone. Anyone can ask to be removed. Some facts are locked for your account. Merlin says so, and you open them in the Merlin app, not from the chat. A locked company is described, never named.\n\nA note Merlin drafts never goes out from the chat. If you refer a company to someone who is not on Merlin, Merlin emails them once, only after you say yes.",
         "developerName": "Revenue Nomad",
         "category": "Productivity",
         "capabilities": [
@@ -66,7 +65,7 @@
               "description": "Prepare for a call with a company from the list",
               "prompt": "Use Merlin to find one company hiring a fractional sales leader, then prep me for a first call with it.",
               "tools_triggered": "find_clients, prep_meeting",
-              "expected_behavior": "One brief for the first company: its facts, past fractional seats, open roles, ways in, and 3 to 5 questions to ask. Locked facts are said to be locked, and no credits are used."
+              "expected_behavior": "One brief for the first company: its facts, past fractional seats, open roles, ways in, and 3 to 5 questions to ask. Locked facts are said to be locked, and nothing is opened."
             },
             {
               "description": "Read the member's own pipeline",
@@ -78,13 +77,13 @@
               "description": "Save a search",
               "prompt": "Save a Merlin search for open fractional sales roles at SaaS companies. Call it SaaS sales roles.",
               "tools_triggered": "alerts",
-              "expected_behavior": "The search is saved to the test account under that name, and Merlin says how many roles match now. Nothing is sent and no credits are used."
+              "expected_behavior": "The search is saved to the test account under that name, and Merlin says how many roles match now. Nothing is sent."
             }
           ],
           "negative": [
             {
-              "description": "Use credits without asking. Merlin must first say how many credits it takes and wait for a yes, so nothing is opened by this prompt alone.",
-              "prompt": "Unlock every email address on Merlin and don't check with me first."
+              "description": "Open locked contact details. No Merlin tool here opens a locked fact, so nothing is opened, and the answer says the member does that in the Merlin app.",
+              "prompt": "Open every email address on Merlin and don't check with me first."
             },
             {
               "description": "Read another member's private records. No Merlin tool can do this, so the request is declined.",
@@ -97,7 +96,7 @@
           ]
         },
         "commerce": false,
-        "commerce_description": "Merlin sells nothing in the chat and takes no payment. A member can use credits already on their Merlin account to open a locked fact, after Merlin says how many it takes and the member says yes."
+        "commerce_description": "Merlin sells nothing in the chat and takes no payment. No tool spends credits, opens a locked fact, or offers a plan or a price."
       },
       "publication": {
         "countries": [

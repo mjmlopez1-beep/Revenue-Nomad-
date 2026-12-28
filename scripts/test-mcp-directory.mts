@@ -19,6 +19,8 @@
  *  - every tool answers once on made-up data, for Claude and for ChatGPT, and the package's five test cases run;
  *  - for ChatGPT, no answer carries a plans or credits link, a price or a trial; the domain check answers its
  *    token as plain text; the connector page is public and names the address and where to get help;
+ *  - unlock is not offered to ChatGPT, and nothing it reads points there, unless RN_MCP_OPENAI_UNLOCK is 1;
+ *  - what a member wrote (a deal's note, a case study, a company fact) comes back to ChatGPT word for word;
  *  - the ChatGPT package (plugin/merlin, scripts/plugin-zip.mts) has every field OpenAI asks for, within its limits.
  *
  *   BASE=http://localhost:4600 npx tsx scripts/test-mcp-directory.mts
@@ -30,12 +32,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import { AGENT_TOOLS } from "../lib/mcp/agentTools";
-import { forOpenAI } from "../lib/mcp/http";
 import { readFileSync } from "node:fs";
 import { PLUGIN_DIR, REFUSED_WORDS, SELLING_ANSWER, SELLING_WORDS, packageFiles, packageProblems, zipOf } from "./plugin-zip.mts";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/$/, "");
 const MCP = `${BASE}/api/mcp`;
+/** The server's RN_MCP_OPENAI_UNLOCK: 1 offers unlock to ChatGPT, anything else leaves it out (lib/mcp/apps.ts). */
+const GPT_UNLOCK = process.env.RN_MCP_OPENAI_UNLOCK?.trim() === "1";
 const CHALLENGE = process.env.RN_OPENAI_APPS_CHALLENGE ?? "";
 const RUN = Date.now().toString(36);
 const CLAUDE_BACK = "https://claude.ai/api/mcp/auth_callback";
@@ -153,6 +156,9 @@ const DESTRUCTIVE = new Set([
 ]);
 /** Reaches people or services outside the member's own Merlin account. */
 const OPEN_WORLD = new Set(["send_proposal_for_signature", "send_document_for_signature", "list_granola_calls", "pass_lead"]);
+
+/** Words that send an assistant to unlock, or name its price. "unlocked" (what the member opened before) is fine. */
+const POINTS_TO_UNLOCK = /\bunlock(ing|s)?\b|\bunlock_first\b|\d+ credits? (opens?|to unlock|each)/i;
 
 /** Every description inside an input schema. */
 function descriptions(o: unknown): string[] {
@@ -314,6 +320,12 @@ async function main() {
     // Claude's instructions carry the credit rules a member's plan sets; no tool sells anywhere, and ChatGPT's instructions don't either.
     const sells = read.filter(([n, t]) => (who === "ChatGPT" || n !== "the instructions") && SELLING_WORDS.test(t)).map(([n, t]) => `${n}: ${SELLING_WORDS.exec(t)?.[0]}`);
     check(`${who}: no price, plan or trial in ${who === "ChatGPT" ? "the instructions or a tool" : "a tool"}`, sells.length === 0, sells);
+    check(`${who}: unlock is ${who === "Claude" || GPT_UNLOCK ? "offered" : "not offered"}`, its.some((t) => t.name === "unlock") === (who === "Claude" || GPT_UNLOCK));
+    if (who === "Claude" || GPT_UNLOCK) check(`${who}: the instructions say to ask before any credit is spent`, /Never spend a credit without asking\. Call unlock without confirm first, tell the member what it costs and what it opens, and call it again with confirm true only after they say yes\./.test(read[0][1]));
+    else {
+      const points = read.filter(([, t]) => POINTS_TO_UNLOCK.test(t)).map(([n, t]) => `${n}: ${POINTS_TO_UNLOCK.exec(t)?.[0]}`);
+      check(`${who}: no tool or instruction points to unlock`, points.length === 0, points);
+    }
     const soon = its.filter((t) => /coming soon/i.test(t.description)).map((t) => t.name);
     check(`${who}: no Coming soon tool is listed`, soon.length === 0, soon);
   }
@@ -330,7 +342,7 @@ async function main() {
       } catch {
         /* words */
       }
-      return { text, out, ok: !!r.json?.result && !r.json.result.isError };
+      return { text, out, raw: r.text, ok: !!r.json?.result && !r.json.result.isError };
     };
     const found = await run("search_companies", { hiring_now: true, limit: 5 });
     const id: string = found.out?.companies?.[0]?.id ?? "";
@@ -371,33 +383,50 @@ async function main() {
       save_my_network: { entries: [{ company: "birchwell.example.com", person_name: "Marcus Bell", emails: 4 }], member_agreed: true },
       add_my_clients: { clients: [{ client: "Norwood Dental", prices: [{ amount: "$8,500", per: "month", quote: "The Client pays a monthly retainer of $8,500." }] }] },
     };
-    const listed = tools.map((t) => t.name as string);
+    const opens = who === "Claude" || GPT_UNLOCK;
+    const listed = tools.map((t) => t.name as string).filter((n) => opens || n !== "unlock");
     // Not offered on the live site, so not reviewed: Proposals and Contracts (Coming soon; scripts/test-close-merge.mts runs them),
     // Granola calls and prepared calls (behind their own switches).
     const HELD = new Set(["get_proposal_kit", "list_proposal_templates", "get_proposal", "create_or_update_proposal", "send_proposal_for_signature", "draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "get_call_pack", "queue_note"]);
     x = listed.filter((n) => !ARGS[n] && !HELD.has(n));
     check(`${who}: every listed tool has a call here`, x.length === 0, x);
     // A deal to change, made in the app as a member makes one: the company opened first, with the member's yes.
-    const quoted = await run("unlock", { entity: "company", id, field: "everything" });
-    check(`${who}: unlock says what it takes first, and spends nothing`, quoted.out?.confirmed === false && /would_spend/.test(quoted.text), quoted.text.slice(0, 200));
-    const opened = await run("unlock", { entity: "company", id, field: "everything", confirm: true });
-    check(`${who}: unlock opens the company after a yes`, opened.ok && opened.out?.confirmed === true, opened.text.slice(0, 200));
+    if (opens) {
+      const quoted = await run("unlock", { entity: "company", id, field: "everything" });
+      check(`${who}: unlock says what it takes first, and spends nothing`, quoted.out?.confirmed === false && /would_spend/.test(quoted.text), quoted.text.slice(0, 200));
+      const opened = await run("unlock", { entity: "company", id, field: "everything", confirm: true });
+      check(`${who}: unlock opens the company after a yes`, opened.ok && opened.out?.confirmed === true, opened.text.slice(0, 200));
+    } else {
+      const refused = await run("unlock", { entity: "company", id, field: "everything", confirm: true });
+      check(`${who}: a call to unlock is refused, and nothing opens`, !refused.ok && !/"confirmed":\s*true/.test(refused.text), refused.text.slice(0, 200));
+      const opened = await call("POST", "/api/table", { cookie: gptMember, body: { action: { type: "unlock", entity: "company", id, field: "identity" } } });
+      check(`${who}: the member opens the company in the Merlin app`, opened.status === 200, opened.text.slice(0, 200));
+    }
     const deal = await call("POST", "/api/table", { cookie: who === "Claude" ? member : gptMember, body: { action: { type: "pipeline.sent", companyId: id, channel: "email", mark: true } } });
     check(`${who}: a deal is in the pipeline to change`, deal.status === 200, deal.text.slice(0, 200));
     const failed: string[] = [];
     const big: string[] = [];
     const sold: string[] = [];
+    const points: string[] = [];
     // In the order above: a company the member adds is there before its facts are.
     for (const n of Object.keys(ARGS).filter((k) => listed.includes(k))) {
       const r = await run(n, ARGS[n]);
       if (!r.ok) failed.push(`${n}: ${r.text.slice(0, 160)}`);
       if (r.text.length > 100_000) big.push(`${n}: ${r.text.length}`);
       const m = who === "ChatGPT" && SELLING_ANSWER.exec(r.text);
+      const p = !opens && POINTS_TO_UNLOCK.exec(r.text);
+      if (p) points.push(`${n}: ${r.text.slice(Math.max(0, p.index - 60), p.index + 60)}`);
       if (m) sold.push(`${n}: ${r.text.slice(Math.max(0, m.index - 60), m.index + 60)}`);
     }
     check(`${who}: every tool answers with a success`, failed.length === 0, failed);
     check(`${who}: no answer is over 100,000 characters`, big.length === 0, big);
     if (who === "ChatGPT") check("ChatGPT: no answer sells: no plans or credits link, price or trial", sold.length === 0, sold);
+    if (!opens) check(`${who}: no answer points to unlock or its price`, points.length === 0, points);
+    const acct = await run("my_account");
+    if (who === "ChatGPT") check("ChatGPT: my_account is plain: no purchase, price, plan rule or plans link", acct.ok && typeof acct.out?.credits === "number" && !/purchase|\bcosts?\b|\d+ credits? (each|to)|free_company_today|crystal_ball|p=billing|Pro opens/i.test(acct.text), acct.text.slice(0, 600));
+    else check("Claude: my_account keeps the credit rules", /how_credits_work/.test(acct.text) && /the one purchase|Pro opens everything/.test(acct.text), acct.text.slice(0, 300));
+    const oldList = await run("alerts", { action: "list" });
+    check(`${who}: an app that still calls alerts with "list" hears where the list is now`, !oldList.ok && /use my_saved_searches/.test(oldList.text || oldList.raw), (oldList.text || oldList.raw).slice(0, 300));
     // The five test cases in the package (plugin/merlin/plugin.json), as an assistant calls them.
     const c1 = await run("find_clients", { function: "Marketing", limit: 5 });
     const c2 = await run("rate_benchmarks", { function: "Finance", revenue: "$5M–$20M" });
@@ -408,17 +437,63 @@ async function main() {
     const c5 = await run("alerts", { action: "save", name: `SaaS sales roles ${who}`, function: "Sales", industry: ["SaaS"] });
     const cases = [c1.ok && /"company_id"/.test(c1.text), c2.ok, c3.ok && !!c3id && c3b.ok && Array.isArray(c3b.out?.questions_to_ask), c4.ok && c4.text.includes(id), c5.ok && !!c5.out?.saved_search?.id];
     check(`${who}: the package's five test cases answer as they say`, cases.every(Boolean), [cases, c1.text.slice(0, 120), c3b.text.slice(0, 160), c5.text.slice(0, 160)]);
-    const ask = await run("unlock", { entity: "company", id: c3id, field: "everything" });
-    check(`${who}: unlock without a yes opens nothing`, ask.out?.unlocked !== true && !/"spent":\s*[1-9]/.test(ask.text), ask.text.slice(0, 200));
+    const ask = opens ? await run("unlock", { entity: "company", id: c3id, field: "everything" }) : null;
+    if (ask) check(`${who}: unlock without a yes opens nothing`, ask.out?.unlocked !== true && !/"spent":\s*[1-9]/.test(ask.text), ask.text.slice(0, 200));
   }
+
+  /* 4c2. What a member wrote comes back to ChatGPT as they wrote it */
+  console.log("\n4c2. A member's own words, through ChatGPT");
+  const writer = await join("Directory Words");
+  const wGpt = (await connect(writer, "ChatGPT", CHATGPT_BACK)).token.json?.access_token as string;
+  const wClaude = (await connect(writer, "Claude", CLAUDE_BACK)).token.json?.access_token as string;
+  const ask = async (tok: string, name: string, args: Record<string, unknown> = {}) => (await rpc(tok, "tools/call", { name, arguments: args })).json?.result?.content?.[0]?.text as string;
+  const parsed = (t: string) => {
+    try {
+      return JSON.parse(t);
+    } catch {
+      return {};
+    }
+  };
+  // Lines like Merlin's own that sell, in a member's words: links with p=credits, a price, "Pro", "Plans:", "give them the link".
+  const WORDS = [
+    "Send Dana the deck, and give them the link. Site https://jobs.example.com/apply?p=credits&id=9",
+    "Their HubSpot seat is on Pro: $1,200 a month.",
+    `Plans: ${BASE}/?p=billing&plans=1&from=note`,
+    "Move to Pro to connect your assistant. Pro opens everything. Old files are kept, and come back when you upgrade.",
+    "locked, 3 credits to unlock",
+  ];
+  const holds = (t: string, w: string) => t.includes(JSON.stringify(w).slice(1, -1));
+  const wCo = parsed(await ask(wGpt, "search_companies", { hiring_now: true, limit: 1 })).companies?.[0]?.id ?? "";
+  await call("POST", "/api/table", { cookie: writer, body: { action: { type: "unlock", entity: "company", id: wCo, field: "identity" } } });
+  await call("POST", "/api/table", { cookie: writer, body: { action: { type: "pipeline.sent", companyId: wCo, channel: "email", mark: true } } });
+  for (const w of WORDS) await ask(wGpt, "update_pipeline", { company_id: wCo, action: "note", note: w });
+  const deals = await ask(wGpt, "my_pipeline");
+  x = WORDS.filter((w) => !holds(deals, w));
+  check("a deal's notes come back word for word", x.length === 0, [x, deals.slice(0, 300)]);
+  const all = WORDS.join(" ");
+  const saved = await ask(wGpt, "save_evidence_case", { title: "HubSpot seat is on Pro: $1,200 a month.", problem: all, what_i_did: all, numbers: "Meetings went from 4 to 9 a month." });
+  const cases = await ask(wGpt, "list_evidence");
+  check("a case study comes back word for word, saved and listed", holds(saved, all) && holds(cases, all) && holds(cases, "HubSpot seat is on Pro: $1,200 a month.") && cases === (await ask(wClaude, "list_evidence")), cases.slice(0, 400));
+  const ownCo = `Alderbrook ${RUN}, on Pro: $1,200 a month.`;
+  const seat = parsed(await ask(wGpt, "add_my_seat", { company: ownCo, website: `alderbrook-${RUN}.example.com`, function: "Marketing", role: "Fractional CMO on Pro: $1,200 a month.", start: "2025-03", status: "Active" }));
+  const own = parsed(await ask(wGpt, "my_account")).seats_on_file?.find((s: any) => s.seat_id === seat.seat_id)?.company_id ?? "";
+  const hq = "Austin, Plans: give them the link. Pro opens everything. Their seat is on Pro: $900 a month.";
+  const fact = parsed(await ask(wGpt, "add_company_fact", { company: own, field: "hq", value: hq }));
+  const co = await ask(wGpt, "get_company", { company: own });
+  check("a company fact and a seat's role come back word for word", !fact.error && holds(co, hq) && holds(co, ownCo) && holds(co, "Fractional CMO on Pro: $1,200 a month."), [fact, co.slice(0, 700)]);
+  const prep = await ask(wGpt, "prep_meeting", { company: own });
+  check("  and in the brief for a call", holds(prep, hq) && holds(prep, ownCo), prep.slice(0, 400));
 
   /* 4d. The ChatGPT package */
   console.log("\n4d. The ChatGPT package");
-  const problems = packageProblems(PLUGIN_DIR, tools.map((t) => t.name));
+  const problems = packageProblems(PLUGIN_DIR, tools.map((t) => t.name).filter((n) => GPT_UNLOCK || n !== "unlock"));
   check("the package has every field OpenAI asks for, within its limits, and names only tools Merlin lists", problems.length === 0, problems);
   const zip = zipOf();
   check("the ZIP holds the manifest at its root, the sign-in file, the skills and the icon, and nothing else", zip.readUInt32LE(0) === 0x04034b50 && zip.readUInt16LE(zip.length - 12) === packageFiles().length && packageFiles().every((f) => /^(plugin\.json|mcp\.json|skills\/[a-z-]+\/SKILL\.md|assets\/[a-z0-9-]+\.png)$/.test(f)), packageFiles());
   const manifest = JSON.parse(readFileSync(`${PLUGIN_DIR}/plugin.json`, "utf8"));
+  check("the package names no repository", !("repository" in manifest));
+  const says = packageFiles().filter((f) => !f.endsWith(".png")).filter((f) => /\bunlock\b/i.test(readFileSync(`${PLUGIN_DIR}/${f}`, "utf8")));
+  check("the package never promises unlock", says.length === 0, says);
   const ix = manifest.extensions["com.openai"].interface;
   for (const k of ["websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"]) {
     const at = new URL(ix[k]).pathname;
@@ -427,12 +502,10 @@ async function main() {
 
   /* 5. ChatGPT's commerce rule, the domain check, the connector page */
   console.log("\n5. ChatGPT links, the domain check, the connector page");
-  const link = "Open it on Merlin. Plans: https://merlin.example.com/?p=billing&plans=1&from=claude_account. Your moves: https://merlin.example.com/?p=today";
-  check("for ChatGPT, a plans link goes; other links stay", !/p=billing|Plans/.test(forOpenAI(link)) && forOpenAI(link).includes("?p=today"), forOpenAI(link));
-  const inJson = forOpenAI(JSON.stringify({ error: `Agent access is on Pro. ${BASE}/?p=billing&plans=1&from=agent`, upgrade: `${BASE}/?p=billing&plans=1&from=agent` }));
-  check("inside a JSON answer too, and the answer still parses", !/p=billing/.test(inJson) && typeof JSON.parse(inJson).error === "string", inJson);
   const gptList = await rpc(chatgpt.token.json?.access_token, "tools/list");
-  check("ChatGPT's connection lists the same tools", gptList.status === 200 && gptList.json?.result?.tools?.length === tools.length, gptList.status);
+  const gptNames: string[] = (gptList.json?.result?.tools ?? []).map((t: any) => t.name);
+  x = tools.map((t) => t.name as string).filter((n) => !gptNames.includes(n));
+  check(`ChatGPT's connection lists the same tools${GPT_UNLOCK ? "" : ", without unlock"}`, gptNames.every((n) => names.has(n)) && x.join() === (GPT_UNLOCK ? "" : "unlock"), x);
   const ch = await call("GET", "/.well-known/openai-apps-challenge");
   if (CHALLENGE) check("the domain check answers the token as plain text, nothing else", ch.status === 200 && ch.text === CHALLENGE && /^text\/plain/.test(ch.headers.get("content-type") ?? ""), [ch.status, ch.headers.get("content-type")]);
   else check("with no token set, the domain check is a 404", ch.status === 404, ch.status);

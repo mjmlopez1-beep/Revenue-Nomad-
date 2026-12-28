@@ -37,6 +37,7 @@ import { problemsInWords, sendProblems } from "../proposals/sendCheck";
 import { CLOSE_BUILD, ProposalProblem, STALE, createProposal, docFields, getProposal, linkDaysOf, listProposals, sendProposal, updateProposal } from "../proposals/store";
 import { PricingProblem, cleanPricing, priced } from "../proposals/pricing";
 import { upgradeUrl } from "../plan";
+import { gateSay, planOnly, say } from "./apps";
 import { publicBase } from "../links";
 import type { Pricing, ProposalBlock, ProposalRec } from "../proposals/types";
 import { SENDER_DUTY } from "../proposals/types";
@@ -44,7 +45,8 @@ import { memberView } from "./view";
 import { DISCOVERY_TARGET as TARGET, acceptInto, fieldLabel } from "../proposals/library";
 import { extract, MAX_TRANSCRIPT } from "../proposals/extract";
 import { readTerms, siteFromCall } from "../proposals/startCall";
-import { CHANGE_CONSENT, CHANGE_OFF, acceptChange, checkChange, proposeChange, type ChangeProposal } from "../proposals/change";
+import { CHANGE_CONSENT, CHANGE_OFF, CHANGE_PLAN, acceptChange, checkChange, proposeChange, type ChangeProposal } from "../proposals/change";
+import { AI_PLAN } from "../proposals/draft";
 import { aiConfigured } from "../proposals/aiConfig";
 import { countProposal, newProposalGate } from "../proposals/aiUsage";
 import { getDocument, sendDocument, notReadyOf } from "../documents/store";
@@ -59,15 +61,18 @@ const wrap = async <T>(work: () => Promise<T>): Promise<T> => {
     return await work();
   } catch (e) {
     if (e instanceof ProposalProblem && e.message === STALE) throw new ToolProblem("The member changed this proposal on Merlin since you read it. Read it again with get_proposal, then apply your change to what's there.");
-    if (e instanceof ProposalProblem) throw new ToolProblem(e.upgrade ? `${e.message} ${e.upgrade}` : e.message);
+    if (e instanceof ProposalProblem) throw new ToolProblem(isPlanLine(e.message) ? say(e.message, planOnly(e.message)) : gateSay(e.message, e.upgrade));
     throw e;
   }
 };
 
+/** A plan gate's own line that comes without its link: what is left of it for ChatGPT is the plan alone. */
+const isPlanLine = (m: string): boolean => m === AI_PLAN || m === CHANGE_PLAN || /^You've used (?:this month's|your trial's) \d+ proposals\. Add \d+ more for /.test(m);
+
 /** A new proposal needs one of the member's proposals left (the month's, the trial's or a pack's). */
 async function proposalsLeft(ctx: Ctx): Promise<void> {
   const none = newProposalGate(await loadState(), ctx.member.id);
-  if (none) throw new ToolProblem(`${none} Plans: ${upgradeUrl(publicBase() ?? ctx.origin, "ai-pack")}`);
+  if (none) throw new ToolProblem(say(`${none} Plans: ${upgradeUrl(publicBase() ?? ctx.origin, "ai-pack")}`, planOnly(none)));
 }
 
 export async function listProposalTemplates(ctx: Ctx): Promise<ToolOut> {
@@ -77,9 +82,9 @@ export async function listProposalTemplates(ctx: Ctx): Promise<ToolOut> {
   if (!v.canBuild)
     return {
       can_build: false,
-      plan: `${CLOSE_BUILD} ${upgradeUrl((publicBase() ?? ctx.origin ?? "").replace(/\/$/, ""), "proposals")}`,
+      plan: gateSay(CLOSE_BUILD, upgradeUrl((publicBase() ?? ctx.origin ?? "").replace(/\/$/, ""), "proposals")),
       your_templates_kept: mine.length,
-      next: "Tell the member building proposals needs Ultra, and give them the link. Don't draft one for Merlin: it can't be saved on their plan.",
+      next: `Tell the member building proposals needs Ultra${say(", and give them the link", "")}. Don't draft one for Merlin: it can't be saved on their plan.`,
     };
   return {
     can_build: true,
@@ -501,7 +506,7 @@ const changeOut = (c: ChangeProposal) => ({
 export async function changeProposalTool(ctx: Ctx, a: ChangeArgs): Promise<ToolOut> {
   const token = ctx.member.token;
   const v = await wrap(() => listProposals(token, ctx.origin));
-  if (!v.canBuild) throw new ToolProblem(`${CLOSE_BUILD} ${upgradeUrl((publicBase() ?? ctx.origin ?? "").replace(/\/$/, ""), "proposals")}`);
+  if (!v.canBuild) throw new ToolProblem(gateSay(CLOSE_BUILD, upgradeUrl((publicBase() ?? ctx.origin ?? "").replace(/\/$/, ""), "proposals")));
   const p = await wrap(() => getProposal(token, String(a.proposal_id ?? ""), ctx.origin));
   let c: ChangeProposal;
   if (a.sections?.length || (a.fields && Object.keys(a.fields).length)) {

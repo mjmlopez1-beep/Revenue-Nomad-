@@ -49,11 +49,12 @@ import { STAGE_WORDS } from "../pipeline";
 import { listProposals } from "../proposals/store";
 import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
-import { memberView } from "./view";
+import { leftOutNow, memberView } from "./view";
 import { calledDecider, sizeOnFile } from "../decidesTitle";
 import { tidyLine } from "../matchRules";
 import { waysIn } from "./ways";
 import { draftCaseIds, noteDraftedFor } from "../evidence/store";
+import { COMPANY_IN_THE_APP, IN_THE_APP, lockSay } from "./apps";
 import * as T from "./tools";
 
 type Run = (ctx: T.Ctx, work: () => Promise<T.ToolOut>) => Promise<CallToolResult>;
@@ -128,7 +129,7 @@ export async function prepMeeting(ctx: T.Ctx, a: { company?: string }): Promise<
     ...(i.c.hidden
       ? {
           locked: true,
-          locked_note: `This company is locked for the member. Describe it by its free facts (${factsLine(i) || "few on file yet"}) and its id; never guess its name. Opening it is unlock with entity company, field identity (${T.openCost(i)}${i.c.empty ? "" : ", or free where the member's plan says so"}), which opens everything on it but rates, emails and phones: ask the member first.`,
+          locked_note: `This company is locked for the member. Describe it by its free facts (${factsLine(i) || "few on file yet"}) and its id; never guess its name. ${lockSay(`Opening it is unlock with entity company, field identity (${T.openCost(i)}${i.c.empty ? "" : ", or free where the member's plan says so"}), which opens everything on it but rates, emails and phones: ask the member first.`, COMPANY_IN_THE_APP)}`,
         }
       : {}),
     facts: Object.fromEntries(["industry", "employees", "revenue", "hq", "website", "linkedin", "about", "sells_to", "business_model", "sales_motion", "deal_size", "sales_cycle", "ownership"].filter((k) => co[k] !== undefined).map((k) => [k, co[k]])),
@@ -148,7 +149,7 @@ export async function prepMeeting(ctx: T.Ctx, a: { company?: string }): Promise<
     still_locked: co.locked,
     questions_to_ask: prepQuestions(i, fn),
     how_to_use:
-      "A brief for the member's call. Use only what is here: never add a fact, a name or a number. Who held a seat, a rate, a person's name or email reads as locked where the member can't see it: say what opening it costs, and unlock only after the member says yes. The questions come from the facts on file; the member picks which to ask.",
+      "A brief for the member's call. Use only what is here: never add a fact, a name or a number. Who held a seat, a rate, a person's name or email reads as locked where the member can't see it: " + lockSay("say what opening it costs, and unlock only after the member says yes.", "say so, and that the member opens it in the Merlin app.") + " The questions come from the facts on file; the member picks which to ask.",
   };
 }
 
@@ -301,7 +302,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       company: LOCKED_NAME,
       locked: true,
       draft: null,
-      note: `This company is locked for the member, so there is nobody to write to yet and its name is never guessed. Opening it is unlock with entity company, field identity (${T.openCost(i)}${i.c.empty ? "" : ", or free where the member's plan says so"}): ask the member first, then draft again.`,
+      note: `This company is locked for the member, so there is nobody to write to yet and its name is never guessed. ${lockSay(`Opening it is unlock with entity company, field identity (${T.openCost(i)}${i.c.empty ? "" : ", or free where the member's plan says so"}): ask the member first, then draft again.`, `${COMPANY_IN_THE_APP} Then draft again.`)}`,
     };
   const voice = await voiceOf(ctx.member.id);
   const nameCell = p?.cells.name;
@@ -373,8 +374,8 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     emailWords =
       e?.s === "locked"
         ? nameCell?.s === "value"
-          ? `Their email is on file but locked: unlock with entity person, field email (${CONTACT_SAY}). Ask the member first, then draft again for the Gmail link.`
-          : `Their name and email are locked: unlock their name and title first, then their email (${CONTACT_SAY}). Ask the member first.`
+          ? lockSay(`Their email is on file but locked: unlock with entity person, field email (${CONTACT_SAY}). Ask the member first, then draft again for the Gmail link.`, "Their email is on file but locked. The member opens it in the Merlin app, then draft again for the Gmail link.")
+          : lockSay(`Their name and email are locked: unlock their name and title first, then their email (${CONTACT_SAY}). Ask the member first.`, "Their name and email are locked. The member opens them in the Merlin app.")
         : "No email on file for them. The member can find it with Clay in the Merlin app (Find their email), or add it if they know it.";
   } else {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -392,7 +393,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       company_id: i.c.id,
       company: i.c.name,
       ...(bySeat ? { to: { seat_id: bySeat.e.id, name: full } } : {}),
-    ...(p ? { to: { person_id: p.id, name: full ?? "locked, 1 credit opens this person's name and title together", ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
+    ...(p ? { to: { person_id: p.id, name: full ?? lockSay(T.LOCKED_PERSON, IN_THE_APP), ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
       draft: null,
       email: gmail ? "Their email is on file for the member. Once there is a note, the Gmail link opens it as a draft." : emailWords,
       not_enough: { title: d.gate.title, missing: d.gate.missing, fixes: d.gate.fixes.map((x) => x.label) },
@@ -402,7 +403,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
     company_id: i.c.id,
     company: i.c.name,
     ...(bySeat ? { to: { seat_id: bySeat.e.id, name: full } } : {}),
-    ...(p ? { to: { person_id: p.id, name: full ?? "locked, 1 credit opens this person's name and title together", ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
+    ...(p ? { to: { person_id: p.id, name: full ?? lockSay(T.LOCKED_PERSON, IN_THE_APP), ...(p.cells.title?.s === "value" ? { title: p.cells.title.v } : {}) } } : {}),
     voice: voice ? "The member's saved writing voice" : "No voice saved yet, so a plain neutral voice. save_my_voice learns theirs, with their go-ahead.",
     draft: note,
     ...(seat && peer
@@ -431,7 +432,10 @@ export async function weeklyChanges(ctx: T.Ctx): Promise<T.ToolOut> {
   const lines = (s.inbox?.[ctx.member.id] ?? []).filter((x) => x.at >= since && CHANGE_KINDS[x.kind] && (!x.alert || x.alert === "follows" || x.alert.startsWith("list:")));
   const counts: Record<string, number> = { new_roles: 0, roles_closed: 0, new_hires: 0, seats_changed: 0, new_leaders: 0, facts_changed: 0, funding: 0 };
   const items: T.ToolOut[] = [];
+  const cut = await leftOutNow();
   for (const x of lines) {
+    // ChatGPT: an alert's line about open roles may name one it is not given. Those it is given are counted from the table below.
+    if (cut && (x.kind === "roles" || (x.kind === "fact" && /open role|posting|posted/i.test(x.line)))) continue;
     counts[CHANGE_KINDS[x.kind]]++;
     items.push({ kind: CHANGE_KINDS[x.kind], when: x.at.slice(0, 10), what: x.line, ...(x.sub ? { from: x.sub } : {}) });
   }
@@ -516,7 +520,7 @@ export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void 
     {
       title: "Draft outreach",
       description:
-        "A short first note to a person, or to the decision maker on file at a company, in the member's saved writing voice (my_voice) and from facts on file only. It adds open_in_gmail, Gmail's compose window with the note filled in, only when that person's email is on file and visible to the member and may be written to (never someone in California, outside the US or who opted out); otherwise it says plainly why not and how to get the address (unlock it, or look for it in the Merlin app). It never sends: the member sends from their own mail. It spends nothing. When the note uses one of the member's case studies, Merlin notes which company it was drafted for.",
+        `A short first note to a person, or to the decision maker on file at a company, in the member's saved writing voice (my_voice) and from facts on file only. It adds open_in_gmail, Gmail's compose window with the note filled in, only when that person's email is on file and visible to the member and may be written to (never someone in California, outside the US or who opted out); otherwise it says plainly why not and how to get the address (${lockSay("unlock it, or look for it in the Merlin app", "the member opens it or looks for it in the Merlin app")}). It never sends: the member sends from their own mail. It spends nothing. When the note uses one of the member's case studies, Merlin notes which company it was drafted for.`,
       inputSchema: {
         person_id: z.string().optional().describe("The person's id, from get_company or prep_meeting, or a seat_id from get_company's warm_paths to write to the fractional in that seat."),
         company: z.string().optional().describe("The company's id, to write to its decision maker on file."),

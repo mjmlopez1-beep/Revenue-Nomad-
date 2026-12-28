@@ -14,7 +14,7 @@ import { notNow } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { loadState, memberById } from "@/lib/table";
 import { sendFor } from "@/lib/send";
-import { CORS, SCOPE, forOpenAI, mcpUrl, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
+import { CORS, SCOPE, mcpUrl, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
 import { checkAccess, isOpenAIClient } from "@/lib/mcp/oauth";
 import { connFast } from "@/lib/mcp/fast";
 import { makeServer } from "@/lib/mcp/server";
@@ -90,11 +90,6 @@ async function handle(req: NextRequest): Promise<Response> {
       const headers = new Headers(res.headers);
       for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
       headers.set("cache-control", "no-store");
-      // ChatGPT: an answer may say a feature is not on the member's plan, and never sells one: no plans link, price or upgrade (OpenAI's commerce rules).
-      if (openai) {
-        headers.delete("content-length");
-        return new Response(forOpenAI(await res.text()), { status: res.status, headers });
-      }
       return new Response(await res.arrayBuffer(), { status: res.status, headers });
     } finally {
       if (!connFast()) forgetReads(who.member.id);

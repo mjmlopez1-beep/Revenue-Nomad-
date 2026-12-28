@@ -21,6 +21,7 @@ import { loadSeed, loadState, type Seed, type State } from "../table";
 import { asPrinted } from "../evidence/printed";
 import { publicBase } from "../links";
 import { upgradeUrl } from "../plan";
+import { gateSay, say } from "./apps";
 import { CLOSE_EVIDENCE, EvidenceProblem, caseIn, evidenceOpen, listEvidence, matchEvidence, quoteOut, safeText, saveCase } from "../evidence/store";
 import { whoOf } from "../evidence/draft";
 import { CASE_MOTIONS, CHECK_THIS, LOOKS_RIGHT, PROBLEMS, blanksIn, caseWords, datesOf, type EvidenceCase } from "../evidence/types";
@@ -35,15 +36,15 @@ const wrap = async <T>(work: () => Promise<T>): Promise<T> => {
   try {
     return await work();
   } catch (e) {
-    if (e instanceof EvidenceProblem) throw new ToolProblem(e.upgrade ? `${e.message} ${e.upgrade}` : e.message);
+    if (e instanceof EvidenceProblem) throw new ToolProblem(gateSay(e.message, e.upgrade));
     throw e;
   }
 };
 const base = (ctx: Ctx) => (publicBase() ?? ctx.origin ?? "").replace(/\/$/, "");
 const planOff = (ctx: Ctx): ToolOut => ({
   can_use: false,
-  plan: `${CLOSE_EVIDENCE} ${upgradeUrl(base(ctx), "evidence")}`,
-  next: `Tell the member Evidence Bank is on ${closeTierName()}, and give them the link. Don't write a case for Merlin: it can't be saved on their plan.`,
+  plan: gateSay(CLOSE_EVIDENCE, upgradeUrl(base(ctx), "evidence")),
+  next: `Tell the member Evidence Bank is on ${closeTierName()}${say(", and give them the link", "")}. Don't write a case for Merlin: it can't be saved on their plan.`,
 });
 
 /** A case as the connector gives it: hidden-client-safe, nobody who took their name off (../evidence/printed.ts), no internal or company id. */

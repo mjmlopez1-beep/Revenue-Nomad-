@@ -443,8 +443,8 @@ async function main() {
     const MS = await import("../lib/mcp/server.ts");
     const { Client } = await import("@modelcontextprotocol/sdk/client/index.js");
     const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
-    const callAs = async (tok: string, name: string) => {
-      const server = MS.makeServer({ member: (await t.memberForToken(tok))!, origin: "https://post.example.com", app: "Claude" });
+    const callAs = async (tok: string, name: string, openai = false) => {
+      const server = MS.makeServer({ member: (await t.memberForToken(tok))!, origin: "https://post.example.com", app: openai ? "ChatGPT" : "Claude", openai });
       const [a, b] = InMemoryTransport.createLinkedPair();
       await server.connect(b);
       const client = new Client({ name: "qa-agent", version: "1" });
@@ -460,6 +460,11 @@ async function main() {
     check(`agent access on Free: refused with the plain words ("${agentWords}") and the upgrade link, no credits used`, free.isError && free.text.includes(agentWords) && free.text.includes("/?p=billing&plans=1&from=agent") && (await meOf(CY)).credits === cyCredits, free.text);
     const free2 = await callAs(CY, "search_companies");
     check("  every tool, the same refusal", free2.isError && free2.text.includes(R.AGENT_PLAN), free2.text);
+    // ChatGPT (OpenAI's commerce rule): the plan is named, with no link and no "Move to Pro".
+    const freeGpt = await callAs(CY, "my_account", true);
+    check("  in ChatGPT: which plan it is on, no link and nothing to buy", freeGpt.isError && JSON.stringify(JSON.parse(freeGpt.text)) === JSON.stringify({ error: agentWords.replace(" Move to Pro to connect your assistant.", "") }), freeGpt.text);
+    const trialGpt = await callAs(BO, "my_account", true);
+    check("  the trial in ChatGPT: my_account names the plan, never a price or a plans link", !trialGpt.isError && typeof JSON.parse(trialGpt.text).plan === "string" && !/billing|\$\d|purchase|Pro opens|To keep a plan/.test(trialGpt.text), trialGpt.text.slice(0, 400));
     const trialCall = await callAs(BO, "my_account");
     check("the trial keeps agent access", !trialCall.isError && !trialCall.text.includes(R.AGENT_PLAN), trialCall.text.slice(0, 200));
     const adBefore = structuredClone((await state()).billing!.members.mem_ad);
