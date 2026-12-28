@@ -626,6 +626,15 @@ function nameByInitials(short: string, under: (string | undefined)[]): string | 
   return null;
 }
 
+/** A first name alone, or with one initial ("Arlo", "Arlo K."). */
+const FIRST_ONLY = /^\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}\.?)?$/u;
+/** The title at `n` stands under a first name that signs a quotation or a whole sentence: what a customer says. */
+function signedShort(cards: readonly { text: string; heading: boolean }[], n: number): boolean {
+  const [said, by] = [cards[n - 2], cards[n - 1]];
+  if (!said || !by || by.heading || !FIRST_ONLY.test(by.text) || sectionOf(by.text, true) || anyTitle(by.text)) return false;
+  return longQuote(said.text) || (!said.heading && said.text.length >= 40 && /[.!?]$/.test(said.text));
+}
+
 const siteOf = (url: string): string | null => {
   try {
     return new URL(url).hostname;
@@ -742,6 +751,9 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
       }
     }
     if (!named) continue;
+    // "Great service." / Arlo / Owner / the next card: the title is the job of whoever signs the words over it, by a first
+    // name alone, and never of the name that opens the next card.
+    if (wide && !split && signedShort(cards, n)) continue;
     if (who && companysOwnName(who, company, printed, site)) continue;
     if (amongPartners[n] && !partnersTitle(printed)) continue;
     if (spoken && who && (critics.has(keyOf(who)) || (spoken.only(keyOf(who)) && !(spoken.built && at[n] === "staff")))) continue;

@@ -318,6 +318,18 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
     `${boss}<div class="card"><p>Marcus Bell, our VP of Sales, at the lab bench in spring.</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`,
   ].map((x) => everyone(`<h1>Our team</h1>${x}`)), Array(7).fill(both));
   eq("  the founder who signs the company's own letter is its founder", everyone(`<h1>About us</h1><section><h2>A letter</h2><p>We started this company because our own lab ran on paper.</p><p>Renee Oduya</p><p>Founder & CEO</p></section>`), ["Renee Oduya"]);
+  // A row of customers: the shop, its words, a first name and a job. The job is that person's, never the next shop's.
+  const shops = (words: (t: string) => string, by = ["Arlo", "Greta", "Milo"]) => ["Birchwell Forge", "Juniper Vale", "Norwood Lane"].map((shop, i) => `<li><h5>${shop}</h5><p>${words("The orders now leave our back door well before noon")}</p><p>${by[i]}</p><p>Owner / Founder</p></li>`).join("");
+  eq("people: the job under a customer's first name is not the next customer's", [
+    shops((t) => `“${t}.”`),
+    shops((t) => `"${t}"`),
+    shops((t) => `${t}.`),
+    shops((t) => `“${t}.”`, ["Arlo K.", "Greta S", "Milo"]),
+  ].map((x) => everyone(`<h1>About us</h1><ul>${x}</ul><h2>Our team</h2>${boss}`)), Array(4).fill(["Renee Oduya"]));
+  eq("  a team that prints the job over the name still reads", [
+    `<div><p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3></div>`,
+    `<p>We are a small group that builds tools for the lab bench.</p><p>Leadership</p><div><p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3></div>`,
+  ].map((x) => everyone(`<h1>Our team</h1>${x}`)), Array(2).fill(both));
   eq("people: a title at another company is held there", [card("Marcus Bell", "Chief Revenue Officer, Larkfield Energy"), card("Marcus Bell", "CFO of Norwood Dental"), `<p>Marcus Bell, CFO of Norwood Dental, says the books close in a day.</p>`].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(["Renee Oduya"]));
   eq("  an area or a region after the comma is what they lead", [card("Marcus Bell", "VP of Sales, Diagnostics"), card("Marcus Bell", "Chief Financial Officer, North America"), card("Marcus Bell", "Director, Soil Programs")].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(both));
   eq("people: guests, people remembered and those a firm works with are not its staff", ["On our podcast", "In memory of", "Leaders we work with", "Upcoming webinars", "Past events", "Our partners"].map((h) => everyone(`<h1>Our team</h1>${boss}<h2>${h}</h2>${card("Marcus Bell", "VP of Sales")}`)), Array(6).fill(["Renee Oduya"]));
