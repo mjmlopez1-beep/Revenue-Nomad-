@@ -10,7 +10,7 @@
  *   RN_TEST_DATABASE_URL=postgres://… npm run build && npx tsx scripts/test-look2.mts     SHOTS=<folder> keeps a picture of each state
  */
 import { execSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -76,6 +76,10 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
   const many = Array.from({ length: 40 }, (_, i) => row(`m${i}`, [[1, ["home"]]]));
   const full = M.shownRows(M.rowsOf({ mine: [...many, ...mine] } as unknown as LookingView, none), M.START, today, all);
   check("Add all takes only what shows, by name, new to the pipeline and not a client, 25 at the most", M.addable(full, none).length === 25 && same(M.addable(at({}), new Set(["fern"])), ["juniper", "old"]) && M.addable(at({ time: 7 }), none).length === 2, M.addable(at({}), new Set(["fern"])));
+  const n = (k: number) => M.shownRows(M.rowsOf({ mine: Array.from({ length: k }, (_, i) => row(`z${i}`, [[1, ["home"]]])) } as unknown as LookingView, none), M.START, today, all);
+  check("one company is one, and four are four", n(0).length === 0 && M.headWords(n(1)) === "1 company looked at you." && M.headWords(n(4)) === "4 companies looked at you.", [M.headWords(n(1)), M.headWords(n(4))]);
+  const reads = ["lib", "app"].flatMap((d) => readdirSync(d, { recursive: true, encoding: "utf8" }).map((f) => `${d}/${f}`)).filter((f) => /\.tsx?$/.test(f) && /\b(peopleByLink|LinkPerson)\b|look2[!?]?\.people/.test(readFileSync(f, "utf8")));
+  check("who opened a member's own link is read by this page alone: no Slack, email, admin or connector code has it", reads.length > 0 && reads.every((f) => /^lib\/visitors\/(read|people)\.ts$/.test(f) || f.startsWith("app/post/ui3/look2/")), reads);
   check("a person is named by what they opened, by their first name", M.lastWords(at({}).find((x) => x.key === "p2")!) === "Ada opened your Dunmere Freight case study" && M.openedWords("Ada", "Case study") === "Ada opened your case study");
 }
 
@@ -395,7 +399,7 @@ try {
     await shot(s, "setup", w);
     await s.getByRole("button", { name: "I already have one" }).click();
     await s.locator("[data-look-find]").waitFor();
-    check("the way back finds a profile by the sign-in email and shows which", (await s.locator("[data-look-find]").innerText()).includes("none@merlin-people-made-up.co"));
+    check("the way back says which email to use there", (await s.locator("[data-look-find]").innerText()).includes("none@merlin-people-made-up.co"));
     await shot(s, "setup-profile", w);
     await s.getByRole("button", { name: "Find my profile" }).click();
     await sleep(1200);
@@ -417,6 +421,22 @@ try {
     await shot(s, "setup-on", w);
     await s.context().close();
   }
+  {
+    // A profile made there a minute after Merlin looked for it: the next tap links it.
+    known = false;
+    const d = await open("bea", 1280);
+    await listed(d);
+    const asked = await h1(d);
+    await d.getByRole("button", { name: "I already have one" }).click();
+    await d.getByRole("button", { name: "Find my profile" }).click();
+    await d.locator("[data-look-find] [aria-busy=false]").waitFor();
+    await sleep(61_000);
+    known = true;
+    await d.getByRole("button", { name: "Find my profile" }).click();
+    await d.getByText("Your profile is on").waitFor();
+    check("a profile with the same email there is found a minute after it was not, and is on", asked === "See which companies look at you." && (await d.locator("[data-look-find]").count()) === 0 && (await h1(d)) === "Merlin will tell you when a company looks.", await d.locator("[data-looking]").innerText());
+    await d.context().close();
+  }
   check("no error on any page", problems.length === 0, problems.slice(0, 5));
   await on.stop();
 
@@ -427,7 +447,6 @@ try {
   check("off: today's page, and Home asks for nothing new", (await o.locator("[data-look2]").count()) === 0 && (await fetch(`${U}/api/visitors/mine?home=1`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } })).status === 404);
   await o.context().close();
   await offSrv.stop();
-  known = true;
   await browser.close();
   rn.close();
 } catch (e) {

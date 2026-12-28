@@ -131,7 +131,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
             {profile.busy ? ADD_WORDS.busy : "Find my profile"}
           </button>
           <a className="m-btn m-btn-secondary" href={RN_SIGNUP} target="_blank" rel="noopener noreferrer">
-            Open Revenue Nomad
+            Finish on Revenue Nomad
           </a>
         </article>
       ) : null}

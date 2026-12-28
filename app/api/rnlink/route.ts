@@ -5,7 +5,7 @@
  * GET                          RnLinkWire: { on: false } while the link is off (nothing fetched), else their own status,
  *                              review and badge. A lookup older than 7 days is asked for here.
  * POST { op: "check" }         Check again (at most once a day).
- * POST { op: "find" }          Find my profile on the new Who's looking (RN_LOOK2): a "none" is asked again after 10 minutes.
+ * POST { op: "find" }          Find my profile on the new Who's looking (RN_LOOK2): a "none" is asked again after a minute.
  * POST { op: "later" }         Not now on the set-up card.
  * POST { op: "add", seats, facts }   Add to Merlin: only the rows the member left on.
  *
