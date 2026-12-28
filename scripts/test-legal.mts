@@ -29,6 +29,7 @@ import * as U from "../lib/policy/uses";
 import { NEVER_SELL, PEOPLE } from "../lib/policy/uses";
 import { SELLS2_SAYS } from "../lib/sells2/start";
 import { TermsView } from "../app/terms/Terms";
+import { ConnectorView } from "../app/connector/Connector";
 import { DataFlows } from "../app/data/DataFlows";
 import { SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
@@ -396,6 +397,11 @@ async function main() {
     check("the Terms: with Granola and call workflows on they name both, and don't say that Granola is off", /if you turn on a call workflow, for each new call with someone from outside your company\. Merlin doesn't keep the transcript/.test(terms) && !/off until Revenue Nomad|only when you pick/.test(terms), terms.match(/If you connect Granola.{0,420}/)?.[0]);
     check("where Granola is connected in the app: no claim that only a picked call is read, nor that a transcript sent out stays private", !/reads only the calls you pick|never reads a call you didn't pick/.test(src("app/post/GranolaSection.tsx")) && !["app/post/proposals3/builder/Builder.tsx", "app/post/proposals3/library/Library.tsx"].some((f) => /transcript stays private/.test(src(f))));
     check("what a member does in a pod, on both pages, and in no older version", [true, false].every((pods) => textOf(renderToStaticMarkup(createElement(DataFlows, { pods }))).includes(U.POD_DOES) === pods) && pt.includes(U.POD_DOES) && !ot.includes(U.POD_DOES), pt.includes(U.POD_DOES));
+    {
+      const cn = textOf(renderToStaticMarkup(createElement(ConnectorView, { mcpAddress: "https://example.com/api/mcp", support: "x@example.com" })));
+      const less = [pt, textOf(renderToStaticMarkup(createElement(DataFlows, {})))].every((x) => x.includes(U.chatgptLess(false)));
+      check("ChatGPT gets less, said alike on the policy, the data page, the connector page and the Terms: roles from cleared boards alone, and no credits spent", less && !ot.includes("ChatGPT gets less") && /ChatGPT can't spend credits: there you open the fact in Merlin/.test(cn) && /ChatGPT can't spend them/.test(terms) && !/can't spend/.test(U.chatgptLess(true)) && /job boards that haven't cleared/.test(U.chatgptLess(true)), less);
+    }
     const callsOf = (x: string) => [U.granolaGets(O), U.fathomGets(O)].every((y) => x.includes(y));
     check("Granola and Fathom: the same words on both pages, with everything on and with everything off", callsOf(on.now) && callsOf(on.data) && off.now.includes(U.granolaGets(none)) && off.data.includes(U.granolaGets(none)));
     const untrue = /a call (you|the member) didn't pick|only when you pick|only when the member picks|nothing else from (Granola|Fathom)|not sent to Merlin/;

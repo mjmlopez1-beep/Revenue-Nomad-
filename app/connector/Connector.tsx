@@ -5,6 +5,7 @@
  * discovery documents (lib/mcp/metadata.ts) name it. The legal pages' look (app/legal), no date line.
  * Plain words, short sentences, no em dash, Merlin speaking (never "we").
  */
+import { openaiUnlock } from "@/lib/mcp/apps";
 import { Brand } from "../ui/shared";
 import { CHATGPT, CLAUDE } from "@/lib/externalSteps";
 import { soonList } from "@/lib/soon";
@@ -82,7 +83,7 @@ export function ConnectorView({ mcpAddress, support }: { mcpAddress: string; sup
               <strong>Add.</strong> Facts about a company, a person, your own seat, a pipeline note{paper ? ", a proposal draft" : ""}. Adding a missing fact earns a credit.
             </li>
             <li>
-              <strong>Spend.</strong> Open a locked fact with your credits. Merlin first says what it costs and what it opens, and spends nothing until you say yes.
+              <strong>Spend.</strong> Open a locked fact with your credits. Merlin first says what it costs and what it opens, and spends nothing until you say yes.{openaiUnlock() ? "" : " ChatGPT can't spend credits: there you open the fact in Merlin."}
             </li>
             <li>
               <strong>Send.</strong> {paper ? "Send a proposal or a contract for signature, or refer a company to a peer." : "Refer a company to a peer."} Merlin first says who it goes to, and sends nothing until

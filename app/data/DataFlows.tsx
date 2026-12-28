@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { moneyOn } from "@/lib/pipeline";
 import { Brand } from "../ui/shared";
@@ -180,6 +180,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>{ASSISTANT.reads(sow)}</li>
               <li>{ASSISTANT.writes(sow)}</li>
               <li>{ASSISTANT.asks}</li>
+              <li>{chatgptLess()}</li>
               <li>{ASSISTANT.log}</li>
             </ul>
           </section>

@@ -13,7 +13,7 @@ import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
   ASSISTANT, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP_111, SIGNED_BEFORE,
-  anthropicGets, brandLine, callGiven, caseLink, changes111, comingRows, evidenceMore, factsRead, fathomGets, granolaGets, lookMore, POD_DOES, said, type Said,
+  anthropicGets, brandLine, callGiven, caseLink, changes111, chatgptLess, comingRows, evidenceMore, factsRead, fathomGets, granolaGets, lookMore, POD_DOES, said, type Said,
 } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
@@ -698,6 +698,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
             <li>{ASSISTANT.reads(sow)} It can also read whether you added your Revenue Nomad profile, and your badge level if you did.</li>
             <li>{ASSISTANT.writes(sow)}</li>
             <li>{ASSISTANT.asks}</li>
+            <li>{chatgptLess()}</li>
             <li>{ASSISTANT.log}</li>
           </ul>
           {sow ? (

@@ -8,6 +8,7 @@
  * It reads switches alone, never the state: a check can print the words for any set of them.
  */
 import { cardLive } from "../card/keys";
+import { openaiUnlock } from "../mcp/apps";
 import { partOn } from "../facts/types";
 import { sells2Any } from "../sells2/config";
 import { SELLS2_SAYS } from "../sells2/start";
@@ -229,6 +230,9 @@ export const ASSISTANT = {
   asks: "What it must ask you first: spending credits, referring a company and sending something for signature. It can put an email in front of you, and only your tap in Merlin sends it.",
   log: "Merlin keeps a log for 90 days of which tool ran, when and what it cost, never what was asked or answered. What Claude or ChatGPT does with an answer is set by your own account there. You can switch off any tool, or disconnect it, on Agent access.",
 } as const;
+/** ChatGPT gets less than the others (lib/scan/cleared.ts, lib/mcp/apps.ts openaiUnlock): said beside what the rest may do. */
+export const chatgptLess = (opens: boolean = openaiUnlock()): string =>
+  `ChatGPT gets less. Merlin leaves out open roles from job boards that haven't cleared their listings for it.${opens ? "" : " And it can't spend your credits: you open a locked fact in Merlin."}`;
 
 /* ---------- signing ---------- */
 

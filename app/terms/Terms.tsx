@@ -17,6 +17,7 @@ import { SITES_UPDATED, sitesSaid } from "@/lib/policy/visitors";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { FREE_EMAILS_SAY, firstReplyOn } from "@/lib/firstReplyWords";
 import { said } from "@/lib/policy/uses";
+import { openaiUnlock } from "@/lib/mcp/apps";
 import { granolaOn } from "@/lib/granola/types";
 import { SENDER_DUTY } from "@/lib/proposals/types";
 import { ContactLine, LegalShell, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION, type Part } from "../legal/LegalShell";
@@ -234,7 +235,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
       body: (
         <p className="cl-p">
           You can add Merlin to your own AI assistant with Merlin&apos;s connector. Your assistant then acts as you, with your plan, locks and credits. Merlin&apos;s tools say
-          what a credit opens and ask before spending one. You are responsible for what you ask your assistant to do, and for your own terms with its provider. Merlin
+          what a credit opens and ask before spending one.{openaiUnlock() ? "" : " ChatGPT can't spend them."} You are responsible for what you ask your assistant to do, and for your own terms with its provider. Merlin
           doesn&apos;t control the assistant or what its provider does with the answers. You can disconnect an assistant at any time in Your credits, under Connected apps.
         </p>
       ),
