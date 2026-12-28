@@ -22,11 +22,11 @@
  * Pure: no I/O, relative imports only. lib/moves.ts re-exports RECRUITER_ROLE and openRoleSeat from here.
  */
 import type { EngagementRec } from "./tableTypes";
-import { TEACHING_WORK, juniorPay, seniorityOf } from "./seniority";
+import { roleLevel, type RoleLevel } from "./seniority";
 import { evergreenTitle, postingOld } from "./openings";
 import { openOnFile } from "./openNow";
 
-export type RoleLevel = "lead" | "support";
+export type { RoleLevel };
 export type RoleClass = RoleLevel | "expired";
 
 const cellV = (c: { s: string; v?: string } | undefined): string | null => (c && c.s === "value" && typeof c.v === "string" && c.v ? c.v : null);
@@ -36,30 +36,8 @@ export const RECRUITER_ROLE = /\b(recruit(er|ing)?|sourcer|talent acquisition|ta
 /** A posting on file, for telling it from a seat somebody held. Whether it says hiring now is lib/openNow.ts. */
 export const openRoleSeat = (e: EngagementRec) => openOnFile(e);
 
-/** Individual contributor and first-line titles, in every function. Checked before the arrangement words, so "Fractional Account Executive" is support. */
-const SUPPORT =
-  /\b(?:account executives?|aes?|sdrs?|bdrs?|adrs?|sales development|business development rep\w*|reps?|representatives?|(?<!(?:fractional|interim|part[\s-]time|chief|c-level)\s)executives?|consultants?|specialists?|coordinators?|analysts?|associates?|assistants?|managers?|engineers?|developers?|programmers?|designers?|writers?|copywriters?|editors?|marketers?|recruiters?|sourcers?|accountants?|bookkeepers?|admins?|administrators?|csms?|closers?|setters?|agents?|interns?|generalists?|officers?|technicians?|strategists?|partners? manager|account manager|success manager|ambassadors?|evangelists?|scientists?|architects?)\b/i;
-/** Leaders named without a level: a fractional, interim or part-time seat, a leader, a general manager. */
-const LEAD_WORDS = /\b(?:fractional|interim|part[\s-]time|leader|leadership|general manager|gm|cxo)\b/i;
-/** "Assistant Director", "Associate VP": a level below. */
-const UNDER = /\b(?:assistant|associate|asst\.?|assoc\.?|deputy)\s+(?:to\s+)?(?:director|controller|comptroller|vp|vice[\s-]president|head|general counsel)\b/i;
-
-/**
- * The level a title shows, or null when it shows none. `type`: the seat's type, for a role posted with no title
- * (an untitled Fractional or Interim posting is a leadership seat, as the scan files it).
- */
-export function roleLevel(title: string | null | undefined, type?: string | null): RoleLevel | null {
-  const t = String(title ?? "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
-  if (!t) return type && /^(fractional|interim)$/i.test(type.trim()) ? "lead" : null;
-  if (UNDER.test(t) || TEACHING_WORK.test(t)) return "support";
-  const s = seniorityOf(t);
-  if (s === "C-level" || s === "VP" || s === "Head" || s === "Director") return "lead";
-  if (/\bmanaging director\b|\bgeneral manager\b/i.test(t)) return "lead";
-  if (SUPPORT.test(t)) return "support";
-  if (LEAD_WORDS.test(t)) return "lead";
-  if (s) return "support";
-  return null;
-}
+// The title's level is read in lib/seniority.ts, beside the bar the scan and "hiring now" use it for.
+export { roleLevel };
 
 /* ---------- where a role is ---------- */
 

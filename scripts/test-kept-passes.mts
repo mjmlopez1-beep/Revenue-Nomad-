@@ -214,8 +214,7 @@ process.once("exit", () => [W.dir, kits].forEach((d) => rmSync(d, { recursive: t
 const dir = W.dataDir;
 const stateFile = path.join(dir, "intel.json");
 const file = path.join(dir, "kept", "passes.bin");
-// A Sales member: an open role outside go-to-market with no level in its title ("Fractional Operations") is below the bar and lists nowhere.
-const m = W.ACTIVE[3];
+const m = W.ACTIVE[0];
 const st0 = JSON.parse(readFileSync(stateFile, "utf8"));
 st0.paths = { ...(st0.paths ?? {}), [m.id]: { at: new Date().toISOString(), rows: [], companies: {} } };
 // Seats a member said ended this week: some with the status alone, some with the end month alone. Production has both (2026-12-22).

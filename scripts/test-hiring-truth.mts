@@ -18,7 +18,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FUNCTIONS } from "../lib/tableFields";
-import { isGtmFunction as isGtmFn } from "../lib/seniority";
+import { isGtmFunction as isGtmFn, isUnleveledLead, keepsNonGtm } from "../lib/seniority";
+import { screenJob } from "../lib/scan/collect";
+import { countedFn, hiringLine } from "../lib/countRules";
+import { previewLine } from "../app/onboard/audit";
 import { classifyListing } from "../lib/oppKind";
 import { isFullTimeRole, isLevelTitle } from "../lib/matchRules";
 import { openRoleNow, companyHiringNow, roleStateWords } from "../lib/openNow";
@@ -47,6 +50,34 @@ eq("a type that says Fractional is believed over a level word", isFullTimeRole({
 for (const t of ["GTM Recruiter", "Talent Acquisition Partner", "Director & Organizer", "Organizer and Director"]) eq(`no leader's seat: ${t}`, classifyListing({ company: "Birchwell Software", title: t }).kind, "project");
 eq("a head of recruiting is a leader", classifyListing({ company: "Birchwell Software", title: "Head of Recruiting", type: "Fractional" }).kind, "direct");
 
+log("\nThe same bar at intake");
+const job = (title: string) => screenJob({ kind: "listing", source: "fractionaljobs", title, company: "Birchwell Software", url: "https://jobs.example/1", description: "Lead the team. 10 hours per week.", postedAt: new Date().toISOString(), fractionalBoard: true } as never);
+for (const [t, want] of [
+  ["Fractional Finance", true], ["Interim Operations", true], ["Fractional HR", true], ["Interim People Leader", true], ["Fractional Technology (Contract)", true], ["Fractional Legal", true],
+  ["Part-time Finance", false], ["Finance", false], ["Fractional Bookkeeper", false], ["Fractional Finance Manager", false], ["Interim Operations Coordinator", false], ["Interim Nurse", false],
+  ["Interim Caregiver", false], ["Fractional Consultant", false], ["Fractional Product Designer", false], ["Interim Teacher", false],
+] as const) {
+  const r = job(t);
+  eq(`${want ? "a leader's seat" : "not one"}: ${t}`, [keepsNonGtm(t), isUnleveledLead(t), !!r.role], [want, want, want]);
+}
+
+log("\nHome's words");
+for (const f of FUNCTIONS) {
+  const fn = countedFn(f);
+  const a = /^[AEIO]/.test(f) ? "an" : "a";
+  const what = fn ? ` ${a} ${f} leader` : "";
+  eq(
+    `${f}: ${hiringLine({ companies: 6, fn, icp: true })}`,
+    [hiringLine({ companies: 6, fn, icp: true }), hiringLine({ companies: 1, fn, icp: true }), hiringLine({ companies: 1, fn, icp: false }), previewLine({ match: 14, hiring: 0, view: null, fn, outside: 0 }, 3)],
+    [
+      `6 companies that fit your ideal client are hiring${what} now`,
+      `1 company that fits your ideal client is hiring${what} now`,
+      `1 company is hiring${what} now`,
+      `14 companies fit. None is hiring${what} right now; Crystal Ball adds one the day it opens.`,
+    ],
+  );
+}
+
 log("\nWhat a posting gave");
 for (const [f, raw, want] of [
   ["rate", "$75-$75/hr", "$75/hr"], ["rate", "$1,500.00-$3,500.00/mo", "$1,500\u2013$3,500/mo"], ["rate", "$75.50/hr", "$75.50/hr"], ["rate", "$150\u2013$200/hr", "$150\u2013$200/hr"],
@@ -63,6 +94,10 @@ const LEAD = (f: string) => `Fractional Head of ${f}`;
 const KINDS: Kind[] = [
   { k: "direct", co: true, role: true, title: LEAD },
   { k: "hiredbefore", co: true, role: true, title: LEAD, also: "seat" },
+  // A fractional or interim seat with no level named is a leader's, in every function, from a board or from our own records.
+  { k: "short", co: true, role: true, title: (f) => `Fractional ${f}` },
+  { k: "interim", co: true, role: true, title: (f) => `Interim ${f}`, type: "Interim" },
+  { k: "records", co: true, role: true, title: (f) => `Fractional ${f}`, track: { source: "seed" } },
   { k: "untitled", co: true, role: true, title: () => "" },
   { k: "oldlisted", co: true, role: true, title: LEAD, track: { postedAt: iso(300), firstSeen: iso(290), lastSeen: iso(1) } },
   { k: "via", co: false, role: true, title: LEAD, track: { kind: "via", poster: "staffing", kindWhy: "for a client" } },
@@ -92,7 +127,10 @@ FUNCTIONS.forEach((f, n) => {
   // Outside go-to-market a role counts from Director up; in it, at any level (lib/seniority.ts).
   const specialist: Kind = { k: "specialist", co: isGtmFn(f), role: isGtmFn(f), title: () => (f === "Sales" ? "Fractional Account Executive" : `Fractional ${f === "Executive" ? "Team" : f} Specialist`), type: "Fractional" };
   const advisor: Kind = { k: "advisor", co: isGtmFn(f), role: isGtmFn(f), title: () => "Advisor", type: "Advisory" };
-  [...KINDS, specialist, advisor].forEach((k, m) => {
+  // "Part-time" alone does not make a leader's seat ("Part-time Executive" names a level already).
+  const parttime: Kind = { k: "parttime", co: isGtmFn(f) || f === "Executive", role: isGtmFn(f) || f === "Executive", title: () => `Part-time ${f}` };
+  const firstline: Kind = { k: "firstline", co: isGtmFn(f), role: isGtmFn(f), title: () => (f === "Sales" ? "Interim Account Executive" : `Interim ${f === "Executive" ? "Office" : f} Analyst`), type: "Interim" };
+  [...KINDS, specialist, advisor, parttime, firstline].forEach((k, m) => {
     const id = `c_${n}_${k.k}`;
     const name = `${NAMES[(n + m) % NAMES.length]} ${String.fromCharCode(65 + n)}${k.k}`;
     companies.push({ id, fields: { name, website: `${id.replace(/_/g, "-")}.example`, industry: "Software", employees: "51-200", hq: "Austin, Texas, United States" } });

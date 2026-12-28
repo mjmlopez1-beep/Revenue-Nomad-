@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/test-seniority.mts
  */
-import { DIRECTOR_PLUS, isDirectorPlus, isGtmFunction, isGtmRole, isGtmTitle, isEntryLevel, keepsNonGtm, seniorityOf, seniorityDrop } from "../lib/seniority";
+import { DIRECTOR_PLUS, isDirectorPlus, isGtmFunction, isGtmRole, isGtmTitle, isEntryLevel, isUnleveledLead, keepsNonGtm, seniorityOf, seniorityDrop } from "../lib/seniority";
 import { FUNCTIONS, GTM_FUNCTIONS } from "../lib/tableFields";
 
 let passed = 0;
@@ -78,6 +78,10 @@ for (const title of [
 ]) {
   check(`dropped: ${title}`, !keepsNonGtm(title), { gtm: isGtmRole(title), level: seniorityOf(title) });
 }
+
+console.log("\nOutside GTM: a fractional or interim seat with no level named stays (owner's outside test, Dec 28, 2026)");
+for (const title of ["Fractional Finance", "Interim Operations", "Fractional HR (Contract)", "Fractional People Leader"]) check(`kept: ${title}`, isUnleveledLead(title) && keepsNonGtm(title), seniorityOf(title));
+for (const title of ["Part-time Finance", "Contract Operations", "Finance", "Interim Nurse", "Fractional Bookkeeper", "Interim Accountant"]) check(`dropped: ${title}`, !isUnleveledLead(title) && !keepsNonGtm(title));
 
 console.log("\nseniorityOf");
 const levels: [string, string | null][] = [

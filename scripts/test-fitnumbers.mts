@@ -4,7 +4,7 @@
  * paths yet"). On the made-up seed (scripts/make-test-seed.mjs) and the personas' starting state, for several functions
  * and ideal clients, the same account gets the same number for the same label on:
  *
- *   "fit and hiring for <function> now"  Home and Companies (lib/countRules.ts hiringOf), onboarding (setupModel
+ *   "fit and hiring a <function> leader now"  Home and Companies (lib/countRules.ts hiringOf), onboarding (setupModel
  *                                        idealCounts.roles.yours), the connector and emails (lib/counts.ts companiesHiring),
  *                                        Hiring now's companies (model.ts hireCounts with the ideal client on) and Target
  *                                        Companies' Hiring now tile rows (targetsModel baseRows .hire), in one wording
@@ -91,7 +91,7 @@ async function main() {
     const nums = { home: home.companies, onboard: onboard.roles.yours, connector: conn.companies, targetsTile: tile, hiringNow: hnCos };
     check(`${label}: Home, onboarding, the connector, Companies and Hiring now say one number (${home.companies})`, new Set(Object.values(nums)).size === 1, nums);
     const words = CR.hiringLine(home);
-    check(`${label}: one wording, naming the ideal client when there is one: "${words}"`, words === CR.hiringLine({ ...conn }) && (icp && !M.icpEmpty(icp as never) ? /fit your ideal client|fits your ideal client/.test(words) : !/ideal client/.test(words)) && words.includes(`for ${fn}`));
+    check(`${label}: one wording, naming the ideal client when there is one: "${words}"`, words === CR.hiringLine({ ...conn }) && (icp && !M.icpEmpty(icp as never) ? /fit your ideal client|fits your ideal client/.test(words) : !/ideal client/.test(words)) && words.includes(`hiring${CR.leaderWords(fn)} now`));
     const pv = A.previewLine({ match: onboard.match, hiring: onboard.roles.yours, view: null, fn, outside: onboard.roles.yoursOutside ?? 0 }, icp ? [icp.industries, icp.employees, icp.revenue, icp.countries].filter((x) => x.length).length : 0);
     if (home.companies > 0) check(`${label}: onboarding's preview says the same sentence`, pv.includes(CR.hiringLine({ companies: home.companies, fn, icp: !!icp && !M.icpEmpty(icp as never) }, (n) => n.toLocaleString("en-US"))) || pv.toLowerCase().includes(words.toLowerCase().replace(/^\S+ /, "")), { pv, words });
     const fit = M.icpFitCount(infos, icp as never);
