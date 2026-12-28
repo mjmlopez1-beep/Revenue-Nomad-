@@ -46,8 +46,8 @@ export const APP_POLL_FOR_MS = 10 * 60_000;
  * finished, a draft of the set-up (set_up_my_merlin). Without either, a first question.
  */
 export function appRequest(x: { network: boolean; setUp: boolean; firstQ: string }): string {
-  if (x.network && !x.setUp) return "Use Merlin to save my network from my email and set up my Merlin.";
-  if (x.network) return "Use Merlin to save my network: look through my email for the people I work with and save who I know at each company.";
+  if (x.network && !x.setUp) return "Use Merlin to do two things. Save my network: look through my email for the people I work with, and save who I know at each company. Then set up my Merlin from what you know about my work. Never send Merlin any email text.";
+  if (x.network) return "Use Merlin to save my network: look through my email for the people I work with and save who I know at each company. Never send Merlin any email text.";
   if (!x.setUp) return "Use Merlin to set up my Merlin from what you know about my work.";
   return x.firstQ;
 }

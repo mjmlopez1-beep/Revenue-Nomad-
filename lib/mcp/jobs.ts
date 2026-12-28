@@ -486,7 +486,7 @@ export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void 
     {
       title: "Prep me for a call",
       description:
-        "One call for a call brief with a company: its facts, each fractional seat with who held it, the role and the rate as far as the member's plan shows them, the people the member can see, their ways in, open roles, the member's own proposals and pipeline stage there, a rate benchmark for the seat, and 3 to 5 questions built from those facts. A locked company stays locked: it is described by its free facts and id, never named, and the answer says what opening it costs. Read only; spends nothing.",
+        "One call for a call brief with a company: its facts, each fractional seat with who held it, the role and the rate as far as the member can see them, the people the member can see, their ways in, open roles, the member's own proposals and pipeline stage there, a rate benchmark for the seat, and 3 to 5 questions built from those facts. A locked company stays locked: it is described by its free facts and id, never named, and the answer says what opens it. Read only; spends nothing.",
       inputSchema: { company: z.string().describe("The company's id (from search_companies, find_clients or list_open_roles), or the exact name or domain of a company the member can see. For a company the member names in full that isn't found, use find_company first.") },
       annotations: { title: "Prep me for a call", ...READ },
     },
@@ -516,12 +516,12 @@ export function registerJobTools(server: McpServer, ctx: T.Ctx, run: Run): void 
     {
       title: "Draft outreach",
       description:
-        "A short first note to a person, or to the decision maker on file at a company, in the member's saved writing voice (my_voice) and from facts on file only. It adds open_in_gmail, Gmail's compose window with the note filled in, only when that person's email is on file and visible to the member and may be written to (never someone in California, outside the US or who opted out); otherwise it says plainly why not and how to get the address (unlock it, or Find their email with Clay in the Merlin app). It never sends: the member sends from their own mail. Read only; spends nothing.",
+        "A short first note to a person, or to the decision maker on file at a company, in the member's saved writing voice (my_voice) and from facts on file only. It adds open_in_gmail, Gmail's compose window with the note filled in, only when that person's email is on file and visible to the member and may be written to (never someone in California, outside the US or who opted out); otherwise it says plainly why not and how to get the address (unlock it, or look for it in the Merlin app). It never sends: the member sends from their own mail. It spends nothing. When the note uses one of the member's case studies, Merlin notes which company it was drafted for.",
       inputSchema: {
         person_id: z.string().optional().describe("The person's id, from get_company or prep_meeting, or a seat_id from get_company's warm_paths to write to the fractional in that seat."),
         company: z.string().optional().describe("The company's id, to write to its decision maker on file."),
       },
-      annotations: { title: "Draft outreach", ...READ },
+      annotations: { title: "Draft outreach", ...READ, readOnlyHint: false },
     },
     (x) => run(ctx, () => draftOutreach(ctx, x as { person_id?: string; company?: string })),
   );
