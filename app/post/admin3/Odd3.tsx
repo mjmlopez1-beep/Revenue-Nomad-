@@ -28,7 +28,7 @@ const LISTS: Record<OddList, { icon: IconName; title: string; like?: string; hea
   standin: { icon: "lock", title: "Companies nobody named", like: "\u201cUnder NDA\u201d", head: (n) => `${many(n, "row stands", "rows stand")} for a company nobody named.` },
   copy: { icon: "layers", title: "On file twice", head: (n) => `${many(n, "company is", "companies are")} on file twice.` },
   words: { icon: "pencil", title: "A page's words on a name", like: "\u201cView Alder Pump company page\u201d", head: (n) => `${many(n, "name carries", "names carry")} a page's words.` },
-  unsure: { icon: "search", title: "Names to look at", like: "\u201cVisit Alder Pump\u201d, with no website to tell", head: (n) => `${many(n, "name", "names")} may carry a page's word.` },
+  unsure: { icon: "search", title: "Names to look at", like: "\u201cVisit Alder Pump\u201d, with no website to tell", head: (n) => `${many(n, "name", "names")} may carry a page's word, or say what a company does and not who.` },
   there: { icon: "seat", title: "Stay on the list", like: "A seat or a member is there", head: (n) => `${many(n, "row stays", "rows stay")}: a seat or a member is there.` },
   kept: { icon: "check2", title: "Kept by an admin", head: (n) => `${many(n, "row stays", "rows stay")} because an admin kept ${n === 1 ? "it" : "them"}.` },
 };
@@ -59,7 +59,7 @@ export function OddRows({ v, busy, keep }: { v: OddView; busy: string | null; ke
   const { of, page, total, rows } = v.list!;
   const x = LISTS[of];
   const from = (page - 1) * PAGE;
-  const say = (r: OddShown) => (r.kept ? (r.kind === "words" ? "Keeps this name" : "Stays on the list") : of === "there" ? LISTS[r.kind].title : of === "unsure" ? `${r.now}, or its whole name` : r.now ? `${v.on ? "Shows" : "Would show"} as ${r.now}` : r.same ? `Same as ${r.same}` : null);
+  const say = (r: OddShown) => (r.kept ? (r.kind === "words" ? "Keeps this name" : "Stays on the list") : of === "there" ? LISTS[r.kind].title : of === "unsure" ? (r.now ? `${r.now}, or its whole name` : "Names no company") : r.now ? `${v.on ? "Shows" : "Would show"} as ${r.now}` : r.same ? `Same as ${r.same}` : null);
   return (
     <article className="a3-card" data-a3-odd={of}>
       <Tab tone={of === "there" || of === "unsure" || of === "kept" ? "moss" : "gold"}>{x.title}</Tab>

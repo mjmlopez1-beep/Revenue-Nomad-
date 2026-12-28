@@ -1372,7 +1372,7 @@ function leadFactsOf(x: Ctx, coId: string, roleId: string | undefined): { facts:
   const role = roleOf(x, roleId);
   const firstRole = openRolesAt(x, coId).map((e) => roleOf(x, e.id)).find((r) => r?.fn);
   const fn = role?.fn ?? firstRole?.fn ?? null;
-  return { facts, seat: fn ? `Hiring a fractional ${fn} leader now` : null };
+  return { facts, seat: fn && fn !== "Other" ? `Hiring a fractional ${fn} leader now` : null };
 }
 
 /**

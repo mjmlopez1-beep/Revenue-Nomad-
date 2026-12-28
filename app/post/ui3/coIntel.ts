@@ -488,6 +488,8 @@ export interface OpenRoleLine {
   id: string;
   title: string;
   fn: string | null;
+  /** How the work is done: Fractional, Interim, Contract. */
+  type?: string | null;
   /** The day the posting says it was posted, else the day Merlin first saw it (YYYY-MM-DD), else null. */
   posted: string | null;
   /** True when `posted` is the day the board gave (not the day Merlin first saw it). */
@@ -504,7 +506,7 @@ export function openRolesOf(i: Pick<CoLike, "engs">): OpenRoleLine[] {
     .map((e) => {
       const fn = val(e.cells.function);
       const posted = (e.posted ?? e.opened ?? null)?.slice(0, 10) ?? null;
-      return { id: e.id, title: val(e.cells.role) ?? (fn ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate) };
+      return { id: e.id, title: val(e.cells.role) ?? (fn && fn !== "Other" ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate), type: val(e.cells.type) };
     })
     .sort((a, b) => String(b.posted ?? "").localeCompare(String(a.posted ?? "")));
 }

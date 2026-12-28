@@ -7,6 +7,7 @@
  * Merlin (the role, the conversation, the seat). Never an email address, and never the
  * name of a member who only unlocked something: their function and title only.
  */
+import { roleByFunction } from "../tableFields";
 import { webLink } from "../links";
 import { hiresLine, startWords } from "../hired";
 import type { AlertItem, AlertKind, DestKind, HireNews } from "./types";
@@ -130,7 +131,7 @@ function roleEntry(r: RoleRow, base: string): AlertEntry {
   return {
     title: a.name ?? lockedWords(a.industry),
     ...(record ? { link: record } : {}),
-    text: `${a.function ? `Fractional ${a.function}` : "Fractional"} role`,
+    text: roleByFunction(a.function),
     fields: [
       { label: "Industry", value: a.industry },
       { label: "Size", value: a.employees ? `${a.employees} employees` : null },

@@ -88,7 +88,7 @@ import { emailEnabled, sendEmail, setMailBlock } from "./email";
 import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { paidBack, removeScreenedOut } from "./scan/remove";
-import { TEACHING_WORK, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm } from "./seniority";
+import { TEACHING_WORK, isAssociateLead, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm } from "./seniority";
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
@@ -102,7 +102,7 @@ import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type Postin
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
-  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
+  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, EMPTY_OPENS_DAILY, emptyOpensOver, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
@@ -10002,8 +10002,8 @@ export async function todayCounts(token: string | null, sinceIso: string, fn: st
  * view build and the Referral partners page read every seat's, and titles rarely change.
  */
 const belowLeadTitles = new Map<string, boolean>();
-function belowLead(title: string | null): boolean {
-  if (!title) return false;
+function belowLead(title: string | null, type?: string | null): boolean {
+  if (!title || isAssociateLead(title, type)) return false;
   let v = belowLeadTitles.get(title);
   if (v === undefined) {
     v = isBelowLead(title);
@@ -10223,7 +10223,7 @@ async function fullView(
         // Recently hired counts leadership seats only. The stored title decides, whether or not this
         // viewer can see it (SEAT_BUNDLE locks the role of a seat whose holder is on file), and only
         // the flag goes out, never the title.
-        ...(belowLead(live(e, s, "role")) ? { belowLead: true } : {}),
+        ...(belowLead(live(e, s, "role"), live(e, s, "type")) ? { belowLead: true } : {}),
         // A fractional service a firm named (not a leader's seat): fractional friendly, never a hire (isHire).
         ...(e.service ? { service: true } : {}),
         ...(track ? { opened: track.firstSeen.slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
@@ -10282,7 +10282,7 @@ async function fullView(
         const rc = er.cells.role;
         if (rc?.s !== "value" || rc.system) continue;
         const fn = er.cells.function?.s === "value" ? er.cells.function.v : null;
-        er.cells.role = { ...rc, v: titleWithout(rc.v, c.name, site, fn ? `Fractional ${fn} role` : "Fractional role") };
+        er.cells.role = { ...rc, v: titleWithout(rc.v, c.name, site, roleByFunction(fn)) };
       }
       // Website, LinkedIn and the About lock with the company; HQ keeps its region.
       for (const k of [...IDENTITY_FIELDS, "hq"]) if (cells[k]) cells[k] = hideIdentity(k, cells[k]);
@@ -12284,7 +12284,7 @@ export async function perform(
         const co = g.companies.get(companyOf("engagement", node.id));
         if (co && lockedFor(co.id)) {
           const fn = live(node, s, "function") ?? functionOf(cell.v);
-          return { entity, id: outId(entity, node.id), field, cell: { ...cell, v: titleWithout(cell.v, co.name, live(co, s, "website") ?? null, fn ? `Fractional ${fn} role` : "Fractional role") } };
+          return { entity, id: outId(entity, node.id), field, cell: { ...cell, v: titleWithout(cell.v, co.name, live(co, s, "website") ?? null, roleByFunction(fn)) } };
         }
       }
       return { entity, id: outId(entity, node.id), field, cell: hide ? hideIdentity(field, cell, { name: (node as CompanyNode).name, sites: [live(node, s, "website")] }) : cell };
@@ -17122,7 +17122,7 @@ export async function partnersView(token: string | null): Promise<PartnersView |
     const type = live(e, s, "type");
     if (type && !FRACTIONAL_TYPES.includes(type)) continue;
     // A Finance Manager or a Content Engineer is no fractional leader: not a hire before or after anyone here.
-    if (belowLead(live(e, s, "role"))) continue;
+    if (belowLead(live(e, s, "role"), live(e, s, "type"))) continue;
     const f = workFn(fnOf(e, s));
     const m = startMonth(live(e, s, "start"));
     if (!f || !m) continue;
@@ -17881,16 +17881,17 @@ const notGtmTitle = (title: string | null | undefined): boolean => {
 /**
  * The function of a role the scan stores: the board's own label when it is one of the table's
  * functions (FUNCTIONS), else the one its title names (functionOf). A board's Executive or Other
- * gives way to a title that names a function: a Fractional CFO is Finance.
+ * gives way to a title that names a function: a Fractional CFO is Finance. Work the table has no function for is "Other"
+ * (lib/tableFields.ts openFunction), never nothing: a role with no function is one no filter finds.
  */
-function scanFunction(title: string, boardFn: unknown): string | null {
+function scanFunction(title: string, boardFn: unknown): string {
   const fromTitle = functionOf(title);
   const board = typeof boardFn === "string" && FUNCTIONS.includes(boardFn) ? boardFn : null;
   // A board that files marketing work under Sales gives way to the title (data audit 2026-12-12: an SEO Specialist as Sales).
   if (board === "Sales" && fromTitle === "Marketing" && MARKETING_WORK.test(` ${title.toLowerCase()} `)) return fromTitle;
   if (board && fromTitle && GTM_FUNCTIONS.includes(board) && notGtmTitle(title)) return fromTitle;
   if (board && !((board === "Executive" || board === "Other") && fromTitle && fromTitle !== board)) return board;
-  return fromTitle;
+  return openFunction(title);
 }
 
 /**
@@ -17913,6 +17914,7 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     return sv ? { value: sv, by: "seed", at: "" } : null;
   };
   let changed = 0;
+  const scanned = new Set(s.engagements.filter((e) => e.by === "scan").map((e) => e.id));
   const followed = new Set<string>();
   for (const t of buildTracks(seed, s).values()) {
     if (t.closedAt) continue;
@@ -17927,7 +17929,8 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     // Marketing work the scan once filed as Sales (an SEO Specialist, a content lead) takes Marketing.
     const marketing = !!cur && isSystem(cur.by) && cur.value === "Sales" && MARKETING_WORK.test(` ${String(role?.value ?? "").toLowerCase()} `) && functionOf(role?.value) === "Marketing";
     if (cur && !misfiled && !marketing && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
-    const fn = functionOf(role?.value);
+    // One the scan added with no function takes one, "Other" when the table has none for the work, so a filter finds it.
+    const fn = !cur && role?.value && scanned.has(t.engagementId) ? openFunction(role.value) : functionOf(role?.value);
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
     if (!fn || fn === "Executive" || (GTM_FUNCTIONS.includes(fn) && !marketing)) continue;
     s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live" };
@@ -18113,7 +18116,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         const same =
           followed.find((e) => roleSlug(e) === titleKey) ??
           followed
-            .filter((e) => sameRoleTitle(live(e, s, "role"), title) && (!fn || !live(e, s, "function") || live(e, s, "function") === fn))
+            .filter((e) => sameRoleTitle(live(e, s, "role"), title) && (!fn || fn === "Other" || !live(e, s, "function") || live(e, s, "function") === fn))
             .sort((a, b) => Number(!!roles[keyOfEng.get(a.id)!].closedAt) - Number(!!roles[keyOfEng.get(b.id)!].closedAt))[0];
         if (same) k = keyOfEng.get(same.id);
       }
@@ -18890,22 +18893,23 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
   return res;
 }
 
-/** Companies on Merlin with a website of their own, for career feed discovery: the most seats on file first. Never a firm or a placeholder. */
+/** Companies on Merlin with a website of their own, for career feed discovery and reading. The likeliest to hire first: a role open now, then the most fractional seats on file. Never a firm or a placeholder. */
 async function careerCompanies(seed: Seed, s: State): Promise<AtsCompany[]> {
   const g = await viewGraphSliced(seed, s, breathe);
   const due = graphDue();
   const seats = new Map<string, number>();
   for (const e of g.engagements.values()) seats.set(e.companyId, (seats.get(e.companyId) ?? 0) + 1);
-  const out: { c: AtsCompany; n: number }[] = [];
+  const hiring = hiringCompanies(s);
+  const out: { c: AtsCompany; n: number; now: number }[] = [];
   for (const c of g.companies.values()) {
     if (due()) await breathe();
     const site = live(c, s, "website");
     const host = hostOf(site);
     // A host many companies share (a LinkedIn page) is no company's own site.
     if (!host || siteKey(site) !== host || !c.name || companyFirm(c.name)) continue;
-    out.push({ c: { name: c.name, domain: host }, n: seats.get(c.id) ?? 0 });
+    out.push({ c: { name: c.name, domain: host }, n: seats.get(c.id) ?? 0, now: Number(hiring.has(c.id)) });
   }
-  return out.sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name)).map((x) => x.c);
+  return out.sort((a, b) => b.now - a.now || b.n - a.n || a.c.name.localeCompare(b.c.name)).map((x) => x.c);
 }
 
 /** The first company on file at each website's host: worked out once for a scan's save, before it changes anything. */
@@ -19080,7 +19084,8 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const notTheirs = new Map([...checked].filter(([, ok]) => !ok).map(([d]) => [d, cache[d].board!]));
   const all = { ...cache, ...fresh };
   for (const d of notTheirs.keys()) all[d] = { at: new Date(now).toISOString() };
-  const boards = Object.entries(all).flatMap(([d, e]) => (e.board && byDomain.has(d) ? [{ board: e.board, company: byDomain.get(d)! }] : []));
+  // In the companies' order: when there are more boards than one run reads, the companies hiring now are never the ones left out.
+  const boards = [...byDomain].flatMap(([d, company]) => (all[d]?.board ? [{ board: all[d].board, company }] : []));
   const gone = new Set<string>();
   const sales = new Map<string, number>();
   const teams = new Map<string, Record<string, number>>();
@@ -19358,7 +19363,7 @@ export async function digestList(nowIso: string | undefined, base: string, only?
       .map((e): Listed => {
         const c = g.companies.get(e.companyId);
         const rfn = fnOf(e, s);
-        const fallback = rfn ? `Fractional ${rfn} role` : "Fractional role";
+        const fallback = roleByFunction(rfn);
         const raw = live(e, s, "role");
         const title = raw ? titleWithout(raw, c?.name ?? "", live(c, s, "website") ?? null, fallback).trim() : fallback;
         const geo = geoOf(c, s);
@@ -20099,7 +20104,7 @@ function crystalModelStats(seed: Seed, s: State, g: Graph, nowMs: number): NonNu
     if (firms.has(e.companyId) || isOpenRole(e, s, tracks) || e.service || (e.source === "Demand scan" && !live(e, s, "operator"))) continue;
     const type = live(e, s, "type");
     if (type && !FRACTIONAL_TYPES.includes(type)) continue;
-    if (belowLead(live(e, s, "role"))) continue;
+    if (belowLead(live(e, s, "role"), live(e, s, "type"))) continue;
     const fn = fnOf(e, s);
     const start = live(e, s, "start");
     if (!fn || fn === "Other" || !start || !/^\d{4}(-\d{2})?$/.test(start)) continue;

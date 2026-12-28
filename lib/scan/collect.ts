@@ -26,7 +26,7 @@
  */
 import type { JobFunction, RawJob } from "../types";
 import type { ScanCollectResult, ScanRole, ScanScreenedOut, ScanSourceResult } from "../scanTypes";
-import { ENGAGEMENT_TYPES, FUNCTIONS, cut, functionOf } from "../tableFields";
+import { ENGAGEMENT_TYPES, FUNCTIONS, cut, functionOf, openFunction } from "../tableFields";
 import { scoreJob, workSignal, type ScoredTags, type WorkSignal } from "../crawler/score";
 import * as remotive from "../crawler/sources/remotive";
 import * as remoteok from "../crawler/sources/remoteok";
@@ -38,7 +38,7 @@ import * as freehire from "./sources/freehire";
 import { postedValue } from "../rates";
 import { breathe } from "../stateCopy";
 import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
-import { TEACHING_WORK, isDirectorPlus, isGtmFunction, isLeaderSeat, juniorPay, keepsNonGtm } from "../seniority";
+import { TEACHING_WORK, isAssociateLead, isDirectorPlus, isGtmFunction, isLeaderSeat, juniorPay, keepsNonGtm } from "../seniority";
 import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 
 /** A raw posting, plus facts a board gives as fields of their own instead of in the text. */
@@ -200,17 +200,20 @@ const AI_GTM = /\b(?:ai|genai|gen ai)\b.*\b(?:gtm|go[\s-]?to[\s-]?market)\b|\b(?
 /** A function the table has (FUNCTIONS): a GTM one, or one outside GTM for a seat at Director and above. */
 const known = (fn: string | null | undefined) => (fn && FUNCTIONS.includes(fn) ? fn : null);
 
-export function roleFunction(title: string, tags: Pick<ScoredTags, "functions">, hint?: string): string | null {
+/** The function an open role is filed under: its title's, its board's label, the posting's own work, else "Other". Never none, so every role is findable. */
+export function roleFunction(title: string, tags: Pick<ScoredTags, "functions">, hint?: string): string {
   if (AI_GTM.test(title) && known("AI GTM")) return "AI GTM";
   const fromTitle = known(functionOf(title));
   if (fromTitle) return fromTitle;
+  const other = openFunction(title);
+  if (other !== "Other") return other;
   if (hint) {
     const h = hint.trim();
     const fromHint = known(FUNCTIONS.find((f) => f.toLowerCase() === h.toLowerCase())) ?? known(HINT_FUNCTION[h.toLowerCase()]) ?? known(functionOf(h));
     if (fromHint && fromHint !== "Other") return fromHint;
   }
   const specific = tags.functions.find((t) => t !== "GTM Leadership") ?? tags.functions[0];
-  return specific ? known(TAG_FUNCTION[specific]) : null;
+  return (specific ? known(TAG_FUNCTION[specific]) : null) ?? other;
 }
 
 const TYPE_WORDING: [string, RegExp][] = [
@@ -340,7 +343,7 @@ export function screenJob(
   // So is a fractional or interim leader's seat with no such level ("Fractional Finance", or "Finance" on a fractional board).
   // From the raw title, since cleaning drops notes like "(Contract)".
   const type = work.where === "board" ? roleType(rawTitle, body) : work.type;
-  const senior = isDirectorPlus(rawTitle) || isLeaderSeat(rawTitle, type);
+  const senior = isDirectorPlus(rawTitle) || isLeaderSeat(rawTitle, type) || isAssociateLead(rawTitle, type);
   if (!gtmByTitle(rawTitle) && !senior && tags.functions.length === 0) return { skip: "bar" };
   if (!gtmByTitle(rawTitle) && !senior && NON_GTM_TITLE.test(rawTitle)) return { skip: "not-gtm" };
   // Outside GTM, only a leader's seat (lib/seniority.ts, the bar "hiring now" uses too).
@@ -363,12 +366,12 @@ export function screenJob(
   const title = cleanTitle(raw.title, company);
   // No company at all (a nameless stand-in, a job board, a handle) is dropped. A recruiter, staffing firm, marketplace or
   // talent network is kept under its own name with its kind (lib/oppKind.ts), never counted unless it names a client engagement.
-  const poster = posterKindOf(company, { text: body, source: raw.source, title });
+  const domain = companyDomain(company, { companyUrl: raw.companyUrl, url: raw.url, text: String(raw.description ?? "") });
+  const poster = posterKindOf(company, { text: body, source: raw.source, title, site: domain });
   if (!poster) return { skip: "company" };
   const key = roleKey(company, title);
   if (title.length < 3 || key.endsWith("::")) return { skip: "title" };
 
-  const domain = companyDomain(company, { companyUrl: raw.companyUrl, url: raw.url, text: String(raw.description ?? "") });
   // Who posted it and what it is (lib/oppKind.ts): a talent network's evergreen call is kept, with its kind, never counted as a client hiring.
   const opp = classifyListing({ company, domain, title: rawTitle, text: body, type, employment: raw.employment ?? null, intermediary: poster === "intermediary" });
   return {

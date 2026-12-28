@@ -657,7 +657,7 @@ const NON_GTM_RULES: [RegExp, string][] = [
   [new RegExp(String.raw`\bcfo\b|chief financial|\bcontroller\b|\bcomptroller\b|${VP}finance\b|\bhead of finance\b|\bfinance\b|\bfinancial\b|\bfp&a\b|\baccounting\b|\btreasur(?:er|y)\b`), "Finance"],
   [new RegExp(String.raw`\bcto\b|chief technology|chief technical|\bcio\b|chief information|\bciso\b|chief (?:information )?security|${VP}engineering\b|\bhead of engineering\b|\bengineering\b|\bsoftware (?:development|engineer|developer|architect\w*)\b|\binformation technology\b|(?:${VP}|\b(?:head|director) of )technology\b|\b(?:vp|vp of|vice president of|head of|director of|director,) it\b|\bit (?:director|manager|operations|infrastructure|security|systems)\b`), "Technology"],
   [new RegExp(String.raw`\bcoo\b|chief operating|chief operations|\bhead of operations\b|${VP}operations\b|\boperations\b`), "Operations"],
-  [/\bchro\b|chief people|chief human resources|\bhead of (?:people|hr|human resources|talent)\b|\bhuman resources\b|\bhr\b|\bpeople (?:operations|ops|director|lead|leader)\b/, "People"],
+  [/\bchro\b|chief people|chief human resources|\bhead of (?:people|hr|human resources|talent)\b|\bhuman resources\b|\bhr\b|\bpeople (?:operations|ops|director|lead|leader)\b|\b(?:[se]?vp|vice president|director)(?: of|,)? (?:people|talent)\b/, "People"],
   [/\bgeneral counsel\b|\bclo\b|chief legal|\bhead of legal\b|\blegal\b|\bcounsel\b/, "Legal"],
   [new RegExp(String.raw`\bcpo\b|chief product|\bhead of product\b|${VP}product\b|\bproduct (?:manager|management|lead|leader|director|owner)\b|\bdirector of product\b`), "Product"],
 ];
@@ -763,6 +763,34 @@ function functionOfWords(role: string): string | null {
   for (const [re, fn] of rules) if (re.test(r)) return fn;
   return null;
 }
+
+/** Leading a company's data or its software that learns: technology work. "Data entry" and "data center sales" are not. */
+const DATA_LEAD =
+  /\bchief data\b|\bchief (?:ai|artificial intelligence)\b|\b(?:head|vp|vice president|director)(?: of|,)? (?:data|ai|artificial intelligence|machine learning)\b(?!\s+(?:entry|cent(?:er|re)|collection))|\bdata (?:strategy|engineering|science|platforms?|architecture|infrastructure|governance|warehous\w*|(?:(?:&|and) )?analytics)\b|\bmachine learning\b/;
+/** Design of the product itself. A "Head of Design" may lead a brand's design, so it names no function. */
+const PRODUCT_DESIGN_LEAD = /\bux\b|\bui\/ux\b|\buser experience\b|\bproduct design\b/;
+/** Work whose function is plain once an open role needs one. Compliance, strategy and research sit in a different place at every company: "Other". */
+const OPEN_WORK: [RegExp, string][] = [
+  [DATA_LEAD, "Technology"],
+  [/\b(?:cyber ?|information |it )security\b|\bdevops\b|\bcloud (?:infrastructure|platform|architecture)\b/, "Technology"],
+  [PRODUCT_DESIGN_LEAD, "Product"],
+  [/\bsupply chain\b|\bprocurement\b|\blogistics\b|\bmanufacturing\b|\bpmo\b|\bprogram management\b|\bchief administrative\b|\bplant (?:director|manager)\b/, "Operations"],
+  [/\btax\b|\binternal audit\b|\bbookkeep\w*|\bpayroll\b/, "Finance"],
+];
+/**
+ * The function an open role is filed under when it needs one: its title's (functionOf), data leadership under Technology,
+ * product design under Product, supply chain under Operations, and "Other" for work the table has no function for (medicine, education, design). Only for
+ * open roles: a person's title or a leader's seat that names none stays without one.
+ */
+export function openFunction(role: string | null | undefined): string {
+  const fn = functionOf(role);
+  if (fn) return fn;
+  const t = ` ${String(role ?? "").toLowerCase()} `;
+  return OPEN_WORK.find(([re]) => re.test(t))?.[1] ?? "Other";
+}
+
+/** An open role with no title to show, by its function: "Fractional RevOps role". "Other" names none: "Fractional role". */
+export const roleByFunction = (fn: string | null | undefined): string => (fn && fn !== "Other" ? `Fractional ${fn} role` : "Fractional role");
 
 /** Map a raw employee count to the Revenue Nomad bucket. */
 export function employeesBucket(n: number | null | undefined): string | null {
