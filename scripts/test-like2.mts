@@ -7,9 +7,10 @@
  *   npx tsx scripts/test-like2.mts
  */
 import type { Cell, CompanyRec, Me } from "../lib/tableTypes";
-import { ANY, LIKE_RULE, NO_FACTS, like2On, likeWhy, likeness, sameWhat, type LikeFacts } from "../lib/like";
-import { EMPTY_FILTERS, applyFilters, decodeFilters, deriveAll, encodeFilters, likeParts, likeTest, rowsFor } from "../app/post/model";
+import { ANY, LIKE_RULE, NO_FACTS, like2On, likePoints, likeWhy, likeness, sameWhat, type LikeFacts } from "../lib/like";
+import { EMPTY_FILTERS, applyFilters, decodeFilters, deriveAll, encodeFilters, likeFactsAt, likeParts, likeTest, rowsFor } from "../app/post/model";
 import { like2Row, likeFilters, lookalikesFor, profileOf, rankLike, traitChips, withoutTrait } from "../app/post/find/lookalikes";
+import { listAct, listsOf, starterLists } from "../app/post/find/lists";
 import { likeStep } from "../app/onboard/setupModel";
 import { sellsMoreOf, type Answer } from "../lib/sells2/types";
 import { RN_INDUSTRIES } from "../lib/tableFields";
@@ -198,6 +199,31 @@ const step = likeStep(infos, on, ["c_0"]);
 check("set-up's lookalikes are the same list", JSON.stringify(step.ranked.map((r) => r.row.i.c.id)) === JSON.stringify(ranked.map((r) => r.row.i.c.id)));
 check("with the switch off no row carries the new rule's marks", rankLike(applyFilters(rowsFor("companies", infos), likeFilters(t1), "all", "", off, true).rows, t1, [seed]).every((r) => r.of === undefined && r.share === undefined));
 check("a company with nothing shared has an empty why", like2Row({ key: "x", i: deriveAll([{ ...recs[5], id: "x", cells: { ...recs[5].cells, industry: EMPTY, employees: EMPTY, revenue: EMPTY, hq: EMPTY, sellsTo: EMPTY, customerSize: EMPTY, businessModel: EMPTY }, sellsMore: undefined, engagements: [], friendly: { ...recs[5].friendly, functions: [] } } as never])[0] }, t2).why === "");
+{
+  // Eight past clients: the quick points are the rule's own, and the client named is the one it is most like.
+  const facts = infos.map((i) => likeFactsAt(i));
+  check("the points alone are the rule's own points, for every pair", facts.slice(0, 60).every((a) => facts.every((b) => likePoints(a, b) === likeness(a, b).points)));
+  const eight = lookalikesFor(infos, on, infos.slice(0, 8).map((i) => i.c.id));
+  check("with eight clients each row names the first it is most like", eight.ranked.length > 0 && eight.ranked.every((r) => {
+    const best = eight.seeds.map((x) => ({ n: x.c.name, p: likeness(likeFactsAt(x), likeFactsAt(r.row.i)).points })).sort((a, b) => b.p - a.p)[0];
+    return r.like === best.n;
+  }), eight.ranked.length);
+}
+{
+  // The starter list: one, once, and never an empty one.
+  const seat = (r: CompanyRec, bare: boolean, n = 0) => ({ ...r, id: `${r.id}s${n}`, name: `Client ${n}`, cells: bare ? { website: EMPTY, industry: EMPTY, employees: EMPTY, revenue: EMPTY, hq: EMPTY, sellsTo: EMPTY, customerSize: EMPTY, businessModel: EMPTY } : r.cells, sellsMore: bare ? undefined : r.sellsMore, friendly: { ...r.friendly, functions: [] }, engagements: [{ id: `es${n}`, source: "", verified: false, cells: { function: EMPTY, status: val("Ended"), type: val("Fractional") }, people: [], yours: true }] }) as unknown as CompanyRec;
+  const bare = recs.map((r) => ({ ...r, engagements: r.engagements.map((e) => ({ ...e, yours: false })) }) as CompanyRec);
+  const like = (me: Me, xs: CompanyRec[]) => starterLists(me, deriveAll([...xs, ...bare])).filter((x) => x.key === "like");
+  check("a past client with nothing on file brings no starter list, with the switch on or off", !like(on, [seat(recs[0], true)]).length && !like(off, [seat(recs[0], true)]).length);
+  const [first] = like(on, [seat(recs[0], false)]);
+  check("a past client with facts on file brings one", !!first && first.name === "Like your past clients");
+  const keep = { ...on, savedViews: [{ id: "v1", name: "like your past clients ", place: first.place, criteria: first.criteria, email: false, createdAt: "2026-12-01T00:00:00.000Z" }] } as Me;
+  const more = [seat(recs[0], false), seat(recs[3], false, 1)];
+  check("once saved it is not offered again, though a client added since would change it", like(on, more).length === 1 && like(on, more)[0].place !== first.place && like(keep, more).length === 0 && listsOf(keep).length === 1);
+  check("  and it is saved under that name", (listAct({ op: "save", name: first.name, place: first.place, criteria: first.criteria }) as { name?: string }).name === "Like your past clients");
+  const nobody = [seat(recs[0], false)];
+  check("a profile no company is like brings no empty list", !starterLists(on, deriveAll(nobody)).some((x) => x.key === "like"));
+}
 const said = (v: string) => ({ v, q: "x", page: "/" });
 const ans: Answer = { sellsTo: [said("SaaS")], any: said("yes"), team: [said("Finance")], what: said("payroll software") };
 check("a hidden company's own words never leave the server", JSON.stringify(sellsMoreOf(ans, true)) === JSON.stringify({ sellsMore: { any: true, team: ["Finance"] } }) && sellsMoreOf(ans, false).sellsMore?.what === "payroll software" && !sellsMoreOf(undefined, false).sellsMore);

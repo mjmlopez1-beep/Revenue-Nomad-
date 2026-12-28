@@ -51,13 +51,40 @@ function whatWordsOf(v: string): string[] {
   return v.split(" ").flatMap(whatWords);
 }
 /** The product without whom it is for: "data analytics for hospitals" is data analytics. Whom it is for is another trait. */
-const product = (v: string) => whatWords(v.split(/\s(?:for|to help|that helps?|used by|built for|made for)\s/i)[0] ?? v);
+const productWords = (v: string) => whatWords(v.split(/\s(?:for|to help|that helps?|used by|built for|made for)\s/i)[0] ?? v);
+/** Each product's words, read once: a list compares every company with every client. */
+const PRODUCTS = new Map<string, readonly string[]>();
+function product(v: string): readonly string[] {
+  let had = PRODUCTS.get(v);
+  if (!had) {
+    if (PRODUCTS.size > 50_000) PRODUCTS.clear();
+    PRODUCTS.set(v, (had = productWords(v)));
+  }
+  return had;
+}
 /** The same thing sold: at least three in four of the shorter one's words are the other's too, and one of them names a product. */
 export function sameWhat(a: string, b: string): boolean {
-  const [x, y] = [product(a), new Set(product(b))];
-  const few = Math.min(x.length, y.size);
-  const both = x.filter((w) => y.has(w));
-  return few > 0 && both.length / few >= 0.75 && both.some((w) => !VAGUE.has(w));
+  const [x, y] = [product(a), product(b)];
+  const few = Math.min(x.length, y.length);
+  if (!few) return false;
+  let both = 0;
+  let says = false;
+  for (const w of x)
+    if (y.includes(w)) {
+      both++;
+      says ||= !VAGUE.has(w);
+    }
+  return says && both / few >= 0.75;
+}
+
+/** One market, by the pair of industries: read once each. */
+const FAMILY = new Map<string, Map<string, boolean>>();
+function family(a: string, b: string): boolean {
+  let of = FAMILY.get(a);
+  if (!of) FAMILY.set(a, (of = new Map()));
+  let had = of.get(b);
+  if (had === undefined) of.set(b, (had = sameFamily(a, b)));
+  return had;
 }
 
 /** Customers with a name. */
@@ -65,7 +92,37 @@ export const named = (xs: readonly string[]): readonly string[] => (xs.includes(
 /** The profile has something this rule can start from: an industry, or customers with a name. */
 export const starts2 = (p: LikeFacts): boolean => p.industry.length > 0 || named(p.sellsTo).length > 0;
 
-const meets = (k: LikeKey, a: readonly string[], b: readonly string[]): boolean => (k === "what" ? a.some((x) => b.some((y) => sameWhat(x, y))) : a.some((x) => x !== ANY && b.includes(x)));
+function meets(k: LikeKey, a: readonly string[], b: readonly string[]): boolean {
+  if (k === "what") {
+    for (const x of a) for (const y of b) if (sameWhat(x, y)) return true;
+    return false;
+  }
+  for (const x of b) if (x !== ANY && a.includes(x)) return true;
+  return false;
+}
+function related(a: readonly string[], b: readonly string[]): boolean {
+  for (const x of a) for (const y of b) if (family(x, y)) return true;
+  return false;
+}
+/** A client that sells to any business says nothing of whom its like would sell to. */
+const says = (p: LikeFacts, k: LikeKey): boolean => (k === "sellsTo" ? p[k].some((v) => v !== ANY) : p[k].length > 0);
+type Met = "shared" | "near" | "missed" | null;
+/** One trait of the two sides. Null: unknown to one of them, or neither the same nor different. */
+function met(k: LikeKey, p: LikeFacts, c: LikeFacts): Met {
+  if (!c[k].length || !says(p, k)) return null;
+  if (meets(k, p[k], c[k])) return "shared";
+  if (k === "industry" && related(p.industry, c.industry)) return "near";
+  // One sells to everyone, the other to someone.
+  if (k === "sellsTo" && (p.sellsTo.includes(ANY) || c.sellsTo.includes(ANY))) return null;
+  return k === "repeat" ? null : "missed";
+}
+const worth = (k: LikeKey, m: Met): number => (m === "shared" ? LIKE_WEIGHTS[k] : m === "near" ? LIKE_WEIGHTS[k] / 2 : m === "missed" ? -LIKE_WEIGHTS[k] / 2 : 0);
+/** The points of `likeness` alone, for asking which of many clients a company is most like. */
+export function likePoints(p: LikeFacts, c: LikeFacts): number {
+  let points = 0;
+  for (const k of LIKE_KEYS) points += worth(k, met(k, p, c));
+  return points;
+}
 
 export interface Likeness {
   shared: LikeKey[];
@@ -87,22 +144,13 @@ export function likeness(p: LikeFacts, c: LikeFacts): Likeness {
   let whole = 0;
   let points = 0;
   for (const k of LIKE_KEYS) {
-    // A client that sells to any business says nothing of whom its like would sell to.
-    if (!(k === "sellsTo" ? named(p[k]) : p[k]).length) continue;
+    if (!says(p, k)) continue;
     whole += LIKE_WEIGHTS[k];
-    if (!c[k].length) continue;
-    if (meets(k, p[k], c[k])) {
-      shared.push(k);
-      points += LIKE_WEIGHTS[k];
-    } else if (k === "industry" && p.industry.some((x) => c.industry.some((y) => sameFamily(x, y)))) {
-      near = true;
-      points += LIKE_WEIGHTS.industry / 2;
-    } else if (k === "sellsTo" && (p.sellsTo.includes(ANY) || c.sellsTo.includes(ANY))) {
-      // One sells to everyone, the other to someone: neither the same nor different.
-    } else if (k !== "repeat") {
-      missed.push(k);
-      points -= LIKE_WEIGHTS[k] / 2;
-    }
+    const m = met(k, p, c);
+    points += worth(k, m);
+    if (m === "shared") shared.push(k);
+    else if (m === "missed") missed.push(k);
+    else if (m === "near") near = true;
   }
   const has = (k: LikeKey) => shared.includes(k);
   const main: LikeKey | null = has("sellsTo") ? "sellsTo" : has("industry") ? "industry" : near && has("what") ? "what" : null;
@@ -122,23 +170,30 @@ export function likeness(p: LikeFacts, c: LikeFacts): Likeness {
 }
 
 const list = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}` : (xs[0] ?? ""));
+const bothOf = (k: LikeKey, p: LikeFacts, c: LikeFacts) => c[k].filter((v) => p[k].includes(v));
+function whyOf(k: LikeKey, p: LikeFacts, c: LikeFacts): string {
+  switch (k) {
+    case "sellsTo": return `also sells to ${named(bothOf(k, p, c)).join(" and ")}`;
+    case "what": return `also sells ${c.what[0]}`;
+    case "industry": return "same industry";
+    case "customerSize": return "customers of the same size";
+    case "model": return `also ${bothOf(k, p, c)[0]}`;
+    case "team": return `also bought by ${bothOf(k, p, c)[0]} teams`;
+    case "fns": return `also hired ${bothOf(k, p, c).slice(0, 2).join(" and ")}`;
+    case "employees": return "same size";
+    case "revenue": return "same revenue";
+    case "repeat": return "also a repeat hirer";
+    case "region": return "same region";
+  }
+}
 /** Why it is like them, plainly, the weightiest first: "Also sells to Restaurants, same industry and same size". */
 export function likeWhy(l: Pick<Likeness, "shared" | "near">, p: LikeFacts, c: LikeFacts): string {
-  const both = (k: LikeKey) => c[k].filter((v) => p[k].includes(v));
-  const say: Record<LikeKey, () => string> = {
-    sellsTo: () => `also sells to ${named(both("sellsTo")).join(" and ")}`,
-    what: () => `also sells ${c.what[0]}`,
-    industry: () => "same industry",
-    customerSize: () => "customers of the same size",
-    model: () => `also ${both("model")[0]}`,
-    team: () => `also bought by ${both("team")[0]} teams`,
-    fns: () => `also hired ${both("fns").slice(0, 2).join(" and ")}`,
-    employees: () => "same size",
-    revenue: () => "same revenue",
-    repeat: () => "also a repeat hirer",
-    region: () => "same region",
-  };
-  const parts = LIKE_KEYS.filter((k) => l.shared.includes(k) || (k === "industry" && l.near)).map((k) => (k === "industry" && l.near ? "a related industry" : say[k]()));
-  const line = list(parts.slice(0, 3));
+  const parts: string[] = [];
+  for (const k of LIKE_KEYS) {
+    if (k === "industry" && l.near) parts.push("a related industry");
+    else if (l.shared.includes(k)) parts.push(whyOf(k, p, c));
+    if (parts.length === 3) break;
+  }
+  const line = list(parts);
   return line.charAt(0).toUpperCase() + line.slice(1);
 }

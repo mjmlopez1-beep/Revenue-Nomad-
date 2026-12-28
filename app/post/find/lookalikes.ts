@@ -22,7 +22,7 @@ import {
   EMPTY_FILTERS, LIKE_TRAITS, applyFilters, likeFactsAt, likeFactsOf, likeParts, likeShared, likeTwo, mySeats, regionOf, repeatHirer, rowsFor, sellsToOf, shown,
   type CoInfo, type Filters, type LikeTrait, type Row,
 } from "../model";
-import { ANY, LIKE_RULE, likeWhy, likeness, type LikeKey } from "@/lib/like";
+import { ANY, LIKE_RULE, likePoints, likeWhy, likeness, type LikeKey } from "@/lib/like";
 import { RN_EMPLOYEES, RN_REVENUE, industryWords } from "@/lib/tableFields";
 
 /** The member's default seeds: the companies of their own seats, in order, each once. */
@@ -152,21 +152,29 @@ const knownOf = (traits: LikeTrait[], r: Row): number => {
   const f = likeFactsAt(r.i);
   return traits.filter((k) => f[k].some((v) => v !== ANY)).length;
 };
-/** One company against a profile by the new rule. */
-export function like2Row(r: Row, tokens: string[]): Pick<LikeRow, "shared" | "why"> & { of: number; share: number; points: number } {
-  const [p, f, parts] = [likeFactsOf(tokens), likeFactsAt(r.i), likeParts(tokens)];
+/** One company against a profile by the new rule. `read`: the profile, read once for a whole list. */
+export function like2Row(r: Row, tokens: string[], read = { p: likeFactsOf(tokens), parts: likeParts(tokens) }): Pick<LikeRow, "shared" | "why"> & { of: number; share: number; points: number } {
+  const { p, parts } = read;
+  const f = likeFactsAt(r.i);
   const l = likeness(p, f);
   return { shared: likeShared(parts, r), why: likeWhy(l, p, f), of: knownOf(parts.traits, r), share: l.share, points: l.points };
 }
 /** Rows by the new rule, the most alike first. */
 function rankLike2(rows: Row[], tokens: string[], seeds: CoInfo[]): LikeRow[] {
   const by = new Map(rows.map((r) => [r.i.c.id, r]));
+  const read = { p: likeFactsOf(tokens), parts: likeParts(tokens) };
   const own = seeds.filter((s) => !s.c.hidden).map((s) => ({ name: s.c.name, p: likeFactsAt(s) }));
   return [...by.values()]
     .map((row) => {
-      const { points, ...x } = like2Row(row, tokens);
+      const { points, ...x } = like2Row(row, tokens, read);
       const f = likeFactsAt(row.i);
-      const like = own.map((o) => ({ name: o.name, n: likeness(o.p, f).points })).sort((a, b) => b.n - a.n)[0]?.name ?? null;
+      let like: string | null = null;
+      let most = -Infinity;
+      for (const o of own) {
+        const n = likePoints(o.p, f);
+        // The first of two that are as like it.
+        if (n > most) [like, most] = [o.name, n];
+      }
       return { points, r: { row, ...x, like } };
     })
     .sort((a, b) => b.points - a.points || b.r.row.i.c.friendly.score - a.r.row.i.c.friendly.score)

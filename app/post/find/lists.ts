@@ -6,7 +6,7 @@
 import type { Action, Me, SavedViewCriteria, SavedViewRec } from "@/lib/tableTypes";
 import { listOf, placeKey, type SavedListRec } from "@/lib/hunt";
 import { LIST_KIND_LABEL, type ListAlert, type ListKind } from "@/lib/mcp/alerts";
-import { EMPTY_FILTERS, absolutePlace, criteriaOf, icpEmpty, icpLabel, namedFn, withIcpSpelled, type CoInfo, type Filters, type RecordType, type SortKey, type Tab } from "../model";
+import { EMPTY_FILTERS, absolutePlace, criteriaOf, icpEmpty, icpLabel, likeParts, namedFn, withIcpSpelled, type CoInfo, type Filters, type RecordType, type SortKey, type Tab } from "../model";
 import { likeCriteria, lookalikesFor } from "./lookalikes";
 
 export type { SavedListRec };
@@ -58,6 +58,7 @@ export interface StarterList {
 
 const place = (t: RecordType, v: Tab, s: SortKey | null, f: Filters) => absolutePlace({ t, v, s, f, q: "" });
 
+const LIKE_LIST = "Like your past clients";
 /**
  * "Made for you": three lists from the ideal client the member gave (Home's first visit). Each is
  * left out once the member saved it, or one that opens the same rows. None without an ideal client.
@@ -69,7 +70,10 @@ export function starterLists(me: Me, infos: CoInfo[] | null = null, now = new Da
   if (!icpEmpty(me.icp)) out.push({ key: "icp", name: "Your ideal client", kind: "companies", t: "companies", v: "all", s: "best", f: icpF });
   // Like your past clients: once the member has a seat with something on file to match.
   const like = infos ? lookalikesFor(infos, me) : null;
-  if (like && like.tokens.some((t) => !t.startsWith("x:"))) out.push({ key: "like", name: "Like your past clients", kind: "companies", t: "companies", v: "all", s: "best", f: { ...EMPTY_FILTERS, like: like.tokens } });
+  // By the new rule (Me.like2) never an empty one, nor a second beside one saved under that name: a client added since changes what it holds, not what it is.
+  const saved = (name: string) => listsOf(me).some((v) => v.name.trim().toLowerCase() === name.toLowerCase());
+  const offer = !!like && likeParts(like.tokens).traits.length > 0 && (!me.like2 || (like.ranked.length > 0 && !saved(LIKE_LIST)));
+  if (like && offer) out.push({ key: "like", name: LIKE_LIST, kind: "companies", t: "companies", v: "all", s: "best", f: { ...EMPTY_FILTERS, like: like.tokens } });
   if (fn && !icpEmpty(me.icp)) {
     out.push({ key: "roles", name: `Open ${fn} roles at your kind of company`, kind: "roles", t: "engagements", v: "hiring", s: null, f: { ...icpF, fn: [fn] } });
     out.push({ key: "ended", name: `${fn} seats that ended in the last 90 days`, kind: "seats", t: "engagements", v: "all", s: null, f: { ...EMPTY_FILTERS, fn: [fn], endedWithin: 3 } });
