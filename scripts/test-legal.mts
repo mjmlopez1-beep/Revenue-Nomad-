@@ -187,7 +187,11 @@ async function main() {
       check("those are all the older versions there are", olds.join() === [PRIVACY_BEFORE, "1.9", "1.10"].sort().join() && !olds.includes(PRIVACY_VERSION), olds);
       const now = await page(undefined, every("1"));
       const none = await page(undefined, {});
-      check("and the version people join with does say what is turned on: Money, and the people in a deal", ["What you keep in Money", "the people you add to a deal"].every((x) => now.whole.includes(x) && !none.whole.includes(x)));
+      check("and the version people join with says Money and the people in a deal whether they are on yet or not, each with when it starts, in the owner's own words", [now, none].every((v) => [
+        "What you keep in Money: your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email. This starts once Money is on Your pipeline.",
+        "the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type. People, call notes, reminders and prices start once Your pipeline has them.",
+        "all you keep in Money", "Money, once it is on Your pipeline: your clients and what they pay, kept for you alone.",
+      ].every((x) => v.whole.split(x).length === 2)) && !none.whole.includes("SOW"), [now, none].map((v) => v.whole.match(/[^.]*\bMoney\b[^.]*\./g)));
     }
     // An email or phone costs and earns 3 credits, so 1.9 says no "a credit" of a fact; 1.7 stays as published.
     check("1.9 says what others pay for a fact, and what Undo takes back, at today's prices", ["Other members see them free or for credits, depending on the fact.", "Undo takes it back, with what it earned, until someone unlocks or confirms it."].every((x) => pt.includes(x)));

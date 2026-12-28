@@ -7,13 +7,12 @@
  * that kit, never on this page. Plain words, short sentences.
  */
 import { POD_SEES } from "@/lib/pods/core";
-import { pipe2On } from "@/lib/pipeline";
 import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPart, visitorsServices, visitorsWhen } from "@/lib/policy/visitors";
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
   ASSISTANT, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP_111, SIGNED_BEFORE,
-  anthropicGets, brandLine, callGiven, caseLink, changes111, chatgptLess, comingRows, evidenceMore, factsRead, fathomGets, granolaGets, lookMore, POD_DOES, said, type Said,
+  anthropicGets, brandLine, callGiven, caseLink, changes111, chatgptLess, comingRows, evidenceMore, factsRead, fathomGets, granolaGets, DEAL_WHEN, lookMore, MONEY_WHEN, POD_DOES, said, type Said,
 } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
@@ -86,7 +85,7 @@ const processors111 = (S: Said, sow: boolean, rn: boolean): typeof PROCESSORS =>
   { who: ASSISTANT.who, gets: "Only if you connect it to Merlin: the answers Merlin's tools give you. See \"" + ASSISTANT.title + "\" above." },
 ];
 
-/** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there, said while it is on. Its day and its version number come with the switch. */
+/** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there. In 1.11 from its first day, with when it starts (MONEY_WHEN). */
 const MONEY_KEEPS =
   "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
 /** What Merlin keeps of a note opened from Home's "Your first reply" (lib/pipeline.ts OpenedNote), while that is on (RN_FIRST_REPLY). */
@@ -139,7 +138,8 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
   const started = policyStarted();
   const startsForYou = started ? `started for you on ${STARTS}` : `starts for you on ${STARTS}`;
   const PART = full ? visitorsPart() : visitorsPart(false, v110);
-  const money = moneyOn() && (full || !next);
+  /** In 1.11 whatever is switched on (MONEY_WHEN); in 1.7 only among what a member may turn on, once it is. */
+  const money = full || (moneyOn() && !next);
   sow = sow && (full || !next);
   firstReply = firstReply && full;
   const parts: Part[] = [
@@ -257,8 +257,8 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
             ) : null}
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
-            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups{full && pipe2On() ? ", the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type" : ""}.</li>
-            {money && next ? <li>What you keep in Money: {MONEY_KEEPS}</li> : null}
+            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups{full ? ", the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type" : ""}.{full ? ` ${DEAL_WHEN}` : ""}</li>
+            {money && next ? <li>What you keep in Money: {MONEY_KEEPS} {MONEY_WHEN}</li> : null}
             {next && firstReply ? <li>{OPENED_LINE}.</li> : null}
             {full ? (
               <li>
@@ -893,7 +893,6 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   <li key={x}>{x}</li>
                 ))}
                 <li>The steps you take in Merlin, and who sees them. {v19 ? "It is the one part that is also for members who joined before." : "This part is also for members who joined before."}</li>
-                {money ? <li>Money, on Your pipeline: your clients and what they pay, kept for you alone.</li> : null}
               </ul>
             </>
           ) : null}

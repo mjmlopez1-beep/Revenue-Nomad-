@@ -198,6 +198,10 @@ export const RN_CARD_SAYS = [
   "Which address counts for that card: the one you sign in to Merlin with, or the Google account you connected. So a yes can tell Revenue Nomad that the address it asked about is connected to Merlin. Merlin never tells it an address it did not ask about, and the answer holds nothing Merlin read in your Google account.",
 ] as const;
 
+/** Money and the new Your pipeline (RN_MONEY, RN_PIPE2; owner, Dec 28, 2026) are in 1.11 before every member has them. Each says so in words that stay true: with the switches off, on for some, and on for all. */
+export const MONEY_WHEN = "This starts once Money is on Your pipeline.";
+export const DEAL_WHEN = "People, call notes, reminders and prices start once Your pipeline has them.";
+
 /** What a member does in a pod (lib/pods/core.ts StoredPod: the board, Talk, asks, pitches), beside who they know (POD_SEES). leavePod leaves it, podsForget deletes it. */
 export const POD_DOES =
   "In a pod, what you do there: the companies you add to its board, your notes on them, who each one is for, what you write in Talk and what you ask of a pod-mate. The people in that pod see it, with your name and the day. A rate you type for a pitch shows to you alone. What you did stays in the pod if you leave it, and goes with your personal data when you close your account.";
@@ -270,5 +274,6 @@ export const changes111 = (s: Said, rn: boolean): string[] => [
   "Your case studies, and what a link you share shows and records.",
   ...(s.card ? ["Your card on Revenue Nomad: Merlin tells Revenue Nomad if an address it asks about is a member's, with up to 3 of their companies of the day."] : []),
   ...(s.sells2 ? [SELLS2_SAYS.change] : []),
+  "Money, once it is on Your pipeline: your clients and what they pay, kept for you alone.",
   ...(rn || s.calls || s.fathom ? ["The list of outside companies is complete."] : ["The list of outside companies, made complete."]),
 ];

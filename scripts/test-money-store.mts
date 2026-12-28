@@ -1948,7 +1948,7 @@ part("10. What stays private");
   delete process.env.RN_MONEY;
   const off = pages();
   process.env.RN_MONEY = own;
-  check("Money off: neither the Privacy Policy, 1.9 or 1.7, nor the data page says a word about it", off.every((x) => x.length > 20_000 && !/\bMoney\b/.test(x)));
+  check("Money off: 1.7 doesn't say a word about it; today's policy and the data page say the same as with it on, and when it starts", off.every((x) => x.length > 20_000) && !/\bMoney\b/.test(off[1]) && [0, 2].every((i) => off[i] === on[i] && off[i].includes("This starts once Money is on Your pipeline.")));
   check("Money on: each says what is kept, that only the member sees it, and that closing the account deletes it", on.every((x) => /your clients: what each one pays|your clients, what each one pays/.test(x) && /Only you see (it|your clients)/.test(x)) && /all you keep in Money/.test(on[0]) && /closing your account deletes all of it/.test(on[1]) && /Closing your account deletes all of it/.test(on[2]));
   const was = (x: string) => x.slice(x.indexOf("Everything below is version 1.7"));
   check("1.7 as it was published is the same with Money on, and no page has an em dash", was(on[1]).length > 20_000 && was(on[1]) === was(off[1]) && !on.some((x) => x.includes("\u2014")));

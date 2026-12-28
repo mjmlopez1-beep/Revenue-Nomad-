@@ -7,9 +7,8 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
-import { moneyOn } from "@/lib/pipeline";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
 
@@ -126,8 +125,6 @@ const googleSend = (send: boolean): Service[] => [
 export function DataFlows({ send = false, pods = false, rn = false, warm2 = false, sow = false }: { /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). */ sow?: boolean; /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
   /** The one way another member sees anything of who a member knows. */
   const inPod = pods ? ` The one exception is pods. ${POD_SEES} ${POD_BEFORE}` : "";
-  /** Money is on (lib/moneyStore.ts, RN_MONEY on top of RN_PIPE2). */
-  const money = moneyOn();
   const S = said();
   return (
     <div className="cl">
@@ -341,27 +338,25 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             )}
           </section>
 
-          {money && (
-            <section className="df-sec" aria-labelledby="df-money">
-              <h2 className="df-h" id="df-money">
-                Inside Merlin: your Money
-              </h2>
-              <p className="cl-p">
-                In Money, on Your pipeline, you keep your clients: what each one pays, the dates and the notice, any month off, and your goal. Merlin adds it up month by month, with what your open
-                proposals and deals would bring. A deal you won counts as a client once it says the price, the first month and how long. Any other client is on your list only when you add it. Only you
-                see your clients and what they pay. What you type there is not in anyone else&apos;s view, in what your assistant can read, in an email or in Revenue Nomad&apos;s copy for admins,
-                and none of it goes to an outside service. It is never shared as a rate on Merlin.
-              </p>
-              <p className="cl-p">
-                When you tap They signed in Money, the deal is marked won on Your pipeline too. Whoever introduced you there, or referred the lead to you, sees that you won it, as with any deal. They
-                never see what it pays.
-              </p>
-              <p className="cl-p">
-                Remove a client in Money at any time. It is deleted within a day, and from Merlin&apos;s backups within 30 days. When you close your account they stay for the 30 days you can bring
-                it back, then they are deleted with your personal data.
-              </p>
-            </section>
-          )}
+          <section className="df-sec" aria-labelledby="df-money">
+            <h2 className="df-h" id="df-money">
+              Inside Merlin: your Money
+            </h2>
+            <p className="cl-p">
+              {MONEY_WHEN} In Money, on Your pipeline, you keep your clients: what each one pays, the dates and the notice, any month off, and your goal. Merlin adds it up month by month, with what your open
+              proposals and deals would bring. A deal you won counts as a client once it says the price, the first month and how long. Any other client is on your list only when you add it. Only you
+              see your clients and what they pay. What you type there is not in anyone else&apos;s view, in what your assistant can read, in an email or in Revenue Nomad&apos;s copy for admins,
+              and none of it goes to an outside service. It is never shared as a rate on Merlin.
+            </p>
+            <p className="cl-p">
+              When you tap They signed in Money, the deal is marked won on Your pipeline too. Whoever introduced you there, or referred the lead to you, sees that you won it, as with any deal. They
+              never see what it pays.
+            </p>
+            <p className="cl-p">
+              Remove a client in Money at any time. It is deleted within a day, and from Merlin&apos;s backups within 30 days. When you close your account they stay for the 30 days you can bring
+              it back, then they are deleted with your personal data.
+            </p>
+          </section>
 
           <section className="df-sec" aria-labelledby="df-notes">
             <h2 className="df-h" id="df-notes">
@@ -559,7 +554,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Granola: Integrations, Disconnect (or Settings, Connections). Merlin asks Granola to end its access and deletes it at once, and closing your account does the same. If you connected a key, revoke it in Granola as well, under {GRANOLA.where}.</li>
               <li>Clay: Integrations, Disconnect. Merlin asks Clay to end its access and deletes it at once. What your Clay found stays private to you, unless you add it to Merlin, until you close your account, which deletes it with the access.</li>
               <li>Your way in: drop a plan from its page. Your deal stays in your pipeline.</li>
-              {money && <li>Your Money: remove any client, agreement or goal in Money, on Your pipeline. Closing your account deletes all of it.</li>}
+              <li>Your Money: remove any client, agreement or goal in Money, on Your pipeline. Closing your account deletes all of it.</li>
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
               <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page.</li>
               {sow && <li>Your SOWs: nothing is read until you add a file, and none goes to Anthropic&apos;s API until you say yes. Throw out a draft, or remove a client, in Money.</li>}
