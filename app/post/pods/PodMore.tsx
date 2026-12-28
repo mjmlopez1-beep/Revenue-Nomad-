@@ -535,7 +535,7 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
  * only ever sends a member their own (lib/pods/index.ts myPitch), so no pod-mate sees it, here or anywhere, and nothing
  * is added up.
  */
-function PitchMine({ pod, p, run }: { pod: PodPageView; p: NonNullable<PodPageView["talk"][number]["pitch"]>; run: Run }) {
+export function PitchMine({ pod, p, run }: { pod: PodPageView; p: NonNullable<PodPageView["talk"][number]["pitch"]>; run: Run }) {
   const [amount, setAmount] = useState(p.rate ? String(p.rate.amount) : "");
   const [unit, setUnit] = useState<RateUnit>(p.rate?.unit ?? "hour");
   const n = Number(amount.replace(/[^0-9.]/g, ""));

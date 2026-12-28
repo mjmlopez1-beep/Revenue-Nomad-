@@ -131,7 +131,9 @@ function NavParts(p: Ui3FrameProps) {
   const [gear, setGear] = useState<HTMLButtonElement | null>(null);
   const [gearRef] = useState<{ current: HTMLButtonElement | null }>({ current: null });
   // Inside a pod the sidebar folds to its icons and the pod rail opens beside it (pods/PodNav.tsx); leaving the pod unfolds it.
-  const pn = usePodNav();
+  // In the look of Dec 28, 2026 (RN_COMM3) the menu stays as it is and the pod has its tabs on the page.
+  const inPod = usePodNav();
+  const pn = c.me.comm3 ? null : inPod;
   // Inside a pod its own rail leads: no views over it.
   if (p.part === "views") return pn ? null : <ViewBar groups={groups} current={p.current ?? null} onNav={p.onNav!} />;
   if (p.part === "nav")

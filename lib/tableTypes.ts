@@ -664,6 +664,8 @@ export interface Me {
   /** The new design's Saved companies and the companies left out of its lists (public ids), while it is on. */
   ui3Saved?: string[];
   ui3Hidden?: string[];
+  /** Community in the look of Dec 28, 2026 (lib/ui3.ts comm3On, RN_COMM3). Left out while it is off. */
+  comm3?: true;
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   proposals2?: true;
   /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off, and until Revenue Nomad's site was first heard from. */

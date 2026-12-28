@@ -252,7 +252,7 @@ import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
 import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonOf, type SoonKey } from "./soon";
 import { ui2Me, ui2Setting } from "./ui2";
-import { ui3Me, ui3Setting } from "./ui3";
+import { comm3On, ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow, recordCalifornian } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
@@ -10746,7 +10746,7 @@ async function fullView(
       // The new look (RN_UI2): nothing at all while the flag is off.
       ...ui2Me(prof),
       // The new design (RN_UI3): nothing at all while the flag is off, or for a member it doesn't reach.
-      ...ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 }),
+      ...((x) => ({ ...x, ...(x.ui3 && comm3On() ? { comm3: true as const } : {}) }))(ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 })),
       // Likeness by the new rule (RN_LIKE2, lib/like.ts): left out while it is off.
       ...(like2On() ? { like2: true as const } : {}),
       // Workflows v2 (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts) is on for them: the page asks /api/workflows2 only then.
