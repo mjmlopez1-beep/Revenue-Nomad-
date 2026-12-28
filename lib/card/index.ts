@@ -52,6 +52,11 @@ const cell = (c: CompanyRec, k: string): string | null => {
   const x = c.cells[k];
   return x?.s === "value" && x.v ? x.v : null;
 };
+/** The About line this member may read, or null. An open company's table row leaves the text out (`lazy`): then it is the one on file. */
+const aboutOf = (c: CompanyRec, onFile: string | null | undefined): string | null => {
+  const x = c.cells.about;
+  return c.hidden || x?.s !== "value" ? null : x.v || (x.lazy ? onFile ?? null : null);
+};
 const freeOf = (c: CompanyRec): Free => ({ industry: cell(c, "industry"), employees: cell(c, "employees"), revenue: cell(c, "revenue"), region: c.region ?? null, country: c.country ?? null });
 
 /** The member's companies of the day, best first, or [] when none may be shown. */
@@ -92,14 +97,15 @@ async function companiesFor(seed: Seed, s: State, m: Member, base: string, nowMs
     if (!signal) continue;
     const url = `${base}${radarOpenPath(day, id)}`;
     const f = freeOf(rec);
-    const full = g.companies.get(real)?.name ?? "";
+    const node = g.companies.get(real);
+    const full = node?.name ?? "";
     if (!out.length) {
       const may = rec.hidden ? row.name ?? (id === pinned && mv.me.crystal === "one" ? full : null) : rec.name;
       const name = may ? cutWords(may, TEXT.name) : "";
       const said = name ? cutWords(signal, TEXT.signal) : "";
       // The first company is shown by name: one the plan keeps described can't lead, and none above it is shown.
       if (!name || !said) continue;
-      out.push({ view: "open", url, logo: null, name, description: rec.hidden ? null : about(cell(rec, "about"), who), facts: factsOf(f), signal: said, connection: null });
+      out.push({ view: "open", url, logo: null, name, description: about(aboutOf(rec, node && T.valueOf(node, now, "about")?.value), who), facts: factsOf(f), signal: said, connection: null });
       continue;
     }
     const told = describe(f);

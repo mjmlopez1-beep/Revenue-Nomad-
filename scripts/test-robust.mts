@@ -939,6 +939,8 @@ console.log("\nThe API's routes");
     // The steps members take (lib/steps, RN_EVENTS): the member's own cookie, names of steps only.
     "api/steps",
     "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
+    // The card on Revenue Nomad's Overview page (lib/card, RN_CARD): their server's own key and one address, never a cookie; the picks alone, nobody's name; 404 while off.
+    "api/v1/integrations/members/card",
     // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the
     // address is never kept); script is the site's line, public on purpose; mine is the member's cookie, their own companies and places only. 404 while off.
     "api/visitors", "api/visitors/mine", "api/visitors/script",

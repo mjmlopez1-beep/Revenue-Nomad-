@@ -1,0 +1,299 @@
+/**
+ * The card Revenue Nomad shows a Merlin member (lib/card, POST /api/v1/integrations/members/card, RN_CARD, off by default).
+ *
+ *   npx tsx scripts/test-rn-card.mts
+ *
+ * It checks: off is 404; the keys and the next key; 60 a minute and 10,000 a day with Retry-After; the test key's samples,
+ * read with no member data loaded; who counts as a member; the picks, their order and what each plan names; that asking
+ * changes nothing but which company is Free's free move today, as Home itself does; that no person, email, phone, pay or
+ * who-knows-whom is ever in an answer; a company set aside is gone at once; the lengths; the logos; and that nothing is
+ * logged. In process, on the made-up world of scripts/homeLoopWorld.mts.
+ */
+import { createServer } from "node:http";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { NextRequest } from "next/server";
+import { CONNECTIONS, DEALS, ID, PEERS, PICKABLE, TOK, WORLD_UNSET, worldEnv, writeWorld, type Who } from "./homeLoopWorld.mts";
+import { oneDay } from "./oneDay.mjs";
+import type { CardCompany, DescribedCompany, MemberCard, OpenCompany } from "../lib/card/types";
+
+await oneDay(4); // the picks are a day's
+
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, detail?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || detail === undefined ? "" : `: ${JSON.stringify(detail)?.slice(0, 1200)}`}`);
+};
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-card-"));
+const BASE = "https://merlin.example.com";
+const URL_ = `${BASE}/api/v1/integrations/members/card`;
+const LIVE = "made-up-live-key-for-the-card-suite-0001";
+const NEXT = "made-up-next-key-for-the-card-suite-0002";
+const TEST = "made-up-test-key-for-the-card-suite-0003";
+const ABOUT = "Makes scheduling software for clinics. It was started by Marcus Bell.";
+mkdirSync(path.join(dir, "world"));
+writeWorld(path.join(dir, "world"));
+// Two accounts more: one that never signed in, one that joined and never proved the address.
+const stateFile = path.join(dir, "world", "intel.json");
+{
+  const s = JSON.parse(readFileSync(stateFile, "utf8"));
+  const now = new Date().toISOString();
+  s.members = [...(s.members ?? []), { id: "mem_card_unproven", name: "Renee Oduya", email: "renee.card@example.com", title: "Fractional CRO", token: "tok-card-unproven-01", at: now }];
+  const seedFile = path.join(dir, "world", "intel-seed.json");
+  const sd = JSON.parse(readFileSync(seedFile, "utf8"));
+  sd.members.push({ id: "mem_card_never", name: "Dana Whitfield", email: "never.card@example.com", title: "Fractional CFO", token: "tok-card-never-0001" });
+  for (const c of sd.companies) c.fields.about = ABOUT;
+  writeFileSync(seedFile, JSON.stringify(sd));
+  const google = (email: string, status = "ok") => ({ google: { email, status, scopes: [], at: now } });
+  s.network = { ...s.network, [ID.TRIAL]: google("Morgan.Work@example.com"), [ID.CALM]: google("shared.card@example.com"), [ID.DAY1]: google("shared.card@example.com"), [ID.FREE]: google("robin.old@example.com", "reconnect") };
+  writeFileSync(stateFile, JSON.stringify(s));
+}
+Object.assign(process.env, worldEnv(path.join(dir, "world"), BASE));
+for (const k of [...WORLD_UNSET, "RN_CARD", "RN_CARD_KEY", "RN_CARD_KEY_NEXT", "RN_CARD_TEST_KEY"]) delete process.env[k];
+let outside = 0;
+globalThis.fetch = (async () => (outside++, new Response("{}", { status: 200 }))) as typeof fetch;
+
+const logged: string[] = [];
+for (const k of ["log", "error", "warn", "info"] as const) {
+  const was = console[k].bind(console);
+  console[k] = (...a: unknown[]) => {
+    const line = a.map(String).join(" ");
+    if (!/^(?:PASS|FAIL|\n)/.test(line)) logged.push(line);
+    was(...a);
+  };
+}
+
+const { POST } = await import("../app/api/v1/integrations/members/card/route");
+const K = await import("../lib/card/keys");
+const ask = async (body: unknown, key: string | null = LIVE, headers: Record<string, string> = {}) => {
+  const r = await POST(new NextRequest(URL_, { method: "POST", headers: { "content-type": "application/json", ...(key === null ? {} : { "x-api-key": key }), ...headers }, body: typeof body === "string" ? body : JSON.stringify(body) }));
+  const text = await r.text();
+  return { status: r.status, text, body: JSON.parse(text), retry: r.headers.get("retry-after"), cache: r.headers.get("cache-control") };
+};
+const emailOf = (k: Who) => `loop-${k.toLowerCase()}@example.com`;
+const card = async (email: string) => (await ask({ email })).body as MemberCard;
+const idIn = (c: CardCompany) => new URL(c.url).searchParams.get("c");
+
+try {
+  console.log("\nOff, and the keys");
+  check("off: 404, whatever the key", (await ask({ email: emailOf("NEW") })).status === 404);
+  process.env.RN_CARD = "1";
+  check("on with no key set: still 404", (await ask({ email: emailOf("NEW") }, "")).status === 404);
+  process.env.RN_CARD_KEY = "short";
+  check("a short key counts as not set", (await ask({ email: emailOf("NEW") }, "short")).status === 404);
+  Object.assign(process.env, { RN_CARD_KEY: LIVE, RN_CARD_TEST_KEY: TEST });
+  check("no key and a wrong key: 401, never kept", await (async () => {
+    const xs = [await ask({ email: "a@example.com" }, null), await ask({ email: "a@example.com" }, "wrong"), await ask({ email: "a@example.com" }, NEXT), await ask({ email: "a@example.com" }, "not set")];
+    return xs.every((x) => x.status === 401 && x.cache === "private, no-store");
+  })());
+  process.env.RN_CARD_KEY_NEXT = NEXT;
+  check("while the key changes, the old and the next both work", K.keyKind(LIVE) === "live" && K.keyKind(NEXT) === "next" && K.keyKind(TEST) === "test");
+  check("a test key also set as the live key is the test key", K.keyKind(TEST, { RN_CARD_KEY: TEST, RN_CARD_TEST_KEY: TEST }) === "test");
+  delete process.env.RN_CARD_KEY_NEXT;
+
+  console.log("\nThe test key's samples");
+  const T0 = await import("../lib/card/types");
+  const fits = (c: CardCompany): boolean => c.view === "open"
+    ? c.name.length <= 60 && (c.description?.length ?? 0) <= 110 && c.facts.length <= 4 && c.facts.every((f) => f.length <= 28) && c.signal.length <= 60
+    : c.description.length <= 110 && c.detail.length <= 90;
+  const sample = async (who: string) => ask({ email: `${who}@example.com` }, TEST);
+  const [three, two, one, zero, longest] = await Promise.all(["three", "two", "one", "zero", "longest"].map(sample));
+  check("3, 2, 1 and no companies", same([three, two, one, zero, longest].map((x) => [x.status, x.body.member, x.body.companies.length]), [[200, true, 3], [200, true, 2], [200, true, 1], [200, true, 0], [200, true, 3]]));
+  check("the first is open and the rest described", [three, two, one, longest].every((x) => x.body.companies.every((c: CardCompany, i: number) => c.view === (i ? "described" : "open"))));
+  check("a sample with no logo and one with no description", three.body.companies[2].logo === null && one.body.companies[0].logo === null && one.body.companies[0].description === null);
+  const L = longest.body.companies as [OpenCompany, DescribedCompany, DescribedCompany];
+  check("the longest sample is at every length, never past it", same([L[0].name.length, L[0].description!.length, ...L[0].facts.map((f) => f.length), L[0].signal.length], [60, 110, 28, 28, 28, 28, 60]) && L.slice(1).every((c) => (c as DescribedCompany).description.length === 110 && (c as DescribedCompany).detail.length >= 88) && L.every(fits), L.map((c) => [c.view === "open" ? c.name.length : 0, c.description?.length, c.view === "described" ? c.detail.length : c.signal.length]));
+  check("the samples' logos are files Merlin serves", [three, two, longest].flatMap((x) => x.body.companies as CardCompany[]).every((c) => !c.logo || (c.logo.url.startsWith(`${BASE}/`) && existsSync(path.join(import.meta.dirname, "..", "public", new URL(c.logo.url).pathname)) && /^#[0-9A-F]{6}$/.test(c.logo.background))));
+  const lim = await sample("limited");
+  const down = await sample("down");
+  check("429 and 503, each with Retry-After in seconds", lim.status === 429 && lim.retry === "30" && down.status === 503 && down.retry === "60");
+  check("anyone else is not a member, a real member's address included", await (async () => {
+    const xs = [await sample("nobody"), await ask({ email: emailOf("NEW") }, TEST), await ask({ email: "constructor@example.com" }, TEST)];
+    return xs.every((x) => x.status === 200 && same(x.body, { version: 1, member: false, join_url: `${BASE}/founding` }));
+  })());
+  const read = readFileSync(path.join(import.meta.dirname, "..", "lib/card/samples.ts"), "utf8");
+  check("the samples import nothing of Merlin's but the card's shape", same([...read.matchAll(/from "([^"]+)"/g)].map((m) => m[1]), ["./types"]) && !/import\(/.test(read));
+  const route = readFileSync(path.join(import.meta.dirname, "..", "app/api/v1/integrations/members/card/route.ts"), "utf8");
+  check("what reads a member is loaded only after the test key was answered", route.indexOf('import("@/lib/card")') > route.indexOf('kind === "test"') && !/from "@\/lib\/(?:card"|table)/.test(route));
+
+  console.log("\nWhat may be asked");
+  const bad = [{}, { email: "" }, { email: "not one" }, { email: ["a@example.com", "b@example.com"] }, [{ email: "a@example.com" }], "{", "null", { email: `${"a".repeat(300)}@example.com` }, { email: "a@example.com", pad: "x".repeat(3000) }];
+  const said = [];
+  for (const b of bad) said.push((await ask(b)).status);
+  check("no address, a list, a broken or a big body: 400", said.every((s) => s === 400), said);
+  check("only POST is there", Object.keys(await import("../app/api/v1/integrations/members/card/route")).filter((k) => /^[A-Z]+$/.test(k)).join() === "POST");
+
+  console.log("\nHow many");
+  K.forgetTurns();
+  const D0 = Date.UTC(2026, 0, 5);
+  const t = D0 + 10 * 3_600_000 + 15_000;
+  const turns = Array.from({ length: K.CARD_PER_MINUTE }, () => K.takeTurn("live", t));
+  check("60 a minute pass and the 61st waits for the next minute", turns.every((x) => x === 0) && K.takeTurn("live", t) === 45 && K.takeTurn("live", t + 45_000) === 0);
+  check("each key has its own count", K.takeTurn("test", t) === 0);
+  K.forgetTurns();
+  let n = 0;
+  for (let m = 0; n < K.CARD_PER_DAY; m++) for (let i = 0; i < 60 && n < K.CARD_PER_DAY; i++) n += K.takeTurn("live", D0 + m * 60_000) === 0 ? 1 : 0;
+  check("10,000 a day pass, the next waits for the new UTC day, and then goes on", K.takeTurn("live", D0 + 86_400_000 - 90_000) === 90 && K.takeTurn("live", D0 + 86_400_000) === 0);
+  K.forgetTurns();
+  await oneMinute();
+  for (let i = 0; i < 60; i++) await ask({ email: "" });
+  const over = await ask({ email: emailOf("NEW") });
+  check("the 61st request is told 429 with the seconds to wait", over.status === 429 && Number(over.retry) >= 1 && Number(over.retry) <= 60 && over.cache === "private, no-store", over);
+  K.forgetTurns();
+
+  const T = await import("../lib/table");
+  const I = T.tableInternals;
+  const C = await import("../lib/card");
+  const { homeDay } = await import("../lib/dayList");
+  const W = await import("../lib/card/words");
+
+  console.log("\nWho is a member");
+  const seed = await T.loadSeed();
+  const st = async () => T.loadState();
+  const who = async (e: string) => C.memberOf(seed, await st(), e)?.id ?? null;
+  check("the sign-in address, in any case", (await who(emailOf("NEW"))) === ID.NEW && (await who("  LOOP-New@Example.com ")) === ID.NEW);
+  check("a connected Google account's address", (await who("morgan.work@example.com")) === ID.TRIAL);
+  check("one Google address on two accounts matches nobody", (await who("shared.card@example.com")) === null);
+  check("a Google account that needs connecting again matches nobody", (await who("robin.old@example.com")) === null);
+  check("an address nobody proved, and one that never signed in, are not members", (await who("renee.card@example.com")) === null && (await who("never.card@example.com")) === null);
+  const none = await ask({ email: "nobody.here@example.com" });
+  check("not a member: only that, and where to join", none.status === 200 && same(none.body, { version: 1, member: false, join_url: `${BASE}/founding` }), none.body);
+  const t1 = Date.now();
+  await ask({ email: "nobody.here@example.com" });
+  check("a quick no still takes its time", Date.now() - t1 >= 240, Date.now() - t1);
+
+  console.log("\nThe picks");
+  const stateBefore = JSON.stringify(await st());
+  const pro = (await ask({ email: emailOf("NEW") })).body as MemberCard;
+  const stateAfter = JSON.stringify(await st());
+  const home = (await homeDay(TOK.NEW, "UTC"))!;
+  check("a Pro member's card: the shape promised", pro.version === 1 && pro.member === true && /^\d{4}-\d\d-\d\d$/.test(pro.day) && /^\d{4}-\d\d-\d\dT13:30:00Z$/.test(pro.refresh_after) && Date.parse(pro.refresh_after) > Date.now() && pro.today_url === `${BASE}/?p=table&sig=${pro.day}` && same(Object.keys(pro), ["version", "member", "day", "refresh_after", "today_url", "companies"]), pro);
+  const homeIds = home.picks.map((p) => p.co.id);
+  check("the companies are Home's own picks", pro.companies.length === 3 && same(pro.companies.map((c) => idIn(c)).sort(), [...homeIds].sort()), [pro.companies.map(idIn), homeIds]);
+  check("the first is named and open, the others described", pro.companies.map((c) => c.view).join() === "open,described,described" && same(Object.keys(pro.companies[0]), ["view", "url", "logo", "name", "description", "facts", "signal", "connection"]) && same(Object.keys(pro.companies[1]), ["view", "url", "logo", "description", "detail"]), pro.companies);
+  check("each link opens that company", pro.companies.every((c) => c.url === `${BASE}/?sig=${pro.day}&c=${idIn(c)}`));
+
+  check("Pro: what the company does, in its first sentence, with the person in the next one left out", (pro.companies[0] as OpenCompany).description === "Makes scheduling software for clinics.", pro.companies[0]);
+  const quiet = async (k: Who) => {
+    const a = JSON.stringify(await st());
+    const c = await card(emailOf(k));
+    return { a, b: JSON.stringify(await st()), c };
+  };
+  const q = await quiet("TRIAL");
+  check("the trial: named and described as Pro is, and asking changes nothing at all", q.a === q.b && q.c.companies[0]?.view === "open" && q.c.companies.length === 3, q.c);
+  check("asking for Pro's changed nothing either", stateBefore === stateAfter);
+
+  const f = await quiet("FREE");
+  // Without the free move, and without the empty marks it was put beside.
+  const strip = (s: string) => {
+    const { moves, ...x } = JSON.parse(s) as { moves?: Record<string, Record<string, unknown>> };
+    delete moves?.[ID.FREE]?.free;
+    const kept = Object.entries(moves ?? {}).filter(([, v]) => Object.values(v).some((y) => Object.keys(y as object).length));
+    return JSON.stringify([kept, Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))]);
+  };
+  check("Free: only which company is today's free move may be settled, as Home does", strip(f.a) === strip(f.b) && f.a !== f.b);
+  if (process.env.CARD_SHOW) for (const x of [pro, q.c, f.c]) console.log("\n" + JSON.stringify(x, null, 1));
+  const freeHome = (await homeDay(TOK.FREE, "UTC"))!;
+  check("Free: the one named is the one Home opens free", f.c.companies.length === 3 && idIn(f.c.companies[0]) === freeHome.picks[0].co.id, [f.c.companies.map(idIn), freeHome.picks.map((p) => p.co.id)]);
+  const allNames = new Map([...PICKABLE.map((p) => [I.pubId(p[0]), p[1]] as const), ...DEALS.map((d) => [I.pubId(d[0]), d[1]] as const)]);
+  const first = f.c.companies[0] as OpenCompany;
+  check("Free: its name is its own, and its About stays in Merlin until it is opened, on the trial too", first.name === allNames.get(idIn(first)!) && first.description === null && (q.c.companies[0] as OpenCompany).description === null, first);
+  const calm = await card(emailOf("CALM"));
+  check("nothing fits: a member with no companies", calm.member === true && calm.companies.length === 0, calm);
+
+  console.log("\nWhat never leaves");
+  const cards = [pro, q.c, f.c, await card(emailOf("LONG")), await card(emailOf("CAL")), await card(emailOf("DAY1"))];
+  const people = [...CONNECTIONS.map((c) => c.l), ...PEERS.map((p) => p.name), "Loopmade", "Whitmade", "Marcus", "Priya", "Lena", "Noor"];
+  const every = JSON.stringify(cards);
+  check("no person, no email, no phone, no pay", !people.some((p) => every.includes(p)) && !/@/.test(every) && !/\/hr|per month|a month|an hour/i.test(every));
+  check("connection is always null", cards.every((c) => c.companies.every((x) => x.view !== "open" || x.connection === null)));
+  check("a described company's texts never name it", cards.every((c) => c.companies.every((x) => x.view === "open" || !W.says(`${x.description} ${x.detail}`, [allNames.get(idIn(x)!) ?? "?"], true))));
+  check("every text fits, with no long dash, and no bare It or This", cards.every((c) => c.companies.every(fits)) && !/[\u2013\u2014]/.test(every) && !/"(?:It|This|Its) /.test(every));
+
+  console.log("\nA company set aside");
+  const gone = pro.companies[0];
+  await T.perform(TOK.NEW, { type: "move", id: idIn(gone)!, op: "snooze" } as never, BASE);
+  const after = await card(emailOf("NEW"));
+  check("the company is gone on the very next ask", !after.companies.some((c) => idIn(c) === idIn(gone)) && after.companies.length > 0, after.companies.map(idIn));
+
+  console.log("\nThe words");
+  const X = T0.TEXT;
+  check("cut at a word, marked, never past the length", (() => {
+    const s = "Makes scheduling software for the clinics that see patients every day of the week and on most holidays as well, from the first call.";
+    const c = W.cutWords(s, X.description);
+    return c.length <= X.description && c.endsWith("…") && s.startsWith(c.slice(0, -1)) && /[\s,.]/.test(s[c.length - 1]) && W.cutWords("Alderbrook Labs", 60) === "Alderbrook Labs" && W.cutWords("x".repeat(80), 60) === "";
+  })());
+  check("a cut never ends on a small word", W.cutWords("Makes tools for the clinics", 20) === "Makes tools…", W.cutWords("Makes tools for the clinics", 20));
+  check("every cut from 20 to 110 characters fits", Array.from({ length: 91 }, (_, i) => i + 20).every((m) => W.cutWords("Runs freight lanes across Texas, Ohio and Maine for shippers that move cold goods, and bills them the same day they land there.", m).length <= m));
+  const sig = (kind: string, line: string, more: Partial<Parameters<typeof W.signalOf>[0]> = {}) => W.signalOf({ row: { kinds: [kind], lines: [line], sigs: [{ kind, line }] } as never, hiring: false, fn: "Sales", gapUnchecked: false, people: ["Vera Tran"], ...more });
+  check("who the member knows, their investor and another member's word are never the signal", ["connection-moved", "member-need", "investor-new-company", "investor-add-on"].every((k) => sig(k, "Raised a Series B · x") === null) && sig("seat-need", "Hired someone you know as VP Sales · x") === null && sig("funding", "Raised a Series B from an investor you worked with · x") === null);
+  check("a person, their address, a phone or pay in a signal is never sent", [sig("news", "Named Vera Tran as chair · x"), sig("news", "Write to jobs@example.com · x"), sig("news", "Call 415 555 0100 now · x"), sig("news", "Pays $200/hr for the work · x"), sig("news", "New CEO Marcus Bell · x")].every((x) => x === null));
+  check("an open role whose title can't be said is still an open role", sig("role", "Open role: Sales lead, $200/hr · x") === "Has an open Sales role", sig("role", "Open role: Sales lead, $200/hr · x"));
+  check("an empty seat Merlin has not checked is only a maybe", sig("gap", "Lists no Sales leader on its team page · x", { gapUnchecked: true }) === "May need a Sales leader" && sig("gap", "Lists no Sales leader on its team page · x") === "Lists no Sales leader on their team page");
+  check("a company's own line with a person in it is left out", W.about("Coppervale Health was founded by Vera Tran to help clinics.", []) === null && W.about("Coppervale Health helps clinics run on time. Vera Tran leads the company.", ["Vera Tran"]) === "Coppervale Health helps clinics run on time.");
+  check("facts read as promised", same(W.factsOf({ industry: "SaaS", employees: "11–50", revenue: "$5M–$20M", region: null, country: "United States" }), ["SaaS", "11 to 50 people", "$5M to $20M revenue", "United States"]));
+  check("described from free facts alone", W.describe({ industry: "SaaS", employees: null, revenue: null, region: "Texas", country: null }) === "A SaaS company in Texas" && W.describe({ industry: null, employees: null, revenue: null, region: null, country: "United States" }) === "A company that fits your ideal client");
+  check("13:30 UTC: today before it, tomorrow at it and after", T0.refreshAfter(Date.UTC(2026, 0, 5, 13, 29)) === "2026-01-05T13:30:00Z" && T0.refreshAfter(Date.UTC(2026, 0, 5, 13, 30)) === "2026-01-06T13:30:00Z" && T0.refreshAfter(Date.UTC(2026, 11, 31, 20)) === "2027-01-01T13:30:00Z");
+
+  console.log("\nThe logos");
+  const Lg = await import("../lib/logo");
+  const G = await import("../lib/card/logos");
+  const { loadSharp } = await import("../lib/picture");
+  const sharp = (await loadSharp())!;
+  const png = async (svg: string) => new Uint8Array(await sharp(Buffer.from(svg)).png().toBuffer());
+  const pale = await png('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><path d="M48 8 88 80H8Z" fill="#fff"/></svg>');
+  const dark = await png('<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96"><path d="M48 8 88 80H8Z" fill="#123"/></svg>');
+  const img = (b: Uint8Array) => ({ body: new Uint8Array(b).buffer as ArrayBuffer, type: "image/png" });
+  check("a white logo sits on a dark tile, a dark one on white", (await G.tileFor(img(pale))) === "#0F172B" && (await G.tileFor(img(dark))) === "#FFFFFF");
+  check("a file that is no picture sits on white, with no error", (await G.tileFor(img(new Uint8Array([1, 2, 3])))) === "#FFFFFF");
+  check("no logo on file: null, never a link to nothing", cards.every((c) => c.companies.every((x) => x.logo === null)));
+  const site = createServer((rq, rs) => {
+    if (rq.url === "/") return void rs.writeHead(200, { "content-type": "text/html" }).end('<html><head><link rel="icon" sizes="96x96" href="/i.png"></head></html>');
+    if (rq.url === "/i.png") return void rs.writeHead(200, { "content-type": "image/png" }).end(Buffer.from(pale));
+    rs.writeHead(404).end();
+  });
+  await new Promise<void>((done) => site.listen(0, "127.0.0.1", done));
+  Lg.iconTest.opts = { resolve: async () => ["127.0.0.1"], allow: { loopback: true, port: (site.address() as AddressInfo).port } } as never;
+  Lg.iconTest.dir = path.join(dir, "icons");
+  process.env.RN_LOGO_LOOKUP = "on";
+  Lg.forgetIcons();
+  const id = idIn(after.companies[0])!;
+  check("a logo Merlin has: the color for behind it", (await G.iconFor(id, 5000)) === "#0F172B");
+  check("a slow look-up is left out, not waited for", (await G.iconFor(I.pubId("c_lpnobody"), 5000)) === null);
+  process.env.RN_LOGO_LOOKUP = "off";
+  site.close();
+  check("the picture may show on another site only while the card is on", (() => {
+    const on = Lg.iconResponse(img(dark)).headers.get("cross-origin-resource-policy");
+    delete process.env.RN_CARD;
+    const off = Lg.iconResponse(img(dark)).headers.get("cross-origin-resource-policy");
+    process.env.RN_CARD = "1";
+    return on === "cross-origin" && off === "same-origin";
+  })());
+
+  console.log("\nQuiet");
+  K.forgetTurns();
+  const all = logged.join("\n");
+  check("no key, address or company was logged", ![LIVE, NEXT, TEST, "example.com", ...allNames.values()].some((x) => all.includes(x)), logged.slice(0, 5));
+  check("nothing outside Merlin was asked", outside === 0, outside);
+  // Its own email is not sent: the world has no key for one.
+  const { closeAccount } = await import("../lib/account");
+  await closeAccount(TOK.NEW);
+  check("a closed account is not a member, at once", (await ask({ email: emailOf("NEW") })).body.member === false);
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
+
+/** The next 60 requests in one clock minute: waits when fewer than 15 seconds of it are left. */
+async function oneMinute() {
+  const left = 60_000 - (Date.now() % 60_000);
+  if (left < 15_000) await new Promise((r) => setTimeout(r, left + 50));
+}
+
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

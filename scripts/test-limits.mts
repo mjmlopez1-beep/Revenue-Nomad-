@@ -313,6 +313,7 @@ const REGISTERED: [string, string, string][] = [
   ["MAX_BYTES", "lib/scan/sources/ats.ts", "Bytes read from a job board."],
   ["MAX_ROLES", "lib/scan/collect.ts", "Roles a scan keeps."],
   ["MAX_BYTES", "lib/logo.ts", "Bytes of a logo."],
+  ["CARD_PER_DAY", "lib/card/keys.ts", "Answers a day for one of Revenue Nomad's keys (429 with Retry-After, checked at its edge in test-rn-card). No member meets it."],
   ["QUEUE_MAX", "lib/logo.ts", "Logos waiting to be read."],
   ["MAX_ASPECT", "lib/logo.ts", "A logo's widest shape."],
   ["ANSWER_MAX", "lib/preview.ts", "Characters in a preview answer."],
