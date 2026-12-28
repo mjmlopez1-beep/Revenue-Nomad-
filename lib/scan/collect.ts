@@ -552,6 +552,7 @@ export async function collectOpenRoles(
 
   const kept: ScanRole[] = [];
   const screenedOut: ScanScreenedOut[] = [];
+  const stillUp: string[] = [];
   const results: ScanSourceResult[] = [];
   let since = performance.now();
   for (const [i, res] of settled.entries()) {
@@ -577,11 +578,12 @@ export async function collectOpenRoles(
       if (out.role) {
         kept.push(out.role);
         matched++;
-      } else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
+      } else if (out.skip === "stale" && raw.fractionalBoard && raw.url) stillUp.push(String(raw.url));
+      else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
     }
     results.push({ source, fetched: raws.length, matched });
   }
 
   const all = newestFirst(markReposts(dedupeRoles(kept)));
-  return { roles: all.slice(0, opts.max ?? MAX_ROLES), all, sources: results, seenKeys: all.map((r) => r.key), screenedOut };
+  return { roles: all.slice(0, opts.max ?? MAX_ROLES), all, sources: results, seenKeys: all.map((r) => r.key), screenedOut, ...(stillUp.length ? { stillUp } : {}) };
 }

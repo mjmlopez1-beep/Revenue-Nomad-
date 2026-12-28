@@ -296,6 +296,22 @@ try {
     check("the links on Data go to controls that are there", [...src("app/post/admin3/Data3.tsx").matchAll(/href="#\/c\/(\w+)"|to: "(\w+)"/g)].every((m) => items.some((y) => y.key === (m[1] ?? m[2]))));
   }
 
+  /* The scan's boards */
+  {
+    const { boardRows } = await import("../app/post/Admin");
+    const at = "2026-12-04T12:00:00Z";
+    const src1 = (source: string, fetched: number, matched: number, error?: string) => ({ source, fetched, matched, ...(error ? { error } : {}) });
+    const b = (source: string, healthy: boolean, o: object = {}) => ({ source, healthy, lastOkAt: at, baseline: 20, workedAt: at, ...o });
+    const rows = boardRows({
+      scan: { sources: [src1("quiet", 0, 0, "No postings read"), src1("few", 5, 5), src1("fine", 40, 20), src1("first", 0, 0, "HTTP 403 from jobs.example")] },
+      boards: [b("quiet", false), b("few", true, { low: true }), b("fine", true), b("first", false, { baseline: 0, lastOkAt: null, workedAt: null })],
+    } as never);
+    const of = (s: string) => rows.find((r) => r.source === s)?.problem ?? null;
+    check("a board that stopped giving postings says so, with the day it last worked", /^No postings read\. Last worked Dec 4, .*It usually matches 20 roles\.$/.test(of("quiet") ?? ""), of("quiet"));
+    check("one under half of its usual twice says so, a clean one says nothing", of("few") === "Under half of its usual, two runs in a row." && of("fine") === null, [of("few"), of("fine")]);
+    check("one that never worked says so", (of("first") ?? "").startsWith("HTTP 403 from jobs.example. Never worked."), of("first"));
+  }
+
   /* What each run came to */
   {
     const O = await import("../lib/jobOutcome");
