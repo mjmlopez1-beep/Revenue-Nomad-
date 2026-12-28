@@ -2,7 +2,8 @@
  * The scheduler's part (lib/jobs.ts): the list of profiles, what is past its time, the day's list of what looked at others (pool.ts),
  * yesterday's counts in the log, and "A company looked at you", a switch in Notifications like the others (lib/inbox.ts "looking"): Slack and the bell on the day, one line in Monday's email.
  *
- * Slack names the company to a member who can see it, once a company a day. The bell and the email's line wait in the state file, so they say
+ * Slack names the company to a member on Pro who can see it, once a company a day. On Free, and past the month's names, it says what the
+ * list says of a company with no name: its kind, size and state (about.ts), where it looked and the day, with a button to the page. The bell and the email's line wait in the state file, so they say
  * that a company looked, or how many, and never which. Nothing names a person, and a member's own client is never news.
  */
 import { FIXED_NAMES, emptyWatch, fixedPref, logAlert, pushInbox, type QueuedLine } from "../inbox";
@@ -13,7 +14,8 @@ import { visitorsOn, visitorsSeen } from "./env";
 import { makePool } from "./pool";
 import { lookingCount, visitorFacts, type VisitorFacts } from "./read";
 import { flushVisitors, forgetOld, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
-import { countWords, lookedWords, visitLine } from "./words";
+import { visitorPlan } from "./plan";
+import { countWords, lookedWords, unnamedLine, unnamedWords, visitLine } from "./words";
 
 /** Slack posts one member gets in a day, over all companies. */
 export const LOOK_ALERTS_DAILY = 10;
@@ -22,6 +24,7 @@ const WEEKLY_FROM = 10;
 const WEEKLY_TILL = 13;
 const HOUR = 3_600_000;
 const HREF = "/?p=radar&look=";
+const OFF_WORDS = "You can turn these posts off in Notifications.";
 let busy = false;
 let actedAt = 0;
 let weeklyDone = "";
@@ -71,10 +74,11 @@ async function tellToday(nowMs: number): Promise<number> {
   for (const m of await lookedAt(today)) {
     const pref = fixedPref(await loadState(), m.id, "looking");
     if (!pref.on || !(pref.bell || pref.slack)) continue;
-    const rows = ((await visitorFacts(m, nowMs, false))?.mine ?? []).filter((r) => r.latest === today && !r.client);
+    const facts = await visitorFacts(m, nowMs, false, pref.slack);
+    const rows = (facts?.mine ?? []).filter((r) => r.latest === today && !r.client);
     if (!rows.length) continue;
     if (pref.bell) await ring(m.id, today, nowMs);
-    if (pref.slack) sent += await post(m, rows, today, nowMs);
+    if (pref.slack) sent += await post(m, rows, facts!.tell!, today, nowMs);
   }
   return sent;
 }
@@ -89,21 +93,32 @@ async function ring(member: string, today: string, nowMs: number): Promise<void>
   });
 }
 
-/** The member's own Slack: the company, what it did today, and the note as the green button. */
-async function post(m: Member, rows: VisitorFacts["mine"], today: string, nowMs: number): Promise<number> {
+/** The member's own Slack: the company, what it did today, and the note as the green button. Without a name: what kind of company, and the page. */
+async function post(m: Member, rows: VisitorFacts["mine"], tell: NonNullable<VisitorFacts["tell"]>, today: string, nowMs: number): Promise<number> {
   const [s, p, n] = await Promise.all([loadState(), visitorsPool(), import("../notify/index")]);
   const base = n.baseOf(s);
-  if (!base || tableInternals.freeNow(s, m.id, nowMs) || !n.connectedFor(s, m.id)) return 0;
+  if (!base || !n.connectedFor(s, m.id)) return 0;
   const told = new Map((await p.query<{ company: string; day: string }>("SELECT company, day::text AS day FROM visitor_told WHERE member = $1", [m.id])).rows.map((r) => [r.company, r.day]));
   let left = LOOK_ALERTS_DAILY - [...told.values()].filter((d) => d === today).length;
   let sent = 0;
   for (const r of rows) {
-    const site = r.company.website;
-    if (left <= 0 || r.company.locked || !site || !deservesAlert(r, today, told.get(site) ?? null)) continue;
+    const { site, about } = tell.get(r.ref)!;
+    // The plan as it is at this post, not as the list was made: one that ended a moment ago names nobody.
+    const now = await loadState();
+    const plan = visitorPlan(now, m.id, nowMs);
+    const unnamed = plan === "free" || tableInternals.freeNow(now, m.id, nowMs) || (!!plan && r.company.locked);
+    // While plans aren't live, one still locked in the table is no post, as before.
+    if (left <= 0 || (!unnamed && (r.company.locked || !r.company.website)) || !deservesAlert(r, today, told.get(site) ?? null)) continue;
     // Told is written before the post, in one statement: two looks at once never send it twice.
     const mine = await p.query("INSERT INTO visitor_told AS t (member, company, day) VALUES ($1, $2, $3::date) ON CONFLICT (member, company) DO UPDATE SET day = excluded.day WHERE t.day < excluded.day", [m.id, site, today]);
     if (!mine.rowCount) continue;
     left--;
+    if (unnamed) {
+      const line = unnamedLine(about, r, today);
+      const quiet = { kind: "watch" as const, count: 1, headline: unnamedWords(about, r), lines: [line], footer: OFF_WORDS, url: `${base}${HREF}1`, button: "See who looked", entries: [{ title: line }] };
+      if (await n.postToKind(m.id, "slack", quiet, [{ alert: "looking", count: 1 }])) sent++;
+      continue;
+    }
     const name = r.company.name ?? site;
     const id = r.company.companyId ? tableInternals.pubId(r.company.companyId) : null;
     const at = `${base}${HREF}${encodeURIComponent(id ?? "1")}`;
@@ -111,7 +126,7 @@ async function post(m: Member, rows: VisitorFacts["mine"], today: string, nowMs:
     const ok = await n.postToKind(
       m.id, "slack",
       {
-        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [visitLine(r)], footer: "You can turn these posts off in Notifications.",
+        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [visitLine(r)], footer: OFF_WORDS,
         ...(id ? { url: `${at}&write=1`, button: "Write a note", second: { text: "See the visits", url: at } } : { url: at, button: "See the visits" }),
         entries: [{ title: visitLine(r).replace(/\.$/, ""), ...(id ? { image: { url: `${base}/api/logo/${encodeURIComponent(id)}?mail=1`, alt: name } } : {}) }],
       },

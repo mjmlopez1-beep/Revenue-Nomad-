@@ -629,6 +629,8 @@ const React = await import("react");
   const alertRows = (me: object) => A3.alertGroups({ me: { id: "m", name: "Mira", savedViews: [], plan: { name: "pro", tier: "pro" }, ...me } as never, email: true, digest: true, integ: null, close: null, alerts: null, starters: [], nowMs: NOW }).flatMap((g) => g.rows).filter((x) => x.id === "looking");
   const sw = alertRows({ visitors: true });
   check("A company looked at you is a switch in Notifications, for Slack, the bell and email", sw.length === 1 && sw[0].name === "A company looked at you" && sw[0].canSwitch && sw[0].on && ["email", "slack", "bell"].every((k) => sw[0].chips.some((c) => c.key === k)) && alertRows({}).length === 0, sw);
+  const freeRow = alertRows({ visitors: true, plan: { name: "free", tier: null, live: true, gated: true } })[0];
+  check("on Free its Slack switch is no Pro one", freeRow.chips.find((c) => c.key === "slack")!.state !== "pro" && freeRow.det === "You see what kind of company, never its name", freeRow);
   check("the number is on the tab", /\{n \? <span className="cb-n">\{n\}<\/span> : null\}/.test(src("app/post/ui3/Crystal.tsx")));
 }
 
@@ -687,12 +689,17 @@ const slack: { text: string; raw: string }[] = [];
 const mails: { to: unknown; subject: string; text: string; html: string }[] = [];
 /** What Revenue Nomad answers about a sign-in email, made up. Null: it is never asked. */
 let rnSays: (() => Response) | null = null;
+/** What happens as a Slack post leaves, once. */
+let atSlack: (() => Promise<unknown>) | null = null;
 globalThis.fetch = (async (u: unknown, init?: RequestInit) => {
   if (rnSays && String(u).includes("/integrations/operators/lookup")) return rnSays();
   const body = JSON.parse(String(init?.body ?? "{}"));
   if (String(u) === "https://api.resend.com/emails") return mails.push(body), Response.json({ id: "x" });
   if (!String(u).startsWith("https://hooks.slack.com/")) throw new Error("nothing else may leave");
   slack.push({ text: body.text, raw: String(init?.body) });
+  const then = atSlack;
+  atSlack = null;
+  await then?.();
   return new Response("ok");
 }) as typeof fetch;
 const said: string[] = [];
@@ -1381,6 +1388,11 @@ try {
 
   /* Slack, the bell and email */
   const bellOf = async (id: string) => ((await t.loadState()) as Any).inbox?.[id]?.filter((x: Any) => x.kind === "looking") ?? [];
+  // What the plans' part above posted on Free is set aside.
+  check("nothing posted on Free so far named a company", slack.every((x) => !/fernhill|northwind|juniper|quarry|larkspur|zebrano/i.test(x.raw)), slack.map((x) => x.text));
+  slack.length = 0;
+  await db.query("DELETE FROM visitor_told");
+  await t.tableInternals.mutate((d) => void ((d as Any).inbox = {}));
   const told = await Tick.visitorsTick(NOW);
   await settled();
   const post = slack.find((x) => /Fernhill/.test(x.text));
@@ -1415,10 +1427,79 @@ try {
   check("with the bell off there is the Slack post, and no line in the bell", p3.slack && !p3.bell && rang === 1 && slack.length === 3 && (await bellOf("m_ana")).length === 2, [p3, rang, slack.length]);
   await looking("m_ana", { bell: true });
   await plans(true);
-  await visit(A(1), "ana-asks", NOW + 4 * DAY);
-  const onFree = await Tick.visitorsTick(NOW + 4 * DAY);
-  await settled();
-  check("on Free there is no Slack post, and the bell rings", onFree === 0 && slack.length === 3 && (await bellOf("m_ana")).length === 3, [onFree, slack.length, (await bellOf("m_ana")).length]);
+  {
+    // On Free: the list's own words for a company with no name, and nothing that gives one away, whatever they have open or had.
+    const day = NOW + 4 * DAY;
+    const iso = (d: number) => new Date(day + d * DAY).toISOString();
+    const bill = (rec: object | null) => t.tableInternals.mutate((d) => void (((d as Any).billing ??= { members: {}, events: [], payments: [], ended: [] }).members.m_ana = rec ?? {}));
+    const add = (company: string, on = day, page = "profile") => db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, $2, $3, 'ana-asks', 'Finance', $4) ON CONFLICT DO NOTHING", [C.dayOf(on), company, key, page]);
+    const again = () => db.query("DELETE FROM visitor_told WHERE member = 'm_ana' AND day = $1::date", [C.dayOf(day)]);
+    const sends = async (at = day) => { const from = slack.length; const n = await Tick.visitorsTick(at); await settled(); const got = slack.slice(from); return { n, got, texts: got.map((x) => x.text) }; };
+    const pro = { proUntil: iso(200), paidSince: iso(-20), interval: "month", tier: "pro" };
+    // A name, a website, a logo, the id that opens it, the note's link, or a person.
+    const ids = ["c_fern", "c_freight1", "c_law2", "c_lark"].map((x) => t.tableInternals.pubId(x));
+    const bare = (x: { raw: string }) => !/fernhill|zebrano|larkspur|northwind|nowhere|\.example(?!\.com)|api\/logo|image_url|write=1|Ben Books|Someone at/i.test(x.raw) && !ids.some((id) => x.raw.includes(id)) && buttons(x.raw).join() === "See who looked*" && (x.raw.match(/look=[^"&]*/g) ?? []).every((l) => l === "look=1");
+    await bill(null);
+    const rung = (await bellOf("m_ana")).length;
+    await visit(A(1), "ana-asks", day);
+    for (const c of ["zebrano-freight1.example", "zebrano-law2.example", "nowhere.example"]) await add(c);
+    const f = await sends();
+    check("on Free each company that looked is a Slack post with no name, one they have open among them, and the bell rings", f.n === 4 && f.got.length === 4 && f.got.every(bare) && (await bellOf("m_ana")).length === rung + 1, f.got.map((x) => x.raw));
+    check("...it says the kind, the size, the state, where it looked and the day, as the list does", f.texts.some((x) => x === "A freight company read your profile. 200 to 500 people \u00b7 Texas \u00b7 Your Revenue Nomad profile \u00b7 Today") && f.texts.some((x) => x.startsWith("A software company")), f.texts);
+    check("...of a kind with fewer than 5 companies, or one not on file, only that a company looked", f.texts.filter((x) => x === "A company read your profile. Your Revenue Nomad profile \u00b7 Today").length === 2 && !/legal|law/i.test(JSON.stringify(f.got)), f.texts);
+    check("...once a company a day on Free too", (await sends(day + 60_000)).n === 0);
+    const offed = await looking("m_ana", { slack: false });
+    await again();
+    const hush = await sends();
+    const onAgain = await looking("m_ana", { slack: true });
+    check("...off in Notifications, and on again there without Pro", !offed.slack && hush.n === 0 && onAgain.slack, [offed, hush.texts, onAgain]);
+    // Five builders in two states: Texas alone has 2 of them, so it isn't said.
+    await db.query("DELETE FROM visitor_days WHERE company LIKE 'zebrano-%' OR company = 'nowhere.example'");
+    await add("zebrano-build2.example");
+    await again();
+    const b5 = await sends();
+    check("...where kind, size and state fit fewer than 5 companies the state goes", b5.got.every(bare) && b5.texts.includes("A construction company read your profile. 50 to 200 people \u00b7 Your Revenue Nomad profile \u00b7 Today") && !/Texas|Ohio/.test(JSON.stringify(b5.got)), b5.texts);
+    await db.query("DELETE FROM visitor_days WHERE company LIKE 'zebrano-%'");
+    await add("zebrano-freight1.example");
+    await bill(pro);
+    await again();
+    const p = await sends();
+    check("on Pro the posts are as they were: the name, its logo and the note", p.n === 2 && p.texts.some((x) => /^Someone at Fernhill Data /.test(x)) && p.texts.some((x) => /^Someone at Freight Zebrano A /.test(x)) && p.got.every((x) => buttons(x.raw)[0] === "Write a note*"), p.texts);
+    await bill({ ...pro, proUntil: iso(-0.01) });
+    await again();
+    const down = await sends();
+    check("after a move to Free nobody is named, the ones Pro had named among them", down.n === 2 && down.got.every(bare), down.got.map((x) => x.raw));
+    await bill({ trialStartedAt: iso(-13), trialEndsAt: iso(0.5) });
+    await again();
+    const trial = await sends();
+    await bill({ trialStartedAt: iso(-14), trialEndsAt: iso(-0.01) });
+    await again();
+    const ended = await sends();
+    check("the trial names them, and the moment it ends it names nobody", trial.texts.every((x) => x.startsWith("Someone at ")) && trial.n === 2 && ended.n === 2 && ended.got.every(bare), [trial.texts, ended.texts]);
+    await bill(pro);
+    await again();
+    atSlack = () => bill(null);
+    const mid = await sends();
+    check("a plan that ends between two posts: the second one names nobody", mid.n === 2 && /^Someone at /.test(mid.texts[0]) && bare(mid.got[1]), mid.texts);
+    // Pro, with the month's names used up. Fernhill is theirs whatever the plan.
+    await bill(pro);
+    const month = C.monthOf(day);
+    const kept = (await db.query("SELECT company, month::text AS month, last::text AS last FROM visitor_names WHERE member = 'm_ana'")).rows;
+    await db.query("DELETE FROM visitor_names WHERE member = 'm_ana'");
+    await db.query("INSERT INTO visitor_names (member, company, month, last) SELECT 'm_ana', 'used' || i || '.example', $1::date, $2::date FROM generate_series(1, 50) AS i", [month, C.dayOf(day)]);
+    await again();
+    const past = await sends();
+    check("on Pro past the month's 50, the described words, and one they have open keeps its name", past.n === 2 && past.got.filter(bare).length === 1 && past.texts.some((x) => /^Someone at Fernhill Data /.test(x)) && past.texts.some((x) => x.startsWith("A freight company read your profile.")), past.texts);
+    await db.query("DELETE FROM visitor_names WHERE member = 'm_ana'");
+    for (const k of kept) await db.query("INSERT INTO visitor_names (member, company, month, last) VALUES ('m_ana', $1, $2::date, $3::date)", [k.company, k.month, k.last]);
+    await db.query("DELETE FROM visitor_days WHERE company LIKE 'zebrano-%'");
+    const errors: string[] = [];
+    for (const k of ["follows", "known"]) await t.perform("tok-m_ana", { type: "alerts.fixed", key: k, slack: true } as never).catch((e) => errors.push(e.message));
+    await bill(null);
+    for (const k of ["follows", "known"]) await t.perform("tok-m_ana", { type: "alerts.fixed", key: k, slack: true } as never).catch((e) => errors.push(e.message));
+    check("the other alerts stay Pro's in Slack", errors.join("|") === Array(2).fill("Slack for this alert is part of Pro.").join("|") && !t.alertKindOpen(await t.loadState(), "m_ana", "message") && !t.alertKindOpen(await t.loadState(), "m_ana", "seat"), errors);
+    await t.tableInternals.mutate((d) => void ((d as Any).billing = undefined));
+  }
   await plans(false);
   const crowded = NOW + 5 * DAY;
   await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, 'crowd' || i || '.example', $2, 'ana-asks', 'Finance', 'profile' FROM generate_series(1, $3::int) AS i", [C.dayOf(crowded), key, Tick.LOOK_ALERTS_DAILY + 1]);

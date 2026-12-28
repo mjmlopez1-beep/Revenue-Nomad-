@@ -39,6 +39,8 @@ export function whereWords(r: Row): string {
 }
 /** Slack's one line. */
 export const visitLine = (r: Row): string => (r.dayCount > 1 ? `${r.dayCount} days in the last 7.` : r.days[1] ? `The last visit was ${shortDay(r.days[1].day)}.` : `${where(r.days)}.`);
+/** Slack's one line under a company with no name: its size and state, as the list has them, then where it looked and the day. */
+export const unnamedLine = (a: About, r: Row, today: string): string => [sizePlace(a), whereWords(r), dayWord(r.latest, today)].filter(Boolean).join(" · ");
 /** The visits, the newest day first. `hot`: pricing. */
 export const trailOf = (r: Row, today: string): { page: string; day: string; hot: boolean }[] =>
   r.days.flatMap((d) => ORDER.filter((k) => d.pages.includes(k)).map((k) => ({ page: PAGE_WORDS[k], day: dayWord(d.day, today), hot: k === "pricing" })));

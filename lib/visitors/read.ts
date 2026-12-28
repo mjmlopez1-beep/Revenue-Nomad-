@@ -71,12 +71,14 @@ export interface VisitorFacts {
   hidden: { ref: string; company: SeenCompany }[];
   /** Their plan here and the names they used this month. Null while plans aren't live. */
   plan: { name: VisitorPlan; used: number } | null;
+  /** For Slack alone (`tell`), by a row's ref: the company's website, so it is told once a day whether it has a name here or not, and what may be said of it without one. Never sent to a screen. */
+  tell: Map<string, { site: string; about: About }> | null;
 }
 
 /** A row's own key, which stands for the company to this member alone. */
 const lookRef = (member: string, company: string): string => tableInternals.pubId(`look ${member} ${company}`);
-/** Everything a screen needs for this member, or null while off. `pool`: what is at others too (an alert never reads it). */
-export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true): Promise<VisitorFacts | null> {
+/** Everything a screen needs for this member, or null while off. `pool`: what is at others too (an alert never reads it). `tell`: what a Slack post needs. */
+export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, tell = false): Promise<VisitorFacts | null> {
   if (!visitorsOn()) return null;
   const go = (await settledFns([me.id], nowMs)).get(me.id);
   const [seed, s, p, wrong] = await Promise.all([loadSeed(), loadState(), visitorsPool(), settledWrong()]);
@@ -128,7 +130,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
   const names = plan
     ? await claimNames(me.id, plan, [...own7.map((r) => ({ company: r.company, latest: r.latest })), ...told.filter((x) => !open(x)).sort((a, b) => (lockedOrder(a) < lockedOrder(b) ? -1 : 1)).map((company) => ({ company, latest: null }))], nowMs)
     : null;
-  const words = pool ? await describer(seed, s, fn, warmOpensOf(seed, s, me).nameOnly) : null;
+  const words = pool || tell ? await describer(seed, s, fn, warmOpensOf(seed, s, me).nameOnly) : null;
   const made = new Map<string, SeenCompany>();
   const seen = (company: string): SeenCompany => {
     const had = made.get(company);
@@ -163,6 +165,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true):
     pool: told.sort(by).map((x) => ({ ref: lookRef(me.id, x), company: seen(x) })),
     hidden: voted.sort(by).map((x) => ({ ref: hiddenRef(me.id, x), company: seen(x) })),
     plan: plan && { name: plan, used: names!.used },
+    tell: tell ? new Map(mine.map((r) => [lookRef(me.id, r.company), { site: r.company, about: words!.unnamed(idOf(r.company)).about }])) : null,
   };
 }
 

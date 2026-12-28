@@ -364,7 +364,8 @@ export async function performInbox(token: string | null, a: { type: string } & R
     if (!fixedKeys(s0).includes(key as FixedKey)) throw new ActionError("That alert isn't one Merlin has.");
     const k = key as FixedKey;
     const free = T.freeNow(s0, m.id);
-    if (a.slack === true && free) throw new ActionError("Slack for this alert is part of Pro.");
+    // Who's looking posts on Free too, without a name (lib/visitors/tick.ts).
+    if (a.slack === true && free && k !== "looking") throw new ActionError("Slack for this alert is part of Pro.");
     const alerts = await T.mutate((d) => {
       d.alertPrefs ??= {};
       const cur = fixedPref(d, m.id, k);

@@ -17266,7 +17266,7 @@ export const onFreePlan = (s: State, memberId: string, nowMs = Date.now()): bool
 export async function agentAccessOpen(memberId: string): Promise<boolean> {
   return !freeNow(await loadState(), memberId);
 }
-/** Slack and webhooks: Free gets the weekly roles post only. Message and seat alerts are Pro's. */
+/** Slack and webhooks: Free gets the weekly roles post, and "A company looked at you" without a name (lib/visitors/tick.ts asks its own rule). Message and seat alerts are Pro's. */
 export function alertKindOpen(s: State, memberId: string, kind: string): boolean {
   return kind === "roles" || !freeNow(s, memberId);
 }
