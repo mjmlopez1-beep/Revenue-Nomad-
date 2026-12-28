@@ -52,7 +52,7 @@ const tables = T.tableInternals;
  * stand in until their refresh (lib/radar/signals.ts staleFor), and a page from each side of it ranks ways in differently: which of
  * the two a page got was the machine's speed, and two pages that must be the same were not.
  */
-const settled = async () => (await import("../lib/radar/signals")).freshPasses(await T.loadSeed(), await T.loadState(), Date.now());
+const settled = async (at = Date.now()) => (await import("../lib/radar/signals")).freshPasses(await T.loadSeed(), await T.loadState(), at);
 
 const asks = () => {
   const names = ["perfco 7", "labs", "saas", "austin", "zz no such", "11–50", "marketing", "a"];
@@ -354,6 +354,9 @@ async function change(): Promise<void> {
   let n = 0;
   for (let r = 0; r < 12; r++) {
     if (r % 2) await change();
+    // One moment for both answers, and the passes of this very state: a refresh that lands between the two moves a company's place on the map a hair (62.1, then 62).
+    const at = Date.now();
+    await settled(at);
     const m = W.ACTIVE[r % 9];
     for (let k = 0; k < 4; k++) {
       const a = asks();
@@ -361,9 +364,9 @@ async function change(): Promise<void> {
       const size = pick([50, 50, 200, 7]);
       TP.forgetTargets(m.id);
       process.env.RN_LIST_INDEX = "off";
-      const x = await TP.targetsPage(m.token, a, from, size);
+      const x = await TP.targetsPage(m.token, a, from, size, at);
       delete process.env.RN_LIST_INDEX;
-      const y = await TP.targetsPage(m.token, a, from, size);
+      const y = await TP.targetsPage(m.token, a, from, size, at);
       n++;
       if (JSON.stringify(x) !== JSON.stringify(y)) wrong.push({ m: m.id, a, from, differ: parts(x, y) });
     }
