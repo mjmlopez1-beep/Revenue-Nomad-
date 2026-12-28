@@ -6,7 +6,8 @@
  * API's own usage (chargeIn). Null when it can't be used: the caller's rules answer instead.
  *
  * What goes in: the fields the run carries (never a transcript, never a locked company's name: the
- * item never holds one), and the attachments the member picked. Nothing is kept but the answer.
+ * item never holds one; nothing that rests on the member's Google account: graphRun.ts sendable), and the attachments the
+ * member picked. Nothing is kept but the answer.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { loadState, tableInternals as T } from "../table";
