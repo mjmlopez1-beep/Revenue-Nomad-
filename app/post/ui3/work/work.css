@@ -307,7 +307,7 @@
 .ui3 .w3 .cm-partners { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
 .ui3 .w3 .cm-pcard { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: 16px; background: var(--m-panel); border: 1px solid var(--m-line); }
 .ui3 .w3 .cm-pcard .cm-pacts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: auto; }
-.ui3 .w3 .cm-pcard .cm-pacts .btn, .ui3 .w3 .cm-pcard .cm-pacts .m-btn { white-space: nowrap; }
+.ui3 .w3 .cm-pcard .cm-pacts .btn, .ui3 .w3 .cm-pcard .cm-pacts .m-btn { padding-inline: 12px; white-space: nowrap; }
 .ui3 .w3 .cm-pcard .role { font: 500 var(--m-fs-20)/1.2 var(--m-f-display); letter-spacing: -.01em; }
 .ui3 .w3 .cm-peer-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .ui3 .w3 .cm-post { display: grid; grid-template-columns: 36px 1fr; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--m-line); }

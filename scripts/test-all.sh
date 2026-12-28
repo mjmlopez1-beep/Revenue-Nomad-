@@ -598,6 +598,8 @@ run blockfellow-warm2 env RN_WARM2=1 npx tsx scripts/test-blockfellow.mts
 run connectreq npx tsx scripts/test-connectreq.mts
 # Community as one row of tabs (owner, Dec 23, 2026; scripts/test-commpages.mts): who can open a door and in which order, Connected and its reasons, "Not now" the same as no answer yet end to end, the badge the tabs' numbers added up, old addresses, every action kept; then the pages in Chromium at 1440, 390 and 320 on a made-up world.
 run commpages env COMMPAGES_PORT="$PORT" npx tsx scripts/test-commpages.mts
+# Community, the faults a design review found (Dec 2026; scripts/test-commfaults.mts): pod Talk and board at full width, one way to count a pod, invite links that end, "By kind", someone who left, referral partner cards, Fractionals drawing people first; in Chromium at 1440 and 2380 on a made-up world (scripts/commFaultsWorld.mts).
+run commfaults env COMMFAULTS_PORT="$PORT" npx tsx scripts/test-commfaults.mts
 # Whose full name a member sees (owner, Dec 23, 2026; scripts/test-fullnames.mts): members who are connected, where both took part, from both sides for every reason; never for a referral nobody took or a team-up nobody answered; ended by hiding, leaving the directory, a block or a closed account; "Not now" the same as no answer yet; one name on every page. In process.
 run fullnames npx tsx scripts/test-fullnames.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.

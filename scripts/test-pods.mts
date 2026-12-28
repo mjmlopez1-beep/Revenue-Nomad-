@@ -853,7 +853,7 @@ async function main() {
   check("15. opportunity cards only in Overview and Companies, never above Board or Talk", (pg2Src.match(/<TopTargets /g) ?? []).length === 1 && /<TopTargets /.test(fnSrc("Companies")) && !/<TopTargets |<Targets /.test(fnSrc("PodSection").replace(/<Companies [^>]*>/, "")));
   check("15. every admin control in Pod settings, reachable from the rail and the sheet", ["Invite, link and activity", "Rename", "What you share", "Leave the pod"].every((w) => fnSrc("Settings").includes(w)) && (navSrc.match(/Pod settings/g) ?? []).length >= 2 && /Back to Merlin/.test(navSrc) && /Invite a fractional/.test(navSrc));
   check("15. the members show with their function in the rail", /pr-mate-f/.test(navSrc) && /m\.fn/.test(navSrc));
-  check("15. each opportunity: logo, name, who has a way in, one button of 2 to 4 words", /<Logo /.test(fnSrc("TopTargets")) && /wayIn\(t\.together\)/.test(fnSrc("TopTargets")) && [...fnSrc("TopTargets").matchAll(/>([A-Z][a-z ]+)<\/button>/g)].every((m) => m[1].split(" ").length >= 2 && m[1].split(" ").length <= 4));
+  check("15. each opportunity: logo, name, who has a way in, one button of 2 to 4 words", /<Logo /.test(fnSrc("TopTargets")) && /wayInSay\(t\.ties, pod\.me\)/.test(fnSrc("TopTargets")) && [...fnSrc("TopTargets").matchAll(/>([A-Z][a-z ]+)<\/button>/g)].every((m) => m[1].split(" ").length >= 2 && m[1].split(" ").length <= 4));
   check("15. the opened count is said once on a screen: the headline says it, plain, never a multiplier", (pg2Src.match(/you couldn't reach alone/g) ?? []).length === 1 && !/you couldn't reach alone/.test(more2Src) && !/[0-9]x\b|×/.test(ovSrc));
 
   // 17. Overview's numbers: what another member opens, never the member's own; what's new in Companies and Talk.
@@ -914,7 +914,7 @@ async function main() {
     check("18. one pod: straight into it", json(L.landing([pods[0]], L.emptyMemory())) === json({ k: "pod", id: "a", tab: "overview" }));
     check("18. several: the most recently active", json(L.landing(pods, L.emptyMemory())) === json({ k: "pod", id: "b", tab: "overview" }));
     const m = L.remember(L.emptyMemory(), { k: "pod", id: "a", tab: "talk" }, "2026-12-09T00:00:00Z");
-    check("18. the last pod and section come back", json(L.landing(pods, m)) === json({ k: "pod", id: "a", tab: "talk" }));
+    check("18. Pods opens on the last pod, on its Overview", json(L.landing(pods, m)) === json({ k: "pod", id: "a", tab: "overview" }));
     const nav = await import("../app/post/ui3/navGroups.ts");
     check("18. on a phone, Pods is a tab of Community, two taps from the bar (Pipeline has its place in it: owner, Dec 22, 2026)", nav.PHONE_TABS.join() === "today,radar,companies,pipeline" && nav.PARENT.pods === "community" && nav.PHONE_MORE.some((g: { keys: readonly string[] }) => g.keys.includes("pods")));
   }

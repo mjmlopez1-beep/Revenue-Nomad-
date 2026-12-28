@@ -34,7 +34,7 @@ import { WIc } from "../icons";
 import { InviteSheetBody } from "./InviteSheet";
 import { fractionalsHead } from "./heads";
 import { doorLine, doorsOf, seatWords, shortTitle, type Door } from "./doors";
-import { Chain, CpWait, HowCredits, Side } from "./pieces";
+import { Chain, CpWait, DoorsWait, HowCredits, Side } from "./pieces";
 
 type Peers = ReturnType<typeof usePeers>["view"];
 type View = FxView | "connected";
@@ -121,7 +121,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
     }
     return doorsOf(records, { targets: going, hiring, muted });
   }, [records, targets.rows, muted]);
-  /** Every read the cards rest on is in, so the page draws once and nothing jumps. */
+  /** Every read the cards and the counts rest on is in. The list itself waits for its own read only (`data`): people first, the cards after, in the place held for them. */
   const ready = !!data && (!!peers || peersFailed) && !targets.loading && (!!pipe.view || pipe.failed);
 
   /* ---------- the list ---------- */
@@ -147,7 +147,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
   useEffect(() => setN(STEP), [viewNow, fNow, s.words.join(" ")]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The list is scoped (a view other than All, a filter or a search): the cards step aside. */
   const scoped = viewNow !== "all" || fxAny(fNow) || s.words.length > 0;
-  const showDoors = !scoped && doors.length > 0;
+  const showDoors = ready && !scoped && doors.length > 0;
   // A card's person is not on the list under it too.
   const rows = useMemo(() => (showDoors ? all.filter((r) => !doors.some((d) => d.r === r)) : all), [all, showDoors, doors]);
   const shown = rows.slice(0, n);
@@ -325,10 +325,11 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
         </>
       ) : !data && failed ? (
         <Failed what="Fellow fractionals" retry={() => void load()} />
-      ) : !ready || !data ? (
+      ) : !data || (!ready && !all.length) ? (
         <CpWait line="Loading fellow fractionals" cards={scoped ? undefined : "doors"} />
       ) : (
         <>
+          {!ready && !scoped && <DoorsWait />}
           {showDoors && (
             <div className="cmx-doors" data-doors data-n={doors.length}>
               {doors.map((d, i) => (
@@ -380,7 +381,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
               {!scoped && (
                 <>
                   <span className="cmx-tab">Everyone</span>
-                  <h2 className="cmx-h2">{showDoors ? "More fractionals, best fit first." : "All fractionals, best fit first."}</h2>
+                  <h2 className="cmx-h2">{showDoors || !ready ? "More fractionals, best fit first." : "All fractionals, best fit first."}</h2>
                 </>
               )}
               <ul className="cmx-list" data-fx-list>

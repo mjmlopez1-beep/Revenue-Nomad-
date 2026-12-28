@@ -51,7 +51,9 @@
 .ms2-filter svg { width: 16px; height: 16px; }
 .ms2-filter[aria-pressed="true"], .ms2-filter[data-on] { background: var(--m-ink); color: #fff; }
 .ms2-kindm { position: relative; }
-.ms2-menu { position: absolute; z-index: 15; top: calc(100% + 6px); left: 0; width: max-content; min-width: 220px; padding: 6px; background: var(--m-panel); border: 1px solid var(--m-line); border-radius: 14px; box-shadow: var(--m-sh-3); }
+.ms2-menu { position: absolute; z-index: 15; top: calc(100% + 6px); left: 0; width: max-content; padding: 6px; background: var(--m-panel); border: 1px solid var(--m-line); border-radius: 14px; box-shadow: var(--m-sh-3); }
+/* Three classes: the page's frame says `.lt * { min-width: 0 }` (ui3/frames.css). */
+.ms2-kindm .ms2-menu.ms2-menu { min-width: 220px; }
 .ms2-menu button { display: flex; align-items: center; justify-content: space-between; gap: 24px; width: 100%; min-height: 44px; padding: 0 12px; border-radius: 9px; white-space: nowrap; font-size: var(--m-fs-14); font-weight: 600; }
 .ms2-menu button:hover, .ms2-menu button[aria-checked="true"] { background: var(--m-bg-2); }
 .ms2-menu .num { color: var(--m-muted); }
@@ -251,4 +253,4 @@
   .ui3 .ms2-cx > .ms2-send.wide { grid-column: 1 / -1; white-space: normal; height: auto; min-height: 44px; }
 }
 /* Where the box to write in was, for someone who left Merlin. */
-.ms2-left { margin: 0; padding: 16px; color: var(--m-ink-2); font-size: var(--m-fs-16); text-align: center; }
+.ms2-cp .ms2-left.ms2-left { margin: 0; padding: 16px; border-top: 1px solid var(--m-line); color: var(--m-ink-2); font-size: var(--m-fs-16); text-align: center; }

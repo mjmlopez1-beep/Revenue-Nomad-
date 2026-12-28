@@ -37,7 +37,7 @@ export function writeFaultsWorld(dir: string, t0 = Date.now()): void {
   const me = ID.LONG;
   const full = seed.companies[0].fields;
   CO.forEach((name, i) => seed.companies.push({ id: `c_cf${i}`, fields: { ...full, name, website: `${name.toLowerCase().replace(/[^a-z]+/g, "")}.example` } }));
-  const seat = (id: string, co: number, fn: string, role: string, who: string | null, start: string) => seed.engagements.push({ id, companyId: `c_cf${co}`, verified: false, ...(who ? { holderFrom: "public profile" } : {}), fields: { source: "Seat scan", ...(who ? { operator: who } : {}), role, function: fn, type: "Fractional", status: "Active", start, end: "Ongoing" } });
+  const seat = (id: string, co: number, fn: string, role: string, who: string | null, start: string) => seed.engagements.push({ id, companyId: `c_cf${co}`, verified: false, fields: { source: "Member", ...(who ? { operator: who } : {}), role, function: fn, type: "Fractional", status: "Active", start, end: "Ongoing" } });
   // Marketing: six named. Finance: five named and nobody unnamed. Technology: two named and six more with nobody named, so the most seats.
   for (let i = 0; i < 6; i++) seat(`e_cfm${i}`, i, "Marketing", i === 1 ? "head of communications (fractional)" : "Fractional CMO", PEOPLE[i], monthAgo(t0, i + 1));
   for (let i = 0; i < 5; i++) seat(`e_cff${i}`, i, "Finance", i === 2 ? "VP of Finance, Fractional Controller" : "Fractional CFO", PEOPLE[6 + i], monthAgo(t0, i + 2));
