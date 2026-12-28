@@ -253,7 +253,7 @@ import { inCalifornia, nameMayShow, recordCalifornian } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
 import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
 import { namesAsideOn, nearStandIn, oldPortfolioReader, scrapKind, standInPhrase, withoutPageWords } from "./companyNet";
-import { bringBack, liveSite, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
+import { bringBack, copyOf, liveSite, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
 import { noFacts as nothingKnown } from "./emptyRow";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
@@ -1960,6 +1960,12 @@ async function namesPass(s: State, seed: Seed): Promise<void> {
   } catch (e) {
     console.error(`Company names pass skipped: ${e instanceof Error ? e.message : String(e)}`);
   }
+}
+
+/** The public id of the company a row was set aside as a copy of, or null for any other row (app/page.tsx: an old ?c= link). */
+export async function realCompany(pub: string): Promise<string | null> {
+  const to = copyOf(await loadState(), (id) => pubId(id) === pub);
+  return to ? pubId(to) : null;
 }
 
 export async function loadState(): Promise<State> {

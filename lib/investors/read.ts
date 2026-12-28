@@ -31,7 +31,7 @@ import { cleanText } from "../about/extract";
 import { byId, descendants, elKids, ownTextOf, parseHtml, textOf, tokensOf, type El } from "./dom";
 import { firmNameFromHost, foldFirm, type PortfolioItem } from "./types";
 import { statedCoInvestors, statedStake } from "./graph";
-import { noScraps, oldPortfolioReader, readsAsLine, scrapKind, siteSays, withoutPageWords, type ScrapKind } from "../companyNet";
+import { noScraps, oldPortfolioReader, readsAsLine, scrapKind, siteHolds, siteSays, withoutPageWords, type ScrapKind } from "../companyNet";
 import { parseOwn } from "../ownKeys";
 
 /** A portfolio page can be long (a grid of logos): read up to this much of it. */
@@ -186,6 +186,8 @@ function alike(a: Set<string>, b: Set<string>): number {
 
 interface Card {
   name: string;
+  /** The name as the page's JSON has it. */
+  said?: string;
   /** Where its name came from: the card's own words, an internal company page's address, or the website's host. */
   from: "card" | "slug" | "host";
   site?: string;
@@ -238,9 +240,10 @@ const str = (v: unknown) => (typeof v === "string" ? cleanText(v) : "");
 const nameIn = (o: Record<string, unknown>) => str(o.title ?? o.name ?? o.company_name ?? o.companyName ?? o.company ?? o.post_title);
 const urlIn = (o: Record<string, unknown>) => str(o.url ?? o.website ?? o.site ?? o.link ?? o.company_url ?? o.companyUrl ?? o.website_url ?? o.href);
 
-/** A name worth keeping: not a menu word, a door, a file name, a status, a date or a sentence. */
-function goodName(raw: string | undefined): string {
-  const t = cleanText(raw ?? "").replace(/\s*\blogo\b\s*/gi, " ").replace(/\s+/g, " ").trim();
+/** A name worth keeping: not a menu word, a door, a file name, a status, a date or a sentence. `logoToo`: "logo" may be a word of it. */
+function goodName(raw: string | undefined, logoToo = false): string {
+  const said = cleanText(raw ?? "");
+  const t = (logoToo ? said : said.replace(/\s*\blogo\b\s*/gi, " ")).replace(/\s+/g, " ").trim();
   if (!t || t.length > 80 || t.split(" ").length > 9) return "";
   if (NO_NAME.test(t) || JUNK_NAME.test(t) || DOOR_NAME.test(t) || statusOf(t)) return "";
   if (/\.(?:png|jpe?g|gif|svg|webp)$/i.test(t) || /^[\d\s\W_]+$/.test(t) || /^(?:img|image|dsc|screenshot)[\s_-]?\d/i.test(t)) return "";
@@ -658,11 +661,11 @@ function settle(reads: readonly Read[], cx: Ctx, n: NamesRead, changed: NameChan
     for (const c of x.cands) {
       const texts = byPlace.get(c.src) ?? [];
       if (!texts.length) byPlace.set(c.src, texts);
-      texts.push(withoutPageWords(c.text));
+      texts.push(withoutPageWords(c.text, x.parts?.site));
     }
   const labels = new Map([...byPlace].map(([src, texts]) => [src, labelsOf(texts)]));
   /** Each text as it would name the card: what the net says it is, and what is left without the page's words. */
-  const read = asked.map((x) => x.cands.map((c) => ({ ...c, kind: scrapKind(c.text), l: withoutLabels(withoutPageWords(c.text), labels.get(c.src)!, x.b!) })));
+  const read = asked.map((x) => x.cands.map((c) => ({ ...c, kind: scrapKind(c.text), l: withoutLabels(withoutPageWords(c.text, x.parts?.site), labels.get(c.src)!, x.b!) })));
   // A place where a quarter of the texts (three or more) are lines says what the firms do: its short texts too ("Compliance
   // Suite"). The net's own finds are no part of it: three long sale notes among names say nothing about the names.
   const lines = new Map<string, number>();
@@ -690,7 +693,7 @@ function settle(reads: readonly Read[], cx: Ctx, n: NamesRead, changed: NameChan
       // From the page's own JSON: its text is all there is.
       const kind = scrapKind(card.name, card.site);
       if (kind) return nobody(kind);
-      const name = goodName(withoutPageWords(card.name, card.site));
+      const name = goodName(withoutPageWords(card.said ?? card.name, card.site), true);
       if (!name || name === card.name) return [card];
       n.cut++;
       renamed(name);
@@ -712,7 +715,7 @@ function settle(reads: readonly Read[], cx: Ctx, n: NamesRead, changed: NameChan
       // The logo's text, once its other words were passed over, settles who it is.
       const logo = passed.kind && c.src === "logo" ? ("byLogo" as const) : undefined;
       // Its own website says the whole of it ("Acquired by Design" at acquiredbydesign.com): its name, whatever it looks like.
-      const own = siteSays(c.text, parts.site) ? goodName(c.text) : "";
+      const own = siteSays(c.text, parts.site) ? goodName(c.text, true) : "";
       if (own) return named(own, "card", logo);
       if (c.kind) {
         pass(c.text, c.kind);
@@ -730,13 +733,15 @@ function settle(reads: readonly Read[], cx: Ctx, n: NamesRead, changed: NameChan
         pass(c.text, "line");
         continue;
       }
-      const name = goodName(text);
+      // "Logo" in a picture's or a link's words is the page's. In a heading it may be the company's ("Copperfen Logo").
+      const logoToo = !/^(?:logo|link)/.test(c.src) || siteHolds(c.text, parts.site);
+      const name = goodName(text, logoToo);
       const still = name ? scrapKind(name) : "label";
       if (still) {
         pass(c.text, still);
         continue;
       }
-      if (name !== goodName(c.text)) n.cut++;
+      if (name !== goodName(c.text, logoToo)) n.cut++;
       return named(name, "card", logo ?? (line || (cut && !link) ? "bySite" : undefined));
     }
     // Nothing in its words names it: its page's address, then its logo's file. One made from the words just passed over names nobody either.
@@ -814,7 +819,7 @@ function jsonCards(root: El, cx: Ctx): Card[] {
             }
             const status = statusOf(str(o.status));
             const acquired = dayOf(str(o.investment_date ?? o.investmentDate ?? o.acquired ?? o.date));
-            return [{ name, from: "card", ...(site ? { site } : {}), ...(status ? { status } : {}), ...(acquired ? { acquired } : {}) }];
+            return [{ name, said: cleanText(nameIn(o)), from: "card", ...(site ? { site } : {}), ...(status ? { status } : {}), ...(acquired ? { acquired } : {}) }];
           });
           if (cards.length > best.length) best = cards;
         }

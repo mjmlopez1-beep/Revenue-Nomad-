@@ -10,7 +10,7 @@
  *                     its name, whatever it looks like ("Acquired by Design" at acquiredbydesign.com).
  *   withoutPageWords  a company's name without the page's words on it.
  *   lonePageWord      a name whose one page word may be its own ("Visit Alder Pump", "Alder Pump Site"): only the row's website
- *                     or another company on file can tell.
+ *                     can tell. Without that word it stays whole, for an admin to look at.
  *   readsAsLine       a line that says what a firm does, not who it is. Never a school, a bank or a club, however long.
  *   standInPhrase     a stand-in for a company nobody names ("Under NDA"), exact phrases only.
  *   nearStandIn       one letter off a stand-in ("Self Employd"): for the seat import and the admin's list alone.
@@ -59,6 +59,18 @@ export function siteSays(name: string, site: string | null | undefined): boolean
   return w.length >= 4 && w === squeezed(name);
 }
 
+/** The full words of a name stand somewhere in its website's address: "Explore Alder" at pumps.explorealder.com, "Smart Alder" at smartalderhq.com. */
+export function siteHolds(name: string, site: string | null | undefined): boolean {
+  const n = squeezed(name);
+  return n.length >= 4 && squeezed((site ?? "").replace(/^[a-z]+:\/\//i, "")).includes(n);
+}
+/** A part of the website's host is the whole of this name: alderpump.com or www.alderpump.co.uk for Alder Pump. Part of it is not enough. */
+function siteIs(name: string, site: string | null | undefined): boolean {
+  const n = squeezed(name);
+  const host = (site ?? "").toLowerCase().replace(/^[a-z]+:\/\//, "").split(/[/?#:]/)[0].split(".").slice(0, -1);
+  return n.length >= 4 && host.some((x) => squeezed(x) === n);
+}
+
 /** What kind of text that is no company this is, or null for a name. `site`: the row's own website, when it has one. */
 export function scrapKind(name: string, site?: string | null): Exclude<ScrapKind, "line"> | null {
   if (!MAYBE.test(name)) return null;
@@ -68,61 +80,52 @@ export function scrapKind(name: string, site?: string | null): Exclude<ScrapKind
 }
 
 const SITE_WORD = "(?:web\\s?site|web\\s?page|home\\s?page)";
-/** What no name is left of: "Company logo", "Our website". */
-const NOBODYS = "(?!(?:the|a|an|my|our|your|own|this|company|visit|view|see|open)\\s+\\S+$)";
 /** A page's words around a name, and what is left without them. Tried in order, each once. */
 const PAGE_WORDS: readonly (readonly [RegExp, string])[] = [
   [/\s*[\u2192\u203a\u00bb>]+$/, ""],
   // A link's words: "View Alder Pump company page", "Visit Alder Pump's website", "Read more about Alder Pump".
   [new RegExp(`^(?:click\\s+(?:here\\s+)?to\\s+)?(?:view|visit|see|open|explore|go\\s+to|link\\s+to)\\s+(?:the\\s+)?(.+?)(?:['\u2019]s\\s+(?:company\\s+)?(?:${SITE_WORD}|site)|\\s+(?:company\\s+)?(?:${SITE_WORD}|site)|\\s+(?:(?:company|portfolio)\\s+)?(?:page|details|profile|case\\s+study))$`, "i"), "$1"],
   [/^(?:click\s+(?:here\s+)?to\s+)?(?:read|learn|find\s+out|discover|see|view)\s+more(?:\s+(?:about|on)\s+|\s*[:\u2014\u2013-]\s*)(\S.*)$/i, "$1"],
-  [/^more\s+about\s+(\S.*)$/i, "$1"],
   [/^(?:view\s+)?company\s+(?:page|details|profile)\s+(?:for|of)\s+(\S.*)$/i, "$1"],
   [/^(.+?)\s+[\u2014\u2013-]\s+view company (?:page|details|profile)$/i, "$1"],
   // "Thumbnail" alone may be the company's own word ("Bright Thumbnail"): the page's is an image thumbnail.
   [/^(?!the\b|a\b)(.+?)\s+(?:image\s+thumbnail(?:\s+image)?|thumbnail\s+image)$/i, "$1"],
   [/^(?:logo\s+)?of\s+(.+?)\s+(?:with|in|on)\s+(?:an?\s+)?[a-z]+(?:\s+[a-z]+)?\s+(?:text|letters|lettering|background)$/i, "$1"],
-  // A logo's text, whole: "Logo of Alder Pump", "Alder Pump logo white".
+  // A logo's text: "Logo of Alder Pump".
   [/^logo\s*(?:\s(?:of|for)\s|:)\s*(\S.*)$/i, "$1"],
-  [new RegExp(`^${NOBODYS}(.{2,}?)\\s+(?:company\\s+)?logo(?:\\s+(?:image|white|black|dark|light|colou?r))?$`, "i"), "$1"],
   [/^(.+?)\s+\*\s*website$/i, "$1"],
-  [new RegExp(`^${NOBODYS}(.{2,}?)(?:['\u2019]s)?\\s+(?:company\\s+)?${SITE_WORD}$`, "i"), "$1"],
   [new RegExp(`^(.{3,}?)\\s+\\1\\s+${YEAR}$`, "i"), "$1"],
   [/^(.{2,60}?)[\s,;(\u2013\u2014-]+(?:incubated by\s+.{2,40}?\s+and\s+)?(?:(?:was|now|since|been|has been)\s+)?acq(?:uired|\.)\s+by:?\s+\S.*$/i, "$1"],
   [/^(.+?)\s*\((?:acquired|exited|ipo|new|public|merged)(?:\s+by\s+[^)]+)?\)$/i, "$1"],
   [/^(.+?)(?:\s*[,(]\s*|\s+)(?:formerly(?: known as)?|f\/k\/a|fka)\s+\S.*$/i, "$1"],
 ];
 /** A name with none of these carries no page's words: nearly every name, told in one look. */
-const MAYBE_WORDS = /company|thumbnail|^(?:logo )?of |logo\b|web ?site|web ?page|home ?page|^(?:click|view|visit|see|open|explore|go|link|read|learn|find|discover|more)\s|[\u2192\u203a\u00bb>]$|\bacq|\(|\bformerly\b|\bf\/k\/a|\bfka\b|(?:19|20)\d\d$/i;
+const MAYBE_WORDS = /company|thumbnail|^(?:logo )?of |logo\b|\bsite$|web ?site|web ?page|home ?page|^(?:click|view|visit|see|open|explore|go|link|read|learn|find|discover|more|about)\s|[\u2192\u203a\u00bb>]$|\bacq|\(|\bformerly\b|\bf\/k\/a|\bfka\b|(?:19|20)\d\d$/i;
+const LONE: readonly RegExp[] = [
+  /^(?:visit|view|see|explore|discover|go\s+to|open|(?:more\s+)?about)\s+(\S.*)$/i,
+  new RegExp(`^(\\S.*?)(?:['\u2019]s)?\\s+(?:company\\s+)?(?:${SITE_WORD}|site|logo(?:\\s+(?:image|white|black|dark|light|colou?r))?)$`, "i"),
+];
+/** What is left of a name without the one page word on it, whatever that word is worth. */
+const aloneIn = (n: string): string => LONE.map((re) => re.exec(n)?.[1] ?? "").find(Boolean) ?? "";
 /**
  * The company's name without the page's words on it, or the name as it was: a text that is no name at all (scrapKind names
- * those), or one the company's own website says in full. `site`: its website, when it is known.
+ * those), or one whose full words stand in the company's website. `site`: its website, when it is known. One word alone that
+ * may as well be the company's own ("Copperfen Logo", "Open Alder") comes off only when the website is the rest of the name.
  */
 export function withoutPageWords(name: string, site?: string | null): string {
   if (!MAYBE_WORDS.test(name)) return name;
   let s = flat(name);
-  if (scrapKind(s)) return name;
+  if (scrapKind(s) || siteHolds(s, site)) return name;
   for (const [re, to] of PAGE_WORDS) s = s.replace(re, to).trim();
-  return s && s !== flat(name) && !siteSays(name, site) ? s : name;
+  const rest = aloneIn(s);
+  if (rest && siteIs(rest, site) && !siteHolds(s, site)) s = rest;
+  return s && s !== flat(name) ? s : name;
 }
-
-const LONE_HEAD = /^(?:visit|view|see|explore|discover|go\s+to|open|about)\s+(\S.*)$/i;
-const LONE_TAIL = /^(\S.*?)\s+site$/i;
-/**
- * A name with one page word on it that may as well be its own: "Visit Alder Pump", "Alder Pump Site". What is left without
- * it, and whether the row's website is that company's: alderpump.com says so, visitalderpump.com that the word is part of
- * the name (null). With no word from the website only a company on file by that name can tell (lib/notCompanies.ts).
- */
-export function lonePageWord(name: string, site?: string | null): { rest: string; sure: boolean } | null {
+/** A name with one page word on it that its website neither has nor denies ("Visit Alder Pump" with no website): what it would be without. Null for any other name. */
+export function lonePageWord(name: string, site?: string | null): string | null {
   const n = flat(name);
-  const head = LONE_HEAD.exec(n);
-  const rest = (head ?? LONE_TAIL.exec(n))?.[1] ?? "";
-  if (squeezed(rest).length < 4) return null;
-  const w = site ? siteWord(site) : "";
-  const word = squeezed(head ? n.slice(0, n.length - rest.length) : "site");
-  if (w && (head ? w.startsWith(word) : w.endsWith(word))) return null;
-  const first = rest.split(" ").map(squeezed).find((x) => x.length >= 3) ?? "";
-  return { rest, sure: !!first && w.includes(first) };
+  const rest = aloneIn(n);
+  return squeezed(rest).length >= 3 && !/^(?:the|our|your|own|this|company)$/i.test(rest) && !siteHolds(n, site) ? rest : null;
 }
 
 /** Small words a name may hold in lower case. */
