@@ -92,6 +92,9 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["WIDE_DAY_CAP", "lib/scan/wideStore.ts", "Firecrawl credits the wider job search spends in a UTC day. Service bound: the rest waits for the next day, never a stop a member meets (checked at its edge in test-jobs-wide)."],
+  ["WIDE_MONTH_CAP", "lib/scan/wideStore.ts", "The same for a calendar month."],
+  ["WIDE_FIRST_CAP", "lib/scan/wideStore.ts", "The same for the wider job search's first run, which looks back 60 days."],
   ["UNLOCK_UNDOS_DAILY", "lib/table.ts", "Unlocks one member can take back in a UTC day; past it no Undo is offered, and one offered before says \"You've used today's undos, so this one stays yours.\" (checked at its edge in test-undo-unlock)."],
   ["NAMED_MAX", "lib/google/types.ts", "Contacts kept by name alone (no title) from Google, for \"Is this your contact?\". Storage bound: only names that match one seat holder are kept."],
   ["SMALL_MAX", "lib/paths/evidence.ts", "People at a company small enough that two who overlapped there would have met. A rule about evidence, checked at its edge in test-ties."],

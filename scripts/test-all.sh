@@ -295,6 +295,8 @@ run fitnumbers npx tsx scripts/test-fitnumbers.mts
 # opened company kept in place and shown again, and the first note, reply and win marked once. In process, made-up seed.
 run phase3a npx tsx scripts/test-phase3a.mts
 run scan npx tsx scripts/test-scan.mts
+# The wider job search (RN_JOBS_WIDE=1, lib/scan/run.ts) and each board's off switch (RN_JOBS_OFF): off, a scan as it was; only leaders' seats in; LinkedIn never given; credits held per day, month and first run; a refused board read through Firecrawl inside a scan only; four more job systems; older finds never told as new. In process, on a made-up Firecrawl.
+run jobs-wide npx tsx scripts/test-jobs-wide.mts
 # Opportunity kinds (scripts/test-opp-kinds.mts, lib/oppKind.ts, owner review 2026-12-18): a talent network's evergreen "join our advisor
 # network" posting is kept with its kind and why and never counted as a company hiring; a direct client's counts; a staffing firm's posting for
 # one of its clients counts, labeled "Through {intermediary}"; a full-time opening is a buying signal; the separate "Talent networks hiring

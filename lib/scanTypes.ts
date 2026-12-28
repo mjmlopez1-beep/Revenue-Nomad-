@@ -24,6 +24,10 @@ export interface ScanRole {
   urls?: string[];
   /** Board or source name. */
   source: string;
+  /** Every source that gave it, `source` included, when there is more than one. On the server only: no page or answer names them. */
+  sources?: string[];
+  /** An older posting found by a first or late look back: listed like any open role, never announced as new. */
+  backlog?: true;
   /** ISO date the posting went up, when known. */
   postedAt: string | null;
   /** Rate as posted ("$150/hr", "$8k/mo"), when stated. */

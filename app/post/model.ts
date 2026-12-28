@@ -2476,7 +2476,7 @@ export function hireCounts(rows: Row[], f: Filters, me: Me, o: { q?: string; ope
  * listed, first seen in the last 7 days and, when the board gives a date, posted in the last 14.
  */
 export function newThisWeek(e: EngagementRec, now = Date.now()): boolean {
-  if (!isDemandRole(e)) return false;
+  if (e.earlier || !isDemandRole(e)) return false;
   const first = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
   if (!Number.isFinite(first) || now - first >= 7 * 86_400_000) return false;
   const posted = Date.parse(e.posted ? `${e.posted}T00:00:00Z` : "");

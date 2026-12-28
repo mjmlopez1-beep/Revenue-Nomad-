@@ -406,7 +406,7 @@ export function freshCount(rows: Row[], since: string | null): number {
     seen.add(i.c.id);
     const roleNew = i.engs.some((e) => {
       const t = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
-      return Number.isFinite(t) && t > at && isDemandRole(e);
+      return !e.earlier && Number.isFinite(t) && t > at && isDemandRole(e);
     });
     if (roleNew || (!!i.c.updatedAt && i.c.updatedAt > since)) n++;
   }

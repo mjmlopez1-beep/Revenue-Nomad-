@@ -214,7 +214,7 @@ export async function makeWeekly(seed: Seed, s: State, m: Member, base: string, 
     .flatMap((e) => {
       const t = tracks.get(e.id);
       const at = Date.parse(t?.firstSeen ?? "");
-      return t && t.source !== "seed" && !t.closedAt && at > since && at <= nowMs && !T.isUnseen(t) && T.demandRole(g, e, s, tracks) && (!mine || T.fnOf(e, s) === mine) ? [{ e, t, at }] : [];
+      return t && t.source !== "seed" && !t.backlog && !t.closedAt && at > since && at <= nowMs && !T.isUnseen(t) && T.demandRole(g, e, s, tracks) && (!mine || T.fnOf(e, s) === mine) ? [{ e, t, at }] : [];
     })
     .sort((a, b) => b.at - a.at || a.e.id.localeCompare(b.e.id));
   const day = (iso: string) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "long" }).format(new Date(iso));

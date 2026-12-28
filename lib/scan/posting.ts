@@ -1,4 +1,5 @@
 import { parseOwn } from "../ownKeys";
+import { throughScan } from "./through";
 /**
  * The posting check: after each scan, the scan fetches the postings of the open roles it follows
  * and closes a role at once when every posting of it is clearly closed (checkOpenPostings in
@@ -459,7 +460,8 @@ export const fetchPosting: PostingFetch = async (url) => {
       }
       await reader.cancel().catch(() => {});
     } else await res.body?.cancel().catch(() => {});
-    return { status: res.status, url: res.url || url, text };
+    // Turned away: through Firecrawl, only inside a scan that may (lib/scan/through.ts). The daily check stays free.
+    return (await throughScan(url, res.status, text)) ?? { status: res.status, url: res.url || url, text };
   } catch {
     return { status: 0, url, text: "" };
   } finally {

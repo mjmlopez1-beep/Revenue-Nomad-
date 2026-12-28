@@ -99,8 +99,10 @@ import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
+import { jobsWide, offBoards } from "./scan/wide";
+import { onFeed, onPosting, onSources, wideDaily, wideRun } from "./scan/run";
 import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type PostingFetch } from "./scan/posting";
-import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
+import { DISCOVER_PER_RUN_WIDE, GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, securityLead, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
@@ -664,6 +666,10 @@ interface RoleTrack {
   checkedAt?: string;
   /** The board that last listed it, or "seed" for open roles that came with the seed. */
   source: string;
+  /** Every board that listed it on the last scan that saw it, `source` included, when there is more than one. On the server only: no page or answer names them. */
+  sources?: string[];
+  /** An older posting a first or late look back found (lib/scan/sources/wide.ts): open like any other, and never told as new. */
+  backlog?: true;
   postedAt?: string | null;
   /** Clean scans of its board that did not list it since it was last seen (at most one counted per 12 hours), and when the last was counted. */
   misses?: number;
@@ -7302,19 +7308,28 @@ function keepSeedTracks(seed: Seed, s: State): void {
  * Still open on file, but its own board answered cleanly since it was last seen and did not
  * list it. Seed roles have no board the scan reads, so they are never unseen.
  */
-const isUnseen = (t: RoleTrack) => !t.closedAt && t.source !== "seed" && ((t.misses ?? 0) > 0 || !!t.absentAt);
+const isUnseen = (t: RoleTrack) => !t.closedAt && t.source !== "seed" && ((t.misses ?? 0) > 0 || !!t.absentAt || switchedOff(t));
+/** Every board that listed it asked Merlin to stop, or its link is on one that did (RN_JOBS_OFF): it is not shown as open from then on. */
+const switchedOff = (t: RoleTrack): boolean => {
+  const off = offBoards();
+  return off.any && ((t.sources ?? [t.source]).every((x) => off.source(x)) || off.link(t.url));
+};
 /** What the scan knows about a role's dates, as full times (the day forms `opened` and `closed` stay as they were). */
 const roleTimes = (t: RoleTrack) => ({
-  openedAt: t.firstSeen,
+  // An older posting found late dates from the day it went up, and no list calls it new.
+  openedAt: openedOf(t),
+  ...(t.backlog ? { earlier: true as const } : {}),
   closedAt: t.closedAt,
   posted: t.postedAt ? t.postedAt.slice(0, 10) : null,
   lastSeen: t.lastSeen,
   unseen: isUnseen(t),
 });
+const openedOf = (t: RoleTrack) => (t.backlog && t.postedAt && t.postedAt < t.firstSeen ? t.postedAt : t.firstSeen);
 /** A posting this old was not new when the scan first saw it. */
 const NEW_POSTED_WITHIN = 14 * DAY;
 /** New this week: first seen in the last 7 days and, when the board gives a date, posted in the last 14. */
 const newThisWeek = (t: RoleTrack, nowMs: number) => {
+  if (t.backlog) return false;
   if (nowMs - Date.parse(t.firstSeen) >= 7 * DAY) return false;
   const posted = Date.parse(t.postedAt ?? "");
   return !Number.isFinite(posted) || nowMs - posted <= NEW_POSTED_WITHIN;
@@ -9989,7 +10004,7 @@ export async function todayCounts(token: string | null, sinceIso: string, fn: st
   let roles = 0;
   for (const e of g.engagements.values()) {
     const t = tracks.get(e.id);
-    if (!t || t.closedAt || isUnseen(t) || t.firstSeen <= sinceIso || !demandRole(g, e, s, tracks)) continue;
+    if (!t || t.closedAt || isUnseen(t) || t.backlog || t.firstSeen <= sinceIso || !demandRole(g, e, s, tracks)) continue;
     if (offBarRole(e, s, tracks, madeBy.get(e.id) === "scan") || (fn && fnOf(e, s) !== fn)) continue;
     roles++;
   }
@@ -10240,7 +10255,7 @@ async function fullView(
         ...(belowLead(live(e, s, "role"), live(e, s, "type")) ? { belowLead: true } : {}),
         // A fractional service a firm named (not a leader's seat): fractional friendly, never a hire (isHire).
         ...(e.service ? { service: true } : {}),
-        ...(track ? { opened: track.firstSeen.slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
+        ...(track ? { opened: openedOf(track).slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
         // What kind of opportunity a listing is (lib/oppKind.ts), only when it is not a direct client's: the group it shows in.
         ...(track || isOpenRole(e, s, tracks) ? oppView(oppOf(g, e, s, tracks), c.name) : {}),
       };
@@ -16296,7 +16311,7 @@ export function storyCompanyFor(
         id: e.id,
         yours: false,
         service: false,
-        opened: open ? (t?.firstSeen ?? "on file") : undefined,
+        opened: open ? (t ? openedOf(t) : "on file") : undefined,
         closed: open ? undefined : null,
         source: open ? "Demand scan" : undefined,
         posted: t?.postedAt ? t.postedAt.slice(0, 10) : null,
@@ -18090,6 +18105,14 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
     return { raw, unsure, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
   };
+  const offNow = offBoards();
+  const answered = new Set((Array.isArray(found?.sources) ? found.sources : []).filter((x) => !x?.error && Number(x?.fetched) > 0).map((x) => String(x.source)));
+  /** Every board that lists it now, and the ones that did before and did not answer on this run. */
+  const listedBy = (raw: ScanCollectResult["roles"][number], was?: RoleTrack): string[] => {
+    const now = [raw.source, ...(Array.isArray(raw.sources) ? raw.sources : [])];
+    const before = was ? [was.source, ...(was.sources ?? [])].filter((x) => x !== "seed" && !answered.has(x) && !offNow.source(x)) : [];
+    return [...new Set([...now, ...before].map((x) => squeeze(x, 60)).filter(Boolean))].slice(0, 12);
+  };
   const listings: NonNullable<ReturnType<typeof read>>[] = [];
   const passedOver: string[] = [];
   const sure = (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES);
@@ -18192,6 +18215,9 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         const r = roles[k];
         r.lastSeen = now;
         r.source = source;
+        const from = listedBy(raw, r);
+        if (from.length > 1) r.sources = from;
+        else delete r.sources;
         if (url) r.url = url;
         const all = keepLinks([r.url, ...(r.urls ?? []), ...links]);
         if (all.length > 1) r.urls = all;
@@ -18200,7 +18226,9 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         const posting = valueOf(g.engagements.get(r.engagementId), s, "posting");
         if (posting && posting.status === "live" && isSystem(posting.by)) {
           const better = bestPosting([posting.value, ...all], site);
-          if (better && postingRank(better, site) < postingRank(posting.value, site)) put(r.engagementId, "posting", better);
+          // A link on a board that asked Merlin to stop goes for any other.
+          if (url && offNow.link(posting.value) && !offNow.link(url)) put(r.engagementId, "posting", url);
+          else if (better && !offNow.link(better) && postingRank(better, site) < postingRank(posting.value, site)) put(r.engagementId, "posting", better);
         }
         delete r.misses;
         delete r.missAt;
@@ -18295,6 +18323,9 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       const hours = Math.round(Number(raw.hoursPerWeek));
       if (hours >= 1 && hours <= 80) fill("hours", String(hours));
       roles[key] = { engagementId: eng.id, companyId: co.id, firstSeen: now, lastSeen: now, closedAt: null, url, source, postedAt: raw.postedAt ? iso(raw.postedAt, "") || null : null };
+      const from = listedBy(raw);
+      if (from.length > 1) roles[key].sources = from;
+      if (raw.backlog) roles[key].backlog = true;
       keepKind(roles[key], raw);
       if (links.length > 1) roles[key].urls = keepLinks([url, ...links]);
       keyOfEng.set(eng.id, key);
@@ -18821,6 +18852,9 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
     if (dup.goneAgain === undefined) delete surv.goneAgain;
     else surv.goneAgain = dup.goneAgain;
   }
+  const from = [...new Set([surv.source, ...(surv.sources ?? []), dup.source, ...(dup.sources ?? [])])];
+  if (from.length > 1) surv.sources = from;
+  if (!dup.backlog) delete surv.backlog;
   if (!surv.postedAt && dup.postedAt) surv.postedAt = dup.postedAt;
   if (dup.checkedAt && (!surv.checkedAt || dup.checkedAt < surv.checkedAt)) surv.checkedAt = dup.checkedAt;
   // Facts: the company's own link, and any gap filled from the copy.
@@ -19137,10 +19171,11 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const companies = await careerCompanies(seed, s);
   const cache = s.scan.ats ?? {};
-  const fresh = await discover(companies, cache, { fetch: opts.feed ?? fetchFeed, site: opts.site, now, max: opts.max });
+  const feed = onFeed(opts.feed ?? fetchFeed);
+  const fresh = await discover(companies, cache, { fetch: feed, site: opts.site, now, max: opts.max ?? (jobsWide() ? DISCOVER_PER_RUN_WIDE : undefined) });
   const byDomain = new Map(companies.map((c) => [c.domain.toLowerCase(), c]));
   // A board guessed under an older rule is checked again before it is read: another company's is let go, with what it gave.
-  const checked = await recheckGuesses(cache, (d) => byDomain.get(d), opts.feed ?? fetchFeed);
+  const checked = await recheckGuesses(cache, (d) => byDomain.get(d), feed);
   const notTheirs = new Map([...checked].filter(([, ok]) => !ok).map(([d]) => [d, cache[d].board!]));
   const all = { ...cache, ...fresh };
   for (const d of notTheirs.keys()) all[d] = { at: new Date(now).toISOString() };
@@ -19151,7 +19186,7 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const teams = new Map<string, Record<string, number>>();
   const roles = new Map<string, RawRole[]>();
   const others = new Map<string, RawRole[]>();
-  const sources = atsSources(boards, { fetch: opts.feed ?? fetchFeed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), roles: (d, j) => roles.set(d, j), others: (d, j) => others.set(d, j) });
+  const sources = atsSources(boards, { fetch: feed, gone: (d) => gone.add(d), salesCount: (d, n) => sales.set(d, n), teamCount: (d, c) => teams.set(d, c), roles: (d, j) => roles.set(d, j), others: (d, j) => others.set(d, j) });
   const save = async () => {
     // Everything read before the change: who is on file where, and what each posting says (18,000 postings of a few pages each).
     await warmSiteNames();
@@ -19200,23 +19235,24 @@ export function runScan(
       // Tests never reach a job board, a career feed or a posting.
       const test = process.env.RN_SCAN_TEST === "1";
       let found: Awaited<ReturnType<typeof collectOpenRoles>>;
+      const wide = await wideRun(DATA_DIR, { posting: onPosting(fetchPosting) });
       if (from.collect) found = await from.collect();
       else if (test) found = { roles: [], all: [], sources: [], seenKeys: [] };
       else {
         // The boards, and the career pages of companies on Merlin (discovered a few a run). A discovery that fails costs only those sources.
         const careers = await careerSources().catch((e) => (console.error("career feed discovery failed", e), null));
         try {
-          found = await collectOpenRoles({ sources: [...scanSources(), ...(careers?.sources ?? [])] });
+          found = await wide.within(() => collectOpenRoles({ sources: onSources([...scanSources(), ...(careers?.sources ?? []), ...wide.sources]) }));
         } finally {
           if (careers) await careers.save().then((c) => c.tried && console.log(`career feeds: looked up ${c.tried} companies, found ${c.found}, ${c.gone} feeds gone`)).catch((e) => console.error("career feed cache not saved", e));
         }
       }
       // Every role that passed the screen, not the capped list: a role still posted must be seen to stay open.
-      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [], unsure: "unsure" in found ? found.unsure : [] }, from.now);
+      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [], unsure: "unsure" in found ? found.unsure : [] }, from.now, wide.maxNew);
       // The posting check: open roles whose every posting is clearly closed close now, before the weekly email counts them.
-      const postingFetch = from.fetchPosting ?? (test ? null : fetchPosting);
+      const postingFetch = from.fetchPosting ?? (test ? null : onPosting(fetchPosting));
       const posting = postingFetch
-        ? await checkOpenPostings({ fetch: postingFetch, now: from.now, skipSeenSince: result.at }).catch((e) => (console.error("posting check failed", e), null))
+        ? await wide.within(() => checkOpenPostings({ fetch: postingFetch, now: from.now, skipSeenSince: result.at })).catch((e) => (console.error("posting check failed", e), null))
         : null;
       if (posting) result.postingClosed = posting.closed;
       if (posting?.refunded) result.refunded = (result.refunded ?? 0) + posting.refunded;
@@ -19233,6 +19269,8 @@ export function runScan(
           `closed ${result.closed} (${result.postingClosed ?? 0} by the posting check of ${posting?.roles ?? 0} roles, ${posting?.fetches ?? 0} fetches), merged ${result.merged ?? 0}, reopened ${result.reopened}, removed ${result.removed ?? 0} (${result.removedBelowBar ?? 0} below Director outside GTM), left out below Director ${result.belowBar ?? 0}, companies added ${result.companiesAdded}, left for a later run ${result.overCap ?? 0}, ` +
           `unlocks paid back ${result.refunded ?? 0}, emails ${digests}, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
+      const wideSaid = wide.said();
+      if (wideSaid) console.log(wideSaid);
       const read = found.sources.length - failed;
       await import("./worker/runs").then((m) => m.noteJobRun("scan", result.at, { done: found.sources.length, failed, read, got: result.opened }));
       const why = new Map(notes.flatMap((x) => (x.what === "failed" ? [[x.source, x.why] as const] : [])));
@@ -19263,8 +19301,10 @@ async function checkPostingsDaily(s: State, hourUtc: number, nowMs: number): Pro
   postingsTriedAt = nowMs;
   postingsFlight = true;
   try {
-    const r = await checkOpenPostings({ fetch: fetchPosting });
+    const r = await checkOpenPostings({ fetch: onPosting(fetchPosting) });
     console.log(`posting check: ${r.roles} roles, ${r.fetches} fetches, ${r.closed} closed`);
+    const wide = await wideDaily(DATA_DIR, onPosting(fetchPosting));
+    if (wide) console.log(wide);
   } catch (e) {
     console.error("posting check failed", e);
   } finally {

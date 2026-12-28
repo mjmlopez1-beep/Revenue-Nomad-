@@ -42,7 +42,7 @@ interface CountState {
 }
 
 /** What a member got between two times: conversations they opened, intros they sent, unlocks, new roles in their function. */
-export function valueCounts(s: CountState, seedTracks: Map<string, { firstSeen: string; engagementId: string }> | null, fnOfEng: ((engId: string) => string | null) | null, memberId: string, fromIso: string, toIso: string): ValueCounts {
+export function valueCounts(s: CountState, seedTracks: Map<string, { firstSeen: string; engagementId: string; backlog?: true }> | null, fnOfEng: ((engId: string) => string | null) | null, memberId: string, fromIso: string, toIso: string): ValueCounts {
   const from = Date.parse(fromIso);
   const to = Date.parse(toIso);
   const inside = (iso?: string | null) => {
@@ -53,7 +53,7 @@ export function valueCounts(s: CountState, seedTracks: Map<string, { firstSeen: 
   const fn = prof.function ?? functionOf(prof.title ?? "") ?? null;
   let roles = 0;
   if (seedTracks && fnOfEng && fn)
-    for (const t of seedTracks.values()) if (inside(t.firstSeen) && fnOfEng(t.engagementId) === fn) roles++;
+    for (const t of seedTracks.values()) if (!t.backlog && inside(t.firstSeen) && fnOfEng(t.engagementId) === fn) roles++;
   return {
     conversations: (s.conversations ?? []).filter((c) => c.a === memberId && inside(c.createdAt)).length,
     invites: (s.seatInvites ?? []).filter((x) => x.by === memberId && inside(x.at)).length,

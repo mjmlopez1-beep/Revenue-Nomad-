@@ -63,6 +63,8 @@ export interface LookupOpts {
   /** The idempotency key for this person (no name in it). */
   requestId: string;
   timeoutMs?: number;
+  /** The most of the answer that is read, for a call whose answer is a whole board (default ANSWER_MAX). */
+  maxBytes?: number;
 }
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
@@ -71,7 +73,7 @@ const obj = (x: unknown): Record<string, unknown> | null => (x && typeof x === "
 /** The most of one answer that is read. Real ones are a few thousand bytes; one that never ends must not fill the server's memory. */
 export const ANSWER_MAX = 1_000_000;
 /** An answer's JSON, read in pieces. null: it is not JSON, it broke off, or it is longer than ANSWER_MAX (the rest is never read). */
-async function answerOf(res: Response): Promise<unknown> {
+async function answerOf(res: Response, max = ANSWER_MAX): Promise<unknown> {
   const reader = res.body?.getReader();
   if (!reader) return null;
   const parts: Uint8Array[] = [];
@@ -79,7 +81,7 @@ async function answerOf(res: Response): Promise<unknown> {
   try {
     for (let r = await reader.read(); !r.done; r = await reader.read()) {
       size += r.value.length;
-      if (size > ANSWER_MAX) {
+      if (size > max) {
         void reader.cancel().catch(() => {});
         return null;
       }
@@ -128,7 +130,7 @@ export async function callCapability(alexandria: Record<string, unknown>, o: Loo
   } catch {
     return { ok: false, out: { s: "error", code: "network", credits: 0 } };
   }
-  const body = obj(await answerOf(res));
+  const body = obj(await answerOf(res, o.maxBytes));
   if (res.status === 402) return { ok: false, out: { s: "error", code: "key", credits: 0, spent: true } };
   if (res.status === 401 || res.status === 403) return { ok: false, out: { s: "error", code: "key", credits: 0 } };
   if (res.status === 429) return { ok: false, out: { s: "error", code: "rate", credits: 0 } };
@@ -147,6 +149,35 @@ export async function callCapability(alexandria: Record<string, unknown>, o: Loo
     return { ok: false, out: { s: "error", code: "provider", credits: creditsOf(top, r, false, price) } };
   }
   return { ok: true, top, r };
+}
+
+export type PageRead = { ok: true; status: number; url: string; text: string; credits: number } | { ok: false; code: "key" | "rate" | "provider" | "network"; credits: number; spent?: true };
+/**
+ * One public page or feed through Firecrawl's ordinary page read, as the site sent it: its own choice of connection
+ * (`proxy: "auto"`), nothing cached, no sign-in, no profile, no actions on the page. 1 credit, more when its harder read was
+ * needed; the answer says how many. Never throws.
+ */
+export async function readPage(page: string, o: LookupOpts): Promise<PageRead> {
+  let res: Response;
+  try {
+    res = await (o.fetch ?? fetch)(o.url ?? FIRECRAWL_SCRAPE_URL, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${o.apiKey}`, "Content-Type": "application/json", "x-request-id": o.requestId },
+      body: JSON.stringify({ url: page, formats: ["rawHtml"], proxy: "auto", maxAge: 0 }),
+      signal: AbortSignal.timeout(o.timeoutMs ?? 60_000),
+    });
+  } catch {
+    return { ok: false, code: "network", credits: 0 };
+  }
+  const body = obj(await answerOf(res, o.maxBytes));
+  if (res.status === 402) return { ok: false, code: "key", credits: 0, spent: true };
+  if (res.status === 401 || res.status === 403) return { ok: false, code: "key", credits: 0 };
+  if (res.status === 429) return { ok: false, code: "rate", credits: 0 };
+  const data = obj(body?.data);
+  const meta = obj(data?.metadata);
+  const credits = num(meta?.creditsUsed) ?? num(body?.creditsUsed) ?? (data ? 1 : 0);
+  if (!res.ok || !data || typeof data.rawHtml !== "string") return { ok: false, code: "provider", credits };
+  return { ok: true, status: num(meta?.statusCode) ?? 200, url: typeof meta?.url === "string" ? meta.url : page, text: data.rawHtml, credits };
 }
 
 /** The search record in a profile lookup's result, however it is wrapped. */

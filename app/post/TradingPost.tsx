@@ -2765,7 +2765,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
         seen.add(r.i.c.id);
         for (const e of r.i.engs) {
           const at = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
-          if (Number.isFinite(at) && at >= since) caught++;
+          if (!e.earlier && Number.isFinite(at) && at >= since) caught++;
         }
       }
       openPlans("views", { caught });

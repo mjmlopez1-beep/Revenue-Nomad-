@@ -1,0 +1,270 @@
+/**
+ * More open roles for the scan (RN_JOBS_WIDE=1, off by default), and each board's own off switch (RN_JOBS_OFF).
+ *
+ * This file is the rules only, with nothing read or sent:
+ *  - jobsWide(): the switch. Off, every page and answer is as it was.
+ *  - offBoards(): RN_JOBS_OFF="remotive,indeed,greenhouse,some-board.com" takes a board out on every route the day it asks
+ *    Merlin to stop: its source, its links under any other source, Firecrawl's reading of it, and its open roles on file.
+ *  - wideScreen(): what the two wide searches (lib/scan/sources/wide.ts) bring that is no fractional or interim leader's
+ *    seat. They search every employer in the country by title, so "Interim Director" is a hospital's nursing director or a
+ *    school's band director as often as a company's. It runs before the screen every role goes through (screenJob), and only
+ *    ever takes a posting away.
+ *  - benchCue(): the posting is a firm hiring fractionals for its own clients. It is kept under the firm, labeled as the
+ *    scan labels any firm's (lib/oppKind.ts), and never counts as a company hiring.
+ */
+import { isDirectorPlus, isGtmTitle, roleLevel } from "../seniority";
+import { plain } from "./clean";
+
+type Env = Record<string, string | undefined>;
+export const jobsWide = (env: Env = process.env): boolean => env.RN_JOBS_WIDE === "1" && !!env.FIRECRAWL_API_KEY?.trim();
+
+/* ---------- a board's off switch ---------- */
+
+/** Where a board's own pages are, for the ones known by a name. A name with a dot in it is a website. */
+const BOARD_SITES: Record<string, string[]> = {
+  fractionaljobs: ["fractionaljobs.io"],
+  findfractionaljobs: ["findfractionaljobs.com"],
+  remotive: ["remotive.com", "remotive.io"],
+  remoteok: ["remoteok.com", "remoteok.io"],
+  weworkremotely: ["weworkremotely.com"],
+  freehire: ["freehire.me"],
+  indeed: ["indeed.com"],
+  hirebase: ["hirebase.org"],
+  greenhouse: ["greenhouse.io", "grnh.se"],
+  lever: ["lever.co"],
+  ashby: ["ashbyhq.com"],
+  workable: ["workable.com"],
+  smartrecruiters: ["smartrecruiters.com"],
+  recruitee: ["recruitee.com"],
+  personio: ["personio.de", "personio.com"],
+  breezy: ["breezy.hr"],
+  teamtailor: ["teamtailor.com"],
+  jazzhr: ["applytojob.com", "jazz.co", "jazzhr.com"],
+  bamboohr: ["bamboohr.com"],
+  pinpoint: ["pinpointhq.com"],
+  rippling: ["rippling.com"],
+};
+export interface OffBoards {
+  /** Anything is switched off at all. */
+  any: boolean;
+  /** The scan's name for a source ("remotive", "careers:greenhouse"). */
+  source: (name: unknown) => boolean;
+  /** A page or feed on a switched-off board's site. */
+  link: (url: unknown) => boolean;
+}
+const NONE: OffBoards = { any: false, source: () => false, link: () => false };
+const hostOf = (raw: unknown): string => {
+  const s = String(raw ?? "").trim();
+  if (!s) return "";
+  try {
+    return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(s) ? s : `https://${s.replace(/^\/+/, "")}`).hostname.toLowerCase();
+  } catch {
+    return "";
+  }
+};
+const onSite = (host: string, sites: Iterable<string>) => {
+  for (const x of sites) if (host === x || host.endsWith(`.${x}`)) return true;
+  return false;
+};
+let read: { raw: string; off: OffBoards } | null = null;
+/** The boards switched off now, by RN_JOBS_OFF: names or websites, separated by commas or spaces. Works with RN_JOBS_WIDE on or off. */
+export function offBoards(env: Env = process.env): OffBoards {
+  const raw = env.RN_JOBS_OFF ?? "";
+  if (!raw.trim()) return NONE;
+  if (read?.raw === raw) return read.off;
+  const names = new Set(raw.toLowerCase().split(/[\s,;]+/).filter(Boolean).map((x) => x.replace(/^careers:/, "").replace(/^www\./, "")));
+  const sites = new Set([...names].flatMap((n) => Object.values(BOARD_SITES).find((l) => l.includes(n)) ?? BOARD_SITES[n] ?? (n.includes(".") ? [n] : [])));
+  for (const [n, l] of Object.entries(BOARD_SITES)) if (l.some((x) => names.has(x))) names.add(n);
+  const off: OffBoards = {
+    any: names.size > 0,
+    source: (name) => names.has(String(name ?? "").toLowerCase().replace(/^careers:/, "")),
+    link: (url) => sites.size > 0 && onSite(hostOf(url), sites),
+  };
+  read = { raw, off };
+  return off;
+}
+
+/* ---------- links ---------- */
+
+/** A LinkedIn page: never shown as a posting, never named, never read. */
+export const isLinkedIn = (url: unknown): boolean => onSite(hostOf(url), ["linkedin.com", "lnkd.in"]);
+/** A posting's link without the words a job site adds to count its clicks ("?source=Indeed_Feed", "utm_source"). */
+export function tidyLink(raw: unknown): string {
+  try {
+    const u = new URL(String(raw ?? "").trim());
+    if (!/^https?:$/.test(u.protocol)) return "";
+    for (const k of [...u.searchParams.keys()]) if (/^(?:utm_\w+|source|src|gh_src|lever-source|jobboardsource|ref|referrer)$/i.test(k)) u.searchParams.delete(k);
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
+/* ---------- what is no fractional or interim leader's seat ---------- */
+
+export type WideSkip = "clinical" | "school" | "church" | "not a leader" | "another trade" | "jet or property share" | "temporary homes or staff" | "product or page, not a job" | "public office";
+
+/** Bedside and lab work, and the seats that run a ward: a nurse's or clinician's job, whatever its level. */
+const CLINICAL =
+  /\b(?:nurs(?:e|es|ing)|r\.?n\.?|lpn|don|adon|cno|cnio|cmo\/medical|physicians?|surg(?:ery|ical|eon)|perioperative|cath(?:eterization)?|imaging|radiolog\w*|laborator(?:y|ies)|patholog\w*|pharmac(?:y|ist|ies)|therap(?:y|ist|ists|ies)|rehab(?:ilitation)?|patients?|oncolog\w*|cardi(?:ac|ology|ovascular)|women'?s (?:health|services)|maternal|obstetric\w*|ob\/?gyn|neonatal|nicu|icu|emergency (?:services|department|room)|case management|care management|clinical|clinics?|medical (?:director|officer|staff|services|assistant|coding)|chief medical|health information|him director|infection|quality (?:and|&) patient|hospice|home health|skilled nursing|snf|assisted living|senior living|memory care|long[- ]term care|dialysis|behavioral health|mental health|psychiatr\w*|dental|veterinar\w*|respiratory|wound|sterile processing|trauma|transplant|acute|inpatient|outpatient|ambulatory|anesthesia\w*|epidemiolog\w*|dietar?y|dietitian|clinician|laser|aesthetic\w*|med ?spa|injector|caregiv\w*|cvicu|\w?icu|resident care|health services|wellness director|bcba|residential (?:director|services)|nursing home|lnha|administrator in training)\b/i;
+/** A school's or college's own seats: teaching, students, sport and the arts. Its finance, technology or people leader stays (OFFICE). */
+const SCHOOL =
+  /\b(?:multilingual|learners?|financial aid|band|orchestra|choir|choral|chorus|theat(?:er|re)|drama|athletics?|coach(?:es)?|football|basketball|soccer|volleyball|softball|baseball|lacrosse|wrestling|swim(?:ming)?|tennis|cheer\w*|principal(?!,)|superintendent|(?:lower|middle|upper|high|elementary) school|school|schools|preschool|pre-?k|child ?care|early childhood|daycare|special education|pupil|students?|curriculum|instruction(?:al)?|teach\w*|professor|faculty|dean|provost|academic\w*|academy|campus|residence life|admissions?|enrollment|registrar|librar(?:y|ian|ies)|tutor\w*|instructor|education|learning center|camp|youth|recreation|museum|residency|graduate medical|bursar|alumni|chancellor|president of the college)\b/i;
+const CHURCH = /\b(?:church|pastor\w*|minist(?:er|ry|ries)|worship|parish|diocese|chaplain\w*|faith formation|music director|director of music|organist|youth group|liturg\w*|rabbi|cantor|synagogue|congregation\w*|episcopal|bishop)\b/i;
+/** Fractional ownership: a share of a jet, a home or a building, and the people who sell or service it. */
+const SHARE = /\b(?:jets?|aircraft|aviation|flight|pilots?|captain|first officer|charter|helicopter|yachts?|timeshare|fractional (?:ownership|real estate|property|title|shares?|interests?|homes?|aircraft|investing)|vacation (?:club|ownership)|title (?:research|examiner|abstract\w*)|landman|mineral)\b/i;
+const HOMES_OR_STAFF = /\b(?:interim (?:housing|shelter|healthcare|health ?care|staffing|recruit\w*|homes?)|housing|shelter|homeless\w*|staffing (?:manager|coordinator|specialist)|recruit(?:er|ing|ment)|(?:interim|fractional) (?:talent|executive) (?:partner|search)|interim (?:services|solutions|leadership) (?:sales|consultant|manager))\b/i;
+/** Hourly, trade, store, site and safety work that carries a leader's word in its title. */
+const TRADE =
+  /\b(?:air traffic|plc|document control\w*|traffic control\w*|controls? (?:engineer|technician|tech)|inventory control\w*|cost controller|quality control\w*|pest control|store|retail|merchandis\w*|cashier|barista|chef|culinary|kitchen|food (?:service|and beverage|& beverage)|restaurant|bartend\w*|banquet|catering|housekeep\w*|front desk|hotel|spa|salon|stylist|fitness|gym|yoga|pilates|lifeguard|aquatics?|maintenance|custodia\w*|janitor\w*|groundskeep\w*|warehouse|forklift|driver|dispatch\w*|construction|superintendents?|foreman|estimator|electric(?:al|ian)|plumb\w*|hvac|weld\w*|mechanic\w*|machin(?:e|ist)|plant manager|production (?:manager|director|supervisor)|security (?:guard|officer|director of)|funeral|event staff|brand ambassador|demonstrator|canvass\w*|door[- ]to[- ]door|call center|scheduler|receptionist|secretar\w*|clerk|data entry|paralegal|interpreter|translator|photographer|videographer|casting|film|radio|news|sports?|game|museum|stage|dance|music|art|activities|life enrichment|volunteer\w*|bus|transit|transportation (?:director|manager)|parking)\b/i;
+/** "Controller" of something that is no company's books, and counter or season work on a shop floor. */
+const NEVER = /\b(?:air traffic|plc|(?:document|traffic|inventory|quality|pest|cost|motion|logic) control\w*|seasonal|beauty sales|counter (?:sales|manager)|mall|sales lead,? part[- ]time|part[- ]time sales lead|facilit(?:y|ies)|plant operations)\b|\b(?:interim|TRA|contract) (?:OR|ER) director\b/i;
+/** A town's, a police force's or a court's own seats. A public body's finance, technology or people leader stays (OFFICE). */
+const PUBLIC = /\b(?:police|sheriff|reentry|fire (?:chief|department|marshal)|city (?:manager|clerk|attorney|council)|town (?:manager|administrator|clerk)|county (?:manager|administrator|clerk)|village (?:manager|administrator)|public works|public health|parks|probation|corrections?|jail|court|elections?|assessor|treasurer-collector|emergency management|utilities director|planning (?:and|&) zoning|zoning|building official|social services|child support|tribal)\b/i;
+/** A service or a line of business that uses these words, not a person's seat. */
+const NOT_A_SEAT = /\b(?:ocio|outsourced (?:cio|chief investment|investment|accounting|bookkeeping|sales (?:rep|agent)|services|crm|it (?:services|support))|(?:cfo|cmo|coo|cto|cro|ciso|cio|chro|c-?suite|executive) (?:services|solutions|practice|advisory services)|talent (?:pool|community|network|pipeline)|general application|future (?:openings?|opportunit\w*)|expression of interest|webinar|workshop|course|certificat(?:e|ion) program)\b/i;
+
+/** The seat's own work is an office function every company has: kept at a hospital, a school, a city or a church too. */
+const OFFICE =
+  /\b(?:cfo|cto|cio|ciso|cmo|cro|coo|chro|cpo|clo|ceo|chief (?:financial|finance|technology|information|digital|data|security|marketing|revenue|growth|commercial|operating|operations|people|human resources|hr|legal|product|executive|development|strategy|administrative|business|accounting|compliance|of staff|customer|communications?|brand|ai|transformation|talent|experience)|finance|financial|accounting|controller|comptroller|treasur(?:y|er)|budget|payroll|audit|fp&a|human resources|hr|people|talent|information technology|information security|it|cyber\w*|technology|data|software|engineering|marketing|communications?|sales|revenue|growth|business development|partnerships?|product|legal|general counsel|counsel|compliance|procurement|supply chain|development|advancement|fundrais\w*|operations|administrat(?:ion|ive)|executive director|program officer|programs|business services|labor relations|employee relations|applications|president|strategy|transformation|customer success)\b/i;
+/** Words OFFICE shares with a ward or a classroom ("Director of Clinical Operations", "Student Finance Counselor"): the ward's or the classroom's word decides. */
+const OFFICE_FIRM =
+  /\b(?:cfo|cto|cio|ciso|chro|coo|chief (?:financial|finance|technology|(?:business )?information(?: security)?|human resources|people|marketing|revenue|operating|legal|executive|accounting|administrative|development|strategy|communications?)|finance|financial (?:officer|operations|planning|reporting)|accounting|controller|comptroller|human resources|hr|information technology|it|marketing|communications?|general counsel|payroll|budget|(?:business )?information security|business services|business operations|labor relations|employee relations|enterprise applications)\b/i;
+const NOT_LEADER = /\b(?:specialist|analyst|associate|assistant|coordinator|reviewer|rep(?:resentative)?s?|agent|clerk|bookkeeper|accountant|recruiter|developer|engineer|designer|administrator|technician|intern|trainer|annotator|writer|editor|support|staff|sdr|bdr|account executive|supervisor|buyer|planner|counselor|worker|aide|tester|auditor|preparer|processor)\b/i;
+const LEADER = /\b(?:chief|c[a-z]{1,2}o|ciso|chro|v?c[fmrtio]o|vp|svp|evp|vice president|president|head|director|controller|comptroller|general counsel|partner|leader(?:ship)?|lead|executive|principal|managing|treasurer|gm|general manager|security officer|counsel)\b/i;
+
+/**
+ * Why a posting from the wide searches is no fractional or interim leader's seat, or null when it may be one. By its title
+ * and its employer's name: the posting's text is not read for this, because every company's text says "clients", "health
+ * benefits" and "school".
+ */
+export function wideScreen(x: { title: string; company?: string | null }): WideSkip | null {
+  const raw = plain(x.title);
+  // The place and the shift, in brackets or after the last bar, are not the seat.
+  const title = raw.replace(/\([^)]*\)/g, " ").trim() || raw;
+  const company = plain(x.company ?? "");
+  if (NOT_A_SEAT.test(raw)) return "product or page, not a job";
+  if (SHARE.test(raw) || /\b(?:air(?:share|craft|ways|lines?|charter)|jets?|aviation|vacat\w+|timeshare)\b/i.test(company)) return "jet or property share";
+  const firm = OFFICE_FIRM.test(raw);
+  if (NEVER.test(raw)) return "another trade";
+  if (!firm && HOMES_OR_STAFF.test(raw)) return "temporary homes or staff";
+  if (CHURCH.test(raw) && !firm) return "church";
+  if (CLINICAL.test(title) && !firm) return "clinical";
+  if (SCHOOL.test(title) && !firm) return "school";
+  if (PUBLIC.test(title) && !firm) return "public office";
+  if (TRADE.test(title) && !firm && !isGtmTitle(title)) return "another trade";
+  // The executive director of a care home is its administrator, licensed to run the building.
+  if (/\bexecutive director\b/i.test(title) && /\b(?:senior living|assisted living|memory care|senior care|nursing|rehab\w*|care cent(?:er|re))\b/i.test(company)) return "clinical";
+  // "Interim Director" with nothing more, or a leader of something no company function names, at a hospital, school or city.
+  if (!OFFICE.test(title) && !isGtmTitle(title)) {
+    if (/\b(?:hospital|health(?:care)?|medical|clinic|care|nursing|rehab\w*|living)\b/i.test(company)) return "clinical";
+    if (/\b(?:school|university|college|academy|isd|district|education)\b/i.test(company)) return "school";
+    if (/\b(?:city|town|county|state|department) of\b|\bcounty\b/i.test(company)) return "public office";
+  }
+  const leads = LEADER.test(raw) || isDirectorPlus(title);
+  const gtm = isGtmTitle(title);
+  if (!leads && NOT_LEADER.test(title)) return "not a leader";
+  if (!gtm && roleLevel(title, null) === "support") return "not a leader";
+  // Below a leader, only fractional work in a go-to-market function, as on every other board: "Fractional Sales Manager",
+  // "Growth Strategist (Fractional)". A line of business with its words ("Fractional Rental Revenue") names no seat.
+  if (!leads && !(gtm && (SENIOR_GTM.test(title) || roleLevel(title.replace(/\b(?:fractional|interim|part[- ]time|contract|remote)\b/gi, " "), "Fractional") === "lead"))) return "not a leader";
+  if (UNDER.test(raw)) return "not a leader";
+  // "Part-time" alone is every kind of hourly job: it counts for a leader of an office function, and for no program, house or club.
+  if (/\bpart[- ]?\s?time\b/i.test(raw.replace(/[\u2010-\u2015]/g, "-")) && !/\b(?:fractional|interim|outsourced)\b/i.test(raw) && (!OFFICE.test(title) || PLACE_SEAT.test(raw))) return "not a leader";
+  return null;
+}
+const PLACE_SEAT = /\b(?:program director|house director|safety director|area director|technical director|newscast|actuary|kids|prevention|club|fraternity|sorority)\b/i;
+const SENIOR_GTM = /\b(?:managers?|consultants?|strategists?|advis[oe]rs?|marketers?|operators?|owner|expert)\b/i;
+const UNDER = /\b(?:assistant|associate|deputy) (?:to |vice |director|vp|dean)|\b(?:executive|administrative|personal) assistant\b/i;
+
+/** What a leader's seat is filed under when its title names no function Merlin knows by itself: the posting's text never decides (every posting mentions sales). */
+export function wideHint(title: string): string | undefined {
+  const t = plain(title);
+  if (/\b(?:product (?:development|management|strategy)|(?:director|head|vp|vice president|chief)[, ]+(?:of )?product)\b/i.test(t)) return "Product";
+  if (/\b(?:applications?|systems|epic|erp|crm|platform|infrastructure|cloud|artificial intelligence|a\.?i\.?)\b/i.test(t)) return "Technology";
+  if (/\b(?:executive director|chief executive|president|general manager|managing director|chief of staff)\b/i.test(t)) return "Executive";
+  if (/\b(?:audit|investor relations|capital|fundrais\w*|treasur\w*)\b/i.test(t)) return "Finance";
+  if (/\b(?:program officer|programs|project management|pmo|supply chain|procurement|strategy|transformation|administrat\w+)\b/i.test(t)) return "Operations";
+  if (/\b(?:design|creative|brand|communications?|public relations|pr|editorial)\b/i.test(t)) return "Marketing";
+  if (/\b(?:labor|employee) relations\b/i.test(t)) return "People";
+  if (/\bbusiness services\b/i.test(t)) return "Operations";
+  return undefined;
+}
+
+/* ---------- a firm's own bench ---------- */
+
+const BENCH: [RegExp, string][] = [
+  [/\b(?:portfolio|roster|book|variety|range|mix) of (?:our )?(?:[\w-]+ ){0,5}clients\b/i, "the hire serves the firm's clients"],
+  [/\b(?:multiple|several|various|numerous|two or more|two|three|four|five|2-\d|3-\d) (?:[\w-]+ ){0,3}(?:clients|client (?:companies|organizations|engagements|accounts|environments))\b/i, "the hire serves several of the firm's clients"],
+  [/\b(?:seat|role|leader(?:ship)?|cfo|cmo|coo|cto|controller)s? (?:for|to|at) (?:its|our|the firm'?s) (?:[\w-]+ ){0,3}clients\b/i, "the hire serves the firm's clients"],
+  [/\b(?:firm|organization|company|practice|provider|agency|collective|network) (?:providing|that provides|which provides|offering|that offers|of)\b[^.]{0,80}\b(?:fractional|outsourced|bookkeeping|accounting and financial|financial advisory|cfo services|controllers|cfos|cmos)\b/i, "the firm sells this work to its clients"],
+  [/\b(?:lead|leads|leading|manage|handle) (?:multiple |our |several )?client engagements\b|\bjoin our (?:[\w-]+ ){0,3}consulting team\b|\bclient leadership teams\b/i, "the hire serves the firm's clients"],
+  [/\bprovid(?:es|ing) (?:[\w-]+ ){0,2}(?:fractional|outsourced|part-time) (?:[\w-]+ ){1,3}(?:support |services |leadership )?(?:services )?to\b/i, "the firm sells this work to its clients"],
+  [/\baccounting, tax\w*[^.]{0,60}\b(?:firm|organization|services|practice)\b/i, "the firm sells this work to its clients"],
+  [/\bon (?:select|selected|assigned|multiple|our) (?:client |customer )?accounts\b/i, "the hire serves the firm's clients"],
+  [/\bjoin (?:our|a) (?:team|network|bench|roster|group|community|collective) of (?:[\w-]+ ){0,4}(?:cfos|cmos|coos|ctos|cros|chros|controllers|executives|leaders|consultants|professionals|fractionals?)\b/i, "the firm is building its bench"],
+];
+const BENCH_TITLE = /\b(?:client accounting|client advisory|finance as a service|faas)\b/i;
+/** A firm whose trade is other companies' books, by its name: a finance leader it posts for works for its clients. */
+const BOOKS_FIRM = /\b(?:cpas?|cfos?|accountants?|accounting|bookkeep\w*|tax|advisors|advisory|financial (?:group|solutions|services|partners))\b/i;
+/** The posting's own words, or the firm's name, say the hire works for the firm's clients, not for the firm: why, in a few words, or null. */
+export function benchCue(x: { title: string; company?: string | null; text?: unknown; fn?: string | null }): string | null {
+  const t = plain(String(x.text ?? "")).slice(0, 20_000);
+  if (BENCH_TITLE.test(x.title)) return "the firm sells this work to its clients";
+  if (x.fn === "Finance" && BOOKS_FIRM.test(plain(x.company ?? ""))) return "an accounting or finance firm staffing its clients";
+  return BENCH.find(([re]) => re.test(t))?.[1] ?? null;
+}
+/** The text calls a "fractional" title a full-time salaried job. An interim seat is full-time while it lasts, so those are never asked. */
+export const fullTimeCue = (title: string, text: unknown): boolean =>
+  !/\binterim\b/i.test(title) && /\b(?:this|the|a) (?:role |position |job |is |a )*(?:full[- ]time,? (?:and )?(?:salaried|exempt|permanent|w-?2)|(?:salaried|permanent),? full[- ]time)\b/i.test(plain(String(text ?? "")).slice(0, 4_000));
+/** Pay nobody pays for a job ("$5,000,000 a year"): a made-up posting. */
+export const madeUpPay = (salary: unknown): boolean => [...String(salary ?? "").matchAll(/\$\s?([\d,]+)/g)].some((m) => Number(m[1].replace(/,/g, "")) >= 2_000_000);
+
+/** A recruiter's posting for one seat at one unnamed employer: what it says, or null when it only gathers people. */
+const ONE_CLIENT: RegExp[] = [
+  /\bplac(?:ed|ing) (?:through|by|with|a [\w/ -]{3,60}\b(?:with|at))\b/i,
+  /\b(?:role|position|engagement|assignment|contract|opportunity)\b[^.]{0,40}\b(?:with|at|for|supporting) (?:an?|the|its|one of its) [^.]{3,90}\b(?:client|company|compan(?:y|ies)|organi[sz]ation|business|firm|bank|manufacturer|provider|nonprofit|non-profit|retailer|contractor|foundation|hospital|health(?:care)? system|brand|institution|system)\b/i,
+  /\b(?:is|are) (?:hiring|seeking|recruiting|searching)\b[^.]{0,120}\b(?:for|with|at|to support|to assist|on behalf of) (?:an?|its|the) [^.]{3,90}\b(?:client|company|organi[sz]ation|business|firm|bank|manufacturer|provider|nonprofit|non-profit|retailer|contractor|foundation|hospital|system|partner)\b/i,
+  /^(?:an?|the) [^.]{3,90}\b(?:client|company|organi[sz]ation|business|firm|bank|manufacturer|provider|nonprofit|non-profit) (?:in [^.]{2,40} )?is (?:hiring|seeking|looking)\b/i,
+];
+const GATHERS = /\bbench of\b|\bbuilding (?:a|our) (?:bench|network|pool)\b|\b(?:pool|network|roster) of\b|\bclients (?:include|in|and)\b|\bconsulting engagements\b/i;
+const THROUGH = /\b(?:interim|contract|consulting) (?:assignment|engagement|role) (?:through|via) \S/i;
+const UNNAMED = /\b(?:at|with) an? (?:[\w-]+ ){0,3}(?:early|growth|late|seed)-stage (?:[\w-]+ ){0,3}(?:venture|startup|company|business)\b/i;
+/** Words too common in company names to tell one from another. */
+const PLAIN_NAME = /^(?:the|and|inc|llc|ltd|corp|company|group|services|solutions|consulting|partners|financial|health|care|enterprises?|foods|holdings|international|associates)$/;
+/** The text says the company's name: its first telling word as a name (with a capital), the whole of it in any form, or its initials. */
+function saysName(company: string, text: string): boolean {
+  const t = text.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const all = company.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  const telling = all.filter((w) => w.length >= 3 && !PLAIN_NAME.test(w));
+  const initials = all.map((w) => w[0]).join("");
+  const lead = telling[0] ?? all[0] ?? "";
+  return (!!lead && new RegExp(`(?:^|[^A-Za-z])(?:${lead[0].toUpperCase()}${lead.slice(1)}|${lead.toUpperCase()})|\\b${lead}\\.`).test(text)) || t.includes(telling.join("") || all.join("")) || (initials.length >= 3 && new RegExp(`\\b${initials}\\b`, "i").test(text));
+}
+export function clientCue(text: unknown, recruiter = true, company = ""): string | null {
+  const whole = plain(String(text ?? "")).slice(0, 4_000);
+  if (!recruiter) {
+    if (THROUGH.test(whole)) return "an interim assignment at the firm's client";
+    return company && !saysName(company, whole) && UNNAMED.test(whole.slice(0, 600)) ? "a posting for one unnamed employer" : null;
+  }
+  const t = whole.replace(/^\s*role overview\s*/i, "").slice(0, 900);
+  return !GATHERS.test(t) && ONE_CLIENT.some((re) => re.test(t)) ? "a recruiter's posting for one unnamed employer" : null;
+}
+
+const NAME = "((?:[A-Z][\\w&'’-]*)(?: (?:[A-Z][\\w&'’-]*|of|&)){1,4})(?: \\([^)]{1,40}\\))?,?";
+const NO_NAME = /^(?:The|This|Our|We|About|Job|Role|Position|Part|Full|Executive|Chief|Interim|Fractional|Compensation|Pay|Salary|Location|Candidates?)\b/;
+/**
+ * The posting speaks of another company than the one it is filed under (a job site's account name, a sister company): nobody
+ * can say which is hiring, so it is left out. Only when the filed name is nowhere in the text and another is plainly the employer.
+ */
+export function otherEmployer(company: string, text: unknown): string | null {
+  const t = plain(String(text ?? "")).replace(/\*/g, "").replace(/^\s*(?:job summary|role overview|company overview)\s*/i, "").slice(0, 4_000);
+  if (!t || saysName(company, t)) return null;
+  for (const m of t.matchAll(new RegExp(`(?:^\\W*|\\bAbout |[.:,] )${NAME} (?:is (?:an? |the |seeking|hiring|looking|pioneering)|has )`, "g"))) {
+    const name = m[1].replace(/^About (?:Us )?/, "");
+    if (!NO_NAME.test(name)) return name;
+  }
+  return null;
+}
+/** The posting puts the work in another country. */
+export const abroad = (text: unknown): boolean => /\blocation:[^.\n]{0,80}\b(?:ireland|uk|united kingdom|england|scotland|india|philippines|pakistan|nigeria|south africa|australia|germany|france|spain|dubai|uae|singapore)\b/i.test(plain(String(text ?? "")).replace(/\*/g, "").slice(0, 400)) && !/\b(?:u\.?s\.?a?|united states)\b/i.test(plain(String(text ?? "")).slice(0, 400));

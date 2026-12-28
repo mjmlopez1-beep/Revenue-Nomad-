@@ -22,7 +22,7 @@ const SERVICES: Service[] = [
   },
   {
     who: "Job boards and applicant tracking systems",
-    gets: "Requests for public job listings: fractionaljobs.io, findfractionaljobs.com, Remotive, Remote OK, We Work Remotely, and the public job feeds of Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Personio, Breezy HR and Teamtailor. For a company on Merlin, the board name Merlin tries for it, made from its website or name. freehire.me's job API only when its key is set. No member data.",
+    gets: "Requests for public job listings: fractionaljobs.io, findfractionaljobs.com, Remotive, Remote OK, We Work Remotely, and the public job feeds of Greenhouse, Lever, Ashby, Workable, SmartRecruiters, Recruitee, Personio, Breezy HR and Teamtailor. For a company on Merlin, the board name Merlin tries for it, made from its website or name. freehire.me's job API only when its key is set. When the wider job search is on: the feeds of JazzHR, Pinpoint, BambooHR and Rippling, and, through Firecrawl, which carries the request, searches of Hirebase and Indeed by job title in the United States, and a public job page that turns Merlin's own reader away. No member data.",
     why: "The weekly scan of open fractional roles, and checking whether a role is still open.",
   },
   {
