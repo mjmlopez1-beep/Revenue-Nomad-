@@ -21,8 +21,8 @@ export type Screen =
   | { k: "pitch"; id: string; co: string | null }
   | { k: "give"; id: string }
   | { k: "mate"; id: string; mate: string };
-/** A pod's four sections, in the rail (desktop) and the pod sheet (phone). */
-export type Section = "overview" | "companies" | "board" | "talk";
+/** A pod's four sections, in the rail (desktop) and the pod sheet (phone). Members is a tab only in the look of Dec 28, 2026 (RN_COMM3); elsewhere it opens Overview. */
+export type Section = "overview" | "companies" | "board" | "talk" | "members";
 /** @deprecated the sections' old name. */
 export type Tab = Section;
 export const SECTIONS: { key: Section; label: string }[] = [

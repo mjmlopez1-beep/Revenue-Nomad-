@@ -26,6 +26,7 @@ import { goingNow } from "../seatNow";
 import { createHash, randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
+import { comm3On } from "../ui3";
 import { contactsReady, filesContactsReady, type contactsOf } from "../paths";
 import { contactEvidence, tieLabelOf, tieRank, type TieLabel } from "../paths/tieLabel";
 import { neverWhy } from "../clay/rules";
@@ -333,6 +334,11 @@ export interface CardView {
   own: string | null;
   /** Off the board: who archived it, when, and the reason in words (Lost, Not now or Archived). */
   archived: { by: string; at: string; why: string } | null;
+  /** The look of Dec 28, 2026 (RN_COMM3) only: the day it was added, the day it last moved, and who by and who for, by public id. */
+  at?: string;
+  movedAt?: string;
+  byId?: string | null;
+  forIds?: string[];
 }
 export interface PlanView {
   company: { id: string; name: string; locked: boolean; letter: string };
@@ -728,6 +734,7 @@ function cardView(x: Ctx, p: StoredPod, c: BoardCard): CardView {
     helpingMe: c.helping.includes(x.me.id),
     own,
     archived: c.archived ? { by: firstOf(x, c.archived.by), at: c.archived.at, why: closeLabel(c.archived.why) } : null,
+    ...(comm3On() ? { at: c.at, ...(c.moved ? { movedAt: c.moved.at } : {}), byId: isMember(p, c.by) ? T.pubId(c.by) : null, forIds: c.for.filter((id) => isMember(p, id)).map((id) => T.pubId(id)) } : {}),
   };
 }
 

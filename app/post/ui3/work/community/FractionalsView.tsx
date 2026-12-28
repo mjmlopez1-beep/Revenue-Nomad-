@@ -10,7 +10,7 @@
  *
  * A name opens their card (Message, Refer a company, Team up; Seats, Evidence, Connection).
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type MouseEventHandler, type ReactNode, type RefObject } from "react";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { KNOWN_WORDS, connectedLine, type ConnectedPerson, type PeerRec } from "@/lib/peersCore";
 import { INVITE_EARN_RULE } from "@/lib/tableFields";
@@ -34,7 +34,7 @@ import { Av, Failed, Sheet } from "../parts";
 import { WIc } from "../icons";
 import { InviteSheetBody } from "./InviteSheet";
 import { fractionalsHead } from "./heads";
-import { doorLine, doorsOf, mayHaveDoors, rowsKept, seatWords, shortTitle, type Door } from "./doors";
+import { DOORS_MAX, doorLine, doorsOf, doorsWant, mayHaveDoors, rowsKept, seatWords, shortTitle, type Door } from "./doors";
 import { Chain, CpWait, DoorsWait, HowCredits, Side } from "./pieces";
 
 type Peers = ReturnType<typeof usePeers>["view"];
@@ -49,7 +49,64 @@ const PICK_WORDS = { fn: "Function", level: "Level", industry: "Industry they se
 type Pick = keyof typeof PICK_WORDS;
 const num = (n: number) => n.toLocaleString("en-US");
 
-export function FractionalsView({ records, data, failed, load, peers, peersFailed, startConnected }: { records: FractionalRec[]; data: ReturnType<typeof useFractionals>["data"]; failed: ReturnType<typeof useFractionals>["failed"]; load: () => Promise<void>; peers: Peers; peersFailed: boolean; /** Counts up each time another page asks for the Connected list. */ startConnected: number }) {
+export interface FxFiltersLook {
+  chips: { key: FxChip; label: string; n: number; on: boolean }[];
+  onChip: (k: FxChip) => void;
+  lists: { k: Pick; title: string; on: string; options: [string, number][] }[];
+  onPick: (k: Pick, v: string) => void;
+  clear: () => void;
+  close: () => void;
+  /** What the main button says: how many show now. */
+  show: string;
+}
+/** What the page works out, for the look that draws it. */
+export interface FxLook {
+  /** The page's one sentence. Undefined while it is worked out. */
+  line?: string;
+  openInvite: () => void;
+  failed: boolean;
+  retry: () => void;
+  /** The people are in. `settled`: the ones who can open a door too. */
+  ready: boolean;
+  settled: boolean;
+  inConnected: boolean;
+  connected: ReactNode;
+  noOne: ReactNode;
+  onNow: ReactNode;
+  state: ReactNode;
+  mutedList: ReactNode;
+  doors: Door[];
+  doorsN: number | null;
+  rows: FractionalRec[];
+  shown: FractionalRec[];
+  /** The people already on screen stay where they stand (this file, "People stay where they stand"): how many rows are held for the first group while it is worked out, the row a late one goes in after (null while that is measured), taps left alone as it comes, and no new label on a phone's row. */
+  held: number;
+  after: number | null;
+  still: MouseEventHandler;
+  list: RefObject<HTMLElement | null>;
+  asDrawn: (r: FractionalRec) => boolean;
+  total: number;
+  scoped: boolean;
+  more: () => void;
+  end: RefObject<HTMLDivElement | null>;
+  views: { k: View; label: string; n?: number }[];
+  viewOn: View;
+  onView: (k: View) => void;
+  text: string;
+  setText: (t: string) => void;
+  box: RefObject<HTMLInputElement | null>;
+  keep: () => void;
+  clearSearch: () => void;
+  filtersOn: number;
+  openFilters: () => void;
+  openYou: () => void;
+  open: (id: string) => void;
+  reload: () => Promise<void>;
+  known: (r: FractionalRec) => boolean;
+  muted: (r: FractionalRec) => boolean;
+}
+
+export function FractionalsView({ records, data, failed, load, peers, peersFailed, startConnected, look }: { look?: { Page: ComponentType<{ x: FxLook }>; Filters: ComponentType<{ x: FxFiltersLook }> }; records: FractionalRec[]; data: ReturnType<typeof useFractionals>["data"]; failed: ReturnType<typeof useFractionals>["failed"]; load: () => Promise<void>; peers: Peers; peersFailed: boolean; /** Counts up each time another page asks for the Connected list. */ startConnected: number }) {
   const c = useApp();
   const me = c.me;
   const toast = useToast();
@@ -154,17 +211,17 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
   // One column (a phone, a tablet): no place is held, and cards that come late go in just under the screen. Wider: their one row
   // is held, unless nobody can have a card or the member had none last time, and taps rest for half a second as it fills.
   const oneCol = useMedia("(max-width: 1000px)");
-  const [none] = useState(noCardsLast);
-  const hold = !oneCol && !none && !scoped && !ready && (!data || mayHaveDoors(records));
+  const [last] = useState(cardsLast);
+  const hold = !oneCol && last !== 0 && !scoped && !ready && (!data || mayHaveDoors(records));
   const still = useStill(hold && data ? HELD : NOT_HELD);
   const drawn = useRef<{ ids: string[]; held: boolean }>({ ids: [], held: false });
   if (scoped || inConnected) drawn.current = { ids: [], held: false };
   const late = drawn.current.ids.length > 0;
   const rows = useMemo(() => (ready && !scoped ? rowsKept(all, drawn.current.ids, new Set(doors.map((d) => d.r.id))) : all), [all, ready, scoped, inConnected, doors]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = rows.slice(0, n);
-  if (!ready && !scoped && !inConnected && data) drawn.current = { ids: shown.map((r) => r.id), held: hold };
+  if (!ready && !scoped && !inConnected && data) drawn.current = { ids: (look ? shown.slice(0, FIRST_ROWS) : shown).map((r) => r.id), held: hold };
   useEffect(() => void (ready && !scoped && saveCards(doors.length)), [ready, scoped, doors.length]);
-  const list = useRef<HTMLUListElement>(null);
+  const list = useRef<HTMLElement>(null);
   /** The held place's height: the cards that fill it are never shorter, so the people under it stay. */
   const [tall, setTall] = useState<number>();
   const held = useCallback((x: HTMLDivElement | null) => void (x && setTall(x.offsetHeight)), []);
@@ -172,7 +229,7 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
   const [after, setAfter] = useState<number | null>(null);
   const place = !showDoors || !late || drawn.current.held ? 0 : after;
   useLayoutEffect(() => {
-    if (place === null) setAfter([...(list.current?.children ?? [])].filter((x) => x.getBoundingClientRect().top < window.innerHeight).length);
+    if (place === null) setAfter([...(list.current?.querySelectorAll("[data-fx-card]") ?? [])].filter((x) => x.getBoundingClientRect().top < window.innerHeight).length);
   }, [place]);
   const conns = peers?.connected ?? null;
 
@@ -262,61 +319,8 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
     </div>
   );
 
-  return (
-    <>
-      <ViewsAct>
-        <button type="button" className="m-btn m-btn-secondary" onClick={() => setYou(true)} data-your-card>
-          Your card
-        </button>
-      </ViewsAct>
-      <div className="cmx-hd">
-        <h1 className="cmx-h1" tabIndex={-1} aria-busy={waiting || undefined}>
-          {head ?? (failed && !data ? "Meet other fractionals." : <span className="cmx-bone cmx-bone-h1"><span className="w-sr">Fractionals</span></span>)}
-        </h1>
-        <button type="button" className={`m-btn ${noneYet ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setInvite(true)} title={INVITE_EARN_RULE}>
-          <WIc n="plus" /> Invite a fractional
-        </button>
-      </div>
-      <form
-        className="cmx-find"
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          keep();
-        }}
-      >
-        <WIc n="search" />
-        <input
-          ref={box}
-          data-fx-search
-          type="search"
-          enterKeyHint="search"
-          value={text}
-          maxLength={160}
-          aria-label="Search fractionals by name, function, industry or client"
-          placeholder={inConnected ? "Name or function" : "Name, function, industry or client"}
-          autoComplete="off"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => e.key === "Escape" && text && (e.stopPropagation(), clearSearch())}
-        />
-        {text && (
-          <button type="button" className="cmx-find-x" aria-label="Clear search" onClick={clearSearch}>
-            <WIc n="x" />
-          </button>
-        )}
-      </form>
-      <div className="cmx-chips" role="group" aria-label="Show">
-        {views.map((v) => (
-          <button key={v.k} type="button" data-fx-view={v.k} aria-pressed={viewOn === v.k} onClick={() => onView(v.k)}>
-            {v.label}
-            {v.n != null ? ` (${num(v.n)})` : ""}
-          </button>
-        ))}
-        <button type="button" className="m-fchip" aria-haspopup="dialog" data-fx-filters onClick={() => setFilters(true)}>
-          All filters{onN ? ` (${onN} on)` : ""}
-        </button>
-      </div>
-      {(parts.length > 0 || onN > 0) && (
+
+  const onNow = (parts.length > 0 || onN > 0) && (
         <div className="cmx-on" role="group" aria-label="Filters on">
           {parts.length > 0 && (
             <span className="cmx-on-heard" data-fx-understood>
@@ -335,35 +339,29 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
             Clear all
           </button>
         </div>
-      )}
+      );
+  const state = (
       <span className="w-sr" role="status" data-fx-state>
         {inConnected ? "" : !data ? (failed ? "Fellow fractionals didn't load." : "Finding fractionals") : scoped ? `${plural(all.length, "fractional")} · ${fxStateWords(viewNow, fNow, s.words, CHIP_WORDS)}` : fxStateWords(viewNow, fNow, s.words, CHIP_WORDS)}
       </span>
-
-      {inConnected ? (
+  );
+  const connected = (
         <>
-          {noneYet && !data && !failed && <CpWait line="Loading people to connect with" />}
-          {known.length > 0 && (
-            <section className="cmx-sec" aria-label="People to connect with" data-conn="known">
-              <span className="cmx-tab">People to connect with</span>
-              <ul className="cmx-list">
-                {known.map((r) => (
-                  <Row key={r.id} r={r} same={!!r.fits} known={ctx.know.has(keyOf(r))} knownFirst muted={false} onOpen={() => setOpen(r.id)} reload={load} act={<MemberConnect id={r.memberId!} first={firstOf(r)} peers={peers!} reload={load} row />} />
-                ))}
-              </ul>
-            </section>
-          )}
-          <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} reload={load} shown={known.map((r) => r.memberId!)} titleOf={titleOf} />
-        </>
-      ) : !data && failed ? (
-        <Failed what="Fellow fractionals" retry={() => void load()} />
-      ) : !data || (!ready && !all.length) ? (
-        <CpWait line="Loading fellow fractionals" cards={hold ? "doors" : undefined} />
-      ) : (
-        <>
-          {hold && <DoorsWait at={held} />}
-          {showDoors && place === 0 && cards}
-          {!all.length ? (
+      {noneYet && !data && !failed && <CpWait line="Loading people to connect with" />}
+      {known.length > 0 && (
+        <section className="cmx-sec" aria-label="People to connect with" data-conn="known">
+          <span className="cmx-tab">People to connect with</span>
+          <ul className="cmx-list">
+            {known.map((r) => (
+              <Row key={r.id} r={r} same={!!r.fits} known={ctx.know.has(keyOf(r))} knownFirst muted={false} onOpen={() => setOpen(r.id)} reload={load} act={<MemberConnect id={r.memberId!} first={firstOf(r)} peers={peers!} reload={load} row />} />
+            ))}
+          </ul>
+        </section>
+      )}
+      <Connected peers={peers} failed={peersFailed} q={q} openMember={openMember} reload={load} shown={known.map((r) => r.memberId!)} titleOf={titleOf} />
+    </>
+  );
+  const noOne = (
             <NoOne
               title={
                 s.words.length
@@ -402,41 +400,14 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
                 </button>
               )}
             </NoOne>
-          ) : rows.length > 0 ? (
-            <section className="cmx-sec" aria-label={scoped ? "Fractionals" : "Everyone"} onClickCapture={still}>
-              {!scoped && (
-                <>
-                  <span className="cmx-tab">Everyone</span>
-                  <h2 className="cmx-h2">{(showDoors && place === 0) || hold ? "More fractionals, best fit first." : "All fractionals, best fit first."}</h2>
-                </>
-              )}
-              <ul className="cmx-list" data-fx-list ref={list}>
-                {(place ? shown.slice(0, place) : shown).map(row)}
-              </ul>
-              {!!place && cards}
-              {!!place && shown.length > place && <ul className="cmx-list">{shown.slice(place).map(row)}</ul>}
-            </section>
-          ) : null}
-          <div ref={end} aria-hidden />
-          {rows.length > n && (
-            <button type="button" className="m-btn m-btn-secondary cmx-more" onClick={() => setN((x) => x + STEP)}>
-              Show {Math.min(STEP, rows.length - n)} more
-            </button>
-          )}
-        </>
-      )}
-      {!inConnected && peers && peers.muted.length > 0 && (
+  );
+  const mutedList = !inConnected && peers && peers.muted.length > 0 && (
         <div className="cmx-muted w3-host" data-muted>
           <MutedList list={peers.muted} />
         </div>
-      )}
-      <div className="cmx-foot">
-        <button type="button" className="m-btn m-btn-secondary cmx-phone" onClick={() => setYou(true)}>
-          Your card
-        </button>
-        {!inConnected && <HowCredits />}
-      </div>
-
+      );
+  const sheets = (
+    <>
       {you && (
         <Side onClose={() => setYou(false)} label="Your card">
           <YourCard me={me} mine={(data?.records ?? []).find((r) => r.you) ?? null} first={false} peers={peers} onClose={() => setYou(false)} onKnow={() => setYou(false)} phone={c.phone} />
@@ -447,7 +418,20 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
           <InviteSheetBody />
         </Sheet>
       )}
-      {filters && pickers && (
+      {look && filters && pickers && (
+        <look.Filters
+          x={{
+            chips: FX_CHIPS.filter((x) => (x.key !== "same" && x.key !== "diff") || ctx.myFn).map((x) => ({ key: x.key, label: CHIP_WORDS[x.key] ?? x.label, n: chipN[x.key], on: !inConnected && fNow.chips.includes(x.key) })),
+            onChip,
+            lists: (Object.keys(PICK_WORDS) as Pick[]).filter((k) => pickers[k].length).map((k) => ({ k, title: PICK_WORDS[k], on: inConnected ? "" : fNow[k], options: pickers[k] })),
+            onPick,
+            clear: clearAll,
+            close: () => setFilters(false),
+            show: scoped ? `Show ${plural(all.length, "fractional")}` : "Show everyone",
+          }}
+        />
+      )}
+      {!look && filters && pickers && (
         <Sheet
           title="All filters"
           onClose={() => setFilters(false)}
@@ -522,6 +506,120 @@ export function FractionalsView({ records, data, failed, load, peers, peersFaile
           />
         </Side>
       )}
+    </>
+  );
+  // The look of Dec 28, 2026 (RN_COMM3) draws the same list, search and choices its own way: community/new/FractionalsTable.tsx.
+  if (look)
+    return (
+      <>
+        <look.Page
+          x={{ line: head === null ? undefined : ready && place === 0 && viewNow === "all" && !inConnected && !scoped && doors.length ? doorsWant(doors.length) : head ?? "", openInvite: () => setInvite(true), failed: !!failed && !data, retry: () => void load(), ready: !!data, settled: ready, inConnected, connected, noOne, onNow, state, mutedList, doors: showDoors ? doors : [], held: hold ? last ?? DOORS_MAX : 0, after: place, still, list, asDrawn: (r) => oneCol && drawn.current.ids.includes(r.id), doorsN: ready ? doors.length : null, rows, shown, total: all.length, scoped, more: () => setN((v) => v + STEP), end, views, viewOn, onView, text, setText, box, keep, clearSearch, filtersOn: onN, openFilters: () => setFilters(true), openYou: () => setYou(true), open: setOpen, reload: load, known: (r) => ctx.know.has(keyOf(r)), muted: (r) => !!r.memberId && muted.has(r.memberId) }}
+        />
+        {sheets}
+      </>
+    );
+
+  return (
+    <>
+      <ViewsAct>
+        <button type="button" className="m-btn m-btn-secondary" onClick={() => setYou(true)} data-your-card>
+          Your card
+        </button>
+      </ViewsAct>
+      <div className="cmx-hd">
+        <h1 className="cmx-h1" tabIndex={-1} aria-busy={waiting || undefined}>
+          {head ?? (failed && !data ? "Meet other fractionals." : <span className="cmx-bone cmx-bone-h1"><span className="w-sr">Fractionals</span></span>)}
+        </h1>
+        <button type="button" className={`m-btn ${noneYet ? "m-btn-primary" : "m-btn-secondary"}`} onClick={() => setInvite(true)} title={INVITE_EARN_RULE}>
+          <WIc n="plus" /> Invite a fractional
+        </button>
+      </div>
+      <form
+        className="cmx-find"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          keep();
+        }}
+      >
+        <WIc n="search" />
+        <input
+          ref={box}
+          data-fx-search
+          type="search"
+          enterKeyHint="search"
+          value={text}
+          maxLength={160}
+          aria-label="Search fractionals by name, function, industry or client"
+          placeholder={inConnected ? "Name or function" : "Name, function, industry or client"}
+          autoComplete="off"
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && text && (e.stopPropagation(), clearSearch())}
+        />
+        {text && (
+          <button type="button" className="cmx-find-x" aria-label="Clear search" onClick={clearSearch}>
+            <WIc n="x" />
+          </button>
+        )}
+      </form>
+      <div className="cmx-chips" role="group" aria-label="Show">
+        {views.map((v) => (
+          <button key={v.k} type="button" data-fx-view={v.k} aria-pressed={viewOn === v.k} onClick={() => onView(v.k)}>
+            {v.label}
+            {v.n != null ? ` (${num(v.n)})` : ""}
+          </button>
+        ))}
+        <button type="button" className="m-fchip" aria-haspopup="dialog" data-fx-filters onClick={() => setFilters(true)}>
+          All filters{onN ? ` (${onN} on)` : ""}
+        </button>
+      </div>
+      {onNow}
+      {state}
+
+      {inConnected ? (
+        connected
+      ) : !data && failed ? (
+        <Failed what="Fellow fractionals" retry={() => void load()} />
+      ) : !data || (!ready && !all.length) ? (
+        <CpWait line="Loading fellow fractionals" cards={hold ? "doors" : undefined} />
+      ) : (
+        <>
+          {hold && <DoorsWait at={held} />}
+          {showDoors && place === 0 && cards}
+          {!all.length ? (
+            noOne
+          ) : rows.length > 0 ? (
+            <section className="cmx-sec" aria-label={scoped ? "Fractionals" : "Everyone"} onClickCapture={still}>
+              {!scoped && (
+                <>
+                  <span className="cmx-tab">Everyone</span>
+                  <h2 className="cmx-h2">{(showDoors && place === 0) || hold ? "More fractionals, best fit first." : "All fractionals, best fit first."}</h2>
+                </>
+              )}
+              <ul className="cmx-list" data-fx-list ref={(x) => void (list.current = x)}>
+                {(place ? shown.slice(0, place) : shown).map(row)}
+              </ul>
+              {!!place && cards}
+              {!!place && shown.length > place && <ul className="cmx-list">{shown.slice(place).map(row)}</ul>}
+            </section>
+          ) : null}
+          <div ref={end} aria-hidden />
+          {rows.length > n && (
+            <button type="button" className="m-btn m-btn-secondary cmx-more" onClick={() => setN((x) => x + STEP)}>
+              Show {Math.min(STEP, rows.length - n)} more
+            </button>
+          )}
+        </>
+      )}
+      {mutedList}
+      <div className="cmx-foot">
+        <button type="button" className="m-btn m-btn-secondary cmx-phone" onClick={() => setYou(true)}>
+          Your card
+        </button>
+        {!inConnected && <HowCredits />}
+      </div>
+
+      {sheets}
     </>
   );
 }
@@ -640,13 +738,16 @@ function seatSaid(r: FractionalRec, byId: ReturnType<typeof useApp>["byId"]): st
 }
 const HELD = ["cards"] as const;
 const NOT_HELD: readonly string[] = [];
-/** Kept in this browser: whether the member had no card last time, so no place is held for one. */
+/** Rows on the first screen of the new table, before "See more" (new/FractionalsTable.tsx). */
+export const FIRST_ROWS = 9;
+/** Kept in this browser: how many cards the member had last time. None: no place is held. */
 const CARDS_KEY = "m-fx-cards";
-const noCardsLast = () => {
+const cardsLast = (): number | null => {
   try {
-    return window.localStorage.getItem(CARDS_KEY) === "0";
+    const n = window.localStorage.getItem(CARDS_KEY);
+    return n && /^\d$/.test(n) ? Number(n) : null;
   } catch {
-    return false;
+    return null;
   }
 };
 const saveCards = (n: number) => {

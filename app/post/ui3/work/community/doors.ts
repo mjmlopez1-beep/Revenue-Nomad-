@@ -64,6 +64,8 @@ export function doorsOf<R extends FractionalRec>(records: readonly R[], x: DoorC
 
 /** "3 fractionals can open doors for you." Counts the cards shown. */
 export const doorsHead = (n: number): string => (n === 1 ? "1 fractional can open a door for you." : `${n} fractionals can open doors for you.`);
+/** The same as one sentence under the page's name (RN_COMM3): the table's first group. */
+export const doorsWant = (n: number): string => (n === 1 ? "1 fractional can open a door at a company you want." : `${n} fractionals can open doors at companies you want.`);
 /** "Dana is at Halcyon Freight now." / "Maya worked at Brightline Health." A company the member can't name reads "a locked company". */
 export const doorLine = (first: string, company: string | null, now: boolean): string => `${first} ${now ? "is" : "worked"} at ${company ?? "a locked company"}${now ? " now" : ""}.`;
 /** "is at Halcyon Freight" / "worked at Halcyon Freight", on a row. */
@@ -79,4 +81,15 @@ export function rowsKept<R extends FractionalRec>(all: readonly R[], drawn: read
   const by = new Map(all.map((r) => [r.id, r]));
   const had = new Set(drawn);
   return [...drawn.flatMap((id) => by.get(id) ?? []), ...all.filter((r) => !had.has(r.id) && !onCard.has(r.id))];
+}
+
+/**
+ * RN_COMM3's list, each person once: someone on a card (`onCard`) whose row (among the first `seen`) has been let go (`gone`)
+ * gives their place to the next person not yet shown, so every other row stays where it stands. With nobody left to take the place,
+ * their row stays. Under the first `seen` rows nobody on a card is listed.
+ */
+export function eachOnce<R extends { id: string }>(rows: readonly R[], seen: number, onCard: ReadonlySet<string>, gone: ReadonlySet<string>): R[] {
+  const next = rows.slice(seen).filter((r) => !onCard.has(r.id));
+  const first = rows.slice(0, seen).map((r) => (onCard.has(r.id) && gone.has(r.id) ? next.shift() ?? r : r));
+  return [...first, ...next];
 }

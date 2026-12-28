@@ -30,7 +30,7 @@ const NEAR = 48;
 const HOLD_MS = 420;
 
 export function Thread({
-  c, notes, member, role, bothCo, kind, lead, both, details, onDetails, onBack, onRead, onOlder, put, composer,
+  c, notes, member, role, bothCo, kind, lead, both, details, seeCard, onDetails, onBack, onRead, onOlder, put, composer,
 }: {
   c: ConversationRec;
   notes: Note[];
@@ -44,6 +44,8 @@ export function Thread({
   /** A company both know, by name. */
   both: string | null;
   details: boolean;
+  /** The button that opens the panel about them says See card. */
+  seeCard?: boolean;
   onDetails: () => void;
   onBack?: () => void;
   /** Read the messages before the first one here. */
@@ -203,7 +205,11 @@ export function Thread({
           <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => app.openPage("pods")}>
             Open the pod
           </button>
-        ) : left ? null : (
+        ) : left ? null : seeCard ? (
+          <button type="button" className="m-btn m-btn-sm m-btn-secondary" aria-pressed={details} onClick={onDetails}>
+            See card<span className="sr-only"> of {c.with.first}</span>
+          </button>
+        ) : (
           <button type="button" className="ms2-ib" aria-pressed={details} aria-label={`About ${c.with.first}`} title={`About ${c.with.first}`} onClick={onDetails}>
             <Ic n="panel" />
           </button>
