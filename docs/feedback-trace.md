@@ -180,3 +180,17 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 25 | The number of companies leaves out wrong names and keeps those a member left behind | Who's looking, cost and abuse review | `scripts/test-visitors.mts` | `a wrong name is no company in the count: the owner's word, or two members'` |
 | Dec 25 | The limit on credits is all in: a network's kind is asked about within it | Who's looking, cost and abuse review | `scripts/test-visitors.mts` | `it is all in: networks are asked about within it, never on top` |
 | Dec 25 | A mistyped website can be put right by its member | Who's looking, cost and abuse review | `scripts/test-visitors.mts` | `a website typed wrong can be put right by its own member, in the same place, until it was heard from` |
+| Dec 25 | A sale note, a funding round, a page's label or what a firm does never comes in as a company | Only companies on the list | `scripts/test-investor-follow.mts` | `a sale note, a round and a line are marked as what they are, and no buyer is held` |
+| Dec 25 | A name that only looks like one of those stays whole | Only companies on the list | `scripts/test-investor-follow.mts` | `names that only look like it stay whole` |
+| Dec 25 | A name read better is never told as a new deal | Only companies on the list | `scripts/test-investor-follow.mts` | `a company that did join the page since is news, and it alone` |
+| Dec 25 | Add takes a member's own company as they typed it | Only companies on the list | `scripts/test-names-aside.mts` | `the switch off or on, a member's own company is taken as they typed it` |
+| Dec 25 | The buyer in a sale note is never shown as the company | Only companies on the list | `scripts/test-names-aside.mts` | `  one a member holds a seat at, whose link is the buyer's: it stays, and the buyer's name is not put on it` |
+| Dec 25 | A row with the company's own website and something on it takes the company's name | Only companies on the list | `scripts/test-names-aside.mts` | `a label with the company's own website and a member's seat takes the company's name in place` |
+| Dec 25 | Nothing on file changes until the switch, and a second start changes nothing | Only companies on the list | `scripts/test-names-aside.mts` | `a second start changes nothing, to the byte` |
+| Dec 25 | Taking the switch away brings every row back | Only companies on the list | `scripts/test-names-aside.mts` | `the switch taken away: the same rows under the same names as before it` |
+| Dec 25 | What was paid for a row with nothing on it is given back once | Only companies on the list | `scripts/test-names-aside.mts` | `  and gives nothing back a second time` |
+| Dec 25 | Admin: Rows that are not companies, by kind | Only companies on the list | `scripts/test-names-admin.mts` | `the numbers are those of the start's log line` |
+| Dec 25 | Keep it, for good | Only companies on the list | `scripts/test-names-admin.mts` | `the next start keeps what was kept, and nothing else` |
+| Dec 25 | Nothing on file costs nothing, on every plan | Only companies on the list | `scripts/test-empty-rows.mts` | `only empty ones: nothing is spent` |
+| Dec 25 | A row that gets its first fact later costs 3 credits again | Only companies on the list | `scripts/test-empty-rows.mts` | `  the next tap, at its price, costs 3 credits` |
+| Dec 25 | A list never leads with rows that have nothing on file | Only companies on the list | `scripts/test-empty-rows.mts` | `a search never puts one before a company with something on file` |

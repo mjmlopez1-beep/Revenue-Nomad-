@@ -11,6 +11,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { RENEWED, deadLinks, renewedTokens, sent, signedLinks, tokNow } from "./renewedLinks.mts";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const dir = mkdtempSync(path.join(tmpdir(), "rn-hired-"));
@@ -90,6 +91,7 @@ writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger: [],
+    ...renewedTokens(seed.members),
     // Sal unlocked every company here but the one with an open role, under the old rules (every company is
     // locked for a member until they unlock it or know it). That one stays locked for everyone, and is never named.
     unlocks: Object.fromEntries(
@@ -125,6 +127,7 @@ for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_DIGEST", "RN_DIGEST_ALL"
 
 const outbox: { url: string; body: Record<string, unknown> }[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  sent.push(String(init?.body ?? ""));
   let body: Record<string, unknown> = {};
   try {
     body = JSON.parse(String(init?.body ?? "{}"));
@@ -379,8 +382,8 @@ async function main() {
   console.log("\nThe weekly email");
   const t = await import("../lib/table");
   const digest = await import("../lib/digest");
-  const SAL = "tok-sal-hired";
-  const MO = "tok-mo-hired";
+  const SAL = tokNow("tok-sal-hired");
+  const MO = tokNow("tok-mo-hired");
   // Sal saves the owner's view the way the app does: its place and its criteria.
   const salPlace = M.absolutePlace({ t: "companies", v: "all", s: null, f: owner, q: "" });
   const r1 = await t.perform(SAL, { type: "savedView", op: "save", name: M.viewName(owner, "all", "companies", null, "Sales"), place: salPlace, criteria: M.criteriaOf(M.withIcpSpelled(owner, PROFILE_US), null), email: true }, BASE);
@@ -433,6 +436,7 @@ async function main() {
     h?.rows.map((r) => r.company),
   );
   const mail = digest.renderDigest(sal!);
+  sent.push(mail.html, mail.text);
   // Changed: the hires were added this week, and may have started months before: the line says "added this week", each row when it started.
   check("the subject is the owner's line, as added this week", mail.subject === "4 companies that fit your ideal client and hired a fractional Finance leader, added this week", mail.subject);
   check("the email lists the companies in free facts: the company, the function, when it started", mail.text.includes(`Beta Labs · Finance · started ${H.startWords(ym(1))}`) && mail.text.includes(`${digest.LOCKED_HIRER} · Finance · started ${H.startWords(ym(2))}`), mail.text);
@@ -491,6 +495,13 @@ async function main() {
   await settle();
   check("a second scan in the week doesn't repeat them", !outbox.some((o) => o.url === SLACK), outbox.map((o) => o.url));
   skew = 0;
+
+  /* ---------- the links that were sent ---------- */
+  {
+    const links = signedLinks(sent.join("\n"));
+    const dead = await deadLinks(links);
+    check(`every signed link sent (${links.length}) opens, signed in as the member it was sent to${RENEWED ? ", whose sign-in link was renewed" : ""}`, links.length > 0 && !dead.length, dead);
+  }
 
   /* ---------- the connector ---------- */
   console.log("\nThe connector");

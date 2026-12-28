@@ -19,7 +19,7 @@ export type TabKey = "today" | "board" | "money";
 const TAB_WORDS: Record<TabKey, string> = { today: "Today", board: "Board", money: "Money" };
 
 /** Today, Board and Money (only with its own switch on), and "+ Add" at the right. */
-export function Tabs({ on, set, money, onAdd }: { on: TabKey; set: (k: TabKey) => void; money: boolean; onAdd: () => void }) {
+export function Tabs({ on, set, money, onAdd, adds = "Add a deal" }: { on: TabKey; set: (k: TabKey) => void; money: boolean; onAdd: () => void; /** What "+ Add" adds, read out: Money adds a client. */ adds?: string }) {
   const tabs: TabKey[] = money ? ["today", "board", "money"] : ["today", "board"];
   return (
     <div className="pn-tabs">
@@ -30,7 +30,7 @@ export function Tabs({ on, set, money, onAdd }: { on: TabKey; set: (k: TabKey) =
           </button>
         ))}
       </nav>
-      <button type="button" className="pn-add" aria-label="Add a deal" onClick={onAdd}>
+      <button type="button" className="pn-add" aria-label={adds} onClick={onAdd}>
         + Add
       </button>
     </div>

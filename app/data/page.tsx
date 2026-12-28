@@ -4,6 +4,7 @@ import "../claim/claim.css";
 import "./data.css";
 import "../legal/brand";
 import { DataFlows } from "./DataFlows";
+import { moneySowOn } from "@/lib/moneySow/flag";
 import { sendOn } from "@/lib/send";
 import { podsOn } from "@/lib/pods/core";
 import { rnLinkOn } from "@/lib/rnlink/client";
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <>
-      <DataFlows send={sendOn()} pods={podsOn()} rn={rnLinkOn()} warm2={process.env.RN_WARM2 === "1"} />
+      <DataFlows send={sendOn()} pods={podsOn()} rn={rnLinkOn()} warm2={process.env.RN_WARM2 === "1"} sow={moneySowOn()} />
       <SelfLine page="data" />
     </>
   );

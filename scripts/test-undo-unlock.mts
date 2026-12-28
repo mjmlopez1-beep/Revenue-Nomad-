@@ -82,7 +82,8 @@ const IN_ROW = KINDS.flatMap((k) => group("r", k, 6));
 const OVER_HTTP = KINDS.flatMap((k) => group("h", k));
 const PAID = KINDS[0];
 const ALONE = [...group("one", PAID, 12), ...group("late", PAID, 3), ...group("off", PAID, 6), ...group("day", KINDS[3], 4)];
-const EVERYONE = [...TOGETHER, ...IN_ROW, ...OVER_HTTP, ...ALONE];
+const MIXED = group("mix", KINDS[5], 4);
+const EVERYONE = [...TOGETHER, ...IN_ROW, ...OVER_HTTP, ...ALONE, ...MIXED];
 
 function writeUndoWorld(dir: string, t0: number): void {
   writeFirstReplyWorld(dir, t0);
@@ -133,19 +134,27 @@ const actionOf = (t: Tap, pub: (id: string) => string): Record<string, unknown> 
   return items.length > 1 ? { type: "unlockMany", contactPrice: 3, items } : { type: "unlock", contactPrice: 3, ...items[0], ...(t.items[0].free ? { free: true } : {}) };
 };
 const wrote = (has: Has, t: Tap) => t.items.every((x) => has.lines.some((l) => l.startsWith(`${x.ref} `)));
-const place = (has: Has, t: Tap) => has.lines.findIndex((l) => l.startsWith(`${t.items[0].ref} `));
-/** What is left once a tap is taken back: its lines, its keys and the companies it opened gone, everything else as it was. */
+/** Companies the tap opened in the trial: they cost nothing, so its Undo leaves them open and counted for the day (why "plan"). */
+const staysOpen = (t: Tap, i: Item) => i.entity === "company" && t.also !== undefined;
+const paidOf = (t: Tap) => t.items.filter((i) => !staysOpen(t, i));
+const keptOf = (t: Tap) => t.items.length - paidOf(t).length;
+/** The two taps each wrote a line that an Undo could mean, so a time alone names neither. */
+const bothCount = (k: Kind) => k.plan !== "trial" || k.key === "reply";
+const place = (has: Has, t: Tap) => has.lines.findIndex((l) => l.startsWith(`${paidOf(t)[0]?.ref ?? t.items[0].ref} `));
+/** What is left once a tap is taken back: what it paid for gone, with its lines and keys. Companies the trial opened, and everything else, as they were. */
 const without = (h: Has, t: Tap): Has => {
-  const mine = (x: string) => t.items.some((i) => x === i.ref || x.startsWith(`${i.ref} `) || `${x}.identity` === i.ref);
+  const mine = (x: string) => paidOf(t).some((i) => x === i.ref || x.startsWith(`${i.ref} `) || `${x}.identity` === i.ref);
   // A paid company brings its open roles' facts with it (their keys start with the seat's id, e_<company>): they go too.
-  const seat = (k: string) => t.items.some((i) => i.entity === "company" && k.startsWith(`e_${i.ref.slice(2, i.ref.lastIndexOf("."))}.`));
+  const seat = (k: string) => paidOf(t).some((i) => i.entity === "company" && k.startsWith(`e_${i.ref.slice(2, i.ref.lastIndexOf("."))}.`));
   return { lines: h.lines.filter((l) => !mine(l)), sum: h.sum + t.cost, keys: h.keys.filter((k) => !mine(k) && !seat(k)), opens: h.opens.filter((c) => !mine(c)) };
 };
 
 const BASE = "https://post.example.com";
 const TOO_LATE = "It's too late to undo that unlock, so it stays yours.";
 const AFTER = "You've done more since that unlock, so it stays yours.";
-const said = (cost: number) => `Your ${cost === 1 ? "credit is" : `${cost} credits are`} back, and this is locked again.`;
+const said = (cost: number, what = "this") => `Your ${cost === 1 ? "credit is" : `${cost} credits are`} back, and ${what} is locked again.`;
+/** A tap that opened a trial company too says what locks again: the email alone. */
+const saidOf = (t: Tap) => said(t.cost, keptOf(t) ? "the email" : "this");
 
 await oneDay(6);
 const t0 = RealDate.now();
@@ -227,8 +236,10 @@ async function inProcess(): Promise<void> {
         all(name, xs.map((x, i) => ({ x, r: rs[i] })), ({ x, r }) => !r.ok && r.message === words && same(has(x.m.id), full.get(x.m.id)), ({ x, r }) => [r.message, has(x.m.id), full.get(x.m.id)]);
       };
       const time = xs.map((x) => x.ra.undo ?? x.rb.undo).find(Boolean);
-      if (time) {
+      if (time && bothCount(k)) {
         await unchanged("a page from before undo ids sends the time two unlocks share: refused, nothing changes", (x) => act(x.m, { type: "undoUnlock", at: time }), TOO_LATE);
+      }
+      if (time) {
         await unchanged("another member's id takes nothing back", (x) => act(xs[(xs.indexOf(x) + 1) % xs.length].m, { type: "undoUnlock", at: time, undoId: (last(x).r.undoId ?? first(x).r.undoId)! }), TOO_LATE);
       } else await unchanged("neither has an Undo, and the time of a page from before takes nothing back", (x) => act(x.m, { type: "undoUnlock", at: new RealDate(at).toISOString() }), TOO_LATE);
       if (xs.some((x) => first(x).t.cost)) {
@@ -239,17 +250,18 @@ async function inProcess(): Promise<void> {
       }
       const ys = xs.filter((x) => last(x).t.cost);
       if (ys.length) {
-        const rs = await Promise.all(ys.map((x) => act(x.m, { type: "undoUnlock", at: last(x).r.undo, undoId: last(x).r.undoId })));
+        // Beside a company the trial opened, the time names the one that spent: every other member's page is from before undo ids.
+        const rs = await Promise.all(ys.map((x, i) => act(x.m, { type: "undoUnlock", at: last(x).r.undo, ...(i % 2 && !bothCount(k) ? {} : { undoId: last(x).r.undoId }) })));
         has = await now();
         all("Undo on the later one: its own credits are back, what it opened is locked, the other stays open and paid", ys.map((x, i) => ({ x, r: rs[i] })), ({ x, r }) =>
-          r.ok && r.message === said(last(x).t.cost) && same(has(x.m.id), without(full.get(x.m.id)!, last(x).t)) && wrote(has(x.m.id), first(x).t), ({ x, r }) => [r.message, has(x.m.id), without(full.get(x.m.id)!, last(x).t)]);
+          r.ok && r.message === saidOf(last(x).t) && same(has(x.m.id), without(full.get(x.m.id)!, last(x).t)) && wrote(has(x.m.id), first(x).t), ({ x, r }) => [r.message, has(x.m.id), without(full.get(x.m.id)!, last(x).t)]);
         const view = (await T.buildView(ys[0].m.tok))!;
         const sees = (i: Item) => {
           const [id, f] = [pub(i.ref.slice(0, i.ref.lastIndexOf("."))), i.ref.slice(i.ref.lastIndexOf(".") + 1)];
           const co = view.companies.find((c) => c.id === id);
           return i.entity === "company" ? !co?.hidden : view.companies.flatMap((c) => c.people).find((p) => p.id === id)?.cells[f]?.s === "value";
         };
-        check("and their own page shows it: the later one locked, the earlier one open, the credits right", !last(ys[0]).t.items.some(sees) && first(ys[0]).t.items.every(sees) && view.me!.credits === c0.get(k.key)! - first(ys[0]).t.cost, [last(ys[0]).t.items.map(sees), first(ys[0]).t.items.map(sees), view.me!.credits, c0.get(k.key)]);
+        check("and their own page shows it: the later one locked, the earlier one open, the credits right", !paidOf(last(ys[0]).t).some(sees) && last(ys[0]).t.items.filter((i) => staysOpen(last(ys[0]).t, i)).every(sees) && first(ys[0]).t.items.every(sees) && view.me!.credits === c0.get(k.key)! - first(ys[0]).t.cost, [last(ys[0]).t.items.map(sees), first(ys[0]).t.items.map(sees), view.me!.credits, c0.get(k.key)]);
         const half = new Map(ys.map((x) => [x.m.id, structuredClone(has(x.m.id))]));
         const two = await Promise.all(ys.map((x) => act(x.m, { type: "undoUnlock", at: last(x).r.undo, undoId: last(x).r.undoId })));
         has = await now();
@@ -260,7 +272,7 @@ async function inProcess(): Promise<void> {
           const rs = await Promise.all(zs.map((x, i) => act(x.m, { type: "undoUnlock", at: first(x).r.undo, ...(i % 2 ? {} : { undoId: first(x).r.undoId }) })));
           has = await now();
           all("then the earlier one, by its id or by a time only it has now: everything is as before the two", zs.map((x, i) => ({ x, r: rs[i] })), ({ x, r }) =>
-            r.ok && r.message === said(first(x).t.cost) && same(has(x.m.id), was.get(x.m.id)), ({ x, r }) => [r.message, has(x.m.id), was.get(x.m.id)]);
+            r.ok && r.message === saidOf(first(x).t) && same(has(x.m.id), was.get(x.m.id)), ({ x, r }) => [r.message, has(x.m.id), was.get(x.m.id)]);
         }
       }
       const fs = xs.filter((x) => !last(x).t.cost && first(x).t.cost);
@@ -270,6 +282,25 @@ async function inProcess(): Promise<void> {
         all("the free one keeps its line, so one of the three is used", xs, (x) => R.freeEmails(s.ledger, x.m.id).length === 1, (x) => R.freeEmails(s.ledger, x.m.id));
       }
     }
+
+  console.log("\nCompanies the trial opens and an email in one tap, then Undo");
+  {
+    const cos = ["c_lphalcyon", "c_lpquarryan"];
+    // The email sits between the companies, so lines of the same tap come after its own.
+    const mix: Tap = { ...tap(3, company(cos[0]), email("p_ana"), ...cos.slice(1).map(company)), also: [{ entity: "contact", ref: "p_ana.name" }] };
+    const left = async (m: M) => (await T.buildView(m.tok)).me!.proOpens?.left;
+    const before = await Promise.all(MIXED.map(left));
+    const o = await Promise.all(MIXED.map((m) => act(m, actionOf(mix, pub))));
+    const between = await Promise.all(MIXED.map(left));
+    all("two companies open for nothing and the email for 3 credits, and the message names the email alone as bought", MIXED.map((m, i) => ({ r: o[i], used: before[i]! - between[i]! })), ({ r, used }) => r.ok && !!r.undoId && used === 2 && /^Unlocked the email for 3 credits\. 2 companies opened\. Free in your trial\./.test(r.message), ({ r, used }) => [r.message, used]);
+    const u = await Promise.all(MIXED.map((m, i) => act(m, { type: "undoUnlock", at: o[i].undo, ...(i % 2 ? {} : { undoId: o[i].undoId }) })));
+    const after = await Promise.all(MIXED.map(left));
+    const has = await now();
+    all("Undo, by its id or by its time: the credits are back and the email is locked", MIXED.map((m, i) => ({ m, r: u[i] })), ({ m, r }) => r.ok && r.message === said(3, "the email") && has(m.id).sum === was.get(m.id)!.sum && !has(m.id).keys.includes("p_ana.email"), ({ m, r }) => [r.message, has(m.id)]);
+    all("0 of the day's trial opens come back, and the two companies stay open", MIXED.map((m, i) => ({ m, back: after[i]! - between[i]! })), ({ m, back }) => back === 0 && same(has(m.id).opens, [...cos].sort()) && has(m.id).lines.filter((l) => l.endsWith(" plan")).length === 2, ({ m, back }) => [back, has(m.id)]);
+    const page = (await T.buildView(MIXED[0].tok)).companies;
+    check("and the page shows them open, with the email locked", cos.every((c) => !page.find((x) => x.id === pub(c))!.hidden) && page.flatMap((c) => c.people).find((p) => p.id === pub("p_ana"))?.cells.email?.s === "locked", page.flatMap((c) => c.people).find((p) => p.id === pub("p_ana"))?.cells.email);
+  }
 
   console.log("\nOne unlock, and the pages around it");
   const [one, late, off] = [ALONE.slice(0, 12), ALONE.slice(12, 15), ALONE.slice(15, 21)];
@@ -388,7 +419,7 @@ async function overHttp(): Promise<void> {
           // A free one that came after a paid one: nothing can be undone.
           if (!u?.u.ok) return !(k.a.cost && k.b.cost) && u?.u.message === AFTER;
           const other = u.t === x.a ? { t: x.b, r: x.rb } : { t: x.a, r: x.ra };
-          return u.u.message === said(u.t.cost) && u.u.me.credits === 25 + was(x.m.id).sum - (other.r.ok ? other.t.cost : 0) && x.un.slice(0, -1).every((y) => y.u.message === AFTER);
+          return u.u.message === saidOf(u.t) && u.u.me.credits === 25 + was(x.m.id).sum - (other.r.ok ? other.t.cost : 0) && x.un.slice(0, -1).every((y) => y.u.message === AFTER);
         }, (x) => x.un.map((y) => [y.t.items[0].ref, y.u.message, y.u.me?.credits]));
       // The answer an Undo sends brings the rows of its time that stay, so the page's history loses the undone ones only.
       /** The moment of an unlock, by its own answer: one that spends says it; a free one's is the oldest of the new rows, as a later unlock's can be among them already. */
@@ -397,12 +428,13 @@ async function overHttp(): Promise<void> {
       if (seen.length)
         all("the answer keeps the other one's lines of that moment in the credit history", seen, (x) => {
           const u = x.un.at(-1)!;
-          return u.u.ledgerNew?.filter((l) => l.at === u.r.undo).length === (u.t === x.a ? x.b : x.a).items.length;
+          return u.u.ledgerNew?.filter((l) => l.at === u.r.undo).length === (u.t === x.a ? x.b : x.a).items.length + keptOf(u.t);
         }, (x) => x.un.at(-1)!.u.ledgerNew);
       for (const x of done) {
         const h = structuredClone(was(x.m.id));
         const gone = x.un.find((y) => y.u.ok)?.t;
-        for (const [t, r] of [[x.a, x.ra], [x.b, x.rb]] as const) if (r.ok && t !== gone) (h.lines.push(...t.items.map((i) => i.ref)), (h.sum -= t.cost));
+        for (const [t, r] of [[x.a, x.ra], [x.b, x.rb]] as const) if (r.ok && t === gone) h.lines.push(...t.items.filter((i) => staysOpen(t, i)).map((i) => `${i.ref} 0 plan`));
+        else if (r.ok) (h.lines.push(...t.items.map((i) => i.ref)), (h.sum -= t.cost));
         keep.set(x.m.id, h);
       }
     }

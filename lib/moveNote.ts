@@ -551,8 +551,17 @@ export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null
   return { kind: f.kind, ...renderTemplate(f, t, v), to: f.to, voiced: !!voice };
 }
 
+/**
+ * A note whose three sentences are ready (Money's renewal note, lib/moneyWords.ts planNote), in the member's own voice: their
+ * greeting and sign-off, their small talk and stock phrase, with or without contractions. The sentences themselves stay.
+ */
+export function plainNote(n: { to: { name: string } | null; me: { first: string; name: string }; subject: string; sentences: readonly [string, string, string] }, voice?: VoiceProfile | VoiceStyle | null): { subject: string; body: string } {
+  const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
+  return renderTemplate(n, { subject: n.subject, sentences: n.sentences.map((x) => ({ casual: x, neutral: x, formal: x })), short: [0, 1, 2] }, v);
+}
+
 /** A template in the member's voice: greeting, the sentences in their tone and length, small talk, sign-off. */
-function renderTemplate(f: NoteFacts, t: Template, v: VoiceStyle): { subject: string; body: string } {
+function renderTemplate(f: { to: { name: string } | null; me: { first: string; name: string } }, t: Template, v: VoiceStyle): { subject: string; body: string } {
   const tone = v.formality;
   const fix = (x: string) => (v.contractions ? x : expandContractions(x));
   const picked = (v.length === "short" ? t.short.map((k) => t.sentences[k]) : t.sentences).map((x) => fix(x[tone]));

@@ -1,9 +1,9 @@
 /**
  * What the privacy page promises about admins (lib/adminPromise.ts): until a member is told (lib/policy/steps.ts), usage as totals only, and never a member's network,
- * pipeline or notes. So nothing an admin sees beside a member's name may come from those before their day:
+ * pipeline, notes or Money. So nothing an admin sees beside a member's name may come from those before their day:
  *  - named steps come with the wording, member by member, and go when they turn it off;
  *  - every named place (a member's page, who needs a look, the members list, the invite list, who brings people in) reads
- *    the same with and without every member's pipeline, network and notes, so nothing in it can come from them;
+ *    the same with and without every member's pipeline, network, notes and Money, so nothing in it can come from them;
  *  - no named line uses a deal's words;
  *  - a test account made in Admin, the team's own and one that can't receive mail keep their steps; a mark by hand alone
  *    doesn't open a member's;
@@ -46,6 +46,8 @@ const state = {
   testMarks: { mem_marked: { at: ago(1), by: "mem_owner" } },
   pipeline: Object.fromEntries(all.map((id) => [id, { entries: [deal(id)], intros: [{ id: `i-${id}`, companyId: null, introducer: { name: "X" }, status: "made", askedAt: ago(5), madeAt: ago(4) }] }])),
   companyNotes: { mem_ana: { co_a: { text: "secret-note", at: ago(3) } } },
+  // What their clients pay (Money).
+  money: Object.fromEntries(all.map((id) => [id, { clients: [{ id: "mc_1", name: "secret-client", terms: [{ id: "mt_1", kind: "retainer", cents: 1234500, next: "2026-11-01" }], from: "won", at: ago(4) }] }])),
   grow: { cap: {}, pairs: [], noMail: [], noInvite: [], offer: {}, swept: {}, mapSeen: {}, invites: [{ id: "i1", by: "mem_ana", to: "h", src: "one", at: ago(2), path: "/", joined: "mem_new", joinedAt: ago(1) }] },
 };
 writeFileSync(path.join(dir, "intel.json"), JSON.stringify(state));
@@ -72,7 +74,7 @@ try {
   check("a member nobody told: totals only, today and in ten years", real.every((id) => !namedStepsOk(s, id, t0) && !namedStepsOk(s, id, t0 + 3650 * DAY)));
 
   {
-    const bare = { ...s, pipeline: {}, network: {}, companyNotes: {}, profiles: Object.fromEntries(Object.entries(s.profiles).map(([id, p]) => [id, { onboarded: p.onboarded }])) } as unknown as S;
+    const bare = { ...s, pipeline: {}, network: {}, companyNotes: {}, money: {}, profiles: Object.fromEntries(Object.entries(s.profiles).map(([id, p]) => [id, { onboarded: p.onboarded }])) } as unknown as S;
     const seen = (x: S) => {
       const r = P.portalReport(seed, x, t0);
       return {
@@ -85,7 +87,7 @@ try {
     };
     const full = seen(s);
     const none = seen(bare);
-    for (const k of Object.keys(full) as (keyof typeof full)[]) check(`${k}: the same with and without every member's pipeline, network and notes`, same(full[k], none[k]), { full: full[k], none: none[k] });
+    for (const k of Object.keys(full) as (keyof typeof full)[]) check(`${k}: the same with and without every member's pipeline, network, notes and Money`, same(full[k], none[k]), { full: full[k], none: none[k] });
     check("the checks looked at something: 5 pages, a row for the one gone quiet and one for Pro", full.pages.every((p) => !!p && p.timeline.length > 0 || p?.memberId === T.pubId("mem_ana")) && full.attention.some((x) => x.kind === "openedQuiet") && full.attention.some((x) => x.kind === "proQuiet"), full.attention);
     const lines = [...full.attention.map((x) => x.why), ...full.pages.flatMap((p) => p!.timeline.map((e) => e.what))];
     check("no line beside a member's name uses a deal's words", !lines.some((l) => DEAL.test(l)), lines.filter((l) => DEAL.test(l)));
@@ -105,7 +107,7 @@ try {
 
   const out = await T.exportState();
   const prof = JSON.stringify(out.profiles);
-  check("the download has no member's pipeline, network or notes", !("pipeline" in out) && !("network" in out) && !("companyNotes" in out) && !JSON.stringify(out).includes("secret-note"));
+  check("the download has no member's pipeline, network, notes or Money", !("pipeline" in out) && !("network" in out) && !("companyNotes" in out) && !("money" in out) && !/secret-note|secret-client/.test(JSON.stringify(out)));
   check("and no deal dates or companies left in a profile", !/milestones|exploreCo|co_secret|"draft"|777/.test(prof), prof);
   check("the journey's other marks stay in it (no email goes twice after a restore)", !!out.profiles.mem_ana?.journey?.podMailed && !!out.profiles.mem_ana?.journey?.start?.at);
   check("the state itself is untouched", !!(await T.loadState()).profiles.mem_ana.milestones?.won);

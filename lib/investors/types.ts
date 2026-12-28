@@ -14,8 +14,9 @@
  *    source (the portfolio page, or a press release with its date). The deal's date and whether it is a platform or an
  *    add-on are kept only when the page says so. Nothing is guessed.
  *  - The first read of a firm is its baseline: what it already held is no news, unless the page dates the deal in the
- *    last INVESTOR_NEW_DAYS days.
+ *    last INVESTOR_NEW_DAYS days. So is the first read by a newer reader (READER_V): names it reads better are no deals.
  */
+import { oldPortfolioReader, type ScrapKind } from "../companyNet";
 
 /** How the member knows the firm, in the order the picker shows them. */
 export const INVESTOR_RELS = ["placed", "know", "pitched"] as const;
@@ -53,6 +54,12 @@ export const READ_OTHER_DAYS = 30;
 export const READ_HISTORY_DAYS = 2;
 /** At most this many firms are read in one run. */
 export const RUN_BATCH = 60;
+/**
+ * The portfolio reader's version, one more each time it reads names better (2: names settled over the whole page, Dec 25,
+ * 2026). A firm an older one read last is due at once, and its first read by a newer one is told to nobody.
+ */
+export const READER_V = 2;
+export const readerV = (env: Record<string, string | undefined> = process.env): number => (oldPortfolioReader(env) ? 1 : READER_V);
 
 /** Who added a firm's portfolio company to Merlin (a value's `by`): the portfolio reader. Never a member. */
 export const INVESTOR_BY = "portfolio";
@@ -93,6 +100,10 @@ export interface PortfolioCo {
   base?: true;
   /** Gone from the page on a later read (ISO). Kept, never news. */
   goneAt?: string;
+  /** A page's words an older reader took for a company (lib/companyNet.ts), and since when it is known. Kept, in no count and never news. */
+  scrap?: { at: string; kind: ScrapKind };
+  /** Its name as an older reader took it, with the page's words on it. */
+  was?: string;
 }
 
 /** One firm. */
@@ -108,7 +119,10 @@ export interface InvestorRec {
   at: string;
   /** The last read: when, whether it read a portfolio, and how many companies it listed. */
   /** `rebased`: the read was kept as a new baseline instead of news, and why (a redesign, a page suddenly much longer). */
-  lastRead?: { at: string; ok: boolean; why?: string; n?: number; rebased?: string };
+  /** `v`: the reader's version (READER_V); none for one before Dec 25, 2026. */
+  lastRead?: { at: string; ok: boolean; why?: string; n?: number; rebased?: string; v?: number };
+  /** The version of the reader whose names are on file here: the last read that gave companies. */
+  readBy?: number;
   companies: PortfolioCo[];
   /**
    * How Merlin found the firm (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1): a company's own website, another firm's
@@ -143,7 +157,17 @@ export interface InvestorsState {
   mentions?: Record<string, BackerMention[]>;
   /** The hash of the last starter list imported from RN_INVESTOR_IMPORT, so each list goes in once. */
   envImport?: string;
+  /**
+   * Companies set aside while RN_NAMES_ASIDE=1 (lib/notCompanies.ts), by internal id: the company on file it is a copy of,
+   * or null for a text that names none. A portfolio keeps what its page said; companyOf reads it through this.
+   */
+  aside?: Record<string, string | null>;
 }
+/** The company a holding is of: its own, the one it is a copy of, or null for no company at all. */
+export const companyOf = (st: Pick<InvestorsState, "aside"> | undefined, companyId: string): string | null => {
+  const to = st?.aside?.[companyId];
+  return to === undefined ? companyId : to;
+};
 
 /** One firm on a member's list (Profile.investors). */
 export interface MemberInvestor {
@@ -191,6 +215,8 @@ export function firmHost(raw: string): string | null {
 }
 /** Folds case, spacing and punctuation, so "Northfield Capital", "northfield-capital" and "NORTHFIELD CAPITAL" meet. */
 export const foldFirm = (s: string) => String(s ?? "").toLowerCase().replace(/&/g, " and ").replace(/[^a-z0-9]+/g, " ").trim();
+/** A company's name as two readings of one card compare: folded, or as written when it holds no Latin letter. */
+export const sameAs = (name: string) => foldFirm(name) || name.trim().toLowerCase();
 /** A name for a website no firm on file has: "northfield-cap.com" -> "Northfield Cap". */
 export function firmNameFromHost(host: string): string {
   const label = host.split(".").slice(-2, -1)[0] ?? host;
@@ -301,8 +327,8 @@ export const newsDay = (x: Pick<PortfolioCo, "acquired" | "firstSeen">) => (x.ac
  * only when the page dates its deal inside the window; a company gone from the page, or one the page calls realized
  * (exited, former), never is.
  */
-export function isNewHolding(x: Pick<PortfolioCo, "acquired" | "firstSeen" | "base" | "goneAt" | "status" | "quiet">, nowMs: number): boolean {
-  if (x.goneAt || x.quiet || x.status === "realized") return false;
+export function isNewHolding(x: Pick<PortfolioCo, "acquired" | "firstSeen" | "base" | "goneAt" | "status" | "quiet" | "scrap">, nowMs: number): boolean {
+  if (x.goneAt || x.quiet || x.scrap || x.status === "realized") return false;
   if (x.base && !x.acquired) return false;
   const d = Date.parse(`${newsDay(x)}T12:00:00Z`);
   return Number.isFinite(d) && d <= nowMs + 86_400_000 && nowMs - d <= INVESTOR_NEW_DAYS * 86_400_000;
@@ -310,11 +336,11 @@ export function isNewHolding(x: Pick<PortfolioCo, "acquired" | "firstSeen" | "ba
 
 /**
  * Which firms are due a read at `nowMs`: followed ones daily, a firm in any member's history (`history`, the investor
- * graph only) every READ_HISTORY_DAYS, the rest every READ_OTHER_DAYS. Never read yet: due.
+ * graph only) every READ_HISTORY_DAYS, the rest every READ_OTHER_DAYS. Never read yet, or last by an older reader: due.
  */
-export function firmDue(f: { lastRead?: { at: string } }, followed: boolean, nowMs: number, history = false): boolean {
+export function firmDue(f: { lastRead?: { at: string; v?: number } }, followed: boolean, nowMs: number, history = false): boolean {
   const at = Date.parse(f.lastRead?.at ?? "");
-  if (!Number.isFinite(at)) return true;
+  if (!Number.isFinite(at) || (f.lastRead?.v ?? 1) < readerV()) return true;
   const days = followed ? READ_FOLLOWED_DAYS : history ? READ_HISTORY_DAYS : READ_OTHER_DAYS;
   // A little under a day, so the daily run at the same hour always finds it due.
   return nowMs - at >= days * 86_400_000 - 2 * 3_600_000;
@@ -329,7 +355,7 @@ export function investorAdminStats(st: InvestorsState | undefined, lists: readon
   const followed = new Set<string>();
   for (const l of lists) for (const x of l ?? []) if (st?.firms[x.firmId]) followed.add(x.firmId);
   let n = 0;
-  for (const f of Object.values(st?.firms ?? {})) for (const c of f.companies) if (!c.base && nowMs - Date.parse(c.firstSeen) <= 7 * 86_400_000) n++;
+  for (const f of Object.values(st?.firms ?? {})) for (const c of f.companies) if (!c.base && !c.scrap && nowMs - Date.parse(c.firstSeen) <= 7 * 86_400_000) n++;
   return { followed: followed.size, newCompanies7: n };
 }
 

@@ -22,6 +22,7 @@ import { isLooking } from "./look";
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
 import { monthOf } from "./money";
+import { dropDeal, noteTakenBack, tieDeal } from "./moneyWins";
 import { localDay, localMinutes } from "./localDay";
 import type { AskAnswer } from "./company/record";
 import type { Action, ActionResult } from "./tableTypes";
@@ -1004,7 +1005,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const before = new Map<string, string>();
   /** What is said about a deal, said again once Merlin has looked at it (below). */
   let after: { id: string; say: (d: P.PipelineEntry) => string }[] = [];
-  let message = await T.mutate((s, seed): string => {
+  const change = (s: State, seed: Seed): string => {
     // A change can run twice (another one in its batch was refused): it starts from nothing each time.
     before.clear();
     after = [];
@@ -1326,6 +1327,8 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (e.stage === "won") throw new ActionError("A won deal stays in your pipeline.");
         log.entries.splice(log.entries.indexOf(e), 1);
         for (const i of log.intros) if (i.entryId === e.id) delete i.entryId;
+        // What a signature taken back left in the member's own Money goes with it.
+        dropDeal(s, me.id, e.id);
         return "Taken out of your pipeline.";
       }
       case "pipeline.note": {
@@ -1348,7 +1351,12 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const t: Partial<P.WonTerms> = { ...e.won };
         delete t.at;
         if (JSON.stringify(t) !== JSON.stringify(w.terms)) shown(a.seen, e.won?.at ?? null);
-        P.setWonTerms(e, w.terms, nowMs);
+        // The member's own Money: what this deal was signed as, before the deal says something newer.
+        tieDeal(s, me.id, e, myDay());
+        // With Money on it has an Undo of its own, so an earlier tap's Undo there never takes this price back.
+        const set = () => P.setWonTerms(e, w.terms!, nowMs);
+        if (P.moneyOn()) keep(e, set);
+        else set();
         return `Saved: ${P.payWords(w.terms)}.`;
       }
       case "pipeline.seat": {
@@ -1397,7 +1405,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!intro) throw new ActionError("That intro isn't there anymore.");
         P.markIntro(intro, status, by, nowMs);
         const waits = (s.pipeline[askerId]?.entries ?? []).find((x) => x.introId === intro!.id && (x.stage === "sent" || x.stage === "reach"));
-        if (waits) P.introAnswered(waits, status, nowMs);
+        if (waits) P.introAnswered(waits, status, nowMs, p2 ? localDay(nowMs, zoneOf(s, askerId)) : undefined);
         // Made, to a company: the asker's pipeline has it at Sent, through the intro.
         if (!waits && status === "made" && intro.companyId && g.companies.has(intro.companyId)) {
           const alog = (s.pipeline[askerId] ??= P.emptyPipeline());
@@ -1411,6 +1419,12 @@ export async function performPipeline(token: string | null, raw: Action): Promis
       default:
         throw new ActionError(UNKNOWN);
     }
+  };
+  let message = await T.mutate((s, seed): string => {
+    const said = change(s, seed);
+    // A deal that stopped being won: what it was signed as counts nowhere in the member's own Money from this very save on.
+    noteTakenBack(s, me0.id);
+    return said;
   });
   // What Merlin sees moves it on at once (a new entry's first look at the member's seats there, say).
   await detectNow(me0.id, nowMs, p2 ? (log) => undoSeenToo(log, before, tap, nowMs) : undefined).catch(() => 0);

@@ -4,6 +4,7 @@ import "../legal/styles";
 import { PRIVACY_BEFORE, supportAddress } from "../legal/LegalShell";
 import { PrivacyView } from "./Privacy";
 import { POLICY_19 } from "@/lib/policy/core";
+import { moneySowOn } from "@/lib/moneySow/flag";
 import { sendOn } from "@/lib/send";
 import { rnLinkOn } from "@/lib/rnlink/client";
 
@@ -24,7 +25,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   const { v } = await searchParams;
   return (
     <>
-      <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} />
+      <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} sow={moneySowOn()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} />
       <SelfLine page="privacy" />
     </>
   );

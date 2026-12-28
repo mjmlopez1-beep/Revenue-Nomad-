@@ -305,6 +305,15 @@ export const COMPANY_PRICE_SAY = `${COMPANY_PRICE} credits`;
  * is unchanged: credits are give to get (lib/table.ts accessOf).
  */
 export const TRIAL_OPENS_DAILY = 40;
+/**
+ * Companies with nothing on file a member opens for 0 credits in a UTC day, on any plan (owner order, Dec 25, 2026): as many as the
+ * trial opens.
+ */
+export const EMPTY_OPENS_DAILY = TRIAL_OPENS_DAILY;
+/** Said when they are used, and when one request asks for more than are left. Refused whole: nothing opens. */
+export const EMPTY_OPENS_USED = `You opened ${EMPTY_OPENS_DAILY} today. More open tomorrow.`;
+export const emptyOpensOver = (left: number) =>
+  left > 0 ? `You can open ${left} more ${left === 1 ? "company" : "companies"} with nothing on file today (${EMPTY_OPENS_DAILY} a day). More open tomorrow.` : EMPTY_OPENS_USED;
 /** The facts that still cost credits (CONTACT_PRICE each) on Pro and Close (and in the trial): a person's email and phone. */
 export const PAID_DETAILS = ["email", "phone"] as const;
 /** The one line, everywhere the plans are described (landing, billing, Credits, onboarding, the connector). */
@@ -571,6 +580,8 @@ export const SEAT_BUNDLE = ["operator", "role"];
  */
 export const SEAT_SCAN_ROLE_FREE = true;
 
+/** The facts a company's own record can hold. Its name, website and LinkedIn page only say who it is: with nothing else, nothing is on file. */
+export const COMPANY_FACTS: readonly string[] = GROUPS.find((g) => g.entity === "company")!.fields.map((f) => f.key).filter((k) => k !== "name" && k !== "website" && k !== "linkedin");
 export const ALL_FIELDS = GROUPS.flatMap((g) => g.fields.map((f) => ({ entity: g.entity, f, col: `${g.entity}.${f.key}` })));
 /** Fields a member can fill (identity and system fields are never filled). */
 export const FILLABLE = ALL_FIELDS.filter((x) => !x.f.identity && !x.f.system);
