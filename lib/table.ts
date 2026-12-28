@@ -228,6 +228,7 @@ import type { MyTemplate, SavedSignature, StoredProposal } from "./proposals/typ
 import { isMilestoneKind, milestoneDue, milestonesSeen, type MilestoneKind } from "./milestones";
 import { isLeavingReason, type LeavingReason, type LeavingRec } from "./leaving";
 import { caseReady } from "./evidence/quality";
+import { asPrinted } from "./evidence/printed";
 import { clientSpellings, scrubClient } from "./evidence/scrub";
 import { aiMeter, budgetOf as aiBudgetOf, noticeSeenIn as aiNoticeSeenIn, proposalCountOf, type AiUsageRec } from "./proposals/aiUsage";
 import type { CloseState } from "./close/types";
@@ -15783,7 +15784,9 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
   const cases = closeNow(s, memberId, nowMs)
     ? (s.evidence?.[memberId] ?? [])
         .filter((k) => caseReady(k) && !k.review)
-        .map((k) => {
+        .map((c) => {
+          // As a buyer may read it: without whoever at the client asked for their name to go (lib/evidence/printed.ts).
+          const k = asPrinted(seed, s, c);
           const o = k.outcomes.find((x) => x.k?.trim() && x.before?.trim() && x.after?.trim()) ?? null;
           // Hidden-client-safe: the client by its label unless named, and the title without the client's name or website.
           const hide = (t: string) => (k.clientNamed ? t : scrubClient(t, clientSpellings(k.clientName, k.clientSite)));
