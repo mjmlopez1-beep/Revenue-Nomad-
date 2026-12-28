@@ -320,7 +320,9 @@ async function browser() {
       const fits = async (where: string) => check(`${w}: nothing on ${where} is wider than the page`, await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && [...document.querySelectorAll<HTMLElement>("main .cmx-card, main .cmx-list, main .cmx-find, main h1")].every((e) => e.getBoundingClientRect().right <= window.innerWidth + 1)));
       await go("?p=peers", "[data-door]");
       const doors = await p.locator("[data-door]").count();
-      check(`${w}: the headline counts the cards`, (await h1()) === (doors === 1 ? "1 fractional can open a door for you." : `${doors} fractionals can open doors for you.`) && doors <= 3, [doors, await h1()]);
+      // One column, and the cards came after the people: they stand under people already on screen, and the headline stays the line it was.
+      const under = w < 1000 && (await p.evaluate(() => !!(document.querySelector("[data-fx-list]")!.compareDocumentPosition(document.querySelector("[data-doors]")!) & Node.DOCUMENT_POSITION_FOLLOWING)));
+      check(`${w}: the headline counts the cards${under ? ", or stays as it was over people already there" : ""}`, (await h1()) === (under ? "Meet other fractionals." : doors === 1 ? "1 fractional can open a door for you." : `${doors} fractionals can open doors for you.`) && doors <= 3, [doors, await h1(), under]);
       check(`${w}: one lime button on the page`, (await p.locator("main .m-btn-primary:visible").count()) === 1);
       await fits("Fractionals");
       const tabs = await p.locator(".u3-views [data-view]").evaluateAll((els: HTMLElement[]) => els.map((e) => [e.dataset.view, Number(e.innerText.match(/\d+/)?.[0] ?? 0)] as [string, number]));
