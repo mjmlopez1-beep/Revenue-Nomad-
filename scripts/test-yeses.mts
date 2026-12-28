@@ -6,7 +6,7 @@
  *
  * In process, on made-up people. No network, no email.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -79,11 +79,14 @@ try {
   const { auditAiState } = await import("../lib/onboardAudit");
   const { messageAiView } = await import("../lib/messagesAi");
   check("the resume and replies ask again too, and each still shows with its own way back", !(await auditAiState("tok-m_bo")).agreed && !(await messageAiView("tok-m_bo")).agreed && (await again("m_bo")) === "drafts,messages,evidence,resume", await again("m_bo"));
-  check("said again on Workflows: that one yes is new, asked no more, and the others wait for their own use", (await t.perform("tok-m_bo", { type: "settings", yesAgain: true } as never)).message === "Merlin keeps writing for your workflows." && agreedAt(await t.loadState(), "m_bo")!.startsWith("20") && (await again("m_bo")) === "messages,evidence,resume" && (await yeses("m_bo")) === "drafts,messages,evidence,resume");
+  check("said again on Workflows: that one yes is new, asked no more, and the others wait for their own use", (await t.perform("tok-m_bo", { type: "settings", yesAgain: Y.ASKED.drafts } as never)).message === "Merlin keeps writing for your workflows." && agreedAt(await t.loadState(), "m_bo")!.startsWith("20") && (await again("m_bo")) === "messages,evidence,resume" && (await yeses("m_bo")) === "drafts,messages,evidence,resume");
   const was = (await t.loadState()).aiDrafts!.m_bo;
-  await t.perform("tok-m_bo", { type: "settings", yesAgain: true } as never);
-  await t.perform("tok-m_ana", { type: "settings", yesAgain: true } as never);
-  check("tapped twice, or by someone who never said yes: nothing changes", (await t.loadState()).aiDrafts!.m_bo === was && !(await t.loadState()).aiDrafts!.m_ana);
+  await t.perform("tok-m_bo", { type: "settings", yesAgain: Y.ASKED.drafts } as never);
+  const plain = await t.perform("tok-m_ana", { type: "settings", yesAgain: true } as never).then(() => "taken", (e: Error) => e.message);
+  check("tapped twice: nothing changes. A plain yes, from a page opened before these words, is not taken, and says what to do", (await t.loadState()).aiDrafts!.m_bo === was && !(await t.loadState()).aiDrafts!.m_ana && /Refresh the page/.test(plain), plain);
+  await t.perform("tok-m_ana", { type: "settings", yesAgain: Y.ASKED.drafts } as never);
+  check("taken back somewhere else while the card is on screen, then tapped: it is a yes to the words shown", !!agreedAt(await t.loadState(), "m_ana"));
+  await back("m_ana", "drafts");
   check("taken back, the new yes is gone like the old", (await back("m_bo", "drafts"))!.startsWith("Taken back") && !(await t.loadState()).aiDrafts?.m_bo);
   const words = [D.AI_CONSENT, (await import("../lib/evidence/draft")).AI_CONSENT_CASE, (await import("../lib/onboardAudit")).AI_CONSENT_AUDIT, (await import("../lib/messagesAi")).MESSAGE_AI_CONSENT, (await import("../lib/proposals/change")).CHANGE_CONSENT];
   check("every line a yes is given to says who gets it", words.every((x) => /\bsends?\b.* to Anthropic/.test(x)), words);
@@ -91,10 +94,31 @@ try {
   const beside = ["app/post/ChangeIt.tsx", "app/post/ProposalStart.tsx", "app/post/Proposals.tsx", "app/post/proposalsPage/LearnTemplate.tsx", "app/post/proposals3/builder/Builder.tsx", "app/post/proposals3/MerlinOk.tsx"].filter((f) => !/\bsends?\b[^"<]* to Anthropic/.test(readFileSync(path.join(ROOT, f), "utf8")));
   check("...and so does the line beside each box", !beside.length, beside);
   // Nothing may read or write one of these any other way: a yes to the old words would count again.
-  const { readdirSync } = await import("node:fs");
   const libs = (readdirSync(path.join(ROOT, "lib"), { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && f !== "policy/yeses.ts");
   const loose = libs.flatMap((f) => readFileSync(path.join(ROOT, "lib", f), "utf8").split("\n").filter((l) => /(!!|if \(!)\w+\.(aiDrafts|messageAi|evidenceAi|auditAi)\?\.\[|\b(aiDrafts|messageAi|evidenceAi|auditAi) \?\?= \{\}\)\[[^\]]*\] (\?\?=|= (?!yesNow))/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
   check("no other code takes an old yes as given", !loose.length, loose);
+
+  console.log("\n2b. Which words a page showed");
+  check("only the name of the words shown now is a yes, for its own use only", (Object.keys(Y.ASKED) as (keyof typeof Y.ASKED)[]).every((id) => Y.saidYes(id, Y.ASKED[id]) && ![true, "1", "yes", undefined, null, "drafts-1", ...Object.values(Y.ASKED).filter((x) => x !== Y.ASKED[id])].some((x) => Y.saidYes(id, x))));
+  const at = (f: string) => readFileSync(path.join(ROOT, f), "utf8");
+  const servers = ["lib/proposals/draft.ts", "lib/proposals/change.ts", "lib/proposals/quick.ts", "lib/proposals/learn.ts", "lib/proposals/p3/ai.ts", "lib/proposals/p3/server.ts", "lib/messagesAi.ts", "lib/evidence/store.ts", "lib/onboardAudit.ts"];
+  const loosely = servers.filter((f) => !/saidYes\("/.test(at(f)) || /agree\s*[!=]==\s*true/.test(at(f)));
+  check("every place that records one asks saidYes, and none takes a plain true", !loosely.length, loosely);
+  const pages = (readdirSync(path.join(ROOT, "app"), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f));
+  const always = pages.filter((f) => /\bagree: true\b|yesAgain: true\b|op: "agree_ai"/.test(at(`app/${f}`)));
+  check("no page sends a plain yes, and no request records one by itself", !always.length && !pages.some((f) => /case "agree_ai"|b\.op === "agree"/.test(at(`app/${f}`))), always);
+  const shows: [string, RegExp][] = [
+    ["app/post/ChangeIt.tsx", /end\.status === 428\) return setAsked\(true\)/],
+    ["app/post/ProposalStart.tsx", /end\.status === 428\) return setAsked\(true\), setUseAi\(false\)/],
+    ["app/post/Proposals.tsx", /end\.status === 428\) \{[\s\S]{0,140}setAiNow\("consent"\)/],
+    ["app/post/messages/Composer.tsx", /r\.status === 428\) return setConsent\(true\)/],
+    ["app/post/proposalsPage/LearnTemplate.tsx", /\.ask && !asked\) setAsked\(true\)/],
+    ["app/post/proposals3/builder/Builder.tsx", /r\.status === 428\) return setAsked\(true\), setAgree\(false\)[\s\S]*r\.status === 428\) return setAsked\(true\), setOk\(false\)/],
+    ["app/post/proposals3/library/Library.tsx", /r === "ask"\) return setAsked\(true\), setOk\(false\)/],
+  ];
+  const err = shows.filter(([f, re]) => !re.test(at(f))).map(([f]) => f);
+  check("a yes taken back in another tab: each page shows its box again, unticked, not only an error", !err.length, err);
+  check("the yes for SOWs goes with the files on the page when it was tapped, not with one picked later", /if \(f\.yes\) body\.append\("agree", "1"\)/.test(at("app/post/ui3/work/money/sowStore.ts")));
 
   console.log("\n3. Remove my name, in what nobody has sent");
   const key = (co: string, n: string) => `${T.pubId(co)}|${n}`;

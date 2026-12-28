@@ -633,7 +633,7 @@ function GranolaDetail({ row, status, flash }: { row: ConnRow; status: GranolaSt
         {status.connected ? (
           <>
             <strong className="st-detail-h">Granola is connected</strong>
-            <span>{oauth ? "Connected with your Granola account. " : ""}When you start a proposal, Merlin lists your recent calls with that company. It reads the one call you pick, and drafts from it. It keeps the draft, never the transcript.</span>
+            <span>{oauth ? "Connected with your Granola account. " : ""}When you start a proposal, Merlin lists your recent calls with that company. It drafts from the call you pick. If you turn on a call workflow, it reads each new call with someone from outside your company. It keeps the drafts, never the transcript.</span>
             {status.broken && <span className="st-warn">{oauth ? "Granola stopped letting Merlin read your calls. Disconnect, then connect Granola again." : "Granola stopped accepting this key. Remove it, make a new key in Granola and connect that one."}</span>}
             {!status.canDraft && (
               <span className="st-acts">

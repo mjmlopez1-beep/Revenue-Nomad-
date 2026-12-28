@@ -247,7 +247,7 @@ async function main() {
       return e instanceof OA.AuditProblem ? e : null;
     }
   };
-  const off = await refused(() => OA.extractRoles(PAT, { text: resume, agree: true }));
+  const off = await refused(() => OA.extractRoles(PAT, { text: resume, agree: "resume-2" }));
   check("with the switch off no model is called: 409, and the rules' roles stand", off?.status === 409 && aiCalls.length === 0 && (await OA.auditAiState(PAT)).on === false, off?.message);
   Object.assign(process.env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-test-made-up", RN_AI_MODEL: "test-model" });
   const st0 = await OA.auditAiState(PAT);
@@ -256,7 +256,7 @@ async function main() {
   check("before they agree nothing is sent: 428 with the words to agree to", ask?.status === 428 && aiCalls.length === 0 && /Tick the box/.test(ask.message), ask?.message);
   check("nothing is saved by looking: no seat, claim, list, ideal client or profile", kept(await snap()) === before && !(await snap()).auditAi);
   aiAnswer = { roles: [{ company: "Otterby Payments", title: "Fractional CRO", start: "2023-01", end: "2023-12" }, { company: "Wexcombe Labs", title: "Interim VP Sales", start: "2021-02", end: "2021-11" }, { company: "Invented Holdings", title: "Fractional CEO", start: "2020-01", end: "" }, { company: "Zennor Holdings", title: "VP Sales", start: "2015", end: "20x9" }] };
-  const got = await OA.extractRoles(PAT, { text: resume, agree: true });
+  const got = await OA.extractRoles(PAT, { text: resume, agree: "resume-2" });
   check("agreed: employers, titles and dates come back as a checked list", got.roles.length === 3 && got.roles[0].company === "Otterby Payments" && got.roles[0].start === "2023-01" && aiCalls.length === 1, got.roles);
   check("a company the file never names is dropped, and a date that is not one is left empty", !got.roles.some((r) => /Invented/.test(r.company)) && got.roles.find((r) => r.company === "Zennor Holdings")?.end === undefined);
   const sent = JSON.parse(aiCalls[0].body) as { model: string; system: string; messages: { content: string }[] };

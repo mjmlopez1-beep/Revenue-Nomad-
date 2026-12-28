@@ -62,7 +62,8 @@ Consistent with https://merlin.revenuenomad.com/privacy ("Your own AI assistant"
 - Your assistant uses Merlin's tools as you, after you allow it, and gets only what those tools return to you: what you would see in the Merlin app, with the same locks and credits.
 - What your assistant's provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting you can turn on.
 - Your assistant can save things to Merlin for you if you ask: conclusions about your network, or your writing voice. Merlin refuses email text. Only you see what it saved.
-- Merlin never sells personal data and never uses data to train AI models.
+- Merlin never sells what is private to you: your contacts, calendar, pipeline, notes, clients, prices, calls, messages or files. Merlin never sells a list of people. A member opens one person's work email or phone at a time, with credits.
+- Merlin never lets your data train anyone's models.
 - Merlin keeps a log of what your assistant did (the tool, when, credits and outcome; never what it asked or what came back), which you can see in Agent access.
 - You can see and disconnect every assistant you added in the Merlin app at any time. An assistant unused for 30 days is signed out.
 - People in California are shown without name or email, and people outside the US, in California or who opted out are never sent anywhere.

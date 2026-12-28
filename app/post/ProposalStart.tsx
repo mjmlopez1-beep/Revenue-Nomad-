@@ -36,6 +36,7 @@ import type { View } from "@/lib/tableTypes";
 import { fixesFor } from "./proposalFixes";
 import { useLeaveGuard } from "./leaveGuard";
 import { companyForCall } from "./callPick";
+import { ASKED } from "@/lib/policy/yeses";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 /** What ticking the box agrees to, in plain words (the Privacy page names the provider). */
@@ -226,6 +227,8 @@ export function StartSheet({
   const [allTpl, setAllTpl] = useState(false);
   // Unticked until the member ticks it (once they agreed before, it starts ticked): nothing leaves Merlin without it.
   const [useAi, setUseAi] = useState(data.ai === "on" && !!data.aiAgreed);
+  /** The switch is the member's yes only when it was off and they turned it on; also once a yes was taken back somewhere else. */
+  const [asked, setAsked] = useState(!data.aiAgreed);
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [usedUp, setUsedUp] = useState<{ words: string; pack: string; button: string } | null>(data.aiUsedUp ?? null);
@@ -345,11 +348,12 @@ export function StartSheet({
     if (ai) {
       // Live: each real step as it happens (Live.tsx), and the sections filling in.
       setBusy("draft");
-      const end = await live.start({ op: "draft", ...base, transcript: callText, callDate: dayWords(date) || undefined, callWith: signer.name || withWho.trim() || undefined, agree: true });
+      const end = await live.start({ op: "draft", ...base, transcript: callText, callDate: dayWords(date) || undefined, callWith: signer.name || withWho.trim() || undefined, ...(asked ? { agree: ASKED.drafts } : {}) });
       const r = (end.ok ? end.result : end.result) as { proposal: ProposalRec; toFix: string[]; company?: { website: string | null } } | undefined;
       if (!end.ok && !r?.proposal) {
         setBusy(null);
         live.reset();
+        if (end.status === 428) return setAsked(true), setUseAi(false), setErr("Merlin asks once more. Turn on Draft the whole proposal with Merlin, then try again.");
         if (end.status === 402) return setUsedUp({ words: end.message, pack: "/?p=billing&plans=1&from=ai-pack", button: PACK_WORDS });
         if (end.status === 499) return;
         return setErr(end.message);
@@ -584,7 +588,7 @@ export function StartSheet({
                   )}
                   {!(picked && !picked.c.hidden && companyId) && companyField}
                   {picked && !picked.c.hidden && companyId && <span className="pz-note">For {picked.c.name}.</span>}
-                  {src === "granola" && <span className="pz-note">Merlin reads a transcript only when you pick the call, and keeps the draft, not the transcript.</span>}
+                  {src === "granola" && <span className="pz-note">Merlin drafts from the call you pick, and keeps the draft, not the transcript.</span>}
                 </>
               ) : (
                 companyField

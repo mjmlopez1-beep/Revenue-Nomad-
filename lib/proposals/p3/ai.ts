@@ -19,6 +19,7 @@ import { sectionsSoFar } from "../streamParse";
 import type { Progress } from "../live";
 import { BLOCK_KINDS } from "./types";
 import { parseOwn } from "../../ownKeys";
+import { askWords, saidYes } from "../../policy/yeses";
 
 const str = { type: "string" } as const;
 const int = { type: "integer" } as const;
@@ -116,7 +117,7 @@ export async function aiGate(token: string | null, s: State, memberId: string, a
   if (!aiConfigured()) throw new ProposalProblem(AI_OFF, 409);
   if (!T.closeNow(s, memberId, nowMs)) throw new ProposalProblem(AI_PLAN, 403);
   if (!agreedAt(s, memberId)) {
-    if (agree !== true) throw new ProposalProblem(`${AI_CONSENT} Tick the box to agree, then draft it.`, 428);
+    if (!saidYes("drafts", agree)) throw new ProposalProblem(askWords(`${AI_CONSENT} Tick the box to agree, then draft it.`, agree), 428);
     await agreeToAi(token, nowMs);
   }
   const budget = budgetOf(s, memberId, nowMs);

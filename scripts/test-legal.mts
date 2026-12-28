@@ -95,6 +95,8 @@ async function main() {
   const FOR11 = `${come ? "started" : "starts"} for you on ${D11}`;
   check("both days of 1.11 and its version: \"Starts\" until its day, \"Effective\" from it", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`${come ? "Effective" : "Starts"} ${D11} · Version 1.11`) && pt.includes(`People who join Merlin from ${R11} agree to this version as they join.`) && PRIVACY_VERSION === "1.11" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
   check("its release is never a day still to come, and it starts for members 3 days after", POLICY.released <= new Date().toISOString().slice(0, 10) && Date.parse(POLICY.starts) - Date.parse(POLICY.released) === 3 * 86_400_000 && !/January 4|isn't in effect|new version (starts|is coming)/.test(pt + ot), POLICY);
+  const old = Math.floor((Date.now() - Date.parse(POLICY.released)) / 86_400_000);
+  check("RELEASED is the day it goes live: set it to today in lib/policy/core.ts before the release, or, if it is live already, set POLICY.live to true", POLICY.live || old <= 1, { released: POLICY.released, daysAgo: old });
   const n8 = await get("/privacy?v=1.8");
   const ot8 = textOf(n8.html);
   const WHEN = "14 days after Merlin first shows you the card about it";

@@ -10,6 +10,7 @@ import { WF_ASK } from "@/lib/policy/words";
 import { HowThis } from "./HowThis";
 import { useApp } from "./shell/pages";
 import "./network/nameAsk.css";
+import { ASKED } from "@/lib/policy/yeses";
 
 export function YesAgain({ has }: { /** They have a workflow. */ has: boolean }) {
   const c = useApp();
@@ -26,7 +27,7 @@ export function YesAgain({ has }: { /** They have a workflow. */ has: boolean })
         <HowThis>{WF_ASK.more}</HowThis>
       </div>
       <div className="na-acts">
-        <button type="button" className="m-btn m-btn-secondary" onClick={() => void c.act({ type: "settings", yesAgain: true })}>
+        <button type="button" className="m-btn m-btn-secondary" onClick={() => void c.act({ type: "settings", yesAgain: ASKED.drafts })}>
           {WF_ASK.yes}
         </button>
         <button type="button" className="na-b na-no" onClick={() => setGone(true)}>

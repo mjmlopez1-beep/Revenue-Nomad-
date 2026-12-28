@@ -428,7 +428,7 @@ async function main() {
   const msg = (o: Record<string, string>) => ({ id: "msg_1", type: "message", role: "assistant", model: "made-up-model", stop_reason: "end_turn", content: [{ type: "text", text: JSON.stringify(o) }], usage: { input_tokens: 1000, output_tokens: 200 } });
   aiAnswer = () => msg({ title: "A forecast that holds", problem: "Four reps sold four ways.", did: "I set one process and a weekly forecast for 40 reps.", numbers: "Win rate went from 22% to 31%.", text: "A health care company, $20M to $50M, had four reps selling four ways. I set one process. Win rate went from 22% to 35%." });
   const PASTE = "PASTED-RESULTS-EMAIL: the win rate went from 22% to 31% this year.";
-  const w = await S.writeCase(J, d1.id, { agree: true, paste: PASTE });
+  const w = await S.writeCase(J, d1.id, { agree: "evidence-2", paste: PASTE });
   check("one request, with the label, never the hidden client's name", aiCalls.length === 1 && aiCalls[0].includes("A health care company, $20M to $50M") && !aiCalls[0].includes("Northwind Clinics") && aiCalls[0].includes("made-up-model"), aiCalls[0]?.slice(0, 300));
   check("a number the member didn't type keeps their own words (40 reps, 35%)", w.case.answers.did === "Set one sales process." && w.kept.includes("did") && w.kept.includes("text") && w.case.textBy === "template" && !w.case.text.includes("35%"), w);
   check("  what has only their numbers is used", w.case.answers.problem === "Four reps sold four ways." && w.case.title === "One sales process and a forecast that holds");

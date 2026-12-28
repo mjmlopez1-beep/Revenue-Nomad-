@@ -16,7 +16,7 @@
  * and refused with what to do instead once none is left. Each call is also charged from the API's usage
  * to the hidden safety cap. One draft at a time a member.
  */
-import { saysWho, yesNow } from "../policy/yeses";
+import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { loadSeed, loadState, memberByToken, tableInternals as T } from "../table";
@@ -188,7 +188,7 @@ export async function draftWithClaude(token: string | null, a: DraftArgs, origin
   // The one gate for Close features (lib/billing/rules.ts canClose): Close and the trial.
   if (!T.closeNow(s, me.id, nowMs)) throw new ProposalProblem(AI_PLAN, 403);
   if (!agreedAt(s, me.id)) {
-    if (a.agree !== true) throw new ProposalProblem(`${AI_CONSENT} Tick the box to agree, then draft it.`, 428);
+    if (!saidYes("drafts", a.agree)) throw new ProposalProblem(askWords(`${AI_CONSENT} Tick the box to agree, then draft it.`, a.agree), 428);
     await agreeToAi(token, nowMs);
   }
   // Read here and dropped when this returns. Never logged.

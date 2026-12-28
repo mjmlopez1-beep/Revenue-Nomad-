@@ -79,6 +79,7 @@ import { historyStep } from "./proposalsPage/historyStep";
 import { HEARD_WAIT, leftWords, problemsInWords, sendProblems } from "@/lib/proposals/sendCheck";
 import { AI_TIMEOUT_MS, aiStartNow, rateMayFill } from "./proposalsPage/progress";
 import "./proposals.css";
+import { ASKED } from "@/lib/policy/yeses";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 /** The upgrade prompt where building is refused (lib/proposals/mine.ts CLOSE_BUILD says the same). */
@@ -1003,7 +1004,7 @@ function Editor({
       live.reset();
       setMiss({ code: "busy", message: "Merlin is taking too long to read the call.", retry: true });
     }, AI_TIMEOUT_MS);
-    const end = await live.start({ op: "sections", id: initial.id, ...(agree ? { agree: true } : {}) });
+    const end = await live.start({ op: "sections", id: initial.id, ...(agree ? { agree: ASKED.drafts } : {}) });
     window.clearTimeout(slow);
     if (late) return;
     if (end.ok) {

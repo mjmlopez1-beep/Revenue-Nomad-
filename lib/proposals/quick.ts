@@ -63,6 +63,7 @@ import { HEARD_MISS, HEARD_WAIT } from "./sendCheck";
 import { ownTitle } from "../memberName";
 import { caseReady } from "../evidence/quality";
 import { ownOf } from "../ownKeys";
+import { askWords, saidYes } from "../policy/yeses";
 export { HEARD_MISS, HEARD_WAIT };
 /** The sections of the Senior operator family the call brief writes (the rest are Merlin's data). */
 export const BRIEF_BLOCKS = ["cover", "what_we_heard", "thesis", "pitfalls", "why_fractional", "engagement_glance", "phases_workstreams", "day30", "the_math", "org_chart", "questions", "next_steps"] as const;
@@ -412,7 +413,7 @@ export async function writeSections(token: string | null, id: string, a: { agree
   // Building proposals, and Merlin reading a call for one, is Close (the trial counts).
   if (!T.closeNow(s, me.id, nowMs)) throw new ProposalProblem(AI_PLAN, 403);
   if (aiConfigured() && !agreedAt(s, me.id)) {
-    if (a.agree !== true) throw new ProposalProblem("Merlin sends the call to Anthropic to write the proposal. Merlin keeps the brief, not the transcript. Agree first.", 428);
+    if (!saidYes("drafts", a.agree)) throw new ProposalProblem(askWords("Merlin sends the call to Anthropic to write the proposal. Merlin keeps the brief, not the transcript. Agree first.", a.agree), 428);
     await agreeToAi(token, nowMs);
   }
   const p = (s.proposals ?? []).find((x) => x.id === id && x.memberId === me.id);

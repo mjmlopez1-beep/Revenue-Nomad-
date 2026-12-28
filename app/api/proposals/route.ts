@@ -5,7 +5,7 @@ import { lookingNow } from "@/lib/look";
 import { AS_MEMBER_SAY, memberForToken } from "@/lib/table";
 import { ProposalProblem, countersignDue, liveCount, countersignProposal, createProposal, deleteProposal, duplicateProposal, getProposal, linkProposal, listProposals, sendProposal, updateProposal, voidProposal } from "@/lib/proposals/store";
 import { deleteMySignature, getMySignature, myTitle, setMySignature } from "@/lib/proposals/memberSig";
-import { agreeToAi, draftWithClaude } from "@/lib/proposals/draft";
+import { draftWithClaude } from "@/lib/proposals/draft";
 import { MineProblem, deleteTemplate, renameTemplate } from "@/lib/proposals/mine";
 import { DRAWING_TOO_BIG } from "@/lib/proposals/memberSig";
 import { acceptChange, proposeChange, restoreVersion, versionsOf } from "@/lib/proposals/change";
@@ -59,7 +59,6 @@ async function answer(work: () => Promise<unknown>) {
  *                  Draft the whole proposal with Claude (lib/proposals/draft.ts, RN_AI_DRAFTS). The transcript is
  *                  used for this request only and never kept. { proposal, toFix }. Metered against the member's AI
  *                  budget (lib/proposals/aiUsage.ts); with none left, 402 with the words and `upgrade` (the pack's link).
- * POST { op: "agree_ai" }   They agree a transcript may go to Anthropic's API to write a draft.
  * POST { op: "template_rename", id, title } | { op: "template_delete", id }   My templates (uploads: /api/proposals/template).
  * POST { op: "update", id, title?, blocks?, fields?, setFields?, notes?, signerOnCall?, signer?, companyName?, proofCases? }
  *                  proofCases: up to two of the member's ready Evidence Bank cases for Proof (their words fill it, the client hidden unless named).
@@ -186,8 +185,6 @@ export const POST = guarded(async (req: NextRequest) => {
     case "add_company":
       if (limited(`prop-addco:${me.id}`, 20, 60 * 60_000)) return err("That's a lot of companies added in an hour. Try again later.", 429);
       return answer(() => addCompanyFor(token, { proposalId: id || undefined, name: b.name, website: b.website }, o));
-    case "agree_ai":
-      return answer(async () => (await agreeToAi(token), { ok: true }));
     case "template_rename":
       return answer(() => renameTemplate(token, id, b.title));
     case "template_delete":

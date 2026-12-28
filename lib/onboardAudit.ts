@@ -10,7 +10,7 @@
  * day at most. The text is used for that one request and never kept or logged. What comes back is
  * a list the member confirms on the review: nothing is saved here but the agreement and the usage.
  */
-import { saysWho, yesNow } from "./policy/yeses";
+import { askWords, saidYes, saysWho, yesNow } from "./policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { loadSeed, loadState, memberByToken, tableInternals as T } from "./table";
@@ -144,7 +144,7 @@ export async function extractRoles(token: string | null, a: { text?: unknown; ag
   const me = memberByToken(seed, token, s);
   if (!me) throw new AuditProblem(SIGNED_OUT, 401);
   if (!saysWho(s.auditAi?.[me.id])) {
-    if (a.agree !== true) throw new AuditProblem(`${AI_CONSENT_AUDIT} Tick the box to agree, then try again.`, 428);
+    if (!saidYes("resume", a.agree)) throw new AuditProblem(askWords(`${AI_CONSENT_AUDIT} Tick the box to agree, then try again.`, a.agree), 428);
     await T.mutate((st) => {
       (st.auditAi ??= {})[me.id] = yesNow(nowMs);
     });

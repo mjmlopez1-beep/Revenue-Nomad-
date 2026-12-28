@@ -94,7 +94,7 @@ import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
 import { changesFor, markChanges } from "./policy/changes";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
-import { YES_WORDS, isYesId, sayAgain, takeYesBack, yesesAgain, yesesOf } from "./policy/yeses";
+import { YES_WORDS, askWords, isYesId, saidYes, sayAgain, takeYesBack, yesesAgain, yesesOf } from "./policy/yeses";
 import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
@@ -14949,7 +14949,8 @@ export async function perform(
             return { message: `Taken back: ${YES_WORDS[a.yesBack]}. Merlin asks again first.` };
           }
           // Asked on Workflows, to words that name Anthropic (app/post/YesAgain.tsx).
-          if (a.yesAgain === true) {
+          if (a.yesAgain !== undefined) {
+            if (!saidYes("drafts", a.yesAgain)) throw new ActionError(askWords("Tap yes on the card first.", a.yesAgain));
             sayAgain(s, me.id, nowMs);
             return { message: "Merlin keeps writing for your workflows." };
           }

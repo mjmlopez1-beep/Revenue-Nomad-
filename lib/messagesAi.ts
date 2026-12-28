@@ -15,7 +15,7 @@
  *
  * In the UI this is Merlin. Never named after the service it runs on.
  */
-import { saysWho, yesNow } from "./policy/yeses";
+import { askWords, saidYes, saysWho, yesNow } from "./policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { aiConfigured, aiModel, aiTestBase } from "./proposals/aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./proposals/aiUsage";
@@ -160,7 +160,7 @@ export async function draftReply(token: string | null, a: { conversationId?: unk
   const c = (s.conversations ?? []).find((x) => x.id === String(a.conversationId ?? ""));
   if (!c || !sideOf(c, me.id)) throw new MessageAiProblem(GONE, 404);
   if (!saysWho(s.messageAi?.[me.id])) {
-    if (a.agree !== true) throw new MessageAiProblem(`${MESSAGE_AI_CONSENT} Agree to it, then try again.`, 428);
+    if (!saidYes("messages", a.agree)) throw new MessageAiProblem(askWords(`${MESSAGE_AI_CONSENT} Agree to it, then try again.`, a.agree), 428);
     await agreeMessageAi(token, nowMs);
   }
   const b = budgetOf(s, me.id, nowMs);

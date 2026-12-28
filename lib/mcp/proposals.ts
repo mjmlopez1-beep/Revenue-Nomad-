@@ -50,6 +50,7 @@ import { countProposal, newProposalGate } from "../proposals/aiUsage";
 import { getDocument, sendDocument, notReadyOf } from "../documents/store";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 import { closeTierName } from "../billing/rules";
+import { ASKED } from "../policy/yeses";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
 
@@ -517,7 +518,7 @@ export async function changeProposalTool(ctx: Ctx, a: ChangeArgs): Promise<ToolO
         next: "Rewrite only the sections the instruction needs, in the member's voice, keeping {{keys}} and making totals, terms and dates agree. Call change_proposal again with sections (section_id, title, body, summary) and without apply to show the member the change and the numbers check; with apply: true once they say yes.",
       };
     try {
-      c = await proposeChange(token, p.id, { instruction: a.instruction, agree: a.member_agreed === true });
+      c = await proposeChange(token, p.id, { instruction: a.instruction, agree: a.member_agreed === true ? ASKED.drafts : undefined });
     } catch (e) {
       if (e instanceof ProposalProblem && e.status === 428) return { changed: false, applied: false, message: CHANGE_CONSENT, next: "Ask the member if that's all right. If they say yes, call again with member_agreed: true." };
       throw e instanceof ProposalProblem ? new ToolProblem(e.upgrade ? `${e.message} ${e.upgrade}` : e.message) : e;

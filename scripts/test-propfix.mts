@@ -390,11 +390,11 @@ console.log("\n7. Make a template from one you've sent");
   const r = await LR.learnTemplate(SAM, [md], {});
   const st = await T.loadState();
   check("without the member's OK: no consent recorded, no AI request, headings only, said why", !st.aiDrafts?.mem_sam && aiCalls === a0 && r.by === "rules" && /needs your OK/.test(r.note ?? ""));
-  const r2 = await LR.learnTemplate(SAM, [md], { agree: true });
+  const r2 = await LR.learnTemplate(SAM, [md], { agree: "drafts-2" });
   check("with the OK the member gave: recorded, read by the AI", !!(await T.loadState()).aiDrafts?.mem_sam && r2.by === "ai" && aiCalls === a0 + 1);
   const LT = src("app/post/proposalsPage/LearnTemplate.tsx");
   const LTM = await import("../app/post/proposalsPage/LearnTemplate.tsx");
-  check("the app sends the OK only when the member ticked it (never agree: true by default)", !/agree: true \}\)/.test(LT.replace("...(agreeNow ? { agree: true } : {})", "")) && !("agree" in LTM.learnBody([], false)) && LTM.learnBody([], true).agree === true && /learnBody\(files, !aiAgreed && agree\)/.test(LT) && /type="checkbox" checked=\{agree\}/.test(LT));
+  check("the app sends the OK only when the member ticked it (never by default), by the name of the words it showed", !/agree: true/.test(LT) && !("agree" in LTM.learnBody([], false)) && LTM.learnBody([], true).agree === "drafts-2" && /learnBody\(files, asked && agree\)/.test(LT) && /type="checkbox" checked=\{agree\}/.test(LT));
   check("  both homes tell it whether the member said yes before", /LearnTemplate aiAgreed=\{data\.aiAgreed\}/.test(src("app/post/proposalsPage/Home2.tsx")) && /LearnTemplate aiAgreed=\{data\.aiAgreed\}/.test(src("app/post/ui3/work/proposals/ProposalsHome.tsx")));
 }
 

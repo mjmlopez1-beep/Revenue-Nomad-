@@ -14,7 +14,7 @@
  * (async, by member id), and casesIn, proofIn, matchIn, markUsedIn, cardIn on a state already in
  * hand (inside mutate, say). All of them answer hidden-client-safe.
  */
-import { saysWho, yesNow } from "../policy/yeses";
+import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
 import { asPrinted } from "./printed";
 import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
@@ -1032,7 +1032,7 @@ export async function writeCase(token: string | null, id: unknown, a: { paste?: 
   const c0 = mineIn(s, me.id).find((x) => x.id === id);
   if (!c0) throw new EvidenceProblem(NOT_YOURS, 404);
   if (!saysWho(s.evidenceAi?.[me.id])) {
-    if (a.agree !== true) throw new EvidenceProblem(`${AI_CONSENT_CASE} Tick the box to agree, then try again.`, 428);
+    if (!saidYes("evidence", a.agree)) throw new EvidenceProblem(askWords(`${AI_CONSENT_CASE} Tick the box to agree, then try again.`, a.agree), 428);
     await agreeToCaseAi(token, nowMs);
   }
   const budget = budgetOf(s, me.id, nowMs);

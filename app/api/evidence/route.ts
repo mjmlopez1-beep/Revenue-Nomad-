@@ -3,7 +3,7 @@ import { guarded } from "@/lib/apiGuard";
 import { SOON_STATUS, soonFor, soonRefusal } from "@/lib/soon";
 import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
-import { EvidenceProblem, agreeToCaseAi, draftFromSeat, listEvidence, matchEvidence, noteDrafted, removeCase, saveCase, setCard, suggestFor, tagPicker, toProof, writeCase } from "@/lib/evidence/store";
+import { EvidenceProblem, draftFromSeat, listEvidence, matchEvidence, noteDrafted, removeCase, saveCase, setCard, suggestFor, tagPicker, toProof, writeCase } from "@/lib/evidence/store";
 import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
@@ -47,7 +47,6 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "suggestTags", text }                   { tags }: the fit tags the words name (Merlin's rules, no AI).
  * POST { op: "write", id, paste?, agree? }           Merlin writes the case (switch on, Close, agreed, AI usage left):
  *                          { case, kept }. 409 when off, 428 to agree first, 402 when the usage is used up.
- * POST { op: "agree_ai" }
  * POST { op: "drafted", caseIds, companyId }       The app drafted an outreach note with these ready cases as its proof, at
  *                          that company (its public id): counted for "Used in N drafts this week", one a company a day.
  */
@@ -99,8 +98,6 @@ export const POST = guarded(async (req: NextRequest) => {
     case "write":
       if (limited(`ev-write:${me.id}`, 12, 60 * 60_000)) return err("That's a lot of cases written at once. Give it a few minutes, then try again.", 429);
       return answer(() => writeCase(token, b.id, { paste: b.paste, agree: b.agree }, o));
-    case "agree_ai":
-      return answer(() => agreeToCaseAi(token));
     case "drafted":
       return answer(() => noteDrafted(token, { caseIds: b.caseIds, companyId: b.companyId }));
     default:

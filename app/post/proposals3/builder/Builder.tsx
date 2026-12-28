@@ -20,6 +20,7 @@ import { Ic } from "../icons";
 import { MerlinOk } from "../MerlinOk";
 import { FeeSummary, SignerForm } from "../editor/Fees";
 import { QuoteBlock } from "../quote/QuoteBlock";
+import { ASKED } from "@/lib/policy/yeses";
 
 interface GCall { noteId: string; when: string; title?: string; with: { name?: string; email?: string }[] }
 type Kind = "call" | "bullets" | "file" | "granola";
@@ -116,7 +117,9 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
   const [peeked, setPeeked] = useState("");
   const file = useRef<HTMLInputElement | null>(null);
   const box = useRef<HTMLTextAreaElement | null>(null);
-  const needOk = list.ai === "on" && !list.aiAgreed;
+  // Shown until they said yes, and again once it was taken back somewhere else since this page opened (428).
+  const [asked, setAsked] = useState(!list.aiAgreed);
+  const needOk = list.ai === "on" && asked;
   const first = list.me.name.split(" ")[0];
   // Granola only when the member connected it: never assumed.
   useEffect(() => {
@@ -150,8 +153,9 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
   const go = async (manual = false) => {
     setErr(null);
     setBusy("Reading what you dropped");
-    const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, agree: agree || undefined, ...(manual ? { manual: true } : {}) }, setBusy);
+    const r = await live({ op: "start3", text, kind, label, ...(deal ? { companyId: deal } : { companyName: company }), site, ...(needOk && agree ? { agree: ASKED.drafts } : {}), ...(manual ? { manual: true } : {}) }, setBusy);
     setBusy(null);
+    if (r.status === 428) return setAsked(true), setAgree(false), setErr("Merlin asks once more. Tick the box, then try again.");
     if (r.error) return setErr(r.error);
     onOpen(r, text, kind === "file" ? `File: ${label}` : kind === "granola" ? `Granola call: ${label}` : text);
   };
@@ -189,10 +193,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
           </p>
         ) : null}
         {needOk ? (
-          <label className="pb-ok">
-            <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            <span>Merlin sends this to Anthropic to write the outline. Merlin keeps the outline, not the transcript.</span>
-          </label>
+          <MerlinOk on={agree} set={setAgree} start />
         ) : null}
         {list.ai !== "on" ? <p className="pb-hint">{list.ai === "plan" ? "Drafting with Merlin is part of Ultra" : "Merlin is off for drafting today"}, so this will be a manual outline with the fees read from what you paste.</p> : null}
         {busy ? <p className="pb-hint" aria-live="polite">{busy}…</p> : null}
@@ -220,13 +221,17 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   const [signer, setSigner] = useState(false);
   const [call, setCall] = useState(callText);
   const [ok, setOk] = useState(false);
-  const yes = v.ai === "consent" && ok ? { agree: true } : {};
+  /** A yes taken back somewhere else since this page opened: the server says so (428) and the box shows. */
+  const [asked, setAsked] = useState(false);
+  const needOk = v.ai === "consent" || asked;
+  const yes = needOk && ok ? { agree: ASKED.drafts } : {};
   const end = useRef<HTMLDivElement | null>(null);
   useEffect(() => void end.current?.scrollIntoView({ block: "end" }), [x.log.length, turns.length]);
   const take = (r: Res<View3>) => {
     setBusy(null);
+    if (r.status === 428) return setAsked(true), setOk(false), setErr("Merlin asks once more. Tick the box, then try again."), false;
     if (r.error) return setErr(r.error), false;
-    setErr(null), setV(r);
+    setErr(null), setAsked(false), setV(r);
     return true;
   };
   const patch = async (p: Patch3) => take(await api({ op: "patch", id, rev: v.proposal.rev, ...p }));
@@ -281,7 +286,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
               <textarea className="p3-input" rows={2} value={call} onChange={(e) => setCall(e.target.value)} aria-label="The call, pasted again" placeholder="Paste the transcript or your notes" />
             </div>
           ) : null}
-          {v.ai === "consent" ? <MerlinOk on={ok} set={setOk} /> : null}
+          {needOk ? <MerlinOk on={ok} set={setOk} /> : null}
           {err ? <p className="p3-err" role="alert">{err}</p> : null}
           <div ref={end} />
         </div>

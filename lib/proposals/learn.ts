@@ -11,7 +11,7 @@
  * request and dropped; nothing of them is kept but the saved template's text. Without the AI, the
  * headings Merlin's own reader finds (templateParse.ts) make the preview, and it says so.
  */
-import { yesNow } from "../policy/yeses";
+import { saidYes, yesNow } from "../policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { randomBytes } from "crypto";
 import { z } from "zod";
@@ -50,6 +50,8 @@ export interface LearnedTemplate {
   voice: { tone: string; headings: string; length: string; phrases: string[] };
   /** Why the AI didn't read it, when it didn't. */
   note: string | null;
+  /** It waits for the member's yes: a page that thought it had one shows the box (LearnTemplate.tsx). */
+  ask?: true;
   files: string[];
   /** The client the proposal was for (its company and people), taken out of the template and kept with it for the fill-time guard. */
   source: string[];
@@ -90,7 +92,7 @@ function gate(s: Awaited<ReturnType<typeof loadState>>, memberId: string, nowMs:
 }
 
 /** Learn a template from the files (the proposal first, an agreement optional). Nothing is saved: the member edits, then saves. */
-export async function learnTemplate(token: string | null, files: { name: string; bytes: Buffer }[], o: { agree?: boolean } = {}, nowMs = Date.now()): Promise<LearnedTemplate> {
+export async function learnTemplate(token: string | null, files: { name: string; bytes: Buffer }[], o: { agree?: unknown } = {}, nowMs = Date.now()): Promise<LearnedTemplate> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) throw new MineProblem("You're signed out. Sign in again to add a template.", 401);
@@ -119,11 +121,12 @@ export async function learnTemplate(token: string | null, files: { name: string;
   const rulesOf = (i: number): LearnedSection[] => (parsed[i]?.sections ?? []).map((x) => ({ title: x.title, blockId: x.blockId, purpose: blockDef(x.blockId)?.purpose ?? "", body: x.body }));
   const t0 = out(parsed[0]?.title ?? files[0].name.replace(/\.[a-z0-9]+$/i, ""), rulesOf(0));
   const base: LearnedTemplate = { title: t0.title, by: "rules", sections: t0.sections, agreement: files[1] ? out("", rulesOf(1)).sections : [], voice: { tone: "", headings: "", length: "", phrases: [] }, note: null, files: files.map((f) => clip(f.name, 160)), source };
-  if (o.agree === true && aiConfigured() && !agreedAt(s, me.id)) await T.mutate((d) => void ((d.aiDrafts ??= {})[me.id] = yesNow(nowMs)));
-  const why = gate(await loadState(), me.id, nowMs);
+  if (saidYes("drafts", o.agree) && aiConfigured() && !agreedAt(s, me.id)) await T.mutate((d) => void ((d.aiDrafts ??= {})[me.id] = yesNow(nowMs)));
+  const s0 = await loadState();
+  const why = gate(s0, me.id, nowMs);
   if (why) {
     if (!base.sections.length) throw new MineProblem(`${why.replace(/, so it read the headings only\.|\. It read the headings only\.|, so Merlin read the headings only\./, ".")} ${imagesOnly ? IMAGES_ONLY : "And Merlin's reader found no text in that file."}`);
-    return { ...base, note: why };
+    return { ...base, note: why, ...(aiConfigured() && !agreedAt(s0, me.id) ? { ask: true } : {}) };
   }
   // One request: the text Merlin's reader found, and a PDF whose text is thin (a designed deck) as the document itself.
   const content: Anthropic.ContentBlockParam[] = [];

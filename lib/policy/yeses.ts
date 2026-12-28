@@ -6,6 +6,9 @@
  *
  * The words beside a yes name Anthropic since Dec 28, 2026. A yes given under them is kept with NAMED after its time. One from
  * before is kept too and shows in Settings, but it counts for no new request: the next use asks once more (saysWho).
+ *
+ * A page sends the name of the words it had on screen (ASKED), and only while they were on screen; a plain "yes" from a page
+ * opened before these words is not taken (saidYes). A connected app carries the member's own answer to the same words.
  */
 import type { State } from "../table";
 
@@ -24,6 +27,12 @@ export const YES_WORDS: Record<YesId, string> = {
   resume: "Your resume",
   sow: "Your SOWs",
 };
+/** The words now beside each yes, by name: a page sends this with the member's tap. New words that say more need a new name. */
+export const ASKED: Record<Exclude<YesId, "sow">, string> = { drafts: "drafts-2", messages: "messages-2", evidence: "evidence-2", resume: "resume-2" };
+/** The member said yes to the words Merlin shows now. */
+export const saidYes = (id: Exclude<YesId, "sow">, x: unknown): boolean => x === ASKED[id];
+/** To a page opened before these words, which can't show them. */
+export const askWords = (words: string, x: unknown): string => (x === undefined || x === false ? words : "Merlin's words about Anthropic are new. Refresh the page, then try again.");
 export const YES_IDS = Object.keys(YES_WORDS) as YesId[];
 export const isYesId = (x: unknown): x is YesId => YES_IDS.includes(x as YesId);
 
@@ -43,9 +52,7 @@ export function takeYesBack(s: State, memberId: string, id: YesId): boolean {
   return true;
 }
 
-/** Workflows run with nobody there to ask, so their page asks (app/post/YesAgain.tsx). Inside a save. */
-export function sayAgain(s: State, memberId: string, nowMs: number): boolean {
-  if (!yesesAgain(s, memberId).includes("drafts")) return false;
-  s.aiDrafts![memberId] = yesNow(nowMs);
-  return true;
+/** Workflows run with nobody there to ask, so their page asks (app/post/YesAgain.tsx). Inside a save. One already given keeps its time. */
+export function sayAgain(s: State, memberId: string, nowMs: number): void {
+  if (!saysWho(s.aiDrafts?.[memberId])) (s.aiDrafts ??= {})[memberId] = yesNow(nowMs);
 }

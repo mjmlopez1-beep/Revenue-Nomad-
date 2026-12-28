@@ -49,4 +49,4 @@ export const contactsShown = () => (podsSee ? "your contacts outside your pods" 
 export const notShown = () => `Show it ${beyond()}`;
 
 /** On Workflows, to a member whose yes was to words that didn't name Anthropic: a workflow runs with nobody there to ask. */
-export const WF_ASK = { tab: "Asked once more", head: "Can Anthropic write for your workflows?", line: "Merlin sends only the words each step needs.", yes: "Yes, keep writing", no: "Not now", more: "Until you say yes, Merlin uses its own rules: a call is read more simply and notes come from a template. You can take your yes back in Settings, under Privacy." } as const;
+export const WF_ASK = { tab: "Asked once more", head: "Can Anthropic write for your workflows?", line: "Merlin sends the words each step needs, and a call's whole transcript.", yes: "Yes, keep writing", no: "Not now", more: "Until you say yes, Merlin uses its own rules: a call is read more simply and notes come from a template. You can take your yes back in Settings, under Privacy." } as const;

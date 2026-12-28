@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, lookMore, said, comingRows } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows } from "@/lib/policy/uses";
 import { moneyOn } from "@/lib/pipeline";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -39,7 +39,8 @@ const SERVICES: Service[] = [
   },
   {
     who: "Granola",
-    gets: "Only for a member who connects Granola: with Connect Granola, the member signs in at Granola and says yes there, and Merlin gets an access token for their calls; or, as a fallback, the member pastes their own Granola API key. When the member opens the call picker, Merlin asks Granola for their recent meetings with a company's web address or a person's email on the invite, and reads when each call was and who was on it. Only when the member picks a call does Merlin read its transcript, to draft that one proposal. Merlin never reads a call the member didn't pick. Merlin keeps the access and refresh tokens, or the key, encrypted, and nothing else from Granola: no note, title, summary or transcript.",
+    // Filled as it is shown, by the switches (listed).
+    gets: "",
     why: "Starting a proposal from a call the member recorded in Granola, and the member's call workflows.",
     when: "Only for members who connect Granola.",
   },
@@ -51,7 +52,7 @@ const SERVICES: Service[] = [
   },
   {
     who: "Fathom",
-    gets: "Only for a member who pastes their own Fathom API key, sent with each request. For a member with a call workflow on, Merlin asks Fathom every few minutes for the calls that ended since it last looked, when they ended and who was invited, and reads one call's transcript for that run. Merlin keeps the key, encrypted, and nothing else from Fathom: no call, title, invitee or transcript.",
+    gets: "",
     why: "Building what the member agreed on a call, as drafts for them.",
     when: "Only for members who connect Fathom.",
   },
@@ -109,7 +110,11 @@ const RN_SERVICE: Service = {
 };
 const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn ? [RN_SERVICE] : [])];
 /** Fathom only while members can connect it (RN_FATHOM). */
-const listed = () => SERVICES.filter((x) => x.who !== "Fathom" || said().fathom);
+const listed = () => {
+  const S = said();
+  const calls: Record<string, string> = { Granola: `${granolaGets(S)} To connect it, sign in at Granola and say yes there, or paste a Granola API key.`, Fathom: fathomGets(S) };
+  return SERVICES.filter((x) => x.who !== "Fathom" || S.fathom).map((x) => (calls[x.who] ? { ...x, gets: calls[x.who] } : x));
+};
 const googleSend = (send: boolean): Service[] => [
   ...(send ? listed().map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : listed()),
   // Since Privacy 1.10 (lib/policy/visitors.ts), once it is out.
@@ -144,13 +149,13 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             </h2>
             <p className="cl-p">
               {S.sells2 ? "For members, Merlin sends words to Anthropic only when one of them asks it to draft" : "Merlin sends words to Anthropic only when a member asks it to draft"} or read something for them, and each use is off until the member says yes: drafting or changing a
-              proposal, reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case, reading a resume the member picks while
+              proposal, {S.proposals2 ? "learning a template from a past proposal, " : ""}reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case, reading a resume the member picks while
               setting up{sow ? ", reading an SOW the member adds in Money" : ""}, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
               never the transcript, file or conversation it was given, and Anthropic does not use it for training. A member can take each yes back in Settings, under Privacy.
             </p>
             <p className="cl-p">
               For a proposal, that request holds the call&apos;s transcript or notes (pasted or picked from Granola), the template, the company&apos;s facts the member can see, the
-              rate range, and their name, title and writing voice. For a message reply, it holds that one conversation&apos;s messages, what it is about as the member sees it (a
+              rate range, their name, title and writing voice, who signs, and the case studies on it.{S.proposals2 ? " To learn a template, it holds the words of the past proposal and its agreement, or the PDF itself." : ""} For a message reply, it holds that one conversation&apos;s messages, what it is about as the member sees it (a
               company still locked for them is never named) and their writing voice; the draft comes back to their message box. Otherwise &quot;Draft with Merlin&quot; fills the box
               from a template in the member&apos;s voice, and nothing goes to Anthropic. An unsent draft stays in the member&apos;s own browser.
             </p>
@@ -453,9 +458,9 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             </p>
             <p className="cl-p">
               A call workflow runs when a call ends in your call recorder (Granola or Fathom). Merlin matches the company by the email of who was on the
-              call, reads the transcript for that run and never keeps it, and builds what you agreed to send as drafts for you: a proposal or an SOW in
-              Proposals, a follow-up email or a deck outline in Messages, or a summary and a prompt for your own Claude. Nothing goes to your client. Where
-              Merlin reads the call, the transcript goes to Anthropic&apos;s API for that request alone, as with a proposal draft, and a new proposal it drafts counts
+              call, reads the transcript of each new call that had someone from outside your company on it, never keeps it, and builds what you agreed to send as drafts for you: a proposal or an SOW in
+              Proposals, a follow-up email or a deck outline in Messages, or a summary and a prompt for your own Claude. Nothing goes to your client. If
+              you said yes to it, the whole transcript goes to Anthropic&apos;s API for that request alone, as with a proposal draft, and a new proposal it drafts counts
               as one of your proposals. For Claude, Merlin keeps the call&apos;s summary and what was agreed for 30 days, and the transcript only reaches your Claude if you
               tick it, read from your recorder at that moment.
             </p>

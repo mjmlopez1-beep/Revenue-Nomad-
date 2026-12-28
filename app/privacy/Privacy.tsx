@@ -12,8 +12,8 @@ import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPar
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
-  ASSISTANT, CALLS, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP_111, SIGNED_BEFORE,
-  anthropicGets, brandLine, caseLink, changes111, comingRows, evidenceMore, granolaGets, lookMore, said, type Said,
+  ASSISTANT, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP_111, SIGNED_BEFORE,
+  anthropicGets, brandLine, callGiven, caseLink, changes111, comingRows, evidenceMore, fathomGets, granolaGets, lookMore, said, type Said,
 } from "@/lib/policy/uses";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
@@ -79,7 +79,7 @@ const processors111 = (S: Said, sow: boolean, rn: boolean): typeof PROCESSORS =>
   ...(rn ? [{ who: "Revenue Nomad's profile service", gets: "The email address you sign in with, to find your Revenue Nomad profile. Nothing else." }] : []),
   ...comingRows(S),
   { who: "Granola", gets: granolaGets(S) + " Nothing about other members goes to Granola." },
-  ...(S.fathom ? [{ who: "Fathom", gets: CALLS.fathom }] : []),
+  ...(S.fathom ? [{ who: "Fathom", gets: fathomGets(S) }] : []),
   { who: FIRECRAWL_PEOPLE.who, gets: FIRECRAWL_PEOPLE.gets },
   { who: "Clay", gets: CLAY_GETS + " Nothing about other members goes to Clay." },
   { who: ASSISTANT.who, gets: "Only if you connect it to Merlin: the answers Merlin's tools give you. See \"" + ASSISTANT.title + "\" above." },
@@ -261,8 +261,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
             {next && firstReply ? <li>{OPENED_LINE}.</li> : null}
             {full ? (
               <li>
-                Your proposals: drafts, the lines you accept from a call, and what you send for signature. A call&apos;s transcript is read in your browser and not sent to Merlin, and only the lines
-                you use are saved. If you ask Merlin to draft it, the transcript and the draft&apos;s inputs go to Anthropic to write that draft. Merlin keeps the draft, not the transcript.
+                Your proposals: drafts, the lines you accept from a call, and what you send for signature. {callGiven(S)}
                 {brandLine(S) ? ` ${brandLine(S)}` : ""}
               </li>
             ) : (
@@ -291,7 +290,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
             {full ? (
               <>
                 <li>Granola. {granolaGets(S)} If you connected it with a key, Merlin shows you its last four characters.</li>
-                {S.fathom ? <li>Fathom. {CALLS.fathom}</li> : null}
+                {S.fathom ? <li>Fathom. {fathomGets(S)}</li> : null}
                 <li>{EVIDENCE.keeps}</li>
                 {evidenceMore(S).map((x) => (
                   <li key={x}>{x}</li>
@@ -941,7 +940,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
       }
       intro={
         <p className="cl-p">
-          The short version: {full ? "Merlin never sells what is private to you, never lets your data train anyone's models, and never shows" : "Merlin never sells personal data, never uses data to train AI models, and never shows"}{" "}
+          The short version: {full ? "Merlin never sells what is private to you or a list of people, never lets your data train anyone's models, and never shows" : "Merlin never sells personal data, never uses data to train AI models, and never shows"}{" "}
           {next ? "who you know or your pipeline to anyone else, except that your pods see names of people you know, unless you turn that off." : "your Google data, your network or your pipeline to anyone else."}
         </p>
       }

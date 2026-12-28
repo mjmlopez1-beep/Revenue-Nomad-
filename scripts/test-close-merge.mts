@@ -302,7 +302,7 @@ async function main() {
     to_fix: [],
   };
   aiAnswer = () => ({ id: "msg_fake", type: "message", role: "assistant", model: "model-from-the-env", content: [{ type: "text", text: JSON.stringify(draftJson) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1200, output_tokens: 600 } });
-  const drafted = await DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyId: CEDAR, transcript: callPick.transcript, callDate: callPick.when.slice(0, 10), callWith: callPick.attendees[0]?.name, agree: true }, BASE);
+  const drafted = await DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyId: CEDAR, transcript: callPick.transcript, callDate: callPick.when.slice(0, 10), callWith: callPick.attendees[0]?.name, agree: "drafts-2" }, BASE);
   check("drafted from the picked call: one request to the fake AI, with the call in it", aiCalls.length === 1 && aiCalls[0].messages[0].content.includes(SAID), aiCalls.length);
   check("  a draft is saved for the company, its signer from the call", drafted.proposal.company.id === CEDAR && drafted.proposal.signer?.email === "dana@cedarpine.example" && drafted.proposal.blocks.length === 3, drafted.proposal.signer);
   const stateText = () => readFileSync(path.join(dir, "intel.json"), "utf8");

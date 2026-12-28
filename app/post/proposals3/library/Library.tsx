@@ -14,6 +14,7 @@ import { toEvidence } from "../api";
 import { Ic } from "../icons";
 import { MerlinOk } from "../MerlinOk";
 import { PRESETS, TILE_MIME, type Tile } from "../editor/Canvas";
+import { ASKED } from "@/lib/policy/yeses";
 
 export type LibFilter = "all" | "blocks" | "stories" | "saved";
 const CODE = ["investment", "proof", "accept"];
@@ -51,7 +52,7 @@ export interface PanelProps {
   busy: boolean;
   onInsert: (t: Tile) => void;
   onDropSaved: (id: string) => void;
-  onAsk: (blockId: string, instruction: string, agree: boolean) => Promise<boolean>;
+  onAsk: (blockId: string, instruction: string, agree: string | undefined) => Promise<boolean | "ask">;
   patch: (p: Patch3, ok?: string) => void;
 }
 
@@ -61,7 +62,14 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
   const [hint, setHint] = useState(true);
   const [ask, setAsk] = useState("");
   const [ok, setOk] = useState(false);
-  const needOk = v.ai === "consent";
+  /** A yes taken back somewhere else since this page opened: the server says so and the box shows. */
+  const [asked, setAsked] = useState(false);
+  const needOk = v.ai === "consent" || asked;
+  const askNow = async (id: string) => {
+    const r = await onAsk(id, ask, needOk && ok ? ASKED.drafts : undefined);
+    if (r === "ask") return setAsked(true), setOk(false);
+    if (r) setAsk(""), setAsked(false);
+  };
   const hit = (...t: string[]) => !q.trim() || t.join(" ").toLowerCase().includes(q.trim().toLowerCase());
   const showBlocks = filter === "all" || filter === "blocks";
   const stories = v.bank.filter((b) => hit(b.title, b.client, "success story proof"));
@@ -123,7 +131,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
                   <p className="pl-for">For the block: <b>{block.title}</b></p>
                   <textarea id="p3-ask" className="p3-input" rows={4} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Shorter. Lead with the board date." aria-label="What Merlin should change in this block" />
                   {needOk ? <MerlinOk on={ok} set={setOk} /> : null}
-                  <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy || !ask.trim() || (needOk && !ok)} onClick={async () => (await onAsk(block.id, ask, needOk && ok)) && setAsk("")}>Ask Merlin</button>
+                  <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy || !ask.trim() || (needOk && !ok)} onClick={() => void askNow(block.id)}>Ask Merlin</button>
                   <label className="pl-notes">Presenter notes, only you see these<textarea className="p3-input" rows={3} defaultValue={block.notes ?? ""} key={block.id} onBlur={(e) => e.target.value !== (block.notes ?? "") && patch({ block: { id: block.id, notes: e.target.value } })} /></label>
                 </>
               )

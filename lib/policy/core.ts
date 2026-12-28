@@ -22,6 +22,8 @@ export const POLICY = {
   version: "1.11",
   /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come (scripts/test-legal.mts). */
   released: RELEASED,
+  /** False until the release is live. While it is, scripts/test-legal.mts fails once `released` is more than a day old. True in the next commit after. */
+  live: false as boolean,
   /** The day it starts for members who joined before. Nothing in the app waits for it: 1.11 lets Merlin do nothing new. */
   starts: new Date(Date.parse(RELEASED) + POLICY_AHEAD_DAYS * 86_400_000).toISOString().slice(0, 10),
   before: { version: "1.7", effective: "2026-12-15" },

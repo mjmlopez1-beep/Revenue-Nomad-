@@ -238,7 +238,7 @@ async function main() {
   aiAnswer = () => ({ id: "msg_fake", type: "message", role: "assistant", model: "model-from-the-env", content: [{ type: "text", text: JSON.stringify(answer) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1000, output_tokens: 500 } });
   check("with the key: the member agrees first (428 with the words)", (await refused(CH.proposeChange(JOR, pr.id, { instruction: "Make it two phases" }, BASE))) === `428 ${CH.CHANGE_CONSENT}` && aiCalls.length === 0);
   const usedBefore = (await T.loadState()).aiUsage?.mem_jor?.trialMicros ?? 0;
-  const ch = await CH.proposeChange(JOR, pr.id, { instruction: "Make it two phases. Phase 1 a 45-day assessment at $24k fixed, Phase 2 the fractional CRO at $11k a month, only if they opt in.", agree: true }, BASE);
+  const ch = await CH.proposeChange(JOR, pr.id, { instruction: "Make it two phases. Phase 1 a 45-day assessment at $24k fixed, Phase 2 the fractional CRO at $11k a month, only if they opt in.", agree: "drafts-2" }, BASE);
   check("one request: the model from the env, the proposal's sections and the instruction, no transcript", aiCalls.length === 1 && aiCalls[0].body.model === "model-from-the-env" && aiCalls[0].body.messages[0].content.includes(scope.id) && aiCalls[0].body.messages[0].content.includes("<instruction>") && !/transcript/i.test(aiCalls[0].body.messages[0].content), aiCalls[0]?.body.model);
   check("  only the sections that change, a line each, the numbers checked", ch.changes.length === 2 && ch.changes[0].summary.startsWith("is now two phases") && ch.check.ok && ch.check.line.startsWith("Checked: $24,000 + 6 months × $11,000 = $90,000."), ch);
   check("  nothing saved until it's accepted; the use charged to the hidden safety cap", (await PS.getProposal(JOR, pr.id, BASE)).version === 1 && ((await T.loadState()).aiUsage?.mem_jor?.trialMicros ?? 0) > usedBefore);
@@ -431,7 +431,7 @@ async function main() {
   }
   aiAnswer = () => sse(JSON.stringify(draftJson), { chunk: 25 });
   const before = (await PS.listProposals(JOR, BASE)).proposals.length;
-  const j1 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyName: "seven figure agency", transcript: call, agree: true }, BASE, Date.now(), pr));
+  const j1 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyName: "seven figure agency", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
   // A listener that leaves part way (a dropped connection) misses nothing: the job runs on, and the rest is read after the last event it had.
   let early = 0;
   const leave = LV.follow(j1, 0, () => void (++early >= 3 && leave()));
@@ -449,14 +449,14 @@ async function main() {
   check("  the company typed in lower case reads with capitals", made.company.name === "Seven Figure Agency", made.company.name);
   check("  a draft whose signer email the call didn't give keeps the name and title, the email blank", await (async () => {
     aiAnswer = () => sse(JSON.stringify({ ...draftJson, signer: { name: "Brian Hain", title: "VP of Operations", email: "brian@made-up.example" } }));
-    const j = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call.replace("Send it to me at brian@sevenfigureagency.example and I'll sign it myself.", "I'll sign it myself."), agree: true }, BASE, Date.now(), pr));
+    const j = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call.replace("Send it to me at brian@sevenfigureagency.example and I'll sign it myself.", "I'll sign it myself."), agree: "drafts-2" }, BASE, Date.now(), pr));
     const p2 = ((await watch(j)).at(-1) as { result?: { proposal: import("../lib/proposals/types").ProposalRec } }).result?.proposal;
     return !!p2 && !p2.signer && p2.fields["client.signerName"] === "Brian Hain" && !p2.fields["client.signerEmail"];
   })());
 
   aiAnswer = () => sse(JSON.stringify(draftJson), { chunk: 10, delayMs: 15 });
   const n0 = (await PS.listProposals(JOR, BASE)).proposals.length;
-  const j2 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call, agree: true }, BASE, Date.now(), pr));
+  const j2 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
   const ev2p = watch(j2);
   await new Promise<void>((r) => {
     const stop = LV.follow(j2, 0, (e) => e.t === "section" && (stop(), r()));
@@ -469,7 +469,7 @@ async function main() {
 
   const cutAt = JSON.stringify(draftJson).indexOf('"investment"') + 30;
   aiAnswer = () => sse(JSON.stringify(draftJson), { cut: cutAt });
-  const j3 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call, agree: true }, BASE, Date.now(), pr));
+  const j3 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { companyName: "Seven Figure Agency", transcript: call, agree: "drafts-2" }, BASE, Date.now(), pr));
   const ev3 = await watch(j3);
   const last3 = ev3.at(-1) as { t: string; message: string; result?: { proposal: import("../lib/proposals/types").ProposalRec; partial: boolean } };
   check("a stream that drops: a plain message, and the sections written whole are kept as a draft", last3.t === "error" && /stopped after 2 sections. Merlin kept what was written/.test(last3.message) && last3.result?.partial === true && last3.result.proposal.blocks.length === 2, last3);
@@ -480,7 +480,7 @@ async function main() {
   const pr2 = await PS.createProposal(JOR, { templateId: "fractional-sales-leader", companyName: "Cedar and Pine Software", fields: { "pricing.monthlyFee": "$12,500" } }, BASE);
   const answer2 = { ...answer, changes: answer.changes.map((c, i) => ({ ...c, section_id: pr2.blocks[i + 2].id })) };
   aiAnswer = () => sse(JSON.stringify(answer2), { chunk: 30 });
-  const j4 = LV.startJob("mem_jor", "change", (pr) => CH.proposeChange(JOR, pr2.id, { instruction: "Make it two phases", agree: true }, BASE, Date.now(), pr));
+  const j4 = LV.startJob("mem_jor", "change", (pr) => CH.proposeChange(JOR, pr2.id, { instruction: "Make it two phases", agree: "drafts-2" }, BASE, Date.now(), pr));
   const ev4 = await watch(j4);
   const l4 = ev4.filter((e) => e.t === "step" || e.t === "section").map((e) => ("label" in e ? e.label : (e as { title: string }).title) + ":" + (e as { state: string }).state);
   check("live change: reading the proposal, each section being rewritten, then the numbers checked", l4[0] === `Reading your proposal · ${pr2.blocks.length} sections:done` && l4.includes(`Rewriting ${pr2.blocks[2].title}:done`) && l4.at(-1)!.startsWith("Checked:") && ev4.at(-1)?.t === "done", l4);
@@ -506,7 +506,7 @@ async function main() {
 
   // Auto-link at draft time: the website the call gives (the signer's domain) finds the company on Merlin.
   aiAnswer = () => sse(JSON.stringify({ ...draftJson, signer: { name: "Dana Whitfield", title: "CEO", email: "dana@cedarpine.example" } }));
-  const j5 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { transcript: `${call}\nDana Whitfield, CEO: you can reach me at dana@cedarpine.example.`, agree: true }, BASE, Date.now(), pr));
+  const j5 = LV.startJob("mem_jor", "draft", (pr) => DRF.draftWithClaude(JOR, { transcript: `${call}\nDana Whitfield, CEO: you can reach me at dana@cedarpine.example.`, agree: "drafts-2" }, BASE, Date.now(), pr));
   const r5 = ((await watch(j5)).at(-1) as { result: { proposal: import("../lib/proposals/types").ProposalRec; company?: unknown } }).result;
   check("auto-link at draft time: the company found by the signer's email domain, linked", !!r5.proposal.company.id && r5.proposal.company.id === T.tableInternals.pubId("c_cedar") && !r5.company, r5.proposal.company);
   check("  not found: the draft says so, with the website, for Draft ready's add-or-pick", !made.company.id && (ev1.at(-1) as { result: { company?: { website: string | null } } }).result.company?.website === "sevenfigureagency.example");

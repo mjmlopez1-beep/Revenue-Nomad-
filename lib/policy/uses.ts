@@ -22,6 +22,9 @@ export function said(env: Env = process.env) {
     /** Who's looking, version 2: the best person to contact, private links beside visits. */
     look2: env.RN_VISITORS === "1" && env.RN_LOOK2 === "1",
     visitors: env.RN_VISITORS === "1",
+    /** Proposals from a call in one tap, and templates learned from a past proposal (lib/proposals/flag.ts); then rebuilt (p3/flag.ts). */
+    proposals2: on(env.RN_PROPOSALS2),
+    proposals3: /^(1|on|true|yes|optin)$/i.test((env.RN_PROPOSALS3 ?? "").trim()),
     /** The look of a client's website on a proposal (lib/proposals/p3/brand.ts), and Firecrawl's second look at it. */
     brand: !!env.RN_PROPOSALS3 && env.RN_PROPOSALS3 !== "0" && env.RN_BRAND_LOOKUP !== "off",
     brandPaid: !!env.RN_PROPOSALS3 && env.RN_PROPOSALS3 !== "0" && env.RN_BRAND_LOOKUP !== "off" && on(env.RN_P3_BRAND),
@@ -116,16 +119,33 @@ export const PULSE_MAIL =
 export const brandLine = (s: Said): string | null =>
   s.brand ? `For the look of a proposal, Merlin reads the colors and the logo on the client's own public website.${s.brandPaid ? " When it isn't sure, it asks Firecrawl to look at that page. Only the website's address goes." : ""} Nothing about you or the client's people is sent.` : null;
 
+/**
+ * What Merlin reads and keeps of a member's calls. lib/granola (a call picked), lib/proposals/recent.ts (Proposals reads the newest
+ * few ahead, RN_PROPOSALS2), lib/calls/index.ts callTick (every new call that isn't internal is read, then its workflows run).
+ */
 export const CALLS = {
   granola:
-    "Only if you connect Granola. Merlin asks Granola, as you, for your recent calls with a company or a person: when each was and who was on it, and the title if you ask to see titles. It reads a call's transcript when you pick that call. When you open the list of people to invite, it looks at who was on your recent calls.",
-  granolaCalls: " If you turn on a workflow that starts when a call ends, Merlin also looks for calls that ended, and reads the one that starts it.",
-  granolaPulse: " If you say yes to weekly updates for a client, Merlin also reads your calls with that client each week.",
-  granolaKeeps: " Merlin keeps the connection, encrypted, and no transcript.",
-  fathom:
-    "Only if you connect Fathom with your own key, and only for a workflow that starts when a call ends. Merlin asks for the calls that ended and who was invited, and reads the transcript of the call that starts the workflow. Merlin keeps your key, encrypted, and nothing else from Fathom.",
+    "Only if you connect Granola. Merlin asks Granola, as you, for your recent calls: when each was, its title and who was on it. It reads a call's transcript when you pick that call. When you open the list of people to invite, it looks at who was on your recent calls.",
+  fathom: "Only if you connect Fathom with your own key. Merlin asks Fathom, as you, for your recent calls: when each was, its title and who was invited.",
+  fathomPick: " It reads a call's transcript when you pick that call in Proposals.",
+  ahead:
+    " When you open Proposals, it also reads your 3 newest calls with someone from outside your company, before you pick one, so a draft opens at once. Merlin reads those by its own rules and keeps what it found, not the transcript, for about an hour.",
+  ended: " If you turn on a workflow that starts when a call ends, Merlin looks for new calls every few minutes and reads each one that had someone from outside your company on it. You don't pick those.",
+  pulse: " If you say yes to weekly updates for a client, Merlin also reads your calls with that client each week.",
+  keeps: " Merlin keeps the connection, encrypted, and never a transcript.",
+  keepsPick: " A proposal drafted from a call keeps which call it was.",
+  keepsRun: " It keeps which calls it has read, and what your workflow made: drafts that can name the guest, and the names of who was on the call, with that run for 90 days. If a workflow has Prepare it for Claude, Merlin keeps the call's summary and what was agreed for 30 days.",
 } as const;
-export const granolaGets = (s: Said): string => CALLS.granola + (s.calls ? CALLS.granolaCalls : "") + (s.pulse ? CALLS.granolaPulse : "") + CALLS.granolaKeeps;
+const callsKeep = (s: Said): string => CALLS.keeps + (s.proposals2 ? CALLS.keepsPick : "") + (s.calls ? CALLS.keepsRun : "");
+const callsRead = (s: Said): string => (s.proposals2 ? CALLS.ahead : "") + (s.calls ? CALLS.ended : "");
+export const granolaGets = (s: Said): string => CALLS.granola + callsRead(s) + (s.pulse ? CALLS.pulse : "") + callsKeep(s);
+export const fathomGets = (s: Said): string => CALLS.fathom + (s.proposals2 ? CALLS.fathomPick : "") + callsRead(s) + callsKeep(s);
+
+/** Where a call or notes given to Proposals are read: in the browser before the rebuilds, on Merlin's server since. */
+export const callGiven = (s: Said): string =>
+  s.proposals2 || s.proposals3
+    ? "A call or notes you give it are read on Merlin's server to make the draft. Merlin keeps the draft, the figures and a few lines from the call, not the rest of it. If you say yes to it, the words also go to Anthropic to write the draft."
+    : "A call's transcript is read in your browser and not sent to Merlin, and only the lines you use are saved. If you ask Merlin to draft it, the transcript and the draft's inputs go to Anthropic to write that draft. Merlin keeps the draft, not the transcript.";
 
 /* ---------- Anthropic ---------- */
 
@@ -133,9 +153,10 @@ export const granolaGets = (s: Said): string => CALLS.granola + (s.calls ? CALLS
 export const anthropicGets = (s: Said, sow: boolean): string =>
   [
     "Only after you say yes to that use, and only what that one request needs.",
-    "A proposal: the call's words or notes you give it, the template, the company's facts you can see, the rate range, your name, title and writing voice.",
-    ...(s.calls ? ["A workflow that starts when a call ends: that call's transcript."] : []),
-    "A workflow step that writes or sorts: the facts that step works on.",
+    "A proposal: the call's words or notes you give it, the template, the company's facts you can see, the rate range, your name, title and writing voice, who signs, and the case studies on it. A change to it: the proposal, the lines kept from the call and what you ask for.",
+    ...(s.proposals2 ? ["A template made from a proposal you have used: the words of that proposal and its agreement, the old client's included, or the PDF itself."] : []),
+    ...(s.calls ? ["A workflow that starts when a call ends: the whole transcript of each new call it reads, with your name, the company's name and your writing voice, and who was on the call when it drafts."] : []),
+    "A workflow step that writes or sorts: the facts that step works on. Never a person Merlin knows only from your Google account.",
     "A reply in Messages: that one conversation, what it is about, your title and your writing voice.",
     "A case study: your answers and what you paste.",
     "A resume you pick while setting up: its text.",
@@ -162,7 +183,7 @@ export const CLAY_GETS =
  * never in the answer (connection is always null, and such a signal is passed over), and nothing about the asking is kept.
  */
 export const RN_CARD_SAYS = [
-  "Your card on Revenue Nomad. When you open your Overview page on Revenue Nomad, Revenue Nomad asks Merlin about the email address you use there. Merlin answers whether that address belongs to a member. For a member, the answer also holds up to 3 of your companies of the day: the first by name, the others only described. With each go its size, industry and place, its logo, what just changed there and a link to Merlin. The answer never holds a person's name, email or phone, what a role pays, who you know, your pipeline or your notes. Merlin keeps no record that Revenue Nomad asked, and asks Revenue Nomad to refresh its copy at least every hour.",
+  "Your card on Revenue Nomad. When you open your Overview page on Revenue Nomad, Revenue Nomad asks Merlin about the email address you use there. Merlin answers whether that address belongs to a member. For a member, the answer also holds up to 3 of your companies of the day: the first by name, the others only described. With each go its size, industry and place, what just changed there and a link to Merlin. Only the named company comes with its logo. The answer never holds a person's name, email or phone, what a role pays, who you know, your pipeline or your notes. Merlin keeps no record that Revenue Nomad asked, and asks Revenue Nomad to refresh its copy at least every hour.",
   "Which address counts for that card: the one you sign in to Merlin with, or the Google account you connected. So a yes can tell Revenue Nomad that the address it asked about is connected to Merlin. Merlin never tells it an address it did not ask about, and the answer holds nothing Merlin read in your Google account.",
 ] as const;
 
@@ -172,7 +193,7 @@ export const comingRows = (s: Said) => [
     ? [
         {
           who: "Revenue Nomad's Overview page",
-          gets: "Whether the email address it asks about belongs to a Merlin member. For a member, also up to 3 of their companies of the day: the first by name, the others only described, each with its size, industry, place, logo, what just changed there and a link to Merlin. Never a person's name, email or phone, what a role pays, who the member knows, their pipeline or their notes.",
+          gets: "Whether the email address it asks about belongs to a Merlin member. For a member, also up to 3 of their companies of the day: the first by name, the others only described, each with its size, industry, place, what just changed there and a link to Merlin. Only the named company comes with its logo. Never a person's name, email or phone, what a role pays, who the member knows, their pipeline or their notes.",
           why: "Showing a member their own companies on their Revenue Nomad Overview page.",
           when: "When a member opens that page. Revenue Nomad asks and Merlin answers, keeps no record of it, and asks Revenue Nomad to refresh its copy at least every hour.",
         },
