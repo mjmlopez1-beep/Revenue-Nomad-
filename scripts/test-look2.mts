@@ -513,11 +513,74 @@ try {
   check("no error on any page", problems.length === 0, problems.slice(0, 5));
   await on.stop();
 
+  /* as it goes live: the new page on, and members' own websites not yet (RN_VISITORS_SITES off) */
+  {
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+    const srv = await next({ RN_VISITORS_SITES: "" });
+    const shown = (p: Page, at: string) => p.locator(at).evaluateAll((xs) => xs.map((x) => `${(x as HTMLElement).innerText} ${[...x.querySelectorAll("[aria-label], [placeholder]")].map((e) => `${e.getAttribute("aria-label")} ${e.getAttribute("placeholder")}`).join(" ")}`).join("\n"));
+    const refused = await fetch(`${U}/api/visitors/mine`, { method: "POST", headers: { "content-type": "application/json", origin: U, cookie: `rn_table=${X.TOK("none")}` }, body: JSON.stringify({ op: "site", website: "niaviewmade.example" }) });
+    check("live: the server takes no website yet, so nothing may offer it", refused.status === 400 && /comes later/.test(await refused.text()), refused.status);
+    for (const w of [1280, 390]) {
+      const h = await open("none", w, "/");
+      const card = h.locator("[data-home-look]");
+      await card.waitFor();
+      check(`live at ${w}: Home offers it, and says nothing of a website`, /See which companies look at you\./.test(await card.innerText()) && !/website/i.test(await shown(h, "[data-home-look]")));
+      await card.getByRole("button", { name: "Set it up" }).click();
+      await h.locator("[data-looking=setup]").waitFor();
+      await sleep(700);
+      const says = await shown(h, "[data-looking=setup]");
+      check(`live at ${w}: Set it up opens the page with the profile and the case studies to start with, and no website`, !/website|Add it/i.test(says) && (await h.locator("#lk-site, [data-look-site], [data-look-line]").count()) === 0 && (await h.getByRole("link", { name: "Create it" }).count()) === 1 && (await h.locator("[data-looking=setup] .m-btn-primary").innerText()) === "Create it", says);
+      await shot(h, "live-setup", w);
+      await h.getByRole("button", { name: "I already have one" }).click();
+      await h.locator("[data-look-find]").waitFor();
+      check(`live at ${w}: nor on the card that finds their profile`, !/website/i.test(await shown(h, "[data-looking=setup]")));
+      await h.context().close();
+      // One with companies: where Merlin looks, and Home.
+      for (const k of ["jo", "free"]) {
+        const p = await open(k, w);
+        await listed(p);
+        await p.getByRole("dialog", { name: /in your network$/ }).getByRole("button", { name: "Close" }).click({ timeout: 1500 }).catch(() => {});
+        await p.getByRole("button", { name: "Where Merlin looks" }).click();
+        await p.locator("[data-looking=setup]").waitFor();
+        await sleep(400);
+        const places = await shown(p, "[data-looking=setup]");
+        check(`live at ${w}: Where Merlin looks, for ${k}, has their profile and no website`, /Revenue Nomad profile/.test(places) && !/website|Add it/i.test(places), places);
+        await p.context().close();
+      }
+    }
+    check("live: no error on any page", problems.length === 0, problems.slice(0, 5));
+    await srv.stop();
+  }
+
   /* off, on the same world */
   const offSrv = await next({ RN_LOOK2: "" });
   const o = await open("jo", 1280);
   await o.locator("[data-looking]").first().waitFor();
   check("off: today's page, and Home asks for nothing new", (await o.locator("[data-look2]").count()) === 0 && (await fetch(`${U}/api/visitors/mine?home=1`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } })).status === 404);
+  {
+    // Today's page has the same half second: the company that comes up under a double tap on "Wrong company?" stays.
+    const rows = () => o.locator("[data-looking] .lk-card-n b").allInnerTexts();
+    await o.getByRole("button", { name: "Wrong company?" }).waitFor();
+    await sleep(700);
+    const before = await rows();
+    const posts: string[] = [];
+    o.on("request", (r) => void (r.method() === "POST" && /"op":"wrong"/.test(r.postData() ?? "") && posts.push(r.postData()!)));
+    const tapped = await o.evaluate(async () => {
+      const btn = () => [...document.querySelectorAll<HTMLButtonElement>("[data-looking-one] button")].find((b) => b.innerText === "Wrong company?");
+      const first = btn();
+      first!.click();
+      for (let i = 0; i < 600 && (btn() === first || !btn()); i++) await new Promise((r) => requestAnimationFrame(r));
+      const second = btn();
+      second?.click();
+      return !!second && second !== first && !second.disabled;
+    });
+    await sleep(1500);
+    const left = await rows();
+    check("off: a quick double tap on Wrong company? hides one company, never the next", tapped && posts.length === 1 && left.length === before.length - 1, [tapped, posts, before, left]);
+    await o.getByRole("button", { name: "Wrong company?" }).click();
+    await sleep(1200);
+    check("off: and half a second later the next one can be hidden too", posts.length === 2 && (await rows()).length === before.length - 2, posts);
+  }
   await o.context().close();
   await offSrv.stop();
   await browser.close();

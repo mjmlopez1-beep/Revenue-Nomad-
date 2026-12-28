@@ -11,7 +11,8 @@
  *   BASE=http://localhost:4600 SUPPORT_EMAIL=support-qa@example.com npx tsx scripts/test-legal.mts
  */
 import { POD_SEES } from "../lib/pods/core";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { EXTEND_DAYS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "../lib/billing/rules";
 import { CLOSE_ADDS, PLANS, PLAN_ROWS, plansShown, rowsShown } from "../lib/billing/compare";
 import { closeHiddenOn, soonList } from "../lib/soon";
@@ -126,6 +127,34 @@ async function main() {
     const then9 = end(fold(src("scripts/fixtures/privacy-1.9.txt")));
     const k9 = [...then9].findIndex((c, i) => c !== now9[i]);
     check("1.9 is word for word as it was published", then9.length > 20_000 && now9 === then9, [now9.length, then9.length, now9.slice(k9 - 60, k9 + 160), then9.slice(k9 - 60, k9 + 160)]);
+    // Whatever is turned on later: every switch of ours, as the page itself asks for it (its first part: the other counts the visit).
+    {
+      createRequire(import.meta.url).extensions[".css"] = () => {};
+      const { default: Page } = await import("../app/privacy/page");
+      const names = [...new Set(["lib", "app"].flatMap((d) => (readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => [...src(`${d}/${f}`).matchAll(/\bRN_[A-Z0-9_]+/g)].map((m) => m[0]))))].filter((k) => !/SUPPORT_EMAIL|URL|DIR|SEED/.test(k));
+      const page = async (v: string | undefined, env: Record<string, string>) => {
+        const was = { ...process.env };
+        for (const k of names) delete process.env[k];
+        Object.assign(process.env, env);
+        try {
+          const all = linesOf(renderToStaticMarkup((await Page({ searchParams: Promise.resolve({ v }) })).props.children[0]));
+          return { whole: all.join(" "), words: end(fold(all.slice(all.lastIndexOf("Who we are")).join(" "))) };
+        } finally {
+          for (const k of names) if (was[k] === undefined) delete process.env[k];
+            else process.env[k] = was[k];
+        }
+      };
+      const every = (to: string) => Object.fromEntries(names.map((k) => [k, to]));
+      const none = await page("1.9", {});
+      const changed: string[] = [];
+      for (const [say, env] of [["all 1", every("1")], ["all on", every("on")], ["money", { RN_PIPE2: "1", RN_MONEY: "1" }], ["money and SOWs", { RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1" }], ["Pipeline", { RN_PIPE2: "1" }]] as const) {
+        const x = await page("1.9", env);
+        if (x.whole !== none.whole || x.words !== then9) changed.push(say);
+      }
+      check("1.9 is as it was published whatever is turned on, above the policy and in it", ["RN_PIPE2", "RN_MONEY", "RN_MONEY_SOW", "RN_SEND", "RN_FIRST_REPLY"].every((k) => names.includes(k)) && none.words === then9 && !changed.length, changed);
+      const now = await page(undefined, every("1"));
+      check("and the version people join with does say what is turned on: Money, and the people in a deal", ["What you keep in Money", "the people you add to a deal"].every((x) => now.whole.includes(x) && !none.whole.includes(x)));
+    }
     // An email or phone costs and earns 3 credits, so 1.9 says no "a credit" of a fact; 1.7 stays as published.
     check("1.9 says what others pay for a fact, and what Undo takes back, at today's prices", ["Other members see them free or for credits, depending on the fact.", "Undo takes it back, with what it earned, until someone unlocks or confirms it."].every((x) => pt.includes(x)));
   }

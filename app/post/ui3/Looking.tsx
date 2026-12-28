@@ -13,7 +13,7 @@
  * A company the member's plan doesn't name (view.plan) comes from the server with no name, website or id, only what it is, and is drawn from
  * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -75,6 +75,19 @@ export function groupsOf(mine: readonly LookingRow[]): { name: string | null; ro
   ].filter((g) => g.rows.length);
 }
 
+/** Taps are left alone this long once a company goes. */
+const STILL_MS = 500;
+/** On both pages (this one and look2/Look2.tsx): when one of these rows goes ("Wrong company?", "Not a fit"), the next company takes its place under the finger: the second half of a double tap does nothing. */
+export function useStill(keys: readonly string[]): (e: MouseEvent<HTMLElement>) => void {
+  const had = useRef(keys);
+  const until = useRef(0);
+  useLayoutEffect(() => {
+    if (had.current.some((k) => !keys.includes(k))) until.current = performance.now() + STILL_MS;
+    had.current = keys;
+  }, [keys]);
+  return useCallback((e) => void (performance.now() < until.current && (e.preventDefault(), e.stopPropagation())), []);
+}
+
 export function Looking({ head, open }: { head: ReactNode; /** From a Slack post: this company, with its note open. */ open: { id: string | null; write: boolean } | null }) {
   const c = useApp();
   const [view, setView] = useState<LookingView | null>(null);
@@ -94,6 +107,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
 
   const mine = view?.mine ?? [];
   const others = view?.others ?? [];
+  const still = useStill(useMemo(() => [...(view?.mine ?? []), ...(view?.others ?? [])].map((r) => r.key), [view]));
   const at = tab === "you" && !mine.length && others.length ? "others" : tab === "others" && !others.length ? "you" : tab;
   const groups = at === "you" ? groupsOf(mine) : [{ name: null, rows: others }];
   const rows = groups.flatMap((g) => g.rows).map((r) => ({ r, k: r.key }));
@@ -145,7 +159,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   if (setup || !row)
     return (
       <PageShell template="list">
-        <div className="u3-wrap" data-looking="setup">
+        <div className="u3-wrap" data-looking="setup" onClickCapture={still}>
           {row ? <Back onClick={() => setSetup(false)} /> : head}
           <SetUp view={view} set={setView} title={row ? "Where Merlin looks" : view.places.some((p) => p.status === "working" && p.settled) ? countWords(0) : "See which companies look at you."} />
           {row ? null : <div className="lk-set"><Hidden rows={view.hidden} set={setView} /></div>}
@@ -160,7 +174,7 @@ export function Looking({ head, open }: { head: ReactNode; /** From a Slack post
   const go = (t: "you" | "others") => (setTab(t), setSel(null));
   return (
     <PageShell template="list">
-      <div className={`u3-wrap lk${picked ? " picked" : ""}`} data-looking="list">
+      <div className={`u3-wrap lk${picked ? " picked" : ""}`} data-looking="list" onClickCapture={still}>
         <div className="lk-top">
           {head}
           <h1 className="lk-h1">{at === "you" ? full && unnamed && unnamed < news ? moreWords(unnamed) : countWords(news, mine.filter((r) => r.client && r.dayCount).length) : peers}</h1>

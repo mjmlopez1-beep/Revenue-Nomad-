@@ -106,11 +106,14 @@ const SOW_CHANGE = "Your SOWs. When you add one in Money and say yes, its text g
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
 export function PrivacyView({ support, send = false, next = true, v19 = false, rn = false, visitors = visitorsInPolicy() && next && !v19, sow = false, firstReply = false }: { /** Version 1.9. */ v19?: boolean; support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean }) {
+  // 1.9 is what people agreed to that day: no switch turned on since adds a word to it.
+  if (v19) send = sow = firstReply = visitors = false;
   const sendOn = send;
   send = send && next;
   const own = !next ? PRIVACY_BEFORE : v19 ? POLICY_19.version : PRIVACY_VERSION;
   const PART = visitorsPart();
-  const money = moneyOn();
+  const money = moneyOn() && !v19;
+  const pipe2 = pipe2On() && !v19;
   const parts: Part[] = [
     ...(next
       ? []
@@ -220,7 +223,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, r
             ) : null}
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
-            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups{pipe2On() ? ", the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type" : ""}.</li>
+            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups{pipe2 ? ", the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type" : ""}.</li>
             {money && next ? <li>What you keep in Money: {MONEY_KEEPS}</li> : null}
             {next && firstReply ? <li>{OPENED_LINE}.</li> : null}
             <li>
