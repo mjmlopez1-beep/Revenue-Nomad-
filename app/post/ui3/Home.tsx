@@ -50,10 +50,14 @@ import { gapWords, leaderOfRec, type LeaderStatus } from "@/lib/read/leaderStatu
 import type { MemberProof } from "@/lib/outreachStory";
 import { CaseOpens } from "./work/evidence/share/CaseOpens";
 import { PageShell } from "./frames";
+import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
+const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
+
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
   const f = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
   const emerging = f ? `An emerging ${f} opportunity` : "An emerging opportunity";
@@ -219,7 +223,10 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
       <div className="u3-wrap" data-home-loop>
         {/* What is new in their privacy settings: first on the page, until they answer it once (ChangesCard.tsx). */}
         <ChangesCard c={c} hand={hand} />
+        {/* Who looked at them this week, or how to see it: one small card, never while the page is their first target alone. With the card above, it waits under the day: the day is never two cards down. */}
+        {me.look2 && !first && !me.changes?.length ? <HomeLook /> : null}
         <HomeLoop since={hp.sinceAt} />
+        {me.look2 && !first && me.changes?.length ? <HomeLook /> : null}
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />

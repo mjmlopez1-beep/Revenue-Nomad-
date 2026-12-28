@@ -39,7 +39,8 @@ import { okToLeave } from "./leaveGuard";
 import { shortcutKey, typingKey } from "./keys";
 import dynamic from "next/dynamic";
 import onDemand from "./onDemand";
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { crystalView, lookView, onCrystalView, onLookView } from "./ui3/crystalView";
 import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
@@ -346,7 +347,7 @@ const readPlace = (me: Me, from?: string) => parsePlace(me, typeof window === "u
 const atHome = () => !PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k));
 
 /** The address for a place, leaving out what the member's defaults already say. Today's is / alone; the table's never is (?p=table at its defaults). */
-function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filters; q: string; c: string | null; p: Page; all?: boolean; sig?: string | null; range?: RadarRange | null; pt?: boolean; w?: string | null }): string {
+function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filters; q: string; c: string | null; p: Page; all?: boolean; sig?: string | null; range?: RadarRange | null; pt?: boolean; w?: string | null; look?: string }): string {
   const d = defaultsFor(me);
   const q = new URLSearchParams();
   if (x.v !== d.v) q.set("v", x.v);
@@ -368,6 +369,8 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
   if ((x.p === "getin" || x.p === "warm") && x.w) q.set("w", x.w);
   if (x.p === "radar" && x.sig) q.set("sig", x.sig);
   else if (x.p === "radar" && x.range) q.set("range", x.range);
+  // Who's looking, the new page (RN_LOOK2): the view and what it shows, so a reload opens it as it was.
+  if (x.p === "radar" && x.look !== undefined) q.set("look", "1"), x.look && q.set("show", x.look);
   // Proposals keeps its own screen in the address (an open proposal, document, the start sheet, Contracts: app/post/Proposals.tsx), and its list's filter (urlFilter.ts ?pf=), so a reload or Back reopens it.
   if (x.p === "proposals" && typeof window !== "undefined") {
     const cur = new URLSearchParams(window.location.search);
@@ -1648,7 +1651,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const navOpen = (page !== "table" && page !== "today") || !!drawer;
   const overlayOpen = layout !== "desktop" && !!(editor || pop || sortOpen || addOpts || sideOverlay);
   const depth = (navOpen ? 1 : 0) + (overlayOpen ? 1 : 0);
-  const url = placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: query, c: recordOpen ? drawer!.id : null, p: page, all: allFns, sig: sigDay, range: radarRange, pt: peersAll, w: wayCo });
+  const cview = useSyncExternalStore(onCrystalView, crystalView, () => "signals" as const);
+  const lookShow = useSyncExternalStore(onLookView, lookView, () => "");
+  const url = placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: query, c: recordOpen ? drawer!.id : null, p: page, all: allFns, sig: sigDay, range: radarRange, pt: peersAll, w: wayCo, look: me.look2 && cview === "looking" ? lookShow : undefined });
   const urlRef = useRef(url);
   urlRef.current = url;
   const depthRef = useRef(depth);

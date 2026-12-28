@@ -28,31 +28,45 @@ import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
 import { selfOn, visitorSitesOn, visitorsOn } from "./env";
-import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, dayOf, hostOf, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
+import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
 import { visitorPlan } from "./plan";
+import { OPEN_STAGES } from "../pipeline";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
 import { SITE_URL } from "../site";
 
-/** Free lookups in one day (whose network an address is), everyone together. */
+/** Free lookups in one day (whose network an address is), all members together. */
 export const LOOKUPS_DAILY = 5_000;
-/** Of those, what one member's website, or Merlin's own pages, may use in a day, so one busy or abused site never takes everyone's. */
+/** Of those, what one member's website may use in a day, so one busy or abused site never takes everyone's. Merlin's own pages have as many, counted apart. */
 export const SITE_LOOKUPS_DAILY = 500;
 /** Free lookups one block of addresses (core.ts blockOf) may use in a day: one IPv6 line holds 65,536 networks, and each would be a new visitor. */
 export const BLOCK_LOOKUPS_DAILY = 50;
-/** Firecrawl credits in one day and one month, all in, whatever is asked for them. RN_VISITORS_CREDITS_DAY and RN_VISITORS_CREDITS_MONTH change them. */
+/** Firecrawl credits in one day and one month for members' visits, all in, whatever is asked for them. RN_VISITORS_CREDITS_DAY and RN_VISITORS_CREDITS_MONTH change them. */
 export const CREDITS_DAILY = 100;
 export const CREDITS_MONTH_MAX = 1_000;
 const setTo = (v: string | undefined, dflt: number) => (/^\d{1,6}$/.test(v?.trim() ?? "") ? Number(v) : dflt);
 export const creditLimits = (env: Record<string, string | undefined> = process.env) => ({ day: setTo(env.RN_VISITORS_CREDITS_DAY, CREDITS_DAILY), month: setTo(env.RN_VISITORS_CREDITS_MONTH, CREDITS_MONTH_MAX) });
+/**
+ * What visits to one member's places may use of them: a fifth of the day's and of the month's at most, so nobody uses up everyone's, and
+ * never more than their plan's month. The day's count is in memory, beside the lookups: a restart forgets it, never the month's.
+ */
+export const memberLimits = (plan: VisitorPlan, env: Record<string, string | undefined> = process.env) => {
+  const all = creditLimits(env);
+  return { day: Math.floor(all.day / 5), month: Math.min(MEMBER_CREDITS_MAX[plan], Math.floor(all.month / 5)) };
+};
 /** Of those, what the kind of a network may take, 1 credit each. An answer is kept for ASK_AGAIN_DAYS. */
 export const NETWORKS_DAILY = 20;
+/** Of those, what visits to one member's places may take: a fifth, so nobody uses up everyone's. In memory, like the day's credits. */
+export const NETWORKS_MEMBER_DAILY = Math.floor(NETWORKS_DAILY / 5);
 /** As many as the month's credits, so the credits are what a month ends on, not the networks. */
 export const NETWORKS_MONTH_MAX = 1_000;
-/** Of all that, what Merlin's own pages (noteSelf) may use. Past it their visits wait, and members' go on. */
+/**
+ * What Merlin's own pages (noteSelf) may use, a budget of their own beside members' CREDITS_DAILY and CREDITS_MONTH_MAX: neither takes from
+ * the other. So the most a month can cost is 1,200 credits, 1,000 for members and 200 for these pages (under 30 cents more).
+ */
 export const SELF_CREDITS_DAILY = 20;
 export const SELF_CREDITS_MONTH_MAX = 200;
-/** Never past a fifth of everyone's, when those are set lower. */
+/** Never past a fifth of what members' are set to, so 0 there stops both. */
 export const selfLimits = (env: Record<string, string | undefined> = process.env) => {
   const all = creditLimits(env);
   return { day: Math.min(SELF_CREDITS_DAILY, Math.floor(all.day / 5)), month: Math.min(SELF_CREDITS_MONTH_MAX, Math.floor(all.month / 5)) };
@@ -90,6 +104,8 @@ export interface Site {
   /** Days, as text: when it was added or last switched on, and last heard from. */
   since: string;
   heard: string | null;
+  /** The day the member said the company on file with this website is their own firm. */
+  own?: string | null;
 }
 interface Pending {
   day: string;
@@ -102,15 +118,29 @@ interface Pending {
 }
 /** Where one address's visit to one place stands today: counted once, however many pages. */
 type Counted = "asking" | "later" | "done";
-interface Shared {
+/** Questions under way and the pauses after ones with no answer. Merlin's own pages have theirs apart, so a flood or a fault there never holds up a member's visit. */
+interface Queue {
+  asking: Map<string, Promise<Found>>;
+  restTill: number;
+  /** Addresses whose question had no answer, and until when each waits. */
+  failed: Map<string, number>;
+  /** The addresses of the last questions of each kind that had none, since one had. */
+  silent: Map<string, Set<string>>;
+}
+const queue = (): Queue => ({ asking: new Map(), restTill: 0, failed: new Map(), silent: new Map() });
+interface Shared extends Queue {
+  own: Queue;
   salt: { at: number; key: Buffer };
-  /** The day `people` and `used` count. "later" is never remembered as an answer. */
+  /** The day `people`, `used` and `spent` count. "later" is never remembered as an answer. */
   day: string;
   known: Map<string, Found>;
-  asking: Map<string, Promise<Found>>;
   people: Map<string, Map<string, Counted>>;
   /** Lookups each website used today. */
   used: Map<string, number>;
+  /** Credits the visits to each member's places used today (memberLimits). */
+  spent: Map<string, number>;
+  /** Networks whose kind was asked today for visits to each member's places. */
+  kindsFor: Map<string, number>;
   /** Paid questions about each network's addresses today, by its public number. */
   nets: Map<string, number>;
   /** Networks whose kind is being asked now: everyone who comes from one shares the answer. */
@@ -123,11 +153,6 @@ interface Shared {
   url: string;
   saidAt: number;
   sweptAt: number;
-  restTill: number;
-  /** Addresses whose question had no answer, and until when each waits. */
-  failed: Map<string, number>;
-  /** The addresses of the last questions of each kind that had none, since one had. */
-  silent: Map<string, Set<string>>;
   heard: Map<string, string>;
   counts: { counted: number; dropped: number; lookups: number };
   /** The scorecard's counts that wait to be written, by day and word. */
@@ -136,8 +161,8 @@ interface Shared {
 }
 const g = globalThis as { __merlinVisitors?: Shared };
 const st: Shared = (g.__merlinVisitors ??= {
-  salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), asking: new Map(), people: new Map(), used: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
-  saidAt: 0, sweptAt: 0, restTill: 0, failed: new Map(), silent: new Map(), heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
+  salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), ...queue(), own: queue(), people: new Map(), used: new Map(), spent: new Map(), kindsFor: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
+  saidAt: 0, sweptAt: 0, heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
 });
 /** Counts only. Null while off. */
 export const visitorsStatus = () => (visitorsOn() ? { ...st.counts } : null);
@@ -177,35 +202,78 @@ export function inLane<R>(f: () => Promise<R>): Promise<R> {
 /* ---------- places ---------- */
 export async function siteByKey(key: string): Promise<Site | null> {
   if (!KEY_RE.test(key)) return null;
-  const r = await (await visitorsPool()).query<Site>("SELECT key, kind, member, host, live, since::text AS since, heard::text AS heard FROM visitor_sites WHERE key = $1", [key]);
+  const r = await (await visitorsPool()).query<Site>("SELECT key, kind, member, host, live, since::text AS since, heard::text AS heard, own::text AS own FROM visitor_sites WHERE key = $1", [key]);
   return r.rows[0] ?? null;
 }
 const newKey = () => `v_${randomBytes(18).toString("base64url")}`;
 
-export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" };
+export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" } | ({ ok: false; why: "company" } & SiteCompany);
+/** The company on file whose website a member added. `tie`: what it is to them ("your client"), which always stops it. Null: they are asked whether the firm is their own. */
+export interface SiteCompany {
+  company: string;
+  tie: string | null;
+}
+/** What a company is to a member, from their own seats, case studies and pipeline: "your client", "your past client", "your target" and the like, or null. */
+function tieTo(seed: Seed, s: State, member: string, id: string): string | null {
+  const T = tableInternals;
+  const deal = s.pipeline?.[member]?.entries.find((e) => e.companyId === id);
+  if (T.memberOwnCompanyIds(seed, s, member).has(id)) {
+    const held = T.seatsHeldAt(seed, s, member, id);
+    const past = deal?.stage !== "won" && (held ? held.past : T.memberClients(seed, s, member).find((c) => c.companyId === id)?.current === false);
+    return `your ${past ? "past " : ""}${held?.employer && deal?.stage !== "won" ? "employer" : "client"}`;
+  }
+  return !deal ? null : OPEN_STAGES.includes(deal.stage) ? "your target" : "in your pipeline";
+}
+/**
+ * The company on file whose website this is, while it stands in the way: one the member works or worked at, or has in their pipeline, always
+ * does. Any other does until their sign-in email is at it or they said the firm is their own (`own`, the day they did). Null: nothing in the
+ * way. A page inside a company's website is the company's too; one at a builder ("yourname.carrd.co") is never the builder's.
+ */
+export function companyOfSite(seed: Seed, s: State, member: string, site: string, own: string | null): SiteCompany | null {
+  const T = tableInternals;
+  const { host } = T.sitesAndNames(seed, s);
+  const parts = site.split(".");
+  const ups = builderPage(site) ? [site] : parts.slice(0, -1).map((_, i) => parts.slice(i).join("."));
+  const at = ups.find((x) => host.has(x));
+  if (!at) return null;
+  const id = host.get(at)!;
+  const tie = tieTo(seed, s, member, id);
+  const mail = T.memberIndex(seed, s).byId.get(member)?.email ?? "";
+  if (!tie && (own || [...ownDomains(mail)].some((d) => site === d || site.endsWith(`.${d}`)))) return null;
+  return { company: T.graph(seed, s).companies.get(id)?.name || at, tie };
+}
 /**
  * A member's own website. The same one again gives the key it has. `instead`: one of theirs that was typed wrong, while nothing was ever
- * heard from it. It keeps its key, so a line that is already on the right website works at once.
+ * heard from it. It keeps its key, so a line that is already on the right website works at once. Two members may have the same one.
+ * `mine`: they say the company on file whose website it is is their own firm. The day they said so is kept with the website.
  */
-export async function addWebsite(member: string, raw: string, nowMs = Date.now(), instead: string | null = null): Promise<Added> {
+export async function addWebsite(member: string, raw: string, nowMs = Date.now(), instead: string | null = null, mine = false): Promise<Added> {
   if (!visitorSitesOn()) return { ok: false, why: "off" };
   const host = hostOf(raw);
-  if (!host || isSharedHost(host) || !workDomain(`me@${host}`, new Set()) || /(^|\.)revenuenomad\.com$/.test(host)) return { ok: false, why: "website" };
+  const built = host && builderPage(host);
+  if (!host || built === "builder" || (!built && isSharedHost(host)) || !workDomain(`me@${host}`, new Set()) || /(^|\.)revenuenomad\.com$/.test(host)) return { ok: false, why: "website" };
+  await tableInternals.warmSiteNames();
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   return inLane(async () => {
     const p = await visitorsPool();
-    const had = (await p.query<{ key: string; host: string }>("SELECT key, host FROM visitor_sites WHERE member = $1 AND kind = 'website'", [member])).rows;
+    const had = (await p.query<{ key: string; host: string; own: string | null }>("SELECT key, host, own::text AS own FROM visitor_sites WHERE member = $1 AND kind = 'website'", [member])).rows;
     const same = had.find((x) => x.host === host);
+    const at = companyOfSite(seed, s, member, host, mine ? dayOf(nowMs) : same?.own ?? null);
+    if (at) return { ok: false as const, why: "company" as const, ...at };
+    // Kept only where there was something to ask.
+    const own = mine && companyOfSite(seed, s, member, host, null) ? dayOf(nowMs) : null;
+    if (same && own && !same.own) await p.query("UPDATE visitor_sites SET own = $2::date WHERE key = $1", [same.key, own]);
     if (instead && same?.key !== instead) {
       // Two of one website would be one too many: the wrong one goes.
       const r = same
         ? await p.query("DELETE FROM visitor_sites WHERE key = $1 AND member = $2 AND kind = 'website' AND heard IS NULL", [instead, member])
-        : await p.query("UPDATE visitor_sites SET host = $3, since = $4::date WHERE key = $1 AND member = $2 AND kind = 'website' AND heard IS NULL", [instead, member, host, dayOf(nowMs)]);
+        : await p.query("UPDATE visitor_sites SET host = $3, since = $4::date, own = $5::date WHERE key = $1 AND member = $2 AND kind = 'website' AND heard IS NULL", [instead, member, host, dayOf(nowMs), own]);
       return r.rowCount ? { ok: true as const, key: same?.key ?? instead } : { ok: false as const, why: "heard" as const };
     }
     if (same) return { ok: true as const, key: same.key };
     if (had.length >= SITES_MAX) return { ok: false as const, why: "full" as const };
     const key = newKey();
-    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ($1, 'website', $2, $3, $4::date)", [key, member, host, dayOf(nowMs)]);
+    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since, own) VALUES ($1, 'website', $2, $3, $4::date, $5::date)", [key, member, host, dayOf(nowMs), own]);
     return { ok: true as const, key };
   });
 }
@@ -350,8 +418,8 @@ export async function claimShown(member: string, own: readonly string[], others:
  * that aren't open to them anyway, the ones to name first at the front; `latest`: the day it last looked at them, or null for one that looked at others.
  *
  * A name once given stays, whatever the plan does in between, so a member who comes back to Pro sees it again and it isn't counted twice.
- * It counts in the month it was given, and in a later one when the company looks at them again and there is room. One that was hidden
- * with "Wrong company?", or is hidden from everyone, doesn't count.
+ * It counts in the month it was given, and in a later one when the company looks at them again and there is room. One this member hid
+ * with "Wrong company?" still counts: "Show again" brings its name back. One that is hidden from everyone doesn't.
  */
 export async function claimNames(member: string, plan: VisitorPlan, news: readonly { company: string; latest: string | null }[], nowMs = Date.now()): Promise<{ named: Set<string>; used: number }> {
   if (plan === "free") return { named: new Set(), used: 0 };
@@ -360,7 +428,7 @@ export async function claimNames(member: string, plan: VisitorPlan, news: readon
     const [today, month] = [dayOf(nowMs), monthOf(nowMs)];
     const rows = (
       await p.query<{ company: string; month: string; last: string; wrong: boolean }>(
-        `SELECT company, month::text AS month, last::text AS last, (company IN (SELECT company FROM visitor_wrong WHERE member = $1) OR company IN (${SETTLED})) AS wrong FROM visitor_names WHERE member = $1`,
+        `SELECT company, month::text AS month, last::text AS last, company IN (${SETTLED}) AS wrong FROM visitor_names WHERE member = $1`,
         [member],
       )
     ).rows;
@@ -455,8 +523,7 @@ export function forgetOld(nowMs = Date.now()): void {
   if (nowMs - st.salt.at >= ASK_AGAIN_DAYS * DAY) {
     st.salt = { at: nowMs, key: randomBytes(32) };
     st.known.clear();
-    st.failed.clear();
-    st.silent.clear();
+    for (const q of [st, st.own]) (q.failed.clear(), q.silent.clear());
     st.people.clear();
   }
   const day = dayOf(nowMs);
@@ -464,6 +531,8 @@ export function forgetOld(nowMs = Date.now()): void {
     st.day = day;
     st.people.clear();
     st.used.clear();
+    st.spent.clear();
+    st.kindsFor.clear();
     st.nets.clear();
   }
 }
@@ -479,7 +548,7 @@ export const visitorsHeld = () => ({ answers: st.known.size, today: st.people.si
 export const addressKey = (address: string, nowMs = Date.now()): string => hashed(address, nowMs);
 
 const DAY_N = "coalesce((SELECT n FROM visitor_counts WHERE day = $1::date AND what = $2), 0)";
-type Capped = "lookups" | "networks" | "credits" | "self:networks" | "self:credits";
+type Capped = "lookups" | "networks" | "credits" | "self:lookups" | "self:networks" | "self:credits";
 /** Takes `n` of today's `what`, in one statement. False: not that many left. With `month`, not in the month either. */
 async function take(p: Pool, day: string, what: Capped, n: number, daily: number, month: number | null): Promise<boolean> {
   const r = await p.query(
@@ -572,7 +641,7 @@ async function onFile(seed: Seed, s: State): Promise<OnFile> {
 }
 /**
  * Whose network an address is, by the rule in owner.ts, asked once in ASK_AGAIN_DAYS. Every question waits on its own limit here. One that
- * costs counts for `payer`, the member whose place was looked at, against their plan's month (core.ts MEMBER_CREDITS_MAX) and against
+ * costs counts for `payer`, the member whose place was looked at, against their share (memberLimits) and against
  * everyone's. An answer Merlin already has costs nobody. With none left only the free source is asked.
  */
 async function whose(address: string, hash: string, site: Site, payer: string, nowMs: number, seed: Seed, s: State): Promise<Found> {
@@ -581,10 +650,11 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   // Merlin's own pages ask beside members' places: a member's visit never waits on, or gives up with, one of theirs.
   const self = site.kind === "merlin";
   const lane = self ? "self " : "";
-  const now = st.asking.get(lane + hash);
+  const line = self ? st.own : st;
+  const now = line.asking.get(hash);
   if (now) return now;
   const from = sourcesNow();
-  if (!from || nowMs < st.restTill || nowMs < (st.failed.get(hash) ?? 0) || st.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
+  if (!from || nowMs < line.restTill || nowMs < (line.failed.get(hash) ?? 0) || line.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
   const used = st.used.get(site.key) ?? 0;
   if (site.kind !== "profiles" && used >= SITE_LOOKUPS_DAILY) return { s: "later" };
   const block = `${lane}block ${hashed(blockOf(address), nowMs)}`;
@@ -600,15 +670,15 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   const answered = async <X>(what: string, q: Promise<X | null>): Promise<X | null> => {
     const x = await q.catch(() => null);
     if (x) {
-      st.silent.delete(what);
+      line.silent.delete(what);
       return x;
     }
-    if (st.failed.size >= KNOWN_MAX) st.failed.clear();
-    st.failed.set(hash, nowMs + REST_MS);
-    const silent = (st.silent.get(what) ?? st.silent.set(what, new Set()).get(what)!).add(hash);
+    if (line.failed.size >= KNOWN_MAX) line.failed.clear();
+    line.failed.set(hash, nowMs + REST_MS);
+    const silent = (line.silent.get(what) ?? line.silent.set(what, new Set()).get(what)!).add(hash);
     if (silent.size >= REST_AFTER) {
-      st.silent.delete(what);
-      st.restTill = nowMs + REST_MS;
+      line.silent.delete(what);
+      line.restTill = nowMs + REST_MS;
     }
     return null;
   };
@@ -617,19 +687,16 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     const limit = creditLimits();
     const own = selfLimits();
     const month = monthOf(nowMs);
-    const most = MEMBER_CREDITS_MAX[visitorPlan(s, payer, nowMs) ?? "pro"];
+    const most = memberLimits(visitorPlan(s, payer, nowMs) ?? "pro");
+    const today = () => st.spent.get(payer) ?? 0;
     const taken = !braked && (await inLane(async () => {
       const p = await visitorsPool();
-      // Merlin's own pages are nobody's month: they have a small share of everyone's, and never go past it.
-      if (self) {
-        if (!(await take(p, day, "self:credits", price, own.day, own.month))) return false;
-        if (await take(p, day, "credits", price, limit.day, limit.month)) return true;
-        await p.query("UPDATE visitor_counts SET n = greatest(0, n - $2::int) WHERE day = $1::date AND what = 'self:credits'", [day, price]);
-        return false;
-      }
+      // Merlin's own pages are nobody's month: they have a budget of their own.
+      if (self) return take(p, day, "self:credits", price, own.day, own.month);
       const spent = (await p.query<{ n: number }>("SELECT n FROM visitor_spent WHERE member = $1 AND month = $2::date", [payer, month])).rows[0]?.n ?? 0;
-      if (spent + price > most || !(await take(p, day, "credits", price, limit.day, limit.month))) return false;
+      if (today() + price > most.day || spent + price > most.month || !(await take(p, day, "credits", price, limit.day, limit.month))) return false;
       await p.query("INSERT INTO visitor_spent AS v (member, month, n) VALUES ($1, $2::date, $3) ON CONFLICT (member, month) DO UPDATE SET n = v.n + excluded.n", [payer, month, price]);
+      if (st.day === day) st.spent.set(payer, today() + price);
       return true;
     }));
     if (!taken) return null;
@@ -637,15 +704,25 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     const x = asks ? await answered(what, q()) : null;
     // No answer: it may have cost its price, so that stays counted.
     const cost = x ? Math.ceil(x.credits) : asks ? price : 0;
+    if (cost !== price && !self && st.day === day) st.spent.set(payer, Math.max(0, today() + cost - price));
     if (cost !== price)
-      await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = ANY($5)", [day, cost - price, payer, month, self ? ["credits", "self:credits"] : ["credits"]]);
+      await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = $5", [day, cost - price, payer, month, self ? "self:credits" : "credits"]);
     return x;
+  };
+  /** One of the day's questions about networks, for this member: taken before it is asked, and given back when everyone's are gone. */
+  const theirNetwork = async (): Promise<boolean> => {
+    const n = st.kindsFor.get(payer) ?? 0;
+    if (n >= NETWORKS_MEMBER_DAILY) return false;
+    st.kindsFor.set(payer, n + 1);
+    if (await may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX)) return true;
+    st.kindsFor.set(payer, Math.max(0, (st.kindsFor.get(payer) ?? 0) - 1));
+    return false;
   };
   /** The number of the network this address is on, once it is known. */
   let number = "";
   const ask: Ask = {
     network: async (a) => {
-      if (!(await may("lookups", 1, LOOKUPS_DAILY, null))) return null;
+      if (!(await (self ? may("self:lookups", 1, SITE_LOOKUPS_DAILY, null) : may("lookups", 1, LOOKUPS_DAILY, null)))) return null;
       st.counts.lookups++;
       const n = await answered("network", from.network(a));
       number = /^AS\d+(?=\s|$)/i.exec(n?.org ?? "")?.[0].toUpperCase() ?? "";
@@ -655,7 +732,7 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
       const p = await visitorsPool();
       const kept = (await p.query<Kind>("SELECT kind, site FROM visitor_networks WHERE asn = $1 AND day > $2::date", [asn, dayOf(nowMs, ASK_AGAIN_DAYS)])).rows[0];
       if (kept) return kept;
-      const k = await paid("kind", KIND_PRICE, () => from.kind(asn), () => (self ? may("self:networks", 1, SELF_NETWORKS_DAILY, SELF_NETWORKS_MONTH_MAX) : may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX)));
+      const k = await paid("kind", KIND_PRICE, () => from.kind(asn), () => (self ? may("self:networks", 1, SELF_NETWORKS_DAILY, SELF_NETWORKS_MONTH_MAX) : theirNetwork()));
       if (!k) return null;
       await p.query("INSERT INTO visitor_networks (asn, kind, site, day) VALUES ($1, $2, $3, $4::date) ON CONFLICT (asn) DO UPDATE SET kind = excluded.kind, site = excluded.site, day = excluded.day", [asn, k.kind, k.site, day]);
       return { kind: k.kind, site: k.site };
@@ -674,11 +751,11 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     st.known.set(hash, x);
     return x;
   });
-  st.asking.set(lane + hash, asked);
+  line.asking.set(hash, asked);
   try {
     return await asked;
   } finally {
-    st.asking.delete(lane + hash);
+    line.asking.delete(hash);
   }
 }
 
@@ -692,7 +769,10 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     if (!visitorsOn() || !site.live || (site.kind === "profiles") !== !!hit.slug) return;
     await markHeard(site, nowMs);
     if (!sourcesNow()) return;
+    // The website of a company that came on file since: nothing is asked, and what was found stays (read.ts tells the member).
+    if (site.kind === "website") await tableInternals.warmSiteNames();
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    if (site.kind === "website" && companyOfSite(seed, s, site.member, site.host, site.own ?? null)) return;
     const page = hit.slug ? (await (await visitorsPool()).query<{ fn: string; member: string; live: boolean }>("SELECT fn, member, live FROM visitor_pages WHERE key = $1 AND slug = $2", [site.key, hit.slug])).rows[0] : null;
     const person = page ? page.member : hit.slug ? `rn:${hit.slug}` : site.member;
     const linked = !hit.slug || !!page;
@@ -752,7 +832,7 @@ const SELF: Site = { key: "merlin", kind: "merlin", member: "", host: new URL(SI
 export const noteSelfAsked = (nowMs = Date.now()): void => (selfOn() ? tally(nowMs, "self:asked") : undefined);
 /**
  * Someone who isn't signed in opened one of Merlin's own public pages (RN_VISITORS_SELF, app/api/visitors/self). The same rules and sources
- * as a visit to a member, with a small share of the limits (SELF_CREDITS_DAILY and the rest), kept in a table of its own that nothing a member sees ever reads, and counted under "self:". It is
+ * as a visit to a member, with limits of their own (SELF_CREDITS_DAILY and the rest), kept in a table of its own that nothing a member sees ever reads, and counted under "self:". It is
  * no word from revenuenomad.com. Never throws.
  */
 export async function noteSelf(hit: SelfHit, raw: string, nowMs = Date.now()): Promise<void> {
