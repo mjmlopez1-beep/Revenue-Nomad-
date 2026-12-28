@@ -87,7 +87,7 @@ const NO_SIGN = "No hiring sign on Merlin yet";
 export const oddsFor = (seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs = Date.now(), icp: Icp | null = null, m: Pick<Member, "id" | "name"> | null = null): Map<string, HireOdds> =>
   runSync(oddsForSteps(seed, s, ids, fn, nowMs, icp, m));
 /** oddsFor in steps (lib/stepping.ts). */
-export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs: number, icp: Icp | null, m: Pick<Member, "id" | "name"> | null): Steps<Map<string, HireOdds>> {
+export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs: number, icp: Icp | null, m: Pick<Member, "id" | "name"> | null, /** Seats (internal ids) read as if they were not on file. */ skip?: ReadonlySet<string>): Steps<Map<string, HireOdds>> {
   let at = 0;
   const out = new Map<string, HireOdds>();
   const mine = named(fn);
@@ -103,7 +103,7 @@ export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: s
   for (const id of ids) {
     if ((++at & STEP_EVERY) === 0) yield;
     // The member's own seats there (held now or before) say nothing about the company hiring them.
-    const seats = (by.get(id) ?? []).filter((e) => !own(e));
+    const seats = (by.get(id) ?? []).filter((e) => !own(e) && !skip?.has(e.id));
     const facts = companyFacts(g, s, id);
     if (!facts) continue;
     const owner = ownerOf(ownershipOf(s, id, seats));

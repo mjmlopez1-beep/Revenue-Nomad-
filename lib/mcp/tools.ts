@@ -62,7 +62,9 @@ import { runSliced } from "../radar/steps";
 import { STEP_EVERY, type Steps } from "../stepping";
 import { connFast, inSteps } from "./fast";
 import { searchSteps, searchWhole, type ListAsk } from "./searchList";
-import { forgetView, memberView, type MemberView } from "./view";
+import { forgetView, leftOutNow, memberView, type MemberView } from "./view";
+import { boardCredit } from "../scan/cleared";
+import { withoutUncleared } from "../scan/clearedOnFile";
 import { rnAccountOf } from "../rnlink";
 import { spendGate } from "./log";
 import { publicBase, webLink } from "../links";
@@ -418,6 +420,12 @@ export function reachOf(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   return { next_step: "Find them on LinkedIn", linkedin_search };
 }
 
+/** `source: "Remote OK"` beside a posting on one of the two boards that ask for their name and a link back (lib/scan/cleared.ts). Nothing beside any other. */
+const creditOf = (posting: unknown): { source?: string } => {
+  const name = typeof posting === "string" && /^https?:/i.test(posting) ? boardCredit(posting) : null;
+  return name ? { source: name } : {};
+};
+
 export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publicBase() ?? ""): ToolOut {
   const open = isOpenRole(e);
   const facts = readAll(e.cells, SEAT_KEYS, (field) => seatLocked(e, !!i.c.hidden, field));
@@ -435,6 +443,7 @@ export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
     ...(isDemandRole(e) ? { open_role: true } : {}),
     ...(e.yours ? { yours: true } : {}),
     ...facts,
+    ...creditOf(facts.posting),
     ...(open && !isDemandRole(e) ? { status: roleStateWords(e) } : {}),
     // A seat holder's name nobody has verified yet (the person hasn't claimed the seat, and two members or an admin haven't confirmed it).
     ...(holder?.s === "value" && holder.unverified ? { holder_verified: false } : {}),
@@ -861,7 +870,8 @@ export async function findCompanyByName(ctx: Ctx, a: { name: string }): Promise<
   const mv = await memberView(ctx.member);
   const base = publicBase() ?? ctx.origin;
   const companies: ToolOut[] = [];
-  for (const i of deriveAll(patch?.companies ?? [])) {
+  const cut = await leftOutNow();
+  for (const i of deriveAll((patch?.companies ?? []).map((c) => (cut ? withoutUncleared(c, cut) : c)))) {
     companies.push({
       ...companyOut(i, mv, base, await aboutOf(ctx, i)),
       ...(i.c.found
@@ -958,6 +968,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
     company: i.c.name,
     ...(i.c.hidden ? { company_hidden: true, about_the_company: i.teaser || undefined, ...(missing ? { not_on_file: missing } : {}) } : {}),
     ...facts,
+    ...creditOf(facts.posting),
     // What kind of opportunity it is when not a direct client's (lib/oppKind.ts): "Through {intermediary}" on a confirmed
     // engagement, else the network, firm, marketplace or staffing firm that posted it. Added fields only.
     ...(e.kind ? { kind: e.kind, kind_label: kindLabel(e.kind, i.c.hidden ? null : e.through), counts_as_hiring: countsAsDemand(e.kind), ...(e.kindWhy ? { kind_reason: e.kindWhy } : {}) } : {}),
@@ -1688,7 +1699,7 @@ export async function saveMyNetwork(ctx: Ctx, a: { entries: unknown }): Promise<
 /** my_network: the member's own network on Merlin, companies with warmth. Never anyone else's, never the people. */
 export async function myNetwork(ctx: Ctx): Promise<ToolOut> {
   try {
-    return await myNetworkForClaude(ctx.member);
+    return await myNetworkForClaude(ctx.member, Date.now(), 100, await leftOutNow());
   } catch (e) {
     if (e instanceof NetworkProblem) throw new ToolProblem(e.message);
     throw e;
@@ -1875,7 +1886,7 @@ const ON_HOME = "Their name and the drafted note are on Merlin's Home. This pers
  */
 const NAME_PLACEHOLDER = "[their first name]";
 export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
-  const mv = await movesFor(ctx.member.token);
+  const mv = await movesFor(ctx.member.token, { without: await leftOutNow() });
   if (!mv) throw new ToolProblem("The member is signed out of Merlin.");
   const voice = await voiceOf(ctx.member.id);
   const base = publicBase() ?? ctx.origin;
@@ -1940,6 +1951,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                   title: way.title,
                   ...(way.since ? { listed: way.since } : {}),
                   posting: way.posting === "locked" ? lockSay(LOCKED_ROLE, IN_THE_APP) : way.posting ?? (m.hidden ? "opens with the company" : "No posting link on file"),
+                  ...creditOf(way.posting),
                 }
               : { kind: "nothing on file yet", next: "The member can add who they know there on Merlin and earn a credit." },
       // Nobody who decides is on file: where the member can look (links out, nothing Merlin read from them).

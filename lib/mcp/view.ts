@@ -5,12 +5,14 @@
  * (asMember), so what Claude says is what members see. A view is kept for a few seconds
  * while the state has not changed, so a model's burst of calls costs one build.
  */
-import { buildView, isAdmin, loadSeed, loadState, stateVersion, tableHolds, type Member } from "../table";
+import { buildView, isAdmin, loadSeed, loadState, stateVersion, tableHolds, tableInternals, type Member } from "../table";
 import type { View } from "../tableTypes";
 import { shared } from "../viewQueue";
 import { each, type Steps } from "../stepping";
 import { opensReady } from "../paths/opens";
 import { deriveAll, type CoInfo } from "@/app/post/model";
+import { unclearedOn, withoutUncleared, type Uncleared } from "../scan/clearedOnFile";
+import { isPlain } from "./apps";
 import { connFast, inSteps } from "./fast";
 
 export interface MemberView {
@@ -52,7 +54,43 @@ function* indexSteps(view: View): Steps<Pick<MemberView, "infos" | "byId" | "byS
   return { infos, byId, bySeat, byPerson };
 }
 
+/** Each member's view as ChatGPT gets it, made once from the one every other app gets. */
+const clearedViews = new WeakMap<MemberView, Promise<MemberView>>();
+/**
+ * The view for ChatGPT: without the open roles whose source is not cleared for it (lib/scan/cleared.ts; owner, Dec 28, 2026).
+ * They leave the records themselves, so every tool's lists, counts, labels and drafts are made without them. The view
+ * every other app reads is not touched.
+ */
+async function withoutUnclearedRoles(mv: MemberView): Promise<MemberView> {
+  const u = unclearedOn(await loadSeed(), await loadState());
+  let some = false;
+  const companies = mv.view.companies.map((c) => {
+    const x = withoutUncleared(c, u);
+    some ||= x !== c;
+    return x;
+  });
+  if (!some) return mv;
+  // In the table's order without them: one that led for its open role takes its new place.
+  const view = { ...mv.view, companies: companies.sort(tableInternals.companyOrder) };
+  return { ...mv, view, ...(await inSteps(indexSteps(view), "mcp.cleared")) };
+}
+
+/** The open roles left out for the app calling now (lib/scan/clearedOnFile.ts): ChatGPT's. Undefined for every other app. */
+export const leftOutNow = async (): Promise<Uncleared | undefined> => (isPlain() ? unclearedOn(await loadSeed(), await loadState()) : undefined);
+
+/** The member's table for the app calling now: ChatGPT's is without the open roles not cleared for it. */
 export async function memberView(member: Member, opts: { asSeen?: boolean } = {}): Promise<MemberView> {
+  const mv = await wholeView(member, opts);
+  if (!isPlain()) return mv;
+  let p = clearedViews.get(mv);
+  if (!p) {
+    clearedViews.set(mv, (p = withoutUnclearedRoles(mv)));
+    p.catch(() => clearedViews.delete(mv));
+  }
+  return p;
+}
+
+async function wholeView(member: Member, opts: { asSeen?: boolean }): Promise<MemberView> {
   // asSeen (Find with Clay, lib/clay): the table exactly as the app shows this member. For an admin
   // that is the whole table unless they switched on "See what members see"; for anyone else it is the member's view.
   const whole = !!opts.asSeen && isAdmin(member);

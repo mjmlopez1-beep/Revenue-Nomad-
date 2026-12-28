@@ -49,7 +49,7 @@ import { STAGE_WORDS } from "../pipeline";
 import { listProposals } from "../proposals/store";
 import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
-import { memberView } from "./view";
+import { leftOutNow, memberView } from "./view";
 import { calledDecider, sizeOnFile } from "../decidesTitle";
 import { tidyLine } from "../matchRules";
 import { waysIn } from "./ways";
@@ -432,7 +432,10 @@ export async function weeklyChanges(ctx: T.Ctx): Promise<T.ToolOut> {
   const lines = (s.inbox?.[ctx.member.id] ?? []).filter((x) => x.at >= since && CHANGE_KINDS[x.kind] && (!x.alert || x.alert === "follows" || x.alert.startsWith("list:")));
   const counts: Record<string, number> = { new_roles: 0, roles_closed: 0, new_hires: 0, seats_changed: 0, new_leaders: 0, facts_changed: 0, funding: 0 };
   const items: T.ToolOut[] = [];
+  const cut = await leftOutNow();
   for (const x of lines) {
+    // ChatGPT: an alert's line about open roles may name one it is not given. Those it is given are counted from the table below.
+    if (cut && (x.kind === "roles" || (x.kind === "fact" && /open role|posting|posted/i.test(x.line)))) continue;
     counts[CHANGE_KINDS[x.kind]]++;
     items.push({ kind: CHANGE_KINDS[x.kind], when: x.at.slice(0, 10), what: x.line, ...(x.sub ? { from: x.sub } : {}) });
   }

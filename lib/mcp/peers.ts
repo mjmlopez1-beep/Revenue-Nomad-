@@ -11,10 +11,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { ActionError, perform } from "../table";
+import { ActionError, loadState, perform } from "../table";
 import { peerPicks, peersView } from "../peers";
-import { PASS_CREDIT, REFER_STATUS_WORDS, type LeadRec, type PeerRec } from "../peersCore";
+import { PASS_CREDIT, REFER_STATUS_WORDS, leadLine, type LeadRec, type PeerRec } from "../peersCore";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
+import { isPlain } from "./apps";
+import { leftOutNow } from "./view";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>) => Promise<CallToolResult>;
 
@@ -52,8 +54,20 @@ function leadOut(l: LeadRec): ToolOut {
   };
 }
 
+/** Referrals as the app calling now gets them: ChatGPT is not told of an open role it is not given (lib/scan/cleared.ts). The company and the peer's own note stay. */
+async function leadsNow(leads: LeadRec[]): Promise<LeadRec[]> {
+  const cut = await leftOutNow();
+  if (!cut) return leads;
+  const roleOf = new Map(((await loadState()).peers?.passes ?? []).map((q) => [q.id, q.roleId] as const));
+  return leads.map((l) => {
+    const role = roleOf.get(l.id);
+    if (!l.role || (role && !cut.ids.has(role))) return l;
+    return { ...l, role: null, rate: null, ...(l.side === "to-you" ? { line: leadLine({ from: l.who.name, company: companyWords(l) }) } : {}) };
+  });
+}
+
 export async function listPeers(ctx: Ctx): Promise<ToolOut> {
-  const v = await peersView(ctx.member.token);
+  const v = await peersView(ctx.member.token, Date.now(), await leftOutNow());
   if (!v) throw new ToolProblem("The member is signed out of Merlin.");
   // Only members they already talk to on Merlin are named from "already know": a Google or LinkedIn contact is never named here.
   const talking = v.know.filter((r) => r.onMerlin && r.known?.from.includes("messages") && r.memberId);
@@ -72,7 +86,9 @@ export async function passLead(
   ctx: Ctx,
   a: { company_id: string; peer_id?: string; note?: string; role_id?: string; to_name?: string; to_email?: string; share_way_in?: boolean; confirm?: boolean },
 ): Promise<ToolOut> {
-  const picks = await peerPicks(ctx.member.token, String(a.company_id ?? ""), a.role_id ?? null, false);
+  const picks = await peerPicks(ctx.member.token, String(a.company_id ?? ""), a.role_id ?? null, false, Date.now(), (await leftOutNow())?.ids);
+  // A role this app is not given is not passed on with the company either.
+  const roleId = a.role_id && (picks?.role || !isPlain()) ? a.role_id : null;
   if (!picks) throw new ToolProblem("That company isn't on Merlin. Pass company_id from search_companies or get_company.");
   // A company locked to the member can be referred too (PMF F4): it stays described for them, never named.
   const label = picks.name ?? "a locked company";
@@ -108,8 +124,8 @@ export async function passLead(
     const r = await perform(
       ctx.member.token,
       pick
-        ? { type: "peer.pass", companyId: picks.company, memberId: pick.id, note: a.note ?? "", roleId: a.role_id ?? null, way: !!a.share_way_in, from: "connector" }
-        : { type: "peer.refer", companyId: picks.company, name: String(a.to_name ?? ""), email: String(a.to_email ?? ""), why: a.note ?? "", roleId: a.role_id ?? null, way: !!a.share_way_in, from: "connector" },
+        ? { type: "peer.pass", companyId: picks.company, memberId: pick.id, note: a.note ?? "", roleId, way: !!a.share_way_in, from: "connector" }
+        : { type: "peer.refer", companyId: picks.company, name: String(a.to_name ?? ""), email: String(a.to_email ?? ""), why: a.note ?? "", roleId, way: !!a.share_way_in, from: "connector" },
       ctx.origin,
     );
     return { confirmed: true, message: r.message, passes_left_today: r.peers?.passesLeft };
@@ -120,11 +136,11 @@ export async function passLead(
 }
 
 export async function leadsPassedToMe(ctx: Ctx): Promise<ToolOut> {
-  const v = await peersView(ctx.member.token);
+  const v = await peersView(ctx.member.token, Date.now(), await leftOutNow());
   if (!v) throw new ToolProblem("The member is signed out of Merlin.");
   return {
-    passed_to_you: v.inbox.map(leadOut),
-    you_passed: v.sent.map(leadOut),
+    passed_to_you: (await leadsNow(v.inbox)).map(leadOut),
+    you_passed: (await leadsNow(v.sent)).map(leadOut),
     // Leads you referred (PMF F4): to members and by email. Never an address, never "opened".
     you_referred: (v.referred ?? []).map((r) => ({ to: r.first, company: r.name ?? r.label, by_email: r.kind === "link", status: REFER_STATUS_WORDS[r.status], referred: r.at.slice(0, 10) })),
     how_to_use:
