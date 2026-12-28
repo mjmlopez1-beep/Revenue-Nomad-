@@ -9,6 +9,7 @@ import { named } from "../slow";
 type Op = (...args: never[]) => Promise<unknown>;
 const OPS: Record<string, () => Promise<Op>> = {
   saveAbout: async () => (await import("../table")).saveAbout as Op,
+  saveSells2: async () => (await import("../sells2/store")).saveSells2 as Op,
   saveLeaders: async () => (await import("../table")).saveLeaders as Op,
   savePostings: async () => (await import("../table")).savePostings as Op,
   claimLeadersDay: async () => (await import("../table")).claimLeadersDay as Op,

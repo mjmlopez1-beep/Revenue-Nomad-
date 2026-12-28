@@ -462,6 +462,8 @@ run hiring-browser env HIRE_PORT="$PORT" npx tsx scripts/test-hiring-browser.mts
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 # How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.
 run sells env SELLS_PORT="$PORT" npx tsx scripts/test-sells.mts
+# The second reader of how a company sells (lib/sells2, RN_SELLS2): what leaves the server (no person, member or record id), the sentence behind each value found on the page, every way an answer fails, pages that try to steer it, a member's own fact, the cap, the month's brake, stops and lost sends, and the test mode, which writes to no company. A made-up reader on localhost.
+run sells2 env SELLS2_PORT="$PORT" npx tsx scripts/test-sells2.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # Every company the nightly readers read is kept (scripts/test-reads-kept.mts): 90 made-up sites answer after different waits, twelve at a time, so every save of 20 has reads still on their way. About and leaders both: none lost, none left uncounted. In process.
@@ -1016,6 +1018,8 @@ run company-page npx tsx scripts/test-company-page.mts
 # The company page on one scroll and the menu of six places (owner, Dec 22, 2026; scripts/test-pages.mts): no tabs and one lime button at every stage and plan, everyone and the way in said once, every old ability reachable, no locked name in anything sent to a Free member, every old address landing in its place, counts equal to lists; in Chromium at 390, 820 and 1280 on a made-up world (scripts/pagesWorld.mts) on a server of its own.
 run pages env PAGES_PORT="$PORT" npx tsx scripts/test-pages.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
+# Likeness by weight (lib/like.ts, RN_LIKE2) against the older count of traits, on 200 made-up companies whose right answers are known; each rule by itself, the why line, and nothing changed while it is off.
+run like2 npx tsx scripts/test-like2.mts
 # The owner's data accuracy report (app/api/admin/accuracy, lib/table.ts accuracyReport): admins only, counts only (no name, website or About), each count on a made-up seed, and 40 random company ids, ids only. In process.
 run accuracy npx tsx scripts/test-accuracy.mts
 # The company page's facts put right where they show (owner, Dec 16, 2026): Key facts and the header open the fix sheet with a pencil, an admin's fix is

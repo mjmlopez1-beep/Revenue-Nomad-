@@ -19,9 +19,10 @@
  */
 import type { IcpDropped, Me } from "@/lib/tableTypes";
 import {
-  EMPTY_FILTERS, LIKE_TRAITS, applyFilters, likeParts, likeShared, mySeats, regionOf, repeatHirer, rowsFor, sellsToOf, shown,
+  EMPTY_FILTERS, LIKE_TRAITS, applyFilters, likeFactsAt, likeFactsOf, likeParts, likeShared, likeTwo, mySeats, regionOf, repeatHirer, rowsFor, sellsToOf, shown,
   type CoInfo, type Filters, type LikeTrait, type Row,
 } from "../model";
+import { ANY, LIKE_RULE, likePoints, likeWhy, likeness, type LikeKey } from "@/lib/like";
 import { RN_EMPLOYEES, RN_REVENUE, industryWords } from "@/lib/tableFields";
 
 /** The member's default seeds: the companies of their own seats, in order, each once. */
@@ -42,9 +43,9 @@ export function thenFact(i: CoInfo, k: "revenue" | "employees"): string | null {
 /**
  * The profile's tokens from seed companies. A trait no seed has on file is left out. `dropped`:
  * the values the member dropped from their learned ideal client (Me.ideal.dropped), left out here
- * too, so Lookalikes searches by the same learned profile.
+ * too, so Lookalikes searches by the same learned profile. `two`: with what the new rule reads besides (Me.like2, lib/like.ts).
  */
-export function profileOf(seeds: CoInfo[], dropped?: IcpDropped | null): string[] {
+export function profileOf(seeds: CoInfo[], dropped?: IcpDropped | null, two = false): string[] {
   if (!seeds.length) return [];
   const off = (k: "industries" | "employees" | "revenue", v: string) => (dropped?.[k] ?? []).some((x) => x.trim().toLowerCase() === v.trim().toLowerCase());
   const add = (set: Set<string>, v: string | null | undefined, k?: "industries" | "employees" | "revenue") => v && !(k && off(k, v)) && set.add(v);
@@ -72,14 +73,24 @@ export function profileOf(seeds: CoInfo[], dropped?: IcpDropped | null): string[
     ...[...reg].map((v) => `g:${v}`),
     ...[...fns].map((v) => `f:${v}`),
     ...(rep * 2 > seeds.length ? ["rep"] : []),
+    ...(two ? moreTokens(seeds) : []),
     ...seeds.map((i) => `x:${i.c.id}`),
   ];
 }
 
+/** What the new rule reads of the seeds besides the traits above: any business, what they sell, their customers' size, their model, who buys. */
+function moreTokens(seeds: CoInfo[]): string[] {
+  const all = seeds.map(likeFactsAt);
+  const of = (k: LikeKey, p: string) => [...new Set(all.flatMap((f) => f[k]))].map((v) => `${p}:${v}`);
+  return [LIKE_RULE, ...(all.some((f) => f.sellsTo.includes(ANY)) ? [`a:${ANY}`] : []), ...of("what", "w"), ...of("customerSize", "c"), ...of("model", "b"), ...of("team", "t")];
+}
+/** The trait on the page that each of the new rule's extra tokens goes with. */
+const GOES_WITH: Partial<Record<LikeTrait, string[]>> = { industry: ["w:"], sellsTo: ["a:", "c:", "b:", "t:"] };
+
 /** The profile without one trait (its chip taken off). */
 export const withoutTrait = (tokens: string[], k: LikeTrait) => {
   const pre = { industry: "i:", sellsTo: "s:", employees: "e:", revenue: "r:", region: "g:", fns: "f:", repeat: "rep" }[k];
-  return tokens.filter((t) => !t.startsWith(pre));
+  return tokens.filter((t) => !t.startsWith(pre) && !(GOES_WITH[k] ?? []).some((x) => t.startsWith(x)));
 };
 
 /** A band list in words: "51–200" and "201–500" read "51 to 500". */
@@ -131,10 +142,48 @@ export interface LikeRow {
   why: string;
   /** The seed it is most like (named: the member's own past client), or null. */
   like: string | null;
+  /** With the new rule: how many of the profile's traits are on file here, and the share of the profile's weight it meets. */
+  of?: number;
+  share?: number;
+}
+
+/** The traits the page shows that are on file on both sides: "2 of 3 traits match" never counts an unknown as a miss. */
+const knownOf = (traits: LikeTrait[], r: Row): number => {
+  const f = likeFactsAt(r.i);
+  return traits.filter((k) => f[k].some((v) => v !== ANY)).length;
+};
+/** One company against a profile by the new rule. `read`: the profile, read once for a whole list. */
+export function like2Row(r: Row, tokens: string[], read = { p: likeFactsOf(tokens), parts: likeParts(tokens) }): Pick<LikeRow, "shared" | "why"> & { of: number; share: number; points: number } {
+  const { p, parts } = read;
+  const f = likeFactsAt(r.i);
+  const l = likeness(p, f);
+  return { shared: likeShared(parts, r), why: likeWhy(l, p, f), of: knownOf(parts.traits, r), share: l.share, points: l.points };
+}
+/** Rows by the new rule, the most alike first. */
+function rankLike2(rows: Row[], tokens: string[], seeds: CoInfo[]): LikeRow[] {
+  const by = new Map(rows.map((r) => [r.i.c.id, r]));
+  const read = { p: likeFactsOf(tokens), parts: likeParts(tokens) };
+  const own = seeds.filter((s) => !s.c.hidden).map((s) => ({ name: s.c.name, p: likeFactsAt(s) }));
+  return [...by.values()]
+    .map((row) => {
+      const { points, ...x } = like2Row(row, tokens, read);
+      const f = likeFactsAt(row.i);
+      let like: string | null = null;
+      let most = -Infinity;
+      for (const o of own) {
+        const n = likePoints(o.p, f);
+        // The first of two that are as like it.
+        if (n > most) [like, most] = [o.name, n];
+      }
+      return { points, r: { row, ...x, like } };
+    })
+    .sort((a, b) => b.points - a.points || b.r.row.i.c.friendly.score - a.r.row.i.c.friendly.score)
+    .map((x) => x.r);
 }
 
 /** Rows ranked by how many traits they share (most first), then by how often they hire fractionals. */
-export function rankLike(rows: Row[], tokens: string[], seeds: CoInfo[] = []): LikeRow[] {
+export function rankLike(rows: Row[], tokens: string[], seeds: CoInfo[] = [], two = false): LikeRow[] {
+  if (likeTwo(tokens, two)) return rankLike2(rows, tokens, seeds);
   const p = likeParts(tokens);
   const seen = new Set<string>();
   const out: LikeRow[] = [];
@@ -160,9 +209,9 @@ export function lookalikesFor(infos: CoInfo[], me: Me, seedIds?: string[]) {
   const ids = seedIds ?? defaultSeeds(infos, me);
   const byId = new Map(infos.map((i) => [i.c.id, i]));
   const seeds = ids.map((id) => byId.get(id)).filter((i): i is CoInfo => !!i);
-  const tokens = profileOf(seeds, me.ideal?.dropped);
+  const tokens = profileOf(seeds, me.ideal?.dropped, !!me.like2);
   const rows = tokens.length ? applyFilters(rowsFor("companies", infos), likeFilters(tokens), "all", "", me, true).rows : [];
-  return { seeds, tokens, words: profileWords(tokens), ranked: rankLike(rows, tokens, seeds) };
+  return { seeds, tokens, words: profileWords(tokens), ranked: rankLike(rows, tokens, seeds, !!me.like2) };
 }
 
 /** Companies the member can see by name (a seed to add): names matching the words typed, never a locked one. */

@@ -32,7 +32,8 @@ function saveJobRunHere(rec: JobRunRecord): Promise<void> {
       runs.push({ ...rec });
       if (runs.length > JOB_RUNS_KEPT) runs.splice(0, runs.length - JOB_RUNS_KEPT);
     }
-    if (rec.paidUsd > 0) {
+    // A run that counted money and then turned out to cost nothing (a batch never taken in, lib/sells2) is put right too.
+    if (rec.paidUsd > 0 || s.spend?.months[monthOf(Date.parse(rec.startedAt) || Date.now())]?.runs[rec.id]) {
       const sp = (s.spend ??= { months: {} });
       const month = monthOf(Date.parse(rec.startedAt) || Date.now());
       const m = (sp.months[month] ??= { runs: {} });
