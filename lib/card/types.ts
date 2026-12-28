@@ -29,7 +29,8 @@ export interface OpenCompany {
 export interface DescribedCompany {
   view: "described";
   url: string;
-  logo: CardLogo | null;
+  /** Always null: a logo beside the words would name the company. */
+  logo: null;
   description: string;
   detail: string;
 }

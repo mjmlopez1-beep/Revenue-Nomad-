@@ -3,7 +3,9 @@
  * companies of the day, asked for by the address Revenue Nomad verified. One address at a time, no list and no bulk.
  *
  * Who. The member's proven sign-in address, or the Google account they have connected now. Two accounts on one Google
- * address match nobody. A closed account, one that never came, and an address nobody proved are not members.
+ * address match nobody. A closed account, one that never came, and an address nobody proved are not members. Nor is a member who
+ * keeps out of other members' view, by the rule Merlin has for that (lib/paths/links.ts hiddenMember): they said no to the
+ * Fractionals directory, or hide their name on their seats. One who has not chosen yet is found.
  *
  * Which companies. Home's own picks (lib/movesView.ts movesFor), in Home's order, as the morning email reads them
  * (lib/cadence/run.ts makeCrystal): made with the member's Google account set aside, always, since the card goes to someone
@@ -19,6 +21,7 @@ import type { MemberNetwork } from "../google/types";
 import { networkOn } from "../google/types";
 import { iconFor } from "./logos";
 import { movesFor } from "../movesView";
+import { hiddenMember } from "../paths/links";
 import { companyInternalOf } from "../paths/ways";
 import { gapWords, leaderOfRec } from "../read/leaderStatus";
 import { radarOpenPath, radarPath } from "../radar/types";
@@ -45,7 +48,9 @@ export function memberOf(seed: Seed, s: State, address: string): Member | null {
     const g = nets[m.id]?.google;
     if (g && lower(g.email) === want && g.status !== "reconnect" && !g.goneAt) google.push(m);
   }
-  return own ?? (google.length === 1 ? google[0] : null);
+  // Asked of the one matched, last: a hidden account still counts as the second on a shared Google address.
+  const hit = own ?? (google.length === 1 ? google[0] : null);
+  return hit && !hiddenMember(s, hit.id) ? hit : null;
 }
 
 const cell = (c: CompanyRec, k: string): string | null => {
@@ -112,12 +117,13 @@ async function companiesFor(seed: Seed, s: State, m: Member, base: string, nowMs
     const detail = detailOf(f.employees, signal);
     if (!says(`${told} ${detail}`, [full], true) && clean(told, who)) out.push({ view: "described", url, logo: null, description: told, detail });
   }
-  // The logos together, each only when Merlin has one: a link here always shows a picture.
-  await Promise.all(out.map(async (c) => {
-    const id = new URL(c.url).searchParams.get("c")!;
+  // The named company's logo, when Merlin has one: a link here always shows a picture. A described one never has it.
+  const named = out[0];
+  if (named?.view === "open") {
+    const id = new URL(named.url).searchParams.get("c")!;
     const background = await iconFor(id);
-    c.logo = background ? { url: `${base}/api/logo/${id}`, background } : null;
-  }));
+    if (background) named.logo = { url: `${base}/api/logo/${id}`, background };
+  }
   return out;
 }
 

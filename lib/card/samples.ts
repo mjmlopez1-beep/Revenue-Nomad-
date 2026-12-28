@@ -2,11 +2,11 @@
  * What the test key answers (lib/card/keys.ts): fixed, made up, and picked by the made-up email asked about. Nothing here
  * reads a member, a company or the state, so this file imports the card's shape and nothing else of Merlin's.
  *
- *   three@example.com     3 companies, the third with no logo
- *   two@example.com       2 companies, a wide logo first and a white one second
+ *   three@example.com     3 companies, the first with a logo
+ *   two@example.com       2 companies, the first with a wide logo
  *   one@example.com       1 company, with no logo and no description
  *   zero@example.com      a member with no companies today
- *   longest@example.com   every text at its longest
+ *   longest@example.com   every text at its longest, and a white logo on a dark color
  *   limited@example.com   429, with Retry-After
  *   down@example.com      503, with Retry-After
  *   anyone else           not a member
@@ -29,7 +29,7 @@ export function sampleFor(email: string, base: string, nowMs: number): Sample {
     view: "open", url: url(1), logo: logo("square"), name: "Alderbrook Labs", description: "Makes scheduling software for clinics, from the first call to the bill.",
     facts: ["SaaS", "11 to 50 people", "$5M to $20M revenue", "United States"], signal: "No longer lists a Sales leader", connection: null,
   };
-  const second: DescribedCompany = { view: "described", url: url(2), logo: logo("white", DARK), description: "A company in Freight & Trucking, based in Texas", detail: "51 to 200 people. Posted 3 full-time sales roles." };
+  const second: DescribedCompany = { view: "described", url: url(2), logo: null, description: "A company in Freight & Trucking, based in Texas", detail: "51 to 200 people. Posted 3 full-time sales roles." };
   const third: DescribedCompany = { view: "described", url: url(3), logo: null, description: "An Education company in Ontario", detail: "11 to 50 people. Lists no Sales leader on their team page." };
   const lists: Record<string, CardCompany[]> = {
     three: [first, second, third],
@@ -37,7 +37,7 @@ export function sampleFor(email: string, base: string, nowMs: number): Sample {
     one: [{ ...first, name: "Coppervale Health", logo: null, description: null }],
     zero: [],
     longest: [
-      { ...first, name: "Harborline Data, Records, Storage and Reporting Services Inc", description: "Keeps years of paper records in order for hospitals, clinics, laboratories and schools across all fifty states", facts: Array.from({ length: 4 }, () => "Records for entire hospitals"), signal: "Posted 3 full-time sales roles, and a first partnership role" },
+      { ...first, logo: logo("white", DARK), name: "Harborline Data, Records, Storage and Reporting Services Inc", description: "Keeps years of paper records in order for hospitals, clinics, laboratories and schools across all fifty states", facts: Array.from({ length: 4 }, () => "Records for entire hospitals"), signal: "Posted 3 full-time sales roles, and a first partnership role" },
       ...[second, third].map((c) => ({ ...c, description: "A company in Healthcare Providers & Health Systems, based in a region with the longest name anyone has on file", detail: "501 to 1,000 people. Posted 12 full-time customer success roles in the last three months." })),
     ],
   };

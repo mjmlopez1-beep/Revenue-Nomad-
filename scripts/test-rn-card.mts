@@ -106,9 +106,10 @@ try {
   const [three, two, one, zero, longest] = await Promise.all(["three", "two", "one", "zero", "longest"].map(sample));
   check("3, 2, 1 and no companies", same([three, two, one, zero, longest].map((x) => [x.status, x.body.member, x.body.companies.length]), [[200, true, 3], [200, true, 2], [200, true, 1], [200, true, 0], [200, true, 3]]));
   check("the first is open and the rest described", [three, two, one, longest].every((x) => x.body.companies.every((c: CardCompany, i: number) => c.view === (i ? "described" : "open"))));
-  check("a sample with no logo and one with no description", three.body.companies[2].logo === null && one.body.companies[0].logo === null && one.body.companies[0].description === null);
+  check("a sample with no logo and one with no description", three.body.companies[0].logo !== null && one.body.companies[0].logo === null && one.body.companies[0].description === null);
   const L = longest.body.companies as [OpenCompany, DescribedCompany, DescribedCompany];
   check("the longest sample is at every length, never past it", same([L[0].name.length, L[0].description!.length, ...L[0].facts.map((f) => f.length), L[0].signal.length], [60, 110, 28, 28, 28, 28, 60]) && L.slice(1).every((c) => (c as DescribedCompany).description.length === 110 && (c as DescribedCompany).detail.length >= 88) && L.every(fits), L.map((c) => [c.view === "open" ? c.name.length : 0, c.description?.length, c.view === "described" ? c.detail.length : c.signal.length]));
+  check("no described sample has a logo, as no described company does", [three, two, longest].every((x) => x.body.companies.slice(1).every((c: CardCompany) => c.logo === null)) && longest.body.companies[0].logo.background === "#0F172B");
   check("the samples' logos are files Merlin serves", [three, two, longest].flatMap((x) => x.body.companies as CardCompany[]).every((c) => !c.logo || (c.logo.url.startsWith(`${BASE}/`) && existsSync(path.join(import.meta.dirname, "..", "public", new URL(c.logo.url).pathname)) && /^#[0-9A-F]{6}$/.test(c.logo.background))));
   const lim = await sample("limited");
   const down = await sample("down");
@@ -163,6 +164,23 @@ try {
   check("a Google account that needs connecting again matches nobody", (await who("robin.old@example.com")) === null);
   check("an address nobody proved, and one that never signed in, are not members", (await who("renee.card@example.com")) === null && (await who("never.card@example.com")) === null);
   const none = await ask({ email: "nobody.here@example.com" });
+  // The member's own switches, as Settings sends them. Each is undone before the next.
+  const set = (a: Record<string, unknown>) => T.perform(TOK.TRIAL, { type: "settings", ...a } as never, BASE);
+  const reads = async () => [(await ask({ email: emailOf("TRIAL") })).body, (await ask({ email: "morgan.work@example.com" })).body];
+  check("a member who has not chosen the directory yet is found", (await reads()).every((b) => b.member === true));
+  await set({ fractionals: false });
+  check("said no to the Fractionals directory: not a member, word for word, by either address", (await reads()).every((b) => same(b, none.body)), await reads());
+  await set({ fractionals: true });
+  check("back in the directory: a member again on the next ask", (await reads()).every((b) => b.member === true));
+  await set({ nameHidden: true });
+  check("hides their name on their seats: not a member, though in the directory", (await reads()).every((b) => same(b, none.body)), await reads());
+  await set({ nameHidden: false });
+  check("the name shown again: a member again", (await reads()).every((b) => b.member === true));
+  {
+    const shared = structuredClone(await st());
+    shared.profiles[ID.CALM] = { ...shared.profiles[ID.CALM], fractionals: false };
+    check("one of two accounts on a shared Google address hides: the address still matches nobody", C.memberOf(seed, shared, "shared.card@example.com") === null);
+  }
   check("not a member: only that, and where to join", none.status === 200 && same(none.body, { version: 1, member: false, join_url: `${BASE}/founding` }), none.body);
   const t1 = Date.now();
   await ask({ email: "nobody.here@example.com" });
@@ -268,6 +286,12 @@ try {
   const id = idIn(after.companies[0])!;
   check("a logo Merlin has: the color for behind it", (await G.iconFor(id, 5000)) === "#0F172B");
   check("a slow look-up is left out, not waited for", (await G.iconFor(I.pubId("c_lpnobody"), 5000)) === null);
+  // Every company on file has a logo now: the member's next card, worked out again on a new state.
+  await T.perform(TOK.NEW, { type: "move", id: idIn(gone)!, op: "undo" } as never, BASE);
+  for (const c of pro.companies) await G.iconFor(idIn(c)!, 5000);
+  K.forgetTurns();
+  const drawn = await card(emailOf("NEW"));
+  check("the named company has its logo, and a described one never does, though Merlin has it", drawn.companies.length === 3 && same(drawn.companies[0].logo, { url: `${BASE}/api/logo/${idIn(drawn.companies[0])}`, background: "#0F172B" }) && (await G.iconFor(idIn(drawn.companies[1])!, 5000)) === "#0F172B" && drawn.companies.slice(1).every((c) => c.logo === null && !/api\/logo/.test(JSON.stringify(c))), drawn.companies);
   process.env.RN_LOGO_LOOKUP = "off";
   site.close();
   check("the picture may show on another site only while the card is on", (() => {

@@ -1,5 +1,5 @@
 /**
- * The card's logos (lib/card): whether Merlin has a company's logo, and the color to put behind it. Merlin's own copy is
+ * The logo of the card's named company (lib/card): whether Merlin has it, and the color to put behind it. Merlin's own copy is
  * asked (lib/logo.ts), as GET /api/logo/<id> does, for LOGO_WAIT_MS at most: a logo still being looked up is left out
  * today, and the look-up goes on for the next time.
  */
