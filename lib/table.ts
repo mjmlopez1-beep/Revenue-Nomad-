@@ -168,7 +168,7 @@ import { STARTER_BY, STARTER_PERSON_SOURCE, STARTER_RELATIONSHIP, STARTER_SAY, S
 import { neverWhy } from "./clay/rules";
 import type { JobRunRecord, SpendState } from "./worker/runTypes";
 import { viaWeb } from "./worker/remote";
-import { sells2On } from "./sells2/config";
+import { sells2On, sells2TestOn } from "./sells2/config";
 import { sellsMoreOf, type Answer, type Sells2Job, type Sells2Rec } from "./sells2/types";
 import { like2On } from "./like";
 import { inWorker } from "./worker/role";
@@ -10755,6 +10755,8 @@ async function fullView(
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
       // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.
+      // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
+      ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000 } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).

@@ -6,7 +6,7 @@ import { PrivacyView } from "./Privacy";
 import { POLICY_19 } from "@/lib/policy/core";
 import { moneySowOn } from "@/lib/moneySow/flag";
 import { firstReplyOn } from "@/lib/firstReplyWords";
-import { sells2On } from "@/lib/sells2/config";
+import { sells2Any } from "@/lib/sells2/config";
 import { sendOn } from "@/lib/send";
 import { rnLinkOn } from "@/lib/rnlink/client";
 
@@ -27,7 +27,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ v
   const { v } = await searchParams;
   return (
     <>
-      <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} sow={moneySowOn()} firstReply={firstReplyOn()} sites={sells2On()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} />
+      <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} sow={moneySowOn()} firstReply={firstReplyOn()} sites={sells2Any()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} />
       <SelfLine page="privacy" />
     </>
   );

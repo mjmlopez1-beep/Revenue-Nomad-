@@ -833,6 +833,8 @@ console.log("\nThe API's routes");
     "api/admin/portal",
     // Reputation Index override (lib/keepsakes): an admin's cookie only, never as "See it as a member"; off with RN_KEEPSAKES.
     "api/admin/reputation",
+    // The second reader of how a company sells, and its test (lib/sells2): admins only, 404 with both switches off.
+    "api/admin/sells2",
     // Starter emails (lib/starter): an admin's cookie only, never as "See it as a member"; counts only.
     "api/admin/starter",
     // Mark or unmark a test account (lib/adminPortal.ts setTestMark): an admin's cookie only, never as "See it as a member"; left out of the admin's numbers only.

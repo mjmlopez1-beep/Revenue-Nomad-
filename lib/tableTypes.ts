@@ -674,6 +674,8 @@ export interface Me {
   like2?: true;
   /** Admins only, from the switch on: the Data page's card, with the line for the site. */
   visitorsAdmin?: true;
+  /** Admins only, while RN_SELLS2_TEST is on: the Data page's card for the test of who companies sell to. */
+  sellsTest?: true;
   /** Workflows v2 is on for this member (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts): /api/workflows2 answers. Left out while it is off. */
   wf2?: true;
   /**

@@ -3,7 +3,9 @@
  * leave most companies blank. This one sends the words of the same public pages to Anthropic's API, in message batches,
  * and keeps only what the page's own words show.
  *
- *   RN_SELLS2=1         turn it on. Even then nothing is sent until an admin starts a run (app/api/admin/sells2)
+ *   RN_SELLS2=1         the full reader. Even then nothing is sent until an admin starts a run (app/api/admin/sells2)
+ *   RN_SELLS2_TEST=1    the test alone: 100 companies, read once by each model, nothing written to a company. It never
+ *                       lets a run start, as RN_SELLS2 never lets a test start
  *   RN_SELLS2_MODEL     which model reads (READERS below; the first is the default)
  *   RN_SELLS2_USD       the most one run may cost, in dollars (5)
  *   ANTHROPIC_API_KEY   the key Merlin's server already uses for drafting
@@ -31,6 +33,12 @@ export const BATCH_SHARE = 0.5;
 export const KEEP_SHARE = 2;
 
 export const sells2On = (env: Env = process.env): boolean => /^(1|on|true|yes)$/i.test((env.RN_SELLS2 ?? "").trim());
+export const sells2TestOn = (env: Env = process.env): boolean => /^(1|on|true|yes)$/i.test((env.RN_SELLS2_TEST ?? "").trim());
+/** Either: the public pages say where the words go, and the timer looks. */
+export const sells2Any = (env: Env = process.env): boolean => sells2On(env) || sells2TestOn(env);
+/** The most one test may cost, all its models together. RN_SELLS2_USD can lower it and never raise it. */
+const TEST_USD = 5;
+export const sells2TestUsd = (env: Env = process.env): number => Math.min(TEST_USD, sells2RunUsd(env));
 /** The model that reads, or null when the setting names one with no price here: a run whose cost can't be counted never starts. */
 export function sells2Model(env: Env = process.env): string | null {
   const m = (env.RN_SELLS2_MODEL ?? "").trim() || READER_IDS[0];

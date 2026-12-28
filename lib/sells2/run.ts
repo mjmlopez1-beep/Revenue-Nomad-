@@ -1,5 +1,5 @@
 /**
- * The second reader at work (RN_SELLS2=1). An admin starts a run or a test (app/api/admin/sells2). Each look of the job
+ * The second reader at work (RN_SELLS2=1 for a run, RN_SELLS2_TEST=1 for the test). An admin starts a run or a test (app/api/admin/sells2). Each look of the job
  * timer then does one step: take in the answers of a batch that is done, or read the next companies' pages and send one.
  *
  *   pages     the same up to three pages the website reader reads (lib/about/run.ts sellPages), robots.txt asked first
@@ -28,9 +28,9 @@ import { DATA_DIR, loadState } from "../table";
 import { saveJobRun, spendOf } from "../worker/runs";
 import { BRAKE_AT, paidAllowed, spendConfig } from "../worker/spend";
 import { jobHere } from "../worker/role";
-import { ANSWER_TOKENS, KEPT_LETTERS, checkAnswer, requestFor } from "./ask";
-import { READERS, READER_IDS, sells2Key, sells2Model, sells2On, sells2RunUsd } from "./config";
-import { mostUsd, usdOf, type Usage } from "./price";
+import { ANSWER_TOKENS, KEPT_LETTERS, checkAnswer, pagesText, requestFor } from "./ask";
+import { READERS, READER_IDS, sells2Any, sells2Key, sells2Model, sells2On, sells2RunUsd, sells2TestOn, sells2TestUsd } from "./config";
+import { costLetters, mostUsd, usdOf, type Usage } from "./price";
 import { saveSells2, sells2Targets, type Sells2Target } from "./store";
 import { lettersOf, markOf, textOf, type PageText } from "./text";
 import { answered, type Answer, type NoAnswer, type OpenBatch, type Sells2Job, type Sells2Rec, type TestAnswer } from "./types";
@@ -114,7 +114,7 @@ async function readAll(ts: Sells2Target[], o: StepOpts): Promise<{ t: Sells2Targ
 
 /* ---------- money ---------- */
 
-const holdOf = (model: string, items: readonly Item[]) => items.reduce((n, x) => n + mostUsd(model, KEPT_LETTERS, lettersOf(x.text) + 200, ANSWER_TOKENS), 0);
+const holdOf = (model: string, items: readonly Item[]) => items.reduce((n, x) => n + mostUsd(model, KEPT_LETTERS, costLetters(pagesText(x.text)) + 200, ANSWER_TOKENS), 0);
 /** Dollars the month still allows this work: what is under the line where low-priority paid work stops. */
 async function monthRoom(nowMs: number, job: Sells2Job): Promise<number> {
   const s = await loadState();
@@ -135,6 +135,7 @@ interface Read {
   got?: Answer;
   why?: NoAnswer;
   usd: number;
+  dropped?: number;
 }
 /** One result: what stands of its answer, or why there is none. */
 export function readResult(model: string, r: MessageBatchIndividualResponse["result"], item: Pick<Item, "text" | "name"> | undefined): Read {
@@ -155,7 +156,7 @@ export function readResult(model: string, r: MessageBatchIndividualResponse["res
     return { why: "not the asked shape", usd };
   }
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { why: "not the asked shape", usd };
-  return { got: checkAnswer(raw, item.text, item.name).got, usd };
+  return { ...checkAnswer(raw, item.text, item.name), usd };
 }
 
 /** Anthropic's batch behind one of ours that got no id: the one whose requests carry our name. "not yet": it may still be running. */
@@ -232,7 +233,7 @@ async function collect(job: Sells2Job, b: OpenBatch, nowMs: number): Promise<boo
     usd += x.usd;
     if (x.got) ok++;
     if (!item) continue;
-    if (b.test) answers[item.id] = { usd: x.usd, ...(x.got ? { got: x.got } : { why: x.why }) };
+    if (b.test) answers[item.id] = { usd: x.usd, ...(x.dropped ? { dropped: x.dropped } : {}), ...(x.got ? { got: x.got } : { why: x.why }) };
     else recs.push({ id: item.id, rec: x.got ? { at: now, h: item.h, got: x.got } : { at: now, why: x.why, tries: triesOf(before(item.id)) } });
   }
   return close(recs, usd, { ok, failed: b.n - ok }, answers);
@@ -291,7 +292,7 @@ async function send(job: Sells2Job, items: Item[], model: string, nowMs: number,
 
 async function nextOfRun(job: Sells2Job, o: StepOpts, nowMs: number): Promise<boolean> {
   const run = job.run;
-  if (!run || run.endedAt || job.open.some((b) => !b.test)) return false;
+  if (!sells2On() || !run || run.endedAt || job.open.some((b) => !b.test)) return false;
   const end = async (why: string) => {
     run.endedAt = new Date(nowMs).toISOString();
     run.why = why;
@@ -337,7 +338,7 @@ async function nextOfRun(job: Sells2Job, o: StepOpts, nowMs: number): Promise<bo
 
 async function nextOfTest(job: Sells2Job, o: StepOpts, nowMs: number): Promise<boolean> {
   const test = job.test;
-  if (!test || test.endedAt || job.open.some((b) => b.test)) return false;
+  if (!sells2TestOn() || !test || test.endedAt || job.open.some((b) => b.test)) return false;
   const end = async (why?: string) => {
     test.endedAt = new Date(nowMs).toISOString();
     if (why) test.why = why;
@@ -360,7 +361,8 @@ async function nextOfTest(job: Sells2Job, o: StepOpts, nowMs: number): Promise<b
   if (!items.length) return end("no page could be read");
   const spent = Object.values(test.usd).reduce((a, b) => a + b, 0);
   const hold = holdOf(model, items);
-  if (hold > sells2RunUsd() - spent) return end("the cap is reached");
+  // Counted from what every answer so far really cost (a batch nobody can account for counts as its most), against the most this one can.
+  if (hold > sells2TestUsd() - spent) return end("the cap is reached");
   if (hold > (await monthRoom(nowMs, job))) return end("the month's budget holds it back");
   const did = await send(job, items, model, nowMs, true);
   if (typeof did === "object") return end(did.stop);
@@ -376,9 +378,9 @@ function take(job: Sells2Job, nowMs: number): boolean {
   if (a.what === "stop") {
     if (job.run && !job.run.endedAt) Object.assign(job.run, { endedAt: startedAt, why: "stopped by an admin" });
     if (job.test && !job.test.endedAt) Object.assign(job.test, { endedAt: startedAt, why: "stopped by an admin" });
-  } else if (a.what === "run" && !(job.run && !job.run.endedAt) && !job.open.some((b) => !b.test)) {
+  } else if (a.what === "run" && sells2On() && !(job.run && !job.run.endedAt) && !job.open.some((b) => !b.test)) {
     job.run = { id: a.id, startedAt, capUsd: sells2RunUsd(), model: sells2Model()!, usd: 0, asked: 0, answered: 0, blank: 0, failed: 0, same: 0, unread: 0 };
-  } else if (a.what === "test" && a.ids?.length && !(job.test && !job.test.endedAt) && !job.open.some((b) => b.test)) {
+  } else if (a.what === "test" && sells2TestOn() && (!job.test || a.again) && a.ids?.length && !(job.test && !job.test.endedAt) && !job.open.some((b) => b.test)) {
     job.test = { id: a.id, startedAt, models: [...READER_IDS], ids: a.ids, usd: {}, answers: {}, unread: [] };
   }
   return true;
@@ -386,7 +388,7 @@ function take(job: Sells2Job, nowMs: number): boolean {
 
 /** One look: take in what is done, then send what comes next. Batches still out are taken in after a stop too. Never runs twice at once. */
 export async function sells2Step(o: StepOpts = {}): Promise<boolean> {
-  if (!sells2On() || !sells2Key() || !sells2Model() || mem.running) return false;
+  if (!sells2Any() || !sells2Key() || !sells2Model() || mem.running) return false;
   mem.running = true;
   try {
     const nowMs = o.nowMs ?? Date.now();
@@ -395,7 +397,8 @@ export async function sells2Step(o: StepOpts = {}): Promise<boolean> {
     if (!newer) return false;
     const job: Sells2Job = structuredClone(newer);
     if (take(job, nowMs)) await save(job, []);
-    for (const b of [...job.open])
+    // A run's answers go onto companies: taken in only while the full reader is on.
+    for (const b of job.open.filter((x) => (x.test ? sells2TestOn() : sells2On())))
       await collect(job, b, nowMs).catch((e) => {
         console.error("sells2: a batch could not be read yet", statusOf(e) ?? "no answer");
         return false;
@@ -403,6 +406,8 @@ export async function sells2Step(o: StepOpts = {}): Promise<boolean> {
     // Companies settled without asking anybody leave room for the next ones in the same look.
     for (let i = 0; i < 20 && (await nextOfRun(job, o, nowMs)); i++);
     await nextOfTest(job, o, nowMs);
+    // Stopped by an admin: the pages' words go once its last batch is in.
+    if (job.test?.endedAt && !job.open.some((b) => b.test)) await dropItems(job.test.id);
     return true;
   } finally {
     mem.running = false;
@@ -411,6 +416,6 @@ export async function sells2Step(o: StepOpts = {}): Promise<boolean> {
 
 /** From the job timer, in the process that reads websites. Goes on by itself: a look never waits for it. */
 export function sells2Tick(nowMs = Date.now()): void {
-  if (!sells2On() || !jobHere("about") || mem.running) return;
+  if (!sells2Any() || !jobHere("about") || mem.running) return;
   void sells2Step({ nowMs }).catch((e) => console.error("sells2 step failed", e instanceof Error ? e.name : "error"));
 }

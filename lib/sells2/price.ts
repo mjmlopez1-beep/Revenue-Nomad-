@@ -18,6 +18,8 @@ export function usdOf(model: string, u: Usage | null | undefined): number {
 
 /** Letters a token never goes below on a web page in English: used for the most a request could cost, never for a price given as real. */
 const FEWEST_LETTERS = 2.5;
+/** Letters as the worst rate counts them. One outside plain English can be a token or two by itself. */
+export const costLetters = (text: string): number => text.length + (FEWEST_LETTERS * 2 - 1) * (text.match(/[^\x00-\x7f]/g)?.length ?? 0);
 /** The most one request can cost: its letters at the worst rate, the instructions written afresh, and the whole answer used. */
 export const mostUsd = (model: string, kept: number, letters: number, answerTokens: number): number =>
   usdOf(model, { cache_creation_input_tokens: Math.ceil(kept / FEWEST_LETTERS), input_tokens: Math.ceil(letters / FEWEST_LETTERS), output_tokens: answerTokens });

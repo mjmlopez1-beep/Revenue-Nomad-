@@ -69,6 +69,8 @@ export interface TestAnswer {
   got?: Answer;
   why?: NoAnswer;
   usd: number;
+  /** Values it gave whose sentence is not on the page, or that are on no list: not kept. */
+  dropped?: number;
 }
 export interface Sells2Test {
   id: string;
@@ -90,6 +92,8 @@ export interface Sells2Ask {
   what: "run" | "test" | "stop";
   /** The test's companies. */
   ids?: string[];
+  /** Another test on purpose, after one has run. */
+  again?: true;
 }
 /** State.sells2Job. `asked` is written by the admin's request alone, the rest by the reader alone. */
 export interface Sells2Job {

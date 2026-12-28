@@ -11,6 +11,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import Module, { register } from "node:module";
+
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
 
 const PORT = Number(process.env.SELLS2_PORT || 4957);
 const dir = mkdtempSync(path.join(tmpdir(), "rn-sells2-"));
@@ -53,7 +59,7 @@ Object.assign(process.env, {
   RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), RN_STARTER_CREDITS: "25", RN_ADMIN_EMAILS: "renee@example.com", RN_LOGO_LOOKUP: "off",
   RN_SCAN_TEST: "1", RN_ABOUT_TEST_PORT: String(PORT), RN_AI_TEST_BASE_URL: `http://127.0.0.1:${PORT}`, ANTHROPIC_API_KEY: "made-up-key",
 });
-for (const k of ["RN_ABOUT", "RN_ABOUT_SELLS", "RN_SELLS2", "RN_SELLS2_MODEL", "RN_SELLS2_USD", "RN_SPEND_BUDGET_USD", "RN_SPEND_BASE_USD", "RN_LIKE2", "RESEND_API_KEY", "RN_SCAN", "RN_WORKER", "RN_ROLE"]) delete process.env[k];
+for (const k of ["RN_ABOUT", "RN_ABOUT_SELLS", "RN_SELLS2", "RN_SELLS2_TEST", "RN_SELLS2_MODEL", "RN_SELLS2_USD", "RN_SPEND_BUDGET_USD", "RN_SPEND_BASE_USD", "RN_LIKE2", "RESEND_API_KEY", "RN_SCAN", "RN_WORKER", "RN_ROLE"]) delete process.env[k];
 
 let passed = 0;
 let failed = 0;
@@ -115,6 +121,8 @@ let next: "ok" | "lost" | "drop" | 400 | 429 | 401 = "ok";
 let results = 0;
 const paths: string[] = [];
 const USAGE = { input_tokens: 1000, output_tokens: 300, cache_creation_input_tokens: 0, cache_read_input_tokens: 1600 };
+/** Set by a check to make answers cost more. */
+let usageNow: Record<string, number> = USAGE;
 const COST = ((1000 * 4 + 300 * 20 + 1600 * 0.2) / 1e6) * 0.5;
 const hostIn = (r: Req) => /https?:\/\/([a-z]+)\.test/.exec(r.params.messages[0].content)?.[1] ?? "";
 const view = (b: Batch) => ({
@@ -122,7 +130,7 @@ const view = (b: Batch) => ({
   request_counts: b.ended ? { processing: 0, succeeded: b.requests.length, errored: 0, canceled: 0, expired: 0 } : { processing: b.requests.length, succeeded: 0, errored: 0, canceled: 0, expired: 0 },
   results_url: b.ended ? `http://127.0.0.1:${PORT}/v1/messages/batches/${b.id}/results` : null,
 });
-const message = (r: Req, stop: string, text: string) => ({ type: "succeeded", message: { id: "msg_1", type: "message", role: "assistant", model: r.params.model, stop_reason: stop, stop_sequence: null, content: text ? [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text }] : [], usage: USAGE } });
+const message = (r: Req, stop: string, text: string) => ({ type: "succeeded", message: { id: "msg_1", type: "message", role: "assistant", model: r.params.model, stop_reason: stop, stop_sequence: null, content: text ? [{ type: "thinking", thinking: "", signature: "x" }, { type: "text", text }] : [], usage: usageNow } });
 function resultOf(r: Req) {
   const h = hostIn(r);
   if (h === "refuse") return message(r, "refusal", "");
@@ -183,7 +191,7 @@ const table = await import("../lib/table");
 const { sells2Step, readResult } = await import("../lib/sells2/run");
 const { askFor, sells2Report, testIds, TEST_OF } = await import("../lib/sells2/admin");
 const { sells2Targets, dueSells2, AGAIN_DAYS, RETRY_DAYS } = await import("../lib/sells2/store");
-const { sells2On, sells2Model, sells2RunUsd, READER_IDS, READERS } = await import("../lib/sells2/config");
+const { sells2On, sells2Model, sells2RunUsd, sells2TestUsd, READER_IDS, READERS } = await import("../lib/sells2/config");
 const { usdOf, mostUsd } = await import("../lib/sells2/price");
 const { SCHEMA, SYSTEM, checkAnswer, tidyWhat } = await import("../lib/sells2/ask");
 const { textOf, markOf, pageSaying } = await import("../lib/sells2/text");
@@ -236,6 +244,17 @@ eq("the companies named by their websites, the unknown one left out", await test
 check("else a fixed list, the same each time, never more than 100", TEST_OF === 100 && JSON.stringify(await testIds()) === JSON.stringify(await testIds()) && (await testIds()).length === names.length);
 // Started by hand here: askFor would start its own look.
 const { askSells2, saveSells2 } = await import("../lib/sells2/store");
+check("the full reader's switch starts no test", /RN_SELLS2_TEST/.test((await askFor("test")) ?? ""));
+await askSells2({ id: "t0", at: T0, what: "test", ids: await testIds(three) });
+await step();
+check("  not even one already asked for", batches.length === 0 && !(await flush()).sells2Job.test);
+process.env.RN_SELLS2 = "";
+process.env.RN_SELLS2_TEST = "1";
+check("the test's switch starts no run", /RN_SELLS2=1/.test((await askFor("run")) ?? ""));
+await askSells2({ id: "r0", at: T0, what: "run" });
+await step();
+check("  not even one already asked for", batches.length === 0 && seen.length === 0 && !(await flush()).sells2Job.run);
+check("the test's cap is $5: the setting lowers it and never raises it", sells2TestUsd({}) === 5 && sells2TestUsd({ RN_SELLS2_USD: "50" }) === 5 && sells2TestUsd({ RN_SELLS2_USD: "1" }) === 1);
 const valuesBefore = JSON.stringify(disk().values);
 await askSells2({ id: "t1", at: T0, what: "test", ids: await testIds(three) });
 for (let i = 0; i < 8; i++) {
@@ -262,6 +281,8 @@ check("only pages the site's robots.txt allows, and never a team page", !seen.so
 
 /* ---------- a run ---------- */
 console.log("\nA run");
+process.env.RN_SELLS2 = "1";
+process.env.RN_SELLS2_TEST = "";
 eq("hiring now is read first, then the ones near a member's client, then the rest", (await sells2Targets(3, clock)).map((t) => t.id).slice(0, 3), ["c_steer", "c_blank", "c_member"]);
 batches.length = 0;
 await askSells2({ id: "r1", at: T0, what: "run" });
@@ -408,6 +429,50 @@ const more = seenNow.companies.filter((c) => c.sellsMore);
 check("with it on, likeness reads it, and a hidden company's own words stay out", seenNow.me?.like2 === true && more.length > 0 && more.every((c) => !c.hidden || !c.sellsMore?.what), more.map((c) => [c.hidden, c.sellsMore]));
 check("nobody but an admin is sent the reader's notes", !JSON.stringify(seenNow).includes("sells2Job") && !JSON.stringify(seenNow).includes("Shift scheduling software for restaurants"));
 
+/* ---------- the test, once and under its cap ---------- */
+console.log("\nThe test runs once, under its cap");
+{
+  process.env.RN_SELLS2 = "";
+  process.env.RN_SELLS2_TEST = "1";
+  batches.length = 0;
+  clock = NOW + 500 * DAY;
+  const values = JSON.stringify((await flush()).values);
+  const start = async (id: string, again: boolean) => askSells2({ id, at: T0, what: "test", ids: await testIds(three), ...(again ? { again: true as const } : {}) });
+  const looks = async (n: number) => {
+    for (let i = 0; i < n; i++) {
+      await step();
+      if (batches.length) batches[batches.length - 1].ended = true;
+    }
+    return (await flush()).sells2Job.test;
+  };
+  check("a second test is refused without a new start on purpose", /already run/.test((await askFor("test")) ?? ""));
+  await start("t2", false);
+  await looks(2);
+  check("  by the reader itself too", batches.length === 0);
+  // The first reader's answers cost so much that the second one's most no longer fits in the $5.
+  usageNow = { ...USAGE, output_tokens: 165_500 };
+  await start("t3", true);
+  const t3 = await looks(6);
+  const real = 3 * usdOf(READER_IDS[0], usageNow);
+  eq("on purpose it runs again, and stops before a batch whose most does not fit in what is left of $5", [batches.length, t3.why, Object.keys(t3.usd)], [1, "the cap is reached", [READER_IDS[0]]]);
+  check("  counted from what the answers really cost", real > 4.9 && real < 5 && Math.abs(t3.usd[READER_IDS[0]] - real) < 1e-9, t3.usd);
+  usageNow = USAGE;
+  process.env.RN_SELLS2_USD = "0.001";
+  await start("t4", true);
+  const t4 = await looks(3);
+  check("a cap below the first batch's most sends nothing", batches.length === 1 && t4.why === "the cap is reached" && !Object.keys(t4.usd).length, t4);
+  delete process.env.RN_SELLS2_USD;
+  const { costLetters } = await import("../lib/sells2/price");
+  check("letters outside plain English count for more in the most a batch can cost", costLetters("abc") === 3 && costLetters("\u65e5\u672c") === 10);
+  clock = NOW + 540 * DAY;
+  await start("t5", true);
+  await step();
+  await askSells2({ id: "x5", at: T0, what: "stop" });
+  await looks(3);
+  check("a stop sends nothing more, takes in what is out and drops the pages' words", batches.length === 2 && !disk().sells2Job.open.length && readdirSync(path.join(dir, "sells2")).length === 0, [batches.length, disk().sells2Job.open]);
+  check("no test wrote to a company", JSON.stringify(disk().values) === values);
+}
+
 /* ---------- the admin's address, and what the public pages say ---------- */
 console.log("\nThe address and the public words");
 {
@@ -422,12 +487,31 @@ console.log("\nThe address and the public words");
   eq("admins only", [as.status, (await ask(null)).status, (await ask("tok-sal")).status, (await ask("tok-ada", undefined, "; rn_as_member=1")).status], [200, 401, 403, 403]);
   check("  who see the last test, the cap, and no key", !!as.json.test && as.json.capUsd === 5 && !JSON.stringify(as.json).includes("made-up-key"));
   eq("a word it doesn't know is refused, and a member can start nothing", [(await ask("tok-ada", { op: "buy" })).status, (await ask("tok-sal", { op: "run" })).status], [400, 403]);
+  eq("with the test's switch alone the address is there, and a run is refused", [as.status, (await ask("tok-ada", { op: "run" })).status], [200, 409]);
+  const { NextRequest: Req } = await import("next/server");
+  const fileOf = async (q: string) => (await GET(new Req(`http://localhost/api/admin/sells2?${q}=1`, { headers: { cookie: "rn_table=tok-ada" } }))) as Response;
+  const listed = await fileOf("list");
+  check("the list and the answers come as files", /attachment/.test(listed.headers.get("content-disposition") ?? "") && ((await listed.json()) as { website: string }[]).every((x) => x.website) && !!((await (await fileOf("answers")).json()) as { test: { counts: object } }).test.counts);
+  process.env.RN_SELLS2 = "1";
   const key = process.env.ANTHROPIC_API_KEY;
   process.env.ANTHROPIC_API_KEY = "";
   check("with no key a run says so", /no key/.test((await ask("tok-ada", { op: "run" })).json.error ?? ""));
   process.env.ANTHROPIC_API_KEY = key;
+  {
+    const { renderToStaticMarkup: draw } = await import("react-dom/server");
+    const React = await import("react");
+    (globalThis as { React?: unknown }).React = React;
+    const { SellsTestCard } = await import("../app/post/admin3/SellsTest");
+    const rep = await sells2Report();
+    const card = (d: typeof rep) => draw(React.createElement(SellsTestCard, { d, start: () => {}, stop: () => {}, busy: false }));
+    const none = card({ ...rep, test: null, waiting: false, out: [] });
+    check("Admin's card starts the test, and offers the list first", none.includes("Start the test") && none.includes("?list=1") && none.includes("$5.00"), none);
+    const after = card({ ...rep, waiting: false, out: [] });
+    check("  and then shows what was spent, each reader and each company", ["Spent", "Run it again", "See each company", "?answers=1", ...READER_IDS.slice(0, 1)].every((x) => after.includes(x)), after.slice(0, 900));
+  }
   process.env.RN_SELLS2 = "";
-  eq("with the switch off the address is not there, for an admin too", [(await ask("tok-ada")).status, (await ask("tok-ada", { op: "run" })).status], [404, 404]);
+  process.env.RN_SELLS2_TEST = "";
+  eq("with both switches off the address is not there, for an admin too", [(await ask("tok-ada")).status, (await ask("tok-ada", { op: "run" })).status], [404, 404]);
   const { renderToStaticMarkup } = await import("react-dom/server");
   const React = await import("react");
   (globalThis as { React?: unknown }).React = React;
