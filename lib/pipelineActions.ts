@@ -1005,10 +1005,13 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const before = new Map<string, string>();
   /** What is said about a deal, said again once Merlin has looked at it (below). */
   let after: { id: string; say: (d: P.PipelineEntry) => string }[] = [];
+  /** The deals an add made, so its Undo takes out those and no other. */
+  let fresh: string[] = [];
   const change = (s: State, seed: Seed): string => {
     // A change can run twice (another one in its batch was refused): it starts from nothing each time.
     before.clear();
     after = [];
+    fresh = [];
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const log = ((s.pipeline ??= {})[me.id] ??= P.emptyPipeline());
@@ -1144,7 +1147,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
             continue;
           }
           const r = P.addEntry(log, { id: newId(), companyId: cid, nowMs, source: a.from === "crystal" && crystal.has(cid) ? "crystal" : "record", wake: p2 });
-          if (r.created) added++;
+          if (r.created) (added++, fresh.push(r.entry.id));
           else if (r.woke) woke++;
           else had++;
         }
@@ -1447,7 +1450,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     if (d) message = say(d);
   }
   const ids = mine.filter((e) => e.markUndo && P.undoAtOf(e.markUndo) === tap).map((e) => e.id);
-  return { message, pipeline: pipelineViewOf(seed, s, me, nowMs), ...(ids.length ? { tap: { at: tap, ids } } : {}) };
+  return { message, pipeline: pipelineViewOf(seed, s, me, nowMs), ...(ids.length ? { tap: { at: tap, ids } } : {}), ...(a.type === "pipeline.add" ? { made: fresh } : {}) };
 }
 
 /** "I mark a note sent" (lib/workflows, RN_WORKFLOWS_V2): one event for the company the member marked, named as they see it. */

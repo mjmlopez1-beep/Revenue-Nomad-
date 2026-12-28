@@ -82,8 +82,8 @@ export interface VisitorFacts {
 
 /** A row's own key, which stands for the company to this member alone. */
 const lookRef = (member: string, company: string): string => tableInternals.pubId(`look ${member} ${company}`);
-/** Everything a screen needs for this member, or null while off. `pool`: what is at others too (an alert never reads it). `tell`: what a Slack post needs. */
-export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, tell = false): Promise<VisitorFacts | null> {
+/** Everything a screen needs for this member, or null while off. `pool`: what is at others too (an alert never reads it). `tell`: what a Slack post needs. `home`: with `pool` off, what Home's card adds: what an unnamed company is, and who opened a link. */
+export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, tell = false, home = false): Promise<VisitorFacts | null> {
   if (!visitorsOn()) return null;
   const go = (await settledFns([me.id], nowMs)).get(me.id);
   const [seed, s, p, wrong] = await Promise.all([loadSeed(), loadState(), visitorsPool(), settledWrong()]);
@@ -135,7 +135,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
   const names = plan
     ? await claimNames(me.id, plan, [...own7.map((r) => ({ company: r.company, latest: r.latest })), ...told.filter((x) => !open(x)).sort((a, b) => (lockedOrder(a) < lockedOrder(b) ? -1 : 1)).map((company) => ({ company, latest: null }))], nowMs)
     : null;
-  const words = pool || tell ? await describer(seed, s, fn, warmOpensOf(seed, s, me).nameOnly) : null;
+  const words = pool || tell || home ? await describer(seed, s, fn, warmOpensOf(seed, s, me).nameOnly) : null;
   const made = new Map<string, SeenCompany>();
   const seen = (company: string): SeenCompany => {
     const had = made.get(company);
@@ -162,7 +162,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
   const refOf = (host: string): string | null => (mine.some((r) => r.company === host) && !seen(host).locked ? lookRef(me.id, host) : null);
   return {
     since: firsts[0] ?? null,
-    people: pool && look2On() ? peopleByLink(s, me.id, T.sitesAndNames(seed, s), g, refOf, nowMs) : [],
+    people: (pool || home) && look2On() ? peopleByLink(s, me.id, T.sitesAndNames(seed, s), g, refOf, nowMs) : [],
     fn: fnOf(s, me) || null,
     peers: around.fn,
     from: go ? countsFrom(go) : null,
@@ -220,7 +220,9 @@ export interface LookingView {
 /** What the screen draws (app/post/ui3/Looking.tsx). */
 export async function lookingView(me: Member, origin: string, nowMs = Date.now()): Promise<LookingView | null> {
   const f = await visitorFacts(me, nowMs);
-  if (!f) return null;
+  return f && viewOf(f, me, origin, nowMs);
+}
+async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number): Promise<LookingView> {
   const next = look2On();
   const row = ({ companyId, ...c }: SeenCompany, key: string) => ({ ...c, key, id: companyId && !(f.plan && c.locked) ? tableInternals.pubId(companyId) : null });
   return {
@@ -243,9 +245,9 @@ export async function lookingView(me: Member, origin: string, nowMs = Date.now()
 export const lookingCount = async (me: Member, nowMs = Date.now()): Promise<number> => {
   const f = await visitorFacts(me, nowMs, false);
   const not = f && look2On() ? notFit(await loadState(), me.id) : null;
-  return f?.mine.filter((r) => isNews(r) && !(not && r.company.companyId && not.has(tableInternals.pubId(r.company.companyId)))).length ?? 0;
+  return f?.mine.filter((r) => isNews(r) && !(not && r.company.companyId && !(f.plan && r.company.locked) && not.has(tableInternals.pubId(r.company.companyId)))).length ?? 0;
 };
-/** The public ids of what they marked Not a fit (lib/ui3.ts). A locked company can't be: its row has no id. */
+/** The public ids of what they marked Not a fit (lib/ui3.ts). One that is locked now is on the list and in the number, whatever it was marked while it had a name: its row has no id, and leaving it out would say which it is. */
 const notFit = (s: State, member: string): ReadonlySet<string> => new Set(s.profiles[member]?.ui3Hidden ?? []);
 
 /** Home's card (GET ?home=1): the two that looked last of the companies in the number, and whether there is a place to look at yet. */
@@ -259,8 +261,10 @@ export interface LookingHome {
 }
 export async function lookingHome(me: Member, origin: string, nowMs = Date.now()): Promise<LookingHome | null> {
   if (!look2On()) return null;
-  const v = await lookingView(me, origin, nowMs);
-  if (!v) return null;
+  // Their own places alone: what looked at others is not on the card, and being told of one there takes a place and a name of the month.
+  const f = await visitorFacts(me, nowMs, false, false, true);
+  if (!f) return null;
+  const v = await viewOf(f, me, origin, nowMs);
   const not = notFit(await loadState(), me.id);
   const rows = v.mine.filter((r) => isNews(r) && !(r.id && not.has(r.id)));
   return { today: v.today, ready: v.places.some((p) => p.linked) || v.look2!.people.length > 0, n: rows.length, rows: rows.slice(0, 2), plan: v.plan };

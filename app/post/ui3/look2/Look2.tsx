@@ -9,7 +9,7 @@
  * names as a reader opened a private link this member sent them, by the name the member typed (lib/visitors/people.ts).
  * Free sees the same page with no names: the server sends none.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { useToast } from "../../../ui/shared";
 import { menuKeys, useLayer } from "../../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -22,7 +22,7 @@ import { openPlans } from "../../Billing";
 import { useMedia } from "../../hooks";
 import { fitsIcp } from "../../model";
 import { openEvidence } from "../../evidence/open";
-import { addTargets, dealsAt, pipelineAct, UNDO_MS, usePipeline } from "../../pipelineStore";
+import { addTargets, pipelineAct, UNDO_MS, usePipeline } from "../../pipelineStore";
 import { lookOpenedDone, useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { icpIsBlank } from "@/lib/idealClient";
@@ -39,7 +39,7 @@ import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
 import { SetUp2 } from "./SetUp2";
-import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, chartOf, dayCount, daysIn, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, readOf, rowsOf, showWords, shownRows, sinceWords, timeWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
+import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysIn, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, readOf, rowsOf, showWords, shownRows, sinceWords, timeWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
 import "../looking.css";
 import "./look2.css";
 
@@ -78,6 +78,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const not = useMemo(() => new Set(c.me.ui3Hidden ?? []), [c.me.ui3Hidden]);
   useEffect(() => void (view && (lookOpenedDone(), setLookCount(view.mine.filter((r) => isNews(r) && !(r.id && not.has(r.id))).length))), [view, not]);
   const rows = useMemo(() => (view ? rowsOf(view, not) : []), [view, not]);
+  const still = useStill(useMemo(() => [...rows.map((x) => x.key), ...(view?.others ?? []).map((r) => r.key)], [rows, view]));
   const ids = useMemo(() => [...new Set([...rows.map((x) => x.r), ...(view?.others ?? [])].flatMap((r) => (r?.id && !r.shut ? [r.id] : [])))], [rows, view]);
   const step = useNextStep(ids);
   const pipe = usePipeline(true).view;
@@ -140,11 +141,11 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
       {view.others.length === 1 ? "1 company" : `${view.others.length} companies`} looked at other {peersWord(view.peers)}
     </button>
   ) : null;
-  if (at === "others" && view.others.length) return <Others view={view} step={step} set={setView} back={() => setAt("list")} />;
+  if (at === "others" && view.others.length) return <Others view={view} step={step} set={setView} still={still} back={() => setAt("list")} />;
   if (at === "setup" || !rows.length)
     return (
       <PageShell template="list">
-        <div className="u3-wrap" data-looking="setup">
+        <div className="u3-wrap" data-looking="setup" onClickCapture={still}>
           {rows.length ? <Back onClick={() => setAt("list")} /> : head}
           <SetUp2 view={view} set={setView} none={!rows.length} />
           {rows.length ? null : (
@@ -174,7 +175,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     const r = await addTargets(add);
     setBusy(false);
     if (!r.ok) return toast(r.message || "That didn't go through. Try again.", true);
-    const deals = dealsAt(add);
+    const deals = r.made ?? [];
     toast(r.message || "Added to your targets.", false, {
       ms: UNDO_MS,
       ...(deals.length ? { action: { label: "Undo", onClick: () => void pipelineAct({ type: "pipeline.remove", id: deals[0], ids: deals }).then((u) => toast(u.message, !u.ok)) } } : {}),
@@ -195,7 +196,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
 
   return (
     <PageShell template="list">
-      <div className={`u3-wrap lk l2${picked ? " picked" : ""}`} data-looking="list" data-look2>
+      <div className={`u3-wrap lk l2${picked ? " picked" : ""}`} data-looking="list" data-look2 onClickCapture={still}>
         <div className="lk-top">
           {head}
           <h1 className="lk-h1" aria-live="polite">
@@ -310,6 +311,18 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
     </PageShell>
   );
 }
+/** Taps are left alone this long once a company goes. */
+const STILL_MS = 500;
+/** When one of these rows goes ("Not a fit", "Wrong company"), the next company takes its place under the finger: the second half of a double tap does nothing. */
+function useStill(keys: readonly string[]): (e: MouseEvent<HTMLElement>) => void {
+  const had = useRef(keys);
+  const until = useRef(0);
+  useLayoutEffect(() => {
+    if (had.current.some((k) => !keys.includes(k))) until.current = performance.now() + STILL_MS;
+    had.current = keys;
+  }, [keys]);
+  return useCallback((e) => void (performance.now() < until.current && (e.preventDefault(), e.stopPropagation())), []);
+}
 const flip = (xs: readonly Extra[], x: Extra): Extra[] => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
 /** How many choices beside the time are not as they start. */
 const picks = (s: Show): number => (s.place ? 1 : 0) + s.only.length + (s.order === START.order ? 0 : 1);
@@ -337,7 +350,7 @@ function PickMenu<T extends string | number>({ label, value, items, btn, close, 
   const shut = useRef(close);
   shut.current = close;
   useEffect(() => {
-    const down = (e: MouseEvent) => void (ref.current?.contains(e.target as Node) || btn.current?.contains(e.target as Node) || shut.current());
+    const down = (e: globalThis.MouseEvent) => void (ref.current?.contains(e.target as Node) || btn.current?.contains(e.target as Node) || shut.current());
     document.addEventListener("mousedown", down);
     return () => document.removeEventListener("mousedown", down);
   }, [btn]);
@@ -393,12 +406,13 @@ function ShowSheet({ show, places, extras, count, onClose, pick }: { show: Show;
 
 /* ---------- the list ---------- */
 
-const rowName = (x: Row, i: Parameters<typeof nameOf>[1]): string => (x.r ? nameOf(x.r, i) : (x.people[0].company ?? x.people[0].name));
+const rowName = (x: Row, i: Parameters<typeof nameOf>[1]): string => (x.r ? nameOf(x.r, i) : byOther(x) ? otherWords(x.seen[0].who!.name) : (x.people[0].company ?? x.people[0].name));
 /** The company's logo; a company the member typed, by its letters; a person alone, by theirs. */
 function Tile({ x, s }: { x: Row; s: number }) {
   const c = useApp();
   if (x.r) return <Logo r={x.r} i={x.r.id ? c.byId.get(x.r.id) ?? null : null} s={s} />;
   const p = x.people[0];
+  if (byOther(x)) return <Av name="Someone" s={s} hid />;
   if (!p.company) return <Av name={p.name} s={s} />;
   const typed = { id: null, name: p.company, website: null, locked: false } as unknown as LookingRow;
   return <Logo r={typed} i={null} s={s} />;
@@ -469,7 +483,7 @@ function Chart({ rows, show, today }: { rows: readonly Shown[]; show: Show; toda
 /** What they looked at, by how many looked. */
 function Reads({ rows }: { rows: readonly Shown[] }) {
   const xs = readOf(rows).slice(0, 6);
-  const all = rows.every((x) => x.r || x.people[0].company);
+  const all = rows.every((x) => x.r || (x.people[0].company && !byOther(x)));
   return (
     <section className="l2-reads" aria-labelledby="l2-reads-h" data-look-reads>
       <h2 id="l2-reads-h">What they looked at</h2>
@@ -504,7 +518,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
   const name = rowName(x, i);
   const shut = !!plan && !!r?.locked;
   const deal = r?.id ? dealOf(pipe?.entries, r.id) : null;
-  const line = r ? sizePlace(r.about) : x.people[0].company ? x.people.map((p) => p.name).join(", ") : null;
+  const line = r ? sizePlace(r.about) : x.people[0].company && !byOther(x) ? [...new Set(x.seen.flatMap((e) => (e.who && !e.who.other ? [e.who.name] : [])))].join(", ") : null;
   const why = r ? (r.locked ? (r.about.hiring ? `This company is hiring a ${r.about.hiring}.` : null) : (rec?.reason?.line ?? null)) : null;
   const write = x.people.find((p) => p.write);
   const wrong = async () => {
@@ -542,7 +556,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
           <li key={n}>
             <i className={`l2-c ${e.place}`} aria-hidden />
             <span>
-              {e.who ? openedWords(e.who.name, e.what) : e.what}
+              {e.who ? openedWords(e.who, e.what) : e.what}
               {e.who?.forwarded ? <small>{e.who.forwarded}</small> : null}
             </span>
             <time dateTime={e.day}>{dayWord(e.day, today)}</time>
@@ -671,7 +685,7 @@ function WayIn({ rec, deal }: { rec: CompanyRecord | null; deal: Parameters<type
 /* ---------- at other fractionals ---------- */
 
 /** The companies that looked at others of their function: a list of its own, one tap from the page. */
-function Others({ view, step, set, back }: { view: LookingView; step: ReturnType<typeof useNextStep>; set: (v: LookingView) => void; back: () => void }) {
+function Others({ view, step, set, still, back }: { view: LookingView; step: ReturnType<typeof useNextStep>; set: (v: LookingView) => void; still: ReturnType<typeof useStill>; back: () => void }) {
   const c = useApp();
   const [sel, setSel] = useState<string | null>(null);
   const phone = useMedia("(max-width: 999px)");
@@ -682,7 +696,7 @@ function Others({ view, step, set, back }: { view: LookingView; step: ReturnType
   const unnamed = view.others.filter((r) => r.locked).length;
   return (
     <PageShell template="list">
-      <div className={`u3-wrap lk${picked ? " picked" : ""}`} data-looking="others">
+      <div className={`u3-wrap lk${picked ? " picked" : ""}`} data-looking="others" onClickCapture={still}>
         <div className="lk-top">
           <Back onClick={back} />
           <h1 className="lk-h1">{othersWords(view.others.length, view.peers)}</h1>

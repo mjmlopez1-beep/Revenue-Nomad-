@@ -358,8 +358,8 @@ export async function claimShown(member: string, own: readonly string[], others:
  * that aren't open to them anyway, the ones to name first at the front; `latest`: the day it last looked at them, or null for one that looked at others.
  *
  * A name once given stays, whatever the plan does in between, so a member who comes back to Pro sees it again and it isn't counted twice.
- * It counts in the month it was given, and in a later one when the company looks at them again and there is room. One that was hidden
- * with "Wrong company?", or is hidden from everyone, doesn't count.
+ * It counts in the month it was given, and in a later one when the company looks at them again and there is room. One this member hid
+ * with "Wrong company?" still counts: "Show again" brings its name back. One that is hidden from everyone doesn't.
  */
 export async function claimNames(member: string, plan: VisitorPlan, news: readonly { company: string; latest: string | null }[], nowMs = Date.now()): Promise<{ named: Set<string>; used: number }> {
   if (plan === "free") return { named: new Set(), used: 0 };
@@ -368,7 +368,7 @@ export async function claimNames(member: string, plan: VisitorPlan, news: readon
     const [today, month] = [dayOf(nowMs), monthOf(nowMs)];
     const rows = (
       await p.query<{ company: string; month: string; last: string; wrong: boolean }>(
-        `SELECT company, month::text AS month, last::text AS last, (company IN (SELECT company FROM visitor_wrong WHERE member = $1) OR company IN (${SETTLED})) AS wrong FROM visitor_names WHERE member = $1`,
+        `SELECT company, month::text AS month, last::text AS last, company IN (${SETTLED}) AS wrong FROM visitor_names WHERE member = $1`,
         [member],
       )
     ).rows;

@@ -2,6 +2,8 @@
  * Who opened a private case study link a member sent them (lib/caseShare), for that member alone: the name is the one they typed when they
  * made the link, so it is nobody's guess and takes none of a month's names. Read from the member's own links and nothing else: no other
  * member's link, and no visit to a website or a profile. Their address is only in the member's own mail link.
+ *
+ * The name stands for the first reader of a link alone. Merlin can't tell who a second one is, so their days are kept apart (`others`).
  */
 import type { State } from "../table";
 import { CASE_SHARE_KEEP, followUpHref, forwardLine, type ShareLink } from "../caseShare/types";
@@ -15,8 +17,8 @@ export interface LinkPerson {
   company: string | null;
   /** The row of that company on this member's list (LookingRow.key), when it is there by name. */
   row: string | null;
-  /** One per link: the case study, the days it was opened, the newest first, and "1 new reader: likely forwarded". */
-  opened: { study: string; days: string[]; forwarded: string | null }[];
+  /** One per link: the case study, the days its first reader opened it, the days anyone else with the link did, the newest first, and "1 new reader: likely forwarded". */
+  opened: { study: string; days: string[]; others: string[]; forwarded: string | null }[];
   /** Opens the member's own email to them, when they gave an address. */
   write: string | null;
 }
@@ -52,16 +54,18 @@ export function peopleByLink(s: State, member: string, file: { host: ReadonlyMap
   };
   const out = new Map<string, LinkPerson>();
   for (const l of links) {
-    const days = [...new Set(l.opens.map((o) => dayOf(Date.parse(o.at))))].filter((d) => d > from).sort((a, b) => b.localeCompare(a));
-    if (!days.length) continue;
+    const daysBy = (first: boolean) => [...new Set(l.opens.filter((o) => (o.r === 0) === first).map((o) => dayOf(Date.parse(o.at))))].filter((d) => d > from).sort((a, b) => b.localeCompare(a));
+    const [days, others] = [daysBy(true), daysBy(false)];
+    if (!days.length && !others.length) continue;
     const company = l.to.company ?? null;
     const site = siteOf(l);
     const who = `${plain(l.to.name)} ${plain(company ?? site ?? l.to.email ?? "")}`;
     const p = out.get(who) ?? out.set(who, { key: l.id, name: l.to.name, company, row: null, opened: [], write: null }).get(who)!;
     p.row ??= [...(site ? [site] : []), ...(company ? hostsNamed(company) : [])].map(refOf).find((x) => !!x) ?? null;
     const study = studyOf(s, member, l);
-    p.opened.push({ study, days, forwarded: forwardLine(l.readers.length - 1) });
+    p.opened.push({ study, days, others, forwarded: forwardLine(l.readers.length - 1) });
     p.write ??= followUpHref({ email: l.to.email ?? null, caseTitle: study });
   }
-  return [...out.values()].map((p) => ({ ...p, opened: p.opened.sort((a, b) => b.days[0].localeCompare(a.days[0])) })).sort((a, b) => b.opened[0].days[0].localeCompare(a.opened[0].days[0]) || a.name.localeCompare(b.name));
+  const last = (o: LinkPerson["opened"][number]): string => ((o.days[0] ?? "") > (o.others[0] ?? "") ? o.days[0] : o.others[0]);
+  return [...out.values()].map((p) => ({ ...p, opened: p.opened.sort((a, b) => last(b).localeCompare(last(a))) })).sort((a, b) => last(b.opened[0]).localeCompare(last(a.opened[0])) || a.name.localeCompare(b.name));
 }

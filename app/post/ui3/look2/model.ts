@@ -54,8 +54,8 @@ export interface Seen {
   place: Place;
   /** "Pricing page", "Dunmere Freight case study". */
   what: string;
-  /** Who opened it, for a private link. */
-  who?: { name: string; forwarded: string | null };
+  /** Whose private link was opened. `other`: by someone else who has it, never by the one named. */
+  who?: { name: string; other: boolean; forwarded: string | null };
 }
 export interface Row {
   key: string;
@@ -68,7 +68,7 @@ export interface Row {
 const back = (today: string, n: number): string => new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
 const seenOf = (r: LookingRow | null, people: readonly LinkPerson[]): Seen[] =>
   [
-    ...people.flatMap((p) => p.opened.flatMap((o) => o.days.map((day): Seen => ({ day, place: "case", what: o.study, who: { name: p.name, forwarded: o.forwarded } })))),
+    ...people.flatMap((p) => p.opened.flatMap((o) => [...o.days.map((day) => ({ day, other: false })), ...o.others.map((day) => ({ day, other: true }))].map(({ day, other }): Seen => ({ day, place: "case", what: o.study, who: { name: p.name, other, forwarded: other || !o.others.length ? o.forwarded : null } })))),
     ...(r?.days ?? []).flatMap((d) => pagesOf(d.pages).map((x): Seen => ({ day: d.day, place: x.kind === "profile" ? "profile" : "site", what: x.word }))),
   ].sort((a, b) => b.day.localeCompare(a.day));
 
@@ -95,6 +95,8 @@ export function rowsOf(v: Pick<LookingView, "mine" | "look2">, not: ReadonlySet<
     ...[...alone.values()].map((ps): Row => ({ key: ps[0].key, r: null, people: ps, seen: seenOf(null, ps) })),
   ];
 }
+/** Only someone else with the link opened it: neither the person nor the company the member typed is known to have looked. */
+export const byOther = (x: Pick<Row, "r" | "seen">): boolean => !x.r && x.seen.length > 0 && x.seen.every((e) => !!e.who?.other);
 /** Different days, however many things on one. */
 export const daysIn = (seen: readonly Pick<Seen, "day">[]): number => new Set(seen.map((x) => x.day)).size;
 
@@ -128,9 +130,9 @@ export const extrasFor = (plan: LookingView["plan"], icp: boolean): Extra[] => E
 /* ---------- the words ---------- */
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-/** "3 companies and 1 person looked at you." A person counts apart only when the member never said where they work. */
+/** "3 companies and 1 person looked at you." A person counts apart when the member never said where they work, and when it was someone else with the link. */
 export function headWords(xs: readonly Row[]): string {
-  const people = xs.filter((x) => !x.r && !x.people[0].company).length;
+  const people = xs.filter((x) => !x.r && (!x.people[0].company || byOther(x))).length;
   const cos = xs.length - people;
   return `${[cos ? plural(cos, "company", "companies") : "", people ? plural(people, "person", "people") : ""].filter(Boolean).join(" and ")} looked at you.`;
 }
@@ -141,10 +143,12 @@ export const noneWords = (s: Show): string => (s.place || s.only.length ? "No co
 export const sinceWords = (since: string | null, s: Pick<Show, "time">, today: string): string | null => (since && since > back(today, s.time - 1) ? (since === today ? "Merlin started looking today." : `Merlin started looking ${shortDay(since)}.`) : null);
 export const dayCount = (n: number): string => plural(n, "day", "days");
 const first = (name: string) => name.trim().split(/\s+/)[0] || name;
-/** "Renee opened your Dunmere Freight case study": the name the member typed. */
-export const openedWords = (name: string, what: string): string => `${first(name)} opened your ${/^Case study$/.test(what) ? "case study" : what}`;
+/** "Someone with Renee's link": Merlin can't tell who. */
+export const otherWords = (name: string): string => `Someone with ${first(name)}'s link`;
+/** "Renee opened your Dunmere Freight case study": the name the member typed, for the first reader of their link alone. */
+export const openedWords = (who: Pick<NonNullable<Seen["who"]>, "name" | "other">, what: string): string => `${who.other ? otherWords(who.name) : first(who.name)} opened your ${/^Case study$/.test(what) ? "case study" : what}`;
 /** The line under a company's name: the last thing it looked at. */
-export const lastWords = (x: Pick<Row, "seen">): string => (x.seen[0].who ? openedWords(x.seen[0].who.name, x.seen[0].what) : x.seen[0].what);
+export const lastWords = (x: Pick<Row, "seen">): string => (x.seen[0].who ? openedWords(x.seen[0].who, x.seen[0].what) : x.seen[0].what);
 /** What a screen reader hears for the dots: "Website 3 days, Profile 1 day". */
 export const dotWords = (seen: readonly Seen[]): string => PLACES.map((p) => [p, daysIn(seen.filter((x) => x.place === p))] as const).filter(([, n]) => n).map(([p, n]) => `${PLACE_WORDS[p]} ${dayCount(n)}`).join(", ");
 

@@ -1997,6 +1997,8 @@ export type ActionResult = {
   pipeline?: PipelineView;
   /** A pipeline action that can be taken back (pipeline.unsent): when the tap was, and the deals it changed. Left out: it changed nothing, so no Undo is offered. */
   tap?: { at: string; ids: string[] };
+  /** pipeline.add: the deals it made. One that was there already, or came back, is not among them. */
+  made?: string[];
   /** Peer actions: the Peers page as it now stands (lib/peersCore.ts PeersView). */
   peers?: PeersView;
   /** unlockMany with `quote: true`: what the run would spend. Nothing was spent. */

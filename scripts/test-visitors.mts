@@ -1232,21 +1232,32 @@ try {
     const nearly = await see();
     check("past the month's 50, the latest visitors have the names, and the rest show as on Free", nearly.plan!.used === 50 && names(nearly.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && !/zebrano-(law|build)/.test(JSON.stringify(nearly)), [nearly.plan, names(nearly.mine)]);
     const gave = (await mine(L, { op: "wrong", website: site("c_freight1") })).j;
-    check("Wrong company? gives its name back, and the next one has it", gave.plan.used === 50 && names(gave.mine) === "Freight Zebrano B,Law Zebrano A,locked" && gave.hidden.length === 1, [gave.plan, names(gave.mine)]);
+    check("Wrong company? never makes room for one more name: the one hidden still counts this month", gave.plan.used === 50 && names(gave.mine) === "Freight Zebrano B,locked,locked" && gave.hidden.length === 1, [gave.plan, names(gave.mine)]);
     const undone = (await mine(L, { op: "right", ref: gave.hidden[0].ref })).j;
-    check("shown again, it is still named, and nobody else loses theirs", names(undone.mine) === "Freight Zebrano A,Freight Zebrano B,Law Zebrano A,locked", names(undone.mine));
+    check("shown again, it is still named, and the month never holds more than 50 names", names(undone.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && undone.plan.used === 50 && (await count()) === 50, [undone.plan, names(undone.mine)]);
     // The next month.
     const nextMonth = Date.parse(`${C.monthOf(NOW + 32 * DAY - (new Date(NOW).getUTCDate() - 1) * DAY)}T18:00:00Z`);
     // What looked at others in the last 7 days is named and counts too, and how much of that is left on the 1st depends on today's date: it waits outside.
     await db.query("CREATE TEMP TABLE away AS SELECT * FROM visitor_days WHERE slug <> 'filler-12'");
     await db.query("DELETE FROM visitor_days WHERE slug <> 'filler-12'");
     const later = await see(nextMonth);
-    check("the next month has 50 new ones: the one that waited is named, and what was named before still is and doesn't count until it returns", later.mine.length === 4 && later.mine.every((r) => !r.locked) && later.plan!.used === 1, [later.plan, names(later.mine)]);
+    check("the next month has 50 new ones: the two that waited are named, and what was named before still is and doesn't count until it returns", later.mine.length === 4 && later.mine.every((r) => !r.locked) && later.plan!.used === 2, [later.plan, names(later.mine)]);
     await visits([site("c_freight2")], C.dayOf(nextMonth));
-    check("one that returns then counts in that month, once", (await see(nextMonth)).plan!.used === 2 && (await see(nextMonth)).plan!.used === 2);
+    check("one that returns then counts in that month, once", (await see(nextMonth)).plan!.used === 3 && (await see(nextMonth)).plan!.used === 3);
     await looked(site("c_freight3"), ["filler-4", "filler-5", "filler-6"], C.dayOf(nextMonth));
+    // Home (RN_LOOK2) asks only for their own places: a company at others is not on its card, so it takes no place and no name.
+    {
+      process.env.RN_LOOK2 = "1";
+      const holds = async () => JSON.stringify([await rows("SELECT company, place FROM visitor_shown WHERE member = $1 ORDER BY company", [L]), await rows("SELECT company, month::text AS month FROM visitor_names WHERE member = $1 ORDER BY company, month", [L])]);
+      const before = await holds();
+      const card = await R.lookingHome(await me(L), "https://merlin.example.com", nextMonth + DAY);
+      const route = (await mine(L, undefined, "?home=1")).status;
+      const after = await holds();
+      delete process.env.RN_LOOK2;
+      check("opening Home takes no place and no name for a company that looked at others", !!card && route === 200 && before === after, [card?.n, route, before.length, after.length]);
+    }
     const turned = [await see(nextMonth + DAY), await see(nextMonth + DAY)];
-    check("so does one that looked at others, once, and nobody loses a name at the turn of the month", turned.every((x) => x.plan!.used === 3 && names(x.others) === "Freight Zebrano C" && names(x.mine) === "Builders Zebrano A,Freight Zebrano A,Freight Zebrano B,Law Zebrano A"), turned.map((x) => [x.plan, names(x.mine), names(x.others)]));
+    check("so does one that looked at others, once, and nobody loses a name at the turn of the month", turned.every((x) => x.plan!.used === 4 && names(x.others) === "Freight Zebrano C" && names(x.mine) === "Builders Zebrano A,Freight Zebrano A,Freight Zebrano B,Law Zebrano A"), turned.map((x) => [x.plan, names(x.mine), names(x.others)]));
     await db.query("DELETE FROM visitor_days WHERE slug <> 'filler-12'");
     await db.query("INSERT INTO visitor_days SELECT * FROM away");
     await db.query("DROP TABLE away");

@@ -19,7 +19,7 @@ export const PLANS = {
 };
 export const PRO = { proUntil: iso(200), paidSince: iso(-20), interval: "month", tier: "pro" };
 const link = (slug: string) => ({ at: ago(3), found: true, imported: { at: ago(3), seats: 0, facts: 0 }, kept: { url: `https://www.revenuenomad.com/operators/${slug}` } });
-/** One private link: opened on these days (ago), by so many readers. */
+/** One private link: opened on these days (ago), by so many readers in turn, its first one first. */
 export const share = (id: string, to: { name: string; company?: string; email?: string }, opened: number[], readers = 1, caseId = "ev_1") => ({
   id, token: `${id}${"x".repeat(32)}`.slice(0, 32), caseId, to, hideClient: false, on: true, createdAt: ago(30), secs: 40, reached: [],
   opens: opened.map((d, i) => ({ at: ago(d), r: i % readers })),
@@ -40,7 +40,7 @@ export function writeLook(dir: string) {
     caseShare: {
       mem_jo: [
         share("sl_renee", { name: "Renee Colemade", company: "Juniper Grid", email: "renee@ju.example" }, [1, 4]),
-        share("sl_tom", { name: "Tom Harbormade", company: "Harborqa Mills" }, [2], 2),
+        share("sl_tom", { name: "Tom Harbormade", company: "Harborqa Mills" }, [2, 1], 2),
         share("sl_ada", { name: "Ada Alonemade", email: "ada.alonemade@gmail.com" }, [3]),
         share("sl_shut", { name: "Nobody Opened" }, []),
       ],

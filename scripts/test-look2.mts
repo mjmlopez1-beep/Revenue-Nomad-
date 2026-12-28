@@ -47,7 +47,7 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
   const today = "2027-01-02";
   const back = (n: number) => new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
   const row = (key: string, days: [number, string[]][], more: object = {}): LookingRow => ({ key, id: key, name: key, website: `${key}.example`, locked: false, shut: false, client: null, about: {}, days: days.map(([d, pages]) => ({ day: back(d), pages })), latest: back(days[0][0]), dayCount: days.length, ...more }) as unknown as LookingRow;
-  const who = (key: string, name: string, company: string | null, at: string | null, days: number[]) => ({ key, name, company, row: at, opened: [{ study: "Dunmere Freight case study", days: days.map(back), forwarded: null }], write: null });
+  const who = (key: string, name: string, company: string | null, at: string | null, days: number[], others: number[] = []) => ({ key, name, company, row: at, opened: [{ study: "Dunmere Freight case study", days: days.map(back), others: others.map(back), forwarded: others.length ? "1 new reader: likely forwarded" : null }], write: null });
   const mine = [row("fern", [[0, ["pricing", "profile"]], [2, ["home"]], [9, ["profile"]]]), row("juniper", [[1, ["about"]]]), row("vault", [[5, ["profile"]], [6, ["profile"]]], { id: null, name: null, website: null, locked: true }), row("old", [[13, ["home"]]]), row("older", [[14, ["home"]]]), row("oldest", [[59, ["home"]]]), row("client", [[3, ["home"]]], { client: "client" })];
   const v = { mine, look2: { since: back(100), links: 3, people: [who("p1", "Renee Colemade", "Juniper", "juniper", [1, 4]), who("p2", "Ada Alonemade", null, null, [3]), who("p3", "Tom Harbormade", "Harborqa", null, [2])] } } as unknown as LookingView;
   const none = new Set<string>();
@@ -80,7 +80,9 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
   check("one company is one, and four are four", n(0).length === 0 && M.headWords(n(1)) === "1 company looked at you." && M.headWords(n(4)) === "4 companies looked at you.", [M.headWords(n(1)), M.headWords(n(4))]);
   const reads = ["lib", "app"].flatMap((d) => readdirSync(d, { recursive: true, encoding: "utf8" }).map((f) => `${d}/${f}`)).filter((f) => /\.tsx?$/.test(f) && /\b(peopleByLink|LinkPerson)\b|look2[!?]?\.people/.test(readFileSync(f, "utf8")));
   check("who opened a member's own link is read by this page alone: no Slack, email, admin or connector code has it", reads.length > 0 && reads.every((f) => /^lib\/visitors\/(read|people)\.ts$/.test(f) || f.startsWith("app/post/ui3/look2/")), reads);
-  check("a person is named by what they opened, by their first name", M.lastWords(at({}).find((x) => x.key === "p2")!) === "Ada opened your Dunmere Freight case study" && M.openedWords("Ada", "Case study") === "Ada opened your case study");
+  check("a person is named by what they opened, by their first name", M.lastWords(at({}).find((x) => x.key === "p2")!) === "Ada opened your Dunmere Freight case study" && M.openedWords({ name: "Ada", other: false }, "Case study") === "Ada opened your case study");
+  const sent = M.shownRows(M.rowsOf({ mine: [], look2: { since: null, links: 2, people: [who("q1", "Renee Colemade", "Juniper", null, [4], [1]), who("q2", "Tom Harbormade", "Harborqa", null, [20], [2])] } } as unknown as LookingView, none), M.START, today, all);
+  check("a forwarded link never puts the name on someone else's reading, in the row or in the company", M.lastWords(sent[0]) === "Someone with Renee's link opened your Dunmere Freight case study" && sent[0].seen.map((e) => `${e.who!.other}${e.who!.forwarded ? "+" : ""}`).join() === "true+,false" && !M.byOther(sent[0]) && sent[1].n === 1 && M.byOther(sent[1]) && M.headWords(sent) === "1 company and 1 person looked at you.", sent);
 }
 
 /* ---------- 2. what the server sends ---------- */
@@ -136,7 +138,7 @@ try {
   check("on: the same companies, with the people who opened this member's own links beside them", !!meOn.look2 && same(pro.mine.map((r) => r.key), off.mine.map((r) => r.key)) && pro.look2!.people.map((p) => p.name).sort().join() === "Ada Alonemade,Renee Colemade,Tom Harbormade" && pro.look2!.links === 4, pro.look2);
   const juniper = pro.mine.find((r) => r.website === "ju.example")!;
   const by = (n: string) => pro.look2!.people.find((p) => p.name.startsWith(n))!;
-  check("a person is on their company's row when it looked by name, and forwarding is said", by("Renee").row === juniper.key && by("Tom").row === null && by("Tom").opened[0].forwarded === "1 new reader: likely forwarded" && by("Renee").opened[0].days.length === 2, pro.look2!.people);
+  check("a person is on their company's row when it looked by name, and forwarding is said", by("Renee").row === juniper.key && by("Tom").row === null && by("Tom").opened[0].forwarded === "1 new reader: likely forwarded" && by("Tom").opened[0].days.join() === dayOf(Date.now(), 2) && by("Tom").opened[0].others.join() === dayOf(Date.now(), 1) && by("Renee").opened[0].others.length === 0 && by("Renee").opened[0].days.length === 2, pro.look2!.people);
   check("opening a link takes none of the month's names", pro.plan!.used === off.plan!.used);
   const everyone = await Promise.all(["mem_jo", "mem_free", "mem_li", "mem_go", "mem_none", "mem_au"].map(async (id) => JSON.stringify([await view(id), await R.lookingHome(await meOf(id), "x")])));
   check("another member's link reaches nobody", !everyone.some((x) => /Otherperson|Hiddenmade/.test(x)) && !everyone.slice(1).some((x) => /Renee|Harborqa|Ada Alone/.test(x)));
@@ -157,6 +159,19 @@ try {
   const was = await R.lookingCount(await meOf("mem_jo"));
   await hide(true);
   check("Not a fit leaves the tab's number too, and Undo brings it back", (await R.lookingCount(await meOf("mem_jo"))) === was - 1 && (await hide(false), (await R.lookingCount(await meOf("mem_jo"))) === was));
+
+  // Marked while it had a name, then a move to Free: the tab, Home and the list hold it alike.
+  const proNow = structuredClone(((await t.loadState()) as Any).billing.members.mem_jo);
+  const planTo = (b: object) => t.tableInternals.mutate((d) => void ((d as Any).billing.members.mem_jo = b));
+  await planTo({ trialStartedAt: X.ago(40), trialEndsAt: X.ago(26) });
+  const shutNow = (await view("mem_jo")).mine.find((r) => r.locked && r.dayCount && !r.client)!;
+  const marked = pro.mine.find((r) => r.key === shutNow?.key)!.id!;
+  await t.tableInternals.mutate((d) => void ((d.profiles.mem_jo as Any).ui3Hidden = [marked]));
+  const [low, lowHome, lowTab] = [await view("mem_jo"), (await R.lookingHome(await meOf("mem_jo"), "x"))!, await R.lookingCount(await meOf("mem_jo"))];
+  const lowList = M.rowsOf(low, new Set([marked])).filter((x) => x.r?.dayCount && !x.r.client).length;
+  check("Not a fit and then a move to Free: the tab, Home and the list say the same number", low.plan!.name === "free" && lowTab === lowHome.n && lowTab === lowList && lowTab === was, [lowTab, lowHome.n, lowList, was]);
+  await planTo(proNow);
+  await hide(false);
 
   /* the days, at the ends of months and years, and through a clock change */
   for (const at of ["2026-12-25T15:00:00Z", "2026-12-28T04:30:00Z", "2026-12-31T23:30:00Z", "2027-01-01T04:59:00Z", "2027-01-01T18:00:00Z", "2027-03-14T12:00:00Z", "2027-11-07T12:00:00Z"]) {
@@ -302,6 +317,35 @@ try {
       await sleep(300);
       check("Back from a company is the list, with 30 days still picked", same(await names(p), month) && /show=30/.test(p.url()));
     }
+    check("on the page too, a forwarded link says someone with it, never the name", (await p.locator("[data-looking-row]", { hasText: "Harborqa Mills" }).innerText()).includes("Someone with Tom's link opened your Dunmere Freight case study"));
+    // The second half of a double tap: the button at the same place now stands for the next company.
+    const twice = async (which: string) => {
+      const before = await names(p);
+      const tapped = await p.evaluate(async (label) => {
+        const btn = () => [...document.querySelectorAll<HTMLButtonElement>("[data-looking-one] .l2-no button")].find((b) => b.innerText === label);
+        const head = () => document.querySelector("[data-looking-one] h2")?.textContent;
+        const was = head();
+        btn()!.click();
+        for (let i = 0; i < 600 && head() === was; i++) await new Promise((r) => requestAnimationFrame(r));
+        const next = head();
+        btn()?.click();
+        return [was, next, String(!!btn())];
+      }, which);
+      await sleep(1500);
+      const left = await names(p);
+      return { tapped, gone: before.filter((n) => !left.includes(n)) };
+    };
+    if (!phone) {
+      for (const which of ["Not a fit", "Wrong company"]) {
+        await p.locator("[data-looking-row]", { hasText: "Tidewell" }).click();
+        await sleep(600);
+        const x = await twice(which);
+        check(`a quick double tap on ${which} takes out one company, never the next`, same(x.gone, ["Tidewell"]) && x.tapped[1]?.startsWith("Halcyon") && x.tapped[2] === "true", x);
+        await p.locator(".toast").getByRole("button", { name: "Undo" }).first().click();
+        await sleep(900);
+        check(`and Undo brings it back (${which})`, (await names(p)).includes("Tidewell"));
+      }
+    }
     // Not a fit, and its Undo.
     await p.locator("[data-looking-row]", { hasText: "Tidewell" }).click();
     await one.getByRole("button", { name: "Not a fit" }).click();
@@ -343,6 +387,11 @@ try {
     await big.getByRole("button", { name: "Show more" }).click();
     check("all 50 rows", (await names(big)).length === 50);
     await shot(big, "pro-fifty", w, false);
+    // Added on another screen since this page was read: it was there before Add all, so Undo leaves it.
+    const other = (await (await fetch(`${U}/api/visitors/mine`, { headers: { cookie: `rn_table=${X.TOK("au")}` } })).json()) as LookingView;
+    const act = (action: object) => fetch(`${U}/api/table`, { method: "POST", headers: { cookie: `rn_table=${X.TOK("au")}`, "content-type": "application/json", origin: U }, body: JSON.stringify({ action }) }).then((r) => r.json()) as Promise<Any>;
+    const before = other.mine.find((r) => r.name === M.shownRows(M.rowsOf(other, new Set()), M.START, other.today, { fits: () => true, warm: () => true, known: () => false })[0].r!.name)!;
+    const put1 = await act({ type: "pipeline.add", companyIds: [before.id] });
     await big.locator("[data-look-addall]:visible").click();
     const undo = big.locator(".toast").getByRole("button", { name: "Undo" });
     await undo.waitFor();
@@ -350,7 +399,9 @@ try {
     const added = await deals();
     await undo.click();
     await sleep(900);
-    check("Add all adds 25 and one Undo takes out all of them", added === 25 && (await deals()) === 0, [added, await deals()]);
+    const kept = (await (await fetch(`${U}/api/table?pipeline=1`, { headers: { cookie: `rn_table=${X.TOK("au")}` } })).json()) as Any;
+    check("Add all adds 25 and one Undo takes out all of them, and leaves the target that was there before", added === 25 && put1.made?.length === 1 && same((kept.pipeline ?? kept).entries.map((e: Any) => e.id), put1.made), [added, await deals(), put1.made]);
+    await act({ type: "pipeline.remove", id: put1.made?.[0] });
     await big.context().close();
 
     // Free.
