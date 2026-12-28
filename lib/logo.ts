@@ -791,7 +791,8 @@ export function iconResponse(img: Img): Response {
       "cache-control": "public, max-age=86400",
       "x-content-type-options": "nosniff",
       "content-security-policy": img.type === "image/svg+xml" ? "default-src 'none'; style-src 'unsafe-inline'; sandbox" : "default-src 'none'; sandbox",
-      "cross-origin-resource-policy": "same-origin",
+      // The card on Revenue Nomad's page (lib/card, RN_CARD) shows these logos from another site; without it only Merlin's own pages do.
+      "cross-origin-resource-policy": process.env.RN_CARD === "1" ? "cross-origin" : "same-origin",
     },
   });
 }

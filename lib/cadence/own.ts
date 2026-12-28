@@ -34,14 +34,15 @@ export interface Own {
   in: <T>(f: () => Promise<T>) => Promise<T>;
 }
 
-export async function ownRead(seed: Seed, s: State, m: Member, nowMs: number): Promise<Own> {
+/** `never`: made without their Google whatever they said yes to, for what goes to someone else than the member (lib/card). */
+export async function ownRead(seed: Seed, s: State, m: Member, nowMs: number, never = false): Promise<Own> {
   const nets = netsOf(s);
   const plain: Own = { s, google: false, in: (f) => f() };
   const aside = async (parts: AsideParts): Promise<Own> => {
     const v = await asideState(seed, s, parts);
     return { s: v, google: false, in: (f) => readingAside(v, f) };
   };
-  if (mayNameGoogle(seed, s, m.id)) return { ...plain, google: true };
+  if (!never && mayNameGoogle(seed, s, m.id)) return { ...plain, google: true };
   const n = nets[m.id];
   if (!n) return plain;
   const parts: AsideParts = { network: {} } as AsideParts;
