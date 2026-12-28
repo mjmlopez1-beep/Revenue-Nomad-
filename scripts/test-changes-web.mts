@@ -49,8 +49,9 @@ for (const k of W.WORLD_UNSET) delete env[k];
 // Merlin can write (so Workflows asks), and nothing can go out: the service it would write with is a closed door on this machine.
 Object.assign(env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up-key", RN_AI_MODEL: "made-up", RN_SCAN_TEST: "1", RN_AI_TEST_BASE_URL: "http://127.0.0.1:9" });
 delete env.DATABASE_URL;
-// On the evening before the release day the policy's card is not due yet: the server then runs on the release day itself.
-if (new Date().toISOString().slice(0, 10) < POLICY.released) Object.assign(env, { RN_TEST_NOW: `${POLICY.released}T12:00:00Z`, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${path.join(ROOT, "scripts/shiftClock.cjs")}`.trim() });
+// On the evening before the release day the policy's card is not due yet: the server and the browser then run on the release day itself.
+const DAY_OF = new Date().toISOString().slice(0, 10) < POLICY.released ? `${POLICY.released}T15:00:00Z` : null;
+if (DAY_OF) Object.assign(env, { RN_TEST_NOW: DAY_OF, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${path.join(ROOT, "scripts/shiftClock.cjs")}`.trim() });
 const srv = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: "ignore" });
 const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Kept = { shown?: Record<string, string>; closed?: Record<string, string> } | undefined;
@@ -64,6 +65,7 @@ const errors: string[] = [];
 const open = async (tok: string, w: number, h: number, more: Record<string, string> = {}, timezoneId?: string) => {
   const c = await b.newContext({ viewport: { width: w, height: h }, ...(timezoneId ? { timezoneId } : {}), ...(w < 500 ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) });
   await c.addCookies([{ name: "rn_table", value: tok, url: BASE }, ...Object.entries(more).map(([name, value]) => ({ name, value, url: BASE }))]);
+  if (DAY_OF) await c.addInitScript((createRequire(import.meta.url)("./shiftClock.cjs") as { shiftClock(ms: number): string }).shiftClock(Date.parse(DAY_OF)));
   const p = await c.newPage();
   p.on("pageerror", (e: Error) => errors.push(e.message));
   return p;
@@ -151,7 +153,7 @@ try {
   const x = await open(W.TOK.CALM, 390, 844, {}, "Pacific/Auckland");
   await x.goto(`${BASE}/`, { waitUntil: "load" });
   await x.locator(CARD).waitFor({ timeout: 60_000 });
-  const far = `Starts ${startWords(dayFor(Date.now()), false, "Pacific/Auckland")}. Turn it off any time.`;
+  const far = `Starts ${startWords(dayFor(DAY_OF ? Date.parse(DAY_OF) : Date.now()), false, "Pacific/Auckland")}. Turn it off any time.`;
   check("in Auckland the card says Auckland's day", (await x.locator(CARD).innerText()).includes(far), far);
   await x.locator(CARD).getByRole("button", { name: "Close" }).click();
   check("the X closes it for good", (await until(() => !!kept(W.ID.CALM)?.closed?.steps)) && !!kept(W.ID.CALM)?.shown?.steps);
