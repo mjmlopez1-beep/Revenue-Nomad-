@@ -133,7 +133,7 @@ const REGISTERED: [string, string, string][] = [
   ["ADDRESS_PEOPLE_DAILY", "lib/visitors/core.ts", "Different people one address may count for in a day; server only (test-visitors)."],
   ["NETWORK_ASKS_DAILY", "lib/visitors/store.ts", "Paid questions of whose an address is, for one network in a day; past it only the free source is asked (checked at its edge in test-visitors)."],
   ["NAMES_MONTH_MAX", "lib/visitors/core.ts", "Companies Who's looking names for one member in a calendar month, by plan: past it one is described, and the page says when the next names come (checked at its edge in test-visitors)."],
-  ["MEMBER_CREDITS_MAX", "lib/visitors/core.ts", "Firecrawl credits visits to one member's places may use in a calendar month, by plan: past it only the free source is asked (checked at its edges in test-visitors)."],
+  ["MEMBER_CREDITS_MAX", "lib/visitors/core.ts", "Firecrawl credits visits to one member's places may use in a calendar month, by plan, and never past a fifth of everyone's day or month (memberLimits): past it only the free source is asked (checked at its edges in test-visitors)."],
   ["SITES_MAX", "lib/visitors/core.ts", "Websites one member may add (RN_VISITORS_SITES); the answer says it (app/api/visitors/mine, checked in test-visitors)."],
   ["BODY_MAX", "lib/visitors/core.ts", "Bytes a website may send for one view; server only (test-visitors)."],
   ["LOOKUPS_DAILY", "lib/visitors/store.ts", "Free lookups in one day, everyone together; server only (test-visitors)."],

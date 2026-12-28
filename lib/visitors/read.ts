@@ -23,7 +23,7 @@ import { POOL_DAYS, VISITORS_KEEP_DAYS, countsFrom, dayOf, ownVisitors, placeSta
 import { othersFor, workThere, workedAt } from "./pool";
 import { plainLine, siteLine } from "./script";
 import { isNews } from "./words";
-import { claimNames, claimShown, fnOf, hiddenRef, lockedOrder, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
+import { claimNames, claimShown, companyOfSite, fnOf, hiddenRef, lockedOrder, noProfile, profileSlug, settledFns, settledWrong, visitorsPool } from "./store";
 
 /** A company as this member may see it. Locked: only what it is, never which. */
 export interface SeenCompany {
@@ -53,6 +53,8 @@ export interface VisitorPlace {
   status: PlaceStatus;
   /** It has been on for a week, or a company looked there: before that, no company is no news. */
   settled: boolean;
+  /** A website that is this company's on file, and not the member's: Merlin stopped there. */
+  company?: string;
 }
 /** The member's own client: they work there now, or did. */
 export type ClientTag = "now" | "past";
@@ -89,6 +91,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
   const [seed, s, p, wrong] = await Promise.all([loadSeed(), loadState(), visitorsPool(), settledWrong()]);
   const T = tableInternals;
   const sites = (await p.query<{ key: string; host: string; live: boolean; since: string; heard: string | null }>("SELECT key, host, live, since::text AS since, heard::text AS heard FROM visitor_sites WHERE member = $1 AND kind = 'website' ORDER BY since, key", [me.id])).rows;
+  const blocked = new Map(sites.flatMap((x) => { const c = companyOfSite(seed, s, me.id, x.host); return c ? [[x.key, c] as const] : []; }));
   const linked = !!profileSlug(s, me.id);
   const page = (await p.query<{ live: boolean; since: string; heard: string | null }>("SELECT v.live, v.since::text AS since, s.heard::text AS heard FROM visitor_pages v JOIN visitor_sites s ON s.key = v.key WHERE v.member = $1 LIMIT 1", [me.id])).rows[0];
   const own = (
@@ -106,7 +109,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
   const at = ownVisitors(own, never, nowMs);
   const finished = (r: { day: string }) => r.day >= dayOf(nowMs, POOL_DAYS) && r.day < dayOf(nowMs);
   const around = pool
-    ? await othersFor({ fn, place: !!page || sites.length > 0, own: new Set(own.filter(finished).map((r) => r.company)), lost: go?.lost ?? null }, nowMs)
+    ? await othersFor({ fn, place: !!page || sites.some((x) => !blocked.has(x.key)), own: new Set(own.filter(finished).map((r) => r.company)), lost: go?.lost ?? null }, nowMs)
     : { fn: null, companies: [] };
   const held = workedAt(seed, s, new Set(at.flatMap((r) => idOf(r.company) ?? [])), me.id, true);
   const work = T.memberOwnCompanyIds(seed, s, me.id);
@@ -168,7 +171,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
     from: go ? countsFrom(go) : null,
     places: [
       { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting", settled: settled(page?.since) },
-      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live, status: placeStatus(x.live, x.heard, nowMs), settled: settled(x.since) })),
+      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live && !blocked.has(x.key), status: blocked.has(x.key) ? ("company" as const) : placeStatus(x.live, x.heard, nowMs), settled: settled(x.since), ...(blocked.has(x.key) ? { company: blocked.get(x.key)! } : {}) })),
     ],
     // A client of theirs that is still locked for them (a seat they have yet to confirm) isn't there: "Your client" would say which company it is.
     mine: mine.filter((r) => !(plan && client(r.company) && seen(r.company).locked)).sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || by(a.company, b.company)).map((r) => ({ ...r, ref: lookRef(me.id, r.company), company: seen(r.company), client: client(r.company) })),

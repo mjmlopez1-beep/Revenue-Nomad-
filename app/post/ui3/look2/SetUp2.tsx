@@ -9,7 +9,7 @@ import { useState } from "react";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import type { LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, NOTICE } from "@/lib/visitors/words";
+import { ADD_WORDS, NOTICE, companySiteWords } from "@/lib/visitors/words";
 import { HowThis } from "../../HowThis";
 import { openEvidence } from "../../evidence/open";
 import { copyText } from "../../hooks";
@@ -41,6 +41,8 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
     return !!r.view;
   };
   const sites = view.places.filter((p) => p.kind === "website");
+  /** A company's on file is none of theirs: they add their own. */
+  const has = sites.some((p) => !p.company);
   const rn = view.places.find((p) => p.kind === "profile") ?? null;
   const waits = sites.find((p) => p.status === "waiting") ?? null;
   /** One card of steps at a time: the profile's while they are at it, else the website's. */
@@ -66,15 +68,15 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               <span className="l2-ic"><Ic n="globe" /></span>
               <div>
                 <b>{p.website}</b>
-                <small>{p.status === "working" ? "Working" : p.status === "off" ? "Off" : "Waiting for the line"}</small>
+                <small>{p.company ? companySiteWords(p.company) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : "Waiting for the line"}</small>
                 <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
                   {drop === p.id ? "Remove it with its visits" : "Remove"}
                 </button>
               </div>
-              {sw(p, p.website!)}
+              {p.company ? null : sw(p, p.website!)}
             </li>
           ))}
-          {view.sites && !sites.length ? (
+          {view.sites && !has ? (
             <li>
               <span className="l2-ic"><Ic n="globe" /></span>
               <div>
@@ -163,7 +165,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
             </button>
           )}
         </article>
-      ) : view.sites && (editing || (adding && !sites.length)) ? (
+      ) : view.sites && (editing || (adding && !has)) ? (
         <article className="lk-detail" data-look-site>
           <span className="lk-tab">Your website</span>
           <h2>What is your website?</h2>

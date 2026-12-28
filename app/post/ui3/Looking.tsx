@@ -20,7 +20,7 @@ import type { CompanyRecord } from "@/lib/company/record";
 import type { PipelineRec } from "@/lib/pipeline";
 import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
@@ -599,7 +599,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
     else toast(r.error!, true);
     return !!r.view;
   };
-  const own = view.places.filter((p) => p.kind === "website");
+  const own = view.places.filter((p) => p.kind === "website" && !p.company);
   const waits = own.find((p) => p.status === "waiting") ?? null;
   const editing = !!waits && !waits.connected && edit === waits.id;
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nThank you.`)}` : null;
@@ -611,17 +611,17 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
         <ul className="lk-places">
           {view.places.map((p) => (
             <li key={p.id}>
-              <i className={`lk-dot ${p.status}`} aria-hidden />
+              <i className={`lk-dot ${p.company ? "off" : p.status}`} aria-hidden />
               <div>
                 <b>{p.kind === "profile" ? "Revenue Nomad profile" : p.website}</b>
-                <small>{p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
+                <small>{p.company ? companySiteWords(p.company) : p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
                 {p.kind === "website" ? (
                   <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
                     {drop === p.id ? "Remove it with its visits" : "Remove"}
                   </button>
                 ) : null}
               </div>
-              {p.linked ? (
+              {p.company ? null : p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
               ) : p.missing ? null : (
                 <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={profile.busy} aria-busy={profile.busy} onClick={profile.add}>

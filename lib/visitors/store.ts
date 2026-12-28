@@ -28,7 +28,7 @@ import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
 import { selfOn, visitorSitesOn, visitorsOn } from "./env";
-import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, dayOf, hostOf, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
+import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
 import { visitorPlan } from "./plan";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
@@ -45,6 +45,14 @@ export const CREDITS_DAILY = 100;
 export const CREDITS_MONTH_MAX = 1_000;
 const setTo = (v: string | undefined, dflt: number) => (/^\d{1,6}$/.test(v?.trim() ?? "") ? Number(v) : dflt);
 export const creditLimits = (env: Record<string, string | undefined> = process.env) => ({ day: setTo(env.RN_VISITORS_CREDITS_DAY, CREDITS_DAILY), month: setTo(env.RN_VISITORS_CREDITS_MONTH, CREDITS_MONTH_MAX) });
+/**
+ * What visits to one member's places may use of them: a fifth of the day's and of the month's at most, so nobody uses up everyone's, and
+ * never more than their plan's month. The day's count is in memory, beside the lookups: a restart forgets it, never the month's.
+ */
+export const memberLimits = (plan: VisitorPlan, env: Record<string, string | undefined> = process.env) => {
+  const all = creditLimits(env);
+  return { day: Math.floor(all.day / 5), month: Math.min(MEMBER_CREDITS_MAX[plan], Math.floor(all.month / 5)) };
+};
 /** Of those, what the kind of a network may take, 1 credit each. An answer is kept for ASK_AGAIN_DAYS. */
 export const NETWORKS_DAILY = 20;
 /** As many as the month's credits, so the credits are what a month ends on, not the networks. */
@@ -118,12 +126,14 @@ const queue = (): Queue => ({ asking: new Map(), restTill: 0, failed: new Map(),
 interface Shared extends Queue {
   own: Queue;
   salt: { at: number; key: Buffer };
-  /** The day `people` and `used` count. "later" is never remembered as an answer. */
+  /** The day `people`, `used` and `spent` count. "later" is never remembered as an answer. */
   day: string;
   known: Map<string, Found>;
   people: Map<string, Map<string, Counted>>;
   /** Lookups each website used today. */
   used: Map<string, number>;
+  /** Credits the visits to each member's places used today (memberLimits). */
+  spent: Map<string, number>;
   /** Paid questions about each network's addresses today, by its public number. */
   nets: Map<string, number>;
   /** Networks whose kind is being asked now: everyone who comes from one shares the answer. */
@@ -144,7 +154,7 @@ interface Shared extends Queue {
 }
 const g = globalThis as { __merlinVisitors?: Shared };
 const st: Shared = (g.__merlinVisitors ??= {
-  salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), ...queue(), own: queue(), people: new Map(), used: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
+  salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), ...queue(), own: queue(), people: new Map(), used: new Map(), spent: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
   saidAt: 0, sweptAt: 0, heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
 });
 /** Counts only. Null while off. */
@@ -190,15 +200,52 @@ export async function siteByKey(key: string): Promise<Site | null> {
 }
 const newKey = () => `v_${randomBytes(18).toString("base64url")}`;
 
-export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" };
+export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" } | { ok: false; why: "company"; company: string };
+/** "Founder & CEO, Fernhill Data": who says a firm is theirs. A seat held there ("Fractional CFO at"), or once held, is not that. */
+const OWNER = /\b(?:co-?\s?founder|founder|founding partner|owner|principal|managing (?:partner|director|member))\b/i;
+const NOT_OWNER = /\b(?:fractional|interim|former|formerly|ex|past|previous|previously|product|process|account|business)[\s-]*$/i;
+const THEN = /^(?:[\s,&/+@:(\-\u2013\u2014]|(?:and|of|at|ceo|president|chief executive officer|co-?\s?founder|founder|owner|principal|partner|managing (?:partner|director|member))\b)+/i;
+export function namesAsOwn(text: string, company: string, host: string): boolean {
+  const key = nameKeyOf(company);
+  return text.split(/[|;\n\u00b7\u2022]/).some((part) => {
+    const m = OWNER.exec(part);
+    if (!m || NOT_OWNER.test(part.slice(0, m.index))) return false;
+    const rest = part.slice(m.index + m[0].length).replace(THEN, "").trim();
+    // The name ends at a comma, a dash or the like, or has one in it ("Ember & Oak"): each end is tried.
+    const ends = [...rest.matchAll(/,|\(|\)|\.\s|\s[-\u2013\u2014&]\s|\sand\s/gi)].map((x) => rest.slice(0, x.index));
+    return [...ends, rest].some((x) => !!x && ((!!key && nameKeyOf(x) === key) || hostOf(x) === host));
+  });
+}
+/**
+ * The name of the company on file whose website this is, when it is not the member's own: their sign-in email is not at it, and neither
+ * their title, their line about them nor their Revenue Nomad profile says the firm is theirs. Null: nothing in the way. A page inside a
+ * company's website is the company's too; one at a builder ("yourname.carrd.co") is never the builder's.
+ */
+export function companyOfSite(seed: Seed, s: State, member: string, site: string): string | null {
+  const T = tableInternals;
+  const m = T.memberIndex(seed, s).byId.get(member);
+  if ([...ownDomains(m?.email ?? "")].some((d) => site === d || site.endsWith(`.${d}`))) return null;
+  const { host } = T.sitesAndNames(seed, s);
+  const parts = site.split(".");
+  const ups = builderPage(site) ? [site] : parts.slice(0, -1).map((_, i) => parts.slice(i).join("."));
+  const at = ups.find((x) => host.has(x));
+  if (!at) return null;
+  const name = T.graph(seed, s).companies.get(host.get(at)!)?.name || at;
+  const p = s.profiles?.[member];
+  return [m?.title, p?.title, p?.headline, s.rnlink?.[member]?.data?.headline].some((x) => !!x && namesAsOwn(x, name, at)) ? null : name;
+}
 /**
  * A member's own website. The same one again gives the key it has. `instead`: one of theirs that was typed wrong, while nothing was ever
- * heard from it. It keeps its key, so a line that is already on the right website works at once.
+ * heard from it. It keeps its key, so a line that is already on the right website works at once. Two members may have the same one.
  */
 export async function addWebsite(member: string, raw: string, nowMs = Date.now(), instead: string | null = null): Promise<Added> {
   if (!visitorSitesOn()) return { ok: false, why: "off" };
   const host = hostOf(raw);
-  if (!host || isSharedHost(host) || !workDomain(`me@${host}`, new Set()) || /(^|\.)revenuenomad\.com$/.test(host)) return { ok: false, why: "website" };
+  const built = host && builderPage(host);
+  if (!host || built === "builder" || (!built && isSharedHost(host)) || !workDomain(`me@${host}`, new Set()) || /(^|\.)revenuenomad\.com$/.test(host)) return { ok: false, why: "website" };
+  await tableInternals.warmSiteNames();
+  const company = companyOfSite(await loadSeed(), await loadState(), member, host);
+  if (company) return { ok: false, why: "company", company };
   return inLane(async () => {
     const p = await visitorsPool();
     const had = (await p.query<{ key: string; host: string }>("SELECT key, host FROM visitor_sites WHERE member = $1 AND kind = 'website'", [member])).rows;
@@ -471,6 +518,7 @@ export function forgetOld(nowMs = Date.now()): void {
     st.day = day;
     st.people.clear();
     st.used.clear();
+    st.spent.clear();
     st.nets.clear();
   }
 }
@@ -579,7 +627,7 @@ async function onFile(seed: Seed, s: State): Promise<OnFile> {
 }
 /**
  * Whose network an address is, by the rule in owner.ts, asked once in ASK_AGAIN_DAYS. Every question waits on its own limit here. One that
- * costs counts for `payer`, the member whose place was looked at, against their plan's month (core.ts MEMBER_CREDITS_MAX) and against
+ * costs counts for `payer`, the member whose place was looked at, against their share (memberLimits) and against
  * everyone's. An answer Merlin already has costs nobody. With none left only the free source is asked.
  */
 async function whose(address: string, hash: string, site: Site, payer: string, nowMs: number, seed: Seed, s: State): Promise<Found> {
@@ -625,14 +673,16 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     const limit = creditLimits();
     const own = selfLimits();
     const month = monthOf(nowMs);
-    const most = MEMBER_CREDITS_MAX[visitorPlan(s, payer, nowMs) ?? "pro"];
+    const most = memberLimits(visitorPlan(s, payer, nowMs) ?? "pro");
+    const today = () => st.spent.get(payer) ?? 0;
     const taken = !braked && (await inLane(async () => {
       const p = await visitorsPool();
       // Merlin's own pages are nobody's month: they have a budget of their own.
       if (self) return take(p, day, "self:credits", price, own.day, own.month);
       const spent = (await p.query<{ n: number }>("SELECT n FROM visitor_spent WHERE member = $1 AND month = $2::date", [payer, month])).rows[0]?.n ?? 0;
-      if (spent + price > most || !(await take(p, day, "credits", price, limit.day, limit.month))) return false;
+      if (today() + price > most.day || spent + price > most.month || !(await take(p, day, "credits", price, limit.day, limit.month))) return false;
       await p.query("INSERT INTO visitor_spent AS v (member, month, n) VALUES ($1, $2::date, $3) ON CONFLICT (member, month) DO UPDATE SET n = v.n + excluded.n", [payer, month, price]);
+      if (st.day === day) st.spent.set(payer, today() + price);
       return true;
     }));
     if (!taken) return null;
@@ -640,6 +690,7 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     const x = asks ? await answered(what, q()) : null;
     // No answer: it may have cost its price, so that stays counted.
     const cost = x ? Math.ceil(x.credits) : asks ? price : 0;
+    if (cost !== price && !self && st.day === day) st.spent.set(payer, Math.max(0, today() + cost - price));
     if (cost !== price)
       await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = $5", [day, cost - price, payer, month, self ? "self:credits" : "credits"]);
     return x;
@@ -695,7 +746,10 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     if (!visitorsOn() || !site.live || (site.kind === "profiles") !== !!hit.slug) return;
     await markHeard(site, nowMs);
     if (!sourcesNow()) return;
+    // The website of a company that came on file since: nothing is asked, and what was found stays (read.ts tells the member).
+    if (site.kind === "website") await tableInternals.warmSiteNames();
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    if (site.kind === "website" && companyOfSite(seed, s, site.member, site.host)) return;
     const page = hit.slug ? (await (await visitorsPool()).query<{ fn: string; member: string; live: boolean }>("SELECT fn, member, live FROM visitor_pages WHERE key = $1 AND slug = $2", [site.key, hit.slug])).rows[0] : null;
     const person = page ? page.member : hit.slug ? `rn:${hit.slug}` : site.member;
     const linked = !hit.slug || !!page;

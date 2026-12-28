@@ -100,6 +100,12 @@ export const byOther = (x: Pick<Row, "r" | "seen">): boolean => !x.r && x.seen.l
 /** Different days, however many things on one. */
 export const daysIn = (seen: readonly Pick<Seen, "day">[]): number => new Set(seen.map((x) => x.day)).size;
 
+/** What the row's days are counted from. A day someone else opened the link is no day of the one named, nor of their company; with nothing but those, the row is theirs. */
+export const ownSeen = <T extends Pick<Seen, "day" | "who">>(seen: readonly T[]): readonly T[] => {
+  const own = seen.filter((x) => !x.who?.other);
+  return own.length ? own : seen;
+};
+
 /** What the page knows of a named company beside its visits. A company with no name is never asked: a filter would say something of it. */
 export interface Facts {
   fits: (r: LookingRow) => boolean;
@@ -116,10 +122,12 @@ export function shownRows(rows: readonly Row[], s: Show, today: string, f: Facts
   return rows
     .map((x): Shown => {
       const seen = x.seen.filter((e) => e.day >= from && (!s.place || e.place === s.place));
-      return { ...x, seen, n: daysIn(seen) };
+      return { ...x, seen, n: daysIn(ownSeen(seen)) };
     })
     .filter((x) => x.n > 0 && (!s.only.includes("fits") || named(x, f.fits)) && (!s.only.includes("warm") || named(x, f.warm)) && (!s.only.includes("fresh") || !(x.r?.client || named(x, f.known))))
-    .sort((a, b) => (s.order === "days" ? b.n - a.n : 0) || b.seen[0].day.localeCompare(a.seen[0].day) || b.n - a.n);
+    .sort((a, b) => (s.order === "days" ? b.n - a.n : 0) || b.seen[0].day.localeCompare(a.seen[0].day) || b.n - a.n)
+    // In what is picked only someone else with the link is there: the company did not look then, so the row is not its.
+    .map((x) => (x.r && byOther({ r: null, seen: x.seen }) ? { ...x, r: null } : x));
 }
 /**
  * The filters this member has. Fits me and Warm path are said of companies by name alone, so on Free they are left off: a list that
@@ -159,14 +167,14 @@ export const daysOf = (t: Time, today: string): string[] => Array.from({ length:
 /** The chart: how many rows looked at each place on each day. A row at two places that day is in both. */
 export const chartOf = (xs: readonly Row[], t: Time, today: string): { day: string; n: Record<Place, number>; rows: number }[] =>
   daysOf(t, today).map((day) => {
-    const at = (p?: Place) => xs.filter((x) => x.seen.some((e) => e.day === day && (!p || e.place === p))).length;
+    const at = (p?: Place) => xs.filter((x) => ownSeen(x.seen).some((e) => e.day === day && (!p || e.place === p))).length;
     return { day, n: { site: at("site"), profile: at("profile"), case: at("case") }, rows: at() };
   });
 /** What they looked at, by how many looked: the most first. */
 export function readOf(xs: readonly Row[]): { what: string; place: Place; n: number }[] {
   const by = new Map<string, { what: string; place: Place; n: number }>();
   for (const x of xs)
-    for (const [k, e] of new Map(x.seen.map((s) => [`${s.place} ${s.what}`, s]))) {
+    for (const [k, e] of new Map(ownSeen(x.seen).map((s) => [`${s.place} ${s.what}`, s]))) {
       const at = by.get(k) ?? by.set(k, { what: e.what, place: e.place, n: 0 }).get(k)!;
       at.n++;
     }

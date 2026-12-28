@@ -92,6 +92,8 @@ export const othersWords = (n: number, fn: string | null): string => (n === 1 ? 
 export const othersOne = (name: string, fn: string | null): string => `${name} looked at ${POOL_PEOPLE} or more other ${peersWord(fn)} ${LATELY}.`;
 /** In place of the line above the list, while a changed function waits (core.ts FN_SETTLE_DAYS). */
 export const newFunctionWords = (from: string): string => `Your new function counts here from ${shortDay(from)}.`;
+/** A website that is a company's on file, and not the member's own: when they add it, and at its place when the company came on file later. */
+export const companySiteWords = (company: string): string => `${company} is on Merlin as a company. Add your own website.`;
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
 /** For the privacy page of a member's own website: what Merlin's line there does, in the words of Merlin's own policy (lib/policy/visitors.ts). */
 export const NOTICE = "This website uses Merlin to learn which companies visit it. Merlin gets your internet address, your browser's name and time zone, the kind of page and the day. It uses Firecrawl and the sources Firecrawl uses to find the company whose network the address belongs to. It never tries to name you and does not save the address. A browser that sends Do Not Track or Global Privacy Control is left out.";

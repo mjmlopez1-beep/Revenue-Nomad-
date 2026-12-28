@@ -82,7 +82,13 @@ type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
   check("who opened a member's own link is read by this page alone: no Slack, email, admin or connector code has it", reads.length > 0 && reads.every((f) => /^lib\/visitors\/(read|people)\.ts$/.test(f) || f.startsWith("app/post/ui3/look2/")), reads);
   check("a person is named by what they opened, by their first name", M.lastWords(at({}).find((x) => x.key === "p2")!) === "Ada opened your Dunmere Freight case study" && M.openedWords({ name: "Ada", other: false }, "Case study") === "Ada opened your case study");
   const sent = M.shownRows(M.rowsOf({ mine: [], look2: { since: null, links: 2, people: [who("q1", "Renee Colemade", "Juniper", null, [4], [1]), who("q2", "Tom Harbormade", "Harborqa", null, [20], [2])] } } as unknown as LookingView, none), M.START, today, all);
-  check("a forwarded link never puts the name on someone else's reading, in the row or in the company", M.lastWords(sent[0]) === "Someone with Renee's link opened your Dunmere Freight case study" && sent[0].seen.map((e) => `${e.who!.other}${e.who!.forwarded ? "+" : ""}`).join() === "true+,false" && !M.byOther(sent[0]) && sent[1].n === 1 && M.byOther(sent[1]) && M.headWords(sent) === "1 company and 1 person looked at you.", sent);
+  // A company that looked itself, whose link was opened by someone else too.
+  const fwd = (time: M.Time) => M.shownRows(M.rowsOf({ mine: [row("juniper", [[2, ["pricing"]], [9, ["home"]]])], look2: { since: null, links: 1, people: [who("q3", "Renee Colemade", "Juniper", "juniper", [9], [1, 3, 5])] } } as unknown as LookingView, none), { ...M.START, time }, today, all);
+  const [listed] = fwd(14), bars = M.chartOf(fwd(14), 14, today);
+  check("a day someone else opened the link is no day of the company's: not in its number, its dots or the chart, and still in what it says", listed.n === 2 && M.dotWords(M.ownSeen(listed.seen)) === "Website 2 days, Case studies 1 day" && bars.filter((d) => d.rows).map((d) => d.day).join() === [back(9), back(2)].join() && listed.seen.filter((e) => e.who?.other).length === 3 && !!listed.r && M.readOf(fwd(14)).every((x) => x.n === 1), listed);
+  const only = M.shownRows(M.rowsOf({ mine: [row("juniper", [[9, ["home"]]])], look2: { since: null, links: 1, people: [who("q4", "Renee Colemade", "Juniper", "juniper", [9], [1, 3])] } } as unknown as LookingView, none), { ...M.START, time: 7 }, today, all);
+  check("with nothing else in the days picked the row is that reader's, never the company's", only.length === 1 && !only[0].r && M.byOther(only[0]) && only[0].n === 2 && M.headWords(only) === "1 person looked at you.", only);
+  check("a forwarded link never puts the name on someone else's reading, in the row or in the company", M.lastWords(sent[0]) === "Someone with Renee's link opened your Dunmere Freight case study" && sent[0].seen.map((e) => `${e.who!.other}${e.who!.forwarded ? "+" : ""}`).join() === "true+,false" && !M.byOther(sent[0]) && sent[0].n === 1 && sent[1].n === 1 && M.byOther(sent[1]) && M.headWords(sent) === "1 company and 1 person looked at you.", sent);
 }
 
 /* ---------- 2. what the server sends ---------- */
@@ -456,6 +462,12 @@ try {
     await sleep(1200);
     check("not there yet: it says so, and the page and its button stay", (await s.locator("[data-look-find]").count()) === 1 && (await s.getByRole("button", { name: "Find my profile" }).count()) === 1);
     await s.getByRole("button", { name: "Add it" }).click();
+    await s.locator("#lk-site").fill("www.ju.example");
+    await s.getByRole("button", { name: "Add my website" }).click();
+    const refusal = "Juniper Grid is on Merlin as a company. Add your own website.";
+    await s.getByText(refusal).first().waitFor();
+    check("a company's website is refused by its name, and the form stays", (await s.locator("#lk-site").count()) === 1 && (await s.locator("[data-look-line]").count()) === 0);
+    await shot(s, "setup-company", w);
     await s.locator("#lk-site").fill("niaviewmade.example");
     await s.getByRole("button", { name: "Add my website" }).click();
     await s.locator("[data-look-line]").waitFor();
@@ -472,6 +484,14 @@ try {
     const gap = await s.locator("[data-looking] .lk-tab + .lk-h1").evaluate((h) => h.getBoundingClientRect().top - h.previousElementSibling!.getBoundingClientRect().bottom);
     check("the tab label stands clear of the headline under it", gap >= 8, gap);
     await shot(s, "setup-on", w);
+    // The website turned out to be a company's.
+    await db.query("UPDATE visitor_sites SET host = 'ju.example' WHERE member = 'mem_none'");
+    await s.reload();
+    await listed(s);
+    const stopped = await s.locator("[data-looking]").innerText();
+    check("a website that is a company's now says so at its place, has no switch, and asks for the member's own", stopped.includes(refusal) && !stopped.includes("Your website is on") && (await s.getByRole("switch").count()) === 0 && (await s.getByRole("button", { name: "Add it" }).count()) === 1 && (await s.locator("[data-look-line]").count()) === 0, stopped);
+    await shot(s, "setup-stopped", w);
+    await db.query("UPDATE visitor_sites SET host = 'niaviewmade.example' WHERE member = 'mem_none'");
     await s.context().close();
   }
   {

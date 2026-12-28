@@ -8,6 +8,7 @@ import { visitorsSeen } from "@/lib/visitors/env";
 import { lookingCount, lookingHome, lookingView } from "@/lib/visitors/read";
 import { addWebsite, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX, hostOf } from "@/lib/visitors/core";
+import { companySiteWords } from "@/lib/visitors/words";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -69,7 +70,7 @@ export const POST = guarded(async (req: NextRequest) => {
       if (!(await removeWebsite(me.id, b.id))) return err(AGAIN);
     } else if (b?.op === "site") {
       const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null);
-      if (!r.ok) return err(r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
+      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company) : r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
     } else return err(AGAIN);
     return await answer(req, me);
   } catch {

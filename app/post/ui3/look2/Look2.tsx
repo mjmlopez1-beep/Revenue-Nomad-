@@ -39,7 +39,7 @@ import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
 import { SetUp2 } from "./SetUp2";
-import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysIn, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, readOf, rowsOf, showWords, shownRows, sinceWords, timeWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
+import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, timeWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
 import "../looking.css";
 import "./look2.css";
 
@@ -230,7 +230,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
           </div>
           {shown.length ? (
             <ul className="l2-legend" aria-label="What the colors mean">
-              {PLACES.filter((p) => shown.some((x) => x.seen.some((e) => e.place === p))).map((p) => (
+              {PLACES.filter((p) => shown.some((x) => ownSeen(x.seen).some((e) => e.place === p))).map((p) => (
                 <li key={p}>
                   <i className={`l2-c ${p}`} aria-hidden />
                   {phone ? PLACE_WORDS[p] : LEGEND[p]}
@@ -436,17 +436,18 @@ function RowBtn({ x, show, today, on, logo, onClick }: { x: Shown; show: Show; t
         {x.n}
         <span> {x.n === 1 ? "day" : "days"}</span>
       </span>
-      <span className="sr-only">{dotWords(x.seen)}</span>
+      <span className="sr-only">{dotWords(ownSeen(x.seen))}</span>
     </button>
   );
 }
 /** A square a day and place, the oldest at the left. Two places on one day sit one over the other. */
 function Dots({ x, show, today }: { x: Shown; show: Show; today: string }) {
   const days = daysOf(show.time, today);
+  const seen = ownSeen(x.seen);
   return (
     <span className={`l2-dots t${show.time}`} aria-hidden>
       {days.flatMap((d, i) => {
-        const at = PLACES.filter((p) => x.seen.some((e) => e.day === d && e.place === p));
+        const at = PLACES.filter((p) => seen.some((e) => e.day === d && e.place === p));
         return at.map((p, k) => <i key={d + p} className={`l2-c ${p}`} style={{ left: `${((i + 0.5) / days.length) * 100}%`, top: `calc(50% + ${(k - (at.length - 1) / 2) * 11}px)` }} />);
       })}
     </span>
@@ -551,7 +552,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
           <h3>{why}</h3>
         </>
       ) : null}
-      <ul className="l2-seen" aria-label={`What they looked at, ${dayCount(daysIn(x.seen))}`}>
+      <ul className="l2-seen" aria-label={`What they looked at, ${dayCount(x.n)}`}>
         {(all ? x.seen : x.seen.slice(0, SEEN)).map((e, n) => (
           <li key={n}>
             <i className={`l2-c ${e.place}`} aria-hidden />
