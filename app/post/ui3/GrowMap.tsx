@@ -365,7 +365,7 @@ export function GrowMap({ read, who, onDraft, onConnect, onEvery, every }: { rea
           )}
           {m.partial && (
             <p className="gp-why" role="status" data-map-partial>
-              Some lines of sight are still coming in. Look again soon.
+              Merlin is still loading some of these.
             </p>
           )}
           {paths.length > 0 && k.paths > paths.length && (
@@ -613,7 +613,7 @@ function FrSheet({ f, say0, cos, onClose, onCo }: { f: MapFr; say0?: string; cos
     const r = await c.act({ type: "message.connect", memberId: f.id, text: say.trim() } as never, { quiet: true });
     setBusy(false);
     if (!r.ok) return;
-    toast(r.message || `Sent. ${first} will see it in Messages.`);
+    toast(r.message || `Sent to ${first} in Messages.`);
     onClose();
     c.openPage("messages");
   };
@@ -719,7 +719,7 @@ function NudgeSheet({ x, room, onClose }: { x: MapNudge; room: number; onClose: 
     const r = await sendInvite({ cand: x.id, how: "send" });
     setBusy(false);
     if (r.error) return setErr(r.error);
-    setSent(r.message ?? `Sent. Merlin lets you know when ${x.first} joins.`);
+    setSent(r.message ?? `Merlin tells you when ${x.first} joins.`);
   };
   return (
     <div className="m-scrim ui3 u3 gw-scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>

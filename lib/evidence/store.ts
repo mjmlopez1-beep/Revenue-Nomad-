@@ -15,6 +15,7 @@
  * hand (inside mutate, say). All of them answer hidden-client-safe.
  */
 import { randomBytes } from "crypto";
+import { asPrinted } from "./printed";
 import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { toStandard } from "../industryMap";
@@ -223,8 +224,9 @@ export function caseView(c: EvidenceCase, reveal = false): CaseView {
   };
 }
 
-/** A ready case as it goes into a proposal or onto a card: the client's name only when named. */
-export function proofItem(c: EvidenceCase, match?: CaseMatch): ProofItem {
+/** A ready case as it goes into a proposal or onto a card: the client's name only when named, and nobody who took their name off (./printed.ts). Committed state only. */
+export function proofItem(seed: Seed, s: State, c0: EvidenceCase, match?: CaseMatch): ProofItem {
+  const c = asPrinted(seed, s, c0);
   return {
     caseId: c.id,
     title: safeText(c, c.title),
@@ -910,11 +912,11 @@ export function proofIn(seed: Seed, s: State, memberId: string, companyId: strin
   const ready = readyOf(s, memberId);
   if (!ready.length) return [];
   const facts = companyId ? companyFactsIn(seed, s, companyId) : null;
-  if (!facts) return [...ready].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, n).map((c) => proofItem(c));
+  if (!facts) return [...ready].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, n).map((c) => proofItem(seed, s, c));
   return rankCases(ready, facts)
     .filter((r) => r.label !== "Different")
     .slice(0, n)
-    .map((r) => proofItem(ready.find((c) => c.id === r.caseId)!, { label: r.label, same: r.same, diff: r.diff }));
+    .map((r) => proofItem(seed, s, ready.find((c) => c.id === r.caseId)!, { label: r.label, same: r.same, diff: r.diff }));
 }
 
 /** Note that these cases went into one of the member's proposals (call it inside mutate, with the proposal checked as theirs). */
@@ -930,15 +932,15 @@ export function markUsedIn(s: State, memberId: string, caseIds: string[], propos
  * case, Use in a proposal), in the order asked. Throws NOT_YOURS for one that isn't theirs and
  * ONLY_READY for a draft. Hidden-client-safe.
  */
-export function readyItemsIn(s: State, memberId: string, ids: string[]): ProofItem[] {
+export function readyItemsIn(seed: Seed, s: State, memberId: string, ids: string[]): ProofItem[] {
   const cases = ids.map((id) => mineIn(s, memberId).find((c) => c.id === id));
   if (cases.some((c) => !c)) throw new EvidenceProblem(NOT_YOURS, 404);
   if (cases.some((c) => !caseReady(c!))) throw new EvidenceProblem(ONLY_READY);
   if (cases.some((c) => c!.review)) throw new EvidenceProblem(IN_REVIEW);
-  return cases.map((c) => proofItem(c!));
+  return cases.map((c) => proofItem(seed, s, c!));
 }
 /** Every ready case of the member's as it would go into Proof, newest first (no company to match). Hidden-client-safe. */
-export const readyAllIn = (s: State, memberId: string): ProofItem[] => [...readyOf(s, memberId)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).map((c) => proofItem(c));
+export const readyAllIn = (seed: Seed, s: State, memberId: string): ProofItem[] => [...readyOf(s, memberId)].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).map((c) => proofItem(seed, s, c));
 
 /** A proposal deleted: it leaves the cases' Used in. */
 export function forgetProposalIn(s: State, memberId: string, proposalId: string): void {
@@ -957,7 +959,7 @@ export async function toProof(token: string | null, a: { companyId?: unknown; ca
   gate(s, me.id, nowMs, o.origin);
   let items: ProofItem[];
   if (Array.isArray(a.caseIds)) {
-    items = readyItemsIn(s, me.id, a.caseIds.filter((x): x is string => typeof x === "string").slice(0, 6));
+    items = readyItemsIn(seed, s, me.id, a.caseIds.filter((x): x is string => typeof x === "string").slice(0, 6));
   } else {
     const id = a.companyId == null || a.companyId === "" ? null : companyIdOf(seed, s, a.companyId);
     if (a.companyId && !id) throw new EvidenceProblem("That company isn't on Merlin.", 404);
@@ -974,18 +976,18 @@ export async function toProof(token: string | null, a: { companyId?: unknown; ca
 }
 
 /** The cases a member shows on their Fractionals card: ready, switched on, Close. Hidden-client-safe. Anyone may read these. */
-export function cardIn(s: State, memberId: string, nowMs = Date.now()): ProofItem[] {
+export function cardIn(seed: Seed, s: State, memberId: string, nowMs = Date.now()): ProofItem[] {
   if (!T.closeNow(s, memberId, nowMs)) return [];
   return readyOf(s, memberId)
     .filter((c) => c.showOnCard)
     .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))
     .slice(0, 6)
-    .map((c) => proofItem(c));
+    .map((c) => proofItem(seed, s, c));
 }
 
 /** card: show one case on the member's card or take it off; the card as others will read it. Close. */
 export async function setCard(token: string | null, id: unknown, on: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<{ card: ProofItem[] }> {
-  return T.mutate((s, seed) => {
+  const memberId = await T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
     gate(s, me.id, nowMs, o.origin);
     if (id !== undefined) {
@@ -996,8 +998,10 @@ export async function setCard(token: string | null, id: unknown, on: unknown, o:
       c.showOnCard = on === true;
       c.updatedAt = now(nowMs);
     }
-    return { card: cardIn(s, me.id, nowMs) };
+    return me.id;
   });
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  return { card: cardIn(seed, s, memberId, nowMs) };
 }
 
 /* ---------- writing with Merlin ---------- */
@@ -1113,7 +1117,7 @@ export async function proofFor(memberId: string, companyId: string | null, nowMs
 }
 /** The member's card's cases, as any reader may see them. */
 export async function cardFor(memberId: string, nowMs = Date.now()): Promise<ProofItem[]> {
-  return cardIn(await loadState(), memberId, nowMs);
+  return cardIn(await loadSeed(), await loadState(), memberId, nowMs);
 }
 /** Tags the "What did you do?" answer names (Merlin's rules, no AI). */
 export const tagsFor = (text: string) => suggestTags(text);

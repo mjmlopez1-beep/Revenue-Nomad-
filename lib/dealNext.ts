@@ -179,9 +179,9 @@ export function dealNext(f: NextFacts): DealNext {
       if (f.seat) return { key: "client", title: "Your seat here is confirmed", button: "Open the deal", plain: null };
       return { key: "seat", title: f.terms ? "Add it as your seat" : "Add the terms and your seat", button: "Open the deal", plain: "Add it as your seat" };
     case "lost":
-      return { key: "closed", title: "Closed. Reopen it any time", button: "Open the deal", plain: null };
+      return { key: "closed", title: "You can reopen this deal any time", button: "Open the deal", plain: null };
     case "notnow":
-      return { key: "closed", title: "Not now. Reopen it any time", button: "Open the deal", plain: null };
+      return { key: "closed", title: "You can reopen this deal any time", button: "Open the deal", plain: null };
     default:
       return { key: "closed", title: "No reply after your follow-ups", button: "Open the deal", plain: null };
   }

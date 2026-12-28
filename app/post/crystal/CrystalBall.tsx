@@ -95,7 +95,7 @@ const BAND_RANK: Record<string, number> = { High: 3, Medium: 2, Low: 1 };
 /** The ball's own columns (the workbench's ColumnDef), before any Companies column the member adds. */
 const CB_COLUMNS = (): ColumnDef[] => [
   { ...COMPANY_COLUMNS.find((c) => c.id === "company")!, width: "minmax(180px, 1.2fr)" },
-  { id: "cb-band", type: "companies", label: "Likely", cost: "free", word: "rated", fill: () => "value", width: "minmax(84px, 84px)", tip: "High, Medium or Low: how likely they hire a fractional like you next. Never a percentage." },
+  { id: "cb-band", type: "companies", label: "Likely", cost: "free", word: "rated", fill: () => "value", width: "minmax(84px, 84px)", tip: "High, Medium or Low: how likely they hire a fractional like you next." },
   { id: "cb-why", type: "companies", label: "Why now", cost: "free", word: "with a signal", fill: () => "value", width: "minmax(200px, 2fr)", tip: "The signals behind it, strongest first." },
   { id: "cb-when", type: "companies", label: "When", cost: "free", word: "dated", fill: () => "value", width: "minmax(112px, 112px)", tip: "Open now for an open role, else the day of the newest signal. Merlin doesn't guess when they hire." },
   { id: "cb-move", type: "companies", label: "Your move and way in", cost: "free", word: "with a way in", fill: () => "empty", width: "minmax(150px, 1fr)", tip: "What to do next, and who can get you in." },
@@ -578,7 +578,7 @@ export function CrystalBallPage() {
             </div>
           ) : !rows.length ? (
             <div className="cb-empty">
-              <p>{onlyNew ? "Nothing new since your last visit in this range." : `Nothing moved at companies in your ideal client ${range ? `in the ${rangeLabel(range).toLowerCase()}` : dayLink ? `on ${shortDay(dayLink)}` : ""}. Merlin never sends a day with nothing in it.`}</p>
+              <p>{onlyNew ? "Nothing new since your last visit in this range." : `Nothing moved at companies in your ideal client ${range ? `in the ${rangeLabel(range).toLowerCase()}` : dayLink ? `on ${shortDay(dayLink)}` : ""}.`}</p>
               {(onlyNew || range !== "30d") && (
                 <button type="button" className="btn btn-outline" onClick={() => (setOnlyNew(false), s.setRadarRange("30d"))}>
                   Show the last 30 days
@@ -927,7 +927,7 @@ function WhyPanel({
         ) : (
           <div className="cb-reasons">
             <strong>Why not {i.c.hidden && !i.c.shownName ? "this company" : nameOf(i)}?</strong>
-            <span className="cb-muted">Your reason takes it out of your ball. Nothing is deleted: it is still in Companies.</span>
+            <span className="cb-muted">The company leaves your ball but stays in Companies.</span>
             {!i.c.hidden && fn && (
               <div className="cb-reason cb-reason-ft">
                 <span className="cb-muted">{OUT_WORDS.fulltime.did}</span>
@@ -1057,7 +1057,7 @@ function TunePanel({
               ? "Merlin found no signal in that. Name one, such as roles, ended seats or growth, and say more or less."
               : n
                 ? `${plural(n, "weight")} changed.${moved !== null ? ` ${moved} of ${withCommas(rows.length)} companies moved place.` : ""}`
-                : "All weights are Normal. This is the order Merlin gives everyone with your ideal client."}
+                : "Every signal is set to Normal."}
           </span>
           {n > 0 && (
             <button type="button" className="cb-link" onClick={onReset}>
@@ -1076,7 +1076,7 @@ function TunePanel({
               ? `Connect Slack to get ${yourFeature} every morning. Until then it is here.`
               : !view.on
                 ? `${YOUR_FEATURE} is off by email and in Slack. This page still lists what moved.`
-                : `${view.email ? radarDelivery(me, view.slack) : me.radarSlack !== false ? `${YOUR_FEATURE} comes in Slack, on mornings when something moved.` : `${YOUR_FEATURE} is off in Slack.`} High and Medium only. Merlin never sends a day with nothing in it.`}
+                : `${view.email ? radarDelivery(me, view.slack) : me.radarSlack !== false ? `${YOUR_FEATURE} comes in Slack, on mornings when something moved.` : `${YOUR_FEATURE} is off in Slack.`} High and Medium only.`}
         </p>
         <div className="cb-p-acts">
           <button type="button" className="btn btn-outline" onClick={() => ui.openPage("notifications")}>
@@ -1257,7 +1257,7 @@ function IcpEditor({ needFn, missing, onDone, onCancel }: { needFn: boolean; mis
         </span>
       </div>
       {(needFn || missing) && chips("What do you do?", "Pick one", START_FNS, (x) => fn === x, (x) => setFn(x), true)}
-      {chips("Industries you want", "Optional. None is any.", industries, (x) => ind.includes(x), (x) => setInd(toggle(ind, x)))}
+      {chips("Industries you want", "Leave this empty to see any industry.", industries, (x) => ind.includes(x), (x) => setInd(toggle(ind, x)))}
       {chips("Company size, in people", "Optional", RN_EMPLOYEES, (x) => size.includes(x), (x) => setSize(toggle(size, x)))}
       <div className="cb-icp-acts">
         <button type="button" className="btn btn-pine" disabled={!fn || busy} aria-busy={busy} onClick={() => void save()}>

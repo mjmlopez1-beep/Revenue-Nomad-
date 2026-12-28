@@ -38,7 +38,7 @@ export const COL_NONE: Record<ColKey, string> = {
   meeting: "From your calendar, or when you mark a meeting.",
   proposal: "A deal lands here when your contract or proposal goes out.",
   won: "When the client signs, or you mark it won.",
-  closed: "Nothing lost. Lost, Not now and Went quiet fold here.",
+  closed: "Lost, Not now and Went quiet fold here.",
 };
 /** The stage a card dropped on a column goes to (Lost for the folded column). */
 export const dropStage = (k: ColKey) => (k === "closed" ? "lost" : k);
@@ -299,7 +299,7 @@ export const EXAMPLE_CARDS: readonly Example<ExampleCard>[] = [
     how: "From your note, on the day you send it",
     paper: null,
     log: [
-      { d: "Day 4", t: "Follow-up 1 due. Merlin nudges you" },
+      { d: "Day 4", t: "Merlin nudges you when follow-up 1 is due" },
       { d: "Day 1", t: "Note sent by email" },
     ],
   }),
@@ -340,7 +340,7 @@ export const ADD_DEAL_SAY = {
   none: "Type the company first. A name or a website works.",
   locked: "That company is on Merlin and still locked for you. Open it above, then add the deal.",
   value: "Fix the value above, then add the deal.",
-  fresh: "New to Merlin. It is added with the deal.",
+  fresh: "This company is new to Merlin.",
 } as const;
 
 const foldDealCo = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "");

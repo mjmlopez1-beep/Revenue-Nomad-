@@ -323,7 +323,7 @@ async function main() {
   const c2 = await S.cancel(JORDAN, a2.item.id);
   check("Undo: cancelled, the words say nothing was sent", c2.message === types.WORDS.undone && box()!.items.find((x) => x.id === a2.item.id)!.status === "cancelled");
   check("after Undo nothing goes, and the text is gone", (await S.sendDue(Date.now() + 40_000, "mem_jordan")) === 0 && sentMail.length === 1 && box()!.items.find((x) => x.id === a2.item.id)!.body === null);
-  check("Undo once Gmail has it: refused in words", /went already/.test(String((await problem(S.cancel(JORDAN, a1.item.id)))?.message)));
+  check("Undo once Gmail has it: refused in words", /already in your Gmail Sent folder/.test(String((await problem(S.cancel(JORDAN, a1.item.id)))?.message)));
   const before = sentMail.length;
   const dd = draft({ key: "double:1" });
   const [x1, x2] = await Promise.all([S.approve(JORDAN, dd), S.approve(JORDAN, dd)]);
@@ -489,7 +489,7 @@ async function main() {
     const from = sentMail.length;
     const v = (await route("GET", undefined, {}, EVE)).j.view as { ask?: true; granted: boolean };
     check("their button shows, and the page knows to say what the first tap turns on", v.ask === true && !v.granted && !(await S.sendView(BO))!.ask);
-    check("the line: one line, names the note, whose Gmail, and that Google asks", types.WORDS.ask === "Merlin sends this note from your Gmail when you approve it. Google asks you once." && types.WORDS.ask.split(" ").length <= 16);
+    check("the line: one line, names the note, whose Gmail, and that Google asks", types.WORDS.ask === "Merlin sends this from your Gmail when you approve it. Google asks you once." && types.WORDS.ask.split(" ").length <= 16);
     const bare = await route("POST", { op: "approve", draft: note("eve:bare") }, {}, EVE);
     const later0 = await route("POST", { op: "approve", draft: note("eve:bare2", { at: iso(Date.now() + 2 * DAY) }) }, {}, EVE);
     check("no yes: an approval that never came from beside the line is refused, a follow-up for later too, and nothing is kept", bare.status === 400 && later0.status === 400 && !eb()?.items.length, [bare.j, later0.j]);

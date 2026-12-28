@@ -311,7 +311,7 @@ function ValueBox({ r, i }: { r: PipelineRec; i: CoInfo | undefined }) {
       {!edit ? (
         <>
           <span className="pl2-small">
-            {won ? `Won at ${r.won!.project ? `${money(r.won!.rate)} once` : `${money(r.won!.monthly)} a month`}, from the terms. ${termTotalWords(r.won) ? `${termTotalWords(r.won)}. ` : ""}` : r.stage === "won" ? "Won, with no terms yet. Add the terms and the totals count it. " : r.value ? `${money(r.value)} a month, as you typed it. ` : "No value yet. Type what it is worth a month and the totals count it. "}
+            {won ? `Won at ${r.won!.project ? `${money(r.won!.rate)} once` : `${money(r.won!.monthly)} a month`}, from the terms. ${termTotalWords(r.won) ? `${termTotalWords(r.won)}. ` : ""}` : r.stage === "won" ? "Add the terms and the totals count this deal. " : r.value ? `${money(r.value)} a month, as you typed it. ` : "Type what it is worth a month and the totals count it. "}
             {r.pitch ? `You pitch ${r.pitch}.` : "No seat set yet."}
           </span>
           <button ref={linkRef} type="button" className="pl2-link" onClick={() => setEdit(true)}>

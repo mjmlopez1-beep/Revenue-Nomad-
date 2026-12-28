@@ -14,6 +14,10 @@ export const ROOM_BYTES = 100 * MB;
 export const ROOM_BESIDE = 48 * MB;
 /** A body that stops coming for this long gives its room back. */
 const STILL_MS = 20_000;
+/** And so does one that is not all here in this long: a minute, and three seconds for each MB it may weigh (25 MB: 2 minutes 15). */
+export const wholeMs = (bytes: number): number => 60_000 + Math.ceil((bytes / MB) * 3_000);
+/** What the buffer a body is copied into starts at. It doubles as the body comes, and is never larger than the room taken. */
+const FIRST_BYTES = 64 * 1024;
 
 // One for the whole server, however many times the built app holds this file.
 const held = ((globalThis as { __rnRoom?: Map<string, number> }).__rnRoom ??= new Map<string, number>());
@@ -37,9 +41,9 @@ export function roomFor(who: string, bytes: number): (() => void) | null {
 
 /**
  * A request's body, read in once there is room for it. "big": over `most` bytes, and "busy": no room, both before it is read in.
- * "gone": it stopped coming. `done` gives the room back, once the file is read.
+ * "gone": it stopped coming, or came too slowly. `done` gives the room back, once the file is read.
  */
-export async function bodyOf(req: Request, who: string, most: number, stillMs = STILL_MS): Promise<{ body: Buffer; done: () => void } | "big" | "busy" | "gone"> {
+export async function bodyOf(req: Request, who: string, most: number, { still = STILL_MS, whole = wholeMs }: { still?: number; whole?: (bytes: number) => number } = {}): Promise<{ body: Buffer; done: () => void } | "big" | "busy" | "gone"> {
   const said = req.headers.get("content-length");
   const size = said === null ? most : Number(said);
   if (!(size <= most)) return "big";
@@ -52,20 +56,31 @@ export async function bodyOf(req: Request, who: string, most: number, stillMs = 
     done();
     return why;
   };
-  const parts: Uint8Array[] = [];
+  const until = performance.now() + whole(size);
+  // Copied out of each piece at once: a file sent a few bytes at a time holds no more than its size, however many pieces it is in.
+  let body = Buffer.allocUnsafeSlow(Math.min(size, FIRST_BYTES));
   let n = 0;
   try {
     while (reader) {
       let timer: ReturnType<typeof setTimeout> | undefined;
-      const got = await Promise.race([reader.read(), new Promise<null>((go) => (timer = setTimeout(() => go(null), stillMs)))]).finally(() => clearTimeout(timer));
+      const left = Math.min(still, until - performance.now());
+      if (left <= 0) return stop("gone");
+      const got = await Promise.race([reader.read(), new Promise<null>((go) => (timer = setTimeout(() => go(null), left)))]).finally(() => clearTimeout(timer));
       if (!got) return stop("gone");
       if (got.done) break;
       // More than it said it was.
-      if ((n += got.value.byteLength) > size) return stop("big");
-      parts.push(got.value);
+      const to = n + got.value.byteLength;
+      if (to > size) return stop("big");
+      if (to > body.length) {
+        const more = Buffer.allocUnsafeSlow(Math.min(size, Math.max(to, body.length * 2)));
+        body.copy(more, 0, 0, n);
+        body = more;
+      }
+      body.set(got.value, n);
+      n = to;
     }
   } catch {
     return stop("gone");
   }
-  return { body: Buffer.concat(parts), done };
+  return { body: body.subarray(0, n), done };
 }

@@ -13,9 +13,11 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
+import v8 from "node:v8";
+import vm from "node:vm";
 import { apart, type Kind } from "../lib/apart/apart";
 import { aside, FILE_MS, filePid, FILES_EACH_MOST, FILES_WAITING_MOST } from "../lib/apart/files";
-import { bodyOf, ROOM_BESIDE, ROOM_BYTES, roomFor, roomHeld } from "../lib/apart/room";
+import { bodyOf, ROOM_BESIDE, ROOM_BYTES, roomFor, roomHeld, wholeMs } from "../lib/apart/room";
 import { firstRead, secondRead } from "../lib/moneySow/open";
 import { AppProblem } from "../lib/moneySow/words";
 import { amountsIn } from "../lib/moneySow/values";
@@ -156,6 +158,33 @@ async function main() {
     const most = READ_MAX_BYTES + 64 * 1024;
     check("all the files together: 100 MB", ROOM_BYTES === 100 * MB && roomHeld() === 0);
     check("  and two members at their most leave room for a third's largest file", ROOM_BESIDE + 2 * most <= ROOM_BYTES);
+    // Pieces of 16 bytes, each an object of its own, half a million of them: what is held is the file's size, not theirs.
+    const [bytes, piece] = [8 * MB, 16];
+    let at = 0;
+    v8.setFlagsFromString("--expose-gc");
+    const gc = vm.runInNewContext("gc") as () => void;
+    // What is still held, after what was let go is cleared.
+    const memory = () => (gc(), ((m) => m.heapUsed + m.external)(process.memoryUsage()));
+    // What the checks before this one let go of leaves over a few turns.
+    for (let i = 0; i < 5; i++) memory(), await new Promise((go) => setTimeout(go, 50));
+    const was = memory();
+    let peak = 0;
+    const tiny = new ReadableStream<Uint8Array>(
+      {
+        pull(c) {
+          if (at >= bytes) return c.close();
+          c.enqueue(new Uint8Array(piece).fill((at / piece) % 251));
+          at += piece;
+          if (at % MB === 0) peak = Math.max(peak, memory() - was);
+        },
+      },
+      { highWaterMark: 0 }
+    );
+    const crumbs = await bodyOf(new Request("https://post.example.com/", { method: "POST", body: tiny, duplex: "half", headers: { "content-length": String(bytes) } } as RequestInit), "Vera", most);
+    const same = typeof crumbs === "object" && crumbs.body.length === bytes && crumbs.body.every((b, i) => b === Math.floor(i / piece) % 251);
+    check("a file of 8 MB in pieces of 16 bytes comes out whole", same);
+    check("  and holds under four times its size", peak > bytes / 2 && peak < 4 * bytes, Math.round(peak / MB));
+    if (typeof crumbs === "object") crumbs.done();
     /** A body in pieces of 1 MB, as many as are asked for, that tells how much of it was taken. `stop`: it stops coming there. */
     const upload = (size: number, o: { said?: number | null; stop?: number } = {}) => {
       const seen = { taken: 0, left: false };
@@ -195,7 +224,29 @@ async function main() {
     check("one that does not say how large it is takes the room of the largest", (await Promise.all([bodyOf(quiet.req, "Marcus", most), bodyOf(upload(6 * MB).req, "Renee", most)])).map((x) => (typeof x === "object" ? (x.done(), "in") : x)).join() === "in,busy");
     none();
     const stopped = upload(5 * MB, { stop: 2 * MB });
-    check("a file that stops coming gives its room back", (await bodyOf(stopped.req, "Vera", most, 200)) === "gone" && roomHeld() === 0 && stopped.seen.left);
+    check("a file that stops coming gives its room back", (await bodyOf(stopped.req, "Vera", most, { still: 200 })) === "gone" && roomHeld() === 0 && stopped.seen.left);
+
+    const odd = Buffer.from(Array.from({ length: 300_001 }, (_, i) => i % 256));
+    for (const said of [String(odd.length), null]) {
+      const r = await bodyOf(new Request("https://post.example.com/", { method: "POST", body: odd, headers: said ? { "content-length": said } : {} }), "Vera", most);
+      check(`a body ${said ? "with" : "without"} its size is the same byte for byte`, typeof r === "object" && r.body.equals(odd));
+      if (typeof r === "object") r.done();
+    }
+
+    // Never still for long, and never done: four of them had all the room for minutes.
+    const drip = () => {
+      const seen = { left: false };
+      const body = new ReadableStream<Uint8Array>({ pull: (c) => new Promise<void>((go) => setTimeout(() => (seen.left || c.enqueue(new Uint8Array(1)), go()), 20)), cancel: () => void (seen.left = true) }, { highWaterMark: 0 });
+      return { seen, req: new Request("https://post.example.com/", { method: "POST", body, duplex: "half", headers: { "content-length": String(24 * MB) } } as RequestInit) };
+    };
+    const slow = Array.from({ length: 4 }, drip);
+    const from = performance.now();
+    const four = slow.map((x, i) => bodyOf(x.req, `mem_${i}`, most, { still: 500, whole: () => 700 }));
+    check("four slow files hold the room, and a fifth hears that Merlin is busy", (await bodyOf(upload(24 * MB).req, "Vera", most)) === "busy");
+    const ends = await Promise.all(four);
+    const took = performance.now() - from;
+    check("  each is stopped at its limit, though it never stood still, and the room is back", ends.every((x) => x === "gone") && slow.every((x) => x.seen.left) && took > 600 && took < 3_000 && roomHeld() === 0, [ends, took]);
+    check("  the limit: a minute, and three seconds a MB", wholeMs(0) === 60_000 && wholeMs(25 * MB) === 135_000);
   }
 
   console.log("4. The same answers");

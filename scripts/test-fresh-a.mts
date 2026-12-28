@@ -65,7 +65,7 @@ const fnFrom = (file: string, name: string, uses: Record<string, unknown> = {}) 
   eq("no ideal client: nothing said about fit", GA.knownWords({ people: 3, companies: 2, fit: null }), "3 people you know at 2 companies on Merlin.");
   eq("none fits", GA.knownWords({ people: 3, companies: 2, fit: 0 }), "3 people you know at 2 companies on Merlin. None of those companies fits your ideal client yet.");
   eq("one fits", GA.knownWords({ people: 3, companies: 2, fit: 1 }), "3 people you know at 2 companies on Merlin. 1 of those companies fits you.");
-  eq("nobody found", GA.googleAddedWords({ people: 0, companies: 0, fit: null }), "Google is connected. Nobody in your contacts or calendar is at a company on Merlin yet.");
+  eq("nobody found", GA.googleAddedWords({ people: 0, companies: 0, fit: null }), "Nobody in your Google contacts or calendar is at a company on Merlin yet.");
   check("without Google connected there is nothing to count", GA.googleAdded({ google: null, companies: [] } as never) === null);
 
   // Home: the network step's result is that same sentence, never a second count of warm paths.
@@ -210,7 +210,7 @@ const fnFrom = (file: string, name: string, uses: Record<string, unknown> = {}) 
   check("the facts step names the set-up's facts", /^You added 3 facts, your set-up included\./.test(r), r);
 
   const JF = await import("../app/landing/JoinForm");
-  eq("the join page promises what happens next", JF.LAND_LINE, "New to Merlin? One minute of set-up, then your first company.");
+  eq("the join page promises what happens next", JF.LAND_LINE, "New to Merlin? Set-up takes about a minute.");
 }
 
 console.log(`${passes} passed, ${fails} failed`);

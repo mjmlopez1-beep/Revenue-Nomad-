@@ -237,7 +237,7 @@ async function main() {
   check("closing it twice is refused", again.status === 403, again);
   const back = await post({ op: "restore", memberId: pub(JO) });
   const s4 = await t.loadState();
-  check("Restore brings it back", back.status === 200 && /is back/.test(back.j.message) && !s4.closures?.[JO], back.j);
+  check("Restore brings it back", back.status === 200 && /can sign in again/.test(back.j.message) && !s4.closures?.[JO], back.j);
   check("  out of the closed list, found by search again", !(await get()).j.closed.some((x: J) => x.memberId === pub(JO)) && (await get({ q: "jordan" })).j.members.length === 1);
   const newTok = (await t.memberByEmail("jordan.blake@example.com"))?.token;
   check("  signs in with the new token, the old one stays dead", !!newTok && newTok !== "tok-jordan" && (await t.memberForToken(newTok))?.id === JO && (await t.memberForToken("tok-jordan")) === null);

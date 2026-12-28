@@ -85,6 +85,8 @@ html:has(.tp-app.ui3) body { background: #fbf9f4; }
 .ui3 .u3-macts { display: flex; align-items: center; }
 .ui3 .u3-macts .ws-hacts { gap: 4px; }
 .ui3 .u3-macts .ws-hacts > * { color: var(--m-nav-hi); }
+/* On a tablet the bar shows the whole "Earn credits" button, light: its words are dark on it. */
+.ui3 .u3-macts .ws-hacts > .ws-add:not(.ws-add-phone) { color: var(--m-ink); }
 .ui3 .u3-msearch { position: sticky; top: calc(58px + env(safe-area-inset-top, 0px)); z-index: 29; padding: 10px 16px; background: var(--m-bg); border-bottom: 1px solid var(--m-line); }
 .ui3 .u3-msearch .m-search { width: 100%; }
 .ui3 nav.m-tabbar { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; padding: 6px 6px calc(6px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--m-panel) 94%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--m-line); }

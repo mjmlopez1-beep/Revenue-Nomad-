@@ -8,7 +8,7 @@
  */
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { post, type Action } from "../ui/shared";
-import { isOpen, type PipelineDealAction, type PipelineRec, type PipelineView } from "@/lib/pipeline";
+import { CHANGED, isOpen, type PipelineDealAction, type PipelineRec, type PipelineView } from "@/lib/pipeline";
 import { localDay } from "@/lib/localDay";
 
 let view: PipelineView | null = null;
@@ -141,10 +141,17 @@ export async function addTargets(ids: string[]): Promise<{ ok: boolean; message:
 /** Run a pipeline action. The answer's view takes the place of the one here. `leaving`: see post(). */
 export async function pipelineAct(action: Action, leaving = false): Promise<{ ok: boolean; message: string }> {
   const r = await post<{ message?: string; pipeline?: PipelineView }>({ action }, leaving);
-  if (r.error) return { ok: false, message: r.error };
+  if (r.error) {
+    // Changed on another device: read again, so the next tap is about the deal as it is now.
+    if (r.error === CHANGED) void loadPipeline(true);
+    return { ok: false, message: r.error };
+  }
   setPipeline(r.pipeline);
   return { ok: true, message: r.message ?? "" };
 }
+
+/** This deal as it was last read. */
+export const dealNow = (id: string): PipelineRec | undefined => view?.entries.find((e) => e.id === id);
 
 /** What a value form changed, with what it showed for that: an old page never puts an old price back over a newer one. */
 export const valueChange = (r: Pick<PipelineRec, "id" | "value" | "pitch">, value: string, pitch: string) => {
@@ -183,6 +190,8 @@ export async function tapDeal(toast: Toast, action: Action | PipelineDealAction,
   const r: Answer = await orLate(post<Answer>({ action: { ...action, today: localDay() } as never }));
   if (r.error) {
     if (!quiet) toast(r.error, true);
+    // A page that says it itself reads the deal again too (new/Ask.tsx).
+    if (!quiet && r.error === CHANGED) void loadPipeline(true);
     return { ok: false, message: r.error };
   }
   setPipeline(r.pipeline);

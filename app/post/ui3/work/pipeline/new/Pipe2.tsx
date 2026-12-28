@@ -169,6 +169,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const setTab = (k: TabKey) => {
     setTabKey(k);
     setMoneyAt(undefined);
+    // On a computer the page's own column scrolls, on a phone the window does.
+    document.getElementById("tp-page")?.scrollTo(0, 0);
     window.scrollTo(0, 0);
   };
 

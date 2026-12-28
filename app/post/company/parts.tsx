@@ -471,7 +471,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
     <section className="co-card" aria-labelledby="co-notes-h">
       <div className="co-card-h">
         <h2 id="co-notes-h">Your notes</h2>
-        <span className="co-sub">Private. Only you see them.</span>
+        <span className="co-sub">Only you see them.</span>
       </div>
       <label className="co-lbl" htmlFor="co-note-new">
         Add a note
@@ -525,7 +525,7 @@ export function Notes({ i, first, deal }: { i: CoInfo; first: boolean; deal: Pip
             <span className="co-note-d">Example</span>
             <div className="co-note-body">
               <p className="co-note-t">The CEO wants the founder out of every deal by Q2. Budget is set for one senior hire.</p>
-              <span className="co-sub">An example of a note. It isn&apos;t saved.</span>
+              <span className="co-sub">This example note isn&apos;t saved.</span>
             </div>
           </div>
         )}
@@ -666,7 +666,7 @@ export function DealWorth({ deal }: { deal: PipelineRec }) {
       <div className="co-card-h">
         <h2 id="co-worth-h">What it is worth</h2>
         <span className="co-sub">
-          {won ? `Won at ${money(deal.won!.monthly)} a month, from the terms.` : deal.value ? `${money(deal.value)} a month, as you typed it.` : "No value yet. Type what it is worth a month and Pipeline's totals count it."}
+          {won ? `Won at ${money(deal.won!.monthly)} a month, from the terms.` : deal.value ? `${money(deal.value)} a month, as you typed it.` : "Type what it is worth a month and Pipeline's totals count it."}
           {deal.pitch ? ` You pitch ${deal.pitch}.` : ""}
         </span>
       </div>

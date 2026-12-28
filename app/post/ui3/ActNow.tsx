@@ -148,7 +148,7 @@ export function ActNowPanel({ onSettings, inBall }: { onSettings: () => void; in
           </div>
         )}
       </div>
-      <p className="m-small an-foot">Counts and dates only. Merlin finds and drafts; you send. Nothing goes to a company without your tap.</p>
+      <p className="m-small an-foot">Counts and dates only. Nothing goes to a company without your tap.</p>
     </>
   );
 }
@@ -204,7 +204,7 @@ function ActRow({ r, today }: { r: ActNowRow; today: string }) {
   if (folded)
     return (
       <div className="op an-row an-fold" data-refer-fold>
-        <span className="an-fold-t">Off your list. Know someone it fits?</span>
+        <span className="an-fold-t">Do you know someone it fits?</span>
         <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => setRefer(true)} data-refer-fold-go>
           Refer it
         </button>

@@ -108,7 +108,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
   const go = async () => {
     if (busy) return;
     // A blocked submit says why, beside the button (the company box may be scrolled out of sight).
-    if (looking) return setErr("One moment. Merlin is looking that company up.");
+    if (looking) return setErr("Merlin is looking that company up.");
     if (lockedRec) return setErr(ADD_DEAL_SAY.locked);
     if (!picked) return setErr(ADD_DEAL_SAY.none);
     const v = dealValue(val);
@@ -209,7 +209,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
           </span>
         )}
         <span className="pl2-small">
-          {hint ?? "Optional. What you expect it to be worth a month."}{" "}
+          {hint ?? "What you expect it to be worth a month. You can skip this."}{" "}
           <button type="button" className="mv-link" onClick={() => c.openPage("rates")}>
             Rate benchmarks
           </button>
@@ -230,7 +230,7 @@ export function AddDeal({ top, onClose, onAdded, stageAt }: { /** The new Pipeli
           </span>
         )}
         <div className="pl2-dr-foot">
-          <span className="pl2-small pl2-grow">Free. Adding a deal never spends a credit.</span>
+          <span className="pl2-small pl2-grow">Adding a deal never spends a credit.</span>
           <button type="button" className="pl2-big pl2-pine" disabled={busy} aria-busy={busy} onClick={() => void go()}>
             Add the deal
           </button>

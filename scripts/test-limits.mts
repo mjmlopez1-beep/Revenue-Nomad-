@@ -91,6 +91,7 @@ const TESTED: Tested[] = [
  * whose member-facing words matter belongs in TESTED instead.
  */
 const REGISTERED: [string, string, string][] = [
+  ["UNLOCK_UNDOS_DAILY", "lib/table.ts", "Unlocks one member can take back in a UTC day; past it no Undo is offered, and one offered before says \"You've used today's undos, so this one stays yours.\" (checked at its edge in test-undo-unlock)."],
   ["NAMED_MAX", "lib/google/types.ts", "Contacts kept by name alone (no title) from Google, for \"Is this your contact?\". Storage bound: only names that match one seat holder are kept."],
   ["SMALL_MAX", "lib/paths/evidence.ts", "People at a company small enough that two who overlapped there would have met. A rule about evidence, checked at its edge in test-ties."],
   ["SAME_MAX", "lib/paths/types.ts", "Answers to \"Is this your contact?\" kept for one member. Storage bound, the newest kept."],
@@ -178,7 +179,7 @@ const REGISTERED: [string, string, string][] = [
   ["CIRCLE_POSTS_DAILY", "lib/peersCore.ts", "Circle posts a day (refused in words, test-peers)."],
   ["SECTION_MAX", "lib/peersCore.ts", "Rows a peers section shows."],
   ["INVITE_DAILY", "lib/peersCore.ts", "Invites recorded a day (refused in words, test-peers)."],
-  ["CONNECT_MAX", "lib/connectCore.ts", "Connect sends from one member to one person, ever (explained in words: \"You've sent 3. Merlin won't send more.\", test-connect)."],
+  ["CONNECT_MAX", "lib/connectCore.ts", "Connect sends from one member to one person, ever (explained in words: \"You've sent 3, and that's the limit for one person.\", test-connect)."],
   ["UNLOCK_QUOTE_MAX", "lib/unlockBatch.ts", "Items one bulk quote reads."],
   ["TIES_MAX", "lib/dayList.ts", "Home's Your Fractional Network: targets whose fractionals are looked for, the latest first."],
   ["WAYS_MAX", "lib/dayList.ts", "Home: targets whose best way in is worked out, the three shown and three behind them; past it, See all N targets opens the pipeline (checked in test-home-loop)."],

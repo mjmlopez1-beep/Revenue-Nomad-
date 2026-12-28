@@ -65,14 +65,14 @@ export function PicturePicker({ say }: { say: (t: string, err?: boolean) => void
       setBusy(false);
     }
   };
-  const pick = (n: number) => run(() => call("PUT", JSON.stringify({ avatar: n }), { "content-type": "application/json" }), "Saved. Your avatar is up to date.");
-  const logo = (id: string) => run(() => call("PUT", JSON.stringify({ logo: id }), { "content-type": "application/json" }), "Saved. Your company's logo is your picture.");
-  const remove = () => run(() => call("DELETE"), "Removed. Merlin shows your avatar again.");
+  const pick = (n: number) => run(() => call("PUT", JSON.stringify({ avatar: n }), { "content-type": "application/json" }), "Your avatar is up to date.");
+  const logo = (id: string) => run(() => call("PUT", JSON.stringify({ logo: id }), { "content-type": "application/json" }), "Your picture is now your company's logo.");
+  const remove = () => run(() => call("DELETE"), "You're back to your avatar.");
   const upload = (f: File | undefined) => {
     if (!f) return;
     if (!PHOTO_TYPES.includes(f.type)) return setErr("Use a JPG, PNG or WebP photo.");
     if (f.size > PHOTO_MAX) return setErr("That photo is over 2 MB. Pick a smaller one.");
-    void run(() => call("POST", f, { "content-type": f.type, "x-merlin-upload": "1" }), "Saved. Your headshot is your picture.");
+    void run(() => call("POST", f, { "content-type": f.type, "x-merlin-upload": "1" }), "Your picture is now your headshot.");
   };
 
   const now = kind === "photo" ? "Your headshot" : kind === "logo" ? `${view?.logoOf ?? "Your company"}'s logo` : "Your avatar";

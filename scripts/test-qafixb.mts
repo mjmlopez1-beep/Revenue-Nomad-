@@ -153,7 +153,7 @@ async function inProcess() {
   const company = async (tok: string, id: string) => (await view(tok)).companies.find((c) => c.id === id);
   check("and the company is open", !(await company(SAL, two))?.hidden);
   const back = await act(SAL, { type: "undoUnlock", at: (u as { undo?: string }).undo });
-  check("Undo within the window: the credits come back", back.ok && (await credits(SAL)) === c0 && /Undone\. Your 3 credits are back/.test(back.message), back);
+  check("Undo within the window: the credits come back", back.ok && (await credits(SAL)) === c0 && /^Your 3 credits are back/.test(back.message), back);
   check("the company locks again, and the unlock is gone from the credit history", !!(await company(SAL, two))?.hidden && !(await view(SAL)).ledger.some((l) => l.delta < 0), (await view(SAL)).ledger);
   check("the cells that changed come with the answer (the page patches them)", back.ok && Array.isArray((back as { cells?: unknown[] }).cells) && (back as { cells: unknown[] }).cells.length > 0);
   const twice = await act(SAL, { type: "undoUnlock", at: (u as { undo?: string }).undo });
@@ -178,7 +178,7 @@ async function inProcess() {
   check("writing to who held its seat is refused until it is unlocked (the sheet then says Unlock and send)", !refused.ok && /^Unlock who held this seat first/.test(refused.message), refused);
   const opened = await act(DAN, { type: "unlock", entity: "company", id: lark, field: "identity" });
   const sent = await act(DAN, { type: "message.start", engagementId: seatId, text: "Hi Casey, a question about the seat." });
-  check("unlocked, the same message goes", opened.ok && sent.ok && /^Sent\./.test(sent.message), { opened, sent });
+  check("unlocked, the same message goes", opened.ok && sent.ok && /^Sent to /.test(sent.message), { opened, sent });
 
   /* ---------- Hide my name on my seats ---------- */
   console.log("\nHide my name on my seats");

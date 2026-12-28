@@ -108,6 +108,11 @@ async function rules() {
   check("the new one works, and the view never carries it", (await t.memberForToken(fresh))?.id === "mem_sal" && ((v) => v.me?.name === "Sal Starter" && !("token" in v.me) && !JSON.stringify(v.me).includes(fresh))(await t.buildView(fresh)));
   check("the email lookup gives the new token", (await t.memberByEmail("sal.starter@example.com"))?.token === fresh);
   check("it is stored as a state override", JSON.parse(onDisk()).tokens?.mem_sal === fresh);
+  // Found and fixed 2026-12-25: the connector finds its member by id, and still held the link from before.
+  const viaApp = await t.memberById("mem_sal");
+  check("their connected Claude or ChatGPT finds them with the new token", viaApp?.id === "mem_sal" && viaApp.token === fresh);
+  const { memberView } = await import("../lib/mcp/view");
+  check("and reads their own table, not a signed-out one", (await memberView(viaApp)).view.me?.name === "Sal Starter");
   const pending = await si.createSignIn(j.id, "signin");
   const jFresh = await si.rotateToken(jm.token);
   check("a joined member gets a new token too, and the old one stops", !!jFresh && (await t.memberForToken(jm.token)) === null && (await t.memberForToken(jFresh))?.id === j.id);
@@ -313,7 +318,7 @@ async function emailOn() {
     check("nothing came off on the ask: the name is still on file", mid?.removed === fBefore?.removed && mid?.onFile === fBefore?.onFile, [fBefore, mid]);
     check("the requests no email confirmed wait in Pilot metrics", (mid?.forget ?? []).some((x) => x.name === "Remy Researched" && x.email === "remy@elsewhere.example") && (mid?.forget ?? []).some((x) => x.name === "Nobody Atall" && x.email === null), mid?.forget);
     const done = await names({ op: "forget-confirm", c: cTok });
-    check("the link takes the name off", done.status === 200 && /^Done\./.test(done.json?.message ?? ""), done.json);
+    check("the link takes the name off", done.status === 200 && /it's off now and stays off\./.test(done.json?.message ?? ""), done.json);
     const after = await forgetStats();
     check("one name off now", after?.removed === (fBefore?.removed ?? 0) + 1, [fBefore, after]);
     const twice = await names({ op: "forget-confirm", c: cTok });

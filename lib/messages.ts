@@ -259,7 +259,7 @@ export function connectEmail(o: { partner: string; company: string; link: string
   // No company: they came through the invite, and the seat isn't proven to be theirs yet.
   const did = company ? `${first} claimed their seat at ${company}` : `${first} joined Merlin`;
   const subject = `${did} through your invite`;
-  const lead = "You're connected now. Say hello.";
+  const lead = "You're connected now.";
   const why = "You get at most one of these an hour for each conversation. Turn them off in Notifications on Merlin.";
   const from = "Merlin, from Revenue Nomad.";
   const note = footerNote();
@@ -449,7 +449,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           pipelineSent(seed, s, me.id, c, holder, seatRole ? String(seatRole) : null, nowMs);
           // A conversation opened: in a Close trial's last days it runs a week longer, once (lib/billing).
           T.valueMoment(s, me.id, nowMs);
-          return { ...r, message: `Sent. ${name} will see it in Messages.` };
+          return { ...r, message: `Sent to ${name} in Messages.` };
         }
         case "message.connect": {
           // Message from Fractionals (Connect on Referral partners before it): a member in the directory, in a conversation about no seat. One per pair.
@@ -470,7 +470,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           const r = write(c, a.text);
           // A conversation opened: in a Close trial's last days it runs a week longer, once (lib/billing).
           T.valueMoment(s, me.id, nowMs);
-          return { ...r, message: `Sent. ${name} will see it in Messages.` };
+          return { ...r, message: `Sent to ${name} in Messages.` };
         }
         case "message.send":
           return write(mineConv(a.conversationId), a.text);
@@ -531,7 +531,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           s.messageReports ??= [];
           if (s.messageReports.some((r) => r.messageId === m.id && r.by === me.id)) return { message: "You already reported this message.", convId: c.id };
           s.messageReports.push({ id: newId("mr"), conversationId: c.id, messageId: m.id, by: me.id, at: now, status: "open" });
-          return { message: "Reported. An admin will read this one message, and nothing else in the conversation.", convId: c.id };
+          return { message: "An admin will read this message and nothing else in the conversation.", convId: c.id };
         }
         case "message.read": {
           const c = mineConv(a.conversationId);
@@ -548,9 +548,9 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           if (decision === "removed" && m) {
             m.removed = true;
             m.text = "";
-            return { message: "Removed. Both members now see that an admin took this message down." };
+            return { message: "Both members can see that an admin removed this message." };
           }
-          return { message: "Kept. The message stays as it was." };
+          return { message: "The message stays up." };
         }
         default:
           throw new ActionError("That didn't go through. Refresh the page and try again.");

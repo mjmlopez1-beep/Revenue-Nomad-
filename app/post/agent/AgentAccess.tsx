@@ -149,7 +149,7 @@ const EXAMPLE_ROWS: { agent: string; kind: string; tone: string; t: string; s: s
   { agent: "Claude", kind: "Read", tone: "grey", t: "Searched companies hiring sales", s: "Reading costs nothing and changes nothing", c: "No cost" },
   { agent: "Claude", kind: "Added", tone: "earn", t: "Added a seat you held", s: "Adding earns the same credit as adding it yourself", c: "Earns 1 credit" },
   { agent: "Claude", kind: "Spent", tone: "paid", t: "Opened a company", s: `It quotes ${COMPANY_SAY}, then waits for your yes`, c: `${COMPANY_SAY} spent` },
-  { agent: "Claude", kind: "Drafted", tone: "free", t: "Drafted a note to who decides", s: "Lands in your drafts. Never sent", c: "No cost" },
+  { agent: "Claude", kind: "Drafted", tone: "free", t: "Drafted a note to who decides", s: "Saved as a draft for you to send", c: "No cost" },
 ];
 
 const LAND: Partial<Record<string, { page: ShellPage; label: string }>> = {
@@ -297,7 +297,7 @@ export function AgentAccess() {
     setBusy(null);
     setAsking(null);
     if (r.error) return toast(r.error, true);
-    setSaid(`${name} is off. It cannot use your account any more.`);
+    setSaid(`${name} can't use your account any more.`);
     await reload();
   };
   const check = async () => {
@@ -362,7 +362,7 @@ export function AgentAccess() {
       {/* Credits: the same meter as Credits and usage (credits/Meter.tsx). Agents spend the member's own credits, and that is the point. */}
       {c.me.meter && (
         <section className="ag-card ag-pad ag-credits" aria-label="Your credits">
-          <CreditsMeterBar me={c.me} lead="Your agents use the same credits you do. Let them work." from="claude" onEarn={() => c.openPage("credits")}>
+          <CreditsMeterBar me={c.me} lead="Your agents use the same credits you do." from="claude" onEarn={() => c.openPage("credits")}>
             <span className="ag-credits-lim">
               Daily spend limit: <a href="#ag-limit" onClick={jumpTo("ag-limit")}>{view.limit === null ? "No limit (default)" : `${view.limit} credits a day`}</a>. A limit is optional.
             </span>
@@ -920,7 +920,7 @@ function Asks({ view, first, tab, setTab, firstQ }: { view: AgentView; first: bo
   const ASKS: { tab: AskTab; q: string; n: string; tag?: string; link?: { page: ShellPage; label: string } }[] = [
     { tab: "find", q: firstQ, n: first ? "Free. Uses your ideal client from sign-up." : "Free. Uses your ideal client.", tag: first ? "Start here" : undefined },
     { tab: "find", q: "What is the best way into [a company you want as a client]?", n: "Free." },
-    { tab: "find", q: "What are my three moves today? Draft each note in my voice.", n: "Free. It drafts, you send the notes yourself." },
+    { tab: "find", q: "What are my three moves today? Draft each note in my voice.", n: "You send the notes yourself" },
     { tab: "find", q: "What is new in open Sales roles this week?", n: "Free." },
     { tab: "find", q: "What does a fractional RevOps lead charge?", n: "Free. From rate benchmarks." },
     { tab: "find", q: "Who decides at [a company I have opened]? Tell me the cost first.", n: "Asks first. Names open with the company." },

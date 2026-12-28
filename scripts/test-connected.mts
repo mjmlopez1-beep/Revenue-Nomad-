@@ -147,7 +147,7 @@ async function inProcess() {
   r = await act({ type: "pipeline.sent", companyId: id(ASKED), channel: "intro", intro: true, to: { name: "Dana Whitmade" }, from: "network", mark: true });
   let a = await deal(ASKED);
   check("an intro ask that went: Sent, with who was asked, when, and a day to nudge; nobody at the company written to", a.stage === "sent" && !a.to.name && a.intro?.status === "asked" && firstOf(a.intro.by) === "Dana" && !!a.intro.askedAt && a.due === P.addBusinessDays(Date.now(), 3) && DS.dealWord(a) === "Asked Dana", a);
-  check("...said plainly", /^Moved to Sent\. You asked Dana, and Merlin reminds you on /.test(r.message), r.message);
+  check("...said plainly", /^Merlin reminds you about Dana on /.test(r.message), r.message);
   check("...the record says the same: Asked Dana today, Nudge Dana", (await rec(ASKED)).status.line === "Asked Dana today" && DS.stepWords(await rec(ASKED), a) === "Nudge Dana" && (await rec(ASKED)).nextStep.label === "Nudge Dana", await rec(ASKED));
   const listed = (await view()).intros.find((i) => i.entry === a.id && i.status === "asked");
   check("...listed in Intros with its nudge day", listed?.nudge === a.due && listed?.company === id(ASKED), listed);

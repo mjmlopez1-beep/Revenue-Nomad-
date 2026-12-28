@@ -228,7 +228,7 @@ export async function adminRestore(token: string | null, memberId: unknown, nowM
     delete s.closures![id];
     forgetCloseReason(s, id);
     T.memberIndexReset();
-    return { message: `${anyMember(seed, s, id)?.name ?? "The account"} is back. They sign in with their email as before.` };
+    return { message: `${anyMember(seed, s, id)?.name ?? "The account"} can sign in again with the same email.` };
   });
 }
 

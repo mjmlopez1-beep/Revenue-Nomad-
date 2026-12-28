@@ -95,7 +95,7 @@ function writeData(dir: string) {
     ...more,
   });
   const trial = { trialStartedAt: iso(-5 * DAY), trialEndsAt: iso(9 * DAY) };
-  writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies, engagements: [], contacts: [] }));
+  writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(-60 * DAY), members, companies, engagements: [], contacts: [{ id: "p_cal", companyId: "c_northwind", fields: { name: "Cal Rivers", title: "COO", location: "Oakland, California" } }] }));
   writeFileSync(
     path.join(dir, "intel.json"),
     JSON.stringify({
@@ -226,6 +226,36 @@ async function inProcess() {
   check("Hide the client's name on a link later: the page follows", hid.hideClient && (await S.casePage(toks[0], NOW)).case!.client === "A health care company, $20M to $50M");
   await S.changeLink(J, a.id, { hideClient: false });
   check("a token on file nowhere: no longer shared", (await S.casePage("A".repeat(32), NOW)).status === "off" && (await S.casePage("bad", NOW)).status === "off");
+
+  console.log("\nNames that may not be printed");
+  // Asked each time the page opens: the case says one thing, and someone can ask for their name to go after it was written.
+  const quoted = async (by: string, more: Record<string, unknown> = {}) => {
+    let was = "";
+    await T.tableInternals.mutate((s) => {
+      const list = s.evidence!.mem_jordan as unknown as Record<string, unknown>[];
+      const k = list.findIndex((c) => c.id === "ev_jordan_ready");
+      was = JSON.stringify(list[k]);
+      list[k] = { ...list[k], quote: { text: "It finally holds.", by, title: "COO", where: "" }, ...more };
+    });
+    const p = (await S.casePage(toks[0], NOW)).case!;
+    await T.tableInternals.mutate((s) => {
+      const list = s.evidence!.mem_jordan as unknown as Record<string, unknown>[];
+      list[list.findIndex((c) => c.id === "ev_jordan_ready")] = JSON.parse(was);
+    });
+    return p;
+  };
+  const byName = { companyId: undefined, clientSite: undefined };
+  const bySite = { companyId: undefined, clientName: "NW group", clientSite: "https://www.northwindclinics.example/about" };
+  check("nobody asked: the name and title", (await quoted("Rae Moss")).quote?.by === "Rae Moss, COO");
+  check("in California by the table, with no place on the quote: the title only", (await quoted("Cal Rivers")).quote?.by === "The COO");
+  check("  also when the case names its client only by name, or only by website", (await quoted("Cal Rivers", byName)).quote?.by === "The COO" && (await quoted("Cal Rivers", bySite)).quote?.by === "The COO");
+  await T.nameOffByName("Rae Moss", "Northwind Clinics");
+  check("they asked for their name to go: the title only, the next time the page opens", (await quoted("Rae Moss")).quote?.by === "The COO");
+  check("  however it is written, and by the client's name or website alone", (await quoted("Dr. Rae Moss")).quote?.by === "The COO" && (await quoted("Rae Moss", byName)).quote?.by === "The COO" && (await quoted("Rae Moss", bySite)).quote?.by === "The COO");
+  check("  with no title, nothing", (await quoted("Rae Moss", { quote: { text: "It finally holds.", by: "Rae Moss", title: "", where: "" } })).quote?.by === "");
+  const said = await quoted("Rae Moss", { title: "How Rae Moss got a forecast", answers: { problem: "Rae Moss sold alone. Rae had no forecast.", did: "Cal Rivers and Lena Ortiz ran it with me. We met Rachel.", numbers: "" } });
+  check("their name is out of the page's other words too, and nobody else's is", !/\bRae\b|Moss|Cal\b|Rivers/.test(JSON.stringify(said)) && said.problem === "Someone there sold alone. Someone there had no forecast." && said.did === "Someone there and Lena Ortiz ran it with me. We met Rachel.", said);
+  check("someone of that name at another company keeps theirs", (await quoted("Rae Moss", { companyId: undefined, clientName: "Cedar and Pine", clientSite: undefined })).quote?.by === "Rae Moss, COO");
 
   console.log("\nWhat the page saw");
   const beacon = (token: string, events: unknown[], o: { cookie?: string | null; ua?: string; member?: string | null; at?: number } = {}) =>

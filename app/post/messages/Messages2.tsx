@@ -306,7 +306,7 @@ export function Messages2() {
       if (needNow.field === "identity" && !companyOpensNow(me)) return (await tellCapped(), "");
       const cost = unlockSendCost(me, needNow);
       if (needsSpendConfirm(cost) && me.credits >= cost) {
-        const yes = await askSpend({ cost, what: spendWhat(needNow), credits: me.credits, then: `Then your message to ${to.first} sends.`, go: needNow.field === "identity" ? "Open and send" : "Unlock and send" });
+        const yes = await askSpend({ cost, what: spendWhat(needNow), credits: me.credits, noUndo: me.undosUsed, then: `Then your message to ${to.first} sends.`, go: needNow.field === "identity" ? "Open and send" : "Unlock and send" });
         if (!yes) return "";
       }
       const ok = await ui.unlock(needNow, { asked: true });

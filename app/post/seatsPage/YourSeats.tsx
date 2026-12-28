@@ -162,7 +162,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
     const r = await netAct("not-a-seat", { company: x.g.id });
     setBusy(null);
     if (r.error) return toast(r.error, true);
-    setMsg(r.message ?? `Got it. Merlin won't suggest ${x.g.name} again.`);
+    setMsg(r.message ?? `Merlin won't suggest ${x.g.name} again.`);
   };
 
   const addSeat = () => {
@@ -370,7 +370,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
         {evCol && <td>{seatCase(e, name)}</td>}
         <td>
           {rate ? (
-            <Two t={rate} sub="On the seat. Pro members see it" />
+            <Two t={rate} sub="Pro members see it on the seat" />
           ) : bench ? (
             <Two t="Benchmarks only" sub="Never shown with your name" />
           ) : canRate ? (
@@ -509,7 +509,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                     return (
                       <tr key={id} className="sp-gone">
                         <td colSpan={evCol ? 8 : 7} role="status">
-                          <IconCheck size={12} /> {note || "Got it. That seat is no longer linked to you."}
+                          <IconCheck size={12} /> {note || "That seat is no longer linked to you."}
                         </td>
                       </tr>
                     );
@@ -542,7 +542,7 @@ export function YourSeats({ bottom }: { bottom: (status: ReactNode) => ReactNode
                       <Two t={shown(e.cells.role) ?? `${shown(e.cells.function) ?? "A fractional"} seat`} sub={whenWords(e) ?? undefined} />
                     </td>
                     <td>
-                      <Two t="Waiting for a member" sub="You named yourself on it. It moves up once a member confirms it" tone="wait" />
+                      <Two t="Waiting for a member" sub="A member has to confirm it" tone="wait" />
                     </td>
                     <td colSpan={4}>
                       <Two t="Its locked facts open for you once it is confirmed" tone="muted" />

@@ -452,7 +452,7 @@ function FilterPanel({
           <span className="tp-ftoggle-l">On Merlin</span>
           <span className="num fr-chip-n">{choices.onMerlin.toLocaleString("en-US")}</span>
         </button>
-        <p className="fr-fnote">Members you can message today. Everyone else you can invite.</p>
+        <p className="fr-fnote">Message members today. Invite everyone else.</p>
       </section>
       {choices.regions.length > 0 && (
         <section className="fr-fsec" aria-labelledby="fr-f-region">
@@ -706,10 +706,10 @@ export function InviteSheet({ r, onClose, restore, reload }: { r: FractionalRec;
         </label>
         <textarea ref={box} id={`${id}-note`} className="input fr-inv-text" value={text} rows={7} maxLength={2000} onChange={(e) => setText(e.target.value)} />
         {kept ? (
-          <p className="fr-inv-link">The link is yours. It opens {first}&apos;s seats on Merlin and connects you when they join.</p>
+          <p className="fr-inv-link">Your link opens {first}&apos;s seats on Merlin and connects you when they join.</p>
         ) : (
           <p className="fr-inv-warn" role="alert">
-            Keep the link in it. It&apos;s how {first} joins and connects with you.
+            Keep the link in your note. {first} needs it to join.
           </p>
         )}
         <div className="fr-inv-acts">
@@ -816,7 +816,7 @@ function Record({
         </p>
         <p className="fr-rtags">
           {r.you ? (
-            <span className="fr-tag fr-tag-on">{r.hidden ? "Your record. You're hidden from other members." : "Your record"}</span>
+            <span className="fr-tag fr-tag-on">{r.hidden ? "Your record. Other members can't see it." : "Your record"}</span>
           ) : r.onMerlin ? (
             <span className="fr-tag fr-tag-on">
               <IconCheck size={12} /> On Merlin{r.since ? ` since ${fmtMonth(r.since.slice(0, 7))}` : ""}

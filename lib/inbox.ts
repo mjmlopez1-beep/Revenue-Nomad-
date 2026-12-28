@@ -377,17 +377,17 @@ export async function performInbox(token: string | null, a: { type: string } & R
       d.alertPrefs[m.id] = { ...(d.alertPrefs[m.id] ?? {}), [k]: next };
       return alertsOf(d, m.id, null);
     });
-    return { message: alerts.prefs[k]?.on ? `Saved. ${FIXED_NAMES[k]} is on.` : `${FIXED_NAMES[k]} is off.`, alerts };
+    return { message: alerts.prefs[k]?.on ? `${FIXED_NAMES[k]} is on.` : `${FIXED_NAMES[k]} is off.`, alerts };
   }
   if (a.type === "alerts.test") {
     const alert = oneLine(a.alert, 80) || "test";
     const at = new Date().toISOString();
     const inbox = await T.mutate((d) => {
-      pushInbox(d, m.id, [{ id: `test:${alert}:${at}`, at, kind: "test", line: "A test alert. This is how an alert shows in the bell.", sub: "Sent from Alerts and workflows", href: "/?p=alerts", alert }]);
+      pushInbox(d, m.id, [{ id: `test:${alert}:${at}`, at, kind: "test", line: "This is how an alert shows in the bell.", sub: "Sent from Alerts and workflows", href: "/?p=alerts", alert }]);
       logAlert(d, m.id, [{ at, alert, kind: "test", channel: "bell", count: 1 }]);
       return inboxOf(d, m.id);
     });
-    return { message: "Sent a test to the bell. Open it at the top of the page.", inbox };
+    return { message: "Merlin sent a test to your bell, at the top of the page.", inbox };
   }
   throw new ActionError("That didn't go through. Refresh the page and try again.");
 }
