@@ -20,7 +20,7 @@ import type { CompanyRecord } from "@/lib/company/record";
 import type { PipelineRec } from "@/lib/pipeline";
 import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
@@ -43,14 +43,14 @@ import { useNextStep } from "./NextStep";
 import "./looking.css";
 
 const API = "/api/visitors/mine";
-type Own = LookingRow & OwnRow;
-const isOwn = (r: LookingRow): r is Own => !!r.days;
+export type Own = LookingRow & OwnRow;
+export const isOwn = (r: LookingRow): r is Own => !!r.days;
 /** Its own key, the same when it gets a record or a name. Slack's link names a company by its id. */
-const isAt = (r: LookingRow, sel: string | null) => !!sel && (r.key === sel || r.id === sel);
+export const isAt = (r: LookingRow, sel: string | null) => !!sel && (r.key === sel || r.id === sel);
 /** A website in a headline never breaks at its hyphen (a word joiner after it, which takes no room). */
-const whole = (name: string) => name.replace(/-/g, "-\u2060");
+export const whole = (name: string) => name.replace(/-/g, "-\u2060");
 
-async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null }> {
+export async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null }> {
   try {
     const r = await fetch(API, { cache: "no-store", ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
     const j = (await r.json().catch(() => null)) as (LookingView & { error?: string }) | null;
@@ -60,7 +60,7 @@ async function ask(body?: object): Promise<{ view: LookingView | null; error: st
   }
 }
 /** A screen of its own while `on`: Back closes it (app/ui/layer.tsx), as it closes a sheet. */
-function useScreen(on: boolean, close: () => void) {
+export function useScreen(on: boolean, close: () => void) {
   const f = useRef(close);
   f.current = close;
   useEffect(() => (on ? openBackEntry(() => f.current()) : undefined), [on]);
@@ -299,13 +299,14 @@ export const profileToAdd = (places: LookingView["places"]): boolean => places.s
  */
 export const addStep = (w: RnLinkWire): "settings" | "link" | "linked" | "none" | "later" =>
   !w.on || !w.status || w.status === "later" ? "later" : w.status === "none" ? "none" : w.status === "ask" ? "settings" : w.linked ? "linked" : w.review ? "settings" : "link";
-function useAddProfile(set: (v: LookingView) => void) {
+/** `find`: right after they made one, asked again though Merlin looked today. */
+export function useAddProfile(set: (v: LookingView) => void, find = false) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const add = async () => {
     setBusy(true);
-    let j = await askRn();
+    let j = await askRn(find ? { op: "find" } : undefined);
     let step = j?.rnlink ? addStep(j.rnlink) : null;
     if (step === "link") {
       j = await askRn({ op: "add", seats: [], facts: [] });
@@ -316,7 +317,7 @@ function useAddProfile(set: (v: LookingView) => void) {
     if (step === "settings") return openSettings(c.openPage, "profile", null, "rn-link");
     if (r?.view) set(r.view);
     if (r?.view?.places.some((p) => p.kind === "profile" && p.missing)) step = "none"; // linked, with no public page to look at
-    toast(step ? ADD_WORDS[step] : j?.error ?? ADD_WORDS.failed, step !== "linked");
+    toast(step ? (find && step === "none" ? ADD_WORDS.notYet : ADD_WORDS[step]) : j?.error ?? ADD_WORDS.failed, step !== "linked");
   };
   return { add: () => void add(), busy };
 }
@@ -334,7 +335,7 @@ export const AddProfile = ({ set }: { set: (v: LookingView) => void }) => {
   );
 };
 /** A member with no function has no peers to compare with: the sheet that asks for it. */
-const AskFunction = () => {
+export const AskFunction = () => {
   const c = useApp();
   return (
     <div className="lk-detail lk-row">
@@ -346,14 +347,14 @@ const AskFunction = () => {
     </div>
   );
 };
-const Back = ({ onClick }: { onClick: () => void }) => (
+export const Back = ({ onClick }: { onClick: () => void }) => (
   <button type="button" className="lk-back" onClick={onClick}>
     <Ic n="back" /> Who&apos;s looking
   </button>
 );
 
 /** The company's logo, by its record, or by its website when Merlin has no record of it yet. */
-function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
+export function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
   if (r.locked && !r.id)
     return (
       <span className="lk-lock" aria-hidden style={{ width: s, height: s }}>
@@ -368,13 +369,13 @@ function Logo({ r, i, s }: { r: LookingRow; i: CoInfo | null; s: number }) {
     </span>
   );
 }
-const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : kindTitle(r.about)) : (r.name ?? r.website ?? "This company"));
+export const nameOf = (r: LookingRow, i: CoInfo | null) => (r.locked ? (i ? coTitle(i) : kindTitle(r.about)) : (r.name ?? r.website ?? "This company"));
 const KNOW = "You know someone here";
 /** Its row in Notifications (settings/SettingsPage.tsx NotifSec). */
-const ALERT_ROW = "notif-looking";
+export const ALERT_ROW = "notif-looking";
 /** Why now, as the company's one record says it (lib/company/record.ts), without its name. */
 const whyOf = (r: LookingRow, rec: CompanyRecord | null) => (!r.locked && rec?.reason ? whyShort(rec.reason.line, rec.name) : null);
-const CLIENT_WORDS = { now: "Your client", past: "Past client" } as const;
+export const CLIENT_WORDS = { now: "Your client", past: "Past client" } as const;
 
 /** One company in the list: its name or its kind, its size and place, and what stands out. */
 export function Card({ r, i, rec, today, on, onClick }: { r: LookingRow; i: CoInfo | null; rec: CompanyRecord | null; today: string; on: boolean; onClick: () => void }) {
@@ -598,7 +599,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
     else toast(r.error!, true);
     return !!r.view;
   };
-  const own = view.places.filter((p) => p.kind === "website");
+  const own = view.places.filter((p) => p.kind === "website" && !p.company);
   const waits = own.find((p) => p.status === "waiting") ?? null;
   const editing = !!waits && !waits.connected && edit === waits.id;
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nThank you.`)}` : null;
@@ -610,17 +611,17 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
         <ul className="lk-places">
           {view.places.map((p) => (
             <li key={p.id}>
-              <i className={`lk-dot ${p.status}`} aria-hidden />
+              <i className={`lk-dot ${p.company ? "off" : p.status}`} aria-hidden />
               <div>
                 <b>{p.kind === "profile" ? "Revenue Nomad profile" : p.website}</b>
-                <small>{p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
+                <small>{p.company ? companySiteWords(p.company) : p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
                 {p.kind === "website" ? (
                   <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
                     {drop === p.id ? "Remove it with its visits" : "Remove"}
                   </button>
                 ) : null}
               </div>
-              {p.linked ? (
+              {p.company ? null : p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
               ) : p.missing ? null : (
                 <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={profile.busy} aria-busy={profile.busy} onClick={profile.add}>

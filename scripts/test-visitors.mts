@@ -363,13 +363,15 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
 }
 
 /* ---------- 5. the line ---------- */
+/** A page's own window, or the one of a page inside a frame. */
+const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: frame ? {} : self }; };
 {
-  const run = (o: { path?: string; profiles?: string; nav?: object; seen?: string }) => {
+  const run = (o: { path?: string; profiles?: string; nav?: object; seen?: string; frame?: boolean }) => {
     const posts: { url: string; init: RequestInit }[] = [];
     let tick = () => {};
     const document = { currentScript: { getAttribute: (k: string) => (k === "data-site" ? KEY : (o.profiles ?? null)) }, visibilityState: o.seen ?? "visible" };
     const location = { pathname: o.path ?? "/" };
-    const ctx = vm.createContext({ document, navigator: { ...o.nav }, window: {}, location, Intl, setInterval: (f: () => void) => void (tick = f), fetch: (url: string, init: RequestInit) => (posts.push({ url, init }), Promise.resolve()) });
+    const ctx = vm.createContext({ document, navigator: { ...o.nav }, window: pageWindow(o.frame), location, Intl, setInterval: (f: () => void) => void (tick = f), fetch: (url: string, init: RequestInit) => (posts.push({ url, init }), Promise.resolve()) });
     vm.runInContext(visitorsScript("https://merlin.example.com"), ctx);
     return { posts, go: (n: number) => { for (let i = 0; i < n; i++) tick(); }, location };
   };
@@ -397,8 +399,11 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
   q.go(4);
   check("on Revenue Nomad only a profile's own page is sent, by its name in the address", JSON.parse(String(p.posts[0]?.init.body)).p === "jo-doe" && q.posts.length === 0);
   check("Global Privacy Control, Do Not Track, a robot and a tab nobody looks at send nothing", [run({ nav: { globalPrivacyControl: true } }), run({ nav: { doNotTrack: "1" } }), run({ nav: { webdriver: true } }), run({ seen: "hidden" })].every((r) => (r.go(9), r.posts.length === 0)));
+  const framed = run({ frame: true });
+  framed.go(9);
+  check("inside a frame on some other website the line sends nothing, so that website's visitors are never counted as this one's", framed.posts.length === 0, framed.posts);
   // The line itself, in a page that is still loading and in one that has loaded (as a tag manager adds it).
-  const inPage = (line: string, readyState: string) => {
+  const inPage = (line: string, readyState: string, o: { nav?: object; win?: object; frame?: boolean } = {}) => {
     const added: string[] = [];
     const waits: (() => void)[] = [];
     const later: (() => void)[] = [];
@@ -408,7 +413,7 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
     };
     const code = /^<script>([^<]*)<\/script>$/.exec(line)?.[1];
     if (code === undefined) return ["asks at once, and the page's load waits"];
-    vm.runInNewContext(code, { window: { addEventListener: (what: string, f: () => void) => void (what === "load" && waits.push(f)) }, document: doc, setTimeout: (f: () => void) => void later.push(f) });
+    vm.runInNewContext(code, { window: { ...pageWindow(o.frame), ...o.win, addEventListener: (what: string, f: () => void) => void (what === "load" && waits.push(f)) }, navigator: { ...o.nav }, document: doc, setTimeout: (f: () => void) => void later.push(f) });
     const timers = () => { while (later.length) later.shift()!(); };
     timers(); // a timer set while the page loads runs before it has loaded
     const steps = [added.length];
@@ -424,6 +429,8 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
     [["loading", "0,0,1"], ["interactive", "0,0,1"], ["complete", "1,1,1"]].every(([state, steps]) => inPage(siteLine("https://merlin.example.com", "v_KEY"), state).join("|") === `${steps}|${asks}`) && inPage(siteLine("https://merlin.example.com", "v_KEY", true), "loading")[1] === `${asks} data-profiles=/operators/`,
     [inPage(siteLine("https://merlin.example.com", "v_KEY"), "loading"), inPage(siteLine("https://merlin.example.com", "v_KEY", true), "complete")],
   );
+  const quiet = [{ nav: { globalPrivacyControl: true } }, { nav: { doNotTrack: "1" } }, { win: { doNotTrack: "1" } }, { frame: true }].flatMap((o) => [false, true].flatMap((profiles) => ["loading", "complete"].map((state) => inPage(siteLine("https://merlin.example.com", "v_KEY", profiles), state, o).join("|"))));
+  check("with Do Not Track or Global Privacy Control on, or inside a frame, the line never asks Merlin for its script", quiet.length === 16 && quiet.every((x) => x === (x.startsWith("0") ? "0,0,0" : "")), quiet);
   check("the second choice, for a website that blocks scripts written in its pages, is a plain tag", plainLine("https://merlin.example.com", "v_KEY", true) === '<script async src="https://merlin.example.com/api/visitors/script" data-site="v_KEY" data-profiles="/operators/"></script>');
   check("the line keeps nothing in the browser", !/cookie|localStorage|sessionStorage|indexedDB|referrer[^P]|userAgent/.test(visitorsScript("https://merlin.example.com")));
 }
@@ -581,7 +588,7 @@ const React = await import("react");
   check("a member whose profile isn't on Merlin is told so above the companies at others too, with the same button", text(draw(el(L.AddProfile, { set: noop }))).join("|") === "See who looks at you.|Add your profile" && L.profileToAdd([place({ linked: false })] as never) && !L.profileToAdd([place()] as never) && !L.profileToAdd([place({ linked: false, missing: true })] as never) && /\{!mine\.length && profileToAdd\(view\.places\) \? <AddProfile set=\{setView\} \/> : null\}/.test(screen) && (screen.match(/ = useAddProfile\(set\);/g) ?? []).length === 2);
   const step = (o: object) => L.addStep({ on: true, ...o } as never);
   const found = { status: "found", linked: false, review: null };
-  check("either button asks Revenue Nomad first, and opens Settings only when its card has something on it", step({ status: "ask" }) === "settings" && step({ ...found, review: { seats: [], facts: [], skipped: 0 } }) === "settings" && step(found) === "link" && step({ ...found, linked: true }) === "linked" && step({ status: "none" }) === "none" && step({ status: "later" }) === "later" && step({ on: false }) === "later" && /await askRn\(\);\s*let step = /.test(screen));
+  check("either button asks Revenue Nomad first, and opens Settings only when its card has something on it", step({ status: "ask" }) === "settings" && step({ ...found, review: { seats: [], facts: [], skipped: 0 } }) === "settings" && step(found) === "link" && step({ ...found, linked: true }) === "linked" && step({ status: "none" }) === "none" && step({ status: "later" }) === "later" && step({ on: false }) === "later" && /await askRn\(find \? \{ op: "find" \} : undefined\);\s*let step = /.test(screen));
   check("the card is brought into view when it is drawn, once, and not while its place is still empty", /useEffect\(\(\) => void \(shown && tell\.current\?\.\(\)\), \[shown\]\)/.test(src("app/post/rnlink/RnLink.tsx")) && /onShown=\{onRnCard\}/.test(src("app/post/settings/SettingsPage.tsx")) && /toRnCard = useRef\(land\.at === "rn-link"\);\s*const onRnCard = \(\) => \{\s*if \(toRnCard\.current\) setToSwitch\("rn-link"\);\s*toRnCard\.current = false;/.test(src("app/post/settings/SettingsPage.tsx")) && / onRnCard=\{onRnCard\} \/>/.test(src("app/post/settings/SettingsPage.tsx")));
   check("what is said when Settings has nothing to show is short, and names Revenue Nomad", (["linked", "none", "later"] as const).every((k) => /Revenue Nomad/.test(W.ADD_WORDS[k]) && W.ADD_WORDS[k].split(" ").length <= 10));
   check("with no profile on Revenue Nomad there is nothing to tap that can't work", (() => { const t = text(setup([place({ linked: false, missing: true, connected: false, on: false, status: "waiting" })])); return t.includes("No public profile under your sign-in email") && !t.includes("Add it"); })());
@@ -685,8 +692,10 @@ writeFileSync(path.join(dir, "intel.json"), JSON.stringify({
   rnlink: Object.fromEntries(Object.entries(PROFILES).map(([id, slug]) => [id, link(slug)])),
   integrations: { members: { m_ana: { slack: { kind: "slack", url: "https://hooks.slack.com/services/T000/B000/madeup", addedAt: ago(5) } } }, stats: { sent: {}, failed: 0, connects: 1, removes: 0 } },
 }));
+/** One member may use a fifth of everyone's credits, and most parts here have one member: room for all of it. The limits have parts of their own. */
+const ROOM = { RN_VISITORS_CREDITS_DAY: "90000", RN_VISITORS_CREDITS_MONTH: "90000" };
 for (const k of Object.keys(process.env)) if (/^(RN_(?!TEST_DATABASE_URL)|DATABASE_URL|RESEND_|FIRECRAWL|STRIPE)/.test(k)) delete process.env[k];
-Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people-made-up.co, second@merlin-people-made-up.co", RN_JOBS: "0", RN_VISITORS_POLICY: "draft", RN_PUBLIC_URL: "https://merlin.example.com", RN_LOGO_LOOKUP: "off", RN_LOG_IP_HEADERS: "1", RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <alerts@merlin.example>" });
+Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "owner@merlin-people-made-up.co, second@merlin-people-made-up.co", RN_JOBS: "0", RN_VISITORS_POLICY: "draft", RN_PUBLIC_URL: "https://merlin.example.com", RN_LOGO_LOOKUP: "off", RN_LOG_IP_HEADERS: "1", ...ROOM, RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <alerts@merlin.example>" });
 
 const slack: { text: string; raw: string }[] = [];
 const mails: { to: unknown; subject: string; text: string; html: string }[] = [];
@@ -884,8 +893,11 @@ try {
 
   /* 9. limits */
   const paid0 = asked.paid.length;
-  const spent = await count("credits");
-  check("a name costs 5 credits, a miss none, and a network's kind 1", spent === 15 + asked.kind.length && (await count("networks")) === asked.kind.length, [spent, asked.kind]);
+  const cost = await count("credits");
+  check("a name costs 5 credits, a miss none, and a network's kind 1", cost === 15 + asked.kind.length && (await count("networks")) === asked.kind.length, [cost, asked.kind]);
+  // Everyone's own limits: others used 10,000 already, so this member's fifth is far away.
+  await db.query("UPDATE visitor_counts SET n = n + 10000 WHERE what = 'credits'");
+  const spent = cost + 10_000;
   for (const [i, a] of [40, 41, 42].entries()) (nets.set(A(a), net(`AS6460${i} Example Maker ${i} LLC`)), firms.set(A(a), { sites: [`examplemaker${i}.example`], credits: 5 }));
   // Room for three networks, one name and 4 credits more: the second name would be past it.
   process.env.RN_VISITORS_CREDITS_DAY = `${spent + 12}`;
@@ -897,13 +909,13 @@ try {
   const kindsWas = asked.kind.length;
   await Promise.all([45, 46, 47].map((a) => visit(A(a), "ana-asks")));
   check("it is all in: networks are asked about within it, never on top", asked.kind.length === kindsWas + 2 && asked.paid.length === paid0 + 1 && (await count("credits")) === spent + 10, [asked.kind.length - kindsWas, await count("credits")]);
-  process.env.RN_VISITORS_CREDITS_DAY = "5000";
+  process.env.RN_VISITORS_CREDITS_DAY = ROOM.RN_VISITORS_CREDITS_DAY;
   process.env.RN_VISITORS_CREDITS_MONTH = `${(await rows("SELECT sum(n)::int AS n FROM visitor_counts WHERE what = 'credits' AND day >= date_trunc('month', $1::date) AND day < date_trunc('month', $1::date) + interval '1 month'", [T0]))[0].n + 4}`;
   const left = [40, 41, 42].find((a) => !asked.paid.includes(A(a)))!;
   await visit(A(left), "ana-asks");
   check("so does the month's", asked.paid.length === paid0 + 1);
-  delete process.env.RN_VISITORS_CREDITS_DAY;
-  delete process.env.RN_VISITORS_CREDITS_MONTH;
+  Object.assign(process.env, ROOM);
+  await db.query("UPDATE visitor_counts SET n = n - 10000 WHERE what = 'credits'");
   check("unset, they are 100 credits a day and 1,000 a month", JSON.stringify(S.creditLimits({})) === JSON.stringify({ day: 100, month: 1_000 }) && S.creditLimits({ RN_VISITORS_CREDITS_DAY: "0" }).day === 0 && S.creditLimits({ RN_VISITORS_CREDITS_DAY: "lots" }).day === 100);
   const month = new Date(NOW).toISOString().slice(0, 7);
   await t.tableInternals.mutate((d) => void ((d as { spend?: unknown }).spend = { months: { [month]: { runs: { r1: 9_999 } } } }));
@@ -1232,21 +1244,32 @@ try {
     const nearly = await see();
     check("past the month's 50, the latest visitors have the names, and the rest show as on Free", nearly.plan!.used === 50 && names(nearly.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && !/zebrano-(law|build)/.test(JSON.stringify(nearly)), [nearly.plan, names(nearly.mine)]);
     const gave = (await mine(L, { op: "wrong", website: site("c_freight1") })).j;
-    check("Wrong company? gives its name back, and the next one has it", gave.plan.used === 50 && names(gave.mine) === "Freight Zebrano B,Law Zebrano A,locked" && gave.hidden.length === 1, [gave.plan, names(gave.mine)]);
+    check("Wrong company? never makes room for one more name: the one hidden still counts this month", gave.plan.used === 50 && names(gave.mine) === "Freight Zebrano B,locked,locked" && gave.hidden.length === 1, [gave.plan, names(gave.mine)]);
     const undone = (await mine(L, { op: "right", ref: gave.hidden[0].ref })).j;
-    check("shown again, it is still named, and nobody else loses theirs", names(undone.mine) === "Freight Zebrano A,Freight Zebrano B,Law Zebrano A,locked", names(undone.mine));
+    check("shown again, it is still named, and the month never holds more than 50 names", names(undone.mine) === "Freight Zebrano A,Freight Zebrano B,locked,locked" && undone.plan.used === 50 && (await count()) === 50, [undone.plan, names(undone.mine)]);
     // The next month.
     const nextMonth = Date.parse(`${C.monthOf(NOW + 32 * DAY - (new Date(NOW).getUTCDate() - 1) * DAY)}T18:00:00Z`);
     // What looked at others in the last 7 days is named and counts too, and how much of that is left on the 1st depends on today's date: it waits outside.
     await db.query("CREATE TEMP TABLE away AS SELECT * FROM visitor_days WHERE slug <> 'filler-12'");
     await db.query("DELETE FROM visitor_days WHERE slug <> 'filler-12'");
     const later = await see(nextMonth);
-    check("the next month has 50 new ones: the one that waited is named, and what was named before still is and doesn't count until it returns", later.mine.length === 4 && later.mine.every((r) => !r.locked) && later.plan!.used === 1, [later.plan, names(later.mine)]);
+    check("the next month has 50 new ones: the two that waited are named, and what was named before still is and doesn't count until it returns", later.mine.length === 4 && later.mine.every((r) => !r.locked) && later.plan!.used === 2, [later.plan, names(later.mine)]);
     await visits([site("c_freight2")], C.dayOf(nextMonth));
-    check("one that returns then counts in that month, once", (await see(nextMonth)).plan!.used === 2 && (await see(nextMonth)).plan!.used === 2);
+    check("one that returns then counts in that month, once", (await see(nextMonth)).plan!.used === 3 && (await see(nextMonth)).plan!.used === 3);
     await looked(site("c_freight3"), ["filler-4", "filler-5", "filler-6"], C.dayOf(nextMonth));
+    // Home (RN_LOOK2) asks only for their own places: a company at others is not on its card, so it takes no place and no name.
+    {
+      process.env.RN_LOOK2 = "1";
+      const holds = async () => JSON.stringify([await rows("SELECT company, place FROM visitor_shown WHERE member = $1 ORDER BY company", [L]), await rows("SELECT company, month::text AS month FROM visitor_names WHERE member = $1 ORDER BY company, month", [L])]);
+      const before = await holds();
+      const card = await R.lookingHome(await me(L), "https://merlin.example.com", nextMonth + DAY);
+      const route = (await mine(L, undefined, "?home=1")).status;
+      const after = await holds();
+      delete process.env.RN_LOOK2;
+      check("opening Home takes no place and no name for a company that looked at others", !!card && route === 200 && before === after, [card?.n, route, before.length, after.length]);
+    }
     const turned = [await see(nextMonth + DAY), await see(nextMonth + DAY)];
-    check("so does one that looked at others, once, and nobody loses a name at the turn of the month", turned.every((x) => x.plan!.used === 3 && names(x.others) === "Freight Zebrano C" && names(x.mine) === "Builders Zebrano A,Freight Zebrano A,Freight Zebrano B,Law Zebrano A"), turned.map((x) => [x.plan, names(x.mine), names(x.others)]));
+    check("so does one that looked at others, once, and nobody loses a name at the turn of the month", turned.every((x) => x.plan!.used === 4 && names(x.others) === "Freight Zebrano C" && names(x.mine) === "Builders Zebrano A,Freight Zebrano A,Freight Zebrano B,Law Zebrano A"), turned.map((x) => [x.plan, names(x.mine), names(x.others)]));
     await db.query("DELETE FROM visitor_days WHERE slug <> 'filler-12'");
     await db.query("INSERT INTO visitor_days SELECT * FROM away");
     await db.query("DROP TABLE away");
@@ -1311,8 +1334,6 @@ try {
     check("a closed account takes its names and its count with it", (await count()) === 0);
 
     // 4. What one member's visits may cost in a month.
-    const limits = { RN_VISITORS_CREDITS_DAY: "5000", RN_VISITORS_CREDITS_MONTH: "5000" };
-    Object.assign(process.env, limits);
     let at = 0;
     const spend = async (k: keyof typeof KINDS, had: number) => {
       await onPlan(k, "m_f11");
@@ -1331,9 +1352,35 @@ try {
     const tries = [await spend("free", 56), await spend("free", 55), await spend("pro", 60), await spend("pro", 1_196), await spend("trial", 1_195), await spend("ultra", 1_196), await spend("ultra", 4_796)];
     check("a month's paid answers for one member stop at 60 credits on Free, 1,200 on Pro and the trial, 4,800 on Ultra: past it only the free source is asked", tries.map((x) => x.paid).join() === "0,1,1,0,1,1,0" && tries.every((x) => x.spent <= 4_800), tries.map((x) => [x.paid, x.spent]));
     check("and their page stays as it was, with no error", (await mine("m_f11")).status === 200);
-    for (const k of Object.keys(limits)) delete process.env[k];
+    // Everyone's limits as they are, 100 a day and 1,000 a month: one member has 20 and 200 of them, whatever their plan, and the rest is for others.
+    await db.query("UPDATE visitor_counts SET n = 0 WHERE what = 'credits'");
+    for (const k of Object.keys(ROOM)) delete process.env[k];
+    const day = NOW + 40 * DAY; // a day of its own, on which nobody used any
+    const share = async (slug: string, n: number) => {
+      const was = asked.paid.length;
+      for (let i = 0; i < n; i++) {
+        const a = `192.0.2.${100 + ++at}`;
+        nets.set(a, net(`AS647${10 + at} Unheard Of Works LLC`));
+        await db.query("INSERT INTO visitor_networks (asn, kind, site, day) VALUES ($1, 'business', NULL, $2::date) ON CONFLICT DO NOTHING", [`AS647${10 + at}`, C.dayOf(day)]);
+        firms.set(a, { sites: [`paid${at}.example`], credits: 5 });
+        await visit(a, slug, day);
+      }
+      return asked.paid.length - was;
+    };
+    for (const id of ["m_f11", "m_f9"]) await onPlan("ultra", id);
     await db.query("DELETE FROM visitor_spent");
-    await db.query("DELETE FROM visitor_days WHERE slug IN ('filler-10', 'filler-11', 'filler-12') AND (company LIKE 'zebrano%' OR company LIKE 'paid%')");
+    const [usedA, usedB] = [await share("filler-11", 6), await share("filler-9", 6)];
+    check("one member's places use a fifth of the day's credits at most, on Ultra too, and the next member still has theirs", usedA === usedB && usedA === Math.floor(20 / one.spent) && usedA > 0, [usedA, usedB, one.spent]);
+    await db.query("INSERT INTO visitor_spent (member, month, n) VALUES ('m_f10', $1::date, 196)", [C.monthOf(day)]);
+    await onPlan("ultra", "m_f10");
+    const past = await share("filler-10", 1);
+    await db.query("UPDATE visitor_spent SET n = 195 WHERE member = 'm_f10'");
+    check("and a fifth of the month's", past === 0 && (await share("filler-10", 1)) === 1);
+    check("the shares follow what everyone's are set to, and a plan's own month where that is less", JSON.stringify([S.memberLimits("free", {}), S.memberLimits("ultra", {}), S.memberLimits("pro", ROOM), S.memberLimits("pro", { RN_VISITORS_CREDITS_DAY: "0" })]) === JSON.stringify([{ day: 20, month: 60 }, { day: 20, month: 200 }, { day: 18_000, month: 1_200 }, { day: 0, month: 200 }]));
+    Object.assign(process.env, ROOM);
+    for (const x of ["visitor_days", "visitor_counts"]) await db.query(`DELETE FROM ${x} WHERE day > $1::date`, [T0]);
+    await db.query("DELETE FROM visitor_spent");
+    await db.query("DELETE FROM visitor_days WHERE slug IN ('filler-9', 'filler-10', 'filler-11', 'filler-12') AND (company LIKE 'zebrano%' OR company LIKE 'paid%')");
     await db.query("DELETE FROM visitor_named WHERE company LIKE 'paid%'");
     await db.query("DELETE FROM visitor_names");
     await S.flushVisitors();
@@ -1771,6 +1818,57 @@ try {
     // Websites of their own.
     const sitesOf = (v: Any) => (v.places ?? []).filter((p: Any) => p.kind === "website");
     check("a mail provider is nobody's own website", (await Promise.all(["gmail.com", "https://outlook.com", "yahoo.com"].map((w) => mine("m_f3", { op: "site", website: w })))).every((x) => x.status === 400));
+    // A company's website is not a member's own, unless their email is at it or their profile says the firm is theirs.
+    {
+      const add = async (who: string, website: string, more: object = {}) => { const r = await mine(who, { op: "site", website, ...more }); return r.status === 200 ? "ok" : r.j.error; };
+      const SAYS = "Fernhill Data is on Merlin as a company. Add your own website.";
+      const profile = (id: string, x: object) => t.tableInternals.mutate((d) => void Object.assign((d as Any).profiles[id], x));
+      const drop = async (who: string) => { for (const p of sitesOf((await mine(who)).j)) await mine(who, { op: "unsite", id: p.id }); };
+      const no = [await add("m_f3", "fernhill.example"), await add("m_f3", "https://www.Fernhill.example/about"), await add("m_f3", "jobs.fernhill.example")];
+      const typed = sitesOf((await mine("m_f3", { op: "site", website: "ownmade.example" })).j)[0];
+      const swapped = await add("m_f3", "fernhill.example", { id: typed.id });
+      check("a website of a company on file is refused by the company's name, in any form, a page inside it and a change to it too", [...no, swapped].every((x) => x === SAYS) && sitesOf((await mine("m_f3")).j).map((p: Any) => p.website).join() === "ownmade.example", [no, swapped]);
+      const notTheirs: string[] = [], theirs: string[] = [];
+      for (const title of ["Fractional CFO at Fernhill Data", "Fractional CFO, Fernhill Data", "Former owner, Fernhill Data", "Founder & Fractional CFO at Fernhill Data", "Founder, Fernhill Data Rivals", "Product owner at Fernhill Data"]) (await profile("m_f3", { title }), notTheirs.push(await add("m_f3", "fernhill.example")));
+      for (const title of ["Founder & CEO, Fernhill Data, Inc.", "Fractional CFO | Owner of Fernhill Data", "Managing Partner at Fernhill Data - finance for makers", "Co-founder @ fernhill.example"]) (await profile("m_f3", { title }), theirs.push(await add("m_f3", "fernhill.example")), await drop("m_f3"));
+      await profile("m_f3", { title: "Fractional CFO", headline: "Owner, Fernhill Data" });
+      theirs.push(await add("m_f3", "fernhill.example"));
+      await profile("m_f4", { title: "Founder, Fernhill Data" });
+      const both = await add("m_f4", "fernhill.example");
+      check("a client in someone's title is not their firm", notTheirs.every((x) => x === SAYS), notTheirs);
+      check("a member whose profile says the firm is theirs may add its website, and so may another", theirs.every((x) => x === "ok") && both === "ok", [theirs, both]);
+      for (const id of ["m_f3", "m_f4"]) (await drop(id), await profile(id, { title: undefined, headline: undefined }));
+      // On file later: under the member's email, and under nobody's.
+      await add("m_f3", "f3firm-made-up.co");
+      await add("m_f3", "latecomer.example");
+      await add("m_f4", "latecomer.example");
+      const keyOf = async (who: string, w: string) => sitesOf((await mine(who)).j).find((p: Any) => p.website === w).id as string;
+      const [k3, own3, k4] = [await keyOf("m_f3", "latecomer.example"), await keyOf("m_f3", "f3firm-made-up.co"), await keyOf("m_f4", "latecomer.example")];
+      let n = 0;
+      const seen = async (k: string) => { const a = `192.0.2.${230 + ++n}`; nets.set(a, net("AS64500 Fernhill Data, Inc.")); const s = (await S.siteByKey(k))!; await S.noteVisit(s, { key: k, slug: "", page: "home", zone: EASTERN }, a, NOW); await S.flushVisitors(); return asked.net.includes(a); };
+      const before = await seen(k3);
+      await t.tableInternals.mutate((d) => { const x = d as Any; for (const [id, name, website] of [["c_late", "Latecomer Mills", "latecomer.example"], ["c_f3", "Filler C Firm", "f3firm-made-up.co"]]) (x.companies.push({ id, name, by: "m_f9", at: ago(0) }), (x.values[`${id}.website`] = { value: website, by: "m_f9", at: ago(0), status: "live" })); });
+      await profile("m_f4", { title: "Owner, Latecomer Mills" });
+      const after = [await seen(k3), await seen(own3), await seen(k4)];
+      const placed = sitesOf((await mine("m_f3")).j);
+      const late = placed.find((p: Any) => p.id === k3);
+      check("a website whose company comes on file later stops there: nobody is looked up, what was found stays, and the member is told which company it is", before && after[0] === false && late?.company === "Latecomer Mills" && late.on === false && late.status === "company" && (await rows("SELECT 1 FROM visitor_days WHERE key = $1", [k3])).length === 1, [before, after, late]);
+      check("the line goes on for a member whose email is at the company, and for one whose profile says it is theirs", after[1] && after[2] && !placed.find((p: Any) => p.id === own3)?.company, after);
+      check("the same website is refused by its company's name now", (await add("m_f5", "latecomer.example")) === "Latecomer Mills is on Merlin as a company. Add your own website.");
+      for (const id of ["m_f3", "m_f4"]) await drop(id);
+      await profile("m_f4", { title: undefined });
+      await t.tableInternals.mutate((d) => { const x = d as Any; x.companies = x.companies.filter((c: Any) => !["c_late", "c_f3"].includes(c.id)); for (const id of ["c_late", "c_f3"]) delete x.values[`${id}.website`]; });
+      // A website at a builder is one of its own; the builder's is not.
+      const built = ["fillermade.carrd.co", "fillermade.squarespace.com", "fillermade.webflow.io", "fillermade.wixsite.com", "fillermade.framer.website", "fillermade.wordpress.com", "fillermade.weebly.com", "fillermade.godaddysites.com"];
+      const yes: string[] = [];
+      await t.tableInternals.mutate((d) => { const x = d as Any; x.companies.push({ id: "c_builder", name: "Wordpress Madeup", by: "m_f9", at: ago(0) }); x.values["c_builder.website"] = { value: "wordpress.com", by: "m_f9", at: ago(0), status: "live" }; });
+      for (const w of built) (yes.push(await add("m_f5", w)), await drop("m_f5"));
+      await t.tableInternals.mutate((d) => { const x = d as Any; x.companies = x.companies.filter((c: Any) => c.id !== "c_builder"); delete x.values["c_builder.website"]; });
+      check("a page at a well-known website builder is a member's own website, whether or not the builder is a company on file", yes.every((x) => x === "ok"), yes);
+      const never = [];
+      for (const w of ["carrd.co", "www.squarespace.com", "webflow.io", "support.squarespace.com", "linkedin.com/in/someone", "sites.google.com/view/someone", "linktr.ee/someone"]) never.push(await add("m_f5", w));
+      check("a builder's own pages and a page on a site many people share are still refused", never.every((x) => x === "Type your own website, like yourname.com."), never);
+    }
     const typo = sitesOf((await mine("m_f3", { op: "site", website: "madeuptypo.example" })).j)[0];
     const day1 = "INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'fernhill.example', $2, '', 'Finance', 'home')";
     await db.query(day1, [T0, typo.id]);
@@ -1858,7 +1956,19 @@ try {
   }
 
   // What memory holds of an address goes on the scheduler's tick, with no visitor to come and make it go.
-  const { limitsHeld } = await import("../lib/rateLimit");
+  const { limitsHeld, clientAddress } = await import("../lib/rateLimit");
+  {
+    const was = ["RAILWAY_ENVIRONMENT", "RN_CLIENT_IP_HEADER", "RN_TRUSTED_PROXY_HOPS"].map((k) => [k, process.env[k]] as const);
+    const from = (env: Record<string, string>) => {
+      for (const [k] of was) delete process.env[k];
+      Object.assign(process.env, env);
+      return clientAddress(new Request("https://merlin.example.com/", { headers: { "x-forwarded-for": `${A(90)}, 192.0.2.200`, "x-real-ip": A(90), "true-client-ip": "198.51.100.66" } }));
+    };
+    const on = { RAILWAY_ENVIRONMENT: "production" };
+    const got = [from(on), from({}), from({ ...on, RN_TRUSTED_PROXY_HOPS: "2" }), from({ RN_CLIENT_IP_HEADER: "x-real-ip" }), from({ ...on, RN_CLIENT_IP_HEADER: "true-client-ip" })];
+    for (const [k, v] of was) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    check("on Railway, with nothing set, the address is the visitor's and not Railway's own server; elsewhere it is read as before, and a setting wins", got.join() === [A(90), "192.0.2.200", A(90), A(90), "198.51.100.66"].join(), got.map((x) => x === A(90)));
+  }
   await hit(H("ben-books"), { ip: A(1) });
   for (let i = 0; i < 100 && !S.visitorsHeld().today; i++) await new Promise((r) => setTimeout(r, 20));
   await S.flushVisitors();
@@ -1915,14 +2025,19 @@ try {
     const seen = await self();
     check("a company is its website, the kinds of page, the last day and what named it; one address is one visit a day", seen.companies === 1 && JSON.stringify(seen.names) === JSON.stringify([{ website: "fernhill.example", last: T0, pages: ["home", "rates"], how: "network", name: "Fernhill Data", owner: null }]), seen.names);
     check("the numbers add up: visits, looked up, named, and why the rest were not", seen.visits === 6 && seen.looked === 4 && seen.named === 1 && seen.why.abroad === 1 && seen.why.pacific === 1 && seen.why.home === 1 && seen.why.peer === 1 && seen.why.unconfirmed === 1, seen);
-    check("its credits are in everyone's, and on no member's month", seen.credits > 0 && seen.credits === (await spentOf()) && (await rows("SELECT 1 FROM visitor_spent WHERE member = ''")).length === 0, [seen.credits, await spentOf()]);
+    check("its credits are its own: none of members', and on no member's month", seen.credits > 0 && (await spentOf()) === 0 && (await rows("SELECT 1 FROM visitor_spent WHERE member = ''")).length === 0, [seen.credits, await spentOf()]);
     process.env.RN_VISITORS_CREDITS_DAY = "25";
     check("its share is a fifth of a limit set lower", JSON.stringify(S.selfLimits()) === JSON.stringify({ day: 5, month: 200 }) && JSON.stringify(S.selfLimits({})) === JSON.stringify({ day: 20, month: 200 }));
-    process.env.RN_VISITORS_CREDITS_DAY = String(seen.credits);
+    process.env.RN_VISITORS_CREDITS_DAY = String(seen.credits * 5);
     const paidWas = asked.paid.length;
     await go(A(206));
-    check("with the day's credits used, by whomever, nothing more is paid for and the visit waits", asked.paid.length === paidWas && (await self()).why.later === 1 && (await self()).credits === seen.credits);
+    check("with its own credits for the day used, nothing more is paid for and the visit waits", asked.paid.length === paidWas && (await self()).why.later === 1 && (await self()).credits === seen.credits);
     delete process.env.RN_VISITORS_CREDITS_DAY;
+    await db.query("UPDATE visitor_counts SET n = 1000 WHERE what = 'credits'");
+    await db.query("INSERT INTO visitor_counts (day, what, n) VALUES ($1::date, 'credits', 1000) ON CONFLICT (day, what) DO UPDATE SET n = 1000", [T0]);
+    await go(A(206), "rates");
+    check("and with members' month all used, its own pages still have theirs", asked.paid.length > paidWas && (await self()).credits > seen.credits, [asked.paid.length - paidWas, (await self()).credits]);
+    await db.query("DELETE FROM visitor_counts WHERE what = 'credits'");
     // What members have, and the site's own word, is as it was.
     const score = await S.visitorScore(30, NOW);
     check("members are shown none of it, their scorecard does not count it, and it is no word from revenuenomad.com", JSON.stringify(await rows("SELECT count(*) AS n FROM visitor_days")) === JSON.stringify(daysWere) && !(await rows("SELECT 1 FROM visitor_named WHERE company = 'northwindlabs.example' AND last >= $1::date", [T0])).length && score.days.every((d) => d.visits === 0 && d.named === 0) && !(await flagged()) && !(await tabOf("m_ben")) && (await mine("m_ben")).status === 404,
@@ -1938,8 +2053,9 @@ try {
     await S.sweepVisitors(Date.now() + 70 * DAY, 0);
     check("a day of it goes after 60", !(await rows("SELECT 1 FROM visitor_self")).length);
 
-    // A month of 4 visits a day by new companies to a member, with 0, 10 and 25 new companies a day at Merlin's own pages before them.
+    // A month of 4 visits a day by new companies to members, one to each of four, with 0, 10 and 25 new companies a day at Merlin's own pages before them.
     const linkedTo = String((await rows("SELECT slug FROM visitor_pages WHERE live ORDER BY slug = 'ben-books' DESC LIMIT 1"))[0]?.slug);
+    const four = (await rows("SELECT slug FROM visitor_pages WHERE live ORDER BY slug = 'ben-books' DESC, slug LIMIT 4")).map((r) => String(r.slug));
     const monthWith = async (own: number, n: number) => {
       const day1 = new Date(NOW);
       const from = Date.UTC(day1.getUTCFullYear(), day1.getUTCMonth() + 4 + n, 1, 17);
@@ -1952,7 +2068,7 @@ try {
       };
       for (let d = 0; d < 30; d++) {
         for (let i = 0; i < own; i++) await go(firm(d, i), "home", EASTERN, from + d * DAY);
-        for (let i = 0; i < 4; i++) await visit(firm(d, 50 + i), linkedTo, from + d * DAY);
+        for (let i = 0; i < 4; i++) await visit(firm(d, 50 + i), four[i], from + d * DAY);
       }
       await S.flushVisitors();
       const sum = async (what: string) => Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = $1 AND day >= $2::date AND day < $2::date + 31", [what, C.dayOf(from)]))[0].n);
@@ -1960,15 +2076,35 @@ try {
       return { members: await sum("named"), own: await sum("self:named"), ownCredits: await sum("self:credits"), ownDay: await most("self:credits"), ownNets: await sum("self:networks"), ownNetsDay: await most("self:networks"), credits: await sum("credits") };
     };
     const months = [await monthWith(0, 0), await monthWith(10, 1), await monthWith(25, 2)];
-    check("however busy Merlin's own pages are, all 120 of a month's visits to a member are named", months.every((m) => m.members === 120) && months[1].own > 0, months);
-    check("its own pages stop at 20 credits and 4 new networks a day, 200 and 25 a month, and all of it stays within 1,000", months.slice(1).every((m) => m.ownCredits <= 200 && m.ownDay <= 20 && m.ownNets === 25 && m.ownNetsDay <= 4 && m.credits <= 1_000 && m.credits === months[0].credits + m.ownCredits), months);
+    check("however busy Merlin's own pages are, all 120 of a month's visits to four members are named", four.length === 4 && months.every((m) => m.members === 120) && months[1].own > 0, months);
+    check("its own pages stop at 20 credits and 4 new networks a day, 200 and 25 a month, a budget of their own that takes nothing from members'", months.slice(1).every((m) => m.ownCredits <= 200 && m.ownDay <= 20 && m.ownNets > 0 && m.ownNets <= 25 && m.ownNetsDay <= 4 && m.credits === months[0].credits), months);
+
+    // The same fault and the same flood, at Merlin's own pages alone.
+    {
+      const st = (globalThis as Any).__merlinVisitors;
+      const at = NOW + 8 * 31 * DAY;
+      const one = (a: string, x: string) => (nets.set(a, net(`AS${4_200_500_000 + nets.size} ${x} LLC`)), firms.set(a, { sites: [`${x.replaceAll(" ", "").toLowerCase()}.example`], credits: 5 }), a);
+      const named = async (a: string) => {
+        const was = Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = 'named'"))[0].n);
+        await visit(a, linkedTo, at);
+        await S.flushVisitors();
+        return Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = 'named'"))[0].n) === was + 1;
+      };
+      for (const i of [1, 2, 3, 4]) (nets.set(`45.1.${i}.9`, null), await go(`45.1.${i}.9`, "home", EASTERN, at));
+      const rested = [st.own.restTill > at, st.restTill > at];
+      check("three questions in a row with no answer, at Merlin's own pages, pause those pages and no member's visit", rested.join() === "true,false" && (await named(one("45.2.1.9", "Paused Made Up Mills"))), rested);
+      for (let i = 0; i < S.LOOKUPS_WAITING_MAX; i++) st.own.asking.set(`waits ${i}`, new Promise(() => {}));
+      check("with 50 of their questions waiting a member's visit is still asked about", await named(one("45.2.2.9", "Waiting Made Up Works")));
+      st.own.asking.clear();
+      st.own.restTill = 0;
+    }
 
     // The page's own script, in a stand-in browser.
-    const inBrowser = (o: { search?: string; nav?: object; cookie?: string; seen?: string; ready?: string } = {}) => {
+    const inBrowser = (o: { search?: string; nav?: object; cookie?: string; seen?: string; ready?: string; frame?: boolean } = {}) => {
       const posts: { url: string; init: RequestInit }[] = [];
       let tick: (() => void) | null = null;
       const document = { visibilityState: o.seen ?? "visible", readyState: o.ready ?? "complete", cookie: o.cookie ?? "" };
-      vm.runInNewContext(selfScript("rates"), { document, navigator: { ...o.nav }, window: {}, location: { search: o.search ?? "" }, URLSearchParams, Intl, setInterval: (f: () => void) => ((tick = f), 1), clearInterval: () => (tick = null), fetch: (u: string, init: RequestInit) => (posts.push({ url: u, init }), Promise.resolve()) });
+      vm.runInNewContext(selfScript("rates"), { document, navigator: { ...o.nav }, window: pageWindow(o.frame), location: { search: o.search ?? "" }, URLSearchParams, Intl, setInterval: (f: () => void) => ((tick = f), 1), clearInterval: () => (tick = null), fetch: (u: string, init: RequestInit) => (posts.push({ url: u, init }), Promise.resolve()) });
       const go = (k: number) => { for (let i = 0; i < k; i++) tick?.(); return posts; };
       return { go };
     };
@@ -1976,7 +2112,7 @@ try {
     const soon = b.go(2).length;
     const sent = b.go(9);
     check("the page says its kind and the browser's time zone, once, 3 seconds in, and never its address", soon === 0 && sent.length === 1 && sent[0].url === "/api/visitors/self" && Object.keys(JSON.parse(String(sent[0].init.body))).join() === "t,z" && JSON.parse(String(sent[0].init.body)).t === "rates", sent);
-    check("a personal link, a robot, a browser signed in by then, a page still loading and one nobody looks at send nothing", [{ search: "?k=abc" }, { search: "?iv=abc" }, { search: "?ref=abc" }, { search: "?ld=abc&utm_source=x" }, { nav: { webdriver: true } }, { cookie: "a=1; rn_in=1" }, { ready: "loading" }, { seen: "hidden" }].every((o) => inBrowser(o).go(9).length === 0));
+    check("a personal link, a robot, a browser signed in by then, a page still loading, one nobody looks at and one inside a frame send nothing", [{ frame: true }, { search: "?k=abc" }, { search: "?iv=abc" }, { search: "?ref=abc" }, { search: "?ld=abc&utm_source=x" }, { nav: { webdriver: true } }, { cookie: "a=1; rn_in=1" }, { ready: "loading" }, { seen: "hidden" }].every((o) => inBrowser(o).go(9).length === 0));
     check("one that asks not to be tracked says only that", [{ globalPrivacyControl: true }, { doNotTrack: "1" }].every((nav) => { const x = inBrowser({ nav }).go(9); return x.length === 1 && x[0].init.body === "0"; }));
     const pagesOf = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? pagesOf(`${d}/${f.name}`) : f.name === "page.tsx" ? [`${d}/${f.name}`] : []));
     const withLine = pagesOf("app").filter((f) => /<SelfLine /.test(src(f))).map((f) => f.slice(4, -9)).sort().join();

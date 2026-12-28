@@ -122,7 +122,7 @@ function targetIdsOf(v: { entries: { stage: string; company: string }[]; pipe2?:
  * Add companies to the target list, optimistically: they read as added at once, a company already
  * on its way is never sent twice, and on a refusal they come off again with the server's reason.
  */
-export async function addTargets(ids: string[]): Promise<{ ok: boolean; message: string }> {
+export async function addTargets(ids: string[]): Promise<{ ok: boolean; message: string; made?: string[] }> {
   const on = new Set((view?.entries ?? []).filter((e) => !backIn(view).includes(e.stage)).map((e) => e.company));
   const fresh = [...new Set(ids)].filter((id) => !adding.has(id) && !on.has(id));
   if (!fresh.length) return { ok: true, message: "Already in your pipeline." };
@@ -138,16 +138,16 @@ export async function addTargets(ids: string[]): Promise<{ ok: boolean; message:
   }
 }
 
-/** Run a pipeline action. The answer's view takes the place of the one here. `leaving`: see post(). */
-export async function pipelineAct(action: Action, leaving = false): Promise<{ ok: boolean; message: string }> {
-  const r = await post<{ message?: string; pipeline?: PipelineView }>({ action }, leaving);
+/** Run a pipeline action. The answer's view takes the place of the one here. `leaving`: see post(). `made`: the deals an add made, and nothing that was there before: what its Undo takes out. */
+export async function pipelineAct(action: Action, leaving = false): Promise<{ ok: boolean; message: string; made?: string[] }> {
+  const r = await post<{ message?: string; pipeline?: PipelineView; made?: string[] }>({ action }, leaving);
   if (r.error) {
     // Changed on another device: read again, so the next tap is about the deal as it is now.
     if (r.error === CHANGED) void loadPipeline(true);
     return { ok: false, message: r.error };
   }
   setPipeline(r.pipeline);
-  return { ok: true, message: r.message ?? "" };
+  return { ok: true, message: r.message ?? "", ...(r.made ? { made: r.made } : {}) };
 }
 
 /** This deal as it was last read. */

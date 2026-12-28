@@ -5,9 +5,10 @@ import { limited } from "@/lib/rateLimit";
 import { bodyOf } from "@/lib/ownKeys";
 import { loadState, memberForToken, type Member } from "@/lib/table";
 import { visitorsSeen } from "@/lib/visitors/env";
-import { lookingCount, lookingView } from "@/lib/visitors/read";
+import { lookingCount, lookingHome, lookingView } from "@/lib/visitors/read";
 import { addWebsite, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX, hostOf } from "@/lib/visitors/core";
+import { companySiteWords } from "@/lib/visitors/words";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -28,6 +29,7 @@ const answer = async (req: NextRequest, me: Member) => NextResponse.json(await l
  *
  * GET                                  the companies, and the places Merlin looks.
  * GET ?count=1                         { n }: the number on the tab.
+ * GET ?home=1                          Home's card (RN_LOOK2, else 404).
  * POST { op: "place", id, on }         one of their places on or off.
  * POST { op: "wrong", website }        "Wrong company?": they don't see it until they show it again, and it is one vote.
  * POST { op: "right", ref }            Undo of that, and "Show again": `ref` is the hidden one's own.
@@ -40,6 +42,7 @@ export const GET = guarded(async (req: NextRequest) => {
   if (me instanceof Response) return me;
   if (limited(`looking:${me.id}`, 120, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   if (req.nextUrl.searchParams.get("count") === "1") return lookingCount(me).then((n) => NextResponse.json({ n }, { headers: NO_STORE }), () => err(AGAIN, 503));
+  if (req.nextUrl.searchParams.get("home") === "1") return lookingHome(me, publicOrigin(req)).then((h) => (h ? NextResponse.json(h, { headers: NO_STORE }) : new Response(null, { status: 404, headers: NO_STORE })), () => err(AGAIN, 503));
   return answer(req, me).catch(() => err(AGAIN, 503));
 });
 
@@ -67,7 +70,7 @@ export const POST = guarded(async (req: NextRequest) => {
       if (!(await removeWebsite(me.id, b.id))) return err(AGAIN);
     } else if (b?.op === "site") {
       const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null);
-      if (!r.ok) return err(r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
+      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company) : r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
     } else return err(AGAIN);
     return await answer(req, me);
   } catch {

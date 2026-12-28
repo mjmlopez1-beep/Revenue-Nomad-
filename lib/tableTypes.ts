@@ -665,6 +665,8 @@ export interface Me {
   proposals2?: true;
   /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off, and until Revenue Nomad's site was first heard from. */
   visitors?: true;
+  /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
+  look2?: { later: boolean };
   /** Admins only, from the switch on: the Data page's card, with the line for the site. */
   visitorsAdmin?: true;
   /** Workflows v2 is on for this member (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts): /api/workflows2 answers. Left out while it is off. */
@@ -1730,7 +1732,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.
@@ -1805,7 +1807,8 @@ export type Action =
   | { type: "pipeline.move"; id: string; stage: MoveStage; from?: Stage }
   | { type: "pipeline.reopen"; id: string; from?: Stage }
   | { type: "pipeline.correct"; id: string }
-  | { type: "pipeline.remove"; id: string }
+  /** `ids`: Undo of a list just added. Each one still a Target nobody touched is taken out, in one go; any other stays. */
+  | { type: "pipeline.remove"; id: string; ids?: string[] }
   | { type: "pipeline.note"; id: string; text: string; /** The opened form's own id (lib/pipeline.ts PipelineDealAction). */ tap?: string }
   | { type: "pipeline.won"; id: string; pricing: "hourly" | "monthly" | "once"; rate: number | string; hours?: number | string | null; start?: string | null; months?: number | string | null; merlin?: boolean; /** The terms the form showed (WonTerms.at), null for none: refused when they were changed since. */ seen?: string | null }
   | { type: "pipeline.seat"; id: string; engagementId: string }
@@ -1998,6 +2001,8 @@ export type ActionResult = {
   pipeline?: PipelineView;
   /** A pipeline action that can be taken back (pipeline.unsent): when the tap was, and the deals it changed. Left out: it changed nothing, so no Undo is offered. */
   tap?: { at: string; ids: string[] };
+  /** pipeline.add: the deals it made. One that was there already, or came back, is not among them. */
+  made?: string[];
   /** Peer actions: the Peers page as it now stands (lib/peersCore.ts PeersView). */
   peers?: PeersView;
   /** unlockMany with `quote: true`: what the run would spend. Nothing was spent. */

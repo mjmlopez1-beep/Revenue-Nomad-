@@ -63,6 +63,7 @@ import "./crystal.css";
 
 const Lookalikes = onDemand((loading) => dynamic(() => import("./Lookalikes").then((m) => m.Ui3Lookalikes), { ssr: false, loading }), { wait: () => <Wait line="Loading lookalikes" shape="cards" what="Lookalikes" /> });
 const Looking = onDemand((loading) => dynamic(() => import("./Looking").then((m) => m.Looking), { ssr: false, loading }), { wait: () => <Wait line="Loading who's looking" shape="cards" what="Who's looking" /> });
+const Look2 = onDemand((loading) => dynamic(() => import("./look2/Look2").then((m) => m.Look2), { ssr: false, loading }), { wait: () => <Wait line="Loading who's looking" shape="cards" what="Who's looking" /> });
 const Legacy = onDemand((loading) => dynamic(() => import("../crystal/CrystalBall").then((m) => m.CrystalBallPage), { ssr: false, loading }), { wait: () => <Wait line="Reading your Crystal Ball" shape="list" /> });
 
 /** Each tab in a sentence, for its tooltip: what puts a company under it, and why it matters (signalWords.ts). */
@@ -169,7 +170,7 @@ export function Ui3Crystal() {
 
   // Lookalikes: Crystal Ball's second view, with the switch at its top.
   if (cview === "lookalikes") return <Lookalikes onBack={() => setCrystalView("signals")} crumbs={likeCrumbs} head={<ViewSwitch on="lookalikes" looking={!!c.me.visitors} />} />;
-  if (cview === "looking") return <Looking open={look} head={<ViewSwitch on="looking" looking />} />;
+  if (cview === "looking") return c.me.look2 ? <Look2 open={look} head={<ViewSwitch on="looking" looking />} /> : <Looking open={look} head={<ViewSwitch on="looking" looking />} />;
 
   if (table)
     return (

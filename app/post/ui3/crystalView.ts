@@ -20,6 +20,20 @@ export function onCrystalView(f: () => void): () => void {
   return () => void subs.delete(f);
 }
 
+/** What Who's looking shows (look2/model.ts lookCode), or "" at its start: kept here so Back and a company page come back to it, and in the address so a reload does. */
+let look = "";
+const lookSubs = new Set<() => void>();
+export const lookView = (): string => look;
+export function setLookView(v: string) {
+  if (look === v) return;
+  look = v;
+  lookSubs.forEach((f) => f());
+}
+export function onLookView(f: () => void): () => void {
+  lookSubs.add(f);
+  return () => void lookSubs.delete(f);
+}
+
 /** The company Lookalikes opens on, set by a company page's "Find companies like it" and read once. */
 let likeSeed: string | null = null;
 export const setLikeSeed = (id: string) => void (likeSeed = id);
