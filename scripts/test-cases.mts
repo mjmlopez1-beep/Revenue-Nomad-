@@ -59,7 +59,7 @@ const LARK = /larkfield/i;
 async function inProcess() {
   say("\n1. Off");
   check("the routes are not there", (await call(R.POST, { op: "save", client: { name: "Juniper Field" } }, "vera")).status === 404 && (await call(PDF.POST, { id: "x" }, "vera")).status === 404);
-  check("the member's app is told nothing of it", !json(await T.viewFor(V)).includes('"cases":true'));
+  check("the member's app is told nothing of it", !json(await T.buildView(V)).includes('"cases":true'));
   const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
   const toolsNow = async () => {
     const srv = new McpServer({ name: "t", version: "1" });
@@ -219,6 +219,8 @@ async function served() {
   const pw = findPlaywright();
   check("Playwright is here", !!pw);
   if (!pw) return;
+  // On a try of this branch the pictures go up with the logs (.github/workflows/try.yml).
+  if (process.env.CI_OUT && /^agent-try-/.test(process.env.GITHUB_REF_NAME ?? "")) process.env.SHOTS_DIR ??= path.join(process.env.CI_OUT, "cases-shots");
   const shots = shotsDir();
   for (const width of [390, 1440]) {
     const sdir = newDir(`cases-${width}`);
@@ -377,7 +379,7 @@ async function served() {
 }
 
 try {
-  if (!process.env.CASES_SERVED_ONLY) await inProcess();
+  if (!process.env.CASES_SERVED_ONLY) await inProcess().catch((e: Error) => check("the part in process ran to its end", false, `${e.stack}`));
   if (!process.env.CASES_SKIP_SERVED) await served();
 } finally {
   site.close();
