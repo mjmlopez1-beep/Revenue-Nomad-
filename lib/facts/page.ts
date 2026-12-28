@@ -81,7 +81,13 @@ const YEAR = "((?:1[6-9]|20)\\d\\d)";
 const WHEN = `(?:(?:early|late|mid|the\\s+(?:spring|summer|fall|autumn|winter)\\s+of)[\\s-]+)?(?:${MONTH}\\s+(?:of\\s+)?)?${YEAR}(?!\\d)`;
 const MADE = "(?:co-?)?(?:founded|established|formed|started|launched|created|born)";
 /** Who founded it, between "founded by" and the year: a name or a few words. What the founders did, and since when, is their own year ("two engineers who worked together since 1998"). */
-const BY = String.raw`(?:(?!\b(?:since|who|whom|whose|that|which|after|before|with|while|when|where|from|having|once|met|worked|left|graduated|\p{Ll}{2,}ing)\b)[^.;])`;
+const BY = String.raw`(?:(?!\b(?:since|who|whom|whose|that|which|after|before|while|when|where|from|having|once|met|worked|left|graduated|born|retired|ceo\s+of)\b)[^.,;])`;
+/** What the founders were doing ("veterans working in freight"), or had ("a nurse with a license"): their own year. A name may end the same way ("Sterling Whiting"), and one founder may come "with" another. */
+const THEIR_DOING = /(?<!\p{L})\p{Ll}{2,}ing(?!\p{L})|(?<!\p{L})with\s+(?!\p{Lu}\p{Ll})/u;
+const founderYear = (matched: string): boolean => {
+  const by = /\bby\s+(.+)$/isu.exec(matched)?.[1] ?? "";
+  return THEIR_DOING.test(/\p{Ll}/u.test(by) ? by : by.toLowerCase());
+};
 /** Between "raised" and the money: words of the deal itself, never another company's name. */
 const DEAL = String.raw`(?:(?:its|our|a|an|the|new|latest|first|second|third|initial|over|more|than|approximately|nearly|about|around|roughly|almost|oversubscribed|upsized|additional|another|further|extra|total|of|round|pre-?seed|seed|angel|series|[a-h]|funding|financing|investment|equity|venture|capital|growth|strategic|in|with|to|date|and|up|closing|close|raise),?\s+)`;
 const MONEY = String.raw`((?:US|AUD?|CAD?|NZD?|S)?\$|€|£)\s?(\d{1,3}(?:,\d{3})+|\d{1,4}(?:\.\d{1,3})?)\s?(\+)?\s?(k|m|mm|mn|mil|million|bn|b|billion)?(?![\p{L}\d])\s?(\+)?`;
@@ -245,7 +251,7 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
           const m = re.exec(s);
           if (!m) continue;
           const rest = s.slice(m.index + m[0].length);
-          if (SERVED.test(rest) || ONE_OFFICE.test(rest) || ONE_OFFICE.test(s.slice(0, m.index)) || OFFICE_HEAD.test(head) || OTHERS.test(m[0].slice(0, m[0].lastIndexOf(m[3]))) || PART.test(rest) || INSIDE.test(rest) || (team && /^\s*(?:based\s+)?in\s+\p{Lu}/u.test(rest)) || (named ? !WHOLE.test(rest) : FEW.test(rest))) continue;
+          if (SERVED.test(rest) || ONE_OFFICE.test(rest) || ONE_OFFICE.test(s.slice(0, m.index)) || OFFICE_HEAD.test(head) || OTHERS.test(m[0].slice(0, m[0].lastIndexOf(m[3]))) || PART.test(rest) || INSIDE.test(rest) || ((team || !named) && /^\s*(?:\p{Ll}[\p{L}-]*\s+){0,3}?in\s+(?:the\s+|downtown\s+)?\p{Lu}/u.test(rest)) || (named ? !WHOLE.test(rest) : FEW.test(rest))) continue;
           const z = sizeOf(m[1], m[2], m[3], m[4]);
           if (z) out.sizes.push(z);
           break;
@@ -255,7 +261,7 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
           const m = re.exec(s);
           if (!m) continue;
           // Between the name and "founded in" stands what the company is, never another company's name.
-          if (m.length > 2 && NOT_THEIRS.test(m[1] ?? "")) continue;
+          if (founderYear(m[0]) || (m.length > 2 && NOT_THEIRS.test(m[1] ?? ""))) continue;
           year(m[m.length - 1], true);
           break;
         }

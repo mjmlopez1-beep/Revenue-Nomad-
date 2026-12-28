@@ -419,6 +419,33 @@ const ai = { name: "Harborline.ai", domain: "harborline.ai" };
 eq("job board: a brand's board, only the postings that name this company's site", ownPostings([job("Browser engineer", "Read www.harborline.org/mission or write to jobs@harborline.org"), job("Designer", "See harborline.org and harborline.ai"), job("Research lead", "You will work on harborline.ai")], ai).map((j) => j.title), ["Research lead"]);
 eq("job board: a board that names no other site comes back whole", ownPostings([job("Engineer", "Come work with us"), job("Designer", "harborline.ai is hiring")], ai).length, 2);
 
+/* ---------- 7a. an address that is one office of several, and a founder's own year ---------- */
+
+{
+  const A = "12 Oak Street, Austin, TX 78701";
+  const p = (l: string[]) => l.map((x) => `<p>${x}</p>`).join("");
+  const at = (...foot: string[]) => placeOf(page("<h1>Alderbrook Labs</h1>", { footer: p(foot) }));
+  const wrong = (all: string[][], want: string | null) => all.filter((x) => at(...x) !== want);
+  eq("office: under a headquarters nobody can read, or labelled as one country's, an address is not the company's", wrong([
+    ["Headquarters: Smallham", `US office: ${A}`], ["Headquarters: Smallham", A], ["Smallham (HQ)", A], ["Head office: 5 Mill Lane, Smallham", A], ["US office", A], ["North America", A], [`North America: ${A}`], ["U.S. Headquarters", A],
+  ], null), []);
+  eq("office: another country, region, phone code, alphabet or town's office beside it is a second place", wrong([
+    [A, "U.K."], [A, "EU office"], [A, "German office"], [A, "EMEA: sales@alderbrooklabs.test"], [A, "+44 20 7946 0000"], [A, "0044 20 7946 0000"], [A, "東京都千代田区1-2-3"], [A, "Smallville office"], [A, "SMALLVILLE OFFICE: 555 0100"], [A, "St. Gallen"],
+  ], null), []);
+  eq("office: what is no second place leaves the address alone", wrong([
+    [A], [A, "Smallham"], [A, "+1 512 555 0100"], [A, "日本語"], [A, "English"], [A, "Our office"], [A, "Austin office"], [A, "Contact us: 512 555 0100"], ["Contact us", A], [A, "+500 clients"], [A, "USA"], ["Headquarters", A], [`Headquarters: ${A}`], ["Texas office", A], ["Main Office", A], ["Headquarters", "Contact", A], [A, "Post Office"],
+  ], "Austin, Texas"), []);
+  eq("office: a headquarters whose town is the address's own is read", at("Headquarters: Cambridge", "1 Oak Street, Cambridge, MA 02139"), "Cambridge, Massachusetts");
+  eq("office: a company abroad keeps its address beside its own country's phone", at("5 Mill Lane, London SW1A 1AA, United Kingdom", "+44 20 7946 0000"), "London, United Kingdom");
+
+  const year = (s: string) => factsOf(page(`<p>${s}</p>`)).founded?.year ?? null;
+  const size = (s: string) => factsOf(page(`<p>${s}</p>`)).size?.n ?? null;
+  eq("year: a founder's birth, retirement or job is not the company's", ["Founded by Ann Lee, born in 1970.", "Founded by Ann Lee born in 1970.", "Founded by Ann Lee, retired in 1999.", "Founded by Ann Lee, CEO of Kestrel Bio in 1999.", "FOUNDED BY VETERANS WORKING IN FREIGHT IN 1994", "Founded by a nurse with a license in 1995."].filter((s) => year(s) !== null), []);
+  eq("  a name that ends in -ing, or a founder with another, does not hide it", ["Founded by Sterling Whiting in 2011.", "Alderbrook Labs was founded by Sterling Whiting in 2011.", "Founded by Vera Tran with Renee Oduya in 2011."].filter((s) => year(s) !== 2011), []);
+  eq("size: a team in one city is not the whole company", ["We are a team of 45 in Denver.", "We are a team of 45 people in Denver.", "We are a team of 45 based in Denver."].filter((s) => size(s) !== null), []);
+  eq("  a team in nine states is", ["We are a team of 45.", "We are a team of 45 people across nine states.", "We are a team of 45 in nine states."].filter((s) => size(s) !== 45), []);
+}
+
 /* ---------- 7b. a title is never renamed into another job, and teaching work is no leader's seat ---------- */
 
 {

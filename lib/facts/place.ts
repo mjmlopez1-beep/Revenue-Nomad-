@@ -30,7 +30,7 @@ const TWO_STATES = new Set("portland,arlington,kansas city,rochester,newark,spri
 const ISO: Record<string, string> = { DE: "Germany", CA: "Canada", IN: "India", IL: "Israel", CO: "Colombia", AR: "Argentina", MA: "Morocco", PA: "Panama", ID: "Indonesia", MT: "Malta", SC: "Seychelles", MD: "Moldova", NE: "Niger", AL: "Albania", GA: "Georgia", LA: "Laos", ME: "Montenegro" };
 /** Larger cities of those countries that the list of known cities leaves out: with that code they are never in a US state. */
 const ABROAD = new Set(
-  "kochi,cochin,coimbatore,jaipur,indore,chandigarh,mohali,lucknow,nagpur,surat,vadodara,trivandrum,thiruvananthapuram,visakhapatnam,mysore,mysuru,bhubaneswar,thane,navi mumbai,leipzig,dresden,hannover,bremen,essen,dortmund,bonn,mannheim,munster,potsdam,kiel,freiburg,augsburg,mainz,wiesbaden,ramat gan,petah tikva,netanya,raanana,rehovot,beersheba,beer sheva,kfar saba,hod hasharon,bnei brak,holon,ashdod,guelph,kelowna,regina,saskatoon,surrey,vaughan,brampton,laval,gatineau,oakville,burlington on,barranquilla,cali,cartagena,rosario,mendoza,casablanca,rabat,marrakech,tangier,surabaya,bandung,denpasar,tirana"
+  "kochi,cochin,coimbatore,jaipur,indore,chandigarh,mohali,lucknow,nagpur,surat,vadodara,trivandrum,thiruvananthapuram,visakhapatnam,mysore,mysuru,bhubaneswar,thane,navi mumbai,leipzig,dresden,hannover,bremen,essen,dortmund,bonn,mannheim,munster,potsdam,kiel,freiburg,augsburg,mainz,wiesbaden,ramat gan,petah tikva,netanya,raanana,rehovot,beersheba,beer sheva,kfar saba,hod hasharon,bnei brak,holon,ashdod,guelph,kelowna,regina,saskatoon,surrey,vaughan,brampton,laval,gatineau,oakville,burlington on,barranquilla,cali,cartagena,rosario,mendoza,casablanca,rabat,marrakech,tangier,surabaya,bandung,denpasar,tirana,st gallen,sankt gallen,winterthur,lugano,linz,innsbruck,graz"
     .split(",")
     .map((x) => geoKey(x)),
 );
@@ -302,9 +302,11 @@ function placeOfName(words: string, k: string): Place | null {
   const r = regionsNamed(words);
   return r.length ? make(null, r[0].region, r[0].country) : null;
 }
+/** "U.K." as "UK", so that it reads as the place it is. */
+const plainUk = (t: string) => (/U\.\s?K/.test(t) ? t.replace(/(?<![\p{L}.])U\.\s?K(?:\.|(?!\p{L}))/gu, "UK") : t);
 /** Another place than the address's own that a text names. Its own town goes first: "West Hartford" is not Hartford too. */
 const otherNamed = (t: string, own: readonly Place[]): Place | undefined => {
-  let rest = t;
+  let rest = plainUk(t);
   for (const a of own) if (a.city) rest = rest.replace(new RegExp(`(?<![\\p{L}])${a.city.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?![\\p{L}])`, "giu"), "0");
   return placesNamed(rest).find((p) => own.every((a) => elsewhere(a, p)));
 };
@@ -660,6 +662,8 @@ export interface PagePlaces {
   several: boolean;
   /** Where it says it moved to, whenever that was. */
   moved: Place[];
+  /** What a "Headquarters" label gives when that is no place known here: the address beside it may be another office's. */
+  unread?: string[];
 }
 
 const LABEL = new RegExp(`^(?:(?:our|${WIDE})\\s+)*${HQ_WORD}\\s*(?:address|location)?\\s*(?:is\\s+(?:located\\s+)?(?:at|in))?\\s*:?$`, "i");
@@ -667,6 +671,58 @@ const LABELLED = new RegExp(`^(?:(?:our|${WIDE})\\s+)*${HQ_WORD}\\s*(?:address|l
 const MARKED = new RegExp(`^(.{3,90}?)\\s*(?:[([|,:–—-]\\s*)?(?:${WIDE}\\s+)*(?:headquarters|hq|head office)\\s*[)\\]]?$`, "i");
 /** "US headquarters", "European HQ": one of several, never the main one. */
 const REGIONAL = /\b(?:u\.?s\.?a?|us|uk|u\.?k\.?|american?|north american?|latin american?|european?|emea|apac|asian?|asia[- ]pacific|australian?|canadian?|indian?|regional|eu|nordic|dach|middle east(?:ern)?|west coast|east coast)\s+(?:headquarters|hq|head office)/i;
+
+/* What says that a company has another place, beside a place's own name. */
+const AMERICA = String.raw`(?:usa?|u\.s\.(?:a\.?)?|united states(?: of america)?|america)`;
+const REGIONS = String.raw`(?:u\.?k\.?|eu|e\.u\.|europe(?:an)?|emea|apac|latam|mena|dach|benelux|nordics?|asian?|asia[- ]pacific|middle east(?:ern)?|africa|oceania|(?:north|south|latin|central) america[ns]?|(?:the )?americas|american|international|overseas)`;
+/** (Alone, "English" and "German" are languages to pick.) */
+const NATIONAL = Object.keys(NATIONS).map(esc).join("|");
+const REGION_START = String.raw`(?:^|[|•·,;:/–—-]\s*|\b(?:our|the)\s+)`;
+/** "US office", "EU office", "North American headquarters": one of several. */
+const REGION_OFFICE = new RegExp(String.raw`${REGION_START}(?:${AMERICA}|${REGIONS}|${NATIONAL})\s+(?:(?:main|sales|corporate|regional|head)\s+)?(?:offices?|headquarters|hq|address|location|branch|hub)(?![\p{L}])`, "iu");
+/** "EMEA: ...", "US: 12 Oak St": a region as a label. */
+const REGION_COLON = new RegExp(String.raw`(?:^|[|•·;]\s*)(?:${AMERICA}|${REGIONS})\s*:`, "iu");
+const REGION_ALONE = new RegExp(String.raw`^${REGIONS}$`, "iu");
+/** Right above or in front of an address. */
+const REGION_HEAD = new RegExp(String.raw`^(?:${AMERICA}|${REGIONS})\s*(?:[:,|–—-]|$)`, "iu");
+/** "Contact us" names no country. */
+const noUs = (t: string) => t.replace(/\b(?:us|Us)\b/g, "we").trim();
+const regional = (raw: string): boolean => ((t) => REGION_OFFICE.test(t) || REGION_COLON.test(t))(noUs(raw));
+
+/** The phone codes of countries whose addresses are read here. */
+const DIAL: Record<string, string> = {
+  "United States": "1", Canada: "1", "United Kingdom": "44", Ireland: "353", Germany: "49", France: "33", Spain: "34", Italy: "39", Netherlands: "31", Belgium: "32", Switzerland: "41", Austria: "43", Sweden: "46", Norway: "47", Denmark: "45", Finland: "358",
+  Portugal: "351", Poland: "48", "Czech Republic": "420", Estonia: "372", Israel: "972", India: "91", Singapore: "65", Japan: "81", Australia: "61", "New Zealand": "64", Mexico: "52", Brazil: "55",
+};
+/** A phone number with another country's code than the address's. "+500 clients" is no number, and +1 beside an address abroad says nothing. */
+function phoneElsewhere(t: string, found: readonly Place[]): boolean {
+  for (const m of t.matchAll(/(?<![\d\p{L}])(?:\+|00(?=[2-9]))\s?\(?(\d[\d\s().\/-]{7,20})/gu)) {
+    const n = m[1].replace(/\D/g, "");
+    if (n.length < 8 || n.length > 15 || n[0] === "1") continue;
+    if (found.every((a) => Object.hasOwn(DIAL, a.country) && !n.startsWith(DIAL[a.country]))) return true;
+  }
+  return false;
+}
+const OTHER_ALPHABET = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Cyrillic}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Greek}\p{Script=Thai}\p{Script=Devanagari}\p{Script=Armenian}\p{Script=Georgian}]/gu;
+/** An address in another alphabet beside one in a country that writes in this one. A language to pick ("日本語") has no number. */
+const alphabetElsewhere = (t: string, found: readonly Place[]): boolean =>
+  /\d/.test(t.replace(/(?<!\d)(?:19|20)\d\d(?!\d)/g, "")) && (t.match(OTHER_ALPHABET)?.length ?? 0) >= 3 && found.every((a) => Object.hasOwn(DIAL, a.country) && !/^(?:Japan|Israel|India|Singapore)$/.test(a.country));
+
+/** Words before "office" that make it a kind of office, and words under "Headquarters" that are no town. */
+const NO_TOWN =
+  /\b(?:our|the|an?|main|head|home|corporate|company|post|back|front|box|business|leasing|sales|admin\w*|executive|registered|principal|medical|dental|law|legal|regional|field|local|new|visit|contact|find|call|e-?mail|phone|tel|telephone|fax|general|central|support|press|media|billing|program|project|management|hr|finance|it|microsoft|google|open|opening|oval|virtual|remote|remotely|your|by|in|at|to|about|learn|more|view|see|get|map|maps|directions|team|careers|jobs|hours|monday|tuesday|wednesday|thursday|friday|saturday|sunday|worldwide|global|globally|distributed|anywhere|everywhere|founded|founders?|employees|industry|industries|website|size|type|revenue|ceo|products?|services|follow|read|address|locations?|offices?|headquarters|hq|private|public|status|year|key|people|investors?|funding|stage|sector|markets?|customers?|partners?|online|inquiries|enquiries|human|resources|property|patient|student|city|county|state|union|ticket|principal's|president's|and|or|of all)\b/i;
+/** A town by its look alone: one to three words that each open with a capital, none of them a kind of thing. */
+const townLike = (s: string): boolean => cityLike(s) && !NO_TOWN.test(s) && s.split(/\s+/).length <= 3 && s.split(/\s+/).every((w) => /^\p{Lu}/u.test(w) || SMALL.has(w.toLowerCase()));
+/** "Smallville office": a town nobody listed, with the word that makes it one of the company's. */
+function officeElsewhere(t: string, found: readonly Place[]): boolean {
+  const own = found.flatMap((a) => [a.city, a.region, a.country]).filter((x): x is string => !!x).map(geoKey);
+  return t.split(/\s*[|•·;,/]\s*/).some((x) => {
+    const m = /^(.{3,40}?)\s+office\s*(?::.*)?$/iu.exec(x.trim());
+    return !!m && townLike(m[1]) && !own.some((o) => geoKey(m[1]).includes(o));
+  });
+}
+/** The town a "Headquarters" label gives in words no list here has: "Smallham", "5 Mill Lane, Smallham". */
+const unreadTown = (text: string): string | null => text.split(/\s*[,|•·]\s*/).map((x) => x.replace(/^\(|[.)]$/g, "").trim()).find((x) => townLike(x) && !countryNamed(x)) ?? null;
 
 const samePlace = (a: Place, b: Place) => a.country === b.country && (!a.region || !b.region || a.region === b.region) && (!a.city || !b.city || geoKey(a.city) === geoKey(b.city));
 /** Of two readings of one place, the one that says more. */
@@ -713,7 +769,8 @@ function otherLines(lines: readonly Line[], found: readonly Place[], ownName: Re
   return lines.some((l) => {
     if (l.text.length > 160) return false;
     if (++looked > LINES_READ && /\d/.test(l.text)) return true;
-    const t = unnamed(l.text, ownName);
+    const t = plainUk(unnamed(l.text, ownName));
+    if (regional(t) || REGION_ALONE.test(t.trim()) || phoneElsewhere(t, found) || alphabetElsewhere(t, found) || officeElsewhere(t, found)) return true;
     // "Offices: Kraków, Poland": the word before the colon is a label.
     const parts = t.replace(/^[\p{L}\s]{2,30}:\s+/u, (x) => (placesNamed(x).length ? x : "")).split(/\s*(?:[|│•·▪●*~+/&,;:]|\s[–—-]\s|\band\b)\s*/).map((x) => x.replace(/\s+(?:office|studio|hub|hq|branch|headquarters)$/i, "").trim()).filter(Boolean);
     const list = parts.length > 0 && parts.every((x) => !!placeOfName(x, geoKey(x)) || /^[A-Z]{2}$/.test(x));
@@ -741,7 +798,8 @@ function addressesIn(lines: readonly Line[], ownName: RegExp | null): Found[] {
       // A street, a suite or a city must stand there: a state and a zip in a sentence is no address.
       const head = lines[i - 1]?.text ?? "";
       const label = NOT_MAIN.test(text) || (head.length < 60 && NOT_MAIN.test(head));
-      out.push({ place: a.place, mail: a.mail || label, main: !label, ...(a.other ? { several: true as const } : {}) });
+      const region = REGION_HEAD.test(noUs(text)) || regional(text) || (head.length < 60 && (REGION_HEAD.test(noUs(head)) || regional(head)));
+      out.push({ place: a.place, mail: a.mail || label, main: !label, ...(a.other || region ? { several: true as const } : {}) });
       used = i + n - 1;
       break;
     }
@@ -843,6 +901,7 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
     const t = seen[i].text;
     if (t.length <= 220 && /head\s?quarters|\bhq\b|head office|home office|main office|corporate office/i.test(t) && !REGIONAL.test(t)) {
       let at: Place | null = null;
+      let unread: string | null = null;
       if (LABEL.test(t)) {
         // The next lines, as far as an address goes, and no further than the next heading.
         const next: Line[] = [];
@@ -864,17 +923,22 @@ export function placesOn(page: ReadPage, company: Names, site: string, kind: Fac
           }
           if (a) break;
         }
+        // The first line under it, or the one under its street.
+        if (!at) unread = next.slice(0, /\d/.test(next[0]?.text ?? "") ? 2 : 1).map((l) => unreadTown(l.text)).find(Boolean) ?? null;
       } else {
         const m = LABELLED.exec(t);
         if (m) {
           const a = addressIn(m[1]);
           at = a ? (a.mail || a.other ? null : a.place) : onePlace(m[1]);
+          if (!at) unread = unreadTown(m[1]);
         } else {
           const k = MARKED.exec(t);
           const p = k ? placeAt(k[1]) : null;
           if (p && !p.rest.trim()) at = p.place;
+          else if (k && !p && /[([|,:–—-]\s*(?:\p{L}+\s+)*\p{L}+\s*[)\]]?$/u.test(t.slice(k[1].length)) && !nameRe?.test(k[1])) unread = unreadTown(k[1]);
         }
       }
+      if (unread) (out.unread ??= []).push(unread);
       if (at) {
         // Its own footer or contact page, or the company's name in the label: "Larkfield Headquarters: Denver".
         const ours = seen[i].zone === "footer" || kind === "contact" || (!!nameRe && nameRe.test(t.replace(at.city ?? "\0", "")));
@@ -964,6 +1028,9 @@ export function headquarters(pages: readonly PagePlaces[]): { place: Place; how:
     if (doubted(x.place) && !named) return null;
     return { ...x, ...(named && !doubted(x.place) ? { own: true as const } : {}) };
   };
+  // Its headquarters are said to be somewhere that could not be read, and nothing of its own stands there: whatever address was found may be another office's.
+  const unread = pages.flatMap((p) => p.unread ?? []);
+  if (unread.some((x) => ![...own, ...said.map((s) => s.place)].some((p) => p.city && geoKey(x).includes(geoKey(p.city))))) return null;
   // A label alone may stand on a customer's card: it needs the company's own words or address beside it.
   const calls = said.filter((s) => s.how === "called" && (!s.bare || !own.length || own.some((q) => samePlace(s.place, q))));
   const called = told(pick(calls, "called"), calls);
