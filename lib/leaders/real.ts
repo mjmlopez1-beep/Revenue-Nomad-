@@ -140,10 +140,11 @@ const ABOUT_THEM = /\b(?:ceo|cfo|coo|cro|cmo|cto|founders?|officers?|president|d
 const CHIEF = /^(?:(?:fractional|interim|acting|global|group|deputy)\s+)*(?:chief\s+(?!of staff\b)[a-z][a-z ]*?\s+officer|c[efomrti]o|chro|ciso)\b/i;
 /**
  * A job below every leader's. Not the letters after a chief's name ("Chartered Accountant"), an office of the company's own
- * ("Clerk", "Representative Director"), nor a specialist, whom a small firm's chief may well be too.
+ * ("Clerk", "Representative Director"), a licence or a chair at a school ("Associate Broker", "Assistant Clinical Professor"), nor a
+ * specialist or an "Accountant" with no more said, whom a small firm's chief may well be too.
  */
 const BELOW =
-  /\b(?:(?<!\bchartered financial )analyst|(?<!\b(?:public|chartered|certified|professional|management) )accountant|bookkeeper|paralegal|assistant(?!\s+(?:secretary|treasurer|professor|vice|general|clerk))|coordinator|(?:accounting|payroll|office|file|data entry) clerk|(?:sales|service|support) representative|receptionist|technician|intern|associate(?!\s+(?:chief|vice|director|general|partner|vp|professor|dean)\b))\b/i;
+  /\b(?:(?<!\bchartered financial )analyst|(?<=[a-z] )(?<!\b(?:public|chartered|certified|professional|management) )accountant|bookkeeper|paralegal|assistant(?!\s+(?:secretary|treasurer|(?:[a-z]+\s+)?professor|vice|general|clerk))|coordinator|(?:accounting|payroll|office|file|data entry) clerk|(?:sales|service|support) representative|receptionist|technician|intern|associate(?!\s+(?:chief|vice|director|general|partner|vp|(?:[a-z]+\s+)?professor|dean|broker)\b))\b/i;
 /**
  * Several people's jobs on one line ("Chief Financial Officer, Senior Accountant"): a list with a chief's job in it and one
  * below every leader's. Two jobs of a leader's, of the same work too, are one person's ("COO and General Counsel", "Chief

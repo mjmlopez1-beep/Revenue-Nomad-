@@ -21226,6 +21226,8 @@ type PrevLeaders = LeadersRecord & { freed?: Set<string>; stays?: true };
  * The record on file without what an earlier read got wrong:
  *  - whoever only stood beside a customer's job (LeadersOutcome.refused): the same name with the same title, read on the same
  *    page. A customer's name is not kept anywhere
+ *  - moved into `aside` as the ones below are: a president of one part of the company whom an earlier reader took for its top leader
+ *    (`part`). Their page still names them, so they have not left
  *  - moved into the record's `aside`, where an admin can put it back (adminLeaderBack): what the rules of READER_VERSION 8 turn away in an earlier reader's record: a heading as a name, several people's jobs
  *    as one title, hiring for others as the People seat, a seat its title does not give ("VP Store Operations" under Operations), and a seat with nobody's name that its own page, read again, does
  *    not show
@@ -21254,7 +21256,7 @@ function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord 
     if (!l || (l.held && !others)) return false;
     // Nobody's name: it goes when the page it was read on shows its people again and not that seat.
     if (!l.name || !l.title) return older && l.how === "team page" && !o.functions[fn] && pagesOf(l).some((u) => shown.has(u));
-    const said = l.how === "team page" && !!o.refused?.some((r) => r.title === l.title && sameName(r.name, l.name!) && pagesOf(l).includes(pageKey(r.url) ?? "-"));
+    const said = l.how === "team page" && o.refused?.find((r) => (!r.part || older) && r.title === l.title && sameName(r.name, l.name!) && pagesOf(l).includes(pageKey(r.url) ?? "-"));
     const why = older && !l.held ? falseLeader(l, company) : null;
     if (!said && why !== "name" && why !== "title" && !(older && !l.held && (wrongPeopleSeat(fn, l.title, !!o.recruits) || (!others && misfiled(fn, l, l.title))))) return false;
     if ((kept ??= membersPeople(s, seed, false))(o.companyId, l.name)) {
@@ -21262,7 +21264,7 @@ function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord 
       return false;
     }
     gone.push(l.name);
-    if (said) customers.add(l);
+    if (said && !said.part) customers.add(l);
     return true;
   };
   const freed = new Set(Object.keys(prev.functions).filter((fn) => wrong(fn, prev.functions[fn])));

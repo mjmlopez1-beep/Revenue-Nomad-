@@ -254,8 +254,8 @@ export interface LeadersOutcome {
   shown?: string[];
   /** The company recruits or staffs for others (lib/leaders/recruits.ts). */
   recruits?: true;
-  /** Names a page prints beside a job somebody else signs (a customer's quotation), which an earlier read took for theirs: they come off the record. Never kept. */
-  refused?: { name: string; title: string; url: string }[];
+  /** Names a page prints beside a job somebody else signs (a customer's quotation), which an earlier read took for theirs, and (`part`) presidents of one part of the company, taken for its top leader: they come off the record. Never kept. */
+  refused?: { name: string; title: string; url: string; part?: true }[];
   /** With RN_SITE_FACTS on: the others these pages list with a leader's title, and what the pages say of the company itself. */
   more?: LeaderMore[];
   facts?: SiteRead;

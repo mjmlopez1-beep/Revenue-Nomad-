@@ -50,13 +50,11 @@ const PAGES: { name: string; html: string }[] = [
 const WRONG: Record<string, string[]> = {
   off: [
     "Chief Financial Officer, Senior Accountant, at Alderbrook Labs", "Chief Technology Officer, Office Coordinator, at Alderbrook Labs", "Director of Clinical Operations, at Alderbrook Labs", "Director of HR Services, at Harborline Staffing",
-    "Director of Harbor Desk Sales, at Birchwell Software", "Director, Payment Operations, at Alderbrook Labs", "Head of Talent Solutions, at Alderbrook Labs", "VP Store Operations, at Alderbrook Labs", "Vice President, Recruiting, at Harborline Staffing",
+    "Director of Harbor Desk Sales, at Birchwell Software", "Director, Payment Operations, at Alderbrook Labs", "Head of Talent Solutions, at Alderbrook Labs", "President, at Birchwell Software", "VP Store Operations, at Alderbrook Labs", "Vice President, Recruiting, at Harborline Staffing",
   ],
   // The wide reader keeps the others a page lists: they are still on the record, with what was paid.
-  on: ["Director of Harbor Desk Sales, at Birchwell Software"],
+  on: ["Director of Harbor Desk Sales, at Birchwell Software", "President, at Birchwell Software"],
 };
-/** Off the record with nothing back: the president of a part of the company, whose title does not tell them from one who left. */
-const LEFT: Record<string, string[]> = { off: ["President, at Birchwell Software"], on: [] };
 const urlOf = (k: number) => `https://p${k}.test/team`;
 
 /** One reader's list of a page: the functions, the top leader and the others, as the run hands them to saveLeaders. */
@@ -118,8 +116,11 @@ const { loadState, loadSeed } = t as unknown as { loadState: () => Promise<Any>;
 const { detectSignals, standingSignals } = await import("../lib/radar/signals");
 const { newLeadersIn } = await import("../lib/notify/knownView");
 const { normUrl } = await import("../lib/leaders/extract");
+const { READER_VERSION } = await import("../lib/leaders/types");
 const HERE = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
 const at = (o: Any, when: string) => JSON.parse(JSON.stringify(o).replaceAll('"AT"', JSON.stringify(when)));
+
+const named = (r: Any): Any[] => [...Object.values(r.functions as object), ...(r.top ? [r.top] : []), ...(r.more ?? [])].filter((l: Any) => l.name);
 
 for (const how of ["off", "on"] as const) {
   process.env.RN_SITE_FACTS = how === "on" ? "1" : "0";
@@ -127,7 +128,6 @@ for (const how of ["off", "on"] as const) {
   const live = how === "on" ? 7 : 6;
   const say = how === "on" ? "people part on" : "switch off";
   const ids = pages.map((_, k) => `c_${w}${k}`);
-  const named = (r: Any): Any[] => [...Object.values(r.functions as object), ...(r.top ? [r.top] : []), ...(r.more ?? [])].filter((l: Any) => l.name);
   const email = (id: string, name: string) => `${T.leaderPersonId(id, name)}.email`;
   /** What the live reader stored on `days` ago, its first read of the same page long before. */
   const stored = async (days: number) =>
@@ -193,7 +193,7 @@ for (const how of ["off", "on"] as const) {
 
   const lost = ids.flatMap((id, k) => named(at(fixture[how][k], "")).filter((l) => !named(s1.leaders[id]).some((x) => x.name === l.name) && !back.includes(email(id, l.name))).map((l) => `${l.title}, at ${pages[k].name}`));
   if (fixture.pages) console.log(`off the record with nothing back: ${lost.length}`);
-  else eq("  whoever is off the record had them back, but for one", lost, LEFT[how]);
+  else eq("  whoever is off the record had them back", lost, []);
 
   await read(8);
   eq("  the second look of this reader: still no news", [await news(), await events(), (await paid()).length], [none, before.events, back.length]);
@@ -221,6 +221,32 @@ if (!fixture.pages) {
   eq("two looks of one reader: a new finance leader and a marketing leader gone are news, one who joined long ago and moved up is not", await fns(), [["Finance"], ["Marketing"]]);
   const l = (await loadState()).leaders[id].functions.Sales;
   eq("  the year they joined is no start of this job", [l.name, l.since ?? null, l.joined], ["Vera Tran", null, "2012"]);
+
+  // A president of one part, taken for the top leader by an earlier reader, was never that. The one president who left has left.
+  const two = page(`${card("Renee Oduya", "President")}<p>Alderbrook Outdoor</p>${card("Vera Tran", "President")}<p>Alderbrook Indoor</p>${card("Marcus Bell", "VP of Marketing")}`);
+  const without = page(card("Marcus Bell", "VP of Marketing") + card("Dana Whitfield", "Chief Financial Officer"));
+  const president = async (k: number, by: number, html: string) => {
+    const co = `c_f${k}`;
+    const f = `${T.leaderPersonId(co, "Vera Tran")}.email`;
+    const seen = iso(1);
+    const top = { name: "Vera Tran", title: "President", level: "C-level", kind: "unclear", how: "team page", url: urlOf(k), seenAt: seen, firstSeen: seen };
+    await T.mutate((s: Any) => {
+      s.leaders[co] = { status: "none", checkedAt: seen, readAt: seen, ok: true, v: by, by, hash: "x", hashAt: seen, pages: 1, team: true, teamAt: seen, teamUrl: urlOf(k), functions: {}, top };
+      s.leaderDepartures = (s.leaderDepartures ?? []).filter((x: Any) => x.companyId !== co);
+      s.values[f] = { value: "someone@example.com", by: "seed", at: seen, status: "live" };
+      s.unlocks[f] = ["m2"];
+      s.ledger = [...s.ledger.filter((x: Any) => x.ref !== f), { memberId: "m2", delta: -3, reason: "unlock", ref: f, at: seen }];
+    });
+    for (const days of [0.4, 0.3]) {
+      const r = await readBy(HERE, "Alderbrook Labs", html, k, false, iso(days));
+      await t.saveLeaders([{ companyId: co, status: Object.keys(r.functions).length ? "found" : "none", ...r, pages: 1, team: true, press: false, robots: 0, teamUrl: urlOf(k), shown: [normUrl(new URL(urlOf(k)))] }] as never, null, iso(days));
+    }
+    const s = await loadState();
+    return { onRecord: named(s.leaders[co]).some((x) => x.name === "Vera Tran"), aside: s.leaders[co].aside?.top?.name ?? null, back: s.ledger.filter((x: Any) => x.ref === f && x.delta > 0).map((x: Any) => x.delta), opened: !!s.unlocks[f]?.includes("m2") };
+  };
+  eq("a president of one part, whom the live reader took for the top leader: set aside, and the credits come back once", await president(1, 6, two), { onRecord: false, aside: "Vera Tran", back: [3], opened: false });
+  const stays = { onRecord: false, aside: null, back: [], opened: true };
+  eq("  the one president, no longer on the page, has left: nothing set aside and nothing paid back", [await president(2, 6, without), await president(3, READER_VERSION, without)], [stays, stays]);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

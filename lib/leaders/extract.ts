@@ -121,6 +121,8 @@ function namedFnOf(t: string): string | null {
 
 const levelOf = (s: Seniority | null): LeaderLevel | null => (s && DIRECTOR_PLUS.includes(s) ? (s as LeaderLevel) : null);
 
+/** A chair at a school beside the job ("Chief Technology Officer, Assistant Clinical Professor"): its "assistant" is no rank here. */
+const AT_SCHOOL = /\s*[,;|]\s*(?:adjunct|assistant|associate|clinical)\s(?:[a-z]+\s)?professor\b[^,;|]*/i;
 /**
  * The functions a title leads, each with its level and the kind of seat: "Chief Revenue Officer"
  * is Sales at C-level, "CMO & CRO" and "Chief Marketing and Revenue Officer" are both Marketing
@@ -128,7 +130,7 @@ const levelOf = (s: Seniority | null): LeaderLevel | null => (s && DIRECTOR_PLUS
  * a former role give nothing. `firm`: the company recruits for others (lib/leaders/recruits.ts).
  */
 export function classifyTitle(raw: string, firm = false): { fn: string; level: LeaderLevel; kind: LeaderKind }[] {
-  const title = cleanText(raw).slice(0, 160);
+  const title = cleanText(raw).slice(0, 160).replace(AT_SCHOOL, "");
   if (!title || NOT_NOW.test(title)) return [];
   const kind = kindOf(title);
   const t = spellOut(title);
@@ -735,11 +737,12 @@ function partPresidents(cards: readonly { text: string; heading: boolean }[], na
   if (found.length > 1 || labels * 2 < titles) for (const n of found) out.add(n);
   return out;
 }
-/** A name and a job an earlier reader put together and this one does not: the job was signed by somebody else. */
+/** A name and a job an earlier reader put together and this one does not: the job was signed by somebody else, or (`part`) it is president of one part of the company and the reader took it for the whole. */
 export interface Refused {
   name: string;
   title: string;
   url: string;
+  part?: true;
 }
 /** What a page's cards came to, beside its people. */
 export interface CardStats {
@@ -840,7 +843,9 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
     const line = lines[n];
     if (at[n] === "outside" || signedLine(cards, n, wide)) continue;
     if (ofPart.has(n)) {
+      const [whose, printed] = [nameAt(n - 1) ? keptName(lines[n - 1]) : undefined, keptTitle(line)];
       if (nameAt(n - 1)) partOnly.add(keyOf(lines[n - 1]));
+      if (whose && printed) stats?.refused?.push({ name: whose, title: printed, url, part: true });
       continue;
     }
     let found: ReturnType<typeof classifyAll> = [];
