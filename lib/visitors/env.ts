@@ -11,6 +11,13 @@ type Env = Record<string, string | undefined>;
 export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SITES === "1";
 /** Merlin's own public pages too, for the owner alone (store.ts noteSelf): RN_VISITORS_SELF=1 beside RN_VISITORS=1. Off by default. */
 export const selfOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SELF === "1";
+/** Days Home keeps quiet after Not now. */
+export const LOOK_LATER_DAYS = 30;
+/**
+ * The new Who's looking page, its set-up with three places and its card on Home (app/post/ui3/look2): RN_LOOK2=1 beside RN_VISITORS=1. Off by
+ * default, and any other value is off: every answer and page is then as it was.
+ */
+export const look2On = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_LOOK2 === "1";
 /**
  * What a member may see of it: nothing at all until revenuenomad.com's line was first heard from (State.flags.siteHeard, set once by
  * store.ts), since the line can only be added after the switch is on. Members who add their own website (RN_VISITORS_SITES) have a line without it.
@@ -31,9 +38,10 @@ const aheadOfPolicy = (env: Env): boolean => {
  * Whether Who's looking is there for a member: they have a place to look at, or can add one. `link`: their Revenue Nomad profile as Merlin
  * has it (State.rnlink). Someone Revenue Nomad has no profile for would open a page they can do nothing on, so there is no tab. An old
  * answer that was let go (lib/rnlink/expire.ts) keeps no `at`: that is not asked, never a no.
+ * With the new page (look2On) they can create one from it, so their tab stays.
  */
 export const lookingOpen = (link: { at?: string; found: boolean; imported?: unknown } | null | undefined, canLink: boolean, env: Env = process.env): boolean =>
-  visitorsOn(env) && (visitorSitesOn(env) || !!link?.imported || (canLink && !(link?.at && !link.found)));
+  visitorsOn(env) && (visitorSitesOn(env) || !!link?.imported || (canLink && (look2On(env) || !(link?.at && !link.found))));
 
 /** Migration 2100. No column holds an address, a browser, a full page address or, once 2101 has run, a time finer than the day. */
 export const schemaVisitors = (): string[] => [
@@ -74,6 +82,9 @@ export const schemaVisitorsSelf = (): string[] => [
   // The owner's word on a company seen only there: it settles the name, and is no part of the first test.
   `ALTER TABLE visitor_marks ADD COLUMN IF NOT EXISTS self boolean NOT NULL DEFAULT false`,
 ];
+
+/** Migration 2104: the day a member said that a company on file whose website they added is their own firm. It goes with the website. */
+export const schemaVisitorsOwn = (): string[] => [`ALTER TABLE visitor_sites ADD COLUMN IF NOT EXISTS own date`];
 
 /** Migration 2101: what others are told is saved once a day (lib/visitors/pool.ts), a changed function waits, and nothing at all is finer than the day. */
 export const schemaVisitorsSaved = (): string[] => [

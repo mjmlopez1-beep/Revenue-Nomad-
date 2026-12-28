@@ -5,6 +5,7 @@
  * GET                          RnLinkWire: { on: false } while the link is off (nothing fetched), else their own status,
  *                              review and badge. A lookup older than 7 days is asked for here.
  * POST { op: "check" }         Check again (at most once a day).
+ * POST { op: "find" }          Find my profile on the new Who's looking (RN_LOOK2): a "none" is asked again after a minute.
  * POST { op: "later" }         Not now on the set-up card.
  * POST { op: "add", seats, facts }   Add to Merlin: only the rows the member left on.
  *
@@ -18,6 +19,7 @@ import { memberForToken } from "@/lib/table";
 import { rnDismiss, rnImport, rnLinkFor, rnLinkOn } from "@/lib/rnlink";
 import { doneLine } from "@/lib/rnlink/model";
 import { bodyOf } from "@/lib/ownKeys";
+import { look2On } from "@/lib/visitors/env";
 
 export const dynamic = "force-dynamic";
 const COOKIE = "rn_table";
@@ -55,7 +57,8 @@ export const POST = guarded(async (req: NextRequest) => {
     facts?: unknown;
   } | null;
   const op = body?.op;
-  if (op !== "check" && op !== "later" && op !== "add")
+  const find = op === "find" && look2On();
+  if (!find && op !== "check" && op !== "later" && op !== "add")
     return fail("That didn't go through. Refresh the page and try again.");
   if (limited(`rnlink:post:${token.slice(-16)}`, 30, 60 * 60_000))
     return fail("That's a lot at once. Give it a few minutes.", 429);
@@ -81,7 +84,7 @@ export const POST = guarded(async (req: NextRequest) => {
     if (r.notes.length)
       message += ` Not added: ${r.notes.slice(0, 3).join(" ")}`;
   }
-  const w = await rnLinkFor(token, { again: op === "check" });
+  const w = await rnLinkFor(token, { again: op === "check", find });
   if (!w) return fail(SIGNED_OUT, 401);
   return NextResponse.json(
     { rnlink: w, ...(message ? { message } : {}) },

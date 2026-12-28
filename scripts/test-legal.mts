@@ -11,7 +11,8 @@
  *   BASE=http://localhost:4600 SUPPORT_EMAIL=support-qa@example.com npx tsx scripts/test-legal.mts
  */
 import { POD_SEES } from "../lib/pods/core";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { EXTEND_DAYS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "../lib/billing/rules";
 import { CLOSE_ADDS, PLANS, PLAN_ROWS, plansShown, rowsShown } from "../lib/billing/compare";
 import { closeHiddenOn, soonList } from "../lib/soon";
@@ -24,7 +25,7 @@ import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } fro
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
 import { POLICY, POLICY_19, atLeast, dayWords } from "../lib/policy/core";
-import { visitorsPart } from "../lib/policy/visitors";
+import { SITES_UPDATED, sitesSaid, visitorsPart } from "../lib/policy/visitors";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
@@ -89,7 +90,7 @@ async function main() {
   const D9 = dayWords(POLICY_19.starts, true);
   const D10 = dayWords(POLICY.starts, true);
   const LOOK = "Companies that look at fractionals";
-  check("1.10 says whom it covers, which version covers who joined with 1.9 and who joined before, what is new for them, and links both", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${D10}. If you joined with version 1.9, from ${D9}, version 1.9 covers you. If you joined before that, version 1.7 covers you, with The steps you take in Merlin starting ${WHEN}. One part is new for both, once your Revenue Nomad profile is linked to Merlin: ${LOOK}.`) && pt.includes("It doesn't cover anyone who joined before.") && pt.includes("For someone who joined with version 1.9 nothing else is new, and for someone who joined before that only the steps part is.") && pb.includes('href="/privacy?v=1.7"') && pb.includes('href="/privacy?v=1.9"'), pt.slice(0, 900));
+  check("1.10 says whom it covers, which version covers who joined with 1.9 and who joined before, what is new for them, and links both", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${D10}. If you joined with version 1.9, from ${D9}, version 1.9 covers you. If you joined before that, version 1.7 covers you, with The steps you take in Merlin starting ${WHEN}. One part is new for both, once your Revenue Nomad profile is linked to Merlin${sitesSaid() ? " or you add your own website" : ""}: ${LOOK}.`) && pt.includes("It doesn't cover anyone who joined before.") && pt.includes("For someone who joined with version 1.9 nothing else is new, and for someone who joined before that only the steps part is.") && pb.includes('href="/privacy?v=1.7"') && pb.includes('href="/privacy?v=1.9"'), pt.slice(0, 900));
   check("1.9 says whom it covers, its own day, and the one part of 1.10 that is for them too", n9.status === 200 && mt.includes("Version 1.9") && mb.includes(`dateTime="${POLICY_19.starts}"`) && POLICY_19.starts === "2026-12-24" && mt.includes(`from ${D9}, before version 1.10 was released on ${D10}. One part of version 1.10 is for you too, once your Revenue Nomad profile is linked to Merlin: ${LOOK}.`) && mb.includes('href="/privacy#visitors"'), mt.slice(0, 600));
   const PART = visitorsPart();
   check("the part on companies that look is whole in 1.10 with its service, and in neither earlier version as published", [PART.intro, ...PART.lines, PART.cookies, "IPinfo and MoltSets"].every((x) => pt.includes(x)) && [mt, ot].every((x) => !x.includes(PART.intro) && !x.includes("MoltSets")));
@@ -126,6 +127,42 @@ async function main() {
     const then9 = end(fold(src("scripts/fixtures/privacy-1.9.txt")));
     const k9 = [...then9].findIndex((c, i) => c !== now9[i]);
     check("1.9 is word for word as it was published", then9.length > 20_000 && now9 === then9, [now9.length, then9.length, now9.slice(k9 - 60, k9 + 160), then9.slice(k9 - 60, k9 + 160)]);
+    // Whatever is turned on later: every switch of ours, as the page itself asks for it (its first part: the other counts the visit).
+    {
+      createRequire(import.meta.url).extensions[".css"] = () => {};
+      const { default: Page } = await import("../app/privacy/page");
+      const names = [...new Set(["lib", "app"].flatMap((d) => (readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => [...src(`${d}/${f}`).matchAll(/\bRN_[A-Z0-9_]+/g)].map((m) => m[0]))))].filter((k) => !/SUPPORT_EMAIL|URL|DIR|SEED/.test(k));
+      const page = async (v: string | undefined, env: Record<string, string>) => {
+        const was = { ...process.env };
+        for (const k of names) delete process.env[k];
+        Object.assign(process.env, env);
+        try {
+          const all = linesOf(renderToStaticMarkup((await Page({ searchParams: Promise.resolve({ v }) })).props.children[0]));
+          return { whole: all.join(" "), words: end(fold(all.slice(all.lastIndexOf("Who we are")).join(" "))) };
+        } finally {
+          for (const k of names) if (was[k] === undefined) delete process.env[k];
+            else process.env[k] = was[k];
+        }
+      };
+      const every = (to: string) => Object.fromEntries(names.map((k) => [k, to]));
+      const none = await page("1.9", {});
+      const changed: string[] = [];
+      for (const [say, env] of [["all 1", every("1")], ["all on", every("on")], ["money", { RN_PIPE2: "1", RN_MONEY: "1" }], ["money and SOWs", { RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1" }], ["Pipeline", { RN_PIPE2: "1" }]] as const) {
+        const x = await page("1.9", env);
+        if (x.whole !== none.whole || x.words !== then9) changed.push(say);
+      }
+      check("1.9 is as it was published whatever is turned on, above the policy and in it", ["RN_PIPE2", "RN_MONEY", "RN_MONEY_SOW", "RN_SEND", "RN_FIRST_REPLY"].every((k) => names.includes(k)) && none.words === then9 && !changed.length, changed);
+      const changed7: string[] = [];
+      for (const [say, env] of [["nothing on", {}], ["all 1", every("1")], ["all on", every("on")], ...names.map((k) => [k, { [k]: "1" }] as const), ["money and SOWs", { RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1" }]] as [string, Record<string, string>][]) {
+        const x = await page(PRIVACY_BEFORE, env);
+        if (x.words.replace(fixed, "") !== then7) changed7.push(say);
+      }
+      check("1.7 is word for word as it was published whatever is turned on, each switch alone and all together", !changed7.length, changed7);
+      const olds = readdirSync(new URL("./fixtures", import.meta.url)).flatMap((f) => /^privacy-(.+)\.txt$/.exec(f)?.[1] ?? []).sort();
+      check("those are all the older versions there are", olds.join() === [PRIVACY_BEFORE, "1.9"].sort().join() && !olds.includes(PRIVACY_VERSION), olds);
+      const now = await page(undefined, every("1"));
+      check("and the version people join with does say what is turned on: Money, and the people in a deal", ["What you keep in Money", "the people you add to a deal"].every((x) => now.whole.includes(x) && !none.whole.includes(x)));
+    }
     // An email or phone costs and earns 3 credits, so 1.9 says no "a credit" of a fact; 1.7 stays as published.
     check("1.9 says what others pay for a fact, and what Undo takes back, at today's prices", ["Other members see them free or for credits, depending on the fact.", "Undo takes it back, with what it earned, until someone unlocks or confirms it."].every((x) => pt.includes(x)));
   }
@@ -148,7 +185,7 @@ async function main() {
     const saves = /\(d\.zones \?\?= \{\}\)\[me\.id\] = tz/.test(src("lib/table.ts")) && /\bkeepZone\(token, tz\)/.test(src("app/api/table/route.ts"));
     check("the time zone the browser reports is on the page while Merlin saves it, said once in each version; 1.10 names a visitor's apart", saves && ZONE_LINE.includes("the last one your browser reported") && [ot, mt, nt].every((x) => x.split(ZONE_LINE).length === 2) && [ot, mt].every((x) => x.match(/time zone/gi)?.length === 1), { saves, says: [ot, nt].map((x) => x.match(/[^.]*time zone[^.]*/gi)) });
     check("a closed account's time zone is deleted", /\bdel\(s\.zones\);/.test(src("lib/table.ts")));
-    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", ob.includes(`dateTime="${PRIVACY_UPDATED}"`) && !pt.includes("· Updated") && ot.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_BEFORE === "1.7");
+    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", ob.includes(`dateTime="${PRIVACY_UPDATED}"`) && (sitesSaid() ? pt.includes(`· Updated ${dayWords(SITES_UPDATED, true)}`) && SITES_UPDATED <= new Date().toISOString().slice(0, 10) : !pt.includes("· Updated")) && ot.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_BEFORE === "1.7");
   }
   check(
     "Google's Limited Use sentence, word for word",

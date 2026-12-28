@@ -1,0 +1,432 @@
+"use client";
+
+/**
+ * Deals in the look of Dec 28, 2026 (RN_BI) on a computer: the five stages with what they come to, then Open, Won, Lost and
+ * Quiet. Open is a table (or the board) with one deal beside it. What is due, every sentence and every tap are the new
+ * Pipeline's own (lib/pipeToday.ts, ../new/host.tsx); without Money nothing here names a figure of it.
+ */
+import { useEffect, useState, type ReactNode } from "react";
+import { agoWords, lostHead, lostRows, needHead, openRows, reached, stagesOf, wonOn, type DealRow } from "@/lib/pipeBi";
+import { closedLine, closedOf, historyOf, priceOf, type Tap } from "@/lib/pipeToday";
+import { OPEN_STAGES, STAGE_WORDS, isOpen, payWords, shortDay, type PipelineRec } from "@/lib/pipeline";
+import { SendRetry } from "../../../../send/SendRetry";
+import { FindBox, Found, WideBoard } from "../new/Board";
+import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "../new/host";
+import { FirstDeal } from "../new/Today";
+import { ShortCell, WonStand } from "./moneyBits";
+
+type Tab = "open" | "won" | "lost" | "quiet";
+/** Targets that wait their turn: this many show before "See 4 more targets". */
+const TARGETS_SHOW = 3;
+const ROWS_SHOW = 20;
+const HISTORY = 3;
+
+const Btn = ({ lime, tint, className, ...a }: { lime?: boolean; tint?: boolean } & React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type="button" className={`bi-btn${lime ? " lime" : ""}${tint ? " tint" : ""}${className ? ` ${className}` : ""}`} {...a} />;
+const Seg = ({ n }: { n: number }) => (
+  <span className="bi-seg" aria-hidden="true">
+    {[1, 2, 3, 4, 5].map((k) => (
+      <i key={k} className={k <= n ? "on" : undefined} />
+    ))}
+  </span>
+);
+
+/** Where the member was, for the way back from a company's page. */
+let kept: { tab: Tab; board: boolean } = { tab: "open", board: false };
+
+export function Deals({ q, setQ, intros, extra, toMoney }: { q: string; setQ: (q: string) => void; intros: ReactNode; /** "Set up", while Money waits for it. */ extra?: ReactNode; toMoney: (client?: string) => void }) {
+  const h = useHost();
+  const { deals, x } = h;
+  const [tab, setTab] = useState<Tab>(kept.tab);
+  const [board, setBoard] = useState(kept.board);
+  useEffect(() => void (kept = { tab, board }), [tab, board]);
+  const { need, rows } = openRows(deals, x);
+  const { won, quiet } = closedOf(deals, x);
+  const lost = lostRows(deals, x);
+  const n = { open: deals.filter((r) => isOpen(r.stage)).length, won: won.length, lost: lost.length, quiet: quiet.length };
+  const none = deals.length === 0;
+  const head = none
+    ? "Merlin tells you the next step each day."
+    : q.trim() || tab === "open"
+      ? needHead(need)
+      : tab === "won"
+        ? n.won === 0 ? "No deal is won yet." : n.won === 1 ? "You won 1 deal." : `You won ${n.won.toLocaleString("en-US")} deals.` // prettier-ignore
+        : tab === "lost"
+          ? lostHead(lost, x, (r) => titleIn(x, r))
+          : n.quiet === 0 ? "No deal went quiet." : n.quiet === 1 ? "1 deal went quiet." : `${n.quiet.toLocaleString("en-US")} deals went quiet.`; // prettier-ignore
+  const sums = stagesOf(deals);
+  const most = Math.max(1, ...sums.map((s) => s.monthly));
+  return (
+    <div className="bi-page">
+      <header className="bi-hd">
+        <h1 data-tab-h tabIndex={-1}>
+          {head}
+        </h1>
+        <div className="bi-act">
+          {extra}
+          {!none && <FindBox q={q} set={setQ} />}
+          {!none && (
+            <Btn lime onClick={h.add}>
+              + Add a deal
+            </Btn>
+          )}
+        </div>
+      </header>
+      {none ? (
+        <FirstDeal />
+      ) : (
+        <>
+          <section className={`bi-card bi-k stages${h.money ? " six" : ""}`} aria-label="Your stages">
+            {sums.map((s) => (
+              <div key={s.stage}>
+                <small>{s.name}</small>
+                <b>
+                  {s.n}
+                  {s.words && <i>{s.words}</i>}
+                </b>
+                <div className="bi-bar" aria-hidden="true">
+                  <i style={{ width: `${(s.monthly / most) * 100}%`, background: "#4b6fd0" }} />
+                </div>
+              </div>
+            ))}
+            {h.money && <ShortCell open={() => toMoney()} />}
+          </section>
+          {q.trim() ? (
+            <Found q={q} />
+          ) : (
+            <>
+              <div className="bi-tabs">
+                <nav aria-label="Your deals">
+                  {(["open", "won", "lost", "quiet"] as const).map((k) => (
+                    <button key={k} type="button" data-half={k} aria-current={tab === k ? "page" : undefined} onClick={() => setTab(k)}>
+                      {k.charAt(0).toUpperCase() + k.slice(1)} {n[k]}
+                    </button>
+                  ))}
+                </nav>
+                {tab === "open" && (
+                  <div role="group" aria-label="Show as">
+                    <button type="button" aria-pressed={!board} onClick={() => setBoard(false)}>
+                      List
+                    </button>
+                    <button type="button" aria-pressed={board} onClick={() => setBoard(true)}>
+                      Board
+                    </button>
+                  </div>
+                )}
+              </div>
+              {tab === "open" && (board ? <WideBoard intros={intros} /> : <Open rows={rows} intros={intros} />)}
+              {tab === "won" && <Won rows={won.map((v) => v.rec)} toMoney={toMoney} />}
+              {tab === "lost" && <Lost rows={lost} />}
+              {tab === "quiet" && <Quiet rows={quiet.map((v) => v.rec)} />}
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** A company in a table: its logo and name, and its deal behind them. */
+function Who({ r, go }: { r: PipelineRec; go?: () => void }) {
+  const h = useHost();
+  const facts = factsLine(h, r);
+  return (
+    <button type="button" className="bi-who" data-deal={r.id} onClick={go ?? (() => h.go({ k: "deal", id: r.id }))}>
+      <Mark r={r} s={28} />
+      <span>
+        {titleIn(h.x, r)}
+        {facts && <small>{facts}</small>}
+      </span>
+    </button>
+  );
+}
+const Table = ({ label, cols, children, foot }: { label: string; cols: ReactNode[]; children: ReactNode; foot?: ReactNode }) => (
+  <section className="bi-card bi-tab" aria-label={label}>
+    <table>
+      <thead>
+        <tr>
+          {cols.map((c, i) => (
+            <th key={i} scope="col" className={c === "A month" ? "r" : undefined}>
+              {c}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>{children}</tbody>
+    </table>
+    {foot}
+  </section>
+);
+const None = ({ children }: { children: ReactNode }) => <section className="bi-card bi-none">{children}</section>;
+/** A long list a page at a time. */
+function useSome<T>(rows: readonly T[]): [T[], ReactNode] {
+  const [n, setN] = useState(ROWS_SHOW);
+  const left = rows.length - n;
+  return [
+    rows.slice(0, n),
+    left > 0 ? (
+      <button type="button" className="bi-more" onClick={() => setN(n + 50)}>
+        See {Math.min(50, left)} more
+      </button>
+    ) : null,
+  ];
+}
+
+/* ---------- open ---------- */
+
+function Open({ rows, intros }: { rows: DealRow[]; intros: ReactNode }) {
+  const h = useHost();
+  const [on, setOn] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
+  const [n, setN] = useState(ROWS_SHOW);
+  const calm = rows.filter((r) => r.rec.stage === "reach" && !r.hot);
+  const later = all ? [] : calm.slice(Math.max(TARGETS_SHOW - rows.filter((r) => r.rec.stage === "reach" && r.hot).length, 1));
+  const list = later.length > 1 ? rows.filter((r) => !later.includes(r)) : rows;
+  const shown = list.slice(0, n);
+  const sel = rows.find((r) => r.rec.id === on) ?? rows[0];
+  if (!rows.length)
+    return (
+      <None>
+        <h2>No deal is open.</h2>
+        <Btn onClick={h.add}>+ Add a deal</Btn>
+      </None>
+    );
+  const price = (r: PipelineRec) => h.sheet(r.stage === "proposal" ? { k: "terms", id: r.id } : { k: "value", id: r.id });
+  return (
+    <div className="bi-g">
+      <div>
+        <Table
+          label="Open deals"
+          cols={["Company", "Stage", "Next step", "A month"]}
+          foot={
+            shown.length < list.length ? (
+              <button type="button" className="bi-more" onClick={() => setN(n + 50)}>
+                See {Math.min(50, list.length - shown.length)} more
+              </button>
+            ) : (
+              later.length > 1 && (
+                <button type="button" className="bi-more" onClick={() => setAll(true)}>
+                  See {later.length} more targets
+                </button>
+              )
+            )
+          }
+        >
+          {shown.map((v) => (
+            <tr key={v.rec.id} className={v === sel ? "on" : undefined} onClick={(e) => !(e.target as Element).closest("button") && setOn(v.rec.id)}>
+              <td>
+                <Who r={v.rec} go={() => setOn(v.rec.id)} />
+              </td>
+              <td>
+                <Seg n={v.step} />
+                {v.stage}
+              </td>
+              <td>
+                <b>{v.act}</b>
+                <small className={v.hot ? "w" : undefined}>{v.line}</small>
+              </td>
+              <td className="r">
+                {priceOf(v.rec) ??
+                  (isOpen(v.rec.stage) && (
+                    <button type="button" className="bi-lk" aria-label={`Add a price, ${titleIn(h.x, v.rec)}`} onClick={() => price(v.rec)}>
+                      Add price
+                    </button>
+                  ))}
+              </td>
+            </tr>
+          ))}
+        </Table>
+        {intros && <div className="bi-foot">{intros}</div>}
+      </div>
+      <DealSide key={sel.rec.id} v={sel} price={() => price(sel.rec)} />
+    </div>
+  );
+}
+
+/** One deal beside the table: what waits, the button for it, what happened, and how it ended. Everything else is on its page. */
+function DealSide({ v, price }: { v: DealRow; price: () => void }) {
+  const h = useHost();
+  const { x } = h;
+  const { rec: r, card } = v;
+  const open = isOpen(r.stage);
+  const [main, ...more] = card.taps;
+  const soft: Tap[] = [...more.filter((t) => t.go !== "signed" && t.go !== "lose" && t.go !== "day"), ...(open ? ([{ t: "Log call", go: "log" }, { t: "Pick a day", go: "day" }] as Tap[]) : [])].filter((t, i, a) => t.go !== main?.go && a.findIndex((s) => s.go === t.go || s.t === t.t) === i).slice(0, 4);
+  const past = historyOf(r, x.day).slice(0, HISTORY);
+  const seat = r.pitch ?? mySeat(h);
+  const label = r.stage === "replied" && r.dates.replied && !r.remind ? `Replied ${agoWords(x.day(r.dates.replied), x.today).toLowerCase()}` : card.label;
+  return (
+    <aside className="bi-card bi-pd bi-side" aria-label={`Deal with ${nameOf(r)}`}>
+      <div className="bi-id">
+        <button type="button" className="bi-logo" aria-label={r.name ? `Open ${r.name}` : "Open this company"} onClick={() => h.tap("open", r)}>
+          <Mark r={r} s={38} />
+        </button>
+        <div>
+          <b>{titleIn(x, r)}</b>
+          {seat && <small>{seat}</small>}
+        </div>
+        {priceOf(r) ? (
+          <button type="button" className="bi-worth" aria-label={`${priceOf(r)}. Change the price`} onClick={price}>
+            {priceOf(r)}
+          </button>
+        ) : (
+          open && (
+            <button type="button" className="bi-lk" onClick={price}>
+              Add price
+            </button>
+          )
+        )}
+      </div>
+      <SendRetry company={r.company} className="pn-hint" />
+      <span className={`bi-tag${card.tone === "hot" ? "" : " calm"}`}>{label}</span>
+      <h2>{whole(card.title, r)}</h2>
+      {card.line && <p className="bi-sub">{card.line}</p>}
+      {main && (
+        <Btn lime className="full" disabled={h.busy("next")} onClick={() => h.tap(main.go, r, { key: "next" })}>
+          {r.stage === "replied" && main.go === "write" && v.act.startsWith("Write back to ") ? v.act.replace("Write back", "Reply") : main.t}
+        </Btn>
+      )}
+      {soft.length > 0 && (
+        <div className="bi-two">
+          {soft.map((t) => (
+            <Btn key={t.t} disabled={h.busy("next")} onClick={() => h.tap(t.go, r, { key: "next" })}>
+              {t.t}
+            </Btn>
+          ))}
+        </div>
+      )}
+      {card.did && (
+        <button type="button" className="bi-lk bi-did" disabled={h.busy("next")} onClick={() => h.did(card.did!.go, r, { key: "next" })}>
+          {card.did.t}
+        </button>
+      )}
+      <dl className="bi-kv">
+        {past.map((p) => (
+          <div key={p.key}>
+            <dt>{p.text}</dt>
+            <dd>
+              <b>{shortDay(p.day)}</b>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <button type="button" className="bi-lk bi-else" onClick={() => h.go({ k: "deal", id: r.id })}>
+        See the whole deal
+      </button>
+      {open && (
+        <div className="bi-ended">
+          <b className="bi-q">Did {r.name ? r.name.split(" ")[0] : "they"} decide?</b>
+          <div className="bi-two">
+            <Btn tint onClick={() => h.won(r.id)}>
+              They signed
+            </Btn>
+            <Btn onClick={() => h.tap("lose", r)}>Lost it</Btn>
+          </div>
+        </div>
+      )}
+    </aside>
+  );
+}
+
+/* ---------- won, lost and quiet ---------- */
+
+function Won({ rows, toMoney }: { rows: PipelineRec[]; toMoney: (client: string) => void }) {
+  const h = useHost();
+  const [shown, more] = useSome(rows);
+  if (!rows.length) return <None><h2>A deal comes here when they sign.</h2></None>; // prettier-ignore
+  return (
+    <Table label="Won deals" cols={["Client", "Pays you", "Signed", ...(h.money ? ["Where it stands"] : [])]} foot={more}>
+      {shown.map((r) => (
+        <tr key={r.id}>
+          <td>
+            <Who r={r} />
+          </td>
+          <td>
+            {r.won ? (
+              payWords(r.won)
+            ) : (
+              <button type="button" className="bi-lk" aria-label={`Add the terms, ${titleIn(h.x, r)}`} onClick={() => h.won(r.id)}>
+                Add the terms
+              </button>
+            )}
+          </td>
+          <td>{wonOn(r, h.x)}</td>
+          {h.money && (
+            <td>
+              <span className="bi-stand">
+                <WonStand deal={r.id} name={titleIn(h.x, r)} see={toMoney} />
+              </span>
+            </td>
+          )}
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+const Reopen = ({ r }: { r: PipelineRec }) => {
+  const h = useHost();
+  return (
+    <Btn className="low" aria-label={`Reopen the deal with ${nameOf(r)}`} disabled={h.busy(r.id)} onClick={() => void h.act({ type: "pipeline.reopen", id: r.id, from: r.stage }, { key: r.id })}>
+      Reopen
+    </Btn>
+  );
+};
+function Lost({ rows }: { rows: ReturnType<typeof lostRows> }) {
+  const h = useHost();
+  const [shown, more] = useSome(rows);
+  if (!rows.length) return <None><h2>A deal you lose comes here, with a day to try again.</h2></None>; // prettier-ignore
+  return (
+    <Table label="Lost deals" cols={["Company", "Why it ended", "Got to", "Try again", <span key="r" className="w-sr">Reopen</span>]} foot={more}>
+      {shown.map((v) => (
+        <tr key={v.rec.id}>
+          <td>
+            <Who r={v.rec} />
+          </td>
+          <td>{v.why}</td>
+          <td>
+            <Seg n={v.step} />
+            {v.got}
+          </td>
+          <td>
+            {v.again === "Never" ? (
+              "Never"
+            ) : (
+              <button type="button" className={v.again ? "bi-day" : "bi-lk"} aria-label={`${v.again ? `Try again ${v.again}. Change the day` : "Pick a day"}, ${titleIn(h.x, v.rec)}`} onClick={() => h.go({ k: "hold", id: v.rec.id })}>
+                {v.again ?? "Pick a day"}
+              </button>
+            )}
+          </td>
+          <td className="r">
+            <Reopen r={v.rec} />
+          </td>
+        </tr>
+      ))}
+    </Table>
+  );
+}
+function Quiet({ rows }: { rows: PipelineRec[] }) {
+  const h = useHost();
+  const [shown, more] = useSome(rows);
+  if (!rows.length) return <None><h2>A deal comes here when nobody answers your follow-ups.</h2></None>; // prettier-ignore
+  return (
+    <Table label="Quiet deals" cols={["Company", "Went quiet", "Got to", <span key="r" className="w-sr">Reopen</span>]} foot={more}>
+      {shown.map((r) => {
+        const step = reached(r);
+        return (
+          <tr key={r.id}>
+            <td>
+              <Who r={r} />
+            </td>
+            <td>{closedLine(r, h.x).replace(/^Quiet since /, "")}</td>
+            <td>
+              <Seg n={step} />
+              {STAGE_WORDS[OPEN_STAGES[step - 1]]}
+            </td>
+            <td className="r">
+              <Reopen r={r} />
+            </td>
+          </tr>
+        );
+      })}
+    </Table>
+  );
+}

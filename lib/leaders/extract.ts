@@ -652,11 +652,19 @@ function jobsOverNames(cards: readonly { text: string; heading: boolean }[], n: 
 function signedShort(cards: readonly { text: string; heading: boolean }[], n: number, wide: boolean): "quoted" | "said" | null {
   const [said, by] = [cards[n - 2], cards[n - 1]];
   if (!said || !by || by.heading || !FIRST_ONLY.test(by.text) || NAME_STOP.test(by.text) || sectionOf(by.text, true) || anyTitle(by.text)) return null;
-  // One word over a job is a signature only where the next card opens with its heading and the page does not print jobs over names ("Denver", "Welcome").
+  // One word over a job is a signature only where the next card opens with its heading, or its name has a job of its own under it,
+  // and the page does not print jobs over names ("Denver", "Welcome").
   const next = cards[n + 1];
-  if (next && looksLikeName(next.text) && (!next.heading || jobsOverNames(cards, n))) return null;
+  if (next && looksLikeName(next.text) && ((!next.heading && !anyTitle(cards[n + 2]?.text ?? "")) || jobsOverNames(cards, n))) return null;
   if (longQuote(said.text)) return "quoted";
   return wide && !said.heading && said.text.length >= 40 && /[.!?]$/.test(said.text) ? "said" : null;
+}
+/** The line at `n` signs the words right over it with a first name and a job ("Arlo, VP of Sales" under a quotation): a customer's job, and no card of the page's own. */
+function signedLine(cards: readonly { text: string; heading: boolean }[], n: number, wide: boolean): boolean {
+  const [said, by] = [cards[n - 1], cards[n]];
+  const m = /^[\s\u2013\u2014~-]*(.{2,40}?)\s*(?:,|\s[\u2013\u2014|·-]\s|:)\s*(.{2,90})$/.exec(by.text);
+  if (!said || by.heading || !m || !FIRST_ONLY.test(m[1]) || NAME_STOP.test(m[1]) || anyTitle(m[1]) || !anyTitle(m[2])) return false;
+  return longQuote(said.text) || (wide && !said.heading && said.text.length >= 40 && /[.!?]$/.test(said.text));
 }
 /** A name and a job an earlier reader put together and this one does not: the job was signed by somebody else. */
 export interface Refused {
@@ -750,7 +758,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
   let after = 0;
   for (let n = 0; n < lines.length; n++) {
     // A customer's job, with the next card's name under it, says nothing of the page's own cards.
-    if (!titled(lines[n]).length || signedShort(cards, n, wide)) continue;
+    if (!titled(lines[n]).length || signedShort(cards, n, wide) || signedLine(cards, n, wide)) continue;
     if (nameAt(n - 1) && !nameAt(n + 1)) before++;
     else if (nameAt(n + 1) && !nameAt(n - 1)) after++;
   }
@@ -759,7 +767,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
   const taken = (k: number, n: number) => (k > n ? nameFirst && k + 1 < lines.length && anyTitle(lines[k + 1]) : !nameFirst && k > 0 && anyTitle(lines[k - 1]));
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n];
-    if (at[n] === "outside") continue;
+    if (at[n] === "outside" || signedLine(cards, n, wide)) continue;
     let found: ReturnType<typeof classifyAll> = [];
     let named = false;
     let who: string | undefined;

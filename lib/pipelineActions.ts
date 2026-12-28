@@ -480,6 +480,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   const own = ownDays(s, me, nowMs);
   if (own) view.pipe2 = true;
   if (P.moneyOn()) view.money = true;
+  if (own && P.biOn()) view.bi = true;
   for (const e of log.entries) {
     if (!g.companies.has(e.companyId)) continue;
     const days = own?.days(e.companyId) ?? {};
@@ -1013,10 +1014,13 @@ export async function performPipeline(token: string | null, raw: Action): Promis
   const before = new Map<string, string>();
   /** What is said about a deal, said again once Merlin has looked at it (below). */
   let after: { id: string; say: (d: P.PipelineEntry) => string }[] = [];
+  /** The deals an add made, so its Undo takes out those and no other. */
+  let fresh: string[] = [];
   const change = (s: State, seed: Seed): string => {
     // A change can run twice (another one in its batch was refused): it starts from nothing each time.
     before.clear();
     after = [];
+    fresh = [];
     const me = memberByToken(seed, token, s);
     if (!me) throw new ActionError(SIGNED_OUT);
     const log = ((s.pipeline ??= {})[me.id] ??= P.emptyPipeline());
@@ -1148,7 +1152,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
             continue;
           }
           const r = P.addEntry(log, { id: newId(), companyId: cid, nowMs, source: a.from === "crystal" && crystal.has(cid) ? "crystal" : "record", wake: p2 });
-          if (r.created) added++;
+          if (r.created) (added++, fresh.push(r.entry.id));
           else if (r.woke) woke++;
           else had++;
         }
@@ -1333,6 +1337,14 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         return `Back to ${P.STAGE_WORDS[e.stage]}.`;
       }
       case "pipeline.remove": {
+        if (Array.isArray(a.ids)) {
+          // Undo of a list just added: only what is still as it was added. A deal the member did something with since stays.
+          const ids = new Set(a.ids.filter((x): x is string => typeof x === "string").slice(0, P.PIPELINE_ADD_MAX));
+          const out = log.entries.filter((e) => ids.has(e.id) && e.stage === "reach" && !e.notes.length && !e.value && !e.pitch && !e.introId && !e.route && !e.conversationId && nowMs - Date.parse(e.createdAt) < 30 * 60_000);
+          if (!out.length) throw new ActionError(TOO_LATE);
+          for (const e of out) log.entries.splice(log.entries.indexOf(e), 1);
+          return `${out.length === 1 ? "1 company" : `${withCommas(out.length)} companies`} taken out of your targets.`;
+        }
         const e = entry(a.id);
         if (e.stage === "won") throw new ActionError("A won deal stays in your pipeline.");
         log.entries.splice(log.entries.indexOf(e), 1);
@@ -1450,7 +1462,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
     if (d) message = say(d);
   }
   const ids = mine.filter((e) => e.markUndo && P.undoAtOf(e.markUndo) === tap).map((e) => e.id);
-  return { message, pipeline: pipelineViewOf(seed, s, me, nowMs), ...(ids.length ? { tap: { at: tap, ids } } : {}) };
+  return { message, pipeline: pipelineViewOf(seed, s, me, nowMs), ...(ids.length ? { tap: { at: tap, ids } } : {}), ...(a.type === "pipeline.add" ? { made: fresh } : {}) };
 }
 
 /** "I mark a note sent" (lib/workflows, RN_WORKFLOWS_V2): one event for the company the member marked, named as they see it. */

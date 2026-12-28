@@ -15,7 +15,7 @@
  * member added that the scan took over, and a role a member has taken as their own seat stay.
  * Called by applyScan in lib/table.ts, inside its write.
  */
-import { peek, readOf } from "../cow";
+import { readOf } from "../cow";
 import type { LedgerEntry, State } from "../table";
 import type { ScanScreenedOut } from "../scanTypes";
 
@@ -70,23 +70,26 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
   const roles = s.scan.roles;
   const removed = new Set<string>();
   const list = (Array.isArray(screenedOut) ? screenedOut : []).slice(0, 10_000) as Partial<ScanScreenedOut>[];
+  // Looked at only, until the first is taken off: with no draft made for each.
+  const plain = readOf(s);
+  const on = plain.scan.roles;
   const addedByScan = new Set(readOf(s.engagements).filter((e) => e.by === "scan").map((e) => e.id));
 
   for (const x of list) {
     const key = typeof x?.key === "string" ? x.key.slice(0, 200) : "";
-    const k = key && roles[key] ? key : typeof x?.url === "string" && x.url ? ctx.keyOfUrl(x.url) : undefined;
-    if (!k || !roles[k] || ctx.seen.has(k)) continue; // listed somewhere else as fractional work this run
-    const r = roles[k];
+    const k = key && on[key] ? key : typeof x?.url === "string" && x.url ? ctx.keyOfUrl(x.url) : undefined;
+    if (!k || !on[k] || ctx.seen.has(k)) continue; // listed somewhere else as fractional work this run
+    const r = on[k];
     if (r.source === "seed" || !addedByScan.has(r.engagementId)) continue;
-    if (takenByMember(s, r.engagementId)) continue; // a member who took the seat as their own keeps it
+    if (takenByMember(plain, r.engagementId)) continue; // a member who took the seat as their own keeps it
     removed.add(r.engagementId);
   }
   // Open roles the scan added that fail the seniority bar, listed this run or not.
   const offBar = new Set<string>();
   if (ctx.offBar) {
-    for (const r of Object.values(readOf(roles))) {
+    for (const r of Object.values(on)) {
       const id = r.engagementId;
-      if (removed.has(id) || r.closedAt || r.source === "seed" || !addedByScan.has(id) || takenByMember(s, id)) continue;
+      if (removed.has(id) || r.closedAt || r.source === "seed" || !addedByScan.has(id) || takenByMember(plain, id)) continue;
       if (!ctx.isOpen(id) || !ctx.offBar(id)) continue;
       removed.add(id);
       offBar.add(id);
@@ -95,7 +98,7 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
   if (!removed.size) return { removed, belowBar: 0, refunded: 0 };
 
   // The followed tracks go first, so no open-role test below counts them.
-  for (const [k, r] of Object.entries(readOf(roles))) if (removed.has(r.engagementId)) delete roles[k];
+  for (const [k, r] of Object.entries(on)) if (removed.has(r.engagementId)) delete roles[k];
 
   // Refs whose paid unlocks come back: every fact of the role, and its company's identity when no open role is left there.
   const companies = new Set([...removed].map((id) => ctx.engagementCompany.get(id)?.companyId).filter((c): c is string => !!c));
@@ -134,7 +137,9 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
 
   // The role's record and every fact on it.
   s.engagements = s.engagements.filter((e) => !removed.has(e.id));
-  for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of keysOf(bag)) if (ownedBy(k, removed)) delete bag[k];
+  // Every key on file, listed once for both passes: nothing below adds one, and one already gone stays gone.
+  const bags = (["values", "unlocks", "verifications"] as const).map((b): [Record<string, unknown>, string[]] => [s[b], keysOf(plain[b])]);
+  for (const [bag, keys] of bags) for (const k of keys) if (ownedBy(k, removed)) delete bag[k];
   for (const [i, was] of readOf(s.contacts).entries()) {
     if (!was.engagementId || !removed.has(was.engagementId)) continue;
     const p = s.contacts[i];
@@ -149,8 +154,8 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
   const byScan = new Set(readOf(s.companies).filter((c) => c.by === "scan").map((c) => c.id));
   const people = new Set<string | undefined>([...readOf(s.contacts), ...ctx.contactCompany.values()].map((p) => p.companyId));
   const told = new Set<string>(); // the companies with a fact neither the scan nor our records wrote
-  const values = peek(s.values);
-  for (const k of keysOf(values)) {
+  const { values } = plain; // only seats' facts have gone since, never a company's
+  for (const k of bags[0][1]) {
     const co = k.slice(0, k.indexOf("."));
     if (companies.has(co) && values[k].by !== "scan" && values[k].by !== "seed") told.add(co);
   }
@@ -162,7 +167,7 @@ export function removeScreenedOut(s: State, screenedOut: unknown, ctx: Ctx): { r
   }
   if (gone.size) {
     s.companies = s.companies.filter((c) => !gone.has(c.id));
-    for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const k of keysOf(bag)) if (ownedBy(k, gone)) delete bag[k];
+    for (const [bag, keys] of bags) for (const k of keys) if (ownedBy(k, gone)) delete bag[k];
     for (const [m, ids] of Object.entries(readOf(s.follows))) if (ids.some((id) => gone.has(id))) s.follows[m] = ids.filter((id) => !gone.has(id));
   }
   return { removed, belowBar: offBar.size, refunded };
