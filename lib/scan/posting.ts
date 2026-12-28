@@ -8,13 +8,15 @@ import { parseOwn } from "../ownKeys";
  *  - the posting answers 404 or 410;
  *  - it redirects to a generic jobs or careers index instead of the posting ("/careers", a board's
  *    front page, Greenhouse's "?error=true");
- *  - its page says so in words (CLOSED_PHRASES), outside scripts and styles;
+ *  - its page says so in words (CLOSED_PHRASES), in a part of the page a reader sees (pageText);
  *  - on Greenhouse, Lever, Ashby, Workable and SmartRecruiters, the system's own public API says
  *    the job is gone (404 for the job, or a board that answers without it). Those links are
  *    checked through the API only, since their pages are scripts that carry no words to read.
  * fractionaljobs.io puts its "This Role is Closed" block in the markup of every posting, open or
  * not (the page shows or hides it in the browser), so its words are never read. A posting there
  * links the employer's application page, and that link is checked in its place.
+ *
+ * Many roles of one site that look closed at once are the site's trouble, not theirs (untrustedSites).
  *
  * Everything else changes nothing: a network error or timeout, 401, 403, 429, any 5xx, a redirect
  * elsewhere, a page with none of the words.
@@ -61,11 +63,95 @@ export const CLOSED_PHRASES: RegExp[] = [
   /\bsorry,? this job has (?:expired|been removed|closed)\b/,
 ];
 
-/** Page text as the phrases read it: scripts, styles, templates and tags out, entities in, lowercase. */
+/** Elements whose content is never on the page as words: read past up to their own closing tag. */
+const RAW = new Set(["script", "style", "noscript", "template", "textarea", "iframe", "xmp", "noembed", "noframes"]);
+/** Elements with nothing inside, so a hidden one hides nothing else. */
+const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+/** A class that keeps a part of the page out of sight. */
+const HIDDEN_CLASS = /^(?:hidden|hide|is-hidden|js-hidden|u-hidden|d-none|display-none|invisible|is-invisible|w-condition-invisible|visually-hidden|sr-only|screen-reader-text|ng-hide)$/i;
+/** An attribute that hides a part of the page, or shows it only when a script says so. */
+const HIDDEN_ATTR = new Set(["hidden", "x-cloak", "v-cloak", "x-show", "x-if", "v-if", "v-else", "v-else-if", "v-show", "ng-if", "ng-show", "ng-cloak", "*ngif"]);
+const ATTR = /([^\s"'<>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+function hides(name: string, attrs: string): boolean {
+  let open = false;
+  for (const m of attrs.matchAll(ATTR)) {
+    const k = m[1].toLowerCase();
+    const v = m[2] ?? m[3] ?? m[4] ?? "";
+    if (k === "open") open = true;
+    if (HIDDEN_ATTR.has(k)) return true;
+    if (k === "aria-hidden" && /^\s*true\s*$/i.test(v)) return true;
+    if (k === "style" && /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse))\b/i.test(v)) return true;
+    if (k === "class" && v.split(/\s+/).some((c) => HIDDEN_CLASS.test(c))) return true;
+  }
+  return name === "dialog" && !open;
+}
+/** Where a tag that starts at `i` ends: the first ">" outside quotes, or -1. */
+function tagEnd(h: string, i: number): number {
+  let q = "";
+  for (let k = i; k < h.length; k++) {
+    const c = h[k];
+    if (q) {
+      if (c === q) q = "";
+    } else if (c === ">") return k;
+    else if ((c === '"' || c === "'") && /[=\s]/.test(h[k - 1])) q = c;
+  }
+  return -1;
+}
+/**
+ * The words of a page a reader sees: no comment, script, template, JSON or hidden part ("This position has been filled" is
+ * in the code of many an open posting, for the day it is). One pass; what can't be told apart is left out.
+ */
+function shownWords(html: string): string {
+  const h = String(html);
+  if (/^\s*[[{]/.test(h)) return ""; // data, not a page
+  const low = h.toLowerCase();
+  const out: string[] = [];
+  let hidden: { name: string; depth: number } | null = null;
+  let i = 0;
+  while (i < h.length) {
+    const lt = h.indexOf("<", i);
+    if (!hidden) out.push(h.slice(i, lt < 0 ? h.length : lt));
+    if (lt < 0) break;
+    if (h.startsWith("<!--", lt)) {
+      const end = h.indexOf("-->", lt + 4);
+      if (end < 0) break;
+      i = end + 3;
+      continue;
+    }
+    const m = /^<(\/?)([a-z][^\s/>]*)/i.exec(h.slice(lt, lt + 80));
+    if (!m) {
+      if (!hidden) out.push("<");
+      i = lt + 1;
+      continue;
+    }
+    const end = tagEnd(h, lt + m[0].length);
+    if (end < 0) break;
+    const name = m[2].toLowerCase();
+    i = end + 1;
+    out.push(" ");
+    if (m[1]) {
+      if (hidden && name === hidden.name && --hidden.depth === 0) hidden = null;
+      continue;
+    }
+    if (RAW.has(name)) {
+      const close = low.indexOf(`</${name}`, i);
+      if (close < 0) break;
+      const gt = h.indexOf(">", close);
+      if (gt < 0) break;
+      i = gt + 1;
+      continue;
+    }
+    if (VOID.has(name)) continue;
+    if (hidden) {
+      if (name === hidden.name) hidden.depth++;
+    } else if (hides(name, h.slice(lt + m[0].length, end))) hidden = { name, depth: 1 };
+  }
+  return out.join("");
+}
+
+/** Page text as the phrases read it: the words a reader sees (shownWords), entities in, lowercase. */
 export function pageText(html: string): string {
-  return String(html)
-    .replace(/<(script|style|noscript|template)\b[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
+  return shownWords(html)
     .replace(/&nbsp;/gi, " ")
     .replace(/&#39;|&#x27;|&apos;|&rsquo;/gi, "'")
     .replace(/&amp;/gi, "&")
@@ -141,7 +227,7 @@ const json = (t: string): Obj | unknown[] | null => {
  * For a posting on one of the five systems, the API address that answers for it and how to read
  * the answer. Null for any other link.
  */
-export function apiCheck(raw: string): { api: string; read: (r: Fetched) => Checked } | null {
+export function apiCheck(raw: string): { api: string; board: string; read: (r: Fetched) => Checked } | null {
   const u = parse(raw);
   if (!u) return null;
   const h = hostOf(u);
@@ -162,17 +248,18 @@ export function apiCheck(raw: string): { api: string; read: (r: Fetched) => Chec
     const board = s[0] === "embed" ? u.searchParams.get("for") : s[0];
     const id = s[0] === "embed" ? u.searchParams.get("token") : s[1] === "jobs" ? s[2] : null;
     if (!board || !id || !/^\d+$/.test(id)) return null;
-    return { api: `https://boards-api.greenhouse.io/v1/boards/${enc(board)}/jobs/${id}`, read: byStatus };
+    return { board, api: `https://boards-api.greenhouse.io/v1/boards/${enc(board)}/jobs/${id}`, read: byStatus };
   }
   if (h === "jobs.lever.co" || h === "jobs.eu.lever.co") {
     if (s.length < 2 || !/^[0-9a-f-]{20,}$/i.test(s[1])) return null;
     const api = h === "jobs.eu.lever.co" ? "api.eu.lever.co" : "api.lever.co";
-    return { api: `https://${api}/v0/postings/${enc(s[0])}/${enc(s[1])}`, read: byStatus };
+    return { board: s[0], api: `https://${api}/v0/postings/${enc(s[0])}/${enc(s[1])}`, read: byStatus };
   }
   if (h === "jobs.ashbyhq.com") {
     if (s.length < 2 || !/^[0-9a-f-]{20,}$/i.test(s[1])) return null;
     const id = s[1].toLowerCase();
     return {
+      board: s[0],
       api: `https://api.ashbyhq.com/posting-api/job-board/${enc(s[0])}`,
       read: inList(
         (b) => (b && typeof b === "object" && Array.isArray((b as Obj).jobs) ? ((b as Obj).jobs as unknown[]) : null),
@@ -185,6 +272,7 @@ export function apiCheck(raw: string): { api: string; read: (r: Fetched) => Chec
     if (j !== 1 || !s[2]) return null;
     const code = s[2].toUpperCase();
     return {
+      board: s[0],
       api: `https://apply.workable.com/api/v1/widget/accounts/${enc(s[0])}`,
       read: inList(
         (b) => (b && typeof b === "object" && Array.isArray((b as Obj).jobs) ? ((b as Obj).jobs as unknown[]) : null),
@@ -195,7 +283,7 @@ export function apiCheck(raw: string): { api: string; read: (r: Fetched) => Chec
   if (h === "jobs.smartrecruiters.com" || h === "careers.smartrecruiters.com") {
     const id = s[1]?.match(/^(\d{6,})/)?.[1];
     if (!s[0] || !id) return null;
-    return { api: `https://api.smartrecruiters.com/v1/companies/${enc(s[0])}/postings/${id}`, read: byStatus };
+    return { board: s[0], api: `https://api.smartrecruiters.com/v1/companies/${enc(s[0])}/postings/${id}`, read: byStatus };
   }
   return null;
 }
@@ -212,27 +300,73 @@ export function applyLinkOf(html: string): string | null {
   return null;
 }
 
+/** What one site said of one link: its posting is closed, it is still up, or no clear answer. */
+export interface SiteSaid {
+  sites: string[];
+  verdict: Verdict;
+}
+/** The site a link is on, and for a hiring system the company's own board on it too. */
+export function sitesOf(url: string): string[] {
+  const u = parse(url);
+  if (!u) return [];
+  const api = apiCheck(url);
+  if (!api) return [hostOf(u)];
+  const system = lastTwo(hostOf(u));
+  return [system, `${system}/${api.board.toLowerCase()}`];
+}
+/** This many links of one site checked, and more than half of its answers "closed": the site is not believed that day. */
+const SITE_LEAST = 3;
 /**
- * Check one posting link. Returns the verdict and how many fetches it took (an apply link
- * followed from fractionaljobs.io is a second one).
+ * The sites whose answers are not believed on this run: at least three roles were checked there and more than half of those it
+ * answered for look closed. A board that is moved, broken or blocking looks just like that, and its roles are all still open.
+ * `standing`: roles the scan saw listed there on this very run, which nobody fetched: they count as up.
  */
-export async function checkPosting(url: string, fetch: PostingFetch): Promise<Checked & { fetches: number }> {
+export function untrustedSites(out: readonly { said: SiteSaid[] }[], standing: readonly string[][] = []): Set<string> {
+  const by = new Map<string, { checked: number; closed: number; answered: number }>();
+  const at = (site: string) => by.get(site) ?? (by.set(site, { checked: 0, closed: 0, answered: 0 }), by.get(site)!);
+  for (const o of out) {
+    // Once a role on each site: closed there when any of its links there is.
+    const mine = new Map<string, Verdict>();
+    for (const x of o.said) for (const site of x.sites) if (mine.get(site) !== "closed" && !(mine.has(site) && x.verdict === "unknown")) mine.set(site, x.verdict);
+    for (const [site, v] of mine) {
+      const n = at(site);
+      n.checked++;
+      if (v !== "unknown") n.answered++;
+      if (v === "closed") n.closed++;
+    }
+  }
+  for (const urls of standing)
+    for (const site of new Set(urls.flatMap(sitesOf))) {
+      const n = at(site);
+      n.checked++;
+      n.answered++;
+    }
+  return new Set([...by].filter(([, n]) => n.checked >= SITE_LEAST && n.closed * 2 > n.answered).map(([site]) => site));
+}
+
+/**
+ * Check one posting link. Returns the verdict, how many fetches it took (an apply link
+ * followed from fractionaljobs.io is a second one) and what each site it asked said.
+ */
+export async function checkPosting(url: string, fetch: PostingFetch): Promise<Checked & { fetches: number; said: SiteSaid[] }> {
   const api = apiCheck(url);
   if (api) {
     const r = await fetch(api.api).catch((): Fetched => ({ status: 0, url: api.api, text: "" }));
-    return { ...api.read(r), fetches: 1 };
+    const read = api.read(r);
+    return { ...read, fetches: 1, said: [{ sites: sitesOf(url), verdict: read.verdict }] };
   }
   const u = parse(url);
-  if (!u) return { verdict: "unknown", why: "bad link", fetches: 0 };
+  if (!u) return { verdict: "unknown", why: "bad link", fetches: 0, said: [] };
   const board = /(^|\.)fractionaljobs\.io$/.test(hostOf(u));
   const r = await fetch(url).catch((): Fetched => ({ status: 0, url, text: "" }));
   const page = classifyPage(url, r, !board);
-  if (!board || page.verdict !== "open") return { ...page, fetches: 1 };
+  const said: SiteSaid[] = [{ sites: sitesOf(url), verdict: page.verdict }];
+  if (!board || page.verdict !== "open") return { ...page, fetches: 1, said };
   // fractionaljobs.io's words can't be read: its employer's own application page decides.
   const apply = applyLinkOf(r.text);
-  if (!apply) return { verdict: "unknown", why: "board page", fetches: 1 };
+  if (!apply) return { verdict: "unknown", why: "board page", fetches: 1, said };
   const next = await checkPosting(apply, fetch);
-  return { verdict: next.verdict === "closed" ? "closed" : "unknown", why: `apply link: ${next.why}`, fetches: 1 + next.fetches };
+  return { verdict: next.verdict === "closed" ? "closed" : "unknown", why: `apply link: ${next.why}`, fetches: 1 + next.fetches, said: [...said, ...next.said] };
 }
 
 export interface CheckItem {
@@ -245,6 +379,8 @@ export interface CheckOutcome {
   verdict: Verdict;
   why: string;
   fetches: number;
+  /** What each site asked about it said (untrustedSites). */
+  said: SiteSaid[];
 }
 
 /**
@@ -275,16 +411,18 @@ export async function checkPostings(items: CheckItem[], opts: { fetch: PostingFe
       let fetches = 0;
       let closed = true;
       const whys: string[] = [];
+      const said: SiteSaid[] = [];
       for (const u of it.urls) {
         const c = await checkPosting(u, opts.fetch);
         fetches += c.fetches;
         whys.push(c.why);
+        said.push(...c.said);
         if (c.verdict !== "closed") {
           closed = false;
           break; // one link still up (or unclear) is enough: the role stays as it is
         }
       }
-      out.push({ key: it.key, verdict: closed ? "closed" : "open", why: whys.join("; "), fetches });
+      out.push({ key: it.key, verdict: closed ? "closed" : "open", why: whys.join("; "), fetches, said });
     }
   });
   await Promise.all(workers);

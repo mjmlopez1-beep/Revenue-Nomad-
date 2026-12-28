@@ -3,7 +3,7 @@
  * scripts/test-scan.mts starts each scenario in its own process, because the server module
  * keeps its state in memory and every scenario needs a fresh table. To run one by hand:
  *
- *   npx tsx scripts/scan-scenarios.mts <cap|health|baseline|dates|refunds|names|small|claimgone|notfractional|seniority|functions|postingcheck|intake|dupes|careers>
+ *   npx tsx scripts/scan-scenarios.mts <cap|health|baseline|dates|refunds|names|small|claimgone|notfractional|seniority|functions|postingcheck|badday|intake|dupes|careers>
  *
  * It runs on a made-up seed in a temporary data folder. No network, and nothing from the real
  * seed. Prints PASS and FAIL lines, then "##RESULT <passed> <failed>".
@@ -180,9 +180,12 @@ async function health() {
   // Under half the last healthy count is not clean, and does not become the new normal on the next run.
   const r28 = await scan(A.slice(0, 2), boardA(2), at(28));
   eq("day 28: boardA matches 2 where it matched 5. Not a clean scan", [r28.closed, (await boardRow())?.healthy, (await boardRow())?.baseline], [0, false, 5]);
-  // The board answered and did not list them: whatever the run's health, they are not counted as open (LOGIC-10).
-  eq("  the 3 it did not list are marked unseen and left out of open now, and stay open", [roleOf(await admin(), "Scanco5 Systems")?.unseen, roleOf(await admin(), "Scanco5 Systems")?.closed, (await t.buildView("tok-mo")).scan!.openNow], [true, null, open21 - 3]);
+  // One short run says nothing of the roles it left out: they count as open until the board leaves them out again (reviewer, Dec 28, 2026).
+  eq("  the 3 it did not list still count as open", [roleOf(await admin(), "Scanco5 Systems")?.unseen, roleOf(await admin(), "Scanco5 Systems")?.closed, (await t.buildView("tok-mo")).scan!.openNow], [false, null, open21]);
+  await scan(A.slice(0, 2), boardA(2), at(28) + HOUR);
+  eq("  the same short scan an hour later is not a second run", (await t.buildView("tok-mo")).scan!.openNow, open21);
   eq("day 35: the same low count again. The baseline did not move, so nothing closes", [(await scan(A.slice(0, 2), boardA(2), at(35))).closed, (await boardRow())?.baseline], [0, 5]);
+  eq("  the second short run in a row counts: the 3 are marked unseen and left out of open now, and stay open", [roleOf(await admin(), "Scanco5 Systems")?.unseen, roleOf(await admin(), "Scanco5 Systems")?.closed, (await t.buildView("tok-mo")).scan!.openNow], [true, null, open21 - 3]);
 
   // A clean scan that misses a role: one is not enough, and two on one day count once.
   const r42 = await scan(A.slice(0, 3), boardA(3), at(42));
@@ -705,29 +708,106 @@ async function postingcheck() {
   const at = REAL_NOW - 13 * DAY;
   const run = await t.runScan(undefined, { collect: async () => ({ roles: [listed], all: [listed], sources: board(1), seenKeys: [listed.key] }), now: iso(at), fetchPosting });
   eq("the scan alone closes nothing on one quiet run", run.result.closed, 0);
-  eq("the posting check closes the 404 and the page that says filled", run.result.postingClosed, 2);
+  // Its last clean scan listed them: one look is not enough (reviewer, Dec 28, 2026).
+  eq("the posting check closes nothing on its first look", [run.result.postingClosed, run.result.refunded], [0, 0]);
   check("  it never fetched the role the board listed on this run, or the seed's role", !calls.includes("https://listed.example.org/jobs/1") && calls.length === 4, calls);
+  const d2 = await t.checkOpenPostings({ fetch: fetchPosting, now: iso(at + DAY), skipSeenSince: iso(at) });
+  eq("  the next day's look closes the 404 and the page that says filled", d2.closed, 2);
   const v2 = await admin();
   const st = (name: string) => [roleOf(v2, name)?.closedAt ? "closed" : "open", roleOf(v2, name)?.cells.status?.s === "value" ? roleOf(v2, name)?.cells.status : null];
   eq(
-    "closed at once with status Closed; the one still up and the one that did not answer stay open",
+    "closed with status Closed; the one still up and the one that did not answer stay open",
     ["Postco Gone", "Postco Filled", "Postco Up", "Postco Flaky", "Postco Listed", "Seedrole Systems"].map((n) => (roleOf(v2, n)?.closedAt ? "closed" : "open")),
     ["closed", "closed", "open", "open", "open", "open"],
   );
-  eq("  with the close time of the check", roleOf(v2, "Postco Gone")?.closedAt, iso(at));
+  eq("  with the close time of the check", roleOf(v2, "Postco Gone")?.closedAt, iso(at + DAY));
   void st;
-  eq("unlocks made after the posting was last seen are paid back, as on any close (the company in full, one row)", [await credits("tok-sal"), run.result.refunded], [25, 1]);
+  eq("unlocks made after the posting was last seen are paid back, as on any close (the company in full, one row)", [await credits("tok-sal"), d2.refunded], [25, 1]);
   const rows = (await t.buildView("tok-sal")).ledger.filter((l) => l.reason === "Refund for a role that had closed");
   eq("  each one a ledger line", rows.map((l) => l.delta), [spent]);
 
   // The next run checks the ones left, the longest unchecked first, and never the closed ones again.
   calls.length = 0;
-  const r2 = await t.checkOpenPostings({ fetch: fetchPosting, now: iso(at + DAY), max: 1 });
-  eq("a budget of 1 checks one role: the one never checked comes first (the one listed last run, gone now)", [r2.roles, r2.fetches, r2.closed, calls], [1, 1, 1, ["https://listed.example.org/jobs/1"]]);
+  const r2 = await t.checkOpenPostings({ fetch: fetchPosting, now: iso(at + 2 * DAY), max: 1 });
+  eq("a budget of 1 checks one role: the one never checked comes first (the one listed last run, gone now)", [r2.roles, r2.fetches, r2.closed, calls], [1, 1, 0, ["https://listed.example.org/jobs/1"]]);
+  const r3 = await t.checkOpenPostings({ fetch: fetchPosting, now: iso(at + 3 * DAY), max: 1 });
+  eq("  and the next day it comes first again, for its second look", [r3.closed, calls.length, calls[1]], [1, 2, calls[0]]);
   check("  never a closed one", !calls.some((u) => u.includes("gone.example.org") || u.includes("filled.example.org")), calls);
   // Listed again on a board after the check closed it: it reopens, as a role whose posting came down does.
-  const back = await scan([gone], board(1), at + 2 * DAY);
+  const back = await scan([gone], board(1), at + 4 * DAY);
   eq("a role the check closed reopens when a board lists it again", [back.reopened, roleOf(await admin(), "Postco Gone")?.closedAt ?? null], [1, null]);
+}
+
+/** A board of 40 that has a bad day takes no company off the list: neither its short answers in a scan, nor its pages in the posting check (reviewer, Dec 28, 2026). */
+async function badday() {
+  const T0 = REAL_NOW - 30 * DAY;
+  const host = "https://bigboard.example.org";
+  const all = Array.from({ length: 40 }, (_, i) => sr(`Badday${i} Labs`, "Fractional VP Sales", { source: "bigboard", function: "Sales", url: `${host}/jobs/${i}` }));
+  const big = (matched: number, fetched = 200) => [{ source: "bigboard", fetched, matched }];
+  const open = async () => (await t.buildView("tok-mo")).scan!.openNow;
+  const before = await open();
+  await scan(all, big(40), T0);
+  eq("the board lists 40", (await open()) - before, 40);
+  await scan(all.slice(0, 3), big(3), T0 + DAY);
+  eq("a run that finds 3 of the 40 leaves all 40 counted", (await open()) - before, 40);
+  await scan(all, big(40), T0 + 2 * DAY);
+  await scan([], big(0), T0 + 3 * DAY);
+  eq("a run that matches none leaves all 40 counted", (await open()) - before, 40);
+  await scan(all, big(40), T0 + 4 * DAY);
+
+  await unlockAll("tok-sal", [{ entity: "company", id: companyOf(await admin(), "Badday1 Labs")!.id, field: "identity" }]);
+  const paid = await credits("tok-sal");
+  check("Sal paid for one of them", paid < 25, paid);
+  const site = (answer: (i: number) => { status: number; url?: string; text?: string }) => async (url: string) => {
+    const r = answer(Number(url.split("/").pop()));
+    return { status: r.status, url: r.url ?? url, text: r.text ?? "" };
+  };
+  const inCode = `<main><h1>Fractional VP Sales</h1><p>Apply now</p></main><script id="__DATA__" type="application/json">{"closed":"This position has been filled"}</script><div class="note" style="display: none">This position has been filled</div>`;
+  const bad: [string, Parameters<typeof site>[0]][] = [
+    ["answers 404 for every one", () => ({ status: 404 })],
+    ["sends every one to its jobs page", () => ({ status: 200, url: `${host}/jobs`, text: "<h1>Jobs</h1>" })],
+    ["has the closed words in the code of every page", () => ({ status: 200, text: inCode })],
+    ["answers 404 for 21 of the 40", (i) => (i < 21 ? { status: 404 } : { status: 200, text: "<p>Apply now</p>" })],
+    ["answers 404 for 5 and nothing for the rest", (i) => (i < 5 ? { status: 404 } : { status: 503 })],
+  ];
+  let day = 4;
+  for (const [what, answer] of bad) {
+    // Two days running, so that the wait for a second look is not what keeps them.
+    const r1 = await t.checkOpenPostings({ fetch: site(answer), now: iso(T0 + ++day * DAY) });
+    const r2 = await t.checkOpenPostings({ fetch: site(answer), now: iso(T0 + ++day * DAY) });
+    eq(`the site ${what}: nothing closes and nothing is paid back`, [r1.roles, r1.closed, r2.closed, r1.refunded + r2.refunded, (await open()) - before, await credits("tok-sal")], [40, 0, 0, 0, 40, paid]);
+  }
+  // The same on the check after a scan: the ones the scan did not see look closed, most of the board does.
+  const weekly = await t.runScan(undefined, { collect: async () => ({ roles: all.slice(30), all: all.slice(30), sources: big(10), seenKeys: [] }), now: iso(T0 + 15 * DAY), fetchPosting: site(() => ({ status: 404 })) });
+  eq("the check after a scan has the same guard", [weekly.result.postingClosed, await credits("tok-sal")], [0, paid]);
+
+  // Two that are really gone, on a site whose other pages are up.
+  const some = site((i) => (i === 1 || i === 2 ? { status: 404 } : { status: 200, text: "<p>Apply now</p>" }));
+  await scan(all, big(40), T0 + 16 * DAY);
+  const d1 = await t.checkOpenPostings({ fetch: some, now: iso(T0 + 17 * DAY) });
+  const same = await t.checkOpenPostings({ fetch: some, now: iso(T0 + 17 * DAY + HOUR) });
+  eq("a role its board just listed does not close on one look, nor on two the same day", [d1.closed, d1.refunded, same.closed], [0, 0, 0]);
+  const up = await t.checkOpenPostings({ fetch: site((i) => (i === 2 ? { status: 404 } : { status: 200, text: "<p>Apply now</p>" })), now: iso(T0 + 18 * DAY) });
+  eq("  the next day the one still gone closes, and the one that is back stays", [up.closed, !!roleOf(await admin(), "Badday2 Labs")?.closedAt, !!roleOf(await admin(), "Badday1 Labs")?.closedAt, up.refunded], [1, true, false, 0]);
+  const d3 = await t.checkOpenPostings({ fetch: some, now: iso(T0 + 19 * DAY) });
+  eq("  gone again: that is its first look anew", [d3.closed, d3.refunded], [0, 0]);
+  // Listed again in between: an earlier look is void too.
+  await scan(all.filter((_, i) => i !== 2), big(39), T0 + 20 * DAY);
+  eq("  listed by its board again, it starts over", (await t.checkOpenPostings({ fetch: some, now: iso(T0 + 21 * DAY) })).closed, 0);
+  const d4 = await t.checkOpenPostings({ fetch: some, now: iso(T0 + 22 * DAY) });
+  eq("  gone on two days: it closes and Sal is paid back then", [d4.closed, d4.refunded, await credits("tok-sal")], [1, 1, 25]);
+  // A role its board's last clean scan did not list needs no second look.
+  await scan(all.filter((_, i) => i !== 1 && i !== 2 && i !== 3), big(37), T0 + 23 * DAY);
+  eq("a role its board no longer lists closes the day its page is gone", (await t.checkOpenPostings({ fetch: site((i) => (i === 3 ? { status: 410 } : { status: 200, text: "<p>Apply now</p>" })), now: iso(T0 + 23 * DAY + HOUR) })).closed, 1);
+
+  // A hiring system that answers with an empty list for a company's board.
+  const ash = Array.from({ length: 4 }, (_, i) => sr("Emptyboard Health", `Fractional ${["CMO", "CRO", "CFO", "COO"][i]}`, { source: "careers:ashby", url: `https://jobs.ashbyhq.com/emptyboard/6d3e1c1a-0000-4000-8000-00000000000${i}` }));
+  const was = await open();
+  await scan(ash, [{ source: "careers:ashby", fetched: 9, matched: 4 }], T0 + 24 * DAY);
+  const empty = async (url: string) => (/ashbyhq/.test(url) ? { status: 200, url, text: JSON.stringify({ jobs: [] }) } : { status: 200, url, text: "<p>Apply now</p>" });
+  const e1 = await t.checkOpenPostings({ fetch: empty, now: iso(T0 + 25 * DAY) });
+  const e2 = await t.checkOpenPostings({ fetch: empty, now: iso(T0 + 26 * DAY) });
+  eq("a hiring system that answers with an empty list closes none of a company's roles", [e1.closed, e2.closed, (await open()) - was], [0, 0, 4]);
 }
 
 /** The same role from two boards, in one scan or across scans: one role with both links. */
@@ -835,10 +915,9 @@ async function dupes() {
   eq("  its Job posting link is the company's own ATS", savedPosting("OpsBox", "Founding Commercial Lead"), "jobs.ashbyhq.com/opsbox/6d3e1c1a-0000-4000-8000-0000000000bb");
   eq("the copy's record and facts are gone", [saved.engagements.some((e: { id: string }) => e.id === "e_fh"), Object.keys(saved.values).some((k) => k.startsWith("e_fh."))], [false, false]);
   // The role closes later: the purchases that stand are paid back once each, the one settled on merge is not.
-  const close = await t.checkOpenPostings({
-    fetch: async (url) => ({ status: url.includes("ashbyhq") ? 200 : 404, url, text: url.includes("ashbyhq") ? JSON.stringify({ jobs: [] }) : "" }),
-    now: iso(REAL_NOW + HOUR),
-  });
+  const goneNow = async (url: string) => ({ status: url.includes("ashbyhq") ? 200 : 404, url, text: url.includes("ashbyhq") ? JSON.stringify({ jobs: [] }) : "" });
+  eq("  one look pays nothing back", (await t.checkOpenPostings({ fetch: goneNow, now: iso(REAL_NOW + HOUR) })).refunded, 0);
+  const close = await t.checkOpenPostings({ fetch: goneNow, now: iso(REAL_NOW + HOUR + DAY) });
   eq("when the merged role closes, its standing unlocks made after it was last seen are paid back", close.closed, 2);
   eq("  Sal and Mo end with every credit back, never more", [await credits("tok-sal"), await credits("tok-mo")], [25, 25]);
 }
@@ -879,7 +958,7 @@ async function careers() {
   check("  a miss is looked up again after a month", calls.length > 0 && c3.sources.length === 1, calls);
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, intake, dupes, careers };
+const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, intake, dupes, careers };
 const name = process.argv[2] ?? "";
 try {
   if (!SCENARIOS[name]) throw new Error(`unknown scenario "${name}". One of: ${Object.keys(SCENARIOS).join(", ")}`);

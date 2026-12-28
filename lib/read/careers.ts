@@ -17,6 +17,7 @@
 
 import { evergreenTitle, postingOld } from "../openings";
 import { TEACHING_WORK } from "../seniority";
+import { pastRecruiting } from "../tableFields";
 
 /** One role as the state keeps it (State.careerRoles[companyId].roles). */
 export interface CareerRole {
@@ -112,7 +113,7 @@ const ROLE_FN: [string, RegExp][] = [
   ["Legal", /\b(?:counsel|legal|paralegal)/i],
 ];
 export function roleFnOf(title: string | null | undefined): string | null {
-  const t = flat(title);
+  const t = flat(pastRecruiting(flat(title)));
   if (!t) return null;
   for (const [fn, re] of ROLE_FN) if (re.test(t)) return fn;
   return null;

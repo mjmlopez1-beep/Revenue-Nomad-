@@ -628,10 +628,33 @@ function nameByInitials(short: string, under: (string | undefined)[]): string | 
 
 /** A first name alone, or with one initial ("Arlo", "Arlo K."). */
 const FIRST_ONLY = /^\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}\.?)?$/u;
+/**
+ * The title at `n` opens a run of cards that print the job over the name (CEO / Renee / VP of Sales / Marcus): the names
+ * go on below in the same order, and the last line of the run is a name. Where it ends with a job, the names come first
+ * and the title at `n` is no part of it. A card's text may stand between two of them; a heading ends the run.
+ */
+function jobsOverNames(cards: readonly { text: string; heading: boolean }[], n: number): boolean {
+  const name = (k: number) => k < cards.length && looksLikeName(cards[k].text);
+  const job = (k: number) => k < cards.length && !name(k) && anyTitle(cards[k].text);
+  if (!name(n + 1)) return false;
+  // Job, name, job, name with nothing between.
+  let k = n + 2;
+  if (job(k)) {
+    while (k < cards.length && (k - n) % 2 ? name(k) : job(k)) k++;
+    return (k - 1 - n) % 2 === 1;
+  }
+  // A text under each name: the next job after it has a name under it and nobody's signature over it.
+  const until = Math.min(cards.length, n + 6);
+  while (k < until && !job(k) && !name(k) && !cards[k].heading) k++;
+  return k > n + 2 && job(k) && name(k + 1) && !(FIRST_ONLY.test(cards[k - 1].text) && k > n + 3);
+}
 /** The title at `n` stands under a first name that signs a quotation, or (the wider reading) a whole sentence: what a customer says. */
 function signedShort(cards: readonly { text: string; heading: boolean }[], n: number, wide: boolean): "quoted" | "said" | null {
   const [said, by] = [cards[n - 2], cards[n - 1]];
   if (!said || !by || by.heading || !FIRST_ONLY.test(by.text) || NAME_STOP.test(by.text) || sectionOf(by.text, true) || anyTitle(by.text)) return null;
+  // One word over a job is a signature only where the next card opens with its heading and the page does not print jobs over names ("Denver", "Welcome").
+  const next = cards[n + 1];
+  if (next && looksLikeName(next.text) && (!next.heading || jobsOverNames(cards, n))) return null;
   if (longQuote(said.text)) return "quoted";
   return wide && !said.heading && said.text.length >= 40 && /[.!?]$/.test(said.text) ? "said" : null;
 }

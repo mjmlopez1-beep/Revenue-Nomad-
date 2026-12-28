@@ -699,11 +699,31 @@ const SOCIAL_WORK =
 const SALES_WORK =
   /sales|\bcro\b|revenue|account executive|\bae\b|\bsdr\b|\bcommercial(?:i[sz]ation)?\b(?! (?:real estate|property|properties|lending|banking|bank|loans?|leasing|construction|insurance|lines|roofing|hvac|plumbing|electric\w*|vehicles?|drivers?|aviation|aircraft|cleaning|interiors?|photograph\w*|production))|go-to-market|\bgtm\b/;
 
+/** The company or its trade, not the job: "Recruitment Agency", "Recruiting Tech". */
+export const RECRUITING_TRADE = /\b(?:recruit(?:ing|ment)|talent (?:acquisition|sourcing)|headhunting)\s+(?:[\w-]+\s+)?(?:firm|agency|agencies|company|startup|start-up|business|industry|sector|tech|technology|software|saas|platform|marketplace|services|tools?)\b/gi;
+/** The job a title opens with: what follows a comma, a bracket or "for" says where, or for whom. */
+export const titleHead = (t: string): string => t.split(/[,([]|\sfor\s/i)[0];
+/**
+ * A title without the recruiting that is only the company's trade: "Fractional Sales Lead (Recruitment Agency)" and "Account
+ * Executive, Recruiting" are sales jobs. As written wherever the rest names no function of its own ("Director, Recruiting").
+ */
+export function pastRecruiting(role: string | null | undefined): string {
+  const t = String(role ?? "");
+  if (!/recruit|talent|headhunt|sourc/i.test(t)) return t;
+  const bare = t.replace(RECRUITING_TRADE, " ");
+  // Said aside, the trade is never the job's own; inside the title it may be all there is ("Recruitment Services Manager").
+  if (bare !== t && (titleHead(bare) === titleHead(t) || functionOfWords(bare))) return pastRecruiting(bare);
+  const head = titleHead(t);
+  const fn = head === t ? null : functionOfWords(head);
+  return fn && fn !== "Executive" && fn !== "Other" ? head : t;
+}
+
 /**
  * Best-guess function from a role title ("Fractional VP Sales" -> "Sales", "Fractional CFO" ->
  * "Finance"). GTM first, then the seats outside GTM (NON_GTM_RULES), then Executive.
  */
-export function functionOf(role: string | null | undefined): string | null {
+export const functionOf = (role: string | null | undefined): string | null => functionOfWords(pastRecruiting(role));
+function functionOfWords(role: string): string | null {
   const r = ` ${String(role ?? "").toLowerCase()} `;
   if (!r.trim()) return null;
   const rules: [RegExp, string][] = [

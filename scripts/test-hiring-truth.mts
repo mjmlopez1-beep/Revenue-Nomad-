@@ -17,12 +17,12 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { FUNCTIONS } from "../lib/tableFields";
+import { FUNCTIONS, functionOf } from "../lib/tableFields";
 import { isGtmFunction as isGtmFn, isLeaderSeat, keepsNonGtm } from "../lib/seniority";
 import { screenJob } from "../lib/scan/collect";
 import { countedFn, hiringLine } from "../lib/countRules";
 import { previewLine } from "../app/onboard/audit";
-import { classifyListing } from "../lib/oppKind";
+import { classifyListing, isRecruiterTitle } from "../lib/oppKind";
 import { isFullTimeRole, isLevelTitle } from "../lib/matchRules";
 import { openRoleNow, companyHiringNow, roleStateWords } from "../lib/openNow";
 import { postedValue } from "../lib/rates";
@@ -50,11 +50,21 @@ eq("a type that says Fractional is believed over a level word", isFullTimeRole({
 for (const t of ["GTM Recruiter", "Talent Acquisition Partner", "Director & Organizer", "Organizer and Director"]) eq(`no leader's seat: ${t}`, classifyListing({ company: "Birchwell Software", title: t }).kind, "project");
 eq("a head of recruiting is a leader", classifyListing({ company: "Birchwell Software", title: "Head of Recruiting", type: "Fractional" }).kind, "direct");
 
+// Recruiting is the job only when the title says so itself: not a word after a comma, a bracket or "for", and never over sales, marketing, GTM or RevOps work.
+for (const t of [
+  "Fractional Sales Lead (Recruitment Agency)", "GTM Lead for Recruiting Startup", "RevOps Manager, Recruiting Tech", "Fractional Marketing Manager for Recruiting Firm", "Fractional Marketing Lead, Headhunting Firm", "Account Executive, Recruiting",
+  "Recruitment Marketing Lead", "Sales Manager Recruitment", "Fractional Sales Lead and Recruiter", "Fractional Finance Lead (Recruiting)", "Fractional Finance Lead Recruitment Agency",
+]) eq(`a leader's role at a recruiting company: ${t}`, [isRecruiterTitle(t), classifyListing({ company: "Birchwell Software", title: t, type: "Fractional" }).kind], [false, "direct"]);
+eq("  and it is filed under its own function", ["Fractional Sales Lead (Recruitment Agency)", "GTM Lead for Recruiting Startup", "RevOps Manager, Recruiting Tech", "Fractional Marketing Lead, Headhunting Firm", "Account Executive, Recruiting", "Fractional CEO (Recruitment Agency)", "Sales Recruiter", "Director, Recruiting", "Head of Talent Acquisition, Growth", "Recruiter (Sales)"].map((t) => functionOf(t)),
+  ["Sales", "Sales", "RevOps", "Marketing", "Sales", "Executive", "People", "People", "People", "People"]);
+for (const t of ["Recruiter", "GTM Recruiter", "Senior Sales Recruiter", "Lead Partnerships Recruiter", "Sales & Marketing Recruiter", "Recruiter, Sales", "Recruiter for GTM roles", "(Contract) Technical Recruiter", "Recruiting Coordinator", "Senior Sourcer", "Talent Partner", "Fractional Recruiting Lead"])
+  eq(`recruiting is the job: ${t}`, [isRecruiterTitle(t), classifyListing({ company: "Birchwell Software", title: t }).kind], [true, "project"]);
+
 log("\nThe same bar at intake");
 const job = (title: string) => screenJob({ kind: "listing", source: "fractionaljobs", title, company: "Birchwell Software", url: "https://jobs.example/1", description: "Lead the team. 10 hours per week.", postedAt: new Date().toISOString(), fractionalBoard: true } as never);
 for (const [t, want] of [
   ["Fractional Finance", true], ["Interim Operations", true], ["Fractional HR", true], ["Interim People Leader", true], ["Fractional Technology (Contract)", true], ["Fractional Legal", true],
-  ["Fractional Finance Lead", true], ["Interim Operations Lead", true], ["Finance", true], ["Operations", true],
+  ["Fractional Finance Lead", true], ["Interim Operations Lead", true], ["Interim Finance Leader", true], ["Fractional Product Leader", true], ["Finance", true], ["Operations", true],
   ["Part-time Finance", false], ["Team Lead", false], ["Shift Lead", false], ["Tech Lead", false], ["Fractional Bookkeeper", false], ["Fractional Finance Manager", false], ["Interim Operations Coordinator", false], ["Interim Nurse", false],
   ["Interim Caregiver", false], ["Fractional Consultant", false], ["Fractional Product Designer", false], ["Interim Teacher", false],
 ] as const) {
@@ -100,6 +110,11 @@ const KINDS: Kind[] = [
   { k: "interim", co: true, role: true, title: (f) => `Interim ${f}`, type: "Interim" },
   { k: "records", co: true, role: true, title: (f) => `Fractional ${f}`, track: { source: "seed" } },
   { k: "lead", co: true, role: true, title: (f) => `Fractional ${f} Lead` },
+  // The same from Merlin's own records, with "Lead" or "Leader" said.
+  { k: "recordslead", co: true, role: true, title: (f) => `Fractional ${f} Lead`, track: { source: "seed" } },
+  { k: "recordsleader", co: true, role: true, title: (f) => `Interim ${f} Leader`, type: "Interim", track: { source: "seed" } },
+  // A leader's seat at a recruiting company is no recruiter's.
+  { k: "atrecruiters", co: true, role: true, title: (f) => `Fractional ${f} Lead (Recruitment Agency)` },
   { k: "untitled", co: true, role: true, title: () => "" },
   { k: "oldlisted", co: true, role: true, title: LEAD, track: { postedAt: iso(300), firstSeen: iso(290), lastSeen: iso(1) } },
   { k: "via", co: false, role: true, title: LEAD, track: { kind: "via", poster: "staffing", kindWhy: "for a client" } },
