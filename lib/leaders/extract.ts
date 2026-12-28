@@ -93,14 +93,23 @@ const LEADER_FN_WORDS: [RegExp, string][] = [
   [/\b(?:people|human resources|talent)\b/i, "People"],
   [/\bHR\b/, "People"],
 ];
+/** What may stand right before "Operations" when all of a company's are meant: a rank, a small word, or the whole of it ("Global", "Business"). */
+const ALL_OPERATIONS =
+  /^(?:of|for|the|and|over|&|\+|\/|[-\u2013\u2014|:]|.*[,;:(|/]|senior|sr\.?|executive|lead|chief|head|director|president|officer|vp|svp|evp|avp|manager|fractional|interim|acting|deputy|global|worldwide|international|national|corporate|company|company[- ]?wide|business|commercial|general|group|internal|firm|agency|studio|strategic|strategy|financial|finance|u\.?s\.?a?\.?|americas?|american|europe(?:an)?|emea|apac)$/i;
+/** A title that leads one kind of operations ("Director, Payment Operations", "VP Store Operations"): not who runs the company's. */
+function partOfOperations(t: string): boolean {
+  const said = [...t.matchAll(/(?:(\S+)\s+)?\b(?:operations|ops)\b/gi)];
+  return said.length > 0 && !/\bcoo\b|\bchief operat/i.test(t) && said.every((m) => !!m[1] && !ALL_OPERATIONS.test(m[1]));
+}
 /**
  * A leader title's function: the seat rules first, then LEADER_FN_WORDS. The seat rules read "Vice President of People"
  * as Executive (its "president"): a vice president's title names a function, so the words decide there.
  */
 function leaderFnOf(t: string): string | null {
   const f = functionOf(t);
-  if (f && !(f === "Executive" && /\b(?:vice|svp|evp|avp)[\s-]*president\b/i.test(t))) return f;
-  return LEADER_FN_WORDS.find(([re]) => re.test(t))?.[1] ?? f;
+  if (f && !(f === "Executive" && /\b(?:vice|svp|evp|avp)[\s-]*president\b/i.test(t))) return f === "Operations" && partOfOperations(t) ? null : f;
+  const said = LEADER_FN_WORDS.find(([re]) => re.test(t))?.[1] ?? f;
+  return said === "Operations" && partOfOperations(t) ? null : said;
 }
 
 const levelOf = (s: Seniority | null): LeaderLevel | null => (s && DIRECTOR_PLUS.includes(s) ? (s as LeaderLevel) : null);
@@ -666,6 +675,40 @@ function signedLine(cards: readonly { text: string; heading: boolean }[], n: num
   if (!said || by.heading || !m || !FIRST_ONLY.test(m[1]) || NAME_STOP.test(m[1]) || anyTitle(m[1]) || !anyTitle(m[2])) return false;
   return longQuote(said.text) || (wide && !said.heading && said.text.length >= 40 && /[.!?]$/.test(said.text));
 }
+/** "President" and nothing else, as a card prints it over the part of the company it is of. */
+const BARE_PRESIDENT = /^(?:(?:group|division(?:al)?|co-?)\s*)?president$/i;
+/** A line of a few words that is no sentence, no date and no place's address: what a card may print under a title. */
+const PART_LABEL = (s: string): boolean => s.length <= 50 && s.split(/\s+/).length <= 6 && !/[.!?:]$|\d|@/.test(s) && /^\p{Lu}/u.test(s);
+/**
+ * The titles of presidents of a part of the company: a card says "President" and its next line says of what ("Alder Outdoor").
+ * Never the company's top leader. Where most cards have such a line under their title it is a place or a department, and
+ * only two presidents on one page tell that each has a part.
+ */
+function partPresidents(cards: readonly { text: string; heading: boolean }[], nameAt: (k: number) => boolean, nameFirst: boolean): Set<number> {
+  const out = new Set<number>();
+  if (!nameFirst) return out;
+  const under = (n: number) => {
+    const next = cards[n + 1];
+    if (!next || next.heading || !PART_LABEL(next.text) || anyTitle(next.text)) return false;
+    // Three words in capitals may read like a name: a name with another name right under it has no title, and is none here.
+    return !nameAt(n + 1) || nameAt(n + 2);
+  };
+  let titles = 0;
+  let labels = 0;
+  const found: number[] = [];
+  for (let n = 1; n < cards.length; n++) {
+    if (!nameAt(n - 1) || !anyTitle(cards[n].text) || nameAt(n)) continue;
+    const has = under(n);
+    if (BARE_PRESIDENT.test(cards[n].text.trim())) {
+      if (has) found.push(n);
+      continue;
+    }
+    titles++;
+    if (has) labels++;
+  }
+  if (found.length > 1 || labels * 2 < titles) for (const n of found) out.add(n);
+  return out;
+}
 /** A name and a job an earlier reader put together and this one does not: the job was signed by somebody else. */
 export interface Refused {
   name: string;
@@ -765,9 +808,15 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
   const nameFirst = before >= after;
   /** The name beside a title belongs to another card: the page puts names first and this one has a title of its own under it (or the other way around). */
   const taken = (k: number, n: number) => (k > n ? nameFirst && k + 1 < lines.length && anyTitle(lines[k + 1]) : !nameFirst && k > 0 && anyTitle(lines[k - 1]));
+  const ofPart = partPresidents(cards, nameAt, nameFirst);
+  const partOnly = new Set<string>();
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n];
     if (at[n] === "outside" || signedLine(cards, n, wide)) continue;
+    if (ofPart.has(n)) {
+      if (nameAt(n - 1)) partOnly.add(keyOf(lines[n - 1]));
+      continue;
+    }
     let found: ReturnType<typeof classifyAll> = [];
     let named = false;
     let who: string | undefined;
@@ -832,7 +881,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
   // Each counts only where the cards' text gave nothing for that function, so one leader is never read twice.
   const fromText = new Set(out.map((c) => c.fn));
   const extra = (title: string, name: string) => {
-    if (!looksLikeName(name) || isOutside(name) || companysOwnName(name, company, title, site)) return;
+    if (!looksLikeName(name) || isOutside(name) || partOnly.has(keyOf(name)) || companysOwnName(name, company, title, site)) return;
     const found = titled(title).filter((c) => c.fn !== ALSO_FN);
     if (!found.length) return;
     addNames(names, name);

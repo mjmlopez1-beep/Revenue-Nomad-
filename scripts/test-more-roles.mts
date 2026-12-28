@@ -167,5 +167,27 @@ const v = await oddView("unsure");
 eq("  the admin's list shows them", [v.unsure, v.list?.rows.map((r) => r.name)], [2, ["A Family Office", "Healthcare Startup"]]);
 check("  \"Keep it\" is not needed: the row stays anyway", !(await keepOdd(v.list!.rows[0].id, true)).ok);
 
+/* ---------- 6. who leads the company, and who leads a part of it ---------- */
+
+const { extractLeaders, TOP_FN } = await import("../lib/leaders/extract");
+const pageOf = (...cards: string[][]) => `<html><body><main><h1>Our leadership</h1>${cards.map((c) => `<div class="card"><h3>${c[0]}</h3>${c.slice(1).map((x) => `<p>${x}</p>`).join("")}</div>`).join("")}</main></body></html>`;
+for (const wide of [false, true]) {
+  const read = (...cards: string[][]) => extractLeaders(pageOf(...cards), "https://alderbrook.test/leadership", false, undefined, undefined, "Alderbrook", wide);
+  const tops = (...cards: string[][]) => read(...cards).filter((c) => c.fn === TOP_FN).map((c) => c.name);
+  const ops = (...cards: string[][]) => read(...cards).filter((c) => c.fn === "Operations").map((c) => c.name);
+  const on = wide ? "the wider reading" : "as always";
+  const rest = [["Renee Oduya", "Chief Financial Officer"], ["Ana Lopez", "VP of Marketing"], ["Marcus Bell", "Head of Sales"]];
+  eq(`${on}: two presidents, each with a part of the company under the title, lead no company`, tops(["Vera Tran", "PRESIDENT", "ALDERBROOK OUTDOOR SPORTS"], ["Owen Pike", "PRESIDENT", "LICENSING & TOYS"], ...rest), []);
+  check("  nor are they shown as its president anywhere", !read(["Vera Tran", "PRESIDENT", "ALDERBROOK OUTDOOR SPORTS"], ["Owen Pike", "PRESIDENT", "LICENSING & TOYS"], ...rest).some((c) => /president/i.test(c.title ?? "")));
+  eq("  one alone, where no other card has a line like that", tops(["Vera Tran", "President", "Outdoor Sports"], ...rest), []);
+  eq("  the company's own president stays", tops(["Vera Tran", "President"], ...rest), ["Vera Tran"]);
+  eq("  with a bio under the title too", tops(["Vera Tran", "President", "Vera has led Alderbrook since its first shop."], ...rest), ["Vera Tran"]);
+  eq("  and where every card has its place under the title", tops(["Vera Tran", "President", "Denver"], ...rest.map((c) => [...c, "Austin"])), ["Vera Tran"]);
+  eq("  a CEO beside them is the company's", tops(["Lena Ortiz", "CEO"], ["Vera Tran", "President", "Outdoor Sports"], ...rest), ["Lena Ortiz"]);
+  eq("  one kind of operations is not the Operations seat", ["Director, Payment Operations", "VP Store Operations", "Head of Clinical Operations", "Director of Warehouse Ops"].map((t) => ops(["Vera Tran", t], ...rest).length), [0, 0, 0, 0]);
+  eq("  all of them is", ["VP of Operations", "Director, Operations", "Chief Operating Officer", "Senior Director of Strategy, Partnerships, & Operations", "VP Global Operations", "Head of Business Operations", "COO, Retail Operations"].map((t) => ops(["Vera Tran", t], ...rest).length), [1, 1, 1, 1, 1, 1, 1]);
+  eq("  whoever leads all of it holds the seat, whichever comes first on the page", ops(["Vera Tran", "Director, Payment Operations"], ["Owen Pike", "VP of Operations"], ...rest), ["Owen Pike"]);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
