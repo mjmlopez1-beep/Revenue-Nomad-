@@ -13,7 +13,7 @@ import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
   ASSISTANT, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP_111, SIGNED_BEFORE,
-  anthropicGets, brandLine, callGiven, caseLink, changes111, comingRows, evidenceMore, factsRead, fathomGets, granolaGets, lookMore, said, type Said,
+  anthropicGets, brandLine, callGiven, caseLink, changes111, comingRows, evidenceMore, factsRead, fathomGets, granolaGets, lookMore, POD_DOES, said, type Said,
 } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
@@ -765,6 +765,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
             directory or block them. You can show your full name, seats and clients to everyone, or leave the directory, in Your profile. You can also turn off Show me in Referral partners.
           </li>
           {next ? <li>In a pod, who you know. {POD_SEES}</li> : null}
+          {full ? <li>{POD_DOES}</li> : null}
           <li>Your messages, to the member you write to. A message you report goes to the admins on its own. They never read the rest of the conversation.</li>
           <li>Messaging on Merlin never shows your email address or phone number to the other member.</li>
         </ul>

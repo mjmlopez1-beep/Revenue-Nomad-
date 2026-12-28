@@ -197,6 +197,10 @@ export const RN_CARD_SAYS = [
   "Which address counts for that card: the one you sign in to Merlin with, or the Google account you connected. So a yes can tell Revenue Nomad that the address it asked about is connected to Merlin. Merlin never tells it an address it did not ask about, and the answer holds nothing Merlin read in your Google account.",
 ] as const;
 
+/** What a member does in a pod (lib/pods/core.ts StoredPod: the board, Talk, asks, pitches), beside who they know (POD_SEES). leavePod leaves it, podsForget deletes it. */
+export const POD_DOES =
+  "In a pod, what you do there: the companies you add to its board, your notes on them, who each one is for, what you write in Talk and what you ask of a pod-mate. The people in that pod see it, with your name and the day. A rate you type for a pitch shows to you alone. What you did stays in the pod if you leave it, and goes with your personal data when you close your account.";
+
 /** What Merlin reads of a company on its own public pages, beside what it always read. */
 export const factsRead = (s: Said): string[] => [...(s.place ? ["where the company is"] : []), ...(s.size ? ["how many people work there", "when it was founded", "the money it has raised"] : [])];
 

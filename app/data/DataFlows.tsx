@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { moneyOn } from "@/lib/pipeline";
 import { Brand } from "../ui/shared";
@@ -262,6 +262,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               the members in it see it: the two of you for a lead or a team-up, a circle&apos;s members for its posts. None of it goes to an outside service, except the
               email that tells the other member, and Revenue Nomad&apos;s copy for admins leaves out what members wrote.
             </p>
+            {pods && <p className="cl-p">{POD_DOES}</p>}
             <p className="cl-p">
               Your card in Fractionals can carry one line about you and where you are based, both written by you and optional, and whether you are open to
               leads. Members see the line and the place only while you are in the directory; leave them empty and nothing shows. Emails, links and phone
