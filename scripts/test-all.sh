@@ -743,6 +743,10 @@ run keepsakes npx tsx scripts/test-keepsakes.mts
 # member's tap, by the same Add as every seat, never a seat twice; the badge only to its owner; the portal's counts; the logs; the key never
 # in the browser's code. In process.
 run rnlink npx tsx scripts/test-rnlink.mts
+# The card Revenue Nomad shows a member on its Overview page (scripts/test-rn-card.mts, lib/card, POST /api/v1/integrations/members/card, RN_CARD): off is
+# 404, the keys, 60 a minute and 10,000 a day with Retry-After, the test key's made-up samples, who is a member, Home's picks as each plan names
+# them, nothing changed by asking, nobody's name, email, phone or pay in an answer, a company set aside gone at once, lengths, logos. In process.
+run rn-card npx tsx scripts/test-rn-card.mts
 # Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
 run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts

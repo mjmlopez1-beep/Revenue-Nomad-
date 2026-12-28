@@ -49,6 +49,8 @@ export interface MovesAnswer {
   picks: { wire: MoveWire; added: boolean }[];
   /** The member's own record of every company looked at today, the picks among them. */
   recs: CompanyRec[];
+  /** The Crystal Ball row of every company looked at today. */
+  rows: RadarRow[];
   /** Asked for (`pool`): the open moves and the next ranked companies after them, best first. */
   pool?: { move: Move; wire: MoveWire }[];
 }
@@ -183,6 +185,7 @@ export async function movesFor(token: string | null, opts: { rv?: RadarView | nu
   return {
     picks,
     recs: [...byId.values()],
+    rows: [...rows, ...liveRows],
     wire: {
       list,
       month: st.month,
