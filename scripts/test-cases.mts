@@ -1,0 +1,385 @@
+/**
+ * The two-page case studies (RN_CASES, lib/cases; owner, 2026-12-28).
+ *
+ *   npx tsx scripts/test-cases.mts        CASES_PORT for the served part, SHOTS_DIR for pictures
+ *
+ * On a made-up Merlin (scripts/pulseRig.mts): Vera Tran, on the trial, and Frankie Free, whose trial ended.
+ *  1. Off: every route, tool and page answers as before.
+ *  2. The interview: each answer saved, what is missing asked, nothing made up, a figure and a quote each with its source.
+ *  3. The client: hidden until the member's yes, their site read once after it, and hidden again everywhere (links, the color,
+ *     the logo, proposals in progress and proposals already sent).
+ *  4. Plans: Free makes one through the questions, and links, drafts and the connector stay on Pro.
+ *  5. Claude or ChatGPT: the steps, a saved draft, what breaks a rule left out and named, and the client never named by an app.
+ *  6. The page a buyer opens, the booking link, the PDF.
+ *  7. Privacy: nothing in admin, the export or the log, and nothing of another member's.
+ *  8. Served, at 390 and 1440: the start, the 7 questions, the page, page 2, a link, the public page, the bank.
+ */
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { FULL_PAGE, LOGO } from "./caseRig.mts";
+import { WEB, call, catchLog, check, count, findPlaywright, logged, newDir, ownEnv, refused, say, shotsDir, startApp, tok, writeData } from "./pulseRig.mts";
+
+/* The client's own website, on this machine. */
+const asked: string[] = [];
+const site = createServer((req, res) => {
+  asked.push(`${req.headers.host} ${req.url}`);
+  if (req.url === "/robots.txt") return void res.writeHead(404).end();
+  if (req.url === "/icon.svg") return void res.writeHead(200, { "content-type": "image/svg+xml" }).end(Buffer.from(LOGO.split(",")[1], "base64"));
+  res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><html><head><title>Larkfield Energy</title><meta name="theme-color" content="#1f5f4a"><link rel="icon" type="image/svg+xml" href="/icon.svg"></head><body>Solar for schools</body></html>`);
+});
+await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
+const SITE = String((site.address() as AddressInfo).port);
+
+const dir = newDir("cases");
+writeData(dir);
+ownEnv(dir);
+delete process.env.RN_CASES;
+process.env.RN_ABOUT_TEST_PORT = SITE;
+process.env.RN_PROPOSALS3 = "on";
+catchLog();
+
+const T = await import("../lib/table");
+const S = await import("../lib/cases/store");
+const CS = await import("../lib/caseShare/store");
+const E = await import("../lib/evidence/store");
+const M = await import("../lib/mcp/evidence");
+const P3 = await import("../lib/proposals/p3/server");
+const { docAsPrinted } = await import("../lib/evidence/printed");
+const R = await import("../app/api/cases/route");
+const PDF = await import("../app/api/cases/pdf/route");
+const { CASE_LIMITS } = await import("../lib/cases/types");
+const V = tok("vera");
+const NOW = Date.now();
+const json = (x: unknown) => JSON.stringify(x);
+const seedOf = () => T.loadSeed();
+const ctx = async (id: string, app = "Claude") => ({ member: (await T.memberForToken(tok(id)))!, origin: "https://post.example.com", app }) as never;
+const LARK = /larkfield/i;
+
+async function inProcess() {
+  say("\n1. Off");
+  check("the routes are not there", (await call(R.POST, { op: "save", client: { name: "Juniper Field" } }, "vera")).status === 404 && (await call(PDF.POST, { id: "x" }, "vera")).status === 404);
+  check("the member's app is told nothing of it", !json(await T.viewFor(V)).includes('"cases":true'));
+  const { McpServer } = await import("@modelcontextprotocol/sdk/server/mcp.js");
+  const toolsNow = async () => {
+    const srv = new McpServer({ name: "t", version: "1" });
+    M.registerEvidenceTools(srv, await ctx("vera"), (async (_c: unknown, w: () => Promise<unknown>) => w()) as never);
+    return (srv as unknown as { _registeredTools: Record<string, { description?: string; inputSchema?: { shape?: Record<string, unknown> } }> })._registeredTools;
+  };
+  const offTools = await toolsNow();
+  check("no steps tool, and save_evidence_case has no page fields", !offTools.case_study_steps && !json(Object.keys(offTools.save_evidence_case.inputSchema?.shape ?? {})).includes("still_running"));
+
+  process.env.RN_CASES = "1";
+  say("\n2. The interview");
+  let v = await S.listCases(V, {}, NOW);
+  check("their past clients are listed, the newest first, none with a case study", v.can === "all" && !v.cases.length && v.clients.length === 3 && v.clients.every((c) => !c.caseId) && v.clients[2].name === "Dunmere Freight", v.clients);
+  check("an internal id is in none of it", !/"(c|e)_(lark|copper|dun)"/.test(json(v)));
+  const lark = v.clients.find((c) => c.name === "Larkfield Energy")!;
+  check("no client, no case study", !!(await refused(S.saveStudy(V, { client: { name: "  " } }, {}, NOW))));
+  let r = await S.saveStudy(V, { client: { seatId: lark.seatId }, at: 2 }, {}, NOW);
+  const id = r.id;
+  check("a picked client brings their role and dates", r.at === "going" && r.c.clientName === "Larkfield Energy" && r.c.role === "Fractional VP Sales" && r.c.start === "2026-01" && r.c.end === "Ongoing" && r.c.page.at === 2, r.c);
+  check("the client starts hidden", r.c.clientNamed === false && !r.c.page.asked);
+  check("what is missing is asked: what was wrong, what they did, a result", json(r.gaps.map((g) => g.k).sort()) === json(["did", "result", "wrong"]), r.gaps);
+  check("it can't be marked ready while a question is left", (await refused(S.readyStudy(V, id, {}, NOW)))?.status === 409);
+  check("the end can't be before the start, and nothing changed", !!(await refused(S.saveStudy(V, { id, start: "2026-05", end: "2025-01" }, {}, NOW))) && (await S.listCases(V, {}, NOW)).cases[0].c.start === "2026-01");
+  r = await S.saveStudy(V, { id, wrong: ["Founders closed every deal", "Deals stalled after the quote"], did: ["Wrote the sales process", "Hired reps"], at: 5 }, {}, NOW);
+  check("the taps become sentences, by rule", /^When \w+ started, founders closed every deal and deals stalled after the quote\.$/.test(r.c.answers.problem) && /wrote the sales process and hired reps\.$/.test(r.c.answers.did), r.c.answers);
+  r = await S.saveStudy(V, { id, nums: [{ k: "Win rate", before: "", after: "31%" }] }, {}, NOW);
+  check("a number with no before and no source: both are asked", json(r.gaps.map((g) => g.k).sort()) === json(["before", "source"]), r.gaps);
+  r = await S.saveStudy(V, { id, nums: [{ k: "Win rate", before: "18%", after: "31%", src: { kind: "crm" } }, { k: "Days to close", before: "", after: "58", noBefore: true, src: { kind: "crm" } }] }, {}, NOW);
+  check("a before they don't know is left out, and not asked again", !r.gaps.length, r.gaps);
+  r = await S.saveStudy(V, { id, quote: { text: "Vera gave Larkfield a sales team that runs without me.", by: "", title: "" } }, {}, NOW);
+  check("a quote with nobody behind it is asked about", r.gaps.some((g) => g.k === "quoteBy"));
+  r = await S.saveStudy(V, { id, quote: { text: "Vera gave Larkfield a sales team that runs without me.", by: "Marcus Bell", title: "CEO", src: { kind: "member" } } }, {}, NOW);
+  check("too many of anything is cut to the limit the screen names", (await S.saveStudy(V, { id, wrong: Array.from({ length: 9 }, (_, i) => `Thing ${i} was wrong`) }, {}, NOW)).c.page.wrong!.length === CASE_LIMITS.wrong);
+  r = await S.saveStudy(V, { id, wrong: ["Founders closed every deal", "Deals stalled after the quote"], at: 7 }, {}, NOW);
+  r = await S.readyStudy(V, id, {}, NOW);
+  check("ready, and the interview's place is forgotten", r.at === "ready" && r.c.page.at === undefined);
+  const paper = async (cid: string) => {
+    const [seed, s] = [await seedOf(), await T.loadState()];
+    return S.paperFor(seed, s, (await T.memberForToken(V))!, s.evidence!.mem_vera.find((c) => c.id === cid)!);
+  };
+  let p = await paper(id);
+  check("hidden: the client is nowhere on the page, in the quote included, and the quote is their title's", !LARK.test(json(p)) && !json(p).includes("Marcus") && p.logo === null, p);
+  check("every number on the page is one they typed", (json({ h: p.head, n: p.nums.map((n) => [n.k, n.before, n.after]) }).match(/\d+/g) ?? []).every((n) => ["18", "31", "58"].includes(n)), p);
+
+  say("\n3. The client named, then hidden everywhere");
+  check("the client's site is not read before the member's yes", !asked.length, asked);
+  r = await S.nameClient(V, id, true, {}, NOW);
+  check("named: their site is read, and its color and logo are on the page", r.c.clientNamed && r.c.page.brand?.domain === "larkfield.example" && !!r.c.page.brand.c && !!r.c.page.brand.logo && asked.length > 0, r.c.page.brand);
+  check("only the site's address was asked, nothing about the member", !asked.some((x) => /vera|mem_/i.test(x)));
+  p = await paper(id);
+  check("the page names them", p.client === "Larkfield Energy" && !!p.logo && json(p).includes("Marcus Bell"));
+  const link = await CS.createLink(V, { caseId: id, name: "Dana Whitfield", company: "Millbrook AI" }, {}, NOW);
+  const slug = link.url.split("/c/")[1];
+  const pg = await CS.casePage(slug, NOW);
+  check("a link opens the two-page design", pg.status === "ok" && LARK.test(json(pg)) && json(pg).includes("Win rate"), pg);
+  check("the public page gives no id and nothing about the buyer", !/mem_vera|"ev_|Whitfield/.test(json(pg)), json(pg).match(/.{30}(mem_vera|"ev_|Whitfield).{30}/)?.[0]);
+  // A proposal in progress, and one already sent.
+  const pr = await P3.blank3(V, { companyName: "Millbrook AI" }, "https://post.example.com", NOW);
+  await P3.patch3(V, pr.proposal.id, { proof: [id] }, "https://post.example.com", NOW);
+  const proofNow = async () => (await T.loadState()).proposals!.find((x) => x.id === pr.proposal.id)!.p3!.proof;
+  const named = await proofNow();
+  check("a proposal has it as a designed block", named[0]?.paper?.client === "Larkfield Energy" && named[0].paper.nums.length === 2, named);
+  const frozen = { blocks: [], p3: { proof: structuredClone(named), blocks: [] } } as never;
+  const opened = async (to = {}) => docAsPrinted(await seedOf(), await T.loadState(), "mem_vera", structuredClone(frozen), to);
+  check("  and a sent one reads the same while they are named", json(await opened()) === json(frozen));
+  r = await S.nameClient(V, id, false, {}, NOW);
+  check("hidden: the color and the logo are gone", !r.c.clientNamed && !r.c.page.brand);
+  const old = await CS.casePage(slug, NOW);
+  const now = (await CS.listLinks(V, id, {}, NOW)).links[0];
+  const pg2 = await CS.casePage(now.url.split("/c/")[1], NOW);
+  check("  the link hides them too", !LARK.test(json(old)) && pg2.status === "ok" && !LARK.test(json(pg2)) && !json(pg2).includes("Marcus"), pg2);
+  check("  the proposal in progress", !LARK.test(json(await proofNow())) && !json(await proofNow()).includes("Marcus") && (await proofNow())[0].paper!.logo === null, await proofNow());
+  check("  the proposal already sent, each time it opens", !LARK.test(json(await opened())) && !json(await opened()).includes("Marcus"), await opened());
+  check("  except in one that is to them", LARK.test(json(await opened({ name: "Larkfield Energy" }))));
+  process.env.RN_CASES = "";
+  check("  with the switch off a sent proposal is left as it was", json(await opened()) === json(frozen));
+  process.env.RN_CASES = "1";
+  const dun = v.clients.find((c) => c.name === "Dunmere Freight")!;
+  await S.nameClient(V, id, true, {}, NOW);
+  r = await S.saveStudy(V, { id, client: { seatId: dun.seatId } }, {}, NOW);
+  check("another client on the same case study: the yes was for the first one", r.c.clientName === "Dunmere Freight" && !r.c.clientNamed && !r.c.page.brand && !r.c.page.does);
+  await S.saveStudy(V, { id, client: { seatId: lark.seatId }, quote: { text: "Vera gave Larkfield a sales team that runs without me.", by: "Marcus Bell", title: "CEO" } }, {}, NOW);
+  await S.readyStudy(V, id, {}, NOW);
+  r = await S.saveStudy(V, { client: { name: "Kestrel Bio" } }, {}, NOW);
+  check("a client Merlin has no record of is taken as typed, and kept private", r.c.clientName === "Kestrel Bio" && !json((await T.loadState()).companies ?? {}).includes("Kestrel"), r.c);
+  await S.removeStudy(V, r.id);
+  await S.saveStudy(V, { id, notes: false }, {}, NOW);
+  check("kept out of drafts when they say so", (await S.listCases(V, {}, NOW)).cases[0].c.page.notes === false);
+  await S.saveStudy(V, { id, notes: true }, {}, NOW);
+
+  say("\n4. Plans");
+  const F = tok("free");
+  v = await S.listCases(F, {}, NOW);
+  check("Free: one, and the page says so", v.can === "one" && /one case study/.test(v.plan?.line ?? "") && !!v.plan?.href, v.plan);
+  let f = await S.saveStudy(F, { client: { name: "Norwood Dental" }, wrong: ["Leads got no reply"], did: ["Fixed the CRM"], now: "Every lead gets a reply" }, {}, NOW);
+  f = await S.readyStudy(F, f.id, {}, NOW);
+  check("  made and ready with no number, as they told it", f.at === "ready");
+  const second = await refused(S.saveStudy(F, { client: { name: "Pinecrest Labs" } }, {}, NOW));
+  check("  a second one is on Pro, said in one sentence", !!second && /one case study/.test(second.message), second);
+  check("  its PDF is theirs", (await S.pdfOf(F, f.id, {}, NOW)).bytes.length > 5000);
+  check("  a link is on Pro", !!(await refused(CS.createLink(F, { caseId: f.id, name: "Dana" }, {}, NOW))));
+  check("  and so is the connector", (await M.caseStepsTool(await ctx("free"))).can_use === false && (await M.saveEvidenceTool(await ctx("free"), { client_name: "Pinecrest Labs" })).can_use === false);
+  check("another member's case study can't be read, changed or removed", !!(await refused(S.saveStudy(F, { id, role: "x" }, {}, NOW))) && !!(await refused(S.readyStudy(F, id))) && !!(await refused(S.removeStudy(F, id))) && !!(await refused(S.nameClient(F, id, true))) && !!(await refused(S.pdfOf(F, id))));
+
+  say("\n5. Claude or ChatGPT");
+  const onTools = await toolsNow();
+  const words = `${onTools.case_study_steps?.description} ${onTools.save_evidence_case.description}`;
+  check("the steps tool is there, and tells no app to look in chats, memory or email", !!onTools.case_study_steps && !/(search|look|read|check|go) (in|through|at|your|the member's) ?(past|chat|memory|conversation|email|inbox)/i.test(words), words);
+  const st = await M.caseStepsTool(await ctx("vera", "ChatGPT"));
+  check("the steps: the fields, the rules and the past clients with none yet", st.can_use === true && !LARK.test(json(st.past_clients_without_a_case)) && json(st).includes("Coppervale Health"), st);
+  check("  no credit, no look in chats or memory", !/memory|past chats|inbox/i.test(json(st)));
+  const sv = await M.saveEvidenceTool(await ctx("vera"), {
+    client_name: "Coppervale Health", client_named: true, client_does: "Home care for older adults", start: "2026-05", end: "Ongoing", problem: "Referrals went unanswered for days.", what_i_did: "Built one intake team.",
+    results: [{ label: "Referrals answered in a day", before: "40", after: "92", unit: "%", source: { kind: "report", what: "Your May report", when: "2026-05" } }, { label: "New patients", after: "58" }],
+    headline: "Referrals answered in a day went from 40% to 92%", chart: { kind: "year", label: "Patients", points: [{ when: "2025", value: "120" }] }, quotes: [{ text: "Vera fixed our front door." }],
+    steps: [{ date: "2019-01", what: "Too early" }, { date: "2026-06", what: "The intake team starts" }],
+  } as never);
+  const got = (await S.listCases(V, {}, NOW)).cases.find((c) => c.c.clientName === "Coppervale Health")!;
+  check("saved as a private draft to check, from Claude", sv.saved === true && got.at === "check" && /claude/i.test(got.from ?? ""), sv);
+  check("  an app can't name the client, whatever it sends", !got.c.clientNamed && json(sv.left_out).includes("client_named"), sv.left_out);
+  check("  a chart of one point and a date before the work are left out and named", !got.c.page.chart && got.c.page.steps?.length === 1 && json(sv.left_out).includes("chart") && json(sv.left_out).includes("steps 1"), sv.left_out);
+  check("  Merlin asks only for what is missing", got.gaps.length > 0 && got.gaps.every((g) => g.k === "before" || g.k === "source" || g.k === "quoteBy"), got.gaps);
+  check("  it is in no proposal, card or link before the member checks it", !E.readyAllIn(await seedOf(), await T.loadState(), "mem_vera").some((x) => json(x).includes("intake")) && !!(await refused(CS.createLink(V, { caseId: got.id, name: "Dana" }, {}, NOW))) && (await refused(S.pdfOf(V, got.id)))?.status === 409);
+  const bad = await M.saveEvidenceTool(await ctx("vera"), { case_id: got.id, headline: "Revenue grew 900% in a month" } as never);
+  const after = (await S.listCases(V, {}, NOW)).cases.find((c) => c.id === got.id)!;
+  check("  a headline with a number that is in no result is left out", after.c.page.head !== "Revenue grew 900% in a month" && json(bad.left_out).includes("headline"), bad.left_out);
+
+  say("\n6. The booking link and the PDF");
+  check("a booking link needs no https in front", (await S.setBooking(V, "calendly.com/vera-tran")).booking === "https://calendly.com/vera-tran");
+  check("  words that are no link are refused, and a script never gets in", !!(await refused(S.setBooking(V, "call me"))) && !!(await refused(S.setBooking(V, "javascript:alert(1)"))));
+  const l2 = (await CS.createLink(V, { caseId: id, name: "Renee Oduya" }, {}, NOW)).url.split("/c/")[1];
+  check("  the public page has it", json(await CS.casePage(l2, NOW)).includes("calendly.com/vera-tran"));
+  await S.setBooking(V, "");
+  check("  taken off, the button is an email", !json(await CS.casePage(l2, NOW)).includes("calendly.com") && json(await CS.casePage(l2, NOW)).includes("vera.pulserig@example.com"));
+  const pdf = await S.pdfOf(V, id, {}, NOW);
+  check("the PDF's own name does not name a hidden client", Buffer.from(pdf.bytes.slice(0, 5)).toString() === "%PDF-" && !LARK.test(pdf.name), pdf.name);
+  const { PDFDocument } = await import("pdf-lib");
+  check("  one page", (await PDFDocument.load(pdf.bytes)).getPageCount() === 1);
+  await S.saveStudy(V, { id, chart: { ...FULL_PAGE.chart }, owned: FULL_PAGE.owned, steps: [{ date: "2026-02", what: "Moved the team to one playbook" }, { date: "2026-04", what: "Two reps started" }], still: FULL_PAGE.still }, {}, NOW);
+  check("  two with the detail", (await PDFDocument.load((await S.pdfOf(V, id, {}, NOW)).bytes)).getPageCount() === 2);
+
+  say("\n7. Privacy");
+  const exp = json(await T.exportState());
+  check("the admin export has no case study", !["runs without me", "Marcus Bell", "ounders closed every deal", "Built one intake team"].some((x) => exp.includes(x)));
+  check("no word of a case study is in the log", !logged.some((x) => /runs without me|Marcus Bell|founders closed|intake team/i.test(x)), logged.filter((x) => /Marcus|founders/i.test(x)).slice(0, 2));
+  check("signed out, nothing", (await call(R.POST, { op: "save", client: { name: "x" } })).status === 401);
+  check("a body that is no answer is refused, not a crash", (await call(R.POST, "[1,2", "vera")).status === 400 && (await call(R.POST, { op: "nope" }, "vera")).status === 400);
+  await S.removeStudy(V, id);
+  const left = await T.loadState();
+  check("removed: it goes, with its links", !(left.evidence?.mem_vera ?? []).some((c) => c.id === id) && !(left.caseShare?.mem_vera ?? []).some((l) => l.caseId === id) && (await CS.casePage(l2, NOW)).status !== "ok");
+}
+
+async function served() {
+  say("\n8. Served");
+  const port = Number(process.env.CASES_PORT || process.env.PORT || 5896);
+  const pw = findPlaywright();
+  check("Playwright is here", !!pw);
+  if (!pw) return;
+  const shots = shotsDir();
+  for (const width of [390, 1440]) {
+    const sdir = newDir(`cases-${width}`);
+    writeData(sdir);
+    const phone = width === 390;
+    const app = await startApp(port, sdir, 0, { RN_CASES: "1", RN_ABOUT_TEST_PORT: SITE, RN_PROPOSALS3: "on" });
+    const browser = await pw.chromium.launch();
+    try {
+      const view = { viewport: { width, height: phone ? 844 : 900 }, deviceScaleFactor: 2 };
+      const c = await browser.newContext({ ...view, permissions: ["clipboard-read", "clipboard-write"] });
+      await c.addCookies([{ name: "rn_table", value: V, url: app.base }]);
+      const g = await c.newPage();
+      const errs: string[] = [];
+      g.on("pageerror", (e) => errs.push(String(e)));
+      const shot = async (name: string, full = false) => {
+        check(`${name} at ${width}: no sideways scroll`, await g.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+        if (!shots) return;
+        await g.waitForTimeout(400);
+        await g.screenshot({ path: path.join(shots, `${name}-${width}.png`), fullPage: full });
+      };
+      const next = async (to: string) => {
+        await g.locator("[data-next]").click();
+        await g.locator(`[data-flow="${to}"]`).waitFor({ timeout: 15_000 });
+      };
+      const pick = (x: string) => g.locator(`[data-pick="${x}"]`).first().click();
+      await g.goto(`${app.base}/?p=evidence`);
+      await g.locator("[data-start]").waitFor({ timeout: 40_000 });
+      check("the start: two ways in, both apps by name", (await g.locator("[data-way]").count()) === 2 && /Claude/.test(await g.locator('[data-way="app"]').innerText()) && /ChatGPT/.test(await g.locator('[data-way="app"]').innerText()));
+      await shot("01-start", phone);
+      await g.locator('[data-way="app"]').getByRole("button", { name: /ChatGPT/ }).click();
+      await g.locator('[data-connect="chatgpt"]').waitFor();
+      check("ChatGPT not connected: its own steps", /ChatGPT/.test(await g.locator('[data-connect="chatgpt"]').innerText()));
+      await shot("02-connect-chatgpt", phone);
+      await g.locator(".cs-back").first().click();
+      await g.locator("[data-questions]").click();
+      await g.locator('[data-flow="client"]').waitFor();
+      await g.locator('[data-client="Larkfield Energy"]').click();
+      await shot("03-client");
+      await next("when");
+      await next("wrong");
+      await pick("Founders closed every deal");
+      await pick("Deals stalled after the quote");
+      await pick("Nobody trusted the forecast");
+      await pick("Leads got no reply");
+      check("a fourth pick says the limit", /3 is the most/.test(await g.locator(".cs-say").innerText()));
+      await shot("04-wrong");
+      await next("did");
+      await pick("Wrote the sales process");
+      await pick("Coached the team every week");
+      await pick("Hired reps");
+      await next("nums");
+      await pick("Win rate");
+      await pick("Days to close");
+      await g.getByLabel("Win rate, before").fill("18");
+      await g.getByLabel("Win rate, after").fill("31");
+      await g.getByLabel("Days to close, before").fill("94");
+      await g.getByLabel("Days to close, after").fill("58");
+      await pick("Their CRM");
+      await shot("05-numbers", phone);
+      await next("quote");
+      await g.getByLabel("What they said, word for word").fill("Vera gave us a sales team that runs without me.");
+      await g.getByLabel("Who said it").fill("Marcus Bell");
+      await g.getByLabel("Their title").fill("CEO");
+      await next("name");
+      await g.locator('[data-name="show"]').click();
+      await shot("06-name");
+      await g.locator("[data-next]").click();
+      await g.locator("[data-ready]").waitFor({ timeout: 30_000 });
+      const page = await g.locator("[data-ready]").innerText();
+      check("the page is made: their numbers, the quote and who said it", /Larkfield Energy/.test(page) && /31%/.test(page) && /58/.test(page) && /Marcus Bell/.test(page), page.slice(0, 900));
+      await shot("07-ready", true);
+      for (const look of ["light", "classic", "full"]) {
+        await g.locator(`[data-look="${look}"]`).click();
+        await g.locator(`[data-look="${look}"][aria-checked="true"]`).waitFor();
+        await g.waitForTimeout(300);
+        if (look !== "full") await shot(`08-look-${look}`, true);
+      }
+      await g.getByRole("button", { name: "Add the detail" }).click();
+      await g.locator('[data-flow="chart"]').waitFor();
+      await g.getByPlaceholder("New-client revenue").fill("New-client revenue");
+      const figs = g.locator(".cs-ys input.cs-in");
+      for (const [i, x] of ["$1.3M", "$1.4M", "$2.6M"].entries()) await figs.nth(i).fill(x);
+      await pick("Their books");
+      await shot("09-chart", phone);
+      await next("owned");
+      await pick("Sales process");
+      await pick("Hiring");
+      await pick("Forecast");
+      await g.getByLabel("Hiring", { exact: true }).last().fill("Two reps, both still there");
+      await next("steps");
+      await next("quote2");
+      await next("still");
+      await pick("The sales process");
+      await pick("The weekly forecast");
+      await g.locator("[data-next]").click();
+      await g.locator("[data-ready]").waitFor();
+      await g.waitForTimeout(400);
+      await shot("10-two-pages", true);
+      await g.getByRole("button", { name: "Change a line" }).click();
+      await g.locator("[data-check]").waitFor();
+      await shot("11-check", phone);
+      await g.locator("[data-looks-right]").click();
+      await g.locator("[data-use]").click();
+      await g.locator("[data-useit]").waitFor();
+      await shot("12-use", phone);
+      const dl = g.waitForEvent("download", { timeout: 30_000 });
+      await g.getByRole("button", { name: "Download PDF" }).click();
+      check("the PDF downloads", /case-study\.pdf$/.test((await dl).suggestedFilename()));
+      await g.locator('[data-usein="link"] button').click();
+      await g.getByLabel("Their name").fill("Dana Whitfield");
+      await g.getByLabel("Their company").fill("Millbrook AI");
+      await g.getByRole("button", { name: "Make the link" }).click();
+      await g.locator("[data-made]").waitFor();
+      const url = await g.evaluate(() => navigator.clipboard.readText());
+      check("the link is copied", /\/c\/[\w-]+$/.test(url), url);
+
+      const bc = await browser.newContext({ ...view, userAgent: WEB });
+      await bc.addInitScript({ content: 'Object.defineProperty(Navigator.prototype, "webdriver", { get() { return false; } })' });
+      const b = await bc.newPage();
+      b.on("pageerror", (e) => errs.push(String(e)));
+      await b.goto(`${app.base}/c/${url.split("/c/")[1]}`);
+      await b.waitForTimeout(4500);
+      const text = await b.locator("main").innerText();
+      check("the buyer's page: the work, and that Vera sees it is opened", /Larkfield Energy/.test(text) && /31%/.test(text) && /Talk to Vera/.test(text) && /see|sees/.test(text), text.slice(-500));
+      check("  nothing about the buyer or an id is in it", !/Whitfield|mem_vera|tok-/.test(await b.content()));
+      check("  no sideways scroll", await b.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+      if (shots) await b.screenshot({ path: path.join(shots, `13-public-${width}.png`), fullPage: true });
+      await b.close();
+      await g.reload();
+      await g.locator("[data-bank]").waitFor({ timeout: 40_000 });
+      check("the bank: the page, and that Dana opened it", /Dana Whitfield opened the link/.test(await g.locator("[data-bank]").innerText()), await g.locator("[data-bank]").innerText());
+      await shot("14-bank", phone);
+      await g.locator('[data-case="Larkfield Energy"]').getByRole("button", { name: "Use it" }).click();
+      await g.locator('[data-usein="link"] button').click();
+      await g.getByRole("button", { name: "Draft a follow-up" }).click();
+      await g.locator("[data-note]").waitFor();
+      const note = await g.locator("[data-note] textarea").inputValue();
+      check("the follow-up is drafted with the case study and its link", /Dana/.test(note) && note.includes("/c/"), note);
+      await shot("15-follow-up", phone);
+
+      const fc = await browser.newContext(view);
+      await fc.addCookies([{ name: "rn_table", value: tok("free"), url: app.base }]);
+      const fp = await fc.newPage();
+      await fp.goto(`${app.base}/?p=evidence`);
+      await fp.locator("[data-start]").waitFor({ timeout: 40_000 });
+      check("Free starts with the questions, and Pro is one card", (await fp.locator('[data-way="app"]').count()) === 0 && (await fp.locator("[data-plan]").count()) === 1);
+      if (shots) await fp.screenshot({ path: path.join(shots, `16-free-${width}.png`), fullPage: phone });
+      check(`no page error at ${width}`, !errs.length, errs);
+    } catch (e) {
+      check(`the walk at ${width} ran to its end`, false, String(e));
+    } finally {
+      await browser.close();
+      await app.stop();
+    }
+  }
+}
+
+try {
+  if (!process.env.CASES_SERVED_ONLY) await inProcess();
+  if (!process.env.CASES_SKIP_SERVED) await served();
+} finally {
+  site.close();
+}
+say(`\n${count.passes} passed, ${count.failures} failed`);
+process.exit(count.failures ? 1 : 0);
