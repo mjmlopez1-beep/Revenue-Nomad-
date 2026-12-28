@@ -98,7 +98,7 @@ import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
-import { checkPostings, fetchPosting, untrustedSites, type PostingFetch } from "./scan/posting";
+import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type PostingFetch } from "./scan/posting";
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
@@ -665,6 +665,8 @@ interface RoleTrack {
   absentAt?: string;
   /** Since when its postings look closed, for a role its board still listed on its last clean scan: a check on a later day that says the same closes it (checkOpenPostings). */
   goneAt?: string;
+  /** The first check on a later day than `goneAt` that said the same, when it did not close it then: a third day closes it whatever else looks closed. */
+  goneAgain?: string;
   /**
    * What kind of opportunity the listing is, who posted it, and why (lib/oppKind.ts), from the posting's own words when
    * the scan stored it. Absent: direct as far as the words go, and oppOf reads the poster again. Only direct and via
@@ -846,7 +848,7 @@ export interface State extends MessagingState {
   /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
   /** namesAside: rows that name no company are set aside (lib/notCompanies.ts, RN_NAMES_ASIDE=1). aside: the marks of an import's rows, which carry none themselves. keptRows: rows an admin said stay as they are (when), for good. */
   flags: {
-    starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; /** Revenue Nomad's site reported a page view (lib/visitors/env.ts visitorsSeen). */ siteHeard?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart;
+    starterFloor?: number; closeTier?: boolean; reachStage?: boolean; /** refileRecruiting ran. */ recruitRefiled?: true; rnSignIn?: boolean; planOpens?: boolean; /** Revenue Nomad's site reported a page view (lib/visitors/env.ts visitorsSeen). */ siteHeard?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart;
     namesAside?: true; aside?: Record<string, { at: string; kind: AsideKind }>; keptRows?: Record<string, string>;
   };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
@@ -2136,6 +2138,8 @@ async function loadServed(): Promise<State> {
     if (seedNow) {
       const remapped = remapScanFunctions(s, seedNow);
       if (remapped) console.log(`Open roles given the function their title names: ${remapped}.`);
+      const refiled = refileRecruiting(s, seedNow);
+      if (refiled !== null) console.log(`Roles at recruiting companies filed under People, given their own function: ${refiled}.`);
       // The same role listed on two boards, filed twice before the scan matched them: one role, with both links.
       const m = mergeDuplicateRoles(s, seedNow, new Date().toISOString());
       if (m.merged) console.log(`Open roles listed twice, merged into one: ${m.merged} (credits paid back for a role bought twice: ${m.refunded}).`);
@@ -17941,6 +17945,32 @@ export function remapScanFunctions(s: State, seed: Seed): number {
 }
 
 /**
+ * Seats an older rule filed under People for a word of recruiting that only says what the company does ("Fractional Sales
+ * Lead (Recruitment Agency)"): each takes the function its title names. Once, at start (flags.recruitRefiled). Only a function
+ * from the scan or our records that nobody confirmed changes. Returns how many it changed, or null when it was done before.
+ */
+export function refileRecruiting(s: State, seed: Seed): number | null {
+  if (s.flags.recruitRefiled) return null;
+  s.flags.recruitRefiled = true;
+  const seedEng = new Map(seed.engagements.map((e) => [e.id, e.fields]));
+  let changed = 0;
+  for (const id of new Set([...seedEng.keys(), ...s.engagements.map((e) => e.id)])) {
+    const k = fkey(id, "function");
+    const v = s.values[k];
+    if (v ? v.status !== "live" || !isSystem(v.by) : !seedEng.get(id)?.function) continue;
+    if ((v ? v.value : seedEng.get(id)!.function) !== "People" || (s.verifications[k] ?? []).length) continue;
+    const rv = s.values[fkey(id, "role")];
+    const role = rv ? (rv.status === "live" ? rv.value : null) : seedEng.get(id)?.role;
+    if (!role || pastRecruiting(role) === role) continue;
+    const fn = functionOf(role);
+    if (!fn || fn === "People") continue;
+    s.values[k] = { value: fn, by: "scan", at: rv?.at || v?.at || seed.builtAt, status: "live" };
+    changed++;
+  }
+  return changed;
+}
+
+/**
  * Store one scan. `found.roles` is every posting that passed the screen, newest first, not only
  * the ones that fit under a cap: a posting seen again stays open (and a closed one reopens)
  * however many there are, and only roles opened for the first time are capped, at `maxNew` a run.
@@ -18103,6 +18133,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         delete r.missAt;
         delete r.absentAt;
         delete r.goneAt;
+        delete r.goneAgain;
         keepKind(r, raw);
         // A fact the posting gives that the record still lacks, the rate first. Whatever is on the record stays.
         const known = g.engagements.get(r.engagementId);
@@ -18297,6 +18328,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         delete r.missAt;
         delete r.absentAt;
         delete r.goneAt;
+        delete r.goneAgain;
         if (r.closedAt && !claimed(r.engagementId)) {
           r.closedAt = null;
           delete r.closedBy;
@@ -18683,6 +18715,8 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
     else surv.absentAt = dup.absentAt;
     if (dup.goneAt === undefined) delete surv.goneAt;
     else surv.goneAt = dup.goneAt;
+    if (dup.goneAgain === undefined) delete surv.goneAgain;
+    else surv.goneAgain = dup.goneAgain;
   }
   if (!surv.postedAt && dup.postedAt) surv.postedAt = dup.postedAt;
   if (dup.checkedAt && (!surv.checkedAt || dup.checkedAt < surv.checkedAt)) surv.checkedAt = dup.checkedAt;
@@ -18729,11 +18763,13 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
  * A role whose every posting is clearly closed closes now, closedBy "posting-closed", and its
  * unlocks made after it was last listed are paid back as on any close (refundClosed). A role the
  * scan saw listed at `skipSeenSince` or later is left for the next run: its board still lists it.
- * Two guards, on the daily check and the one after a scan alike:
+ * Three guards, on the daily check and the one after a scan alike:
  *  - where more than half of a site's roles look closed at once, the site is not believed that day
  *    and none of them closes (untrustedSites in lib/scan/posting.ts);
  *  - a role its board listed on its last clean scan closes only when two checks on different days
- *    say so (RoleTrack.goneAt).
+ *    say so (RoleTrack.goneAt);
+ *  - where more than 5 roles and over a third of the run look closed, on whatever sites, none closes
+ *    (tooManyClosed), except one that has looked closed on two earlier days too (RoleTrack.goneAgain).
  * Anything unclear changes nothing but the date it was checked, and nothing is paid back until a role closes.
  */
 export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: string; skipSeenSince?: string; max?: number }): Promise<PostingCheckResult> {
@@ -18754,9 +18790,13 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
   if (!out.length) return { roles: 0, fetches, closed: 0, refunded: 0 };
   const lastSeenOf = new Map(targets.map((t) => [t.key, t.lastSeen]));
   const untrusted = untrustedSites(out, standing);
-  return mutate((d, seedD): PostingCheckResult => {
+  const braked = tooManyClosed(out, standing.length);
+  const res = await mutate((d, seedD): PostingCheckResult => {
     const now = iso(opts.now, new Date().toISOString());
     const closedNow: RoleTrack[] = [];
+    const today = now.slice(0, 10);
+    const before = (at: string | undefined) => !!at && at.slice(0, 10) < today;
+    let held = 0;
     // Read before the change writes a status: which seats there are, and at which company, stays as it is.
     const g = readGraph(seedD, d);
     const engs = new Set(readOf(d.engagements).map((e) => e.id));
@@ -18766,17 +18806,25 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
       if (!r || r.closedAt || r.lastSeen !== lastSeenOf.get(o.key)) continue;
       r.checkedAt = now;
       if (o.verdict !== "closed" || !engs.has(r.engagementId)) {
-        if (o.said.some((x) => x.verdict === "open")) delete r.goneAt; // it is up: an earlier look that said otherwise is void
+        // It is up: an earlier look that said otherwise is void.
+        if (o.said.some((x) => x.verdict === "open")) {
+          delete r.goneAt;
+          delete r.goneAgain;
+        }
         continue;
       }
       if (o.said.some((x) => x.verdict === "closed" && x.sites.some((site) => untrusted.has(site)))) continue;
-      // Its board listed it on its last clean scan (or never had one): one look is not enough.
+      // Its board listed it on its last clean scan (or never had one): one look is not enough. Nor are two while too much looks closed.
       const okAt = d.scan.boards?.[r.source]?.lastOkAt ?? null;
-      if ((!okAt || r.lastSeen >= okAt) && !(r.goneAt && r.goneAt.slice(0, 10) < now.slice(0, 10))) {
+      const enough = braked ? before(r.goneAgain) : before(r.goneAt) || (!!okAt && r.lastSeen < okAt);
+      if (!enough) {
+        if (before(r.goneAt)) r.goneAgain ??= now;
         r.goneAt ??= now;
+        if (braked) held++;
         continue;
       }
       delete r.goneAt;
+      delete r.goneAgain;
       r.closedAt = now;
       r.closedBy = "posting-closed";
       const sk = fkey(r.engagementId, "status");
@@ -18796,8 +18844,10 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
       for (const e of g.engagements.values()) if (at.has(e.companyId) && isOpenRole(e, read, tracks)) open.add(e.companyId);
       refunded = refundClosed(d, closedNow, (companyId) => open.has(companyId), now);
     }
-    return { roles: out.length, fetches, closed: closedNow.length, refunded };
+    return { roles: out.length, fetches, closed: closedNow.length, refunded, ...(braked ? { held } : {}) };
   }, { graph: true });
+  if (res.held) console.log(`posting check: ${out.filter((x) => x.verdict === "closed").length} of ${out.length} roles look closed at once, ${res.held} left open for another day's look`);
+  return res;
 }
 
 /** Companies on Merlin with a website of their own, for career feed discovery: the most seats on file first. Never a firm or a placeholder. */

@@ -105,6 +105,8 @@ export interface PostingCheckResult {
   closed: number;
   /** Unlocks paid back on those roles. */
   refunded: number;
+  /** Set when too much of the run looked closed at once: how many roles were left open for another day's look. */
+  held?: number;
 }
 
 /** Everything one member's weekly email needs. No other member's data. */

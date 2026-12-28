@@ -3,7 +3,7 @@
  * scripts/test-scan.mts starts each scenario in its own process, because the server module
  * keeps its state in memory and every scenario needs a fresh table. To run one by hand:
  *
- *   npx tsx scripts/scan-scenarios.mts <cap|health|baseline|dates|refunds|names|small|claimgone|notfractional|seniority|functions|postingcheck|badday|intake|dupes|careers>
+ *   npx tsx scripts/scan-scenarios.mts <cap|health|baseline|dates|refunds|names|small|claimgone|notfractional|seniority|functions|postingcheck|badday|manysites|intake|dupes|careers>
  *
  * It runs on a made-up seed in a temporary data folder. No network, and nothing from the real
  * seed. Prints PASS and FAIL lines, then "##RESULT <passed> <failed>".
@@ -69,6 +69,7 @@ console.warn = () => {};
 console.log = ((log) => (...a: unknown[]) => (/^(PASS|FAIL|##)/.test(String(a[0])) ? log(...a) : undefined))(console.log);
 
 const t = await import("../lib/table");
+const { tooManyClosed } = await import("../lib/scan/posting");
 
 /** One role as a job board would hand it over. */
 const sr = (company: string, title: string, over: Partial<ScanRole> = {}): ScanRole => ({
@@ -634,6 +635,20 @@ async function functions() {
   eq("the remapped functions are written with the next change, as the scan's", [written.values["e_fcfo.function"]?.value, written.values["e_fcfo.function"]?.by, written.values["e_fcto.function"]?.value], ["Finance", "scan", "Technology"]);
   eq("dated with the role, so the record doesn't read as just updated", written.values["e_fcfo.function"]?.at, at);
   eq("a GTM title with no function is left to the view, which reads it from the title", [written.values["e_fvps.function"], fnOf(v0, "Salesfirst")], [undefined, "Sales"]);
+  // Filed under People for a word of recruiting that only says what the company does: once, and never over a member.
+  const refile = (() => {
+    const rec = (id: string, title: string, fn: string, by = "scan") => ({ [`${id}.role`]: v(title), [`${id}.function`]: v(fn, by) });
+    const ids = ["r_lead", "r_ae", "r_real", "r_member", "r_seen", "r_other"];
+    const old = {
+      flags: {} as Record<string, unknown>, verifications: { "r_seen.function": ["m2"] }, engagements: ids.map((id) => ({ id })),
+      values: { ...rec("r_lead", "Fractional Sales Lead (Recruitment Agency)", "People"), ...rec("r_ae", "Account Executive, Recruiting", "People"), ...rec("r_real", "Sales Recruiter", "People"), ...rec("r_member", "Fractional Sales Lead (Recruitment Agency)", "People", "m1"), ...rec("r_seen", "Fractional Sales Lead (Recruitment Agency)", "People"), ...rec("r_other", "Fractional Sales Lead (Recruitment Agency)", "Growth") } as Record<string, { value: string }>,
+    };
+    const withSeed = { builtAt: at, engagements: [{ id: "r_seed", companyId: "c", fields: { role: "Fractional Marketing Manager for Recruiting Firm", function: "People" } }] };
+    const run = () => t.refileRecruiting(old as never, withSeed as never);
+    return [run(), run(), [...ids, "r_seed"].map((id) => old.values[`${id}.function`]?.value)];
+  })();
+  eq("roles an older rule filed under People for their company's trade take their own function, once", refile, [3, null, ["Sales", "Sales", "People", "People", "People", "Growth", "Marketing"]]);
+  eq("  and it runs at start, marked done with the next change", written.flags.recruitRefiled, true);
   const remap = t.remapScanFunctions as (s: unknown, seed: unknown) => number;
   eq("the first pass over the old state changes 2 roles", remap(before, seed), 2);
   eq("a second pass changes nothing", [remap(written, seed), written.values["e_fctl.function"]?.by], [0, "m1"]);
@@ -810,6 +825,39 @@ async function badday() {
   eq("a hiring system that answers with an empty list closes none of a company's roles", [e1.closed, e2.closed, (await open()) - was], [0, 0, 4]);
 }
 
+/** Forty roles on forty sites that all look closed at once: Merlin's own bad day, for two days, and the truth on the third (reviewer, Dec 28, 2026). */
+async function manysites() {
+  const T0 = REAL_NOW - 30 * DAY;
+  const all = Array.from({ length: 40 }, (_, i) => sr(`Manysite${i} Labs`, "Fractional VP Sales", { function: "Sales", url: `https://co${i}.example.org/jobs/${i}` }));
+  const board = (n: number) => [{ source: "board", fetched: 200, matched: n }];
+  await scan(all, board(40), T0);
+  await unlockAll("tok-sal", [{ entity: "company", id: companyOf(await admin(), "Manysite1 Labs")!.id, field: "identity" }]);
+  const paid = await credits("tok-sal");
+  check("Sal paid for one of them", paid < 25, paid);
+  const gone = (n: number) => async (url: string) => (Number(url.split("/").pop()) < n ? { status: 404, url, text: "" } : { status: 200, url, text: "<p>Apply now</p>" });
+  const look = (n: number, day: number) => t.checkOpenPostings({ fetch: gone(n), now: iso(T0 + day * DAY) });
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => void lines.push(a.join(" "));
+  const d1 = await look(40, 1);
+  console.log = log;
+  eq("the log says it, in counts alone", lines.filter((x) => /^posting check: 40 of 40 roles look closed at once, 40 left open/.test(x)).length, 1);
+  const [d2, d2b] = [await look(40, 2), await t.checkOpenPostings({ fetch: gone(40), now: iso(T0 + 2 * DAY + HOUR) })];
+  eq("40 roles on 40 sites answer 404 two days running: none closes, nothing is paid back, and the run says so", [d1, d2, d2b].map((r) => [r.roles, r.closed, r.refunded, r.held]), Array(3).fill([40, 0, 0, 40]));
+  await look(0, 3);
+  const [e1, e2] = [await look(40, 4), await look(40, 5)];
+  eq("  every page is up again on the third: the count starts over", [e1.closed, e2.closed, await credits("tok-sal")], [0, 0, paid]);
+  const e3 = await look(40, 6);
+  eq("  the third day in a row that says the same closes them, and pays back then", [e3.closed, e3.held, await credits("tok-sal")], [40, 0, 25]);
+
+  // A role its board stopped listing closes on one look, but not on such a day.
+  await scan(all, board(40), T0 + 7 * DAY);
+  await scan(all.slice(15), board(25), T0 + 8 * DAY);
+  eq("a role its board no longer lists waits too, while 15 of 40 look closed", (({ closed, held }) => [closed, held])(await look(15, 8.1)), [0, 15]);
+  eq("  13 of 40 is no more than a third: they close", (({ closed, held }) => [closed, held])(await look(13, 8.2)), [13, undefined]);
+  eq("  and so do 5 of a handful", [tooManyClosed(Array(5).fill({ verdict: "closed" })), tooManyClosed(Array(6).fill({ verdict: "closed" })), tooManyClosed(Array(6).fill({ verdict: "closed" }), 12)], [false, true, false]);
+}
+
 /** The same role from two boards, in one scan or across scans: one role with both links. */
 async function intake() {
   const board = [{ source: "fractionaljobs", fetched: 10, matched: 1 }];
@@ -958,7 +1006,7 @@ async function careers() {
   check("  a miss is looked up again after a month", calls.length > 0 && c3.sources.length === 1, calls);
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, intake, dupes, careers };
+const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, manysites, intake, dupes, careers };
 const name = process.argv[2] ?? "";
 try {
   if (!SCENARIOS[name]) throw new Error(`unknown scenario "${name}". One of: ${Object.keys(SCENARIOS).join(", ")}`);

@@ -701,20 +701,23 @@ const SALES_WORK =
 
 /** The company or its trade, not the job: "Recruitment Agency", "Recruiting Tech". */
 export const RECRUITING_TRADE = /\b(?:recruit(?:ing|ment)|talent (?:acquisition|sourcing)|headhunting)\s+(?:[\w-]+\s+)?(?:firm|agency|agencies|company|startup|start-up|business|industry|sector|tech|technology|software|saas|platform|marketplace|services|tools?)\b/gi;
-/** The job a title opens with: what follows a comma, a bracket or "for" says where, or for whom. */
-export const titleHead = (t: string): string => t.split(/[,([]|\sfor\s/i)[0];
+/** Words before a dash that say how the work is done, not what it is ("Contract - Sales Recruiter"). */
+const HOW_FIRST = /^\s*(?:(?:remote|hybrid|on-?site|urgent|new|contract|freelance|fractional|interim|temporary|part[\s-]time|full[\s-]time)\s*)+\s[-\u2013\u2014]\s+/i;
+/** The job a title opens with: what follows a comma, a bracket, a dash or "for" says where, or for whom. */
+export const titleHead = (t: string): string => t.replace(HOW_FIRST, "").split(/[,([]|\sfor\s|\s[-\u2013\u2014]+\s/i)[0];
 /**
  * A title without the recruiting that is only the company's trade: "Fractional Sales Lead (Recruitment Agency)" and "Account
  * Executive, Recruiting" are sales jobs. As written wherever the rest names no function of its own ("Director, Recruiting").
  */
 export function pastRecruiting(role: string | null | undefined): string {
   const t = String(role ?? "");
-  if (!/recruit|talent|headhunt|sourc/i.test(t)) return t;
+  const hiring = /recruit|talent|headhunt|sourc/i;
+  if (!hiring.test(t)) return t;
   const bare = t.replace(RECRUITING_TRADE, " ");
   // Said aside, the trade is never the job's own; inside the title it may be all there is ("Recruitment Services Manager").
   if (bare !== t && (titleHead(bare) === titleHead(t) || functionOfWords(bare))) return pastRecruiting(bare);
   const head = titleHead(t);
-  const fn = head === t ? null : functionOfWords(head);
+  const fn = head === t || hiring.test(head) ? null : functionOfWords(head);
   return fn && fn !== "Executive" && fn !== "Other" ? head : t;
 }
 

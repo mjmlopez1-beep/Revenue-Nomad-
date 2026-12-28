@@ -346,6 +346,18 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
     quoted("Denver", `<p>CEO</p><p>Renee Oduya</p><h2>Sales</h2><h3>Marcus Bell</h3><p>VP of Sales</p>`),
   ].map(who), Array(6).fill(["Renee Oduya", "Marcus Bell"]));
   eq("  and a customer's job right over the team's first name stays the customer's", [who(quoted("Arlo", `<p>Owner / Founder</p><div><h3>Renee Oduya</h3><p>CEO</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`))], [["Renee Oduya", "Marcus Bell"]]);
+  // The customer's name and job on one line, or on two, over a list in plain text: the company gets no leader from it, named or not.
+  const plain = `<p>Renee Oduya</p><p>CEO</p><p>Marcus Bell</p><p>CFO</p>`;
+  const list = (body: string) => { const g = peopleOn(page(`<h1>Our team</h1>${body}`)); return [g.top, g.fns.Finance, /Sales/.test(JSON.stringify(g))]; };
+  const said1 = "“The orders now leave our back door well before noon, every day.”";
+  eq("people: a quote's signature with a job over a plain list says nothing of the company", [
+    `<p>${said1}</p><p>Arlo, VP of Sales</p>${plain}`,
+    `<p>${said1}</p><p>Arlo K. - VP of Sales</p>${plain}`,
+    `<p>${said1}</p><p>— Arlo, VP of Sales</p>${plain}`,
+    `<p>${said1}</p><p>Arlo</p><p>VP of Sales</p>${plain}`,
+    `<p>${said1}</p><p>Arlo, VP of Sales</p>${card("Renee Oduya", "CEO")}${card("Marcus Bell", "CFO")}`,
+    `${plain}<p>${said1}</p><p>Arlo, VP of Sales</p>`,
+  ].map(list), Array(6).fill(["Renee Oduya", "Marcus Bell", false]));
   eq("people: a title at another company is held there", [card("Marcus Bell", "Chief Revenue Officer, Larkfield Energy"), card("Marcus Bell", "CFO of Norwood Dental"), `<p>Marcus Bell, CFO of Norwood Dental, says the books close in a day.</p>`].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(["Renee Oduya"]));
   eq("  an area or a region after the comma is what they lead", [card("Marcus Bell", "VP of Sales, Diagnostics"), card("Marcus Bell", "Chief Financial Officer, North America"), card("Marcus Bell", "Director, Soil Programs")].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(both));
   eq("people: guests, people remembered and those a firm works with are not its staff", ["On our podcast", "In memory of", "Leaders we work with", "Upcoming webinars", "Past events", "Our partners"].map((h) => everyone(`<h1>Our team</h1>${boss}<h2>${h}</h2>${card("Marcus Bell", "VP of Sales")}`)), Array(6).fill(["Renee Oduya"]));
