@@ -5,18 +5,18 @@
  * their Revenue Nomad profile, and the case studies they send by private link (where Evidence Bank is open to them). Any one works alone.
  * A member with no Revenue Nomad profile makes one there, in a new tab, and this page finds it by their sign-in email and nothing else.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import type { LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, NOTICE, OWN_FIRM, YOURS_ONLY, companySiteWords } from "@/lib/visitors/words";
+import { ADD_WORDS, NOTICE, OWN_FIRM, companySiteWords, noProfileWords } from "@/lib/visitors/words";
 import { HowThis } from "../../HowThis";
 import { openEvidence } from "../../evidence/open";
 import { copyText } from "../../hooks";
 import { openSettings } from "../../settings/at";
 import { useApp } from "../../shell/pages";
 import { Ic } from "../icons";
-import { ALERT_ROW, AskFunction, OwnFirm, ask, useAddProfile } from "../Looking";
+import { ALERT_ROW, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
 
 /** Where a fractional makes a Revenue Nomad profile. */
 export const RN_SIGNUP = "https://www.revenuenomad.com/signup";
@@ -34,6 +34,32 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   /** The website they typed is this company's on file: is it their own firm? */
   const [firm, setFirm] = useState<string | null>(null);
   const profile = useAddProfile(set, true);
+  /** Where they last asked for their profile, how often Revenue Nomad had none, and so what the card says. */
+  const [from, setFrom] = useState<"row" | "card">("row");
+  const [missed, setMissed] = useState(0);
+  /** A tap that opens a card below, or changes the profile's row, brings it to them: on a phone it is off the screen otherwise. */
+  const box = useRef<HTMLDivElement>(null);
+  const [go, setGo] = useState<{ to: "card" | "row"; n: number }>({ to: "card", n: 0 });
+  const bring = (to: "card" | "row") => setGo((g) => ({ to, n: g.n + 1 }));
+  useEffect(() => {
+    const at = go.n ? box.current?.querySelector<HTMLElement>(go.to === "card" ? "[data-look-card]" : "[data-look-profile]") : null;
+    if (!at) return;
+    // Its field, when it has one, else its headline: a screen reader says where they are.
+    const says = go.to === "card" ? (at.querySelector<HTMLElement>("#lk-site") ?? at.querySelector("h2")) : null;
+    if (says?.tagName === "H2") says.tabIndex = -1;
+    says?.focus({ preventScroll: true });
+    at.scrollIntoView({ block: go.to === "card" ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [go]);
+  /** Looks for their profile now, by their sign-in email. None there: the card with what to do. */
+  const look = async (at: "row" | "card") => {
+    setFrom(at);
+    setAdding(false);
+    if (at === "row") bring("row");
+    const came = await profile.add();
+    if (came === "none") (setMissed((n) => n + 1), setMine(true), bring("card"));
+    else if (came === "linked") (setMine(false), bring("row"));
+    else if (at === "row" && came !== "settings") bring("row"); // longer now: its way back in stays on the screen
+  };
   const send = async (body: object) => {
     setBusy(true);
     const r = await ask(body);
@@ -42,6 +68,17 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
     else if (r.firm) setFirm(r.firm);
     else toast(r.error!, true);
     return !!r.view;
+  };
+  /** What is wrong with the website in the field, said by it and never over it. */
+  const [no, setNo] = useState<Refused | null>(null);
+  const addSite = async (yes: boolean) => {
+    setBusy(true);
+    const r = await ask({ op: "site", website: site, ...(yes ? { mine: true } : {}), ...(editing ? { id: edit } : {}) });
+    setBusy(false);
+    setFirm(r.firm ?? null);
+    setNo(r.view || r.firm ? null : { text: r.error!, profile: !!r.profile });
+    if (r.view) (set(r.view), setEdit(null), setAdding(false));
+    bring("card");
   };
   const sites = view.places.filter((p) => p.kind === "website");
   /** A company's on file is none of theirs: they add their own. */
@@ -63,7 +100,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const copy = (words: string, said: string) => void copyText(words).then((ok) => toast(ok ? said : words, !ok));
   const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
   return (
-    <div className="lk-set">
+    <div className="lk-set" ref={box}>
       <article className="lk-detail">
         {none && on ? <span className="lk-tab">{heard && rn?.linked && rn.on ? "Your profile is on" : "Your website is on"}</span> : null}
         <h1 className="lk-h1">{title}</h1>
@@ -81,7 +118,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               {!p.company ? (
                 sw(p, p.website!)
               ) : p.tie ? null : (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void send({ op: "site", website: p.website, mine: true })}>
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void send({ op: "site", website: p.website, mine: true }).then((ok) => ok && bring("card"))}>
                   {OWN_FIRM.yes}
                 </button>
               )}
@@ -94,27 +131,27 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
                 <b>Your website</b>
                 <small>Add one line, about 2 minutes</small>
               </div>
-              <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => (setAdding(true), setMine(false))}>
+              <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => (setAdding(true), setMine(false), bring("card"))}>
                 {heard ? "Add it" : "Add your website"}
               </button>
             </li>
           ) : null}
           {rn ? (
-            <li>
+            <li data-look-profile>
               <BrandLogo brand="revenue-nomad" size={42} named />
               <div>
                 <b>Revenue Nomad profile</b>
-                <small>{!heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
-                {rn.linked || mine ? null : (
-                  <button type="button" className="lk-drop" onClick={() => (setMine(true), setAdding(false))}>
+                <small role="status">{from === "row" && profile.busy ? ADD_WORDS.busy : from === "row" && profile.said && profile.said.step !== "none" ? profile.said.text : profile.said?.step === "linked" ? profile.said.text : !heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
+                {rn.linked ? null : (
+                  <button type="button" className="lk-drop" disabled={profile.busy} onClick={() => void look("row")}>
                     I already have one
                   </button>
                 )}
               </div>
               {rn.linked ? (
                 sw(rn, "Revenue Nomad profile")
-              ) : mine ? null : (
-                <a className={`m-btn ${view.sites ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} href={RN_SIGNUP} target="_blank" rel="noopener noreferrer" onClick={() => (setMine(true), setAdding(false))}>
+              ) : (
+                <a className={`m-btn ${view.sites ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} href={RN_SIGNUP} target="_blank" rel="noopener noreferrer" onClick={() => (setMine(true), setAdding(false), bring("card"))}>
                   Create it
                 </a>
               )}
@@ -135,21 +172,24 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
         </ul>
       </article>
       {finding ? (
-        <article className="lk-detail" data-look-find>
+        <article className="lk-detail" data-look-find data-look-card>
           <span className="lk-tab">Almost there</span>
-          <h2>Finish your profile on Revenue Nomad.</h2>
-          <p className="l2-p">Use the same email there as here.</p>
-          <p className="l2-mail">{c.me.email}</p>
-          <button type="button" className="m-btn m-btn-primary" disabled={profile.busy} aria-busy={profile.busy} onClick={profile.add}>
+          <h2>{missed ? noProfileWords(c.me.email ?? "your sign-in email") : "Finish your profile on Revenue Nomad."}</h2>
+          <p className="l2-p">{missed ? "Use that email on Revenue Nomad, then look again." : "Use the same email there as here."}</p>
+          {missed ? null : <p className="l2-mail">{c.me.email}</p>}
+          <button type="button" className="m-btn m-btn-primary" disabled={profile.busy} aria-busy={profile.busy} onClick={() => void look("card")}>
             {profile.busy ? ADD_WORDS.busy : "Find my profile"}
           </button>
+          <p className="l2-said" role="status">
+            {from === "card" && profile.said ? (profile.said.step === "none" ? (missed > 1 ? ADD_WORDS.again : null) : profile.said.text) : null}
+          </p>
           <a className="m-btn m-btn-secondary" href={RN_SIGNUP} target="_blank" rel="noopener noreferrer">
             Finish on Revenue Nomad
           </a>
         </article>
       ) : null}
       {finding ? null : view.sites && waits && !editing ? (
-        <article className="lk-detail" data-look-line>
+        <article className="lk-detail" data-look-line data-look-card>
           <span className="lk-tab">Your website</span>
           <h2>Put this line on every page of {waits.website}.</h2>
           <button type="button" className="m-btn m-btn-primary" onClick={() => copy(waits.line!, "Copied, now paste it just before </head> on your website.")}>
@@ -171,30 +211,20 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
             </button>
           </HowThis>
           {waits.connected ? null : (
-            <button type="button" className="lk-text" onClick={() => (setSite(waits.website!), setEdit(waits.id))}>
+            <button type="button" className="lk-text" onClick={() => (setSite(waits.website!), setNo(null), setEdit(waits.id), bring("card"))}>
               Change the website
             </button>
           )}
         </article>
       ) : view.sites && firm && (editing || (adding && !has)) ? (
-        <article className="lk-detail">
+        <article className="lk-detail" data-look-card>
           <span className="lk-tab">Your website</span>
-          <OwnFirm firm={firm} busy={busy} yes={() => void send({ op: "site", website: site, mine: true, ...(editing ? { id: edit } : {}) }).then((ok) => ok && (setFirm(null), setEdit(null), setAdding(false)))} no={() => (setFirm(null), setSite(""))} />
+          <OwnFirm firm={firm} busy={busy} yes={() => void addSite(true)} no={() => (setFirm(null), setSite(""), bring("card"))} />
         </article>
       ) : view.sites && (editing || (adding && !has)) ? (
-        <article className="lk-detail" data-look-site>
-          <span className="lk-tab">Your website</span>
+        <article className="lk-detail" data-look-site data-look-card>
           <h2>What is your website?</h2>
-          <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site, ...(editing ? { id: edit } : {}) }).then((ok) => ok && (setEdit(null), setAdding(false))))}>
-            <label className="lk-label" htmlFor="lk-site">
-              Your website
-            </label>
-            <input id="lk-site" className="lk-in-site" autoFocus inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="yourname.com" value={site} onChange={(e) => setSite(e.target.value)} />
-            <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
-              {editing ? "Save my website" : "Add my website"}
-            </button>
-            <p className="l2-p">{YOURS_ONLY}</p>
-          </form>
+          <SiteForm site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy} no={no} add={rn && !rn.linked ? () => (setNo(null), void look("row")) : null} submit={() => void addSite(false)} />
         </article>
       ) : null}
       {view.fn ? null : <AskFunction />}

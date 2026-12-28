@@ -462,11 +462,11 @@ try {
     await shot(s, "setup", w);
     await s.getByRole("button", { name: "I already have one" }).click();
     await s.locator("[data-look-find]").waitFor();
-    check("the way back says which email to use there", (await s.locator("[data-look-find]").innerText()).includes("none@merlin-people-made-up.co"));
+    check("I already have one looks at once: none there, and the card says which email was looked for, with its two buttons", (await s.locator("[data-look-find] :is(.lk-tab, h2, .l2-p, .l2-mail, .m-btn)").allInnerTexts()).join(" | ") === "Almost there | No public profile uses none@merlin-people-made-up.co. | Use that email on Revenue Nomad, then look again. | Find my profile | Finish on Revenue Nomad", await s.locator("[data-look-find]").innerText());
     await shot(s, "setup-profile", w);
     await s.getByRole("button", { name: "Find my profile" }).click();
     await sleep(1200);
-    check("not there yet: it says so, and the page and its button stay", (await s.locator("[data-look-find]").count()) === 1 && (await s.getByRole("button", { name: "Find my profile" }).count()) === 1);
+    check("not there yet: it says so, and the page and its button stay", (await s.locator("[data-look-find]").count()) === 1 && (await s.getByRole("button", { name: "Find my profile" }).count()) === 1 && (await s.locator("[data-look-find] .l2-said").innerText()) === "Your profile isn't public there yet. Try again in 10 minutes." && (await s.getByRole("button", { name: "I already have one" }).count()) === 1);
     await s.getByRole("button", { name: "Add it" }).click();
     await s.locator("#lk-site").fill("www.ju.example");
     await s.getByRole("button", { name: "Add my website" }).click();
@@ -520,12 +520,14 @@ try {
     await listed(d);
     const asked = await h1(d);
     await d.getByRole("button", { name: "I already have one" }).click();
-    await d.getByRole("button", { name: "Find my profile" }).click();
     await d.locator("[data-look-find] [aria-busy=false]").waitFor();
     await sleep(61_000);
     known = true;
-    await d.getByRole("button", { name: "Find my profile" }).click();
-    await d.getByText("Your profile is on").waitFor();
+    await d.getByRole("button", { name: "I already have one" }).click();
+    await d.getByText("Your profile is on", { exact: true }).waitFor();
+    const row = d.locator("[data-look-profile]");
+    known = false;
+    check("found: its row says so and has its switch, on", (await row.innerText()).includes("Your Revenue Nomad profile is on Merlin now.") && (await row.getByRole("switch").getAttribute("aria-checked")) === "true" && (await row.getByRole("button", { name: "I already have one" }).count()) === 0, await row.innerText());
     check("a profile with the same email there is found a minute after it was not, and is on", asked === "See which companies look at you." && (await d.locator("[data-look-find]").count()) === 0 && (await h1(d)) === "Merlin will tell you when a company looks.", await d.locator("[data-looking]").innerText());
     await d.context().close();
   }
@@ -611,11 +613,162 @@ try {
   await early.stop();
   heardIs(true);
 
+  /* a website that can't be theirs: said in words under the field, on a phone too, and revenuenomad.com is an admin's to add */
+  {
+    heardIs(true);
+    const own = await next({ RN_ADMIN_EMAILS: "go@merlin-people-made-up.co" });
+    const REAL = "revenuenomad.com is Revenue Nomad's website. Add your profile there instead.";
+    const CASES: [string, string, string][] = [
+      ["rn", "revenuenomad.com", REAL],
+      ["merlin", "merlin.revenuenomad.com", "merlin.revenuenomad.com is Merlin's website. Type a website of your own."],
+      ["shared", "linkedin.com/in/renee-oduya", "linkedin.com is shared by many people. Type a website of your own."],
+      ["mail", "gmail.com", "gmail.com is an email provider. Type your own website's address."],
+      ["builder", "carrd.co", "carrd.co belongs to a website builder. Type your own website's address."],
+      ["typed", "vera tran", "Your website needs its whole address, like yourname.com."],
+    ];
+    for (const w of [Number(process.env.LOOK2_WIDE ?? 1280), 390]) {
+      await db.query("DELETE FROM visitor_sites WHERE member IN ('mem_none', 'mem_go')");
+      const p = await open("none", w);
+      await listed(p);
+      await p.locator(".l2-places button", { hasText: /^(Add it|Add your website)$/ }).click();
+      const card = p.locator("[data-look-site]");
+      const field = p.locator("#lk-site");
+      check(`the card at ${w} asks once: a headline, and a name for the field that only a screen reader says`, (await card.innerText()).replace(/\s*\n\s*/g, " | ") === "What is your website? | Add my website | Add only a website that is yours." && (await field.getAttribute("aria-label")) === "Your website", await card.innerText());
+      await shot(p, "own-ask", w);
+      const none: unknown[] = [];
+      for (const [name, typed, says] of CASES) {
+        await field.fill(typed);
+        await p.keyboard.press("Enter");
+        await p.locator("#lk-site-no", { hasText: says }).waitFor();
+        await sleep(300);
+        const at = await card.evaluate((c) => {
+          const r = (e: Element) => e.getBoundingClientRect();
+          const [input, no, go] = [c.querySelector("#lk-site")!, c.querySelector("#lk-site-no")!, c.querySelector("button[type=submit]")!];
+          const mid = r(go);
+          const top = document.elementFromPoint(mid.left + mid.width / 2, mid.top + mid.height / 2);
+          return { under: r(no).top >= r(input).bottom && r(no).bottom <= r(go).top, free: !!top && go.contains(top), alert: no.getAttribute("role"), points: input.getAttribute("aria-describedby") === no.id && input.getAttribute("aria-invalid") === "true", focus: document.activeElement === input, notes: [...document.querySelectorAll(".toast")].filter((e) => (e as HTMLElement).offsetParent).length };
+        });
+        const ok = at.under && at.free && at.alert === "alert" && at.points && at.focus && !at.notes && (await field.inputValue()) === typed && (await card.getByRole("button", { name: "Add my profile" }).count()) === (name === "rn" ? 1 : 0);
+        check(`"${typed}" at ${w}: why is under the field, over no button, and what was typed stays`, ok, at);
+        await shot(p, `own-${name}`, w);
+        await field.press("End");
+        await field.pressSequentially("x");
+        none.push(await p.locator("#lk-site-no").innerText());
+      }
+      check(`typing again at ${w} takes the words away`, none.every((x) => x === ""), none);
+      await field.fill("www.revenuenomad.com");
+      await p.keyboard.press("Enter");
+      await card.getByRole("button", { name: "Add my profile" }).click();
+      await p.locator("[data-look-find]").waitFor();
+      check(`Add my profile at ${w} opens the profile's own step`, (await card.count()) === 0 && (await p.getByRole("button", { name: "Find my profile" }).count()) === 1);
+      await shot(p, "own-profile", w);
+      await p.context().close();
+
+      const a = await open("go", w);
+      await listed(a);
+      if (!(await a.locator("[data-looking=setup]").count())) await a.getByRole("button", { name: "Where Merlin looks" }).click();
+      await a.locator(".l2-places button", { hasText: /^(Add it|Add your website)$/ }).click();
+      await a.locator("#lk-site").fill("www.revenuenomad.com");
+      await a.getByRole("button", { name: "Add my website" }).click();
+      await a.locator("[data-look-line]").waitFor();
+      check(`an admin adds revenuenomad.com at ${w}, and has the line to paste, with nothing asked`, (await a.locator("[data-look-line] h2").innerText()).replace(/\s+/g, " ") === "Put this line on every page of revenuenomad.com." && (await a.locator("[data-look-firm]").count()) === 0);
+      await shot(a, "own-admin", w);
+      await a.context().close();
+    }
+    // Every tap that opens a card below, on a phone: what is on the screen then, with nobody scrolling.
+    for (const w of [390, 320]) {
+      await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+      const p = await open("none", w);
+      await p.setViewportSize({ width: w, height: w === 320 ? 568 : 700 });
+      await listed(p);
+      /** The words and buttons in the card (or row) a thumb can reach now, none under a bar. */
+      const seen = async (at: string) => (await sleep(500), p.locator(at).evaluate((c) => [...c.querySelectorAll<HTMLElement>("h2, .l2-p, .l2-mail, .lk-no, small, input, button, a.m-btn")].filter((e) => {
+        const r = e.getBoundingClientRect();
+        if (!r.width || r.top < 0 || r.bottom > innerHeight) return false;
+        const top = document.elementFromPoint(r.left + Math.min(20, r.width / 2), r.top + r.height / 2);
+        return !!top && (e.contains(top) || top.contains(e));
+      }).map((e) => (e instanceof HTMLInputElement ? `[${e.value || e.placeholder}]` : e.innerText.trim())).filter(Boolean)));
+      const on = async (name: string, at: string, need: string[], focus: string) => {
+        const got = await seen(at);
+        const where = await p.evaluate(() => (document.activeElement as HTMLElement).id || (document.activeElement as HTMLElement).innerText);
+        console.log(`  ${w} ${name}: ${got.join(" | ")}`);
+        check(`${name} at ${w}: its card is on the screen with nobody scrolling, and focus is on it`, need.every((x) => got.some((g) => g.replace(/\s+/g, " ").includes(x))) && where.replace(/\s+/g, " ").includes(focus), { got, where });
+        if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `tap-${name.toLowerCase().replace(/[^a-z]+/g, "-")}-${w}.png`) });
+      };
+      const NONE = "No public profile uses none@merlin-people-made-up.co.";
+      const row = p.locator("[data-look-profile]");
+      const have = row.getByRole("button", { name: "I already have one" });
+      // Slow, then no answer, then one that didn't go through.
+      const posts: string[] = [];
+      let say: "later" | "failed" | "gone" = "later";
+      await p.route("**/api/rnlink", async (q) => {
+        posts.push(q.request().postData() ?? "");
+        await sleep(900);
+        if (say === "gone") return q.abort();
+        return say === "later" ? q.fulfill({ json: { rnlink: { on: true, status: "later", linked: false, review: null } } }) : q.fulfill({ status: 429, json: { error: "That's a lot at once. Give it a few minutes." } });
+      });
+      for (const [what, words] of [["later", "Revenue Nomad didn't answer. Try again in 10 minutes."], ["failed", "That's a lot at once. Give it a few minutes."], ["gone", "That didn't go through. Try again."]] as const) {
+        say = what;
+        await have.click();
+        await sleep(300);
+        const busy = await row.locator("small").innerText();
+        await row.getByText(words).waitFor();
+        await sleep(400);
+        const got = await seen("[data-look-profile]");
+        check(`I already have one at ${w}, ${what}: the row says it is looking, then what came of it, and stays as it was to tap again`, busy === "Looking for it" && got.includes(words) && got.includes("I already have one") && !(await p.locator(".toast").count()) && !(await p.locator("[data-look-card]").count()), { busy, got });
+        if (SHOTS && what === "later") await p.screenshot({ path: path.join(SHOTS, `tap-no-answer-${w}.png`) });
+      }
+      check(`only the member's own sign-in email is looked up: nothing is sent but the word find (${w})`, posts.length === 3 && posts.every((x) => x === '{"op":"find"}'), posts);
+      await p.unroute("**/api/rnlink");
+      await have.click();
+      await p.locator("[data-look-find]").waitFor();
+      await on("I already have one", "[data-look-find]", [NONE, "Find my profile"], NONE);
+      await have.click();
+      await sleep(1200);
+      await on("I already have one, again", "[data-look-find]", [NONE, "Find my profile"], NONE);
+      await p.locator(".l2-places button", { hasText: /^(Add it|Add your website)$/ }).click();
+      await on("Add it", "[data-look-site]", ["What is your website?", "[yourname.com]", "Add my website"], "lk-site");
+      await p.locator("#lk-site").fill("gmail.com");
+      await p.keyboard.press("Enter");
+      await p.locator("#lk-site-no", { hasText: "gmail.com" }).waitFor();
+      await on("A website refused", "[data-look-site]", ["[gmail.com]", "gmail.com is an email provider.", "Add my website"], "lk-site");
+      await p.locator("#lk-site").fill("ju.example");
+      await p.getByRole("button", { name: "Add my website" }).click();
+      await p.locator("[data-look-firm]").waitFor();
+      await on("The own firm question", "[data-look-card]", ["Is Juniper Grid your own firm?", "Yes, it's mine", "Use another website"], "Is Juniper Grid your own firm?");
+      await p.getByRole("button", { name: "Use another website" }).click();
+      await on("Use another website", "[data-look-site]", ["What is your website?", "Add my website"], "lk-site");
+      await p.locator("#lk-site").fill("niaviewmade.example");
+      await p.getByRole("button", { name: "Add my website" }).click();
+      await p.locator("[data-look-line]").waitFor();
+      await on("Add my website", "[data-look-line]", ["Put this line on every page of niaviewmade.example.", "Copy the line"], "Put this line");
+      await p.getByRole("button", { name: "Change the website" }).click();
+      await on("Change the website", "[data-look-site]", ["What is your website?", "[niaviewmade.example]", "Save my website"], "lk-site");
+      await p.getByRole("link", { name: "Create it" }).evaluate((a) => a.addEventListener("click", (e) => e.preventDefault()));
+      await p.getByRole("link", { name: "Create it" }).click();
+      await on("Create it", "[data-look-find]", ["Find my profile"], NONE);
+      await p.context().close();
+    }
+    check("no error on any page of these", problems.length === 0, problems.slice(0, 5));
+    await own.stop();
+  }
+
   /* off, on the same world */
   const offSrv = await next({ RN_LOOK2: "" });
   const o = await open("jo", 1280);
   await o.locator("[data-looking]").first().waitFor();
   check("off: today's page, and Home asks for nothing new", (await o.locator("[data-look2]").count()) === 0 && (await fetch(`${U}/api/visitors/mine?home=1`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } })).status === 404);
+  {
+    // Today's page has the same words under its field.
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+    const p = await open("none", 390);
+    await p.locator("#lk-site").fill("revenuenomad.com");
+    await p.getByRole("button", { name: "Add my website" }).click();
+    await p.locator("#lk-site-no", { hasText: "Add your profile there instead." }).waitFor();
+    check("off: why a website can't be theirs is under the field there too, and what was typed stays", (await p.locator("#lk-site").inputValue()) === "revenuenomad.com" && (await p.locator(".toast").count()) === 0 && (await p.getByText("Your website", { exact: true }).count()) === 1);
+    await shot(p, "own-today", 390);
+    await p.context().close();
+  }
   {
     // Today's page has the same half second: the company that comes up under a double tap on "Wrong company?" stays.
     const rows = () => o.locator("[data-looking] .lk-card-n b").allInnerTexts();

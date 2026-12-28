@@ -71,6 +71,9 @@
 .u3p .l2-p { margin: 8px 0 0; color: var(--m-muted); }
 .u3p .lk-label { display: block; margin-top: 8px; font-weight: 700; }
 .u3p .lk-in-site { width: 100%; min-height: 50px; margin-top: 6px; padding: 0 13px; border: 1px solid var(--m-line-2); border-radius: 11px; font-size: var(--m-fs-16); background: var(--m-panel); }
+.u3p .lk-in-site[aria-invalid] { border-color: var(--m-danger); box-shadow: 0 0 0 1px var(--m-danger); }
+.u3p .lk-no { margin: 8px 0 0; color: var(--m-danger); font-weight: 600; overflow-wrap: anywhere; }
+.u3p .lk-no:empty { display: none; }
 .u3p .lk-row { display: flex; align-items: center; gap: 12px; margin: 0; padding: 14px 16px; }
 .u3p .lk-row > svg { flex: none; width: 22px; height: 22px; color: #255c45; }
 .u3p .lk-row > b { flex: 1; min-width: 0; text-wrap: balance; }

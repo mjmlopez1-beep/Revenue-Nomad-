@@ -1094,7 +1094,7 @@ try {
   await backToToday();
   // Mapleworks looked at three of the fillers yesterday, and Tin at Eve, one filler and Ben, whose place is off.
   const looked = (company: string, slugs: string[], day = C.dayOf(Y)) => db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, $2, $3, x, 'Finance', 'profile' FROM unnest($4::text[]) AS x", [day, company, key, slugs]);
-  await looked("mapleworks.example", ["filler-1", "filler-2", "filler-3"]);
+  await looked("mapleworks.example", ["filler-4", "filler-5", "filler-8"]);
   await looked("tin.example", ["eve-evens", "filler-4", "ben-books"]);
   await mine("m_ben", { op: "place", id: "profile", on: false });
   await remake();
@@ -1744,7 +1744,7 @@ try {
   const s1 = await mine("m_ana", { op: "site", website: "https://www.AnaAsks.example/home" });
   const placeA = s1.j.places.find((p: Any) => p.kind === "website");
   check("on, any form of the website is taken, once, with its line to paste", placeA?.website === "anaasks.example" && placeA.status === "waiting" && placeA.line === siteLine("https://merlin.example.com", placeA.id) && placeA.plain === plainLine("https://merlin.example.com", placeA.id) && (await mine("m_ana", { op: "site", website: "anaasks.example" })).j.places.length === 2);
-  check("Revenue Nomad's site is nobody's own, and the limit of 3 is said", (await mine("m_ana", { op: "site", website: "revenuenomad.com" })).status === 400 && (await mine("m_ana", { op: "site", website: "two.example" })).status === 200 && (await mine("m_ana", { op: "site", website: "three.example" })).status === 200 && (await mine("m_ana", { op: "site", website: "four.example" })).j.error === `You can add up to ${C.SITES_MAX} websites.`);
+  check("Revenue Nomad's site is no member's own, and the limit of 3 is said", (await mine("m_ana", { op: "site", website: "revenuenomad.com" })).status === 400 && (await mine("m_ana", { op: "site", website: "two.example" })).status === 200 && (await mine("m_ana", { op: "site", website: "three.example" })).status === 200 && (await mine("m_ana", { op: "site", website: "four.example" })).j.error === `You can add up to ${C.SITES_MAX} websites.`);
   // Typed wrong: the line on the right website is refused, until the website is put right. The same place, the same key.
   const three = (await mine("m_ana")).j.places.find((p: Any) => p.website === "three.example");
   const fromRight = () => hit({ k: three.id, t: "home", z: "Europe/London" }, { origin: "https://thirty.example" });
@@ -1950,7 +1950,7 @@ try {
       check("a page at a well-known website builder is a member's own website, whether or not the builder is a company on file", yes.every((x) => x === "ok"), yes);
       const never = [];
       for (const w of ["carrd.co", "www.squarespace.com", "webflow.io", "support.squarespace.com", "linkedin.com/in/someone", "sites.google.com/view/someone", "linktr.ee/someone"]) never.push(await add("m_f5", w));
-      check("a builder's own pages and a page on a site many people share are still refused", never.every((x) => x === "Type your own website, like yourname.com."), never);
+      check("a builder's own pages and a page on a site many people share are still refused", never.join("|") === [...["carrd.co", "squarespace.com", "webflow.io", "support.squarespace.com"].map((x) => `${x} belongs to a website builder. Type your own website's address.`), ...["linkedin.com", "sites.google.com", "linktr.ee"].map((x) => `${x} is shared by many people. Type a website of your own.`)].join("|"), never);
     }
     const typo = sitesOf((await mine("m_f3", { op: "site", website: "madeuptypo.example" })).j)[0];
     const day1 = "INSERT INTO visitor_days (day, company, key, slug, fn, page) VALUES ($1::date, 'fernhill.example', $2, '', 'Finance', 'home')";
@@ -1958,6 +1958,110 @@ try {
     const others = (await mine("m_f4", { op: "unsite", id: typo.id })).status;
     const off = (await mine("m_f3", { op: "unsite", id: typo.id })).j;
     check("a website is removed by its own member alone, with its visits, and what was saved for others isn't told apart", others === 400 && !sitesOf(off).length && !(await rows("SELECT 1 FROM visitor_days WHERE key = $1", [typo.id])).length && (await rows("SELECT lost::text AS d FROM visitor_members WHERE member = 'm_f3'"))[0].d === C.dayOf(Date.now()));
+
+    // Revenue Nomad's own website: an admin's to add, under its plain name.
+    {
+      const say = async (who: string, website: string) => { const r = await mine(who, { op: "site", website }); return r.status === 200 ? "ok" : `${r.status} ${r.j.error}${r.j.profile ? " +profile" : ""}`; };
+      const words = [];
+      for (const w of ["yourname", "my name.com", "gmail.com", "me@outlook.com", "www.wix.com", "carrd.co", "https://www.linkedin.com/in/someone", "merlin.revenuenomad.com"]) words.push(await say("m_f5", w));
+      check("each reason a website can't be theirs has its own sentence, about what they typed", words.join("|") === [
+        "400 Your website needs its whole address, like yourname.com.", "400 Your website needs its whole address, like yourname.com.",
+        "400 gmail.com is an email provider. Type your own website's address.", "400 outlook.com is an email provider. Type your own website's address.",
+        "400 wix.com belongs to a website builder. Type your own website's address.", "400 carrd.co belongs to a website builder. Type your own website's address.",
+        "400 linkedin.com is shared by many people. Type a website of your own.", "400 merlin.revenuenomad.com is Merlin's website. Type a website of your own.",
+      ].join("|"), words);
+      const theirs = [await say("m_dan", "revenuenomad.com"), await say("m_dan", "https://www.RevenueNomad.com/operators/dan"), await say("m_f5", "revenuenomad.com"), await say("m_dan", "blog.revenuenomad.com")];
+      const REAL = "is Revenue Nomad's website. Add your profile there instead. +profile";
+      check("revenuenomad.com is no member's to add: they hear whose it is, and to add their profile unless it is on Merlin already", theirs.join("|") === [`400 revenuenomad.com ${REAL}`, `400 revenuenomad.com ${REAL}`, "400 revenuenomad.com is Revenue Nomad's website. Your profile there is on Merlin already.", `400 blog.revenuenomad.com ${REAL}`].join("|"), theirs);
+      const RN = "revenuenomad.com";
+      const admins = [await say("m_own", "https://www.revenuenomad.com/"), await say("m_own", RN), await say("m_own", "merlin.revenuenomad.com"), await say("m_own", "blog.revenuenomad.com")];
+      const place = sitesOf((await mine("m_own")).j);
+      check("an admin adds it, www or not, once; Merlin's own pages and any other part of it stay refused", admins.map((x) => x.slice(0, 3)).join() === "ok,ok,400,400" && place.length === 1 && place[0].website === RN && place[0].status === "waiting" && admins[2].includes("is Merlin's website"), [admins, place]);
+      // On file as a company, a client and in their pipeline: still their own, and nothing is asked.
+      const pipes = (await t.loadState() as Any).pipeline;
+      const onFile = [];
+      let tableHas = true;
+      for (const stage of ["reach", "won"]) {
+        await t.tableInternals.mutate((d) => { const x = d as Any; if (!x.companies.some((c: Any) => c.id === "c_rnmade")) x.companies.push({ id: "c_rnmade", name: "Nomad Made Up", by: "m_f9", at: ago(0) }); x.values["c_rnmade.website"] = { value: RN, by: "m_f9", at: ago(0), status: "live" }; x.pipeline = { ...pipes, m_own: { entries: [{ id: "p_rn", companyId: "c_rnmade", stage, channel: "email", to: { name: "" }, source: "you", dates: {}, via: {}, due: null, follow: 0, lastOut: T0, seen: {}, notes: [], log: [] }] } }; });
+        const p = sitesOf((await mine("m_own")).j)[0];
+        tableHas &&= t.tableInternals.sitesAndNames(await t.loadSeed(), await t.loadState()).host.get(RN) === "c_rnmade";
+        onFile.push(`${await say("m_own", RN)} ${p.on} ${p.company ?? "-"}`);
+      }
+      check("Revenue Nomad on file, in the admin's pipeline or their client, never stops their own website or asks about it", onFile.join() === "ok true -,ok true -" && tableHas, [onFile, tableHas]);
+
+      const k = place[0].id as string;
+      const whole = (await S.siteByKey(k))!;
+      const from = (origin: string) => hit({ k, t: "home", z: "Europe/London" }, { origin });
+      const origins = [await from("https://merlin.revenuenomad.com"), await from("https://www.revenuenomad.com"), await from("https://revenuenomad.com"), await from("https://revenuenomad.com.evil.example")];
+      check("its line works on revenuenomad.com alone: a page of Merlin's never counts for it", origins.join() === "403,204,204,403", origins);
+      check("and it is no word that the profiles' own line works", /if \(kind === "profiles"\) await siteHeard\(\);/.test(src("lib/visitors/store.ts")));
+
+      // Both lines on one page of a fractional's: two reports at once.
+      const both = (a: string, slug: string) => Promise.all([S.noteVisit(whole, { key: k, slug: "", page: "other", zone: EASTERN }, a, NOW), visit(a, slug)]);
+      const kept = () => rows("SELECT company, slug, page, key = $1 AS whole FROM visitor_days WHERE company = 'bothlinesmills.example' ORDER BY slug", [k]);
+      const fresh = (a: string, org: string, website: string) => (nets.set(a, net(org)), firms.set(a, { sites: [website], credits: 5 }));
+      await db.query("DELETE FROM visitor_spent");
+      await db.query("UPDATE visitor_counts SET n = 0 WHERE what IN ('credits', 'networks')");
+      fresh("192.0.2.141", "AS64971 Bothlines Mills LLC", "bothlinesmills.example");
+      const [n0, c0, p0, v0] = [asked.net.length, asked.kind.length, asked.paid.length, await count("visits")];
+      await both("192.0.2.141", "ben-books");
+      await both("192.0.2.141", "olive-owner");
+      await S.flushVisitors();
+      check("both lines on one page: the address is looked up once, and paid for once", asked.net.length - n0 === 1 && asked.kind.length - c0 === 1 && asked.paid.length - p0 === 1, [asked.net.length - n0, asked.kind.length - c0, asked.paid.length - p0]);
+      check("one visit for the owner, on the website and their own profile together, and one for the other fractional", (await count("visits")) - v0 === 2, (await count("visits")) - v0);
+      const seenBy = async (who: string) => (await mine(who)).j.mine.filter((r: Any) => r.website === "bothlinesmills.example" || r.name === "bothlinesmills.example");
+      const [own, ben] = [await seenBy("m_own"), (await kept()).filter((r) => r.slug === "ben-books")];
+      check("the owner has one row for the company, one day, and only the kinds of page: whose profile it read is nowhere in it", own.length === 1 && own[0].dayCount === 1 && own[0].days[0].pages.slice().sort().join() === "other,profile" && !JSON.stringify(own).includes("ben"), own);
+      check("what is kept for the website says nothing of the profile, and the profile's own is the fractional's", (await kept()).filter((r) => r.whole).map((r) => `${r.slug}:${r.page}`).join() === ":other" && ben.length === 1, await kept());
+      await S.noteVisit(whole, { key: k, slug: "ben-books", page: "profile", zone: EASTERN }, "192.0.2.141", NOW);
+      await S.flushVisitors();
+      check("a report that names a profile under the website's key is dropped", (await kept()).length === 3, await kept());
+
+      // The owner's share is used up: the fractional's own is asked.
+      await db.query("INSERT INTO visitor_spent (member, month, n) VALUES ('m_own', $1::date, 99999) ON CONFLICT (member, month) DO UPDATE SET n = excluded.n", [C.monthOf(NOW)]);
+      fresh("192.0.2.142", "AS64972 Spentshare Mills LLC", "spentsharemills.example");
+      await both("192.0.2.142", "ben-books");
+      await S.flushVisitors();
+      const paidBy = (await rows("SELECT member FROM visitor_spent WHERE n > 0 ORDER BY member")).map((r) => r.member).join();
+      check("the owner's share used up never costs a fractional their visit: it is asked from theirs", (await rows("SELECT 1 FROM visitor_days WHERE company = 'spentsharemills.example' AND slug = 'ben-books'")).length === 1 && paidBy === "m_ben,m_own", paidBy);
+      await db.query("DELETE FROM visitor_spent");
+
+      // One address reads as many fractionals as before.
+      for (let i = 0; i < C.ADDRESS_PEOPLE_DAILY - 1; i++) await visit(A(1), `stranger-${i}`, NOW - 40 * DAY);
+      await S.noteVisit(whole, { key: k, slug: "", page: "home", zone: EASTERN }, A(1), NOW - 40 * DAY);
+      await visit(A(1), "ben-books", NOW - 40 * DAY);
+      await visit(A(1), "eve-evens", NOW - 40 * DAY);
+      await S.flushVisitors();
+      const old = (await rows("SELECT slug FROM visitor_days WHERE day = $1::date AND company = 'fernhill.example' ORDER BY slug", [C.dayOf(NOW - 40 * DAY)])).map((r) => r.slug).join();
+      check(`the website takes none of the ${C.ADDRESS_PEOPLE_DAILY} fractionals one address may count for in a day`, old === ",ben-books", old);
+      await db.query("DELETE FROM visitor_days WHERE day = $1::date", [C.dayOf(NOW - 40 * DAY)]);
+
+      // What others are told, with it and without it. One company read as many people as a reader may.
+      await db.query("UPDATE visitor_sites SET since = '2000-01-01' WHERE key = $1", [k]);
+      const day = back(2);
+      const three = ["filler-4", "filler-5", "filler-8"];
+      await db.query("INSERT INTO visitor_sites (key, kind, member, host, since) SELECT 'v_madereader' || i, 'website', 'm_made' || i, 'made' || i || '.example', '2000-01-01' FROM generate_series(1, $1::int) AS i", [C.READER_DAILY - three.length]);
+      await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, 'manyread.example', 'v_madereader' || i, '', '', 'home' FROM generate_series(1, $2::int) AS i", [day, C.READER_DAILY - three.length]);
+      await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, c, $2, s, 'Finance', 'profile' FROM unnest($3::text[]) AS s, unnest(ARRAY['manyread.example', 'tworead.example']) AS c WHERE c <> 'tworead.example' OR s <> 'filler-8'", [day, key, three]);
+      const told = async () => { await remake(); await mine("m_gus"); return JSON.stringify([await rows("SELECT company, fn, until::text, linked::text, seen::text FROM visitor_pool ORDER BY company, fn"), await rows("SELECT what, n FROM visitor_counts WHERE what LIKE 'linked:%' ORDER BY what")]); };
+      const without = await told();
+      await db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, c, $2, '', 'Finance', 'other' FROM unnest(ARRAY['manyread.example', 'tworead.example']) AS c", [day, k]);
+      const withIt = await told();
+      check("what others are told is the same with the website as without it: its readers are nobody's third person, and make nobody a reader of too many", without === withIt && without.includes("manyread.example") && !without.includes("tworead.example"), [without, withIt]);
+      await db.query("DELETE FROM visitor_days WHERE company IN ('manyread.example', 'tworead.example', 'bothlinesmills.example', 'spentsharemills.example')");
+      await db.query("DELETE FROM visitor_named WHERE company IN ('bothlinesmills.example', 'spentsharemills.example')");
+      await db.query("DELETE FROM visitor_sites WHERE key LIKE 'v_madereader%'");
+      // Not an admin any more: the line there does nothing.
+      const admins0 = process.env.RN_ADMIN_EMAILS;
+      process.env.RN_ADMIN_EMAILS = "second@merlin-people-made-up.co";
+      const asks = asked.net.length;
+      await S.noteVisit(whole, { key: k, slug: "", page: "home", zone: EASTERN }, "192.0.2.143", NOW);
+      process.env.RN_ADMIN_EMAILS = admins0;
+      check("for someone who is no admin any more it looks nobody up", asked.net.length === asks);
+      await mine("m_own", { op: "unsite", id: k });
+      await t.tableInternals.mutate((d) => { const x = d as Any; x.companies = x.companies.filter((c: Any) => c.id !== "c_rnmade"); delete x.values["c_rnmade.website"]; x.pipeline = pipes; });
+      await remake();
+    }
 
     // One network: one question about its kind, and two a day about its addresses.
     await db.query("UPDATE visitor_counts SET n = 0 WHERE what IN ('credits', 'networks')");
@@ -2176,7 +2280,7 @@ try {
       for (const i of [1, 2, 3, 4]) (nets.set(`45.1.${i}.9`, null), await go(`45.1.${i}.9`, "home", EASTERN, at));
       const rested = [st.own.restTill > at, st.restTill > at];
       check("three questions in a row with no answer, at Merlin's own pages, pause those pages and no member's visit", rested.join() === "true,false" && (await named(one("45.2.1.9", "Paused Made Up Mills"))), rested);
-      for (let i = 0; i < S.LOOKUPS_WAITING_MAX; i++) st.own.asking.set(`waits ${i}`, new Promise(() => {}));
+      for (let i = 0; i < S.LOOKUPS_WAITING_MAX; i++) st.own.asking.set(`waits ${i}`, { payer: "", q: new Promise(() => {}) });
       check("with 50 of their questions waiting a member's visit is still asked about", await named(one("45.2.2.9", "Waiting Made Up Works")));
       st.own.asking.clear();
       st.own.restTill = 0;
