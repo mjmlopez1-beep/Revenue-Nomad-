@@ -38,8 +38,8 @@ export interface AgentTool {
   draft?: boolean;
   /** Where its result lands in the app. */
   land?: AgentLand;
-  /** Only where the server offers it: Google network (RN_GOOGLE), ways in (RN_PATHS), Granola (RN_GRANOLA), call triggers (RN_CALL_TRIGGERS), Approve and send (RN_SEND). */
-  needs?: "network" | "paths" | "granola" | "calls" | "send";
+  /** Only where the server offers it: Google network (RN_GOOGLE), ways in (RN_PATHS), Granola (RN_GRANOLA), call triggers (RN_CALL_TRIGGERS), Approve and send (RN_SEND), clients from an SOW (RN_MONEY_SOW). */
+  needs?: "network" | "paths" | "granola" | "calls" | "send" | "sow";
 }
 
 export const AGENT_GROUPS: { id: AgentGroup; name: string; d: string }[] = [
@@ -92,6 +92,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("add", "add_person", "Add a person", "Someone at a company, with their title", "Added a person", { cost: "earnPerson", land: "companies" }),
   T("add", "save_my_network", "Save your network", "Company, name, title, how many emails and when. Never email text", "Saved your network", { land: "warm", needs: "network" }),
   T("add", "set_up_my_merlin", "Draft your set-up", "Your function, best clients and ideal client, as a draft you check on Merlin", "Drafted your set-up", { land: "settings" }),
+  T("add", "add_my_clients", "Draft your clients", "Clients and terms from your signed SOWs, as drafts you check in Money", "Drafted your clients", { land: "pipeline", needs: "sow" }),
   T("add", "save_my_voice", "Save your writing voice", "Style conclusions only, after you agree to the summary", "Saved your writing voice", { asked: "Showed you a writing voice to agree", land: "settings" }),
   T("add", "follow_company", "Follow a company", "Puts it on your watch list", "Followed a company", { land: "companies" }),
   T("add", "alerts", "Saved searches and alerts", "Saves, changes or removes an alert", "Changed your saved searches", { land: "alerts" }),

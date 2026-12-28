@@ -66,6 +66,7 @@ const TESTED: Tested[] = [
   { name: "Pick-list answers that earn a day", symbol: "SELL_EARN_MAX", file: "lib/table.ts", window: "rolling-24h", value: 5 },
   { name: "Pick-list answers saved a day", symbol: "SELL_SAVE_MAX", file: "lib/table.ts", window: "rolling-24h", value: 20 },
   { name: "Trial companies opened a day", symbol: "TRIAL_OPENS_DAILY", file: "lib/tableFields.ts", window: "utc-day", value: 40 },
+  { name: "Companies with nothing on file opened a day", symbol: "EMPTY_OPENS_DAILY", file: "lib/tableFields.ts", window: "utc-day", value: 40 },
   { name: "Fact fixes a day", symbol: "FIX_DAILY_MAX", file: "lib/tableFields.ts", window: "utc-day", value: 5 },
   { name: "find_company new companies a day (Free)", symbol: "REVEAL_DAILY_FREE", file: "lib/tableFields.ts", window: "rolling-24h", value: 25 },
   { name: "find_company new companies a day (Pro, trial)", symbol: "REVEAL_DAILY_PRO", file: "lib/tableFields.ts", window: "rolling-24h", value: 100 },
@@ -223,6 +224,7 @@ const REGISTERED: [string, string, string][] = [
   ["DEAL_MONTHS_MAX", "lib/pipeline.ts", "Months a proposal runs at most; longer is Ongoing (refused in words, test-pipe2)."],
   ["DEAL_VALUE_MAX", "lib/pipeline.ts", "A deal's highest value (refused in words, test-pipeline2)."],
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
+  ["MONEY_LIMITS", "lib/moneyWords.ts", "Clients, agreements (for one client, and in all) and price changes kept in Money, and the most letters, dollars, hours, months and days of notice (each refused in words, test-money-store)."],
   ["CYCLES_MAX", "lib/money.ts", "Billing cycles worked out for one agreement: more than thirty years of months."],
   ["PIPELINE_ADD_MAX", "lib/pipeline.ts", "Companies one Add to pipeline takes (said in words)."],
   ["MAX_FILES", "lib/storage.ts", "Files a storage report counts."],
@@ -259,6 +261,13 @@ const REGISTERED: [string, string, string][] = [
   ["CLAUDE_NEW_DAILY", "lib/google/types.ts", "New entries a day from the member's assistant."],
   ["NOT_SEATS_MAX", "lib/google/types.ts", "'Not a seat' marks kept."],
   ["DRAFT_CLIENTS_MAX", "lib/setupDraft.ts", "Clients in a set-up draft."],
+  // Clients from their SOW (RN_MONEY_SOW): each one is walked in scripts/test-money-sow.mts, with the words the member reads.
+  ["SOW_READS_MAX", "lib/moneySow/reads.ts", "SOWs Anthropic reads for one member a month. Past it Merlin's own rules read the file, and say so."],
+  ["SOW_SITE_READS_MAX", "lib/moneySow/reads.ts", "The same for everyone together: a cap on the cost."],
+  ["SOW_PAGES_MAX", "lib/moneySow/text.ts", "Pages of one file (\"This file is over 60 pages. Upload the SOW on its own.\")."],
+  ["SOW_LETTERS_MAX", "lib/moneySow/text.ts", "Letters of one file, about 60 full pages: the same words."],
+  ["SOW_DRAFTS_MAX", "lib/moneySow/draft.ts", "Clients waiting to be checked (\"You have 60 clients waiting to be checked. Check a few, then add more.\")."],
+  ["APP_CLIENTS_MAX", "lib/moneySow/sent.ts", "Clients in one add_my_clients call from the member's Claude or ChatGPT."],
   ["DRAFT_VALUES_MAX", "lib/setupDraft.ts", "Values a set-up draft field takes."],
   ["MAX_TEXT", "lib/linkedin/read.ts", "Characters read from a LinkedIn file."],
   ["MAX_SMALL", "lib/linkedin/read.ts", "Characters in a small LinkedIn field."],
@@ -483,6 +492,7 @@ const MEMBERS = [
   member("m_find", "Fay Finder"),
   member("m_miss", "Milo Misser"),
   member("m_tri", "Tia Trial"),
+  member("m_bare", "Bay Blank"),
   member("m_pro", "Pat Prolific"),
   member("m_poor", "Pom Pennyless"),
   member("m_add", "Ada Adder"),
@@ -505,6 +515,8 @@ const co = (id: string, name: string, site: string, fields: Record<string, strin
 const companies = [
   // Gridline: locked for most members (find_company, the trial's opens, a Free unlock).
   ...Array.from({ length: NG }, (_, k) => co(`c_g${pad(k)}`, `Gridline ${pad(k)} Works`, `gridline${pad(k)}.example`, { industry: "SaaS", employees: "51-200", hq: "Austin, TX" })),
+  // Barrenco: nothing on file but the name and the website, so each opens for 0 credits (EMPTY_OPENS_DAILY).
+  ...Array.from({ length: 42 }, (_, k) => co(`c_b${pad(k)}`, `Barrenco ${pad(k)} Mills`, `barrenco${pad(k)}.example`)),
   // Earnco: no HQ and no LinkedIn yet, so each takes two facts that earn (neither is a pick-list answer).
   ...Array.from({ length: 14 }, (_, k) => co(`c_e${pad(k)}`, `Earnco ${pad(k)} Labs`, `earnco${pad(k)}.example`)),
   // Pickco: no pick-list answers yet.
@@ -619,6 +631,7 @@ const live: Record<string, number> = {
   SELL_EARN_MAX: Number(valueText("lib/table.ts", "SELL_EARN_MAX")),
   SELL_SAVE_MAX: Number(valueText("lib/table.ts", "SELL_SAVE_MAX")),
   TRIAL_OPENS_DAILY: F.TRIAL_OPENS_DAILY,
+  EMPTY_OPENS_DAILY: F.EMPTY_OPENS_DAILY,
   FIX_DAILY_MAX: F.FIX_DAILY_MAX,
   REVEAL_DAILY_FREE: t.REVEAL_DAILY_FREE,
   REVEAL_DAILY_PRO: t.REVEAL_DAILY_PRO,
@@ -736,6 +749,27 @@ console.log(`\nPick-list answers: ${live.SELL_EARN_MAX} earn a day, ${live.SELL_
   at(T0 + DAY + MIN);
   const r2 = await refused("m_pick", { type: "fill", ...C(picks[live.SELL_SAVE_MAX][0], picks[live.SELL_SAVE_MAX][1]), value: picks[live.SELL_SAVE_MAX][2] });
   eq("24 hours later: it goes in", r2, "");
+  at(T0);
+}
+
+/* ---------- 40 companies with nothing on file a UTC day, on every plan ---------- */
+console.log(`\nA member opens ${F.EMPTY_OPENS_DAILY} companies with nothing on file a UTC day`);
+{
+  const N = F.EMPTY_OPENS_DAILY;
+  const one = (k: number) => ({ type: "unlock" as const, ...C(`c_b${pad(k)}`, "identity") });
+  const shown = async () => (await view("m_bare")).companies.filter((c) => /^Barrenco/.test(c.name) && !c.hidden).length;
+  const c0 = await credits("m_bare");
+  await act("m_bare", { type: "unlockMany", items: Array.from({ length: N - 1 }, (_, k) => C(`c_b${pad(k)}`, "identity")) });
+  eq(`below: ${N - 1} open for 0 credits`, [await shown(), await credits("m_bare")], [N - 1, c0]);
+  const two = await refused("m_bare", { type: "unlockMany", items: [C(`c_b${pad(N - 1)}`, "identity"), C(`c_b${pad(N)}`, "identity")] });
+  check("  two more in one go are refused whole, and it says 1 is left", two === F.emptyOpensOver(1) && /open 1 more company /.test(two) && plain(two) && (await shown()) === N - 1, two);
+  eq(`at: the ${N}th opens`, [await refused("m_bare", one(N - 1)), await shown()], ["", N]);
+  const over = await refused("m_bare", one(N));
+  check(`above: the ${N + 1}st is refused in plain words, nothing spent`, over === "You opened 40 today. More open tomorrow." && plain(over) && (await shown()) === N && (await credits("m_bare")) === c0, over);
+  at(nextMidnight(T0) - 30_000);
+  eq("30 seconds before UTC midnight: still refused", await refused("m_bare", one(N)), F.EMPTY_OPENS_USED);
+  at(nextMidnight(T0) + 30_000);
+  eq("30 seconds after UTC midnight: the next one opens, and the others stay open", [await refused("m_bare", one(N)), await shown()], ["", N + 1]);
   at(T0);
 }
 

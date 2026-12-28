@@ -93,9 +93,17 @@ export function proposalToPipeline(state: State, memberId: string, companyId: st
   // Opened by the proposal: who it went to, as the member typed it on the proposal.
   if (p?.signer && !e.to.name && !e.to.memberId) e.to = { ...e.to, name: p.signer.name, ...(p.signer.title ? { role: p.signer.title } : {}) };
   // The proposal's monthly value fills the deal's own value when the member gave none (code's sum of the fees, never a guess).
-  if (p && !e.value && kind !== "declined") {
-    const monthly = p.p3 ? pipelineValue(p.p3.money).monthly : wonTermsOf(p)?.rate ?? 0;
+  if (p && !e.value && !e.once && kind !== "declined") {
+    const v = p.p3 ? pipelineValue(p.p3.money) : null;
+    const old = v ? null : wonTermsOf(p);
+    const monthly = v ? v.monthly : old?.rate ?? 0;
     if (monthly > 0 && monthly <= P.DEAL_VALUE_MAX) e.value = { amount: Math.round(monthly), per: "month" };
+    // The new Pipeline asks two more things a proposal already says: a price paid once, and for how long. Its start month is the member's to say.
+    if (P.pipe2On()) {
+      const months = v ? v.months : old?.months;
+      if (!e.value && v && v.once >= 1 && v.once <= P.DEAL_VALUE_MAX) e.once = Math.round(v.once);
+      else if (e.value && months && months <= P.DEAL_MONTHS_MAX && !e.months && !e.start) e.months = months;
+    }
   }
   if (kind === "signed" && p && !e.won) {
     // Proposals, rebuilt: the value from the accepted money rows (the first month's fee, the term), never one figure read out of the text.

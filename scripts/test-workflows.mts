@@ -11,6 +11,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { RENEWED, deadLinks, renewedTokens, sent, signedLinks, tokNow } from "./renewedLinks.mts";
 // Ultra and the proposal builder (RN_ULTRA, RN_PROPOSALS) are off by default in code. This suite tests them as built, so it
 // turns them on when they are unset, as scripts/test-all.sh does; the production defaults are checked in scripts/test-wffix.mts.
 process.env.RN_ULTRA ??= "on";
@@ -55,6 +56,7 @@ writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger: [],
+    ...renewedTokens(seed.members),
     values: {},
     // Jordan has opened Northwind. Cedar and Pine, Halcyon and Larkspur stay locked for everyone.
     unlocks: { "c_north.identity": ["mem_jordan"] },
@@ -116,6 +118,7 @@ for (const k of ["RN_FREE_COMPANY", "RN_DIGEST", "RN_DIGEST_ALL", "RN_SCAN", "RN
 type Sent = { url: string; body: Record<string, unknown> };
 const outbox: Sent[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  sent.push(String(init?.body ?? ""));
   let body: Record<string, unknown> = {};
   try {
     body = JSON.parse(String(init?.body ?? "{}"));
@@ -158,10 +161,10 @@ async function main() {
       return e instanceof Error ? e.message : String(e);
     }
   };
-  const J = "tok-jordan-0001";
-  const C = "tok-casey-0001";
-  const F = "tok-free-0001";
-  const B = "tok-busy-0001";
+  const J = tokNow("tok-jordan-0001");
+  const C = tokNow("tok-casey-0001");
+  const F = tokNow("tok-free-0001");
+  const B = tokNow("tok-busy-0001");
 
   /* ---------- the pure parts ---------- */
   console.log("\nThe words and the rules");
@@ -357,6 +360,13 @@ async function main() {
   await act(J, { type: "workflow.on", id: wf1.id, on: true });
   const off = await ev.alertOffByLink(pub("mem_jordan"), `wf:${wf1.id}`, ev.alertOffSig("mem_jordan", `wf:${wf1.id}`));
   check("the email's link turns that workflow off, and names it", JSON.stringify(off) === JSON.stringify([wf1.name]) && (await t.loadState()).workflows!.mem_jordan.flows.find((f) => f.id === wf1.id)?.on === false);
+
+  /* ---------- the links that were sent ---------- */
+  {
+    const links = signedLinks(sent.join("\n"));
+    const dead = await deadLinks(links);
+    check(`every signed link sent (${links.length}) opens, signed in as the member it was sent to${RENEWED ? ", whose sign-in link was renewed" : ""}`, links.length > 0 && !dead.length, dead);
+  }
 
   /* ---------- export and purge ---------- */
   console.log("\nExport and purge");
