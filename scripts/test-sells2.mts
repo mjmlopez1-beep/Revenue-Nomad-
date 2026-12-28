@@ -277,7 +277,7 @@ batches[0].ended = true;
 await step();
 st = await flush();
 eq("after a restart its answers are taken in: what the page says is kept", [val(st, "c_rest.sellsTo"), val(st, "c_rest.customerSize"), val(st, "c_rest.businessModel")], [["Restaurants", "website"], ["SMB", "website"], ["B2B", "website"]]);
-eq("  with its sentence and page, the made-up quote and the unknown industry dropped", [st.sells2.c_rest.got.sellsTo, st.sells2.c_rest.got.team[0].v, st.sells2.c_rest.got.what.v], [[{ v: "Restaurants", q: "Shift scheduling software for restaurants", url: "https://rest.test/" }].map((x) => ({ ...x, url: st.sells2.c_rest.got.sellsTo[0].url })), "Operations", "Shift scheduling software"]);
+eq("  with its sentence and page, the made-up quote and the unknown industry dropped", [st.sells2.c_rest.got.sellsTo, st.sells2.c_rest.got.team[0].v, st.sells2.c_rest.got.what.v], [[{ v: "Restaurants", q: "Shift scheduling software for restaurants", page: "/" }], "Operations", "Shift scheduling software"]);
 eq("a website value replaces a website value", val(st, "c_health.sellsTo"), [HEALTH, "website"]);
 check("  and its own name never stands as what it sells", !st.sells2.c_health.got.what);
 eq("a member's own fact stays, and only what nobody said is filled", [val(st, "c_member.sellsTo"), val(st, "c_member.businessModel")], [["Restaurants", "m2"], ["B2B", "website"]]);

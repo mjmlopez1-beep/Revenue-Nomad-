@@ -962,6 +962,13 @@ export function likeFactsOf(tokens: readonly string[]): LikeFacts {
 }
 /** A company's values as the new rule reads them: what shows to the member on its record, and what its own pages add. */
 export function likeFactsAt(i: CoInfo): LikeFacts {
+  let had = factsAt.get(i);
+  if (!had) factsAt.set(i, (had = readLikeFacts(i)));
+  return had;
+}
+/** Read once per company as it was worked out: a list asks every company, three times over for the ones it ranks. */
+const factsAt = new WeakMap<CoInfo, LikeFacts>();
+function readLikeFacts(i: CoInfo): LikeFacts {
   const c = i.c;
   const one = (v: string | null | undefined) => (v ? [v] : []);
   const more = c.sellsMore;

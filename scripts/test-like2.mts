@@ -175,7 +175,7 @@ const step = likeStep(infos, on, ["c_0"]);
 check("set-up's lookalikes are the same list", JSON.stringify(step.ranked.map((r) => r.row.i.c.id)) === JSON.stringify(ranked.map((r) => r.row.i.c.id)));
 check("with the switch off no row carries the new rule's marks", rankLike(applyFilters(rowsFor("companies", infos), likeFilters(t1), "all", "", off, true).rows, t1, [seed]).every((r) => r.of === undefined && r.share === undefined));
 check("a company with nothing shared has an empty why", like2Row({ key: "x", i: deriveAll([{ ...recs[5], id: "x", cells: { ...recs[5].cells, industry: EMPTY, employees: EMPTY, revenue: EMPTY, hq: EMPTY, sellsTo: EMPTY, customerSize: EMPTY, businessModel: EMPTY }, sellsMore: undefined, engagements: [], friendly: { ...recs[5].friendly, functions: [] } } as never])[0] }, t2).why === "");
-const said = (v: string) => ({ v, q: "x", url: "https://alderbrook.test/" });
+const said = (v: string) => ({ v, q: "x", page: "/" });
 const ans: Answer = { sellsTo: [said("SaaS")], any: said("yes"), team: [said("Finance")], what: said("payroll software") };
 check("a hidden company's own words never leave the server", JSON.stringify(sellsMoreOf(ans, true)) === JSON.stringify({ sellsMore: { any: true, team: ["Finance"] } }) && sellsMoreOf(ans, false).sellsMore?.what === "payroll software" && !sellsMoreOf(undefined, false).sellsMore);
 

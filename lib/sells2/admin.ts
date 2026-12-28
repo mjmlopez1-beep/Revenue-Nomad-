@@ -22,7 +22,7 @@ const plain = (a: Answer | undefined) =>
     customerSize: a.size?.v ?? null,
     businessModel: a.model?.v ?? null,
     whatItSells: a.what?.v ?? null,
-    words: [...a.sellsTo, ...(a.any ? [a.any] : []), ...a.team, ...(a.size ? [a.size] : []), ...(a.model ? [a.model] : []), ...(a.what ? [a.what] : [])].map((x) => ({ value: x.v, sentence: x.q, page: x.url })),
+    words: [...a.sellsTo, ...(a.any ? [a.any] : []), ...a.team, ...(a.size ? [a.size] : []), ...(a.model ? [a.model] : []), ...(a.what ? [a.what] : [])].map((x) => ({ value: x.v, sentence: x.q, page: x.page })),
   };
 const cell = (t: TestAnswer | undefined) => (!t ? null : t.got ? { ...plain(t.got), usd: t.usd } : { noAnswer: t.why, usd: t.usd });
 

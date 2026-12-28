@@ -13,6 +13,8 @@ export const ANSWER_TOKENS = 2000;
 const TEAMS_KEPT = 2;
 const WHAT_WORDS = 8;
 const QUOTE_LETTERS = 240;
+/** What is kept of a quote: every company's record is in the one state file. */
+const KEPT_QUOTE = 160;
 const TEAMS = FUNCTIONS.filter((f) => f !== "Other");
 
 const said = (values: readonly string[] | null) => ({
@@ -86,6 +88,13 @@ export function tidyWhat(raw: string, company: string): string | null {
   return w;
 }
 
+const pathOf = (url: string): string => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return url;
+  }
+};
 /** The parts of an answer that stand: a value on the list, with words that are on the page. */
 export function checkAnswer(raw: unknown, t: readonly PageText[], company: string): { got: Answer; dropped: number } {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
@@ -96,7 +105,7 @@ export function checkAnswer(raw: unknown, t: readonly PageText[], company: strin
       const v = on ? on.find((x) => x === e.value) : (tidyWhat(e.value, company) ?? undefined);
       const url = v && e.quote.length <= QUOTE_LETTERS * 2 ? pageSaying(t, e.quote) : null;
       if (!v || !url) dropped++;
-      else if (out.length < most && !out.some((x) => x.v === v)) out.push({ v, q: e.quote.slice(0, QUOTE_LETTERS), url });
+      else if (out.length < most && !out.some((x) => x.v === v)) out.push({ v, q: e.quote.slice(0, KEPT_QUOTE), page: pathOf(url) });
     }
     return out;
   };

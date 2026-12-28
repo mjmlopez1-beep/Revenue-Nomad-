@@ -4,7 +4,8 @@
 export interface Said {
   v: string;
   q: string;
-  url: string;
+  /** Its path on the company's own website. */
+  page: string;
 }
 /** What the pages of one company say of how it sells. Every part may be missing: nothing said is nothing kept. */
 export interface Answer {
