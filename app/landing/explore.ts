@@ -52,7 +52,7 @@ export function populationLine(c: { all?: number; hiring: number; notYet: number
   const noun = seatNoun(fn);
   const all = c.all ?? 0;
   const co = (n: number) => (n === 1 ? "company" : "companies");
-  const first = `${fmt(all)} ${co(all)} ${all === 1 ? "has" : "have"} a ${noun} seat or role on file${all ? `, ${fmt(c.hiring)} of them hiring now` : ""}.`;
+  const first = `${fmt(all)} ${co(all)} ${all === 1 ? "has" : "have"} a ${noun} seat or role on file${all && c.hiring ? `, ${fmt(c.hiring)} of them hiring now` : ""}.`;
   // Never how many: "all" and "notyet" together would add up to every company on file (owner decision 2026-12-13).
   const third = c.notYet ? ` Other companies hired fractionals in other functions and no ${noun} yet.` : "";
   return `In ${scopeLine(fn, industry, country)}: ${first}${third}`;
