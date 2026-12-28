@@ -25,6 +25,7 @@ import { hiddenMember } from "../paths/links";
 import { companyInternalOf } from "../paths/ways";
 import { gapWords, leaderOfRec } from "../read/leaderStatus";
 import { radarOpenPath, radarPath } from "../radar/types";
+import { pickCode } from "./pick";
 import { committedVersion, loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import type { CompanyRec } from "../tableTypes";
 import { JOIN_PATH } from "./samples";
@@ -100,7 +101,6 @@ async function companiesFor(seed: Seed, s: State, m: Member, base: string, nowMs
     const who = people.get(real) ?? [];
     const signal = signalOf({ row, hiring: row.kinds.includes("role"), fn, gapUnchecked: /not checked/i.test(gapWords(leaderOfRec(rec, fn), fn).title), people: who });
     if (!signal) continue;
-    const url = `${base}${radarOpenPath(day, id)}`;
     const f = freeOf(rec);
     const node = g.companies.get(real);
     const full = node?.name ?? "";
@@ -110,12 +110,14 @@ async function companiesFor(seed: Seed, s: State, m: Member, base: string, nowMs
       const said = name ? cutWords(signal, TEXT.signal) : "";
       // The first company is shown by name: one the plan keeps described can't lead, and none above it is shown.
       if (!name || !said) continue;
-      out.push({ view: "open", url, logo: null, name, description: about(aboutOf(rec, node && T.valueOf(node, now, "about")?.value), who), facts: factsOf(f), signal: said, connection: null });
+      out.push({ view: "open", url: `${base}${radarOpenPath(day, id)}`, logo: null, name, description: about(aboutOf(rec, node && T.valueOf(node, now, "about")?.value), who), facts: factsOf(f), signal: said, connection: null });
       continue;
     }
     const told = describe(f);
     const detail = detailOf(f.employees, signal);
-    if (!says(`${told} ${detail}`, [full], true) && clean(told, who)) out.push({ view: "described", url, logo: null, description: told, detail });
+    // Its link carries a code only this member's sign-in opens: its id would give its logo away.
+    const code = pickCode(m.id, id, nowMs);
+    if (code && !says(`${told} ${detail}`, [full], true) && clean(told, who)) out.push({ view: "described", url: `${base}/?sig=${day}&pick=${code}`, logo: null, description: told, detail });
   }
   // The named company's logo, when Merlin has one: a link here always shows a picture. A described one never has it.
   const named = out[0];

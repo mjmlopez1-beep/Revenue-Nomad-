@@ -78,10 +78,20 @@ const ask = async (body: unknown, key: string | null = LIVE, headers: Record<str
 };
 const emailOf = (k: Who) => `loop-${k.toLowerCase()}@example.com`;
 const card = async (email: string) => (await ask({ email })).body as MemberCard;
-const idIn = (c: CardCompany) => new URL(c.url).searchParams.get("c");
+const P = await import("../lib/card/pick");
+const { POST: openPost } = await import("../app/api/pick/route");
+const codeIn = (c: CardCompany) => new URL(c.url).searchParams.get("pick") ?? "";
+/** The company a card's link opens: its id, or what its code says to the one member it is for. */
+const idIn = (c: CardCompany) => new URL(c.url).searchParams.get("c") ?? Object.values(ID).map((m) => P.openPick(codeIn(c), m, Date.now())).find(Boolean) ?? null;
+/** The app asking what a code opens, as this member (null: signed out). */
+const pick = async (code: unknown, who: Who | null) => {
+  const r = await openPost(new NextRequest(`${BASE}/api/pick`, { method: "POST", headers: { "content-type": "application/json", ...(who ? { cookie: `rn_table=${TOK[who]}` } : {}) }, body: JSON.stringify({ code }) }), undefined as never);
+  return { status: r.status, body: await r.json() };
+};
 
 try {
   console.log("\nOff, and the keys");
+  check("off: a link's code opens nothing either, 404", (await pick("x", "NEW")).status === 404);
   check("off: 404, whatever the key", (await ask({ email: emailOf("NEW") })).status === 404);
   process.env.RN_CARD = "1";
   check("on with no key set: still 404", (await ask({ email: emailOf("NEW") }, "")).status === 404);
@@ -109,6 +119,7 @@ try {
   check("a sample with no logo and one with no description", three.body.companies[0].logo !== null && one.body.companies[0].logo === null && one.body.companies[0].description === null);
   const L = longest.body.companies as [OpenCompany, DescribedCompany, DescribedCompany];
   check("the longest sample is at every length, never past it", same([L[0].name.length, L[0].description!.length, ...L[0].facts.map((f) => f.length), L[0].signal.length], [60, 110, 28, 28, 28, 28, 60]) && L.slice(1).every((c) => (c as DescribedCompany).description.length === 110 && (c as DescribedCompany).detail.length >= 88) && L.every(fits), L.map((c) => [c.view === "open" ? c.name.length : 0, c.description?.length, c.view === "described" ? c.detail.length : c.signal.length]));
+  check("a described sample's link has a code's shape, never a company's", longest.body.companies.slice(1).every((c: CardCompany) => /&pick=sample_\d$/.test(c.url) && !/[?&]c=/.test(c.url)));
   check("no described sample has a logo, as no described company does", [three, two, longest].every((x) => x.body.companies.slice(1).every((c: CardCompany) => c.logo === null)) && longest.body.companies[0].logo.background === "#0F172B");
   check("the samples' logos are files Merlin serves", [three, two, longest].flatMap((x) => x.body.companies as CardCompany[]).every((c) => !c.logo || (c.logo.url.startsWith(`${BASE}/`) && existsSync(path.join(import.meta.dirname, "..", "public", new URL(c.logo.url).pathname)) && /^#[0-9A-F]{6}$/.test(c.logo.background))));
   const lim = await sample("limited");
@@ -195,7 +206,7 @@ try {
   const homeIds = home.picks.map((p) => p.co.id);
   check("the companies are Home's own picks", pro.companies.length === 3 && same(pro.companies.map((c) => idIn(c)).sort(), [...homeIds].sort()), [pro.companies.map(idIn), homeIds]);
   check("the first is named and open, the others described", pro.companies.map((c) => c.view).join() === "open,described,described" && same(Object.keys(pro.companies[0]), ["view", "url", "logo", "name", "description", "facts", "signal", "connection"]) && same(Object.keys(pro.companies[1]), ["view", "url", "logo", "description", "detail"]), pro.companies);
-  check("each link opens that company", pro.companies.every((c) => c.url === `${BASE}/?sig=${pro.day}&c=${idIn(c)}`));
+  check("the named company's link is its own, a described one's is a code", pro.companies[0].url === `${BASE}/?sig=${pro.day}&c=${idIn(pro.companies[0])}` && pro.companies.slice(1).every((c) => /^[A-Za-z0-9_-]{86}$/.test(codeIn(c)) && c.url === `${BASE}/?sig=${pro.day}&pick=${codeIn(c)}`), pro.companies.map((c) => c.url));
 
   check("Pro: what the company does, in its first sentence, with the person in the next one left out", (pro.companies[0] as OpenCompany).description === "Makes scheduling software for clinics.", pro.companies[0]);
   const quiet = async (k: Who) => {
@@ -233,6 +244,32 @@ try {
   check("connection is always null", cards.every((c) => c.companies.every((x) => x.view !== "open" || x.connection === null)));
   check("a described company's texts never name it", cards.every((c) => c.companies.every((x) => x.view === "open" || !W.says(`${x.description} ${x.detail}`, [allNames.get(idIn(x)!) ?? "?"], true))));
   check("every text fits, with no long dash, and no bare It or This", cards.every((c) => c.companies.every(fits)) && !/[\u2013\u2014]/.test(every) && !/"(?:It|This|Its) /.test(every));
+
+  console.log("\nA described company's link");
+  const ids = [...PICKABLE, ...DEALS].flatMap(([x]) => [x, I.pubId(x)]);
+  const bytes = (c: string) => Buffer.from(c, "base64url").toString("latin1");
+  check("no id of a described company, inside or public, anywhere in the answer, its code read as bytes too", cards.every((c) => {
+    const rest = JSON.stringify({ ...c, companies: c.companies.slice(1) }) + c.companies.slice(1).map((x) => bytes(codeIn(x))).join();
+    const all = JSON.stringify(c);
+    return !ids.some((x) => rest.includes(x)) && c.companies.slice(1).every((x) => !all.includes(idIn(x)!));
+  }));
+  const [d1, d2] = f.c.companies.slice(1);
+  const code = codeIn(d1);
+  check("the member it was made for: that company, signed in", same(await pick(code, "FREE"), { status: 200, body: { c: idIn(d1) } }) && same(await pick(codeIn(d2), "FREE"), { status: 200, body: { c: idIn(d2) } }));
+  check("signed out: 401, and nothing about the company", same(await pick(code, null), { status: 401, body: { error: "Sign in first." } }));
+  const no = { status: 200, body: { c: null } };
+  const flipped = code.slice(0, 40) + (code[40] === "A" ? "B" : "A") + code.slice(41);
+  check("another member, a changed code, a sample, a list, none: all the same no", (await Promise.all([pick(code, "NEW"), pick(flipped, "FREE"), pick("sample_2", "FREE"), pick([code], "FREE"), pick(undefined, "FREE"), pick(idIn(d1), "FREE"), pick("x".repeat(5000), "FREE")])).every((x) => same(x, no)));
+  const D = Date.UTC(2026, 0, 5);
+  const made = (h: number) => P.pickCode(ID.FREE, idIn(d1)!, D + h * 3_600_000)!;
+  const opens = (x: string, h: number) => P.openPick(x, ID.FREE, D + h * 3_600_000) === idIn(d1);
+  check("it works past midnight UTC, until 06:00, whenever that day it was made", [made(0), made(23.99)].every((x) => opens(x, 1) && opens(x, 24) && opens(x, 29.99) && !opens(x, 30) && !opens(x, 48)));
+  check("made twice, it is two codes of one length", made(1) !== made(1) && made(1).length === P.pickCode(ID.NEW, "c", D)!.length);
+  const { logoDomain } = T;
+  check("the code gives no logo", (await logoDomain(code)) === null && (await logoDomain(idIn(d1)!)) !== null);
+  const { returnQuery } = await import("../lib/radar");
+  check("it survives the sign-in email", returnQuery(new URL(d1.url).pathname + new URL(d1.url).search) === `&${new URL(d1.url).search.slice(1)}`);
+  check("today_url names no company", cards.every((c) => c.today_url === `${BASE}/?p=table&sig=${c.day}`));
 
   console.log("\nA company set aside");
   const gone = pro.companies[0];

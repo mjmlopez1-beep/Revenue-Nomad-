@@ -908,6 +908,8 @@ console.log("\nThe API's routes");
     // A member's picture (lib/picture.ts): api/picture, the member's cookie for their own (upload, pick an avatar, use a logo, remove);
     // api/picture/[id], a headshot by public id, served only to a viewer who may see that member's name.
     "api/picture",
+    // The company a link from the member's card on Revenue Nomad opens (lib/card/pick.ts, RN_CARD): the member's cookie and a code sealed for them alone; 404 while off.
+    "api/pick",
     "api/picture/[id]",
     // Pods (lib/pods, RN_PODS): the member's cookie, only pods they are in, never an email or a phone; { on: false } while the switch is off.
     "api/pods",

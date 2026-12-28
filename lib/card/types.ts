@@ -28,6 +28,7 @@ export interface OpenCompany {
 /** The other two, described and never named. */
 export interface DescribedCompany {
   view: "described";
+  /** Opens it for this member alone, signed in, until 06:00 UTC the next day (lib/card/pick.ts). */
   url: string;
   /** Always null: a logo beside the words would name the company. */
   logo: null;

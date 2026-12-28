@@ -24,13 +24,14 @@ export function sampleFor(email: string, base: string, nowMs: number): Sample {
   if (who === "down") return { status: 503, retryAfter: 60 };
   const day = new Date(nowMs).toISOString().slice(0, 10);
   const url = (n: number) => `${base}/?sig=${day}&c=sample_${n}`;
+  const pick = (n: number) => `${base}/?sig=${day}&pick=sample_${n}`;
   const logo = (file: string, background = "#FFFFFF"): CardLogo => ({ url: `${base}/card-samples/${file}.png`, background });
   const first: OpenCompany = {
     view: "open", url: url(1), logo: logo("square"), name: "Alderbrook Labs", description: "Makes scheduling software for clinics, from the first call to the bill.",
     facts: ["SaaS", "11 to 50 people", "$5M to $20M revenue", "United States"], signal: "No longer lists a Sales leader", connection: null,
   };
-  const second: DescribedCompany = { view: "described", url: url(2), logo: null, description: "A company in Freight & Trucking, based in Texas", detail: "51 to 200 people. Posted 3 full-time sales roles." };
-  const third: DescribedCompany = { view: "described", url: url(3), logo: null, description: "An Education company in Ontario", detail: "11 to 50 people. Lists no Sales leader on their team page." };
+  const second: DescribedCompany = { view: "described", url: pick(2), logo: null, description: "A company in Freight & Trucking, based in Texas", detail: "51 to 200 people. Posted 3 full-time sales roles." };
+  const third: DescribedCompany = { view: "described", url: pick(3), logo: null, description: "An Education company in Ontario", detail: "11 to 50 people. Lists no Sales leader on their team page." };
   const lists: Record<string, CardCompany[]> = {
     three: [first, second, third],
     two: [{ ...first, name: "Birchwell Software", logo: logo("wide") }, second],
