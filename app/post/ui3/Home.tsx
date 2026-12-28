@@ -51,11 +51,12 @@ import type { MemberProof } from "@/lib/outreachStory";
 import { CaseOpens } from "./work/evidence/share/CaseOpens";
 import { PageShell } from "./frames";
 import dynamic from "next/dynamic";
+import onDemand from "../onDemand";
 
 const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
-const HomeLook = dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false });
+const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
 
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
   const f = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
