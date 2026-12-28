@@ -173,7 +173,7 @@ try {
   const pro = (await ask({ email: emailOf("NEW") })).body as MemberCard;
   const stateAfter = JSON.stringify(await st());
   const home = (await homeDay(TOK.NEW, "UTC"))!;
-  check("a Pro member's card: the shape promised", pro.version === 1 && pro.member === true && /^\d{4}-\d\d-\d\d$/.test(pro.day) && /^\d{4}-\d\d-\d\dT13:30:00Z$/.test(pro.refresh_after) && Date.parse(pro.refresh_after) > Date.now() && pro.today_url === `${BASE}/?p=table&sig=${pro.day}` && same(Object.keys(pro), ["version", "member", "day", "refresh_after", "today_url", "companies"]), pro);
+  check("a Pro member's card: the shape promised", pro.version === 1 && pro.member === true && /^\d{4}-\d\d-\d\d$/.test(pro.day) && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(pro.refresh_after) && Date.parse(pro.refresh_after) > Date.now() && Date.parse(pro.refresh_after) <= Date.now() + 3_600_000 && pro.today_url === `${BASE}/?p=table&sig=${pro.day}` && same(Object.keys(pro), ["version", "member", "day", "refresh_after", "today_url", "companies"]), pro);
   const homeIds = home.picks.map((p) => p.co.id);
   check("the companies are Home's own picks", pro.companies.length === 3 && same(pro.companies.map((c) => idIn(c)).sort(), [...homeIds].sort()), [pro.companies.map(idIn), homeIds]);
   check("the first is named and open, the others described", pro.companies.map((c) => c.view).join() === "open,described,described" && same(Object.keys(pro.companies[0]), ["view", "url", "logo", "name", "description", "facts", "signal", "connection"]) && same(Object.keys(pro.companies[1]), ["view", "url", "logo", "description", "detail"]), pro.companies);
@@ -239,7 +239,9 @@ try {
   check("a company's own line with a person in it is left out", W.about("Coppervale Health was founded by Vera Tran to help clinics.", []) === null && W.about("Coppervale Health helps clinics run on time. Vera Tran leads the company.", ["Vera Tran"]) === "Coppervale Health helps clinics run on time.");
   check("facts read as promised", same(W.factsOf({ industry: "SaaS", employees: "11–50", revenue: "$5M–$20M", region: null, country: "United States" }), ["SaaS", "11 to 50 people", "$5M to $20M revenue", "United States"]));
   check("described from free facts alone", W.describe({ industry: "SaaS", employees: null, revenue: null, region: "Texas", country: null }) === "A SaaS company in Texas" && W.describe({ industry: null, employees: null, revenue: null, region: null, country: "United States" }) === "A company that fits your ideal client");
-  check("13:30 UTC: today before it, tomorrow at it and after", T0.refreshAfter(Date.UTC(2026, 0, 5, 13, 29)) === "2026-01-05T13:30:00Z" && T0.refreshAfter(Date.UTC(2026, 0, 5, 13, 30)) === "2026-01-06T13:30:00Z" && T0.refreshAfter(Date.UTC(2026, 11, 31, 20)) === "2027-01-01T13:30:00Z");
+  const when = (h: number, m: number, sec = 0) => T0.refreshAfter(Date.UTC(2026, 11, 31, h, m, sec, 500));
+  check("ask again in an hour, or at 00:00 UTC when that comes first", when(9, 15) === "2026-12-31T10:15:00Z" && when(22, 59, 59) === "2026-12-31T23:59:59Z" && when(23, 0) === "2027-01-01T00:00:00Z" && when(23, 59, 59) === "2027-01-01T00:00:00Z" && T0.refreshAfter(Date.UTC(2027, 0, 1)) === "2027-01-01T01:00:00Z");
+  check("a member's card and the samples say the same time", Math.abs(Date.parse(three.body.refresh_after) - Date.parse(pro.refresh_after)) < 180_000 || new Date().getUTCHours() === 23 || new Date().getUTCHours() === 0);
 
   console.log("\nThe logos");
   const Lg = await import("../lib/logo");

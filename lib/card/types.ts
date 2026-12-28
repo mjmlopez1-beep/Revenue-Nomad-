@@ -52,12 +52,13 @@ export const TEXT = { name: 60, description: 110, fact: 28, signal: 60, detail: 
 export const FACTS = 4;
 export const COMPANIES = 3;
 
-/** When the morning's companies are out: 13:30 UTC, half an hour after Crystal Ball's run starts (lib/radar). */
-const READY_AT_MIN = 13 * 60 + 30;
-/** The next 13:30 UTC after `nowMs`, as "2026-12-24T13:30:00Z". */
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/**
+ * When to ask again: an hour from now, or at 00:00 UTC when that comes first, as "2026-12-24T00:00:00Z". An hour, so a company
+ * the member set aside is soon off the partner's saved copy too; midnight, since Merlin's day (and Free's free move) ends then.
+ */
 export function refreshAfter(nowMs: number): string {
-  const d = new Date(nowMs);
-  let at = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, READY_AT_MIN);
-  if (at <= nowMs) at += 86_400_000;
-  return new Date(at).toISOString().replace(".000Z", "Z");
+  const at = Math.min(nowMs + HOUR, (Math.floor(nowMs / DAY) + 1) * DAY);
+  return new Date(at).toISOString().replace(/\.\d+Z$/, "Z");
 }
