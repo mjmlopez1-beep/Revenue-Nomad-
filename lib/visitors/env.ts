@@ -83,6 +83,9 @@ export const schemaVisitorsSelf = (): string[] => [
   `ALTER TABLE visitor_marks ADD COLUMN IF NOT EXISTS self boolean NOT NULL DEFAULT false`,
 ];
 
+/** Migration 2104: the day a member said that a company on file whose website they added is their own firm. It goes with the website. */
+export const schemaVisitorsOwn = (): string[] => [`ALTER TABLE visitor_sites ADD COLUMN IF NOT EXISTS own date`];
+
 /** Migration 2101: what others are told is saved once a day (lib/visitors/pool.ts), a changed function waits, and nothing at all is finer than the day. */
 export const schemaVisitorsSaved = (): string[] => [
   // One row: a company that looked at enough fractionals of a function (or "all"), the last day each kind of reader is told, and the functions in which a member works there. Never whom it looked at.

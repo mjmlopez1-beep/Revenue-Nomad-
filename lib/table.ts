@@ -16053,6 +16053,14 @@ export function memberOwnCompanyIds(seed: Seed, s: State, memberId: string): Set
   for (const e of s.pipeline?.[memberId]?.entries ?? []) if (e.stage === "won") out.add(e.companyId);
   return out;
 }
+/** The seats the member holds or held at one company, as memberSeatCompanyIds finds them (a full-time one too). `employer`: all are full-time. `past`: none goes on. Null: none, or one that waits to be confirmed. */
+function seatsHeldAt(seed: Seed, s: State, memberId: string, companyId: string): { employer: boolean; past: boolean } | null {
+  const g = viewGraph(seed, s);
+  const theirs = new Set(memberSeatIds(g, s, memberId));
+  for (const e of s.engagements) if (e.by === memberId && s.values[`${e.id}.operator`]?.by === memberId) theirs.add(e.id);
+  const at = [...theirs].flatMap((id) => g.engagements.get(id) ?? []).filter((e) => e.companyId === companyId);
+  return !at.length ? null : { employer: at.every((e) => live(e, s, "type") === "Full-time"), past: !at.some((e) => goingNow(live(e, s, "status"), live(e, s, "start"), live(e, s, "end"))) };
+}
 /**
  * First win (lib/firstWinView.ts): the reveal seen with these sources, and on "Show my 3 best" the three opened. `open`:
  * the three best's public ids, worked out on the server (never what a page sends). The first open on the member's
@@ -16477,7 +16485,7 @@ export const tableInternals = {
   californianSeats: (seed: Seed): ReadonlySet<string> => californians(seed).seats,
   nameKeptOff: (g: Graph, s: State, companyId: string, name: string) => ((seed) => (seed ? nameKeptOff(seed, s, companyId, name) : leaderOff(s, companyId, name)))(graphSeeds.get(g)),
   // The ideal client that learns (lib/idealClient.ts): what fit reads for a member, their own clients, a company's facts as the criteria read them.
-  idealFor, idealIcpOf, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
+  idealFor, idealIcpOf, seatsHeldAt, memberClients, memberSeatCompanyIds, memberOwnCompanyIds, fitFactsOf,
   // Growing through members (lib/grow.ts): the seats under a member's name, for the companies a fractional the member knows opens.
   memberSeatIds,
   // Starter emails (lib/starter): each seat's one-way person key, and the fractional firms (never a company to ask at).

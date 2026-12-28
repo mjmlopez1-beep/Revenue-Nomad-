@@ -53,8 +53,9 @@ export interface VisitorPlace {
   status: PlaceStatus;
   /** It has been on for a week, or a company looked there: before that, no company is no news. */
   settled: boolean;
-  /** A website that is this company's on file, and not the member's: Merlin stopped there. */
+  /** A website that is this company's on file: Merlin stopped there. `tie`: what it is to the member ("your client"); null while the member may say it is their own firm. */
   company?: string;
+  tie?: string | null;
 }
 /** The member's own client: they work there now, or did. */
 export type ClientTag = "now" | "past";
@@ -90,8 +91,8 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
   const go = (await settledFns([me.id], nowMs)).get(me.id);
   const [seed, s, p, wrong] = await Promise.all([loadSeed(), loadState(), visitorsPool(), settledWrong()]);
   const T = tableInternals;
-  const sites = (await p.query<{ key: string; host: string; live: boolean; since: string; heard: string | null }>("SELECT key, host, live, since::text AS since, heard::text AS heard FROM visitor_sites WHERE member = $1 AND kind = 'website' ORDER BY since, key", [me.id])).rows;
-  const blocked = new Map(sites.flatMap((x) => { const c = companyOfSite(seed, s, me.id, x.host); return c ? [[x.key, c] as const] : []; }));
+  const sites = (await p.query<{ key: string; host: string; live: boolean; since: string; heard: string | null; own: string | null }>("SELECT key, host, live, since::text AS since, heard::text AS heard, own::text AS own FROM visitor_sites WHERE member = $1 AND kind = 'website' ORDER BY since, key", [me.id])).rows;
+  const blocked = new Map(sites.flatMap((x) => { const c = companyOfSite(seed, s, me.id, x.host, x.own); return c ? [[x.key, c] as const] : []; }));
   const linked = !!profileSlug(s, me.id);
   const page = (await p.query<{ live: boolean; since: string; heard: string | null }>("SELECT v.live, v.since::text AS since, s.heard::text AS heard FROM visitor_pages v JOIN visitor_sites s ON s.key = v.key WHERE v.member = $1 LIMIT 1", [me.id])).rows[0];
   const own = (
@@ -171,7 +172,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
     from: go ? countsFrom(go) : null,
     places: [
       { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting", settled: settled(page?.since) },
-      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live && !blocked.has(x.key), status: blocked.has(x.key) ? ("company" as const) : placeStatus(x.live, x.heard, nowMs), settled: settled(x.since), ...(blocked.has(x.key) ? { company: blocked.get(x.key)! } : {}) })),
+      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live && !blocked.has(x.key), status: blocked.has(x.key) ? ("company" as const) : placeStatus(x.live, x.heard, nowMs), settled: settled(x.since), ...(blocked.has(x.key) ? blocked.get(x.key)! : {}) })),
     ],
     // A client of theirs that is still locked for them (a seat they have yet to confirm) isn't there: "Your client" would say which company it is.
     mine: mine.filter((r) => !(plan && client(r.company) && seen(r.company).locked)).sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || by(a.company, b.company)).map((r) => ({ ...r, ref: lookRef(me.id, r.company), company: seen(r.company), client: client(r.company) })),
@@ -218,7 +219,7 @@ export interface LookingView {
   /** Their plan here, the names they used this month, and whether Ultra can be bought. Null while plans aren't live. */
   plan: { name: VisitorPlan; used: number; ultra: boolean } | null;
   /** The new page (look2On), left out while it is off. `since`: the first day anything could be seen. `links`: private links this member made. */
-  look2?: { since: string | null; people: LinkPerson[]; links: number };
+  look2?: { since: string | null; people: LinkPerson[]; links: number; /** Revenue Nomad's site has reported in (State.flags.siteHeard): until then nothing says who looked at a profile there. */ rn: boolean };
 }
 /** What the screen draws (app/post/ui3/Looking.tsx). */
 export async function lookingView(me: Member, origin: string, nowMs = Date.now()): Promise<LookingView | null> {
@@ -241,7 +242,7 @@ async function viewOf(f: VisitorFacts, me: Member, origin: string, nowMs: number
     // A profile that can't be added while the Revenue Nomad link is off is no place to offer.
     places: f.places.filter((p) => (p.kind === "profile" ? p.linked || rnLinkOn() : visitorSitesOn())).map((p) => (p.kind === "website" ? { ...p, line: siteLine(origin, p.id), plain: plainLine(origin, p.id) } : p)),
     sites: visitorSitesOn(),
-    ...(next ? { look2: { since: f.since, people: f.people, links: (await loadState()).caseShare?.[me.id]?.length ?? 0 } } : {}),
+    ...(next ? { look2: { since: f.since, people: f.people, links: (await loadState()).caseShare?.[me.id]?.length ?? 0, rn: (await loadState()).flags.siteHeard === true } } : {}),
   };
 }
 /** The number on the tab, on Home's card and in Monday's email, as the page's headline counts it (words.ts isNews). With the new page, one the member marked Not a fit is off the list and out of the number. */
@@ -261,6 +262,8 @@ export interface LookingHome {
   n: number;
   rows: LookingRow[];
   plan: LookingView["plan"];
+  /** As the page has it (LookingView look2). */
+  rn: boolean;
 }
 export async function lookingHome(me: Member, origin: string, nowMs = Date.now()): Promise<LookingHome | null> {
   if (!look2On()) return null;
@@ -270,5 +273,5 @@ export async function lookingHome(me: Member, origin: string, nowMs = Date.now()
   const v = await viewOf(f, me, origin, nowMs);
   const not = notFit(await loadState(), me.id);
   const rows = v.mine.filter((r) => isNews(r) && !(r.id && not.has(r.id)));
-  return { today: v.today, ready: v.places.some((p) => p.linked) || v.look2!.people.length > 0, n: rows.length, rows: rows.slice(0, 2), plan: v.plan };
+  return { today: v.today, rn: v.look2!.rn, ready: v.places.some((p) => p.linked && (p.kind === "website" || v.look2!.rn)) || v.look2!.people.length > 0, n: rows.length, rows: rows.slice(0, 2), plan: v.plan };
 }

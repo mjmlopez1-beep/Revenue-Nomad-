@@ -20,7 +20,7 @@ import type { CompanyRecord } from "@/lib/company/record";
 import type { PipelineRec } from "@/lib/pipeline";
 import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, OWN_FIRM, YOURS_ONLY, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
@@ -50,11 +50,11 @@ export const isAt = (r: LookingRow, sel: string | null) => !!sel && (r.key === s
 /** A website in a headline never breaks at its hyphen (a word joiner after it, which takes no room). */
 export const whole = (name: string) => name.replace(/-/g, "-\u2060");
 
-export async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null }> {
+export async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null; /** The company on file whose website it is: they are asked if the firm is their own. */ firm?: string }> {
   try {
     const r = await fetch(API, { cache: "no-store", ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
-    const j = (await r.json().catch(() => null)) as (LookingView & { error?: string }) | null;
-    return r.ok && j ? { view: j, error: null } : { view: null, error: j?.error ?? "That didn't go through. Try again." };
+    const j = (await r.json().catch(() => null)) as (LookingView & { error?: string; firm?: string }) | null;
+    return r.ok && j ? { view: j, error: null } : { view: null, error: j?.error ?? "That didn't go through. Try again.", ...(j?.firm ? { firm: j.firm } : {}) };
   } catch {
     return { view: null, error: "That didn't go through. Try again." };
   }
@@ -594,6 +594,21 @@ export function HiddenList({ rows, set }: { rows: LookingView["hidden"]; set: (v
   );
 }
 
+/** The website they typed is a company's on file: theirs, or not. */
+export function OwnFirm({ firm, busy, yes, no }: { firm: string; busy: boolean; yes: () => void; no: () => void }) {
+  return (
+    <div data-look-firm>
+      <h2>{companySiteWords(firm, null)}</h2>
+      <p className="l2-p">{YOURS_ONLY}</p>
+      <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={yes}>
+        {OWN_FIRM.yes}
+      </button>
+      <button type="button" className="m-btn m-btn-secondary" disabled={busy} onClick={no}>
+        {OWN_FIRM.no}
+      </button>
+    </div>
+  );
+}
 /** The places Merlin looks, on or off, and the way to its alerts. */
 export function SetUp({ view, set, title }: { view: LookingView; set: (v: LookingView) => void; title: string }) {
   const c = useApp();
@@ -604,12 +619,14 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
   const [edit, setEdit] = useState<string | null>(null);
   /** The website whose Remove was tapped once: one with visits asks again. */
   const [drop, setDrop] = useState<string | null>(null);
+  const [firm, setFirm] = useState<string | null>(null);
   const profile = useAddProfile(set);
   const send = async (body: object) => {
     setBusy(true);
     const r = await ask(body);
     setBusy(false);
     if (r.view) set(r.view);
+    else if (r.firm) setFirm(r.firm);
     else toast(r.error!, true);
     return !!r.view;
   };
@@ -628,14 +645,20 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               <i className={`lk-dot ${p.company ? "off" : p.status}`} aria-hidden />
               <div>
                 <b>{p.kind === "profile" ? "Revenue Nomad profile" : p.website}</b>
-                <small>{p.company ? companySiteWords(p.company) : p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
+                <small>{p.company ? companySiteWords(p.company, p.tie ?? null) : p.missing ? "No public profile under your sign-in email" : !p.linked ? "Not on Merlin yet" : p.status === "working" ? "Working" : p.status === "off" ? "Off" : p.kind === "profile" ? "Waiting for its first visit" : "Waiting for the line"}</small>
                 {p.kind === "website" ? (
                   <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
                     {drop === p.id ? "Remove it with its visits" : "Remove"}
                   </button>
                 ) : null}
               </div>
-              {p.company ? null : p.linked ? (
+              {p.company ? (
+                p.tie ? null : (
+                  <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void send({ op: "site", website: p.website, mine: true })}>
+                    {OWN_FIRM.yes}
+                  </button>
+                )
+              ) : p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
               ) : p.missing ? null : (
                 <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={profile.busy} aria-busy={profile.busy} onClick={profile.add}>
@@ -666,6 +689,8 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               </button>
             )}
           </>
+        ) : view.sites && firm ? (
+          <OwnFirm firm={firm} busy={busy} yes={() => void send({ op: "site", website: site, mine: true, ...(editing ? { id: edit } : {}) }).then((ok) => ok && (setFirm(null), setEdit(null)))} no={() => (setFirm(null), setSite(""))} />
         ) : view.sites && (editing || !own.length) ? (
           <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site, ...(editing ? { id: edit } : {}) }).then((ok) => ok && setEdit(null)))}>
             <label className="lk-label" htmlFor="lk-site">
@@ -675,6 +700,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
             <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
               {editing ? "Save my website" : "Add my website"}
             </button>
+            <p className="l2-p">{YOURS_ONLY}</p>
           </form>
         ) : null}
       </article>

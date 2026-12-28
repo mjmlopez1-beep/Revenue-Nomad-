@@ -47,7 +47,7 @@ export function HomeLook() {
     return (
       <section className="lk-detail l2-home" aria-labelledby="l2-home-h" data-home-look="new">
         <span className="lk-tab">New, free</span>
-        <h2 id="l2-home-h">See which companies look at you.</h2>
+        <h2 id="l2-home-h">{v.rn ? "See which companies look at you." : "See which companies look at your website."}</h2>
         <div className="l2-home-go">
           <button type="button" className="m-btn m-btn-primary" onClick={see}>
             Set it up

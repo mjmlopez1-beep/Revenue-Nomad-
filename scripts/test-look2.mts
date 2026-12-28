@@ -10,7 +10,7 @@
  *   RN_TEST_DATABASE_URL=postgres://… npm run build && npx tsx scripts/test-look2.mts     SHOTS=<folder> keeps a picture of each state
  */
 import { execSync, spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
@@ -464,10 +464,19 @@ try {
     await s.getByRole("button", { name: "Add it" }).click();
     await s.locator("#lk-site").fill("www.ju.example");
     await s.getByRole("button", { name: "Add my website" }).click();
-    const refusal = "Juniper Grid is on Merlin as a company. Add your own website.";
-    await s.getByText(refusal).first().waitFor();
-    check("a company's website is refused by its name, and the form stays", (await s.locator("#lk-site").count()) === 1 && (await s.locator("[data-look-line]").count()) === 0);
+    const question = "Is Juniper Grid your own firm?";
+    await s.getByText(question).first().waitFor();
+    check("a company's website is asked about by its name, with two buttons and the rule, and nothing is added yet", (await s.locator("[data-look-firm]").innerText()).replace(/\s*\n\s*/g, " ").startsWith(`${question} Add only a website that is yours. Yes, it's mine`) && (await s.locator("[data-look-firm] button").allInnerTexts()).join("|") === "Yes, it's mine|Use another website" && (await s.locator("[data-look-line]").count()) === 0, await s.locator("[data-look-firm]").innerText());
     await shot(s, "setup-company", w);
+    await s.getByRole("button", { name: "Use another website" }).click();
+    check("another website: the form is back, empty, with the rule by its button", (await s.locator("#lk-site").inputValue()) === "" && (await s.locator("[data-look-site]").innerText()).includes("Add only a website that is yours."));
+    await s.locator("#lk-site").fill("ju.example");
+    await s.getByRole("button", { name: "Add my website" }).click();
+    await s.getByRole("button", { name: "Yes, it's mine" }).click();
+    await s.locator("[data-look-line]").waitFor();
+    check("yes, it's mine: the line to paste is there for it", (await s.locator("[data-look-line]").innerText()).includes("ju.example"));
+    await s.getByRole("button", { name: "Remove ju.example" }).click();
+    await s.getByRole("button", { name: "Add it" }).click();
     await s.locator("#lk-site").fill("niaviewmade.example");
     await s.getByRole("button", { name: "Add my website" }).click();
     await s.locator("[data-look-line]").waitFor();
@@ -489,8 +498,12 @@ try {
     await s.reload();
     await listed(s);
     const stopped = await s.locator("[data-looking]").innerText();
-    check("a website that is a company's now says so at its place, has no switch, and asks for the member's own", stopped.includes(refusal) && !stopped.includes("Your website is on") && (await s.getByRole("switch").count()) === 0 && (await s.getByRole("button", { name: "Add it" }).count()) === 1 && (await s.locator("[data-look-line]").count()) === 0, stopped);
+    check("a website that is a company's now asks at its place if the firm is theirs, has no switch, and lets them add another", stopped.includes(question) && !stopped.includes("Your website is on") && (await s.getByRole("switch").count()) === 0 && (await s.getByRole("button", { name: "Add it" }).count()) === 1 && (await s.locator("[data-look-line]").count()) === 0, stopped);
     await shot(s, "setup-stopped", w);
+    await s.getByRole("button", { name: "Yes, it's mine" }).click();
+    await s.getByRole("switch").first().waitFor();
+    check("and yes there turns it on again", !(await s.locator("[data-looking]").innerText()).includes(question) && (await db.query("SELECT own FROM visitor_sites WHERE member = 'mem_none'")).rows[0].own !== null);
+    await db.query("UPDATE visitor_sites SET own = NULL WHERE member = 'mem_none'");
     await db.query("UPDATE visitor_sites SET host = 'niaviewmade.example' WHERE member = 'mem_none'");
     await s.context().close();
   }
@@ -551,6 +564,43 @@ try {
     check("live: no error on any page", problems.length === 0, problems.slice(0, 5));
     await srv.stop();
   }
+
+  /* revenuenomad.com has not reported in yet: the page leads with the member's own website and promises nothing from a profile */
+  const heardIs = (v: boolean) => {
+    const f = path.join(live, "intel.json");
+    const s = JSON.parse(readFileSync(f, "utf8")) as Any;
+    if (v) s.flags.siteHeard = true;
+    else delete s.flags.siteHeard;
+    writeFileSync(f, JSON.stringify(s));
+  };
+  heardIs(false);
+  await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+  const early = await next({});
+  for (const w of [Number(process.env.LOOK2_WIDE ?? 1280), 390]) {
+    const p = await open("none", w);
+    await listed(p);
+    const said = await p.locator("[data-looking]").innerText();
+    check("before Revenue Nomad reports in: the website comes first, with the one main button, and the profile says its visits come soon", (await h1(p)) === "See which companies look at your website." && /Your website[\s\S]*Add your website[\s\S]*Revenue Nomad profile[\s\S]*Visits to it come to Merlin soon/.test(said) && !/buyers find you there|first visit/.test(said) && (await p.locator("[data-looking] .m-btn-primary").allInnerTexts()).join() === "Add your website", said);
+    await shot(p, "early", w);
+    await p.context().close();
+    const h = await open("none", w, "/");
+    await h.locator("[data-home-look]").waitFor();
+    check("and Home's card speaks of the website alone", (await h.locator("[data-home-look] h2").innerText()).replace(/\s+/g, " ") === "See which companies look at your website.");
+    await h.context().close();
+  }
+  {
+    const mine = (await (await fetch(`${U}/api/visitors/mine?home=1`, { headers: { cookie: `rn_table=${X.TOK("li")}` } })).json()) as Any;
+    check("a linked profile alone is no place set up yet", mine.rn === false, mine);
+    const text = async (at: string) => (await (await fetch(`${U}${at}`)).text()).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
+    const [pr, da, te, p19] = await Promise.all(["/privacy", "/data", "/terms", "/privacy?v=1.9"].map(text));
+    const V = await import("../lib/policy/visitors");
+    const part = V.visitorsPart(undefined, true);
+    check("with members' own websites on, /privacy has every word of the part, and its day", [...part.lines, part.cookies, V.visitorsChange(true)].every((x) => pr.includes(x)) && /Updated\s+December 28, 2026/.test(pr) && pr.includes("or you add your own website: "));
+    check("/data says for which visits an address is looked up, and the Terms that the website must be yours", da.includes(V.visitorsServices(true)[0].when!) && te.includes("Add only a website that is yours, and say on its privacy page what the line does"));
+    check("version 1.9 is as it was published", !p19.includes("add your own website") && !p19.includes("Railway, which runs Merlin's server, keeps its own log"));
+  }
+  await early.stop();
+  heardIs(true);
 
   /* off, on the same world */
   const offSrv = await next({ RN_LOOK2: "" });

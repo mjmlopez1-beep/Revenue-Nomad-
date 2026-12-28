@@ -6,7 +6,7 @@
  */
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
-import { VISITORS_SERVICES, visitorsInPolicy } from "@/lib/policy/visitors";
+import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
 import { moneyOn } from "@/lib/pipeline";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -103,7 +103,7 @@ const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn
 const googleSend = (send: boolean): Service[] => [
   ...(send ? SERVICES.map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : SERVICES),
   // Privacy 1.10's (lib/policy/visitors.ts), once it is out.
-  ...(visitorsInPolicy() ? VISITORS_SERVICES : []),
+  ...(visitorsInPolicy() ? visitorsServices() : []),
 ];
 
 export function DataFlows({ send = false, pods = false, rn = false, warm2 = false, sow = false }: { /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). */ sow?: boolean; /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {

@@ -30,6 +30,7 @@ import { spendOf } from "../worker/runs";
 import { selfOn, visitorSitesOn, visitorsOn } from "./env";
 import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
 import { visitorPlan } from "./plan";
+import { OPEN_STAGES } from "../pipeline";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
 import { SITE_URL } from "../site";
@@ -55,6 +56,8 @@ export const memberLimits = (plan: VisitorPlan, env: Record<string, string | und
 };
 /** Of those, what the kind of a network may take, 1 credit each. An answer is kept for ASK_AGAIN_DAYS. */
 export const NETWORKS_DAILY = 20;
+/** Of those, what visits to one member's places may take: a fifth, so nobody uses up everyone's. In memory, like the day's credits. */
+export const NETWORKS_MEMBER_DAILY = Math.floor(NETWORKS_DAILY / 5);
 /** As many as the month's credits, so the credits are what a month ends on, not the networks. */
 export const NETWORKS_MONTH_MAX = 1_000;
 /**
@@ -101,6 +104,8 @@ export interface Site {
   /** Days, as text: when it was added or last switched on, and last heard from. */
   since: string;
   heard: string | null;
+  /** The day the member said the company on file with this website is their own firm. */
+  own?: string | null;
 }
 interface Pending {
   day: string;
@@ -134,6 +139,8 @@ interface Shared extends Queue {
   used: Map<string, number>;
   /** Credits the visits to each member's places used today (memberLimits). */
   spent: Map<string, number>;
+  /** Networks whose kind was asked today for visits to each member's places. */
+  kindsFor: Map<string, number>;
   /** Paid questions about each network's addresses today, by its public number. */
   nets: Map<string, number>;
   /** Networks whose kind is being asked now: everyone who comes from one shares the answer. */
@@ -154,7 +161,7 @@ interface Shared extends Queue {
 }
 const g = globalThis as { __merlinVisitors?: Shared };
 const st: Shared = (g.__merlinVisitors ??= {
-  salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), ...queue(), own: queue(), people: new Map(), used: new Map(), spent: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
+  salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), ...queue(), own: queue(), people: new Map(), used: new Map(), spent: new Map(), kindsFor: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
   saidAt: 0, sweptAt: 0, heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
 });
 /** Counts only. Null while off. */
@@ -195,72 +202,78 @@ export function inLane<R>(f: () => Promise<R>): Promise<R> {
 /* ---------- places ---------- */
 export async function siteByKey(key: string): Promise<Site | null> {
   if (!KEY_RE.test(key)) return null;
-  const r = await (await visitorsPool()).query<Site>("SELECT key, kind, member, host, live, since::text AS since, heard::text AS heard FROM visitor_sites WHERE key = $1", [key]);
+  const r = await (await visitorsPool()).query<Site>("SELECT key, kind, member, host, live, since::text AS since, heard::text AS heard, own::text AS own FROM visitor_sites WHERE key = $1", [key]);
   return r.rows[0] ?? null;
 }
 const newKey = () => `v_${randomBytes(18).toString("base64url")}`;
 
-export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" } | { ok: false; why: "company"; company: string };
-/** "Founder & CEO, Fernhill Data": who says a firm is theirs. A seat held there ("Fractional CFO at"), or once held, is not that. */
-const OWNER = /\b(?:co-?\s?founder|founder|founding partner|owner|principal|managing (?:partner|director|member))\b/i;
-const NOT_OWNER = /\b(?:fractional|interim|former|formerly|ex|past|previous|previously|product|process|account|business)[\s-]*$/i;
-const THEN = /^(?:[\s,&/+@:(\-\u2013\u2014]|(?:and|of|at|ceo|president|chief executive officer|co-?\s?founder|founder|owner|principal|partner|managing (?:partner|director|member))\b)+/i;
-export function namesAsOwn(text: string, company: string, host: string): boolean {
-  const key = nameKeyOf(company);
-  return text.split(/[|;\n\u00b7\u2022]/).some((part) => {
-    const m = OWNER.exec(part);
-    if (!m || NOT_OWNER.test(part.slice(0, m.index))) return false;
-    const rest = part.slice(m.index + m[0].length).replace(THEN, "").trim();
-    // The name ends at a comma, a dash or the like, or has one in it ("Ember & Oak"): each end is tried.
-    const ends = [...rest.matchAll(/,|\(|\)|\.\s|\s[-\u2013\u2014&]\s|\sand\s/gi)].map((x) => rest.slice(0, x.index));
-    return [...ends, rest].some((x) => !!x && ((!!key && nameKeyOf(x) === key) || hostOf(x) === host));
-  });
+export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" } | ({ ok: false; why: "company" } & SiteCompany);
+/** The company on file whose website a member added. `tie`: what it is to them ("your client"), which always stops it. Null: they are asked whether the firm is their own. */
+export interface SiteCompany {
+  company: string;
+  tie: string | null;
+}
+/** What a company is to a member, from their own seats, case studies and pipeline: "your client", "your past client", "your target" and the like, or null. */
+function tieTo(seed: Seed, s: State, member: string, id: string): string | null {
+  const T = tableInternals;
+  const deal = s.pipeline?.[member]?.entries.find((e) => e.companyId === id);
+  if (T.memberOwnCompanyIds(seed, s, member).has(id)) {
+    const held = T.seatsHeldAt(seed, s, member, id);
+    const past = deal?.stage !== "won" && (held ? held.past : T.memberClients(seed, s, member).find((c) => c.companyId === id)?.current === false);
+    return `your ${past ? "past " : ""}${held?.employer && deal?.stage !== "won" ? "employer" : "client"}`;
+  }
+  return !deal ? null : OPEN_STAGES.includes(deal.stage) ? "your target" : "in your pipeline";
 }
 /**
- * The name of the company on file whose website this is, when it is not the member's own: their sign-in email is not at it, and neither
- * their title, their line about them nor their Revenue Nomad profile says the firm is theirs. Null: nothing in the way. A page inside a
- * company's website is the company's too; one at a builder ("yourname.carrd.co") is never the builder's.
+ * The company on file whose website this is, while it stands in the way: one the member works or worked at, or has in their pipeline, always
+ * does. Any other does until their sign-in email is at it or they said the firm is their own (`own`, the day they did). Null: nothing in the
+ * way. A page inside a company's website is the company's too; one at a builder ("yourname.carrd.co") is never the builder's.
  */
-export function companyOfSite(seed: Seed, s: State, member: string, site: string): string | null {
+export function companyOfSite(seed: Seed, s: State, member: string, site: string, own: string | null): SiteCompany | null {
   const T = tableInternals;
-  const m = T.memberIndex(seed, s).byId.get(member);
-  if ([...ownDomains(m?.email ?? "")].some((d) => site === d || site.endsWith(`.${d}`))) return null;
   const { host } = T.sitesAndNames(seed, s);
   const parts = site.split(".");
   const ups = builderPage(site) ? [site] : parts.slice(0, -1).map((_, i) => parts.slice(i).join("."));
   const at = ups.find((x) => host.has(x));
   if (!at) return null;
-  const name = T.graph(seed, s).companies.get(host.get(at)!)?.name || at;
-  const p = s.profiles?.[member];
-  return [m?.title, p?.title, p?.headline, s.rnlink?.[member]?.data?.headline].some((x) => !!x && namesAsOwn(x, name, at)) ? null : name;
+  const id = host.get(at)!;
+  const tie = tieTo(seed, s, member, id);
+  const mail = T.memberIndex(seed, s).byId.get(member)?.email ?? "";
+  if (!tie && (own || [...ownDomains(mail)].some((d) => site === d || site.endsWith(`.${d}`)))) return null;
+  return { company: T.graph(seed, s).companies.get(id)?.name || at, tie };
 }
 /**
  * A member's own website. The same one again gives the key it has. `instead`: one of theirs that was typed wrong, while nothing was ever
  * heard from it. It keeps its key, so a line that is already on the right website works at once. Two members may have the same one.
+ * `mine`: they say the company on file whose website it is is their own firm. The day they said so is kept with the website.
  */
-export async function addWebsite(member: string, raw: string, nowMs = Date.now(), instead: string | null = null): Promise<Added> {
+export async function addWebsite(member: string, raw: string, nowMs = Date.now(), instead: string | null = null, mine = false): Promise<Added> {
   if (!visitorSitesOn()) return { ok: false, why: "off" };
   const host = hostOf(raw);
   const built = host && builderPage(host);
   if (!host || built === "builder" || (!built && isSharedHost(host)) || !workDomain(`me@${host}`, new Set()) || /(^|\.)revenuenomad\.com$/.test(host)) return { ok: false, why: "website" };
   await tableInternals.warmSiteNames();
-  const company = companyOfSite(await loadSeed(), await loadState(), member, host);
-  if (company) return { ok: false, why: "company", company };
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   return inLane(async () => {
     const p = await visitorsPool();
-    const had = (await p.query<{ key: string; host: string }>("SELECT key, host FROM visitor_sites WHERE member = $1 AND kind = 'website'", [member])).rows;
+    const had = (await p.query<{ key: string; host: string; own: string | null }>("SELECT key, host, own::text AS own FROM visitor_sites WHERE member = $1 AND kind = 'website'", [member])).rows;
     const same = had.find((x) => x.host === host);
+    const at = companyOfSite(seed, s, member, host, mine ? dayOf(nowMs) : same?.own ?? null);
+    if (at) return { ok: false as const, why: "company" as const, ...at };
+    // Kept only where there was something to ask.
+    const own = mine && companyOfSite(seed, s, member, host, null) ? dayOf(nowMs) : null;
+    if (same && own && !same.own) await p.query("UPDATE visitor_sites SET own = $2::date WHERE key = $1", [same.key, own]);
     if (instead && same?.key !== instead) {
       // Two of one website would be one too many: the wrong one goes.
       const r = same
         ? await p.query("DELETE FROM visitor_sites WHERE key = $1 AND member = $2 AND kind = 'website' AND heard IS NULL", [instead, member])
-        : await p.query("UPDATE visitor_sites SET host = $3, since = $4::date WHERE key = $1 AND member = $2 AND kind = 'website' AND heard IS NULL", [instead, member, host, dayOf(nowMs)]);
+        : await p.query("UPDATE visitor_sites SET host = $3, since = $4::date, own = $5::date WHERE key = $1 AND member = $2 AND kind = 'website' AND heard IS NULL", [instead, member, host, dayOf(nowMs), own]);
       return r.rowCount ? { ok: true as const, key: same?.key ?? instead } : { ok: false as const, why: "heard" as const };
     }
     if (same) return { ok: true as const, key: same.key };
     if (had.length >= SITES_MAX) return { ok: false as const, why: "full" as const };
     const key = newKey();
-    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ($1, 'website', $2, $3, $4::date)", [key, member, host, dayOf(nowMs)]);
+    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since, own) VALUES ($1, 'website', $2, $3, $4::date, $5::date)", [key, member, host, dayOf(nowMs), own]);
     return { ok: true as const, key };
   });
 }
@@ -519,6 +532,7 @@ export function forgetOld(nowMs = Date.now()): void {
     st.people.clear();
     st.used.clear();
     st.spent.clear();
+    st.kindsFor.clear();
     st.nets.clear();
   }
 }
@@ -695,6 +709,15 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
       await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = $5", [day, cost - price, payer, month, self ? "self:credits" : "credits"]);
     return x;
   };
+  /** One of the day's questions about networks, for this member: taken before it is asked, and given back when everyone's are gone. */
+  const theirNetwork = async (): Promise<boolean> => {
+    const n = st.kindsFor.get(payer) ?? 0;
+    if (n >= NETWORKS_MEMBER_DAILY) return false;
+    st.kindsFor.set(payer, n + 1);
+    if (await may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX)) return true;
+    st.kindsFor.set(payer, Math.max(0, (st.kindsFor.get(payer) ?? 0) - 1));
+    return false;
+  };
   /** The number of the network this address is on, once it is known. */
   let number = "";
   const ask: Ask = {
@@ -709,7 +732,7 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
       const p = await visitorsPool();
       const kept = (await p.query<Kind>("SELECT kind, site FROM visitor_networks WHERE asn = $1 AND day > $2::date", [asn, dayOf(nowMs, ASK_AGAIN_DAYS)])).rows[0];
       if (kept) return kept;
-      const k = await paid("kind", KIND_PRICE, () => from.kind(asn), () => (self ? may("self:networks", 1, SELF_NETWORKS_DAILY, SELF_NETWORKS_MONTH_MAX) : may("networks", 1, NETWORKS_DAILY, NETWORKS_MONTH_MAX)));
+      const k = await paid("kind", KIND_PRICE, () => from.kind(asn), () => (self ? may("self:networks", 1, SELF_NETWORKS_DAILY, SELF_NETWORKS_MONTH_MAX) : theirNetwork()));
       if (!k) return null;
       await p.query("INSERT INTO visitor_networks (asn, kind, site, day) VALUES ($1, $2, $3, $4::date) ON CONFLICT (asn) DO UPDATE SET kind = excluded.kind, site = excluded.site, day = excluded.day", [asn, k.kind, k.site, day]);
       return { kind: k.kind, site: k.site };
@@ -749,7 +772,7 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     // The website of a company that came on file since: nothing is asked, and what was found stays (read.ts tells the member).
     if (site.kind === "website") await tableInternals.warmSiteNames();
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-    if (site.kind === "website" && companyOfSite(seed, s, site.member, site.host)) return;
+    if (site.kind === "website" && companyOfSite(seed, s, site.member, site.host, site.own ?? null)) return;
     const page = hit.slug ? (await (await visitorsPool()).query<{ fn: string; member: string; live: boolean }>("SELECT fn, member, live FROM visitor_pages WHERE key = $1 AND slug = $2", [site.key, hit.slug])).rows[0] : null;
     const person = page ? page.member : hit.slug ? `rn:${hit.slug}` : site.member;
     const linked = !hit.slug || !!page;
