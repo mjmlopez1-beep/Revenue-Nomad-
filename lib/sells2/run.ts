@@ -49,8 +49,10 @@ const TEST_LEAST = 5;
 /** Anthropic ends a batch within 24 hours. After this a batch that cannot be found is given up. */
 const LOST_HOURS = 26;
 const LETTERS_LEAST = 80;
-/** How long a batch has to show in Anthropic's list before its absence counts. */
-const LISTED_MS = 5 * 60_000;
+/** How long a batch has to show in Anthropic's list before its absence counts: a list that is late is not a batch that never was. */
+const LISTED_MS = 30 * 60_000;
+/** How far back that list is read: our clock and Anthropic's need not agree. Its requests' names say whether a batch is ours. */
+const LOOK_BACK_MS = 3_600_000;
 /** Errors of their own in a row before a reader is given up. */
 const ERRS_MOST = 3;
 
@@ -184,7 +186,7 @@ export function readResult(model: string, r: MessageBatchIndividualResponse["res
 /** Anthropic's batch behind one of ours that got no id: the one whose requests carry our name. "not yet": it may still be running. */
 async function findBatch(c: Anthropic, b: OpenBatch, known: ReadonlySet<string>): Promise<string | "not yet" | null> {
   let maybe = false;
-  const from = Date.parse(b.at) - 60_000;
+  const from = Date.parse(b.at) - LOOK_BACK_MS;
   for await (const x of c.messages.batches.list({ limit: 100 })) {
     if (Date.parse(x.created_at) < from) break;
     const n = Object.values(x.request_counts).reduce((p, q) => p + q, 0);

@@ -121,6 +121,9 @@ const batches: Batch[] = [];
 let next: "ok" | "lost" | "drop" | 400 | 429 | 401 | 500 | 504 | 529 = "ok";
 /** The next error is answered though the batch was taken, or comes from something on the way and not from Anthropic. */
 let yet: "" | "taken" | "stranger" = "";
+/** Anthropic's clock against ours, and how long after a batch was taken its list shows it. */
+let skew = 0;
+let late = 0;
 let results = 0;
 const paths: string[] = [];
 const USAGE = { input_tokens: 1000, output_tokens: 300, cache_creation_input_tokens: 0, cache_read_input_tokens: 1600 };
@@ -162,19 +165,19 @@ const server = createServer(async (req, res) => {
       if (typeof next === "number") {
         const code = next;
         next = "ok";
-        if (yet === "taken") batches.push({ id: `msgbatch_${batches.length + 1}`, created_at: new Date(clock).toISOString(), requests: (JSON.parse(raw) as { requests: Req[] }).requests, ended: false });
+        if (yet === "taken") batches.push({ id: `msgbatch_${batches.length + 1}`, created_at: new Date(clock + skew).toISOString(), requests: (JSON.parse(raw) as { requests: Req[] }).requests, ended: false });
         const stranger = yet === "stranger";
         yet = "";
         return stranger ? send(res, "<html>Bad gateway</html>", code) : json(res, { type: "error", error: { type: "invalid_request_error", message: "no" } }, code);
       }
       if (next === "drop") return (next = "ok"), void req.socket.destroy();
       sentRaw += raw;
-      const b: Batch = { id: `msgbatch_${batches.length + 1}`, created_at: new Date(clock).toISOString(), requests: (JSON.parse(raw) as { requests: Req[] }).requests, ended: false };
+      const b: Batch = { id: `msgbatch_${batches.length + 1}`, created_at: new Date(clock + skew).toISOString(), requests: (JSON.parse(raw) as { requests: Req[] }).requests, ended: false };
       batches.push(b);
       if (next === "lost") return (next = "ok"), void req.socket.destroy();
       return json(res, view(b));
     }
-    if (p === "/v1/messages/batches") return json(res, { data: [...batches].reverse().map(view), has_more: false, first_id: null, last_id: null });
+    if (p === "/v1/messages/batches") return json(res, { data: [...batches].reverse().filter((x) => Date.parse(x.created_at) - skew + late <= clock).map(view), has_more: false, first_id: null, last_id: null });
     const m = /^\/v1\/messages\/batches\/([^/]+)(\/results)?$/.exec(p);
     const b = batches.find((x) => x.id === m?.[1]);
     if (!b) return json(res, { type: "error", error: { type: "not_found_error", message: "no" } }, 404);
@@ -462,8 +465,10 @@ next = 500;
 job = await fresh("r9", 620);
 check("an error of Anthropic's own keeps the batch written down", job.open.length === 1 && job.open[0].refused === 500 && job.open[0].holdUsd > 0, job.open);
 await step();
-check("  its list is not trusted within five minutes", (await flush()).sells2Job.open.length === 1 && batches.length === 0);
-clock += 10 * 60_000;
+clock += 29 * 60_000;
+await step();
+check("  its list is not trusted within thirty minutes", (await flush()).sells2Job.open.length === 1 && batches.length === 0);
+clock += 31 * 60_000;
 await step();
 job = (await flush()).sells2Job;
 check("  then it costs nothing, and the companies are sent once", batches.length === 1 && job.open.length === 1 && !!job.open[0].batch && job.run.usd === 0 && job.run.asked === batches[0].requests.length && !job.errs && Math.abs(spentAt() - job.open[0].holdUsd) < 1e-5, [job.run, spentAt()]);
@@ -472,7 +477,7 @@ await step();
 next = 529;
 yet = "taken";
 job = await fresh("r10", 740);
-clock += 10 * 60_000;
+clock += 31 * 60_000;
 await step();
 check("an error for a batch that was taken after all: never sent twice", batches.length === 1 && (await flush()).sells2Job.open.length === 1);
 batches[0].ended = true;
@@ -484,7 +489,7 @@ for (const [status, how, day] of [[504, "", 860], [500, "stranger", 980]] as con
   yet = how;
   job = await fresh(`r${status}`, day);
   const most = job.open[0].holdUsd;
-  clock += 10 * 60_000;
+  clock += 31 * 60_000;
   await step();
   const early = (await flush()).sells2Job.open.length;
   clock += 2 * 3_600_000;
@@ -494,11 +499,44 @@ for (const [status, how, day] of [[504, "", 860], [500, "stranger", 980]] as con
   for (const b of batches) b.ended = true;
   await step();
 }
+// Taken, though the answer was an error or never came: a clock two minutes ahead of Anthropic's, or a list that is late, must not buy it again.
+for (const [k, how, day] of [["skew", 529, 1220], ["skew", "lost", 1340], ["late", 529, 1460], ["late", "lost", 1580], ["both", 500, 1700]] as const) {
+  skew = k === "late" ? 0 : -2 * 60_000;
+  late = k === "skew" ? 0 : 20 * 60_000;
+  next = how;
+  if (how !== "lost") yet = "taken";
+  job = await fresh(`r${k}${how}`, day);
+  const wrote = job.open.length === 1 && !job.open[0].batch;
+  for (let i = 0; i < 5; i++) {
+    clock += 6 * 60_000;
+    await step();
+  }
+  clock += 5 * 60_000;
+  await step();
+  const once = batches.length === 1 && (await flush()).sells2Job.open.length === 1;
+  for (const b of batches) b.ended = true;
+  await step();
+  job = (await flush()).sells2Job;
+  check(`bought once: ${k === "skew" ? "our clock is 2 minutes ahead" : k === "late" ? "the list shows it 20 minutes late" : "a clock ahead and a late list"}, ${how === "lost" ? "the answer was lost" : `answered ${how}`}`, wrote && once && batches.length === 1 && job.run.answered > 0 && job.run.usd > 0 && !job.open.length && !job.errs, [wrote, once, batches.length, job.run]);
+}
+// Another batch of the same size in that hour, of an earlier run: never taken for ours.
+{
+  next = 500;
+  job = await fresh("rother", 1820);
+  batches.push({ id: "msgbatch_other", created_at: new Date(clock - 50 * 60_000).toISOString(), ended: true, requests: Array.from({ length: job.open[0].n }, (_, i) => ({ custom_id: `someoneelse-${i}`, params: { model: READER_IDS[0], max_tokens: 1, system: [], messages: [{ content: "" }], output_config: { effort: "", format: { schema: {} } } } })) });
+  clock += 31 * 60_000;
+  await step();
+  job = (await flush()).sells2Job;
+  check("a batch of the same size from the hour before, under another name, is not ours: ours is sent", batches.length === 2 && job.open[0]?.batch === batches[1].id && job.run.usd === 0, [batches.length, job.open]);
+  batches[1].ended = true;
+  await step();
+}
+skew = late = 0;
 batches.length = 0;
 next = 500;
-await fresh("r11", 1100);
+await fresh("r11", 1940);
 for (let i = 0; i < 4; i++) {
-  clock += 10 * 60_000;
+  clock += 31 * 60_000;
   next = 500;
   await step();
 }
@@ -632,7 +670,7 @@ let spentReport: Awaited<ReturnType<typeof sells2Report>> | null = null;
   for (let i = 0; i < 3; i++) {
     next = 500;
     await step();
-    clock += 10 * 60_000;
+    clock += 31 * 60_000;
   }
   next = "ok";
   const t9b = await looks(6);
