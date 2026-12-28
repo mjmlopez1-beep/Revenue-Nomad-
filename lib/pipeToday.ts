@@ -14,6 +14,7 @@
  *
  * Pure: no I/O, relative imports only, safe in the browser.
  */
+import { firstOrFormer } from "./formerName";
 import { callDay, callOf, dayNear, daysFrom, dealNext, factsOf, monthLong, onDay, stepCard, timeWords, type NextFacts, type NextKey } from "./dealNext";
 import { dealMonths, isMonth, monthOf, monthsApart, plusDays, plusMonths, sameDay, type MoneyDeal } from "./money";
 import { memberTimeZone } from "./localDay";
@@ -642,7 +643,7 @@ export function historyOf(r: PipelineRec, day: Ctx["day"] = (iso) => iso.slice(0
     if (/^They replied/.test(t) || t === "You moved it to Replied") return `${who ?? "They"} wrote back`;
     if (/^Proposal sent/.test(t)) return "Your proposal went out";
     if (/^Followed up/.test(t)) return "You followed up";
-    if (/^Target: a peer/.test(t)) return r.lead ? `${first(r.lead.by)} referred this deal to you` : "A peer referred this deal to you";
+    if (/^Target: a peer/.test(t)) return r.lead ? `${firstOrFormer(r.lead.by)} referred this deal to you` : "A peer referred this deal to you";
     if (/ referred this to you$/.test(t)) return t.replace(/ referred this to you$/, " referred this deal to you");
     return null;
   };

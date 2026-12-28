@@ -8,6 +8,7 @@
  * in from the terms, which earns credits by its own rules. The seat it becomes is confirmed by the
  * win. All of it is optional and the member's alone; the admin sees sums and counts only.
  */
+import { formerLine } from "@/lib/formerName";
 import { useState } from "react";
 import type { PipelineRec } from "@/lib/pipeline";
 import { CHANGED, dollarsIn, monthWords, monthlyValue, rateText, wonSeatFields } from "@/lib/pipeline";
@@ -122,7 +123,7 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
           <span>Did this come through Merlin?</span>
         </label>
         {rec.intro && <p className="pl-won-intro">Through {rec.intro.by}&apos;s intro.</p>}
-        {rec.lead && <p className="pl-won-intro">Referred to you by {rec.lead.by}. They get credit for the win too.</p>}
+        {rec.lead && <p className="pl-won-intro">{formerLine(`Referred to you by ${rec.lead.by}.`)} They get credit for the win too.</p>}
         {rec.team && <p className="pl-won-intro">Won with {rec.team.with}, your teammate here.</p>}
         {value > 0 && <p className="pl-won-v num">About {monthWords(value)}{months ? `, ${monthWords(value * num(months)).replace(" a month", "")} in all` : ""}.</p>}
         {err && (

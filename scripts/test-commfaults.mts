@@ -46,7 +46,7 @@ function words() {
   check("former: the words are kept whole where a first name is cut", firstOrFormer(FORMER_NAME) === FORMER_NAME && firstOrFormer("Dana Whitfield") === "Dana" && firstOrFormer("", "They") === "They");
   check("former: lower case inside a sentence, a capital at its start", formerLine(`You found ${FORMER_NAME} here. ${FORMER_NAME} wrote.`) === "You found a former member here. A former member wrote.");
   check("former: Merlin's kept lines name nobody, typed words stay", keptWithoutName("Vera invited you to connect as referral partners.\n\nVera says hi") === `${FORMER_NAME} invited you to connect as referral partners.\n\nVera says hi` && keptWithoutName("Vera referred this to you") === `${FORMER_NAME} referred this to you`);
-  const cut = ["lib/table.ts", "lib/connectAsk.ts", "lib/grow.ts", "lib/growCore.ts", "lib/peersCore.ts", "lib/pipelineActions.ts", "lib/hiringNow.ts", "lib/day1.ts", "lib/company/record.ts", "app/post/Messages.tsx", "app/post/ui3/HomeLoop.tsx"].filter((f) => !/firstOrFormer/.test(src(f)));
+  const cut = ["lib/table.ts", "lib/connectAsk.ts", "lib/grow.ts", "lib/growCore.ts", "lib/peersCore.ts", "lib/pipelineActions.ts", "lib/hiringNow.ts", "lib/day1.ts", "lib/company/record.ts", "app/post/Messages.tsx", "app/post/ui3/HomeLoop.tsx", "lib/pipeToday.ts", "app/post/Pipeline.tsx", "app/post/pipeline/model.ts", "app/post/pipeline/Board.tsx"].filter((f) => !/firstOrFormer/.test(src(f)));
   check("former: the emails, the bell, Home and Messages all cut a name the same way", !cut.length, cut);
 
   const conv = { id: "c", with: { id: "", name: FORMER_NAME, first: FORMER_NAME }, about: { companyId: "", engagementId: "" }, kind: "partners", started: true, status: "open", canSend: false, messages: [] } as never;
