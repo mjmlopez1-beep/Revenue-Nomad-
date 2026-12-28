@@ -23,7 +23,7 @@
  *
  * A profile link is read on the device only, for the name in it: it is never opened, sent or kept.
  */
-import { hiringLine } from "@/lib/countRules";
+import { hiringLine, leaderWords } from "@/lib/countRules";
 import type { SetupDraft } from "@/lib/setupDraft";
 import type { CompanyRec, EngagementRec, Icp, IcpKey, Me, OnboardDraft, SavedViewCriteria } from "@/lib/tableTypes";
 import { FUNCTIONS, functionOf } from "@/lib/tableFields";
@@ -545,7 +545,6 @@ const COUNT_WORDS = ["", "it", "both", "all three", "all four"];
  */
 export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view"> & Partial<Pick<AuditPreview, "fn" | "outside">>, parts: number): string {
   const n = (x: number) => x.toLocaleString("en-US");
-  const forFn = pv.fn ? ` for ${pv.fn}` : "";
   // Home's words for the same number (lib/countRules.ts hiringLine).
   if (pv.hiring > 0) return `${hiringLine({ companies: pv.hiring, fn: pv.fn ?? null, icp: parts > 0 })}. Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`;
   if (pv.match > 0) {
@@ -554,7 +553,7 @@ export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view"> 
       : pv.view?.n
         ? ` Your first saved view lists ${n(pv.view.n)} that may need ${pv.fn ?? "you"} next.`
         : "";
-    return `${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}. None is hiring${forFn} right now; Crystal Ball adds one the day it opens.${near}`;
+    return `${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}. None is hiring${leaderWords(pv.fn)} right now; Crystal Ball adds one the day it opens.${near}`;
   }
   const all = COUNT_WORDS[Math.min(4, Math.max(1, parts))];
   const most = pv.view?.n ? ` ${n(pv.view.n)} match most of it, saved as your first view.` : "";

@@ -38,7 +38,7 @@ import * as freehire from "./sources/freehire";
 import { postedValue } from "../rates";
 import { breathe } from "../stateCopy";
 import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
-import { TEACHING_WORK, isDirectorPlus, isGtmFunction, juniorPay, keepsNonGtm } from "../seniority";
+import { TEACHING_WORK, isDirectorPlus, isGtmFunction, isUnleveledLead, juniorPay, keepsNonGtm } from "../seniority";
 import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 
 /** A raw posting, plus facts a board gives as fields of their own instead of in the text. */
@@ -335,10 +335,11 @@ export function screenJob(
   const tags = scoreJob(raw);
   // A Director-and-above seat outside GTM (Fractional CFO, Interim Head of People) is welcome too:
   // the owner opened the table to every function at that level.
-  const senior = isDirectorPlus(rawTitle);
+  // So is a fractional or interim seat with no level named ("Fractional Finance").
+  const senior = isDirectorPlus(rawTitle) || isUnleveledLead(rawTitle);
   if (!gtmByTitle(rawTitle) && !senior && tags.functions.length === 0) return { skip: "bar" };
   if (!gtmByTitle(rawTitle) && !senior && NON_GTM_TITLE.test(rawTitle)) return { skip: "not-gtm" };
-  // Outside GTM, only Director and above (lib/seniority.ts).
+  // Outside GTM, only a leader's seat (lib/seniority.ts, the bar "hiring now" uses too).
   if (!keepsNonGtm(rawTitle, roleFunction(rawTitle, tags, raw.functionHint))) return { skip: "seniority" };
 
   const hours = roleHours(raw, tags);
