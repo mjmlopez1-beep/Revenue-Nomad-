@@ -12,6 +12,7 @@ import { createHmac } from "crypto";
 import { existsSync, readFileSync } from "fs";
 
 const { companyKey, isPlaceholderCompany, textKey } = await import("../lib/scan/clean.ts");
+const { nearStandIn, standInPhrase } = await import("../lib/companyNet.ts");
 const { siteKey } = await import("../lib/tableFields.ts");
 const { normalizeHq } = await import("../lib/geo.ts");
 const { employeeBand } = await import("../lib/industryMap.ts");
@@ -192,7 +193,20 @@ const STAND_INS = new Set(
     "various", "variousclients", "multipleclients", "multiple clients", "consultant", "selfemployedconsultant", "myself", "private", "undisclosed",
   ].map((s) => textKey(s)),
 );
-const STAND_IN_START = /^(self[\s-]?employed|stealth\b|freelance\b|independent (consultant|contractor|advisor)\b|confidential\b)/i;
+const STAND_IN_START = /^(self[\s-]?employed|freelance\b|independent (consultant|contractor|advisor)\b|confidential\b)/i;
+/** What may stand after "Stealth" when it hides a name ("Stealth AI Startup", "Stealth B2B SaaS"). Any other word makes it one: "Stealth Bikes". */
+const STEALTH_WORDS = new Set(
+  (
+    "mode start startup startups up company co corp inc llc ltd venture ventures client clients project business organization firm brand product stage phase early seed series a b c d pre new " +
+    "funded backed vc yc and in the ai ml saas b2b b2c d2c dtc tech technology software platform app fintech healthtech health healthcare biotech medtech edtech proptech insurtech martech adtech " +
+    "climate cleantech crypto web3 blockchain consumer cpg ecommerce e commerce marketplace cybersecurity security data analytics"
+  ).split(" "),
+);
+/** "Stealth" alone, with a note beside it, or before words any firm could have: a company nobody names. */
+const stealthStandIn = (name) => {
+  const m = /^stealth\b\s*(.*)$/i.exec(String(name ?? "").trim());
+  return !!m && (/^[-\u2013\u2014:(,|/[]/.test(m[1]) || words(m[1]).every((w) => STEALTH_WORDS.has(w)));
+};
 export const words = (s) =>
   String(s ?? "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
@@ -201,7 +215,8 @@ export function ownFirm(r) {
   if (String(r.company_employee_range ?? "").trim() === "1") return "one-person company";
   const name = r.company_name;
   const key = textKey(name);
-  if (STAND_INS.has(key) || STAND_IN_START.test(name.trim()) || isPlaceholderCompany(name)) return "stand-in name (self-employed, stealth, freelance, confidential)";
+  if (STAND_INS.has(key) || STAND_IN_START.test(name.trim()) || stealthStandIn(name) || isPlaceholderCompany(name) || standInPhrase(name) || nearStandIn(name, host(real(r.company_website))))
+    return "stand-in name (self-employed, stealth, freelance, confidential)";
   // "Jane Doe, MBA" or "Jane Doe (she/her)": the name before any credentials or note.
   const person = words(String(r.person_name ?? "").split(/[,(|]/)[0]);
   const surname = person[person.length - 1] ?? "";

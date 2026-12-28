@@ -70,14 +70,17 @@ export function SelectionBar({
   const isCo = type === "companies" || what === "cos";
   // The trial opens companies free, up to its daily count (past it the quote says how many fit); Free pays COMPANY_PRICE each.
   const coGuess = (n: number) => (me.proOpens ? 0 : n * COMPANY_PRICE);
-  const guess = type === "companies" ? coGuess(own.items.length) : own.items.length;
+  // Companies with nothing on file open for nothing and take no open of the day (CompanyRec.empty): they are in no price and no limit.
+  const bare = new Set(type === "companies" ? rows.filter((r) => r.i.c.hidden && r.i.c.empty).map((r) => r.i.c.id) : []);
+  const priced = own.items.filter((t) => !bare.has(t.id)).length;
+  const guess = type === "companies" ? coGuess(priced) : own.items.length;
   const noun = isCo ? NOUN.companies : NOUN[type];
   const label =
     type === "companies" && guess === 0
-      ? `Open ${own.items.length} · free ${me.plan?.name === "trial" ? "on the trial" : "today"}`
+      ? `Open ${own.items.length} · free${priced ? ` ${me.plan?.name === "trial" ? "on the trial" : "today"}` : ""}`
       : `Unlock ${own.items.length} · ${creditWords(guess)}`;
   // The trial's companies for today are used: no quote, no price, the button says when they open (price.ts).
-  const capped = isCo && proOpensUsed(me);
+  const capped = isCo && proOpensUsed(me) && (type !== "companies" || priced > 0);
   // Never offer more than the member can open now (gate audit: 46 credits offered to a member with 25): on Free what the
   // balance opens, on the trial today's opens left. Past that the bar says the limit where it applies: "Pick up to 12."
   const coAfford = me.openAll ? cos.length : me.proOpens ? Math.max(0, me.proOpens.left) : Math.floor(Math.max(0, me.credits ?? 0) / COMPANY_PRICE);
@@ -104,7 +107,7 @@ export function SelectionBar({
     onDone?.({ done: out.done, spent: out.spent });
     if (out.stopped) toast(out.stopped, !out.done);
   };
-  const w = q ? quoteWords(q, noun, isCo && me.proOpens ? me.proOpens.left : null) : null;
+  const w = q ? quoteWords(q, noun, isCo && me.proOpens ? me.proOpens.left : null, items.slice(0, q.fits).filter((t) => bare.has(t.id)).length) : null;
   const picked = rows.length;
   const someOpen = rows.some((r) => !r.i.c.hidden);
   return (

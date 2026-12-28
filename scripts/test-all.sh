@@ -183,7 +183,7 @@ RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-direc
 run prices npx tsx scripts/test-prices.mts
 # An email or phone costs 3 and earns 3 (Dec 23, 2026): the charge, the refusals, undo, the cap, and that no file types the number again.
 run contact-price npx tsx scripts/test-contact-price.mts
-# Undo takes back the one unlock it was tapped on (scripts/test-undo-unlock.mts, the credits review of Dec 25, 2026): 40 members a kind with two unlocks in one millisecond (two paid emails, a paid and a free one, Open all and a single email, a company and an email there or elsewhere, the trial's opens), each undone by its own id: its own credits back, what it opened locked, the other one open and paid; a page from before undo ids (it sends the time), Undo beside a refused request, too late, another member's id. In process on a clock that stands still, then over HTTP on a server of its own, with a restart in between and the ledger read from the disk.
+# Undo takes back the one unlock it was tapped on (scripts/test-undo-unlock.mts, the credits review of Dec 25, 2026): 40 members a kind with two unlocks in one millisecond (two paid emails, a paid and a free one, Open all and a single email, a company and an email there or elsewhere, the trial's opens), each undone by its own id: its own credits back, what it paid for locked, companies the trial opened in the same tap still open and counted, the other one open and paid; a page from before undo ids (it sends the time), Undo beside a refused request, too late, another member's id. In process on a clock that stands still, then over HTTP on a server of its own, with a restart in between and the ledger read from the disk.
 run undo-unlock env UNDO_PORT="$PORT" npx tsx scripts/test-undo-unlock.mts
 # The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
 # one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
@@ -204,6 +204,8 @@ run rates-credits npx tsx scripts/test-rates-credits.mts
 run lock npx tsx scripts/test-company-lock.mts
 # Free's company unlock and rates (scripts/test-free-unlock.mts, owner decisions Dec 16, 2026): on Free a company is 3 credits with every fact on it and one ledger row, no fact sold on its own; email and phone never part of it, refused while the company is locked ("Unlock this company first to get emails and phones.") on the server, the connector and the app, 1 credit each after; no rates on Free (seat and posted rates read "Rates are on Pro", the benchmarks refused in the view and the connector), the member's own rate shown; Pro and the trial unchanged. In process, billing live with made-up Stripe settings.
 run free-unlock npx tsx scripts/test-free-unlock.mts
+# A company with nothing on file costs nothing, on every plan (lib/emptyRow.ts; owner order, Dec 25, 2026): the lists' mark and the price are one rule, no limit of the day is used, and no list leads with one.
+run empty-rows npx tsx scripts/test-empty-rows.mts
 # Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.
 serve grow npx tsx scripts/test-grow.mts
 # Fixing a company fact: shown to its maker at once, to everyone once a second member agrees; credits, the daily 5, the lock unchanged.
@@ -303,6 +305,10 @@ run funding npx tsx scripts/test-funding.mts
 run investor-follow npx tsx scripts/test-investor-follow.mts
 # The investor graph (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1, RN_INVESTOR_HISTORY=1): firms found on a company's own site, on a portfolio page's co-investor line and in the admin's import, each firm once (by domain, else name), a long import in parts (each firm whole for whoever reads in between, the list started over after a crash or a restart between two), a new firm's portfolio page found from its homepage, the 30-day and daily cadence, the reverse lookup, the member's history firms and the companies sharing a backer, the history signal for that member alone shown outside the ideal client and tagged, the "Shares a backer" warm path, admin counts only, counts-only logs, both switches off. In process, made-up firms, no network.
 run invgraph npx tsx scripts/test-invgraph.mts
+# Rows on file that are no company: counted at every start, set aside with RN_NAMES_ASIDE=1 (lib/notCompanies.ts).
+run names-aside npx tsx scripts/test-names-aside.mts
+# The admin's list of them: admins only, the numbers of the start's log line, 50 at a time, and "Keep it" through every later start (lib/notCompaniesAdmin.ts).
+run names-admin npx tsx scripts/test-names-admin.mts
 # People moves (lib/people/moves.ts, RN_PEOPLE_MOVES=1): who a member worked with at their own seats (with overlap), moves from their connections file, team pages and Google contacts, the people-move signal for that member alone shown outside the ideal client and tagged, the "Someone you worked with works here now" warm path, California names hidden, a team page's leavers kept only with the switch on, counts-only logs. In process, made-up people, no network.
 run people-moves npx tsx scripts/test-people-moves.mts
 run seniority npx tsx scripts/test-seniority.mts
@@ -463,6 +469,8 @@ run practice-email npx tsx scripts/test-practice-email.mts
 # The "Claim your {company} seat" pilot (lib/claimMail.ts, lib/claimPilot.ts, owner 2026-12-17): the template's copy rules and subject; never a member, California, outside the United States, opted out, a role mailbox, a client company's domain, anyone the pilot emailed (one per person, the 90-day rule) or a member invited in the last 90 days, or an address at the weekly cap; 50 a day at most; the preview is exactly what is sent and nothing sends without the admin's tap; sent, opened (first-party) and claimed counts; Don't email me again; the link opens the right seat. In process, a fake email API, made-up data.
 run claim-mail npx tsx scripts/test-claim-mail.mts
 run signin env SIGNIN_PORT="$PORT" npx tsx scripts/test-signin.mjs
+# A renewed sign-in link (scripts/test-renewed-link.mts): new hires on a saved list, workflows and "A call ends" run once more with every member's link renewed. Every check of theirs holds, and every link they send signs that member in.
+run renewed-link npx tsx scripts/test-renewed-link.mts
 # Accessibility on the key screens (landing, sign-in, onboarding, Home, Pipeline, a company page, the plans): labels, names, alt text, visible focus, dialogs that hold focus and close on Escape.
 run a11y env A11Y_PORT="$PORT" npx tsx scripts/test-a11y.mts
 run model npx tsx scripts/test-model.mts

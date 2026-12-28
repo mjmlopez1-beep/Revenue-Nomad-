@@ -56,7 +56,7 @@ console.log("1. The trial at its daily cap");
   check("the cap in a count is the one answer (P12)", cappedCount(40) === "Today's 40 free opens are used. More open tomorrow.");
   check("the server's refusal says the same thing (P12)", TRIAL_OPENS_USED.startsWith(PRICE_SAY.capped) && /nothing|More open tomorrow/i.test(TRIAL_OPENS_USED), TRIAL_OPENS_USED);
   const tp = src("app/post/TradingPost.tsx");
-  check("unlock and unlockMany stop at the cap and tell it before any spend dialog", (tp.match(/!companyOpensNow\(me\)\) return \(await tellCapped\(\), false\)/g) ?? []).length >= 2);
+  check("unlock and unlockMany stop at the cap and tell it before any spend dialog", /if \(opensCompany\(t\) && !companyOpensNow\(me, \{ empty \}\)\) return \(await tellCapped\(\), false\);/.test(tp) && /!companyOpensNow\(me, \{ empty: nothingAt\(t\.id\) \}\)\)\) return \(await tellCapped\(\), false\);/.test(tp));
   const ui = src("app/post/ui.tsx");
   check("the cap dialog never quotes a price", /export const tellCapped = \(\) => askSpend\(\{ cost: 0/.test(ui));
   // Changed (the daily loop, owner Dec 21, 2026): the cap is said on the pick itself.

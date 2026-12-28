@@ -155,7 +155,7 @@ async function main() {
   const DT = await import("../lib/dayTypes");
   check("Home: 1 target is, 2 targets are; 1 thing needs, 2 things need", DT.targetsHead(1) === "1 target is waiting for your first note." && DT.targetsHead(2) === "2 targets are waiting for your first note." && DT.followHead([{ late: 0 }]) === "1 thing needs you." && DT.followHead([{ late: 0 }, { late: 0 }]) === "2 things need you.", [DT.targetsHead(1), DT.followHead([{ late: 0 }])]);
   check("the graph shows the clean name and keeps the stored one", /name: displayCompanyName\(c\.fields\.name \?\? ""\)/.test(src("lib/table.ts")) && /: displayCompanyName\(c\.name\)/.test(src("lib/table.ts")));
-  check("a name a member typed is shown whole (\"TEST - delete me\" never reads \"TEST\"): only a scan's or a review's name loses a tagline", /const typed = c\.by !== "scan" && c\.by !== "review";/.test(src("lib/table.ts")) && /name: typed \? c\.name/.test(src("lib/table.ts")));
+  check("a name a member typed is shown whole (\"TEST - delete me\" never reads \"TEST\"): only a scan's or a review's name loses a tagline", /const typed = c\.by !== "scan" && c\.by !== "review";/.test(src("lib/table.ts")) && /: typed \? c\.name\.replace\(LINK_NOTE, " "\)/.test(src("lib/table.ts")));
 
   /* ---------- in process: names in the view, the pipeline after a note ---------- */
   const T = await import("../lib/table");

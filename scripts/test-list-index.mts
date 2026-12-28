@@ -533,24 +533,30 @@ async function change(): Promise<void> {
   const all = TM.targetsAsk({ tab: "all" });
   // One on Free, one in the trial and one on Pro follow 600 companies each: as many records are built for each of them alone.
   const three = W.ACTIVE.slice(3, 6);
+  // Three rounds, and each member is judged by the middle one: something else let go of at that moment is in one round, not in two.
+  const rounds: { member: string; counted: number; held: number }[][] = [];
   await tables.mutate((s) => void (s.follows = { ...s.follows, ...Object.fromEntries(three.map((m) => [m.id, W.companies.slice(0, 600).map((c) => c.id)])) }));
-  // The others' after theirs: nothing else holds on to a table of these three.
-  for (const m of [...three, ...W.ACTIVE.slice(6, 10)]) {
-    TP.forgetTargets(m.id);
-    await TP.targetsPage(m.token, all);
+  for (let round = 0; round < 3; round++) {
+    // The others' after theirs: nothing else holds on to a table of these three.
+    for (const m of [...three, ...W.ACTIVE.slice(6, 10)]) {
+      TP.forgetTargets(m.id);
+      await TP.targetsPage(m.token, all);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    const seen: { member: string; counted: number; held: number }[] = [];
+    let was = await inUse();
+    for (const m of three) {
+      const counted = TP.targetsStats().bytes;
+      TP.forgetTargets(m.id);
+      const now = await inUse();
+      seen.push({ member: m.id, counted: counted - TP.targetsStats().bytes, held: was - now });
+      was = now;
+    }
+    rounds.push(seen);
   }
-  await new Promise((r) => setTimeout(r, 500));
-  const seen: { member: string; counted: number; held: number }[] = [];
-  let was = await inUse();
-  for (const m of three) {
-    const counted = TP.targetsStats().bytes;
-    TP.forgetTargets(m.id);
-    const now = await inUse();
-    seen.push({ member: m.id, counted: counted - TP.targetsStats().bytes, held: was - now });
-    was = now;
-  }
+  const seen = three.map((_, i) => rounds.map((r) => r[i]).sort((a, b) => a.held - b.held)[1]);
   const mb = (n: number) => (n / 1e6).toFixed(1);
-  check(`a member's lists count toward the cap at what the heap gives back without them (${seen.map((x) => `${mb(x.counted)} counted, ${mb(x.held)} MB held`).join("; ")})`, seen.every((x) => x.held > 2e6 && x.counted > x.held * 0.7 && x.counted < x.held * 1.5), seen);
+  check(`a member's lists count toward the cap at what the heap gives back without them (${seen.map((x) => `${mb(x.counted)} counted, ${mb(x.held)} MB held`).join("; ")})`, seen.every((x) => x.held > 2e6 && x.counted > x.held * 0.7 && x.counted < x.held * 1.5), rounds);
 }
 // The lists made ahead after a start (lib/warm.ts): a page always goes first.
 {
