@@ -63,11 +63,17 @@ export const Head = ({ title, line }: { title: string; line?: string }) => (
     {line ? <p className="a3-mut">{line}</p> : null}
   </header>
 );
-export const What = ({ children }: { children: ReactNode }) => (
+/** One line that opens what is under it, closed at first. */
+export const Fold = ({ label, children }: { label: string; children: ReactNode }) => (
   <details className="a3-what">
-    <summary>How this works</summary>
-    <p>{children}</p>
+    <summary>{label}</summary>
+    {children}
   </details>
+);
+export const What = ({ children }: { children: ReactNode }) => (
+  <Fold label="How this works">
+    <p>{children}</p>
+  </Fold>
 );
 /** A stage: five pips when their pipeline may be read, three (New, Set up, Paying) when it may not. */
 function StageMark({ p }: { p: Person }) {

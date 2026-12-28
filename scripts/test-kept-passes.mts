@@ -237,7 +237,8 @@ const start = (step: string, env: Record<string, string> = {}): Out => {
 };
 // The passes are as of the hour: a run over its turn would see two hours.
 const left = 3_600_000 - (Date.now() % 3_600_000);
-if (left < 240_000) await new Promise((r) => setTimeout(r, left + 1000));
+// A slow machine takes over 4 minutes.
+if (left < 600_000) await new Promise((r) => setTimeout(r, left + 1000));
 
 const first = start("start", { KEPT_SAVE: "1" });
 if (first.wrote !== true) throw new Error("the first start wrote no state");

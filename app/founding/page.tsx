@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SelfLine } from "../SelfLine";
 import { cookies } from "next/headers";
 import Root from "../Root";
 import ServerLanding from "../landing/skin/ServerLanding";
@@ -28,12 +29,15 @@ export default async function Founding({ searchParams }: { searchParams: Promise
   const founding = foundingOn();
   const where = start === "member" ? `?${new URLSearchParams(Object.entries(sp).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))).toString()}` : "";
   return (
-    <Root
-      start={start}
-      founding={founding}
-      look={start === "member" ? rootLook() : null}
-      where={where}
-      landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined}
-    />
+    <>
+      <Root
+        start={start}
+        founding={founding}
+        look={start === "member" ? rootLook() : null}
+        where={where}
+        landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined}
+      />
+      {start === "landing" ? <SelfLine page="founding" /> : null}
+    </>
   );
 }
