@@ -53,6 +53,8 @@ export interface RoleLine {
   mine: boolean;
   /** Listed for more than 180 days, or an open application (lib/openings.ts): named in the list, never said as hiring now. */
   old?: true;
+  /** No link to show (lib/noLink.ts): the line says to ask the company. */
+  noLink?: true;
   /** Where it is on file: the company's career page, or the weekly scan of job boards. */
   from: "careers" | "scan";
 }
@@ -202,7 +204,7 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
     const t = (t0 ? t0.replace(/\s*\([^)]*(?:\$|€|£|\/(?:mo|hr|h|month|hour))[^)]*\)/gi, "").trim() : "") || (f ? `Fractional ${f} role` : "Fractional role");
     if (evergreenTitle(t0)) continue;
     const p = e.cells.posting as { s: string; v?: string } | undefined;
-    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), from: "scan" });
+    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), ...(e.noLink ? { noLink: true as const } : {}), from: "scan" });
   }
   for (const r of c.careers?.roles ?? []) {
     push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title) && !TEACHING_WORK.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
@@ -413,7 +415,7 @@ export function readOf(x: ReadIn): Read | null {
           : h.kind === "leader" && leader.state !== "hiring"
             ? `Also posted ${h.leadRole!.title}.`
             : "";
-  const roleSource = signal ? (signal.from === "careers" ? `their ${signal.dayKind === "posted" ? "job posting" : "careers page"}` : "the job posting") : sb ? "Crystal Ball" : null;
+  const roleSource = signal ? (signal.from === "careers" ? `their ${signal.dayKind === "posted" ? "job posting" : "careers page"}` : signal.noLink ? "the job listing" : "the job posting") : sb ? "Crystal Ball" : null;
   const situation: ReadLine = {
     label: "Situation",
     text: [leadBit, hireBit].filter(Boolean).join(" "),
@@ -593,7 +595,7 @@ export function readDraft(r: Read, now: number): ReadDraft {
   return {
     key: r.strategy.key,
     opener,
-    openerFact: opener && says ? { id: "t:read:signal", says, from: s?.from === "careers" ? "Their careers page" : s ? "The job posting" : "Crystal Ball", field: "read.signal" } : null,
+    openerFact: opener && says ? { id: "t:read:signal", says, from: s?.from === "careers" ? "Their careers page" : s ? (s.noLink ? "The job listing" : "The job posting") : "Crystal Ball", field: "read.signal" } : null,
     offer: r.strategy.words.offer,
     ask: r.strategy.words.ask,
     proof: r.proof,

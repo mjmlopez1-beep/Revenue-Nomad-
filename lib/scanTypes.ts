@@ -28,6 +28,13 @@ export interface ScanRole {
   sources?: string[];
   /** An older posting found by a first or late look back: listed like any open role, never announced as new. */
   backlog?: true;
+  /**
+   * It has no link to show (`url` is empty): where it was found. On the server only. It tells copies of one role apart; it is
+   * never shown, named, opened or read (lib/noLink.ts).
+   */
+  hiddenUrl?: string;
+  /** With `hiddenUrl` and no link: when its supplier last said it is open. */
+  confirmedAt?: string;
   /** ISO date the posting went up, when known. */
   postedAt: string | null;
   /** Rate as posted ("$150/hr", "$8k/mo"), when stated. */

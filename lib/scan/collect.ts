@@ -70,6 +70,10 @@ export interface ScanRawJob extends RawJob {
   functionIs?: string;
   /** Found by a first or late look back, not new this week (ScanRole.backlog). */
   backlog?: boolean;
+  /** `url` is empty and this is where it was found: never shown, never opened (ScanRole.hiddenUrl). */
+  hiddenUrl?: string;
+  /** When its supplier last said it is open (ScanRole.confirmedAt). */
+  confirmedAt?: string;
 }
 
 export interface ScanSource {
@@ -405,6 +409,7 @@ export function screenJob(
     ...(hours === "open" ? { hoursOpen: true as const } : {}),
     ...(opp.kind !== "direct" ? { kind: opp.kind, poster: opp.poster, kindWhy: opp.why } : {}),
     ...(raw.backlog ? { backlog: true as const } : {}),
+    ...(raw.hiddenUrl && !raw.url ? { hiddenUrl: raw.hiddenUrl, ...(raw.confirmedAt ? { confirmedAt: raw.confirmedAt } : {}) } : {}),
   };
   return unsure ? { skip: "company", unsure: role } : { role };
 }
@@ -498,10 +503,13 @@ export function dedupeRoles(roles: ScanRole[]): ScanRole[] {
     if (sources.length > 1) merged.sources = sources;
     if (merged.backlog && group.some((r) => !r.backlog)) delete merged.backlog;
     const links = linksOf(group);
-    if (links.length > 1) {
-      merged.urls = links;
-      merged.url = bestPosting([best.url, ...links], merged.domain) ?? best.url;
-    }
+    if (links.length > 1) merged.urls = links;
+    if (links.length > 1 || !best.url) merged.url = bestPosting([best.url, ...links], merged.domain) ?? best.url;
+    // One copy has no link to show: its address still tells the copies apart, and the link of any other is the role's.
+    const hidden = group.find((r) => r.hiddenUrl);
+    if (hidden) merged.hiddenUrl = hidden.hiddenUrl;
+    // Any copy with a link is listed today, so that is the word on whether it is open.
+    if (merged.url) delete merged.confirmedAt;
     return merged;
   });
 }
@@ -604,12 +612,12 @@ export async function collectOpenRoles(
       if (out.role) {
         kept.push(out.role);
         matched++;
-      } else if ((out.skip === "company" || (out.skip === "stale" && raw.fractionalBoard)) && raw.url) {
+      } else if ((out.skip === "company" || (out.skip === "stale" && raw.fractionalBoard)) && (raw.url || raw.hiddenUrl)) {
         // Listed today: a role on file under this link is still open, whatever the screen makes of the name now.
-        stillUp.push(String(raw.url));
+        stillUp.push(String(raw.url || raw.hiddenUrl));
         if (out.unsure) unsure.push(out.unsure);
       }
-      else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
+      else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url || raw.hiddenUrl || ""), source: String(raw.source || source) });
     }
     results.push({ source, fetched: raws.length, matched });
   }

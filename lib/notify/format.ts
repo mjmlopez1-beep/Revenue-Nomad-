@@ -138,7 +138,7 @@ function roleEntry(r: RoleRow, base: string): AlertEntry {
       { label: "Revenue", value: a.revenue },
       { label: "Where", value: a.place },
     ],
-    ...(a.name ? {} : { note: "Locked for you: unlock it in Merlin to see the company and the posting." }),
+    ...(a.name ? {} : { note: a.noLink ? "Locked for you: unlock it in Merlin to see the company." : "Locked for you: unlock it in Merlin to see the company and the posting." }),
     button: record ? { text: "Open", url: record } : { text: "Open in Merlin", url: links.hiring(base) },
   };
 }

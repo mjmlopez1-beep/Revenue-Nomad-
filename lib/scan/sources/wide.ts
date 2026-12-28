@@ -11,14 +11,17 @@
  * Then, before anything reaches the scan's own screen (lib/scan/collect.ts screenJob, the one every role goes through):
  *  1. wideScreen() takes out what is no fractional or interim leader's seat; a made-up pay or a full-time salaried job too.
  *  2. A LinkedIn link is never shown. The same role's link elsewhere takes its place: the other supplier's, else the company's own job board,
- *     looked for at most HUNTS times a run and only from its website. With none, the role is left out and counted.
+ *     looked for at most HUNTS times a run and only from its website. With none, the role goes on with no link (lib/noLink.ts):
+ *     its address stays on the server, and nothing of Merlin's ever opens it.
  *  3. A posting on the shelf that nobody confirmed in RECHECK_DAYS is asked about: free where the employer's system answers for
  *     one job (lib/scan/posting.ts apiCheck), else by the supplier (jobs/lookup, 4 credits a live one, a gone one free).
+ *     One with no link to show is asked about every NO_LINK_RECHECK_DAYS, by the supplier alone, after all the others.
  *     Closed, expired, older than 60 days, or unconfirmed for OPEN_DAYS: it leaves the shelf, and the scan closes it as it closes any role.
  *  4. A recruiter's or a firm's own posting carries that with it, and the scan labels it as it does today.
  */
 import { randomUUID } from "node:crypto";
 import { callCapability, creditsOf, type LookupOpts } from "../../starter/provider";
+import { NO_LINK_DAYS } from "../../noLink";
 import { companyKey, plain, sameRoleTitle } from "../clean";
 import { roleFunction, STALE_DAYS, type ScanRawJob, type ScanSource } from "../collect";
 import { apiCheck, checkPosting, type PostingFetch } from "../posting";
@@ -58,6 +61,8 @@ export const HUNTS = 40;
 const HUNT_AGAIN_DAYS = 14;
 /** Older than this when it was found: not new this week. */
 const NEW_DAYS = 7;
+/** A role with no link to show costs the same to confirm and helps a member less: asked about less often, and kept unconfirmed for NO_LINK_DAYS at most. */
+export const NO_LINK_RECHECK_DAYS = 14;
 const TEXT_CHARS = 6_000;
 const BYTES = 12_000_000;
 /** Credits a posting, for a search and for "is it still open": the most held; what an answer says it cost is what counts. */
@@ -91,7 +96,7 @@ export interface WideReport {
   dropped: Record<string, number>;
   given: Record<string, number>;
   kept: Record<string, number>;
-  /** Accepted roles whose only link was LinkedIn's: how many a link elsewhere saved, and how many were left out. */
+  /** Accepted roles whose only link was LinkedIn's: how many a link elsewhere saved, and how many go on with no link. */
   linkedin: { found: number; twin: number; hunted: number; left: number };
   /** Postings waiting for their full text (the day's credits were used up). */
   waiting: number;
@@ -170,6 +175,8 @@ export function rowSkip(r: ShelfRow): string | null {
   if (r.full && !r.recruiter && otherEmployer(r.company, r.text)) return "names another company";
   return null;
 }
+/** Its only link may not be shown. */
+const noLinkRow = (r: ShelfRow): boolean => isLinkedIn(r.alt ?? r.url);
 /** The row as any board's posting, for the scan's screen. */
 export function rowJob(r: ShelfRow, agency = !!r.recruiter): ScanRawJob {
   // The supplier took the employer for a recruiter: whatever else its record says of the company, its website too, is about another one.
@@ -180,7 +187,8 @@ export function rowJob(r: ShelfRow, agency = !!r.recruiter): ScanRawJob {
   const bench = benchCue({ title: r.title, company: r.company, text: r.text, fn });
   const via = bench ? null : clientCue(r.text, recruiter, r.company) ?? (recruiter && namedEmployer(r.company, r.text) ? "a recruiter's posting for one named employer" : null);
   return {
-    title: r.title, company: r.company, url: r.alt ?? r.url, source: r.by, kind: "listing",
+    title: r.title, company: r.company, url: noLinkRow(r) ? "" : r.alt ?? r.url, source: r.by, kind: "listing",
+    ...(noLinkRow(r) ? { hiddenUrl: r.url, confirmedAt: r.openAt } : {}),
     location: r.location || "Unspecified", description: r.text, postedAt: r.postedAt,
     ...(r.site && !itself ? { companyUrl: /^https?:/i.test(r.site) ? r.site : `https://${r.site}` } : {}),
     ...(r.salary ? { salary: r.salary } : {}),
@@ -213,8 +221,7 @@ export async function recheckShelf(o: WideOpts): Promise<WideReport["recheck"]> 
   const { shelf } = o.store.d;
   const out = { asked: 0, closed: 0, unanswered: 0 };
   const due = Object.values(shelf)
-    // One whose only link is LinkedIn's is never shown, so it is not worth a credit.
-    .filter((r) => r.by === "hirebase" && !isLinkedIn(r.alt ?? r.url) && now - Date.parse(r.openAt) >= RECHECK_DAYS * DAY)
+    .filter((r) => r.by === "hirebase" && now - Date.parse(r.openAt) >= (noLinkRow(r) ? NO_LINK_RECHECK_DAYS : RECHECK_DAYS) * DAY)
     .sort((a, b) => a.openAt.localeCompare(b.openAt));
   out.asked = due.length;
   const ask: ShelfRow[] = [];
@@ -222,12 +229,13 @@ export async function recheckShelf(o: WideOpts): Promise<WideReport["recheck"]> 
   await pool(due, 4, async (r) => {
     // Only an employer's system that answers for one job is believed for free: a careers page answers "fine" for a job that is gone.
     const link = r.alt ?? r.url;
-    const c = posting && apiCheck(link) ? await checkPosting(link, posting).catch(() => null) : null;
+    const c = posting && !noLinkRow(r) && apiCheck(link) ? await checkPosting(link, posting).catch(() => null) : null;
     if (c?.verdict === "closed") (delete shelf[r.id], out.closed++);
     else if (c?.verdict === "open") r.openAt = at;
     else ask.push(r);
   });
-  ask.sort((a, b) => a.openAt.localeCompare(b.openAt));
+  // The ones with a link first: what the day's credits don't reach waits for the next.
+  ask.sort((a, b) => Number(noLinkRow(a)) - Number(noLinkRow(b)) || a.openAt.localeCompare(b.openAt));
   while (ask.length) {
     const some = ask.splice(0, Math.min(25, Math.floor(o.store.room() / SEARCH)));
     if (!some.length) break;
@@ -379,7 +387,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   // Older ones: still open? Then whatever nobody confirmed lately, or is past 60 days, goes.
   if (!stop && !first) report.recheck = await recheckShelf({ ...o, now });
   for (const r of Object.values(d.shelf))
-    if (now - Date.parse(r.openAt) > OPEN_DAYS * DAY || (r.postedAt && now - Date.parse(r.postedAt) > STALE_DAYS * DAY) || off.source(r.by) || rowSkip(r)) delete d.shelf[r.id];
+    if (now - Date.parse(r.openAt) > (noLinkRow(r) ? NO_LINK_DAYS : OPEN_DAYS) * DAY || (r.postedAt && now - Date.parse(r.postedAt) > STALE_DAYS * DAY) || off.source(r.by) || rowSkip(r)) delete d.shelf[r.id];
 
   // Its employer's own name, where the posting says a job site filed it under a similar company's.
   const rename = (r: ShelfRow) => {
@@ -408,7 +416,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
     if (why) (drop(why), delete d.shelf[r.id]);
   }
 
-  // LinkedIn's links: never shown, so the same role's link elsewhere, or none.
+  // LinkedIn's links: never shown, so the same role's link elsewhere, or no link.
   const own = rows.filter((r) => d.shelf[r.id] && isLinkedIn(r.url));
   report.linkedin.found = own.length;
   const hunt: ShelfRow[] = [];
@@ -432,16 +440,16 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   // A company the supplier calls a recruiter on one posting is one on all.
   const agencies = new Set(rows.filter((r) => r.recruiter && !ownSeat(r.company, r.text)).map((r) => companyKey(r.company)));
   const jobs: Record<ShelfRow["by"], ScanRawJob[]> = { hirebase: [], indeed: [] };
-  // A recruiter's copy of a role the employer lists itself: the employer's is the one kept.
+  // A recruiter's copy of a role the employer lists itself: the employer's is the one kept, unless only the recruiter's has a link.
   const listed = (r: ShelfRow) => {
     const who = r.full && agencies.has(companyKey(r.company)) ? namedEmployer(r.company, r.text) : null;
-    return !!who && rows.some((x) => d.shelf[x.id] && x.id !== r.id && x.full && !isLinkedIn(x.alt ?? x.url) && companyKey(x.company) === companyKey(who) && sameRoleTitle(x.title, r.title));
+    return !!who && rows.some((x) => d.shelf[x.id] && x.id !== r.id && x.full && (!noLinkRow(x) || noLinkRow(r)) && companyKey(x.company) === companyKey(who) && sameRoleTitle(x.title, r.title));
   };
   for (const r of Object.values(d.shelf)) {
     if (listed(r)) drop("a recruiter's copy of the employer's own");
-    else if (isLinkedIn(r.alt ?? r.url)) report.linkedin.left++;
     else if (!r.full) report.waiting++;
     else {
+      if (noLinkRow(r)) report.linkedin.left++;
       jobs[r.by].push(rowJob(r, agencies.has(companyKey(r.company))));
       report.kept[r.by]++;
     }

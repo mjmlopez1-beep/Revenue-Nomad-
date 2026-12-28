@@ -30,6 +30,7 @@ import { MOVES_MAX, buildMove, buyerWhat, holderOnFile, knowLine, moveSent, post
 import { webLink } from "@/lib/links";
 import { CompanyLogo, IconBriefcase, IconChevron, IconExternal, IconLock, IconPencil, LockedName, initials, useToast } from "../ui/shared";
 import type { CoInfo } from "./model";
+import { ASK_COMPANY } from "@/lib/noLink";
 import { ContactUnlock, SecondaryCtx, useUi } from "./ui";
 import { LeadAction } from "./Today";
 import { useCrystalClick } from "./CrystalOpen";
@@ -450,7 +451,7 @@ function MoveCard({
         <span className="mv-label">Your move</span>
         {roleStep && role ? (
           <>
-            <span className="mv-do-t">Reply to the open role</span>
+            <span className="mv-do-t">{role.noLink ? m.title : "Reply to the open role"}</span>
             <p className="mv-role">
               <span className="mv-role-t">{role.title}</span>
               {roleTerms ? <span className="mv-role-f num">{roleTerms}</span> : null}
@@ -629,7 +630,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
             <span className="mv-who-s">{["The open role", when].filter(Boolean).join(" · ")}</span>
           </div>
         </div>
-        <p className="mv-who-line mv-quiet">{m.hidden ? "Its posting opens with the company." : way.posting === "locked" ? "Its posting is on file." : way.posting ? "Apply through its posting." : "No posting link on file."}</p>
+        <p className="mv-who-line mv-quiet">{way.noLink ? `${ASK_COMPANY}.` : m.hidden ? "Its posting opens with the company." : way.posting === "locked" ? "Its posting is on file." : way.posting ? "Apply through its posting." : "No posting link on file."}</p>
         <Find m={m} companyId={companyId} />
       </>
     );

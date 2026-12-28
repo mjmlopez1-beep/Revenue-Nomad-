@@ -40,6 +40,7 @@ import type { PathSource } from "./paths/types";
 import { companyStory, peerTieOf, titleFit, type MemberProof, type PeerTie, type StoryCompany } from "./outreachStory";
 import { companyHiring, isRecruiterTitle } from "./oppKind";
 import { isLeadOpening, openRoleSeat } from "./roleLevel";
+import { linkless } from "./noLink";
 
 /* ---------- what the server sends ---------- */
 
@@ -230,6 +231,8 @@ export type Way =
       posted?: boolean;
       /** The posting's link when the member can see it; "locked" when it costs its credit. */
       posting: string | "locked" | null;
+      /** The role has no link to show (lib/noLink.ts): asked about, never "the posting". */
+      noLink?: true;
       /** A public posting shows it (the demand scan, or a posting on file): else only a member told the exchange, and a note never states it. */
       public?: boolean;
     }
@@ -659,6 +662,9 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
 export const knowTie = (p: KnowPerson, nowMs = Date.now()): PeerTie =>
   p.tie ?? peerTieOf({ src: p.src ?? (p.google ? ["google"] : []), last: p.last, meetings: p.meetings, emails: p.emails, gsrc: p.gsrc }, nowMs);
 
+/** The move's title for an open role with no link to show: nothing to reply to, so the member asks. */
+const ASK_ROLE_TITLE = "Ask about the open role";
+
 /** An open role as a way in (exported for Hiring now, which drafts to the role the member picked). */
 export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
   const fn = cellV(e.cells.function);
@@ -672,6 +678,7 @@ export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
     posted: !!e.posted,
     posting: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null,
     public: e.source === "Demand scan" || p?.s === "value" || p?.s === "locked",
+    ...(linkless(e) ? { noLink: true as const } : {}),
   };
 }
 
@@ -723,12 +730,14 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
   const roleMove = (to: string | null): Move | null => {
     if (!role) return null;
     const r = roleWay(role);
+    if (r.noLink) return { ...base, do: "reply", title: ASK_ROLE_TITLE, line: `Your note${to ? ` to ${to}` : ""} is drafted.` };
     if (r.posting === "locked") return { ...base, do: "seePosting", title: "Reply to the open role", line: `See the posting first. Then your note${to ? ` to ${to}` : ""} is ready to send with it.` };
     return { ...base, do: "reply", title: "Reply to the open role", line: `Apply through the posting. Your note${to ? ` to ${to}` : ""} is drafted to go with it.` };
   };
   if (way.kind === "know") {
     const p = way.person;
     const first = firstOf(p.name);
+    if (role && linkless(role)) return { ...base, do: "reply", title: ASK_ROLE_TITLE, line: `Ask ${first} who is hiring for it.` };
     if (role) return { ...base, do: "reply", title: "Reply to the open role", line: `Apply through the posting, and let ${first} know you did.` };
     // Their own contact holds a seat here: they know how the company buys.
     if (p.seat?.now || p.seat?.undated) return { ...base, do: "message", title: peerAct(first, knowTie(p) !== "never"), line: `${knowSeatLine(p, knowTie(p) !== "never")} Ask how it ${p.seat.now ? "is going" : "was"} and where you can help.` };
@@ -775,6 +784,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
     return { ...base, do: "record", title: "Open the company", line: `${first} held ${seat} and isn't on Merlin yet. ${nobody}` };
   }
   if (way.kind === "role") {
+    if (way.noLink) return { ...base, do: "reply", title: ASK_ROLE_TITLE, line: "Your note is drafted." };
     if (way.posting === "locked") return { ...base, do: "seePosting", title: "Reply to the open role", line: "See the posting first. Then your note is ready to send with it." };
     return { ...base, do: "reply", title: "Reply to the open role", line: "Apply through the posting. Your note is drafted to go with it." };
   }
@@ -1039,6 +1049,7 @@ export const fromGoogle = (src: readonly string[] | null | undefined) => !src ||
 export function moveWithoutPerson(m: Pick<Move, "do" | "way" | "title" | "line">, me: Pick<MoveMe, "function">): { title: string; line: string } {
   if (m.way.kind !== "know") return { title: m.title, line: m.line };
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
+  if (m.do === "reply" && m.title === ASK_ROLE_TITLE) return { title: ASK_ROLE_TITLE, line: "Ask the person you know there who is hiring for it." };
   if (m.do === "reply") return { title: "Reply to the open role", line: "Apply through the posting, and let the person you know there know you did." };
   if (m.do === "intro")
     return { title: "Ask the person you know there for an intro", line: `They aren't the buyer on file, but work there. Ask for an introduction${fn ? ` to whoever owns ${fn}` : ""}.` };

@@ -169,7 +169,7 @@ async function scanAlerts(at: string): Promise<void> {
       return {
         companyId: T.pubId(x.e.companyId),
         label: `${roleByFunction(f.function)} ${where}${size}${place ? `, ${place}` : ""}`,
-        about: { name, function: f.function ?? null, industry: f.industry ?? null, employees: f.employees ?? null, revenue: f.revenue ?? null, place: place || null },
+        about: { name, function: f.function ?? null, industry: f.industry ?? null, employees: f.employees ?? null, revenue: f.revenue ?? null, place: place || null, ...(T.hasNoLink(tracks.get(x.e.id), T.valueOf(x.e, s, "posting")) ? { noLink: true as const } : {}) },
       };
     };
     const item: AlertItem = {

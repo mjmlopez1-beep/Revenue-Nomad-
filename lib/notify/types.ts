@@ -86,7 +86,7 @@ export type AlertItem =
       roles: {
         companyId: string;
         label: string;
-        about?: { name: string | null; function: string | null; industry: string | null; employees: string | null; revenue: string | null; place: string | null };
+        about?: { name: string | null; function: string | null; industry: string | null; employees: string | null; revenue: string | null; place: string | null; /** No link to show (lib/noLink.ts): the note promises no posting. */ noLink?: true };
       }[];
       alerts: { name: string; n: number }[];
       /**

@@ -11,6 +11,7 @@
  * None has a lime button: the top card's is the page's only one.
  */
 import { useMemo, useRef, useState } from "react";
+import { ASK_COMPANY } from "@/lib/noLink";
 import { withName, type CompanyRecord } from "@/lib/company/record";
 import { closestCase, resultWords } from "@/lib/evidence/closest";
 import type { PipelineRec } from "@/lib/pipeline";
@@ -31,7 +32,7 @@ import { useCompanyNotes, type NoteRec } from "../../company/notesStore";
 import { fundingOf } from "../../company/sections/Funding";
 import { listOf } from "../../company/sections/env";
 import { sigShown, sourcesLine } from "../../crystal/crystalModel";
-import { coverOf, shown, waitWords, type CoInfo } from "../../model";
+import { coverOf, noPostingHere, shown, waitWords, type CoInfo } from "../../model";
 import { planKind } from "../../display";
 import { useApp } from "../../shell/pages";
 import { FactCell, QuietLock, ReviewMark, shortLabel, useUi } from "../../ui";
@@ -93,6 +94,10 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
       <a className="m-btn m-btn-secondary m-btn-sm" href={r.url} target="_blank" rel="noopener noreferrer" data-posting>
         See the role
       </a>
+    ) : r.noLink ? (
+      <p className="cop-ask" data-ask-company>
+        {ASK_COMPANY}
+      </p>
     ) : null;
   return (
     <section className="m-panel cop-card cop-whynow" id={sectionId("why")} aria-labelledby="co-why-h" data-co-why>
@@ -127,7 +132,7 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
       {more.length || radar?.sigs?.length ? (
         <HowThis label="Where this comes from">
           {more.length ? `Merlin also sees: ${more.join(". ")}. ` : ""}
-          {radar?.sigs?.length ? sourcesLine(radar.sigs) : ""}
+          {radar?.sigs?.length ? sourcesLine(radar.sigs, noPostingHere(i)) : ""}
         </HowThis>
       ) : null}
     </section>
@@ -322,7 +327,7 @@ export function historyOf(i: CoInfo, name: string | null, deal: PipelineRec | nu
     add(r.day, `${r.title} ${r.dayKind === "posted" ? "posted" : "first seen open"}`);
     if (r.day) posted.add(r.day.slice(0, 7));
   }
-  for (const e of i.engs) if (e.closedAt || e.closed) add(e.closedAt ?? e.closed, `${shown(e.cells.role) ?? "A role"} posting came down`);
+  for (const e of i.engs) if (e.closedAt || e.closed) add(e.closedAt ?? e.closed, `${shown(e.cells.role) ?? "A role"} ${e.noLink ? "role closed" : "posting came down"}`);
   for (const s of seats) {
     const who = s.you ? "You" : s.name ?? "A fractional";
     if (s.start) add(s.start, `${who} started as ${s.what}`);

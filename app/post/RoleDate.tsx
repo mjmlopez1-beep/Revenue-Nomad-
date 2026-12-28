@@ -50,7 +50,7 @@ export function RoleDate({ e }: { e: EngagementRec }) {
   }
   const days = plural(listedDays(e), "day");
   return (
-    <span className="tp-role-date closed num" title={`The job posting was listed for ${days}, from ${seenOn}.`}>
+    <span className="tp-role-date closed num" title={`The ${e.noLink ? "role" : "job posting"} was listed for ${days}, from ${seenOn}.`}>
       Role closed {short(down)}
       <span className="tp-role-days"> · listed {days}</span>
     </span>

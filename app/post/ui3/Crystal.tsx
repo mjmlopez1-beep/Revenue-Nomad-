@@ -33,7 +33,7 @@ import { kindLabel, sigLine, sigParts, sigShown, sigWhen, sourcesLine, strengthO
 import { gapWords, leaderOfRec, whoLeadsAsk } from "@/lib/read/leaderStatus";
 import { crystalButton, pipeAddable } from "../todayModel";
 import { useUi } from "../ui";
-import { shown, type CoInfo } from "../model";
+import { noPostingHere, shown, type CoInfo } from "../model";
 import { wayInKind } from "@/lib/wayIn";
 import { seatGoing, seatRanksNow } from "@/lib/seatNow";
 import { useUi3Head } from "./head";
@@ -641,7 +641,7 @@ function OppRow({ r, fn, today, open, onWhy, onExplore, onWatch }: { r: CRow; fn
                 <Ic n="right" />
                 How Merlin found this
               </summary>
-              <p className="m-small">{sourcesLine(sigs)} Merlin never guesses when they hire, and shows no odds.</p>
+              <p className="m-small">{sourcesLine(sigs, noPostingHere(i))} Merlin never guesses when they hire, and shows no odds.</p>
             </details>
           </div>
           <figure className="spark fitfig">

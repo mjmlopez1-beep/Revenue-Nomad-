@@ -15,6 +15,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { MOVE_STAGES, STAGE_WORDS, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
+import { ASK_COMPANY } from "@/lib/noLink";
 import { COMPANY_FILL, cellKey, shown, type CoInfo, type Row, isDemandRole, isLiveRole } from "../model";
 import { earnNote, useUi } from "../ui";
 import { seatCell, personCell } from "../workbench/cells";
@@ -305,7 +306,7 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
               </Cell>
               <Cell>{seatCell("hours", r, mine)}</Cell>
               <Cell>{seatCell("rate", r, mine)}</Cell>
-              <Cell>{isLiveRole(e) ? seatCell("posting", r, mine) : <span className="co-sub">No longer online</span>}</Cell>
+              <Cell>{e.noLink && isLiveRole(e) ? <span className="co-sub">{ASK_COMPANY}</span> : isLiveRole(e) ? seatCell("posting", r, mine) : <span className="co-sub">No longer online</span>}</Cell>
               <Cell>
                 {open ? (
                   fn && fn === mine ? (
@@ -543,8 +544,8 @@ export function Activity({ i, deal }: { i: CoInfo; deal: PipelineRec | null }) {
   for (const l of deal?.log ?? []) items.push({ at: l.at, t: l.text, s: "Your pipeline" });
   for (const n of notes ?? []) items.push({ at: n.at, t: "You wrote a note.", s: "Only you see it." });
   for (const e of i.engs) {
-    if (e.opened && isListedRole(e)) items.push({ at: e.posted ? `${e.posted.slice(0, 10)}T12:00:00Z` : e.openedAt ?? `${e.opened}T12:00:00Z`, t: (e.posted ? `A ${roleByFunction(shown(e.cells.function)).replace("F", "f")} was posted.` : `Merlin first saw a ${roleByFunction(shown(e.cells.function)).replace("F", "f")}.`), s: "From a job posting." });
-    if (e.closedAt || e.closed) items.push({ at: e.closedAt ?? `${e.closed}T12:00:00Z`, t: "A job posting here came down.", s: "From the job posting." });
+    if (e.opened && isListedRole(e)) items.push({ at: e.posted ? `${e.posted.slice(0, 10)}T12:00:00Z` : e.openedAt ?? `${e.opened}T12:00:00Z`, t: (e.posted ? `A ${roleByFunction(shown(e.cells.function)).replace("F", "f")} was posted.` : `Merlin first saw a ${roleByFunction(shown(e.cells.function)).replace("F", "f")}.`), s: e.noLink ? "From a job listing." : "From a job posting." });
+    if (e.closedAt || e.closed) items.push({ at: e.closedAt ?? `${e.closed}T12:00:00Z`, t: e.noLink ? "An open role here closed." : "A job posting here came down.", s: e.noLink ? "From the job listing." : "From the job posting." });
   }
   const sorted = items.filter((x) => !Number.isNaN(Date.parse(x.at))).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
   return (

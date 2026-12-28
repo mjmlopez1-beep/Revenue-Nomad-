@@ -17,7 +17,7 @@ export const WIDE_NEW_ROLES = 300;
 export function onSources(sources: ScanSource[]): ScanSource[] {
   const off = offBoards();
   if (!off.any) return sources;
-  return sources.filter((x) => !off.source(x.name)).map((x) => ({ ...x, fetchJobs: async () => (await x.fetchJobs()).filter((j) => !off.link(j.url)) }));
+  return sources.filter((x) => !off.source(x.name)).map((x) => ({ ...x, fetchJobs: async () => (await x.fetchJobs()).filter((j) => !off.link(j.url || j.hiddenUrl)) }));
 }
 /** The same page read, never asked of a switched-off board: it reads as no answer. */
 export const onFeed = (fetch: FeedFetch): FeedFetch => async (url) => (offBoards().link(url) ? { status: 0, text: "" } : fetch(url));
@@ -52,7 +52,7 @@ export async function wideRun(dataDir: string, o: { posting?: PostingFetch; feed
       const boards = Object.entries(through.tally).map(([k, v]) => `${k} refused ${v.needed}, read ${v.gave}, ${v.credits} credits`).join("; ") || "none refused";
       return (
         (r
-          ? `wide job searches${r.first ? " (first run)" : ""}: given ${n(r.given)}; kept ${n(r.kept)}; left out ${n(r.dropped)}; LinkedIn only ${r.linkedin.found}, linked elsewhere ${r.linkedin.twin + r.linkedin.hunted}, left out ${r.linkedin.left}; ` +
+          ? `wide job searches${r.first ? " (first run)" : ""}: given ${n(r.given)}; kept ${n(r.kept)}; left out ${n(r.dropped)}; LinkedIn only ${r.linkedin.found}, linked elsewhere ${r.linkedin.twin + r.linkedin.hunted}, no link to show ${r.linkedin.left}; ` +
             `waiting for their text ${r.waiting}; asked again ${r.recheck.asked}, closed ${r.recheck.closed}${r.short.length ? `; cut short: ${r.short.join(", ")}` : ""}; ${r.credits} credits. `
           : "wide job searches: no answer. ") + `Boards through Firecrawl: ${boards}. ${store.d.monthUsed} credits this month`
       );

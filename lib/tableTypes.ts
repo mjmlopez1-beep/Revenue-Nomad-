@@ -223,6 +223,8 @@ export interface EngagementRec {
   closedAt?: string | null;
   /** An older posting Merlin found late: an open role like any other, which no list or count calls new. */
   earlier?: true;
+  /** It has no link to a posting on file (lib/noLink.ts): the company is asked about it, and nothing says there is a posting to open. */
+  noLink?: true;
   /** The ISO day the job board says the role was posted, when it gives one. */
   posted?: string | null;
   /** ISO time a scan last saw the posting listed. */

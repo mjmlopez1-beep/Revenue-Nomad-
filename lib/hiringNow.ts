@@ -337,6 +337,7 @@ export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(
     fresh: newThisWeek(e, nowMs),
     warm: warm(c.id),
     posting: !locked && e.cells.posting?.s === "value" ? String(e.cells.posting.v) : null,
+    ...(e.noLink ? { noLink: true as const } : {}),
   };
 }
 

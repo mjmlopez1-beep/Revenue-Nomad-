@@ -101,6 +101,7 @@ import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { jobsWide, offBoards } from "./scan/wide";
 import { onFeed, onPosting, onSources, wideDaily, wideRun } from "./scan/run";
+import { listingWords, NO_LINK_DAYS } from "./noLink";
 import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type PostingFetch } from "./scan/posting";
 import { DISCOVER_PER_RUN_WIDE, GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
@@ -662,6 +663,12 @@ interface RoleTrack {
   url: string;
   /** Every posting link it was listed under, `url` included, when there is more than one (the same role on two boards). */
   urls?: string[];
+  /**
+   * It has no link to show (`url` is empty until one turns up): where it was found (ScanRole.hiddenUrl, lib/noLink.ts). It
+   * stays here: no page, answer, email or log a member sees has it, and nothing opens it. Then `lastSeen` is when its
+   * supplier last said it is open, and NO_LINK_DAYS after that it closes (closeUnconfirmed).
+   */
+  hiddenUrl?: string;
   /** When the posting check last fetched its postings. */
   checkedAt?: string;
   /** The board that last listed it, or "seed" for open roles that came with the seed. */
@@ -7312,8 +7319,10 @@ const isUnseen = (t: RoleTrack) => !t.closedAt && t.source !== "seed" && ((t.mis
 /** Every board that listed it asked Merlin to stop, or its link is on one that did (RN_JOBS_OFF): it is not shown as open from then on. */
 const switchedOff = (t: RoleTrack): boolean => {
   const off = offBoards();
-  return off.any && ((t.sources ?? [t.source]).every((x) => off.source(x)) || off.link(t.url));
+  return off.any && ((t.sources ?? [t.source]).every((x) => off.source(x)) || off.link(t.url || t.hiddenUrl));
 };
+/** An open or past role with no link on file: none from any listing, and none a member added (lib/noLink.ts). */
+const hasNoLink = (t: RoleTrack | undefined, posting: FieldValue | null | undefined): boolean => !!t?.hiddenUrl && !t.url && !(posting && posting.status === "live");
 /** What the scan knows about a role's dates, as full times (the day forms `opened` and `closed` stay as they were). */
 const roleTimes = (t: RoleTrack) => ({
   // An older posting found late dates from the day it went up, and no list calls it new.
@@ -7374,9 +7383,9 @@ function roleMarks(g: Graph, e: EngNode, s: State, tracks: Tracks, hidden: boole
 }
 
 /** A listing's kind as the view carries it: nothing for a direct client's, the kind, its why and the intermediary's name for the rest. */
-function oppView(o: OppClass, posterName: string): Pick<EngagementRec, "kind" | "kindWhy" | "through"> {
+function oppView(o: OppClass, posterName: string, noLink = false): Pick<EngagementRec, "kind" | "kindWhy" | "through"> {
   if (o.kind === "direct") return {};
-  return { kind: o.kind, ...(o.why ? { kindWhy: o.why } : {}), ...(o.kind === "via" && posterName ? { through: posterName } : {}) };
+  return { kind: o.kind, ...(o.why ? { kindWhy: noLink ? listingWords(o.why) : o.why } : {}), ...(o.kind === "via" && posterName ? { through: posterName } : {}) };
 }
 
 /** The kind the scan read from a listing's words (lib/oppKind.ts), kept on its track. A listing that reads direct now clears an older kind. */
@@ -10229,6 +10238,9 @@ async function fullView(
         const note = s.seatPrivate?.[e.id];
         cells[INTRO_FIELD.key] = note && note.by === me!.id ? { s: "value", v: note.introducedBy, ver: 0, mine: true } : { s: "empty" };
       }
+      const noLink = hasNoLink(track, valueOf(e, s, "posting"));
+      // No posting to point at: what the scan read of it is Merlin's own research, never "From the job posting".
+      if (noLink) for (const [f, x] of Object.entries(cells)) if ("from" in x && x.from === "posting") cells[f] = { ...x, from: "records" };
       if (postingFree(track) && cells.posting.s === "locked") closedPostings.push({ e, cells });
       // Function is free; derive it from the role when nobody set it.
       if (cells.function.s === "empty") {
@@ -10267,7 +10279,8 @@ async function fullView(
         ...(e.service ? { service: true } : {}),
         ...(track ? { opened: openedOf(track).slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
         // What kind of opportunity a listing is (lib/oppKind.ts), only when it is not a direct client's: the group it shows in.
-        ...(track || isOpenRole(e, s, tracks) ? oppView(oppOf(g, e, s, tracks), c.name) : {}),
+        ...(track || isOpenRole(e, s, tracks) ? oppView(oppOf(g, e, s, tracks), c.name, noLink) : {}),
+        ...(noLink ? { noLink: true as const } : {}),
       };
     });
     const coPeopleNodes = people.filter((p) => !p.engagementId || !g.engagements.has(p.engagementId));
@@ -11955,6 +11968,7 @@ const SEAT_NEEDS_WHAT = "Add the seat's function or its role too, so members can
 export const SEAT_HOLDER_ONLY = "Only the person who held this seat can add it.";
 /** A status edit on an open role the scan still lists. */
 const LISTED_STATUS = "This role is still listed, so its status comes from the posting.";
+const LISTED_STATUS_NO_LINK = "This role is still listed, so its status stays Open role.";
 /** A seat added, or a seat holder named, for anyone but the member themselves. */
 export const SEAT_SELF_ONLY = "You can add seats you held. Pick yourself as the seat holder.";
 /** Claiming a seat-scan seat that a member already claimed. */
@@ -12622,7 +12636,7 @@ export async function perform(
       const correction = !!cur && entity === "engagement" && (isSystem(cur.by) || key === "function") && ownSeat(node.id);
       // An open role the scan follows keeps the posting's status while it is listed: its holder
       // can't close it for everyone by editing it (taking the role, or the posting coming down, does).
-      if (correction && key === "status" && tracks().get(node.id) && !tracks().get(node.id)!.closedAt) throw new ActionError(LISTED_STATUS);
+      if (correction && key === "status" && tracks().get(node.id) && !tracks().get(node.id)!.closedAt) throw new ActionError(hasNoLink(tracks().get(node.id), valueOf(node, s, "posting")) ? LISTED_STATUS_NO_LINK : LISTED_STATUS);
       // What the company's website says about how it sells gives way to a member's own answer (a different one: the same is a Confirm).
       const overSite = !!cur && siteFact(entity, key, cur) && cur.status === "live" && cur.value !== value;
       // An email from Merlin's starter set gives way to a member's correction, which earns like a fact added (the same address is a Confirm).
@@ -14006,7 +14020,7 @@ export async function perform(
           s.reportLog.push({ memberId: me.id, ref: k, at: now });
           return {
             message: listed
-              ? "You won't see it now. An admin will check it. Others still see it while the posting is listed."
+              ? `You won't see it now. An admin will check it. Others still see it while the ${hasNoLink(track, valueOf(node, s, "posting")) ? "role" : "posting"} is listed.`
               : own || opts.authorWrong
                 ? "Members can't see it until an admin checks it."
                 : "You won't see it now. An admin will check it.",
@@ -16462,6 +16476,7 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 }
 
 export const tableInternals = {
+  hasNoLink,
   // The second reader (lib/sells2/store.ts) writes how a company sells by the same rule the website reader does.
   writeSells,
   markBefore,
@@ -18114,7 +18129,9 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const links = keepLinks([raw.url, ...(Array.isArray(raw.urls) ? raw.urls.slice(0, 8) : [])].map(cleanUrl));
     // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
     const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
-    return { raw, unsure, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
+    // Where a role with no link was found tells it from another, as a link does (lib/noLink.ts).
+    const hiddenUrl = cleanUrl(raw.hiddenUrl);
+    return { raw, unsure, company, title, coKey, titleKey, links, hiddenUrl, linkKeys: [...links, ...(hiddenUrl ? [hiddenUrl] : [])].map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
   };
   const offNow = offBoards();
   const answered = new Set((Array.isArray(found?.sources) ? found.sources : []).filter((x) => !x?.error && Number(x?.fetched) > 0).map((x) => String(x.source)));
@@ -18130,7 +18147,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
   // Those whose listing may name nobody come last: a company this scan names too is on file by then.
   for (const [i, raw] of [...sure, ...(Array.isArray(found?.unsure) ? found.unsure : []).slice(0, SCAN_MAX_ROLES)].entries()) {
     const x = read(raw, i >= sure.length);
-    if (!x && raw?.url) passedOver.push(String(raw.url)); // listed, and only its name is refused
+    if (!x && (raw?.url || raw?.hiddenUrl)) passedOver.push(String(raw.url || raw.hiddenUrl)); // listed, and only its name is refused
     if (x) {
       listings.push(x);
       const rate = typeof raw.rate === "string" ? raw.rate : null;
@@ -18156,7 +18173,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const keyOfUrl = new Map<string, string>();
     for (const [k, r] of Object.entries(readOf(roles))) {
       keyOfEng.set(r.engagementId, k);
-      for (const u of [r.url, ...(r.urls ?? [])]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
+      for (const u of [r.url, ...(r.urls ?? []), r.hiddenUrl]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
     }
     /** The companies this scan adds, or gives a website: met again after everything on file. */
     const newHost = new Map<string, CompanyNode>();
@@ -18188,9 +18205,11 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const claimed = (engId: string) => selfHeld(s, engId) && trusted(s.values[fkey(engId, "operator")].memberId!);
 
     const seen = new Set<string>();
-    for (const { raw, unsure, company, title, coKey, titleKey, links, linkKeys: keys, domain, firm, fn, keeps } of listings) {
+    for (const { raw, unsure, company, title, coKey, titleKey, links, hiddenUrl, linkKeys: keys, domain, firm, fn, keeps } of listings) {
       let url = links[0] ?? "";
       const source = squeeze(raw.source, 60) || "scan";
+      // With no link in any listing today, the last word on it is when its supplier confirmed it.
+      const seenAt = !url && hiddenUrl ? [iso(raw.confirmedAt, now), now].sort()[0] : now;
       const key = squeeze(raw.key, 200) || `${coKey}:${titleKey}`;
       let co = (domain ? byHost(domain) : undefined) ?? byName(coKey);
       // A listing that may name nobody: only a company on file by that name, with a website, says it does. Else no row is made
@@ -18224,15 +18243,18 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         if (seen.has(k)) continue; // the same role on two boards
         seen.add(k);
         const r = roles[k];
-        r.lastSeen = now;
+        r.lastSeen = seenAt < now && r.lastSeen > seenAt ? r.lastSeen : seenAt;
         r.source = source;
         const from = listedBy(raw, r);
         if (from.length > 1) r.sources = from;
         else delete r.sources;
         if (url) r.url = url;
+        if (hiddenUrl) r.hiddenUrl = hiddenUrl;
         const all = keepLinks([r.url, ...(r.urls ?? []), ...links]);
         if (all.length > 1) r.urls = all;
         for (const u of all) if (!keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
+        // The first link of a role that had none: it takes its place on the record.
+        if (url && r.hiddenUrl && !offNow.link(url) && !valueOf(g.engagements.get(r.engagementId), s, "posting")) put(r.engagementId, "posting", url);
         // The Job posting link moves to the company's own site or ATS when a listing gives one and the link on file is a board's.
         const posting = valueOf(g.engagements.get(r.engagementId), s, "posting");
         if (posting && posting.status === "live" && isSystem(posting.by)) {
@@ -18333,14 +18355,14 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       fill("rate", raw.rate);
       const hours = Math.round(Number(raw.hoursPerWeek));
       if (hours >= 1 && hours <= 80) fill("hours", String(hours));
-      roles[key] = { engagementId: eng.id, companyId: co.id, firstSeen: now, lastSeen: now, closedAt: null, url, source, postedAt: raw.postedAt ? iso(raw.postedAt, "") || null : null };
+      roles[key] = { engagementId: eng.id, companyId: co.id, firstSeen: now, lastSeen: seenAt, closedAt: null, url, ...(hiddenUrl ? { hiddenUrl } : {}), source, postedAt: raw.postedAt ? iso(raw.postedAt, "") || null : null };
       const from = listedBy(raw);
       if (from.length > 1) roles[key].sources = from;
       if (raw.backlog) roles[key].backlog = true;
       keepKind(roles[key], raw);
       if (links.length > 1) roles[key].urls = keepLinks([url, ...links]);
       keyOfEng.set(eng.id, key);
-      for (const u of [url, ...links]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), key);
+      for (const u of [url, ...links, hiddenUrl]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), key);
       seen.add(key);
       res.opened++;
     }
@@ -18451,7 +18473,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     /** Links still listed that do not come in as new: too old on a board of fractional work, or left out only for the company's name. */
     const stillUp = new Set([...(Array.isArray(found?.stillUp) ? found.stillUp : []).slice(0, SCAN_MAX_ROLES), ...passedOver].map((u) => keyOfLink(String(u))));
     const stillListed = (r: RoleTrack) => {
-      if (stillUp.size && [r.url, ...(r.urls ?? [])].some((u) => u && stillUp.has(keyOfLink(u)))) return true;
+      if (stillUp.size && [r.url, ...(r.urls ?? []), r.hiddenUrl].some((u) => u && stillUp.has(keyOfLink(u)))) return true;
       if (!partOn("pay") || throughAnother(r.kind)) return false;
       let on = listedAt.get(r.companyId);
       if (!on) {
@@ -18848,6 +18870,8 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
   // The track: every link, the latest sighting.
   const links = keepLinks([surv.url, ...(surv.urls ?? []), dup.url, ...(dup.urls ?? [])]);
   if (links.length > 1) surv.urls = links;
+  if (dup.hiddenUrl) surv.hiddenUrl ??= dup.hiddenUrl;
+  surv.url ||= dup.url;
   if (dup.lastSeen > surv.lastSeen) {
     surv.lastSeen = dup.lastSeen;
     surv.source = dup.source;
@@ -18904,6 +18928,47 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
   return back.size;
 }
 
+/** A role that just closed says so, unless a member wrote another status on it. */
+function saysClosed(d: State, r: RoleTrack, now: string): void {
+  const sk = fkey(r.engagementId, "status");
+  const st = d.values[sk];
+  if (st && st.status === "live" && st.value !== "Open role") return;
+  delete d.verifications[sk];
+  d.values[sk] = { value: "Closed", by: "scan", at: now, status: "live" };
+}
+/** refundClosed for roles closed outside a scan. */
+function refundGone(seed: Seed, d: State, g: Graph, closedNow: RoleTrack[], now: string): number {
+  if (!closedNow.length) return 0;
+  const tracks = buildTracks(seed, d);
+  const read = readOf(d);
+  const at = new Set(closedNow.map((r) => r.companyId));
+  const open = new Set<string>();
+  for (const e of g.engagements.values()) if (at.has(e.companyId) && isOpenRole(e, read, tracks)) open.add(e.companyId);
+  return refundClosed(d, closedNow, (companyId) => open.has(companyId), now);
+}
+/**
+ * A role with no link (RoleTrack.hiddenUrl) that nothing has confirmed for NO_LINK_DAYS closes, on the day: after each scan
+ * and on the days between two. One its supplier says is gone leaves the scan before that, and closes as any role does.
+ */
+export async function closeUnconfirmed(nowIso?: string): Promise<{ closed: number; refunded: number }> {
+  const now = iso(nowIso, new Date().toISOString());
+  const due = (r: RoleTrack) => !r.closedAt && !!r.hiddenUrl && !r.url && Date.parse(now) - Date.parse(r.lastSeen) > NO_LINK_DAYS * DAY;
+  if (!Object.values((await loadState()).scan.roles).some(due)) return { closed: 0, refunded: 0 };
+  return mutate((d, seed) => {
+    const g = readGraph(seed, d);
+    const closedNow: RoleTrack[] = [];
+    for (const [k, was] of Object.entries(readOf(d.scan.roles))) {
+      if (!due(was)) continue;
+      const r = d.scan.roles[k];
+      r.closedAt = now;
+      r.closedBy = "scan";
+      saysClosed(d, r, now);
+      closedNow.push(r);
+    }
+    return { closed: closedNow.length, refunded: refundGone(seed, d, g, closedNow, now) };
+  }, { graph: true });
+}
+
 /**
  * The posting check, run after each scan (runScan): for the open roles the scan itself added
  * (never one from our records or one a member added), the postings are fetched, the longest
@@ -18926,7 +18991,8 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
   // Links are stored without their scheme ("acme.com/jobs/1"): they are fetched over https.
   const linksOf = (r: RoleTrack) => (r.urls?.length ? r.urls : [r.url]).filter(Boolean).map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u}`));
   const listedNow = (r: RoleTrack) => !!opts.skipSeenSince && r.lastSeen >= opts.skipSeenSince;
-  const followed = Object.entries(s.scan.roles).filter(([, r]) => !r.closedAt && r.source !== "seed" && byScan.has(r.engagementId));
+  // A role with no link has no page to open (closeUnconfirmed closes it).
+  const followed = Object.entries(s.scan.roles).filter(([, r]) => !r.closedAt && r.source !== "seed" && byScan.has(r.engagementId) && linksOf(r).length > 0);
   const standing = followed.filter(([, r]) => listedNow(r)).map(([, r]) => linksOf(r));
   const targets = followed
     .filter(([, r]) => !listedNow(r))
@@ -18975,23 +19041,10 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
       delete r.goneAgain;
       r.closedAt = now;
       r.closedBy = "posting-closed";
-      const sk = fkey(r.engagementId, "status");
-      const st = d.values[sk];
-      if (!st || st.status !== "live" || st.value === "Open role") {
-        delete d.verifications[sk];
-        d.values[sk] = { value: "Closed", by: "scan", at: now, status: "live" };
-      }
+      saysClosed(d, r, now);
       closedNow.push(r);
     }
-    let refunded = 0;
-    if (closedNow.length) {
-      const tracks = buildTracks(seedD, d);
-      const read = readOf(d);
-      const at = new Set(closedNow.map((r) => r.companyId));
-      const open = new Set<string>();
-      for (const e of g.engagements.values()) if (at.has(e.companyId) && isOpenRole(e, read, tracks)) open.add(e.companyId);
-      refunded = refundClosed(d, closedNow, (companyId) => open.has(companyId), now);
-    }
+    const refunded = refundGone(seedD, d, g, closedNow, now);
     return { roles: out.length, fetches, closed: closedNow.length, refunded, ...(braked ? { held } : {}) };
   }, { graph: true });
   if (res.held) console.log(`posting check: ${out.filter((x) => x.verdict === "closed").length} of ${out.length} roles look closed at once, ${res.held} left open for another day's look`);
@@ -19266,6 +19319,8 @@ export function runScan(
         ? await wide.within(() => checkOpenPostings({ fetch: postingFetch, now: from.now, skipSeenSince: result.at })).catch((e) => (console.error("posting check failed", e), null))
         : null;
       if (posting) result.postingClosed = posting.closed;
+      const lapsed = await closeUnconfirmed(from.now).catch((e) => (console.error("unconfirmed roles not closed", e), null));
+      if (lapsed?.closed) (result.closed += lapsed.closed), (result.refunded = (result.refunded ?? 0) + lapsed.refunded);
       if (posting?.refunded) result.refunded = (result.refunded ?? 0) + posting.refunded;
       const digests = await sendDigests(result.at, origin).catch((e) => (console.error("digest failed", e), 0));
       // The public facts of the companies this scan brought in, then About texts for the ones without (RN_ABOUT=1), in the background.
@@ -19316,6 +19371,8 @@ async function checkPostingsDaily(s: State, hourUtc: number, nowMs: number): Pro
     console.log(`posting check: ${r.roles} roles, ${r.fetches} fetches, ${r.closed} closed`);
     const wide = await wideDaily(DATA_DIR, onPosting(fetchPosting));
     if (wide) console.log(wide);
+    const lapsed = await closeUnconfirmed();
+    if (lapsed.closed) console.log(`roles nothing confirmed for ${NO_LINK_DAYS} days: ${lapsed.closed} closed`);
   } catch (e) {
     console.error("posting check failed", e);
   } finally {

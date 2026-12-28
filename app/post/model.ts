@@ -29,6 +29,7 @@ import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
 import { count, each, firstOf, pick, runSync, type Steps } from "@/lib/stepping";
 import { seatGoing } from "@/lib/seatNow";
+import { allLinkless } from "@/lib/noLink";
 
 export type RecordType = "companies" | "engagements" | "people";
 export type Tab = "all" | "repeat" | "hiring" | "following" | "unlocked" | "needs";
@@ -325,7 +326,7 @@ export function coverOf(i: CoInfo, e: EngagementRec | null | undefined, field: s
     // Anything else paid there opens after the company: every purchase at a company owns it, so none comes first.
     return AFTER_COMPANY;
   }
-  if (e && isOpenRole(e) && OPEN_ROLE_BUNDLE.includes(field) && bundleLead(e) !== field) return "Comes with this open role. One credit opens the job posting.";
+  if (e && isOpenRole(e) && OPEN_ROLE_BUNDLE.includes(field) && bundleLead(e) !== field) return e.noLink ? "Comes with this open role." : "Comes with this open role. One credit opens the job posting.";
   return null;
 }
 
@@ -341,6 +342,9 @@ export function personCoverOf(i: CoInfo, _e: EngagementRec | null | undefined, p
   if (PERSON_DETAILS.includes(field) && personUnseen(p.cells)) return AFTER_NAME;
   return null;
 }
+
+/** Every open role here has no link to show (lib/noLink.ts): opening the company shows no job posting, so nothing promises one. */
+export const noPostingHere = (i: Pick<CoInfo, "engs">): boolean => allLinkless(i.engs.filter(isOpenRole));
 
 /** Days a posting was listed, from the first time a scan saw it to the time it came down (at least 1). */
 export function listedDays(e: EngagementRec): number {
@@ -711,7 +715,7 @@ export const fitTierOf = (i: CoInfo, f: Friendly = i.c.friendly) => fitTier(f, i
 
 /** Why an open posting on file is no sign of hiring now, in one sentence. */
 function postingWhy(e: EngagementRec, many: boolean): string {
-  const it = many ? "latest job posting" : "job posting";
+  const it = `${many ? "latest " : ""}${e.noLink ? "open role" : "job posting"}`;
   if (e.unseen) return `The last scan of the job board did not list the ${it} on file here.`;
   if (throughAnother(e.kind)) return `The ${it} on file here is for a role at another company.`;
   if (e.kind === "evergreen" || evergreenTitle(shown(e.cells.role))) return `The ${it} on file here is an open application, not a job.`;
@@ -755,7 +759,7 @@ export function fitReason(i: CoInfo): string {
     const closed = lastClosedPosting(i);
     if (closed) {
       const on = closed.closedAt ? new Date(closed.closedAt) : closed.closed ? dayOf(closed.closed) : null;
-      return `A job posting here came down${on ? ` on ${shortDay(on)}` : ""}. Nobody is on file in the seat.`;
+      return `${closed.noLink ? "An open role here closed" : "A job posting here came down"}${on ? ` on ${shortDay(on)}` : ""}. Nobody is on file in the seat.`;
     }
     return i.engs.length ? leftWhy(i) : "No seats on file yet.";
   }
