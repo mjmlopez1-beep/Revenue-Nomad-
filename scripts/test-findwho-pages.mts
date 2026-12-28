@@ -57,10 +57,10 @@ async function serve(k: number, env: Record<string, string>) {
 }
 const browser = await pw.chromium.launch();
 const problems: string[] = [];
-async function open(url: string, w: number) {
+async function open(url: string, w: number, token = TOK) {
   const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, reducedMotion: "reduce" });
   await ctx.addInitScript("window.__name = (f) => f;");
-  await ctx.addCookies([{ name: "rn_table", value: TOK, url }]);
+  await ctx.addCookies([{ name: "rn_table", value: token, url }]);
   await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
   const p = await ctx.newPage();
   p.setDefaultTimeout(25_000);
@@ -166,6 +166,12 @@ async function main() {
     check("Keep: more companies, and what it was before", /^\d+ companies you can get into\.$/.test(after) && / before/.test(await p.locator(".fw-k").innerText()), [before, after]);
     check("the main button names someone", (await p.locator("[data-fw-top]").count()) === 1 && (await p.locator("[data-fw-top]").innerText()).split(" ").length >= 2);
     await look(p, "4-after", w);
+    await p.getByRole("button", { name: "Ask Claude" }).click();
+    await p.locator(".w2-sheet").waitFor();
+    await sleep(500);
+    check("Add more people: the member's own Claude, in its own sheet", /Ask Claude who you know/.test(await p.locator(".w2-sheet").innerText()));
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `4d-ask-${w}.png`) });
+    await p.getByRole("button", { name: "Close" }).click();
     await p.locator("[data-fw-top]").click();
     await p.locator(".w2-sheet").waitFor();
     check("and opens their note", true);
@@ -192,6 +198,11 @@ async function main() {
     await p.getByRole("button", { name: "Not now" }).click();
     await phase(p, "after");
     check("Look again, then Not now: the page after, as it was", (await h1(p)) === after, [after, await h1(p)]);
+    const out = await open(s.url, w, F.X.TOK("out"));
+    await out.getByRole("button", { name: "Reconnect Google" }).waitFor();
+    await settle(out);
+    check("Google signed out: sign in again, in place of the button", (await out.getByRole("button", { name: "Reconnect Google" }).count()) === 1 && (await out.getByRole("button", { name: "Find who I know" }).count()) === 0);
+    await look(out, "1b-signed-out", w);
     s.stop();
   }
 

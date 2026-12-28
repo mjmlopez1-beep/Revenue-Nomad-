@@ -3,6 +3,7 @@
  * a Google account full of people. Every person, company and address in it is made up. Shared by scripts/test-findwho.mts and
  * scripts/test-findwho-pages.mts.
  */
+import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -103,6 +104,7 @@ export async function fakeGoogle(): Promise<{ base: string; close: () => void }>
   return { base: `http://127.0.0.1:${(srv.address() as AddressInfo).port}`, close: () => srv.close() };
 }
 
+const grant = (k: string, app: string) => ({ id: `g_${k}`, memberId: `mem_${k}`, clientId: "made-up", clientName: app, scope: "merlin", resource: "", createdAt: X.ago(3), lastUsedAt: X.ago(1), access: [{ hash: createHash("sha256").update(`at-${k}`).digest("hex"), exp: X.ago(-1) }], refresh: { hash: "x", exp: X.ago(-30) } });
 /** Writes the world. The member and three fractionals wrote to each other on Merlin, so there is a way in before Google. */
 export function writeWorld(dir: string): void {
   X.writeWorld(dir);
@@ -118,6 +120,7 @@ export function writeWorld(dir: string): void {
   }
   for (const k of ["dana", "theo", "vera"])
     s.conversations.push({ id: `cv_fw_${k}`, a: `mem_${ME}`, b: `mem_${k}`, about: { companyId: "", engagementId: "" }, kind: "partners", status: "open", createdAt: X.ago(20), readAt: {}, messages: [{ id: `cv_fw_${k}_0`, by: `mem_${ME}`, at: X.ago(12), text: "Hello" }, { id: `cv_fw_${k}_1`, by: `mem_${k}`, at: X.ago(11), text: "Hello back" }] });
+  s.connector.grants.push(grant(ME, "Claude"));
   s.blocks[`mem_${ME}`] = ["mem_rex"];
   writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
   writeFileSync(path.join(dir, "intel.json"), JSON.stringify(s));

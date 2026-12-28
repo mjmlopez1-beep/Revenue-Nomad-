@@ -42,7 +42,7 @@ export function DeeperCard({ on }: { on: NonNullable<W2Home["deeper"]> }) {
  * holds the new tab back. Merlin is told first, when the sheet opens: what the app saves then waits for the member's Keep.
  * And told again at the tap, so a sheet left open for days still waits for them (lib/google askedDeeper).
  */
-export function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
+function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
   const toast = useToast();
   const [ready, setReady] = useState<"wait" | "yes" | "no">("wait");
   const [err, setErr] = useState("");
@@ -198,5 +198,23 @@ export function KeepSheet({ onClose }: { onClose: () => void }) {
         </>
       )}
     </Sheet>
+  );
+}
+
+/** The same question from Find who I know's page (RN_FINDWHO): a link for each app the member connected. */
+export function AskLinks({ on }: { on: NonNullable<W2Home["deeper"]> }) {
+  const [app, setApp] = useState<"claude" | "chatgpt" | null>(null);
+  return (
+    <>
+      {(["claude", "chatgpt"] as const)
+        .filter((a) => on[a])
+        .map((a) => (
+          <button key={a} type="button" className="bi-lk" onClick={() => setApp(a)}>
+            <BrandLogo brand={a} size={18} named />
+            {a === "claude" ? "Ask Claude" : "Ask ChatGPT"}
+          </button>
+        ))}
+      {app ? <AskSheet2 app={app} onClose={() => setApp(null)} /> : null}
+    </>
   );
 }

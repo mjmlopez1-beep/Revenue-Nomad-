@@ -27,7 +27,7 @@ import { LockedWays } from "../../Warm";
 import { Av, Wait } from "../../parts";
 import { Logo, Search } from "../bits";
 import { staleW2, useW2, w2Post } from "../data";
-import { AskSheet2, FoundCard } from "../Deeper";
+import { AskLinks, FoundCard } from "../Deeper";
 import { MapView } from "../Map2";
 import type { Nav } from "../Warm2";
 import { More, usePages } from "./pages";
@@ -423,14 +423,12 @@ function People({ nav }: { nav: Nav }) {
 function Extras({ nav, onLinkedin, noLinkedin }: { nav: Nav; onLinkedin: () => void; noLinkedin: boolean }) {
   const { me } = useApp();
   const h = useW2<W2Home>("home").data;
-  const [app, setApp] = useState<"claude" | "chatgpt" | null>(null);
   if (!h) return null;
   const rows = h.rows.filter((x) => x.title && x.k !== "keep");
-  const apps = (["claude", "chatgpt"] as const).filter((a) => h.deeper?.[a]);
   const linkedin = !h.has.linkedin && !noLinkedin;
   return (
     <>
-      {linkedin || apps.length ? (
+      {linkedin || h.deeper?.claude || h.deeper?.chatgpt ? (
         <div className="fw-add" role="group" aria-label="Add more people">
           <span>Add more people</span>
           {linkedin ? (
@@ -439,12 +437,7 @@ function Extras({ nav, onLinkedin, noLinkedin }: { nav: Nav; onLinkedin: () => v
               Add LinkedIn connections
             </button>
           ) : null}
-          {apps.map((a) => (
-            <button key={a} type="button" className="bi-lk" onClick={() => setApp(a)}>
-              <BrandLogo brand={a} size={18} named />
-              {a === "claude" ? "Ask Claude" : "Ask ChatGPT"}
-            </button>
-          ))}
+          {h.deeper ? <AskLinks on={h.deeper} /> : null}
         </div>
       ) : null}
       {h.found ? (
@@ -481,7 +474,6 @@ function Extras({ nav, onLinkedin, noLinkedin }: { nav: Nav; onLinkedin: () => v
           </li>
         </ul>
       </section>
-      {app ? <AskSheet2 app={app} onClose={() => setApp(null)} /> : null}
     </>
   );
 }
