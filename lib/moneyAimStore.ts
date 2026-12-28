@@ -16,7 +16,7 @@ import { bookIn, bookOf, booksIn } from "./moneyStore";
 import * as P from "./pipeline";
 import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "./table";
 
-const copy = (a: Aim | undefined): Aim => (a ? (JSON.parse(JSON.stringify(a)) as Aim) : {});
+const copy = (a: Aim | undefined): Aim => ({ ...a, ...(a?.setup ? { setup: { ...a.setup } } : {}) });
 export async function aimFor(token: string | null): Promise<{ aim: Aim; empty: boolean } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
