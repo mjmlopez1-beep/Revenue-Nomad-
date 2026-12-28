@@ -5,7 +5,7 @@
  * A part with nothing in it is left out. `edit`: each line is a button that says which part was tapped (the member's check).
  */
 import type { CSSProperties, ReactNode } from "react";
-import type { PaperChart, PaperDoc, PaperNum } from "@/lib/cases/paper";
+import type { PaperBlockData, PaperChart, PaperDoc, PaperNum } from "@/lib/cases/paper";
 import { workAt } from "@/lib/cases/paper";
 import "@fontsource-variable/plus-jakarta-sans/wght.css";
 import "@fontsource-variable/fraunces/wght.css";
@@ -300,7 +300,6 @@ export function Paper({ d, only, edit, on, foot }: { d: PaperDoc; /** One page a
 }
 
 /** The same case as one block, in a proposal. */
-export type PaperBlockData = Pick<PaperDoc, "client" | "logo" | "role" | "head" | "nums" | "quote" | "colors">;
 export function PaperBlock({ d, href }: { d: PaperBlockData; href?: string }) {
   return (
     <section className="pp-blk" style={paperVars(d)} data-case-block>

@@ -40,6 +40,7 @@ import { casesOn } from "../cases/flag";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
 import { hideOne } from "../caseShare/store";
+import { hideInDrafts } from "../cases/hide";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
@@ -790,6 +791,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (casesOn() && was && !c.clientNamed) {
       if (c.page) delete c.page.brand;
       for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === c.id && l.paper) hideOne(s, l, name, true, nowMs);
+      hideInDrafts(s.proposals, me.id, c.id, { clientName: name, clientSite: c.clientSite, clientLabel: c.clientLabel });
     }
     return caseView(c, o.agent === undefined);
   });

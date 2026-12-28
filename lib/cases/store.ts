@@ -21,14 +21,15 @@ import { clientLabelOf } from "../evidence/draft";
 import { asPrinted, printer } from "../evidence/printed";
 import { EVIDENCE_LIMITS, FULL, NOT_YOURS, type EvidenceCase } from "../evidence/types";
 import { domainOf, readBrand } from "../proposals/p3/brand";
-import { hideOne, linkView } from "../caseShare/store";
+import { hideOne, linkView, ownerOf } from "../caseShare/store";
 import { closeTierName } from "../billing/rules";
 import { photoPath } from "../pictureCore";
 import { publicBase } from "../links";
 import { upgradeUrl } from "../plan";
 import { cleanStudy, month, quoteOf, words } from "./clean";
 import { compose, gapsOf } from "./compose";
-import { paperOf, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
+import { hideInDrafts } from "./hide";
+import { paperOf, type PaperBlockData, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
 import type { CaseStudy, Gap } from "./types";
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -268,6 +269,7 @@ export async function saveStudy(token: string | null, p: Record<string, unknown>
       const c = change(s, me.id, id, (x) => put(seed, s, me, x, p, nowMs));
       // Another client: the yes was for the old one, and an address that named them ends.
       if (was?.clientNamed && !c.clientNamed) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, was.clientName, true, nowMs);
+      if (was?.clientNamed && !c.clientNamed) hideInDrafts(s.proposals, me.id, id, was);
       return rowOf(s, me.id, c, false, nowMs);
     }
     const mine = (caseParts.allOf(s)[me.id] ??= []);
@@ -323,6 +325,7 @@ export async function nameClient(token: string | null, idRaw: unknown, named: bo
       x.updatedAt = iso(nowMs);
     });
     if (!named) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, c.clientName, was, nowMs);
+    if (!named) hideInDrafts(s.proposals, me.id, id, c);
     return { row: rowOf(s, me.id, c, false, nowMs), site: named && !c.page?.brand ? domainOf(c.clientSite ?? "") : null };
   });
   if (!row.site) return row.row;
@@ -384,6 +387,15 @@ export function paperFor(seed: Seed, s: State, m: Member, c: EvidenceCase, hide 
   const { pic, ...me } = meOn(s, m);
   const shown = photo ?? pic;
   return paperOf(asPrinted(seed, s, c), { me: { ...me, ...(shown ? { photo: shown } : {}) }, named: c.clientNamed && !hide, say: say.t, off: say.off });
+}
+
+/** One ready case as a block in this member's proposal (lib/proposals/p3/server.ts), or nothing. */
+export function blockFor(seed: Seed, s: State, memberId: string, id: string): PaperBlockData | null {
+  const c = mineOf(s, memberId).find((x) => x.id === id);
+  const m = c && usable(c) ? ownerOf(seed, s, memberId) : null;
+  if (!c || !m) return null;
+  const d = paperFor(seed, s, m, c);
+  return { client: d.client, logo: d.logo, role: d.role, head: d.head, nums: d.nums, quote: d.quote, colors: d.colors };
 }
 
 /** A picture the member's own browser made as a PNG, at most 400 KB, or nothing. */

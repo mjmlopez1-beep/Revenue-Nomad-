@@ -12,6 +12,9 @@ import { namesOff, withoutNames } from "../personName";
 import { nameOffAt, type Seed, type State } from "../table";
 import type { FrozenDoc } from "../proposals/types";
 import type { EvidenceCase } from "./types";
+import { casesOn } from "../cases/flag";
+import { proofHidden, wordsHidden } from "../cases/hide";
+import type { PaperBlockData } from "../cases/paper";
 import type { CaseStudy } from "../cases/types";
 
 const offAt = (seed: Seed, s: State, c: EvidenceCase) => nameOffAt(seed, s, { companyId: c.companyId, name: c.clientName, site: c.clientSite });
@@ -79,6 +82,10 @@ export function asPrinted(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
 /** A case's line in Proof ends with who said it in brackets: with the name off, the title alone. */
 const byTitle = (x: string) => x.replace(/\(someone there, (?:the )?([^()]+)\)/gi, "(The $1)");
 
+/** A two-page case study's block in Proof, with the names taken off; a quote's name alone is nobody. */
+const blockAs = (p: PaperBlockData, t: (x: string) => string): PaperBlockData => ({ ...p, role: t(p.role), head: t(p.head), nums: p.nums.map((n) => ({ ...n, k: t(n.k) })), quote: p.quote ? { text: t(p.quote.text), by: t(p.quote.by).replace(/^someone there(?:, (?:the )?(.+))?$/i, (_m, x: string | undefined) => (x ? `The ${x}` : "")) } : null });
+const blockWords = (p: PaperBlockData | undefined) => (p ? [p.role, p.head, ...p.nums.map((n) => n.k), ...(p.quote ? [p.quote.text, p.quote.by] : [])] : []);
+
 type Client = { companyId?: string | null; name?: string; site?: string };
 
 /** The clients a frozen Proof names by itself, for a case deleted since: a story's client, and what a line opens with ("Larkfield Energy: ..."). */
@@ -88,12 +95,29 @@ function named(doc: FrozenDoc): Client[] {
 }
 const isProof = (kind: string | undefined, title: string) => kind === "proof" || (!kind && /\bproof\b|case stud|work like this/i.test(title));
 
+/** RN_CASES: a client the member hides now is out of what they sent before too, unless the proposal is to that client. */
+function clientsOff(s: State, memberId: string, doc: FrozenDoc, to: Client): FrozenDoc {
+  const is = (a: string | undefined, b: string | undefined) => !!a?.trim() && a.trim().toLowerCase() === b?.trim().toLowerCase();
+  const all = s.evidence?.[memberId] ?? [];
+  // Another case study of theirs still names the same client: that yes stands.
+  const hidden = all.filter((c) => !c.clientNamed && c.clientName && !is(c.clientName, to.name) && !(to.companyId && c.companyId === to.companyId) && !all.some((x) => x.clientNamed && is(x.clientName, c.clientName)));
+  return hidden.reduce((d, c) => {
+    const t = wordsHidden(c);
+    return {
+      ...d,
+      blocks: d.blocks.map((b) => ({ ...b, text: t(b.text) })),
+      ...(d.p3 ? { p3: { ...d.p3, proof: d.p3.proof.map((p) => proofHidden(p, c)), blocks: d.p3.blocks.map((b) => ({ ...b, title: t(b.title), heading: t(b.heading), body: t(b.body), quotes: b.quotes.map((q) => ({ text: t(q.text), who: t(q.who) })) })) } } : {}),
+    };
+  }, doc);
+}
+
 /**
  * A sent proposal's words as its reader may see them now: the frozen document itself, and its hash, stay as they were sent.
  * Only its case studies and what repeats them: in Proof a first name alone goes too, elsewhere the whole name does, and never
  * for the company the proposal is to (its own people read their own words there). `to` is that company.
  */
-export function docAsPrinted(seed: Seed, s: State, memberId: string, doc: FrozenDoc, to: Client = {}): FrozenDoc {
+export function docAsPrinted(seed: Seed, s: State, memberId: string, sent: FrozenDoc, to: Client = {}): FrozenDoc {
+  const doc = casesOn() ? clientsOff(s, memberId, sent, to) : sent;
   const cases = s.evidence?.[memberId] ?? [];
   const same = (c: Client) => (!!to.companyId && c.companyId === to.companyId) || (!!to.name?.trim() && c.name?.trim().toLowerCase() === to.name.trim().toLowerCase());
   const at: Client[] = [...cases.map((c) => ({ companyId: c.companyId, name: c.clientName, site: c.clientSite })), ...named(doc)].filter((c) => c.companyId || c.name || c.site);
@@ -106,7 +130,7 @@ export function docAsPrinted(seed: Seed, s: State, memberId: string, doc: Frozen
   };
   const p3 = doc.p3;
   const said = (b: NonNullable<FrozenDoc["p3"]>["blocks"][number]) => [b.title, b.heading, b.body, ...b.quotes.flatMap((q) => [q.text, q.who])];
-  const inProof = [...doc.blocks.filter((b) => isProof(b.kind, b.title)).map((b) => b.text), ...(p3 ? [...p3.proof.flatMap((c) => [c.title, c.story, ...c.outs.map((o) => o.k)]), ...p3.blocks.filter((b) => isProof(b.kind, b.title)).flatMap(said)] : [])];
+  const inProof = [...doc.blocks.filter((b) => isProof(b.kind, b.title)).map((b) => b.text), ...(p3 ? [...p3.proof.flatMap((c) => [c.title, c.story, ...c.outs.map((o) => o.k), ...blockWords(c.paper)]), ...p3.blocks.filter((b) => isProof(b.kind, b.title)).flatMap(said)] : [])];
   const rest = [...doc.blocks.filter((b) => !isProof(b.kind, b.title)).map((b) => b.text), ...(p3 ? p3.blocks.filter((b) => !isProof(b.kind, b.title)).flatMap(said) : [])];
   const t = cleaner(asks(at), inProof, false);
   const w = cleaner(asks(at.filter((c) => !same(c))), rest, true);
@@ -117,7 +141,7 @@ export function docAsPrinted(seed: Seed, s: State, memberId: string, doc: Frozen
       ? {
           p3: {
             ...p3,
-            proof: p3.proof.map((c) => ({ ...c, title: t(c.title), story: t(c.story), outs: c.outs.map((o) => ({ ...o, k: t(o.k) })) })),
+            proof: p3.proof.map((c) => ({ ...c, title: t(c.title), story: t(c.story), outs: c.outs.map((o) => ({ ...o, k: t(o.k) })), ...(c.paper ? { paper: blockAs(c.paper, t) } : {}) })),
             blocks: p3.blocks.map((b) => {
               const x = isProof(b.kind, b.title) ? t : w;
               return { ...b, title: x(b.title), heading: x(b.heading), body: x(b.body), quotes: b.quotes.map((q) => ({ ...q, text: x(q.text), who: x(q.who) })) };

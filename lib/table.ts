@@ -16237,7 +16237,7 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
   }
   const cases = closeNow(s, memberId, nowMs)
     ? (s.evidence?.[memberId] ?? [])
-        .filter((k) => caseReady(k) && !k.review)
+        .filter((k) => caseReady(k) && !k.review && k.page?.notes !== false)
         .map((c) => {
           // As a buyer may read it: without whoever at the client asked for their name to go (lib/evidence/printed.ts).
           const k = asPrinted(seed, s, c);

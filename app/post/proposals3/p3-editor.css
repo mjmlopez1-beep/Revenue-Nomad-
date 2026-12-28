@@ -68,6 +68,11 @@ span.pe-ed { display: inline-block; min-width: 60px; }
 /* bio */
 /* proof */
 .pe-private { margin-top: 12px !important; padding: 8px 10px; border-radius: 6px; background: var(--m-am-wash); color: var(--m-am-ink); font-size: var(--m-fs-14) !important; }
+.pe-paper { grid-column: 1 / -1; }
+.pe-swap { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.pe-swap button { min-height: 44px; padding: 0 2px; text-align: left; }
+.pe-swap ul { list-style: none; flex-basis: 100%; margin: 0; padding: 0; }
+.pe-swap small { display: block; margin-top: 2px; font-size: var(--m-fs-14); font-weight: 500; }
 .pe-private button { border: 0; background: none; color: inherit; font: 600 var(--m-fs-14)/1 var(--m-f-text); text-decoration: underline; cursor: pointer; }
 /* the two mounts: the client page's own blocks, shown as they are */
 /* block toolbar */

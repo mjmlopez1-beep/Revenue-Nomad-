@@ -90,7 +90,7 @@ const firstOf = (n: string) => n.trim().split(/\s+/)[0] ?? "";
 const quoteless = (x: string) => x.trim().replace(/^["“”]+|["“”]+$/g, "").trim();
 const band = (x: string) => x.replace(/\s*[–-]\s*(?=[$\d])/, " to ");
 /** "A freight carrier" out of "A freight carrier, $20M to $50M". */
-const shortLabel = (label: string) => label.split(/,\s+(?=(?:over|under|about|\$|\d))/i)[0].trim() || "A client company";
+export const shortLabel = (label: string) => label.split(/,\s+(?=(?:over|under|about|\$|\d))/i)[0].trim() || "A client company";
 
 /** Who said it, as a reader may see it: named only while the client is, and never someone in California. */
 function byOf(q: { by: string; title: string; where?: string }, named: boolean, off: (name: string) => boolean): string {
@@ -229,6 +229,9 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
   if (doc.swap && (!doc.swap[0] || doc.swap[0].length > 90)) doc.swap = null;
   return doc;
 }
+
+/** What a proposal shows of it: one block (app/c/Paper.tsx PaperBlock). */
+export type PaperBlockData = Pick<PaperDoc, "client" | "logo" | "role" | "head" | "nums" | "quote" | "colors">;
 
 /** The headline of page 2: "The work at Dunmere Freight". */
 export const workAt = (d: Pick<PaperDoc, "client">) => `The work at ${/^An? /.test(d.client) ? lowerStart(d.client) : d.client}`;

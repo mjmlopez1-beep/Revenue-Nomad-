@@ -329,7 +329,7 @@ function byToken(s: State, token: string): Found | null {
   }
   return null;
 }
-const ownerOf = (seed: Seed, s: State, id: string): Member | null => seed.members.find((m) => m.id === id) ?? s.members.find((m) => m.id === id) ?? null;
+export const ownerOf = (seed: Seed, s: State, id: string): Member | null => seed.members.find((m) => m.id === id) ?? s.members.find((m) => m.id === id) ?? null;
 /** The link is live: on, the owner's account open and on Pro, the case still in their bank and ready. */
 function liveCase(seed: Seed, s: State, f: Found | null, nowMs: number): EvidenceCase | null {
   if (!f || !f.link.on) return null;
