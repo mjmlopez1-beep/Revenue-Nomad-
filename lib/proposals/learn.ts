@@ -11,6 +11,7 @@
  * request and dropped; nothing of them is kept but the saved template's text. Without the AI, the
  * headings Merlin's own reader finds (templateParse.ts) make the preview, and it says so.
  */
+import { yesNow } from "../policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { randomBytes } from "crypto";
 import { z } from "zod";
@@ -83,7 +84,7 @@ const kindOfName = (n: string) => (/\.pdf$/i.test(n) ? "pdf" : /\.docx$/i.test(n
 /** The member may learn a template now (Close), and the AI may read it (on, agreed, allowance left). */
 function gate(s: Awaited<ReturnType<typeof loadState>>, memberId: string, nowMs: number): string | null {
   if (!aiConfigured()) return "Merlin isn't switched on for drafting on your account yet, so it read the headings only.";
-  if (!agreedAt(s, memberId)) return "Merlin needs your OK once before it reads files. It read the headings only.";
+  if (!agreedAt(s, memberId)) return "Merlin needs your OK once before it sends files to Anthropic. It read the headings only.";
   if (!budgetOf(s, memberId, nowMs).open) return "Merlin has done a lot of drafting for you this month, so it read the headings only.";
   return null;
 }
@@ -118,7 +119,7 @@ export async function learnTemplate(token: string | null, files: { name: string;
   const rulesOf = (i: number): LearnedSection[] => (parsed[i]?.sections ?? []).map((x) => ({ title: x.title, blockId: x.blockId, purpose: blockDef(x.blockId)?.purpose ?? "", body: x.body }));
   const t0 = out(parsed[0]?.title ?? files[0].name.replace(/\.[a-z0-9]+$/i, ""), rulesOf(0));
   const base: LearnedTemplate = { title: t0.title, by: "rules", sections: t0.sections, agreement: files[1] ? out("", rulesOf(1)).sections : [], voice: { tone: "", headings: "", length: "", phrases: [] }, note: null, files: files.map((f) => clip(f.name, 160)), source };
-  if (o.agree === true && aiConfigured() && !agreedAt(s, me.id)) await T.mutate((d) => void ((d.aiDrafts ??= {})[me.id] ??= new Date(nowMs).toISOString()));
+  if (o.agree === true && aiConfigured() && !agreedAt(s, me.id)) await T.mutate((d) => void ((d.aiDrafts ??= {})[me.id] = yesNow(nowMs)));
   const why = gate(await loadState(), me.id, nowMs);
   if (why) {
     if (!base.sections.length) throw new MineProblem(`${why.replace(/, so it read the headings only\.|\. It read the headings only\.|, so Merlin read the headings only\./, ".")} ${imagesOnly ? IMAGES_ONLY : "And Merlin's reader found no text in that file."}`);

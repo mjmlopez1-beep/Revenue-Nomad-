@@ -12,8 +12,8 @@ import { pacificAsked, COUNTS_KEEP_DAYS, FACTS_FLOOR, FN_SETTLE_DAYS, POOL_DAYS,
 
 export const VISITORS_SINCE = "1.10";
 export const visitorsInPolicy = (version: string = POLICY.version): boolean => atLeast(version, VISITORS_SINCE);
-/** It is released and its day has come: until then RN_VISITORS turns nothing on (lib/visitors/env.ts). */
-export const visitorsInForce = (p: { version: string; starts: string } = POLICY, today = new Date().toISOString().slice(0, 10)): boolean => visitorsInPolicy(p.version) && p.starts <= today;
+/** A version that names it is released: until then RN_VISITORS turns nothing on (lib/visitors/env.ts). It has been since 1.10, so the days before a later version starts for members change nothing. */
+export const visitorsInForce = (p: { version: string; released: string } = POLICY, today = new Date().toISOString().slice(0, 10)): boolean => visitorsInPolicy(p.version) && p.released <= today;
 
 /** Who is never looked up, as RN_VISITORS_PACIFIC has it (lib/visitors/core.ts pacificAsked): the sentence changes with the setting. */
 export const leftOutLine = (pacific = pacificAsked()): string =>

@@ -207,6 +207,8 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 ### What a member let Merlin send to Anthropic, and taking it back (`lib/policy/yeses.ts`)
 
 - Five yeses, each kept as a time by the part that asks: proposals and workflows (`State.aiDrafts`), replies in Messages (`State.messageAi`), case studies (`State.evidenceAi`), the resume at set-up (`State.auditAi`), SOWs (`State.money[memberId].agreedAt`). Settings, Privacy lists the ones given, to that member alone (`Me.yeses`), each with Take it back (settings `yesBack`). The part asks again before its next request. What it wrote stays the member's.
+- Since Dec 28, 2026 the words beside each yes name Anthropic. A yes given to them is kept as its time with a mark (`yesNow`), and only a marked one counts (`saysWho`). One from before is kept, stays in Settings with Take it back, and the next use asks once more (`Me.yesesAgain`). SOWs always named Anthropic, so nothing changed there.
+- A workflow runs with nobody there to ask. Until the member says yes again, on the Workflows page (`app/post/YesAgain.tsx`, settings `yesAgain`) or at any other use of the same yes, its steps use Merlin's own rules and nothing goes to Anthropic.
 
 ### People who are not members
 

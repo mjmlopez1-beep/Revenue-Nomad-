@@ -179,7 +179,7 @@ const r0 = await refused(A.draftReply(J, { conversationId: "cv_open" }));
 check("  and a draft request is refused with 409, nothing sent", r0?.status === 409 && aiCalls.length === 0, r0);
 Object.assign(process.env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-made-up-messages", RN_AI_MODEL: "made-up-model", RN_AI_TEST_BASE_URL: AI_BASE });
 const on = await A.messageAiView(J);
-check("on (billing off counts as Close): on, not yet agreed", on.ai === "on" && on.agreed === false && !/Claude|Anthropic/.test(on.consent), on);
+check("on (billing off counts as Close): on, not yet agreed", on.ai === "on" && on.agreed === false && /to Anthropic/.test(on.consent) && !/Claude/.test(on.consent), on);
 const ask = await refused(A.draftReply(J, { conversationId: "cv_open" }));
 check("asks to agree first (428), and nothing went out", ask?.status === 428 && aiCalls.length === 0, ask);
 const notMine = await refused(A.draftReply("tok-rita-0001", { conversationId: "cv_nope", agree: true }));

@@ -39,7 +39,7 @@ import { companyForCall } from "./callPick";
 
 const NETWORK = "Merlin couldn't be reached. Check your connection and try again.";
 /** What ticking the box agrees to, in plain words (the Privacy page names the provider). */
-const AI_CONSENT = "To write the draft, Merlin sends this transcript to its drafting service. The transcript isn't kept after, only the draft.";
+const AI_CONSENT = "Merlin sends this transcript and what the draft needs to Anthropic to write it. Merlin keeps the draft, not the transcript.";
 
 const PACK_WORDS = "Add 10 proposals for $15";
 

@@ -16,6 +16,7 @@
  * and refused with what to do instead once none is left. Each call is also charged from the API's usage
  * to the hidden safety cap. One draft at a time a member.
  */
+import { saysWho, yesNow } from "../policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { loadSeed, loadState, memberByToken, tableInternals as T } from "../table";
@@ -38,7 +39,7 @@ import { parseOwn } from "../ownKeys";
 export const AI_OFF = "Drafting with Merlin isn't switched on yet. Draft it from the template, and Merlin fills in what it finds in the call.";
 export const AI_PLAN = `Drafting with Merlin is on Ultra: $${PRICES.closeMonth} a month.`;
 export const AI_BUSY = "A draft is on its way already. Wait for it, then draft the next one.";
-export const AI_CONSENT = "Merlin writes the draft from the call. It keeps the draft, not the transcript.";
+export const AI_CONSENT = "Merlin sends the call and what the draft needs to Anthropic to write it. Merlin keeps the draft, not the transcript.";
 
 /** What the model returns: key fields under plain names, mapped to the proposal's {{keys}}. */
 const FIELD_NAMES: Record<string, string> = {
@@ -138,15 +139,15 @@ export function readDraft(msg: Pick<Anthropic.Message, "content" | "stop_reason"
   return r.data;
 }
 
-/** Has this member agreed that a transcript may go to Anthropic? */
-export const agreedAt = (s: { aiDrafts?: Record<string, string> }, memberId: string) => s.aiDrafts?.[memberId] ?? null;
+/** Has this member agreed that a transcript may go to Anthropic, to words that name it? A yes from before those words is asked once more. */
+export const agreedAt = (s: { aiDrafts?: Record<string, string> }, memberId: string) => (saysWho(s.aiDrafts?.[memberId]) ? s.aiDrafts![memberId] : null);
 
 export async function agreeToAi(token: string | null, nowMs = Date.now()): Promise<void> {
   const seed = await loadSeed();
   await T.mutate((s) => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ProposalProblem("You're signed out. Sign in again.", 401);
-    (s.aiDrafts ??= {})[me.id] ??= new Date(nowMs).toISOString();
+    if (!agreedAt(s, me.id)) (s.aiDrafts ??= {})[me.id] = yesNow(nowMs);
   });
 }
 

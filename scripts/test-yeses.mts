@@ -63,7 +63,7 @@ try {
   const kept = [s.aiDrafts, s.messageAi, s.evidenceAi, s.auditAi].map((x) => x?.m_ana);
   check("nothing of a yes is kept, and the other member's stands", kept.every((x) => !x) && !s.money?.m_ana?.agreedAt && s.aiDrafts?.m_bo === AT, kept);
   const { agreedAt } = await import("../lib/proposals/draft");
-  check("the part that asks reads it as never given", agreedAt(s, "m_ana") === null && agreedAt(s, "m_bo") === AT);
+  check("the part that asks reads it as never given", agreedAt(s, "m_ana") === null);
   check("tapped twice: nothing breaks", (await back("m_ana", "drafts"))!.startsWith("Taken back"));
   check("anything else is refused", (await back("m_ana", "constructor"))!.startsWith("refused") && (await back("m_ana", 1))!.startsWith("refused"));
   // A yes kept somewhere new must be on the list too: every record that holds one is named here.
@@ -71,7 +71,32 @@ try {
   const held = [...new Set([...src.matchAll(/^ {2}(\w*(?:Ai|aiDrafts))\?: Record<string, string>;/gm)].map((m) => m[1]))].sort().join();
   check("every place a yes is kept has a row", held === "aiDrafts,auditAi,evidenceAi,messageAi", held);
 
-  console.log("\n2. Remove my name, in what nobody has sent");
+  console.log("\n2. A yes from before the words named Anthropic");
+  const again = async (id: string) => ((await t.buildView(`tok-${id}`, { fresh: true })).me!.yesesAgain ?? []).join();
+  check("it is kept and on the list, but counts for no new request: the next use asks once more", (await yeses("m_bo")) === "drafts" && (await again("m_bo")) === "drafts" && agreedAt(s, "m_bo") === null && !Y.saysWho(AT) && !Y.saysWho(undefined));
+  const D = await import("../lib/proposals/draft");
+  await T.mutate((d: never) => void Object.assign(d, { evidenceAi: all("m_bo"), messageAi: all("m_bo"), auditAi: all("m_bo") }));
+  const { auditAiState } = await import("../lib/onboardAudit");
+  const { messageAiView } = await import("../lib/messagesAi");
+  check("the resume and replies ask again too, and each still shows with its own way back", !(await auditAiState("tok-m_bo")).agreed && !(await messageAiView("tok-m_bo")).agreed && (await again("m_bo")) === "drafts,messages,evidence,resume", await again("m_bo"));
+  check("said again on Workflows: that one yes is new, asked no more, and the others wait for their own use", (await t.perform("tok-m_bo", { type: "settings", yesAgain: true } as never)).message === "Merlin keeps writing for your workflows." && agreedAt(await t.loadState(), "m_bo")!.startsWith("20") && (await again("m_bo")) === "messages,evidence,resume" && (await yeses("m_bo")) === "drafts,messages,evidence,resume");
+  const was = (await t.loadState()).aiDrafts!.m_bo;
+  await t.perform("tok-m_bo", { type: "settings", yesAgain: true } as never);
+  await t.perform("tok-m_ana", { type: "settings", yesAgain: true } as never);
+  check("tapped twice, or by someone who never said yes: nothing changes", (await t.loadState()).aiDrafts!.m_bo === was && !(await t.loadState()).aiDrafts!.m_ana);
+  check("taken back, the new yes is gone like the old", (await back("m_bo", "drafts"))!.startsWith("Taken back") && !(await t.loadState()).aiDrafts?.m_bo);
+  const words = [D.AI_CONSENT, (await import("../lib/evidence/draft")).AI_CONSENT_CASE, (await import("../lib/onboardAudit")).AI_CONSENT_AUDIT, (await import("../lib/messagesAi")).MESSAGE_AI_CONSENT, (await import("../lib/proposals/change")).CHANGE_CONSENT];
+  check("every line a yes is given to says who gets it", words.every((x) => /\bsends?\b.* to Anthropic/.test(x)), words);
+  // The same yes is given on these screens, each with its own line beside the box.
+  const beside = ["app/post/ChangeIt.tsx", "app/post/ProposalStart.tsx", "app/post/Proposals.tsx", "app/post/proposalsPage/LearnTemplate.tsx", "app/post/proposals3/builder/Builder.tsx", "app/post/proposals3/MerlinOk.tsx"].filter((f) => !/\bsends?\b[^"<]* to Anthropic/.test(readFileSync(path.join(ROOT, f), "utf8")));
+  check("...and so does the line beside each box", !beside.length, beside);
+  // Nothing may read or write one of these any other way: a yes to the old words would count again.
+  const { readdirSync } = await import("node:fs");
+  const libs = (readdirSync(path.join(ROOT, "lib"), { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && f !== "policy/yeses.ts");
+  const loose = libs.flatMap((f) => readFileSync(path.join(ROOT, "lib", f), "utf8").split("\n").filter((l) => /(!!|if \(!)\w+\.(aiDrafts|messageAi|evidenceAi|auditAi)\?\.\[|\b(aiDrafts|messageAi|evidenceAi|auditAi) \?\?= \{\}\)\[[^\]]*\] (\?\?=|= (?!yesNow))/.test(l)).map((l) => `${f}: ${l.trim().slice(0, 90)}`));
+  check("no other code takes an old yes as given", !loose.length, loose);
+
+  console.log("\n3. Remove my name, in what nobody has sent");
   const key = (co: string, n: string) => `${T.pubId(co)}|${n}`;
   await T.mutate((d: { personDrafts?: unknown }) => {
     d.personDrafts = { m_ana: { [key("c_fern", "dana moss")]: { subject: "a", body: "b", at: AT }, [key("c_fern", "rae quill")]: { subject: "a", body: "b", at: AT }, [key("c_oak", "dana moss")]: { subject: "a", body: "b", at: AT } } };

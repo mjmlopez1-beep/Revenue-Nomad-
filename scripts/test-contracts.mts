@@ -332,7 +332,7 @@ async function main() {
   const DR = await import("../lib/proposals/draft");
   const R = await import("../lib/billing/rules");
   const AIW = /Claude|Anthropic/;
-  const strings = [DR.AI_OFF, DR.AI_PLAN, DR.AI_CONSENT, DR.AI_BUSY, CH.CHANGE_OFF, CH.CHANGE_PLAN, CH.CHANGE_CONSENT, CH.CHANGE_BUSY, SM.SMART_PLAN, SM.NOTHING_FOUND, R.CLOSE_AI_LINE, ...CP.PRO_LEAVES_OUT];
+  const strings = [DR.AI_OFF, DR.AI_PLAN, DR.AI_CONSENT, DR.AI_BUSY, CH.CHANGE_OFF, CH.CHANGE_PLAN, CH.CHANGE_CONSENT, CH.CHANGE_BUSY, SM.SMART_PLAN, SM.NOTHING_FOUND, R.CLOSE_AI_LINE, ...CP.PRO_LEAVES_OUT].map((x) => x.replace(/ to Anthropic(?= to (write|learn|make) )/g, "")); // The line beside a yes says who gets the words (Dec 28, 2026): "to Anthropic to write", and nowhere else.
   check("Merlin's AI wording names neither Claude nor Anthropic", strings.every((x) => !AIW.test(x)), strings.filter((x) => AIW.test(x)));
   const aiRows = CP.PLAN_ROWS.filter((r) => /drafting|contract|talking|from the call/i.test(r[0]));
   check("  nor do the plan rows (and so the Terms) for Merlin's AI features", aiRows.length >= 4 && aiRows.every((r) => !r.some((c) => AIW.test(c))), aiRows);
@@ -340,7 +340,7 @@ async function main() {
   const ownClaude = /Prefer your own Claude\?|Paste it into Claude, with Merlin connected|buildInClaude|BuildInClaude|in Claude\b(?=[^"]*")/g;
   const ui = ["app/post/contracts/ContractsHome.tsx", "app/post/ChangeIt.tsx", "app/post/ProposalStart.tsx", "app/post/Live.tsx", "app/post/AddCompany.tsx"].map((f) => {
     const src = readFileSync(path.join(import.meta.dirname, "..", f), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
-    return [f, src.replace(ownClaude, "").replace(/const prompt = claudePrompt[^\n]*/g, "").replace(/export function claudePrompt[\s\S]*?\n}\n/, "").replace(/CLAUDE_NEW[^\n]*/g, "")] as const;
+    return [f, src.replace(/ to Anthropic(?= to (write|learn|make) )/g, "").replace(ownClaude, "").replace(/const prompt = claudePrompt[^\n]*/g, "").replace(/export function claudePrompt[\s\S]*?\n}\n/, "").replace(/CLAUDE_NEW[^\n]*/g, "")] as const;
   });
   check("  nor do the screens for them (contracts, Change it, start from the call)", ui.every(([, src]) => !AIW.test(src)), ui.filter(([, src]) => AIW.test(src)).map(([f, src]) => [f, src.match(new RegExp(`.{0,60}(Claude|Anthropic).{0,60}`))?.[0]]));
   // The same for what the other Close work added: after it goes out (activity, alerts, reminders), what the client sees and signs

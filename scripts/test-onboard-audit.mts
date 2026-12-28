@@ -251,7 +251,7 @@ async function main() {
   check("with the switch off no model is called: 409, and the rules' roles stand", off?.status === 409 && aiCalls.length === 0 && (await OA.auditAiState(PAT)).on === false, off?.message);
   Object.assign(process.env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-test-made-up", RN_AI_MODEL: "test-model" });
   const st0 = await OA.auditAiState(PAT);
-  check("switched on, it says so and that they have not agreed yet, in Merlin's words", st0.on && !st0.agreed && /^Let Merlin read/.test(st0.consent) && !/\bAI\b/.test(st0.consent) && !/claude|anthropic|openai|gpt/i.test(st0.consent), st0);
+  check("switched on, it says so and that they have not agreed yet, in Merlin's words", st0.on && !st0.agreed && /^Let Merlin send .* to Anthropic/.test(st0.consent) && !/\bAI\b/.test(st0.consent) && !/claude|openai|gpt/i.test(st0.consent), st0);
   const ask = await refused(() => OA.extractRoles(PAT, { text: resume }));
   check("before they agree nothing is sent: 428 with the words to agree to", ask?.status === 428 && aiCalls.length === 0 && /Tick the box/.test(ask.message), ask?.message);
   check("nothing is saved by looking: no seat, claim, list, ideal client or profile", kept(await snap()) === before && !(await snap()).auditAi);
@@ -408,7 +408,7 @@ async function main() {
   check("four ways to start (best clients, LinkedIn profile, Revenue Nomad profile, by hand), and Looks right sends the plan", /Add your best fractional clients/.test(auto) && /Use your LinkedIn profile/.test(auto) && /Use your Revenue Nomad profile/.test(auto) && /Build your ideal client</.test(auto) && !/as-file|resume/i.test(auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")) && /Looks right/.test(auto) && /confirmPlan\(infos, me, (pr|p0), (picks|pk)\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 6);
   check("the hide-my-name choice stays in front of the member (their name on their seats)", /Hide my name on my seats/.test(auto) && /nameHidden: hide/.test(auto));
   const words = [auto, src("auto.css"), src("readFile.ts"), readFileSync("lib/onboardAudit.ts", "utf8").replace(/import Anthropic[^\n]*\n|Anthropic\.[A-Za-z.]+|new Anthropic|ANTHROPIC_API_KEY/g, ""), readFileSync("app/api/onboard/route.ts", "utf8")].join("\n");
-  const shown = [auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|import [^\n]*\n/g, ""), OA.AI_CONSENT_AUDIT, OA.AUDIT_AI_OFF].join("\n");
+  const shown = [auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|import [^\n]*\n/g, ""), OA.AI_CONSENT_AUDIT.replace(" to Anthropic ", " "), OA.AUDIT_AI_OFF].join("\n"); // The yes itself says who gets the text (Dec 28, 2026): that one mention, nowhere else.
   // Owner decision 2026-12-03: the start names the member's own LinkedIn profile as one way in (CLAUDE.md: name the exact thing).
   // Owner decision 2026-12-03: "Build your ideal client" names the apps the member connects (Claude, ChatGPT), never a maker.
   check("the member reads Merlin and the apps they connect, never a model's maker", !/anthropic|openai|\bgpt-/i.test(shown), shown.match(/anthropic|openai|\bgpt-/i)?.[0]);

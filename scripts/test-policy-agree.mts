@@ -114,8 +114,8 @@ async function main() {
     const at = "2026-12-29T00:00:00Z";
     const of = (v: string | null) => ({ grow: { agreed: v ? { m: { v, at, how: "join", google: [{ link: at, at }] } } : {}, changes: {} }, network: { m: { google: { connectedAt: at } } } }) as never;
     const says = (v: string | null) => [A.covered(of(v), "m"), A.googleCovered(of(v), "m"), recordsNow(of(v), "m", Date.parse(at) + 1), changesFor(of(v), "m", Date.parse(at) + 1).map((x) => x.id).join("+")].join();
-    check("a 1.7 member gains nothing, and a 1.11 member has exactly what a 1.9 member has, who is only told that the policy is updated", says(null) === "false,false,false,steps" && says("1.7") === says(null) && says("1.9") === "true,true,true,policy" && says("1.10") === says("1.9") && says("1.11") === "true,true,true,", ["1.7", "1.9", "1.10", "1.11"].map(says));
-    check("the steps card keeps 1.9's own day, whichever version is out", SETTING_CHANGES.map((x) => `${x.id} ${x.day} ${x.version}`).join() === `steps 2026-12-24 1.9,policy ${C.POLICY.starts} 1.11`, SETTING_CHANGES);
+    check("a 1.7 member gains nothing, a 1.11 member has exactly what a 1.9 member has, and everyone from before is told that the policy is updated", says(null) === "false,false,false,policy+steps" && says("1.7") === says(null) && says("1.9") === "true,true,true,policy" && says("1.10") === says("1.9") && says("1.11") === "true,true,true,", ["1.7", "1.9", "1.10", "1.11"].map(says));
+    check("the steps card keeps 1.9's own day, whichever version is out", SETTING_CHANGES.map((x) => `${x.id} ${x.day} ${x.version}`).join() === `steps 2026-12-24 1.9,policy ${C.POLICY.released} 1.11`, SETTING_CHANGES);
   }
   const callers = ["app/api/table/route.ts", "app/api/table/names/route.ts"].flatMap((f) => read(f).split("\n").filter((l) => /await joinMember\(/.test(l)));
   check("no caller makes an account without passing what the page named", callers.length === 3 && callers.every((l) => /(body\.join\.agree|body\.agree)\);/.test(l)), callers);
@@ -270,7 +270,7 @@ async function main() {
   check("without a version: no line", renderToStaticMarkup(React.createElement(JoinAgree, { on: undefined })) === "");
   check("each form sends the version only with its line", ["app/landing/JoinForm.tsx", "app/claim/Claim.tsx"].every((f) => /JoinAgree/.test(read(f)) && /agree/.test(read(f))));
   check("the switch says at that moment what shows, Google included, and that it can be turned off", W.NAMES_SWITCH.turnOn === "Your pods will see names of people you know, Google contacts included. Turn it off any time.", W.NAMES_SWITCH);
-  check("the policy's day is not one still to come", C.POLICY.starts <= new Date().toISOString().slice(0, 10) && C.POLICY.before.version === "1.7");
+  check("the policy was released, no day still to come, and starts 3 days later for members who were here", Date.parse(C.POLICY.starts) - Date.parse(C.POLICY.released) === 3 * 86_400_000 && !C.policyStarted(C.POLICY.released) && C.policyStarted(C.POLICY.starts) && C.POLICY.released <= new Date().toISOString().slice(0, 10) && C.POLICY.before.version === "1.7");
   const files = ["lib", "app"].flatMap((d) => (readdirSync(path.join(import.meta.dirname, "..", d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${d}/${f}`));
   const left = files.filter((f) => /RN_POLICY_NOTICE|policyNotice|PolicyNotice|AgreeScreen|agreeLater|policyLive/.test(read(f)));
   check("no code can send a policy notice or show an agree screen, whatever is set", files.length > 300 && left.length === 0 && !existsSync(path.join(import.meta.dirname, "../lib/policy/notice.ts")), left);

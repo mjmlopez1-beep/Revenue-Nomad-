@@ -17,6 +17,7 @@ import type { Deal3, View3, Patch3 } from "@/lib/proposals/p3/server";
 import { defaultPick, type MoneyPick } from "@/lib/proposals/p3/money";
 import { api, live, toEvidence, usd, when, type Res } from "../api";
 import { Ic } from "../icons";
+import { MerlinOk } from "../MerlinOk";
 import { FeeSummary, SignerForm } from "../editor/Fees";
 import { QuoteBlock } from "../quote/QuoteBlock";
 
@@ -190,7 +191,7 @@ export function BuilderStart({ list, onOpen, onClose }: { list: ProposalsView; o
         {needOk ? (
           <label className="pb-ok">
             <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-            <span>Merlin reads this to write the outline. It keeps the outline, not the transcript.</span>
+            <span>Merlin sends this to Anthropic to write the outline. Merlin keeps the outline, not the transcript.</span>
           </label>
         ) : null}
         {list.ai !== "on" ? <p className="pb-hint">{list.ai === "plan" ? "Drafting with Merlin is part of Ultra" : "Merlin is off for drafting today"}, so this will be a manual outline with the fees read from what you paste.</p> : null}
@@ -218,6 +219,8 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
   const [bank, setBank] = useState(false);
   const [signer, setSigner] = useState(false);
   const [call, setCall] = useState(callText);
+  const [ok, setOk] = useState(false);
+  const yes = v.ai === "consent" && ok ? { agree: true } : {};
   const end = useRef<HTMLDivElement | null>(null);
   useEffect(() => void end.current?.scrollIntoView({ block: "end" }), [x.log.length, turns.length]);
   const take = (r: Res<View3>) => {
@@ -232,12 +235,12 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
     if (!ins || busy) return;
     setBusy("Changing the outline");
     const from = x.log.length;
-    const r = await api<View3 & { said: string }>({ op: "edit", id, rev: v.proposal.rev, instruction: ins });
+    const r = await api<View3 & { said: string }>({ op: "edit", id, rev: v.proposal.rev, instruction: ins, ...yes });
     if (take(r)) setTurns((t) => [...t, { me: ins, said: r.said, from }]), setChat("");
   };
   const build = async () => {
     setErr(null), setBuilding("Building the page");
-    const r = await live({ op: "build3", id, rev: v.proposal.rev, text: call }, setBuilding);
+    const r = await live({ op: "build3", id, rev: v.proposal.rev, text: call, ...yes }, setBuilding);
     setBuilding(null);
     take(r);
   };
@@ -278,6 +281,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
               <textarea className="p3-input" rows={2} value={call} onChange={(e) => setCall(e.target.value)} aria-label="The call, pasted again" placeholder="Paste the transcript or your notes" />
             </div>
           ) : null}
+          {v.ai === "consent" ? <MerlinOk on={ok} set={setOk} /> : null}
           {err ? <p className="p3-err" role="alert">{err}</p> : null}
           <div ref={end} />
         </div>

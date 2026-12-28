@@ -572,7 +572,7 @@ async function main() {
 
   /* ================= 9. wording, the plan rows, the legal versions ================= */
   console.log("\n9. wording, plans and legal");
-  const strip = (f: string) => src(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+  const strip = (f: string) => src(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/ to Anthropic(?= to (write|learn|make) )/g, ""); // The line beside a yes says who gets the words (Dec 28, 2026): "to Anthropic to write", and nowhere else.
   const mergedUi = ["app/post/SendReminders.tsx", "app/post/ProposalStart.tsx", "app/post/GranolaCallPicker.tsx", "app/post/contracts/ContractsHome.tsx", "app/sign/activity.tsx", "app/sign/ProposalView.tsx", "app/sign/Sign.tsx", "app/post/Activity.tsx"];
   check("Merlin's own AI features name neither Claude nor Anthropic in the merged screens", mergedUi.every((f) => !/Claude|Anthropic/.test(strip(f))), mergedUi.filter((f) => /Claude|Anthropic/.test(strip(f))));
   const names = CP.PLAN_ROWS.map((r) => r[0]);

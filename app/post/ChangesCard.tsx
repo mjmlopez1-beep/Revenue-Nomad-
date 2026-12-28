@@ -9,6 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { dayFor, startWords } from "@/lib/policy/steps";
+import { POLICY, dayWords, policyStarted } from "@/lib/policy/core";
 import { CHANGES_CARD, POLICY_CARD, STEPS_CARD } from "@/lib/policy/words";
 import { IconX } from "../ui/shared";
 import { openSettings } from "./settings/at";
@@ -51,11 +52,13 @@ export function ChangesCard({ c, hand }: { c: Pick<Ui, "me" | "act"> & { waiting
     return () => clearInterval(t);
   }, [key, waiting]);
   if (!list.length) return null;
-  // Only the steps are new: the card says that, and their own day (counted from now until the server has kept when they saw it).
-  const steps = list.length === 1 && list[0].id === "steps" ? c.me.steps : null;
+  // The steps are new: the card says that, and their own day (counted from now until the server has kept when they saw it). The policy
+  // with them is one line under it: whoever joined before 1.9 is told both on the one card.
+  const first = list.find((x) => x.id === "steps") ?? list[0];
+  const steps = first.id === "steps" ? c.me.steps : null;
   const policy = list.length === 1 && list[0].id === "policy";
   const head = policy ? POLICY_CARD.head : !steps ? CHANGES_CARD.head : steps.now ? STEPS_CARD.headNow : STEPS_CARD.head;
-  const lines = policy ? [POLICY_CARD.line] : !steps ? list.map((x) => x.line) : [steps.now ? STEPS_CARD.lineNow : STEPS_CARD.line(startWords(steps.from ?? dayFor(Date.now())))];
+  const lines = policy ? [policyStarted() ? POLICY_CARD.lineNow : POLICY_CARD.line(dayWords(POLICY.starts))] : !steps ? list.map((x) => x.line) : [steps.now ? STEPS_CARD.lineNow : STEPS_CARD.line(startWords(steps.from ?? dayFor(Date.now()))), ...(list.some((x) => x.id === "policy") ? [POLICY_CARD.also(policyStarted() ? null : dayWords(POLICY.starts))] : [])];
   const close = () => {
     setGone([...gone, ...ids]);
     void c.act({ type: "settings", changesClosed: ids }, { quiet: true, silentError: true });
@@ -79,7 +82,7 @@ export function ChangesCard({ c, hand }: { c: Pick<Ui, "me" | "act"> & { waiting
           className="m-btn m-btn-secondary"
           onClick={() => {
             close();
-            openSettings(c.openPage, list[0].sec, null, list[0].row);
+            openSettings(c.openPage, first.sec, null, first.row);
           }}
         >
           {CHANGES_CARD.see}

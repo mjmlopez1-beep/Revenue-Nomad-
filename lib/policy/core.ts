@@ -9,16 +9,21 @@
  * it was on their screen, never sooner (lib/policy/steps.ts).
  *
  * Version 1.11 (owner, Dec 28, 2026) says every use in full: people who are not members, each use of Anthropic, what a connected
- * app can do (lib/policy/uses.ts). It asks nobody anything and gives Merlin nothing new: whoever joined with 1.9 or 1.10 sees one
- * small card that it is updated (lib/policy/changes.ts).
+ * app can do (lib/policy/uses.ts). It asks nobody anything and gives Merlin nothing new: every member who joined before it sees one
+ * small card that it is updated, three days before it starts for them (lib/policy/changes.ts).
  *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
+const RELEASED = "2026-12-28";
+/** Members who are here already are told this many days before a new version starts for them, as the policy promises. */
+export const POLICY_AHEAD_DAYS = 3;
 export const POLICY = {
   version: "1.11",
-  /** The day this version was released: set it to the release day in the commit that ships it. Never a day still to come (scripts/test-legal.mts). */
-  starts: "2026-12-28",
+  /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come (scripts/test-legal.mts). */
+  released: RELEASED,
+  /** The day it starts for members who joined before. Nothing in the app waits for it: 1.11 lets Merlin do nothing new. */
+  starts: new Date(Date.parse(RELEASED) + POLICY_AHEAD_DAYS * 86_400_000).toISOString().slice(0, 10),
   before: { version: "1.7", effective: "2026-12-15" },
 } as const;
 /**
@@ -37,6 +42,9 @@ export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.ver
  * of the app's volume and the database, the longest kept 27 days (checked Dec 24, 2026). A longer schedule or a copy with no end date makes this untrue.
  */
 export const BACKUPS_GONE_DAYS = 30;
+
+/** It has started for members who joined before it. */
+export const policyStarted = (today = new Date().toISOString().slice(0, 10)): boolean => today >= POLICY.starts;
 
 /** Version `v` is `least` or a later one. "1.10" comes after "1.9". */
 export function atLeast(v: string | undefined, least: string): boolean {

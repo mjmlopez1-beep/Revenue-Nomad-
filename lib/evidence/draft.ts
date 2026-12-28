@@ -149,7 +149,7 @@ export function numbersOk(out: string, sources: string[]): boolean {
 
 /* ---------- Merlin (behind the switch; store.ts gates it) ---------- */
 
-export const AI_CONSENT_CASE = "Merlin writes the case from your answers. It keeps the case, not what you paste.";
+export const AI_CONSENT_CASE = "Merlin sends your answers and what you paste to Anthropic to write the case. Merlin keeps the case, not what you paste.";
 
 const str = { type: "string" } as const;
 export const CASE_SCHEMA = {

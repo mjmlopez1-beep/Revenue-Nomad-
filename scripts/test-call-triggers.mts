@@ -12,6 +12,7 @@
  *
  *   npx tsx scripts/test-call-triggers.mts      exits 1 on any failure
  */
+import { yesNow } from "../lib/policy/yeses";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -472,7 +473,7 @@ async function main() {
   console.log("\nMerlin's AI and the AI budget");
   Object.assign(process.env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-ant-test-fake", RN_AI_MODEL: "model-from-the-env", RN_AI_TEST_BASE_URL: AI_BASE });
   check("not agreed yet: Merlin's rules read the call, no request to Anthropic", (((await W.workflowsFor(JT)) as import("../lib/workflows/types").WorkflowsView).calls?.ai ?? true) === false);
-  await T.mutate((d) => void ((d.aiDrafts ??= {}).mem_jordan = iso(t0)));
+  await T.mutate((d) => void ((d.aiDrafts ??= {}).mem_jordan = yesNow(t0)));
   check("agreed, on Close, AI usage left: Merlin's AI reads the call", ((await W.workflowsFor(JT)) as import("../lib/workflows/types").WorkflowsView).calls?.ai === true);
   aiReading = () => ({
     call_type: "sales",

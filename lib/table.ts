@@ -94,7 +94,7 @@ import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
 import { changesFor, markChanges } from "./policy/changes";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
-import { YES_WORDS, isYesId, takeYesBack, yesesOf } from "./policy/yeses";
+import { YES_WORDS, isYesId, sayAgain, takeYesBack, yesesAgain, yesesOf } from "./policy/yeses";
 import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
@@ -10614,6 +10614,7 @@ async function fullView(
       ...podsMe(s, me.id),
       steps: stepsFor(s, me.id, nowMs, stepsOn()),
       ...((y) => (y.length ? { yeses: y } : {}))(yesesOf(s, me.id)),
+      ...((y) => (y.length ? { yesesAgain: y } : {}))(yesesAgain(s, me.id)),
       ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
@@ -14942,6 +14943,11 @@ export async function perform(
             if (!isYesId(a.yesBack)) throw new ActionError("Pick one from the list.");
             takeYesBack(s, me.id, a.yesBack);
             return { message: `Taken back: ${YES_WORDS[a.yesBack]}. Merlin asks again first.` };
+          }
+          // Asked on Workflows, to words that name Anthropic (app/post/YesAgain.tsx).
+          if (a.yesAgain === true) {
+            sayAgain(s, me.id, nowMs);
+            return { message: "Merlin keeps writing for your workflows." };
           }
           // The card about what is new: on their screen, or closed. An admin looking at Merlin as a member marks nothing.
           if (a.changesShown || a.changesClosed) {

@@ -737,7 +737,7 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   const av0 = await S.listProposals(PAT, BASE);
   check("Trial: on, and not agreed yet", av0.ai === "on" && av0.aiAgreed === false);
   const aiAsk = await D.draftWithClaude(PAT, { companyId: ACME, transcript: CALL }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
-  check("it asks first: the transcript goes to Anthropic only after the member agrees", aiAsk?.status === 428 && aiAsk.message.startsWith(D.AI_CONSENT) && !/Claude|Anthropic/.test(aiAsk.message) && aiCalls.length === 0, aiAsk?.message);
+  check("it asks first: the transcript goes to Anthropic only after the member agrees", aiAsk?.status === 428 && aiAsk.message.startsWith(D.AI_CONSENT) && /to Anthropic/.test(aiAsk.message) && !/Claude/.test(aiAsk.message) && aiCalls.length === 0, aiAsk?.message);
   check("a few lines aren't enough to draft from", (await refused(D.draftWithClaude(PAT, { companyId: ACME, transcript: "Hi there.", agree: true }, BASE)))?.includes("isn't enough"));
   // A voice of her own, so the kit carries it.
   await T.tableInternals.mutate((st) => {

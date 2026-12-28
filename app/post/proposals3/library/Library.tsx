@@ -12,6 +12,7 @@ import type { View3, Patch3 } from "@/lib/proposals/p3/server";
 import type { P3Block, SavedBlock } from "@/lib/proposals/p3/types";
 import { toEvidence } from "../api";
 import { Ic } from "../icons";
+import { MerlinOk } from "../MerlinOk";
 import { PRESETS, TILE_MIME, type Tile } from "../editor/Canvas";
 
 export type LibFilter = "all" | "blocks" | "stories" | "saved";
@@ -50,7 +51,7 @@ export interface PanelProps {
   busy: boolean;
   onInsert: (t: Tile) => void;
   onDropSaved: (id: string) => void;
-  onAsk: (blockId: string, instruction: string) => Promise<boolean>;
+  onAsk: (blockId: string, instruction: string, agree: boolean) => Promise<boolean>;
   patch: (p: Patch3, ok?: string) => void;
 }
 
@@ -59,6 +60,8 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
   const [q, setQ] = useState("");
   const [hint, setHint] = useState(true);
   const [ask, setAsk] = useState("");
+  const [ok, setOk] = useState(false);
+  const needOk = v.ai === "consent";
   const hit = (...t: string[]) => !q.trim() || t.join(" ").toLowerCase().includes(q.trim().toLowerCase());
   const showBlocks = filter === "all" || filter === "blocks";
   const stories = v.bank.filter((b) => hit(b.title, b.client, "success story proof"));
@@ -119,7 +122,8 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
                 <>
                   <p className="pl-for">For the block: <b>{block.title}</b></p>
                   <textarea id="p3-ask" className="p3-input" rows={4} value={ask} onChange={(e) => setAsk(e.target.value)} placeholder="Shorter. Lead with the board date." aria-label="What Merlin should change in this block" />
-                  <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy || !ask.trim()} onClick={async () => (await onAsk(block.id, ask)) && setAsk("")}>Ask Merlin</button>
+                  {needOk ? <MerlinOk on={ok} set={setOk} /> : null}
+                  <button type="button" className="m-btn m-btn-sm m-btn-primary" disabled={busy || !ask.trim() || (needOk && !ok)} onClick={async () => (await onAsk(block.id, ask, needOk && ok)) && setAsk("")}>Ask Merlin</button>
                   <label className="pl-notes">Presenter notes, only you see these<textarea className="p3-input" rows={3} defaultValue={block.notes ?? ""} key={block.id} onBlur={(e) => e.target.value !== (block.notes ?? "") && patch({ block: { id: block.id, notes: e.target.value } })} /></label>
                 </>
               )

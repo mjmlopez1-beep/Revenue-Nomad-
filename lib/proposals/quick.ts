@@ -412,7 +412,7 @@ export async function writeSections(token: string | null, id: string, a: { agree
   // Building proposals, and Merlin reading a call for one, is Close (the trial counts).
   if (!T.closeNow(s, me.id, nowMs)) throw new ProposalProblem(AI_PLAN, 403);
   if (aiConfigured() && !agreedAt(s, me.id)) {
-    if (a.agree !== true) throw new ProposalProblem("Merlin reads the call to write the proposal. It keeps the brief, not the transcript. Agree first.", 428);
+    if (a.agree !== true) throw new ProposalProblem("Merlin sends the call to Anthropic to write the proposal. Merlin keeps the brief, not the transcript. Agree first.", 428);
     await agreeToAi(token, nowMs);
   }
   const p = (s.proposals ?? []).find((x) => x.id === id && x.memberId === me.id);

@@ -9,7 +9,7 @@
  *     change does may wait for it: recording a member's steps does (lib/policy/steps.ts).
  */
 import { growOf, type GrowState } from "../growCore";
-import { POLICY, POLICY_19, atLeast } from "./core";
+import { POLICY, POLICY_19, atLeast, dayWords } from "./core";
 
 export interface SettingChange {
   id: "steps" | "policy";
@@ -24,8 +24,6 @@ export interface SettingChange {
   row: string;
   /** They answered it in Settings already. */
   answered: (s: Has, id: string) => boolean;
-  /** Only for these members. Left out: everyone who joined before it. */
-  only?: (s: Has, id: string) => boolean;
 }
 type Has = { grow?: GrowState };
 /** One member's: change id -> when it first showed on their screen, and when they closed it. */
@@ -36,8 +34,8 @@ export interface ChangesSeen {
 
 export const SETTING_CHANGES: readonly SettingChange[] = [
   { id: "steps", day: POLICY_19.starts, version: POLICY_19.version, line: "New: choose if Merlin records the steps you take.", sec: "priv", row: "steps", answered: (s, id) => !!s.grow?.steps?.off?.[id] },
-  // Privacy 1.11 (owner, Dec 28, 2026): told once, never asked. Whoever joined before 1.9 has the steps card, and the note above 1.7.
-  { id: "policy", day: POLICY.starts, version: "1.11", line: "New: the privacy policy says more. Nothing to agree to.", sec: "priv", row: "yeses", answered: () => false, only: (s, id) => joinedWith(s, id, POLICY_19.version) },
+  // Privacy 1.11 (owner, Dec 28, 2026): every member who joined before it is told once, before it starts for them, and never asked.
+  { id: "policy", day: POLICY.released, version: "1.11", line: `New: the privacy policy says more from ${dayWords(POLICY.starts)}.`, sec: "priv", row: "yeses", answered: () => false },
 ];
 
 /** Joined with a version that says it. */
@@ -52,7 +50,7 @@ export type MeChange = Pick<SettingChange, "id" | "line" | "sec" | "row">;
 export function changesFor(s: Has, id: string, nowMs: number, list = SETTING_CHANGES): MeChange[] {
   const closed = s.grow?.changes?.[id]?.closed;
   return list
-    .filter((c) => nowMs >= Date.parse(c.day) && !closed?.[c.id] && !joinedWith(s, id, c.version) && (!c.only || c.only(s, id)) && !c.answered(s, id))
+    .filter((c) => nowMs >= Date.parse(c.day) && !closed?.[c.id] && !joinedWith(s, id, c.version) && !c.answered(s, id))
     .sort((a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : 0))
     .map(({ id, line, sec, row }) => ({ id, line, sec, row }));
 }

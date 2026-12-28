@@ -555,9 +555,9 @@ try {
     const text = async (at: string) => (await (await fetch(`${U}${at}`)).text()).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
     const [pr, da, te, p19] = await Promise.all(["/privacy", "/data", "/terms", "/privacy?v=1.9"].map(text));
     const V = await import("../lib/policy/visitors");
-    const { POLICY: P, dayWords } = await import("../lib/policy/core");
+    const { POLICY: P, dayWords, policyStarted } = await import("../lib/policy/core");
     const part = V.visitorsPart(undefined, true);
-    check("with members' own websites on, /privacy has every word of the part, and its day", [...part.lines, part.cookies, V.visitorsChange(true)].every((x) => pr.includes(x)) && new RegExp(`Effective\\s+${dayWords(P.starts, true)}`).test(pr) && pr.includes("or you add your own website: "));
+    check("with members' own websites on, /privacy has every word of the part, and its day", [...part.lines, part.cookies, V.visitorsChange(true)].every((x) => pr.includes(x)) && new RegExp(`${policyStarted() ? "Effective" : "Starts"}\\s+${dayWords(P.starts, true)}`).test(pr) && pr.includes("or you add your own website: "));
     check("/data says for which visits an address is looked up, and the Terms that the website must be yours", da.includes(V.visitorsServices(true)[0].when!) && te.includes("Add only a website that is yours, and say on its privacy page what the line does"));
     check("version 1.9 is as it was published", !p19.includes("add your own website") && !p19.includes("Railway, which runs Merlin's server, keeps its own log"));
   }

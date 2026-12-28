@@ -111,7 +111,7 @@ export function LearnTemplate({ onClose, onSaved, aiAgreed = false }: { onClose:
           {!aiAgreed && (
             <label className="p2-note p2-agree">
               <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-              <span>Let Merlin read the files to learn how they&#39;re built. It keeps the template, not the files. Without it, Merlin reads the headings only.</span>
+              <span>Let Merlin send the files to Anthropic to learn how they&#39;re built. Merlin keeps the template, not the files. Without it, Merlin reads the headings only.</span>
             </label>
           )}
         </>

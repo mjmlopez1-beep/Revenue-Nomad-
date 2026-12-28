@@ -10,7 +10,7 @@ import { POD_SEES } from "@/lib/pods/core";
 import { pipe2On } from "@/lib/pipeline";
 import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPart, visitorsServices, visitorsWhen } from "@/lib/policy/visitors";
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
-import { BACKUPS_GONE_DAYS, POLICY, POLICY_110, POLICY_19, dayWords } from "@/lib/policy/core";
+import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
   ASSISTANT, CALLS, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_LOOKUP_111, SIGNED_BEFORE,
   anthropicGets, brandLine, caseLink, changes111, evidenceMore, granolaGets, lookMore, said, type Said,
@@ -92,7 +92,9 @@ const MONEY_KEEPS =
 export const LATEST_LINE = "who that latest email came from";
 export const OPENED_LINE = `Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it, so Merlin can ask if you sent it. Never what the note says. Deleted when you say it went out, and after ${OPENED_KEEP_DAYS} days if you don't`;
 
+/** The day version 1.11 starts for members who joined before it, and the day it was released, from which people joining agree to it. */
 const STARTS = dayWords(POLICY.starts, true);
+const RELEASED = dayWords(POLICY.released, true);
 /** Version 1.10's own day. */
 const STARTS_110 = dayWords(POLICY_110.starts, true);
 /** Version 1.9's own day. */
@@ -130,6 +132,9 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
   /** Today's version. The older ones keep the words, and the switches, of their own day. */
   const full = next && !v19 && !v110;
   const S = said();
+  /** 1.11 has started for members who joined before it. */
+  const started = policyStarted();
+  const startsForYou = started ? `started for you on ${STARTS}` : `starts for you on ${STARTS}`;
   const PART = full ? visitorsPart() : visitorsPart(false, false);
   const money = moneyOn() && (full || !next);
   sow = sow && (full || !next);
@@ -152,7 +157,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   it off in Crystal Ball, under Who&apos;s looking. <a href="/privacy#visitors">What it keeps and who sees it</a> is in version {PRIVACY_VERSION}.
                 </p>
                 <p className="cl-p">
-                  <a href="/privacy">Version {PRIVACY_VERSION}</a> also says in full what Merlin does today, and that is true for you too. Names in your pods, and names of people you know in Merlin&apos;s
+                  <a href="/privacy">Version {PRIVACY_VERSION}</a> says in full what Merlin does, and {startsForYou}. You have nothing to agree to. Names in your pods, and names of people you know in Merlin&apos;s
                   emails to you, are the exception: for you they are off until you turn them on.
                 </p>
               </>
@@ -847,14 +852,14 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           {next ? (
             <>
               <p className="cl-p">
-                You agree to version {own} when you join, and the line beside the button says what it turns on. It doesn&apos;t cover anyone who joined before.{" "}
+                You agree to version {own} when you join, and the line beside the button says what it turns on.{full ? "" : " It doesn't cover anyone who joined before."}{" "}
                 {v19 ? (
                   <>
                     For them only the steps part is new, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says how Merlin handles the rest of their data.
                   </>
                 ) : full ? (
                   <>
-                    How Merlin works today, as this version says it, is the same for them. Names in pods, and names of people you know in Merlin&apos;s emails, are for people who joined with version{" "}
+                    For members who joined before {RELEASED}, it {started ? "started" : "starts"} on {STARTS}, and they have nothing to agree to. Names in pods, and names of people you know in Merlin&apos;s emails, are for people who joined with version{" "}
                     {POLICY_19.version} or later, and for anyone else only once they turn them on. <a href="#visitors">{LOOKED}</a> is for everyone, {visitorsWhen()}. You can still read versions{" "}
                     <a href={`/privacy?v=${POLICY_110.version}`}>{POLICY_110.version}</a>, <a href={`/privacy?v=${POLICY_19.version}`}>{POLICY_19.version}</a> and{" "}
                     <a href={`/privacy?v=${PRIVACY_BEFORE}`}>{PRIVACY_BEFORE}</a>.
@@ -904,29 +909,30 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
     <LegalShell
       title="Privacy Policy"
       version={own}
-      effective={next ? (v19 ? { day: POLICY_19.starts, words: STARTS_19 } : v110 ? { day: POLICY_110.starts, words: STARTS_110 } : { day: POLICY.starts, words: STARTS }) : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
-      updated={next ? (full && visitors && sitesSaid() && SITES_UPDATED > POLICY.starts ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined) : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
+      effective={next ? (v19 ? { day: POLICY_19.starts, words: STARTS_19 } : v110 ? { day: POLICY_110.starts, words: STARTS_110 } : { day: POLICY.starts, words: STARTS, soon: !started }) : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
+      updated={next ? (full && visitors && sitesSaid() && SITES_UPDATED > POLICY.released ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined) : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
       note={
         next && v19 ? (
           <>
             This version covers people who agreed to it when they joined Merlin, from {STARTS_19}, before version {POLICY_110.version} was released on {STARTS_110}. One part came with that version for you
-            too, {LOOKED_WHEN}: <a className="cl-line" href="/privacy#visitors">{LOOKED}</a>. <a href="/privacy">Version {PRIVACY_VERSION}</a> says in full what Merlin does today, for you too. You have
+            too, {LOOKED_WHEN}: <a className="cl-line" href="/privacy#visitors">{LOOKED}</a>. <a href="/privacy">Version {PRIVACY_VERSION}</a> {startsForYou} and says in full what Merlin does. You have
             nothing to agree to.
           </>
         ) : next && v110 ? (
           <>
-            This version covers people who agreed to it when they joined Merlin, from {STARTS_110}, before version {PRIVACY_VERSION} was released on {STARTS}. <a href="/privacy">Version{" "}
-            {PRIVACY_VERSION}</a> says in full what Merlin does today, for you too. You have nothing to agree to.
+            This version covers people who agreed to it when they joined Merlin, from {STARTS_110}, before version {PRIVACY_VERSION} was released on {RELEASED}. <a href="/privacy">Version{" "}
+            {PRIVACY_VERSION}</a> {startsForYou} and says in full what Merlin does. You have nothing to agree to.
           </>
         ) : next ? (
           <>
-            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined with an earlier version, that version covers you. It is <a href={`/privacy?v=${POLICY_110.version}`}>version {POLICY_110.version}</a> for people who joined from {STARTS_110}, <a href={`/privacy?v=${POLICY_19.version}`}>version {POLICY_19.version}</a> for people who joined from {STARTS_19}, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> for people who joined before that, with{" "}
-            <a className="cl-line" href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}. How Merlin works today, as this version says it, is the same for everyone. One part is for you too, {visitorsWhen()}: <a className="cl-line" href="#visitors">{LOOKED}</a>.
+            People who join Merlin from {RELEASED} agree to this version as they join. If you joined before that, it {startsForYou}, and you have nothing to agree to. {started ? "Before then" : "Until then"} the version
+            you joined with {started ? "covered" : "covers"} you: <a href={`/privacy?v=${POLICY_110.version}`}>version {POLICY_110.version}</a> for people who joined from {STARTS_110}, <a href={`/privacy?v=${POLICY_19.version}`}>version {POLICY_19.version}</a> for people who joined from {STARTS_19}, and{" "}
+            <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> for people who joined before that. For them <a className="cl-line" href="#steps">The steps you take in Merlin</a> starts {STEPS_WHEN}, and names in pods and in Merlin&apos;s emails stay off until they turn them on.
           </>
         ) : (
           <>
-            This version covers members who joined Merlin before version {POLICY_19.version}, released on {STARTS_19}. <a href="/privacy">Read version {PRIVACY_VERSION}</a>, which people
-            joining now agree to.
+            This version covers members who joined Merlin before version {POLICY_19.version}, released on {STARTS_19}. <a href="/privacy">Version {PRIVACY_VERSION}</a> {startsForYou}. People
+            joining now agree to it.
           </>
         )
       }

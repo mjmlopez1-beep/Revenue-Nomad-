@@ -15,6 +15,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import * as W from "./homeLoopWorld.mts";
 import { dayFor, startWords } from "../lib/policy/steps";
+import { POLICY, dayWords, policyStarted } from "../lib/policy/core.ts";
+import { saysWho } from "../lib/policy/yeses.ts";
+import { WF_ASK, YES_SETTING } from "../lib/policy/words.ts";
 
 const { chromium } = createRequire(import.meta.url)(path.join(spawnSync("npm", ["root", "-g"], { encoding: "utf8" }).stdout.trim(), "playwright"));
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
@@ -30,6 +33,7 @@ W.writeWorld(dir);
   const at = new Date(Date.now() - 86_400_000).toISOString();
   s.grow = { ...(s.grow ?? {}), agreed: { ...(s.grow?.agreed ?? {}), [W.ID.TRIAL]: { v: "1.10", at, how: "join" }, [W.ID.FREE]: { v: "1.9", at, how: "join" } } };
   s.aiDrafts = { ...(s.aiDrafts ?? {}), [W.ID.TRIAL]: at };
+  s.workflows = { [W.ID.TRIAL]: { flows: [{ id: "wf_made1", name: "Tell me", on: false, trigger: "known", scope: { kind: "contacts" }, steps: [{ key: "tell" }], cap: 5, warn: null, createdAt: at, updatedAt: at }], runs: [], reminders: [], drafts: [], keys: [] } };
   s.evidenceAi = { ...(s.evidenceAi ?? {}), [W.ID.TRIAL]: at };
   writeFileSync(FILE, JSON.stringify(s));
 }
@@ -40,15 +44,15 @@ const check = (name: string, ok: boolean, got?: unknown) => {
   else failed++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || got === undefined ? "" : `\n      got ${JSON.stringify(got)?.slice(0, 500)}`}`);
 };
-const env: Record<string, string | undefined> = { ...process.env, ...W.worldEnv(dir, BASE), RN_ADMIN_EMAILS: "loop-calm@example.com", RN_JOBS: "0" };
+const env: Record<string, string | undefined> = { ...process.env, ...W.worldEnv(dir, BASE), RN_ADMIN_EMAILS: "loop-calm@example.com", RN_JOBS: "0", RN_WORKFLOWS: "1", RN_WORKFLOWS_V2: "1" };
 for (const k of W.WORLD_UNSET) delete env[k];
 delete env.DATABASE_URL;
 const srv = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: "ignore" });
 const nap = (ms: number) => new Promise((r) => setTimeout(r, ms));
 type Kept = { shown?: Record<string, string>; closed?: Record<string, string> } | undefined;
 const kept = (id: string): Kept => JSON.parse(readFileSync(FILE, "utf8")).grow?.changes?.[id];
-const until = async (f: () => boolean, ms = 8000) => {
-  for (const end = Date.now() + ms; Date.now() < end; await nap(150)) if (f()) return true;
+const until = async (f: () => boolean | Promise<boolean>, ms = 8000) => {
+  for (const end = Date.now() + ms; Date.now() < end; await nap(150)) if (await f()) return true;
   return f();
 };
 const b = await chromium.launch();
@@ -103,7 +107,7 @@ try {
     check("on their screen: kept", await until(() => !!kept(id)?.shown?.steps), kept(id));
     const shown = kept(id)?.shown?.steps ?? "";
     const text = (await card.innerText()).split("\n").map((x: string) => x.trim()).filter(Boolean);
-    check("its words, whole", JSON.stringify(text) === JSON.stringify(["Privacy", "Merlin will start recording the steps you take.", `Starts ${startWords(dayFor(Date.parse(shown)))}. Turn it off any time.`, "See settings", "Not now"]), text);
+    check("its words, whole", JSON.stringify(text) === JSON.stringify(["Privacy", "Merlin will start recording the steps you take.", `Starts ${startWords(dayFor(Date.parse(shown)))}. Turn it off any time.`, policyStarted() ? "The privacy policy is updated too." : `The new privacy policy starts ${dayWords(POLICY.starts)}.`, "See settings", "Not now"]), text);
     const box = await card.evaluate((e: Element) => ({ over: document.documentElement.scrollWidth - innerWidth, small: [...e.querySelectorAll("button")].filter((x) => x.getBoundingClientRect().height < 44 || x.getBoundingClientRect().width < 44).length }));
     check("nothing past the edge, every button 44 or more", box.over <= 0 && !box.small, box);
     await nap(400);
@@ -150,6 +154,23 @@ try {
   await x.reload({ waitUntil: "load" });
   await nap(4000);
   check("...after a reload too", (await x.locator(CARD).count()) === 0);
+  console.log("\nA yes from before, on Workflows");
+  {
+    const p = await open(W.TOK.TRIAL, 1440, 900);
+    await p.goto(`${BASE}/?p=alerts`, { waitUntil: "load" });
+    const ask = p.locator("[data-yes-again]");
+    await ask.waitFor({ timeout: 60_000 });
+    const text = (await ask.innerText()).split("\n").map((x: string) => x.trim()).filter(Boolean);
+    check("one card asks once more and names who gets the words", JSON.stringify(text) === JSON.stringify([WF_ASK.tab, WF_ASK.head, WF_ASK.line, "How this works", WF_ASK.yes, WF_ASK.no]), text);
+    await nap(700);
+    if (PICS) await p.screenshot({ path: path.join(PICS, "workflows-ask-1440.png") });
+    await ask.getByRole("button", { name: WF_ASK.yes }).click();
+    check("one tap: the yes is new, and the card is gone", (await until(() => saysWho(JSON.parse(readFileSync(FILE, "utf8")).aiDrafts?.[W.ID.TRIAL]))) && (await until(async () => (await ask.count()) === 0)));
+    await p.reload({ waitUntil: "load" });
+    await nap(4000);
+    check("...after a reload too", (await ask.count()) === 0);
+    await p.context().close();
+  }
   console.log("\nThe policy is updated");
   for (const [w, h, who] of [[1440, 900, "TRIAL"], [390, 844, "FREE"]] as const) {
     const p = await open(W.TOK[who], w, h);
@@ -158,7 +179,7 @@ try {
     await card.waitFor({ timeout: 60_000 });
     await card.evaluate((e: Element) => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - innerHeight / 4));
     const text = (await card.innerText()).split("\n").map((x: string) => x.trim()).filter(Boolean);
-    check(`${w}: the note, whole, two buttons, nothing to agree to`, JSON.stringify(text) === JSON.stringify(["Privacy", "The privacy policy is updated.", "Nothing to agree to. See what changed.", "See settings", "Not now"]), text);
+    check(`${w}: the note, whole, two buttons, nothing to agree to`, JSON.stringify(text) === JSON.stringify(["Privacy", "The privacy policy is updated.", policyStarted() ? "Nothing to agree to. See what changed." : `The new one starts ${dayWords(POLICY.starts)}. Nothing to agree to.`, "See settings", "Not now"]), text);
     await nap(700);
     if (PICS) await p.screenshot({ path: path.join(PICS, `policy-card-${w}.png`) });
     if (w > 500) {
@@ -170,8 +191,9 @@ try {
       if (PICS) await p.screenshot({ path: path.join(PICS, `policy-settings-${w}.png`) });
       const rows = () => p.locator('button[aria-label^="Take it back"]');
       check("each yes they gave has its own button", (await rows().count()) === 2, await rows().count());
+      check("...and says that Merlin asks once more of the one said to the old words, not of the one said again", (await p.getByText(YES_SETTING.again).count()) === 1);
       await rows().first().click();
-      check("one tap takes that one back, and it is saved", (await until(() => !JSON.parse(readFileSync(FILE, "utf8")).aiDrafts?.[W.ID[who]])) && !!JSON.parse(readFileSync(FILE, "utf8")).evidenceAi?.[W.ID[who]] && (await rows().count()) === 1, await rows().count());
+      check("one tap takes that one back, and it is saved", (await until(() => !JSON.parse(readFileSync(FILE, "utf8")).aiDrafts?.[W.ID[who]])) && !!JSON.parse(readFileSync(FILE, "utf8")).evidenceAi?.[W.ID[who]] && (await until(async () => (await rows().count()) === 1)), await rows().count());
       if (PICS) await p.screenshot({ path: path.join(PICS, `policy-settings-after-${w}.png`) });
     } else await card.getByRole("button", { name: "Close" }).click();
     check(`${w}: closed for good, and what they agreed to is unchanged`, (await until(() => !!kept(W.ID[who])?.closed?.policy)) && JSON.parse(readFileSync(FILE, "utf8")).grow.agreed[W.ID[who]].v === (who === "TRIAL" ? "1.10" : "1.9"));

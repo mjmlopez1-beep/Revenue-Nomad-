@@ -15,6 +15,7 @@
  *
  * In the UI this is Merlin. Never named after the service it runs on.
  */
+import { saysWho, yesNow } from "./policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { aiConfigured, aiModel, aiTestBase } from "./proposals/aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "./proposals/aiUsage";
@@ -27,7 +28,7 @@ import { styleOf, voiceSummary, NEUTRAL_VOICE } from "./voice";
 import { closeTierName } from "./billing/rules";
 
 export const MESSAGE_AI_CONSENT =
-  "Merlin drafts your reply from this conversation: its messages, what it is about as you see it, and your voice. It keeps nothing but your usage, and Merlin never reads your email.";
+  "Merlin sends this conversation, what it is about as you see it, and your voice to Anthropic to draft your reply. Merlin keeps nothing but your usage, and never reads your email.";
 export const MESSAGE_AI_OFF = "Merlin isn't drafting replies yet. Draft with Merlin writes from a template in your voice instead.";
 export const MESSAGE_AI_PLAN = `Drafting a reply with Merlin is part of ${closeTierName()}. Draft with Merlin still writes from a template in your voice.`;
 const BUSY = "Merlin is writing your last draft. Give it a moment.";
@@ -59,7 +60,7 @@ function meOf(seed: Seed, s: State, token: string | null): Member {
 const viewOf = (s: State, memberId: string, nowMs: number): MessageAiView => {
   const ai = !aiConfigured() ? "off" : T.closeNow(s, memberId, nowMs) ? "on" : "plan";
   const b = ai === "on" ? budgetOf(s, memberId, nowMs) : null;
-  return { ai, agreed: !!s.messageAi?.[memberId], usedUp: b && !b.open ? { words: usedUpWords(nowMs, b.trial), link: AI_PACK_LINK } : null, consent: MESSAGE_AI_CONSENT };
+  return { ai, agreed: saysWho(s.messageAi?.[memberId]), usedUp: b && !b.open ? { words: usedUpWords(nowMs, b.trial), link: AI_PACK_LINK } : null, consent: MESSAGE_AI_CONSENT };
 };
 
 export async function messageAiView(token: string | null, nowMs = Date.now()): Promise<MessageAiView> {
@@ -71,7 +72,7 @@ export async function messageAiView(token: string | null, nowMs = Date.now()): P
 export async function agreeMessageAi(token: string | null, nowMs = Date.now()): Promise<MessageAiView> {
   return T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
-    (s.messageAi ??= {})[me.id] ??= new Date(nowMs).toISOString();
+    if (!saysWho(s.messageAi?.[me.id])) (s.messageAi ??= {})[me.id] = yesNow(nowMs);
     return viewOf(s, me.id, nowMs);
   });
 }
@@ -158,7 +159,7 @@ export async function draftReply(token: string | null, a: { conversationId?: unk
   if (!T.closeNow(s, me.id, nowMs)) throw new MessageAiProblem(MESSAGE_AI_PLAN, 403);
   const c = (s.conversations ?? []).find((x) => x.id === String(a.conversationId ?? ""));
   if (!c || !sideOf(c, me.id)) throw new MessageAiProblem(GONE, 404);
-  if (!s.messageAi?.[me.id]) {
+  if (!saysWho(s.messageAi?.[me.id])) {
     if (a.agree !== true) throw new MessageAiProblem(`${MESSAGE_AI_CONSENT} Agree to it, then try again.`, 428);
     await agreeMessageAi(token, nowMs);
   }

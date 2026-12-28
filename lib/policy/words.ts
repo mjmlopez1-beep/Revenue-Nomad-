@@ -26,9 +26,9 @@ export const STEPS_SWITCH = {
 /** The card on Home for whatever is new in their settings. */
 export const CHANGES_CARD = { tab: "Privacy", head: "Your privacy settings are updated.", see: "See settings", later: "Not now", close: "Close" } as const;
 /** The same card when the policy itself is all that is new. */
-export const POLICY_CARD = { head: "The privacy policy is updated.", line: "Nothing to agree to. See what changed." } as const;
+export const POLICY_CARD = { head: "The privacy policy is updated.", line: (day: string) => `The new one starts ${day}. Nothing to agree to.`, lineNow: "Nothing to agree to. See what changed.", also: (day: string | null) => (day ? `The new privacy policy starts ${day}.` : "The privacy policy is updated too.") } as const;
 /** Settings, Privacy: what a member let Merlin send to Anthropic. Its rows are lib/policy/yeses.ts YES_WORDS. */
-export const YES_SETTING = { label: "What you let Merlin send to Anthropic", none: "Nothing. Merlin asks you before it sends anything.", some: "Anthropic writes or reads these for Merlin.", back: "Take it back", policy: "Privacy policy", policyLine: "What Merlin keeps, who gets it and how to remove it.", read: "Read it" } as const;
+export const YES_SETTING = { label: "What you let Merlin send to Anthropic", none: "Nothing. Merlin asks you before it sends anything.", some: "Anthropic writes or reads these for Merlin.", back: "Take it back", again: "Merlin asks once more before the next use, and names Anthropic.", policy: "Privacy policy", policyLine: "What Merlin keeps, who gets it and how to remove it.", read: "Read it" } as const;
 /** The same card when the recording of steps is all that is new. `day` reads "January 18"; past it, the card says it as it is. */
 export const STEPS_CARD = { head: "Merlin will start recording the steps you take.", line: (day: string) => `Starts ${day}. Turn it off any time.`, headNow: "Merlin records the steps you take.", lineNow: "Turn it off any time." } as const;
 /** Beside each Connect Google, for a member whose pods see names. */
@@ -47,3 +47,6 @@ export const seenBy = () => (podsSee ? "You and your pods" : "Only you");
 export const beyond = () => (podsSee ? "outside your pods" : "to another member");
 export const contactsShown = () => (podsSee ? "your contacts outside your pods" : "your contacts to anyone");
 export const notShown = () => `Show it ${beyond()}`;
+
+/** On Workflows, to a member whose yes was to words that didn't name Anthropic: a workflow runs with nobody there to ask. */
+export const WF_ASK = { tab: "Asked once more", head: "Can Anthropic write for your workflows?", line: "Merlin sends only the words each step needs.", yes: "Yes, keep writing", no: "Not now", more: "Until you say yes, Merlin uses its own rules: a call is read more simply and notes come from a template. You can take your yes back in Settings, under Privacy." } as const;

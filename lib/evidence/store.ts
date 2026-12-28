@@ -14,6 +14,7 @@
  * (async, by member id), and casesIn, proofIn, matchIn, markUsedIn, cardIn on a state already in
  * hand (inside mutate, say). All of them answer hidden-client-safe.
  */
+import { saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
 import { asPrinted } from "./printed";
 import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
@@ -432,7 +433,7 @@ const blank = (id: string, nowIso: string): EvidenceCase => ({
 
 /* ---------- the member's own: list, save, remove ---------- */
 
-const aiState = (s: State, memberId: string) => ({ on: aiConfigured() && T.closeNow(s, memberId), agreed: !!s.evidenceAi?.[memberId] });
+const aiState = (s: State, memberId: string) => ({ on: aiConfigured() && T.closeNow(s, memberId), agreed: saysWho(s.evidenceAi?.[memberId]) });
 
 /** GET /api/evidence: the member's cases, newest first. Without Close: the words, the link and how many are kept. */
 export async function listEvidence(token: string | null, o: { reveal?: boolean; origin?: string } = {}, nowMs = Date.now()): Promise<EvidenceList> {
@@ -1012,7 +1013,7 @@ const writing = new Set<string>();
 export async function agreeToCaseAi(token: string | null, nowMs = Date.now()): Promise<{ ok: true }> {
   await T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
-    (s.evidenceAi ??= {})[me.id] ??= now(nowMs);
+    if (!saysWho(s.evidenceAi?.[me.id])) (s.evidenceAi ??= {})[me.id] = yesNow(nowMs);
   });
   return { ok: true };
 }
@@ -1030,7 +1031,7 @@ export async function writeCase(token: string | null, id: unknown, a: { paste?: 
   gate(s, me.id, nowMs, o.origin);
   const c0 = mineIn(s, me.id).find((x) => x.id === id);
   if (!c0) throw new EvidenceProblem(NOT_YOURS, 404);
-  if (!s.evidenceAi?.[me.id]) {
+  if (!saysWho(s.evidenceAi?.[me.id])) {
     if (a.agree !== true) throw new EvidenceProblem(`${AI_CONSENT_CASE} Tick the box to agree, then try again.`, 428);
     await agreeToCaseAi(token, nowMs);
   }

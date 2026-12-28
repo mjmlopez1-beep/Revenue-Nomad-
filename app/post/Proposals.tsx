@@ -1093,7 +1093,7 @@ function Editor({
         </p>
       ) : aiNow === "consent" && !aiStarted.current && !readOnly ? (
         <p>
-          Merlin can read the call and write the proposal from it. It keeps the brief, not the transcript.{" "}
+          Merlin can send the call to Anthropic to write the proposal from it. Merlin keeps the brief, not the transcript.{" "}
           <button type="button" className="btn btn-sm btn-pine" onClick={() => void runSections(true)}>
             Read the call
           </button>
