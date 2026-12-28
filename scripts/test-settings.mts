@@ -194,7 +194,7 @@ async function main() {
   const some = model.setupMeter({ headline: true, icp: true, seats: 2, source: false, voice: false, sig: false, alert: true });
   check("four done: 4 of 7, next is bringing in who you know (Connections)", some.done === 4 && some.next?.key === "source" && "sec" in some.next.go && some.next.go.sec === "conn", some);
   const noSig = model.setupMeter({ headline: true, icp: true, seats: 1, source: true, voice: true, sig: null, alert: true });
-  check("signing not on the plan: it isn't counted, 6 of 6 and all set", noSig.text === "6 of 6 done" && noSig.next === null && noSig.note === "All set. Nothing is waiting on you.", noSig);
+  check("signing not on the plan: it isn't counted, 6 of 6 and all set", noSig.text === "6 of 6 done" && noSig.next === null && noSig.note === "Nothing is waiting on you.", noSig);
   const seatsNext = model.setupMeter({ headline: false, icp: true, seats: 0, source: true, voice: false, sig: false, alert: false });
   check("seats and alerts go to their pages", seatsNext.next?.key === "seats" && JSON.stringify(seatsNext.next.go) === JSON.stringify({ page: "seats" }) && JSON.stringify(seatsNext.items.find((i) => i.key === "alerts")?.go) === JSON.stringify({ page: "alerts" }));
   // The messaging audit (2026-12-06, item 3): Settings no longer keeps a second checklist; it shows the one journey (checked below).

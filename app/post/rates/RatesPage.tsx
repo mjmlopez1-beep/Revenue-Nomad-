@@ -430,7 +430,7 @@ function RatesPageFull() {
     return (
       <div className="rt-page">
         {pageH}
-        <p className="rt-lead">No rates yet. Yours can be the first.</p>
+        <p className="rt-lead">No rates yet.</p>
         <section className="rt-card rt-pad" id="rt-add">
           <ShareRate refresh={c.refresh} inline idp="rt-add" />
         </section>
@@ -903,7 +903,7 @@ function RatesPageFull() {
           <button type="button" onClick={toAdd}>
             <span>
               <strong>Add a rate you know</strong>
-              <span>Private. It places you on the chart.</span>
+              <span>See where you sit on the chart. Only you see your rate.</span>
             </span>
             <span className="rt-pill rt-pill-earn">Earn 1 credit</span>
           </button>
@@ -979,7 +979,7 @@ function RatesPageFull() {
             maxLength={200}
             onChange={(e) => (e.target.setCustomValidity(""), setQ(e.target.value))}
             aria-label="Ask Merlin what to charge"
-            placeholder="Ask Merlin. Say the client and the hours"
+            placeholder="Type a client and the hours"
           />
           <button type="submit" className="btn btn-pine">
             Ask

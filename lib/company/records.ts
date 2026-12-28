@@ -9,38 +9,16 @@
 import { buildMove } from "../moves";
 import { pathsOn } from "../paths";
 import { companyInternalOf, wayInOf } from "../paths/ways";
-import { pipelineViewFor } from "../pipelineActions";
-import type { IntroRec, PipelineRec, PipelineView } from "../pipeline";
+import { askAnswers, pipelineViewFor } from "../pipelineActions";
+import type { PipelineRec, PipelineView } from "../pipeline";
 import { radarView } from "../radar";
 import type { RadarRow } from "../radar/types";
 import { localDay, realZone } from "../localDay";
-import { loadSeed, loadState, memberByToken, tableInternals as T, viewPatch, zoneOf, type Seed, type State } from "../table";
-import { askOf, companyRecord, type AskAnswer, type CompanyRecord } from "./record";
+import { loadSeed, loadState, memberByToken, viewPatch, zoneOf } from "../table";
+import { askOf, companyRecord, type CompanyRecord } from "./record";
 
-const nameKey = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
-
-/**
- * Who wrote back, from the member's own conversations only: the conversation the ask was logged in, else the one with the
- * member of that very name (an ask sent from a note carries the name alone). A message is an answer, never read as a yes.
- */
-export function askAnswers(seed: Seed, s: State, memberId: string, intros: readonly IntroRec[]): Map<string, AskAnswer> {
-  const out = new Map<string, AskAnswer>();
-  const open = intros.filter((i) => i.side === "asked" && i.status === "asked");
-  if (!open.length) return out;
-  const idx = T.memberIndex(seed, s);
-  const convs = (s.conversations ?? []).filter((c) => (c.a === memberId || c.b === memberId) && !(s.blocks?.[memberId] ?? []).includes(c.a === memberId ? c.b : c.a));
-  for (const i of open) {
-    let best: AskAnswer | null = null;
-    for (const c of convs) {
-      const other = c.a === memberId ? c.b : c.a;
-      if (i.conversation ? c.id !== i.conversation : nameKey(idx.byId.get(other)?.name ?? "") !== nameKey(i.who)) continue;
-      const said = c.messages.filter((m) => m.by === other && m.at > i.askedAt).pop();
-      if (said && (!best || said.at > best.at)) best = { at: said.at, conversation: c.id, waiting: !c.messages.some((m) => m.by === memberId && m.at > said.at) };
-    }
-    if (best) out.set(i.id, best);
-  }
-  return out;
-}
+/** Who wrote back to the member's asks (lib/pipelineActions.ts, where the pipeline's own view reads it too). */
+export { askAnswers } from "../pipelineActions";
 
 /** The deal at a company that counts for it now: the open one, else the latest. */
 export const dealAt = (pipe: Pick<PipelineView, "entries">, pub: string): PipelineRec | null => {

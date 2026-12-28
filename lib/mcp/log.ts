@@ -12,10 +12,12 @@
  *
  * agentCall (lib/mcp/server.ts wraps every tool with it): a switched-off tool refuses in plain
  * words; the call runs with a spend gate the unlock tool asks (spendGate) before it spends; the row
- * is written after. Rows wait in memory and are written together (one state write every
- * FLUSH_MS, or at FLUSH_AT rows), so a busy agent does not write the state on every call. The limit
- * reads the rows written and waiting, and holds credits a call is spending right now, so it holds
- * across calls and across agents.
+ * is written after. Rows wait in memory and are written together: a write of the state holds everybody
+ * for a moment, so an agent that only reads causes one every few minutes (waits(), below), and a row that
+ * spent credits is written within SPENT_MS, as the daily limit counts it. When the process stops, what waits
+ * is written with the rest of the state (lib/table.ts flushAtExit). The page and the limit read the rows
+ * written and waiting, and the limit holds credits a call is spending right now, so it holds across
+ * calls and across agents.
  *
  * After a call that spent credits, the answer adds one line from the credits meter (creditsLine,
  * lib/creditsMeter.ts): "12 credits left (60% of this month's).", and at 20% or less how to get more.
@@ -30,6 +32,7 @@ import { connectorLine } from "../creditsMeter";
 import { noteStep } from "../steps/store";
 import { upgradeUrl } from "../plan";
 import { emptyConnector } from "./types";
+import { connFast } from "./fast";
 import {
   AGENT_GROUPS,
   AGENT_TOOLS,
@@ -51,8 +54,10 @@ import {
 export const LOG_DAYS = 90;
 export const LOG_MAX = 3000;
 const DAY = 24 * 60 * 60 * 1000;
-const FLUSH_MS = 15_000;
-const FLUSH_AT = 200;
+/** A row that spent credits is written this soon: after a crash the daily limit still counts it. */
+const SPENT_MS = 15_000;
+/** How long the other rows wait to be written together, and how many wait at most. RN_CONN_FAST=off: 15 seconds or 200 rows, as before. */
+const waits = (): { ms: number; rows: number } => (connFast() ? { ms: 5 * 60_000, rows: 2_000 } : { ms: SPENT_MS, rows: 200 });
 
 export interface AgentPrefs {
   /** Switch keys turned off: a tool's key, or a group's "g:<group>". */
@@ -82,18 +87,26 @@ export function stoppedBy(prefs: Pick<AgentPrefs, "off">, keys: string[]): strin
 
 /* ---------- the log ---------- */
 
-/** Rows written but not yet saved, by member. */
-const waiting = new Map<string, AgentLogRow[]>();
-let timer: ReturnType<typeof setTimeout> | null = null;
-let waitingN = 0;
+/** The rows not saved yet, one set for the whole process (globalThis): every copy of this module the server holds shows and writes the same ones. */
+interface Unsaved {
+  /** Rows made and not on their way yet, by member; how many; and when they go. */
+  waiting: Map<string, AgentLogRow[]>;
+  waitingN: number;
+  timer: ReturnType<typeof setTimeout> | null;
+  due: number;
+  /** Rows being written (taken from waiting, not yet in the committed state), by member. */
+  writing: Map<string, AgentLogRow[]>;
+  /** A stop writes them (atExit). */
+  exit: boolean;
+}
+const g = globalThis as { __merlinAgentLog?: Unsaved; __merlinExitSaves?: (() => void)[] };
+const st: Unsaved = (g.__merlinAgentLog ??= { waiting: new Map(), waitingN: 0, timer: null, due: Infinity, writing: new Map(), exit: false });
+const { waiting, writing } = st;
 
 const utcDay = (ms: number) => {
   const d = new Date(ms);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 };
-
-/** Rows being written (taken from waiting, not yet in the committed state), by member. */
-const writing = new Map<string, AgentLogRow[]>();
 
 /**
  * A member's rows, saved and waiting, oldest first. Rows being written show too until the state
@@ -116,12 +129,13 @@ export function pruned(rows: AgentLogRow[], nowMs: number): AgentLogRow[] {
 
 /** Write the rows waiting into the state, in one change. */
 export async function flushAgentLog(): Promise<void> {
-  if (timer) clearTimeout(timer);
-  timer = null;
-  if (!waitingN) return;
+  if (st.timer) clearTimeout(st.timer);
+  st.timer = null;
+  st.due = Infinity;
+  if (!st.waitingN) return;
   const batch = [...waiting.entries()];
   waiting.clear();
-  waitingN = 0;
+  st.waitingN = 0;
   for (const [id, rows] of batch) writing.set(id, [...(writing.get(id) ?? []), ...rows]);
   const nowMs = Date.now();
   await tableInternals
@@ -151,17 +165,32 @@ export function record(memberId: string, row: AgentLogRow): void {
   const list = waiting.get(memberId) ?? [];
   list.push(row);
   waiting.set(memberId, list);
-  waitingN++;
-  if (waitingN >= FLUSH_AT) void flushAgentLog();
-  else if (!timer) {
-    timer = setTimeout(() => void flushAgentLog(), FLUSH_MS);
-    timer.unref?.();
-  }
+  atExit();
+  const { ms, rows } = waits();
+  if (++st.waitingN >= rows) void flushAgentLog();
+  else flushIn(row.c ? SPENT_MS : ms);
+}
+/**
+ * When the process stops (a deploy), the rows that wait go into the state's line of changes before the state's own save at exit
+ * takes that line (lib/table.ts flushAtExit): first in the list of what a stop does.
+ */
+function atExit(): void {
+  if (st.exit || !g.__merlinExitSaves) return;
+  st.exit = true;
+  g.__merlinExitSaves.unshift(() => void flushAgentLog());
+}
+function flushIn(ms: number): void {
+  const when = Date.now() + ms;
+  if (st.timer && when >= st.due) return;
+  if (st.timer) clearTimeout(st.timer);
+  st.due = when;
+  st.timer = setTimeout(() => void flushAgentLog(), ms);
+  st.timer.unref?.();
 }
 
 /** Forget what waits for a member (account closure). */
 export const forgetWaiting = (memberId: string) => {
-  waitingN -= waiting.get(memberId)?.length ?? 0;
+  st.waitingN -= waiting.get(memberId)?.length ?? 0;
   waiting.delete(memberId);
   writing.delete(memberId);
 };

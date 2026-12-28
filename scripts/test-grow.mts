@@ -184,7 +184,7 @@ async function inProcess() {
   } catch (e) {
     capped = (e as Error).message;
   }
-  check(`past ${T.SHARE_DAILY} new links a day the member is told when more open`, capped === `You've shared ${T.SHARE_DAILY} companies today. More tomorrow.`, capped);
+  check(`past ${T.SHARE_DAILY} new links a day the member is told when more open`, capped === `You've shared ${T.SHARE_DAILY} companies today. You can share more tomorrow.`, capped);
   check("the shared card's words are the free facts", SW.shareHead({ industry: "Logistics", region: "Oklahoma" }) === "A Logistics company in Oklahoma" && SW.shareFacts(card.company!).join(" | ") === "201–500 people | Revenue $20M–$50M | Hired fractional Sales | No open roles now", SW.shareFacts(card.company!));
   const robots = readFileSync("app/robots.ts", "utf8");
   check("shared links stay out of search (robots.txt and the page's noindex)", robots.includes('"/s/"') && readFileSync("app/s/[token]/page.tsx", "utf8").includes("index: false"));

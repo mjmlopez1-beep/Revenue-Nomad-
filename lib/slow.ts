@@ -16,6 +16,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { monitorEventLoopDelay, PerformanceObserver, constants as perfConstants, type IntervalHistogram } from "node:perf_hooks";
+import type { Steps } from "./stepping";
 
 const num = (v: string | undefined, d: number) => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
 /** RN_SLOW=off turns every line off (the measuring stays: it costs two clock reads). */
@@ -166,6 +167,27 @@ export function timed<T>(label: string, work: () => T, what?: () => string): T {
   }
   note(label, performance.now() - t0, what);
   return out;
+}
+
+/** `timed` for work in steps (lib/stepping.ts): its own time alone, without what ran between its steps. */
+export function* timedSteps<T>(label: string, g: Steps<T>): Steps<T> {
+  watchLoop();
+  let ms = 0;
+  try {
+    for (;;) {
+      const t0 = performance.now();
+      let r: IteratorResult<void, T>;
+      try {
+        r = g.next();
+      } finally {
+        ms += performance.now() - t0;
+      }
+      if (r.done) return r.value;
+      yield;
+    }
+  } finally {
+    note(label, ms);
+  }
 }
 
 /** Count the time since `t0` (performance.now()) under `label`: for a stretch of a longer function that has no function of its own. */

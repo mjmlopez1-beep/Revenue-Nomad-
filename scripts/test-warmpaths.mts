@@ -303,7 +303,7 @@ async function main() {
     const m0 = mails.length;
     check("nothing is sent by looking", mails.length === m0);
     const sent = await G.performGrow("tok-mem_ann", { type: "grow.invite", cand: pat.id, how: "send" });
-    check("Send: one email, to Pat, through the single invite", /Sent/.test(sent.message) && mails.length === m0 + 1 && mails[mails.length - 1].to === "pat.outsider@example.com");
+    check("Send: one email, to Pat, through the single invite", /^Merlin emailed Pat your /.test(sent.message) && mails.length === m0 + 1 && mails[mails.length - 1].to === "pat.outsider@example.com");
     const again = await G.growMap("tok-mem_ann");
     check("invited: Pat is no longer offered", !again!.nudges.some((x) => x.first === "Pat"));
     // Ann has sent today's single invites (the daily room): Rae's nudge says so and Send is refused.

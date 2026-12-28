@@ -18,7 +18,8 @@
  *                   ranges, and the map ranks by fit before the number of people known;
  *   FUNC-3, FUNC-5  the rate chart's own-rate line, a rate never listed twice, a mark for every signal.
  * Part 2, the pages (a server of its own, next start, and Chromium): the proposal's Send and Download buttons, Contracts'
- * list, Home's best move, Warm Paths' label, Hiring now, Find's chips, Evidence Bank's Build this for me, the bell.
+ * list, Home's best move, Warm Paths' label, Hiring now, Find's chips, Evidence Bank's Build this for me, the bell,
+ * and Crystal Ball's buttons on Free, from 320 to 1280 wide.
  * Every person and company is made up; the folder is removed at the end.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -51,7 +52,7 @@ if (made.status !== 0 || !existsSync(path.join(dir, "jo.json"))) {
   rmSync(dir, { recursive: true, force: true });
   process.exit(1);
 }
-const JO = JSON.parse(readFileSync(path.join(dir, "jo.json"), "utf8")) as { id: string; token: string; seatsCo: string; giants: string[]; proposal: string | null; entry: string[]; leaders: string[] };
+const JO = JSON.parse(readFileSync(path.join(dir, "jo.json"), "utf8")) as { id: string; token: string; seatsCo: string; giants: string[]; free: string; proposal: string | null; entry: string[]; leaders: string[] };
 const worldLog = made.stdout;
 
 const shared: NodeJS.ProcessEnv = {
@@ -472,6 +473,55 @@ async function pages() {
       check(`the bell's count drops after opening one (${n0} before)`, n1 === n0 - 1, { n0, n1 });
     } else console.log("NOTE the made-up member has no new notification: the bell's count is checked by rule only");
     await p.close();
+  }
+  // Crystal Ball as a member on Free sees it: the first move's button has the longest words of all, "Open free · your first
+  // move" (lib/radar/types.ts CRYSTAL_OPEN_ONE).
+  console.log("\nThe pages: Crystal Ball on Free, no button's words cut");
+  {
+    const cf = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    await cf.addCookies([{ name: "rn_table", value: JO.free, url: BASE }]);
+    const p = await cf.newPage();
+    for (const w of [320, 360, 390, 768, 1280]) {
+      await p.setViewportSize({ width: w, height: 844 });
+      await p.goto(`${BASE}/?p=radar`, { waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
+      await p.locator(".op-acts [data-co-act='open']", { hasText: "Open free" }).first().waitFor({ timeout: 20_000 }).catch(() => {});
+      await p.waitForTimeout(500);
+      const got = await p.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>(".op-main button:not(.op-hit), .op-main a:not(.op-hit)")]
+          .filter((b) => b.getClientRects().length && b.innerText.trim())
+          .map((b) => {
+            const r = document.createRange();
+            r.selectNodeContents(b);
+            const [t, x] = [r.getBoundingClientRect(), b.getBoundingClientRect()];
+            return { t: b.innerText.replace(/\s+/g, " ").trim().slice(0, 40), fits: t.left >= x.left - 1 && t.right <= x.right + 1, w: Math.round(x.width), words: Math.round(t.width) };
+          }),
+      );
+      const cut = got.filter((x) => !x.fits);
+      check(`${w} wide: the free first move's button is there, and every button on a card holds its words`, got.some((x) => /^Open free/.test(x.t)) && !cut.length, { buttons: got.length, cut: cut.slice(0, 6) });
+    }
+    // Two more on Free: the top bar's button on a tablet, and Close my account on the narrowest phone.
+    await p.setViewportSize({ width: 768, height: 844 });
+    await p.locator(".ws-add:visible").first().waitFor({ timeout: 20_000 }).catch(() => {});
+    const add = await p.evaluate(() => {
+      const b = [...document.querySelectorAll<HTMLElement>(".ws-add")].find((x) => x.getClientRects().length);
+      if (!b) return null;
+      return { t: b.innerText.trim(), words: getComputedStyle(b).color, under: getComputedStyle(b).backgroundColor };
+    });
+    const light = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).reduce((n, x) => n + Number(x), 0) / 765;
+    check("768 wide: Earn credits in the top bar is dark on light", !!add && add.t === "Earn credits" && light(add.under) - light(add.words) > 0.5, add);
+    await p.setViewportSize({ width: 320, height: 844 });
+    await p.goto(`${BASE}/?p=account`, { waitUntil: "domcontentloaded", timeout: 60_000 }).catch(() => {});
+    const close = p.locator("[data-close-account] > .btn");
+    await close.waitFor({ timeout: 20_000 }).catch(() => {});
+    const inside = await p.evaluate(() => {
+      const b = document.querySelector<HTMLElement>("[data-close-account] > .btn");
+      if (!b) return null;
+      const r = document.createRange();
+      r.selectNodeContents(b);
+      return { words: Math.round(r.getBoundingClientRect().width), w: Math.round(b.getBoundingClientRect().width), card: Math.round(b.closest("section")!.getBoundingClientRect().right), right: Math.round(r.getBoundingClientRect().right) };
+    });
+    check("320 wide: Close my account holds its words, inside its card", !!inside && inside.words <= inside.w && inside.right <= inside.card, inside);
+    await cf.close();
   }
   await browser.close();
 }

@@ -164,7 +164,7 @@ export const WARM_OPEN_WORDS: Record<WarmOpenWhy, string> = { know: "Open becaus
  */
 export const WARM_OPENS = {
   /** Warm Paths and My Network, on Free. */
-  line: "Know someone at a company? It opens for you, free.",
+  line: "A company opens free when you know someone there.",
   /** The connections file and the contacts file. */
   file: "Upload your connections. Every company where Merlin has someone you know on record opens, free.",
   /** Connect Google. */

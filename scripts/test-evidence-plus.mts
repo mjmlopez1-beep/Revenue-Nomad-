@@ -260,7 +260,7 @@ async function main() {
   const named = Qa.quoteAsk({ ...noQuote, quote: { text: "", by: "Sam Lee", title: "CEO", where: "" } } as never, { name: "Jordan Avery" });
   check("  greets the person named for the quote by first name", named.body.startsWith("Hi Sam,"), named.body.slice(0, 40));
   const sheet = renderToStaticMarkup(h(CK.QuoteAskSheet, { c: noQuote as never, me: { name: "Jordan Avery" }, onClose: () => {} }));
-  check("the sheet: Open in email, Copy the note, and Merlin never sends it", sheet.includes("Open in email") && sheet.includes("Copy the note") && sheet.includes("Merlin never sends it") && sheet.includes("data-quote-ask"), sheet.slice(0, 400));
+  check("the sheet: Open in email, Copy the note, and Merlin never sends it", sheet.includes("Open in email") && sheet.includes("Copy the note") && sheet.includes("You send this yourself.") && sheet.includes("data-quote-ask"), sheet.slice(0, 400));
 
   /* ===== 7. Closest proof on the company page ===== */
   console.log("\n7. Closest proof on the company page");

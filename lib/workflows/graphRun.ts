@@ -422,7 +422,7 @@ async function segment(cx: Cx, S: G.GNode[]): Promise<"ok" | "discard" | "failed
           for (const x of toBuy) {
             const n = nodeByStep(cx, paid, x.key);
             run.bought.push(n.id);
-            put(cx, n, "done", x.key === "open" ? "Opened the company. It is yours to see now." : x.key === "dm" ? "Opened who decides: their name and title are on the company's page." : x.key === "email" ? "Opened their email: it is on the company's page, for you to write from." : "Opened the company for the note.", q.per[x.key] ?? 0);
+            put(cx, n, "done", x.key === "open" ? "Opened the company." : x.key === "dm" ? "Opened who decides: their name and title are on the company's page." : x.key === "email" ? "Opened their email: it is on the company's page, for you to write from." : "Opened the company for the note.", q.per[x.key] ?? 0);
           }
           await refreshCompany(cx);
         } catch (e) {
@@ -561,7 +561,7 @@ async function freeNodes(cx: Cx, S: G.GNode[], waiting: boolean, again?: Set<str
           w.drafts.unshift({ id, wf: cx.g.id, at: iso(cx.nowMs), company: run.event.company!, companyName: now.name!, subject: oneLineWf(d.subject, 160), body: String(d.body).slice(0, WF_LIMITS.body) });
           capWorkflows(w, cx.nowMs);
         });
-        put(cx, n, "done", "A note is drafted in Messages, in your voice. It is a draft: nothing is sent.", cur?.credits ?? 0, { output: { "Draft subject": d.subject, "Draft body": d.body } });
+        put(cx, n, "done", "Your draft note is in Messages.", cur?.credits ?? 0, { output: { "Draft subject": d.subject, "Draft body": d.body } });
         continue;
       }
       if (k === "pipe" || k === "way") {
@@ -838,11 +838,12 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       const s = await loadState();
       const e = s.pipeline?.[m.id]?.entries.find((x) => x.companyId === ev.companyId);
       if (!e) return void put(cx, n, "skipped", "It isn't in your pipeline yet. Add to my targets first.");
-      const { STAGE_WORDS } = await import("../pipeline");
+      const { STAGE_WORDS, pipe2On } = await import("../pipeline");
       const stage = String(s0.stage ?? "replied") as keyof typeof STAGE_WORDS;
       if (cx.test) return void put(cx, n, "done", `Test: would move the deal to ${STAGE_WORDS[stage]}. Nothing was moved.`);
+      if (pipe2On() && e.stage === "won" && stage !== "won") return void put(cx, n, "skipped", "That deal is won, so nothing was moved.");
       const { perform } = await import("../table");
-      await perform(m.token, { type: "pipeline.move", id: e.id, stage } as never);
+      await perform(m.token, { type: "pipeline.move", id: e.id, stage, from: e.stage } as never);
       return void put(cx, n, "done", `Moved the deal to ${STAGE_WORDS[stage]}.`, 0, { output: { Stage: STAGE_WORDS[stage] } });
     }
     case "act.invite": {
@@ -1235,7 +1236,7 @@ async function sendNode(cx: Cx, n: G.GNode): Promise<string[] | "pause"> {
       cx,
       `draft:${visitKey}`,
       { id: `wf2-draft:${visitKey}`, at: iso(cx.nowMs), kind: "workflow", line: "A note Merlin drafted waits in Messages", sub: `${oneLineWf(run.line, 100)} · ${cx.g.name}`, href: "/?p=messages", alert: `wf:${cx.g.id}` },
-      s0.email === true ? { line: "A note Merlin drafted waits in Messages. Nothing was sent.", href: "/?p=messages" } : null,
+      s0.email === true ? { line: "Your draft note is in Messages.", href: "/?p=messages" } : null,
     );
     return ["skipped"];
   }
@@ -1493,7 +1494,7 @@ export function answerRunFull(memberId: string, runId: string, yes: boolean, ori
       throw new RunAnswer("That run isn't waiting anymore.");
     }
     const w = cx.run.wait;
-    if (w.kind === "wait" || w.kind === "reply") throw new RunAnswer("That run is waiting on time, not on you. It carries on by itself.");
+    if (w.kind === "wait" || w.kind === "reply") throw new RunAnswer("That run is waiting for a set time. You don't need to do anything.");
     // Past its time limit: refused here, whether or not the scheduler has got to it. The run takes what the scheduler would.
     const approvedAlready = async () => {
       const st = !cx.test && w.kind === "send" ? (await import("../send")).workflowNoteStatus(await loadState(), memberId, w.outbox ?? "") : null;
@@ -1517,14 +1518,14 @@ export function answerRunFull(memberId: string, runId: string, yes: boolean, ori
       const st = send.workflowNoteStatus(await loadState(), memberId, w.outbox ?? "");
       if (!yes) {
         if (st?.status === "draft" || st?.status === "grant") await send.dropWorkflowNote(memberId, w.outbox!);
-        await resumeBy(cx, "skipped", "You skipped it. Nothing was sent.");
-        return said("Skipped. Nothing was sent.");
+        await resumeBy(cx, "skipped", "You skipped it, so it wasn't sent.");
+        return said("Nothing was sent.");
       }
       // "I sent it myself": the member sent it from their own Gmail window. Merlin's copy goes, unsent, and the run carries on as sent.
       if (edit.myself) {
         if (st && st.status !== "draft" && st.status !== "grant") throw new RunAnswer("That note is already on its way from Merlin.");
         if (st) await send.dropWorkflowNote(memberId, w.outbox!);
-        await resumeBy(cx, "sent", "You sent it yourself, from your own Gmail. Merlin sent nothing.");
+        await resumeBy(cx, "sent", "You sent it yourself, from your own Gmail.");
         return said("Noted: you sent it yourself. Merlin sent nothing, and carries on from here.");
       }
       // A note still waiting on Google's permission (the member came back without giving it) can be tapped again.
@@ -1545,7 +1546,7 @@ export function answerRunFull(memberId: string, runId: string, yes: boolean, ori
         return said("Google asks you once for the permission to send. Open your outbox to finish.", { grant: a.grant, outbox: a.item.id });
       }
       await resumeBy(cx, "sent", "You approved it: it goes from your Gmail.");
-      return said("Approved. It goes from your Gmail in 30 seconds: Undo is in your outbox.", { outbox: a.item.id, sendAt: a.item.sendAt });
+      return said("Your note goes from your Gmail in 30 seconds: Undo is in your outbox.", { outbox: a.item.id, sendAt: a.item.sendAt });
     }
     return said(await capAnswer(cx, yes));
   });
@@ -1589,7 +1590,7 @@ async function capAnswer(cx: Cx, yes: boolean): Promise<string> {
   const at = iso(cx.nowMs);
   const deferred = run.deferred.map((id) => cx.byId.get(id)!).filter(Boolean);
   if (!yes) {
-    for (const n of deferred) put(cx, n, "skipped", "You said no. Nothing was spent.", 0);
+    for (const n of deferred) put(cx, n, "skipped", "You said no, so you weren't charged.", 0);
     run.ask = { ...(run.ask ?? { credits: 0 }), answer: "no", at };
     run.deferred = [];
     await drive(cx);
@@ -1716,7 +1717,7 @@ function tickOne(memberId: string, runId: string, origin: string | undefined, no
         r.note = NOT_SENT_YET;
         return persist(cx).then(() => true);
       }
-      if (!st || st.status === "cancelled") return resumeBy(cx, "skipped", "You skipped it in your outbox. Nothing was sent.").then(() => true);
+      if (!st || st.status === "cancelled") return resumeBy(cx, "skipped", "You skipped it in your outbox, so it wasn't sent.").then(() => true);
       if (w.expires <= nowIso) return expireTap(cx).then(() => true);
       return false;
     }
@@ -1736,7 +1737,7 @@ async function expireTap(cx: Cx): Promise<void> {
   if (cx.test) return resumeBy(cx, "expired", "Test: nobody tapped it in time.");
   if (w.outbox) await (await import("../send")).dropWorkflowNote(cx.m.id, w.outbox);
   const out = G.outEdges(cx.ver, w.node, "expired").length ? "expired" : "skipped";
-  await resumeBy(cx, out, "Nobody tapped it in time. Nothing was sent.");
+  await resumeBy(cx, out, "Nothing was sent because the time to approve it ran out.");
 }
 
 /** A reply since the wait began: Your pipeline saw it (a reply on Merlin, Gmail headers, a meeting), or the outbox marked the note replied. */

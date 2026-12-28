@@ -205,7 +205,7 @@ export function answer(p: RoutePlan, r: Pick<RouteShape, "between">, op: StepOp,
   const at = p.step;
   if (p.fromCant) return { ok: false, refused: "Go with plan B first, or pick another route.", at };
   if (at > p.steps) return { ok: false, refused: "Every step is done.", at };
-  if (step !== at) return { ok: false, refused: "That step has moved on. Here is where your plan is now.", at };
+  if (step !== at) return { ok: false, refused: "You've already done that step. Here's the one you're on.", at };
   const kind = stepKind(r, at);
   const allowed: Record<StepKind, StepOp[]> = { ask: ["sent"], wait: ["intro", "noreply", "nudged", "cant"], meet: ["booked", "noreply", "nudged", "cant"] };
   if (!allowed[kind].includes(op)) return { ok: false, refused: "That isn't what this step asks for.", at };

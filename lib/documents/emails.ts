@@ -95,7 +95,7 @@ export function docDoneEmail(o: { name: string; title: string; signers: string[]
 /** To the member: a signer declined. */
 export function docDeclinedEmail(o: { member: string; signer: string; title: string; reason: string; app: string }): Mail {
   const subject = `${oneLine(o.signer).slice(0, 80)} declined ${oneLine(o.title).slice(0, 120)}`;
-  const lead = `${oneLine(o.signer)} declined to sign. The links stopped working for everyone.`;
+  const lead = `${oneLine(o.signer)} declined to sign. Nobody can sign it now.`;
   const reason = oneLine(o.reason).slice(0, 1000);
   const next = "Copy it to change and send again from Proposals on Merlin, or ask them what would work.";
   const f = foot();
@@ -117,7 +117,7 @@ export function docDeclinedSignerEmail(o: { name: string; decliner: string; memb
   const member = oneLine(o.member).slice(0, 80) || "the sender";
   const subject = `${title} was declined and will not be completed`;
   const lead = `You signed ${title}, but ${decliner} declined to sign it. The document will not be completed, and your signature on it is not used.`;
-  const next = `There is nothing more to do. ${member} knows, and can send a new one.`;
+  const next = `You don't need to do anything. ${member} can send a new one.`;
   const f = foot();
   const text = [`Hi ${first(o.name)},`, "", lead, "", next, "", ...f.text].join("\n");
   const body = [mailH("This document was declined"), mailP(escHtml(lead)), mailP(escHtml(next))].join("\n");

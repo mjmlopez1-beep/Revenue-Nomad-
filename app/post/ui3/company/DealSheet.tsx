@@ -10,7 +10,7 @@ import { useToast } from "../../../ui/shared";
 import { Charge } from "../../Charge";
 import { FixMenu } from "../../PipelineParts";
 import type { CoInfo } from "../../model";
-import { pipelineAct } from "../../pipelineStore";
+import { pipelineAct, usePipeline, valueChange } from "../../pipelineStore";
 import { useApp } from "../../shell/pages";
 import { Sheet } from "../../ui";
 
@@ -20,6 +20,8 @@ export function DealSheet({ deal, name, onClose }: { deal: PipelineRec; name: st
   const [value, setValue] = useState(deal.value ? String(deal.value) : "");
   const [pitch, setPitch] = useState(deal.pitch ?? "");
   const [busy, setBusy] = useState(false);
+  // A client ends with their work there, never as a lost deal (the new Pipeline).
+  const p2 = !!usePipeline(false).view?.pipe2;
   const run = async (a: Parameters<typeof pipelineAct>[0], close = false) => {
     if (busy) return;
     setBusy(true);
@@ -32,8 +34,8 @@ export function DealSheet({ deal, name, onClose }: { deal: PipelineRec; name: st
     <Sheet title={`Your deal with ${name ?? "this company"}`} onClose={onClose} dialog className="cop-sheet">
       <div className="cop-deal u3p" data-co-deal>
         <div className="cop-deal-s" role="radiogroup" aria-label="Stage">
-          {MOVE_STAGES.map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={deal.stage === s} disabled={busy} data-move={s} onClick={() => deal.stage !== s && void run({ type: "pipeline.move", id: deal.id, stage: s as MoveStage })}>
+          {MOVE_STAGES.filter((s) => !(p2 && deal.stage === "won" && (s === "lost" || s === "notnow"))).map((s) => (
+            <button key={s} type="button" role="radio" aria-checked={deal.stage === s} disabled={busy} data-move={s} onClick={() => deal.stage !== s && void run({ type: "pipeline.move", id: deal.id, stage: s as MoveStage, from: deal.stage })}>
               {STAGE_WORDS[s]}
             </button>
           ))}
@@ -42,7 +44,7 @@ export function DealSheet({ deal, name, onClose }: { deal: PipelineRec; name: st
           className="cop-deal-f"
           onSubmit={(e) => {
             e.preventDefault();
-            void run({ type: "pipeline.value", id: deal.id, value: value.trim() || null, pitch: pitch.trim() || null } as never, true);
+            void run(valueChange(deal, value, pitch) as never, true);
           }}
         >
           <label>

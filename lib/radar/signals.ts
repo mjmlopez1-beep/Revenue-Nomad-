@@ -45,7 +45,7 @@
  * company's recent fractional leadership seats, and, for an ended seat, why it ended.
  */
 import { undatedSeat } from "../seatNow";
-import { carriedAcross, committedVersion, isCommittedState, loadState, sameRecords, stateUnder, tableInternals as T, touchedBetween, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isCommittedState, loadState, sameRecords, sameRecordsSteps, stateUnder, tableInternals as T, touchedBetween, type Seed, type State } from "../table";
 import { isFullTimeRole } from "../matchRules";
 import { smallCompany } from "../decidesTitle";
 import { FRACTIONAL_TYPES } from "../tableFields";
@@ -58,12 +58,13 @@ import type { RadarKind } from "./types";
 import type { FundingCompany, FundingEvent } from "./sources/funding";
 import { raiseSignals } from "../funding/types";
 import {
-  GAP_FUNCTIONS, GAP_MIN_BAND, GAP_MIN_SHARE, GAP_STAGES, GAP_STARTS, HEADCOUNT_PRIORS, REHIRE_MONTHS, SIZE_BANDS, TENURE_MARKS, TENURE_UNTIL, countTransitions, dayInMonthMs, isStage, monthIndex, monthSpan, propensity, windowOpensMs,
+  GAP_FUNCTIONS, GAP_MIN_BAND, GAP_MIN_SHARE, GAP_STAGES, GAP_STARTS, HEADCOUNT_PRIORS, REHIRE_MONTHS, SIZE_BANDS, TENURE_MARKS, TENURE_UNTIL, countTransitions, countTransitionsSteps, dayInMonthMs, isStage, monthIndex, monthSpan, propensity, windowOpensMs,
   type SeatPoint, type TransitionCounts,
 } from "./predict";
 import { fnKnow, leaderDepartureOk, teamReadAt } from "../leaders/types";
 import { datedByDay, leadershipByCompany, waveFindings, waveFindingsSteps, type WaveFinding, type WaveInfo } from "./wave1";
 import { forAll, STEP_EVERY, runSliced, runSync, stepAt } from "./steps";
+import { together } from "../stepping";
 import { timed } from "../slow";
 import { isNewHolding, newsDay } from "../investors/types";
 import { peopleMovesEnabled } from "../people/moves";
@@ -374,6 +375,21 @@ function passesOf(seed: Seed, s: State, nowMs: number): Map<string, unknown> {
   return by;
 }
 /**
+ * What passesOf asks at once after a save, made ready in steps: whether every record still reads as it did on the state the
+ * last passes were kept for (each fact, seat and person of both: 20 to 60 ms in one piece at 12,000 companies).
+ */
+async function sameFirst(seed: Seed, s: State, nowMs: number): Promise<void> {
+  const minute = Math.floor(nowMs / HOUR_MS);
+  // Another save may land while it looks: then the last passes are another state's, and that one is asked about.
+  for (let i = 0; i < 3; i++) {
+    const last = lastPass;
+    if (!last || last.s === s || last.seed !== seed || !last.byMinute.has(minute) || passMemo.get(s)?.byMinute.has(minute) || !ownPartsSame(last.s, s)) return;
+    await sameReady(seed, last.s, s);
+    if (lastPass === last) return;
+  }
+}
+const sameReady = (seed: Seed, a: State, b: State) => runSliced(sameRecordsSteps(seed, a, b), "same");
+/**
  * A pass worked out at once on a served state: it holds the server's thread for the whole pass. Every reader on a served
  * state warms first (warmPasses, in steps); one that did not is said in the log by the pass's name, and refused outright
  * under RN_STRICT_PASSES=1 (the checks), so a cold read cannot come back unnoticed.
@@ -658,6 +674,7 @@ const passesUnderWay = new WeakMap<Map<string, unknown>, Map<string, Promise<unk
 async function passKeptSliced<X>(seed: Seed, s: State, nowMs: number, key: string, steps: () => Generator<void, X>, fresh = false): Promise<X> {
   if (!isCommittedState(s)) return runSync(steps());
   if (restore) await (restoring ??= restore(seed, s).catch(() => undefined));
+  await sameFirst(seed, s, nowMs);
   const by = passesOf(seed, s, nowMs);
   // `fresh`: never one the last release's code made (kept as the hour before's, which a look begun before the turn of the hour asks for).
   const kept = () => by.has(key) && !(fresh && goneAt.has(by.get(key) as object));
@@ -772,15 +789,19 @@ export function observedTransitions(seed: Seed, s: State): TransitionCounts {
   else countsMemo.set(s, out);
   return out;
 }
+function* transitionSteps(seed: Seed, s: State): Generator<void, TransitionCounts> {
+  return yield* countTransitionsSteps(yield* seatPointsSteps(seed, s));
+}
 /** observedTransitions with its pass over every seat in steps (lib/radar/steps.ts). `fresh`: never the counts from before. */
 export async function observedTransitionsSliced(seed: Seed, s: State, fresh = false): Promise<TransitionCounts> {
   s = stateUnder(s);
+  const last = lastCounts;
+  if (last && last.s !== s && last.seed === seed && !countsMemo.has(s) && isCommittedState(s) && ownPartsSame(last.s, s)) await sameReady(seed, last.s, s);
   const c = countsMemo.get(s) ?? (fresh ? countsSame(seed, s) : countsBefore(seed, s));
   if (c) return c;
-  const points = await runSliced(seatPointsSteps(seed, s), "transitions");
+  const out = await runSliced(transitionSteps(seed, s), "transitions");
   const had = countsMemo.get(s);
   if (had) return had;
-  const out = countTransitions(points);
   if (isCommittedState(s)) keepCounts(seed, s, out);
   else countsMemo.set(s, out);
   return out;
@@ -856,11 +877,32 @@ function* readTableSteps(seed: Seed, s: State, nowMs: number, hiMs = nowMs): Gen
   stepAt("graph");
   yield* T.graphSteps(seed, s);
   stepAt("read");
+  yield* seatsSteps(seed, s);
+  yield;
   const r = readTable(seed, s, nowMs, hiMs);
   yield;
   stepAt("read-wave");
   yield* r.waveSteps();
   return r;
+}
+/** Each company's seats, in the graph's order. Kept for a served state's graph, in steps where the reader can wait (readTableSteps): read it, never change it. */
+const seatsKept = new WeakMap<object, Map<string, EngNode[]>>();
+const seatsGoing = new WeakMap<object, Generator<void, Map<string, EngNode[]>>>();
+function* seatsSteps(seed: Seed, s: State): Generator<void, Map<string, EngNode[]>> {
+  const g = T.graph(seed, s);
+  const make = function* () {
+    let step = 0;
+    const by = new Map<string, EngNode[]>();
+    for (const e of g.engagements.values()) {
+      if ((++step & STEP_EVERY) === 0) yield;
+      const l = by.get(e.companyId);
+      if (l) l.push(e);
+      else by.set(e.companyId, [e]);
+    }
+    if (isCommittedState(s)) seatsKept.set(g, by);
+    return by;
+  };
+  return yield* isCommittedState(s) ? together(seatsGoing, g, () => seatsKept.get(g), make) : make();
 }
 function readShared(seed: Seed, s: State, nowMs: number, hiMs: number) {
   const g = T.graph(seed, s);
@@ -869,12 +911,7 @@ function readShared(seed: Seed, s: State, nowMs: number, hiMs: number) {
   const idx = T.memberIndex(seed, s);
 
   // Each company's seats, and the functions it has a hire in.
-  const byCompany = new Map<string, EngNode[]>();
-  for (const e of g.engagements.values()) {
-    const l = byCompany.get(e.companyId) ?? [];
-    l.push(e);
-    byCompany.set(e.companyId, l);
-  }
+  const byCompany = runSync(seatsSteps(seed, s));
   const leadsKind = (companyId: string) =>
     Object.entries(s.leaders?.[companyId]?.functions ?? {})
       .filter(([, l]) => l.kind === "fractional" || l.kind === "interim")

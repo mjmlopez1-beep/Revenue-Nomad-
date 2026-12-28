@@ -171,7 +171,7 @@ const settled = await t.perform("tok-admin", { type: "fix", ...T("revenue"), val
 check("  an admin's fix settles a member's open one", /for everyone now/.test(settled.message ?? "") && !(await salCell("tok-two", "revenue"))?.fix && (await salCell("tok-sal", "revenue"))?.v === "$5M–$20M", [settled.message, await salCell("tok-sal", "revenue")]);
 await t.perform("tok-two", { type: "unlock", entity: "company", id: bl!.id, field: "identity" });
 const siteFix = await t.perform("tok-two", { type: "fix", ...T("website"), value: "blinkhall.net" });
-check("the website takes a fix like any fact", /Fixed the website/.test(siteFix.message ?? ""), siteFix.message);
+check("the website takes a fix like any fact", /You see .+ now/.test(siteFix.message ?? ""), siteFix.message);
 
 console.log("\nThe page's own code");
 const keyFacts = src("app/post/ui3/company/Cards.tsx");

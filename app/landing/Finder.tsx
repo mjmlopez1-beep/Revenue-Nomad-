@@ -413,7 +413,7 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
           <h2 className="lp-h2" id="find-h">
             What are you looking for?
           </h2>
-          <p className="lp-lead">Pick your function and a question. The answer is on Merlin today.</p>
+          <p className="lp-lead">Pick your function and a question to see what Merlin has on file.</p>
         </div>
 
         <div className="lp-ask">

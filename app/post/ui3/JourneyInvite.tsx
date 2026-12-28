@@ -255,7 +255,7 @@ export function JourneyInvite() {
             data-post-linkedin
             onClick={() => {
               // LinkedIn's share page takes the link only: the message is copied too, to paste above it.
-              void copyText(message).then((ok) => ok && toast("The message is copied too. Paste it into your post."));
+              void copyText(message).then((ok) => ok && toast("Your message is copied. Paste it into your post."));
               mark();
             }}
           >
@@ -265,7 +265,7 @@ export function JourneyInvite() {
             {copied === "message" ? "Copied. Paste it to a fractional you know." : "Copy a ready message with the link"}
           </button>
         </div>
-        <p className="jri-muted">Merlin sends nothing from here. Only you send it.</p>
+        <p className="jri-muted">You send this yourself.</p>
       </section>
     </div>
   );

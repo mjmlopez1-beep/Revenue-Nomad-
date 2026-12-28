@@ -32,6 +32,7 @@ import { crystalFits, icpIsBlank, nearIcp, type FitFacts } from "./idealClient";
 import { ownCompanyIds } from "./matchRules";
 import { isLeadOpening, roleGeoOk } from "./roleLevel";
 import { minFitOk } from "./fitFloor";
+import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import type { Icp } from "./tableTypes";
 import type { PathSource } from "./paths/types";
 
@@ -142,7 +143,9 @@ export function hiringFit(icp: Icp | null | undefined, facts: FitFacts): "fit" |
  * apart. Never a company the member hid from their lists, and never one of their own (ownCompanyIds: a client, a seat on
  * the record that is theirs), so the count agrees with Companies' rows (targetsModel baseRows).
  */
-export function hiringOf(infos: readonly CoInfo[], me: HiringMe): HiringCount {
+export const hiringOf = (infos: readonly CoInfo[], me: HiringMe): HiringCount => runSync(hiringSteps(infos, me));
+/** hiringOf in steps (lib/stepping.ts), for the server: every company of the member's table is read. */
+export function* hiringSteps(infos: readonly CoInfo[], me: HiringMe): Steps<HiringCount> {
   const fn = countedFn(me.function ?? null);
   const hidden = new Set(me.ui3Hidden ?? []);
   const own = ownCompanyIds({ clients: me.clients, yours: infos.filter((i) => i.engs.some((e) => e.yours)).map((i) => i.c.id) });
@@ -151,7 +154,10 @@ export function hiringOf(infos: readonly CoInfo[], me: HiringMe): HiringCount {
   let roles = 0;
   let outside = 0;
   let close = 0;
+  let at = 0;
+  yield;
   for (const i of infos) {
+    if ((++at & STEP_EVERY) === 0) yield;
     if (hidden.has(i.c.id) || own.has(i.c.id)) continue;
     const t = hiringNowTest(i, me);
     if (!t) continue;

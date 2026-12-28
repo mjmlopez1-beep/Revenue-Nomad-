@@ -532,7 +532,7 @@ async function main() {
   embr = await recOf(TES, P.embr);
   bm = M.buildMove(embr, embrRow, undefined, tesMe);
   bf = M.noteFacts(bm, embrRow, tesMe, BASE)!;
-  check("then the note goes to the address she unlocked", bf.to?.email === "rhea@emberline.example" && bf.to.from === "unlocked on Merlin" && /to=rhea%40emberline\.example/.test(M.gmailLink(bf.to.email, "s", "b")) && /A short note to their email on file/.test(bm.line), [bf.to, bm.line]);
+  check("then the note goes to the address she unlocked", bf.to?.email === "rhea@emberline.example" && bf.to.from === "unlocked on Merlin" && /to=rhea%40emberline\.example/.test(M.gmailLink(bf.to.email, "s", "b")) && /Merlin wrote a short note to send from your own mail\./.test(bm.line), [bf.to, bm.line]);
   // The order (owner audit, Dec 22, 2026): someone they know, then a fractional there now by name, then the buyer, then one who left or is locked, then an open role.
   const someone = { name: "Sam Known", title: "VP Finance", email: null, warmth: "Warm" as const, last: null, meetings: 2, emails: 0, dm: true, google: false };
   check("someone the member knows comes before the buyer", M.wayIn(embr, embrRow, someone, tesMe).kind === "know");
@@ -807,7 +807,7 @@ async function main() {
   check("an admin's view has nobody's voice, moves or network", !/Regards,|"voice"|"moves"/.test(admin) && !found(admin, NETWORK_WORDS.filter((w) => w.length > 5)).length);
   check("Tess's table is still the same, and the shared table still wasn't built again", JSON.stringify(sortKeys((await T.buildView(TES)).companies)) !== "" && T.sharedViewStats().builds === stats0.builds);
   r = await act(MOR, { type: "voice", remove: true });
-  check("Remove takes it away", /removed/.test(r.message) && !(await T.buildView(MOR)).me!.voice);
+  check("Remove takes it away", /plain template/.test(r.message) && !(await T.buildView(MOR)).me!.voice);
 
   // The connector: conclusions only, shown first, saved once the member agrees.
   const ctx = await ctxOf(MOR);

@@ -92,6 +92,13 @@ const goBack = (id: string) => {
     ownBack = null;
   }
 };
+/**
+ * The member went Back or Forward a moment ago: a page being drawn now is one they return to. Kept here, for the browser calls
+ * the listeners of its window in the order they were added, and the app draws the page before one of the page's own is called.
+ */
+let poppedAt = 0;
+const RETURN_MS = 1500;
+export const justCameBack = () => Date.now() - poppedAt < RETURN_MS;
 if (typeof window !== "undefined") {
   // Capture: before the app's own popstate listeners (TradingPost, the Add form's guard) on the same window.
   window.addEventListener(
@@ -104,6 +111,7 @@ if (typeof window !== "undefined") {
         e.stopImmediatePropagation();
         return;
       }
+      poppedAt = Date.now();
       const i = backEntries.findIndex((x) => x.id === at);
       const above = backEntries.slice(i + 1).filter((x) => x.pushed);
       if (!above.length) {

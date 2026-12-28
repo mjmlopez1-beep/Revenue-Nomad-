@@ -423,14 +423,14 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
     );
   }
   if (has("dm")) lines.push(`Who decides: ${creditWords(v.prices.person)} for their name and title. Nothing when nobody is on file, or you have them already.`);
-  if (has("draft")) lines.push("A note is a template in your voice: no credits. It waits in Messages as a draft. Nothing is sent.");
+  if (has("draft")) lines.push("A note is a template in your voice: no credits. It waits in Messages until you send it.");
   if (b.trigger === "call")
     lines.push(
       v.calls?.ai
         ? "No credits. Merlin reads the call and writes the drafts. A new proposal uses one of your proposals. The transcript is read for the run and never kept."
         : "No credits. Merlin's own rules read the call and fill your template. The transcript is read for the run and never kept.",
     );
-  lines.push(ceil.total ? `Each run is quoted just before it spends, and spends exactly that. Merlin's daily limits still apply. You have ${creditWords(v.credits)}.` : "Every step here is free. Nothing ever spends a credit.");
+  lines.push(ceil.total ? `Each run is quoted just before it spends, and spends exactly that. Merlin's daily limits still apply. You have ${creditWords(v.credits)}.` : "Every step here is free.");
   const say = sayFlow({ ...b, call: b.trigger === "call" ? call : null }, listName);
   const ready = b.steps.length > 0 && (b.scope.kind !== "list" || !!b.scope.list) && !trigHeld(b.trigger) && !b.steps.some((s) => stepHeld(s.key)) && !(info.funding && !v.funding) && !(info.calls && !v.calls);
   const recorders = v.calls?.recorders ?? [];
@@ -620,7 +620,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
       </div>
       <div className="al-b-cost">
         <span className="al-kicker">WHAT A RUN COSTS</span>
-        <strong>{ceil.total ? costWords(ceil.total) : "Free. Every step is free."}</strong>
+        <strong>{ceil.total ? costWords(ceil.total) : "Every step is free."}</strong>
         {lines.map((l) => (
           <span key={l}>{l}</span>
         ))}
@@ -654,7 +654,7 @@ export function WorkflowBuilder({ b, set, v, busy, onClose, onSave, onRemove }: 
       <div className="al-b-foot">
         <strong>{say}</strong>
         <div className="al-b-go">
-          <span className="al-sub">{ready ? (ceil.total ? `${costWords(ceil.total)}. Turn it off any time.` : b.trigger === "call" ? "No credits. Drafts only: nothing goes to the client." : "Free. Turn it off any time.") : info.funding && !v.funding ? "Funding filings aren't switched on yet." : "Pick what it watches and one thing to do."}</span>
+          <span className="al-sub">{ready ? (ceil.total ? `${costWords(ceil.total)}. Turn it off any time.` : b.trigger === "call" ? "Uses no credits and sends the client nothing." : "Free. You can turn it off any time.") : info.funding && !v.funding ? "Funding filings aren't switched on yet." : "Pick what it watches and one thing to do."}</span>
           {b.id && !removing && (
             <button type="button" className="btn btn-sm wf-edit" disabled={busy} onClick={() => setRemoving(true)}>
               Remove

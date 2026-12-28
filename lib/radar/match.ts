@@ -754,6 +754,7 @@ export function* beforeSteps(seed: Seed, s: State, fn: string | null): Steps<str
   if (hit) return hit;
   // One run for everyone waiting on the same state, whatever their function.
   const infos = yield* together(infosGoing, s, () => infosLast.get(s), () => makeInfos(seed, s));
+  yield;
   const made = m.get(k);
   if (made) return made;
   const out = beforeOrder(infos, fn).suggested;

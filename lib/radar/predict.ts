@@ -19,6 +19,7 @@
  *   timing(t): how strong the signal is t months after A started, from the rule's gap window.
  *   band: High, Medium or Low from the final score, never a percentage.
  */
+import { STEP_EVERY, runSync, type Steps } from "../stepping";
 import { GTM_FUNCTIONS } from "../tableFields";
 
 /* ---------- stages and ownership ---------- */
@@ -317,10 +318,14 @@ export const monthIndex = (ym: string): number | null => {
  * different function that starts after it. Filed under B's stage (the stage when the company made
  * the next hire) and under "all". `before` (a month index): only seats that started before it.
  */
-export function countTransitions(seats: SeatPoint[], before = Infinity): TransitionCounts {
+export const countTransitions = (seats: SeatPoint[], before = Infinity): TransitionCounts => runSync(countTransitionsSteps(seats, before));
+/** The same, in steps. */
+export function* countTransitionsSteps(seats: SeatPoint[], before = Infinity): Steps<TransitionCounts> {
   const out = emptyCounts();
+  let at = 0;
   const by = new Map<string, { fn: string; m: number; stage: Stage | null }[]>();
   for (const x of seats) {
+    if ((++at & STEP_EVERY) === 0) yield;
     const m = monthIndex(x.ym);
     if (m === null || m >= before) continue;
     const l = by.get(x.companyId) ?? [];
@@ -333,6 +338,7 @@ export function countTransitions(seats: SeatPoint[], before = Infinity): Transit
     r[b] = (r[b] ?? 0) + 1;
   };
   for (const list of by.values()) {
+    if ((++at & STEP_EVERY) === 0) yield;
     list.sort((a, b) => a.m - b.m || a.fn.localeCompare(b.fn));
     let any = false;
     for (let i = 0; i < list.length; i++) {

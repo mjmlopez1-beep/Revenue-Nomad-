@@ -40,9 +40,10 @@ import { baseSteps, fractionalRecords, recordSteps } from "./fractionals";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
 import { timed } from "./slow";
-import { directoryCount } from "@/app/post/fractionalsModel";
+import { directoryCountSteps } from "@/app/post/fractionalsModel";
 import { crystalCompanyIds, warmCrystal } from "./radar";
-import { contactsOf } from "./paths";
+import { connFast } from "./mcp/fast";
+import { contactsOf, contactsSteps } from "./paths";
 import { personOfContact } from "./paths/find";
 import { worldOf } from "./paths/world";
 import { linksOf, pairOk } from "./paths/links";
@@ -187,10 +188,11 @@ function ctxBuild(seed: Seed, s: State, me: Member, nowMs: number) {
   /** A record someone made to try Merlin ("Northwind Test Company", lib/scan/clean.ts isTestRecordName): never named, or counted as a company both know, for a real member (DATA-5). */
   const testCo = (companyId: string) => !meTest && isTestRecordName(g.companies.get(companyId)?.seedFields.name ?? g.companies.get(companyId)?.name);
   const companyName = (companyId: string) => (g.companies.has(companyId) && !hiddenCo(companyId) && !testCo(companyId) ? g.companies.get(companyId)!.name : null);
-  const pubCompany = new Map<string, string>();
-  for (const id of g.companies.keys()) pubCompany.set(T.pubId(id), id);
-  const pubSeat = new Map<string, string>();
-  for (const id of g.engagements.keys()) pubSeat.set(T.pubId(id), id);
+  // One list of ids for everyone who reads this graph, a company's and a seat's told apart by the graph itself.
+  const ids = T.pubIndexOf(g);
+  const among = (all: ReadonlyMap<string, unknown>) => ({ get: (pub: string): string | undefined => ((id) => (id !== undefined && all.has(id) ? id : undefined))(ids.get(pub)) });
+  const pubCompany = among(g.companies);
+  const pubSeat = among(g.engagements);
   const memberByPub = new Map(idx.all.map((m) => [T.pubId(m.id), m] as const));
   return { seed, s, me, nowMs, g, idx, tracks, p, testish, testCo, hiddenCo, blocked, mutedBy, prof, fnOfMember, titleOf, shapeOf, hidden, leadsOff, convWith, related, workedWith, peerOk, nameOf, companyKind, companyName, pubCompany, pubSeat, memberByPub, lastAt };
 }
@@ -518,13 +520,16 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   const seenIds = new Set<string>();
   let contacts: ReturnType<typeof contactsOf>["contacts"] = [];
   try {
-    contacts = contactsOf(seed, s, me, nowMs).contacts;
+    contacts = (yield* contactsSteps(seed, s, me, nowMs)).contacts;
   } catch {
     contacts = [];
   }
+  yield;
   const w = contacts.length ? worldOf(seed, s, nowMs) : null;
   const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
+  let at = 0;
   for (const c of contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
     let memberId = c.member && c.member !== me.id ? c.member : null;
     let rec: FractionalRec | undefined;
     if (!memberId && w) {
@@ -546,6 +551,7 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
   const knowOrder = (r: PeerRec) => (r.onMerlin ? 0 : 1) + (r.known?.from.includes("messages") ? 0 : 0.5);
   know.sort((a, b) => knowOrder(a) - knowOrder(b) || a.name.localeCompare(b.name));
 
+  yield;
   // Peers who serve your kind of clients: members in complementary functions, the viewer's Crystal Ball and kind of client first.
   const shape = x.shapeOf(me.id);
   const serveScored: { r: PeerRec; score: number }[] = [];
@@ -584,6 +590,10 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
     (pid): pid is string => !!pid && ((m) => !!m && x.hidden(m.id))(x.memberByPub.get(pid)),
   );
   const serve = serveScored.slice(0, SECTION_MAX).map((x) => x.r);
+  yield;
+  // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
+  const everyone = yield* directoryCountSteps(recs, { know: knowShown, serve, inbox, sent, teams, unlisted });
+  yield;
   return {
     fn: myFn,
     know: knowShown,
@@ -596,8 +606,7 @@ function* viewSteps(seed: Seed, s: State, me: Member, nowMs: number): Steps<Peer
     passesLeft: Math.max(0, PASS_DAILY - referredToday(x)),
     referred: referredOf(x),
     referOffer: ((o) => ({ cos: (o?.cos ?? []).map((id) => T.pubId(id)), until: o?.until && Date.parse(o.until) > nowMs ? o.until : null }))(x.p.offers?.[me.id]),
-    // The page's own count (Find fractionals), by the page's own function: one card a person, and the members with no seat on file.
-    everyone: directoryCount(recs, { know: knowShown, serve, inbox, sent, teams, unlisted }),
+    everyone,
     sources: { linkedin: !!(s as State & { paths?: Record<string, { linkedin?: unknown }> }).paths?.[me.id]?.linkedin, google: networkOn() && !!n?.google },
     muted: (x.p.mutes[me.id] ?? []).filter((id) => x.idx.byId.has(id)).map((id) => ({ id: T.pubId(id), name: x.nameOf(id) })),
     ...(unlisted.length ? { unlisted } : {}),
@@ -723,7 +732,13 @@ function picksOf(seed: Seed, s: State, me: Member, companyPub: string, rolePub: 
 export async function peerPicks(token: string | null, companyPub: string, rolePub: string | null, forTeam = false, nowMs = Date.now()): Promise<PeerPicks | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs) : null;
+  if (!me) return null;
+  // What the picks read of the whole table, in steps first: the member's Crystal Ball and the directory's records.
+  if (connFast()) {
+    await warmCrystal(seed, s, me, nowMs).catch(() => undefined);
+    await runSliced(recsSteps(seed, s, me, nowMs), "peers.picks");
+  }
+  return picksOf(seed, s, me, companyPub, rolePub, forTeam, nowMs);
 }
 
 /* ---------- search in the sheets, and inviting a fractional who isn't on Merlin yet ---------- */
@@ -1153,7 +1168,7 @@ export function* addressSteps(seed: Seed, s: State, me: Member, recs: Fractional
   function* ownSteps(): Steps<Map<string, string>> {
     const out = new Map<string, string>();
     try {
-      const contacts = contactsOf(seed, s, me, nowMs).contacts;
+      const { contacts } = yield* contactsSteps(seed, s, me, nowMs);
       if (contacts.length) {
         const w = worldOf(seed, s, nowMs);
         const groups = F.personIndex(F.viewGraph(seed, s), s).groups;
@@ -1734,14 +1749,14 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (!at) throw new ActionError("Merlin has emailed them enough this week.");
         const l: LeadLink = { id: newId("ll"), key: randomBytes(18).toString("base64url"), by: me.id, companyId: coId, ...(roleId ? { roleId } : {}), name, email, why, ...(way ? { way } : {}), gift: !x.hiddenCo(coId), at: now, exp: new Date(nowMs + LINK_DAYS * DAY).toISOString(), sent: at };
         list.push(l);
-        return { message: `Sent. Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base) };
+        return { message: `Merlin emailed ${firstOf(name)} the lead.`, me: me.id, out: linkOut(x, l, base) };
       }
       case "peer.linkOff": {
         const l = (p.links ?? []).find((y) => y.id === String(a.id ?? "") && y.by === me.id);
         if (!l) throw new ActionError("That lead isn't there anymore.");
         if (l.joined) return { message: `${firstOf(l.name)} accepted it already.`, me: me.id };
         l.off ??= now;
-        return { message: "Turned off. The link no longer opens.", me: me.id };
+        return { message: "The old link no longer opens.", me: me.id };
       }
       case "peer.linkAgain": {
         const l = (p.links ?? []).find((y) => y.id === String(a.id ?? "") && y.by === me.id);
@@ -1760,7 +1775,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         (p.links ??= []).push(fresh);
         // The old one is replaced by the new: it leaves the list.
         p.links = p.links.filter((y) => y.id !== l.id);
-        return { message: `Sent. Merlin emailed ${firstOf(l.name)} a new link.`, me: me.id, out: linkOut(x, fresh, base) };
+        return { message: `Merlin emailed ${firstOf(l.name)} a new link.`, me: me.id, out: linkOut(x, fresh, base) };
       }
       case "peer.offerNo": {
         const coId = company(a.companyId);
@@ -1786,7 +1801,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
           // The reason from the picker, when one was picked (one of DECLINE_WHYS; anything else is left out).
           const why = DECLINE_WHYS.find((w) => w === a.why);
           if (why) q.why = why;
-          return { message: why ? `Got it. ${first} sees you turned it down: ${DECLINE_WORDS[why].toLowerCase()}.` : `Got it. ${first} sees you turned it down.`, me: me.id };
+          return { message: why ? `${first} sees you turned it down: ${DECLINE_WORDS[why].toLowerCase()}.` : `${first} sees you turned it down.`, me: me.id };
         }
         q.status = "taken";
         const log = ((s.pipeline ??= {})[me.id] ??= emptyPipeline());
@@ -1835,7 +1850,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const mail = emailOk(them.id)
           ? { to: them.email, ...teamEmail({ first: firstOf(me.name), company: theirName, pair: pairWords, note, link: link(them.id, `/?p=peers&team=${t.id}`), settingsUrl: link(them.id, NOTIFICATIONS_PATH) }) }
           : undefined;
-        return { message: `Asked ${first} to team up. You'll both see it in Peers and Messages.`, mail, convId: c.id, me: me.id };
+        return { message: `You asked ${first} to team up.`, mail, convId: c.id, me: me.id };
       }
       case "peer.teamAnswer": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && y.with === me.id);
@@ -1850,7 +1865,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         if (!a.join) {
           t.status = "declined";
           if (c && c.status === "open") Object.assign(c, { status: "closed", closedBy: me.id });
-          return { message: `Not now. ${first} sees that you'd rather not team up on this one.`, me: me.id };
+          return { message: `${first} sees that you'd rather not team up on this one.`, me: me.id };
         }
         t.status = "active";
         t.draft = { text: teamDraft({ company: x.companyName(t.companyId) ?? "your company", a: { first: firstOf(by?.name ?? ""), fn: x.fnOfMember(t.by) }, b: { first: firstOf(me.name), fn: x.fnOfMember(me.id) } }), by: t.by, at: now };
@@ -1862,7 +1877,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
           if (had && (isOpen(had.stage) || had.stage === "quiet")) had.log.push({ at: now, text: `Teamed up with ${other}` });
           else openEntry(log, { id: newId("pl"), companyId: t.companyId, channel: "intro", to: {}, source: "peer", via: "message", nowMs, conversationId: t.conversationId }).entry.log.push({ at: now, text: `Teamed up with ${other}` });
         }
-        return { message: `You and ${first} are a team on this one. Your shared thread and note draft are in Peers.`, me: me.id };
+        return { message: `You and ${first} are a team on this one. Your shared thread is in Peers.`, me: me.id };
       }
       case "peer.teamLeave": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && (y.by === me.id || y.with === me.id));
@@ -1873,7 +1888,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const c = (s.conversations ?? []).find((y) => y.id === t.conversationId);
         if (c && c.status === "open") Object.assign(c, { status: "closed", closedBy: me.id });
         const other = firstOf(x.idx.byId.get(t.by === me.id ? t.with : t.by)?.name ?? "They");
-        return { message: `You left the team. ${other} keeps their own deal there.`, me: me.id };
+        return { message: `You left the team. ${other} keeps their deal there.`, me: me.id };
       }
       case "peer.teamDraft": {
         const t = p.teams.find((y) => y.id === String(a.id ?? "") && (y.by === me.id || y.with === me.id));
@@ -1882,7 +1897,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
         const text = cleanText(a.text, DRAFT_MAX);
         if (!text) throw new ActionError("Write the note first.");
         t.draft = { text, by: me.id, at: now };
-        return { message: "Saved. Your teammate sees it too.", me: me.id };
+        return { message: "Your teammate can see your change.", me: me.id };
       }
       case "peer.circleJoin": {
         if (circleOfMember(p, me.id)) throw new ActionError("You're in a circle already. Leave it first to join another.");
@@ -1893,7 +1908,7 @@ export async function performPeer(token: string | null, raw: Action, origin?: st
           if (!c || offer.id !== want) throw new ActionError("That circle is full or no longer fits. Here's the one that does now.");
           c.members.push({ id: me.id, at: now });
           c.readAt[me.id] = now;
-          return { message: `You're in ${c.name}. Say hello in this month's thread.`, me: me.id };
+          return { message: `You're in ${c.name}.`, me: me.id };
         }
         const shape = x.shapeOf(me.id) ?? { industries: [], employees: [] };
         const c: Circle = { id: newId("ci"), name: circleName(shape), at: now, members: [{ id: me.id, at: now }], industries: shape.industries.slice(0, 4), employees: shape.employees.slice(0, 3), posts: [], readAt: { [me.id]: now } };
@@ -2038,7 +2053,11 @@ function* workTies(x: Ctx, seed: Seed, s: State, nowMs: number): Steps<Ties> {
   // Who the viewer knows already: a conversation, a connection, or their own contacts (the Fractionals page's own list).
   const talkedTo = new Set(x.convWith.keys());
   const known = new Set(people.filter((p) => p.connected || talkedTo.has(p.id) || (s.inviteJoins ?? []).some((j) => j.by === me.id && j.invitee === p.id && !j.skip)).map((p) => p.id));
-  for (const c of contactsOf(seed, s, me, nowMs).contacts) ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  let at = 0;
+  for (const c of (yield* contactsSteps(seed, s, me, nowMs)).contacts) {
+    if ((++at & STEP_EVERY) === 0) yield;
+    ((id) => id && known.add(id))(memberOfContact(seed, s, c, nowMs));
+  }
   return { people: people.map(({ connected: _c, ...p }) => p), known, talked: talkedTo, myFn }; // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 

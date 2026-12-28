@@ -35,7 +35,9 @@ import { linksOf, pairOk } from "./links";
 import { nameCo, personKey } from "./match";
 import { ownDomains, pathsOn, placeConnection, placeContact } from "./place";
 import type { MemberPaths, PathsState } from "./types";
-import { directoryOf, worldOf } from "./world";
+import { directoryOfSteps, worldSteps } from "./world";
+import { runSliced } from "../radar/steps";
+import { each, runSync, type Steps } from "../stepping";
 
 export interface WarmOpens {
   /** Internal company id -> through the member's own file (rule 1). */
@@ -79,13 +81,16 @@ export function bothWays(s: State, a: string, b: string): boolean {
 
 const pathsOf = (s: State, id: string): MemberPaths | undefined => (s as State & { paths?: PathsState }).paths?.[id];
 
-function filesOf(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<string>; nameOnly: Set<string> } {
+const filesOf = (seed: Seed, s: State, m: Member, nowMs: number): { open: Set<string>; nameOnly: Set<string> } => runSync(filesSteps(seed, s, m, nowMs));
+function* filesSteps(seed: Seed, s: State, m: Member, nowMs: number): Steps<{ open: Set<string>; nameOnly: Set<string> }> {
   const open = new Set<string>();
   const nameOnly = new Set<string>();
   const p = pathsOf(s, m.id);
   if (!p?.linkedin?.rows.length && !p?.csv?.rows.length) return { open, nameOnly };
-  const w = worldOf(seed, s, nowMs);
-  const dir = directoryOf(seed, s);
+  const w = yield* worldSteps(seed, s, nowMs);
+  yield;
+  const dir = yield* directoryOfSteps(seed, s);
+  yield;
   const own = ownDomains(m.email);
   const mine = personKey(m.name);
   // "Not a relationship": by the file's own key, and by the keys the same person has when their Google contact or their messages lead.
@@ -99,8 +104,8 @@ function filesOf(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<st
     for (const id of at) open.add(id);
     if (x.companyId && !at.includes(x.companyId)) nameOnly.add(x.companyId);
   };
-  for (const r of p.linkedin?.rows ?? []) take(placeConnection(w, dir, own, m.id, r), r.u ?? null);
-  for (const r of p.csv?.rows ?? []) take(placeContact(w, dir, own, r), null);
+  yield* each(p.linkedin?.rows ?? [], (r) => take(placeConnection(w, dir, own, m.id, r), r.u ?? null));
+  yield* each(p.csv?.rows ?? [], (r) => take(placeContact(w, dir, own, r), null));
   for (const id of open) nameOnly.delete(id);
   return { open, nameOnly };
 }
@@ -134,6 +139,31 @@ function filesKept(seed: Seed, s: State, m: Member, nowMs: number): { open: Set<
   const kept = { key, at: nowMs, ...f };
   fileKept.set(m.id, kept);
   return kept;
+}
+const readying = new Map<string, Promise<void>>();
+/**
+ * The member's file answer worked out in steps and kept, before a read that asks for it at once: a file of 30,000 people held
+ * the thread for half a second, the first time in every ten minutes. Everyone who asks meanwhile waits for the same one.
+ * Nothing to do while the last one stands; it is made again a little early (a tenth of its time, a minute at most), so it
+ * does not run out between this and the read.
+ */
+export async function opensReady(seed: Seed, s: State, m: Member, nowMs = Date.now()): Promise<void> {
+  const p = pathsOf(s, m.id);
+  if (!pathsOn() || !isCommittedState(s) || (!p?.linkedin?.rows.length && !p?.csv?.rows.length)) return;
+  const key = fileStamp(seed, s, m);
+  const hit = fileKept.get(m.id);
+  if (hit && hit.key === key && nowMs - hit.at < ttl() - Math.min(60_000, ttl() / 10) && nowMs >= hit.at) return;
+  const k = `${m.id}|${key}`;
+  let on = readying.get(k);
+  if (!on) {
+    on = (async () => {
+      // The table's own records first: the steps read them at once.
+      await T.prepare(seed, s);
+      fileKept.set(m.id, { key, at: nowMs, ...(await runSliced(filesSteps(seed, s, m, nowMs), "opens")) });
+    })().finally(() => readying.delete(k));
+    readying.set(k, on);
+  }
+  await on;
 }
 /** For the checks: forget every kept file answer. */
 export const forgetWarmOpens = () => fileKept.clear();

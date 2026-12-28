@@ -23,12 +23,14 @@
  * worked out by then is worked out after the answer has gone, and the answer says `partial`.
  */
 import { networkOn } from "../google/types";
-import { passesFresh } from "../radar/signals";
-import { noOf, Room } from "../room";
+import { passesFresh, passToken } from "../radar/signals";
+import { runSliced } from "../radar/steps";
+import { noOf, Room, roughBytes } from "../room";
+import { runSync, STEP_EVERY, type Steps } from "../stepping";
 import { carriedAcross, committedVersion } from "../table";
 import { goingNow, undatedSeat } from "../seatNow";
 import { tableInternals as T, type Member, type Seed, type State } from "../table";
-import { foundFor, hasSources, wonKey } from "./index";
+import { foundSteps, hasSources, wonKey } from "./index";
 import { linksOf, type Links } from "./links";
 import { NO_LAYERS, lockedMatchesHidden, type WarmLayer, type WarmLayerCounts } from "./types";
 
@@ -84,12 +86,13 @@ type Sight = Map<string, Set<string>>;
 const sightKept = new Room<{ key: string; at: number; cos: Sight }>("a connection's line of sight", 2000, 12);
 const warming = new Set<string>();
 
-function sightNow(seed: Seed, s: State, id: string, nowMs: number): Sight {
+function* sightNow(seed: Seed, s: State, id: string, nowMs: number): Steps<Sight> {
   const m = T.memberIndex(seed, s).byId.get(id);
   const out: Sight = new Map();
   if (!m) return out;
   // Without their Google account: another member reads this.
-  const f = foundFor(seed, s, m, nowMs, false);
+  const f = yield* foundSteps(seed, s, m, nowMs, false);
+  yield;
   for (const [key, list] of f.byContact) {
     const via = f.contacts.get(key)?.member ?? "";
     for (const t of list) {
@@ -105,15 +108,15 @@ function sightNow(seed: Seed, s: State, id: string, nowMs: number): Sight {
 const keyOf = (seed: Seed, s: State, id: string, nowMs: number) => `${seed.builtAt ?? ""}:${new Date(nowMs).toISOString().slice(0, 10)}:${sourcesStamp(s, id)}`;
 
 /** One connection's line of sight, kept; null when it isn't kept and the read is out of time (it is worked out after). */
-function sightOf(seed: Seed, s: State, id: string, nowMs: number, deadline: number): Sight | null {
+function* sightOf(seed: Seed, s: State, id: string, nowMs: number, late: () => boolean): Steps<Sight | null> {
   const key = keyOf(seed, s, id, nowMs);
   const kept = sightKept.get(id);
   if (kept && kept.key === key && nowMs - kept.at < SIGHT_TTL_MS) return kept.cos;
-  if (performance.now() > deadline) {
+  if (late()) {
     warmLater(seed, s, id, nowMs);
     return kept && kept.key === key ? kept.cos : null;
   }
-  const cos = sightNow(seed, s, id, nowMs);
+  const cos = yield* sightNow(seed, s, id, nowMs);
   sightKept.set(id, { key, at: nowMs, cos });
   return cos;
 }
@@ -122,11 +125,11 @@ function sightOf(seed: Seed, s: State, id: string, nowMs: number, deadline: numb
 function warmLater(seed: Seed, s: State, id: string, nowMs: number) {
   if (warming.has(id)) return;
   warming.add(id);
-  setTimeout(() => {
+  setTimeout(async () => {
     try {
       const key = keyOf(seed, s, id, nowMs);
       const kept = sightKept.get(id);
-      if (!kept || kept.key !== key || nowMs - kept.at >= SIGHT_TTL_MS) sightKept.set(id, { key, at: nowMs, cos: sightNow(seed, s, id, nowMs) });
+      if (!kept || kept.key !== key || nowMs - kept.at >= SIGHT_TTL_MS) sightKept.set(id, { key, at: nowMs, cos: await runSliced(sightNow(seed, s, id, nowMs), "sight") });
     } catch {
       /* their ways in couldn't be read: none from them */
     } finally {
@@ -184,7 +187,21 @@ const dealsKey = (seed: Seed, s: State, m: Member): string => `${wonKey(s, m.id)
 const carryKey = (day: string) => `${day}:${lockedMatchesHidden() ? "h" : "s"}:${networkOn() ? "g" : "-"}`;
 
 /** The member's warm paths in layers, once per state and day (a partial answer is not kept). */
-export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmLayers {
+export const warmLayersOf = (seed: Seed, s: State, m: Member, nowMs = Date.now()): WarmLayers => runSync(layersSteps(seed, s, m, nowMs));
+/** warmLayersOf in steps, for work that is in steps itself (lib/paths/ways.ts warmBuild). */
+export function* layersSteps(seed: Seed, s: State, m: Member, nowMs: number): Steps<WarmLayers> {
+  // The budget for lines of sight is this read's own time: what others took while the thread was given back does not count.
+  let ms = 0;
+  const g = layersNow(seed, s, m, nowMs, () => ms > sightBudget());
+  for (;;) {
+    const t = performance.now();
+    const r = g.next();
+    ms += performance.now() - t;
+    if (r.done) return r.value;
+    yield;
+  }
+}
+function* layersNow(seed: Seed, s: State, m: Member, nowMs: number, late: () => boolean): Steps<WarmLayers> {
   const hit = warmLayersKept(seed, s, m, nowMs);
   if (hit) return hit;
   let per = memo.get(s);
@@ -196,8 +213,9 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
     per.set(mk, none);
     return none;
   }
-  const deadline = performance.now() + sightBudget();
-  const f = foundFor(seed, s, m, nowMs);
+  const token = passToken(s);
+  const f = yield* foundSteps(seed, s, m, nowMs, true);
+  yield;
   const g = T.graph(seed, s);
   const own = T.memberOwnCompanyIds(seed, s, m.id);
   const links = linksOf(seed, s, m);
@@ -219,7 +237,9 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   };
 
   // Layers 1 and 2 through the member's own contacts: every 1st degree way in, on Merlin or not.
+  let n = 0;
   for (const [key, list] of f.byContact) {
+    if ((++n & STEP_EVERY) === 0) yield;
     const c = f.contacts.get(key);
     const link = c?.member && links.has(c.member) ? c.member : null;
     for (const t of list) {
@@ -250,8 +270,9 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   // Layer 3: where a connection who turned it on can reach someone (never through the member themself).
   const sightFrom = sightFromOf(s, links);
   let partial = false;
+  yield;
   for (const id of sightFrom) {
-    const sight = sightOf(seed, s, id, nowMs, deadline);
+    const sight = yield* sightOf(seed, s, id, nowMs, late);
     if (!sight) {
       partial = true;
       continue;
@@ -275,11 +296,14 @@ export function warmLayersOf(seed: Seed, s: State, m: Member, nowMs = Date.now()
   for (const x of cos.values()) counts[x.layer === 1 ? "known" : x.layer === 2 ? "linked" : "sight"]++;
   counts.paths = counts.known + counts.linked + counts.sight + counts.held;
   const out: WarmLayers = { cos, counts, links, sightFrom, partial };
+  yield;
   if (!partial) {
-    per.set(mk, out);
+    // Sized once for both places it is kept in: walking a big file's layers takes tens of milliseconds.
+    const bytes = roughBytes(out);
+    per.set(mk, out, bytes);
     const ver = committedVersion(s);
-    // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh): never carried on.
-    if (ver !== null && passesFresh(s)) layersCarry.set(carryKey(mk), { ver, seed: noOf(seed), at: nowMs, v: out, deals: dealsKey(seed, s, m) });
+    // Read from a Crystal Ball pass from before (lib/radar/signals.ts passesFresh), or from passes replaced on the way: never carried on.
+    if (ver !== null && passesFresh(s) && passToken(s) === token) layersCarry.set(carryKey(mk), { ver, seed: noOf(seed), at: nowMs, v: out, deals: dealsKey(seed, s, m) }, bytes);
   }
   return out;
 }

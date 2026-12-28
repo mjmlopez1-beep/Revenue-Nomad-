@@ -67,6 +67,9 @@ Members come to Merlin to hunt. They want to find the companies that fit them, t
 
 ### Copy
 - No em dashes.
+- One plain sentence in a headline, card line, toast or email line. Say "A new case study is ready", not "Your case study is done. You asked no one." (owner, Dec 25, 2026).
+- Two sentences only when each one tells the member something different to know or do, such as an error and its way out.
+- No twist, clever pair or praise of Merlin after the fact. The `copy` suite checks this.
 - Name the subject. A headline or line never opens with a bare "It" or "This" when the thing is not named in that same line. Say "Acme is hiring now", not "It needs your expertise now". A locked company reads "This company".
 - No AI or tool words in member-facing text outside the surfaces where a member connects or uses their own tool. The `copy` suite checks this.
 - Set-up's "Build your ideal client" is one of those surfaces. It asks the member to connect Claude or ChatGPT, which drafts their ideal client and preferences from what it knows about their work (`set_up_my_merlin`). Name the app ("Claude or ChatGPT"), never "AI". It is a draft only. The member checks every part before anything is saved.

@@ -227,7 +227,7 @@ async function runOne(ev: WfEvent, wfId: string, origin: string | undefined, now
         }
         try {
           run.spent = await spendPaid(m, q.items, pp.ball, f.name, origin);
-          for (const x of toBuy) put(x.key, "done", x.key === "open" ? "Opened the company. It is yours to see now." : x.key === "dm" ? "Opened who decides: their name and title are on the company's page." : x.key === "email" ? "Opened their email: it is on the company's page, for you to write from." : "Opened the company for the note.", q.per[x.key] ?? 0);
+          for (const x of toBuy) put(x.key, "done", x.key === "open" ? "Opened the company." : x.key === "dm" ? "Opened who decides: their name and title are on the company's page." : x.key === "email" ? "Opened their email: it is on the company's page, for you to write from." : "Opened the company for the note.", q.per[x.key] ?? 0);
         } catch (e) {
           run.spent = 0;
           for (const x of toBuy) put(x.key, "skipped", `Merlin's limits: ${e instanceof Error ? e.message : "it didn't go through"}`);
@@ -291,7 +291,7 @@ async function freeSteps(cx: Ctx, keys: WfStepKey[], status: Map<WfStepKey, RunS
         w.drafts.unshift({ id, wf: f.id, at: new Date(nowMs).toISOString(), company: cx.pub!, companyName: now.name!, subject: oneLineWf(d.subject, 160), body: String(d.body).slice(0, WF_LIMITS.body) });
         capWorkflows(w, nowMs);
       });
-      put(k, "done", "A note is drafted in Messages, in your voice. It is a draft: nothing is sent.", cur?.credits ?? 0);
+      put(k, "done", "Your draft note is in Messages.", cur?.credits ?? 0);
       continue;
     }
     if (k === "pipe" || k === "way") {
@@ -389,7 +389,7 @@ export async function approveRun(memberId: string, runId: string, yes: boolean, 
       const r = wfIn(d, memberId).runs.find((x) => x.id === runId);
       if (!r?.ask || r.ask.answer) return;
       r.ask = { ...r.ask, answer: "no", at };
-      r.steps = r.steps.map((x) => (x.status === "waiting" ? { ...x, status: "skipped", note: "You said no. Nothing was spent.", credits: 0 } : x));
+      r.steps = r.steps.map((x) => (x.status === "waiting" ? { ...x, status: "skipped", note: "You said no, so you weren't charged.", credits: 0 } : x));
       settleAsk(d, memberId, runId, "no");
     });
     return "Nothing was spent.";

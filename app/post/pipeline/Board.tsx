@@ -144,7 +144,7 @@ export function PipelineBoard() {
     if (busy || r.stage === to) return;
     setBusy(true);
     const from = r.stage;
-    const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to });
+    const res = await pipelineAct({ type: "pipeline.move", id: r.id, stage: to, from });
     setBusy(false);
     if (!res.ok) return toast(res.message, true);
     setLast(isMoveStage(from) ? { id: r.id, from, to, name: nameOf(r) } : null);
@@ -161,7 +161,7 @@ export function PipelineBoard() {
   const undo = async () => {
     if (!last || busy) return;
     setBusy(true);
-    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from });
+    const res = await pipelineAct({ type: "pipeline.move", id: last.id, stage: last.from, from: last.to });
     setBusy(false);
     setLast(null);
     toast(res.ok ? `Back to ${STAGE_WORDS[last.from]}.` : res.message, !res.ok);
@@ -248,7 +248,7 @@ export function PipelineBoard() {
   const strip = firstDeal && !stripDone ? (
     <section className="wb-strip wb-strip-done" aria-label="About this page">
       <span className="wb-strip-t">
-        <strong>{firstDeal.name ?? "Your first deal"} is in {STAGE_WORDS[firstDeal.stage]}.</strong> Next, write your note to them. Merlin drafts it and you send it.
+        <strong>{firstDeal.name ?? "Your first deal"} is in {STAGE_WORDS[firstDeal.stage]}.</strong> Next, write your note to them.
       </span>
       {/* Straight to the drafted note, in place over the board (features audit F29); a locked company opens its page first. */}
       <button type="button" className="btn btn-pine" onClick={() => (byCo.get(firstDeal.company) && !byCo.get(firstDeal.company)!.c.hidden ? setNoteCo(firstDeal.company) : (setCompanyIntent(firstDeal.company, "draft"), c.openCompany(firstDeal.company)))}>
@@ -276,7 +276,7 @@ export function PipelineBoard() {
             <button type="button" className="mv-link" onClick={() => c.openPage("warm")}>
               Warm paths
             </button>
-            , where Merlin shows who can introduce you. It costs nothing to ask.
+            , where Merlin shows who can introduce you. Asking is free.
           </p>
         )}
       </section>
@@ -474,7 +474,7 @@ function pills(r: PipelineRec): { t: string; cls: string }[] {
   if (r.lead) out.push({ t: `Referred by ${r.lead.by.split(" ")[0]}`, cls: "plain" });
   if (r.team) out.push({ t: `Teamed with ${r.team.with}`, cls: "plain" });
   if (r.ask) out.push({ t: "No reply seen", cls: "plain" });
-  if (r.stage === "won" && !r.seat) out.push({ t: "Add it as your seat. Earns credits", cls: "volt" });
+  if (r.stage === "won" && !r.seat) out.push({ t: "Add it as your seat and earn credits", cls: "volt" });
   return out;
 }
 
@@ -732,7 +732,7 @@ function DealTable({
                 let err: string | null = null;
                 for (const d of sel) {
                   if (d.stage === s) continue;
-                  const r = await pipelineAct({ type: "pipeline.move", id: d.id, stage: s });
+                  const r = await pipelineAct({ type: "pipeline.move", id: d.id, stage: s, from: d.stage });
                   if (r.ok) n++;
                   else err = r.message;
                 }

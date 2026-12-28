@@ -1,0 +1,506 @@
+/**
+ * Money: what a member's clients and proposals add up to, month by month (owner-approved rules, Dec 24, 2026).
+ *
+ *   Committed   a billing cycle the client can no longer drop: its last day to opt out has passed (or it has begun, or the
+ *               contract gives them no way out). Each cycle counts in the calendar month it starts in.
+ *   Renewals    the same clients staying at today's price, until they can no longer drop those cycles too.
+ *   Pipeline    proposals, from their start month for the length proposed, and work agreed but not signed.
+ *   Best case   the three together.
+ *   One time    projects. On a line of their own, in neither total.
+ *
+ * The last day to opt out is the date the contract names less the notice: "30 days before March 31" is March 1, and a cycle that
+ * renews on January 14 can be dropped until December 15. On that day itself it still can be.
+ *
+ * Money is kept in whole cents and days as YYYY-MM-DD, so nothing here depends on a clock, a time zone or rounding: `today` is
+ * the member's own day (lib/localDay.ts). Pure: no I/O, no words for a screen (lib/moneyWords.ts has those).
+ */
+
+/* ---------- days and months ---------- */
+
+const DAY = 86_400_000;
+const ms = (day: string) => Date.parse(`${day}T00:00:00Z`);
+const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
+/** A real calendar day, written YYYY-MM-DD. */
+export const isDay = (v: unknown): v is string => typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(ms(v)) && iso(ms(v)) === v;
+export const isMonth = (v: unknown): v is string => typeof v === "string" && /^\d{4}-(?:0[1-9]|1[0-2])$/.test(v);
+export const plusDays = (day: string, n: number) => iso(ms(day) + n * DAY);
+export const monthOf = (day: string) => day.slice(0, 7);
+export const plusMonths = (month: string, n: number) => {
+  const k = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + n;
+  return `${String(Math.floor(k / 12)).padStart(4, "0")}-${String((k % 12) + 1).padStart(2, "0")}`;
+};
+/** Months from one to the other: 0 in the same month, negative when `to` is earlier. */
+export const monthsApart = (from: string, to: string) => (Number(to.slice(0, 4)) - Number(from.slice(0, 4))) * 12 + Number(to.slice(5, 7)) - Number(from.slice(5, 7));
+/** The same day `n` months on. The 31st is the last day of a shorter month, and the 31st again after it: always counted from `day` itself. */
+export function sameDay(day: string, n: number): string {
+  const m = plusMonths(monthOf(day), n);
+  const last = new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 0)).getUTCDate();
+  return `${m}-${String(Math.min(Number(day.slice(8, 10)), last)).padStart(2, "0")}`;
+}
+
+/* ---------- what is on file ---------- */
+
+export type PayKind = "retainer" | "project" | "hourly";
+/** What happens when the locked time is over. */
+export type AfterTerm = "monthly" | "renews" | "ends";
+
+/** One agreement with a client, as its contract reads. Money in cents. */
+export interface MoneyTerm {
+  id: string;
+  kind: PayKind;
+  /** retainer: what a billing cycle pays. project: what the whole project pays. hourly: what an hour pays. */
+  cents: number;
+  /** hourly: hours in a normal month. */
+  hours?: number;
+  /** hourly: hours the client pays for whether used or not. Only these can be committed. */
+  minHours?: number;
+  /** retainer: months in a billing cycle (1, 3 or 12; 1 when absent). A quarter's pay counts a third in each of its months. */
+  every?: number;
+  /** The first day of work. Absent: it began before this month. */
+  start?: string;
+  /** Locked in until this day. Absent: month to month. A project: the day it ends. */
+  until?: string;
+  then?: AfterTerm;
+  /** When it renews: for how many months. Absent: as long as the first time, or 12. */
+  renewMonths?: number;
+  /** Days of notice to opt out at the end of the locked time, or of a month. */
+  notice?: number;
+  /** The contract lets the client leave before `until`, with this many days of notice. Such a contract locks in no more than its notice. */
+  early?: number;
+  /** Month to month: the day a cycle starts (any one of them: the rest follow). */
+  next?: string;
+  /** Pay that changes on the way ("$6,000 for three months, then $8,500"): from each day on, what a cycle pays. */
+  steps?: { from: string; cents: number }[];
+  /** Agreed, but not signed: all of it is forecast. */
+  unsigned?: boolean;
+  /** The day it was signed. */
+  signed?: string;
+  /** The agreement it takes the place of, from the month it starts. */
+  replaces?: string;
+  /** Months agreed as time off, not paid. */
+  off?: string[];
+}
+export interface MoneyClient {
+  id: string;
+  name: string;
+  terms: MoneyTerm[];
+  /** The client has given notice: their last day of work. */
+  leaving?: string;
+}
+/** A proposal the member has out, or work agreed and not signed yet. */
+export interface MoneyDeal {
+  id: string;
+  name: string;
+  /** A month's pay, or the whole project's when `once`. */
+  cents: number;
+  once?: boolean;
+  /** The month work starts, as the member last set it. */
+  start: string;
+  /** Months proposed. Absent: it runs on. */
+  months?: number;
+  /** Times it had already moved when the member last set its month. */
+  moved?: number;
+  /** The client this is a new deal with, in place of what they pay now (a renewal at another price). Absent: it adds to it. */
+  replaces?: string;
+}
+export interface GoalStep {
+  from: string;
+  cents: number;
+}
+export interface MoneyInput {
+  clients: MoneyClient[];
+  deals: MoneyDeal[];
+  goal?: GoalStep[];
+}
+
+/* ---------- one agreement ---------- */
+
+/** One billing cycle. `cents` is each month's part of it, `sure` the part that can be committed, `optOut` the last day the client can drop it (null: they can't). */
+export interface Cycle {
+  start: string;
+  months: string[];
+  cents: number;
+  sure: number;
+  optOut: string | null;
+}
+
+const whole = (n: number | undefined, or: number) => (typeof n === "number" && Number.isFinite(n) && n >= 0 ? Math.floor(n) : or);
+const everyOf = (t: MoneyTerm) => (t.kind === "retainer" ? Math.max(1, whole(t.every, 1)) : 1);
+/** What a cycle that starts on `day` pays each of its months. */
+function payAt(t: MoneyTerm, day: string): { cents: number; sure: number } {
+  if (t.kind === "hourly") {
+    const full = Math.round(t.cents * Math.max(0, t.hours ?? 0));
+    return { cents: Math.max(full, Math.round(t.cents * Math.max(0, t.minHours ?? 0))), sure: Math.round(t.cents * Math.max(0, t.minHours ?? 0)) };
+  }
+  let cents = t.cents;
+  for (const s of [...(t.steps ?? [])].sort((a, b) => a.from.localeCompare(b.from))) if (s.from <= day) cents = s.cents;
+  const part = Math.round(cents / everyOf(t));
+  return { cents: part, sure: part };
+}
+
+/** The most cycles one agreement can give between two days: a guard, never a limit anyone meets. */
+const CYCLES_MAX = 400;
+
+/**
+ * The billing cycles of an agreement that touch the months `from` to `to`, in order. A cycle that would start on the very day
+ * the contract ends is not one: "January 15 to July 15" is six months, not seven.
+ */
+export function cyclesOf(t: MoneyTerm, from: string, to: string): Cycle[] {
+  if (t.kind === "project" || !(t.cents > 0)) return [];
+  const step = everyOf(t);
+  const notice = whole(t.notice, 0);
+  const out: Cycle[] = [];
+  const add = (start: string, optOut: string | null) => {
+    const months = Array.from({ length: step }, (_, k) => plusMonths(monthOf(start), k));
+    if (months[step - 1] < from || months[0] > to) return;
+    out.push({ start, months, ...payAt(t, start), optOut });
+  };
+  /** Cycles counted on from `anchor`, the first being number `k`. */
+  const run = (anchor: string, k: number, more: (start: string) => boolean, optOut: (start: string, k: number) => string | null) => {
+    for (let i = 0; i < CYCLES_MAX; i++, k++) {
+      const start = sameDay(anchor, k * step);
+      if (monthOf(start) > to || !more(start)) return;
+      add(start, optOut(start, k));
+    }
+  };
+  /** The first cycle number, counted from `anchor`, that can touch `from`. */
+  const firstK = (anchor: string) => Math.floor(monthsApart(monthOf(anchor), from) / step) - 1;
+
+  if (!t.until) {
+    const anchor = t.next ?? t.start;
+    if (!anchor) return [];
+    const k0 = firstK(anchor);
+    const begun = t.start;
+    let k = begun ? Math.max(k0, Math.ceil(monthsApart(monthOf(anchor), monthOf(begun)) / step)) : k0;
+    if (begun && sameDay(anchor, k * step) < begun) k++;
+    run(anchor, k, () => true, (start) => plusDays(start, -notice));
+    return out;
+  }
+
+  // Locked in. The days cycles start on: from the first day of work, or counted back from the day after the locked time.
+  const after = plusDays(t.until, 1);
+  const lockedOut = (start: string) => (t.early === undefined ? null : plusDays(start, -whole(t.early, 0)));
+  if (t.start) {
+    const begin = t.start;
+    run(begin, Math.max(0, firstK(begin)), (start) => start < t.until! || start === begin, lockedOut);
+  } else {
+    const k = firstK(after);
+    if (k < 0) run(after, k, (start) => start < t.until!, lockedOut);
+  }
+  const then = t.then ?? "monthly";
+  if (then === "ends") return out;
+  // The day the contract names, less the notice. The months after count from the day each one starts.
+  const firstOut = plusDays(t.until, -notice);
+  if (then === "monthly") {
+    run(after, Math.max(0, firstK(after)), () => true, (start, k) => (k === 0 ? firstOut : plusDays(start, -notice)));
+    return out;
+  }
+  const long = Math.max(step, whole(t.renewMonths, 0) || (t.start ? monthsApart(monthOf(t.start), monthOf(after)) : 12) || 12);
+  for (let r = 0; r < CYCLES_MAX; r++) {
+    const begins = sameDay(after, r * long);
+    if (monthOf(begins) > to) break;
+    const ends = plusDays(sameDay(after, (r + 1) * long), -1);
+    if (monthOf(ends) < from) continue;
+    const outBy = r === 0 ? firstOut : plusDays(plusDays(begins, -1), -notice);
+    run(after, (r * long) / step, (start) => start < ends || start === begins, (start) => (t.early === undefined ? outBy : later(outBy, plusDays(start, -whole(t.early, 0)))));
+  }
+  return out;
+}
+const later = (a: string, b: string) => (a > b ? a : b);
+
+/** The client can no longer drop this cycle: their last day to has passed, or it has begun. */
+export const settled = (c: Pick<Cycle, "optOut" | "start">, today: string) => c.optOut === null || today > c.optOut || c.start <= today;
+
+/* ---------- one client ---------- */
+
+export interface ClientMonth {
+  month: string;
+  committed: number;
+  /** The client staying at today's price. */
+  stays: number;
+  /** Agreed and not signed. */
+  unsigned: number;
+  /** Projects that end this month. */
+  once: number;
+}
+
+/** The agreement another one takes the place of ends the month that one starts, so a change of terms never counts twice. */
+function endsBy(client: MoneyClient, t: MoneyTerm): string | null {
+  const next = client.terms.filter((x) => x.replaces === t.id && x.id !== t.id && !x.unsigned).map((x) => monthOf(x.start ?? x.next ?? "9999-12"));
+  return next.length ? next.sort()[0] : null;
+}
+
+export function clientMonths(client: MoneyClient, today: string, months: readonly string[]): ClientMonth[] {
+  const cells = new Map(months.map((m) => [m, { month: m, committed: 0, stays: 0, unsigned: 0, once: 0 }]));
+  const [from, to] = [months[0], months[months.length - 1]];
+  for (const t of client.terms) {
+    const cut = endsBy(client, t);
+    if (t.kind === "project") {
+      const cell = t.until && (!client.leaving || t.until <= client.leaving || t.until <= today) ? cells.get(monthOf(t.until)) : undefined;
+      if (cell && !(cut && cell.month >= cut)) cell.once += t.cents;
+      continue;
+    }
+    for (const c of cyclesOf(t, from, to)) {
+      if (client.leaving && c.start >= client.leaving) continue;
+      // Who has given notice pays up to their last day.
+      const sure = !t.unsigned && (!!client.leaving || settled(c, today)) ? c.sure : 0;
+      for (const m of c.months) {
+        const cell = cells.get(m);
+        if (!cell || (cut && m >= cut) || t.off?.includes(m)) continue;
+        if (t.unsigned) cell.unsigned += c.cents;
+        else {
+          cell.committed += sure;
+          cell.stays += c.cents - sure;
+        }
+      }
+    }
+  }
+  return [...cells.values()];
+}
+
+/** The next day the client can still opt out by, and the first day that would free them from. Null when nothing more can be dropped inside two years. */
+export function nextOptOut(client: MoneyClient, today: string): { by: string; from: string } | null {
+  if (client.leaving) return null;
+  const from = monthOf(today);
+  const open = client.terms
+    .filter((t) => !t.unsigned)
+    .flatMap((t) => {
+      const cut = endsBy(client, t);
+      return cyclesOf(t, from, plusMonths(from, 24)).filter((c) => !settled(c, today) && !(cut && monthOf(c.start) >= cut));
+    })
+    .sort((a, b) => a.optOut!.localeCompare(b.optOut!) || a.start.localeCompare(b.start));
+  return open.length ? { by: open[0].optOut!, from: open[0].start } : null;
+}
+
+/** The last day the client's pay is committed to: the day before the first cycle they can still drop. Null: nothing is. */
+export function committedTo(client: MoneyClient, today: string): string | null {
+  let last: string | null = null;
+  const from = monthOf(today);
+  for (const t of client.terms) {
+    if (t.unsigned) continue;
+    const cut = endsBy(client, t);
+    if (t.kind === "project") {
+      if (t.until && t.until >= today) last = last === null ? t.until : later(last, t.until);
+      continue;
+    }
+    for (const c of cyclesOf(t, plusMonths(from, -everyOf(t)), plusMonths(from, 60))) {
+      if (!(c.sure > 0) || (cut && monthOf(c.start) >= cut) || (client.leaving && c.start >= client.leaving)) continue;
+      if (!client.leaving && !settled(c, today)) continue;
+      let end = plusDays(sameDay(c.start, everyOf(t)), -1);
+      if (t.until && (t.then ?? "monthly") === "ends" && end > t.until) end = t.until;
+      if (client.leaving && end > client.leaving) end = client.leaving;
+      if (end >= today) last = last === null ? end : later(last, end);
+    }
+  }
+  return last;
+}
+
+/* ---------- one deal ---------- */
+
+export interface DealMonths {
+  /** The month it counts from: the one the member set, or this month when that has passed unsigned. */
+  start: string;
+  /** Times it has moved to a later month, this one included. */
+  moved: number;
+  cells: { month: string; cents: number }[];
+}
+export function dealMonths(d: MoneyDeal, today: string, months: readonly string[]): DealMonths {
+  const now = monthOf(today);
+  const passed = Math.max(0, monthsApart(d.start, now));
+  const start = passed ? now : d.start;
+  const long = d.once ? 1 : d.months === undefined ? Infinity : Math.max(1, whole(d.months, 1));
+  return {
+    start,
+    moved: whole(d.moved, 0) + passed,
+    cells: months.map((month) => {
+      const k = monthsApart(start, month);
+      return { month, cents: k >= 0 && k < long ? d.cents : 0 };
+    }),
+  };
+}
+
+/* ---------- all of it ---------- */
+
+export interface MoneyMonth {
+  month: string;
+  committed: number;
+  renewals: number;
+  pipeline: number;
+  best: number;
+  once: number;
+  /** One-time projects still only proposed. */
+  onceMaybe: number;
+  goal: number | null;
+}
+export interface MoneyRow {
+  id: string;
+  name: string;
+  kind: "client" | "deal";
+  cells: { month: string; committed: number; forecast: number; once: number }[];
+}
+export interface MoneyView {
+  /** Twelve months, this one first: a deal that moves to this month is always in the picture. */
+  months: MoneyMonth[];
+  rows: MoneyRow[];
+  /** Those months together. */
+  sum: { committed: number; renewals: number; pipeline: number; best: number };
+  /** Proposals with no price yet, which nothing here counts: the page says so, so a total is never quietly short. */
+  uncounted: string[];
+}
+
+/** What the member wants to earn in a month: the last step that has begun, or null before the first. */
+export function goalFor(goal: readonly GoalStep[] | undefined, month: string): number | null {
+  let v: number | null = null;
+  for (const g of [...(goal ?? [])].sort((a, b) => a.from.localeCompare(b.from))) if (g.from <= month) v = g.cents;
+  return v;
+}
+
+export function moneyView(input: MoneyInput, today: string, count = 12): MoneyView {
+  const now = monthOf(today);
+  const months = Array.from({ length: count }, (_, k) => plusMonths(now, k));
+  const byClient = new Map(input.clients.map((c) => [c.id, clientMonths(c, today, months)]));
+  const rows: MoneyRow[] = [];
+  const total = new Map(months.map((m) => [m, { month: m, committed: 0, renewals: 0, pipeline: 0, best: 0, once: 0, onceMaybe: 0, goal: goalFor(input.goal, m) } as MoneyMonth]));
+
+  // A proposal in place of what a client pays now: where it runs, that client's own forecast gives way to it.
+  const instead = new Map<string, Set<string>>();
+  const deals = input.deals.filter((d) => d.cents > 0).map((d) => ({ d, m: dealMonths(d, today, months) }));
+  for (const { d, m } of deals) if (d.replaces && byClient.has(d.replaces) && !d.once) for (const c of m.cells) if (c.cents) (instead.get(d.replaces) ?? instead.set(d.replaces, new Set()).get(d.replaces)!).add(c.month);
+
+  for (const c of input.clients) {
+    const cells = byClient.get(c.id)!;
+    rows.push({ id: c.id, name: c.name, kind: "client", cells: cells.map((x) => ({ month: x.month, committed: x.committed, forecast: (instead.get(c.id)?.has(x.month) ? 0 : x.stays) + x.unsigned, once: x.once })) });
+    for (const x of cells) {
+      const t = total.get(x.month)!;
+      t.committed += x.committed;
+      if (!instead.get(c.id)?.has(x.month)) t.renewals += x.stays;
+      t.pipeline += x.unsigned;
+      t.once += x.once;
+    }
+  }
+  for (const { d, m } of deals) {
+    const had = d.replaces ? byClient.get(d.replaces) : undefined;
+    const cells = m.cells.map((c, k) => ({ month: c.month, committed: 0, forecast: d.once ? 0 : Math.max(0, c.cents - (had?.[k].committed ?? 0)), once: d.once ? c.cents : 0 }));
+    rows.push({ id: d.id, name: d.name, kind: "deal", cells });
+    for (const c of cells) {
+      const t = total.get(c.month)!;
+      t.pipeline += c.forecast;
+      t.onceMaybe += c.once;
+    }
+  }
+  const list = [...total.values()];
+  for (const t of list) t.best = t.committed + t.renewals + t.pipeline;
+  const add = (k: "committed" | "renewals" | "pipeline" | "best") => list.reduce((n, t) => n + t[k], 0);
+  return { months: list, rows, sum: { committed: add("committed"), renewals: add("renewals"), pipeline: add("pipeline"), best: add("best") }, uncounted: input.deals.filter((d) => !(d.cents > 0)).map((d) => d.id) };
+}
+
+/** The months ahead in calendar quarters. A quarter that has begun holds only the months still ahead. */
+export function quartersOf(months: readonly MoneyMonth[]): { quarter: string; committed: number; best: number }[] {
+  const out: { quarter: string; committed: number; best: number }[] = [];
+  for (const m of months) {
+    const quarter = `${m.month.slice(0, 4)}-Q${Math.floor((Number(m.month.slice(5, 7)) - 1) / 3) + 1}`;
+    if (out[out.length - 1]?.quarter !== quarter) out.push({ quarter, committed: 0, best: 0 });
+    out[out.length - 1].committed += m.committed;
+    out[out.length - 1].best += m.best;
+  }
+  return out;
+}
+
+/* ---------- the one thing to say ---------- */
+
+export type MoneyHead =
+  | { k: "empty" }
+  /** Committed alone is at the goal in every month from this one to `to`. */
+  | { k: "at-goal"; to: string; end: boolean }
+  /** The first month the goal is passed, if these proposals are signed (and, with `stay`, the clients stay). `gap`: where it is missed again later. */
+  | { k: "goal-if"; month: string; goal: number; deals: string[]; stay: boolean; gap: Gap | null }
+  /** Even with every proposal signed and every client staying, the goal is missed. */
+  | { k: "short"; gap: Gap }
+  /** Nothing is committed after this month. `rolling`: it is only the notice that ends there, for clients who carry on month to month. */
+  | { k: "none-after"; month: string; rolling: boolean }
+  | { k: "drops"; month: string; to: number; by: number }
+  | { k: "steady"; cents: number; to: string };
+
+/** The goal missed in the best case: from which month, by how much at most, and whether some of those months miss it by less. */
+export interface Gap {
+  month: string;
+  by: number;
+  upTo: boolean;
+}
+function gapFrom(months: readonly MoneyMonth[]): Gap | null {
+  const short = months.filter((m) => m.goal !== null && m.best < m.goal).map((m) => ({ month: m.month, by: m.goal! - m.best }));
+  if (!short.length) return null;
+  const by = Math.max(...short.map((s) => s.by));
+  return { month: short[0].month, by, upTo: short.some((s) => s.by !== by) };
+}
+
+/** The fact the page opens on. With a goal, how it is met or missed; without one, the month the committed income falls most. */
+export function headOf(input: MoneyInput, view: MoneyView, today: string): MoneyHead {
+  const { months } = view;
+  if (!months.some((m) => m.best || m.once || m.onceMaybe)) return { k: "empty" };
+  const wanted = months.filter((m) => m.goal !== null);
+  if (wanted.length) {
+    const missed = wanted.find((m) => m.committed < m.goal!);
+    if (!missed) return { k: "at-goal", to: months[months.length - 1].month, end: true };
+    if (missed !== wanted[0]) return { k: "at-goal", to: plusMonths(missed.month, -1), end: false };
+    const met = wanted.find((m) => m.best >= m.goal!);
+    if (met) {
+      const i = months.indexOf(met);
+      const open = view.rows.filter((r) => r.kind === "deal" && r.cells[i].forecast > 0).sort((a, b) => b.cells[i].forecast - a.cells[i].forecast);
+      /** The fewest proposals, largest first, that carry `base` past the goal. */
+      const need = (base: number) => {
+        const names: string[] = [];
+        let n = base;
+        for (const r of open) {
+          if (n >= met.goal!) break;
+          n += r.cells[i].forecast;
+          names.push(r.name);
+        }
+        return n >= met.goal! ? names : null;
+      };
+      const alone = need(met.committed);
+      const with_ = need(met.committed + met.renewals);
+      const stay = !(alone && (!with_ || alone.length <= with_.length));
+      return { k: "goal-if", month: met.month, goal: met.goal!, deals: (stay ? with_ : alone) ?? [], stay, gap: gapFrom(months.slice(i + 1)) };
+    }
+    return { k: "short", gap: gapFrom(wanted)! };
+  }
+  let worst = 0;
+  for (let i = 1; i < months.length; i++) if (months[i - 1].committed - months[i].committed > (worst ? months[worst - 1].committed - months[worst].committed : 0)) worst = i;
+  if (!worst) return { k: "steady", cents: months[0].committed, to: months[months.length - 1].month };
+  if (months.slice(worst).every((m) => !m.committed)) {
+    const last = months[worst - 1].month;
+    const rolling = input.clients.length > 0 && months[worst].renewals > 0 && input.clients.every((c) => c.terms.every((t) => t.kind === "project" || !t.until || t.until < today));
+    return { k: "none-after", month: last, rolling };
+  }
+  return { k: "drops", month: months[worst].month, to: months[worst].committed, by: months[worst - 1].committed - months[worst].committed };
+}
+
+/* ---------- growth from the clients they have ---------- */
+
+/** A client's month at `day`: what the cycles running then pay, whoever could still drop them. */
+export function monthlyAt(client: MoneyClient, day: string): number {
+  const m = monthOf(day);
+  if (client.leaving && day >= client.leaving) return 0;
+  return client.terms.reduce((n, t) => {
+    if (t.unsigned || t.kind === "project" || (t.start && t.start > day)) return n;
+    const cut = endsBy(client, t);
+    if (cut && m >= cut) return n;
+    const on = cyclesOf(t, plusMonths(m, -everyOf(t)), m).filter((c) => c.start <= day);
+    const last = on[on.length - 1];
+    // Between a contract's last cycle and the end of what it paid for, that cycle still runs.
+    return last && day < sameDay(last.start, everyOf(t)) ? n + last.cents : n;
+  }, 0);
+}
+/** What this year's changes of terms with the same clients added to a month (or took from it). A client who began this year starts from their first month. */
+export function growthThisYear(clients: readonly MoneyClient[], today: string): number {
+  const jan1 = `${today.slice(0, 4)}-01-01`;
+  return clients.reduce((n, c) => {
+    const now = monthlyAt(c, today);
+    if (!now) return n;
+    const starts = c.terms.filter((t) => !t.unsigned && t.kind !== "project").map((t) => t.start ?? "0000-01-01").sort();
+    const from = starts[0] && starts[0] > jan1 ? starts[0] : jan1;
+    const then = monthlyAt(c, from);
+    return then ? n + now - then : n;
+  }, 0);
+}

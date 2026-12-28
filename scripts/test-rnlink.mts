@@ -105,7 +105,7 @@ check("card words: never open with a bare It or This, no AI words", Object.value
 {
   const found = { on: true, status: "found" as const, review: plan };
   check("set-up tile: found with something to review opens the sheet (rnFound)", M.rnFound(found) && !M.rnFound({ ...found, linked: true }) && !M.rnFound({ ...found, review: null }) && !M.rnFound({ ...found, on: false }) && !M.rnFound({ on: true, status: "none" }) && !M.rnFound(null));
-  check("set-up tile: its line names the subject, 12 words or fewer, no em dash", M.RN_FOUND_LINE === "Merlin found your profile. Review and add." && M.RN_FOUND_LINE.split(/\s+/).length <= 12 && !M.RN_FOUND_LINE.includes("\u2014"));
+  check("set-up tile: its line names the subject, 12 words or fewer, no em dash", M.RN_FOUND_LINE === "Merlin found your profile. Check it and add it." && M.RN_FOUND_LINE.split(/\s+/).length <= 12 && !M.RN_FOUND_LINE.includes("\u2014"));
   const as = src("app/onboard/AutoSetup.tsx").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "");
   check("set-up: no separate Revenue Nomad card above the tiles", !/<RnLinkCard\b/.test(as) && !/RnLinkCard/.test(as));
   check("set-up: the Revenue Nomad tile opens the review sheet when found, and otherwise asks for the link as before", /w === "rn" && rnHere \? \(setWay\(null\), setRnSaid\(null\), setRnOpen\(true\)\)/.test(as) && /rnHere \? RN_FOUND_LINE : "Paste your Revenue Nomad profile link\. Merlin matches your seats\."/.test(as) && /<RnSheet\b/.test(as) && /useRnLink\(!!me\.rnLink\)/.test(as));

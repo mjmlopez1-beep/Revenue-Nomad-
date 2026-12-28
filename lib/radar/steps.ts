@@ -13,6 +13,7 @@
  */
 import { AsyncLocalStorage } from "node:async_hooks";
 import { say, took } from "../slow";
+import { breathe, nextLoop, ownSlice, turnFrom } from "../stateCopy";
 export { STEP_EVERY, runSync } from "../stepping";
 
 /** The thread is given back after this long. */
@@ -22,7 +23,7 @@ const SLICE_MS = () => {
 };
 
 /** The thread back to everything waiting (a timer, a request, the save), then on. */
-export const handBack = (): Promise<void> => new Promise((r) => setImmediate(r));
+export const handBack = breathe;
 
 /** A stretch this long or longer is said in the log. */
 const STRETCH_SAY_MS = () => {
@@ -71,12 +72,14 @@ function stretchDone(name: string, t0: number, from: string, ended = false) {
 /**
  * Run the steps to the end, giving the thread back every SLICE_MS. `name`: the pass, for the log (a fixed name). Passes under
  * way together take one slice each turn of the loop (inTurn): with handBack every one of them ran in the same turn, a hold of
- * a slice for each member waiting.
+ * a slice for each member waiting. The slice is the turn's (lib/stateCopy.ts turnFrom): a row of short runs (a pass, then the
+ * next one, each under a slice) or ten answers that begin together would else hold the thread for all of them in one go.
  */
 export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promise<T> {
   const slice = SLICE_MS();
   stepName = "";
   let t0 = performance.now();
+  let turn = turnFrom();
   let from = stepName;
   for (;;) {
     stepName = from;
@@ -86,11 +89,12 @@ export async function runSliced<T>(g: Generator<void, T>, name = "pass"): Promis
       stretchDone(name, t0, from, true);
       return r.value;
     }
-    if (performance.now() - t0 >= slice) {
+    if (performance.now() - turn >= slice) {
       stretchDone(name, t0, from);
       from = step;
       await inTurn();
       t0 = performance.now();
+      turn = turnFrom();
     } else from = step;
   }
 }
@@ -118,13 +122,28 @@ let jobLast = false;
 export const ordered = (): boolean => process.env.RN_LIST_ORDER !== "off";
 /** Run `fn` as a long job, one after another in the order they came (above). */
 export const inOrder = <T>(fn: () => Promise<T>): Promise<T> => (ordered() ? job.run(++jobs, async () => (await inTurn(), fn())) : fn());
+/** Above every list's number: an assistant's call goes behind the members' lists, whichever came first. */
+const CALLS = 1e9;
+/** While lists wait, one of this many of their turns is a call's: a page may be waiting for something a call began to work out. */
+const CALL_EVERY = 4;
+let sinceCall = 0;
+/**
+ * Run one call of a member's assistant (lib/mcp/server.ts), short or long. Its first turn comes as any short read's does, so a
+ * short call never stands behind the long jobs. What is left after that turn is a long job behind every member's list
+ * (inOrder): nobody at a screen waits for it. So however many calls are under way, a page's short reads have every other
+ * turn, and a first list has three of every four of the rest.
+ */
+export const besideAll = async <T>(fn: () => Promise<T>): Promise<T> => (await forAll(inTurn), ordered() ? job.run(CALLS + ++jobs, fn) : fn());
 /** Run `fn`, work others wait for too, in no job: it never waits for the job of whoever asked first. */
 export const forAll = <T>(fn: () => T): T => job.run(null, fn);
 /** Whether this runs in a long job (inOrder). */
 export const inJob = (): boolean => !!job.getStore();
 function takeTurn(): (() => void) | undefined {
   if (jobTurns.size && (!jobLast || !turns.length)) {
-    const first = Math.min(...jobTurns.keys());
+    const waiting = [...jobTurns.keys()];
+    const calls = waiting.filter((n) => n > CALLS);
+    const first = Math.min(...(calls.length && ++sinceCall >= CALL_EVERY ? calls : waiting));
+    if (first > CALLS) sinceCall = 0;
     const l = jobTurns.get(first)!;
     const go = l.shift();
     if (!l.length) jobTurns.delete(first);
@@ -136,13 +155,14 @@ function takeTurn(): (() => void) | undefined {
 }
 let turning = false;
 function nextTurn() {
+  ownSlice();
   const go = takeTurn();
   if (!go) {
     turning = false;
     return;
   }
   go();
-  setImmediate(nextTurn);
+  nextLoop(nextTurn);
 }
 export function inTurn(): Promise<void> {
   return new Promise((r) => {
@@ -155,7 +175,7 @@ export function inTurn(): Promise<void> {
     }
     if (!turning) {
       turning = true;
-      setImmediate(nextTurn);
+      nextLoop(nextTurn);
     }
   });
 }
