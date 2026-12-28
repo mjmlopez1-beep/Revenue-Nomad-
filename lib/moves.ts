@@ -40,7 +40,7 @@ import type { PathSource } from "./paths/types";
 import { companyStory, peerTieOf, titleFit, type MemberProof, type PeerTie, type StoryCompany } from "./outreachStory";
 import { companyHiring, isRecruiterTitle } from "./oppKind";
 import { isLeadOpening, openRoleSeat } from "./roleLevel";
-import { linkless } from "./noLink";
+import { askLine, linkless } from "./noLink";
 
 /* ---------- what the server sends ---------- */
 
@@ -231,8 +231,9 @@ export type Way =
       posted?: boolean;
       /** The posting's link when the member can see it; "locked" when it costs its credit. */
       posting: string | "locked" | null;
-      /** The role has no link to show (lib/noLink.ts): asked about, never "the posting". */
+      /** The role has no link to show (lib/noLink.ts): asked about, never "the posting". `ask`: who to ask. */
       noLink?: true;
+      ask?: string;
       /** A public posting shows it (the demand scan, or a posting on file): else only a member told the exchange, and a note never states it. */
       public?: boolean;
     }
@@ -654,7 +655,7 @@ export function wayIn(c: CompanyRec, row: RadarRow, know: KnowPerson | undefined
       ...(buyer ? { buyerOnFile: true as const } : {}),
     };
   }
-  if (kind === "role" && role) return roleWay(role);
+  if (kind === "role" && role) return roleWay(role, c);
   return { kind: "none" };
 }
 
@@ -666,7 +667,7 @@ export const knowTie = (p: KnowPerson, nowMs = Date.now()): PeerTie =>
 const ASK_ROLE_TITLE = "Ask about the open role";
 
 /** An open role as a way in (exported for Hiring now, which drafts to the role the member picked). */
-export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
+export function roleWay(e: EngagementRec, c: Pick<CompanyRec, "name" | "hidden" | "shownName">): Extract<Way, { kind: "role" }> {
   const fn = cellV(e.cells.function);
   const p = e.cells.posting as { s: string; v?: string } | undefined;
   return {
@@ -678,7 +679,7 @@ export function roleWay(e: EngagementRec): Extract<Way, { kind: "role" }> {
     posted: !!e.posted,
     posting: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null,
     public: e.source === "Demand scan" || p?.s === "value" || p?.s === "locked",
-    ...(linkless(e) ? { noLink: true as const } : {}),
+    ...(linkless(e) ? { noLink: true as const, ask: askLine(e, c) } : {}),
   };
 }
 
@@ -713,7 +714,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
   const role = openRole(c, row, me);
   const hiring = !!role;
   const find = way.kind === "know" || way.kind === "buyer" ? null : findBuyer(c, me);
-  const base = { id: c.id, name: c.hidden ? row.name ?? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring, open: role ? roleWay(role) : null, band: row.band ?? null, why: moveWhy(row), way, find, story: companyStory(c, row, me.function, Date.now(), { proof: me.proof ?? null }) };
+  const base = { id: c.id, name: c.hidden ? row.name ?? null : c.name, hidden: !!c.hidden, facts: moveFacts(c), hiring, open: role ? roleWay(role, c) : null, band: row.band ?? null, why: moveWhy(row), way, find, story: companyStory(c, row, me.function, Date.now(), { proof: me.proof ?? null }) };
   const fnWord = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   if (c.hidden) {
     // Free: only Today's first move opens free (MoveLog.free); the others unlock as any company does.
@@ -729,7 +730,7 @@ export function buildMove(c: CompanyRec, row: RadarRow, know: KnowPerson | undef
   }
   const roleMove = (to: string | null): Move | null => {
     if (!role) return null;
-    const r = roleWay(role);
+    const r = roleWay(role, c);
     if (r.noLink) return { ...base, do: "reply", title: ASK_ROLE_TITLE, line: `Your note${to ? ` to ${to}` : ""} is drafted.` };
     if (r.posting === "locked") return { ...base, do: "seePosting", title: "Reply to the open role", line: `See the posting first. Then your note${to ? ` to ${to}` : ""} is ready to send with it.` };
     return { ...base, do: "reply", title: "Reply to the open role", line: `Apply through the posting. Your note${to ? ` to ${to}` : ""} is drafted to go with it.` };

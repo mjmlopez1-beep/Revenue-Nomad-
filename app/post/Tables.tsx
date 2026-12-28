@@ -30,7 +30,7 @@ import {
   ADD_AFTER_NAME, COMPANY_GTM, NOT_YET_ON_OPEN_ROLE, PERSON_NO_ADD, coverOf, personBothLocked, personCoverOf, personNoun, personUnseen, fitReason, fitTierOf, leftOver, hireLine, hireOfRow, isOpenRole, isUnheldOpenRole, namedFn,
   recentSeats, seatNoun, seatWhat, shown, waitWords, gapWords, onTheTeamWords, type CoInfo, type FactRef, type HireCtx, type LeftSeat, type Row, type SortKey, type Tab, isDemandRole, isHiringRole, isLiveRole, noPostingHere,
 } from "./model";
-import { ASK_COMPANY, NO_LINK_ON_FILE, allLinkless, listingWords } from "@/lib/noLink";
+import { NO_LINK, allLinkless, askLine, listingWords } from "@/lib/noLink";
 import "./hired.css";
 import { Anchored, FactCell, UiCtx, YourSeat, earnNote, useCellUi, type AppPage, type Ui } from "./ui";
 import { RoleDate, datesAreStatus, statusText } from "./RoleDate";
@@ -473,7 +473,7 @@ const rowProps = (r: Row, sel: boolean, onOpen: (r: Row) => void) => ({
 export function engCell(i: CoInfo, e: EngagementRec, field: string, opts: { render?: (v: string) => ReactNode; addLabel?: string } = {}) {
   if (NOT_YET_ON_OPEN_ROLE.includes(field) && isUnheldOpenRole(e) && e.cells[field]?.s === "empty") return <None title={NOT_YET} label="Not yet, the role is still open" />;
   // No link to show for this role (lib/noLink.ts): said in words, never "+ Add" and never a lock.
-  if (field === "posting" && e.noLink) return <span className="tp-src">{isLiveRole(e) ? ASK_COMPANY : NO_LINK_ON_FILE}</span>;
+  if (field === "posting" && e.noLink) return <span className="tp-src">{isLiveRole(e) ? askLine(e, i.c) : NO_LINK}</span>;
   return <RowFact t={{ entity: "engagement", id: e.id, field }} cell={e.cells[field]} cover={coverOf(i, e, field)} noun={seatNoun(e, field)} what={seatWhat(e, field)} {...opts} />;
 }
 

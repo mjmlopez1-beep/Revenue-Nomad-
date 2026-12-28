@@ -10,6 +10,7 @@ import { WAY_IN_WORDS, wayInKind } from "@/lib/wayIn";
 import type { Icp } from "@/lib/tableTypes";
 import { STRENGTH_WORD, sigAge, sigIsNew, type RadarKind, type RadarRow, type RadarSigView } from "@/lib/radar/types";
 import { TUNE_GROUPS, tuneGroupOf, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
+import { ASK_COMPANY } from "@/lib/noLink";
 import { withCommas } from "@/lib/withCommas";
 import { gapWords, type LeaderStatus } from "@/lib/read/leaderStatus";
 import { sentenceParts } from "@/lib/matchRules";
@@ -292,8 +293,9 @@ export interface WayFacts {
   holderUndated?: boolean;
   /** The company is open to the member. */
   open: boolean;
-  /** Every open role there has no link to show (lib/noLink.ts): asked about, never "the posting". */
+  /** Every open role there has no link to show (lib/noLink.ts): asked about, never "the posting". `ask`: who to ask. */
   noLink?: true;
+  ask?: string;
   /** A person who decides is on file there (their first name where the member can see it, else true): a note straight to them. */
   buyer?: string | boolean | null;
 }
@@ -359,7 +361,7 @@ export function moveOf(row: Pick<RadarRow, "kinds" | "band">, w: WayFacts): { mo
       hasWay: true,
     };
   if (kind === "role" && w.noLink)
-    return { move: "Ask about the role", way: "No warm path yet", go: w.open ? "record" : "open", goText: w.open ? "See the company" : "Open it", long: "Ask the company about this role this week.", wayLong: "Nobody you know is on file here yet.", hasWay: false };
+    return { move: "Ask about the role", way: "No warm path yet", go: w.open ? "record" : "open", goText: w.open ? "See the company" : "Open it", long: `${w.ask ?? ASK_COMPANY} this week.`, wayLong: "Nobody you know is on file here yet.", hasWay: false };
   if (kind === "role")
     return { move: "Reply to the posting", way: "No warm path yet", go: w.open ? "posting" : "open", goText: w.open ? "See the posting" : "Open it to see the posting", long: "Reply to the posting this week.", wayLong: "Nobody you know is on file here yet.", hasWay: false };
   if (row.band === "Low")

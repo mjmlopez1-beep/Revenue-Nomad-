@@ -237,8 +237,9 @@ export interface HireRow {
   warm: number;
   /** The posting's link, when the member sees it. */
   posting: string | null;
-  /** No link to show (lib/noLink.ts): the drawer says to ask the company. */
+  /** No link to show (lib/noLink.ts): the drawer says who to ask, in `ask`. */
   noLink?: true;
+  ask?: string;
 }
 
 export interface HireAnswer {

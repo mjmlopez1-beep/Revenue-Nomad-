@@ -11,7 +11,6 @@
  * None has a lime button: the top card's is the page's only one.
  */
 import { useMemo, useRef, useState } from "react";
-import { ASK_COMPANY } from "@/lib/noLink";
 import { withName, type CompanyRecord } from "@/lib/company/record";
 import { closestCase, resultWords } from "@/lib/evidence/closest";
 import type { PipelineRec } from "@/lib/pipeline";
@@ -94,9 +93,9 @@ export function WhyNow({ i, record, radar: seen, roles: open, fn, onLocked }: { 
       <a className="m-btn m-btn-secondary m-btn-sm" href={r.url} target="_blank" rel="noopener noreferrer" data-posting>
         See the role
       </a>
-    ) : r.noLink ? (
+    ) : r.ask ? (
       <p className="cop-ask" data-ask-company>
-        {ASK_COMPANY}
+        {r.ask}
       </p>
     ) : null;
   return (

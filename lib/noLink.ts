@@ -6,12 +6,25 @@
  *
  * Pure: no I/O.
  */
+import type { OppKind } from "./oppKind";
+
 export const ASK_COMPANY = "Ask the company about this role";
-export const NO_LINK_ON_FILE = "No link on file";
+export const ASK_RECRUITER = "Ask the recruiter about this role";
+export const NO_LINK = "No link to share";
 /** With nothing that confirms it for this long, it closes (lib/table.ts closeUnconfirmed). */
 export const NO_LINK_DAYS = 30;
 
 type Eng = { noLink?: true };
+/**
+ * Who to ask about it. A role a recruiter or staffing firm lists for a client is filed at that recruiter (lib/oppKind.ts
+ * via and staffing), so the member asks them, by name wherever the member sees the name: "Ask Copperleaf Talent about this
+ * role". A role at the company itself is asked of the company.
+ */
+export function askLine(e: { kind?: OppKind; through?: string }, c: { name?: string | null; hidden?: boolean; shownName?: string | null }): string {
+  if (e.kind !== "via" && e.kind !== "staffing") return ASK_COMPANY;
+  const name = (c.hidden ? c.shownName : (e.through ?? c.name))?.trim();
+  return name ? `Ask ${name} about this role` : ASK_RECRUITER;
+}
 export const linkless = (e: Eng | null | undefined): boolean => !!e?.noLink;
 /** Every one of these open roles has no link: opening their company shows no job posting. False with no role at all. */
 export const allLinkless = (open: readonly Eng[]): boolean => open.length > 0 && open.every(linkless);

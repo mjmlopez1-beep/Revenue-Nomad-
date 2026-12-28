@@ -2,7 +2,8 @@
  * The wider job search (RN_JOBS_WIDE=1, lib/scan/run.ts) and each board's off switch (RN_JOBS_OFF): what gets in, what is
  * never shown, what it may spend, and what a member is told. In process, on made-up companies and a made-up Firecrawl.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import Module, { register } from "node:module";
@@ -20,6 +21,49 @@ const check = (name: string, ok: boolean, got?: unknown) => {
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || got === undefined ? "" : `\n      got ${JSON.stringify(got)}`}`);
 };
 const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), got);
+
+/** What each place shows of the two roles asked about (by title or by id), as a server started now reads the files. */
+interface Look {
+  shows: Record<string, boolean[]>;
+  asks: string[];
+  today: number;
+  other: number;
+}
+if (process.argv[2] === "--look") {
+  const { cos, roles } = JSON.parse(process.argv[3]) as { cos: string[]; roles: [string, { v?: string }][] };
+  const t = await import("../lib/table");
+  const { hiringPage } = await import("../lib/hiringNow");
+  const { NO_ASK } = await import("../app/post/hiring/hireList");
+  const C = await import("../lib/mcp/tools");
+  const J = await import("../lib/mcp/jobs");
+  const { radarView } = await import("../lib/radar");
+  const at = Date.now();
+  const ctx = { member: (await t.memberForToken("tok-vera"))!, origin: "https://merlin.example" } as never;
+  const view = await t.buildView("tok-vera");
+  const hiring = await hiringPage("tok-vera", NO_ASK);
+  const out: Record<string, unknown> = {
+    "the table and every company page": view,
+    "a Free member's table": await t.buildView("tok-renee"),
+    "Hiring now": hiring,
+    "Crystal Ball": await radarView("tok-vera"),
+    "the weekly email": await t.digestList(new Date(at).toISOString(), "https://merlin.example"),
+    list_open_roles: await C.listOpenRoles(ctx, {} as never),
+    search_companies: await C.searchCompanies(ctx, {} as never),
+    find_clients: await J.findClients(ctx, {} as never),
+    weekly_changes: await J.weeklyChanges(ctx),
+    todays_moves: await C.todaysMoves(ctx),
+  };
+  for (const [k, id] of cos.entries()) {
+    out[`get_company ${k + 1}`] = await C.getCompany(ctx, { company: id }).catch(() => null);
+    out[`prep_meeting ${k + 1}`] = await J.prepMeeting(ctx, { company: id } as never).catch(() => null);
+  }
+  const text = (x: unknown) => JSON.stringify(x, (_, y) => (y instanceof Map || y instanceof Set ? [...y] : y)) ?? "";
+  const shows = Object.fromEntries(Object.entries(out).map(([k, x]) => [k, roles.map(([id, title]) => text(x).includes(id) || text(x).includes(title.v!))]));
+  const asks = [...new Set(text(hiring).match(/"ask":"[^"]+"/g) ?? [])].map((x) => x.slice(7, -1));
+  const look: Look = { shows, asks, today: (await t.todayCounts("tok-vera", new Date(at - 2 * 86_400_000).toISOString(), null))?.roles ?? 0, other: view.companies.find((x) => x.name === "Birchwell Software")?.engagements.length ?? 0 };
+  console.log(`LOOK ${JSON.stringify(look)}`);
+  process.exit(0);
+}
 
 const DAY = 86_400_000;
 const NOW = Date.now();
@@ -338,9 +382,8 @@ cards = [
   await t.applyScan({ roles: [role("Larkfield Energy", "Fractional CFO")], sources: [src[0], { source: "indeed", fetched: 0, matched: 0, error: "down" }] } as never, iso(NOW));
   eq("a source that did not answer is kept", at("Larkfield").sources, ["hirebase", "indeed"]);
   process.env.RN_JOBS_OFF = "hirebase,indeed";
-  const { openRoleNow } = await import("../lib/openNow");
   const w = await t.buildView("tok-vera");
-  check("every source switched off: the role is not shown as open", !openRoleNow(w.companies.find((x) => x.name === "Larkfield Energy")!.engagements[0], NOW));
+  eq("every source switched off: the role is shown nowhere on its company", w.companies.find((x) => x.name === "Larkfield Energy")?.engagements.length ?? 0, 0);
   delete process.env.RN_JOBS_OFF;
   await t.applyScan({ roles: [role("Larkfield Energy", "Fractional CFO")], sources: src } as never, iso(NOW + 1000));
   check("a source that answered without it is dropped", at("Larkfield").sources === undefined, at("Larkfield").sources);
@@ -349,6 +392,8 @@ cards = [
 
 /* ---------- a role with no link, on file and in front of a member ---------- */
 {
+  const { askLine: ask1 } = await import("../lib/noLink");
+  const askWords = (c: { engagements: object[] }) => ask1(c.engagements[0] as never, c as never);
   const t = await import("../lib/table");
   const HIDDEN = "https://www.linkedin.com/jobs/view/4";
   const src = [{ source: "hirebase", fetched: 9, matched: 9 }];
@@ -406,6 +451,56 @@ cards = [
     for (const field of ["posting", "rate", "hours"]) await t.perform("tok-renee", { type: "unlock", entity: "engagement", id: role1.id, field } as never).catch(() => null);
     eq("a Free member pays for the company and never for its missing link", [f0.me.credits - f1.me.credits, (await free()).me.credits], [3, f1.me.credits]);
   }
+  // Who to ask: the company about its own role, the recruiter about a client's.
+  {
+    const { ASK_COMPANY, ASK_RECRUITER, NO_LINK, askLine } = await import("../lib/noLink");
+    eq("the words where a link would stand", [ASK_COMPANY, ASK_RECRUITER, NO_LINK], ["Ask the company about this role", "Ask the recruiter about this role", "No link to share"]);
+    const seen = { name: "Copperleaf Talent" };
+    eq("a recruiter the member sees is named; at a locked company never; a company, a fractional firm or a network is no recruiter", [
+      askLine({ kind: "via", through: "Copperleaf Talent" }, seen), askLine({ kind: "staffing" }, seen), askLine({ kind: "via" }, { ...seen, hidden: true }), askLine({ kind: "via" }, { name: "x", hidden: true, shownName: "Copperleaf Talent" }),
+      askLine({}, { name: "Coppervale Health" }), askLine({ kind: "firm" }, seen), askLine({ kind: "network" }, seen),
+    ], ["Ask Copperleaf Talent about this role", "Ask Copperleaf Talent about this role", ASK_RECRUITER, "Ask Copperleaf Talent about this role", ASK_COMPANY, ASK_COMPANY, ASK_COMPANY]);
+  }
+
+  // RN_JOBS_OFF=linkedin.com: the board asked us to stop. Two roles found there, one at the company and one through a recruiter.
+  {
+    const own = { ...bare(), key: "kestrel bio::fractional cfo, lab division", company: "Kestrel Bio", domain: "kestrel.example", title: "Fractional CFO, Lab Division", hiddenUrl: "https://www.linkedin.com/jobs/view/21" };
+    const via = { ...bare(), key: "copperleaf talent::interim cfo, robotics client", company: "Copperleaf Talent", domain: "copperleaf.example", title: "Interim CFO, Robotics Client", type: "Interim", hiddenUrl: "https://www.linkedin.com/jobs/view/22", kind: "via", poster: "staffing", kindWhy: "The posting says it is on behalf of a client" };
+    await t.applyScan({ roles: [bare(), own, via, ...others], sources: src } as never, iso(NOW + 2500));
+    const now0 = (await t.buildView("tok-vera")).companies;
+    const two = ["Kestrel Bio", "Copperleaf Talent"].map((n) => now0.find((x) => x.name === n)!);
+    /** Every place, as a server just started reads it: the switch is a setting, so it comes with a restart. */
+    const everywhere = (): Look => {
+      // Its own copy of the files: two servers never write one folder.
+      const copy = mkdtempSync(path.join(tmpdir(), "rn-wide-look-"));
+      cpSync(dir, copy, { recursive: true });
+      const r = spawnSync(process.execPath, [...process.execArgv, import.meta.filename, "--look", JSON.stringify({ cos: two.map((x) => x.id), roles: two.map((x) => [x.engagements[0].id, x.engagements[0].cells.role]) })], { env: { ...process.env, RN_DATA_DIR: copy }, encoding: "utf8", maxBuffer: 1 << 26 });
+      rmSync(copy, { recursive: true, force: true });
+      const line = r.stdout.split("\n").find((x) => x.startsWith("LOOK "));
+      if (!line) throw new Error(`${r.stdout}\n${r.stderr}`.slice(-1500));
+      return JSON.parse(line.slice(5));
+    };
+    const a = everywhere();
+    if (process.env.WIDE_SAY) console.log(JSON.stringify(a.shows), a.today);
+    eq("the recruiter's role is through them, and asked of them by name", [two[1].engagements[0].kind, askWords(two[1])], ["via", "Ask Copperleaf Talent about this role"]);
+    eq("Hiring now says who to ask", [...a.asks].sort(), ["Ask Copperleaf Talent about this role", "Ask the company about this role"]);
+    const lockedAt = (await t.buildView("tok-renee")).companies.find((x) => x.id === two[1].id)!;
+    check("a Free member's locked recruiter is never named by it", !!lockedAt.hidden && askWords(lockedAt) === "Ask the recruiter about this role" && !/Copperleaf/.test(JSON.stringify(lockedAt)), askWords(lockedAt));
+    const { rolesOf: linesOf } = await import("../lib/read/theRead");
+    eq("the company page's line asks the company", linesOf(two[0] as never, "Finance").map((x) => x.ask), ["Ask the company about this role"]);
+    check("before: the pages, the email and the connector show both roles", ["the table and every company page", "a Free member's table", "Hiring now", "the weekly email", "list_open_roles"].every((k) => a.shows[k].every(Boolean)) && a.shows["get_company 1"][0] && a.shows["get_company 2"][1] && a.shows["find_clients"][0] && a.shows["Crystal Ball"][0], a.shows);
+
+    process.env.RN_JOBS_OFF = "linkedin.com";
+    const b = everywhere();
+    eq("linkedin.com switched off: neither role on any page, in any email or in any connector answer", Object.entries(b.shows).filter(([, x]) => x.some(Boolean)).map(([k]) => k), []);
+    check("nor counted on Today", b.today < a.today, [a.today, b.today]);
+    check("a role with its own link stays", b.other === 1);
+    // A scan while it is off adds nothing from it, and drops nothing on file.
+    await t.applyScan({ roles: [...others], sources: [{ source: "hirebase", fetched: 0, matched: 0, error: "off" }] } as never, iso(NOW + 2600));
+    delete process.env.RN_JOBS_OFF;
+    const c = everywhere();
+    eq("switched back on: every place shows what it did before", [c.shows, c.today], [a.shows, a.today]);
+  }
   // A real link turns up: the same role, now with its link.
   const id = track()[0].engagementId;
   await t.applyScan({ roles: [bare({ url: "https://jobs.example.com/coppervale/cfo", confirmedAt: undefined }), ...others], sources: src } as never, iso(NOW + 3000));
@@ -419,7 +514,7 @@ cards = [
   await t.closeUnconfirmed(iso(NOW + 28 * DAY));
   const before = await open();
   const n = await t.closeUnconfirmed(iso(NOW + 30 * DAY));
-  eq("it stays open within 30 days of its last yes, then closes", [before, n.closed, await open()], [true, 1, false]);
+  eq("it stays open within 30 days of its last yes, then closes (with the two above, last said the same day)", [before, n.closed, await open()], [true, 3, false]);
 }
 
 rmSync(dir, { recursive: true, force: true });

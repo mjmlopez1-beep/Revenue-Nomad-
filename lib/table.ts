@@ -7461,14 +7461,17 @@ function hiringRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: T
 /**
  * An open role the scan added that fails the seniority bar (lib/seniority.ts): outside GTM and
  * below Director. The next scan takes it off the table (lib/scan/remove.ts, the same test); until
- * then the view leaves it out. Roles from our records and a seat a member took stay.
+ * then the view leaves it out. Roles from our records and a seat a member took stay. The same for one from a board switched off.
  */
 function offBarRole(e: EngNode, s: State, tracks: Tracks, byScan: boolean): boolean {
   const t = tracks.get(e.id);
   // DATA-3: an entry-level job ("Entry Level Sales Representative", "NO EXPERIENCE REQUIRED") is never a fractional
   // leadership role, wherever it came from: left out at read as well as at intake. A seat a member holds stays.
   if ((isEntryLevel(live(e, s, "role")) || TEACHING_WORK.test(live(e, s, "role") ?? "") || juniorPay(live(e, s, "role"), live(e, s, "rate"))) && isOpenRole(e, s, tracks) && !selfHeld(s, e.id)) return true;
-  if (!byScan || !t || t.source === "seed" || t.closedAt || selfHeld(s, e.id)) return false;
+  if (!byScan || !t || t.source === "seed" || selfHeld(s, e.id)) return false;
+  // Every board that listed it asked Merlin to stop (RN_JOBS_OFF): shown nowhere, open or closed, until the board is back on. A seat somebody holds stays.
+  if (switchedOff(t) && !live(e, s, "operator")) return true;
+  if (t.closedAt) return false;
   return !keepsNonGtm(live(e, s, "role"), live(e, s, "function"), live(e, s, "type"));
 }
 function hidesCompany(e: EngNode, s: State, tracks: Tracks): boolean {

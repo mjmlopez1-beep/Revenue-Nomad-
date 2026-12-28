@@ -27,7 +27,6 @@ import { unpackCompany } from "@/lib/viewWire";
 import type { CompanyRec, SavedViewRec } from "@/lib/tableTypes";
 import { CompanyLogo, useToast } from "../../ui/shared";
 import { NoteSheet } from "../MoveNote";
-import { ASK_COMPANY } from "@/lib/noLink";
 import { PassSheet } from "../PeerSheets";
 import { openPlans } from "../Billing";
 import { useMedia } from "../hooks";
@@ -386,9 +385,9 @@ function Drawer({
                 Read the job posting
               </a>
             )}
-            {role.noLink && (
+            {role.ask && (
               <p className="hn2-d-facts" data-ask-company>
-                {ASK_COMPANY}
+                {role.ask}
               </p>
             )}
           </Section>
@@ -684,7 +683,7 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
     const role = co.engagements.find((x) => x.id === note.roleKey);
     // With nobody on file there (often a role outside the member's function), the role itself is the way in: its note is
     // the reply to the posting, never an empty sheet.
-    const mv = !built.open && role && !co.hidden ? { ...built, open: roleWay(role), hiring: true, ...(built.way.kind === "none" ? { way: roleWay(role) } : {}) } : built;
+    const mv = !built.open && role && !co.hidden ? { ...built, open: roleWay(role, co), hiring: true, ...(built.way.kind === "none" ? { way: roleWay(role, co) } : {}) } : built;
     // The way in can be one with no note of its own (a seat holder not on Merlin): the role itself still has one.
     const out = NOTE_DOS.has(mv.do) || !mv.open ? mv : { ...mv, do: "reply" as const, title: role?.noLink ? "Ask about the open role" : "Reply to the open role" };
     // A role in another function: the note is written for the role's function, the member's own proof kept (lib/moves.ts).

@@ -15,7 +15,7 @@ import { useRef, useState, type ReactNode } from "react";
 import type { EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { MOVE_STAGES, STAGE_WORDS, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
-import { ASK_COMPANY } from "@/lib/noLink";
+import { askLine } from "@/lib/noLink";
 import { COMPANY_FILL, cellKey, shown, type CoInfo, type Row, isDemandRole, isLiveRole } from "../model";
 import { earnNote, useUi } from "../ui";
 import { seatCell, personCell } from "../workbench/cells";
@@ -306,7 +306,7 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
               </Cell>
               <Cell>{seatCell("hours", r, mine)}</Cell>
               <Cell>{seatCell("rate", r, mine)}</Cell>
-              <Cell>{e.noLink && isLiveRole(e) ? <span className="co-sub">{ASK_COMPANY}</span> : isLiveRole(e) ? seatCell("posting", r, mine) : <span className="co-sub">No longer online</span>}</Cell>
+              <Cell>{e.noLink && isLiveRole(e) ? <span className="co-sub">{askLine(e, r.i.c)}</span> : isLiveRole(e) ? seatCell("posting", r, mine) : <span className="co-sub">No longer online</span>}</Cell>
               <Cell>
                 {open ? (
                   fn && fn === mine ? (

@@ -37,7 +37,7 @@ import { OUT_WORDS, type OutReason, type RadarOutRow } from "@/lib/radar/out";
 import { TUNE_GROUPS, TUNE_WORDS, tuneFromWords, tunedCount, type RadarTune, type TuneGroup } from "@/lib/radar/tune";
 import { IconX, post, useToast } from "../../ui/shared";
 import { LikelihoodChip } from "../../ui/system";
-import { countryOf, icpSourceWords, isOpenRole, noPostingHere, type CoInfo, type Row } from "../model";
+import { askHere, countryOf, icpSourceWords, isOpenRole, noPostingHere, type CoInfo, type Row } from "../model";
 import { useUi } from "../ui";
 import { useApp, stripGone } from "../shell/pages";
 import { stepDoneWord } from "../journey";
@@ -157,7 +157,7 @@ export function CrystalBallPage() {
       // Who decides, on the record the member sees (the same people the company page and Home's note read).
       const dm = i.c.hidden ? null : i.people.find((x) => x.p.cells.name?.s === "value" && /decision maker|hiring|reported to/i.test(x.p.cells.relationship?.s === "value" ? String(x.p.cells.relationship.v) : "") && decidesFor(x.p, me.function, i.c.name, sizeOnFile(i.c))) ?? null;
       const buyer = dm && dm.p.cells.name?.s === "value" ? String(dm.p.cells.name.v).trim().split(/\s+/)[0] : null;
-      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, buyer, ...(noPostingHere(i) ? { noLink: true as const } : {}) };
+      return { paths: paths?.counts[i.c.id]?.n ?? 0, knows: !!net?.companies.some((x) => x.id === i.c.id && !x.set), holder, held: !!holderEng, holderNow: !!holderEng && seatGoing(holderEng), holderUndated: !!holderEng && seatUndated(holderEng), open: !i.c.hidden, buyer, ...(noPostingHere(i) ? { noLink: true as const, ask: askHere(i) } : {}) };
     },
     [paths, net],
   );

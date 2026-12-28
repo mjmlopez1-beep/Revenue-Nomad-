@@ -29,7 +29,7 @@ import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
 import { count, each, firstOf, pick, runSync, type Steps } from "@/lib/stepping";
 import { seatGoing } from "@/lib/seatNow";
-import { allLinkless } from "@/lib/noLink";
+import { ASK_COMPANY, allLinkless, askLine } from "@/lib/noLink";
 
 export type RecordType = "companies" | "engagements" | "people";
 export type Tab = "all" | "repeat" | "hiring" | "following" | "unlocked" | "needs";
@@ -345,6 +345,12 @@ export function personCoverOf(i: CoInfo, _e: EngagementRec | null | undefined, p
 
 /** Every open role here has no link to show (lib/noLink.ts): opening the company shows no job posting, so nothing promises one. */
 export const noPostingHere = (i: Pick<CoInfo, "engs">): boolean => allLinkless(i.engs.filter(isOpenRole));
+
+/** Who to ask about the open role there: the recruiter only when every open one is a recruiter's (lib/noLink.ts). */
+export const askHere = (i: CoInfo): string => {
+  const asks = new Set(i.engs.filter(isOpenRole).map((e) => askLine(e, i.c)));
+  return asks.size === 1 ? [...asks][0] : ASK_COMPANY;
+};
 
 /** Days a posting was listed, from the first time a scan saw it to the time it came down (at least 1). */
 export function listedDays(e: EngagementRec): number {

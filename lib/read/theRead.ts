@@ -33,6 +33,7 @@ import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./ma
 import { sinceWords } from "../leaders/types";
 import { evergreenTitle, postingOld } from "../openings";
 import { openOnFile } from "../openNow";
+import { askLine } from "../noLink";
 import { throughAnother } from "../oppKind";
 import { seatCount } from "../evidence/seatCount";
 
@@ -53,8 +54,9 @@ export interface RoleLine {
   mine: boolean;
   /** Listed for more than 180 days, or an open application (lib/openings.ts): named in the list, never said as hiring now. */
   old?: true;
-  /** No link to show (lib/noLink.ts): the line says to ask the company. */
+  /** No link to show (lib/noLink.ts): the line says who to ask, in `ask`. */
   noLink?: true;
+  ask?: string;
   /** Where it is on file: the company's career page, or the weekly scan of job boards. */
   from: "careers" | "scan";
 }
@@ -204,7 +206,7 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
     const t = (t0 ? t0.replace(/\s*\([^)]*(?:\$|€|£|\/(?:mo|hr|h|month|hour))[^)]*\)/gi, "").trim() : "") || (f ? `Fractional ${f} role` : "Fractional role");
     if (evergreenTitle(t0)) continue;
     const p = e.cells.posting as { s: string; v?: string } | undefined;
-    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), ...(e.noLink ? { noLink: true as const } : {}), from: "scan" });
+    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), ...(e.noLink ? { noLink: true as const, ask: askLine(e, c) } : {}), from: "scan" });
   }
   for (const r of c.careers?.roles ?? []) {
     push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title) && !TEACHING_WORK.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
