@@ -408,7 +408,7 @@ export interface BoardRow {
   text: string;
   /** The same words where the card is narrow and stands beside its price (a computer's columns). */
   short?: string;
-  /** Late, or waiting on the member: gold, and first. */
+  /** Late, or waiting on the member, as its card on Today says: gold, and first. */
   hot: boolean;
   late: number;
 }
@@ -437,7 +437,7 @@ export function boardLine(r: PipelineRec, x: Ctx): Omit<BoardRow, "rec"> {
     }
     case "reply": {
       const n = daysFrom(x.day(r.dates.replied ?? r.updatedAt), today);
-      return again ? calm(`${verb} ${again}`) : n > 0 ? hot(`Waiting ${count(n, "day")}`, n) : calm("Replied today");
+      return again ? calm(`${verb} ${again}`) : n > 0 ? hot(`Waiting ${count(n, "day")}`, n) : hot("Replied today", 0);
     }
     case "answer":
       return again ? calm(`${f.intro!.by} wrote back`) : hot(`${f.intro!.by} wrote back`, Math.max(1, daysFrom(x.day(r.intro!.repliedAt!), today)));
@@ -448,12 +448,16 @@ export function boardLine(r: PipelineRec, x: Ctx): Omit<BoardRow, "rec"> {
     case "log":
       return again ? calm(`Call ${shortDay(call!.day)}`) : hot("Log your call", Math.max(1, daysFrom(call!.day, today)));
     case "signed":
-      return late !== null && late > 0 ? hot("Said yes, not signed", late) : calm("Said yes, not signed");
+      return late !== null && late > 0 && !again ? hot("Said yes, not signed", late) : calm("Said yes, not signed");
     default:
   }
   if (late === null) return calm(key === "nudge" ? `Asked ${f.intro!.by}` : "Waiting to hear back");
+  if (again) return calm(`${verb} ${again}`);
+  // The day is their own reminder's, and Today shows that one card for it.
+  if (r.remind?.text && r.due === r.remind.day && late >= 0) return calm("Reminder today");
   if (late > 0) return hot(`${count(late, "day")} late`, late);
-  return calm(`${verb} ${dayShort(r.due!, today)}`);
+  // They want a proposal and its day has come: Today says so in gold.
+  return key === "send" && f.wants && late === 0 ? hot(`${verb} today`, 0) : calm(`${verb} ${dayShort(r.due!, today)}`);
 }
 /** Late first, the longest late at the top, then what comes soonest (the oldest target first), then the one worth most. */
 function sortRows(rows: BoardRow[], x: Ctx): BoardRow[] {

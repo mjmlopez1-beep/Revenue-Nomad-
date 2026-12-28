@@ -1015,7 +1015,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   } else if (!intro) done = false;
   else {
     markIntro(intro, o.do === "made" ? "made" : "declined", "asker", nowMs);
-    introAnswered(e, intro.status, nowMs);
+    introAnswered(e, intro.status, nowMs, today ?? undefined);
   }
   if (!done) return false;
   if (today) checkBack(e, today);
@@ -2209,13 +2209,13 @@ export const openAsk = (log: PipelineLog | undefined, e: Pick<PipelineEntry, "st
  * What the introducer's answer does to the deal that waits on them. Yes: it stays at Sent (or goes there, an ask kept at
  * Target), due today: "Dana said yes". No: nothing ever reached the company, so it goes back to Target for another way in.
  */
-export function introAnswered(e: PipelineEntry, status: IntroStatus, nowMs: number): void {
+export function introAnswered(e: PipelineEntry, status: IntroStatus, nowMs: number, /** RN_PIPE2: the day it is for the member who asked. */ today: string = dayOf(nowMs)): void {
   if (e.stage !== "sent" && e.stage !== "reach") return;
   const nobody = !e.to.name && !e.to.role;
   if (status === "made") {
     if (e.stage === "reach") moveTo(e, "sent", "note", nowMs, nowMs);
     if (nobody) e.channel = "intro";
-    e.due = dayOf(nowMs);
+    e.due = today;
     e.lastOut = iso(nowMs);
     logLine(e, "The intro was made", nowMs);
   } else if (status === "declined") {

@@ -203,6 +203,7 @@ console.log("\nEvery word on the list");
   const said: Said[] = [];
   const lines = new Set<string>();
   const blank: unknown[] = [];
+  const apart: unknown[] = [];
   for (const stage of P.STAGES)
     for (const [name, who] of COS)
       for (const due of [null, "2026-12-20", MONDAY, "2027-01-04"])
@@ -216,6 +217,9 @@ console.log("\nEvery word on the list");
             said.push({ where: `Deal ${stage}`, label: d.label, title: d.title, line: d.line, taps: d.taps.map((t) => t.t), did: d.did?.t });
             lines.add(P.isOpen(stage) ? TD.boardLine(r, x).text : TD.closedLine(r, x));
             lines.add(TD.hereWords(r, x));
+            // Gold on the board is gold on Today. A target with no note yet is the one exception: Today counts those together, in gray.
+            const gold = [TD.boardLine(r, x).hot, TD.todayCards([r], x).some((k) => k.tone === "hot")];
+            if (P.isOpen(stage) && gold[0] !== gold[1] && !/^No note/.test(TD.boardLine(r, x).text)) apart.push([stage, name, due, shape, TD.boardLine(r, x).text, gold]);
             if (/undefined|null|NaN|Invalid/.test(JSON.stringify([TD.boardLine(r, x).text, d.title, d.line ?? "", d.label]))) blank.push([stage, name, due, shape, d]);
           }
   setPlanShow({ soon: ["proposals", "contracts"] as never });
@@ -223,6 +227,7 @@ console.log("\nEvery word on the list");
   /** One-word buttons that stand on the approved pictures. */
   const ONE = ["Change", "Reopen"];
   check(`${said.length.toLocaleString("en-US")} cards over every stage: nothing blank`, !blank.length && said.length > 5000, blank.slice(0, 3));
+  check("Today and the board call the same deals late or waiting", !apart.length, [apart.length, ...apart.slice(0, 6)]);
   const bad = (f: (s: Said) => boolean) => [...new Map(said.filter(f).map((s) => [JSON.stringify([s.title, s.line, s.taps]), s])).values()].slice(0, 6);
   check("every headline is one sentence, and names what it is about", !bad((s) => !/[.?!]$/.test(s.title) || /^(It|This|That|These|Those)\b(?! company| client)/.test(s.title)).length, bad((s) => !/[.?!]$/.test(s.title) || /^(It|This|That|These|Those)\b(?! company| client)/.test(s.title)));
   check("at most one line under it, of 12 words (a member's own reminder is as long as they typed it)", !bad((s) => !!s.line && !/^Reminder /.test(s.line) && words(s.line) > 12).length, bad((s) => !!s.line && !/^Reminder /.test(s.line) && words(s.line) > 12));
@@ -250,7 +255,7 @@ console.log("\nThe board");
     ["a follow-up today", rec("A", "sent", { due: MONDAY }), "Follow up today", false],
     ["late", rec("A", "sent", { due: "2026-12-25" }), "3 days late", true],
     ["waiting on the member", rec("A", "replied", { waits: true, on: "2026-12-19" }), "Waiting 9 days", true],
-    ["replied today", rec("A", "replied", { waits: true, on: MONDAY }), "Replied today", false],
+    ["replied today", rec("A", "replied", { waits: true, on: MONDAY }), "Replied today", true],
     ["a call at a time", rec("A", "meeting", { meet: { day: MONDAY, time: "14:00", at: at("2026-12-20") } }), "Today, 2 PM", false],
     ["a call tomorrow, no time", rec("A", "meeting", { booked: "2026-12-29" }), "Call tomorrow", false],
     ["a call that was yesterday", rec("A", "meeting", { meet: { day: "2026-12-27", at: at("2026-12-20") } }), "Log your call", true],
@@ -897,6 +902,19 @@ console.log("\nThe member's own day on the server");
   await zone("America/New_York");
   const far = await put("sent");
   check("the day their screen has wins over the last zone Merlin saw", (await act({ type: "pipeline.call", id: far.id, how: "proposal", today: "2027-02-10" })).pipeline!.entries.find((e) => e.id === far.id)!.due === "2027-02-10");
+  // Two follow-ups done, the next day tomorrow for them: at 8 PM in Los Angeles it is tomorrow already by UTC.
+  const eve = Date.parse("2027-02-10T04:00:00.000Z");
+  const mine = { gmail: true, today: localDay(eve, "America/Los_Angeles") };
+  const last = { ...(await stored((await put("sent")).id)), follow: 2, due: "2027-02-10", lastOut: at("2027-02-05"), remind: undefined };
+  const at8 = structuredClone(last);
+  P.detectEntry(at8, {}, eve, mine);
+  const next = structuredClone(last);
+  P.detectEntry(next, {}, eve + DAY, { ...mine, today: localDay(eve + DAY, "America/Los_Angeles") });
+  check("a deal goes quiet on the member's own day, not on the day by UTC", mine.today === "2027-02-09" && at8.stage === "sent" && next.stage === "quiet", [mine.today, at8.stage, next.stage]);
+  check("...and asks whether they replied on that day too", !P.askReply(last, false, eve, mine.today) && P.askReply(last, false, eve, "2027-02-10"));
+  const made = structuredClone(last);
+  P.introAnswered(made, "made", eve, mine.today);
+  check("an intro made is due that same day on their calendar", made.due === "2027-02-09", made.due);
   await wipe();
 }
 

@@ -1405,7 +1405,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         if (!intro) throw new ActionError("That intro isn't there anymore.");
         P.markIntro(intro, status, by, nowMs);
         const waits = (s.pipeline[askerId]?.entries ?? []).find((x) => x.introId === intro!.id && (x.stage === "sent" || x.stage === "reach"));
-        if (waits) P.introAnswered(waits, status, nowMs);
+        if (waits) P.introAnswered(waits, status, nowMs, p2 ? localDay(nowMs, zoneOf(s, askerId)) : undefined);
         // Made, to a company: the asker's pipeline has it at Sent, through the intro.
         if (!waits && status === "made" && intro.companyId && g.companies.has(intro.companyId)) {
           const alog = (s.pipeline[askerId] ??= P.emptyPipeline());
