@@ -99,6 +99,8 @@ export function hostOf(raw: string | null | undefined): string | null {
     return null;
   }
 }
+/** Revenue Nomad's website. Its fractionals' pages have a line of their own (kind "profiles"); the whole of it is a website only for an admin to add. */
+export const RN_HOST = "revenuenomad.com";
 /** Website builders that give each website a name of its own under theirs ("yourname.carrd.co"). */
 const BUILDERS = new Set([
   "carrd.co", "crd.co", "squarespace.com", "wixsite.com", "wixstudio.com", "webflow.io", "framer.website", "framer.site", "framer.app", "framer.ai", "framer.media", "framer.photos", "framer.wiki", "wordpress.com",
@@ -114,6 +116,8 @@ export function builderPage(host: string): "name" | "builder" | null {
   const at = p.findIndex((_, i) => BUILDERS.has(p.slice(i).join(".")));
   return at < 0 ? null : at === 1 && !BUILDER_OWN.has(p[0]) ? "name" : "builder";
 }
+/** The builder a host is at, when it is the builder's own and no website of anyone's: "carrd.co", "support.squarespace.com", "wix.com". */
+export const isBuilder = (host: string): boolean => builderPage(host) === "builder" || /(^|\.)wix\.com$/.test(host);
 /** The page is on the site's own host, with or without "www.". A header can be made up: this keeps honest copies out, it proves nothing. */
 export const fromHost = (origin: string | null, host: string): boolean => /^https:\/\//i.test(origin ?? "") && !/:\d+$/.test(origin!) && hostOf(origin) === host;
 

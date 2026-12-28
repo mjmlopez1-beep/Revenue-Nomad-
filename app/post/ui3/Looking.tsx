@@ -20,14 +20,14 @@ import type { CompanyRecord } from "@/lib/company/record";
 import type { PipelineRec } from "@/lib/pipeline";
 import { NAMES_MONTH_MAX, type OwnRow } from "@/lib/visitors/core";
 import type { LookingRow, LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, OWN_FIRM, YOURS_ONLY, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
+import { ADD_WORDS, OWN_FIRM, RN_INSTEAD, YOURS_ONLY, companySiteWords, countWords, dayWord, isNews, kindTitle, kindWords, lookedWords, monthWords, moreWords, namesUsed, newFunctionWords, newNames, othersOne, othersWords, peersWord, readPricing, seeNames, sizePlace, tieWords, trailOf, unnamedWords, wayTag, whereWords, whyShort } from "@/lib/visitors/words";
 import type { RnLinkWire } from "@/lib/rnlink/model";
 import { openPlans } from "../Billing";
 import { HowThis } from "../HowThis";
 import { copyText, useMedia } from "../hooks";
 import type { CoInfo } from "../model";
 import { usePipeline } from "../pipelineStore";
-import { call as askRn } from "../rnlink/RnLink";
+import { call as callRn } from "../rnlink/RnLink";
 import { openSettings } from "../settings/at";
 import { lookOpenedDone, useApp } from "../shell/pages";
 import { useUi } from "../ui";
@@ -51,11 +51,11 @@ export const isAt = (r: LookingRow, sel: string | null) => !!sel && (r.key === s
 /** A website in a headline never breaks at its hyphen (a word joiner after it, which takes no room). */
 export const whole = (name: string) => name.replace(/-/g, "-\u2060");
 
-export async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null; /** The company on file whose website it is: they are asked if the firm is their own. */ firm?: string }> {
+export async function ask(body?: object): Promise<{ view: LookingView | null; error: string | null; /** The company on file whose website it is: they are asked if the firm is their own. */ firm?: string; /** They typed Revenue Nomad's website, and their profile there is what to add. */ profile?: boolean }> {
   try {
     const r = await fetch(API, { cache: "no-store", ...(body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) });
-    const j = (await r.json().catch(() => null)) as (LookingView & { error?: string; firm?: string }) | null;
-    return r.ok && j ? { view: j, error: null } : { view: null, error: j?.error ?? "That didn't go through. Try again.", ...(j?.firm ? { firm: j.firm } : {}) };
+    const j = (await r.json().catch(() => null)) as (LookingView & { error?: string; firm?: string; profile?: boolean }) | null;
+    return r.ok && j ? { view: j, error: null } : { view: null, error: j?.error ?? "That didn't go through. Try again.", ...(j?.firm ? { firm: j.firm } : {}), ...(j?.profile ? { profile: true } : {}) };
   } catch {
     return { view: null, error: "That didn't go through. Try again." };
   }
@@ -303,13 +303,19 @@ export const profileToAdd = (places: LookingView["places"]): boolean => places.s
  */
 export const addStep = (w: RnLinkWire): "settings" | "link" | "linked" | "none" | "later" =>
   !w.on || !w.status || w.status === "later" ? "later" : w.status === "none" ? "none" : w.status === "ask" ? "settings" : w.linked ? "linked" : w.review ? "settings" : "link";
-/** `find`: right after they made one, asked again though Merlin looked today. */
+/** Longer than the server waits for Revenue Nomad (lib/rnlink/client.ts TIMEOUT_MS): past it no answer is coming. */
+const RN_WAIT_MS = 25_000;
+const askRn = (body?: Parameters<typeof callRn>[0]): ReturnType<typeof callRn> => Promise.race([callRn(body), new Promise<null>((r) => setTimeout(() => r(null), RN_WAIT_MS))]);
+export type Added = "settings" | "linked" | "none" | "later" | "failed";
+/** `find`: from the new page, asked again though Merlin looked today. There the page says what came of it (`said`), and no note does. */
 export function useAddProfile(set: (v: LookingView) => void, find = false) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const add = async () => {
+  const [said, setSaid] = useState<{ step: Added; text: string } | null>(null);
+  const add = async (): Promise<Added> => {
     setBusy(true);
+    setSaid(null);
     let j = await askRn(find ? { op: "find" } : undefined);
     let step = j?.rnlink ? addStep(j.rnlink) : null;
     if (step === "link") {
@@ -318,12 +324,17 @@ export function useAddProfile(set: (v: LookingView) => void, find = false) {
     }
     const r = step === "linked" || step === "none" ? await ask() : null;
     setBusy(false);
-    if (step === "settings") return openSettings(c.openPage, "profile", null, "rn-link");
+    if (step === "settings") return openSettings(c.openPage, "profile", null, "rn-link"), step;
     if (r?.view) set(r.view);
+    else if (find) step = step === "linked" ? null : step; // linked there, and the page can't show it yet: said as not through, and the next tap has it
     if (r?.view?.places.some((p) => p.kind === "profile" && p.missing)) step = "none"; // linked, with no public page to look at
-    toast(step ? (find && step === "none" ? ADD_WORDS.notYet : ADD_WORDS[step]) : j?.error ?? ADD_WORDS.failed, step !== "linked");
+    const came: Added = step ?? "failed";
+    const text = came === "failed" ? j?.error ?? ADD_WORDS.failed : ADD_WORDS[came];
+    if (find) setSaid({ step: came, text });
+    else toast(text, came !== "linked");
+    return came;
   };
-  return { add: () => void add(), busy };
+  return { add, busy, said };
 }
 /** Above the companies that looked at others, for a member nobody can be seen looking at yet. */
 export const AddProfile = ({ set }: { set: (v: LookingView) => void }) => {
@@ -332,7 +343,7 @@ export const AddProfile = ({ set }: { set: (v: LookingView) => void }) => {
     <div className="lk-detail lk-row">
       <Ic n="person" />
       <b>See who looks at you.</b>
-      <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} aria-busy={busy} onClick={add}>
+      <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} aria-busy={busy} onClick={() => void add()}>
         {busy ? ADD_WORDS.busy : "Add your profile"}
       </button>
     </div>
@@ -599,6 +610,40 @@ export function OwnFirm({ firm, busy, yes, no }: { firm: string; busy: boolean; 
     </div>
   );
 }
+/** Why the website they typed was not added. `profile`: their Revenue Nomad profile is what to add. */
+export interface Refused {
+  text: string;
+  profile: boolean;
+}
+/** The one field for their website. What is wrong stands under it, above the button, and what they typed stays. */
+export function SiteForm({ site, type, editing, busy, no, add, submit, label }: { site: string; type: (v: string) => void; editing: boolean; busy: boolean; no: Refused | null; /** Adds their Revenue Nomad profile. Null: there is none to add here. */ add: (() => void) | null; submit: () => void; /** Shown over the field where no headline asks for it. */ label?: boolean }) {
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (no) field.current?.focus();
+  }, [no]);
+  return (
+    <form noValidate onSubmit={(e) => (e.preventDefault(), submit())}>
+      {label ? (
+        <label className="lk-label" htmlFor="lk-site">
+          Your website
+        </label>
+      ) : null}
+      <input ref={field} id="lk-site" className="lk-in-site" autoFocus={!label} aria-label={label ? undefined : "Your website"} aria-invalid={!!no || undefined} aria-describedby={no ? "lk-site-no" : undefined} inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="yourname.com" value={site} onChange={(e) => type(e.target.value)} />
+      <p id="lk-site-no" className="lk-no" role="alert">
+        {no?.text}
+      </p>
+      {no?.profile && add ? (
+        <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={add}>
+          {RN_INSTEAD}
+        </button>
+      ) : null}
+      <button type="submit" className={`m-btn ${no?.profile && add ? "m-btn-secondary" : "m-btn-primary"}`} disabled={busy || !site.trim()}>
+        {editing ? "Save my website" : "Add my website"}
+      </button>
+      <p className="l2-p">{YOURS_ONLY}</p>
+    </form>
+  );
+}
 /** The places Merlin looks, on or off, and the way to its alerts. */
 export function SetUp({ view, set, title }: { view: LookingView; set: (v: LookingView) => void; title: string }) {
   const c = useApp();
@@ -619,6 +664,16 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
     else if (r.firm) setFirm(r.firm);
     else toast(r.error!, true);
     return !!r.view;
+  };
+  /** What is wrong with the website in the field, said by it and never over it. */
+  const [no, setNo] = useState<Refused | null>(null);
+  const addSite = async (mine: boolean) => {
+    setBusy(true);
+    const r = await ask({ op: "site", website: site, ...(mine ? { mine } : {}), ...(editing ? { id: edit } : {}) });
+    setBusy(false);
+    setFirm(r.firm ?? null);
+    setNo(r.view || r.firm ? null : { text: r.error!, profile: !!r.profile });
+    if (r.view) (set(r.view), setEdit(null));
   };
   const own = view.places.filter((p) => p.kind === "website" && !p.company);
   const waits = own.find((p) => p.status === "waiting") ?? null;
@@ -651,7 +706,7 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               ) : p.linked ? (
                 <button type="button" role="switch" aria-checked={p.on} aria-label={p.kind === "profile" ? "Revenue Nomad profile" : p.website!} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />
               ) : p.missing ? null : (
-                <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={profile.busy} aria-busy={profile.busy} onClick={profile.add}>
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={profile.busy} aria-busy={profile.busy} onClick={() => void profile.add()}>
                   {profile.busy ? ADD_WORDS.busy : "Add it"}
                 </button>
               )}
@@ -674,24 +729,15 @@ export function SetUp({ view, set, title }: { view: LookingView; set: (v: Lookin
               </button>
             </HowThis>
             {waits.connected ? null : (
-              <button type="button" className="lk-text" onClick={() => (setSite(waits.website!), setEdit(waits.id))}>
+              <button type="button" className="lk-text" onClick={() => (setSite(waits.website!), setNo(null), setEdit(waits.id))}>
                 Change the website
               </button>
             )}
           </>
         ) : view.sites && firm ? (
-          <OwnFirm firm={firm} busy={busy} yes={() => void send({ op: "site", website: site, mine: true, ...(editing ? { id: edit } : {}) }).then((ok) => ok && (setFirm(null), setEdit(null)))} no={() => (setFirm(null), setSite(""))} />
+          <OwnFirm firm={firm} busy={busy} yes={() => void addSite(true)} no={() => (setFirm(null), setSite(""))} />
         ) : view.sites && (editing || !own.length) ? (
-          <form onSubmit={(e) => (e.preventDefault(), void send({ op: "site", website: site, ...(editing ? { id: edit } : {}) }).then((ok) => ok && setEdit(null)))}>
-            <label className="lk-label" htmlFor="lk-site">
-              Your website
-            </label>
-            <input id="lk-site" className="lk-in-site" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} placeholder="yourname.com" value={site} onChange={(e) => setSite(e.target.value)} />
-            <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
-              {editing ? "Save my website" : "Add my website"}
-            </button>
-            <p className="l2-p">{YOURS_ONLY}</p>
-          </form>
+          <SiteForm label site={site} type={(v) => (setSite(v), setNo(null))} editing={editing} busy={busy || profile.busy} no={no} add={view.places.some((p) => p.kind === "profile" && !p.linked && !p.missing) ? () => void profile.add() : null} submit={() => void addSite(false)} />
         ) : null}
       </article>
       {view.fn ? null : <AskFunction />}

@@ -91,6 +91,10 @@
   .u3p .l2-places li.l2-long { flex-wrap: wrap; }
   .u3p .l2-places li.l2-long > .m-btn { flex: 1 0 100%; }
 }
+.u3p [data-look-card], .u3p [data-look-profile] { scroll-margin: 16px 0 96px; }
+.u3p [data-look-card] h2:focus { outline: none; }
+.u3p .l2-said { margin: 10px 0 0; font-weight: 600; }
+.u3p .l2-said:empty { display: none; }
 .u3p .l2-mail { margin: 14px 0 0; padding: 13px 14px; border-radius: 11px; background: #f3f0e8; font-weight: 600; overflow-wrap: anywhere; }
 .u3p .lk-detail[data-look-line] h3 { margin: 22px 0 0; font: 700 var(--m-fs-16)/1.35 var(--m-f-text); }
 .u3p .l2-notice { margin: 8px 0 0; padding: 12px 14px; border-radius: 11px; background: #f3f0e8; font-size: var(--m-fs-14); line-height: 1.45; }

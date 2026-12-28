@@ -140,7 +140,8 @@ await expect("a part nobody named", "all", (s) => void (s.zzFresh = { at: Date.n
   check("an answer of the state as it is now is served", F.mayServe(C, v0, begun, 0).ok && !F.mayServe(C, v0, begun, 0).stale);
   await mutate((s) => void (s.follows = { ...obj(s, "follows"), [B]: ["c_pf9"] }));
   // When the first change after v0 landed (a background save may have landed just before the follow).
-  const now = Date.now() - F.staleAge(v0, Date.now());
+  const read = Date.now(); // once: a millisecond between two reads moved the start
+  const now = read - F.staleAge(v0, read);
   const m = F.mayServe(C, v0, begun, 0, now);
   check("after somebody else's follow: served, marked late", m.ok && m.stale, m);
   check("still served 2.9 seconds after it", F.mayServe(C, v0, begun, 0, now + 2900).ok);

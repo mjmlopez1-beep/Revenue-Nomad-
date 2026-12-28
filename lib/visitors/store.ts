@@ -28,8 +28,9 @@ import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
 import { selfOn, visitorSitesOn, visitorsOn } from "./env";
-import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
+import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, RN_HOST, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, builderPage, dayOf, hostOf, isBuilder, monthOf, networkOf, publicAddress, settleFn, zoneRuled, type Hit, type SelfHit, type SelfPage, type Settled, type VisitorPlan } from "./core";
 import { visitorPlan } from "./plan";
+import type { NotTheirs } from "./words";
 import { OPEN_STAGES } from "../pipeline";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
@@ -120,7 +121,7 @@ interface Pending {
 type Counted = "asking" | "later" | "done";
 /** Questions under way and the pauses after ones with no answer. Merlin's own pages have theirs apart, so a flood or a fault there never holds up a member's visit. */
 interface Queue {
-  asking: Map<string, Promise<Found>>;
+  asking: Map<string, { payer: string; q: Promise<Found> }>;
   restTill: number;
   /** Addresses whose question had no answer, and until when each waits. */
   failed: Map<string, number>;
@@ -207,7 +208,7 @@ export async function siteByKey(key: string): Promise<Site | null> {
 }
 const newKey = () => `v_${randomBytes(18).toString("base64url")}`;
 
-export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" } | ({ ok: false; why: "company" } & SiteCompany);
+export type Added = { ok: true; key: string } | { ok: false; why: "off" } | { ok: false; why: "full" } | { ok: false; why: "heard" } | ({ ok: false } & NotTheirs) | ({ ok: false; why: "company" } & SiteCompany);
 /** The company on file whose website a member added, by its name ("This company" when it is one of theirs that is locked for them). `tie`: what it is to them ("your client"), which always stops it. Null: they are asked whether the firm is their own. */
 export interface SiteCompany {
   company: string;
@@ -234,6 +235,8 @@ function tieTo(seed: Seed, s: State, member: string, id: string): string | null 
  */
 export function companyOfSite(seed: Seed, s: State, member: string, site: string, own: string | null): SiteCompany | null {
   const T = tableInternals;
+  // Revenue Nomad is on file as a company too. An admin's own website all the same (addWebsite lets nobody else have it), so nothing is asked.
+  if (site === RN_HOST && isAdmin(T.memberIndex(seed, s).byId.get(member) ?? null)) return null;
   const { host } = T.sitesAndNames(seed, s);
   const parts = site.split(".");
   const ups = builderPage(site) ? [site] : parts.slice(0, -1).map((_, i) => parts.slice(i).join("."));
@@ -251,17 +254,30 @@ export function companyOfSite(seed: Seed, s: State, member: string, site: string
   return { company: locked ? "This company" : g.companies.get(id)?.name || at, tie };
 }
 /**
+ * A website that is no member's own, and why, or null. Revenue Nomad's is an admin's to add, under its plain name alone; Merlin's own pages
+ * have a line of their own (noteSelf), so they are nobody's.
+ */
+function notTheirs(host: string | null, admin: boolean): NotTheirs | null {
+  if (!host) return { why: "typed" };
+  const why = /(^|\.)merlin\.revenuenomad\.com$/.test(host) || host === SELF.host ? "merlin"
+    : host === RN_HOST || host.endsWith(`.${RN_HOST}`) ? (admin && host === RN_HOST ? null : "rn")
+    : isBuilder(host) ? "builder"
+    : !builderPage(host) && isSharedHost(host) ? "shared"
+    : !workDomain(`me@${host}`, new Set()) ? "mail" : null;
+  return why && { why, host };
+}
+/**
  * A member's own website. The same one again gives the key it has. `instead`: one of theirs that was typed wrong, while nothing was ever
  * heard from it. It keeps its key, so a line that is already on the right website works at once. Two members may have the same one.
  * `mine`: they say the company on file whose website it is is their own firm. The day they said so is kept with the website.
  */
 export async function addWebsite(member: string, raw: string, nowMs = Date.now(), instead: string | null = null, mine = false): Promise<Added> {
   if (!visitorSitesOn()) return { ok: false, why: "off" };
-  const host = hostOf(raw);
-  const built = host && builderPage(host);
-  if (!host || built === "builder" || (!built && isSharedHost(host)) || !workDomain(`me@${host}`, new Set()) || /(^|\.)revenuenomad\.com$/.test(host)) return { ok: false, why: "website" };
   await tableInternals.warmSiteNames();
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const host = hostOf(raw);
+  const not = notTheirs(host, isAdmin(tableInternals.memberIndex(seed, s).byId.get(member) ?? null));
+  if (!host || not) return { ok: false, ...(not ?? { why: "typed" }) };
   return inLane(async () => {
     const p = await visitorsPool();
     const had = (await p.query<{ key: string; host: string; own: string | null }>("SELECT key, host, own::text AS own FROM visitor_sites WHERE member = $1 AND kind = 'website'", [member])).rows;
@@ -309,7 +325,7 @@ export async function profilesKey(nowMs = Date.now()): Promise<string | null> {
     const had = await p.query<{ key: string }>("SELECT key FROM visitor_sites WHERE kind = 'profiles' LIMIT 1");
     if (had.rows[0]) return had.rows[0].key;
     const key = newKey();
-    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ($1, 'profiles', '', 'revenuenomad.com', $2::date)", [key, dayOf(nowMs)]);
+    await p.query("INSERT INTO visitor_sites (key, kind, member, host, since) VALUES ($1, 'profiles', '', $3, $2::date)", [key, dayOf(nowMs), RN_HOST]);
     return key;
   });
 }
@@ -653,14 +669,21 @@ async function onFile(seed: Seed, s: State): Promise<OnFile> {
  * everyone's. An answer Merlin already has costs nobody. With none left only the free source is asked.
  */
 async function whose(address: string, hash: string, site: Site, payer: string, nowMs: number, seed: Seed, s: State): Promise<Found> {
-  const had = st.known.get(hash);
-  if (had) return had;
   // Merlin's own pages ask beside members' places: a member's visit never waits on, or gives up with, one of theirs.
   const self = site.kind === "merlin";
   const lane = self ? "self " : "";
   const line = self ? st.own : st;
-  const now = line.asking.get(hash);
-  if (now) return now;
+  // One question for everyone who waits. When it ended because its own payer had none left, the next one asks from theirs: a page of
+  // revenuenomad.com reports to its owner and to the fractional on it at once, and one's limit is never the other's.
+  for (;;) {
+    const had = st.known.get(hash);
+    if (had) return had;
+    const now = line.asking.get(hash);
+    if (!now) break;
+    const x = await now.q;
+    if (x.s !== "later" || now.payer === payer) return x;
+    if (line.asking.get(hash) === now) line.asking.delete(hash);
+  }
   const from = sourcesNow();
   if (!from || nowMs < line.restTill || nowMs < (line.failed.get(hash) ?? 0) || line.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
   const used = st.used.get(site.key) ?? 0;
@@ -759,11 +782,12 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     st.known.set(hash, x);
     return x;
   });
-  line.asking.set(hash, asked);
+  const mine = { payer, q: asked };
+  line.asking.set(hash, mine);
   try {
     return await asked;
   } finally {
-    line.asking.delete(hash);
+    if (line.asking.get(hash) === mine) line.asking.delete(hash);
   }
 }
 
@@ -780,6 +804,7 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     // The website of a company that came on file since: nothing is asked, and what was found stays (read.ts tells the member).
     if (site.kind === "website") await tableInternals.warmSiteNames();
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+    if (site.kind === "website" && notTheirs(site.host, isAdmin(tableInternals.memberIndex(seed, s).byId.get(site.member) ?? null))) return;
     if (site.kind === "website" && companyOfSite(seed, s, site.member, site.host, site.own ?? null)) return;
     const page = hit.slug ? (await (await visitorsPool()).query<{ fn: string; member: string; live: boolean }>("SELECT fn, member, live FROM visitor_pages WHERE key = $1 AND slug = $2", [site.key, hit.slug])).rows[0] : null;
     const person = page ? page.member : hit.slug ? `rn:${hit.slug}` : site.member;
@@ -787,7 +812,7 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     if (linked && (page?.live === false || !sees(seed, s, person))) return;
     const address = publicAddress(raw);
     const hash = hashed(address ? networkOf(address) : "", nowMs);
-    const count = visitOf(hash, person, nowMs, linked);
+    const count = visitOf(hash, person, nowMs, linked, "", site.kind === "website" && site.host === RN_HOST);
     if (!count || !linked) return;
     const never = zoneRuled(hit.zone);
     if (never) return void count(`ruled:${never}`);
@@ -815,13 +840,17 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
     say("a visit was not counted", e);
   }
 }
-/** One address at one place is one visit a day: counts it the first time, and answers with what writes down its outcome, once. Null: that address had too many places. `said` goes before each word. */
-function visitOf(hash: string, person: string, nowMs: number, linked = true, said = ""): ((what: string) => boolean) | null {
+/** Beside the people one address counted for: one of them was for `whole`. */
+const WHOLE = "";
+/** One address at one place is one visit a day: counts it the first time, and answers with what writes down its outcome, once. Null: that address had too many places. `said` goes before each word. `whole`: the
+ * place is all of revenuenomad.com, which every reader of profiles there opens too, so it takes none of the fractionals' ADDRESS_PEOPLE_DAILY. */
+function visitOf(hash: string, person: string, nowMs: number, linked = true, said = "", whole = false): ((what: string) => boolean) | null {
   const at = st.people.get(hash) ?? new Map<string, Counted>();
   if (!at.has(person)) {
-    if (at.size >= ADDRESS_PEOPLE_DAILY) return void st.counts.dropped++, null;
+    if (!whole && at.size - (at.has(WHOLE) ? 2 : 0) >= ADDRESS_PEOPLE_DAILY) return void st.counts.dropped++, null;
     if (st.people.size >= KNOWN_MAX) st.people.clear();
     st.people.set(hash, at.set(person, linked ? "asking" : "done"));
+    if (whole) at.set(WHOLE, "done");
     tally(nowMs, linked ? `${said}visits` : "unlinked");
   }
   return (what) => {
