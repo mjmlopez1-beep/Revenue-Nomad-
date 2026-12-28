@@ -172,6 +172,25 @@ export interface CalEvent {
 /** A meeting with more people than this is a webinar or an all-hands, not a relationship. */
 export const MAX_ATTENDEES = 25;
 
+/** How many people the member met, each once, by the rules calendarSource counts a meeting by. A count only. */
+export function metCount(events: CalEvent[], own: Set<string>, nowMs: number): number {
+  const met = new Set<string>();
+  for (const ev of events) {
+    if (ev.status === "cancelled" || (ev.eventType && ev.eventType !== "default" && ev.eventType !== "fromGmail")) continue;
+    const at = Date.parse(ev.start?.dateTime ?? (ev.start?.date ? `${ev.start.date}T12:00:00Z` : ""));
+    const list = ev.attendees ?? [];
+    if (!(at <= nowMs) || list.length < 2 || list.length > MAX_ATTENDEES || list.some((a) => a.self && a.responseStatus === "declined")) continue;
+    for (const a of list) {
+      const email = String(a.email ?? "").trim().toLowerCase();
+      const d = domainOf(email);
+      // A colleague at the member's own domain is no one they need to find.
+      if (a.self || a.resource || a.responseStatus === "declined" || !d || own.has(d)) continue;
+      met.add(email);
+    }
+  }
+  return met.size;
+}
+
 /**
  * Per external attendee and per company: past meetings, upcoming ones (the next 30 days), first,
  * last and next meeting, the months with meetings. An event counts once per company however many

@@ -205,6 +205,7 @@ import { baseWhile, draftOf, peek, readOf } from "./cow";
 import { isDue, settingOf, type ScheduleState } from "./schedule";
 // [google network] companies a member knows someone at are named for them free (lib/google/types.ts).
 import { networkKnown, networkOn, type NetworkState } from "./google/types";
+import { findWhoOn } from "./google/find";
 import { warmOpensOf } from "./paths/opens";
 import { seesFullName } from "./paths/links";
 import type { WarmOpenWhy } from "./paths/types";
@@ -10653,6 +10654,7 @@ async function fullView(
       workflowsAsk: aiConfigured() ? workflowsAsk(s, me.id) : null,
       ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
+      ...(findWhoOn() ? { findwho: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
       earned24h: earned,

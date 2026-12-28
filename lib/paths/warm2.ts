@@ -19,6 +19,7 @@ import { createHash } from "crypto";
 import { ActionError, agentAccessOpen, companyMatches, fractionalInternals as F, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { askedDeeper, isSyncing, keepWaiting, waitingFor } from "../google";
 import { googleConfigured } from "../google/config";
+import { findWhoOn } from "../google/find";
 import { networkOn } from "../google/types";
 import { movesToTell, newLeadersIn } from "../notify/knownView";
 import { ownTitle } from "../memberName";
@@ -52,7 +53,7 @@ const firstOf = (name: string) => T.firstName(name);
  * Gives the thread back when it has been held a while: every loop here over the member's companies or people asks it. In
  * turn: with many members at once, each one's slice is its own turn of the loop, never all of them back to back.
  */
-function breath(every = 25) {
+export function breath(every = 25) {
   let t = performance.now();
   return async () => {
     if (performance.now() - t < every) return;
@@ -62,7 +63,7 @@ function breath(every = 25) {
 }
 
 /** A person's own id on the page: ways.ts's hop id, so a plan's first hop is the same id. */
-const hopOf = (memberId: string, key: string) => `h${h16(`${memberId}|${key}`)}`;
+export const hopOf = (memberId: string, key: string) => `h${h16(`${memberId}|${key}`)}`;
 
 /** They have met, written or talked, by the rule a peer's note reads (find.ts tieToPeer). A LinkedIn connection or an address book entry alone has not. */
 const metOf = (c: Contact, nowMs: number) => tieToPeer(c, nowMs) !== "never";
@@ -146,7 +147,7 @@ interface Tie {
   no: boolean;
 }
 
-interface Cx {
+export interface Cx {
   seed: Seed;
   s: State;
   m: Member;
@@ -197,7 +198,7 @@ export function openAskOf(p: RoutesState[string][string]): { at: string; quiet: 
   return { at: last.at, quiet: p.log.some((l) => l.k === "noreply" && l.r === p.route && l.at >= last.at) };
 }
 
-async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
+export async function cxOf(token: string | null, nowMs: number): Promise<Cx | null> {
   // Many members at once: each in turn, the thread given back between them, before and after the reads they share.
   await inTurn();
   const w = await who(token);
@@ -290,7 +291,7 @@ function proofOf(c: Contact, nowMs: number): string | null {
   return c.src.includes("google") ? "In your Google contacts" : null;
 }
 
-function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2Who | null {
+export function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2Who | null {
   const rel = relOf(cx, c, member);
   if (!rel) return null;
   const on = !!member && cx.reach(member);
@@ -327,7 +328,7 @@ function whoOf(cx: Cx, id: string, c: Contact | null, member: string | null): W2
 const peerOf = (w: Pick<AllWay, "there" | "member" | "decides" | "peer">, fractional: boolean) => !w.decides && (w.peer || (w.there === "works there" && (fractional || !!w.member)));
 /** Someone the member is only connected with on LinkedIn, never in touch, who could only pass them on: greeted first (ties.ts helloRoute). */
 const helloTo = (w: Pick<AllWay, "decides">, c: Contact | null) => !w.decides && !!c && neverInTouch(c);
-const memOf = (cx: Cx, c: Contact) => cx.people.memberOf.get(c.key) ?? c.member ?? null;
+export const memOf = (cx: Cx, c: Contact) => cx.people.memberOf.get(c.key) ?? c.member ?? null;
 /** The person a way in goes through, by its keys. */
 const wayWho = (cx: Cx, w: Pick<AllWay, "contact" | "member">): W2Who | null => {
   const id = w.contact ? (cx.people.idOf.get(w.contact) ?? hopOf(cx.m.id, `c:${w.contact}`)) : (cx.people.ofMember.get(w.member ?? "") ?? null);
@@ -359,12 +360,12 @@ function needOf(cx: Cx, id: string, x: AllCo | undefined): string | null {
 const hasTie = (w: Pick<AllWay, "there">) => knowsThere(w.there) === null;
 
 /** One person at one company: their best way in, and the best one that is their own tie, when they have one. */
-interface At {
+export interface At {
   w: AllWay;
   p: W2Who;
   tie: AllWay | null;
 }
-interface Place {
+export interface Place {
   x: AllCo;
   /** The member's own ways in, best first, and through members they have not met. */
   own: At[];
@@ -431,7 +432,7 @@ function wayView(cx: Cx, co: W2Co, id: string, w: AllWay, p: W2Who, built: Map<s
 }
 
 /** A company as a card: what is new there and the one person to start with. Locked: the person is not said. */
-function cardOf(cx: Cx, pl: Place): W2Card {
+export function cardOf(cx: Cx, pl: Place): W2Card {
   const co = coView(cx, pl.x.id, pl.x, pl.zone);
   if (!co.name || !pl.own.length) return { co, way: null };
   const built = new Map(routesOf(cx.seed, cx.s, cx.m, pl.x.id, cx.nowMs).map((b) => [b.view.id, b]));
@@ -506,7 +507,7 @@ function meetsOf(cx: Cx, places: Place[]): W2Meet[] {
 
 /* ---------- the page's parts ---------- */
 
-async function placesOf(cx: Cx): Promise<Place[]> {
+export async function placesOf(cx: Cx): Promise<Place[]> {
   const next = breath();
   const out: Place[] = [];
   let i = 0;
@@ -560,7 +561,7 @@ function movedOf(cx: Cx): { id: string; first: string; co: string; name: string;
   return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 
-function hasOf(cx: Cx): W2Has {
+export function hasOf(cx: Cx): W2Has {
   const n = cx.s.network?.[cx.m.id];
   const p = (cx.s as State & { paths?: Record<string, { linkedin?: { rows: unknown[] }; csv?: unknown }> }).paths?.[cx.m.id];
   const on = networkOn();
@@ -645,7 +646,8 @@ export function w2Now(token: string | null, nowMs = Date.now()): Promise<number 
     const k = `${cx.m.id}:${new Date(nowMs).toISOString().slice(0, 13)}`;
     let run = per.get(k);
     if (!run) {
-      run = placesOf(cx).then((all) => all.filter((p) => p.zone === "go").length);
+      // With Find who I know, the headline is every company they can get into.
+      run = placesOf(cx).then((all) => all.filter((p) => p.zone === "go" || (findWhoOn() && p.zone === "keep")).length);
       per.set(k, run);
       run.catch(() => per.delete(k));
     }

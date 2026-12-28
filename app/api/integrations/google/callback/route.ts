@@ -30,14 +30,15 @@ export const GET = guarded(async (req: NextRequest) => {
     r.cookies.set(SEND_BACK_COOKIE, `${out.outcome}${out.id ? `.${out.id}` : ""}`, { httpOnly: false, sameSite: "lax", secure: origin.startsWith("https://"), path: "/", maxAge: 120 });
     return r;
   }
-  const { outcome } = await finishConnect(
+  const { outcome, from } = await finishConnect(
     req.cookies.get(COOKIE)?.value ?? null,
     { state: q.get("state"), code: q.get("code"), error: q.get("error") },
     req.cookies.get(STATE_COOKIE)?.value ?? null,
     origin,
   );
   noteStepFor(req.cookies.get(COOKIE)?.value, connectStep("google", outcome));
-  const res = NextResponse.redirect(`${origin}/?p=network&google=${outcome}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
+  // Find who I know (RN_FINDWHO) goes back to Warm Paths, where its look is running.
+  const res = NextResponse.redirect(`${origin}/?p=${from === "findwho" ? "warm" : "network"}&google=${outcome}`, { status: 303, headers: { ...noStore, "referrer-policy": "no-referrer" } });
   res.cookies.set(STATE_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: STATE_COOKIE_PATH, maxAge: 0 });
   return res;
 });

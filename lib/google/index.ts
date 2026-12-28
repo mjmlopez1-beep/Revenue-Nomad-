@@ -44,9 +44,10 @@ import {
   MAIN_SCOPES, SCOPE_GMAIL, gmailOwnClient, gmailScopes, gmailTester, googleConfigured, googleVerified, hasCalendar, hasCalendarList, hasContacts, hasGmail, hasOtherContacts,
 } from "./config";
 import { seal, unseal } from "./crypto";
+import { FIND_MAX, LOOK_DAYS, findId, findWhoOn, leftOut, withOne, without, type FindBefore } from "./find";
 import * as G from "./api";
 import { forgetGrant, sendGrantToken } from "../send";
-import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, nameMatchKey, type Directory } from "./compute";
+import { CLAUDE_FIELDS, relationships, calendarSource, cleanDate, contactsSource, gmailSource, looksLikeText, makeDirectory, matchDomain, matchOrg, metCount, nameMatchKey, type Directory } from "./compute";
 import { likelyKeys, spelledName } from "../likelyName";
 import { seatNameFor } from "../seatName";
 import { calledDecider } from "../decidesTitle";
@@ -128,7 +129,7 @@ export async function startConnect(token: string | null, origin: string, kind: K
   const state = randomBytes(32).toString("base64url");
   // Gmail on its own client (a separate Google Cloud project): its own consent screen, only its own sign-in and gmail.metadata.
   const own = kind === "gmail" && gmailOwnClient();
-  await states.put(hashOf(state), { memberId: w.m.id, kind, from: from === "onboard" ? "onboard" : "", ...(own ? { own: true } : {}), ...(said && kind === "google" ? { said: true } : {}) });
+  await states.put(hashOf(state), { memberId: w.m.id, kind, from: from === "onboard" || (from === "findwho" && findWhoOn()) ? from : "", ...(own ? { own: true } : {}), ...(said && kind === "google" ? { said: true } : {}) });
   const scopes = kind === "gmail" ? gmailScopes(own) : MAIN_SCOPES;
   return { ok: true, url: G.authorizeUrl(kind, scopes, state, origin, kind === "gmail" ? n?.google?.email : undefined, own), state };
 }
@@ -174,6 +175,7 @@ export async function finishConnect(
     return { outcome: "failed", from: got.from };
   }
   const now = new Date().toISOString();
+  const look = got.kind === "google" && got.from === "findwho" && findWhoOn();
   if (got.kind === "google") {
     if (!hasCalendar(t.scopes) && !hasContacts(t.scopes)) {
       void G.revoke(t.refresh);
@@ -182,7 +184,16 @@ export async function finishConnect(
     const link: GoogleLink = { token: seal(t.refresh), email: t.email ?? "", scopes: t.scopes.filter((x) => x.startsWith("https://")), connectedAt: now, status: "ok" };
     await T.mutate((s) => {
       const nets = netsOf(s);
-      nets[w.m.id] = { ...nets[w.m.id], google: link };
+      const had = nets[w.m.id];
+      const n: MemberNetwork = (nets[w.m.id] = { ...had, google: link });
+      // Find who I know: what the first read finds waits for the member's Keep. Connected anywhere else, it comes in as always.
+      if (look) {
+        if (!had?.cal && !had?.con) n.find = { ...had?.find, hold: true };
+        n.found ??= now;
+      } else {
+        delete n.look;
+        if (n.find?.hold) delete n.find.hold;
+      }
       forgetNames(s, w.m.id);
       if (got.said) coverGoogle(s, w.m.id, Date.now());
     });
@@ -208,7 +219,7 @@ export async function finishConnect(
     }).catch(() => null);
     access.set(`${w.m.id}:gmail`, { access: t.access, exp: t.expiresAt, sealed: link.token });
   }
-  void syncMember(w.m.id).catch((e) => console.error(`Google sync failed (${e instanceof G.GoogleError ? e.code : "error"})`));
+  void syncMember(w.m.id, Date.now(), look).catch((e) => console.error(`Google sync failed (${e instanceof G.GoogleError ? e.code : "error"})`));
   return { outcome: got.kind === "gmail" ? "gmail" : "connected", from: got.from };
 }
 
@@ -254,6 +265,19 @@ const slow = async () => {
   if (ms > 0) await new Promise((r) => setTimeout(r, Math.min(ms, 60_000)));
 };
 
+/** Find who I know, while its look runs (memory only): how many people each part has so far. Counts, never who. */
+export interface LookCount {
+  k: "calendar" | "contacts" | "gmail";
+  n: number;
+  done: boolean;
+}
+const looks = new Map<string, LookCount[]>();
+const lookFailed = new Set<string>();
+export const lookRunning = (memberId: string): LookCount[] | null => looks.get(memberId) ?? null;
+export const lookDidFail = (memberId: string): boolean => lookFailed.has(memberId);
+/** The companies with an open deal on the member's pipeline (internal ids). */
+const dealsOf = (s: State, memberId: string) => new Set((s.pipeline?.[memberId]?.entries ?? []).filter((e) => P.isOpen(e.stage)).map((e) => e.companyId));
+
 /** Google said the grant is gone: Needs reconnecting, and when that was first seen (the 30 days of GONE_KEEP_DAYS count from it). */
 async function markGone(memberId: string, kind: Kind, connectedAt: string, nowMs: number) {
   await T.mutate((s) => {
@@ -271,14 +295,24 @@ async function markGone(memberId: string, kind: Kind, connectedAt: string, nowMs
  * owned calendars), Contacts (saved, and other contacts when granted) and, for a Gmail test member,
  * Gmail headers, and keep only the per-company conclusions. A source that fails keeps what it had.
  */
-export async function syncMember(memberId: string, nowMs = Date.now()): Promise<{ ok: boolean; error?: string }> {
+export async function syncMember(memberId: string, nowMs = Date.now(), look = false): Promise<{ ok: boolean; error?: string }> {
   if (!networkOn() || syncing.has(memberId)) return { ok: false, error: "busy" };
   syncing.add(memberId);
+  if (look) looks.set(memberId, []), lookFailed.delete(memberId);
   try {
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     const m = T.memberIndex(seed, s).byId.get(memberId);
     const n = netOf(s, memberId);
     if (!m || !n) return { ok: false, error: "gone" };
+    // Find who I know connected this account and nothing was kept yet: nothing is read until the member asks for a look.
+    if (!look && findWhoOn() && n.find?.hold) return { ok: false, error: "waiting" };
+    const count = (k: LookCount["k"], c: number, done: boolean) => {
+      const l = looks.get(memberId);
+      if (!look || !l) return;
+      const at = l.find((x) => x.k === k);
+      if (at) Object.assign(at, { n: c, done });
+      else l.push({ k, n: c, done });
+    };
     const own = ownDomains(m, n);
     // Someone whose name a fractional on a seat has is kept even with no title and no company, to ask "Is this your contact?" (lib/paths/same.ts).
     const dir: Directory = { ...directory(seed, s), holders: likelyHolders(seed, s) };
@@ -287,6 +321,9 @@ export async function syncMember(memberId: string, nowMs = Date.now()): Promise<
     let error: string | undefined;
     const g = n.google;
     if (g && g.status !== "reconnect") {
+      if (hasCalendar(g.scopes)) count("calendar", 0, false);
+      if (hasContacts(g.scopes)) count("contacts", 0, false);
+      if (hasContacts(g.scopes) && hasOtherContacts(g.scopes)) count("gmail", 0, false);
       try {
         await withAccess(memberId, "google", g, async (acc) => {
           if (hasCalendar(g.scopes)) {
@@ -295,13 +332,16 @@ export async function syncMember(memberId: string, nowMs = Date.now()): Promise<
             const cals = await G.ownedCalendars(acc, hasCalendarList(g.scopes));
             const events = (await Promise.all(cals.map((c) => G.calendarEvents(acc, c, from, nowMs + AHEAD_DAYS * DAY)))).flat();
             out.cal = calendarSource(events, dir, own, nowMs);
+            if (look) count("calendar", metCount(events, own, nowMs), true);
           }
           if (hasContacts(g.scopes)) {
             stages.set(memberId, "contacts");
             await slow();
-            const saved = await G.contacts(acc, false);
-            const other = hasOtherContacts(g.scopes) ? await G.contacts(acc, true).catch((e) => (G.isDenied(e) ? [] : Promise.reject(e))) : [];
+            const saved = await G.contacts(acc, false, (k) => count("contacts", k, false));
+            if (look) count("contacts", saved.length, true), await slow();
+            const other = hasOtherContacts(g.scopes) ? await G.contacts(acc, true, (k) => count("gmail", k, false)).catch((e) => (G.isDenied(e) ? [] : Promise.reject(e))) : [];
             out.con = contactsSource(saved, other, dir, own, nowMs);
+            if (hasOtherContacts(g.scopes)) count("gmail", other.length, true);
           }
         });
         out.google = { at: new Date(nowMs).toISOString() };
@@ -326,6 +366,10 @@ export async function syncMember(memberId: string, nowMs = Date.now()): Promise<
     }
     stages.set(memberId, "matching");
     await slow();
+    if (look) return await keepLook(memberId, g, out, nowMs, error);
+    // Who the member left out of Find who I know stays out.
+    const drop = leftOut(memberId, n.find, dealsOf(s, memberId));
+    if (drop) for (const k of ["cal", "con", "gm"] as const) if (out[k]) out[k] = without(out[k]!, drop);
     // The match reads the member's Crystal Ball: its whole-table passes in steps first (2026-12-21: 7 seconds at once).
     await warmCrystal(seed, s, m, nowMs).catch(() => undefined);
     const auto = judgedAuto(seed, s, { ...n, ...(out.cal ? { cal: out.cal } : {}), ...(out.con ? { con: out.con } : {}), ...(out.gm ? { gm: out.gm } : {}) }, m, nowMs);
@@ -361,7 +405,113 @@ export async function syncMember(memberId: string, nowMs = Date.now()): Promise<
   } finally {
     syncing.delete(memberId);
     stages.delete(memberId);
+    looks.delete(memberId);
   }
+}
+
+/** A look is done: what it found waits for the member, and what they have stays as it is. */
+async function keepLook(memberId: string, g: GoogleLink | undefined, out: { cal?: SourceData; con?: SourceData; gm?: SourceData; google?: { at?: string; error?: string } }, nowMs: number, error?: string): Promise<{ ok: boolean; error?: string }> {
+  if (!g || !out.google?.at) {
+    lookFailed.add(memberId);
+    if (error)
+      await T.mutate((d) => {
+        const l = netOf(d, memberId)?.google;
+        if (l && l.connectedAt === g?.connectedAt) l.error = error;
+      });
+    return { ok: false, error: error ?? "error" };
+  }
+  await T.mutate((d) => {
+    const cur = netOf(d, memberId);
+    if (!cur?.google || cur.google.connectedAt !== g.connectedAt) return;
+    cur.look = { at: new Date(nowMs).toISOString(), ...(out.cal ? { cal: out.cal } : {}), ...(out.con ? { con: out.con } : {}), ...(out.gm ? { gm: out.gm } : {}) };
+    // The first read of this connection is done, though nothing of it counts yet.
+    if (cur.find?.hold) cur.google.syncedAt = out.google!.at;
+    delete cur.google.error;
+  });
+  return { ok: true };
+}
+
+const NO_FIND = "That isn't on for Merlin yet.";
+const LOOK_GONE = "Merlin looked again since then. Check the people once more.";
+
+/** Look through the account that is connected already. Nothing is asked of Google that it did not allow. */
+export async function startLook(token: string | null): Promise<void> {
+  if (!findWhoOn()) throw new ActionError(NO_FIND);
+  const w = await who(token);
+  if (!w) throw new ActionError(SIGNED_OUT);
+  const n = netOf(w.s, w.m.id);
+  if (!n?.google) throw new ActionError("Connect Google first.");
+  if (n.google.status === "reconnect") throw new ActionError("Google signed Merlin out. Sign in to Google again.");
+  if (looks.has(w.m.id)) return;
+  if (syncing.has(w.m.id)) throw new ActionError("Merlin is reading your Google account right now. Try again in a minute.");
+  void syncMember(w.m.id, Date.now(), true).catch((e) => {
+    lookFailed.add(w.m.id);
+    console.error(`Google look failed (${e instanceof G.GoogleError ? e.code : "error"})`);
+  });
+}
+
+/** "Not now": what the look found goes, and everything the member had stays. */
+export async function dropLook(token: string | null): Promise<void> {
+  if (!findWhoOn()) throw new ActionError(NO_FIND);
+  const w = await who(token);
+  if (!w) throw new ActionError(SIGNED_OUT);
+  if (netOf(w.s, w.m.id)?.look)
+    await T.mutate((s) => {
+      const n = netOf(s, w.m.id);
+      if (n) delete n.look;
+    });
+}
+
+/**
+ * Keep: the people ticked come into the member's network, and the rest are remembered as hashes only, so a daily read does
+ * not bring them back. `out`: left out by the member. `skip`: at no company that matters, and never ticked. `at`: the look
+ * they were shown, so a newer one is never kept unseen.
+ */
+export async function keepFound(memberId: string, at: string, out: string[], skip: string[], before: FindBefore): Promise<void> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const m = T.memberIndex(seed, s).byId.get(memberId);
+  const drop = new Set([...out, ...skip]);
+  const kept = (n: MemberNetwork): MemberNetwork => {
+    const gone = (p: NetPerson) => drop.has(findId(memberId, p.key));
+    const next = { ...n };
+    for (const k of ["cal", "con", "gm"] as const) {
+      const src = n.look?.[k] ?? n[k];
+      if (src) next[k] = without(src, gone);
+    }
+    return next;
+  };
+  const n0 = netOf(s, memberId);
+  if (!m || !n0?.look || n0.look.at !== at) throw new ActionError(LOOK_GONE);
+  const auto = judgedAuto(seed, s, kept(n0), m, Date.now());
+  await T.mutate((d) => {
+    const n = netOf(d, memberId);
+    if (!n?.look || n.look.at !== at) throw new ActionError(LOOK_GONE);
+    const next = kept(n);
+    for (const k of ["cal", "con", "gm"] as const) if (next[k]) n[k] = next[k];
+    n.auto = auto;
+    delete n.look;
+    n.find = { ...(out.length ? { out: out.slice(-FIND_MAX) } : {}), ...(skip.length ? { skip: skip.slice(-FIND_MAX) } : {}), before };
+    pruneSame(n);
+    pruneAway(d, memberId);
+  });
+  // Meetings and replies with who was kept move the member's deals, as after any read.
+  void import("../pipelineActions").then((p) => p.detectNow(memberId)).catch((e) => console.error("pipeline detect failed", e));
+}
+
+/** "Keep and write a note": this one person now, the rest still waiting for Keep. */
+export async function keepOneFound(memberId: string, at: string, id: string): Promise<void> {
+  await T.mutate((d) => {
+    const n = netOf(d, memberId);
+    if (!n?.look || n.look.at !== at) throw new ActionError(LOOK_GONE);
+    for (const k of ["cal", "con", "gm"] as const) {
+      const src = n.look[k];
+      if (!src) continue;
+      const only = without(src, (p) => findId(memberId, p.key) !== id);
+      if (Object.keys(only.companies).length || only.loose || only.sameName) n[k] = withOne(n[k], only);
+    }
+    if (n.find?.out) n.find.out = n.find.out.filter((x) => x !== id);
+    if (n.find?.skip) n.find.skip = n.find.skip.filter((x) => x !== id);
+  });
 }
 
 /** What Merlin sets aside in this network (internal id -> kind): a vendor, a recruiter, an investor. Kept with the read for Crystal Ball. */
@@ -398,6 +548,7 @@ export async function refreshDue(nowMs = Date.now()): Promise<number> {
     await rest(SYNC_START_MS);
     const s = await loadState();
     const due = Object.entries((s as State & { network?: Record<string, MemberNetwork> }).network ?? {})
+      .filter(([, n]) => !(findWhoOn() && n.find?.hold))
       .filter(([, n]) =>
         [n.google, n.gmail].some((l) => l && l.status !== "reconnect" && nowMs - (Date.parse(l.syncedAt ?? l.connectedAt) || 0) > DAY - 30 * 60_000),
       )
@@ -542,6 +693,7 @@ function forgetIn(s: State, memberId: string, what: Going, kept: Kept) {
     if (n) {
       delete n.gmail;
       delete n.gm;
+      if (n.look) delete n.look.gm;
       pruneSame(n);
     }
     pruneAway(s, memberId);
@@ -574,8 +726,10 @@ export async function expireRevoked(nowMs = Date.now(), only?: string): Promise<
   const nets = ((await loadState()) as State & { network?: Record<string, MemberNetwork> }).network ?? {};
   // People a member never kept (ClaudeWaiting) go after WAITING_DAYS.
   const old = (n: MemberNetwork) => !!n.waiting && nowMs - Date.parse(n.waiting.at) > WAITING_DAYS * DAY;
+  // So does a look nobody kept (Find who I know).
+  const stale = (n: MemberNetwork) => !!n.look && nowMs - Date.parse(n.look.at) > LOOK_DAYS * DAY;
   const todo = Object.entries(nets)
-    .filter(([id, n]) => (!only || id === only) && (dueToExpire(n, nowMs) || old(n)))
+    .filter(([id, n]) => (!only || id === only) && (dueToExpire(n, nowMs) || old(n) || stale(n)))
     .map(([id]) => id);
   if (!todo.length) return 0;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -591,6 +745,7 @@ export async function expireRevoked(nowMs = Date.now(), only?: string): Promise<
       const n = netOf(d, id);
       if (!n) continue;
       if (old(n)) delete n.waiting;
+      if (stale(n)) delete n.look;
       for (const l of [n.google, n.gmail]) if (l?.status === "reconnect" && !l.goneAt) l.goneAt = new Date(nowMs).toISOString();
       const what = goingOf(n);
       if (!what) continue;
@@ -1125,7 +1280,7 @@ function introsOf(list: NetCompanyView[], loose: LooseView[]): IntroView[] {
 }
 
 /** The member's people at no company on Merlin, merged across sources (as their sources keep them). */
-function mergedLoose(n: MemberNetwork | undefined, named = false): LoosePerson[] {
+export function mergedLoose(n: MemberNetwork | undefined, named = false): LoosePerson[] {
   if (!n) return [];
   const by = new Map<string, LoosePerson>();
   for (const src of [n.cal, n.con, n.gm]) {

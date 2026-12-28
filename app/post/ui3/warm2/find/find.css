@@ -1,0 +1,103 @@
+/* "Find who I know" on Warm Paths (RN_FINDWHO). The ground, the buttons, the cards and the tables are Deals' own
+   (../../work/pipeline/bi/bi.css); here is only what this page adds. Everything is under .fw. */
+.ui3.ui3 .fw.fw .bi-page { padding-top: 0; }
+.ui3.ui3 .fw h1:focus { outline: none; }
+.ui3 .fw .fw-err { margin: -6px 0 16px; padding: 12px 16px; border: 1px solid #e9b4a8; border-radius: 12px; background: #fbeae6; color: var(--bi-ink); }
+
+/* ---------- the button ---------- */
+.ui3 .fw .fw-find { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: center; margin-bottom: 22px; padding: 26px 28px; border-color: #bfe0d1; background: linear-gradient(100deg, #f1faf6, #fff 62%); }
+.ui3.ui3 .fw .fw-find h2 { font-size: var(--m-fs-20); letter-spacing: -.02em; }
+.ui3 .fw .fw-find ul { display: flex; flex-wrap: wrap; gap: 10px 26px; margin-top: 16px; font-weight: 600; }
+.ui3 .fw .fw-find li { display: flex; align-items: center; gap: 9px; }
+.ui3 .fw .fw-go { display: grid; justify-items: center; gap: 6px; max-width: 300px; text-align: center; }
+.ui3.ui3 .fw .fw-go > .bi-btn { min-height: 54px; padding: 0 26px; font-size: var(--m-fs-16); }
+.ui3 .fw .fw-go .how-this-t { text-align: left; }
+.ui3 .fw .fw-go .nw-policy, .ui3 .fw .fw-go .nw-pods { font-size: var(--m-fs-14); color: var(--bi-mut); }
+
+/* ---------- looking ---------- */
+.ui3 .fw .fw-look { margin-bottom: 26px; padding: 30px 28px; }
+.ui3 .fw .fw-bar { height: 8px; border-radius: 5px; background: #eaefec; overflow: hidden; }
+.ui3 .fw .fw-bar i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #1f8a69, #0e6b4f); transition: width .5s ease-out; }
+@media (prefers-reduced-motion: reduce) { .ui3 .fw .fw-bar i { transition: none; } }
+.ui3 .fw .fw-look > p { margin-top: 12px; color: var(--bi-mut); }
+.ui3 .fw .fw-look ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin-top: 26px; }
+.ui3 .fw .fw-look li { padding: 20px 22px; box-shadow: none; }
+.ui3.ui3 .fw .fw-look h2 { display: flex; align-items: center; gap: 9px; font: 700 var(--m-fs-14)/1.4 var(--m-f-text); letter-spacing: 0; }
+.ui3 .fw .fw-look h2 .cx3-tag { margin-left: auto; }
+.ui3.ui3.ui3 .fw .fw-look li > b { display: block; margin-top: 14px; font: 700 var(--m-fs-28)/1.2 var(--m-f-display); letter-spacing: -.03em; }
+
+/* ---------- the numbers ---------- */
+.ui3 .fw .fw-k { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 20px; }
+.ui3.ui3.ui3 .fw .fw-k b { display: flex; margin-bottom: 0; font: 700 var(--m-fs-28)/1.25 var(--m-f-display); }
+
+/* ---------- the tables ---------- */
+.ui3.ui3.ui3 .fw :is(.bi-tab, .bi-id, .bi-kv, .fw-more) b { font: 600 var(--m-fs-14)/1.4 var(--m-f-text); }
+.ui3.ui3.ui3 .fw .bi-id b { font-size: var(--m-fs-16); }
+.ui3.ui3.ui3 .fw small { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); color: var(--bi-mut); }
+.ui3 .fw .bi-tab table { table-layout: fixed; }
+.ui3 .fw .bi-tab td { overflow-wrap: anywhere; }
+.ui3 .fw .fw-ways th:nth-child(1) { width: 31%; } .ui3 .fw .fw-ways th:nth-child(3) { width: 190px; }
+.ui3 .fw .fw-people th:nth-child(1) { width: 40%; } .ui3 .fw .fw-people th:nth-child(2) { width: 28%; }
+.ui3 .fw .fw-found th:nth-child(1) { width: 31%; } .ui3 .fw .fw-found th:nth-child(2) { width: 24%; } .ui3 .fw .fw-found th:nth-child(3) { width: 21%; }
+.ui3.ui3 .fw .fw-co { font-weight: 600; }
+.ui3 .fw .fw-found.fw-found :is(th, td) { padding-left: 13px; padding-right: 11px; }
+.ui3 .fw .fw-p { display: flex; align-items: center; gap: 12px; }
+.ui3.ui3 .fw .fw-found .bi-who { min-height: 40px; }
+.ui3 .fw .fw-found .fw-all { display: flex; align-items: center; justify-content: flex-start; gap: 16px; width: auto; height: auto; margin: 0; }
+.ui3 .fw .fw-found .fw-p label { flex: none; width: 24px; margin: 0; }
+.ui3 .fw .fw-how { display: flex; align-items: center; gap: 9px; }
+.ui3 .fw .fw-how > :first-child { flex: none; }
+.ui3 .fw .fw-found .cx3-tag { white-space: normal; }
+.ui3 .fw .fw-g { grid-template-columns: minmax(0, 1fr) 304px; }
+.ui3 .fw .fw-g.alone { grid-template-columns: minmax(0, 1fr); }
+.ui3.ui3.ui3 .fw .bi-side .fw-side-h { margin: 12px 0; font-size: var(--m-fs-16); }
+.ui3 .fw .fw-kv { border-bottom: 1px solid var(--bi-row); margin: 12px 0 2px; }
+.ui3 .fw .fw-search { margin-bottom: 14px; }
+.ui3 .fw.fw-sheet { background: none; }
+.ui3 .fw.fw-sheet .bi-id { margin-top: 4px; }
+
+/* ---------- the rest of Warm Paths ---------- */
+.ui3 .fw .fw-add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 22px; margin-top: 20px; color: var(--bi-mut); }
+.ui3.ui3 .fw .fw-add .bi-lk { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; }
+.ui3 .fw .fw-old { margin-top: 20px; }
+.ui3 .fw .fw-more { margin-top: 20px; overflow: hidden; }
+.ui3.ui3 .fw .fw-more h2 { padding: 16px 20px 10px; }
+.ui3.ui3 .fw .fw-more button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 44px; padding: 8px 20px; border: 0; border-top: 1px solid var(--bi-row); background: none; color: var(--bi-ink); font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-align: left; cursor: pointer; }
+.ui3 .fw .fw-more button span { color: var(--bi-mut); }
+@media (hover: hover) { .ui3.ui3 .fw .fw-more button:hover { background: #f6faf8; } }
+
+/* ---------- less room ---------- */
+@container bi (max-width: 833px) {
+  .ui3 .fw .fw-find { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .ui3 .fw .fw-go { justify-items: stretch; max-width: none; }
+  .ui3 .fw .fw-k { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ui3 .fw .fw-k.fw-k > div { border-top: 0; border-left: 1px solid var(--bi-line); }
+  .ui3 .fw .fw-k.fw-k > div:first-child { border-left: 0; }
+}
+@container bi (max-width: 600px) {
+  .ui3 .fw .fw-find, .ui3 .fw .fw-look { padding: 20px 16px; }
+  .ui3 .fw .fw-find ul { flex-direction: column; }
+  .ui3 .fw .fw-look ul { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .ui3 .fw .fw-look li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: baseline; gap: 2px 8px; padding: 14px 16px; }
+  .ui3 .fw .fw-look li h2 { grid-column: 1 / -1; }
+  .ui3.ui3.ui3 .fw .fw-look li > b { margin-top: 4px; }
+  .ui3 .fw .fw-k { grid-template-columns: minmax(0, 1fr); }
+  .ui3 .fw .fw-k.fw-k > div { flex-direction: row; align-items: baseline; justify-content: space-between; gap: 12px; border-left: 0; border-top: 1px solid var(--bi-line); }
+  .ui3 .fw .fw-k.fw-k > div:first-child { border-top: 0; }
+  .ui3.ui3.ui3 .fw .fw-k b { flex-direction: row-reverse; margin: 0; font-size: var(--m-fs-20); }
+  .ui3 .fw .bi-tabs, .ui3 .fw .bi-tabs > div { gap: 20px; }
+  .ui3 .fw .bi-tab td:empty { display: none; }
+  .ui3.ui3 .fw .bi-who, .ui3.ui3 .fw .bi-lk { min-height: 44px; }
+  .ui3 .fw .fw-ways td:nth-child(2) { flex: 1 0 100%; color: var(--bi-mut); }
+  .ui3 .fw .fw-ways td:last-child { margin-left: 0; }
+  .ui3 .fw .bi-tab .fw-found thead { display: block; padding: 6px 14px; }
+  .ui3 .fw .bi-tab .fw-found thead tr { padding: 0; }
+  .ui3 .fw .bi-tab .fw-found th { display: none; }
+  .ui3 .fw .bi-tab .fw-found th:first-child { display: block; width: auto; padding: 0; }
+  .ui3 .fw .fw-found .fw-all { min-height: 44px; }
+  .ui3 .fw .fw-found.fw-found td { padding: 0; }
+  .ui3 .fw .fw-found td:nth-child(2) { flex: 1 1 45%; }
+  .ui3 .fw .fw-found td:nth-child(3) { flex: 0 1 auto; margin-left: auto; }
+  .ui3 .fw .fw-found td:last-child { flex: 1 0 100%; margin-left: 0; }
+  .ui3 .fw .fw-found .fw-p label { width: 44px; height: 44px; margin-left: -12px; margin-right: -12px; }
+}

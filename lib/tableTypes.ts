@@ -420,6 +420,8 @@ export interface Me {
   pods?: { reach: boolean; names: boolean };
   /** Warm paths starts with who to go after now (RN_WARM2, lib/paths/warm2.ts). */
   warm2?: true;
+  /** "Find who I know" on Warm Paths (RN_FINDWHO, lib/paths/findwho.ts). */
+  findwho?: true;
   started?: {
     note: boolean;
     network: boolean;

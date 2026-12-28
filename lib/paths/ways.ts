@@ -420,6 +420,12 @@ function signalsAt(cx: Cx, id: string, fit: number): Signals {
   return { openRole: openMine ? `Open ${fnOpen && fnOpen !== "Other" ? `${fnOpen} ` : "fractional "}role` : null, mine: !!openMine && (!cx.fn || fnOpen === cx.fn), recentHire, hiredN: held.length, fit };
 }
 
+/** What is on file about fractionals at these companies (internal ids), by the rule every way in reads: for Find who I know. */
+export function hiringAt(seed: Seed, s: State, m: Member, ids: Iterable<string>, nowMs = Date.now()): Map<string, { openRole: string | null; hired: boolean }> {
+  const cx = cxOf(seed, s, m, nowMs);
+  return new Map([...ids].map((id) => ((x) => [id, { openRole: x.openRole, hired: x.hiredN > 0 }] as const)(signalsAt(cx, id, 0))));
+}
+
 /* ---------- a route ---------- */
 
 /** A route with what the server keeps of it: its shape for the plan, where it came from, and what orders it. */

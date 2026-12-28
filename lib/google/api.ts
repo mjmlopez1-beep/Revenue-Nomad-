@@ -158,7 +158,7 @@ export async function calendarEvents(access: string, calendarId: string, fromMs:
 
 /* ---------- Contacts ---------- */
 
-export async function contacts(access: string, other: boolean): Promise<GContact[]> {
+export async function contacts(access: string, other: boolean, sofar?: (n: number) => void): Promise<GContact[]> {
   const out: GContact[] = [];
   let page: string | undefined;
   for (let i = 0; i < PAGES_MAX; i++) {
@@ -169,6 +169,7 @@ export async function contacts(access: string, other: boolean): Promise<GContact
     const j = (await get(url, access)) as { connections?: GContact[]; otherContacts?: GContact[]; nextPageToken?: string };
     for (const c of (other ? j.otherContacts : j.connections) ?? [])
       out.push({ names: c.names?.slice(0, 1).map((n) => ({ displayName: n.displayName })), emailAddresses: c.emailAddresses?.slice(0, 5).map((e) => ({ value: e.value })), organizations: c.organizations?.slice(0, 1).map((o) => ({ name: o.name, title: o.title })) });
+    sofar?.(out.length);
     page = j.nextPageToken;
     if (!page) break;
   }

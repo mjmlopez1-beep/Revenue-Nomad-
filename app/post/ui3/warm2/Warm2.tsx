@@ -40,6 +40,7 @@ import { CoCard, Face, Fan, Logo, Search, type Act, type FanNode } from "./bits"
 import { staleW2, useW2 } from "./data";
 import { DeeperCard, FoundCard } from "./Deeper";
 import { MapView } from "./Map2";
+import { FindHome } from "./find/FindHome";
 import { NoteSheet, useSame, type Job } from "./Notes";
 import "../auditPages.css";
 import "./warm2.css";
@@ -131,9 +132,9 @@ export function Warm2() {
           </button>
         </div>
       )}
-      <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : "w2"}>
+      <PageShell template="list" legacy={legacy} className={legacy ? (view.v === "all" ? "wp-main" : undefined) : view.v === "home" && c.me.findwho ? "w2 cx3m" : "w2"}>
         <div ref={box} className={legacy ? undefined : "u3-wrap"} data-w2-view={view.v}>
-          {view.v === "home" ? <Home nav={nav} map={map} setMap={setMap} /> : null}
+          {view.v === "home" ? c.me.findwho ? <FindHome nav={nav} /> : <Home nav={nav} map={map} setMap={setMap} /> : null}
           {view.v === "person" ? <Person key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "co" ? <Company key={view.id} id={view.id} nav={nav} /> : null}
           {view.v === "nobody" ? <Nobody name={view.name} nav={nav} /> : null}
@@ -148,7 +149,7 @@ export function Warm2() {
   );
 }
 
-interface Nav {
+export interface Nav {
   person: (id: string) => void;
   co: (id: string) => void;
   nobody: (name: string) => void;

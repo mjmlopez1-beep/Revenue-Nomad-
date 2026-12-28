@@ -171,6 +171,10 @@ export interface MemberNetwork {
   asked?: string;
   /** People that save brought in, until the member keeps them in Merlin (keepWaiting). Counted, matched and named nowhere until then. */
   waiting?: ClaudeWaiting;
+  /** Find who I know (RN_FINDWHO, lib/google/find.ts): what a look found, until the member keeps it. Counted, matched and named nowhere until then. */
+  look?: import("./find").NetLook;
+  /** Find who I know: who the member left out, as hashes, and whether the first Keep is still to come. */
+  find?: import("./find").NetFind;
   /** When the member saw the result of their first read (the connect moment shows once). ISO. */
   found?: string;
   /** Internal company ids the member said were "Not a seat": those seat guesses stay dismissed. */

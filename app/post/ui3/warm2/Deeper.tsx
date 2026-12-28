@@ -42,7 +42,7 @@ export function DeeperCard({ on }: { on: NonNullable<W2Home["deeper"]> }) {
  * holds the new tab back. Merlin is told first, when the sheet opens: what the app saves then waits for the member's Keep.
  * And told again at the tap, so a sheet left open for days still waits for them (lib/google askedDeeper).
  */
-function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
+export function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
   const toast = useToast();
   const [ready, setReady] = useState<"wait" | "yes" | "no">("wait");
   const [err, setErr] = useState("");

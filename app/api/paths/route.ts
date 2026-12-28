@@ -23,6 +23,9 @@
  *                            Nothing is ever sent from here, and no credit is spent.
  * GET ?w2=home|list|person|co|map|found   Warm paths that starts with who to go after now (RN_WARM2; lib/paths/warm2.ts)
  * POST { op: "w2search", q }  people and companies as the member types (a POST, so a name is never in an address or a log)
+ * GET ?w2=fw|fwnow|fwways|fwfound|fwpeople   Find who I know (RN_FINDWHO; lib/paths/findwho.ts)
+ * POST { op: "fwlook" }       look through the member's own Google account, already connected
+ * POST { op: "fwkeep", at, best, rest, flip }  keep the people ticked; { op: "fwone", at, id } one of them; { op: "fwnot" } none
  * POST { op: "w2ask" }        the member is asking their own Claude or ChatGPT: what it saves next waits for them
  * POST { op: "w2keep", keys } keep the ticked people it found; the rest are dropped
  * Every answer is { view } (or { company }, { known }) or { error }. { on: false } with RN_PATHS off. The
@@ -41,6 +44,7 @@ import { FILE_MAX_BYTES } from "@/lib/paths/types";
 import { getInView, planLines, warmView, wayAct, wayIn, type WayOp } from "@/lib/paths/ways";
 import type { WarmView } from "@/lib/paths/types";
 import { suggestAdd, suggestSkip, suggestView } from "@/lib/paths/suggest";
+import { fwFound, fwKeep, fwLook, fwNot, fwNow, fwOne, fwPeople, fwState, fwWays } from "@/lib/paths/findwho";
 import { w2Ask, w2Company, w2Found, w2Home, w2Keep, w2List, w2Map, w2Now, w2Person, w2Search } from "@/lib/paths/warm2";
 import { shareReadPacked, sharedResponse } from "@/lib/readShare";
 import { encodingOf } from "@/lib/compress";
@@ -87,6 +91,11 @@ function readOf(token: string | null, sp: URLSearchParams): { what: string; work
     if (w2 === "co") return { what: `w2=co:${id}`, work: async () => answer(await w2Company(token, id), wrap) };
     if (w2 === "map") return { what: "w2=map", work: async () => answer(await w2Map(token), wrap) };
     if (w2 === "found") return { what: "w2=found", work: async () => answer(await w2Found(token), wrap) };
+    if (w2 === "fw") return { what: "w2=fw", work: async () => answer(await fwState(token), wrap) };
+    if (w2 === "fwnow") return { what: "w2=fwnow", work: async () => answer(await fwNow(token), wrap) };
+    if (w2 === "fwways") return { what: `w2=fwways:${from}`, work: async () => answer(await fwWays(token, from), wrap) };
+    if (w2 === "fwfound") return { what: `w2=fwfound:${k}:${from}`, work: async () => answer(await fwFound(token, k, from), wrap) };
+    if (w2 === "fwpeople") return { what: `w2=fwpeople:${from}`, work: async () => answer(await fwPeople(token, from), wrap) };
     return { what: "w2=home", work: async () => answer(await w2Home(token), wrap) };
   }
   const way = sp.get("way");
@@ -128,7 +137,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (size > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
   const raw = await req.text();
   if (raw.length > FILE_MAX_BYTES + 4096) return fail("That file is too large. Pick one under 8 MB.", 413);
-  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; q?: unknown; seat?: unknown; pick?: unknown; week?: unknown };
+  type Body = { op?: unknown; csv?: unknown; company?: unknown; do?: unknown; route?: unknown; step?: unknown; answer?: unknown; key?: unknown; on?: unknown; keys?: unknown; q?: unknown; seat?: unknown; pick?: unknown; week?: unknown; at?: unknown; best?: unknown; rest?: unknown; flip?: unknown; id?: unknown };
   let body: Body | null = null;
   try {
     body = parseOwn(raw) as Body;
@@ -191,6 +200,23 @@ export const POST = guarded(async (req: NextRequest) => {
       case "w2keep": {
         if (limited(`paths-keep:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
         return NextResponse.json(await w2Keep(token, body.keys), { headers: noStore });
+      }
+      case "fwlook": {
+        if (limited(`paths-look:${key}`, 10, 60 * 60_000)) return fail("Merlin just looked. Give it a few minutes.", 429);
+        await fwLook(token);
+        return NextResponse.json({ ok: true }, { headers: noStore });
+      }
+      case "fwnot": {
+        await fwNot(token);
+        return NextResponse.json({ ok: true }, { headers: noStore });
+      }
+      case "fwkeep": {
+        if (limited(`paths-keep:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
+        return NextResponse.json(await fwKeep(token, body), { headers: noStore });
+      }
+      case "fwone": {
+        if (limited(`paths-one:${key}`, 60, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
+        return NextResponse.json(await fwOne(token, body), { headers: noStore });
       }
       case "suggestAdd": {
         if (limited(`paths-suggest:${key}`, 30, 60 * 60_000)) return fail("That's a lot at once. Give it a few minutes.", 429);
