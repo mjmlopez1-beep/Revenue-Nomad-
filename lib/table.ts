@@ -265,7 +265,7 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
-import { lookingOpen, visitorsOn } from "./visitors/env";
+import { lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
 setPipelineHook(proposalToPipeline);
@@ -841,7 +841,7 @@ export interface State extends MessagingState {
   /** testCleanup: the one-time removal of the audit's test records ran (lib/testCleanup.ts): when, and the counts. testCleanupPart: a run that has not finished. */
   /** namesAside: rows that name no company are set aside (lib/notCompanies.ts, RN_NAMES_ASIDE=1). aside: the marks of an import's rows, which carry none themselves. keptRows: rows an admin said stay as they are (when), for good. */
   flags: {
-    starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart;
+    starterFloor?: number; closeTier?: boolean; reachStage?: boolean; rnSignIn?: boolean; planOpens?: boolean; /** Revenue Nomad's site reported a page view (lib/visitors/env.ts visitorsSeen). */ siteHeard?: boolean; testCleanup?: CleanupMark; testCleanupPart?: CleanupPart;
     namesAside?: true; aside?: Record<string, { at: string; kind: AsideKind }>; keptRows?: Record<string, string>;
   };
   /** The Claude connector: connected apps (token hashes only) and saved searches. See lib/mcp. */
@@ -10653,8 +10653,10 @@ async function fullView(
       ...(signalsFor(me.email) ? { signals: true as const } : {}),
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
-      // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, and for someone Revenue Nomad has no profile for. Always there for an admin.
-      ...(visitorsOn() && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const } : {}),
+      // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
+      // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.
+      ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -15574,7 +15576,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // Each member's pipeline (their deals, notes and intros) is theirs alone as well, and so are their plans for a way in (routes; the anonymous routeStats counts go).
   // Proposals are a member's own and a client's signature: never in the export. Documents to sign and a member's own templates neither, nor a member's AI usage.
   // A member's notes on companies (lib/companyNotes.ts) are theirs alone as well, and so is their Evidence Bank (lib/evidence) and its AI agreement.
-  // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts) and the alerts' switches stay.
+  // The bell's inbox (lines that name what the member opened) and the watch pass's keys and queues are theirs alone too; the alert log (counts, below) and the alerts' switches stay.
   // A member's outbox (lib/send: who they wrote to, the sealed permission to send) is theirs alone as well.
   // A member's My signals and Act now marks (lib/signals) are theirs alone too.
   // The time zone a member's browser sent is read for their own day and never leaves.
@@ -15605,6 +15607,15 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
       return [id, { ...p, journey: { ...j, ...(start ? { start: { at: start.at } } : {}) } }];
     }),
   );
+  // Who was told that a company looked at them (lib/visitors), and when, is theirs alone: the alert log leaves without those rows.
+  const alertLog =
+    s.alertLog &&
+    Object.fromEntries(
+      Object.entries(s.alertLog).flatMap(([id, log]) => {
+        const rows = log.filter((x) => x.alert !== "looking");
+        return rows.length ? [[id, rows]] : [];
+      }),
+    );
   // An invite's note is a message a member wrote: it leaves without its text too.
   const seatInvites = s.seatInvites?.map(({ note: _note, ...x }) => x); // eslint-disable-line @typescript-eslint/no-unused-vars
   // Webhook URLs are secrets (anyone with one can post to that Slack channel): they leave as "connected" only, with no alerts waiting.
@@ -15621,6 +15632,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   return {
     ...rest,
     profiles,
+    ...(alertLog ? { alertLog } : {}),
     ...(workflows ? { workflows } : {}),
     ...(connector ? { connector } : {}),
     ...(conversations ? { conversations } : {}),
@@ -17545,7 +17557,7 @@ export const onFreePlan = (s: State, memberId: string, nowMs = Date.now()): bool
 export async function agentAccessOpen(memberId: string): Promise<boolean> {
   return !freeNow(await loadState(), memberId);
 }
-/** Slack and webhooks: Free gets the weekly roles post only. Message and seat alerts are Pro's. */
+/** Slack and webhooks: Free gets the weekly roles post, and "A company looked at you" without a name (lib/visitors/tick.ts asks its own rule). Message and seat alerts are Pro's. */
 export function alertKindOpen(s: State, memberId: string, kind: string): boolean {
   return kind === "roles" || !freeNow(s, memberId);
 }

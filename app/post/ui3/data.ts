@@ -159,12 +159,13 @@ export function useCoActs() {
  * right after): "Added to your targets. Next: write to them." with Write a note, which opens the company with
  * its note drafted (or `draft` when the caller has the note in place, as the company page does). A refusal says why.
  */
-export function pipeAddedToast(toast: ToastFn, res: { ok: boolean; message?: string }, go: { id: string; openCompany: (id: string) => void; draft?: () => void }) {
+export function pipeAddedToast(toast: ToastFn, res: { ok: boolean; message?: string }, go: { id: string; openCompany: (id: string) => void; draft?: () => void; /** Under a sheet that opens while it shows. */ behind?: boolean }) {
   if (!res.ok) return toast(res.message || "That didn't go through. Try again.", true);
   const said = res.message || "Added to your targets.";
   if (/already/i.test(said)) return toast(said);
   toast(`${said} Next: write to them.`, false, {
     ms: 9000,
+    behind: go.behind,
     action: { label: "Write a note", onClick: () => (go.draft ? go.draft() : (setCompanyIntent(go.id, "draft"), go.openCompany(go.id))) },
   });
 }

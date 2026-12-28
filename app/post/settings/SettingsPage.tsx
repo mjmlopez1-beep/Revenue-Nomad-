@@ -1077,7 +1077,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
               </span>
             </div>
             {rows.map((r) => (
-              <div key={r.id} className="st-grid-row" role="row">
+              <div key={r.id} id={`notif-${r.id}`} tabIndex={-1} className="st-grid-row" role="row">
                 <span role="cell" className="st-two">
                   <span>
                     <strong>{r.name}</strong>
@@ -1143,7 +1143,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
         label="Where it goes"
         foot={
           // Each plan reads its own rule only.
-          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
+          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? me.visitors ? "On Free, Slack gets the weekly post of new roles, and companies that looked at you, without their names." : "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
         }
       >
         <SideLines
@@ -1405,7 +1405,7 @@ function PlanSec() {
   // The plans as every plan list shows them (lib/billing/compare.ts planCards): Ultra "Coming soon" while it isn't on sale.
   // The trial reads as Pro while Ultra isn't on sale; a plan paid for as Close before is Ultra.
   const cur = p.name === "free" ? "free" : p.name === "trial" ? (closeHidden() ? "pro" : "close") : p.tier === "close" ? "close" : "pro";
-  const plans = planCards().map((x) => ({ k: x.key, n: x.name, price: x.soon ? null : `$${x.month}`, lines: [x.allowance, ...x.items] }));
+  const plans = planCards(undefined, !!me.visitors).map((x) => ({ k: x.key, n: x.name, price: x.soon ? null : `$${x.month}`, lines: [x.allowance, ...x.items] }));
   return (
     <div className="st-body">
       <div className="st-col">

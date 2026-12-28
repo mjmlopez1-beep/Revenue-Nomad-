@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SelfLine } from "../SelfLine";
 import "../legal/styles";
 import { supportAddress } from "../legal/LegalShell";
 import { ConnectorView } from "./Connector";
@@ -16,5 +17,10 @@ export const metadata: Metadata = {
 
 /** The connector's documentation and support page, linked from the directory listings and the discovery documents. */
 export default function Page() {
-  return <ConnectorView mcpAddress={`${siteUrl()}${MCP_PATH}`} support={supportAddress() ?? "hello@revenuenomad.com"} />;
+  return (
+    <>
+      <ConnectorView mcpAddress={`${siteUrl()}${MCP_PATH}`} support={supportAddress() ?? "hello@revenuenomad.com"} />
+      <SelfLine page="connector" />
+    </>
+  );
 }

@@ -25,7 +25,7 @@
  * loads lib/table.ts when it runs.
  */
 import type { PipelineView } from "./pipeline";
-import { visitorsOn } from "./visitors/env";
+import { visitorsSeen } from "./visitors/env";
 
 /** Lines a member's inbox keeps (newest first). */
 export const INBOX_MAX = 200;
@@ -90,8 +90,8 @@ export interface FixedPref {
 }
 export type FixedKey = "follows" | "known" | "looking";
 export const FIXED_NAMES: Record<FixedKey, string> = { follows: "Companies you follow", known: "Someone you know changed jobs", looking: "A company looked at you" };
-/** The fixed alerts there are now: "looking" only while RN_VISITORS is on. */
-export const fixedKeys = (): FixedKey[] => (Object.keys(FIXED_NAMES) as FixedKey[]).filter((k) => k !== "looking" || visitorsOn());
+/** The fixed alerts there are now: "looking" only while members see Who's looking (visitorsSeen). */
+export const fixedKeys = (s: AlertStores): FixedKey[] => (Object.keys(FIXED_NAMES) as FixedKey[]).filter((k) => k !== "looking" || visitorsSeen(s));
 export const FIXED_DEFAULT: FixedPref = { on: true, email: true, slack: false, bell: true };
 export type MemberAlertPrefs = Partial<Record<FixedKey, FixedPref>>;
 
@@ -145,6 +145,7 @@ export interface AlertStores {
   alertLog?: Record<string, AlertLogRow[]>;
   alertPrefs?: Record<string, MemberAlertPrefs>;
   alertWatch?: WatchState;
+  flags?: { siteHeard?: boolean };
 }
 
 /* ---------- writing (inside the table's write queue: `d` is the draft) ---------- */
@@ -274,7 +275,7 @@ export function alertsOf(s: AlertStores, memberId: string, sinceIso: string | nu
   // One alert sent is one row, whatever channels carried it at the same minute: email and the bell together count once.
   const sentKeys = new Set(log.filter((r) => !since || r.at > since).map((r) => `${r.alert}|${r.at.slice(0, 16)}`));
   return {
-    prefs: Object.fromEntries(fixedKeys().map((k) => [k, fixedPref(s, memberId, k)])) as AlertsView["prefs"],
+    prefs: Object.fromEntries(fixedKeys(s).map((k) => [k, fixedPref(s, memberId, k)])) as AlertsView["prefs"],
     sent: sentKeys.size,
     since,
     countingSince: s.alertWatch?.from ?? null,
@@ -360,10 +361,11 @@ export async function performInbox(token: string | null, a: { type: string } & R
   }
   if (a.type === "alerts.fixed") {
     const key = a.key;
-    if (!fixedKeys().includes(key as FixedKey)) throw new ActionError("That alert isn't one Merlin has.");
+    if (!fixedKeys(s0).includes(key as FixedKey)) throw new ActionError("That alert isn't one Merlin has.");
     const k = key as FixedKey;
     const free = T.freeNow(s0, m.id);
-    if (a.slack === true && free) throw new ActionError("Slack for this alert is part of Pro.");
+    // Who's looking posts on Free too, without a name (lib/visitors/tick.ts).
+    if (a.slack === true && free && k !== "looking") throw new ActionError("Slack for this alert is part of Pro.");
     const alerts = await T.mutate((d) => {
       d.alertPrefs ??= {};
       const cur = fixedPref(d, m.id, k);
