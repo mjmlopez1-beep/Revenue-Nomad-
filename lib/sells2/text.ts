@@ -16,6 +16,13 @@ const LETTERS: Record<SellPageKind, number> = { home: 5000, pricing: 1500, indus
 export const TEXT_LETTERS = LETTERS.home + LETTERS.industries + LETTERS.customers;
 
 const EMAIL = /[A-Za-z0-9._%+-]+\s?(?:@|\[at\]|\(at\))\s?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
+/** The same written out: "vera at made-up dot com", "vera [at] made-up [dot] com". */
+const TLD = "(?:com|org|net|io|co|ai|us|uk|ca|edu|gov|info|biz|me|dev|app|health|care|tech)";
+const EMAIL_SAID = new RegExp(String.raw`(?<![\p{L}\p{N}])[\p{L}\p{N}][\p{L}\p{N}_+-]*(?:(?:\.|\s+dot\s+|\s*[[(]dot[\])]\s*)[\p{L}\p{N}_+-]+)*(?:\s+at\s+(?!(?:the|a|our)\s)|\s*[[(]at[\])]\s*|\s?@\s?)[\p{L}\p{N}-]+(?:(?:\s+dot\s+|\s*[[(]dot[\])]\s*)[\p{L}\p{N}-]+)*(?:\s+dot\s+|\s*[[(]dot[\])]\s*)${TLD}(?![\p{L}\p{N}])`, "giu");
+/** "@veratran", and "@vera@made-up.social". */
+const HANDLE = /(?<![\p{L}\p{N}._%+@/-])@[\p{L}\p{N}_](?:[\p{L}\p{N}_.-]*[\p{L}\p{N}_])?(?:@[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)?/gu;
+/** A person's own page on a social site. */
+const PROFILE = /(?<![\p{L}\p{N}-])(?:https?:\/\/)?(?:[a-z]{2,3}\.)?(?:(?:linkedin|twitter|x|instagram|facebook|threads|tiktok|github)\.(?:com|net)|bsky\.app)\/[^\s,;)]+/giu;
 const PHONE = /(?<![\d$.,])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]\d{3,4}[\s.-]\d{3,4}(?!\d)|\+\d[\d\s().-]{7,}\d/g;
 /** Ten digits or more in a row, whatever stands between them: a phone number written without spaces too. */
 const DIGITS = /(?<![\d$.,])\(?\d(?:[\s().-]{0,2}\d){9,}/g;
@@ -30,6 +37,15 @@ const RUN_WORD = /(?:(?:de|la|van|von|der|di|bin|al)\s+)*\p{Lu}[\p{L}'’-]+|\p{
 const TITLE_LINE = new RegExp(String.raw`^(?:\p{L}+[\s,&]+){0,4}${TITLE}(?!\p{L})`, "u");
 /** "Vera J. Tran": an initial in the middle is always a name. */
 const WITH_INITIAL = /(?<![\p{L}'’-])\p{Lu}[\p{L}'’-]+\s+\p{Lu}\.\s+\p{Lu}[\p{L}'’-]+/gu;
+/** "Mr. Tran", "Dr Achterberg": one word after a form of address is a surname. */
+const FORM_NAME = /(?<!\p{L})(?:(?:Mr|Mrs|Ms|Mx|Miss|Dr|Prof|Professor)\.?|(?:MR|MRS|MS|DR|PROF)\.)\s+(\p{Lu}[\p{L}'’-]+)/gu;
+/** "K. Achterberg", "J.P. Achterberg". Not "U.S. Banks". */
+const INITIAL_NAME = /(?<![\p{L}\p{N}'’&.-])(?!U\.\s?[SK]\.|E\.U\.|D\.C\.)(?:\p{Lu}\.\s?){1,3}(\p{Lu}[\p{L}'’-]+)/gu;
+/** "Achterberg, K.", "Deshmukh, Priyanka". */
+const LAST_INITIAL = /(?<![\p{L}\p{N}'’-])(\p{Lu}[\p{L}'’-]+),\s+(?:\p{Lu}\.\s?){1,2}(?!\p{L})/gu;
+const LAST_FIRST = /(?<![\p{L}\p{N}'’-])(\p{Lu}[\p{L}'’-]+),\s+(\p{Lu}[\p{L}'’-]+)(?:\s+\p{Lu}\.)?(?!\p{L})/gu;
+/** The same on a line of its own, or before a title: then no list of first names is needed. */
+const LAST_FIRST_LINE = new RegExp(String.raw`^(\p{Lu}[\p{L}'’-]+),\s+(\p{Lu}[\p{L}'’-]+)(?:\s+\p{Lu}\.)?(?=$|\s*[,|·–—-]\s*(?:\p{L}+\s+){0,2}${TITLE}(?!\p{L}))`, "u");
 const GONE = "[person]";
 const NONE: ReadonlySet<string> = new Set();
 /** A line about somebody: what the page says of a person helps nobody read who the company sells to, so all of it stays behind. */
@@ -65,7 +81,7 @@ function namesOut(run: string, small: ReadonlySet<string>, own: ReadonlySet<stri
 
 /** The words of a page without its people. `small`: words the page writes in small letters. `own`: the words of the company's own name. `known`: names already on file at the company, taken out wherever they stand. */
 export function withoutPeople(text: string, known: readonly string[] = [], small: ReadonlySet<string> = NONE, own: ReadonlySet<string> = NONE): string {
-  let t = text.replace(EMAIL, "[email]").replace(PHONE, "[phone]").replace(DIGITS, "[phone]");
+  let t = text.replace(PROFILE, "[profile]").replace(HANDLE, "[profile]").replace(EMAIL, "[email]").replace(EMAIL_SAID, "[email]").replace(PHONE, "[phone]").replace(DIGITS, "[phone]");
   for (const k of known) {
     if (k.trim().length < 4) continue;
     t = t.replace(new RegExp(String.raw`(?<!\p{L})${k.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?!\p{L})`, "giu"), GONE);
@@ -73,6 +89,13 @@ export function withoutPeople(text: string, known: readonly string[] = [], small
   t = t.replace(WITH_INITIAL, GONE);
   t = t.replace(TITLE_NAME, (m, name: string) => m.replace(name, GONE));
   t = t.replace(NAME_TITLE, (m) => (keptName(m) ? GONE : m));
+  // A word that can be somebody's surname: no trade, no everyday word, nothing the page writes small, or a surname as well.
+  const surname = (w: string) => ((k) => ALSO_NAMES.has(k) || !(TRADE.has(k) || COMMON.has(k) || small.has(k) || own.has(k)))(w.toLowerCase().replace(/['’]s$/, ""));
+  t = t.replace(FORM_NAME, (m, w: string) => m.slice(0, -w.length) + GONE);
+  t = t.replace(LAST_INITIAL, (m, w: string) => (surname(w) ? GONE : m));
+  t = t.replace(INITIAL_NAME, (m, w: string) => (surname(w) ? GONE : m));
+  t = t.replace(LAST_FIRST_LINE, (m, w: string, first: string) => (surname(w) && surname(first) && !/s$/i.test(first) ? GONE : m));
+  t = t.replace(LAST_FIRST, (m, w: string, first: string) => (surname(w) && GIVEN.has(first.toLowerCase()) ? GONE : m));
   return t.replace(RUN, (run) => namesOut(run, small, own));
 }
 
@@ -83,9 +106,12 @@ export function aboutPerson(line: string, said: string): boolean {
   return false;
 }
 
+/** Trades and places of work Merlin has no industry word for: "Marine Surveyors", "Craft Breweries", "Municipal Water". */
+const MORE_TRADES =
+  "airlines airports alarm ambulance ambulatory animal apartment apartments appliance appraisers aquariums arborists arenas asphalt assisted athletic auctioneers audiologists aviation bakeries barbers barbershops bars boat boating boutiques bowling breweries brewers bridal broadcasters brokers builders butchers cabinet cafes camps campgrounds cannabis cardiology carpenters carpet carriers casinos caterers catering cemeteries ceramics charities chemical childcare chiropractors churches cider cinemas civic clubs coatings coffee cold collision colleges commissaries concrete condominium cooperatives cosmetic counties courier couriers courses courts coworking craft creameries credentialing cruise dairies dairy daycare daycares defense demolition dermatology dialysis diners dispensaries distilleries distillers distributors dock drivers dry drywall electric electrical elevator emergency endodontists environmental excavation excavators exporters exterminators fabrication fabricators fertilizer fiber fire firefighters fishing fitness flooring florists food foodservice foundries freight fuel funeral furniture galleries garages garment gas geotechnical glazing golf grain grocers grocery guard gymnasiums habilitation hardware harbors haulers heating heavy helicopter homebuilders homebuilding horticulture hospice hospitality hostels household hvac hydraulic imaging importers independent infrastructure inspection inspectors installers interior irrigation janitorial jewelers jewelry junk kennels laboratories landlords landscape landscapers landscaping laundries laundromats laundry lenders libraries limousine liquor livestock locksmiths lodging logging lumber machine machinery machinists maintenance manufactured manufacturers manufacturing marinas maritime masonry massage mechanical mechanics medspas memory merchants metal metals midstream military mills mining ministries mobile mortgage motels motorcycle movers moving municipal municipalities municipality museums natural naval nonprofit nonprofits nurseries nursing nutrition obstetrics oncology ophthalmology opticians optometrists optometry orchards orthodontists orthopedic orthopedics outdoor outpatient packaging packers painters painting parking pathology paving pawn pediatric pediatrics periodontists pest petroleum pharmacies pharmacy photographers physiotherapy pipeline pizzerias planners plastics plumbers plumbing podiatrists police ports poultry precision precious preschools printers printing propane property psychiatry psychologists public pubs quarries racing radiology railroads ranches ranchers realtors recovery recreation recreational recyclers recycling refineries refrigeration refuse rehabilitation remodelers remodeling rental rentals repair residential resorts restoration retirement roasters roofers roofing salons salvage sanitation sawmills schools scrap seafood security self-storage senior septic shelters shipbuilders shippers shipping shipyards shops siding signage skilled sober solar sommeliers spas specialty stadiums staffing steakhouses storage stores studios subcontractors substance surgeons surgery surgical surveying surveyors swimming synagogues tailors tanneries tattoo taverns taxi teams telecom temples textile textiles theaters theatres tile timber tire title towing townships trades transit transportation travel trauma treatment tree tribal trucking trucks tutors uniform universities upholstery upstream urgent used utilities utility vacation vending vendors venues veterinarians veterinary vineyards warehouses warehousing waste wastewater wealth welders welding wellness wholesale wholesalers wineries winemakers woodworking workshops yacht yachts zoos";
 /** Words that name trades, buyers and places of work: a capitalised pair with one of them is a menu entry, not a name. */
 const TRADE = new Set(
-  `${RN_INDUSTRIES.join(" ")} ${FUNCTIONS.join(" ")} ${SYNONYMS.map((x) => `${x.prose} ${x.label ?? ""}`).join(" ")} accounting admins advisors agencies agents analytics apps architects associations banks boards brands builders business businesses buyers care center centers centres chains cities clients clinics cloud communities community companies construction consultants contractors creators credit customers dealers dealerships dental dentists departments developers digital districts doctors education electricians employees employers energy engineers enterprise enterprises entrepreneurs equipment events facilities families family farms finance financial firms founders franchises freelancers funds goods government groups growers gyms health healthcare home homeowners homes hospital hospitals hotels industrial industries industry insurance insurers investors labs lawyers leaders learning legal lenders life local logistics machine managers manufacturers manufacturing market markets medical merchants mid midsize midmarket military mobile online operations operators organizations owners parents patients payers payroll people pharmacies physicians plans platform plumbers practices private producers products professionals property providers public real retail retailers sales schools sciences sellers senior service services shippers shops small software solutions startups state stores students suppliers supply teams tech technology trades transportation travel universities utilities venture vendors warehouses wholesale workers works inc llc llp ltd corp corporation plc pllc holdings ventures partners university college institute academy academies foundation society council association county airport museum church`
+  `${RN_INDUSTRIES.join(" ")} ${FUNCTIONS.join(" ")} ${SYNONYMS.map((x) => `${x.prose} ${x.label ?? ""}`).join(" ")} ${MORE_TRADES} accounting admins advisors agencies agents analytics apps architects associations banks boards brands builders business businesses buyers care center centers centres chains cities clients clinics cloud communities community companies construction consultants contractors creators credit customers dealers dealerships dental dentists departments developers digital districts doctors education electricians employees employers energy engineers enterprise enterprises entrepreneurs equipment events facilities families family farms finance financial firms founders franchises freelancers funds goods government groups growers gyms health healthcare home homeowners homes hospital hospitals hotels industrial industries industry insurance insurers investors labs lawyers leaders learning legal lenders life local logistics machine managers manufacturers manufacturing market markets medical merchants mid midsize midmarket military mobile online operations operators organizations owners parents patients payers payroll people pharmacies physicians plans platform plumbers practices private producers products professionals property providers public real retail retailers sales schools sciences sellers senior service services shippers shops small software solutions startups state stores students suppliers supply teams tech technology trades transportation travel universities utilities venture vendors warehouses wholesale workers works inc llc llp ltd corp corporation plc pllc holdings ventures partners university college institute academy academies foundation society council association county airport museum church`
     .toLowerCase()
     .split(/[^\p{L}]+/u)
     .filter((w) => w.length > 2),
