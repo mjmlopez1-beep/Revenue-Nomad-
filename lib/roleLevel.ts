@@ -19,7 +19,7 @@
  * "Fractional VP Sales, EMEA") is not an opening for them (roleGeoOk). A title that names no place leaves it to the
  * company's HQ, which the ideal client already checks.
  *
- * Pure: no I/O, relative imports only. lib/moves.ts re-exports RECRUITER_ROLE and openRoleSeat from here.
+ * Pure: no I/O, relative imports only. lib/moves.ts re-exports openRoleSeat from here.
  */
 import type { EngagementRec } from "./tableTypes";
 import { roleLevel, type RoleLevel } from "./seniority";
@@ -31,8 +31,6 @@ export type RoleClass = RoleLevel | "expired";
 
 const cellV = (c: { s: string; v?: string } | undefined): string | null => (c && c.s === "value" && typeof c.v === "string" && c.v ? c.v : null);
 
-/** A recruiter, sourcer or talent acquisition title: a posting to hire for a company, not a fractional GTM seat. */
-export const RECRUITER_ROLE = /\b(recruit(er|ing)?|sourcer|talent acquisition|talent partner)\b/i;
 /** A posting on file, for telling it from a seat somebody held. Whether it says hiring now is lib/openNow.ts. */
 export const openRoleSeat = (e: EngagementRec) => openOnFile(e);
 

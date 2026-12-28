@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { bestPosting, cleanCompany, cleanTitle, companyDomain, isPlaceholderCompany, isRealCompany, normTitle, postingRank, roleKey, sameRoleTitle, titleWithout } from "../lib/scan/clean";
-import { apiCheck, applyLinkOf, checkPosting, checkPostings, classifyPage, type Fetched, type PostingFetch } from "../lib/scan/posting";
+import { apiCheck, applyLinkOf, checkPosting, checkPostings, classifyPage, pageText, type Fetched, type PostingFetch } from "../lib/scan/posting";
 import { atsSources, boardFromUrl, careersLink, discover, discoverOne, dueForDiscovery, feedUrl, parseFeed, slugCandidates, type FeedFetch, type SiteFetch } from "../lib/scan/sources/ats";
 import { parseJobFeed } from "../lib/scan/sources/findfractionaljobs";
 import { parseFreehire } from "../lib/scan/sources/freehire";
@@ -714,6 +714,29 @@ eq(
   classifyPage(A, page(200, "<script>var msg='This job is no longer available'</script><template><p>This posting is closed.</p></template><p>Apply now</p>", A)).verdict,
   "open",
 );
+const unseenWords = "This position has been filled.";
+for (const [how, html] of [
+  ["a script with JSON", `<script type="application/json">{"m":"${unseenWords}"}</script>`],
+  ["a script that never closes", `<p>Apply now</p><script>var m = "${unseenWords}"`],
+  ["a hidden part", `<div hidden><p>${unseenWords}</p></div>`],
+  ["a hidden part with others inside", `<div class="x" hidden><div><p>Oh</p></div><p>${unseenWords}</p></div>`],
+  ["a part out of sight by its style", `<div style="color:red; display : none"><p>${unseenWords}</p></div>`],
+  ["a part out of sight by its class", `<div class="banner w-condition-invisible">${unseenWords}</div>`],
+  ["a part hidden from readers' tools", `<div aria-hidden="true">${unseenWords}</div>`],
+  ["a part shown on a condition", `<div x-show="job.closed">${unseenWords}</div>`],
+  ["a dialog that is not open", `<dialog><p>${unseenWords}</p></dialog>`],
+  ["a comment", `<!-- <p>${unseenWords}</p> -->`],
+  ["an attribute's data", `<div data-page='{"a>b":"> ${unseenWords}"}'></div>`],
+  ["a text box", `<textarea>${unseenWords}</textarea>`],
+] as const) eq(`closed words in ${how} do not count`, classifyPage(A, page(200, `<main>${html}<p>Apply now</p></main>`, A)).verdict, "open");
+eq("closed words in an answer that is data, not a page, do not count", classifyPage(A, page(200, JSON.stringify({ m: unseenWords }), A)).verdict, "open");
+for (const html of [`<div hidden>Menu</div><p>${unseenWords}</p>`, `<div hidden><div>a</div><br></div><b class="shown">This position</b> has been <i>filled</i>.`, `<input hidden><p>${unseenWords}</p>`, `<p>We don't stop here.</p><a title="x > y">${unseenWords}</a>`, `<dialog open>${unseenWords}</dialog>`, `<!-- x --><p>${unseenWords}</p>`])
+  eq(`  and in sight they do: ${html.slice(0, 44)}`, classifyPage(A, page(200, html, A)).verdict, "closed");
+{
+  const from = Date.now();
+  for (const x of ["<div hidden>", "<script>", "<!--", "<a b='", "<p", "<", "<div class='hidden'><p>"]) pageText(x.repeat(Math.floor(1_000_000 / x.length)));
+  check("a hostile page of a million characters is read in under 4 seconds each", Date.now() - from < 28_000, Date.now() - from);
+}
 eq("a page about something else does not count", classifyPage(A, page(200, "<p>We have no open roles in Finance right now. Apply for this one below.</p>", A)).verdict, "open");
 const idx = (to: string) => classifyPage(A, page(200, "<h1>Careers</h1>", to)).verdict;
 eq(
@@ -1261,6 +1284,7 @@ const SCENARIOS: [string, string][] = [
   ["seniority", "Roles outside GTM below Director"],
   ["functions", "Functions outside GTM, and the roles an older scan filed under Executive"],
   ["postingcheck", "The posting check closes a role whose posting is gone"],
+  ["badday", "A board's bad day takes no company off the list"],
   ["intake", "The same role from two boards"],
   ["dupes", "Duplicates already on the table, merged on load"],
   ["careers", "Career pages of companies on Merlin"],

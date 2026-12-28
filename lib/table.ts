@@ -98,11 +98,11 @@ import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
-import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
+import { checkPostings, fetchPosting, untrustedSites, type PostingFetch } from "./scan/posting";
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
-  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
+  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, EMPTY_OPENS_DAILY, emptyOpensOver, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
@@ -661,8 +661,10 @@ interface RoleTrack {
   /** Clean scans of its board that did not list it since it was last seen (at most one counted per 12 hours), and when the last was counted. */
   misses?: number;
   missAt?: string;
-  /** Its board answered with listings since it was last seen and did not list it (clean run or not). It is not counted as open while this stands. */
+  /** Its board, on a run that counts (applyScan's `counted`), did not list it since it was last seen. It is not counted as open while this stands. */
   absentAt?: string;
+  /** Since when its postings look closed, for a role its board still listed on its last clean scan: a check on a later day that says the same closes it (checkOpenPostings). */
+  goneAt?: string;
   /**
    * What kind of opportunity the listing is, who posted it, and why (lib/oppKind.ts), from the posting's own words when
    * the scan stored it. Absent: direct as far as the words go, and oppOf reads the poster again. Only direct and via
@@ -688,6 +690,8 @@ interface BoardHealth {
   fetched?: number;
   /** Since when it has matched something, but under half its baseline, on every run. */
   lowSince?: string;
+  /** Since when it has answered with under half its baseline, none at all included, on every run: the first such run says nothing of the roles it left out. */
+  shortAt?: string;
   /** The last run that named it. */
   at?: string;
 }
@@ -17859,7 +17863,7 @@ const urlKey = (u: string) => u.toLowerCase().replace(/^https?:\/\//, "").replac
 
 /** A title that is not a GTM seat whatever word it holds: fundraising, billing, recruiting, teaching, or "Talent Acquisition" (its "acquisition" is no growth). */
 const notGtmTitle = (title: string | null | undefined): boolean => {
-  const t = ` ${String(title ?? "").toLowerCase()} `;
+  const t = ` ${pastRecruiting(title).toLowerCase()} `;
   return /\btalent acquisition\b/.test(t) || NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(t));
 };
 /**
@@ -18098,6 +18102,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         delete r.misses;
         delete r.missAt;
         delete r.absentAt;
+        delete r.goneAt;
         keepKind(r, raw);
         // A fact the posting gives that the record still lacks, the rate first. Whatever is on the record stays.
         const known = g.engagements.get(r.engagementId);
@@ -18227,13 +18232,16 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     // Boards that answered cleanly on this run. Only their own roles can be counted as missed.
     const boards = (s.scan.boards ??= {});
     const clean = new Set<string>();
-    /** Boards that answered with listings on this run, clean or not. A role of theirs they did not list is not counted as open. */
-    const answeredNow = new Set<string>();
+    /**
+     * Boards whose silence about a role counts on this run: the clean ones, and one that came up short (under half of what it
+     * had, or none) for the second run in a row. A role they did not list is not counted as open. One short run is a board's
+     * bad day, and takes no company off the list.
+     */
+    const counted = new Set<string>();
     for (const x of sources) {
       const b = ownOf(boards, x.source) ?? (boards[x.source] = { baseline: 0, lastOkAt: null, healthy: false });
       b.at = now;
       const answered = !x.error && x.fetched > 0;
-      if (answered) answeredNow.add(x.source);
       b.healthy = answered && x.matched > 0 && x.matched * 2 >= b.baseline;
       // A board that only ever lists a role or two matches none when its one posting comes down.
       // That run is clean when it answered with about as many listings as on its last clean run.
@@ -18256,6 +18264,14 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
           delete b.lowSince;
         }
       } else if (answered) delete b.lowSince; // listings but no match at all: a reader that broke, not a smaller board
+      if (b.healthy) {
+        delete b.shortAt;
+        counted.add(x.source);
+      } else if (answered && b.baseline > 0) {
+        // Two scans in one day are one run here too.
+        if (b.shortAt && nowMs - Date.parse(b.shortAt) >= MISS_GAP) counted.add(x.source);
+        else b.shortAt ??= now;
+      }
     }
     for (const [name, b] of Object.entries(boards)) if (nowMs - Date.parse(b.at ?? now) > BOARD_FORGET_AFTER) delete boards[name];
 
@@ -18280,6 +18296,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         delete r.misses;
         delete r.missAt;
         delete r.absentAt;
+        delete r.goneAt;
         if (r.closedAt && !claimed(r.engagementId)) {
           r.closedAt = null;
           delete r.closedBy;
@@ -18289,7 +18306,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         continue;
       }
       if (r.closedAt) continue;
-      if (r.source !== "seed" && answeredNow.has(r.source)) r.absentAt ??= now;
+      if (r.source !== "seed" && counted.has(r.source)) r.absentAt ??= now;
       const unseen = nowMs - Date.parse(r.lastSeen);
       let due = clean.size > 0 && unseen > (r.source === "seed" ? SEED_ROLE_LIFE : STALE_AFTER);
       if (r.source !== "seed" && clean.has(r.source)) {
@@ -18664,6 +18681,8 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
     else surv.missAt = dup.missAt;
     if (dup.absentAt === undefined) delete surv.absentAt;
     else surv.absentAt = dup.absentAt;
+    if (dup.goneAt === undefined) delete surv.goneAt;
+    else surv.goneAt = dup.goneAt;
   }
   if (!surv.postedAt && dup.postedAt) surv.postedAt = dup.postedAt;
   if (dup.checkedAt && (!surv.checkedAt || dup.checkedAt < surv.checkedAt)) surv.checkedAt = dup.checkedAt;
@@ -18710,20 +18729,31 @@ function mergeInto(s: State, surv: RoleTrack, dup: RoleTrack, site: string | nul
  * A role whose every posting is clearly closed closes now, closedBy "posting-closed", and its
  * unlocks made after it was last listed are paid back as on any close (refundClosed). A role the
  * scan saw listed at `skipSeenSince` or later is left for the next run: its board still lists it.
- * Anything unclear changes nothing but the date it was checked.
+ * Two guards, on the daily check and the one after a scan alike:
+ *  - where more than half of a site's roles look closed at once, the site is not believed that day
+ *    and none of them closes (untrustedSites in lib/scan/posting.ts);
+ *  - a role its board listed on its last clean scan closes only when two checks on different days
+ *    say so (RoleTrack.goneAt).
+ * Anything unclear changes nothing but the date it was checked, and nothing is paid back until a role closes.
  */
 export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: string; skipSeenSince?: string; max?: number }): Promise<PostingCheckResult> {
   const [, s] = await Promise.all([loadSeed(), loadState()]);
   const byScan = new Set(s.engagements.filter((e) => e.by === "scan").map((e) => e.id));
-  const targets = Object.entries(s.scan.roles)
-    .filter(([, r]) => !r.closedAt && r.source !== "seed" && byScan.has(r.engagementId) && !(opts.skipSeenSince && r.lastSeen >= opts.skipSeenSince))
-    .sort(([, a], [, b]) => (a.checkedAt ?? "").localeCompare(b.checkedAt ?? "") || a.lastSeen.localeCompare(b.lastSeen))
-    // Links are stored without their scheme ("acme.com/jobs/1"): they are fetched over https.
-    .map(([key, r]) => ({ key, urls: (r.urls?.length ? r.urls : [r.url]).filter(Boolean).map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u}`)), lastSeen: r.lastSeen }));
+  // Links are stored without their scheme ("acme.com/jobs/1"): they are fetched over https.
+  const linksOf = (r: RoleTrack) => (r.urls?.length ? r.urls : [r.url]).filter(Boolean).map((u) => (/^https?:\/\//i.test(u) ? u : `https://${u}`));
+  const listedNow = (r: RoleTrack) => !!opts.skipSeenSince && r.lastSeen >= opts.skipSeenSince;
+  const followed = Object.entries(s.scan.roles).filter(([, r]) => !r.closedAt && r.source !== "seed" && byScan.has(r.engagementId));
+  const standing = followed.filter(([, r]) => listedNow(r)).map(([, r]) => linksOf(r));
+  const targets = followed
+    .filter(([, r]) => !listedNow(r))
+    // A role waiting for its second look goes first, then the longest unchecked.
+    .sort(([, a], [, b]) => Number(!!b.goneAt) - Number(!!a.goneAt) || (a.checkedAt ?? "").localeCompare(b.checkedAt ?? "") || a.lastSeen.localeCompare(b.lastSeen))
+    .map(([key, r]) => ({ key, urls: linksOf(r), lastSeen: r.lastSeen }));
   const out = await checkPostings(targets, { fetch: opts.fetch, max: opts.max });
   const fetches = out.reduce((n, o) => n + o.fetches, 0);
   if (!out.length) return { roles: 0, fetches, closed: 0, refunded: 0 };
   const lastSeenOf = new Map(targets.map((t) => [t.key, t.lastSeen]));
+  const untrusted = untrustedSites(out, standing);
   return mutate((d, seedD): PostingCheckResult => {
     const now = iso(opts.now, new Date().toISOString());
     const closedNow: RoleTrack[] = [];
@@ -18735,7 +18765,18 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
       // Seen again, closed or gone while the postings were fetched: what the scan knows now stands.
       if (!r || r.closedAt || r.lastSeen !== lastSeenOf.get(o.key)) continue;
       r.checkedAt = now;
-      if (o.verdict !== "closed" || !engs.has(r.engagementId)) continue;
+      if (o.verdict !== "closed" || !engs.has(r.engagementId)) {
+        if (o.said.some((x) => x.verdict === "open")) delete r.goneAt; // it is up: an earlier look that said otherwise is void
+        continue;
+      }
+      if (o.said.some((x) => x.verdict === "closed" && x.sites.some((site) => untrusted.has(site)))) continue;
+      // Its board listed it on its last clean scan (or never had one): one look is not enough.
+      const okAt = d.scan.boards?.[r.source]?.lastOkAt ?? null;
+      if ((!okAt || r.lastSeen >= okAt) && !(r.goneAt && r.goneAt.slice(0, 10) < now.slice(0, 10))) {
+        r.goneAt ??= now;
+        continue;
+      }
+      delete r.goneAt;
       r.closedAt = now;
       r.closedBy = "posting-closed";
       const sk = fkey(r.engagementId, "status");

@@ -29,7 +29,8 @@
 import { firmKey, firmReason, firmSite } from "./firms";
 import { isFullTimeRole } from "./matchRules";
 import { evergreenTitle } from "./openings";
-import { isDirectorPlus } from "./seniority";
+import { isDirectorPlus, isGtmTitle } from "./seniority";
+import { RECRUITING_TRADE, titleHead } from "./tableFields";
 
 export type OppKind = "direct" | "via" | "firm" | "network" | "staffing" | "marketplace" | "evergreen" | "fulltime" | "project";
 export type PosterKind = "client" | "firm" | "network" | "staffing" | "marketplace";
@@ -176,7 +177,23 @@ const LEAD_TITLE = /\b(?:chief|head|vp|vice president|svp|evp|director|lead|lead
 const CONTRACT_WORK = /\b(?:contract|contractor|freelance|freelancer|1099|hourly|per project|project[\s-]based|gig)\b/i;
 
 /** Someone who hires for the company ("GTM Recruiter", "Talent Acquisition Partner"): never the seat a company hires a fractional leader for, whatever function it was filed under (owner audit 2026-12-03). */
-export const RECRUITER_TITLE = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
+const RECRUITING = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
+/** The title ends with the person who recruits, and the words before that say whom they hire ("GTM Recruiter", "Sales & Marketing Recruiter"). */
+const RECRUITS = /\b(?:recruiters?|sourcers?|headhunters?|talent (?:acquisition(?: partner)?|partner|sourcer))$/i;
+/** Another job named before it ("Sales Manager and Recruiter", "Sales / Recruiter"): that job is done too. */
+const JOB_BEFORE = /\b(?:manager|lead|leader|head|executive|specialist|consultant|analyst|advis[eo]r|coordinator|strategist|marketer|representative|rep|associate|engineer|architect)\b|(?:&|\/|\band)\s*$/i;
+const LEVEL_FIRST = /^(?:(?:lead|senior|sr\.?|principal|staff|fractional|interim|contract|freelance|part[\s-]time|full[\s-]time)\s+)+/i;
+/**
+ * Recruiting is the job itself. What follows a comma, a bracket or "for" says where or for whom ("Fractional Sales Lead
+ * (Recruitment Agency)", "Account Executive, Recruiting"), and a title that names sales, marketing, GTM or RevOps work is that work.
+ */
+export function isRecruiterTitle(title: string | null | undefined): boolean {
+  const t = String(title ?? "").replace(/^\s*(?:[([][^)\]]*[)\]]\s*)+/, "");
+  const job = titleHead(t.replace(RECRUITING_TRADE, " ")).trim();
+  if (!RECRUITING.test(job)) return false;
+  const by = RECRUITS.exec(job);
+  return (!!by && !JOB_BEFORE.test(job.slice(0, by.index).replace(LEVEL_FIRST, ""))) || !isGtmTitle(job);
+}
 /** A founding director of a bank not open yet ("Director & Organizer"): a board seat bought in, not a leader's job. */
 const ORGANIZER_TITLE = /\bdirectors?\s*(?:&|and|\/|,)\s*organizers?\b|\borganizers?\s*(?:&|and|\/|,)\s*directors?\b/i;
 
@@ -247,7 +264,7 @@ export function classifyListing(x: ListingInput): OppClass {
   if (poster !== "client") return { kind: POSTER_LISTING[poster], poster, why: p.why || `posted by a ${POSTER_WORD[poster]}` };
   const middle = match(INTERMEDIARY_CUES);
   if (middle) return { kind: "staffing", poster: "staffing", why: middle };
-  if (RECRUITER_TITLE.test(x.title) && !isDirectorPlus(x.title)) return { kind: "project", poster, why: "hires for the company, not a leader's seat" };
+  if (isRecruiterTitle(x.title) && !isDirectorPlus(x.title)) return { kind: "project", poster, why: "hires for the company, not a leader's seat" };
   if (ORGANIZER_TITLE.test(x.title)) return { kind: "project", poster, why: "a bank organizer's board seat, not a leader's job" };
   const contract = String(x.type ?? "") === "Project" || CONTRACT_WORK.test(`${x.title} ${x.employment ?? ""}`);
   if (contract && !LEAD_TITLE.test(x.title)) return { kind: "project", poster, why: "an individual contributor contract" };

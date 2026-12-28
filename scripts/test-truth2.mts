@@ -332,6 +332,20 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
     `<div><p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3></div>`,
     `<p>We are a small group that builds tools for the lab bench.</p><p>Leadership</p><div><p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3></div>`,
   ].map((x) => everyone(`<h1>Our team</h1>${x}`)), Array(2).fill(both));
+  // The same page with a long quote and one word over the first job: the job is still the next name's, and no job moves up by one.
+  const quoted = (word: string, team: string) => `<p>“We build tools that keep a lab honest, and we do it together every day.”</p><p>${word}</p>${team}`;
+  const jobFirst = `<p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3>`;
+  const who = (body: string) => { const g = peopleOn(page(`<h1>Our team</h1>${body}`)); return [g.top, g.fns.Sales]; };
+  eq("  jobs over the names after a quote and one word keep their people", [
+    quoted("Denver", `<div>${jobFirst}</div>`),
+    quoted("Welcome", `<div>${jobFirst}</div>`),
+    quoted("Welcome", `<div>${jobFirst}<p>CFO</p><h3>Dana Whitfield</h3></div>`),
+    quoted("Denver", `<p>CEO</p><h3>Renee Oduya</h3><p>Renee started the company in a lab.</p><p>VP of Sales</p><h3>Marcus Bell</h3><p>Marcus sells to labs.</p>`),
+    quoted("Denver", `<p>CEO</p><p>Renee Oduya</p><p>VP of Sales</p><p>Marcus Bell</p>`),
+    // One name over nothing else, and not a heading: no next card opens there.
+    quoted("Denver", `<p>CEO</p><p>Renee Oduya</p><h2>Sales</h2><h3>Marcus Bell</h3><p>VP of Sales</p>`),
+  ].map(who), Array(6).fill(["Renee Oduya", "Marcus Bell"]));
+  eq("  and a customer's job right over the team's first name stays the customer's", [who(quoted("Arlo", `<p>Owner / Founder</p><div><h3>Renee Oduya</h3><p>CEO</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`))], [["Renee Oduya", "Marcus Bell"]]);
   eq("people: a title at another company is held there", [card("Marcus Bell", "Chief Revenue Officer, Larkfield Energy"), card("Marcus Bell", "CFO of Norwood Dental"), `<p>Marcus Bell, CFO of Norwood Dental, says the books close in a day.</p>`].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(["Renee Oduya"]));
   eq("  an area or a region after the comma is what they lead", [card("Marcus Bell", "VP of Sales, Diagnostics"), card("Marcus Bell", "Chief Financial Officer, North America"), card("Marcus Bell", "Director, Soil Programs")].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(both));
   eq("people: guests, people remembered and those a firm works with are not its staff", ["On our podcast", "In memory of", "Leaders we work with", "Upcoming webinars", "Past events", "Our partners"].map((h) => everyone(`<h1>Our team</h1>${boss}<h2>${h}</h2>${card("Marcus Bell", "VP of Sales")}`)), Array(6).fill(["Renee Oduya"]));

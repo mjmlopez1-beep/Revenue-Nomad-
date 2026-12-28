@@ -38,8 +38,8 @@ import { shortName } from "./fractionalsCore";
 import { sourceLine, type WarmTie } from "./warmNote";
 import type { PathSource } from "./paths/types";
 import { companyStory, peerTieOf, titleFit, type MemberProof, type PeerTie, type StoryCompany } from "./outreachStory";
-import { companyHiring } from "./oppKind";
-import { RECRUITER_ROLE, isLeadOpening, openRoleSeat } from "./roleLevel";
+import { companyHiring, isRecruiterTitle } from "./oppKind";
+import { isLeadOpening, openRoleSeat } from "./roleLevel";
 
 /* ---------- what the server sends ---------- */
 
@@ -328,7 +328,7 @@ const upperFirst = (v: string) => v.charAt(0).toUpperCase() + v.slice(1);
 const stop = (v: string) => (/[.!?…]$/.test(v) ? v : `${v}.`);
 
 /** A recruiter's title, and an open role nobody holds yet: lib/roleLevel.ts, with the role's level against the member's. */
-export { RECRUITER_ROLE, openRoleSeat } from "./roleLevel";
+export { openRoleSeat } from "./roleLevel";
 
 /** The company's free facts in one line. */
 export function moveFacts(c: CompanyRec): string {
@@ -403,7 +403,7 @@ function openRole(c: CompanyRec, row: RadarRow, me: MoveMe): EngagementRec | nul
   // A leader's opening only (lib/roleLevel.ts, owner Dec 21, 2026): an Account Executive or SDR posting is a supporting
   // signal, never "the open role" a fractional VP replies to. Still listed, and where the member works.
   const now = Date.now();
-  const open = c.engagements.filter((e) => companyHiringNow(e, now) && !e.yours && !RECRUITER_ROLE.test(cellV(e.cells.role) ?? "") && isLeadOpening(e, now, me.icp?.countries));
+  const open = c.engagements.filter((e) => companyHiringNow(e, now) && !e.yours && !isRecruiterTitle(cellV(e.cells.role)) && isLeadOpening(e, now, me.icp?.countries));
   const mine = me.function ? open.filter((e) => cellV(e.cells.function) === me.function) : [];
   return mine[0] ?? (row.kinds.includes("role") ? open.find((e) => !me.function || !cellV(e.cells.function)) ?? null : null);
 }

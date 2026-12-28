@@ -18,7 +18,7 @@ import { fnWord, leadFnOf, leaderStatus, leaderWords, type LeaderIn } from "@/li
 import { roleAgoWords } from "@/lib/roleDates";
 import { initials } from "@/lib/initials";
 import { routeLabel } from "@/lib/paths/rank";
-import { RECRUITER_TITLE } from "@/lib/oppKind";
+import { isRecruiterTitle } from "@/lib/oppKind";
 import { roleClass } from "@/lib/roleLevel";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
 import { NOTHING_HERE } from "@/lib/priceWords";
@@ -285,8 +285,7 @@ export interface OpenRole {
  * A posting to hire a recruiter ("GTM Recruiter", "Talent Acquisition Partner") is not a fractional GTM seat,
  * whatever function the posting was filed under: never a hiring signal (owner audit 2026-12-03).
  */
-export { RECRUITER_TITLE };
-export const isRecruiterPosting = (e: Pick<EngagementRec, "cells">) => RECRUITER_TITLE.test(shown(e.cells.role) ?? "");
+export const isRecruiterPosting = (e: Pick<EngagementRec, "cells">) => isRecruiterTitle(shown(e.cells.role));
 export function openRole(i: CoInfo, myFn: string | null): OpenRole | null {
   // Kept with the company's record for the minute ("3 days ago" reads the clock), as its fit is (fitFor).
   const minute = Math.floor(Date.now() / 60_000);
