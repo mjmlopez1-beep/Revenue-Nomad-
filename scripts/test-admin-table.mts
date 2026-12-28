@@ -113,7 +113,9 @@ async function main() {
     for (let i = 0; ; i++) {
       const v = await t.buildView(tok, { asMember, metrics });
       const w = await t.buildView(tok, { asMember, fresh: true });
-      if (v.version === w.version || i >= 5) {
+      // Asked again when the error counter's five-minute mark fell between the two; a difference that stays is still one.
+      const marked = metrics && v.admin?.errors?.now?.full !== w.admin?.errors?.now?.full;
+      if ((v.version === w.version && !marked) || i >= 5) {
         if (!metrics) delete w.admin;
         return [v, w];
       }
