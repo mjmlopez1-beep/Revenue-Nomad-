@@ -156,10 +156,18 @@ const fits = (p: any): Promise<string[]> =>
     if (/\u2014/.test((root as HTMLElement).innerText)) out.push("a long dash");
     return [...new Set(out)].slice(0, 8);
   });
+/** Deals or Money. Where the first visit's example is up, or comes up late on a slow machine, it is put away first, as a member would. */
 const half = async (p: any, k: "deals" | "money") => {
-  const side = p.locator(`.u3-half[data-half="${k}"]`);
-  if ((await side.count()) && (await side.isVisible())) await side.click();
-  else await p.locator(`.pn-tabs button[data-tab="${k === "money" ? "money" : "today"}"]`).click();
+  const no = p.getByRole("button", { name: "Not now" });
+  const away = async () => (await no.isVisible()) && (await no.click({ timeout: 5000 }), await no.waitFor({ state: "hidden" }), true);
+  const to = p.locator(`.u3-half[data-half="${k}"]:visible, .pn-tabs button[data-tab="${k === "money" ? "money" : "today"}"]:visible`).first();
+  for (const end = Date.now() + 20_000; Date.now() < end; await p.waitForTimeout(100)) {
+    if (await away()) continue;
+    if (!(await to.isVisible())) continue;
+    await to.click({ timeout: 2000 }).catch(() => {});
+    await p.waitForTimeout(400);
+    if (!(await away())) break;
+  }
   if (k === "money") await p.waitForSelector(".bi-page h1");
 };
 
