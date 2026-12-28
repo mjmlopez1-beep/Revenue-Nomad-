@@ -20294,7 +20294,7 @@ function offPaidBack(s: State, seed: Seed, now: string, only?: Set<string>): voi
   const ids = new Set(s.namesOffIds);
   const at = new Map<string, string>();
   const seatOf = new Map<string, string>();
-  for (const c of [...seed.contacts, ...peek(s.contacts)]) {
+  for (const c of [...(seed.contacts ?? []), ...peek(s.contacts)]) {
     if (!ids.has(c.id)) continue;
     if (c.companyId) at.set(c.id, c.companyId);
     else if (c.engagementId) seatOf.set(c.engagementId, c.id);
