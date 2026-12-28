@@ -130,7 +130,7 @@ export function fileShort(name: string, most = 34): string {
   return `${[...whole].length * 2 >= [...front].length ? whole : front} … ${[...rest].length * 2 >= back ? rest : end}`;
 }
 
-export type Refusal = "agree" | "picture" | "locked" | "old" | "empty" | "big" | "long" | "slow" | "type" | "broken" | "invoice" | "none" | "wait" | "busy" | "off" | "signin" | "full";
+export type Refusal = "agree" | "picture" | "locked" | "old" | "empty" | "big" | "long" | "slow" | "upload" | "type" | "broken" | "invoice" | "none" | "wait" | "busy" | "off" | "signin" | "full";
 /** Why a file was not used, and what to do about it. */
 export const REFUSED: Record<Refusal, string> = {
   agree: "Say yes once and Merlin reads your SOWs.",
@@ -141,6 +141,7 @@ export const REFUSED: Record<Refusal, string> = {
   big: "This file is over 25 MB. Export it as a smaller PDF and upload that.",
   long: "This file is over 60 pages. Upload the SOW on its own.",
   slow: "This file took too long to read. Upload the SOW on its own.",
+  upload: "This file took too long to upload. Try a smaller PDF.",
   type: "Upload the SOW as a PDF or a Word file.",
   broken: "This file did not open. Save it again, then upload the new copy.",
   invoice: "This file is an invoice. Upload the SOW or agreement it is for.",
@@ -162,6 +163,7 @@ const NO_FILE: Record<Refusal, { title: string; line?: string; short: string; ty
   big: { title: "* is over 25 MB.", line: "Save it as a smaller PDF and pick that.", short: "This file is over 25 MB.", type: true },
   long: { title: "* is over 60 pages.", line: "Pick the SOW on its own.", short: "This file is over 60 pages.", type: true },
   slow: { title: "* took too long to read.", line: "Pick the SOW on its own.", short: "This file took too long to read.", type: true },
+  upload: { title: "* took too long to upload.", line: "Try a smaller PDF.", short: "This file took too long to upload.", type: true },
   type: { title: "Merlin can't read *.", line: "Pick a PDF or a Word file.", short: "Merlin reads PDF and Word files.", type: true },
   broken: { title: "* did not open.", line: "Save it again and pick the new copy.", short: "This file did not open.", type: true },
   invoice: { title: "* is an invoice.", line: "Pick the SOW or agreement it is for.", short: "This file is an invoice.", type: true },

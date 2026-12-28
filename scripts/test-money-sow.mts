@@ -796,6 +796,11 @@ async function main() {
     const fullSays = await full.json();
     eq("Merlin is full of files: busy, try again in a minute, and nothing of this one is read", [full.status, fullSays.code, fullSays.say, fullSays.title, fullSays.line, fullSays.short, taken], [503, "busy", "Merlin is busy right now. Try this file again in a minute.", "Merlin is busy right now.", "Try this file again in a minute.", "Merlin is busy. Try again in a minute.", 0]);
     one(), two();
+    // One that breaks off on the way, as one past its time is: the file is what is said, not Merlin.
+    const broke = new ReadableStream<Uint8Array>({ pull: (c) => c.error(new Error("gone")) }, { highWaterMark: 0 });
+    const cut = await route.POST(new NextRequest("https://post.example.com/api/money/sow", { method: "POST", body: broke, duplex: "half", headers: { cookie: `rn_table=${tok("mem_vera")}`, "content-type": "multipart/form-data; boundary=x", "content-length": "5000" } } as ConstructorParameters<typeof NextRequest>[1]));
+    const cutSays = await cut.json();
+    eq("an upload that did not come in time says so, and not that Merlin is busy", [cut.status, cutSays.code, cutSays.say, cutSays.title, cutSays.line, cutSays.short], [413, "upload", "This file took too long to upload. Try a smaller PDF.", "This file took too long to upload.", "Try a smaller PDF.", "This file took too long to upload."]);
     check("  and no file read before kept its room", roomHeld() === 0, roomHeld());
     check("a flood of files waits: 429 with words, not an error page", ten.some((r) => r.status === 429 && r.body.say === W.REFUSED.wait) && ten[0].status === 400, ten.map((r) => r.status).join(" "));
   }

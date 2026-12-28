@@ -14,7 +14,7 @@ export const runtime = "nodejs";
 
 const COOKIE = "rn_table";
 const NO_STORE = { "cache-control": "no-store" };
-const STATUS: Partial<Record<Refusal, number>> = { signin: 401, off: 404, big: 413, agree: 428, wait: 429, busy: 503 };
+const STATUS: Partial<Record<Refusal, number>> = { signin: 401, off: 404, big: 413, upload: 413, agree: 428, wait: 429, busy: 503 };
 /** Files one member can send in ten minutes: a first pick of ten, each sent again after "Yes, read them", and two more picks. */
 const FILES_PER_10_MIN = 40;
 /** The form around the file. */
@@ -52,7 +52,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (!/^multipart\/form-data;/i.test(req.headers.get("content-type") ?? "")) return no("empty");
   // Room first: a file that finds none is not read in at all.
   const got = await bodyOf(req, me.id, READ_MAX_BYTES + FORM_BYTES);
-  if (typeof got === "string") return no(got === "gone" ? "busy" : got);
+  if (typeof got === "string") return no(got === "gone" ? "upload" : got);
   try {
     const { file, ...how } = await formOf(got.body, req);
     got.body = NOTHING;
