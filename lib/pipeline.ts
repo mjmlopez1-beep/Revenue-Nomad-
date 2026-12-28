@@ -371,6 +371,8 @@ export interface PipelineEntry {
 export const pipe2On = (): boolean => process.env.RN_PIPE2 === "1";
 /** Money, the new Pipeline's third tab (RN_MONEY=1 on top of RN_PIPE2=1). The app learns it from the view too. */
 export const moneyOn = (): boolean => pipe2On() && process.env.RN_MONEY === "1";
+/** The look approved on Dec 28, 2026 for Deals and Money (RN_BI=1 on top of RN_PIPE2=1). Off, both are as they were. */
+export const biOn = (): boolean => pipe2On() && process.env.RN_BI === "1";
 /** How long "Mark as sent" can be undone. */
 export const MARK_UNDO_MS = 10 * 60_000;
 /**
@@ -2994,6 +2996,8 @@ export interface PipelineView {
   pipe2?: true;
   /** Its Money tab is on too (moneyOn). */
   money?: true;
+  /** Both in the look of Dec 28, 2026 (biOn). */
+  bi?: true;
 }
 
 export const emptyPipelineView = (nowMs = Date.now()): PipelineView => ({

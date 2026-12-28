@@ -24,6 +24,10 @@ export type Route =
   | { k: "terms"; id: string; term: string | null }
   | { k: "renewal"; id: string; months?: number; retainer?: boolean }
   | { k: "goal" }
+  /** RN_BI: what they need a month, and how long winning a client takes. */
+  | { k: "aim" }
+  /** RN_BI: the first visit, a step at a time. */
+  | { k: "setup" }
   | { k: "won"; deal: string }
   /** What was agreed on a won deal, changed, or what is still missing of it. */
   | { k: "agreed"; deal: string; missing?: boolean }
@@ -40,6 +44,8 @@ export interface Mo {
   /** The box is as wide as a computer's page: two columns, a table, the schedule. */
   wide: boolean;
   tabs: React.ReactNode;
+  /** The look of Dec 28, 2026 (RN_BI). */
+  bi: boolean;
   /** The tabs have "+ Add" beside them, which adds a client here. */
   adds: boolean;
   go: (r: Route) => void;
@@ -57,6 +63,8 @@ export interface Mo {
   toBoard: () => void;
   openDeal: (deal: string, at?: "followUp" | "lost" | "month") => void;
   addDeal: () => void;
+  /** The deals: the other half of Pipeline. */
+  toDeals: () => void;
   /** Companies that fit, for "Find a client". */
   findClient: () => void;
 }

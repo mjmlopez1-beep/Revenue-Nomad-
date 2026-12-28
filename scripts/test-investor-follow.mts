@@ -328,6 +328,8 @@ eq("one page word alone comes off when the website is the rest of the name", LON
 eq("  with no website it stays, and is one to look at", LONE.filter((x) => net.withoutPageWords(x) !== x || net.lonePageWord(x) !== "Alder Pump"), []);
 eq("  a website that has only a part of the rest is not enough", LONE.filter((x) => ["alder.com", "alderpumps.com", "pump.com"].some((v) => net.withoutPageWords(x, v) !== x)), []);
 eq("the full words anywhere in the website's address keep the name", ([["Explore Alder", "pumps.explorealder.com"], ["Trial Alder Site", "trialaldersitenews.com"], ["Smart Alder Site", "smartaldersitehq.com"], ["Pixel Alder Logo", "bigbarn.com/pixel-alder-logo"], ["Visit Alder Pump", "visitalderpump.com"]] as const).filter(([x, v]) => net.withoutPageWords(x, v) !== x || net.lonePageWord(x, v) !== null), []);
+eq("a name whose first word is the page's kind of word keeps it when the website has it, and loses the page's last word", ["Visit Orlando website", "Visit Orlando's website", "Visit Orlando Site \u2192", "Visit Orlando homepage"].map((x) => net.withoutPageWords(x, "https://www.visitorlando.com/")), Array(4).fill("Visit Orlando"));
+eq("  and with another website, or none, the page's words come off both ends", ["https://orlando.com", "https://alder.com", null].map((v) => net.withoutPageWords("Visit Orlando website", v)), Array(3).fill("Orlando"));
 eq("a small word is never the match", ["the.com", "theview.com", "alder.com"].map((v) => net.withoutPageWords("View The Alder", v)), ["View The Alder", "View The Alder", "View The Alder"]);
 {
   const grid = (cards: string[]) => took(`<html><body><main><div class="grid">${cards.join("")}</div></main></body></html>`).items.map((x) => x.name);

@@ -38,7 +38,11 @@ import { Closed, FindBox, Found, PhoneBoard, WideBoard, type BoardTab } from "./
 import { DealPage } from "./Deal";
 import { CallPage, HoldPage, IntrosPage, LosePage, MeetPage, PersonPage, PickPage, RemindPage } from "./Ask";
 import { SheetHost } from "./Sheets";
+import { Deals } from "../bi/Deals";
+import { useFirstVisit } from "../bi/first";
+import { nowAt, onHalf, takeHalf, askHalf } from "./tabAt";
 import "./pipe2.css";
+import "../bi/bi.css";
 
 const WonSheet = onDemand((loading) => dynamic(() => import("../../../../WonSheet").then((m) => m.WonSheet), { ssr: false, loading }));
 const FollowUpSheet = onDemand((loading) => dynamic(() => import("../../../../FollowUpSheet").then((m) => m.FollowUpSheet), { ssr: false, loading }));
@@ -173,6 +177,24 @@ export function Pipe2({ view }: { view: PipelineView }) {
     document.getElementById("tp-page")?.scrollTo(0, 0);
     window.scrollTo(0, 0);
   };
+
+  /* ---------- RN_BI: Deals and Money are two lines under Pipeline in the menu, and a first visit starts with an example ---------- */
+  const bi = !!view.bi;
+  const setup = () => (setTabKey("money"), setMoneyAt({ setup: true }));
+  const waits = useFirstVisit(bi && money, () => !stack.length && !moneyAt && !peekDealFocus() && setup());
+  useEffect(() => {
+    if (!bi) return;
+    const look = () => {
+      const k = takeHalf();
+      if (k) shut(), setQ(""), setTab(k === "money" && money ? "money" : "today");
+    };
+    look();
+    return onHalf(look);
+  }, [bi, money]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (bi) nowAt(tab === "money" && money ? "money" : "deals");
+  }, [bi, tab, money]);
+  useEffect(() => () => nowAt(null), []);
 
   // A phone's page starts at its top; the list comes back where it was, with focus on the deal it was opened from.
   const topKey = top ? `${top.k}:${"id" in top ? top.id : ""}` : null;
@@ -372,8 +394,19 @@ export function Pipe2({ view }: { view: PipelineView }) {
         }}
         addDeal={host.add}
         at={moneyAt}
+        toDeals={() => setTab("today")}
       />
     );
+  /** RN_BI: Deals and Money, where the menu is folded to its icons. */
+  const halves = bi && money && (
+    <nav className="bi-halves" aria-label="Pipeline">
+      {(["deals", "money"] as const).map((k) => (
+        <button key={k} type="button" aria-current={(tab === "money") === (k === "money") ? "page" : undefined} onClick={() => askHalf(k)}>
+          {k === "deals" ? "Deals" : "Money"}
+        </button>
+      ))}
+    </nav>
+  );
   const intros = view.intros.length;
   const introsLink = intros > 0 && (
     <button type="button" className="pn-link" data-intros onClick={() => go({ k: "intros" })}>
@@ -396,7 +429,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
   return (
     <HostCtx.Provider value={host}>
       <WorkMain group="Work" title="Pipeline">
-        <div className={`pn${phone ? " is-phone" : ""}`}>
+        <div className={`pn${phone ? " is-phone" : ""}${bi ? " bi" : ""}`}>
           {phone ? (
             <>
               {/* The list stays drawn while a page is open over it, so it is where the member left it. */}
@@ -426,12 +459,19 @@ export function Pipe2({ view }: { view: PipelineView }) {
               </div>
               {page}
             </>
+          ) : tab === "money" && money && bi ? (
+            moneyTab(halves)
           ) : tab === "money" && money ? (
             moneyTab(
               <button type="button" className="pn-back" onClick={() => setTab("today")}>
                 <span aria-hidden="true">‹</span> Pipeline
               </button>,
             )
+          ) : bi ? (
+            <>
+              {halves}
+              <Deals q={q} setQ={setQ} intros={introsLink} extra={waits && <button type="button" className="bi-btn" onClick={setup}>Set up</button>} toMoney={(client) => (setTab("money"), client && setMoneyAt({ client }))} />
+            </>
           ) : (
             <>
               <div className="pn-top">

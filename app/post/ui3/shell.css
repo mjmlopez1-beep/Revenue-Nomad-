@@ -286,3 +286,7 @@ html body:has(.tp-app.ui3) .tp-sheet-wrap:has(.ms-over) { z-index: 130 !importan
   .tp-app.ui3 { --m-nav-w: 320px; --nv-rail: 88px; --nv-fs: var(--m-fs-20); --nv-ic: 24px; --nv-row: 56px; --nv-gap: 16px; --nv-bd: 28px; --nv-word: 34px; --nv-mark: 30px; --nv-av: 48px; --nv-ric: 26px; --nv-rrow: 56px; }
   .tp-app.ui3 aside.m-nav:not(.u3-rail) { padding-left: 16px; padding-right: 16px; }
 }
+
+/* Deals and Money under Pipeline (RN_BI, Shell.tsx Halves): two lines of words under its own. */
+.tp-app.ui3.ui3 aside.m-nav:not(.u3-rail) .m-nav-item.u3-half { min-height: 40px; padding: 0 12px 0 calc(var(--nv-pad, 10px) + var(--nv-ic, 20px) + var(--nv-gap, 12px)); }
+.ui3 .m-nav .m-nav-item.u3-half[aria-current] { background: none; color: #c9f24d; font-weight: 700; }
