@@ -18037,6 +18037,14 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     if (v === undefined) cleaned.set(raw, (v = cleanValue(fieldDef("engagement", "posting")!, raw).value ?? ""));
     return v;
   };
+  /** A fact as it is kept, each worked out once: every one a listing gives is, before the change. */
+  const facts = new Map<string, string>();
+  const cleanFact = (field: string, value: unknown): string => {
+    const k = `${field}|${typeof value}|${value}`;
+    let v = facts.get(k);
+    if (v === undefined) facts.set(k, (v = cleanValue(fieldDef("engagement", field)!, value).value ?? ""));
+    return v;
+  };
   const linkKeys = new Map<string, string>();
   const keyOfLink = (u: string): string => {
     let k = linkKeys.get(u);
@@ -18062,7 +18070,11 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
   const listings: NonNullable<ReturnType<typeof read>>[] = [];
   for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
     const x = read(raw);
-    if (x) listings.push(x);
+    if (x) {
+      listings.push(x);
+      const rate = typeof raw.rate === "string" ? raw.rate : null;
+      for (const [f, v] of [["role", x.title], ["function", x.fn], ["posting", x.links[0]], ["rate", rate]] as const) if (v) cleanFact(f, v);
+    }
     if (due()) await breathe();
   }
   const res = await mutate((s, seed): ScanApplyResult => {
@@ -18081,7 +18093,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
 
     const keyOfEng = new Map<string, string>();
     const keyOfUrl = new Map<string, string>();
-    for (const [k, r] of Object.entries(roles)) {
+    for (const [k, r] of Object.entries(readOf(roles))) {
       keyOfEng.set(r.engagementId, k);
       for (const u of [r.url, ...(r.urls ?? [])]) if (u && !keyOfUrl.has(urlKey(u))) keyOfUrl.set(urlKey(u), k);
     }
@@ -18104,10 +18116,10 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       s.values[k] = { value, by: "scan", at: now, status: "live" };
     };
     const roleSlug = (e: Node) => textKey(live(e, s, "role") ?? "");
-    const openNow = (e: EngNode) => {
+    const openNow = (e: EngNode, at: State = s) => {
       const k = keyOfEng.get(e.id);
-      if (k) return !roles[k].closedAt; // a followed role: its track decides (see isOpenRole)
-      const status = live(e, s, "status");
+      if (k) return !at.scan.roles[k].closedAt; // a followed role: its track decides (see isOpenRole)
+      const status = live(e, at, "status");
       return status ? status === "Open role" : e.source === "Demand scan";
     };
     const trusted = trustOf(seed, readOf(s));
@@ -18170,7 +18182,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         const known = g.engagements.get(r.engagementId);
         const lacks = (f: string) => !!known && !valueOf(known, s, f);
         if (raw.rate && lacks("rate")) {
-          const rate = cleanValue(def("rate"), raw.rate).value;
+          const rate = cleanFact("rate", raw.rate);
           if (rate) put(r.engagementId, "rate", rate);
         }
         const hrs = Math.round(Number(raw.hoursPerWeek));
@@ -18240,7 +18252,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       /** Fill a gap with what the posting says. Whatever is already on the record stays. */
       const fill = (field: string, value: unknown) => {
         if (value === null || value === undefined || value === "" || valueOf(eng, s, field)) return;
-        const clean = cleanValue(def(field), value).value;
+        const clean = cleanFact(field, value);
         if (clean) put(eng.id, field, clean);
       };
       fill("role", title);
@@ -18264,16 +18276,18 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     // A role the scan added that a board still lists but the screen now leaves out (not fractional
     // work) is taken off the table, not closed, and its unlocks are paid back (lib/scan/remove.ts).
     // So is an open role the scan added that is outside GTM and below Director (the seniority bar).
+    // Which go is only read, before anything is taken off: from the state as it is now, with no draft made for each role looked at.
+    const plain = readOf(s);
     const { removed, belowBar, refunded: refundedOnRemove } = removeScreenedOut(s, found?.screenedOut, {
       seen,
       keyOfUrl: (u) => keyOfUrl.get(keyOfLink(u)),
       engagementCompany: g.engagements,
       contactCompany: new Map(everyoneOf(g).map((p) => [p.id, p])),
       seedCompanies: new Set(seed.companies.map((c) => c.id)),
-      isOpen: (id) => !!g.engagements.get(id) && openNow(g.engagements.get(id)!),
+      isOpen: (id) => !!g.engagements.get(id) && openNow(g.engagements.get(id)!, plain),
       offBar: (id) => {
         const e = g.engagements.get(id);
-        return !!e && !keepsNonGtm(live(e, s, "role"), live(e, s, "function"), live(e, s, "type"));
+        return !!e && !keepsNonGtm(live(e, plain, "role"), live(e, plain, "function"), live(e, plain, "type"));
       },
       now,
     });
@@ -18375,8 +18389,9 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       return on.size > 0 && [r.url, ...(r.urls ?? [])].some((u) => u && on.has(keyOfLink(u)));
     };
     const closedNow: RoleTrack[] = [];
-    for (const [k, r] of Object.entries(roles)) {
-      if (seen.has(k) || (r.closedAt && r.closedBy !== "scan")) continue;
+    for (const [k, was] of Object.entries(readOf(roles))) {
+      if (seen.has(k) || (was.closedAt && was.closedBy !== "scan")) continue;
+      const r = roles[k];
       const e = g.engagements.get(r.engagementId);
       if (!e) continue;
       if (stillListed(r)) {
@@ -18414,7 +18429,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       closedNow.push(r);
     }
 
-    refunded += refundClosed(s, closedNow, (companyId) => (engsAt.get(companyId) ?? []).some(openNow), now);
+    refunded += refundClosed(s, closedNow, (companyId) => (engsAt.get(companyId) ?? []).some((e) => openNow(e)), now);
 
     s.scan.lastRunAt = now;
     s.scan.lastOkAt = clean.size ? now : okBefore;
