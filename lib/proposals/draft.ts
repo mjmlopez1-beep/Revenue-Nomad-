@@ -16,7 +16,7 @@
  * and refused with what to do instead once none is left. Each call is also charged from the API's usage
  * to the hidden safety cap. One draft at a time a member.
  */
-import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
+import { askWords, saidYes, saysWho, yesNow, workflowsYes } from "../policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { loadSeed, loadState, memberByToken, tableInternals as T } from "../table";
@@ -180,14 +180,17 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
  * (the live view, lib/proposals/live.ts) the answer is streamed and each real step is reported:
  * the call read, the goal and the signer found, the rate figure, each section as it is written.
  */
-export async function draftWithClaude(token: string | null, a: DraftArgs, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<DraftResult> {
+export async function draftWithClaude(token: string | null, a: DraftArgs, origin?: string, nowMs = Date.now(), progress?: Progress, use: "proposal" | "workflow" = "proposal"): Promise<DraftResult> {
   if (!aiConfigured()) throw new ProposalProblem(AI_OFF, 409);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) throw new ProposalProblem("You're signed out. Sign in again to draft a proposal.", 401);
   // The one gate for Close features (lib/billing/rules.ts canClose): Close and the trial.
   if (!T.closeNow(s, me.id, nowMs)) throw new ProposalProblem(AI_PLAN, 403);
-  if (!agreedAt(s, me.id)) {
+  // A call workflow's draft goes by the yes for workflows, and is never asked for here.
+  if (use === "workflow") {
+    if (!workflowsYes(s, me.id)) throw new ProposalProblem("Merlin needs a yes for workflows first.", 428);
+  } else if (!agreedAt(s, me.id)) {
     if (!saidYes("drafts", a.agree)) throw new ProposalProblem(askWords(`${AI_CONSENT} Tick the box to agree, then draft it.`, a.agree), 428);
     await agreeToAi(token, nowMs);
   }

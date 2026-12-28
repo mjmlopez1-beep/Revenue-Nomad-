@@ -96,7 +96,7 @@ import { answerNames, namesFor } from "./policy/names";
 import { changesFor, markChanges } from "./policy/changes";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
 import { keptRunsLine } from "./workflows/keptLine";
-import { YES_WORDS, askWords, isYesId, saidYes, sayAgain, takeYesBack, yesesAgain, yesesOf } from "./policy/yeses";
+import { YES_WORDS, askWords, isYesId, saidYes, sayForWorkflows, takeYesBack, workflowsAsk, yesesAgain, yesesOf } from "./policy/yeses";
 import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
@@ -1103,6 +1103,8 @@ export interface State extends MessagingState {
   myTemplates?: Record<string, MyTemplate[]>;
   /** When each member agreed that a transcript may go to Anthropic's API to write a draft (lib/proposals/draft.ts), by member id. */
   aiDrafts?: Record<string, string>;
+  /** When each member said yes for their workflows (lib/policy/yeses.ts), by member id. Never the yes of a proposal. */
+  workflowAi?: Record<string, string>;
   /** Proposals, rebuilt (RN_PROPOSALS3): each member's saved blocks and saved templates (lib/proposals/p3/server.ts). Private to the member. */
   p3lib?: Record<string, import("./proposals/p3/types").P3Library>;
   /**
@@ -4287,7 +4289,7 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
  */
 const QUIET: ReadonlySet<string> = new Set([
   "rev", "follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits", "seatAsk",
-  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
+  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "workflowAi", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
   "money",
 ]);
 export const quietParts = (): string[] => [...QUIET].sort();
@@ -4442,7 +4444,7 @@ export async function quietReads(): Promise<{ passes: string[]; tables: string[]
 const FRESH_QUIET = new Set([
   "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays", "zones",
   "pipeline", "money", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
-  "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
+  "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
@@ -8314,7 +8316,7 @@ const NOBODY_BLIND = new Set([
   "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants",
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
-  "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
+  "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
   "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "peers", "close", "grow", "sentLinks",
   // Pods (lib/pods): members' own groups, sharing and threads. No record reads them.
   "pods",
@@ -10632,6 +10634,7 @@ async function fullView(
       steps: stepsFor(s, me.id, nowMs, stepsOn()),
       ...((y) => (y.length ? { yeses: y } : {}))(yesesOf(s, me.id)),
       ...((y) => (y.length ? { yesesAgain: y } : {}))(yesesAgain(s, me.id)),
+      ...((a) => (a ? { workflowsAsk: a } : {}))(aiConfigured() ? workflowsAsk(s, me.id) : null),
       ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
@@ -14963,9 +14966,9 @@ export async function perform(
           }
           // Asked on Workflows, to words that name Anthropic (app/post/YesAgain.tsx).
           if (a.yesAgain !== undefined) {
-            if (!saidYes("drafts", a.yesAgain)) throw new ActionError(askWords("Tap yes on the card first.", a.yesAgain));
-            sayAgain(s, me.id, nowMs);
-            return { message: "Merlin keeps writing for your workflows." };
+            if (!saidYes("workflows", a.yesAgain)) throw new ActionError(askWords("Tap yes on the card first.", a.yesAgain));
+            sayForWorkflows(s, me.id, nowMs);
+            return { message: "Merlin writes for your workflows." };
           }
           // The card about what is new: on their screen, or closed. An admin looking at Merlin as a member marks nothing.
           if (a.changesShown || a.changesClosed) {
@@ -15717,7 +15720,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
   // Money (lib/moneyStore.ts: who pays them, how much and until when) is theirs alone as well.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -15853,6 +15856,7 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.personDrafts);
   del(s.myTemplates);
   del(s.aiDrafts);
+  del(s.workflowAi);
   // Their Evidence Bank (lib/evidence): every case, and their agreement for Merlin to write them.
   forgetMemberEvidence(s.evidence, id);
   del(s.evidenceAi);

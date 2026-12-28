@@ -48,5 +48,5 @@ export const beyond = () => (podsSee ? "outside your pods" : "to another member"
 export const contactsShown = () => (podsSee ? "your contacts outside your pods" : "your contacts to anyone");
 export const notShown = () => `Show it ${beyond()}`;
 
-/** On Workflows, to a member whose yes was to words that didn't name Anthropic: a workflow runs with nobody there to ask. */
-export const WF_ASK = { tab: "Asked once more", head: "Can Anthropic write for your workflows?", line: "Merlin sends the words each step needs, and a call's whole transcript.", yes: "Yes, keep writing", no: "Not now", more: "Until you say yes, Merlin uses its own rules: a call is read more simply and notes come from a template. You can take your yes back in Settings, under Privacy." } as const;
+/** On Workflows, to a member with a workflow and no yes for workflows (lib/policy/yeses.ts workflowsAsk): a workflow runs with nobody there to ask. `again`: they said one yes for proposals and workflows before. */
+export const WF_ASK = { tab: "Your workflows", tabAgain: "Asked once more", head: "Can Anthropic write for your workflows?", line: "Merlin sends the words each step needs, and a call's whole transcript.", yes: "Yes, go ahead", yesAgain: "Yes, keep writing", no: "Not now", more: "This yes is for your workflows only. A proposal asks for its own. Until you say yes, Merlin uses its own rules: a call is read more simply and notes come from a template. You can take your yes back in Settings, under Privacy." } as const;

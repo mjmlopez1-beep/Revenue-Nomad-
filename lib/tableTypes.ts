@@ -576,6 +576,8 @@ export interface Me {
   yeses?: import("./policy/yeses").YesId[];
   /** The ones among them said to words that didn't name Anthropic: asked once more at the next use. */
   yesesAgain?: import("./policy/yeses").YesId[];
+  /** No yes for their workflows yet, while Merlin can write: what the Workflows page asks (lib/policy/yeses.ts workflowsAsk). */
+  workflowsAsk?: "new" | "again";
   /** RN_EMAIL_CADENCE is on: Crystal Ball comes Mondays unless they picked, the weekly email Sundays (lib/cadence). */
   cadence?: true;
   /** Listed for other members in Referral partners (on unless they turned it off in Your profile). */

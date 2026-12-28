@@ -325,7 +325,7 @@ async function main() {
     await T.mutate((x) => {
       const s = x as unknown as Any;
       s.billing = { members: { [RITA.id]: { proUntil: iso(now + 60 * DAY), interval: "month", tier: "close" } } };
-      s.aiDrafts = { [RITA.id]: ago(1) + " Anthropic named" };
+      s.workflowAi = s.aiDrafts?.[RITA.id] ? {} : { [RITA.id]: ago(1) + " Anthropic named" };
       s.workflows = { [RITA.id]: { flows: [], runs: [], drafts: [], reminders: [], keys: [], graphs: [{ id: "wf_asks", name: "Asks", on: true, cap: 5, warn: null, draft: null, live: line([node("t", trig, { scope: { kind: trig === "trig.known" ? "contacts" : "radar" } }), ...before, ...ASKS]), versions: [], notifyOnFail: true, createdAt: ago(3), updatedAt: ago(3) }] } };
     });
     out.length = 0;
@@ -359,6 +359,9 @@ async function main() {
   const refiled = (s: Any) => void (google(s), file(s), (s.paths[RITA.id].linkedin.moved = [{ k: "made-up-key", c: "Northmade Clinics", p: "Head of Sales", at: ago(3), w: "Oldmade Retail" }]));
   const both5 = await runOf(refiled, role, "trig.role", BEST);
   check("what her uploaded file tells too stays in them", both5.bodies.length === 4 && both5.bodies.every((b) => /Someone you know started there as a leader/.test(b)), both5.bodies.map((b) => b.slice(-900)));
+  const unsaid = await runOf((s) => (google(s), file(s), (s.aiDrafts = { [RITA.id]: ago(1) + " Anthropic named" })), role, "trig.role", BEST);
+  const theirs = unsaid.nodes.filter((x) => /^ai\./.test(x.type));
+  check("no yes for workflows, only one on a proposal: nothing is asked, each step is done by Merlin's rules and says so", unsaid.bodies.length === 0 && theirs.length === 4 && theirs.every((x) => x.status === "done" && /Merlin's rules/.test(x.note) && x.note.includes("Merlin needs your yes on the Workflows page")), theirs);
   for (const k of ["RN_SCAN_TEST", "RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL", "RN_AI_TEST_BASE_URL"]) delete process.env[k];
 
   {
@@ -376,11 +379,12 @@ async function main() {
       run({}, n("find.gcontacts", "1"), n("ai.extract", "Merlin filled 2 fields.")),
       run({}, n("ai.write", WROTE), n("find.best", "3")),
       run({ event: { company: "c1" }, at: "2026-12-12T00:00:00.000Z" }, n("ai.agent", WROTE)),
+      run({ item: { "Pipeline stage": "sent" } }, n("ai.extract", "Merlin filled 1 field.")),
       run({ test: true, inApp: true }, n("ai.write", WROTE)),
     ];
     const got = line({ m_secret: w(...runs), m_none: w(runs[0]), m_late: w(runs[0]) }, { m_secret: net("2026-12-01T00:00:00.000Z"), m_late: net("2026-12-20T00:00:00.000Z") });
-    check("the line at start-up counts the kept runs Merlin wrote for, rules and tests left out", got === "workflow runs kept: a 2, b 1, c 1 of 9, members 1, newest 2026-12-12; without Google connected now or by then 2", got);
-    check("with nothing kept it is all zeros", line({}, undefined) === "workflow runs kept: a 0, b 0, c 0 of 0, members 0; without Google connected now or by then 0", line({}, undefined));
+    check("the line at start-up counts the kept runs Merlin wrote for, rules and tests left out", got === "workflow runs kept: a 2, b 1, c 1, d 1 of 10, members 1, newest 2026-12-12; without Google connected now or by then 2", got);
+    check("with nothing kept it is all zeros", line({}, undefined) === "workflow runs kept: a 0, b 0, c 0, d 0 of 0, members 0; without Google connected now or by then 0", line({}, undefined));
   }
 
   console.log("\n6. The warm path from a move (lib/paths/graphWaysState.ts), for the connector too");

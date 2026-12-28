@@ -98,7 +98,7 @@ const NOT_THERE = new Set<string>([
   // What Merlin showed or sent, and what the trial opened for nothing: seeing a row is not having something there.
   "planOpens", "lockedViews", "firstOpen", "visitDays", "zones", "seen", "signals", "digest", "inbox", "alertLog", "alertWatch", "alertPrefs", "integrations", "findMisses", "connector",
   // Members and their accounts: no company in them.
-  "members", "ips", "namesHidden", "referralPaid", "billing", "closures", "testMarks", "betaWaitlist", "voice", "aiDrafts", "aiUsage", "evidenceAi", "auditAi", "memberSignatures",
+  "members", "ips", "namesHidden", "referralPaid", "billing", "closures", "testMarks", "betaWaitlist", "voice", "aiDrafts", "workflowAi", "aiUsage", "evidenceAi", "auditAi", "memberSignatures",
   "blocks", "signins", "signinWaits", "tokens", "emailGrants", "messageAi",
 ]);
 /** Every id reads "<letter>_...": a record's own, or the public one the page knows it by. */

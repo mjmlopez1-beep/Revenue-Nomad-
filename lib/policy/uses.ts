@@ -60,9 +60,10 @@ export const PEOPLE = {
 } as const;
 
 /** What we never do, in place of a bare "We never sell personal data": credits, which can be bought, open a work email. */
+/** The owner's words. An edit here is the only one for the app; docs/agent-directory-listing.md quotes the second (scripts/test-legal.mts compares them). */
 export const NEVER_SELL = [
   "We never sell what is private to you: your contacts, calendar, pipeline, notes, clients, prices, calls, messages or files.",
-  "We never sell a list of people. A member opens one person's work email or phone at a time, with credits.",
+  "We never sell a list of people. A member opens the work email or phone of people they pick, with credits.",
 ] as const;
 export const NEVER_READ = "In your Google account, we never read the text or subject of an email, or a meeting's title, description or location.";
 

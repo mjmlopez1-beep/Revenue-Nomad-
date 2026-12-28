@@ -44,7 +44,7 @@ const check = (name: string, ok: boolean, got?: unknown) => {
   else failed++;
   console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || got === undefined ? "" : `\n      got ${JSON.stringify(got)?.slice(0, 500)}`}`);
 };
-const env: Record<string, string | undefined> = { ...process.env, ...W.worldEnv(dir, BASE), RN_ADMIN_EMAILS: "loop-calm@example.com", RN_JOBS: "0", RN_WORKFLOWS: "1", RN_WORKFLOWS_V2: "1" };
+const env: Record<string, string | undefined> = { ...process.env, ...W.worldEnv(dir, BASE), RN_ADMIN_EMAILS: "loop-calm@example.com", RN_JOBS: "0", RN_WORKFLOWS: "1", RN_WORKFLOWS_V2: "1", RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "made-up-key", RN_AI_MODEL: "made-up", RN_SCAN_TEST: "1", RN_AI_TEST_BASE_URL: "http://127.0.0.1:9" };
 for (const k of W.WORLD_UNSET) delete env[k];
 delete env.DATABASE_URL;
 const srv = spawn("node", ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, env: env as NodeJS.ProcessEnv, stdio: "ignore" });
@@ -161,11 +161,11 @@ try {
     const ask = p.locator("[data-yes-again]");
     await ask.waitFor({ timeout: 60_000 });
     const text = (await ask.innerText()).split("\n").map((x: string) => x.trim()).filter(Boolean);
-    check("one card asks once more and names who gets the words", JSON.stringify(text) === JSON.stringify([WF_ASK.tab, WF_ASK.head, WF_ASK.line, "How this works", WF_ASK.yes, WF_ASK.no]), text);
+    check("one card asks once more and names who gets the words", JSON.stringify(text) === JSON.stringify([WF_ASK.tabAgain, WF_ASK.head, WF_ASK.line, "How this works", WF_ASK.yesAgain, WF_ASK.no]), text);
     await nap(700);
     if (PICS) await p.screenshot({ path: path.join(PICS, "workflows-ask-1440.png") });
-    await ask.getByRole("button", { name: WF_ASK.yes }).click();
-    check("one tap: the yes is new, and the card is gone", (await until(() => saysWho(JSON.parse(readFileSync(FILE, "utf8")).aiDrafts?.[W.ID.TRIAL]))) && (await until(async () => (await ask.count()) === 0)));
+    await ask.getByRole("button", { name: WF_ASK.yesAgain }).click();
+    check("one tap: a yes for workflows alone, and the card is gone", (await until(() => saysWho(JSON.parse(readFileSync(FILE, "utf8")).workflowAi?.[W.ID.TRIAL]))) && !saysWho(JSON.parse(readFileSync(FILE, "utf8")).aiDrafts?.[W.ID.TRIAL]) && (await until(async () => (await ask.count()) === 0)));
     await p.reload({ waitUntil: "load" });
     await nap(4000);
     check("...after a reload too", (await ask.count()) === 0);
@@ -190,10 +190,10 @@ try {
       check("See settings opens Privacy at the policy's own row, which links what changed", (await read.getAttribute("href")) === "/privacy#changes" && (await read.evaluate((e: Element) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })));
       if (PICS) await p.screenshot({ path: path.join(PICS, `policy-settings-${w}.png`) });
       const rows = () => p.locator('button[aria-label^="Take it back"]');
-      check("each yes they gave has its own button", (await rows().count()) === 2, await rows().count());
-      check("...and says that Merlin asks once more of the one said to the old words, not of the one said again", (await p.getByText(YES_SETTING.again).count()) === 1);
+      check("each yes they gave has its own button", (await rows().count()) === 3, await rows().count());
+      check("...and says that Merlin asks once more of the ones said to the old words, not of the one said now", (await p.getByText(YES_SETTING.again).count()) === 2);
       await rows().first().click();
-      check("one tap takes that one back, and it is saved", (await until(() => !JSON.parse(readFileSync(FILE, "utf8")).aiDrafts?.[W.ID[who]])) && !!JSON.parse(readFileSync(FILE, "utf8")).evidenceAi?.[W.ID[who]] && (await until(async () => (await rows().count()) === 1)), await rows().count());
+      check("one tap takes that one back, and it is saved", (await until(() => !JSON.parse(readFileSync(FILE, "utf8")).aiDrafts?.[W.ID[who]])) && !!JSON.parse(readFileSync(FILE, "utf8")).evidenceAi?.[W.ID[who]] && (await until(async () => (await rows().count()) === 2)) && !!JSON.parse(readFileSync(FILE, "utf8")).workflowAi?.[W.ID[who]], await rows().count());
       if (PICS) await p.screenshot({ path: path.join(PICS, `policy-settings-after-${w}.png`) });
     } else await card.getByRole("button", { name: "Close" }).click();
     check(`${w}: closed for good, and what they agreed to is unchanged`, (await until(() => !!kept(W.ID[who])?.closed?.policy)) && JSON.parse(readFileSync(FILE, "utf8")).grow.agreed[W.ID[who]].v === (who === "TRIAL" ? "1.10" : "1.9"));
