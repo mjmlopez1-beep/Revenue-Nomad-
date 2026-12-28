@@ -242,7 +242,7 @@ try {
   const on = await next({});
   const file = await fetch(`${U}/api/paths`, { method: "POST", headers: { "content-type": "application/json", origin: U, cookie: `rn_table=${X.TOK("jo")}` }, body: JSON.stringify({ op: "import", csv: X.LINKEDIN }) });
   check("the member's LinkedIn file is in, for the warm paths", file.status === 200);
-  for (const w of [1280, 390]) {
+  for (const w of [Number(process.env.LOOK2_WIDE ?? 1280), 390]) {
     const phone = w < 500;
     console.log(`\n${w} wide`);
     const p = await open("jo", w);

@@ -34,13 +34,13 @@ import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, typ
 import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
 import { SITE_URL } from "../site";
 
-/** Free lookups in one day (whose network an address is), everyone together. */
+/** Free lookups in one day (whose network an address is), all members together. */
 export const LOOKUPS_DAILY = 5_000;
-/** Of those, what one member's website, or Merlin's own pages, may use in a day, so one busy or abused site never takes everyone's. */
+/** Of those, what one member's website may use in a day, so one busy or abused site never takes everyone's. Merlin's own pages have as many, counted apart. */
 export const SITE_LOOKUPS_DAILY = 500;
 /** Free lookups one block of addresses (core.ts blockOf) may use in a day: one IPv6 line holds 65,536 networks, and each would be a new visitor. */
 export const BLOCK_LOOKUPS_DAILY = 50;
-/** Firecrawl credits in one day and one month, all in, whatever is asked for them. RN_VISITORS_CREDITS_DAY and RN_VISITORS_CREDITS_MONTH change them. */
+/** Firecrawl credits in one day and one month for members' visits, all in, whatever is asked for them. RN_VISITORS_CREDITS_DAY and RN_VISITORS_CREDITS_MONTH change them. */
 export const CREDITS_DAILY = 100;
 export const CREDITS_MONTH_MAX = 1_000;
 const setTo = (v: string | undefined, dflt: number) => (/^\d{1,6}$/.test(v?.trim() ?? "") ? Number(v) : dflt);
@@ -49,10 +49,13 @@ export const creditLimits = (env: Record<string, string | undefined> = process.e
 export const NETWORKS_DAILY = 20;
 /** As many as the month's credits, so the credits are what a month ends on, not the networks. */
 export const NETWORKS_MONTH_MAX = 1_000;
-/** Of all that, what Merlin's own pages (noteSelf) may use, and only while four fifths of the day's and the month's are left after it. So members' visits are never crowded out. */
+/**
+ * What Merlin's own pages (noteSelf) may use, a budget of their own beside members' CREDITS_DAILY and CREDITS_MONTH_MAX: neither takes from
+ * the other. So the most a month can cost is 1,200 credits, 1,000 for members and 200 for these pages (under 30 cents more).
+ */
 export const SELF_CREDITS_DAILY = 20;
 export const SELF_CREDITS_MONTH_MAX = 200;
-/** Never past a fifth of everyone's, whatever those are set to. */
+/** Never past a fifth of what members' are set to, so 0 there stops both. */
 export const selfLimits = (env: Record<string, string | undefined> = process.env) => {
   const all = creditLimits(env);
   return { day: Math.min(SELF_CREDITS_DAILY, Math.floor(all.day / 5)), month: Math.min(SELF_CREDITS_MONTH_MAX, Math.floor(all.month / 5)) };
@@ -483,7 +486,7 @@ export const visitorsHeld = () => ({ answers: st.known.size, today: st.people.si
 export const addressKey = (address: string, nowMs = Date.now()): string => hashed(address, nowMs);
 
 const DAY_N = "coalesce((SELECT n FROM visitor_counts WHERE day = $1::date AND what = $2), 0)";
-type Capped = "lookups" | "networks" | "credits" | "self:networks" | "self:credits";
+type Capped = "lookups" | "networks" | "credits" | "self:lookups" | "self:networks" | "self:credits";
 /** Takes `n` of today's `what`, in one statement. False: not that many left. With `month`, not in the month either. */
 async function take(p: Pool, day: string, what: Capped, n: number, daily: number, month: number | null): Promise<boolean> {
   const r = await p.query(
@@ -625,13 +628,8 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     const most = MEMBER_CREDITS_MAX[visitorPlan(s, payer, nowMs) ?? "pro"];
     const taken = !braked && (await inLane(async () => {
       const p = await visitorsPool();
-      // Merlin's own pages are nobody's month: they have a small share of everyone's, and wait once a fifth of it is used, by whomever.
-      if (self) {
-        if (!(await take(p, day, "self:credits", price, own.day, own.month))) return false;
-        if (await take(p, day, "credits", price, Math.floor(limit.day / 5), Math.floor(limit.month / 5))) return true;
-        await p.query("UPDATE visitor_counts SET n = greatest(0, n - $2::int) WHERE day = $1::date AND what = 'self:credits'", [day, price]);
-        return false;
-      }
+      // Merlin's own pages are nobody's month: they have a budget of their own.
+      if (self) return take(p, day, "self:credits", price, own.day, own.month);
       const spent = (await p.query<{ n: number }>("SELECT n FROM visitor_spent WHERE member = $1 AND month = $2::date", [payer, month])).rows[0]?.n ?? 0;
       if (spent + price > most || !(await take(p, day, "credits", price, limit.day, limit.month))) return false;
       await p.query("INSERT INTO visitor_spent AS v (member, month, n) VALUES ($1, $2::date, $3) ON CONFLICT (member, month) DO UPDATE SET n = v.n + excluded.n", [payer, month, price]);
@@ -643,14 +641,14 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     // No answer: it may have cost its price, so that stays counted.
     const cost = x ? Math.ceil(x.credits) : asks ? price : 0;
     if (cost !== price)
-      await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = ANY($5)", [day, cost - price, payer, month, self ? ["credits", "self:credits"] : ["credits"]]);
+      await (await visitorsPool()).query("WITH own AS (UPDATE visitor_spent SET n = greatest(0, n + $2::int) WHERE member = $3 AND month = $4::date) UPDATE visitor_counts SET n = greatest(0, n + $2::int) WHERE day = $1::date AND what = $5", [day, cost - price, payer, month, self ? "self:credits" : "credits"]);
     return x;
   };
   /** The number of the network this address is on, once it is known. */
   let number = "";
   const ask: Ask = {
     network: async (a) => {
-      if (!(await may("lookups", 1, LOOKUPS_DAILY, null))) return null;
+      if (!(await (self ? may("self:lookups", 1, SITE_LOOKUPS_DAILY, null) : may("lookups", 1, LOOKUPS_DAILY, null)))) return null;
       st.counts.lookups++;
       const n = await answered("network", from.network(a));
       number = /^AS\d+(?=\s|$)/i.exec(n?.org ?? "")?.[0].toUpperCase() ?? "";
@@ -757,7 +755,7 @@ const SELF: Site = { key: "merlin", kind: "merlin", member: "", host: new URL(SI
 export const noteSelfAsked = (nowMs = Date.now()): void => (selfOn() ? tally(nowMs, "self:asked") : undefined);
 /**
  * Someone who isn't signed in opened one of Merlin's own public pages (RN_VISITORS_SELF, app/api/visitors/self). The same rules and sources
- * as a visit to a member, with a small share of the limits (SELF_CREDITS_DAILY and the rest), kept in a table of its own that nothing a member sees ever reads, and counted under "self:". It is
+ * as a visit to a member, with limits of their own (SELF_CREDITS_DAILY and the rest), kept in a table of its own that nothing a member sees ever reads, and counted under "self:". It is
  * no word from revenuenomad.com. Never throws.
  */
 export async function noteSelf(hit: SelfHit, raw: string, nowMs = Date.now()): Promise<void> {

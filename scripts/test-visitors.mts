@@ -1858,7 +1858,19 @@ try {
   }
 
   // What memory holds of an address goes on the scheduler's tick, with no visitor to come and make it go.
-  const { limitsHeld } = await import("../lib/rateLimit");
+  const { limitsHeld, clientAddress } = await import("../lib/rateLimit");
+  {
+    const was = ["RAILWAY_ENVIRONMENT", "RN_CLIENT_IP_HEADER", "RN_TRUSTED_PROXY_HOPS"].map((k) => [k, process.env[k]] as const);
+    const from = (env: Record<string, string>) => {
+      for (const [k] of was) delete process.env[k];
+      Object.assign(process.env, env);
+      return clientAddress(new Request("https://merlin.example.com/", { headers: { "x-forwarded-for": `${A(90)}, 192.0.2.200`, "x-real-ip": A(90), "true-client-ip": "198.51.100.66" } }));
+    };
+    const on = { RAILWAY_ENVIRONMENT: "production" };
+    const got = [from(on), from({}), from({ ...on, RN_TRUSTED_PROXY_HOPS: "2" }), from({ RN_CLIENT_IP_HEADER: "x-real-ip" }), from({ ...on, RN_CLIENT_IP_HEADER: "true-client-ip" })];
+    for (const [k, v] of was) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    check("on Railway, with nothing set, the address is the visitor's and not Railway's own server; elsewhere it is read as before, and a setting wins", got.join() === [A(90), "192.0.2.200", A(90), A(90), "198.51.100.66"].join(), got.map((x) => x === A(90)));
+  }
   await hit(H("ben-books"), { ip: A(1) });
   for (let i = 0; i < 100 && !S.visitorsHeld().today; i++) await new Promise((r) => setTimeout(r, 20));
   await S.flushVisitors();
@@ -1915,14 +1927,19 @@ try {
     const seen = await self();
     check("a company is its website, the kinds of page, the last day and what named it; one address is one visit a day", seen.companies === 1 && JSON.stringify(seen.names) === JSON.stringify([{ website: "fernhill.example", last: T0, pages: ["home", "rates"], how: "network", name: "Fernhill Data", owner: null }]), seen.names);
     check("the numbers add up: visits, looked up, named, and why the rest were not", seen.visits === 6 && seen.looked === 4 && seen.named === 1 && seen.why.abroad === 1 && seen.why.pacific === 1 && seen.why.home === 1 && seen.why.peer === 1 && seen.why.unconfirmed === 1, seen);
-    check("its credits are in everyone's, and on no member's month", seen.credits > 0 && seen.credits === (await spentOf()) && (await rows("SELECT 1 FROM visitor_spent WHERE member = ''")).length === 0, [seen.credits, await spentOf()]);
+    check("its credits are its own: none of members', and on no member's month", seen.credits > 0 && (await spentOf()) === 0 && (await rows("SELECT 1 FROM visitor_spent WHERE member = ''")).length === 0, [seen.credits, await spentOf()]);
     process.env.RN_VISITORS_CREDITS_DAY = "25";
     check("its share is a fifth of a limit set lower", JSON.stringify(S.selfLimits()) === JSON.stringify({ day: 5, month: 200 }) && JSON.stringify(S.selfLimits({})) === JSON.stringify({ day: 20, month: 200 }));
-    process.env.RN_VISITORS_CREDITS_DAY = String(seen.credits);
+    process.env.RN_VISITORS_CREDITS_DAY = String(seen.credits * 5);
     const paidWas = asked.paid.length;
     await go(A(206));
-    check("with the day's credits used, by whomever, nothing more is paid for and the visit waits", asked.paid.length === paidWas && (await self()).why.later === 1 && (await self()).credits === seen.credits);
+    check("with its own credits for the day used, nothing more is paid for and the visit waits", asked.paid.length === paidWas && (await self()).why.later === 1 && (await self()).credits === seen.credits);
     delete process.env.RN_VISITORS_CREDITS_DAY;
+    await db.query("UPDATE visitor_counts SET n = 1000 WHERE what = 'credits'");
+    await db.query("INSERT INTO visitor_counts (day, what, n) VALUES ($1::date, 'credits', 1000) ON CONFLICT (day, what) DO UPDATE SET n = 1000", [T0]);
+    await go(A(206), "rates");
+    check("and with members' month all used, its own pages still have theirs", asked.paid.length > paidWas && (await self()).credits > seen.credits, [asked.paid.length - paidWas, (await self()).credits]);
+    await db.query("DELETE FROM visitor_counts WHERE what = 'credits'");
     // What members have, and the site's own word, is as it was.
     const score = await S.visitorScore(30, NOW);
     check("members are shown none of it, their scorecard does not count it, and it is no word from revenuenomad.com", JSON.stringify(await rows("SELECT count(*) AS n FROM visitor_days")) === JSON.stringify(daysWere) && !(await rows("SELECT 1 FROM visitor_named WHERE company = 'northwindlabs.example' AND last >= $1::date", [T0])).length && score.days.every((d) => d.visits === 0 && d.named === 0) && !(await flagged()) && !(await tabOf("m_ben")) && (await mine("m_ben")).status === 404,
@@ -1961,7 +1978,7 @@ try {
     };
     const months = [await monthWith(0, 0), await monthWith(10, 1), await monthWith(25, 2)];
     check("however busy Merlin's own pages are, all 120 of a month's visits to a member are named", months.every((m) => m.members === 120) && months[1].own > 0, months);
-    check("its own pages stop at 20 credits and 4 new networks a day, 200 and 25 a month, and wait once 200 of the 1,000 are used", months.slice(1).every((m) => m.ownCredits <= 200 && m.ownDay <= 20 && m.ownNets > 0 && m.ownNets <= 25 && m.ownNetsDay <= 4 && m.credits <= 1_000 && m.credits === months[0].credits + m.ownCredits), months);
+    check("its own pages stop at 20 credits and 4 new networks a day, 200 and 25 a month, a budget of their own that takes nothing from members'", months.slice(1).every((m) => m.ownCredits <= 200 && m.ownDay <= 20 && m.ownNets > 0 && m.ownNets <= 25 && m.ownNetsDay <= 4 && m.credits === months[0].credits), months);
 
     // The same fault and the same flood, at Merlin's own pages alone.
     {
