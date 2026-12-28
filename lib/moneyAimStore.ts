@@ -20,7 +20,10 @@ const copy = (a: Aim | undefined): Aim => (a ? (JSON.parse(JSON.stringify(a)) as
 export async function aimFor(token: string | null): Promise<{ aim: Aim; empty: boolean } | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
-  return me ? { aim: copy(s.money?.[me.id]?.aim), empty: !s.money?.[me.id]?.clients.length } : null;
+  if (!me) return null;
+  // A deal won with its terms is a client in Money too, before anyone has looked at it there.
+  const won = s.pipeline?.[me.id]?.entries.some((e) => e.stage === "won" && e.won);
+  return { aim: copy(s.money?.[me.id]?.aim), empty: !s.money?.[me.id]?.clients.length && !won };
 }
 
 const NO_DAY = "Pick a day after today.";

@@ -145,7 +145,7 @@ const Table = ({ label, cols, children, foot }: { label: string; cols: ReactNode
       <thead>
         <tr>
           {cols.map((c, i) => (
-            <th key={i} scope="col">
+            <th key={i} scope="col" className={c === "A month" ? "r" : undefined}>
               {c}
             </th>
           ))}
@@ -249,7 +249,7 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
   const { rec: r, card } = v;
   const open = isOpen(r.stage);
   const [main, ...more] = card.taps;
-  const soft: Tap[] = [...more.filter((t) => t.go !== "signed" && t.go !== "lose"), ...(open ? ([{ t: "Log call", go: "log" }, { t: "Pick a day", go: "day" }] as Tap[]) : [])].filter((t, i, a) => t.go !== main?.go && a.findIndex((s) => s.go === t.go || s.t === t.t) === i && !(t.t === "Change" && t.go === "day")).slice(0, 4);
+  const soft: Tap[] = [...more.filter((t) => t.go !== "signed" && t.go !== "lose" && t.go !== "day"), ...(open ? ([{ t: "Log call", go: "log" }, { t: "Pick a day", go: "day" }] as Tap[]) : [])].filter((t, i, a) => t.go !== main?.go && a.findIndex((s) => s.go === t.go || s.t === t.t) === i).slice(0, 4);
   const past = historyOf(r, x.day).slice(0, HISTORY);
   const seat = r.pitch ?? mySeat(h);
   const label = r.stage === "replied" && r.dates.replied && !r.remind ? `Replied ${agoWords(x.day(r.dates.replied), x.today).toLowerCase()}` : card.label;

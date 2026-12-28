@@ -114,7 +114,7 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
 
 const Year = ({ page, h, goal = false, start }: { page: MoneyPage; h: number; goal?: boolean; start?: ReturnType<typeof startBy> }) => (
   <section className="bi-card bi-pd" aria-label="Your next 12 months">
-    {page.sum.best + page.sum.once + page.sum.onceMaybe > 0 ? <Legend page={page} goal={goal} /> : <p className="bi-leg">What you type shows here.</p>}
+    {page.sum.best + page.sum.once + page.sum.onceMaybe > 0 ? <Legend page={page} goal={goal} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
     <BiChart page={page} h={h} goal={goal} start={start} />
   </section>
 );
@@ -207,7 +207,7 @@ function ClientsStep() {
             {rows.map((r) => (
               <ClientRow key={r.key} r={r} />
             ))}
-            <tr className="add">
+            <tr className="bi-addrow">
               <td colSpan={5}>
                 <ClientField
                   value={null}

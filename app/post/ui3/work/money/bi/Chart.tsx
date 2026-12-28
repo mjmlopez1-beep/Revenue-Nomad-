@@ -4,19 +4,26 @@
  * Money's chart (RN_BI): twelve months from this one, each client a block, what every month comes to as one line, the goal as a
  * dashed one, and every month under it hatched with how much it is short. Each month is a button: it says all of its numbers
  * (so the chart can be read with no picture), shows them under the pointer, and opens the month beside the chart.
+ *
+ * Soft depth (owner, Dec 28, 2026: "Go with option 1"): the view is flat and to scale. A block goes from light to dark, has a thin
+ * light on its top edge and a soft shadow, and rises a little under the pointer or the keyboard. A gap stays flat and hatched.
  */
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { shortOf, type StartBy, dayFull } from "@/lib/moneyAim";
 import type { MoneyPage } from "@/lib/moneyTypes";
+import { many } from "@/lib/moneyWords";
 import { usd } from "../chart";
 
 type Tone = "signed" | "stay" | "sign" | "once";
 const INK = "#10201b", MUTE = "#5a6963", BAD = "#b8432f";
 const FILL: Record<Tone, string> = { signed: "#0e6b4f", stay: "#bfe0d1", sign: "#cbd8f6", once: "#a9b7b1" };
+/** Top, middle and bottom of a block. Its words keep 4.5 to 1 on all three. */
+const DEPTH: Record<Tone, [string, string, string]> = { signed: ["#1d8566", "#0e6b4f", "#095540"], stay: ["#ddf1e8", "#bfe0d1", "#a6d0be"], sign: ["#e6edfd", "#cbd8f6", "#b2c4f0"], once: ["#d3dcd8", "#bcc8c3", "#a9b7b1"] };
 const ON: Record<Tone, string> = { signed: "#fff", stay: "#0b3b2c", sign: "#1c326f", once: INK };
 export const SAYS: Record<Tone, string> = { signed: "signed", stay: "if they stay", sign: "if they sign", once: "once" };
-/** This many clients are a block of their own; the rest are one together. */
+/** This many clients are a block of their own, and only one who pays this much of it all; the rest are one together. */
 const OWN = 5;
+const BIG = 0.06;
 
 interface Block {
   a: number;
@@ -40,9 +47,11 @@ function blocksOf(page: MoneyPage, onlyOnce: boolean): Block[] {
         return onlyOnce ? { signed: 0, stay: 0, sign: 0, once: c.once } : { signed: c.committed, stay: c.forecast - sign, sign, once: 0 };
       }),
     }));
-  const own = rows.length > OWN ? rows.slice(0, OWN - 1) : rows;
+  const paid = (r: Row) => r.cells.reduce((n, c) => n + c.signed + c.stay + c.sign + c.once, 0);
+  const all12 = rows.reduce((n, r) => n + paid(r), 0);
+  const own = rows.length > OWN ? rows.slice(0, OWN - 1).filter((r) => paid(r) >= all12 * BIG) : rows;
   const rest = rows.slice(own.length);
-  const all = rest.length ? [...own, { name: `${rest.length} more`, cells: page.months.map((_, i) => rest.reduce((n, r) => ({ signed: n.signed + r.cells[i].signed, stay: n.stay + r.cells[i].stay, sign: n.sign + r.cells[i].sign, once: n.once + r.cells[i].once }), { signed: 0, stay: 0, sign: 0, once: 0 })) }] : own;
+  const all = rest.length ? [...own, { name: own.length ? `${rest.length} more` : many(rest.length, "client", page.rows.some((r) => r.kind === "deal" && (onlyOnce ? r.once : r.sum) > 0) ? "clients and deals" : "clients"), cells: page.months.map((_, i) => rest.reduce((n, r) => ({ signed: n.signed + r.cells[i].signed, stay: n.stay + r.cells[i].stay, sign: n.sign + r.cells[i].sign, once: n.once + r.cells[i].once }), { signed: 0, stay: 0, sign: 0, once: 0 })) }] : own;
   const base = page.months.map(() => 0);
   const out: Block[] = [];
   for (const r of all) {
@@ -85,6 +94,8 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
   const [w, setW] = useState(0);
   const [at, setAt] = useState<number | null>(null);
   const [tab, setTab] = useState(0);
+  /** What rises: the block under the pointer, or a month's blocks while the keyboard is on it. */
+  const [up, setUp] = useState<{ block?: number; month?: number } | null>(null);
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
   useLayoutEffect(() => {
     const el = box.current;
@@ -100,7 +111,9 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
   const small = w < 560;
   const L = small ? 42 : 48, T = flag ? 42 : 20, B = 30, H = h - T - B;
   const goals = goal && page.months.some((m) => m.goal !== null);
-  const top = Math.max(100_000, ...page.months.map((m) => (onlyOnce ? m.once + m.onceMaybe : m.best)), ...(goals ? page.months.map((m) => m.goal ?? 0) : [])) * 1.13;
+  const most = Math.max(0, ...page.months.map((m) => (onlyOnce ? m.once + m.onceMaybe : m.best)), ...(goals ? page.months.map((m) => m.goal ?? 0) : []));
+  // Nobody pays yet: a scale of the usual size.
+  const top = (most ? Math.max(100_000, most) : 1_000_000) * 1.13;
   const step = stepOf(top);
   const X = (m: number) => L + (m * (w - L)) / 12;
   const Y = (v: number) => T + H - (v / top) * H;
@@ -121,9 +134,7 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
     const val = `${usd(b.cents)}${b.tone === "once" ? " once" : ` ${SAYS[b.tone]}`}`;
     // The words start after the marker when it runs through the block, and keep clear of the goal's line.
     let x = x0 + 13;
-    const need = Math.max(wide(b.name, 14.6), wide(val, 13));
-    if (sx !== null && sx >= x0 - 1 && sx < x + need) x = sx + 13;
-    const room = x1 - x - 8;
+    const [two, one] = [Math.max(wide(b.name, 14.6), wide(val, 13)), wide(b.name, 14.6) + 10 + wide(val, 13)];
     let c = y0 + q / 2;
     let tall = q;
     if (goals && page.months[b.a].goal !== null) {
@@ -134,20 +145,29 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
         c = up > down ? y0 + up / 2 : g + down / 2;
       }
     }
+    const need = tall > 50 ? two : one;
+    if (sx !== null && sx >= x0 - 1 && sx < x + need) x = sx + 13;
+    const room = x1 - x - 8;
     const ink = ON[b.tone];
-    if (tall > 44 && room >= need) return (<g key={k} fill={ink}><text x={x} y={c - 3} fontSize="14" fontWeight="700">{b.name}</text><text x={x} y={c + 16} fontSize="13" fontWeight="500">{val}</text></g>); // prettier-ignore
-    if (tall > 19 && room >= wide(b.name, 14.6) + 10 + wide(val, 13)) return (<text key={k} x={x} y={c + 5} fontSize="14" fontWeight="700" fill={ink}>{b.name}<tspan dx="9" fontSize="13" fontWeight="500">{val}</tspan></text>); // prettier-ignore
-    if (tall > 19 && room >= wide(b.name, 14.6)) return (<text key={k} x={x} y={c + 5} fontSize="14" fontWeight="700" fill={ink}>{b.name}</text>); // prettier-ignore
+    if (tall > 50 && room >= two) return (<g key={k} fill={ink}><text x={x} y={c - 3} fontSize="14" fontWeight="700">{b.name}</text><text x={x} y={c + 16} fontSize="13" fontWeight="500">{val}</text></g>); // prettier-ignore
+    if (tall > 19 && room >= one) return (<text key={k} x={x} y={c + 5} fontSize="14" fontWeight="700" fill={ink}>{b.name}<tspan dx="9" fontSize="13" fontWeight="500">{val}</tspan></text>); // prettier-ignore
+    if (tall > 19 && room >= wide(b.name, 14.6) + 6) return (<text key={k} x={x} y={c + 5} fontSize="14" fontWeight="700" fill={ink}>{b.name}</text>); // prettier-ignore
     return null;
   };
   const blocks = blocksOf(page, onlyOnce);
+  const over = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+    const k = blocks.findIndex((b) => x >= X(b.a) && x < X(b.z) && y <= Y(b.lo) && y >= Y(b.lo + b.cents));
+    if (up?.block !== (k < 0 ? undefined : k) || up?.month !== undefined) setUp(k < 0 ? null : { block: k });
+  };
   const line = page.months.map((m, i) => `${i ? "V" : `M${X(0)} `}${Y(m.best)}H${X(i + 1)}`).join("");
   const word = flag ? `Start by ${dayFull(flag.day, page.today)}` : "";
   const fw = wide(word, 13) + 34;
   const fx = sx === null ? 0 : Math.min(Math.max(sx - fw / 2, 0), w - fw);
   const tip = at === null ? null : page.months[at];
   return (
-    <div className="bi-chart" ref={box} style={{ height: h }} onPointerLeave={() => setAt(null)}>
+    <div className="bi-chart" ref={box} style={{ height: h }} onPointerMove={over} onPointerLeave={() => (setAt(null), setUp(null))}>
       {w > 0 && (
         <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} aria-hidden="true">
           <defs>
@@ -155,6 +175,16 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
               <rect width="7" height="7" fill="#fdf3f0" />
               <rect width="1.6" height="7" fill="#e9b4a8" />
             </pattern>
+            {(Object.keys(DEPTH) as Tone[]).map((k) => (
+              <linearGradient key={k} id={`${id}${k}`} x1="0" x2="0" y1="0" y2="1">
+                <stop stopColor={DEPTH[k][0]} />
+                <stop offset=".55" stopColor={DEPTH[k][1]} />
+                <stop offset="1" stopColor={DEPTH[k][2]} />
+              </linearGradient>
+            ))}
+            <filter id={`${id}low`} filterUnits="userSpaceOnUse" x="0" y="0" width={w} height={h}>
+              <feDropShadow dx="0" dy="5" stdDeviation="5" floodColor="#10201b" floodOpacity=".2" />
+            </filter>
           </defs>
           {Array.from({ length: Math.floor(top / step) + 1 }, (_, k) => (
             <g key={k}>
@@ -166,12 +196,21 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
           ))}
           {page.months.map((m, i) => (m.month === sel || at === i ? <rect key={m.month} x={X(i)} y={T - 6} width={X(1) - X(0)} height={H + 6} rx="4" fill="#10201b" opacity={m.month === sel ? 0.07 : 0.035} /> : null))}
           {gaps.map((g) => (
-            <rect key={g.a} x={X(g.a) + 1} y={Y(g.best + g.by)} width={X(g.z) - X(g.a) - 2} height={Math.max(2, Y(g.best) - Y(g.best + g.by) - 1)} rx="3" fill={`url(#${id})`} />
+            <rect key={g.a} x={X(g.a) + 1} y={Y(g.best + g.by)} width={X(g.z) - X(g.a) - 2} height={Math.max(2, Y(g.best) - Y(g.best + g.by) - 1)} rx="6" fill={`url(#${id})`} />
           ))}
-          {blocks.map((b, k) => (
-            <rect key={k} x={X(b.a) + (b.a ? 1 : 0)} y={Y(b.lo + b.cents) + 1} width={Math.max(1, X(b.z) - X(b.a) - (b.z < 12 ? 2 : 1))} height={Math.max(1, Y(b.lo) - Y(b.lo + b.cents) - 2)} rx="3" fill={FILL[b.tone]} />
-          ))}
-          {blocks.map(label)}
+          {blocks.map((b, k) => {
+            const [x, y] = [X(b.a) + 2, Y(b.lo + b.cents) + 2];
+            const [bw, bh] = [Math.max(2, X(b.z) - X(b.a) - 4), Math.max(1.5, Y(b.lo) - Y(b.lo + b.cents) - 3)];
+            const r = Math.min(7, bw / 2, bh / 2);
+            const lift = up?.block === k || (up?.month !== undefined && b.a <= up.month && up.month < b.z);
+            return (
+              <g key={k} className={lift ? "bi-block up" : "bi-block"}>
+                <rect x={x} y={y} width={bw} height={bh} rx={r} fill={`url(#${id}${b.tone})`} filter={`url(#${id}low)`} />
+                {bh > 9 && bw > 18 && <path d={`M${x + r} ${y + 1}H${x + bw - r}`} stroke="#fff" strokeOpacity={b.tone === "signed" ? 0.4 : 0.9} strokeWidth="1.6" strokeLinecap="round" />}
+                {label(b, k)}
+              </g>
+            );
+          })}
           {!onlyOnce && page.sum.best > 0 && <path d={line} fill="none" stroke={INK} strokeWidth="2" strokeLinejoin="round" />}
           {goalLine && <path d={goalLine} fill="none" stroke={INK} strokeWidth="1.4" strokeDasharray="3 4" />}
           {gaps.map((g) => {
@@ -192,9 +231,13 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
             );
           })}
           {last && goals && (
-            <text x={w - 2} y={Y(last.goal!) - 8} textAnchor="end" fontSize="13" fontWeight="700" fill={INK} stroke="#fff" strokeWidth="4" paintOrder="stroke" strokeLinejoin="round">
-              Goal {usd(last.goal!)}
-            </text>
+            <g>
+              {/* Over a block its words have a ground of their own. */}
+              {last.best > last.goal! && <rect x={w - wide(`Goal ${usd(last.goal!)}`, 13.6) - 16} y={Y(last.goal!) - 27} width={wide(`Goal ${usd(last.goal!)}`, 13.6) + 14} height="22" rx="7" fill="#fff" stroke="#d6deda" />}
+              <text x={w - (last.best > last.goal! ? 9 : 2)} y={Y(last.goal!) - (last.best > last.goal! ? 11 : 8)} textAnchor="end" fontSize="13" fontWeight="700" fill={INK}>
+                Goal {usd(last.goal!)}
+              </text>
+            </g>
           )}
           {sx !== null && (
             <>
@@ -227,8 +270,8 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
             aria-pressed={onMonth ? sel === m.month : undefined}
             tabIndex={i === tab ? 0 : -1}
             onPointerEnter={() => setAt(i)}
-            onFocus={() => (setAt(i), setTab(i))}
-            onBlur={() => setAt(null)}
+            onFocus={(e) => (setAt(i), setTab(i), e.currentTarget.matches(":focus-visible") && setUp({ month: i }))}
+            onBlur={() => (setAt(null), setUp(null))}
             onClick={() => onMonth?.(m.month)}
             onKeyDown={(e) => {
               const to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: 11 }[e.key];
@@ -282,16 +325,19 @@ export function Legend({ page, goal = true }: { page: MoneyPage; goal?: boolean 
     { k: "stay", t: "If they stay", c: FILL.stay, is: sum.renewals > 0 },
     { k: "sign", t: "If they sign", c: FILL.sign, is: sum.pipeline > 0 },
     { k: "once", t: "One-time project", c: FILL.once, is: sum.best === 0 && sum.once + sum.onceMaybe > 0 },
-    { k: "short", t: "Short", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },
+    { k: "short", t: "Short of goal", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },
   ].filter((x) => x.is);
   return (
-    <p className="bi-leg">
-      {on.map((x) => (
-        <span key={x.k}>
-          <i style={{ background: x.c }} />
-          {x.t}
-        </span>
-      ))}
-    </p>
+    <div className="bi-leg">
+      <b>Next 12 months</b>
+      <p>
+        {on.map((x) => (
+          <span key={x.k}>
+            <i style={{ background: x.c }} />
+            {x.t}
+          </span>
+        ))}
+      </p>
+    </div>
   );
 }

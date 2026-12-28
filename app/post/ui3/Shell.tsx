@@ -214,7 +214,7 @@ function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void;
 
 /** Deals and Money under Pipeline, in the look of Dec 28, 2026 (RN_BI): nothing while it is off, and only Pipeline's own line without Money. */
 function Halves({ it, onNav }: { it: U3Item; onNav: (n: NavItem2) => void }) {
-  const { view } = usePipeline(true);
+  const { view } = usePipeline(false);
   const at = useHalf();
   if (!view?.bi || !view.money) return null;
   return (

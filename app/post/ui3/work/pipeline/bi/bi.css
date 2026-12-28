@@ -11,12 +11,13 @@
 }
 /* The ground is the page's own column, edge to edge. */
 .ui3 :is(main, #tp-page):has(.pn.bi), .ui3 .tp-main-page:has(.pn.bi) { background: #f6f8f7; }
+.ui3.ui3:has(.pn.bi) header:is(.m-top, .m-mtop) { background: #f6f8f7; }
 .ui3 .bi :is(h1, h2, p, ul, dl, dd, table) { margin: 0; }
 .ui3 .bi ul { padding: 0; list-style: none; }
 .ui3.ui3 .bi-page h1 { font: 700 var(--m-fs-28)/1.18 var(--m-f-display); letter-spacing: -.028em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
 .ui3.ui3 .bi-page h2 { font: 700 var(--m-fs-18)/1.28 var(--m-f-display); letter-spacing: -.014em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
 .ui3.ui3 .bi-page small { font-size: var(--m-fs-14); line-height: 1.4; color: var(--bi-mut); font-weight: 500; }
-.ui3 .bi-page { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); padding: 8px 0 24px; }
+.ui3 .bi-page { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); padding: 16px 0 24px; }
 .ui3 .bi-page button { font-family: inherit; }
 .ui3 .bi-page .w, .ui3.ui3 .bi-page small.w { color: var(--bi-bad); font-weight: 700; }
 .ui3 .bi-mute { color: var(--bi-mut); }
@@ -49,14 +50,14 @@
 .ui3 .bi-g.alone { grid-template-columns: minmax(0, 1fr); }
 .ui3 .bi-g > div > .bi-card + .bi-card { margin-top: 16px; }
 .ui3 .bi-none { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 28px 24px; }
-.ui3 .bi-foot { margin-top: 14px; color: var(--bi-mut); }
+.ui3.ui3 .bi .bi-foot { margin-top: 14px; color: var(--bi-mut); }
 .ui3.ui3 .bi .bi-news { display: block; width: 100%; margin: 0 0 16px; padding: 12px 20px; border: 1px solid var(--bi-line); border-radius: 12px; background: #eaf5f0; color: var(--bi-ink); font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-align: left; cursor: pointer; }
 .ui3 .bi-news b { color: var(--bi-go); margin-left: 6px; }
 
 /* ---------- the four numbers, and the stages ---------- */
 .ui3 .bi-k { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
 .ui3 .bi-k.stages { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-.ui3 .bi-k.stages.six { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.4fr); }
+.ui3 .bi-k.stages.six { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.55fr); }
 .ui3 .bi-k > div { display: flex; flex-direction: column; min-width: 0; padding: 14px 20px 16px; border-left: 1px solid var(--bi-line); }
 .ui3 .bi-k > div:first-child { border-left: 0; }
 .ui3 .bi-k b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; margin: 2px 0 9px; font: 700 var(--m-fs-28)/1.25 var(--m-f-display); letter-spacing: -.025em; }
@@ -67,11 +68,17 @@
 .ui3 .bi-bar i.over { position: absolute; left: 0; top: 0; }
 
 /* ---------- the chart ---------- */
-.ui3 .bi-leg { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-bottom: 10px; color: var(--bi-mut); font-size: var(--m-fs-14); }
+.ui3 .bi-leg { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; margin-bottom: 8px; }
+.ui3 .bi-leg b { font-size: var(--m-fs-16); }
+.ui3 .bi-leg p { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--bi-mut); font-size: var(--m-fs-14); }
 .ui3 .bi-leg i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
 .ui3 .bi-chart { position: relative; }
 .ui3 .bi-chart svg { display: block; }
 .ui3 .bi-chart svg text { font-family: var(--m-f-text); }
+/* A block rises a little under the pointer or the keyboard, and stays put for those who asked for no motion. */
+.ui3 .bi-block { transition: transform .16s ease-out; }
+.ui3 .bi-block.up { transform: translateY(-3px); }
+@media (prefers-reduced-motion: reduce) { .ui3 .bi-block { transition: none; } .ui3 .bi-block.up { transform: none; } }
 .ui3 .bi-months { position: absolute; inset: 0; display: flex; }
 .ui3.ui3 .bi .bi-months button { flex: 1 1 0; min-width: 0; min-height: 0; height: 100%; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
 .ui3 .bi-tip { position: absolute; top: 34px; z-index: 2; display: grid; gap: 3px; min-width: 176px; padding: 10px 12px; border: 1px solid var(--bi-line); border-radius: 11px; background: #fff; box-shadow: 0 8px 24px rgba(16, 32, 27, .14); font-size: var(--m-fs-14); pointer-events: none; }
@@ -90,6 +97,7 @@
 .ui3 .bi-tab td small { display: block; }
 .ui3 .bi-tab .r { text-align: right; }
 .ui3 .bi-tab td.r { white-space: nowrap; }
+.ui3.ui3 .bi .bi-tab td .bi-lk { white-space: nowrap; }
 .ui3 .bi-tab tr.on td { background: #eff7f3; }
 @media (hover: hover) { .ui3 .bi-tab:not(.bi-form) tbody tr:hover td { background: #f6faf8; } .ui3 .bi-tab:not(.bi-form) tbody tr.on:hover td { background: #eff7f3; } }
 .ui3.ui3 .bi .bi-who { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 28px; padding: 0; border: 0; background: none; color: var(--bi-ink); font: 700 var(--m-fs-14)/1.3 var(--m-f-text); text-align: left; }
@@ -109,10 +117,10 @@
 .ui3 .bi-tabs > * { display: flex; gap: 24px; }
 .ui3.ui3 .bi .bi-tabs button { position: relative; min-height: 40px; padding: 0 0 6px; border: 0; background: none; color: var(--bi-mut); font: 600 var(--m-fs-16)/1.2 var(--m-f-text); cursor: pointer; }
 .ui3.ui3 .bi .bi-tabs :is([aria-current], [aria-pressed="true"]) { color: var(--bi-ink); font-weight: 700; }
-.ui3.ui3 .bi .bi-tabs :is([aria-current], [aria-pressed="true"])::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2.5px; background: var(--bi-ink); }
+.ui3.ui3 .bi .bi-tabs [aria-current]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2.5px; background: var(--bi-ink); }
 
 /* ---------- the panel at the right ---------- */
-.ui3 .bi-side h2 { margin-bottom: 12px; }
+.ui3.ui3 .bi .bi-side h2 { margin-bottom: 12px; }
 .ui3 .bi-risks li { display: flex; gap: 11px; padding: 13px 0; border-top: 1px solid var(--bi-row); }
 .ui3 .bi-risks li > :first-child { flex: none; }
 .ui3 .bi-risks li > div { min-width: 0; }
@@ -128,7 +136,7 @@
 .ui3 .bi-id > :first-child { flex: none; }
 .ui3 .bi-id > div { flex: 1 1 auto; min-width: 0; }
 .ui3 .bi-id > div b { display: block; font-size: var(--m-fs-16); overflow-wrap: anywhere; }
-.ui3 .bi-id > h2 { flex: 1 1 auto; margin: 0; }
+.ui3.ui3.ui3 .bi .bi-id > h2:first-child { flex: 1 1 auto; margin: 0; }
 .ui3.ui3 .bi .bi-x { display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; margin: -4px -8px -4px 0; border: 0; border-radius: 9px; background: none; color: var(--bi-mut); cursor: pointer; }
 .ui3.ui3 .bi .bi-logo { min-height: 0; padding: 0; border: 0; background: none; cursor: pointer; }
 .ui3.ui3 .bi .bi-worth { flex: none; min-height: 0; padding: 0; border: 0; background: none; color: var(--bi-ink); font: 700 var(--m-fs-16)/1.3 var(--m-f-text); cursor: pointer; }
@@ -166,14 +174,14 @@
 .ui3 .bi-in.no { border-style: dashed; color: #5f6d67; font-weight: 500; }
 .ui3.ui3 .bi .bi-in select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .ui3 .bi-in:focus-within { outline: 2px solid var(--bi-go); outline-offset: 2px; }
-.ui3.ui3.ui3 .bi .bi-price .mo-in { width: 136px; min-height: 40px; height: 40px; padding: 0 12px; border: 1px solid var(--bi-field); border-radius: 9px; background: #fff; font: 600 var(--m-fs-14)/1.3 var(--m-f-text); }
+.ui3.ui3.ui3 .bi .bi-price .mo-in { margin: 0; width: 136px; min-height: 40px; height: 40px; padding: 0 12px; border: 1px solid var(--bi-field); border-radius: 9px; background: #fff; font: 600 var(--m-fs-14)/1.3 var(--m-f-text); }
 .ui3.ui3.ui3 .bi .bi-price.no .mo-in { border-style: dashed; font-weight: 500; }
 .ui3 .bi .bi-price .mo-ask { margin: 0; }
 .ui3 .bi .bi-price .mo-err { max-width: 220px; }
-.ui3 .bi .bi-form .add .mo-find { max-width: 420px; margin: 0; }
+.ui3.ui3 .bi .bi-addrow .mo-find { max-width: 420px; margin: 0; }
 .ui3 .bi-asks { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .ui3 .bi-opt { display: flex; gap: 9px; margin-top: 12px; }
-.ui3.ui3 .bi .bi-opt button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 4px; border: 1px solid var(--bi-field); border-radius: 11px; background: #fff; color: var(--bi-ink); font: 700 var(--m-fs-14)/1.2 var(--m-f-text); cursor: pointer; }
+.ui3.ui3 .bi .bi-opt button { display: flex; align-items: center; justify-content: center; text-align: center; flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 4px; border: 1px solid var(--bi-field); border-radius: 11px; background: #fff; color: var(--bi-ink); font: 700 var(--m-fs-14)/1.2 var(--m-f-text); cursor: pointer; }
 .ui3.ui3 .bi .bi-opt button[aria-pressed="true"] { border: 2px solid var(--bi-go); background: #eaf5f0; color: var(--bi-go); }
 .ui3 .bi-own { max-width: 240px; margin-top: 12px; }
 

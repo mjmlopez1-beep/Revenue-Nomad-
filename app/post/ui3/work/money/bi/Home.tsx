@@ -5,8 +5,8 @@
  * clients as a table, and beside them what could change the plan, one client, or one month. The numbers are lib/moneyPage.ts's
  * and lib/moneyAim.ts's. On a narrow page a client and a month open as Money's own pages.
  */
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { WIN_CHOICES, aimHead, aimNumbers, changesOf, changesTitle, clientHead, dayFull, sharesOf, shortOf, sinceOf, standOf, startBy, winTime, type Aim, type StartBy, type WinMonths } from "@/lib/moneyAim";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { WIN_CHOICES, aimHead, aimNumbers, changesOf, changesTitle, clientHead, dayFull, examplePage, sharesOf, shortOf, sinceOf, standOf, startBy, winTime, type Aim, type StartBy, type WinMonths } from "@/lib/moneyAim";
 import type { ClientView, DealView, Face, MoneyPage } from "@/lib/moneyTypes";
 import { useToast } from "../../../../../ui/shared";
 import { usePipeline } from "../../../../pipelineStore";
@@ -178,25 +178,27 @@ function Numbers({ page }: { page: MoneyPage }) {
         cell("You need", usd(n.need), "a month", <Bar n={1} of={1} c="#a9b7b1" />)
       )}
       {n.need === null ? cell("Best case, next 12 months", usd(page.sum.best), null, <Bar n={1} of={1} c="#4fa583" />) : cell("Months covered", `${n.best} of ${n.of}`, `best case, ${n.signedOnly} signed`, <Bar n={n.best} of={n.of} c="#4fa583" over={n.signedOnly} overC="#0e6b4f" />)}
-      {cell("Signed, next 12 months", usd(n.signed), page.sum.best > n.signed ? `of ${usd(page.sum.best)} best case` : null, <Bar n={n.signed} of={page.sum.best} c="#0e6b4f" />)}
+      {cell("Signed, next 12 months", usd(n.signed), null, <Bar n={n.signed} of={page.sum.best} c="#0e6b4f" />)}
       {n.need === null
         ? cell("One-time projects", usd(page.sum.once), page.sum.onceMaybe ? `${usd(page.sum.onceMaybe)} proposed` : "signed", <Bar n={page.sum.once} of={page.sum.once + page.sum.onceMaybe} c="#a9b7b1" />)
         : n.short
-          ? cell(n.short.upTo ? "Short, up to" : "Short", usd(n.short.by), n.short.when === "every month" ? "every month" : `a month ${n.short.when}`, <Bar n={n.short.by} of={n.need} c="#b8432f" />, true)
-          : cell("Short", "$0", "every month reaches your goal", <Bar n={0} of={1} c="#b8432f" />)}
+          ? cell(`Short ${n.short.when}`, `${n.short.upTo ? "Up to " : ""}${usd(n.short.by)}`, "a month", <Bar n={n.short.by} of={n.need} c="#b8432f" />, true)
+          : cell("Short", "$0", "a month", <Bar n={0} of={1} c="#b8432f" />)}
     </section>
   );
 }
 
 /* ---------- the table ---------- */
 
-/** Before the first client: one thing to do. */
+/** Before the first client: what the page will show, on made-up clients. */
 function Nobody() {
-  const { go } = useMo();
+  const { page, wide } = useMo();
+  const x = useMemo(() => examplePage(page.today), [page.today]);
   return (
-    <section className="bi-card bi-none">
-      <h2>Merlin tells you the day to start looking for your next client.</h2>
-      <Btn onClick={() => go({ k: "start" })}>Add your clients</Btn>
+    <section className="bi-card bi-pd" aria-label="An example of the next 12 months">
+      <span className="bi-tag calm">Example</span>
+      <Legend page={x} />
+      <BiChart page={x} h={wide ? 400 : 280} start={startBy(x, 3)} />
     </section>
   );
 }
@@ -333,7 +335,7 @@ function PlanSide({ client }: { client: (id: string) => void }) {
           See all {waiting} moves
         </button>
       )}
-      {parts.length > 0 && (
+      {parts.length > 1 && (
         <div className="bi-split">
           <b>Who pays you each month</b>
           <div aria-hidden="true">

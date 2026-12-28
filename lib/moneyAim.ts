@@ -121,7 +121,7 @@ export interface AimNumbers {
   short: { by: number; upTo: boolean; n: number; when: string } | null;
 }
 const monthShort = (m: string) => shortDay(`${m}-01`).split(" ")[0];
-/** The short months in words: "from Aug", "Mar to May", "in Jan and from Aug". More than two stretches: how many months, and the first. */
+/** The short months in words: "from Aug", "Mar to May", "in Dec, Jan and from Aug". More than two stretches: how many months, and the first. */
 function whenShort(months: MoneyPage["months"]): string {
   const runs: { from: number; to: number }[] = [];
   months.forEach((m, i) => {
@@ -133,8 +133,10 @@ function whenShort(months: MoneyPage["months"]): string {
   const n = runs.reduce((k, r) => k + r.to - r.from + 1, 0);
   if (n === months.length) return "every month";
   if (runs.length > 2) return `in ${n} months, first ${monthShort(months[runs[0].from].month)}`;
-  const say = runs.map((r) => (r.to === months.length - 1 ? `from ${monthShort(months[r.from].month)}` : r.from === r.to ? `in ${monthShort(months[r.from].month)}` : `${monthShort(months[r.from].month)} to ${monthShort(months[r.to].month)}`));
-  return say.join(" and ");
+  const name = (i: number) => monthShort(months[i].month);
+  const say = runs.flatMap((r) => (r.to === months.length - 1 ? [`from ${name(r.from)}`] : r.to - r.from < 2 ? months.slice(r.from, r.to + 1).map((_, k) => name(r.from + k)) : [`${name(r.from)} to ${name(r.to)}`]));
+  const words = say.length > 1 ? `${say.slice(0, -1).join(", ")} and ${say[say.length - 1]}` : say[0];
+  return /^from| to /.test(say[0]) ? words : `in ${words}`;
 }
 export function aimNumbers(page: Pick<MoneyPage, "months" | "sum" | "goal">): AimNumbers {
   const goals = page.months.filter((m) => m.goal !== null);
