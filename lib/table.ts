@@ -19980,7 +19980,7 @@ function ownIndustry(s: State, node: CompanyNode, now: string, title?: string): 
   if (node.seedFields.industry || s.values[k]) return false;
   const v = s.values[fkey(node.id, "about")];
   const about = v ? (v.status === "live" && isSystem(v.by) ? v.value : "") : (node.seedFields.about ?? "");
-  const found = industryFromWords(node.name, [about, title].filter(Boolean).join(" | "));
+  const found = industryFromWords(node.name, about, title);
   if (!found) return false;
   s.values[k] = { value: found, by: ABOUT_BY, at: now, status: "live" };
   return true;
@@ -20115,7 +20115,7 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
         delete s.verifications[k];
       } else if (!next && stored && !posted) {
         // What its own words named, with no label underneath (ownIndustry), stands while they still name it.
-        if (base === null && (membersSpoke(s, k) || industryFromWords(node.name, [text, title].filter(Boolean).join(" | ")) === stored.value)) return;
+        if (base === null && (membersSpoke(s, k) || industryFromWords(node.name, text, title) === stored.value)) return;
         delete s.values[k];
         delete s.verifications[k];
       }

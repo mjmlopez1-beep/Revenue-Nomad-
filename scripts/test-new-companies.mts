@@ -63,23 +63,80 @@ writeFileSync(path.join(dir, "intel.json"), JSON.stringify(state));
 const { industryFromWords } = await import("../lib/industryMap");
 const { RN_INDUSTRIES } = await import("../lib/tableFields");
 const says = (what: string, text: string, want: string | null) => eq(`words: ${what}`, industryFromWords("Alderbrook", text), want);
-says("freight", "Alderbrook delivers global freight solutions with vetted carriers and round the clock service.", "Freight & Trucking");
-says("a mortgage broker, after 'to take advantage of'", "To take advantage of our rates call our Tulsa mortgage broker or fill out the online form.", "Mortgage & Lending");
-says("care given", "Virtual therapy for kids, teens, adults and families. Covered by most plans.", "Health Care");
-says("its own software", "The leading trade finance software and solutions provider for banks and corporations.", "SaaS");
+const titled = (what: string, title: string, want: string | null, text = "Careful work for families and farms across the whole of the county.") => eq(`words: ${what}`, industryFromWords("Alderbrook", text, title), want);
+// What it says of itself: "we are a", "<name> is a", "our ... company", or its homepage's title.
+says("we are a", "We are a family-owned, full-service trucking company serving nine states since 1980.", "Freight & Trucking");
+says("its name is a", "Founded in 1990, Alderbrook is a boutique law firm for founders in Tulsa.", "Law Firms & Legal Departments");
+says("its name with a legal ending", "Alderbrook, Inc. is an independent insurance agency based in Reno.", "Insurance & Health Plans");
+says("one of the", "Alderbrook is one of the oldest community bank groups. We are a community bank with nine branches.", "Banking & Credit Unions");
+says("our ... company", "Our family trucking company moves steel and timber across four states, day and night.", "Freight & Trucking");
+says("as a", "As a commercial roofing contractor in Ohio, we fix what the storm took off.", "Specialty Trades & Subcontractors");
+says("care it gives", "Alderbrook is a virtual primary care practice for adults and families.", "Health Care");
+says("whom it serves after what it is", "Alderbrook is a marketing agency for law firms and dental practices.", "Advertising & Media Agencies");
+says("its own software", "Alderbrook is the leading trade finance software and solutions provider for banks.", "SaaS");
 says("its own software, named with its name", "Streamline your builds with Alderbrook's jobsite management software. Connect every crew.", "SaaS");
 says("software that uses AI is not an AI maker", "Alderbrook is payroll software for bakeries, with artificial intelligence that reads every invoice.", "SaaS");
-says("a title alone", "Welcome to Alderbrook | Commercial Roofing Contractor in Ohio", "Specialty Trades & Subcontractors");
-says("a nonprofit", "Alderbrook Camp is a lakeside nonprofit that brings families together each summer.", "Nonprofit & Associations");
-says("whom it serves is not what it is", "We help law firms and accounting firms win more clients. Trusted by every law firm in town.", null);
-says("a platform for nonprofits is not one", "We sell donation tools for nonprofit organizations. We make giving simple.", null);
-says("its clients", "Our clients include a credit union. We have worked with them since 1990.", null);
-says("a case study", "Case study: how a staffing agency doubled its placements with our coaching.", null);
-says("where its founders came from", "Former law firm partners build better contracts for growing companies everywhere.", null);
-says("two industries say nothing", "We are a law firm and a staffing agency in one building, serving Ohio since 1990.", null);
-says("technology for an industry says nothing", "Our technology changes how a freight brokerage works, from the first call to the last mile.", null);
-says("nothing said", "We make things better for everyone, every single day of the year.", null);
-says("too little to go on", "Our law firm", null);
+says("a nonprofit", "We are a lakeside nonprofit that brings families together each summer.", "Nonprofit & Associations");
+titled("a title with its trade", "Alderbrook | Commercial Roofing Contractor in Ohio", "Specialty Trades & Subcontractors");
+titled("a title with its service", "Alderbrook - Home Loans in Tulsa", "Mortgage & Lending");
+titled("a title with its product", "Alderbrook | Construction Management Software", "SaaS");
+// Anything else gives nothing: blank beats wrong.
+const TRICKY = [
+  "The company makes ropes and rigging used in commercial construction and at sea.",
+  "Bread and broth. The primary care your gut deserves, every single morning.",
+  "Our founder left a private equity firm in 2012 to bake bread for the neighborhood.",
+  "As seen in the New York newspaper of record, and loved by bakers everywhere.",
+  "Free home loans of any mattress for thirty nights, and free returns after that.",
+  "Alderbrook is a proud nonprofit sponsor and a maker of fine wool blankets.",
+  "Alderbrook is a friend to every law firm in the county, and to their dogs.",
+  "Alderbrook is a former insurance company building with forty sunny lofts.",
+  "We are a favorite of every staffing agency in town for lunch on a Friday.",
+  "We are not a law firm and do not give legal advice of any kind to anyone.",
+  "Alderbrook is not a private lender. We print tickets for small theaters.",
+  "If we are a law firm in your eyes, we have done our paperwork too well.",
+  "\"We are a law firm in Ohio and Alderbrook saved us weeks,\" says a partner there.",
+  "A law firm in Ohio saved twenty hours a week with help from Alderbrook.",
+  "A community bank cut its costs by half. Read how the work was done.",
+  "Our insurance company asked us for photos, so we built a better camera bag.",
+  "Our clients include a credit union. We have worked with them since 1990.",
+  "Our client is a law firm with nine offices and one very old printer.",
+  "Case study: how a staffing agency doubled its placements with our coaching.",
+  "Former law firm partners build better contracts for growing companies everywhere.",
+  "We help law firms and accounting firms win more clients. Trusted by every law firm in town.",
+  "We sell donation tools for nonprofit organizations. We make giving simple.",
+  "We are a law firm and a staffing agency in one building, serving Ohio since 1990.",
+  "We are a bakery and craft brewery on the corner of Main and Third.",
+  "We are a craft brewery and restaurant on the corner of Main and Third.",
+  "Our technology changes how a freight brokerage works, from the first call to the last mile.",
+  "Alderbrook is a home care favorite: soap, brushes and a mop that lasts.",
+  "Alderbrook is a law firm marketing company that also paints very large signs.",
+  "Alderbrook is a private equity backed maker of garden chairs and tables.",
+  "We are a charter school photography company with nine cameras and a van.",
+  "We are a pet food brand made in small batches by people who love cats.",
+  "Alderbrook is a mobile veterinary urgent care van for horses and their people.",
+  "We are a car primary care shop: oil, brakes and a kind word for all.",
+  "We are an IT consulting firm that keeps the lights on for nine towns.",
+  "We are a food bank and community pantry open every day but Sunday.",
+  "Works like a bridge lender for your weekend: borrow time now, pay it back Monday.",
+  "Better than your insurance agency, kinder than your dentist, and open late.",
+  "Trusted by a commercial real estate firm, a hotel group and two museums.",
+  "Imagine we are a travel agency for your books: we send them on long trips.",
+  "People think we are a funeral home. We build quiet rooms for loud offices.",
+  "Our fabrics hang in a luxury hotel near you, and in a boutique hotel in Rome.",
+  "Designed for the general contractor who has everything but a good pencil.",
+  "Alderbrook is where a fitness studio buys its mats, bells and mirrors.",
+  "Alderbrook is the pest control your garden never knew it wanted: ladybugs.",
+  "We are a solar company supplier of brackets, bolts and long steel rails.",
+  "The founders met at a venture studio and now grow mushrooms in a cellar.",
+  "We print menus for a restaurant group, a brewery and a pizzeria downtown.",
+  "It feels like a private school for your puppy, with naps and a report card.",
+  "We were a trucking company once. Today we restore old wooden boats.",
+  "Alderbrook, once a newspaper, prints wallpaper for very small rooms.",
+  "We make things better for everyone, every single day of the year.",
+  "Our law firm",
+];
+for (const t of TRICKY) says(`nothing from "${t.slice(0, 70)}"`, t, null);
+for (const t of ["Best Law Firm Website Design", "How to Choose a Law Firm in Tulsa", "Find a Community Bank Near You", "Law Firm Marketing | Alderbrook", "Compare Home Loans in Minutes", "Top Staffing Agency Reviews", "Commercial Construction News", "Hotel Group Discounts", "Free Home Loans of Any Mattress"]) titled(`nothing from the title "${t}"`, t, null);
 check("words: every value is on the list", ["Freight & Trucking", "Mortgage & Lending", "Health Care", "SaaS"].every((x) => RN_INDUSTRIES.includes(x)));
 {
   const src = (await import("node:fs")).readFileSync(path.join(import.meta.dirname, "../lib/industryMap.ts"), "utf8");
