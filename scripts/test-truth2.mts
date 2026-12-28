@@ -348,7 +348,7 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
   eq("  and a customer's job right over the team's first name stays the customer's", [who(quoted("Arlo", `<p>Owner / Founder</p><div><h3>Renee Oduya</h3><p>CEO</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`))], [["Renee Oduya", "Marcus Bell"]]);
   // The customer's name and job on one line, or on two, over a list in plain text: the company gets no leader from it, named or not.
   const plain = `<p>Renee Oduya</p><p>CEO</p><p>Marcus Bell</p><p>CFO</p>`;
-  const list = (body: string) => { const g = peopleOn(page(`<h1>Our team</h1>${body}`)); return [g.top, g.fns.Finance, /Sales/.test(JSON.stringify(g))]; };
+  const list = (body: string) => { const g = peopleOn(page(`<h1>Our team</h1>${body}`)); return [g.top, g.fns.Finance, "Sales" in g.fns]; };
   const said1 = "“The orders now leave our back door well before noon, every day.”";
   eq("people: a quote's signature with a job over a plain list says nothing of the company", [
     `<p>${said1}</p><p>Arlo, VP of Sales</p>${plain}`,
