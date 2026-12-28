@@ -68,7 +68,8 @@ const textOf = (html: string) =>
 const bodyOf = (html: string) => html.replace(/<script[\s\S]*?<\/script>/gi, "");
 
 async function get(path: string): Promise<{ status: number; html: string }> {
-  const r = await fetch(BASE + path, { redirect: "manual", headers: { accept: "text/html" } });
+  // A connection of its own: between two pages the checks can work for longer than the server keeps an idle one open (5 s).
+  const r = await fetch(BASE + path, { redirect: "manual", headers: { accept: "text/html", connection: "close" } });
   return { status: r.status, html: await r.text() };
 }
 
