@@ -2,6 +2,7 @@
 
 /** Community, Referrals in the look of Dec 28, 2026 (RN_COMM3): what waits for the member, what they referred, and the ways to work together. The actions are ReferralsView.tsx's own. */
 import { useMemo, useState, type ReactNode } from "react";
+import type { FractionalRec } from "@/lib/tableTypes";
 import { formerLine } from "@/lib/formerName";
 import { PASS_DAILY, type LeadRec, type PeersView, type TeamRec } from "@/lib/peersCore";
 import { useToast } from "../../../../../ui/shared";
@@ -21,7 +22,7 @@ import { WIc } from "../../icons";
 import { an, coOf, daysAgo, low, referralsHead, referredLine } from "../heads";
 import { HowCredits } from "../pieces";
 import { onePerson, partnerRows } from "./Partners3";
-import { Company, Head, Person, RowsWait, num } from "./pieces3";
+import { Ground, Company, Head, Person, RowsWait, num } from "./pieces3";
 
 const FEW = 5;
 /** The page's one sentence: who referred what, else what is there to do. */
@@ -31,7 +32,7 @@ export function referralsLine(x: { leads: LeadRec[]; asks: TeamRec[]; taken: Lea
   return referralsHead({ leads: x.leads, asks: x.asks, taken: x.taken });
 }
 
-export function Referrals3({ peers, failed, openTeam, openPartners }: { peers: PeersView | null; failed: string | null; openTeam: (id: string) => void; openPartners: () => void }) {
+export function Referrals3({ peers, records, failed, openTeam, openPartners }: { peers: PeersView | null; /** Everyone in Fractionals, once they are in: a partner is counted once. */ records: FractionalRec[]; failed: string | null; openTeam: (id: string) => void; openPartners: () => void }) {
   const c = useApp();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -52,10 +53,10 @@ export function Referrals3({ peers, failed, openTeam, openPartners }: { peers: P
   };
   if (!peers)
     return (
-      <div className="bi-page">
+      <Ground>
         <Head title="Referrals" line={failed ? "Your referrals didn't load." : undefined} />
         {failed ? <Failed what="Your referrals" retry={() => window.location.reload()} /> : <div className="bi-card c3-tab"><RowsWait line="Loading your referrals" rows={5} /></div>}
-      </div>
+      </Ground>
     );
   const sentBy = new Map(peers.sent.map((l) => [l.id, l]));
   const picOf = (id?: string) => peers.connected?.find((p) => p.id === id)?.pic;
@@ -65,7 +66,7 @@ export function Referrals3({ peers, failed, openTeam, openPartners }: { peers: P
   const first = !!taken || leads.length > 0;
   return (
     <>
-      <div className="bi-page">
+      <Ground>
         <Head title="Referrals" line={referralsLine({ leads, asks, taken, none: !list.length })}>
           {list.length > 0 && (
             <button type="button" className="bi-btn" onClick={() => setRefer(true)} data-refer>
@@ -161,11 +162,11 @@ export function Referrals3({ peers, failed, openTeam, openPartners }: { peers: P
           </section>
         )}
         {peers.passesLeft <= 3 && <p className="c3-say">{peers.passesLeft === 0 ? "You can refer again tomorrow." : `${peers.passesLeft} of ${PASS_DAILY} referrals left today.`}</p>}
-        <Together peers={peers} openTeam={openTeam} openPartners={openPartners} />
-        <div className="c3-foot">
+        <Together peers={peers} records={records} openTeam={openTeam} openPartners={openPartners} />
+        <div className="c3-foot cmx">
           <HowCredits />
         </div>
-      </div>
+      </Ground>
       {refer && <PassSheet from="record" infos={c.infos} onClose={() => setRefer(false)} />}
     </>
   );
@@ -232,11 +233,11 @@ function Ask({ t, pic, first, busy, onAnswer, onOpen }: { t: TeamRec; pic?: Pic;
   );
 }
 
-function Together({ peers, openTeam, openPartners }: { peers: PeersView; openTeam: (id: string) => void; openPartners: () => void }) {
+function Together({ peers, records, openTeam, openPartners }: { peers: PeersView; records: FractionalRec[]; openTeam: (id: string) => void; openPartners: () => void }) {
   const c = useApp();
   const [on, setOn] = useState<string | null>(null);
   const { groups } = useMemo(() => partnerGroups(c.infos, c.me), [c.infos, c.me]);
-  const n = useMemo(() => onePerson(partnerRows(groups, []), null).length, [groups]);
+  const n = useMemo(() => onePerson(partnerRows(groups, records), null).length, [groups, records]);
   const live = peers.teams.filter((t) => t.status !== "ended" && t.status !== "declined");
   const one = live.length === 1 && live[0].status === "active" ? live[0] : null;
   const row = (k: string, icon: "users" | "msg" | "flag", title: string, line: string, label: string, go: (() => void) | null, body?: ReactNode) => (
@@ -264,7 +265,7 @@ function Together({ peers, openTeam, openPartners }: { peers: PeersView; openTea
       <ul className="bi-card c3-ways">
         {!c.me.icp
           ? row("partners", "users", "Referral partners", "Say who your clients are first", "Set ideal client", c.openProfile)
-          : row("partners", "users", "Referral partners", c.waiting ? "Finding people who worked with companies like your clients" : n ? `${plural(n, "seat")} at companies like your clients` : "Nobody at companies like your clients yet", "See partners", openPartners)}
+          : row("partners", "users", "Referral partners", c.waiting || !records.length ? "Finding people who worked with companies like your clients" : n ? `${plural(n, "fractional")} worked at companies like your clients` : "Nobody at companies like your clients yet", "See partners", openPartners)}
         {row("circle", "msg", "Your circle", peers.circle ? (peers.circle.unread ? `${plural(peers.circle.unread, "new post")} in ${peers.circle.name}` : peers.circle.name) : "A circle is 6 to 8 fractionals who meet once a month", peers.circle ? "See circle" : peers.offer?.id ? "Join a circle" : "Start a circle", null, <CircleSection circle={peers.circle ?? null} offer={peers.offer ?? null} heading={false} />)}
         {row("teams", "flag", "Pitch together", one ? `You and ${one.with.first} are pitching ${low(coOf(one))}` : live.length ? `You have ${plural(live.length, "team")}` : "Pair up with one fractional to win one company", live.length ? "See teams" : "Find a partner", live.length ? null : () => c.openPage("peers"), <Teams teams={peers.teams} onOpen={openTeam} />)}
       </ul>

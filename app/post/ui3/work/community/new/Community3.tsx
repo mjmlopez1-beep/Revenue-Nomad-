@@ -73,12 +73,12 @@ export function Community3({ tab }: { tab: "fractionals" | "referrals" }) {
     toTop(root.current, window);
   }, [partners]);
   return (
-    <WorkMain group="Community" title={partners ? "Referral partners" : tab === "referrals" ? "Referrals" : "Fractionals"} cls={`w3-cm w3-cm-${tab} cmx c3m`}>
-      <div className="pn bi c3" ref={root}>
+    <WorkMain group="Community" title={partners ? "Referral partners" : tab === "referrals" ? "Referrals" : "Fractionals"} cls={`w3-cm w3-cm-${tab} c3m`}>
+      <div ref={root}>
         {partners ? (
           <Partners3 records={records} ready={!!data || !!failed} reload={load} back={() => goPartners(false)} />
         ) : tab === "referrals" ? (
-          <Referrals3 peers={peers} failed={peersFailed} openTeam={setSpace} openPartners={() => goPartners(true)} />
+          <Referrals3 peers={peers} records={records} failed={peersFailed} openTeam={setSpace} openPartners={() => goPartners(true)} />
         ) : (
           <FractionalsView records={records} data={data} failed={failed} load={load} peers={peers} peersFailed={!!peersFailed} startConnected={connected} look={{ Page: FractionalsTable, Filters: Filters3 }} />
         )}

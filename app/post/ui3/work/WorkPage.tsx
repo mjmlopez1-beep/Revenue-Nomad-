@@ -29,9 +29,11 @@ const Messages = onDemand((loading) => dynamic(() => import("./community/Message
 
 // Community in the look of Dec 28, 2026 (RN_COMM3): its code and its colors come only where it is on.
 const Community3 = onDemand((loading) => dynamic(() => import("./community/new/Community3").then((m) => m.Community3), { ssr: false, loading }), { wait: waitOf("Fractionals") });
+const Messages3 = onDemand((loading) => dynamic(() => import("./community/new/Messages3").then((m) => m.Messages3), { ssr: false, loading }), { wait: waitOf("Messages") });
 
 export function WorkPage({ k }: { k: Ui3WorkKey }) {
   const { me } = useApp();
+  if (me.comm3 && k === "w:messages") return <Messages3 />;
   if (k === "w:messages") return <Messages />;
   if (me.comm3 && (k === "w:fractionals" || k === "w:referrals")) return <Community3 tab={k === "w:referrals" ? "referrals" : "fractionals"} />;
   if (k === "w:fractionals" || k === "w:referrals") return <Community tab={k === "w:referrals" ? "referrals" : "fractionals"} />;

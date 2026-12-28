@@ -18,7 +18,7 @@ import type { FxLook } from "../FractionalsView";
 import type { Door } from "../doors";
 import { INVITE_LIST_MAX, InviteSheetBody } from "../InviteSheet";
 import { HowCredits } from "../pieces";
-import { Company, Head, Person, PersonAct, RowsWait, num, seatTime } from "./pieces3";
+import { Ground, Company, Head, Person, PersonAct, RowsWait, num, seatTime } from "./pieces3";
 
 /** Rows before "See more": the first screen of a computer. */
 const FIRST = 9;
@@ -48,7 +48,7 @@ export function FractionalsTable({ x }: { x: FxLook }) {
   const row = (r: FractionalRec, d?: Door) => <Row key={r.id} r={r} d={d} x={x} on={picks.has(r.id)} full={full} flip={() => flip(r)} />;
   return (
     <>
-      <div className="bi-page">
+      <Ground>
         <Head title="Fractionals" line={x.line}>
           <button type="button" className="bi-btn" onClick={x.openYou} data-your-card>
             Your card
@@ -85,7 +85,7 @@ export function FractionalsTable({ x }: { x: FxLook }) {
             Up to {INVITE_LIST_MAX} people at a time. Send these first.
           </p>
         )}
-        {x.state}
+        {x.state && <div className="cmx c3-state">{x.state}</div>}
         <div className="bi-card c3-tab">
           <form
             className="c3-find"
@@ -115,15 +115,15 @@ export function FractionalsTable({ x }: { x: FxLook }) {
               </button>
             )}
           </form>
-          {x.onNow}
+          {x.onNow && <div className="cmx c3-on">{x.onNow}</div>}
           {x.inConnected ? (
-            <div className="c3-conn">{x.connected}</div>
+            <div className="c3-conn cmx">{x.connected}</div>
           ) : x.failed ? (
             <Failed what="Fellow fractionals" retry={x.retry} />
           ) : !x.ready ? (
             <RowsWait line="Loading fellow fractionals" />
           ) : !all ? (
-            x.settled ? <div className="c3-none">{x.noOne}</div> : <RowsWait line="Loading fellow fractionals" />
+            x.settled ? <div className="c3-none cmx">{x.noOne}</div> : <RowsWait line="Loading fellow fractionals" />
           ) : (
             <>
               <table className="c3-t c3-fx" data-fx-list>
@@ -163,13 +163,13 @@ export function FractionalsTable({ x }: { x: FxLook }) {
             </>
           )}
         </div>
-        {x.mutedList}
+        {x.mutedList && <div className="cmx">{x.mutedList}</div>}
         {!x.inConnected && (
-          <div className="c3-foot">
+          <div className="c3-foot cmx">
             <HowCredits />
           </div>
         )}
-      </div>
+      </Ground>
       {asking && (
         <Sheet title={`Invite ${n} ${n === 1 ? "person" : "people"}`} onClose={close} lg>
           <InviteSheetBody picks={[...picks.values()].map((r) => ({ who: `r:${r.id}`, name: r.name!, title: leadTitle(r) }))} onDone={close} />

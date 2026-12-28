@@ -726,7 +726,11 @@ export const takeOpenedPods = (): URLSearchParams | null => {
 export const podsOpenedDone = () => {
   podsDone = true;
 };
+/** Pods in the look of Dec 28, 2026 (RN_COMM3): the same page, on Community's ground. */
+const Pods3L = onDemand((loading) => dynamic(() => import("../ui3/work/community/new/Pods3").then((m) => m.Pods3), { ssr: false, loading }), { wait: pageWait });
 function PodsP() {
+  const c = useApp();
+  if (c.me.comm3) return <Pods3L />;
   return <PodsPageL />;
 }
 
@@ -770,7 +774,7 @@ export const PAGES: Partial<Record<ShellPage | "home2" | "companies2" | "company
   agent: { title: "Agent access", component: AgentP, ownStrip: true, mainClass: (c) => (c.ui2 ? "ag-host" : "") },
   settings: { title: "Settings", component: SettingsP, ownHeader: true, ownStrip: true, drawsWhileWaiting: true, mainClass: (c) => (c.ui2 ? "st-host" : "") },
   contracts: { title: "Contracts", component: ContractsP, ownHeader: true, ownStrip: true, mainClass: "ct-main" },
-  pods: { title: "Pods", component: PodsP, ownHeader: true, ownStrip: true, when: (c) => !!c.me.pods, mainClass: "pd-host" },
+  pods: { title: "Pods", component: PodsP, ownHeader: true, ownStrip: true, when: (c) => !!c.me.pods, mainClass: (c) => (c.me.comm3 ? "pd-host u3 u3p c3m" : "pd-host") },
   // Mount points for the new look's own pages (see the top of this file).
   home2: { title: "Home", component: Home2P, ownHeader: true, ownStrip: true },
   companies2: { title: "Companies", component: Companies2P, crumbs: ["today"], ownStrip: true },

@@ -17,6 +17,13 @@ import { Av, CoMark, useDialog } from "../../parts";
 
 export const num = (n: number) => n.toLocaleString("en-US");
 
+/** The page's ground. Its dialogs stand beside it, with their own look. */
+export const Ground = ({ children, cls }: { children: ReactNode; cls?: string }) => (
+  <div className={`pn bi c3${cls ? ` ${cls}` : ""}`}>
+    <div className="bi-page">{children}</div>
+  </div>
+);
+
 /** The page's name and its one sentence, with the page's own buttons at the right. */
 export function Head({ title, line, children }: { title: ReactNode; /** Undefined while it is worked out: its place is held. */ line?: ReactNode; children?: ReactNode }) {
   return (
@@ -119,7 +126,7 @@ export const RowsWait = ({ line, rows = 9 }: { line: string; rows?: number }) =>
 export function Panel({ label, head, foot, onClose, children }: { label: string; head: ReactNode; foot?: ReactNode; onClose: () => void; children: ReactNode }) {
   const ref = useDialog(onClose);
   return (
-    <>
+    <div className="pn bi c3">
       <div className="c3-scrim" onClick={onClose} />
       <div ref={ref} className="c3-panel" role="dialog" aria-modal="true" aria-label={label}>
         <div className="c3-panel-h">
@@ -131,6 +138,6 @@ export function Panel({ label, head, foot, onClose, children }: { label: string;
         <div className="c3-panel-b">{children}</div>
         {foot && <div className="c3-panel-f">{foot}</div>}
       </div>
-    </>
+    </div>
   );
 }

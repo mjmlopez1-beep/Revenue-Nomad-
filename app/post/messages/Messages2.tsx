@@ -79,7 +79,10 @@ let detailsOpen: boolean | null = null;
 /** The conversation open last, open again when the member comes back. */
 let lastOpen: string | null = null;
 
-export function Messages2() {
+/** The look of Dec 28, 2026 (RN_COMM3): the page's own head stands over the card, with who is waiting and New message. Not on a phone's open conversation. */
+export type MessagesHead = (x: { all: ConversationRec[] | null; onNew: () => void }) => ReactNode;
+
+export function Messages2({ head }: { head?: MessagesHead } = {}) {
   const app = useApp();
   const ui = useUi();
   const toast = useToast();
@@ -353,7 +356,15 @@ export function Messages2() {
         </button>
       </div>
     );
-  if (!list) return <Bones />;
+  if (!list)
+    return head ? (
+      <>
+        {head({ all: null, onNew: () => setFinding(true) })}
+        <Bones />
+      </>
+    ) : (
+      <Bones />
+    );
 
   const lead = open ? tctx.leads.get(open.id) ?? null : null;
   const kind: Kind | null = open ? kindOf(open, tctx) : null;
@@ -412,6 +423,7 @@ export function Messages2() {
         lead={lead}
         both={both}
         details={details}
+        seeCard={!!head}
         onDetails={toggleDetails}
         onRead={onRead}
         onOlder={loadOlder}
@@ -491,12 +503,14 @@ export function Messages2() {
       {passing && <PassSheet company={passing} from="record" infos={app.infos} onClose={() => (setPassing(null), void load())} />}
     </>
   );
-  const listCol = <List all={all} shown={shown} on={phone ? null : open?.id ?? null} filter={filter} setFilter={pickFilter} tctx={tctx} drafts={drafts} notes={notes} onOpen={openThread} onHover={warmThread} onFind={() => setFinding(true)} showAll={showAll} />;
+  const top = head?.({ all, onNew: () => setFinding(true) }) ?? null;
+  const listCol = <List bare={!!head} all={all} shown={shown} on={phone ? null : open?.id ?? null} filter={filter} setFilter={pickFilter} tctx={tctx} drafts={drafts} notes={notes} onOpen={openThread} onHover={warmThread} onFind={() => setFinding(true)} showAll={showAll} />;
   const firstNote = <FirstNote picks={dir && peers ? picks : null} seatOf={(p) => seatInfo(p.seat)} onWrite={(p) => writeTo(p.memberId)} onAll={() => app.openPage("fractionals")} />;
 
   if (phone)
     return (
       <div className="ms2 ms2-phone">
+        {top}
         {first ? firstNote : listCol}
         {phoneOpen && (open || outside || (m === "compose" && to)) && (
           <PhoneLayer onClose={() => setPhoneOpen(false)}>
@@ -514,12 +528,14 @@ export function Messages2() {
   if (first && m === "thread")
     return (
       <div className="ms2">
+        {top}
         {firstNote}
         {over}
       </div>
     );
   return (
     <div className="ms2">
+      {top}
       <div className={`ms2-cols${details && detail ? " det" : ""}${first ? " solo" : ""}`}>
         {!first && listCol}
         {center}

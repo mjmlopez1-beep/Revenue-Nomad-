@@ -20,7 +20,7 @@ import { useApp } from "../../../../shell/pages";
 import { WIc } from "../../icons";
 import { Sheet } from "../../parts";
 import { InviteSheetBody } from "../InviteSheet";
-import { Company, Head, Person, PersonAct, RowsWait, num } from "./pieces3";
+import { Ground, Company, Head, Person, PersonAct, RowsWait, num } from "./pieces3";
 
 const FIRST = 9;
 const STEP = 60;
@@ -59,7 +59,7 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
   const pick = (f: string | null) => (setFn(f), setN(FIRST));
   return (
     <>
-      <div className="bi-page">
+      <Ground>
         <button type="button" className="bi-lk c3-back" onClick={back} data-back>
           <WIc n="back" /> Referrals
         </button>
@@ -146,7 +146,7 @@ export function Partners3({ records, ready, reload, back }: { records: Fractiona
             </div>
           </div>
         )}
-      </div>
+      </Ground>
       {invite && (
         <Sheet title="Invite a fractional" onClose={() => setInvite(false)} lg>
           <InviteSheetBody />

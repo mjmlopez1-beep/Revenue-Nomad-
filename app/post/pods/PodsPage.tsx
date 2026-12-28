@@ -9,7 +9,7 @@
  * focus, when the tab shows again, and by a gentle poll. "Only your pod sees this" is drawn once, at the foot of the
  * screen, by this page alone, and never under a card only the member sees.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
 import { HowThis } from "../HowThis";
@@ -22,6 +22,7 @@ import { Back, Failed, Logo, PodAdds, Pill, Stat, Tag, useFlash, type Go, type R
 import { FAILED_LOAD, MEMORY_KEY, keepFresh, landing, podOf, readMemory, remember, screenFromQuery, searchFor, toTop } from "./live";
 import { podNav } from "./podNav";
 import { PodBar } from "./PodNav";
+import { onCommunityHome } from "../ui3/communityHome";
 import "./pods.css";
 
 
@@ -69,7 +70,13 @@ function keepMemory(s: Screen) {
 /** What makes two screens the same place: a section inside one pod is a place of its own (each opens at its top). */
 const placeOf = (s: Screen) => (s.k === "pod" ? `pod:${s.id}:${s.tab}` : `${s.k}:${"id" in s ? s.id : ""}:${"co" in s ? s.co ?? "" : ""}:${"mate" in s ? s.mate : ""}`);
 
-export function PodsPage() {
+/** The look of Dec 28, 2026 (RN_COMM3, ui3/work/community/new/Pods3.tsx): the ground every screen stands on, and a pod's own page with its tabs. */
+export interface PodsLook {
+  Ground: ComponentType<{ children: ReactNode }>;
+  Pod: ComponentType<{ pod: PodPageView; list: PodsListView | null; screen: Screen; go: Go; run: Run; /** Something on this screen is the member's alone. */ onlyYou: boolean; /** Companies or Settings, as they are. */ children: ReactNode }>;
+}
+
+export function PodsPage({ look }: { look?: PodsLook } = {}) {
   const [screen, setScreen] = useState<Screen>(firstScreen);
   const rootRef = useRef<HTMLDivElement>(null);
   const go = useCallback((s: Screen, how: "push" | "replace" = "push") => {
@@ -101,6 +108,10 @@ export function PodsPage() {
     );
     return () => void (off = true);
   }, [screen.k, homeTry, go]);
+  // The menu's Pods line, tapped inside Pods: back to where it opens.
+  const at = useRef(screen);
+  at.current = screen;
+  useEffect(() => (look ? onCommunityHome("pods", () => (at.current.k === "pod" && at.current.tab === "overview" ? toTop(rootRef.current, window) : go({ k: "home" }))) : undefined), [look, go]);
   // Inside a pod: it is the last one.
   useEffect(() => {
     if (screen.k !== "home") keepMemory(screen);
@@ -240,8 +251,8 @@ export function PodsPage() {
       </div>
     );
   else if (!pod) body = <div className="pd-page pd-wait" aria-busy="true">Opening the pod</div>;
-  else if (screen.k === "pod") body = <PodSection pod={pod} screen={screen} go={go} run={run} more={more} />;
-  else if (screen.k === "settings") body = <Settings pod={pod} go={go} run={run} />;
+  else if (screen.k === "pod") body = <PodSection pod={pod} screen={screen} go={go} run={run} more={more} framed={!!look} />;
+  else if (screen.k === "settings") body = <Settings pod={pod} go={go} run={run} framed={!!look} />;
   else if (screen.k === "invite") body = <Invite pod={pod} go={go} run={run} />;
   else if (screen.k === "closest") body = <ClosestScreen pod={pod} co={screen.co} go={go} run={run} />;
   else if (screen.k === "map") body = <MapScreen pod={pod} go={go} run={run} />;
@@ -251,6 +262,18 @@ export function PodsPage() {
   else body = <MateNet pod={pod} mate={screen.mate} go={go} run={run} />;
   // A screen with a card only the member sees (the leader's activity, their own rate in Talk, what they share) never says the pod sees it all.
   const onlyYou = screen.k === "share" || (screen.k === "invite" && !!pod?.isLeader) || (screen.k === "pod" && screen.tab === "talk" && !!pod?.talk.some((m) => m.pitch));
+  if (look) {
+    const framed = !!pod && (screen.k === "pod" || screen.k === "settings");
+    return (
+      <look.Ground>
+        <div className={`pd-root${busy > 0 ? " pd-busy" : ""}`} ref={rootRef}>
+          {flash.node}
+          {framed ? <look.Pod pod={pod!} list={list} screen={screen} go={go} run={run} onlyYou={onlyYou}>{body}</look.Pod> : body}
+          {onlyYou || framed ? null : <p className="pd-only">{ONLY_POD}</p>}
+        </div>
+      </look.Ground>
+    );
+  }
   return (
     <div className={`pd-root${inPod ? " pd-inpod" : ""}${busy > 0 ? " pd-busy" : ""}`} ref={rootRef}>
       {inPod ? <PodBar pod={pod!} list={list} screen={screen} go={go} /> : null}
@@ -412,9 +435,16 @@ function Join({ id, link, go, run }: { id: string; link: string; go: Go; run: Ru
 /* ---------- one pod ---------- */
 
 /** A pod's section: Overview, Companies, Board or Talk. The rail and the pod bar move between them; nothing here repeats them. */
-function PodSection({ pod, screen, go, run, more }: { pod: PodPageView; screen: Extract<Screen, { k: "pod" }>; go: Go; run: Run; more: () => void }) {
+function PodSection({ pod, screen, go, run, more, framed }: { pod: PodPageView; screen: Extract<Screen, { k: "pod" }>; go: Go; run: Run; more: () => void; /** The page around it draws every section but Companies. */ framed?: boolean }) {
   const [needsFor, setNeedsFor] = useState<TargetView | null>(null);
-  const tab = screen.tab;
+  const tab = screen.tab === "members" ? "overview" : screen.tab;
+  if (framed)
+    return tab === "companies" ? (
+      <div className="pd-page">
+        <Companies pod={pod} screen={screen} go={go} run={run} more={more} onNeeds={setNeedsFor} framed />
+        {needsFor ? <Needs pod={pod} t={needsFor} onClose={() => setNeedsFor(null)} run={run} /> : null}
+      </div>
+    ) : null;
   return (
     <div className={`pd-page pd-sec-${tab}`}>
       {tab === "overview" ? <Overview pod={pod} go={go} run={run} /> : null}
@@ -432,7 +462,7 @@ function PodSection({ pod, screen, go, run, more }: { pod: PodPageView; screen: 
 }
 
 /** "Today", "Yesterday", "Mon", or "Dec 3": when something in the pod changed. */
-function whenWord(iso: string, now = Date.now()): string {
+export function whenWord(iso: string, now = Date.now()): string {
   const d = new Date(iso);
   const day = (x: Date) => Math.floor((x.getTime() - x.getTimezoneOffset() * 60_000) / 86_400_000);
   const ago = day(new Date(now)) - day(d);
@@ -620,7 +650,7 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
 }
 
 /** Companies: the pod's closest few as opportunities, then every company it can reach, or what it opened, or who it knows. */
-function Companies({ pod, screen, go, run, more, onNeeds }: { pod: PodPageView; screen: Extract<Screen, { k: "pod" }>; go: Go; run: Run; more: () => void; onNeeds: (t: TargetView) => void }) {
+function Companies({ pod, screen, go, run, more, onNeeds, framed }: { framed?: boolean; pod: PodPageView; screen: Extract<Screen, { k: "pod" }>; go: Go; run: Run; more: () => void; onNeeds: (t: TargetView) => void }) {
   const view = screen.view === "reach" ? "reach" : screen.only === "adds" ? "adds" : "all";
   const views: { key: typeof view; label: string; s: Screen }[] = [
     { key: "all", label: "Every company", s: { k: "pod", id: pod.id, tab: "companies" } },
@@ -630,7 +660,7 @@ function Companies({ pod, screen, go, run, more, onNeeds }: { pod: PodPageView; 
   return (
     <>
       <div className="pd-head">
-        <h1 className="pd-h1">Companies</h1>
+        {framed ? null : <h1 className="pd-h1">Companies</h1>}
         <div className="pd-seg" role="group" aria-label="Show">
           {views.map((v) => (
             <button key={v.key} type="button" aria-pressed={view === v.key} className={view === v.key ? "on" : ""} onClick={() => go(v.s)}>{v.label}</button>
@@ -648,7 +678,7 @@ function Companies({ pod, screen, go, run, more, onNeeds }: { pod: PodPageView; 
  * invite link and activity log (the leader's), the name, sharing, What you share, Give and take, the network map, and
  * Leave the pod, which asks first.
  */
-function Settings({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
+function Settings({ pod, go, run, framed }: { pod: PodPageView; go: Go; run: Run; framed?: boolean }) {
   const c = useApp();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
@@ -669,8 +699,12 @@ function Settings({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   ];
   return (
     <div className="pd-page pd-narrow">
-      <h1 className="pd-h1">Pod settings</h1>
-      <p className="pd-sub">{`${pod.isLeader ? "You lead it" : `${leader?.first ?? "Someone"} leads it`} · ${podCountSay(pod)}`}</p>
+      {framed ? null : (
+        <>
+          <h1 className="pd-h1">Pod settings</h1>
+          <p className="pd-sub">{`${pod.isLeader ? "You lead it" : `${leader?.first ?? "Someone"} leads it`} · ${podCountSay(pod)}`}</p>
+        </>
+      )}
       {renaming !== null ? (
         <form
           className="pd-card pd-rename"
