@@ -62,6 +62,7 @@ const N = await import("../lib/dealNext");
 const M = await import("../lib/money");
 const { setPlanShow } = await import("../lib/soon");
 const { localDay } = await import("../lib/localDay");
+const { centsOf, forMonths } = await import("../lib/priceTyped");
 setPlanShow({ soon: ["proposals", "contracts"] as never });
 
 /* ---------- made-up deals ---------- */
@@ -202,6 +203,7 @@ console.log("\nEvery word on the list");
   const said: Said[] = [];
   const lines = new Set<string>();
   const blank: unknown[] = [];
+  const apart: unknown[] = [];
   for (const stage of P.STAGES)
     for (const [name, who] of COS)
       for (const due of [null, "2026-12-20", MONDAY, "2027-01-04"])
@@ -215,6 +217,9 @@ console.log("\nEvery word on the list");
             said.push({ where: `Deal ${stage}`, label: d.label, title: d.title, line: d.line, taps: d.taps.map((t) => t.t), did: d.did?.t });
             lines.add(P.isOpen(stage) ? TD.boardLine(r, x).text : TD.closedLine(r, x));
             lines.add(TD.hereWords(r, x));
+            // Gold on the board is gold on Today. A target with no note yet is the one exception: Today counts those together, in gray.
+            const gold = [TD.boardLine(r, x).hot, TD.todayCards([r], x).some((k) => k.tone === "hot")];
+            if (P.isOpen(stage) && gold[0] !== gold[1] && !/^No note/.test(TD.boardLine(r, x).text)) apart.push([stage, name, due, shape, TD.boardLine(r, x).text, gold]);
             if (/undefined|null|NaN|Invalid/.test(JSON.stringify([TD.boardLine(r, x).text, d.title, d.line ?? "", d.label]))) blank.push([stage, name, due, shape, d]);
           }
   setPlanShow({ soon: ["proposals", "contracts"] as never });
@@ -222,6 +227,7 @@ console.log("\nEvery word on the list");
   /** One-word buttons that stand on the approved pictures. */
   const ONE = ["Change", "Reopen"];
   check(`${said.length.toLocaleString("en-US")} cards over every stage: nothing blank`, !blank.length && said.length > 5000, blank.slice(0, 3));
+  check("Today and the board call the same deals late or waiting", !apart.length, [apart.length, ...apart.slice(0, 6)]);
   const bad = (f: (s: Said) => boolean) => [...new Map(said.filter(f).map((s) => [JSON.stringify([s.title, s.line, s.taps]), s])).values()].slice(0, 6);
   check("every headline is one sentence, and names what it is about", !bad((s) => !/[.?!]$/.test(s.title) || /^(It|This|That|These|Those)\b(?! company| client)/.test(s.title)).length, bad((s) => !/[.?!]$/.test(s.title) || /^(It|This|That|These|Those)\b(?! company| client)/.test(s.title)));
   check("at most one line under it, of 12 words (a member's own reminder is as long as they typed it)", !bad((s) => !!s.line && !/^Reminder /.test(s.line) && words(s.line) > 12).length, bad((s) => !!s.line && !/^Reminder /.test(s.line) && words(s.line) > 12));
@@ -249,7 +255,7 @@ console.log("\nThe board");
     ["a follow-up today", rec("A", "sent", { due: MONDAY }), "Follow up today", false],
     ["late", rec("A", "sent", { due: "2026-12-25" }), "3 days late", true],
     ["waiting on the member", rec("A", "replied", { waits: true, on: "2026-12-19" }), "Waiting 9 days", true],
-    ["replied today", rec("A", "replied", { waits: true, on: MONDAY }), "Replied today", false],
+    ["replied today", rec("A", "replied", { waits: true, on: MONDAY }), "Replied today", true],
     ["a call at a time", rec("A", "meeting", { meet: { day: MONDAY, time: "14:00", at: at("2026-12-20") } }), "Today, 2 PM", false],
     ["a call tomorrow, no time", rec("A", "meeting", { booked: "2026-12-29" }), "Call tomorrow", false],
     ["a call that was yesterday", rec("A", "meeting", { meet: { day: "2026-12-27", at: at("2026-12-20") } }), "Log your call", true],
@@ -434,6 +440,7 @@ console.log("\nA price as it is typed");
   const keys = (s: string, from = "") => [...s].reduce((v, k) => TD.typedDollars(k === "<" ? v.slice(0, -1) : v + k, v), from);
   const by: [string, string, string?][] = [["9000", "9,000"], ["90000", "90,000"], ["1500000", "1,500,000"], ["12,000", "12,000"], ["12,0000", "120,000"], ["1,5k", "1,5k"], ["9,5k", "9,5k"], ["9.5k", "9.5k"], ["<", "900", "9,000"], ["<0", "9,000", "9,000"], ["<<<<", "", "9,000"], ["0", "150,000", "15,000"], ["k", "9,000k", "9,000"]];
   check("one key at a time the box moves its own commas and leaves the member's", by.every(([s, want, from]) => keys(s, from) === want), by.map(([s, want, from]) => [s, want, keys(s, from)]).filter(([, a, b]) => a !== b));
+  check("a price put in place of another is the member's own: 9,5 over 9,000 is asked about, never $95", TD.typedDollars("9,5", "9,000") === "9,5" && TD.typedDollars("12,500", "9,000") === "12,500" && TD.typedDollars("8,000", "9,000") === "8,000", [TD.typedDollars("9,5", "9,000"), TD.typedDollars("8,000", "9,000")]);
   /** "|" is the caret: what the member did, and what it reads. */
   const caret = (raw: string) => ((i) => ((t, next) => ((k) => `${next.slice(0, k)}|${next.slice(k)}`)(TD.typedCaret(next, t, i)))(raw.replace("|", ""), TD.typedDollars(raw.replace("|", ""))))(raw.indexOf("|"));
   const moves: [string, string][] = [["9000|", "9,000|"], ["12|000", "12|,000"], ["1|9,000", "1|9,000"], ["91|,000", "91|,000"], ["912|,000", "912|,000"], ["9|000", "9|,000"], ["|9000", "|9,000"], ["15|9,000", "15|9,000"]];
@@ -451,6 +458,9 @@ console.log("\nA price as it is typed");
     ["  ", null],
   ];
   check("a price in plain words is a month's pay, and what can't be read is asked about", pay.every(([t, want]) => read(t) === want), pay.filter(([t, want]) => read(t) !== want).map(([t, want]) => [t, want, read(t)]));
+  const shared: [string, number | string][] = [["9.500", 9500], ["9k pcm", 9000], ["9k p.m.", 9000], ["9000/m", 9000], ["9,5k", 9500], ["9,5", "asks"], ["9,50", "asks"], ["9,0000", "asks"], ["1,234,5", "asks"], ["$2,000 a day", "asks"], ["200000000", "asks"]];
+  const inMoney = (t: string) => ((n) => (typeof n === "number" ? Math.round(n) : "asks"))(((r) => (typeof r === "string" ? null : ((c) => c && c / 100)(forMonths(r, 1))))(centsOf(t)));
+  check("the ways Money reads a price are the Pipeline's too, and 9,5 is asked about in both", shared.every(([t, want]) => read(t) === want) && [...shared.slice(0, -1), ...pay.filter(([t]) => t.trim())].every(([t]) => (inMoney(t as string) || "asks") === read(t as string)), [...shared, ...pay].map(([t, want]) => [t, want, read(t as string), inMoney(t as string)]).filter(([, w, r, m]) => w !== r || m !== r));
   check("...paid once, only the number is read", read("about 15k", true) === 15_000 && read("15,000 USD", true) === 15_000 && read("108k a year", true) === "asks", [read("about 15k", true), read("108k a year", true)]);
 }
 
@@ -500,6 +510,35 @@ console.log("\nThe switch on: a price, a start month and a win");
   await act({ type: "pipeline.terms", id: d.id, amount: "15k", per: "once", start: "2027-01" });
   e = await byId(d.id);
   check("a price paid once is never a month's pay too, and has no length", e.once === 15000 && e.value === null && !e.months && TD.priceOf(e) === "$15,000 once", [e.once, e.value, e.months]);
+  {
+    // Wherever a price is typed, the server reads it as Money does.
+    const [x, y] = [await put("meeting"), await put("proposal")];
+    await act({ type: "pipeline.move", id: y.id, stage: "won", from: "proposal" });
+    const two = [await no({ type: "pipeline.terms", id: x.id, amount: "9,5", per: "month" }), await no({ type: "pipeline.value", id: x.id, value: "9,5" }), await no({ type: "pipeline.won", id: y.id, pricing: "monthly", rate: "9,5", seen: null }), await no({ type: "pipeline.won", id: y.id, pricing: "hourly", rate: "87,5", hours: 10, seen: null })];
+    check("9,5 is asked about on a proposal, on a deal and on a win, and nothing is saved", two.every((t) => !!t) && !(await byId(x.id)).value && !(await byId(y.id)).won, two);
+    // An hour's price keeps its cents, as Money bills it. A month's stays in whole dollars.
+    const hour = [];
+    for (const rate of ["$187.50", "187.5 an hour", 187.5, "188", "$1,187.25/hr"]) {
+      await act({ type: "pipeline.won", id: y.id, pricing: "hourly", rate, hours: 10, start: "2027-01", seen: (await byId(y.id)).won?.at ?? null });
+      const w = (await byId(y.id)).won!;
+      hour.push([w.rate, w.monthly, P.rateWords(w), P.wonSeatFields(w, null, Date.now()).rate]);
+    }
+    const half = [187.5, 8125, "$187.50/hr, 10 hrs a week", "$187.50/hr"];
+    check("$187.50 an hour is kept to the cent, however it is typed, and said that way", same(hour, [half, half, half, [188, 8147, "$188/hr, 10 hrs a week", "$188/hr"], [1187.25, 51448, "$1,187.25/hr, 10 hrs a week", "$1187.25/hr"]]), hour);
+    await act({ type: "pipeline.won", id: y.id, pricing: "monthly", rate: "$9,000.50", start: "2027-01", seen: (await byId(y.id)).won?.at ?? null });
+    check("...and a month's price stays in whole dollars", (await byId(y.id)).won?.rate === 9001, (await byId(y.id)).won);
+    const read = [];
+    for (const [raw, want] of [["9.500", 9500], ["9k pcm", 9000], ["9k p.m.", 9000], ["9000/m", 9000], ["9,5k", 9500]] as const) {
+      await act({ type: "pipeline.terms", id: x.id, amount: raw, per: "month" });
+      const terms = (await byId(x.id)).value;
+      await act({ type: "pipeline.value", id: x.id, value: null });
+      await act({ type: "pipeline.value", id: x.id, value: raw });
+      const value = (await byId(x.id)).value;
+      await act({ type: "pipeline.won", id: y.id, pricing: "monthly", rate: raw, seen: (await byId(y.id)).won?.at ?? null });
+      read.push([raw, want, terms, value, (await byId(y.id)).won?.rate]);
+    }
+    check("9.500, 9k pcm, 9k p.m., 9000/m and 9,5k are the same price in all three", read.every(([, want, ...got]) => got.every((n) => n === want)), read);
+  }
   const bad = [
     await no({ type: "pipeline.terms", id: d.id, amount: "lots" }), await no({ type: "pipeline.terms", id: d.id, start: "2026-11" }), await no({ type: "pipeline.terms", id: d.id, start: "Feb" }), await no({ type: "pipeline.terms", id: d.id, start: "2040-01" }), await no({ type: "pipeline.terms", id: d.id, months: 0 }), await no({ type: "pipeline.terms", id: d.id, months: 61 }), await no({ type: "pipeline.terms", id: d.id, amount: 900000, per: "month" }),
   ];
@@ -863,6 +902,19 @@ console.log("\nThe member's own day on the server");
   await zone("America/New_York");
   const far = await put("sent");
   check("the day their screen has wins over the last zone Merlin saw", (await act({ type: "pipeline.call", id: far.id, how: "proposal", today: "2027-02-10" })).pipeline!.entries.find((e) => e.id === far.id)!.due === "2027-02-10");
+  // Two follow-ups done, the next day tomorrow for them: at 8 PM in Los Angeles it is tomorrow already by UTC.
+  const eve = Date.parse("2027-02-10T04:00:00.000Z");
+  const mine = { gmail: true, today: localDay(eve, "America/Los_Angeles") };
+  const last = { ...(await stored((await put("sent")).id)), follow: 2, due: "2027-02-10", lastOut: at("2027-02-05"), remind: undefined };
+  const at8 = structuredClone(last);
+  P.detectEntry(at8, {}, eve, mine);
+  const next = structuredClone(last);
+  P.detectEntry(next, {}, eve + DAY, { ...mine, today: localDay(eve + DAY, "America/Los_Angeles") });
+  check("a deal goes quiet on the member's own day, not on the day by UTC", mine.today === "2027-02-09" && at8.stage === "sent" && next.stage === "quiet", [mine.today, at8.stage, next.stage]);
+  check("...and asks whether they replied on that day too", !P.askReply(last, false, eve, mine.today) && P.askReply(last, false, eve, "2027-02-10"));
+  const made = structuredClone(last);
+  P.introAnswered(made, "made", eve, mine.today);
+  check("an intro made is due that same day on their calendar", made.due === "2027-02-09", made.due);
   await wipe();
 }
 
