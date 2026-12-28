@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, lookMore, said } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, lookMore, said, comingRows } from "@/lib/policy/uses";
 import { moneyOn } from "@/lib/pipeline";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -114,6 +114,7 @@ const googleSend = (send: boolean): Service[] => [
   ...(send ? listed().map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : listed()),
   // Since Privacy 1.10 (lib/policy/visitors.ts), once it is out.
   ...(visitorsInPolicy() ? visitorsServices() : []),
+  ...comingRows(said()),
 ];
 
 export function DataFlows({ send = false, pods = false, rn = false, warm2 = false, sow = false }: { /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). */ sow?: boolean; /** Go deeper on Warm paths is on (RN_WARM2). */ warm2?: boolean; /** Approve and send is on (lib/send sendOn). */ send?: boolean; /** Pods are on (lib/pods/core.ts). */ pods?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean } = {}) {
@@ -142,7 +143,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               What Anthropic writes and reads for Merlin
             </h2>
             <p className="cl-p">
-              Merlin sends words to Anthropic only when a member asks it to draft or read something for them, and each use is off until the member says yes: drafting or changing a
+              {S.sells2 ? "For members, Merlin sends words to Anthropic only when one of them asks it to draft" : "Merlin sends words to Anthropic only when a member asks it to draft"} or read something for them, and each use is off until the member says yes: drafting or changing a
               proposal, reading a call for a proposal or a call workflow, drafting a message reply, writing an Evidence Bank case, reading a resume the member picks while
               setting up{sow ? ", reading an SOW the member adds in Money" : ""}, and a workflow step the member adds that writes or sorts. The text for that one request goes to Anthropic&apos;s API. Merlin keeps what it drafted,
               never the transcript, file or conversation it was given, and Anthropic does not use it for training. A member can take each yes back in Settings, under Privacy.
@@ -180,7 +181,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <h2 className="df-h" id="df-train">
               Does any of it train someone&apos;s model?
             </h2>
-            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft{sow ? " or a reading" : ""} is not used to train its models, and Merlin sends nothing to any other company like it.</p>
+            <p className="cl-p">No. Text Merlin sends to Anthropic&apos;s API for a draft{sow || S.sells2 ? " or a reading" : ""} is not used to train its models, and Merlin sends nothing to any other company like it.</p>
             <p className="cl-p">
               Google user data is used under the Google API Services User Data Policy, including its Limited Use requirements. It is never sold, never used for ads and
               never used to train AI models. It is used only to show a member their own network, on Merlin and in Merlin&apos;s emails to that member alone, and is

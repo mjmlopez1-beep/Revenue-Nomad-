@@ -17,7 +17,9 @@ export interface MoneyTabProps {
   openDeal: (dealId: string, at?: "followUp" | "lost" | "month") => void;
   addDeal: () => void;
   /** What to open at: a client, or a deal that was just signed or moved. */
-  at?: { client?: string; signed?: string; moved?: string };
+  at?: { client?: string; signed?: string; moved?: string; /** RN_BI: the first visit. */ setup?: true };
+  /** RN_BI: back to the deals, from the first visit and from "See in Money". */
+  toDeals?: () => void;
 }
 
 /** The outline Money itself starts with (MoneyTab.tsx Waiting), in the same places. */

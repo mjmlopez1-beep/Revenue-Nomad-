@@ -277,17 +277,20 @@ try {
     await shot(p, "pro-list", w);
     if (!phone) {
       const btn = p.getByRole("button", { name: /^Time: / });
+      // Focus moves a frame after the menu shows or goes, so it is waited for, up to 3 seconds: it must come to this very one.
+      const focused = (q: string) => p.waitForFunction((at) => !!document.activeElement?.matches(at), q, { timeout: 3000 }).then(() => true, () => false);
+      const PICKED = '[role=menu][aria-label="Time"] [role=menuitemradio][aria-checked="true"]';
       await btn.focus();
       await p.keyboard.press("Enter");
       const menu = p.getByRole("menu", { name: "Time" });
       await menu.waitFor();
-      check("the time menu opens by keyboard on what is picked", (await p.evaluate(() => document.activeElement?.getAttribute("aria-checked"))) === "true" && (await menu.getByRole("menuitemradio").count()) === 4);
+      check("the time menu opens by keyboard on what is picked", (await focused(PICKED)) && (await menu.getByRole("menuitemradio").count()) === 4 && (await p.locator(PICKED).count()) === 1);
       if (SHOTS) await shot(p, "pro-time", w, false);
       await p.keyboard.press("Escape");
-      check("Escape closes it and gives the button back", (await menu.count()) === 0 && (await btn.evaluate((e) => e === document.activeElement)));
+      check("Escape closes it and gives the button back", (await focused('button[aria-haspopup=menu][aria-label^="Time: "]')) && (await menu.count()) === 0);
       await p.keyboard.press("Enter");
       await menu.waitFor();
-      await sleep(150);
+      check("opened again, it is on what is picked again", await focused(PICKED));
       await p.keyboard.press("ArrowDown");
       await p.keyboard.press("Enter");
       await sleep(300);
@@ -341,6 +344,8 @@ try {
       const left = await names(p);
       return { tapped, gone: before.filter((n) => !left.includes(n)) };
     };
+    /** A row that was taken out is in the list again, waited for up to 3 seconds. */
+    const back = (name: string) => p.locator("[data-looking-row]", { hasText: name }).waitFor({ timeout: 3000 }).then(async () => (await names(p)).includes(name), () => false);
     if (!phone) {
       for (const which of ["Not a fit", "Wrong company"]) {
         await p.locator("[data-looking-row]", { hasText: "Tidewell" }).click();
@@ -348,8 +353,8 @@ try {
         const x = await twice(which);
         check(`a quick double tap on ${which} takes out one company, never the next`, same(x.gone, ["Tidewell"]) && x.tapped[1]?.startsWith("Halcyon") && x.tapped[2] === "true", x);
         await p.locator(".toast").getByRole("button", { name: "Undo" }).first().click();
-        await sleep(900);
-        check(`and Undo brings it back (${which})`, (await names(p)).includes("Tidewell"));
+        check(`and Undo brings it back (${which})`, await back("Tidewell"));
+        await sleep(600);
       }
     }
     // Not a fit, and its Undo.
@@ -358,8 +363,9 @@ try {
     await p.getByRole("button", { name: "Undo" }).first().waitFor();
     check("Not a fit takes the row out", !(await names(p)).includes("Tidewell"));
     await p.getByRole("button", { name: "Undo" }).first().click();
+    check("and Undo puts it back", await back("Tidewell"), await names(p));
+    // Taps are left alone for half a second after a row goes (useStill): no hand is this quick, the check is.
     await sleep(600);
-    check("and Undo puts it back", (await names(p)).includes("Tidewell"), await names(p));
     // Filters.
     const pick = async (chip: string) => {
       if (!phone) return p.locator(".l2-wide").getByRole("button", { name: chip }).click();
@@ -526,6 +532,45 @@ try {
   check("no error on any page", problems.length === 0, problems.slice(0, 5));
   await on.stop();
 
+  /* as it goes live: the new page on, and members' own websites not yet (RN_VISITORS_SITES off) */
+  {
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+    const srv = await next({ RN_VISITORS_SITES: "" });
+    const shown = (p: Page, at: string) => p.locator(at).evaluateAll((xs) => xs.map((x) => `${(x as HTMLElement).innerText} ${[...x.querySelectorAll("[aria-label], [placeholder]")].map((e) => `${e.getAttribute("aria-label")} ${e.getAttribute("placeholder")}`).join(" ")}`).join("\n"));
+    const refused = await fetch(`${U}/api/visitors/mine`, { method: "POST", headers: { "content-type": "application/json", origin: U, cookie: `rn_table=${X.TOK("none")}` }, body: JSON.stringify({ op: "site", website: "niaviewmade.example" }) });
+    check("live: the server takes no website yet, so nothing may offer it", refused.status === 400 && /comes later/.test(await refused.text()), refused.status);
+    for (const w of [1280, 390]) {
+      const h = await open("none", w, "/");
+      const card = h.locator("[data-home-look]");
+      await card.waitFor();
+      check(`live at ${w}: Home offers it, and says nothing of a website`, /See which companies look at you\./.test(await card.innerText()) && !/website/i.test(await shown(h, "[data-home-look]")));
+      await card.getByRole("button", { name: "Set it up" }).click();
+      await h.locator("[data-looking=setup]").waitFor();
+      await sleep(700);
+      const says = await shown(h, "[data-looking=setup]");
+      check(`live at ${w}: Set it up opens the page with the profile and the case studies to start with, and no website`, !/website|Add it/i.test(says) && (await h.locator("#lk-site, [data-look-site], [data-look-line]").count()) === 0 && (await h.getByRole("link", { name: "Create it" }).count()) === 1 && (await h.locator("[data-looking=setup] .m-btn-primary").innerText()) === "Create it", says);
+      await shot(h, "live-setup", w);
+      await h.getByRole("button", { name: "I already have one" }).click();
+      await h.locator("[data-look-find]").waitFor();
+      check(`live at ${w}: nor on the card that finds their profile`, !/website/i.test(await shown(h, "[data-looking=setup]")));
+      await h.context().close();
+      // One with companies: where Merlin looks, and Home.
+      for (const k of ["jo", "free"]) {
+        const p = await open(k, w);
+        await listed(p);
+        await p.getByRole("dialog", { name: /in your network$/ }).getByRole("button", { name: "Close" }).click({ timeout: 1500 }).catch(() => {});
+        await p.getByRole("button", { name: "Where Merlin looks" }).click();
+        await p.locator("[data-looking=setup]").waitFor();
+        await sleep(400);
+        const places = await shown(p, "[data-looking=setup]");
+        check(`live at ${w}: Where Merlin looks, for ${k}, has their profile and no website`, /Revenue Nomad profile/.test(places) && !/website|Add it/i.test(places), places);
+        await p.context().close();
+      }
+    }
+    check("live: no error on any page", problems.length === 0, problems.slice(0, 5));
+    await srv.stop();
+  }
+
   /* revenuenomad.com has not reported in yet: the page leads with the member's own website and promises nothing from a profile */
   const heardIs = (v: boolean) => {
     const f = path.join(live, "intel.json");
@@ -542,6 +587,8 @@ try {
     await listed(p);
     const said = await p.locator("[data-looking]").innerText();
     check("before Revenue Nomad reports in: the website comes first, with the one main button, and the profile says its visits come soon", (await h1(p)) === "See which companies look at your website." && /Your website[\s\S]*Add your website[\s\S]*Revenue Nomad profile[\s\S]*Visits to it come to Merlin soon/.test(said) && !/buyers find you there|first visit/.test(said) && (await p.locator("[data-looking] .m-btn-primary").allInnerTexts()).join() === "Add your website", said);
+    const row = await p.locator(".l2-places li", { hasText: "Your website" }).evaluate((li) => { const [b, d, r] = [li.querySelector("button")!, li.querySelector("div")!, li].map((e) => e.getBoundingClientRect()); return { below: b.top >= d.bottom - 1, wide: b.width >= r.width - 1, words: Math.round(d.width) }; });
+    check(`Add your website at ${w}: ${w < 500 ? "the button has its own line, and the words the row's width" : "the button stands beside its words"}`, w < 500 ? row.below && row.wide && row.words > 220 : !row.below && !row.wide, row);
     await shot(p, "early", w);
     await p.context().close();
     const h = await open("none", w, "/");
@@ -553,11 +600,11 @@ try {
     const mine = (await (await fetch(`${U}/api/visitors/mine?home=1`, { headers: { cookie: `rn_table=${X.TOK("li")}` } })).json()) as Any;
     check("a linked profile alone is no place set up yet", mine.rn === false, mine);
     const text = async (at: string) => (await (await fetch(`${U}${at}`)).text()).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
-    const [pr, da, te, p19] = await Promise.all(["/privacy", "/data", "/terms", "/privacy?v=1.9"].map(text));
+    const [pr, da, te, p19, p110] = await Promise.all(["/privacy", "/data", "/terms", "/privacy?v=1.9", "/privacy?v=1.10"].map(text));
     const V = await import("../lib/policy/visitors");
     const { POLICY: P, dayWords, policyStarted } = await import("../lib/policy/core");
     const part = V.visitorsPart(undefined, true);
-    check("with members' own websites on, /privacy has every word of the part, and its day", [...part.lines, part.cookies, V.visitorsChange(true)].every((x) => pr.includes(x)) && new RegExp(`${policyStarted() ? "Effective" : "Starts"}\\s+${dayWords(P.starts, true)}`).test(pr) && pr.includes("or you add your own website: "));
+    check("with members' own websites on, /privacy has every word of the part, and its day; 1.10 says it starts once a website is added", [...part.lines, part.cookies, V.visitorsChange(true)].every((x) => pr.includes(x)) && new RegExp(`${policyStarted() ? "Effective" : "Starts"}\\s+${dayWords(P.starts, true)}`).test(pr) && p110.includes("or you add your own website"));
     check("/data says for which visits an address is looked up, and the Terms that the website must be yours", da.includes(V.visitorsServices(true)[0].when!) && te.includes("Add only a website that is yours, and say on its privacy page what the line does"));
     check("version 1.9 is as it was published", !p19.includes("add your own website") && !p19.includes("Railway, which runs Merlin's server, keeps its own log"));
   }
@@ -569,6 +616,30 @@ try {
   const o = await open("jo", 1280);
   await o.locator("[data-looking]").first().waitFor();
   check("off: today's page, and Home asks for nothing new", (await o.locator("[data-look2]").count()) === 0 && (await fetch(`${U}/api/visitors/mine?home=1`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } })).status === 404);
+  {
+    // Today's page has the same half second: the company that comes up under a double tap on "Wrong company?" stays.
+    const rows = () => o.locator("[data-looking] .lk-card-n b").allInnerTexts();
+    await o.getByRole("button", { name: "Wrong company?" }).waitFor();
+    await sleep(700);
+    const before = await rows();
+    const posts: string[] = [];
+    o.on("request", (r) => void (r.method() === "POST" && /"op":"wrong"/.test(r.postData() ?? "") && posts.push(r.postData()!)));
+    const tapped = await o.evaluate(async () => {
+      const btn = () => [...document.querySelectorAll<HTMLButtonElement>("[data-looking-one] button")].find((b) => b.innerText === "Wrong company?");
+      const first = btn();
+      first!.click();
+      for (let i = 0; i < 600 && (btn() === first || !btn()); i++) await new Promise((r) => requestAnimationFrame(r));
+      const second = btn();
+      second?.click();
+      return !!second && second !== first && !second.disabled;
+    });
+    await sleep(1500);
+    const left = await rows();
+    check("off: a quick double tap on Wrong company? hides one company, never the next", tapped && posts.length === 1 && left.length === before.length - 1, [tapped, posts, before, left]);
+    await o.getByRole("button", { name: "Wrong company?" }).click();
+    await sleep(1200);
+    check("off: and half a second later the next one can be hidden too", posts.length === 2 && (await rows()).length === before.length - 2, posts);
+  }
   await o.context().close();
   await offSrv.stop();
   await browser.close();

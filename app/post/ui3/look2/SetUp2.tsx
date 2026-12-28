@@ -88,7 +88,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
             </li>
           ))}
           {view.sites && !has ? (
-            <li>
+            <li className={heard ? undefined : "l2-long"}>
               <span className="l2-ic"><Ic n="globe" /></span>
               <div>
                 <b>Your website</b>

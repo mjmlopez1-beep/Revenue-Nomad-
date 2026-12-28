@@ -28,7 +28,7 @@ import { POLICY, POLICY_110, POLICY_19, atLeast, dayWords, policyStarted } from 
 import * as U from "../lib/policy/uses";
 import { NEVER_SELL, PEOPLE } from "../lib/policy/uses";
 import { DataFlows } from "../app/data/DataFlows";
-import { visitorsPart } from "../lib/policy/visitors";
+import { SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
@@ -103,7 +103,7 @@ async function main() {
   const LOOK = "Companies that look at fractionals";
   check("1.11 says from when it is for you, which version covers who joined with 1.10 or 1.9 and who joined before until then, that there is nothing to agree to, and links each", pt.includes(`If you joined before that, it ${FOR11}, and you have nothing to agree to. ${come ? "Before then" : "Until then"} the version you joined with ${come ? "covered" : "covers"} you: version 1.10 for people who joined from ${D10}, version 1.9 for people who joined from ${D9}, and version 1.7 for people who joined before that. For them The steps you take in Merlin starts ${WHEN}, and names in pods and in Merlin's emails stay off until they turn them on.`) && pt.includes(`For members who joined before ${R11}, it ${come ? "started" : "starts"} on ${D11}, and they have nothing to agree to.`) && ["1.7", "1.9", "1.10"].every((v) => pb.includes(`href="/privacy?v=${v}"`)), pt.slice(0, 900));
   check("1.9 says whom it covers, its own day, the one part that came after and is for them too, and that 1.11 asks nothing of them", n9.status === 200 && mt.includes("Version 1.9") && mb.includes(`dateTime="${POLICY_19.starts}"`) && POLICY_19.starts === "2026-12-24" && mt.includes(`from ${D9}, before version 1.10 was released on ${D10}. One part came with that version for you too, once your Revenue Nomad profile is linked to Merlin: ${LOOK}. Version 1.11 ${FOR11} and says in full what Merlin does. You have nothing to agree to.`) && mb.includes('href="/privacy#visitors"'), mt.slice(0, 700));
-  check("1.10 says the same of itself, with its own day", n10.status === 200 && t10.includes("Version 1.10") && tb10.includes(`dateTime="${POLICY_110.starts}"`) && POLICY_110.starts === "2026-12-28" && t10.includes(`from ${D10}, before version 1.11 was released on ${R11}. Version 1.11 ${FOR11} and says in full what Merlin does. You have nothing to agree to.`), t10.slice(0, 700));
+  check("1.10 says the same of itself, with its own day", n10.status === 200 && t10.includes("Version 1.10") && t10.includes(`· Updated ${dayWords(SITES_UPDATED, true)}`) && tb10.includes(`dateTime="${POLICY_110.starts}"`) && POLICY_110.starts === "2026-12-28" && t10.includes(`from ${D10}, before version 1.11 was released on ${R11}. Version 1.11 ${FOR11} and says in full what Merlin does. You have nothing to agree to.`), t10.slice(0, 700));
   check("1.7 says that too, and what stays off for them", ot.includes(`Version 1.11 says in full what Merlin does, and ${FOR11}. You have nothing to agree to. Names in your pods, and names of people you know in Merlin's emails to you, are the exception: for you they are off until you turn them on.`));
   const PART = visitorsPart();
   check("the part on companies that look is whole in 1.11 with its service, and in neither earlier version as published", [PART.intro, ...PART.lines, PART.cookies, "IPinfo and MoltSets"].every((x) => pt.includes(x)) && [mt, ot].every((x) => !x.includes(PART.intro) && !x.includes("MoltSets")));
@@ -331,6 +331,30 @@ async function main() {
     const on = { now: page({ sow: true, firstReply: true }), v10: cut(page({ v110: true, sow: true, firstReply: true })), v9: cut(page({ v19: true, sow: true, firstReply: true })), data: data() };
     set(keep);
     const O = U.said(all);
+    {
+      // Two uses still being built, each with its own switch: no word of either until it is on, then the same row on both pages.
+      const both = () => [textOf(renderToStaticMarkup(createElement(PrivacyView, { support: null }))), data()];
+      const was = [process.env.RN_CARD, process.env.RN_SELLS2, process.env.RN_SELLS2_TEST] as const;
+      const at = (card?: string, sells?: string, test?: string) => {
+        delete process.env.RN_CARD;
+        delete process.env.RN_SELLS2;
+        delete process.env.RN_SELLS2_TEST;
+        if (card) process.env.RN_CARD = card;
+        if (sells) process.env.RN_SELLS2 = sells;
+        if (test) process.env.RN_SELLS2_TEST = test;
+        return both().map((x) => [/Revenue Nomad's Overview page/, /Anthropic, for companies' public websites/].map((r) => (r.test(x) ? 1 : 0)).join("")).join();
+      };
+      const got = [at(), at("1"), at(undefined, "1"), at(undefined, undefined, "1"), at("1", "1")];
+      const [pol, dat] = both();
+      const olds = () => [{ v110: true }, { v19: true }, { next: false }].map((o) => textOf(renderToStaticMarkup(createElement(PrivacyView, { support: null, ...o })))).join();
+      const said = olds();
+      at();
+      const [polOff] = both();
+      check("the card's two paragraphs, beside the line that a connected Google address is never sent; no older version says a word of either use", U.RN_CARD_SAYS.every((x) => pol.includes(x) && !polOff.includes(x)) && pol.includes("The address of a Google account you connect is never sent to Revenue Nomad.") && said === olds());
+      check("and nothing says what Revenue Nomad does with its copy, only what Merlin asks", [pol, dat].every((x) => x.includes("asks Revenue Nomad to refresh its copy at least every hour") && !/Revenue Nomad (keeps|deletes|saves) (the|its)/.test(x)));
+      at(...was);
+      check("Revenue Nomad's card and reading public websites: one row each on both pages, only with its own switch", got.join(" ") === "00,00 10,10 01,01 01,01 11,11", got);
+    }
     check("no switch turned on since changes a word of 1.10 or 1.9", on.v10 === off.v10 && on.v9 === off.v9 && off.v10.length > 20_000);
     const P11 = Object.values(U.PEOPLE);
     check("people who are not members, on the policy and the data page, in the same words", [off.now, off.data].every((x) => P11.every((y) => x.includes(y))));

@@ -208,24 +208,27 @@ export async function siteByKey(key: string): Promise<Site | null> {
 const newKey = () => `v_${randomBytes(18).toString("base64url")}`;
 
 export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" } | ({ ok: false; why: "company" } & SiteCompany);
-/** The company on file whose website a member added. `tie`: what it is to them ("your client"), which always stops it. Null: they are asked whether the firm is their own. */
+/** The company on file whose website a member added, by its name ("This company" when it is one of theirs that is locked for them). `tie`: what it is to them ("your client"), which always stops it. Null: they are asked whether the firm is their own. */
 export interface SiteCompany {
   company: string;
   tie: string | null;
 }
-/** What a company is to a member, from their own seats, case studies and pipeline: "your client", "your past client", "your target" and the like, or null. */
+/**
+ * What a company is to a member, from their own seats, case studies and pipeline: "your client", "your past client", "your target" and the
+ * like, or null. An employer, past or present, is null: a member's own firm is often on file as that, so they are asked. One that is both is a client.
+ */
 function tieTo(seed: Seed, s: State, member: string, id: string): string | null {
   const T = tableInternals;
   const deal = s.pipeline?.[member]?.entries.find((e) => e.companyId === id);
+  if (deal?.stage === "won") return "your client";
   if (T.memberOwnCompanyIds(seed, s, member).has(id)) {
-    const held = T.seatsHeldAt(seed, s, member, id);
-    const past = deal?.stage !== "won" && (held ? held.past : T.memberClients(seed, s, member).find((c) => c.companyId === id)?.current === false);
-    return `your ${past ? "past " : ""}${held?.employer && deal?.stage !== "won" ? "employer" : "client"}`;
+    const work = T.workedAt(seed, s, member, id);
+    if (!work || work.client) return `your ${work?.past ? "past " : ""}client`;
   }
   return !deal ? null : OPEN_STAGES.includes(deal.stage) ? "your target" : "in your pipeline";
 }
 /**
- * The company on file whose website this is, while it stands in the way: one the member works or worked at, or has in their pipeline, always
+ * The company on file whose website this is, while it stands in the way: a client, past or present, or one in their pipeline, always
  * does. Any other does until their sign-in email is at it or they said the firm is their own (`own`, the day they did). Null: nothing in the
  * way. A page inside a company's website is the company's too; one at a builder ("yourname.carrd.co") is never the builder's.
  */
@@ -240,7 +243,12 @@ export function companyOfSite(seed: Seed, s: State, member: string, site: string
   const tie = tieTo(seed, s, member, id);
   const mail = T.memberIndex(seed, s).byId.get(member)?.email ?? "";
   if (!tie && (own || [...ownDomains(mail)].some((d) => site === d || site.endsWith(`.${d}`)))) return null;
-  return { company: T.graph(seed, s).companies.get(id)?.name || at, tie };
+  const g = T.graph(seed, s);
+  const idx = T.memberIndex(seed, s);
+  const me = idx.byId.get(member);
+  // One of theirs that is still locked for them (a target they added before opening it) is never confirmed by its name.
+  const locked = !!tie && !!me && T.identityHidden(g, s, idx, T.tracksOf(seed, s), me, id);
+  return { company: locked ? "This company" : g.companies.get(id)?.name || at, tie };
 }
 /**
  * A member's own website. The same one again gives the key it has. `instead`: one of theirs that was typed wrong, while nothing was ever

@@ -12,8 +12,8 @@ import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPar
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
-  ASSISTANT, CALLS, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_LOOKUP_111, SIGNED_BEFORE,
-  anthropicGets, brandLine, caseLink, changes111, evidenceMore, granolaGets, lookMore, said, type Said,
+  ASSISTANT, CALLS, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP_111, SIGNED_BEFORE,
+  anthropicGets, brandLine, caseLink, changes111, comingRows, evidenceMore, granolaGets, lookMore, said, type Said,
 } from "@/lib/policy/uses";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
@@ -77,6 +77,7 @@ const processors111 = (S: Said, sow: boolean, rn: boolean): typeof PROCESSORS =>
   ...PROCESSORS.filter((p) => !/^(Anthropic|Granola|Clay|Your own)/.test(p.who)),
   { who: "Anthropic, which writes and reads for Merlin", gets: anthropicGets(S, sow) },
   ...(rn ? [{ who: "Revenue Nomad's profile service", gets: "The email address you sign in with, to find your Revenue Nomad profile. Nothing else." }] : []),
+  ...comingRows(S),
   { who: "Granola", gets: granolaGets(S) + " Nothing about other members goes to Granola." },
   ...(S.fathom ? [{ who: "Fathom", gets: CALLS.fathom }] : []),
   { who: FIRECRAWL_PEOPLE.who, gets: FIRECRAWL_PEOPLE.gets },
@@ -124,7 +125,8 @@ const SOW_CHANGE = "Your SOWs. When you add one in Money and say yes, its text g
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
 export function PrivacyView({ support, send = false, next = true, v19 = false, v110 = false, rn = false, visitors = visitorsInPolicy() && next && !v19, sow = false, firstReply = false }: { /** Version 1.10. */ v110?: boolean; /** Version 1.9. */ v19?: boolean; support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean }) {
-  // 1.9 and 1.10 are what people agreed to on their day: no switch turned on since adds a word to either.
+  // 1.9 and 1.10 are what people agreed to on their day: no switch turned on since adds a word to either. 1.10 is as it last stood, with
+  // the words on a member's own website it got on its first day (SITES_UPDATED), and says so beside its date.
   if (v19 || v110) send = false;
   const sendOn = send;
   send = send && next;
@@ -135,7 +137,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
   /** 1.11 has started for members who joined before it. */
   const started = policyStarted();
   const startsForYou = started ? `started for you on ${STARTS}` : `starts for you on ${STARTS}`;
-  const PART = full ? visitorsPart() : visitorsPart(false, false);
+  const PART = full ? visitorsPart() : visitorsPart(false, v110);
   const money = moneyOn() && (full || !next);
   sow = sow && (full || !next);
   firstReply = firstReply && full;
@@ -249,6 +251,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
               <>
                 <li>{full ? RN_LOOKUP_111 : RN_LOOKUP}</li>
                 <li>{RN_USE}</li>
+                {full && S.card ? RN_CARD_SAYS.map((x) => <li key={x}>{x}</li>) : null}
               </>
             ) : null}
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
@@ -729,7 +732,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
         <>
           <p className="cl-p">{full ? "We share personal data only with these. Each gets what its own job needs:" : "We share personal data only with the services that run Merlin for us, each for its own job:"}</p>
           <ul className="df-list">
-            {[...(full ? processors111(S, sow, rn) : PROCESSORS), ...(visitors ? visitorsServices(full ? undefined : false).map(({ who, gets }) => ({ who, gets, next: undefined })) : [])].map((p) => (
+            {[...(full ? processors111(S, sow, rn) : PROCESSORS), ...(visitors ? visitorsServices(full ? undefined : v110).map(({ who, gets }) => ({ who, gets, next: undefined })) : [])].map((p) => (
               <li key={p.who}>
                 <h3 className="df-h3">{p.who}</h3>
                 <p>{next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}</p>
@@ -866,7 +869,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   </>
                 ) : (
                   <>
-                    <a href="#visitors">{LOOKED}</a> is new for them too, {LOOKED_WHEN}. For someone who joined with version {POLICY_19.version} nothing else is new, and for someone who joined before that
+                    <a href="#visitors">{LOOKED}</a> is new for them too, {visitorsWhen(v110)}. For someone who joined with version {POLICY_19.version} nothing else is new, and for someone who joined before that
                     only the steps part is. <a href={`/privacy?v=${POLICY_19.version}`}>Version {POLICY_19.version}</a> or <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says
                     how Merlin handles the rest of their data.
                   </>
@@ -884,7 +887,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                 </>
               ) : null}
               <ul className="df-bullets">
-                {[...CHANGES, ...(visitors ? [visitorsChange(full ? undefined : false)] : []), ...(sow ? [SOW_CHANGE] : [])].map((x) => (
+                {[...CHANGES, ...(visitors ? [visitorsChange(full ? undefined : v110)] : []), ...(sow ? [SOW_CHANGE] : [])].map((x) => (
                   <li key={x}>{x}</li>
                 ))}
                 <li>The steps you take in Merlin, and who sees them. {v19 ? "It is the one part that is also for members who joined before." : "This part is also for members who joined before."}</li>
@@ -910,7 +913,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
       title="Privacy Policy"
       version={own}
       effective={next ? (v19 ? { day: POLICY_19.starts, words: STARTS_19 } : v110 ? { day: POLICY_110.starts, words: STARTS_110 } : { day: POLICY.starts, words: STARTS, soon: !started }) : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
-      updated={next ? (full && visitors && sitesSaid() && SITES_UPDATED > POLICY.released ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined) : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
+      updated={next ? (v110 || (full && visitors && sitesSaid() && SITES_UPDATED > POLICY.released) ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined) : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
       note={
         next && v19 ? (
           <>

@@ -105,6 +105,10 @@ const LONE: readonly RegExp[] = [
   /^(?:visit|view|see|explore|discover|go\s+to|open|(?:more\s+)?about)\s+(\S.*)$/i,
   new RegExp(`^(\\S.*?)(?:['\u2019]s)?\\s+(?:company\\s+)?(?:${SITE_WORD}|site|logo(?:\\s+(?:image|white|black|dark|light|colou?r))?)$`, "i"),
 ];
+/** A page's word at the end of a name, with what may stand before it. */
+const LAST_WORD = new RegExp(`(?:['\u2019]s)?\\s+(?:(?:company|portfolio)\\s+)?(?:${SITE_WORD}|site|page|details|profile|case\\s+study)\\s*[\u2192\u203a\u00bb>]*$`, "i");
+/** A link's first word that a company may be called by ("Visit Orlando", "Explore Alder"). */
+const OWN_VERB = /^(?:view|visit|see|open|explore|discover|go\s+to)\s+\S/i;
 /** What is left of a name without the one page word on it, whatever that word is worth. */
 const aloneIn = (n: string): string => LONE.map((re) => re.exec(n)?.[1] ?? "").find(Boolean) ?? "";
 /**
@@ -116,6 +120,9 @@ export function withoutPageWords(name: string, site?: string | null): string {
   if (!MAYBE_WORDS.test(name)) return name;
   let s = flat(name);
   if (scrapKind(s) || siteHolds(s, site)) return name;
+  // "Visit Orlando website" at visitorlando.com: the first word is the company's own, and only the last one is the page's.
+  const own = s.replace(LAST_WORD, "").trim();
+  if (own !== s && OWN_VERB.test(own) && siteHolds(own, site)) return own;
   for (const [re, to] of PAGE_WORDS) s = s.replace(re, to).trim();
   const rest = aloneIn(s);
   if (rest && siteIs(rest, site) && !siteHolds(s, site)) s = rest;

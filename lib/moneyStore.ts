@@ -56,6 +56,9 @@ const sowOf = (s: State, memberId: string, nowMs: number): SowState | undefined 
 
 /** The member's own record, made when they have none. Only inside a change. */
 export const bookIn = (s: State, memberId: string): MoneyBook => ((s.money ??= {})[memberId] ??= { clients: [] });
+/** The member's own record to read, for the rest of Money on the server (lib/moneyAimStore.ts); and everyone who has one, for the clock. */
+export const bookOf = (s: State, memberId: string): MoneyBook | undefined => s.money?.[memberId];
+export const booksIn = (s: State): string[] => Object.keys(s.money ?? {});
 const plainCopy = <V>(v: V): V => parseOwn(JSON.stringify(v)) as V;
 const plain = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const omit = <V extends object, K extends string>(v: V, ...keys: K[]): Omit<V, K> => {

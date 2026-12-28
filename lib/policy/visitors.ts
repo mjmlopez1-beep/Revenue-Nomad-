@@ -32,7 +32,7 @@ const HOST_LOGS = "Railway, which runs Merlin's server, keeps its own log of req
 const CALIFORNIA = "Merlin learns that any other address is in California only from its first lookup, at Firecrawl and IPinfo. It never sends that address to another lookup source.";
 /** Only while members may add their own website. */
 const SITE_LINES = [
-  "Your own website: add only one that is yours, and put the words Merlin gives you on its privacy page. When a company on Merlin has that website, Merlin may ask you whether it is your own firm. Merlin keeps your yes and its day until you take the website off. The website of your client, your employer or a company in your pipeline can't be added.",
+  "Your own website: add only one that is yours, and put the words Merlin gives you on its privacy page. When a company on Merlin has that website, Merlin may ask you whether it is your own firm. Merlin keeps your yes and its day until you take the website off. The website of your client or a company in your pipeline can't be added.",
   "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control in your browser, and Merlin looks nothing up. Merlin saves which company visited, when it can tell, and nothing that says who you are.",
 ];
 

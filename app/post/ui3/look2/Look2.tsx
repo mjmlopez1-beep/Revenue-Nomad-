@@ -9,7 +9,7 @@
  * names as a reader opened a private link this member sent them, by the name the member typed (lib/visitors/people.ts).
  * Free sees the same page with no names: the server sends none.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useToast } from "../../../ui/shared";
 import { menuKeys, useLayer } from "../../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -34,7 +34,7 @@ import { PageShell } from "../frames";
 import { Ic } from "../icons";
 import { FromVisit } from "../LookNote";
 import { setLookCount } from "../lookCount";
-import { AskFunction, Back, CLIENT_WORDS, Card, Hidden, Logo, Names, One, ask, isAt, nameOf, personAt, useScreen, whole } from "../Looking";
+import { AskFunction, Back, CLIENT_WORDS, Card, Hidden, Logo, Names, One, ask, isAt, nameOf, personAt, useScreen, useStill, whole } from "../Looking";
 import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
@@ -310,18 +310,6 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
       <FromVisit.Provider value>{step.sheet}</FromVisit.Provider>
     </PageShell>
   );
-}
-/** Taps are left alone this long once a company goes. */
-const STILL_MS = 500;
-/** When one of these rows goes ("Not a fit", "Wrong company"), the next company takes its place under the finger: the second half of a double tap does nothing. */
-function useStill(keys: readonly string[]): (e: MouseEvent<HTMLElement>) => void {
-  const had = useRef(keys);
-  const until = useRef(0);
-  useLayoutEffect(() => {
-    if (had.current.some((k) => !keys.includes(k))) until.current = performance.now() + STILL_MS;
-    had.current = keys;
-  }, [keys]);
-  return useCallback((e) => void (performance.now() < until.current && (e.preventDefault(), e.stopPropagation())), []);
 }
 const flip = (xs: readonly Extra[], x: Extra): Extra[] => (xs.includes(x) ? xs.filter((y) => y !== x) : [...xs, x]);
 /** How many choices beside the time are not as they start. */

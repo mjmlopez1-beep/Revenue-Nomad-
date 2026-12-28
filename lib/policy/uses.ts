@@ -30,6 +30,9 @@ export function said(env: Env = process.env) {
     wins,
     pulse,
     pulseAuto: pulse && on(env.RN_PULSE_AUTO),
+    /** Each read as the branch that brings it reads it (comingRows below). */
+    card: env.RN_CARD === "1",
+    sells2: on(env.RN_SELLS2) || on(env.RN_SELLS2_TEST),
   };
 }
 export type Said = ReturnType<typeof said>;
@@ -153,6 +156,40 @@ export const CLAY_GETS =
 
 /* ---------- Claude and ChatGPT ---------- */
 
+/**
+ * Revenue Nomad's card (lib/card, RN_CARD, on agent-rn-card): Revenue Nomad's server asks about one address, Merlin answers. A
+ * yes for a connected Google address says it is a member's, so that is said (memberOf). Who a member knows is
+ * never in the answer (connection is always null, and such a signal is passed over), and nothing about the asking is kept.
+ */
+export const RN_CARD_SAYS = [
+  "Your card on Revenue Nomad. When you open your Overview page on Revenue Nomad, Revenue Nomad asks Merlin about the email address you use there. Merlin answers whether that address belongs to a member. For a member, the answer also holds up to 3 of your companies of the day: the first by name, the others only described. With each go its size, industry and place, its logo, what just changed there and a link to Merlin. The answer never holds a person's name, email or phone, what a role pays, who you know, your pipeline or your notes. Merlin keeps no record that Revenue Nomad asked, and asks Revenue Nomad to refresh its copy at least every hour.",
+  "Which address counts for that card: the one you sign in to Merlin with, or the Google account you connected. So a yes can tell Revenue Nomad that the address it asked about is connected to Merlin. Merlin never tells it an address it did not ask about, and the answer holds nothing Merlin read in your Google account.",
+] as const;
+
+/** Two uses other builds bring, one row each on /privacy and /data, only while that build's own switch is on. */
+export const comingRows = (s: Said) => [
+  ...(s.card
+    ? [
+        {
+          who: "Revenue Nomad's Overview page",
+          gets: "Whether the email address it asks about belongs to a Merlin member. For a member, also up to 3 of their companies of the day: the first by name, the others only described, each with its size, industry, place, logo, what just changed there and a link to Merlin. Never a person's name, email or phone, what a role pays, who the member knows, their pipeline or their notes.",
+          why: "Showing a member their own companies on their Revenue Nomad Overview page.",
+          when: "When a member opens that page. Revenue Nomad asks and Merlin answers, keeps no record of it, and asks Revenue Nomad to refresh its copy at least every hour.",
+        },
+      ]
+    : []),
+  // agent-sells says this in its own words (its SITES_GETS and /data part): when the two branches meet, those stay and this row goes.
+  ...(s.sells2
+    ? [
+        {
+          who: "Anthropic, for companies' public websites",
+          gets: "The words of a company's own public web pages, with each page's address. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about a member goes with them.",
+          why: "Reading what each company sells, and to whom.",
+        },
+      ]
+    : []),
+];
+
 /** lib/mcp: what each kind of tool returns, and what each can change. */
 export const ASSISTANT = {
   title: "Claude or ChatGPT, if you connect it",
@@ -199,5 +236,7 @@ export const changes111 = (s: Said, rn: boolean): string[] => [
   "Your Revenue Nomad profile: Merlin keeps your availability from it too, for you alone. Version 1.10 said it did not.",
   "The email you join with, when it takes the place of an older one on your own seat.",
   "Your case studies, and what a link you share shows and records.",
+  ...(s.card ? ["Your card on Revenue Nomad: Merlin tells Revenue Nomad if an address it asks about is a member's, with up to 3 of their companies of the day."] : []),
+  ...(s.sells2 ? ["Company websites: Merlin sends the words of companies' own public pages to Anthropic to read what each one sells. Nothing about a member goes with them."] : []),
   ...(rn || s.calls || s.fathom ? ["The list of outside companies is complete."] : ["The list of outside companies, made complete."]),
 ];
