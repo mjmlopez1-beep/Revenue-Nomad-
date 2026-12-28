@@ -25,7 +25,7 @@ import { NO_LINK_DAYS } from "../../noLink";
 import { companyKey, plain, sameRoleTitle } from "../clean";
 import { roleFunction, STALE_DAYS, type ScanRawJob, type ScanSource } from "../collect";
 import { apiCheck, checkPosting, type PostingFetch } from "../posting";
-import { abroad, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
+import { abroad, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, longerName, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
 import { WideStore, type ShelfRow } from "../wideStore";
 import { discoverOne, feedBody, feedUrl, fetchFeed, parseFeed, pool, type FeedFetch, type SiteFetch } from "./ats";
 
@@ -391,7 +391,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
 
   // Its employer's own name, where the posting says a job site filed it under a similar company's.
   const rename = (r: ShelfRow) => {
-    const name = r.full ? namedByItself(r.company, r.text, r.alt ?? r.url) : null;
+    const name = r.full ? namedByItself(r.company, r.text, r.alt ?? r.url) ?? longerName(r.company, r.text) : null;
     if (name) (r.company = name), delete r.site;
   };
   const rows = Object.values(d.shelf);

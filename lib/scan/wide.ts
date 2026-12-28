@@ -106,7 +106,7 @@ export type WideSkip = "clinical" | "school" | "church" | "not a leader" | "anot
 
 /** Bedside and lab work, and the seats that run a ward: a nurse's or clinician's job, whatever its level. */
 const CLINICAL =
-  /\b(?:nurs(?:e|es|ing)|r\.?n\.?|lpn|don|adon|cno|cnio|cmo\/medical|physicians?|surg(?:ery|ical|eon)|perioperative|cath(?:eterization)?|imaging|radiolog\w*|laborator(?:y|ies)|patholog\w*|pharmac(?:y|ist|ies)|therap(?:y|ist|ists|ies)|rehab(?:ilitation)?|patients?|oncolog\w*|cardi(?:ac|ology|ovascular)|women'?s (?:health|services)|maternal|obstetric\w*|ob\/?gyn|neonatal|nicu|icu|emergency (?:services|department|room)|case management|care management|clinical|clinics?|medical (?:director|officer|staff|services|assistant|coding)|chief medical|health information|him director|infection|quality (?:and|&) patient|hospice|home health|skilled nursing|snf|assisted living|senior living|memory care|long[- ]term care|dialysis|behavioral health|mental health|psychiatr\w*|dental|veterinar\w*|respiratory|wound|sterile processing|trauma|transplant|acute|inpatient|outpatient|ambulatory|anesthesia\w*|epidemiolog\w*|dietar?y|dietitian|clinician|laser|aesthetic\w*|med ?spa|injector|caregiv\w*|cvicu|\w?icu|resident care|health services|wellness director|bcba|residential (?:director|services)|nursing home|lnha|administrator in training)\b/i;
+  /\b(?:nurs(?:e|es|ing)|r\.?n\.?|lpn|don|adon|cno|cnio|cmo\/medical|physicians?|surg(?:ery|ical|eon)|perioperative|cath(?:eterization)?|imaging|radiolog\w*|laborator(?:y|ies)|patholog\w*|pharmac(?:y|ist|ies)|therap(?:y|ist|ists|ies)|rehab(?:ilitation)?|patients?|oncolog\w*|cardi(?:ac|ology|ovascular)|women'?s (?:health|services)|maternal|labor (?:and|&) delivery|obstetric\w*|ob\/?gyn|neonatal|nicu|icu|emergency (?:services|department|room)|case management|care management|clinical|clinics?|medical (?:director|officer|staff|services|assistant|coding)|chief medical|health information|him director|infection|quality (?:and|&) patient|hospice|home health|skilled nursing|snf|assisted living|senior living|memory care|long[- ]term care|dialysis|behavioral health|mental health|psychiatr\w*|dental|veterinar\w*|respiratory|wound|sterile processing|trauma|transplant|acute|inpatient|outpatient|ambulatory|anesthesia\w*|epidemiolog\w*|dietar?y|dietitian|clinician|laser|aesthetic\w*|med ?spa|injector|caregiv\w*|cvicu|\w?icu|resident care|health services|wellness director|bcba|residential (?:director|services)|nursing home|lnha|administrator in training)\b/i;
 /** A school's or college's own seats: teaching, students, sport and the arts. Its finance, technology or people leader stays (OFFICE). */
 const SCHOOL =
   /\b(?:multilingual|learners?|financial aid|band|orchestra|choir|choral|chorus|theat(?:er|re)|drama|athletics?|coach(?:es)?|football|basketball|soccer|volleyball|softball|baseball|lacrosse|wrestling|swim(?:ming)?|tennis|cheer\w*|principal(?!,)|superintendent|(?:lower|middle|upper|high|elementary) school|school|schools|preschool|pre-?k|child ?care|early childhood|daycare|special education|pupil|students?|curriculum|instruction(?:al)?|teach\w*|professor|faculty|dean|provost|academic\w*|academy|campus|residence life|admissions?|enrollment|registrar|librar(?:y|ian|ies)|tutor\w*|instructor|education|learning center|camp|youth|recreation|museum|residency|graduate medical|bursar|alumni|chancellor|president of the college)\b/i;
@@ -327,6 +327,17 @@ export function namedByItself(company: string, text: unknown, url: string): stri
     return path.includes(squash(short)) ? short : null;
   }
   return null;
+}
+/**
+ * The posting opens with a longer name than the one it is filed under, and never uses the shorter one alone ("Peak Alderbrook
+ * is hiring", filed under "Alderbrook"): another company, so the longer name is the employer's and the filed website is not.
+ */
+export function longerName(company: string, text: unknown): string | null {
+  const t = plain(String(text ?? "")).replace(/^\s*(?:job summary|role overview|company overview)\s*/i, "").slice(0, 6_000);
+  const name = company.replace(LEGAL, "").trim();
+  const m = new RegExp(`^((?:[A-Z][\\w&'\u2019-]* ){1,2})${re(name)}(?: \\([^)]{1,40}\\))? is (?:hiring|seeking|looking|recruiting|searching)\\b`).exec(t);
+  if (name.length < 4 || !m || NO_NAME.test(m[1])) return null;
+  return [...t.matchAll(new RegExp(`(.{0,40})\\b${re(name)}\\b`, "g"))].every((x) => x[1].endsWith(m[1])) ? `${m[1]}${name}` : null;
 }
 /** Books' work whatever its title borrows: "Revenue Integrity" and "Revenue Cycle" are how a hospital bills, not how a company sells. */
 export const booksTitle = (title: string): boolean => /\b(?:cost accounting|revenue (?:integrity|cycle|accounting|recognition))\b/i.test(plain(title));

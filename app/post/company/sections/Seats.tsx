@@ -249,7 +249,7 @@ export function EngagementCard({ e, companyId, company, focus, coPeople = [], wa
   return (
     <div className={`tp-eng${focus ? " focus" : ""}`} id={`tp-d-${e.id}`}>
       <div className="tp-eng-top">
-        {e.opened ? <RoleDate e={e} /> : <span className="tp-src">{sourceWithDate(e.source, e.updatedAt)}</span>}
+        {e.opened ? <RoleDate e={e} /> : <span className="tp-src">{e.noLink ? "Job listing" : sourceWithDate(e.source, e.updatedAt)}</span>}
         {e.yours && <YourSeat id={e.id} />}
         {e.verified && (
           <span className="tp-verified">

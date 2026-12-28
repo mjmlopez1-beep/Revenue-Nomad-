@@ -5,6 +5,12 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import Module, { register } from "node:module";
+
+(Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
+  m.exports = {};
+};
+register(`data:text/javascript,${encodeURIComponent('export async function load(url, ctx, next) { return /\\.css(\\?|$)/.test(url) ? { format: "module", source: "", shortCircuit: true } : next(url, ctx); }')}`);
 
 let passed = 0;
 let failed = 0;
@@ -23,16 +29,26 @@ writeFileSync(
   path.join(dir, "seed.json"),
   JSON.stringify({
     builtAt: iso(NOW - 30 * DAY),
-    members: [{ id: "m1", name: "Vera Tran", email: "vera@example.com", title: "Fractional CFO", token: "tok-vera" }],
+    members: [{ id: "m1", name: "Vera Tran", email: "vera@example.com", title: "Fractional CFO", token: "tok-vera" }, { id: "m2", name: "Renee Oduya", email: "renee@example.com", title: "Fractional CFO", token: "tok-renee" }],
     companies: [{ id: "c1", fields: { name: "Juniper Field", website: "juniperfield.example" } }],
     engagements: [],
     contacts: [],
   }),
 );
+// Renee's trial ended and was never paid for: Free, once billing is on (the last block).
+writeFileSync(
+  path.join(dir, "intel.json"),
+  JSON.stringify({
+    ledger: [{ memberId: "m2", delta: 0, reason: "unlock", ref: "c_gone.identity", at: iso(NOW), why: "free" }],
+    values: {},
+    unlocks: {},
+    billing: { members: { m2: { trialStartedAt: iso(NOW - 30 * DAY), trialEndsAt: iso(NOW - 16 * DAY) } }, events: [], payments: [], ended: [] },
+  }),
+);
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { abroad, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { abroad, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
 const { WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
 const { readWide, rowJob } = await import("../lib/scan/sources/wide");
 const { LIBRARY, throughFirecrawl, throughScan, withThrough } = await import("../lib/scan/through");
@@ -86,6 +102,14 @@ check("a full-time salaried job called fractional is not one", fullTimeCue("Frac
   eq("cost accounting and revenue integrity are Finance, and sales stays Sales", [as(row("Norwood Dental", "Interim Director of Cost Accounting & Revenue Integrity", "Norwood Dental needs a leader for six months."))?.[2], booksTitle("Fractional Chief Revenue Officer"), booksTitle("Interim Director of Revenue Operations")], ["Finance", false, false]);
 }
 
+eq("a longer name that is never said short is another company", [
+  longerName("Larkfield Energy", "Role Overview North Larkfield Energy (Kestrel Bio) is hiring an Interim COO for a client."),
+  longerName("Larkfield Energy", "Role Overview Larkfield Energy is hiring an Interim COO."),
+  longerName("Larkfield Energy", "North Larkfield Energy is hiring an Interim COO. Larkfield Energy serves the north."),
+  longerName("Larkfield Energy", "The Larkfield Energy is hiring an Interim COO."),
+], ["North Larkfield Energy", null, null, null]);
+eq("a ward's director is no company leader", wideScreen({ title: "Interim Director of Labor and Delivery", company: "Alderbrook Labs" }), "clinical");
+
 /* ---------- a made-up Firecrawl ---------- */
 on();
 type Job = Record<string, unknown>;
@@ -133,7 +157,9 @@ cards = [
   const r = await readWide({ ...base, store, now: NOW });
   const links = [...r.jobs.hirebase, ...r.jobs.indeed].map((j) => j.url);
   check("LinkedIn's link is never given", links.length > 0 && !links.some((u) => /linkedin/i.test(u)), links);
-  eq("the same role's link elsewhere takes its place; with none it is left out and counted", [r.report.linkedin.twin, r.report.linkedin.left], [1, 1]);
+  eq("the same role's link elsewhere takes its place; with none it is kept with no link, and counted", [r.report.linkedin.twin, r.report.linkedin.left], [1, 1]);
+  const bare = r.jobs.hirebase.find((j) => j.company === "Coppervale Health");
+  check("a role with no link to show: none is given, its address is kept apart, and the day the supplier last had it open", bare?.url === "" && bare.hiddenUrl === "https://www.linkedin.com/jobs/view/4" && !!bare.confirmedAt, bare);
   check("left out by name of reason", r.report.dropped.clinical === 1 && r.report.dropped["no employer named"] === 1, r.report.dropped);
   check("the first run's finds are marked as older", [...r.jobs.hirebase, ...r.jobs.indeed].every((j) => j.backlog === true));
   check("Indeed's card has its whole text before it is judged", /own finance team/.test(r.jobs.indeed[0]?.description ?? ""), r.jobs.indeed);
@@ -144,6 +170,11 @@ cards = [
   const c = await collectOpenRoles({ sources: src, now: NOW });
   const cmo = c.all.find((x) => x.company === "Birchwell Software");
   check("one role from two copies is one role", c.all.filter((x) => x.company === "Birchwell Software").length === 1 && !/linkedin/.test(cmo?.url ?? "") && !(cmo?.urls ?? []).some((u) => /linkedin/.test(u)), cmo);
+  const cto = c.all.find((x) => x.company === "Coppervale Health");
+  check("it passes the same screen as any role", cto?.url === "" && cto.hiddenUrl === "https://www.linkedin.com/jobs/view/4" && cto.function === "Technology", cto);
+  const twin = await collectOpenRoles({ sources: [src[0], { name: "weworkremotely", fetchJobs: async () => [{ ...r.jobs.hirebase.find((j) => j.company === "Coppervale Health")!, source: "weworkremotely", url: "https://jobs.example.com/coppervale/cto", hiddenUrl: undefined, confirmedAt: undefined }] }], now: NOW });
+  const cto2 = twin.all.filter((x) => x.company === "Coppervale Health");
+  check("another copy's real link is the role's link", cto2.length === 1 && cto2[0].url === "https://jobs.example.com/coppervale/cto" && !(cto2[0].urls ?? []).some((u) => /linkedin/.test(u)), cto2);
   const both = await collectOpenRoles({ sources: [src[0], { name: "weworkremotely", fetchJobs: async () => [{ ...r.jobs.hirebase[0], source: "weworkremotely", backlog: undefined }] }], now: NOW });
   const one = both.all.find((x) => x.company === "Alderbrook Labs");
   check("a role keeps every source that gave it, and is new when one gives it as new", one?.sources?.length === 2 && one.sources.includes("weworkremotely") && !one.backlog, one);
@@ -157,8 +188,32 @@ cards = [
   const days = asked.flatMap((x) => (x.alexandria as { options: { days_ago?: number } })?.options.days_ago ?? []);
   check("after the first run only the newest days are asked for", days.length > 0 && days.every((n) => n <= 9), days);
   check("one asked about again by the link the supplier gave", asked.some((x) => JSON.stringify(x).includes("utm_source=x") && /lookup/.test(JSON.stringify(x))));
-  check("a role known only by LinkedIn's link costs nothing more", !asked.some((x) => /lookup/.test(JSON.stringify(x)) && /linkedin/.test(JSON.stringify(x))));
+  check("a role with no link is not asked about again within two weeks", !asked.some((x) => /lookup/.test(JSON.stringify(x)) && /linkedin/.test(JSON.stringify(x))));
   check("a posting the supplier says is gone leaves", !r.jobs.hirebase.some((j) => j.company === "Alderbrook Labs"));
+}
+
+/* ---------- a role with no link: still open or gone, by the supplier's own answer alone ---------- */
+{
+  const d5 = mkdtempSync(path.join(tmpdir(), "rn-wide5-"));
+  const was = supply;
+  supply = [hb("n1", "Fractional CTO", "Coppervale Health", "https://www.linkedin.com/jobs/view/71"), hb("n2", "Fractional CFO", "Norwood Dental", "https://www.linkedin.com/jobs/view/72")];
+  const at = async (days: number) => {
+    asked.length = 0;
+    const when = NOW + days * DAY;
+    return (await readWide({ ...base, store: await WideStore.open(d5, () => when), now: when })).jobs.hirebase;
+  };
+  await at(0);
+  gone.add("n2");
+  const later = await at(15);
+  const looks = asked.filter((x) => JSON.stringify(x).includes("jobs/lookup"));
+  check("after two weeks the supplier is asked about the one its search no longer gives", looks.length === 1 && /view\/72/.test(JSON.stringify(looks[0])), looks);
+  check("the address itself is never opened, by Merlin or through Firecrawl", !asked.some((x) => x.url));
+  eq("one the supplier says is gone leaves; the other stays, confirmed that day", later.map((j) => [j.company, (j.confirmedAt ?? "").slice(0, 10)]), [["Coppervale Health", iso(NOW + 15 * DAY).slice(0, 10)]]);
+  supply = [];
+  const lost = [await at(30), await at(46)].map((x) => x.length);
+  eq("with no answer from the supplier it stays 30 days from the last yes, and no longer", lost, [1, 0]);
+  supply = was;
+  rmSync(d5, { recursive: true, force: true });
 }
 
 /* ---------- the employer's copy and its recruiter's; a similar company's name ---------- */
@@ -290,6 +345,81 @@ cards = [
   await t.applyScan({ roles: [role("Larkfield Energy", "Fractional CFO")], sources: src } as never, iso(NOW + 1000));
   check("a source that answered without it is dropped", at("Larkfield").sources === undefined, at("Larkfield").sources);
   check("the first large run is not cut at the usual cap", WIDE_NEW_ROLES > 200);
+}
+
+/* ---------- a role with no link, on file and in front of a member ---------- */
+{
+  const t = await import("../lib/table");
+  const HIDDEN = "https://www.linkedin.com/jobs/view/4";
+  const src = [{ source: "hirebase", fetched: 9, matched: 9 }];
+  const bare = (over: object = {}) => ({ key: "coppervale health::fractional cfo", company: "Coppervale Health", domain: "coppervale.example", title: "Fractional CFO", function: "Finance", type: "Fractional", url: "", hiddenUrl: HIDDEN, confirmedAt: iso(NOW - DAY), source: "hirebase", postedAt: iso(NOW - DAY), rate: null, hoursPerWeek: null, ...over });
+  const others = [{ ...bare(), key: "birchwell software::fractional controller", company: "Birchwell Software", domain: "birchwell.example", title: "Fractional Controller", url: "https://jobs.example.com/birchwell", hiddenUrl: undefined, confirmedAt: undefined }];
+  await t.applyScan({ roles: [bare(), ...others], sources: src } as never, iso(NOW + 2000));
+  const track = () => (Object.values(JSON.parse(readFileSync(path.join(dir, "intel.json"), "utf8")).scan.roles) as { hiddenUrl?: string; url: string; engagementId: string; lastSeen: string; closedAt?: string | null }[]).filter((x) => HIDDEN.endsWith(x.hiddenUrl ?? "none"));
+  eq("one role on file, its address kept on the server", track().map((x) => [x.url, x.hiddenUrl]), [["", "linkedin.com/jobs/view/4"]]);
+  const see = async () => {
+    const v = await t.buildView("tok-vera");
+    return { v, co: v.companies.find((x) => x.name === "Coppervale Health")! };
+  };
+  let { v, co } = await see();
+  const e = co.engagements[0];
+  check("open like any other role, and marked as having no link", e.noLink === true && e.cells.posting?.s === "empty" && !e.closedAt, e);
+  check("nothing sent to a member's browser names the site or its address", !/linkedin\.com|hiddenUrl|confirmedAt|view\/4/i.test(JSON.stringify(v)) && !/linkedin/i.test(JSON.stringify(co.engagements)));
+  const { openRoleNow } = await import("../lib/openNow");
+  check("it counts as open now", openRoleNow(e, NOW));
+  const { hiringPage } = await import("../lib/hiringNow");
+  const { NO_ASK } = await import("../app/post/hiring/hireList");
+  const page = JSON.stringify(await hiringPage("tok-vera", NO_ASK));
+  check("Hiring now marks it and names nothing", /"noLink":true/.test(page) && !/linkedin|hiddenUrl/i.test(page), page.slice(0, 300));
+
+  const M = await import("../lib/moves");
+  const me = { id: "m1", name: "Vera Tran", title: "Fractional CFO", function: "Finance", icp: null } as never;
+  const mv = M.buildMove(co, { id: co.id, kinds: ["role"], lines: [`Open role: ${e.id}`] } as never, undefined, me);
+  const POSTING = /\bposting|\bapply\b|linkedin/i;
+  check("the move asks about the role, and promises no posting", mv.title === "Ask about the open role" && mv.do === "reply" && !POSTING.test(`${mv.title} ${mv.line} ${mv.why}`), [mv.title, mv.line, mv.why]);
+  const O = await import("../lib/opportunity");
+  const next = O.nextOf({ way: { kind: "role", title: "Fractional CFO", noLink: true }, name: "Coppervale Health", c: co } as never);
+  check("the next step too", next.label === "Ask about the role" && !POSTING.test(`${next.head} ${next.label}`), next);
+  const CM = await import("../app/post/crystal/crystalModel");
+  const cm = CM.moveOf({ kinds: ["role"], band: "High" } as never, { paths: 0, knows: false, holder: null, held: false, open: true, noLink: true });
+  check("Crystal Ball too", !POSTING.test(JSON.stringify(cm)) && !POSTING.test(CM.sourcesLine([{ kind: "role" }], true)), cm);
+  const { rolesOf } = await import("../lib/read/theRead");
+  eq("the company page's line has no link and says so", rolesOf(co as never, "Finance").map((r) => [r.url, r.noLink]), [[null, true]]);
+  const { spendWhat, COMPANY_WHAT } = await import("../app/post/ui");
+  check("opening its company promises no job posting", !POSTING.test(spendWhat({ entity: "company", id: co.id, field: "identity" }, true)) && POSTING.test(COMPANY_WHAT));
+  const { alertFor } = await import("../lib/notify/format");
+  const al = JSON.stringify(alertFor([{ kind: "roles", at: iso(NOW), function: "Finance", total: 1, mine: 1, alerts: [], roles: [{ companyId: co.id, label: "Finance", about: { name: null, function: "Finance", industry: null, employees: null, revenue: null, place: null, noLink: true } }] }] as never, "https://merlin.example"));
+  check("nor does the alert", !POSTING.test(al), al);
+
+  // Never charged for a link that is not there.
+  Object.assign(process.env, { RN_BILLING: "1", RN_STARTER_CREDITS: "25", STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_x", STRIPE_PRICE_MONTH: "p_m", STRIPE_PRICE_YEAR: "p_y" });
+  {
+    const free = async () => t.buildView("tok-renee");
+    const f0 = await free();
+    const locked = f0.companies.find((x) => x.id === co.id)!;
+    const { noPostingHere } = await import("../app/post/model");
+    check("on Free the company is locked, and its words promise no job posting", f0.me.plan?.name === "free" && !!locked.hidden && noPostingHere({ engs: locked.engagements } as never) && !/linkedin\.com|hiddenUrl/i.test(JSON.stringify(f0)), [f0.me.plan?.name, locked.hidden]);
+    await t.perform("tok-renee", { type: "unlock", entity: "company", id: co.id, field: "identity" } as never);
+    const f1 = await free();
+    const role1 = f1.companies.find((x) => x.id === co.id)!.engagements[0];
+    check("opened, the role shows with no link and no lock where one would stand", role1.noLink === true && role1.cells.posting?.s === "empty", role1.cells.posting);
+    for (const field of ["posting", "rate", "hours"]) await t.perform("tok-renee", { type: "unlock", entity: "engagement", id: role1.id, field } as never).catch(() => null);
+    eq("a Free member pays for the company and never for its missing link", [f0.me.credits - f1.me.credits, (await free()).me.credits], [3, f1.me.credits]);
+  }
+  // A real link turns up: the same role, now with its link.
+  const id = track()[0].engagementId;
+  await t.applyScan({ roles: [bare({ url: "https://jobs.example.com/coppervale/cfo", confirmedAt: undefined }), ...others], sources: src } as never, iso(NOW + 3000));
+  ({ v, co } = await see());
+  check("a copy with a link: it takes its place on the same role", track().length === 1 && track()[0].engagementId === id && co.engagements.length === 1 && !co.engagements[0].noLink && co.engagements[0].cells.posting?.s !== "empty", co.engagements);
+
+  // Nothing confirms it for 30 days.
+  const lone = { ...bare(), key: "norwood dental::fractional cfo", company: "Norwood Dental", domain: "norwood.example", hiddenUrl: "https://www.linkedin.com/jobs/view/9" };
+  await t.applyScan({ roles: [lone, bare({ url: "https://jobs.example.com/coppervale/cfo" }), ...others], sources: src } as never, iso(NOW + 4000));
+  const open = async () => !(await t.buildView("tok-vera")).companies.find((x) => x.name === "Norwood Dental")!.engagements[0].closedAt;
+  await t.closeUnconfirmed(iso(NOW + 28 * DAY));
+  const before = await open();
+  const n = await t.closeUnconfirmed(iso(NOW + 30 * DAY));
+  eq("it stays open within 30 days of its last yes, then closes", [before, n.closed, await open()], [true, 1, false]);
 }
 
 rmSync(dir, { recursive: true, force: true });
