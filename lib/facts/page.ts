@@ -71,6 +71,11 @@ const TOWN_HEAD = (h: string): boolean => {
   const p = lonePlace(t) ?? ((x) => (x && !x.rest.trim() ? x.place : null))(placeAt(t));
   return !!p?.city;
 };
+/** A town with a word for the people there: "Denver team", "Our Reno, Nevada team". */
+const TOWN_TEAM = (h: string): boolean => {
+  const m = /^(?:(?:the|our|meet)\s+)*(.{3,50}?)\s+(?:team|crew|staff)\s*:?$/i.exec(h.trim());
+  return !!m && TOWN_HEAD(m[1]);
+};
 /** Two companies counted as one. */
 const TOGETHER = /\b(?:together|combined|jointly|collectively|alongside)\b|\bwith\s+(?:our|its|the|their)\s+(?:parent|partners?|affiliates?|sister|network|group|franchise\w*|contractors?)\b|\bbetween\s+us\s+and\b|\b(?:lost|laid\s+off|let\s+go|cut)\b|\band\s+(?:independent\s+|our\s+)?(?:contractors?|freelancers?|consultants|volunteers|partners|affiliates|franchise\w*)\b/i;
 /** Before the number, words that make it somebody else's size ("companies with 50 to 500 employees"). */
@@ -320,11 +325,17 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
   // The heading a line stands under, down to the next one: one office's says whose number it is. The company's own name is none ("Birchwell Lab").
   const own = all.map(namePattern).filter(Boolean);
   const ownHead = own.length ? new RegExp(`^(?:${own.join("|")})$`, "iu") : null;
-  const officeOver = (x: string) => !ownHead?.test(x.trim()) && (OFFICE_HEAD.test(x) || TOWN_HEAD(x));
-  let under = false;
+  const officeOver = (x: string) => !ownHead?.test(x.trim()) && (OFFICE_HEAD.test(x) || TOWN_HEAD(x) || TOWN_TEAM(x));
+  // An office's part ends at the next heading as high as its own ("Our team" under "Denver office" is that office's). A town
+  // that is no heading (a line in bold) opens one too: down to the next heading, or to where the page steps out of the block it shares with the line after it.
+  let under: { level: number; low: number } | null = null;
   seen.forEach((l, i) => {
-    if (l.heading) under = officeOver(l.text);
-    const office = under;
+    if (l.heading) {
+      const level = l.level ?? 1;
+      if (!under || level <= under.level || officeOver(l.text)) under = officeOver(l.text) ? { level, low: -1 } : null;
+    } else if (!ownHead?.test(l.text.trim()) && (TOWN_HEAD(l.text) || TOWN_TEAM(l.text))) under ??= { level: 7, low: seen[i + 1]?.low ?? 0 };
+    else if (under && l.low < under.low) under = null;
+    const office = !!under;
     const t = l.text, prev = seen[i - 1]?.text ?? "", next = seen[i + 1]?.text ?? "";
     // A number with its label: "35+" over "employees", "140 employees", "$20M" over "in funding", "Founded" over "2016".
     if (t.length < 60 && !then.has(l)) {

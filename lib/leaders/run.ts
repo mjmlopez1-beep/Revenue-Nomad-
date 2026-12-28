@@ -31,7 +31,8 @@ import { pageJunk } from "../about/extract";
 import { fetchHomepage, fetchPageAt, fetchRobotsTxt, fetchXmlAt, registrable, robotsAllowsPath, startUrl, testAllowance, Refused, type FetchOpts, type Page } from "../about/fetch";
 import { claimLeadersDay, leadersTargets, loadState, saveLeaders } from "../table";
 import { isDue, settingOf } from "../schedule";
-import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind } from "./extract";
+import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind, type Refused } from "./extract";
+import { sameName } from "../personName";
 import { pickFunctions, pickMore, pickTop } from "./pick";
 import { pageSort, peoplePage } from "./real";
 import { articleLike, contactLink, onePersonsPage } from "./wide";
@@ -176,6 +177,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const TEAM_CARDS = 2;
   // The homepage gives links, never people: testimonials, customers and menus read like cards there (lib/leaders/real.ts).
   const cands: Candidate[] = [];
+  const refused: Refused[] = [];
   /** The pages that showed people (normUrl), the first of them the team page read. */
   const shown: string[] = [];
   let teamUrl: string | null = null;
@@ -280,7 +282,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
       if (it.kind === "contact") continue;
       if (it.kind === "press" || it.kind === "release") st.press = res.press = true;
       if (normUrl(new URL(page.url)) !== normUrl(new URL(it.url))) via.set(normUrl(new URL(page.url)), via.get(normUrl(new URL(it.url))) ?? home.url);
-      const cards = { cards: 0 };
+      const cards = { cards: 0, refused };
       const got = extractLeaders(page.html, page.url, it.kind === "release", names, cards, t.name, wide);
       // Its people count only on a page of the company's people: "a team page" is never a homepage or a product page.
       const theirs = peoplePage(page.url, page.html);
@@ -332,6 +334,9 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
     const said = foldFacts(facts.map((f) => ({ ...f, url: safeUrl(f.url) })), seenAt);
     if (Object.keys(said).length) res.facts = said;
   }
+  // Whoever these pages do name with a job of their own is nobody's mistake.
+  const wrong = refused.filter((r) => !cands.some((c) => c.name && sameName(c.name, r.name)));
+  if (wrong.length) res.refused = wrong;
   res.status = Object.keys(res.functions).length ? "found" : "none";
   if (res.status === "none") res.why = "no leaders found";
   return res;

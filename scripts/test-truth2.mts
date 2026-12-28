@@ -65,6 +65,7 @@ const seed = {
     co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
     ...["c_ra:Ashgrove", "c_rb:Brindlewood", "c_rc:Cinderford", "c_rd:Dovecote", "c_re:Elmhollow"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_old", "Hollowbrook", { hq: "Denver, Colorado" }),
+    ...["c_rf:Foxmoor", "c_rg:Glenhollow", "c_rh:Hazelwick", "c_sa:Stonemere", "c_sb:Saltmarsh", "c_sc:Silverbeck", "c_sd:Summerlea", "c_ta:Tarnbrook", "c_tb:Thornmere", "c_tc:Tilford", "c_td:Tolwick"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
     co("c_blank", "Marrowstone"),
     co("c_two", "Alderwick"),
@@ -326,6 +327,7 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
     shops((t) => `${t}.`),
     shops((t) => `“${t}.”`, ["Arlo K.", "Greta S", "Milo"]),
   ].map((x) => everyone(`<h1>About us</h1><ul>${x}</ul><h2>Our team</h2>${boss}`)), Array(4).fill(["Renee Oduya"]));
+  eq("  nor does it turn the team's own cards around", [shops((t) => `“${t}.”`), shops((t) => `${t}.`)].map((x) => everyone(`<h1>Our team</h1>${boss}<ul>${x}</ul>`)), Array(2).fill(["Renee Oduya"]));
   eq("  a team that prints the job over the name still reads", [
     `<div><p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3></div>`,
     `<p>We are a small group that builds tools for the lab bench.</p><p>Leadership</p><div><p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3></div>`,
@@ -465,6 +467,15 @@ eq("job board: a board that names no other site comes back whole", ownPostings([
   ].filter((b) => under(b) !== null), []);
   eq("  under the next heading, a country or the company's own words it is the company's", [
     `<h3>Denver office</h3><p>It opened in spring.</p><h3>Our team</h3>${T45}`, `<h3>Denver</h3><p>Near the river.</p><h2>About us</h2>${T45}`, `<h3>United States</h3>${T45}`, `<h2>Our facilities</h2>${T45}`,
+  ].filter((b) => under(b) !== 45), []);
+  eq("size: an office's part ends at a heading as high as its own, its team is that office's, and a town in bold opens one", [
+    `<h2>Denver office</h2><p>It opened in spring.</p><h3>Our team</h3>${T45}`, `<h3>Denver team</h3>${T45}`, `<h3>Our Denver team</h3><p>Near the river.</p>${T45}`, `<h3>The Reno, Nevada crew</h3>${T45}`,
+    `<div><p><strong>Denver</strong></p><p>It opened in spring.</p>${T45}</div>`, `<div><b>Denver, Colorado</b><p>It opened in spring.</p><p>Come and see us.</p>${T45}</div>`,
+  ].filter((b) => under(b) !== null), []);
+  eq("  past that heading, or outside that town's block, it is the company's", [
+    `<h2>Denver office</h2><p>It opened in spring.</p><h3>Our team</h3><p>They answer the phone.</p><h2>About us</h2>${T45}`, `<h3>Denver team</h3><p>Near the river.</p><h3>About us</h3>${T45}`,
+    `<div><div><p><strong>Denver</strong></p><p>It opened in spring.</p></div><h2>About us</h2>${T45}</div>`, `<section><div><p><strong>Denver</strong></p><p>It opened in spring.</p></div></section><section>${T45}</section>`,
+    `<h3>Leadership team</h3>${T45}`, `<h3>Our team</h3>${T45}`,
   ].filter((b) => under(b) !== 45), []);
   eq("  a company named like a lab keeps its size", under(T45, "Birchwell Lab"), 45);
   eq("  a team in nine states is", ["We are a team of 45.", "We are a team of 45 people across nine states.", "We are a team of 45 in nine states."].filter((s) => size(s) !== 45), []);
@@ -1372,6 +1383,31 @@ await again();
     eq("people: two people on one seat, both taken off: both hidden, both paid back, nobody else", [people("c_re").filter(Boolean), paid], [["Dana Whitfield"], 2]);
   }
 
+  {
+    // Removed before the reason was kept, and not by a member: one of the records' own, and one a deleted member had added.
+    const cos = [["c_rf", "Foxmoor", "seed"], ["c_rg", "Glenhollow", "scan"], ["c_rh", "Hazelwick", "m_former"]];
+    for (const [id, name] of cos) await read(id, name, `${name} makes wire.`, [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]], iso(9));
+    const email = (id: string) => `${T.leaderPersonId(id, "Marcus Bell")}.email`;
+    await T.mutate((s) => {
+      for (const [id, , by] of cos) {
+        s.contacts.push({ id: `p_${id}`, companyId: id, engagementId: null, by, at: iso(8) } as never);
+        s.values[`p_${id}.name`] = { value: "Marcus Bell", by, at: iso(8), status: "removed" } as never;
+        s.values[email(id)] = { value: `marcus@${id}.test`, by: "m1", at: iso(7), status: "live" } as never;
+        s.unlocks[email(id)] = ["m2"];
+        s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: email(id), at: iso(6) } as never);
+      }
+      // Another deleted member's older fact, elsewhere: every deleted member leaves the same mark.
+      s.values["c_rf.industry"] = { value: "Manufacturing", by: "m_former", at: iso(40), status: "live" } as never;
+      T.markBefore(s, seed0);
+    });
+    await again();
+    const st = await loadState();
+    const paid = (id: string) => st.ledger.filter((l: { delta: number; ref: string }) => l.delta > 0 && l.ref === email(id)).map((l: { delta: number }) => l.delta);
+    const here = (id: string) => people(id).includes("Marcus Bell");
+    eq("people: one of the records' own taken off by a review before the reason was kept stays off, paid back", ["c_rf", "c_rg"].map((id) => [here(id), paid(id)]), [[false, [3]], [false, [3]]]);
+    eq("people: a deleted member's old removal hides nobody for what another deleted member added", [here("c_rh"), paid("c_rh")], [true, []]);
+  }
+
   /* An old removal of a name a member had added, and the same person on the company's own website, whose email a member paid for. */
   await withParts("0", async () => {
     await read("c_old", "Hollowbrook", "Hollowbrook makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]], iso(9));
@@ -1394,6 +1430,53 @@ await again();
     await read("c_old", "Hollowbrook", "Hollowbrook makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "Chief Revenue Officer"]], iso(4));
     eq("  and stays hidden at the next read, under another title", people("c_old").filter((n) => /Bell/.test(n)), []);
   });
+
+  /* A customer's shop an earlier read took for the founder, for the first name and the job its owner signs with. */
+  for (const [how, ids] of [["1", ["c_sa", "c_sb", "c_sc", "c_sd"]], ["0", ["c_ta", "c_tb", "c_tc", "c_td"]]] as const)
+    await withParts(how, async () => {
+      const [quiet, bought, real, added] = ids;
+      const names: Record<string, string> = { c_sa: "Stonemere", c_sb: "Saltmarsh", c_sc: "Silverbeck", c_sd: "Summerlea", c_ta: "Tarnbrook", c_tb: "Thornmere", c_tc: "Tilford", c_td: "Tolwick" };
+      const boss = card("Renee Oduya", "VP of Marketing");
+      const words = "“The orders now leave our back door well before noon.”";
+      const row = `<ul>${[["Birchwell Forge", "Arlo"], ["Juniper Vale", "Greta"], ["Norwood Lane", "Milo"]].map(([shop, by]) => `<li><h5>${shop}</h5><p>${words}</p><p>${by}</p><p>Owner / Founder</p></li>`).join("")}</ul>`;
+      const host = (id: string) => `${id.replace("_", "-")}.test`;
+      const look = async (id: string, body: string, when: string) => {
+        sites[host(id)] = { "/": site(names[id], `<h1>${names[id]}</h1>${link("/about-us", "About us")}`), "/about-us": site(names[id], `<h1>Our team</h1>${body}`) };
+        const o = await leadersOne({ companyId: id, name: names[id], domain: host(id), prev: null }, { fetch: fo, delayMs: 0, now: when });
+        await t.saveLeaders([o], null, when);
+        await again();
+        return o;
+      };
+      // What the earlier read made of that page: the next shop, with the job.
+      for (const id of ids) await look(id, `${boss}${card("Juniper Vale", "Owner / Founder")}`, iso(9));
+      const on = (id: string) => people(id).includes("Juniper Vale");
+      const before = ids.map(on);
+      const ref = (id: string) => `${T.leaderPersonId(id, "Juniper Vale")}.email`;
+      await T.mutate((s) => {
+        for (const id of [bought, real]) {
+          s.values[ref(id)] = { value: `hello@${id}.test`, by: "seed", at: iso(8), status: "live" } as never;
+          s.unlocks[ref(id)] = ["m2"];
+          s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: ref(id), at: iso(8) } as never);
+        }
+        s.contacts.push({ id: `p_${added}`, companyId: added, engagementId: null, by: "m2", at: iso(8) } as never);
+        s.values[`p_${added}.name`] = { value: "Juniper Vale", by: "m2", at: iso(8), status: "live" } as never;
+      });
+      const news = async () => ((x) => [(x.leaderArrivals ?? []).length, (x.leaderDepartures ?? []).length])(await loadState());
+      const told = await news();
+      const seen: boolean[][] = [];
+      let kept = "";
+      for (const when of [iso(3), iso(2)]) {
+        for (const id of ids) kept += JSON.stringify(Object.keys(await look(id, `${boss}${row}${id === real ? card("Juniper Vale", "Owner / Founder") : ""}`, when)));
+        seen.push(ids.map(on));
+      }
+      const st = await loadState();
+      const paid = (id: string) => st.ledger.filter((l: { delta: number; ref: string }) => l.delta > 0 && l.ref === ref(id)).map((l: { delta: number }) => l.delta);
+      const say = how === "1" ? "people" : "switch off";
+      eq(`${say}: a customer's shop taken for the founder goes at the next read, bought or not`, [before, seen], [[true, true, true, true], [[false, false, true, true], [false, false, true, true]]]);
+      eq("  whoever paid has it back once; someone the page names, or a member added, stays with what was paid", [paid(bought), st.unlocks[ref(bought)] ?? null, paid(real), st.unlocks[ref(real)]], [[3], null, [], ["m2"]]);
+      eq("  nobody new and nobody gone, and the marketing lead stays", [await news(), ids.map((id) => people(id).includes("Renee Oduya"))], [told, [true, true, true, true]]);
+      check("  the shops' names are told to the record and never kept on it", kept.includes("refused") && !JSON.stringify(st.leaders[bought]).includes("Juniper") && !("refused" in st.leaders[bought]), st.leaders[bought]);
+    });
 
   /* Off again after a night with it on: the narrower reader's list is no news. */
   await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bellamy", "VP of Product"]], iso(3));

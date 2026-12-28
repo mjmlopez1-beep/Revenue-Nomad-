@@ -19861,10 +19861,11 @@ const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "p
 /**
  * Whether a member has this person from a company's website: something of theirs unlocked, added or confirmed, or their
  * record named in what members keep (a pipeline, a list, a note), or a person a member added there under the same name.
+ * `paidToo` false: a purchase, or an email of the records' own, is not enough.
  */
-function membersPeople(s: State, seed: Seed): (companyId: string, name: string) => boolean {
+function membersPeople(s: State, seed: Seed, paidToo = true): (companyId: string, name: string) => boolean {
   const has = new Set<string>();
-  for (const keys of [s.unlocks, s.values, s.verifications]) for (const k in keys) if (k.startsWith("p_site_")) has.add(k.slice(0, k.lastIndexOf(".")));
+  for (const keys of paidToo ? [s.unlocks, s.values, s.verifications] : [s.values, s.verifications]) for (const k in keys) if (k.startsWith("p_site_") && (paidToo || keys !== s.values || !isSystem(s.values[k].by))) has.add(k.slice(0, k.lastIndexOf(".")));
   let texts: string[] | null = null;
   let people: Map<string, string[]> | null = null;
   return (companyId, name) => {
@@ -20253,7 +20254,10 @@ function markBefore(s: State, seed: Seed): void {
   const names = Object.keys(s.values).filter((k) => k.endsWith(".name") && s.values[k].status === "removed" && s.values[k].value && !s.values[k].back);
   const oldest = new Map<string, string>();
   if (names.some((k) => !s.values[k].person)) for (const v of Object.values(s.values)) if (v.status !== "removed" && !isSystem(v.by) && v.at < (oldest.get(v.by) ?? "~")) oldest.set(v.by, v.at);
-  const off = names.filter((k) => s.values[k].person || (oldest.get(s.values[k].by) ?? "~") < s.values[k].at).map((k) => k.slice(0, -5));
+  // One of the records' own never goes with a member's facts: a review took it off, so it was about that person. The mark every
+  // deleted account leaves is many people's: what one of them added says nothing of another's.
+  const aboutThem = (v: FieldValue) => !!v.person || isSystem(v.by) || (v.by !== FORMER_MEMBER && (oldest.get(v.by) ?? "~") < v.at);
+  const off = names.filter((k) => aboutThem(s.values[k])).map((k) => k.slice(0, -5));
   if (off.length) s.namesOffIds = off;
   else delete s.namesOffIds;
   if (partOn("people")) {
@@ -20624,6 +20628,32 @@ const leadersHash = (fns: LeadersRecord["functions"]) =>
  * United States company, nobody who asked to be removed, a member's own choice), and each outcome
  * says how many people stayed named (LeadersOutcome.named). `run` is the run so far. Returns how many were stored.
  */
+/**
+ * The record on file without whoever only stood beside a customer's job (LeadersOutcome.refused): the same name with the same
+ * title, read on the same page. They were never there, so they are nobody's departure, whoever paid to see them has it back
+ * once, and the seat they filled is no arrival when it has its real holder (`freed`). Whoever a member added, confirmed or
+ * keeps in something of theirs stays, and so does whoever an admin put back.
+ */
+function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord | undefined, now: string): (LeadersRecord & { freed?: Set<string> }) | undefined {
+  if (!prev || !o.refused?.length || (o.status !== "found" && o.status !== "none")) return prev;
+  let kept: ReturnType<typeof membersPeople> | null = null;
+  const gone: string[] = [];
+  const wrong = (l: LeaderFn | undefined, others = false): boolean => {
+    if (!l?.name || !l.title || l.how !== "team page" || (l.held && !others)) return false;
+    const pages = [l.page, l.url].filter((u): u is string => !!u).map((u) => pageKey(u));
+    if (!o.refused!.some((r) => r.title === l.title && sameName(r.name, l.name!) && pages.includes(pageKey(r.url)))) return false;
+    if ((kept ??= membersPeople(s, seed, false))(o.companyId, l.name)) return false;
+    gone.push(l.name);
+    return true;
+  };
+  const freed = new Set(Object.keys(prev.functions).filter((fn) => wrong(prev.functions[fn])));
+  const top = wrong(prev.top) ? undefined : prev.top;
+  const more = prev.more?.filter((l) => !wrong(l, true));
+  if (!gone.length) return prev;
+  for (const name of new Set(gone)) for (const f of PERSON_FIELDS_SOLD) if (s.unlocks[fkey(leaderPersonId(o.companyId, name), f)]) refundPaid(s, fkey(leaderPersonId(o.companyId, name), f), now);
+  const { top: _t, more: _m, ...rest } = prev; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...rest, functions: Object.fromEntries(Object.entries(prev.functions).filter(([fn]) => !freed.has(fn))), ...(top ? { top } : {}), ...(more?.length ? { more } : {}), freed };
+}
 export const saveLeaders = viaWeb("saveLeaders", saveLeadersHere);
 function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | null, nowIso?: string): Promise<number> {
   return mutate((s, seed) => {
@@ -20638,7 +20668,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     s.leaderDepartures = (s.leaderDepartures ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS);
     for (const o of outcomes) {
       if (!g.companies.has(o.companyId)) continue;
-      const prev = all[o.companyId];
+      const prev = notTheirs(s, seed, o, all[o.companyId], now);
       // Where the company is, by its own pages, goes on file first: whether anyone may be named there is read from it below.
       keepFacts(s, g.companies.get(o.companyId)!, o.facts, "leaders", now);
       const counts = { pages: o.pages, ...(o.team ? { team: true } : {}), ...(o.press ? { press: true } : {}), ...(o.robots ? { robots: o.robots } : {}) };
@@ -20684,7 +20714,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           const olderRead = (prev.by ?? 1) < REAL_PEOPLE_VERSION;
           for (const [fn, l] of Object.entries(o.functions)) {
             // A seat an older reader filled with a page's heading (LeadersRecord.aside) is no first read to compare with.
-            if (prev.functions[fn] || (olderRead && prev.aside?.functions?.[fn]) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
+            if (prev.functions[fn] || prev.freed?.has(fn) || (olderRead && prev.aside?.functions?.[fn]) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
             const since = /^\d{4}(-\d{2})?$/.test(l.since ?? "") ? l.since! : undefined;
             const sinceMs = since ? Date.UTC(Number(since.slice(0, 4)), since.length > 4 ? Number(since.slice(5, 7)) - 1 : 11, 1) : NaN;
             if (Number.isFinite(sinceMs) && nowMs - sinceMs > 365 * DAY_MS) continue;

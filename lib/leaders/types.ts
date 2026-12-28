@@ -236,6 +236,8 @@ export interface LeadersOutcome {
   teamMiss?: Omit<TeamMiss, "at">;
   /** The pages that showed people this read (normUrl): a leader on file is gone only from a page read again here. */
   shown?: string[];
+  /** Names a page prints beside a job somebody else signs (a customer's quotation), which an earlier read took for theirs: they come off the record. Never kept. */
+  refused?: { name: string; title: string; url: string }[];
   /** With RN_SITE_FACTS on: the others these pages list with a leader's title, and what the pages say of the company itself. */
   more?: LeaderMore[];
   facts?: SiteRead;
