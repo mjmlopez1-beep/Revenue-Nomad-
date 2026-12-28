@@ -92,7 +92,7 @@ export async function oddView(of?: OddList, page = 1): Promise<OddView> {
 export async function keepOdd(pub: string, keep: boolean): Promise<{ ok: true; kept: boolean } | { ok: false; error: string }> {
   const r = (await look()).byPub.get(pub);
   if (!r) return { ok: false, error: "That row is not on this list any more. Open the list again." };
-  if (r.stays === "unsure") return { ok: false, error: "That row stays anyway: nothing says the word is the page's." };
+  if (r.stays === "unsure") return { ok: false, error: "That row stays anyway: nothing tells whose name it is." };
   if (r.stays === "there") return { ok: false, error: "That row stays anyway: a seat or a member is there." };
   await T.mutate((s) => {
     const now = new Date().toISOString();

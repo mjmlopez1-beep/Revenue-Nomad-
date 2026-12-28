@@ -477,6 +477,11 @@ run not-people npx tsx scripts/test-not-people.mts
 run truth npx tsx scripts/test-truth.mts
 # What a company's own pages and its postings already say (RN_SITE_FACTS=1, off by default): where it is, how big, since when, what it raised, who leads there, a posting's pay and week, each with a look-alike that must not be taken; kept behind a member's own words, shown where such facts show, the line of companies to read, a whole night against made-up sites (huge, endless, looping pages), the paid page reader (off) and everything as before with the switch off.
 run truth2 env PORT="$PORT" npx tsx scripts/test-truth2.mts
+# A new rule of the leaders' reader is no news: the same pages read by the live reader (scripts/fixtures/leaders-live.json) and then by this one make no arrival, departure, move, alert, signal or gap, and give credits back only for who leads nothing there; the same when a release goes back and forward. Made-up pages, no network.
+run rule-news npx tsx scripts/test-rule-news.mts
+# Companies a scan brings in, and more open roles, each one findable.
+run new-companies npx tsx scripts/test-new-companies.mts
+run more-roles npx tsx scripts/test-more-roles.mts
 run freshten npx tsx scripts/test-fresh-ten.mts
 # Who decides when it is the COO: up to 200 people for every function, above that or with no size RevOps and Operations only,
 # the same on every page, path, tool and email (lib/decidesTitle.ts cooDecides).

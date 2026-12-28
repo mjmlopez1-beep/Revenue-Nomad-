@@ -64,18 +64,20 @@ export type FeedFetch = (url: string) => Promise<{ status: number; text: string 
 
 /** The rule a guessed board passes (checkGuess). A guess kept under an older one is checked again on the next run. */
 export const GUESS_RULE = 2;
-/** Companies looked up for the first time (or again) in one run. At 30 a weekly run, the 6,000-odd companies with a site took years to cover; 150 takes under a year. */
-export const DISCOVER_PER_RUN = 150;
+/** Companies looked up for the first time (or again) in one run. The ones likeliest to hire go first (lib/table.ts careerCompanies). */
+export const DISCOVER_PER_RUN = 300;
 /** A company with no feed found is looked up again after this long. */
 export const RETRY_MISS_DAYS = 30;
-/** Feeds read in one run, at most. */
-export const FEEDS_PER_RUN = 400;
+/** Feeds read in one run, at most: the companies hiring now first, so an open role's own page is read every time. */
+export const FEEDS_PER_RUN = 800;
 const CONCURRENCY = 4;
 const TIMEOUT_MS = 8_000;
 /** Discovery stops starting new companies after this long in one run; the rest wait for the next. */
-export const DISCOVER_BUDGET_MS = 300_000;
+export const DISCOVER_BUDGET_MS = 600_000;
 /** A page or feed larger than this is cut there (a home page, or a feed of thousands of jobs). */
 const MAX_BYTES = 3_000_000;
+/** One system's feeds together. */
+const FEEDS_TIMEOUT_MS = 300_000;
 const UA = "Mozilla/5.0 (compatible; JobFeedReader/1.0)";
 const DAY = 86_400_000;
 
@@ -658,7 +660,7 @@ export function atsSources(
   const list = boards.slice(0, FEEDS_PER_RUN);
   return ATS_KINDS.filter((k) => list.some((x) => x.board.ats === k)).map((ats) => ({
     name: `careers:${ats}`,
-    timeoutMs: 150_000,
+    timeoutMs: FEEDS_TIMEOUT_MS,
     fetchJobs: async () => {
       const mine = list.filter((x) => x.board.ats === ats);
       let ok = 0;

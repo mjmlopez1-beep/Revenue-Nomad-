@@ -8,6 +8,7 @@
  * cell does in a list: one purchase per click, and a lock another purchase opens is quiet.
  */
 import { roleStateWords } from "@/lib/openNow";
+import { roleByFunction } from "@/lib/tableFields";
 import { useClosest } from "../useClosest";
 import { closestOf, labelWords } from "../workbench/closest";
 import { useRef, useState, type ReactNode } from "react";
@@ -542,7 +543,7 @@ export function Activity({ i, deal }: { i: CoInfo; deal: PipelineRec | null }) {
   for (const l of deal?.log ?? []) items.push({ at: l.at, t: l.text, s: "Your pipeline" });
   for (const n of notes ?? []) items.push({ at: n.at, t: "You wrote a note.", s: "Only you see it." });
   for (const e of i.engs) {
-    if (e.opened && isListedRole(e)) items.push({ at: e.posted ? `${e.posted.slice(0, 10)}T12:00:00Z` : e.openedAt ?? `${e.opened}T12:00:00Z`, t: (e.posted ? `A fractional ${shown(e.cells.function) ?? ""} role was posted.` : `Merlin first saw a fractional ${shown(e.cells.function) ?? ""} role.`).replace("  ", " "), s: "From a job posting." });
+    if (e.opened && isListedRole(e)) items.push({ at: e.posted ? `${e.posted.slice(0, 10)}T12:00:00Z` : e.openedAt ?? `${e.opened}T12:00:00Z`, t: (e.posted ? `A ${roleByFunction(shown(e.cells.function)).replace("F", "f")} was posted.` : `Merlin first saw a ${roleByFunction(shown(e.cells.function)).replace("F", "f")}.`), s: "From a job posting." });
     if (e.closedAt || e.closed) items.push({ at: e.closedAt ?? `${e.closed}T12:00:00Z`, t: "A job posting here came down.", s: "From the job posting." });
   }
   const sorted = items.filter((x) => !Number.isNaN(Date.parse(x.at))).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);

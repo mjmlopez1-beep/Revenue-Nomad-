@@ -348,6 +348,7 @@ const REGISTERED: [string, string, string][] = [
   ["UNKNOWN_CAP", "lib/radar/match.ts", "An unknown fact's weight, at most."],
   ["RADAR_DAY_MAX", "lib/radar/types.ts", "Crystal Ball deliveries a day."],
   ["RADAR_ROLLUP_MAX", "lib/radar/types.ts", "Rows in a Crystal Ball roll-up."],
+  ["NEW_POSTINGS_MAX", "lib/about/afterScan.ts", "Postings of new companies read right after a scan, inside the day's."],
   ["DAILY_LIMIT", "lib/about/run.ts", "Sites read a run."],
   ["ABOUT_MAX", "lib/about/extract.ts", "Characters of an About read from a site."],
   ["MAX_BYTES", "lib/about/fetch.ts", "Bytes of a page read."],

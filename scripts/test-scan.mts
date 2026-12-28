@@ -505,7 +505,7 @@ const fns: [string, string | null][] = [
   ["Fractional Product Marketing Lead", "Product Marketing"],
   ["Fractional Sales Enablement Lead", "Enablement"],
   ["Fractional AI GTM Lead", "AI GTM"],
-  ["Fractional Wizard", null],
+  ["Fractional Wizard", "Other"],
 ];
 for (const [title, want] of fns) eq(`function of "${title}"`, roleFunction(title, none), want);
 eq("function falls back to the board's label", roleFunction("Account Director", none, "Sales"), "Sales");
@@ -1093,14 +1093,14 @@ eq("a guessed Greenhouse board counts when its name is the company's", (await di
 const wrong = fakeFeeds({ "https://boards-api.greenhouse.io/v1/boards/acmerobotics": { status: 200, body: { name: "Acme Robotics Plumbing of Ohio" } }, "https://api.lever.co/v0/postings/acmerobotics?mode=json": { status: 200, body: [{ text: "Plumber", hostedUrl: "https://jobs.lever.co/acmerobotics/1", descriptionPlain: "Fix pipes." }] } });
 eq("  and not when it belongs to someone else", await discoverOne(co, wrong.feed, wrong.site), null);
 check("  a guess tries at most 2 names on 8 systems (Teamtailor only from a link), plus the site", wrong.calls.length <= 17 && !wrong.calls.some((u) => u.includes("teamtailor")), wrong.calls);
-const cos = Array.from({ length: 200 }, (_, i) => ({ name: `Co ${i}`, domain: `co${i}.example.com` }));
+const cos = Array.from({ length: 400 }, (_, i) => ({ name: `Co ${i}`, domain: `co${i}.example.com` }));
 const cache = {
   "co0.example.com": { at: new Date(NOW - 5 * 86_400_000).toISOString() },
   "co1.example.com": { at: new Date(NOW - 40 * 86_400_000).toISOString() },
   "co2.example.com": { at: new Date(NOW - 90 * 86_400_000).toISOString(), board: { ats: "lever" as const, slug: "co2" } },
 };
 const due = dueForDiscovery(cos, cache, NOW);
-eq("discovery: at most 150 a run, new ones first, a miss again only after 30 days, a found board never", [due.length, due.some((c) => c.domain === "co0.example.com"), due.some((c) => c.domain === "co2.example.com"), due[0]?.domain], [150, false, false, "co3.example.com"]);
+eq("discovery: at most 300 a run, new ones first, a miss again only after 30 days, a found board never", [due.length, due.some((c) => c.domain === "co0.example.com"), due.some((c) => c.domain === "co2.example.com"), due[0]?.domain], [300, false, false, "co3.example.com"]);
 const due2 = dueForDiscovery(cos.slice(0, 3), cache, NOW);
 eq("  the month-old miss is tried again", due2.map((c) => c.domain), ["co1.example.com"]);
 const disc = fakeFeeds({ "https://boards-api.greenhouse.io/v1/boards/co5": { status: 200, body: { name: "Co 5" } } });
@@ -1323,6 +1323,7 @@ const SCENARIOS: [string, string][] = [
   ["intake", "The same role from two boards"],
   ["dupes", "Duplicates already on the table, merged on load"],
   ["careers", "Career pages of companies on Merlin"],
+  ["nameonly", "A listing left out only for the company's name keeps its role open"],
 ];
 for (const [name, title] of SCENARIOS) {
   console.log(`\nStored scans: ${title}`);
