@@ -585,11 +585,11 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   // Merlin's own pages ask beside members' places: a member's visit never waits on, or gives up with, one of theirs.
   const self = site.kind === "merlin";
   const lane = self ? "self " : "";
-  const q = self ? st.own : st;
-  const now = q.asking.get(hash);
+  const line = self ? st.own : st;
+  const now = line.asking.get(hash);
   if (now) return now;
   const from = sourcesNow();
-  if (!from || nowMs < q.restTill || nowMs < (q.failed.get(hash) ?? 0) || q.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
+  if (!from || nowMs < line.restTill || nowMs < (line.failed.get(hash) ?? 0) || line.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
   const used = st.used.get(site.key) ?? 0;
   if (site.kind !== "profiles" && used >= SITE_LOOKUPS_DAILY) return { s: "later" };
   const block = `${lane}block ${hashed(blockOf(address), nowMs)}`;
@@ -605,15 +605,15 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   const answered = async <X>(what: string, q: Promise<X | null>): Promise<X | null> => {
     const x = await q.catch(() => null);
     if (x) {
-      q.silent.delete(what);
+      line.silent.delete(what);
       return x;
     }
-    if (q.failed.size >= KNOWN_MAX) q.failed.clear();
-    q.failed.set(hash, nowMs + REST_MS);
-    const silent = (q.silent.get(what) ?? q.silent.set(what, new Set()).get(what)!).add(hash);
+    if (line.failed.size >= KNOWN_MAX) line.failed.clear();
+    line.failed.set(hash, nowMs + REST_MS);
+    const silent = (line.silent.get(what) ?? line.silent.set(what, new Set()).get(what)!).add(hash);
     if (silent.size >= REST_AFTER) {
-      q.silent.delete(what);
-      q.restTill = nowMs + REST_MS;
+      line.silent.delete(what);
+      line.restTill = nowMs + REST_MS;
     }
     return null;
   };
@@ -679,11 +679,11 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     st.known.set(hash, x);
     return x;
   });
-  q.asking.set(hash, asked);
+  line.asking.set(hash, asked);
   try {
     return await asked;
   } finally {
-    q.asking.delete(hash);
+    line.asking.delete(hash);
   }
 }
 
