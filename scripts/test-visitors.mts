@@ -33,7 +33,7 @@ import { lookingOpen } from "../lib/visitors/env";
 import { FUNCTIONS } from "../lib/tableFields";
 import { joinedWith18 } from "./policyOn.mts";
 import { firecrawl, sourcesNow, useSources, type Sources } from "../lib/visitors/sources";
-import { plainLine, siteLine, visitorsScript } from "../lib/visitors/script";
+import { plainLine, selfScript, siteLine, visitorsScript } from "../lib/visitors/script";
 
 (Module as unknown as { _extensions: Record<string, (m: { exports: unknown }) => void> })._extensions[".css"] = (m) => {
   m.exports = {};
@@ -739,6 +739,22 @@ try {
   Object.assign(process.env, { DATABASE_URL: url });
   check("a database alone does not turn it on, nor does the build or the worker", !Env.visitorsOn() && Env.visitorsOn({ ...HERE, DATABASE_URL: url }) && !Env.visitorsOn({ ...HERE, NEXT_PHASE: "phase-production-build" }) && !Env.visitorsOn({ ...HERE, RN_ROLE: "worker" }) && (await Tick.visitorsTick()) === 0 && (await rows("SELECT to_regclass('visitor_days') AS t"))[0].t === null);
   process.env.RN_VISITORS = "1";
+  // On, and revenuenomad.com has no line yet: an owner's card, and nothing at all for a member.
+  const meOf = async (id: string) => (await t.buildView(`tok-${id}`)).me as Any;
+  const dayTick = await Tick.visitorsTick();
+  const unheard = [await tabOf("m_ana"), await tabOf("m_adm"), !!(await meOf("m_ana")).visitorsAdmin, (await mine("m_ana")).status, (await mine("m_ana", undefined, "?count=1")).status, await looking("m_ana", { on: false }), dayTick].join();
+  check("on, before the site is heard from: a member has no tab, no page, no switch in Notifications and is told nothing", unheard === "false,false,false,404,404,That alert isn't one Merlin has.,0", unheard);
+  const card = await adm("m_adm");
+  check("an admin's Data page has the card with the site's line from the start", (await meOf("m_adm")).visitorsAdmin === true && card.status === 200 && card.j.line.includes("/api/visitors/script") && /view\.me\?\.visitorsAdmin \? <Looking \/>/.test(src("app/post/admin3/Data3.tsx")));
+  const firstHit = { k: (await S.profilesKey())!, p: "ana-asks", z: "Europe/London" };
+  const flagged = async () => (await t.loadState()).flags.siteHeard === true;
+  await hit(firstHit, { origin: "https://evil.example" });
+  await hit(firstHit, { headers: { "sec-gpc": "1" } });
+  await new Promise((r) => setTimeout(r, 100));
+  const notYet = await flagged();
+  await hit(firstHit);
+  for (let i = 0; i < 100 && !(await flagged()); i++) await new Promise((r) => setTimeout(r, 20));
+  check("the first view from the site itself opens it, by itself, and one from anywhere else doesn't", !notYet && (await flagged()) && (await tabOf("m_ana")) && (await mine("m_ana")).status === 200);
   check("on: the tab is there for a member with a profile and for an admin, by their own link alone", (await tabOf("m_ana")) && (await tabOf("m_adm")) && !(await tabOf("m_dan")) && (await readsLinks()) && /\blookingOpen\(s\.rnlink\?\.\[me\.id\], /.test(src("lib/table.ts")));
 
   /** What the made-up sources say of each address, and what they were asked. */
@@ -770,7 +786,7 @@ try {
 
   const early = await mine("m_cat");
   const offEarly = await mine("m_cat", { op: "place", id: "profile", on: false });
-  check("a profile linked a moment ago shows on, and can be turned off at once", early.j.places[0].on === true && early.j.places[0].status === "waiting" && offEarly.status === 200 && offEarly.j.places[0].status === "off", [early, offEarly]);
+  check("a profile linked a moment ago shows on, and can be turned off at once", early.j.places[0].on === true && early.j.places[0].status === "working" && offEarly.status === 200 && offEarly.j.places[0].status === "off", [early, offEarly]);
   await mine("m_cat", { op: "place", id: "profile", on: true });
   await db.query("UPDATE visitor_pages SET since = '2000-01-01'"); // on since long ago, for what follows
   await S.syncProfiles();
@@ -1759,6 +1775,97 @@ try {
   // The key was last made for a visit on day 31, above.
   for (const ms of [61_000, DAY, 62 * DAY]) (await Tick.visitorsTick(Date.now() + ms), memory.push(inMemory()));
   check("the two limits by address and by site let go a minute later, who came today a day later, and every answer and its key after 30 days", memory.join("; ") === "true,true,true,true; false,false,true,true; false,false,false,true; false,false,false,false", memory);
+  /* 11. Merlin's own pages, for the owner alone */
+  {
+    const selfRoute = await import("../app/api/visitors/self/route");
+    const { SelfLine } = await import("../app/SelfLine");
+    let n = 0;
+    const open = (body: unknown, o: { origin?: string; ip?: string; headers?: Record<string, string> } = {}) =>
+      selfRoute.POST(new NextRequest("https://merlin.example.com/api/visitors/self", { method: "POST", body: typeof body === "string" ? body : JSON.stringify(body), headers: { "user-agent": UA, "x-forwarded-for": o.ip ?? `198.51.100.${++n}`, origin: o.origin ?? "https://merlin.example.com", ...o.headers } })).then((r) => r.status);
+    const self = async () => (await S.flushVisitors(), (await adm("m_own")).j.self as Any);
+    await S.flushVisitors();
+    await db.query("DELETE FROM visitor_counts");
+    await db.query("DELETE FROM visitor_marks");
+    await t.tableInternals.mutate((d) => void delete d.flags.siteHeard);
+    const sites = process.env.RN_VISITORS_SITES;
+    delete process.env.RN_VISITORS_SITES;
+    useSources(fake);
+    // A rest that the days ahead, above, left behind.
+    Object.assign((globalThis as Any).__merlinVisitors, { restTill: 0, failed: new Map() });
+    asked.net.length = 0;
+    asked.paid.length = 0;
+    const HOME = { t: "home", z: EASTERN };
+    check("Merlin's own pages have their own switch, off by default and nothing without the first", !Env.selfOn({ ...HERE }) && Env.selfOn({ ...HERE, RN_VISITORS_SELF: "1" }) && !Env.selfOn({ ...HERE, RN_VISITORS: undefined, RN_VISITORS_SELF: "1" }) && (await open(HOME)) === 404 && (await SelfLine({ page: "home" })) === null && (await self()) === undefined);
+    process.env.RN_VISITORS_SELF = "1";
+    const quiet = [await open(HOME, { origin: "https://www.revenuenomad.com" }), await open(HOME, { headers: { cookie: "rn_table=tok-m_ana" } }), await open(HOME, { headers: { "user-agent": "Googlebot/2.1 (+http://www.google.com/bot.html)" } }), await open({ t: "/c/some-token", z: EASTERN }), await open("{")];
+    check("a page elsewhere, a browser that is signed in, a robot and a page that is not a public one count for nothing", quiet.join() === "403,204,204,400,400" && (await self()).visits === 0 && !asked.net.length, quiet);
+    await open(HOME, { headers: { "sec-gpc": "1" } });
+    await open(HOME, { headers: { dnt: "1" } });
+    await open("0");
+    check("one that asks not to be tracked is a number, no visit, and never looked up", (await self()).asked === 3 && (await self()).visits === 0 && !asked.net.length);
+    const go = (a: string, page: C.SelfPage = "home", zone = EASTERN, at = NOW) => S.noteSelf({ page, zone }, a, at);
+    await go(A(201), "home", "Europe/Paris");
+    await go(A(202), "home", "America/Los_Angeles");
+    check("outside the United States and on Pacific Time nobody is asked", !asked.net.length && (await self()).why.abroad === 1 && (await self()).why.pacific === 1);
+    nets.set(A(203), net("AS64500 Fernhill Data, Inc."));
+    nets.set(A(204), net("AS64510 Harbor Works LLC"));
+    firms.set(A(204), { sites: ["someoneelse.example"], credits: 5 });
+    nets.set(A(205), net(ATT, "office.benfirm-made-up.co"));
+    firms.set(A(205), { sites: ["benfirm-made-up.co"], credits: 5 });
+    nets.set(A(206), net("AS64501 Northwind Labs LLC"));
+    firms.set(A(206), { sites: ["northwindlabs.example"], credits: 5 });
+    const daysWere = await rows("SELECT count(*) AS n FROM visitor_days");
+    await go(A(203));
+    await go(A(203), "rates");
+    await go(A(203), "rates");
+    for (const x of [204, 205, 207]) await go(A(x));
+    const spentOf = async () => Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = 'credits'"))[0].n);
+    const seen = await self();
+    check("a company is its website, the kinds of page, the last day and what named it; one address is one visit a day", seen.companies === 1 && JSON.stringify(seen.names) === JSON.stringify([{ website: "fernhill.example", last: T0, pages: ["home", "rates"], how: "network", name: "Fernhill Data", owner: null }]), seen.names);
+    check("the numbers add up: visits, looked up, named, and why the rest were not", seen.visits === 6 && seen.looked === 4 && seen.named === 1 && seen.why.abroad === 1 && seen.why.pacific === 1 && seen.why.home === 1 && seen.why.peer === 1 && seen.why.unconfirmed === 1, seen);
+    check("its credits are in everyone's, and on no member's month", seen.credits > 0 && seen.credits === (await spentOf()) && (await rows("SELECT 1 FROM visitor_spent WHERE member = ''")).length === 0, [seen.credits, await spentOf()]);
+    process.env.RN_VISITORS_CREDITS_DAY = String(seen.credits);
+    const paidWas = asked.paid.length;
+    await go(A(206));
+    check("with the day's credits used, by whomever, nothing more is paid for and the visit waits", asked.paid.length === paidWas && (await self()).why.later === 1 && (await self()).credits === seen.credits);
+    delete process.env.RN_VISITORS_CREDITS_DAY;
+    // What members have, and the site's own word, is as it was.
+    const score = await S.visitorScore(30, NOW);
+    check("members are shown none of it, their scorecard does not count it, and it is no word from revenuenomad.com", JSON.stringify(await rows("SELECT count(*) AS n FROM visitor_days")) === JSON.stringify(daysWere) && !(await rows("SELECT 1 FROM visitor_named WHERE company = 'northwindlabs.example' AND last >= $1::date", [T0])).length && score.days.every((d) => d.visits === 0 && d.named === 0) && !(await flagged()) && !(await tabOf("m_ben")) && (await mine("m_ben")).status === 404,
+      [daysWere, await rows("SELECT count(*) AS n FROM visitor_days"), await rows("SELECT * FROM visitor_named"), score.days.map((d) => [d.day, d.visits, d.named]), await flagged(), await tabOf("m_ben"), (await mine("m_ben")).status]);
+    const outside = ["lib/inbox.ts", "lib/visitors/read.ts", "lib/visitors/pool.ts", "lib/visitors/tick.ts", "lib/visitors/about.ts", "app/api/visitors/mine/route.ts"].filter((f) => /visitor_self|noteSelf|selfScore/.test(src(f)));
+    check("and nothing that serves a member reads where it is kept", !outside.length, outside);
+    check("another admin is not given it", (await adm("m_adm")).j.self === undefined && (await adm("m_adm")).status === 200);
+    const right = (await adm("m_own", { website: "fernhill.example", mark: "right" })).j;
+    check("the owner's Right holds, and is no part of the first test, which is of profiles", right.self.names[0].owner === "right" && right.marks.right === 0, [right.self.names, right.marks]);
+    check("and can be taken back", (await adm("m_own", { website: "fernhill.example", mark: null })).j.self.names[0].owner === null && !(await rows("SELECT 1 FROM visitor_marks")).length);
+    const all = JSON.stringify([await self(), ...(await Promise.all(["visitor_self", "visitor_counts"].map((x) => rows(`SELECT * FROM ${x}`))))]) + said.join("\n");
+    check("no address is in what is kept, shown or logged", ![201, 202, 203, 204, 205, 206, 207].some((x) => all.includes(A(x))));
+    await S.sweepVisitors(Date.now() + 70 * DAY, 0);
+    check("a day of it goes after 60", !(await rows("SELECT 1 FROM visitor_self")).length);
+
+    // The page's own script, in a stand-in browser.
+    const inBrowser = (o: { search?: string; nav?: object; cookie?: string; seen?: string; ready?: string } = {}) => {
+      const posts: { url: string; init: RequestInit }[] = [];
+      let tick: (() => void) | null = null;
+      const document = { visibilityState: o.seen ?? "visible", readyState: o.ready ?? "complete", cookie: o.cookie ?? "" };
+      vm.runInNewContext(selfScript("rates"), { document, navigator: { ...o.nav }, window: {}, location: { search: o.search ?? "" }, URLSearchParams, Intl, setInterval: (f: () => void) => ((tick = f), 1), clearInterval: () => (tick = null), fetch: (u: string, init: RequestInit) => (posts.push({ url: u, init }), Promise.resolve()) });
+      const go = (k: number) => { for (let i = 0; i < k; i++) tick?.(); return posts; };
+      return { go };
+    };
+    const b = inBrowser({ search: "?utm_source=news&gclid=1" });
+    const soon = b.go(2).length;
+    const sent = b.go(9);
+    check("the page says its kind and the browser's time zone, once, 3 seconds in, and never its address", soon === 0 && sent.length === 1 && sent[0].url === "/api/visitors/self" && Object.keys(JSON.parse(String(sent[0].init.body))).join() === "t,z" && JSON.parse(String(sent[0].init.body)).t === "rates", sent);
+    check("a personal link, a robot, a browser signed in by then, a page still loading and one nobody looks at send nothing", [{ search: "?k=abc" }, { search: "?iv=abc" }, { search: "?ref=abc" }, { search: "?ld=abc&utm_source=x" }, { nav: { webdriver: true } }, { cookie: "a=1; rn_in=1" }, { ready: "loading" }, { seen: "hidden" }].every((o) => inBrowser(o).go(9).length === 0));
+    check("one that asks not to be tracked says only that", [{ globalPrivacyControl: true }, { doNotTrack: "1" }].every((nav) => { const x = inBrowser({ nav }).go(9); return x.length === 1 && x[0].init.body === "0"; }));
+    const pagesOf = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? pagesOf(`${d}/${f.name}`) : f.name === "page.tsx" ? [`${d}/${f.name}`] : []));
+    const withLine = pagesOf("app").filter((f) => /<SelfLine /.test(src(f))).map((f) => f.slice(4, -9)).sort().join();
+    check("only pages anyone can open have it: no invite, claim, proposal, case study, lead or signing page", withLine === ",beta,connector,data,founding,privacy,rates,rates/[fn],terms", withLine);
+    delete process.env.RN_VISITORS_SELF;
+    process.env.RN_VISITORS_SITES = sites;
+  }
+
   process.env.DATABASE_URL = "postgres://nobody@127.0.0.1:1/none";
   said.length = 0;
   check("Postgres away: a visit is dropped, the page says try again, and nothing throws", [403, 204].includes(await hit(H("ben-books"))) && (await mine("m_ben")).status === 503 && (await mine("m_ben", undefined, "?count=1")).status === 503 && (await adm("m_own")).status === 503 && (await adm("m_own", { website: "fernhill.example", mark: "right" })).status === 503 && (await Tick.visitorsTick(NOW + 2 * DAY)) === 0 && !leak.test(said.join("\n")));
