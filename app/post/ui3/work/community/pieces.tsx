@@ -1,7 +1,7 @@
 "use client";
 
 /** What Fractionals and Referrals share: the side panel, the way in (You, a fractional, a company), the quiet shapes and the credit rules. */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { INVITE_EARN_RULE } from "@/lib/tableFields";
 import { PASS_CREDIT, PASS_DAILY } from "@/lib/peersCore";
 import type { Pic } from "@/lib/avatar";
@@ -50,14 +50,14 @@ export function Chain({ who, title, company, i, id }: { who: { name: string; fir
   );
 }
 
-/** The place of the three cards while they are worked out: the list can stand under it already. */
-export function DoorsWait() {
+/** The place of the three cards while they are worked out: the list can stand under it already. As tall as cards whose fact takes two lines. */
+export function DoorsWait({ at }: { at?: Ref<HTMLDivElement> }) {
   return (
-    <div className="cmx-doors" aria-hidden data-doors-wait>
+    <div className="cmx-doors" aria-hidden data-doors-wait ref={at}>
       {[0, 1, 2].map((n) => (
         <div key={n} className="cmx-card">
           <span className="cmx-bone" style={{ width: 88, height: 26 }} />
-          <span className="cmx-bone cmx-bone-line" style={{ height: 24 }} />
+          <span className="cmx-bone cmx-bone-line" style={{ height: 47 }} />
           <span className="cmx-bone" style={{ height: 118 }} />
           <span className="cmx-bone" style={{ height: 44 }} />
         </div>

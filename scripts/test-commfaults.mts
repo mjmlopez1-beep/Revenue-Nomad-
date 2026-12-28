@@ -27,6 +27,7 @@ import { FORMER_NAME, firstOrFormer, formerLine, keptWithoutName } from "../lib/
 import { endedLink, linkEndsSoon, podCountSay, wayInSay } from "../lib/pods/core";
 import { LEFT_LINE, closedNote, contextLine, hasLeft, kindsShown } from "../app/post/messages/model";
 import { partnerGroups, seatLead } from "../app/post/partnersModel";
+import { mayHaveDoors, rowsKept } from "../app/post/ui3/work/community/doors";
 import { landing } from "../app/post/pods/live";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -64,6 +65,9 @@ function words() {
   check("a link is about to end three days before it does", linkEndsSoon(new Date(now + 2 * DAY).toISOString(), now) && !linkEndsSoon(new Date(now + 6 * DAY).toISOString(), now) && !linkEndsSoon(null, now));
   check("a pod nobody made a link for has none that ended", endedLink({ link: null, links: [] } as never, now) === null);
 
+  const rec = (id: string, seat?: string) => ({ id, name: id, memberId: id, seats: seat ? [{ id: `s${id}`, co: seat, now: true }] : [], you: false, locked: false }) as never;
+  check("Fractionals: nobody at a company the member can see means no card can come", !mayHaveDoors([rec("a"), rec("b")]) && mayHaveDoors([rec("a"), rec("b", "c1")]));
+  check("Fractionals: people on screen keep their places, the rest go on without those on a card", rowsKept([rec("a"), rec("b"), rec("c"), rec("d")], ["a", "b"], new Set(["b", "d"])).map((r: { id: string }) => r.id).join("") === "abc" && rowsKept([rec("a"), rec("b")], [], new Set(["a"])).length === 1);
   const two = [{ id: "a" }, { id: "b" }];
   check("Pods opens on the last pod's Overview", JSON.stringify(landing(two as never, { last: "b", at: { b: 1 }, sec: { b: { k: "pod", id: "b", tab: "board" } } } as never)) === JSON.stringify({ k: "pod", id: "b", tab: "overview" }), landing(two as never, { last: "b", at: { b: 1 } } as never));
 
@@ -195,6 +199,10 @@ async function pages() {
     {
       const bell = await (await w.p.request.get(`${BASE}/api/table?inbox=1`)).text();
       check("someone who left: the bell says a former member", /You and a former member are connected now/.test(bell) && !bell.includes(GONE_FIRST), bell.slice(0, 500));
+      check("someone who joined from an invite and left is not named, and one still here is", (bell.match(/You and a former member are connected now/g) ?? []).length === 2 && /Maya joined Merlin and is now connected with you/.test(bell), bell.slice(0, 900));
+      const pipe = await (await w.p.request.get(`${BASE}/api/table?pipeline=1`)).json();
+      const lines = ((pipe.pipeline ?? pipe).entries as { log: { text: string }[] }[]).map((e) => e.log.map((l) => l.text).filter((t) => / referred this to you$/.test(t))).filter((x) => x.length === 2);
+      check("a company two people referred: each line goes by its own referral, whoever was first", JSON.stringify(lines.map((x) => x.join(" / ")).sort()) === JSON.stringify(["A former member referred this to you / Maya referred this to you", "Maya referred this to you / A former member referred this to you"]), lines);
     }
 
     await w.go("?p=referrals", "main button");
@@ -241,22 +249,50 @@ async function pages() {
     await big.ctx.close();
 
     // People first: the pipeline's read is held, so the cards can't be worked out, and the list is there all the same.
-    const f = await open(1440);
-    let letGo = () => {};
-    const held = new Promise<void>((r) => (letGo = r));
-    await f.p.route("**/api/table?pipeline=1*", async (route: any) => {
-      await held;
-      await route.continue();
-    });
-    await f.p.goto(`${BASE}/?p=peers`, { waitUntil: "load" });
-    await f.p.locator("[data-fx-list] li").first().waitFor({ timeout: 15_000 }).catch(() => {});
-    check("Fractionals: people show before the cards are worked out", (await f.p.locator("[data-fx-list] li").count()) > 0 && (await f.p.locator("[data-doors-wait]").count()) === 1);
-    const y0 = (await box(f.p.locator("[data-fx-list]")).catch(() => null))?.y ?? 0;
-    letGo();
-    await f.p.locator("[data-doors]").first().waitFor({ timeout: 15_000 }).catch(() => {});
-    const y1 = (await box(f.p.locator("[data-fx-list]")).catch(() => null))?.y ?? 999;
-    check("Fractionals: the cards then take the place held for them", (await f.p.locator("[data-doors]").count()) === 1 && Math.abs(y1 - y0) <= 40, { y0, y1 });
+    // Then the cards come: nobody on screen moves, and no button turns into someone else's.
+    const seen = (p: any) => p.evaluate(() => [...document.querySelectorAll("[data-fx-list] li")].map((x) => ({ id: x.getAttribute("data-fx-card"), y: Math.round(x.getBoundingClientRect().top) })).filter((x) => x.y < innerHeight));
+    const late = async (width: number, height: number, before?: string) => {
+      const f = await open(width, height);
+      if (before) await f.ctx.addInitScript(before);
+      let letGo = () => {};
+      const held = new Promise<void>((r) => (letGo = r));
+      await f.p.route("**/api/table?pipeline=1*", async (route: any) => (await held, await route.continue()));
+      await f.p.goto(`${BASE}/?p=peers`, { waitUntil: "load" });
+      await f.p.locator("[data-fx-list] li").first().waitFor({ timeout: 15_000 }).catch(() => {});
+      await f.p.waitForTimeout(1200);
+      const place = (await f.p.locator("[data-doors-wait]").count()) as number;
+      const a = await seen(f.p);
+      /** A tap on the first person the moment the cards are in: does a card open? */
+      const tap = f.p.evaluate(() => new Promise<boolean>((done) => { const go = () => { if (!document.querySelector("[data-doors]")) return void requestAnimationFrame(go); (document.querySelector("[data-fx-list] .cmx-open") as HTMLElement).click(); setTimeout(() => done(!!document.querySelector(".cm3-side")), 250); }; go(); }));
+      letGo();
+      await f.p.locator("[data-doors]").first().waitFor({ timeout: 15_000 }).catch(() => {});
+      const opened = await tap;
+      if (opened) await f.p.keyboard.press("Escape");
+      await f.p.waitForTimeout(400);
+      const b = await seen(f.p);
+      const cards = (await box(f.p.locator("[data-doors]").first()))?.y;
+      return { ...f, place, a, b, opened, cards };
+    };
+    const still = (x: { a: { id: string; y: number }[]; b: { id: string; y: number }[] }) => x.a.length > 0 && x.a.every((r, i) => x.b[i]?.id === r.id && Math.abs(x.b[i].y - r.y) <= 2);
+    const f = await late(1440, 900);
+    check("Fractionals: people show before the cards are worked out, with a place held for them", f.a.length > 0 && f.place === 1, f.a);
+    check("Fractionals: the cards take the place held, and everyone on screen stays where they stood", still(f) && f.cards < f.b[0].y, { a: f.a, b: f.b, cards: f.cards });
+    check("Fractionals: a tap as the cards come in does nothing, one a moment later opens", !f.opened && (await f.p.locator("[data-fx-list] .cmx-open").first().click(), await f.p.locator(".cm3-side").first().waitFor({ timeout: 5000 }), true));
     await f.ctx.close();
+    const none = await late(1440, 900, `localStorage.setItem("m-fx-cards", "0")`);
+    check("Fractionals: no place is held for a member who had no card last time, and cards that come go in under the screen", none.place === 0 && still(none) && none.cards >= 900 - 80, { place: none.place, cards: none.cards, a: none.a, b: none.b });
+    check("Fractionals: the next look at the same visit has the cards on top", (await none.p.locator("[data-fx-view=know]").click(), await none.p.locator("[data-fx-view=all]").click(), await none.p.waitForTimeout(400), (await box(none.p.locator("[data-doors]"))).y < (await box(none.p.locator("[data-fx-list] li").first())).y));
+    await none.ctx.close();
+    const ph = await late(390, 844);
+    check("Fractionals on a phone: no place is held, the first person is on the first screen, and nobody moves when the cards come", ph.place === 0 && ph.a[0]?.y < 700 && still(ph) && ph.cards >= 700, { place: ph.place, a: ph.a, b: ph.b, cards: ph.cards });
+    check("Fractionals on a phone: no page wider than the screen", await ph.p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    {
+      const sent = ph.p.locator("[data-fx-card] .cn-pill");
+      await sent.first().waitFor({ timeout: 5000 }).catch(() => {});
+      const words = await sent.evaluateAll((bs: Element[]) => bs.map((b) => [...b.querySelectorAll("span")].filter((x) => getComputedStyle(x).display !== "none").map((x) => `${x.textContent}${x.scrollWidth > x.clientWidth + 1 ? " (cut)" : ""}`).join("|")));
+      check("Fractionals on a phone: a sent invite reads Sent, whole", words.length > 0 && words.every((x: string) => x === "Sent"), words);
+    }
+    await ph.ctx.close();
     check("no page error", !errors.length, errors);
   } finally {
     await browser.close();

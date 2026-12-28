@@ -24,7 +24,7 @@
  * table, the senders and the tests share them. The server half (inboxFor, alertsFor, performInbox)
  * loads lib/table.ts when it runs.
  */
-import { formerLine } from "./formerName";
+import { FORMER_NAME, formerLine } from "./formerName";
 import type { PipelineView } from "./pipeline";
 import { visitorsSeen } from "./visitors/env";
 
@@ -315,12 +315,14 @@ async function connectedLines(v: InboxView, seed: import("./table").Seed, s: imp
     if (!about) return [x];
     const id = byPub.get(x.id.slice(about[0].length));
     if (about[1] === "connect-yes") return [{ ...x, line: formerLine(`You and ${T.memberNameById(seed, s, id, viewer)} are connected now`) }];
+    // Someone they invited joined: in today's words while they are here, and as connect-yes once they left.
+    if (about[1] === "connect-joined") return [id ? x : { ...x, line: formerLine(`You and ${FORMER_NAME} are connected now`) }];
     return id ? [x] : [];
   });
   return { items, unread: v.unread - v.items.filter((x) => !x.read && !items.some((y) => y.id === x.id)).length };
 }
 /** The bell's lines about one member, by their public id (lib/connectAsk.ts, lib/grow.ts). */
-const ABOUT = /^(connect-yes|connect-ask|known-pair):/;
+const ABOUT = /^(connect-yes|connect-joined|connect-ask|known-pair):/;
 
 /** The deal lines in the member's own words, from their pipeline as it is now. One whose deal is gone is left out. */
 export function dealLines(v: InboxView, pipe: PipelineView | null): InboxView {
