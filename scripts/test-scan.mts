@@ -17,7 +17,7 @@ import { parseJobFeed } from "../lib/scan/sources/findfractionaljobs";
 import { parseFreehire } from "../lib/scan/sources/freehire";
 import { webLink } from "../lib/links";
 import { collectOpenRoles, dedupeRoles, gtmByTitle, leadershipWork, MAX_ROLES, roleFunction, rolesFromRaw, roleType, scanSources, screenJob, type ScanRawJob } from "../lib/scan/collect";
-import { hoursFromText, parseFractionalJobs } from "../lib/scan/sources/fractionaljobs";
+import { PAGES, hoursFromText, parseFractionalJobs, readBoard } from "../lib/scan/sources/fractionaljobs";
 import { renderDigest } from "../lib/digest";
 import { signInEmail } from "../lib/email";
 import { ENGAGEMENT_TYPES, FUNCTIONS, functionOf } from "../lib/tableFields";
@@ -569,6 +569,27 @@ eq(
   [served?.company, served?.title, served?.url, served?.hoursPerWeek, served?.rate, served?.location, served?.functionHint, served?.postedAt, served?.companyUrl],
   ["A Financial Services SaaS Startup", "Sales Lead", "https://www.fractionaljobs.io/jobs/sales-lead-at-a-financial-services-saas-startup", 18, "$5K - $8K / mo + commission", "Remote (USA only)", "Sales", "2026-11-13T00:00:00.000Z", undefined]
 );
+// A card as /talent served it on December 28, 2026, with a made-up company: absolute links, no rate, so the board's hidden "Unknown".
+const talentCard = (company: string, role: string, slug: string) => `<div role="listitem" class="job-item w-dyn-item"><div class="job-item_flex"><div class="star_component"><div tabindex="0" role="button" class="fs_modal-1_button-2 w-condition-invisible"><div class="star_img" style="width: 1.25rem; height: 1.25rem;"></div></div></div><div class="job-item_not-syndicated"><div class="job-item_purple-dot w-condition-invisible"></div></div><div class="job-item_content"><div class="job-item_job-info"><div class="job-item_name_url"><div class="text-size-regular text-inline"><h3 class="text-size-regular text-inline">${company}</h3><h3 class="text-size-regular text-inline">&nbsp;-&nbsp;</h3><h3 class="text-size-regular text-inline">${role}</h3><h3 class="text-size-regular text-inline">&nbsp;</h3></div><div class="text-inline"><div class="text-inline">(</div><a data-clean="remove-http" href="https://www.${slug}.example/" target="_blank" class="job-item_company-link w-inline-block">www.${slug}.example/</a><div class="text-inline">)</div></div><a href="https://www.fractionaljobs.io/jobs/${slug}" target="_blank" class="job-item_link-to-job w-inline-block"></a></div><div class="job-item_more-info"><div class="text-inline">10 - 20 hrs</div><div class="text-inline">&nbsp;|&nbsp;</div><div class="text-inline w-condition-invisible">Unknown</div><div class="text-inline w-condition-invisible">&nbsp;|&nbsp;</div><div class="text-inline">Remote (EU or USA only)</div><div class="hide"><div fs-cmsfilter-field="function">Finance</div><div class="syndicated">Syndicated</div><div class="date">November 12, 2026</div><div class="job-id">${slug}</div></div></div></div><div class="job-item_date"><div class="text-inline">added&nbsp;</div><div class="post-date text-inline">1 week ago</div></div></div></div></div>`;
+const talentPage = `<html><body><div class="home-fractional-jobs_heading v2"><h2 id="live-no">2</h2><h2 class="text-style-allcaps">Live Jobs</h2></div><div class="w-dyn-list"><div fs-cmsfilter-element="list" role="list" class="jobs-collection-list v2 w-dyn-items">${talentCard("Larkspur Dental", "Chief Financial Officer", "larkspur")}${talentCard("Mossgate Tools", "Head of Finance", "mossgate")}</div></div></body></html>`;
+const homePage = "<html><body><h1>Hire fractional leaders</h1><a href='/talent'>Find jobs</a></body></html>";
+const talent = parseFractionalJobs(talentPage);
+eq("reads the cards of the jobs page", talent.map((j) => [j.company, j.title, j.url, j.hoursRange, j.rate, j.location, j.functionHint, j.postedAt, j.companyUrl])[0], ["Larkspur Dental", "Chief Financial Officer", "https://www.fractionaljobs.io/jobs/larkspur", "10-20", undefined, "Remote (EU or USA only)", "Finance", "2026-11-12T00:00:00.000Z", "https://www.larkspur.example/"]);
+{
+  const asked: string[] = [];
+  const web = (talentHtml: string | Error, home: string | Error) => async (u: string) => {
+    asked.push(u);
+    const x = u === PAGES[0] ? talentHtml : home;
+    if (x instanceof Error) throw x;
+    return x;
+  };
+  eq("the board is read at /talent, and the home page is not asked", [(await readBoard(web(talentPage, homePage))).length, asked], [2, ["https://www.fractionaljobs.io/talent"]]);
+  eq("  no card there: the home page, as before", [(await readBoard(web(homePage, boardHtml))).length, (await readBoard(web(new Error("HTTP 404"), boardHtml))).length], [5, 5]);
+  eq("  no card on either page gives none", (await readBoard(web(homePage, homePage))).length, 0);
+  eq("  a page that fails is said when the other gives none", await readBoard(web(new Error("HTTP 403 from www.fractionaljobs.io"), homePage)).catch((e: Error) => e.message), "HTTP 403 from www.fractionaljobs.io");
+  eq("the crawler reads the board with the same reader", (await import("../lib/crawler/sources/fractionaljobs")).fetchJobs, (await import("../lib/scan/sources/fractionaljobs")).fetchJobs);
+  eq("a posting that leads back to the board's list is gone; another posting is not", [classifyPage("https://www.fractionaljobs.io/jobs/x", { status: 200, url: "https://www.fractionaljobs.io/talent", text: "" }, false).verdict, classifyPage("https://jobs.example/jobs/x", { status: 200, url: "https://jobs.example/talent", text: "" }).verdict], ["closed", "open"]);
+}
 eq("hours text: a range, one number, none", [hoursFromText("15 - 20 hrs"), hoursFromText("16 hrs"), hoursFromText("Remote")], [18, 16, null]);
 eq("an empty or changed page gives no cards, not an error", parseFractionalJobs("<html><body><a href='/jobs/x'></a></body></html>").length, 0);
 
@@ -1286,6 +1307,7 @@ const SCENARIOS: [string, string][] = [
   ["postingcheck", "The posting check closes a role whose posting is gone"],
   ["badday", "A board's bad day takes no company off the list"],
   ["manysites", "Too much closed at once, whatever the sites, closes nothing for two days"],
+  ["wentquiet", "A board that gave postings and gives none, or few"],
   ["intake", "The same role from two boards"],
   ["dupes", "Duplicates already on the table, merged on load"],
   ["careers", "Career pages of companies on Merlin"],

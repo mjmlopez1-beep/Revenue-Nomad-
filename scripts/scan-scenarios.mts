@@ -170,7 +170,7 @@ async function health() {
   eq("day 7: boardA answers 300 listings and matches none. Nothing closes", (await scan([], boardA(0), at(7))).closed, 0);
   eq("day 14: the same again, a second run in a row. Still nothing closes", (await scan([], boardA(0), at(14))).closed, 0);
   eq("a member still sees those companies hidden", await hiddenFor("tok-mo"), hidden0);
-  eq("pilot metrics flag the board, with its last healthy count and day", await boardRow(), { source: "boardA", healthy: false, lastOkAt: iso(at(0)), baseline: 5 });
+  eq("pilot metrics flag the board, with its last healthy count and day", await boardRow(), { source: "boardA", healthy: false, lastOkAt: iso(at(0)), baseline: 5, workedAt: iso(at(14)), low: true });
   const s14 = (await t.buildView("tok-mo")).scan;
   eq("the last scan members see is the last clean one, not the last run", [s14?.lastOkAt, s14?.lastRunAt], [iso(at(0)), iso(at(14))]);
   eq("a board that errors is not clean either", [(await scan([], boardA(0, { fetched: 0, error: "Timed out" }), at(15))).closed, (await boardRow())?.healthy], [0, false]);
@@ -858,6 +858,68 @@ async function manysites() {
   eq("  and so do 5 of a handful", [tooManyClosed(Array(5).fill({ verdict: "closed" })), tooManyClosed(Array(6).fill({ verdict: "closed" })), tooManyClosed(Array(6).fill({ verdict: "closed" }), 12)], [false, true, false]);
 }
 
+/** A board that gave postings and then gives none, or few: said as failed or low, with the day it last worked; its roles come back when it lists them again. */
+async function wentquiet() {
+  const T0 = REAL_NOW - 40 * DAY;
+  const fj = "fractionaljobs";
+  const link = (i: number) => `https://www.fractionaljobs.io/jobs/fractional-cmo-at-quietco-${i}`;
+  const jobs = (n: number, over: Partial<ScanRawJob> = {}): ScanRawJob[] =>
+    Array.from({ length: n }, (_, i) => ({ kind: "listing", title: "Fractional CMO", company: `Quietco${i} Robotics`, url: link(i), source: fj, location: "Remote", postedAt: iso(T0 - 2 * DAY), fractionalBoard: true, description: "Fractional role. 10 hrs per week.", ...over }));
+  const logs: string[] = [];
+  const was = console.log;
+  const run = async (at: number, sources: { name: string; fetchJobs: () => Promise<ScanRawJob[]> }[]) => {
+    logs.length = 0;
+    console.log = (...a: unknown[]) => void logs.push(a.join(" "));
+    try {
+      return await t.runScan(undefined, { collect: () => collectOpenRoles({ sources, now: at }), now: iso(at) });
+    } finally {
+      console.log = was;
+    }
+  };
+  const line = () => logs.find((l) => l.startsWith("scan:")) ?? "";
+  const board = (name: string, list: ScanRawJob[]) => ({ name, fetchJobs: async () => list });
+  const row = async (name: string) => (await admin()).admin?.boards?.find((b) => b.source === name);
+  const day = (at: number) => iso(at).slice(0, 10);
+
+  const never = await run(T0, [board(fj, jobs(8)), board("greenhouse", []), board("tiny", jobs(1, { company: "Tinyboard Labs", url: "https://tiny.example/1", source: "tiny" }))]);
+  eq("a source that never gave a posting and gives none has not failed", never.sources.map((x) => x.error), [undefined, undefined, undefined]);
+  check("  and the log line says so", line().includes("(0 failed)"), line());
+
+  const none = await run(T0 + DAY, [board(fj, []), board("greenhouse", []), board("tiny", []), { name: "broken", fetchJobs: async () => { throw new Error("HTTP 403 from jobs.example"); } }]);
+  eq("a board that gave postings and gives none has failed; one with a posting or two has not", none.sources.map((x) => x.error), ["No postings read", undefined, undefined, "HTTP 403 from jobs.example"]);
+  check("  the log line names each failed source, and the day it last worked", line().includes(`(2 failed: fractionaljobs, No postings read, last worked ${day(T0)}; broken, HTTP 403 from jobs.example, last worked never)`), line());
+  eq("  its roles stay open", none.result.closed, 0);
+  const v1 = await admin();
+  eq("  the admin's sources carry it", v1.admin?.scan.sources.find((x) => x.source === fj)?.error, "No postings read");
+  eq("  with the day it last worked", (await row(fj))?.workedAt, iso(T0));
+
+  await run(T0 + 2 * DAY, [board(fj, jobs(3))]);
+  check("under half of its usual once is not said yet", !line().includes("under half") && !(await row(fj))?.low, line());
+  await run(T0 + 2 * DAY + HOUR, [board(fj, jobs(3))]);
+  check("  nor on a second scan the same day", !line().includes("under half"), line());
+  await run(T0 + 3 * DAY, [board(fj, jobs(3))]);
+  check("under half two runs in a row is said in the log line", line().includes(`under half of usual twice: fractionaljobs, 3 postings, usually 8, last worked ${day(T0 + 3 * DAY)}`), line());
+  eq("  and on the admin's list", (await row(fj))?.low, true);
+
+  const back = await run(T0 + 4 * DAY, [board(fj, jobs(8))]);
+  eq("listed again: every role is open, none new", [back.result.opened, back.result.stillOpen], [0, 8]);
+  eq("  and nothing is wrong with the board", [line().includes("(0 failed), opened"), (await row(fj))?.low], [true, undefined]);
+
+  // Marked gone while the board was not read, then closed: back when listed again, whatever its age.
+  await t.tableInternals.mutate((d) => {
+    const mine = Object.values(d.scan.roles).filter((r) => r.source === fj);
+    mine[0].absentAt = iso(T0 + 5 * DAY);
+    Object.assign(mine[1], { closedAt: iso(T0 + 5 * DAY), closedBy: "scan", misses: 2 });
+    Object.assign(mine[2], { absentAt: iso(T0 + 5 * DAY), postedAt: iso(T0 - 70 * DAY) });
+    Object.assign(mine[3], { closedAt: iso(T0 + 5 * DAY), closedBy: "scan", postedAt: iso(T0 - 70 * DAY) });
+  });
+  const aged = jobs(9).map((j, i) => ([2, 3, 8].includes(i) ? { ...j, postedAt: iso(T0 - 70 * DAY) } : j));
+  const again = await run(T0 + 6 * DAY, [board(fj, aged)]);
+  const mine = await t.tableInternals.mutate((d) => Object.values(d.scan.roles).filter((r) => r.source === fj).map((r) => ({ ...r })));
+  eq("marked gone, or closed for not being seen, comes back when the board lists it, an old posting too", mine.map((r) => [r.closedAt, r.absentAt ?? null, r.misses ?? 0]), Array(8).fill([null, null, 0]));
+  eq("  an old posting Merlin does not follow is still left out", [again.result.opened, again.result.reopened], [0, 2]);
+}
+
 /** The same role from two boards, in one scan or across scans: one role with both links. */
 async function intake() {
   const board = [{ source: "fractionaljobs", fetched: 10, matched: 1 }];
@@ -1006,7 +1068,7 @@ async function careers() {
   check("  a miss is looked up again after a month", calls.length > 0 && c3.sources.length === 1, calls);
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, manysites, intake, dupes, careers };
+const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, manysites, wentquiet, intake, dupes, careers };
 const name = process.argv[2] ?? "";
 try {
   if (!SCENARIOS[name]) throw new Error(`unknown scenario "${name}". One of: ${Object.keys(SCENARIOS).join(", ")}`);

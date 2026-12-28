@@ -1,12 +1,12 @@
 /**
  * fractionaljobs.io for the weekly scan. The board only lists fractional work and has no public
- * API, so this reads the job cards on the home page. Each card carries the company, the role,
+ * API, so this reads the job cards on its jobs page, /talent. Its home page listed them until December
+ * 2026 and is for companies now; it is still read when /talent gives no card. Each card carries the company, the role,
  * hours a week, the rate, the board's own function label, the posting date and, for a named
  * company, a link to its website.
  *
- * The older reader in lib/crawler/sources/fractionaljobs.ts takes the job link's text, which is
- * empty on the live site, so the scan uses this one. If the markup changes and no card parses,
- * the source reports 0 rather than failing.
+ * If the markup changes and no card parses, this gives none, and the scan counts a board that gave
+ * cards before and gives none as failed (applyScan in lib/table.ts).
  */
 import { fetchText } from "../../crawler/fetch";
 import { plain } from "../clean";
@@ -18,9 +18,23 @@ const BASE = "https://www.fractionaljobs.io";
 /** A card starts at an element whose class list has the whole word "job-item" ("job-item_flex" is a part inside it). */
 const CARD_START = /<[a-z0-9]+\b[^>]*\bclass="(?:[^"]*\s)?job-item(?:\s[^"]*)?"[^>]*>/gi;
 
-export async function fetchJobs(): Promise<ScanRawJob[]> {
-  return parseFractionalJobs(await fetchText(BASE + "/"));
+/** Where the cards are, in the order tried: the first page that gives any is the one read. */
+export const PAGES = [`${BASE}/talent`, `${BASE}/`];
+
+export async function readBoard(read: (url: string) => Promise<string>): Promise<ScanRawJob[]> {
+  let failed: unknown;
+  for (const page of PAGES) {
+    try {
+      const jobs = parseFractionalJobs(await read(page));
+      if (jobs.length) return jobs;
+    } catch (e) {
+      failed ??= e;
+    }
+  }
+  if (failed) throw failed;
+  return [];
 }
+export const fetchJobs = (): Promise<ScanRawJob[]> => readBoard(fetchText);
 
 /** "15 - 20 hrs" -> "15-20": a range as the board states it, null for one number. */
 export function hoursRangeFromText(text: string): string | null {
@@ -67,9 +81,9 @@ export function parseFractionalJobs(html: string): ScanRawJob[] {
     const siteHref = /w-condition-invisible/.test(site) ? "" : (site.match(/\bhref="([^"]+)"/i)?.[1] ?? "");
     const companyUrl = /^https?:\/\/(?!(?:www\.)?fractionaljobs\.io)[^#\s]+\.[a-z]{2,}/i.test(siteHref) ? siteHref : undefined;
 
-    // The facts line: hours a week, the rate and where, in any order.
+    // The facts line: hours a week, the rate and where, in any order. A rate the board does not have is a hidden "Unknown".
     const facts = card.match(/job-item_more-info[\s\S]*?(?=class="hide"|job-item_date|$)/i)?.[0] ?? "";
-    const parts = [...facts.matchAll(/<div\b[^>]*>([^<]*)<\/div>/gi)].map((m) => plain(m[1])).filter((t) => /[\p{L}\p{N}]/u.test(t));
+    const parts = [...facts.matchAll(/<div\b([^>]*)>([^<]*)<\/div>/gi)].filter((m) => !/w-condition-invisible/.test(m[1])).map((m) => plain(m[2])).filter((t) => /[\p{L}\p{N}]/u.test(t));
     const hoursText = parts.find((t) => /\b(?:hrs?|hours?)\b/i.test(t) && !/[$€£]/.test(t));
     const rate = parts.find((t) => /[$€£]\s?\d/.test(t));
     const location = parts.find((t) => t !== hoursText && t !== rate);

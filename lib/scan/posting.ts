@@ -197,6 +197,8 @@ export function isIndexRedirect(asked: string, final: string): boolean {
   if (lastTwo(hostOf(a)) !== lastTwo(fa)) return false; // another site altogether: not ours to judge
   const sf = segs(f);
   if (sf.length === 0) return true;
+  // fractionaljobs.io's list of jobs (its home page until December 2026).
+  if (fa === "fractionaljobs.io" && pathF === "talent") return true;
   if (INDEX_PATH.test(pathF)) return true;
   // An ATS board's front page: jobs.lever.co/acme, jobs.ashbyhq.com/acme, boards.greenhouse.io/acme, apply.workable.com/acme.
   if (/^(?:jobs\.(?:eu\.)?lever\.co|jobs\.ashbyhq\.com|(?:job-)?boards\.greenhouse\.io|apply\.workable\.com|jobs\.smartrecruiters\.com)$/.test(fa) && sf.length === 1 && segs(a).length > 1) return true;
