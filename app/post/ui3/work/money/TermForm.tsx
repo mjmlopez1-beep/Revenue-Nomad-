@@ -284,6 +284,7 @@ export function TermForm({
   const [moreEvery, setMoreEvery] = useState(d.every !== 1);
   const [more, setMore] = useState(() => moreIn(d));
   const head = useTop(face.name);
+  const { wide } = useMo();
   const set = (p: Partial<Draft>) => {
     setD((x) => ({ ...x, ...p }));
     setBad(null);
@@ -418,7 +419,7 @@ export function TermForm({
       {top}
       <Choices
         label={ASK.pays(face.name)}
-        cols={4}
+        cols={wide ? 4 : 2}
         items={[...PICK.kinds.map((x) => ({ k: x.v as PayKind | "share", label: x.t as string })), { k: "share", label: PICK.onlyShare }]}
         on={d.only ? "share" : d.kind}
         set={(k) => set(k === "share" ? { kind: "retainer", only: true } : { kind: k, only: false })}
