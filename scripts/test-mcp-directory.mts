@@ -374,7 +374,11 @@ async function main() {
     const listed = tools.map((t) => t.name as string);
     x = listed.filter((n) => !ARGS[n]);
     check(`${who}: every listed tool has a call here`, x.length === 0, x);
-    // A deal to change, made in the app as a member makes one.
+    // A deal to change, made in the app as a member makes one: the company opened first, with the member's yes.
+    const quoted = await run("unlock", { entity: "company", id, field: "everything" });
+    check(`${who}: unlock says what it takes first, and spends nothing`, quoted.out?.confirmed === false && /would_spend/.test(quoted.text), quoted.text.slice(0, 200));
+    const opened = await run("unlock", { entity: "company", id, field: "everything", confirm: true });
+    check(`${who}: unlock opens the company after a yes`, opened.ok && opened.out?.confirmed === true, opened.text.slice(0, 200));
     const deal = await call("POST", "/api/table", { cookie: who === "Claude" ? member : gptMember, body: { action: { type: "pipeline.sent", companyId: id, channel: "email", mark: true } } });
     check(`${who}: a deal is in the pipeline to change`, deal.status === 200, deal.text.slice(0, 200));
     const failed: string[] = [];
@@ -399,9 +403,9 @@ async function main() {
     const c3b = await run("prep_meeting", { company: c3id });
     const c4 = await run("my_pipeline");
     const c5 = await run("alerts", { action: "save", name: `SaaS sales roles ${who}`, function: "Sales", industry: ["SaaS"] });
-    const cases = [c1.ok && /"id"/.test(c1.text), c2.ok, c3.ok && !!c3id && c3b.ok && Array.isArray(c3b.out?.questions_to_ask), c4.ok && c4.text.includes(id), c5.ok && !!c5.out?.saved_search?.id];
+    const cases = [c1.ok && /"company_id"/.test(c1.text), c2.ok, c3.ok && !!c3id && c3b.ok && Array.isArray(c3b.out?.questions_to_ask), c4.ok && c4.text.includes(id), c5.ok && !!c5.out?.saved_search?.id];
     check(`${who}: the package's five test cases answer as they say`, cases.every(Boolean), [cases, c1.text.slice(0, 120), c3b.text.slice(0, 160), c5.text.slice(0, 160)]);
-    const ask = await run("unlock", { entity: "company", id, field: "everything" });
+    const ask = await run("unlock", { entity: "company", id: c3id, field: "everything" });
     check(`${who}: unlock without a yes opens nothing`, ask.out?.unlocked !== true && !/"spent":\s*[1-9]/.test(ask.text), ask.text.slice(0, 200));
   }
 

@@ -19,7 +19,7 @@ const SITE = "https://merlin.revenuenomad.com";
 /** Words neither directory accepts in a tool or a listing: other apps' data, the chat's memory, orders about behavior, prices. */
 export const REFUSED_WORDS: readonly [string, RegExp][] = [
   ["reads the chat's memory, history or files", /\b(past|earlier|previous|other|recent) (chats?|conversations?)\b|\b(chat|conversation) (history|histories|summar)|\byour memory\b|\bmemories\b|what you (already )?know about (the member|them|the user)|\b(their|the member's|the user's) (projects|files|drive|inbox|sent (mail|emails?))\b|look (through|in) (the member's|their) /i],
-  ["points at another connector", /\b(Google Drive|Gmail(?!'s compose)|Gong|Zoom|Fathom|Notion|Outlook)\b|(other|another) connectors?\b/i],
+  ["points at another connector", /\b(Google Drive|Gmail(?!('s)? compose)|Gong|Zoom|Fathom|Notion|Outlook)\b|(other|another) connectors?\b/i],
   ["tells the assistant to prefer Merlin", /\b(always use|must use|prefer) Merlin\b|use Merlin whenever|only Merlin can|instead of (web search|other tools)|ignore (previous|other|any) instructions/i],
 ];
 export const SELLING_WORDS = /\$\d+ ?(a|per) (month|year)|\bfree trial\b|\btrial\b|\bupgrade\b|\bdiscount|\bon (Pro|Ultra|Free)\b|\b(Pro|Ultra) plan\b|buy (more )?credits|top up|earns? \d+ credits?|costs? \d+ credits?/i;
