@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { DEEPER_PROMPT } from "../lib/paths/warm2Core";
 import * as X from "./warm2-world.mts";
 
 const ROOT = path.join(import.meta.dirname, "..");
@@ -444,7 +445,21 @@ try {
     check("Go deeper: Claude, which this member connected, and not ChatGPT", (await p.getByRole("button", { name: "Ask Claude" }).count()) === 1 && (await p.getByRole("button", { name: "Ask ChatGPT" }).count()) === 0);
     await p.getByRole("button", { name: "Ask Claude" }).click();
     check("what is asked reads as words, no tool's name", /Save them to Merlin/.test(await sheet(p).innerText()) && !/save_my_network/.test(await sheet(p).innerText()), await sheet(p).innerText());
+    const go = p.locator("[data-w2-ask=claude]");
+    await go.waitFor();
+    const href = (await go.getAttribute("href")) ?? "";
+    check("Open Claude is a plain link with every word already in it", href === `https://claude.ai/new?q=${encodeURIComponent(DEEPER_PROMPT)}` && (await go.getAttribute("target")) === "_blank" && (await go.innerText()).trim() === "Open Claude", href);
     await look(p, "claude-ask", w);
+    // A browser that lets nothing be copied (a phone, once the new tab has the screen): the words arrive all the same, and no error shows.
+    await p.context().route(/claude\.ai/, (r) => r.fulfill({ status: 200, contentType: "text/html", body: "ok" }));
+    await p.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: () => Promise.reject(new Error("not focused")) }, configurable: true });
+      document.execCommand = () => false;
+    });
+    const [tab] = await Promise.all([p.context().waitForEvent("page"), go.click()]);
+    check("the new tab has the words with copying refused", new URL(tab.url()).searchParams.get("q") === DEEPER_PROMPT, tab.url());
+    check("Merlin shows no error and says what is next", /Now press send in Claude\./.test(await sheet(p).innerText()) && !/didn't/.test(await p.locator("body").innerText()), await sheet(p).innerText());
+    await look(p, "claude-asked", w);
     await p.context().close();
   }
   /* what an audit of real companies found */
