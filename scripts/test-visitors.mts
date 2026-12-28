@@ -581,7 +581,7 @@ const React = await import("react");
   check("a member whose profile isn't on Merlin is told so above the companies at others too, with the same button", text(draw(el(L.AddProfile, { set: noop }))).join("|") === "See who looks at you.|Add your profile" && L.profileToAdd([place({ linked: false })] as never) && !L.profileToAdd([place()] as never) && !L.profileToAdd([place({ linked: false, missing: true })] as never) && /\{!mine\.length && profileToAdd\(view\.places\) \? <AddProfile set=\{setView\} \/> : null\}/.test(screen) && (screen.match(/ = useAddProfile\(set\);/g) ?? []).length === 2);
   const step = (o: object) => L.addStep({ on: true, ...o } as never);
   const found = { status: "found", linked: false, review: null };
-  check("either button asks Revenue Nomad first, and opens Settings only when its card has something on it", step({ status: "ask" }) === "settings" && step({ ...found, review: { seats: [], facts: [], skipped: 0 } }) === "settings" && step(found) === "link" && step({ ...found, linked: true }) === "linked" && step({ status: "none" }) === "none" && step({ status: "later" }) === "later" && step({ on: false }) === "later" && /await askRn\(\);\s*let step = /.test(screen));
+  check("either button asks Revenue Nomad first, and opens Settings only when its card has something on it", step({ status: "ask" }) === "settings" && step({ ...found, review: { seats: [], facts: [], skipped: 0 } }) === "settings" && step(found) === "link" && step({ ...found, linked: true }) === "linked" && step({ status: "none" }) === "none" && step({ status: "later" }) === "later" && step({ on: false }) === "later" && /await askRn\(find \? \{ op: "find" \} : undefined\);\s*let step = /.test(screen));
   check("the card is brought into view when it is drawn, once, and not while its place is still empty", /useEffect\(\(\) => void \(shown && tell\.current\?\.\(\)\), \[shown\]\)/.test(src("app/post/rnlink/RnLink.tsx")) && /onShown=\{onRnCard\}/.test(src("app/post/settings/SettingsPage.tsx")) && /toRnCard = useRef\(land\.at === "rn-link"\);\s*const onRnCard = \(\) => \{\s*if \(toRnCard\.current\) setToSwitch\("rn-link"\);\s*toRnCard\.current = false;/.test(src("app/post/settings/SettingsPage.tsx")) && / onRnCard=\{onRnCard\} \/>/.test(src("app/post/settings/SettingsPage.tsx")));
   check("what is said when Settings has nothing to show is short, and names Revenue Nomad", (["linked", "none", "later"] as const).every((k) => /Revenue Nomad/.test(W.ADD_WORDS[k]) && W.ADD_WORDS[k].split(" ").length <= 10));
   check("with no profile on Revenue Nomad there is nothing to tap that can't work", (() => { const t = text(setup([place({ linked: false, missing: true, connected: false, on: false, status: "waiting" })])); return t.includes("No public profile under your sign-in email") && !t.includes("Add it"); })());
@@ -1961,7 +1961,27 @@ try {
     };
     const months = [await monthWith(0, 0), await monthWith(10, 1), await monthWith(25, 2)];
     check("however busy Merlin's own pages are, all 120 of a month's visits to a member are named", months.every((m) => m.members === 120) && months[1].own > 0, months);
-    check("its own pages stop at 20 credits and 4 new networks a day, 200 and 25 a month, and all of it stays within 1,000", months.slice(1).every((m) => m.ownCredits <= 200 && m.ownDay <= 20 && m.ownNets === 25 && m.ownNetsDay <= 4 && m.credits <= 1_000 && m.credits === months[0].credits + m.ownCredits), months);
+    check("its own pages stop at 20 credits and 4 new networks a day, 200 and 25 a month, and wait once 200 of the 1,000 are used", months.slice(1).every((m) => m.ownCredits <= 200 && m.ownDay <= 20 && m.ownNets > 0 && m.ownNets <= 25 && m.ownNetsDay <= 4 && m.credits <= 1_000 && m.credits === months[0].credits + m.ownCredits), months);
+
+    // The same fault and the same flood, at Merlin's own pages alone.
+    {
+      const st = (globalThis as Any).__merlinVisitors;
+      const at = NOW + 8 * 31 * DAY;
+      const one = (a: string, x: string) => (nets.set(a, net(`AS${4_200_500_000 + nets.size} ${x} LLC`)), firms.set(a, { sites: [`${x.replaceAll(" ", "").toLowerCase()}.example`], credits: 5 }), a);
+      const named = async (a: string) => {
+        const was = Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = 'named'"))[0].n);
+        await visit(a, linkedTo, at);
+        await S.flushVisitors();
+        return Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = 'named'"))[0].n) === was + 1;
+      };
+      for (const i of [1, 2, 3, 4]) (nets.set(`45.1.${i}.9`, null), await go(`45.1.${i}.9`, "home", EASTERN, at));
+      const rested = [st.own.restTill > at, st.restTill > at];
+      check("three questions in a row with no answer, at Merlin's own pages, pause those pages and no member's visit", rested.join() === "true,false" && (await named(one("45.2.1.9", "Paused Made Up Mills"))), rested);
+      for (let i = 0; i < S.LOOKUPS_WAITING_MAX; i++) st.own.asking.set(`waits ${i}`, new Promise(() => {}));
+      check("with 50 of their questions waiting a member's visit is still asked about", await named(one("45.2.2.9", "Waiting Made Up Works")));
+      st.own.asking.clear();
+      st.own.restTill = 0;
+    }
 
     // The page's own script, in a stand-in browser.
     const inBrowser = (o: { search?: string; nav?: object; cookie?: string; seen?: string; ready?: string } = {}) => {

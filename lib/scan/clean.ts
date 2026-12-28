@@ -55,19 +55,27 @@ export function roleKey(company: string, title: string): string {
 /** Legal suffixes in any case ("Inc.", "llc"), then short ones that only count in capitals ("AG", "SA"). */
 const LEGAL_SUFFIX = /(?:,\s*|\s+)(?:inc|incorporated|llc|l\.l\.c|ltd|limited|corp|corporation|gmbh|plc|llp|l\.p|pty|pbc|b\.v|s\.a|s\.r\.l|s\.a\.s)\.?$/i;
 const LEGAL_SUFFIX_CAPS = /(?:,\s*|\s+)(?:AG|AB|BV|SA|LP|NV|SE|SRL|SAS|OY)\.?$/;
-const TRAILING_PUNCT = /[\s,.;:|\-–—·•/\\]+$/;
+const PUNCT = /[\s,.;:|\-–—·•/\\]/;
+/** Without the marks at its end. Counted from the end: a pattern that ends in "+$" reads a long run again for every mark in it. */
+function noTail(s: string): string {
+  let n = s.length;
+  while (n && PUNCT.test(s[n - 1])) n--;
+  return s.slice(0, n);
+}
+/** More than any company's name has, with its tags and notes. Nothing past it is read. */
+const NAME_READ = 1000;
 const LEADING_PUNCT = /^[\s,.;:|\-–—·•/\\@]+/;
 
 /** "Acme Robotics, Inc. (YC W24)" -> "Acme Robotics". */
 export function cleanCompany(raw: unknown): string {
-  let s = plain(raw).replace(/^["'“”‘’]+|["'“”‘’]+$/g, "");
+  let s = plain(typeof raw === "string" ? raw.slice(0, NAME_READ) : raw).replace(/^["'“”‘’]+|["'“”‘’]+$/g, "");
   s = s.replace(/^(?:at|@)\s+/i, "");
   for (let i = 0; i < 4; i++) {
     const before = s;
     s = s.replace(/\s*[([][^()[\]]*[)\]]\s*$/, ""); // a trailing note in brackets
-    s = s.replace(TRAILING_PUNCT, "").replace(LEADING_PUNCT, "");
+    s = noTail(s).replace(LEADING_PUNCT, "");
     s = s.replace(LEGAL_SUFFIX, "").replace(LEGAL_SUFFIX_CAPS, "");
-    s = s.replace(TRAILING_PUNCT, "");
+    s = noTail(s);
     if (s === before) break;
   }
   // A bare slug from an applicant tracking system ("acme-robotics") reads better capitalized.
@@ -301,7 +309,7 @@ export function cleanTitle(raw: unknown, company?: string): string {
 
   for (let i = 0; i < 6; i++) {
     const before = s;
-    s = s.replace(TRAILING_PUNCT, "").replace(LEADING_PUNCT, "");
+    s = noTail(s).replace(LEADING_PUNCT, "");
     // A leading tag: "[Remote] Fractional CMO", "Hiring: Fractional CMO", "Remote - Fractional CMO".
     const lead = s.match(/^[([]([^()[\]]*)[)\]]\s*(.+)$/);
     if (lead && isLogistics(lead[1])) s = lead[2];
@@ -457,7 +465,7 @@ function cutTitle(raw: string, company: string, domain: string | null, fallback:
     .replace(/\s+([,:;|])/g, "$1")
     .replace(/([,:;|\-–—·])(\s*[,:;|\-–—·])+/g, "$1")
     .replace(/\s+/g, " ");
-  for (let i = 0; i < 3; i++) s = s.replace(TRAILING_PUNCT, "").replace(LEADING_PUNCT, "").replace(/\s+(?:at|@|for|with)$/i, "").replace(/^(?:at|@)\s+/i, "");
+  for (let i = 0; i < 3; i++) s = noTail(s).replace(LEADING_PUNCT, "").replace(/\s+(?:at|@|for|with)$/i, "").replace(/^(?:at|@)\s+/i, "");
   s = s.trim();
   return /\p{L}/u.test(s) && squeeze(s).length >= 2 ? s : fallback;
 }

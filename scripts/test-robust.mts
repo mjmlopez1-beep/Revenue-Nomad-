@@ -825,6 +825,8 @@ console.log("\nThe API's routes");
     "api/admin/members",
     // Pilot metrics (lib/table.ts adminMetrics): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/metrics",
+    // Rows that are not companies (lib/notCompaniesAdmin.ts): an admin's cookie only, never as "See it as a member"; Keep it on or off, nothing logged.
+    "api/admin/not-companies",
     // The new admin pages (lib/admin3.ts, RN_ADMIN3): an admin's cookie only, never as "See it as a member"; read only, 404 while off.
     "api/admin/people",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
@@ -889,6 +891,10 @@ console.log("\nThe API's routes");
     "api/mcp",
     // Drafting a reply in Messages with Merlin's AI (lib/messagesAi.ts): the member's cookie, Close and the trial, their own conversations only; nothing stored.
     "api/messages",
+    // Your Money (lib/moneyStore.ts, RN_MONEY): the member's cookie and only their own clients; 404 while the switch is off; 240 taps a minute, 256 KB at most.
+    "api/money",
+    // A member's SOWs read into drafts they check (lib/moneySow, RN_MONEY_SOW): the member's cookie and Merlin's own origin; off (404) unless switched on.
+    "api/money/sow",
     "api/oauth/apps", "api/oauth/authorize", "api/oauth/register", "api/oauth/revoke", "api/oauth/token",
     // "Set it up for me" in onboarding (lib/onboardAudit.ts): the member's cookie; reads their own resume text with AI consent, saves nothing.
     "api/onboard",

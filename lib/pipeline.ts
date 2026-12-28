@@ -57,6 +57,7 @@
  */
 import { localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
+import { dollarsFor } from "./priceTyped";
 import { isDay as realDay, isMonth, monthOf, monthsApart, sameDay } from "./money";
 
 /* ---------- stages and channels ---------- */
@@ -220,6 +221,7 @@ export interface DealCall {
 /** A Won deal's terms, as the member gave them (optional, for Add it as your seat). `rate` is dollars an hour or a month. */
 export interface WonTerms {
   pricing: "hourly" | "monthly";
+  /** Whole dollars, but an hourly one keeps its cents (187.5) with RN_PIPE2 on. Terms saved before that stay as they are. */
   rate: number;
   hours: number | null;
   /** YYYY-MM. */
@@ -1013,7 +1015,7 @@ export function planTap(log: PipelineLog, e: PipelineEntry, o: { do: PlanDo; see
   } else if (!intro) done = false;
   else {
     markIntro(intro, o.do === "made" ? "made" : "declined", "asker", nowMs);
-    introAnswered(e, intro.status, nowMs);
+    introAnswered(e, intro.status, nowMs, today ?? undefined);
   }
   if (!done) return false;
   if (today) checkBack(e, today);
@@ -1060,6 +1062,7 @@ export function setWonTerms(e: PipelineEntry, terms: Omit<WonTerms, "at">, nowMs
 }
 
 /**
+ * With RN_PIPE2 off. With it on, a typed price is read as Money reads it (lib/priceTyped.ts dollarsFor).
  * Dollars as a member types them: "9000", "$9,000", "9 000", "9k", "9.5k" ($9,500). One whole number and nothing else: "9,5k",
  * "9.000" or "9000, 6" can be read two ways, so each is not a number, and is asked about. 0 for nothing.
  */
@@ -1078,7 +1081,7 @@ export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, 
   const project = x.pricing === "once";
   const pricing = x.pricing === "hourly" ? "hourly" : x.pricing === "monthly" || project ? "monthly" : null;
   if (!pricing) return { error: "Pick hourly or monthly." };
-  const rate = dollarsIn(x.rate);
+  const rate = pipe2On() && typeof x.rate === "string" ? dollarsFor(x.rate, project ? "once" : pricing === "hourly" ? "hour" : "month") : dollarsIn(x.rate);
   if (!Number.isFinite(rate) || Math.round(rate) <= 0) return { error: project ? "Type what the project pays in dollars, like 15000." : pricing === "hourly" ? "Add the rate an hour, like 175." : "Add the rate a month, like 9000." };
   if (pricing === "hourly" ? rate > 5000 : rate > 500_000) return { error: "That rate looks too high. Check it and try again." };
   const hoursRaw = x.hours === undefined || x.hours === null || x.hours === "" ? null : Number(x.hours);
@@ -1091,7 +1094,7 @@ export function cleanWon(raw: unknown, nowMs: number): { terms?: Omit<WonTerms, 
   if (project) return { terms: { pricing, rate: Math.round(rate), hours: null, start, months: 1, merlin: x.merlin === true, project: true } };
   const monthsRaw = x.months === undefined || x.months === null || x.months === "" ? null : Number(x.months);
   if (monthsRaw !== null && (!Number.isFinite(monthsRaw) || monthsRaw <= 0 || monthsRaw > 60)) return { error: "Expected length is a number of months, from 1 to 60." };
-  return { terms: { pricing, rate: Math.round(rate), hours: hoursRaw === null ? null : Math.round(hoursRaw * 10) / 10, start, months: monthsRaw === null ? null : Math.round(monthsRaw), merlin: x.merlin === true } };
+  return { terms: { pricing, rate: pricing === "hourly" && pipe2On() ? Math.round(rate * 100) / 100 : Math.round(rate), hours: hoursRaw === null ? null : Math.round(hoursRaw * 10) / 10, start, months: monthsRaw === null ? null : Math.round(monthsRaw), merlin: x.merlin === true } };
 }
 
 /**
@@ -1115,9 +1118,11 @@ export function monthlyValue(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "p
   return Math.round((w.rate * (w.hours ?? 0) * 52) / 12);
 }
 const money = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
-/** "$175/hr, 15 hrs a week", "$9,000/mo", or "$15,000 once". */
+/** A rate as it is typed: "175", and "187.50" when it has cents. */
+export const rateText = (n: number): string => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+/** "$175/hr, 15 hrs a week", "$187.50/hr", "$9,000/mo", or "$15,000 once". */
 export const rateWords = (w: Pick<WonTerms, "pricing" | "rate" | "hours" | "project">) =>
-  w.project ? `${money(w.rate)} once` : w.pricing === "hourly" ? `${money(w.rate)}/hr${w.hours ? `, ${w.hours} hrs a week` : ""}` : `${money(w.rate)}/mo`;
+  w.project ? `${money(w.rate)} once` : w.pricing === "hourly" ? `${Number.isInteger(w.rate) ? money(w.rate) : `$${w.rate.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}/hr${w.hours ? `, ${w.hours} hrs a week` : ""}` : `${money(w.rate)}/mo`;
 /** "$9,750 a month". */
 export const monthWords = (n: number) => `${money(n)} a month`;
 /** What a win pays, as a person says it: "$12,000 a month" (an hourly one worked out to a month), or "$15,000 once". */
@@ -1142,7 +1147,7 @@ export function wonSeatFields(w: Pick<WonTerms, "pricing" | "rate" | "hours" | "
     return out;
   }
   out.pricing = w.pricing === "hourly" ? "Hourly" : "Monthly retainer";
-  out.rate = w.pricing === "hourly" ? `$${w.rate}/hr` : w.rate >= 1000 && w.rate % 100 === 0 ? `$${w.rate / 1000}k/mo` : `$${w.rate}/mo`;
+  out.rate = w.pricing === "hourly" ? `$${rateText(w.rate)}/hr` : w.rate >= 1000 && w.rate % 100 === 0 ? `$${w.rate / 1000}k/mo` : `$${w.rate}/mo`;
   if (w.hours) out.hours = String(w.hours);
   return out;
 }
@@ -1157,7 +1162,7 @@ export function cleanValue(raw: unknown, once = false): { value?: DealValue | nu
   if (raw === null || raw === undefined || (typeof raw === "string" && !raw.trim())) return { value: null };
   const x = raw && typeof raw === "object" ? (raw as Record<string, unknown>).amount : raw;
   // "a month" behind a month's price says nothing new. Behind a price paid once it does, so that one is asked about.
-  const n = dollarsIn(typeof x === "string" && !once ? x.trim().replace(/\s*(?:(?:an?|per)\s*month|\/\s*mo(?:nth)?)\.?$/i, "") : x);
+  const n = pipe2On() && typeof x === "string" ? dollarsFor(x, once ? "once" : "month") : dollarsIn(typeof x === "string" && !once ? x.trim().replace(/\s*(?:(?:an?|per)\s*month|\/\s*mo(?:nth)?)\.?$/i, "") : x);
   if (!Number.isFinite(n) || Math.round(n) <= 0) return { error: "Type what it is worth a month in dollars, like 9000." };
   if (n > DEAL_VALUE_MAX) return { error: "That looks too high for a month. Check it and try again." };
   return { value: { amount: Math.round(n), per: "month" } };
@@ -1296,33 +1301,11 @@ export interface DealTerms {
   /** null: ongoing. */
   months?: number | null;
 }
-/** Pay by another period, as the words behind a number say it, and how many of those payments make a month. */
-const each = (unit: string, word: string) => new RegExp(`(?:(?:\\ban?\\s+|\\b(?:per|each|every)\\s+|/\\s*)(?:${unit})|\\b(?:${word}))\\.?$`, "i");
-const PERIODS: readonly (readonly [RegExp, number])[] = [
-  [each("(?:2|two|other) (?:weeks?|wks?)", "bi-?weekly|fortnightly"), 26 / 12],
-  [/(?:\btwice (?:a|per) month|\bsemi-?monthly)\.?$/i, 2],
-  [each("year|yr|annum", "yearly|annually|annual|p\\.?\\s?a"), 1 / 12],
-  [each("quarter|qtr", "quarterly"), 1 / 3],
-  [each("week|wk", "weekly"), 52 / 12],
-  [each("month|mo|mth", "monthly|mo|pm"), 1],
-];
 /**
- * A price in the words people type, as the number cleanValue reads: "about 9k", "9,000 USD", and "108k a year" as 9000 a month.
- * What it can't read stays as it was typed, so it is asked about and never dropped.
+ * A price in the words people type, as the number cleanValue reads: "about 9k", "9.500", "9k p.m.", and "108k a year" as 9000 a
+ * month. Money reads with the same code (lib/priceTyped.ts). What it can't read is NaN, so it is asked about and never dropped.
  */
-export function typedPrice(raw: unknown, once = false): unknown {
-  if (typeof raw !== "string") return raw;
-  const t = raw
-    .trim()
-    .replace(/^(?:(?:about|around|roughly|approx(?:imately)?)\b\.?|~)\s*/i, "")
-    .replace(/\bUS(?=\$)|\bUSD\b|\bdollars?\b/gi, "")
-    .replace(once ? /\s*,?\s*\b(?:once|in total|total|one[- ]time|flat(?: fee)?)\.?$/i : /$^/, "")
-    .trim();
-  if (!t) return raw;
-  const [words, times] = (!once && PERIODS.find(([w]) => w.test(t))) || [];
-  const n = words ? dollarsIn(t.replace(words, "")) : 0;
-  return n > 0 ? n * times! : t;
-}
+export const typedPrice = (raw: unknown, once = false): unknown => (typeof raw === "string" && raw.trim() ? dollarsFor(raw, once ? "once" : "month") : raw);
 /** The three things a proposal is asked (a part left out stays as it is), or the first one that can't be read. */
 export function cleanTerms(raw: { amount?: unknown; per?: unknown; start?: unknown; months?: unknown }, today: string): DealTerms | DealSay {
   const out: DealTerms = {};
@@ -2226,13 +2209,13 @@ export const openAsk = (log: PipelineLog | undefined, e: Pick<PipelineEntry, "st
  * What the introducer's answer does to the deal that waits on them. Yes: it stays at Sent (or goes there, an ask kept at
  * Target), due today: "Dana said yes". No: nothing ever reached the company, so it goes back to Target for another way in.
  */
-export function introAnswered(e: PipelineEntry, status: IntroStatus, nowMs: number): void {
+export function introAnswered(e: PipelineEntry, status: IntroStatus, nowMs: number, /** RN_PIPE2: the day it is for the member who asked. */ today: string = dayOf(nowMs)): void {
   if (e.stage !== "sent" && e.stage !== "reach") return;
   const nobody = !e.to.name && !e.to.role;
   if (status === "made") {
     if (e.stage === "reach") moveTo(e, "sent", "note", nowMs, nowMs);
     if (nobody) e.channel = "intro";
-    e.due = dayOf(nowMs);
+    e.due = today;
     e.lastOut = iso(nowMs);
     logLine(e, "The intro was made", nowMs);
   } else if (status === "declined") {
@@ -2629,9 +2612,11 @@ export interface OutcomeStats {
   wonThroughMerlin: number;
   /** Won from a signed proposal (the proposal builder moved it to Won: its via is "proposal"). */
   wonFromProposal: number;
-  /** The month's value of every Won deal with terms, and of those through Merlin (dollars). */
+  /** The month's value of every Won deal with terms, and of those through Merlin (dollars), each with how many members it is made of. */
   monthlyValue: number;
   monthlyValueThroughMerlin: number;
+  monthlyMembers: number;
+  monthlyMembersThroughMerlin: number;
   /** Won deals that became a seat. */
   wonSeats: number;
   followUpsDue: number;
@@ -2663,6 +2648,8 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
   let wonFromProposal = 0;
   let monthly = 0;
   let monthlyMerlin = 0;
+  let monthlyMembers = 0;
+  let monthlyMembersMerlin = 0;
   let wonSeats = 0;
   let due = 0;
   const intros = { asked: 0, made: 0, declined: 0, won: 0 };
@@ -2671,6 +2658,7 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
   for (const log of Object.values(state.pipeline ?? {})) {
     if (!log) continue;
     if (log.entries?.length) members++;
+    const [before, beforeMerlin] = [monthly, monthlyMerlin];
     const wonIntro = new Set<string>();
     for (const e of log.entries ?? []) {
       entries++;
@@ -2692,6 +2680,8 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
         if (e.introId) wonIntro.add(e.introId);
       }
     }
+    if (monthly > before) monthlyMembers++;
+    if (monthlyMerlin > beforeMerlin) monthlyMembersMerlin++;
     for (const i of log.intros ?? []) {
       intros[i.status]++;
       if (wonIntro.has(i.id)) intros.won++;
@@ -2717,6 +2707,8 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
     wonFromProposal,
     monthlyValue: monthly,
     monthlyValueThroughMerlin: monthlyMerlin,
+    monthlyMembers,
+    monthlyMembersThroughMerlin: monthlyMembersMerlin,
     wonSeats,
     followUpsDue: due,
     detected,

@@ -24,7 +24,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE, COMPANY_PRICE_SAY } from "../tableFields";
+import { FUNCTIONS, RN_EMPLOYEES, RN_INDUSTRIES, RN_REVENUE } from "../tableFields";
 import { CONTACT_SAY } from "../priceWords";
 import { clayPersonPlace, connectorState, loadSeed, loadState, memberOwnPubIds, voiceOf } from "../table";
 import { companyHiring } from "../oppKind";
@@ -128,7 +128,7 @@ export async function prepMeeting(ctx: T.Ctx, a: { company?: string }): Promise<
     ...(i.c.hidden
       ? {
           locked: true,
-          locked_note: `This company is locked for the member. Describe it by its free facts (${factsLine(i) || "few on file yet"}) and its id; never guess its name. Opening it is unlock with entity company, field identity (${COMPANY_PRICE_SAY}, or free where the member's plan says so), which opens everything on it but rates, emails and phones: ask the member first.`,
+          locked_note: `This company is locked for the member. Describe it by its free facts (${factsLine(i) || "few on file yet"}) and its id; never guess its name. Opening it is unlock with entity company, field identity (${T.openCost(i)}${i.c.empty ? "" : ", or free where the member's plan says so"}), which opens everything on it but rates, emails and phones: ask the member first.`,
         }
       : {}),
     facts: Object.fromEntries(["industry", "employees", "revenue", "hq", "website", "linkedin", "about", "sells_to", "business_model", "sales_motion", "deal_size", "sales_cycle", "ownership"].filter((k) => co[k] !== undefined).map((k) => [k, co[k]])),
@@ -301,7 +301,7 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
       company: LOCKED_NAME,
       locked: true,
       draft: null,
-      note: `This company is locked for the member, so there is nobody to write to yet and its name is never guessed. Opening it is unlock with entity company, field identity (${COMPANY_PRICE_SAY}, or free where the member's plan says so): ask the member first, then draft again.`,
+      note: `This company is locked for the member, so there is nobody to write to yet and its name is never guessed. Opening it is unlock with entity company, field identity (${T.openCost(i)}${i.c.empty ? "" : ", or free where the member's plan says so"}): ask the member first, then draft again.`,
     };
   const voice = await voiceOf(ctx.member.id);
   const nameCell = p?.cells.name;

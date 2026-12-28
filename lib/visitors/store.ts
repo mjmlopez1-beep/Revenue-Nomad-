@@ -49,10 +49,10 @@ export const creditLimits = (env: Record<string, string | undefined> = process.e
 export const NETWORKS_DAILY = 20;
 /** As many as the month's credits, so the credits are what a month ends on, not the networks. */
 export const NETWORKS_MONTH_MAX = 1_000;
-/** Of all that, what Merlin's own pages (noteSelf) may use. Past it their visits wait, and members' go on. */
+/** Of all that, what Merlin's own pages (noteSelf) may use, and only while four fifths of the day's and the month's are left after it. So members' visits are never crowded out. */
 export const SELF_CREDITS_DAILY = 20;
 export const SELF_CREDITS_MONTH_MAX = 200;
-/** Never past a fifth of everyone's, when those are set lower. */
+/** Never past a fifth of everyone's, whatever those are set to. */
 export const selfLimits = (env: Record<string, string | undefined> = process.env) => {
   const all = creditLimits(env);
   return { day: Math.min(SELF_CREDITS_DAILY, Math.floor(all.day / 5)), month: Math.min(SELF_CREDITS_MONTH_MAX, Math.floor(all.month / 5)) };
@@ -102,12 +102,22 @@ interface Pending {
 }
 /** Where one address's visit to one place stands today: counted once, however many pages. */
 type Counted = "asking" | "later" | "done";
-interface Shared {
+/** Questions under way and the pauses after ones with no answer. Merlin's own pages have theirs apart, so a flood or a fault there never holds up a member's visit. */
+interface Queue {
+  asking: Map<string, Promise<Found>>;
+  restTill: number;
+  /** Addresses whose question had no answer, and until when each waits. */
+  failed: Map<string, number>;
+  /** The addresses of the last questions of each kind that had none, since one had. */
+  silent: Map<string, Set<string>>;
+}
+const queue = (): Queue => ({ asking: new Map(), restTill: 0, failed: new Map(), silent: new Map() });
+interface Shared extends Queue {
+  own: Queue;
   salt: { at: number; key: Buffer };
   /** The day `people` and `used` count. "later" is never remembered as an answer. */
   day: string;
   known: Map<string, Found>;
-  asking: Map<string, Promise<Found>>;
   people: Map<string, Map<string, Counted>>;
   /** Lookups each website used today. */
   used: Map<string, number>;
@@ -123,11 +133,6 @@ interface Shared {
   url: string;
   saidAt: number;
   sweptAt: number;
-  restTill: number;
-  /** Addresses whose question had no answer, and until when each waits. */
-  failed: Map<string, number>;
-  /** The addresses of the last questions of each kind that had none, since one had. */
-  silent: Map<string, Set<string>>;
   heard: Map<string, string>;
   counts: { counted: number; dropped: number; lookups: number };
   /** The scorecard's counts that wait to be written, by day and word. */
@@ -136,8 +141,8 @@ interface Shared {
 }
 const g = globalThis as { __merlinVisitors?: Shared };
 const st: Shared = (g.__merlinVisitors ??= {
-  salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), asking: new Map(), people: new Map(), used: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
-  saidAt: 0, sweptAt: 0, restTill: 0, failed: new Map(), silent: new Map(), heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
+  salt: { at: 0, key: randomBytes(32) }, day: "", known: new Map(), ...queue(), own: queue(), people: new Map(), used: new Map(), nets: new Map(), kinds: new Map(), hooked: false, pending: new Map(), timer: null, lane: Promise.resolve(), ready: null, url: "",
+  saidAt: 0, sweptAt: 0, heard: new Map(), counts: { counted: 0, dropped: 0, lookups: 0 }, tally: new Map(), saidDay: "",
 });
 /** Counts only. Null while off. */
 export const visitorsStatus = () => (visitorsOn() ? { ...st.counts } : null);
@@ -455,8 +460,7 @@ export function forgetOld(nowMs = Date.now()): void {
   if (nowMs - st.salt.at >= ASK_AGAIN_DAYS * DAY) {
     st.salt = { at: nowMs, key: randomBytes(32) };
     st.known.clear();
-    st.failed.clear();
-    st.silent.clear();
+    for (const q of [st, st.own]) (q.failed.clear(), q.silent.clear());
     st.people.clear();
   }
   const day = dayOf(nowMs);
@@ -581,10 +585,11 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   // Merlin's own pages ask beside members' places: a member's visit never waits on, or gives up with, one of theirs.
   const self = site.kind === "merlin";
   const lane = self ? "self " : "";
-  const now = st.asking.get(lane + hash);
+  const q = self ? st.own : st;
+  const now = q.asking.get(hash);
   if (now) return now;
   const from = sourcesNow();
-  if (!from || nowMs < st.restTill || nowMs < (st.failed.get(hash) ?? 0) || st.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
+  if (!from || nowMs < q.restTill || nowMs < (q.failed.get(hash) ?? 0) || q.asking.size >= LOOKUPS_WAITING_MAX) return { s: "later" };
   const used = st.used.get(site.key) ?? 0;
   if (site.kind !== "profiles" && used >= SITE_LOOKUPS_DAILY) return { s: "later" };
   const block = `${lane}block ${hashed(blockOf(address), nowMs)}`;
@@ -600,15 +605,15 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
   const answered = async <X>(what: string, q: Promise<X | null>): Promise<X | null> => {
     const x = await q.catch(() => null);
     if (x) {
-      st.silent.delete(what);
+      q.silent.delete(what);
       return x;
     }
-    if (st.failed.size >= KNOWN_MAX) st.failed.clear();
-    st.failed.set(hash, nowMs + REST_MS);
-    const silent = (st.silent.get(what) ?? st.silent.set(what, new Set()).get(what)!).add(hash);
+    if (q.failed.size >= KNOWN_MAX) q.failed.clear();
+    q.failed.set(hash, nowMs + REST_MS);
+    const silent = (q.silent.get(what) ?? q.silent.set(what, new Set()).get(what)!).add(hash);
     if (silent.size >= REST_AFTER) {
-      st.silent.delete(what);
-      st.restTill = nowMs + REST_MS;
+      q.silent.delete(what);
+      q.restTill = nowMs + REST_MS;
     }
     return null;
   };
@@ -620,10 +625,10 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     const most = MEMBER_CREDITS_MAX[visitorPlan(s, payer, nowMs) ?? "pro"];
     const taken = !braked && (await inLane(async () => {
       const p = await visitorsPool();
-      // Merlin's own pages are nobody's month: they have a small share of everyone's, and never go past it.
+      // Merlin's own pages are nobody's month: they have a small share of everyone's, and wait once a fifth of it is used, by whomever.
       if (self) {
         if (!(await take(p, day, "self:credits", price, own.day, own.month))) return false;
-        if (await take(p, day, "credits", price, limit.day, limit.month)) return true;
+        if (await take(p, day, "credits", price, Math.floor(limit.day / 5), Math.floor(limit.month / 5))) return true;
         await p.query("UPDATE visitor_counts SET n = greatest(0, n - $2::int) WHERE day = $1::date AND what = 'self:credits'", [day, price]);
         return false;
       }
@@ -674,11 +679,11 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
     st.known.set(hash, x);
     return x;
   });
-  st.asking.set(lane + hash, asked);
+  q.asking.set(hash, asked);
   try {
     return await asked;
   } finally {
-    st.asking.delete(lane + hash);
+    q.asking.delete(hash);
   }
 }
 
