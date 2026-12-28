@@ -353,7 +353,7 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
     const m = ownerOf(seed, s, f.memberId)!;
     const paper = paperFor(seed, s, m, c, f.link.hideClient, pic?.kind === "photo" ? `/api/c/photo/${encodeURIComponent(token)}?v=${encodeURIComponent(pic.v)}` : "");
     const book = bookingOf(s, f.memberId);
-    return { status: "ok", from, paper, talk: book || (m.email ? `mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(`Your work at ${paper.client.replace(/^A(?=n? )/, "a")}`)}` : "") };
+    return { status: "ok", from, paper, talk: book || (m.email ? `mailto:${encodeURIComponent(m.email).replace("%40", "@")}?subject=${encodeURIComponent(`Your work at ${paper.client.replace(/^A(?=n? )/, "a")}`)}` : "") };
   }
   return {
     status: "ok",

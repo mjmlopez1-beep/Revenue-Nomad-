@@ -40,7 +40,7 @@ function Plain({ title, line }: { title: string; line?: string }) {
 /**
  * A case study a member shared with one prospect, /c/<token>, or /c/<client>-<buyer>-<random> with RN_PULSE_CASE (lib/caseShare/store.ts casePage).
  * Signed out. Only the case (the client named unless the member hid it) and who sent it, by name and
- * title: never their email (but for Talk to them on a two-page case study, RN_CASES, with no booking link), never anything else of Merlin's. Each link is one prospect's. The page
+ * title: never their email (a two-page case study, RN_CASES, shows it), never anything else of Merlin's. Each link is one prospect's. The page
  * says the sender sees when it is opened, and reports opens, seconds on screen and sections reached
  * to Merlin itself (./Tracker.tsx): no third-party script. 60 opens a minute from one address.
  */
