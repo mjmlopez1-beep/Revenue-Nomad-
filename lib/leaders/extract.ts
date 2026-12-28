@@ -567,7 +567,7 @@ export function personCards(html: string, cards = cardLines(html)): number {
  */
 /** The lines of a page still read for people by the wider reading: a real one has some two thousand at most, one of tens of thousands of cards only keeps the worker. */
 const CARD_LINES_MAX = 6_000;
-export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: { cards: number }, company?: string | null, wide = false): Candidate[] {
+export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: CardStats, company?: string | null, wide = false): Candidate[] {
   const page = wide ? readPage(html) : null;
   if (page && (page.lines.length > CARD_LINES_MAX || madeUpPeople(html))) return [];
   const people = peoplePage(url, html);
@@ -626,6 +626,27 @@ function nameByInitials(short: string, under: (string | undefined)[]): string | 
   return null;
 }
 
+/** A first name alone, or with one initial ("Arlo", "Arlo K."). */
+const FIRST_ONLY = /^\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}\.?)?$/u;
+/** The title at `n` stands under a first name that signs a quotation, or (the wider reading) a whole sentence: what a customer says. */
+function signedShort(cards: readonly { text: string; heading: boolean }[], n: number, wide: boolean): "quoted" | "said" | null {
+  const [said, by] = [cards[n - 2], cards[n - 1]];
+  if (!said || !by || by.heading || !FIRST_ONLY.test(by.text) || NAME_STOP.test(by.text) || sectionOf(by.text, true) || anyTitle(by.text)) return null;
+  if (longQuote(said.text)) return "quoted";
+  return wide && !said.heading && said.text.length >= 40 && /[.!?]$/.test(said.text) ? "said" : null;
+}
+/** A name and a job an earlier reader put together and this one does not: the job was signed by somebody else. */
+export interface Refused {
+  name: string;
+  title: string;
+  url: string;
+}
+/** What a page's cards came to, beside its people. */
+export interface CardStats {
+  cards: number;
+  refused?: Refused[];
+}
+
 const siteOf = (url: string): string | null => {
   try {
     return new URL(url).hostname;
@@ -634,7 +655,7 @@ const siteOf = (url: string): string | null => {
   }
 };
 /** The leaders on a page's name-and-title cards and in its JSON-LD. */
-function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { cards: number }, company?: string | null, page: ReadPage | null = null): Candidate[] {
+function cardLeaders(html: string, url: string, names?: Set<string>, stats?: CardStats, company?: string | null, page: ReadPage | null = null): Candidate[] {
   const out: Candidate[] = [];
   const wide = page !== null;
   const site = siteOf(url);
@@ -705,7 +726,8 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
   let before = 0;
   let after = 0;
   for (let n = 0; n < lines.length; n++) {
-    if (!titled(lines[n]).length) continue;
+    // A customer's job, with the next card's name under it, says nothing of the page's own cards.
+    if (!titled(lines[n]).length || signedShort(cards, n, wide)) continue;
     if (nameAt(n - 1) && !nameAt(n + 1)) before++;
     else if (nameAt(n + 1) && !nameAt(n - 1)) after++;
   }
@@ -742,6 +764,15 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: { c
       }
     }
     if (!named) continue;
+    // "Great service." / Arlo / Owner / the next card: the title is the job of whoever signs the words over it, by a first
+    // name alone, and never of the name that opens the next card.
+    const signed = split ? null : signedShort(cards, n, wide);
+    if (signed) {
+      // Whoever an earlier read took for the holder is told apart, so that the record lets them go (lib/table.ts saveLeaders).
+      const printed = keptTitle(line);
+      if (signed === "quoted" && who && printed) stats?.refused?.push({ name: who, title: printed, url });
+      continue;
+    }
     if (who && companysOwnName(who, company, printed, site)) continue;
     if (amongPartners[n] && !partnersTitle(printed)) continue;
     if (spoken && who && (critics.has(keyOf(who)) || (spoken.only(keyOf(who)) && !(spoken.built && at[n] === "staff")))) continue;

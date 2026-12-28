@@ -63,7 +63,9 @@ const seed = {
     co("c_said", "Brackenridge Tools", { hq: "Dallas, Texas" }),
     co("c_paid", "Copperline", { hq: "Denver, Colorado" }),
     co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
+    ...["c_ra:Ashgrove", "c_rb:Brindlewood", "c_rc:Cinderford", "c_rd:Dovecote", "c_re:Elmhollow"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_old", "Hollowbrook", { hq: "Denver, Colorado" }),
+    ...["c_rf:Foxmoor", "c_rg:Glenhollow", "c_rh:Hazelwick", "c_sa:Stonemere", "c_sb:Saltmarsh", "c_sc:Silverbeck", "c_sd:Summerlea", "c_ta:Tarnbrook", "c_tb:Thornmere", "c_tc:Tilford", "c_td:Tolwick", "c_ua:Underhay", "c_ub:Upwell", "c_uc:Ulverton", "c_ud:Ufford"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
     co("c_blank", "Marrowstone"),
     co("c_two", "Alderwick"),
@@ -317,6 +319,19 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
     `${boss}<div class="card"><p>Marcus Bell, our VP of Sales, at the lab bench in spring.</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`,
   ].map((x) => everyone(`<h1>Our team</h1>${x}`)), Array(7).fill(both));
   eq("  the founder who signs the company's own letter is its founder", everyone(`<h1>About us</h1><section><h2>A letter</h2><p>We started this company because our own lab ran on paper.</p><p>Renee Oduya</p><p>Founder & CEO</p></section>`), ["Renee Oduya"]);
+  // A row of customers: the shop, its words, a first name and a job. The job is that person's, never the next shop's.
+  const shops = (words: (t: string) => string, by = ["Arlo", "Greta", "Milo"]) => ["Birchwell Forge", "Juniper Vale", "Norwood Lane"].map((shop, i) => `<li><h5>${shop}</h5><p>${words("The orders now leave our back door well before noon")}</p><p>${by[i]}</p><p>Owner / Founder</p></li>`).join("");
+  eq("people: the job under a customer's first name is not the next customer's", [
+    shops((t) => `“${t}.”`),
+    shops((t) => `"${t}"`),
+    shops((t) => `${t}.`),
+    shops((t) => `“${t}.”`, ["Arlo K.", "Greta S", "Milo"]),
+  ].map((x) => everyone(`<h1>About us</h1><ul>${x}</ul><h2>Our team</h2>${boss}`)), Array(4).fill(["Renee Oduya"]));
+  eq("  nor does it turn the team's own cards around", [shops((t) => `“${t}.”`), shops((t) => `${t}.`)].map((x) => everyone(`<h1>Our team</h1>${boss}<ul>${x}</ul>`)), Array(2).fill(["Renee Oduya"]));
+  eq("  a team that prints the job over the name still reads", [
+    `<div><p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3></div>`,
+    `<p>We are a small group that builds tools for the lab bench.</p><p>Leadership</p><div><p>CEO</p><h3>Renee Oduya</h3><p>VP of Sales</p><h3>Marcus Bell</h3></div>`,
+  ].map((x) => everyone(`<h1>Our team</h1>${x}`)), Array(2).fill(both));
   eq("people: a title at another company is held there", [card("Marcus Bell", "Chief Revenue Officer, Larkfield Energy"), card("Marcus Bell", "CFO of Norwood Dental"), `<p>Marcus Bell, CFO of Norwood Dental, says the books close in a day.</p>`].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(["Renee Oduya"]));
   eq("  an area or a region after the comma is what they lead", [card("Marcus Bell", "VP of Sales, Diagnostics"), card("Marcus Bell", "Chief Financial Officer, North America"), card("Marcus Bell", "Director, Soil Programs")].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(both));
   eq("people: guests, people remembered and those a firm works with are not its staff", ["On our podcast", "In memory of", "Leaders we work with", "Upcoming webinars", "Past events", "Our partners"].map((h) => everyone(`<h1>Our team</h1>${boss}<h2>${h}</h2>${card("Marcus Bell", "VP of Sales")}`)), Array(6).fill(["Renee Oduya"]));
@@ -444,6 +459,25 @@ eq("job board: a board that names no other site comes back whole", ownPostings([
   eq("year: a founder's birth, retirement or job is not the company's", ["Founded by Ann Lee, born in 1970.", "Founded by Ann Lee born in 1970.", "Founded by Ann Lee, retired in 1999.", "Founded by Ann Lee, CEO of Kestrel Bio in 1999.", "FOUNDED BY VETERANS WORKING IN FREIGHT IN 1994", "Founded by a nurse with a license in 1995."].filter((s) => year(s) !== null), []);
   eq("  a name that ends in -ing, or a founder with another, does not hide it", ["Founded by Sterling Whiting in 2011.", "Alderbrook Labs was founded by Sterling Whiting in 2011.", "Founded by Vera Tran with Renee Oduya in 2011."].filter((s) => year(s) !== 2011), []);
   eq("size: a team in one city is not the whole company", ["We are a team of 45 in Denver.", "We are a team of 45 people in Denver.", "We are a team of 45 based in Denver."].filter((s) => size(s) !== null), []);
+  const T45 = "<p>We are a team of 45 people.</p>";
+  const under = (b: string, name = "Alderbrook Labs") => factsOf(page(`<h1>${name}</h1>${b}`, { title: name, footer: `© ${name}` }), "about", name).size?.n ?? null;
+  eq("size: under one office's heading, down to the next one, a number is that office's", [
+    `<h3>Denver office</h3><p>It opened in spring.</p><p>Come and see us.</p>${T45}`, `<h3>Denver</h3>${T45}`, `<h3>Denver, Colorado</h3><p>Near the river.</p>${T45}`, `<h3>Smallham, OH</h3>${T45}`, `<h3>Reno facility</h3>${T45}`,
+    "<h3>Denver</h3><p>Near the river.</p><p>45 employees</p>", "<h3>Denver</h3><p>Near the river.</p><div><span>45</span><span>Employees</span></div>", "<p>We are a team of 45 at our Reno facility.</p>",
+  ].filter((b) => under(b) !== null), []);
+  eq("  under the next heading, a country or the company's own words it is the company's", [
+    `<h3>Denver office</h3><p>It opened in spring.</p><h3>Our team</h3>${T45}`, `<h3>Denver</h3><p>Near the river.</p><h2>About us</h2>${T45}`, `<h3>United States</h3>${T45}`, `<h2>Our facilities</h2>${T45}`,
+  ].filter((b) => under(b) !== 45), []);
+  eq("size: an office's part ends at a heading as high as its own, its team is that office's, and a town in bold opens one", [
+    `<h2>Denver office</h2><p>It opened in spring.</p><h3>Our team</h3>${T45}`, `<h3>Denver team</h3>${T45}`, `<h3>Our Denver team</h3><p>Near the river.</p>${T45}`, `<h3>The Reno, Nevada crew</h3>${T45}`,
+    `<div><p><strong>Denver</strong></p><p>It opened in spring.</p>${T45}</div>`, `<div><b>Denver, Colorado</b><p>It opened in spring.</p><p>Come and see us.</p>${T45}</div>`,
+  ].filter((b) => under(b) !== null), []);
+  eq("  past that heading, or outside that town's block, it is the company's", [
+    `<h2>Denver office</h2><p>It opened in spring.</p><h3>Our team</h3><p>They answer the phone.</p><h2>About us</h2>${T45}`, `<h3>Denver team</h3><p>Near the river.</p><h3>About us</h3>${T45}`,
+    `<div><div><p><strong>Denver</strong></p><p>It opened in spring.</p></div><h2>About us</h2>${T45}</div>`, `<section><div><p><strong>Denver</strong></p><p>It opened in spring.</p></div></section><section>${T45}</section>`,
+    `<h3>Leadership team</h3>${T45}`, `<h3>Our team</h3>${T45}`,
+  ].filter((b) => under(b) !== 45), []);
+  eq("  a company named like a lab keeps its size", under(T45, "Birchwell Lab"), 45);
   eq("  a team in nine states is", ["We are a team of 45.", "We are a team of 45 people across nine states.", "We are a team of 45 in nine states."].filter((s) => size(s) !== 45), []);
 }
 
@@ -1282,13 +1316,105 @@ await again();
     eq("the pay part alone: nothing of the company moves, and postings are read", [cell("c_blank", "hq"), cell("c_blank", "employees")], ["Denver, Colorado", "51–200"]);
   });
 
+  /* The people part on: hidden only when the removal was about that person at that company, and whoever paid has all of it back. */
+  {
+    const two: [string, string][] = [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]];
+    const cos = ["c_ra:Ashgrove", "c_rb:Brindlewood", "c_rc:Cinderford", "c_rd:Dovecote"].map((x) => x.split(":"));
+    for (const [id, name] of cos) await read(id, name, `${name} makes wire.`, two, iso(9));
+    const at = (id: string) => T.leaderPersonId(id, "Marcus Bell");
+    /** Marcus Bell added by a member at each, and his email there opened by another for 3 credits. */
+    await T.mutate((s) => {
+      s.members.push({ id: "m_gone", name: "Dana Whitfield", email: "dana@example.com" } as never, { id: "m_kept", name: "Renee Oduya", email: "renee@example.com" } as never);
+      for (const [id] of cos) {
+        const by = id === "c_rb" ? "m_gone" : id === "c_rc" ? "m_kept" : "m2";
+        s.contacts.push({ id: `p_${id}`, companyId: id, engagementId: null, by, at: iso(8) } as never);
+        s.values[`p_${id}.name`] = { value: "Marcus Bell", by, at: iso(8), status: "live" } as never;
+        s.values[`p_${id}.title`] = { value: "VP of Marketing", by: "m1", at: iso(8), status: "live" } as never;
+        s.values[`${at(id)}.email`] = { value: `marcus@${id}.test`, by: "m1", at: iso(7), status: "live" } as never;
+        s.unlocks[`${at(id)}.email`] = ["m2"];
+        s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: `${at(id)}.email`, at: iso(6) } as never);
+      }
+    });
+    const back = async (id: string) => (await loadState()).ledger.filter((l: { memberId: string; delta: number; ref: string }) => l.memberId === "m2" && l.delta > 0 && l.ref === `${at(id)}.email`).map((l: { delta: number }) => l.delta);
+    const there = (id: string) => people(id).filter((n) => n === "Marcus Bell").length;
+    await t.perform("tok-marcus", { type: "adminRemove", entity: "contact", id: T.pubId("p_c_ra"), field: "name" } as never);
+    await again();
+    eq("people: a name an admin took off hides that person at that company, and all 3 credits come back", [there("c_ra"), await back("c_ra")], [0, [3]]);
+    eq("  the same name at another company stays, and nothing is paid back there", [there("c_rd"), await back("c_rd")], [1, []]);
+    await T.mutate((s) => T.markBefore(s, seed0));
+    await read("c_ra", "Ashgrove", "Ashgrove makes wire.", two, iso(5));
+    eq("  once: not again at a start, nor at the next read", [there("c_ra"), await back("c_ra")], [0, [3]]);
+    await t.perform("tok-marcus", { type: "adminRemoveMember", memberId: T.pubId("m_gone") } as never);
+    await T.mutate((s) => T.markBefore(s, seed0));
+    await again();
+    const st = await loadState();
+    eq("people: everything a member added taken off says nothing of the people: they stay, and so does a paid email", [st.values["p_c_rb.name"].status, there("c_rb"), await back("c_rb"), st.unlocks[`${at("c_rb")}.email`]], ["removed", 1, [], ["m2"]]);
+    // Removed before the reason was kept: nothing tells why, until something its adder added earlier still stands.
+    await T.mutate((s) => {
+      s.values["p_c_rc.name"] = { value: "Marcus Bell", by: "m_kept", at: iso(8), status: "removed" } as never;
+      T.markBefore(s, seed0);
+    });
+    await again();
+    const untold = [there("c_rc"), await back("c_rc")];
+    await T.mutate((s) => {
+      s.values["p_c_rd.title"] = { value: "VP of Marketing", by: "m_kept", at: iso(20), status: "live" } as never;
+      T.markBefore(s, seed0);
+    });
+    await again();
+    eq("people: an old removal hides nobody while nothing says it was about them, and does with their credits back once it does", [untold, there("c_rc"), await back("c_rc")], [[1, []], 0, [3]]);
+  }
+
+  {
+    // Two people on one seat, both taken off: each is refunded.
+    await read("c_re", "Elmhollow", "Elmhollow makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"], ["Dana Whitfield", "Chief Financial Officer"]], iso(9));
+    const ids = ["Renee Oduya", "Marcus Bell"].map((n) => T.leaderPersonId("c_re", n));
+    await T.mutate((s) => {
+      s.engagements.push({ id: "e_re", companyId: "c_re", by: "m1", at: iso(8) } as never);
+      ["Renee Oduya", "Marcus Bell"].forEach((value, i) => {
+        s.contacts.push({ id: `p_re${i}`, engagementId: "e_re", by: "m1", at: iso(8) } as never);
+        s.values[`p_re${i}.name`] = { value, by: "m1", at: iso(8), status: "removed", person: true } as never;
+        s.unlocks[`${ids[i]}.email`] = ["m2"];
+        s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: `${ids[i]}.email`, at: iso(6) } as never);
+      });
+      T.markBefore(s, seed0);
+    });
+    await again();
+    const paid = (await loadState()).ledger.filter((l: { delta: number; ref: string }) => l.delta > 0 && ids.some((x) => l.ref === `${x}.email`)).length;
+    eq("people: two people on one seat, both taken off: both hidden, both paid back, nobody else", [people("c_re").filter(Boolean), paid], [["Dana Whitfield"], 2]);
+  }
+
+  {
+    // Removed before the reason was kept, and not by a member: one of the records' own, and one a deleted member had added.
+    const cos = [["c_rf", "Foxmoor", "seed"], ["c_rg", "Glenhollow", "scan"], ["c_rh", "Hazelwick", "m_former"]];
+    for (const [id, name] of cos) await read(id, name, `${name} makes wire.`, [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]], iso(9));
+    const email = (id: string) => `${T.leaderPersonId(id, "Marcus Bell")}.email`;
+    await T.mutate((s) => {
+      for (const [id, , by] of cos) {
+        s.contacts.push({ id: `p_${id}`, companyId: id, engagementId: null, by, at: iso(8) } as never);
+        s.values[`p_${id}.name`] = { value: "Marcus Bell", by, at: iso(8), status: "removed" } as never;
+        s.values[email(id)] = { value: `marcus@${id}.test`, by: "m1", at: iso(7), status: "live" } as never;
+        s.unlocks[email(id)] = ["m2"];
+        s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: email(id), at: iso(6) } as never);
+      }
+      // Another deleted member's older fact, elsewhere: every deleted member leaves the same mark.
+      s.values["c_rf.industry"] = { value: "Manufacturing", by: "m_former", at: iso(40), status: "live" } as never;
+      T.markBefore(s, seed0);
+    });
+    await again();
+    const st = await loadState();
+    const paid = (id: string) => st.ledger.filter((l: { delta: number; ref: string }) => l.delta > 0 && l.ref === email(id)).map((l: { delta: number }) => l.delta);
+    const here = (id: string) => people(id).includes("Marcus Bell");
+    eq("people: one of the records' own taken off by a review before the reason was kept stays off, paid back", ["c_rf", "c_rg"].map((id) => [here(id), paid(id)]), [[false, [3]], [false, [3]]]);
+    eq("people: a deleted member's old removal hides nobody for what another deleted member added", [here("c_rh"), paid("c_rh")], [true, []]);
+  }
+
   /* An old removal of a name a member had added, and the same person on the company's own website, whose email a member paid for. */
   await withParts("0", async () => {
     await read("c_old", "Hollowbrook", "Hollowbrook makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]], iso(9));
     const site = T.leaderPersonId("c_old", "Marcus Bell");
     await T.mutate((s) => {
       s.contacts.push({ id: "p_added", companyId: "c_old", engagementId: null, by: "m2", at: iso(8) } as never);
-      s.values["p_added.name"] = { value: "Marcus Bell", by: "m2", at: iso(8), status: "removed" } as never;
+      s.values["p_added.name"] = { value: "Marcus Bell", by: "m2", at: iso(8), status: "removed", person: true } as never;
       s.values[`${site}.email`] = { value: "marcus@hollowbrook.test", by: "m2", at: iso(7), status: "live" } as never;
       s.unlocks[`${site}.email`] = ["m1"];
       s.ledger.push({ memberId: "m1", delta: -3, reason: "unlock", ref: `${site}.email`, at: iso(6) } as never);
@@ -1304,6 +1430,55 @@ await again();
     await read("c_old", "Hollowbrook", "Hollowbrook makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "Chief Revenue Officer"]], iso(4));
     eq("  and stays hidden at the next read, under another title", people("c_old").filter((n) => /Bell/.test(n)), []);
   });
+
+  /* A customer's shop an earlier read took for the founder, for the first name and the job its owner signs with. */
+  for (const [first, how, ids] of [["1", "1", ["c_sa", "c_sb", "c_sc", "c_sd"]], ["0", "0", ["c_ta", "c_tb", "c_tc", "c_td"]], ["0", "1", ["c_ua", "c_ub", "c_uc", "c_ud"]]] as const)
+    await withParts(how, async () => {
+      const [quiet, bought, real, added] = ids;
+      const names: Record<string, string> = { c_sa: "Stonemere", c_sb: "Saltmarsh", c_sc: "Silverbeck", c_sd: "Summerlea", c_ta: "Tarnbrook", c_tb: "Thornmere", c_tc: "Tilford", c_td: "Tolwick", c_ua: "Underhay", c_ub: "Upwell", c_uc: "Ulverton", c_ud: "Ufford" };
+      const boss = card("Renee Oduya", "VP of Marketing");
+      const words = "“The orders now leave our back door well before noon.”";
+      const row = `<ul>${[["Birchwell Forge", "Arlo"], ["Juniper Vale", "Greta"], ["Norwood Lane", "Milo"]].map(([shop, by]) => `<li><h5>${shop}</h5><p>${words}</p><p>${by}</p><p>Owner / Founder</p></li>`).join("")}</ul>`;
+      const host = (id: string) => `${id.replace("_", "-")}.test`;
+      const look = async (id: string, body: string, when: string) => {
+        sites[host(id)] = { "/": site(names[id], `<h1>${names[id]}</h1>${link("/about-us", "About us")}`), "/about-us": site(names[id], `<h1>Our team</h1>${body}`) };
+        const o = await leadersOne({ companyId: id, name: names[id], domain: host(id), prev: null }, { fetch: fo, delayMs: 0, now: when });
+        await t.saveLeaders([o], null, when);
+        await again();
+        return o;
+      };
+      // What the earlier read made of that page: the next shop, with the job.
+      process.env.RN_SITE_FACTS = first;
+      for (const id of ids) await look(id, `${boss}${card("Juniper Vale", "Owner / Founder")}`, iso(9));
+      process.env.RN_SITE_FACTS = how;
+      const on = (id: string) => people(id).includes("Juniper Vale");
+      const before = ids.map(on);
+      const ref = (id: string) => `${T.leaderPersonId(id, "Juniper Vale")}.email`;
+      await T.mutate((s) => {
+        for (const id of [bought, real]) {
+          s.values[ref(id)] = { value: `hello@${id}.test`, by: "seed", at: iso(8), status: "live" } as never;
+          s.unlocks[ref(id)] = ["m2"];
+          s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: ref(id), at: iso(8) } as never);
+        }
+        s.contacts.push({ id: `p_${added}`, companyId: added, engagementId: null, by: "m2", at: iso(8) } as never);
+        s.values[`p_${added}.name`] = { value: "Juniper Vale", by: "m2", at: iso(8), status: "live" } as never;
+      });
+      const news = async () => ((x) => [(x.leaderArrivals ?? []).length, (x.leaderDepartures ?? []).length])(await loadState());
+      const told = await news();
+      const seen: boolean[][] = [];
+      let kept = "";
+      for (const when of [iso(3), iso(2)]) {
+        for (const id of ids) kept += JSON.stringify(Object.keys(await look(id, `${boss}${row}${id === real ? card("Juniper Vale", "Owner / Founder") : ""}`, when)));
+        seen.push(ids.map(on));
+      }
+      const st = await loadState();
+      const paid = (id: string) => st.ledger.filter((l: { delta: number; ref: string }) => l.delta > 0 && l.ref === ref(id)).map((l: { delta: number }) => l.delta);
+      const say = first !== how ? "the people part just switched on" : how === "1" ? "people" : "switch off";
+      eq(`${say}: a customer's shop taken for the founder goes at the next read, bought or not`, [before, seen], [[true, true, true, true], [[false, false, true, true], [false, false, true, true]]]);
+      eq("  whoever paid has it back once; someone the page names, or a member added, stays with what was paid", [paid(bought), st.unlocks[ref(bought)] ?? null, paid(real), st.unlocks[ref(real)]], [[3], null, [], ["m2"]]);
+      eq("  nobody new and nobody gone, and the marketing lead stays", [await news(), ids.map((id) => people(id).includes("Renee Oduya"))], [told, [true, true, true, true]]);
+      check("  the shops' names are told to the record and never kept on it", kept.includes("refused") && !JSON.stringify(st.leaders[bought]).includes("Juniper") && !("refused" in st.leaders[bought]), st.leaders[bought]);
+    });
 
   /* Off again after a night with it on: the narrower reader's list is no news. */
   await read("c_off", "Windlesham", "Windlesham makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bellamy", "VP of Product"]], iso(3));

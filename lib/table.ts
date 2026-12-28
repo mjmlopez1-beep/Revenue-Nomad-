@@ -395,6 +395,8 @@ export interface FieldValue {
   reportedBy?: string;
   /** Removed because whoever added it took it back, not because a review or an admin took it off. */
   back?: true;
+  /** A person's name taken off by a review or an admin for what it says, not with everything its adder ever added. */
+  person?: true;
   /** Members whose report an admin turned down by keeping the fact. They can't report this value again. */
   kept?: string[];
   /** Seat holder only: the member this name was linked to when it was added. */
@@ -12279,9 +12281,12 @@ export async function perform(
      * everyone who paid to see it gets the credit back. A role that closed because a member
      * took it reopens when that member's name is the fact removed.
      */
-    const removeFact = (k: string, cur: FieldValue, why?: "retract"): number => {
-      s.values[k] = { ...cur, status: "removed", ...(why === "retract" ? { back: true as const } : {}) };
-      if (!why && k.endsWith(".name") && !s.namesOffIds?.includes(k.slice(0, -5))) (s.namesOffIds ??= []).push(k.slice(0, -5));
+    const removeFact = (k: string, cur: FieldValue, why?: "retract", person = false): number => {
+      s.values[k] = { ...cur, status: "removed", ...(why === "retract" ? { back: true as const } : {}), ...(person && k.endsWith(".name") ? { person: true as const } : {}) };
+      if (person && k.endsWith(".name") && !s.namesOffIds?.includes(k.slice(0, -5))) {
+        (s.namesOffIds ??= []).push(k.slice(0, -5));
+        offPaidBack(s, seed, now);
+      }
       delete s.values[k].reporters;
       delete s.verifications[k];
       let taken = 0;
@@ -14189,7 +14194,7 @@ export async function perform(
             return { message: "Everyone can see it again." };
           }
           // Wrong data: the field reopens, the filler loses what it earned, unlockers get theirs back.
-          removeFact(k, cur);
+          removeFact(k, cur, undefined, true);
           return { message: REMOVED };
         }
         case "proveCheck": {
@@ -14234,7 +14239,7 @@ export async function perform(
           const cur = s.values[k];
           if (!f || !cur || cur.status === "removed") throw new ActionError("There's nothing to remove on this one. It may already be gone.");
           if (isSystem(cur.by)) throw new ActionError("That fact came from Merlin's records or the scan. Only a fact a member added can be removed this way.");
-          removeFact(k, cur);
+          removeFact(k, cur, undefined, true);
           return { message: REMOVED, id: outId(a.entity, node.id), cells: [changed(a.entity, node, f.key)] };
         }
         case "adminLeaderBack": {
@@ -20123,10 +20128,11 @@ const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "p
 /**
  * Whether a member has this person from a company's website: something of theirs unlocked, added or confirmed, or their
  * record named in what members keep (a pipeline, a list, a note), or a person a member added there under the same name.
+ * `paidToo` false: a purchase, or an email of the records' own, is not enough.
  */
-function membersPeople(s: State, seed: Seed): (companyId: string, name: string) => boolean {
+function membersPeople(s: State, seed: Seed, paidToo = true): (companyId: string, name: string) => boolean {
   const has = new Set<string>();
-  for (const keys of [s.unlocks, s.values, s.verifications]) for (const k in keys) if (k.startsWith("p_site_")) has.add(k.slice(0, k.lastIndexOf(".")));
+  for (const keys of paidToo ? [s.unlocks, s.values, s.verifications] : [s.values, s.verifications]) for (const k in keys) if (k.startsWith("p_site_") && (paidToo || keys !== s.values || !isSystem(s.values[k].by))) has.add(k.slice(0, k.lastIndexOf(".")));
   let texts: string[] | null = null;
   let people: Map<string, string[]> | null = null;
   return (companyId, name) => {
@@ -20512,10 +20518,21 @@ function markBefore(s: State, seed: Seed): void {
     const v = s.values[l.ref];
     if (v?.status === "removed" && v.by === l.memberId && !v.back) v.back = true;
   }
-  const off = Object.keys(s.values).filter((k) => k.endsWith(".name") && s.values[k].status === "removed" && s.values[k].value && !s.values[k].back).map((k) => k.slice(0, -5));
+  // A name removed before the reason was kept (FieldValue.person): its adder's other facts tell. One that is older and still
+  // stands was there that day, so not all of theirs went, and the removal was about this name. Where nothing tells, it hides nobody.
+  const names = Object.keys(s.values).filter((k) => k.endsWith(".name") && s.values[k].status === "removed" && s.values[k].value && !s.values[k].back);
+  const oldest = new Map<string, string>();
+  if (names.some((k) => !s.values[k].person)) for (const v of Object.values(s.values)) if (v.status !== "removed" && !isSystem(v.by) && v.at < (oldest.get(v.by) ?? "~")) oldest.set(v.by, v.at);
+  // One of the records' own never goes with a member's facts: a review took it off, so it was about that person. The mark every
+  // deleted account leaves is many people's: what one of them added says nothing of another's.
+  const aboutThem = (v: FieldValue) => !!v.person || isSystem(v.by) || (v.by !== FORMER_MEMBER && (oldest.get(v.by) ?? "~") < v.at);
+  const off = names.filter((k) => aboutThem(s.values[k])).map((k) => k.slice(0, -5));
   if (off.length) s.namesOffIds = off;
   else delete s.namesOffIds;
-  if (partOn("people")) return;
+  if (partOn("people")) {
+    if (!inWorker()) offPaidBack(s, seed, new Date().toISOString());
+    return;
+  }
   let theirs: ReturnType<typeof membersPeople> | null = null;
   for (const [cid, rec] of Object.entries(s.leaders ?? {})) for (const l of rec.more ?? []) if (!l.held && (theirs ??= membersPeople(s, seed))(cid, l.name)) l.held = true;
 }
@@ -20525,16 +20542,43 @@ const PERSON_FIELDS_SOLD = ["name", "title", "email", "phone", "linkedin"] as co
  * The people whose name a review or an admin took off, by each key their name goes by (lib/personName.ts ownKeys): their
  * company, or the id their record had when it came from the website. Never one whose adder took their own fact back.
  */
-function namesTakenOff(s: State, g: Graph): Map<string, { id: string; name: string; companyId?: string }[]> {
-  const out = new Map<string, { id: string; name: string; companyId?: string }[]>();
+type NamesOff = Map<string, { id: string; name: string; companyId?: string }[]>;
+function namesTakenOff(s: State, companyOf: (contactId: string) => string | undefined): NamesOff {
+  const out: NamesOff = new Map();
   for (const id of s.namesOffIds ?? []) {
     const v = byField(s, "values", id, "name");
     if (v?.status !== "removed" || v.back || !v.value) continue;
-    const companyId = g.contacts.get(id)?.companyId;
+    const companyId = companyOf(id);
     if (!companyId && !id.startsWith("p_site_")) continue;
     for (const key of ownKeys(v.value)) out.set(key, [...(out.get(key) ?? []), { id, name: v.value, ...(companyId ? { companyId } : {}) }]);
   }
   return out;
+}
+
+/** Whether a leader a company's website names is one of them: that person, at that company. */
+const takenOffAt = (off: NamesOff, cid: string, name: string) => off.size > 0 && ownKeys(name).some((k) => off.get(k)?.some((x) => x.companyId === cid || x.id === leaderPersonId(cid, x.name)));
+/**
+ * With the people part on, a leader whose name was taken off is on nobody's record: whoever paid to see anything on them there
+ * gets all of it back, once (refundPaid forgets the unlock). Asked when a name comes off, when a company's website is read and
+ * at a start.
+ */
+function offPaidBack(s: State, seed: Seed, now: string, only?: Set<string>): void {
+  if (!partOn("people") || !s.namesOffIds?.length) return;
+  const ids = new Set(s.namesOffIds);
+  const at = new Map<string, string>();
+  const seatOf = new Map<string, string[]>();
+  for (const c of [...(seed.contacts ?? []), ...peek(s.contacts)]) {
+    if (!ids.has(c.id)) continue;
+    if (c.companyId) at.set(c.id, c.companyId);
+    else if (c.engagementId) seatOf.set(c.engagementId, [...(seatOf.get(c.engagementId) ?? []), c.id]);
+  }
+  if (seatOf.size) for (const e of [...seed.engagements, ...peek(s.engagements)]) for (const id of seatOf.get(e.id) ?? []) at.set(id, e.companyId);
+  const off = namesTakenOff(s, (id) => at.get(id));
+  if (!off.size) return;
+  for (const [cid, rec] of Object.entries(s.leaders ?? {})) {
+    if (only && !only.has(cid)) continue;
+    for (const l of namedLeaders(rec)) if (takenOffAt(off, cid, l.name)) for (const f of PERSON_FIELDS_SOLD) if (s.unlocks[fkey(leaderPersonId(cid, l.name), f)]) refundPaid(s, fkey(leaderPersonId(cid, l.name), f), now);
+  }
 }
 
 /**
@@ -20576,8 +20620,8 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
       if (plain && here.some((p) => plainNameKey(valueOf(p, s, "name")?.value ?? "") === plain)) continue;
       // An admin took this person's name off here: another title, or a degree behind the name, does not bring them back (the
       // people part alone: without it whoever paid for them keeps them. Remove my name is nameKeptOff above, switch or not).
-      if (partOn("people")) off ??= namesTakenOff(s, g);
-      if (partOn("people") && off?.size && ownKeys(l.name).some((k) => off!.get(k)?.some((x) => x.companyId === cid || x.id === leaderPersonId(cid, x.name)))) continue;
+      if (partOn("people")) off ??= namesTakenOff(s, (id) => g.contacts.get(id)?.companyId);
+      if (partOn("people") && takenOffAt(off!, cid, l.name)) continue;
       const id = leaderPersonId(cid, l.name);
       if (g.contacts.has(id)) continue;
       const node: PersonNode = {
@@ -20853,6 +20897,32 @@ const leadersHash = (fns: LeadersRecord["functions"]) =>
  * United States company, nobody who asked to be removed, a member's own choice), and each outcome
  * says how many people stayed named (LeadersOutcome.named). `run` is the run so far. Returns how many were stored.
  */
+/**
+ * The record on file without whoever only stood beside a customer's job (LeadersOutcome.refused): the same name with the same
+ * title, read on the same page. They were never there, so they are nobody's departure, whoever paid to see them has it back
+ * once, and the seat they filled is no arrival when it has its real holder (`freed`). Whoever a member added, confirmed or
+ * keeps in something of theirs stays, and so does whoever an admin put back.
+ */
+function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord | undefined, now: string): (LeadersRecord & { freed?: Set<string> }) | undefined {
+  if (!prev || !o.refused?.length || (o.status !== "found" && o.status !== "none")) return prev;
+  let kept: ReturnType<typeof membersPeople> | null = null;
+  const gone: string[] = [];
+  const wrong = (l: LeaderFn | undefined, others = false): boolean => {
+    if (!l?.name || !l.title || l.how !== "team page" || (l.held && !others)) return false;
+    const pages = [l.page, l.url].filter((u): u is string => !!u).map((u) => pageKey(u));
+    if (!o.refused!.some((r) => r.title === l.title && sameName(r.name, l.name!) && pages.includes(pageKey(r.url)))) return false;
+    if ((kept ??= membersPeople(s, seed, false))(o.companyId, l.name)) return false;
+    gone.push(l.name);
+    return true;
+  };
+  const freed = new Set(Object.keys(prev.functions).filter((fn) => wrong(prev.functions[fn])));
+  const top = wrong(prev.top) ? undefined : prev.top;
+  const more = prev.more?.filter((l) => !wrong(l, true));
+  if (!gone.length) return prev;
+  for (const name of new Set(gone)) for (const f of PERSON_FIELDS_SOLD) if (s.unlocks[fkey(leaderPersonId(o.companyId, name), f)]) refundPaid(s, fkey(leaderPersonId(o.companyId, name), f), now);
+  const { top: _t, more: _m, ...rest } = prev; // eslint-disable-line @typescript-eslint/no-unused-vars
+  return { ...rest, functions: Object.fromEntries(Object.entries(prev.functions).filter(([fn]) => !freed.has(fn))), ...(top ? { top } : {}), ...(more?.length ? { more } : {}), freed };
+}
 export const saveLeaders = viaWeb("saveLeaders", saveLeadersHere);
 function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | null, nowIso?: string): Promise<number> {
   return mutate((s, seed) => {
@@ -20867,7 +20937,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     s.leaderDepartures = (s.leaderDepartures ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS);
     for (const o of outcomes) {
       if (!g.companies.has(o.companyId)) continue;
-      const prev = all[o.companyId];
+      const prev = notTheirs(s, seed, o, all[o.companyId], now);
       // Where the company is, by its own pages, goes on file first: whether anyone may be named there is read from it below.
       keepFacts(s, g.companies.get(o.companyId)!, o.facts, "leaders", now);
       const counts = { pages: o.pages, ...(o.team ? { team: true } : {}), ...(o.press ? { press: true } : {}), ...(o.robots ? { robots: o.robots } : {}) };
@@ -20913,7 +20983,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           const olderRead = (prev.by ?? 1) < REAL_PEOPLE_VERSION;
           for (const [fn, l] of Object.entries(o.functions)) {
             // A seat an older reader filled with a page's heading (LeadersRecord.aside) is no first read to compare with.
-            if (prev.functions[fn] || (olderRead && prev.aside?.functions?.[fn]) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
+            if (prev.functions[fn] || prev.freed?.has(fn) || (olderRead && prev.aside?.functions?.[fn]) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
             const since = /^\d{4}(-\d{2})?$/.test(l.since ?? "") ? l.since! : undefined;
             const sinceMs = since ? Date.UTC(Number(since.slice(0, 4)), since.length > 4 ? Number(since.slice(5, 7)) - 1 : 11, 1) : NaN;
             if (Number.isFinite(sinceMs) && nowMs - sinceMs > 365 * DAY_MS) continue;
@@ -20974,6 +21044,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
       }
       n++;
     }
+    offPaidBack(s, seed, now, new Set(outcomes.map((o) => o.companyId)));
     if (run) s.leadersRun = { ...run };
     return n;
   }, { graph: true });
