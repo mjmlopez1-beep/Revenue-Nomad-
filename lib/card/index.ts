@@ -14,7 +14,8 @@
  *
  * What it changes. Nothing is opened, spent, unlocked or counted. On Free, working out the day's picks settles which company
  * is today's free move (pinFreeMove) exactly as Home and the morning email do, so the company named here is the one Home
- * opens free. Nothing about the asking is kept: not that it came, for whom, or what was answered.
+ * opens free. When Home settled it first, on what their Google says, another company may lead here: it is not named, so
+ * that day's card can have no companies. Nothing about the asking is kept: not that it came, for whom, or what was answered.
  */
 import { ownRead, provenAddress } from "../cadence/own";
 import type { MemberNetwork } from "../google/types";
@@ -77,8 +78,11 @@ async function companiesFor(seed: Seed, s: State, m: Member, base: string, nowMs
   const rows = new Map([...mv.rows, ...mv.picks.map((p) => p.wire.row)].map((r) => [r.id, r] as const));
   const picks = mv.picks.map((p) => p.wire.id);
   let ids = [...picks, ...(free ? mv.best.filter((id) => !picks.includes(id)) : [])];
-  // Free: the one company Merlin opens for them today, as Home has it.
-  const pinned = free ? T.freeMoveOf(now, m.id, nowMs) : null;
+  // Free: today's free move as it is worked out here, without their Google. Never the one on file, which Home may have picked
+  // by who their Google contacts know. It is named only while it is also the one Merlin opens free, as the morning email
+  // has it (lib/cadence/run.ts makeCrystal): when Home gave the day's free move to another, this one stays locked.
+  const pinned = free ? mv.wire.free ?? T.freeMoveOf(read.s, m.id, nowMs) : null;
+  const opensFree = pinned !== null && mv.me.crystal === "one" && pinned === T.freeMoveOf(now, m.id, nowMs);
   if (pinned && ids.includes(pinned)) ids = [pinned, ...ids.filter((id) => id !== pinned)];
 
   const g = T.graph(seed, now);
@@ -105,7 +109,7 @@ async function companiesFor(seed: Seed, s: State, m: Member, base: string, nowMs
     const node = g.companies.get(real);
     const full = node?.name ?? "";
     if (!out.length) {
-      const may = rec.hidden ? row.name ?? (id === pinned && mv.me.crystal === "one" ? full : null) : rec.name;
+      const may = rec.hidden ? row.name ?? (id === pinned && opensFree ? full : null) : rec.name;
       const name = may ? cutWords(may, TEXT.name) : "";
       const said = name ? cutWords(signal, TEXT.signal) : "";
       // The first company is shown by name: one the plan keeps described can't lead, and none above it is shown.
