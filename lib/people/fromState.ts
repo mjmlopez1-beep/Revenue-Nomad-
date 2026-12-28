@@ -47,8 +47,11 @@ function* sharedSteps(g: G, s: State): Generator<void, Shared> {
     for (const l of [...Object.values(rec.functions ?? {}), ...(rec.top ? [rec.top] : [])]) {
       if (!l.name || seen.has(l.name) || T.nameKeptOff(g, s, companyId, l.name)) continue;
       seen.add(l.name);
-      leaders.push({ companyId, name: l.name, ...(l.title ? { title: l.title } : {}), ...(l.since ? { since: l.since } : {}), seenAt: l.seenAt, ...(l.california ? { california: true } : {}) });
+      leaders.push({ companyId, name: l.name, ...(l.title ? { title: l.title } : {}), ...(l.since ? { since: l.since } : l.joined ? { joined: l.joined } : {}), seenAt: l.seenAt, ...(l.california ? { california: true } : {}) });
     }
+    // Others its page names, and whoever a new reader took out of a seat: they have not left.
+    for (const l of [...(rec.more ?? []), ...Object.values(rec.aside?.functions ?? {}), ...(rec.aside?.top ? [rec.aside.top] : [])])
+      if (l.name && !seen.has(l.name)) leaders.push({ companyId, name: l.name, seenAt: l.seenAt, still: true });
   }
   const people: PersonOnFile[] = [];
   for (const p of T.everyoneOf(g)) {

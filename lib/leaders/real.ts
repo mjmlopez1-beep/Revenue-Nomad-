@@ -138,36 +138,21 @@ const ABOUT_THEM = /\b(?:ceo|cfo|coo|cro|cmo|cto|founders?|officers?|president|d
 
 /** A chief's own job, spelled out or short. */
 const CHIEF = /^(?:(?:fractional|interim|acting|global|group|deputy)\s+)*(?:chief\s+(?!of staff\b)[a-z][a-z ]*?\s+officer|c[efomrti]o|chro|ciso)\b/i;
-/** A job below every leader's: nobody holds one beside a chief's. */
-const BELOW = /\b(?:analyst|accountant|bookkeeper|paralegal|assistant(?!\s+(?:secretary|treasurer|professor|vice|general))|coordinator|specialist|clerk|representative|receptionist|technician|intern|associate(?!\s+(?:chief|vice|director|general|partner|vp|professor|dean)\b))\b/i;
-/** One function at two ranks, a chief's and a director's or a manager's: the work left when the rank's own words are gone. */
-const RANKED = /^(?:(?:senior|deputy|associate|assistant)\s+)?(?:(?:director|manager|head)(?:\s+of|,)?\s+(.+)|(.+?)\s+(?:director|manager))$/i;
-const WORK: Record<string, string> = { ceo: "executive", cfo: "finance", coo: "operations", cto: "technology", cio: "information", cmo: "marketing", cro: "revenue", chro: "people", ciso: "security" };
-const SAME_WORK: Record<string, string> = { financial: "finance", operating: "operations", "human resources": "people", hr: "people", technical: "technology" };
-const workOf = (p: string): string | null => {
-  const t = p.trim().toLowerCase().replace(/^(?:(?:fractional|interim|acting|global|group|deputy)\s+)*/, "");
-  const said = /^chief\s+(.+?)\s+officer\b/.exec(t)?.[1] ?? WORK[/^[a-z]+/.exec(t)?.[0] ?? ""];
-  return said ? (SAME_WORK[said] ?? said) : null;
-};
 /**
- * Several people's jobs on one line ("Chief Financial Officer, Senior Accountant", "Chief Technology Officer and Director of
- * Technology"): a chief's beside one below every leader's, or beside a lower rank of the very same work. A chief who holds
- * another job of a leader's stays one person ("COO and General Counsel", "CFO and Controller").
+ * A job below every leader's. Not the letters after a chief's name ("Chartered Accountant"), an office of the company's own
+ * ("Clerk", "Representative Director"), nor a specialist, whom a small firm's chief may well be too.
  */
-function severalJobs(parts: string[]): boolean {
-  const chiefs = parts.filter((p) => CHIEF.test(p.trim()));
-  if (!chiefs.length || parts.length < 2) return false;
-  const works = new Set(chiefs.map(workOf));
-  // "CEO and Executive Director" is how a nonprofit prints one.
-  works.delete("executive");
-  return parts.some((p) => {
-    const t = p.trim();
-    if (CHIEF.test(t)) return false;
-    if (BELOW.test(t)) return true;
-    const m = RANKED.exec(t);
-    const work = m && (m[1] ?? m[2]).toLowerCase();
-    return !!work && works.has(SAME_WORK[work] ?? work);
-  });
+const BELOW =
+  /\b(?:(?<!\bchartered financial )analyst|(?<!\b(?:public|chartered|certified|professional|management) )accountant|bookkeeper|paralegal|assistant(?!\s+(?:secretary|treasurer|professor|vice|general|clerk))|coordinator|(?:accounting|payroll|office|file|data entry) clerk|(?:sales|service|support) representative|receptionist|technician|intern|associate(?!\s+(?:chief|vice|director|general|partner|vp|professor|dean)\b))\b/i;
+/**
+ * Several people's jobs on one line ("Chief Financial Officer, Senior Accountant"): a list with a chief's job in it and one
+ * below every leader's. Two jobs of a leader's, of the same work too, are one person's ("COO and General Counsel", "Chief
+ * People Officer and Head of People"), and so is what "and" ties to a chief's ("COO and Office Coordinator").
+ */
+function severalJobs(t: string): boolean {
+  const list = t.split(/\s*[,;/|•·]\s*(?:and\s+|&\s*)?/i);
+  const chief = (p: string) => p.split(/\s+(?:and|&)\s+/i).some((x) => CHIEF.test(x.trim()));
+  return list.length > 1 && list.some(chief) && list.some((p) => !chief(p) && BELOW.test(p));
 }
 
 /** The text is one person's own job title: "Chief Revenue Officer", "President, CEO and Chairman". Never "For: VP Strategy, Chief of Staff, COO", "CEOs" or "CEO or founder". */
@@ -180,9 +165,8 @@ export function oneTitle(raw: string): boolean {
   // Three jobs or more on one line that nobody holds together ("VP Strategy, Chief of Staff, COO", "CEO, CFO, COO"): a list
   // of people. A founder's line, and "Executive Vice President, CFO and Treasurer", are one person's.
   if (TOP_JOB.test(t)) return true;
-  const parts = t.split(/\s*[,;/|•·]\s*(?:and\s+|&\s*)?|\s+(?:and|&)\s+/i);
-  if (severalJobs(parts)) return false;
-  const jobs = parts.filter((p) => JOB.test(p) && !BARE_RANK.test(p.trim()));
+  if (severalJobs(t)) return false;
+  const jobs = t.split(/\s*[,;/|•·]\s*(?:and\s+|&\s*)?|\s+(?:and|&)\s+/i).filter((p) => JOB.test(p) && !BARE_RANK.test(p.trim()));
   const own = jobs.filter((p) => !WITH_ANOTHER.test(p)).length;
   if (own >= 3 || (own >= 2 && jobs.some((p) => /\bceo\b|chief executive/i.test(p)))) return false;
   return true;

@@ -173,10 +173,10 @@ import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } fr
 import {
   REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, leadersReader, READER_VERSION, byWideReader, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
-  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
+  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
-import { wrongPeopleSeat } from "./leaders/extract";
+import { notItsSeat, partSeat, wrongPeopleSeat } from "./leaders/extract";
 import { companyFactsOn, partOn, siteFactsOn, type FactReader, type KeptFacts, type PostingFacts, type PostingOutcome, type PostingSaid, type PostingTarget, type SiteFactKey, type SiteFacts, type SiteRead } from "./facts/types";
 import { bandOf } from "./facts/page";
 import { noAbout } from "./facts/noAbout";
@@ -21227,7 +21227,7 @@ type PrevLeaders = LeadersRecord & { freed?: Set<string>; stays?: true };
  *  - whoever only stood beside a customer's job (LeadersOutcome.refused): the same name with the same title, read on the same
  *    page. A customer's name is not kept anywhere
  *  - moved into the record's `aside`, where an admin can put it back (adminLeaderBack): what the rules of READER_VERSION 8 turn away in an earlier reader's record: a heading as a name, several people's jobs
- *    as one title, hiring for others as the People seat, and a seat with nobody's name that its own page, read again, does
+ *    as one title, hiring for others as the People seat, a seat its title does not give ("VP Store Operations" under Operations), and a seat with nobody's name that its own page, read again, does
  *    not show
  * They were never there, so they are nobody's departure, whoever paid to see a person who goes has it back once, and the seat
  * they filled is no arrival when it has its real holder. Whoever a member added, confirmed or keeps in something of theirs
@@ -21244,13 +21244,19 @@ function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord 
   const customers = new Set<LeaderFn>();
   let stays = false;
   const pagesOf = (l: LeaderFn) => [l.page, l.url].flatMap((u) => (u ? [pageKey(u) ?? ""] : []));
+  /** The seat is one its own title no longer gives: told by the title alone, or by the same page read again without them in it. Someone filed under another function now has moved, not gone. */
+  const misfiled = (fn: string, l: LeaderFn, title: string): boolean => {
+    const has = (x: LeaderFn | undefined) => !!x?.name && sameName(x.name, l.name!);
+    if (!fn || has(o.functions[fn]) || [...Object.values(o.functions), o.top].some((x) => has(x) && x!.title === title)) return false;
+    return partSeat(fn, title, !!o.recruits) || (pagesOf(l).some((u) => shown.has(u)) && notItsSeat(fn, title, !!o.recruits));
+  };
   const wrong = (fn: string, l: LeaderFn | undefined, others = false): boolean => {
     if (!l || (l.held && !others)) return false;
     // Nobody's name: it goes when the page it was read on shows its people again and not that seat.
     if (!l.name || !l.title) return older && l.how === "team page" && !o.functions[fn] && pagesOf(l).some((u) => shown.has(u));
     const said = l.how === "team page" && !!o.refused?.some((r) => r.title === l.title && sameName(r.name, l.name!) && pagesOf(l).includes(pageKey(r.url) ?? "-"));
     const why = older && !l.held ? falseLeader(l, company) : null;
-    if (!said && why !== "name" && why !== "title" && !(older && !l.held && wrongPeopleSeat(fn, l.title, !!o.recruits))) return false;
+    if (!said && why !== "name" && why !== "title" && !(older && !l.held && (wrongPeopleSeat(fn, l.title, !!o.recruits) || (!others && misfiled(fn, l, l.title))))) return false;
     if ((kept ??= membersPeople(s, seed, false))(o.companyId, l.name)) {
       stays = l.held = true;
       return false;
@@ -21305,7 +21311,8 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     s.leaderDepartures = (s.leaderDepartures ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS);
     for (const o of outcomes) {
       if (!g.companies.has(o.companyId)) continue;
-      const prev = notTheirs(s, seed, o, all[o.companyId], now, told, g.companies.get(o.companyId)!.name);
+      const onFile = all[o.companyId] as LeadersRecord | undefined;
+      const prev = notTheirs(s, seed, o, onFile, now, told, g.companies.get(o.companyId)!.name);
       // Where the company is, by its own pages, goes on file first: whether anyone may be named there is read from it below.
       keepFacts(s, g.companies.get(o.companyId)!, o.facts, "leaders", now);
       const counts = { pages: o.pages, ...(o.team ? { team: true } : {}), ...(o.press ? { press: true } : {}), ...(o.robots ? { robots: o.robots } : {}) };
@@ -21320,19 +21327,17 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           if (!functions[fn] && l.held) functions[fn] = l;
           else if (!functions[fn] && l.how === "team page" && !samePage(l) && nowMs - Date.parse(l.seenAt) <= LEADERS_KNOWN_DAYS * DAY_MS) functions[fn] = l;
         const found = Object.keys(functions).length > 0;
-        // The wider reader (RN_SITE_FACTS=1) reads more people on the very same page, and drops some an earlier one took: between
-        // the two, someone new or gone says nothing of the company. Only what one reader read twice is a change.
+        // Every reader takes some people another one does not, files some titles elsewhere, and dates some seats differently, on
+        // the very same page: between two readers, someone new or gone says nothing of the company, whatever the page dates.
+        // Only what one reader read twice is a change, so a new rule never makes news by itself.
         const by = prev?.by ?? 1;
-        const sameReader = by === leadersReader() || (!partOn("people") && !byWideReader(by));
-        // This reader files some titles under another function than an earlier one did (a Head of Security leads Technology):
-        // the same person with the same title is neither gone nor new.
-        const refiled = (l: LeaderFn, on: Pick<LeadersRecord, "functions" | "top" | "more">) => by !== leadersReader() && !!l.name && namedLeaders(on).some((x) => x.title === l.title && sameName(x.name, l.name!));
+        const sameReader = by === leadersReader();
         // A leader on file is gone: only when the last read and this one both read the site (a failure keeps what was on
         // file), the leader was read on a team page, and that same page was read again and showed people without them.
         // A page cut short or drawn by script shows nobody (lib/leaders/run.ts), so it never makes a leader "leave".
         if (prev && sameReader && leadersReadOk(prev) && o.team)
           for (const [fn, l] of Object.entries(prev.functions))
-            if (!functions[fn] && FUNCTIONS.includes(fn) && fn !== "Other" && l.how === "team page" && l.seenAt && l.seenAt < now && samePage(l) && !refiled(l, o))
+            if (!functions[fn] && FUNCTIONS.includes(fn) && fn !== "Other" && l.how === "team page" && l.seenAt && l.seenAt < now && samePage(l))
               s.leaderDepartures.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, at: now, seenAt: l.seenAt });
         // People moves (RN_PEOPLE_MOVES=1, lib/people/moves.ts): a named leader the team page listed before and no longer
         // does, remembered so a move to another company can be matched by name and prior company. Names already on file only.
@@ -21344,24 +21349,20 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         // A leader on file now that wasn't before: only when both reads reached the site and a team page both times (a
         // team page read for the first time lists everyone as new), and not one the page says has been there for over a year.
         // An older reader's team flag with nobody read from the page (teamEvidence) is no first read to compare with.
-        if (prev && leadersReadOk(prev) && prev.team && teamEvidence(prev) && o.team) {
+        if (prev && sameReader && leadersReadOk(prev) && prev.team && teamEvidence(prev) && o.team) {
           // Kept two years: the first wave reads sales leader churn over 24 months (lib/radar/wave1.ts); each signal reads its own window.
           s.leaderArrivals = (s.leaderArrivals ?? []).filter((x) => nowMs - Date.parse(x.at) < 730 * DAY_MS);
           // A new CEO: the top leader by rank 0 on both reads, by a different name. Function Executive, never a name kept here.
           const topName = (t: LeaderTop | undefined) => (t && t.rank === 0 && t.name ? t.name.toLowerCase().replace(/[^a-z]+/g, " ").trim() : "");
-          if (sameReader && topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
+          if (topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
             s.leaderArrivals.push({ companyId: o.companyId, fn: "Executive", kind: o.top!.kind, level: "C-level", at: now });
-          const olderRead = (prev.by ?? 1) < REAL_PEOPLE_VERSION;
           for (const [fn, l] of Object.entries(o.functions)) {
-            // A seat an older reader filled with a page's heading (LeadersRecord.aside) is no first read to compare with.
-            // Nor is one an earlier reader had no function for.
-            if (by !== leadersReader() && ((l.title && securityLead(l.title)) || refiled(l, prev))) continue;
-            if (prev.functions[fn] || prev.freed?.has(fn) || (olderRead && prev.aside?.functions?.[fn]) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
+            if (prev.functions[fn] || prev.freed?.has(fn) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
             const since = /^\d{4}(-\d{2})?$/.test(l.since ?? "") ? l.since! : undefined;
-            const sinceMs = since ? Date.UTC(Number(since.slice(0, 4)), since.length > 4 ? Number(since.slice(5, 7)) - 1 : 11, 1) : NaN;
-            if (Number.isFinite(sinceMs) && nowMs - sinceMs > 365 * DAY_MS) continue;
-            // Read by another reader last time: new only when the page itself says since when.
-            if (!sameReader && !Number.isFinite(sinceMs)) continue;
+            // Someone who joined over a year ago and moved up since is no new leader there either (LeaderFn.joined).
+            const been = since ?? (/^\d{4}(-\d{2})?$/.test(l.joined ?? "") ? l.joined! : undefined);
+            const beenMs = been ? Date.UTC(Number(been.slice(0, 4)), been.length > 4 ? Number(been.slice(5, 7)) - 1 : 11, 1) : NaN;
+            if (Number.isFinite(beenMs) && nowMs - beenMs > 365 * DAY_MS) continue;
             s.leaderArrivals.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, ...(since ? { since } : {}), at: now });
           }
         }
@@ -21376,8 +21377,11 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         if (by < READER_VERSION && prev?.top?.since && o.top && !o.top.since && sameName(o.top.name, prev.top.name)) told.starts++;
         told.starts += undated.length;
         for (const [fn, l] of undated) for (const x of s.leaderArrivals ?? []) if (x.companyId === o.companyId && x.fn === fn && x.since === l.since) delete x.since;
-        const asBefore = undated.length > 0 && prev!.hash === leadersHash(prev!.functions) && hash === leadersHash({ ...prev!.functions, ...Object.fromEntries(undated.map(([fn, l]) => [fn, { ...l, since: undefined }])) });
-        const sameReading = !!prev && (prev.hash === hash || asBefore) && (!!prev.teamAt || !o.team);
+        // Another reader's list of the same page is the same reading too: it keeps its day and its key, so no gap there turns
+        // new. A function it had someone in and this one has nobody in is kept quiet until this reader has looked twice.
+        const otherReader = !!prev && !sameReader && (!!prev.readAt || leadersReadOk(prev));
+        const sameReading = !!prev && (otherReader || prev.hash === hash || (!!prev.hash && hash === leadersHash(prev.functions))) && (!!prev.teamAt || !o.team);
+        const quiet = otherReader ? [...new Set([...Object.keys(onFile!.functions), ...(onFile!.quiet ?? [])])].filter((fn) => !functions[fn]) : [];
         const hashAt = sameReading ? prev!.hashAt ?? prev!.teamAt ?? prev!.readAt ?? prev!.checkedAt : now;
         // Names stay only where they may (a United States company, nobody who asked to be removed, a member's own choice).
         const node = g.companies.get(o.companyId);
@@ -21397,7 +21401,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         const nameless = partOn("people") && !namesAllowedAt(node, s) && namedLeaders(named).length > 0;
         o.named = keepNamesWhereAllowed(s, seed, node, o.companyId, named, priv);
         all[o.companyId] = {
-          status: found ? "found" : "none", checkedAt: now, ok: true, v: leadersReader(), by: leadersReader(), hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
+          status: found ? "found" : "none", checkedAt: now, ok: true, v: leadersReader(), by: leadersReader(), hash: (sameReading && prev!.hash) || hash, hashAt, functions, ...(quiet.length ? { quiet } : {}), ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
           ...(teamUrl ? { teamUrl } : {}), ...(teamMiss ? { teamMiss } : {}),
           ...(named.top ? { top: named.top } : {}), ...(named.more ? { more: named.more } : {}), ...(nameless ? { nameless: true as const } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
@@ -21417,7 +21421,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         o.named = 0;
         all[o.companyId] = {
-          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: leadersReader(), by: prev?.by ?? (prev ? 1 : leadersReader()), ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
+          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: leadersReader(), by: prev?.by ?? (prev ? 1 : leadersReader()), ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(prev?.quiet ? { quiet: prev.quiet } : {}), ...(o.why ? { why: o.why } : {}), ...counts,
           ...(readAt ? { readAt } : {}), ...(teamAt ? { teamAt } : {}), ...(teamAt && prev?.teamUrl ? { teamUrl: prev.teamUrl } : {}), ...(prev?.teamMiss ? { teamMiss: prev.teamMiss } : {}),
           ...(named.top ? { top: named.top } : {}), ...(named.more ? { more: named.more } : {}), ...(prev?.nameless ? { nameless: true as const } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
@@ -21461,7 +21465,7 @@ function leadsOf(s: State, companyId: string, hidden: boolean, viewer?: string, 
   // "Checked <day>" says when the leaders shown were read: a later try that could not reach the site does not move it.
   const readAt = r ? r.readAt ?? (leadersReadOk(r) ? r.checkedAt : undefined) : undefined;
   // The page read the same way before this read: "not listed" twice is more than once.
-  const teamFirst = teamAt && r?.hashAt && r.hashAt < teamAt ? r.hashAt : undefined;
+  const teamFirst = teamAt && r?.hashAt && !r.quiet?.length && r.hashAt < teamAt ? r.hashAt : undefined;
   return {
     checkedAt: r?.checkedAt ?? "",
     ...(readAt ? { readAt } : {}),

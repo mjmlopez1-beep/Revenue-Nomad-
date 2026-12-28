@@ -84,6 +84,8 @@ export interface LeaderFn {
   level: LeaderLevel;
   kind: LeaderKind;
   since?: string;
+  /** The year or month they joined, when their text tells of other jobs there, so it is not when this one began (`since`). Never shown: it only tells that someone is not new there. */
+  joined?: string;
   how: LeaderHow;
   url: string;
   seenAt: string;
@@ -141,6 +143,11 @@ export interface LeadersRecord {
    */
   hashAt?: string;
   functions: Record<string, LeaderFn>;
+  /**
+   * Functions an earlier reader had someone in and this one, on its first look, has nobody: the rules changed, or someone
+   * left, and one look does not tell which. Until this reader has read the site twice, no gap there is told (lib/radar).
+   */
+  quiet?: string[];
   why?: string;
   pages?: number;
   team?: boolean;

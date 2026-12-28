@@ -8,6 +8,8 @@ import { attrsOf } from "../about/extract";
 
 /** A service or a product named for people, not the company's own: "HR Services", "Talent Marketplace", "People Advisory". */
 const SOLD = /\b(?:people|talent|hr|human (?:resources|capital)|workforce|recruit(?:ing|ment)|staffing)\s+(?:solutions?|services?|advisory|consulting|consultancy|practice|network|marketplace|products?|platforms?|software|agency)\b/i;
+/** What a company may call its own People team: "Director of HR Services", "VP People Services". At a firm that recruits for others it is what they sell. */
+const OWN_SERVICES = /\b(?:people|hr|human (?:resources|capital)|employee) services\b/gi;
 /** Hiring and nothing else of what a People team does. */
 const HIRING = /\b(?:recruit\w*|talent|staffing|headhunt\w*|executive search|sourcing|placements?)\b/i;
 /** The company's own people. */
@@ -16,7 +18,8 @@ const OWN_PEOPLE = /\b(?:chro|people|human (?:resources|capital)|hr|culture|empl
 const ONLY_RECRUITING = /^\W*(?:recruit(?:ing|ment)|talent acquisition|staffing)\W*$/i;
 
 /** This title's word for people or talent does not make its holder the People leader. `firm`: the company recruits for others. */
-export const notPeopleLead = (title: string, firm = false): boolean => {
+export const notPeopleLead = (said: string, firm = false): boolean => {
+  const title = firm ? said : said.replace(OWN_SERVICES, "People");
   const own = title.replace(new RegExp(SOLD.source, "gi"), " ");
   return (SOLD.test(title) && !OWN_PEOPLE.test(own)) || (firm && HIRING.test(title) && !OWN_PEOPLE.test(own));
 };

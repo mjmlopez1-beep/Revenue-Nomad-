@@ -758,6 +758,8 @@ function functionOfWords(role: string): string | null {
     [SALES_WORK, "Sales"],
     // "Director of Security Operations" runs security, not the company's operations.
     [SECURITY_LEAD, "Technology"],
+    // "VP of People Operations" runs People, not the company's operations.
+    [/\b(?:people|hr|human resources|talent) (?:operations|ops)\b/, "People"],
     ...NON_GTM_RULES,
     // A vice president runs a part of the company: their title names which, or says nothing.
     [/\bceo\b|chief executive|(?<!\bvice[ -])\bpresident\b|general manager|\bgm\b|founder|managing director|chief of staff/, "Executive"],

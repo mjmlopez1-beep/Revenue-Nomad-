@@ -35,6 +35,8 @@ export interface Candidate {
   level: LeaderLevel;
   kind: LeaderKind;
   since?: string;
+  /** When they joined, where that is not since when they hold this job (LeaderFn.joined). */
+  joined?: string;
   how: LeaderHow;
   url: string;
   date?: string;
@@ -158,6 +160,11 @@ export function classifyTitle(raw: string, firm = false): { fn: string; level: L
  */
 export const wrongPeopleSeat = (fn: string, title: string | undefined, firm = false): boolean =>
   fn === "People" && !!title && (notPeopleLead(title, firm) || /\brecruit|\bstaffing\b|\btalent acquisition\b/i.test(title)) && !classifyTitle(title, firm).some((c) => c.fn === "People");
+
+/** The function a stored seat is filed under is one this reader does not give its title: "VP Store Operations" under Operations. */
+export const notItsSeat = (fn: string, title: string, firm = false): boolean => !classifyTitle(title, firm).some((c) => c.fn === fn);
+/** The same, for the one reason that needs no look at the page: a part of the operations is not all of them. */
+export const partSeat = (fn: string, title: string, firm = false): boolean => fn === "Operations" && partOfOperations(title) && notItsSeat(fn, title, firm);
 
 /** Titles that only sound like the top: someone who works for the CEO, or a CEO's office. */
 const NOT_TOP = /\b(?:assistant|associate|office of|chief of staff|to the|staff)\b/i;
@@ -632,7 +639,8 @@ function partLeaders(whole: ReadPage, url: string, names: Set<string> | undefine
     const printed = keptTitle(title);
     if (!who || !printed) continue;
     const said = text.some(movedUp) ? undefined : text.map((t) => startHere(t, joinedIn(t), sameJobAs(found))).find((x) => !!x);
-    for (const c of found) out.push({ ...c, ...(said ? { since: said } : {}), how: "team page", url, name: who, title: printed });
+    const came = said ? undefined : text.map(joinedIn).find((x) => !!x);
+    for (const c of found) out.push({ ...c, ...(said ? { since: said } : came ? { joined: came } : {}), how: "team page", url, name: who, title: printed });
   }
   return out;
 }
@@ -879,8 +887,10 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
     const loose = wide && at[n] !== "staff" && (longQuote(lines[n - 1]) || (nameAt(n - 1) && longQuote(lines[n - 2])));
     // "Joined in 2024" in the card's next few lines, before the next card starts.
     let since: string | null = null;
+    let came: string | null = null;
     for (let k = n + 1; k < Math.min(lines.length, n + 5); k++) {
       if (titled(lines[k]).length || (looksLikeName(lines[k]) && k > n + 1)) break;
+      came ??= joinedIn(lines[k]);
       since = wide ? startHere(lines[k], joinedIn(lines[k]), sameJobAs(found)) : joinedIn(lines[k]);
       if (since) break;
     }
@@ -896,7 +906,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
     const title = keptTitle(printed);
     // A director of the board may run another company's sales: only a CEO, a president or a founder is read from that section.
     const theirs = at[n] === "board" ? found.filter((c) => c.top !== undefined) : found;
-    for (const c of theirs) out.push({ ...c, ...(since ? { since } : {}), how: "team page", url, ...(who && title ? { name: who, title } : {}), ...(loose ? { loose: true as const } : {}) });
+    for (const c of theirs) out.push({ ...c, ...(since ? { since } : came ? { joined: came } : {}), how: "team page", url, ...(who && title ? { name: who, title } : {}), ...(loose ? { loose: true as const } : {}) });
   }
   // The page's data may hold people the page itself no longer shows (an older staff list): where it shows its people, only they count,
   // and a seat its data gives nobody's name for is not taken at all.

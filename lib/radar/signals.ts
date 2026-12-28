@@ -1082,7 +1082,7 @@ function gapsOf(r: TableRead, s: State, companyId: string, nowMs: number): Gap[]
   // Dated by when this reading of the page was first seen, not by the latest re-read: reading every team page again
   // (a new reader, the 75-day refresh) must not move every old gap into Today and the last 7 days.
   const at = rec.hashAt && rec.hashAt < teamAt ? rec.hashAt : teamAt;
-  return GAP_FUNCTIONS.filter((fn) => !rec.functions[fn] && !lead.ft[fn] && !hired.includes(fn) && propensity(fn, stage) >= GAP_MIN_SHARE).map((fn) => ({
+  return GAP_FUNCTIONS.filter((fn) => !rec.functions[fn] && !rec.quiet?.includes(fn) && !lead.ft[fn] && !hired.includes(fn) && propensity(fn, stage) >= GAP_MIN_SHARE).map((fn) => ({
     fn,
     stage,
     at,
