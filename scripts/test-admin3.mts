@@ -224,7 +224,10 @@ try {
   check("the line at the foot of Today names what is wrong", UI.wrongWith(adm({}), true).length === 0 && UI.wrongWith(adm({ storage: { warn: true, volume: { usedPct: 78.2 } } }), true).join() === "Merlin's disk is 78% full." && UI.wrongWith(adm({ errors: { now: { errors: 2 } }, storage: { warn: true, volume: { usedPct: 78.2 } } }), false).length === 3);
   check("People hides the Saved a first company and Habit filters until they can be named", !/data-a3-seg="s2"/.test(html.people) && !/data-a3-seg="s3"/.test(html.people) && /data-a3-seg="s4"/.test(html.people));
   // Some may be named and some not (told: everyone but the last 9): the faces and the number after them make the headline.
-  const some = await count(told(Array.from({ length: 60 }, (_, i) => i).filter((i) => i > 8), { }));
+  // Their moves are of now, so the week holds them on a Monday too.
+  const thisWeek = told(Array.from({ length: 60 }, (_, i) => i).filter((i) => i > 8), { });
+  for (const i of [0, 3, 6, 9, 12, 15, 18]) thisWeek.pipeline![`mem_p${i}`]!.entries!.push(entry(`now${i}`, 1, { sent: 0 }) as never);
+  const some = await count(thisWeek);
   const hero = renderToStaticMarkup(draw(some.a).today as never).match(/data-a3-hero.*?<\/section>/s)![0];
   const faces = (h: string) => (h.match(/class="[^"]*\ba3-av\b(?![^"]*a3-more)/g) ?? []).length + Number(h.match(/>\+(\d+)</)?.[1] ?? 0);
   const inWeek = some.a.week.moved.at(-1)!.n;
