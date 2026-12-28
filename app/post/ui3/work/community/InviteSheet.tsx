@@ -69,7 +69,15 @@ type Invitee = {
 
 const firstWord = (n: string | null | undefined) => (n ?? "").trim().split(/\s+/)[0] || "";
 
-export function InviteSheetBody() {
+/** Someone ticked on a list (RN_COMM3): "r:<record>", as the search gives them. */
+export interface Picked {
+  who: string;
+  name: string;
+  title: string;
+}
+
+/** `picks`: the people ticked, already on the list. The sheet then is who it goes to, what they get, and Send. */
+export function InviteSheetBody({ picks, onSent, onDone }: { picks?: Picked[]; /** Their invite went. */ onSent?: (who: string) => void; onDone?: () => void } = {}) {
   const c = useApp();
   const [text, setText] = useState("");
   const [found, setFound] = useState<PeerFind[] | null>(null);
@@ -78,7 +86,7 @@ export function InviteSheetBody() {
   const [more, setMore] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [mailNote, setMailNote] = useState<GrowNote | null>(null);
-  const [list, setList] = useState<Invitee[]>([]);
+  const [list, setList] = useState<Invitee[]>(() => (picks ?? []).slice(0, INVITE_LIST_MAX).map((p) => ({ key: `w:${p.who}`, who: p.who, name: p.name, title: p.title, email: "", note: null, state: "ready", said: null })));
   const [sending, setSending] = useState(false);
   /** Taps that land while a send or an add is going are ignored at once, before the screen has redrawn. */
   const going = useRef(false);
@@ -125,6 +133,11 @@ export function InviteSheetBody() {
 
   const patch = (key: string, p: Partial<Invitee>) => setList((l) => l.map((x) => (x.key === key ? { ...x, ...p } : x)));
   const added = useRef(new Set<string>());
+  // The people ticked on the list: how each can be invited, asked once.
+  useEffect(() => {
+    for (const p of (picks ?? []).slice(0, INVITE_LIST_MAX)) void inviteApi.note({ who: p.who }).then((r) => patch(`w:${p.who}`, "error" in r ? { said: r.error } : { note: r }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const addWho = (p: PeerFind) => {
     if (full || added.current.has(p.id) || list.some((x) => x.who === p.id)) return;
     added.current.add(p.id);
@@ -164,6 +177,7 @@ export function InviteSheetBody() {
       patch(x.key, { state: "sending", said: null });
       const r = await inviteApi.send(x.who ? { who: x.who, ...(x.email.trim() ? { email: x.email.trim(), ...(x.note?.shares ? { share: true } : {}) } : {}), how: "send" } : { email: x.email, how: "send" });
       patch(x.key, r.error ? { state: "failed", said: r.error, member: r.member } : { state: "sent", said: r.message || "Sent.", ...(r.fix && r.id ? { fix: r.id } : {}) });
+      if (!r.error && x.who) onSent?.(x.who);
       if (!r.error) void c.act({ type: "journeyMark", what: "invite", ...(x.who ? { who: x.who } : {}) }, { quiet: true, silentError: true });
     }
     setSending(false);
@@ -180,7 +194,7 @@ export function InviteSheetBody() {
           When they join and finish set-up, you both get <b>{REFERRAL_BONUS} credits</b>.
         </span>
       </p>
-      <div className="ivs-field">
+      {!picks && <div className="ivs-field">
         <label className="jri-l" htmlFor={fieldId}>
           Name or email
         </label>
@@ -281,7 +295,7 @@ export function InviteSheetBody() {
           </ul>
         )}
         {!isMail && more && <p className="jri-muted">Type more of the name to narrow it.</p>}
-      </div>
+      </div>}
 
       {list.length > 0 && (
         <section className="jri-part" aria-label="People to invite" data-invite-list>
@@ -342,9 +356,15 @@ export function InviteSheetBody() {
                 <WIc n="check" />
                 {sentCount === 1 ? "Invite sent." : `${sentCount} invites sent.`}
               </p>
-              <button type="button" className="m-btn m-btn-secondary" data-invite-another onClick={another}>
-                Invite someone else
-              </button>
+              {picks ? (
+                <button type="button" className="m-btn m-btn-secondary" data-invite-close onClick={onDone}>
+                  Done
+                </button>
+              ) : (
+                <button type="button" className="m-btn m-btn-secondary" data-invite-another onClick={another}>
+                  Invite someone else
+                </button>
+              )}
             </div>
           ) : (
           <div className="jri-acts">
@@ -358,7 +378,7 @@ export function InviteSheetBody() {
         </section>
       )}
 
-      <section className="jri-part" aria-label="Your invite link">
+      {!picks && <section className="jri-part" aria-label="Your invite link">
         <h3 className="jri-h">Or share your link</h3>
         <div className="jri-link">
           <input className="input jri-in" readOnly value={link} aria-label="Your invite link" onFocus={(e) => e.currentTarget.select()} />
@@ -379,7 +399,7 @@ export function InviteSheetBody() {
             {copied ? "Copied" : "Copy link"}
           </button>
         </div>
-      </section>
+      </section>}
     </div>
   );
 }

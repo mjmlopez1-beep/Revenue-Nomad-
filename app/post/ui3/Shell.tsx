@@ -27,6 +27,7 @@ import { warmPathsTotal } from "@/lib/paths/types";
 import { useTargets, useWarmShared } from "./data";
 import { usePeersWaiting } from "../peersStore";
 import { usePipeline } from "../pipelineStore";
+import { COMMUNITY_HOME } from "./communityHome";
 import { askHalf, useHalf } from "./work/pipeline/new/tabAt";
 import { Avatar } from "../../ui/Avatar";
 import { compactCount, fullCount } from "@/lib/compactCount";
@@ -240,6 +241,36 @@ function Halves({ it, onNav }: { it: U3Item; onNav: (n: NavItem2) => void }) {
   );
 }
 
+/** Messages, Fractionals, Referrals and Pods under Community while the member is in it (RN_COMM3): the same places, addresses and numbers as the tabs over the page (ViewBar.tsx). */
+const COMMUNITY_LINES = ["messages", "fractionals", "referrals", "pods"];
+function CommunityLines({ groups, onNav }: { groups: U3Groups; onNav: (n: NavItem2) => void }) {
+  return (
+    <>
+      {COMMUNITY_LINES.map((k) => groups.all.get(k)).map((it) =>
+        it ? (
+          <a
+            key={it.key}
+            className="m-nav-item u3-half"
+            href={it.href}
+            data-line={it.key}
+            aria-current={it.current ? "true" : undefined}
+            onClick={(e) => {
+              if (!ownClick(e)) return;
+              e.preventDefault();
+              // On a page inside it (a pod, Referral partners): back to where the line itself opens.
+              if (it.current) window.dispatchEvent(new CustomEvent(COMMUNITY_HOME, { detail: it.key }));
+              else onNav(it.nav);
+            }}
+          >
+            <span className="u3-nl">{it.label}</span>
+            {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : null}
+          </a>
+        ) : null,
+      )}
+    </>
+  );
+}
+
 /* ---------- the navigation ---------- */
 
 export function Ui3Nav({
@@ -317,12 +348,16 @@ export function Ui3Nav({
         </button>
       )}
       <nav className={`u3-navlist${below ? " u3-below" : ""}`} aria-label="Pages" ref={listRef}>
-        {[...groups.main, ...groups.work].map((it) => (
-          <Fragment key={it.key}>
-            <NavLink it={it} onNav={onNav} cls="m-nav-item" />
-            {it.key === "pipeline" && !rail && <Halves it={it} onNav={onNav} />}
-          </Fragment>
-        ))}
+        {[...groups.main, ...groups.work].map((it) => {
+          const lines = !!me.comm3 && it.key === "community" && it.current && !rail;
+          return (
+            <Fragment key={it.key}>
+              <NavLink it={lines ? { ...it, badge: null } : it} onNav={onNav} cls="m-nav-item" />
+              {it.key === "pipeline" && !rail && <Halves it={it} onNav={onNav} />}
+              {lines && <CommunityLines groups={groups} onNav={onNav} />}
+            </Fragment>
+          );
+        })}
       </nav>
       <div className="m-nav-foot m-account">
         <button type="button" className="m-user" ref={accountRef} onClick={onAccount} aria-haspopup="menu" aria-label={`Your account: ${me.name || "you"}${sub ? ` ${sub}` : ""}`}>

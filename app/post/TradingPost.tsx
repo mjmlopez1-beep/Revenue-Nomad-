@@ -384,6 +384,11 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
     // Its list's filter (urlFilter.ts ?cf=), so Back to Contracts comes back to it.
     if (cur.get("p") === "contracts" && cur.get("cf")) q.set("cf", cur.get("cf")!);
   }
+  // Referral partners has an address of its own inside Referrals (RN_COMM3, ui3/work/community/new/Community3.tsx), so a reload or Back opens it again.
+  if (x.p === "referrals" && me.comm3 && typeof window !== "undefined") {
+    const cur = new URLSearchParams(window.location.search);
+    if (cur.get("p") === "referrals" && cur.get("rp") === "partners") q.set("rp", "partners");
+  }
   // Pods keeps the open pod, tab and screen in the address (pods/live.ts POD_KEYS, written by pods/PodsPage.tsx), so a reload reopens them.
   if (x.p === "pods" && typeof window !== "undefined") {
     const cur = new URLSearchParams(window.location.search);

@@ -64,6 +64,8 @@ export function doorsOf<R extends FractionalRec>(records: readonly R[], x: DoorC
 
 /** "3 fractionals can open doors for you." Counts the cards shown. */
 export const doorsHead = (n: number): string => (n === 1 ? "1 fractional can open a door for you." : `${n} fractionals can open doors for you.`);
+/** The same as one sentence under the page's name (RN_COMM3): the table's first group. */
+export const doorsWant = (n: number): string => (n === 1 ? "1 fractional can open a door at a company you want." : `${n} fractionals can open doors at companies you want.`);
 /** "Dana is at Halcyon Freight now." / "Maya worked at Brightline Health." A company the member can't name reads "a locked company". */
 export const doorLine = (first: string, company: string | null, now: boolean): string => `${first} ${now ? "is" : "worked"} at ${company ?? "a locked company"}${now ? " now" : ""}.`;
 /** "is at Halcyon Freight" / "worked at Halcyon Freight", on a row. */

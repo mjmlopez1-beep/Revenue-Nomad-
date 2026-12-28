@@ -6,6 +6,7 @@ import onDemand from "../../onDemand";
 import type { Ui3WorkKey } from "./pages";
 import type { BoneShape } from "../../bones";
 import { Loading } from "../../states";
+import { useApp } from "../../shell/pages";
 
 /** A page whose code is on its way: its name at once, and its own shape in bones (../../bones.tsx). */
 const waitOf = (title: string, shape: BoneShape = "list") => {
@@ -26,8 +27,13 @@ const PAGES: Partial<Record<Ui3WorkKey, React.ComponentType>> = {
 const Community = onDemand((loading) => dynamic(() => import("./community/CommunityPage").then((m) => m.Ui3Community), { ssr: false, loading }), { wait: waitOf("Fractionals") });
 const Messages = onDemand((loading) => dynamic(() => import("./community/MessagesTab").then((m) => m.MessagesTab), { ssr: false, loading }), { wait: waitOf("Messages") });
 
+// Community in the look of Dec 28, 2026 (RN_COMM3): its code and its colors come only where it is on.
+const Community3 = onDemand((loading) => dynamic(() => import("./community/new/Community3").then((m) => m.Community3), { ssr: false, loading }), { wait: waitOf("Fractionals") });
+
 export function WorkPage({ k }: { k: Ui3WorkKey }) {
+  const { me } = useApp();
   if (k === "w:messages") return <Messages />;
+  if (me.comm3 && (k === "w:fractionals" || k === "w:referrals")) return <Community3 tab={k === "w:referrals" ? "referrals" : "fractionals"} />;
   if (k === "w:fractionals" || k === "w:referrals") return <Community tab={k === "w:referrals" ? "referrals" : "fractionals"} />;
   const P = PAGES[k];
   return P ? <P /> : null;
