@@ -284,7 +284,7 @@ export async function minePeople(
     const seatId = w.persons.get(p)?.seats[0];
     const e = seatId ? g.engagements.get(seatId) : undefined;
     const op = e ? T.valueOf(e, s, "operator") : null;
-    const geo = e ? T.geoOf(g.companies.get(e.companyId), s) : null;
+    const geo = e ? T.namesGeo(g.companies.get(e.companyId), s) : null;
     const away = !e || !op || !nameMayShow(op as PersonPlace) || geo?.country !== "United States";
     const role = e ? String(T.live(e, s, "role") ?? "").trim() : "";
     const co = e && !T.identityHidden(g, s, idx, tracks, me, e.companyId) ? g.companies.get(e.companyId)?.name : null;

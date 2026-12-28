@@ -21,9 +21,10 @@ import { routeLabel } from "@/lib/paths/rank";
 import { companyHiring } from "@/lib/oppKind";
 import { roleClass } from "@/lib/roleLevel";
 import type { ClientMark, IcpKey, Me } from "@/lib/tableTypes";
-import { ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
+import { NOTHING_HERE } from "@/lib/priceWords";
+import { EMPTY_ORDER, ICP_FACT, ICP_KEYS, ICP_WORDS, fitBand, fitCountFull, fitCountWords, fitOrder, matchedSellsFacts, practiceFit, type FitBand } from "@/lib/idealClient";
 import type { Warmth } from "@/lib/google/types";
-import { alsoDerive, coFitFacts, icpKeyOf, isFullTimeJob, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
+import { alsoDerive, coFitFacts, icpKeyOf, isFullTimeJob, isHiringRole, isOpenSeat, namedFn, openSince, regionOf, repeatHirer, shown, type CoInfo } from "../model";
 import type { EngagementRec } from "@/lib/tableTypes";
 import type { RadarRow } from "@/lib/radar/types";
 import { raiseMonth, raisedWithin } from "@/lib/funding/types";
@@ -133,13 +134,14 @@ export function yourFnWords(i: Pick<CoInfo, "fnState"> & { c?: LeaderIn["c"] }, 
 export function buyingSignals(i: CoInfo, me: Pick<Me, "function">): Signal[] {
   const fn = namedFn(me.function ?? null);
   const f = i.c.friendly;
-  const open = i.engs.filter((e) => (e.opened ? !e.closed : isOpenSeat(e)) && !isFullTimeJob(e));
+  // The same rule as the Hiring now chip (isHiringRole): a posting the last scan did not list, an old one or a role at another company is not hiring now.
+  const open = i.engs.filter((e) => isHiringRole(e) && !isFullTimeJob(e) && !e.quiet);
   const mineOpen = !!fn && open.some((e) => shown(e.cells.function) === fn);
   return [
     { key: "fractional", label: SIGNAL_WORDS.fractional, on: f.fractional > 0 || !!f.services, value: f.fractional ? `${f.fractional} fractional ${f.fractional === 1 ? "hire" : "hires"} on file` : f.services ? "A fractional service on file" : "None on file" },
     { key: "yourFn", label: SIGNAL_WORDS.yourFn, on: !!fn && i.fnState.hired.includes(fn), value: !fn ? "Set your function" : yourFnWords(i, fn) },
     { key: "repeat", label: SIGNAL_WORDS.repeat, on: repeatHirer(i), value: repeatHirer(i) ? "2 or more fractional hires" : "Not yet" },
-    { key: "hiringNow", label: SIGNAL_WORDS.hiringNow, on: open.length > 0, value: mineOpen ? `An open ${fn} role` : open.length ? `${open.length === 1 ? "An open role" : `${withCommas(open.length)} open roles`} on file` : "No open role on file" },
+    { key: "hiringNow", label: SIGNAL_WORDS.hiringNow, on: open.length > 0, value: mineOpen ? `An open ${fn} role` : open.length ? `${open.length === 1 ? "An open role" : `${withCommas(open.length)} open roles`} on file` : "No role open now" },
     // A raise from SEC filings: a fact, never a prediction (funding as a predictor is untested).
     ...(i.c.funding?.raises.length ? [{ key: "raised" as const, label: SIGNAL_WORDS.raised, on: raisedWithin(i.c.funding, 12, Date.now()), value: `Raised ${i.c.funding.raises[0].amount} in ${raiseMonth(i.c.funding.raises[0].on)}` }] : []),
   ];
@@ -176,7 +178,7 @@ function fitNow(i: CoInfo, me: Pick<Me, "icp" | "function" | "clients">, client:
   // Out of every criterion asked, once anything asked is on file; the band and the order read what is on file (p.band).
   // DATA-2 (owner decision 2026-12-10): `of` is every part asked. The parts not on file are named beside the count
   // (fitCountNamed), never counted as a miss. The band reads matched, on file and asked (p.band).
-  return { n: p.matched, of: p.known ? p.asked : 0, asked: p.asked, traits, signals, band: p.band, order: fitOrder(p), client: null, sells: matchedSellsFacts(me.icp, facts) };
+  return { n: p.matched, of: p.known ? p.asked : 0, asked: p.asked, traits, signals, band: p.band, order: i.c.empty ? EMPTY_ORDER : fitOrder(p), client: null, sells: matchedSellsFacts(me.icp, facts) };
 }
 // With the table's first download, a slice at a time (model.ts deriveInSlices): the lists then only read them.
 alsoDerive((i, me) => (fitFor(i, me), void openRole(i, me.function ?? null)));
@@ -237,6 +239,7 @@ export function predicted<R extends Pick<RadarRow, "kinds" | "lines" | "notes" |
 
 /** "Industry · City": the strongest line under a name. A locked company says its free facts instead. */
 export function coLine(i: CoInfo): string {
+  if (i.c.empty) return NOTHING_HERE;
   if (i.c.hidden) return i.teaser || "Details open with the company";
   const ind = shown(i.c.cells.industry);
   const hq = shown(i.c.cells.hq);

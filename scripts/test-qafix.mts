@@ -90,6 +90,9 @@ const seed = {
     { id: "c_dom", fields: { name: "zentrix.io", website: "zentrix.io", industry: "SaaS", employees: "11–50", revenue: "$1M–$5M", hq: "Denver, CO" } },
     { id: "c_digits", fields: { name: "1440", website: "fourteenforty.example", industry: "SaaS", employees: "11–50", revenue: "$1M–$5M", hq: "Denver, CO" } },
     { id: "c_short", fields: { name: "GE", website: "ge-like.example", industry: "Manufacturing", employees: "201–500", revenue: "$20M–$50M", hq: "Boston, MA" } },
+    // One letter off a name that stands for no company: with no website it is for an admin to look at, with one it is a company.
+    { id: "c_near", fields: { name: "Self Employd", industry: "SaaS", employees: "11–50", revenue: "$1M–$5M", hq: "Denver, CO" } },
+    { id: "c_nearsite", fields: { name: "Indepedent", website: "indepedent.example", industry: "SaaS", employees: "11–50", revenue: "$1M–$5M", hq: "Denver, CO" } },
     // A company an import brought in after members had added it themselves (lib/companyMerge.ts).
     { id: "c_bright", fields: { name: "Brightwater Clinics", website: "brightwater.example", industry: "Healthcare", employees: "51–200", revenue: "$5M–$20M", hq: "Austin, TX" } },
   ],
@@ -257,6 +260,8 @@ async function inProcess() {
   check("each is in the admin's review list with its reason", reasonOf("zentrix.io") === "name is a bare domain" && reasonOf("1440") === "name is digits only" && reasonOf("GE") === "name is 1 or 2 characters", review);
   check("and stays in the table (flagged, never left out)", ["zentrix.io", "1440", "GE"].every((n) => !!coOf(n)), ["zentrix.io", "1440", "GE"].map((n) => !!coOf(n)));
   check("a plain name is not listed", !reasonOf("Lockwood Freight") && !reasonOf("Harborline Labs"));
+  check("a name one letter off a stand-in is listed when it has no website, and only then", reasonOf("Self Employd") === "placeholder name" && !reasonOf("Indepedent"), review);
+  check("  both stay in the table", !!coOf("Self Employd") && !!coOf("Indepedent"));
 
   console.log("\nunlocking what is already unlocked (another device)");
   let again = "";

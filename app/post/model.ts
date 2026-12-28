@@ -13,6 +13,7 @@ import {
   REFERRAL_BONUS, INDUSTRY_GROUPS, industryWords, fieldDef, picksOf, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE, standardIndustries, standardList, COMPANY_PRICE, COMPANY_PRICE_SAY,
   isSharedHost, linkedinKey,
 } from "@/lib/tableFields";
+import { NOTHING_HERE } from "@/lib/priceWords";
 import { normalizeHq } from "@/lib/geo";
 import { bandSay, employeesAsked, hqWords, revenueAsked, revenueFit } from "@/lib/ask";
 import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, cleanWindow, fnLeader, hireMonth, hireWhat, monthsAgo, startMs, startWords, windowPhrase, windowWords } from "@/lib/hired";
@@ -20,7 +21,8 @@ import { isFractionalLead, isFullTimeLead, ledFullTimeWords, onTheTeamWords, typ
 import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
 import { raisedWithin } from "@/lib/funding/types";
 import { isFullTimeRole, onePerKey, roleKey, wantsFullTime } from "@/lib/matchRules";
-import { companyHiring, countsAsDemand, groupOf } from "@/lib/oppKind";
+import { companyHiring, countsAsDemand, groupOf, throughAnother } from "@/lib/oppKind";
+import { OPEN_DAYS, evergreenTitle, postingOld } from "@/lib/openings";
 import { roleExpired } from "@/lib/roleLevel";
 import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
@@ -534,7 +536,7 @@ function infoOf(c: CompanyRec): CoInfo {
   const liCell = shown(c.cells.linkedin);
   const li = linkedinKey(liCell) ?? (website ? linkedinKey(website) : null);
   // "SaaS · $1M–$5M · 11–50 · TX": the free facts, in place of the name's subline (the HQ is its region here).
-  const teaser = c.hidden ? [shown(c.cells.industry), shown(c.cells.revenue), shown(c.cells.employees), shown(c.cells.hq)].filter(Boolean).join(" · ") : "";
+  const teaser = c.hidden ? [shown(c.cells.industry), shown(c.cells.revenue), shown(c.cells.employees), shown(c.cells.hq)].filter(Boolean).join(" · ") || (c.empty ? NOTHING_HERE : "") : "";
   const info = { c, domain, fns, fnState: { hired, hiring, story }, people, latest, engs, locked, unlockedByMe, teaser, hay: "", nameHay, li, leads: c.leads?.fns ?? [] };
   // The search text is read only once a search is typed: worked out then, once (a few thousand companies' cells joined).
   let hay: string | undefined;
@@ -643,7 +645,7 @@ export function recentSeats(i: CoInfo): number {
  * A plain label for how fractional friendly a company is (the score still sorts). Every tier
  * is an outline chip. The solid ember "Hiring now" chip is the record header's alone (see Fit).
  */
-export function fitTier(f: Friendly, engs: number, closedPosting = false, going = false): { label: string; cls: string } {
+export function fitTier(f: Friendly, engs: number, closedPosting = false, going = false, left: LeftSeat = "fulltime"): { label: string; cls: string } {
   if (f.open) return { label: "Hiring now", cls: "t-hiring" };
   if (f.fractional >= 2 || f.functions.length >= 2) return { label: "Repeat hirer", cls: "t-repeat" };
   if (f.recent) return { label: "Recent seat", cls: "t-recent" };
@@ -653,7 +655,8 @@ export function fitTier(f: Friendly, engs: number, closedPosting = false, going 
   if (f.fractional || f.services) return { label: "Past seat", cls: "t-past" };
   // They went looking for a fractional, but nobody is on file in the seat: not a hire, and not a story.
   if (closedPosting) return { label: "Posting closed", cls: "t-past" };
-  if (engs > 0) return { label: "Full-time only", cls: "t-story" };
+  // What is left is named by what it is (leftOver): a posting that no longer says they are hiring is not a full-time seat.
+  if (engs > 0) return { label: LEFT_LABEL[left], cls: "t-story" };
   return { label: "No seats", cls: "t-none" };
 }
 
@@ -671,6 +674,69 @@ export function lastClosedPosting(i: CoInfo): EngagementRec | null {
 /** "Dec 8", in the viewer's time zone (the year when it isn't this year). */
 const shortDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 
+/**
+ * What a seat record is at a company with no fractional hire, no service and no live open role on file. Read from the
+ * record itself, never guessed from what is left over:
+ *   unseen       an open posting the last clean scan of its job board did not list
+ *   posting      any other open posting that is no sign of hiring now (old, an open application, a role at another company)
+ *   closed       a posting that came down with nobody named
+ *   unconfirmed  a seat nobody has confirmed yet
+ *   story        a member's success story
+ *   fulltime     a seat whose type says it was not fractional
+ *   seat         anything else: a seat, and nothing more is said of it
+ */
+export type LeftSeat = "unseen" | "posting" | "closed" | "unconfirmed" | "story" | "fulltime" | "seat";
+export function leftKind(e: EngagementRec): LeftSeat {
+  if (isOpenRole(e)) return e.unseen ? "unseen" : "posting";
+  if (e.source === "Demand scan" && !known(e.cells.operator)) return "closed";
+  if (e.unconfirmed) return "unconfirmed";
+  if (e.source === "Member success story") return "story";
+  const type = shown(e.cells.type);
+  return type && !FRACTIONAL_TYPES.includes(type) ? "fulltime" : "seat";
+}
+const LEFT_LABEL: Record<LeftSeat, string> = { unseen: "Posting on file", posting: "Posting on file", closed: "Posting closed", unconfirmed: "Unconfirmed seat", story: "Full-time only", fulltime: "Full-time only", seat: "Seat on file" };
+/** What speaks for the company when nothing better is on file: a posting first, then a member story, a full-time seat, any other seat, an unconfirmed one. */
+const LEFT_ORDER: readonly LeftSeat[] = ["unseen", "posting", "closed", "story", "fulltime", "seat", "unconfirmed"];
+export function leftOver(i: Pick<CoInfo, "engs">): LeftSeat {
+  const has = new Set(i.engs.map(leftKind));
+  return LEFT_ORDER.find((k) => has.has(k)) ?? "seat";
+}
+/** The company's tier (fitTier) from its own records: every chip and the connector read this one. */
+export const fitTierOf = (i: CoInfo, f: Friendly = i.c.friendly) => fitTier(f, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i), leftOver(i));
+
+/** Why an open posting on file is no sign of hiring now, in one sentence. */
+function postingWhy(e: EngagementRec, many: boolean): string {
+  const it = many ? "latest job posting" : "job posting";
+  if (e.unseen) return `The last scan of the job board did not list the ${it} on file here.`;
+  if (throughAnother(e.kind)) return `The ${it} on file here is for a role at another company.`;
+  if (e.kind === "evergreen" || evergreenTitle(shown(e.cells.role))) return `The ${it} on file here is an open application, not a job.`;
+  if (e.kind === "fulltime") return `The ${it} on file here is a full-time job.`;
+  if (e.kind === "project") return `The ${it} on file here is contract work, not a leadership seat.`;
+  if (postingOld(e.posted ?? e.opened, Date.now(), e.lastSeen)) return `The ${it} on file here is over ${OPEN_DAYS} days old.`;
+  return `The ${it} on file here has not been confirmed as open.`;
+}
+/** One sentence for what is on file at a company with no fractional seat, service or live open role (leftOver). */
+export function leftWhy(i: CoInfo): string {
+  const kind = leftOver(i);
+  const list = i.engs.filter((e) => leftKind(e) === kind);
+  const n = list.length;
+  const seats = `${n} ${kind === "fulltime" ? "full-time " : kind === "unconfirmed" ? "unconfirmed " : ""}seat${n > 1 ? "s are" : " is"} on file here`;
+  switch (kind) {
+    case "unseen":
+    case "posting": {
+      const open = i.engs.filter(isOpenRole);
+      const day = (e: EngagementRec) => e.posted ?? e.opened ?? "";
+      return postingWhy(list.reduce((a, b) => (day(b) > day(a) ? b : a)), open.length > 1);
+    }
+    case "story":
+      return `${n} member stor${n > 1 ? "ies mention" : "y mentions"} them. Add the seat and the score goes up.`;
+    case "fulltime":
+      return `${seats}, and no fractional hire yet.`;
+    default:
+      return n ? `${seats}.` : "No seats on file yet.";
+  }
+}
+
 /** One line on why a company scores the way it does. */
 export function fitReason(i: CoInfo): string {
   const f = i.c.friendly;
@@ -686,9 +752,7 @@ export function fitReason(i: CoInfo): string {
       const on = closed.closedAt ? new Date(closed.closedAt) : closed.closed ? dayOf(closed.closed) : null;
       return `A job posting here came down${on ? ` on ${shortDay(on)}` : ""}. Nobody is on file in the seat.`;
     }
-    const n = i.c.engagements.length;
-    if (n) return `${n} member stor${n > 1 ? "ies mention" : "y mentions"} them. Add the seat and the score goes up.`;
-    return "No seats on file yet.";
+    return i.engs.length ? leftWhy(i) : "No seats on file yet.";
   }
   return bits.join(", ");
 }
@@ -1972,8 +2036,10 @@ function orderOf(sort: SortKey, needsFirst: boolean, ctx: SortCtx = {}): (a: Row
     const then = sort === "newest" ? (a: Row, b: Row) => openedOn(b).localeCompare(openedOn(a)) || cmp.newest(a, b) : cmp[sort];
     by = (a, b) => mine(b) - mine(a) || then(a, b);
   }
+  // A locked company with nothing on file (CompanyRec.empty) comes last in every order, each in its own place among them.
+  const none = (a: Row, b: Row) => Number(!!a.i.c.empty) - Number(!!b.i.c.empty);
   const then = by;
-  return needsFirst ? (a, b) => b.i.c.facts.missing - a.i.c.facts.missing || then(a, b) : by;
+  return needsFirst ? (a, b) => none(a, b) || b.i.c.facts.missing - a.i.c.facts.missing || then(a, b) : (a, b) => none(a, b) || then(a, b);
 }
 
 /* ---------- who the member hunts: ideal client, firms, countries, best fit ---------- */
