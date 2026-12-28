@@ -110,7 +110,7 @@ export function Board3({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
           );
         })}
       </div>
-      {menu && inMenu && <Menu anchor={menu.at} items={items(inMenu)} onClose={() => setMenu(null)} />}
+      {menu && inMenu && <Menu anchor={menu.at} items={items(inMenu)} within={menu.at.closest<HTMLElement>(".cx3-cols")} onClose={() => setMenu(null)} />}
       {shown && <CardPanel c={shown} pod={pod} hidden={hidden.has(shown.id)} onClose={() => setOpen(null)} move={(to) => move(shown, to)} plan={() => plan(shown)} hide={() => hide(shown)} archive={() => archive(shown)} help={() => help(shown)} />}
       {archived && (
         <Panel label="Archived" onClose={() => setArchived(false)} head={<h2>{`${count(pod.board.archived.length, "company", "companies")} off the board`}</h2>}>

@@ -82,3 +82,14 @@ export function rowsKept<R extends FractionalRec>(all: readonly R[], drawn: read
   const had = new Set(drawn);
   return [...drawn.flatMap((id) => by.get(id) ?? []), ...all.filter((r) => !had.has(r.id) && !onCard.has(r.id))];
 }
+
+/**
+ * RN_COMM3's list, each person once: someone on a card (`onCard`) whose row (among the first `seen`) has been let go (`gone`)
+ * gives their place to the next person not yet shown, so every other row stays where it stands. With nobody left to take the place,
+ * their row stays. Under the first `seen` rows nobody on a card is listed.
+ */
+export function eachOnce<R extends { id: string }>(rows: readonly R[], seen: number, onCard: ReadonlySet<string>, gone: ReadonlySet<string>): R[] {
+  const next = rows.slice(seen).filter((r) => !onCard.has(r.id));
+  const first = rows.slice(0, seen).map((r) => (onCard.has(r.id) && gone.has(r.id) ? next.shift() ?? r : r));
+  return [...first, ...next];
+}

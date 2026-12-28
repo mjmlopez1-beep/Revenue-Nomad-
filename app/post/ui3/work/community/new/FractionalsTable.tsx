@@ -7,7 +7,7 @@
  * A tick is on everyone who isn't on Merlin and can be invited. "Invite 2 people" shows who it goes to and what they get;
  * each send is the one-person invite as it was (InviteSheet.tsx, lib/grow.ts grow.invite), with its limits and opt-outs.
  */
-import { useMemo, useState } from "react";
+import { useLayoutEffect, useMemo, useState, type MouseEvent } from "react";
 import type { FractionalRec } from "@/lib/tableTypes";
 import { connectStage } from "@/lib/connectCore";
 import { useApp } from "../../../../shell/pages";
@@ -15,13 +15,52 @@ import { keyOf, leadTitle } from "../../../../fractionalsModel";
 import { WIc } from "../../icons";
 import { Failed, Sheet } from "../../parts";
 import { FIRST_ROWS, type FxLook } from "../FractionalsView";
-import type { Door } from "../doors";
+import { eachOnce, type Door } from "../doors";
+import { useStill } from "../../../still";
 import { INVITE_LIST_MAX, InviteSheetBody } from "../InviteSheet";
 import { HowCredits } from "../pieces";
 import { Ground, Company, Head, Person, PersonAct, RowsWait, num, seatTime } from "./pieces3";
 
 /** Someone a tick can be on: not on Merlin, named, never invited, and Merlin can take an invite for them. */
 const canTick = (r: FractionalRec) => !r.memberId && !r.onMerlin && !r.you && !!r.name && !!r.invite && r.invite.reach !== "copy" && connectStage(r.invite, Date.now()) === "new";
+
+/**
+ * Each person once. When the first group comes after the list, some of its people may already have a row on screen. That row turns
+ * into the next person's, in the same place, only while nobody can be about to tap it: at once when the group is in view and a mouse
+ * is elsewhere, else as the page scrolls or the mouse leaves. Taps rest for half a second as it turns.
+ */
+function useOnce(x: FxLook, seen: number, late: boolean): [FractionalRec[], (e: MouseEvent<HTMLElement>) => void] {
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const onCard = useMemo(() => new Set(x.doors.map((d) => d.r.id)), [x.doors]);
+  const twice = x.rows.slice(0, seen).filter((r) => onCard.has(r.id) && !gone.has(r.id)).map((r) => r.id).join(" ");
+  const keys = useMemo(() => (twice ? twice.split(" ") : []), [twice]);
+  const still = useStill(keys);
+  const list = x.list;
+  useLayoutEffect(() => {
+    if (!keys.length) return;
+    const go = (scrolls: boolean) => {
+      const free = keys.filter((id) => {
+        const el = list.current?.querySelector(`[data-fx-card="${CSS.escape(id)}"]`);
+        return !el || !(el.contains(document.activeElement) || (!scrolls && el.matches(":hover")));
+      });
+      if (free.length) setGone((g) => new Set([...g, ...free]));
+    };
+    const onScroll = () => go(true);
+    const onMove = () => go(false);
+    document.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    const group = document.querySelector("[data-doors]");
+    const mouse = window.matchMedia("(hover: hover)").matches && !!group && group.getBoundingClientRect().top < window.innerHeight;
+    if (mouse) {
+      go(false);
+      document.addEventListener("mousemove", onMove, { passive: true });
+    }
+    return () => {
+      document.removeEventListener("scroll", onScroll, { capture: true });
+      document.removeEventListener("mousemove", onMove);
+    };
+  }, [keys, list, late]);
+  return [useMemo(() => eachOnce(x.rows, seen, onCard, gone), [x.rows, seen, onCard, gone]), still];
+}
 
 export function FractionalsTable({ x }: { x: FxLook }) {
   const [picks, setPicks] = useState<Map<string, FractionalRec>>(new Map());
@@ -43,8 +82,10 @@ export function FractionalsTable({ x }: { x: FxLook }) {
   const all = x.doors.length + x.rows.length;
   // Late, the first group stands under the people already on screen: none of them moves.
   const late = x.doors.length > 0 && x.after !== 0;
-  const rest = more ? x.shown : x.shown.slice(0, Math.max(0, FIRST_ROWS - (late ? 0 : x.held || x.doors.length)));
-  const left = x.rows.length - rest.length;
+  const seen = Math.max(0, FIRST_ROWS - (late ? 0 : x.held || x.doors.length));
+  const [once, still] = useOnce(x, seen, late);
+  const rest = once.slice(0, more ? x.shown.length : seen);
+  const left = once.length - rest.length;
   const row = (r: FractionalRec, d?: Door) => <Row key={r.id} r={r} d={d} x={x} on={picks.has(r.id)} full={full} flip={() => flip(r)} />;
   const doors = x.doors.length > 0 && (
     <tbody className="hi" data-doors data-n={x.doors.length}>
@@ -132,7 +173,7 @@ export function FractionalsTable({ x }: { x: FxLook }) {
             x.settled ? <div className="cx3-none cmx">{x.noOne}</div> : <RowsWait line="Loading fellow fractionals" />
           ) : (
             <>
-              <table className="cx3-t cx3-fx" data-fx-list onClickCapture={x.still}>
+              <table className="cx3-t cx3-fx" data-fx-list onClickCapture={(e) => (x.still(e), still(e))}>
                 <thead>
                   <tr>
                     <th scope="col">
@@ -196,7 +237,9 @@ export function FractionalsTable({ x }: { x: FxLook }) {
       </Ground>
       {asking && (
         <Sheet title={`Invite ${n} ${n === 1 ? "person" : "people"}`} onClose={close} lg>
-          <InviteSheetBody picks={[...picks.values()].map((r) => ({ who: `r:${r.id}`, name: r.name!, title: leadTitle(r) }))} onDone={close} />
+          <div className="cx3-send">
+            <InviteSheetBody picks={[...picks.values()].map((r) => ({ who: `r:${r.id}`, name: r.name!, title: leadTitle(r) }))} onDone={close} />
+          </div>
         </Sheet>
       )}
     </>

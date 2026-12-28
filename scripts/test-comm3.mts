@@ -24,6 +24,7 @@ import { NOTE, NO_MAIL, POD, writeComm3World } from "./comm3World.mts";
 import { TOK, WORLD_UNSET, worldEnv } from "./homeLoopWorld.mts";
 import { FUNCTIONS } from "../lib/tableFields";
 import { cardLine, messagesLine, podLine, setupSteps, wroteWhen } from "../app/post/ui3/work/community/new/words3";
+import { eachOnce } from "../app/post/ui3/work/community/doors";
 import { screenFromQuery } from "../app/post/pods/live";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
@@ -51,6 +52,8 @@ function words() {
   const steps = (size: number, talk: number, live: number) => setupSteps({ size, talk: Array(talk).fill({}), board: { live } });
   check("Say hello waits until somebody has joined, then has its button, then is done", steps(1, 0, 0).hello === "later" && steps(2, 0, 1).hello === "now" && steps(2, 1, 1).hello === "done" && steps(1, 0, 0).show && steps(2, 0, 1).show && !steps(2, 1, 1).show);
   check("a pod of one says so on every tab", ["overview", "board", "talk"].every((x) => podLine({ size: 1, members: [], changed: [], talk: [], invited: [], board: { live: 0 }, map: {} } as never, x) === "You are the only person in this pod."));
+  const ids = (seen: number, card: string, gone: string, all = "abcdefg") => eachOnce([...all].map((id) => ({ id })), seen, new Set(card), new Set(gone)).map((r) => r.id).join("");
+  check("each person once: a row let go becomes the next person's, the others keep their place", ids(4, "bd", "bd") === "aecfg" && ids(4, "bd", "b") === "aecdfg" && ids(4, "bg", "") === "abcdef" && ids(4, "b", "b", "abcd") === "abcd" && ids(4, "", "") === "abcdefg", [ids(4, "bd", "bd"), ids(4, "bd", "b"), ids(4, "bg", "")]);
   const tab = (q: string) => (screenFromQuery(new URLSearchParams(q)) as { tab?: string } | null)?.tab;
   check("a pod's addresses: the ones there were, and Members", tab("p=pods&pod=x&pv=talk") === "talk" && tab("p=pods&pod=x&pv=board") === "board" && tab("p=pods&pod=x&pv=members") === "members", [tab("p=pods&pod=x&pv=talk"), tab("p=pods&pod=x&pv=members")]);
 }
@@ -131,6 +134,9 @@ async function pages() {
       const rows: { act: string; tick: boolean }[] = await p.locator("tr[data-fx-card]").evaluateAll((xs: Element[]) => xs.map((x) => ({ act: ((x.querySelector(".cx3-act") as HTMLElement).innerText ?? "").trim(), tick: !!x.querySelector("[data-pick]") })));
       check("Message for people on Merlin, Invite and a tick for those who are not", rows.length >= 8 && rows.every((r) => r.tick === /^Invite\b/.test(r.act)) && rows.some((r) => r.tick) && rows.some((r) => /^Message/.test(r.act)), rows);
     }
+    // Everyone, so there are three to tick whoever came first.
+    await p.locator("[data-fx-more]").click().catch(() => {});
+    await p.locator("[data-pick]").nth(2).waitFor();
     const names: string[] = [];
     for (const i of [0, 1, 2]) {
       const t = p.locator("[data-pick]").nth(i);
@@ -201,15 +207,26 @@ async function pages() {
       await f.p.waitForTimeout(700);
       const b = await seen();
       const y = (await f.p.locator("[data-doors]").first().boundingBox())?.y ?? -1;
+      const both = () => f.p.evaluate(() => { const up = [...document.querySelectorAll("[data-door-who]")].map((x) => x.getAttribute("data-door-who")); return { up: up.length, twice: [...document.querySelectorAll("tr[data-fx-card]:not([data-door])")].map((x) => x.getAttribute("data-fx-card")).filter((x) => up.includes(x)) }; });
+      const now = await both();
+      if (phone) await f.p.evaluate(() => window.scrollBy(0, 60));
+      else await (await f.p.mouse.move(700, 600), f.p.mouse.wheel(0, 120));
+      await f.p.waitForTimeout(500);
+      const then = await both();
+      const all = await f.p.locator("tr[data-fx-card]").count();
       await f.ctx.close();
-      return { place, a, b, y, same: a.length > 0 && a.every((r: any, i: number) => b[i]?.id === r.id && Math.abs(b[i].y - r.y) <= 3) };
+      // Every place stands; the only rows that changed are the ones of people who now stand in the first group.
+      const stay = a.length > 0 && a.every((r: any, i: number) => Math.abs((b[i]?.y ?? -99) - r.y) <= 3);
+      return { place, a, b, y, now, then, all, stay, same: stay && a.every((r: any, i: number) => b[i].id === r.id) };
     };
     const l1 = await late(1440, 900, false);
-    check("people show first, with a place held for the group over them, and nobody moves as it comes", l1.place === 1 && l1.same && l1.y < l1.b[0].y, l1);
+    check("people show first, with a place held for the group over them, and nobody moves as it comes", l1.place === 1 && l1.stay && l1.a.every((r: any, i: number) => l1.b[i].id === r.id || !l1.b.some((x: any) => x.id === r.id)) && l1.y < l1.b[0].y, l1);
     const l2 = await late(1440, 900, false, `localStorage.setItem("m-fx-cards", "0")`);
     check("no place for a member who had none last time, and a late group goes in under everyone on screen", l2.place === 0 && l2.same && l2.y > l2.a[l2.a.length - 1].y, l2);
+    check("the people in the first group are not on the list too", l1.now.up === 3 && !l1.now.twice.length && !l1.then.twice.length, l1);
+    check("a late group: nobody is there twice once the page moves", l2.then.up === 3 && !l2.then.twice.length && l2.all === 12, l2);
     const l3 = await late(390, 844, true);
-    check("on a phone no place is held, and nobody moves", l3.place === 0 && l3.same && l3.a[0].y < 760, l3);
+    check("on a phone no place is held, and nobody moves", l3.place === 0 && l3.same && l3.a[0].y < 760 && !l3.then.twice.length, l3);
 
     console.log("\nReferral partners");
     await w.go("?p=referrals&rp=partners", ".cx3-pt tr .cx3-act");
@@ -311,6 +328,8 @@ async function pages() {
       if (await off.p.locator(".cx3, .cx3m, [data-pick], [data-board-add]").count()) there.push(q);
     }
     check("off: today's pages, none of the new look", !there.length, there);
+    await off.go(`?p=pods&pod=${POD.four}&pv=members`, ".pd-ov-grid");
+    check("off: an address of the new look opens Overview, marked in the menu", (await off.p.locator("[aria-current]").filter({ hasText: "Overview" }).count()) > 0);
     const pod = await (await off.p.request.get(`${BASE}/api/pods?pod=${POD.four}`)).text();
     check("off: the server's answer has nothing new", !/"movedAt"|"forIds"|"comm3"/.test(pod));
     await off.ctx.close();

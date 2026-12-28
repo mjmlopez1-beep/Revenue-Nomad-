@@ -112,6 +112,8 @@
 /* ---------- less room ---------- */
 @container bi (max-width: 1060px) {
   .ui3.ui3 .cx3 .cx3-bc .cx3-bc-t .cx3-stk .av:nth-child(n+2) { margin-left: -12px; }
+  .ui3 .cx3-bc-t { gap: 0; } .ui3 .cx3-bc-t .pd-logo { flex: none; } .ui3 .cx3-bc-t .cx3-stk small { margin-left: 2px; }
+  .ui3.ui3 .cx3 .cx3-dots { width: 20px; margin: 0 -6px 0 0; } .ui3.ui3 .cx3 .cx3-bc-t > .cx3-dots:nth-child(2) { margin-left: auto; }
 }
 @container bi (max-width: 900px) {
   .ui3 .cx3-cols { grid-template-columns: repeat(7, 160px); overflow-x: auto; }

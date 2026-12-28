@@ -1,6 +1,11 @@
 /* Messages and a pod's messages in the look of Dec 28, 2026 (RN_COMM3): messages2.css as it is, on Community's ground. Only under .cx3. */
 .ui3 .cx3 .ms2-cols { grid-template-columns: 336px minmax(0, 1fr); height: calc(100dvh - 224px); margin: 0 0 24px; border-color: var(--bi-line); border-radius: 16px; background: #fff; }
 .ui3 .cx3 .ms2-cols.det { grid-template-columns: 300px minmax(0, 1fr) 300px; }
+/* With less room the card about someone stands over the messages, as it does elsewhere on a small screen. */
+@container bi (max-width: 1000px) {
+  .ui3 .cx3 .ms2-cols.det { position: relative; grid-template-columns: 300px minmax(0, 1fr); }
+  .ui3 .cx3 .ms2-cols.det > .ms2-dt { position: absolute; inset: 0 0 0 auto; z-index: 5; width: 320px; background: #fff; box-shadow: -18px 0 50px rgba(11, 29, 24, .16); }
+}
 .ui3 .cx3 .ms2-cols.solo { grid-template-columns: minmax(0, 1fr); }
 .tp-navbar .cx3 .ms2-cols { height: calc(100dvh - 300px); }
 .ui3 .cx3 .ms2-list-h { gap: 10px; padding: 14px 12px 10px; }
@@ -14,6 +19,7 @@
 .ui3 .cx3 .ms2-th { background: #f8faf9; }
 .ui3 .cx3 .ms2-th-h { padding: 12px 22px; background: #fff; }
 .ui3.ui3 .cx3 .ms2-who h2 { font-size: var(--m-fs-18); }
+.ui3.ui3 .cx3 .ms2-layer .ms2-who h2 { font-size: var(--m-fs-16); overflow-wrap: normal; }
 .ui3 .cx3 .ms2-both { background: var(--cx3-quiet); color: var(--cx3-quiet-ink); }
 .ui3 .cx3 .ms2-b { border-color: var(--bi-line); background: #fff; }
 .ui3 .cx3 .ms2-grp.me .ms2-b { border-color: #d9ede4; background: #d9ede4; color: var(--bi-ink); }
@@ -38,4 +44,8 @@
 }
 @container bi (max-width: 833px) {
   .ui3 .cx3 .cx3-ms.ms2-cols { grid-template-columns: minmax(0, 1fr); } .ui3 .cx3-side { display: none; }
+}
+@container bi (max-width: 600px) {
+  /* The box to write in stands over the bar at the foot. */
+  .tp-navbar .cx3 .cx3-ms.ms2-cols { height: max(320px, calc(100dvh - 430px)); min-height: 0; }
 }

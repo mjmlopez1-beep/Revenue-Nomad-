@@ -77,7 +77,9 @@ export interface PodsLook {
 }
 
 export function PodsPage({ look }: { look?: PodsLook } = {}) {
-  const [screen, setScreen] = useState<Screen>(firstScreen);
+  const [asked, setScreen] = useState<Screen>(firstScreen);
+  // Members is a page of its own only in the look that has it; elsewhere it is on Overview, as any address nobody knows is.
+  const screen = useMemo<Screen>(() => (!look && asked.k === "pod" && asked.tab === "members" ? { k: "pod", id: asked.id, tab: "overview" } : asked), [asked, look]);
   const rootRef = useRef<HTMLDivElement>(null);
   const go = useCallback((s: Screen, how: "push" | "replace" = "push") => {
     podsOpenedDone();

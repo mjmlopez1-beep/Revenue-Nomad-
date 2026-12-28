@@ -4,7 +4,7 @@
  * Pods in the look of Dec 28, 2026 (RN_COMM3): PodsPage as it is (its reads, its actions, its addresses, its privacy), with a
  * pod's own page drawn here: the pod's name, one sentence, and the tabs Overview, Companies, Board, Messages, Members and Settings.
  */
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ONLY_POD, count, shareCopy } from "@/lib/pods/core";
 import { PodsPage, whenWord, type PodsLook } from "../../../../pods/PodsPage";
 import { PodSwitcher } from "../../../../pods/PodNav";
@@ -35,6 +35,13 @@ function Pod3({ pod, list, screen, go, run, onlyYou, children }: { pod: PodPageV
   const [switching, setSwitching] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const tab: Section | "settings" = screen.k === "pod" ? screen.tab : "settings";
+  // On a phone the tabs scroll sideways: the open one is in view.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const b = bar.current;
+    const on = b?.querySelector<HTMLElement>("[aria-current]");
+    if (b && on) b.scrollLeft += on.getBoundingClientRect().left - b.getBoundingClientRect().left - (b.clientWidth - on.offsetWidth) / 2;
+  }, [tab]);
   const alone = pod.size < 2;
   const canInvite = pod.isLeader && pod.room > 0;
   const to = (t: Section) => () => go({ k: "pod", id: pod.id, tab: t });
@@ -80,7 +87,7 @@ function Pod3({ pod, list, screen, go, run, onlyYou, children }: { pod: PodPageV
         </div>
       )}
       <nav className="bi-tabs cx3-tabs" aria-label="Pod pages">
-        <div>
+        <div ref={bar}>
           {tabs.map((t) => (
             <button key={t.key} type="button" data-sec={t.key} aria-current={tab === t.key ? "page" : undefined} onClick={to(t.key)}>
               {t.label}
