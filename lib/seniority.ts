@@ -5,7 +5,7 @@
  * role is kept only when its title shows Director or higher: Director, Senior Director, Head of,
  * VP and its kin, Chief and the C-level abbreviations, Chief of Staff, General Counsel,
  * Controller, President, Managing Director, or a fractional or interim Executive, or when it is a
- * fractional or interim seat with no level and no first-line job named ("Fractional Finance"). A coordinator,
+ * fractional or interim leader's seat with no such level ("Fractional Finance", isLeaderSeat). A coordinator,
  * specialist, analyst, manager, engineer, designer, recruiter or accountant outside GTM is not.
  *
  * Used by the scan (lib/scan/collect.ts and applyScan in lib/table.ts, which leave such a role
@@ -156,16 +156,20 @@ const SUPPORT =
   /\b(?:account executives?|aes?|sdrs?|bdrs?|adrs?|sales development|business development rep\w*|reps?|representatives?|(?<!(?:fractional|interim|part[\s-]time|chief|c-level)\s)executives?|consultants?|specialists?|coordinators?|analysts?|associates?|assistants?|managers?|engineers?|developers?|programmers?|designers?|writers?|copywriters?|editors?|marketers?|recruiters?|sourcers?|accountants?|bookkeepers?|admins?|administrators?|csms?|closers?|setters?|agents?|interns?|generalists?|officers?|technicians?|strategists?|partners? manager|account manager|success manager|ambassadors?|evangelists?|scientists?|architects?|nurses?|caregivers?|physicians?|doctors?|therapists?|counselors?|pastors?|drivers?|cleaners?|housekeepers?|janitors?|cooks?|chefs?|cashiers?|receptionists?|electricians?|mechanics?|photographers?|buyers?|planners?|schedulers?|dispatchers?|testers?)\b/i;
 /** Leaders named without a level: a fractional, interim or part-time seat, a leader, a general manager. */
 const LEAD_WORDS = /\b(?:fractional|interim|part[\s-]time|leader|leadership|general manager|gm|cxo)\b/i;
+/** A title that is a function's name and nothing else: "Finance", "Sales & Marketing". */
+const FN_NAME =
+  "(?:sales|marketing|product marketing|revenue|revenue operations|rev ?ops|sales operations|sales ops|gtm|go[- ]to[- ]market|ai gtm|growth|partnerships|customer success|(?:sales |revenue )?enablement|finance|accounting|operations|ops|people|people operations|people ops|hr|human resources|technology|it|engineering|product|legal|executive)";
+const BARE_FUNCTION = new RegExp(`^${FN_NAME}(?:\\s*(?:,|/|&|\\band\\b)\\s*${FN_NAME})*$`, "i");
 /** "Assistant Director", "Associate VP": a level below. */
 const UNDER_LEVEL = /\b(?:assistant|associate|asst\.?|assoc\.?|deputy)\s+(?:to\s+)?(?:director|controller|comptroller|vp|vice[\s-]president|head|general counsel)\b/i;
 
 /**
- * The level a title shows, or null when it shows none. `type`: the seat's type, for a role posted with no title
- * (an untitled Fractional or Interim posting is a leadership seat, as the scan files it).
+ * The level a title shows, or null when it shows none. `type`: the seat's type, for a role posted with no title, or with
+ * its function alone ("Finance"): a Fractional or Interim one is a leadership seat, as the scan files it.
  */
 export function roleLevel(title: string | null | undefined, type?: string | null): RoleLevel | null {
   const t = String(title ?? "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
-  if (!t) return type && /^(fractional|interim)$/i.test(type.trim()) ? "lead" : null;
+  if (!t || BARE_FUNCTION.test(t)) return type && /^(fractional|interim)$/i.test(type.trim()) ? "lead" : null;
   if (UNDER_LEVEL.test(t) || TEACHING_WORK.test(t)) return "support";
   const s = seniorityOf(t);
   if (s === "C-level" || s === "VP" || s === "Head" || s === "Director") return "lead";
@@ -179,20 +183,26 @@ export function roleLevel(title: string | null | undefined, type?: string | null
 /** The title itself calls the work fractional or interim ("Part-time" alone says nothing about whose seat it is). */
 const LEADER_TERM = /\b(?:fractional|interim)\b/i;
 /**
- * A leader's seat named without a level: "Fractional Finance", "Interim Operations". The title says fractional or interim,
- * names no level and no first-line job, and roleLevel reads it as a leader's.
+ * A leader's seat named without a level of Director or above, as roleLevel reads it (never a first-line job):
+ *   "Fractional Finance", "Interim Operations"       the title says fractional or interim and names no level
+ *   "Fractional Finance Lead"                        or "lead" is its level ("Team Lead" alone is not one)
+ *   "Finance" on a Fractional or Interim seat        the function alone: the seat's type says whose it is
  */
-export const isUnleveledLead = (title: string | null | undefined): boolean =>
-  LEADER_TERM.test(String(title ?? "")) && seniorityOf(title) === null && roleLevel(title) === "lead";
+export function isLeaderSeat(title: string | null | undefined, type?: string | null): boolean {
+  const t = String(title ?? "").trim();
+  if (!t || roleLevel(t, type) !== "lead") return false;
+  return BARE_FUNCTION.test(t) || (LEADER_TERM.test(t) && (seniorityOf(t) === null || /\blead\b/i.test(t)));
+}
 
 /**
  * The bar itself: true when an open role may stay. A GTM role may, unless it is an entry-level job
  * (isEntryLevel). A role outside GTM may only when its title shows Director or higher, or is a fractional or interim
- * seat with no level named (isUnleveledLead). The one bar: the scan's intake and what counts as open now both ask it.
+ * leader's seat without such a level (isLeaderSeat; `type`: the seat's type). The one bar: the scan's intake and what
+ * counts as open now both ask it.
  */
-export function keepsNonGtm(title: string | null | undefined, fn?: string | null): boolean {
+export function keepsNonGtm(title: string | null | undefined, fn?: string | null, type?: string | null): boolean {
   if (isEntryLevel(title)) return false;
-  return isGtmRole(title, fn) || isDirectorPlus(title) || isUnleveledLead(title);
+  return isGtmRole(title, fn) || isDirectorPlus(title) || isLeaderSeat(title, type);
 }
 
 /** Why a role fails the bar, for drop counts and logs. Null when it is kept. */

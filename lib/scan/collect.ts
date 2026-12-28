@@ -38,7 +38,7 @@ import * as freehire from "./sources/freehire";
 import { postedValue } from "../rates";
 import { breathe } from "../stateCopy";
 import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
-import { TEACHING_WORK, isDirectorPlus, isGtmFunction, isUnleveledLead, juniorPay, keepsNonGtm } from "../seniority";
+import { TEACHING_WORK, isDirectorPlus, isGtmFunction, isLeaderSeat, juniorPay, keepsNonGtm } from "../seniority";
 import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 
 /** A raw posting, plus facts a board gives as fields of their own instead of in the text. */
@@ -335,12 +335,14 @@ export function screenJob(
   const tags = scoreJob(raw);
   // A Director-and-above seat outside GTM (Fractional CFO, Interim Head of People) is welcome too:
   // the owner opened the table to every function at that level.
-  // So is a fractional or interim seat with no level named ("Fractional Finance").
-  const senior = isDirectorPlus(rawTitle) || isUnleveledLead(rawTitle);
+  // So is a fractional or interim leader's seat with no such level ("Fractional Finance", or "Finance" on a fractional board).
+  // From the raw title, since cleaning drops notes like "(Contract)".
+  const type = work.where === "board" ? roleType(rawTitle, body) : work.type;
+  const senior = isDirectorPlus(rawTitle) || isLeaderSeat(rawTitle, type);
   if (!gtmByTitle(rawTitle) && !senior && tags.functions.length === 0) return { skip: "bar" };
   if (!gtmByTitle(rawTitle) && !senior && NON_GTM_TITLE.test(rawTitle)) return { skip: "not-gtm" };
   // Outside GTM, only a leader's seat (lib/seniority.ts, the bar "hiring now" uses too).
-  if (!keepsNonGtm(rawTitle, roleFunction(rawTitle, tags, raw.functionHint))) return { skip: "seniority" };
+  if (!keepsNonGtm(rawTitle, roleFunction(rawTitle, tags, raw.functionHint), type)) return { skip: "seniority" };
 
   const hours = roleHours(raw, tags);
   const rate = roleRate(raw, tags, text);
@@ -364,8 +366,6 @@ export function screenJob(
   if (title.length < 3 || key.endsWith("::")) return { skip: "title" };
 
   const domain = companyDomain(company, { companyUrl: raw.companyUrl, url: raw.url, text: String(raw.description ?? "") });
-  // From the raw title, since cleaning drops notes like "(Contract)".
-  const type = work.where === "board" ? roleType(rawTitle, body) : work.type;
   // Who posted it and what it is (lib/oppKind.ts): a talent network's evergreen call is kept, with its kind, never counted as a client hiring.
   const opp = classifyListing({ company, domain, title: rawTitle, text: body, type, employment: raw.employment ?? null, intermediary: poster === "intermediary" });
   return {

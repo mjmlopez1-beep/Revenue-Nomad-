@@ -7375,7 +7375,7 @@ function oppOf(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks
   // go-to-market below Director. On file or not, it is a job and no leader's seat.
   const low =
     !!title &&
-    (isEntryLevel(title) || TEACHING_WORK.test(title) || juniorPay(title, live(e, s, "rate")) || (e.source === "Demand scan" && !live(e, s, "operator") && !keepsNonGtm(title, live(e, s, "function"))));
+    (isEntryLevel(title) || TEACHING_WORK.test(title) || juniorPay(title, live(e, s, "rate")) || (e.source === "Demand scan" && !live(e, s, "operator") && !keepsNonGtm(title, live(e, s, "function"), type)));
   const k = `${low ? 1 : 0}\u0001${t?.kind ?? ""}\u0001${t?.poster ?? ""}\u0001${t?.kindWhy ?? ""}\u0001${name}\u0001${site ?? ""}\u0001${title}\u0001${type ?? ""}\u0001${about ?? ""}`;
   const hit = oppCache.get(k);
   if (hit) return hit;
@@ -7412,7 +7412,7 @@ function offBarRole(e: EngNode, s: State, tracks: Tracks, byScan: boolean): bool
   // leadership role, wherever it came from: left out at read as well as at intake. A seat a member holds stays.
   if ((isEntryLevel(live(e, s, "role")) || TEACHING_WORK.test(live(e, s, "role") ?? "") || juniorPay(live(e, s, "role"), live(e, s, "rate"))) && isOpenRole(e, s, tracks) && !selfHeld(s, e.id)) return true;
   if (!byScan || !t || t.source === "seed" || t.closedAt || selfHeld(s, e.id)) return false;
-  return !keepsNonGtm(live(e, s, "role"), live(e, s, "function"));
+  return !keepsNonGtm(live(e, s, "role"), live(e, s, "function"), live(e, s, "type"));
 }
 function hidesCompany(e: EngNode, s: State, tracks: Tracks): boolean {
   if (!isOpenRole(e, s, tracks)) return false;
@@ -17992,7 +17992,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const links = keepLinks([raw.url, ...(Array.isArray(raw.urls) ? raw.urls.slice(0, 8) : [])].map(cleanUrl));
     // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
     const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
-    return { raw, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null) };
+    return { raw, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
   };
   const listings: NonNullable<ReturnType<typeof read>>[] = [];
   for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
@@ -18206,7 +18206,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       isOpen: (id) => !!g.engagements.get(id) && openNow(g.engagements.get(id)!),
       offBar: (id) => {
         const e = g.engagements.get(id);
-        return !!e && !keepsNonGtm(live(e, s, "role"), live(e, s, "function"));
+        return !!e && !keepsNonGtm(live(e, s, "role"), live(e, s, "function"), live(e, s, "type"));
       },
       now,
     });

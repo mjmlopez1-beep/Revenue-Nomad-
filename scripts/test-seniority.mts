@@ -4,7 +4,7 @@
  *
  *   npx tsx scripts/test-seniority.mts
  */
-import { DIRECTOR_PLUS, isDirectorPlus, isGtmFunction, isGtmRole, isGtmTitle, isEntryLevel, isUnleveledLead, keepsNonGtm, seniorityOf, seniorityDrop } from "../lib/seniority";
+import { DIRECTOR_PLUS, isDirectorPlus, isGtmFunction, isGtmRole, isGtmTitle, isEntryLevel, isLeaderSeat, keepsNonGtm, seniorityOf, seniorityDrop } from "../lib/seniority";
 import { FUNCTIONS, GTM_FUNCTIONS } from "../lib/tableFields";
 
 let passed = 0;
@@ -80,8 +80,10 @@ for (const title of [
 }
 
 console.log("\nOutside GTM: a fractional or interim seat with no level named stays (owner's outside test, Dec 28, 2026)");
-for (const title of ["Fractional Finance", "Interim Operations", "Fractional HR (Contract)", "Fractional People Leader"]) check(`kept: ${title}`, isUnleveledLead(title) && keepsNonGtm(title), seniorityOf(title));
-for (const title of ["Part-time Finance", "Contract Operations", "Finance", "Interim Nurse", "Fractional Bookkeeper", "Interim Accountant"]) check(`dropped: ${title}`, !isUnleveledLead(title) && !keepsNonGtm(title));
+for (const title of ["Fractional Finance", "Interim Operations", "Fractional HR (Contract)", "Fractional People Leader", "Fractional Finance Lead", "Interim Operations Lead"]) check(`kept: ${title}`, isLeaderSeat(title) && keepsNonGtm(title), seniorityOf(title));
+for (const title of ["Part-time Finance", "Contract Operations", "Finance", "Interim Nurse", "Fractional Bookkeeper", "Interim Accountant", "Team Lead", "Shift Lead", "Tech Lead", "Finance Lead (Part-time)", "Fractional Lead Engineer", "Interim Lead Nurse", "Interim Art Director", "Fractional Senior Accountant"]) check(`dropped: ${title}`, !isLeaderSeat(title) && !keepsNonGtm(title));
+for (const title of ["Finance", "Operations", "HR", "Finance & Operations", "People / Legal"]) for (const type of ["Fractional", "Interim"]) check(`kept: ${title}, a ${type} seat`, keepsNonGtm(title, null, type));
+for (const [title, type] of [["Finance", "Project"], ["Finance", "Full-time"], ["Finance", null], ["Bookkeeper", "Fractional"], ["Team Lead", "Fractional"], ["Finance Lead", "Fractional"], ["Part-time Finance", "Fractional"]] as const) check(`dropped: ${title}, ${type ?? "no"} type`, !keepsNonGtm(title, null, type));
 
 console.log("\nseniorityOf");
 const levels: [string, string | null][] = [
