@@ -24,6 +24,8 @@
 .u3p .l2-legend li { display: inline-flex; align-items: center; gap: 7px; }
 .u3p .l2-legend i { width: 11px; height: 11px; border-radius: 3px; }
 .u3p .l2-none { margin-top: 20px; }
+.u3p .l2-left { width: auto; margin-top: 8px; text-align: left; }
+.u3p .lk-tab + .lk-h1 { margin-top: 12px; }
 
 /* the list */
 .u3p .l2-rows { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--m-line); border-radius: 18px; background: var(--m-panel); overflow: hidden; }

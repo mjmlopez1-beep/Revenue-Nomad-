@@ -418,6 +418,8 @@ try {
     await s.reload();
     await listed(s);
     check("the line was heard from: it says so, with the alerts to choose", (await h1(s)) === "Merlin will tell you when a company looks." && (await s.locator("[data-looking]").innerText()).includes("Your website is on") && (await s.getByRole("button", { name: "Choose alerts" }).count()) === 1, await s.locator("[data-looking]").innerText());
+    const gap = await s.locator("[data-looking] .lk-tab + .lk-h1").evaluate((h) => h.getBoundingClientRect().top - h.previousElementSibling!.getBoundingClientRect().bottom);
+    check("the tab label stands clear of the headline under it", gap >= 8, gap);
     await shot(s, "setup-on", w);
     await s.context().close();
   }

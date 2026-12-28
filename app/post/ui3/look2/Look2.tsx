@@ -279,7 +279,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
             ) : null}
             {others}
             <Hidden rows={view.hidden} set={setView} />
-            <button type="button" className="lk-text" onClick={() => go("setup")}>
+            <button type="button" className={`lk-text${shown.length ? "" : " l2-left"}`} onClick={() => go("setup")}>
               Where Merlin looks
             </button>
           </div>
