@@ -4165,7 +4165,7 @@ function viewGraph(seed: Seed, s: State): Graph {
  * The top-level parts of the state the graph reads (graphSteps, and what it calls), with a margin: scripts/test-viewparts.mts
  * checks that a graph built on its state reads nothing else.
  */
-const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "leadersRemoved", "members", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "scan"]);
+const GRAPH_READS = new Set(["companies", "contacts", "engagements", "leaders", "leadersRemoved", "members", "tokens", "ownEmails", "seatClaims", "starterPeople", "starterSeats", "values", "names", "firmReview", "flags", "notMine", "profiles", "closures", "seed", "scan"]);
 /** Parts a change may touch and keep the graph: credits, unlocks, confirmations, follows and the rest no graph reads. */
 let graphBlind: Set<string> | null = null;
 const graphBlindSet = () =>
@@ -4718,6 +4718,17 @@ const say = (entity: Entity, key: string) => {
   const f = fieldDef(entity, key);
   return f ? f.say ?? `the ${lower(f.label)}` : "that fact";
 };
+/** Facts bought, by field, counted: "the email", "2 emails and the phone number". */
+function countedFacts(fields: string[]): { text: string; n: number } {
+  const words: [string, string, string][] = [["identity", "company", "companies"], ["email", "email", "emails"], ["phone", "phone number", "phone numbers"]];
+  const parts = words.flatMap(([f, one, many]) => {
+    const n = fields.filter((x) => x === f).length;
+    return n ? [n === 1 ? `the ${one}` : `${n} ${many}`] : [];
+  });
+  const other = fields.filter((x) => !words.some(([f]) => f === x)).length;
+  if (other) parts.push(parts.length ? `${other} more fact${other > 1 ? "s" : ""}` : other === 1 ? "the fact" : `${other} facts`);
+  return { text: parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}` : parts[0] ?? "this", n: fields.length || 1 };
+}
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 /** An id that points at nothing (the record was removed, or the page is out of date). */
 const gone = (entity: Entity) =>
@@ -5972,7 +5983,7 @@ let memberIndexCache: { seed: Seed; s: State; idx: MemberIndex } | null = null;
 /** The index of a served state other than the latest asked for (a long build still reading the state before a save). */
 const memberIndexes = new WeakMap<State, { seed: Seed; idx: MemberIndex }>();
 /** What memberIndex reads of the state (with the seed). */
-const MEMBER_READS = new Set(["members", "closures", "profiles"]);
+const MEMBER_READS = new Set(["members", "closures", "profiles", "tokens"]);
 function memberIndex(seed: Seed, s: State): MemberIndex {
   // A draft that changed none of it: the served state's index (kept), else the draft as it is now.
   s = servedBase(s, MEMBER_READS) ?? readOf(s);
@@ -5982,7 +5993,8 @@ function memberIndex(seed: Seed, s: State): MemberIndex {
     if (hit && hit.seed === seed) return (memberIndexCache = { seed, s, idx: hit.idx }).idx;
   }
   // A closed account is nobody on Merlin while it is closed: out of Peers, the directory, every list and every email (State.closures).
-  const every = [...seed.members, ...s.members].filter((m) => m.name?.trim() && !s.closures?.[m.id]);
+  // Each with the token that works now (withToken): workflows, call triggers and alerts act and link with it.
+  const every = [...seed.members.map((m) => withToken(m, s)), ...s.members].filter((m) => m.name?.trim() && !s.closures?.[m.id]);
   // A test member (State.members[].test) works for itself (byId) but is on no list: not in `all`, never matched to a seat by name.
   const test = testIdsOf(s);
   const raw = test.size ? every.filter((m) => !test.has(m.id)) : every;
@@ -8124,8 +8136,8 @@ const NOBODY_BLIND = new Set([
   "zones",
   // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
   // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
-  // grants, and the tokens that work now (a member is found by theirs; Nobody has none).
-  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens",
+  // grants. Not the tokens that work now: the members' index holds them (MEMBER_READS), and one changes rarely.
+  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants",
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
@@ -11634,12 +11646,14 @@ const UNLOCK_UNDO_GRACE_MS = 3_000;
 /**
  * Unlocks that spent credits in the last moments, each under an undo id of its own (ActionResult.undoId): whose it is, when,
  * the refs of exactly the ledger lines it wrote, and every unlock key it added the member to (the free parts of a bundle
- * included), but for the companies opened with nothing on file (why "empty"): those cost nothing and stay open, and stay counted
- * for the day. Undo takes those lines back and locks those keys, and nothing else. A time never names an unlock: changes made
+ * included). `kept`: the refs of the companies it opened for nothing (staysOpen), which are no part of the undo: they stay open,
+ * and stay counted for the day. Undo takes the lines in `refs` back and locks `keys`, and nothing else. A time never names an unlock: changes made
  * together run in one go, so two of one member's often share their millisecond. Kept in memory only: after a restart the
  * window has long passed.
  */
-type RecentUnlock = { by: string; at: string; refs: string[]; keys: string[] };
+type RecentUnlock = { by: string; at: string; refs: string[]; keys: string[]; kept: string[] };
+/** A company opened for nothing: one of the trial's for the day (why "plan"), or one with nothing on file (why "empty"). */
+const staysOpen = (l: { why?: string }) => l.why === "plan" || l.why === "empty";
 const recentUnlocks = new Map<string, RecentUnlock>();
 /**
  * Undos a member has a UTC day: enough for a slip of the finger. Each undone unlock counts once, however often its change runs
@@ -11661,12 +11675,12 @@ function undosOf(memberId: string, nowMs: number): Set<RecentUnlock> {
 function linesOfUnlock(s: State, r: RecentUnlock): number[] {
   const wrote = new Set(r.refs);
   const at: number[] = [];
-  peek(s.ledger).forEach((l, i) => l.memberId === r.by && l.reason === "unlock" && l.why !== "empty" && l.at === r.at && wrote.has(l.ref) && at.push(i));
+  peek(s.ledger).forEach((l, i) => l.memberId === r.by && l.reason === "unlock" && !staysOpen(l) && l.at === r.at && wrote.has(l.ref) && at.push(i));
   return at.length === r.refs.length ? at : [];
 }
 /** What a page open since before undo ids asks to take back, by its time alone: the member's unlock of that time, only while no other unlock of theirs has it too. */
 function onlyUnlockAt(s: State, memberId: string, at: string): RecentUnlock | undefined {
-  const lines = peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "unlock" && l.why !== "empty" && l.at === at).length;
+  const lines = peek(s.ledger).filter((l) => l.memberId === memberId && l.reason === "unlock" && !staysOpen(l) && l.at === at).length;
   return [...recentUnlocks.values()].find((r) => r.by === memberId && r.at === at && r.refs.length === lines);
 }
 export const UNDOS_USED = "You've used today's undos, so this one stays yours.";
@@ -12599,8 +12613,8 @@ export async function perform(
         case "undoUnlock": {
           /*
            * Take back an unlock made a moment ago (its toast's Undo): its credits come back and what it
-           * opened locks again, as if it never happened (its ledger lines go, so the day's counts and free
-           * opens come back too). Only within UNLOCK_UNDO_MS, and only while nothing came after it that
+           * opened locks again, as if it never happened (its ledger lines go). Companies it opened for nothing
+           * stay open and stay counted for the day (staysOpen). Only within UNLOCK_UNDO_MS, and only while nothing came after it that
            * could have used what it showed: any later credit line of the member's, a message or an invite.
            * Which one: its own undo id. A page from before undo ids sends only the time (onlyUnlockAt).
            * The record stays: this may run again in its batch, and once the lines are gone it undoes nothing.
@@ -12615,18 +12629,13 @@ export async function perform(
           const last = Math.max(...lines);
           const since = (x: string | undefined) => !!x && Date.parse(x) >= t0;
           if (
-            s.ledger.slice(last + 1).some((l) => l.memberId === me.id) ||
+            s.ledger.slice(last + 1).some((l) => l.memberId === me.id && !(l.at === rec.at && staysOpen(l) && rec.kept.includes(l.ref))) ||
             (s.seatInvites ?? []).some((x) => x.by === me.id && since(x.at)) ||
             (s.conversations ?? []).some((c) => (c.a === me.id || c.b === me.id) && c.messages.some((m) => m.by === me.id && since(m.at)))
           )
             throw new ActionError(UNDO_AFTER);
           if (!opts.dryRun) undos.add(rec);
           const back = -lines.reduce((n, i) => n + Math.min(0, s.ledger[i].delta), 0);
-          // A company the trial opened with it locks again too (State.planOpens).
-          for (const i of lines) {
-            const l = s.ledger[i];
-            if (l.why === "plan" && s.planOpens?.[me.id]) delete s.planOpens[me.id][l.ref.slice(0, l.ref.lastIndexOf("."))];
-          }
           for (const i of [...lines].sort((x, y) => y - x)) s.ledger.splice(i, 1);
           const cells: ReturnType<typeof changed>[] = [];
           for (const k of rec.keys) {
@@ -12645,7 +12654,10 @@ export async function perform(
             else if (eng) for (const f of SEAT_BUNDLE.includes(field) ? SEAT_BUNDLE : [field]) cells.push(changed("engagement", eng, f));
             else if (person) for (const f of PERSON_BUNDLE.includes(field) ? PERSON_BUNDLE : [field]) cells.push(changed("contact", person, f));
           }
-          return { message: back ? `Your ${back === 1 ? "credit is" : `${back} credits are`} back, and this is locked again.` : "This is locked again.", cells };
+          // Companies opened in the same tap stay open, so what locks again is named.
+          const what = rec.kept.length ? countedFacts(rec.refs.map((k) => k.slice(k.lastIndexOf(".") + 1))) : { text: "this", n: 1 };
+          const locked = `${what.text} ${what.n === 1 ? "is" : "are"} locked again.`;
+          return { message: back ? `Your ${back === 1 ? "credit is" : `${back} credits are`} back, and ${locked}` : capital(locked), cells };
         }
         case "unlock":
         case "unlockMany": {
@@ -13060,6 +13072,9 @@ export async function perform(
             const only = todo.length === trialCos.size && !free.length;
             const named = trialCos.size === 1 ? g.companies.get([...trialCos][0])?.name ?? "the company" : `${trialCos.size} companies`;
             const line = proOpenLine(trialOpensLeft(s, me.id, nowMs));
+            // What was bought beside them is named on its own: the companies cost nothing, and Undo leaves them open.
+            const beside = todo.filter((t) => !fromTrial(t));
+            if (beside.length) message = `Unlocked ${countedFacts(beside.map((t) => t.field)).text}${price}.`;
             // Never "with everything on it": a person's email and phone still cost CONTACT_PRICE each (fresh-eyes trial-decider-email-1).
             message = only ? `Opened ${named}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened. ${line}`;
           }
@@ -15335,14 +15350,15 @@ export async function perform(
     // A workflow's spend (lib/workflows/steps.ts spendPaid): each line it wrote carries the workflow's name, for the credit history.
     if (opts.workflow && !opts.dryRun) for (const l of s.ledger.slice(ledgerAt)) if (l.memberId === me.id && l.reason === "unlock") l.wf = [...opts.workflow].slice(0, 140).join("");
     // An unlock that spent credits can be taken back for a moment (undoUnlock): remember the lines it wrote and what it opened, under its own id.
-    // What opened with nothing on file (why "empty") is no part of it: it cost nothing, stays open and stays one of the day's.
+    // A company it opened for nothing (staysOpen) is no part of it: it stays open and stays one of the day's.
     const wrote = undoId && unlocksBefore && !opts.dryRun && !refusal.message ? s.ledger.slice(ledgerAt).filter((l) => l.memberId === me.id && l.reason === "unlock") : [];
-    const bought = wrote.filter((l) => l.why !== "empty");
+    const bought = wrote.filter((l) => !staysOpen(l));
+    const kept = wrote.filter(staysOpen).map((l) => l.ref);
     if (undoId && unlocksBefore && bought.some((l) => l.delta < 0)) {
-      const stays = new Set(wrote.filter((l) => l.why === "empty").map((l) => l.ref));
+      const stays = new Set(kept);
       const keys = Object.keys(s.unlocks).filter((k) => !stays.has(k) && s.unlocks[k] !== unlocksBefore[k] && s.unlocks[k].includes(me.id) && !(unlocksBefore[k] ?? []).includes(me.id));
       for (const [k, v] of recentUnlocks) if (nowMs - Date.parse(v.at) > UNLOCK_UNDO_MS + UNLOCK_UNDO_GRACE_MS) recentUnlocks.delete(k);
-      recentUnlocks.set(undoId, { by: me.id, at: now, refs: bought.map((l) => l.ref), keys });
+      recentUnlocks.set(undoId, { by: me.id, at: now, refs: bought.map((l) => l.ref), keys, kept });
       // With the day's undos used, none is offered.
       if (undosOf(me.id, nowMs).size < UNLOCK_UNDOS_DAILY) {
         out.undo = now;
@@ -19117,13 +19133,11 @@ export function updateConnector<T>(fn: (c: ConnectorState, s: State) => T): Prom
   });
 }
 /**
- * A member by internal id (seed or joined), or null, with the token that works now (withToken): the index holds the
- * seed's own, which stops working when the member gets a new sign-in link, and their connector read an empty table with it.
+ * A member by internal id (seed or joined), or null, with the token that works now (memberIndex).
  */
 export async function memberById(id: string): Promise<Member | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
-  const m = memberIndex(seed, s).byId.get(id);
-  return m ? withToken(m, s) : null;
+  return memberIndex(seed, s).byId.get(id) ?? null;
 }
 /** Whether the weekly email can go out at all (email set up and RN_DIGEST not 0). */
 export const digestEnabled = () => digestOn();
