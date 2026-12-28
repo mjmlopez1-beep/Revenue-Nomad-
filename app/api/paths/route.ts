@@ -115,7 +115,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const slow = who ? memberRead(who, "people") : null;
   if (slow) return fail(slow, 429);
   const { what, work } = readOf(token, sp);
-  if (!who) {
+  // While a look runs, how far it is lives in memory and no write says it moved: never a kept answer.
+  if (!who || what === "w2=fw") {
     const r = await work();
     return NextResponse.json(r.value, { status: r.status, headers: noStore });
   }

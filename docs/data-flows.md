@@ -170,6 +170,16 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 - It is never in an email, Slack, a webhook, a workflow, the connector or a pod: only its own page reads it. The waiting people are left out of the admin export with the rest of `State.network`, and go with Disconnect and delete everything and with a closed account.
 - `RN_WARM2` off: today's Warm paths, unchanged, and none of the answers above.
 
+### Find who I know (`RN_FINDWHO`, off by default, on top of `RN_WARM2`, `RN_UI3` and `RN_GOOGLE`)
+
+- What it is (`lib/google/find.ts`, `lib/paths/findwho.ts`, `app/post/ui3/warm2/find/`, `GET /api/paths?w2=fw...`): one button on Warm Paths that reads the member's own Google account, shows them who is there, and keeps the people they tick. The permissions, what is read and what is never read are Connect Google's, unchanged.
+- Before Keep: what the look found is in `State.network[memberId].look`, in the form Connect Google keeps. Only the member's own results page reads it. Nobody in it counts, matches, opens a company, or is shown to a pod, an assistant or an email. Keep and Not now delete it, and unanswered it goes 30 days on (`expireRevoked`). While it runs, the page shows how many people each part has so far, from memory.
+- Connected by this button with nothing kept yet, the daily read waits (`find.hold`). Connected anywhere else, Google comes in at once, as before.
+- After Keep: the people ticked are in the member's network like any contact. The rest are remembered only as hashes, different for each member (`find.out`, `find.skip`), so the daily read does not bring them back. Someone only passed over comes in when their company has an open deal of the member's. People new to the account come in with the daily read. The numbers of the moment before are kept to show for a week (`find.before`).
+- Google's other contacts are addresses Gmail saved by itself. They prove no email was sent, so a person is said to be emailed only where Gmail's headers show it.
+- Deleting: Disconnect and delete everything deletes all of it, as does closing the account. Drop Gmail deletes Gmail's part of a waiting look.
+- `RN_FINDWHO` off: Google connects and reads as before, a waiting `hold` is ignored, and none of the answers above.
+
 ### Your first reply (`RN_FIRST_REPLY`, off by default)
 
 - What it is: for a member in their trial who is set up and looking, the top of Home names up to three companies to write to today and follows what comes back (`lib/firstReply.ts`, `lib/firstReplyServer.ts`, `app/post/ui3/FirstReply.tsx`). It is worked out from the day's own companies, their signals, the member's ways in and their pipeline as each is shown to them, and nothing goes to an outside service. Merlin sends no note.
@@ -307,6 +317,7 @@ Not called: no AI model provider (except Anthropic's API for Merlin drafting or 
 | `RN_FATHOM=1` | off unless set | Fathom: no row in Settings, Connections, no calls to Fathom. | `lib/calls/fathom.ts` `fathomOn` |
 | `RN_CHAT_LIVE=1` | off unless set | New messages show by themselves (server-sent events on `/api/table/live`: a conversation's id and the kind of change, to its own members only, never a word of it). Off: the page checks every 15 seconds, and `/api/table/live` answers 404. | `lib/chatLive.ts` `chatLiveOn` |
 | `RN_WORKFLOWS=1` | off unless set | Workflows (Beta): the Workflows tab says Coming soon, nothing saves, runs or spends, and Messages shows no drafts. | `lib/workflows/run.ts` `workflowsOn` |
+| `RN_FINDWHO=1` | off unless set | Find who I know on Warm Paths. Needs `RN_WARM2=1`, `RN_UI3` and `RN_GOOGLE=1`. Off, Connect Google as it is. | `lib/google/find.ts` `findWhoOn` |
 | `RN_WARM2=1` | off unless set | Warm paths that starts with who to go after now, Go deeper and Keep the right ones. Off, today's Warm paths. | `lib/paths/ways.ts` `warm2On` |
 | `RN_MONEY=1` | off unless set | Money, the new Pipeline's third tab, on top of `RN_PIPE2=1`: no tab, `/api/money` answers 404, nothing of `State.money` is read or written. Privacy 1.11 and `/data` have the words about it either way, and say that it starts once Money is on Your pipeline (`lib/policy/uses.ts` `MONEY_WHEN`). | `lib/pipeline.ts` `moneyOn`, `lib/moneyStore.ts` |
 | `RN_FIRST_REPLY=1` | off unless set | "Your first reply" at the top of a trial member's Home, its three free emails, the notes it remembers were opened, who wrote an email in last, the privacy policy's line about those notes, and two sentences of the note writer: the ask for a role posted as fractional, interim or part-time, and no introduction to someone the member already knows (`MemberProof.newer`, `lib/outreachStory.ts`). Off, all of it is what it was. | `lib/firstReplyWords.ts` `firstReplyOn` |

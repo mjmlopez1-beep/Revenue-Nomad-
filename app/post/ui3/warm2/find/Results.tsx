@@ -4,7 +4,7 @@
  * Who Merlin found in the member's own Google account, before anybody counts. Best matches come ticked; Everyone else does not.
  * The page keeps only what the member changed, and Keep sends that (lib/paths/findwhoCore.ts FwPick), never the list.
  */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { foundHead, dayOf, keepSay, sideHead, tickOf, type FwAll, type FwIcon, type FwResults, type FwRow, type FwTab } from "@/lib/paths/findwhoCore";
 import type { W2Company } from "@/lib/paths/warm2Core";
 import { BrandLogo } from "../../../../ui/BrandLogo";
@@ -41,10 +41,18 @@ export function Results({ nav }: { nav: Nav }) {
   const [picked, setPicked] = useState<FwRow | null>(null);
   const [busy, setBusy] = useState(false);
   const wide = useMedia("(min-width: 1100px)");
-  const f = r.first;
+  // The other tab loads under the same headline and ticks: its counts came with the first one.
+  const seen = useRef<FwResults | null>(null);
+  if (r.first) seen.current = r.first;
+  const f = r.first ?? seen.current;
   const at = f?.at;
   // A newer look: what was ticked was about other rows.
+  const was = useRef(at);
   useEffect(() => {
+    if (was.current === at) return;
+    const first = was.current === undefined;
+    was.current = at;
+    if (first) return;
     setAll({ best: "std", rest: "std" });
     setFlip(new Map());
     setPicked(null);
@@ -147,7 +155,9 @@ export function Results({ nav }: { nav: Nav }) {
             </div>
           </div>
           <div className={`bi-g fw-g${wide && card ? "" : " alone"}`}>
-            {!rows.length ? (
+            {!r.first ? (
+              r.failed ? <Failed what="These people" line={r.failed} retry={r.reload} /> : <Bones rows={7} />
+            ) : !rows.length ? (
               <p className="bi-card bi-pd bi-mute">{tab === "best" ? "Nobody here is at a company that fits you yet." : "Everyone Merlin found is under Best matches."}</p>
             ) : (
               <div className="bi-card bi-tab">
@@ -157,7 +167,8 @@ export function Results({ nav }: { nav: Nav }) {
                       <th scope="col">
                         <label className="fw-all">
                           <input type="checkbox" checked={whole} onChange={toggleAll} aria-label={`Keep everyone under ${tab === "best" ? "Best matches" : "Everyone else"}`} />
-                          Person
+                          <span className="w">Person</span>
+                          <span className="n">Everyone</span>
                         </label>
                       </th>
                       <th scope="col">Company</th>

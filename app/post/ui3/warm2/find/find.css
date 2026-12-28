@@ -1,6 +1,6 @@
 /* "Find who I know" on Warm Paths (RN_FINDWHO). The ground, the buttons, the cards and the tables are Deals' own
    (../../work/pipeline/bi/bi.css); here is only what this page adds. Everything is under .fw. */
-.ui3.ui3 .fw.fw .bi-page { padding-top: 0; }
+.ui3.ui3 .fw.fw .bi-page { padding-top: 14px; }
 .ui3.ui3 .fw h1:focus { outline: none; }
 .ui3 .fw .fw-err { margin: -6px 0 16px; padding: 12px 16px; border: 1px solid #e9b4a8; border-radius: 12px; background: #fbeae6; color: var(--bi-ink); }
 
@@ -66,6 +66,9 @@
 .ui3 .fw .fw-more button span { color: var(--bi-mut); }
 @media (hover: hover) { .ui3.ui3 .fw .fw-more button:hover { background: #f6faf8; } }
 
+/* On a phone the head of the list is only its tick. */
+.ui3 .fw .fw-all .n { display: none; }
+
 /* ---------- less room ---------- */
 @container bi (max-width: 833px) {
   .ui3 .fw .fw-find { grid-template-columns: minmax(0, 1fr); gap: 20px; }
@@ -95,6 +98,8 @@
   .ui3 .fw .bi-tab .fw-found th { display: none; }
   .ui3 .fw .bi-tab .fw-found th:first-child { display: block; width: auto; padding: 0; }
   .ui3 .fw .fw-found .fw-all { min-height: 44px; }
+  .ui3 .fw .fw-all .w { display: none; }
+  .ui3 .fw .fw-all .n { display: inline; }
   .ui3 .fw .fw-found.fw-found td { padding: 0; }
   .ui3 .fw .fw-found td:nth-child(2) { flex: 1 1 45%; }
   .ui3 .fw .fw-found td:nth-child(3) { flex: 0 1 auto; margin-left: auto; }

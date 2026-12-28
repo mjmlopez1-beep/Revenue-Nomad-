@@ -12,7 +12,7 @@ import { ActionError, tableInternals as T, type State } from "../table";
 import { companiesReady, dropLook, isSyncing, keepFound, keepOneFound, lookDidFail, lookRunning, mergedLoose, poolOf, selfTest, startLook } from "../google";
 import { googleConfigured } from "../google/config";
 import { FIND_MAX, LOOK_DAYS, findId, findWhoOn, type NetLook } from "../google/find";
-import { WARMTH_RANK, warmthFor, type MemberNetwork, type NetPerson } from "../google/types";
+import { WARMTH_RANK, warmthFor, type LoosePerson, type MemberNetwork, type NetPerson } from "../google/types";
 import { domainName } from "../google/judge";
 import { isOpen } from "../pipeline";
 import { who } from "./index";
@@ -150,6 +150,8 @@ interface Found {
   best: FwRow[];
   rest: FwRow[];
   allFit: boolean;
+  /** In the look and not on the page (blocked by the member): never kept with the rest. */
+  hide: string[];
 }
 const memo = new WeakMap<State, Map<string, Promise<Found | null>>>();
 
@@ -192,9 +194,11 @@ async function build(cx: Cx, nowMs: number): Promise<Found | null> {
 
   type Got = { row: FwRow; rank: number; warm: number; last: string; fit: boolean };
   const got = new Map<string, Got>();
+  const hide = new Set<string>();
   const put = (p: NetPerson, name: string | null, title: string | null, co: FwRow["co"], reason: keyof typeof RANK | null, say: string) => {
     const member = memberOf(p);
-    if (self({ email: p.email, name, key: p.key }) || hidden.has(p.key) || (member && cx.blockedByMe(member))) return;
+    if (self({ email: p.email, name, key: p.key }) || hidden.has(p.key)) return;
+    if (member && cx.blockedByMe(member)) return void hide.add(findId(m.id, p.key));
     // Someone who keeps out of other members' view is only what the member's own Google says.
     const on = !!member && cx.reach(member);
     const why = reason ?? (on ? "merlin" : null);
@@ -241,14 +245,16 @@ async function build(cx: Cx, nowMs: number): Promise<Found | null> {
     }
     await next();
   }
-  for (const p of mergedLoose(only, true)) {
+  // People at no company on file, and the ones whose name is a fractional's: they are only kept when ticked, like anyone.
+  const away: LoosePerson[] = [...mergedLoose(only, true), ...[look.cal, look.con, look.gm].flatMap((x) => x?.sameName ?? [])];
+  for (const p of away) {
     const name = p.org ?? domainName(p.domain) ?? null;
     if (!got.has(p.key)) put(p, p.name ?? null, p.title ?? null, name ? { id: "", name, site: p.domain ?? null } : null, null, "");
   }
   await next();
   const all = [...got.values()].sort((a, b) => a.rank - b.rank || a.warm - b.warm || b.last.localeCompare(a.last) || a.row.name.localeCompare(b.row.name));
   const best = all.filter((x) => x.rank < 9);
-  return { at: look.at, best: best.map((x) => x.row), rest: all.filter((x) => x.rank >= 9).map((x) => x.row), allFit: best.every((x) => x.fit) };
+  return { at: look.at, best: best.map((x) => x.row), rest: all.filter((x) => x.rank >= 9).map((x) => x.row), allFit: best.every((x) => x.fit), hide: [...hide] };
 }
 
 /** GET /api/paths?w2=fwfound&k=best|rest&from=. */
@@ -292,7 +298,7 @@ export async function fwKeep(token: string | null, q: { at?: unknown; best?: unk
   const left = [...f.best.filter((r) => !kept.has(r.id)), ...f.rest.filter((r) => !kept.has(r.id) && (r.tick || flip.has(r.id) || pick.rest === "none"))].map((r) => r.id);
   const out = [...new Set([...(was?.out ?? []).filter((x) => !kept.has(x)), ...left])];
   const outs = new Set(out);
-  const skip = [...new Set([...(was?.skip ?? []).filter((x) => !kept.has(x) && !outs.has(x)), ...f.rest.map((r) => r.id).filter((x) => !kept.has(x) && !outs.has(x))])];
+  const skip = [...new Set([...(was?.skip ?? []).filter((x) => !kept.has(x) && !outs.has(x)), ...[...f.rest.map((r) => r.id), ...f.hide].filter((x) => !kept.has(x) && !outs.has(x))])];
   const before = numbersOf(cx, await placesOf(cx));
   await keepFound(cx.m.id, f.at, out, skip, { at: new Date(nowMs).toISOString(), ...before });
   return { kept: kept.size, message: kept.size ? `Kept ${plural(kept.size, "person", "people")}.` : "Nobody was kept." };

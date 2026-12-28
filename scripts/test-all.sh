@@ -624,6 +624,8 @@ run noodds npx tsx scripts/test-noodds.mts
 # Warm paths (lib/paths/ways.ts warmOf, rank.ts, app/post/network/WarmPaths.tsx): the lines placed from the data, all four quadrants, fellow fractionals as routes, the locked-match rule, the file without Google, ways_in with RN_PATHS, the page's words, no export. A made-up seed, in process.
 # Warm paths that starts with who to go after now (RN_WARM2): each standing, each source, search, locks, blocks, asks, Keep.
 run warm2 npx tsx scripts/test-warm2.mts
+# Find who I know (RN_FINDWHO): what a look at the member's own Google finds counts nowhere until Keep, who is left out stays out, Disconnect deletes all of it, and off nothing changes.
+run findwho npx tsx scripts/test-findwho.mts
 run warm npx tsx scripts/test-warm.mts
 # On Free a company the member has a real warm path into is open, at no credit, and locks again when the path goes (owner decision 2026-12-10).
 run warmopen npx tsx scripts/test-warmopen.mts
@@ -813,6 +815,8 @@ run ui3 npx tsx scripts/test-ui3.mts
 run layout env LAYOUT_PORT="$PORT" npx tsx scripts/test-layout.mts
 # Warm paths 2 in a browser (RN_WARM2): every relationship and source state at 390 and 1280, the keep screen, Gmail on and off, and the flag off. Its own servers, 7541 up.
 run warm2-pages npx tsx scripts/test-warm2-pages.mts
+# Find who I know in a browser at 1440 and 390 (RN_FINDWHO): the button, looking, who is there, Keep, the page after, a note, and off. Its own servers, 7581 up.
+run findwho-pages npx tsx scripts/test-findwho-pages.mts
 # A held selection never breaks a page (scripts/test-stale-select.mts, release review 2026-12-11): in Chromium on its own server and a made-up seed, Crystal Ball with a real company opened, then 7 days, Today, rapid switching and browser Back, and the same after a row picked in Table and tuning, with no render exception and the sidebar on screen; a page that breaks shows its error inside the page with the sidebar still working and Try again; Proposals' tab and Contracts' filter kept through another page and Back, from the address.
 run stale-select env STALE_PORT="$PORT" npx tsx scripts/test-stale-select.mts
 # The owner audit's app shell (scripts/test-shell-audit.mts, 2026-12-03): sidebar clicks draw in place with no table download, nav and bell counts from one source that hold still, the loading frame in the app's own look, one name per page (Companies, Workflows at ?p=workflows), breadcrumbs that drop a parent whole, the sidebar the same on every page, Coming soon under one line. In process.
