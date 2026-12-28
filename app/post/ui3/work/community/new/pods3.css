@@ -1,6 +1,7 @@
 /* A pod in the look of Dec 28, 2026 (RN_COMM3). Colors, buttons and cards are Deals' own (bi.css) and Community's (community3.css). */
 .ui3.ui3 .cx3-pods .pd-root { --pd-bg: transparent; --pd-gold-wash: var(--cx3-blue); --pd-gold: #6c8bdd; padding: 0; background: none; }
 .ui3 .cx3-pods .pd-page { max-width: none; padding-top: 0; gap: 16px; }
+.ui3 .cx3-pods .pd-only { margin-top: 20px; }
 .ui3.ui3 .cx3-pods .pd-h2 { font-size: var(--m-fs-18); }
 .ui3.ui3 .cx3-pods :is(.pd-tag-gold, .pd-pill-two, .pd-status.doing, .pd-warn) { color: var(--cx3-blue-ink); }
 .ui3.ui3 .cx3-pods :is(.pd-card.pd-ask, .pd-rate) { border-color: var(--bi-line); }
