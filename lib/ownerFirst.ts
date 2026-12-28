@@ -1,0 +1,58 @@
+/**
+ * The new Pipeline and Money for the owner's own account first: RN_PIPE2=owner, RN_MONEY=owner, RN_BI=owner (each beside =1, on
+ * for everyone; anything else is off).
+ *
+ * A switch that says "owner" is off everywhere (lib/pipeline.ts pipe2On, moneyOn, biOn), and on only inside `asOwner`. Two
+ * places go inside it, and only for the owner's own member record (lib/table.ts isOwner: the first address in RN_ADMIN_EMAILS):
+ *
+ *   ownerPage     the owner's own requests for their Pipeline and Money, from their own session. Never while they see Merlin as
+ *                 a member, and never by an address, a header or a setting of the browser.
+ *   ownerRules    bringing the owner's own deals up to date with their calendar and email, whoever asks (lib/pipelineActions.ts
+ *                 detectNow), so a deal's days are kept by one set of rules.
+ *
+ * So what nobody thought of stays off: the connector, emails, Slack, the bell, workflows, jobs, admin, other members and other
+ * admins. Work for everyone that such a request starts leaves it again (`everyones`): the state's one writer, a list that is
+ * kept for later, a workflow. Server only.
+ */
+import { AsyncLocalStorage } from "node:async_hooks";
+
+/** One for every copy of this module in the process. lib/pipeline.ts is in the browser too, so it reads it from here by name. */
+const g = globalThis as { __merlinOwnerFirst?: AsyncLocalStorage<string | undefined> };
+const scope = (g.__merlinOwnerFirst ??= new AsyncLocalStorage<string | undefined>());
+
+/** Does any of the three switches say "owner"? */
+export const ownerFirst = (): boolean => [process.env.RN_PIPE2, process.env.RN_MONEY, process.env.RN_BI].includes("owner");
+/** Run `fn` with the new parts on, as the owner. */
+export const asOwner = <T>(ownerId: string, fn: () => T): T => scope.run(ownerId, fn);
+/** Run `fn` as it runs for everyone. */
+export const everyones = <T>(fn: () => T): T => (scope.getStore() === undefined ? fn() : scope.run(undefined, fn));
+/** `fn`, to be run later in another's turn, still as it was asked here: changes queue, and one writer runs them all. */
+export function askedHere<A extends unknown[], T>(fn: (...a: A) => T): (...a: A) => T {
+  if (!ownerFirst()) return fn;
+  const who = scope.getStore();
+  return (...a) => scope.run(who, () => fn(...a));
+}
+
+const cookieOf = (req: Request, name: string): string | null => {
+  const m = new RegExp(`(?:^|;\\s*)${name}=([^;]+)`).exec(req.headers.get("cookie") ?? "");
+  try {
+    return m ? decodeURIComponent(m[1]) : null;
+  } catch {
+    return m![1];
+  }
+};
+/** The owner's own request for their Pipeline or Money runs with the new parts on. Everyone else's runs as it is. */
+export async function ownerPage<T>(req: Request, fn: () => Promise<T>): Promise<T> {
+  if (!ownerFirst()) return fn();
+  const token = cookieOf(req, "rn_table");
+  if (!token || cookieOf(req, "rn_as_member") === "1" || new URL(req.url).searchParams.get("as") === "member") return fn();
+  const { isOwner, memberForToken } = await import("./table");
+  const me = await memberForToken(token);
+  return me && isOwner(me) ? asOwner(me.id, fn) : fn();
+}
+/** This member's own deals are moved by the rules their pages have. */
+export async function ownerRules<T>(me: { id: string } & Parameters<typeof import("./table").isOwner>[0], fn: () => Promise<T>): Promise<T> {
+  if (!ownerFirst()) return fn();
+  const { isOwner } = await import("./table");
+  return isOwner(me) ? asOwner(me!.id, fn) : everyones(fn);
+}

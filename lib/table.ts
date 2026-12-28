@@ -71,6 +71,7 @@ import { companyStory as companyStoryOf } from "./outreachStory";
 import { photoShows, picFor } from "./pictureCore";
 import type { SetupDraft } from "./setupDraft";
 import { changesDeals } from "./look";
+import { askedHere, everyones } from "./ownerFirst";
 import { publicBase } from "./links";
 import { localDay, realZone } from "./localDay";
 import { closeSync, fsyncSync, openSync, promises as fs, renameSync, statSync, writeFileSync } from "fs";
@@ -2402,9 +2403,9 @@ function mutate<T>(fn: (s: State, seed: Seed) => T, opts: { durable?: boolean; g
   const now = nameNow();
   const by = opts.by ?? (now ? () => now : undefined);
   const p = new Promise<T>((resolve, reject) => {
-    queue.push({ fn: (s, seed) => withNewPeople(s, seed, fn), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
+    queue.push({ fn: askedHere((s, seed) => withNewPeople(s, seed, fn)), by, resolve: resolve as (v: unknown) => void, reject, ...(opts.graph ? { graph: true } : {}), ...(opts.ownGraph ? { ownGraph: true } : {}) });
     // The writer's loop goes on after this change, for everyone: it never starts inside a member's aside, nor at the turn of the first list that saved.
-    if (!flushing) asideNow.exit(() => forAll(() => void flush()));
+    if (!flushing) asideNow.exit(() => everyones(() => forAll(() => void flush())));
   });
   // Durable: answered once the change is on the disk too (a payment's webhook: its sender stops asking once answered).
   return opts.durable ? p.then(async (v) => (await saved(), v)) : p;
