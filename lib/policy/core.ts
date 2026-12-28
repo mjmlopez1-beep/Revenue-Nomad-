@@ -1,5 +1,7 @@
 /**
- * The Privacy Policy's versions (owner, Dec 23, 2026). Version 1.9 covers the people who agree to it as they join
+ * The Privacy Policy's versions (owner, Dec 23, 2026; 1.10 on Dec 28). Version 1.10 is 1.9 with one part more: companies that look
+ * at fractionals (lib/policy/visitors.ts). That part is for everyone, once their own Revenue Nomad profile is linked to Merlin, and
+ * nobody is asked again. Whoever joins now agrees to 1.10 and gets what 1.9 gives. All else is as 1.9 decided it: version 1.9 covers the people who agree to it as they join
  * (lib/policy/agree.ts). Everyone who joined before stays on 1.7: nobody is asked, and nothing 1.9 allows is theirs by a
  * date. It is decided member by member (agree.ts covered), never by the calendar.
  *
@@ -10,11 +12,16 @@
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
 export const POLICY = {
-  version: "1.9",
+  version: "1.10",
   /** The day this version was released: set it to the release day in the commit that ships it. Never a day still to come (scripts/test-legal.mts). */
-  starts: "2026-12-24",
+  starts: "2026-12-28",
   before: { version: "1.7", effective: "2026-12-15" },
 } as const;
+/**
+ * Version 1.9 and its own day, which a later version never moves: people who joined with it stay on it, and the steps part and
+ * the correction in 1.7 are from that day. It stays readable at /privacy?v=1.9, as it was published.
+ */
+export const POLICY_19 = { version: "1.9", starts: "2026-12-24" } as const;
 
 /**
  * How long until something deleted is gone from every backup too, as the policy says it. True of the daily and weekly copies

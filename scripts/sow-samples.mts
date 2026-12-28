@@ -253,7 +253,7 @@ export const SAMPLES: Sample[] = [
     ],
     name: "Dunmere Freight",
     rows: { start: "March 2, 2026", until: "Month to month", notice: "45 days" },
-    asks: ["kind", "amount", "hours", "signed"],
+    asks: ["kind", "amount", "hours", "payments", "signed"],
     said: { ...none, client: { name: "Dunmere Freight, Inc.", quote: "between Dunmere Freight, Inc. (\"Customer\")" }, first_day: { date: "2026-03-02", quote: "effective March 2, 2026" }, notice: { number: 45, unit: "day", quote: "with forty-five (45) days' written notice" } },
   },
   {
@@ -313,7 +313,7 @@ export const SAMPLES: Sample[] = [
     ],
     name: "Norwood Dental",
     rows: { amount: "$15,000 once", start: "January 4, 2027", until: "February 26, 2027" },
-    asks: ["signed"],
+    asks: ["payments", "signed"],
     said: { ...none, client: { name: "Norwood Dental", quote: "Prepared for: Norwood Dental" }, prices: [price("$15,000", "once", "The project fee is a fixed $15,000")], first_day: { date: "2027-01-04", quote: "Work starts on January 4, 2027" }, last_day: { date: "2027-02-26", quote: "is complete by February 26, 2027" } },
   },
   {

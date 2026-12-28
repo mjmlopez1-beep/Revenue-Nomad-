@@ -244,7 +244,33 @@ async function main() {
     check("nobody asked: the sent proposal names who said it", /"It finally holds\." \(Rae Moss, COO\)/.test(proofOf(before.doc)), proofOf(before.doc));
     const listed = async () => JSON.stringify(((await M.listEvidenceTool(ctx, { status: "all" })) as { cases: unknown[] }).cases);
     check("  and so does the connector's list", /Rae Moss, COO/.test(await listed()), await listed());
+    // A first note's proof (lib/table.ts storyProofOf): every word of a case a note can carry, and the note itself.
+    const noteProof = async () => {
+      const was = JSON.stringify((await T.loadState()).evidence!.mem_jordan);
+      await T.tableInternals.mutate((d) => {
+        const c = d.evidence!.mem_jordan.find((q) => q.id === "ev_lark")!;
+        const o = c.outcomes.find((q) => q.before && q.after)!;
+        Object.assign(c, { title: "How Rae Moss got a forecast", outcomes: [{ ...o, k: "Deals Rae ran" }], took: "Six months with Rae Moss", problems: ["Rae Moss sold alone", "Lena Ortiz had no demo script"] });
+      });
+      const { seed, s } = await now();
+      const c = T.storyProofOf(seed, s, "mem_jordan").cases.find((q) => q.id === "ev_lark")!;
+      const me = JSON.stringify(((await T.buildView(JORDAN)).me as { proof?: unknown }).proof ?? null);
+      const OS = await import("../lib/outreachStory");
+      const note = OS.storyNote({
+        company: { name: "Cedar and Pine", locked: false, industry: c.industry, size: c.size, revenue: c.revenue, region: null, triggers: [], shape: null },
+        me: { first: "Jordan", name: "Jordan Avery", as: "a fractional VP Sales", fn: c.fn, proof: { cases: [c], seats: [] } },
+        to: { name: "Ivy Hollis", title: "CEO" },
+      } as unknown as Parameters<typeof OS.storyNote>[0]);
+      await T.tableInternals.mutate((d) => void (d.evidence!.mem_jordan = JSON.parse(was)));
+      return { c, me, note: JSON.stringify(note) };
+    };
+    const n1 = await noteProof();
+    check("  and a first note's proof", n1.c.title === "How Rae Moss got a forecast" && n1.c.outcome?.k === "Deals Rae ran" && /Rae Moss/.test(n1.me) && GONE.test(n1.note), n1);
     await T.nameOffByName("Rae Moss", "Larkspur Learning");
+    const n2 = await noteProof();
+    check("a first note after they asked: their name is out of the case's title, result, time and problems", n2.c.title === "How someone there got a forecast" && n2.c.outcome?.k === "Deals someone there ran" && n2.c.took === "Six months with someone there" && !GONE.test(JSON.stringify(n2.c)), n2.c);
+    check("  everyone else and every number stay", JSON.stringify(n2.c.problems) === JSON.stringify(["Someone there sold alone", "Lena Ortiz had no demo script"]) && n2.c.outcome?.before === n1.c.outcome?.before && n2.c.outcome?.after === n1.c.outcome?.after && n2.c.client === n1.c.client, n2.c);
+    check("  so are what the app drafts from and the note itself", !GONE.test(n2.me) && /someone there/i.test(n2.me) && !GONE.test(n2.note), n2);
 
     const { seed, s } = await now();
     const fresh = (await W.proofFromCases("mem_jordan", ["ev_lark"]))!;

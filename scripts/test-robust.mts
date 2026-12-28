@@ -825,6 +825,8 @@ console.log("\nThe API's routes");
     "api/admin/members",
     // Pilot metrics (lib/table.ts adminMetrics): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/metrics",
+    // Rows that are not companies (lib/notCompaniesAdmin.ts): an admin's cookie only, never as "See it as a member"; Keep it on or off, nothing logged.
+    "api/admin/not-companies",
     // The new admin pages (lib/admin3.ts, RN_ADMIN3): an admin's cookie only, never as "See it as a member"; read only, 404 while off.
     "api/admin/people",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
@@ -940,6 +942,8 @@ console.log("\nThe API's routes");
     // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the
     // address is never kept); script is the site's line, public on purpose; mine is the member's cookie, their own companies and places only. 404 while off.
     "api/visitors", "api/visitors/mine", "api/visitors/script",
+    // Merlin's own public pages (RN_VISITORS_SELF): the kind of page and a time zone, from Merlin's own origin, never from a signed-in browser. Limited, and 404 while off.
+    "api/visitors/self",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.
     // ?hook=: an incoming webhook, that workflow's own secret is the only key.
     "api/workflows2",

@@ -33,7 +33,7 @@ export interface Shape {
   card: string;
   asks: string;
 }
-const shapes = (all: string): Shape[] =>
+export const shapes = (all: string): Shape[] =>
   all
     .trim()
     .split(/^== /m)
@@ -100,13 +100,13 @@ The engagement starts on February 1, 2027 and runs for twelve months.
 It costs $18,000, all in, travel included.
 Work starts on January 4, 2027 and ends on March 26, 2027.
 = client: ? | amount: $18,000 once | start: January 4, 2027 | until: March 26, 2027
-? name [Alderbrook Labs] | signed
+? name [Alderbrook Labs] | payments [At the start / Half and half / At the end] | signed
 == dayrate
 # Interim COO for Dunmere Freight
 My rate is $1,400 a day, plus expenses. I expect it to take 30 days, so $42,000 before expenses.
 I start on January 4, 2027.
 = client: ? | start: January 4, 2027
-? name [Dunmere Freight] | amount [$42,000 once] | until | then | early | notice | signed
+? name [Dunmere Freight] | amount [$42,000 once] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == packages
 # Proposal for Pinecrest Labs
 ## What it costs
@@ -118,7 +118,7 @@ The plan, and a call every week.
 $21,000
 All of the above, and I lead it day to day.
 = client: Pinecrest Labs
-? amount [$12,000 once / $21,000 once] | start | until | signed
+? amount [$12,000 once / $21,000 once] | start | until | payments [At the start / Half and half / At the end] | signed
 == paytable
 # Project for Birchwell Software
 The project fee is $18,000.
@@ -126,7 +126,7 @@ The project fee is $18,000.
 | $9,000 | On signing
 | $9,000 | On completion
 Work starts on January 4, 2027 and is complete by February 26, 2027.
-= client: ? | amount: $18,000 once | start: January 4, 2027 | until: February 26, 2027
+= client: ? | amount: $18,000 once | start: January 4, 2027 | until: February 26, 2027 | payments: Half and half
 ? name [Birchwell Software] | signed
 == hoursrate
 # Year two for Kestrel Bio
@@ -191,7 +191,7 @@ Notice. Three weeks from either side, by email.
 $24,000 covers the whole sprint: half when we begin, half when we finish.
 We start on Monday, January 11, 2027.
 = client: ? | start: January 11, 2027 | until: April 4, 2027
-? name [Kestrel Bio] | amount [$24,000 once] | then | early | notice | signed
+? name [Kestrel Bio] | amount [$24,000 once] | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == program
 # Proposal for Norwood Dental
 I will build a 12 week onboarding program for new front desk staff, and an eight week sprint on pricing.
@@ -210,14 +210,14 @@ For Marcus Bell and Renee Oduya
 From Vera Tran, fractional Chief Product Officer
 The project costs $20,000 and starts on January 4, 2027.
 = client: ? | amount: $20,000 once | start: January 4, 2027
-? name [Marcus Bell and Renee Oduya] | until | signed
+? name [Marcus Bell and Renee Oduya] | until | payments [At the start / Half and half / At the end] | signed
 == cover
 # Filling in as head of sales
 Vera Tran for Norwood Dental
 My fee is $205 an hour. Never more than 60 hours a month.
 We start on Monday, January 4, 2027.
-= client: Norwood Dental | amount: $205 an hour | start: January 4, 2027
-? hours [60 hours] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $205 an hour, up to 60 hours a month | start: January 4, 2027
+? until | then | early | notice | signed
 == title
 # Statement of work
 Prepared for Dana Whitfield, Managing Director Norwood Dental
@@ -322,8 +322,8 @@ The engagement starts on January 4, 2027 and runs for six months.
 Client: Norwood Dental
 The rate is $200 an hour, up to 30 hours a month.
 The engagement starts on January 4, 2027 and runs for six months.
-= client: Norwood Dental | amount: $200 an hour | start: January 4, 2027 | until: July 3, 2027
-? hours [30 hours] | then | early | notice | signed
+= client: Norwood Dental | amount: $200 an hour, up to 30 hours a month | start: January 4, 2027 | until: July 3, 2027
+? then | early | notice | signed
 == recent
 # Proposal for Norwood Dental
 The retainer is $7,000 a month from January 4, 2027.
@@ -375,7 +375,7 @@ We agreed on 7k a month from the 4th of January 2027, with a three month minimum
 Client: Norwood Dental
 The project fee is $20,000. A deposit of $10,000 is due on signing and the balance of $10,000 on completion.
 Work starts January 4, 2027 and should take about eight weeks.
-= client: Norwood Dental | amount: $20,000 once | start: January 4, 2027
+= client: Norwood Dental | amount: $20,000 once | start: January 4, 2027 | payments: Half and half
 ? until [February 28, 2027] | signed
 == optout
 Client: Norwood Dental
@@ -383,7 +383,7 @@ Retainer: $9,000/month
 Term: 12 months from January 4, 2027
 Either party may opt out at the end of month 3, 6 or 9 with 15 days' notice.
 = client: Norwood Dental | amount: $9,000 a month | start: January 4, 2027 | until: January 3, 2028 | notice: 15 days
-? then | early [No / Yes, 15 days' notice / Not sure] | signed
+? then | early [No / Yes, 15 days' notice / Yes, once by April 3 / Not sure] | signed
 == discount
 Client: Norwood Dental
 My normal rate is $10,000 a month. For Norwood Dental I will do it for $8,000 a month for the first six months.
@@ -464,7 +464,7 @@ Your school year runs from August 16, 2027 to May 26, 2028.
 Client: Norwood Dental
 10 hours/week @ $250/hr, invoiced monthly. Start 1/4/27. No minimum.
 = client: Norwood Dental | minHours: None
-? amount [$250 an hour] | hours | start [January 4, 2027 / April 1, 2027] | until | then | early | notice | signed
+? amount [$250 an hour] | start [January 4, 2027 / April 1, 2027] | until | then | early | notice | signed
 == weekly
 Client: Norwood Dental
 Fee: $2,500/week for 12 weeks. Start: January 4, 2027.
@@ -477,7 +477,7 @@ Client: Norwood Dental
 | Draft plan | February 1, 2027 | $8,000
 | Final plan | March 1, 2027 | $8,000
 | Total | | $24,000
-= client: Norwood Dental | amount: $24,000 once | start: January 4, 2027
+= client: Norwood Dental | amount: $24,000 once | start: January 4, 2027 | payments: $8,000 on January 4 | payments1: $8,000 on February 1 | payments2: $8,000 on March 1
 ? until | signed
 == annual
 Client: Norwood Dental
@@ -490,7 +490,7 @@ Client: Norwood Dental
 My rate is $225 an hour. You will be billed for at least 20 hours every month, used or not.
 The engagement starts January 4, 2027.
 = client: Norwood Dental | amount: $225 an hour | minHours: 20 hours | start: January 4, 2027
-? hours | until | then | early | notice | signed
+? hours [Not sure] | until | then | early | notice | signed
 == retro
 # Statement of Work
 Client: Norwood Dental
@@ -639,7 +639,7 @@ Client: Norwood Dental
 Services are billed at $200 per hour, not to exceed $50,000 in total without written approval.
 Work starts on January 4, 2027.
 = client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
-? hours | until | then | early | notice | signed
+? hours [Not sure] | until | then | early | notice | signed
 == quarterbilled
 Client: Norwood Dental
 The fee is $15,000 per quarter, billed monthly at $5,000.
@@ -703,7 +703,7 @@ Date: December 20, 2026
 Client: Norwood Dental
 $6,000 per month. January is prorated to $5,400 because work starts January 4, 2027.
 = client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027
-? until | then | early | notice | signed
+? until | then | early | notice | first [$5,400, then full months from February 1 / $5,400 / No, the same] | signed
 == freeweek
 Client: Norwood Dental
 Your first two weeks are free. After that the fee is $6,000 a month. We start on January 4, 2027.
@@ -755,7 +755,7 @@ We begin with a 90-day pilot at $4,000 a month from January 11, 2027. If we both
 Client: Norwood Dental
 Phase 1 (January 2027): $12,000 fixed. Phase 2 (February to June 2027): $7,000 a month.
 = client: Norwood Dental
-? amount [$12,000 once / $7,000 a month] | start | until | then | early | notice | signed
+? amount [$12,000 once / $7,000 a month] | start | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == days2
 Client: Norwood Dental
 I will work Tuesdays and Thursdays at $1,800 a day, about $14,400 a month. Start: January 5, 2027.
@@ -870,7 +870,7 @@ Fee: $8,000 a month from January 4, 2027.
 This Agreement is between Harborline Data, LLC ("Agency") and Vera Tran ("Contractor"). The Agency has placed the Contractor with its client, Norwood Dental.
 The Agency will pay the Contractor $150 per hour. The assignment runs from January 4, 2027 to June 30, 2027.
 = client: Harborline Data | amount: $150 an hour | start: January 4, 2027 | until: June 30, 2027
-? hours | then | early | notice | signed
+? hours [Not sure] | then | early | notice | signed
 == lateday
 Client: Norwood Dental
 Fee: $8,000 a month from January 4, 2027.
@@ -881,7 +881,7 @@ A late fee of 1.5% a month applies after 30 days. Reports are due by January 31,
 Client: Norwood Dental
 Fee: $8,000 a month. The first invoice is $4,000 for the half month from January 18, 2027. The engagement ends July 31, 2027.
 = client: Norwood Dental | amount: $8,000 a month | start: January 18, 2027 | until: July 31, 2027
-? then | early | notice | signed
+? then | early | notice | first [$4,000, then full months from February 1 / $4,000 / No, the same] | signed
 == equity
 Client: Norwood Dental
 Fee: $5,000 a month in cash and $3,000 a month in stock. Start: January 4, 2027. Term: 12 months.
@@ -1043,7 +1043,7 @@ Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. Term: 6 months.
 Each side may stop with 30 days' notice, but not before March 31, 2027.
 = client: Norwood Dental | amount: $6,000 a month | start: January 4, 2027 | until: July 3, 2027 | notice: 30 days
-? then | early [No / Yes, 30 days' notice / Not sure] | signed
+? then | early [No / Yes, 30 days' notice / Yes, once by March 31 / Not sure] | signed
 == notbefore2
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. Term: 6 months.
@@ -1127,7 +1127,7 @@ A full-time CFO costs about $25,000 a month. I cost $7,000 a month, starting Jan
 Client: Norwood Dental
 Coaching is $1,500 a month per manager, for four managers, starting January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | hours | until | then | early | notice | signed
+? kind | amount | hours [Not sure] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == tiers3
 Client: Norwood Dental
 Light $4,000 a month. Standard $7,000 a month. Full $11,000 a month. Norwood Dental chose Standard, from January 4, 2027.
@@ -1147,12 +1147,12 @@ $2,000 a week from January 4, 2027 for 26 weeks.
 Client: Norwood Dental
 $200 an hour, capped at $8,000 a month, from January 4, 2027.
 = client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
-? hours | until | then | early | notice | signed
+? hours [Not sure] | until | then | early | notice | signed
 == hourslabel
 Client: Norwood Dental
 Rate: $200/hour. Minimum 20 hours a month. From January 4, 2027.
 = client: Norwood Dental | amount: $200 an hour | minHours: 20 hours
-? hours | start | until | then | early | notice | signed
+? hours [Not sure] | start | until | then | early | notice | signed
 == overage2
 Client: Norwood Dental
 $6,000 a month for 30 hours, from January 4, 2027. Extra hours at $220.
@@ -1177,7 +1177,7 @@ $5,000 a month from January 4, 2027. Travel is billed at cost, up to $1,000 a mo
 Client: Norwood Dental
 $5,000 a month plus 8% sales tax, from January 4, 2027.
 = client: Norwood Dental
-? kind | amount | hours | start | until | then | early | notice | signed
+? kind | amount | hours [Not sure] | start | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == latefee
 Client: Norwood Dental
 $5,000 a month from January 4, 2027. Late payments carry 1.5% a month.
@@ -1296,12 +1296,12 @@ $5,000 a month from January 4, 2027. A 12-month roadmap is ready by February.
 Client: Norwood Dental
 A 6-week audit for $12,000, starting January 4, 2027. If it goes well, we talk about a monthly retainer.
 = client: Norwood Dental
-? amount [$12,000 once] | start | until | then | early | notice | signed
+? amount [$12,000 once] | start | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == projectoption
 Client: Norwood Dental
 A 6-week audit for $12,000, starting January 4, 2027. After that you may continue at $5,000 a month.
 = client: Norwood Dental
-? amount [$12,000 once / $5,000 a month] | start | until | then | early | notice | signed
+? amount [$12,000 once / $5,000 a month] | start | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == extendmay
 Client: Norwood Dental
 $5,000 a month from January 4, 2027 for six months. It may be extended if both sides agree in writing.
@@ -1591,7 +1591,7 @@ Fee: $6,000 a month from January 4, 2027. No minimum commitment. You can cancel 
 Client: Norwood Dental
 Rate: $200 an hour, 20 hours a month minimum, from January 4, 2027. You can cancel anytime with 30 days' notice.
 = client: Norwood Dental | amount: $200 an hour | minHours: 20 hours | early: With 30 days' notice | notice: 30 days
-? hours | start | until | then | signed
+? hours [Not sure] | start | until | then | signed
 == inwhich
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. Term: 12 months.
@@ -1731,23 +1731,23 @@ Fee: $6,000 a month from January 4, 2027. This SOW covers a 12-month plan. The t
 == hoursweek
 Client: Norwood Dental
 Rate: $200 an hour, about 10 hours a week, from January 4, 2027.
-= client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
-? hours | until | then | early | notice | signed
+= client: Norwood Dental | amount: $200 an hour, about 10 hours a week | start: January 4, 2027
+? until | then | early | notice | signed
 == hoursrange
 Client: Norwood Dental
 Rate: $200 an hour, 10 to 15 hours a week, from January 4, 2027.
 = client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
-? hours | until | then | early | notice | signed
+? hours [10 hours a week / Not sure] | until | then | early | notice | signed
 == hoursupto
 Client: Norwood Dental
 Rate: $200 an hour, up to 40 hours a month, from January 4, 2027.
-= client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
-? hours [40 hours] | until | then | early | notice | signed
+= client: Norwood Dental | amount: $200 an hour, up to 40 hours a month | start: January 4, 2027
+? until | then | early | notice | signed
 == minweek
 Client: Norwood Dental
 Rate: $200 an hour with a minimum of 10 hours a week, from January 4, 2027.
 = client: Norwood Dental | amount: $200 an hour | start: January 4, 2027
-? hours | minHours [None] | until | then | early | notice | signed
+? hours [Not sure] | minHours [None] | until | then | early | notice | signed
 == docusign
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027.
@@ -1831,22 +1831,22 @@ Day rate: $1,500, four days a month. Start: January 4, 2027.
 Client: Norwood Dental
 Fee: $6,000. Paid monthly. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? amount [$6,000 a month / $6,000 once] | until | then | early | notice | signed
+? amount [$6,000 a month / $6,000 once] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == feeterm
 Client: Norwood Dental
 Fee: $6,000. Term: 6 months. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027 | until: July 3, 2027
-? amount [$6,000 a month / $6,000 once] | then | early | notice | signed
+? amount [$6,000 a month / $6,000 once] | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == retainerterm
 Client: Norwood Dental
 Retainer: $6,000. Term: 6 months. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027 | until: July 3, 2027
-? amount [$6,000 a month / $6,000 once] | then | early | notice | signed
+? amount [$6,000 a month / $6,000 once] | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == feeperseat
 Client: Norwood Dental
 Fee: $600 per seat per month, for ten seats. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | hours | until | then | early | notice | signed
+? kind | amount | hours [Not sure] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == lastinvoice
 Client: Norwood Dental
 Fee: $6,000 a month from January 4, 2027. The last invoice is sent on June 30, 2027.
@@ -1888,7 +1888,7 @@ Fee: $6000/mo from Jan 4 2027
 Client: Norwood Dental
 Fee: 6,000 a month from January 4, 2027
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | hours | until | then | early | notice | signed
+? kind | amount | hours [Not sure] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == usd2
 Client: Norwood Dental
 Fee: USD 6,000 per month, from January 4, 2027
@@ -1903,7 +1903,7 @@ Fee: CAD $6,000 per month, from January 4, 2027
 Client: Norwood Dental
 Fee: $2,500 per board pack, one pack a month. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? kind | amount | hours | until | then | early | notice | signed
+? kind | amount | hours [Not sure] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == success
 Client: Norwood Dental
 Fee: $6,000 a month, plus 2% of the money raised. Start: January 4, 2027.
@@ -1918,12 +1918,12 @@ A minimum retainer of $6,000 a month applies. Start: January 4, 2027.
 Client: Norwood Dental
 A block of 40 hours for $8,000. Start: January 4, 2027.
 = client: Norwood Dental | start: January 4, 2027
-? amount [$8,000 a month / $8,000 once] | until | then | early | notice | signed
+? amount [$8,000 a month / $8,000 once] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == equalpay
 Client: Norwood Dental
 $36,000 in six equal monthly payments. Start: January 4, 2027. End: June 30, 2027.
 = client: Norwood Dental | start: January 4, 2027 | until: June 30, 2027
-? kind | amount | hours | then | early | notice | signed
+? kind | amount | hours [Not sure] | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == exhibit
 STATEMENT OF WORK NO. 3
 Under the Consulting Agreement dated March 2, 2026 between Tran Advisory and Norwood Dental, Inc.
@@ -1983,7 +1983,7 @@ Client: Norwood Dental
 | February 2027 | $6,000
 | March 2027 | $6,000
 = client: Norwood Dental
-? amount [$4,000 a month / $6,000 a month] | start | until | then | early | notice | signed
+? amount [$16,000 once] | start | until | payments [On 3 set dates / At the start / Half and half / At the end] | signed
 == table5
 Client: Norwood Dental
 | Month | Fee
@@ -1992,7 +1992,7 @@ Client: Norwood Dental
 | March 2027 | $6,000
 | Total | $18,000
 = client: Norwood Dental
-? amount [$18,000 once] | start | until | then | early | notice | signed
+? amount [$18,000 once] | start | until | then | early | notice | payments [On 3 set dates / At the start / Half and half / At the end] | signed
 == table6
 Client: Norwood Dental
 | Phase | When | Fee
@@ -2110,12 +2110,12 @@ $240 an hour, billed monthly. We expect 25 hours a month. Start: January 4, 2027
 Client: Norwood Dental
 Rate: $240 an hour. Expected hours: 25 a month. Start: January 4, 2027.
 = client: Norwood Dental | amount: $240 an hour | start: January 4, 2027
-? hours | until | then | early | notice | signed
+? hours [Not sure] | until | then | early | notice | signed
 == hourlymin
 Client: Norwood Dental
 Rate: $240 an hour, with at least 15 hours billed each month. Start: January 4, 2027.
 = client: Norwood Dental | amount: $240 an hour | start: January 4, 2027
-? hours | minHours [None] | until | then | early | notice | signed
+? hours [Not sure] | minHours [None] | until | then | early | notice | signed
 == dayweek
 Client: Norwood Dental
 $1,400 a day, two days a week. Start: January 4, 2027. End: June 30, 2027.
@@ -2125,17 +2125,17 @@ $1,400 a day, two days a week. Start: January 4, 2027. End: June 30, 2027.
 Client: Norwood Dental
 Project fee: $24,000. Work runs January 4 to March 26, 2027.
 = client: Norwood Dental | amount: $24,000 once | start: January 4, 2027 | until: March 26, 2027
-? signed
+? payments [At the start / Half and half / At the end] | signed
 == projecthalf
 Client: Norwood Dental
 Fixed price: $24,000. 50% on signing, 50% on delivery. Delivery: March 26, 2027.
-= client: Norwood Dental | amount: $24,000 once
+= client: Norwood Dental | amount: $24,000 once | payments: Half and half
 ? start | until | signed
 == projectnotice
 Client: Norwood Dental
 Fixed price: $24,000 for the project, which starts January 4, 2027 and is done by March 26, 2027. Either side may stop with 10 days' notice.
 = client: Norwood Dental | amount: $24,000 once
-? start [January 4, 2027] | until | signed
+? start [January 4, 2027] | until | payments [At the start / Half and half / At the end] | signed
 == projectretainer
 Client: Norwood Dental
 Phase 1: pricing audit, $12,000 fixed, January 4 to January 29, 2027. Phase 2: retainer, $6,000 a month, February 1 to July 31, 2027.
@@ -2266,7 +2266,7 @@ Project: CRM clean-up for Larkfield Energy
 Price: $36,000, paid in three parts: $12,000 when we start, $12,000 at the halfway review, $12,000 when we finish.
 Dates: February 8 to April 30, 2027
 = client: ? | amount: $36,000 once | start: February 8, 2027 | until: April 30, 2027
-? name [Larkfield Energy] | signed
+? name [Larkfield Energy] | payments [On 3 set dates / At the start / Half and half / At the end] | signed
 == advisory1
 Advisory agreement with Millbrook AI, Inc.
 Cash: $2,500 per month.
@@ -2276,8 +2276,8 @@ Term: 24 months from February 1, 2027. Either side can end this with 14 days' no
 ? name [Millbrook AI] | amount [$2,500 a month] | then | signed
 == hourly1
 Juniper Field will pay $225 per hour for time worked, up to 40 hours a month unless both sides agree to more in writing. Work begins February 1, 2027 and goes on until either party gives 14 days' notice.
-= client: ? | amount: $225 an hour | start: February 1, 2027 | until: Month to month | notice: 14 days
-? name [Juniper Field] | hours [40 hours] | signed
+= client: ? | amount: $225 an hour, up to 40 hours a month | start: February 1, 2027 | until: Month to month | notice: 14 days
+? name [Juniper Field] | signed
 == advance1
 Client: Harborline Data
 The fee is $27,000 per quarter in advance, which is $9,000 a month. Year one runs from January 1 to December 31, 2027.
@@ -2286,8 +2286,8 @@ The fee is $27,000 per quarter in advance, which is $9,000 a month. Year one run
 == weekhours
 Client: Birchwell Software
 Ten hours a week at $200 an hour, starting February 1, 2027 and ending July 30, 2027. Invoiced every two weeks.
-= client: Birchwell Software | amount: $200 an hour | start: February 1, 2027 | until: July 30, 2027
-? hours | then | early | notice | signed
+= client: Birchwell Software | amount: $200 an hour, about 10 hours a week | start: February 1, 2027 | until: July 30, 2027
+? then | early | notice | signed
 == ramp1
 Client: Alderbrook Labs
 Month one is a ramp-up at half days: $4,000. From month two the fee is $8,000 a month. Start: February 1, 2027. The first commitment is six months.
@@ -2342,12 +2342,12 @@ Client: Alderbrook Labs
 | Marcus Bell | Analyst | $140 an hour
 Start: February 1, 2027
 = client: Alderbrook Labs | start: February 1, 2027
-? amount [$250 an hour / $140 an hour] | hours | until | then | early | notice | signed
+? amount [$250 an hour / $140 an hour] | hours [Not sure] | until | then | early | notice | signed
 == estimate
 Client: Alderbrook Labs
 Estimated hours: 120. Rate: $210 an hour. Estimated total: $25,200. Start: February 1, 2027. Target finish: April 30, 2027.
 = client: Alderbrook Labs | amount: $210 an hour | start: February 1, 2027
-? hours | until | then | early | notice | signed
+? hours [120 hours in all / Not sure] | until | then | early | notice | signed
 == tobegin
 Client: Alderbrook Labs
 Work begins once this is signed and the deposit of $3,000 is paid. The fee is $6,000 a month.
@@ -2373,7 +2373,7 @@ Proposal for Larkfield Energy
 The work takes 14 weeks and costs $42,000, one third up front and the rest in two payments. I can begin on February 8, 2027.
 If you like how it goes, we can talk about a monthly retainer of $6,000 afterwards.
 = client: Larkfield Energy | start: February 8, 2027
-? amount [$42,000 once / $6,000 a month] | until | then | early | notice | signed
+? amount [$42,000 once / $6,000 a month] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == prose3
 Alderbrook Labs, meet your part-time head of sales.
 What it costs: $8,400 a month. What it covers: two days a week with the team and one board call a month. When: from February 15, 2027. For how long: six months, and then we decide together.
@@ -2407,17 +2407,17 @@ MINIMUM HOURS PER MONTH | 20
 START DATE | February 1, 2027
 END DATE | Open
 = client: Birchwell Software | amount: $230 an hour | minHours: 20 hours | start: February 1, 2027 | until: Month to month
-? hours | notice | signed
+? hours [Not sure] | notice | signed
 == minhours2
 Client: Birchwell Software
 $230 an hour with a 20-hour monthly minimum. Start: February 1, 2027. No end date.
 = client: Birchwell Software | amount: $230 an hour | minHours: 20 hours | start: February 1, 2027
-? hours | until | then | early | notice | signed
+? hours [Not sure] | until | then | early | notice | signed
 == prepaid2
 Client: Birchwell Software
 A block of 60 hours for $12,600, used within six months of February 1, 2027.
 = client: Birchwell Software
-? amount [$12,600 a month / $12,600 once] | start | until | then | early | notice | signed
+? amount [$12,600 a month / $12,600 once] | start | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == paidnet
 Client: Dunmere Freight
 Fee: $5,500 per month. Payment terms: net 30. Start: February 1, 2027. Cancel any time.
@@ -2494,7 +2494,7 @@ Fee: $8,000 a month, up to a total of $48,000. Start: February 1, 2027.
 Client: Kestrel Bio
 Fee: $8,000 a month for the first 40 hours, then $210 for each hour after that. Start: February 1, 2027.
 = client: Kestrel Bio | start: February 1, 2027
-? amount [$8,000 a month / $210 an hour] | hours | until | then | early | notice | signed
+? amount [$8,000 a month / $210 an hour] | hours [Not sure] | until | then | early | notice | signed
 == paidby
 Kestrel Bio will be invoiced by Tran Advisory for $8,000 on the first of every month, February through July 2027.
 = client: ? | amount: $8,000 a month
@@ -2592,7 +2592,7 @@ Time. We start on January 11, 2027. The engagement continues until the sale clos
 Sincerely,
 Vera Tran
 = client: Dunmere Freight | amount: $10,500 a month | start: January 11, 2027 | notice: 30 days
-? until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+? share [Yes / No] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
 == long7
 INVOICE 1042
 Tran Advisory
@@ -2611,14 +2611,14 @@ Rate: $260/hour
 Estimated hours: 80
 Not to exceed: $22,000
 = client: Kestrel Bio | amount: $260 an hour | start: January 11, 2027 | until: March 12, 2027
-? hours | then | early | notice | signed
+? hours [80 hours in all / Not sure] | then | early | notice | signed
 == long9
 # Fractional CRO: offer
 Pinecrest Labs would like Vera Tran to join two days a week from February 1, 2027.
 Pinecrest Labs will pay $11,000 a month plus a bonus of $5,000 for each new hospital group signed.
 Either of us may end this with four weeks' notice. Before May 1, 2027 neither of us will.
 = client: ? | amount: $11,000 a month | start: February 1, 2027 | notice: 28 days
-? name [Pinecrest Labs] | until | then | early [No / Yes, 28 days' notice / Not sure] | signed
+? name [Pinecrest Labs] | share [Yes / No] | until | then | early [No / Yes, 28 days' notice / Not sure] | signed
 == long10
 # Terms
 - Client: Coppervale Health
@@ -2640,7 +2640,7 @@ Client: Alderbrook Labs
 Six weeks, $18,000. Half before we start and half when we are done. Starts on Monday, February 1, 2027.
 If the work goes past six weeks because of us, there is no extra charge. If it is because of you, extra weeks are $3,000 each.
 = client: Alderbrook Labs
-? amount [$18,000 a month / $18,000 once] | start [February 1, 2027] | until | then | early | notice | signed
+? amount [$18,000 a month / $18,000 once] | start [February 1, 2027] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == real1
 # Services agreement
 This agreement is between Coppervale Health, LLC ("Coppervale") and Vera Tran ("Vera").
@@ -2668,7 +2668,7 @@ Date: December 18, 2026. Good for 30 days.
 | Follow-up month | 2 | $3,000 | $6,000
 | Total | | | $10,500
 = client: ? | amount: $10,500 once
-? name [Juniper Field] | start | until | signed
+? name [Juniper Field] | start | until | payments [At the start / Half and half / At the end] | signed
 == real4
 Agreement for part-time finance help
 Who: Alderbrook Labs and Vera Tran
@@ -2684,7 +2684,7 @@ Dana, you told me Norwood Dental has three offices, $6.2 million in revenue and 
 I will fix the front desk in ten weeks. The price is $27,500. You pay $9,500 when we begin, $9,000 at week five and $9,000 at the end.
 I can begin the week of January 18, 2027.
 = client: ? | amount: $27,500 once
-? name [Norwood Dental] | start [January 18, 2027] | until | signed
+? name [Norwood Dental] | start [January 18, 2027] | until | payments [At the start / Half and half / At the end] | signed
 == real6
 MEMORANDUM OF AGREEMENT
 Kestrel Bio engages Tran Advisory for interim HR leadership.
@@ -2708,7 +2708,7 @@ Subscription: Standard, $4,200 per month, billed quarterly in advance ($12,600)
 Service start: January 15, 2027
 Initial subscription term: 12 months. Renews yearly unless either party cancels 60 days before renewal.
 = client: Harborline Data | start: January 15, 2027
-? kind | amount | hours | until | early | notice | signed
+? kind | amount | hours [Not sure] | until | early | notice | payments [At the start / Half and half / At the end] | signed
 == real9
 # Agreement
 1. The Client is Dunmere Freight Company.
@@ -2759,7 +2759,7 @@ Dunmere Freight asked for help with three things: a new pay plan, a sales foreca
 | Hiring | 8 | $16,000
 All three together: $30,000. Work begins on January 25, 2027.
 = client: ? | start: January 25, 2027
-? name [Dunmere Freight] | amount [$30,000 once / $7,500 once / $9,000 once] | until | signed
+? name [Dunmere Freight] | amount [$30,000 once / $7,500 once / $9,000 once] | until | payments [At the start / Half and half / At the end] | signed
 == live3
 Retainer agreement
 Coppervale Health ("you") and Tran Advisory ("I")
@@ -2802,7 +2802,7 @@ Invoices: 40% on February 1, 2027, 30% on March 15, 2027, 30% on delivery
 Delivery: April 30, 2027
 Support after delivery: $2,000 a month for three months, if you want it
 = client: ?
-? name [Larkfield Energy] | amount [$38,000 once / $2,000 a month] | start | until | then | early | notice | signed
+? name [Larkfield Energy] | amount [$38,000 once / $2,000 a month] | start | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == live8
 # Agreement of services
 Harborline Data, Inc. (Customer)
@@ -2905,7 +2905,7 @@ Duration: 90 days
 Price: $15,000, of which $5,000 is due at signature
 Early termination by customer: work done to date is payable
 = client: Juniper Field | until: 90 days from the first day
-? amount [$15,000 a month / $15,000 once] | start | then | early | notice | signed
+? amount [$15,000 a month / $15,000 once] | start | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == work9
 Millbrook AI
 Fractional RevOps
@@ -2984,7 +2984,7 @@ Timeline: 6 weeks from kickoff
 Kickoff: within two weeks of signing
 Payment: $12,000 on signing, $12,000 on the final readout
 Cancellation: if you cancel after kickoff, the first payment is kept
-= client: ? | amount: $24,000 once
+= client: ? | amount: $24,000 once | payments: Half and half
 ? name [Harborline Data] | start | until [6 weeks] | signed
 == turn7
 # Addendum A
@@ -3053,7 +3053,7 @@ Norwood Dental
 Retainer: $4,000 (January), $4,000 (February), $6,000 (March and on), 2027
 Notice: 30 days
 = client: ? | early: With 30 days' notice | notice: 30 days
-? name [Norwood Dental] | amount [$4,000 a month / $4,000 once] | start | until | then | signed
+? name [Norwood Dental] | amount [$4,000 a month / $4,000 once] | start | until | then | payments [At the start / Half and half / At the end] | signed
 == end6
 Client: Juniper Field
 You pay $6,000 in January 2027 and $4,000 a month from February 2027.
@@ -3146,7 +3146,7 @@ Dates: 01/18/2027 - 07/16/2027
 Cancellation: 14 days notice
 Invoicing: monthly, net 30
 = client: Harborline Data | amount: $195 an hour | start: January 18, 2027 | until: July 16, 2027 | early: With 14 days' notice | notice: 14 days
-? hours | then | signed
+? hours [Not sure] | then | signed
 == last5
 # Renewal letter
 Dana, our agreement runs out on January 31, 2027. I'd like to keep going.
@@ -3181,7 +3181,7 @@ A. Project: fix the forecast in six weeks, $14,000
 B. Retainer: own the forecast, $5,500 a month, three months at least
 Pick one and I start on February 1, 2027.
 = client: ? | start: February 1, 2027
-? name [Pinecrest Labs] | amount [$14,000 once / $5,500 a month] | until | then | early | notice | signed
+? name [Pinecrest Labs] | amount [$14,000 once / $5,500 a month] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == last9
 # Statement of Work
 This Statement of Work is effective January 1, 2027 between Alderbrook Labs ("Client") and Tran Advisory ("Contractor").
@@ -3343,7 +3343,7 @@ Start: February 1, 2027
 Notice: [ ] days
 Term: [6] months
 = client: Pinecrest Labs | start: February 1, 2027
-? kind | amount | hours | until [Month to month / 6 months] | then | early | notice | signed
+? kind | amount | hours [Not sure] | until [Month to month / 6 months] | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == full1
 # Statement of Work No. 1
 This Statement of Work ("SOW") is issued under the Master Services Agreement dated November 30, 2026 (the "MSA") between Harborline Data, Inc. ("Customer") and Tran Advisory LLC ("Provider").
@@ -3385,7 +3385,7 @@ Milestones
 3. Cash forecast handed over: $4,000, due March 12, 2027
 Project total: $15,000
 I begin on January 6, 2027. Extra work is $190 an hour and only with your OK.
-= client: Dunmere Freight | amount: $15,000 once | start: January 6, 2027
+= client: Dunmere Freight | amount: $15,000 once | start: January 6, 2027 | payments: $6,000 on January 29 | payments1: $5,000 on February 19 | payments2: $4,000 on March 12
 ? until | signed
 == full4
 # First amendment to the Statement of Work
@@ -3407,7 +3407,7 @@ Start date: January 25, 2027
 Minimum commitment: three months
 Notice after that: 30 days
 = client: Pinecrest Labs | amount: $8,000 a month | start: January 25, 2027 | until: April 24, 2027 | notice: 30 days
-? then | early [No / Yes, 30 days' notice / Not sure] | signed
+? share [Yes / No] | then | early [No / Yes, 30 days' notice / Not sure] | signed
 == full6
 # Consultancy Agreement
 Dated 14 December 2026
@@ -3454,7 +3454,7 @@ Total | $21,000
 Work begins January 18, 2027 and ends April 30, 2027.
 Notice to stop early: 10 business days.
 = client: Kestrel Bio | start: January 18, 2027 | until: April 30, 2027 | early: With 14 days' notice | notice: 14 days
-? amount [$21,000 once] | then | signed
+? amount [$21,000 once] | then | payments [On 4 set dates / At the start / Half and half / At the end] | signed
 == full10
 # Interim CFO, terms in one page
 Company: Juniper Field Co.
@@ -3483,7 +3483,7 @@ $2,250 per week, billed every four weeks ($9,000).
 5.0 TERM AND TERMINATION
 Twelve weeks from the Effective Date. Either party may terminate with one (1) week's written notice.
 = client: Dunmere Freight | start: January 4, 2027 | until: March 28, 2027 | early: With 7 days' notice | notice: 7 days
-? amount [$9,750 a month / $9,000 once] | then | signed
+? amount [$9,750 a month / $9,000 once] | then | payments [At the start / Half and half / At the end] | signed
 == real2
 # Proposal and agreement
 To: Dana Whitfield, Norwood Dental
@@ -3495,7 +3495,7 @@ What it costs: $5,500 a month. The first invoice is prorated.
 How long: through the end of June, and then we decide together.
 How to stop: tell me a month before.
 = client: Norwood Dental | amount: $5,500 a month | start: January 11, 2027
-? until | then | early | notice | signed
+? until | then | early | notice | first [$3,726, then full months from February 1 / No, the same] | signed
 == real3
 # Agreement
 between
@@ -3521,14 +3521,14 @@ Total | $53,760.00
 Service period | 01/01/2027 - 06/30/2027
 Payment | Monthly, in advance
 = client: Kestrel Bio
-? amount [$8,960 a month / $53,760 once] | start [January 1, 2027] | until | then | early | notice | signed
+? amount [$8,960 a month / $53,760 once] | start [January 1, 2027] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == real5
 Advisory agreement
 Between Pinecrest Labs and Vera Tran, dated January 2, 2027
 Vera will advise the founders on pricing and sales for a flat $2,000 each month. There is no end date. Either side can stop at the end of any month by email.
 Vera also gets 0.1% of the company in options that vest over 12 months.
 = client: Pinecrest Labs
-? kind | amount | hours | start | until | then | early | notice | signed
+? kind | amount | hours [Not sure] | start | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == real6
 # SOW: Demand generation reset
 Client: Birchwell Software
@@ -3585,7 +3585,7 @@ Fee: 50% ($9,000) at the start and 50% ($9,000) at the end
 Start: January 18, 2027
 Finish: March 12, 2027
 = client: ? | start: January 18, 2027
-? name [Millbrook AI] | kind | amount | hours | until | then | early | notice | signed
+? name [Millbrook AI] | kind | amount | hours [Not sure] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == real12
 # Scope and fees
 Client: Norwood Dental
@@ -3616,7 +3616,7 @@ By: ______________________
 Vera Tran
 Date: ____________________
 = client: Norwood Dental | amount: $7,400 a month | start: January 18, 2027 | until: January 17, 2028 | early: With 60 days' notice | notice: 60 days
-? then | signed
+? then | first [$3,342, then full months from February 1 / No, the same] | signed
 == norm2
 # Fractional CFO services for Juniper Field
 Vera Tran, December 19, 2026
@@ -3662,7 +3662,7 @@ Fixed price | $24,000
 Half now, half when the price list goes live
 Travel at cost
 = client: Kestrel Bio | amount: $24,000 once | start: January 19, 2027 | until: March 1, 2027
-? signed
+? payments [At the start / Half and half / At the end] | signed
 == norm5
 Dear Dana,
 Thank you for asking me to step in while Marcus is on leave.
@@ -3692,7 +3692,7 @@ Coach (April onward): $4,500 per month, cancel any month
 Total for the first quarter: $26,000
 Start date: January 6, 2027
 = client: Birchwell Software | start: January 6, 2027
-? amount [$26,000 once / $4,500 a month] | until | then | early | notice | signed
+? amount [$26,000 once / $4,500 a month] | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == norm8
 # Agreement
 Millbrook AI, Inc. ("Company") engages Vera Tran ("Advisor").
@@ -3817,7 +3817,7 @@ Fee: $5,000 per month per brand. Two brands to begin with.
 Start: January 18, 2027
 Notice: 30 days
 = client: Kestrel Bio | start: January 18, 2027 | early: With 30 days' notice | notice: 30 days
-? kind | amount | hours | until | then | signed
+? kind | amount | hours [Not sure] | until | then | payments [At the start / Half and half / At the end] | signed
 == last21
 # Statement of Work
 Client: Norwood Dental
@@ -3992,7 +3992,7 @@ Fee: $6,000 a month
 Start: January 11, 2027
 Commitment: quarter by quarter. Each quarter is renewed by email in its last month.
 = client: Millbrook AI | amount: $6,000 a month | start: January 11, 2027
-? until | then | early | notice | signed
+? until | early | notice | signed
 == odd10
 # Statement of Work
 Client: Birchwell Software
@@ -4050,7 +4050,7 @@ Start: January 11, 2027
 Fee: $5,000 per four-week period
 Notice: 30 days
 = client: Coppervale Health | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
-? kind | amount | hours | until | then | signed
+? kind | amount | hours [Not sure] | until | then | payments [At the start / Half and half / At the end] | signed
 == sum5
 # Statement of Work
 Client: Harborline Data
@@ -4066,7 +4066,7 @@ Start: January 11, 2027
 Year 1: $5,000 a month. Year 2: $5,500 a month.
 Term: 2 years
 = client: Pinecrest Labs | start: January 11, 2027 | until: January 10, 2029
-? amount [$5,000 a month / $5,500 a month] | then | early | notice | signed
+? amount [$5,000 a month / $5,500 a month] | steps [$5,500 from January 2028 / No, the same price] | then | early | notice | signed
 == sum7
 # Statement of Work
 Client: Dunmere Freight
@@ -4106,7 +4106,7 @@ Start: January 11, 2027
 The first invoice is $7,500 (set-up and January). Every invoice after that is $5,000.
 Notice: 30 days
 = client: Juniper Field Company | start: January 11, 2027 | early: With 30 days' notice | notice: 30 days
-? amount [$7,500 once] | until | then | signed
+? amount [$7,500 once] | until | then | payments [At the start / Half and half / At the end] | signed
 == sum12
 # Statement of Work
 Client: Norwood Dental
@@ -4251,7 +4251,7 @@ Retainer $4,800 pm
 From 4 January 2027
 Rolling, one month's notice each way
 = client: Dunmere Freight
-? amount [$4,800 a month / $4,800 once] | start | until | then | early | notice | signed
+? amount [$4,800 a month / $4,800 once] | start | until | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == mix5
 # Statement of Work
 Client: Coppervale Health
@@ -4360,7 +4360,7 @@ Kindly sign and return one copy.
 Yours sincerely,
 Vera Tran
 Accepted for Coppervale Health: Renee Oduya, January 8, 2027
-= client: Coppervale Health | amount: $10,500 a month | start: January 18, 2027 | until: July 17, 2027 | then: Renews for 3 months | notice: 30 days
+= client: Coppervale Health | amount: $10,500 a month | first: $4,742, then full months from February 1 | start: January 18, 2027 | until: July 17, 2027 | then: Renews for 3 months | notice: 30 days
 ? early [No / Yes, 30 days' notice / Not sure] | signed
 == doc4
 # Proposal and SOW: sales leadership for Larkfield Energy
@@ -4397,7 +4397,7 @@ Harborline Data, Inc. By: ____________ Tran Advisory By: ____________
 | Roll-out finished | April 16, 2027 | $9,000 |
 | Total | | $30,000 |
 Work starts on January 11, 2027. Pinecrest Labs may cancel at any milestone and pays only for the milestones done.
-= client: ? | amount: $30,000 once | start: January 11, 2027
+= client: ? | amount: $30,000 once | start: January 11, 2027 | payments: $9,000 on January 29 | payments1: $12,000 on February 26 | payments2: $9,000 on April 16
 ? name [Pinecrest Labs] | until | signed
 == doc7
 # Fractional CTO, terms
@@ -4408,7 +4408,7 @@ Alderbrook Labs and Vera Tran
 - No fixed end. Two weeks' notice from either side.
 - Alderbrook Labs owns the work once it is paid for
 = client: ? | start: January 11, 2027 | early: With 14 days' notice | notice: 14 days
-? name [Alderbrook Labs] | amount [$185 an hour] | hours | until | then | signed
+? name [Alderbrook Labs] | amount [$185 an hour] | hours [Not sure] | until | then | signed
 == doc8
 # Statement of Work
 Client: Millbrook AI
@@ -4438,8 +4438,8 @@ Pay: $165 an hour, billed every two weeks.
 First day: Tuesday, January 12, 2027.
 Last day: Friday, June 25, 2027, unless we both agree to more.
 Leaving early: one week's notice, either side.
-= client: Birchwell Software | amount: $165 an hour | start: January 12, 2027 | until: June 25, 2027 | early: With 7 days' notice | then: Renews only if you both agree
-? hours | minHours [None] | signed
+= client: Birchwell Software | amount: $165 an hour, about 10 hours a week | start: January 12, 2027 | until: June 25, 2027 | early: With 7 days' notice | then: Renews only if you both agree
+? minHours [None] | signed
 == new3
 # Marketing leadership for Norwood Dental
 Three months to rebuild the plan, then a lighter hand.
@@ -4472,7 +4472,7 @@ Fee schedule
 Minimum commitment: 6 months of monthly service
 Cancel: 60 days before the end of the minimum commitment or any month after it
 = client: Harborline Data | until: 6 months from the first day
-? amount [$5,000 once / $4,250 a month] | start | then | early | notice | signed
+? amount [$5,000 once / $4,250 a month] | start | then | early | notice | payments [At the start / Half and half / At the end] | signed
 == new6
 # SOW
 between Larkfield Energy (Customer) and Vera Tran (Contractor)
@@ -4508,7 +4508,7 @@ Term of work: twelve weeks, February 1 to April 23, 2027
 Fee: $36,000, a third on signing, a third at week six, a third at the end
 If Pinecrest Labs wants Vera Tran to stay on after April 23, the rate is $6,000 a month.
 = client: Pinecrest Labs | amount: $36,000 once | start: February 1, 2027 | until: April 23, 2027
-? signed
+? payments [On 3 set dates / At the start / Half and half / At the end] | signed
 == new10
 # Statement of Work
 Client: Alderbrook Labs
@@ -4638,7 +4638,7 @@ Coppervale Health will pay Consultant $9,750 per month. January 2027 is prorated
 Either party may end this SOW on 45 days' written notice.
 Signed: Renee Oduya, CFO, Coppervale Health, January 5, 2027. Vera Tran, January 4, 2027.
 = client: Coppervale Health | amount: $9,750 a month | start: January 18, 2027 | until: December 31, 2027 | early: With 45 days' notice | notice: 45 days
-? then | signed
+? then | first [$4,403, then full months from February 1 / No, the same] | signed
 == real2
 # Fractional CMO: terms for Kestrel Bio
 Thanks for the call last week. Here is the short version.
@@ -4677,7 +4677,7 @@ Prepared for Pinecrest Labs on December 11, 2026. Good until January 15, 2027.
 Total $30,000. A third at the start of each phase... 25% / 50% / 25%.
 We would start January 25, 2027.
 = client: Pinecrest Labs | amount: $30,000 once | start: January 25, 2027
-? until | signed
+? until | payments [At the start / Half and half / At the end] | signed
 == real6
 # Master services agreement
 This Master Services Agreement is between Norwood Dental Group, LLC and Tran Advisory, LLC, effective January 1, 2027.
@@ -4687,7 +4687,7 @@ This Master Services Agreement is between Norwood Dental Group, LLC and Tran Adv
 4. Confidential information is protected for three years after this Agreement ends.
 5. Invoices are due within 45 days.
 = client: Norwood Dental Group | start: January 1, 2027 | early: With 60 days' notice | notice: 60 days
-? kind | amount | hours | until | then | signed
+? kind | amount | hours [Not sure] | until | then | payments [At the start / Half and half / At the end] | signed
 == real7b
 # Renewal of SOW 1
 Client: Millbrook AI
@@ -4717,7 +4717,7 @@ This Statement of Work ("SOW") is between Larkfield Energy Corp. ("Client") and 
 6. Ending this SOW. Client may end this SOW for any reason with 30 days' written notice. Consultant may end it with 60 days' written notice.
 7. Extension. The parties may extend this SOW by a signed amendment.
 = client: Larkfield Energy | amount: $13,200 a month | start: February 8, 2027 | until: August 6, 2027 | early: With 30 days' notice | notice: 30 days
-? then | signed
+? then | first [$9,900, then full months from March 1 / No, the same] | signed
 == ord2
 # Terms for a fractional VP Marketing
 Company: Juniper Field Company
@@ -4743,7 +4743,7 @@ Dear Dana,
 Our fee for the 2027 year-end work for Norwood Dental is fixed at $18,500. We bill $6,000 on signing, $6,500 on March 15 and $6,000 on delivery.
 Our work begins on January 25, 2027 and we expect to deliver by April 9, 2027.
 Vera Tran, Tran Advisory
-= client: ? | amount: $18,500 once | start: January 25, 2027
+= client: ? | amount: $18,500 once | start: January 25, 2027 | payments: $6,000 at the start, $6,500 on March 15, $6,000 at the end
 ? name [Norwood Dental] | until | signed
 == ord5
 # SOW #12: Coppervale Health
@@ -4764,7 +4764,7 @@ The agreement begins January 19, 2027 and runs for one year.
 Company may terminate at any time. Contractor may terminate on 14 days' notice.
 Contractor will send an invoice every two weeks.
 = client: Alderbrook Labs | start: January 19, 2027 | until: January 18, 2028 | early: Any day | notice: None
-? amount [$225 an hour] | hours [60 hours] | then | signed
+? amount [$225 an hour] | then | signed
 == ord7
 # Board advisor agreement
 Kestrel Bio grants Vera Tran 0.25% of its shares, vesting monthly over 24 months.
@@ -4835,7 +4835,7 @@ Signed 2027-01-20 (Millbrook AI), 2027-01-19 (Vera Tran)
 Vera Tran will provide 10 days of consulting between January 18 and March 31, 2027 at $1,600 per day, for a total of $16,000.
 Pinecrest Labs pays half on January 18 and half on March 31.
 Either party may stop the work with five business days' notice and pays only for days worked.
-= client: ? | amount: $16,000 once
+= client: ? | amount: $16,000 once | payments: $8,000 on January 18 | payments1: $8,000 on March 31
 ? name [Pinecrest Labs] | start | until | signed
 == pub6
 # Letter of engagement
@@ -4896,7 +4896,7 @@ Weeks: 14, from January 11, 2027
 Total: $58,800
 Either party can stop with 2 weeks' notice.
 = client: Dunmere Freight Company | early: With 14 days' notice | notice: 14 days
-? amount [$18,200 a month / $58,800 once] | start | until | then | signed
+? amount [$18,200 a month / $58,800 once] | start | until | then | payments [At the start / Half and half / At the end] | signed
 == o6
 # SOW: pricing project
 For: Juniper Field Company
@@ -4905,7 +4905,7 @@ Price: $24,000 fixed fee
 Start: February 8, 2027
 Delivery: April 30, 2027
 Change orders are billed at $175 an hour.
-= client: Juniper Field Company | amount: $24,000 once | start: February 8, 2027
+= client: Juniper Field Company | amount: $24,000 once | start: February 8, 2027 | payments: Half and half
 ? until | signed
 == o7
 # Engagement summary
@@ -4919,5 +4919,5 @@ Notice: 30 days, both ways.
 Phase 1 (January 11 to February 26, 2027): diagnosis, $15,000 flat.
 Phase 2 (from March 1, 2027): retainer of $6,000 per month, month to month, 30 days' notice.
 = client: Alderbrook Labs | notice: 30 days
-? amount [$6,000 a month / $15,000 once] | start [January 11, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | signed
+? amount [$6,000 a month / $15,000 once] | start [January 11, 2027] | until | then | early [No / Yes, 30 days' notice / Not sure] | payments [At the start / Half and half / At the end] | signed
 `);

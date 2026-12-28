@@ -19,7 +19,7 @@ import { TOO_MUCH } from "./priceTyped";
 import type { BookTerm, PlanChoice, TermField, WantNext } from "./moneyTypes";
 
 /** What Money keeps at most. Each is said in words the moment it is met (NO, at the end). */
-export const MONEY_LIMITS = { clients: 500, terms: 40, steps: 24, pauses: 24, name: 120, share: 120, cents: TOO_MUCH, hours: 744, notice: 365, months: 120, agreements: 1000 };
+export const MONEY_LIMITS = { clients: 500, terms: 40, steps: 24, payments: 24, pauses: 24, name: 120, share: 120, note: 200, cents: TOO_MUCH, hours: 744, weekHours: 168, jobHours: 10_000, notice: 365, months: 120, agreements: 1000 };
 
 /* ---------- numbers ---------- */
 
@@ -38,6 +38,8 @@ export const rate = (cents: number): string => {
 };
 /** A change, with its sign: "+$2,500", "-$500", "$0". */
 export const change = (cents: number): string => (Math.round(cents / 100) > 0 ? `+${dollars(cents)}` : dollars(cents));
+/** A share alone, as a client's pay: what it comes to a month, about. */
+export const shareAbout = (cents: number): string => `about ${dollars(cents)}`;
 /** What is missing: never "$0 short". */
 const missing = (cents: number) => dollars(Math.max(100, cents));
 /** "1 client", "3 clients", "1,200 clients". */
@@ -50,6 +52,13 @@ export const hoursWord = (n: number): string => `${num(n)} ${n === 1 ? "hour" : 
 const countWord = (n: number): string => ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"][n] ?? group(n);
 export const monthsWord = (n: number): string => many(n, "month");
 export const daysWord = (n: number): string => many(n, "day");
+/** Hours as they were agreed: "25 hours a month", "up to 40 hours a month", "10 hours a week", "40 hours in all". */
+export function hoursOf(t: Pick<BookTerm, "hours" | "hoursPer" | "hoursAre">, n = t.hours): string {
+  if (n === undefined) return "hours not known yet";
+  return `${t.hoursAre ? "up to " : ""}${hoursWord(n)} ${t.hoursPer === "job" ? "in all" : t.hoursPer === "week" ? "a week" : "a month"}`;
+}
+/** Somebody's own words inside a line: cut at a word when they are long. */
+export const brief = (s: string): string => (s.length <= FITS ? s : `${s.slice(0, FITS).replace(/\s+\S*$/, "")}...`);
 
 /* ---------- names ---------- */
 
@@ -435,11 +444,16 @@ export const CLIENT = {
     how === "left" ? `${open(name)} has left.` : how === "project" ? (name === LOCKED ? "This project is done." : `The ${said(name)} project is done.`) : name === LOCKED ? "This contract has ended." : `${apostrophe(open(name))} contract has ended.`,
   addPay: (name: string): string => `Add what ${said(name)} pays you.`,
   /** How they pay, in the computer's table. */
-  type: { retainer: "Retainer", monthly: "Monthly", project: "Project", hourly: "Hourly", none: "No pay yet" },
+  type: { share: "Commission", retainer: "Retainer", monthly: "Monthly", project: "Project", hourly: "Hourly", none: "No pay yet" },
   per: { once: "one time", hour: "an hour" },
   once: (cents: number): string => `${dollars(cents)} once`,
   /** "$250 an hour, about 25 hours a month". */
   hourly: (cents: number, hours: number): string => `${rate(cents)} an hour, about ${hoursWord(hours)} a month`,
+  /** The same for hours at most, by the week, for a whole job, or not known. */
+  hourlyOf: (cents: number, t: Pick<BookTerm, "hours" | "minHours" | "hoursPer" | "hoursAre">): string => {
+    const n = t.hours === undefined && !t.minHours ? undefined : Math.max(t.hours ?? 0, t.minHours ?? 0);
+    return `${rate(cents)} an hour, ${n === undefined || t.hoursAre ? "" : "about "}${hoursOf(t, n)}`;
+  },
   facts: {
     committedTo: "Committed to",
     optOut: "Last day to opt out",
@@ -454,6 +468,10 @@ export const CLIENT = {
     newPrice: (month: string, today: string): string => `New price in ${monthWord(month, today)}`,
     hours: "Usual hours",
     minHours: "Fewest hours",
+    most: "Most hours",
+    nextPay: "Next payment",
+    first: "First payment",
+    cut: "Can cut the hours",
     aMonth: (n: number): string => `${num(n)} a month`,
     /** A new agreement beside what they pay now: "$9,350 from April 1". */
     waits: "Not signed yet",
@@ -473,6 +491,7 @@ export const ROW = {
   committedTo: (day: string, today: string): string => `Committed to ${dayShort(day, today)}`,
   committed: "Committed",
   optOut: (day: string, today: string): string => `Can opt out until ${dayShort(day, today)}`,
+  cut: (day: string, today: string): string => `Can cut hours until ${dayShort(day, today)}`,
   ifStays: "If they stay",
   proposal: "Proposal out",
   newTerms: "New terms, proposal out",
@@ -549,10 +568,26 @@ export const FORM: Record<TermField, string> = {
   unsigned: "Signed",
   want: "What you want next",
   share: "On top",
+  shareAbout: "On top, a month",
+  payments: "When they pay",
+  optOut: "One opt-out day",
+  hoursAre: "Hours are",
+  hoursPer: "Hours are for",
+  first: "First payment",
+  cut: "Can cut the hours",
+  note: "To remember",
 };
-export const FORM_MORE = { projectEnds: "Project ends", started: "Started", notSigned: "Not yet" };
+export const FORM_MORE = { projectEnds: "Project ends", started: "Started", notSigned: "Not yet", hours: "Hours", onlyShare: "Pays you" };
+/** "10% of revenue, about $1,200 a month". */
+export const shareWords = (t: Pick<BookTerm, "share" | "shareCents">): string => `${t.share ?? "On top"}${t.shareCents ? `, about ${dollars(t.shareCents)} a month` : ""}`;
+/** "$4,000 on March 1, 2027". */
+export const paymentWords = (p: { on: string; cents: number }, today: string): string => `${dollars(p.cents)} on ${dayLong(p.on, today)}`;
+/** "$3,000, then full months from March 24". */
+export const firstWords = (f: NonNullable<BookTerm["first"]>, today: string): string => `${dollars(f.cents)}${f.full ? `, then full months from ${dayLong(f.full, today)}` : ""}`;
+export const cutWords = (days: number): string => (days ? `With ${noticeOf(days)}` : "Any day");
 export const noticeWords = (t: Pick<BookTerm, "notice" | "unsure">): string => (t.unsure?.includes("notice") ? "Not sure" : t.notice ? daysWord(t.notice) : "None");
-export const earlyWords = (t: Pick<BookTerm, "early" | "earlyFrom" | "unsure">, today: string): string =>
+export const earlyWords = (t: Pick<BookTerm, "early" | "earlyFrom" | "optOut" | "unsure">, today: string): string =>
+  t.optOut ? `Once, by ${dayLong(t.optOut, today)}` :
   t.unsure?.includes("early") ? "Not sure" : t.early === undefined ? "No" : `${t.early ? `With ${noticeOf(t.early)}` : "Any day"}${t.earlyFrom && t.earlyFrom > today ? `, from ${dayLong(t.earlyFrom, today)}` : ""}`;
 
 /* ---------- the forms ---------- */
@@ -578,6 +613,25 @@ export const ASK = {
   stepFrom: "From which month?",
   stepOff: "A month off is $0.",
   ends: "When does the project end?",
+  payments: "When do they pay?",
+  payDay: "Which day?",
+  addPay: "+ Add a payment",
+  onTop: "Anything on top of the fee?",
+  onlyShare: "What do they pay you?",
+  about: "About how much a month?",
+  more: "+ Anything else agreed",
+  how: "A month of pay counts in the month its billing cycle starts.",
+  weekHours: "Hours in a usual week",
+  jobHours: "Hours for the whole job",
+  optOut: "Which day is the last to opt out?",
+  first: "Is the first payment different?",
+  firstAmount: "How much is the first payment?",
+  full: "When do full months start?",
+  hoursPer: "How many hours?",
+  hoursAre: "Is that usual, or the most?",
+  cut: "Can they cut the hours?",
+  cutNotice: "How much notice to cut them?",
+  note: "Anything else to remember?",
   want: "What do you want next?",
   hours: "Hours in a usual month",
   minHours: "Fewest hours they pay for",
@@ -656,6 +710,35 @@ export const PICK = {
     { v: 15, t: "15 days" },
     { v: 30, t: "30 days" },
     { v: 60, t: "60 days" },
+  ],
+  /** A fourth way to pay: no fee at all. */
+  onlyShare: "Commission only",
+  payments: [
+    { v: "start", t: "At the start" },
+    { v: "half", t: "Half and half" },
+    { v: "dates", t: "On set dates" },
+    { v: "end", t: "At the end" },
+  ],
+  /** The third answer to "Can they leave before?" */
+  once: "By one day only",
+  hoursPer: [
+    { v: "month", t: "A month" },
+    { v: "week", t: "A week" },
+    { v: "job", t: "The whole job" },
+    { v: "unsure", t: "Not sure" },
+  ],
+  hoursAre: [
+    { v: "usual", t: "Usual hours" },
+    { v: "most", t: "At most" },
+  ],
+  first: [
+    { v: "no", t: "No, the same" },
+    { v: "amount", t: "Another amount" },
+    { v: "part", t: "Part of a month" },
+  ],
+  cut: [
+    { v: "no", t: "No" },
+    { v: "yes", t: "Yes, with notice" },
   ],
   want: [
     { v: "retainer", t: "Retainer" },
@@ -794,6 +877,21 @@ export const NO = {
   hours: "Type the hours in a usual month, like 25.",
   minHours: (n: number): string => `Type ${num(n)} or fewer: that is a usual month.`,
   tooManyHours: `Type ${MONEY_LIMITS.hours} hours or fewer: a month has no more.`,
+  tooManyWeekHours: `Type ${MONEY_LIMITS.weekHours} hours or fewer: a week has no more.`,
+  tooManyJobHours: `Type ${group(MONEY_LIMITS.jobHours)} hours or fewer.`,
+  hoursPer: "Pick a month, a week or the whole job.",
+  hoursAre: "Pick usual hours or at most.",
+  workStarts: "Pick the day work starts.",
+  payments: "Pick when they pay.",
+  payDay: "Pick a day for each payment.",
+  paymentsMany: `Merlin keeps up to ${MONEY_LIMITS.payments} payments for one project.`,
+  paySum: (all: number, price: number): string => `The payments add up to ${dollars(all)}, and the project is ${dollars(price)}.`,
+  payAll: "Type how much each payment is.",
+  optOut: (until: string, today: string): string => `Pick an opt-out day on or before ${dayLong(until, today)}.`,
+  full: (start: string, today: string): string => `Pick a day after ${dayLong(start, today)}, the first day of work.`,
+  shareFirst: "Type what they pay on top first.",
+  onlyShare: "Type what they pay, like 10% of revenue.",
+  noteLong: `Type it in ${MONEY_LIMITS.note} letters or fewer.`,
   day: "Pick a day, like March 31.",
   month: "Pick a month.",
   until: (start: string, today: string): string => `Pick a day after ${dayLong(start, today)}, the first day of work.`,

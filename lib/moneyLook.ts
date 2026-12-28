@@ -5,9 +5,9 @@
  *
  * Pure: no I/O and relative imports only, safe in the browser.
  */
-import { committedTo, cyclesOf, dealMonths, inDollars, monthOf, monthsApart, payAt, plusDays, plusMonths, renewsFor, replacedFrom, sameDay, settled, takesOver, type Cycle, type MoneyClient, type MoneyTerm } from "./money";
+import { committedTo, cyclesOf, dealMonths, inDollars, monthOf, monthsApart, payAt, payless, plusDays, plusMonths, renewsFor, replacedFrom, sameDay, settled, takesOver, type Cycle, type MoneyClient, type MoneyTerm } from "./money";
 import type { BookTerm, Pause, SourceClient, SourceDeal, TermInput } from "./moneyTypes";
-import { CLIENT, LOCKED, dollars, everyWord, rate } from "./moneyWords";
+import { CLIENT, LOCKED, brief, dollars, everyWord, rate, shareAbout } from "./moneyWords";
 
 /** The months of a pause that a page can meet, as the engine takes them (MoneyTerm.off): ahead, and back as far as growth looks. An open one runs on past the twelve. */
 export function pauseMonths(p: Pause, today: string): string[] {
@@ -38,7 +38,9 @@ export function engineClient(c: Pick<SourceClient, "id" | "terms" | "leaving" | 
 }
 
 /** The day an agreement ends by itself: a project's, or a contract that says it ends. Null: it runs on. */
-export const endOf = (t: MoneyTerm): string | null => (t.kind === "project" || t.then === "ends" ? (t.until ?? null) : null);
+export const endOf = (t: MoneyTerm): string | null => (t.kind === "project" ? projectEnd(t) : t.then === "ends" ? (t.until ?? null) : null);
+/** A project is over once its work is, and its last payment is in. */
+const projectEnd = (t: MoneyTerm): string | null => (Array.isArray(t.payments) ? t.payments.reduce((last, p) => (p.on > last ? p.on : last), t.until ?? "") : t.until) || null;
 /** The last day of work under it: its own end, or the day the client left it. Null: it runs on. */
 export const stopOf = (t: MoneyTerm): string | null => {
   const end = endOf(t);
@@ -112,7 +114,7 @@ export function slipOf(t: BookTerm, today: string): { term: BookTerm; passed: nu
   const shift = (day: string) => sameDay(day, passed);
   // A term is so many months long: from a later first day it ends so many months later.
   const until = t.until && (t.kind === "project" ? shift(t.until) : plusDays(shift(plusDays(t.until, 1)), -1));
-  return { term: { ...t, start: shift(t.start!), ...(until ? { until } : {}), ...(t.next ? { next: shift(t.next) } : {}), ...(t.steps ? { steps: t.steps.map((s) => ({ ...s, from: shift(s.from) })) } : {}) }, passed, moved, out: moved >= 2 };
+  return { term: { ...t, start: shift(t.start!), ...(until ? { until } : {}), ...(t.next ? { next: shift(t.next) } : {}), ...(t.steps ? { steps: t.steps.map((s) => ({ ...s, from: shift(s.from) })) } : {}), ...(Array.isArray(t.payments) ? { payments: t.payments.map((p) => ({ ...p, on: shift(p.on) })) } : {}), ...(t.optOut ? { optOut: shift(t.optOut) } : {}), ...(t.first?.full ? { first: { ...t.first, full: shift(t.first.full) } } : {}) }, passed, moved, out: moved >= 2 };
 }
 /** The client as it counts today: what waits for a signature is in the month it has moved to. */
 export function asCounted<C extends Pick<SourceClient, "terms">>(c: C, today: string): C {
@@ -262,7 +264,7 @@ export function optOutOf(l: Look, today: string): OptOut | null {
   const now = monthOf(today);
   let best: OptOut | null = null;
   for (const t of l.e.terms) {
-    if (t.unsigned || t.left || t.kind === "project") continue;
+    if (t.unsigned || t.left || t.kind === "project" || payless(t)) continue;
     const cut = replacedFrom(l.e.terms, t);
     for (const c of cyclesOf(t, now, plusMonths(now, 24))) {
       if (settled(c, today) || (cut && c.months[0] >= cut)) continue;
@@ -398,6 +400,8 @@ export function besideRenewal(r: Renewal, today: string): string | null {
 export function termPay(t: BookTerm, today: string): { amount: string; per: string; pays: string } {
   if (t.kind === "project") return { amount: dollars(t.cents), per: CLIENT.per.once, pays: CLIENT.once(t.cents) };
   const cents = priceOn(t, t.start && t.start > today ? t.start : today);
+  // A share alone: in their own words, and what it comes to a month when that was said.
+  if (!cents && t.share) return { amount: t.shareCents ? shareAbout(t.shareCents) : brief(t.share), per: t.shareCents ? everyWord(1) : "", pays: brief(t.share) };
   if (t.kind === "hourly") return { amount: rate(cents), per: CLIENT.per.hour, pays: `${rate(cents)} ${CLIENT.per.hour}` };
   return { amount: dollars(cents), per: everyWord(t.every), pays: `${dollars(cents)} ${everyWord(t.every)}` };
 }

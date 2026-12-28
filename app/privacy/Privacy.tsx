@@ -8,8 +8,8 @@
  */
 import { POD_SEES } from "@/lib/pods/core";
 import { pipe2On } from "@/lib/pipeline";
-import { VISITORS_CHANGE, VISITORS_PART, VISITORS_SERVICES, visitorsInPolicy } from "@/lib/policy/visitors";
-import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
+import { VISITORS_CHANGE, VISITORS_SERVICES, visitorsInPolicy, visitorsPart } from "@/lib/policy/visitors";
+import { BACKUPS_GONE_DAYS, POLICY, POLICY_19, dayWords } from "@/lib/policy/core";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
 import { moneyOn } from "@/lib/pipeline";
@@ -26,7 +26,7 @@ export const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-servic
 /** What lib/table.ts keepZone saves (State.zones), and what for. Checked against it by scripts/test-legal.mts. */
 export const ZONE_LINE = "Your time zone: the last one your browser reported, kept so your days in Merlin and in its emails follow your own day";
 
-const PROCESSORS: { who: string; gets: string; /** How it ends in version 1.9. */ next?: string }[] = [
+const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.9 on. */ next?: string }[] = [
   { who: "Railway (hosting)", gets: "Runs Merlin's server and stores its data." },
   { who: "Backup storage", gets: "Copies of Merlin's data and of the files members upload, such as signed proposals, kept in a storage bucket Revenue Nomad controls, so Merlin can be restored if its server's disk is lost." },
   {
@@ -72,9 +72,14 @@ const SOW_GETS =
   " And only after you say yes to it in Money: the text of an SOW you add there, for that one reading, to find the client, what they pay, the dates and the notice. Merlin sends the words of the file and nothing from your account. Merlin keeps the terms, not the file.";
 /** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there, said while it is on. Its day and its version number come with the switch. */
 const MONEY_KEEPS =
-  "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
+  "your clients, what each one pays, the dates and the notice, any note you add, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
 
 const STARTS = dayWords(POLICY.starts, true);
+/** Version 1.9's own day. */
+const STARTS_19 = dayWords(POLICY_19.starts, true);
+const LOOKED = "Companies that look at fractionals";
+/** When that part starts for a member, whichever version they joined with. */
+const LOOKED_WHEN = "once your Revenue Nomad profile is linked to Merlin";
 /** When the steps part starts for someone who joined before 1.9, in every version. */
 const STEPS_WHEN = `${STEPS_NOTICE_DAYS} days after Merlin first shows you the card about it`;
 /** What version 1.9 changed, in short, under "Changes to this policy". */
@@ -90,14 +95,16 @@ const CHANGES = [
 const SOW_CHANGE = "Your SOWs. When you add one in Money and say yes, its text goes to Anthropic's API for that one reading. Merlin keeps the terms, not the file. Claude or ChatGPT can leave your clients in Money as drafts too, if you ask it to.";
 
 /**
- * `next`: version 1.9, which covers people who agree to it as they join (lib/policy/agree.ts covered). Otherwise 1.7, which
+ * `next`: version 1.10, which people joining now agree to, or with `v19` 1.9 as it was published, which covers those who joined with it
+ * (lib/policy/agree.ts covered). What 1.10 added is for them too, and is said above it. Otherwise 1.7, which
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
-export function PrivacyView({ support, send = false, next = true, rn = false, visitors = visitorsInPolicy(), sow = false }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, v19 = false, rn = false, visitors = visitorsInPolicy() && next && !v19, sow = false }: { /** Version 1.9. */ v19?: boolean; support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean }) {
   const sendOn = send;
   send = send && next;
-  const own = next ? PRIVACY_VERSION : PRIVACY_BEFORE;
+  const own = !next ? PRIVACY_BEFORE : v19 ? POLICY_19.version : PRIVACY_VERSION;
+  const PART = visitorsPart();
   const money = moneyOn();
   const parts: Part[] = [
     ...(next
@@ -111,6 +118,10 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                 <p className="cl-p">
                   Merlin will record the steps you take in it, starting {STEPS_WHEN}. You can turn that off now, in Settings under Privacy. <a href="/privacy#steps">What it records, who sees it and how
                   long it is kept</a> is in version {PRIVACY_VERSION}. Until your day comes, Merlin counts how it is used as totals only.
+                </p>
+                <p className="cl-p">
+                  Merlin also tells you which companies looked at your Revenue Nomad profile, {LOOKED_WHEN}. If you linked it before {STARTS}, that starts for you without another step. You can turn
+                  it off in Crystal Ball, under Who&apos;s looking. <a href="/privacy#visitors">What it keeps and who sees it</a> is in version {PRIVACY_VERSION}.
                 </p>
               </>
             ),
@@ -323,7 +334,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
           </p>
           {next ? null : (
             <p className="cl-p" data-corrected>
-              Corrected {STARTS}: {IP_WORDS}
+              Corrected {STARTS_19}: {IP_WORDS}
             </p>
           )}
         </>
@@ -342,7 +353,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                   <li>What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.</li>
                   <li>Who sees it: Revenue Nomad&apos;s admins, beside your name. Never another member, and never an analytics or ad company.</li>
                   <li>Beside that, admins see which apps you connected, such as Google or Slack, and never what is in them. Admins also see which members you connected with on Merlin.</li>
-                  <li>When it starts: as you join, if you joined with this version. If you joined before this version, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
+                  <li>When it starts: as you join, if you joined with {v19 ? "this version" : `version ${POLICY_19.version} or later`}. If you joined before {v19 ? "this version" : "that"}, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
                   <li>How long Merlin keeps it: 180 days step by step, then weekly totals for up to 25 months.</li>
                   <li>
                     How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin&apos;s backups are gone within {BACKUPS_GONE_DAYS} days. Admins no longer see your apps or the members you connected with.
@@ -384,16 +395,16 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
       ? [
           {
             id: "visitors",
-            title: VISITORS_PART.title,
+            title: PART.title,
             body: (
               <>
-                <p className="cl-p">{VISITORS_PART.intro}</p>
+                <p className="cl-p">{PART.intro}</p>
                 <ul className="df-bullets">
-                  {VISITORS_PART.lines.map((x) => (
+                  {PART.lines.map((x) => (
                     <li key={x}>{x}</li>
                   ))}
                 </ul>
-                <p className="cl-p">{VISITORS_PART.cookies}</p>
+                <p className="cl-p">{PART.cookies}</p>
               </>
             ),
           },
@@ -718,15 +729,25 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
           {next ? (
             <>
               <p className="cl-p">
-                You agree to version {own} when you join, and the line beside the button says what it turns on. It doesn&apos;t cover anyone who joined before. For
-                them only the steps part is new, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says how Merlin handles the rest of their data. What version{" "}
-                {own} says that {PRIVACY_BEFORE} didn&apos;t:
+                You agree to version {own} when you join, and the line beside the button says what it turns on. It doesn&apos;t cover anyone who joined before.{" "}
+                {v19 ? (
+                  <>
+                    For them only the steps part is new, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says how Merlin handles the rest of their data.
+                  </>
+                ) : (
+                  <>
+                    <a href="#visitors">{LOOKED}</a> is new for them too, {LOOKED_WHEN}. For someone who joined with version {POLICY_19.version} nothing else is new, and for someone who joined before that
+                    only the steps part is. <a href={`/privacy?v=${POLICY_19.version}`}>Version {POLICY_19.version}</a> or <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says
+                    how Merlin handles the rest of their data.
+                  </>
+                )}{" "}
+                What version {own} says that {PRIVACY_BEFORE} didn&apos;t:
               </p>
               <ul className="df-bullets">
                 {[...CHANGES, ...(visitors ? [VISITORS_CHANGE] : []), ...(sow ? [SOW_CHANGE] : [])].map((x) => (
                   <li key={x}>{x}</li>
                 ))}
-                <li>The steps you take in Merlin, and who sees them. It is the one part that is also for members who joined before.</li>
+                <li>The steps you take in Merlin, and who sees them. {v19 ? "It is the one part that is also for members who joined before." : "This part is also for members who joined before."}</li>
                 {money ? <li>Money, on Your pipeline: your clients and what they pay, kept for you alone.</li> : null}
               </ul>
             </>
@@ -748,17 +769,23 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
     <LegalShell
       title="Privacy Policy"
       version={own}
-      effective={next ? { day: POLICY.starts, words: STARTS } : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
+      effective={next ? (v19 ? { day: POLICY_19.starts, words: STARTS_19 } : { day: POLICY.starts, words: STARTS }) : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
       updated={next ? undefined : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
       note={
-        next ? (
+        next && v19 ? (
           <>
-            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined before,{" "}
-            <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with <a className="cl-line" href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}.
+            This version covers people who agreed to it when they joined Merlin, from {STARTS_19}, before version {PRIVACY_VERSION} was released on {STARTS}. One part of version {PRIVACY_VERSION} is for you
+            too, {LOOKED_WHEN}: <a className="cl-line" href="/privacy#visitors">{LOOKED}</a>.
+          </>
+        ) : next ? (
+          <>
+            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined with version {POLICY_19.version}, from {STARTS_19},{" "}
+            <a href={`/privacy?v=${POLICY_19.version}`}>version {POLICY_19.version}</a> covers you. If you joined before that, <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with{" "}
+            <a className="cl-line" href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}. One part is new for both, {LOOKED_WHEN}: <a className="cl-line" href="#visitors">{LOOKED}</a>.
           </>
         ) : (
           <>
-            This version covers members who joined Merlin before version {PRIVACY_VERSION}, released on {STARTS}. <a href="/privacy">Read version {PRIVACY_VERSION}</a>, which people
+            This version covers members who joined Merlin before version {POLICY_19.version}, released on {STARTS_19}. <a href="/privacy">Read version {PRIVACY_VERSION}</a>, which people
             joining now agree to.
           </>
         )

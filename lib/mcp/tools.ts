@@ -27,7 +27,7 @@ import { kindLabel as radarKindLabel } from "@/lib/radar/format";
 import { seatTitle } from "../seatTitle";
 import { sendWords } from "./send";
 import { randomBytes } from "crypto";
-import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadSeed, loadState, onFreePlan, perform, savedViewsFull, updateConnector, viewPatch, type Member } from "../table";
+import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadSeed, loadState, onFreePlan, perform, savedViewsFull, siteReadDay, updateConnector, viewPatch, type Member } from "../table";
 import { upgradeUrl } from "../plan";
 import { TRIAL_NAME, planName } from "../billing/rules";
 import type { Action, Cell, EngagementRec, IcpKey, Me, PersonRec, RateStat } from "../tableTypes";
@@ -38,7 +38,7 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTier, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, repeatHirer, lastClosedPosting, seatHeldNow, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
+  EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTierOf, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, leftWhy, repeatHirer, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
   fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey,
 } from "@/app/post/model";
@@ -69,7 +69,7 @@ import { FEATURE_NAME } from "../radar/types";
 import { NetworkProblem, accountLine, myNetworkForClaude, saveFromClaude } from "../google"; // [google network]
 import { memberCounts } from "../counts";
 import { fileLine, hiringLine, knownLine, rolesLine, warmLine } from "../countRules";
-import { CONTACT_CONFIRMED_SAY, CONTACT_EARN_SAY, CONTACT_SAY, EARN_CAP_SAY, OTHER_EARN_SAY, OTHER_SAY, creditsSay, isContactDetail, priceOf } from "../priceWords";
+import { CONTACT_CONFIRMED_SAY, CONTACT_EARN_SAY, CONTACT_SAY, EARN_CAP_SAY, NOTHING_HERE, NOTHING_THERE, OTHER_EARN_SAY, OTHER_SAY, creditsSay, isContactDetail, priceOf } from "../priceWords";
 import { PRICE_ASKED_MS, sayContactPrice, wasToldContactPrice } from "../contactPriceSeen";
 import { accountPathsLine, pathsLine } from "../paths"; // [smart ways in] counts only, never who
 // Today's moves and the voice their notes are written in (lib/moves.ts, lib/voice.ts): the member's own.
@@ -191,7 +191,7 @@ const missingOf = (cells: Record<string, Cell>, keys: Record<string, string>, sk
 
 /* ---------- records ---------- */
 
-const fitOf = (i: CoInfo) => fitTier(i.c.friendly, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i)).label;
+const fitOf = (i: CoInfo) => fitTierOf(i).label;
 
 /** A fractional seat there started, ended or may still have been held in the last two years (no end on file): never "none in the last two years". */
 export function seatLately(i: CoInfo, nowMs = Date.now()): boolean {
@@ -225,7 +225,12 @@ export function fitWhy(i: CoInfo): string {
     case "Posting closed":
       return "A job posting here came down with nobody named in the seat. They went looking, but no hire is on file.";
     case "Full-time only":
-      return "Only full-time or unconfirmed seats are on file, no fractional hire yet.";
+      return "Only full-time seats are on file, no fractional hire yet.";
+    // A posting that no longer says they are hiring, an unconfirmed seat, a record that is no leader's seat: said as what it is.
+    case "Posting on file":
+    case "Unconfirmed seat":
+    case "Seat on file":
+      return leftWhy(i);
     default:
       return "No seats on file yet.";
   }
@@ -279,6 +284,9 @@ function practiceOut(i: CoInfo, me: Me): ToolOut {
   };
 }
 
+/** What opening a locked company costs the member: "3 credits", or nothing while nothing is on file there (CompanyRec.empty). */
+export const openCost = (i: CoInfo) => (i.c.empty ? "0 credits, as nothing is on file there yet" : COMPANY_PRICE_SAY);
+
 /** `mv`: the member's view, so a company in their Crystal Ball on Trial or Pro says it opens free. */
 function companySummary(i: CoInfo, mv?: MemberView): ToolOut {
   const c = i.c;
@@ -287,7 +295,9 @@ function companySummary(i: CoInfo, mv?: MemberView): ToolOut {
     id: c.id,
     name: c.name,
     ...(c.hidden
-      ? mv && inBall(i, mv)
+      ? c.empty
+        ? { hidden: true, nothing_on_file: true, hidden_note: `Locked. ${NOTHING_HERE} Opening this company costs 0 credits, on every plan, and shows its name, website, logo and LinkedIn. Until then it is known by its id.` }
+        : mv && inBall(i, mv)
         ? { hidden: true, hidden_note: ballNote(i), in_crystal_ball: true }
         : { hidden: true, hidden_note: `Locked. Unlock the company for ${COMPANY_PRICE_SAY} to see ${companyBundle(i).what}. Until then it is known by its id and the free facts here.` }
       : {}),
@@ -315,6 +325,8 @@ function companySummary(i: CoInfo, mv?: MemberView): ToolOut {
           last_raise: lastRaiseWords(c.funding, Date.now()),
         }
       : {}),
+    // What the company's own page or posting says it raised.
+    ...(c.saysRaised ? { says_raised: c.saysRaised.line } : {}),
     seats: i.engs.length,
     ...(c.friendly.open ? { open_roles: c.friendly.open } : {}),
     ...(c.friendly.operators ? { fellow_fractionals: c.friendly.operators } : {}),
@@ -417,6 +429,8 @@ export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
     ...(holder?.s === "value" && holder.unverified ? { holder_verified: false } : {}),
     ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
     ...(e.posted ? { posted: e.posted } : {}),
+    ...(open && e.lastSeen ? { last_listed: dayOfIso(e.lastSeen) } : {}),
+    ...(e.reportsTo ? { reports_to: e.reportsTo } : {}),
     ...(e.closed ? { closed: dayOfIso(e.closedAt ?? e.closed) } : {}),
     ...(e.unseen ? { note: "Not seen in the last scan of its job board, so it may have closed." } : {}),
     ...(holder?.s === "value" && !e.yours && !holder.member?.you ? { reach_them: reachOf(e, i, mv, base) } : {}),
@@ -497,11 +511,11 @@ const findOut = (f: FindBuyer): ToolOut => ({
  */
 export const purchases = (i: CoInfo) => purchaseSet(i).size;
 /**
- * What those purchases cost: COMPANY_PRICE for a locked company, which opens everything on it but rates, emails and phones, and
+ * What those purchases cost: COMPANY_PRICE for a locked company, which opens everything on it but rates, emails and phones (nothing where nothing is on file), and
  * CONTACT_PRICE for each email or phone, and 1 credit for anything else still locked at a company the member already sees.
  */
 export const purchaseCredits = (i: CoInfo) =>
-  [...purchaseSet(i)].reduce((n, k) => n + ((f) => (!i.c.hidden || f === "identity" || (k.startsWith("contact ") && isContactDetail(f)) ? priceOf(f) : 0))(k.slice(k.lastIndexOf(" ") + 1)), 0);
+  i.c.empty ? 0 : [...purchaseSet(i)].reduce((n, k) => n + ((f) => (!i.c.hidden || f === "identity" || (k.startsWith("contact ") && isContactDetail(f)) ? priceOf(f) : 0))(k.slice(k.lastIndexOf(" ") + 1)), 0);
 const purchaseSet = (i: CoInfo) => {
   const bought = new Set<string>();
   for (const t of i.locked) {
@@ -578,18 +592,20 @@ export function readOutNoPeople(i: CoInfo, mv: MemberView, row?: RadarRow | null
 export function companyOut(i: CoInfo, mv: MemberView, base = publicBase() ?? "", about?: Cell): ToolOut {
   const c = i.c;
   const ball = inBall(i, mv);
-  const most = purchaseCredits(i) - (ball ? COMPANY_PRICE : 0);
-  const facts = readAll(about ? { ...c.cells, about } : c.cells, COMPANY_KEYS, (f) => (c.hidden && ["website", "linkedin", "about"].includes(f) ? `locked until you unlock the company (${COMPANY_PRICE_SAY})` : LOCKED));
+  const most = purchaseCredits(i) - (ball && !c.empty ? COMPANY_PRICE : 0);
+  const facts = readAll(about ? { ...c.cells, about } : c.cells, COMPANY_KEYS, (f) => (c.hidden && ["website", "linkedin", "about"].includes(f) ? `locked until you unlock the company (${openCost(i)})` : LOCKED));
   return {
     ...companySummary(i, mv),
     ...facts,
     // A locked company's About stays locked with it: describe the company by its free facts (industry, size, revenue, HQ region, its seats and open roles), never by guessing.
-    ...(c.hidden ? { about_note: `The About opens with the company (${COMPANY_PRICE_SAY}). Describe it by its free facts only.` } : {}),
+    ...(c.hidden && !c.empty ? { about_note: `The About opens with the company (${COMPANY_PRICE_SAY}). Describe it by its free facts only.` } : {}),
     ...(c.hidden ? {} : { you_can_add: missingOf(c.cells, COMPANY_KEYS, ["about"]) }),
     seats: i.engs.map((e) => seatOut(e, i, mv, base)),
     ...(c.people.length ? { people: c.people.map((p) => personOut(p, null, !!c.hidden)) } : {}),
     warm_paths: warmPaths(i, mv, base),
-    locked: purchases(i)
+    locked: c.empty
+      ? { purchases: 1, note: `${NOTHING_HERE} Opening this company costs 0 credits: call unlock with field identity.` }
+      : purchases(i)
       ? { purchases: purchases(i), note: `Up to ${most} credit${most === 1 ? "" : "s"} to unlock everything here${ball ? `, the company itself free from the member's ${FEATURE_NAME}` : ""}. Call unlock with field "everything" (without confirm) for the exact cost.` }
       : "Nothing here is locked for you.",
   };
@@ -850,7 +866,9 @@ export async function getCompany(ctx: Ctx, a: { company: string }): Promise<Tool
   const mv = await memberView(ctx.member);
   const i = companyInfo(mv, a.company);
   // [smart ways in] how many ways in through people the member knows, never who: the app shows them.
-  return { ...companyOut(i, mv, publicBase() ?? ctx.origin, await aboutOf(ctx, i)), ...readOut(i, mv), ...(await pathsLine(ctx.member, i.c.id).catch(() => ({}))) };
+  // The day the company's own website was last read: what is on file from before that read came with the records.
+  const read = i.c.hidden || i.c.cells.website?.s !== "value" ? null : { website_read: (await siteReadDay(i.c.id)) ?? "Not read yet" };
+  return { ...companyOut(i, mv, publicBase() ?? ctx.origin, await aboutOf(ctx, i)), ...(read ?? {}), ...readOut(i, mv), ...(await pathsLine(ctx.member, i.c.id).catch(() => ({}))) };
 }
 
 export interface RoleArgs {
@@ -1156,7 +1174,7 @@ function unlockFind(mv: MemberView, entityRaw: string, id: string, fieldRaw: str
     const field = ["identity", "name"].includes(fieldRaw) ? "identity" : fieldFrom(COMPANY_KEYS, fieldRaw);
     if (!field) throw new ToolProblem(`On a company, field is "everything", "identity" (a locked company's name) or one of: ${Object.keys(COMPANY_KEYS).join(", ")}`);
     if (field === "identity" || (i.c.hidden && ["website", "linkedin", "about"].includes(field)))
-      return { items: i.c.hidden ? [{ entity: "company", id: i.c.id, field: "identity" }] : [], what: i.c.hidden ? `the company and its open roles: ${companyBundle(i).what}` : "the company and its open roles", id: i.c.id };
+      return { items: i.c.hidden ? [{ entity: "company", id: i.c.id, field: "identity" }] : [], what: i.c.empty ? "the company: its name, website, logo and LinkedIn" : i.c.hidden ? `the company and its open roles: ${companyBundle(i).what}` : "the company and its open roles", id: i.c.id };
     return { items: i.c.cells[field]?.s === "locked" ? [{ entity: "company", id: i.c.id, field }] : [], what: `the ${outKey(COMPANY_KEYS, field)}`, id: i.c.id };
   }
   if (entity === "engagement") {
@@ -1254,7 +1272,7 @@ export async function unlock(ctx: Ctx, a: { entity: string; id: string; field: s
         would_spend: cost,
         credits_now: me.credits,
         would_open: what,
-        message: `${cost === 0 ? "This costs nothing." : `This would spend ${cost} credit${cost > 1 ? "s" : ""}.`}${r.message.includes(FREE_COMPANY_USED) ? " It uses the member's free company of the day." : r.message.includes(PRO_OPEN_FREE) ? ` It opens in full, free, in the member's trial (${TRIAL_OPENS_DAILY} companies a day).` : ""}${ballSay} Nothing was spent.${more}${over}`,
+        message: `${cost === 0 ? "This costs nothing." : `This would spend ${cost} credit${cost > 1 ? "s" : ""}.`}${r.message.includes(NOTHING_THERE) ? ` ${NOTHING_THERE}.` : r.message.includes(FREE_COMPANY_USED) ? " It uses the member's free company of the day." : r.message.includes(PRO_OPEN_FREE) ? ` It opens in full, free, in the member's trial (${TRIAL_OPENS_DAILY} companies a day).` : ""}${ballSay} Nothing was spent.${more}${over}`,
         next: "Ask the member if they want to spend this. Only if they say yes, call unlock again with the same arguments and confirm: true.",
       };
     }

@@ -1365,7 +1365,7 @@ function nudgeTargets(seed: Seed, s: State, me: Member, nowMs: number): Map<stri
   const mine = new Set((grow?.invites ?? []).filter((x) => x.by === me.id).map((x) => x.to));
   const seen = new Set<string>();
   for (const [co, x] of L.cos) {
-    const geo = T.geoOf(g.companies.get(co), s);
+    const geo = T.namesGeo(g.companies.get(co), s);
     if (geo.country !== "United States" || inCalifornia(geo.region)) continue;
     for (const key of x.keys) {
       const c = f.contacts.get(key);

@@ -28,6 +28,9 @@ const flag = (name: string) => {
 const nowArg = flag("--now");
 const asJson = args.includes("--json");
 const rest = args.filter((a) => a !== "--json");
+// --json prints one JSON object and nothing else there: a start's own lines (lib/table.ts namesPass) go to stderr.
+const say = console.log;
+if (asJson) console.log = console.error;
 const [statePath, seedPath] = rest;
 if (!statePath) {
   console.error("usage: npx tsx scripts/audit-opp-kinds.mts <intel.json | data folder> [seed.json] [--now ISO] [--json]");
@@ -68,7 +71,7 @@ const KINDS = Object.keys(KIND_WORDS);
 try {
   const t = await import("../lib/table");
   const r = await t.oppKindReport(nowMs);
-  if (asJson) console.log(JSON.stringify(r, null, 2));
+  if (asJson) say(JSON.stringify(r, null, 2));
   else {
     console.log(`Opportunity kinds, as of ${r.at.slice(0, 10)}`);
     for (const d of ["7", "30"] as const) {

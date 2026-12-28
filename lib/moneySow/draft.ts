@@ -8,7 +8,7 @@
 import { monthOf, monthsApart, plusDays, sameDay } from "../money";
 import { dayIn, daysIn, hoursIn, nameIn, nameOfSite, priceIn, siteIn } from "../moneyTyped";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
-import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, MONEY_LIMITS, NO, noticeWords, said } from "../moneyWords";
+import { AFTER_WORDS, CLIENT, cutWords, dayFull, dayLong, earlyWords, everyWord, firstWords, FORM, FORM_MORE, hoursOf, hoursWord, MONEY_LIMITS, NO, noticeWords, paymentWords, PICK, said, shareWords } from "../moneyWords";
 import { sameClient } from "./same";
 import { monthsOf, type Span, spanWords } from "./values";
 import { CHOICE, FIELD, LINE, MISSING, needOf, payWords, Q } from "./words";
@@ -18,7 +18,7 @@ export const DRAFT_DAYS = 14;
 /** The most drafts one member can have waiting. */
 export const SOW_DRAFTS_MAX = 60;
 
-type Set = Partial<BookTerm> & { name?: string; months?: number; weeks?: number; site?: string };
+type Set = Partial<BookTerm> & { name?: string; months?: number; weeks?: number; site?: string; later?: { month: number; cents: number } };
 type Rel = NonNullable<SowDraft["rel"]>;
 const after = (day: string, s: Pick<Span, "n" | "unit">): string => {
   const m = monthsOf(s);
@@ -35,7 +35,9 @@ export function placed(term: Set, also: Partial<BookTerm> | undefined, rel: Rel 
   if (t.months && !t.until) t.until = plusDays(sameDay(start, t.months), -1);
   if (t.weeks && !t.until) t.until = plusDays(start, t.weeks * 7 - 1);
   if (rel?.steps?.length) t.steps = rel.steps.map((s) => ({ from: sameDay(start, s.month - 1), cents: s.cents }));
+  if (t.later && !t.steps) t.steps = [{ from: sameDay(start, t.later.month - 1), cents: t.later.cents }];
   if (rel?.earlyAfter && t.early !== undefined) t.earlyFrom = after(start, rel.earlyAfter);
+  if (rel?.pay && t.until && !t.payments) t.payments = rel.pay.map((p) => ({ on: p.at === "start" ? start : p.at === "end" ? t.until! : p.at, cents: p.cents }));
   if (!also) return { term: t };
   const n = rel?.once ?? 0;
   const one: Partial<BookTerm> = { ...also, start, until: plusDays(sameDay(start, Math.max(1, n)), -1) };
@@ -52,8 +54,8 @@ function asked(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): b
     return !!was && !("pick" in was ? w.not?.includes(was.pick) : typedOver(a, w.k));
   });
 }
-/** An amount typed over the buttons is what they pay a month: the hours, asked for a price by the hour, are not. */
-const typedOver = (a: SowAsk, up: string): boolean => a.k === "hours" && up === "amount";
+/** An amount typed over the buttons is what they pay a month: the hours of a price by the hour, and the days of a project's payments, are not asked. */
+const typedOver = (a: SowAsk, up: string): boolean => (a.k === "hours" || a.k === "payments") && up === "amount";
 /** Whether a question can still come: one that hangs on an open question counts, until that one's answer rules it out. */
 function canCome(a: SowAsk, answers: SowAnswers, draft: Pick<SowDraft, "asks">): boolean {
   return [a.when ?? []].flat().every((w) => {
@@ -92,7 +94,7 @@ function typed(a: SowAsk, v: string | number, set: Set, who: string | null, toda
   }
   if (a.type === "hours") {
     const n = hoursIn(v);
-    return n === null ? MISSING.hours : n > MONEY_LIMITS.hours ? NO.tooManyHours : a.k === "minHours" ? { minHours: n } : { hours: n };
+    return n === null ? MISSING.hours : n > MONEY_LIMITS.hours ? NO.tooManyHours : a.k === "minHours" ? { minHours: n } : { hours: n, hoursPer: undefined, hoursAre: undefined };
   }
   return MISSING.answer;
 }
@@ -108,7 +110,10 @@ const PARTS: Record<string, (keyof BookTerm)[]> = {
   until: ["until"],
   then: ["then"],
   renewMonths: ["renewMonths"],
-  early: ["early"],
+  early: ["early", "optOut"],
+  payments: ["payments"],
+  first: ["first"],
+  cut: ["cut"],
   notice: ["notice"],
   signed: ["signed", "unsigned"],
 };
@@ -141,7 +146,8 @@ function soFar(draft: Asked, answers: SowAnswers = {}, change: { set?: Partial<B
     const was = answers[a.k];
     const got = !was ? null : "pick" in was ? (a.choices[was.pick]?.set ?? null) : typed(a, was.value, set, change.name?.trim() || (set.name ?? draft.name), today);
     if (got && typeof got !== "string") {
-      set = { ...set, ...got };
+      // "Not sure" to two questions is two things not known.
+      set = { ...set, ...got, ...(got.unsure && set.unsure ? { unsure: [...new Set([...set.unsure, ...got.unsure])] } : {}) };
       met.push(a.k);
       continue;
     }
@@ -154,7 +160,7 @@ function soFar(draft: Asked, answers: SowAnswers = {}, change: { set?: Partial<B
   const name = change.name?.trim() || (set.name ?? draft.name);
   const first = set.start ?? null;
   let also = draft.also;
-  if (first && (draft.rel || set.months || set.weeks)) ({ term: set, also } = placed(set, draft.also, draft.rel, first));
+  if (first && (draft.rel || set.months || set.weeks || set.later)) ({ term: set, also } = placed(set, draft.also, draft.rel, first));
   return { set, also, name, next, say, first, met };
 }
 
@@ -188,7 +194,7 @@ export function askAt(draft: SowDraft, answers: SowAnswers = {}): { at: number; 
 }
 
 const pays = (t: Partial<BookTerm>): string =>
-  t.kind === "project" ? CLIENT.once(t.cents!) : t.kind === "hourly" ? (t.hours ? CLIENT.hourly(t.cents!, t.hours) : payWords(t.cents!, "hour")) : `${payWords(t.cents!, null)} ${everyWord(t.every)}`;
+  t.kind === "hourly" && (t.hoursPer || t.hoursAre || t.unsure?.includes("hours")) ? CLIENT.hourlyOf(t.cents!, t) : t.kind === "project" ? CLIENT.once(t.cents!) : t.kind === "hourly" ? (t.hours ? CLIENT.hourly(t.cents!, t.hours) : payWords(t.cents!, "hour")) : `${payWords(t.cents!, null)} ${everyWord(t.every)}`;
 
 /** The first day after today on which their next month (or quarter, or year) starts, counted from their first day. */
 function nextFrom(start: string, every: number, today: string): string {
@@ -211,15 +217,20 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
   const put = (k: string, label: string, value: string) => rows.push({ k, label, value });
   if (x.also?.cents) put("also", LINE.oneTime, payWords(x.also.cents, null));
   if (t.cents && t.kind) put("amount", FORM.amount, pays(t));
-  if (t.kind === "hourly" && t.minHours !== undefined) put("minHours", FORM.minHours, t.minHours ? hoursWord(t.minHours) : CLIENT.none);
+  if (t.kind === "hourly" && t.minHours !== undefined) put("minHours", FORM.minHours, t.minHours ? (t.hoursPer ? hoursOf({ hoursPer: t.hoursPer }, t.minHours) : hoursWord(t.minHours)) : CLIENT.none);
   if (t.steps?.length) for (const [i, s] of t.steps.entries()) put(i ? `steps${i}` : "steps", CLIENT.facts.newPrice(s.from, today), `${payWords(s.cents, null)} ${everyWord(t.every)}`);
   else if (x.rel?.steps) for (const [i, s] of x.rel.steps.entries()) put(i ? `steps${i}` : "steps", `From month ${s.month}`, `${payWords(s.cents, null)} ${everyWord(t.every)}`);
-  if (t.share) put("share", FORM.share, t.share);
+  if (t.share) put("share", FORM.share, shareWords(t));
+  if (t.first) put("first", FORM.first, firstWords(t.first, today));
   const first = x.first ?? t.start;
   if (first && (x.read || first > today)) put("start", FORM.start, dayFull(first));
   if (t.kind === "project") {
     if (t.until) put("until", FORM_MORE.projectEnds, dayFull(t.until));
     else if (x.rel?.length) put("until", FORM_MORE.projectEnds, LINE.fromFirst(x.rel.length.n, x.rel.length.unit));
+    // Each payment with its day, or in words while the first or the last day is still a question.
+    if (Array.isArray(t.payments)) for (const [i, p] of t.payments.entries()) put(i ? `payments${i}` : "payments", FORM.payments, paymentWords(p, today));
+    else if (t.payments) put("payments", FORM.payments, PICK.payments.find((p) => p.v === t.payments)!.t);
+    else if (x.rel?.pay) put("payments", FORM.payments, LINE.parts(x.rel.pay, today));
   } else {
     const locked = !!(t.until || x.rel?.length);
     if (t.until) put("until", FORM.until, dayFull(t.until));
@@ -230,11 +241,13 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
     }
     // Said either way, a no too. Once the locked time is over there is nothing left to leave early.
     const over = !!t.until && t.until < today;
-    if (x.open?.includes("early") ? false : x.read && t.early !== undefined ? true : locked && !over) put("early", FORM.early, t.unsure?.includes("early") ? CHOICE.notSure : `${earlyWords(t, today)}${t.early !== undefined && x.rel?.earlyAfter && !t.earlyFrom && !first ? `, after the first ${spanWords(x.rel.earlyAfter)}` : ""}`);
+    if (x.open?.includes("early") ? false : x.read && (t.early !== undefined || t.optOut) ? true : locked && !over) put("early", FORM.early, t.unsure?.includes("early") ? CHOICE.notSure : `${earlyWords(t, today)}${t.early !== undefined && x.rel?.earlyAfter && !t.earlyFrom && !first ? `, after the first ${spanWords(x.rel.earlyAfter)}` : ""}`);
     if (locked && t.then) put("then", FORM.then, t.then === "renews" ? LINE.renews(t.renewMonths) : AFTER_WORDS[t.then]);
     // A contract that ends by itself has nothing to opt out of at its end.
+    if (t.cut !== undefined) put("cut", FORM.cut, cutWords(t.cut));
     if (t.then !== "ends" && (t.notice !== undefined || t.unsure?.includes("notice"))) put("notice", FORM.notice, noticeWords(t));
   }
+  if (t.note) put("note", FORM.note, t.note);
   if (t.signed) put("signed", FORM.signed, dayFull(t.signed));
   else if (t.unsigned) put("signed", FORM.unsigned, FORM_MORE.notSigned);
   return rows;
@@ -272,8 +285,8 @@ export function finishDraft(draft: SowDraft, answers: SowAnswers = {}, change: {
   if (so.next) return { ok: false, say: so.say ?? so.next.q };
   const name = so.name;
   if (!name?.trim()) return { ok: false, say: MISSING.name };
-  const { name: _n, months: _m, weeks: _w, site: _s, ...set } = so.set;
-  if (!set.kind || !set.cents) return { ok: false, say: MISSING.money };
+  const { name: _n, months: _m, weeks: _w, later: _l, site: _s, ...set } = so.set;
+  if (!set.kind || (!set.cents && !(set.kind === "retainer" && set.share))) return { ok: false, say: MISSING.money };
   const term = tidyTerm({ id: `${draft.id}t`, ...set } as BookTerm);
   const site = change.site ?? draft.site;
   return {
@@ -289,9 +302,16 @@ export function finishDraft(draft: SowDraft, answers: SowAnswers = {}, change: {
 /** Only the parts that say something: no empty ones, and nothing a kind of pay doesn't have. */
 function tidyTerm(t: BookTerm): BookTerm {
   const out = Object.fromEntries(Object.entries(t).filter(([, v]) => v !== undefined && v !== null && v !== false && !(Array.isArray(v) && !v.length))) as unknown as BookTerm;
-  if (out.kind === "project") for (const k of ["then", "renewMonths", "notice", "early", "earlyFrom", "hours", "minHours", "every", "steps", "next", "unsure"] as const) delete out[k];
-  if (out.kind === "hourly") for (const k of ["every", "steps"] as const) delete out[k];
-  if (!out.until) for (const k of ["then", "renewMonths", "early", "earlyFrom"] as const) if (out.kind !== "project") delete out[k];
+  if (out.kind === "project") for (const k of ["then", "renewMonths", "notice", "early", "earlyFrom", "optOut", "cut", "first", "hours", "minHours", "hoursPer", "hoursAre", "every", "steps", "next", "unsure"] as const) delete out[k];
+  else delete out.payments;
+  if (out.kind === "hourly") for (const k of ["every", "steps", "first"] as const) delete out[k];
+  else for (const k of ["hours", "minHours", "hoursPer", "hoursAre"] as const) delete out[k];
+  if (out.unsure && (out.kind !== "hourly" || out.hours !== undefined)) out.unsure = out.unsure.filter((u) => u !== "hours");
+  if (!out.unsure?.length) delete out.unsure;
+  if (!out.share) delete out.shareCents;
+  if (!out.start) delete out.first;
+  if (out.optOut) for (const k of ["early", "earlyFrom"] as const) delete out[k];
+  if (!out.until) for (const k of ["then", "renewMonths", "early", "earlyFrom", "optOut"] as const) if (out.kind !== "project") delete out[k];
   if (out.then !== "renews") delete out.renewMonths;
   if (out.early === undefined) delete out.earlyFrom;
   if (out.every === 1) delete out.every;

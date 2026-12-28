@@ -30,6 +30,7 @@ import { PersonVisits, ProblemPage, ProductPage, StuckCard, TimeCard, UsesCard, 
 import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
 import { Data, Reported } from "./Data3";
+import { NotCompanies } from "./Odd3";
 import { DONE_WORDS, SIGN_WORDS, SPAN_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
 
@@ -62,11 +63,17 @@ export const Head = ({ title, line }: { title: string; line?: string }) => (
     {line ? <p className="a3-mut">{line}</p> : null}
   </header>
 );
-export const What = ({ children }: { children: ReactNode }) => (
+/** One line that opens what is under it, closed at first. */
+export const Fold = ({ label, children }: { label: string; children: ReactNode }) => (
   <details className="a3-what">
-    <summary>How this works</summary>
-    <p>{children}</p>
+    <summary>{label}</summary>
+    {children}
   </details>
+);
+export const What = ({ children }: { children: ReactNode }) => (
+  <Fold label="How this works">
+    <p>{children}</p>
+  </Fold>
 );
 /** A stage: five pips when their pipeline may be read, three (New, Set up, Paying) when it may not. */
 function StageMark({ p }: { p: Person }) {
@@ -839,7 +846,7 @@ function Growth({ a, by, now, stats }: C) {
 
 /* ---------- Controls ---------- */
 
-type Old = { view?: View; r: PortalReport | null; a: NonNullable<View["admin"]>; up: boolean; slots: Slots; open: (id: string) => void };
+type Old = { view?: View; r: PortalReport | null; a: NonNullable<View["admin"]>; up: boolean; slots: Slots; open: (id: string) => void; /** What follows the control's name in the address. */ sub?: string };
 const slot = (k: SlotKey) => ({ slots }: Old) => slots[k] ?? <p className="a3-mut">Nothing here now.</p>;
 const noop = () => {};
 const growth = (...only: string[]) => ({ r, a }: Old) => (r ? <OldCards only={only}><OLD_PARTS.Growth r={r} a={a} slots={{}} /></OldCards> : null);
@@ -886,6 +893,7 @@ export const CONTROLS: { group: string; items: Control[] }[] = [
       { key: "jobs", icon: "loop", title: "Automatic jobs", draw: slot("tools.jobs") },
       { key: "sources", icon: "brief", title: "Roles, leaders, filings and investors", draw: slot("data.jobs") },
       { key: "data", icon: "layers", title: "How full the data is", draw: ({ r, a }) => (r ? <OldCards><OLD_PARTS.DataQuality r={r} a={a} slots={{}} /></OldCards> : null) },
+      { key: "notcompanies", icon: "building", title: "Rows that are not companies", draw: ({ sub }) => <NotCompanies sub={sub} /> },
     ],
   },
   {
@@ -1007,7 +1015,7 @@ export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View
   const by = useMemo(() => new Map((data?.all.people ?? []).map((p) => [p.id, p])), [data]);
   const open = useCallback((id: string) => goTo(`${by.has(id) ? "p" : "account"}/${id}`), [by]);
   const slots = useMemo(() => makeSlots(open, report?.flags), [makeSlots, open, report]);
-  const old: Old = { view, r: report, a: stats, up: data?.up ?? true, slots, open };
+  const old: Old = { view, r: report, a: stats, up: data?.up ?? true, slots, open, sub: page === "c" ? arg2 : "" };
   const nameOf = (x: string): string => {
     const [k, v = ""] = x.split("/").map(decodeURIComponent);
     if (k === "p") return by.get(v)?.name ?? "Person";

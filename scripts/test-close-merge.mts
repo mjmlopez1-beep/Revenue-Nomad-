@@ -221,6 +221,7 @@ async function main() {
   const CP = await import("../lib/billing/compare");
   const ACC = await import("../lib/account");
   const LG = await import("../app/legal/LegalShell");
+  const { atLeast } = await import("../lib/policy/core");
   const React = await import("react");
   // The pages use the automatic JSX runtime; tsx here compiles to React.createElement.
   (globalThis as unknown as { React: typeof React }).React = React;
@@ -579,7 +580,7 @@ async function main() {
   // Pro opens everything (owner, 2026-11-24): what opens, then email and phone numbers (the only credits on Pro and Close), then the rest.
   check("  the landing page keeps its first seven", CP.LANDING_ROWS.map((r) => r[0]).join("|") === "Companies, seats, rates and people|Email and phone numbers|Fellow fractionals|Proposals and e-signature|Merlin drafting and your own contracts|Pipeline after a signature|Open roles");
   // Privacy 1.4 (Enrich with Clay) moved the shared effective date to November 25, 2026; the Terms stay 1.2.
-  check("the Terms are 1.2 or later and the Privacy Policy 1.4 or later (1.3 carried Close)", Number(LG.TERMS_VERSION) >= 1.2 && Number(LG.PRIVACY_VERSION) >= 1.4);
+  check("the Terms are 1.2 or later and the Privacy Policy 1.4 or later (1.3 carried Close)", Number(LG.TERMS_VERSION) >= 1.2 && atLeast(LG.PRIVACY_VERSION, "1.4"));
   const terms = src("app/terms/Terms.tsx");
   const privacy = src("app/privacy/Privacy.tsx");
   const dataPage = src("app/data/DataFlows.tsx");

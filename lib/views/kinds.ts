@@ -62,9 +62,9 @@ const schemas = new WeakMap<Seed, { v: string; at: number }>();
 
 /** The member's own parts, read through `ownOf` below, never as "the shared table changed". */
 const OWN_PARTS: ReadonlySet<string> = new Set(["profiles", "pipeline", "paths", "network", "radar", "evidence"]);
-/** Parts Crystal Ball's days never read (scripts/test-read-models.mts reads what they read and fails when one of these is). */
+/** Parts Crystal Ball's days never read (scripts/test-read-models.mts reads what they read and fails when one of these is). `flags` is not one: it says which rows name no company (lib/notCompanies.ts). */
 export const CRYSTAL_BLIND: ReadonlySet<string> = new Set([
-  ...WARM_BLIND, "rev", "unlocks", "verifications", "confirms", "planOpens", "billing", "seen", "flags", "finds", "conversations", "connector",
+  ...WARM_BLIND, "rev", "unlocks", "verifications", "confirms", "planOpens", "billing", "seen", "finds", "conversations", "connector",
   "benchRates", "voice", "schedule", "proposals", "documents", "peers", "grow", "pods", "keepsakes", "actnow", "sentLinks", "routes", "routeStats",
   "emailHistory", "caseShare", "shares", "betaWaitlist", "close", "reputation", "rnlink", "repSync", "auditAi",
 ]);
