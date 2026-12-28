@@ -885,7 +885,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
       if (since) break;
     }
     // Other jobs there before this one, told anywhere on the card: the day they joined is not the day this job began.
-    if (wide && since)
+    if (since)
       for (let k = n + 1; k < Math.min(lines.length, n + 13); k++) {
         if (titled(lines[k]).length || (looksLikeName(lines[k]) && k > n + 1)) break;
         if (movedUp(lines[k])) {

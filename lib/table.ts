@@ -21128,6 +21128,17 @@ const leadersHash = (fns: LeadersRecord["functions"]) =>
  * United States company, nobody who asked to be removed, a member's own choice), and each outcome
  * says how many people stayed named (LeadersOutcome.named). `run` is the run so far. Returns how many were stored.
  */
+/**
+ * What reading sites again with better rules took off the records, for the log: counts only, never a name. `aside`: seats set
+ * aside, `unnamed` of them with nobody's name, `customers`: customers taken for leaders, `starts`: start dates let go,
+ * `credits` given back for `facts` that were opened.
+ */
+interface LeadersTold { aside: number; unnamed: number; companies: number; customers: number; starts: number; credits: number; facts: number }
+const noneTold = (): LeadersTold => ({ aside: 0, unnamed: 0, companies: 0, customers: 0, starts: 0, credits: 0, facts: 0 });
+/** The same since this process started, so the last line of a night has it all. */
+const toldSoFar = noneTold();
+const toldLine = (x: LeadersTold): string =>
+  `seats set aside ${x.aside} (${x.unnamed} with no name) at ${x.companies} companies, customers taken off ${x.customers}, start dates let go ${x.starts}, credits given back ${x.credits} for ${x.facts} opened facts`;
 /** The record on file as the save below reads it: the seats an earlier reader filled by mistake are out of it (`freed`), and `stays` says a member has someone in one. */
 type PrevLeaders = LeadersRecord & { freed?: Set<string>; stays?: true };
 /**
@@ -21141,7 +21152,7 @@ type PrevLeaders = LeadersRecord & { freed?: Set<string>; stays?: true };
  * they filled is no arrival when it has its real holder. Whoever a member added, confirmed or keeps in something of theirs
  * stays, and so does whoever an admin put back.
  */
-function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord | undefined, now: string, company?: string | null): PrevLeaders | undefined {
+function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord | undefined, now: string, told: LeadersTold, company?: string | null): PrevLeaders | undefined {
   if (!prev || (o.status !== "found" && o.status !== "none")) return prev;
   const older = (prev.by ?? 1) < READER_VERSION;
   if (!older && !o.refused?.length) return prev;
@@ -21175,10 +21186,18 @@ function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord 
   const left: PrevLeaders = { ...rest, functions: Object.fromEntries(Object.entries(prev.functions).filter(([fn]) => !freed.has(fn))), ...(top && !topWrong ? { top } : {}), ...(more?.length ? { more } : {}), freed, ...(stays ? { stays } : {}) };
   // Someone whose seat was wrong and who is still on the site, or in another seat, is still on file: what was opened stands.
   const here = [...namedLeaders(o), ...namedLeaders(left)];
-  for (const name of new Set(gone)) if (!here.some((l) => sameName(l.name, name))) for (const f of PERSON_FIELDS_SOLD) if (s.unlocks[fkey(leaderPersonId(o.companyId, name), f)]) refundPaid(s, fkey(leaderPersonId(o.companyId, name), f), now);
+  for (const name of new Set(gone)) if (!here.some((l) => sameName(l.name, name))) for (const f of PERSON_FIELDS_SOLD) if (s.unlocks[fkey(leaderPersonId(o.companyId, name), f)]) {
+    const from = s.ledger.length;
+    told.facts += refundPaid(s, fkey(leaderPersonId(o.companyId, name), f), now);
+    for (let k = from; k < s.ledger.length; k++) told.credits += s.ledger[k].delta;
+  }
+  told.customers += customers.size;
   const hid = [...freed].filter((fn) => !customers.has(prev.functions[fn]));
   const topHid = topWrong && !!top && !customers.has(top);
   if (!hid.length && !topHid) return { ...left, ...(was ? { aside: was } : {}) };
+  told.companies++;
+  told.aside += hid.length + (topHid ? 1 : 0);
+  told.unnamed += hid.filter((fn) => !prev.functions[fn].name).length;
   const aside: NonNullable<LeadersRecord["aside"]> = { ...was, ...(topHid ? { top } : {}), ...(hid.length ? { functions: { ...was?.functions, ...Object.fromEntries(hid.map((fn) => [fn, prev.functions[fn]])) } } : {}) };
   // "A new leader" said of one of them goes with them, as at the start (setAside).
   const falseNews = (x: { companyId: string; fn: string }) => x.companyId === o.companyId && (x.fn === "Executive" ? topHid : hid.includes(x.fn));
@@ -21191,7 +21210,9 @@ function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord 
 }
 export const saveLeaders = viaWeb("saveLeaders", saveLeadersHere);
 function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | null, nowIso?: string): Promise<number> {
+  const told = noneTold();
   return mutate((s, seed) => {
+    Object.assign(told, noneTold());
     const now = nowIso ?? new Date().toISOString();
     const all = (s.leaders ??= {});
     const g = readGraph(seed, s);
@@ -21203,7 +21224,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     s.leaderDepartures = (s.leaderDepartures ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS);
     for (const o of outcomes) {
       if (!g.companies.has(o.companyId)) continue;
-      const prev = notTheirs(s, seed, o, all[o.companyId], now, g.companies.get(o.companyId)!.name);
+      const prev = notTheirs(s, seed, o, all[o.companyId], now, told, g.companies.get(o.companyId)!.name);
       // Where the company is, by its own pages, goes on file first: whether anyone may be named there is read from it below.
       keepFacts(s, g.companies.get(o.companyId)!, o.facts, "leaders", now);
       const counts = { pages: o.pages, ...(o.team ? { team: true } : {}), ...(o.press ? { press: true } : {}), ...(o.robots ? { robots: o.robots } : {}) };
@@ -21268,7 +21289,14 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         const teamMiss: TeamMiss | undefined = !o.team && o.teamMiss ? { ...o.teamMiss, at: now } : undefined;
         // The same leaders as the last read (and a team page read before): the reading keeps the day it was first seen.
         const hash = leadersHash(functions);
-        const sameReading = !!prev && prev.hash === hash && (!!prev.teamAt || !o.team);
+        // A start date an earlier reader took from the year someone joined: gone from the seat, and from the news of it. No member
+        // pays for a leader's date, so nothing is owed for it, and the leaders are the same ones as before.
+        const undated = by < READER_VERSION ? Object.entries(prev?.functions ?? {}).filter(([fn, l]) => l.since && l.how === "team page" && functions[fn] && !functions[fn].since && (!l.name || (!!functions[fn].name && sameName(functions[fn].name!, l.name)))) : [];
+        if (by < READER_VERSION && prev?.top?.since && o.top && !o.top.since && sameName(o.top.name, prev.top.name)) told.starts++;
+        told.starts += undated.length;
+        for (const [fn, l] of undated) for (const x of s.leaderArrivals ?? []) if (x.companyId === o.companyId && x.fn === fn && x.since === l.since) delete x.since;
+        const asBefore = undated.length > 0 && prev!.hash === leadersHash(prev!.functions) && hash === leadersHash({ ...prev!.functions, ...Object.fromEntries(undated.map(([fn, l]) => [fn, { ...l, since: undefined }])) });
+        const sameReading = !!prev && (prev.hash === hash || asBefore) && (!!prev.teamAt || !o.team);
         const hashAt = sameReading ? prev!.hashAt ?? prev!.teamAt ?? prev!.readAt ?? prev!.checkedAt : now;
         // Names stay only where they may (a United States company, nobody who asked to be removed, a member's own choice).
         const node = g.companies.get(o.companyId);
@@ -21318,7 +21346,12 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     offPaidBack(s, seed, now, new Set(outcomes.map((o) => o.companyId)));
     if (run) s.leadersRun = { ...run };
     return n;
-  }, { graph: true });
+  }, { graph: true }).then((n) => {
+    if (!told.aside && !told.customers && !told.starts && !told.credits) return n;
+    for (const k of Object.keys(told) as (keyof LeadersTold)[]) toldSoFar[k] += told[k];
+    console.log(`leaders read again: ${toldLine(told)}. Since the start: ${toldLine(toldSoFar)}`);
+    return n;
+  });
 }
 
 /**

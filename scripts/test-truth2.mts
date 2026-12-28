@@ -298,8 +298,8 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
     eq("  hiring for others, or beside another job, is not the People seat", ["Head of Talent Solutions", "VP of Sales and Recruiting", "Director of Recruiting", "Head of People", "Director of Human Resources"].map((x) => [seat(page(two + card("Vera Tran", x)), on, "People"), seat(page(two + card("Vera Tran", x)), on, "People", true)]), [[null, null], [null, null], ["Vera Tran", null], ["Vera Tran", "Vera Tran"], ["Vera Tran", "Vera Tran"]]);
   }
   const start = (line: string, on: boolean) => pickFunctions(read(page(`${two}<div class="card"><h3>Marcus Bell</h3><p>VP of Sales</p><p>${line}</p></div>`), on), NOW).Sales?.since ?? null;
-  eq("rules, people part on: the year someone joined is not their start once the page tells of another job there", ["Marcus joined in 2012 and has held a variety of roles.", "Marcus joined in 2012 as an analyst. He later became head of our west office.", "Joined in 2021. Marcus sells to hospitals.", "Marcus joined in 2021. Before joining, he was promoted twice at a bank."].map((x) => start(x, true)), [null, null, "2021", "2021"]);
-  eq("  switch off: as before", start("Marcus joined in 2012 and has held a variety of roles.", false), "2012");
+  eq("rules: the year someone joined is not their start once the page tells of another job there", ["Marcus joined in 2012 and has held a variety of roles.", "Marcus joined in 2012 as an analyst. He later became head of our west office.", "Joined in 2021. Marcus sells to hospitals.", "Marcus joined in 2021. Before joining, he was promoted twice at a bank."].map((x) => start(x, true)), [null, null, "2021", "2021"]);
+  eq("  switch off: the same", ["Marcus joined in 2012 and has held a variety of roles.", "Joined in 2021. Marcus sells to hospitals."].map((x) => start(x, false)), [null, "2021"]);
   eq("rules: a firm that recruits for others says so in its name, its industry or its own title", [{ name: "Fernhill Staffing" }, { name: "Fernhill", industry: "Staffing & Recruiting" }, { name: "Fernhill", html: "<title>Fernhill | Executive Search Firm</title>" }, { name: "Fernhill", html: '<title>Fernhill</title><meta name="description" content="Tools for bakeries. We are hiring.">' }].map(recruitsForOthers), [true, true, true, false]);
   eq("security titles lead Technology, a guard's and a building's do not", ["Head of Security", "VP, Cloud Security", "Director of Security Operations", "Chief Information Security Officer", "Director of Physical Security", "Head of Food Security", "VP of Security Sales"].map((x) => classifyTitle(x).map((c) => c.fn).join("+")), ["Technology", "Technology", "Technology", "Technology", "", "", "Sales"]);
 }
@@ -1286,7 +1286,7 @@ for (const how of ["0", "1"]) {
     Technology: l("C-level", "Planning Knowhow", "Chief Technology Officer, Senior Analyst", at),
     People: l("Head", "Marcus Bell", "Head of Talent Solutions", at),
     Growth: l("VP", undefined, undefined, at),
-    Finance: l("C-level", "Dana Whitfield", "Chief Financial Officer", at),
+    Finance: { ...l("C-level", "Dana Whitfield", "Chief Financial Officer", at), since: "2026" },
   });
   const { leaderPersonId } = T;
   const opened = (cid: string, name: string) => `${leaderPersonId(cid, name)}.email`;
@@ -1298,21 +1298,25 @@ for (const how of ["0", "1"]) {
         s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: opened(cid, n), at: iso(5) });
       }
     }
-    (s.leaderArrivals ??= []).push({ companyId: id, fn: "Growth", kind: "full-time", level: "VP", at: iso(5) });
+    (s.leaderArrivals ??= []).push({ companyId: id, fn: "Growth", kind: "full-time", level: "VP", at: iso(5) }, { companyId: id, fn: "Finance", kind: "full-time", level: "C-level", since: "2026", at: iso(5) });
     // At the second company a member added the same person themselves.
     s.contacts.push({ id: `p_${held}`, companyId: held, engagementId: null, by: "m2", at: iso(4) });
     s.values[`p_${held}.name`] = { value: "Marcus Bell", by: "m2", at: iso(4), status: "live" };
   });
   const st0 = await loadState();
   const [came, left] = [(st0.leaderArrivals ?? []).length, (st0.leaderDepartures ?? []).length];
-  const html = page(team(["Renee Oduya", "Chief Executive Officer"], ["Dana Whitfield", "Chief Financial Officer"], ["Vera Tran", "Director of Human Resources"], ["Jonah Whitlock", "Head of Security"]), { title: "Quillmark", footer: "© Quillmark" });
+  const html = page(team(["Renee Oduya", "Chief Executive Officer"], ["Dana Whitfield", "Chief Financial Officer</p><p>Dana joined in 2026 as an analyst and was later promoted."], ["Vera Tran", "Director of Human Resources"], ["Jonah Whitlock", "Head of Security"]), { title: "Quillmark", footer: "© Quillmark" });
   const narrow = (cid: string) => {
     const at = pageOf(cid);
     const c = extractLeaders(html, at, false, undefined, undefined, "Quillmark", how === "1");
     const functions = pickFunctions(c, NOW), top = pickTop(c, NOW);
     return { companyId: cid, status: "found" as const, functions, ...(top ? { top } : {}), pages: 1, team: true, press: false, robots: 0, teamUrl: at, shown: [normUrl(new URL(at))] };
   };
+  const lines: string[] = [];
+  const log = console.log;
+  console.log = (...x: unknown[]) => void (/^leaders read again/.test(String(x[0])) ? lines.push(String(x[0])) : log(...x));
   for (const when of [iso(3), iso(2)]) await t.saveLeaders([narrow(id), narrow(held)], null, when);
+  console.log = log;
   await again();
   const st = await loadState();
   const rec = st.leaders[id];
@@ -1321,9 +1325,23 @@ for (const how of ["0", "1"]) {
   eq("  whoever paid has it back, once", [back(id, "Planning Knowhow"), back(id, "Marcus Bell"), st.unlocks[opened(id, "Marcus Bell")] ?? null], [[3], [3], null]);
   eq("  nobody new, nobody gone, and the false news goes with its seat", [(st.leaderArrivals ?? []).length, (st.leaderDepartures ?? []).length, rec.aside?.arrivals?.length], [came - 1, left, 1]);
   eq("  whoever a member added stays, and so does what was paid", [people(held).includes("Marcus Bell"), back(held, "Marcus Bell"), st.unlocks[opened(held, "Marcus Bell")]], [true, [], ["m2"]]);
+  const cfo = rec.functions.Finance;
+  eq("  a start date that was the year they joined goes, from the news of it too, and the news stands", [cfo?.name, cfo?.since ?? null, st.leaderArrivals.filter((x: { companyId: string; fn: string }) => x.companyId === id && x.fn === "Finance").map((x: { since?: string }) => x.since ?? null)], ["Dana Whitfield", null, [null]]);
+  check("  the log tells it once, in counts and no names", lines.length === 1 && lines[0].startsWith("leaders read again: seats set aside 5 (2 with no name) at 2 companies, customers taken off 0, start dates let go 2, credits given back 9 for 3 opened facts. Since the start:") && !/Bell|Whitfield|Knowhow|Quillmark/.test(lines[0]), lines);
   await T.mutate((s: any) => void real.putBack(s.leaders[id], "Growth")); // eslint-disable-line @typescript-eslint/no-explicit-any
   await t.saveLeaders([narrow(id)], null, iso(1));
   check("  an admin's undo stands at the reads after it", !!(await loadState()).leaders[id].functions.Growth?.held, (await loadState()).leaders[id].functions);
+  // The same leaders without a date that was never theirs: the day they were first read stays.
+  const dated = narrow(held);
+  dated.functions = { Finance: { ...dated.functions.Finance, since: "2026" } };
+  await t.saveLeaders([dated], null, iso(1));
+  await T.mutate((s: any) => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    Object.assign(s.leaders[held], { by: 6, v: 6 });
+  });
+  const at = (await loadState()).leaders[held].hashAt;
+  await t.saveLeaders([{ ...dated, functions: { Finance: narrow(held).functions.Finance } }], null, NOW);
+  const now = (await loadState()).leaders[held];
+  eq("  and the day those leaders were first read stays", [now.functions.Finance.since ?? null, now.hashAt], [null, at]);
   process.env.RN_SITE_FACTS = was;
 }
 

@@ -39,7 +39,8 @@ export const REFRESH_DAYS = 75;
  *    adviser, a speaker, a customer or a member of an outside group is not staff (lib/leaders/outside.ts).
  * 7: only ever the wide reader's, below.
  * 8: a line of several people's jobs and a heading name nobody; a seat without a name comes from what the page shows; hiring
- *    for others, or a service sold, is not the People seat; security titles lead Technology; an ordinary page that carries a
+ *    for others, or a service sold, is not the People seat; the year someone joined is not their start when their text tells
+ *    of other jobs there; security titles lead Technology; an ordinary page that carries a
  *    bot check's script is read. What an earlier reader took so is set aside when the site is read again (lib/table.ts).
  */
 export const READER_VERSION = 8;
