@@ -32,7 +32,7 @@ writeFileSync(
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { benchCue, clientCue, abroad, fullTimeCue, jobsWide, offBoards, otherEmployer, wideScreen } = await import("../lib/scan/wide");
+const { benchCue, clientCue, directHire, fieldRep, abroad, fullTimeCue, jobsWide, offBoards, otherEmployer, wideScreen } = await import("../lib/scan/wide");
 const { WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
 const { readWide } = await import("../lib/scan/sources/wide");
 const { LIBRARY, throughFirecrawl, throughScan, withThrough } = await import("../lib/scan/through");
@@ -55,7 +55,7 @@ eq("off by default", [jobsWide(), atsKinds().length, boardFromUrl("https://alder
 check("on needs a key too", !jobsWide({ RN_JOBS_WIDE: "1" }));
 
 /* ---------- what is a fractional leader's seat ---------- */
-for (const title of ["Interim Nurse Manager", "Interim Director of Nursing", "Interim School Director", "Interim Choir Director", "Part-Time Medical Director", "Interim Band Director Grades 5-12", "Fractional Jet Sales Executive", "Fractional CO2 Laser Provider", "Part Time Youth Ministry Director", "Interim Seasonal Sales Lead", "Administrative Assistant to the CFO", "Part-time Safety Director", "Fractional Accountant"])
+for (const title of ["Interim Nurse Manager", "Interim Director of Nursing", "Interim School Director", "Interim Choir Director", "Part-Time Medical Director", "Interim Band Director Grades 5-12", "Fractional Jet Sales Executive", "Fractional CO2 Laser Provider", "Part Time Youth Ministry Director", "Interim Seasonal Sales Lead", "Administrative Assistant to the CFO", "Part-time Safety Director", "Fractional Accountant", "Senior Manager, CFO Advisory and Interim Finance Leadership"])
   check(`left out: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }) !== null);
 for (const title of ["Fractional CFO", "Interim Chief Operating Officer", "Part-time Controller", "Fractional Chief Marketing Officer", "Interim VP of Engineering", "Fractional General Counsel", "Interim Director of Finance", "Interim Head of People", "Fractional Head of Product", "Interim Chief Information Security Officer", "Fractional Creative Director", "Outsourced CFO"])
   eq(`let in: ${title}`, wideScreen({ title, company: "Alderbrook Labs" }), null);
@@ -63,6 +63,7 @@ check("a firm hiring for its clients is known by its words", !!benchCue({ title:
 check("a company hiring for itself is not", !benchCue({ title: "Fractional CFO", company: "Norwood Dental", text: "Norwood Dental runs nine dental offices. You will own cash flow, budgets and the audit, and report to our CEO.", fn: "Finance" }));
 check("an assignment at a firm's client is no seat at the firm", !!clientCue("A six month interim assignment through Pinecrest Labs.", false) && !clientCue("You will lead our finance team for six months.", false));
 eq("a posting that speaks of another company than the one it is filed under", ["Norwood Dental is seeking a Fractional CFO.", "Pinecrest Labs is seeking a Fractional CFO.", "We are seeking a Fractional CFO.", "About Pinecrest Labs Pinecrest Labs is a sister company of Norwood."].map((x) => !!otherEmployer("Norwood Dental LLC", x)), [false, true, false, false]);
+check("a permanent job, or a field salesperson's, under a leader's title is left out", directHire("This is a full-time, direct-hire role.") && !directHire("The Interim CFO will oversee direct-hire recruiting.") && fieldRep("Fractional field sales representative role.") && !fieldRep("You will lead our sales team."));
 check("work abroad is left out", abroad("Location: Hybrid (client sites across Ireland & UK)") && !abroad("Location: Remote (U.S. or UK)"));
 check("a full-time salaried job called fractional is not one", fullTimeCue("Fractional CIO", "Job type: Full-time, exempt. This is a full-time, salaried position, not a contract or part-time role."));
 

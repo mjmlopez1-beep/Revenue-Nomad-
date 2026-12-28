@@ -22,7 +22,7 @@ import { callCapability, creditsOf, type LookupOpts } from "../../starter/provid
 import { companyKey, plain, sameRoleTitle } from "../clean";
 import { roleFunction, STALE_DAYS, type ScanRawJob, type ScanSource } from "../collect";
 import { apiCheck, checkPosting, type PostingFetch } from "../posting";
-import { abroad, benchCue, clientCue, fullTimeCue, isLinkedIn, madeUpPay, offBoards, otherEmployer, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
+import { abroad, benchCue, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, madeUpPay, offBoards, otherEmployer, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
 import { WideStore, type ShelfRow } from "../wideStore";
 import { discoverOne, feedBody, feedUrl, fetchFeed, parseFeed, pool, type FeedFetch, type SiteFetch } from "./ats";
 
@@ -164,6 +164,8 @@ export function rowSkip(r: ShelfRow): string | null {
   if (w) return w;
   if (madeUpPay(r.salary)) return "made-up pay";
   if (r.full && fullTimeCue(r.title, r.text)) return "full-time job";
+  if (r.full && directHire(r.text)) return "full-time job";
+  if (r.full && fieldRep(r.text)) return "not a leader";
   if (r.full && abroad(r.text)) return "outside the United States";
   if (r.full && !r.recruiter && otherEmployer(r.company, r.text)) return "names another company";
   return null;

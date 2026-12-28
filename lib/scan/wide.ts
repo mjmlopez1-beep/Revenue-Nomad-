@@ -169,6 +169,8 @@ export function wideScreen(x: { title: string; company?: string | null }): WideS
   // "Growth Strategist (Fractional)". A line of business with its words ("Fractional Rental Revenue") names no seat.
   if (!leads && !(gtm && (SENIOR_GTM.test(title) || roleLevel(title.replace(/\b(?:fractional|interim|part[- ]time|contract|remote)\b/gi, " "), "Fractional") === "lead"))) return "not a leader";
   if (UNDER.test(raw)) return "not a leader";
+  // "Senior Manager, CFO Advisory": the job is a manager's, and the office after it is a department.
+  if (!gtm && /^(?:senior |sr\.? )?manager\b/i.test(title)) return "not a leader";
   // "Part-time" alone is every kind of hourly job: it counts for a leader of an office function, and for no program, house or club.
   if (/\bpart[- ]?\s?time\b/i.test(raw.replace(/[\u2010-\u2015]/g, "-")) && !/\b(?:fractional|interim|outsourced)\b/i.test(raw) && (!OFFICE.test(title) || PLACE_SEAT.test(raw))) return "not a leader";
   return null;
@@ -217,6 +219,10 @@ export function benchCue(x: { title: string; company?: string | null; text?: unk
 /** The text calls a "fractional" title a full-time salaried job. An interim seat is full-time while it lasts, so those are never asked. */
 export const fullTimeCue = (title: string, text: unknown): boolean =>
   !/\binterim\b/i.test(title) && /\b(?:this|the|a) (?:role |position |job |is |a )*(?:full[- ]time,? (?:and )?(?:salaried|exempt|permanent|w-?2)|(?:salaried|permanent),? full[- ]time)\b/i.test(plain(String(text ?? "")).slice(0, 4_000));
+/** A permanent hire with "Interim" in its title: the text offers a direct-hire job. */
+export const directHire = (text: unknown): boolean => /\b(?:this|the) (?:is|role is|position is) an? (?:full[- ]time,? )?direct[- ]hire\b/i.test(plain(String(text ?? "")).slice(0, 4_000));
+/** The text opens by calling the job a field salesperson's, whatever its title. */
+export const fieldRep = (text: unknown): boolean => /\b(?:field|outside|inside) sales (?:representative|rep)\b/i.test(plain(String(text ?? "")).slice(0, 200));
 /** Pay nobody pays for a job ("$5,000,000 a year"): a made-up posting. */
 export const madeUpPay = (salary: unknown): boolean => [...String(salary ?? "").matchAll(/\$\s?([\d,]+)/g)].some((m) => Number(m[1].replace(/,/g, "")) >= 2_000_000);
 
