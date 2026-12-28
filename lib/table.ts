@@ -16171,6 +16171,9 @@ export function storyCompanyFor(
         source: open ? "Demand scan" : undefined,
         posted: t?.postedAt ? t.postedAt.slice(0, 10) : null,
         unseen: !!(t && isUnseen(t)),
+        // What the one rule reads (lib/openNow.ts): the kind, and the day its board last listed it.
+        ...(open && t ? { lastSeen: t.lastSeen } : {}),
+        ...(open ? { kind: oppOf(g, e, s, tracks).kind } : {}),
         cells: { function: cell(fnOf(e, s)), role: cell(live(e, s, "role")), hours: cell(live(e, s, "hours")), start: cell(live(e, s, "start")), end: cell(live(e, s, "end")), status: cell(open ? "Open role" : live(e, s, "status")) },
         people: contacts.filter((p) => p.engagementId === e.id).map(personRec),
       };
