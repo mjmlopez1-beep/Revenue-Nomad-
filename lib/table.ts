@@ -129,6 +129,7 @@ import { HuntError, cleanIcp, savedViewAction, savedViewsOut } from "./hunt";
 import { pillPlace } from "../app/onboard/place";
 import { nameKey, isAllOfKey, nameKeys, ownKeys, plainNameKey, plainPerson, removalCovers, removalKeys, sameName } from "./personName";
 import { chatLiveOn, noteChats } from "./chatLive";
+import { casesOn } from "./cases/flag";
 import { NAME_CHANGES_MAX, ownTitle, NAME_CHANGES_USED, displayNameProblem, nameAsSeenBy, nameForOthers, nameShowOf, recentNameChanges, seeLine, tidyDisplayName, type NameChange } from "./memberName";
 import { neverAName } from "./nameWords";
 import { claimToken, seatForToken } from "./claimToken";
@@ -568,6 +569,8 @@ interface Profile {
    * takes someone else's seats. Every change is in nameLog (lib/memberName.ts NAME_CHANGES_MAX).
    */
   displayName?: string;
+  /** Where "Talk to <first name>" on their case study pages goes: the link people book them with (RN_CASES, lib/cases/store.ts setBooking). Absent: an email to them. */
+  booking?: string;
   nameLog?: NameChange[];
   /**
    * Before Notifications: turned Crystal Ball off by email and Slack both (Your profile, or the radar
@@ -10770,6 +10773,8 @@ async function fullView(
       ...(signalsFor(me.email) ? { signals: true as const } : {}),
       // The one-screen Proposals (RN_PROPOSALS2): left out while it is off.
       ...(proposals2On() ? { proposals2: true as const } : {}),
+      // The two-page case studies (RN_CASES, lib/cases): left out while it is off.
+      ...(casesOn() ? { cases: true as const } : {}),
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
       // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.

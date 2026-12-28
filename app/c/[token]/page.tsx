@@ -4,10 +4,11 @@ import "../../legal/brand";
 import "../case.css";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { casePage } from "@/lib/caseShare/store";
-import { NO_LONGER, VIEW_NOTE, isPageKey, type CasePage } from "@/lib/caseShare/types";
+import { NO_LONGER, TOLD_BY, VIEW_NOTE, isPageKey, type CasePage } from "@/lib/caseShare/types";
 import { withUnit } from "@/lib/evidence/types";
 import { CaseDoc } from "../CaseDoc";
-import { KitTracker, TalkButton } from "../KitTracker";
+import { Paper } from "../Paper";
+import { KitTracker, TalkButton, TalkLink } from "../KitTracker";
 import { CaseTracker } from "../Tracker";
 
 export const dynamic = "force-dynamic";
@@ -55,6 +56,27 @@ export default async function Page({ params }: { params: Promise<{ token: string
     console.error("case page could not be read", e);
     return <Plain title="This page couldn't open just now" line="Try again in a few minutes." />;
   }
+  // Made with RN_CASES: the two-page case study.
+  if (p.status === "ok" && p.paper && p.from)
+    return (
+      <div className="ppw">
+        <Paper
+          d={p.paper}
+          foot={
+            p.talk ? (
+              <div className="pp-nx">
+                <b>{[p.from.name, p.paper.role].filter(Boolean).join(", ")}</b>
+                <TalkLink first={p.from.first} href={p.talk} />
+              </div>
+            ) : null
+          }
+        />
+        <p className="ppw-note" data-view-note>
+          {TOLD_BY(p.from.first)}
+        </p>
+        <KitTracker token={token} />
+      </div>
+    );
   if (p.status !== "ok" || !p.case || !p.from) return <Plain title={NO_LONGER} />;
   const c = p.case;
   const f = p.from;

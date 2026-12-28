@@ -12,8 +12,29 @@ import { namesOff, withoutNames } from "../personName";
 import { nameOffAt, type Seed, type State } from "../table";
 import type { FrozenDoc } from "../proposals/types";
 import type { EvidenceCase } from "./types";
+import type { CaseStudy } from "../cases/types";
 
 const offAt = (seed: Seed, s: State, c: EvidenceCase) => nameOffAt(seed, s, { companyId: c.companyId, name: c.clientName, site: c.clientSite });
+
+/** Every word of a two-page case study (RN_CASES), its second quote too: one list, so a part added there is cleaned here. */
+const pageWords = (p: CaseStudy | undefined): string[] => (p ? [p.does, p.head, p.now, ...(p.wrong ?? []), ...(p.did ?? []), ...(p.nums ?? []).flatMap((n) => [n.k, n.change]), p.chart?.label, ...(p.chart?.keys ?? []), ...(p.owned ?? []).flatMap((x) => [x.name, x.detail]), ...(p.steps ?? []).map((x) => x.what), ...(p.still ?? []), p.quote2?.text, p.quote2?.title].filter((x): x is string => !!x) : []);
+function pageAs(p: CaseStudy, t: (x: string) => string, off: (name: string) => boolean): CaseStudy {
+  const put = (k: "does" | "head" | "now") => (p[k] === undefined ? {} : { [k]: t(p[k]!) });
+  return {
+    ...p,
+    ...put("does"),
+    ...put("head"),
+    ...put("now"),
+    ...(p.wrong ? { wrong: p.wrong.map(t) } : {}),
+    ...(p.did ? { did: p.did.map(t) } : {}),
+    ...(p.nums ? { nums: p.nums.map((n) => ({ ...n, k: t(n.k), ...(n.change ? { change: t(n.change) } : {}) })) } : {}),
+    ...(p.chart ? { chart: { ...p.chart, label: t(p.chart.label), ...(p.chart.keys ? { keys: p.chart.keys.map(t) as [string, string] } : {}) } } : {}),
+    ...(p.owned ? { owned: p.owned.map((x) => ({ name: t(x.name), detail: t(x.detail) })) } : {}),
+    ...(p.steps ? { steps: p.steps.map((x) => ({ ...x, what: t(x.what) })) } : {}),
+    ...(p.still ? { still: p.still.map(t) } : {}),
+    ...(p.quote2 ? { quote2: { ...p.quote2, text: t(p.quote2.text), title: t(p.quote2.title), by: p.quote2.by && off(p.quote2.by) ? "" : p.quote2.by } } : {}),
+  };
+}
 
 /** The words of one case as they may be printed: `t` takes the names out of any of them, `quote` is who said what, without a name that may not show. */
 export interface Printer {
@@ -21,20 +42,23 @@ export interface Printer {
   some: boolean;
   t: (x: string) => string;
   quote: EvidenceCase["quote"];
+  /** Whether this person's name may not show at this client. */
+  off: (name: string) => boolean;
 }
 export function printer(seed: Seed, s: State, c: EvidenceCase): Printer {
   const off = offAt(seed, s, c);
   const by = c.quote?.by.trim() ?? "";
-  const words = [c.title, c.soldTo, ...c.problems, ...Object.values(c.answers), c.took, c.text, c.quote?.text, ...(c.checks ?? []), ...c.outcomes.map((o) => o.k), ...c.workedWith.map((w) => w.title), ...(c.wins ?? []).flatMap((w) => [w.what, w.detail])].map((x) => String(x ?? ""));
-  const gone = [...new Set([...(by && off(by) ? [by] : []), ...words.flatMap((x) => namesOff(x, off))])];
-  if (!gone.length) return { some: false, t: (x) => x, quote: c.quote };
+  const words = [c.title, c.soldTo, ...c.problems, ...Object.values(c.answers), c.took, c.text, c.quote?.text, ...(c.checks ?? []), ...c.outcomes.map((o) => o.k), ...c.workedWith.map((w) => w.title), ...(c.wins ?? []).flatMap((w) => [w.what, w.detail]), ...pageWords(c.page)].map((x) => String(x ?? ""));
+  const by2 = c.page?.quote2?.by.trim() ?? "";
+  const gone = [...new Set([...[by, by2].filter((x) => x && off(x)), ...words.flatMap((x) => namesOff(x, off))])];
+  if (!gone.length) return { some: false, t: (x) => x, quote: c.quote, off };
   const t = (x: string) => withoutNames(x, off, gone);
-  return { some: true, t, quote: c.quote && { ...c.quote, text: t(c.quote.text), by: gone.includes(by) ? "" : c.quote.by } };
+  return { some: true, t, quote: c.quote && { ...c.quote, text: t(c.quote.text), by: gone.includes(by) ? "" : c.quote.by }, off };
 }
 
 /** The whole case, for a proposal, the connector and the card. */
 export function asPrinted(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
-  const { some, t, quote } = printer(seed, s, c);
+  const { some, t, quote, off } = printer(seed, s, c);
   if (!some) return c;
   return {
     ...c,
@@ -48,6 +72,7 @@ export function asPrinted(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
     workedWith: c.workedWith.map((w) => ({ ...w, title: t(w.title) })),
     ...(c.checks ? { checks: c.checks.map(t) } : {}),
     ...(quote ? { quote } : {}),
+    ...(c.page ? { page: pageAs(c.page, t, off) } : {}),
   };
 }
 

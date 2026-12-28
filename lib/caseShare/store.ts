@@ -22,6 +22,7 @@ import { bigOf, caseIn, quoteOut, reviewOf, safeText, usable } from "../evidence
 import { readPhoto } from "../picture";
 import { photoPath } from "../pictureCore";
 import { pulseCaseOn } from "../pulse/flags";
+import { casesOn } from "../cases/flag";
 import { withUnit, type EvidenceCase } from "../evidence/types";
 import {
   ASKS_KEPT,
@@ -135,7 +136,19 @@ const askOf = (l: ShareLink): string | null => {
   const at = l.asks?.length ? l.asks[l.asks.length - 1].at : null;
   return at && !(l.doneAt && l.doneAt >= at) ? at : null;
 };
-const clientOf = (s: State, memberId: string, l: Pick<ShareLink, "caseId">): string | undefined => caseIn(s, memberId, l.caseId)?.clientName;
+const clientOf = (s: State, memberId: string, l: Pick<ShareLink, "caseId" | "paper">): string | undefined => {
+  const c = caseIn(s, memberId, l.caseId);
+  return l.paper && !c?.clientNamed ? undefined : c?.clientName;
+};
+/** The case's client is hidden from now on (lib/cases/store.ts nameClient): this link too. An address that names them ends, and the buyer needs the new one. */
+export function hideOne(s: State, l: ShareLink, client: string | undefined, wasNamed: boolean, nowMs: number): void {
+  const showed = l.paper ? wasNamed && !l.hideClient : !l.hideClient;
+  if (showed && l.short && slugWords(client ?? "")) {
+    l.short = freeShort(s);
+    l.movedAt = iso(nowMs);
+  }
+  if (!l.paper) l.hideClient = true;
+}
 
 /* ---------- the member's own ---------- */
 
@@ -188,8 +201,9 @@ export async function createLink(token: string | null, a: Record<string, unknown
       reached: [],
     };
     if (pulseCaseOn()) l.short = freeShort(s);
+    if (casesOn()) l.paper = true;
     list.unshift(l);
-    return linkView(l, o.origin, c.clientName);
+    return linkView(l, o.origin, clientOf(s, me.id, l));
   });
 }
 
@@ -287,7 +301,7 @@ function pageCase(c0: EvidenceCase, hide: boolean, kit: boolean, say: Printer): 
   };
 }
 /** Its title as the page heads it, for the member's own lists and bell. */
-const titleOut = (c: EvidenceCase, hide: boolean) => safeText({ ...c, clientNamed: !hide && !!c.clientName }, c.title);
+const titleOut = (c: EvidenceCase, hide: boolean) => safeText(c.page && !c.clientNamed ? c : { ...c, clientNamed: !hide && !!c.clientName }, c.title);
 /** What the new page adds (RN_PULSE_CASE). `c` already names or hides the client as the link says; `said` is who the quote is from, as it may be printed. */
 function kitOf(c: EvidenceCase, t: (x: string) => string, w: WinParts | null, said: string): NonNullable<NonNullable<CasePage["case"]>["kit"]> {
   const big: { n: string; k: string; d?: string }[] = [
@@ -334,6 +348,13 @@ export async function casePage(token: unknown, nowMs = Date.now()): Promise<Case
   const kit = kitFor(f.link);
   const from = fromOf(s, ownerOf(seed, s, f.memberId)!);
   const pic = s.profiles[f.memberId]?.picture;
+  if (f.link.paper) {
+    const { bookingOf, paperFor } = await import("../cases/store");
+    const m = ownerOf(seed, s, f.memberId)!;
+    const paper = paperFor(seed, s, m, c, f.link.hideClient, pic?.kind === "photo" ? `/api/c/photo/${encodeURIComponent(token)}?v=${encodeURIComponent(pic.v)}` : "");
+    const book = bookingOf(s, f.memberId);
+    return { status: "ok", from, paper, talk: book || (m.email ? `mailto:${encodeURIComponent(m.email)}?subject=${encodeURIComponent(`Your work at ${paper.client.replace(/^A(?=n? )/, "a")}`)}` : "") };
+  }
   return {
     status: "ok",
     case: pageCase(c, f.link.hideClient, kit, printer(seed, s, c)),

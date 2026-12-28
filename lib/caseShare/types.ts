@@ -27,6 +27,8 @@
  *
  * Pure: no imports from lib/table.ts.
  */
+import type { PaperDoc } from "../cases/paper";
+
 
 export interface ShareTo {
   /** The prospect's name, as the member typed it. */
@@ -78,6 +80,8 @@ export interface ShareLink {
   short?: string;
   /** The client's name was hidden after the address with it was sent, so this is a new address the buyer needs. Gone once they open it. */
   movedAt?: string;
+  /** Made with the two-page case studies on (RN_CASES): it opens as one, whatever the switch says later. The client shows only while the case names them. */
+  paper?: true;
   /** Seconds each part of the page was in front of a reader (SECTIONS ids). */
   parts?: Record<string, number>;
   /** A reader tapped Talk to <member>: when, and which reader. */
@@ -257,6 +261,9 @@ export interface CasePage {
   status: "ok" | "off";
   case?: CasePageCase;
   from?: { name: string; title: string; first: string; initials: string; photo?: string };
+  /** A link made with RN_CASES: the two-page case study, and where Talk to <first name> goes (their booking link, else an email to them). */
+  paper?: PaperDoc;
+  talk?: string;
 }
 
 /* ---------- small helpers (pure) ---------- */

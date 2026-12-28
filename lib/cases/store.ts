@@ -1,0 +1,403 @@
+/**
+ * The two-page case studies on the server (RN_CASES; the rules are in ./types.ts and lib/evidence/types.ts). A case is an Evidence
+ * Bank case (State.evidence[memberId]) with a `page`, changed only through lib/table.ts mutate. Internal ids and the client's
+ * name leave only for the case's own member.
+ *
+ * Plans: Pro, Ultra and the trial make as many as the bank holds. Free makes one, by answering the questions: the first case
+ * they made is theirs to change, look at and download. The others wait for Pro.
+ *
+ *   listCases    the member's cases as the bank draws them, past clients with none, and what they can use
+ *   saveStudy    a new case (no id) or changes to one: only what was sent
+ *   readyStudy   the member checked it: only then can it be used anywhere
+ *   nameClient   the member says the client is fine with being named (their website is read for a color and a logo), or hides it
+ *   removeStudy  gone, with its links
+ *   setBooking   where "Talk to <first name>" goes. Empty: an email to the member
+ *   pdfOf        the case as a PDF
+ */
+import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { FUNCTIONS, currentValue } from "../tableFields";
+import { EvidenceProblem, caseParts, companyIdOf, evidenceOpen, usable } from "../evidence/store";
+import { clientLabelOf } from "../evidence/draft";
+import { asPrinted, printer } from "../evidence/printed";
+import { EVIDENCE_LIMITS, FULL, NOT_YOURS, type EvidenceCase } from "../evidence/types";
+import { domainOf, readBrand } from "../proposals/p3/brand";
+import { hideOne, linkView } from "../caseShare/store";
+import { closeTierName } from "../billing/rules";
+import { photoPath } from "../pictureCore";
+import { publicBase } from "../links";
+import { upgradeUrl } from "../plan";
+import { cleanStudy, month, quoteOf, words } from "./clean";
+import { compose, gapsOf } from "./compose";
+import { paperOf, type PaperDoc, type PaperIn, type PaperMe } from "./paper";
+import type { CaseStudy, Gap } from "./types";
+
+const iso = (ms: number) => new Date(ms).toISOString();
+const base = (origin?: string) => (publicBase() ?? origin ?? "").replace(/\/$/, "");
+/** The biggest logo kept in a case, in letters of its data link (24 KB of picture). */
+const LOGO_KEEP = 33_000;
+const WEEK = 7 * 86_400_000;
+
+export const FREE_ONE = () => `Free members make one case study, and ${closeTierName()} makes more.`;
+
+/* ---------- who may ---------- */
+
+/** "all" with Evidence Bank open, "one" on Free. */
+const planOf = (s: State, memberId: string, nowMs: number): "all" | "one" => (evidenceOpen(s, memberId, nowMs) ? "all" : "one");
+const mineOf = (s: State, memberId: string): EvidenceCase[] => s.evidence?.[memberId] ?? [];
+/** The one case a Free member works on: the first they made. */
+const freeCase = (mine: EvidenceCase[]) => [...mine].sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0];
+function gate(s: State, memberId: string, id: string, nowMs: number, origin?: string): void {
+  if (planOf(s, memberId, nowMs) === "all") return;
+  const mine = mineOf(s, memberId);
+  if (id ? freeCase(mine)?.id === id : !mine.length) return;
+  throw new EvidenceProblem(FREE_ONE(), 403, upgradeUrl(base(origin), "evidence"));
+}
+
+/** The member as their pages show them. */
+export function meOn(s: State, m: Member): PaperMe & { title: string; pic: string | null } {
+  const p = s.profiles[m.id] ?? {};
+  const pic = p.picture?.kind === "photo" ? photoPath(T.pubId(m.id), p.picture.v) : null;
+  return { name: words(p.displayName || m.name, 60), email: m.email ?? "", title: words(p.title || m.title || "", 80), pic, ...(pic ? { photo: pic } : {}) };
+}
+export const bookingOf = (s: State, memberId: string): string => s.profiles[memberId]?.booking ?? "";
+
+/* ---------- what the member's own page reads ---------- */
+
+export interface CaseRow {
+  id: string;
+  /** going: the interview is not done. check: their app saved it. ready: usable. */
+  at: "going" | "check" | "ready";
+  from: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** The case's own facts, for paperOf in the browser. The client's name is in here: this is the member's own page. */
+  c: PaperIn & { fn: string; page: CaseStudy };
+  gaps: Gap[];
+  checks: string[];
+  /** The company's id on Merlin as the app knows it, for its logo. */
+  co: string | null;
+  locked: boolean;
+  used: { opened: { name: string; opens: number; asked: boolean } | null; links: number; proposals: number; drafts: number };
+}
+export interface PastClient {
+  seatId: string;
+  co: string;
+  name: string;
+  role: string;
+  fn: string;
+  start: string;
+  end: string;
+  site: string;
+  /** Its case, when there is one. */
+  caseId: string | null;
+}
+export interface CasesView {
+  can: "all" | "one";
+  /** Free: what one case study means, and the way to more. */
+  plan?: { line: string; href: string };
+  cases: CaseRow[];
+  clients: PastClient[];
+  me: PaperMe & { title: string };
+  booking: string;
+  limit: number;
+  now: string;
+}
+
+/** An old case has no page: its look is drawn from its own fields, and it gets one when the member first changes it. */
+const pageOf = (c: EvidenceCase): CaseStudy => c.page ?? {};
+
+export function rowOf(s: State, memberId: string, c: EvidenceCase, locked: boolean, nowMs: number): CaseRow {
+  const links = (s.caseShare?.[memberId] ?? []).filter((l) => l.caseId === c.id);
+  const seen = links.map((l) => ({ l, v: linkView(l) })).filter((x) => x.v.lastAt).sort((a, b) => b.v.lastAt!.localeCompare(a.v.lastAt!))[0];
+  const page = pageOf(c);
+  return {
+    id: c.id,
+    at: usable(c) ? "ready" : c.review ? "check" : "going",
+    from: c.from ?? null,
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+    c: {
+      clientNamed: c.clientNamed, clientName: c.clientName, clientSite: c.clientSite, clientLabel: c.clientLabel, title: c.title, role: c.role, fn: c.fn, start: c.start, end: c.end,
+      industry: c.industry, revenue: c.revenue, size: c.size, answers: { ...c.answers }, outcomes: c.outcomes.map((o) => ({ ...o })), took: c.took, ...(c.quote ? { quote: { ...c.quote } } : {}), page: structuredClone(page),
+    },
+    gaps: gapsOf(c),
+    checks: [...(c.checks ?? [])],
+    co: c.companyId ? T.pubId(c.companyId) : null,
+    locked,
+    used: { opened: seen ? { name: seen.l.to.name, opens: seen.v.opens, asked: !!seen.v.askedAt } : null, links: links.filter((l) => l.on).length, proposals: c.usedIn.length, drafts: (c.drafted ?? []).filter((d) => Date.parse(d.at) >= nowMs - WEEK).length },
+  };
+}
+
+function clientsIn(seed: Seed, s: State, me: Member): PastClient[] {
+  const mine = mineOf(s, me.id);
+  const out: PastClient[] = [];
+  for (const x of caseParts.seatRecordsIn(seed, s, me.id)) {
+    if (!x.name || out.some((y) => y.name === x.name)) continue;
+    const had = mine.find((c) => c.seatId === x.seatId || c.companyId === x.companyId);
+    out.push({ seatId: T.pubId(x.seatId), co: T.pubId(x.companyId), name: x.name, role: x.role, fn: x.fn, start: x.start, end: x.end, site: x.site, caseId: had?.id ?? null });
+  }
+  const last = (x: PastClient) => (/^ongoing$/i.test(x.end) ? "9999" : x.end || x.start);
+  return out.sort((a, b) => last(b).localeCompare(last(a)));
+}
+
+export async function listCases(token: string | null, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CasesView> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = caseParts.meOf(seed, s, token);
+  const can = planOf(s, me.id, nowMs);
+  const mine = mineOf(s, me.id);
+  const one = can === "one" ? freeCase(mine)?.id : null;
+  const { pic: _p, ...who } = meOn(s, me);
+  return {
+    can,
+    ...(can === "one" ? { plan: { line: FREE_ONE(), href: upgradeUrl(base(o.origin), "evidence") } } : {}),
+    cases: [...mine].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).map((c) => rowOf(s, me.id, c, can === "one" && c.id !== one, nowMs)),
+    clients: clientsIn(seed, s, me),
+    me: who,
+    booking: bookingOf(s, me.id),
+    limit: EVIDENCE_LIMITS.cases,
+    now: iso(nowMs),
+  };
+}
+
+/* ---------- making and changing one ---------- */
+
+/** What the client's own site says it does, as Merlin's shared record has it: one short sentence, or nothing. */
+function doesOf(seed: Seed, s: State, companyId: string): string {
+  const c = T.graph(seed, s).companies.get(companyId);
+  const about = c ? T.live(c, s, "about") : null;
+  const t = about ? String(currentValue("about", about)).split(/(?<=[.!?])\s/)[0].replace(/[.!?]+$/, "").trim() : "";
+  return t.length > 12 && t.length <= 120 ? t : "";
+}
+
+/** The client: a seat the member held, a company they picked, or words they typed. A new client drops what was read from the old one. */
+function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unknown): void {
+  const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const seats = caseParts.seatRecordsIn(seed, s, me.id);
+  const seat = typeof o.seatId === "string" && o.seatId ? seats.find((x) => T.pubId(x.seatId) === o.seatId) : undefined;
+  const typed = words(o.name, EVIDENCE_LIMITS.clientName);
+  if (!seat && !typed) throw new EvidenceProblem("Pick a client, or type their name or website.");
+  const was = c.clientName;
+  const auto = c.clientLabel === clientLabelOf(c) || c.clientLabel === "A client company";
+  delete c.seatId;
+  delete c.companyId;
+  delete c.clientSite;
+  const at = seat ?? caseParts.seatFor({ clientName: typed, clientSite: typeof o.site === "string" ? o.site : undefined }, seats);
+  if (at) {
+    Object.assign(c, { seatId: at.seatId, companyId: at.companyId, clientName: at.name, role: at.role || c.role, start: at.start || c.start, end: at.end || c.end, fn: FUNCTIONS.includes(at.fn) ? at.fn : c.fn, industry: at.industry, size: at.size, revenue: at.revenue });
+    if (at.site) c.clientSite = at.site;
+  } else {
+    c.clientName = typed;
+    const site = domainOf(typeof o.site === "string" && o.site ? o.site : typed);
+    if (site) c.clientSite = site;
+    const id = companyIdOf(seed, s, o.companyId);
+    if (id) c.companyId = id;
+    Object.assign(c, { industry: "", size: "", revenue: "" });
+  }
+  if (was && was !== c.clientName) {
+    c.clientNamed = false;
+    if (c.page) for (const k of ["brand", "asked", "does"] as const) delete c.page[k];
+  }
+  if (c.companyId && c.page && !c.page.does) {
+    const d = doesOf(seed, s, c.companyId);
+    if (d) c.page.does = d;
+  }
+  if (auto) c.clientLabel = clientLabelOf(c);
+  if (!c.fn) c.fn = ((f) => (f && FUNCTIONS.includes(f) ? f : ""))(s.profiles[me.id]?.function);
+}
+
+const has = (p: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(p, k) && p[k] !== undefined;
+
+/** Fields sent, put on a copy of the case. */
+function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string, unknown>, nowMs: number): void {
+  // A case made before this gets its page from its own numbers the first time it changes.
+  c.page ??= c.outcomes.length ? { nums: c.outcomes.slice(0, 3).map((o) => ({ k: o.k, before: withU(o.before, o.unit), after: withU(o.after, o.unit) })), ...(c.title && !/ seat, |^Fractional work/.test(c.title) ? { head: c.title } : {}) } : {};
+  if (has(p, "client")) putClient(seed, s, me, c, p.client);
+  if (has(p, "role")) c.role = words(p.role, EVIDENCE_LIMITS.short);
+  if (has(p, "fn") && (FUNCTIONS.includes(String(p.fn)) || p.fn === "")) c.fn = String(p.fn);
+  if (has(p, "start")) c.start = month(p.start);
+  if (has(p, "end")) c.end = p.end === "Ongoing" ? "Ongoing" : month(p.end);
+  if (c.start && c.end && c.end !== "Ongoing" && c.end.slice(0, Math.min(c.start.length, c.end.length)) < c.start.slice(0, Math.min(c.start.length, c.end.length))) throw new EvidenceProblem("The end is before the start. Change one of them.");
+  const { set, off } = cleanStudy(p);
+  Object.assign(c.page, set);
+  for (const k of off) delete c.page[k];
+  // Written as prose: the picks behind it are gone, and the words are the member's.
+  if (has(p, "sit")) (c.answers.problem = words(p.sit, 600)), delete c.page.wrong;
+  if (has(p, "built")) (c.answers.did = words(p.built, 600)), delete c.page.did;
+  if (off.includes("wrong")) c.answers.problem = "";
+  if (off.includes("did")) c.answers.did = "";
+  if (has(p, "quote")) {
+    const q = quoteOf(p.quote);
+    if (q) {
+      c.quote = { text: q.text, by: q.by, title: q.title, where: q.where ?? c.quote?.where ?? "" };
+      if (q.src) c.page.qsrc = q.src;
+    } else {
+      delete c.quote;
+      delete c.page.qsrc;
+    }
+  }
+  if (has(p, "label")) {
+    const l = words(p.label, EVIDENCE_LIMITS.label);
+    c.clientLabel = l || clientLabelOf(c);
+  }
+  compose(c);
+  c.updatedAt = iso(nowMs);
+}
+const withU = (v: string, u?: string) => (u && v && !v.endsWith(u) ? `${v}${/^[%x]$/.test(u) ? "" : " "}${u}` : v);
+
+/** Changes one case on a copy, so a refusal leaves it as it was. */
+function change(s: State, memberId: string, id: string, work: (c: EvidenceCase) => void): EvidenceCase {
+  const mine = (caseParts.allOf(s)[memberId] ??= []);
+  const k = mine.findIndex((x) => x.id === id);
+  if (k < 0) throw new EvidenceProblem(NOT_YOURS, 404);
+  const c = structuredClone(mine[k]);
+  work(c);
+  mine[k] = c;
+  return c;
+}
+
+export async function saveStudy(token: string | null, p: Record<string, unknown>, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {
+  const id = typeof p.id === "string" ? p.id : "";
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    gate(s, me.id, id, nowMs, o.origin);
+    if (id) return rowOf(s, me.id, change(s, me.id, id, (c) => put(seed, s, me, c, p, nowMs)), false, nowMs);
+    const mine = (caseParts.allOf(s)[me.id] ??= []);
+    if (mine.length >= EVIDENCE_LIMITS.cases) throw new EvidenceProblem(FULL, 409);
+    const c = caseParts.blank(caseParts.newId(), iso(nowMs));
+    c.page = {};
+    put(seed, s, me, c, p, nowMs);
+    mine.push(c);
+    return rowOf(s, me.id, c, false, nowMs);
+  });
+}
+
+/** Looks right, or the interview's last button: the member has read it. Anything Merlin must know is asked first. */
+export async function readyStudy(token: string | null, idRaw: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {
+  const id = typeof idRaw === "string" ? idRaw : "";
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    gate(s, me.id, id, nowMs, o.origin);
+    const c = change(s, me.id, id, (x) => {
+      const g = gapsOf(x);
+      if (g.length) throw new EvidenceProblem(g.length === 1 ? "One question is left on this case study." : `${g.length} questions are left on this case study.`, 409);
+      x.page ??= {};
+      delete x.page.at;
+      delete x.review;
+      delete x.checks;
+      compose(x);
+      x.status = "ready";
+      x.updatedAt = iso(nowMs);
+    });
+    return rowOf(s, me.id, c, false, nowMs);
+  });
+}
+
+/**
+ * The client named or hidden, everywhere at once. Named only by the member's own tap that the client is fine with it: then the
+ * client's website is read once for its color and its logo. Hidden: the color and the logo go, and every link hides the client
+ * too (a link whose address names them gets a new address, lib/caseShare/store.ts).
+ */
+export async function nameClient(token: string | null, idRaw: unknown, named: boolean, o: { origin?: string } = {}, nowMs = Date.now()): Promise<CaseRow> {
+  const id = typeof idRaw === "string" ? idRaw : "";
+  const row = await T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    gate(s, me.id, id, nowMs, o.origin);
+    let was = false;
+    const c = change(s, me.id, id, (x) => {
+      was = x.clientNamed;
+      if (named && !x.clientName) throw new EvidenceProblem("Pick the client first.");
+      x.page ??= {};
+      x.page.asked = true;
+      x.clientNamed = named;
+      if (!named) delete x.page.brand;
+      compose(x);
+      x.updatedAt = iso(nowMs);
+    });
+    if (!named) for (const l of s.caseShare?.[me.id] ?? []) if (l.caseId === id) hideOne(s, l, c.clientName, was, nowMs);
+    return { row: rowOf(s, me.id, c, false, nowMs), site: named && !c.page?.brand ? domainOf(c.clientSite ?? "") : null };
+  });
+  if (!row.site) return row.row;
+  const b = await readBrand(row.site, nowMs);
+  if (b.source !== "site" && !b.logo) return row.row;
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    const c = change(s, me.id, id, (x) => {
+      // Hidden again while the site was read: nothing of theirs is kept.
+      if (!x.clientNamed || domainOf(x.clientSite ?? "") !== row.site) return;
+      x.page ??= {};
+      x.page.brand = { domain: row.site!, c: b.source === "site" ? b.cover : "", a: b.source === "site" ? b.accent : "", logo: b.logo && b.logo.length <= LOGO_KEEP ? b.logo : null, at: iso(nowMs) };
+    });
+    return rowOf(s, me.id, c, false, nowMs);
+  });
+}
+export async function removeStudy(token: string | null, idRaw: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<{ ok: true }> {
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    void o;
+    void nowMs;
+    // Taking something of theirs away works on every plan.
+    const mine = s.evidence?.[me.id] ?? [];
+    const k = mine.findIndex((x) => x.id === idRaw);
+    if (k < 0) throw new EvidenceProblem(NOT_YOURS, 404);
+    mine.splice(k, 1);
+    if (!mine.length) delete s.evidence![me.id];
+    if (s.caseShare?.[me.id]) s.caseShare[me.id] = s.caseShare[me.id].filter((l) => l.caseId !== idRaw);
+    return { ok: true as const };
+  });
+}
+
+/** Where Talk to <first name> goes. Any web address of theirs, or nothing (then it opens an email to them). */
+export async function setBooking(token: string | null, raw: unknown): Promise<{ booking: string }> {
+  const t = String(raw ?? "").trim();
+  let url = "";
+  if (t) {
+    try {
+      const u = new URL(/^[a-z]+:\/\//i.test(t) ? t : `https://${t}`);
+      if (!/^https?:$/.test(u.protocol) || !/\.[a-z]{2,}$/i.test(u.hostname) || u.username || u.href.length > 300) throw new Error();
+      u.protocol = "https:";
+      url = u.href;
+    } catch {
+      throw new EvidenceProblem("Paste the link people book you with, like calendly.com/yourname.");
+    }
+  }
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    const p = (s.profiles[me.id] ??= {});
+    if (url) p.booking = url;
+    else delete p.booking;
+    return { booking: url };
+  });
+}
+
+/* ---------- the page for others ---------- */
+
+/** The page as a reader may see it. `hide`: this link hides the client. Committed state only (../evidence/printed.ts). */
+export function paperFor(seed: Seed, s: State, m: Member, c: EvidenceCase, hide = false, photo?: string): PaperDoc {
+  const say = printer(seed, s, c);
+  const { pic, ...me } = meOn(s, m);
+  const shown = photo ?? pic;
+  return paperOf(asPrinted(seed, s, c), { me: { ...me, ...(shown ? { photo: shown } : {}) }, named: c.clientNamed && !hide, say: say.t, off: say.off });
+}
+
+/** A picture the member's own browser made as a PNG, at most 400 KB, or nothing. */
+function pngOf(x: unknown): Uint8Array | null {
+  const m = typeof x === "string" && x.length < 560_000 ? /^data:image\/png;base64,([A-Za-z0-9+/]+=*)$/.exec(x) : null;
+  const b = m ? Buffer.from(m[1], "base64") : null;
+  return b && b.length > 60 && b.readUInt32BE(0) === 0x89504e47 && b.readUInt32BE(16) <= 1200 && b.readUInt32BE(20) <= 1200 ? new Uint8Array(b) : null;
+}
+
+/** Its PDF, for its own member: only a case they checked. */
+export async function pdfOf(token: string | null, idRaw: unknown, o: { origin?: string; photo?: unknown; logo?: unknown } = {}, nowMs = Date.now()): Promise<{ bytes: Uint8Array; name: string }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const me = caseParts.meOf(seed, s, token);
+  const id = typeof idRaw === "string" ? idRaw : "";
+  const c = mineOf(s, me.id).find((x) => x.id === id);
+  if (!c) throw new EvidenceProblem(NOT_YOURS, 404);
+  gate(s, me.id, id, nowMs, o.origin);
+  if (!usable(c)) throw new EvidenceProblem("Finish this case study first. Then you can download it.", 409);
+  const doc = paperFor(seed, s, me, c);
+  const { drawPaper } = await import("./pdf");
+  const bytes = await drawPaper(doc, { photo: s.profiles[me.id]?.picture?.kind === "photo" ? pngOf(o.photo) : null, logo: doc.logo ? pngOf(o.logo) : null });
+  const slug = (doc.named ? doc.client : `${doc.me.name} case study`).normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "Case-study";
+  return { bytes, name: doc.named ? `${slug}-case-study.pdf` : `${slug}.pdf` };
+}

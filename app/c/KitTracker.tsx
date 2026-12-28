@@ -25,7 +25,7 @@ const TALK = "cd-talk";
  * to its parts by their height, as nothing says which one is read. The foot (the button and who told it) is never a part.
  */
 function partsNow(): [string, number][] {
-  const els = [...document.querySelectorAll<HTMLElement>(".cd [data-sec]")].map((el) => ({ id: el.dataset.sec ?? "", r: el.getBoundingClientRect() })).filter((x) => x.id && x.id !== "end" && x.r.height > 0);
+  const els = [...document.querySelectorAll<HTMLElement>(".cd [data-sec], .pp [data-sec]")].map((el) => ({ id: el.dataset.sec ?? "", r: el.getBoundingClientRect() })).filter((x) => x.id && x.id !== "end" && x.r.height > 0);
   const room = document.documentElement.scrollHeight - window.innerHeight;
   if (room < 40) {
     const sum = els.reduce((n, x) => n + x.r.height, 0) || 1;
@@ -139,5 +139,15 @@ export function TalkButton({ first }: { first: string }) {
     <button type="button" className={`cd-talk${at === "done" ? " done" : ""}`} onClick={tap} aria-live="polite" data-talk={at}>
       {at === "done" ? `${first} will see that you want to talk` : at === "failed" ? "Tap to try again" : `Talk to ${first}`}
     </button>
+  );
+}
+
+/** The same on the two-page case study (RN_CASES): it opens the sender's booking link, or an email to them, and tells them this reader wants to talk. */
+export function TalkLink({ first, href }: { first: string; href: string }) {
+  const web = /^https:/.test(href);
+  return (
+    <a href={href} {...(web ? { target: "_blank", rel: "noopener noreferrer" } : {})} data-talk="" onClick={() => window.dispatchEvent(new CustomEvent(TALK, { detail: () => undefined }))}>
+      Talk to {first}
+    </a>
   );
 }

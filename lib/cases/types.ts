@@ -1,0 +1,127 @@
+/**
+ * The two-page case study (RN_CASES): what a case keeps on top of lib/evidence/types.ts EvidenceCase, in `page`.
+ *
+ * Rules every reader keeps:
+ *  - Each figure and each quote says where it comes from (CaseSource). Never an email's words or an address.
+ *  - A hidden client is out of every part here too (./paper.ts takes `t`, the scrub, for all of them).
+ *  - Private to the member like the case itself. Nothing here is in a log, an email, admin or another member's answer.
+ *
+ * Pure: no imports with an outside package.
+ */
+
+/** Where a figure or a quote comes from. */
+export const SOURCE_KINDS = ["crm", "books", "report", "estimate", "member", "chat", "file", "email"] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+export interface CaseSource {
+  kind: SourceKind;
+  /** A few words on it ("Your wrap-up email"). Never an address or a link. */
+  what?: string;
+  /** "2025-09" or "2025". */
+  when?: string;
+}
+/** The four a member picks from. */
+export const SOURCE_PICKS: { k: SourceKind; t: string }[] = [
+  { k: "crm", t: "Their CRM" },
+  { k: "books", t: "Their books" },
+  { k: "report", t: "A report I ran" },
+  { k: "estimate", t: "My best estimate" },
+];
+
+/** A number that changed. Before and after as typed; `change` when only the change is known ("up 45%"). */
+export interface CaseNum {
+  k: string;
+  before: string;
+  after: string;
+  unit?: string;
+  change?: string;
+  src?: CaseSource;
+  /** The member said they don't know the before. */
+  noBefore?: true;
+}
+export type ChartKind = "year" | "month" | "share";
+export interface CaseChart {
+  kind: ChartKind;
+  /** What the figures show ("New-client revenue"). */
+  label: string;
+  /** l: "2023", "2025-03" or "Before". t: as typed ("$1.9M"). v: the number behind it (a share: 0 to 100, the first key's). */
+  points: { l: string; t: string; v: number }[];
+  /** A share's two sides ("The owner", "The team"). */
+  keys?: [string, string];
+  src?: CaseSource;
+}
+export interface PageQuote {
+  text: string;
+  by: string;
+  title: string;
+  /** Where the person is based, when known: only for the California rule, never shown to others. */
+  where?: string;
+  src?: CaseSource;
+}
+export const LOOKS = [
+  { k: "full", t: "Full color" },
+  { k: "light", t: "Light" },
+  { k: "classic", t: "Classic" },
+] as const;
+export type Look = (typeof LOOKS)[number]["k"];
+
+export interface CaseStudy {
+  /** The question the interview is on (1 to 7). Gone once the page is made. */
+  at?: number;
+  /** What the client does, one line. */
+  does?: string;
+  /** The member's own headline. Without one, the first number writes it. */
+  head?: string;
+  /** The picks and words behind "The situation" and "What <first> built", as clauses. Gone once either is written as prose. */
+  wrong?: string[];
+  did?: string[];
+  /** What is different now, when there is no number. */
+  now?: string;
+  nums?: CaseNum[];
+  chart?: CaseChart;
+  owned?: { name: string; detail: string }[];
+  steps?: { date: string; what: string }[];
+  quote2?: PageQuote;
+  still?: string[];
+  /** Where the case's first quote comes from. */
+  qsrc?: CaseSource;
+  look?: Look;
+  /** The member's own color (PALETTE key). */
+  color?: string;
+  /** The client's color and logo, read from the client's own website after the member said the client is fine with it. */
+  brand?: { domain: string; c: string; a: string; logo: string | null; at: string };
+  /** The member said the client is fine with being named, or hid it. Absent while never asked. */
+  asked?: true;
+  /** Kept out of the notes Merlin drafts. */
+  notes?: false;
+  /** "Not now" on Add the detail. */
+  later?: true;
+}
+
+export const CASE_LIMITS = {
+  does: 120,
+  head: 120,
+  wrong: 3,
+  did: 5,
+  clause: 120,
+  now: 90,
+  nums: 3,
+  numLabel: 60,
+  num: 20,
+  change: 40,
+  chartLabel: 60,
+  years: 6,
+  months: 12,
+  owned: 8,
+  ownedName: 40,
+  ownedDetail: 80,
+  steps: 8,
+  step: 90,
+  still: 5,
+  stillItem: 50,
+  quote: 300,
+  srcWhat: 80,
+  link: 300,
+} as const;
+
+/** What a case still needs before it can be shown to anyone: Merlin asks these, and nothing else. */
+export type Gap = { k: "client" | "wrong" | "did" | "result" | "quoteBy" } | { k: "before" | "source"; i: number };

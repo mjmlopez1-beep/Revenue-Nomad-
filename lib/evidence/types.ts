@@ -21,6 +21,7 @@
  */
 import type { PulseView } from "../pulse/types";
 import type { ClientWinsView } from "../wins/types";
+import type { CaseStudy } from "../cases/types";
 
 export type CaseStatus = "draft" | "ready";
 /** How a case's text was written: joined from the answers by Merlin's template, by Merlin, or typed by the member. */
@@ -148,6 +149,8 @@ export interface EvidenceCase {
   rn?: { key: string; readAt: string; big?: { n: string; k: string; from: string }[]; review?: CaseReview; had?: true };
   /** The wins it was built from (lib/wins/caseOf.ts). */
   wins?: CaseWin[];
+  /** The two-page case study (RN_CASES, lib/cases/types.ts). Absent on a case made before it, which is drawn from the fields above. */
+  page?: CaseStudy;
   /** Outreach drafts this case went into: when, and the company's public id (one a company a day). The newest kept. */
   drafted?: { at: string; co: string }[];
   /** The case as it reads. */

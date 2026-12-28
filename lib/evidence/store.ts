@@ -36,6 +36,9 @@ import { pulseCaseOn, pulseOn, pulseWinsOn } from "../pulse/flags";
 import { pulseViewIn } from "../pulse/store";
 import { winsViewIn } from "../wins/store";
 import { caseDates, plainNumbers, winsOn } from "../wins/caseOf";
+import { casesOn } from "../cases/flag";
+import { compose, follow } from "../cases/compose";
+import type { CaseStudy } from "../cases/types";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
 import { closeTierMonth, closeTierName, closeTierYear } from "../billing/rules";
@@ -348,7 +351,7 @@ const PATCH_KEYS = ["title", "clientNamed", "clientName", "clientLabel", "role",
 function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string): void {
   const has = (k: string) => Object.prototype.hasOwnProperty.call(p, k) && p[k] !== undefined;
   const autoLabel = c.clientLabel === clientLabelOf(c);
-  const before = { named: c.clientNamed, name: c.clientName, label: c.clientLabel, answers: { ...c.answers }, outcomes: JSON.stringify(c.outcomes), took: c.took };
+  const before = { named: c.clientNamed, name: c.clientName, label: c.clientLabel, answers: { ...c.answers }, outcomes: JSON.stringify(c.outcomes), outs: c.outcomes, took: c.took };
   if (has("title")) c.title = line(p.title, L.title);
   if (has("clientNamed")) c.clientNamed = p.clientNamed === true;
   if (has("clientName")) {
@@ -413,6 +416,8 @@ function applyPatch(c: EvidenceCase, p: Record<string, unknown>, nowIso: string)
     c.text = caseText(c);
     c.textBy = "template";
   }
+  // The two-page case study (RN_CASES) is drawn from the same answers and numbers: a change here shows there.
+  if (c.page) follow(c, { answers: before.answers, outcomes: before.outs });
   if (!c.title) c.title = draftTitle(c.role, datesOf(c.start, c.end));
   if (has("status")) {
     if (p.status !== "ready" && p.status !== "draft") throw new EvidenceProblem("A case is a draft or ready.");
@@ -733,7 +738,7 @@ function patchOf(input: Record<string, unknown>, agent: string | undefined): { p
 }
 
 /** Save a case: a new one (no id), or changes to one of theirs. Close. `agent`: saved by the member's agent (the connector). */
-export async function saveCase(token: string | null, input: Record<string, unknown>, o: { origin?: string; agent?: string; keepCheck?: boolean } = {}, nowMs = Date.now()): Promise<CaseView> {
+export async function saveCase(token: string | null, input: Record<string, unknown>, o: { origin?: string; agent?: string; keepCheck?: boolean; /** The parts of the two-page case study the member's app gave, already checked (lib/cases/intake.ts, RN_CASES). */ page?: Partial<CaseStudy> } = {}, nowMs = Date.now()): Promise<CaseView> {
   const id = typeof input.id === "string" ? input.id : "";
   const { patch } = patchOf(input, o.agent);
   // An agent's save is checked against the member's seats on Merlin's record (read on the committed state).
@@ -744,6 +749,10 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (me0) seats = seatRecordsIn(seed0, s0, me0.id);
   }
   const settle = (work: EvidenceCase) => {
+    if (o.page && casesOn()) {
+      work.page = { ...work.page, ...o.page };
+      compose(work);
+    }
     if (o.agent === undefined) return;
     const seat = seatFor(work, seats);
     if (seat) applySeatRecord(work, seat);
@@ -775,6 +784,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (!work.review) delete c.review;
     if (!work.checks) delete c.checks;
     if (!work.wins) delete c.wins;
+    if (!work.page) delete c.page;
     Object.assign(c, work);
     return caseView(c, o.agent === undefined);
   });
