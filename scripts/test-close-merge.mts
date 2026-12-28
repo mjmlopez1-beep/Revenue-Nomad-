@@ -316,12 +316,11 @@ async function main() {
   const toolsOn = Object.keys((MSV.makeServer(jctx) as unknown as { _registeredTools: Record<string, unknown> })._registeredTools);
   // While Proposals is coming soon (RN_PROPOSALS unset, production's default) the seven builder tools are not registered (lib/mcp/server.ts); the contract's send and the Granola list stay.
   const builderTools = ["draft_proposal_from_call", "change_proposal", "create_or_update_proposal", "send_proposal_for_signature", "get_proposal", "get_proposal_kit", "list_proposal_templates"];
-  if (PROPS_ON) check("  the connector's tools with Granola on: C1's three, C4's one, and the rest", ["draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "create_or_update_proposal", "send_proposal_for_signature"].every((t) => toolsOn.includes(t)) && toolsOn.length === 38, toolsOn.length);
+  if (PROPS_ON) check("  the connector's tools with Granola on: C1's three, C4's one, and the rest", ["draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "create_or_update_proposal", "send_proposal_for_signature"].every((t) => toolsOn.includes(t)) && toolsOn.length === 39 - (CT_ON ? 0 : 1), toolsOn.length);
   else {
-    // Held back (owner 2026-12-15): the builder tools stay listed, each described as Coming soon and answering so (soonTools).
-    const reg = (MSV.makeServer(jctx) as unknown as { _registeredTools: Record<string, { description?: string }> })._registeredTools;
+    // Held back (owner 2026-12-15): not registered at all (soonTools, 2026-12-28).
     const held = [...builderTools, ...(CT_ON ? [] : ["send_document_for_signature"])];
-    check("  the connector's tools with Granola on, Proposals coming soon: every tool listed, the held ones saying Coming soon, list_granola_calls there", ["send_document_for_signature", "list_granola_calls"].every((t) => toolsOn.includes(t)) && toolsOn.length === 38 && held.every((t) => /^Coming soon: /.test(reg[t]?.description ?? "")), toolsOn.length);
+    check("  the connector's tools with Granola on, Proposals coming soon: none of the held ones, list_granola_calls there", toolsOn.includes("list_granola_calls") && toolsOn.length === 39 - held.length && held.every((t) => !toolsOn.includes(t)), toolsOn.length);
   }
   for (const k of ["RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL", "RN_AI_TEST_BASE_URL"]) delete process.env[k];
 

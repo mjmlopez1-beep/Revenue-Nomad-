@@ -99,7 +99,7 @@ export function ConnectorView({ mcpAddress, support }: { mcpAddress: string; sup
       body: (
         <ul className="df-bullets">
           <li>Agent access, in Merlin, turns each tool on or off and lists every call your assistant made.</li>
-          <li>Connected apps, on Your credits, disconnects an app at once.</li>
+          <li>Settings, under Your agents, disconnects an app at once.</li>
           <li>You can also remove Merlin in Claude or ChatGPT.</li>
         </ul>
       ),

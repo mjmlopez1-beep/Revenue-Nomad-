@@ -6,7 +6,15 @@
       "url": "https://merlin.revenuenomad.com/api/mcp",
       "extensions": {
         "com.openai": {
-          "auth": { "type": "oauth", "client": { "mode": "dcr" } }
+          "auth": {
+            "type": "oauth",
+            "authorizationUrl": "https://merlin.revenuenomad.com/api/oauth/authorize",
+            "tokenUrl": "https://merlin.revenuenomad.com/api/oauth/token",
+            "registrationUrl": "https://merlin.revenuenomad.com/api/oauth/register",
+            "client": {
+              "mode": "dcr"
+            }
+          }
         }
       }
     }

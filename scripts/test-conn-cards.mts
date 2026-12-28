@@ -144,7 +144,7 @@ try {
 
   /* ---------- 5. the payoff ---------- */
   console.log("\n5. After connecting");
-  check("the request: save my network and, before set-up is done, set up my Merlin", K.appRequest({ network: true, setUp: false, firstQ: "Q" }) === "Use Merlin to save my network from my email and set up my Merlin." && /save my network/.test(K.appRequest({ network: true, setUp: true, firstQ: "Q" })) && !/set up my Merlin/.test(K.appRequest({ network: true, setUp: true, firstQ: "Q" })));
+  check("the request: save my network and, before set-up is done, set up my Merlin", K.appRequest({ network: true, setUp: false, firstQ: "Q" }) === "Use Merlin to do two things. Save my network: look through my email for the people I work with, and save who I know at each company. Then set up my Merlin from what you know about my work. Never send Merlin any email text." && /save my network/i.test(K.appRequest({ network: true, setUp: true, firstQ: "Q" })) && !/set up my Merlin/.test(K.appRequest({ network: true, setUp: true, firstQ: "Q" })));
   check("without Your network (save_my_network not offered): set-up, else a first question", /set up my Merlin/.test(K.appRequest({ network: false, setUp: false, firstQ: "Q" })) && K.appRequest({ network: false, setUp: true, firstQ: "Q" }) === "Q");
   const server = rd("lib/mcp/server.ts");
   check("the tools it names exist on the connector: save_my_network (with Your network on) and set_up_my_merlin", /"save_my_network"/.test(server) && /"set_up_my_merlin"/.test(server));

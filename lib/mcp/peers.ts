@@ -151,7 +151,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
     {
       title: "Refer it to a fractional",
       description:
-        "Not the member's fit? Refer a company to a peer, or to someone not on Merlin by email. Without peer_id or to_email: the best peers (pod mates first). Without confirm: nothing is referred, it says what would happen. Only after the member says yes, call it again with confirm: true. To a peer: the company opens free for them when the member can see it, and the member earns 5 credits when they take it. By email: Merlin sends one email with a private page, open 14 days, no reminder. 10 a day in all.",
+        "Not the member's fit? Refer a company to a peer, or to someone not on Merlin by email. Without peer_id or to_email: the best peers (pod mates first). Without confirm: nothing is referred, it says what would happen. Only after the member says yes, call it again with confirm: true. To a peer: the company opens free for them when the member can see it, and the member earns credits when they take it. By email: Merlin sends one email with a private page, open 14 days, no reminder. 10 a day in all.",
       inputSchema: {
         company_id: z.string().describe("The company's id, from search_companies or get_company. A company locked to the member can be referred too; it stays described for them."),
         peer_id: z.string().optional().describe("The peer's id, from list_peers or this tool's best_peers."),
@@ -162,7 +162,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
         note: z.string().optional().describe("Why them, in one line in the member's own words."),
         confirm: z.boolean().optional().describe("true only after the member said yes."),
       },
-      annotations: { title: "Refer it to a fractional", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+      annotations: { title: "Refer it to a fractional", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     (a) => run(ctx, () => passLead(ctx, a)),
   );

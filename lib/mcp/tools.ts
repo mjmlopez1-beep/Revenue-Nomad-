@@ -102,6 +102,8 @@ export interface Ctx {
   app?: string;
   /** Approve and send is on for this member (lib/send sendFor): the tool that queues a note is offered, and the words say how it goes. */
   send?: boolean;
+  /** The connected app is ChatGPT: the instructions name no plan, price or trial (OpenAI's plugin guidelines, 5.1). */
+  openai?: boolean;
 }
 export type ToolOut = Record<string, unknown>;
 
@@ -1840,7 +1842,7 @@ export async function updatePipeline(ctx: Ctx, a: { entry_id?: string; company_i
 /** my_voice: the member's saved writing voice, or that there is none. Only ever their own. */
 export async function myVoice(ctx: Ctx): Promise<ToolOut> {
   const v = await voiceOf(ctx.member.id);
-  if (!v) return { saved: false, note: "No writing voice saved yet. With the member's go-ahead, read a few dozen of their own sent emails on your side, summarise the style into save_my_voice's fields, show them, and save it once they agree. Merlin never reads their email." };
+  if (!v) return { saved: false, note: "No writing voice saved yet. The member can set one by hand in Your profile on Merlin, or describe how they write and ask to save it: save_my_voice shows them the summary first. Merlin never reads their email." };
   return { saved: true, voice: styleOf(v), reads: Object.fromEntries(voiceRows(v, ctx.member.name)), saved_at: v.at, saved_by: v.by === "claude" ? "the member's Claude" : "the member, by hand" };
 }
 
@@ -2001,7 +2003,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
     // Free gets one move (owner, Dec 16, 2026): today's free move alone, and one line on what Pro opens.
     ...(mv.wire.more ? { pro: `${MORE_MOVES_LINE} See Pro: ${upgradeUrl(base, "claude_moves")}` } : {}),
     moves_done_this_month: mv.wire.month,
-    ...(voice ? { voice: styleOf(voice) } : { voice: "None saved. save_my_voice can learn it from the member's sent mail, with their go-ahead." }),
+    ...(voice ? { voice: styleOf(voice) } : { voice: "None saved. The member can set one in Your profile on Merlin, or ask to save one with save_my_voice." }),
     how_to_use: sendWords(
       "These are the member's moves on Merlin's Home today, best first. For a move with a note you can draft it in the member's voice (my_voice), from note.facts only: never add a company fact, a name, a rate or a contact detail that isn't in them, and never guess the name of a locked company or a locked seat holder. Where a move's way_in has no name and says the person is on Merlin's Home, they come from the calendar and contacts the member connected to Merlin: Merlin shows their name, title and history to the member in the app and doesn't pass them on here, so don't guess or look them up; help with the wording, leave [their first name] where the name goes, and point the member to Home for the name and Merlin's own draft. The member sends each note themselves, from their own mail or on Merlin. Merlin never sends for them, and neither should you unless they ask you to in their own mail tool. Done and Snooze are theirs to press on Merlin.", ctx.send),
   };

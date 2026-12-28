@@ -218,7 +218,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     {
       title: "My Evidence Bank",
       description:
-        "The member's own case studies in Merlin's Evidence Bank: for each, the client (as its label, like \"A health care company, $20M to $50M\", unless the member named it), the role and dates, the problem, what they did, the before and after numbers exactly as they typed them, and the type of work. Private to the member. Never add or guess a client's name. Close (the trial included).",
+        "The member's own case studies in Merlin's Evidence Bank: for each, the client (as its label, like \"A health care company, $20M to $50M\", unless the member named it), the role and dates, the problem, what they did, the before and after numbers exactly as they typed them, and the type of work. Private to the member. Never add or guess a client's name.",
       inputSchema: { status: z.enum(["ready", "draft", "all"]).optional().describe("Ready cases, drafts, or all (default).") },
       annotations: { title: "My Evidence Bank", ...READ },
     },
@@ -229,7 +229,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     {
       title: "Match my evidence to a company",
       description:
-        "The member's ready cases ranked for one company: Same, Close or Different, with what is the same and what differs, in words, from the company's free facts (industry, size, revenue, how it sells) and its signals on file (founder-led, why it hired before, an open role, a seat that ended). Never a percentage, and it costs no credit. Works on a locked company too, which stays locked. Use the closest case as proof in a proposal. Close (the trial included).",
+        "The member's ready cases ranked for one company: Same, Close or Different, with what is the same and what differs, in words, from the company's free facts (industry, size, revenue, how it sells) and its signals on file (founder-led, why it hired before, an open role, a seat that ended). Never a percentage, and it costs no credit. Works on a locked company too, which stays locked. The closest case is proof the member can use with that company.",
       inputSchema: { company_id: z.string().describe("The company's id (from search_companies, list_open_roles or get_company).") },
       annotations: { title: "Match my evidence", ...READ },
     },
@@ -239,11 +239,11 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
     "save_evidence_case",
     {
       title: "Save a case to my Evidence Bank",
-      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member told you or what you found in their own email or your memory of their work. Before you draft, look through the member's earlier chats, projects and files with you for case studies or write-ups of this work they already have, and use the fullest one: carry every number, step, name and quote over as written, never shorter, and put the whole write-up in story. Include: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Each call saves straight into Merlin as a private draft marked ${CHECK_THIS}: no need to ask first, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. The client stays hidden by default and reads as its label; set client_named only when the member asks. One call per case study. On the plan with Evidence Bank (the trial included).`,
+      description: `Save a case study to the member's Evidence Bank, or change one (case_id from list_evidence), from what the member gives you for it. A write-up the member already has goes in whole, in story: every number, step, name and quote as written, never shorter. The parts: the client company, their role, the dates, the problem, what they did, the result (numbers only as the member or the source said them: never invent, round or estimate one), how long it took, and a quote from someone who can vouch for it. Where you aren't sure, leave a clearly marked blank in square brackets, like [add the result number] or [add a quote], and leave a date out rather than guess it. Only when the member asks to save a case study. Each call saves a private draft marked ${CHECK_THIS}, and nothing is used in outreach, matching or proposals until the member taps ${LOOKS_RIGHT} in Merlin. Where the member holds or held a seat at that company, Merlin's record of the seat's title and dates wins, and the case notes what differed for the member to check. The client stays hidden by default and reads as its label; set client_named only when the member asks. One call per case study.`,
       inputSchema: {
         case_id: z.string().optional().describe("A case to change, from list_evidence. Leave out for a new case."),
         title: z.string().optional().describe("A short plain title, without the client's name."),
-        story: z.string().optional().describe("The whole case study as one write-up, in full, as the member's earlier write-up has it (up to 4,000 characters): the situation, what the member did step by step, the results and the quote. Never shortened or summarized."),
+        story: z.string().optional().describe("The whole case study as one write-up, in full, as the member's own write-up has it (up to 4,000 characters): the situation, what the member did step by step, the results and the quote. Never shortened or summarized."),
         problem: z.string().optional().describe("What was broken or stuck when the member arrived, in their words."),
         what_i_did: z.string().optional().describe("What the member did, in their words."),
         numbers: z.string().optional().describe('The result, before and after, as the member or the source said them: "Win rate went from 22% to 31%. Sales cycle went from 94 days to 61 days." A blank like [add the result number] where unsure.'),
@@ -254,7 +254,7 @@ export function registerEvidenceTools(server: McpServer, ctx: Ctx, run: Run): vo
         quote_title: z.string().optional().describe("Their title: CEO."),
         quote_where: z.string().optional().describe("Where that person is based (a city and state), when known."),
         client_named: z.boolean().optional().describe("Name the client wherever the case is used. Only when the member asks. False by default."),
-        client_name: z.string().optional().describe("The client company's name, as the member or their own email gives it. Kept private to the member; out of proposals unless client_named."),
+        client_name: z.string().optional().describe("The client company's name, as the member gives it. Kept private to the member; out of proposals unless client_named."),
         client_label: z.string().optional().describe('How the client reads while hidden, like "A health care company, $20M to $50M". Never the name.'),
         role: z.string().optional(),
         function: z.string().optional(),

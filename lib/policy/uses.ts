@@ -219,7 +219,7 @@ export const ASSISTANT = {
   title: "Claude or ChatGPT, if you connect it",
   who: "Claude, ChatGPT or another app you connect",
   reads: (sow: boolean): string =>
-    `What it can read, as you: companies, seats, people and open roles you can see, your credits and plan, your pipeline with your notes on it, your proposals, your case studies, your writing voice, referrals to and from you, and your Granola calls' times and guests if you connected Granola. From your network it reads companies and how well you know people there, never a contact's name or email.${sow ? " It can't read your clients in Money or what they pay." : ""}`,
+    `What it can read, as you: companies, seats, people and open roles you can see, your credits and plan, your pipeline with your notes on it, your proposals, your case studies, your writing voice, your saved searches, referrals to and from you, and your Granola calls' times and guests if you connected Granola. From your network it reads companies and how well you know people there, never a contact's name or email.${sow ? " It can't read your clients in Money or what they pay." : ""}`,
   writes: (sow: boolean): string =>
     `What it can save, when you ask it to: a fact, a person or a seat, a company to follow, an alert, a change in your pipeline, a draft proposal, a case study, your writing voice, a draft of your set-up, and what it learned about your network from your own inbox, never an email's text.${sow ? " It can leave clients in Money as drafts for you to check." : ""}`,
   asks: "What it must ask you first: spending credits, referring a company and sending something for signature. It can put an email in front of you, and only your tap in Merlin sends it.",

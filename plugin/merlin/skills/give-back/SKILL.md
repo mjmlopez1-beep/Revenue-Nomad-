@@ -1,11 +1,11 @@
 ---
 name: give-back
-description: Help the member add what they know to Merlin and earn credits. Use when the user asks how to earn credits, what they can add, or wants to give back facts, seats they held or people they know. Shows everything first, then adds only what the member approves.
+description: Help the member add what they know to Merlin. Use when the user asks what they can add, how to earn credits, or wants to give back facts, seats they held or people they know. Shows everything first, then adds only what the member approves.
 ---
 
 # Give back
 
-What the member knows that Merlin does not have yet, added only with their yes. Each new fact earns 1 credit, up to 25 a day.
+What the member knows that Merlin does not have yet, added only with their yes.
 
 ## Tools, in this order
 
@@ -13,14 +13,14 @@ What the member knows that Merlin does not have yet, added only with their yes. 
 2. Ask the member about seats they held that are not on file yet, and people they know at companies Merlin lists.
 3. Show the full list of what would be added. Wait for the member to approve all, some or none.
 4. Then, one at a time, only what they approved:
-   - `add_my_seat` for a seat they held.
-   - `add_company_fact` for a missing fact on a seat or company.
+   - `add_my_seat` for a seat they held, or a missing fact on one of their own seats.
+   - `add_company_fact` for a missing fact about a company.
    - `add_person` for someone they know at a company, with their title.
 
 ## What to show
 
-Before adding: a numbered list, each line saying what will be added, where, and that it earns 1 credit.
-After adding: what went in and the credits earned, as the tools report them.
+Before adding: a numbered list, each line saying what will be added and where.
+After adding: what went in, as the tools report it.
 
 ## Guardrails
 

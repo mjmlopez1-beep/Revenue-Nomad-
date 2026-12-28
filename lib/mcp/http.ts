@@ -24,12 +24,33 @@ export const mcpUrl = (req: Request) => publicOrigin(req) + MCP_PATH;
 export const CONNECTOR_PAGE = "/connector";
 
 /**
- * A link to the app's plans page with the plans open (lib/plan.ts upgradeUrl), anywhere in an answer. For ChatGPT it
- * becomes the public plans on the home page, which only describe them: OpenAI's directory allows that, and not a link
- * that starts an upgrade.
+ * An answer as ChatGPT gets it. OpenAI's plugin guidelines (5.1) let an answer say that a feature is not on the member's plan,
+ * and allow no plan, credit pack, price or upgrade to be offered, and no link that starts one. So Merlin's own sentences that sell
+ * (each is one of the phrases below, never a member's words) go, and what is left still says why something is locked.
+ * It works on the answer as it is sent (JSON inside JSON), so no rule may use a quotation mark of its own but `Q`.
  */
-const PLANS_LINK = /(https?:\/\/[^\s"'\\<>?#]+?)\/?\?p=billing&plans=1(?:&from=[A-Za-z0-9_-]*)?/g;
-export const plansInfoOnly = (text: string): string => text.replace(PLANS_LINK, "$1/#pricing");
+const Q = String.raw`\\*"`;
+const PLAN_LINK = String.raw`https?:\/\/[^\s"'\\<>?#]+?\/?\?(?:p=billing|p=credits)(?:&[A-Za-z0-9_=-]+)*`;
+const SELLS: readonly [RegExp, string][] = [
+  // Whole fields that only sell: run()'s upgrade link, and todays_moves' line about Pro.
+  [new RegExp(`,?${Q}upgrade${Q}:${Q}${PLAN_LINK}${Q}`, "g"), ""],
+  [new RegExp(`,?${Q}pro${Q}:${Q}Pro opens all 3 moves every morning\\.(?: See Pro: ${PLAN_LINK})?${Q}`, "g"), ""],
+  // Sentences that end in the link: "See Pro: …", "Plans: …", "To keep a plan after it: …", "To keep going, top up … …".
+  [new RegExp(` (?:See Pro|Plans|To keep a plan after it): ${PLAN_LINK}`, "g"), ""],
+  [new RegExp(` To (?:keep going|get more), [^"\\\\]{1,160}? ${PLAN_LINK}`, "g"), ""],
+  [new RegExp(` Pro watches as many markets as you want(?:: ${PLAN_LINK}|, with alerts as soon as roles open\\.)`, "g"), ""],
+  [/ Move to Pro to connect your assistant\./g, ""],
+  [/Pro opens everything\. /g, ""],
+  [/ ?Pro opens all 3 moves every morning\./g, ""],
+  [/ A fractional you invite earns you both \d+ credits[^."\\]*\./g, ""],
+  // Prices, and what comes back with an upgrade.
+  [/ is on (Pro|Ultra): \$[\d,]+ a month(?:, or \$[\d,]+ a year)?\./g, " is on $1."],
+  [/ are kept, and come back when you upgrade\./g, " are kept."],
+  [/, and give them the link\./g, "."],
+  // Any link to the plans or credits page that is left.
+  [new RegExp(` ?${PLAN_LINK}`, "g"), ""],
+];
+export const forOpenAI = (text: string): string => SELLS.reduce((t, [re, to]) => t.replace(re, to), text);
 
 export const resourceMetadataUrl = (req: Request) => `${publicOrigin(req)}/.well-known/oauth-protected-resource${MCP_PATH}`;
 

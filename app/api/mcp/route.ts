@@ -14,7 +14,7 @@ import { notNow } from "@/lib/apiGuard";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { loadState, memberById } from "@/lib/table";
 import { sendFor } from "@/lib/send";
-import { CORS, SCOPE, mcpUrl, plansInfoOnly, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
+import { CORS, SCOPE, forOpenAI, mcpUrl, preflight, publicOrigin, readText, resourceMetadataUrl } from "@/lib/mcp/http";
 import { checkAccess, isOpenAIClient } from "@/lib/mcp/oauth";
 import { connFast } from "@/lib/mcp/fast";
 import { makeServer } from "@/lib/mcp/server";
@@ -78,7 +78,8 @@ async function handle(req: NextRequest): Promise<Response> {
     // A tool may change something of the member's own: their kept answers go before and after it, so the app shows it at once
     // (lib/fresh.ts). lib/mcp/server.ts does that around the tools that can (beside); here it is around every request, as before.
     if (!connFast()) forgetReads(who.member.id);
-    const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName, send: sendFor(await loadState(), who.member.id) });
+    const openai = await isOpenAIClient(who.grant.clientId);
+    const server = makeServer({ member: who.member, origin: publicOrigin(req), app: who.grant.clientName, send: sendFor(await loadState(), who.member.id), openai });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     try {
@@ -89,10 +90,10 @@ async function handle(req: NextRequest): Promise<Response> {
       const headers = new Headers(res.headers);
       for (const [k, v] of Object.entries(CORS)) headers.set(k, v);
       headers.set("cache-control", "no-store");
-      // ChatGPT: a plans link in an answer points at the public plans, which only describe them (OpenAI's commerce rules).
-      if (await isOpenAIClient(who.grant.clientId)) {
+      // ChatGPT: an answer may say a feature is not on the member's plan, and never sells one: no plans link, price or upgrade (OpenAI's commerce rules).
+      if (openai) {
         headers.delete("content-length");
-        return new Response(plansInfoOnly(await res.text()), { status: res.status, headers });
+        return new Response(forOpenAI(await res.text()), { status: res.status, headers });
       }
       return new Response(await res.arrayBuffer(), { status: res.status, headers });
     } finally {

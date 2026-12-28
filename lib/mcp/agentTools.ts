@@ -74,6 +74,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("read", "ways_in", "Your ways in", "The best path into one company, and why", "Read your ways into a company", { land: "warm", needs: "paths" }),
   T("read", "todays_moves", "Your moves today", "Each move, why now, and the facts a note may use", "Read your moves today", { land: "today" }),
   T("read", "my_pipeline", "Your pipeline", "Your deals, their stage and the follow-ups due", "Read your pipeline", { land: "pipeline" }),
+  T("read", "my_saved_searches", "Your saved searches", "What each one looks for, and how many roles match now", "Read your saved searches", { land: "alerts" }),
   T("read", "my_account", "Your account", "Your plan, credits, seats and ideal client", "Read your account", { land: "credits" }),
   T("read", "my_voice", "Your writing voice", "Greeting, sign-off, length and tone. Never message text", "Read your writing voice", { land: "settings" }),
   T("read", "my_network", "Your network", "Who you saved, with counts and dates only", "Read your network", { land: "warm", needs: "network" }),
@@ -101,7 +102,7 @@ export const AGENT_TOOLS: AgentTool[] = [
   T("add", "draft_proposal_from_call", "Draft from a call", "A proposal draft from a Granola call or pasted notes", "Drafted a proposal from a call", { cost: "close", draft: true, land: "proposals" }),
   T("add", "change_proposal", "Change a proposal", "Edits pricing options, add-ons or wording in a draft", "Changed a proposal", { cost: "close", asked: "Showed you a change to a proposal", draft: true, land: "proposals" }),
   T("add", "queue_note", "Queue a note to approve", "Puts a note in Merlin for you to approve and send. It never sends", "Queued a note for you to approve", { draft: true, land: "messages", needs: "send" }),
-  T("add", "save_evidence_case", "Save a case study", "Writes a case study in your Evidence Bank, after you say yes", "Saved a case study", { cost: "close", asked: "Showed you a case study to save", draft: true, land: "evidence" }),
+  T("add", "save_evidence_case", "Save a case study", "Writes a case study in your Evidence Bank, as a draft you check", "Saved a case study", { cost: "close", draft: true, land: "evidence" }),
 
   T("spend", "unlock:company", "Open a company", "Its name, website and the posting of its open roles", "Opened a company", { cost: "c2", asked: "Asked the price of a company", land: "companies" }),
   T("spend", "unlock:person", "Open a person", "Their name and title, as one purchase", "Opened a person", { cost: "c1", asked: "Asked the price of a person", land: "companies" }),
@@ -141,7 +142,6 @@ export const YES_ARG: Record<string, string> = {
   send_proposal_for_signature: "confirm",
   send_document_for_signature: "confirm",
   pass_lead: "confirm",
-  save_evidence_case: "confirm",
   save_my_voice: "member_agreed",
   change_proposal: "apply",
 };
