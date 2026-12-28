@@ -109,7 +109,7 @@ export function BiChart({ page, h, start, goal = true, sel, onMonth }: { page: M
   const onlyOnce = page.sum.best === 0 && page.sum.once + page.sum.onceMaybe > 0;
   const flag = start?.k === "by" ? start : null;
   const small = w < 560;
-  const L = small ? 42 : 48, T = flag ? 42 : 20, B = 30, H = h - T - B;
+  const L = 48, T = flag ? 42 : 20, B = 30, H = h - T - B;
   const goals = goal && page.months.some((m) => m.goal !== null);
   const most = Math.max(0, ...page.months.map((m) => (onlyOnce ? m.once + m.onceMaybe : m.best)), ...(goals ? page.months.map((m) => m.goal ?? 0) : []));
   // Nobody pays yet: a scale of the usual size.

@@ -30,7 +30,7 @@ export function ShortCell({ open }: { open: () => void }) {
           <i>best case</i>
         </b>
         <div className="bi-bar" aria-hidden="true">
-          <i style={{ width: "100%", background: "#4fa583" }} />
+          <i className="all" />
         </div>
       </div>
     );

@@ -12,7 +12,7 @@
 import { pushInbox } from "./inbox";
 import { localDay } from "./localDay";
 import type { Aim, SetupStep, WinMonths } from "./moneyAim";
-import { bookIn } from "./moneyStore";
+import { bookIn, bookOf, booksIn } from "./moneyStore";
 import * as P from "./pipeline";
 import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf } from "./table";
 
@@ -23,7 +23,7 @@ export async function aimFor(token: string | null): Promise<{ aim: Aim; empty: b
   if (!me) return null;
   // A deal won with its terms is a client in Money too, before anyone has looked at it there.
   const won = s.pipeline?.[me.id]?.entries.some((e) => e.stage === "won" && e.won);
-  return { aim: copy(s.money?.[me.id]?.aim), empty: !s.money?.[me.id]?.clients.length && !won };
+  return { aim: copy(bookOf(s, me.id)?.aim), empty: !bookOf(s, me.id)?.clients.length && !won };
 }
 
 const NO_DAY = "Pick a day after today.";
@@ -78,11 +78,11 @@ export async function aimTick(nowMs: number): Promise<number> {
   lookedAt = nowMs;
   const s = await loadState();
   const due = (id: string, a: Aim | undefined): boolean => !!a?.remind && !a.rang && a.remind <= localDay(nowMs, zoneOf(s, id));
-  const ids = Object.keys(s.money ?? {}).filter((id) => due(id, s.money![id]?.aim));
+  const ids = booksIn(s).filter((id) => due(id, bookOf(s, id)?.aim));
   if (!ids.length) return 0;
   await T.mutate((d) => {
     for (const id of ids) {
-      const aim = d.money?.[id]?.aim;
+      const aim = bookOf(d, id)?.aim;
       if (!aim || !due(id, aim)) continue;
       pushInbox(d, id, [{ id: `start:${aim.remind}`, at: new Date(nowMs).toISOString(), kind: "workflow", line: "Start looking for your next client today", sub: "You asked Merlin to remind you", href: "/?p=pipeline" }]);
       aim.rang = true;

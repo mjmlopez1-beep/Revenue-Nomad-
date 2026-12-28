@@ -15,7 +15,7 @@
 .ui3 .bi :is(h1, h2, p, ul, dl, dd, table) { margin: 0; }
 .ui3 .bi ul { padding: 0; list-style: none; }
 .ui3.ui3 .bi-page h1 { font: 700 var(--m-fs-28)/1.18 var(--m-f-display); letter-spacing: -.028em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
-.ui3.ui3 .bi-page h2 { font: 700 var(--m-fs-18)/1.28 var(--m-f-display); letter-spacing: -.014em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
+.ui3.ui3 .bi-page h2 { font: 700 var(--m-fs-16)/1.28 var(--m-f-display); letter-spacing: -.014em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
 .ui3.ui3 .bi-page small { font-size: var(--m-fs-14); line-height: 1.4; color: var(--bi-mut); font-weight: 500; }
 .ui3 .bi-page { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); padding: 16px 0 24px; }
 .ui3 .bi-page button { font-family: inherit; }
@@ -65,6 +65,7 @@
 .ui3 .bi-k .bad b { color: var(--bi-bad); }
 .ui3 .bi-bar { position: relative; height: 5px; margin-top: auto; border-radius: 3px; background: #eaefec; overflow: hidden; }
 .ui3 .bi-bar i { display: block; height: 100%; border-radius: 3px; }
+.ui3 .bi-bar i.all { width: 100%; background: #4fa583; }
 .ui3 .bi-bar i.over { position: absolute; left: 0; top: 0; }
 
 /* ---------- the chart ---------- */
@@ -121,6 +122,8 @@
 
 /* ---------- the panel at the right ---------- */
 .ui3.ui3 .bi .bi-side h2 { margin-bottom: 12px; }
+/* What one client or one deal needs, under its tag. */
+.ui3.ui3 .bi .bi-side .bi-tag + h2 { font-size: var(--m-fs-20); }
 .ui3 .bi-risks li { display: flex; gap: 11px; padding: 13px 0; border-top: 1px solid var(--bi-row); }
 .ui3 .bi-risks li > :first-child { flex: none; }
 .ui3 .bi-risks li > div { min-width: 0; }

@@ -8,6 +8,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { dayFull, examplePage, startBy, type SetupStep } from "@/lib/moneyAim";
 import { plusDays, plusMonths } from "@/lib/money";
+import { START } from "@/lib/moneyWords";
 import type { ClientView, Face, MoneyOp, MoneyPage, Suggestion, TermInput } from "@/lib/moneyTypes";
 import { dollars as whole, priceOf } from "@/lib/pipeToday";
 import { OPEN_STAGES, STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
@@ -240,7 +241,7 @@ function ClientsStep() {
             <Btn onClick={() => go({ k: "ask" })}>
               <img src="/brands/claude.png" alt="" />
               <img src="/brands/chatgpt.png" alt="" />
-              Ask Claude or ChatGPT
+              {START.app.title}
             </Btn>
           )}
         </div>
