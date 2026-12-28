@@ -182,6 +182,12 @@ export function roleLevel(title: string | null | undefined, type?: string | null
 
 /** The title itself calls the work fractional or interim ("Part-time" alone says nothing about whose seat it is). */
 const LEADER_TERM = /\b(?:fractional|interim)\b/i;
+/** The lead of a shift, a crew or a floor: a first-line job. */
+const SHIFT_LEAD = /\b(?:shift|crew|floor|warehouse|store|(?<!\b(?:product|service|business) )line|kitchen|yard|dock)\s+lead(?:er)?\b/i;
+/** A task somebody does by hand, with nothing else in the title: "Fractional Payroll", "Interim Data Entry". */
+const TASK_ONLY = /^(?:payroll|bookkeeping|data entry|invoicing|billing|accounts (?:payable|receivable)|collections|reconciliations?|tax prep(?:aration)?|scheduling|dispatch(?:ing)?|reception|housekeeping|cleaning|customer service|transcription|translation|proofreading|nursing|caregiving|teaching|tutoring)(?:\s*(?:&|and|\/|,)\s*(?:payroll|bookkeeping|data entry|invoicing|billing|accounts (?:payable|receivable)|collections|reconciliations?))*$/i;
+const handsOn = (t: string): boolean =>
+  SHIFT_LEAD.test(t) || TASK_ONLY.test(t.replace(/[([][^)\]]*[)\]]/g, " ").replace(/\b(?:fractional|interim|contract|remote|part[\s-]time|temporary)\b/gi, " ").replace(/\s+/g, " ").trim());
 /**
  * A leader's seat named without a level of Director or above, as roleLevel reads it (never a first-line job):
  *   "Fractional Finance", "Interim Operations"       the title says fractional or interim and names no level
@@ -190,7 +196,7 @@ const LEADER_TERM = /\b(?:fractional|interim)\b/i;
  */
 export function isLeaderSeat(title: string | null | undefined, type?: string | null): boolean {
   const t = String(title ?? "").trim();
-  if (!t || roleLevel(t, type) !== "lead") return false;
+  if (!t || handsOn(t) || roleLevel(t, type) !== "lead") return false;
   return BARE_FUNCTION.test(t) || (LEADER_TERM.test(t) && (seniorityOf(t) === null || /\blead\b/i.test(t)));
 }
 
