@@ -18058,7 +18058,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
   const due = graphDue();
   for (const x of (Array.isArray(found?.screenedOut) ? found.screenedOut : []).slice(0, 10_000)) if ((typeof x?.url === "string" && keyOfLink(x.url), due())) await breathe();
   // What each listing says by itself, whatever is on file.
-  const read = (raw: ScanCollectResult["roles"][number]) => {
+  const read = (raw: ScanCollectResult["roles"][number], unsure = false) => {
     const company = squeeze(raw?.company, 80);
     const title = squeeze(raw?.title, 120);
     // Compared by key. A name or a title with no letter or digit has an empty key, which would match every other one.
@@ -18069,11 +18069,15 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const links = keepLinks([raw.url, ...(Array.isArray(raw.urls) ? raw.urls.slice(0, 8) : [])].map(cleanUrl));
     // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
     const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
-    return { raw, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
+    return { raw, unsure, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
   };
   const listings: NonNullable<ReturnType<typeof read>>[] = [];
-  for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
-    const x = read(raw);
+  const passedOver: string[] = [];
+  const sure = (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES);
+  // Those whose listing may name nobody come last: a company this scan names too is on file by then.
+  for (const [i, raw] of [...sure, ...(Array.isArray(found?.unsure) ? found.unsure : []).slice(0, SCAN_MAX_ROLES)].entries()) {
+    const x = read(raw, i >= sure.length);
+    if (!x && raw?.url) passedOver.push(String(raw.url)); // listed, and only its name is refused
     if (x) {
       listings.push(x);
       const rate = typeof raw.rate === "string" ? raw.rate : null;
@@ -18131,11 +18135,14 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const claimed = (engId: string) => selfHeld(s, engId) && trusted(s.values[fkey(engId, "operator")].memberId!);
 
     const seen = new Set<string>();
-    for (const { raw, company, title, coKey, titleKey, links, linkKeys: keys, domain, firm, fn, keeps } of listings) {
+    for (const { raw, unsure, company, title, coKey, titleKey, links, linkKeys: keys, domain, firm, fn, keeps } of listings) {
       let url = links[0] ?? "";
       const source = squeeze(raw.source, 60) || "scan";
       const key = squeeze(raw.key, 200) || `${coKey}:${titleKey}`;
       let co = (domain ? byHost(domain) : undefined) ?? byName(coKey);
+      // A listing that may name nobody: only a company on file by that name, with a website, says it does. Else no row is made
+      // of it, and a role already on file under its link stays open (stillUp below).
+      if (unsure && !(co && live(co, s, "website"))) continue;
       // A fractional firm, agency or marketplace posting a role is not a client (lib/firms.ts). The scan keeps the listing
       // under the poster with its kind (lib/oppKind.ts posterOf reads the same lists): it is never counted as a company
       // hiring, and counts as demand only when the posting names a client engagement.
@@ -18303,13 +18310,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       g.engagements.delete(id);
     }
 
-    // Companies hiring now whose own words, already on file, name an industry nobody has written down.
-    for (const id of hiringCompanies(s)) {
-      const node = g.companies.get(id);
-      if (node) ownIndustry(s, node, now);
-    }
-
-    const sources: ScanSourceResult[] =(Array.isArray(found?.sources) ? found.sources : []).slice(0, 50).map((x) => ({
+    const sources: ScanSourceResult[] = (Array.isArray(found?.sources) ? found.sources : []).slice(0, 50).map((x) => ({
       source: squeeze(x?.source, 60) || "unknown",
       fetched: Math.max(0, Math.round(Number(x?.fetched) || 0)),
       matched: Math.max(0, Math.round(Number(x?.matched) || 0)),
@@ -18386,8 +18387,8 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
 
     // The links each company's own career page listed in this scan: a role the screen passes over is still posted there.
     const listedAt = new Map<string, Set<string>>();
-    /** Links a board of fractional work still lists, too old to come in as new. */
-    const stillUp = new Set((Array.isArray(found?.stillUp) ? found.stillUp : []).slice(0, SCAN_MAX_ROLES).map((u) => keyOfLink(String(u))));
+    /** Links still listed that do not come in as new: too old on a board of fractional work, or left out only for the company's name. */
+    const stillUp = new Set([...(Array.isArray(found?.stillUp) ? found.stillUp : []).slice(0, SCAN_MAX_ROLES), ...passedOver].map((u) => keyOfLink(String(u))));
     const stillListed = (r: RoleTrack) => {
       if (stillUp.size && [r.url, ...(r.urls ?? [])].some((u) => u && stillUp.has(keyOfLink(u)))) return true;
       if (!partOn("pay") || throughAnother(r.kind)) return false;
@@ -18449,6 +18450,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
   // Two followed roles that are one role listed twice (filed before the scan matched them) become one. A change of its own,
   // so neither holds the thread long; one a stop leaves undone is done as the server starts.
   const merge = await mutate((s, seed) => mergeDuplicateRoles(s, seed, res.at));
+  await industriesOfHiring(res.at);
   return merge.merged ? { ...res, merged: merge.merged, mergeRefunds: merge.refunded } : res;
 }
 
@@ -19191,7 +19193,7 @@ export function runScan(
         }
       }
       // Every role that passed the screen, not the capped list: a role still posted must be seen to stay open.
-      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [] }, from.now);
+      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [], unsure: "unsure" in found ? found.unsure : [] }, from.now);
       // The posting check: open roles whose every posting is clearly closed close now, before the weekly email counts them.
       const postingFetch = from.fetchPosting ?? (test ? null : fetchPosting);
       const posting = postingFetch
@@ -19976,14 +19978,55 @@ function writeSells(s: State, node: CompanyNode, f: SellFacts, now: string): num
  * anything: a value removed by an admin, or one under review, stays as it is. Returns whether it wrote one.
  */
 function ownIndustry(s: State, node: CompanyNode, now: string, title?: string): boolean {
-  const k = fkey(node.id, "industry");
-  if (node.seedFields.industry || s.values[k]) return false;
-  const v = s.values[fkey(node.id, "about")];
-  const about = v ? (v.status === "live" && isSystem(v.by) ? v.value : "") : (node.seedFields.about ?? "");
-  const found = industryFromWords(node.name, about, title);
+  const about = wordsForIndustry(s, node);
+  const found = about === null ? null : industryFromWords(node.name, about, title);
   if (!found) return false;
-  s.values[k] = { value: found, by: ABOUT_BY, at: now, status: "live" };
+  s.values[fkey(node.id, "industry")] = { value: found, by: ABOUT_BY, at: now, status: "live" };
   return true;
+}
+/** The About to read a company's industry from, or null when it has an industry, or one was taken off. */
+function wordsForIndustry(s: State, node: Pick<CompanyNode, "id" | "seedFields">): string | null {
+  if (node.seedFields.industry || s.values[fkey(node.id, "industry")]) return null;
+  const v = s.values[fkey(node.id, "about")];
+  return v ? (v.status === "live" && isSystem(v.by) ? v.value : "") : (node.seedFields.about ?? "");
+}
+/** The words last read for a company's industry in this process, name and About, that named none: not read again while they stay the same. */
+const industryRead = new Map<string, string>();
+/**
+ * After a scan: companies hiring now whose own words, already on file, name an industry nobody has written down. The words are
+ * read before the change, a few at a time, and only what they name is written inside it, where the words are still the same.
+ * Returns how many were written.
+ */
+async function industriesOfHiring(now: string): Promise<number> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = await viewGraphSliced(seed, s, breathe);
+  const hiring = hiringCompanies(s);
+  for (const id of industryRead.keys()) if (!hiring.has(id)) industryRead.delete(id);
+  const named = new Map<string, { about: string; name: string; value: string }>();
+  const due = graphDue();
+  for (const id of hiring) {
+    const node = g.companies.get(id);
+    const about = node ? wordsForIndustry(s, node) : null;
+    if (!node || !about) continue;
+    const words = `${node.name}\n${about}`;
+    if (industryRead.get(id) === words) continue;
+    const value = industryFromWords(node.name, about);
+    if (value) named.set(id, { about, name: node.name, value });
+    else industryRead.set(id, words);
+    if (due()) await breathe(), due.on();
+  }
+  if (!named.size) return 0;
+  return mutate((st, sd) => {
+    const at = readGraph(sd, st);
+    let n = 0;
+    for (const [id, x] of named) {
+      const node = at.companies.get(id);
+      if (!node || node.name !== x.name || wordsForIndustry(st, node) !== x.about) continue;
+      st.values[fkey(id, "industry")] = { value: x.value, by: ABOUT_BY, at: now, status: "live" };
+      n++;
+    }
+    return n;
+  }, { graph: true });
 }
 
 /** What saveAbout did with each outcome: wrote it, found the same text, kept an About someone else set since, or recorded a skip or failure. */

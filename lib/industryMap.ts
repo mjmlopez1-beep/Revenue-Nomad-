@@ -742,10 +742,12 @@ function statements(name: string, t: string): string[] {
   const own = key(name).split(" ");
   while (own.length > 1 && NAME_TAIL.test(own[own.length - 1])) own.pop();
   while (own.length > 1 && own[0] === "the") own.shift();
-  const own1 = own.join(" ");
+  // "Kestrel Logistics" writes "Kestrel is a freight brokerage": the name, or its first words.
+  const names = own.map((_, i) => own.slice(0, i + 1).join(" ")).filter((n, i) => i === own.length - 1 || (n.length >= 5 && !/^(?:our|this|that|there|here|what|national|american|global|united|general|first)$/.test(n))).reverse();
+  const own1 = names.length > 1 ? `(?:${names.join("|")})` : names[0];
   const adv = "(?:(?:now|also|still|proudly|simply|today|first and foremost) )?";
   for (const m of t.matchAll(new RegExp(`(?:^| )(?:we are|we re) ${adv}(?:an?|the|one of the) `, "g"))) if (!SUPPOSED.test(t.slice(0, m.index))) out.push(t.slice(m.index + m[0].length));
-  if (own1.length >= 3) {
+  if (own.join("").length >= 3) {
     // The name opens the sentence, or stands behind a comma ("Based in Tulsa, Alderbrook is a ..."). Software may go without its article.
     const re = new RegExp(`(?:^|, )(?:the |at |here at )?${own1}(?:(?: ,)? (?:inc|llc|ltd|limited|corp|corporation|co|company|group|holdings?|lp|llp|pllc|pc))?(?: ,)? is ${adv}(?:(?:an?|the|one of the) |(?=(?:[a-z0-9]+ ){0,4}(?:software|saas)\\b))`, "g");
     for (const m of t.matchAll(re)) if (!SUPPOSED.test(t.slice(0, m.index))) out.push(t.slice(m.index + m[0].length));

@@ -1323,6 +1323,7 @@ const SCENARIOS: [string, string][] = [
   ["intake", "The same role from two boards"],
   ["dupes", "Duplicates already on the table, merged on load"],
   ["careers", "Career pages of companies on Merlin"],
+  ["nameonly", "A listing left out only for the company's name keeps its role open"],
 ];
 for (const [name, title] of SCENARIOS) {
   console.log(`\nStored scans: ${title}`);

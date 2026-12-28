@@ -137,11 +137,11 @@ await cs.save();
 /* ---------- 5. a company nobody names ---------- */
 
 const { describedCompany, posterKindOf } = await import("../lib/scan/clean");
-for (const n of ["A Family Office", "An AI Lab", "A Hospital Network", "A Law Office", "A D2C Skincare Line", "A PE-Backed HVAC Roll-Up", "Financial Services SaaS Startup", "Healthcare Startup", "Climate Tech Company", "Top 10 Law Firm", "Series B Fintech Start-up", "Healthcare Company (Series A)"]) {
+for (const n of ["A Family Office", "An AI Lab", "A Hospital Network", "A Law Office", "A D2C Skincare Line", "A PE-Backed HVAC Roll-Up", "Financial Services SaaS Startup", "Healthcare Startup", "Climate Tech Company", "Top 10 Law Firm", "Series B Fintech Start-up", "Healthcare Company (Series A)", "Law Firm", "Real Estate Company", "Private Equity Firm", "Digital Marketing Agency", "Growth Stage Software Company", "Clean energy company"]) {
   check(`not named: ${n}`, describedCompany(n) && posterKindOf(n) === null);
   check("  and no role is filed under it", board("Fractional CFO", { company: n }).skip === "company");
 }
-for (const n of ["The Harbor Company", "Alder Climate Tech", "A Place for Kestrels", "Birchwell Startup Studio", "First Alder Financial Services", "Kestrel Family Office", "Big 5 Birch Goods", "Wrenfield Law Firm", "Alder AI Lab", "Data Harbor", "Energy Services Group"]) eq(`named: ${n}`, [describedCompany(n), posterKindOf(n)], [false, "client"]);
+for (const n of ["The Harbor Company", "Alder Climate Tech", "A Place for Kestrels", "Birchwell Startup Studio", "First Alder Financial Services", "Kestrel Family Office", "Big 5 Birch Goods", "Wrenfield Law Firm", "Alder AI Lab", "Data Harbor", "Energy Services Group", "Regional Beverage Company", "Clean Energy Company", "Regional Life Insurance Company", "Mobile Marketing Agency", "A Plus Tutoring School", "A-1 Plumbing Company", "Global Brands", "Northern Food Company"]) eq(`named: ${n}`, [describedCompany(n), posterKindOf(n)], [false, "client"]);
 eq("a company with its own website is named, whatever it is called", [posterKindOf("Climate Tech Company", { site: "climate-tech.test" }), board("Fractional CFO", { company: "Climate Tech Company", companyUrl: "https://climate-tech-company.com" }).role?.company], ["client", "Climate Tech Company"]);
 {
   const at = performance.now();

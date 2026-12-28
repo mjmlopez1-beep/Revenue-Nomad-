@@ -68,6 +68,7 @@ const titled = (what: string, title: string, want: string | null, text = "Carefu
 says("we are a", "We are a family-owned, full-service trucking company serving nine states since 1980.", "Freight & Trucking");
 says("its name is a", "Founded in 1990, Alderbrook is a boutique law firm for founders in Tulsa.", "Law Firms & Legal Departments");
 says("its name with a legal ending", "Alderbrook, Inc. is an independent insurance agency based in Reno.", "Insurance & Health Plans");
+eq("words: the first word of its name is a", industryFromWords("Kestrel Logistics Labs", "Kestrel is a freight brokerage in Ohio with nine desks."), "Freight & Trucking");
 says("one of the", "Alderbrook is one of the oldest community bank groups. We are a community bank with nine branches.", "Banking & Credit Unions");
 says("our ... company", "Our family trucking company moves steel and timber across four states, day and night.", "Freight & Trucking");
 says("as a", "As a commercial roofing contractor in Ohio, we fix what the storm took off.", "Specialty Trades & Subcontractors");

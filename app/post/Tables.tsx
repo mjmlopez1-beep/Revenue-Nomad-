@@ -92,7 +92,7 @@ export function FnChips({ i, mine, max = 3, gap = true, total }: { i: CoInfo; mi
         <span
           key={f}
           className={`chip tp-fn${kind === "story" ? " tp-fn-story" : kind === "hiring" ? " tp-fn-hiring" : f === mine ? " tp-fn-me" : ""}`}
-          title={kind === "story" ? storyTitle(i, f) : kind === "hiring" ? `They have an open ${f} role.` : f === mine ? "Your function" : undefined}
+          title={kind === "story" ? storyTitle(i, f) : kind === "hiring" ? (f === "Other" ? "They have an open role." : `They have an open ${f} role.`) : f === mine ? "Your function" : undefined}
         >
           {f}
           {kind === "hiring" && <span className="tp-fn-tag"> · hiring</span>}

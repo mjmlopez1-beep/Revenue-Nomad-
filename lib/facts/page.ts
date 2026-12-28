@@ -76,6 +76,8 @@ const TOWN_TEAM = (h: string): boolean => {
   const m = /^(?:(?:the|our|meet)\s+)*(.{3,50}?)\s+(?:team|crew|staff)\s*:?$/i.exec(h.trim());
   return !!m && TOWN_HEAD(m[1]);
 };
+/** The company inside another: a size in the same sentence may be the whole group's ("a part of The Norwood Group, with 900 employees"). */
+const GROUPS = /\b(?:(?:part|subsidiary|division|unit|arm|affiliate|member)\s+of|(?:owned|acquired)\s+by|parent\s+company)\b/i;
 /** Two companies counted as one. */
 const TOGETHER = /\b(?:together|combined|jointly|collectively|alongside)\b|\bwith\s+(?:our|its|the|their)\s+(?:parent|partners?|affiliates?|sister|network|group|franchise\w*|contractors?)\b|\bbetween\s+us\s+and\b|\b(?:lost|laid\s+off|let\s+go|cut)\b|\band\s+(?:independent\s+|our\s+)?(?:contractors?|freelancers?|consultants|volunteers|partners|affiliates|franchise\w*)\b/i;
 /** Before the number, words that make it somebody else's size ("companies with 50 to 500 employees"). */
@@ -259,7 +261,7 @@ export function factsIn(whole: ReadPage, { names, site, kind, now }: { names: Na
     if (s.length < 8 || s.length > 700 || supposes(s)) return;
     if (!quoted && /\d/.test(s)) {
       if (/employee|person|member|team|staff|people|professionals|crew|workforce|specialists|experts|associates|colleagues/i.test(s))
-        for (const { re, people: named, team } of past || TOGETHER.test(s) || saidThen(s, now) ? [] : w.sizes) {
+        for (const { re, people: named, team } of past || TOGETHER.test(s) || GROUPS.test(s) || saidThen(s, now) ? [] : w.sizes) {
           const m = re.exec(s);
           if (!m) continue;
           const rest = s.slice(m.index + m[0].length);
