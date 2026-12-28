@@ -178,13 +178,14 @@ const CONTRACT_WORK = /\b(?:contract|contractor|freelance|freelancer|1099|hourly
 
 /** Someone who hires for the company ("GTM Recruiter", "Talent Acquisition Partner"): never the seat a company hires a fractional leader for, whatever function it was filed under (owner audit 2026-12-03). */
 const RECRUITING = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
-/** The title ends with the person who recruits, and the words before that say whom they hire ("GTM Recruiter", "Sales & Marketing Recruiter"). */
-const RECRUITS = /\b(?:recruiters?|sourcers?|headhunters?|talent (?:acquisition(?: partner)?|partner|sourcer))$/i;
+/** The title ends with the person who recruits, a level or an arrangement after it or not, and the words before that say whom they hire ("GTM Recruiter II", "Sales Recruiting Manager"). */
+const RECRUITS =
+  /\b(?:recruiters?|sourcers?|headhunters?|talent (?:acquisition(?: partner)?|partner|sourcer)|(?:recruit(?:ing|ment)|talent (?:acquisition|sourcing)) (?:manager|lead|leader|coordinator|specialist|consultant|partner|associate|assistant|analyst|advis[eo]r))(?:\s+(?:i{1,3}|iv|v|[1-5]|(?:level|grade)\s+\w{1,3}|senior|sr\.?|junior|jr\.?|lead|principal|staff|remote|hybrid|contract|contractor|part[\s-]time|full[\s-]time))*$/i;
 /** Another job named before it ("Sales Manager and Recruiter", "Sales / Recruiter"): that job is done too. */
 const JOB_BEFORE = /\b(?:manager|lead|leader|head|executive|specialist|consultant|analyst|advis[eo]r|coordinator|strategist|marketer|representative|rep|associate|engineer|architect)\b|(?:&|\/|\band)\s*$/i;
 const LEVEL_FIRST = /^(?:(?:lead|senior|sr\.?|principal|staff|fractional|interim|contract|freelance|part[\s-]time|full[\s-]time)\s+)+/i;
 /**
- * Recruiting is the job itself. What follows a comma, a bracket or "for" says where or for whom ("Fractional Sales Lead
+ * Recruiting is the job itself. What follows a comma, a bracket, a dash or "for" says where or for whom ("Fractional Sales Lead
  * (Recruitment Agency)", "Account Executive, Recruiting"), and a title that names sales, marketing, GTM or RevOps work is that work.
  */
 export function isRecruiterTitle(title: string | null | undefined): boolean {

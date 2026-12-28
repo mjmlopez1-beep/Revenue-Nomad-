@@ -344,6 +344,17 @@ export function untrustedSites(out: readonly { said: SiteSaid[] }[], standing: r
   return new Set([...by].filter(([, n]) => n.checked >= SITE_LEAST && n.closed * 2 > n.answered).map(([site]) => site));
 }
 
+/** More than this many roles, and more than a third of a run, look closed. */
+const MANY_CLOSED = 5;
+/**
+ * Too many roles on a run look closed at once, whatever sites they are on: more likely Merlin's own connection, or a service
+ * many sites share, than that many jobs filled in a day. `standing`: roles the scan just saw listed, which count as up.
+ */
+export const tooManyClosed = (out: readonly { verdict: Verdict }[], standing = 0): boolean => {
+  const closed = out.filter((o) => o.verdict === "closed").length;
+  return closed > MANY_CLOSED && closed * 3 > out.length + standing;
+};
+
 /**
  * Check one posting link. Returns the verdict, how many fetches it took (an apply link
  * followed from fractionaljobs.io is a second one) and what each site it asked said.
