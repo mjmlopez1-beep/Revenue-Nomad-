@@ -3,7 +3,7 @@
  * podrail-phone). With RN_PODS on, it checks:
  *
  *   1. where the Pods item lands: no pods, the list (start one or accept an invite); one pod, straight into it; several,
- *      the most recently active one; and it comes back to the last section and the Board's filter;
+ *      the most recently active one; always on its Overview, and the Board keeps its filter;
  *   2. desktop: inside a pod the main sidebar folds to icons and the pod rail opens beside it (switcher, the four sections,
  *      members, Invite a fractional, Pod settings, Back to Merlin); leaving the pod unfolds the sidebar;
  *   3. the switcher: every pod with its unread dot, invites waiting with Join, All pods, Create another pod;
@@ -71,10 +71,10 @@ function pure() {
   check("several: the most recently active", l2.k === "pod" && l2.id === "b", l2);
   let m = remember(emptyMemory(), { k: "pod", id: "a", tab: "board" }, "2026-12-09T00:00:00Z");
   const l3 = landing(two, m);
-  check("several: a later visit wins, on its last section", l3.k === "pod" && l3.id === "a" && l3.tab === "board", l3);
+  check("several: a later visit wins, on its Overview", l3.k === "pod" && l3.id === "a" && l3.tab === "overview", l3);
   m = remember(m, { k: "plan", id: "a", co: "x" }, "2026-12-10T00:00:00Z");
   const l4 = landing(two, m);
-  check("a plan keeps the last section", l4.k === "pod" && l4.id === "a" && l4.tab === "board", l4);
+  check("a visit to a plan counts too, and Pods still opens on Overview", l4.k === "pod" && l4.id === "a" && l4.tab === "overview", l4);
   check("memory reads back", JSON.stringify(readMemory(JSON.stringify(m))) === JSON.stringify(m));
   check("memory survives junk", JSON.stringify(readMemory("{nope")) === JSON.stringify(emptyMemory()));
   check("a left pod is not landed on", landing(pods([["b", "2026-12-01T00:00:00Z"]]), m).k === "pod" && (landing(pods([["b", "2026-12-01T00:00:00Z"]]), m) as { id: string }).id === "b");
@@ -375,8 +375,10 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.click('[data-view="pods"]');
     await settle(pg);
     check("Pods again: the same pod", q(pg).get("pod") === made.A, pg.url());
-    check("Pods again: the same section", q(pg).get("pv") === "board", pg.url());
-    check("Pods again: the same filter", (await pg.locator('button[aria-pressed="true"]', { hasText: /^Mine$/ }).count()) === 1);
+    check("Pods again: on its Overview, what is new first", !q(pg).get("pv") && (await pg.locator(".pr-sec.on").getAttribute("data-sec")) === "overview", pg.url());
+    await pg.click('.pr-sec[data-sec="board"]');
+    await settle(pg);
+    check("Pods again: the Board keeps its filter", (await pg.locator('button[aria-pressed="true"]', { hasText: /^Mine$/ }).count()) === 1);
     await pg.locator("button", { hasText: /^All$/ }).first().click();
     await settle(pg, 400);
     // Settings from the rail.

@@ -13,7 +13,7 @@
  * A company the member's plan doesn't name (view.plan) comes from the server with no name, website or id, only what it is, and is drawn from
  * that alone: Free, and Pro or Ultra once the month's names are used. Its one button leads to the plan that names it.
  */
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CompanyLogo, coTint, companyInitials, useToast } from "../../ui/shared";
 import { openBackEntry } from "../../ui/layer";
 import type { CompanyRecord } from "@/lib/company/record";
@@ -38,6 +38,7 @@ import { coTitle } from "./model";
 import { pipeAddedToast, useCoActs } from "./data";
 import { askedOf, dealOf, dealWord, pastTarget, stepWords } from "./dealState";
 import { setLookCount } from "./lookCount";
+import { useStill } from "./still";
 import { FromVisit } from "./LookNote";
 import { useNextStep } from "./NextStep";
 import "./looking.css";
@@ -75,18 +76,7 @@ export function groupsOf(mine: readonly LookingRow[]): { name: string | null; ro
   ].filter((g) => g.rows.length);
 }
 
-/** Taps are left alone this long once a company goes. */
-const STILL_MS = 500;
-/** On both pages (this one and look2/Look2.tsx): when one of these rows goes ("Wrong company?", "Not a fit"), the next company takes its place under the finger: the second half of a double tap does nothing. */
-export function useStill(keys: readonly string[]): (e: MouseEvent<HTMLElement>) => void {
-  const had = useRef(keys);
-  const until = useRef(0);
-  useLayoutEffect(() => {
-    if (had.current.some((k) => !keys.includes(k))) until.current = performance.now() + STILL_MS;
-    had.current = keys;
-  }, [keys]);
-  return useCallback((e) => void (performance.now() < until.current && (e.preventDefault(), e.stopPropagation())), []);
-}
+export { useStill };
 
 export function Looking({ head, open }: { head: ReactNode; /** From a Slack post: this company, with its note open. */ open: { id: string | null; write: boolean } | null }) {
   const c = useApp();

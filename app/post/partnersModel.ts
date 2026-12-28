@@ -29,10 +29,12 @@ export const holderIsMember = (e: EngagementRec) => e.cells.operator?.s === "val
 
 /** The title a partner card leads with: the role the member can see, else the one the page was sent (PartnersView.titles), else null. */
 export const seatTitle = (e: EngagementRec, titles?: Record<string, string> | null): string | null => shown(e.cells.role) ?? titles?.[e.id] ?? null;
+/** A title as a card shows it: "head of communications" starts with a capital. A word written its own way ("eCommerce lead") stays, and so does what is on file. */
+const upFirst = (t: string | null): string | null => (t && /^[a-z]+\b/.test(t) && !/^[a-z]+[A-Z]/.test(t) ? t[0].toUpperCase() + t.slice(1) : t);
 /** The card's lead line: the title, or "Fractional Marketing leader" when none is on file. */
 export const seatLead = (e: EngagementRec, titles?: Record<string, string> | null): string => {
   const fn = shown(e.cells.function);
-  return seatTitle(e, titles) ?? (fn ? `Fractional ${fn} leader` : "Fractional leader");
+  return upFirst(seatTitle(e, titles)) ?? (fn ? `Fractional ${fn} leader` : "Fractional leader");
 };
 
 /** A hire to count: a past or current seat (not an open role), not a full-time job. */
@@ -69,6 +71,8 @@ export function partnerGroups(infos: CoInfo[], me: Pick<Me, "icp" | "function">,
   const titled = (e: EngagementRec) => Number(!!seatTitle(e, titles));
   for (const g of by.values())
     g.seats.sort((a, b) => Number(holderIsMember(b.e)) - Number(holderIsMember(a.e)) || titled(b.e) - titled(a.e) || start(b.e).localeCompare(start(a.e)));
-  const groups = [...by.values()].filter((g) => g.seats.length || g.unnamed).sort((a, b) => b.seats.length - a.seats.length || b.unnamed - a.unnamed || a.fn.localeCompare(b.fn));
+  // By the count each heading shows: named seats and unnamed ones together.
+  const size = (g: PartnerGroup) => g.seats.length + g.unnamed;
+  const groups = [...by.values()].filter((g) => g.seats.length || g.unnamed).sort((a, b) => size(b) - size(a) || b.seats.length - a.seats.length || a.fn.localeCompare(b.fn));
   return { groups, fits: n };
 }

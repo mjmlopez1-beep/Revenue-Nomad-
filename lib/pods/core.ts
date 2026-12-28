@@ -381,11 +381,19 @@ export function linksOf(p: StoredPod): PodLink[] {
 }
 /** The same, written into the pod (on a change). */
 export const keepLinks = (p: StoredPod): PodLink[] => (p.links ??= linksOf(p));
+/** The leader is told a link ends this many days before it does, with the button that renews it. */
+export const LINK_SOON_DAYS = 3;
+export const linkEndsSoon = (until: string | null, nowMs: number) => !!until && Date.parse(until) - nowMs <= LINK_SOON_DAYS * DAY_MS;
 const linkLive = (l: PodLink, nowMs: number) => !l.off && Date.parse(l.exp) > nowMs;
 /** The link the leader can share now, or null when it is off or past its date. */
 export const currentLink = (p: StoredPod, nowMs: number): PodLink | null => {
   const l = p.link ? linksOf(p).find((x) => x.key === p.link) : undefined;
   return l && linkLive(l, nowMs) ? l : null;
+};
+/** The day the leader's link ended by itself, or null: it still works, was turned off, or there is none. */
+export const endedLink = (p: StoredPod, nowMs: number): string | null => {
+  const l = p.link ? linksOf(p).find((x) => x.key === p.link) : undefined;
+  return l && !l.off && Date.parse(l.exp) <= nowMs ? l.exp : null;
 };
 /**
  * Whether `who` may join through link `key`: "ok", "expired" (off, past its date, or `who` was removed from the pod:
@@ -420,6 +428,24 @@ export const isMember = (p: StoredPod, id: string) => p.members.some((m) => m.id
 export const podsOf = (st: PodStore | undefined, id: string) => (st?.list ?? []).filter((p) => isMember(p, id));
 export const seatsTaken = (p: StoredPod) => p.members.length + p.invites.length;
 export const roomLeft = (p: StoredPod) => Math.max(0, POD_MAX - seatsTaken(p));
+/** A pod's size, said the same everywhere: "1 member, 2 invited, 5 spots left". A part with none is left out, and no spots left is "full". */
+export function podCountSay(o: { size: number; room: number; max?: number }): string {
+  const invited = Math.max(0, (o.max ?? POD_MAX) - o.size - o.room);
+  return [memberSay(o.size), invited ? `${invited} invited` : "", o.room > 0 ? `${o.room} ${plural(o.room, "spot", "spots")} left` : "full"].filter(Boolean).join(", ");
+}
+/** The same where there is room for the members alone (the rail): "1 member". */
+export const memberSay = (n: number) => count(n, "member", "members");
+/**
+ * Who has a way into a company, to the member reading: "You have a way in", "1 pod-mate has a way in", "You and 2
+ * pod-mates have a way in". The reader is never one of their own pod-mates.
+ */
+export function wayInSay(ties: readonly { mate: string; level?: PodLevel }[], me: string): string {
+  const ids = new Set(ties.filter((t) => t.level !== "none").map((t) => t.mate));
+  const you = ids.delete(me);
+  const n = ids.size;
+  if (you) return n ? `You and ${n} ${plural(n, "pod-mate", "pod-mates")} have a way in` : "You have a way in";
+  return `${n} ${plural(n, "pod-mate has", "pod-mates have")} a way in`;
+}
 export const shareOf = (st: PodStore | undefined, id: string): ShareSettings => ({ ...SHARE_DEFAULT, ...(st?.share?.[id] ?? {}) });
 
 /** Whose names may show to their pods now: lib/policy/agree.ts namesOut (they agreed, their switch is on, names may pass at all). */

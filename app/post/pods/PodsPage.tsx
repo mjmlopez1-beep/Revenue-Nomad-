@@ -5,19 +5,19 @@
  * folded sidebar (PodNav.tsx PodRail, drawn by the shell from podNav.ts), on a phone from the pod bar under the top bar
  * and its sheet (PodBar). The screen rides in the address (?p=pods&pod=<id>&pv=<screen>&co=<id>, live.ts), each move
  * is a history entry so Back goes back a screen, and a link or a reload opens the same pod and screen. The Pods item
- * itself (?p=pods) opens the right pod (live.ts landing) on the section it was left on. An open pod stays fresh: on
- * focus, when the tab shows again, and by a gentle poll. "Only your pod sees this" is drawn once, at the foot of every
- * screen, by this page alone.
+ * itself (?p=pods) opens the right pod (live.ts landing) on Overview. An open pod stays fresh: on
+ * focus, when the tab shows again, and by a gentle poll. "Only your pod sees this" is drawn once, at the foot of the
+ * screen, by this page alone, and never under a card only the member sees.
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { useApp, takeOpenedPods, podsOpenedDone } from "../shell/pages";
 import { HowThis } from "../HowThis";
 import { NAMES_SWITCH } from "@/lib/policy/words";
-import { ONLY_POD, POD_MAX_SAY, count, plural, reachHead, shareCopy, type PodLevel } from "@/lib/pods/core";
+import { ONLY_POD, POD_MAX_SAY, count, plural, podCountSay, reachHead, shareCopy, wayInSay, type PodLevel } from "@/lib/pods/core";
 import { act, getJoin, getList, getPod, type PodPageView, type PodsListView, type TargetView } from "./api";
 import { Closest, Legend, NetworkMap, Ring } from "./PodViz";
-import { Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
+import { dayWords, Board, GiveTake, Invite, MateNet, Needs, Pitch, Plan, Reach, Share, Talk } from "./PodMore";
 import { Back, Failed, Logo, PodAdds, Pill, Stat, Tag, useFlash, type Go, type Run, type Screen } from "./parts";
 import { FAILED_LOAD, MEMORY_KEY, keepFresh, landing, podOf, readMemory, remember, screenFromQuery, searchFor, toTop } from "./live";
 import { podNav } from "./podNav";
@@ -88,7 +88,7 @@ export function PodsPage() {
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
   }, []);
-  // The Pods item: open the right pod (none: the list; one: that pod; several: the latest), on the section it was left on.
+  // The Pods item: open the right pod (none: the list; one: that pod; several: the latest), on Overview.
   const [homeErr, setHomeErr] = useState<string | null>(null);
   const [homeTry, setHomeTry] = useState(0);
   useEffect(() => {
@@ -101,7 +101,7 @@ export function PodsPage() {
     );
     return () => void (off = true);
   }, [screen.k, homeTry, go]);
-  // Inside a pod: it is the last one, and a section is the one it reopens on.
+  // Inside a pod: it is the last one.
   useEffect(() => {
     if (screen.k !== "home") keepMemory(screen);
   }, [screen]);
@@ -249,17 +249,19 @@ export function PodsPage() {
   else if (screen.k === "pitch") body = <Pitch pod={pod} co={screen.co} go={go} run={run} />;
   else if (screen.k === "give") body = <GiveTake pod={pod} go={go} />;
   else body = <MateNet pod={pod} mate={screen.mate} go={go} run={run} />;
+  // A screen with a card only the member sees (the leader's activity, their own rate in Talk, what they share) never says the pod sees it all.
+  const onlyYou = screen.k === "share" || (screen.k === "invite" && !!pod?.isLeader) || (screen.k === "pod" && screen.tab === "talk" && !!pod?.talk.some((m) => m.pitch));
   return (
     <div className={`pd-root${inPod ? " pd-inpod" : ""}${busy > 0 ? " pd-busy" : ""}`} ref={rootRef}>
       {inPod ? <PodBar pod={pod!} list={list} screen={screen} go={go} /> : null}
       {flash.node}
       {body}
-      <p className="pd-only">
+      {onlyYou ? null : <p className="pd-only">
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <path d="M4.5 7V5.5a3.5 3.5 0 0 1 7 0V7M3.5 7h9v6.5h-9z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
         </svg>
         {ONLY_POD}
-      </p>
+      </p>}
     </div>
   );
 }
@@ -295,7 +297,7 @@ function PodsList({ go, run }: { go: Go; run: Run }) {
               {p.members.map((m) => (
                 <Avatar key={m.id} name={m.name} id={m.id} pic={m.pic} s={32} label={m.name} />
               ))}
-              <span className="pd-muted">{count(p.size, "person", "people")}</span>
+              <span className="pd-muted" data-count>{podCountSay(p)}</span>
             </div>
             <div className="pd-acts">
               <button type="button" className="pd-btn primary" onClick={() => go({ k: "pod", id: p.id, tab: "overview" })}>Open the pod</button>
@@ -321,7 +323,7 @@ function PodsList({ go, run }: { go: Go; run: Run }) {
               <section key={i.id} className="pd-card">
                 <Tag>{`Invite from ${i.fromName}`}</Tag>
                 <h2 className="pd-h2">{i.name}</h2>
-                <p className="pd-line">{`${i.size} of 8 people so far.`}</p>
+                <p className="pd-line">{`${podCountSay(i)}.`}</p>
                 <div className="pd-acts">
                   <button type="button" className="pd-btn primary" onClick={() => go({ k: "join", id: i.id, link: "" })}>Join the pod</button>
                   <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "decline", pod: i.id }, () => void load())}>Not now</button>
@@ -560,7 +562,7 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
           </div>
         </section>
       </div>
-      <div className="pd-ov-grid two">
+      <div className={`pd-ov-grid${alone ? " one" : " two"}`}>
         <section className="pd-card pd-ov-card pd-ov-feed" aria-label="What changed">
           <h2 className="pd-h3">What changed</h2>
           {pod.changed.length ? (
@@ -580,13 +582,14 @@ function Overview({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
             <p className="pd-line">Nothing yet. Moves on the board and in Talk show here.</p>
           )}
         </section>
-        <section className="pd-card pd-ov-card" data-card="reach">
+        {/* Alone, "together" is the same number: the card waits for a pod-mate. */}
+        {alone ? null : <section className="pd-card pd-ov-card" data-card="reach">
           <Tag tone="lime">Your reach</Tag>
           <h2 className="pd-h2">{`You reach ${count(pod.map.alone.companies, "company", "companies")} alone. Together, ${pod.map.together.companies.toLocaleString("en-US")}.`}</h2>
           <div className="pd-acts">
             <button type="button" className="pd-btn ghost" onClick={() => go({ k: "map", id: pod.id })}>See who opens what</button>
           </div>
-        </section>
+        </section>}
       </div>
       {rest.length ? (
         <section className="pd-sec" aria-label="More your pod opened">
@@ -653,7 +656,7 @@ function Settings({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   const leader = pod.members.find((m) => m.leader);
   const rows: { key: string; label: string; sub: string; on: () => void; warn?: boolean }[] = [
     // The invite screen holds the invite link and the pod's activity log too.
-    ...(pod.isLeader ? [{ key: "invite", label: "Invite, link and activity", sub: `${pod.room > 0 ? `${count(pod.room, "spot", "spots")} left` : "The pod is full"} · ${pod.link ? "Your link is on" : "Your link is off"}`, on: () => go({ k: "invite", id: pod.id }) }] : []),
+    ...(pod.isLeader ? [{ key: "invite", label: "Invite, link and activity", sub: pod.link ? `Your link works until ${dayWords(pod.linkUntil)}` : pod.linkEnded ? `Your link ended ${dayWords(pod.linkEnded)}` : "Your link is off", on: () => go({ k: "invite", id: pod.id }) }] : []),
     ...(pod.isLeader ? [{ key: "rename", label: "Rename the pod", sub: pod.name, on: () => setRenaming(pod.name) }] : []),
     { key: "sharing", label: sharing ? "Stop sharing with this pod" : shareCopy(pod.namesOn).switchLabel, sub: !sharing ? "Your pod sees nobody you know" : pod.myNames ? "This pod sees names" : "Your pod sees how many, but not who", on: () => void run({ op: "share", pod: pod.id, on: !sharing }) },
     // The one switch for names, every pod at once: the same one Settings has.
@@ -667,7 +670,7 @@ function Settings({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   return (
     <div className="pd-page pd-narrow">
       <h1 className="pd-h1">Pod settings</h1>
-      <p className="pd-sub">{`${pod.isLeader ? "You lead it" : `${leader?.first ?? "Someone"} leads it`} · ${pod.size} of ${count(pod.max, "person", "people")}`}</p>
+      <p className="pd-sub">{`${pod.isLeader ? "You lead it" : `${leader?.first ?? "Someone"} leads it`} · ${podCountSay(pod)}`}</p>
       {renaming !== null ? (
         <form
           className="pd-card pd-rename"
@@ -712,9 +715,6 @@ function Settings({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
 }
 
 
-/** How many pod-mates have a way in: "1 pod-mate has a way in", "3 pod-mates have a way in". */
-const wayIn = (n: number) => `${n} ${plural(n, "pod-mate has", "pod-mates have")} a way in`;
-
 /** The pod's first screen leads with the companies: the closest few, each with one next action. */
 function TopTargets({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
   if (!pod.top.length) return null;
@@ -729,7 +729,7 @@ function TopTargets({ pod, go, run }: { pod: PodPageView; go: Go; run: Run }) {
               <Logo t={t} />
               <h3 className="pd-h2">{t.name}</h3>
             </div>
-            <p className="pd-line">{wayIn(t.together)}</p>
+            <p className="pd-line">{wayInSay(t.ties, pod.me)}</p>
             <div className="pd-acts">
               {t.board ? (
                 <button type="button" className="pd-btn primary" onClick={() => void run({ op: "plan", pod: pod.id, company: t.id }, () => go({ k: "plan", id: pod.id, co: t.id }))}>Open the plan</button>

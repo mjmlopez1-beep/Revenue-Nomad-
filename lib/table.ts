@@ -58,6 +58,7 @@
  *  - intel.json (runtime, on the data volume): everything members do. Written by a group
  *    commit (one write per batch of actions) and snapshotted daily (lib/backup.ts).
  */
+import { FORMER_NAME, firstOrFormer } from "./formerName";
 import { stateWriter } from "./stateWrite";
 import { changedParts, checkLoaded, noteWriter, stampCommit, type Rev } from "./views/version";
 import { mirrorKeys, mirrorLoaded, mirrorNote } from "./db/hook";
@@ -3709,7 +3710,7 @@ function memberNameFor(seed: Seed, s: State, m: Pick<Member, "id" | "name">, vie
 /** Who held a seat, on the seat's row: the seat rule, the member's own choice alone, the same for every reader but them. */
 const seatHolderName = (s: State, m: Pick<Member, "id" | "name">, viewerId: string | null | undefined) => nameAsSeenBy(m.name, m.id, viewerId, s.profiles[m.id]);
 /** The same by id, or `gone` for someone no longer on Merlin. */
-function memberNameById(seed: Seed, s: State, id: string | null | undefined, viewerId: string | null | undefined, gone = "A former member"): string {
+function memberNameById(seed: Seed, s: State, id: string | null | undefined, viewerId: string | null | undefined, gone = FORMER_NAME): string {
   const m = id ? memberIndex(seed, s).byId.get(id) : undefined;
   return m ? memberNameFor(seed, s, m, viewerId) : gone;
 }
@@ -4757,7 +4758,7 @@ export const inviteCode = (memberId: string) => {
   return c;
 };
 
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
+const firstName = (name: string) => firstOrFormer(name, name);
 
 /** The first name of the member whose invite code this is (the landing names the inviter), or null. */
 export async function inviterName(codeRaw: unknown): Promise<string | null> {
@@ -10405,7 +10406,7 @@ async function fullView(
   const nameOf = new Map<string, string>();
   for (const m of seed.members) nameOf.set(m.id, m.name);
   for (const m of s.members) nameOf.set(m.id, m.name);
-  const memberName = (id: string) => nameOf.get(id) ?? "A former member";
+  const memberName = (id: string) => nameOf.get(id) ?? FORMER_NAME;
 
   const reported: View["reported"] = [];
   const entityOf = entityIn(g);

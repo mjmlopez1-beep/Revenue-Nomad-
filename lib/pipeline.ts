@@ -55,6 +55,7 @@
  * The morning email reads dueFollowUps and followUpWords. Pure: no I/O and relative imports only
  * (the server and the app both load it). Ids are made by the caller.
  */
+import { firstOrFormer, isFormerName } from "./formerName";
 import { localDay } from "./localDay";
 import { callDay, daysFrom, dealNext, monthLong, moreFacts, nextAt, onDay, sendsNow, waitsOnMember, type NextFacts } from "./dealNext";
 import { dollarsFor } from "./priceTyped";
@@ -2589,7 +2590,7 @@ function metDays(e: PipelineEntry, today: string): number | null {
 /** An entry at Sent that would go quiet now (read without changing it). Never one with a reminder set (RN_PIPE2). */
 const quietBy = (e: Pick<PipelineEntry, "follow" | "due" | "lastOut"> & Partial<Pick<PipelineEntry, "remind">>, nowMs: number, today: string) => !(pipe2On() && e.remind) && ((e.follow >= QUIET_AFTER_FOLLOW_UPS && !!e.due && e.due <= today) || (nowMs - Date.parse(e.lastOut)) / DAY >= QUIET_DAYS);
 
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+const firstOf = (name: string) => firstOrFormer(name, name);
 /** "the CEO" from "CEO". */
 const theRole = (role: string) => (/^(the|a|an)\s/i.test(role) ? role : `the ${role}`);
 /**
@@ -2601,7 +2602,8 @@ export function whoWords(to: PipelineTo, channel: Channel, names: "all" | "merli
   // Someone from the member's Google account: no name or title in the connector, Slack, webhooks or logs.
   if (names === "merlin" && to.google) return "the person you know there";
   const nameOk = !!to.name && (names === "all" || !to.google);
-  if (nameOk) return firstOf(to.name!);
+  // Someone who left Merlin has no name: the words read inside a sentence.
+  if (nameOk) return isFormerName(to.name) ? "a former member" : firstOf(to.name!);
   if (to.role) return theRole(to.role);
   if (channel === "intro") return "your intro";
   return to.google ? "the person you know there" : "them";

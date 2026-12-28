@@ -12,6 +12,7 @@
  * and together they merge (contactsOf). Google's part still needs Your network (RN_GOOGLE=1). The
  * whole of it switches off with RN_PATHS=off: then every answer is { on: false } and nothing shows.
  */
+import { firstOrFormer } from "../formerName";
 import { movedBetween } from "../radar/wave1";
 import { peopleMovesEnabled } from "../people/moves";
 import { ownTitle } from "../memberName";
@@ -1156,7 +1157,7 @@ export async function companyLayers(token: string | null, companyPub: unknown, n
   const L = warmLayersOf(seed, s, m, nowMs);
   const x = [...L.cos].find(([id]) => T.pubId(id) === pub)?.[1];
   if (!x) return none;
-  const first = (n: string) => n.split(" ")[0] || n;
+  const first = (n: string) => firstOrFormer(n, n);
   return {
     id: pub,
     layer: x.layer,

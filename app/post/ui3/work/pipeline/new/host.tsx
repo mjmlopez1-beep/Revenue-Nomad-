@@ -5,6 +5,7 @@
  * the tabs, the sheet on top of them, and one way each to run an action and to do what a button names. A screen says which
  * (lib/pipeToday.ts TapGo, DidGo); only the holder knows how.
  */
+import { firstOrFormer } from "@/lib/formerName";
 import { createContext, useContext } from "react";
 import type { Action } from "../../../../../ui/shared";
 import type { Ctx, DidGo, TapGo } from "@/lib/pipeToday";
@@ -114,7 +115,7 @@ export const whole = (title: string, r?: Pick<PipelineRec, "name"> | null): stri
 export const mySeat = (h: Host): string | null => (h.c.me.title && h.c.me.title !== "Member" ? h.c.me.title : null);
 /** Who a deal is with, by first name: "Priya". */
 /** Their first name; nobody when someone else there wrote back (RN_FIRST_REPLY). */
-export const firstOf = (r: PipelineRec) => (r.other ? null : r.to.name?.trim().split(/\s+/)[0] ?? null);
+export const firstOf = (r: PipelineRec) => (r.other ? null : firstOrFormer(r.to.name) || null);
 
 export function Mark({ r, s = 42 }: { r: PipelineRec; s?: number }) {
   const { c } = useHost();

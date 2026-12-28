@@ -11,6 +11,7 @@
  * Totals count the member's own deals only. The examples are wrapped (examples.ts Example<T>), so
  * they can't reach an action, a count or a total; a page draws `x.value` with its Example label.
  */
+import { firstOrFormer, formerLine } from "@/lib/formerName";
 import { CHANNEL_WORDS, LINE, STAGE_WORDS, isOpen, shortDay, type PipelineRec, type PipelineView, type Stage } from "@/lib/pipeline";
 import { dealNext, factsOf, type NextKey } from "@/lib/dealNext";
 import { example, realOnly, type Example } from "../examples";
@@ -173,7 +174,7 @@ export function wayOf(r: PipelineRec, route?: RouteHint | null): string | null {
   if (r.intro?.status === "asked" && (r.stage === "sent" || r.stage === "reach")) return `Asked ${r.intro.by} for an intro`;
   if (route) return `Your route ${route.via}`;
   if (r.intro) return `Through ${r.intro.by}'s intro${r.intro.status === "made" ? "" : r.intro.status === "declined" ? ", declined" : ", asked"}`;
-  if (r.lead) return `Referred to you by ${first(r.lead.by)}`;
+  if (r.lead) return formerLine(`Referred to you by ${firstOrFormer(r.lead.by)}`);
   if (r.team) return `Teamed with ${r.team.with}`;
   return null;
 }

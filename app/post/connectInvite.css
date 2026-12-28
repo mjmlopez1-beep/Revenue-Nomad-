@@ -93,6 +93,18 @@
 .cn-sent > .cn-again {
   flex: none;
 }
+/* On a small card (Referral partners): the label has its own line over the card's buttons, whole, and is no button to look at. */
+.cn-sent.cn-card {
+  display: contents;
+}
+.cn-sent.cn-card .btn.cn-pill.cn-pill {
+  flex: 1 0 100%;
+  justify-content: flex-start;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  color: var(--pine, #0b1d18);
+}
 .cn-again {
   min-height: 44px;
 }

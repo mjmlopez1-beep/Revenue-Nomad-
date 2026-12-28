@@ -9,11 +9,12 @@
  *
  * Pure, relative type imports only: the app and the server read it.
  */
+import { firstOrFormer } from "../formerName";
 import { shorten } from "../seatTitle";
 import type { RouteNode, RouteView } from "./types";
 
 type R = Pick<RouteView, "nodes" | "links" | "between" | "src" | "type" | "way">;
-const firstOf = (n: string) => n.trim().split(/\s+/)[0] || n;
+const firstOf = (n: string) => firstOrFormer(n, n);
 const low = (v: string) => (/^(Their|The|A|An|Held|Whoever)\b/.test(v) ? v.charAt(0).toLowerCase() + v.slice(1) : v);
 const named = (n: RouteNode | undefined): boolean => !!n && !n.locked && !n.company;
 

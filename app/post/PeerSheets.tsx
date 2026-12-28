@@ -362,7 +362,7 @@ export function PassSheet({ company: company0, role: role0, from, to, infos, onC
   const list = data ? (to ? data.picks.filter((p) => p.id === to.id).concat(data.picks.filter((p) => p.id !== to.id)) : data.picks) : [];
   return (
     <Sheet
-      title={<span className="pe-sheet-t">{data && !data.locked && data.name ? `Refer ${data.name}` : "Refer this lead"}</span>}
+      title={<span className="pe-sheet-t">{data && !data.locked && data.name ? `Refer ${data.name}` : "Refer a company"}</span>}
       onClose={onClose}
       dialog
       className="pe-sheet"
