@@ -48,6 +48,8 @@ export interface OpenBatch {
   /** The most it can cost, held against the run until its real price is counted. */
   holdUsd: number;
   test?: true;
+  /** A test's: how many of its companies went to this reader before this batch. */
+  from?: number;
 }
 export interface Sells2Run {
   id: string;
@@ -71,6 +73,8 @@ export interface TestAnswer {
   usd: number;
   /** Values it gave whose sentence is not on the page, or that are on no list: not kept. */
   dropped?: number;
+  /** The industry the company itself is in. The test's alone: it is no part of an Answer, so nothing can write it to a company. */
+  industry?: Said;
 }
 export interface Sells2Test {
   id: string;
@@ -82,8 +86,14 @@ export interface Sells2Test {
   /** By model, then company. Never written to a company. */
   answers: Record<string, Record<string, TestAnswer>>;
   unread: string[];
+  /** By model: how many of the readable companies were sent to it. Sent is sent: a lost batch is never bought again. */
+  sent?: Record<string, number>;
+  /** By model: why it could not be asked at all. The others go on. */
+  skipped?: Record<string, string>;
   endedAt?: string;
   why?: string;
+  /** Set when the month's brake ended it: what was left for this work, what the next reader needs at most, and where the brake is. */
+  brake?: { leftUsd: number; needUsd: number; stopsAtUsd: number; budgetUsd: number };
 }
 /** What an admin asked for (app/api/admin/sells2). The process that reads websites picks it up. */
 export interface Sells2Ask {

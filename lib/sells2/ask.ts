@@ -56,15 +56,23 @@ Every entry carries a quote: one sentence, or one whole menu line, copied from t
 /** The letters that are the same in every request: what is kept between them. */
 export const KEPT_LETTERS = SYSTEM.length + JSON.stringify(SCHEMA).length;
 
+/** The test asks one thing more: the industry the company itself is in. A run never asks it, and it is written to no company. */
+export const TEST_SCHEMA = { ...SCHEMA, required: [...SCHEMA.required, "own_industry"], properties: { ...SCHEMA.properties, own_industry: { type: "array", items: said(RN_INDUSTRIES) } } };
+export const TEST_SYSTEM = SYSTEM.replace("Fill in six lists.", "Fill in seven lists.").replace(
+  "\n\nEvery entry carries a quote:",
+  `\nown_industry: one entry: the industry this company itself is in, by what it makes or does, not by who buys from it. A hospital is "Healthcare Providers & Health Systems". Software for hospitals is a software company. Prefer the exact industry over a broad one. When two fit equally well or none clearly fits, leave it empty.\n\nEvery entry carries a quote:`,
+);
+export const TEST_KEPT_LETTERS = TEST_SYSTEM.length + JSON.stringify(TEST_SCHEMA).length;
+
 const inTags = (s: string) => s.replace(/</g, "‹").replace(/>/g, "›");
 export const pagesText = (t: readonly PageText[]): string => `<pages>\n${t.map((p) => `PAGE (${p.kind}) ${inTags(p.url)}\n${p.lines.map(inTags).join("\n")}`).join("\n\n")}\n</pages>`;
 
-export function requestFor(model: string, t: readonly PageText[]): MessageCreateParamsNonStreaming {
+export function requestFor(model: string, t: readonly PageText[], test = false): MessageCreateParamsNonStreaming {
   return {
     model,
     max_tokens: ANSWER_TOKENS,
-    system: [{ type: "text", text: SYSTEM, cache_control: { type: "ephemeral", ttl: "1h" } }],
-    output_config: { effort: "low", format: { type: "json_schema", schema: SCHEMA } },
+    system: [{ type: "text", text: test ? TEST_SYSTEM : SYSTEM, cache_control: { type: "ephemeral", ttl: "1h" } }],
+    output_config: { effort: "low", format: { type: "json_schema", schema: test ? TEST_SCHEMA : SCHEMA } },
     messages: [{ role: "user", content: pagesText(t) }],
   };
 }
@@ -96,7 +104,7 @@ const pathOf = (url: string): string => {
   }
 };
 /** The parts of an answer that stand: a value on the list, with words that are on the page. */
-export function checkAnswer(raw: unknown, t: readonly PageText[], company: string): { got: Answer; dropped: number } {
+export function checkAnswer(raw: unknown, t: readonly PageText[], company: string): { got: Answer; dropped: number; industry?: Said } {
   const o = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   let dropped = 0;
   const take = (key: string, on: readonly string[] | null, most: number): Said[] => {
@@ -114,7 +122,8 @@ export function checkAnswer(raw: unknown, t: readonly PageText[], company: strin
   const [size] = take("customer_size", CUSTOMER_SIZES, 1);
   const [model] = take("business_model", BUSINESS_MODELS, 1);
   const [what] = take("what_it_sells", null, 1);
+  const [industry] = take("own_industry", RN_INDUSTRIES, 1);
   // Someone who sells to people sells to no industry.
   if (model && (model.v === "B2C" || model.v === "D2C") && !any) got.sellsTo = [];
-  return { got: { ...got, ...(any ? { any } : {}), ...(size ? { size } : {}), ...(model ? { model } : {}), ...(what ? { what } : {}) }, dropped };
+  return { got: { ...got, ...(any ? { any } : {}), ...(size ? { size } : {}), ...(model ? { model } : {}), ...(what ? { what } : {}) }, dropped, ...(industry ? { industry } : {}) };
 }

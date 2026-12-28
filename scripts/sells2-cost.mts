@@ -10,9 +10,9 @@
  * instructions are found again inside a batch, and the length of an answer with its thinking. The test mode (100 companies)
  * gives the real figures: `usd` per model in its report, times the companies / 100.
  */
-import { KEPT_LETTERS } from "../lib/sells2/ask";
-import { READER_IDS } from "../lib/sells2/config";
-import { usdOf } from "../lib/sells2/price";
+import { ANSWER_TOKENS, KEPT_LETTERS, TEST_KEPT_LETTERS } from "../lib/sells2/ask";
+import { READER_IDS, TEST_ORDER } from "../lib/sells2/config";
+import { mostUsd, usdOf } from "../lib/sells2/price";
 
 const arg = (k: string, d: number) => {
   const at = process.argv.indexOf(`--${k}`);
@@ -38,3 +38,17 @@ for (const m of READER_IDS) {
   });
   console.log(`${m}: ${row.join(", ")}`);
 }
+
+// The test: 100 companies, one question more, answers a little longer.
+console.log(`\nThe test, instructions of ${TEST_KEPT_LETTERS.toLocaleString("en-US")} letters`);
+const sums = CASES.map(() => 0);
+for (const m of TEST_ORDER) {
+  const row = CASES.map(([w, per, extra, hit, out], i) => {
+    const kept = TEST_KEPT_LETTERS / per;
+    const one = 100 * usdOf(m, { input_tokens: (letters + extra) / per, output_tokens: out * 1.15, cache_read_input_tokens: kept * hit, cache_creation_input_tokens: kept * (1 - hit) });
+    sums[i] += one;
+    return `${w} $${one.toFixed(3)}`;
+  });
+  console.log(`${m}: ${row.join(", ")}; the most 100 can cost: ${[letters, 8000, 16_000, 24_000].map((n) => `$${(100 * mostUsd(m, TEST_KEPT_LETTERS, n + 200, ANSWER_TOKENS)).toFixed(2)} at ${n.toLocaleString("en-US")} letters`).join(", ")}`);
+}
+console.log(`all three: ${CASES.map(([w], i) => `${w} $${sums[i].toFixed(2)}`).join(", ")}`);

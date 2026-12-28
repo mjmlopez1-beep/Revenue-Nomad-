@@ -73,8 +73,8 @@ const SOW_GETS =
   " And only after you say yes to it in Money: the text of an SOW you add there, for that one reading, to find the client, what they pay, the dates and the notice. Merlin sends the words of the file and nothing from your account. Merlin keeps the terms, not the file.";
 /** The second reader of companies' own pages (lib/sells2, RN_SELLS2): said while it is on. */
 const SITES_GETS =
-  " And the words of companies' own public web pages, with the page's address, to read who a company sells to and what it sells. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about you or any member goes with it.";
-const SITES_CHANGE = "Company websites. Merlin sends the words of companies' own public pages to Anthropic's API to read who each company sells to. Nothing about a member goes with them.";
+  " And the words of companies' own public web pages, with the page's address, to read what a company does and who it sells to. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about you or any member goes with it.";
+const SITES_CHANGE = "Company websites. Merlin sends the words of companies' own public pages to Anthropic's API to read what each company does and who it sells to. Nothing about a member goes with them.";
 /** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there, said while it is on. Its day and its version number come with the switch. */
 const MONEY_KEEPS =
   "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
@@ -434,7 +434,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, r
           <li>
             We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
             a proposal for you{sow && next ? ", or reads an SOW you added after you said yes to that" : ""}: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript{sow && next ? " or file" : ""} is not kept.
-            {sites ? " Merlin also sends Anthropic's API the words of companies' own public web pages, to read who they sell to. Nothing about a member goes with them." : ""}
+            {sites ? " Merlin also sends Anthropic's API the words of companies' own public web pages, to read what they do and who they sell to. Nothing about a member goes with them." : ""}
           </li>
           {next ? (
             <li>

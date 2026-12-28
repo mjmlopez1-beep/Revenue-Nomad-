@@ -25,10 +25,10 @@ const plain = (a: Answer | undefined) =>
     whatItSells: a.what?.v ?? null,
     words: [...a.sellsTo, ...(a.any ? [a.any] : []), ...a.team, ...(a.size ? [a.size] : []), ...(a.model ? [a.model] : []), ...(a.what ? [a.what] : [])].map((x) => ({ value: x.v, sentence: x.q, page: x.page })),
   };
-const cell = (t: TestAnswer | undefined) => (!t ? null : t.got ? { ...plain(t.got), dropped: t.dropped ?? 0, usd: t.usd } : { noAnswer: t.why, usd: t.usd });
+const cell = (t: TestAnswer | undefined) => (!t ? null : t.got ? { industry: t.industry?.v ?? null, industrySentence: t.industry?.q ?? null, ...plain(t.got), dropped: t.dropped ?? 0, usd: t.usd } : { noAnswer: t.why, usd: t.usd });
 
 /** What one model gave, in counts. */
-function countsOf(test: Sells2Test, m: string) {
+function countsOf(test: Sells2Test, m: string, onFile: (id: string) => string | null) {
   const all = Object.values(test.answers[m] ?? {});
   const got = all.flatMap((x) => x.got ?? []);
   const why: Record<string, number> = {};
@@ -36,6 +36,10 @@ function countsOf(test: Sells2Test, m: string) {
   return {
     asked: all.length,
     answered: got.length,
+    ownIndustry: all.filter((x) => x.industry).length,
+    /** Of those, the companies with an industry on file, and how many of them it agrees with. What is on file can be wrong too. */
+    industryOnFile: Object.entries(test.answers[m] ?? {}).filter(([id, x]) => x.industry && onFile(id)).length,
+    industryAgrees: Object.entries(test.answers[m] ?? {}).filter(([id, x]) => x.industry && x.industry.v === onFile(id)).length,
     sellsTo: got.filter((a) => a.sellsTo.length).length,
     anyBusiness: got.filter((a) => a.any).length,
     buyerTeams: got.filter((a) => a.team.length).length,
@@ -55,10 +59,18 @@ export async function sells2Report() {
   const job = s.sells2Job;
   const recs = Object.values(s.sells2 ?? {});
   const test = job?.test;
+  const industryOf = (id: string) => {
+    const c = g.companies.get(id);
+    return (c && T.live(c, s, "industry")) || null;
+  };
+  const { monthRoom, stopsAtUsd } = await import("./run");
   return {
     on: sells2On(),
     testOn: sells2TestOn(),
     testCapUsd: sells2TestUsd(),
+    /** What the month's budget still leaves this work, and where it stops it. */
+    monthLeftUsd: await monthRoom(Date.now(), { open: job?.open ?? [] }),
+    monthStopsAtUsd: stopsAtUsd(),
     model: sells2Model(),
     keySet: !!sells2Key(),
     capUsd: sells2RunUsd(),
@@ -72,8 +84,10 @@ export async function sells2Report() {
           startedAt: test.startedAt,
           endedAt: test.endedAt ?? null,
           why: test.why ?? null,
+          brake: test.brake ?? null,
+          skipped: test.skipped ?? {},
           usd: test.usd,
-          counts: Object.fromEntries(test.models.filter((m) => test.answers[m]).map((m) => [m, countsOf(test, m)])),
+          counts: Object.fromEntries(test.models.filter((m) => test.answers[m]).map((m) => [m, countsOf(test, m, industryOf)])),
           unread: test.unread.length,
           rows: test.ids.flatMap((id) => {
             const c = g.companies.get(id);
@@ -82,7 +96,7 @@ export async function sells2Report() {
                   {
                     company: c.name,
                     website: siteKey(T.live(c, s, "website")),
-                    onFile: { sellsTo: T.live(c, s, "sellsTo") ?? null, customerSize: T.live(c, s, "customerSize") ?? null, businessModel: T.live(c, s, "businessModel") ?? null },
+                    onFile: { industry: industryOf(id), sellsTo: T.live(c, s, "sellsTo") ?? null, customerSize: T.live(c, s, "customerSize") ?? null, businessModel: T.live(c, s, "businessModel") ?? null },
                     answers: Object.fromEntries(test.models.map((m) => [m, test.unread.includes(id) ? { noAnswer: "no page" } : cell(test.answers[m]?.[id])])),
                   },
                 ]

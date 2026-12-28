@@ -151,7 +151,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             )}
             {sites && (
               <p className="cl-p">
-                Merlin also uses an AI model to read how a company sells. The words of the company&apos;s own public pages (its homepage, and its pricing and industries or customers pages) go to
+                Merlin also uses an AI model to read what a company does and who it sells to. The words of the company&apos;s own public pages (its homepage, and its pricing and industries or customers pages) go to
                 Anthropic&apos;s API with the pages&apos; addresses. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about a member goes with them. Merlin keeps an answer only
                 when the sentence it came from is on the page.
               </p>

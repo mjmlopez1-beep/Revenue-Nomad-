@@ -28,8 +28,8 @@ import { DATA_DIR, loadState } from "../table";
 import { saveJobRun, spendOf } from "../worker/runs";
 import { BRAKE_AT, paidAllowed, spendConfig } from "../worker/spend";
 import { jobHere } from "../worker/role";
-import { ANSWER_TOKENS, KEPT_LETTERS, checkAnswer, pagesText, requestFor } from "./ask";
-import { READERS, READER_IDS, sells2Any, sells2Key, sells2Model, sells2On, sells2RunUsd, sells2TestOn, sells2TestUsd } from "./config";
+import { ANSWER_TOKENS, KEPT_LETTERS, TEST_KEPT_LETTERS, checkAnswer, pagesText, requestFor } from "./ask";
+import { READERS, TEST_ORDER, sells2Any, sells2Key, sells2Model, sells2On, sells2RunUsd, sells2TestOn, sells2TestUsd } from "./config";
 import { costLetters, mostUsd, usdOf, type Usage } from "./price";
 import { saveSells2, sells2Targets, type Sells2Target } from "./store";
 import { lettersOf, markOf, textOf, type PageText } from "./text";
@@ -40,6 +40,8 @@ const BATCH_OF = 400;
 /** Fewer than this left to buy is not worth a batch. */
 const BATCH_LEAST = 3;
 const AT_ONCE = 4;
+/** The fewest companies worth a batch of a test, unless fewer are left. */
+const TEST_LEAST = 5;
 /** Anthropic ends a batch within 24 hours. After this a batch that cannot be found is given up. */
 const LOST_HOURS = 26;
 const LETTERS_LEAST = 80;
@@ -114,16 +116,18 @@ async function readAll(ts: Sells2Target[], o: StepOpts): Promise<{ t: Sells2Targ
 
 /* ---------- money ---------- */
 
-const holdOf = (model: string, items: readonly Item[]) => items.reduce((n, x) => n + mostUsd(model, KEPT_LETTERS, costLetters(pagesText(x.text)) + 200, ANSWER_TOKENS), 0);
+const holdOf = (model: string, items: readonly Item[], test = false) => items.reduce((n, x) => n + mostUsd(model, test ? TEST_KEPT_LETTERS : KEPT_LETTERS, costLetters(pagesText(x.text)) + 200, ANSWER_TOKENS), 0);
+/** Where the month's budget stops low-priority paid work, in dollars. */
+export const stopsAtUsd = () => spendConfig().budgetUsd * BRAKE_AT.low;
 /** Dollars the month still allows this work: what is under the line where low-priority paid work stops. */
-async function monthRoom(nowMs: number, job: Sells2Job): Promise<number> {
+export async function monthRoom(nowMs: number, job: Pick<Sells2Job, "open">): Promise<number> {
   const s = await loadState();
   const sp = spendOf(s, nowMs, null);
   // What is out and not in this copy of the state yet.
   const runs = s.spend?.months[sp.month]?.runs ?? {};
   const out = job.open.reduce((n, b) => n + (`sells2-${b.id}` in runs ? 0 : b.holdUsd), 0);
   if (!paidAllowed("low", sp.level)) return 0;
-  return Math.max(0, spendConfig().budgetUsd * BRAKE_AT.low - sp.usedUsd - out);
+  return Math.max(0, stopsAtUsd() - sp.usedUsd - out);
 }
 /** The batch in the month's spend, under its own name: the most it can cost while it is out, its price once known. */
 const noteSpend = (b: OpenBatch, usd: number, done: { ok: number; failed: number } | null) =>
@@ -133,6 +137,7 @@ const noteSpend = (b: OpenBatch, usd: number, done: { ok: number; failed: number
 
 interface Read {
   got?: Answer;
+  industry?: TestAnswer["industry"];
   why?: NoAnswer;
   usd: number;
   dropped?: number;
@@ -185,8 +190,8 @@ async function collect(job: Sells2Job, b: OpenBatch, nowMs: number): Promise<boo
   const old = nowMs - Date.parse(b.at) > LOST_HOURS * 3_600_000;
   const close = async (recs: { id: string; rec: Sells2Rec }[], usd: number, n: { ok: number; failed: number }, answers?: Record<string, TestAnswer>) => {
     if (b.test && job.test) {
-      job.test.usd[b.model] = usd;
-      job.test.answers[b.model] = answers ?? {};
+      job.test.usd[b.model] = (job.test.usd[b.model] ?? 0) + usd;
+      job.test.answers[b.model] = { ...job.test.answers[b.model], ...answers };
     } else if (job.run) {
       job.run.usd += usd;
       job.run.answered += n.ok;
@@ -228,12 +233,12 @@ async function collect(job: Sells2Job, b: OpenBatch, nowMs: number): Promise<boo
     const m = /^(.+)-(\d+)$/.exec(r.custom_id);
     if (!m || m[1] !== b.id || seen.has(r.custom_id)) continue;
     seen.add(r.custom_id);
-    const item = items[Number(m[2])];
+    const item = items[(b.from ?? 0) + Number(m[2])];
     const x = readResult(b.model, r.result, item);
     usd += x.usd;
     if (x.got) ok++;
     if (!item) continue;
-    if (b.test) answers[item.id] = { usd: x.usd, ...(x.dropped ? { dropped: x.dropped } : {}), ...(x.got ? { got: x.got } : { why: x.why }) };
+    if (b.test) answers[item.id] = { usd: x.usd, ...(x.dropped ? { dropped: x.dropped } : {}), ...(x.got ? { got: x.got } : { why: x.why }), ...(x.industry ? { industry: x.industry } : {}) };
     else recs.push({ id: item.id, rec: x.got ? { at: now, h: item.h, got: x.got } : { at: now, why: x.why, tries: triesOf(before(item.id)) } });
   }
   return close(recs, usd, { ok, failed: b.n - ok }, answers);
@@ -254,8 +259,10 @@ async function save(job: Sells2Job, recs: { id: string; rec: Sells2Rec }[]): Pro
 const triesOf = (r: Sells2Rec | undefined) => (r?.why ? (r.tries ?? 1) : 0) + 1;
 
 /** Send one batch. "sent", "wait" (try at the next look) or why the run ends. */
-async function send(job: Sells2Job, items: Item[], model: string, nowMs: number, test: boolean): Promise<"sent" | "wait" | { stop: string }> {
-  const b: OpenBatch = { id: newId(), at: new Date(nowMs).toISOString(), model, n: items.length, holdUsd: holdOf(model, items), ...(test ? { test: true as const } : {}) };
+async function send(job: Sells2Job, items: Item[], model: string, nowMs: number, test: boolean): Promise<"sent" | "wait" | { stop: string; key?: true }> {
+  const from = test ? (job.test?.sent?.[model] ?? 0) : 0;
+  const b: OpenBatch = { id: newId(), at: new Date(nowMs).toISOString(), model, n: items.length, holdUsd: holdOf(model, items, test), ...(test ? { test: true as const, from } : {}) };
+  if (test && job.test) job.test.sent = { ...job.test.sent, [model]: from + items.length };
   if (!test) await keepItems(b.id, items);
   job.open.push(b);
   if (!test && job.run) job.run.asked += items.length;
@@ -264,12 +271,13 @@ async function send(job: Sells2Job, items: Item[], model: string, nowMs: number,
   const undo = async () => {
     job.open = job.open.filter((x) => x.id !== b.id);
     if (!test && job.run) job.run.asked -= items.length;
+    if (test && job.test) job.test.sent = { ...job.test.sent, [model]: from };
     await noteSpend(b, 0, { ok: 0, failed: 0 });
     await save(job, []);
     if (!test) await dropItems(b.id);
   };
   try {
-    const made = await client().messages.batches.create({ requests: items.map((x, i) => ({ custom_id: `${b.id}-${i}`, params: requestFor(model, x.text) })) });
+    const made = await client().messages.batches.create({ requests: items.map((x, i) => ({ custom_id: `${b.id}-${i}`, params: requestFor(model, x.text, test) })) });
     b.batch = made.id;
     await save(job, []);
     return "sent";
@@ -283,7 +291,7 @@ async function send(job: Sells2Job, items: Item[], model: string, nowMs: number,
     }
     if (status && status >= 400 && status < 500 && status !== 408 && status !== 409) {
       await undo();
-      return { stop: status === 401 || status === 403 ? "the key was refused" : `Anthropic answered ${status}` };
+      return status === 401 ? { stop: "the key was refused", key: true } : { stop: status === 403 ? "the key was refused" : `Anthropic answered ${status}` };
     }
     // No answer, or an error on their side: it may have been taken. It stays written down, and is looked for next time.
     return "wait";
@@ -346,8 +354,6 @@ async function nextOfTest(job: Sells2Job, o: StepOpts, nowMs: number): Promise<b
     await dropItems(test.id);
     return false;
   };
-  const model = test.models.find((m) => !(m in test.answers));
-  if (!model) return end();
   // The pages are read once: every model answers for the same words.
   let items = await itemsOf(test.id);
   if (!items) {
@@ -359,14 +365,31 @@ async function nextOfTest(job: Sells2Job, o: StepOpts, nowMs: number): Promise<b
     await keepItems(test.id, items);
   }
   if (!items.length) return end("no page could be read");
+  const all = items;
+  const model = test.models.find((m) => !test.skipped?.[m] && (test.sent?.[m] ?? 0) < all.length);
+  // Nobody could be asked: the last reason stands for all.
+  if (!model) return end(Object.keys(test.answers).length ? undefined : Object.values(test.skipped ?? {}).pop());
   const spent = Object.values(test.usd).reduce((a, b) => a + b, 0);
-  const hold = holdOf(model, items);
+  const rest = all.slice(test.sent?.[model] ?? 0);
+  const least = holdOf(model, rest.slice(0, TEST_LEAST), true);
+  const left = sells2TestUsd() - spent;
+  const month = await monthRoom(nowMs, job);
   // Counted from what every answer so far really cost (a batch nobody can account for counts as its most), against the most this one can.
-  if (hold > sells2TestUsd() - spent) return end("the cap is reached");
-  if (hold > (await monthRoom(nowMs, job))) return end("the month's budget holds it back");
-  const did = await send(job, items, model, nowMs, true);
-  if (typeof did === "object") return end(did.stop);
-  return false;
+  if (least > left) return end("the cap is reached");
+  if (least > month) {
+    test.brake = { leftUsd: month, needUsd: Math.min(holdOf(model, rest, true), left), stopsAtUsd: stopsAtUsd(), budgetUsd: spendConfig().budgetUsd };
+    return end("the month's budget holds it back");
+  }
+  // As many as fit at their most. Long pages make a batch smaller, and the others go once its real price is known.
+  const batch = [...rest];
+  while (holdOf(model, batch, true) > Math.min(left, month)) batch.pop();
+  const did = await send(job, batch, model, nowMs, true);
+  if (typeof did !== "object") return false;
+  if (did.key) return end(did.stop);
+  // This reader can't be asked (not open to the account, say). The others still can.
+  test.skipped = { ...test.skipped, [model]: did.stop };
+  await save(job, []);
+  return true;
 }
 
 /** What an admin asked for since the last look. */
@@ -381,7 +404,7 @@ function take(job: Sells2Job, nowMs: number): boolean {
   } else if (a.what === "run" && sells2On() && !(job.run && !job.run.endedAt) && !job.open.some((b) => !b.test)) {
     job.run = { id: a.id, startedAt, capUsd: sells2RunUsd(), model: sells2Model()!, usd: 0, asked: 0, answered: 0, blank: 0, failed: 0, same: 0, unread: 0 };
   } else if (a.what === "test" && sells2TestOn() && (!job.test || a.again) && a.ids?.length && !(job.test && !job.test.endedAt) && !job.open.some((b) => b.test)) {
-    job.test = { id: a.id, startedAt, models: [...READER_IDS], ids: a.ids, usd: {}, answers: {}, unread: [] };
+    job.test = { id: a.id, startedAt, models: [...TEST_ORDER], ids: a.ids, usd: {}, answers: {}, unread: [] };
   }
   return true;
 }
@@ -405,7 +428,7 @@ export async function sells2Step(o: StepOpts = {}): Promise<boolean> {
       });
     // Companies settled without asking anybody leave room for the next ones in the same look.
     for (let i = 0; i < 20 && (await nextOfRun(job, o, nowMs)); i++);
-    await nextOfTest(job, o, nowMs);
+    for (let i = 0; i <= TEST_ORDER.length && (await nextOfTest(job, o, nowMs)); i++);
     // Stopped by an admin: the pages' words go once its last batch is in.
     if (job.test?.endedAt && !job.open.some((b) => b.test)) await dropItems(job.test.id);
     return true;

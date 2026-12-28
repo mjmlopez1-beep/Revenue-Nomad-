@@ -27,6 +27,8 @@ export const READERS: Record<string, Price> = {
   "claude-haiku-5-5": { in: 0.1, out: 0.5, hit: 0.01 },
 };
 export const READER_IDS = Object.keys(READERS);
+/** The order of a test: the cheapest first, so whatever stops it, something was learned. */
+export const TEST_ORDER = [...READER_IDS].sort((a, b) => READERS[a].in - READERS[b].in);
 /** A batch costs half of the list price, on everything. */
 export const BATCH_SHARE = 0.5;
 /** The instructions are kept for an hour: writing them costs twice the input price. */

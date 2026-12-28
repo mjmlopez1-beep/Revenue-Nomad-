@@ -18,8 +18,8 @@ type Cell = Test["rows"][number]["answers"][string];
 export function cellWords(a: Cell): string {
   if (!a) return "Not read yet";
   if (!("sellsTo" in a)) return `No answer: ${"noAnswer" in a ? a.noAnswer : "unknown"}`;
-  const who = a.anyBusiness ? "Any business" : a.sellsTo?.join(", ");
-  return [who || "Who it sells to: not said", a.whatItSells, a.customerSize, a.businessModel, a.buyerTeams?.join(", ")].filter(Boolean).join(" \u00b7 ");
+  const who = a.anyBusiness ? "any business" : a.sellsTo?.join(", ");
+  return [`Industry: ${a.industry ?? "not said"}`, `Sells to: ${who || "not said"}`, a.whatItSells, a.customerSize, a.businessModel, a.buyerTeams?.join(", ")].filter(Boolean).join(" \u00b7 ");
 }
 
 export function SellsTestCard({ d, start, stop, busy }: { d: Sells2Report; start: (again: boolean) => void; stop: () => void; busy: boolean }) {
@@ -28,17 +28,29 @@ export function SellsTestCard({ d, start, stop, busy }: { d: Sells2Report; start
   const going = d.waiting || (!!t && !t.endedAt) || d.out.some((b) => b.test);
   const spent = t ? Object.values(t.usd).reduce((a, b) => a + b, 0) : 0;
   const cap = usd(d.testCapUsd);
-  const head = going ? "The test is going." : !t ? "The test of 100 companies hasn't run." : t.why ? `The test ended early: ${t.why}.` : `The test read ${t.rows.length - t.unread} companies.`;
+  const low = d.monthLeftUsd < d.testCapUsd;
+  // One line under the headline, and only when there is something to say.
+  const line = ask
+    ? `Start it now? It can cost up to ${low ? usd(d.monthLeftUsd) : cap}.`
+    : !going && t?.brake
+      ? `${usd(t.brake.leftUsd)} was left for it. The next reader needs up to ${usd(t.brake.needUsd)}.`
+      : !going && low
+        ? `The month's budget leaves ${usd(d.monthLeftUsd)} for it.`
+        : null;
+  const head = going ? "The test is going." : !t ? "The test of 100 companies hasn't run." : t.brake ? "The month's budget stopped the test." : t.why ? `The test ended early: ${t.why}.` : `The test read ${t.rows.length - t.unread} companies.`;
   return (
     <article className="a3-card" data-a3-sells-test>
       <Tab tone="moss">Who companies sell to</Tab>
       <h2>{head}</h2>
-      {ask ? <p>{`Start it now? It can cost up to ${cap}.`}</p> : null}
+      {line ? <p>{line}</p> : null}
       {t ? (
         <ul className="a3-list">
           <Line icon="coin" title="Spent" sub={`Stops at ${cap}`} n={usd(spent)} />
           {Object.entries(t.counts).map(([m, c]) => (
-            <Line key={m} icon="search" title={m} sub={`${c.anyBusiness} any business \u00b7 ${c.blank} blank \u00b7 ${c.asked - c.answered} no answer \u00b7 ${usd(c.usd)}`} n={`${c.sellsTo} of ${c.asked}`} />
+            <Line key={m} icon="search" title={m} sub={`${c.ownIndustry} own industry \u00b7 ${c.anyBusiness} any business \u00b7 ${c.blank} blank \u00b7 ${c.asked - c.answered} no answer \u00b7 ${usd(c.usd)}`} n={`${c.sellsTo} of ${c.asked}`} />
+          ))}
+          {Object.entries(t.skipped).map(([m, why]) => (
+            <Line key={m} icon="x" title={m} sub={`Not asked: ${why}`} />
           ))}
         </ul>
       ) : null}
@@ -78,7 +90,7 @@ export function SellsTestCard({ d, start, stop, busy }: { d: Sells2Report; start
           {t.rows.map((r) => (
             <Fold key={r.website} label={r.company}>
               <ul className="a3-list">
-                {Object.entries(r.answers).map(([m, a]) => (
+                {Object.entries(r.answers).filter(([m]) => !t.skipped[m]).map(([m, a]) => (
                   <Line key={m} title={m} sub={cellWords(a)} />
                 ))}
               </ul>
@@ -86,7 +98,7 @@ export function SellsTestCard({ d, start, stop, busy }: { d: Sells2Report; start
           ))}
         </Fold>
       ) : null}
-      <What>{`Three readers answer for the same public pages of 100 companies. The number is how many companies got a named customer. Nothing is saved onto a company. The most each batch can cost is checked against ${cap} before it goes. Batches can take up to a day.`}</What>
+      <What>{`Three readers answer for the same public pages of 100 companies: the company's own industry, and who it sells to. The number is how many companies got a named customer. Nothing is saved onto a company. The cheapest reader goes first. The most each batch can cost is checked against ${cap} before it goes. Work like this also stops when the month has spent ${usd(d.monthStopsAtUsd)}. Batches can take up to a day.`}</What>
     </article>
   );
 }
