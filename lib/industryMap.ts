@@ -598,6 +598,61 @@ export function refineIndustry(current: string | null | undefined, context: stri
   return v && v !== current ? v : null;
 }
 
+/* ---------- the label against the company's own words (RN_SITE_FACTS=1) ---------- */
+
+/** A studio that makes websites for others, not a tool that makes them. */
+const MAKES_SITES = /\b(?:builds?|designs?|develops?|creates?|crafts?|makes?)\s+(?:and\s+[a-z]+\s+)?(?:custom|bespoke|tailored|handcrafted|hand crafted)\s+(?:[a-z]+\s+){0,2}(?:websites?|web sites?|web apps?)\b|\bweb design (?:agency|studio|company|firm)\b/;
+const SITE_TOOL = /\b(?:builder|drag and drop|no code|low code|templates?|themes?|in minutes|platform|saas|yourself)\b/;
+/** It runs the funds itself ("We manage funds"), in venture or private equity. */
+const RUNS_FUNDS = /\bwe (?:manage|run|invest through) (?:[a-z]+ ){0,3}funds?\b/;
+const VENTURE = /\b(?:venture|private equity|growth equity|buyouts?)\b/;
+/** A product with intelligence built in, in the company's own words. */
+const AI_MADE = /\bai (?:powered|driven|native|enabled|based|first)\b|\bpowered by (?:ai|artificial intelligence)\b/;
+/** A team sent into other companies. */
+const SENDS_PEOPLE = /\b(?:team|group|collective|network|bench) of (?:[a-z]+ ){0,3}(?:operators|executives|consultants|advisors|experts|specialists)\b (?:that|who|which|to) (?:[a-z]+ ){0,2}(?:into|inside|alongside|with|for) (?:[a-z]+ ){0,3}(?:companies|businesses|startups|teams|brands|founders|clients)\b/;
+const MEDIA_WORDS = /\b(?:media|content|publish\w*|news\w*|podcasts?|video|film|music|audio|studio|creators?|magazine|broadcast\w*|stories|storytelling|writers?|entertainment)\b/;
+/** Care given to people, two of these words at least; and words that make it something sold to those who give it. */
+const CARE_WORDS = /\b(?:medicines?|medications?|infusions?|patients?|therap(?:y|ies)|treatments?|prescriptions?|physicians?|doctors?|nurses?|clinical|healthcare|health care|primary care|specialty care|specialty pharmacy)\b/g;
+const GIVES = /\b(?:makes?|provides?|delivers?|offers?|brings?|gives?|treats?)\b/;
+const TO_CARERS = /\b(?:for|helps?|to|by|with) (?:[a-z]+ ){0,3}(?:clinics?|providers?|practices?|hospitals?|pharmacies|health systems?|clinicians|physicians|doctors|nurses|payers|labs?|life sciences)\b/;
+/** Words that say a company is in technology at all. */
+const ANY_TECH =
+  /\b(?:technolog\w*|tech|digital|cloud|cyber\w*|networks?|networking|internet|web|websites?|online|software|systems?|computers?|computing|developers?|development|engineer\w*|automat\w*|hosting|telecom\w*|infrastructure|devices?|hardware|robot\w*|sensors?|semiconductors?|chips?|code|coding|apps?|application|ai|artificial intelligence|machine learning|data (?:platform|infrastructure|centers?|engineering|management|analytics|science|services)|analytics|platform|electronics?|integrat\w*|erp|crm|blockchain|crypto\w*|portal|dashboard|algorithm\w*)\b/;
+/** "Harborline's route planning platform", "Harborline Data platform": the product under the company's own name. */
+function namesItsProduct(name: string, about: string): boolean {
+  const n = key(name).replace(/ (?:inc|llc|ltd|limited|corp|corporation|co|gmbh|plc)$/, "");
+  if (n.length < 3) return false;
+  const at = key(about).slice(0, 300);
+  const m = new RegExp(`(?:^|\\b)${n.replace(/[^a-z0-9 ]/g, "")}(?: s| ?s)? ((?:[a-z0-9]+ ){1,4})(?:platform|software|app)\\b`).exec(at);
+  return !!m && !/\b(?:is|are|was|and|or|of|on|in|at|to|for|with|by|from|the|an?|use|uses|used|using|team|staff|consultants?|clients?|customers?|partners?|services?|implements?|builds?|develops?|resells?|sells?|helps?)\b/.test(m[1]);
+}
+/**
+ * refineIndustry, and a few things the company's own words settle that it leaves alone (with RN_SITE_FACTS on). A value to
+ * use instead; "" when the label on file is only the one every generic tech label gave and nothing the company says of
+ * itself is about technology (a wool merchant under "IT Services": nothing is better); null when nothing changes.
+ */
+export function industryByWords(current: string | null | undefined, name: string, about: string, sig: IndustrySignals = {}): string | null {
+  const context = `${name} ${about}`;
+  const w = key(about);
+  if (!current || !w) return refineIndustry(current, context, sig);
+  const software = SOFTWARE_VALUES.has(current);
+  const generic = current === "IT Services" || GENERIC_TECH.has(key(current));
+  const loose = generic || LOOSE_VALUES.has(current);
+  const to = (v: string | null) => (v && v !== current ? v : null);
+  if ((software || generic || current === "Media & Content") && (MAKES_SITES.test(w) || (/\bweb design\b/.test(key(name)) && /\bwebsites?\b/.test(w))) && !SITE_TOOL.test(w)) return AGENCY_VALUE;
+  if ((software || loose) && RUNS_FUNDS.test(w) && VENTURE.test(w) && !SOFTWARE_WORDS.test(w)) return "Private Equity & Venture Capital";
+  if ((software || loose) && SENDS_PEOPLE.test(w) && !SOFTWARE_WORDS.test(w) && !(current === "Media & Content" && MEDIA_WORDS.test(w))) return to("Consulting & Advisory");
+  if (loose && !IT_SERVICE_WORDS.test(w) && namesItsProduct(name, about)) return to(resolve("@Software", w));
+  if (software && !SOFTWARE_WORDS.test(w) && !VERTICAL_WORDS.test(w) && !AI_MADE.test(w) && GIVES.test(w) && !TO_CARERS.test(w) && new Set(w.match(CARE_WORDS) ?? []).size >= 2) return "Health Care";
+  if (generic && !IT_SERVICE_WORDS.test(w) && AI_MADE.test(w)) return to(resolve("@Software", w));
+  const next = refineIndustry(current, context, sig);
+  if (next || !generic || current !== "IT Services") return next;
+  // The label stays only for want of anything better: the words have to say something of technology for it to stand.
+  return w.length >= 60 && !IT_SERVICE_WORDS.test(w) && !ANY_TECH.test(key(`${context} ${sig.siteText ?? ""}`)) && !(sig.linkedinIndustry && !GENERIC_TECH.has(key(sig.linkedinIndustry)) && industryBase(sig.linkedinIndustry, "", false) === "IT Services") ? "" : null;
+}
+/** The company's own words say it sends its people into other companies: a supplier of fractional talent, never a company that hires it. */
+export const sendsPeople = (about: string | null | undefined): boolean => SENDS_PEOPLE.test(key(about ?? ""));
+
 /**
  * An industry as one of RN_INDUSTRIES, or null when nothing is close enough. `context` is the
  * company's own words (its name and About): they pick between close values ("pharmaceutical"

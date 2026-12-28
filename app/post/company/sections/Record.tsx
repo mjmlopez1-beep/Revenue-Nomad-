@@ -280,7 +280,7 @@ export function FunctionsSection({ i, title }: { i: CoInfo; title?: string }) {
           </p>
         ))}
       {gap && mine && !c.hidden && !(fg.led && fg.led.how !== "members") && <LeaderReport companyId={c.id} fn={mine} leads={c.leads} from="record" />}
-      {storyFns.length > 0 && <p className="tp-dsec-note tp-mt8">Functions marked full-time or posting closed are a full-time hire, or a job posting that came down with nobody named. Their seats are listed below but aren&apos;t counted as fractional hires.</p>}
+      {storyFns.length > 0 && <p className="tp-dsec-note tp-mt8">The functions in gray are listed below but aren&apos;t counted as fractional hires.</p>}
     </section>
   );
 }

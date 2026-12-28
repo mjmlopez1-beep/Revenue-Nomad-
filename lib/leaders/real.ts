@@ -182,6 +182,51 @@ const partsOf = (url: string): string[] | null => {
 /** A language or country folder in front of a site's pages ("/en", "/en-us", "/de"), or an index page. */
 const FOLDER = /^(?:[a-z]{2}(?:-[a-z]{2})?|index|home|default|homepage)$/;
 
+/** A part of an address that names an event ("/leadership-summit", "/events/2026-conference"): the people on it are its speakers. */
+const EVENT_PATH = /(?:^|-)(?:summit|conference|webinars?|symposium|roundtable|keynotes?|agenda|meetup|speakers?)(?:-|$)|^events?$/;
+/** A page of people who do not work at the company: its advisers, investors, mentors, or an event's speakers (used with RN_SITE_FACTS on, and by the clean-up at the start). */
+export function strangersPage(url: string): boolean {
+  const parts = partsOf(url);
+  return !!parts && (outsidePath(parts) || parts.some((p) => EVENT_PATH.test(p)));
+}
+/**
+ * Move the people an earlier read took from such a page out of a company's record into its `aside`, so nothing shows or
+ * counts them: in place, nothing deleted, a second pass finds nothing. Someone a member's own seat holds stays. Returns
+ * the seats moved (a function's name, or TOP_SEAT).
+ */
+export function setStrangersAside(rec: LeadersRecord): string[] {
+  const theirs = (l: LeaderFn) => !l.held && l.how === "team page" && strangersPage(l.page ?? l.url);
+  const gone: string[] = [];
+  for (const [fn, l] of Object.entries(rec.functions ?? {})) {
+    if (!theirs(l)) continue;
+    ((rec.aside ??= {}).functions ??= {})[fn] = l;
+    delete rec.functions[fn];
+    gone.push(fn);
+  }
+  if (rec.top && theirs(rec.top)) {
+    (rec.aside ??= {}).top = rec.top;
+    delete rec.top;
+    gone.push(TOP_SEAT);
+  }
+  const team = !!rec.teamUrl && strangersPage(rec.teamUrl);
+  if (team) {
+    delete rec.teamAt;
+    delete rec.teamUrl;
+    rec.team = false;
+  }
+  if (!gone.length && !team) return gone;
+  if (rec.status === "found" && !Object.keys(rec.functions).length) {
+    rec.status = "none";
+    rec.why = "no leaders found";
+    rec.ok ??= true;
+  }
+  // Read again with the next batch: who does lead there is on another page.
+  rec.v = 0;
+  delete rec.hash;
+  delete rec.hashAt;
+  return gone;
+}
+
 export type PageSort = "home" | "people" | "about" | "press" | "sells" | "reads" | "other";
 /** What a page is by its address: the homepage, a page of the company's people, an about page, a press page, one that sells, one to read, or not told. */
 export function pageSort(url: string): PageSort {
