@@ -21,6 +21,8 @@ export const RETRY_DAYS = 60;
 export const FAILED_RETRY_DAYS = 2;
 /** Companies one run reads at most (Run now and the schedule alike). */
 export const RUN_LIMIT = 300;
+/** Of those, kept for the companies a scan brings in, looked for right after it (lib/about/afterScan.ts). */
+export const NEW_KEPT = 50;
 
 export type Confidence = "high" | "medium";
 
@@ -82,6 +84,8 @@ export interface WebsiteTarget {
   country: string | null;
   prev: WebsiteStatus | null;
   queued: boolean;
+  /** A scan brought it in, it is hiring now and nobody has looked yet. */
+  hiring?: true;
 }
 
 /** What one company's try came to. */

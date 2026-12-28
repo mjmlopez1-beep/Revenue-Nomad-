@@ -109,7 +109,7 @@ import {
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
 import { roleLevel } from "./roleLevel";
-import { STANDARD_FIELDS, industryByWords, readsAsSoftware, refineIndustry, sendsPeople, toStandard } from "./industryMap";
+import { STANDARD_FIELDS, industryByWords, industryFromWords, readsAsSoftware, refineIndustry, sendsPeople, toStandard } from "./industryMap";
 import { siteDisagrees, verifiedSite } from "./siteCheck";
 import { companyFirm, memberHoldsSeat, purgeFirms, seedFirmIds, stateFirms, type FirmReview, type PurgeStats, type RemovedFirms } from "./firmRemoval";
 import type {
@@ -18262,6 +18262,12 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       g.engagements.delete(id);
     }
 
+    // Companies hiring now whose own words, already on file, name an industry nobody has written down.
+    for (const id of hiringCompanies(s)) {
+      const node = g.companies.get(id);
+      if (node) ownIndustry(s, node, now);
+    }
+
     const sources: ScanSourceResult[] =(Array.isArray(found?.sources) ? found.sources : []).slice(0, 50).map((x) => ({
       source: squeeze(x?.source, 60) || "unknown",
       fetched: Math.max(0, Math.round(Number(x?.fetched) || 0)),
@@ -19150,9 +19156,9 @@ export function runScan(
       if (posting) result.postingClosed = posting.closed;
       if (posting?.refunded) result.refunded = (result.refunded ?? 0) + posting.refunded;
       const digests = await sendDigests(result.at, origin).catch((e) => (console.error("digest failed", e), 0));
-      // About texts for the companies without one, from their own websites (RN_ABOUT=1), in the background.
+      // The public facts of the companies this scan brought in, then About texts for the ones without (RN_ABOUT=1), in the background.
       if (aboutEnabled() && settingOf((await loadState().catch(() => null))?.schedule, "about").every !== "off")
-        void import("./worker/dispatch").then((m) => m.startJob("about", { limit: ABOUT_DAILY_LIMIT, wait: true })).catch((e) => console.error("about run failed", e));
+        void import("./worker/dispatch").then((m) => m.startJob("about", { limit: ABOUT_DAILY_LIMIT, afterScan: true, wait: true })).catch((e) => console.error("about run failed", e));
       const notes = result.notes ?? [];
       const said = (what: ScanSourceNote["what"]) =>
         notes.filter((x) => x.what === what).map((x) => `${x.source}, ${x.why.replace(/[.\s]+$/, "")}, last worked ${x.worked ? x.worked.slice(0, 10) : "never"}`).join("; ");
@@ -19661,7 +19667,12 @@ const POSTING_RETRY_DAYS = 10;
 /** Job sites that keep a posting behind a sign-in, and networks where people post: never opened for this. */
 const NOT_A_POSTING_PAGE = /(?:^|\.)(?:linkedin|indeed|glassdoor|ziprecruiter|facebook|instagram|twitter|x|reddit)\.com$/i;
 /** The open postings due a read for what they say (lib/facts/postings.ts): never read first, at the companies that matter most to members, newest first. */
-export async function postingTargets(limit: number, nowIso?: string): Promise<PostingTarget[]> {
+/** Postings read so far this UTC day, for the day's cap. */
+export const postingsReadOn = (s: State, nowMs: number): number => {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  return Object.values(s.scan.roles).filter((r) => r.readAt?.slice(0, 10) === day).length;
+};
+export async function postingTargets(limit: number, nowIso?: string, newOnly = false): Promise<PostingTarget[]> {
   if (!postingsRead()) return [];
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
@@ -19675,7 +19686,7 @@ export async function postingTargets(limit: number, nowIso?: string): Promise<Po
   const w = at.value;
   const out: (PostingTarget & { w: number; read: number; day: string })[] = [];
   for (const [key, r] of Object.entries(s.scan.roles)) {
-    if (r.closedAt) continue;
+    if (r.closedAt || (newOnly && nowMs - Date.parse(r.firstSeen) > 2 * DAY)) continue;
     const age = r.readAt ? nowMs - Date.parse(r.readAt) : Infinity;
     if (age < (r.readOk ? POSTING_AGAIN_DAYS : POSTING_RETRY_DAYS) * DAY) continue;
     const c = g.companies.get(r.companyId);
@@ -19814,7 +19825,7 @@ const postedLine = (v: FieldValue) => partOn("size") && v.by === "scan" && v.sta
  * Whether a company is due a read of its website: for an About text (`about`), for how it sells
  * (`sells`, only with sellsEnabled), or both. Null when neither.
  */
-function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { domain: string; prev: AboutStatus | null; about: boolean; sells: boolean } | null {
+function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier, hiring = false): { domain: string; prev: AboutStatus | null; about: boolean; sells: boolean } | null {
   // With RN_TIERS on, the company's tier sets the clock (lib/worker/tiers.ts FIELD_DAYS.about); off, the fixed 90 and 30 days.
   const REFRESH_DAYS = tier ? refreshDays("about", tier, true) : ABOUT_REFRESH_DAYS;
   const RETRY_DAYS = tier ? refreshDays("about", tier, false) : ABOUT_RETRY_DAYS;
@@ -19845,12 +19856,14 @@ function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { do
     // Never read for this: a site that was reached before is read now, one that was not waits like any retry.
     return prev.s === "filled" || !!prev.host || !Number.isFinite(age) || age >= RETRY_DAYS * DAY;
   })();
-  return about || sells ? { domain, prev, about, sells } : null;
+  // A company hiring now whose place or size nobody knows, last read before those were: once, now, not when its turn comes.
+  const facts = hiring && companyFactsOn() && !!prev && !prev.facts && (!live(node, s, "hq") || !live(node, s, "employees"));
+  return about || sells || facts ? { domain, prev, about, sells } : null;
 }
 
 /**
  * Companies whose website is due a read, for an About text or for how the company sells: never
- * tried first, then the longest ago. A full pass over every company takes companies / DAILY_LIMIT
+ * tried first (companies hiring now before all others), then the longest ago. A full pass over every company takes companies / DAILY_LIMIT
  * days on the schedule (lib/about/run.ts).
  */
 export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
@@ -19859,10 +19872,13 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   const out: AboutTarget[] = [];
   const g = await viewGraphSliced(seed, s, breathe);
   const tiers = tiersOn() ? companyTiers(seed, s, g, nowMs) : null;
+  const hiring = hiringCompanies(s);
+  const first = new Set<string>();
   for (const node of g.companies.values()) {
     const tier = tiers?.get(node.id) ?? (tiers ? 5 : undefined);
-    const due = aboutDue(s, node, nowMs, tier);
+    const due = aboutDue(s, node, nowMs, tier, hiring.has(node.id));
     if (!due) continue;
+    if (hiring.has(node.id) && (!due.prev || (companyFactsOn() && !due.prev.facts))) first.add(node.id);
     // The website the company's LinkedIn page lists, when our records hold one on another domain; and a marketing site found before.
     const li = siteKey(node.seedFields.linkedinWebsite ?? "");
     const found = due.prev?.site && due.prev.site.of === due.domain ? { domain: due.prev.site.domain, from: due.prev.site.from } : null;
@@ -19880,8 +19896,12 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   }
   out.sort((a, b) => Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
   // With tiers, tier 1 first, then each tier never read first and longest ago next.
-  return tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
+  const inOrder = tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
+  // Companies hiring now that nobody has read yet (a scan's new ones) go before the backlog, whatever their tier.
+  return first.size ? [...inOrder.filter((t) => first.has(t.companyId)), ...inOrder.filter((t) => !first.has(t.companyId))] : inOrder;
 }
+/** Companies with a role a board lists as open, as the last scan left them. */
+export const hiringCompanies = (s: State): Set<string> => new Set(Object.values(s.scan.roles).flatMap((r) => (r.closedAt ? [] : [r.companyId])));
 
 /**
  * Write what a company's website says about how it sells (lib/about/sells.ts): each fact a live
@@ -19904,6 +19924,22 @@ function writeSells(s: State, node: CompanyNode, f: SellFacts, now: string): num
     n++;
   }
   return n;
+}
+
+/**
+ * The industry of a company that has none on file, from its own words: the About on file (not one a member wrote) and its
+ * homepage's title when it was just read (lib/industryMap.ts industryFromWords). A system value by "website", never over
+ * anything: a value removed by an admin, or one under review, stays as it is. Returns whether it wrote one.
+ */
+function ownIndustry(s: State, node: CompanyNode, now: string, title?: string): boolean {
+  const k = fkey(node.id, "industry");
+  if (node.seedFields.industry || s.values[k]) return false;
+  const v = s.values[fkey(node.id, "about")];
+  const about = v ? (v.status === "live" && isSystem(v.by) ? v.value : "") : (node.seedFields.about ?? "");
+  const found = industryFromWords(node.name, [about, title].filter(Boolean).join(" | "));
+  if (!found) return false;
+  s.values[k] = { value: found, by: ABOUT_BY, at: now, status: "live" };
+  return true;
 }
 
 /** What saveAbout did with each outcome: wrote it, found the same text, kept an About someone else set since, or recorded a skip or failure. */
@@ -19937,7 +19973,10 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
       keepFacts(s, node, o.facts, "about", now);
       // How it sells, from the same read. The status keeps when the site was last tried for it, whatever the About came to.
       const st = about.companies[o.companyId];
+      ownIndustry(s, node, now, o.title);
       if (!st) continue;
+      if (companyFactsOn()) st.facts = true;
+      else if (prev?.facts) st.facts = true;
       // A website that is a login page, and the marketing site read in its place: a system suggestion, never the website itself.
       if (o.host || o.s === "filled" || o.login) {
         if (o.login) st.login = true;
@@ -20002,13 +20041,13 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
       const status: AboutStatus = { s: "filled", at: now, ...(o.hash ? { hash: o.hash } : {}), ...(o.host ? { host: o.host } : {}) };
       if (ours && (stored.value === o.text || (o.hash && prev?.hash === o.hash))) {
         about.companies[o.companyId] = status;
-        industryFromAbout(node, stored.value);
+        industryFromAbout(node, stored.value, o.title);
         return "unchanged";
       }
       s.values[k] = { value: o.text, by: ABOUT_BY, at: now, status: "live" };
       if (stored && !ours) delete s.verifications[k];
       about.companies[o.companyId] = status;
-      industryFromAbout(node, o.text);
+      industryFromAbout(node, o.text, o.title);
       return "filled";
     }
 
@@ -20018,7 +20057,7 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
      * makes a software company. A system value by "website", only where no member or admin set the
      * industry (one of ours is replaced; our records' value stays underneath).
      */
-    function industryFromAbout(node: CompanyNode, text: string) {
+    function industryFromAbout(node: CompanyNode, text: string, title?: string) {
       const k = fkey(node.id, "industry");
       const stored = s.values[k];
       const posted = !!stored && postedLine(stored);
@@ -20031,6 +20070,8 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
         s.values[k] = { value: next, by: ABOUT_BY, at: now, status: "live" };
         delete s.verifications[k];
       } else if (!next && stored && !posted) {
+        // What its own words named, with no label underneath (ownIndustry), stands while they still name it.
+        if (base === null && (membersSpoke(s, k) || industryFromWords(node.name, [text, title].filter(Boolean).join(" | ")) === stored.value)) return;
         delete s.values[k];
         delete s.verifications[k];
       }

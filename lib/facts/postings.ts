@@ -27,6 +27,8 @@ const PAGE_BYTES = 1_500_000;
 export interface PostingRunOpts {
   fetch?: FetchOpts;
   limit?: number;
+  /** Only roles listed for the first time in the last two days (right after a scan). */
+  newOnly?: boolean;
   budgetMs?: number;
   delayMs?: number;
   concurrency?: number;
@@ -81,7 +83,7 @@ export async function readPostings(o: PostingRunOpts = {}): Promise<PostingRunSu
   const sum: PostingRunSummary = { total: 0, read: 0, missed: 0 };
   if (!partOn("pay") && !companyFactsOn()) return sum;
   const now = o.now ?? (() => new Date().toISOString());
-  const targets = await postingTargets(o.limit ?? POSTINGS_NIGHT_MAX, now());
+  const targets = await postingTargets(o.limit ?? POSTINGS_NIGHT_MAX, now(), o.newOnly);
   sum.total = targets.length;
   if (!targets.length) return sum;
   const t0 = Date.now();

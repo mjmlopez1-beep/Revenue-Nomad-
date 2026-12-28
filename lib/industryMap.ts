@@ -650,6 +650,118 @@ export function industryByWords(current: string | null | undefined, name: string
   // The label stays only for want of anything better: the words have to say something of technology for it to stand.
   return w.length >= 60 && !IT_SERVICE_WORDS.test(w) && !ANY_TECH.test(key(`${context} ${sig.siteText ?? ""}`)) && !(sig.linkedinIndustry && !GENERIC_TECH.has(key(sig.linkedinIndustry)) && industryBase(sig.linkedinIndustry, "", false) === "IT Services") ? "" : null;
 }
+/* ---------- the industry a company's own words name, with no label on file ---------- */
+
+/**
+ * What a company calls itself or says it does, as a value: only things that are one industry whoever says them. Singular
+ * where the plural is a list of customers ("law firms"). Read on key() text, so "3PL", "e-commerce" and "&" are plain words.
+ */
+const CALLED: [RegExp, string][] = [
+  [/\bmortgage (?:broker|brokerage|lender|company|bank|loans?|lending)\b|\bhome loans?\b|\b(?:private|hard money|bridge|direct) (?:lender|lending)\b/, "Mortgage & Lending"],
+  [/\binsurance (?:agency|brokerage|broker|carrier|company)\b/, "Insurance & Health Plans"],
+  [/\bcredit union\b|\b(?:community|savings|national|commercial) bank\b/, "Banking & Credit Unions"],
+  [/\bwealth management\b|\bfinancial (?:advisory|planning) (?:firm|practice)\b|\bregistered investment advis[eo]r\b|\bfamily office\b/, "Wealth Management & Advisory"],
+  [/\b(?:private equity|venture capital|growth equity) (?:firm|fund|investor)\b|\bventure (?:studio|fund|firm)\b/, "Private Equity & Venture Capital"],
+  [/\b(?:accounting|cpa|bookkeeping|tax) (?:firm|practice)\b|\b(?:accounting|bookkeeping|tax preparation) services\b/, "Accounting & Tax"],
+  [/\blaw (?:firm|practice|office)\b|\b(?:hundreds|dozens) of attorneys\b|\battorneys at law\b/, "Law Firms & Legal Departments"],
+  [/\b(?:staffing|recruiting|recruitment) (?:agency|firm|company|services)\b|\bexecutive search firm\b/, "Staffing & Recruiting"],
+  [/\b(?:marketing|advertising|creative|branding|brand|digital|media|seo|design|public relations|pr|communications|social media) agency\b|\bmarketing firm\b/, "Advertising & Media Agencies"],
+  [/\bconsulting (?:firm|company|practice)\b|\bconsultancy\b/, "Consulting & Advisory"],
+  [/\bfreight (?:brokerage|broker|forwarder|forwarding|solutions|services|carrier|company)\b|\btrucking (?:company|services)\b|\bmotor carrier\b/, "Freight & Trucking"],
+  [/\b(?:fulfillment|warehousing) (?:center|services|provider|company)\b|\be ?commerce fulfillment\b|\b3pl (?:logistics )?(?:services|provider|company)\b/, "Warehousing & Fulfillment"],
+  [/\b(?:virtual|online|occupational|speech|aba|behavioral) therapy\b|\btherapy and psychiatry\b|\bpsychiatric care\b|\bprimary care\b|\burgent care\b|\bpsychiatry (?:clinic|practice)\b|\bdental care\b|\bphysical therapy\b|\b(?:medical|dental|fertility|pediatric|orthopedic|dermatology) (?:clinic|practice)\b|\bhealth system\b|\bspecialty pharmacy\b/, "Health Care"],
+  [/\b(?:veterinary|animal) (?:clinic|hospital|practice)\b/, "Veterinary & Animal Health"],
+  [/\bclinical stage\b|\b(?:biopharmaceutical|biopharma|biotech|biotechnology|pharmaceutical) company\b/, "Pharma & Biotech"],
+  [/\bmedical device (?:company|manufacturer|maker)\b/, "Medical Devices & Diagnostics"],
+  [/\bhome (?:care|health) (?:agency|provider|company)\b|\bin home care\b/, "Home Care & Aging Services"],
+  [/\b(?:senior|assisted) living (?:community|communities|facility|residence|operator|provider)\b/, "Senior Living & Assisted Living"],
+  [/\b(?:craft )?(?:brewery|winery|distillery)\b|\bcoffee roaster\b|\b(?:snack|beverage|food|drinks?) (?:brand|maker)\b/, "Food & Beverage CPG"],
+  [/\brestaurant (?:group|chain|brand)\b|\bpizzeria\b/, "Restaurants"],
+  [/\b(?:boutique|luxury|independent) hotel\b|\bhotel (?:group|collection|management company)\b/, "Hotels & Resorts"],
+  [/\b(?:clothing|apparel|fashion|footwear|skincare|skin care|beauty|fragrance|cosmetics|home goods) (?:brand|label|line)\b/, "Consumer Goods & CPG (Non-Food)"],
+  [/\bcannabis (?:dispensary|company|brand)\b/, "Cannabis & Hemp"],
+  [/\bgeneral contract(?:or|ing)\b|\b(?:custom )?home ?builder\b|\bconstruction (?:company|firm)\b|\bleader in (?:commercial )?construction\b|\bcommercial construction\b/, "General Contractors & Builders"],
+  [/\b(?:roofing|plumbing|electrical|hvac|concrete|painting|paving|mechanical) (?:contractors?|company)\b/, "Specialty Trades & Subcontractors"],
+  [/\b(?:architecture|architectural|structural engineering|civil engineering|engineering) firm\b/, "Architecture, Engineering & Design"],
+  [/\bcommercial real estate (?:firm|company|brokerage|developer|services)\b/, "Commercial Real Estate"],
+  [/\bproperty management (?:company|firm|services)\b/, "Property Management"],
+  [/\bsolar (?:energy )?(?:installer|company|contractor|developer)\b|\brenewable energy (?:company|developer|producer)\b/, "Renewable Energy & Cleantech"],
+  [/\boil and gas (?:company|producer|operator)\b/, "Oil & Gas"],
+  [/\b(?:contract|precision) manufactur(?:er|ing)\b|\bcnc machin(?:e shop|ing)\b|\bcustom manufacturing services\b|\bsheet metal fabrication\b|\bmetal finish(?:er|ing)\b/, "Precision & Contract Manufacturing"],
+  [/\b(?:auto|automotive|collision) repair\b|\bbody shop\b/, "Auto Repair & Aftermarket"],
+  [/\b(?:car|auto) dealership\b/, "Auto Dealerships"],
+  [/\b(?:charter|private|independent|elementary|public) school\b|\b(?:runs|operates) (?:[a-z0-9]+ ){0,4}(?:charter|public|private) schools\b|\bschool district\b/, "K-12 Schools & Districts"],
+  [/\b(?:public|private|research) university\b|\bcommunity college\b/, "Higher Education"],
+  [/\bpreschool\b|\b(?:childcare|child care|daycare) (?:center|provider)\b/, "Childcare & Early Education"],
+  [/\bnews ?(?:room|paper)\b|\bnews (?:organization|outlet)\b|\bpodcast network\b/, "Digital Media & Publishing"],
+  [/\b(?:fitness|yoga|pilates) studio\b|\bhealth club\b/, "Fitness & Wellness"],
+  [/\b(?:commercial cleaning|janitorial|security guard) (?:company|services)\b/, "Cleaning, Security & Facilities Services"],
+  [/\bpest control\b|\blawn care\b|\bjunk removal\b|\bhome services company\b/, "Home Services"],
+  [/\btravel agency\b|\btour operator\b/, "Travel & Tourism"],
+  [/\baerospace (?:company|manufacturer)\b|\bdefense contractor\b/, "Aerospace & Defense"],
+  [/\bfuneral home\b/, "Funeral Homes & Cemeteries"],
+  [/\bcoworking space\b/, "Coworking & Flexible Workspace"],
+];
+const NONPROFIT = /\b(?:non ?profit|not for profit|charitable) (?:organization|organisation|corporation|foundation)\b|\bis an? (?:[a-z0-9]+ ){0,4}(?:non ?profit|charity|not for profit)\b|\bwe are an? (?:[a-z0-9]+ ){0,4}(?:non ?profit|charity)\b|\b501 ?c ?3\b|\bregistered charity\b/;
+const MANAGED_IT = /\bmanaged (?:it )?services? provider\b|\bmanaged it (?:services|provider|company)\b|\bmsp\b/;
+/** Words that put what follows on the other side of the sale: whom the company serves, works with or learned from. */
+const OTHER_SIDE = /\b(?:for|to|help|helps|helping|serve|serves|serving|with|by|like|than|between|connects?|connecting|empowers?|empowering|enables?|enabling|supports?|supporting|partners?|joins?|former|formerly|acquired|not|find|finds|finding|whether|if|every|any|your|from|via|through|about|against|replaces?|unlike|how|includes?|including|clients?|customers?|case study)\b/g;
+/** And words that bring it back: "our mortgage broker", "we are a law firm", "Acme is a staffing agency". */
+const OWN_SIDE = /\b(?:our|we are|we re|is an?|is the|as an?|is one of)\b/g;
+/** The thing named belongs to somebody else after all: "law firm clients", "staffing agency owners". */
+const OF_OTHERS = /^ (?:clients?|customers?|owners?|partners?|leaders?|teams?|professionals?|users?|members?|operators?|industry|industries|websites?|marketing|management software|software|data|leads?|directory|marketplace|jobs?|law|lawyers?|loans?|lending|insurance|photography|supply|supplies|equipment|magazine|news)\b/;
+const lastOf = (re: RegExp, t: string) => {
+  let at = -1;
+  for (const m of t.matchAll(re)) at = m.index;
+  return at;
+};
+/** Whether `re` names the company itself somewhere in its words. */
+function ofItself(re: RegExp, sentences: readonly string[]): boolean {
+  const g = new RegExp(re.source, "g");
+  return sentences.some((t) => {
+    for (const m of t.matchAll(g)) {
+      // Up to the thing's own last word: "is a platform for nonprofits" is still about somebody else.
+      const before = t.slice(0, m.index + m[0].length);
+      if (OF_OTHERS.test(t.slice(m.index + m[0].length))) continue;
+      if (lastOf(OTHER_SIDE, before) <= lastOf(OWN_SIDE, before)) return true;
+    }
+    return false;
+  });
+}
+/** Its own product is software: "a trade finance software provider". */
+const SELLS_SOFTWARE = /\b(?:software|saas) (?:and (?:[a-z]+ )?)?(?:solutions? |services )?(?:provider|company|platform|vendor|maker|suite)\b/;
+
+const OWN_SOFTWARE = /\b(?:our|we offer|is an?|is the) (?:[a-z0-9]+ ){0,5}(?:software|saas)\b(?! (?:for hire|engineers?|developers?|development|consult\w*|reseller|training))/;
+
+/** A title, or a line of its own, that is only the product: "Construction Management Software". */
+const TITLE_SOFTWARE = /^(?:[a-z0-9]+ ){1,7}(?:software|crm|saas)(?: platform| app| and app)?$/;
+/** A software company's closest value. That it uses artificial intelligence, as most say now, does not make it a maker of it. */
+const softwareOf = (w: string): string | null => {
+  const v = resolve("@Software", w);
+  return v === "Deep Tech / AI" ? "SaaS" : v;
+};
+
+/**
+ * The industry a company's own words name when no label is on file (a company a job board brought in has none), or null.
+ * One value only: words that fit two industries, or that name somebody else's, give nothing. A company in software is
+ * never filed under the industry it sells to: with a word of software in the text, only the software rules answer.
+ */
+export function industryFromWords(name: string, about: string | null | undefined): string | null {
+  const text = String(about ?? "").slice(0, 900);
+  const w = key(text);
+  if (w.length < 20) return null;
+  const sentences = text.split(/[.!?;:|•·\n]+(?:\s|$)|\s[–—-]\s/).map(key).filter(Boolean);
+  if (ofItself(NONPROFIT, sentences)) return "Nonprofit & Associations";
+  if (ofItself(MANAGED_IT, sentences)) return "IT Services";
+  if (callsItself(text) === "agency") return AGENCY_VALUE;
+  if (!IT_SERVICE_WORDS.test(w) && (callsItself(text) === "software" || selfSoftware(`${name} ${text}`) || ofItself(SELLS_SOFTWARE, sentences))) return softwareOf(w);
+  // "Harborline's trade software", "our quoting software": its own product.
+  if (!IT_SERVICE_WORDS.test(w) && (namesItsProduct(name, text) || ofItself(OWN_SOFTWARE, sentences) || sentences.some((x) => TITLE_SOFTWARE.test(x) && lastOf(OTHER_SIDE, x) < 0 && !/^(?:custom|the best|best|top)\b/.test(x)))) return softwareOf(w);
+  if (SOFTWARE_WORDS.test(w) || AI_MADE.test(w) || /\b(?:technology|tech(?! enabled)|tools?|marketplace|automat\w*|directory)\b/.test(w)) return null;
+  const said = new Set(CALLED.filter(([re]) => ofItself(re, sentences)).map(([, v]) => v));
+  return said.size === 1 ? [...said][0] : null;
+}
+
 /** The company's own words say it sends its people into other companies: a supplier of fractional talent, never a company that hires it. */
 export const sendsPeople = (about: string | null | undefined): boolean => SENDS_PEOPLE.test(key(about ?? ""));
 
