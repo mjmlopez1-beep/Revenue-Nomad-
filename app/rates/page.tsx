@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SelfLine } from "../SelfLine";
 import "../claim/claim.css";
 import "../data/data.css";
 import "./rates.css";
@@ -47,6 +48,7 @@ export default async function Page() {
         <p className="cl-p">Not enough rates shared yet to show a fair range for any function.</p>
       )}
       <JoinBlock min={PUBLIC_BENCH_MIN} />
+      <SelfLine page="rates" />
     </RatesShell>
   );
 }

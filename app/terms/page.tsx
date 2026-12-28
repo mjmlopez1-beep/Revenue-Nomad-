@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SelfLine } from "../SelfLine";
 import "../legal/styles";
 import { supportAddress } from "../legal/LegalShell";
 import { TermsView } from "./Terms";
@@ -16,5 +17,10 @@ export const metadata: Metadata = {
 export default function Page() {
   // The credits a new member starts with, as lib/table.ts STARTER_CREDITS reads them (25 unless RN_STARTER_CREDITS says otherwise).
   const n = Number.parseInt(process.env.RN_STARTER_CREDITS ?? "", 10);
-  return <TermsView support={supportAddress()} starter={Number.isFinite(n) && n >= 0 ? n : 25} />;
+  return (
+    <>
+      <TermsView support={supportAddress()} starter={Number.isFinite(n) && n >= 0 ? n : 25} />
+      <SelfLine page="terms" />
+    </>
+  );
 }

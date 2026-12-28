@@ -15,7 +15,7 @@
 import { growOf, type GrowState } from "../growCore";
 import { networkOn, type MemberNetwork } from "../google/types";
 import { podReachOn, podsOf, podsOn, shareOf, type PodStore } from "../pods/core";
-import { POLICY, atLeast } from "./core";
+import { POLICY, POLICY_19, atLeast } from "./core";
 
 /** The version that says names show in pods. A yes to it holds under every later one. */
 const NAMES_SINCE = "1.8";
@@ -61,18 +61,18 @@ export const googleLine = (s: Has, id: string): boolean => podsOn() && saysNames
 
 const bump = (d: Has, id: string) => podsOf(d.pods, id).forEach((p) => void p.version++);
 /** Keep their yes and the Google accounts connected now, in a draft state (inside T.mutate). A member covered by 1.8 stays so. */
-function keep(d: Has, id: string, how: AgreeHow, nowMs: number): void {
+function keep(d: Has, id: string, how: AgreeHow, nowMs: number, v: string = POLICY.version): void {
   const at = new Date(nowMs).toISOString();
   const was = agreementOf(d, id);
   const old = was?.google ?? [];
   const google = linksOf(d, id).map((link) => old.find((x) => x.link === link) ?? { link, at });
-  (growOf(d).agreed ??= {})[id] = { ...(was ?? { v: POLICY.version, at, how }), google };
+  (growOf(d).agreed ??= {})[id] = { ...(was ?? { v, at, how }), google };
   bump(d, id);
 }
-/** A new member joined beside the line. False, and nothing kept: their form named no version, or another one. */
+/** A new member joined beside the line. A form opened before 1.10 came out names 1.9, and that is what they agreed to. False, and nothing kept: it named no version, or another one. */
 export function agreeAtJoin(d: Has, id: string, v: unknown, nowMs: number): boolean {
-  if (v !== POLICY.version) return false;
-  keep(d, id, "join", nowMs);
+  if (v !== POLICY.version && v !== POLICY_19.version) return false;
+  keep(d, id, "join", nowMs, v);
   return true;
 }
 /**

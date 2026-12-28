@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SelfLine } from "./SelfLine";
 import { cookies } from "next/headers";
 import Root from "./Root";
 import ServerLanding from "./landing/skin/ServerLanding";
@@ -30,6 +31,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: searchData() }} />
       {root}
+      <SelfLine page="home" />
     </>
   );
 }

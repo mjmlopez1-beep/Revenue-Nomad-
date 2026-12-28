@@ -34,6 +34,7 @@ import { FEATURE_NAME } from "@/lib/radar/types";
 import { FOUNDING_CARD_NOTE, FOUNDING_PRICE, FOUNDING_PRICE_LINE, FOUNDING_TAG, FOUNDING_TRIAL_DAYS } from "@/lib/billing/founding";
 import { PLAN_ROWS, PRO_NO, featureRows, landingMoreRows, planCards, proLeavesOut, rowsSoon, type FeatureCell } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
+import { NAMES_MONTH_MAX } from "@/lib/visitors/core";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT, RATES_PRO } from "@/lib/tableFields";
 import { AI_PACK_LINE, aboutMonthly, CLOSE_AI_LINE, CLOSE_PROPOSALS, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_PROPOSALS, TRIAL_NAME, PRO_STORY, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
 
@@ -64,7 +65,7 @@ import { NomadArt, Prop, Scene } from "../ui/fractions/lazy";
 import { PageHead } from "../ui/system";
 
 /** Where the plans were opened from: an upgrade moment. */
-export type PlansFrom = "trial" | "views" | "bench" | "credits" | "slack" | "claude" | "radar" | "crystal" | "proposals" | "billing" | "locked" | "followup";
+export type PlansFrom = "trial" | "views" | "bench" | "credits" | "slack" | "claude" | "radar" | "crystal" | "proposals" | "billing" | "locked" | "followup" | "looking";
 type Ask = { from: PlansFrom; caught?: number; free?: boolean };
 
 let asked: Ask | null = null;
@@ -303,6 +304,7 @@ const TITLE: Record<PlansFrom, string> = {
   radar: `${FEATURE_NAME} as it happens`,
   crystal: "All 3 moves open",
   followup: "Follow-ups drafted for you",
+  looking: "See who looked at you",
   locked: "Every company open",
   proposals: "Send it and get it signed",
   billing: "Plans",
@@ -339,6 +341,7 @@ function leadFor(plan: PlanView, a: Ask): string {
   if (a.from === "radar") return `Free opens today's first move each morning, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves, names your whole ${FEATURE_NAME}, and posts signals to Slack as they happen.`;
   if (a.from === "crystal") return `Free opens your first move each day, with all but rates, emails and phones. ${OPEN_SHORT} Pro opens all 3 moves and names your whole ${FEATURE_NAME}.`;
   if (a.from === "followup") return `Pro drafts every follow-up and outreach to any company. ${OPEN_SHORT}`;
+  if (a.from === "looking") return plan.name === "pro" ? `Ultra names ${NAMES_MONTH_MAX.ultra} companies a month that looked at you.` : `Pro names ${NAMES_MONTH_MAX.pro} companies a month that looked at you.`;
   if (a.from === "locked") return `On Free a company opens for ${COMPANY_PRICE_SAY}. ${OPEN_SHORT}`;
   // Proposals and Contracts coming soon (owner, 2026-12-15): nothing sells either, so the plan line is the plain one.
   if (a.from === "proposals" && planShow().soon.includes("proposals") && planShow().soon.includes("contracts")) return valueLine();
@@ -361,7 +364,7 @@ function leadFor(plan: PlanView, a: Ask): string {
 /** The trial's full length for this member: the founding trial for a founding account (lib/billing/founding.ts). */
 const trialDaysOf = (plan: PlanView) => (plan.founding ? FOUNDING_TRIAL_DAYS : TRIAL_DAYS);
 
-export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; from: PlansFrom; onDone?: () => void; /** The plan status card above already says when the first charge is: the trial's note is not repeated. */ chargeSaid?: boolean }) {
+export function PlanCards({ plan, from, looking = false, onDone, chargeSaid }: { plan: PlanView; from: PlansFrom; /** Who's looking is on for them (Me.visitors): each plan says its names. */ looking?: boolean; onDone?: () => void; /** The plan status card above already says when the first charge is: the trial's note is not repeated. */ chargeSaid?: boolean }) {
   const { busy, run } = useBilling();
   // Monthly first, for everyone (owner decision 2026-11-30): never a remembered yearly default. Checkout takes what is selected.
   const [interval, setBilled] = useState<"year" | "month">("month");
@@ -383,7 +386,7 @@ export function PlanCards({ plan, from, onDone, chargeSaid }: { plan: PlanView; 
   // The founding price shows on Pro monthly only, and only for a founding account (PlanView.founding).
   const founding = (key: string) => !!plan.founding && key === "pro" && !yearly;
   // Free, Pro and Ultra, always three (lib/billing/compare.ts planCards): Ultra "Coming soon" with no price or button while it isn't on sale.
-  const plans = planCards();
+  const plans = planCards(undefined, looking);
   // The trial reads as Pro while Ultra isn't on sale (it carries what Pro has); a plan paid for as Close before is Ultra, and theirs.
   const tierOn = plan.name === "pro" ? (plan.tier === "close" ? "close" : "pro") : null;
   return (
@@ -605,7 +608,7 @@ export function TopupLine({ plan, emphasis }: { plan: PlanView; emphasis?: boole
   );
 }
 
-function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: () => void }) {
+function PricingSheet({ plan, a, onClose, looking }: { plan: PlanView; a: Ask; onClose: () => void; looking: boolean }) {
   // The plans show on the trial too, any day of it: bought then, nothing is charged until it ends (PlanView.firstChargeAt).
   const onPro = plan.name === "pro";
   // On Pro (not Close): Close is still there to move to.
@@ -631,7 +634,7 @@ function PricingSheet({ plan, a, onClose }: { plan: PlanView; a: Ask; onClose: (
         </p>
         )}
         {!onPro && a.from === "credits" && <TopupLine plan={plan} emphasis />}
-        {(!onPro || canMove || plan.subscribed) && <PlanCards plan={plan} from={a.from} onDone={onClose} />}
+        {(!onPro || canMove || plan.subscribed) && <PlanCards plan={plan} from={a.from} looking={looking} onDone={onClose} />}
         {/* Open data on paid plans: the one line, on every plans sheet, small under the cards. */}
         <p className="pc-foot">{OPEN_LINE}</p>
         {a.free ? null : <CompareTable current={plan.name === "pro" ? plan.tier : plan.name === "free" ? "free" : undefined} />}
@@ -677,7 +680,7 @@ export function PlansHost({ me }: { me: Me }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!a || !me.plan) return null;
-  return <PricingSheet plan={me.plan} a={a} onClose={() => setAsk(null)} />;
+  return <PricingSheet plan={me.plan} a={a} looking={!!me.visitors} onClose={() => setAsk(null)} />;
 }
 
 /* ---------- the top bar's way in ---------- */
@@ -1446,7 +1449,7 @@ export function BillingPage({ view, refresh }: { view: View; refresh: () => Prom
           Plans
         </h2>
         {/* Every plan as a card: choose one, or, paying now, move between Pro and Ultra on the same subscription. */}
-        {showCards && <PlanCards plan={plan} from="billing" onDone={refresh} chargeSaid />}
+        {showCards && <PlanCards plan={plan} from="billing" looking={!!view.me?.visitors} onDone={refresh} chargeSaid />}
         <CompareTable current={plan.name === "pro" ? plan.tier : plan.name === "free" ? "free" : undefined} yours={plan.name === "pro" ? `Everything in the ${yourColumn(plan)} column is yours.` : undefined} />
       </section>
     </div>
