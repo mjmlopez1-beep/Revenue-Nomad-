@@ -1060,7 +1060,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       check(
         T("the call, the reminder, the check-back, the follow-up and the target, in that order"),
         same(c.map((k) => [k.lab, k.t]), [
-          ["Today, 2 PM", "Call with Priya at Kestrel Bio."],
+          ["Today, 11:30 PM", "Call with Priya at Kestrel Bio."],
           ["Reminder", "Send Priya the case study."],
           ["Due today", "Check back with Millbrook AI."],
           ["Sent, due today", "Follow up with Dana at Harborline Data."],
