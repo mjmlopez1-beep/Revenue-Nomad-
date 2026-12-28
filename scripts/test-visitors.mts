@@ -439,7 +439,7 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
 {
   const P = await import("../lib/policy/visitors");
   const { POLICY } = await import("../lib/policy/core");
-  const words = [P.visitorsPart().intro, ...P.visitorsPart().lines, P.visitorsPart().cookies, P.VISITORS_CHANGE, ...P.VISITORS_SERVICES.map((x) => x.gets)].join(" ");
+  const words = [P.visitorsPart().intro, ...P.visitorsPart().lines, P.visitorsPart().cookies, P.visitorsChange(), ...P.visitorsServices().map((x) => x.gets)].join(" ");
   check("Privacy 1.10 is out, and is what names it: no earlier version does", P.visitorsInPolicy() && POLICY.version === "1.10" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
   const has = (...parts: string[]) => parts.filter((x) => !words.includes(x));
   const numbers = has(
@@ -451,6 +451,16 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
     "never at whom", "fractionals in every function together", "a company you work with shows to you as your client.", "The day you first acted on one, by adding it to your pipeline or writing to it", "The list others are told from: once a day Merlin saves the company", "No member is in it",
     "the day it was last heard from, never the time", `The names of the companies go ${C.VISITORS_KEEP_DAYS} days after their last visit.`, "that word stays with a scrambled form of the name", "every browser that opens the page asks Merlin for it", "public number", "public directory of names",
   );
+  // Members' own websites: their words come and go with the switch, and without it the part is word for word what was published.
+  {
+    const { createHash } = await import("node:crypto");
+    const print = (sites: boolean) => createHash("sha256").update(JSON.stringify([P.visitorsPart(false, sites), P.visitorsServices(sites), P.visitorsChange(sites)])).digest("hex").slice(0, 16);
+    const all = (sites: boolean) => [...P.visitorsPart(false, sites).lines, P.visitorsPart(false, sites).cookies, P.visitorsChange(sites)].join(" ");
+    const NEW = ["Your own website: add only one that is yours", "Merlin keeps your yes and its day until you take the website off.", "If you visited a fractional's website: turn on Do Not Track or Global Privacy Control", "It never sends that address to another lookup source.", "keeps its own log of requests to it, and that log holds internet addresses", "The plain line, for websites that block scripts written in their pages, cannot check first, so there every browser asks for it.", "linked to Merlin or you add your own website"];
+    check("with members' own websites off, the policy's part, its service and its change are word for word as published", print(false) === "78bd7a4cfbfac1f4" && !P.sitesSaid({ RN_VISITORS: "1" }) && !P.sitesSaid({ RN_VISITORS_SITES: "1" }) && NEW.every((x) => !all(false).includes(x)), print(false));
+    check("on, they say what a website adds: whose it must be, the yes that is kept, how a visitor says no, California's one lookup, the host's log and the plain line", P.sitesSaid({ RN_VISITORS: "1", RN_VISITORS_SITES: "1" }) && NEW.every((x) => all(true).includes(x)) && !all(true).includes("so every browser that opens the page asks") && !/\u2014|\bAI\b/.test(all(true)), NEW.filter((x) => !all(true).includes(x)));
+    check("the notice a member pastes says what the plain line asks for, and that nothing is looked up or counted then", W.NOTICE.endsWith("A browser that sends Do Not Track or Global Privacy Control is left out. On some websites it still asks Merlin for one file, so its internet address reaches Merlin and Merlin's host, as with any file on a web page. Merlin looks nothing up and counts no visit."));
+  }
   // California: the sentence and the code turn with one setting.
   const was = process.env.RN_VISITORS_PACIFIC;
   const turned = [undefined, "0", "1"].map((v) => {
@@ -465,7 +475,7 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
   const all = Intl.supportedValuesOf("timeZone").concat("US/Pacific", "US/Pacific-New", "PST8PDT").filter((z) => C.inUsZone(z) && !C.zoneRuled(z));
   const clock = (z: string) => [0, 6].map((m) => new Intl.DateTimeFormat("en-US", { timeZone: z, hour: "numeric", minute: "numeric" }).format(new Date(Date.UTC(2026, m, 15)))).join();
   check("no zone that is looked up keeps California's time", all.length > 10 && !all.some((z) => clock(z) === clock("America/Los_Angeles")), all.filter((z) => clock(z) === clock("America/Los_Angeles")));
-  check("it says that Merlin looks up who visits its own public pages, and that only the owner sees it, in the part and under Changes", [words, P.VISITORS_CHANGE].every((w) => /Merlin also looks up which company visits its own public pages/.test(w) && /only Merlin's owner sees that/i.test(w)) && /Merlin's own public pages/.test(P.VISITORS_SERVICES[0].gets));
+  check("it says that Merlin looks up who visits its own public pages, and that only the owner sees it, in the part and under Changes", [words, P.visitorsChange()].every((w) => /Merlin also looks up which company visits its own public pages/.test(w) && /only Merlin's owner sees that/i.test(w)) && /Merlin's own public pages/.test(P.visitorsServices()[0].gets));
   check("they name everything that is kept: what others are told and from which saved list, who acted and until when, and the day a place was last heard from", !facts.length && !/shows to you alone|Both are deleted/.test(words), facts);
 }
 
@@ -845,6 +855,8 @@ try {
   check("it is kept as a company, a page and a day, never how often or when", JSON.stringify(kept) === JSON.stringify([{ day: T0, company: "fernhill.example", key, slug: "ana-asks", fn: "Finance", page: "profile" }]) && columns === "day,company,key,slug,fn,page", [kept, columns]);
 
   /* 8. the address */
+  // As ROOM does for credits: one member's fifth of the networks has a check of its own below.
+  (globalThis as Any).__merlinVisitors.kindsFor = { get: () => 0, set: () => undefined, clear: () => undefined };
   const visit = async (a: string, slug: string, at = NOW, zone = EASTERN) => S.noteVisit(site, { key, slug, page: "profile", zone }, a, at);
   const count = async (what: string) => (await S.flushVisitors(), Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = $1", [what]))[0].n));
   const zones = asked.net.length;
@@ -942,6 +954,25 @@ try {
   check("a question that was not asked costs nothing", (await count("credits")) === creditsWas, [creditsWas, await count("credits")]);
   await db.query("DELETE FROM visitor_counts WHERE what = 'networks' AND day = $1::date", [otherDay]);
   await networks(wasN);
+  // One member's visits take a fifth of the day's, and the rest is there for everyone else.
+  {
+    const keep = ["visitor_counts", "visitor_spent", "visitor_networks", "visitor_days", "visitor_named"];
+    await S.flushVisitors();
+    for (const x of keep) await db.query(`CREATE TABLE ${x}_0 AS SELECT * FROM ${x}`);
+    await networks(0);
+    const mem = (globalThis as Any).__merlinVisitors as { kindsFor: Map<string, number> };
+    const roomy = mem.kindsFor;
+    mem.kindsFor = new Map();
+    const n0 = asked.kind.length;
+    for (let i = 0; i < 6; i++) (nets.set(A(240 + i), net(`AS6469${i} Example Maker Q${i} LLC`)), await visit(A(240 + i), "ana-asks"));
+    const hers = asked.kind.length - n0;
+    nets.set(A(247), net("AS64696 Example Maker Q6 LLC"));
+    await visit(A(247), "ben-books");
+    check("one member's visits take 4 of the day's 20 questions about networks, and another member's still get theirs", S.NETWORKS_MEMBER_DAILY === 4 && hers === 4 && asked.kind.length - n0 === 5, [hers, asked.kind.length - n0]);
+    mem.kindsFor = roomy;
+    await S.flushVisitors();
+    for (const x of keep) (await db.query(`DELETE FROM ${x}`), await db.query(`INSERT INTO ${x} SELECT * FROM ${x}_0`), await db.query(`DROP TABLE ${x}_0`));
+  }
   const firstAsk = askedOf(A(1));
   await visit(A(1), "ana-asks", NOW + 29 * DAY);
   const at29 = askedOf(A(1));
@@ -1818,26 +1849,46 @@ try {
     // Websites of their own.
     const sitesOf = (v: Any) => (v.places ?? []).filter((p: Any) => p.kind === "website");
     check("a mail provider is nobody's own website", (await Promise.all(["gmail.com", "https://outlook.com", "yahoo.com"].map((w) => mine("m_f3", { op: "site", website: w })))).every((x) => x.status === 400));
-    // A company's website is not a member's own, unless their email is at it or their profile says the firm is theirs.
+    // A company's website: asked about, and refused when the company is the member's client or in their pipeline.
     {
-      const add = async (who: string, website: string, more: object = {}) => { const r = await mine(who, { op: "site", website, ...more }); return r.status === 200 ? "ok" : r.j.error; };
-      const SAYS = "Fernhill Data is on Merlin as a company. Add your own website.";
+      const add = async (who: string, website: string, more: object = {}) => { const r = await mine(who, { op: "site", website, ...more }); return r.status === 200 ? "ok" : r.status === 409 ? `asked ${r.j.firm}: ${r.j.error}` : r.j.error; };
+      const ASKED = "asked Fernhill Data: Is Fernhill Data your own firm?";
       const profile = (id: string, x: object) => t.tableInternals.mutate((d) => void Object.assign((d as Any).profiles[id], x));
       const drop = async (who: string) => { for (const p of sitesOf((await mine(who)).j)) await mine(who, { op: "unsite", id: p.id }); };
       const no = [await add("m_f3", "fernhill.example"), await add("m_f3", "https://www.Fernhill.example/about"), await add("m_f3", "jobs.fernhill.example")];
       const typed = sitesOf((await mine("m_f3", { op: "site", website: "ownmade.example" })).j)[0];
       const swapped = await add("m_f3", "fernhill.example", { id: typed.id });
-      check("a website of a company on file is refused by the company's name, in any form, a page inside it and a change to it too", [...no, swapped].every((x) => x === SAYS) && sitesOf((await mine("m_f3")).j).map((p: Any) => p.website).join() === "ownmade.example", [no, swapped]);
-      const notTheirs: string[] = [], theirs: string[] = [];
-      for (const title of ["Fractional CFO at Fernhill Data", "Fractional CFO, Fernhill Data", "Former owner, Fernhill Data", "Founder & Fractional CFO at Fernhill Data", "Founder, Fernhill Data Rivals", "Product owner at Fernhill Data"]) (await profile("m_f3", { title }), notTheirs.push(await add("m_f3", "fernhill.example")));
-      for (const title of ["Founder & CEO, Fernhill Data, Inc.", "Fractional CFO | Owner of Fernhill Data", "Managing Partner at Fernhill Data - finance for makers", "Co-founder @ fernhill.example"]) (await profile("m_f3", { title }), theirs.push(await add("m_f3", "fernhill.example")), await drop("m_f3"));
-      await profile("m_f3", { title: "Fractional CFO", headline: "Owner, Fernhill Data" });
-      theirs.push(await add("m_f3", "fernhill.example"));
-      await profile("m_f4", { title: "Founder, Fernhill Data" });
-      const both = await add("m_f4", "fernhill.example");
-      check("a client in someone's title is not their firm", notTheirs.every((x) => x === SAYS), notTheirs);
-      check("a member whose profile says the firm is theirs may add its website, and so may another", theirs.every((x) => x === "ok") && both === "ok", [theirs, both]);
-      for (const id of ["m_f3", "m_f4"]) (await drop(id), await profile(id, { title: undefined, headline: undefined }));
+      check("a website of a company on file is asked about by the company's name, in any form, a page inside it and a change to it too, and nothing is added before the answer", [...no, swapped].every((x) => x === ASKED) && sitesOf((await mine("m_f3")).j).map((p: Any) => p.website).join() === "ownmade.example", [no, swapped]);
+      const titled: string[] = [];
+      for (const title of ["CEO, Fernhill Data", "Fernhill Data, Founder", "Partner at Fernhill Data", "EA to the founder, Fernhill Data", "Founder & CEO, Fernhill Data, Inc."]) (await profile("m_f3", { title }), titled.push(await add("m_f3", "fernhill.example")));
+      check("no title answers for them: each is asked the same", titled.every((x) => x === ASKED), titled);
+      await profile("m_f3", { title: undefined });
+      const agreed = [await add("m_f3", "fernhill.example", { id: typed.id, mine: true }), await add("m_f4", "fernhill.example", { mine: true })];
+      const said = await rows("SELECT member, own::text AS own FROM visitor_sites WHERE host = 'fernhill.example' ORDER BY member");
+      check("yes, it is mine: it works for each who says so, and the day they did is kept with it", agreed.join() === "ok,ok" && said.map((x) => `${x.member} ${x.own}`).join() === `m_f3 ${C.dayOf(Date.now())},m_f4 ${C.dayOf(Date.now())}` && (await add("m_f3", "fernhill.example")) === "ok" && sitesOf((await mine("m_f3")).j).every((p: Any) => !p.company && p.on), [agreed, said]);
+      await add("m_f3", "plainmade.example", { mine: true });
+      check("a yes nobody asked for is not kept", (await rows("SELECT own FROM visitor_sites WHERE host = 'plainmade.example'"))[0]?.own === null);
+      const fern = "c_fern";
+      const deal = (stage: string | null) => t.tableInternals.mutate((d) => void ((d as Any).pipeline = { ...(d as Any).pipeline, m_f3: { entries: stage ? [{ id: "p_made", companyId: fern, stage, channel: "email", to: { name: "" }, source: "you", dates: {}, via: {}, due: null, follow: 0, lastOut: T0, seen: {}, notes: [], log: [] }] : [] } }));
+      const ties: string[] = [];
+      for (const stage of ["reach", "proposal", "won", "lost"]) (await deal(stage), ties.push(await add("m_f3", "fernhill.example", { mine: true })));
+      const held = sitesOf((await mine("m_f3")).j).find((p: Any) => p.website === "fernhill.example");
+      await deal(null);
+      check("a company in their pipeline is refused whatever they answered, by what it is to them, and a website that was on stops", ties.join("|") === "Fernhill Data is your target. Add your own website.|Fernhill Data is your target. Add your own website.|Fernhill Data is your client. Add your own website.|Fernhill Data is in your pipeline. Add your own website." && held.on === false && held.tie === "in your pipeline", [ties, held]);
+      const called = t.tableInternals.memberIndex(await t.loadSeed(), await t.loadState()).byId.get("m_f3")!.name;
+      const seat = (type: string | null, status = "Active", end: string | null = null) => t.tableInternals.mutate((d) => {
+        const x = d as Any;
+        x.engagements = x.engagements.filter((e: Any) => e.id !== "e_madeseat");
+        for (const k of Object.keys(x.values)) if (k.startsWith("e_madeseat.")) delete x.values[k];
+        if (!type) return;
+        x.engagements.push({ id: "e_madeseat", companyId: fern, fn: "Finance", by: "m_f3", at: ago(5) });
+        for (const [k, v] of [["operator", called], ["type", type], ["status", status], ["start", "2024-01"], ...(end ? [["end", end]] : [])]) x.values[`e_madeseat.${k}`] = { value: v, by: "m_f3", at: ago(5), status: "live" };
+      });
+      const seats: string[] = [];
+      for (const [type, status, end] of [["Fractional", "Active", null], ["Fractional", "Ended", "2025-02"], ["Full-time", "Active", null], ["Full-time", "Ended", "2025-02"]] as const) (await seat(type, status, end), seats.push(await add("m_f3", "fernhill.example", { mine: true })));
+      await seat(null);
+      check("so is one where they hold or held a seat: client, past client, employer or past employer", seats.join("|") === ["client", "past client", "employer", "past employer"].map((w) => `Fernhill Data is your ${w}. Add your own website.`).join("|"), seats);
+      for (const id of ["m_f3", "m_f4"]) await drop(id);
       // On file later: under the member's email, and under nobody's.
       await add("m_f3", "f3firm-made-up.co");
       await add("m_f3", "latecomer.example");
@@ -1848,15 +1899,14 @@ try {
       const seen = async (k: string) => { const a = `192.0.2.${230 + ++n}`; nets.set(a, net("AS64500 Fernhill Data, Inc.")); const s = (await S.siteByKey(k))!; await S.noteVisit(s, { key: k, slug: "", page: "home", zone: EASTERN }, a, NOW); await S.flushVisitors(); return asked.net.includes(a); };
       const before = await seen(k3);
       await t.tableInternals.mutate((d) => { const x = d as Any; for (const [id, name, website] of [["c_late", "Latecomer Mills", "latecomer.example"], ["c_f3", "Filler C Firm", "f3firm-made-up.co"]]) (x.companies.push({ id, name, by: "m_f9", at: ago(0) }), (x.values[`${id}.website`] = { value: website, by: "m_f9", at: ago(0), status: "live" })); });
-      await profile("m_f4", { title: "Owner, Latecomer Mills" });
+      const four = await add("m_f4", "latecomer.example", { mine: true });
       const after = [await seen(k3), await seen(own3), await seen(k4)];
       const placed = sitesOf((await mine("m_f3")).j);
       const late = placed.find((p: Any) => p.id === k3);
-      check("a website whose company comes on file later stops there: nobody is looked up, what was found stays, and the member is told which company it is", before && after[0] === false && late?.company === "Latecomer Mills" && late.on === false && late.status === "company" && (await rows("SELECT 1 FROM visitor_days WHERE key = $1", [k3])).length === 1, [before, after, late]);
-      check("the line goes on for a member whose email is at the company, and for one whose profile says it is theirs", after[1] && after[2] && !placed.find((p: Any) => p.id === own3)?.company, after);
-      check("the same website is refused by its company's name now", (await add("m_f5", "latecomer.example")) === "Latecomer Mills is on Merlin as a company. Add your own website.");
+      check("a website whose company comes on file later stops there: nobody is looked up, what was found stays, and the member is told which company it is", before && after[0] === false && four === "ok" && late?.company === "Latecomer Mills" && late.tie === null && late.on === false && late.status === "company" && (await rows("SELECT 1 FROM visitor_days WHERE key = $1", [k3])).length === 1, [before, after, late]);
+      check("the line goes on for a member whose email is at the company, and for one who said it is theirs", after[1] && after[2] && !placed.find((p: Any) => p.id === own3)?.company, after);
+      check("the same website is asked about by its company's name now", (await add("m_f5", "latecomer.example")) === "asked Latecomer Mills: Is Latecomer Mills your own firm?");
       for (const id of ["m_f3", "m_f4"]) await drop(id);
-      await profile("m_f4", { title: undefined });
       await t.tableInternals.mutate((d) => { const x = d as Any; x.companies = x.companies.filter((c: Any) => !["c_late", "c_f3"].includes(c.id)); for (const id of ["c_late", "c_f3"]) delete x.values[`${id}.website`]; });
       // A website at a builder is one of its own; the builder's is not.
       const built = ["fillermade.carrd.co", "fillermade.squarespace.com", "fillermade.webflow.io", "fillermade.wixsite.com", "fillermade.framer.website", "fillermade.wordpress.com", "fillermade.weebly.com", "fillermade.godaddysites.com"];

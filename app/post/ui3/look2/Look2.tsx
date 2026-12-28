@@ -161,7 +161,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const free = view.plan?.name === "free";
   const extras = extrasFor(view.plan, !icpIsBlank(c.me.icp));
   // The places there is anything to pick between: set up, or looked at before.
-  const places = PLACES.filter((p) => rows.some((x) => x.seen.some((e) => e.place === p)) || view.places.some((w) => w.linked && (w.kind === "profile" ? p === "profile" : p === "site")));
+  const places = PLACES.filter((p) => rows.some((x) => x.seen.some((e) => e.place === p)) || view.places.some((w) => w.linked && (w.kind === "profile" ? p === "profile" && !!view.look2?.rn : p === "site")));
   const unnamed = shown.filter((x) => x.r?.locked).length;
   const full = !!view.plan && !free && view.plan.used >= NAMES_MONTH_MAX[view.plan.name] && unnamed > 0;
   const since = sinceWords(view.look2?.since ?? null, show, view.today);

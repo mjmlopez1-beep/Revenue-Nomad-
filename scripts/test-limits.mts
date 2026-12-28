@@ -143,6 +143,7 @@ const REGISTERED: [string, string, string][] = [
   ["NETWORKS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: as many as the month's credits, so those are what a month ends on; server only (test-visitors)."],
   ["SELF_CREDITS_DAILY", "lib/visitors/store.ts", "Firecrawl credits Merlin's own pages may use in a day, beside members' CREDITS_DAILY and never out of it; server only (test-visitors)."],
   ["SELF_CREDITS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: 200 credits beside members' 1,000, so 1,200 is the most a month can cost; server only (test-visitors)."],
+  ["NETWORKS_MEMBER_DAILY", "lib/visitors/store.ts", "Of NETWORKS_DAILY, what visits to one member's places may take: a fifth; server only (test-visitors)."],
   ["SELF_NETWORKS_DAILY", "lib/visitors/store.ts", "Networks new to Merlin that its own pages may ask about in a day, beside members' own; server only (test-visitors)."],
   ["SELF_NETWORKS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: 25; server only (test-visitors)."],
   ["LOOK_ALERTS_DAILY", "lib/visitors/tick.ts", "Slack posts about companies looking that one member gets in a day; server only (test-visitors)."],

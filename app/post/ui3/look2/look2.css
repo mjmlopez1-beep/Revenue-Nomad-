@@ -87,7 +87,6 @@
 .u3p .l2-ic { flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; background: #e4efe8; color: #255c45; }
 .u3p .l2-ic svg { width: 21px; height: 21px; }
 .u3p .l2-places .brand-logo { flex: none; border-radius: 11px; overflow: hidden; }
-.u3p .l2-p { margin: 8px 0 0; color: var(--m-muted); }
 .u3p .l2-mail { margin: 14px 0 0; padding: 13px 14px; border-radius: 11px; background: #f3f0e8; font-weight: 600; overflow-wrap: anywhere; }
 .u3p .lk-detail[data-look-line] h3 { margin: 22px 0 0; font: 700 var(--m-fs-16)/1.35 var(--m-f-text); }
 .u3p .l2-notice { margin: 8px 0 0; padding: 12px 14px; border-radius: 11px; background: #f3f0e8; font-size: var(--m-fs-14); line-height: 1.45; }

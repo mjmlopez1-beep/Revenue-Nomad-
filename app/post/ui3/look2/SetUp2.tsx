@@ -9,14 +9,14 @@ import { useState } from "react";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import type { LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, NOTICE, companySiteWords } from "@/lib/visitors/words";
+import { ADD_WORDS, NOTICE, OWN_FIRM, YOURS_ONLY, companySiteWords } from "@/lib/visitors/words";
 import { HowThis } from "../../HowThis";
 import { openEvidence } from "../../evidence/open";
 import { copyText } from "../../hooks";
 import { openSettings } from "../../settings/at";
 import { useApp } from "../../shell/pages";
 import { Ic } from "../icons";
-import { ALERT_ROW, AskFunction, ask, useAddProfile } from "../Looking";
+import { ALERT_ROW, AskFunction, OwnFirm, ask, useAddProfile } from "../Looking";
 
 /** Where a fractional makes a Revenue Nomad profile. */
 export const RN_SIGNUP = "https://www.revenuenomad.com/signup";
@@ -31,12 +31,15 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const [drop, setDrop] = useState<string | null>(null);
   /** They went to make one, or have one: the card that finds it. */
   const [mine, setMine] = useState(false);
+  /** The website they typed is this company's on file: is it their own firm? */
+  const [firm, setFirm] = useState<string | null>(null);
   const profile = useAddProfile(set, true);
   const send = async (body: object) => {
     setBusy(true);
     const r = await ask(body);
     setBusy(false);
     if (r.view) set(r.view);
+    else if (r.firm) setFirm(r.firm);
     else toast(r.error!, true);
     return !!r.view;
   };
@@ -50,17 +53,19 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const editing = !!waits && !waits.connected && edit === waits.id;
   const cases = !c.me.soon?.keys.includes("evidence") && (!c.me.plan || !!c.me.plan.canClose);
   const links = view.look2?.links ?? 0;
+  /** Until Revenue Nomad's site reports in, a profile there has no visitors to show: the page leads with the website, and says so. */
+  const heard = !!view.look2?.rn;
   /** A website looks for nobody until its line was heard from: until then nothing says it is on. */
-  const on = view.places.some((p) => p.linked && p.on && (p.kind === "profile" || p.connected));
+  const on = view.places.some((p) => p.linked && p.on && (p.kind === "profile" ? heard : p.connected));
   const settled = view.places.some((p) => p.status === "working" && p.settled);
-  const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : "See which companies look at you.";
+  const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies look at your website.";
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nPlease add this to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}` : null;
   const copy = (words: string, said: string) => void copyText(words).then((ok) => toast(ok ? said : words, !ok));
   const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
   return (
     <div className="lk-set">
       <article className="lk-detail">
-        {none && on ? <span className="lk-tab">{rn?.linked && rn.on ? "Your profile is on" : "Your website is on"}</span> : null}
+        {none && on ? <span className="lk-tab">{heard && rn?.linked && rn.on ? "Your profile is on" : "Your website is on"}</span> : null}
         <h1 className="lk-h1">{title}</h1>
         <ul className="lk-places l2-places">
           {sites.map((p) => (
@@ -68,12 +73,18 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               <span className="l2-ic"><Ic n="globe" /></span>
               <div>
                 <b>{p.website}</b>
-                <small>{p.company ? companySiteWords(p.company) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : "Waiting for the line"}</small>
+                <small>{p.company ? companySiteWords(p.company, p.tie ?? null) : p.status === "working" ? "Working" : p.status === "off" ? "Off" : "Waiting for the line"}</small>
                 <button type="button" className="lk-drop" aria-label={`Remove ${p.website}`} disabled={busy} onClick={() => (p.connected && drop !== p.id ? setDrop(p.id) : void send({ op: "unsite", id: p.id }))}>
                   {drop === p.id ? "Remove it with its visits" : "Remove"}
                 </button>
               </div>
-              {p.company ? null : sw(p, p.website!)}
+              {!p.company ? (
+                sw(p, p.website!)
+              ) : p.tie ? null : (
+                <button type="button" className="m-btn m-btn-secondary m-btn-sm" disabled={busy} onClick={() => void send({ op: "site", website: p.website, mine: true })}>
+                  {OWN_FIRM.yes}
+                </button>
+              )}
             </li>
           ))}
           {view.sites && !has ? (
@@ -84,7 +95,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
                 <small>Add one line, about 2 minutes</small>
               </div>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => (setAdding(true), setMine(false))}>
-                Add it
+                {heard ? "Add it" : "Add your website"}
               </button>
             </li>
           ) : null}
@@ -93,7 +104,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               <BrandLogo brand="revenue-nomad" size={42} named />
               <div>
                 <b>Revenue Nomad profile</b>
-                <small>{!rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
+                <small>{!heard ? "Visits to it come to Merlin soon" : !rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
                 {rn.linked || mine ? null : (
                   <button type="button" className="lk-drop" onClick={() => (setMine(true), setAdding(false))}>
                     I already have one
@@ -165,6 +176,11 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
             </button>
           )}
         </article>
+      ) : view.sites && firm && (editing || (adding && !has)) ? (
+        <article className="lk-detail">
+          <span className="lk-tab">Your website</span>
+          <OwnFirm firm={firm} busy={busy} yes={() => void send({ op: "site", website: site, mine: true, ...(editing ? { id: edit } : {}) }).then((ok) => ok && (setFirm(null), setEdit(null), setAdding(false)))} no={() => (setFirm(null), setSite(""))} />
+        </article>
       ) : view.sites && (editing || (adding && !has)) ? (
         <article className="lk-detail" data-look-site>
           <span className="lk-tab">Your website</span>
@@ -177,6 +193,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
             <button type="submit" className="m-btn m-btn-primary" disabled={busy || !site.trim()}>
               {editing ? "Save my website" : "Add my website"}
             </button>
+            <p className="l2-p">{YOURS_ONLY}</p>
           </form>
         </article>
       ) : null}

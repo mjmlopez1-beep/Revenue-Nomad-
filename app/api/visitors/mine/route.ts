@@ -33,7 +33,8 @@ const answer = async (req: NextRequest, me: Member) => NextResponse.json(await l
  * POST { op: "place", id, on }         one of their places on or off.
  * POST { op: "wrong", website }        "Wrong company?": they don't see it until they show it again, and it is one vote.
  * POST { op: "right", ref }            Undo of that, and "Show again": `ref` is the hidden one's own.
- * POST { op: "site", website, id? }    their own website (RN_VISITORS_SITES). `id`: in place of this one, typed wrong and never heard from.
+ * POST { op: "site", website, id?, mine? }  their own website (RN_VISITORS_SITES). `id`: in place of this one, typed wrong and never heard from.
+ *                                      409 with { firm }: a company on file has it, and `mine` says that firm is their own.
  * POST { op: "unsite", id }            one of their websites taken off, with its visits.
  * Each POST answers with the view as it is now.
  */
@@ -51,7 +52,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (me instanceof Response) return me;
   if (limited(`looking-set:${me.id}`, 60, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   if (Number(req.headers.get("content-length") ?? 0) > 2_000) return err(AGAIN, 413);
-  const b = (await bodyOf(req).catch(() => null)) as { op?: unknown; id?: unknown; on?: unknown; website?: unknown; ref?: unknown } | null;
+  const b = (await bodyOf(req).catch(() => null)) as { op?: unknown; id?: unknown; on?: unknown; website?: unknown; ref?: unknown; mine?: unknown } | null;
   const site = typeof b?.website === "string" ? b.website.trim().slice(0, 300) : "";
   try {
     if (b?.op === "place" && typeof b.id === "string" && typeof b.on === "boolean") {
@@ -69,8 +70,10 @@ export const POST = guarded(async (req: NextRequest) => {
     } else if (b?.op === "unsite" && typeof b.id === "string") {
       if (!(await removeWebsite(me.id, b.id))) return err(AGAIN);
     } else if (b?.op === "site") {
-      const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null);
-      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company) : r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
+      const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null, b.mine === true);
+      // Asked, never refused, while it may be their own firm: `firm` is its name.
+      if (!r.ok && r.why === "company" && !r.tie) return NextResponse.json({ error: companySiteWords(r.company, null), firm: r.company }, { status: 409, headers: NO_STORE });
+      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company, r.tie) : r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
     } else return err(AGAIN);
     return await answer(req, me);
   } catch {
