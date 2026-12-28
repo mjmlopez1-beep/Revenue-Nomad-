@@ -192,6 +192,7 @@ async function inProcess() {
   check("  words that are no link are refused, and a script never gets in", !!(await refused(S.setBooking(V, "call me"))) && !!(await refused(S.setBooking(V, "javascript:alert(1)"))));
   const l2 = (await CS.createLink(V, { caseId: id, name: "Renee Oduya" }, {}, NOW)).url.split("/c/")[1];
   check("  the public page has it", json(await CS.casePage(l2, NOW)).includes("calendly.com/vera-tran"));
+  check("  it leaves in no admin export", !json(await T.exportState()).includes("calendly.com/vera-tran"));
   await S.setBooking(V, "");
   check("  taken off, the button is an email", !json(await CS.casePage(l2, NOW)).includes("calendly.com") && json(await CS.casePage(l2, NOW)).includes("vera.pulserig@example.com"));
   const pdf = await S.pdfOf(V, id, {}, NOW);
