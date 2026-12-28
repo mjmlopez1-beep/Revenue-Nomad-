@@ -690,7 +690,7 @@ function settle(reads: readonly Read[], cx: Ctx, n: NamesRead, changed: NameChan
       // From the page's own JSON: its text is all there is.
       const kind = scrapKind(card.name, card.site);
       if (kind) return nobody(kind);
-      const name = goodName(withoutPageWords(card.name));
+      const name = goodName(withoutPageWords(card.name, card.site));
       if (!name || name === card.name) return [card];
       n.cut++;
       renamed(name);

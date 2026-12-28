@@ -286,7 +286,7 @@ export function savePressHolding(s: Pick<State, "investors">, firmId: string, x:
   // The same net as the portfolio reader's: a sale note or a round names no company, and a page's words come off a name.
   const net = readerV() > 1;
   if (net && scrapKind(x.name, x.site)) return false;
-  const name = net ? withoutPageWords(x.name) : x.name;
+  const name = net ? withoutPageWords(x.name, x.site) : x.name;
   const companyId = co.find(name, x.site ?? null) ?? co.create(name, x.site ?? null);
   if (!companyId || f.companies.some((c) => c.companyId === companyId)) return false;
   const plat = x.deal === "add-on" && x.addOnTo ? f.companies.find((c) => foldFirm(c.name) === foldFirm(x.addOnTo!)) : undefined;

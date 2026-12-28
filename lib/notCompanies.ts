@@ -19,7 +19,7 @@
  */
 import { peek } from "./cow";
 import { displayCompanyName, LINK_NOTE } from "./companyDisplayName";
-import { noScraps, readsAsLine, SCRAP_KINDS, scrapCounts, scrapKind, siteSays, standInPhrase, withoutPageWords, type ScrapKind } from "./companyNet";
+import { lonePageWord, noScraps, readsAsLine, SCRAP_KINDS, scrapCounts, scrapKind, siteSays, standInPhrase, withoutPageWords, type ScrapKind } from "./companyNet";
 import { firmHost, firmNameFromHost, INVESTOR_BY, type InvestorsState } from "./investors/types";
 import { companyKey, isPlaceholderCompany } from "./scan/clean";
 import { noFacts } from "./emptyRow";
@@ -63,8 +63,10 @@ export interface NamesLook {
 
 const shownKept = new Map<string, string>();
 /** The name a row the portfolio reader added goes by while the switch is on: its better reading, else its own, without the page's words. */
-export function portfolioName(c: Pick<CompanyRow, "name" | "clean">): string {
+export function portfolioName(c: Pick<CompanyRow, "name" | "clean">, site?: string | null): string {
   const from = c.clean ?? c.name;
+  // "Pixel Logo" at pixellogo.com: its own website says the whole of it.
+  if (site && siteSays(from, site)) return displayCompanyName(from);
   let shown = shownKept.get(from);
   if (shown === undefined) {
     if (shownKept.size > 100_000) shownKept.clear();
@@ -72,6 +74,11 @@ export function portfolioName(c: Pick<CompanyRow, "name" | "clean">): string {
   }
   return shown;
 }
+/** The website on file for a row that was added here, unless somebody took it off. */
+export const liveSite = (s: Pick<State, "values">, id: string): string | null => {
+  const v = s.values[`${id}.website`];
+  return v?.status === "live" ? v.value : null;
+};
 /** The name it shows by with the switch off (lib/table.ts graph): as it was taken, a link's note aside. */
 const shownBefore = (name: string) => name.replace(LINK_NOTE, " ").replace(/\s+/g, " ").trim() || name;
 
@@ -164,6 +171,7 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
   const nobody = (name: string) => standInPhrase(name) && !isPlaceholderCompany(name);
   const isNet = (name: string, id: string, seedSite?: string) => (scrapKind(name) ? scrapKind(name, siteOf(id, seedSite)) : null);
   const rows: OddRow[] = [];
+  const maybe: OddRow[] = [];
   let byPortfolio = 0;
   let byOthers = 0;
 
@@ -197,8 +205,12 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
       rows.push(now ? { id: c.id, name: c.name, kind: "words", now: portfolioName({ name: now }) } : { id: c.id, name: c.name, kind: net });
       continue;
     }
-    const now = portfolioName(c);
-    if (now !== shownBefore(c.name)) rows.push({ id: c.id, name: c.name, kind: "words", now });
+    const now = portfolioName(c, siteOf(c.id));
+    const lone = lonePageWord(now, siteOf(c.id));
+    if (lone?.sure) rows.push({ id: c.id, name: c.name, kind: "words", now: displayCompanyName(lone.rest) });
+    else if (now !== shownBefore(c.name)) rows.push({ id: c.id, name: c.name, kind: "words", now });
+    // "Visit Alder Pump" with no website to say so: a copy when Alder Pump is on file (2, below), else left as it is.
+    else if (lone && !at?.scrap) maybe.push({ id: c.id, name: c.name, kind: "words", now: displayCompanyName(lone.rest) });
     // Nothing in the words says so, but every page it came from does (lib/investors/store.ts settleHoldings).
     else if (at?.scrap && !at.names.length) {
       byPortfolio++;
@@ -207,9 +219,9 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
   }
 
   // 2. A real company whose clean name, or website, is on file already: a copy of that one.
-  const tidied = rows.filter((r) => r.kind === "words" && !kept[r.id]);
+  const tidied = [...rows.filter((r) => r.kind === "words"), ...maybe].filter((r) => !kept[r.id]);
   if (tidied.length) {
-    const odd = new Set(rows.map((r) => r.id));
+    const odd = new Set([...rows, ...maybe].map((r) => r.id));
     const heads = new Set<string>();
     const byKey = new Map<string, OddRow[]>();
     const bySite = new Map<string, OddRow[]>();
@@ -247,10 +259,12 @@ export function* lookSteps(seed: Seed, s: State, pubId: (id: string) => string):
       if (due()) yield;
     }
     // Rows with a page's words on one name, and none without them: the first is the company.
+    const unsure = new Set(maybe);
     for (const list of byKey.values()) {
-      const first = list.find((r) => !r.to);
+      const first = list.find((r) => !r.to && !unsure.has(r));
       if (first) for (const r of list) if (r !== first && !r.to && oneSite(siteAt.get(first.id), siteAt.get(r.id))) r.to = first.id;
     }
+    for (const r of maybe) if (r.to) rows.push(r);
     for (const r of tidied) if (r.to) r.kind = "copy";
   }
 
@@ -448,7 +462,7 @@ export function settle(s: State, look: NamesLook, now: string): Settled {
     } else if (c.aside) delete c.aside, n.back++;
     // Another page, or its website, has the name: the row goes by that one from here.
     const name = names.get(c.id);
-    if (name && portfolioName(c) !== name) (c.clean = name), n.named++;
+    if (name && portfolioName(c, liveSite(s, c.id)) !== name) (c.clean = name), n.named++;
   }
   // An import's own rows can't carry a mark: theirs are kept beside.
   const seedMarks = { ...s.flags.aside };

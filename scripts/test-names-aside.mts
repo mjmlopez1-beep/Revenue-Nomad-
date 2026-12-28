@@ -136,7 +136,7 @@ function check(name: string, ok: boolean, detail?: unknown) {
 }
 const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.stringify(got) === JSON.stringify(want), got);
 
-const { lookSteps, namesLine, oddCounts, settle, unsettle } = await import("../lib/notCompanies");
+const { lookSteps, namesLine, oddCounts, portfolioName, settle, unsettle } = await import("../lib/notCompanies");
 type State = Parameters<typeof lookSteps>[1];
 type Seed = Parameters<typeof lookSteps>[0];
 const pub = (id: string) => `${id[0]}_${createHash("sha256").update(id).digest("hex").slice(0, 12)}`;
@@ -206,6 +206,43 @@ console.log("\n1. 26,000 rows, 2,100 of them wrong");
   const round = l.rows.find((r) => r.kind === "round" && !r.stays)!.id;
   const staysWith = (more: object) => look(seed, stateOf(w, more)).look.rows.find((r) => r.id === round)?.stays ?? null;
   eq("a page fact at a row, or a name taken off, keeps nothing; a client in a member's Money does", [staysWith({ siteFacts: { [round]: {} }, namesOffIds: [round] }), staysWith({ money: { mem_free: { clients: [{ companyId: round }] } } })], [null, "there"]);
+}
+
+console.log("\n1b. A bad row beside the real company: what is there stays reachable, what was paid comes back");
+{
+  const real = "c_real0000001";
+  const bad = "c_bad00000001";
+  const row = (id: string, name: string, by = "portfolio") => ({ id, name, by, at: "2026-12-20T00:00:00.000Z" });
+  const val = (value: string, by = "portfolio") => ({ value, by, at: "2026-12-20T00:00:00.000Z", status: "live" });
+  const seed = { members: [{ id: "mem_a" }], companies: [{ id: real, fields: { name: "Alder Pump" } }], engagements: [], contacts: [] } as unknown as Seed;
+  const run = (name: string, more: Record<string, unknown> = {}) => {
+    const s = { ...structuredClone(EMPTY), companies: [row(bad, name)], ...more } as unknown as State;
+    const did = settle(s, look(seed, s).look, "2026-12-28T00:00:00.000Z");
+    const c = s.companies[0];
+    const again = settle(s, look(seed, s).look, "2026-12-29T00:00:00.000Z");
+    return { s, did, c, shown: portfolioName(c), again: again.marked + again.back + again.named + again.refunds };
+  };
+  for (const name of ["View Alder Pump company page", "Visit Alder Pump", "Alder Pump website", "Read more about Alder Pump", "Alder Pump logo", "Learn more: Alder Pump", "View Alder Pump Site", "Alder Pump Site"]) {
+    const r = run(name);
+    eq(`"${name}", nothing there: a copy of the real one, and a second start changes nothing`, [r.c.aside?.kind, r.c.aside?.to, r.again], ["copy", real, 0]);
+    const there = {
+      "a member's fact": { values: { [`${bad}.industry`]: val("SaaS", "mem_a") } },
+      "a member's seat": { engagements: [{ id: "e_seat0000001", companyId: bad, by: "mem_a", at: "2026-12-20" }] },
+      "a person": { contacts: [{ id: "p_kim00000001", companyId: bad, by: "mem_a", at: "2026-12-20" }] },
+      "a pipeline entry": { pipeline: { mem_a: { deals: { [pub(bad)]: { stage: "target" } } } } },
+    };
+    const kept = Object.entries(there).map(([what, more]) => [what, run(name, more)] as const);
+    eq("  with a fact, a seat, a person or a pipeline entry there: the row stays, as Alder Pump", kept.filter(([, x]) => x.c.aside || x.shown !== "Alder Pump" || x.again).map(([what, x]) => [what, x.c.aside, x.shown]), []);
+    const paid = run(name, { unlocks: { [`${bad}.identity`]: ["mem_a"] }, ledger: [{ memberId: "mem_a", delta: -3, reason: "unlock", ref: `${bad}.identity`, at: "2026-12-21" }] });
+    eq("  paid for: a copy, and its 3 credits are back, once", [paid.c.aside?.to, paid.did.credits, paid.s.ledger.reduce((n, l) => n + l.delta, 0), paid.again], [real, 3, 0, 0]);
+  }
+  const site = (name: string, value: string) => run(name, { values: { [`${bad}.website`]: val(value) } });
+  eq("a name whose own website says it whole keeps it", ["visitalderpump.com", "alderpumplogo.com"].map((v, i) => site(["Visit Alder Pump", "Alder Pump Logo"][i], v)).map((x) => [x.c.aside, portfolioName(x.c, x.s.values[`${bad}.website`].value)]), [[undefined, "Visit Alder Pump"], [undefined, "Alder Pump Logo"]]);
+  eq("one page word, no website and nobody by that name: left as it is", [run("Visit Copperfen").shown, run("Copperfen Site").shown], ["Visit Copperfen", "Copperfen Site"]);
+  const lone = site("Copperfen Site", "copperfen.com");
+  eq("  its website says who it is: that name, and no change the time after", [lone.shown, lone.c.aside, lone.did.named, lone.again], ["Copperfen", undefined, 1, 0]);
+  unsettle(lone.s);
+  eq("  the switch off: the row is under the name on file", [lone.c.name, !!lone.s.flags.namesAside], ["Copperfen Site", false]);
 }
 
 /* ---------- 2. the starts, each a process of its own ---------- */
