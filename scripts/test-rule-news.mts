@@ -81,18 +81,6 @@ if (process.argv[2] === "--write") {
 
 const fixture = JSON.parse(readFileSync(FIXTURE, "utf8").replaceAll('"YEAR"', `"${YEAR}"`)) as { pages?: { name: string; html: string }[]; off: Any[]; on: Any[] };
 const pages = fixture.pages ?? PAGES;
-// Merlin puts nobody on file whose name has no first and last name to know them by ("V.T. Tran": lib/table.ts leaderOff), so
-// what the live release has on file of these pages has none of them, and nobody can have opened one.
-const { nameKey } = await import("../lib/personName");
-let unkept = 0;
-for (const r of [...fixture.off, ...fixture.on]) {
-  const known = (l: Any) => !l?.name || !!nameKey(l.name) || (unkept++, false);
-  for (const [fn, l] of Object.entries(r.functions as Record<string, Any>)) if (!known(l)) delete l.name, delete l.title, delete l.page, (r.functions[fn] = l);
-  if (!known(r.top)) delete r.top;
-  if (r.more) r.more = r.more.filter(known);
-  if (r.more && !r.more.length) delete r.more;
-}
-if (unkept) console.log(`never on file, for a name of initials: ${unkept}`);
 
 let passed = 0;
 let failed = 0;

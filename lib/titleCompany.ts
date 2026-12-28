@@ -74,15 +74,9 @@ export const readsAsCompany = (s: string): boolean => {
   return w.some((x) => /^[\p{Lu}\p{N}]/u.test(x) && !known(x.toLowerCase()));
 };
 
-/**
- * A chair at a school after the job itself, with the school where it is named ("Chief Technology Officer, Assistant Clinical
- * Professor", "CFO, Adjunct Professor at Norwood University"): a second job, which says nothing of where the first one is.
- */
-export const AT_SCHOOL = /\s*[,;|]\s*(?:[a-z-]+\s+){0,3}(?:professor|lecturer)\b[^,;|]*(?:,\s*[^,;|]*\b(?:university|college|school|institute)\b[^,;|]*)?/i;
-
 /** The company a title names, when it names one that is not `company`; else null. */
 export function otherCompanyIn(title: string | null | undefined, company: string | null | undefined): string | null {
-  const t = String(title ?? "").replace(/\s+/g, " ").trim().replace(AT_SCHOOL, "");
+  const t = String(title ?? "").replace(/\s+/g, " ").trim();
   if (!t || !String(company ?? "").trim() || PAST.test(t)) return null;
   const other = (s: string | undefined) => {
     const v = (s ?? "").replace(/^[\s(]+|[\s).]+$/g, "").trim();

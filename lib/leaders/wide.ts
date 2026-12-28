@@ -11,7 +11,7 @@
 import type { Line, ReadPage } from "../facts/html";
 import { othersWords } from "../facts/others";
 import { nameWordsOf } from "../nameWords";
-import { AT_SCHOOL, otherCompanyIn, readsAsCompany, sameCompanyName } from "../titleCompany";
+import { otherCompanyIn, readsAsCompany, sameCompanyName } from "../titleCompany";
 import { companysOwnName, pageSort, strangersPage } from "./real";
 import { sectionOf } from "./outside";
 
@@ -99,12 +99,12 @@ const A_CHIEF = /^(?:(?:interim|acting|global|group|deputy|former)\s+|co-?)*(?:c
 /** A company named after such a title ("Chief Revenue Officer, Larkfield Energy"). A word of this company's own name in it makes it one of its parts. */
 function tailCompany(title: string, company: string | null | undefined): string | null {
   if (!company) return null;
-  const t = title.replace(/\s+/g, " ").trim().replace(AT_SCHOOL, "");
+  const t = title.replace(/\s+/g, " ").trim();
   if (/\b(?:former(?:ly)?|ex|previously|past|prior|retired)\b/i.test(t)) return null;
   const mine = new Set(nameWordsOf(company).map((w) => w.toLowerCase()).filter((w) => w.length > 3));
   const other = (raw: string | undefined) => {
     const v = (raw ?? "").replace(/^[\s(]+|[\s).]+$/g, "").trim();
-    return v && !A_JOB.test(v) && !A_LICENCE.test(v) && readsAsCompany(v) && !sameCompanyName(v, company) && !nameWordsOf(v).some((w) => mine.has(w.toLowerCase())) ? v : null;
+    return v && !A_JOB.test(v) && readsAsCompany(v) && !sameCompanyName(v, company) && !nameWordsOf(v).some((w) => mine.has(w.toLowerCase())) ? v : null;
   };
   const of = other(CHIEF_OF.exec(t)?.[1]);
   if (of) return of;
@@ -113,8 +113,6 @@ function tailCompany(title: string, company: string | null | undefined): string 
 }
 /** A job in the words themselves, the short ones by name: "CPTO" is one, "Cisco" is a company. */
 const A_JOB = /\b(?:chief|c(?:eo|oo|fo|ro|mo|to|po|io|co|hro|lo|so|iso|go|bo|pto|do|xo|ao|no|aio)|vp|svp|evp|president|director|head|manager|lead|leader|officer|partner|counsel|engineer|scientist|designer|chair\w*|principal|architect|producer|editor|coach|trainer)\b/i;
-/** A trade or a licence to the end of the words ("Associate Broker", "Certified Public Accountant"): a person's own, no company's name. */
-const A_LICENCE = /\b(?:accountant|broker|attorney|lawyer|physician|realtor|analyst|actuary|auditor|economist|psychologist|pharmacist|nurse|consultant|specialist|professional)$/i;
 /** "Alderbrook, Co-founder" under a quote: the company comes first, and it is not this one. */
 export function companyFirst(title: string, company: string | null | undefined): boolean {
   const m = /^([^,|]{2,60}?)\s*(?:,|\||\s[–—-]\s)\s*(.{2,60})$/.exec(title.trim());

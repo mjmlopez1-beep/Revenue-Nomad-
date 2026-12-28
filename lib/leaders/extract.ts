@@ -18,7 +18,7 @@ import { parseOwn } from "../ownKeys";
 import { companysOwnName, namedInTitle, oneTitle, pageHeading, pageSort, peoplePage, pressPage } from "./real";
 import { notPeopleLead, recruitingBeside } from "./recruits";
 import { sectionOf, type Section } from "./outside";
-import { AT_SCHOOL, namesOtherCompany } from "../titleCompany";
+import { namesOtherCompany } from "../titleCompany";
 import { tidyTitle } from "../titleTidy";
 import { readPage, type ReadPage } from "../facts/html";
 import { madeUpPeople } from "../facts/guard";
@@ -121,6 +121,8 @@ function namedFnOf(t: string): string | null {
 
 const levelOf = (s: Seniority | null): LeaderLevel | null => (s && DIRECTOR_PLUS.includes(s) ? (s as LeaderLevel) : null);
 
+/** A chair at a school beside the job ("Chief Technology Officer, Assistant Clinical Professor"): its "assistant" is no rank here. */
+const AT_SCHOOL = /\s*[,;|]\s*(?:adjunct|assistant|associate|clinical)\s(?:[a-z]+\s)?professor\b[^,;|]*/i;
 /**
  * The functions a title leads, each with its level and the kind of seat: "Chief Revenue Officer"
  * is Sales at C-level, "CMO & CRO" and "Chief Marketing and Revenue Officer" are both Marketing
@@ -128,7 +130,6 @@ const levelOf = (s: Seniority | null): LeaderLevel | null => (s && DIRECTOR_PLUS
  * a former role give nothing. `firm`: the company recruits for others (lib/leaders/recruits.ts).
  */
 export function classifyTitle(raw: string, firm = false): { fn: string; level: LeaderLevel; kind: LeaderKind }[] {
-  // The "assistant" of an assistant professor is no rank here.
   const title = cleanText(raw).slice(0, 160).replace(AT_SCHOOL, "");
   if (!title || NOT_NOW.test(title)) return [];
   const kind = kindOf(title);
