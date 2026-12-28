@@ -404,7 +404,7 @@ async function main() {
     {
       const cn = textOf(renderToStaticMarkup(createElement(ConnectorView, { mcpAddress: "https://example.com/api/mcp", support: "x@example.com" })));
       const less = [pt, textOf(renderToStaticMarkup(createElement(DataFlows, {})))].every((x) => x.includes(U.chatgptLess(false)));
-      check("ChatGPT gets less, said alike on the policy, the data page, the connector page and the Terms: roles from cleared boards alone, and no credits spent", less && !ot.includes("ChatGPT gets less") && /ChatGPT can't spend credits: there you open the fact in Merlin/.test(cn) && /ChatGPT can't spend them/.test(terms) && !/can't spend/.test(U.chatgptLess(true)) && /job boards that haven't cleared/.test(U.chatgptLess(true)), less);
+      check("ChatGPT gets less, said alike on the policy, the data page, the connector page and the Terms: no open role Merlin knows came from a board that hasn't cleared it, and no credits spent", less && !ot.includes("ChatGPT gets less") && /ChatGPT can't spend credits: there you open the fact in Merlin/.test(cn) && /ChatGPT can't spend them/.test(terms) && !/can't spend/.test(U.chatgptLess(true)) && /leaves out open roles it knows came from job boards that haven't cleared their listings for it\./.test(U.chatgptLess(true)), less);
     }
     const callsOf = (x: string) => [U.granolaGets(O), U.fathomGets(O)].every((y) => x.includes(y));
     check("Granola and Fathom: the same words on both pages, with everything on and with everything off", callsOf(on.now) && callsOf(on.data) && off.now.includes(U.granolaGets(none)) && off.data.includes(U.granolaGets(none)));

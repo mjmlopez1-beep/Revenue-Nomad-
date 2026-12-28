@@ -236,7 +236,7 @@ export const ASSISTANT = {
 } as const;
 /** ChatGPT gets less than the others (lib/scan/cleared.ts, lib/mcp/apps.ts openaiUnlock): said beside what the rest may do. */
 export const chatgptLess = (opens: boolean = openaiUnlock()): string =>
-  `ChatGPT gets less. Merlin leaves out open roles from job boards that haven't cleared their listings for it.${opens ? "" : " And it can't spend your credits: you open a locked fact in Merlin."}`;
+  `ChatGPT gets less. Merlin leaves out open roles it knows came from job boards that haven't cleared their listings for it.${opens ? "" : " And it can't spend your credits: you open a locked fact in Merlin."}`;
 
 /* ---------- signing ---------- */
 
