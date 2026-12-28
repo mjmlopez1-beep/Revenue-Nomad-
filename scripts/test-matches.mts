@@ -119,7 +119,7 @@ function role(id: string, fn: string, title: string, more: Partial<EngagementRec
 }
 function co(id: string, name: string, engs: EngagementRec[], people: { p: PersonRec; e: EngagementRec | null }[] = []) {
   const c = { id, name, hidden: false, iconDomain: null, cells: { industry: v("SaaS") }, engagements: engs, people: people.map((x) => x.p), friendly: { score: 50, tier: "Medium", fractional: 1, open: engs.length, functions: ["Sales"], operators: 0, recent: 0 }, following: false, updatedAt: null };
-  return { c, engs, people, domain: null, fns: ["Sales"], fnState: { hired: [], hiring: ["Sales"], story: [] }, latest: engs[0] ?? null, locked: [], unlockedByMe: false, teaser: "", hay: name.toLowerCase(), nameHay: name.toLowerCase(), leads: [] } as never;
+  return { c, engs, people, domain: null, fns: ["Sales"], fnState: { hired: [], hiring: ["Sales"], story: [] }, hiringFns: ["Sales"], latest: engs[0] ?? null, locked: [], unlockedByMe: false, teaser: "", hay: name.toLowerCase(), nameHay: name.toLowerCase(), leads: [] } as never;
 }
 const me = { id: "mem_pat", function: "Sales", icp: null, clients: [] } as unknown as Me;
 

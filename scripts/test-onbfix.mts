@@ -72,7 +72,7 @@ async function main() {
   {
     // Stress test (Dec 21, 2026): "A first look" rows opened on the same facts and cut the evidence off behind them.
     const v = (x: string) => ({ s: "value", v: x });
-    const row = SM.lookRow({ c: { id: "c1", name: "", hidden: true, cells: { industry: v("Fintech"), employees: v("51–200"), revenue: v("$5M–$20M") } }, fnState: { hired: ["Marketing", "Finance"] } } as never);
+    const row = SM.lookRow({ c: { id: "c1", name: "", hidden: true, cells: { industry: v("Fintech"), employees: v("51–200"), revenue: v("$5M–$20M") } }, fnState: { hired: ["Marketing", "Finance"] }, hiringFns: [] } as never);
     check("A first look: the evidence leads, the company's few facts under it, no revenue", row.head === "Hired fractional Marketing and Finance" && row.sub === "Fintech · 51–200 people", row);
   }
   // Stress test (Dec 21, 2026): a website that is not LinkedIn, pasted in the LinkedIn step, advanced to an empty form.

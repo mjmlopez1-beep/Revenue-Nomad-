@@ -38,8 +38,8 @@ export interface OpenFacts {
   kind: OppKind | null | undefined;
 }
 
-export const listedNow = (x: Omit<OpenFacts, "kind"> & { kind?: OppKind | null }, nowMs: number): boolean =>
-  x.open && !x.unseen && x.kind !== "evergreen" && !postingOld(x.day, nowMs, x.seen) && !evergreenTitle(x.title);
+export const listedNow = (x: Omit<OpenFacts, "kind">, nowMs: number): boolean =>
+  x.open && !x.unseen && !postingOld(x.day, nowMs, x.seen) && !evergreenTitle(x.title);
 export const roleNow = (x: OpenFacts, nowMs: number): boolean => countsAsDemand(x.kind) && listedNow(x, nowMs);
 export const companyNow = (x: OpenFacts, nowMs: number): boolean => companyHiring(x.kind) && listedNow(x, nowMs);
 

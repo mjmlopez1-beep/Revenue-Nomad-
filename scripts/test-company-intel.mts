@@ -267,7 +267,7 @@ async function main() {
   check("P2.4 an open role is never a seat: counted apart on both", CI.seatsOf(withRole, "Technology").length === CI.seatsOf(tx, "Technology").length && CI.openRolesN(withRole) === CI.openRolesN(tx) + 1, { seats: CI.seatsOf(withRole, "Technology").length, roles: CI.openRolesN(withRole) });
   check("P2.4 the words for it, the same on both", CI.openRolesApart(1) === "Plus 1 open role, counted apart in Open roles." && CI.openRolesApart(2) === "Plus 2 open roles, counted apart in Open roles." && CI.openRolesApart(0) === null && /openRolesApart\(openRolesN\(i\)\)/.test(page));
   // Your function: one set of words (yourFnWords), never "hired" for a posting.
-  const fnI = (hired: string[], hiring: string[]) => ({ fnState: { hired, hiring, story: [] } });
+  const fnI = (hired: string[], hiring: string[]) => ({ fnState: { hired, hiring, story: [] }, hiringFns: hiring });
   check("P2.4 hired in your function: the same words on both (a hire, else an open role, else none)", UM.yourFnWords(fnI(["Sales"], []), "Sales") === "Hired a fractional Sales before" && UM.yourFnWords(fnI([], ["Sales"]), "Sales") === "An open Sales role, no Sales hire on file yet" && UM.yourFnWords(fnI([], []), "Sales") === "Who leads sales: not checked yet");
   check("P2.4 the full record reads yourFnWords and the hire state, never i.fns (which counts open roles and stories as hires)", /yourFnWords\(i, fn\)/.test(page) && !/fn && i\.fns\.includes\(fn\)\) bits\.push\(`they hired in your function before`\)/.test(page) && /value: !fn \? "Set your function" : yourFnWords\(i, fn\)/.test(modelSrc));
   // Fit: the same fit on the table, the page and the record; and the words with no ideal client.
