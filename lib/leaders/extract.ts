@@ -15,14 +15,15 @@ import { functionOf, PERSON_NAME_RE } from "../tableFields";
 import { neverAName } from "../nameWords";
 import { LEADER_LEVELS, type LeaderHow, type LeaderKind, type LeaderLevel } from "./types";
 import { parseOwn } from "../ownKeys";
-import { companysOwnName, oneTitle, pageHeading, pageSort, peoplePage, pressPage } from "./real";
+import { companysOwnName, namedInTitle, oneTitle, pageHeading, pageSort, peoplePage, pressPage } from "./real";
+import { notPeopleLead, recruitingBeside } from "./recruits";
 import { sectionOf, type Section } from "./outside";
 import { namesOtherCompany } from "../titleCompany";
 import { tidyTitle } from "../titleTidy";
 import { readPage, type ReadPage } from "../facts/html";
 import { madeUpPeople } from "../facts/guard";
 import { ownWords } from "../facts/others";
-import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, OUTSIDER, partCards, partnersPart, partnersTitle, plainCards, spokenFor, startHere, titleNamesUs } from "./wide";
+import { BARE_RANK, companyFirst, creatorHere, heldElsewhere, jobsHere, longQuote, movedUp, OUTSIDER, partCards, partnersPart, partnersTitle, plainCards, spokenFor, startHere, titleNamesUs } from "./wide";
 
 /**
  * One function's leader read on a page. `date`: the press release's day ("2024-11-05") or month, to
@@ -34,6 +35,8 @@ export interface Candidate {
   level: LeaderLevel;
   kind: LeaderKind;
   since?: string;
+  /** When they joined, where that is not since when they hold this job (LeaderFn.joined). */
+  joined?: string;
   how: LeaderHow;
   url: string;
   date?: string;
@@ -93,26 +96,41 @@ const LEADER_FN_WORDS: [RegExp, string][] = [
   [/\b(?:people|human resources|talent)\b/i, "People"],
   [/\bHR\b/, "People"],
 ];
+/** What may stand right before "Operations" when all of a company's are meant: a rank, a small word, or the whole of it ("Global", "Business"). */
+const ALL_OPERATIONS =
+  /^(?:of|for|the|and|over|&|\+|\/|[-\u2013\u2014|:]|.*[,;:(|/]|senior|sr\.?|executive|lead|chief|head|director|president|officer|vp|svp|evp|avp|manager|fractional|interim|acting|deputy|global|worldwide|international|national|corporate|company|company[- ]?wide|business|commercial|general|group|internal|firm|agency|studio|strategic|strategy|financial|finance|u\.?s\.?a?\.?|americas?|american|europe(?:an)?|emea|apac)$/i;
+/** A title that leads one kind of operations ("Director, Payment Operations", "VP Store Operations"): not who runs the company's. */
+function partOfOperations(t: string): boolean {
+  const said = [...t.matchAll(/(?:(\S+)\s+)?\b(?:operations|ops)\b/gi)];
+  return said.length > 0 && !/\bcoo\b|\bchief operat/i.test(t) && said.every((m) => !!m[1] && !ALL_OPERATIONS.test(m[1]));
+}
 /**
  * A leader title's function: the seat rules first, then LEADER_FN_WORDS. The seat rules read "Vice President of People"
  * as Executive (its "president"): a vice president's title names a function, so the words decide there.
  */
-function leaderFnOf(t: string): string | null {
+function leaderFnOf(t: string, firm: boolean): string | null {
+  const fn = namedFnOf(t);
+  return fn === "People" && notPeopleLead(t, firm) ? null : fn;
+}
+function namedFnOf(t: string): string | null {
   const f = functionOf(t);
-  if (f && !(f === "Executive" && /\b(?:vice|svp|evp|avp)[\s-]*president\b/i.test(t))) return f;
-  return LEADER_FN_WORDS.find(([re]) => re.test(t))?.[1] ?? f;
+  if (f && !(f === "Executive" && /\b(?:vice|svp|evp|avp)[\s-]*president\b/i.test(t))) return f === "Operations" && partOfOperations(t) ? null : f;
+  const said = LEADER_FN_WORDS.find(([re]) => re.test(t))?.[1] ?? f;
+  return said === "Operations" && partOfOperations(t) ? null : said;
 }
 
 const levelOf = (s: Seniority | null): LeaderLevel | null => (s && DIRECTOR_PLUS.includes(s) ? (s as LeaderLevel) : null);
 
+/** A chair at a school beside the job ("Chief Technology Officer, Assistant Clinical Professor"): its "assistant" is no rank here. */
+const AT_SCHOOL = /\s*[,;|]\s*(?:adjunct|assistant|associate|clinical)\s(?:[a-z]+\s)?professor\b[^,;|]*/i;
 /**
  * The functions a title leads, each with its level and the kind of seat: "Chief Revenue Officer"
  * is Sales at C-level, "CMO & CRO" and "Chief Marketing and Revenue Officer" are both Marketing
  * and Sales, "VP Sales and Marketing" is VP of both. Titles below Director, a CEO or founder, and
- * a former role give nothing.
+ * a former role give nothing. `firm`: the company recruits for others (lib/leaders/recruits.ts).
  */
-export function classifyTitle(raw: string): { fn: string; level: LeaderLevel; kind: LeaderKind }[] {
-  const title = cleanText(raw).slice(0, 160);
+export function classifyTitle(raw: string, firm = false): { fn: string; level: LeaderLevel; kind: LeaderKind }[] {
+  const title = cleanText(raw).slice(0, 160).replace(AT_SCHOOL, "");
   if (!title || NOT_NOW.test(title)) return [];
   const kind = kindOf(title);
   const t = spellOut(title);
@@ -123,14 +141,32 @@ export function classifyTitle(raw: string): { fn: string; level: LeaderLevel; ki
     out.push({ fn, level, kind });
   };
   const parts = t.split(/\s*(?:&|\+|\/|\band\b)\s*/i).filter((p) => p.trim());
+  let beside = false;
   for (const p of parts) {
     const own = seniorityOf(p);
+    // "VP of Sales and Recruiting": hiring beside another job is not the People seat.
+    if (parts.length > 1 && !own && recruitingBeside(p)) {
+      beside = true;
+      continue;
+    }
     // A part with a level of its own keeps it ("Sales Manager" stays a manager); one without takes the title's ("VP Sales and Marketing").
-    add(leaderFnOf(p), own ? levelOf(own) : levelOf(whole));
+    add(leaderFnOf(p, firm), own ? levelOf(own) : levelOf(whole));
   }
-  if (!out.length && parts.length > 1) add(leaderFnOf(t), levelOf(whole));
+  if (!out.length && parts.length > 1 && !beside) add(leaderFnOf(t, firm), levelOf(whole));
   return out;
 }
+
+/**
+ * A title an earlier reader filed under People for a word that sells or hires for others ("Head of Talent Solutions"), and
+ * this one does not. Only for a title with such a word: a leader's seat may come from more than their title.
+ */
+export const wrongPeopleSeat = (fn: string, title: string | undefined, firm = false): boolean =>
+  fn === "People" && !!title && (notPeopleLead(title, firm) || /\brecruit|\bstaffing\b|\btalent acquisition\b/i.test(title)) && !classifyTitle(title, firm).some((c) => c.fn === "People");
+
+/** The function a stored seat is filed under is one this reader does not give its title: "VP Store Operations" under Operations. */
+export const notItsSeat = (fn: string, title: string, firm = false): boolean => !classifyTitle(title, firm).some((c) => c.fn === fn);
+/** The same, for the one reason that needs no look at the page: a part of the operations is not all of them. */
+export const partSeat = (fn: string, title: string, firm = false): boolean => fn === "Operations" && partOfOperations(title) && notItsSeat(fn, title, firm);
 
 /** Titles that only sound like the top: someone who works for the CEO, or a CEO's office. */
 const NOT_TOP = /\b(?:assistant|associate|office of|chief of staff|to the|staff)\b/i;
@@ -148,8 +184,8 @@ export function topRank(raw: string): number | null {
   return null;
 }
 /** A title's functions (classifyTitle) and, for a CEO, a president or a founder, the top leader too. */
-export function classifyAll(raw: string): { fn: string; level: LeaderLevel; kind: LeaderKind; top?: number }[] {
-  const out: { fn: string; level: LeaderLevel; kind: LeaderKind; top?: number }[] = classifyTitle(raw);
+export function classifyAll(raw: string, firm = false): { fn: string; level: LeaderLevel; kind: LeaderKind; top?: number }[] {
+  const out: { fn: string; level: LeaderLevel; kind: LeaderKind; top?: number }[] = classifyTitle(raw, firm);
   const top = topRank(raw);
   if (top !== null) out.push({ fn: TOP_FN, level: "C-level", kind: kindOf(raw), top });
   return out;
@@ -254,9 +290,9 @@ function mayBeTitle(t: string): boolean {
   return true;
 }
 /** A line that reads as a title: short, no sentence, and it classifies (a function's leader, or the top leader). */
-function titleLine(s: string): ReturnType<typeof classifyAll> {
+function titleLine(s: string, firm = false): ReturnType<typeof classifyAll> {
   const t = s.trim();
-  return mayBeTitle(t) ? classifyAll(t) : [];
+  return mayBeTitle(t) ? classifyAll(t, firm) : [];
 }
 /** A line in which somebody says something is a sentence ("CFO of Norwood Dental, says the books close in a day"). */
 const SPEAKS = /\b(?:says|said|explains|explained|tells|told|adds|added|recalls|shares|writes)\b/i;
@@ -264,10 +300,10 @@ const SPEAKS = /\b(?:says|said|explains|explained|tells|told|adds|added|recalls|
  * titleLine as the wider reading has it (lib/leaders/wide.ts): a second job at the parent leads no function here, "Creator
  * of Acme" made Acme, and a leader's title with no function of ours is still a leader's title.
  */
-function wideLine(s: string, company: string | null | undefined, site: string | null): ReturnType<typeof classifyAll> {
+function wideLine(s: string, company: string | null | undefined, site: string | null, firm = false): ReturnType<typeof classifyAll> {
   const t = s.trim();
   if (!mayBeTitle(t) || SPEAKS.test(t) || companyFirst(t, company)) return [];
-  const got = classifyAll(jobsHere(t, company));
+  const got = classifyAll(jobsHere(t, company), firm);
   if (got.length) return got;
   if (creatorHere(t, company, site)) return [{ fn: TOP_FN, level: "C-level", kind: "full-time", top: 2 }];
   if (NOT_NOW.test(t) || OUTSIDER.test(t) || BARE_RANK.test(t)) return [];
@@ -501,7 +537,7 @@ const addNames = (names: Set<string> | undefined, s: string) => {
 };
 
 /** Appointments in one stretch of text, with a date to read them at (the press release's, else one near the line). */
-function pressIn(text: string, url: string, date: string | null, names?: Set<string>): Candidate[] {
+function pressIn(text: string, url: string, date: string | null, names?: Set<string>, firm = false): Candidate[] {
   const out: Candidate[] = [];
   for (const [n, re] of PRESS.entries()) {
     re.lastIndex = 0;
@@ -519,7 +555,7 @@ function pressIn(text: string, url: string, date: string | null, names?: Set<str
       const since = own ?? (date ? monthOf(date) : joinedIn(near) ?? undefined);
       const at = own ?? date ?? undefined;
       const printed = keptTitle(title);
-      for (const c of classifyAll(title))
+      for (const c of classifyAll(title, firm))
         out.push({ ...c, ...(since ? { since } : {}), how: "press release", url, ...(at ? { date: at } : {}), ...(name && printed ? { name, title: printed } : {}) });
     }
   }
@@ -567,13 +603,13 @@ export function personCards(html: string, cards = cardLines(html)): number {
  */
 /** The lines of a page still read for people by the wider reading: a real one has some two thousand at most, one of tens of thousands of cards only keeps the worker. */
 const CARD_LINES_MAX = 6_000;
-export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: CardStats, company?: string | null, wide = false): Candidate[] {
+export function extractLeaders(html: string, url: string, release = false, names?: Set<string>, stats?: CardStats, company?: string | null, wide = false, firm = false): Candidate[] {
   const page = wide ? readPage(html) : null;
   if (page && (page.lines.length > CARD_LINES_MAX || madeUpPeople(html))) return [];
   const people = peoplePage(url, html);
   const got = [
-    ...(people ? cardLeaders(html, url, names, stats, company, page) : page ? partLeaders(page, url, names, company) : []),
-    ...(pressPage(url, release) ? pressLeaders(html, url, release, names) : []),
+    ...(people ? cardLeaders(html, url, names, stats, company, page, firm) : page ? partLeaders(page, url, names, company, firm) : []),
+    ...(pressPage(url, release) ? pressLeaders(html, url, release, names, firm) : []),
   ];
   const elsewhere = (title: string) => (wide ? heldElsewhere(title, company, siteOf(url)) : namesOtherCompany(title, company));
   // A name stays as the page prints it, its degree too: what someone asked to have taken off is found by it.
@@ -584,7 +620,7 @@ export function extractLeaders(html: string, url: string, release = false, names
  * The people in one part of a page that is not a page of people (lib/leaders/wide.ts partCards), and whoever a card on it
  * names as this very company's founder or CEO ("Vera Tran, creator of Acme" on Acme's home page). Never a customer's title.
  */
-function partLeaders(whole: ReadPage, url: string, names: Set<string> | undefined, company: string | null | undefined): Candidate[] {
+function partLeaders(whole: ReadPage, url: string, names: Set<string> | undefined, company: string | null | undefined, firm: boolean): Candidate[] {
   const sort = pageSort(url);
   if (sort === "sells" || sort === "reads") return [];
   const page = ownWords(whole);
@@ -597,15 +633,16 @@ function partLeaders(whole: ReadPage, url: string, names: Set<string> | undefine
   }
   const out: Candidate[] = [];
   for (const { name, title, text } of cards) {
-    if (companysOwnName(name, company, title, site)) continue;
-    const found = wideLine(title, company, site);
+    if (companysOwnName(name, company, title, site) || namedInTitle(name, title)) continue;
+    const found = wideLine(title, company, site, firm);
     if (!found.length) continue;
     addNames(names, name);
     const who = keptName(name);
     const printed = keptTitle(title);
     if (!who || !printed) continue;
-    const said = text.map((t) => startHere(t, joinedIn(t), sameJobAs(found))).find((x) => !!x);
-    for (const c of found) out.push({ ...c, ...(said ? { since: said } : {}), how: "team page", url, name: who, title: printed });
+    const said = text.some(movedUp) ? undefined : text.map((t) => startHere(t, joinedIn(t), sameJobAs(found))).find((x) => !!x);
+    const came = said ? undefined : text.map(joinedIn).find((x) => !!x);
+    for (const c of found) out.push({ ...c, ...(said ? { since: said } : came ? { joined: came } : {}), how: "team page", url, name: who, title: printed });
   }
   return out;
 }
@@ -666,11 +703,46 @@ function signedLine(cards: readonly { text: string; heading: boolean }[], n: num
   if (!said || by.heading || !m || !FIRST_ONLY.test(m[1]) || NAME_STOP.test(m[1]) || anyTitle(m[1]) || !anyTitle(m[2])) return false;
   return longQuote(said.text) || (wide && !said.heading && said.text.length >= 40 && /[.!?]$/.test(said.text));
 }
-/** A name and a job an earlier reader put together and this one does not: the job was signed by somebody else. */
+/** "President" and nothing else, as a card prints it over the part of the company it is of. */
+const BARE_PRESIDENT = /^(?:(?:group|division(?:al)?|co-?)\s*)?president$/i;
+/** A line of a few words that is no sentence, no date and no place's address: what a card may print under a title. */
+const PART_LABEL = (s: string): boolean => s.length <= 50 && s.split(/\s+/).length <= 6 && !/[.!?:]$|\d|@/.test(s) && /^\p{Lu}/u.test(s);
+/**
+ * The titles of presidents of a part of the company: a card says "President" and its next line says of what ("Alder Outdoor").
+ * Never the company's top leader. Where most cards have such a line under their title it is a place or a department, and
+ * only two presidents on one page tell that each has a part.
+ */
+function partPresidents(cards: readonly { text: string; heading: boolean }[], nameAt: (k: number) => boolean, nameFirst: boolean): Set<number> {
+  const out = new Set<number>();
+  if (!nameFirst) return out;
+  const under = (n: number) => {
+    const next = cards[n + 1];
+    if (!next || next.heading || !PART_LABEL(next.text) || anyTitle(next.text)) return false;
+    // Three words in capitals may read like a name: a name with another name right under it has no title, and is none here.
+    return !nameAt(n + 1) || nameAt(n + 2);
+  };
+  let titles = 0;
+  let labels = 0;
+  const found: number[] = [];
+  for (let n = 1; n < cards.length; n++) {
+    if (!nameAt(n - 1) || !anyTitle(cards[n].text) || nameAt(n)) continue;
+    const has = under(n);
+    if (BARE_PRESIDENT.test(cards[n].text.trim())) {
+      if (has) found.push(n);
+      continue;
+    }
+    titles++;
+    if (has) labels++;
+  }
+  if (found.length > 1 || labels * 2 < titles) for (const n of found) out.add(n);
+  return out;
+}
+/** A name and a job an earlier reader put together and this one does not: the job was signed by somebody else, or (`part`) it is president of one part of the company and the reader took it for the whole. */
 export interface Refused {
   name: string;
   title: string;
   url: string;
+  part?: true;
 }
 /** What a page's cards came to, beside its people. */
 export interface CardStats {
@@ -686,12 +758,12 @@ const siteOf = (url: string): string | null => {
   }
 };
 /** The leaders on a page's name-and-title cards and in its JSON-LD. */
-function cardLeaders(html: string, url: string, names?: Set<string>, stats?: CardStats, company?: string | null, page: ReadPage | null = null): Candidate[] {
+function cardLeaders(html: string, url: string, names?: Set<string>, stats?: CardStats, company?: string | null, page: ReadPage | null = null, firm = false): Candidate[] {
   const out: Candidate[] = [];
   const wide = page !== null;
   const site = siteOf(url);
   // The wider reading (lib/leaders/wide.ts) takes bylines and initials out of the cards first, and knows more titles.
-  const titled = wide ? (s: string) => wideLine(s, company, site) : titleLine;
+  const titled = wide ? (s: string) => wideLine(s, company, site, firm) : (s: string) => titleLine(s, firm);
   const cards = wide ? plainCards(cardLines(html), company, site) : cardLines(html);
   const count = personCards(html, cards);
   // Person cards of any title (a CEO and a founder too): two or more make an about page a team page.
@@ -719,10 +791,10 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
       // A heading's words or a list of titles is no person, and one who works for another organization is not theirs.
       const org = (Array.isArray(o.worksFor) ? o.worksFor[0] : o.worksFor) as { name?: unknown } | string | undefined;
       const works = typeof org === "string" ? (/^https?:/i.test(org) ? "" : org) : typeof org?.name === "string" ? org.name : "";
-      if (pageHeading(name) || companysOwnName(name, company, job, siteOf(url)) || !oneTitle(job) || (works && namesOtherCompany(`CEO at ${works}`, company))) return;
+      if (pageHeading(name) || namedInTitle(name, job) || companysOwnName(name, company, job, siteOf(url)) || !oneTitle(job) || (works && namesOtherCompany(`CEO at ${works}`, company))) return;
       const since = typeof o.startDate === "string" ? dateIn(o.startDate) : null;
       const who = keptName(name);
-      for (const c of ((all) => (all.length || !wide ? all : titled(job)))(classifyAll(wide ? jobsHere(job, company) : job))) out.push({ ...c, ...(since ? { since: monthOf(since) } : {}), how: "team page", url, ...(who ? { name: who, title: keptTitle(job) } : {}) });
+      for (const c of ((all) => (all.length || !wide ? all : titled(job)))(classifyAll(wide ? jobsHere(job, company) : job, firm))) out.push({ ...c, ...(since ? { since: monthOf(since) } : {}), how: "team page", url, ...(who ? { name: who, title: keptTitle(job) } : {}) });
     });
   }
   const ldCount = out.length;
@@ -765,9 +837,17 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
   const nameFirst = before >= after;
   /** The name beside a title belongs to another card: the page puts names first and this one has a title of its own under it (or the other way around). */
   const taken = (k: number, n: number) => (k > n ? nameFirst && k + 1 < lines.length && anyTitle(lines[k + 1]) : !nameFirst && k > 0 && anyTitle(lines[k - 1]));
+  const ofPart = partPresidents(cards, nameAt, nameFirst);
+  const partOnly = new Set<string>();
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n];
     if (at[n] === "outside" || signedLine(cards, n, wide)) continue;
+    if (ofPart.has(n)) {
+      const [whose, printed] = [nameAt(n - 1) ? keptName(lines[n - 1]) : undefined, keptTitle(line)];
+      if (nameAt(n - 1)) partOnly.add(keyOf(lines[n - 1]));
+      if (whose && printed) stats?.refused?.push({ name: whose, title: printed, url, part: true });
+      continue;
+    }
     let found: ReturnType<typeof classifyAll> = [];
     let named = false;
     let who: string | undefined;
@@ -804,7 +884,7 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
       if (signed === "quoted" && who && printed) stats?.refused?.push({ name: who, title: printed, url });
       continue;
     }
-    if (who && companysOwnName(who, company, printed, site)) continue;
+    if (who && (companysOwnName(who, company, printed, site) || namedInTitle(who, printed))) continue;
     if (amongPartners[n] && !partnersTitle(printed)) continue;
     if (spoken && who && (critics.has(keyOf(who)) || (spoken.only(keyOf(who)) && !(spoken.built && at[n] === "staff")))) continue;
     for (const k of [n - 1, n + 1]) if (nameAt(k)) addNames(names, lines[k]);
@@ -812,27 +892,39 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
     const loose = wide && at[n] !== "staff" && (longQuote(lines[n - 1]) || (nameAt(n - 1) && longQuote(lines[n - 2])));
     // "Joined in 2024" in the card's next few lines, before the next card starts.
     let since: string | null = null;
+    let came: string | null = null;
     for (let k = n + 1; k < Math.min(lines.length, n + 5); k++) {
       if (titled(lines[k]).length || (looksLikeName(lines[k]) && k > n + 1)) break;
+      came ??= joinedIn(lines[k]);
       since = wide ? startHere(lines[k], joinedIn(lines[k]), sameJobAs(found)) : joinedIn(lines[k]);
       if (since) break;
     }
+    // Other jobs there before this one, told anywhere on the card: the day they joined is not the day this job began.
+    if (since)
+      for (let k = n + 1; k < Math.min(lines.length, n + 13); k++) {
+        if (titled(lines[k]).length || (looksLikeName(lines[k]) && k > n + 1)) break;
+        if (movedUp(lines[k])) {
+          since = null;
+          break;
+        }
+      }
     const title = keptTitle(printed);
     // A director of the board may run another company's sales: only a CEO, a president or a founder is read from that section.
     const theirs = at[n] === "board" ? found.filter((c) => c.top !== undefined) : found;
-    for (const c of theirs) out.push({ ...c, ...(since ? { since } : {}), how: "team page", url, ...(who && title ? { name: who, title } : {}), ...(loose ? { loose: true as const } : {}) });
+    for (const c of theirs) out.push({ ...c, ...(since ? { since } : came ? { joined: came } : {}), how: "team page", url, ...(who && title ? { name: who, title } : {}), ...(loose ? { loose: true as const } : {}) });
   }
-  // The page's data may hold people the page itself no longer shows (an older staff list): where it shows its people, only they count.
+  // The page's data may hold people the page itself no longer shows (an older staff list): where it shows its people, only they count,
+  // and a seat its data gives nobody's name for is not taken at all.
   const shown = count >= 2 ? new Set(nameTokens(lines.join(" "))) : null;
   const onPage = (name: string) => !shown || nameTokens(bareName(name)).every((w) => shown.has(w));
-  const fromData = out.splice(0, ldCount).filter((c) => !c.name || (onPage(c.name) && !isOutside(c.name)));
+  const fromData = out.splice(0, ldCount).filter((c) => (c.name ? onPage(c.name) && !isOutside(c.name) : !shown));
   out.unshift(...fromData);
   // A photo grid's alt text: "Jane Doe, Chief Revenue Officer at Acme", "Jane Doe - CRO" (it often says it where the text is drawn by script).
   // And a JS-light page's data: {"name": "Jane Doe", "title": "Chief Revenue Officer"} in a script the page renders from.
   // Each counts only where the cards' text gave nothing for that function, so one leader is never read twice.
   const fromText = new Set(out.map((c) => c.fn));
   const extra = (title: string, name: string) => {
-    if (!looksLikeName(name) || isOutside(name) || companysOwnName(name, company, title, site)) return;
+    if (!looksLikeName(name) || isOutside(name) || partOnly.has(keyOf(name)) || companysOwnName(name, company, title, site) || namedInTitle(name, title)) return;
     const found = titled(title).filter((c) => c.fn !== ALSO_FN);
     if (!found.length) return;
     addNames(names, name);
@@ -847,13 +939,13 @@ function cardLeaders(html: string, url: string, names?: Set<string>, stats?: Car
 }
 
 /** The leaders a page's appointment lines name ("Acme appoints Jane Doe as Chief Revenue Officer"). */
-function pressLeaders(html: string, url: string, release: boolean, names?: Set<string>): Candidate[] {
+function pressLeaders(html: string, url: string, release: boolean, names?: Set<string>, firm = false): Candidate[] {
   const out: Candidate[] = [];
   // Press lines, in running text (inline tags joined back).
   const text = linesOf(html, false);
   if (release) {
     const date = pageDate(html, url);
-    out.push(...pressIn(text.join("\n"), url, date, names));
+    out.push(...pressIn(text.join("\n"), url, date, names, firm));
   } else {
     text.forEach((line, n) => {
       // A headline's date on an index: on its own line, else a date alone on the line after it, else
@@ -861,7 +953,7 @@ function pressLeaders(html: string, url: string, release: boolean, names?: Set<s
       const dateOnly = (k: number) => (k >= 0 && k < text.length && text[k].length <= 40 ? dateIn(text[k]) : null);
       const headline = (k: number) => k >= 0 && k < text.length && PRESS.some((re) => (re.lastIndex = 0, re.test(text[k])));
       const date = dateIn(line) ?? dateOnly(n + 1) ?? (headline(n - 2) ? null : dateOnly(n - 1));
-      out.push(...pressIn(line, url, date, names));
+      out.push(...pressIn(line, url, date, names, firm));
     });
   }
   return out;

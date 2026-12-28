@@ -223,7 +223,7 @@ export function isHireRaw(e: EngNode, s: State, tracks: Tracks): boolean {
   return !type || FRACTIONAL_TYPES.includes(type);
 }
 /** A fractional leader's hire (isLeaderHire): a hire whose stored title doesn't read below Lead. */
-export const isLeaderRaw = (e: EngNode, s: State, tracks: Tracks) => isHireRaw(e, s, tracks) && !T.belowLead(T.live(e, s, "role"));
+export const isLeaderRaw = (e: EngNode, s: State, tracks: Tracks) => isHireRaw(e, s, tracks) && !T.belowLead(T.live(e, s, "role"), T.live(e, s, "type"));
 
 /**
  * Each company's facts per served state and graph, read once for every member (Warm paths and Crystal Ball read every
@@ -1082,7 +1082,7 @@ function gapsOf(r: TableRead, s: State, companyId: string, nowMs: number): Gap[]
   // Dated by when this reading of the page was first seen, not by the latest re-read: reading every team page again
   // (a new reader, the 75-day refresh) must not move every old gap into Today and the last 7 days.
   const at = rec.hashAt && rec.hashAt < teamAt ? rec.hashAt : teamAt;
-  return GAP_FUNCTIONS.filter((fn) => !rec.functions[fn] && !lead.ft[fn] && !hired.includes(fn) && propensity(fn, stage) >= GAP_MIN_SHARE).map((fn) => ({
+  return GAP_FUNCTIONS.filter((fn) => !rec.functions[fn] && !rec.quiet?.includes(fn) && !lead.ft[fn] && !hired.includes(fn) && propensity(fn, stage) >= GAP_MIN_SHARE).map((fn) => ({
     fn,
     stage,
     at,
@@ -1461,7 +1461,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   };
   const salesOf = (companyId: string): "open" | "left" | undefined => {
     const seats = (r.byCompanyOf(companyId) ?? []).filter((e) => T.fnOf(e, s) === "Sales");
-    if (seats.some((e) => T.hiringRole(g, e, s, tracks) && !T.belowLead(T.live(e, s, "role")))) return "open";
+    if (seats.some((e) => T.hiringRole(g, e, s, tracks) && !T.belowLead(T.live(e, s, "role"), T.live(e, s, "type")))) return "open";
     const year = nowMs - 365 * 86_400_000;
     if ((r.history.departures.get(companyId) ?? []).some((x) => x.fn === "Sales" && leaderDepartureOk(x) && Date.parse(x.at) >= year && Date.parse(x.at) <= byMs)) return "left";
     if (seats.some((e) => {

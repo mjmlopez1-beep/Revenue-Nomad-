@@ -18,7 +18,7 @@
 import { fitCount, fitFor, fitSentence } from "../ui3/model";
 import type { EngagementRec, Me, SavedViewRec } from "@/lib/tableTypes";
 import { readRate } from "@/lib/rates";
-import { FUNCTIONS } from "@/lib/tableFields";
+import { FUNCTIONS, roleByFunction } from "@/lib/tableFields";
 import { hoursOf } from "@/lib/facts/words";
 import { EMPTY_FILTERS, absolutePlace, criteriaOf, namedFn, newThisWeek, openSince, shown, sortRows, withIcpSpelled, type Filters, type Row } from "../model";
 
@@ -142,7 +142,7 @@ export function lockedName(industry: string | null | undefined): string {
   return `${/^[aeiou]/i.test(w) ? "An" : "A"} ${w} company`;
 }
 /** A role at a locked company, by its function: "Fractional RevOps role". */
-export const lockedTitle = (fn: string | null | undefined) => (fn ? `Fractional ${fn} role` : "Fractional role");
+export const lockedTitle = (fn: string | null | undefined) => roleByFunction(fn);
 
 /** "3 warm paths", "1 warm path", "No warm path yet". */
 export const warmWords = (n: number) => (n > 0 ? `${n.toLocaleString("en-US")} ${n === 1 ? "way" : "ways"} in` : "No way in yet");

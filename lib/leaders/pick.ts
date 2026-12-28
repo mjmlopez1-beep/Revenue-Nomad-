@@ -48,7 +48,7 @@ function newestPress(cs: Candidate[]): Candidate | null {
 const out = (c: Candidate & { page?: string }, seenAt: string): LeaderFn => ({
   level: c.level,
   kind: c.kind,
-  ...(c.since ? { since: c.since } : {}),
+  ...(c.since ? { since: c.since } : c.joined ? { joined: c.joined } : {}),
   how: c.how,
   url: c.url,
   seenAt,

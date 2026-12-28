@@ -3,7 +3,7 @@
  * scripts/test-scan.mts starts each scenario in its own process, because the server module
  * keeps its state in memory and every scenario needs a fresh table. To run one by hand:
  *
- *   npx tsx scripts/scan-scenarios.mts <cap|health|baseline|dates|refunds|names|small|claimgone|notfractional|seniority|functions|postingcheck|badday|manysites|intake|dupes|careers>
+ *   npx tsx scripts/scan-scenarios.mts <cap|health|baseline|dates|refunds|names|small|claimgone|notfractional|seniority|functions|postingcheck|badday|manysites|intake|dupes|careers|nameonly>
  *
  * It runs on a made-up seed in a temporary data folder. No network, and nothing from the real
  * seed. Prints PASS and FAIL lines, then "##RESULT <passed> <failed>".
@@ -1068,7 +1068,51 @@ async function careers() {
   check("  a miss is looked up again after a month", calls.length > 0 && c3.sources.length === 1, calls);
 }
 
-const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, manysites, wentquiet, intake, dupes, careers };
+/** A listing left out only for the company's name is still listed: the role on file stays open, nobody is paid back, and no new row is made. */
+async function nameonly() {
+  const T0 = Date.parse("2026-09-01T06:00:00Z");
+  const NAMELESS = ["Healthcare Startup", "A Family Office", "Series B Fintech Start-up", "Dental Group"];
+  const job = (company: string, more: Partial<ScanRawJob> = {}): ScanRawJob => ({
+    kind: "listing", title: "Fractional CFO", company, url: `https://jobs.fakeboard.example.com/${company.toLowerCase().replace(/\W+/g, "-")}`, source: "fakeboard",
+    postedAt: iso(T0 - DAY), fractionalBoard: true, description: "A fractional CFO, 15 hours per week.", ...more,
+  });
+  const named = Array.from({ length: 6 }, (_, i) => job(`Keepco${i} Robotics`));
+  // The last one is under a name like any other, on a card whose link the board hides.
+  const today = [...named, ...NAMELESS.map((n) => job(n, n === "Dental Group" ? { unnamed: true } : {})), job("Climate Tech Company"), job("Climate Tech Company", { title: "Fractional COO", url: "https://jobs.fakeboard.example.com/climate-coo" }), job("Regional Beverage Company")];
+  const run = async (jobs: ScanRawJob[], d: number) => {
+    const found = await collectOpenRoles({ sources: [{ name: "fakeboard", fetchJobs: async () => jobs }], now: T0 + d * DAY });
+    return { found, r: await t.applyScan({ roles: found.all, sources: found.sources, screenedOut: found.screenedOut, stillUp: found.stillUp, unsure: found.unsure }, iso(T0 + d * DAY)) };
+  };
+  // On file from before the names were looked at: four rows nobody named, and a company called what it is, with a website.
+  const old = [...NAMELESS.map((n) => sr(n, "Fractional CFO", { source: "fakeboard", url: job(n).url })), sr("Climate Tech Company", "Fractional COO", { source: "fakeboard", domain: "climatetech.test", url: "https://jobs.fakeboard.example.com/climate-coo" })];
+  eq("day 0: eleven roles open", (await scan([...old, ...named.map((j) => sr(j.company!, "Fractional CFO", { source: "fakeboard", url: j.url }))], [{ source: "fakeboard", fetched: 11, matched: 11 }], T0)).opened, 11);
+  const v0 = await admin();
+  await unlockAll("tok-mo", NAMELESS.slice(0, 2).map((n) => ({ entity: "engagement" as const, id: roleOf(v0, n)!.id, field: "role" })));
+  const paid = await credits("tok-mo");
+  const companies = v0.companies.length;
+  let closed = 0, back = 0;
+  for (const d of [1, 3, 5, 7, 9, 11, 13]) {
+    const x = await run(today, d);
+    if (d === 1) {
+      eq("the screen leaves the names out, and says their links are still listed", [x.found.all.some((r) => NAMELESS.includes(r.company)), x.found.stillUp?.length, x.found.unsure?.map((r) => r.company).sort()], [false, 6, ["A Family Office", "Climate Tech Company", "Climate Tech Company", "Dental Group", "Healthcare Startup"]]);
+      eq("  a company on file by that name, with a website, is named: its new role opens there, and so does one at a name like \"Regional Beverage Company\"", [x.r.opened, x.r.companiesAdded], [2, 1]);
+    }
+    closed += x.r.closed;
+    back += x.r.refunded ?? 0;
+  }
+  const live = (e?: EngagementRec) => (e?.cells.status?.s === "value" ? e.cells.status.v : null);
+  const v = await admin();
+  eq("over 13 days every one of them stays open", [closed, NAMELESS.map((n) => live(roleOf(v, n)) === "Open role")], [0, NAMELESS.map(() => true)]);
+  eq("  nobody is paid back", [back, await credits("tok-mo")], [0, paid]);
+  eq("  and no row was made of one", [v.companies.length - companies, NAMELESS.map((n) => v.companies.filter((c) => c.name === n).length)], [1, NAMELESS.map(() => 1)]);
+  eq("  the named one has both roles", companyOf(v, "Climate Tech Company")?.engagements.filter((e) => e.source === "Demand scan").length, 2);
+  // Once the board takes them down, they close as any role does.
+  let gone = 0;
+  for (const d of [15, 24, 26]) gone += (await run(named, d)).r.closed;
+  eq("taken down by the board, they close", gone, 7);
+}
+
+const SCENARIOS: Record<string, () => Promise<void>> = { cap, health, baseline, dates, refunds, names, small, claimgone, notfractional, seniority, functions, postingcheck, badday, manysites, wentquiet, intake, dupes, careers, nameonly };
 const name = process.argv[2] ?? "";
 try {
   if (!SCENARIOS[name]) throw new Error(`unknown scenario "${name}". One of: ${Object.keys(SCENARIOS).join(", ")}`);

@@ -904,6 +904,8 @@ console.log("\nThe API's routes");
     "api/paths",
     // The LinkedIn data export (lib/linkedin): the member's cookie, only the derived payload of their own export.
     "api/paths/export",
+    // The company a link from the member's card on Revenue Nomad opens (lib/card/pick.ts, RN_CARD): the member's cookie and a code sealed for them alone; 404 while off.
+    "api/pick",
     // Proposals (lib/proposals): the member's cookie for their own; api/sign: the signer's signed link (one send, 30 days) is the only key.
     // A member's picture (lib/picture.ts): api/picture, the member's cookie for their own (upload, pick an avatar, use a logo, remove);
     // api/picture/[id], a headshot by public id, served only to a viewer who may see that member's name.
@@ -941,6 +943,8 @@ console.log("\nThe API's routes");
     // The steps members take (lib/steps, RN_EVENTS): the member's own cookie, names of steps only.
     "api/steps",
     "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
+    // The card on Revenue Nomad's Overview page (lib/card, RN_CARD): their server's own key and one address, never a cookie; the picks alone, nobody's name; 404 while off.
+    "api/v1/integrations/members/card",
     // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the
     // address is never kept); script is the site's line, public on purpose; mine is the member's cookie, their own companies and places only. 404 while off.
     "api/visitors", "api/visitors/mine", "api/visitors/script",

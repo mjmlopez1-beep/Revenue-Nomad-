@@ -37,13 +37,20 @@ export const REFRESH_DAYS = 75;
  * 6: a press page's headings and the company's own name are nobody; a title stays with its own card, whatever is written
  *    around the name (a degree, a pronoun, a link), so a CEO listed first is kept and never given to the next person; an
  *    adviser, a speaker, a customer or a member of an outside group is not staff (lib/leaders/outside.ts).
+ * 7: only ever the wide reader's, below.
+ * 8: a line of several people's jobs and a heading name nobody; a seat without a name comes from what the page shows; hiring
+ *    for others, or a service sold, is not the People seat; the year someone joined is not their start when their text tells
+ *    of other jobs there; security titles lead Technology; an ordinary page that carries a
+ *    bot check's script is read. What an earlier reader took so is set aside when the site is read again (lib/table.ts).
  */
-export const READER_VERSION = 6;
+export const READER_VERSION = 8;
 /**
  * The reader with RN_SITE_FACTS on (lib/leaders/wide.ts, lib/facts): it reads more pages right, keeps who else leads there
  * and what the pages say of the company, so what any earlier one read is due again.
  */
-export const WIDE_READER_VERSION = 7;
+export const WIDE_READER_VERSION = 9;
+/** The reader that made a record was the wide one (7 was its first number). */
+export const byWideReader = (by: number): boolean => by === 7 || by >= WIDE_READER_VERSION;
 /** The reader's version now, by the switch. */
 export const leadersReader = (): number => (partOn("people") ? WIDE_READER_VERSION : READER_VERSION);
 /** From this reader on, everyone read is a real person on a page of the company's people (lib/leaders/real.ts). What an older one stored is checked as the state loads (setAside). */
@@ -77,6 +84,8 @@ export interface LeaderFn {
   level: LeaderLevel;
   kind: LeaderKind;
   since?: string;
+  /** The year or month they joined, when their text tells of other jobs there, so it is not when this one began (`since`). Never shown: it only tells that someone is not new there. */
+  joined?: string;
   how: LeaderHow;
   url: string;
   seenAt: string;
@@ -134,6 +143,11 @@ export interface LeadersRecord {
    */
   hashAt?: string;
   functions: Record<string, LeaderFn>;
+  /**
+   * Functions an earlier reader had someone in and this one, on its first look, has nobody: the rules changed, or someone
+   * left, and one look does not tell which. Until this reader has read the site twice, no gap there is told (lib/radar).
+   */
+  quiet?: string[];
   why?: string;
   pages?: number;
   team?: boolean;
@@ -214,6 +228,8 @@ export interface LeadersTarget {
   tier?: number;
   /** Where the company is, is on file already: its contact page is not asked for it. Set only with RN_SITE_FACTS on. */
   placed?: boolean;
+  /** The company's industry on file: a staffing firm's recruiting titles are its business, not its People team. */
+  industry?: string;
 }
 
 /** What one company's read came to. */
@@ -236,8 +252,10 @@ export interface LeadersOutcome {
   teamMiss?: Omit<TeamMiss, "at">;
   /** The pages that showed people this read (normUrl): a leader on file is gone only from a page read again here. */
   shown?: string[];
-  /** Names a page prints beside a job somebody else signs (a customer's quotation), which an earlier read took for theirs: they come off the record. Never kept. */
-  refused?: { name: string; title: string; url: string }[];
+  /** The company recruits or staffs for others (lib/leaders/recruits.ts). */
+  recruits?: true;
+  /** Names a page prints beside a job somebody else signs (a customer's quotation), which an earlier read took for theirs, and (`part`) presidents of one part of the company, taken for its top leader: they come off the record. Never kept. */
+  refused?: { name: string; title: string; url: string; part?: true }[];
   /** With RN_SITE_FACTS on: the others these pages list with a leader's title, and what the pages say of the company itself. */
   more?: LeaderMore[];
   facts?: SiteRead;

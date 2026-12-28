@@ -34,6 +34,8 @@ export interface AboutStatus {
   stack?: { tools: import("./stack").StackTool[]; at: string };
   /** The homepage's marks (a "contact sales" call to action, short names), as of the last read. */
   marks?: import("./stack").SiteMarks;
+  /** The site was last read with the company's own facts on (RN_SITE_FACTS): a company hiring now without them is read once more. */
+  facts?: true;
   /** The newest change between two reads (siteDiff), kept a year. */
   diff?: import("./stack").SiteDiff;
   /** The website on file led to a login page (lib/about/run.ts loginReason). */
@@ -117,6 +119,8 @@ export interface AboutOutcome {
   login?: true;
   /** The marketing site read in its place, when one was found. */
   site?: AboutSite;
+  /** The homepage's title, when the page was reached: read for the industry only (lib/industryMap.ts industryFromWords), never kept. */
+  title?: string;
   /** The homepage's tools and marks (lib/about/stack.ts), when the page was reached. */
   stack?: import("./stack").StackTool[];
   marks?: import("./stack").SiteMarks;

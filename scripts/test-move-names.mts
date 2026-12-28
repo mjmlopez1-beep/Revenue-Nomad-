@@ -6,7 +6,7 @@
  *
  * One made-up member, one made-up person who moved from the member's seat company to a company in their ideal client. Every way
  * Merlin has of telling is run and read: the daily, twice a week and weekly emails, the one sent at once, Slack, a webhook, the
- * bell, Act now, a workflow's email, Slack post and webhook, every tool of the connector that reads, a pod, the app's answers, and
+ * bell, Act now, a workflow's email, Slack post and webhook, what a workflow sends to be written, every tool of the connector that reads, a pod, the app's answers, and
  * what is kept. Each is run twice more with the person in an uploaded file, where the name does go out, so the checks can fail.
  * Every email and post is caught. No network.
  */
@@ -56,7 +56,8 @@ type Out = { url: string; body: string };
 const out: Out[] = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   out.push({ url: String(input instanceof Request ? input.url : input), body: String(init?.body ?? "") });
-  return new Response('{"id":"x","ok":true}', { status: 200, headers: { "content-type": "application/json" } });
+  const written = /writer\.example\.com/.test(out[out.length - 1].url);
+  return new Response(written ? '{"content":[{"type":"text","text":"{}"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}' : '{"id":"x","ok":true}', { status: 200, headers: { "content-type": "application/json" } });
 }) as typeof fetch;
 
 /* ---------- the person who moved, and where they are known from ---------- */
@@ -306,7 +307,61 @@ async function main() {
   check("each that tells of the move says \"Someone you worked with at Oldmade Retail\"", !silent.length && ["Slack, at once", "workflow email", "connector, todays_moves"].every((k) => WHO.test(y[k])), silent);
   check("the pod names who she knows, through its own switch, and never tells of the move", NAMES.test(y[POD_KEY]) && !/worked with at|joined as|pmove|people-move/i.test(y[POD_KEY]), y[POD_KEY].match(/.{0,160}(Dana|worked with at|joined as).{0,120}/)?.[0]);
 
-  console.log("\n5. The warm path from a move (lib/paths/graphWaysState.ts), for the connector too");
+  console.log("\n5. What a workflow sends to be written");
+  // The writing service is on, agreed to and on her plan. Every request to it is caught whole: none may hold what only her Google
+  // account tells, whichever step asks. The same run on someone her uploaded file knows does ask, so the checks can fail.
+  const AI = "https://writer.example.com";
+  Object.assign(process.env, { RN_SCAN_TEST: "1", RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-ant-test-fake", RN_AI_MODEL: "model-from-the-env", RN_AI_TEST_BASE_URL: AI });
+  const asked = () => out.filter((x) => x.url.startsWith(AI)).map((x) => x.body);
+  const ASKS = [
+    node("wr", "ai.write", { prompt: "Write to {Person}. I know {Google contacts there} there, {Ways in} ways in. {Line} {Best 1}", attach: ["voice", "evidence", "rates"] }),
+    node("de", "ai.decide", { question: "Do I know {Google contacts there} people there? {Best 1}", labels: ["Yes", "No"] }),
+    node("ex", "ai.extract", { fields: [{ name: "Google contacts there", hint: "a count" }, { name: "ways in", hint: "a count" }] }),
+    node("ag", "ai.agent", { prompt: "Use {Google contacts there} and {ways in}", out: "More" }),
+  ];
+  const line = (nodes: Any[]) => ({ v: 1, savedAt: ago(3), nodes, edges: nodes.slice(1).map((x, i) => ({ id: `e${i}`, from: nodes[i].id, out: nodes[i].type === "ai.decide" ? "unsure" : "main", to: x.id })) });
+  const runOf = async (f: (s: Any) => void, ev: Any, trig: string, before: Any[] = []) => {
+    await world("off", false, f);
+    await T.mutate((x) => {
+      const s = x as unknown as Any;
+      s.billing = { members: { [RITA.id]: { proUntil: iso(now + 60 * DAY), interval: "month", tier: "close" } } };
+      s.aiDrafts = { [RITA.id]: ago(1) };
+      s.workflows = { [RITA.id]: { flows: [], runs: [], drafts: [], reminders: [], keys: [], graphs: [{ id: "wf_asks", name: "Asks", on: true, cap: 5, warn: null, draft: null, live: line([node("t", trig, { scope: { kind: trig === "trig.known" ? "contacts" : "radar" } }), ...before, ...ASKS]), versions: [], notifyOnFail: true, createdAt: ago(3), updatedAt: ago(3) }] } };
+    });
+    out.length = 0;
+    await W.runEvents([{ memberId: RITA.id, key: `made:${now}`, at: iso(now), companyId: "c_new", href: "/", fn: "Sales", lists: [], radar: true, follows: false, ...ev } as never], "https://post.example.com", now);
+    await settle();
+    const run = (await S()).workflows[RITA.id].graphRuns?.[0];
+    return { bodies: asked(), nodes: (run?.nodes ?? []) as { type: string; status: string; note: string }[] };
+  };
+  const moved = { trigger: "known", line: "Dana Movemade joined Northmade Clinics as Head of Quiltmade Revenue", fields: { Person: DANA.name } };
+  const COUNTS = [node("gc", "find.gcontacts"), node("wa", "find.way")];
+  const filed = await runOf((s) => (google(s), file(s)), moved, "trig.known", COUNTS);
+  check("someone her uploaded file knows: every step asks", filed.bodies.length === 4 && filed.bodies.some((b) => b.includes(DANA.name)), [filed.bodies.length, filed.nodes]);
+  const private_ = /google contacts|ways?[ _]in|\bI know 1\b|Do I know 1\b|Use 1\b/i;
+  const bare = (b: string) => b.replace(/"system":"(?:[^"\\]|\\.)*"/g, "").replace(/<fill>.*?<\/fill>/gs, "").replace(/"output_config":.*$/s, "");
+  check("with no count of who she knows there, from Google or as ways in", !filed.bodies.some((b) => private_.test(bare(b).replace("I know  there,  ways in", ""))), filed.bodies.map(bare).filter((b) => private_.test(b)));
+  const alone5 = await runOf(google, { ...moved, inApp: true }, "trig.known", COUNTS);
+  check("someone only her Google account knows: nothing is asked", alone5.bodies.length === 0, alone5.bodies.map((b) => b.slice(0, 300)));
+  const wrote = alone5.nodes.filter((x) => /^ai\./.test(x.type));
+  check("Merlin's rules do each step, and the note says why", wrote.length === 4 && wrote.every((x) => x.status === "done" && /Merlin's rules/.test(x.note)) && wrote[0].note === V2.IN_APP_RULES, wrote);
+  const news = { trigger: "actnow", line: "Northmade Clinics entered your Act now list: Someone you worked with at Oldmade Retail joined" };
+  const act = await runOf(google, news, "trig.actnow");
+  check("news of someone she worked with: nothing is asked", act.nodes.filter((x) => /^ai\./.test(x.type)).length === 4 && act.bodies.length === 0, [act.bodies.length, act.nodes]);
+  const role = { trigger: "role", line: "Northmade Clinics posted a fractional Sales role" };
+  const BEST = [...COUNTS, node("be", "find.best", { n: 3 })];
+  const ball = await runOf(google, role, "trig.role", BEST);
+  check("any other news asks, and says nothing of what Google alone tells in her best opportunities", ball.bodies.length === 4 && !ball.bodies.some((b) => WHO.test(b) || NAMES.test(b) || /Quiltmade/.test(b)), ball.bodies.map((b) => b.match(/.{0,120}worked with.{0,80}/i)?.[0] ?? b.length));
+  check("nor a count of who she knows there", !ball.bodies.some((b) => private_.test(bare(b).replace("I know  there,  ways in", ""))), ball.bodies.map(bare).filter((b) => private_.test(b)));
+  const deal = await runOf(google, { ...role, fields: { "Pipeline stage": "replied-made", "Deal note": "note-made" } }, "trig.role");
+  check("nor the stage of a deal, which mail or the calendar can have moved, while its other words still go", deal.bodies.length === 4 && deal.bodies.some((b) => /note-made/.test(b)) && !deal.bodies.some((b) => /replied-made/.test(b)), deal.bodies.map((b) => b.slice(-400)));
+  // Her file itself says they moved: from one upload to the next, the old company and then the new one.
+  const refiled = (s: Any) => void (google(s), file(s), (s.paths[RITA.id].linkedin.moved = [{ k: "made-up-key", c: "Northmade Clinics", p: "Head of Sales", at: ago(3), w: "Oldmade Retail" }]));
+  const both5 = await runOf(refiled, role, "trig.role", BEST);
+  check("what her uploaded file tells too stays in them", both5.bodies.length === 4 && both5.bodies.every((b) => /Someone you know started there as a leader/.test(b)), both5.bodies.map((b) => b.slice(-900)));
+  for (const k of ["RN_SCAN_TEST", "RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL", "RN_AI_TEST_BASE_URL"]) delete process.env[k];
+
+  console.log("\n6. The warm path from a move (lib/paths/graphWaysState.ts), for the connector too");
   const { graphWaysFor } = await import("../lib/paths/graphWaysState.ts");
   const way = async (f: (s: Any) => void) => (await world("off", false, f), (await graphWaysFor(RITA.id)).filter((x) => x.kind === "worked-with"));
   const alone = await way(agreed());

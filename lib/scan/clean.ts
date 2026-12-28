@@ -126,6 +126,53 @@ const GENERIC_NOUN =
 const STAGE_LED =
   /^(?:series [a-f]\b|seed\b|pre-seed|early[- ]stage|growth[- ]stage|late[- ]stage|vc[- ]backed|pe[- ]backed|venture[- ]backed|bootstrapped|fast[- ]growing|high[- ]growth|leading|well[- ]funded|funded|b2b|b2c|saas|ai|fintech|healthtech)\b/i;
 
+/** After "A" or "An", a name that ends in one of these says what the company is: "A Family Office", "An AI Lab", "A Law Office". */
+const DESCRIBED_END =
+  /\b(?:offices?|labs?|laborator(?:y|ies)|networks?|(?:product )?lines?|roll[- ]?ups?|hospitals?|clinics?|practices?|group|bank|chain|school|university|college|fund|team|maker|operator|distributor|contractor|studio|store|shop|marketplace|app|saas|franchise|charity|foundation|association|carrier|builder|developer|co-?op)$/i;
+/** A trade in general: one alone before "Company" is a description ("Healthcare Company"), two are how companies are called ("Regional Beverage Company"). */
+const TRADE = new Set(
+  (
+    "b2b b2c d2c dtc saas software tech technology technologies it ai ml data cloud cyber cybersecurity security digital online mobile web crypto web3 blockchain " +
+    "fintech healthtech edtech proptech insurtech legaltech martech adtech biotech medtech agtech cleantech climate energy renewable solar sustainability " +
+    "health healthcare medical dental pharma pharmaceutical wellness fitness beauty skincare fashion apparel food beverage cpg restaurant hospitality travel retail ecommerce commerce " +
+    "financial finance insurance banking accounting law legal property construction hvac manufacturing industrial engineering logistics transportation " +
+    "education media entertainment gaming sports marketing advertising sales consulting staffing nonprofit government"
+  ).split(" ")
+);
+/** Two words for one trade. */
+const TRADE_PAIRS = /\b(?:real estate|private equity|venture capital|financial services|professional services|health care|life sciences?|medical devices?|digital marketing|supply chain|climate tech|direct to consumer|home services|e commerce|non profit)\b/g;
+/** What only somebody describing a company says of it: a stage, its money, a size. */
+const STAGES = new Set("series seed pre stage early mid late growth growing fast high vc pe backed funded well bootstrapped public listed founder owned led small medium large size sized midsize midsized smb enterprise b2b b2c d2c dtc saas remote leading".split(" "));
+const FILLERS = new Set("a b c d e f new and in of for to us usa uk based first market global national international regional local top major boutique private family venture private equity services service professional care clean home supply chain real estate life sciences".split(" "));
+const STARTUP = /^(?:startups?|scaleups?|rollups?|client|employer)$/;
+const COMPANY_WORD = /^(?:compan(?:y|ies)|firms?|agency|agencies|brand|business(?:es)?|organi[sz]ation|nonprofit)$/;
+const RANKED = /^(?:top|fortune|inc|forbes|am ?law|big)\s+\d+\b.*\b(?:firm|company|agency|bank|brand|retailer|insurer|consultancy|hospital|university|employer|business)$/i;
+/** "A Plus Tutoring School", "A-1 Plumbing Company": the "A" is the name's own. */
+const A_NAME = /^a[\s-]+(?:plus|one(?![\s-]+(?:person|man|woman|of))|1|star|list)\b/i;
+
+/**
+ * A listing's words for a company it does not name: "A Family Office", "An AI Lab", "Healthcare Startup", "Financial Services
+ * SaaS Startup", "Law Firm", "Healthcare Company (Series A)", "Top 10 Law Firm". It opens with "A" and ends in what it is, or
+ * ends in "Startup" with general words only before it, or is one trade (or a stage) and "Company". Names are often made of
+ * general words too: "Clean Energy Company", "Regional Life Insurance Company", "Mobile Marketing Agency" and "Global Brands"
+ * are kept. Never asked where the company's own website is known: a company somebody can look up is named, whatever it is called.
+ */
+export function describedCompany(name: unknown): boolean {
+  const raw = plain(name);
+  const n = raw.replace(/\([^)]*\)/g, " ").replace(/[\s.,;:!?]+$/, "").replace(/\s+/g, " ").trim();
+  if (n.length < 5 || n.length > 80 || A_NAME.test(n)) return false;
+  if (RANKED.test(n)) return true;
+  if (/^an?\s+\S/i.test(n)) return DESCRIBED_END.test(n) || GENERIC_END.test(n);
+  const words = n.toLowerCase().replace(/\b(start|scale|roll)[- ]up(s?)\b/g, "$1up$2").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const last = words.pop() ?? "";
+  if (!words.length || !words.every((w) => TRADE.has(w) || STAGES.has(w) || FILLERS.has(w))) return false;
+  if (STARTUP.test(last)) return true;
+  if (!COMPANY_WORD.test(last)) return false;
+  // "Healthcare company": nobody writes a name's own last word small.
+  if (words.some((w) => STAGES.has(w)) || (/\p{Lu}/u.test(n) && /\s\p{Ll}\S*$/u.test(n))) return true;
+  return words.join(" ").replace(TRADE_PAIRS, "x").split(" ").length === 1;
+}
+
 /** Words that alone (all of a name's words) name no company: "Private Company", "Stealth Mode", "N/A", "Self-employed", "Your client". */
 const PLACEHOLDER_WORDS = new Set(
   (
@@ -174,7 +221,7 @@ export function isPlaceholderCompany(name: unknown): boolean {
   if (NO_NAME.has(sq) || TEST_NAME.test(sq)) return true;
   const words = n.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   if (words.length && words.length <= 6 && words.every((w) => PLACEHOLDER_WORDS.has(w))) return true;
-  if (/^an?\s+\S/i.test(n) && GENERIC_END.test(n)) return true;
+  if (/^an?\s+\S/i.test(n) && !A_NAME.test(n) && GENERIC_END.test(n)) return true;
   if (SECTOR_LABEL.test(n.replace(/[\s.,;:!?]+$/, ""))) return true;
   if (TEST_RECORD.test(n.trim())) return true;
   return false;
@@ -219,9 +266,10 @@ const INTERMEDIARY_NAMES = new Set(
  *                   marketplace or talent network BOARDS names: kept under the poster, with its kind (lib/oppKind.ts)
  *   null            no company at all: a nameless stand-in, a description ("A B2B SaaS startup"), a job board, a thread
  *                   handle, a placeholder. Dropped, as before.
- * `context` is the posting's text and source, used to spot a recruiter posting for an unnamed client.
+ * `context` is the posting's text and source, used to spot a recruiter posting for an unnamed client, and the company's
+ * own website when the posting gives it (describedCompany).
  */
-export function posterKindOf(name: string, context: { text?: string; source?: string; title?: string } = {}): "client" | "intermediary" | null {
+export function posterKindOf(name: string, context: { text?: string; source?: string; title?: string; site?: string | null } = {}): "client" | "intermediary" | null {
   const sq = squeeze(name);
   if (sq.length < 2 || name.length > 60) return null;
   if (!/\p{L}/u.test(name)) return null;
@@ -231,8 +279,9 @@ export function posterKindOf(name: string, context: { text?: string; source?: st
   if (BOARDS.has(sq) || BOARD_WORD.test(name)) return null;
   if (context.source && sq === squeeze(context.source)) return null;
   if (context.title && sq === squeeze(context.title)) return null;
-  if (/^an?\s+\S/i.test(name) && GENERIC_NOUN.test(name)) return null;
+  if (/^an?\s+\S/i.test(name) && !A_NAME.test(name) && GENERIC_NOUN.test(name)) return null;
   if (STAGE_LED.test(name) && GENERIC_NOUN.test(name)) return null;
+  if (!context.site && describedCompany(name)) return null;
   if (RECRUITER_NAME.test(name)) return "intermediary";
   if (context.text && UNNAMED_CLIENT.test(context.text)) return "intermediary";
   return "client";
