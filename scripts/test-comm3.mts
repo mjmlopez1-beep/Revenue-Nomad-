@@ -86,12 +86,15 @@ async function pages() {
   });
   await new Promise<void>((r) => post.listen(0, "127.0.0.1", r));
   let server: ChildProcess | null = null;
+  /** Gone, with what it still had to write, before its folder goes. */
+  const stop = async () => {
+    if (!server || server.exitCode !== null) return;
+    const gone = new Promise((r) => server!.once("exit", r));
+    server.kill("SIGTERM");
+    await gone;
+  };
   const start = async (on: boolean) => {
-    if (server) {
-      const gone = new Promise((r) => server!.once("exit", r));
-      server.kill("SIGTERM");
-      await gone;
-    }
+    await stop();
     const env: Record<string, string | undefined> = { ...process.env, ...worldEnv(dir, BASE), RN_POD_REACH: "1" };
     for (const k of WORLD_UNSET) delete env[k];
     Object.assign(env, { RESEND_API_KEY: "re_made_up", RN_EMAIL_FROM: "Merlin <post@example.com>", RN_EMAIL_API_URL: `http://127.0.0.1:${(post.address() as { port: number }).port}/emails`, RN_COMM3: on ? "1" : "" });
@@ -313,7 +316,7 @@ async function pages() {
     await off.ctx.close();
   } finally {
     await browser.close();
-    (server as ChildProcess | null)?.kill("SIGTERM");
+    await stop();
     post.close();
     rmSync(dir, { recursive: true, force: true });
   }
