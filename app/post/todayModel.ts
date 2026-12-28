@@ -9,6 +9,7 @@ import type { Me, PlanView } from "@/lib/tableTypes";
 import type { RadarRow, RadarView } from "@/lib/radar/types";
 import { CRYSTAL_OPEN_ONE, FEATURE_NAME } from "@/lib/radar/types";
 import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
+import { hoursOf } from "@/lib/facts/words";
 import { CAPPED_SHORT } from "@/lib/priceWords";
 import { TRIAL_DAYS, TRIAL_NAME, closeHidden } from "@/lib/billing/rules";
 import type { MovesWire } from "@/lib/moves";
@@ -168,7 +169,8 @@ export function roleTermsLine(cells: Record<string, { s: string; v?: unknown } |
   if (rate?.s === "locked") return null;
   const r = rate?.s === "value" && typeof rate.v === "string" && rate.v.trim() ? rate.v.trim() : null;
   const h = cells.hours?.s === "value" && Number(cells.hours.v) > 0 ? Number(cells.hours.v) : null;
-  return [r ?? "No rate posted", h ? `${h} ${h === 1 ? "hour" : "hours"} a week` : null].filter(Boolean).join(" · ");
+  const range = cells.hours?.s === "value" && h === null ? hoursOf(cells.hours.v) : null;
+  return [r ?? "No rate posted", h ? `${h} ${h === 1 ? "hour" : "hours"} a week` : range ? `${range.lo} to ${range.hi} hours a week` : null].filter(Boolean).join(" · ");
 }
 
 /**

@@ -26,8 +26,8 @@ import type { Cell, EngagementRec, Me, PersonRec } from "@/lib/tableTypes";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconCheck, IconChevron, IconLock, IconStar, LockedName, LockedSite, fmtMonth } from "../ui/shared";
 import {
-  ADD_AFTER_NAME, COMPANY_GTM, NOT_YET_ON_OPEN_ROLE, PERSON_NO_ADD, coverOf, personBothLocked, personCoverOf, personNoun, personUnseen, fitReason, fitTier, hireLine, hireOfRow, isOpenRole, isUnheldOpenRole, lastClosedPosting, seatHeldNow, namedFn,
-  recentSeats, seatNoun, seatWhat, shown, waitWords, gapWords, onTheTeamWords, type CoInfo, type FactRef, type HireCtx, type Row, type SortKey, type Tab,
+  ADD_AFTER_NAME, COMPANY_GTM, NOT_YET_ON_OPEN_ROLE, PERSON_NO_ADD, coverOf, personBothLocked, personCoverOf, personNoun, personUnseen, fitReason, fitTierOf, leftOver, hireLine, hireOfRow, isOpenRole, isUnheldOpenRole, namedFn,
+  recentSeats, seatNoun, seatWhat, shown, waitWords, gapWords, onTheTeamWords, type CoInfo, type FactRef, type HireCtx, type LeftSeat, type Row, type SortKey, type Tab,
 } from "./model";
 import "./hired.css";
 import { Anchored, FactCell, UiCtx, YourSeat, earnNote, useCellUi, type AppPage, type Ui } from "./ui";
@@ -49,7 +49,7 @@ import { LockedPairCell, lockedPairOn } from "./LockedPair";
  */
 export function Fit({ i, big, hot }: { i: CoInfo; big?: boolean; hot?: boolean }) {
   const f = i.c.friendly;
-  const { label, cls } = fitTier({ ...f, recent: recentSeats(i) }, i.c.engagements.length, !!lastClosedPosting(i), seatHeldNow(i));
+  const { label, cls } = fitTierOf(i, { ...f, recent: recentSeats(i) });
   const ember = hot && f.open > 0;
   const chip = (
     <span className={`chip tp-tier ${ember ? "chip-ember" : cls}${big ? " tp-tier-big" : ""}`} title={`${fitReason(i).replace(/\.$/, "")}. Fit score ${f.score} of 100.`}>
@@ -113,19 +113,22 @@ export function FnChips({ i, mine, max = 3, gap = true, total }: { i: CoInfo; mi
   );
 }
 
-/** Why a function is muted: only a full-time hire is on file for it, or a posting for it came down with nobody named. */
-const postingOnly = (i: CoInfo, fn: string) => {
-  const seats = i.engs.filter((e) => shown(e.cells.function) === fn);
-  return seats.length > 0 && seats.every((e) => e.source === "Demand scan");
+/** Why a function is muted, by what its records are (model.ts leftKind): a posting that is no sign of hiring now, one that came down with nobody named, a full-time hire. */
+const mutedBy = (i: CoInfo, fn: string) => leftOver({ engs: i.engs.filter((e) => shown(e.cells.function) === fn) });
+const MUTED: Record<LeftSeat, { title: (fn: string) => string; tag: string; why: string }> = {
+  unseen: { title: (fn) => `The last scan of the job board did not list the ${fn} posting on file here.`, tag: "not in the last scan", why: "from a posting the last scan did not list" },
+  posting: { title: (fn) => `A ${fn} posting is on file here, and nothing says they are hiring now.`, tag: "posting on file", why: "from a posting on file" },
+  closed: { title: (fn) => `A ${fn} job posting came down. Merlin doesn't know who got it.`, tag: "posting closed", why: "from a posting that came down" },
+  fulltime: { title: (fn) => `They have a full-time ${fn} leader, no fractional yet.`, tag: "full-time", why: "a full-time hire" },
+  story: { title: (fn) => `They have a full-time ${fn} leader, no fractional yet.`, tag: "full-time", why: "a full-time hire" },
+  seat: { title: (fn) => `A ${fn} record is on file here, not a fractional leader's seat.`, tag: "on file", why: "on file, not a fractional leader's seat" },
+  unconfirmed: { title: (fn) => `A ${fn} seat here is not confirmed yet.`, tag: "unconfirmed", why: "a seat not confirmed yet" },
 };
-export function storyTitle(i: CoInfo, fn: string) {
-  if (postingOnly(i, fn)) return `A ${fn} job posting came down. Merlin doesn't know who got it.`;
-  return `They have a full-time ${fn} leader, no fractional yet.`;
-}
-/** The chip's short tag: "posting closed" or "full-time". */
-export const storyTag = (i: CoInfo, fn: string) => (postingOnly(i, fn) ? "posting closed" : "full-time");
+export const storyTitle = (i: CoInfo, fn: string) => MUTED[mutedBy(i, fn)].title(fn);
+/** The chip's short tag: "posting closed", "full-time". */
+export const storyTag = (i: CoInfo, fn: string) => MUTED[mutedBy(i, fn)].tag;
 /** The same, short, for a screen reader after the chip's name. */
-const storyWhy = (i: CoInfo, fn: string) => (postingOnly(i, fn) ? "from a posting that came down" : "a full-time hire");
+const storyWhy = (i: CoInfo, fn: string) => MUTED[mutedBy(i, fn)].why;
 
 /** They hired fractionals in other functions, not the member's yet. Dashed, like anything missing. */
 export function NoSeatYet({ fn, led, teamAt }: { fn: string; led?: LeadLine | null; teamAt?: string | null }) {

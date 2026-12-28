@@ -26,11 +26,13 @@ import type { OppWay } from "../opportunity";
 import type { RouteView } from "../paths/types";
 import { canIntroduce, catchUpRoute, helloRoute, metFirst, peerAct, thereNow } from "../paths/ties";
 import type { CompanyCareers } from "./careers";
+import { TEACHING_WORK } from "../seniority";
 import { leaderTitle } from "./careers";
 import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type Confidence, type LeaderStatus } from "./leaderStatus";
 import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
 import { sinceWords } from "../leaders/types";
 import { evergreenTitle, postingOld } from "../openings";
+import { throughAnother } from "../oppKind";
 import { seatCount } from "../evidence/seatCount";
 
 export interface RoleLine {
@@ -192,17 +194,18 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
   };
   for (const e of c.engagements ?? []) {
     const open = e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status as { s: string; v?: string }) === "Open role");
-    if (!open || e.unseen || e.yours) continue;
+    // A role at somebody else (EngagementRec.quiet with its kind) is no need of this company's.
+    if (!open || e.unseen || e.yours || (e.quiet && throughAnother(e.kind))) continue;
     const f = cellV(e.cells.function as { s: string; v?: string });
     // A rate never rides along in a title: the member reads a role's rate where the plan opens it.
     const t0 = cellV(e.cells.role as { s: string; v?: string });
     const t = (t0 ? t0.replace(/\s*\([^)]*(?:\$|€|£|\/(?:mo|hr|h|month|hour))[^)]*\)/gi, "").trim() : "") || (f ? `Fractional ${f} role` : "Fractional role");
     if (evergreenTitle(t0)) continue;
     const p = e.cells.posting as { s: string; v?: string } | undefined;
-    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t), fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), from: "scan" });
+    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), from: "scan" });
   }
   for (const r of c.careers?.roles ?? []) {
-    push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
+    push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title) && !TEACHING_WORK.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
   }
   return out.sort((x, y) => Number(!!x.old) - Number(!!y.old) || Number(y.mine) - Number(x.mine) || flat(y.day).localeCompare(flat(x.day)));
 }
@@ -440,7 +443,11 @@ export function readOf(x: ReadIn): Read | null {
     wl = { text: `Check who leads ${word} first${top ? `. Until then, ${top.name}, ${top.title}` : ""}`, source: "Who leads it decides who to write to", confidence: "Not known" };
   } else {
     approach = { kind: "founder", name: top?.name ?? null, title: top?.title ?? null, personId: top?.id ?? null, warm: null };
-    wl = { text: top ? `${top.name}, ${top.title}` : "The founder or CEO (not on file yet)", source: top ? "From people on file" : "Nobody who decides is on file", confidence: top ? "Confirmed" : "Not known" };
+    // Nobody named: the title the open role's own posting says it reports to, when it gives one.
+    const saysTo = top ? null : (x.c.engagements ?? []).find((e) => !!e.reportsTo && !e.closed && !throughAnother(e.kind))?.reportsTo ?? null;
+    wl = saysTo
+      ? { text: `Their ${saysTo} (name not on file)`, source: "From their job posting", confidence: "Likely" }
+      : { text: top ? `${top.name}, ${top.title}` : "The founder or CEO (not on file yet)", source: top ? "From people on file" : "Nobody who decides is on file", confidence: top ? "Confirmed" : "Not known" };
   }
 
   /* One person, one story: with the page's routes, the read's person and the Warm path agree. */

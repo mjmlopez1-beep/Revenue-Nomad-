@@ -615,11 +615,11 @@ const React = await import("react");
   const nameHead = (list: object[], unchecked: number) => text(draw(el(D.NamesCard, { names: list, unchecked, mark: async () => {} })))[1];
   {
     // The owner's part on Merlin's own pages: totals add up, each company with its pages, last day and how, and nothing about a visitor.
-    const d = { visits: 12, looked: 9, named: 2, companies: 1, credits: 11, asked: 3, why: { home: 6, pacific: 3, unconfirmed: 1 }, names: [{ domain: "fernhill.example", website: "fernhill.example", name: "Fernhill Data", pages: ["home", "rates"], last: "2026-12-26", how: "network", owner: null }] };
-    const page = draw(el(D.SelfCard, { d: d as never, limits: { day: 100, month: 1000 } as never, mark: async () => {} }));
+    const d = { visits: 12, looked: 9, named: 2, companies: 1, credits: 11, most: { day: 20, month: 200 }, asked: 3, why: { home: 6, pacific: 3, unconfirmed: 1 }, names: [{ domain: "fernhill.example", website: "fernhill.example", name: "Fernhill Data", pages: ["home", "rates"], last: "2026-12-26", how: "network", owner: null }] };
+    const page = draw(el(D.SelfCard, { d: d as never, mark: async () => {} }));
     const w = text(page).join(" | ");
-    const none = text(draw(el(D.SelfCard, { d: { ...d, visits: 0, looked: 0, named: 0, companies: 0, credits: 0, asked: 0, why: {}, names: [] } as never, limits: { day: 100, month: 1000 } as never, mark: async () => {} }))).join(" | ");
-    check("Merlin's own pages: the owner sees the totals, why the rest got no name, and each company with its pages, last day and how", ["Only you see this", "Merlin named 1 company that visited it in 30 days.", "Visits | 12", "Got a name | 2", "Home, mobile and internet providers | 6", "Pacific Time, never asked about | 3", "Not sure, so not named | 1", "Firecrawl credits", "Fernhill Data", "Home, Rates", "Dec 26", "Its own network", "Right", "Wrong"].every((x) => w.includes(x)), w);
+    const none = text(draw(el(D.SelfCard, { d: { ...d, visits: 0, looked: 0, named: 0, companies: 0, credits: 0, asked: 0, why: {}, names: [] } as never, mark: async () => {} }))).join(" | ");
+    check("Merlin's own pages: the owner sees the totals, why the rest got no name, and each company with its pages, last day and how", ["Only you see this", "Merlin named 1 company that visited Merlin in 30 days.", "Visits | 12", "Got a name | 2", "Home, mobile and internet providers | 6", "Pacific Time, never asked about | 3", "Not sure, so not named | 1", "Firecrawl credits | Stops at 20 a day, 200 a month | 11", "Fernhill Data", "Home, Rates", "Dec 26", "Its own network", "Right", "Wrong"].every((x) => w.includes(x)), w);
     const at = (x: string) => w.indexOf(x);
     check("...the companies come right under the headline, then three rows, then why the rest have no name, closed at first", at("30 days.") < at("Fernhill Data") && at("Fernhill Data") < at("Visits | 12") && at("Visits | 12") < at("Got a name | 2") && at("Got a name | 2") < at("Firecrawl credits") && at("Firecrawl credits") < at("Why the rest have no name") && at("Why the rest have no name") < at("Pacific Time") && /<details class="a3-what"><summary>Why the rest have no name<\/summary><ul[^>]*>(?:(?!<\/ul>).)*Home, mobile/.test(page), w);
     check("...and with nobody yet, it says so", none.includes("No one visited Merlin's public pages in 30 days.") && !none.includes("Right |"), none);
@@ -926,7 +926,7 @@ try {
   await networks(1);
   await networks(S.NETWORKS_MONTH_MAX - 1, otherDay);
   await visit(A(44), "ana-asks");
-  check("questions about networks stop at 20 a day and 100 a month", S.NETWORKS_DAILY === 20 && S.NETWORKS_MONTH_MAX === 100 && full === kinds0 && asked.kind.length === kinds0);
+  check("questions about networks stop at 20 a day and 1,000 a month, as many as its credits", S.NETWORKS_DAILY === 20 && S.NETWORKS_MONTH_MAX === S.CREDITS_MONTH_MAX && full === kinds0 && asked.kind.length === kinds0);
   check("a question that was not asked costs nothing", (await count("credits")) === creditsWas, [creditsWas, await count("credits")]);
   await db.query("DELETE FROM visitor_counts WHERE what = 'networks' AND day = $1::date", [otherDay]);
   await networks(wasN);
@@ -1916,6 +1916,8 @@ try {
     check("a company is its website, the kinds of page, the last day and what named it; one address is one visit a day", seen.companies === 1 && JSON.stringify(seen.names) === JSON.stringify([{ website: "fernhill.example", last: T0, pages: ["home", "rates"], how: "network", name: "Fernhill Data", owner: null }]), seen.names);
     check("the numbers add up: visits, looked up, named, and why the rest were not", seen.visits === 6 && seen.looked === 4 && seen.named === 1 && seen.why.abroad === 1 && seen.why.pacific === 1 && seen.why.home === 1 && seen.why.peer === 1 && seen.why.unconfirmed === 1, seen);
     check("its credits are in everyone's, and on no member's month", seen.credits > 0 && seen.credits === (await spentOf()) && (await rows("SELECT 1 FROM visitor_spent WHERE member = ''")).length === 0, [seen.credits, await spentOf()]);
+    process.env.RN_VISITORS_CREDITS_DAY = "25";
+    check("its share is a fifth of a limit set lower", JSON.stringify(S.selfLimits()) === JSON.stringify({ day: 5, month: 200 }) && JSON.stringify(S.selfLimits({})) === JSON.stringify({ day: 20, month: 200 }));
     process.env.RN_VISITORS_CREDITS_DAY = String(seen.credits);
     const paidWas = asked.paid.length;
     await go(A(206));
@@ -1935,6 +1937,31 @@ try {
     check("no address is in what is kept, shown or logged", ![201, 202, 203, 204, 205, 206, 207].some((x) => all.includes(A(x))));
     await S.sweepVisitors(Date.now() + 70 * DAY, 0);
     check("a day of it goes after 60", !(await rows("SELECT 1 FROM visitor_self")).length);
+
+    // A month of 4 visits a day by new companies to a member, with 0, 10 and 25 new companies a day at Merlin's own pages before them.
+    const linkedTo = String((await rows("SELECT slug FROM visitor_pages WHERE live ORDER BY slug = 'ben-books' DESC LIMIT 1"))[0]?.slug);
+    const monthWith = async (own: number, n: number) => {
+      const day1 = new Date(NOW);
+      const from = Date.UTC(day1.getUTCFullYear(), day1.getUTCMonth() + 4 + n, 1, 17);
+      const firm = (d: number, i: number) => {
+        const a = `${20 + n}.${d}.${i}.9`;
+        const x = `Made Up Works ${n} ${d} ${i}`;
+        nets.set(a, net(`AS${4_200_000_000 + n * 10_000 + d * 100 + i} ${x} LLC`));
+        firms.set(a, { sites: [`${x.replaceAll(" ", "").toLowerCase()}.example`], credits: 5 });
+        return a;
+      };
+      for (let d = 0; d < 30; d++) {
+        for (let i = 0; i < own; i++) await go(firm(d, i), "home", EASTERN, from + d * DAY);
+        for (let i = 0; i < 4; i++) await visit(firm(d, 50 + i), linkedTo, from + d * DAY);
+      }
+      await S.flushVisitors();
+      const sum = async (what: string) => Number((await rows("SELECT coalesce(sum(n), 0) AS n FROM visitor_counts WHERE what = $1 AND day >= $2::date AND day < $2::date + 31", [what, C.dayOf(from)]))[0].n);
+      const most = async (what: string) => Number((await rows("SELECT coalesce(max(n), 0) AS n FROM visitor_counts WHERE what = $1 AND day >= $2::date AND day < $2::date + 31", [what, C.dayOf(from)]))[0].n);
+      return { members: await sum("named"), own: await sum("self:named"), ownCredits: await sum("self:credits"), ownDay: await most("self:credits"), ownNets: await sum("self:networks"), ownNetsDay: await most("self:networks"), credits: await sum("credits") };
+    };
+    const months = [await monthWith(0, 0), await monthWith(10, 1), await monthWith(25, 2)];
+    check("however busy Merlin's own pages are, all 120 of a month's visits to a member are named", months.every((m) => m.members === 120) && months[1].own > 0, months);
+    check("its own pages stop at 20 credits and 4 new networks a day, 200 and 25 a month, and all of it stays within 1,000", months.slice(1).every((m) => m.ownCredits <= 200 && m.ownDay <= 20 && m.ownNets === 25 && m.ownNetsDay <= 4 && m.credits <= 1_000 && m.credits === months[0].credits + m.ownCredits), months);
 
     // The page's own script, in a stand-in browser.
     const inBrowser = (o: { search?: string; nav?: object; cookie?: string; seen?: string; ready?: string } = {}) => {
