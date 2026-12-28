@@ -9,10 +9,11 @@
  *
  * Every person and company is invented.
  */
+import { createHmac } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { newPod, linkExp, type StoredPod, type BoardColumn } from "../lib/pods/core";
-import { DEALS, ID, writeWorld } from "./homeLoopWorld.mts";
+import { DEALS, ID, worldEnv, writeWorld } from "./homeLoopWorld.mts";
 
 const DAY = 86_400_000;
 export const GONE = "mem_loop_gone";
@@ -66,6 +67,21 @@ export function writeFaultsWorld(dir: string, t0 = Date.now()): void {
   four.talk.messages = Array.from({ length: 26 }, (_, i) => ({ id: `t${i}`, by: i % 3 ? me : mates[i % 9 === 0 ? 0 : 1], at: new Date(t0 - (30 - i) * 3_600_000).toISOString(), text: i === 25 ? NEWEST : words[i % 4] }));
   if (Date.parse(linkExp(iso(12))) <= t0 || Date.parse(linkExp(iso(16))) >= t0) throw new Error("the made-up links end on the wrong days");
   s.pods = { list: [solo, four], share: {} };
+  // Two companies, each referred by Maya and by Wren: Maya first at one, Wren first at the other.
+  const passes: Record<string, unknown>[] = [];
+  s.pipeline[me].entries.slice(0, 2).forEach((e: { id: string; companyId: string; lead?: unknown; log: { at: string; text: string }[] }, i: number) => {
+    const who = [["mem_loop_maya", "Maya"], [GONE, GONE_FIRST]];
+    (i ? who.reverse() : who).forEach(([by, first], k) => {
+      const id = `ps_two${i}${k}`;
+      passes.push({ id, by, to: me, companyId: e.companyId, from: "record", note: "", at: iso(9 - k), status: "taken", answeredAt: iso(8 - k), entryId: e.id });
+      e.lead ??= { passId: id, by };
+      e.log.push({ at: iso(8 - k), text: `${first} referred this to you` });
+    });
+  });
+  s.peers = { teams: [], circles: [], mutes: {}, seen: {}, ...s.peers, passes: [...(s.peers?.passes ?? []), ...passes] };
+  // Maya and Wren each joined from Jordan's invite. Their public ids, as the server under test makes them (lib/table.ts pubId).
+  const pub = (id: string) => `${id[0]}_${createHmac("sha256", String(worldEnv(dir, "").RN_ID_SECRET)).update(id).digest("base64url").slice(0, 12)}`;
+  for (const [id, first] of [["mem_loop_maya", "Maya"], [GONE, GONE_FIRST]]) s.inbox[me].unshift({ id: `connect-joined:${pub(id)}`, at: iso(6), kind: "peer", line: `${first} joined Merlin and is now connected with you`, read: iso(4) });
   writeFileSync(at("intel-seed.json"), JSON.stringify(seed));
   writeFileSync(at("intel.json"), JSON.stringify(s));
 }

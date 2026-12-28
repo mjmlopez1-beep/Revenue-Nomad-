@@ -164,6 +164,9 @@
   .ui3 .cmx .cmx-list > li > .cmx-nopill { display: none; }
   .ui3 .cmx .cmx-list > li > .cmx-go { grid-column: 3; grid-row: 1 / span 2; }
   .ui3 .cmx .cmx-list .cmx-go > :is(.m-btn, .btn, .cn-sent), .ui3 .cmx .cmx-list .cn-sent > .btn { min-width: 0; padding: 0 14px; font-size: var(--m-fs-14); }
+  /* A sent invite reads "Sent", whole, as every phone list says it. */
+  .ui3 .cmx .cmx-list .cn-pill .cn-long { display: none; }
+  .ui3 .cmx .cmx-list .cn-pill .cn-short { display: inline; }
   .ui3 .cmx .cmx-dot { display: none; }
   .ui3 .cmx .cmx-who > span > .cmx-why { display: block; }
   .ui3 .cmx .cmx-wide { display: none; }

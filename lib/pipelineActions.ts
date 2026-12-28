@@ -16,7 +16,7 @@
  * view never carries another member's entry, note or contact. An intro another member asked of
  * this member shows them who asked and the company (as they themselves see it), and nothing else.
  */
-import { firstOrFormer, keptWithoutName } from "./formerName";
+import { firstOrFormer, isReferredLine, keptWithoutName } from "./formerName";
 import { randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, normName, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import { isLooking } from "./look";
@@ -465,6 +465,9 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   // What is due is read on the member's own day, as their pages read it (lib/localDay.ts).
   const today = (view.today = localDay(nowMs, zoneOf(s, me.id)));
   const introById = new Map(log.intros.map((i) => [i.id, i]));
+  /** A "Maya referred this to you" line is about the referral the member took at that moment: is the one who sent it still on Merlin? */
+  const taken = (s.peers?.passes ?? []).filter((q) => q.to === me.id && q.entryId && q.answeredAt);
+  const referrerHere = (e: P.PipelineEntry, at: string) => idx.byId.has(taken.find((q) => q.entryId === e.id && q.answeredAt === at)?.by ?? "");
   // Peers (lib/peers.ts): who passed a lead, and the teams the member is on, by company.
   const teamAt = new Map<string, { id: string; with: string }>();
   for (const t of s.peers?.teams ?? []) {
@@ -519,8 +522,8 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),
       ...(other(e) ? { other: true as const } : {}),
       notes: own ? e.notes.map((n) => ({ ...n, id: P.noteKey(n) })) : e.notes,
-      // Who referred it is kept in the log by first name: once they left Merlin, the line names nobody.
-      log: e.lead && !idx.byId.has(e.lead.by) ? e.log.slice(-30).map((l) => ({ ...l, text: keptWithoutName(l.text) })) : e.log.slice(-30),
+      // Who referred it is kept in the log by first name, one line for each fractional who did: once that one left Merlin, their line names nobody.
+      log: e.log.slice(-30).map((l) => (isReferredLine(l.text) && !referrerHere(e, l.at) ? { ...l, text: keptWithoutName(l.text) } : l)),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
       ...(e.seatId ? { seat: T.pubId(e.seatId) } : {}),
       ...(intro ? { intro: { id: intro.id, by: introWho(intro), status: intro.status, ...(intro.introducer.memberId ? { member: true } : {}), askedAt: intro.askedAt, ...answered(intro, said), ...(P.saidYes(e, intro) ? { yes: true as const } : {}) } } : {}),

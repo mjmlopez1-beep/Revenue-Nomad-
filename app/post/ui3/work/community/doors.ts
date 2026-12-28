@@ -72,3 +72,13 @@ export const doorLine = (first: string, company: string | null, now: boolean): s
 export const seatWords = (company: string, now: boolean): string => `${now ? "is" : "worked"} at ${company}`;
 /** "Fractional CFO" under a name in the way in reads "CFO". */
 export const shortTitle = (title: string): string => title.replace(/^Fractional\s+/i, "");
+
+/** Can anyone here get a card at all? Decided from the list alone, before the member's companies are in: when not, no place is held for one. */
+export const mayHaveDoors = (records: readonly FractionalRec[]): boolean => records.some((r) => canReach(r) && r.seats.some((s) => !!s.co));
+
+/** The list once the cards are in: people already on screen (`drawn`, in order) stay where they stand; the rest follow, without the ones on a card. */
+export function rowsKept<R extends FractionalRec>(all: readonly R[], drawn: readonly string[], onCard: ReadonlySet<string>): R[] {
+  const by = new Map(all.map((r) => [r.id, r]));
+  const had = new Set(drawn);
+  return [...drawn.flatMap((id) => by.get(id) ?? []), ...all.filter((r) => !had.has(r.id) && !onCard.has(r.id))];
+}

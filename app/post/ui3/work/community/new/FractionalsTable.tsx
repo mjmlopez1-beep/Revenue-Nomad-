@@ -14,14 +14,12 @@ import { useApp } from "../../../../shell/pages";
 import { keyOf, leadTitle } from "../../../../fractionalsModel";
 import { WIc } from "../../icons";
 import { Failed, Sheet } from "../../parts";
-import type { FxLook } from "../FractionalsView";
+import { FIRST_ROWS, type FxLook } from "../FractionalsView";
 import type { Door } from "../doors";
 import { INVITE_LIST_MAX, InviteSheetBody } from "../InviteSheet";
 import { HowCredits } from "../pieces";
 import { Ground, Company, Head, Person, PersonAct, RowsWait, num, seatTime } from "./pieces3";
 
-/** Rows before "See more": the first screen of a computer. */
-const FIRST = 9;
 /** Someone a tick can be on: not on Merlin, named, never invited, and Merlin can take an invite for them. */
 const canTick = (r: FractionalRec) => !r.memberId && !r.onMerlin && !r.you && !!r.name && !!r.invite && r.invite.reach !== "copy" && connectStage(r.invite, Date.now()) === "new";
 
@@ -43,9 +41,17 @@ export function FractionalsTable({ x }: { x: FxLook }) {
   };
   const n = picks.size;
   const all = x.doors.length + x.rows.length;
-  const rest = more ? x.shown : x.shown.slice(0, Math.max(0, FIRST - x.doors.length));
-  const left = all - x.doors.length - rest.length;
+  // Late, the first group stands under the people already on screen: none of them moves.
+  const late = x.doors.length > 0 && x.after !== 0;
+  const rest = more ? x.shown : x.shown.slice(0, Math.max(0, FIRST_ROWS - (late ? 0 : x.held || x.doors.length)));
+  const left = x.rows.length - rest.length;
   const row = (r: FractionalRec, d?: Door) => <Row key={r.id} r={r} d={d} x={x} on={picks.has(r.id)} full={full} flip={() => flip(r)} />;
+  const doors = x.doors.length > 0 && (
+    <tbody className="hi" data-doors data-n={x.doors.length}>
+      <Group words="At companies you want" />
+      {x.doors.map((d) => row(d.r, d))}
+    </tbody>
+  );
   return (
     <>
       <Ground>
@@ -126,7 +132,7 @@ export function FractionalsTable({ x }: { x: FxLook }) {
             x.settled ? <div className="cx3-none cmx">{x.noOne}</div> : <RowsWait line="Loading fellow fractionals" />
           ) : (
             <>
-              <table className="cx3-t cx3-fx" data-fx-list>
+              <table className="cx3-t cx3-fx" data-fx-list onClickCapture={x.still}>
                 <thead>
                   <tr>
                     <th scope="col">
@@ -141,17 +147,35 @@ export function FractionalsTable({ x }: { x: FxLook }) {
                     </th>
                   </tr>
                 </thead>
-                {x.doors.length > 0 && (
-                  <tbody className="hi" data-doors data-n={x.doors.length}>
+                {x.held > 0 && (
+                  <tbody className="hi" aria-hidden data-doors-wait>
                     <Group words="At companies you want" />
-                    {x.doors.map((d) => row(d.r, d))}
+                    {Array.from({ length: x.held }, (_, k) => (
+                      <tr key={k} className="cx3-held">
+                        <td colSpan={6}>
+                          <span className="cx3-bone" />
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 )}
+                {!late && doors}
                 {rest.length > 0 && (
-                  <tbody>
-                    {!x.scoped && <Group words={x.doors.length ? "Everyone else, best fit first" : "Everyone, best fit first"} />}
-                    {rest.map((r) => row(r))}
+                  <tbody ref={(el) => void (x.list.current = el)}>
+                    {!x.scoped && <Group words={(x.doors.length && !late) || x.held ? "Everyone else, best fit first" : "Everyone, best fit first"} />}
+                    {(late && x.after ? rest.slice(0, x.after) : rest).map((r) => row(r))}
                   </tbody>
+                )}
+                {late && x.after !== null && (
+                  <>
+                    {doors}
+                    {rest.length > x.after && (
+                      <tbody>
+                        <Group words="Everyone else, best fit first" />
+                        {rest.slice(x.after).map((r) => row(r))}
+                      </tbody>
+                    )}
+                  </>
                 )}
               </table>
               {more && <div ref={x.end} aria-hidden />}
@@ -205,7 +229,7 @@ function Row({ r, d, x, on, full, flip }: { r: FractionalRec; d?: Door; x: FxLoo
       ? { t: "Muted", c: "" }
       : r.connected
         ? { t: "Connected", c: "" }
-        : x.known(r)
+        : x.known(r) && (r.fits || !x.asDrawn(r))
           ? { t: "In your contacts", c: "" }
           : r.fits
             ? { t: "Same clients", c: "" }
