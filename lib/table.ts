@@ -754,7 +754,8 @@ export interface State extends MessagingState {
    */
   members: (Member & { at: string; referredBy?: string; ipHash?: string; proven?: boolean; beta?: { at: string; src?: string }; test?: TestMark; /** Joined since Dec 23, 2026: a seat on file under their name is never theirs by the name alone, they are asked (foundSeatsOf). */ asks?: boolean; /** Joined through "Sent with Merlin" (lib/sentWith.ts): where the line was. */ sentFrom?: SentSrc })[];
   /**
-   * Each member's recent networks as hashes (never the address), newest last, at most IP_KEEP.
+   * Each member's recent networks as hashes (never the address), newest last, at most IP_KEEP. Only those in today's form
+   * are compared (ipHashOf).
    * Seed members too. Written at sign-in and on visits. An invite that joins from one of the
    * inviter's networks earns no bonus.
    */
@@ -2169,6 +2170,7 @@ async function loadServed(): Promise<State> {
     const from = inWorker() ? "file" : await originOf(DATA_DIR, stateFrom?.origin ?? "file");
     serve(s);
     if (seedNow) sayFactsKnown();
+    if (seedNow) sayInvitesUnpaid(s, seedNow);
     // The Postgres mirror (phase A, lib/db/README.md): off unless RN_DB_MIRROR=1 and DATABASE_URL; never waits.
     if (!inWorker()) mirrorLoaded(s, from);
     // As loaded: on the disk already (a repair made on load goes out with the first change, as ever).
@@ -5129,12 +5131,15 @@ function referralBonus(s: State, seed: Seed, inviteeId: string, now: string): { 
  * they each get REFERRAL_BONUS once (referralBonus). A member who joined by no code but claimed seats others invited them
  * to (Profile.invitePay, from activate) gets it once, and each of those inviters too: at most ACTIVATE_INVITERS_PAID, each
  * within their own REFERRAL_LIMIT, none on the member's own network. Once per pair: referralPaid holds the invitee and
- * the ledger's ref holds the pair, so a second "Looks right", a replay or a second claim pays nothing. Returns what the
+ * the ledger's ref holds the pair, so a second "Looks right", a replay or a second claim pays nothing. `was`: they had
+ * finished set-up before this change. Returns what the
  * member got now, and whether an inviter got theirs.
  */
-function payInviteOnSetup(s: State, seed: Seed, memberId: string, now: string): { paid: number; inviter: string | null } {
+function payInviteOnSetup(s: State, seed: Seed, memberId: string, now: string, was: boolean): { paid: number; inviter: string | null } {
   const joined = s.members.find((m) => m.id === memberId);
   if (!joined || s.referralPaid.includes(memberId)) return { paid: 0, inviter: null };
+  // Set up already, and refused by a hash of the old form: the owner decides about these (invitesUnpaid), never their next save.
+  if (was && refusedByOldHash(s, joined)) return { paid: 0, inviter: null };
   const prof = s.profiles[memberId];
   const list = [...new Set(prof?.invitePay ?? [])].filter((id) => id !== memberId && id !== joined.referredBy);
   if (prof) delete prof.invitePay;
@@ -5741,16 +5746,56 @@ const shownBalance = (bal: number) => ({ credits: Math.max(0, bal), owed: Math.m
 
 /** How many recent networks are kept per member. */
 const IP_KEEP = 5;
-/** A network as it is stored: a hash, never the address. */
-const ipHashOf = (ip: string) => createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
-/** Remember a network for a member: newest last, at most IP_KEEP. */
+/** What a network's hash starts with since Dec 28, 2026. */
+const NET_FORM = "2:";
+/**
+ * A network as it is stored: a hash, never the address. Every one is made here, by the join and by visits alike.
+ * One without NET_FORM is from before the server read its visitors' own addresses (Dec 28, 2026): it is of a machine many
+ * members came through, so it says nothing of who shares a network. Those stay stored, as a sign that the member has been
+ * here (signedIn), and are compared with nothing (networksOf).
+ */
+const ipHashOf = (ip: string) => NET_FORM + createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
+const isNetwork = (hash: string | undefined): hash is string => !!hash?.startsWith(NET_FORM);
+/** Remember a network for a member: newest last, at most IP_KEEP. Hashes of the old form stay in front of them, at most as many as there were. */
 function keepIp(s: State, memberId: string, hash: string): void {
   const all = (s.ips ??= {});
-  all[memberId] = [...(all[memberId] ?? []).filter((h) => h !== hash), hash].slice(-IP_KEEP);
+  const had = (all[memberId] ?? []).filter((h) => h !== hash);
+  all[memberId] = [...had.filter((h) => !isNetwork(h)), ...[...had.filter(isNetwork), hash].slice(-IP_KEEP)];
 }
-/** Every network on file for a member: the recent list, and the one a joined account signed up from. */
-const networksOf = (s: State, memberId: string) =>
-  new Set([...(s.ips?.[memberId] ?? []), ...s.members.filter((m) => m.id === memberId && m.ipHash).map((m) => m.ipHash!)]);
+/** Every hash on file for a member, the ones that say nothing too: the recent list, and the one a joined account signed up from. */
+const hashesOf = (s: State, memberId: string): string[] => [...(s.ips?.[memberId] ?? []), ...s.members.flatMap((m) => (m.id === memberId && m.ipHash ? [m.ipHash] : []))];
+/** Every network on file for a member. Only hashes in today's form: an older one never makes two members one person. */
+const networksOf = (s: State, memberId: string) => new Set(hashesOf(s, memberId).filter(isNetwork));
+/**
+ * Invites with no credits though the new member finished set-up, counted for the owner, who decides what becomes of them.
+ * `old`: the ones whose hash from before Dec 28, 2026 is still on their inviter's list, so that alone refused them. An invite
+ * refused as the member joined (joinMember, sameNetwork) kept no inviter and left no trace, so it can't be counted.
+ */
+function invitesUnpaid(s: State): { all: number; old: number } {
+  const n = { all: 0, old: 0 };
+  const paid = new Set(s.referralPaid);
+  for (const m of s.members) {
+    if (!m.referredBy || m.referredBy === m.id || m.test || paid.has(m.id) || !setUp(s, m.id)) continue;
+    n.all++;
+    if (refusedByOldHash(s, m)) n.old++;
+  }
+  return n;
+}
+/** The hash they joined with has the old form and is on their inviter's list: what refused the invite credits before Dec 28, 2026. */
+const refusedByOldHash = (s: State, m: State["members"][number]): boolean =>
+  !!m.referredBy && !!m.ipHash && !isNetwork(m.ipHash) && hashesOf(s, m.referredBy).includes(m.ipHash);
+/** They finished set-up ("Looks right"), and it isn't put off. */
+const setUp = (s: State, memberId: string): boolean => ((p) => !!p?.onboarded && !p.setupLater)(s.profiles[memberId]);
+const invitesUnpaidLine = (n: { all: number; old: number }) => `Invites: ${n.all} finished set-up with no invite credits, ${n.old} of them refused by a network hash of the old form. Nobody was paid.`;
+let invitesSaid = false;
+/** Said once, as the server starts: counts only. */
+function sayInvitesUnpaid(s: State, seed: Seed): void {
+  if (invitesSaid || inWorker() || process.env.NEXT_PHASE === "phase-production-build") return;
+  invitesSaid = true;
+  const n = invitesUnpaid(s);
+  // A made-up list (the checks') with none says nothing.
+  if (n.all || !(seed.demo || madeUpMembers(seed.members))) console.log(invitesUnpaidLine(n));
+}
 
 /** Gmail delivers a.b+tag@gmail.com and ab@googlemail.com to one inbox, so they compare as one address. Other addresses compare as typed. */
 function inboxKey(emailRaw: string): string {
@@ -6623,7 +6668,7 @@ export async function joinMember(
   /** The policy version named beside the button they pressed (lib/policy/words.ts JOIN_AGREE), or nothing. */
   agreeRaw?: unknown,
 ): Promise<Member & { existing?: boolean }> {
-  const ipHash = createHash("sha256").update("rn-ip:" + ip).digest("hex").slice(0, 16);
+  const ipHash = ipHashOf(ip);
   return mutate((s, seed) => {
     const name = stripInvisible(nameRaw).trim().replace(/\s+/g, " ").slice(0, 80);
     const email = stripInvisible(emailRaw).trim().toLowerCase().slice(0, 120);
@@ -6649,6 +6694,7 @@ export async function joinMember(
     const code = String(ref ?? "").trim();
     // A test member's invite code earns nobody anything (State.members[].test).
     const referrer = code ? seed.members.find((m) => inviteCode(m.id) === code) ?? s.members.find((m) => !m.test && inviteCode(m.id) === code) : undefined;
+    // Kept nowhere when it is so: such an invite can't be found or counted later (invitesUnpaid).
     const sameNetwork = !!referrer && networksOf(s, referrer.id).has(ipHash);
     const m = {
       ...joinRecord(name, email, ipHash),
@@ -13725,6 +13771,7 @@ export async function perform(
           const profileWas = JSON.stringify([p.function ?? null, p.icp ?? null, p.before ?? null]);
           const icpWas = JSON.stringify(p.icp ?? null);
           const onboarding = !p.onboarded;
+          const wasSetUp = setUp(s, me.id);
           if (a.function !== undefined) {
             if (a.function && !FUNCTIONS.includes(a.function)) throw new ActionError("Pick a function from the list.");
             p.function = a.function || undefined;
@@ -13784,7 +13831,7 @@ export async function perform(
           startTrialIn(s, me.id, nowMs);
           // Set-up finished ("Looks right", not Not now): the invite bonus to both, once per pair (payInviteOnSetup).
           if (!p.setupLater) {
-            const r = payInviteOnSetup(s, seed, me.id, now);
+            const r = payInviteOnSetup(s, seed, me.id, now, wasSetUp);
             if (r.paid || r.inviter) return { message: `You got ${REFERRAL_BONUS} credits for finishing set-up${r.inviter ? `, and so did ${r.inviter}` : ""}.` };
           }
           return { message: "Saved." };
@@ -15349,7 +15396,7 @@ export async function perform(
             const p0 = (s.profiles[me.id] ??= {});
             p0.invitePay = [...new Set([...(p0.invitePay ?? []), ...inviters.map((i) => i.by)])].slice(0, 50);
             const prof0 = s.profiles[me.id];
-            if (prof0?.onboarded && !prof0.setupLater) mine = payInviteOnSetup(s, seed, me.id, now).paid;
+            if (prof0?.onboarded && !prof0.setupLater) mine = payInviteOnSetup(s, seed, me.id, now, true).paid;
             else bonusWaits = true;
           }
           // A conversation with each of them (connectInvite: once, its first message their note), no bonus there: it is paid above.
@@ -16310,6 +16357,7 @@ export const tableInternals = {
   wayInFor,
   googleOpened,
   // The committed state's graph is built once and shared, as the views share it (viewGraph); a draft's is its own. Read it, never change it.
+  invitesUnpaid, invitesUnpaidLine,
   mutate, graph: viewGraph, memberIndex, seatHolder,
   // This member holds the seat as its owner (seatOwner), as every page and action reads it: its locked facts show to them on every plan.
   ownsSeat: (seed: Seed, s: State, me: Member, seat: EngNode): boolean =>

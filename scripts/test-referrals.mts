@@ -61,6 +61,9 @@ const seed = {
   contacts: [],
 };
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify(seed));
+/** A network's hash as it was before Dec 28, 2026: one machine's, shared by people who have nothing to do with each other. */
+const OLD_HASH = "0123456789abcdef";
+const early = (id: string, name: string) => ({ id, name, email: `${id}@example.com`, title: "", token: `tok-ref-${id}-0001`, at: iso(NOW - 3 * DAY), proven: true, asks: true, referredBy: "mem_ivy", ipHash: OLD_HASH });
 const lapsed = { trialStartedAt: iso(NOW - 40 * DAY), trialEndsAt: iso(NOW - 19 * DAY) };
 writeFileSync(
   path.join(dir, "intel.json"),
@@ -70,7 +73,10 @@ writeFileSync(
     // Both opened the companies before, so a fact on them is a fact anyone can add.
     unlocks: { "c_ref.identity": ["mem_ivy", "mem_cole"], "c_two.identity": ["mem_ivy", "mem_cole"] },
     seen: { mem_ivy: iso(NOW - DAY), mem_cole: iso(NOW - DAY) },
-    profiles: { mem_ivy: { function: "Sales", onboarded: true }, mem_cole: { function: "Finance", onboarded: true } },
+    // Joined from Ivy's code while every hash was one machine's: Rae finished set-up then and got no credits, Lou has yet to finish.
+    members: [early("j_rae", "Rae Refused"), early("j_lou", "Lou Later")],
+    ips: { mem_ivy: [OLD_HASH], j_rae: [OLD_HASH], j_lou: [OLD_HASH] },
+    profiles: { j_rae: { function: "Sales", onboarded: true }, mem_ivy: { function: "Sales", onboarded: true }, mem_cole: { function: "Finance", onboarded: true } },
     // Both are contributors on Free: their trials ended long ago, nothing was ever bought.
     billing: { members: { mem_ivy: lapsed, mem_cole: lapsed }, events: [], payments: [], ended: [] },
   }),
@@ -175,6 +181,12 @@ async function main() {
   };
   const billingOf = async (id: string) => JSON.stringify((await state()).billing?.members?.[id] ?? null);
   const ivyCode = t.inviteCode("mem_ivy");
+  // What the server says as it starts.
+  const said: string[] = [];
+  const log = console.log;
+  console.log = (...a: unknown[]) => void (said.push(a.join(" ")), log(...a));
+  await t.loadState();
+  console.log = log;
   const ivyBilling0 = await billingOf("mem_ivy");
   const coleBilling0 = await billingOf("mem_cole");
 
@@ -318,6 +330,40 @@ async function main() {
   const peersSrc = readFileSync(path.join(import.meta.dirname, "..", "lib/peers.ts"), "utf8");
   const inviteCase = peersSrc.slice(peersSrc.indexOf('case "peer.invite":'), peersSrc.indexOf('case "peer.inviteSeen":'));
   check("inviting a fractional not on Merlin keeps the invite and sends nothing (no mail in peer.invite)", inviteCase.length > 100 && !/mail/.test(inviteCase.replace(/\/\/.*$/gm, "")));
+
+  /* ---------- 7. networks: hashes of the old form say nothing ---------- */
+  console.log("\n7. Hashes from before Dec 28, 2026");
+  const I = t.tableInternals;
+  const unpaidLine = said.filter((l) => l.startsWith("Invites: "));
+  check("the start says once how many finished set-up with no invite credits, and that nobody was paid", unpaidLine.length === 1 && unpaidLine[0] === "Invites: 1 finished set-up with no invite credits, 1 of them refused by a network hash of the old form. Nobody was paid.", unpaidLine);
+  check("counts only: no name, no id, no hash, no address", !/Rae|Ivy|j_|mem_|@|0123456789/.test(unpaidLine.join()), unpaidLine);
+  check("and it is true: Rae was not paid, and is not marked paid", (await referralCredits("j_rae")) === 0 && !(await state()).referralPaid.includes("j_rae"));
+  const ivy7 = await referralCredits("mem_ivy");
+  const rae = await t.perform("tok-ref-j_rae-0001", { type: "profile", function: "Marketing", setupLater: false }, ORIGIN);
+  check("Rae's next save pays nobody: that waits for the owner", rae.message === "Saved." && (await referralCredits("j_rae")) === 0 && (await referralCredits("mem_ivy")) === ivy7, rae.message);
+  skew += DAY + 60_000;
+  const lou = await t.perform("tok-ref-j_lou-0001", { type: "profile", function: "Finance", setupLater: false }, ORIGIN);
+  check("two people with the same old hash get their invite credits", lou.message === `You got ${REFERRAL_BONUS} credits for finishing set-up, and so did Ivy.` && (await referralCredits("j_lou")) === REFERRAL_BONUS && (await referralCredits("mem_ivy")) === ivy7 + REFERRAL_BONUS, lou.message);
+  s = await state();
+  check("the count follows: Rae alone", JSON.stringify(I.invitesUnpaid(s)) === JSON.stringify({ all: 1, old: 1 }), I.invitesUnpaid(s));
+  for (let i = 1; i <= 7; i++) await t.touch(IVY, `10.73.0.${i}`);
+  s = await state();
+  const ivyNets = s.ips?.mem_ivy ?? [];
+  check("the old hash stays stored, beside the five newest networks", ivyNets[0] === OLD_HASH && ivyNets.length === 6 && ivyNets.slice(1).every((h) => /^2:[0-9a-f]{16}$/.test(h)), ivyNets.length);
+  // Dee joined through Ivy's code from elsewhere; Ivy has been on Dee's network since. Same hash, today's form.
+  const m7 = mails.length;
+  await route({ join: { name: "Dee Doorway", email: "dee.doorway@example.com", ref: ivyCode } }, { ip: "10.74.0.1" });
+  const DEE = (await route({ signIn: `${ORIGIN}/?k=${linkIn(mails.slice(m7).find((m) => m.to[0] === "dee.doorway@example.com"))}` }, { ip: "10.74.0.1" })).cookies.find((c) => c.startsWith("rn_table="))?.slice("rn_table=".length) ?? "";
+  const dee = (await state()).members.find((m) => m.email === "dee.doorway@example.com")!;
+  check("the join and a visit store the same hash for one network", /^2:/.test(dee.ipHash ?? "") && dee.referredBy === "mem_ivy");
+  await t.touch(IVY, "10.74.0.1");
+  s = await state();
+  check("(Ivy's visit there has Dee's hash)", !!s.ips?.mem_ivy?.includes(dee.ipHash!));
+  const deeDone = await t.perform(DEE, { type: "profile", function: "Sales", setupLater: false }, ORIGIN);
+  check("two people with the same new hash get none", deeDone.message === "Saved." && (await referralCredits(dee.id)) === 0 && (await referralCredits("mem_ivy")) === ivy7 + REFERRAL_BONUS, deeDone.message);
+  s = await state();
+  check("the count tells the two apart: two without credits, one by an old hash", JSON.stringify(I.invitesUnpaid(s)) === JSON.stringify({ all: 2, old: 1 }), I.invitesUnpaid(s));
+  check("a hash keeps the shape an older version reads: text, in the same places", s.members.every((m) => m.ipHash === undefined || typeof m.ipHash === "string") && Object.values(s.ips ?? {}).every((l) => Array.isArray(l) && l.every((h) => typeof h === "string")));
 
   check("no request left the machine", strays.length === 0, strays);
 }
