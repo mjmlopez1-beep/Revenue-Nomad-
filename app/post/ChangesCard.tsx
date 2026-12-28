@@ -9,7 +9,7 @@
  */
 import { useEffect, useRef, useState } from "react";
 import { dayFor, startWords } from "@/lib/policy/steps";
-import { CHANGES_CARD, STEPS_CARD } from "@/lib/policy/words";
+import { CHANGES_CARD, POLICY_CARD, STEPS_CARD } from "@/lib/policy/words";
 import { IconX } from "../ui/shared";
 import { openSettings } from "./settings/at";
 import type { Ui } from "./ui";
@@ -53,8 +53,9 @@ export function ChangesCard({ c, hand }: { c: Pick<Ui, "me" | "act"> & { waiting
   if (!list.length) return null;
   // Only the steps are new: the card says that, and their own day (counted from now until the server has kept when they saw it).
   const steps = list.length === 1 && list[0].id === "steps" ? c.me.steps : null;
-  const head = !steps ? CHANGES_CARD.head : steps.now ? STEPS_CARD.headNow : STEPS_CARD.head;
-  const lines = !steps ? list.map((x) => x.line) : [steps.now ? STEPS_CARD.lineNow : STEPS_CARD.line(startWords(steps.from ?? dayFor(Date.now())))];
+  const policy = list.length === 1 && list[0].id === "policy";
+  const head = policy ? POLICY_CARD.head : !steps ? CHANGES_CARD.head : steps.now ? STEPS_CARD.headNow : STEPS_CARD.head;
+  const lines = policy ? [POLICY_CARD.line] : !steps ? list.map((x) => x.line) : [steps.now ? STEPS_CARD.lineNow : STEPS_CARD.line(startWords(steps.from ?? dayFor(Date.now())))];
   const close = () => {
     setGone([...gone, ...ids]);
     void c.act({ type: "settings", changesClosed: ids }, { quiet: true, silentError: true });

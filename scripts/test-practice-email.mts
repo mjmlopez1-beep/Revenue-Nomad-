@@ -315,5 +315,25 @@ const leaked = logged.filter((l) => words.some((w) => l.toLowerCase().includes(w
 check("logs carry counts only: no name, email or domain", leaked.length === 0, leaked.slice(0, 3));
 check("  and say what changed, as a count", logged.some((l) => /^practice email: \d+ records? updated$/.test(l)));
 
+/* ---------- their account's data deleted (owner, Dec 28, 2026) ---------- */
+{
+  console.log("\nClosing the account takes the address back off (purgeMember)");
+  const A = await import("../lib/account");
+  const before = await table.loadState();
+  const mine = Object.entries(before.values).filter(([, v]) => v.self?.memberId === "j_pia").map(([k]) => k);
+  const was = Object.fromEntries(mine.map((k) => [k, before.emailHistory?.[k]?.find((r) => r.member === "j_pia")?.value ?? null]));
+  const own = keyOf("j_fay");
+  const ownWas = before.emailHistory?.[`own:${own}`]?.[0]?.value;
+  check("  Pia's address stands on a record of theirs, and the old one is in history", mine.length > 0 && mine.every((k) => before.values[k].value === "pia@lanepartners.test") && Object.values(was).some(Boolean), was);
+  await T.mutate((s: any) => {
+    s.closures = { ...(s.closures ?? {}), ...Object.fromEntries(["j_pia", "j_fay"].map((id) => [id, { at: iso(-31), purgeAt: iso(-1), by: "member", restore: "x" }])) };
+  });
+  await A.purgeDue(Date.now());
+  const s = (await table.loadState()) as any;
+  check("  gone from every record, and the old one is back where there was one", !JSON.stringify(s.values).includes("pia@lanepartners.test") && mine.every((k) => (s.values[k]?.value ?? null) === was[k] && !s.values[k]?.self), mine.map((k) => s.values[k]));
+  check("  the same for an address read from their own website", !!ownWas && s.ownEmails[own].email === ownWas && !s.ownEmails[own].self, s.ownEmails[own]);
+  check("  nobody else's address moved", s.values["p_starter_e_lia1.email"].value === "lia@larkpartners.test", s.values["p_starter_e_lia1.email"]);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

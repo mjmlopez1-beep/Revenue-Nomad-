@@ -25,6 +25,10 @@ export const STEPS_SWITCH = {
 } as const;
 /** The card on Home for whatever is new in their settings. */
 export const CHANGES_CARD = { tab: "Privacy", head: "Your privacy settings are updated.", see: "See settings", later: "Not now", close: "Close" } as const;
+/** The same card when the policy itself is all that is new. */
+export const POLICY_CARD = { head: "The privacy policy is updated.", line: "Nothing to agree to. See what changed." } as const;
+/** Settings, Privacy: what a member let Merlin send to Anthropic. Its rows are lib/policy/yeses.ts YES_WORDS. */
+export const YES_SETTING = { label: "What you let Merlin send to Anthropic", none: "Nothing. Merlin asks you before it sends anything.", some: "Anthropic writes or reads these for Merlin.", back: "Take it back", policy: "Privacy policy", policyLine: "What Merlin keeps, who gets it and how to remove it.", read: "Read it" } as const;
 /** The same card when the recording of steps is all that is new. `day` reads "January 18"; past it, the card says it as it is. */
 export const STEPS_CARD = { head: "Merlin will start recording the steps you take.", line: (day: string) => `Starts ${day}. Turn it off any time.`, headNow: "Merlin records the steps you take.", lineNow: "Turn it off any time." } as const;
 /** Beside each Connect Google, for a member whose pods see names. */

@@ -43,13 +43,13 @@ export const PEOPLE = {
   /** lib/starter/provider.ts, lib/starter/again.ts. */
   lookup:
     "Work emails: to find one, Merlin sends a person's full name with their company's website, or the link to their public profile, to Firecrawl and the lookup services it uses. It may also search the web for that name. Merlin keeps an address only when the service says it is a real work address.",
-  own: "Merlin can also read the email address a fractional publishes on their own business website.",
+  own: "Merlin can also read the email address a fractional publishes on their own business website, for people in the United States only, to invite them to join Merlin or claim their seats, and to show members.",
   sees: "Who sees it: members. A person's work email or phone opens only for a member who spends credits on it. Members earn credits, and can buy them.",
   /** lib/clay/rules.ts neverWhy, lib/california.ts. */
   never:
     "Merlin never looks up an email for someone it knows is in California or outside the United States, or who asked to be removed. Someone whose own place on file is California shows to no member, except to a member who typed them in. Merlin does not know everyone's place.",
   /** lib/table.ts nameOffIn. */
-  off: "Your name, email or phone is on Merlin and you want it off? Use Remove my name. You need no account. It takes them off every company's record there and they stay off. A note a member already wrote to you stays in that member's own Merlin until they delete it. A note they sent you leaves a record of your address and the day for 90 days.",
+  off: "Your name, email or phone is on Merlin and you want it off? Use Remove my name. You need no account. It takes them off every company's record there and they stay off. Drafts of a note to you that nobody has approved are deleted. What a member typed in their own notes or pipeline stays with that member until they delete it. A note they sent you leaves a record of your address and the day for 90 days.",
   ask: "You can also write to us to ask what Merlin has about you, or to correct it.",
 } as const;
 
@@ -105,13 +105,17 @@ export const evidenceMore = (s: Said): string[] => [
     : []),
 ];
 
+/** For the person who gets one (RN_PULSE). */
+export const PULSE_MAIL =
+  "A member you work with can email you what they did that week. Merlin keeps the name and email address that member typed for you, so it can send it. It does not track whether you open it. Stop these emails with one tap in any of them.";
+
 /** lib/proposals/p3/brand.ts, and lib/proposals/brand once RN_P3_BRAND is on. */
 export const brandLine = (s: Said): string | null =>
   s.brand ? `For the look of a proposal, Merlin reads the colors and the logo on the client's own public website.${s.brandPaid ? " When it isn't sure, it asks Firecrawl to look at that page. Only the website's address goes." : ""} Nothing about you or the client's people is sent.` : null;
 
 export const CALLS = {
   granola:
-    "Only if you connect Granola. Merlin asks Granola, as you, for your recent calls with a company or a person: when each was and who was on it, and the title if you ask to see titles. It reads a call's transcript when you pick that call.",
+    "Only if you connect Granola. Merlin asks Granola, as you, for your recent calls with a company or a person: when each was and who was on it, and the title if you ask to see titles. It reads a call's transcript when you pick that call. When you open the list of people to invite, it looks at who was on your recent calls.",
   granolaCalls: " If you turn on a workflow that starts when a call ends, Merlin also looks for calls that ended, and reads the one that starts it.",
   granolaPulse: " If you say yes to weekly updates for a client, Merlin also reads your calls with that client each week.",
   granolaKeeps: " Merlin keeps the connection, encrypted, and no transcript.",
@@ -145,7 +149,7 @@ export const FIRECRAWL_PEOPLE = {
 } as const;
 
 export const CLAY_GETS =
-  "Only if you connect your own Clay account, and only when you tap Enrich with Clay on one person's missing email, or in a workflow you made live. Clay gets that person's full name and their company's website, sent as you and paid with your Clay credits. Never a person Merlin knows is in California or outside the United States, or who asked to be removed.";
+  "Only if you connect your own Clay account, and only when you tap Enrich with Clay on one person's missing email, or in a workflow you made live. Clay gets that person's full name and their company's website, one person at a time, sent as you and paid with your Clay credits. Never their title, email, phone or anything else. Never a person Merlin knows is in California or outside the United States, or who asked to be removed.";
 
 /* ---------- Claude and ChatGPT ---------- */
 

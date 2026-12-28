@@ -94,6 +94,7 @@ import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
 import { changesFor, markChanges } from "./policy/changes";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
+import { YES_WORDS, isYesId, takeYesBack, yesesOf } from "./policy/yeses";
 import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
 import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
@@ -211,7 +212,7 @@ import { VoiceProblem, cleanVoice, type VoiceProfile } from "./voice";
 import { forAll, inJob, inTurn, runSliced } from "./radar/steps";
 import { countMergesSteps, forgetMergeMember, mergeDupesOn, mergeDuplicateCompanies, type CompanyMergeRecord, type MergeCounts } from "./companyMerge";
 import { clayOn } from "./clay/types";
-import { PersonDraftProblem, personDraftsOf, savePersonDraft, type PersonDraft, type PersonDraftsState } from "./personDrafts";
+import { PersonDraftProblem, draftName, personDraftsOf, savePersonDraft, type PersonDraft, type PersonDraftsState } from "./personDrafts";
 import { NoteProblem, addNote, editNote, forgetCompany as forgetCompanyNotes, mergeCompany as mergeCompanyNotes, notesOf, removeNote, type CompanyNote, type CompanyNotesState } from "./companyNotes";
 import { slugOf } from "./paths/match";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
@@ -10612,6 +10613,7 @@ async function fullView(
       ...((d) => (d ? { day1: d } : {}))(day1Of(seed, s, me, nowMs)),
       ...podsMe(s, me.id),
       steps: stepsFor(s, me.id, nowMs, stepsOn()),
+      ...((y) => (y.length ? { yeses: y } : {}))(yesesOf(s, me.id)),
       ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
@@ -14935,6 +14937,12 @@ export async function perform(
             setSteps(s, me.id, a.steps, nowMs);
             return { message: a.steps ? (recordsNow(s, me.id, nowMs) ? STEPS_SWITCH.turnedOn : "On.") : STEPS_SWITCH.turnedOff };
           }
+          // A yes for Merlin to send words of theirs to Anthropic, taken back: that part asks again before its next request.
+          if (a.yesBack !== undefined) {
+            if (!isYesId(a.yesBack)) throw new ActionError("Pick one from the list.");
+            takeYesBack(s, me.id, a.yesBack);
+            return { message: `Taken back: ${YES_WORDS[a.yesBack]}. Merlin asks again first.` };
+          }
           // The card about what is new: on their screen, or closed. An admin looking at Merlin as a member marks nothing.
           if (a.changesShown || a.changesClosed) {
             if (!asThem) markChanges(s, me.id, a.changesClosed ?? a.changesShown, !!a.changesClosed, nowMs);
@@ -15906,6 +15914,8 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
     del(s.peers.mutes);
     del(s.peers.seen);
   }
+  // Before the old addresses go with purgeRest.
+  practiceEmailBack(s, id, nowIso);
   purgeRest(s, id);
   // Facts and records they added to companies stay, attributed to nobody.
   for (const [k, v] of Object.entries(readOf(s.values))) {
@@ -15963,6 +15973,53 @@ function purgeRest(s: State, id: string): boolean {
     any = true;
   }
   return any;
+}
+
+/**
+ * The address a member joined with, off the records it had taken over (lib/practiceEmail.ts), as their account's data goes: the
+ * address that stood there before is back, as it was. With none kept, the record has no email. A record changed since, or a name
+ * that came off, stays as it is.
+ */
+function practiceEmailBack(s: State, id: string, nowIso: string): number {
+  let n = 0;
+  const before = (ref: string) => (s.emailHistory?.[ref] ?? []).find((r) => r.member === id);
+  for (const [k, v] of Object.entries(readOf(s.values))) {
+    if (v.self?.memberId !== id) continue;
+    const old = before(k);
+    if (v.status === "live" && old) s.values[k] = { value: old.value, by: old.by, at: old.at, status: "live" };
+    else if (v.status === "live") delete s.values[k];
+    else s.values[k] = { ...v, value: "", self: undefined };
+    if (s.confirms?.[k]) delete s.confirms[k];
+    n++;
+  }
+  for (const [k, e] of Object.entries(readOf(s.ownEmails ?? {}))) {
+    if (e.self?.memberId !== id) continue;
+    const old = before(`own:${k}`);
+    if (old) {
+      const { self: _self, ...rest } = e; // eslint-disable-line @typescript-eslint/no-unused-vars
+      s.ownEmails![k] = { ...rest, email: old.value, at: old.at };
+    } else delete s.ownEmails![k];
+    n++;
+  }
+  if (n) console.log(`practice email: ${n} taken back at closing ${nowIso.slice(0, 10)}`);
+  return n;
+}
+
+/**
+ * Remove my name, in what members have not sent: the drafts Merlin keeps of a note to that person (State.personDrafts), and the
+ * notes in an outbox nobody has approved yet. A note the member approved is theirs, and its record goes after KEEP_SENT_DAYS.
+ */
+function draftsToOff(s: State, at: Set<string>, name: string): void {
+  const pubs = new Set([...at].map((id) => pubId(id)));
+  const theirs = (n: string) => !!n && removalCovers(name, n);
+  for (const [who, all] of Object.entries(readOf(s.personDrafts ?? {})))
+    for (const k of Object.keys(all)) if (pubs.has(k.slice(0, k.indexOf("|"))) && theirs(draftName(k))) delete s.personDrafts![who][k];
+  type Box = { items: { status: string; companyId: string | null; toName: string | null }[] };
+  const boxes = (s as State & { outbox?: Record<string, Box> }).outbox;
+  for (const [who, b] of Object.entries(readOf(boxes ?? {}))) {
+    const off = (x: Box["items"][number]) => (x.status === "draft" || x.status === "grant") && !!x.companyId && at.has(x.companyId) && theirs(x.toName ?? "");
+    if (b.items?.some(off)) boxes![who].items = b.items.filter((x) => !off(x));
+  }
 }
 
 /** A closed account's inbox hash is blocked: Merlin sends it nothing (lib/email.ts setMailBlock). */
@@ -16818,6 +16875,7 @@ function nameOffIn(s: State, seed: Seed, name: string, company: string, now: str
   n += suggestedOff(s, (cid, x) => at.has(cid) && removalCovers(name, x), now).length;
   // A note a member opened to them and has not said they sent (lib/pipeline.ts OpenedNote) keeps their role alone.
   for (const log of Object.values(s.pipeline ?? {})) for (const o of log.opened ?? []) if (at.has(o.companyId) && o.to.name && removalCovers(name, o.to.name)) delete o.to.name;
+  draftsToOff(s, at, name);
   // Anyone of that name on file there, by research or by a member's hand, is on nobody's record from here on: the graph asks for the mark leaderNameOff leaves.
   for (const p of peopleOnFile(seed, s)) {
     const onFile = at.has(p.companyId) ? valueOf(p, s, "name")?.value : undefined;

@@ -8,11 +8,15 @@
  * One part of 1.9 is for everyone: the steps a member takes in Merlin (#steps on the page), 14 days after Merlin's card about
  * it was on their screen, never sooner (lib/policy/steps.ts).
  *
+ * Version 1.11 (owner, Dec 28, 2026) says every use in full: people who are not members, each use of Anthropic, what a connected
+ * app can do (lib/policy/uses.ts). It asks nobody anything and gives Merlin nothing new: whoever joined with 1.9 or 1.10 sees one
+ * small card that it is updated (lib/policy/changes.ts).
+ *
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
 export const POLICY = {
-  version: "1.10",
+  version: "1.11",
   /** The day this version was released: set it to the release day in the commit that ships it. Never a day still to come (scripts/test-legal.mts). */
   starts: "2026-12-28",
   before: { version: "1.7", effective: "2026-12-15" },
@@ -22,6 +26,11 @@ export const POLICY = {
  * the correction in 1.7 are from that day. It stays readable at /privacy?v=1.9, as it was published.
  */
 export const POLICY_19 = { version: "1.9", starts: "2026-12-24" } as const;
+
+/** Version 1.10 and its day, the same way: /privacy?v=1.10. It named the companies that look at fractionals, and nothing else 1.9 didn't. */
+export const POLICY_110 = { version: "1.10", starts: "2026-12-28" } as const;
+/** A version people joined with before the one of today, and can still read. */
+export const JOINED_WITH: readonly string[] = [POLICY_19.version, POLICY_110.version];
 
 /**
  * How long until something deleted is gone from every backup too, as the policy says it. True of the daily and weekly copies
