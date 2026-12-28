@@ -190,7 +190,7 @@ async function main() {
       const none = await page(undefined, {});
       check("and the version people join with says Money and the people in a deal whether they are on yet or not, each with when it starts, in the owner's own words", [now, none].every((v) => [
         "What you keep in Money: your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email. This starts once Money is on Your pipeline.",
-        "the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type. People, call notes, reminders and prices start once Your pipeline has them.",
+        "the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type. More people on a deal, call notes, reminders and prices start once Your pipeline has them.",
         "all you keep in Money", "Money, once it is on Your pipeline: your clients and what they pay, kept for you alone.",
       ].every((x) => v.whole.split(x).length === 2)) && !none.whole.includes("SOW"), [now, none].map((v) => v.whole.match(/[^.]*\bMoney\b[^.]*\./g)));
     }

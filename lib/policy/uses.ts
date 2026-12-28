@@ -200,7 +200,7 @@ export const RN_CARD_SAYS = [
 
 /** Money and the new Your pipeline (RN_MONEY, RN_PIPE2; owner, Dec 28, 2026) are in 1.11 before every member has them. Each says so in words that stay true: with the switches off, on for some, and on for all. */
 export const MONEY_WHEN = "This starts once Money is on Your pipeline.";
-export const DEAL_WHEN = "People, call notes, reminders and prices start once Your pipeline has them.";
+export const DEAL_WHEN = "More people on a deal, call notes, reminders and prices start once Your pipeline has them.";
 
 /** What a member does in a pod (lib/pods/core.ts StoredPod: the board, Talk, asks, pitches), beside who they know (POD_SEES). leavePod leaves it, podsForget deletes it. */
 export const POD_DOES =

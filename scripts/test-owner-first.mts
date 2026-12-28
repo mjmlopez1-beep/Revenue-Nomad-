@@ -15,6 +15,8 @@
  * The owner is the first address in RN_ADMIN_EMAILS. Every person, company, price and calendar here is made up.
  */
 import { spawnSync } from "node:child_process";
+import React, { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -74,7 +76,8 @@ function world(more?: (state: Any) => void): string {
 }
 function settings(dir: string, more: Record<string, string> = {}) {
   Object.assign(process.env, worldEnv(dir), { RN_ADMIN_EMAILS: ADMINS }, more);
-  for (const k of [...WORLD_UNSET, "RN_MONEY_SOW", ...SWITCHES]) if (!(k in more)) delete process.env[k];
+  // Proposals and Contracts "Coming soon", as members have them now, whatever the run sets.
+  for (const k of [...WORLD_UNSET, "RN_MONEY_SOW", "RN_PROPOSALS", "RN_CONTRACTS_OPEN", ...SWITCHES]) if (!(k in more)) delete process.env[k];
 }
 
 async function routes() {
@@ -253,6 +256,13 @@ try {
     all3(bad);
     is(`"${bad}" is off`, await three(OWNER.token), none);
   }
+  {
+    // The older policy, for members who joined before: it names Money once members have it, so never while Money is the owner's.
+    (globalThis as { React?: unknown }).React = React;
+    const { PrivacyView } = await import("../app/privacy/Privacy");
+    const named = (v: string | null) => (all3(v), /Money, on Your pipeline/.test(renderToStaticMarkup(createElement(PrivacyView, { support: null, next: false }))));
+    is("the 1.7 policy names Money with the switches at 1, and not off or for the owner", [named("1"), named(null), named("owner")], [true, false, false]);
+  }
   // The day Pipeline is everyone's and Money still the owner's.
   set({ RN_PIPE2: "1", RN_BI: "1", RN_MONEY: "owner" });
   is("Pipeline on for everyone and Money for the owner: the owner has both", await three(OWNER.token), [true, true, true, 200, 200]);
@@ -395,6 +405,13 @@ try {
     await read();
     is("...the same when Google leaves it out altogether", await deal("pd_juniper"), off);
     is("...on the screen", await screen("pd_juniper"), ["Meeting", "Draft follow-up", "Tomorrow", "Follow up with Priya tomorrow."]);
+    {
+      const { planShow, setPlanShow } = await import("../lib/soon");
+      const was = { ...planShow() };
+      setPlanShow({ ...was, soon: [] });
+      is("...and once Proposals is open to members, a proposal is what comes after a meeting", await screen("pd_juniper"), ["Meeting", "Draft a note", "Tomorrow", "Send Priya a proposal tomorrow."]);
+      setPlanShow(was);
+    }
     // Away: the calendar is New York's, the computer is in Tokyo.
     events.push(call("d", "2027-01-05T16:30:00-05:00", `priya@${site(CO.norwood[1])}`));
     await read();
@@ -451,6 +468,9 @@ try {
       await p.locator(MONEY).locator("visible=true").first().click();
       await p.waitForSelector(".mo h1", { timeout: 20_000 });
       check("Money opens for the owner", (await p.locator(".mo h1").count()) === 1);
+      const page = async (cookie: string, path = "/privacy?v=1.7") => (await (await fetch(app.base + path, { headers: { accept: "text/html", ...(cookie ? { cookie } : {}) } })).text()).replace(/<script[\s\S]*?<\/script>/gi, "");
+      const seen = await Promise.all(["", ...["bi", "goal", "golden"].map((k) => `rn_table=${moneyToken(k)}`)].map((c) => page(c)));
+      check("the public 1.7 policy doesn't name Money: signed out, the owner, another admin and a member", seen.every((x) => /Version 1\.7/.test(x.replace(/<[^>]*>/g, "")) && !/Money, on Your pipeline/.test(x)), seen.map((x) => [x.length, /Money, on/.test(x)]));
       is("nothing broke", app.errors, []);
     } finally {
       await app.stop();

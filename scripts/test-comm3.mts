@@ -189,6 +189,8 @@ async function pages() {
       const cut = await list.evaluate((el: Element) => { const b = el.getBoundingClientRect().bottom; return [...el.querySelectorAll("button")].some((x) => { const r = x.getBoundingClientRect(); return r.top < b - 6 && r.bottom > b + 6; }) && el.getBoundingClientRect().height > 280; });
       check("the function list opens tall, a row cut at its edge", cut);
       await p.keyboard.press("Escape");
+      // The focus goes back just after the panel has left the page (app/ui/layer.tsx useLayer), so the read waits for that moment.
+      await p.waitForFunction(() => !document.querySelector(".cx3-panel") && document.activeElement?.hasAttribute("data-fx-filters"), null, { timeout: 3000 }).catch(() => {});
       check("Escape closes it and gives the focus back", (await p.locator(".cx3-panel").count()) === 0 && (await p.evaluate(() => document.activeElement?.hasAttribute("data-fx-filters"))));
     }
     const late = async (width: number, height: number, phone: boolean, before?: string) => {
