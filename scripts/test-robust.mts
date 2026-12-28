@@ -904,12 +904,12 @@ console.log("\nThe API's routes");
     "api/paths",
     // The LinkedIn data export (lib/linkedin): the member's cookie, only the derived payload of their own export.
     "api/paths/export",
+    // The company a link from the member's card on Revenue Nomad opens (lib/card/pick.ts, RN_CARD): the member's cookie and a code sealed for them alone; 404 while off.
+    "api/pick",
     // Proposals (lib/proposals): the member's cookie for their own; api/sign: the signer's signed link (one send, 30 days) is the only key.
     // A member's picture (lib/picture.ts): api/picture, the member's cookie for their own (upload, pick an avatar, use a logo, remove);
     // api/picture/[id], a headshot by public id, served only to a viewer who may see that member's name.
     "api/picture",
-    // The company a link from the member's card on Revenue Nomad opens (lib/card/pick.ts, RN_CARD): the member's cookie and a code sealed for them alone; 404 while off.
-    "api/pick",
     "api/picture/[id]",
     // Pods (lib/pods, RN_PODS): the member's cookie, only pods they are in, never an email or a phone; { on: false } while the switch is off.
     "api/pods",
