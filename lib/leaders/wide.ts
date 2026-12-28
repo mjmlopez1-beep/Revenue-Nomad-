@@ -138,6 +138,26 @@ export function startHere(text: string, plain: string | null, sameJob: (role: st
   return sameJob(as) ? plain : null;
 }
 
+/** Words of an earlier job told aside: at another company, before this one. */
+const ELSEWHERE_BEFORE = /\b(?:prior to|before)\s+(?:joining|coming|that)\b|\b(?:previously|formerly)\b/i;
+const NEW_JOB = String.raw`(?:chief|c[efomrti]o\b|president|vice|vp\b|svp\b|evp\b|head\b|director|manager|lead(?:er)?\b|partner|(?:his|her|their|this) (?:current|present)|(?:current|present) (?:role|position))`;
+/** Words that say someone had other jobs at the company before the one on the card. */
+const MOVED_UP = new RegExp(
+  [
+    String.raw`\b(?:became|promot(?:ed|ion)|rose|risen|rising|advanced|elevated|transition(?:ed|ing)|progress(?:ed|ing)|ascended)\b`,
+    String.raw`\b(?:worked|working|moved|climbed|grew|grown) (?:(?:his|her|their) way )?(?:up|into|through|from)\b`,
+    String.raw`\b(?:before|prior to) (?:becoming|being|taking|moving|assuming|stepping|leading|(?:his|her|their) (?:current|present))\b`,
+    String.raw`\b(?:held|holding|filled|served in|worked in)\b[^.;]{0,30}\b(?:roles|positions|capacities|departments|jobs)\b`,
+    String.raw`\b(?:variety|series|number|range) of (?:\w+ ){0,2}(?:roles|positions|jobs)\b`,
+    String.raw`\b(?:started|starting|began|beginning)\b[^.;]{0,30}\bas\b`,
+    String.raw`\b(?:named|appointed|assumed|took (?:on|over)|stepped into|moved to)\b[^.;]{0,30}?\b${NEW_JOB}`,
+    String.raw`\b(?:later|then|since then|eventually|ultimately|subsequently|now)\b[^.;]{0,40}?\b(?:as|serv\w+|becom\w+|leads?|led|oversees|role)\b`,
+  ].join("|"),
+  "i",
+);
+/** The text tells of other jobs at this company, so the day its writer joined is not the day they took the one on the card. */
+export const movedUp = (text: string): boolean => text.split(/(?<=[.;!?])\s+/).some((x) => !ELSEWHERE_BEFORE.test(x) && MOVED_UP.test(x));
+
 /* ---------- a team in one part of a page ---------- */
 
 const flat = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").replace(/[’']/g, "").replace(/[^\p{L}\p{N}& -]+/gu, " ").replace(/\s+/g, " ").trim().toLowerCase();

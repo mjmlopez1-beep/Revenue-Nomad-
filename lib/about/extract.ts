@@ -91,7 +91,7 @@ export function capText(s: string, max = ABOUT_MAX): string {
 /* ---------- reading the HTML ---------- */
 
 /** Attributes of one tag, names lowercased. */
-function attrsOf(tag: string): Record<string, string> {
+export function attrsOf(tag: string): Record<string, string> {
   const out: Record<string, string> = {};
   const re = /([^\s"'<>/=]+)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
   // Skip the tag name.

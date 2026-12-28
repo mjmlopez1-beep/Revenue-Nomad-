@@ -59,6 +59,10 @@ export interface LeaderNow {
   name: string;
   title?: string;
   since?: string;
+  /** When they joined, where the page tells of other jobs there since. */
+  joined?: string;
+  /** Not a leader on file: only that this company's page names them, so they have not left (LeadersRecord.more and aside). */
+  still?: true;
   seenAt: string;
   california?: boolean;
 }
@@ -153,6 +157,10 @@ export function* publicPeopleSteps(x: PublicRows): Generator<void, PublicPeople>
   for (const [i, l] of x.leaders.entries()) {
     if ((++n & 127) === 0) yield;
     const p = { x: l, k: personKey(l.name), i };
+    if (l.still) {
+      if (p.k) nowAt.set(p.k, (nowAt.get(p.k) ?? new Set()).add(l.companyId));
+      continue;
+    }
     add(leadersAt, l.companyId, p);
     if (!p.k) continue;
     add(leadersBy, p.k, p);
@@ -368,7 +376,7 @@ export function* detectMovesSteps(input: MovesInput): Generator<void, PersonMove
     const was = byKey.get(k);
     if (!was || seatIds.has(l.companyId) || !fresh(l.seenAt)) continue;
     // A new leader there (not one who has been there over a year by the page's own words).
-    const since = monthNo(l.since, false);
+    const since = monthNo(l.since ?? l.joined, false);
     if (since !== null && (isoMonth(new Date(x.nowMs).toISOString()) ?? 0) - since > 12) continue;
     for (const w of was) {
       if (w.src !== "team-page" && w.src !== "people") continue;

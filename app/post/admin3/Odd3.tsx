@@ -59,11 +59,11 @@ export function OddRows({ v, busy, keep }: { v: OddView; busy: string | null; ke
   const { of, page, total, rows } = v.list!;
   const x = LISTS[of];
   const from = (page - 1) * PAGE;
-  const say = (r: OddShown) => (r.kept ? (r.kind === "words" ? "Keeps this name" : "Stays on the list") : of === "there" ? LISTS[r.kind].title : of === "unsure" ? `${r.now}, or its whole name` : r.now ? `${v.on ? "Shows" : "Would show"} as ${r.now}` : r.same ? `Same as ${r.same}` : null);
+  const say = (r: OddShown) => (r.kept ? (r.kind === "words" ? "Keeps this name" : "Stays on the list") : of === "there" ? LISTS[r.kind].title : of === "unsure" ? (r.now ? `${r.now}, or its whole name` : "Names no company") : r.now ? `${v.on ? "Shows" : "Would show"} as ${r.now}` : r.same ? `Same as ${r.same}` : null);
   return (
     <article className="a3-card" data-a3-odd={of}>
       <Tab tone={of === "there" || of === "unsure" || of === "kept" ? "moss" : "gold"}>{x.title}</Tab>
-      <h2>{total ? x.head(total) : "No row is left here."}</h2>
+      <h2>{!total ? "No row is left here." : of === "unsure" && rows.some((r) => !r.now) ? `${many(total, "name", "names")} may be no company's own.` : x.head(total)}</h2>
       <ul className="a3-list">
         {rows.map((r) => (
           <li key={r.id}>

@@ -19,6 +19,8 @@ export interface StartOpts {
   dry?: boolean;
   /** funding: the 3-year history. */
   backfill?: boolean;
+  /** about: the read a scan starts, the companies it brought in first (lib/about/afterScan.ts). */
+  afterScan?: true;
   /** about: only these companies (a new member's clients), when due. */
   companyIds?: string[];
 }
@@ -60,6 +62,7 @@ export function startHere(job: WorkerJob, o: StartOpts = {}): void {
   switch (job) {
     case "about":
       if (o.companyIds) void import("../about/run").then((m) => m.readClientsNow(o.companyIds!)).catch(fail);
+      else if (o.afterScan) void import("../about/afterScan").then((m) => m.readAfterScan(o.limit ?? 0)).catch(fail);
       else void import("../about/run").then((m) => m.runAbout(o.limit !== undefined ? { limit: o.limit } : {})).catch(fail);
       return;
     case "leaders":

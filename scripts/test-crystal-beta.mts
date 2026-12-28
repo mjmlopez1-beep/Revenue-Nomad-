@@ -132,7 +132,7 @@ check("hireFnOf: the function the open roles are in", CI.hireFnOf({ engs: [] } a
 
 /* ---------- 6. open roles ---------- */
 console.log("\n6. Open roles behind the signal");
-check("each open role: its title, posted date, function, seniority and its stored posting", ((s) => /openRolesOf\(i\)/.test(s) && /seniorityOf\(r\.title\)/.test(s) && /data-posting/.test(s) && /\? "Posted" : "Seen"\}/.test(s))(readFileSync("app/post/ui3/company/Cards.tsx", "utf8")));
+check("each open role: its title, posted date, function, seniority and its stored posting", ((s) => /openRolesOf\(i\)/.test(s) && /seniorityOf\(r\.title, type\)/.test(s) && /data-posting/.test(s) && /\? "Posted" : "Seen"\}/.test(s))(readFileSync("app/post/ui3/company/Cards.tsx", "utf8")));
 check("Why now lists them", /<WhyNow i=\{i\}[^\n]*roles=\{roles\}/.test(company));
 check("a posting link is only ever a checked web address", /href: webLink\(val\(e\.cells\.posting\)\)/.test(src("app/post/ui3/coIntel.ts")));
 check("the signals over time are one list of dated lines, newest first (no drawing to crowd)", !/<svg/.test(company) && /mergeHistory\(/.test(readFileSync("app/post/ui3/company/Cards.tsx", "utf8")));

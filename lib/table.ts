@@ -89,7 +89,7 @@ import { emailEnabled, sendEmail, setMailBlock } from "./email";
 import { renderDigest } from "./digest";
 import { MAX_ROLES, collectOpenRoles, scanSources, type ScanSource } from "./scan/collect";
 import { paidBack, removeScreenedOut } from "./scan/remove";
-import { TEACHING_WORK, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm } from "./seniority";
+import { TEACHING_WORK, isAssociateLead, isBelowLead, isEntryLevel, juniorPay, keepsNonGtm } from "./seniority";
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
@@ -105,14 +105,14 @@ import { checkPostings, fetchPosting, tooManyClosed, untrustedSites, type Postin
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
-  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
+  ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, pastRecruiting, securityLead, functionOf, openFunction, roleByFunction, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
   stripInvisible, tidy, picksOf, HIDDEN_COMPANY, COMPANY_NAME_MAX, FIND_MIN, FIND_HINT, FIND_NONE, RN_REVENUE, currentValue, standardIndustries, standardList, siteKey, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE,
   SEAT_SCAN_ROLE_FREE, COMPANY_PRICE, COMPANY_PRICE_SAY, REVEAL_DAILY_FREE, REVEAL_DAILY_PRO, EMPTY_OPENS_DAILY, emptyOpensOver, TRIAL_OPENS_DAILY, TRIAL_OPENS_USED, trialCapped, PAID_DETAILS, PEERS_FREE, RATES_PRO_SAY, RATES_PRO, NAME_HIDDEN, OPENS_RULE, type Entity,
   FIX_DAILY_MAX, FIX_LIMIT_SAY, fixable,
 } from "./tableFields";
 import { normalizeHq, type Geo } from "./geo";
 import { roleLevel } from "./roleLevel";
-import { STANDARD_FIELDS, industryByWords, readsAsSoftware, refineIndustry, sendsPeople, toStandard } from "./industryMap";
+import { STANDARD_FIELDS, industryByWords, industryFromWords, readsAsSoftware, refineIndustry, sendsPeople, toStandard } from "./industryMap";
 import { siteDisagrees, verifiedSite } from "./siteCheck";
 import { companyFirm, memberHoldsSeat, purgeFirms, seedFirmIds, stateFirms, type FirmReview, type PurgeStats, type RemovedFirms } from "./firmRemoval";
 import type {
@@ -174,11 +174,12 @@ import { viaWeb } from "./worker/remote";
 import { inWorker } from "./worker/role";
 import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } from "./worker/tiers";
 import {
-  REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, leadersReader, WIDE_READER_VERSION, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
+  REFRESH_DAYS as LEADERS_REFRESH_DAYS, RETRY_DAYS as LEADERS_RETRY_DAYS, KNOWN_DAYS as LEADERS_KNOWN_DAYS, DAILY_BATCH as LEADERS_DAILY_BATCH, leadersReader, READER_VERSION, byWideReader, leadersEnabled, leadersProgress, fnKnow, memberRoles, reportsOf, teamReadAt, teamEvidence, pageKey, leaderDepartureOk, CONFIRM_MEMBERS, type TeamMiss,
   type CompanyLeads, type LeadLine, type LeaderReport, type LeadersOutcome, type LeadersRecord, type LeadersRunSummary, type LeadersTarget,
-  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, REAL_PEOPLE_VERSION, type LeaderFn, type LeaderHow, type LeaderTop,
+  LEADERS_SOURCE, LEADER_RELATIONSHIP, sitesTitle, type LeaderFn, type LeaderHow, type LeaderTop,
 } from "./leaders/types";
 import { mergeFunctions, mergeTop } from "./leaders/pick";
+import { notItsSeat, partSeat, wrongPeopleSeat } from "./leaders/extract";
 import { companyFactsOn, partOn, siteFactsOn, type FactReader, type KeptFacts, type PostingFacts, type PostingOutcome, type PostingSaid, type PostingTarget, type SiteFactKey, type SiteFacts, type SiteRead } from "./facts/types";
 import { bandOf } from "./facts/page";
 import { noAbout } from "./facts/noAbout";
@@ -186,7 +187,7 @@ import { factsKnownLine, hoursOf, saidRaiseLine, sameRaise, type FactsKnown } fr
 import { calledDecider } from "./decidesTitle";
 import { mayTake, mergeFacts, noFacts as noSiteFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
 import { tidyTitle, tidyTitleAt } from "./titleTidy";
-import { TOP_SEAT, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside, setStrangersAside } from "./leaders/real";
+import { TOP_SEAT, falseLeader, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside, setStrangersAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
 import { companyFunding, fundingAdminStats, fundingProgress, type FundingState } from "./funding/types";
 import { raisesByCompany, raisesInState } from "./funding/raises";
@@ -10017,8 +10018,8 @@ export async function todayCounts(token: string | null, sinceIso: string, fn: st
  * view build and the Referral partners page read every seat's, and titles rarely change.
  */
 const belowLeadTitles = new Map<string, boolean>();
-function belowLead(title: string | null): boolean {
-  if (!title) return false;
+function belowLead(title: string | null, type?: string | null): boolean {
+  if (!title || isAssociateLead(title, type)) return false;
   let v = belowLeadTitles.get(title);
   if (v === undefined) {
     v = isBelowLead(title);
@@ -10238,7 +10239,7 @@ async function fullView(
         // Recently hired counts leadership seats only. The stored title decides, whether or not this
         // viewer can see it (SEAT_BUNDLE locks the role of a seat whose holder is on file), and only
         // the flag goes out, never the title.
-        ...(belowLead(live(e, s, "role")) ? { belowLead: true } : {}),
+        ...(belowLead(live(e, s, "role"), live(e, s, "type")) ? { belowLead: true } : {}),
         // A fractional service a firm named (not a leader's seat): fractional friendly, never a hire (isHire).
         ...(e.service ? { service: true } : {}),
         ...(track ? { opened: track.firstSeen.slice(0, 10), closed: track.closedAt ? track.closedAt.slice(0, 10) : null, ...roleTimes(track) } : {}),
@@ -10297,7 +10298,7 @@ async function fullView(
         const rc = er.cells.role;
         if (rc?.s !== "value" || rc.system) continue;
         const fn = er.cells.function?.s === "value" ? er.cells.function.v : null;
-        er.cells.role = { ...rc, v: titleWithout(rc.v, c.name, site, fn ? `Fractional ${fn} role` : "Fractional role") };
+        er.cells.role = { ...rc, v: titleWithout(rc.v, c.name, site, roleByFunction(fn)) };
       }
       // Website, LinkedIn and the About lock with the company; HQ keeps its region.
       for (const k of [...IDENTITY_FIELDS, "hq"]) if (cells[k]) cells[k] = hideIdentity(k, cells[k]);
@@ -12301,7 +12302,7 @@ export async function perform(
         const co = g.companies.get(companyOf("engagement", node.id));
         if (co && lockedFor(co.id)) {
           const fn = live(node, s, "function") ?? functionOf(cell.v);
-          return { entity, id: outId(entity, node.id), field, cell: { ...cell, v: titleWithout(cell.v, co.name, live(co, s, "website") ?? null, fn ? `Fractional ${fn} role` : "Fractional role") } };
+          return { entity, id: outId(entity, node.id), field, cell: { ...cell, v: titleWithout(cell.v, co.name, live(co, s, "website") ?? null, roleByFunction(fn)) } };
         }
       }
       return { entity, id: outId(entity, node.id), field, cell: hide ? hideIdentity(field, cell, { name: (node as CompanyNode).name, sites: [live(node, s, "website")] }) : cell };
@@ -17222,7 +17223,7 @@ export async function partnersView(token: string | null): Promise<PartnersView |
     const type = live(e, s, "type");
     if (type && !FRACTIONAL_TYPES.includes(type)) continue;
     // A Finance Manager or a Content Engineer is no fractional leader: not a hire before or after anyone here.
-    if (belowLead(live(e, s, "role"))) continue;
+    if (belowLead(live(e, s, "role"), live(e, s, "type"))) continue;
     const f = workFn(fnOf(e, s));
     const m = startMonth(live(e, s, "start"));
     if (!f || !m) continue;
@@ -17973,24 +17974,25 @@ const hostOf = (raw: unknown) => {
 };
 const urlKey = (u: string) => u.toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#]+$/, "");
 
-/** A title that is not a GTM seat whatever word it holds: fundraising, billing, recruiting, teaching, or "Talent Acquisition" (its "acquisition" is no growth). */
+/** A title that is not a GTM seat whatever word it holds: security, fundraising, billing, recruiting, teaching, or "Talent Acquisition" (its "acquisition" is no growth). */
 const notGtmTitle = (title: string | null | undefined): boolean => {
   const t = ` ${pastRecruiting(title).toLowerCase()} `;
-  return /\btalent acquisition\b/.test(t) || NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(t));
+  return /\btalent acquisition\b/.test(t) || securityLead(title) || NOT_GTM_DESPITE_WORDS.some(([re]) => re.test(t));
 };
 /**
  * The function of a role the scan stores: the board's own label when it is one of the table's
  * functions (FUNCTIONS), else the one its title names (functionOf). A board's Executive or Other
- * gives way to a title that names a function: a Fractional CFO is Finance.
+ * gives way to a title that names a function: a Fractional CFO is Finance. Work the table has no function for is "Other"
+ * (lib/tableFields.ts openFunction), never nothing: a role with no function is one no filter finds.
  */
-function scanFunction(title: string, boardFn: unknown): string | null {
+function scanFunction(title: string, boardFn: unknown): string {
   const fromTitle = functionOf(title);
   const board = typeof boardFn === "string" && FUNCTIONS.includes(boardFn) ? boardFn : null;
   // A board that files marketing work under Sales gives way to the title (data audit 2026-12-12: an SEO Specialist as Sales).
   if (board === "Sales" && fromTitle === "Marketing" && MARKETING_WORK.test(` ${title.toLowerCase()} `)) return fromTitle;
   if (board && fromTitle && GTM_FUNCTIONS.includes(board) && notGtmTitle(title)) return fromTitle;
   if (board && !((board === "Executive" || board === "Other") && fromTitle && fromTitle !== board)) return board;
-  return fromTitle;
+  return openFunction(title);
 }
 
 /**
@@ -18013,6 +18015,7 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     return sv ? { value: sv, by: "seed", at: "" } : null;
   };
   let changed = 0;
+  const scanned = new Set(s.engagements.filter((e) => e.by === "scan").map((e) => e.id));
   const followed = new Set<string>();
   for (const t of buildTracks(seed, s).values()) {
     if (t.closedAt) continue;
@@ -18027,7 +18030,8 @@ export function remapScanFunctions(s: State, seed: Seed): number {
     // Marketing work the scan once filed as Sales (an SEO Specialist, a content lead) takes Marketing.
     const marketing = !!cur && isSystem(cur.by) && cur.value === "Sales" && MARKETING_WORK.test(` ${String(role?.value ?? "").toLowerCase()} `) && functionOf(role?.value) === "Marketing";
     if (cur && !misfiled && !marketing && (cur.value !== "Executive" || !isSystem(cur.by))) continue;
-    const fn = functionOf(role?.value);
+    // One the scan added with no function takes one, "Other" when the table has none for the work, so a filter finds it.
+    const fn = !cur && role?.value && scanned.has(t.engagementId) ? openFunction(role.value) : functionOf(role?.value);
     // A GTM title already read as its function (the view fills an empty one from the title): only the functions outside GTM were missing.
     if (!fn || fn === "Executive" || (GTM_FUNCTIONS.includes(fn) && !marketing)) continue;
     s.values[k] = { value: fn, by: "scan", at: role?.at || t.firstSeen, status: "live" };
@@ -18131,7 +18135,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
   const due = graphDue();
   for (const x of (Array.isArray(found?.screenedOut) ? found.screenedOut : []).slice(0, 10_000)) if ((typeof x?.url === "string" && keyOfLink(x.url), due())) await breathe();
   // What each listing says by itself, whatever is on file.
-  const read = (raw: ScanCollectResult["roles"][number]) => {
+  const read = (raw: ScanCollectResult["roles"][number], unsure = false) => {
     const company = squeeze(raw?.company, 80);
     const title = squeeze(raw?.title, 120);
     // Compared by key. A name or a title with no letter or digit has an empty key, which would match every other one.
@@ -18142,11 +18146,15 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const links = keepLinks([raw.url, ...(Array.isArray(raw.urls) ? raw.urls.slice(0, 8) : [])].map(cleanUrl));
     // A board's link to a host many companies share (a LinkedIn page) names no company by its host.
     const domain = siteKey(raw.domain) === hostOf(raw.domain) ? hostOf(raw.domain) : null;
-    return { raw, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
+    return { raw, unsure, company, title, coKey, titleKey, links, linkKeys: links.map(urlKey), domain, firm: companyFirm(company), fn: scanFunction(title, raw.function), keeps: keepsNonGtm(title, typeof raw.function === "string" ? raw.function : null, typeof raw.type === "string" ? raw.type : null) };
   };
   const listings: NonNullable<ReturnType<typeof read>>[] = [];
-  for (const raw of (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES)) {
-    const x = read(raw);
+  const passedOver: string[] = [];
+  const sure = (Array.isArray(found?.roles) ? found.roles : []).slice(0, SCAN_MAX_ROLES);
+  // Those whose listing may name nobody come last: a company this scan names too is on file by then.
+  for (const [i, raw] of [...sure, ...(Array.isArray(found?.unsure) ? found.unsure : []).slice(0, SCAN_MAX_ROLES)].entries()) {
+    const x = read(raw, i >= sure.length);
+    if (!x && raw?.url) passedOver.push(String(raw.url)); // listed, and only its name is refused
     if (x) {
       listings.push(x);
       const rate = typeof raw.rate === "string" ? raw.rate : null;
@@ -18204,11 +18212,14 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
     const claimed = (engId: string) => selfHeld(s, engId) && trusted(s.values[fkey(engId, "operator")].memberId!);
 
     const seen = new Set<string>();
-    for (const { raw, company, title, coKey, titleKey, links, linkKeys: keys, domain, firm, fn, keeps } of listings) {
+    for (const { raw, unsure, company, title, coKey, titleKey, links, linkKeys: keys, domain, firm, fn, keeps } of listings) {
       let url = links[0] ?? "";
       const source = squeeze(raw.source, 60) || "scan";
       const key = squeeze(raw.key, 200) || `${coKey}:${titleKey}`;
       let co = (domain ? byHost(domain) : undefined) ?? byName(coKey);
+      // A listing that may name nobody: only a company on file by that name, with a website, says it does. Else no row is made
+      // of it, and a role already on file under its link stays open (stillUp below).
+      if (unsure && !(co && live(co, s, "website"))) continue;
       // A fractional firm, agency or marketplace posting a role is not a client (lib/firms.ts). The scan keeps the listing
       // under the poster with its kind (lib/oppKind.ts posterOf reads the same lists): it is never counted as a company
       // hiring, and counts as demand only when the posting names a client engagement.
@@ -18225,7 +18236,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         const same =
           followed.find((e) => roleSlug(e) === titleKey) ??
           followed
-            .filter((e) => sameRoleTitle(live(e, s, "role"), title) && (!fn || !live(e, s, "function") || live(e, s, "function") === fn))
+            .filter((e) => sameRoleTitle(live(e, s, "role"), title) && (!fn || fn === "Other" || !live(e, s, "function") || live(e, s, "function") === fn))
             .sort((a, b) => Number(!!roles[keyOfEng.get(a.id)!].closedAt) - Number(!!roles[keyOfEng.get(b.id)!].closedAt))[0];
         if (same) k = keyOfEng.get(same.id);
       }
@@ -18376,7 +18387,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       g.engagements.delete(id);
     }
 
-    const sources: ScanSourceResult[] =(Array.isArray(found?.sources) ? found.sources : []).slice(0, 50).map((x) => ({
+    const sources: ScanSourceResult[] = (Array.isArray(found?.sources) ? found.sources : []).slice(0, 50).map((x) => ({
       source: squeeze(x?.source, 60) || "unknown",
       fetched: Math.max(0, Math.round(Number(x?.fetched) || 0)),
       matched: Math.max(0, Math.round(Number(x?.matched) || 0)),
@@ -18453,8 +18464,8 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
 
     // The links each company's own career page listed in this scan: a role the screen passes over is still posted there.
     const listedAt = new Map<string, Set<string>>();
-    /** Links a board of fractional work still lists, too old to come in as new. */
-    const stillUp = new Set((Array.isArray(found?.stillUp) ? found.stillUp : []).slice(0, SCAN_MAX_ROLES).map((u) => keyOfLink(String(u))));
+    /** Links still listed that do not come in as new: too old on a board of fractional work, or left out only for the company's name. */
+    const stillUp = new Set([...(Array.isArray(found?.stillUp) ? found.stillUp : []).slice(0, SCAN_MAX_ROLES), ...passedOver].map((u) => keyOfLink(String(u))));
     const stillListed = (r: RoleTrack) => {
       if (stillUp.size && [r.url, ...(r.urls ?? [])].some((u) => u && stillUp.has(keyOfLink(u)))) return true;
       if (!partOn("pay") || throughAnother(r.kind)) return false;
@@ -18516,6 +18527,7 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
   // Two followed roles that are one role listed twice (filed before the scan matched them) become one. A change of its own,
   // so neither holds the thread long; one a stop leaves undone is done as the server starts.
   const merge = await mutate((s, seed) => mergeDuplicateRoles(s, seed, res.at));
+  await industriesOfHiring(res.at);
   return merge.merged ? { ...res, merged: merge.merged, mergeRefunds: merge.refunded } : res;
 }
 
@@ -18999,22 +19011,23 @@ export async function checkOpenPostings(opts: { fetch: PostingFetch; now?: strin
   return res;
 }
 
-/** Companies on Merlin with a website of their own, for career feed discovery: the most seats on file first. Never a firm or a placeholder. */
+/** Companies on Merlin with a website of their own, for career feed discovery and reading. The likeliest to hire first: a role open now, then the most fractional seats on file. Never a firm or a placeholder. */
 async function careerCompanies(seed: Seed, s: State): Promise<AtsCompany[]> {
   const g = await viewGraphSliced(seed, s, breathe);
   const due = graphDue();
   const seats = new Map<string, number>();
   for (const e of g.engagements.values()) seats.set(e.companyId, (seats.get(e.companyId) ?? 0) + 1);
-  const out: { c: AtsCompany; n: number }[] = [];
+  const hiring = hiringCompanies(s);
+  const out: { c: AtsCompany; n: number; now: number }[] = [];
   for (const c of g.companies.values()) {
     if (due()) await breathe();
     const site = live(c, s, "website");
     const host = hostOf(site);
     // A host many companies share (a LinkedIn page) is no company's own site.
     if (!host || siteKey(site) !== host || !c.name || companyFirm(c.name)) continue;
-    out.push({ c: { name: c.name, domain: host }, n: seats.get(c.id) ?? 0 });
+    out.push({ c: { name: c.name, domain: host }, n: seats.get(c.id) ?? 0, now: Number(hiring.has(c.id)) });
   }
-  return out.sort((a, b) => b.n - a.n || a.c.name.localeCompare(b.c.name)).map((x) => x.c);
+  return out.sort((a, b) => b.now - a.now || b.n - a.n || a.c.name.localeCompare(b.c.name)).map((x) => x.c);
 }
 
 /** The first company on file at each website's host: worked out once for a scan's save, before it changes anything. */
@@ -19189,7 +19202,8 @@ export async function careerSources(opts: { feed?: FeedFetch; site?: SiteFetch; 
   const notTheirs = new Map([...checked].filter(([, ok]) => !ok).map(([d]) => [d, cache[d].board!]));
   const all = { ...cache, ...fresh };
   for (const d of notTheirs.keys()) all[d] = { at: new Date(now).toISOString() };
-  const boards = Object.entries(all).flatMap(([d, e]) => (e.board && byDomain.has(d) ? [{ board: e.board, company: byDomain.get(d)! }] : []));
+  // In the companies' order: when there are more boards than one run reads, the companies hiring now are never the ones left out.
+  const boards = [...byDomain].flatMap(([d, company]) => (all[d]?.board ? [{ board: all[d].board, company }] : []));
   const gone = new Set<string>();
   const sales = new Map<string, number>();
   const teams = new Map<string, Record<string, number>>();
@@ -19256,7 +19270,7 @@ export function runScan(
         }
       }
       // Every role that passed the screen, not the capped list: a role still posted must be seen to stay open.
-      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [] }, from.now);
+      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [], unsure: "unsure" in found ? found.unsure : [] }, from.now);
       // The posting check: open roles whose every posting is clearly closed close now, before the weekly email counts them.
       const postingFetch = from.fetchPosting ?? (test ? null : fetchPosting);
       const posting = postingFetch
@@ -19265,9 +19279,9 @@ export function runScan(
       if (posting) result.postingClosed = posting.closed;
       if (posting?.refunded) result.refunded = (result.refunded ?? 0) + posting.refunded;
       const digests = await sendDigests(result.at, origin).catch((e) => (console.error("digest failed", e), 0));
-      // About texts for the companies without one, from their own websites (RN_ABOUT=1), in the background.
+      // The public facts of the companies this scan brought in, then About texts for the ones without (RN_ABOUT=1), in the background.
       if (aboutEnabled() && settingOf((await loadState().catch(() => null))?.schedule, "about").every !== "off")
-        void import("./worker/dispatch").then((m) => m.startJob("about", { limit: ABOUT_DAILY_LIMIT, wait: true })).catch((e) => console.error("about run failed", e));
+        void import("./worker/dispatch").then((m) => m.startJob("about", { limit: ABOUT_DAILY_LIMIT, afterScan: true, wait: true })).catch((e) => console.error("about run failed", e));
       const notes = result.notes ?? [];
       const said = (what: ScanSourceNote["what"]) =>
         notes.filter((x) => x.what === what).map((x) => `${x.source}, ${x.why.replace(/[.\s]+$/, "")}, last worked ${x.worked ? x.worked.slice(0, 10) : "never"}`).join("; ");
@@ -19467,7 +19481,7 @@ export async function digestList(nowIso: string | undefined, base: string, only?
       .map((e): Listed => {
         const c = g.companies.get(e.companyId);
         const rfn = fnOf(e, s);
-        const fallback = rfn ? `Fractional ${rfn} role` : "Fractional role";
+        const fallback = roleByFunction(rfn);
         const raw = live(e, s, "role");
         const title = raw ? titleWithout(raw, c?.name ?? "", live(c, s, "website") ?? null, fallback).trim() : fallback;
         const geo = geoOf(c, s);
@@ -19776,7 +19790,12 @@ const POSTING_RETRY_DAYS = 10;
 /** Job sites that keep a posting behind a sign-in, and networks where people post: never opened for this. */
 const NOT_A_POSTING_PAGE = /(?:^|\.)(?:linkedin|indeed|glassdoor|ziprecruiter|facebook|instagram|twitter|x|reddit)\.com$/i;
 /** The open postings due a read for what they say (lib/facts/postings.ts): never read first, at the companies that matter most to members, newest first. */
-export async function postingTargets(limit: number, nowIso?: string): Promise<PostingTarget[]> {
+/** Postings read so far this UTC day, for the day's cap. */
+export const postingsReadOn = (s: State, nowMs: number): number => {
+  const day = new Date(nowMs).toISOString().slice(0, 10);
+  return Object.values(s.scan.roles).filter((r) => r.readAt?.slice(0, 10) === day).length;
+};
+export async function postingTargets(limit: number, nowIso?: string, newOnly = false): Promise<PostingTarget[]> {
   if (!postingsRead()) return [];
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now();
@@ -19790,7 +19809,7 @@ export async function postingTargets(limit: number, nowIso?: string): Promise<Po
   const w = at.value;
   const out: (PostingTarget & { w: number; read: number; day: string })[] = [];
   for (const [key, r] of Object.entries(s.scan.roles)) {
-    if (r.closedAt) continue;
+    if (r.closedAt || (newOnly && nowMs - Date.parse(r.firstSeen) > 2 * DAY)) continue;
     const age = r.readAt ? nowMs - Date.parse(r.readAt) : Infinity;
     if (age < (r.readOk ? POSTING_AGAIN_DAYS : POSTING_RETRY_DAYS) * DAY) continue;
     const c = g.companies.get(r.companyId);
@@ -19929,7 +19948,7 @@ const postedLine = (v: FieldValue) => partOn("size") && v.by === "scan" && v.sta
  * Whether a company is due a read of its website: for an About text (`about`), for how it sells
  * (`sells`, only with sellsEnabled), or both. Null when neither.
  */
-function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { domain: string; prev: AboutStatus | null; about: boolean; sells: boolean } | null {
+function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier, hiring = false): { domain: string; prev: AboutStatus | null; about: boolean; sells: boolean } | null {
   // With RN_TIERS on, the company's tier sets the clock (lib/worker/tiers.ts FIELD_DAYS.about); off, the fixed 90 and 30 days.
   const REFRESH_DAYS = tier ? refreshDays("about", tier, true) : ABOUT_REFRESH_DAYS;
   const RETRY_DAYS = tier ? refreshDays("about", tier, false) : ABOUT_RETRY_DAYS;
@@ -19960,12 +19979,14 @@ function aboutDue(s: State, node: CompanyNode, nowMs: number, tier?: Tier): { do
     // Never read for this: a site that was reached before is read now, one that was not waits like any retry.
     return prev.s === "filled" || !!prev.host || !Number.isFinite(age) || age >= RETRY_DAYS * DAY;
   })();
-  return about || sells ? { domain, prev, about, sells } : null;
+  // A company hiring now whose place or size nobody knows, last read before those were: once, now, not when its turn comes.
+  const facts = hiring && companyFactsOn() && !!prev && !prev.facts && (!live(node, s, "hq") || !live(node, s, "employees"));
+  return about || sells || facts ? { domain, prev, about, sells } : null;
 }
 
 /**
  * Companies whose website is due a read, for an About text or for how the company sells: never
- * tried first, then the longest ago. A full pass over every company takes companies / DAILY_LIMIT
+ * tried first (companies hiring now before all others), then the longest ago. A full pass over every company takes companies / DAILY_LIMIT
  * days on the schedule (lib/about/run.ts).
  */
 export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
@@ -19974,10 +19995,13 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   const out: AboutTarget[] = [];
   const g = await viewGraphSliced(seed, s, breathe);
   const tiers = tiersOn() ? companyTiers(seed, s, g, nowMs) : null;
+  const hiring = hiringCompanies(s);
+  const first = new Set<string>();
   for (const node of g.companies.values()) {
     const tier = tiers?.get(node.id) ?? (tiers ? 5 : undefined);
-    const due = aboutDue(s, node, nowMs, tier);
+    const due = aboutDue(s, node, nowMs, tier, hiring.has(node.id));
     if (!due) continue;
+    if (hiring.has(node.id) && (!due.prev || (companyFactsOn() && !due.prev.facts))) first.add(node.id);
     // The website the company's LinkedIn page lists, when our records hold one on another domain; and a marketing site found before.
     const li = siteKey(node.seedFields.linkedinWebsite ?? "");
     const found = due.prev?.site && due.prev.site.of === due.domain ? { domain: due.prev.site.domain, from: due.prev.site.from } : null;
@@ -19995,8 +20019,12 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
   }
   out.sort((a, b) => Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
   // With tiers, tier 1 first, then each tier never read first and longest ago next.
-  return tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
+  const inOrder = tiers ? byTier(out, (t) => (t.tier ?? 5) as Tier) : out;
+  // Companies hiring now that nobody has read yet (a scan's new ones) go before the backlog, whatever their tier.
+  return first.size ? [...inOrder.filter((t) => first.has(t.companyId)), ...inOrder.filter((t) => !first.has(t.companyId))] : inOrder;
 }
+/** Companies with a role a board lists as open, as the last scan left them. */
+export const hiringCompanies = (s: State): Set<string> => new Set(Object.values(s.scan.roles).flatMap((r) => (r.closedAt ? [] : [r.companyId])));
 
 /**
  * Write what a company's website says about how it sells (lib/about/sells.ts): each fact a live
@@ -20019,6 +20047,63 @@ function writeSells(s: State, node: CompanyNode, f: SellFacts, now: string): num
     n++;
   }
   return n;
+}
+
+/**
+ * The industry of a company that has none on file, from its own words: the About on file (not one a member wrote) and its
+ * homepage's title when it was just read (lib/industryMap.ts industryFromWords). A system value by "website", never over
+ * anything: a value removed by an admin, or one under review, stays as it is. Returns whether it wrote one.
+ */
+function ownIndustry(s: State, node: CompanyNode, now: string, title?: string): boolean {
+  const about = wordsForIndustry(s, node);
+  const found = about === null ? null : industryFromWords(node.name, about, title);
+  if (!found) return false;
+  s.values[fkey(node.id, "industry")] = { value: found, by: ABOUT_BY, at: now, status: "live" };
+  return true;
+}
+/** The About to read a company's industry from, or null when it has an industry, or one was taken off. */
+function wordsForIndustry(s: State, node: Pick<CompanyNode, "id" | "seedFields">): string | null {
+  if (node.seedFields.industry || s.values[fkey(node.id, "industry")]) return null;
+  const v = s.values[fkey(node.id, "about")];
+  return v ? (v.status === "live" && isSystem(v.by) ? v.value : "") : (node.seedFields.about ?? "");
+}
+/** The words last read for a company's industry in this process, name and About, that named none: not read again while they stay the same. */
+const industryRead = new Map<string, string>();
+/**
+ * After a scan: companies hiring now whose own words, already on file, name an industry nobody has written down. The words are
+ * read before the change, a few at a time, and only what they name is written inside it, where the words are still the same.
+ * Returns how many were written.
+ */
+async function industriesOfHiring(now: string): Promise<number> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = await viewGraphSliced(seed, s, breathe);
+  const hiring = hiringCompanies(s);
+  for (const id of industryRead.keys()) if (!hiring.has(id)) industryRead.delete(id);
+  const named = new Map<string, { about: string; name: string; value: string }>();
+  const due = graphDue();
+  for (const id of hiring) {
+    const node = g.companies.get(id);
+    const about = node ? wordsForIndustry(s, node) : null;
+    if (!node || !about) continue;
+    const words = `${node.name}\n${about}`;
+    if (industryRead.get(id) === words) continue;
+    const value = industryFromWords(node.name, about);
+    if (value) named.set(id, { about, name: node.name, value });
+    else industryRead.set(id, words);
+    if (due()) await breathe(), due.on();
+  }
+  if (!named.size) return 0;
+  return mutate((st, sd) => {
+    const at = readGraph(sd, st);
+    let n = 0;
+    for (const [id, x] of named) {
+      const node = at.companies.get(id);
+      if (!node || node.name !== x.name || wordsForIndustry(st, node) !== x.about) continue;
+      st.values[fkey(id, "industry")] = { value: x.value, by: ABOUT_BY, at: now, status: "live" };
+      n++;
+    }
+    return n;
+  }, { graph: true });
 }
 
 /** What saveAbout did with each outcome: wrote it, found the same text, kept an About someone else set since, or recorded a skip or failure. */
@@ -20052,7 +20137,10 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
       keepFacts(s, node, o.facts, "about", now);
       // How it sells, from the same read. The status keeps when the site was last tried for it, whatever the About came to.
       const st = about.companies[o.companyId];
+      ownIndustry(s, node, now, o.title);
       if (!st) continue;
+      if (companyFactsOn()) st.facts = true;
+      else if (prev?.facts) st.facts = true;
       // A website that is a login page, and the marketing site read in its place: a system suggestion, never the website itself.
       if (o.host || o.s === "filled" || o.login) {
         if (o.login) st.login = true;
@@ -20117,13 +20205,13 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
       const status: AboutStatus = { s: "filled", at: now, ...(o.hash ? { hash: o.hash } : {}), ...(o.host ? { host: o.host } : {}) };
       if (ours && (stored.value === o.text || (o.hash && prev?.hash === o.hash))) {
         about.companies[o.companyId] = status;
-        industryFromAbout(node, stored.value);
+        industryFromAbout(node, stored.value, o.title);
         return "unchanged";
       }
       s.values[k] = { value: o.text, by: ABOUT_BY, at: now, status: "live" };
       if (stored && !ours) delete s.verifications[k];
       about.companies[o.companyId] = status;
-      industryFromAbout(node, o.text);
+      industryFromAbout(node, o.text, o.title);
       return "filled";
     }
 
@@ -20133,7 +20221,7 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
      * makes a software company. A system value by "website", only where no member or admin set the
      * industry (one of ours is replaced; our records' value stays underneath).
      */
-    function industryFromAbout(node: CompanyNode, text: string) {
+    function industryFromAbout(node: CompanyNode, text: string, title?: string) {
       const k = fkey(node.id, "industry");
       const stored = s.values[k];
       const posted = !!stored && postedLine(stored);
@@ -20146,6 +20234,8 @@ async function saveAboutHere(outcomes: AboutOutcome[], run: AboutRunSummary | nu
         s.values[k] = { value: next, by: ABOUT_BY, at: now, status: "live" };
         delete s.verifications[k];
       } else if (!next && stored && !posted) {
+        // What its own words named, with no label underneath (ownIndustry), stands while they still name it.
+        if (base === null && (membersSpoke(s, k) || industryFromWords(node.name, text, title) === stored.value)) return;
         delete s.values[k];
         delete s.verifications[k];
       }
@@ -20173,7 +20263,7 @@ function crystalModelStats(seed: Seed, s: State, g: Graph, nowMs: number): NonNu
     if (firms.has(e.companyId) || isOpenRole(e, s, tracks) || e.service || (e.source === "Demand scan" && !live(e, s, "operator"))) continue;
     const type = live(e, s, "type");
     if (type && !FRACTIONAL_TYPES.includes(type)) continue;
-    if (belowLead(live(e, s, "role"))) continue;
+    if (belowLead(live(e, s, "role"), live(e, s, "type"))) continue;
     const fn = fnOf(e, s);
     const start = live(e, s, "start");
     if (!fn || fn === "Other" || !start || !/^\d{4}(-\d{2})?$/.test(start)) continue;
@@ -21142,7 +21232,7 @@ export async function leadersTargets(nowIso?: string): Promise<LeadersTarget[]> 
     const tier = tiers?.get(node.id) ?? (tiers ? 5 : undefined);
     const due = leadersDue(s, node, nowMs, tier);
     if (due && !isFirmNode(node, s))
-      out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev, w: w.get(node.id) ?? 0, ...(tier ? { tier } : {}), ...(partOn("place") && live(node, s, "hq") ? { placed: true } : {}) });
+      out.push({ companyId: node.id, name: node.name, domain: due.domain, prev: due.prev, w: w.get(node.id) ?? 0, ...(tier ? { tier } : {}), ...(partOn("place") && live(node, s, "hq") ? { placed: true } : {}), ...((industry) => (industry ? { industry } : {}))(live(node, s, "industry")) });
   }
   const oldRead = (t: LeadersTarget) => !!t.prev && (t.prev.v ?? 1) < leadersReader();
   out.sort(
@@ -21197,34 +21287,98 @@ const leadersHash = (fns: LeadersRecord["functions"]) =>
  * says how many people stayed named (LeadersOutcome.named). `run` is the run so far. Returns how many were stored.
  */
 /**
- * The record on file without whoever only stood beside a customer's job (LeadersOutcome.refused): the same name with the same
- * title, read on the same page. They were never there, so they are nobody's departure, whoever paid to see them has it back
- * once, and the seat they filled is no arrival when it has its real holder (`freed`). Whoever a member added, confirmed or
- * keeps in something of theirs stays, and so does whoever an admin put back.
+ * What reading sites again with better rules took off the records, for the log: counts only, never a name. `aside`: seats set
+ * aside, `unnamed` of them with nobody's name, `customers`: customers taken for leaders, `starts`: start dates let go,
+ * `credits` given back for `facts` that were opened.
  */
-function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord | undefined, now: string): (LeadersRecord & { freed?: Set<string> }) | undefined {
-  if (!prev || !o.refused?.length || (o.status !== "found" && o.status !== "none")) return prev;
+interface LeadersTold { aside: number; unnamed: number; companies: number; customers: number; starts: number; credits: number; facts: number }
+const noneTold = (): LeadersTold => ({ aside: 0, unnamed: 0, companies: 0, customers: 0, starts: 0, credits: 0, facts: 0 });
+/** The same since this process started, so the last line of a night has it all. */
+const toldSoFar = noneTold();
+const toldLine = (x: LeadersTold): string =>
+  `seats set aside ${x.aside} (${x.unnamed} with no name) at ${x.companies} companies, customers taken off ${x.customers}, start dates let go ${x.starts}, credits given back ${x.credits} for ${x.facts} opened facts`;
+/** The record on file as the save below reads it: the seats an earlier reader filled by mistake are out of it (`freed`), and `stays` says a member has someone in one. */
+type PrevLeaders = LeadersRecord & { freed?: Set<string>; stays?: true };
+/**
+ * The record on file without what an earlier read got wrong:
+ *  - whoever only stood beside a customer's job (LeadersOutcome.refused): the same name with the same title, read on the same
+ *    page. A customer's name is not kept anywhere
+ *  - moved into `aside` as the ones below are: a president of one part of the company whom an earlier reader took for its top leader
+ *    (`part`). Their page still names them, so they have not left
+ *  - moved into the record's `aside`, where an admin can put it back (adminLeaderBack): what the rules of READER_VERSION 8 turn away in an earlier reader's record: a heading as a name, several people's jobs
+ *    as one title, hiring for others as the People seat, a seat its title does not give ("VP Store Operations" under Operations), and a seat with nobody's name that its own page, read again, does
+ *    not show
+ * They were never there, so they are nobody's departure, whoever paid to see a person who goes has it back once, and the seat
+ * they filled is no arrival when it has its real holder. Whoever a member added, confirmed or keeps in something of theirs
+ * stays, and so does whoever an admin put back.
+ */
+function notTheirs(s: State, seed: Seed, o: LeadersOutcome, prev: LeadersRecord | undefined, now: string, told: LeadersTold, company?: string | null): PrevLeaders | undefined {
+  if (!prev || (o.status !== "found" && o.status !== "none")) return prev;
+  const older = (prev.by ?? 1) < READER_VERSION;
+  if (!older && !o.refused?.length) return prev;
   let kept: ReturnType<typeof membersPeople> | null = null;
+  const shown = new Set(o.shown ?? []);
   const gone: string[] = [];
-  const wrong = (l: LeaderFn | undefined, others = false): boolean => {
-    if (!l?.name || !l.title || l.how !== "team page" || (l.held && !others)) return false;
-    const pages = [l.page, l.url].filter((u): u is string => !!u).map((u) => pageKey(u));
-    if (!o.refused!.some((r) => r.title === l.title && sameName(r.name, l.name!) && pages.includes(pageKey(r.url)))) return false;
-    if ((kept ??= membersPeople(s, seed, false))(o.companyId, l.name)) return false;
+  /** Whoever is a customer: gone, never put aside. */
+  const customers = new Set<LeaderFn>();
+  let stays = false;
+  const pagesOf = (l: LeaderFn) => [l.page, l.url].flatMap((u) => (u ? [pageKey(u) ?? ""] : []));
+  /** The seat is one its own title no longer gives: told by the title alone, or by the same page read again without them in it. Someone filed under another function now has moved, not gone. */
+  const misfiled = (fn: string, l: LeaderFn, title: string): boolean => {
+    const has = (x: LeaderFn | undefined) => !!x?.name && sameName(x.name, l.name!);
+    if (!fn || has(o.functions[fn]) || [...Object.values(o.functions), o.top].some((x) => has(x) && x!.title === title)) return false;
+    return partSeat(fn, title, !!o.recruits) || (pagesOf(l).some((u) => shown.has(u)) && notItsSeat(fn, title, !!o.recruits));
+  };
+  const wrong = (fn: string, l: LeaderFn | undefined, others = false): boolean => {
+    if (!l || (l.held && !others)) return false;
+    // Nobody's name: it goes when the page it was read on shows its people again and not that seat.
+    if (!l.name || !l.title) return older && l.how === "team page" && !o.functions[fn] && pagesOf(l).some((u) => shown.has(u));
+    const said = l.how === "team page" && o.refused?.find((r) => (!r.part || older) && r.title === l.title && sameName(r.name, l.name!) && pagesOf(l).includes(pageKey(r.url) ?? "-"));
+    const why = older && !l.held ? falseLeader(l, company) : null;
+    if (!said && why !== "name" && why !== "title" && !(older && !l.held && (wrongPeopleSeat(fn, l.title, !!o.recruits) || (!others && misfiled(fn, l, l.title))))) return false;
+    if ((kept ??= membersPeople(s, seed, false))(o.companyId, l.name)) {
+      stays = l.held = true;
+      return false;
+    }
     gone.push(l.name);
+    if (said && !said.part) customers.add(l);
     return true;
   };
-  const freed = new Set(Object.keys(prev.functions).filter((fn) => wrong(prev.functions[fn])));
-  const top = wrong(prev.top) ? undefined : prev.top;
-  const more = prev.more?.filter((l) => !wrong(l, true));
-  if (!gone.length) return prev;
-  for (const name of new Set(gone)) for (const f of PERSON_FIELDS_SOLD) if (s.unlocks[fkey(leaderPersonId(o.companyId, name), f)]) refundPaid(s, fkey(leaderPersonId(o.companyId, name), f), now);
-  const { top: _t, more: _m, ...rest } = prev; // eslint-disable-line @typescript-eslint/no-unused-vars
-  return { ...rest, functions: Object.fromEntries(Object.entries(prev.functions).filter(([fn]) => !freed.has(fn))), ...(top ? { top } : {}), ...(more?.length ? { more } : {}), freed };
+  const freed = new Set(Object.keys(prev.functions).filter((fn) => wrong(fn, prev.functions[fn])));
+  const topWrong = wrong("", prev.top);
+  const more = prev.more?.filter((l) => !wrong(l.fn ?? "", l, true));
+  if (!freed.size && !topWrong && more?.length === prev.more?.length) return stays ? { ...prev, stays } : prev;
+  const { top, more: _m, aside: was, ...rest } = prev; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const left: PrevLeaders = { ...rest, functions: Object.fromEntries(Object.entries(prev.functions).filter(([fn]) => !freed.has(fn))), ...(top && !topWrong ? { top } : {}), ...(more?.length ? { more } : {}), freed, ...(stays ? { stays } : {}) };
+  // Someone whose seat was wrong and who is still on the site, or in another seat, is still on file: what was opened stands.
+  const here = [...namedLeaders(o), ...namedLeaders(left)];
+  for (const name of new Set(gone)) if (!here.some((l) => sameName(l.name, name))) for (const f of PERSON_FIELDS_SOLD) if (s.unlocks[fkey(leaderPersonId(o.companyId, name), f)]) {
+    const from = s.ledger.length;
+    told.facts += refundPaid(s, fkey(leaderPersonId(o.companyId, name), f), now);
+    for (let k = from; k < s.ledger.length; k++) told.credits += s.ledger[k].delta;
+  }
+  told.customers += customers.size;
+  const hid = [...freed].filter((fn) => !customers.has(prev.functions[fn]));
+  const topHid = topWrong && !!top && !customers.has(top);
+  if (!hid.length && !topHid) return { ...left, ...(was ? { aside: was } : {}) };
+  told.companies++;
+  told.aside += hid.length + (topHid ? 1 : 0);
+  told.unnamed += hid.filter((fn) => !prev.functions[fn].name).length;
+  const aside: NonNullable<LeadersRecord["aside"]> = { ...was, ...(topHid ? { top } : {}), ...(hid.length ? { functions: { ...was?.functions, ...Object.fromEntries(hid.map((fn) => [fn, prev.functions[fn]])) } } : {}) };
+  // "A new leader" said of one of them goes with them, as at the start (setAside).
+  const falseNews = (x: { companyId: string; fn: string }) => x.companyId === o.companyId && (x.fn === "Executive" ? topHid : hid.includes(x.fn));
+  const news = (s.leaderArrivals ?? []).filter(falseNews);
+  if (news.length) {
+    aside.arrivals = [...(was?.arrivals ?? []), ...news];
+    s.leaderArrivals = s.leaderArrivals!.filter((x) => !falseNews(x));
+  }
+  return { ...left, aside };
 }
 export const saveLeaders = viaWeb("saveLeaders", saveLeadersHere);
 function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | null, nowIso?: string): Promise<number> {
+  const told = noneTold();
   return mutate((s, seed) => {
+    Object.assign(told, noneTold());
     const now = nowIso ?? new Date().toISOString();
     const all = (s.leaders ??= {});
     const g = readGraph(seed, s);
@@ -21236,7 +21390,8 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     s.leaderDepartures = (s.leaderDepartures ?? []).filter((x) => nowMs - Date.parse(x.at) < 180 * DAY_MS);
     for (const o of outcomes) {
       if (!g.companies.has(o.companyId)) continue;
-      const prev = notTheirs(s, seed, o, all[o.companyId], now);
+      const onFile = all[o.companyId] as LeadersRecord | undefined;
+      const prev = notTheirs(s, seed, o, onFile, now, told, g.companies.get(o.companyId)!.name);
       // Where the company is, by its own pages, goes on file first: whether anyone may be named there is read from it below.
       keepFacts(s, g.companies.get(o.companyId)!, o.facts, "leaders", now);
       const counts = { pages: o.pages, ...(o.team ? { team: true } : {}), ...(o.press ? { press: true } : {}), ...(o.robots ? { robots: o.robots } : {}) };
@@ -21251,10 +21406,11 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
           if (!functions[fn] && l.held) functions[fn] = l;
           else if (!functions[fn] && l.how === "team page" && !samePage(l) && nowMs - Date.parse(l.seenAt) <= LEADERS_KNOWN_DAYS * DAY_MS) functions[fn] = l;
         const found = Object.keys(functions).length > 0;
-        // The wider reader (RN_SITE_FACTS=1) reads more people on the very same page, and drops some an earlier one took: between
-        // the two, someone new or gone says nothing of the company. Only what one reader read twice is a change.
+        // Every reader takes some people another one does not, files some titles elsewhere, and dates some seats differently, on
+        // the very same page: between two readers, someone new or gone says nothing of the company, whatever the page dates.
+        // Only what one reader read twice is a change, so a new rule never makes news by itself.
         const by = prev?.by ?? 1;
-        const sameReader = by === leadersReader() || (!partOn("people") && by < WIDE_READER_VERSION);
+        const sameReader = by === leadersReader();
         // A leader on file is gone: only when the last read and this one both read the site (a failure keeps what was on
         // file), the leader was read on a team page, and that same page was read again and showed people without them.
         // A page cut short or drawn by script shows nobody (lib/leaders/run.ts), so it never makes a leader "leave".
@@ -21272,22 +21428,20 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         // A leader on file now that wasn't before: only when both reads reached the site and a team page both times (a
         // team page read for the first time lists everyone as new), and not one the page says has been there for over a year.
         // An older reader's team flag with nobody read from the page (teamEvidence) is no first read to compare with.
-        if (prev && leadersReadOk(prev) && prev.team && teamEvidence(prev) && o.team) {
+        if (prev && sameReader && leadersReadOk(prev) && prev.team && teamEvidence(prev) && o.team) {
           // Kept two years: the first wave reads sales leader churn over 24 months (lib/radar/wave1.ts); each signal reads its own window.
           s.leaderArrivals = (s.leaderArrivals ?? []).filter((x) => nowMs - Date.parse(x.at) < 730 * DAY_MS);
           // A new CEO: the top leader by rank 0 on both reads, by a different name. Function Executive, never a name kept here.
           const topName = (t: LeaderTop | undefined) => (t && t.rank === 0 && t.name ? t.name.toLowerCase().replace(/[^a-z]+/g, " ").trim() : "");
-          if (sameReader && topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
+          if (topName(prev.top) && topName(o.top) && topName(prev.top) !== topName(o.top))
             s.leaderArrivals.push({ companyId: o.companyId, fn: "Executive", kind: o.top!.kind, level: "C-level", at: now });
-          const olderRead = (prev.by ?? 1) < REAL_PEOPLE_VERSION;
           for (const [fn, l] of Object.entries(o.functions)) {
-            // A seat an older reader filled with a page's heading (LeadersRecord.aside) is no first read to compare with.
-            if (prev.functions[fn] || prev.freed?.has(fn) || (olderRead && prev.aside?.functions?.[fn]) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
+            if (prev.functions[fn] || prev.freed?.has(fn) || !FUNCTIONS.includes(fn) || fn === "Other") continue;
             const since = /^\d{4}(-\d{2})?$/.test(l.since ?? "") ? l.since! : undefined;
-            const sinceMs = since ? Date.UTC(Number(since.slice(0, 4)), since.length > 4 ? Number(since.slice(5, 7)) - 1 : 11, 1) : NaN;
-            if (Number.isFinite(sinceMs) && nowMs - sinceMs > 365 * DAY_MS) continue;
-            // Read by another reader last time: new only when the page itself says since when.
-            if (!sameReader && !Number.isFinite(sinceMs)) continue;
+            // Someone who joined over a year ago and moved up since is no new leader there either (LeaderFn.joined).
+            const been = since ?? (/^\d{4}(-\d{2})?$/.test(l.joined ?? "") ? l.joined! : undefined);
+            const beenMs = been ? Date.UTC(Number(been.slice(0, 4)), been.length > 4 ? Number(been.slice(5, 7)) - 1 : 11, 1) : NaN;
+            if (Number.isFinite(beenMs) && nowMs - beenMs > 365 * DAY_MS) continue;
             s.leaderArrivals.push({ companyId: o.companyId, fn, kind: l.kind, level: l.level, ...(since ? { since } : {}), at: now });
           }
         }
@@ -21296,13 +21450,23 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         const teamMiss: TeamMiss | undefined = !o.team && o.teamMiss ? { ...o.teamMiss, at: now } : undefined;
         // The same leaders as the last read (and a team page read before): the reading keeps the day it was first seen.
         const hash = leadersHash(functions);
-        const sameReading = !!prev && prev.hash === hash && (!!prev.teamAt || !o.team);
+        // A start date an earlier reader took from the year someone joined: gone from the seat, and from the news of it. No member
+        // pays for a leader's date, so nothing is owed for it, and the leaders are the same ones as before.
+        const undated = by < READER_VERSION ? Object.entries(prev?.functions ?? {}).filter(([fn, l]) => l.since && l.how === "team page" && functions[fn] && !functions[fn].since && (!l.name || (!!functions[fn].name && sameName(functions[fn].name!, l.name)))) : [];
+        if (by < READER_VERSION && prev?.top?.since && o.top && !o.top.since && sameName(o.top.name, prev.top.name)) told.starts++;
+        told.starts += undated.length;
+        for (const [fn, l] of undated) for (const x of s.leaderArrivals ?? []) if (x.companyId === o.companyId && x.fn === fn && x.since === l.since) delete x.since;
+        // Another reader's list of the same page is the same reading too: it keeps its day and its key, so no gap there turns
+        // new. A function it had someone in and this one has nobody in is kept quiet until this reader has looked twice.
+        const otherReader = !!prev && !sameReader && (!!prev.readAt || leadersReadOk(prev));
+        const sameReading = !!prev && (otherReader || prev.hash === hash || (!!prev.hash && hash === leadersHash(prev.functions))) && (!!prev.teamAt || !o.team);
+        const quiet = otherReader ? [...new Set([...Object.keys(onFile!.functions), ...(onFile!.quiet ?? [])])].filter((fn) => !functions[fn]) : [];
         const hashAt = sameReading ? prev!.hashAt ?? prev!.teamAt ?? prev!.readAt ?? prev!.checkedAt : now;
         // Names stay only where they may (a United States company, nobody who asked to be removed, a member's own choice).
         const node = g.companies.get(o.companyId);
         const named: Pick<LeadersRecord, "functions" | "top" | "more"> = { functions, top: mergeTop(prev?.top, o.top) ?? (prev?.top?.held ? prev.top : undefined), ...(o.more?.length ? { more: o.more.map((l) => ({ ...l })) } : {}) };
         // Someone this reader no longer takes, or whose place someone else has: whoever a member has stays, beside the others.
-        if (prev && (siteFactsOn() || prev.more || by >= WIDE_READER_VERSION)) {
+        if (prev && (siteFactsOn() || prev.more || prev.stays || byWideReader(by))) {
           const stays = [...Object.values(named.functions), ...(named.top ? [named.top] : []), ...(named.more ?? [])];
           for (const [fn, l] of [...Object.entries(prev.functions), ...(prev.top ? [["", prev.top] as const] : []), ...(prev.more ?? []).map((x) => [x.fn ?? "", x] as const)]) {
             if (!l.name || !l.title || stays.some((x) => x.name && sameName(x.name, l.name!))) continue;
@@ -21316,7 +21480,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         const nameless = partOn("people") && !namesAllowedAt(node, s) && namedLeaders(named).length > 0;
         o.named = keepNamesWhereAllowed(s, seed, node, o.companyId, named, priv);
         all[o.companyId] = {
-          status: found ? "found" : "none", checkedAt: now, ok: true, v: leadersReader(), by: leadersReader(), hash, hashAt, functions, ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
+          status: found ? "found" : "none", checkedAt: now, ok: true, v: leadersReader(), by: leadersReader(), hash: (sameReading && prev!.hash) || hash, hashAt, functions, ...(quiet.length ? { quiet } : {}), ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
           ...(teamUrl ? { teamUrl } : {}), ...(teamMiss ? { teamMiss } : {}),
           ...(named.top ? { top: named.top } : {}), ...(named.more ? { more: named.more } : {}), ...(nameless ? { nameless: true as const } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
@@ -21336,7 +21500,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         o.named = 0;
         all[o.companyId] = {
-          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: leadersReader(), by: prev?.by ?? (prev ? 1 : leadersReader()), ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(o.why ? { why: o.why } : {}), ...counts,
+          status: kept ? "found" : o.status, checkedAt: now, ok: false, v: leadersReader(), by: prev?.by ?? (prev ? 1 : leadersReader()), ...(kept && prev?.hash ? { hash: prev.hash, ...(prev.hashAt ? { hashAt: prev.hashAt } : {}) } : {}), functions, ...(prev?.quiet ? { quiet: prev.quiet } : {}), ...(o.why ? { why: o.why } : {}), ...counts,
           ...(readAt ? { readAt } : {}), ...(teamAt ? { teamAt } : {}), ...(teamAt && prev?.teamUrl ? { teamUrl: prev.teamUrl } : {}), ...(prev?.teamMiss ? { teamMiss: prev.teamMiss } : {}),
           ...(named.top ? { top: named.top } : {}), ...(named.more ? { more: named.more } : {}), ...(prev?.nameless ? { nameless: true as const } : {}), ...(prev?.aside ? { aside: prev.aside } : {}),
         };
@@ -21346,7 +21510,12 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
     offPaidBack(s, seed, now, new Set(outcomes.map((o) => o.companyId)));
     if (run) s.leadersRun = { ...run };
     return n;
-  }, { graph: true });
+  }, { graph: true }).then((n) => {
+    if (!told.aside && !told.customers && !told.starts && !told.credits) return n;
+    for (const k of Object.keys(told) as (keyof LeadersTold)[]) toldSoFar[k] += told[k];
+    console.log(`leaders read again: ${toldLine(told)}. Since the start: ${toldLine(toldSoFar)}`);
+    return n;
+  });
 }
 
 /**
@@ -21375,7 +21544,7 @@ function leadsOf(s: State, companyId: string, hidden: boolean, viewer?: string, 
   // "Checked <day>" says when the leaders shown were read: a later try that could not reach the site does not move it.
   const readAt = r ? r.readAt ?? (leadersReadOk(r) ? r.checkedAt : undefined) : undefined;
   // The page read the same way before this read: "not listed" twice is more than once.
-  const teamFirst = teamAt && r?.hashAt && r.hashAt < teamAt ? r.hashAt : undefined;
+  const teamFirst = teamAt && r?.hashAt && !r.quiet?.length && r.hashAt < teamAt ? r.hashAt : undefined;
   return {
     checkedAt: r?.checkedAt ?? "",
     ...(readAt ? { readAt } : {}),

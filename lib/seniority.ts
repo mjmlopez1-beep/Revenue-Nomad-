@@ -82,11 +82,12 @@ const LADDER: [Seniority, RegExp][] = [
   ],
 ];
 
-/** The seniority a title shows, or null when it shows none ("Fractional Consultant"). */
-export function seniorityOf(title: string | null | undefined): Seniority | null {
+/** The seniority a title shows, or null when it shows none ("Fractional Consultant"). `type`: the seat's, for an Associate Director (isAssociateLead). */
+export function seniorityOf(title: string | null | undefined, type?: string | null): Seniority | null {
   let t = String(title ?? "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
   if (!t) return null;
   t = t.replace(OTHER_SEAT, "");
+  if (isAssociateLead(t, type)) return "Director";
   if (UNDER.test(t)) return "Manager";
   t = t.replace(CREATIVE_DIRECTOR, " craft lead ");
   for (const [level, re] of LADDER) if (re.test(t)) return level;
@@ -99,6 +100,13 @@ export const isDirectorPlus = (title: string | null | undefined): boolean => {
 };
 
 /** Seniorities below Lead. A seat with such a title is no leadership seat. */
+/**
+ * "Associate Director" on a fractional or interim seat: a leader hired for part of a week (owner's rule of Dec 28, 2026). Anywhere
+ * else it stays a level below Director, and so does an "Assistant Director" and an "Associate VP" everywhere.
+ */
+export const isAssociateLead = (title: string | null | undefined, type?: string | null): boolean =>
+  /^(?:fractional|interim)$/i.test(String(type ?? "").trim()) && /\bassoc(?:iate|\.)?\s+director\b/i.test(String(title ?? "")) && !/\b(?:assistant|deputy)\b/i.test(String(title ?? ""));
+
 export const BELOW_LEAD: readonly Seniority[] = ["Manager", "Staff"];
 
 /**
@@ -107,8 +115,8 @@ export const BELOW_LEAD: readonly Seniority[] = ["Manager", "Staff"];
  * "Recently hired" counts leadership seats only, so the server marks a seat whose stored title
  * reads below Lead (EngagementRec.belowLead in lib/table.ts), whether or not the viewer can see it.
  */
-export const isBelowLead = (title: string | null | undefined): boolean => {
-  const s = seniorityOf(title);
+export const isBelowLead = (title: string | null | undefined, type?: string | null): boolean => {
+  const s = seniorityOf(title, type);
   return !!s && BELOW_LEAD.includes(s);
 };
 
@@ -170,6 +178,7 @@ const UNDER_LEVEL = /\b(?:assistant|associate|asst\.?|assoc\.?|deputy)\s+(?:to\s
 export function roleLevel(title: string | null | undefined, type?: string | null): RoleLevel | null {
   const t = String(title ?? "").replace(/[()[\]]/g, " ").replace(/\s+/g, " ").trim();
   if (!t || BARE_FUNCTION.test(t)) return type && /^(fractional|interim)$/i.test(type.trim()) ? "lead" : null;
+  if (isAssociateLead(t, type) && !TEACHING_WORK.test(t)) return "lead";
   if (UNDER_LEVEL.test(t) || TEACHING_WORK.test(t)) return "support";
   const s = seniorityOf(t);
   if (s === "C-level" || s === "VP" || s === "Head" || s === "Director") return "lead";
@@ -212,7 +221,7 @@ export function isLeaderSeat(title: string | null | undefined, type?: string | n
  */
 export function keepsNonGtm(title: string | null | undefined, fn?: string | null, type?: string | null): boolean {
   if (isEntryLevel(title)) return false;
-  return isGtmRole(title, fn) || isDirectorPlus(title) || isLeaderSeat(title, type);
+  return isGtmRole(title, fn) || isDirectorPlus(title) || isLeaderSeat(title, type) || isAssociateLead(title, type);
 }
 
 /** Why a role fails the bar, for drop counts and logs. Null when it is kept. */

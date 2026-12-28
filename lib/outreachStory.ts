@@ -385,7 +385,7 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
       if (!openRoleNow(e, nowMs) || isRecruiterTitle(title) || !mine(f)) continue;
       // Public only when a posting shows it (the demand scan, or a posting link on file): else a member told the exchange.
       const pub = e.source === "Demand scan" || !!cellV(e.cells.posting);
-      out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }) });
+      out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f && f !== "Other" ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }) });
       continue;
     }
     const start = cellV(e.cells.start);

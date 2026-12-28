@@ -13,7 +13,7 @@
  */
 import { createHmac, timingSafeEqual } from "crypto";
 import { alertKindOpen, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { fieldDef } from "../tableFields";
+import { fieldDef, roleByFunction } from "../tableFields";
 import { alertMatches, alertOf, bellOn, countryKey, slackOn, watches, type AlertEvery, type AlertTrigger, type SavedSearch } from "../mcp/alerts";
 import { followsHires, hiresLine, startWords } from "../hired";
 import { listCompanies, newHires, seatAddedTimes, type HireRow } from "../hireAlerts";
@@ -168,7 +168,7 @@ async function scanAlerts(at: string): Promise<void> {
       const place = f.country ? [f.region, country].filter(Boolean).join(", ") : f.hq;
       return {
         companyId: T.pubId(x.e.companyId),
-        label: `${f.function ? `Fractional ${f.function}` : "Fractional"} role ${where}${size}${place ? `, ${place}` : ""}`,
+        label: `${roleByFunction(f.function)} ${where}${size}${place ? `, ${place}` : ""}`,
         about: { name, function: f.function ?? null, industry: f.industry ?? null, employees: f.employees ?? null, revenue: f.revenue ?? null, place: place || null },
       };
     };

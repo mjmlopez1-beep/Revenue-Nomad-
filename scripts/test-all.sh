@@ -477,6 +477,11 @@ run not-people npx tsx scripts/test-not-people.mts
 run truth npx tsx scripts/test-truth.mts
 # What a company's own pages and its postings already say (RN_SITE_FACTS=1, off by default): where it is, how big, since when, what it raised, who leads there, a posting's pay and week, each with a look-alike that must not be taken; kept behind a member's own words, shown where such facts show, the line of companies to read, a whole night against made-up sites (huge, endless, looping pages), the paid page reader (off) and everything as before with the switch off.
 run truth2 env PORT="$PORT" npx tsx scripts/test-truth2.mts
+# A new rule of the leaders' reader is no news: the same pages read by the live reader (scripts/fixtures/leaders-live.json) and then by this one make no arrival, departure, move, alert, signal or gap, and give credits back only for who leads nothing there; the same when a release goes back and forward. Made-up pages, no network.
+run rule-news npx tsx scripts/test-rule-news.mts
+# Companies a scan brings in, and more open roles, each one findable.
+run new-companies npx tsx scripts/test-new-companies.mts
+run more-roles npx tsx scripts/test-more-roles.mts
 run freshten npx tsx scripts/test-fresh-ten.mts
 # Who decides when it is the COO: up to 200 people for every function, above that or with no size RevOps and Operations only,
 # the same on every page, path, tool and email (lib/decidesTitle.ts cooDecides).
@@ -740,6 +745,10 @@ run keepsakes npx tsx scripts/test-keepsakes.mts
 # member's tap, by the same Add as every seat, never a seat twice; the badge only to its owner; the portal's counts; the logs; the key never
 # in the browser's code. In process.
 run rnlink npx tsx scripts/test-rnlink.mts
+# The card Revenue Nomad shows a member on its Overview page (scripts/test-rn-card.mts, lib/card, POST /api/v1/integrations/members/card, RN_CARD): off is
+# 404, the keys, 60 a minute and 10,000 a day with Retry-After, the test key's made-up samples, who is a member, Home's picks as each plan names
+# them, nothing changed by asking, nobody's name, email, phone or pay in an answer, a company set aside gone at once, lengths, logos. In process.
+run rn-card npx tsx scripts/test-rn-card.mts
 # Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
 run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts

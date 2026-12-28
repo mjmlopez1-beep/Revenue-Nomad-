@@ -44,6 +44,7 @@ import { addressWait } from "./post/boneOf";
 import type { RootLook, RootStart } from "@/lib/rootStart";
 import { LandingCtx } from "./landing/skin/landingCtx";
 import { consentPath, takeConnect } from "./oauth/consent/connectReturn";
+import { hasPick, takePick } from "./pickLink";
 
 /* ---------- loading: the shape of what is coming, not a line of gray text ---------- */
 
@@ -341,7 +342,7 @@ function prefetchUi3Page() {
   ui3PageAsked = true;
   const q = new URLSearchParams(window.location.search);
   const p = q.get("p");
-  const page = q.has("c") ? null : p === "table" ? () => import("./post/ui3/Targets") : p === "radar" ? () => import("./post/ui3/Crystal") : !p ? () => import("./post/ui3/Home") : null;
+  const page = q.has("c") || q.has("pick") ? null : p === "table" ? () => import("./post/ui3/Targets") : p === "radar" ? () => import("./post/ui3/Crystal") : !p ? () => import("./post/ui3/Home") : null;
   if (page) void page().catch(() => null);
   // Companies' first 50 rows, asked for beside the app's code (rel19, lib/targetsPage.ts): its first screen draws
   // from them, never waiting for the whole table. The list it opens on: Opportunities, or Watching for ?v=following.
@@ -363,7 +364,8 @@ if (typeof window !== "undefined") {
   const q = new URLSearchParams(window.location.search);
   const member = likelyMember();
   if (!q.has("k")) {
-    if (member) earlyFirst = fetchFirst(window.location.search);
+    // A card's link (?pick=) first asks what it opens (refresh): the first screen is of the address after that.
+    if (member && !q.has("pick")) earlyFirst = fetchFirst(window.location.search);
     // Hiring now waits for the whole table before it lists a role (its counts are never the first screen's few).
     // Opened at its address, the whole table downloads beside the first screen instead of after it has drawn; it is
     // still read and worked through only once the first screen is on screen (refresh takes `early` then).
@@ -566,8 +568,27 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     f?.();
   }, []);
 
+  /** A link from the member's card on Revenue Nomad (?pick=, app/pickLink.ts) became an address the app knows. False: there is none, or nobody is signed in yet. */
+  const pickNote = useRef<string | null>(null);
+  const pickSettled = useCallback(async () => {
+    const r = hasPick() ? await takePick() : null;
+    if (r) pickNote.current = r.say;
+    return !!r;
+  }, []);
+  // Its one sentence, once the app is on screen.
+  const inApp = !!view?.me?.onboarded;
+  useEffect(() => {
+    if (!inApp || !pickNote.current) return;
+    toast(pickNote.current, false, { ms: 12_000 });
+    pickNote.current = null;
+  }, [inApp, toast]);
+
   const refresh = useCallback(async () => {
     const g = ++gen.current;
+    if (await pickSettled()) {
+      earlyFirst = fetchFirst(window.location.search);
+      void loadTradingPost();
+    }
     const firstScreen = earlyFirst;
     earlyFirst = null;
     let signedOut: View | null = null;
@@ -700,7 +721,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     // Any other download is drawn at once, as before: what asked for it may read the new table in its next breath.
     if (behindFirst) startTransition(land);
     else land();
-  }, [toast, onDrawn]);
+  }, [toast, onDrawn, pickSettled]);
   refreshRef.current = refresh;
 
   /**
@@ -733,13 +754,14 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
     async (me?: Me) => {
       if (me && !claimTab(me.id)) return;
       if (!me || me.onboarded) return refresh();
+      await pickSettled();
       if (!onboardingNow) onboardingNow = (await import("./onboard/Onboarding").catch(() => null))?.default ?? null;
       waitingView.current = true;
       setViewReady(false);
       setView((v) => ({ demo: v?.demo ?? false, me, companies: [], stats: v?.stats ?? { companies: 0, engagements: 0, people: 0, fractionalFriendly: 0, openRoles: 0, members: 0, facts: 0, starter: me.credits }, ledger: [], reported: [], email: v?.email ?? false, contact: v?.contact }));
       sync();
     },
-    [refresh, sync],
+    [refresh, sync, pickSettled],
   );
 
   /**
@@ -833,7 +855,7 @@ function App({ start: drawn = null, beta = false, founding = false, landing = nu
         window.history.replaceState(null, "", url.pathname + url.search + url.hash);
       }
       // Just signed in by the link (often the first visit in this browser): the first screen first, as for any member.
-      if (signedInNow && !earlyFirst && !early) {
+      if (signedInNow && !earlyFirst && !early && !hasPick()) {
         earlyFirst = fetchFirst(window.location.search);
         void loadTradingPost();
       }
