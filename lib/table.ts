@@ -2186,7 +2186,10 @@ async function loadServed(): Promise<State> {
     }
     // A name its adder took back before that was marked on the value (FieldValue.back), and someone a member has among the
     // people only the wider reader keeps, when that reader is off: they stay on the record (LeaderFn.held).
-    if (seedNow) markBefore(s, seedNow);
+    if (seedNow) {
+      markBefore(s, seedNow);
+      if (!inWorker()) console.log(outsideLine(s, seedNow, outsidePaidBack(s, seedNow, new Date().toISOString())));
+    }
     // Someone who asked to be taken off and is back on file under another form of their name (namesOffAgain). A count only, never a name.
     const offAgain = seedNow && !inWorker() && Object.keys(s.leadersRemoved ?? {}).length ? namesOffAgain(s, seedNow, new Date().toISOString()) : null;
     if (offAgain !== null) console.log(`Names taken off again at start: ${offAgain}`);
@@ -16439,6 +16442,8 @@ export const tableInternals = {
   // The second reader (lib/sells2/store.ts) writes how a company sells by the same rule the website reader does.
   writeSells,
   markBefore,
+  outsidePaidBack,
+  outsideLine,
   leaderPersonId: (companyId: string, name: string) => leaderPersonId(companyId, name),
   wayInFor,
   googleOpened,
@@ -20408,8 +20413,8 @@ const leaderMayShow = (l: { california?: true }) => nameMayShow({ california: l.
  * Where the company is, for whose names may show. A place one of its own pages gave counts here only with the people part
  * on (RN_SITE_FACTS): without it a page's place neither hides anyone nor shows anyone new, and what stood before it counts.
  */
-function namesGeo(c: Node | undefined, s: State): Geo {
-  const put = c && !partOn("people") ? s.siteFacts?.[c.id]?.put?.hq : undefined;
+function namesGeo(c: Node | undefined, s: State, on = partOn("people")): Geo {
+  const put = c && !on ? s.siteFacts?.[c.id]?.put?.hq : undefined;
   const v = put ? s.values[fkey(c!.id, "hq")] : undefined;
   if (!put || !v || v.value !== put.value || !isSystem(v.by)) return geoOf(c, s);
   if (put.was) return normalizeHq(put.was.value);
@@ -20417,7 +20422,7 @@ function namesGeo(c: Node | undefined, s: State): Geo {
   return f.country ? { country: f.country, region: f.region || null } : f.hq ? normalizeHq(f.hq) : NOWHERE;
 }
 /** (With the people part on, never where the company's own site puts it in another country, whatever Merlin's records say. An HQ a member typed stands.) */
-const namesAllowedAt = (c: Node | undefined, s: State) => !!c && namesGeo(c, s).country === LEADER_NAMES_COUNTRY && !(partOn("people") && outsideUs(s.siteFacts?.[c.id]) && !typedHq(c, s));
+const namesAllowedAt = (c: Node | undefined, s: State, on = partOn("people")) => !!c && namesGeo(c, s, on).country === LEADER_NAMES_COUNTRY && !(on && outsideUs(s.siteFacts?.[c.id]) && !typedHq(c, s));
 /** A name's key (lib/personName.ts) at a company, one way: never the name. */
 const nameMark = (companyId: string, k: string) => (k ? createHmac("sha256", ID_KEY).update(`leader:${companyId}:${k}`).digest("base64url").slice(0, 20) : "");
 /** A person at a company as a one-way key of their first and last name (nameKey), as the page prints it: the record's id. */
@@ -20892,6 +20897,49 @@ function namesTakenOff(s: State, companyOf: (contactId: string) => string | unde
 
 /** Whether a leader a company's website names is one of them: that person, at that company. */
 const takenOffAt = (off: NamesOff, cid: string, name: string) => off.size > 0 && ownKeys(name).some((k) => off.get(k)?.some((x) => x.companyId === cid || x.id === leaderPersonId(cid, x.name)));
+/** A company as the table has it, for where it is: enough for namesAllowedAt, with no table built. */
+function placeNode(s: State, seed: Seed, id: string, seedCo: Map<string, SeedCompany>): Node | undefined {
+  const c = seedCo.get(id);
+  if (c) return { id, seedFields: correctedFields(c, s) };
+  const own = s.companies.find((x) => x.id === id);
+  if (!own) return undefined;
+  const node: CompanyNode = { id, seedFields: { name: own.name }, name: displayCompanyName(own.name) };
+  if (own.by === "scan") researchFill(seed, s, node);
+  return node;
+}
+/**
+ * What members opened of leaders at companies the people part hides for the country their own page says (outsideUs), and shows
+ * without it: the keys, with whose they are. Read with the part on or off: off, it is what turning it on pays back.
+ */
+function outsideOpened(s: State, seed: Seed, only?: Set<string>): { companyId: string; person: string; key: string }[] {
+  const out: { companyId: string; person: string; key: string }[] = [];
+  let seedCo: Map<string, SeedCompany> | null = null;
+  for (const [cid, f] of Object.entries(s.siteFacts ?? {})) {
+    if ((only && !only.has(cid)) || !outsideUs(f) || !s.leaders?.[cid]) continue;
+    const rec = s.leaders[cid];
+    const people = new Set([rec.top, ...Object.values(rec.functions), ...(rec.more ?? [])].flatMap((l) => (l?.name ? [leaderPersonId(cid, l.name)] : [])));
+    const keys = [...people].flatMap((person) => PERSON_FIELDS_SOLD.map((x) => ({ companyId: cid, person, key: fkey(person, x) }))).filter((x) => s.unlocks[x.key]?.length);
+    if (!keys.length) continue;
+    const node = placeNode(s, seed, cid, (seedCo ??= new Map(seed.companies.map((c) => [c.id, c]))));
+    if (namesAllowedAt(node, s, false) && !namesAllowedAt(node, s, true)) out.push(...keys);
+  }
+  return out;
+}
+/** With the people part on, whoever paid to see one of them gets all of it back, once (refundPaid forgets the unlock): at a start, and before a read lets their names go. */
+function outsidePaidBack(s: State, seed: Seed, now: string, only?: Set<string>): number {
+  if (!partOn("people")) return 0;
+  return outsideOpened(s, seed, only).reduce((n, x) => n + refundPaid(s, x.key, now), 0);
+}
+/** At a start: counts only, never a name. With the part off, what turning it on would pay back. */
+function outsideLine(s: State, seed: Seed, back: number): string {
+  if (partOn("people")) return `Leaders at companies whose own page says another country: ${back} paid openings given back.`;
+  const open = outsideOpened(s, seed);
+  const net = new Map<string, number>();
+  const refs = new Set(open.map((x) => x.key));
+  for (const l of open.length ? peek(s.ledger) : []) if (refs.has(l.ref) && (l.reason === "unlock" || l.reason === "refund")) net.set(`${l.memberId} ${l.ref}`, (net.get(`${l.memberId} ${l.ref}`) ?? 0) - l.delta);
+  const paid = open.flatMap((x) => [...new Set(s.unlocks[x.key])].map((m) => net.get(`${m} ${x.key}`) ?? 0)).filter((n) => n > 0);
+  return `Leaders opened at companies whose own page says another country: ${new Set(open.map((x) => x.person)).size} people at ${new Set(open.map((x) => x.companyId)).size} companies, ${paid.length} paid openings, ${paid.reduce((a, b) => a + b, 0)} credits to give back once the people part is on.`;
+}
 /**
  * With the people part on, a leader whose name was taken off is on nobody's record: whoever paid to see anything on them there
  * gets all of it back, once (refundPaid forgets the unlock). Asked when a name comes off, when a company's website is read and
@@ -21423,6 +21471,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
             stays.push(kept);
           }
         }
+        outsidePaidBack(s, seed, now, new Set([o.companyId]));
         const nameless = partOn("people") && !namesAllowedAt(node, s) && namedLeaders(named).length > 0;
         o.named = keepNamesWhereAllowed(s, seed, node, o.companyId, named, priv);
         all[o.companyId] = {
@@ -21443,6 +21492,7 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         const teamAt = prev && teamEvidence(prev) ? prev.teamAt ?? (wasOk && prev.team ? prev.checkedAt : undefined) : undefined;
         // The names on file stay only where they still may; this read kept none of its own.
         const named: Pick<LeadersRecord, "functions" | "top" | "more"> = { functions, ...(prev?.top ? { top: prev.top } : {}), ...(prev?.more ? { more: prev.more } : {}) };
+        outsidePaidBack(s, seed, now, new Set([o.companyId]));
         keepNamesWhereAllowed(s, seed, g.companies.get(o.companyId), o.companyId, named, priv);
         o.named = 0;
         all[o.companyId] = {
