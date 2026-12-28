@@ -480,6 +480,7 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
   const own = ownDays(s, me, nowMs);
   if (own) view.pipe2 = true;
   if (P.moneyOn()) view.money = true;
+  if (own && P.biOn()) view.bi = true;
   for (const e of log.entries) {
     if (!g.companies.has(e.companyId)) continue;
     const days = own?.days(e.companyId) ?? {};

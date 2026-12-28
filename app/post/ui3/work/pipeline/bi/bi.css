@@ -1,0 +1,234 @@
+/* =====================================================================
+   Deals and Money in the look of Dec 28, 2026 (RN_BI): a cool white ground, white cards, green for what is signed, blue for
+   what may be, red for what needs attention, lime for the one main button. Computer first. Everything is under .bi, which only
+   these two pages have, and the rest of Merlin stays as it is.
+   ===================================================================== */
+.ui3.ui3 .bi.bi {
+  --bi-ink: #10201b; --bi-mut: #5a6963; --bi-line: #e3e9e6; --bi-row: #eef2f0; --bi-go: #0e6b4f; --bi-bad: #b8432f; --bi-edge: #d6deda; --bi-field: #d0d9d5;
+  /* The app's own tokens, for the parts of the new Pipeline drawn in here. */
+  --m-bg: #f6f8f7; --m-bg-2: #f6f8f7; --m-panel: #fff; --m-line: #e3e9e6; --m-ink: #10201b; --m-ink-2: #33433d; --m-muted: #5a6963; --m-garden: #0e6b4f; --m-forest-wash: #e4f2ec; --m-sand-wash: #eaefec; --m-gold-wash: #fbeae6; --m-gold-ink: #b8432f; --m-gold: #b8432f; --m-gold-soft: #e9b4a8;
+  color: var(--bi-ink); font-variant-numeric: tabular-nums;
+}
+/* The ground is the page's own column, edge to edge. The dark bar over a phone and a tablet stays dark. */
+.ui3 :is(main, #tp-page):has(.pn.bi), .ui3 .tp-main-page:has(.pn.bi) { background: #f6f8f7; }
+.ui3.ui3:has(.pn.bi) header.m-top { background: #f6f8f7; }
+.ui3 .bi :is(h1, h2, p, ul, dl, dd, table) { margin: 0; }
+.ui3 .bi ul { padding: 0; list-style: none; }
+.ui3.ui3 .bi-page h1 { font: 700 var(--m-fs-28)/1.18 var(--m-f-display); letter-spacing: -.028em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
+.ui3.ui3 .bi-page h2 { font: 700 var(--m-fs-16)/1.28 var(--m-f-display); letter-spacing: -.014em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
+.ui3.ui3 .bi-page small { font-size: var(--m-fs-14); line-height: 1.4; color: var(--bi-mut); font-weight: 500; }
+.ui3 .bi-page { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); padding: 16px 0 24px; }
+.ui3 .bi-page button { font-family: inherit; }
+.ui3 .bi-page .w, .ui3.ui3 .bi-page small.w { color: var(--bi-bad); font-weight: 700; }
+.ui3 .bi-mute { color: var(--bi-mut); }
+
+.ui3 .bi-hd { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.ui3 .bi-hd p { margin-top: 6px; font-size: var(--m-fs-16); color: var(--bi-mut); }
+.ui3 .bi-hd .bi-remind { margin-top: 2px; font-size: var(--m-fs-14); }
+.ui3 .bi-act { display: flex; align-items: center; gap: 10px; flex: none; }
+.ui3 .bi-act.left { flex-wrap: wrap; margin-top: 16px; }
+.ui3 .bi-end { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 18px; }
+.ui3.ui3 .bi .bi-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border: 1px solid var(--bi-edge); border-radius: 11px; background: #fff; color: var(--bi-ink); font: 700 var(--m-fs-14)/1.2 var(--m-f-text); white-space: nowrap; cursor: pointer; }
+.ui3.ui3 .bi .bi-btn img { width: 20px; height: 20px; border-radius: 5px; }
+.ui3.ui3 .bi .bi-btn.lime { background: #c9f24b; border-color: #c9f24b; }
+.ui3.ui3 .bi .bi-btn.tint { background: #e4f2ec; border-color: #e4f2ec; color: var(--bi-go); }
+.ui3.ui3 .bi .bi-btn.full { width: 100%; margin-top: 12px; }
+.ui3.ui3 .bi .bi-btn.low { min-height: 36px; padding: 0 14px; }
+.ui3.ui3 .bi .bi-btn:disabled { opacity: .55; cursor: default; }
+.ui3.ui3 .bi .bi-lk { display: inline; min-height: 0; padding: 0; border: 0; background: none; color: var(--bi-go); font: 700 var(--m-fs-14)/1.4 var(--m-f-text); text-align: left; cursor: pointer; }
+@media (hover: hover) {
+  .ui3.ui3 .bi .bi-btn:hover { background: #f1f5f3; }
+  .ui3.ui3 .bi .bi-btn.lime:hover { background: #d5f56e; }
+  .ui3.ui3 .bi .bi-btn.tint:hover { background: #d5ebe2; }
+  .ui3.ui3 .bi .bi-lk:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+.ui3.ui3 .bi :is(button, select, a, input):focus-visible { outline: 2px solid var(--bi-go); outline-offset: 2px; }
+
+.ui3 .bi-card { background: #fff; border: 1px solid var(--bi-line); border-radius: 16px; box-shadow: 0 1px 2px rgba(16, 32, 27, .04); }
+.ui3 .bi-pd { padding: 18px 20px; }
+.ui3 .bi-g { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 16px; align-items: start; }
+.ui3 .bi-g.alone { grid-template-columns: minmax(0, 1fr); }
+.ui3 .bi-g > div > .bi-card + .bi-card { margin-top: 16px; }
+.ui3 .bi-none { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; padding: 28px 24px; }
+.ui3.ui3 .bi .bi-foot { margin-top: 14px; color: var(--bi-mut); }
+.ui3.ui3 .bi .bi-news { display: block; width: 100%; margin: 0 0 16px; padding: 12px 20px; border: 1px solid var(--bi-line); border-radius: 12px; background: #eaf5f0; color: var(--bi-ink); font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-align: left; cursor: pointer; }
+.ui3 .bi-news b { color: var(--bi-go); margin-left: 6px; }
+
+/* ---------- the four numbers, and the stages ---------- */
+.ui3 .bi-k { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+.ui3 .bi-k.stages { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.ui3 .bi-k.stages.six { grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.55fr); }
+.ui3 .bi-k > div { display: flex; flex-direction: column; min-width: 0; padding: 14px 20px 16px; border-left: 1px solid var(--bi-line); }
+.ui3 .bi-k > div:first-child { border-left: 0; }
+.ui3 .bi-k b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; margin: 2px 0 9px; font: 700 var(--m-fs-28)/1.25 var(--m-f-display); letter-spacing: -.025em; }
+.ui3 .bi-k b i { font: 500 var(--m-fs-14)/1.4 var(--m-f-text); letter-spacing: 0; color: var(--bi-mut); }
+.ui3 .bi-k .bad b { color: var(--bi-bad); }
+.ui3 .bi-bar { position: relative; height: 5px; margin-top: auto; border-radius: 3px; background: #eaefec; overflow: hidden; }
+.ui3 .bi-bar i { display: block; height: 100%; border-radius: 3px; }
+.ui3 .bi-bar i.all { width: 100%; background: #4fa583; }
+.ui3 .bi-bar i.over { position: absolute; left: 0; top: 0; }
+
+/* ---------- the chart ---------- */
+.ui3 .bi-leg { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 20px; margin-bottom: 8px; }
+.ui3 .bi-leg b { font-size: var(--m-fs-16); }
+.ui3 .bi-leg p { display: flex; flex-wrap: wrap; gap: 4px 20px; color: var(--bi-mut); font-size: var(--m-fs-14); }
+.ui3 .bi-leg i { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 7px; vertical-align: -1px; }
+.ui3 .bi-chart { position: relative; }
+.ui3 .bi-chart svg { display: block; }
+.ui3 .bi-chart svg text { font-family: var(--m-f-text); }
+/* A block rises a little under the pointer or the keyboard, and stays put for those who asked for no motion. */
+.ui3 .bi-block { transition: transform .16s ease-out; }
+.ui3 .bi-block.up { transform: translateY(-3px); }
+@media (prefers-reduced-motion: reduce) { .ui3 .bi-block { transition: none; } .ui3 .bi-block.up { transform: none; } }
+.ui3 .bi-months { position: absolute; inset: 0; display: flex; }
+.ui3.ui3 .bi .bi-months button { flex: 1 1 0; min-width: 0; min-height: 0; height: 100%; padding: 0; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+.ui3 .bi-tip { position: absolute; top: 34px; z-index: 2; display: grid; gap: 3px; min-width: 176px; padding: 10px 12px; border: 1px solid var(--bi-line); border-radius: 11px; background: #fff; box-shadow: 0 8px 24px rgba(16, 32, 27, .14); font-size: var(--m-fs-14); pointer-events: none; }
+.ui3 .bi-tip span { display: flex; align-items: center; gap: 7px; color: var(--bi-mut); }
+.ui3 .bi-tip em { margin-left: auto; padding-left: 14px; font-style: normal; font-weight: 700; color: var(--bi-ink); }
+.ui3 .bi-tip i { width: 9px; height: 9px; border-radius: 3px; }
+.ui3 .bi-tip .bad, .ui3 .bi-tip .bad em { color: var(--bi-bad); }
+
+/* ---------- tables ---------- */
+.ui3 .bi-tab { overflow: hidden; }
+.ui3 .bi-tab table { width: 100%; border-collapse: collapse; }
+.ui3 .bi-tab th { padding: 11px 16px; text-align: left; font-weight: 500; font-size: var(--m-fs-14); color: var(--bi-mut); white-space: nowrap; }
+.ui3 .bi-tab td { padding: 9px 16px; border-top: 1px solid var(--bi-row); vertical-align: middle; }
+.ui3 .bi-tab thead + tbody tr:first-child td { border-top-color: var(--bi-line); }
+.ui3 .bi-tab td b { font-weight: 600; }
+.ui3 .bi-tab td small { display: block; }
+.ui3 .bi-tab .r { text-align: right; }
+.ui3 .bi-tab td.r { white-space: nowrap; }
+.ui3.ui3 .bi .bi-tab td .bi-lk { white-space: nowrap; }
+.ui3 .bi-tab tr.on td { background: #eff7f3; }
+@media (hover: hover) { .ui3 .bi-tab:not(.bi-form) tbody tr:hover td { background: #f6faf8; } .ui3 .bi-tab:not(.bi-form) tbody tr.on:hover td { background: #eff7f3; } }
+.ui3.ui3 .bi .bi-who { display: flex; align-items: center; gap: 11px; min-width: 0; min-height: 28px; padding: 0; border: 0; background: none; color: var(--bi-ink); font: 700 var(--m-fs-14)/1.3 var(--m-f-text); text-align: left; }
+.ui3 .bi .bi-who > span:last-child { overflow-wrap: anywhere; }
+.ui3 .bi .bi-who > :first-child { flex: none; }
+.ui3.ui3 .bi button.bi-who { cursor: pointer; }
+.ui3 .bi .bi-who small { display: block; }
+.ui3.ui3 .bi .bi-more { display: block; width: 100%; min-height: 46px; padding: 0 16px; border: 0; border-top: 1px solid var(--bi-row); background: none; color: var(--bi-go); font: 700 var(--m-fs-14)/1.3 var(--m-f-text); text-align: center; cursor: pointer; }
+.ui3 .bi-seg { display: inline-flex; gap: 3px; margin-right: 9px; vertical-align: middle; }
+.ui3 .bi-seg i { width: 14px; height: 5px; border-radius: 3px; background: #dde5e1; }
+.ui3 .bi-seg i.on { background: var(--bi-go); }
+.ui3 .bi-stand { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 28px; }
+.ui3 .bi-stand > * { flex: none; }
+.ui3 .bi-stand:has(> div) > div { display: contents; }
+.ui3.ui3 .bi .bi-day { padding: 0; border: 0; background: none; color: var(--bi-ink); font: 700 var(--m-fs-14)/1.4 var(--m-f-text); cursor: pointer; }
+.ui3 .bi-tabs { display: flex; justify-content: space-between; margin-bottom: 16px; border-bottom: 1px solid var(--bi-line); }
+.ui3 .bi-tabs > * { display: flex; gap: 24px; }
+.ui3.ui3 .bi .bi-tabs button { position: relative; min-height: 40px; padding: 0 0 6px; border: 0; background: none; color: var(--bi-mut); font: 600 var(--m-fs-16)/1.2 var(--m-f-text); cursor: pointer; }
+.ui3.ui3 .bi .bi-tabs :is([aria-current], [aria-pressed="true"]) { color: var(--bi-ink); font-weight: 700; }
+.ui3.ui3 .bi .bi-tabs [aria-current]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2.5px; background: var(--bi-ink); }
+
+/* ---------- the panel at the right ---------- */
+.ui3.ui3 .bi .bi-side h2 { margin-bottom: 12px; }
+/* What one client or one deal needs, under its tag. */
+.ui3.ui3 .bi .bi-side .bi-tag + h2 { font-size: var(--m-fs-20); }
+.ui3 .bi-risks li { display: flex; gap: 11px; padding: 13px 0; border-top: 1px solid var(--bi-row); }
+.ui3 .bi-risks li > :first-child { flex: none; }
+.ui3 .bi-risks li > div { min-width: 0; }
+.ui3 .bi-risks small { display: block; }
+.ui3.ui3 .bi .bi-risks .n { display: block; min-height: 0; padding: 0; border: 0; background: none; color: var(--bi-ink); font: 700 var(--m-fs-14)/1.4 var(--m-f-text); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.ui3 .bi-split { margin-top: 4px; padding-top: 14px; border-top: 1px solid var(--bi-row); }
+.ui3 .bi-risks + .bi-lk + .bi-split { margin-top: 14px; }
+.ui3 .bi-split > div { display: flex; gap: 2px; height: 12px; margin: 10px 0 8px; border-radius: 4px; overflow: hidden; }
+.ui3 .bi-split > div i { flex-basis: 0; min-width: 3px; }
+.ui3 .bi-split ul { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--bi-mut); }
+.ui3 .bi-split li i { display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; }
+.ui3 .bi-id { display: flex; align-items: center; gap: 11px; margin-bottom: 14px; }
+.ui3 .bi-id > :first-child { flex: none; }
+.ui3 .bi-id > div { flex: 1 1 auto; min-width: 0; }
+.ui3 .bi-id > div b { display: block; font-size: var(--m-fs-16); overflow-wrap: anywhere; }
+.ui3.ui3.ui3 .bi .bi-id > h2:first-child { flex: 1 1 auto; margin: 0; }
+.ui3.ui3 .bi .bi-x { display: grid; place-items: center; width: 36px; height: 36px; min-height: 0; padding: 0; margin: -4px -8px -4px 0; border: 0; border-radius: 9px; background: none; color: var(--bi-mut); cursor: pointer; }
+.ui3.ui3 .bi .bi-logo { min-height: 0; padding: 0; border: 0; background: none; cursor: pointer; }
+.ui3.ui3 .bi .bi-worth { flex: none; min-height: 0; padding: 0; border: 0; background: none; color: var(--bi-ink); font: 700 var(--m-fs-16)/1.3 var(--m-f-text); cursor: pointer; }
+.ui3 .bi-tag { display: inline-block; margin-bottom: 9px; padding: 4px 9px; border-radius: 7px; background: #fbeae6; color: var(--bi-bad); font: 700 var(--m-fs-14)/1.3 var(--m-f-text); }
+.ui3 .bi-tag.calm { background: #e4ece8; color: var(--bi-ink); }
+.ui3 .bi-sub { margin: -6px 0 12px; color: var(--bi-mut); }
+.ui3 .bi-kv > p { padding: 10px 0 2px; font-weight: 700; }
+.ui3 .bi-kv > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--bi-row); }
+.ui3 .bi-kv dd { display: flex; align-items: baseline; justify-content: flex-end; gap: 12px; text-align: right; }
+.ui3 .bi-kv dd b { font-weight: 700; }
+.ui3 .bi-kv .bad { color: var(--bi-bad); }
+.ui3 .bi-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 9px 0 12px; }
+.ui3.ui3 .bi .bi-two .bi-btn { padding: 0 6px; }
+.ui3 .bi-two > :only-child { grid-column: 1 / -1; }
+.ui3 .bi-q { display: block; margin-top: 18px; }
+.ui3 .bi-ended { margin-top: 14px; border-top: 1px solid var(--bi-row); }
+.ui3 .bi-ended .bi-q { margin-top: 14px; }
+.ui3.ui3 .bi .bi-did { display: block; margin: 0 auto 12px; }
+.ui3.ui3 .bi .bi-else { display: block; margin-top: 10px; }
+.ui3 .bi-parts li + li { border-top: 1px solid var(--bi-row); }
+.ui3.ui3 .bi .bi-parts button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 0; border: 0; background: none; color: var(--bi-ink); font: 500 var(--m-fs-14)/1.4 var(--m-f-text); text-align: left; cursor: pointer; }
+.ui3 .bi-parts i { flex: none; width: 11px; height: 11px; border-radius: 3px; background: #a9b7b1; }
+.ui3 .bi-parts .signed { background: #0e6b4f; } .ui3 .bi-parts .stay { background: #bfe0d1; } .ui3 .bi-parts .sign { background: #cbd8f6; }
+.ui3 .bi-parts span { min-width: 0; } .ui3 .bi-parts small { display: block; }
+.ui3 .bi-parts em { margin-left: auto; font-style: normal; font-weight: 700; }
+
+/* ---------- set-up ---------- */
+.ui3 .bi-steps { display: flex; align-items: center; gap: 15px; margin-bottom: 18px; }
+.ui3 .bi-steps span { display: flex; gap: 7px; }
+.ui3 .bi-steps i { width: 64px; height: 4px; border-radius: 3px; background: #d9e2de; } .ui3 .bi-steps i.on { background: var(--bi-go); }
+.ui3.ui3 .bi .bi-steps .bi-lk { margin-left: auto; min-height: 32px; }
+.ui3 .bi-setup .bi-card.bi-form, .ui3 .bi-asks + .bi-card { margin-top: 16px; }
+.ui3 .bi-form { overflow: visible; }
+.ui3 .bi-in { position: relative; display: inline-flex; align-items: center; min-width: 136px; min-height: 40px; padding: 0 12px; border: 1px solid var(--bi-field); border-radius: 9px; background: #fff; font-weight: 600; }
+.ui3 .bi-in.no { border-style: dashed; color: #5f6d67; font-weight: 500; }
+.ui3.ui3 .bi .bi-in select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ui3 .bi-in:focus-within { outline: 2px solid var(--bi-go); outline-offset: 2px; }
+.ui3.ui3.ui3 .bi .bi-price .mo-in { margin: 0; width: 136px; min-height: 40px; height: 40px; padding: 0 12px; border: 1px solid var(--bi-field); border-radius: 9px; background: #fff; font: 600 var(--m-fs-14)/1.3 var(--m-f-text); }
+.ui3.ui3.ui3 .bi .bi-price.no .mo-in { border-style: dashed; font-weight: 500; }
+.ui3 .bi .bi-price .mo-ask { margin: 0; }
+.ui3 .bi .bi-price .mo-err { max-width: 220px; }
+.ui3.ui3 .bi .bi-addrow .mo-find { max-width: 420px; margin: 0; }
+.ui3 .bi-asks { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ui3 .bi-opt { display: flex; gap: 9px; margin-top: 12px; }
+.ui3.ui3 .bi .bi-opt button { display: flex; align-items: center; justify-content: center; text-align: center; flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 4px; border: 1px solid var(--bi-field); border-radius: 11px; background: #fff; color: var(--bi-ink); font: 700 var(--m-fs-14)/1.2 var(--m-f-text); cursor: pointer; }
+.ui3.ui3 .bi .bi-opt button[aria-pressed="true"] { border: 2px solid var(--bi-go); background: #eaf5f0; color: var(--bi-go); }
+.ui3 .bi-own { max-width: 240px; margin-top: 12px; }
+
+/* Deals and Money in the page itself: only where the menu has no words for them. */
+.ui3 .bi-halves { display: none; }
+html.u3-railed .ui3 .bi-halves, .ui3.tp-navbar .bi-halves { display: flex; gap: 24px; margin-bottom: 12px; }
+.ui3.ui3 .bi .bi-halves button { min-height: 40px; padding: 0; border: 0; background: none; color: var(--bi-mut); font: 600 var(--m-fs-16)/1.2 var(--m-f-text); cursor: pointer; }
+.ui3.ui3 .bi .bi-halves [aria-current] { color: var(--bi-ink); font-weight: 700; }
+
+/* ---------- less room ---------- */
+.ui3 .bi-page { container: bi / inline-size; }
+@container bi (max-width: 1060px) {
+  .ui3 .bi-g { grid-template-columns: minmax(0, 1fr) 300px; }
+  .ui3 .bi-k > div { padding-left: 16px; padding-right: 14px; }
+  .ui3 .bi-tab :is(th, td) { padding-left: 12px; padding-right: 12px; }
+  .ui3 .bi-tab .bi-seg i { width: 9px; }
+}
+@container bi (max-width: 833px) {
+  .ui3 .bi-g, .ui3 .bi-asks { grid-template-columns: minmax(0, 1fr); }
+  .ui3 .bi-hd { flex-wrap: wrap; }
+  .ui3 .bi-act { flex-wrap: wrap; flex: 0 1 auto; }
+  .ui3 .bi-k { grid-template-columns: 1fr 1fr; }
+  .ui3 .bi-k > div:nth-child(odd) { border-left: 0; }
+  .ui3 .bi-k > div:nth-child(n + 3) { border-top: 1px solid var(--bi-line); }
+}
+@container bi (max-width: 600px) {
+  .ui3 .bi-pd { padding: 14px; }
+  .ui3 .bi-k > div { padding: 12px 14px; }
+  .ui3 .bi-k b { font-size: var(--m-fs-20); }
+  .ui3 .bi-act { width: 100%; }
+  .ui3.ui3 .bi .bi-act .bi-btn { flex: 1 1 auto; padding: 0 12px; }
+  /* A table's row is a short card of its own. */
+  .ui3 .bi-tab thead { display: none; }
+  .ui3 .bi-tab table, .ui3 .bi-tab tbody { display: block; }
+  .ui3 .bi-tab tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--bi-row); }
+  .ui3 .bi-tab tbody tr:first-child { border-top: 0; }
+  .ui3 .bi-tab td { padding: 0; border: 0; }
+  .ui3 .bi-tab td:first-child { flex: 1 0 100%; }
+  .ui3 .bi-tab td:last-child { margin-left: auto; }
+  .ui3 .bi-form td[data-l] { flex: 1 1 40%; }
+  .ui3 .bi-form td[data-l]::before { content: attr(data-l); display: block; margin-bottom: 3px; color: var(--bi-mut); }
+  .ui3 .bi-form .bi-in, .ui3.ui3.ui3 .bi .bi-price .mo-in { width: 100%; min-width: 0; }
+  .ui3.ui3 .bi .bi-lk { min-height: 32px; }
+  .ui3 .bi-opt { flex-wrap: wrap; }
+  .ui3.ui3 .bi .bi-opt button { flex: 1 1 40%; }
+  .ui3 .bi-end { flex-wrap: wrap; }
+}
