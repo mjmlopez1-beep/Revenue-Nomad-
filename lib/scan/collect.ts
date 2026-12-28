@@ -35,6 +35,7 @@ import * as greenhouse from "../crawler/sources/greenhouse";
 import * as fractionaljobs from "./sources/fractionaljobs";
 import * as findfractionaljobs from "./sources/findfractionaljobs";
 import * as freehire from "./sources/freehire";
+import { postedValue } from "../rates";
 import { breathe } from "../stateCopy";
 import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
 import { TEACHING_WORK, isDirectorPlus, isGtmFunction, juniorPay, keepsNonGtm } from "../seniority";
@@ -263,18 +264,18 @@ function tidyRate(raw: string): string {
     .replace(/\s*(?:\/|\bper\b|\ban?\b)\s*(?=(?:hour|hr|month|mo|week|wk|day|year|yr)\b)/gi, "/")
     .replace(/\/hours?\b/gi, "/hr")
     .replace(/\/months?\b/gi, "/mo");
-  return cut(tidied, 60).trim();
+  return postedValue("rate", cut(tidied, 60).trim()) ?? "";
 }
 
 /** The rate as posted, when one is stated with a currency: the board's own field, the crawler's hourly tag, or a monthly retainer in the text. */
 export function roleRate(raw: ScanRawJob, tags: Pick<ScoredTags, "rate">, text: string): string | null {
   const stated = (v: string | undefined | null) => !!v && /[$€£]\s?\d/.test(v);
-  if (stated(raw.rate)) return tidyRate(raw.rate!);
+  if (stated(raw.rate)) return tidyRate(raw.rate!) || null;
   const hourly = hourlyIn(text);
   if (hourly !== null) return hourly || null;
   const monthly = text.match(MONTHLY_RATE);
-  if (monthly) return tidyRate(monthly[0]);
-  if (stated(raw.salary) && /\/\s*(?:hr|hour|mo|month)\b|\bper (?:hour|month)\b|\bhourly\b|\bmonthly\b/i.test(raw.salary!)) return tidyRate(raw.salary!);
+  if (monthly) return tidyRate(monthly[0]) || null;
+  if (stated(raw.salary) && /\/\s*(?:hr|hour|mo|month)\b|\bper (?:hour|month)\b|\bhourly\b|\bmonthly\b/i.test(raw.salary!)) return tidyRate(raw.salary!) || null;
   return null;
 }
 

@@ -77,7 +77,7 @@ import path from "path";
 import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
-import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
+import { postedValue, BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
 import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, EMPTY_LINE, EMPTY_NO_MORE, EMPTY_REFUND, NOTHING_THERE, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
 import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE } from "./firstReplyWords";
 import { freeEmails, planTrial } from "./firstReplyServer";
@@ -5974,6 +5974,12 @@ function byField<K extends Keyed>(s: State, which: K, id: string, field: string)
 }
 /** A person's title and a seat's role: read without stray punctuation at their ends (lib/titleTidy.ts). Nothing left is no title. */
 const TITLE_FIELDS: ReadonlySet<string> = new Set(["title", "role"]);
+/** What a posting gave (lib/rates.ts postedValue): read tidy, kept as it is on file. */
+const POSTED_FIELDS: ReadonlySet<string> = new Set(["rate", "hours", "posting"]);
+const postedOf = (field: string, v: FieldValue): FieldValue | null => {
+  const t = postedValue(field, v.value);
+  return t === v.value ? v : t ? { ...v, value: t } : null;
+};
 const titleOf = (v: FieldValue): FieldValue | null => {
   const t = tidyTitle(v.value);
   return t === v.value ? v : t ? { ...v, value: t } : null;
@@ -5982,8 +5988,9 @@ const titleOf = (v: FieldValue): FieldValue | null => {
 function valueOf(node: Node | undefined, s: State, field: string): FieldValue | null {
   if (!node) return null;
   const v = byField(s, "values", node.id, field);
-  if (v) return v.status === "removed" ? null : TITLE_FIELDS.has(field) ? titleOf(v) : v;
-  const sv = TITLE_FIELDS.has(field) ? tidyTitle(node.seedFields[field]) : node.seedFields[field];
+  if (v) return v.status === "removed" ? null : TITLE_FIELDS.has(field) ? titleOf(v) : POSTED_FIELDS.has(field) && isSystem(v.by) ? postedOf(field, v) : v;
+  const seedV = node.seedFields[field];
+  const sv = TITLE_FIELDS.has(field) ? tidyTitle(seedV) : seedV && POSTED_FIELDS.has(field) ? postedValue(field, seedV) : seedV;
   if (!sv) return null;
   // A seat holder named from public profiles says so (FieldValue.pub).
   return field === "operator" && (node as EngNode).holderFrom === PUBLIC_PROFILE ? { value: sv, by: "seed", at: "", status: "live", pub: true } : { value: sv, by: "seed", at: "", status: "live" };
@@ -18963,6 +18970,35 @@ export function runScan(
 /** Whether a scan is running in this process (Pilot metrics' Automatic jobs). */
 export const scanRunning = () => scanFlight !== null;
 
+let postingsTriedAt = 0;
+let postingsFlight = false;
+/**
+ * A posting that is gone or says it is closed closes that day, not at the next weekly scan (owner's outside test, Dec 27,
+ * 2026): on the days with no scan, from the scan's hour, the posting check (checkOpenPostings) reads the open roles the
+ * scan added once, at most MAX_CHECKS free page reads. The last day it ran is on the roles themselves (checkedAt).
+ */
+async function checkPostingsDaily(s: State, hourUtc: number, nowMs: number): Promise<void> {
+  if (process.env.RN_SCAN_TEST === "1" || postingsFlight || nowMs - postingsTriedAt < 6 * 60 * 60_000 || new Date(nowMs).getUTCHours() < hourUtc) return;
+  if (!postingsDue(s, nowMs)) return;
+  postingsTriedAt = nowMs;
+  postingsFlight = true;
+  try {
+    const r = await checkOpenPostings({ fetch: fetchPosting });
+    console.log(`posting check: ${r.roles} roles, ${r.fetches} fetches, ${r.closed} closed`);
+  } catch (e) {
+    console.error("posting check failed", e);
+  } finally {
+    postingsFlight = false;
+  }
+}
+/** Whether the open roles' postings were neither scanned nor checked yet this UTC day. */
+export function postingsDue(s: { scan: { lastRunAt: string | null; roles: Record<string, { closedAt?: string | null; checkedAt?: string }> } }, nowMs: number): boolean {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  if ((s.scan.lastRunAt ?? "").slice(0, 10) >= today) return false;
+  for (const k in s.scan.roles) if ((s.scan.roles[k].checkedAt ?? "").slice(0, 10) >= today) return false;
+  return true;
+}
+
 /**
  * Start a scan in the background when one is due: RN_SCAN=1, and its schedule says so
  * (lib/schedule.ts: once a week by default). A run where every board failed is tried again after
@@ -18975,7 +19011,10 @@ export async function maybeScan(origin?: string, nowMs = Date.now()): Promise<bo
   const last = Date.parse(s.scan.lastRunAt ?? "");
   const allFailed = s.scan.sources.length > 0 && !s.scan.sources.some((x) => !x.error && x.fetched > 0);
   const retry = st.every !== "off" && allFailed && nowMs - last >= 6 * 60 * 60_000;
-  if (!retry && !isDue(st, last, nowMs)) return false;
+  if (!retry && !isDue(st, last, nowMs)) {
+    if (st.every !== "off") void checkPostingsDaily(s, st.hourUtc, nowMs);
+    return false;
+  }
   scanTriedAt = nowMs;
   void runScan(origin).catch((e) => console.error("scan failed", e));
   return true;
