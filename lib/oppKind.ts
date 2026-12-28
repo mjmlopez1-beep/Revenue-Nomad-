@@ -29,6 +29,7 @@
 import { firmKey, firmReason, firmSite } from "./firms";
 import { isFullTimeRole } from "./matchRules";
 import { evergreenTitle } from "./openings";
+import { isDirectorPlus } from "./seniority";
 
 export type OppKind = "direct" | "via" | "firm" | "network" | "staffing" | "marketplace" | "evergreen" | "fulltime" | "project";
 export type PosterKind = "client" | "firm" | "network" | "staffing" | "marketplace";
@@ -174,6 +175,11 @@ const LEAD_TITLE = /\b(?:chief|head|vp|vice president|svp|evp|director|lead|lead
 /** A title or type that says the work is a contract of hours, not a seat. */
 const CONTRACT_WORK = /\b(?:contract|contractor|freelance|freelancer|1099|hourly|per project|project[\s-]based|gig)\b/i;
 
+/** Someone who hires for the company ("GTM Recruiter", "Talent Acquisition Partner"): never the seat a company hires a fractional leader for, whatever function it was filed under (owner audit 2026-12-03). */
+export const RECRUITER_TITLE = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
+/** A founding director of a bank not open yet ("Director & Organizer"): a board seat bought in, not a leader's job. */
+const ORGANIZER_TITLE = /\bdirectors?\s*(?:&|and|\/|,)\s*organizers?\b|\borganizers?\s*(?:&|and|\/|,)\s*directors?\b/i;
+
 /* ---------- the poster ---------- */
 
 export interface PosterInput {
@@ -241,6 +247,8 @@ export function classifyListing(x: ListingInput): OppClass {
   if (poster !== "client") return { kind: POSTER_LISTING[poster], poster, why: p.why || `posted by a ${POSTER_WORD[poster]}` };
   const middle = match(INTERMEDIARY_CUES);
   if (middle) return { kind: "staffing", poster: "staffing", why: middle };
+  if (RECRUITER_TITLE.test(x.title) && !isDirectorPlus(x.title)) return { kind: "project", poster, why: "hires for the company, not a leader's seat" };
+  if (ORGANIZER_TITLE.test(x.title)) return { kind: "project", poster, why: "a bank organizer's board seat, not a leader's job" };
   const contract = String(x.type ?? "") === "Project" || CONTRACT_WORK.test(`${x.title} ${x.employment ?? ""}`);
   if (contract && !LEAD_TITLE.test(x.title)) return { kind: "project", poster, why: "an individual contributor contract" };
   return { kind: "direct", poster: "client", why: "" };
@@ -249,10 +257,11 @@ export function classifyListing(x: ListingInput): OppClass {
 /**
  * The kind a stored listing reads as now: the one the scan stored from the posting's words, unless
  * that was direct (or none was stored) and the poster or the title now says otherwise. So a firm
- * added to the hand list later changes its old listings too, with no new scan.
+ * added to the hand list later changes its old listings too, with no new scan. An open application or a full-time job by
+ * its title or type is one whatever was stored.
  */
 export function kindNow(stored: Partial<OppClass> | null | undefined, x: ListingInput): OppClass {
-  if (evergreenTitle(x.title)) return classifyListing({ ...x, text: null });
+  if (evergreenTitle(x.title) || isFullTimeRole({ type: x.type ?? null, title: x.title })) return classifyListing({ ...x, text: null });
   if (stored?.kind && stored.kind !== "direct" && OPP_KINDS.includes(stored.kind)) return { kind: stored.kind, poster: stored.poster ?? "client", why: stored.why ?? "" };
   return classifyListing({ ...x, text: null });
 }

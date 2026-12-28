@@ -229,7 +229,7 @@ function roleOf(x: Ctx, roleId: string | undefined, viewer: Member = x.me): { fn
 }
 
 /** The open roles at a company (internal ids). */
-const openRolesAt = (x: Ctx, companyId: string) => [...x.g.engagements.values()].filter((e) => e.companyId === companyId && T.isOpenRole(e, x.s, x.tracks));
+const openRolesAt = (x: Ctx, companyId: string) => [...x.g.engagements.values()].filter((e) => e.companyId === companyId && T.demandRole(x.g, e, x.s, x.tracks));
 
 /**
  * A seat's company goes out with no id when it is locked to the viewer (Free, or the trial past today's

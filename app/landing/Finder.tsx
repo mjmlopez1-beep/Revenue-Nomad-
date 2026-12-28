@@ -531,7 +531,8 @@ export default function Finder({ onJoin, primary, ctaRef, onExample, onTotals }:
           ) : (
             <>
               <div className="lp-tabs" role="tablist" aria-label="Which companies">
-                {VIEWS.map((v) => {
+                {/* No tab for hiring now where nobody is: a section with nothing to show is left out. */}
+                {VIEWS.filter((v) => v !== "hiring" || v === view || !c || c.hiring > 0).map((v) => {
                   const n = tabCount(v);
                   // "No fractional CTO yet" is nearly every company on file: never counted, so Merlin's size can't be added up
                   // (owner decision 2026-12-13, lib/countRules.ts scopedCount).

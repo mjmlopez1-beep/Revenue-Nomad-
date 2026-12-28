@@ -147,7 +147,7 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
     if (reason) reasons.add(reason);
     if (reason === FOUNDER_REASON || why.split(/,\s*/).includes(FOUNDER_WHY)) founderLed = true;
     if (T.isOpenRole(e, s, tracks)) {
-      if (fn) openFns.add(fn);
+      if (fn && T.hiringRole(g, e, s, tracks)) openFns.add(fn);
     } else if (fn && T.live(e, s, "status") === "Ended") endedFns.add(fn);
   }
   return { industry: v("industry"), size: v("employees"), revenue: v("revenue"), motion: v("motion"), founderLed, reasons: [...reasons].sort(), openFns: [...openFns].sort(), endedFns: [...endedFns].sort() };

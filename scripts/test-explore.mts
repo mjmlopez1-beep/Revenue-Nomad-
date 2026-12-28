@@ -98,7 +98,7 @@ async function main() {
   check("no tab is called All: the first names its population", X.viewLabel("all", "Technology") === "CTO seat or role" && X.viewLabel("all", "Sales") === "Sales leader seat or role" && X.viewLabel("hiring", "Technology") === "Hiring now" && X.viewLabel("notyet", "Technology") === "No fractional CTO yet");
   const line = X.populationLine(c, "Technology", null, null);
   check("the line under the tabs names the scope and each population, and how they relate", line === "In Technology, any industry, any country: 3 companies have a CTO seat or role on file, 2 of them hiring now. Other companies hired fractionals in other functions and no CTO yet.", line);
-  check("with a mix picked, the scope says it", X.populationLine({ all: 1, hiring: 0, notYet: 0 }, "Finance", "SaaS", "Canada") === "In Finance, SaaS, Canada: 1 company has a CFO seat or role on file, 0 of them hiring now.");
+  check("with a mix picked, the scope says it", X.populationLine({ all: 1, hiring: 0, notYet: 0 }, "Finance", "SaaS", "Canada") === "In Finance, SaaS, Canada: 1 company has a CFO seat or role on file.");
   check("the M3 example reads as two populations, never All and a part of it, and never counts the companies with no CTO yet", /2,123 companies have a CTO seat or role on file, 41 of them hiring now\. Other companies hired fractionals in other functions and no CTO yet\.$/.test(X.populationLine({ all: 2123, hiring: 41, notYet: 17301 }, "Technology", null, null)));
   const plain = (s: string) => !/—/.test(s) && !/\b(insights?|leverage|seamless|empower|actionable)\b/i.test(s) && !/%/.test(s);
   check("plain words: no em dash, AI words or percentages", [line, X.viewLabel("all", "Technology")].every(plain));

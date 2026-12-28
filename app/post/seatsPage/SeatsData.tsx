@@ -28,7 +28,7 @@ import { SaveViewSheet } from "../Hunt";
 import { NoteSheet } from "../MoveNote";
 import { PassSheet } from "../PeerSheets";
 import { store } from "../hooks";
-import { absolutePlace, activeCount, criteriaOf, rowsFor, hiredOn, icpEmpty, icpSourceWords, isOpenRole, namedFn, suggestHiredFn, withIcpSpelled, type CoInfo, type Row, type SortKey, type Tab } from "../model";
+import { absolutePlace, activeCount, criteriaOf, rowsFor, hiredOn, icpEmpty, icpSourceWords, namedFn, suggestHiredFn, withIcpSpelled, type CoInfo, type Row, type SortKey, type Tab, isDemandRole } from "../model";
 import { SidePanel, useUi } from "../ui";
 import { pipelineAct } from "../pipelineStore";
 import { askGo, useApp } from "../shell/pages";
@@ -65,7 +65,7 @@ const seatSub = (r: Row) => {
   const e = r.e!;
   const role = e.cells.role?.s === "value" ? e.cells.role.v : e.cells.function?.s === "value" ? `${e.cells.function.v} seat` : "A fractional seat";
   const start = e.cells.start?.s === "value" ? e.cells.start.v : null;
-  return `${role} at ${r.i.c.hidden ? "this company" : r.i.c.name}${start ? `, from ${monthWords(start)}` : isOpenRole(e) ? ", an open role" : ""}`;
+  return `${role} at ${r.i.c.hidden ? "this company" : r.i.c.name}${start ? `, from ${monthWords(start)}` : isDemandRole(e) ? ", an open role" : ""}`;
 };
 
 export function SeatsData({ tab, bottom }: { tab: Exclude<SeatTab, "mine">; bottom: (status: ReactNode) => ReactNode }) {

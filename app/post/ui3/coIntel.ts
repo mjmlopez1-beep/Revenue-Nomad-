@@ -28,6 +28,7 @@ import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FN_HEADS, calledDecider, cooDecides, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, sizeOnFile, smallCompany } from "@/lib/decidesTitle";
 import { namesOtherCompany } from "@/lib/titleCompany";
+import { openOnFile, openRoleNow } from "@/lib/openNow";
 import { withCommas } from "@/lib/withCommas";
 
 /** What these read of a company (CoInfo's own fields). */
@@ -231,10 +232,9 @@ export interface SeatLine {
 }
 
 /** Open roles there, counted apart from the seats on file (both views say "Plus 1 open role"). */
-export const openRolesN = (i: Pick<CoLike, "engs">) => i.engs.filter((e) => isOpenRole(e)).length;
+export const openRolesN = (i: Pick<CoLike, "engs">) => i.engs.filter((e) => openRoleNow(e)).length;
 /** "Plus 1 open role, counted apart in Open roles.", or null with none. */
 export const openRolesApart = (n: number) => (n ? `Plus ${n === 1 ? "1 open role" : `${withCommas(n)} open roles`}, counted apart in Open roles.` : null);
-const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || val(e.cells.status) === "Open role"));
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2024-03" as "Mar 2024", "2024" as "2024". */
 export const monthWords = (v: string | null) => {
@@ -252,7 +252,7 @@ export function seatWhat(role: string | null, fn: string | null): string {
 export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
   const out: SeatLine[] = [];
   for (const e of i.engs) {
-    if (isOpenRole(e) || e.service) continue;
+    if (openOnFile(e) || e.service) continue;
     const op = e.cells.operator;
     const fn = val(e.cells.function);
     const role = val(e.cells.role);
@@ -500,7 +500,7 @@ export interface OpenRoleLine {
 /** Every open role there now: title, function, when, the posting link, newest first. A role the member can't see yet keeps its link closed. */
 export function openRolesOf(i: Pick<CoLike, "engs">): OpenRoleLine[] {
   return i.engs
-    .filter((e) => isOpenRole(e))
+    .filter((e) => openRoleNow(e))
     .map((e) => {
       const fn = val(e.cells.function);
       const posted = (e.posted ?? e.opened ?? null)?.slice(0, 10) ?? null;

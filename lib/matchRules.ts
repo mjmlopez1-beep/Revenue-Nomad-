@@ -58,14 +58,40 @@ export function onePerKey<T>(rows: readonly T[], keyOf: (r: T) => string | null)
 }
 
 /**
+ * An advisor seat: the title is Advisor and nothing more ("Advisor", "Advisor, GTM", "Advisor to the CEO"), a board's or a
+ * leader's ("Advisory Board Member", "Advisory CFO"), or a GTM word comes right before it ("GTM Advisor"). "Sales Advisor" is a
+ * store job, and "Advisory Solution Consultant", "Advisory Manager" and "Advisor Relations Manager" are grades and teams at
+ * large employers: full-time jobs (checked against the live list, Dec 24, 2026).
+ */
+export const ADVISOR_SEAT =
+  /^\W*advis(?:or|er)s?\b(?=\s*(?:$|[,:;(|/&–—-]|(?:to|for|on)\b))|^\W*advisory\b(?=\s*(?:$|[,:;(|/&–—-]|(?:board|council|role|seat|position|engagement|capacity|c[a-z]{1,2}o|chief|vp|vice president|head)\b))|\b(?:gtm|go[\s-]to[\s-]market|revenue|growth|board|strategic|startup)\s+advis(?:or|er)s?\b|\b(?:gtm|go[\s-]to[\s-]market|revenue|growth|board|strategic|startup)\s+advisory\b(?=\s*(?:$|[,:;(|/&–—-]|(?:board|role|seat|position|engagement)\b))/i;
+const SAYS_ADVISOR = /\badvis(?:or|er|ory)s?\b/i;
+/** Work a title calls part of a week, or for a while, in so many words. */
+const SAYS_FRACTIONAL = /\b(?:fractional|interim|part[\s-]?time|contract(?:or)?|freelance(?:r)?|1099)\b/i;
+/** A full-time job's own name: what "Advisory" or "Advisor" beside it grades. */
+const JOB_NAME =
+  /\b(?:(?:solutions?|sales|technical|presales|pre-sales|business|systems?|implementation|functional|customer|services?|security|cloud|data|product|software|risk|tax|it)\s+consultants?|architects?|engineers?|developers?|scientists?|programmers?|account (?:executives?|managers?|directors?)|sales (?:executives?|representatives?|specialists?|managers?)|(?:program|project|product|delivery|customer success|success|relationship|partner|engagement) managers?|managers?$|analysts?|specialists?|administrators?|associates?|representatives?|technicians?)\b|^\W*advisory\b.*\bconsultants?\b/i;
+/**
+ * A large employer's level name (outside test, Dec 27, 2026): "Advisory Presales Solution Consultant" and "Advisor Partner
+ * Technical Architect" are full-time jobs whose grade is Advisory, not an advisor's seat. The title says advisor or advisory,
+ * is no advisor seat (ADVISOR_SEAT), names a job, and nothing in it says the work is fractional.
+ */
+export const isLevelTitle = (title: string | null | undefined): boolean => {
+  const t = String(title ?? "").replace(/\s+/g, " ").trim();
+  return SAYS_ADVISOR.test(t) && !ADVISOR_SEAT.test(t) && !SAYS_FRACTIONAL.test(t) && JOB_NAME.test(t);
+};
+
+/**
  * A full-time job, not fractional work: its type says Full-time, or its title does ("Full-time",
  * "Full time", "FTE", "Permanent") while nothing in it says fractional, interim, part-time or contract.
+ * A level name (isLevelTitle) is one too, unless its type says Fractional, Interim or Project.
  */
 export function isFullTimeRole(x: { type?: string | null; title?: string | null }): boolean {
   const type = String(x.type ?? "").trim().toLowerCase();
   if (type === "full-time" || type === "full time" || type === "fulltime") return true;
   const t = String(x.title ?? "");
   if (!t) return false;
+  if ((!type || type === "advisory") && isLevelTitle(t)) return true;
   if (/\b(fractional|interim|part[\s-]?time|contract(or)?|freelance|advisor|advisory)\b/i.test(t)) return false;
   return /(?<!\bnot\s)(?<!\bnon[\s-]?)\bfull[\s-]?time\b|\bftes?\b|\bpermanent\b/i.test(t);
 }

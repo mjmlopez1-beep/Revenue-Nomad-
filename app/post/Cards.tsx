@@ -15,7 +15,7 @@ import { memo } from "react";
 import type { EngagementRec, Me } from "@/lib/tableTypes";
 import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconLock, IconStar, LockedName, LockedSite, fmtMonth, val } from "../ui/shared";
-import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type CoInfo, type HireCtx, type Row, type Tab } from "./model";
+import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type CoInfo, type HireCtx, type Row, type Tab, isDemandRole } from "./model";
 import { YourSeat, contactSource, earnNote, useCellUi } from "./ui";
 import { Fit, FnChips, HeldBy, HireLine, LOCKED_TIP, RowFact, SignalLines, UnlockedTag, type SignalRows } from "./Tables";
 import { RoleDate } from "./RoleDate";
@@ -201,7 +201,7 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
         top && <HiddenLine c={i.c} rate={i.engs.some((x) => isOpenRole(x) && (x.cells.rate?.s === "locked" || x.cells.rate?.s === "value"))} roles={i.engs.some(isOpenRole)} />
       ) : c.hidden ? (
         <>
-          {e && isOpenRole(e) && e.cells.role?.s === "value" && (
+          {e && isDemandRole(e) && e.cells.role?.s === "value" && (
             <div className="tp-pfacts">
               <Fact label="Open role">{e.cells.role.v}</Fact>
             </div>
@@ -222,7 +222,7 @@ const CompanyCard = memo(function CompanyCard({ r, me, onOpen, miss: showMiss, h
             <>
               {/* Who held the seat and their role are one purchase: while both are locked, one row and one lock for the two. The hire line already says a role it can see. */}
               {!seatBothLocked(e) && !hired && (
-                <Fact label={isOpenRole(e) ? "Open role" : "Role"}>
+                <Fact label={isDemandRole(e) ? "Open role" : "Role"}>
                   <RowFact t={{ entity: "engagement", id: e.id, field: "role" }} at={at} cell={e.cells.role} cover={coverOf(i, e, "role")} noun={seatNoun(e, "role")} what={seatWhat(e, "role")} />
                 </Fact>
               )}

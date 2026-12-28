@@ -77,7 +77,7 @@ import path from "path";
 import { gunzipSync } from "zlib";
 import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "crypto";
 import { iconDomains } from "./companyIcons";
-import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
+import { postedValue, BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
 import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, EMPTY_LINE, EMPTY_NO_MORE, EMPTY_REFUND, NOTHING_THERE, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
 import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE, firstReplyOn } from "./firstReplyWords";
 import { freeEmails, planTrial, prizesWait } from "./firstReplyServer";
@@ -100,7 +100,6 @@ import { NAMES_SWITCH, STEPS_SWITCH } from "./policy/words";
 import { bestPosting, companyKey, companyNameFlag, isPlaceholderCompany, isTestRecordName, postingRank, sameRoleTitle, textKey, titleWithout, type CompanyNameFlag } from "./scan/clean";
 import { checkPostings, fetchPosting, type PostingFetch } from "./scan/posting";
 import { GUESS_RULE, atsSources, discover, fetchFeed, recheckGuesses, type AtsBoard, type AtsCache, type AtsCompany, type FeedFetch, type SiteFetch } from "./scan/sources/ats";
-import { evergreenTitle, postingOld } from "./openings";
 import { careersView, noteCareerRoles, readPosting, type CareerRec, type RawRole } from "./read/careers";
 import {
   ALL_FIELDS, EARN_CAP, INTRO_FIELD, ENGAGEMENT_TYPES, FILLABLE, FRACTIONAL_TYPES, FUNCTIONS, GTM_FUNCTIONS, REFERRAL_BONUS, REFERRAL_LIMIT, INVITE_PAY_RULE, cleanValue, fieldDef, functionOf, MARKETING_WORK, NOT_GTM_DESPITE_WORDS,
@@ -119,6 +118,7 @@ import type {
 } from "./tableTypes";
 import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
 import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
+import { companyNow, listedNow, roleNow, type OpenFacts } from "./openNow";
 import { companyHiring, countsAsDemand, handName, kindNow, OPP_KINDS, throughAnother, type OppClass, type OppKind, type PosterKind } from "./oppKind";
 import { followsHires, hireMonth, startMs } from "./hired";
 import { messageStats, reportedMessages, unreadCount, type MessagingState, type StoredConversation } from "./messageState";
@@ -6021,6 +6021,12 @@ function byField<K extends Keyed>(s: State, which: K, id: string, field: string)
 }
 /** A person's title and a seat's role: read without stray punctuation at their ends (lib/titleTidy.ts). Nothing left is no title. */
 const TITLE_FIELDS: ReadonlySet<string> = new Set(["title", "role"]);
+/** What a posting gave (lib/rates.ts postedValue): read tidy, kept as it is on file. */
+const POSTED_FIELDS: ReadonlySet<string> = new Set(["rate", "hours", "posting"]);
+const postedOf = (field: string, v: FieldValue): FieldValue | null => {
+  const t = postedValue(field, v.value);
+  return t === v.value ? v : t ? { ...v, value: t } : null;
+};
 const titleOf = (v: FieldValue): FieldValue | null => {
   const t = tidyTitle(v.value);
   return t === v.value ? v : t ? { ...v, value: t } : null;
@@ -6029,8 +6035,9 @@ const titleOf = (v: FieldValue): FieldValue | null => {
 function valueOf(node: Node | undefined, s: State, field: string): FieldValue | null {
   if (!node) return null;
   const v = byField(s, "values", node.id, field);
-  if (v) return v.status === "removed" ? null : TITLE_FIELDS.has(field) ? titleOf(v) : v;
-  const sv = TITLE_FIELDS.has(field) ? tidyTitle(node.seedFields[field]) : node.seedFields[field];
+  if (v) return v.status === "removed" ? null : TITLE_FIELDS.has(field) ? titleOf(v) : POSTED_FIELDS.has(field) && isSystem(v.by) ? postedOf(field, v) : v;
+  const seedV = node.seedFields[field];
+  const sv = TITLE_FIELDS.has(field) ? tidyTitle(seedV) : seedV && POSTED_FIELDS.has(field) ? postedValue(field, seedV) : seedV;
   if (!sv) return null;
   // A seat holder named from public profiles says so (FieldValue.pub).
   return field === "operator" && (node as EngNode).holderFrom === PUBLIC_PROFILE ? { value: sv, by: "seed", at: "", status: "live", pub: true } : { value: sv, by: "seed", at: "", status: "live" };
@@ -7290,14 +7297,14 @@ function isOpenRole(e: EngNode, s: State, tracks: Tracks): boolean {
   return status ? status === "Open role" : e.source === "Demand scan";
 }
 
-/**
- * An open role that says someone is hiring now (app/post/model.ts isLiveRole, the same rule): the last scan saw it, it was
- * listed in the last 180 days or their board still lists it, and it is a job rather than an open application (lib/openings.ts).
- */
-function liveRole(e: EngNode, s: State, tracks: Tracks): boolean {
-  if (!isOpenRole(e, s, tracks)) return false;
+/** An open role's facts as the one rule for "hiring now" reads them (lib/openNow.ts), and as the member's record carries them. */
+function openFacts(e: EngNode, s: State, tracks: Tracks): Omit<OpenFacts, "kind"> {
   const t = tracks.get(e.id);
-  return !(t && (isUnseen(t) || postingOld(t.postedAt ?? t.firstSeen, Date.now(), t.lastSeen))) && !evergreenTitle(live(e, s, "role"));
+  return { open: true, unseen: !!t && isUnseen(t), day: t ? (t.postedAt ?? t.firstSeen) : null, seen: t?.lastSeen, title: live(e, s, "role") };
+}
+/** The posting is up (lib/openNow.ts listedNow; app/post/model.ts isLiveRole, the same rule). */
+function liveRole(e: EngNode, s: State, tracks: Tracks): boolean {
+  return isOpenRole(e, s, tracks) && listedNow(openFacts(e, s, tracks), Date.now());
 }
 
 /** What an open role's record says with RN_SITE_FACTS on (EngagementRec.reportsTo, quiet, support). Nothing from its title or its posting at a locked company. */
@@ -7307,7 +7314,7 @@ function roleMarks(g: Graph, e: EngNode, s: State, tracks: Tracks, hidden: boole
   const { kind } = oppOf(g, e, s, tracks);
   return {
     ...(said?.reportsTo && !hidden && !throughAnother(kind) ? { reportsTo: said.reportsTo } : {}),
-    ...(!liveRole(e, s, tracks) || !companyHiring(kind) ? { quiet: true as const } : {}),
+    ...(!hiringRole(g, e, s, tracks) ? { quiet: true as const } : {}),
     ...(title && roleLevel(title, live(e, s, "type")) === "support" ? { support: true as const } : {}),
   };
 }
@@ -7358,10 +7365,16 @@ function oppOf(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks
   const about = live(c, s, "about") ?? null;
   const title = live(e, s, "role") ?? "";
   const type = live(e, s, "type") ?? null;
-  const k = `${t?.kind ?? ""}\u0001${t?.poster ?? ""}\u0001${t?.kindWhy ?? ""}\u0001${name}\u0001${site ?? ""}\u0001${title}\u0001${type ?? ""}\u0001${about ?? ""}`;
+  // Below the scan's own bar (lib/seniority.ts, offBarRole): an entry-level job, teaching, junior pay, or a scanned opening outside
+  // go-to-market below Director. On file or not, it is a job and no leader's seat.
+  const low =
+    !!title &&
+    (isEntryLevel(title) || TEACHING_WORK.test(title) || juniorPay(title, live(e, s, "rate")) || (e.source === "Demand scan" && !live(e, s, "operator") && !keepsNonGtm(title, live(e, s, "function"))));
+  const k = `${low ? 1 : 0}\u0001${t?.kind ?? ""}\u0001${t?.poster ?? ""}\u0001${t?.kindWhy ?? ""}\u0001${name}\u0001${site ?? ""}\u0001${title}\u0001${type ?? ""}\u0001${about ?? ""}`;
   const hit = oppCache.get(k);
   if (hit) return hit;
-  const out = kindNow(t?.kind ? { kind: t.kind, poster: t.poster, why: t.kindWhy } : null, { company: name, domain: site, about, title, type });
+  const read = kindNow(t?.kind ? { kind: t.kind, poster: t.poster, why: t.kindWhy } : null, { company: name, domain: site, about, title, type });
+  const out: OppClass = low && countsAsDemand(read.kind) ? { ...read, kind: "project", why: "below a leader's level" } : read;
   if (oppCache.size > 20_000) oppCache.clear();
   oppCache.set(k, out);
   return out;
@@ -7372,7 +7385,7 @@ function oppOf(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks
  * and an individual contributor contract are open on file but never a company hiring now.
  */
 function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
-  return liveRole(e, s, tracks) && countsAsDemand(oppOf(g, e, s, tracks).kind);
+  return isOpenRole(e, s, tracks) && roleNow({ ...openFacts(e, s, tracks), kind: oppOf(g, e, s, tracks).kind }, Date.now());
 }
 /**
  * The company the role is filed under is hiring: an open role at a direct client only (lib/oppKind.ts companyHiring).
@@ -7380,7 +7393,7 @@ function demandRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: T
  * company hiring, in Crystal Ball, a company's counts or any count of companies.
  */
 function hiringRole(g: Pick<Graph, "companies">, e: EngNode, s: State, tracks: Tracks): boolean {
-  return liveRole(e, s, tracks) && companyHiring(oppOf(g, e, s, tracks).kind);
+  return isOpenRole(e, s, tracks) && companyNow({ ...openFacts(e, s, tracks), kind: oppOf(g, e, s, tracks).kind }, Date.now());
 }
 /**
  * An open role the scan added that fails the seniority bar (lib/seniority.ts): outside GTM and
@@ -7861,7 +7874,7 @@ function friendliness(g: Graph, s: State, tracks: Tracks, companyId: string, eng
       // A talent network's, a firm's or a staffing firm's listing is no hiring signal at the poster, and neither is a
       // listing through an intermediary for a client it does not name (lib/oppKind.ts companyHiring): on file, never counted here.
       // Nor is a posting over 180 days old that nobody has seen lately, one the last scan no longer saw, or an open application (liveRole).
-      if (!liveRole(e, s, tracks) || !companyHiring(oppOf(g, e, s, tracks).kind)) continue;
+      if (!hiringRole(g, e, s, tracks)) continue;
       open++;
       if (fn) hiring.add(fn);
       continue;
@@ -10992,8 +11005,8 @@ function* countScan(g: Graph, s: State, tracks: Tracks, nowMs: number): Steps<Sc
     if ((++n & STEP_EVERY) === 0) yield;
     const t = tracks.get(e.id);
     // A role a clean scan no longer saw is not counted as open, or as new.
-    // Active demand only (lib/oppKind.ts): a talent network's listing is on file but no company hiring.
-    const open = demandRole(g, e, s, tracks) && !(t && isUnseen(t));
+    // The one rule for an open role (lib/openNow.ts): a talent network's listing is on file but no company hiring.
+    const open = demandRole(g, e, s, tracks);
     if (open) openNow++;
     if (!t) continue;
     if (t.closedAt) {
@@ -11073,7 +11086,7 @@ function freshnessOf(seed: Seed, s: State, g: Graph, tracks: Tracks, nowMs: numb
   const openRoles: { posted: string | null }[] = [];
   for (const e of g.engagements.values()) {
     const t = tracks.get(e.id);
-    if (liveRole(e, s, tracks)) openRoles.push({ posted: t?.postedAt ?? t?.firstSeen ?? null });
+    if (demandRole(g, e, s, tracks)) openRoles.push({ posted: t?.postedAt ?? t?.firstSeen ?? null });
   }
   return freshness({ nowMs, companies: g.companies.keys(), facts, openRoles });
 }
@@ -16225,6 +16238,9 @@ export function storyCompanyFor(
         source: open ? "Demand scan" : undefined,
         posted: t?.postedAt ? t.postedAt.slice(0, 10) : null,
         unseen: !!(t && isUnseen(t)),
+        // What the one rule reads (lib/openNow.ts): the kind, and the day its board last listed it.
+        ...(open && t ? { lastSeen: t.lastSeen } : {}),
+        ...(open ? { kind: oppOf(g, e, s, tracks).kind } : {}),
         cells: { function: cell(fnOf(e, s)), role: cell(live(e, s, "role")), hours: cell(live(e, s, "hours")), start: cell(live(e, s, "start")), end: cell(live(e, s, "end")), status: cell(open ? "Open role" : live(e, s, "status")) },
         people: contacts.filter((p) => p.engagementId === e.id).map(personRec),
       };
@@ -18339,7 +18355,8 @@ export async function oppKindReport(nowMs = Date.now()): Promise<{ at: string; d
       const o = oppOf(g, e, s, tracks);
       const fn = fnOf(e, s) ?? "Other";
       const open = !t.closedAt;
-      const demand = open && countsAsDemand(o.kind);
+      // Hiring now by the one rule (lib/openNow.ts).
+      const demand = open && demandRole(g, e, s, tracks);
       const f = (w.byFunction[fn] ??= { listings: 0, open: 0, demand: 0, byKind: {} });
       w.listings++;
       f.listings++;
@@ -19027,6 +19044,35 @@ export function runScan(
 /** Whether a scan is running in this process (Pilot metrics' Automatic jobs). */
 export const scanRunning = () => scanFlight !== null;
 
+let postingsTriedAt = 0;
+let postingsFlight = false;
+/**
+ * A posting that is gone or says it is closed closes that day, not at the next weekly scan (owner's outside test, Dec 27,
+ * 2026): on the days with no scan, from the scan's hour, the posting check (checkOpenPostings) reads the open roles the
+ * scan added once, at most MAX_CHECKS free page reads. The last day it ran is on the roles themselves (checkedAt).
+ */
+async function checkPostingsDaily(s: State, hourUtc: number, nowMs: number): Promise<void> {
+  if (process.env.RN_SCAN_TEST === "1" || postingsFlight || nowMs - postingsTriedAt < 6 * 60 * 60_000 || new Date(nowMs).getUTCHours() < hourUtc) return;
+  if (!postingsDue(s, nowMs)) return;
+  postingsTriedAt = nowMs;
+  postingsFlight = true;
+  try {
+    const r = await checkOpenPostings({ fetch: fetchPosting });
+    console.log(`posting check: ${r.roles} roles, ${r.fetches} fetches, ${r.closed} closed`);
+  } catch (e) {
+    console.error("posting check failed", e);
+  } finally {
+    postingsFlight = false;
+  }
+}
+/** Whether the open roles' postings were neither scanned nor checked yet this UTC day. */
+export function postingsDue(s: { scan: { lastRunAt: string | null; roles: Record<string, { closedAt?: string | null; checkedAt?: string }> } }, nowMs: number): boolean {
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  if ((s.scan.lastRunAt ?? "").slice(0, 10) >= today) return false;
+  for (const k in s.scan.roles) if ((s.scan.roles[k].checkedAt ?? "").slice(0, 10) >= today) return false;
+  return true;
+}
+
 /**
  * Start a scan in the background when one is due: RN_SCAN=1, and its schedule says so
  * (lib/schedule.ts: once a week by default). A run where every board failed is tried again after
@@ -19039,7 +19085,10 @@ export async function maybeScan(origin?: string, nowMs = Date.now()): Promise<bo
   const last = Date.parse(s.scan.lastRunAt ?? "");
   const allFailed = s.scan.sources.length > 0 && !s.scan.sources.some((x) => !x.error && x.fetched > 0);
   const retry = st.every !== "off" && allFailed && nowMs - last >= 6 * 60 * 60_000;
-  if (!retry && !isDue(st, last, nowMs)) return false;
+  if (!retry && !isDue(st, last, nowMs)) {
+    if (st.every !== "off") void checkPostingsDaily(s, st.hourUtc, nowMs);
+    return false;
+  }
   scanTriedAt = nowMs;
   void runScan(origin).catch((e) => console.error("scan failed", e));
   return true;
@@ -20730,7 +20779,7 @@ export function companyTiers(seed: Seed, s: State, g: Graph, nowMs = Date.now())
   const seats = new Set<string>();
   const open = new Set<string>();
   for (const e of g.engagements.values()) {
-    if (isOpenRole(e, s, tracks)) open.add(e.companyId);
+    if (isOpenRole(e, s, tracks)) void (hiringRole(g, e, s, tracks) && open.add(e.companyId));
     else seats.add(e.companyId);
   }
   const companyOf = (id: string) => recordCo(g, id);
@@ -20782,7 +20831,7 @@ function* leadersWeightsSteps(seed: Seed, s: State, g: Graph): Generator<void, M
   const tracks = tracksOf(seed, s);
   const open = new Set<string>();
   for (const e of g.engagements.values()) {
-    if (!open.has(e.companyId) && isOpenRole(e, s, tracks)) {
+    if (!open.has(e.companyId) && hiringRole(g, e, s, tracks)) {
       open.add(e.companyId);
       bump(e.companyId, 2);
     }
@@ -21289,7 +21338,7 @@ export async function sharePage(token: unknown): Promise<SharePage> {
   const by = seed.members.find((m) => m.id === x.by) ?? s.members.find((m) => m.id === x.by);
   const tracks = tracksOf(seed, s);
   const engs = [...g.engagements.values()].filter((e) => e.companyId === c.id);
-  const open = engs.filter((e) => isOpenRole(e, s, tracks));
+  const open = engs.filter((e) => hiringRole(g, e, s, tracks));
   const fns = (xs: EngNode[]) => [...new Set(xs.map((e) => fnOf(e, s)).filter((f): f is string => !!f && f !== "Other"))];
   const geo = geoOf(c, s);
   return {
@@ -21301,7 +21350,7 @@ export async function sharePage(token: unknown): Promise<SharePage> {
       employees: live(c, s, "employees"),
       revenue: live(c, s, "revenue"),
       region: geo.region ?? geo.country ?? null,
-      hired: fns(engs.filter((e) => !open.includes(e))).slice(0, 6),
+      hired: fns(engs.filter((e) => !isOpenRole(e, s, tracks))).slice(0, 6),
       openRoles: open.length,
       openFns: fns(open).slice(0, 6),
     },

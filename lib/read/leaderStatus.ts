@@ -23,8 +23,7 @@
  */
 import type { CompanyRec, PersonRec } from "../tableTypes";
 import { smallCompany } from "../decidesTitle";
-import { roleExpired } from "../roleLevel";
-import { throughAnother } from "../oppKind";
+import { companyHiringNow } from "../openNow";
 import { KNOWN_DAYS, leadsReadAt, leadTitle, pageWords, sinceWords, type CompanyLeads, type LeadLine } from "../leaders/types";
 import { leaderTitle, roleFnOf, type CompanyCareers, type CareerRoleView } from "./careers";
 
@@ -222,10 +221,9 @@ export function leaderStatus(x: LeaderIn): LeaderStatus {
   const leadPosting = inFn.find((r) => r.lead && leaderIn(r.title, fn).ok && !leaderIn(r.title, fn).fractional) ?? inFn.find((r) => r.lead && leaderIn(r.title, fn).ok) ?? null;
   // A fractional or interim leader's seat posted on file (the weekly scan's open roles) is the leader's seat too.
   const fracSeat = (x.c.engagements ?? []).find((e) => {
-    if (e.yours || roleExpired(e, now) || (e.quiet && throughAnother(e.kind))) return false;
-    const open = e.opened ? !e.closed : e.source === "Demand scan" || cellV(e.cells.status as { s: string; v?: string } | undefined) === "Open role";
+    if (e.yours || !companyHiringNow(e, now)) return false;
     const f = cellV(e.cells.function as { s: string; v?: string } | undefined);
-    return open && (f === fn || f === lf) && leaderTitle(cellV(e.cells.role as { s: string; v?: string } | undefined) ?? "");
+    return (f === fn || f === lf) && leaderTitle(cellV(e.cells.role as { s: string; v?: string } | undefined) ?? "");
   });
 
   const checks: LeaderCheck[] = [

@@ -24,6 +24,7 @@
 import type { EngagementRec } from "./tableTypes";
 import { TEACHING_WORK, juniorPay, seniorityOf } from "./seniority";
 import { evergreenTitle, postingOld } from "./openings";
+import { openOnFile } from "./openNow";
 
 export type RoleLevel = "lead" | "support";
 export type RoleClass = RoleLevel | "expired";
@@ -32,9 +33,8 @@ const cellV = (c: { s: string; v?: string } | undefined): string | null => (c &&
 
 /** A recruiter, sourcer or talent acquisition title: a posting to hire for a company, not a fractional GTM seat. */
 export const RECRUITER_ROLE = /\b(recruit(er|ing)?|sourcer|talent acquisition|talent partner)\b/i;
-/** An open role nobody holds yet (app/post/model.ts isOpenRole, kept the same). */
-export const openRoleSeat = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status) === "Open role"));
-
+/** A posting on file, for telling it from a seat somebody held. Whether it says hiring now is lib/openNow.ts. */
+export const openRoleSeat = (e: EngagementRec) => openOnFile(e);
 
 /** Individual contributor and first-line titles, in every function. Checked before the arrangement words, so "Fractional Account Executive" is support. */
 const SUPPORT =

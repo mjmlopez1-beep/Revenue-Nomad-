@@ -27,7 +27,7 @@ import { COMPANY_PRICE } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconCheck, IconChevron, IconLock, IconStar, LockedName, LockedSite, fmtMonth } from "../ui/shared";
 import {
   ADD_AFTER_NAME, COMPANY_GTM, NOT_YET_ON_OPEN_ROLE, PERSON_NO_ADD, coverOf, personBothLocked, personCoverOf, personNoun, personUnseen, fitReason, fitTierOf, leftOver, hireLine, hireOfRow, isOpenRole, isUnheldOpenRole, namedFn,
-  recentSeats, seatNoun, seatWhat, shown, waitWords, gapWords, onTheTeamWords, type CoInfo, type FactRef, type HireCtx, type LeftSeat, type Row, type SortKey, type Tab,
+  recentSeats, seatNoun, seatWhat, shown, waitWords, gapWords, onTheTeamWords, type CoInfo, type FactRef, type HireCtx, type LeftSeat, type Row, type SortKey, type Tab, isDemandRole, isHiringRole,
 } from "./model";
 import "./hired.css";
 import { Anchored, FactCell, UiCtx, YourSeat, earnNote, useCellUi, type AppPage, type Ui } from "./ui";
@@ -594,14 +594,14 @@ const SignalCompanyRow = memo(function SignalCompanyRow({ r, sel, onOpen, lines,
 });
 
 /** The open role a Hiring now row stands for: the newest one still open. */
-const openRoleOf = (r: Row): EngagementRec | null => (r.e && isOpenRole(r.e) ? r.e : r.i.engs.find(isOpenRole) ?? null);
+const openRoleOf = (r: Row): EngagementRec | null => (r.e && isDemandRole(r.e) ? r.e : r.i.engs.find(isHiringRole) ?? null);
 
 /** Hiring now, companies: the open role first, then what tells open roles apart. */
 const HiringCompanyRow = memo(function HiringCompanyRow({ r, mine, sel, onOpen }: { r: Row; mine: string | null; sel: boolean; onOpen: (r: Row) => void }) {
   const i = r.i;
   const c = i.c;
   const e = openRoleOf(r);
-  const more = i.engs.filter(isOpenRole).length - 1;
+  const more = i.engs.filter(isHiringRole).length - 1;
   const co = (field: string) => <RowFact t={{ entity: "company", id: c.id, field }} cell={c.cells[field]} cover={coverOf(i, null, field)} own={ownCompany(i)} />;
   const fn = e && shown(e.cells.function);
   return (

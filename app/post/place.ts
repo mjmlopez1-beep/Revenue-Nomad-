@@ -15,6 +15,7 @@ import {
   EMPTY_FILTERS, RECORD_TYPES, SORTS, TYPE_PARAM, activeCount, decodeFilters, encodeFilters, filterSteps, hasRoleDates, hireCounts, hiredOn, icpApplies, icpEmpty, icpMatch, mySeats, namedFn,
   newThisWeek, placeFilters, rowsFor, seatsHeld, seatsMissing, shown, sortFor, sortRows, sortRowsFirst, splitByFn, tabOf,
   type CoInfo, type Facets, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
+  isDemandRole,
 } from "./model";
 import { holderSeen, personSeen, stepOneKind, type StepOne } from "./getStarted";
 
@@ -405,7 +406,7 @@ export function freshCount(rows: Row[], since: string | null): number {
     seen.add(i.c.id);
     const roleNew = i.engs.some((e) => {
       const t = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
-      return Number.isFinite(t) && t > at && !e.unseen;
+      return Number.isFinite(t) && t > at && isDemandRole(e);
     });
     if (roleNew || (!!i.c.updatedAt && i.c.updatedAt > since)) n++;
   }

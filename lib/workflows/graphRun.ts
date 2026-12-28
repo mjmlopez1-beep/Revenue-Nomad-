@@ -33,6 +33,7 @@
  *     never sends and writes nothing but the run itself. Fair use: 25 runs a workflow a day, 50
  *     tests, three failures in a row turn the workflow off, a loop runs at most 3 more times.
  */
+import { openRoleNow } from "../openNow";
 import { decidesFor, sizeOnFile } from "../decidesTitle";
 import { RATES_PRO, RATES_PRO_SAY } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
@@ -883,8 +884,8 @@ async function newNode(cx: Cx, n: G.GNode): Promise<void> {
       forgetView(m.id);
       const i = (await memberView(m)).byId.get(run.event.company);
       if (!i) return void put(cx, n, "skipped", "That company isn't on Merlin anymore.");
-      const titles = i.engs.filter((e) => /open/i.test(cellVal((e.cells as Record<string, unknown>).status) ?? "")).map((e) => cellVal((e.cells as Record<string, unknown>).role)).filter((x): x is string => !!x);
-      const out: G.Fields = { "Open roles": titles.length, "Role titles": titles.slice(0, 5).join("; ") || null, "Hiring for": i.fnState.hiring.join(", ") || null };
+      const titles = i.engs.filter((e) => openRoleNow(e)).map((e) => cellVal((e.cells as Record<string, unknown>).role)).filter((x): x is string => !!x);
+      const out: G.Fields = { "Open roles": titles.length, "Role titles": titles.slice(0, 5).join("; ") || null, "Hiring for": i.hiringFns.join(", ") || null };
       Object.assign(run.item, out);
       return void put(cx, n, "done", titles.length ? `${titles.length === 1 ? "1 open role" : `${withCommas(titles.length)} open roles`} there.` : "No open role there now.", 0, { output: out });
     }

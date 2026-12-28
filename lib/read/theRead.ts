@@ -32,6 +32,7 @@ import { dayWords, fnWord, leadFnOf, leaderIn, leaderStatus, tenureWords, type C
 import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./matrix";
 import { sinceWords } from "../leaders/types";
 import { evergreenTitle, postingOld } from "../openings";
+import { openOnFile } from "../openNow";
 import { throughAnother } from "../oppKind";
 import { seatCount } from "../evidence/seatCount";
 
@@ -193,9 +194,8 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
     out.push(r);
   };
   for (const e of c.engagements ?? []) {
-    const open = e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status as { s: string; v?: string }) === "Open role");
     // A role at somebody else (EngagementRec.quiet with its kind) is no need of this company's.
-    if (!open || e.unseen || e.yours || (e.quiet && throughAnother(e.kind))) continue;
+    if (!openOnFile(e) || e.unseen || e.yours || (e.quiet && throughAnother(e.kind))) continue;
     const f = cellV(e.cells.function as { s: string; v?: string });
     // A rate never rides along in a title: the member reads a role's rate where the plan opens it.
     const t0 = cellV(e.cells.role as { s: string; v?: string });

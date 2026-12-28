@@ -22,6 +22,7 @@
  * - an end month that only says the seat is still going is free (the server shows it).
  * Results are small JSON objects with each record's public id for follow-up calls.
  */
+import { roleStateWords } from "../openNow";
 import { INVESTOR_REL_WORDS } from "@/lib/investors/types";
 import { kindLabel as radarKindLabel } from "@/lib/radar/format";
 import { seatTitle } from "../seatTitle";
@@ -42,7 +43,7 @@ import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICIN
 import {
   EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTierOf, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, leftWhy, repeatHirer, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
   fullTimeLead,
-  type CoInfo, type FactRef, type Filters, type SortKey,
+  type CoInfo, type FactRef, type Filters, type SortKey, isDemandRole, isLiveRole,
 } from "@/app/post/model";
 import { LEADERS_SOURCE, LEADERS_SOURCE_SAY, checkedWords, leadItems, ledFullTimeWords, monthYear } from "../leaders/types";
 import { fundingLine, lastRaiseWords } from "../funding/types";
@@ -315,7 +316,7 @@ function companySummary(i: CoInfo, mv?: MemberView): ToolOut {
     functions_hired: i.fnState.hired,
     fractional_hires: c.friendly.fractional,
     ...(repeatHirer(i) ? { repeat_hirer: true } : {}),
-    ...(i.fnState.hiring.length ? { hiring_now: i.fnState.hiring } : {}),
+    ...(i.hiringFns.length ? { hiring_now: i.hiringFns } : {}),
     // Who leads each function, from the company's own website: roles only, never a person.
     ...(c.leads?.fns.length
       ? { who_leads: leadItems(c.leads), who_leads_source: c.leads.fns.some((l) => l.how !== "members") ? `${LEADERS_SOURCE}, checked ${checkedWords(c.leads.checkedAt)}` : "Members say" }
@@ -424,9 +425,11 @@ export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   if (open && facts.hours) (facts.posted_hours = facts.hours), delete facts.hours;
   return {
     id: e.id,
-    ...(open ? { open_role: true } : {}),
+    // Open by the one rule (lib/openNow.ts); a posting still on file that is not open now says so, never "Open role".
+    ...(isDemandRole(e) ? { open_role: true } : {}),
     ...(e.yours ? { yours: true } : {}),
     ...facts,
+    ...(open && !isDemandRole(e) ? { status: roleStateWords(e) } : {}),
     // A seat holder's name nobody has verified yet (the person hasn't claimed the seat, and two members or an admin haven't confirmed it).
     ...(holder?.s === "value" && holder.unverified ? { holder_verified: false } : {}),
     ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
@@ -909,7 +912,8 @@ function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
   for (const i of mv.infos) {
     if ((++n & STEP_EVERY) === 0) yield;
     for (const e of i.engs) {
-      if (!isOpenRole(e)) continue;
+      // Listed now (lib/openNow.ts): a role its board no longer shows is not an open role, a talent network's included.
+      if (!isLiveRole(e)) continue;
       if (isFullTimeRole({ type: shown(e.cells.type), title: shown(e.cells.role) })) continue;
       // Active demand is a direct client or a confirmed engagement through an intermediary. A full-time opening or a
       // contract project is no fractional role here either.

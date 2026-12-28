@@ -24,7 +24,7 @@
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
 import { readDraft, readOf, type ReadDraft } from "./read/theRead";
-import { roleExpired } from "./roleLevel";
+import { openOnFile, openRoleNow } from "./openNow";
 import { seatCount } from "./evidence/seatCount";
 import { closestCases } from "./evidence/closest";
 
@@ -360,7 +360,7 @@ export const hiringManager = (title: string | null | undefined) => {
 
 const cellV = (c: { s: string; v?: string } | undefined): string | null => (c && c.s === "value" && typeof c.v === "string" && c.v ? c.v : null);
 const RECRUITER = /\b(recruit(er|ing)?|sourcer|talent acquisition|talent partner)\b/i;
-const isOpen = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status) === "Open role"));
+const isOpen = (e: EngagementRec) => openOnFile(e);
 const monthIdx = (d: string | null | undefined): number | null => {
   const m = /^(\d{4})(?:-(\d{2}))?/.exec(flat(d));
   return m ? Number(m[1]) * 12 + (m[2] ? Number(m[2]) - 1 : 0) : null;
@@ -382,7 +382,7 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     const f = fnOk(cellV(e.cells.function));
     if (isOpen(e)) {
       const title = roleWords(cellV(e.cells.role));
-      if (roleExpired(e, nowMs) || RECRUITER.test(title ?? "") || !mine(f)) continue;
+      if (!openRoleNow(e, nowMs) || RECRUITER.test(title ?? "") || !mine(f)) continue;
       // Public only when a posting shows it (the demand scan, or a posting link on file): else a member told the exchange.
       const pub = e.source === "Demand scan" || !!cellV(e.cells.posting);
       out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }) });

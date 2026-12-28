@@ -168,7 +168,11 @@ export default function LandingPreview({ onJoin, cta = "Find your way in" }: { o
             <>
               <p className="mk-pv-line num" data-pv-line>
                 <b>{fmt(mine.counts.all)}</b> {mine.counts.all === 1 ? "company has" : "companies have"} a fractional {noun} seat or role on file.{" "}
-                <b>{fmt(mine.counts.hiring)}</b> {mine.counts.hiring === 1 ? "is" : "are"} hiring now.
+                {mine.counts.hiring > 0 ? (
+                  <>
+                    <b>{fmt(mine.counts.hiring)}</b> {mine.counts.hiring === 1 ? "is" : "are"} hiring now.
+                  </>
+                ) : null}
               </p>
               <ul className="mk-pv-rows">
                 {mine.rows.map((r) => (
@@ -187,7 +191,7 @@ export default function LandingPreview({ onJoin, cta = "Find your way in" }: { o
                           <span key={x}>{x}</span>
                         ))}
                         {r.hired.length ? <span>Hired fractional {andList(r.hired)}</span> : null}
-                        <span>{r.openRoles === 0 ? "No open roles" : r.openRoles === 1 ? "1 open role" : `${fmt(r.openRoles)} open roles`}</span>
+                        {r.openRoles > 0 ? <span>{r.openRoles === 1 ? "1 open role" : `${fmt(r.openRoles)} open roles`}</span> : null}
                       </span>
                     </span>
                   </li>

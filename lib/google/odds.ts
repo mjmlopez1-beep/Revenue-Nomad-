@@ -121,7 +121,7 @@ export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: s
         // "New" only for a posting under NEW_ROLE_DAYS old by its own posting day (lib/roleDates.ts): an old posting Merlin found this week is an "Open role".
         const tr = tracks.get(e.id);
         const noun = isNewRole(tr?.postedAt ?? null, tr?.firstSeen ?? null, nowMs) ? "New open role" : "Open role";
-        if (efn === mine) take({ band: "High", score: ROLE_P, why: `Open ${mine} role now · a direct opening`, saw: { kind: "role", line: `${noun}: ${T.live(e, s, "role") ?? `Fractional ${mine}`}` } });
+        if (efn === mine && T.hiringRole(g, e, s, tracks)) take({ band: "High", score: ROLE_P, why: `Open ${mine} role now · a direct opening`, saw: { kind: "role", line: `${noun}: ${T.live(e, s, "role") ?? `Fractional ${mine}`}` } });
         continue;
       }
       if (!isLeaderRaw(e, s, tracks)) continue;

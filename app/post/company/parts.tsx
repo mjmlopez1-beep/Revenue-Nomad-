@@ -7,13 +7,14 @@
  * (workbench/cells.tsx, Tables.tsx), so a lock here says its price and spends exactly as the same
  * cell does in a list: one purchase per click, and a lock another purchase opens is quiet.
  */
+import { roleStateWords } from "@/lib/openNow";
 import { useClosest } from "../useClosest";
 import { closestOf, labelWords } from "../workbench/closest";
 import { useRef, useState, type ReactNode } from "react";
 import type { EngagementRec, PersonRec } from "@/lib/tableTypes";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { MOVE_STAGES, STAGE_WORDS, type MoveStage, type PipelineRec, type PipelineView } from "@/lib/pipeline";
-import { COMPANY_FILL, cellKey, shown, type CoInfo, type Row } from "../model";
+import { COMPANY_FILL, cellKey, shown, type CoInfo, type Row, isDemandRole, isLiveRole } from "../model";
 import { earnNote, useUi } from "../ui";
 import { seatCell, personCell } from "../workbench/cells";
 import { fmtMonth, IconPlus, post, timeAgo } from "../../ui/shared";
@@ -131,9 +132,9 @@ export function SeatTable({ i, onDetails, nameOf }: { i: CoInfo; onDetails: (id:
                   {/* The role leads, as on every seat card; its function and status under it. */}
                   <span className="co-seat-role">{seatCell("role", r, mine)}</span>
                   <span className="co-seat-meta">
-                    {fn && <span className={`chip tp-fn${fn === mine ? " tp-fn-me" : ""}${isOpenRole(e) ? " tp-fn-hiring" : ""}`}>{fn}</span>}
+                    {fn && <span className={`chip tp-fn${fn === mine ? " tp-fn-me" : ""}${isDemandRole(e) ? " tp-fn-hiring" : ""}`}>{fn}</span>}
                     <span className="co-sub">
-                      {isOpenRole(e) ? "Open role" : status ?? ""}
+                      {isDemandRole(e) ? "Open role" : isOpenRole(e) ? roleStateWords(e) : status ?? ""}
                       {e.yours ? " · your seat" : ""}
                     </span>
                   </span>
@@ -269,7 +270,7 @@ export function PeopleTable({
 export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void }) {
   const ui = useUi();
   const mine = ui.me.function;
-  const roles = i.engs.filter(isListedRole).sort((a, b) => Number(isOpenRole(b)) - Number(isOpenRole(a)));
+  const roles = i.engs.filter(isListedRole).sort((a, b) => Number(isDemandRole(b)) - Number(isDemandRole(a)));
   if (!roles.length) return null;
   const cols = ["Role", "Function", "Posted", "Hours", "Posted rate", "Job posting", "Next step"];
   return (
@@ -282,14 +283,14 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
         </div>
         {roles.map((e) => {
           const r: Row = { key: e.id, i, e };
-          const open = isOpenRole(e);
+          const open = isDemandRole(e);
           const fn = shown(e.cells.function);
           return (
             <div key={e.id} className="co-tr" role="row" data-row={e.id}>
               <Cell>
                 <span className="co-stack">
                   <strong className="co-role">{seatCell("role", r, mine)}</strong>
-                  <span className="co-sub">{open ? "Open" : e.closed ? `Closed ${fmtMonth(e.closed.slice(0, 7))}` : "Closed"}</span>
+                  <span className="co-sub">{e.closed ? `Closed ${fmtMonth(e.closed.slice(0, 7))}` : roleStateWords(e)}</span>
                 </span>
               </Cell>
               <Cell>{fn ? <span className={`chip tp-fn${open ? " tp-fn-hiring" : ""}${fn === mine ? " tp-fn-me" : ""}`}>{fn}</span> : null}</Cell>
@@ -303,7 +304,7 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
               </Cell>
               <Cell>{seatCell("hours", r, mine)}</Cell>
               <Cell>{seatCell("rate", r, mine)}</Cell>
-              <Cell>{open ? seatCell("posting", r, mine) : <span className="co-sub">No longer online</span>}</Cell>
+              <Cell>{isLiveRole(e) ? seatCell("posting", r, mine) : <span className="co-sub">No longer online</span>}</Cell>
               <Cell>
                 {open ? (
                   fn && fn === mine ? (
@@ -333,7 +334,7 @@ export function RolesTable({ i, onTab }: { i: CoInfo; onTab: (t: TabKey) => void
 export function RolesNote({ i }: { i: CoInfo }) {
   const ui = useUi();
   const mine = ui.me.function;
-  const open = i.engs.filter(isOpenRole);
+  const open = i.engs.filter(isDemandRole);
   if (!open.length || !mine) return null;
   const fns = [...new Set(open.map((e) => shown(e.cells.function)).filter((x): x is string => !!x))];
   if (!fns.length || fns.includes(mine)) return null;
