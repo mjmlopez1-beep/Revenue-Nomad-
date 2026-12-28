@@ -718,6 +718,8 @@ run warmpaths npx tsx scripts/test-warmpaths.mts
 run tielabel npx tsx scripts/test-tielabel.mts
 # Invites and referrals as a contract (scripts/test-referrals.mts): the join through an invite link and its email through a fake mailer, the joiner linked to the inviter, the inviter's email once, the bonus once (replay, double sign-up and self-invite pay nothing extra), REFERRAL_LIMIT, and credits only, never Pro. In process.
 run referrals npx tsx scripts/test-referrals.mts
+# Merlin's old address (scripts/test-old-address.mts, lib/oldAddress.ts): a page opened on the host's own address goes to RN_PUBLIC_URL whole, the API stays, no loop and no other host, and a refused request there says where Merlin is. In process.
+run old-address npx tsx scripts/test-old-address.mts
 # Keepsakes (scripts/test-keepsakes.mts, lib/keepsakes, RN_KEEPSAKES; owner, Dec 2026): each rule on made-up data (founding, quill, giver and
 # its tiers, referral crystals, years, first invite, the pod hook, the Reputation Index seal and its published tiers), off changes nothing,
 # the tick stores every shelf with its version and rings the bell once a keepsake, the card and your own shelf with the faint ones, the

@@ -15,6 +15,7 @@ import { emailEnabled } from "@/lib/email";
 import { clientIp, limited } from "@/lib/rateLimit";
 import { contactInfo, loadState, memberForToken } from "@/lib/table";
 import { mcpUrl, publicOrigin, readText } from "@/lib/mcp/http";
+import { sayWhereItMoved } from "@/lib/oldAddress";
 import { decide, pendingRequest, startAuthorization } from "@/lib/mcp/oauth";
 import { parseOwn } from "@/lib/ownKeys";
 
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest) {
   try {
     // The answer comes from our own consent page only. The cookie is SameSite=Lax as well.
     const origin = req.headers.get("origin");
-    if (origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return NextResponse.json({ error: "That request didn't come from a Merlin page. Reload the page and try again." }, { status: 403, headers: noStore });
+    if (origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return sayWhereItMoved(req, NextResponse.json({ error: "That request didn't come from a Merlin page. Reload the page and try again." }, { status: 403, headers: noStore }));
     const text = await readText(req, 4096);
     let body: { r?: unknown; allow?: unknown } = {};
     try {
