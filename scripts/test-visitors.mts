@@ -449,7 +449,7 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
   check("its words say the code's own numbers", !numbers.length && !/\u2014|\bAI\b/.test(words), numbers);
   const facts = has(
     "never at whom", "fractionals in every function together", "a company you work with shows to you as your client.", "The day you first acted on one, by adding it to your pipeline or writing to it", "The list others are told from: once a day Merlin saves the company", "No member is in it",
-    "the day it was last heard from, never the time", `The names of the companies go ${C.VISITORS_KEEP_DAYS} days after their last visit.`, "that word stays with a scrambled form of the name", "every browser that opens the page asks Merlin for it", "public number", "public directory of names",
+    "the day it was last heard from, never the time", `The names of the companies go ${C.VISITORS_KEEP_DAYS} days after their last visit.`, "that word stays with a scrambled form of the name", P.sitesSaid() ? "so there every browser asks for it" : "every browser that opens the page asks Merlin for it", "public number", "public directory of names",
   );
   // Members' own websites: their words come and go with the switch, and without it the part is word for word what was published.
   {

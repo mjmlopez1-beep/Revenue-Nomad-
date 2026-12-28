@@ -25,7 +25,7 @@ import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } fro
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
 import { POLICY, POLICY_19, atLeast, dayWords } from "../lib/policy/core";
-import { visitorsPart } from "../lib/policy/visitors";
+import { SITES_UPDATED, sitesSaid, visitorsPart } from "../lib/policy/visitors";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
@@ -90,7 +90,7 @@ async function main() {
   const D9 = dayWords(POLICY_19.starts, true);
   const D10 = dayWords(POLICY.starts, true);
   const LOOK = "Companies that look at fractionals";
-  check("1.10 says whom it covers, which version covers who joined with 1.9 and who joined before, what is new for them, and links both", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${D10}. If you joined with version 1.9, from ${D9}, version 1.9 covers you. If you joined before that, version 1.7 covers you, with The steps you take in Merlin starting ${WHEN}. One part is new for both, once your Revenue Nomad profile is linked to Merlin: ${LOOK}.`) && pt.includes("It doesn't cover anyone who joined before.") && pt.includes("For someone who joined with version 1.9 nothing else is new, and for someone who joined before that only the steps part is.") && pb.includes('href="/privacy?v=1.7"') && pb.includes('href="/privacy?v=1.9"'), pt.slice(0, 900));
+  check("1.10 says whom it covers, which version covers who joined with 1.9 and who joined before, what is new for them, and links both", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${D10}. If you joined with version 1.9, from ${D9}, version 1.9 covers you. If you joined before that, version 1.7 covers you, with The steps you take in Merlin starting ${WHEN}. One part is new for both, once your Revenue Nomad profile is linked to Merlin${sitesSaid() ? " or you add your own website" : ""}: ${LOOK}.`) && pt.includes("It doesn't cover anyone who joined before.") && pt.includes("For someone who joined with version 1.9 nothing else is new, and for someone who joined before that only the steps part is.") && pb.includes('href="/privacy?v=1.7"') && pb.includes('href="/privacy?v=1.9"'), pt.slice(0, 900));
   check("1.9 says whom it covers, its own day, and the one part of 1.10 that is for them too", n9.status === 200 && mt.includes("Version 1.9") && mb.includes(`dateTime="${POLICY_19.starts}"`) && POLICY_19.starts === "2026-12-24" && mt.includes(`from ${D9}, before version 1.10 was released on ${D10}. One part of version 1.10 is for you too, once your Revenue Nomad profile is linked to Merlin: ${LOOK}.`) && mb.includes('href="/privacy#visitors"'), mt.slice(0, 600));
   const PART = visitorsPart();
   check("the part on companies that look is whole in 1.10 with its service, and in neither earlier version as published", [PART.intro, ...PART.lines, PART.cookies, "IPinfo and MoltSets"].every((x) => pt.includes(x)) && [mt, ot].every((x) => !x.includes(PART.intro) && !x.includes("MoltSets")));
@@ -185,7 +185,7 @@ async function main() {
     const saves = /\(d\.zones \?\?= \{\}\)\[me\.id\] = tz/.test(src("lib/table.ts")) && /\bkeepZone\(token, tz\)/.test(src("app/api/table/route.ts"));
     check("the time zone the browser reports is on the page while Merlin saves it, said once in each version; 1.10 names a visitor's apart", saves && ZONE_LINE.includes("the last one your browser reported") && [ot, mt, nt].every((x) => x.split(ZONE_LINE).length === 2) && [ot, mt].every((x) => x.match(/time zone/gi)?.length === 1), { saves, says: [ot, nt].map((x) => x.match(/[^.]*time zone[^.]*/gi)) });
     check("a closed account's time zone is deleted", /\bdel\(s\.zones\);/.test(src("lib/table.ts")));
-    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", ob.includes(`dateTime="${PRIVACY_UPDATED}"`) && !pt.includes("· Updated") && ot.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_BEFORE === "1.7");
+    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", ob.includes(`dateTime="${PRIVACY_UPDATED}"`) && (sitesSaid() ? pt.includes(`· Updated ${dayWords(SITES_UPDATED, true)}`) && SITES_UPDATED <= new Date().toISOString().slice(0, 10) : !pt.includes("· Updated")) && ot.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_BEFORE === "1.7");
   }
   check(
     "Google's Limited Use sentence, word for word",
