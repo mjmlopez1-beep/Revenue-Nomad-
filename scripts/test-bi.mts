@@ -54,12 +54,13 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   is("every month reaches it", aimHead(startBy(pageOf("committed"), 3), p.today), "Your goal is met through December 2027.");
   // Only January is short: nobody can be won in time for it.
   const near = pageOf("committed", { clients: WORLDS.committed().clients.map((c, k) => (k ? { ...c, terms: c.terms.map((t) => ({ ...t, start: "2027-02-01" })) } : c)) });
-  is("only a month too near to fill is short", [startBy(near, 3).k, aimHead(startBy(near, 3), p.today)], ["now", "Start looking for a client now."]);
+  is("only this month is short: nobody can fill it, and every month after it is covered", [startBy(near, 3), aimHead(startBy(near, 3), p.today)], [{ k: "ahead", from: "2027-02" }, "Your goal is met from February."]);
   // Short already, and on into the month a new client could start: no day to wait for, whatever winning takes.
   const months = (short: number[]) => ({ ...p, months: p.months.map((m, i) => ({ ...m, goal: 2_000_000, best: short.includes(i) ? 1_250_000 : 2_000_000 })) });
   const all = months([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   is("short every month: now, not a day", [1, 3, 6].map((m) => aimHead(startBy(all, m), p.today)), Array(3).fill("Start looking for a client now."));
   is("short without a break into the month to fill: now", startBy(months([0, 1, 2, 3, 4]), 3).k, "now");
+  is("this month and the next are short: now", startBy(months([0, 1]), 3).k, "now");
   is("one covered month in between keeps the day", startBy(months([0, 1, 2, 4, 5]), 3), { k: "by", day: "2027-02-01", short: "2027-05", by: 750_000 });
   is("this month covered keeps the day", (startBy(months([1, 2, 3, 4, 5]), 3) as any).day, "2027-02-01");
   let past = 0;
@@ -167,7 +168,7 @@ const fits = (p: any): Promise<string[]> =>
 const half = async (p: any, k: "deals" | "money") => {
   const no = p.getByRole("button", { name: "Not now" });
   const away = async () => (await no.isVisible()) && (await no.click({ timeout: 5000 }), await no.waitFor({ state: "hidden" }), true);
-  const to = p.locator(`.u3-half[data-half="${k}"]:visible, .pn-tabs button[data-tab="${k === "money" ? "money" : "today"}"]:visible`).first();
+  const to = p.locator(`.u3-half[data-half="${k}"]:visible, .bi-halves button:text-is("${k === "money" ? "Money" : "Deals"}"):visible, .pn-tabs button[data-tab="${k === "money" ? "money" : "today"}"]:visible`).first();
   for (const end = Date.now() + 20_000; Date.now() < end; await p.waitForTimeout(100)) {
     if (await away()) continue;
     if (!(await to.isVisible())) continue;
@@ -178,14 +179,14 @@ const half = async (p: any, k: "deals" | "money") => {
   if (k === "money") await p.waitForSelector(".bi-page h1");
 };
 
-const app = await moneyApp(br, PORT, BI_DAY, ["bi", "bi:board", "bi:sign", "biSeats", "biEmpty", "biEmpty:deals", ...EDGES], { RN_BI: "1" }, (dir) => {
+const app = await moneyApp(br, PORT, BI_DAY, ["bi", "bi:board", "bi:sign", "bi:remind", "biSeats", "biEmpty", "biEmpty:deals", "biEmpty:fail", "biSteps", "biRaise", ...EDGES], { RN_BI: "1" }, (dir) => {
   addBoard(dir, "bi:board");
   addWon(dir, "bi:board");
   addBoard(dir, "bi:sign");
   addBoard(dir, "biEmpty:deals");
 });
-const walk = async (name: string, key: string, w: number, f: (p: any) => Promise<void>) => {
-  const p = await app.open(key, w, { money: false });
+const walk = async (name: string, key: string, w: number, f: (p: any) => Promise<void>, before?: (p: any) => Promise<unknown>) => {
+  const p = await app.open(key, w, { money: false, before });
   try {
     await f(p);
   } catch (e) {
@@ -194,7 +195,7 @@ const walk = async (name: string, key: string, w: number, f: (p: any) => Promise
   await p.context().close();
 };
 try {
-  for (const w of [1440, 1280, 390]) {
+  for (const w of [1440, 1280, 1000, 834, 768, 390]) {
     await walk("money", "bi", w, async (p) => {
       await half(p, "money");
       is(`${w}: Money's headline`, await words(p, ".bi-page h1"), "Start looking for a client by May 1.");
@@ -210,6 +211,18 @@ try {
         is(`${w}: the tabs count`, await p.locator(".bi-tabs nav button").allInnerTexts(), ["Open 11", "Won 3", "Lost 3", "Quiet 12"]);
       }
       is(`${w}: Deals fits`, await fits(p), []);
+      await half(p, "money");
+      is(`${w}: Money is one tap from Deals`, await words(p, ".bi-page h1"), "Start looking for a client by May 1.");
+      await half(p, "deals");
+      await p.waitForSelector(w > 600 ? ".bi-tabs" : '.pn-tabs [aria-current="page"][data-tab="today"], .pn-tabs [aria-selected="true"][data-tab="today"]');
+      check(`${w}: and Deals from Money`, true);
+      const bar = p.locator("header.m-mtop:visible");
+      if (await bar.count()) {
+        const ground = await bar.evaluate((e: Element) => getComputedStyle(e).backgroundColor);
+        await p.goto(`${app.base}/?p=companies`, { waitUntil: "domcontentloaded" });
+        await bar.waitFor();
+        is(`${w}: the bar on top is as on every other page`, ground, await bar.evaluate((e: Element) => getComputedStyle(e).backgroundColor));
+      } else check(`${w}: a computer has its own bar`, w >= 1000);
     });
     await walk("first", "biEmpty", w, async (p) => {
       // Set-up opens by itself once, for the first of these widths.
@@ -226,7 +239,7 @@ try {
       }
     });
   }
-  for (const w of [1440, 390])
+  for (const w of [1440, 834, 390])
     for (const key of EDGES)
       await walk(key, key, w, async (p) => {
         await half(p, "money");
@@ -302,6 +315,93 @@ try {
       is(`${w}: nothing to be reminded of`, await p.getByRole("button", { name: /Remind me/ }).count(), 0);
       is(`${w}: it fits`, await fits(p), []);
     });
+  await walk("only this month short", "biMet", 1440, async (p) => {
+    await half(p, "money");
+    is("only this month short: from when the goal is met", await words(p, ".bi-page h1"), "Your goal is met from January.");
+    check("...with no mark on the chart, and nothing to be reminded of", !/Start (now|by)/.test((await p.locator(".bi-chart svg").textContent()) ?? "") && !(await p.getByRole("button", { name: /Remind me/ }).count()));
+  });
+  /** Saves of the day to start looking that never go through, each in its own way. */
+  const FAIL = { 500: (r: any) => r.fulfill({ status: 500, contentType: "application/json", body: "{}" }), 403: (r: any) => r.fulfill({ status: 403, contentType: "application/json", body: '{"error":"no"}' }), offline: (r: any) => r.abort() } as const;
+  const failing = async (p: any, how: keyof typeof FAIL) => {
+    let n = 0;
+    await p.route("**/api/money/aim", (r: any) => (r.request().method() === "POST" ? (n++, FAIL[how](r)) : r.continue()));
+    return () => n;
+  };
+  for (const how of ["500", "403", "offline"] as const) {
+    let sent = () => 0;
+    await walk(`first visit, ${how}`, "biEmpty:fail", 1440, async (p) => {
+      await p.locator(".bi-setup").waitFor();
+      await p.waitForTimeout(3000);
+      is(`${how}: "seen" is sent once a visit, not again and again`, sent(), 1);
+      await p.getByRole("button", { name: "Set up mine" }).click();
+      is(`${how}: set-up goes on all the same`, await words(p, "h1"), "Who pays you now?");
+      await p.waitForTimeout(1000);
+      is(`${how}: and each step is sent once`, sent(), 2);
+    }, async (p) => (sent = await failing(p, how as never)));
+  }
+  app.errors.splice(0, app.errors.length, ...app.errors.filter((e) => !/^biEmpty:fail at 1440: 500 .*\/api\/money\/aim$/.test(e)));
+  await walk("a reminder", "bi:remind", 1440, async (p) => {
+    await half(p, "money");
+    await p.route("**/api/money/aim", (r: any) => (r.request().method() === "POST" ? r.abort() : r.continue()));
+    await p.getByRole("button", { name: "Remind me on May 1" }).click();
+    await p.waitForTimeout(500);
+    check("a reminder that was not saved is not said to be set", (await p.getByRole("button", { name: "Remind me on May 1" }).count()) === 1 && !(await p.getByText("Reminder set").count()));
+    await p.unroute("**/api/money/aim");
+    await p.getByRole("button", { name: "Remind me on May 1" }).click();
+    await p.getByText("Reminder set for May 1.").waitFor();
+    // Winning takes a month now: the day moves to July 1, and the reminder still waits for May 1.
+    await p.getByRole("button", { name: "Change goal" }).click();
+    await p.getByRole("button", { name: "1 month", exact: true }).click();
+    await p.waitForTimeout(500);
+    await p.getByRole("button", { name: "Done" }).click();
+    is("the day moved", await words(p, "h1"), "Start looking for a client by July 1.");
+    check("a reminder for the day before is still shown", (await p.getByText("Reminder set for May 1.").count()) === 1);
+    // A goal every month reaches: no day at all, and it still waits.
+    await p.getByRole("button", { name: "Change goal" }).click();
+    await p.getByRole("button", { name: "Other" }).click();
+    await p.getByLabel("What you need a month").fill("10,000");
+    await p.keyboard.press("Tab");
+    await p.waitForTimeout(500);
+    await p.getByRole("button", { name: "Done" }).click();
+    is("no day any more", await words(p, "h1"), "Your goal is met through November 2027.");
+    await p.locator(".bi-remind").getByRole("button", { name: "Turn off" }).click();
+    await p.waitForTimeout(500);
+    is("Turn off takes it away", await p.locator(".bi-remind").count(), 0);
+  });
+  await walk("a goal in steps", "biSteps", 1440, async (p) => {
+    await half(p, "money");
+    await p.getByRole("button", { name: "Change goal" }).click();
+    await p.getByRole("button", { name: "Other" }).click();
+    const box = p.getByLabel("What you need a month");
+    is("the box has the goal that runs", await box.inputValue(), "$20,000");
+    await box.fill("twenty grand");
+    await p.keyboard.press("Tab");
+    const said = await words(p, ".bi-own [role=alert]");
+    check("words are not dropped without a word", said.length > 5, said);
+    await box.focus();
+    await p.keyboard.press("Enter");
+    is("the same sentence as Enter", await words(p, ".bi-own [role=alert]"), said);
+    await p.getByRole("button", { name: "Done" }).click();
+    await p.waitForTimeout(300);
+    check("Done stays on it", (await words(p, "h1")) === "Set what you need a month." && (await box.inputValue()).includes("twenty"));
+    await box.fill("22,000");
+    await p.getByRole("button", { name: "Done" }).click();
+    await p.locator(".bi-k").waitFor();
+    await p.waitForTimeout(500);
+    check("the goal that runs is changed", (await words(p, ".bi-k")).includes("$22,000"), await words(p, ".bi-k"));
+    is("the later step stays, the one behind is over", (await app.api("biSteps")).source.goal, [{ from: "2026-12", cents: 2_200_000 }, { from: "2027-06", cents: 2_500_000 }]);
+  });
+  await fetch(`${app.base}/api/money/aim`, { method: "POST", headers: { "content-type": "application/json", origin: app.base, cookie: `rn_table=${moneyToken("biRaise")}` }, body: JSON.stringify({ setup: { step: 1 } }) });
+  await walk("a raise in set-up", "biRaise", 1440, async (p) => {
+    await half(p, "money");
+    await p.getByRole("button", { name: "Set up", exact: true }).click();
+    const row = await words(p, ".bi-form tbody tr");
+    check("a client with a raise has what they pay now, and Change", /\$9,000/.test(row) && !/\$8,000/.test(row) && /Change/.test(row), row);
+    is("...and no box for one price", await p.getByLabel("What Coppervale Health pays you a month").count(), 0);
+    await p.getByRole("button", { name: "Change Coppervale Health" }).click();
+    await p.waitForTimeout(400);
+    check("Change opens their terms", (await words(p, ".mo")).includes("Coppervale"));
+  });
   await walk("board", "bi:board", 1440, async (p) => {
     await p.locator('.bi-tabs [data-half="won"]').click();
     await p.getByText("Can opt out until Jan 15").waitFor();
@@ -370,6 +470,14 @@ try {
     await p.waitForTimeout(600);
     await p.getByLabel("Work with Kestrel Bio starts").selectOption("2027-03");
     await p.waitForTimeout(500);
+    const long = p.getByLabel("How long Juniper Field would pay you");
+    is("nobody said how long", await long.inputValue(), "");
+    await long.selectOption("on");
+    await p.waitForTimeout(700);
+    is("Ongoing stays once picked, before a proposal too", await long.inputValue(), "on");
+    await long.selectOption("6");
+    await p.waitForTimeout(700);
+    is("...and so does a length after it", await long.inputValue(), "6");
     await p.getByRole("button", { name: "Skip" }).click();
     await p.locator("button.bi-who", { hasText: "Kestrel" }).click();
     check("a price typed there is the deal's own", (await words(p, ".bi-side")).includes("$10,000"));

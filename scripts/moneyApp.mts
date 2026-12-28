@@ -28,7 +28,7 @@ export interface MoneyApp {
   /** A member's records as the server started with them. */
   source(key: string): MoneySource;
   /** Pipeline as this member, `w` wide. `money`: on to its Money tab, once its numbers are there (the default). */
-  open(key: string, w: number, o?: { money?: boolean; scale?: number; reduced?: boolean }): Promise<any>;
+  open(key: string, w: number, o?: { money?: boolean; scale?: number; reduced?: boolean; /** Before the first page is asked for. */ before?: (p: any) => Promise<unknown> }): Promise<any>;
   /** GET /api/money as this member, or POST one tap. */
   api(key: string, op?: object): Promise<any>;
   /** What broke in a page or on the server, as it happened. */
@@ -80,6 +80,7 @@ export async function moneyApp(br: any, port: number, day: string, keys: readonl
     p.setDefaultTimeout(15_000);
     p.on("pageerror", (e: Error) => errors.push(`${key} at ${w}: ${e.message}`));
     p.on("response", (r: any) => r.status() >= 500 && errors.push(`${key} at ${w}: ${r.status()} ${r.url()}`));
+    await o.before?.(p);
     await p.goto(`${base}/?p=pipeline`, { waitUntil: "domcontentloaded", timeout: 60_000 });
     await p.waitForSelector(".pn [data-tab-h], .mo h1", { timeout: 40_000, state: "attached" });
     if (o.money === false) return p;

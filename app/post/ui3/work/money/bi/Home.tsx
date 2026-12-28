@@ -14,7 +14,7 @@ import { usePipeline } from "../../../../pipelineStore";
 import { Changed } from "../Client";
 import { usd } from "../chart";
 import { useMo } from "../nav";
-import { Back, Dollars, Logo, asDollars, dollars } from "../parts";
+import { Back, Dollars, Logo, asDollars } from "../parts";
 import { BiChart, Legend } from "./Chart";
 import { saveAim, useAim } from "./aimStore";
 
@@ -145,25 +145,29 @@ export function Btn({ lime, tint, className, ...a }: { lime?: boolean; tint?: bo
 function Remind({ start, aim }: { start: StartBy; aim: Aim | null }) {
   const { page } = useMo();
   const toast = useToast();
-  if (!aim || start.k !== "by") return null;
+  // One that has not rung yet is shown whatever the headline says by now: it still rings.
+  const waits = aim?.remind && !aim.rang ? aim.remind : null;
+  if (!aim || (!waits && start.k !== "by")) return null;
   const set = async (day: string | null) => {
     const no = await saveAim({ remind: day });
     if (no) toast(no, true);
     else if (day) toast(`Your bell rings on ${dayFull(day, page.today)}.`);
   };
-  return aim.remind === start.day ? (
+  return waits ? (
     <p className="bi-remind">
-      Reminder set for {dayFull(start.day, page.today)}.{" "}
+      Reminder set for {dayFull(waits, page.today)}.{" "}
       <button type="button" className="bi-lk" onClick={() => void set(null)}>
         Turn off
       </button>
     </p>
   ) : (
-    <p className="bi-remind">
-      <button type="button" className="bi-lk" onClick={() => void set(start.day)}>
-        Remind me on {dayFull(start.day, page.today)}
-      </button>
-    </p>
+    start.k === "by" && (
+      <p className="bi-remind">
+        <button type="button" className="bi-lk" onClick={() => void set(start.day)}>
+          Remind me on {dayFull(start.day, page.today)}
+        </button>
+      </p>
+    )
   );
 }
 
@@ -532,6 +536,9 @@ function MonthSide({ month, close, client, deal }: { month: string; close?: () =
 
 /* ---------- the goal, and how long winning takes ---------- */
 
+/** What was typed for the goal was refused, and its sentence shows: "Done" and "See my plan" stay on it. */
+let wrong = false;
+export const goalWrong = (): boolean => wrong;
 const ROUND = [1_500_000, 2_000_000, 2_500_000];
 /** "What do you need to make a month?" and "How long does it take you to win a client?": saved as they are tapped. */
 export function AimAsk() {
@@ -544,10 +551,19 @@ export function AimAsk() {
   const [other, setOther] = useState(cents !== null && !ideas.includes(cents));
   const [typed, setTyped] = useState(cents !== null ? asDollars(cents / 100) : "");
   const [say, setSay] = useState<string | null>(null);
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => ((here.current = false), (wrong = false), undefined);
+  }, []);
+  // The step that runs this month, or the first one to come. Those after it stay; those behind it are over.
+  const month = page.today.slice(0, 7);
+  const runs = Math.max(0, page.goal.steps.filter((s) => s.from <= month).length - 1);
+  const later = page.goal.steps.slice(runs + 1);
   const save = async (amount: string) => {
-    const first = page.goal.steps[0];
-    // A goal that goes up later keeps its later steps, and the month it started.
-    const a = await act({ op: "setGoal", amount, from: first?.from ?? page.today.slice(0, 7), steps: page.goal.steps.slice(1).map((s) => ({ from: s.from, amount: asDollars(s.cents / 100) })) }, { quiet: true });
+    const a = await act({ op: "setGoal", amount, from: page.goal.steps[runs]?.from ?? month, steps: later.map((s) => ({ from: s.from, amount: asDollars(s.cents / 100) })) }, { quiet: true });
+    if (!here.current) return a.ok ? undefined : toast(a.say, true);
+    wrong = !a.ok;
     setSay(a.ok ? null : a.say);
   };
   const win = async (k: WinMonths) => {
@@ -569,11 +585,11 @@ export function AimAsk() {
           </button>
         </div>
         {other && (
-          <div className="bi-own" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && dollars(typed) && void save(typed)} onKeyDown={(e) => e.key === "Enter" && void save(typed)}>
-            <Dollars label="What you need a month" value={typed} onChange={(t) => (setTyped(t), setSay(null))} placeholder="$20,000" error={say} />
+          <div className="bi-own" onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && !!typed.trim() && void save(typed)} onKeyDown={(e) => e.key === "Enter" && void save(typed)}>
+            <Dollars label="What you need a month" value={typed} onChange={(t) => ((wrong = false), setTyped(t), setSay(null))} placeholder="$20,000" error={say} />
           </div>
         )}
-        {page.goal.steps.length > 1 && (
+        {later.length > 0 && (
           <button type="button" className="bi-lk" onClick={() => go({ k: "goal" })}>
             Change the later steps
           </button>
@@ -616,7 +632,7 @@ export function AimPage() {
             Remove my goal
           </button>
         )}
-        <Btn lime onClick={back}>
+        <Btn lime onClick={() => !goalWrong() && back()}>
           Done
         </Btn>
       </div>

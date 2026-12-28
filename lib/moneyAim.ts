@@ -72,6 +72,8 @@ export type StartBy =
   | { k: "goal" }
   /** Every month ahead reaches the goal in the best case. */
   | { k: "met"; through: string }
+  /** Only this month is short, and no client can be won in time for it: every month from the next one is covered. */
+  | { k: "ahead"; from: string }
   /** Short from this month on without a break, only months nearer than a client can be won by are short, or the day is today. */
   | { k: "now"; short: string; by: number }
   | { k: "by"; day: string; short: string; by: number };
@@ -82,6 +84,7 @@ export function startBy(page: Pick<MoneyPage, "today" | "empty" | "goal" | "mont
   if (page.goal.cents === null) return { k: "goal" };
   const short = page.months.filter((m) => shortOf(m) > 0);
   if (!short.length) return { k: "met", through: page.months[page.months.length - 1].month };
+  if (short.length === 1 && short[0] === page.months[0]) return { k: "ahead", from: page.months[1].month };
   const dayOf = (month: string) => `${plusMonths(month, -months)}-01`;
   const m = short.find((x) => dayOf(x.month) >= page.today);
   if (!m) return { k: "now", short: short[0].month, by: shortOf(short[0]) };
@@ -98,6 +101,8 @@ export function aimHead(s: StartBy, today: string): string {
       return `Start looking for a client by ${dayFull(s.day, today)}.`;
     case "now":
       return "Start looking for a client now.";
+    case "ahead":
+      return `Your goal is met from ${monthLong(s.from, today)}.`;
     case "met":
       return `Your goal is met through ${monthLong(s.through, today)}.`;
     case "goal":

@@ -21,7 +21,7 @@ import { ClientField, Dollars, Logo, asDollars, dayShort, dollars, monthWords, n
 import { SOW_FILES, addFiles } from "../sowStore";
 import { onList } from "../store";
 import { BiChart, Legend } from "./Chart";
-import { AimAsk, Btn, useStart } from "./Home";
+import { AimAsk, Btn, goalWrong, useStart } from "./Home";
 import { saveAim, useAim } from "./aimStore";
 
 /** What was typed for a client who has no pay yet: it is saved with their pay, and is still here after a look elsewhere. */
@@ -39,9 +39,12 @@ export function Setup() {
   const top = useRef<HTMLDivElement>(null);
   const toast = useToast();
   const to = (n: SetupStep, done = false) => void saveAim({ setup: { step: n, ...(done ? { done: true as const } : {}) } }).then((no) => no && toast(no, true));
-  // Seen: it does not open by itself again.
+  // Seen: it does not open by itself again. Said once a visit: when that fails, the next visit says it.
+  const seen = useRef(false);
   useEffect(() => {
-    if (aim && !aim.setup) void saveAim({ setup: { step: 0 } });
+    if (!aim || aim.setup || seen.current) return;
+    seen.current = true;
+    void saveAim({ setup: { step: 0 } });
   }, [aim]);
   const was = useRef(step);
   useEffect(() => {
@@ -78,7 +81,7 @@ export function Setup() {
             Next
           </Btn>
         ) : (
-          <Btn lime onClick={() => (to(3, true), home())}>
+          <Btn lime onClick={() => !goalWrong() && (to(3, true), home())}>
             See my plan
           </Btn>
         )}
@@ -255,8 +258,8 @@ function ClientRow({ r }: { r: Row }) {
   const { client: c, need: s, face } = r;
   const live = c?.terms.filter((t) => !t.past) ?? [];
   const t = live[0];
-  // One agreement by the month is typed right here. Anything else (by the hour, a project, two at once) has its own page.
-  const plain = !c || (live.length === 1 && t.value.kind === "retainer" && (t.value.every ?? 1) === 1);
+  // One agreement by the month is typed right here. Anything else (by the hour, a project, two at once, a price that changes) has its own page.
+  const plain = !c || (live.length === 1 && t.value.kind === "retainer" && (t.value.every ?? 1) === 1 && !t.value.steps?.length);
   const mine = typed.get(r.key) ?? {};
   const has = c && plain ? { amount: asDollars(Number(t.value.amount)), until: t.value.until ? String(t.value.until) : MONTHLY, notice: t.value.notice === undefined || t.value.notice === null ? undefined : String(t.value.notice) } : null;
   const now: Typed = has ?? { amount: mine.amount ?? (s?.term?.amount !== undefined ? asDollars(dollars(String(s.term.amount))) : undefined), until: mine.until ?? (s?.term?.until ? String(s.term.until) : undefined), notice: mine.notice };
@@ -382,6 +385,8 @@ export const Steps = ({ n }: { n: number }) => (
     ))}
   </span>
 );
+/** Deals the member said are ongoing: a deal keeps no length then, the same as one nobody was asked about. */
+const ongoing = new Set<string>();
 function DealRow({ r, today }: { r: PipelineRec; today: string }) {
   const toast = useToast();
   const app = useAppMaybe();
@@ -393,6 +398,20 @@ function DealRow({ r, today }: { r: PipelineRec; today: string }) {
     return a.ok ? null : a.message;
   };
   const say = (p: Promise<string | null>) => void p.then((no) => no && toast(no, true));
+  const [, again] = useState(0);
+  const long = async (k: string) => {
+    const had = ongoing.has(r.id);
+    if (k === "on") ongoing.add(r.id);
+    else ongoing.delete(r.id);
+    again((n) => n + 1);
+    const no = await set({ months: k === "on" ? null : Number(k) });
+    if (no) {
+      if (had) ongoing.add(r.id);
+      else ongoing.delete(r.id);
+      again((n) => n + 1);
+    }
+    return no;
+  };
   const months = nextMonths(today.slice(0, 7), 13);
   const starts = (r.start && !months.includes(r.start) ? [r.start, ...months] : months).map((m) => ({ k: m, t: monthWords(m, today) }));
   return (
@@ -417,7 +436,7 @@ function DealRow({ r, today }: { r: PipelineRec; today: string }) {
       <td data-l="Starts">
         <Pick label={`Work with ${name} starts`} value={r.start ?? undefined} empty="Pick a month" items={starts} set={(k) => say(set({ start: k }))} />
       </td>
-      <td data-l="For">{!r.once && <Pick label={`How long ${name} would pay you`} value={r.months ? String(r.months) : r.start && r.value && r.stage === "proposal" ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(set({ months: k === "on" ? null : Number(k) }))} />}</td>
+      <td data-l="For">{!r.once && <Pick label={`How long ${name} would pay you`} value={r.months ? String(r.months) : ongoing.has(r.id) || (r.start && r.value) ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(long(k))} />}</td>
     </tr>
   );
 }
@@ -431,7 +450,7 @@ function GoalStep(): ReactNode {
     <>
       <header className="bi-hd">
         <h1 tabIndex={-1}>Set your goal.</h1>
-        {(start.k === "by" || start.k === "now") && <span className="w-sr" role="status">{aimHead(start, page.today)}</span>}
+        {(start.k === "by" || start.k === "now" || start.k === "ahead") && <span className="w-sr" role="status">{aimHead(start, page.today)}</span>}
       </header>
       <AimAsk />
       <Year page={page} h={wide ? 360 : 260} goal start={start} />

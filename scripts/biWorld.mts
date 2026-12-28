@@ -23,6 +23,10 @@ Object.assign(WORLDS, {
   /** Nobody in Money, three seats on Merlin. */
   biSeats: () => on("empty"),
   biOne: () => on("one", { goal: goal(8000) }),
+  /** A goal in steps: one behind them, the one that runs, and one to come. */
+  biSteps: () => on("goal", { goal: [{ from: "2026-10", cents: usd(15000) }, { from: "2026-12", cents: usd(20000) }, { from: "2027-06", cents: usd(25000) }] }),
+  /** A client whose price went up, and goes up again. */
+  biRaise: () => on("bare", { clients: [client("Coppervale Health", { cents: usd(8000), start: "2026-04-01", until: "2027-09-30", then: "ends", steps: [{ from: "2026-11-01", cents: usd(9000) }, { from: "2027-05-01", cents: usd(10000) }] })], goal: goal(20000) }),
   /** Forty clients. */
   biForty: () => on("bare", { clients: Array.from({ length: 40 }, (_, n) => monthly(more(n)[1], 1200 + (n % 9) * 350, n % 4 ? {} : { until: "2027-02-28" })), goal: goal(110000) }),
   biLong: () => on("long"),

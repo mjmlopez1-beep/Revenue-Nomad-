@@ -9,9 +9,9 @@
   --m-bg: #f6f8f7; --m-bg-2: #f6f8f7; --m-panel: #fff; --m-line: #e3e9e6; --m-ink: #10201b; --m-ink-2: #33433d; --m-muted: #5a6963; --m-garden: #0e6b4f; --m-forest-wash: #e4f2ec; --m-sand-wash: #eaefec; --m-gold-wash: #fbeae6; --m-gold-ink: #b8432f; --m-gold: #b8432f; --m-gold-soft: #e9b4a8;
   color: var(--bi-ink); font-variant-numeric: tabular-nums;
 }
-/* The ground is the page's own column, edge to edge. */
+/* The ground is the page's own column, edge to edge. The dark bar over a phone and a tablet stays dark. */
 .ui3 :is(main, #tp-page):has(.pn.bi), .ui3 .tp-main-page:has(.pn.bi) { background: #f6f8f7; }
-.ui3.ui3:has(.pn.bi) header:is(.m-top, .m-mtop) { background: #f6f8f7; }
+.ui3.ui3:has(.pn.bi) header.m-top { background: #f6f8f7; }
 .ui3 .bi :is(h1, h2, p, ul, dl, dd, table) { margin: 0; }
 .ui3 .bi ul { padding: 0; list-style: none; }
 .ui3.ui3 .bi-page h1 { font: 700 var(--m-fs-28)/1.18 var(--m-f-display); letter-spacing: -.028em; color: var(--bi-ink); text-wrap: balance; overflow-wrap: anywhere; outline: none; }
@@ -190,7 +190,7 @@
 
 /* Deals and Money in the page itself: only where the menu has no words for them. */
 .ui3 .bi-halves { display: none; }
-html.u3-railed .ui3 .bi-halves, .ui3 .tp-navbar .bi-halves { display: flex; gap: 24px; margin-bottom: 12px; }
+html.u3-railed .ui3 .bi-halves, .ui3.tp-navbar .bi-halves { display: flex; gap: 24px; margin-bottom: 12px; }
 .ui3.ui3 .bi .bi-halves button { min-height: 40px; padding: 0; border: 0; background: none; color: var(--bi-mut); font: 600 var(--m-fs-16)/1.2 var(--m-f-text); cursor: pointer; }
 .ui3.ui3 .bi .bi-halves [aria-current] { color: var(--bi-ink); font-weight: 700; }
 

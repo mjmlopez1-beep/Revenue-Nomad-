@@ -46,6 +46,8 @@ export async function saveAim(set: { win?: Aim["win"]; remind?: string | null; s
   const mine = ++turn;
   const next: Aim = { ...was, ...set, remind: set.remind === undefined ? was?.remind : (set.remind ?? undefined) };
   if (was?.setup?.done && next.setup) next.setup = { ...next.setup, done: true };
+  // Another day, or none: the one before it rang, not this one.
+  if (set.remind !== undefined) delete next.rang;
   put({ aim: next });
   let say = "That didn't go through. Try again.";
   try {
