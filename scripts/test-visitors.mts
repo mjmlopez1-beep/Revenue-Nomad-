@@ -316,6 +316,7 @@ const HERE = { RN_VISITORS: "1", DATABASE_URL: "postgres://x:y@127.0.0.1:5432/x"
   const { visitorsInForce } = await import("../lib/policy/visitors");
   const at = (url: string) => visitorsOn({ ...HERE, DATABASE_URL: url });
   check("the switch alone turns nothing on until the policy that names it is in force", visitorsOn({ ...HERE, RN_VISITORS_POLICY: undefined }) && visitorsInForce() && !visitorsInForce({ version: "1.9", released: "2026-12-24" }, "2027-02-01") && !visitorsInForce({ version: "1.10", released: "2027-01-05" }, "2027-01-04") && visitorsInForce({ version: "1.10", released: "2027-01-05" }, "2027-01-05"));
+  check("a later version's own release day never switches it off: 1.10 is out", visitorsInForce({ version: "1.11", released: "2027-01-05" }, "2027-01-04"));
   check("a suite's way round it works with a database on the same machine and no other", at(HERE.DATABASE_URL) && at("postgresql://localhost/x") && at("postgres://x@[::1]:5432/x") && !["postgres://x:y@db.example.com:5432/x", "postgres://x:127.0.0.1@db.example.com/x", "postgres://x:y@127.0.0.1.example.com/x", "postgres://db.example.com/x?host=127.0.0.1", "postgres://x:y@127.0.0.1:5432/x?host=db.example.com", "x", ""].some((u) => at(u) !== (!!u && visitorsInForce())));
 }
 check("a place works, waits for its line, or is off", C.placeStatus(true, back(13), NOW) === "working" && C.placeStatus(true, null, NOW) === "waiting" && C.placeStatus(true, back(14), NOW) === "waiting" && C.placeStatus(false, T0, NOW) === "off");
