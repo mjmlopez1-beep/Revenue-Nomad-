@@ -8,19 +8,23 @@
  * Its first fact gives it a price again, for whoever has not opened it by then.
  */
 import { evergreenTitle } from "./openings";
+import { partOn } from "./facts/types";
 import { teamReadAt } from "./leaders/types";
 import { COMPANY_FACTS } from "./tableFields";
 import type { State } from "./table";
 
-type Held = Pick<State, "leaders" | "leaderReports" | "needReports" | "careerRoles">;
+type Held = Pick<State, "leaders" | "leaderReports" | "needReports" | "careerRoles" | "siteFacts">;
 
 /**
  * No fact of its own is on file at this company: nothing members or Merlin know of it, nobody its website names as
- * leading a function, no role in its career feed. `has`: whether one of its fields holds something. Its seats, people and
+ * leading a function, no fact its own site gives, no role in its career feed. `has`: whether one of its fields holds something. Its seats, people and
  * raises are the caller's to look up, as they are kept by ids of their own.
  */
 export function noFacts(s: Held, id: string, has: (field: string) => boolean, nowMs: number): boolean {
   if (COMPANY_FACTS.some(has)) return false;
+  // What its own site says of it (lib/facts), while that part is on and shows.
+  const said = s.siteFacts?.[id];
+  if (said && ((partOn("place") && said.place) || (partOn("size") && (said.size || said.founded || said.raise)))) return false;
   const led = s.leaders?.[id];
   if (led && (Object.keys(led.functions ?? {}).length || led.top || teamReadAt(led, nowMs))) return false;
   const some = (lists: Record<string, readonly unknown[]> | undefined) => !!lists && Object.values(lists).some((l) => l.length);

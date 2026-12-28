@@ -24,7 +24,7 @@ import { companiesIn, sigAgeDays, type RadarDayCount } from "./radar/types";
 import { committedVersion, loadSeed, loadState, memberByToken, memberOwnCompanyIds, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import type { CompanyRec, Me } from "./tableTypes";
 import { openedFor, pipelineViewFor } from "./pipelineActions";
-import { companyInternalOf, wayInOf } from "./paths/ways";
+import { companyInternalOf, onceOpen, wayInOf } from "./paths/ways";
 import { FOLLOW_UP_BUSINESS_DAYS, LINE, backDue, dayOf, isOpen, monthlyValue, shortDay, wonActive, type PipelineEntry, type PipelineRec, type PipelineView, type Stage } from "./pipeline";
 import { businessDaysSince, dealMoves } from "./dealMoves";
 import { askAnswers, companyRecords } from "./company/records";
@@ -40,7 +40,7 @@ import { moveHead, moveLine } from "./caseShare/types";
 import { soonFor } from "./soon";
 import { isLate, nextOf } from "../app/post/pipeline/model";
 import { FREE_EMAILS, LAST_DAYS, PLAN_POOL, firstReply, noteTo, reachedSteps, type PlanStep, firstReplyOn, planPicks, type ReplyPlan } from "./firstReply";
-import { freeEmails, planTrial } from "./firstReplyServer";
+import { freeAgain, freeEmails, planTrial } from "./firstReplyServer";
 import { AWAY_DAYS, TARGETS_SHOWN, addedWords, type DayAway, type DayCo, type DayDeal, type DayFollow, type DayPick, type DayPipeline, type DayTarget, type DayWay, type HomeDay } from "./dayTypes";
 
 /** Ways in are worked out for the targets shown and a few behind them, so the next one is ready when one is written to. */
@@ -49,12 +49,22 @@ const WAYS_MAX = TARGETS_SHOWN + 3;
 const TIES_MAX = 30;
 const KEEP_MS = 60_000;
 
+/** The day, and the plan's steps the member's own taps show (lib/firstReply.ts reachedSteps): recorded only when their page asks. */
+interface Made {
+  day: HomeDay;
+  reached?: { id: string; from: string; steps: PlanStep[] };
+}
 /** Each member's day for the commit it was worked out on, and the ones being worked out now. */
-const kept = new Room<{ at: number; v: HomeDay | null }>("Home: the day", 300, 12);
-const flights = new Map<string, { at: number; v: Promise<HomeDay | null> }>();
+const kept = new Room<{ at: number; v: Made | null }>("Home: the day", 300, 12);
+const flights = new Map<string, { at: number; v: Promise<Made | null> }>();
 
-/** The member's day, in their browser's time zone (`zone`), else the last one it sent. Null when the token is nobody's. */
-export async function homeDay(token: string | null, zone: string | null = null, nowMs = Date.now(), since: string | null = null): Promise<HomeDay | null> {
+/** The member's day, in their browser's time zone (`zone`), else the last one it sent. Null when the token is nobody's. `page`: Home itself asks, not an email or a check of ours. */
+export async function homeDay(token: string | null, zone: string | null = null, nowMs = Date.now(), since: string | null = null, page = false): Promise<HomeDay | null> {
+  const made = await dayFor(token, zone, nowMs, since);
+  if (page && made?.reached) tellReached(made.reached);
+  return made?.day ?? null;
+}
+async function dayFor(token: string | null, zone: string | null, nowMs: number, since: string | null): Promise<Made | null> {
   if (!token) return null;
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const m = memberByToken(seed, token, s);
@@ -70,15 +80,15 @@ export async function homeDay(token: string | null, zone: string | null = null, 
   const f = { at: nowMs, v };
   flights.set(k, f);
   try {
-    const day = await v;
-    kept.set(k, { at: nowMs, v: day });
-    return day;
+    const made = await v;
+    kept.set(k, { at: nowMs, v: made });
+    return made;
   } finally {
     if (flights.get(k) === f) flights.delete(k);
   }
 }
 
-async function build(token: string, tz: string, nowMs: number, since: string | null): Promise<HomeDay | null> {
+async function build(token: string, tz: string, nowMs: number, since: string | null): Promise<Made | null> {
   const today = localDay(nowMs, tz);
   // Each part's time, in the slow log and scripts/bench-day.mts: which part of the day is the heavy one.
   let at = performance.now();
@@ -109,12 +119,14 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
   const open = [...waiting.slice(0, TIES_MAX).map((t) => ({ id: t.co.id, target: true })), ...mv.picks.map((x) => ({ id: x.wire.id, target: false }))];
   const warm = await warmFor(token, open.map((x) => x.id), nowMs);
   lap("warm");
+  const reply = plan ? await replyOf(token, mv, { plan, pipe, raw, answers, today, tz, nowMs, seed, s, m }) : null;
+  if (plan) lap("first reply");
   // The thread given back before the last part: who shows in the directory is worked out once for everyone when it changed.
   await handBack();
   const network = await homeNetwork(token, {
     cos: open.filter((x) => !warm.has(x.id)),
-    // Already the way in on a target card above: asked there, never offered again here.
-    skip: targets.slice(0, TARGETS_SHOWN).flatMap((t) => (t.way?.nodes ?? []).filter((n) => n.role === "via").map((n) => n.label)),
+    // Already the way in on a target card above, or in the plan: asked there, never offered again here.
+    skip: [...targets.slice(0, TARGETS_SHOWN).flatMap((t) => (t.way?.nodes ?? []).filter((n) => n.role === "via").map((n) => n.label)), ...(reply?.names ?? [])],
     tz,
     nowMs,
   });
@@ -131,15 +143,10 @@ async function build(token: string, tz: string, nowMs: number, since: string | n
     network,
     away: awayOf(pipe, mv.radar.days, since, nowMs),
     ...(pipe.entries.some((e) => !LINE.includes(e.stage)) ? { closed: true as const } : {}),
+    ...(reply ? { reply: reply.plan } : {}),
   };
   lap("lists");
-  if (plan) {
-    tellReached(m.id, reachedSteps(pipe, plan.from, log?.off), nowMs);
-    const reply = await replyOf(token, mv, { plan, pipe, raw, answers, today, tz, nowMs, seed, s, m });
-    if (reply) day.reply = reply;
-    lap("first reply");
-  }
-  return day;
+  return { day, ...(plan ? { reached: { id: m.id, from: plan.from, steps: reachedSteps(pipe, plan.from, log?.off) } } : {}) };
 }
 
 /** What changed since the member's last visit, two weeks or more ago: replies, meetings and companies Crystal Ball brought. */
@@ -155,16 +162,16 @@ export function awayOf(pipe: Pick<PipelineView, "entries">, days: readonly Radar
 
 /* ---------- your first reply (lib/firstReply.ts) ---------- */
 
-/** The plan's steps the pipeline shows, told once a member a day (whether it may be stored is asked at each telling): a fixed label alone. Nobody waits for it. */
+/** The plan's steps the member's own taps show, once a trial, restarts included (`once`): a fixed label alone. Whether it may be stored is asked when it is written. Nobody waits for it. */
 const told = new Map<string, Set<PlanStep>>();
-function tellReached(id: string, steps: PlanStep[], nowMs: number): void {
-  const member = `${dayOf(nowMs)}|${id}`;
-  const had = told.get(member) ?? new Set<PlanStep>();
+function tellReached({ id, from, steps }: NonNullable<Made["reached"]>): void {
+  const key = `${from}|${id}`;
+  const had = told.get(key) ?? new Set<PlanStep>();
   const fresh = steps.filter((x) => !had.has(x));
   if (!fresh.length) return;
   if (told.size > 20_000) told.clear();
-  told.set(member, new Set([...had, ...fresh]));
-  void import("./steps/store").then((m) => fresh.forEach((step) => m.noteStep(id, { name: "first_reply", data: { step } })), () => undefined);
+  told.set(key, new Set([...had, ...fresh]));
+  void import("./steps/store").then((m) => fresh.forEach((step) => m.noteStep(id, { name: "first_reply", data: { step } }, { once: Date.parse(from) })), () => undefined);
 }
 async function planFor(token: string, nowMs: number) {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -186,41 +193,56 @@ function hasMail(rec: CompanyRec, way: DayWay | null, move: Move, first: () => {
   const step = way?.route ? first() : undefined;
   return !!step?.note?.email || step?.act?.kind === "message";
 }
-async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<ReturnType<typeof planTrial>>; pipe: PipelineView; raw: ReadonlyMap<string, PipelineEntry>; answers: ReadonlyMap<string, AskAnswer>; today: string; tz: string; nowMs: number; seed: Seed; s: State; m: Member }): Promise<ReplyPlan | null> {
+async function replyOf(token: string, mv: MovesAnswer, x: { plan: NonNullable<ReturnType<typeof planTrial>>; pipe: PipelineView; raw: ReadonlyMap<string, PipelineEntry>; answers: ReadonlyMap<string, AskAnswer>; today: string; tz: string; nowMs: number; seed: Seed; s: State; m: Member }): Promise<{ plan: ReplyPlan; /** Everyone it names, in full. */ names: string[] } | null> {
   const { plan: trial, seed, s, m, nowMs, today, tz } = x;
   const pool = mv.pool ?? [];
   const recs = new Map(mv.recs.map((c) => [c.id, c] as const));
   const rows = new Map(pool.map((p) => [p.wire.id, p.wire.row] as const));
-  const ways = await companyRecords(token, pool.map((p) => p.wire.id), { tz, nowMs, pipe: x.pipe, rows });
+  // An introduction made: the note goes to who decides there, the person the company's own page names.
+  const met = x.pipe.entries.filter((e) => e.intro?.yes).map((e) => e.company);
+  const ways = await companyRecords(token, [...pool.map((p) => p.wire.id), ...met], { tz, nowMs, pipe: x.pipe, rows, client: true });
+  const decides = new Map(met.flatMap((id) => ((who) => (who && !/^(Who decides$|Whoever |Their )/.test(who) ? [[id, who] as const] : []))((ways.get(id)?.client ?? ways.get(id)?.wayIn)?.nodes.find((n) => n.role === "decides")?.label)));
   const opens = s.planOpens?.[m.id] ?? {};
   const picks = planPicks(
     pool.flatMap(({ wire, move }) => {
       const rec = recs.get(wire.id);
       if (!rec) return [];
       const id = companyInternalOf(seed, s, wire.id);
-      const way = ways.get(wire.id)?.wayIn ?? null;
-      const mail = hasMail(rec, way, move, () => (id ? wayInOf(seed, s, m, id, nowMs).routes.find((r) => r.id === way!.route)?.steps[0] : undefined));
-      return [{ row: wire.row, rec, open: move.open, kind: move.way.kind, way, warm: !!wire.warm, mail, fresh: !!id && !!opens[id] && localDay(Date.parse(opens[id]), tz) === today, fn: mv.me.function ?? null, today }];
+      const { wayIn: way = null, client } = ways.get(wire.id) ?? {};
+      const to = client ?? way;
+      const mail = hasMail(rec, to, move, () => (id ? wayInOf(seed, s, m, id, nowMs).routes.find((r) => r.id === to!.route)?.steps[0] : undefined));
+      const once = rec.hidden && id ? onceOpen(seed, s, m, id, nowMs) : null;
+      return [{ row: wire.row, rec, open: move.open, kind: move.way.kind, way, client, warm: !!wire.warm, once, mail, fresh: !!id && !!opens[id] && localDay(Date.parse(opens[id]), tz) === today, fn: mv.me.function ?? null, today }];
     }),
     mv.me.proOpens ? mv.me.proOpens.left : Infinity,
   );
-  // Companies the trial opened that nothing else keeps open: they close again with it. Said in its last days alone.
+  // Companies the trial opened that nothing else keeps open: they lock again with it. Said in its last days alone.
   const closing = () => {
     const known = T.knownCompanies(T.graph(seed, s), s, T.memberIndex(seed, s), m);
-    return Object.keys(opens).filter((id) => T.graph(seed, s).companies.has(id) && !known.has(id)).length;
+    return Object.keys(opens).filter((id) => T.graph(seed, s).companies.has(id) && !known.has(id)).map((id) => T.pubId(id));
   };
+  const opened = openedFor(seed, s, m, nowMs);
   const p = firstReply({
     nowMs, today, tz, trial, pipe: x.pipe, raw: x.raw, answers: x.answers, off: s.pipeline?.[m.id]?.off ?? {}, picks,
-    opened: openedFor(seed, s, m, nowMs),
+    opened, decides,
     client: memberOwnCompanyIds(seed, s, m.id).size > 0,
     aside: Object.values(s.moves?.[m.id]?.snoozed ?? {}).some((until) => localDay(Date.parse(until) - SNOOZE_DAYS * 86_400_000, tz) === today),
-    closes: Date.parse(trial.ends) - nowMs < (LAST_DAYS + 1) * 86_400_000 ? closing() : 0,
+    closes: Date.parse(trial.ends) - nowMs < (LAST_DAYS + 1) * 86_400_000 ? closing() : [],
   });
   if (!p) return null;
-  // Whose email opens free: the ones the plan shows now, and no others (lib/table.ts "unlock" asks for this very list).
-  const left = Math.max(0, FREE_EMAILS - freeEmails(s.ledger, m.id).length);
-  const people = left ? picks.filter((k) => p.picks.some((q) => q.co.id === k.co.id)).flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : [];
-  return { ...p, free: { left, people } };
+  // Whose email opens free: the ones the plan shows now, and the new one of a person whose free email was wrong. No others
+  // (lib/table.ts "unlock" asks for this very list).
+  const used = freeEmails(s.ledger, m.id);
+  const left = Math.max(0, FREE_EMAILS - used.length);
+  const shown = picks.filter((k) => p.picks.some((q) => q.co.id === k.co.id));
+  const people = [...new Set([...(left ? shown.flatMap((k) => lockedEmailOf(recs.get(k.co.id), k.to) ?? []) : []), ...freeAgain(s, m.id, used).map((id) => T.pubId(id))])];
+  const said = new Set([...p.sent, ...p.talks, p.ask, p.also, p.won].flatMap((v) => v?.entry ?? []));
+  const names = [
+    ...shown.flatMap((k) => k.to ?? []),
+    ...x.pipe.entries.filter((e) => said.has(e.id)).flatMap((e) => [e.to.name, e.intro?.by, decides.get(e.company)]),
+    ...opened.filter((o) => [p.ask, p.also].some((a) => a?.kind === "sent" && a.co.id === o.co.id)).map((o) => o.to.name),
+  ].flatMap((v) => v ?? []);
+  return { plan: { ...p, free: { left, people } }, names };
 }
 
 /* ---------- 1. the picks ---------- */
@@ -279,9 +301,9 @@ function targetsOf(pipe: PipelineView, tz: string, today: string): DayTarget[] {
 const agoDaysIn = (tz: string) => (iso: string, today: string) => Math.max(0, sigAgeDays(iso.length > 10 ? localDay(Date.parse(iso), tz) : iso, today) ?? 0);
 const lateWords = (n: number) => `Late by ${n} ${n === 1 ? "day" : "days"}`;
 /** "Marisol Vega at Alder Systems", or the company alone. */
-const whoAt = (r: Pick<PipelineRec, "to" | "name">) => {
+const whoAt = (r: Pick<PipelineRec, "to" | "name" | "other">) => {
   const co = r.name ?? "This company";
-  return r.to.name ? `${r.to.name} at ${r.name ?? "this company"}` : co;
+  return r.to.name && !r.other ? `${r.to.name} at ${r.name ?? "this company"}` : co;
 };
 
 type Row = DayFollow & { rank: number; at: string };
@@ -336,7 +358,7 @@ export function followOf(pipe: PipelineView, raw: ReadonlyMap<string, PipelineEn
       out.push({ ...base, key: `made:${made.id}`, hide: "row", kind: "intro", title: `${made.who} introduced you${r.name ? ` at ${r.name}` : ""}`, why: `Introduced ${ago(agoDays(made.madeAt!, today))}`, tone: "good", late, act: "note", button: "Follow up", rank: 1, at: made.madeAt! });
     } else if (met) {
       // Merlin can't see the member's calendar, and the deal's next step was the meeting: only they know.
-      out.push({ ...base, kind: "meet", title: `Did you meet ${whoAt(r).replace(/^This company$/, "this company")}?`, why: `They replied ${ago(agoDays(replied!, today))}`, tone: "quiet", late: 0, act: "met", button: "Yes, we met", rank: 4, at: r.due! });
+      out.push({ ...base, kind: "meet", title: r.other ? `Did you meet someone at ${r.name ?? "this company"}?` : `Did you meet ${whoAt(r).replace(/^This company$/, "this company")}?`, why: `They replied ${ago(agoDays(replied!, today))}`, tone: "quiet", late: 0, act: "met", button: "Yes, we met", rank: 4, at: r.due! });
     } else if (waiting) {
       out.push({ ...base, kind: "replied", title: r.other ? `Someone at ${r.name ?? "this company"} wrote back` : `${whoAt(r)} replied`, why: late ? lateWords(late) : `Replied ${ago(agoDays(replied!, today))}`, tone: late ? "late" : "good", late, act: "note", button: step, rank: 0, at: replied! });
     } else if (late && ask) {

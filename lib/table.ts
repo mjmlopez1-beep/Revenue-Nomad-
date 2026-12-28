@@ -79,8 +79,8 @@ import { createDecipheriv, createHash, createHmac, randomBytes, randomInt, timin
 import { iconDomains } from "./companyIcons";
 import { BENCH_RATE_HELP, RATE_FLOOR, RATE_INDEX_FLOOR, RATE_RANGE_FLOOR, parseRate, readRate } from "./rates";
 import { CONTACT_CONFIRMED_EARN, CONTACT_EARN, CONTACT_PRICE, CONTACT_SAY, EMPTY_LINE, EMPTY_NO_MORE, EMPTY_REFUND, NOTHING_THERE, OTHER_PRICE, creditsSay, earnsOfRef, isContactDetail, priceOf } from "./priceWords";
-import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE } from "./firstReplyWords";
-import { freeEmails, planTrial } from "./firstReplyServer";
+import { FREE_EMAILS, FREE_EMAIL_GONE, FREE_EMAIL_LINE, firstReplyOn } from "./firstReplyWords";
+import { freeEmails, planTrial, prizesWait } from "./firstReplyServer";
 import { contactPriceMoved, sayContactPrice, wasToldContactPrice } from "./contactPriceSeen";
 import { BACKUP_FILE, holdUploads, readMaybeGzip, snapshot } from "./backup";
 import { storageReportCached } from "./storage";
@@ -181,7 +181,7 @@ import { bandOf } from "./facts/page";
 import { noAbout } from "./facts/noAbout";
 import { factsKnownLine, hoursOf, saidRaiseLine, sameRaise, type FactsKnown } from "./facts/words";
 import { calledDecider } from "./decidesTitle";
-import { mayTake, mergeFacts, noFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
+import { mayTake, mergeFacts, noFacts as noSiteFacts, outsideUs, type FactField, type Writer } from "./facts/keep";
 import { tidyTitle, tidyTitleAt } from "./titleTidy";
 import { TOP_SEAT, falseLeaders, noAside, notAPerson, oneTitle, pageHeading, putBack, setAside, setStrangersAside } from "./leaders/real";
 import { likelyEmail } from "./leaders/likely";
@@ -5654,14 +5654,14 @@ function day1Of(seed: Seed, s: State, me: Member & { at?: string }, nowMs: numbe
   };
   return Object.keys(out).length ? out : undefined;
 }
-/** A person's email or phone opened with a credit spent (the journey's credit step on the paid plans): a free open is not one. */
 /**
  * Does this ledger line count toward "facts you added" (Me.added)? One rule, read by the member's view and by every
  * action's answer. A fact still waiting for the member's seat to be confirmed is not counted until it is paid.
  */
 export const countsAsAdded = (l: Pick<LedgerEntry, "reason" | "undone" | "why">) => l.reason === "fill" && !l.undone && l.why !== "pending";
 const isContactRef = (ref: string) => ref.endsWith(".email") || ref.endsWith(".phone");
-const isContactUnlock = (l: LedgerEntry) => l.reason === "unlock" && l.delta < 0 && isContactRef(l.ref);
+/** A person's email or phone the member opened (the journey's step "Unlock the decision maker's email"): with credits, or one of Your first reply's free ones. */
+const isContactUnlock = (l: LedgerEntry) => l.reason === "unlock" && (l.delta < 0 || l.why === "reply") && isContactRef(l.ref);
 /** Company unlocks from Crystal Ball (LedgerEntry.why): they cost nothing and the day's limit doesn't count them. */
 const CRYSTAL_WHY = new Set(["crystal", "crystalFull"]);
 /**
@@ -10478,7 +10478,10 @@ async function fullView(
       }
       // Your first reply: the email of one of its picks, opened free.
       if (l.reason === "unlock" && l.why === "reply") {
-        put(l, { at: l.at, delta: l.delta, reason: FREE_EMAIL_LINE, company: companyNameOf(id), field: "" });
+        const at = companyNameOf(id);
+        // Whose it is, as this member's own view has them now: a name that locked again, or came off, is not said.
+        const who = at === HIDDEN_COMPANY ? null : cellOf(s, me, g.contacts.get(id), "contact", "name", idx, false, undefined, snapshot);
+        put(l, { at: l.at, delta: l.delta, reason: FREE_EMAIL_LINE, company: at, field: "", ...(who?.s === "value" ? { who: who.v } : {}) });
         continue;
       }
       // A fractional bought on Fractionals: no company to name (it opened none).
@@ -10602,7 +10605,7 @@ async function fullView(
       // Investors you work with (lib/investors): their own list, always sent so a change clears it.
       investors: investorViewsOf(s, me.id),
       // Their shelf (lib/keepsakes, RN_KEEPSAKES): read from what the tick stored, nothing worked out here.
-      ...(keepsakesOn() ? { keepsakes: ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }) } : {}),
+      ...(keepsakesOn() ? { keepsakes: { ...ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }), ...(prizesWait(s, me.id, nowMs) ? { fresh: [] } : {}) } } : {}),
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
       leads: !prof.leadsOff,
@@ -12051,7 +12054,9 @@ export async function perform(
   const teller = opts.shownContact !== undefined ? (await memberForToken(token))?.id ?? null : null;
   const toldPrice = !!teller && wasToldContactPrice(teller);
   // Your first reply: whose email its plan offers this member free now (lib/firstReplyServer.ts). Asked before the change, decided again inside it.
-  const planned = a?.type === "unlock" && a.entity === "contact" && a.field === "email" && !opts.dryRun ? await (await import("./firstReplyServer")).planPeople(token) : null;
+  // A dry run (the connector's "what would this cost") asks too: it says 0 for the email that would open for 0.
+  const mailIn = (it: unknown) => ((x) => x?.entity === "contact" && x.field === "email")(it as { entity?: unknown; field?: unknown } | null);
+  const planned = firstReplyOn() && ((a?.type === "unlock" && mailIn(a)) || (a?.type === "unlockMany" && Array.isArray(a.items) && a.items.some(mailIn))) ? await (await import("./firstReplyServer")).planPeople(token) : null;
   // This unlock's undo id: one a request, so a change that runs again in its batch (flush's replay) is remembered once.
   const undoId = a?.type === "unlock" || a?.type === "unlockMany" ? randomBytes(12).toString("base64url") : null;
   /** The action, for the log's slow line. */
@@ -13033,6 +13038,18 @@ export async function perform(
               free.splice(0, free.length, ...free.filter((x) => !freeCos.has(companyOf("engagement", x.node.id))));
             }
           }
+          /**
+           * Your first reply: whose email its plan shows now opens for 0 credits. Only in the trial, once a person and FREE_EMAILS a
+           * member, ever, by the ledger's own lines inside this change: two taps at once open one, and spend nothing.
+           * One that was wrong and has a new one on file is locked again (freeAgain): the new one is free too, and is the same one of the three.
+           */
+          const planGave = planned?.size && planTrial(s, me.id, nowMs) ? freeEmails(peek(s.ledger), me.id) : null;
+          const givenFree = (t: { k: string; entity: Entity; node: Node; field: string }) => !!planGave && t.entity === "contact" && t.field === "email" && planned!.has(pubId(t.node.id)) && (planGave.length < FREE_EMAILS || planGave.includes(t.k));
+          // Asked for among others, one that is free on its own is never bought, whatever page asked: it is left out, and still free.
+          const apart = a.type === "unlockMany" ? todo.filter(givenFree) : [];
+          if (apart.length) todo.splice(0, todo.length, ...todo.filter((t) => !apart.includes(t)));
+          const apartSay = apart.length ? `${apart.length === 1 ? "1 email was left out because it opens" : `${apart.length} emails were left out because they open`} free on ${apart.length === 1 ? "its" : "their"} own.` : "";
+          if (apart.length && !todo.length && !free.length && !forNothing.length) return { message: `${apartSay.slice(0, -1)}, so nothing was spent.` };
           if (!todo.length && !free.length && !forNothing.length) {
             if (a.type === "unlock") throw new ActionError(acc === "open" ? "Nothing here is locked on your plan, so no credit was spent." : "Nothing here is locked, so no credit was spent.");
             return { message: "You can already see all of these, so no credits were spent." };
@@ -13046,17 +13063,12 @@ export async function perform(
           const opensLeft = acc === "credits" ? freeCompaniesLeft(s, me.id, nowMs) : 0;
           const freeKs = new Set(todo.filter((t) => t.field === "identity" && !fromBall(t)).slice(0, opensLeft).map((t) => t.k));
           const freeK = freeKs.size ? [...freeKs][0] : null;
-          /**
-           * Your first reply: the email of a person its plan shows now opens for 0 credits. Only in the trial, once a person and
-           * FREE_EMAILS a member, ever, by the ledger's own lines inside this change: two taps at once open one, and spend nothing.
-           */
-          const planGave = planned?.size && a.type === "unlock" && planned.has(String(a.id)) && planTrial(s, me.id, nowMs) ? freeEmails(peek(s.ledger), me.id) : null;
-          const fromPlan = (t: { k: string; field: string }) => !!planGave && planGave.length < FREE_EMAILS && t.field === "email" && t.k === todo[0]?.k && !planGave.includes(t.k);
-          // The page said it was free and it no longer is: refused, never charged.
-          if (a.type === "unlock" && a.free && a.entity !== "company" && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
-          const units = (t: { k: string; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
+          const fromPlan = (t: { k: string; entity: Entity; node: Node; field: string }) => a.type === "unlock" && t.k === todo[0]?.k && givenFree(t);
+          // The page said it was free and it no longer is, or it asked for several at once: refused, never charged.
+          if ((a as { free?: unknown }).free && !(a.type === "unlock" && a.entity === "company") && !todo.some(fromPlan)) throw new ActionError(FREE_EMAIL_GONE);
+          const units = (t: { k: string; entity: Entity; field: string; node: Node }) => (fromBall(t) || fromTrial(t) || fromPlan(t) ? 0 : t.field === "identity" ? COMPANY_PRICE : OTHER_PRICE);
           /** What this one costs: the day's unlock limit counts it as `units`, an email or phone as one. */
-          const cost = (t: { k: string; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
+          const cost = (t: { k: string; entity: Entity; field: string; node: Node }) => (freeKs.has(t.k) || !units(t) ? 0 : priceOf(t.field));
           const need = todo.reduce((n, t) => n + cost(t), 0);
           const room = todo.reduce((n, t) => n + units(t), 0);
           // The page said nothing was on file at this company, and something is by now: refused, never charged.
@@ -13178,7 +13190,9 @@ export async function perform(
             // Never "with everything on it": a person's email and phone still cost CONTACT_PRICE each (fresh-eyes trial-decider-email-1).
             message = only ? `Opened ${named}. ${line}` : `${message} ${named === "the company" ? "The company" : named} opened. ${line}`;
           }
-          if (planGave && !need && todo.length === 1 && todo[0].field === "email") message += " No credit spent.";
+          if (apartSay) message += ` ${apartSay}`;
+          const opensFree = todo.find(fromPlan);
+          if (opensFree) message += " No credit spent.";
           if (ballOpened) message += ` ${ballOpened === 1 ? "The company" : `${ballOpened} companies`} opened free from your ${FEATURE_NAME}.`;
           // Free: what the company unlock opened, and what it never does.
           if (freeCos.size) message += ` ${COMPANY_OPENS_ALL}${freePlan ? ` ${RATES_PRO}.` : ""}`;
@@ -13188,10 +13202,11 @@ export async function perform(
             const also = !!todo.length || !!free.length;
             const one = companyName(forNothing[0]);
             const named = n > 1 ? `${n}${also ? " more" : ""} companies` : also ? `${one.charAt(0).toUpperCase()}${one.slice(1)}` : one;
-            message = also ? `${message} ${named} opened free. ${NOTHING_THERE}.` : `Opened ${named}. ${NOTHING_THERE}, so ${n === 1 ? "no credit was" : "no credits were"} spent.`;
+            message = also ? `${message} ${named} opened free. ${NOTHING_THERE}.` : `Opened ${named}. ${NOTHING_THERE}, so ${n === 1 ? "no credit was" : "no credits were"} spent.${apartSay ? ` ${apartSay}` : ""}`;
           }
           return {
             message,
+            ...(opensFree ? { freeEmail: { left: Math.max(0, FREE_EMAILS - new Set([...planGave!, opensFree.k]).size), ...(planGave!.includes(opensFree.k) ? { again: true as const } : {}) } } : {}),
             cells: [
               ...forNothing.flatMap((t) => [...IDENTITY_FIELDS, "hq"].map((field) => changed("company", t.node, field))),
               ...todo.filter((t) => t.field !== "identity").map((t) => changed(t.entity, t.node, t.field)),
@@ -16066,7 +16081,7 @@ export function storyProofOf(seed: Seed, s: State, memberId: string, nowMs = Dat
           return { id: k.id, client: k.clientNamed && k.clientName ? k.clientName : k.clientLabel, industry: k.industry || null, size: k.size || null, revenue: k.revenue || null, fn: k.fn || null, outcome: o ? { k: hide(o.k), before: o.before, after: o.after, ...(o.unit ? { unit: o.unit } : {}) } : null, took: k.took ? hide(k.took) : null, motion: k.motion || null, problems: k.problems.map(hide), workType: [...k.workType], title: hide(k.title) || null };
         })
     : [];
-  return { cases, seats };
+  return { cases, seats, ...(firstReplyOn() ? { newer: true as const } : {}) };
 }
 /**
  * The company's side of an outreach story on the server (lib/paths, workflows): the same facts the member's own record
@@ -16343,6 +16358,7 @@ export const tableInternals = {
   memberNameFor, memberNameById,
   // Suggested additions (lib/paths/suggest.ts): Remove my name's mark at a company, and what the member earned today.
   leaderOff: (s: State, companyId: string, name: string) => leaderOff(s, companyId, name), earning,
+  removedAt: (s: State, companyId: string, name: string) => removedAt(s, companyId, name),
   // Everyone on file, those on nobody's record too (Graph.hidden): for what keeps a person out. And a name never put forward at a company.
   everyoneOf,
   /** Seats whose name on the seed is someone in California (lib/california.ts): shown to nobody, and their website is never read for an email. */
@@ -16684,6 +16700,8 @@ function nameOffIn(s: State, seed: Seed, name: string, company: string, now: str
     n++;
   }
   n += suggestedOff(s, (cid, x) => at.has(cid) && removalCovers(name, x), now).length;
+  // A note a member opened to them and has not said they sent (lib/pipeline.ts OpenedNote) keeps their role alone.
+  for (const log of Object.values(s.pipeline ?? {})) for (const o of log.opened ?? []) if (at.has(o.companyId) && o.to.name && removalCovers(name, o.to.name)) delete o.to.name;
   // Anyone of that name on file there, by research or by a member's hand, is on nobody's record from here on: the graph asks for the mark leaderNameOff leaves.
   for (const p of peopleOnFile(seed, s)) {
     const onFile = at.has(p.companyId) ? valueOf(p, s, "name")?.value : undefined;
@@ -19349,9 +19367,9 @@ const membersSpoke = (s: State, k: string): boolean => {
  */
 function keepFacts(s: State, node: CompanyNode, read: SiteRead | undefined, reader: FactReader, now: string): number {
   const keys: SiteFactKey[] = [...(partOn("place") ? (["place"] as const) : []), ...(partOn("size") ? (["size", "founded", "raise"] as const) : [])];
-  if (!read || !keys.length || (noFacts(read) && !read.seen?.length)) return 0;
+  if (!read || !keys.length || (noSiteFacts(read) && !read.seen?.length)) return 0;
   const prev = s.siteFacts?.[node.id];
-  if (!prev && noFacts(read)) return 0;
+  if (!prev && noSiteFacts(read)) return 0;
   const shown = partOn("people") && !!s.leaders?.[node.id] && namesAllowedAt(node, s);
   const facts = mergeFacts(prev, read, reader, Date.parse(now), keys);
   const put = { ...facts.put };
@@ -20182,6 +20200,8 @@ function settleOldMarks(s: State, seed: Seed, now: string, only?: ReadonlySet<st
 }
 /** Never shown at this company: they asked to be removed, or it is no first and last name at all. */
 const leaderOff = (s: State, companyId: string, name: string) => !nameKey(name) || askedOff(s, companyId, name);
+/** Somebody asked to be taken off at this company, and this may be their name (a first name alone counts): a first note's page leaves it out (lib/pipelineActions.ts). */
+const removedAt = (s: State, companyId: string, name: string): boolean => !!s.leadersRemoved?.[companyId]?.length && leaderOff(s, companyId, name);
 /** A name Merlin never puts forward at this company: they asked for it to go, or the research places them in California (californians). */
 const nameKeptOff = (seed: Seed, s: State, companyId: string, name: string) => leaderOff(s, companyId, name) || isCalifornian(californians(seed), companyId, name);
 /**

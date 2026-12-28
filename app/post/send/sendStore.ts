@@ -66,11 +66,11 @@ async function post<T>(body: unknown): Promise<{ ok: true; j: T } | { ok: false;
   }
 }
 
-export type ApproveResult = { ok: true; item: SendItemView; grant: string | null; again: boolean } | { ok: false; error: string };
+export type ApproveResult = { ok: true; item: SendItemView; grant: string | null; again: boolean; replaced?: true } | { ok: false; error: string };
 /** `said`: the tap was beside WORDS.ask (a member's first, SendView.ask). */
 export async function approveDraft(d: ApproveInput, said = false): Promise<ApproveResult> {
-  const r = await post<{ item: SendItemView; grant: string | null; again: boolean }>({ op: "approve", draft: said ? { ...d, yes: true } : d });
-  return r.ok ? { ok: true, item: r.j.item, grant: r.j.grant, again: r.j.again } : r;
+  const r = await post<{ item: SendItemView; grant: string | null; again: boolean; replaced?: true }>({ op: "approve", draft: said ? { ...d, yes: true } : d });
+  return r.ok ? { ok: true, item: r.j.item, grant: r.j.grant, again: r.j.again, ...(r.j.replaced ? { replaced: true as const } : {}) } : r;
 }
 export async function cancelSend(id: string): Promise<{ ok: true; message: string } | { ok: false; error: string }> {
   const r = await post<{ message: string }>({ op: "cancel", id });

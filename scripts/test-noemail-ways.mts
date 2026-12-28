@@ -182,7 +182,7 @@ async function main() {
   console.log("\nEvery note sheet and Home read the same answer");
   const mn = src("app/post/MoveNote.tsx");
   check("the note sheet (every caller: Home, Warm paths, the company page, Crystal Ball, pipeline) takes its ways from useEmailWays", /const ways = useEmailWays\(m, facts\?\.to\?\.name \?\? null\);/.test(mn) && /findFree=\{ways\.findFree\}/.test(mn) && /addAt=\{ways\.addAt\}/.test(mn) && /clayAt=\{clayAt\}/.test(mn));
-  check("Home opens the same sheets (the drafted note, or the route's ask), never one of its own", /<NextStepSheet/.test(src("app/post/ui3/HomeLoop.tsx")) && /import \{ DraftSheet, PersonDraftSheet, personNote, useResolved \} from "\.\/PersonCard"/.test(src("app/post/ui3/NextStepSheet.tsx")) && /m\.AskSheet/.test(src("app/post/ui3/NextStepSheet.tsx")) && !/<textarea/.test(src("app/post/ui3/HomeLoop.tsx")));
+  check("Home opens the same sheets (the drafted note, or the route's ask), never one of its own", /<NextStepSheet/.test(src("app/post/ui3/HomeLoop.tsx")) && /import \{ DraftSheet, PersonDraftSheet, noteAhead, personNote, useResolved \} from "\.\/PersonCard"/.test(src("app/post/ui3/NextStepSheet.tsx")) && /m\.AskSheet/.test(src("app/post/ui3/NextStepSheet.tsx")) && !/<textarea/.test(src("app/post/ui3/HomeLoop.tsx")));
   check("a seat holder not on Merlin is looked up by the seat (never a member on Merlin)", /way\.kind === "holder" && !!way\.name && !way\.member/.test(src("app/post/recipient.ts")));
 
   await browserPass();

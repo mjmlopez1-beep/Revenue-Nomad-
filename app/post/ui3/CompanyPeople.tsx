@@ -18,7 +18,7 @@ import type { RadarRow } from "@/lib/radar/types";
 import type { Move } from "@/lib/moves";
 import { buyerCtx } from "@/lib/moves";
 import { clientKinds, myWords } from "@/lib/partners";
-import { draftNote, gmailLink, noteFacts, sawClause, type NoteFacts } from "@/lib/moveNote";
+import { draftNote, gmailLink, introTie, noteFacts, sawClause, type NoteFacts } from "@/lib/moveNote";
 import { peerAct } from "@/lib/paths/ties";
 import { companyStory, peerTieOf } from "@/lib/outreachStory";
 import { useApp } from "../shell/pages";
@@ -423,7 +423,7 @@ export function HolderAct({ i, w, onRecord, quiet = false }: { i: CoInfo; w: Pic
 }
 
 /** The drafted note to whoever decides at a company, with nobody named yet (the company page's Draft a note). */
-export function CompanyNoteSheet({ i, radar, onClose }: { i: CoInfo; radar: RadarRow | null; onClose: () => void }) {
+export function CompanyNoteSheet({ i, radar, by, onClose }: { i: CoInfo; radar: RadarRow | null; /** Who introduced the member there: the note opens with it. */ by?: string | null; onClose: () => void }) {
   const c = useApp();
   const row: RadarRow = radar ?? { id: i.c.id, kinds: [], lines: [] };
   // An open role there with nobody named: the To line names the hiring manager by that role.
@@ -431,11 +431,11 @@ export function CompanyNoteSheet({ i, radar, onClose }: { i: CoInfo; radar: Rada
   const role = companyStory(i.c, row, fn).triggers.find((t) => t.kind === "role");
   const open: Move["open"] = role ? { kind: "role", seatId: role.field.replace(/^seat:/, ""), title: role.title ?? `Fractional ${fn ?? "role"}`, fn: role.fn ?? null, since: null, posting: null } : null;
   const m: Move = { id: i.c.id, name: i.c.name, hidden: false, facts: "", hiring: !!open, open, band: null, why: "", title: "", line: "", way: { kind: "none" as const }, do: "buyer" as const } as Move;
-  return <DraftSheet draft={{ m, row }} facts={directFacts(i, c.me, row)} to={null} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
+  return <DraftSheet draft={{ m, row }} facts={directFacts(i, c.me, row, by)} to={null} hideWarmth onClose={onClose} onAgent={() => (onClose(), c.openPage("agent"))} />;
 }
 
 /** The note to whoever decides, when nobody there is named yet: the company's free facts, no name, nothing sent. */
-function directFacts(i: CoInfo, me: ReturnType<typeof useApp>["me"], row: RadarRow): NoteFacts {
+function directFacts(i: CoInfo, me: ReturnType<typeof useApp>["me"], row: RadarRow, by?: string | null): NoteFacts {
   const fn = me.function && me.function !== "Other" && me.function !== "Executive" ? me.function : null;
   return {
     kind: "buyer",
@@ -449,7 +449,7 @@ function directFacts(i: CoInfo, me: ReturnType<typeof useApp>["me"], row: RadarR
     link: null,
     pattern: buyerCtx(i.c, me, null),
     // The outreach engine (lib/outreachStory.ts): the company's own record and the member's proof, or the gate.
-    story: { company: companyStory(i.c, row, fn, Date.now(), { proof: me.proof ?? null }), proof: me.proof ?? null, tie: null },
+    story: { company: companyStory(i.c, row, fn, Date.now(), { proof: me.proof ?? null }), proof: me.proof ?? null, tie: by ? introTie(by) : null },
   };
 }
 

@@ -45,6 +45,7 @@ export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs
   const res: InvestorsRun = { firms: 0, read: 0, found: 0, failed: 0, ...(graph ? { discovered: 0, noSite: 0 } : {}) };
   if (investorsProgress.running) return res;
   investorsProgress.running = true;
+  const began = Date.now();
   const startedAt = new Date(nowMs).toISOString();
   try {
     await noteInvestorRun(startedAt);
@@ -69,6 +70,8 @@ export async function runInvestors(o: { nowMs?: number; read?: ReadOpts; delayMs
     }
     if (settled) console.log(readerLine(res, names));
     await noteInvestorRun(startedAt, res);
+    // One line a run, a run with nothing due too: from outside there was no way to tell that it ran. Counts alone, never a name.
+    console.log(`investors: ${res.firms} firms due, ${res.read} read, ${res.failed} failed, ${res.found} companies added, ${Math.round((Date.now() - began) / 1000)} s`);
     await noteJobRun("investors", startedAt, { done: res.read + res.failed, failed: res.failed, read: res.read, got: res.found });
   } catch (e) {
     await noteJobRun("investors", startedAt, { done: res.read + res.failed, failed: res.failed, read: res.read, got: res.found, stopped: "error" });

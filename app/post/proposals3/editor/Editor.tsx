@@ -131,7 +131,7 @@ export function Editor({ v, setV, onBack, onGone }: { v: View3; setV: (v: View3)
     }
     if (r.again) return toast(r.item.status === "sent" ? "You sent this already. It's in your Gmail Sent folder." : "It's going out already.");
     const it = r.item;
-    toast(WORDS.queued(first), false, { action: { label: WORDS.undo, onClick: () => void cancelSend(it.id).then((c) => toast(c.ok ? c.message : c.error, !c.ok)) }, ms: it.sendAt ? Math.max(3000, Date.parse(it.sendAt) - Date.now()) : UNDO_MS });
+    toast(`${WORDS.queued(first)}${r.replaced ? ` ${WORDS.replaced}` : ""}`, false, { action: { label: WORDS.undo, onClick: () => void cancelSend(it.id).then((c) => toast(c.ok ? c.message : c.error, !c.ok)) }, ms: it.sendAt ? Math.max(3000, Date.parse(it.sendAt) - Date.now()) : UNDO_MS });
     watchSent(it.id, it.sendAt);
   };
   const whole = async (op: "duplicate" | "archive" | "delete") => {

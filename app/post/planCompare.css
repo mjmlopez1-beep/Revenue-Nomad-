@@ -260,7 +260,18 @@
 }
 
 /* "What stays on Free": one short list, then what needs Pro. */
-/* Its rows start and end where the sheet's title and cross do. */
+/* Its rows start where the sheet's title does; on a computer a value stays near its name. */
+.pc-free {
+  max-width: 680px;
+}
+/* As wide as the check over it, and quiet: nothing that goes wears green. */
+.pc-lock {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: #5b6a64;
+}
 .pc-free tbody th {
   width: 62%;
   padding-left: 0;

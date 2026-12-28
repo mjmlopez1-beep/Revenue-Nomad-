@@ -11,6 +11,8 @@
 
 /* The note sheet's no-email block (NoEmail look="sheet", owner 2026-12-13): why in one line, then big, clear buttons in order. */
 .ne.ne-sheet { display: grid; gap: 10px; padding: 12px; border-style: solid; flex: 1 1 100%; }
+/* A free email's button alone: nothing around it. */
+.ne.ne-sheet.ne-bare { padding: 0; border: 0; background: none; }
 .ne-sheet .ne-t { align-items: flex-start; font-size: var(--m-fs-16); line-height: 1.4; }
 .ne-sheet .ne-t svg { margin-top: 3px; }
 .ne-sheet .ne-a { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

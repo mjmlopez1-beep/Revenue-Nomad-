@@ -116,6 +116,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("old copies", async () => (await import("./oldCopies")).oldCopiesTick(nowMs));
   // The steps members take (lib/steps, RN_EVENTS): whatever may no longer be kept goes, and what is past its time becomes weekly totals. Nothing while none were ever stored.
   await part("steps", async () => (await import("./steps/store")).sweepSteps(nowMs));
+  // Notes opened from Home's "Your first reply" and never said to be sent go after 14 days (lib/pipeline.ts OPENED_KEEP_DAYS), with its switch off too.
+  await part("opened notes", async () => (await import("./pipelineActions")).sweepOpened(nowMs));
   // Companies looking at fractionals (lib/visitors, RN_VISITORS): totals past their time go, and those of a closed account. Nothing while none were ever stored.
   await part("visitors", async () => (await import("./visitors/tick")).visitorsTick(nowMs));
   // Money (lib/moneyStore.ts, RN_MONEY) and the new Pipeline: an Undo past its minutes and a draft past its days go, with the switch on or off. At most hourly, and nothing while none is on file.

@@ -32,7 +32,7 @@ import { Sheet, useUi } from "./ui";
 import { sendSignal } from "./ProOffer";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { FOUNDING_CARD_NOTE, FOUNDING_PRICE, FOUNDING_PRICE_LINE, FOUNDING_TAG, FOUNDING_TRIAL_DAYS } from "@/lib/billing/founding";
-import { PLAN_ROWS, PRO_NO, featureRows, landingMoreRows, planCards, proLeavesOut, rowsSoon, type FeatureCell } from "@/lib/billing/compare";
+import { PLAN_ROWS, PRO_NO, featureRows, freeList, landingMoreRows, planCards, proLeavesOut, rowsSoon, type FeatureCell, type FreeCell } from "@/lib/billing/compare";
 import { planShow } from "@/lib/soon";
 import { COMPANY_PRICE, COMPANY_PRICE_SAY, OPEN_LINE, OPEN_SHORT, RATES_PRO } from "@/lib/tableFields";
 import { AI_PACK_LINE, aboutMonthly, CLOSE_AI_LINE, CLOSE_PROPOSALS, CLOSE_STOPS, PACK_BUTTON, PRICES, TIER_NAME, TRIAL_DAYS, TRIAL_PROPOSALS, TRIAL_NAME, PRO_STORY, closeHidden, agentPlans, proStory, keepVerb, keepWords, paidName, planName } from "@/lib/billing/rules";
@@ -191,28 +191,34 @@ export function CompareTable({ current, yours }: { current?: "free" | "pro" | "c
   );
 }
 
-/** "See what stays on Free", in the trial's last days: the same rows in two short lists, what stays and what needs Pro. */
+/** "See what stays on Free", in the trial's last days: two short lists, what stays and what needs Pro (compare.ts freeList). */
 function FreeTable() {
-  const rows = featureRows();
-  const part = (xs: [string, FeatureCell][]) =>
+  const { stays, pro } = freeList();
+  const part = (xs: [string, FreeCell][]) =>
     xs.map(([what, v]) => (
       <tr key={what}>
         <th scope="row">{what}</th>
         <td>
-          <Cell v={v} />
+          {v === "lock" ? (
+            <span className="pc-lock" role="img" aria-label={`Needs ${TIER_NAME.pro}`}>
+              <IconLock size={14} />
+            </span>
+          ) : (
+            <Cell v={v} />
+          )}
         </td>
       </tr>
     ));
   return (
     <table className="pc-table pc-free" data-free-list>
-      <tbody>{part(rows.flatMap(([what, free]) => (free ? [[what, free]] : [])))}</tbody>
+      <tbody>{part(stays)}</tbody>
       <tbody>
         <tr>
           <th scope="rowgroup" colSpan={2} className="pc-free-h">
             What needs Pro
           </th>
         </tr>
-        {part(rows.flatMap(([what, free, pro]) => (!free && pro && pro !== "Coming soon" ? [[what, pro]] : [])))}
+        {part(pro)}
       </tbody>
     </table>
   );

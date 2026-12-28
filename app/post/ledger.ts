@@ -14,6 +14,7 @@ import { ALL_FIELDS, HIDDEN_COMPANY } from "@/lib/tableFields";
 import { fieldText } from "./hooks";
 import { EMPTY_LINE } from "@/lib/priceWords";
 import { FEATURE_NAME } from "@/lib/radar/types";
+import { FREE_EMAIL_LINE } from "@/lib/firstReplyWords";
 
 /** A field's label to how it reads in a sentence: "the role", "a person's email". */
 const SAY = new Map<string, string>();
@@ -62,6 +63,9 @@ function lineOf(l: LedgerRow, earnCap: number): { text: string; note?: string } 
     case EMPTY_LINE:
       // The free company of the day, or one opened free from Crystal Ball: no credits, and the company is theirs like a paid one.
       return { text: `${l.reason}${l.company && !locked ? `: ${l.company}` : ""}` };
+    case FREE_EMAIL_LINE:
+      // Your first reply: "Unlocked Tom Hale's email at Northwind Labs, free in your trial".
+      return { text: `Unlocked ${l.who ? `${l.who}'s` : "a person's"} email${at}, free in your trial` };
     case "fill":
       return {
         text: priv ? "Shared a rate privately" : `Added ${thing(l.field)}${at}`,

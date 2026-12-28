@@ -15,7 +15,7 @@ import { radarView } from "../radar";
 import type { RadarRow } from "../radar/types";
 import { localDay, realZone } from "../localDay";
 import { loadSeed, loadState, memberByToken, viewPatch, zoneOf } from "../table";
-import { askOf, companyRecord, type CompanyRecord } from "./record";
+import { askOf, clientWay, companyRecord, type CompanyRecord, type RecordInput } from "./record";
 
 /** Who wrote back to the member's asks (lib/pipelineActions.ts, where the pipeline's own view reads it too). */
 export { askAnswers } from "../pipelineActions";
@@ -26,7 +26,7 @@ export const dealAt = (pipe: Pick<PipelineView, "entries">, pub: string): Pipeli
   return all.find((e) => !["won", "lost", "notnow", "quiet"].includes(e.stage)) ?? all.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 };
 
-export async function companyRecords(token: string | null, pubs: readonly string[], o: { tz?: string | null; nowMs?: number; pipe?: PipelineView; rows?: ReadonlyMap<string, RadarRow> } = {}): Promise<Map<string, CompanyRecord>> {
+export async function companyRecords(token: string | null, pubs: readonly string[], o: { tz?: string | null; nowMs?: number; pipe?: PipelineView; rows?: ReadonlyMap<string, RadarRow>; /** Home's plan: the way to the client itself too, where the way in is a fractional in their seat there. */ client?: boolean } = {}): Promise<Map<string, CompanyRecord>> {
   const out = new Map<string, CompanyRecord>();
   const nowMs = o.nowMs ?? Date.now();
   const ids = [...new Set(pubs)];
@@ -49,14 +49,9 @@ export async function companyRecords(token: string | null, pubs: readonly string
     const inner = name && pathsOn() ? companyInternalOf(seed, s, id) : null;
     const row = rows.get(id) ?? null;
     const lastOut = (s.pipeline?.[m.id]?.entries ?? []).find((e) => e.id === deal?.id)?.lastOut ?? null;
-    out.set(
-      id,
-      companyRecord(
-        { id, name, called: rec?.shownName ?? null, rec, row, ways: inner ? wayInOf(seed, s, m, inner, nowMs) : null, deal, ask: askOf(pipe.intros, id, deal?.id ?? null, answers), me: patch.me, today },
-        rec && row ? buildMove(rec, row, undefined, patch.me).open : null,
-        lastOut,
-      ),
-    );
+    const x: RecordInput = { id, name, called: rec?.shownName ?? null, rec, row, ways: inner ? wayInOf(seed, s, m, inner, nowMs) : null, deal, ask: askOf(pipe.intros, id, deal?.id ?? null, answers), me: patch.me, today };
+    const all = companyRecord(x, rec && row ? buildMove(rec, row, undefined, patch.me).open : null, lastOut);
+    out.set(id, o.client && all.wayIn.catchUp ? { ...all, client: clientWay(x) } : all);
   }
   return out;
 }

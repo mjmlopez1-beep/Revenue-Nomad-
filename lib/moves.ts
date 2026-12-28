@@ -290,6 +290,8 @@ export interface Move {
   noteFn?: string | null;
   /** Who a note that asks for an introduction asks to meet, by name ("Tom, your CEO"). Left out, whoever leads the function. */
   noteMeet?: string | null;
+  /** Who introduced the member to them, by name, once it is made: the note opens with it (RN_FIRST_REPLY). */
+  noteBy?: string | null;
 }
 
 /** Free facts a note to the buyer may use to say why now ("When a SaaS company is past $5M and has a fractional CMO…"). */

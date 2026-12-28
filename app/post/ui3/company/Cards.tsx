@@ -36,6 +36,7 @@ import { planKind } from "../../display";
 import { useApp } from "../../shell/pages";
 import { FactCell, QuietLock, ReviewMark, shortLabel, useUi } from "../../ui";
 import { FactTap } from "../FactTap";
+import { useFreePeople } from "../homeDayStore";
 import { Ic } from "../icons";
 import { earnAmt, earnMark, earnOf } from "../personModel";
 import { cardCo } from "../PersonCard";
@@ -215,7 +216,8 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
     return out;
   }, [i, fn, hidden, leadV]);
   const rows = useMemo(() => factOrder([...PAGE_FACTS.slice(0, 6), LEADS, ...PAGE_FACTS.slice(6)], cells), [cells]);
-  const plan = useMemo(() => planOf(i, planKind(ui.me) === "free"), [i, ui.me]);
+  const freeMail = useFreePeople(ui.me.plan);
+  const plan = useMemo(() => planOf(i, planKind(ui.me) === "free", freeMail), [i, ui.me, freeMail]);
   const fund = fundingOf(i.c);
   const plus = earnAmt(earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: cardCo(i).own }));
   // A locked company with nothing on file says so once, in the header: its website is no fact to count (lib/emptyRow.ts).

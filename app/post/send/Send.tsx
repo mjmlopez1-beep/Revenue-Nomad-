@@ -31,7 +31,7 @@ import { BrandLogo } from "../../ui/BrandLogo";
 type Toast = ReturnType<typeof useToast>;
 
 /** Say it is going, with Undo for the rest of the 30 seconds; then look for Sent. */
-function queuedToast(toast: Toast, it: SendItemView) {
+function queuedToast(toast: Toast, it: SendItemView, replaced = false) {
   const first = firstOf(it.toName, it.to);
   if (it.status === "scheduled" && it.sendAt) {
     toast(`Set to go ${whenWords(it.sendAt)} if ${first} hasn't replied. You can cancel it in Messages.`, false, {
@@ -41,7 +41,7 @@ function queuedToast(toast: Toast, it: SendItemView) {
     return;
   }
   const left = it.sendAt ? Math.max(3000, Date.parse(it.sendAt) - Date.now()) : UNDO_MS;
-  toast(WORDS.queued(first), false, { action: { label: WORDS.undo, onClick: () => void cancelSend(it.id).then((c) => toast(c.ok ? c.message : c.error, !c.ok)) }, ms: left });
+  toast(`${WORDS.queued(first)}${replaced ? ` ${WORDS.replaced}` : ""}`, false, { action: { label: WORDS.undo, onClick: () => void cancelSend(it.id).then((c) => toast(c.ok ? c.message : c.error, !c.ok)) }, ms: left });
   watchSent(it.id, it.sendAt);
 }
 
@@ -90,7 +90,7 @@ export function useApprove() {
       onQueued?.(it);
       return true;
     }
-    queuedToast(toast, r.item);
+    queuedToast(toast, r.item, !!r.replaced);
     onQueued?.(r.item);
     return true;
   };
@@ -161,7 +161,7 @@ export function ToInput({ id, value, onChange, name, from }: { id: string; value
 }
 
 /** Under Approve and send: the other ways the note can go, behind one quiet link. Without `tuck` they stay in place, as before. */
-export function OtherWays({ tuck, label = "Other ways to send", children }: { tuck: boolean; label?: string; children: ReactNode }) {
+export function OtherWays({ tuck, label = "Other ways to send", onOpen, children }: { tuck: boolean; label?: string; onOpen?: (open: boolean) => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   // On a phone the buttons open under the finger: a double tap on the link must not press one of them (Mark as sent).
   const [still, setStill] = useState(false);
@@ -174,7 +174,7 @@ export function OtherWays({ tuck, label = "Other ways to send", children }: { tu
   if (!tuck) return <>{children}</>;
   return (
     <>
-      <button type="button" className="mn-other sd-ways-b" aria-expanded={open} aria-controls={id} data-other-ways onClick={() => (setStill(!open), setOpen(!open))}>
+      <button type="button" className="mn-other sd-ways-b" aria-expanded={open} aria-controls={id} data-other-ways onClick={() => (setStill(!open), setOpen(!open), onOpen?.(!open))}>
         {label}
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
           <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />

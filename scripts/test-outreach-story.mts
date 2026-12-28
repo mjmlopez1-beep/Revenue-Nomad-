@@ -38,7 +38,8 @@ import {
   isPrivate,
 } from "../lib/outreachStory";
 import { historyLines, type WarmTie } from "../lib/warmNote";
-import { draftNote, type NoteFacts } from "../lib/moveNote";
+import { draftNote, introTie, noteFacts, type NoteFacts } from "../lib/moveNote";
+import { personNoteMove, type PersonNoteIn } from "../lib/moves";
 import { draftFollowUp } from "../lib/pipelineNote";
 import type { CompanyRec } from "../lib/tableTypes";
 
@@ -449,6 +450,42 @@ for (const { label, i } of ins) {
   }
 }
 
+/* ---------- a posted part-time role, and someone the member has met: the words RN_FIRST_REPLY lets in (MemberProof.newer) ---------- */
+
+{
+  const on: MemberProof = { ...proof, newer: true };
+  const FOR_IT = "I'd like to be considered for the role. Could I send a one-page plan for the first 30 days?";
+  const OLD = /If a part-time version could cover it while you hire, .*$/;
+  const to = { name: "Riley Chen", title: "CEO" };
+  const words = (i: StoryIn) => ((r) => (r.ok ? r.stories.map((x) => allText(x.lines)) : []))(storyNote(i));
+  const titled = (title: string, more: object = {}): StoryCompany => ({ ...posting, triggers: [{ ...posting.triggers[0], title, ...more }] });
+  for (const title of ["Fractional CRO", "Interim VP Sales", "Part-time Head of Sales", "Part time RevOps Lead", "VP Sales (fractional)"]) {
+    const [a, b] = [on, proof].map((p) => words({ company: titled(title), me: me(p), to, nowMs: NOW }));
+    check(`${title}: asked for as the role it is, in both angles`, a.length === 2 && a.every((t) => t.endsWith(FOR_IT) && !/part-time version|while you hire/.test(t)), a);
+    check(`${title}: only the ask changes, and with the switch off nothing does`, b.length === 2 && b.every((t, k) => OLD.test(t) && t.replace(OLD, "") === a[k].replace(FOR_IT, "")), [a, b]);
+    for (const t of a) copyOk(`${title}, asked for`, t);
+  }
+  for (const title of ["VP Sales", "Head of Sales", "Chief Revenue Officer"]) check(`${title}: a full-time role keeps the part-time offer`, words({ company: titled(title), me: me(on), to, nowMs: NOW }).join() === words({ company: titled(title), me: me(proof), to, nowMs: NOW }).join() && OLD.test(words({ company: titled(title), me: me(on), to, nowMs: NOW })[0]));
+  const told = words({ company: titled("Fractional CRO", { private: true }), me: me(on), to, nowMs: NOW });
+  check("a role only a member reported is never asked for", told.length > 0 && told.every((t) => !/\brole\b/.test(t)), told);
+  const read = { key: "k", opener: "I saw you posted an interim VP Sales role on Dec 2.", openerFact: { id: "t:read:signal", says: "Posted Interim VP Sales, Dec 2", from: "Their careers page", field: "read.signal" }, offer: "sales teams find their next hire", ask: "Would a short call next week help?", proof: null, approach: "founder" as const, leaderName: null, leaderTitle: null, toName: null, toTitle: null, subject: "Your interim VP Sales hire", takes: true };
+  const [r1, r0] = [on, proof].map((p) => words({ company: { ...posting, read }, me: me(p), to, nowMs: NOW })[0]);
+  check("the note that follows the read asks for a posted interim role too, and not with the switch off", r1.endsWith(FOR_IT) && r0.endsWith(read.ask) && r1.replace(FOR_IT, "") === r0.replace(read.ask, ""), [r1, r0]);
+  // Someone they met, spoke or worked with is told why now, never their name a second time.
+  const known = (over: Partial<WarmTie>): StoryTie => ({ kind: "known", lines: historyLines({ connected: null, first: null, last: null, then: null, record: true, ...over }, NOW), via: "Riley is in your LinkedIn connections" });
+  const NOW_WORDS = "I'm a fractional VP Sales, and with your VP Sales role open since Nov 20 the timing seemed right.";
+  for (const [who, tie] of [["met", known({ last: { date: "2025-03-01", how: "meeting" } })], ["wrote to", known({ last: { date: "2025-03-01", how: "email" } })], ["worked with", known({ then: { at: "2020-01-15", me: "Brightwater", them: "Brightwater" } })]] as const) {
+    const [a, b] = [on, proof].map((p) => words({ company: posting, me: me(p), to, tie, nowMs: NOW })[0]);
+    check(`someone they ${who}: the reason now, without introducing themselves again`, a.includes(NOW_WORDS) && !/introduce myself/.test(a), a);
+    check(`someone they ${who}: with the switch off, the words they were`, b.includes("I wanted to introduce myself as a fractional VP Sales.") && !b.includes(NOW_WORDS), b);
+  }
+  for (const [who, tie] of [["nobody they know", null], ["someone both know", { kind: "mutual", name: "Sam Ortiz" }], ["an introduction made", { kind: "introMade", name: "Sam Ortiz" }], ["a bare connection", known({ connected: "2023-03-02" })]] as [string, StoryTie | null][]) {
+    const [a, b] = [on, proof].map((p) => words({ company: posting, me: me(p), to, tie, nowMs: NOW }));
+    const times = a.map((t) => (t.match(/introduce myself/g) ?? []).length);
+    check(`${who}: the same words either way, introduced once`, a.join() === b.join() && times.length === 2 && times[0] === 1 && times[1] <= 1, [times, a, b]);
+  }
+}
+
 /* ---------- the app's drafter ---------- */
 
 {
@@ -474,6 +511,24 @@ for (const { label, i } of ins) {
   check("draftNote locked: the one gate left, titled for it", lkG.gate?.title === GATE_TITLE && lkG.gate.fixes.length === 1, lkG.gate);
   const cold = draftNote(facts({ company: posting, proof, tie: null }, "roleCold", "Fractional VP Sales"));
   check("draftNote roleCold: drafts without a name", !cold.gate && !/Whoever/.test(cold.body) && /^Hi there,|^Hello,|^Hi,/m.test(cold.body), cold.body);
+  // Once an introduction is made, the note to who decides there opens with who made it (Home's plan and the company's page).
+  const made = draftNote(facts({ company: posting, proof, tie: introTie("Dana Whitmade") }));
+  check("after an introduction the note opens with who made it, and introduces the member once", /^Hi Riley,\n\nDana Whitmade suggested I reach out\. /.test(made.body) && (made.body.match(/introduce myself/g) ?? []).length === 1, made.body);
+  copyOk("draftNote after an introduction", `${made.subject} ${made.body}`);
+  const them = (known: Partial<WarmTie> | null): PersonNoteIn => ({
+    company: { id: "c_lark", name: "Larkfield Robotics" },
+    known: known ? { name: "Riley Chen", title: "CEO", email: null, warmth: "Warm", last: null, why: null, google: false, dm: true, warm: { connected: null, first: null, last: null, then: null, record: true, ...known } } : null,
+    record: known ? null : { id: "p_riley", engagementId: null, name: "Riley Chen", title: "CEO", rel: null },
+    email: null,
+    role: null,
+    story: posting,
+  });
+  const who = { name: "Jordan Vale", title: "Fractional VP Sales", function: "Sales", icp: null, proof } as unknown as Parameters<typeof noteFacts>[2];
+  const opens = (known: Partial<WarmTie> | null, by: string | null) => ((n) => draftNote(noteFacts({ ...n.m, ...(by ? { noteBy: by } : {}) }, n.row, who, "", NOW)!).body.split("\n\n")[1])(personNoteMove(them(known))!);
+  for (const [say, known] of [["a stranger", null], ["a bare connection", { connected: "2023-03-02" }]] as const) {
+    check(`${say} they were introduced to: the note opens with who did it`, opens(known, "Dana Whitmade").startsWith("Dana Whitmade suggested I reach out. ") && !/Dana|suggested/.test(opens(known, null)), [opens(known, "Dana Whitmade"), opens(known, null)]);
+  }
+  check("someone they have met: their own history opens it", opens({ last: { date: "2025-03-01", how: "meeting" } }, "Dana Whitmade") === opens({ last: { date: "2025-03-01", how: "meeting" } }, null) && /since we last met/.test(opens({ last: { date: "2025-03-01", how: "meeting" } }, null)), opens({ last: { date: "2025-03-01", how: "meeting" } }, "Dana Whitmade"));
   const lk = draftNote(facts({ company: locked, proof, tie: null }));
   check("draftNote locked: no note and no name", !!lk.gate && !lk.body && !JSON.stringify(lk.gate).includes("Larkfield"), lk);
 }

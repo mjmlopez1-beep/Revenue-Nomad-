@@ -86,9 +86,11 @@ async function main() {
   add("c_talent001", "Alderbrook Talent");
   add("c_listed001", "Alderbrook Listed");
   add("c_gone00001", "Alderbrook Gone", { industry: "SaaS" });
+  // Its own site says a fact, kept while RN_SITE_FACTS was on. The switch is off here, so nothing of it shows.
+  add("c_site00001", "Alderbrook Site");
   // Fewer facts than any of the others: only a website.
   companies.push({ id: "c_name00001", fields: { name: "Alderbrook Name" } });
-  const empties = new Set([...Array.from({ length: BARE }, (_, k) => bare(k)), "c_tried0001", "c_talent001", "c_listed001", "c_gone00001", "c_name00001", "c_port00001"]);
+  const empties = new Set([...Array.from({ length: BARE }, (_, k) => bare(k)), "c_tried0001", "c_talent001", "c_listed001", "c_gone00001", "c_site00001", "c_name00001", "c_port00001"]);
 
   const member = (id: string, name: string, token: string) => ({ id, name, email: `${id}@example.com`, title: "Fractional CMO", token });
   const seed = {
@@ -126,6 +128,7 @@ async function main() {
         c_talent001: { at: ago(2), roles: [{ t: "Join our talent community", u: "https://jobs.talent.example/1", s: today, f: null }] },
       },
       leaderReports: { c_said00001: { Sales: [{ by: "m_rene", role: "CRO", at: ago(4) }] } },
+      siteFacts: { c_site00001: { founded: { year: 2011, page: "https://site00001.example/about", at: ago(4) } } },
       needReports: { c_need00001: { Finance: [{ by: "m_rene", at: ago(4) }] } },
       funding: { lastRunAt: null, lastRunDay: null, days: {}, events: [], raises: [{ companyId: "c_raise0001", fileNum: "021-000001", accessions: ["0001"], filed: ago(20).slice(0, 10), lastFiled: ago(20).slice(0, 10), firstSale: null, sold: 5_000_000, offered: 5_000_000, band: "$5M–$10M", round: null, industry: null, rule: "name", at: ago(19), source: "daily" }], last: null, totals: { filings: 0, read: 0, matched: 0, unmatched: {} } },
       investors: {
@@ -161,7 +164,7 @@ async function main() {
     STRIPE_PRICE_MONTH: "price_month_emptyrows",
     STRIPE_PRICE_YEAR: "price_year_emptyrows",
   });
-  for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_INTEL_SEED_KEY", "RN_GOOGLE", "RESEND_API_KEY", "RN_EMAIL_FROM", "RN_ADMIN_EMAILS", "RN_NAMES_ASIDE", "RN_FREE_COMPANY"]) delete process.env[k];
+  for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RN_INTEL_SEED_KEY", "RN_GOOGLE", "RESEND_API_KEY", "RN_EMAIL_FROM", "RN_ADMIN_EMAILS", "RN_NAMES_ASIDE", "RN_SITE_FACTS", "RN_FREE_COMPANY"]) delete process.env[k];
   globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 
   const T = await import("../lib/table");
@@ -201,6 +204,29 @@ async function main() {
   const vt = await view(TRIAL);
   eq("the trial's list marks the same ones", [...names(vt)].sort(), [...marked].sort());
   const vp = await view(PRO);
+  // A fact its own site gives is a fact, while that part is on (lib/facts/types.ts partOn).
+  {
+    const { noFacts } = await import("../lib/emptyRow");
+    const at = { page: "https://a.example", at: ago(2) };
+    const kinds = { place: { ...at, city: "Denver" }, size: { ...at, n: 40 }, founded: { ...at, year: 2011 }, raise: { ...at, usd: 5e6 } };
+    const nothing = (facts: object) => noFacts({ siteFacts: { c_x: facts } } as never, "c_x", () => false, NOW);
+    const read = (on: string | null) => {
+      if (on === null) delete process.env.RN_SITE_FACTS;
+      else process.env.RN_SITE_FACTS = on;
+      return Object.entries(kinds).filter(([k, f]) => !nothing({ [k]: f })).map(([k]) => k);
+    };
+    eq("a fact from its own site counts while its part is on, and never with the switch off", [read("1"), read("place"), read("size"), read(null)], [["place", "size", "founded", "raise"], ["place"], ["size", "founded", "raise"], []]);
+    const costs = async (on: boolean) => {
+      if (on) process.env.RN_SITE_FACTS = "1";
+      else delete process.env.RN_SITE_FACTS;
+      const r = await act(FREE, unlock("c_site00001"), { dryRun: true });
+      return r.ok ? (r.r as { spent?: number }).spent ?? 0 : r.error;
+    };
+    eq("  so such a company has its price then, and opens for 0 as before with it off", [await costs(true), await costs(false)], [COMPANY_PRICE, 0]);
+    process.env.RN_SITE_FACTS = "1";
+    eq("  a read that gave nothing is nothing", nothing({ seen: ["https://a.example"] }), true);
+    delete process.env.RN_SITE_FACTS;
+  }
   check("on Pro nothing is locked, so nothing is marked", vp.companies.every((c) => !c.hidden && !c.empty));
 
   /* ---------- 2. the mark is the price ---------- */
