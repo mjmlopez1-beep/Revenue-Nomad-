@@ -50,7 +50,8 @@ export function unclearedOn(seed: Seed, s: State): Uncleared {
     if (!t && !open && e.source !== "Demand scan") continue;
     const co = g.companies.get(e.companyId);
     const title = (T.live(e, s, "role") ?? "").trim().toLowerCase();
-    if (sourceCleared({ source: t?.source, url: t?.url, urls: [...(t?.urls ?? []), T.live(e, s, "posting")], site: co ? T.live(co, s, "website") : null })) {
+    // Only a role whose every source is on file (RoleTrack.everListed): its title and rate may be from a board that lists it no longer.
+    if (t?.everListed?.length && sourceCleared({ source: t.source, sources: t.everListed, url: t.url, urls: [...(t.urls ?? []), T.live(e, s, "posting")], site: co ? T.live(co, s, "website") : null })) {
       if (open && title) cleared.push({ co: e.companyId, title });
       continue;
     }

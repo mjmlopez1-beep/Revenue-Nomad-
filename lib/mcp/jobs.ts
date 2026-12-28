@@ -49,6 +49,7 @@ import { STAGE_WORDS } from "../pipeline";
 import { listProposals } from "../proposals/store";
 import { publicBase } from "../links";
 import { alertMatches, type SavedSearch } from "./alerts";
+import type { Uncleared } from "../scan/clearedOnFile";
 import { leftOutNow, memberView } from "./view";
 import { calledDecider, sizeOnFile } from "../decidesTitle";
 import { tidyLine } from "../matchRules";
@@ -424,6 +425,12 @@ export async function draftOutreach(ctx: T.Ctx, a: { person_id?: string; company
 
 const CHANGE_KINDS: Record<string, string> = { roles: "new_roles", hire: "new_hires", seat: "seats_changed", leader: "new_leaders", fact: "facts_changed", funding: "funding" };
 
+/** A "New at ..." line at a company with no listing left out for this app. The company is in its key and its link: one that names neither is not clear. */
+function clearOf(x: { id: string; href: string }, cut: Uncleared): boolean {
+  const pub = /[?&]c=([^&#]+)/.exec(x.href)?.[1] ?? /^fact:([^:]+):/.exec(x.id)?.[1];
+  return !!pub && !cut.at.has(decodeURIComponent(pub));
+}
+
 export async function weeklyChanges(ctx: T.Ctx): Promise<T.ToolOut> {
   const now = Date.now();
   const since = new Date(now - 7 * DAY).toISOString();
@@ -434,8 +441,9 @@ export async function weeklyChanges(ctx: T.Ctx): Promise<T.ToolOut> {
   const items: T.ToolOut[] = [];
   const cut = await leftOutNow();
   for (const x of lines) {
-    // ChatGPT: an alert's line about open roles may name one it is not given. Those it is given are counted from the table below.
-    if (cut && (x.kind === "roles" || (x.kind === "fact" && /open role|posting|posted/i.test(x.line)))) continue;
+    // ChatGPT: an alert's line about open roles may name one it is not given (those it is given are counted from the table
+    // below), and one about new facts may be a listing's, whatever its words.
+    if (cut && (x.kind === "roles" || (x.kind === "fact" && !clearOf(x, cut)))) continue;
     counts[CHANGE_KINDS[x.kind]]++;
     items.push({ kind: CHANGE_KINDS[x.kind], when: x.at.slice(0, 10), what: x.line, ...(x.sub ? { from: x.sub } : {}) });
   }

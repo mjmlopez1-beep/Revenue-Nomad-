@@ -21,12 +21,13 @@
 import { noOf, Room } from "../room";
 import { createHash, randomBytes } from "node:crypto";
 import { ActionError, carriedAcross, committedVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
-import { crystalRowsAhead, crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
+import { crystalIdsExcept, crystalRowsAhead, crystalRowsOf, useRadarBlind, warmCrystal } from "../radar";
 import { passesFresh, passToken } from "../radar/signals";
 import { runSliced, stepAt } from "../radar/steps";
 import { timed } from "../slow";
 import { each, pick, runSync, sortSteps, STEP_EVERY, type Steps } from "../stepping";
 import type { RadarSentRow } from "../radar/types";
+import { sentRestsOn, type Uncleared } from "../scan/clearedOnFile";
 import { companyFacts, useFactsBlind } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
 import { oddsForSteps, ownSeatTest } from "../google/odds";
@@ -95,6 +96,8 @@ interface Cx {
   directory: Set<string>;
   /** Company id -> its seats (internal ids). */
   engsAt: Map<string, string[]>;
+  /** Open roles the app asking is not given (lib/scan/clearedOnFile.ts): nothing here counts one. Only on a Cx made for that answer, never on a kept one. */
+  cut?: Uncleared;
 }
 
 /**
@@ -408,7 +411,7 @@ const RECENT_HIRE_MONTHS = 18;
 function signalsAt(cx: Cx, id: string, fit: number): Signals {
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
   const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter((e) => e && !own(e));
-  const open = engs.filter((e) => T.hiringRole(cx.g, e, cx.s, cx.tracks));
+  const open = engs.filter((e) => !cx.cut?.ids.has(e.id) && T.hiringRole(cx.g, e, cx.s, cx.tracks));
   const openMine = open.find((e) => cx.fn && T.fnOf(e, cx.s) === cx.fn) ?? open[0] ?? null;
   const held = engs.filter((e) => !T.isOpenRole(e, cx.s, cx.tracks) && !!T.live(e, cx.s, "operator"));
   const nowIdx = cx.w.nowIdx;
@@ -1145,6 +1148,12 @@ function listsOf(cx: Cx): Lists {
   } catch {
     /* no Crystal Ball yet */
   }
+  // In Crystal Ball for a role left out alone: not in it for this app.
+  if (cx.cut && [...rows.keys()].some((id) => cx.cut!.companies.has(id))) {
+    const cut = cx.cut;
+    const left = crystalIdsExcept(cx.seed, cx.s, cx.m, cx.nowMs, (x) => sentRestsOn(x, cut));
+    rows = new Map([...rows].filter(([id]) => !cut.companies.has(id) || left.has(id)));
+  }
   const views = (cx.s.connector?.alerts?.[cx.m.id] ?? []) as SavedSearch[];
   const ideal = T.idealIcpOf(cx.seed, cx.s, cx.m.id);
   const icp = ideal && !icpIsEmpty(ideal) ? ideal : null;
@@ -1155,9 +1164,11 @@ function viewOf(cx: Cx, L: Lists, id: string): string | null {
   if (!L.views.length) return null;
   const c = cx.g.companies.get(id);
   if (!c) return null;
-  const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter(Boolean);
+  const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter((e) => e && !(cx.cut?.ids.has(e.id) && !T.live(e, cx.s, "operator")));
   const s = cx.s;
-  const facts = { industry: T.live(c, s, "industry"), sellsTo: T.live(c, s, "sellsTo"), employees: T.live(c, s, "employees"), revenue: T.live(c, s, "revenue"), hq: T.live(c, s, "hq"), ...T.geoOf(c, s) };
+  // A fact read from a posting may be one left out for this app.
+  const of = (k: string) => (cx.cut?.companies.has(id) && T.valueOf(c, s, k)?.by === "scan" ? null : T.live(c, s, k));
+  const facts = { industry: of("industry"), sellsTo: of("sellsTo"), employees: of("employees"), revenue: of("revenue"), hq: of("hq"), ...T.geoOf(c, s) };
   const past = engs.filter((e) => !!T.live(e, s, "operator")).length;
   for (const v of L.views) {
     const { hiredFn, hiredWithin: _w, ...rest } = v; // eslint-disable-line @typescript-eslint/no-unused-vars
@@ -1173,7 +1184,12 @@ function fitOfCo(cx: Cx, L: Lists, id: string): { ball: boolean; view: string | 
   const view = viewOf(cx, L, id);
   let profile = false;
   if (L.icp) {
-    const cf = companyFacts(cx.g, cx.s, id);
+    let cf = companyFacts(cx.g, cx.s, id);
+    if (cf && cx.cut?.companies.has(id)) {
+      const c = cx.g.companies.get(id)!;
+      const read = (k: string) => T.valueOf(c, cx.s, k)?.by === "scan";
+      cf = { ...cf, ...(read("industry") ? { industry: null } : {}), ...(read("employees") ? { employees: null } : {}), ...(read("revenue") ? { revenue: null } : {}), ...(read("hq") ? { country: null, region: null } : {}), ...(read("businessModel") ? { model: null } : {}) };
+    }
     profile = !!cf && inIcp(L.icp, cf);
   }
   return { ball, view, profile };
@@ -1308,7 +1324,7 @@ function wayInFor(cx: Cx, id: string): { view: WayInView; all: Built[] } {
       id: T.pubId(id),
       name,
       locked,
-      facts: factsOf(cx.seed, cx.s, id),
+      facts: factsOf(cx.seed, cx.s, id, cx.cut),
       decider: d ? `${d.name ?? (d.title ? `Their ${d.title}` : "Their decision maker")}${d.name && d.title ? `, ${d.title}` : ""}, decides` : null,
       hired: sig.hiredN ? `Hired ${sig.hiredN} ${sig.hiredN === 1 ? "fractional" : "fractionals"} before` : null,
       openRole: sig.openRole,
@@ -1324,8 +1340,15 @@ function wayInFor(cx: Cx, id: string): { view: WayInView; all: Built[] } {
   };
 }
 
-/** One company's way in (internal id), for the signed-in member. */
-export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now()): WayInView {
+/**
+ * One company's way in (internal id), for the signed-in member. `cut`: open roles the app asking is not given
+ * (lib/scan/clearedOnFile.ts). Then it is worked out for this answer alone: never read from a kept answer, and never kept.
+ */
+export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now(), cut?: Uncleared): WayInView {
+  if (cut) {
+    const { view } = wayInFor({ ...cxOf(seed, s, m, nowMs), cut }, id);
+    return { ...view, following: (s.follows?.[m.id] ?? []).includes(id) };
+  }
   const ver = committedVersion(s);
   if (ver === null) return wayInFor(cxOf(seed, s, m, nowMs), id).view;
   let per = wayMemo.get(s);
@@ -1351,8 +1374,8 @@ export function wayInOf(seed: Seed, s: State, m: Member, id: string, nowMs = Dat
 }
 
 /** Every route into a company (internal id), best first, with what the server keeps: for the connector and the checks. */
-export function routesOf(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now()): Built[] {
-  const cx = cxOf(seed, s, m, nowMs);
+export function routesOf(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now(), cut?: Uncleared): Built[] {
+  const cx = { ...cxOf(seed, s, m, nowMs), cut };
   const L = listsOf(cx);
   return routesAt(cx, id, fitNum(fitOfCo(cx, L, id))).all;
 }

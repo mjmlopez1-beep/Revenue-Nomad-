@@ -478,6 +478,8 @@ export function dedupeRoles(roles: ScanRole[]): ScanRole[] {
       // One listing's words can say what the others don't (an evergreen call, a named client): the role takes its kind.
       if (!merged.kind && other.kind) Object.assign(merged, { kind: other.kind, poster: other.poster, kindWhy: other.kindWhy });
     }
+    const sources = [...new Set(group.flatMap((r) => [r.source, ...(r.sources ?? [])]))];
+    if (sources.length > 1) merged.sources = sources;
     const links = linksOf(group);
     if (links.length > 1) {
       merged.urls = links;
