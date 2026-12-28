@@ -29,7 +29,7 @@ import { warmLayersOf } from "./paths/layers";
 import { roleDateWords, roleDay } from "./roleDates";
 import { packCompany } from "./viewWire";
 import {
-  applyFilters, deriveAll, isFirm, isFullTimeJob, isOpenRole, newThisWeek, oneRolePerOpening, rowsFor, shown, tabTest, type CoInfo, type Row, isHiringRole,
+  applyFilters, deriveAll, isFirm, isFullTimeJob, isOpenRole, newThisWeek, oneRolePerOpening, rowsFor, shown, tabTest, type CoInfo, type Row, isDemandRole,
 } from "@/app/post/model";
 import type { Me } from "./tableTypes";
 import {
@@ -50,7 +50,7 @@ const KEEP_ASKS = 12;
 const candidate = (r: Row) => tabTest("hiring", r) && (!r.e || !isFullTimeJob(r.e)) && !isFirm(r.i.c);
 const candidatesOf = (i: CoInfo): Row[] => rowsFor("engagements", [i]).filter(candidate);
 /** A company with an open role on file: its record may hold Hiring now rows, so the member's own is built when it is theirs. */
-export const hasOpenRole = (rec: CompanyRec) => rec.engagements.some((e) => isHiringRole(e as EngagementRec));
+export const hasOpenRole = (rec: CompanyRec) => rec.engagements.some((e) => isDemandRole(e as EngagementRec));
 
 interface Entry {
   id: string;
