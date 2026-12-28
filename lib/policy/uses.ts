@@ -5,8 +5,12 @@
  *
  * A use that sits behind a switch has its words behind that same switch (`said`), so a page never says that something happens
  * today while it is off, and never leaves it out once it is on. Words for a use that is built but not on live yet wait here too.
- * No Node imports: a check can print them for any set of switches.
+ * It reads switches alone, never the state: a check can print the words for any set of them.
  */
+import { cardLive } from "../card/keys";
+import { partOn } from "../facts/types";
+import { sells2Any } from "../sells2/config";
+import { SELLS2_SAYS } from "../sells2/start";
 type Env = Record<string, string | undefined>;
 const on = (v: string | undefined): boolean => /^(1|on|true|yes)$/i.test((v ?? "").trim());
 
@@ -33,9 +37,13 @@ export function said(env: Env = process.env) {
     wins,
     pulse,
     pulseAuto: pulse && on(env.RN_PULSE_AUTO),
-    /** Each read as the branch that brings it reads it (comingRows below). */
-    card: env.RN_CARD === "1",
-    sells2: on(env.RN_SELLS2) || on(env.RN_SELLS2_TEST),
+    /** Revenue Nomad's card, only once a live key is set: the test key's answers are made up and look nobody up (lib/card/keys.ts). */
+    card: cardLive(env),
+    /** Companies' own pages, read by Anthropic (lib/sells2/start.ts has the words). */
+    sells2: sells2Any(env),
+    /** What a company's own pages are read for (lib/facts/types.ts). */
+    place: partOn("place", env),
+    size: partOn("size", env),
   };
 }
 export type Said = ReturnType<typeof said>;
@@ -156,7 +164,7 @@ export const anthropicGets = (s: Said, sow: boolean): string =>
     "Only after you say yes to that use, and only what that one request needs.",
     "A proposal: the call's words or notes you give it, the template, the company's facts you can see, the rate range, your name, title and writing voice, who signs, and the case studies on it. A change to it: the proposal, the lines kept from the call and what you ask for.",
     ...(s.proposals2 ? ["A template made from a proposal you have used: the words of that proposal and its agreement, the old client's included, or the PDF itself."] : []),
-    ...(s.calls ? ["A workflow that starts when a call ends: the whole transcript of each new call it reads, with your name, the company's name and your writing voice, and who was on the call when it drafts."] : []),
+    ...(s.calls ? ["A workflow that starts when a call ends: the whole transcript of each new call it reads, with your name, the company's name and your writing voice, and, when it drafts a proposal, who was on the call and what a proposal sends."] : []),
     "A workflow step that writes or sorts: the facts that step works on. Never a person Merlin knows only from your Google account.",
     "A reply in Messages: that one conversation, what it is about, your title and your writing voice.",
     "A case study: your answers and what you paste.",
@@ -164,6 +172,7 @@ export const anthropicGets = (s: Said, sow: boolean): string =>
     ...(sow ? ["An SOW you add in Money: the words of the file, and nothing from your account."] : []),
     ...(s.pulse ? ["Your weekly update: the notes of the calls with that client."] : []),
     `Merlin keeps what comes back, never the transcript, the conversation${sow ? ", the resume or the SOW" : " or the resume"}. Anthropic's API terms don't let it train its models on any of it. You can take your yes back in Settings, under Privacy.`,
+    ...(s.sells2 ? ["One use holds nothing of yours, so it needs no yes.", SELLS2_SAYS.gets] : []),
   ].join(" ");
 
 /** lib/starter, lib/facts/paid.ts, lib/enrich/deptHeadcount.ts. */
@@ -188,7 +197,10 @@ export const RN_CARD_SAYS = [
   "Which address counts for that card: the one you sign in to Merlin with, or the Google account you connected. So a yes can tell Revenue Nomad that the address it asked about is connected to Merlin. Merlin never tells it an address it did not ask about, and the answer holds nothing Merlin read in your Google account.",
 ] as const;
 
-/** Two uses other builds bring, one row each on /privacy and /data, only while that build's own switch is on. */
+/** What Merlin reads of a company on its own public pages, beside what it always read. */
+export const factsRead = (s: Said): string[] => [...(s.place ? ["where the company is"] : []), ...(s.size ? ["how many people work there", "when it was founded", "the money it has raised"] : [])];
+
+/** Revenue Nomad's card: one row on /privacy and /data, only while it can answer about a member. */
 export const comingRows = (s: Said) => [
   ...(s.card
     ? [
@@ -197,16 +209,6 @@ export const comingRows = (s: Said) => [
           gets: "Whether the email address it asks about belongs to a Merlin member. For a member, also up to 3 of their companies of the day: the first by name, the others only described, each with its size, industry, place, what just changed there and a link to Merlin. Only the named company comes with its logo. Never a person's name, email or phone, what a role pays, who the member knows, their pipeline or their notes. A member who said no to the Fractionals directory, or hides their name on their seats, is answered as not a member.",
           why: "Showing a member their own companies on their Revenue Nomad Overview page.",
           when: "When a member opens that page. Revenue Nomad asks and Merlin answers, keeps no record of it, and asks Revenue Nomad to refresh its copy at least every hour.",
-        },
-      ]
-    : []),
-  // agent-sells says this in its own words (its SITES_GETS and /data part): when the two branches meet, those stay and this row goes.
-  ...(s.sells2
-    ? [
-        {
-          who: "Anthropic, for companies' public websites",
-          gets: "The words of companies' own public web pages, with the page's address, to read what a company does and who it sells to. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about you or any member goes with it.",
-          why: "Reading what a company does and who it sells to.",
         },
       ]
     : []),
@@ -259,6 +261,6 @@ export const changes111 = (s: Said, rn: boolean): string[] => [
   "The email you join with, when it takes the place of an older one on your own seat.",
   "Your case studies, and what a link you share shows and records.",
   ...(s.card ? ["Your card on Revenue Nomad: Merlin tells Revenue Nomad if an address it asks about is a member's, with up to 3 of their companies of the day."] : []),
-  ...(s.sells2 ? ["Company websites. Merlin sends the words of companies' own public pages to Anthropic's API to read what each company does and who it sells to. Nothing about a member goes with them."] : []),
+  ...(s.sells2 ? [SELLS2_SAYS.change] : []),
   ...(rn || s.calls || s.fathom ? ["The list of outside companies is complete."] : ["The list of outside companies, made complete."]),
 ];

@@ -27,6 +27,8 @@ import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
 import { POLICY, POLICY_110, POLICY_19, atLeast, dayWords, policyStarted } from "../lib/policy/core";
 import * as U from "../lib/policy/uses";
 import { NEVER_SELL, PEOPLE } from "../lib/policy/uses";
+import { SELLS2_SAYS } from "../lib/sells2/start";
+import { TermsView } from "../app/terms/Terms";
 import { DataFlows } from "../app/data/DataFlows";
 import { SITES_UPDATED, visitorsPart } from "../lib/policy/visitors";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
@@ -94,7 +96,7 @@ async function main() {
   const R11 = dayWords(POLICY.released, true);
   const FOR11 = `${come ? "started" : "starts"} for you on ${D11}`;
   check("both days of 1.11 and its version: \"Starts\" until its day, \"Effective\" from it", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`${come ? "Effective" : "Starts"} ${D11} · Version 1.11`) && pt.includes(`People who join Merlin from ${R11} agree to this version as they join.`) && PRIVACY_VERSION === "1.11" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
-  check("its release is never a day still to come, and it starts for members 3 days after", POLICY.released <= new Date().toISOString().slice(0, 10) && Date.parse(POLICY.starts) - Date.parse(POLICY.released) === 3 * 86_400_000 && !/January 4|isn't in effect|new version (starts|is coming)/.test(pt + ot), POLICY);
+  check("its release is never a day still to come (tomorrow at most while it waits for its release: that can pass midnight UTC), and it starts for members 3 days after", POLICY.released <= new Date(Date.now() + (POLICY.live ? 0 : 86_400_000)).toISOString().slice(0, 10) && Date.parse(POLICY.starts) - Date.parse(POLICY.released) === 3 * 86_400_000 && !/January 4|isn't in effect|new version (starts|is coming)/.test(pt + ot), POLICY);
   const old = Math.floor((Date.now() - Date.parse(POLICY.released)) / 86_400_000);
   check("RELEASED is the day it goes live: set it to today in lib/policy/core.ts before the release, or, if it is live already, set POLICY.live to true", POLICY.live || old <= 1, { released: POLICY.released, daysAgo: old });
   const n8 = await get("/privacy?v=1.8");
@@ -337,14 +339,18 @@ async function main() {
       // Two uses still being built, each with its own switch: no word of either until it is on, then the same row on both pages.
       const both = () => [textOf(renderToStaticMarkup(createElement(PrivacyView, { support: null }))), data()];
       const was = [process.env.RN_CARD, process.env.RN_SELLS2, process.env.RN_SELLS2_TEST] as const;
+      const KEYS = ["RN_CARD_KEY", "RN_CARD_KEY_NEXT", "RN_CARD_TEST_KEY", "RN_SITE_FACTS", "RN_LIKE2"] as const;
+      const had = KEYS.map((k) => process.env[k]);
+      KEYS.forEach((k) => delete process.env[k]);
       const at = (card?: string, sells?: string, test?: string) => {
         delete process.env.RN_CARD;
         delete process.env.RN_SELLS2;
         delete process.env.RN_SELLS2_TEST;
-        if (card) process.env.RN_CARD = card;
+        delete process.env.RN_CARD_KEY;
+        if (card) Object.assign(process.env, { RN_CARD: card, RN_CARD_KEY: "a-made-up-live-key-for-checks" });
         if (sells) process.env.RN_SELLS2 = sells;
         if (test) process.env.RN_SELLS2_TEST = test;
-        return both().map((x) => [/Revenue Nomad's Overview page/, /Anthropic, for companies' public websites/].map((r) => (r.test(x) ? 1 : 0)).join("")).join();
+        return both().map((x) => [/Revenue Nomad's Overview page/, /One use holds nothing of yours, so it needs no yes|Merlin also uses an AI model to read what a company does/].map((r) => (r.test(x) ? 1 : 0)).join("")).join();
       };
       const got = [at(), at("1"), at(undefined, "1"), at(undefined, undefined, "1"), at("1", "1")];
       const [pol, dat] = both();
@@ -354,6 +360,17 @@ async function main() {
       const [polOff] = both();
       check("the card's two paragraphs, beside the line that a connected Google address is never sent; no older version says a word of either use", U.RN_CARD_SAYS.every((x) => pol.includes(x) && !polOff.includes(x)) && pol.includes("The address of a Google account you connect is never sent to Revenue Nomad.") && said === olds());
       check("and nothing says what Revenue Nomad does with its copy, only what Merlin asks", [pol, dat].every((x) => x.includes("asks Revenue Nomad to refresh its copy at least every hour") && !/Revenue Nomad (keeps|deletes|saves) (the|its)/.test(x)));
+      const names = [SELLS2_SAYS.gets, SELLS2_SAYS.also, SELLS2_SAYS.change].every((x) => pol.split(x).length === 2 && !polOff.includes(x)) && dat.split(SELLS2_SAYS.data).length === 2;
+      check("companies' own websites: the reader's own words, each once, under Anthropic, in what we never do, in what changed, and on the data page", names, [SELLS2_SAYS.gets, SELLS2_SAYS.also, SELLS2_SAYS.change].map((x) => pol.split(x).length - 1).concat(dat.split(SELLS2_SAYS.data).length - 1));
+      // As live has it on the day 1.11 is released: the card's test key alone looks nobody up, so no word of the card.
+      at(undefined, undefined, "1");
+      Object.assign(process.env, { RN_CARD: "1", RN_CARD_TEST_KEY: "a-made-up-test-key-for-checks", RN_LIKE2: "1", RN_SITE_FACTS: "place,size" });
+      const [lp, ld] = both();
+      const facts = "where the company is, how many people work there, when it was founded, the money it has raised";
+      check("as live will be: the websites' words and what is read on them on both pages, and nothing of the card with a test key only", [SELLS2_SAYS.gets, SELLS2_SAYS.also, SELLS2_SAYS.change].every((x) => lp.includes(x)) && ld.includes(SELLS2_SAYS.data) && [lp, ld].every((x) => x.includes(facts) && !/Overview page/.test(x)) && !lp.includes(U.RN_CARD_SAYS[0]) && !U.said().card && U.said({ RN_CARD: "1", RN_CARD_KEY_NEXT: "a-made-up-next-key-for-checks" }).card && !U.said({ RN_CARD: "1", RN_CARD_KEY: "short" }).card);
+      check("  no word of those facts while they are off", !polOff.includes(facts));
+      check("  and the older versions say nothing of it", olds() === said);
+      KEYS.forEach((k, i) => (had[i] === undefined ? delete process.env[k] : (process.env[k] = had[i])));
       at(...was);
       check("Revenue Nomad's card and reading public websites: one row each on both pages, only with its own switch", got.join(" ") === "00,00 10,10 01,01 01,01 11,11", got);
     }
@@ -371,12 +388,19 @@ async function main() {
     check("the second one stands in one place in the app, and the listing for assistants quotes it whole", twice.join() === "docs/agent-directory-listing.md" && src(twice[0]).includes(U.NEVER_SELL[1]) && !texts.some((f) => src(f).includes("one person's work email or phone at a time")), twice);
     const sells = texts.filter((f) => /never sells? (your |any )?personal data/i.test(src(f)));
     check("no page, card, email or connector text says the old line; only the older versions of the policy keep it", !sells.length, sells);
+    set(all);
+    process.env.RN_GRANOLA = "1";
+    const terms = textOf(renderToStaticMarkup(createElement(TermsView, { support: null, starter: 25 })));
+    delete process.env.RN_GRANOLA;
+    set(keep);
+    check("the Terms: with Granola and call workflows on they name both, and don't say that Granola is off", /if you turn on a call workflow, for each new call with someone from outside your company\. Merlin doesn't keep the transcript/.test(terms) && !/off until Revenue Nomad|only when you pick/.test(terms), terms.match(/If you connect Granola.{0,420}/)?.[0]);
+    check("where Granola is connected in the app: no claim that only a picked call is read, nor that a transcript sent out stays private", !/reads only the calls you pick|never reads a call you didn't pick/.test(src("app/post/GranolaSection.tsx")) && !["app/post/proposals3/builder/Builder.tsx", "app/post/proposals3/library/Library.tsx"].some((f) => /transcript stays private/.test(src(f))));
     const callsOf = (x: string) => [U.granolaGets(O), U.fathomGets(O)].every((y) => x.includes(y));
     check("Granola and Fathom: the same words on both pages, with everything on and with everything off", callsOf(on.now) && callsOf(on.data) && off.now.includes(U.granolaGets(none)) && off.data.includes(U.granolaGets(none)));
     const untrue = /a call (you|the member) didn't pick|only when you pick|only when the member picks|nothing else from (Granola|Fathom)|not sent to Merlin/;
     check("nothing says only a picked call is read, that nothing else is kept, or that a call stays in the browser, once that isn't so", !untrue.test(on.now) && !untrue.test(on.data) && !/Read a call you did not pick/.test(src("app/post/settings/model.ts")), [on.now, on.data].map((x) => x.match(untrue)?.[0]));
     check("what a call workflow keeps is said: which calls, drafts that can name the guest, the summary for 30 days", ["keeps which calls it has read", "drafts that can name the guest", "summary and what was agreed for 30 days"].every((x) => on.now.includes(x) && on.data.includes(x) && !off.now.includes(x)));
-    check("Anthropic: past proposals, the case studies and the whole transcript are named, on the policy and beside each yes", ["the case studies on it", "the words of that proposal and its agreement", "the whole transcript of each new call"].every((x) => on.now.includes(x)) && /the call you pasted and the case studies on it/.test(src("app/post/proposals3/MerlinOk.tsx")) && /a call's whole transcript/.test(src("lib/policy/words.ts")));
+    check("Anthropic: past proposals, the case studies and the whole transcript are named, on the policy and beside each yes", ["the case studies on it", "the words of that proposal and its agreement", "the whole transcript of each new call", "when it drafts a proposal, who was on the call and what a proposal sends"].every((x) => on.now.includes(x)) && /the call you pasted and the case studies on it/.test(src("app/post/proposals3/MerlinOk.tsx")) && /a call's whole transcript/.test(src("lib/policy/words.ts")));
     check("on a Revenue Nomad card only the named company comes with its logo", [U.RN_CARD_SAYS[0], ...U.comingRows({ ...none, card: true }).map((r) => r.gets)].every((x) => x.includes("Only the named company comes with its logo.") && (x.match(/logo/g) ?? []).length === 1));
     check("and a member who said no to the Fractionals directory, or hides their name on their seats, is answered as not a member: said on both pages", /said no to the Fractionals directory, or hide your name on your seats, Merlin answers that the address does not belong to a member/.test(U.RN_CARD_SAYS[0]) && U.comingRows({ ...none, card: true }).every((r) => /said no to the Fractionals directory, or hides their name on their seats, is answered as not a member/.test(r.gets)));
     check("no em dash, no 1.8, no bare \"we never sell personal data\" with everything on", ![on.now, on.data].some((x) => /\u2014|\b1\.8\b|never sell personal data/.test(x)));
@@ -468,7 +492,7 @@ async function main() {
       "your saved signature can go on in one click",
       "Merlin reads it to find where everyone signs and places the fields",
       "written by an AI service, Anthropic, through its API",
-      "Merlin reads a call's transcript from your Granola only when you pick that call to draft from, and doesn't keep it",
+      "Merlin reads a call's transcript from your Granola when you pick that call to draft from. Merlin doesn't keep the transcript",
       "Granola on Merlin is off until Revenue Nomad switches it on",
     ].every((x) => tt.includes(x)),
   );

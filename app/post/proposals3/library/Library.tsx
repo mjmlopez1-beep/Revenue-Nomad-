@@ -150,7 +150,7 @@ export function Panel({ v, tab, setTab, filter, setFilter, saved, block, locked,
                     {!locked && block && !["investment", "proof", "accept", "cover"].includes(block.kind) ? <button type="button" className="pb-link" onClick={() => patch({ useQuote: { block: block.id, quote: i } }, "Quote added.")}>Use as a quote in {block.title}</button> : null}
                   </div>
                 ))}
-                <p className="pl-note">Only you see these. The transcript stays private to you.</p>
+                <p className="pl-note">Only you see these. No client or other member sees the transcript.</p>
               </div>
             ) : (
               <p className="pl-none">No lines were kept from the call.</p>

@@ -61,6 +61,11 @@ export const hashText = (t: string) => createHash("sha256").update(t).digest("ba
  * redirects to another site, or is parked, a bot wall or a login page).
  */
 export async function sellsOf(t: AboutTarget, home: Extract<Page, { ok: true }>, opts: FetchOpts = {}, delayMs = DELAY_MS): Promise<SellFacts | undefined> {
+  const pages = await sellPages(t, home, opts, delayMs);
+  return pages && readSells(pages);
+}
+/** The pages sellsOf reads: the homepage and up to two more. The second reader (lib/sells2) reads the same ones. */
+export async function sellPages(t: Pick<AboutTarget, "domain">, home: Extract<Page, { ok: true }>, opts: FetchOpts = {}, delayMs = DELAY_MS): Promise<SellPage[] | undefined> {
   const o: FetchOpts = { ...opts, allow: opts.allow ?? testAllowance() };
   const own = startUrl(t.domain, o.allow);
   const site = registrable(home.host);
@@ -90,7 +95,7 @@ export async function sellsOf(t: AboutTarget, home: Extract<Page, { ok: true }>,
       pages.push({ kind: l.kind, url: page.url, html: page.html });
     }
   }
-  return readSells(pages);
+  return pages;
 }
 
 /* ---------- a website that is a login page ---------- */

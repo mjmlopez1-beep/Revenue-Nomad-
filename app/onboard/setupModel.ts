@@ -289,12 +289,12 @@ export function likeStep(infos: CoInfo[], me0: Me, seedIds: string[], off: LikeT
   const seeds = [...new Set(seedIds)].map((id) => byId.get(id)).filter((i): i is CoInfo => !!i);
   const where = likeCountryWords(me.icp?.countries);
   if (!seeds.length) return { seeds, tokens: [], chips: [], words: profileWords([]), ranked: [], where, empty: "noSeats" };
-  let tokens = profileOf(seeds, me.ideal?.dropped);
+  let tokens = profileOf(seeds, me.ideal?.dropped, !!me.like2);
   for (const k of off) tokens = withoutTrait(tokens, k);
   const chips = traitChips(tokens);
   if (!chips.length) return { seeds, tokens, chips, words: profileWords(tokens), ranked: [], where, empty: "noTraits" };
   const rows = applyFilters(rowsFor("companies", infos), likeFilters(tokens), "all", "", me, true).rows;
-  return { seeds, tokens, chips, words: profileWords(tokens), ranked: rankLike(rows, tokens, seeds), where, empty: null };
+  return { seeds, tokens, chips, words: profileWords(tokens), ranked: rankLike(rows, tokens, seeds, !!me.like2), where, empty: null };
 }
 
 /** One ranked row as the step shows it: a locked company described by its free facts, never named. */

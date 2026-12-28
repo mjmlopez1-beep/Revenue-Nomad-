@@ -8,6 +8,7 @@ export type { Pic } from "./avatar";
 import type { Entity } from "./tableFields";
 import type { RadarStats } from "./radar/types";
 import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
+import type { SellsMore } from "./sells2/types";
 import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
 import type { MeChange } from "./policy/changes";
@@ -372,6 +373,8 @@ export interface CompanyRec {
   funding?: CompanyFunding;
   /** The money the company's own page or posting says it raised (lib/facts, RN_SITE_FACTS=1), as one line with its source, and the day it was read. Left out at a locked company, and when the filings give the same raise. */
   saysRaised?: { line: string; checkedAt: string };
+  /** What the company's own pages add for likeness (lib/like.ts), only while RN_LIKE2 is on. Matching reads it; no page prints it. */
+  sellsMore?: SellsMore;
 }
 
 export interface Me {
@@ -673,8 +676,12 @@ export interface Me {
   visitors?: true;
   /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
   look2?: { later: boolean };
+  /** Likeness is read by the new rule (RN_LIKE2, lib/like.ts). Left out while it is off. */
+  like2?: true;
   /** Admins only, from the switch on: the Data page's card, with the line for the site. */
   visitorsAdmin?: true;
+  /** Admins only, while RN_SELLS2_TEST is on: the Data page's card for the test of who companies sell to. */
+  sellsTest?: true;
   /** Workflows v2 is on for this member (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts): /api/workflows2 answers. Left out while it is off. */
   wf2?: true;
   /**

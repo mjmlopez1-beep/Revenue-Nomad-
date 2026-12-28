@@ -13,8 +13,9 @@ import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
   ASSISTANT, CLAY_GETS, CLOSING, EVIDENCE, FIRECRAWL_PEOPLE, KEEP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP_111, SIGNED_BEFORE,
-  anthropicGets, brandLine, callGiven, caseLink, changes111, comingRows, evidenceMore, fathomGets, granolaGets, lookMore, said, type Said,
+  anthropicGets, brandLine, callGiven, caseLink, changes111, comingRows, evidenceMore, factsRead, fathomGets, granolaGets, lookMore, said, type Said,
 } from "@/lib/policy/uses";
+import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
 import { moneyOn } from "@/lib/pipeline";
@@ -319,7 +320,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           </ul>
           <h3 className="df-h3">From public sources, about companies</h3>
           <ul className="df-bullets">
-            <li>Company websites: about texts, how the company sells, careers pages, a company&apos;s icon, and who leads each function. Merlin reads robots.txt first for these pages.</li>
+            <li>Company websites: about texts, how the company sells{full && factsRead(S).length ? `, ${factsRead(S).join(", ")}` : ""}, careers pages, a company&apos;s icon, and who leads each function. Merlin reads robots.txt first for these pages.</li>
             <li>
               The names and titles of company leaders, as a company prints them on its own website. Merlin keeps these names only for companies with their headquarters in
               the United States, only for a function&apos;s leader and the company&apos;s top leader, and never for someone who asked us to remove them.
@@ -530,7 +531,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           <li>We never use Google data for advertising, and we show no ads.</li>
           {full ? (
             <li>
-              We never use your data to train anyone&apos;s models. Merlin sends words of yours to Anthropic only after you say yes to that use. <a href="#share">Each use is listed below</a>.
+              We never use your data to train anyone&apos;s models. Merlin sends words of yours to Anthropic only after you say yes to that use. <a href="#share">Each use is listed below</a>.{S.sells2 ? ` ${SELLS2_SAYS.also}` : ""}
             </li>
           ) : (
             <li>

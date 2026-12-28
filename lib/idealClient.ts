@@ -94,7 +94,7 @@ export const INDUSTRY_FAMILIES: readonly (readonly string[])[] = [
   ["Health Care", "Healthcare Providers & Health Systems", "Pharma & Biotech", "Medical Devices & Diagnostics"],
   ["Education", "EdTech"],
 ];
-const sameFamily = (a: string, b: string) => INDUSTRY_FAMILIES.some((f) => f.some((x) => lower(x) === lower(a)) && f.some((x) => lower(x) === lower(b)));
+export const sameFamily = (a: string, b: string) => INDUSTRY_FAMILIES.some((f) => f.some((x) => lower(x) === lower(a)) && f.some((x) => lower(x) === lower(b)));
 
 function sameValue(k: IcpKey, want: string, have: string): boolean {
   const f = keyOf(k);

@@ -15,12 +15,12 @@
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
-const RELEASED = "2026-12-28";
+const RELEASED = "2026-12-29";
 /** Members who are here already are told this many days before a new version starts for them, as the policy promises. */
 export const POLICY_AHEAD_DAYS = 3;
 export const POLICY = {
   version: "1.11",
-  /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come (scripts/test-legal.mts). */
+  /** The day this version was released, and the day people who join agree to it from. The one date to set, in the commit that ships it. Never a day still to come, but for tomorrow while `live` is false: a release can pass midnight UTC (scripts/test-legal.mts). */
   released: RELEASED,
   /** False until the release is live. While it is, scripts/test-legal.mts fails once `released` is more than a day old. True in the next commit after. */
   live: false as boolean,

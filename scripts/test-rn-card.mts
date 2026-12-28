@@ -233,6 +233,34 @@ try {
   const allNames = new Map([...PICKABLE.map((p) => [I.pubId(p[0]), p[1]] as const), ...DEALS.map((d) => [I.pubId(d[0]), d[1]] as const)]);
   const first = f.c.companies[0] as OpenCompany;
   check("Free: its name is its own, and its About stays in Merlin until it is opened, on the trial too", first.name === allNames.get(idIn(first)!) && first.description === null && (q.c.companies[0] as OpenCompany).description === null, first);
+
+  // The same Free member with Google connected, which knows someone at one company. `home` first: Home settles the day's free move.
+  const metAt = (co: string) => {
+    const [at, last] = [new Date(Date.now() - 86_400_000).toISOString(), new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10)];
+    const person = { key: "vera@made-up.example", email: "vera@made-up.example", name: "Vera Tran", title: "CEO", meetings: 6, months: 3, first: last, last, src: ["calendar"] };
+    const data = { at, companies: { [co]: { domain: "made-up.example", meetings: 6, first: last, last, people: [person] } }, unmatched: 0, real: 1 };
+    return { google: { email: "robin.now@example.com", status: "ok", scopes: ["https://www.googleapis.com/auth/calendar.events.readonly"], at }, found: at, cal: data, con: data };
+  };
+  const freeDay = async (net: unknown, home: boolean) => {
+    await I.mutate(((x: { network: Record<string, unknown>; moves?: Record<string, { free?: unknown }> }) => {
+      if (net) x.network[ID.FREE] = net;
+      else delete x.network[ID.FREE];
+      delete x.moves?.[ID.FREE]?.free;
+    }) as never);
+    const homes = home ? (await homeDay(TOK.FREE, "UTC"))!.picks[0].co.id : null;
+    return { homes, c: (await card(emailOf("FREE"))).companies };
+  };
+  const without = await freeDay(null, false);
+  const lead = idIn(without.c[0]);
+  check("Free, no Google: the card's first company is named", without.c.length === 3 && without.c[0].view === "open", without.c);
+  const days = [];
+  for (const [co] of PICKABLE) days.push({ co: I.pubId(co), asked: await freeDay(metAt(co), false), after: await freeDay(metAt(co), true) });
+  const moved = days.filter((d) => d.after.homes !== lead);
+  check("Free with Google: who they know can change Home's free move", moved.length > 0, days.map((d) => [d.co, d.after.homes]));
+  check("the card, asked first, has the companies and order it has without Google", days.every((d) => same(d.asked.c.map(idIn), without.c.map(idIn))), days.map((d) => d.asked.c.map(idIn)));
+  check("Home settled another by Google: that one never leads the card, and the card's own stays locked and unnamed", moved.every((d) => d.after.c.length === 0), moved.map((d) => d.after.c));
+  check("Home settled the same one: the same card", days.filter((d) => d.after.homes === lead).every((d) => same(d.after.c.map(idIn), without.c.map(idIn))));
+
   const calm = await card(emailOf("CALM"));
   check("nothing fits: a member with no companies", calm.member === true && calm.companies.length === 0, calm);
 

@@ -63,7 +63,7 @@ const SALES_WORDS = /\b(?:sales|revenue|pipeline|quota|cmos)\b/i;
 
 /* ---------- reading a page ---------- */
 
-interface Read {
+export interface Read {
   title: string;
   desc: string;
   /** h1 to h3, cleaned. */
@@ -95,7 +95,8 @@ function metaDesc(html: string): string {
   return "";
 }
 
-function readPage(p: SellPage): Read {
+/** What a page says, in parts. Also read by the second reader (lib/sells2/text.ts). */
+export function readPage(p: SellPage): Read {
   const raw = p.html.slice(0, 600_000);
   const body = raw
     .replace(/<!--[\s\S]*?-->/g, " ")

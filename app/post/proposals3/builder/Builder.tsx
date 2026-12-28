@@ -378,7 +378,7 @@ export function BuilderOutline({ v, setV, callText, firstSaid, onClose }: { v: V
               </div>
             </section>
           </div>
-          <p className="pb-used">What Merlin used: {x.src.used.join(" · ")}. The transcript stays private to you.</p>
+          <p className="pb-used">What Merlin used: {x.src.used.join(" · ")}. No client or other member sees the transcript.</p>
         </div>
       </main>
     </div>

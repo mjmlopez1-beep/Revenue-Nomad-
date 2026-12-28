@@ -40,7 +40,7 @@ export function GranolaMark({ size = 24 }: { size?: number }) {
 
 export const GRANOLA_PLAN = GRANOLA.plan;
 /** What Merlin reads and never does, said wherever Granola is connected. */
-export const GRANOLA_READS = "Merlin reads only the calls you pick: your recent calls when you start a proposal, and one transcript when you ask for a draft. It never stores a transcript, and never reads a call you didn't pick.";
+export const GRANOLA_READS = "Merlin lists your recent calls and drafts from the call you pick. If you turn on a call workflow, it reads each new call with someone from outside your company. It keeps the drafts, never the transcript.";
 
 export function GranolaSection() {
   const { status } = useGranola();

@@ -7,7 +7,8 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead } from "@/lib/policy/uses";
+import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { moneyOn } from "@/lib/pipeline";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -113,7 +114,7 @@ const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn
 const listed = () => {
   const S = said();
   const calls: Record<string, string> = { Granola: `${granolaGets(S)} With Connect Granola you sign in at Granola and say yes there; or you paste your own Granola API key. Merlin keeps the access and refresh tokens, or the key, encrypted.`, Fathom: fathomGets(S) };
-  return SERVICES.filter((x) => x.who !== "Fathom" || S.fathom).map((x) => (calls[x.who] ? { ...x, gets: calls[x.who] } : x));
+  return SERVICES.filter((x) => x.who !== "Fathom" || S.fathom).map((x) => (calls[x.who] ? { ...x, gets: calls[x.who] } : x.who === "Company websites" && factsRead(S).length ? { ...x, why: x.why.replace(" open roles,", ` ${factsRead(S).join(", ")}, open roles,`) } : x));
 };
 const googleSend = (send: boolean): Service[] => [
   ...(send ? listed().map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : listed()),
@@ -159,6 +160,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               company still locked for them is never named) and their writing voice; the draft comes back to their message box. Otherwise &quot;Draft with Merlin&quot; fills the box
               from a template in the member&apos;s voice, and nothing goes to Anthropic. An unsent draft stays in the member&apos;s own browser.
             </p>
+            {S.sells2 && <p className="cl-p">{SELLS2_SAYS.data}</p>}
             {sow && (
               <p className="cl-p">
                 For an SOW, that request holds the words of the file and nothing else: not the file, not its name, and nothing from the member&apos;s account. Merlin takes the words out of the PDF or Word file on its own

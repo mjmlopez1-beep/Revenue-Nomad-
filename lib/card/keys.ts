@@ -15,6 +15,8 @@ const keyOf = (v: string | undefined) => {
 };
 const flag = (env: Env) => env.RN_CARD === "1";
 export const cardOn = (env: Env = process.env): boolean => flag(env) && [env.RN_CARD_KEY, env.RN_CARD_KEY_NEXT, env.RN_CARD_TEST_KEY].some((k) => !!keyOf(k));
+/** It can answer about real members: a live key is set. */
+export const cardLive = (env: Env = process.env): boolean => flag(env) && [env.RN_CARD_KEY, env.RN_CARD_KEY_NEXT].some((k) => !!keyOf(k));
 
 const sha = (v: string) => createHash("sha256").update(v).digest();
 export type KeyKind = "live" | "next" | "test";
