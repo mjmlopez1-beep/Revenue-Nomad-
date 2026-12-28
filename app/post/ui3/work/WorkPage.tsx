@@ -1,12 +1,14 @@
 "use client";
 
 /** The new design's Work and Community pages, by key (pages.ts). Each loads on its own, only while the new design is on. */
+import { useEffect } from "react";
 import dynamic from "next/dynamic";
 import onDemand from "../../onDemand";
 import type { Ui3WorkKey } from "./pages";
 import type { BoneShape } from "../../bones";
 import { Loading } from "../../states";
 import { useApp } from "../../shell/pages";
+import { askEarly } from "./community/new/early";
 
 /** A page whose code is on its way: its name at once, and its own shape in bones (../../bones.tsx). */
 const waitOf = (title: string, shape: BoneShape = "list") => {
@@ -33,6 +35,8 @@ const Messages3 = onDemand((loading) => dynamic(() => import("./community/new/Me
 
 export function WorkPage({ k }: { k: Ui3WorkKey }) {
   const { me } = useApp();
+  const people = !!me.comm3 && (k === "w:fractionals" || k === "w:referrals");
+  useEffect(() => void (people && askEarly()), [people]);
   if (me.comm3 && k === "w:messages") return <Messages3 />;
   if (k === "w:messages") return <Messages />;
   if (me.comm3 && (k === "w:fractionals" || k === "w:referrals")) return <Community3 tab={k === "w:referrals" ? "referrals" : "fractionals"} />;

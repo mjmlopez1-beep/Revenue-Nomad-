@@ -18,6 +18,7 @@ import { FractionalsTable } from "./FractionalsTable";
 import { Filters3 } from "./Filters3";
 import { Partners3 } from "./Partners3";
 import { Referrals3 } from "./Referrals3";
+import { codeHere, takeEarly } from "./early";
 import "../../../../workbench/workbench.css";
 import "../../../../fractionals/fractionals2.css";
 import "../community.css";
@@ -26,6 +27,8 @@ import "../communityPages.css";
 import "../../pipeline/new/pipe2.css";
 import "../../pipeline/bi/bi.css";
 import "./community3.css";
+
+codeHere();
 
 const onPartners = () => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("p") === "referrals" && new URLSearchParams(window.location.search).get("rp") === "partners";
 /** Referral partners rides in the address (?p=referrals&rp=partners, kept by TradingPost.tsx placeUrl): an entry of its own, so Back returns to Referrals. */
@@ -53,7 +56,7 @@ function usePartners(on: boolean): [boolean, (open: boolean) => void] {
 export function Community3({ tab }: { tab: "fractionals" | "referrals" }) {
   const c = useApp();
   const { view: peers, failed: peersFailed } = usePeers();
-  const { data, failed, load } = useFractionals([c.me.icp, c.me.function, c.me.fractionals, c.me.nameHidden, c.me.headline, c.me.city, c.me.leads]);
+  const { data, failed, load } = useFractionals([c.me.icp, c.me.function, c.me.fractionals, c.me.nameHidden, c.me.headline, c.me.city, c.me.leads], takeEarly);
   const [space, setSpace] = useState<string | null>(null);
   const [connected, setConnected] = useState(0);
   const [partners, goPartners] = usePartners(tab === "referrals");

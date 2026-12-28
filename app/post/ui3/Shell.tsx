@@ -192,6 +192,11 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
   }, [nav2, current, hrefOf, billing, counts.companies, counts.warm, radarBadge, msgBadge, refBadge]);
 }
 
+/** What is new in a place, in the menu: the short number, the exact one in its label. */
+function NewBadge({ it }: { it: U3Item }) {
+  return it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : null;
+}
+
 function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void; cls: string }) {
   return (
     <a
@@ -208,7 +213,7 @@ function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void;
     >
       <Ic n={it.icon} />
       <span className="u3-nl">{it.label}</span>
-      {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : it.pill ? <span className="u3-pill">{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count" title={fullCount(it.count)}>{compactCount(it.count)}</span> : null}
+      {it.badge ? <NewBadge it={it} /> : it.pill ? <span className="u3-pill">{it.pill}</span> : it.count != null && it.count > 0 ? <span className="m-count" title={fullCount(it.count)}>{compactCount(it.count)}</span> : null}
     </a>
   );
 }
@@ -263,7 +268,7 @@ function CommunityLines({ groups, onNav }: { groups: U3Groups; onNav: (n: NavIte
             }}
           >
             <span className="u3-nl">{it.label}</span>
-            {it.badge ? <span className="m-badge" aria-label={`${fullCount(it.badge)} new`} title={fullCount(it.badge)}>{compactCount(it.badge)}</span> : null}
+            {it.badge ? <NewBadge it={it} /> : null}
           </a>
         ) : null,
       )}
