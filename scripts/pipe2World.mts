@@ -129,7 +129,7 @@ export function writePipeWorld(dir: string, t0 = Date.now()): void {
     ...([["birch", 26], ["norwood", 19], ["copper", 15]] as const).map(([k, n], x) => d(`pl_t${x + 1}`, k, { at: { reach: n } })),
   ];
   const morning = [
-    d("pd_m1", "kestrel", { at: { reach: 12, sent: 10, replied: 6, meeting: 4 }, due: 0, ...priya, ...month(9000), meet: { day: dayOf(t0), time: "14:00", at: iso(t0 - 4 * DAY) }, remind: { day: dayOf(t0), text: "Send Priya the case study", at: iso(t0 - 2 * DAY) } }),
+    d("pd_m1", "kestrel", { at: { reach: 12, sent: 10, replied: 6, meeting: 4 }, due: 0, ...priya, ...month(9000), meet: { day: dayOf(t0), time: "23:30", at: iso(t0 - 4 * DAY) }, remind: { day: dayOf(t0), text: "Send Priya the case study", at: iso(t0 - 2 * DAY) } }),
     d("pd_s1", "harbor", { at: { reach: 6, sent: 3 }, due: 0, to: { name: "Dana Whitfield", role: "CEO" }, ...month(7000) }),
     d("pd_l1", "mill", { at: { reach: 130, sent: 120, replied: 110, lost: 92 }, lostWhy: "timing", backOn: dayOf(t0) }),
     d("pd_t1", "alder", { at: { reach: 1 } }),
