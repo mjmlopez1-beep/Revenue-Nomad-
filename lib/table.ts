@@ -16076,6 +16076,7 @@ export const tableInternals = {
   memberNameFor, memberNameById,
   // Suggested additions (lib/paths/suggest.ts): Remove my name's mark at a company, and what the member earned today.
   leaderOff: (s: State, companyId: string, name: string) => leaderOff(s, companyId, name), earning,
+  removedAt: (s: State, companyId: string, name: string) => removedAt(s, companyId, name),
   // Everyone on file, those on nobody's record too (Graph.hidden): for what keeps a person out. And a name never put forward at a company.
   everyoneOf,
   /** Seats whose name on the seed is someone in California (lib/california.ts): shown to nobody, and their website is never read for an email. */
@@ -19587,6 +19588,8 @@ function settleOldMarks(s: State, seed: Seed, now: string, only?: ReadonlySet<st
 }
 /** Never shown at this company: they asked to be removed, or it is no first and last name at all. */
 const leaderOff = (s: State, companyId: string, name: string) => !nameKey(name) || askedOff(s, companyId, name);
+/** Somebody asked to be taken off at this company, and this may be their name (a first name alone counts): a first note's page leaves it out (lib/pipelineActions.ts). */
+const removedAt = (s: State, companyId: string, name: string): boolean => !!s.leadersRemoved?.[companyId]?.length && leaderOff(s, companyId, name);
 /** A name Merlin never puts forward at this company: they asked for it to go, or the research places them in California (californians). */
 const nameKeptOff = (seed: Seed, s: State, companyId: string, name: string) => leaderOff(s, companyId, name) || isCalifornian(californians(seed), companyId, name);
 /**

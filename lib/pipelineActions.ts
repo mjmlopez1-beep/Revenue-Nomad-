@@ -249,7 +249,7 @@ export function openedFor(seed: Seed, s: State, me: Member, nowMs: number) {
     // A name from their Google goes with it, whichever release disconnected it.
     const google = s.network?.[me.id];
     const name = o.to.memberId ? T.memberNameById(seed, s, o.to.memberId, me.id) : o.to.google && !google?.google && !google?.gmail ? undefined : o.to.name;
-    return { ...o.to, name: name && !removedAt(s, o.companyId, name) ? name : undefined };
+    return { ...o.to, name: name && !T.removedAt(s, o.companyId, name) ? name : undefined };
   };
   return (log?.opened ?? [])
     .filter((o) => P.openedLives(log!, o, nowMs) && !(Date.parse(aside[o.companyId] ?? "") > nowMs))
@@ -265,8 +265,6 @@ export async function sweepOpened(nowMs = Date.now()): Promise<number> {
     return n;
   });
 }
-/** They asked Merlin to take their name off at this company (Remove my name). */
-const removedAt = (s: State, companyId: string, name: string): boolean => !!s.leadersRemoved?.[companyId]?.length && T.leaderOff(s, companyId, name);
 /** Merlin knows this name from the member's Google account alone: it is in no file of theirs. */
 function onlyInGoogle(s: State & { paths?: Record<string, MemberPaths> }, meId: string, name: string): boolean {
   const key = normName(name);
@@ -1227,7 +1225,7 @@ export async function performPipeline(token: string | null, raw: Action): Promis
         const deal = a.follow ? entry(a.follow) : null;
         const follow = deal?.companyId === cid ? deal : null;
         const to = P.cleanTo(a.to);
-        if (to.name && removedAt(s, cid, to.name)) delete to.name;
+        if (to.name && T.removedAt(s, cid, to.name)) delete to.name;
         // Someone from the member's Google goes when Google does, so the mark is put on here: a page can leave it off.
         if (follow?.to.google || log.intros.find((i) => i.id === follow?.introId)?.introducer.google || (to.name && onlyInGoogle(s, me.id, to.name))) to.google = true;
         P.noteOpened(log, { companyId: cid, to, ...(P.isChannel(a.channel) ? { channel: a.channel } : {}), ...(a.intro ? { intro: true } : {}), ...(typeof a.route === "string" && a.route ? { route: a.route.slice(0, 200) } : {}), ...(follow ? { follow: follow.id } : {}) }, nowMs);
