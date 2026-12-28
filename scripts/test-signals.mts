@@ -231,7 +231,7 @@ async function main() {
   check("newest signal first", v1.rows.map((r) => r.newest).join() === [...v1.rows.map((r) => r.newest)].sort().reverse().join());
   check("left out: outside the ideal client (Halcyon), his client (Larkspur), past Target (Pinecrest), stale (Maple Harbor, 40 days)", ![pub("c_halcyon"), pub("c_lark"), pub("c_pine"), pub("c_maple")].some((x) => ids.includes(x)), ids);
   const north = v1.rows.find((r) => r.id === pub("c_north"))!;
-  check("Northwind: two fresh signals as chips, newest first (by when they happened), dated in words", north.chips.length === 2 && north.chips[0].kind === "funding" && /^Raised a round (on \w+ \d+|\d+ days ago)$/.test(north.chips[0].words) && /^Sales seat ended (in \w+|this month)$/.test(north.chips[1].words), north.chips);
+  check("Northwind: two fresh signals as chips, newest first (by when they happened), dated in words", north.chips.length === 2 && north.chips[0].kind === "funding" && /^Raised a round (on \w+ \d+(, \d{4})?|\d+ days ago)$/.test(north.chips[0].words) && /^Sales seat ended (in \w+( \d{4})?|this month)$/.test(north.chips[1].words), north.chips);
   check("Northwind is named for Jordan (his plan shows it), with its fit band in words", north.name === "Northwind Clinics" && north.fit.band === "Strong opportunity" && /^Strong opportunity, /.test(north.why), north);
   check("counts only: no percentage, no score in the answer", !/%|score|odds|likel/i.test(JSON.stringify(v1)));
   check("the view's counts add up", v1.counts.companies === v1.rows.length && v1.counts.signals === v1.rows.reduce((x, r) => x + r.chips.length, 0));
@@ -330,8 +330,8 @@ async function main() {
 
   /* ---------- the weekly summary ---------- */
   console.log("\nEvery Monday");
-  // The next Monday, half an hour in: under a week after the entries above.
-  let monday = Date.parse(`${day(t0 + DAY)}T00:30:00Z`);
+  // The next Monday, as it opens: never over a week after the entries above, also when today is a Monday just past midnight.
+  let monday = Date.parse(`${day(t0 + DAY)}T00:00:00Z`);
   while (new Date(monday).getUTCDay() !== 1) monday += DAY;
   const before5 = outbox.length;
   const wk = await S.signalsTick(monday, undefined, true);

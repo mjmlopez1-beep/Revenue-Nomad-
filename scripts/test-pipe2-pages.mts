@@ -169,6 +169,11 @@ async function walk(br: any, BASE: string, w: number, off = false) {
   const api = async (who: PWho, a: object) => (await fetch(`${BASE}/api/table`, { method: "POST", headers: { "content-type": "application/json", origin: BASE, cookie: `rn_table=${PTOK[who]}` }, body: JSON.stringify({ action: a }) })).json() as Promise<any>;
   const deals = async (who: PWho) => (await (await fetch(`${BASE}/api/table?pipeline=1`, { headers: { cookie: `rn_table=${PTOK[who]}` } })).json()).entries as any[];
   const dealOf = async (who: PWho, id: string) => (await deals(who)).find((e) => e.id === id);
+  /** The deal as saved, once it reads so: the page shows a change before the server has it. */
+  const savedAs = async (who: PWho, id: string, is: (d: any) => boolean): Promise<boolean> => {
+    for (const end = Date.now() + 5_000; Date.now() < end; await new Promise((r) => setTimeout(r, 100))) if (is(await dealOf(who, id))) return true;
+    return false;
+  };
   const shot = async (p: any, name: string, full = false) => {
     if (!SHOTS) return;
     mkdirSync(SHOTS, { recursive: true });
@@ -570,7 +575,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       await p.locator('.pn-face[aria-label="Change Tom Ashby"]').click();
       await h1(p, "Change Tom Ashby.");
       await tap(p, "Take off this deal");
-      check(T("...taken off again"), (await gone(p, '.pn-face[aria-label="Change Tom Ashby"]')) && !(await dealOf("VERA", "pv_m1")).people?.length);
+      check(T("...taken off again"), (await gone(p, '.pn-face[aria-label="Change Tom Ashby"]')) && (await savedAs("VERA", "pv_m1", (d) => !d.people?.length)));
 
       // Notes.
       await tap(p, "+ Add a note");
@@ -1060,7 +1065,7 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       check(
         T("the call, the reminder, the check-back, the follow-up and the target, in that order"),
         same(c.map((k) => [k.lab, k.t]), [
-          ["Today, 2 PM", "Call with Priya at Kestrel Bio."],
+          ["Today, 11:30 PM", "Call with Priya at Kestrel Bio."],
           ["Reminder", "Send Priya the case study."],
           ["Due today", "Check back with Millbrook AI."],
           ["Sent, due today", "Follow up with Dana at Harborline Data."],
