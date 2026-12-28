@@ -16,6 +16,7 @@
  * view never carries another member's entry, note or contact. An intro another member asked of
  * this member shows them who asked and the company (as they themselves see it), and nothing else.
  */
+import { firstOrFormer, keptWithoutName } from "./formerName";
 import { randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, normName, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 import { isLooking } from "./look";
@@ -278,7 +279,7 @@ function onlyInGoogle(s: State & { paths?: Record<string, MemberPaths> }, meId: 
 /* ---------- the member's own proposals and contracts, by company ---------- */
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
-const firstName = (name: string | undefined | null) => String(name ?? "").trim().split(/\s+/)[0] || "They";
+const firstName = (name: string | undefined | null) => firstOrFormer(name, "They");
 
 /** One proposal as its deal shows it: the current send's state and what happened, newest first. Read from the stored proposal only. */
 function proposalPaper(p: StoredProposal, nowMs: number): P.PaperRec {
@@ -517,7 +518,8 @@ export function pipelineViewOf(seed: Seed, s: State, me: Member, nowMs = Date.no
       ...(P.isOpen(e.stage) && P.lateHidden(e) ? { lateOff: true as const } : {}),
       ...(other(e) ? { other: true as const } : {}),
       notes: own ? e.notes.map((n) => ({ ...n, id: P.noteKey(n) })) : e.notes,
-      log: e.log.slice(-30),
+      // Who referred it is kept in the log by first name: once they left Merlin, the line names nobody.
+      log: e.lead && !idx.byId.has(e.lead.by) ? e.log.slice(-30).map((l) => ({ ...l, text: keptWithoutName(l.text) })) : e.log.slice(-30),
       ...(e.won ? { won: { ...e.won, monthly: P.monthlyValue(e.won) } } : {}),
       ...(e.seatId ? { seat: T.pubId(e.seatId) } : {}),
       ...(intro ? { intro: { id: intro.id, by: introWho(intro), status: intro.status, ...(intro.introducer.memberId ? { member: true } : {}), askedAt: intro.askedAt, ...answered(intro, said), ...(P.saidYes(e, intro) ? { yes: true as const } : {}) } } : {}),

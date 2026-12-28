@@ -22,6 +22,7 @@
  * ask never says who. A company still locked is described (industry, size), never named. Invite <First> to make this
  * path stronger stays on the fractional's card for the companies it applies to.
  */
+import { firstOrFormer } from "@/lib/formerName";
 import { askedOf, dealOf, dealWord, pastTarget } from "./dealState";
 import { stepWords, useNextStep } from "./NextStep";
 import { usePipeline } from "../pipelineStore";
@@ -53,7 +54,7 @@ import "./grow.css";
 
 const LAYERS: WarmLayer[] = [2, 1, 3];
 const n = (x: number) => x.toLocaleString("en-US");
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
+const firstOf = (name: string) => firstOrFormer(name, name);
 
 /** Your map's read, as the page that shows it holds it: the map, or what went wrong, and Try again. */
 export interface GrowMapRead {

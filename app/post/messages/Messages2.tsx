@@ -11,6 +11,7 @@
  *
  * Phones: the list, then a conversation or a new message fills the screen.
  */
+import { firstOrFormer, formerLine } from "@/lib/formerName";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ConversationRec, FractionalRec, FractionalsView } from "@/lib/tableTypes";
 import type { PeerRec } from "@/lib/peersCore";
@@ -36,7 +37,7 @@ import { List, Switcher, type Person } from "./List";
 import { Thread } from "./Thread";
 import { newCid, onLanded, sendNote, useOutbox, type Note } from "./outbox";
 import { setDraft, useDrafts } from "./drafts";
-import { FILTERS, companyWords, inFilter, introsByConversation, kindOf, leadsByConversation, noneHead, pickState, scopeWords, type FilterKey, type Kind, type ThreadCtx } from "./model";
+import { FILTERS, companyWords, hasLeft, inFilter, introsByConversation, kindOf, leadsByConversation, noneHead, pickState, scopeWords, type FilterKey, type Kind, type ThreadCtx } from "./model";
 import "../messages.css";
 import "./messages2.css";
 
@@ -63,7 +64,7 @@ function useDirectory(): FractionalRec[] | null {
   return d;
 }
 
-const firstOf = (n: string) => n.trim().split(/\s+/)[0] || n;
+const firstOf = (n: string) => firstOrFormer(n, n);
 /** "Software companies" reads "software companies" mid-sentence; "US", "SaaS" and "B2B" stay as they are. */
 // An ordinary first word is lowered ("Software companies" reads "Serves software companies"); a name written in its own
 // capitals keeps them ("SaaS" never reads "saaS", UX-12).
@@ -369,7 +370,8 @@ export function Messages2() {
   const nowAt = [...(rec?.seats ?? [])].filter((s) => s.now && named(s.co)).sort((a, b) => Number(b.co === open?.about.companyId) - Number(a.co === open?.about.companyId))[0];
   const role = title && nowAt && !/ at /.test(title) ? `${title} at ${named(nowAt.co)!.c.name}` : title;
   const coId = m === "compose" ? to?.seat?.companyId : open ? (lead ? lead.company : open.about.companyId) : null;
-  const about: About | null = (open && !open.pod) || (m === "compose" && to)
+  // Nobody to show for a pod, or for someone who left Merlin: the panel stays closed.
+  const about: About | null = (open && !open.pod && !hasLeft(open)) || (m === "compose" && to)
     ? {
         who: open ? open.with : { id: to!.memberId, name: to!.name, first: to!.first, title: to!.title, pic: to!.pic },
         rec,
@@ -391,7 +393,7 @@ export function Messages2() {
         <div className="ms2-blank">
           <h2 id="ms2-outside-h">No conversation open</h2>
           <p>
-            Your conversation with {cur.with.first || cur.with.name} isn&apos;t in {scopeWords(filterLabel, filter, "")}.
+            Your conversation with {formerLine(` ${cur.with.first || cur.with.name}`).trim()} isn&apos;t in {scopeWords(filterLabel, filter, "")}.
           </p>
           <button type="button" className="m-btn m-btn-secondary" onClick={showAll}>
             Show all

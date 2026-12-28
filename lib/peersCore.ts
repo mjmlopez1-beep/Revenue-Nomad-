@@ -24,6 +24,7 @@
 /* ---------- limits ---------- */
 
 /** Leads a member can pass in any 24 hours. */
+import { firstOrFormer } from "./formerName";
 import { personLine } from "./day1";
 
 export const PASS_DAILY = 10;
@@ -389,7 +390,7 @@ export function cleanText(raw: unknown, max: number): string {
 }
 
 const flat = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
-export const firstOf = (name: string) => flat(name).split(" ")[0] || flat(name) || "A peer";
+export const firstOf = (name: string) => firstOrFormer(flat(name), "A peer");
 
 /**
  * "Ana referred Acme to you: open Sales role, posted $9k/mo". `company` is the name the peer can see

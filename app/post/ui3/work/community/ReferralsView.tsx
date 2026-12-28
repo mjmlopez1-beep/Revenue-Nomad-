@@ -4,10 +4,11 @@
  * Community, Referrals (owner, Dec 23, 2026): the referral waiting for the member, what they referred, and the ways to
  * work together (referral partners, their circle, their teams), each opened in place.
  */
+import { formerLine } from "@/lib/formerName";
 import { useMemo, useState, type ReactNode } from "react";
 import { PASS_DAILY, type ConnectedPerson, type LeadRec, type PeersView, type TeamRec } from "@/lib/peersCore";
 import { withCommas } from "@/lib/withCommas";
-import { useToast } from "../../../../ui/shared";
+import { fmtMonth, useToast } from "../../../../ui/shared";
 import { CoLink } from "../../../CoLink";
 import { InviteConnect } from "../../../Invite";
 import { ConnectButton } from "../../../Messages";
@@ -187,7 +188,7 @@ function Referred({ peers, busy, run, onRefer }: { peers: PeersView; busy: strin
                 <CoMark i={l.company ? c.byId.get(l.company) ?? null : null} name={l.name ?? l.label} s={44} />
                 <div className="cmx-who">
                   <b>
-                    {l.label} to {l.first}
+                    {formerLine(`${l.label} to ${l.first}`)}
                   </b>
                   <span>{referredLine(l, daysAgo)}</span>
                 </div>
@@ -268,6 +269,9 @@ function Together({ peers, openTeam }: { peers: PeersView; openTeam: (id: string
   );
 }
 
+/** "Sep 2026", from the month on file ("2026-09"). Anything else shows as it is. */
+const monthOf = (v: string | null | undefined) => (v && /^\d{4}(-\d{2})?$/.test(v) ? fmtMonth(v) : v);
+
 /** Who held seats in other functions at companies that fit the member's ideal client. Names they haven't opened stay locked. */
 function Partners({ groups, fits }: { groups: ReturnType<typeof partnerGroups>["groups"]; fits: number }) {
   const c = useApp();
@@ -290,14 +294,14 @@ function Partners({ groups, fits }: { groups: ReturnType<typeof partnerGroups>["
                     <div style={{ minWidth: 0 }}>
                       <b className="cm3-pco">{i.c.hidden ? "Locked company" : i.c.name}</b>
                       <small className="m-small" style={{ display: "block" }}>
-                        {[cellShown(i.c.cells.industry), cellShown(e.cells.start)].filter(Boolean).join(" · ")}
+                        {[cellShown(i.c.cells.industry), monthOf(cellShown(e.cells.start))].filter(Boolean).join(" · ")}
                       </small>
                     </div>
                   </CoLink>
                   <div className="role">{seatLead(e)}</div>
                   <p className="m-small">{who ? `${who}${holderIsMember(e) ? " · on Merlin" : ""}` : "Name locked: open it on the company"}</p>
-                  <div className="w-row" style={{ marginTop: "auto", flexWrap: "wrap" }}>
-                    {who && e.invite ? <InviteConnect e={e} name={who} company={i.c.name} /> : null}
+                  <div className="cm-pacts">
+                    {who && e.invite ? <InviteConnect e={e} name={who} company={i.c.name} card /> : null}
                     <button type="button" className="m-btn m-btn-secondary" onClick={() => c.openCompany(i.c.id, e.id)}>
                       Open company
                     </button>

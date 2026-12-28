@@ -70,7 +70,7 @@ export function ConnectedPill({ className = "" }: { className?: string }) {
  * "Invite sent" before the answer is back. A failure turns it back and says why. Only when Merlin has no address
  * for them does the sheet open, to ask for one. Writing their own note first is in the card's "..." menu (ConnectWrite).
  */
-export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: ConnectWho; me: string | null; className?: string; onDone?: () => void; stop?: boolean }) {
+export function ConnectInvite({ p, me, className = "", onDone, stop, card }: { p: ConnectWho; me: string | null; className?: string; onDone?: () => void; stop?: boolean; /** On a small card: "Invited" is a label over the card's buttons, never cut, and Send again stands with them. */ card?: boolean }) {
   const toast = useToast();
   const [open, setOpen] = useState<{ err: string | null } | null>(null);
   const [at, setAt] = useState<string | undefined>(p.at);
@@ -162,7 +162,7 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
   const said = [at ? `Sent ${fmtStamp(at)}.` : "", limit ?? ""].filter(Boolean).join(" ");
   return (
     <>
-      <span className={`cn-sent ${className}`} data-connect-state={stage}>
+      <span className={`cn-sent ${card ? "cn-card " : ""}${className}`} data-connect-state={stage}>
         <button
           ref={btn}
           type="button"
@@ -178,7 +178,7 @@ export function ConnectInvite({ p, me, className = "", onDone, stop }: { p: Conn
           <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden>
             <path d="M3 8.5 6.5 12 13 4.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          <span className="cn-long">{CONNECT_WORDS.pending}</span>
+          <span className="cn-long">{card ? CONNECT_WORDS.invited : CONNECT_WORDS.pending}</span>
           <span className="cn-short" aria-hidden>
             {CONNECT_WORDS.sent}
           </span>

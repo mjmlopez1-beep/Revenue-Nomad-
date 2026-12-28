@@ -20,6 +20,7 @@
  *                 current fractional in the member's own function (their client, owner rule F4).
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
+import { firstOrFormer } from "@/lib/formerName";
 import { seatTitle } from "@/lib/seatTitle";
 import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
@@ -317,7 +318,7 @@ export function seatDates(x: Pick<SeatLine, "start" | "end" | "active"> & { endL
   return s ? `from ${s}, ${noEnd}` : noEnd.charAt(0).toUpperCase() + noEnd.slice(1);
 }
 
-const firstWord = (n: string) => n.trim().split(/\s+/)[0] || n;
+const firstWord = (n: string) => firstOrFormer(n, n);
 
 /** The line under a fractional way in: when, as a sentence ("Since May 2026", "2024 to 2025"), and On Merlin. Never the title again. */
 export function seatWayDates(s: Pick<SeatLine, "start" | "end" | "active" | "member"> & { endLocked?: boolean }): string | null {

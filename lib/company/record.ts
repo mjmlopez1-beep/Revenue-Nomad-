@@ -16,6 +16,7 @@
  *
  * lib/company/records.ts builds the input on the server, with the member's own locks. scripts/test-company-record.mts.
  */
+import { firstOrFormer, formerLine } from "../formerName";
 import type { CompanyRec } from "../tableTypes";
 import { linkedInPeopleSearch, wayIn, type KnowPerson, type Move, type MoveMe } from "../moves";
 import { canIntroduce, catchUpRoute, followAct, headlineRoute, helloRoute, metFirst, peerAct, thereNow, wayLine } from "../paths/ties";
@@ -58,10 +59,10 @@ export interface CompanyStatus {
 }
 const days = (iso: string, today: string) => Math.max(0, sigAgeDays(iso.slice(0, 10), today) ?? 0);
 export const agoWords = (n: number) => (n === 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`);
-export const firstName = (n: string) => n.trim().split(/\s+/)[0] || n;
+export const firstName = (n: string) => firstOrFormer(n, n);
 /** "Asked Dana, 6 days ago". `n`: whole days since, in the member's own days when the caller has them. */
 export const askLine = (a: Pick<AskState, "who" | "state">, n: number): string =>
-  a.state === "made" ? `${firstName(a.who)} introduced you ${agoWords(n)}` : a.state === "answered" ? `${firstName(a.who)} answered ${agoWords(n)}` : `Asked ${firstName(a.who)} ${agoWords(n)}`.replace(/ (\d+ days ago)$/, ", $1");
+  formerLine(a.state === "made" ? `${firstName(a.who)} introduced you ${agoWords(n)}` : a.state === "answered" ? `${firstName(a.who)} answered ${agoWords(n)}` : `Asked ${firstName(a.who)} ${agoWords(n)}`.replace(/ (\d+ days ago)$/, ", $1"));
 
 /** An introducer wrote back on Merlin since the ask. */
 export interface AskAnswer {

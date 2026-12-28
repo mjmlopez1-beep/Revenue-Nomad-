@@ -10,7 +10,7 @@ import { useApp } from "../shell/pages";
 import { menuKeys, useLayer } from "../ui";
 import { Ic } from "../ui3/icons";
 import { shortWhen, wroteLine } from "./lines";
-import { FILTERS, filterCounts, isClosed, lastLine, matchCountLine, matches, noneHead, scopeWords, type FilterKey, type ThreadCtx } from "./model";
+import { FILTERS, filterCounts, isClosed, kindsShown, lastLine, matchCountLine, matches, noneHead, scopeWords, type FilterKey, type ThreadCtx } from "./model";
 import type { Note } from "./outbox";
 
 const KIND_FILTERS = FILTERS.filter((f) => f.key !== "all" && f.key !== "unread");
@@ -122,7 +122,7 @@ const Row = memo(function Row({ c, on, draft, note, onOpen, onHover }: { c: Conv
   );
 });
 
-/** "By kind": every kind of conversation, with how many of each. */
+/** "By kind": every kind the member has a conversation of, with how many. */
 function KindMenu({ filter, set, all, tctx }: { filter: FilterKey; set: (f: FilterKey) => void; all: ConversationRec[]; tctx: ThreadCtx }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -143,7 +143,7 @@ function KindMenu({ filter, set, all, tctx }: { filter: FilterKey; set: (f: Filt
       </button>
       {open && counts && (
         <div ref={box} className="ms2-menu" role="menu" aria-label="By kind" onKeyDown={menuKeys}>
-          {KIND_FILTERS.map((f) => (
+          {kindsShown(counts, filter).map((f) => (
             <button key={f.key} type="button" role="menuitemradio" aria-checked={filter === f.key} onClick={() => (set(f.key), setOpen(false))}>
               {f.label}
               <span className="num">{counts[f.key]}</span>

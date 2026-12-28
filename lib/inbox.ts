@@ -24,6 +24,7 @@
  * table, the senders and the tests share them. The server half (inboxFor, alertsFor, performInbox)
  * loads lib/table.ts when it runs.
  */
+import { formerLine } from "./formerName";
 import type { PipelineView } from "./pipeline";
 import { visitorsSeen } from "./visitors/env";
 
@@ -305,17 +306,21 @@ export async function inboxFor(token: string | null): Promise<InboxView | null> 
 
 /** "You and Maya L. are connected now" (lib/connectAsk.ts) is kept with the short name, and says it here as every page does today: in full while the two are connected (lib/table.ts memberNameFor). */
 async function connectedLines(v: InboxView, seed: import("./table").Seed, s: import("./table").State, viewer: string): Promise<InboxView> {
-  if (!v.items.some((x) => x.id.startsWith("connect-yes:"))) return v;
+  if (!v.items.some((x) => ABOUT.test(x.id))) return v;
   const { tableInternals: T } = await import("./table");
   const byPub = new Map([...T.memberIndex(seed, s).byId.keys()].map((id) => [T.pubId(id), id]));
-  return {
-    ...v,
-    items: v.items.map((x) => {
-      const id = x.id.startsWith("connect-yes:") ? byPub.get(x.id.slice(12)) : undefined;
-      return id ? { ...x, line: `You and ${T.memberNameById(seed, s, id, viewer)} are connected now` } : x;
-    }),
-  };
+  // Someone who left Merlin since is named by no line: who you were connected with reads "a former member", and a request or a tie there is nobody behind is gone.
+  const items = v.items.flatMap((x) => {
+    const about = ABOUT.exec(x.id);
+    if (!about) return [x];
+    const id = byPub.get(x.id.slice(about[0].length));
+    if (about[1] === "connect-yes") return [{ ...x, line: formerLine(`You and ${T.memberNameById(seed, s, id, viewer)} are connected now`) }];
+    return id ? [x] : [];
+  });
+  return { items, unread: v.unread - v.items.filter((x) => !x.read && !items.some((y) => y.id === x.id)).length };
 }
+/** The bell's lines about one member, by their public id (lib/connectAsk.ts, lib/grow.ts). */
+const ABOUT = /^(connect-yes|connect-ask|known-pair):/;
 
 /** The deal lines in the member's own words, from their pipeline as it is now. One whose deal is gone is left out. */
 export function dealLines(v: InboxView, pipe: PipelineView | null): InboxView {

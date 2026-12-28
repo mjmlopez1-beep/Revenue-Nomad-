@@ -10,6 +10,8 @@
  * ever on screen. On a phone a conversation fills the screen and the reply box sits at the
  * bottom, above the keyboard.
  */
+import { hasLeft, LEFT_LINE } from "./messages/model";
+import { firstOrFormer, formerLine } from "@/lib/formerName";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { ConversationRec, MessageRec, ReportedMessage } from "@/lib/tableTypes";
 import { IconChevron, LockedName, initials, useToast } from "../ui/shared";
@@ -33,13 +35,14 @@ const MAX = 2000;
 
 /* ---------- words ---------- */
 
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] || name;
+const firstOf = (name: string) => firstOrFormer(name, name);
 
 /** "Fractional VP Sales, 2023 to 2024", from what the viewer can see of the seat. */
 const seatDetail = (c: ConversationRec) => [c.about.seat, c.about.years].filter(Boolean).join(", ");
 
 /** The line above the first message: why this conversation exists. */
-function contextLine(c: ConversationRec): string {
+const contextLine = (c: ConversationRec): string => formerLine(contextOf(c));
+function contextOf(c: ConversationRec): string {
   if (c.kind === "partners") return c.started ? `You and ${c.with.first} are peers on Merlin.` : `${c.with.first} found you in Peers and wrote to you.`;
   if (c.kind === "team") {
     const co = c.about.company && c.about.company !== HIDDEN_COMPANY ? c.about.company : "a company";
@@ -59,6 +62,7 @@ function contextLine(c: ConversationRec): string {
 
 /** Why the reply box is gone, said plainly. */
 function closedLine(c: ConversationRec): string | null {
+  if (hasLeft(c)) return LEFT_LINE;
   if (c.blocked) return `You blocked ${c.with.first}. They can't start a conversation with you or write here.`;
   if (c.status !== "closed") return null;
   if (c.closedBy === "you") return `You said not now. Write again any time to reopen it.`;
