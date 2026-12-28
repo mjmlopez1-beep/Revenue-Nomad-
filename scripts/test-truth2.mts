@@ -65,7 +65,7 @@ const seed = {
     co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
     ...["c_ra:Ashgrove", "c_rb:Brindlewood", "c_rc:Cinderford", "c_rd:Dovecote", "c_re:Elmhollow"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_old", "Hollowbrook", { hq: "Denver, Colorado" }),
-    ...["c_rf:Foxmoor", "c_rg:Glenhollow", "c_rh:Hazelwick", "c_sa:Stonemere", "c_sb:Saltmarsh", "c_sc:Silverbeck", "c_sd:Summerlea", "c_ta:Tarnbrook", "c_tb:Thornmere", "c_tc:Tilford", "c_td:Tolwick"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
+    ...["c_rf:Foxmoor", "c_rg:Glenhollow", "c_rh:Hazelwick", "c_sa:Stonemere", "c_sb:Saltmarsh", "c_sc:Silverbeck", "c_sd:Summerlea", "c_ta:Tarnbrook", "c_tb:Thornmere", "c_tc:Tilford", "c_td:Tolwick", "c_ua:Underhay", "c_ub:Upwell", "c_uc:Ulverton", "c_ud:Ufford"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
     co("c_blank", "Marrowstone"),
     co("c_two", "Alderwick"),
@@ -1432,10 +1432,10 @@ await again();
   });
 
   /* A customer's shop an earlier read took for the founder, for the first name and the job its owner signs with. */
-  for (const [how, ids] of [["1", ["c_sa", "c_sb", "c_sc", "c_sd"]], ["0", ["c_ta", "c_tb", "c_tc", "c_td"]]] as const)
+  for (const [first, how, ids] of [["1", "1", ["c_sa", "c_sb", "c_sc", "c_sd"]], ["0", "0", ["c_ta", "c_tb", "c_tc", "c_td"]], ["0", "1", ["c_ua", "c_ub", "c_uc", "c_ud"]]] as const)
     await withParts(how, async () => {
       const [quiet, bought, real, added] = ids;
-      const names: Record<string, string> = { c_sa: "Stonemere", c_sb: "Saltmarsh", c_sc: "Silverbeck", c_sd: "Summerlea", c_ta: "Tarnbrook", c_tb: "Thornmere", c_tc: "Tilford", c_td: "Tolwick" };
+      const names: Record<string, string> = { c_sa: "Stonemere", c_sb: "Saltmarsh", c_sc: "Silverbeck", c_sd: "Summerlea", c_ta: "Tarnbrook", c_tb: "Thornmere", c_tc: "Tilford", c_td: "Tolwick", c_ua: "Underhay", c_ub: "Upwell", c_uc: "Ulverton", c_ud: "Ufford" };
       const boss = card("Renee Oduya", "VP of Marketing");
       const words = "“The orders now leave our back door well before noon.”";
       const row = `<ul>${[["Birchwell Forge", "Arlo"], ["Juniper Vale", "Greta"], ["Norwood Lane", "Milo"]].map(([shop, by]) => `<li><h5>${shop}</h5><p>${words}</p><p>${by}</p><p>Owner / Founder</p></li>`).join("")}</ul>`;
@@ -1448,7 +1448,9 @@ await again();
         return o;
       };
       // What the earlier read made of that page: the next shop, with the job.
+      process.env.RN_SITE_FACTS = first;
       for (const id of ids) await look(id, `${boss}${card("Juniper Vale", "Owner / Founder")}`, iso(9));
+      process.env.RN_SITE_FACTS = how;
       const on = (id: string) => people(id).includes("Juniper Vale");
       const before = ids.map(on);
       const ref = (id: string) => `${T.leaderPersonId(id, "Juniper Vale")}.email`;
@@ -1471,7 +1473,7 @@ await again();
       }
       const st = await loadState();
       const paid = (id: string) => st.ledger.filter((l: { delta: number; ref: string }) => l.delta > 0 && l.ref === ref(id)).map((l: { delta: number }) => l.delta);
-      const say = how === "1" ? "people" : "switch off";
+      const say = first !== how ? "the people part just switched on" : how === "1" ? "people" : "switch off";
       eq(`${say}: a customer's shop taken for the founder goes at the next read, bought or not`, [before, seen], [[true, true, true, true], [[false, false, true, true], [false, false, true, true]]]);
       eq("  whoever paid has it back once; someone the page names, or a member added, stays with what was paid", [paid(bought), st.unlocks[ref(bought)] ?? null, paid(real), st.unlocks[ref(real)]], [[3], null, [], ["m2"]]);
       eq("  nobody new and nobody gone, and the marketing lead stays", [await news(), ids.map((id) => people(id).includes("Renee Oduya"))], [told, [true, true, true, true]]);

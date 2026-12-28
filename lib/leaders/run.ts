@@ -31,7 +31,7 @@ import { pageJunk } from "../about/extract";
 import { fetchHomepage, fetchPageAt, fetchRobotsTxt, fetchXmlAt, registrable, robotsAllowsPath, startUrl, testAllowance, Refused, type FetchOpts, type Page } from "../about/fetch";
 import { claimLeadersDay, leadersTargets, loadState, saveLeaders } from "../table";
 import { isDue, settingOf } from "../schedule";
-import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind, type Refused } from "./extract";
+import { extractLeaders, linkKind, linksOf, nameTokens, normUrl, sitemapLocs, type Candidate, type LinkKind, type Refused as NotTheirs } from "./extract";
 import { sameName } from "../personName";
 import { pickFunctions, pickMore, pickTop } from "./pick";
 import { pageSort, peoplePage } from "./real";
@@ -177,7 +177,7 @@ export async function leadersOne(t: LeadersTarget, o: OneOpts = {}): Promise<Lea
   const TEAM_CARDS = 2;
   // The homepage gives links, never people: testimonials, customers and menus read like cards there (lib/leaders/real.ts).
   const cands: Candidate[] = [];
-  const refused: Refused[] = [];
+  const refused: NotTheirs[] = [];
   /** The pages that showed people (normUrl), the first of them the team page read. */
   const shown: string[] = [];
   let teamUrl: string | null = null;
