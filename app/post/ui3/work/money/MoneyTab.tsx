@@ -22,7 +22,7 @@ import { B, Card, placeAt, placeNow, useWide, type Place } from "./parts";
 import { Agreed, Each, Goal, Moved, Renewal, Won } from "./Plan";
 import { Sow } from "./Sow";
 import { Add, Ask, Pay, Terms, Ways } from "./Start";
-import { AimPage, BiHome } from "./bi/Home";
+import { AimPage, BiHome, BiOne, keepSide } from "./bi/Home";
 import { Setup } from "./bi/Setup";
 import { loadMoney, refusal, useAct, useMoney } from "./store";
 import { Year } from "./Year";
@@ -83,6 +83,7 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at, toDeals }:
   const { view } = usePipeline();
   const bi = !!view?.bi;
   const [stack, setStack] = useState<Route[]>(() => {
+    keepSide(null);
     const first = at === opened ? null : asked(at, view?.entries);
     return [{ k: "home" }, ...(first ? [first] : [])];
   });
@@ -288,6 +289,9 @@ function MonthOf({ deal, page, onClose, save, other }: { deal: string; page: Mo[
 }
 
 function Screen({ r }: { r: Route }) {
+  const { bi } = useMo();
+  if (bi && r.k === "client" && !r.changed) return <BiOne side={{ k: "client", id: r.id }} />;
+  if (bi && r.k === "year" && r.month) return <BiOne side={{ k: "month", month: r.month }} />;
   switch (r.k) {
     case "start":
       return <Ways />;

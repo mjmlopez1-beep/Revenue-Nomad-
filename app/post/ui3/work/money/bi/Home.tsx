@@ -3,7 +3,8 @@
 /**
  * Money in the look of Dec 28, 2026 (RN_BI): the day to start looking, four numbers, the next twelve months as a chart, the
  * clients as a table, and beside them what could change the plan, one client, or one month. The numbers are lib/moneyPage.ts's
- * and lib/moneyAim.ts's. On a narrow page a client and a month open as Money's own pages.
+ * and lib/moneyAim.ts's. On a narrow page a client and a month are a page of
+ * their own, with the same words and buttons.
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { WIN_CHOICES, aimHead, aimNumbers, changesOf, changesTitle, clientHead, dayFull, examplePage, sharesOf, shortOf, sinceOf, standOf, startBy, winTime, type Aim, type StartBy, type WinMonths } from "@/lib/moneyAim";
@@ -20,7 +21,11 @@ import { saveAim, useAim } from "./aimStore";
 /** Names in the table before "See 28 more". */
 const SHOWS = 10;
 const SHARES = 4;
-type Side = { k: "client"; id: string } | { k: "month"; month: string } | null;
+export type Side = { k: "client"; id: string } | { k: "month"; month: string } | null;
+
+/** What was open beside the chart, for the way back from the terms. Coming to the tab anew starts without it (MoneyTab). */
+let kept: Side = null;
+export const keepSide = (s: Side) => void (kept = s);
 
 /** The day to start looking, by what they said or by their own won deals. */
 export function useStart(): { aim: Aim | null; start: StartBy } {
@@ -30,16 +35,34 @@ export function useStart(): { aim: Aim | null; start: StartBy } {
   return { aim, start: startBy(page, winTime(aim, deals).months) };
 }
 
-export function BiHome() {
-  const { page, wide, tabs, go, findClient, openDeal } = useMo();
+/** One client or one month, asked for by name: beside the chart, or a page of its own on a narrow one. */
+export function BiOne({ side }: { side: NonNullable<Side> }) {
+  const { page, wide, back, backTo, go, openDeal } = useMo();
+  if (wide) return <BiHome at={side} />;
+  const x = side.k === "client" ? [...page.clients, ...page.past].find((c) => c.id === side.id) : undefined;
+  if (side.k === "client" && !x) return <BiHome />;
+  return (
+    <div className="bi-page">
+      <Back to={backTo} onClick={back} />
+      <section className="bi-card bi-pd bi-side" aria-label={x ? x.face.name : "One month"}>
+        {x ? <ClientSide x={x} /> : side.k === "month" && <MonthSide month={side.month} client={(id) => go({ k: "client", id })} deal={openDeal} />}
+      </section>
+    </div>
+  );
+}
+
+export function BiHome({ at }: { at?: Side }) {
+  const { page, wide, tabs, go, home, findClient, openDeal } = useMo();
   const { aim, start } = useStart();
-  const [side, setSide] = useState<Side>(null);
+  const [side, setSide] = useState<Side>(at ?? (wide ? kept : null));
   const panel = useRef<HTMLElement>(null);
   const from = useRef<HTMLElement | null>(null);
   const open = (s: Side) => {
     if (s && !wide) return s.k === "client" ? go({ k: "client", id: s.id }) : go({ k: "year", by: "month", month: s.month });
     if (s) from.current = document.activeElement as HTMLElement | null;
     else setTimeout(() => from.current?.isConnected && from.current.focus({ preventScroll: true }), 0);
+    kept = s;
+    if (!s && at) return home();
     setSide(s);
   };
   // What the panel shows is said again by its headline when it changes.
@@ -367,7 +390,7 @@ const Close = ({ close }: { close: () => void }) => (
 
 type At = "price" | "renewed" | "pause" | "leaving" | "ask" | "more";
 /** One client: what could happen next, every term with Change, and what changed. */
-function ClientSide({ x, close }: { x: ClientView; close: () => void }) {
+function ClientSide({ x, close }: { x: ClientView; /** None where it is the page itself. */ close?: () => void }) {
   const { page, go, press } = useMo();
   const [at, setAt] = useState<At | null>(null);
   const head = clientHead(x, page.today);
@@ -383,7 +406,7 @@ function ClientSide({ x, close }: { x: ClientView; close: () => void }) {
           <b>{x.face.name}</b>
           <small>{since ? `Client since ${since}` : x.type}</small>
         </div>
-        <Close close={close} />
+        {close && <Close close={close} />}
       </div>
       {head.tag && <span className="bi-tag">{head.tag}</span>}
       <h2 tabIndex={-1}>{head.title}</h2>
@@ -436,7 +459,7 @@ function ClientSide({ x, close }: { x: ClientView; close: () => void }) {
 }
 
 /** One month: who pays it and how sure that is, what it comes to, the goal, and what is short. */
-function MonthSide({ month, close, client, deal }: { month: string; close: () => void; client: (id: string) => void; deal: (id: string) => void }) {
+function MonthSide({ month, close, client, deal }: { month: string; close?: () => void; client: (id: string) => void; deal: (id: string) => void }) {
   const { page } = useMo();
   const i = page.months.findIndex((m) => m.month === month);
   const m = page.months[i];
@@ -462,7 +485,7 @@ function MonthSide({ month, close, client, deal }: { month: string; close: () =>
         <h2 tabIndex={-1}>
           {m.name} {m.year}
         </h2>
-        <Close close={close} />
+        {close && <Close close={close} />}
       </div>
       <ul className="bi-parts">
         {rows.map(({ id, r, v, k, t }) => (

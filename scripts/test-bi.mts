@@ -6,6 +6,9 @@
  *   npm run build && BI_PORT=4910 npx tsx scripts/test-bi.mts
  *   BI_ONLY=pure     the first half alone, no build and no server
  */
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { aimHead, aimNumbers, changesOf, examplePage, sharesOf, shortOf, standOf, startBy, winTime } from "../lib/moneyAim";
 import { moneyPage } from "../lib/moneyPage";
 import type { MoneySource } from "../lib/moneyTypes";
@@ -13,6 +16,7 @@ import { lostHead, lostRows, needHead, openRows, reached, stagesOf } from "../li
 import type { PipelineRec } from "../lib/pipeline";
 import { BI_DAY, addBoard, addWon } from "./biWorld.mts";
 import { chromium, moneyApp } from "./moneyApp.mts";
+import { moneyEnv, moneyMember, moneyToken, writeMoneyWorld } from "./moneyWorld.mts";
 import { WORLDS } from "./moneyWorlds.mts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -86,6 +90,43 @@ const pageOf = (key: string, more: Partial<MoneySource> = {}) => moneyPage({ ...
   is("stages count and add up, and say when no price is on file", stagesOf([rec("a", "sent", { value: 7000 }), rec("b", "sent", { value: 500 }), rec("c", "reach")]).slice(0, 2).map((s) => [s.n, s.words]), [[1, "No prices yet"], [2, "$7,500"]]);
   is("no open deal", [openRows([], x).need, needHead(0), needHead(1), needHead(3)], [0, "No deal needs you today.", "1 deal needs you today.", "3 deals need you today."]);
 }
+/* ---------- the reminder, on the server ---------- */
+{
+  const dir = mkdtempSync(path.join(tmpdir(), "rn-bi-"));
+  writeMoneyWorld(dir, ["bi", "bi:other"]);
+  const env = moneyEnv(dir, "http://localhost:1", BI_DAY, { RN_BI: "1" });
+  for (const k of Object.keys(process.env)) if (!(k in env)) delete process.env[k];
+  Object.assign(process.env, env);
+  const real = Date.now;
+  const day = (d: string) => (Date.now = () => Date.parse(`${d}T15:00:00Z`));
+  day(BI_DAY);
+  const { aimFor, aimSet, aimTick } = await import("../lib/moneyAimStore");
+  const { loadState } = await import("../lib/table");
+  const tok = moneyToken("bi");
+  const bell = async (key: string) => JSON.stringify((await loadState()).inbox?.[moneyMember(key)] ?? []);
+  is("a day that has passed, or is today, is refused in words", [await aimSet(tok, { remind: "2026-12-01" }), await aimSet(tok, { remind: BI_DAY }), await aimSet(tok, { remind: "soon" })].map((r) => (r as any).say), Array(3).fill("Pick a day after today."));
+  is("anything else is refused, and nothing is written", [(await aimSet(tok, { win: 4 }))!.ok, (await aimSet(tok, { setup: { step: 9 } }))!.ok, (await aimFor(tok))!.aim], [false, false, {}]);
+  is("nobody's token gets nothing", [await aimFor("tok-nobody"), await aimSet("tok-nobody", { win: 1 })], [null, null]);
+  await aimSet(tok, { remind: "2027-05-01", win: 6 });
+  is("the other member has none of it", (await aimFor(moneyToken("bi:other")))!.aim, {});
+  await aimTick(Date.parse("2027-04-30T15:00:00Z"));
+  check("nothing rings the day before", !(await bell("bi")).includes("Start looking"));
+  day("2027-05-01");
+  await aimTick(Date.now());
+  await aimTick(Date.now() + 2 * 3_600_000);
+  day("2027-05-02");
+  await aimTick(Date.now());
+  const rung = await bell("bi");
+  is("it rings once, on the day", rung.split("Start looking for your next client today").length - 1, 1);
+  check("no amount and no client in the line", !/\$|Coppervale|Norwood|Larkfield/.test(rung.split("Start looking")[1].slice(0, 200)));
+  check("the other member's bell stays quiet", !(await bell("bi:other")).includes("Start looking"));
+  await aimSet(tok, { setup: { step: 3, done: true } });
+  await aimSet(tok, { setup: { step: 1 } });
+  is("set-up that is done stays done", (await aimFor(tok))!.aim.setup, { step: 1, done: true });
+  Date.now = real;
+  rmSync(dir, { recursive: true, force: true });
+}
+
 const over = () => {
   console.log(`\n${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
@@ -178,6 +219,26 @@ try {
         is(`${w}: ${key} fits`, await fits(p), []);
       });
 
+  await walk("phone", "bi", 390, async (p) => {
+    await half(p, "money");
+    await p.locator("button.bi-who", { hasText: "Norwood" }).click();
+    is("a phone opens a client as a page of its own", await words(p, ".bi-side h2"), "Norwood can opt out until January 15.");
+    is("the client's page fits", await fits(p), []);
+    await p.getByRole("button", { name: /Money$/ }).first().click();
+    await p.locator('[data-month="2027-08"]').click();
+    is("a phone opens a month the same way", await words(p, ".bi-side h2"), "August 2027");
+    is("the month's page fits", await fits(p), []);
+  });
+  await walk("terms and back", "bi", 1440, async (p) => {
+    await half(p, "money");
+    await p.locator("button.bi-who", { hasText: "Norwood" }).click();
+    await p.locator(".bi-side .bi-kv .bi-lk").first().click();
+    await p.waitForTimeout(400);
+    await p.goBack();
+    is("Back from the terms has the client still open", await words(p, ".bi-side h2"), "Norwood can opt out until January 15.");
+    await p.locator(".bi-side").getByRole("button", { name: "Close" }).click();
+    is("Close brings the plan back", await words(p, ".bi-side h2"), "3 things could change your plan.");
+  });
   await walk("keys", "bi", 1440, async (p) => {
     await half(p, "money");
     await p.locator(".bi-months button").first().focus();
