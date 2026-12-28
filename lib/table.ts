@@ -94,6 +94,7 @@ import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
 import { changesFor, markChanges } from "./policy/changes";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
+import { keptRunsLine } from "./workflows/keptLine";
 import { YES_WORDS, askWords, isYesId, saidYes, sayAgain, takeYesBack, yesesAgain, yesesOf } from "./policy/yeses";
 import { stepsOn } from "./steps/env";
 import { agreeAtJoin, covered, namesLive, namesOut, setNames } from "./policy/agree";
@@ -1538,6 +1539,7 @@ let stateLoading: Promise<State> | null = null;
 
 const BACKUP_DIR = path.join(DATA_DIR, "backups");
 /** Where the state in memory came from: the state file, a first start, or a backup (named) after the file was damaged or lost. */
+let keptRunsSaid = false;
 let stateFrom: { origin: "file" | "new" | "backup"; backup?: string } | null = null;
 let stateDown: { error: Unavailable; until: number } | null = null;
 /** Writes that reached the disk since this process started. A reader can tell whether a view it began is still current. */
@@ -2179,6 +2181,15 @@ async function loadServed(): Promise<State> {
     // Someone who asked to be taken off and is back on file under another form of their name (namesOffAgain). A count only, never a name.
     const offAgain = seedNow && !inWorker() && Object.keys(s.leadersRemoved ?? {}).length ? namesOffAgain(s, seedNow, new Date().toISOString()) : null;
     if (offAgain !== null) console.log(`Names taken off again at start: ${offAgain}`);
+    // Which kept workflow runs Merlin wrote for, in counts (lib/workflows/keptLine.ts). Once a start; a line in the log never stops a load.
+    if (seedNow && !seedNow.demo && !inWorker() && !keptRunsSaid && process.env.NEXT_PHASE !== "phase-production-build") {
+      keptRunsSaid = true;
+      try {
+        console.log(keptRunsLine(s));
+      } catch {
+        console.log("workflow runs kept: not counted");
+      }
+    }
     // The test records the owner's audit found (DATA-5), removed once (lib/testCleanup.ts). Nothing of them here: marked, and never looked for again.
     // Something to remove: it goes through a save of its own right after this load, a backup first.
     let cleanupDue = false;

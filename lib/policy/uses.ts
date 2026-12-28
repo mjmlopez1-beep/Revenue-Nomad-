@@ -183,7 +183,7 @@ export const CLAY_GETS =
  * never in the answer (connection is always null, and such a signal is passed over), and nothing about the asking is kept.
  */
 export const RN_CARD_SAYS = [
-  "Your card on Revenue Nomad. When you open your Overview page on Revenue Nomad, Revenue Nomad asks Merlin about the email address you use there. Merlin answers whether that address belongs to a member. For a member, the answer also holds up to 3 of your companies of the day: the first by name, the others only described. With each go its size, industry and place, what just changed there and a link to Merlin. Only the named company comes with its logo. The answer never holds a person's name, email or phone, what a role pays, who you know, your pipeline or your notes. Merlin keeps no record that Revenue Nomad asked, and asks Revenue Nomad to refresh its copy at least every hour.",
+  "Your card on Revenue Nomad. When you open your Overview page on Revenue Nomad, Revenue Nomad asks Merlin about the email address you use there. Merlin answers whether that address belongs to a member. For a member, the answer also holds up to 3 of your companies of the day: the first by name, the others only described. With each go its size, industry and place, what just changed there and a link to Merlin. Only the named company comes with its logo. The answer never holds a person's name, email or phone, what a role pays, who you know, your pipeline or your notes. If you said no to the Fractionals directory, or hide your name on your seats, Merlin answers that the address does not belong to a member. Merlin keeps no record that Revenue Nomad asked, and asks Revenue Nomad to refresh its copy at least every hour.",
   "Which address counts for that card: the one you sign in to Merlin with, or the Google account you connected. So a yes can tell Revenue Nomad that the address it asked about is connected to Merlin. Merlin never tells it an address it did not ask about, and the answer holds nothing Merlin read in your Google account.",
 ] as const;
 
@@ -193,7 +193,7 @@ export const comingRows = (s: Said) => [
     ? [
         {
           who: "Revenue Nomad's Overview page",
-          gets: "Whether the email address it asks about belongs to a Merlin member. For a member, also up to 3 of their companies of the day: the first by name, the others only described, each with its size, industry, place, what just changed there and a link to Merlin. Only the named company comes with its logo. Never a person's name, email or phone, what a role pays, who the member knows, their pipeline or their notes.",
+          gets: "Whether the email address it asks about belongs to a Merlin member. For a member, also up to 3 of their companies of the day: the first by name, the others only described, each with its size, industry, place, what just changed there and a link to Merlin. Only the named company comes with its logo. Never a person's name, email or phone, what a role pays, who the member knows, their pipeline or their notes. A member who said no to the Fractionals directory, or hides their name on their seats, is answered as not a member.",
           why: "Showing a member their own companies on their Revenue Nomad Overview page.",
           when: "When a member opens that page. Revenue Nomad asks and Merlin answers, keeps no record of it, and asks Revenue Nomad to refresh its copy at least every hour.",
         },
@@ -204,8 +204,8 @@ export const comingRows = (s: Said) => [
     ? [
         {
           who: "Anthropic, for companies' public websites",
-          gets: "The words of a company's own public web pages, with each page's address. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about a member goes with them.",
-          why: "Reading what each company sells, and to whom.",
+          gets: "The words of companies' own public web pages, with the page's address, to read what a company does and who it sells to. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about you or any member goes with it.",
+          why: "Reading what a company does and who it sells to.",
         },
       ]
     : []),
@@ -258,6 +258,6 @@ export const changes111 = (s: Said, rn: boolean): string[] => [
   "The email you join with, when it takes the place of an older one on your own seat.",
   "Your case studies, and what a link you share shows and records.",
   ...(s.card ? ["Your card on Revenue Nomad: Merlin tells Revenue Nomad if an address it asks about is a member's, with up to 3 of their companies of the day."] : []),
-  ...(s.sells2 ? ["Company websites: Merlin sends the words of companies' own public pages to Anthropic to read what each one sells. Nothing about a member goes with them."] : []),
+  ...(s.sells2 ? ["Company websites. Merlin sends the words of companies' own public pages to Anthropic's API to read what each company does and who it sells to. Nothing about a member goes with them."] : []),
   ...(rn || s.calls || s.fathom ? ["The list of outside companies is complete."] : ["The list of outside companies, made complete."]),
 ];

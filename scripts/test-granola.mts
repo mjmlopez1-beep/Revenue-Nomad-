@@ -778,7 +778,8 @@ async function main() {
   }
   const df = readFileSync(new URL("../app/data/DataFlows.tsx", import.meta.url), "utf8");
   const md = readFileSync(new URL("../docs/data-flows.md", import.meta.url), "utf8");
-  check("the data page names Granola, reading on demand, nothing kept, how to disconnect", /who: "Granola"/.test(df) && /Only when the member picks a call does Merlin read its transcript/.test(df) && /no note, title, summary or transcript/.test(df) && /Granola: Integrations, Disconnect/.test(df) && /Granola: off unless turned on/.test(df));
+  const uses = readFileSync(new URL("../lib/policy/uses.ts", import.meta.url), "utf8");
+  check("the data page names Granola, what is read, no transcript kept, how to disconnect", /who: "Granola"/.test(df) && /granolaGets\(S\)/.test(df) && /reads a call's transcript when you pick that call/.test(uses) && /encrypted, and never a transcript/.test(uses) && /Granola: Integrations, Disconnect/.test(df) && /Granola: off unless turned on/.test(df));
   check("the doc has the host, the switch and what is kept", md.includes("public-api.granola.ai") && md.includes("`RN_GRANOLA=1`") && md.includes("`State.granola[memberId]`") && /Granola webhooks are not used/.test(md));
 
   /* ---------- 10. Connect Granola: the sign-in and Granola's MCP server ---------- */

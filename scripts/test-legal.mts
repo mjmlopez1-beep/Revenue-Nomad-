@@ -259,12 +259,12 @@ async function main() {
       "is never stored, logged or sent anywhere",
       "Your saved signature, if you set one",
       "Only you can apply it",
-      "Merlin keeps the connection, encrypted, and no transcript.",
+      "Merlin keeps the connection, encrypted, and never a transcript.",
       "Your Granola connection: until you disconnect Granola in Integrations, which deletes it.",
       "the option and add-ons they picked",
     ].every((x) => pt.includes(x)) && /Granola ?Only if you connect Granola\. Merlin asks Granola, as you,/.test(pt),
   );
-  check("what it never sells is what members keep private, never a bare claim that credits belie; nothing of theirs trains a model", NEVER_SELL.every((x) => pt.includes(x)) && !/never sells? personal data/i.test(pt) && pt.includes("The short version: Merlin never sells what is private to you") && pt.includes("We never use your data to train anyone's models.") && !/calls no AI model/.test(pt));
+  check("what it never sells is what members keep private, never a bare claim that credits belie; nothing of theirs trains a model", NEVER_SELL.every((x) => pt.includes(x)) && !/never sells? personal data/i.test(pt) && pt.includes("The short version: Merlin never sells what is private to you or a list of people, never lets") && pt.includes("We never use your data to train anyone's models.") && !/calls no AI model/.test(pt));
   check("1.11 says AI only in what Google asks a policy to say, and in a company's own name", pt.includes(LIMITED_USE) && !/\bAI\b/.test(pt.split(LIMITED_USE).join("").split("Use it to train AI models, ours or anyone else's.").join("").split("AI Ark").join("")), pt.match(/.{30}\bAI\b.{30}/g));
   check("deletion: Disconnect, the LinkedIn import, Remove my name, closing an account", ["Disconnect and delete everything", "Delete removes the file", "Remove my name", "Closing your account"].every((t) => pt.includes(t)));
   // Own sites (lib/ownsites): one plain sentence, in the policy, the data page and the doc (since version 1.2).
@@ -321,7 +321,7 @@ async function main() {
   {
     // Privacy 1.11 (owner, Dec 28, 2026): one policy for every use. Each sentence is lib/policy/uses.ts, and is read against the code.
     const none = U.said({});
-    const all = { RN_CALL_TRIGGERS: "1", RN_WORKFLOWS: "1", RN_FATHOM: "1", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_LOOK2: "1", RN_PROPOSALS3: "1", RN_P3_BRAND: "1", RN_PULSE_CASE: "1", RN_PULSE_WINS: "1", RN_PULSE: "1", RN_PULSE_AUTO: "1", RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1", RN_FIRST_REPLY: "1" };
+    const all = { RN_PROPOSALS2: "1", RN_CALL_TRIGGERS: "1", RN_WORKFLOWS: "1", RN_FATHOM: "1", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_LOOK2: "1", RN_PROPOSALS3: "1", RN_P3_BRAND: "1", RN_PULSE_CASE: "1", RN_PULSE_WINS: "1", RN_PULSE: "1", RN_PULSE_AUTO: "1", RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1", RN_FIRST_REPLY: "1" };
     const page = (o: object) => textOf(renderToStaticMarkup(createElement(PrivacyView, { support: null, rn: true, ...o })));
     const data = () => textOf(renderToStaticMarkup(createElement(DataFlows, { rn: true, sow: true })));
     const keep = Object.fromEntries(Object.keys(all).map((k) => [k, process.env[k]]));
@@ -362,9 +362,21 @@ async function main() {
     check("people who are not members, on the policy and the data page, in the same words", [off.now, off.data].every((x) => P11.every((y) => x.includes(y))));
     check("every company a name goes to is named", ["Findymail", "Anymail Finder", "FullEnrich", "BlitzAPI", "TryKitt", "Enrow", "AI Ark", "Anthropic", "Revenue Nomad's profile service", "Clay", "Granola"].every((x) => off.now.includes(x)));
     check("each use of Anthropic, and where the yes is taken back", off.now.includes(U.anthropicGets(none, false)) && on.now.includes(U.anthropicGets(O, true)) && ["A proposal:", "A workflow step", "A reply in Messages:", "A case study:", "A resume"].every((x) => off.now.includes(x)));
-    const later = ["Fathom", "asks Firecrawl to look at that page", "record of wins", "Your weekly update", "on screen for 2 seconds", "starts when a call ends, Merlin also looks", "The best person to contact", "An SOW you add in Money"];
+    const later = ["Fathom", "asks Firecrawl to look at that page", "record of wins", "Your weekly update", "on screen for 2 seconds", "starts when a call ends, Merlin looks", "reads your 3 newest calls", "A template made from a proposal you have used", "The best person to contact", "An SOW you add in Money"];
     check("a use that is switched off is on neither page, and is on both once it is on", later.every((x) => !off.now.includes(x) && on.now.includes(x)) && ["Your weekly update", "asks Firecrawl to look at that page", "The best person to contact"].every((x) => !off.data.includes(x) && on.data.includes(x)), later.map((x) => [x, off.now.includes(x), on.now.includes(x)]));
     check("what Claude or ChatGPT can read and save is said once each way, Money only while it is there", [U.ASSISTANT.reads(false), U.ASSISTANT.writes(false), U.ASSISTANT.asks, U.ASSISTANT.log].every((x) => off.now.includes(x)) && on.now.includes(U.ASSISTANT.reads(true)));
+    check("the two sentences on what Merlin never sells are the owner's own words, on the policy", U.NEVER_SELL.join(" ") === "We never sell what is private to you: your contacts, calendar, pipeline, notes, clients, prices, calls, messages or files. We never sell a list of people. A member opens one person's work email or phone at a time, with credits." && U.NEVER_SELL.every((x) => off.now.includes(x)));
+    const texts = ["app", "lib", "docs"].flatMap((d) => (readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true }) as string[]).map((f) => `${d}/${f}`)).filter((f) => /\.(tsx?|md)$/.test(f) && !/^(app\/privacy\/Privacy\.tsx|lib\/policy\/uses\.ts)$/.test(f));
+    const sells = texts.filter((f) => /never sells? (your |any )?personal data/i.test(src(f)));
+    check("no page, card, email or connector text says the old line; only the older versions of the policy keep it", !sells.length, sells);
+    const callsOf = (x: string) => [U.granolaGets(O), U.fathomGets(O)].every((y) => x.includes(y));
+    check("Granola and Fathom: the same words on both pages, with everything on and with everything off", callsOf(on.now) && callsOf(on.data) && off.now.includes(U.granolaGets(none)) && off.data.includes(U.granolaGets(none)));
+    const untrue = /a call (you|the member) didn't pick|only when you pick|only when the member picks|nothing else from (Granola|Fathom)|not sent to Merlin/;
+    check("nothing says only a picked call is read, that nothing else is kept, or that a call stays in the browser, once that isn't so", !untrue.test(on.now) && !untrue.test(on.data) && !/Read a call you did not pick/.test(src("app/post/settings/model.ts")), [on.now, on.data].map((x) => x.match(untrue)?.[0]));
+    check("what a call workflow keeps is said: which calls, drafts that can name the guest, the summary for 30 days", ["keeps which calls it has read", "drafts that can name the guest", "summary and what was agreed for 30 days"].every((x) => on.now.includes(x) && on.data.includes(x) && !off.now.includes(x)));
+    check("Anthropic: past proposals, the case studies and the whole transcript are named, on the policy and beside each yes", ["the case studies on it", "the words of that proposal and its agreement", "the whole transcript of each new call"].every((x) => on.now.includes(x)) && /the call you pasted and the case studies on it/.test(src("app/post/proposals3/MerlinOk.tsx")) && /a call's whole transcript/.test(src("lib/policy/words.ts")));
+    check("on a Revenue Nomad card only the named company comes with its logo", [U.RN_CARD_SAYS[0], ...U.comingRows({ ...none, card: true }).map((r) => r.gets)].every((x) => x.includes("Only the named company comes with its logo.") && (x.match(/logo/g) ?? []).length === 1));
+    check("and a member who said no to the Fractionals directory, or hides their name on their seats, is answered as not a member: said on both pages", /said no to the Fractionals directory, or hide your name on your seats, Merlin answers that the address does not belong to a member/.test(U.RN_CARD_SAYS[0]) && U.comingRows({ ...none, card: true }).every((r) => /said no to the Fractionals directory, or hides their name on their seats, is answered as not a member/.test(r.gets)));
     check("no em dash, no 1.8, no bare \"we never sell personal data\" with everything on", ![on.now, on.data].some((x) => /\u2014|\b1\.8\b|never sell personal data/.test(x)));
     const lines = [...P11, ...U.NEVER_SELL, U.NEVER_READ, U.OWN_EMAIL, ...Object.values(U.KEEP), ...U.caseLink(O), ...U.evidenceMore(O), U.PULSE_MAIL];
     check("the availability Merlin keeps is said, and 1.10 is left as it was", off.now.includes("your availability, your badge and score") && /availabilityWords\(rec\.data!\.availability\)/.test(src("lib/rnlink/index.ts")) && off.v10.includes("availability or reviews from the profile"));

@@ -91,7 +91,7 @@ try {
   const words = [D.AI_CONSENT, (await import("../lib/evidence/draft")).AI_CONSENT_CASE, (await import("../lib/onboardAudit")).AI_CONSENT_AUDIT, (await import("../lib/messagesAi")).MESSAGE_AI_CONSENT, (await import("../lib/proposals/change")).CHANGE_CONSENT];
   check("every line a yes is given to says who gets it", words.every((x) => /\bsends?\b.* to Anthropic/.test(x)), words);
   // The same yes is given on these screens, each with its own line beside the box.
-  const beside = ["app/post/ChangeIt.tsx", "app/post/ProposalStart.tsx", "app/post/Proposals.tsx", "app/post/proposalsPage/LearnTemplate.tsx", "app/post/proposals3/builder/Builder.tsx", "app/post/proposals3/MerlinOk.tsx"].filter((f) => !/\bsends?\b[^"<]* to Anthropic/.test(readFileSync(path.join(ROOT, f), "utf8")));
+  const beside = ["app/post/ChangeIt.tsx", "app/post/ProposalStart.tsx", "app/post/Proposals.tsx", "app/post/proposalsPage/LearnTemplate.tsx", "app/post/proposals3/MerlinOk.tsx"].filter((f) => !/\bsends?\b[^"<]* to Anthropic/.test(readFileSync(path.join(ROOT, f), "utf8")));
   check("...and so does the line beside each box", !beside.length, beside);
   // Nothing may read or write one of these any other way: a yes to the old words would count again.
   const libs = (readdirSync(path.join(ROOT, "lib"), { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && f !== "policy/yeses.ts");

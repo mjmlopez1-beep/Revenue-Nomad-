@@ -112,7 +112,7 @@ const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn
 /** Fathom only while members can connect it (RN_FATHOM). */
 const listed = () => {
   const S = said();
-  const calls: Record<string, string> = { Granola: `${granolaGets(S)} To connect it, sign in at Granola and say yes there, or paste a Granola API key.`, Fathom: fathomGets(S) };
+  const calls: Record<string, string> = { Granola: `${granolaGets(S)} With Connect Granola you sign in at Granola and say yes there; or you paste your own Granola API key. Merlin keeps the access and refresh tokens, or the key, encrypted.`, Fathom: fathomGets(S) };
   return SERVICES.filter((x) => x.who !== "Fathom" || S.fathom).map((x) => (calls[x.who] ? { ...x, gets: calls[x.who] } : x));
 };
 const googleSend = (send: boolean): Service[] => [
