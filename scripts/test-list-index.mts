@@ -58,6 +58,16 @@ const asks = () => {
   const names = ["perfco 7", "labs", "saas", "austin", "zz no such", "11–50", "marketing", "a"];
   return TM.targetsAsk({ tab: pick(TM.TABS), tile: pick(TM.TILES), q: rnd() < 0.5 ? "" : pick(names), qf: rnd() < 0.5 ? null : pick(TM.QFS_KEYS) });
 };
+/** Where two answers part, each place by its path and what stands there on both sides: "targets.rows.3.warm.n: 2 | 3". At most `most`. */
+function parts(a: unknown, b: unknown, most = 6, at = "", out: string[] = []): string[] {
+  if (out.length >= most || JSON.stringify(a) === JSON.stringify(b)) return out;
+  const both = a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b);
+  const was = out.length;
+  if (both) for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) parts((a as never)[k], (b as never)[k], most, at ? `${at}.${k}` : k, out);
+  // Not both of a kind, or the same fields in another order.
+  if (out.length === was && out.length < most) out.push(`${at || "all"}: ${(JSON.stringify(a) ?? "nothing").slice(0, 90)} | ${(JSON.stringify(b) ?? "nothing").slice(0, 90)}`);
+  return out;
+}
 /** Both ways, for one ask. Null when they are the same. */
 function differ(list: MemberList, old: ReturnType<typeof TM.targetLists>, infos: ReturnType<typeof PM.deriveAll>, me: Me, ask: ReturnType<typeof asks>, now: number) {
   const o = TM.targetsList(old, ask, now);
@@ -355,7 +365,7 @@ async function change(): Promise<void> {
       delete process.env.RN_LIST_INDEX;
       const y = await TP.targetsPage(m.token, a, from, size);
       n++;
-      if (JSON.stringify(x) !== JSON.stringify(y)) wrong.push({ m: m.id, a, from, x: JSON.stringify(x)?.slice(0, 200), y: JSON.stringify(y)?.slice(0, 200) });
+      if (JSON.stringify(x) !== JSON.stringify(y)) wrong.push({ m: m.id, a, from, differ: parts(x, y) });
     }
   }
   check(`${n} pages: byte for byte the answer worked out from every row`, !wrong.length, wrong.slice(0, 2));
