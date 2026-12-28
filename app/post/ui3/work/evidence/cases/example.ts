@@ -11,7 +11,7 @@ export const EXAMPLE: PaperDoc = paperOf(
     start: "2025-03",
     end: "2025-09",
     answers: { ...EMPTY.answers, problem: "Founders closed every deal, and there was no written sales process.", did: "Wrote the sales process, hired reps and set a weekly forecast." },
-    quote: { text: "Vera gave us a sales process our team actually follows.", by: "", title: "CEO" },
+    quote: { text: "Vera gave us a sales process our team actually follows.", by: "", title: "CEO", where: "" },
     page: {
       asked: true,
       color: "teal",

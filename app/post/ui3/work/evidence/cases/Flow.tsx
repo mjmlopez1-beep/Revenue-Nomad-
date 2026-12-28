@@ -27,7 +27,7 @@ export interface Seed {
   problem?: string;
   scope?: string;
 }
-type C = PaperIn & { fn: string };
+type C = PaperIn & { fn: string; page: CaseStudy };
 type Out = { f: Record<string, unknown> } | { bad: string };
 const NONE: QuoteDraft = { text: "", by: "", title: "" };
 
@@ -154,7 +154,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
         const x = chartOut(chart);
         if (!x && !chart.points.some((p) => p.t.trim())) return { f: { chart: null } };
         if (!x) return need(false, chart.label.trim() ? "Add 2 figures or more, or tap Skip" : "Say what the figures show", {});
-        return need(x.src && (x.kind !== "share" || (x.keys!.every((y) => y.trim()) && x.points.length === 2)), x.src ? "Name both sides and fill in both shares" : "Pick where the figures come from", { chart: x });
+        return need(x.src && (x.kind !== "share" || (chart.keys.every((y) => y.trim()) && x.points.length === 2)), x.src ? "Name both sides and fill in both shares" : "Pick where the figures come from", { chart: x });
       }
       case "owned":
         return { f: { owned } };

@@ -85,7 +85,7 @@ export function CaseBank() {
   }, [v]);
   useEffect(() => onOpenEvidence((seat) => v && seatAt(v, seat)), [v, seatAt]);
 
-  if (err && !v) return <Failed error={err} retry={() => void load()} />;
+  if (err && !v) return <Failed what="Your case studies didn’t load" error={err} retry={() => void load()} />;
   if (!v) return <Skel />;
 
   const home = () => (go({ k: "home" }), void load());
@@ -123,16 +123,16 @@ export function CaseBank() {
         <button type="button" className="cs-lk cs-back" onClick={() => (up ? go(up) : home())}>
           <WIc n="back" /> {scr.k === "note" ? "The link" : scr.k === "link" ? "Use it" : "Evidence Bank"}
         </button>
-        {scr.k === "check" ? (
+        {scr.k === "note" ? (
+          <Note key={scr.link.id} row={at} link={scr.link} view={v} />
+        ) : scr.k === "check" ? (
           <Check key={at.id} row={at} view={v} onRow={put} onDone={(r) => go({ k: "ready", id: r.id })} />
         ) : scr.k === "ready" ? (
           <Ready key={at.id} row={at} view={v} onRow={put} onUse={() => go({ k: "use", id: at.id })} onChange={() => go({ k: "check", id: at.id })} onDetail={() => setFlow({ id: at.id, steps: DETAIL, then: "ready" })} />
         ) : scr.k === "use" ? (
           <UseIt row={at} view={v} onRow={put} onLink={() => go({ k: "link", id: at.id })} />
-        ) : scr.k === "link" ? (
-          <LinkFor row={at} view={v} onRow={() => void load()} onBooking={(booking) => setV({ ...v, booking })} onNote={(link) => go({ k: "note", id: at.id, link })} />
         ) : (
-          <Note key={scr.link.id} row={at} link={scr.link} view={v} />
+          <LinkFor row={at} view={v} onRow={() => void load()} onBooking={(booking) => setV({ ...v, booking })} onNote={(link) => go({ k: "note", id: at.id, link })} />
         )}
       </>
     );
@@ -200,7 +200,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
     say(`${nameOf(r.c)} is removed`);
   };
   const card = async (r: api.CaseRow) => {
-    const x = await evidence.setCard(r.id, !r.card);
+    const x = await evidence.card(r.id, !r.card);
     if (evidence.failed(x)) return say(x.error, true);
     await reload();
     say(r.card ? "Taken off your Fractionals card" : "Your Fractionals card shows it");

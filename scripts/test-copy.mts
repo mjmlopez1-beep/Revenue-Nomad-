@@ -114,6 +114,8 @@ console.log("\n3. Claude only where a member connects their own");
 const CLAUDE_OK = new Set([
   // The weekly pulse (RN_PULSE): how a member has their own Claude or ChatGPT write the week, with the way to connect it.
   "app/post/ui3/work/evidence/pulse/PulseArea.tsx",
+  // Case studies: "Build with Claude or ChatGPT" is one of its two approved ways in (RN_CASES, owner, 2026-12-28).
+  "app/post/ui3/work/evidence/cases/Bank.tsx",
   // Home map card's Find more: where a member connects their own Claude or ChatGPT, or asks it to save the fractionals they know.
   "app/post/ui3/FindMore.tsx",
   "app/post/UseInClaude.tsx",

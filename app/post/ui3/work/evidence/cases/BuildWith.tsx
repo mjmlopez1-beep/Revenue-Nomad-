@@ -104,7 +104,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
       <WIc n="back" /> Evidence Bank
     </button>
   );
-  if (on === null) return <>{back}{err ? <Failed error={err} retry={() => void look()} /> : <h1>{`Looking for ${name}`}</h1>}</>;
+  if (on === null) return <>{back}{err ? <Failed what="Merlin could not look up your apps" error={err} retry={() => void look()} /> : <h1>{`Looking for ${name}`}</h1>}</>;
   if (got.length)
     return (
       <div data-built>

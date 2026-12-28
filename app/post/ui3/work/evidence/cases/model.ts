@@ -1,7 +1,7 @@
 /** What the case study screens share: the words for a row's state, the request their Claude or ChatGPT gets, months. Pure. */
 import type { CaseRow, CasesView } from "@/lib/cases/store";
 import { paperOf, possess, type PaperDoc, type PaperIn } from "@/lib/cases/paper";
-import type { CaseSource, Gap } from "@/lib/cases/types";
+import type { CaseSource, CaseStudy, Gap } from "@/lib/cases/types";
 import { SOURCE_PICKS } from "@/lib/cases/types";
 import type { CaseChart } from "@/lib/cases/types";
 import { CHATGPT_ASK, CLAUDE_ASK } from "@/lib/agentAsk";
@@ -12,7 +12,7 @@ export type Me = CasesView["me"];
 export const REQUEST = "Using Merlin, build my case studies from my past client work. Get the steps from Merlin first, and save each case study there as a draft.";
 export const openWith = (a: App) => `${a === "claude" ? CLAUDE_ASK : CHATGPT_ASK}${encodeURIComponent(REQUEST)}`;
 
-export const EMPTY: PaperIn & { fn: string } = { clientNamed: false, clientName: "", clientSite: "", clientLabel: "A client company", title: "", role: "", fn: "", start: "", end: "", industry: "", revenue: "", size: "", answers: { problem: "", did: "", numbers: "" } as PaperIn["answers"], outcomes: [], took: "", page: {} };
+export const EMPTY: PaperIn & { fn: string; page: CaseStudy } = { clientNamed: false, clientName: "", clientSite: "", clientLabel: "A client company", title: "", role: "", fn: "", start: "", end: "", industry: "", revenue: "", size: "", answers: { problem: "", did: "", numbers: "" } as PaperIn["answers"], outcomes: [], took: "", page: {} };
 
 /** The client as its own member reads it. */
 export const nameOf = (c: PaperIn) => c.clientName || c.clientLabel;
