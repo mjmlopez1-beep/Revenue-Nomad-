@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SelfLine } from "../SelfLine";
 import "../legal/styles";
 import { PRIVACY_BEFORE, supportAddress } from "../legal/LegalShell";
 import { PrivacyView } from "./Privacy";
@@ -21,5 +22,10 @@ export const metadata: Metadata = {
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string | string[] }> }) {
   const { v } = await searchParams;
-  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} />;
+  return (
+    <>
+      <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} />
+      <SelfLine page="privacy" />
+    </>
+  );
 }

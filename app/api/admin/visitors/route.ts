@@ -1,7 +1,7 @@
 /**
  * Who's looking (RN_VISITORS, lib/visitors), admins only: the two tests' scorecard, one row a day of counts for everyone together, and the
  * line revenuenomad.com adds. No member and no person, ever. The owner alone (lib/table.ts isOwner) also gets the companies Merlin
- * named, how each was found, and says Right or Wrong. 404 while it is off.
+ * named, how each was found, and says Right or Wrong; and, with RN_VISITORS_SELF, the companies at Merlin's own public pages (selfScore). 404 while it is off.
  *
  * GET                                          the counts.
  * POST { website, mark: "right" | "wrong" | null }   the owner's word on a name. It settles it for everyone.
@@ -15,7 +15,7 @@ import { isAdmin, isOwner, loadState, memberForToken, type Member } from "@/lib/
 import { hostOf } from "@/lib/visitors/core";
 import { visitorsOn } from "@/lib/visitors/env";
 import { plainLine, siteLine } from "@/lib/visitors/script";
-import { creditLimits, markCompany, namedCompanies, profilesKey, uncheckedNames, visitorScore } from "@/lib/visitors/store";
+import { creditLimits, markCompany, namedCompanies, profilesKey, selfScore, uncheckedNames, visitorScore } from "@/lib/visitors/store";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -36,10 +36,10 @@ async function admin(req: NextRequest): Promise<Member | Response> {
   return me;
 }
 async function answer(req: NextRequest, me: Member) {
-  const [score, key, s, names, unchecked] = await Promise.all([visitorScore(30), profilesKey(), loadState(), isOwner(me) ? namedCompanies() : null, isOwner(me) ? uncheckedNames() : 0]);
+  const [score, key, s, names, unchecked, self] = await Promise.all([visitorScore(30), profilesKey(), loadState(), isOwner(me) ? namedCompanies() : null, isOwner(me) ? uncheckedNames() : 0, isOwner(me) ? selfScore(30) : null]);
   const origin = baseOf(s) || req.nextUrl.origin;
   const lines = key ? { line: siteLine(origin, key, true), plain: plainLine(origin, key, true) } : { line: null, plain: null };
-  return NextResponse.json({ ...score, limits: creditLimits(), ...lines, ...(names ? { names, unchecked } : {}) }, { headers: NO_STORE });
+  return NextResponse.json({ ...score, limits: creditLimits(), ...lines, ...(names ? { names, unchecked } : {}), ...(self ? { self } : {}) }, { headers: NO_STORE });
 }
 
 export const GET = guarded(async (req: NextRequest) => {

@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { clientAddress, limited } from "@/lib/rateLimit";
 import { parseOwn } from "@/lib/ownKeys";
 import { BODY_MAX, askedNotTo, cleanHit, fromHost, isBot, blockOf, networkOf, publicAddress, type Hit } from "@/lib/visitors/core";
+import { bodyUpTo } from "@/lib/visitors/body";
 import { visitorsOn } from "@/lib/visitors/env";
 import { addressKey, noteVisit, siteByKey } from "@/lib/visitors/store";
 
@@ -9,21 +10,6 @@ export const dynamic = "force-dynamic";
 /** Any page may read these answers: they say nothing, and carry no cookie. */
 const answer = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store", "access-control-allow-origin": "*" } });
 
-/** The body as text, read up to `max` bytes and no further, whatever the request says of its length. Null: more than that. */
-async function bodyUpTo(req: NextRequest, max: number): Promise<string | null> {
-  const parts: Uint8Array[] = [];
-  let size = 0;
-  const reader = req.body?.getReader();
-  for (let r = await reader?.read(); reader && r && !r.done; r = await reader.read()) {
-    size += r.value.length;
-    if (size > max) {
-      await reader.cancel().catch(() => {});
-      return null;
-    }
-    parts.push(r.value);
-  }
-  return Buffer.concat(parts).toString("utf8");
-}
 /**
  * A page view on a member's website or a Revenue Nomad profile (lib/visitors/script.ts): POST { k, z, t } or { k, z, p }, as plain text. 204
  * whatever becomes of it, before anything is looked up. The sign-in cookie is never read. 404 with RN_VISITORS off.

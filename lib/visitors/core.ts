@@ -75,6 +75,20 @@ export function cleanHit(raw: unknown): Hit | null {
   return { key: k, slug, page, zone: typeof z === "string" ? z.slice(0, 60) : "" };
 }
 
+/** Merlin's own public pages, by kind (RN_VISITORS_SELF): what is kept of the page someone opened. */
+export const SELF_PAGES = ["home", "founding", "beta", "rates", "connector", "privacy", "terms", "data"] as const;
+export type SelfPage = (typeof SELF_PAGES)[number];
+export interface SelfHit {
+  page: SelfPage;
+  zone: string;
+}
+/** What Merlin's own page sends, or null. Any other field is not read. */
+export function cleanSelf(raw: unknown): SelfHit | null {
+  const { t, z } = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const page = SELF_PAGES.find((x) => x === t);
+  return page ? { page, zone: typeof z === "string" ? z.slice(0, 60) : "" } : null;
+}
+
 /** The host a header or a member's words name, lower case and without "www.", or null. */
 export function hostOf(raw: string | null | undefined): string | null {
   try {
@@ -106,6 +120,9 @@ export const inUsZone = (zone: string): boolean => US_ZONES.has(zone) || /^Ameri
 export const isPacific = (zone: string): boolean => zone === "America/Los_Angeles" || zone === "US/Pacific";
 /** The owner's rule: nobody in California goes to Firecrawl. Which state an address is in is known only once it was sent, so a browser on Pacific Time is never looked up. RN_VISITORS_PACIFIC=1 lifts that. */
 export const pacificAsked = (env: Record<string, string | undefined> = process.env): boolean => env.RN_VISITORS_PACIFIC === "1";
+
+/** Why a browser on this time zone is never looked up, or null. */
+export const zoneRuled = (zone: string): "abroad" | "pacific" | null => (!inUsZone(zone) ? "abroad" : isPacific(zone) && !pacificAsked() ? "pacific" : null);
 
 /** A public address, or null: private, shared and reserved ranges are unknown. IPv6 comes back in full, lower case. */
 export function publicAddress(raw: string): string | null {

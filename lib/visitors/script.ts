@@ -1,3 +1,5 @@
+import type { SelfPage } from "./core";
+
 /**
  * "Read your pricing" is said to a member, so a page is called that only when the first part of its address is pricing words and
  * nothing else: /our-rates is, and /interest-rates, /pricing-guide and /blog/how-this-generates-cash are not.
@@ -26,6 +28,19 @@ export const visitorsScript = (origin: string): string =>
   `else o.t=/^\\/?(index\\.html?)?$/.test(p)?"home":${PRICING}.test(p)?"pricing":${ABOUT}.test(p)?"about":"other";` +
   `fetch(${JSON.stringify(`${origin}/api/visitors`)},{method:"POST",body:JSON.stringify(o),credentials:"omit",referrerPolicy:"origin",keepalive:true}).catch(function(){})}catch(e){}}` +
   `var at=0;setInterval(function(){try{if(location.pathname!==last){last=location.pathname;at=0}if(at<0||d.visibilityState!=="visible")return;at++;if(at>=3){at=-1;send()}}catch(e){}},1000)}catch(e){}})();`;
+
+/** Links nobody is counted from: anything in the address but a campaign's own tags makes it someone's (a sign-in ?k=, an invite, a lead). */
+const PLAIN_LINK = "^(utm_[a-z]+|src|gclid|gbraid|wbraid|fbclid|msclkid|li_fat_id)$";
+/**
+ * On Merlin's own public pages (app/SelfLine.tsx, RN_VISITORS_SELF), written into the page, so nothing more is loaded: 3 seconds into a
+ * loaded page someone is looking at, the kind of page and the browser's time zone, once. The address is only read here, to leave out
+ * personal links, and never sent. Signed in by then: nothing. Global Privacy Control or Do Not Track: "0" and nothing else.
+ */
+export const selfScript = (page: SelfPage): string =>
+  `(function(){try{var d=document,n=navigator,ok=1,s=0;new URLSearchParams(location.search).forEach(function(v,k){if(!/${PLAIN_LINK}/.test(k))ok=0});if(!ok||n.webdriver)return;` +
+  `var t=setInterval(function(){try{if(d.readyState!=="complete"||d.visibilityState!=="visible"||++s<3)return;clearInterval(t);if(/(^|; )rn_in=/.test(d.cookie))return;` +
+  `var no=n.globalPrivacyControl===true||n.doNotTrack==="1"||window.doNotTrack==="1",z="";try{z=Intl.DateTimeFormat().resolvedOptions().timeZone||""}catch(e){}` +
+  `fetch("/api/visitors/self",{method:"POST",body:no?"0":JSON.stringify({t:"${page}",z:z}),credentials:"same-origin",referrerPolicy:"origin",keepalive:true}).catch(function(){})}catch(e){}},1000)}catch(e){}})();`;
 
 /** Whose the line is. `profiles`: revenuenomad.com's, where only a fractional's own page counts. */
 const lineFor = (key: string, profiles: boolean): [string, string][] => [["data-site", key], ...(profiles ? [["data-profiles", "/operators/"] as [string, string]] : [])];

@@ -9,6 +9,8 @@ import { inWorker } from "../worker/role";
 type Env = Record<string, string | undefined>;
 /** A member adding their own website: a second switch, off for the first release (revenuenomad.com alone). */
 export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SITES === "1";
+/** Merlin's own public pages too, for the owner alone (store.ts noteSelf): RN_VISITORS_SELF=1 beside RN_VISITORS=1. Off by default. */
+export const selfOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SELF === "1";
 /**
  * What a member may see of it: nothing at all until revenuenomad.com's line was first heard from (State.flags.siteHeard, set once by
  * store.ts), since the line can only be added after the switch is on. Members who add their own website (RN_VISITORS_SITES) have a line without it.
@@ -63,6 +65,14 @@ export const schemaVisitorsPlans = (): string[] => [
   `CREATE TABLE IF NOT EXISTS visitor_names (member text NOT NULL, company text NOT NULL, month date NOT NULL, last date NOT NULL, PRIMARY KEY (member, company, month))`,
   // Credits the visits to a member's places used in a month. Never on which company.
   `CREATE TABLE IF NOT EXISTS visitor_spent (member text NOT NULL, month date NOT NULL, n int NOT NULL, PRIMARY KEY (member, month))`,
+];
+
+/** Migration 2103: companies at Merlin's own public pages, apart from everything a member is shown. */
+export const schemaVisitorsSelf = (): string[] => [
+  // One row: a company opened this kind of page that day, and what named it. Never how often, or when.
+  `CREATE TABLE IF NOT EXISTS visitor_self (day date NOT NULL, company text NOT NULL, page text NOT NULL, how text NOT NULL, PRIMARY KEY (day, company, page))`,
+  // The owner's word on a company seen only there: it settles the name, and is no part of the first test.
+  `ALTER TABLE visitor_marks ADD COLUMN IF NOT EXISTS self boolean NOT NULL DEFAULT false`,
 ];
 
 /** Migration 2101: what others are told is saved once a day (lib/visitors/pool.ts), a changed function waits, and nothing at all is finer than the day. */

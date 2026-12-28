@@ -17,7 +17,7 @@ import { day, when as whenDay } from "@/lib/nyTime";
 import type { JobRow } from "@/lib/schedule";
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { HOW_WORDS, RULED_WORDS, type Ruled } from "@/lib/visitors/owner";
-import type { NamedCompany, VisitorDayCounts, VisitorScore } from "@/lib/visitors/store";
+import type { NamedCompany, SelfCompany, SelfScore, VisitorDayCounts, VisitorScore } from "@/lib/visitors/store";
 import { useToast } from "../../ui/shared";
 import { copyText } from "../hooks";
 import { RunAsk, SENDS, nextText, useJobs, when } from "../AdminJobs";
@@ -196,7 +196,7 @@ export function Full({ d }: { d: PortalReport["data"] }) {
   );
 }
 
-type Score = VisitorScore & { limits: { day: number; month: number }; line: string | null; /** For a site that blocks scripts written in its pages. */ plain: string | null; /** The owner alone, and how many of all names are not checked. */ names?: NamedCompany[]; unchecked?: number };
+type Score = VisitorScore & { limits: { day: number; month: number }; line: string | null; /** For a site that blocks scripts written in its pages. */ plain: string | null; /** The owner alone, and how many of all names are not checked. */ names?: NamedCompany[]; unchecked?: number; /** The owner alone: companies at Merlin's own public pages (RN_VISITORS_SELF). */ self?: SelfScore };
 const num = (n: number) => n.toLocaleString("en-US");
 /** The first test: people at known employers each open one profile from work, and the owner says Right or Wrong. */
 export const TEST_PEOPLE = 30;
@@ -251,33 +251,72 @@ export function LookingCard({ d }: { d: Score }) {
   );
 }
 
-/** The companies Merlin named, for the owner alone: how each was found, and Right or Wrong, which settles it for everyone. Never whose page they read. */
-export function NamesCard({ names, unchecked, mark }: { names: NamedCompany[]; unchecked: number; mark: (website: string, verdict: "right" | "wrong" | null) => Promise<void> }) {
+type Mark = (website: string, verdict: "right" | "wrong" | null) => Promise<void>;
+/** One company, what is said of it, and the owner's Right or Wrong. */
+function NameRow({ x, sub, busy, tap }: { x: { website: string; name: string | null; owner: "right" | "wrong" | null }; sub: (string | null)[]; busy: boolean; tap: (verdict: "right" | "wrong" | null) => void }) {
+  const name = x.name ?? x.website;
+  return (
+    <li>
+      <div className="a3-row a3-flat a3-name">
+        <span className="a3-g">
+          <b>{name}</b>
+          <span className="a3-mut">{sub.filter(Boolean).join(" \u00b7 ")}</span>
+        </span>
+        <span className="a3-pick" role="group" aria-label={`Is ${name} right?`}>
+          {(["right", "wrong"] as const).map((k) => (
+            <button key={k} type="button" className="a3-btn" aria-pressed={x.owner === k} disabled={busy} onClick={() => tap(x.owner === k ? null : k)}>
+              {k === "right" ? "Right" : "Wrong"}
+            </button>
+          ))}
+        </span>
+      </div>
+    </li>
+  );
+}
+function NameRows<X extends { website: string; name: string | null; owner: "right" | "wrong" | null }>({ names, sub, mark }: { names: X[]; sub: (x: X) => (string | null)[]; mark: Mark }) {
   const [busy, setBusy] = useState<string | null>(null);
+  return (
+    <ul className="a3-list">
+      {names.map((x) => (
+        <NameRow key={x.website} x={x} sub={sub(x)} busy={busy === x.website} tap={(v) => (setBusy(x.website), void mark(x.website, v).finally(() => setBusy(null)))} />
+      ))}
+    </ul>
+  );
+}
+
+const SELF_WORDS: Record<SelfCompany["pages"][number], string> = { home: "Home", founding: "Founding", beta: "Beta", rates: "Rates", connector: "Connector", privacy: "Privacy", terms: "Terms", data: "Your data" };
+const SELF_WHY = { ...RULED_WORDS, unconfirmed: "Not sure, so not named", later: "A limit was reached, or a source was away" };
+/** Which companies open Merlin's own public pages (RN_VISITORS_SELF): 30 days, for the owner alone. Never a visitor, or how often one came. */
+export function SelfCard({ d, limits, mark }: { d: SelfScore; limits: Score["limits"]; mark: Mark }) {
+  const why = (Object.keys(SELF_WHY) as (keyof typeof SELF_WHY)[]).map((k) => ({ k, n: d.why[k] ?? 0 })).filter((x) => x.n).sort((a, b) => b.n - a.n);
+  return (
+    <article className="a3-card" data-a3-self>
+      <Tab tone="gold">Only you see this</Tab>
+      <h2>{!d.visits ? "No one visited Merlin's public pages in 30 days." : d.companies ? `Merlin named ${plural(d.companies, "company", "companies")} that visited it in 30 days.` : "Merlin could name no company that visited it in 30 days."}</h2>
+      <ul className="a3-list">
+        <Line icon="eye" title="Visits" n={num(d.visits)} />
+        <Line icon="search" title="Looked up" n={num(d.looked)} />
+        <Line icon="building" title="Got a name" n={num(d.named)} />
+        {why.map((x) => (
+          <Line key={x.k} icon="x" title={SELF_WHY[x.k]} n={num(x.n)} />
+        ))}
+        {d.asked ? <Line icon="flag" title="Asked not to be tracked" sub="Pages opened, not among the visits" n={num(d.asked)} /> : null}
+        <Line icon="coin" title="Firecrawl credits" sub={`Part of the ${num(limits.day)} a day, ${num(limits.month)} a month`} n={num(d.credits)} />
+      </ul>
+      {d.names.length ? <NameRows names={d.names} mark={mark} sub={(x) => [x.name ? x.website : null, x.pages.map((p) => SELF_WORDS[p]).join(", "), day(x.last), HOW_WORDS[x.how]]} /> : null}
+      <What>A name is what the sources say, not proof. Tap Right only when you know who visited: ask someone to open Merlin from their office, then see if their company shows here. Signed-in members and personal links are never counted. One address is one visit a day.</What>
+    </article>
+  );
+}
+
+/** The companies Merlin named, for the owner alone: how each was found, and Right or Wrong, which settles it for everyone. Never whose page they read. */
+export function NamesCard({ names, unchecked, mark }: { names: NamedCompany[]; unchecked: number; mark: Mark }) {
   const left = Math.max(unchecked, names.filter((x) => !x.owner).length);
   return (
     <article className="a3-card" data-a3-names>
       <Tab tone={left ? "gold" : "moss"}>Only you see these</Tab>
       <h2>{left ? `Check ${plural(left, "name")}.` : names.length === 1 ? "The one name is checked." : "All names are checked."}</h2>
-      <ul className="a3-list">
-        {names.map((x) => (
-          <li key={x.website}>
-            <div className="a3-row a3-flat a3-name">
-              <span className="a3-g">
-                <b>{x.name ?? x.website}</b>
-                <span className="a3-mut">{[HOW_WORDS[x.how], x.first === x.last ? day(x.last) : `${day(x.first)} to ${day(x.last)}`, x.taps ? plural(x.taps, "member says wrong", "members say wrong") : null].filter(Boolean).join(" \u00b7 ")}</span>
-              </span>
-              <span className="a3-pick" role="group" aria-label={`Is ${x.name ?? x.website} right?`}>
-                {(["right", "wrong"] as const).map((k) => (
-                  <button key={k} type="button" className="a3-btn" aria-pressed={x.owner === k} disabled={busy === x.website} onClick={() => (setBusy(x.website), void mark(x.website, x.owner === k ? null : k).finally(() => setBusy(null)))}>
-                    {k === "right" ? "Right" : "Wrong"}
-                  </button>
-                ))}
-              </span>
-            </div>
-          </li>
-        ))}
-      </ul>
+      <NameRows names={names} mark={mark} sub={(x) => [HOW_WORDS[x.how], x.first === x.last ? day(x.last) : `${day(x.first)} to ${day(x.last)}`, x.taps ? plural(x.taps, "member says wrong", "members say wrong") : null]} />
       <What>Right or Wrong settles a name for every member. Wrong hides it from all of them. Tap the same one again to take it back.</What>
     </article>
   );
@@ -311,6 +350,7 @@ function Looking() {
   return (
     <>
       <LookingCard d={d} />
+      {d.self ? <SelfCard d={d.self} limits={d.limits} mark={mark} /> : null}
       {d.names?.length ? <NamesCard names={d.names} unchecked={d.unchecked ?? 0} mark={mark} /> : null}
     </>
   );

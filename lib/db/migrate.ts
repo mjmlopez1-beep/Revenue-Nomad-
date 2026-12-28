@@ -12,7 +12,7 @@ import { readModelTables } from "../views/schema";
 import { schemaExact } from "./exact";
 import { anyClaims, schemaClaims } from "./claims";
 import { schemaSteps } from "../steps/env";
-import { schemaVisitors, schemaVisitorsPlans, schemaVisitorsSaved } from "../visitors/env";
+import { schemaVisitors, schemaVisitorsPlans, schemaVisitorsSaved, schemaVisitorsSelf } from "../visitors/env";
 
 export interface Migration {
   version: number;
@@ -40,6 +40,7 @@ export const VISITORS_MIGRATIONS: Migration[] = [
   { version: 2100, name: "companies looking at fractionals, by day", sql: schemaVisitors },
   { version: 2101, name: "what others are told, saved once a day", sql: schemaVisitorsSaved },
   { version: 2102, name: "names and credits by plan", sql: schemaVisitorsPlans },
+  { version: 2103, name: "companies at Merlin's own pages", sql: schemaVisitorsSelf },
 ];
 
 export async function migrate(pool: Pool, list: Migration[] = MIGRATIONS): Promise<{ applied: number[] }> {

@@ -7,7 +7,7 @@
  *  2. Whose network it is (lib/visitors/owner.ts): two things must name a company, and when in doubt nobody is named.
  *  3. Who sees what, and the words.
  *  4. The sources: what is asked of each, what is read of their answers, and that the paid one's percentage is not.
- *  5. The line a website adds, run in a stand-in browser. The next privacy policy, still a draft.
+ *  5. The line a website adds, run in a stand-in browser. Privacy 1.10.
  *  6. The screens: the list, one company, set-up, the owner's names and the scorecard.
  *  7. Off by default: 404 and no table. On: only from the site's own page, small, with no cookie, never with Global Privacy Control or Do Not Track.
  *  8. The address: in no table, no log and no file, whatever goes wrong. California is never sent to the paid source.
@@ -315,8 +315,8 @@ const HERE = { RN_VISITORS: "1", DATABASE_URL: "postgres://x:y@127.0.0.1:5432/x"
   const { visitorsOn } = await import("../lib/visitors/env");
   const { visitorsInForce } = await import("../lib/policy/visitors");
   const at = (url: string) => visitorsOn({ ...HERE, DATABASE_URL: url });
-  check("the switch alone turns nothing on until the policy that names it is in force", visitorsOn({ ...HERE, RN_VISITORS_POLICY: undefined }) === visitorsInForce() && !visitorsInForce({ version: "1.9", starts: "2026-12-24" }, "2027-02-01") && !visitorsInForce({ version: "1.10", starts: "2027-01-05" }, "2027-01-04") && visitorsInForce({ version: "1.10", starts: "2027-01-05" }, "2027-01-05"));
-  check("a suite's way round it works with a database on the same machine and no other", at(HERE.DATABASE_URL) && at("postgresql://localhost/x") && at("postgres://x@[::1]:5432/x") && !["postgres://x:y@db.example.com:5432/x", "postgres://x:127.0.0.1@db.example.com/x", "postgres://x:y@127.0.0.1.example.com/x", "postgres://db.example.com/x?host=127.0.0.1", "postgres://x:y@127.0.0.1:5432/x?host=db.example.com", "x", ""].some(at) && !visitorsOn({ ...HERE, RN_VISITORS_POLICY: "1" }));
+  check("the switch alone turns nothing on until the policy that names it is in force", visitorsOn({ ...HERE, RN_VISITORS_POLICY: undefined }) && visitorsInForce() && !visitorsInForce({ version: "1.9", starts: "2026-12-24" }, "2027-02-01") && !visitorsInForce({ version: "1.10", starts: "2027-01-05" }, "2027-01-04") && visitorsInForce({ version: "1.10", starts: "2027-01-05" }, "2027-01-05"));
+  check("a suite's way round it works with a database on the same machine and no other", at(HERE.DATABASE_URL) && at("postgresql://localhost/x") && at("postgres://x@[::1]:5432/x") && !["postgres://x:y@db.example.com:5432/x", "postgres://x:127.0.0.1@db.example.com/x", "postgres://x:y@127.0.0.1.example.com/x", "postgres://db.example.com/x?host=127.0.0.1", "postgres://x:y@127.0.0.1:5432/x?host=db.example.com", "x", ""].some((u) => at(u) !== (!!u && visitorsInForce())));
 }
 check("a place works, waits for its line, or is off", C.placeStatus(true, back(13), NOW) === "working" && C.placeStatus(true, null, NOW) === "waiting" && C.placeStatus(true, back(14), NOW) === "waiting" && C.placeStatus(false, T0, NOW) === "off");
 {
@@ -428,12 +428,12 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
   check("the line keeps nothing in the browser", !/cookie|localStorage|sessionStorage|indexedDB|referrer[^P]|userAgent/.test(visitorsScript("https://merlin.example.com")));
 }
 
-/* ---------- the policy, drafted ---------- */
+/* ---------- the policy ---------- */
 {
   const P = await import("../lib/policy/visitors");
   const { POLICY } = await import("../lib/policy/core");
-  const words = [P.VISITORS_PART.intro, ...P.VISITORS_PART.lines, P.VISITORS_PART.cookies, P.VISITORS_CHANGE, ...P.VISITORS_SERVICES.map((x) => x.gets)].join(" ");
-  check("Privacy 1.10 is a draft until its version is set in one place", !P.visitorsInPolicy() && POLICY.version === "1.9" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
+  const words = [P.visitorsPart().intro, ...P.visitorsPart().lines, P.visitorsPart().cookies, P.VISITORS_CHANGE, ...P.VISITORS_SERVICES.map((x) => x.gets)].join(" ");
+  check("Privacy 1.10 is out, and is what names it: no earlier version does", P.visitorsInPolicy() && POLICY.version === "1.10" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
   const has = (...parts: string[]) => parts.filter((x) => !words.includes(x));
   const numbers = has(
     "up to 30 days", `the kind of page, for ${C.VISITORS_KEEP_DAYS} days`, `until ${C.VISITORS_KEEP_DAYS} days after each was last shown to you`, `never which one, for ${C.COUNTS_KEEP_DAYS} days`, `a new one counts after ${C.FN_SETTLE_DAYS} days`,
@@ -444,6 +444,21 @@ check("a place works, waits for its line, or is off", C.placeStatus(true, back(1
     "never at whom", "fractionals in every function together", "a company you work with shows to you as your client.", "The day you first acted on one, by adding it to your pipeline or writing to it", "The list others are told from: once a day Merlin saves the company", "No member is in it",
     "the day it was last heard from, never the time", `The names of the companies go ${C.VISITORS_KEEP_DAYS} days after their last visit.`, "that word stays with a scrambled form of the name", "every browser that opens the page asks Merlin for it", "public number", "public directory of names",
   );
+  // California: the sentence and the code turn with one setting.
+  const was = process.env.RN_VISITORS_PACIFIC;
+  const turned = [undefined, "0", "1"].map((v) => {
+    if (v === undefined) delete process.env.RN_VISITORS_PACIFIC;
+    else process.env.RN_VISITORS_PACIFIC = v;
+    const line = P.visitorsPart().lines.find((x) => x.startsWith("Who is left out"))!;
+    return [/ or is Pacific Time, California's, and robots\./.test(line), ...["America/Los_Angeles", "US/Pacific", "America/New_York", "America/Phoenix", "Europe/London"].map((z) => C.zoneRuled(z))].join();
+  });
+  if (was === undefined) delete process.env.RN_VISITORS_PACIFIC;
+  else process.env.RN_VISITORS_PACIFIC = was;
+  check("a browser on Pacific Time is left out, and the policy says so; only RN_VISITORS_PACIFIC=1 changes both, together", turned.join("|") === ["true,pacific,pacific,,,abroad", "true,pacific,pacific,,,abroad", "false,,,,,abroad"].join("|"), turned);
+  const all = Intl.supportedValuesOf("timeZone").concat("US/Pacific", "US/Pacific-New", "PST8PDT").filter((z) => C.inUsZone(z) && !C.zoneRuled(z));
+  const clock = (z: string) => [0, 6].map((m) => new Intl.DateTimeFormat("en-US", { timeZone: z, hour: "numeric", minute: "numeric" }).format(new Date(Date.UTC(2026, m, 15)))).join();
+  check("no zone that is looked up keeps California's time", all.length > 10 && !all.some((z) => clock(z) === clock("America/Los_Angeles")), all.filter((z) => clock(z) === clock("America/Los_Angeles")));
+  check("it says that Merlin looks up who visits its own public pages, and that only the owner sees it, in the part and under Changes", [words, P.VISITORS_CHANGE].every((w) => /Merlin also looks up which company visits its own public pages/.test(w) && /only Merlin's owner sees that/i.test(w)) && /Merlin's own public pages/.test(P.VISITORS_SERVICES[0].gets));
   check("they name everything that is kept: what others are told and from which saved list, who acted and until when, and the day a place was last heard from", !facts.length && !/shows to you alone|Both are deleted/.test(words), facts);
 }
 
@@ -781,9 +796,9 @@ try {
   const kept = await rows("SELECT day::text AS day, company, key, slug, fn, page FROM visitor_days");
   const columns = (await rows("SELECT string_agg(column_name, ',' ORDER BY ordinal_position) AS c FROM information_schema.columns WHERE table_name = 'visitor_days'"))[0].c;
   const times = (await rows("SELECT table_name || '.' || column_name AS c FROM information_schema.columns WHERE table_name LIKE 'visitor\\_%' AND data_type LIKE '%time%'")).map((r) => r.c);
-  const KEPT = "acted,counts,days,marks,members,named,names,networks,pages,pool,shown,sites,spent,told,wrong";
+  const KEPT = "acted,counts,days,marks,members,named,names,networks,pages,pool,self,shown,sites,spent,told,wrong";
   const tables = (await rows("SELECT table_name AS t FROM information_schema.tables WHERE table_name LIKE 'visitor\\_%'")).map((r) => r.t.slice(8)).sort().join();
-  check("nothing kept anywhere is finer than the day, and every table there is stands in the documents", !times.length && tables === KEPT && new RegExp(`${["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen"][KEPT.split(",").length - 1]} (Postgres )?tables`).test(src("docs/data-flows.md")), [times, tables]);
+  check("nothing kept anywhere is finer than the day, and every table there is stands in the documents", !times.length && tables === KEPT && new RegExp(`${["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen"][KEPT.split(",").length - 1]} (Postgres )?tables`).test(src("docs/data-flows.md")), [times, tables]);
   check("it is kept as a company, a page and a day, never how often or when", JSON.stringify(kept) === JSON.stringify([{ day: T0, company: "fernhill.example", key, slug: "ana-asks", fn: "Finance", page: "profile" }]) && columns === "day,company,key,slug,fn,page", [kept, columns]);
 
   /* 8. the address */
@@ -1001,7 +1016,7 @@ try {
   await db.query("DELETE FROM visitor_members WHERE member = 'm_gus'");
   await backToToday();
   // Mapleworks looked at three of the fillers yesterday, and Tin at Eve, one filler and Ben, whose place is off.
-  const looked = (company: string, slugs: string[]) => db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, $2, $3, x, 'Finance', 'profile' FROM unnest($4::text[]) AS x", [C.dayOf(Y), company, key, slugs]);
+  const looked = (company: string, slugs: string[], day = C.dayOf(Y)) => db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT $1::date, $2, $3, x, 'Finance', 'profile' FROM unnest($4::text[]) AS x", [day, company, key, slugs]);
   await looked("mapleworks.example", ["filler-1", "filler-2", "filler-3"]);
   await looked("tin.example", ["eve-evens", "filler-4", "ben-books"]);
   await mine("m_ben", { op: "place", id: "profile", on: false });
@@ -1188,10 +1203,22 @@ try {
     check("shown again, it is still named, and nobody else loses theirs", names(undone.mine) === "Freight Zebrano A,Freight Zebrano B,Law Zebrano A,locked", names(undone.mine));
     // The next month.
     const nextMonth = Date.parse(`${C.monthOf(NOW + 32 * DAY - (new Date(NOW).getUTCDate() - 1) * DAY)}T18:00:00Z`);
+    // What looked at others in the last 7 days is named and counts too, and how much of that is left on the 1st depends on today's date: it waits outside.
+    await db.query("CREATE TEMP TABLE away AS SELECT * FROM visitor_days WHERE slug <> 'filler-12'");
+    await db.query("DELETE FROM visitor_days WHERE slug <> 'filler-12'");
     const later = await see(nextMonth);
     check("the next month has 50 new ones: the one that waited is named, and what was named before still is and doesn't count until it returns", later.mine.length === 4 && later.mine.every((r) => !r.locked) && later.plan!.used === 1, [later.plan, names(later.mine)]);
     await visits([site("c_freight2")], C.dayOf(nextMonth));
     check("one that returns then counts in that month, once", (await see(nextMonth)).plan!.used === 2 && (await see(nextMonth)).plan!.used === 2);
+    await looked(site("c_freight3"), ["filler-4", "filler-5", "filler-6"], C.dayOf(nextMonth));
+    const turned = [await see(nextMonth + DAY), await see(nextMonth + DAY)];
+    check("so does one that looked at others, once, and nobody loses a name at the turn of the month", turned.every((x) => x.plan!.used === 3 && names(x.others) === "Freight Zebrano C" && names(x.mine) === "Builders Zebrano A,Freight Zebrano A,Freight Zebrano B,Law Zebrano A"), turned.map((x) => [x.plan, names(x.mine), names(x.others)]));
+    await db.query("DELETE FROM visitor_days WHERE slug <> 'filler-12'");
+    await db.query("INSERT INTO visitor_days SELECT * FROM away");
+    await db.query("DROP TABLE away");
+    await db.query("DELETE FROM visitor_pool");
+    await db.query("DELETE FROM visitor_counts WHERE what LIKE 'linked:%' AND day > $1::date", [T0]);
+    await db.query("DELETE FROM visitor_shown WHERE company = $1", [site("c_freight3")]);
     await db.query("DELETE FROM visitor_days WHERE slug = 'filler-12' AND day > $1::date", [T0]);
     await db.query("DELETE FROM visitor_names WHERE month > $1::date", [C.monthOf(NOW)]);
     // One they have open anyway.
