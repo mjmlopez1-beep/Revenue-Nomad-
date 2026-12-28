@@ -1,7 +1,7 @@
 /**
  * fractionaljobs.io for the weekly scan. The board only lists fractional work and has no public
  * API, so this reads the job cards on its jobs page, /talent. Its home page listed them until December
- * 2026 and is for companies now; it is still read when /talent gives no card. Each card carries the company, the role,
+ * 2026 and is for companies now; it is still read when /talent gives only a handful, and the fuller page counts. Each card carries the company, the role,
  * hours a week, the rate, the board's own function label, the posting date and, for a named
  * company, a link to its website.
  *
@@ -18,21 +18,27 @@ const BASE = "https://www.fractionaljobs.io";
 /** A card starts at an element whose class list has the whole word "job-item" ("job-item_flex" is a part inside it). */
 const CARD_START = /<[a-z0-9]+\b[^>]*\bclass="(?:[^"]*\s)?job-item(?:\s[^"]*)?"[^>]*>/gi;
 
-/** Where the cards are, in the order tried: the first page that gives any is the one read. */
+/** Where the cards are, in the order tried. */
 export const PAGES = [`${BASE}/talent`, `${BASE}/`];
 
+/** This many cards or fewer may be a few featured jobs, not the list: the other page is read too. */
+const HANDFUL = 5;
+
+/** The first page with more than a handful of cards, else the fuller of the two. */
 export async function readBoard(read: (url: string) => Promise<string>): Promise<ScanRawJob[]> {
   let failed: unknown;
+  let best: ScanRawJob[] = [];
   for (const page of PAGES) {
     try {
       const jobs = parseFractionalJobs(await read(page));
-      if (jobs.length) return jobs;
+      if (jobs.length > HANDFUL) return jobs;
+      if (jobs.length > best.length) best = jobs;
     } catch (e) {
       failed ??= e;
     }
   }
-  if (failed) throw failed;
-  return [];
+  if (failed && !best.length) throw failed;
+  return best;
 }
 export const fetchJobs = (): Promise<ScanRawJob[]> => readBoard(fetchText);
 
@@ -76,9 +82,11 @@ export function parseFractionalJobs(html: string): ScanRawJob[] {
       company = company || titleCase(link[2].slice(at + 4));
     }
 
-    // The company's own website. On a card for an unnamed company the link is hidden and points nowhere.
+    // The company's own website. On a card for an unnamed company the link is hidden and points nowhere: all 9 hidden links
+    // among the 68 cards of December 28, 2026 sat on one, and none on a named company.
     const site = card.match(/<a\b[^>]*\bjob-item_company-link\b[^>]*>/i)?.[0] ?? "";
-    const siteHref = /w-condition-invisible/.test(site) ? "" : (site.match(/\bhref="([^"]+)"/i)?.[1] ?? "");
+    const unnamed = /w-condition-invisible/.test(site);
+    const siteHref = unnamed ? "" : (site.match(/\bhref="([^"]+)"/i)?.[1] ?? "");
     const companyUrl = /^https?:\/\/(?!(?:www\.)?fractionaljobs\.io)[^#\s]+\.[a-z]{2,}/i.test(siteHref) ? siteHref : undefined;
 
     // The facts line: hours a week, the rate and where, in any order. A rate the board does not have is a hidden "Unknown".
@@ -110,6 +118,7 @@ export function parseFractionalJobs(html: string): ScanRawJob[] {
         hoursPerWeek ? `${hoursRange ?? hoursPerWeek} hrs per week.` : "",
       ].filter(Boolean).join(" "),
       fractionalBoard: true,
+      ...(unnamed ? { unnamed } : {}),
       companyUrl,
       rate: rate || undefined,
       hoursPerWeek: hoursPerWeek ?? undefined,

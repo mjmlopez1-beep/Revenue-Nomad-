@@ -45,6 +45,8 @@ import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 export interface ScanRawJob extends RawJob {
   /** The board only lists fractional work, so every listing on it carries the signal. */
   fractionalBoard?: boolean;
+  /** The board says it does not name the company, whatever stands in its place ("A Family Office"): left out. */
+  unnamed?: boolean;
   /** A link the board labels as the company's own website. */
   companyUrl?: string;
   /** Rate as posted. */
@@ -356,6 +358,7 @@ export function screenJob(
     if (t <= now + DAY) postedAt = new Date(t).toISOString(); // a date in the future is a bad date
   }
 
+  if (raw.unnamed) return { skip: "company" };
   const company = cleanCompany(raw.company);
   const title = cleanTitle(raw.title, company);
   // No company at all (a nameless stand-in, a job board, a handle) is dropped. A recruiter, staffing firm, marketplace or
