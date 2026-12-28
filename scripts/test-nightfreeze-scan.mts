@@ -123,7 +123,9 @@ const boardJobs = (d: number) =>
       kind: "listing" as const,
     }));
 /** What the scans keep on this table, as the one-piece scan did (Dec 24, 2026). Change it only when the scan is meant to keep something else. */
-const KEPT = "369 companies, 1024 seats, 3491 roles, 357 feeds";
+// 1024 seats and 3491 roles until Dec 28, 2026: a role its board just listed no longer closes on one look at its page, so two
+// more of the copies on file are still open when the next scan makes one role of the two.
+const KEPT = "369 companies, 1022 seats, 3489 roles, 357 feeds";
 const posting = async (url: string) => {
   const i = Number(/\/r\/(\d+)/.exec(url)?.[1] ?? -1);
   return i % 5 === 0 ? { status: 404, url, text: "" } : { status: 200, url, text: `<html><body><h1>Role ${i}</h1><p>Apply now</p></body></html>` };

@@ -342,7 +342,9 @@ const peopleOn = (html: string, url = "https://kestrelbio.test/team", company = 
     quoted("Welcome", `<div>${jobFirst}<p>CFO</p><h3>Dana Whitfield</h3></div>`),
     quoted("Denver", `<p>CEO</p><h3>Renee Oduya</h3><p>Renee started the company in a lab.</p><p>VP of Sales</p><h3>Marcus Bell</h3><p>Marcus sells to labs.</p>`),
     quoted("Denver", `<p>CEO</p><p>Renee Oduya</p><p>VP of Sales</p><p>Marcus Bell</p>`),
-  ].map(who), Array(5).fill(["Renee Oduya", "Marcus Bell"]));
+    // One name over nothing else, and not a heading: no next card opens there.
+    quoted("Denver", `<p>CEO</p><p>Renee Oduya</p><h2>Sales</h2><h3>Marcus Bell</h3><p>VP of Sales</p>`),
+  ].map(who), Array(6).fill(["Renee Oduya", "Marcus Bell"]));
   eq("  and a customer's job right over the team's first name stays the customer's", [who(quoted("Arlo", `<p>Owner / Founder</p><div><h3>Renee Oduya</h3><p>CEO</p><h3>Marcus Bell</h3><p>VP of Sales</p></div>`))], [["Renee Oduya", "Marcus Bell"]]);
   eq("people: a title at another company is held there", [card("Marcus Bell", "Chief Revenue Officer, Larkfield Energy"), card("Marcus Bell", "CFO of Norwood Dental"), `<p>Marcus Bell, CFO of Norwood Dental, says the books close in a day.</p>`].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(["Renee Oduya"]));
   eq("  an area or a region after the comma is what they lead", [card("Marcus Bell", "VP of Sales, Diagnostics"), card("Marcus Bell", "Chief Financial Officer, North America"), card("Marcus Bell", "Director, Soil Programs")].map((x) => everyone(`<h1>Our team</h1>${boss}${x}`)), Array(3).fill(both));
