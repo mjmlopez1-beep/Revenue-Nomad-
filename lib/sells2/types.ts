@@ -50,6 +50,8 @@ export interface OpenBatch {
   test?: true;
   /** A test's: how many of its companies went to this reader before this batch. */
   from?: number;
+  /** Anthropic answered the send with this error of its own. Once its list shows no such batch, nothing ran and nothing is owed. */
+  refused?: number;
 }
 export interface Sells2Run {
   id: string;
@@ -115,6 +117,10 @@ export interface Sells2Job {
   open: OpenBatch[];
   run?: Sells2Run;
   test?: Sells2Test;
+  /** What every test so far has cost, all together: the test's cap is for good, not for each one. */
+  testUsd?: number;
+  /** Sends in a row that Anthropic answered with an error of its own, and the last one. */
+  errs?: { n: number; status: number };
 }
 /** What a company's record carries for likeness (CompanyRec.sells2), only while the new matching is on. */
 export interface SellsMore {

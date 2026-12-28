@@ -5,9 +5,11 @@
  * GET ?list=1                  the test's 100 companies, as a file, before or after it runs. Sends nothing
  * GET ?answers=1               the test's counts and answers, as a file
  * POST { op: "run" }           start a run. It stops at RN_SELLS2_USD ($5), or when every company due was read
- * POST { op: "test", sites?, again? }  read 100 companies once with each model, $5 at most in all. Nothing is written to a
+ * POST { op: "test", sites?, again? }  read 100 companies once with each model, $5 at most for every test there will ever be. Nothing is written to a
  *                              company. It runs once: a second one needs again: true
  * POST { op: "stop" }          send nothing more. What is out is still taken in
+ *
+ * Neither starts before Privacy 1.11 has started for everyone (lib/sells2/start.ts).
  *
  * With both switches off this address is not there.
  */

@@ -7,6 +7,7 @@ import { siteKey } from "../tableFields";
 import { loadSeed, loadState, tableInternals as T, type State } from "../table";
 import { jobHere } from "../worker/role";
 import { READER_IDS, sells2Key, sells2Model, sells2On, sells2RunUsd, sells2TestOn, sells2TestUsd } from "./config";
+import { notYet } from "./start";
 import { askSells2 } from "./store";
 import { answered } from "./types";
 import type { Answer, Sells2Test, TestAnswer } from "./types";
@@ -63,11 +64,17 @@ export async function sells2Report() {
     const c = g.companies.get(id);
     return (c && T.live(c, s, "industry")) || null;
   };
-  const { monthRoom, stopsAtUsd } = await import("./run");
+  const { monthRoom, stopsAtUsd, testLeft, testSpent, TEST_WORTH } = await import("./run");
+  const left = testLeft(job);
   return {
     on: sells2On(),
     testOn: sells2TestOn(),
     testCapUsd: sells2TestUsd(),
+    /** Every test so far, all together, and what is left of the cap. Under a cent buys nothing. */
+    testSpentUsd: testSpent(job),
+    testLeftUsd: left < TEST_WORTH ? 0 : left,
+    /** Why nothing can start yet, or null. */
+    notYet: notYet(),
     /** What the month's budget still leaves this work, and where it stops it. */
     monthLeftUsd: await monthRoom(Date.now(), { open: job?.open ?? [] }),
     monthStopsAtUsd: stopsAtUsd(),
@@ -150,11 +157,17 @@ export async function askFor(what: "run" | "test" | "stop", sites?: readonly str
   if (what === "run" && !sells2On()) return "The second reader is off. Set RN_SELLS2=1 first.";
   if (what === "test" && !sells2TestOn()) return "The test is off. Set RN_SELLS2_TEST=1 first.";
   if (what !== "stop") {
+    const wait = notYet();
+    if (wait) return wait;
     if (!sells2Key()) return "The second reader has no key. Set ANTHROPIC_API_KEY first.";
     if (!sells2Model()) return "RN_SELLS2_MODEL names a reader with no price on file.";
     const s = await loadState();
     if (what === "test" && s.sells2Job?.test && !again && !busy(s, true)) return "The test has already run. Start it again on purpose to pay for a second one.";
     if (busy(s, what === "test")) return what === "test" ? "A test is still going." : "A run is still going.";
+    if (what === "test") {
+      const { testLeft, TEST_WORTH } = await import("./run");
+      if (testLeft(s.sells2Job) < TEST_WORTH) return `The test's $${sells2TestUsd().toFixed(2)} is spent.`;
+    }
   }
   const now = (await loadState()).sells2Job;
   if (what === "test" && now?.asked?.what === "test" && now.asked.id !== now.took) return "The test is about to start.";

@@ -71,10 +71,6 @@ const RN_USE =
 /** Reading a member's SOWs (lib/moneySow, RN_MONEY_SOW): what Anthropic gets, added to its row while it is on. */
 const SOW_GETS =
   " And only after you say yes to it in Money: the text of an SOW you add there, for that one reading, to find the client, what they pay, the dates and the notice. Merlin sends the words of the file and nothing from your account. Merlin keeps the terms, not the file.";
-/** The second reader of companies' own pages (lib/sells2, RN_SELLS2): said while it is on. */
-const SITES_GETS =
-  " And the words of companies' own public web pages, with the page's address, to read what a company does and who it sells to. Merlin first takes out the names, emails and phone numbers it finds on them. Nothing about you or any member goes with it.";
-const SITES_CHANGE = "Company websites. Merlin sends the words of companies' own public pages to Anthropic's API to read what each company does and who it sells to. Nothing about a member goes with them.";
 /** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there, said while it is on. Its day and its version number come with the switch. */
 const MONEY_KEEPS =
   "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
@@ -109,10 +105,9 @@ const SOW_CHANGE = "Your SOWs. When you add one in Money and say yes, its text g
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
-export function PrivacyView({ support, send = false, next = true, v19 = false, rn = false, visitors = visitorsInPolicy() && next && !v19, sow = false, firstReply = false, sites = false }: { /** Merlin reads companies' own pages with a model (lib/sells2, RN_SELLS2). In the version people join with now only. */ sites?: boolean; /** Version 1.9. */ v19?: boolean; support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, v19 = false, rn = false, visitors = visitorsInPolicy() && next && !v19, sow = false, firstReply = false }: { /** Version 1.9. */ v19?: boolean; support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean }) {
   // 1.7 and 1.9 are what people agreed to on their day: no switch turned on since adds a word to either.
   if (v19) send = sow = firstReply = visitors = false;
-  sites = sites && next && !v19;
   const sendOn = send;
   send = send && next;
   const own = !next ? PRIVACY_BEFORE : v19 ? POLICY_19.version : PRIVACY_VERSION;
@@ -434,7 +429,6 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, r
           <li>
             We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
             a proposal for you{sow && next ? ", or reads an SOW you added after you said yes to that" : ""}: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript{sow && next ? " or file" : ""} is not kept.
-            {sites ? " Merlin also sends Anthropic's API the words of companies' own public web pages, to read what they do and who they sell to. Nothing about a member goes with them." : ""}
           </li>
           {next ? (
             <li>
@@ -596,7 +590,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, r
             {next ? " That includes whether you added your Revenue Nomad profile, and your badge level if you did." : ""}
           </p>
           <p className="cl-p">
-            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting{sow && next ? " and SOW reading" : ""} you can turn on{sites ? ", and the reading of companies' own public web pages" : ""}. You can see and
+            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting{sow && next ? " and SOW reading" : ""} you can turn on. You can see and
             disconnect every assistant you added in Your credits, under Connected apps.
           </p>
           <p className="cl-p">
@@ -625,7 +619,6 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, r
                 <p>
                   {next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}
                   {sow && next && p.who.startsWith("Anthropic") ? SOW_GETS : ""}
-                  {sites && p.who.startsWith("Anthropic") ? SITES_GETS : ""}
                 </p>
               </li>
             ))}
@@ -760,7 +753,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, r
                 What version {own} says that {PRIVACY_BEFORE} didn&apos;t:
               </p>
               <ul className="df-bullets">
-                {[...CHANGES, ...(visitors ? [visitorsChange()] : []), ...(sow ? [SOW_CHANGE] : []), ...(sites ? [SITES_CHANGE] : [])].map((x) => (
+                {[...CHANGES, ...(visitors ? [visitorsChange()] : []), ...(sow ? [SOW_CHANGE] : [])].map((x) => (
                   <li key={x}>{x}</li>
                 ))}
                 <li>The steps you take in Merlin, and who sees them. {v19 ? "It is the one part that is also for members who joined before." : "This part is also for members who joined before."}</li>

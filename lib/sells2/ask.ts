@@ -5,7 +5,7 @@
  */
 import type { MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/messages/messages";
 import { BUSINESS_MODELS, CUSTOMER_SIZES, FUNCTIONS, RN_INDUSTRIES, SELLS_TO_MAX } from "../tableFields";
-import { flat, pageSaying, steers, type PageText } from "./text";
+import { flat, pageSaying, steers, sentUrl, type PageText } from "./text";
 import type { Answer, Said } from "./types";
 
 /** The whole answer, its thinking included. */
@@ -65,7 +65,7 @@ export const TEST_SYSTEM = SYSTEM.replace("Fill in six lists.", "Fill in seven l
 export const TEST_KEPT_LETTERS = TEST_SYSTEM.length + JSON.stringify(TEST_SCHEMA).length;
 
 const inTags = (s: string) => s.replace(/</g, "‹").replace(/>/g, "›");
-export const pagesText = (t: readonly PageText[]): string => `<pages>\n${t.map((p) => `PAGE (${p.kind}) ${inTags(p.url)}\n${p.lines.map(inTags).join("\n")}`).join("\n\n")}\n</pages>`;
+export const pagesText = (t: readonly PageText[]): string => `<pages>\n${t.map((p) => `PAGE (${p.kind}) ${inTags(sentUrl(p.url))}\n${p.lines.map(inTags).join("\n")}`).join("\n\n")}\n</pages>`;
 
 export function requestFor(model: string, t: readonly PageText[], test = false): MessageCreateParamsNonStreaming {
   return {

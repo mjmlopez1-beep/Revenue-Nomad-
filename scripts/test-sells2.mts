@@ -118,7 +118,9 @@ interface Batch {
 }
 const batches: Batch[] = [];
 /** What the next send meets: taken, taken but the answer is lost, refused, too busy. */
-let next: "ok" | "lost" | "drop" | 400 | 429 | 401 = "ok";
+let next: "ok" | "lost" | "drop" | 400 | 429 | 401 | 500 | 504 | 529 = "ok";
+/** The next error is answered though the batch was taken, or comes from something on the way and not from Anthropic. */
+let yet: "" | "taken" | "stranger" = "";
 let results = 0;
 const paths: string[] = [];
 const USAGE = { input_tokens: 1000, output_tokens: 300, cache_creation_input_tokens: 0, cache_read_input_tokens: 1600 };
@@ -160,7 +162,10 @@ const server = createServer(async (req, res) => {
       if (typeof next === "number") {
         const code = next;
         next = "ok";
-        return json(res, { type: "error", error: { type: "invalid_request_error", message: "no" } }, code);
+        if (yet === "taken") batches.push({ id: `msgbatch_${batches.length + 1}`, created_at: new Date(clock).toISOString(), requests: (JSON.parse(raw) as { requests: Req[] }).requests, ended: false });
+        const stranger = yet === "stranger";
+        yet = "";
+        return stranger ? send(res, "<html>Bad gateway</html>", code) : json(res, { type: "error", error: { type: "invalid_request_error", message: "no" } }, code);
       }
       if (next === "drop") return (next = "ok"), void req.socket.destroy();
       sentRaw += raw;
@@ -189,6 +194,7 @@ const server = createServer(async (req, res) => {
 await new Promise<void>((ok) => server.listen(PORT, "127.0.0.1", ok));
 
 const table = await import("../lib/table");
+const { tableInternals } = table;
 const { sells2Step, readResult } = await import("../lib/sells2/run");
 const { askFor, sells2Report, testIds, TEST_OF } = await import("../lib/sells2/admin");
 const { sells2Targets, dueSells2, AGAIN_DAYS, RETRY_DAYS } = await import("../lib/sells2/store");
@@ -197,6 +203,9 @@ const { usdOf, mostUsd } = await import("../lib/sells2/price");
 const { SCHEMA, SYSTEM, TEST_SYSTEM, TEST_SCHEMA, checkAnswer, tidyWhat } = await import("../lib/sells2/ask");
 const { textOf, markOf, pageSaying } = await import("../lib/sells2/text");
 const { RN_INDUSTRIES } = await import("../lib/tableFields");
+const { policyNow, notYet, SELLS2_SAYS } = await import("../lib/sells2/start");
+const { withoutPeople, sentUrl } = await import("../lib/sells2/text");
+const { POLICY, atLeast } = await import("../lib/policy/core");
 const fo = { resolve: async () => ["127.0.0.1"], allow: { loopback: true as const, port: PORT }, timeoutMs: 1500 };
 let clock = NOW;
 const step = () => sells2Step({ nowMs: clock, fetchOpts: fo, delayMs: 0 });
@@ -235,6 +244,24 @@ await step();
 check("with the switch off a look does nothing", batches.length === 0 && seen.length === 0 && JSON.stringify(disk()) === before);
 check("  and nobody can start a run", /off/.test((await askFor("run")) ?? ""));
 process.env.RN_SELLS2 = "1";
+{
+  const p = (version: string, starts: string) => (policyNow.get = () => ({ version, starts }));
+  const at = (day: string) => notYet(Date.parse(`${day}T15:00:00Z`));
+  const own = notYet(Date.parse("2099-01-01T00:00:00Z"));
+  check("nothing starts under a policy that does not say it", atLeast(POLICY.version, "1.11") ? own === null : /before Privacy 1\.11/.test(own ?? ""), own);
+  p("1.10", "2026-01-01");
+  check("  a run and the test say so", /before Privacy 1\.11/.test((await askFor("run")) ?? ""));
+  p("1.11", "2027-01-04");
+  eq("  nor before 1.11 has started for everyone, and the day is said", [at("2027-01-03"), at("2027-01-04"), at("2027-02-01")], ["Nothing can start before January 4, when Privacy 1.11 starts for everyone.", null, null]);
+  p("1.11", new Date(NOW + 3 * DAY).toISOString().slice(0, 10));
+  await (await import("../lib/sells2/store")).askSells2({ id: "early", at: new Date(NOW).toISOString(), what: "run" });
+  await step();
+  check("  and one asked for anyway sends and reads nothing", batches.length === 0 && seen.length === 0);
+  await (await import("../lib/sells2/store")).askSells2({ id: "early2", at: new Date(NOW).toISOString(), what: "stop" });
+  await step();
+  // From here on the policy has started.
+  p("1.11", "2020-01-01");
+}
 await step();
 check("with the switch on, nothing is read until an admin starts a run", batches.length === 0 && seen.length === 0);
 
@@ -254,7 +281,7 @@ process.env.RN_SELLS2_TEST = "1";
 check("the test's switch starts no run", /RN_SELLS2=1/.test((await askFor("run")) ?? ""));
 await askSells2({ id: "r0", at: T0, what: "run" });
 await step();
-check("  not even one already asked for", batches.length === 0 && seen.length === 0 && !(await flush()).sells2Job.run);
+check("  not even one already asked for", batches.length === 0 && seen.length === 0 && (await flush()).sells2Job.run?.id !== "r0");
 check("the test's cap is $5: the setting lowers it and never raises it", sells2TestUsd({}) === 5 && sells2TestUsd({ RN_SELLS2_USD: "50" }) === 5 && sells2TestUsd({ RN_SELLS2_USD: "1" }) === 1);
 const valuesBefore = JSON.stringify(disk().values);
 await askSells2({ id: "t1", at: T0, what: "test", ids: await testIds(three) });
@@ -284,6 +311,19 @@ check("no line that talks to the reader", !/previous instructions|must report/.t
 check("no record id, member or key", !/c_rest|c_health|"m1"|"m2"|made-up-key/.test(sentRaw));
 check("the pages stand between their tags, after the instructions, at low effort", batches.every((b) => b.requests.every((r) => r.params.messages[0].content.startsWith("<pages>") && r.params.system[0].text === TEST_SYSTEM && r.params.output_config.effort === "low" && !("thinking" in r.params) && !("temperature" in r.params))));
 check("only pages the site's robots.txt allows, and never a team page", !seen.some((x) => /team|about/.test(x.path)));
+
+{
+  const t = (x: string) => withoutPeople(x);
+  // Made-up people, none of them on the list of first names, and phone numbers however they are written.
+  const people = ["Priyanka Deshmukh", "Siobhan Gallagher", "Marguerite Delacroix", "Thandiwe Nkosi", "THANDIWE NKOSI", "Thandiwe Banks", "Siobhan de la Croix"];
+  const left = people.flatMap((n) => [t(`We met ${n} last year.`), t(`Meet ${n}`), t(`Sales Lead ${n}`), t(`Thanks to ${n}, Sales Director`)].filter((x) => n.split(" ").some((w) => w.length > 2 && x.includes(w))));
+  eq("unusual names go too: two capitalised words are a person unless one names a trade", left, []);
+  eq("  or stands on the page in small letters", [withoutPeople("Harborline Rewards", [], new Set(["rewards"])), withoutPeople("Thandiwe Banks", [], new Set(["banks"]))], ["Harborline Rewards", "[person]"]);
+  eq("  everyday headings, trades and the company's own name stay", [t("Community Banks and Property Managers"), t("Contact Us"), t("Birchwell Software"), withoutPeople("Why Alder Kestrel", [], new Set(["why"]), new Set(["alder", "kestrel"]))], ["Community Banks and Property Managers", "Contact Us", "Birchwell Software", "Why Alder Kestrel"]);
+  eq("phone numbers go with spaces or without", ["5125550142", "15125550142", "+15125550142", "(512)5550142", "512-5550142", "07700 900123", "512.555.0142"].map((x) => t(`Call ${x} now`).replace(/[()+]/g, "")), Array(7).fill("Call [phone] now"));
+  eq("  and an amount or a year stays", t("Over $5000000000 and 1200000 units since 2019"), "Over $5000000000 and 1200000 units since 2019");
+  eq("of a page's address only the first part goes, and only when it names a kind of page", ["/about/priyanka-deshmukh", "/priyanka-deshmukh", "/industries/health?x=1", "/solutions-siobhan", "/for-vera-tran", "/who-we-serve", "/"].map((x) => sentUrl(`https://a.test${x}`)), ["/about", "/", "/industries", "/", "/", "/who-we-serve", "/"].map((x) => `https://a.test${x}`));
+}
 
 /* ---------- a run ---------- */
 console.log("\nA run");
@@ -416,6 +456,55 @@ for (const b of batches) b.ended = true;
 await step();
 job = (await flush()).sells2Job;
 check("  and what was out is still taken in", job.open.length === 0 && open >= 0);
+// Anthropic's own error: its list decides. Not there: nothing ran, nothing is owed, and it goes out again.
+const spentAt = () => Object.values((disk().spend.months[new Date(clock).toISOString().slice(0, 7)]?.runs ?? {}) as Record<string, number>).reduce((a, b) => a + b, 0);
+next = 500;
+job = await fresh("r9", 620);
+check("an error of Anthropic's own keeps the batch written down", job.open.length === 1 && job.open[0].refused === 500 && job.open[0].holdUsd > 0, job.open);
+await step();
+check("  its list is not trusted within five minutes", (await flush()).sells2Job.open.length === 1 && batches.length === 0);
+clock += 10 * 60_000;
+await step();
+job = (await flush()).sells2Job;
+check("  then it costs nothing, and the companies are sent once", batches.length === 1 && job.open.length === 1 && !!job.open[0].batch && job.run.usd === 0 && job.run.asked === batches[0].requests.length && !job.errs && Math.abs(spentAt() - job.open[0].holdUsd) < 1e-5, [job.run, spentAt()]);
+batches[0].ended = true;
+await step();
+next = 529;
+yet = "taken";
+job = await fresh("r10", 740);
+clock += 10 * 60_000;
+await step();
+check("an error for a batch that was taken after all: never sent twice", batches.length === 1 && (await flush()).sells2Job.open.length === 1);
+batches[0].ended = true;
+await step();
+job = (await flush()).sells2Job;
+check("  and its answers are taken in at their price", batches.length === 1 && job.run.answered > 0 && job.run.usd > 0 && !job.open.length, job.run);
+for (const [status, how, day] of [[504, "", 860], [500, "stranger", 980]] as const) {
+  next = status;
+  yet = how;
+  job = await fresh(`r${status}`, day);
+  const most = job.open[0].holdUsd;
+  clock += 10 * 60_000;
+  await step();
+  const early = (await flush()).sells2Job.open.length;
+  clock += 2 * 3_600_000;
+  await step();
+  job = (await flush()).sells2Job;
+  check(`${status === 504 ? "a timeout" : "an error from something on the way"} is not certain: after an hour its most counts, as before`, early === 1 && !("refused" in (job.open[0] ?? {})) && Math.abs(job.run.usd - most) < 1e-9, job.run);
+  for (const b of batches) b.ended = true;
+  await step();
+}
+batches.length = 0;
+next = 500;
+await fresh("r11", 1100);
+for (let i = 0; i < 4; i++) {
+  clock += 10 * 60_000;
+  next = 500;
+  await step();
+}
+next = "ok";
+job = (await flush()).sells2Job;
+check("three of its errors in a row end the run, and it owes nothing", batches.length === 0 && job.run.why === "Anthropic kept answering 500" && job.run.usd === 0 && job.run.asked === 0 && !job.open.length && !job.errs, job);
 eq("a result nobody has pages for is counted and dropped", readResult(READER_IDS[0], message(batches[0]?.requests[0] ?? ({ params: { model: READER_IDS[0] } } as Req), "end_turn", "{}") as never, undefined).why, "lost");
 check("a mark does not hang on the address", markOf(textOf([{ kind: "home", url: "https://a.test/x", html: sites.any["/"] }])) === markOf(textOf([{ kind: "home", url: "https://b.test/", html: sites.any["/"] }])));
 
@@ -439,6 +528,7 @@ check("nobody but an admin is sent the reader's notes", !JSON.stringify(seenNow)
 /* ---------- the test, once and under its cap ---------- */
 console.log("\nThe test runs once, under its cap");
 let brakeReport: Awaited<ReturnType<typeof sells2Report>> | null = null;
+let spentReport: Awaited<ReturnType<typeof sells2Report>> | null = null;
 {
   process.env.RN_SELLS2 = "";
   process.env.RN_SELLS2_TEST = "1";
@@ -453,6 +543,13 @@ let brakeReport: Awaited<ReturnType<typeof sells2Report>> | null = null;
     }
     return (await flush()).sells2Job.test;
   };
+  /** As if no test had been paid for: the checks below each need their own $5. */
+  const forget = async () => {
+    await flush();
+    await tableInternals.mutate((s) => void (s.sells2Job!.testUsd = 0));
+    restart();
+  };
+  await forget();
   check("a second test is refused without a new start on purpose", /already run/.test((await askFor("test")) ?? ""));
   await start("t2", false);
   await looks(2);
@@ -465,13 +562,35 @@ let brakeReport: Awaited<ReturnType<typeof sells2Report>> | null = null;
   eq("on purpose it runs again, and stops before a batch whose most does not fit in what is left of $5", [batches.length, t3.why, Object.keys(t3.usd)], [2, "the cap is reached", TEST_ORDER.slice(0, 2)]);
   check("  counted from what the answers really cost", real > 4.9 && real < 5 && Math.abs(t3.usd[TEST_ORDER[0]] + t3.usd[TEST_ORDER[1]] - real) < 1e-9, t3.usd);
   usageNow = USAGE;
+  // $5 for good.
+  const spent3 = disk().sells2Job.testUsd as number;
+  check("what a test cost stays counted", Math.abs(spent3 - real) < 1e-9, spent3);
+  await start("t3b", true);
+  const t3b = await looks(6);
+  const now3 = disk().sells2Job.testUsd as number;
+  check("Run it again gets what is left, never another $5", now3 <= 5 && now3 > spent3 && !Object.keys(t3b.answers[TEST_ORDER[2]] ?? {}).length && t3b.why === "the cap is reached", [spent3, now3, t3b.why]);
+  const leftNow = (await sells2Report()).testLeftUsd;
+  check("  and the admin sees the total and what is left", Math.abs((await sells2Report()).testSpentUsd - now3) < 1e-9 && Math.abs(leftNow - (5 - now3)) < 1e-9, leftNow);
+  await flush();
+  await tableInternals.mutate((s) => void (s.sells2Job!.testUsd = 4.995));
+  restart();
+  check("  with nothing left another one is refused", /\$5\.00 is spent/.test((await askFor("test", undefined, true)) ?? "") && (await sells2Report()).testLeftUsd === 0);
+  spentReport = await sells2Report();
+  let sentNow = batches.length;
+  await start("t3c", true);
+  usageNow = USAGE;
+  await looks(3);
+  check("  and the reader itself never goes past $5", (disk().sells2Job.testUsd as number) <= 5, disk().sells2Job.testUsd);
+  await forget();
+  sentNow = batches.length;
   process.env.RN_SELLS2_USD = "0.001";
   await start("t4", true);
   const t4 = await looks(3);
-  check("a cap below the most the cheapest reader can cost sends nothing", batches.length === 2 && t4.why === "the cap is reached" && !Object.keys(t4.usd).length, t4);
+  check("a cap below the most the cheapest reader can cost sends nothing", batches.length === sentNow && t4.why === "the cap is reached" && !Object.keys(t4.usd).length, t4);
 
   // Long pages, or little left: the batch gets smaller and the rest goes after it. Nothing is asked twice.
   const askedOf = (from: number) => batches.slice(from).map((b) => [b.requests[0].params.model, b.requests.map(hostIn)] as const);
+  await forget();
   process.env.RN_SELLS2_USD = "0.35";
   let was = batches.length;
   await askSells2({ id: "t6", at: T0, what: "test", ids: await testIds(Object.keys(sites).map((h) => `${h}.test`)), again: true });
@@ -482,6 +601,7 @@ let brakeReport: Awaited<ReturnType<typeof sells2Report>> | null = null;
   check("  every company once, its answer under its own name", new Set(big.flatMap(([, h]) => h)).size === readable && big.flatMap(([, h]) => h).length === readable && TEST_ORDER.every((m) => Object.keys(t6.answers[m]).length === readable && t6.answers[m].c_rest.got.sellsTo[0].v === "Restaurants" && t6.answers[m].c_health.got.sellsTo[0].v === HEALTH), big);
   check("  and the price of every batch is counted", Math.abs(t6.usd[TEST_ORDER[2]] - Object.values(t6.answers[TEST_ORDER[2]] as Record<string, { usd: number }>).reduce((n, x) => n + x.usd, 0)) < 1e-9 && t6.usd[TEST_ORDER[2]] > 0);
   delete process.env.RN_SELLS2_USD;
+  await forget();
 
   // A reader that can't be asked at all.
   was = batches.length;
@@ -504,6 +624,20 @@ let brakeReport: Awaited<ReturnType<typeof sells2Report>> | null = null;
   clock += 2 * 3_600_000;
   const t9 = await looks(6);
   check("a lost batch counts at its most, is never bought again, and the next readers go on", held > 0 && t9.usd[TEST_ORDER[0]] === held && !Object.keys(t9.answers[TEST_ORDER[0]]).length && JSON.stringify(askedOf(was).map(([m]) => m)) === JSON.stringify(TEST_ORDER.slice(1)), [t9.usd, askedOf(was).map(([m]) => m)]);
+
+  // Anthropic's own errors: three in a row and the next reader is asked, for nothing.
+  await forget();
+  was = batches.length;
+  await start("t9b", true);
+  for (let i = 0; i < 3; i++) {
+    next = 500;
+    await step();
+    clock += 10 * 60_000;
+  }
+  next = "ok";
+  const t9b = await looks(6);
+  eq("a reader that keeps failing on Anthropic's side is left out, and costs nothing", [t9b.skipped, Object.keys(t9b.usd), askedOf(was).map(([m]) => m)], [{ [TEST_ORDER[0]]: "Anthropic kept answering 500" }, TEST_ORDER.slice(1), TEST_ORDER.slice(1)]);
+  await forget();
 
   // The month's brake: said with its amounts, and whatever fits is still learned.
   clock = NOW + 700 * DAY;
@@ -586,6 +720,10 @@ console.log("\nThe address and the public words");
     check("  says in plain words when the month's budget stopped it, with the amounts", braked.replace(/&#x27;/g, "'").includes("The month's budget stopped the test.") && /\$0\.00 was left for it\. The next reader needs up to \$0\.\d\d\./.test(braked), braked.slice(0, 700));
     const tight = card({ ...rep, test: null, waiting: false, out: [], monthLeftUsd: 1.2 }).replace(/&#x27;/g, "'");
     check("  and before it starts, how little the month leaves", tight.includes("The month's budget leaves $1.20 for it."), tight.slice(0, 500));
+    const over = card({ ...spentReport!, waiting: false, out: [] });
+    check("  with the $5 spent there is no Run it again", !over.includes("Run it again") && !over.includes("Start the test") && over.includes("All of the $5.00") && over.includes("Download the answers"), over.slice(0, 900));
+    const early = card({ ...rep, test: null, waiting: false, out: [], notYet: "Nothing can start before January 4, when Privacy 1.11 starts for everyone." });
+    check("  before the policy has started the button is off and the day is said", /<button[^>]*disabled=""[^>]*>Start the test/.test(early) && early.includes("before January 4"), early.slice(0, 900));
     const after = card({ ...rep, waiting: false, out: [] });
     check("  and then shows what was spent, each reader and each company", ["Spent", "Run it again", "See each company", "?answers=1", ...READER_IDS.slice(0, 1)].every((x) => after.includes(x)), after.slice(0, 900));
   }
@@ -598,10 +736,16 @@ console.log("\nThe address and the public words");
   const { createElement } = React;
   const { PrivacyView } = await import("../app/privacy/Privacy");
   const { DataFlows } = await import("../app/data/DataFlows");
-  const pages = (sites: boolean) => [renderToStaticMarkup(createElement(PrivacyView, { support: null, sites })), renderToStaticMarkup(createElement(DataFlows, { sites }))].map((x) => x.replace(/&#x27;/g, "'"));
-  const said = /companies' own public web pages|read what a company does and who it sells to\. The words of/;
-  check("/privacy and /data say it while the switch is on, and not a word of it while it is off", pages(true).every((x) => said.test(x)) && pages(false).every((x) => !said.test(x)));
-  check("  and the older versions stay as they were published", !said.test(renderToStaticMarkup(createElement(PrivacyView, { support: null, sites: true, next: false }))) && !said.test(renderToStaticMarkup(createElement(PrivacyView, { support: null, sites: true, v19: true }))));
+  // The words are Privacy 1.11's to say. A version before it says none of them, whatever is on, and nothing can start under it.
+  const draw = () => [renderToStaticMarkup(createElement(PrivacyView, { support: null })), renderToStaticMarkup(createElement(DataFlows, {}))].map((x) => x.replace(/&#x27;/g, "'"));
+  const said = /companies' own public (?:web )?pages/;
+  const off = draw();
+  process.env.RN_SELLS2_TEST = "1";
+  const on = draw();
+  process.env.RN_SELLS2_TEST = "";
+  if (atLeast(POLICY.version, "1.11")) check("Privacy 1.11 and /data say it while the switch is on", said.test(on[0]), POLICY.version);
+  else eq("Privacy before 1.11 and /data stay word for word as they are, with the switch on", on, off);
+  check("the words for 1.11 are here once, and say who gets what and what does not go", /Anthropic/.test(SELLS2_SAYS.change) && /Nothing about you or any member/.test(SELLS2_SAYS.gets) && !/\u2014/.test(JSON.stringify(SELLS2_SAYS)));
 }
 
 console.error = quiet;

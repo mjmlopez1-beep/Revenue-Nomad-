@@ -6,7 +6,7 @@
  * locked (someone added it) or visible.
  */
 import type { Cell, CompanyRec, EngagementRec, Friendly, Icp, Me, PersonRec } from "@/lib/tableTypes";
-import { ANY, LIKE_KEYS, likeness, type LikeFacts, type LikeKey } from "@/lib/like";
+import { ANY, LIKE_KEYS, LIKE_RULE, likeness, starts2, type LikeFacts, type LikeKey } from "@/lib/like";
 import { fitParts, icpIsBlank, nearIcp, type FitFacts } from "@/lib/idealClient";
 import {
   BUSINESS_MODELS, ENGAGEMENT_TYPES, FRACTIONAL_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES,
@@ -960,6 +960,11 @@ export function likeFactsOf(tokens: readonly string[]): LikeFacts {
   LIKE2_CACHE.set(key, out);
   return out;
 }
+/**
+ * The new rule reads this profile: it is on (`two`), the profile was made while it was, and it has an industry or customers
+ * to start from. Else the older rule does, so a list saved before the switch stays as it was.
+ */
+export const likeTwo = (tokens: readonly string[], two: boolean): boolean => two && tokens.includes(LIKE_RULE) && starts2(likeFactsOf(tokens));
 /** A company's values as the new rule reads them: what shows to the member on its record, and what its own pages add. */
 export function likeFactsAt(i: CoInfo): LikeFacts {
   let had = factsAt.get(i);
@@ -1009,7 +1014,7 @@ export function likeShared(parts: ReturnType<typeof likeParts>, r: Row): LikeTra
  * A company like the profile: not a seed, not in the member's pipeline, sharing at least `min` traits.
  * `countries`: the member's country choice (their ideal client's). With one set, a company on file in
  * another country is left out, and a company with no country on file stays (nothing says it is elsewhere).
- * `two`: read by the new rule (Me.like2, lib/like.ts), where the number of traits decides nothing.
+ * `two`: read by the new rule (Me.like2, lib/like.ts) when it can (likeTwo), where the number of traits decides nothing.
  */
 export function likeTest(tokens: readonly string[], countries: readonly string[] = [], two = false): (r: Row) => boolean {
   const parts = likeParts(tokens);
@@ -1020,7 +1025,7 @@ export function likeTest(tokens: readonly string[], countries: readonly string[]
     const c = countryOf(r.i.c);
     return !c || want.has(countryKey(c));
   };
-  if (two) {
+  if (likeTwo(tokens, two)) {
     const p = likeFactsOf(tokens);
     return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && here(r) && likeness(p, likeFactsAt(r.i)).match;
   }

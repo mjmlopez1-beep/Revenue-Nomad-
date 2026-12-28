@@ -19,10 +19,10 @@
  */
 import type { IcpDropped, Me } from "@/lib/tableTypes";
 import {
-  EMPTY_FILTERS, LIKE_TRAITS, applyFilters, likeFactsAt, likeFactsOf, likeParts, likeShared, mySeats, regionOf, repeatHirer, rowsFor, sellsToOf, shown,
+  EMPTY_FILTERS, LIKE_TRAITS, applyFilters, likeFactsAt, likeFactsOf, likeParts, likeShared, likeTwo, mySeats, regionOf, repeatHirer, rowsFor, sellsToOf, shown,
   type CoInfo, type Filters, type LikeTrait, type Row,
 } from "../model";
-import { ANY, likeWhy, likeness, type LikeKey } from "@/lib/like";
+import { ANY, LIKE_RULE, likeWhy, likeness, type LikeKey } from "@/lib/like";
 import { RN_EMPLOYEES, RN_REVENUE, industryWords } from "@/lib/tableFields";
 
 /** The member's default seeds: the companies of their own seats, in order, each once. */
@@ -82,7 +82,7 @@ export function profileOf(seeds: CoInfo[], dropped?: IcpDropped | null, two = fa
 function moreTokens(seeds: CoInfo[]): string[] {
   const all = seeds.map(likeFactsAt);
   const of = (k: LikeKey, p: string) => [...new Set(all.flatMap((f) => f[k]))].map((v) => `${p}:${v}`);
-  return [...(all.some((f) => f.sellsTo.includes(ANY)) ? [`a:${ANY}`] : []), ...of("what", "w"), ...of("customerSize", "c"), ...of("model", "b"), ...of("team", "t")];
+  return [LIKE_RULE, ...(all.some((f) => f.sellsTo.includes(ANY)) ? [`a:${ANY}`] : []), ...of("what", "w"), ...of("customerSize", "c"), ...of("model", "b"), ...of("team", "t")];
 }
 /** The trait on the page that each of the new rule's extra tokens goes with. */
 const GOES_WITH: Partial<Record<LikeTrait, string[]>> = { industry: ["w:"], sellsTo: ["a:", "c:", "b:", "t:"] };
@@ -175,7 +175,7 @@ function rankLike2(rows: Row[], tokens: string[], seeds: CoInfo[]): LikeRow[] {
 
 /** Rows ranked by how many traits they share (most first), then by how often they hire fractionals. */
 export function rankLike(rows: Row[], tokens: string[], seeds: CoInfo[] = [], two = false): LikeRow[] {
-  if (two) return rankLike2(rows, tokens, seeds);
+  if (likeTwo(tokens, two)) return rankLike2(rows, tokens, seeds);
   const p = likeParts(tokens);
   const seen = new Set<string>();
   const out: LikeRow[] = [];

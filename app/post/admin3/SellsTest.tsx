@@ -26,17 +26,21 @@ export function SellsTestCard({ d, start, stop, busy }: { d: Sells2Report; start
   const [ask, setAsk] = useState(false);
   const t = d.test;
   const going = d.waiting || (!!t && !t.endedAt) || d.out.some((b) => b.test);
-  const spent = t ? Object.values(t.usd).reduce((a, b) => a + b, 0) : 0;
   const cap = usd(d.testCapUsd);
-  const low = d.monthLeftUsd < d.testCapUsd;
+  const low = d.monthLeftUsd < d.testLeftUsd;
+  const none = d.testLeftUsd <= 0;
   // One line under the headline, and only when there is something to say.
   const line = ask
-    ? `Start it now? It can cost up to ${low ? usd(d.monthLeftUsd) : cap}.`
-    : !going && t?.brake
-      ? `${usd(t.brake.leftUsd)} was left for it. The next reader needs up to ${usd(t.brake.needUsd)}.`
-      : !going && low
-        ? `The month's budget leaves ${usd(d.monthLeftUsd)} for it.`
-        : null;
+    ? `Start it now? It can cost up to ${usd(low ? d.monthLeftUsd : d.testLeftUsd)}.`
+    : going || none
+      ? null
+      : d.notYet
+        ? d.notYet
+        : t?.brake
+          ? `${usd(t.brake.leftUsd)} was left for it. The next reader needs up to ${usd(t.brake.needUsd)}.`
+          : low
+            ? `The month's budget leaves ${usd(d.monthLeftUsd)} for it.`
+            : null;
   const head = going ? "The test is going." : !t ? "The test of 100 companies hasn't run." : t.brake ? "The month's budget stopped the test." : t.why ? `The test ended early: ${t.why}.` : `The test read ${t.rows.length - t.unread} companies.`;
   return (
     <article className="a3-card" data-a3-sells-test>
@@ -45,7 +49,7 @@ export function SellsTestCard({ d, start, stop, busy }: { d: Sells2Report; start
       {line ? <p>{line}</p> : null}
       {t ? (
         <ul className="a3-list">
-          <Line icon="coin" title="Spent" sub={`Stops at ${cap}`} n={usd(spent)} />
+          <Line icon="coin" title="Spent" sub={none ? `All of the ${cap}` : `Stops at ${cap} for good`} n={usd(d.testSpentUsd)} />
           {Object.entries(t.counts).map(([m, c]) => (
             <Line key={m} icon="search" title={m} sub={`${c.ownIndustry} own industry \u00b7 ${c.anyBusiness} any business \u00b7 ${c.blank} blank \u00b7 ${c.asked - c.answered} no answer \u00b7 ${usd(c.usd)}`} n={`${c.sellsTo} of ${c.asked}`} />
           ))}
@@ -76,8 +80,8 @@ export function SellsTestCard({ d, start, stop, busy }: { d: Sells2Report; start
               Not now
             </button>
           </>
-        ) : (
-          <button type="button" className={`a3-btn${t ? "" : " a3-p"}`} disabled={busy} onClick={() => setAsk(true)}>
+        ) : none ? null : (
+          <button type="button" className={`a3-btn${t ? "" : " a3-p"}`} disabled={busy || !!d.notYet} onClick={() => setAsk(true)}>
             {t ? "Run it again" : "Start the test"}
           </button>
         )}
@@ -98,7 +102,7 @@ export function SellsTestCard({ d, start, stop, busy }: { d: Sells2Report; start
           ))}
         </Fold>
       ) : null}
-      <What>{`Three readers answer for the same public pages of 100 companies: the company's own industry, and who it sells to. The number is how many companies got a named customer. Nothing is saved onto a company. The cheapest reader goes first. The most each batch can cost is checked against ${cap} before it goes. Work like this also stops when the month has spent ${usd(d.monthStopsAtUsd)}. Batches can take up to a day.`}</What>
+      <What>{`Three readers answer for the same public pages of 100 companies: the company's own industry, and who it sells to. The number is how many companies got a named customer. Nothing is saved onto a company. The cheapest reader goes first. The most each batch can cost is checked against what is left of ${cap}, which is for every test together. Work like this also stops when the month has spent ${usd(d.monthStopsAtUsd)}. Batches can take up to a day.`}</What>
     </article>
   );
 }

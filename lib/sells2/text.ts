@@ -8,6 +8,7 @@ import { readPage, type SellPage, type SellPageKind } from "../about/sells";
 import { keptName } from "../leaders/extract";
 import { FUNCTIONS, RN_INDUSTRIES } from "../tableFields";
 import { SYNONYMS } from "../about/synonyms";
+import { ALSO_NAMES, COMMON } from "./common";
 import { GIVEN } from "./given";
 
 /** The most letters kept of each page. */
@@ -16,23 +17,55 @@ export const TEXT_LETTERS = LETTERS.home + LETTERS.industries + LETTERS.customer
 
 const EMAIL = /[A-Za-z0-9._%+-]+\s?(?:@|\[at\]|\(at\))\s?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const PHONE = /(?<![\d$.,])(?:\+\d{1,3}[\s.-]?)?(?:\(\d{2,4}\)|\d{2,4})[\s.-]\d{3,4}[\s.-]\d{3,4}(?!\d)|\+\d[\d\s().-]{7,}\d/g;
+/** Ten digits or more in a row, whatever stands between them: a phone number written without spaces too. */
+const DIGITS = /(?<![\d$.,])\(?\d(?:[\s().-]{0,2}\d){9,}/g;
 const TITLE = String.raw`(?:C[EFOTRMIP]O|CHRO|CISO|Chief\s+\p{L}+(?:\s+\p{L}+)?\s+Officer|(?:Co-?)?[Ff]ounder|President|Owner|Partner|Principal|Chair(?:man|woman)?|Director|(?:Senior\s+|Executive\s+)?(?:VP|Vice President)|Head of|General Manager|Manager|Superintendent|Dr\.?|Attorney|Physician|Coach|Controller|Administrator)`;
 const NAME = String.raw`\p{Lu}[\p{L}'’.-]*(?:\s+\p{Lu}\.?)?\s+\p{Lu}[\p{L}'’-]+`;
 /** "Vera Tran, CEO", "Vera Tran - Head of Sales", "Dr. Vera Tran", "CEO Vera Tran". */
 const NAME_TITLE = new RegExp(String.raw`(${NAME})(?=\s*(?:[,|·–—-]|\bis\b)\s*(?:the\s+|our\s+)?(?:\p{L}+\s+){0,2}${TITLE}(?!\p{L}))`, "gu");
 const TITLE_NAME = new RegExp(String.raw`(?<!\p{L})(?:Dr\.?|Mr\.?|Mrs\.?|Ms\.?|CEO|CFO|COO|CTO|CRO|CMO|[Ff]ounder|President|Superintendent)\s+(${NAME})`, "gu");
-const PAIR = /(?<![\p{L}'’-])(\p{Lu}[\p{L}'’-]+)((?:\s+\p{Lu}\.)?\s+(?:(?:de|la|van|von|der|di|bin|al)\s+)*\p{Lu}[\p{L}'’-]+)(?![\p{L}])/gu;
+/** Capitalised words in a row: "Meet Vera Tran", "Vera de la Tran", "Community Banks". */
+const RUN = /(?<![\p{L}'’-])\p{Lu}[\p{L}'’-]+(?:(?:\s+\p{Lu}\.)?\s+(?:(?:de|la|van|von|der|di|bin|al)\s+)*\p{Lu}[\p{L}'’-]+)+(?!\p{L})/gu;
+const RUN_WORD = /(?:(?:de|la|van|von|der|di|bin|al)\s+)*\p{Lu}[\p{L}'’-]+|\p{Lu}\.(?=\s)/gu;
 const TITLE_LINE = new RegExp(String.raw`^(?:\p{L}+[\s,&]+){0,4}${TITLE}(?!\p{L})`, "u");
 /** "Vera J. Tran": an initial in the middle is always a name. */
 const WITH_INITIAL = /(?<![\p{L}'’-])\p{Lu}[\p{L}'’-]+\s+\p{Lu}\.\s+\p{Lu}[\p{L}'’-]+/gu;
 const GONE = "[person]";
+const NONE: ReadonlySet<string> = new Set();
 /** A line about somebody: what the page says of a person helps nobody read who the company sells to, so all of it stays behind. */
 const ABOUT_PERSON = /(?<!\p{L})(?:he|she|his|her|joins|joined|welcomes|appoints|appointed|founded by|attorney|inducted|weighs in)(?!\p{L})/iu;
 const FIRST_DOES = /(?<!\p{L})(\p{Lu}\p{Ll}+)\s+(?:founded|co-founded|leads|led|joined|spent|started|brings|holds|earned|oversees|served as|is the|is our)(?!\p{L})/gu;
 
-/** The words of a page without its people. `known`: names already on file at the company, taken out wherever they stand. */
-export function withoutPeople(text: string, known: readonly string[] = []): string {
-  let t = text.replace(EMAIL, "[email]").replace(PHONE, "[phone]");
+/**
+ * Two capitalised words beside each other are a person, unless one of them names a trade or stands on the page in small
+ * letters too, or both are everyday words (or the company's own name). It costs some names of products and customers, and lets no unusual name through because no list had it.
+ */
+function namesOut(run: string, small: ReadonlySet<string>, own: ReadonlySet<string>): string {
+  const ws = [...run.matchAll(RUN_WORD)].map((m) => ({ at: m.index, end: m.index + m[0].length, w: m[0].toLowerCase().replace(/^(?:(?:de|la|van|von|der|di|bin|al)\s+)+/, "").replace(/['’]s$/, "") }));
+  const odd = (w: string) => ALSO_NAMES.has(w) || (!TRADE.has(w) && !small.has(w));
+  const plain = (w: string) => COMMON.has(w) || own.has(w) || ALSO_NAMES.has(w) || !odd(w);
+  const twoPlain = (a: string, b: string) => plain(a) && plain(b) && !(ALSO_NAMES.has(a) && ALSO_NAMES.has(b));
+  const gone = ws.map(() => false);
+  for (let i = 0; i + 1 < ws.length; i++) {
+    const given = GIVEN.has(ws[i].w) && !!keptName(run.slice(ws[i].at, ws[i + 1].end));
+    if (given || (odd(ws[i].w) && odd(ws[i + 1].w) && !twoPlain(ws[i].w, ws[i + 1].w))) gone[i] = gone[i + 1] = true;
+  }
+  let out = "";
+  let from = 0;
+  for (let i = 0; i < ws.length; i++) {
+    if (!gone[i]) continue;
+    let k = i;
+    while (gone[k + 1]) k++;
+    out += run.slice(from, ws[i].at) + GONE;
+    from = ws[k].end;
+    i = k;
+  }
+  return out + run.slice(from);
+}
+
+/** The words of a page without its people. `small`: words the page writes in small letters. `own`: the words of the company's own name. `known`: names already on file at the company, taken out wherever they stand. */
+export function withoutPeople(text: string, known: readonly string[] = [], small: ReadonlySet<string> = NONE, own: ReadonlySet<string> = NONE): string {
+  let t = text.replace(EMAIL, "[email]").replace(PHONE, "[phone]").replace(DIGITS, "[phone]");
   for (const k of known) {
     if (k.trim().length < 4) continue;
     t = t.replace(new RegExp(String.raw`(?<!\p{L})${k.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?!\p{L})`, "giu"), GONE);
@@ -40,8 +73,7 @@ export function withoutPeople(text: string, known: readonly string[] = []): stri
   t = t.replace(WITH_INITIAL, GONE);
   t = t.replace(TITLE_NAME, (m, name: string) => m.replace(name, GONE));
   t = t.replace(NAME_TITLE, (m) => (keptName(m) ? GONE : m));
-  t = t.replace(PAIR, (m, first: string) => (GIVEN.has(first.toLowerCase()) && keptName(m) ? GONE : m));
-  return t;
+  return t.replace(RUN, (run) => namesOut(run, small, own));
 }
 
 /** A line that is about a person, once the names are out of it. */
@@ -53,7 +85,7 @@ export function aboutPerson(line: string, said: string): boolean {
 
 /** Words that name trades, buyers and places of work: a capitalised pair with one of them is a menu entry, not a name. */
 const TRADE = new Set(
-  `${RN_INDUSTRIES.join(" ")} ${FUNCTIONS.join(" ")} ${SYNONYMS.map((x) => `${x.prose} ${x.label ?? ""}`).join(" ")} accounting admins advisors agencies agents analytics apps architects associations banks boards brands builders business businesses buyers care center centers centres chains cities clients clinics cloud communities community companies construction consultants contractors creators credit customers dealers dealerships dental dentists departments developers digital districts doctors education electricians employees employers energy engineers enterprise enterprises entrepreneurs equipment events facilities families family farms finance financial firms founders franchises freelancers funds goods government groups growers gyms health healthcare home homeowners homes hospital hospitals hotels industrial industries industry insurance insurers investors labs lawyers leaders learning legal lenders life local logistics machine managers manufacturers manufacturing market markets medical merchants mid midsize midmarket military mobile online operations operators organizations owners parents patients payers payroll people pharmacies physicians plans platform plumbers practices private producers products professionals property providers public real retail retailers sales schools sciences sellers senior service services shippers shops small software solutions startups state stores students suppliers supply teams tech technology trades transportation travel universities utilities venture vendors warehouses wholesale workers works`
+  `${RN_INDUSTRIES.join(" ")} ${FUNCTIONS.join(" ")} ${SYNONYMS.map((x) => `${x.prose} ${x.label ?? ""}`).join(" ")} accounting admins advisors agencies agents analytics apps architects associations banks boards brands builders business businesses buyers care center centers centres chains cities clients clinics cloud communities community companies construction consultants contractors creators credit customers dealers dealerships dental dentists departments developers digital districts doctors education electricians employees employers energy engineers enterprise enterprises entrepreneurs equipment events facilities families family farms finance financial firms founders franchises freelancers funds goods government groups growers gyms health healthcare home homeowners homes hospital hospitals hotels industrial industries industry insurance insurers investors labs lawyers leaders learning legal lenders life local logistics machine managers manufacturers manufacturing market markets medical merchants mid midsize midmarket military mobile online operations operators organizations owners parents patients payers payroll people pharmacies physicians plans platform plumbers practices private producers products professionals property providers public real retail retailers sales schools sciences sellers senior service services shippers shops small software solutions startups state stores students suppliers supply teams tech technology trades transportation travel universities utilities venture vendors warehouses wholesale workers works inc llc llp ltd corp corporation plc pllc holdings ventures partners university college institute academy academies foundation society council association county airport museum church`
     .toLowerCase()
     .split(/[^\p{L}]+/u)
     .filter((w) => w.length > 2),
@@ -73,6 +105,18 @@ export const steers = (line: string): boolean => STEERS.test(line);
 const CUSTOMER_PATH = /\/(?:industr|sector|market|solution|customer|client|who-we|use-case|segment|vertical|for-|for\/)/i;
 /** What every site says and no reader needs. */
 const CHROME = /^(?:skip to|cookie|we use cookies|accept|privacy|terms|all rights reserved|©|copyright|log ?in|sign ?(?:in|up)|subscribe|follow us|menu|search|close|back to top)\b/i;
+/** What an address may say when it leaves: its website, and the first part of the path when that names a kind of page. A deeper part can be a person's name. */
+const SAYS_PAGE = /^(?:about|company|plans?|platform|products?|services?|features?|pricing|who|for|why|home|what)(?:$|[-_])|industr|sector|market|solution|customer|client|use-case|segment|vertical/i;
+export function sentUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const first = u.pathname.split("/")[1] ?? "";
+    const says = SAYS_PAGE.test(first) && first.toLowerCase().split(/[-_]/).every((w) => !GIVEN.has(w) && !ALSO_NAMES.has(w) && (TRADE.has(w) || COMMON.has(w) || SAYS_PAGE.test(w)));
+    return `${u.origin}/${says ? first : ""}`;
+  } catch {
+    return "";
+  }
+}
 /** Cookie notices, and code that a site builder left in the page's words. */
 const NOISE = /\bcookies?\b|[{}<>]|=>|\[\[|\]:|":|\\n|\\u00|@charset|https?:\/\//i;
 
@@ -83,7 +127,7 @@ export interface PageText {
 }
 
 /** One page as lines: its title, its description, headings, the menu entries that name customers, then its running text. */
-function linesOf(p: SellPage, known: readonly string[]): string[] {
+function linesOf(p: SellPage, known: readonly string[], own: ReadonlySet<string>): string[] {
   const r = readPage(p);
   const raw = [r.title, r.desc, ...r.heads, ...r.links.filter((l) => l.text.length >= 3 && l.text.length <= 60 && CUSTOMER_PATH.test(l.path)).map((l) => l.text), ...r.blocks];
   // Words the page writes small somewhere are words, not names.
@@ -98,7 +142,7 @@ function linesOf(p: SellPage, known: readonly string[]): string[] {
     seen.add(k);
     // A name on a line of its own, with a title on the next: a team card or the foot of a quote.
     if (keptName(line) && (GIVEN.has(k.split(" ")[0]) || TITLE_LINE.test(raw[i + 1] ?? "") || loneName(line, small))) return;
-    const said = withoutPeople(line, known);
+    const said = withoutPeople(line, known, small, own);
     if (aboutPerson(line, said)) return;
     if (said.length > left) return;
     left -= said.length + 1;
@@ -107,7 +151,9 @@ function linesOf(p: SellPage, known: readonly string[]): string[] {
   return out;
 }
 
-export function textOf(pages: readonly SellPage[], known: readonly string[] = []): PageText[] {
+/** `known`: people on file at the company. `name`: the company's own. */
+export function textOf(pages: readonly SellPage[], known: readonly string[] = [], name = ""): PageText[] {
+  const own = new Set(name.toLowerCase().split(/[^\p{L}'’-]+/u).filter((w) => w.length > 2));
   const seen = new Set<string>();
   return pages
     .map((p) => {
@@ -120,7 +166,7 @@ export function textOf(pages: readonly SellPage[], known: readonly string[] = []
         /* as it is */
       }
       // The footer and menu of the second page said nothing new.
-      const lines = linesOf(p, known).filter((l) => !seen.has(l.toLowerCase()) && !!seen.add(l.toLowerCase()));
+      const lines = linesOf(p, known, own).filter((l) => !seen.has(l.toLowerCase()) && !!seen.add(l.toLowerCase()));
       return { kind: p.kind, url, lines };
     })
     .filter((p) => p.lines.length);

@@ -27,7 +27,7 @@ import { clayTapWaiting } from "../clayClient";
 import { referOfferFor } from "../company/referOffer";
 import { RecordEnvProvider, recordEnv } from "../company/sections/Record";
 import { defaultSeeds, like2Row, profileOf } from "../find/lookalikes";
-import { likeParts, likeShared, likeTest, shown, type CoInfo, isDemandRole } from "../model";
+import { likeParts, likeShared, likeTest, likeTwo, shown, type CoInfo, isDemandRole } from "../model";
 import { useKnown } from "../network/usePaths";
 import { useWayIn } from "../network/useWays";
 import { useMedia } from "../hooks";
@@ -142,13 +142,15 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
     for (const sid of defaultSeeds(c.infos, me)) {
       const s = sid === id ? null : c.byId.get(sid);
       if (!s || s.c.hidden) continue;
-      if (me.like2) {
-        const tokens = profileOf([s], null, true);
+      const tokens = profileOf([s], null, !!me.like2);
+      if (likeTwo(tokens, !!me.like2)) {
         const r = like2Row({ key: id, i }, tokens);
         if (likeTest(tokens, [], true)({ key: id, i }) && r.shared.length && (!best || r.points > best)) [out, best] = [{ name: s.c.name, same: r.shared.length, of: r.of }, r.points];
         continue;
       }
-      const parts = likeParts(profileOf([s]));
+      // A client read by the new rule goes first: the two counts can't be held against each other.
+      if (best) continue;
+      const parts = likeParts(tokens);
       const same = parts.traits.length ? likeShared(parts, { key: id, i }).length : 0;
       if (same && (!out || same > out.same)) out = { name: s.c.name, same, of: parts.traits.length };
     }

@@ -7,7 +7,7 @@
  *   npx tsx scripts/test-like2.mts
  */
 import type { Cell, CompanyRec, Me } from "../lib/tableTypes";
-import { ANY, NO_FACTS, like2On, likeWhy, likeness, sameWhat, type LikeFacts } from "../lib/like";
+import { ANY, LIKE_RULE, NO_FACTS, like2On, likeWhy, likeness, sameWhat, type LikeFacts } from "../lib/like";
 import { EMPTY_FILTERS, applyFilters, decodeFilters, deriveAll, encodeFilters, likeParts, likeTest, rowsFor } from "../app/post/model";
 import { like2Row, likeFilters, lookalikesFor, profileOf, rankLike, traitChips, withoutTrait } from "../app/post/find/lookalikes";
 import { likeStep } from "../app/onboard/setupModel";
@@ -37,11 +37,21 @@ check("  and stand lower than one with more shared", likeness(client, f({ indust
 check("  and higher than one whose customers are known to differ", likeness(client, f({ industry: ["SaaS"], employees: ["51–200"] })).points > likeness(client, f({ industry: ["SaaS"], employees: ["51–200"], sellsTo: ["Government"] })).points);
 check("known to sell to someone else: the industry and size are not enough", !is({ industry: ["SaaS"], employees: ["51–200"], revenue: ["$5M–$20M"], sellsTo: ["Government"] }));
 check("selling to any business is neither the same nor different", (() => { const l = likeness(client, f({ industry: ["SaaS"], fns: ["Sales"], sellsTo: [ANY] })); return l.match && !l.shared.includes("sellsTo") && !l.missed.includes("sellsTo"); })());
-check("two that sell to any business share their customers", likeness(f({ sellsTo: [ANY], customerSize: ["SMB"] }), f({ sellsTo: [ANY], customerSize: ["SMB"] })).match);
+{
+  const [a, b] = [f({ sellsTo: [ANY], customerSize: ["SMB"], industry: ["SaaS"] }), f({ sellsTo: [ANY], customerSize: ["SMB"], industry: ["Construction"] })];
+  check("any business is nobody's shared customer, and the why line never says it is", !likeness(a, b).match && !likeness(a, b).shared.includes("sellsTo") && likeness(a, a).match && likeWhy(likeness(a, a), a, a) === "Same industry and customers of the same size", likeWhy(likeness(a, a), a, a));
+}
+{
+  // Alike by a Sales hire and an industry as wide as SaaS, and different in all else.
+  const other = f({ sellsTo: ["Government"], what: ["parking permits"], industry: ["SaaS"], customerSize: ["Enterprise"], model: ["B2B"], fns: ["Sales"], employees: ["1,000+"], revenue: ["$100M+"], region: ["Ohio"] });
+  const thin = f({ what: ["parking permits"], industry: ["SaaS"], fns: ["Sales"], customerSize: ["Enterprise"], employees: ["1,000+"], revenue: ["$100M+"], region: ["Ohio"] });
+  check("a match is worth 3 points once the misses are off: one Sales hire in common is not enough", !likeness(client, other).match && likeness(client, thin).points < 3 && !likeness(client, thin).match, [likeness(client, other).points, likeness(client, thin).points]);
+}
 check("a related industry counts, for less, and leads to a match only with the same thing sold", !is({ industry: ["Enterprise Software"], employees: ["51–200"], revenue: ["$5M–$20M"] }) && is({ industry: ["Enterprise Software"], what: ["restaurant payroll"] }));
 check("a client with industry and region alone on file still finds its like", is({ industry: ["SaaS"], region: ["Texas"] }, f({ industry: ["SaaS"], region: ["Texas"] })));
 check("nothing on file on either side is never a match", !is({}) && !is({ industry: ["SaaS"] }, NO_FACTS));
 check("what it sells is read by the words that say something", sameWhat("payroll software", "payroll for restaurants") && !sameWhat("payroll software", "billing software") && !sameWhat("commercial roofing", "commercial cleaning") && !sameWhat("software platform", "software platform"));
+check("  the product, and not whom it is for", !sameWhat("Data analytics for hospitals", "data entry for hospitals") && !sameWhat("hospital data analytics", "hospital data entry") && !sameWhat("data tools", "data entry") && sameWhat("data analytics for hospitals", "data analytics for banks"));
 const why = (x: Partial<LikeFacts>) => { const l = likeness(client, f(x)); return likeWhy(l, client, f(x)); };
 check("the why line names the customers first", why({ sellsTo: ["Restaurants"], industry: ["SaaS"], employees: ["51–200"], region: ["Texas"] }) === "Also sells to Restaurants, same industry and same size", why({ sellsTo: ["Restaurants"], industry: ["SaaS"], employees: ["51–200"], region: ["Texas"] }));
 check("  what it sells in its own words", why({ industry: ["SaaS"], what: ["payroll for cafes"] }) === "Also sells payroll for cafes and same industry", why({ industry: ["SaaS"], what: ["payroll for cafes"] }));
@@ -83,8 +93,8 @@ const EMPTY: Cell = { s: "empty" };
 const SIZES = ["11–50", "51–200", "201–500"];
 const REV = ["$1M–$5M", "$5M–$20M", "$20M–$50M"];
 const PLACES = ["Austin, TX", "Columbus, OH", "Denver, CO", "Boston, MA"];
-/** `told`: how many companies have what they sell and to whom on file. */
-function world(told: number): { recs: CompanyRec[]; kind: Map<string, number> } {
+/** `told`: how many companies have what they sell and to whom on file. `read`: by the second reader, who alone says what they sell. */
+function world(told: number, read = true): { recs: CompanyRec[]; kind: Map<string, number> } {
   seedN = 7;
   const kind = new Map<string, number>();
   const recs = Array.from({ length: 200 }, (_, n) => {
@@ -104,7 +114,7 @@ function world(told: number): { recs: CompanyRec[]; kind: Map<string, number> } 
       name: `Made-up ${n}`,
       iconDomain: null,
       cells: { website: EMPTY, industry: mine ? val(ind) : put(ind, 0.95), employees: mine ? val(pick(SIZES)) : put(pick(SIZES), 0.85), revenue: mine ? val(pick(REV)) : put(pick(REV), 0.6), hq: mine ? val(pick(PLACES)) : put(pick(PLACES), 0.9), sellsTo: own ? val(k.to || "") : EMPTY, customerSize: own ? put(k.size, 0.6) : EMPTY, businessModel: own ? val(k.model) : EMPTY },
-      ...(own ? { sellsMore: { what: k.what } } : {}),
+      ...(own && read ? { sellsMore: { what: k.what } } : {}),
       friendly: { score: 30, tier: "Medium", fractional: 1, open: 0, functions: hired ? [fn] : [], operators: 0, recent: 0 },
       engagements: hired ? [{ id: `e_${n}`, source: "", verified: false, cells: { function: val(fn), status: val("Ended"), type: val("Fractional"), start: val("2025-09") }, people: [], ...(mine ? { yours: true } : {}) }] : [],
       people: [],
@@ -118,9 +128,9 @@ function world(told: number): { recs: CompanyRec[]; kind: Map<string, number> } 
   return { recs, kind };
 }
 const meOf = (two: boolean) => ({ id: "m1", function: "Sales", icp: null, savedViews: [], benchRates: [], earnCap: 25, ...(two ? { like2: true } : {}) }) as unknown as Me;
-interface Score { listed: number; right: number; precision: number; recall: number; top5: number }
-function score(told: number, two: boolean): Score {
-  const { recs, kind } = world(told);
+interface Score { listed: number; right: number; precision: number; recall: number; top5: number; empty: number }
+function score(told: number, two: boolean, read = true): Score {
+  const { recs, kind } = world(told, read);
   const infos = deriveAll(recs);
   const me = meOf(two);
   let listed = 0;
@@ -135,16 +145,20 @@ function score(told: number, two: boolean): Score {
     top += hits.slice(0, 5).filter(Boolean).length;
     topOf += 5;
   }
+  // Every one of the 200 as somebody's one client: whose list has nobody on it.
+  const empty = recs.filter((c) => !lookalikesFor(infos, me, [c.id]).ranked.length).length;
   const all = 200 - KINDS.length;
-  return { listed, right, precision: right / Math.max(1, listed), recall: right / all, top5: top / topOf };
+  return { empty, listed, right, precision: right / Math.max(1, listed), recall: right / all, top5: top / topOf };
 }
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 const table: Record<string, { old: Score; now: Score }> = {};
-for (const told of [0.11, 0.6, 0.9]) {
-  const [old, now] = [score(told, false), score(told, true)];
-  table[told] = { old, now };
-  for (const [w, x] of [["old", old], ["new", now]] as const) console.log(`     ${pct(told)} of companies say who they sell to, ${w} rule: ${x.listed} listed, ${pct(x.precision)} right; ${pct(x.recall)} of the right ones listed; ${pct(x.top5)} of the first five right`);
+for (const [told, read] of [[0.11, false], [0.11, true], [0.6, true], [0.9, true]] as const) {
+  const [old, now] = [score(told, false, read), score(told, true, read)];
+  table[read ? told : "today"] = { old, now };
+  for (const [w, x] of [["old", old], ["new", now]] as const) console.log(`     ${pct(told)} of companies say who they sell to${read ? "" : ", and none what they sell"}, ${w} rule: ${x.listed} listed, ${pct(x.precision)} right; ${pct(x.recall)} of the right ones listed; ${pct(x.top5)} of the first five right; ${x.empty} of 200 clients get an empty list`);
 }
+check("before the second reader has read anything, more of what is listed is right than before", table.today.now.precision > table.today.old.precision && table.today.now.top5 >= table.today.old.top5, table.today);
+check("the new rule leaves no more clients with an empty list than the older one", Object.values(table).every(({ old, now }) => now.empty <= old.empty), table);
 for (const told of [0.11, 0.6, 0.9]) {
   const { old, now } = table[told];
   check(`with ${pct(told)} told, more of what is listed is right than before`, now.precision > old.precision, table[told]);
@@ -162,12 +176,21 @@ const off = meOf(false);
 const seed = infos[0];
 const t2 = profileOf([seed], null, true);
 const t1 = profileOf([seed]);
-check("with the switch off, the profile is the one it was", !t1.some((t) => /^[acwbt]:/.test(t)) && JSON.stringify(t2.filter((t) => !/^[acwbt]:/.test(t))) === JSON.stringify(t1), { t1, t2 });
+check("with the switch off, the profile is the one it was", !t1.some((t) => /^[acwbt]:/.test(t)) && !t1.includes(LIKE_RULE) && JSON.stringify(t2.filter((t) => !/^[acwbtk]:/.test(t))) === JSON.stringify(t1), { t1, t2 });
 check("the older rule passes over the new tokens, so a list saved with them reads the same once it is off", (() => { const a = likeTest(t1); const b = likeTest(t2); return rowsFor("companies", infos).every((r) => a(r) === b(r)); })());
 check("the page shows the same traits as before", JSON.stringify(traitChips(t1)) === JSON.stringify(traitChips(t2)) && JSON.stringify(likeParts(t1).traits) === JSON.stringify(likeParts(t2).traits));
 check("the tokens keep their way through an address", JSON.stringify(decodeFilters(encodeFilters({ ...EMPTY_FILTERS, like: t2 })).like) === JSON.stringify(t2));
 const none = withoutTrait(withoutTrait(t2, "sellsTo"), "industry");
-check("with its customers and industry turned off nothing is alike", !none.some((t) => /^[siacwbt]:/.test(t)) && applyFilters(rowsFor("companies", infos), likeFilters(none), "all", "", on, true).rows.length === 0, none);
+const listOf = (tokens: string[], me: Me) => applyFilters(rowsFor("companies", infos), likeFilters(tokens), "all", "", me, true).rows.map((r) => r.i.c.id);
+{
+  const t0 = withoutTrait(withoutTrait(t1, "sellsTo"), "industry");
+  check("with its customers and industry turned off the older rule reads it: never an empty list for that", listOf(none, on).length > 0 && JSON.stringify(listOf(none, on)) === JSON.stringify(listOf(t0, off)), [listOf(none, on).length, listOf(t0, off).length]);
+  check("  and ranks it, with none of the new rule's marks", rankLike(applyFilters(rowsFor("companies", infos), likeFilters(none), "all", "", on, true).rows, none, [seed], true).every((r) => r.share === undefined && /^Same |repeat/.test(r.why)));
+  const bare = deriveAll(recs.map((r) => ({ ...r, cells: { ...r.cells, industry: EMPTY, sellsTo: EMPTY } }) as CompanyRec));
+  const same = bare.slice(0, 40).map((b) => [lookalikesFor(bare, on, [b.c.id]).ranked.length, lookalikesFor(bare, off, [b.c.id]).ranked.length]);
+  check("  a client with neither on file gets the older rule's list", same.every(([a, b]) => a === b) && same.some(([a]) => a > 0), same);
+}
+check("a list saved before the switch stays as it was once it is on, and a new one is read by the new rule", JSON.stringify(listOf(t1, on)) === JSON.stringify(listOf(t1, off)) && JSON.stringify(listOf(t2, on)) !== JSON.stringify(listOf(t1, on)) && rankLike(rowsFor("companies", infos), t1, [seed], true).every((r) => r.share === undefined));
 const ranked = lookalikesFor(infos, on, ["c_0"]).ranked;
 check("the best match says why in plain words", /^Also sells to /.test(ranked[0]?.why ?? "") && ranked[0].like === "Made-up 0", ranked[0]?.why);
 check("a match counts only the traits on file on both sides", ranked.every((r) => r.of !== undefined && r.shared.length <= r.of && r.of <= likeParts(t2).traits.length));

@@ -38,7 +38,7 @@ export const sells2On = (env: Env = process.env): boolean => /^(1|on|true|yes)$/
 export const sells2TestOn = (env: Env = process.env): boolean => /^(1|on|true|yes)$/i.test((env.RN_SELLS2_TEST ?? "").trim());
 /** Either: the public pages say where the words go, and the timer looks. */
 export const sells2Any = (env: Env = process.env): boolean => sells2On(env) || sells2TestOn(env);
-/** The most one test may cost, all its models together. RN_SELLS2_USD can lower it and never raise it. */
+/** The most the test may ever cost: every test there has been and all their models together (owner: $5 in total). RN_SELLS2_USD can lower it and never raise it. */
 const TEST_USD = 5;
 export const sells2TestUsd = (env: Env = process.env): number => Math.min(TEST_USD, sells2RunUsd(env));
 /** The model that reads, or null when the setting names one with no price here: a run whose cost can't be counted never starts. */
