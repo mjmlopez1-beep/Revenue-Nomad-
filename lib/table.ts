@@ -117,7 +117,7 @@ import type {
   ScanSummary, View,
 } from "./tableTypes";
 import { BEFORE_MAX, CLIENT_COUNTS, SIZE_NOT_ON_FILE, type ConfirmItem, type ConfirmQueue, type PlanView } from "./tableTypes";
-import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceResult } from "./scanTypes";
+import type { DigestData, DigestHires, PostingCheckResult, ScanApplyResult, ScanCollectResult, ScanSourceNote, ScanSourceResult } from "./scanTypes";
 import { companyNow, listedNow, roleNow, type OpenFacts } from "./openNow";
 import { companyHiring, countsAsDemand, handName, kindNow, OPP_KINDS, throughAnother, type OppClass, type OppKind, type PosterKind } from "./oppKind";
 import { followsHires, hireMonth, startMs } from "./hired";
@@ -694,6 +694,14 @@ interface BoardHealth {
   lowSince?: string;
   /** Since when it has answered with under half its baseline, none at all included, on every run: the first such run says nothing of the roles it left out. */
   shortAt?: string;
+  /** Postings it usually gives: how many it answered with on its last run that gave at least half as many as before. */
+  usual?: number;
+  /** Since when it has answered with under half of `usual` on every run. */
+  fewSince?: string;
+  /** The last run it gave any posting on. */
+  gaveAt?: string;
+  /** It gave, or matched, under half of its usual for the second run in a row. */
+  low?: true;
   /** The last run that named it. */
   at?: string;
 }
@@ -11051,7 +11059,7 @@ const lastOkOf = (scan: ScanState): string | null =>
 /** Each board the scan has read, for Pilot metrics. */
 const scanBoards = (scan: ScanState): NonNullable<AdminStats["boards"]> =>
   Object.entries(scan.boards ?? {})
-    .map(([source, b]) => ({ source, healthy: b.healthy, lastOkAt: b.lastOkAt, baseline: b.baseline }))
+    .map(([source, b]) => ({ source, healthy: b.healthy, lastOkAt: b.lastOkAt, baseline: b.baseline, workedAt: b.gaveAt ?? b.lastOkAt, ...(b.low ? { low: true as const } : {}) }))
     .sort((a, b) => a.source.localeCompare(b.source));
 
 /** The weekly email is on: an email provider is set up and RN_DIGEST is not 0. */
@@ -18259,6 +18267,20 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
       const b = ownOf(boards, x.source) ?? (boards[x.source] = { baseline: 0, lastOkAt: null, healthy: false });
       b.at = now;
       const answered = !x.error && x.fetched > 0;
+      // A board that gave postings before and gives none was not read: its page moved, or its markup did (Dec 2026, a board's
+      // home page: 0 for three weeks, and no one was told). One that only ever has a posting or two can be empty.
+      const usual = b.usual ?? b.fetched ?? 0;
+      if (!answered && !x.error && (b.gaveAt || b.lastOkAt) && !(usual > 0 && usual <= SMALL_BOARD)) x.error = "No postings read";
+      const few = answered && usual > SMALL_BOARD && x.fetched * 2 < usual;
+      if (few) b.fewSince ??= now;
+      if (answered) {
+        b.gaveAt = now;
+        // Few on every run for three weeks: the board got smaller.
+        if (!few || nowMs - Date.parse(b.fewSince!) >= BASELINE_RESET_AFTER) {
+          b.usual = x.fetched;
+          delete b.fewSince;
+        }
+      }
       b.healthy = answered && x.matched > 0 && x.matched * 2 >= b.baseline;
       // A board that only ever lists a role or two matches none when its one posting comes down.
       // That run is clean when it answered with about as many listings as on its last clean run.
@@ -18289,12 +18311,24 @@ async function storeScan(found: ScanCollectResult, nowIso: string | undefined, m
         if (b.shortAt && nowMs - Date.parse(b.shortAt) >= MISS_GAP) counted.add(x.source);
         else b.shortAt ??= now;
       }
+      const twice = (since: string | undefined) => !!since && nowMs - Date.parse(since) >= MISS_GAP;
+      if (answered && (twice(b.fewSince) || (!b.healthy && b.baseline > SMALL_BOARD && twice(b.shortAt)))) b.low = true;
+      else delete b.low;
+      const worked = b.gaveAt ?? b.lastOkAt;
+      if (x.error) (res.notes ??= []).push({ source: x.source, what: "failed", why: x.error, worked });
+      else if (b.low) {
+        const [n, of, word] = twice(b.fewSince) ? [x.fetched, usual, "postings"] : [x.matched, b.baseline, "roles kept"];
+        (res.notes ??= []).push({ source: x.source, what: "low", why: `${n} ${word}, usually ${of}`, worked });
+      }
     }
     for (const [name, b] of Object.entries(boards)) if (nowMs - Date.parse(b.at ?? now) > BOARD_FORGET_AFTER) delete boards[name];
 
     // The links each company's own career page listed in this scan: a role the screen passes over is still posted there.
     const listedAt = new Map<string, Set<string>>();
+    /** Links a board of fractional work still lists, too old to come in as new. */
+    const stillUp = new Set((Array.isArray(found?.stillUp) ? found.stillUp : []).slice(0, SCAN_MAX_ROLES).map((u) => keyOfLink(String(u))));
     const stillListed = (r: RoleTrack) => {
+      if (stillUp.size && [r.url, ...(r.urls ?? [])].some((u) => u && stillUp.has(keyOfLink(u)))) return true;
       if (!partOn("pay") || throughAnother(r.kind)) return false;
       let on = listedAt.get(r.companyId);
       if (!on) {
@@ -19074,7 +19108,7 @@ export function runScan(
         }
       }
       // Every role that passed the screen, not the capped list: a role still posted must be seen to stay open.
-      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [] }, from.now);
+      const result = await applyScan({ roles: found.all, sources: found.sources, screenedOut: "screenedOut" in found ? found.screenedOut : [], stillUp: "stillUp" in found ? found.stillUp : [] }, from.now);
       // The posting check: open roles whose every posting is clearly closed close now, before the weekly email counts them.
       const postingFetch = from.fetchPosting ?? (test ? null : fetchPosting);
       const posting = postingFetch
@@ -19086,15 +19120,19 @@ export function runScan(
       // About texts for the companies without one, from their own websites (RN_ABOUT=1), in the background.
       if (aboutEnabled() && settingOf((await loadState().catch(() => null))?.schedule, "about").every !== "off")
         void import("./worker/dispatch").then((m) => m.startJob("about", { limit: ABOUT_DAILY_LIMIT, wait: true })).catch((e) => console.error("about run failed", e));
-      const failed = found.sources.filter((x) => x.error).length;
+      const notes = result.notes ?? [];
+      const said = (what: ScanSourceNote["what"]) =>
+        notes.filter((x) => x.what === what).map((x) => `${x.source}, ${x.why.replace(/[.\s]+$/, "")}, last worked ${x.worked ? x.worked.slice(0, 10) : "never"}`).join("; ");
+      const failed = notes.filter((x) => x.what === "failed").length;
       console.log(
-        `scan: ${found.all.length} roles from ${found.sources.length} sources (${failed} failed), opened ${result.opened}, still open ${result.stillOpen}, ` +
+        `scan: ${found.all.length} roles from ${found.sources.length} sources (${failed} failed${failed ? `: ${said("failed")}` : ""})${said("low") ? `, under half of usual twice: ${said("low")}` : ""}, opened ${result.opened}, still open ${result.stillOpen}, ` +
           `closed ${result.closed} (${result.postingClosed ?? 0} by the posting check of ${posting?.roles ?? 0} roles, ${posting?.fetches ?? 0} fetches), merged ${result.merged ?? 0}, reopened ${result.reopened}, removed ${result.removed ?? 0} (${result.removedBelowBar ?? 0} below Director outside GTM), left out below Director ${result.belowBar ?? 0}, companies added ${result.companiesAdded}, left for a later run ${result.overCap ?? 0}, ` +
           `unlocks paid back ${result.refunded ?? 0}, emails ${digests}, ${((Date.now() - t0) / 1000).toFixed(1)}s`,
       );
       const read = found.sources.length - failed;
       await import("./worker/runs").then((m) => m.noteJobRun("scan", result.at, { done: found.sources.length, failed, read, got: result.opened }));
-      return { result, sources: found.sources, digests };
+      const why = new Map(notes.flatMap((x) => (x.what === "failed" ? [[x.source, x.why] as const] : [])));
+      return { result, sources: found.sources.map((x) => (why.has(x.source) ? { ...x, error: why.get(x.source) } : x)), digests };
     } catch (e) {
       await import("./worker/runs").then((m) => m.noteJobRun("scan", new Date(t0).toISOString(), { done: 0, failed: 0, read: 0, stopped: "error" })).catch(() => undefined);
       throw e;

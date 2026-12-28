@@ -64,6 +64,20 @@ export interface ScanCollectResult {
    * without it removes nothing.
    */
   screenedOut?: ScanScreenedOut[];
+  /**
+   * Links a board of fractional work only still lists, posted too long ago to come in as new. A
+   * role already followed under one of them is still up: it stays open, and comes back.
+   */
+  stillUp?: string[];
+}
+
+/** A source the run did not read, or that keeps giving far less than it does (applyScan). */
+export interface ScanSourceNote {
+  source: string;
+  what: "failed" | "low";
+  why: string;
+  /** When it last gave postings. Null: never. */
+  worked: string | null;
 }
 
 /** What applying a scan changed. */
@@ -94,6 +108,8 @@ export interface ScanApplyResult {
   mergeRefunds?: number;
   /** Open roles the posting check after the scan closed (every posting clearly closed). Set by runScan. */
   postingClosed?: number;
+  /** The sources that failed, or came up short for the second run in a row. */
+  notes?: ScanSourceNote[];
 }
 
 /** What the posting check after a scan did (checkOpenPostings in lib/table.ts). */

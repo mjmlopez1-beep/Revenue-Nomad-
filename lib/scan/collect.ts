@@ -45,6 +45,8 @@ import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 export interface ScanRawJob extends RawJob {
   /** The board only lists fractional work, so every listing on it carries the signal. */
   fractionalBoard?: boolean;
+  /** The board says it does not name the company, whatever stands in its place ("A Family Office"): left out. */
+  unnamed?: boolean;
   /** A link the board labels as the company's own website. */
   companyUrl?: string;
   /** Rate as posted. */
@@ -356,6 +358,7 @@ export function screenJob(
     if (t <= now + DAY) postedAt = new Date(t).toISOString(); // a date in the future is a bad date
   }
 
+  if (raw.unnamed) return { skip: "company" };
   const company = cleanCompany(raw.company);
   const title = cleanTitle(raw.title, company);
   // No company at all (a nameless stand-in, a job board, a handle) is dropped. A recruiter, staffing firm, marketplace or
@@ -552,6 +555,7 @@ export async function collectOpenRoles(
 
   const kept: ScanRole[] = [];
   const screenedOut: ScanScreenedOut[] = [];
+  const stillUp: string[] = [];
   const results: ScanSourceResult[] = [];
   let since = performance.now();
   for (const [i, res] of settled.entries()) {
@@ -577,11 +581,12 @@ export async function collectOpenRoles(
       if (out.role) {
         kept.push(out.role);
         matched++;
-      } else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
+      } else if (out.skip === "stale" && raw.fractionalBoard && raw.url) stillUp.push(String(raw.url));
+      else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
     }
     results.push({ source, fetched: raws.length, matched });
   }
 
   const all = newestFirst(markReposts(dedupeRoles(kept)));
-  return { roles: all.slice(0, opts.max ?? MAX_ROLES), all, sources: results, seenKeys: all.map((r) => r.key), screenedOut };
+  return { roles: all.slice(0, opts.max ?? MAX_ROLES), all, sources: results, seenKeys: all.map((r) => r.key), screenedOut, ...(stillUp.length ? { stillUp } : {}) };
 }

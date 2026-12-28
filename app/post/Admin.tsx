@@ -71,7 +71,7 @@ const BOARD_SORT: SortCol<BoardRow>[] = [
   { key: "problem", label: "Problem", get: (b) => b.problem || null },
 ];
 
-function boardRows(a: AdminStats): BoardRow[] {
+export function boardRows(a: AdminStats): BoardRow[] {
   const health = new Map((a.boards ?? []).map((b) => [b.source, b]));
   const names = [...new Set([...a.scan.sources.map((x) => x.source), ...health.keys()])];
   return names.map((source) => {
@@ -83,8 +83,10 @@ function boardRows(a: AdminStats): BoardRow[] {
       fetched: run ? run.fetched : null,
       matched: run ? run.matched : null,
       lastOkAt: h?.lastOkAt ?? null,
-      // The board's own error, as a sentence, then the trust note.
-      problem: run?.error ? [/[.!?]$/.test(run.error.trim()) ? run.error.trim() : `${run.error.trim()}.`, distrust].filter(Boolean).join(" ") : distrust,
+      // The board's own error, as a sentence, and the day it last worked, then the trust note.
+      problem: run?.error
+        ? [/[.!?]$/.test(run.error.trim()) ? run.error.trim() : `${run.error.trim()}.`, h ? (h.workedAt ? `Last worked ${stamp(h.workedAt, "")}.` : "Never worked.") : null, distrust].filter(Boolean).join(" ")
+        : [h?.low ? "Under half of its usual, two runs in a row." : null, distrust].filter(Boolean).join(" ") || null,
       error: !!run?.error,
     };
   });

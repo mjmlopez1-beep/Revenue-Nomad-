@@ -1425,9 +1425,10 @@ export interface AdminStats {
   /**
    * Each job board the scan reads. `healthy` is false when its last run failed, matched nothing,
    * or matched under half of `baseline` (its last healthy count). Roles from a board that is not
-   * healthy are never closed on its word.
+   * healthy are never closed on its word. `workedAt` is the last run it gave postings on. `low`: it
+   * gave under half of its usual for the second run in a row.
    */
-  boards?: { source: string; healthy: boolean; lastOkAt: string | null; baseline: number }[];
+  boards?: { source: string; healthy: boolean; lastOkAt: string | null; baseline: number; workedAt?: string | null; low?: true }[];
   digest: { enabled: boolean; lastSentAt: string | null; sent: number; optedOut: number };
   /** Members linked to a seat on file, and facts still missing on those seats. */
   seats: { linkedMembers: number; factsMissing: number };
