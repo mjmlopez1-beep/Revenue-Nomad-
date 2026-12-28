@@ -66,6 +66,8 @@ export interface ScanRawJob extends RawJob {
   via?: string;
   /** Filed under the function its title or `functionHint` names, never one its text mentions (the wide searches). */
   functionByTitle?: boolean;
+  /** The function, where the title borrows another's word (lib/scan/wide.ts booksTitle). */
+  functionIs?: string;
   /** Found by a first or late look back, not new this week (ScanRole.backlog). */
   backlog?: boolean;
 }
@@ -393,7 +395,7 @@ export function screenJob(
     company,
     domain,
     title,
-    function: roleFunction(title, fnTags, raw.functionHint),
+    function: raw.functionIs ?? roleFunction(title, fnTags, raw.functionHint),
     type,
     url: raw.url,
     source: raw.source,

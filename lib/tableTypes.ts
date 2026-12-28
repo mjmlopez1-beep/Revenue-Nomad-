@@ -319,6 +319,8 @@ export interface CompanyRec {
   /** Fact counts across the company, its engagements and people. */
   facts: { known: number; locked: number; missing: number };
   updatedAt: string | null;
+  /** Its newest facts came with an older posting the scan found late: not new since anyone's last visit. */
+  earlier?: true;
   /**
    * When Merlin last checked anything at this company (ISO): the newest of a fact added or changed, its website or team
    * page read, and an open role seen on its board. The record says "Checked 3 days ago". Left out when none is on file.

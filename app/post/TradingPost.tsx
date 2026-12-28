@@ -29,6 +29,7 @@
  * be turned off from the account menu (WCAG 2.1.4), for speech input and for anyone who
  * types into the page by accident.
  */
+import { movedSince } from "@/lib/earlier";
 import { CONTACT_EARN, CONTACT_PRICE, LOW_CREDITS, isContactDetail, priceOf } from "@/lib/priceWords";
 import { POD_KEYS } from "./pods/live";
 import { chipCount, hiringScoped } from "@/lib/countRules";
@@ -1093,7 +1094,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     return {
       at: prev,
       // Before the whole table is here, the first page's count of them (on the whole table).
-      n: v === view && pf?.follows !== undefined ? pf.follows : v.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > prev).length,
+      n: v === view && pf?.follows !== undefined ? pf.follows : v.companies.filter((c) => c.following && movedSince(c, prev)).length,
       invite: paid("referral").reduce((n, l) => n + l.delta, 0),
       confirm: paid("confirm").length,
       // One email or phone confirmed, and nothing else: the line says which.

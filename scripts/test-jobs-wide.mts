@@ -32,11 +32,11 @@ writeFileSync(
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { benchCue, clientCue, directHire, fieldRep, abroad, fullTimeCue, jobsWide, offBoards, otherEmployer, wideScreen } = await import("../lib/scan/wide");
+const { abroad, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
 const { WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
-const { readWide } = await import("../lib/scan/sources/wide");
+const { readWide, rowJob } = await import("../lib/scan/sources/wide");
 const { LIBRARY, throughFirecrawl, throughScan, withThrough } = await import("../lib/scan/through");
-const { collectOpenRoles } = await import("../lib/scan/collect");
+const { collectOpenRoles, screenJob } = await import("../lib/scan/collect");
 const { atsKinds, atsSources, boardFromUrl, checkGuess, discoverOne, feedBody, parseFeed } = await import("../lib/scan/sources/ats");
 const { onFeed, onSources, wideRun, WIDE_NEW_ROLES } = await import("../lib/scan/run");
 const on = () => Object.assign(process.env, { RN_JOBS_WIDE: "1", FIRECRAWL_API_KEY: "made-up" });
@@ -66,6 +66,25 @@ eq("a posting that speaks of another company than the one it is filed under", ["
 check("a permanent job, or a field salesperson's, under a leader's title is left out", directHire("This is a full-time, direct-hire role.") && !directHire("The Interim CFO will oversee direct-hire recruiting.") && fieldRep("Fractional field sales representative role.") && !fieldRep("You will lead our sales team."));
 check("work abroad is left out", abroad("Location: Hybrid (client sites across Ireland & UK)") && !abroad("Location: Remote (U.S. or UK)"));
 check("a full-time salaried job called fractional is not one", fullTimeCue("Fractional CIO", "Job type: Full-time, exempt. This is a full-time, salaried position, not a contract or part-time role."));
+
+/* ---------- whose seat it is ---------- */
+{
+  const at = iso(NOW);
+  const row = (company: string, title: string, text: string, over: object = {}) => ({ id: "h:x", by: "hirebase" as const, title, company, url: "https://jobs.example.com/x", text, full: true, foundAt: at, openAt: at, ...over });
+  const as = (r: ReturnType<typeof row>) => {
+    const x = screenJob(rowJob(r), NOW).role;
+    return x && [x.kind ?? "direct", x.domain, x.function];
+  };
+  const own = "Harborline is hiring a General Counsel. You'll be Harborline's in-house legal lead, backed by outside support.";
+  eq("an employer the supplier takes for a recruiter is a company hiring, without the other company's website", as(row("Harborline", "Fractional General Counsel", own, { recruiter: true, site: "harborlinesalesstaff.example" })), ["direct", null, "Legal"]);
+  check("said of the employer only, never of a firm or of a client's seat", ownSeat("Norwood Dental", "Interim leadership role at Norwood Dental, a nonprofit clinic group.") && !ownSeat("Pinecrest Labs", "Interim leadership role at Pinecrest Labs, a global human capital consultancy.") && !ownSeat("Harborline", `${own} You serve two clients.`) && !ownSeat("Harborline", "Harborline is hiring an Interim CFO for a manufacturer."));
+  const placed = "Dunmere Freight, a regional carrier with nine depots, is seeking an Interim COO.";
+  eq("a recruiter's posting that names the employer is one engagement through it", [namedEmployer("Pinecrest Labs", placed), as(row("Pinecrest Labs", "Interim Chief Operating Officer", placed, { recruiter: true }))?.[0]], ["Dunmere Freight", "via"]);
+  check("no employer read from the recruiter's own name or a plain start", !namedEmployer("Dunmere Freight", placed) && !namedEmployer("Pinecrest Labs", "Interim leadership role at a growing company, a leader in freight."));
+  const kestrel = "About Kestrel. Kestrel builds software with small teams.";
+  eq("the posting's own name replaces a similar company's, on all three signs only", [namedByItself("Kestrel Foods", kestrel, "https://jobs.ashbyhq.com/kestrel/1"), namedByItself("Kestrel Foods", kestrel, "https://jobs.example.com/1"), namedByItself("Kestrel Foods", `${kestrel} We make food.`, "https://jobs.ashbyhq.com/kestrel/1"), namedByItself("Kestrel Foods", `${kestrel} Kestrel Foods is hiring.`, "https://jobs.ashbyhq.com/kestrel/1"), namedByItself("Kestrel Inc", kestrel, "https://jobs.ashbyhq.com/kestrel/1")], ["Kestrel", null, null, null, null]);
+  eq("cost accounting and revenue integrity are Finance, and sales stays Sales", [as(row("Norwood Dental", "Interim Director of Cost Accounting & Revenue Integrity", "Norwood Dental needs a leader for six months."))?.[2], booksTitle("Fractional Chief Revenue Officer"), booksTitle("Interim Director of Revenue Operations")], ["Finance", false, false]);
+}
 
 /* ---------- a made-up Firecrawl ---------- */
 on();
@@ -140,6 +159,22 @@ cards = [
   check("one asked about again by the link the supplier gave", asked.some((x) => JSON.stringify(x).includes("utm_source=x") && /lookup/.test(JSON.stringify(x))));
   check("a role known only by LinkedIn's link costs nothing more", !asked.some((x) => /lookup/.test(JSON.stringify(x)) && /linkedin/.test(JSON.stringify(x))));
   check("a posting the supplier says is gone leaves", !r.jobs.hirebase.some((j) => j.company === "Alderbrook Labs"));
+}
+
+/* ---------- the employer's copy and its recruiter's; a similar company's name ---------- */
+{
+  const d4 = mkdtempSync(path.join(tmpdir(), "rn-wide4-"));
+  const [was, wasCards] = [supply, cards];
+  supply = [
+    hb("a", "Interim Chief Program Officer", "Norwood Dental", "https://jobs.example.com/norwood/1", { recruiter_agency: true, description: "Interim leadership role at Norwood Dental, a nonprofit clinic group. It lasts six months." }),
+    hb("b", "Interim Chief Program Officer", "Pinecrest Labs", "https://jobs.example.com/pinecrest/1", { recruiter_agency: true, description: "Interim leadership assignment at Norwood Dental, a nonprofit clinic group. It lasts six months." }),
+    hb("c", "Fractional CTO", "Kestrel Foods", "https://jobs.ashbyhq.com/kestrel/1", { company_link: "https://kestrelfoods.example", description: "About Kestrel. Kestrel builds software with small teams." }),
+  ];
+  cards = [];
+  const r = await readWide({ ...base, store: await WideStore.open(d4, () => NOW), now: NOW });
+  eq("one role, under the employer; the other company's name and website are gone", r.jobs.hirebase.map((j) => [j.company, j.companyUrl ?? null, !!j.recruiter]).sort(), [["Kestrel", null, false], ["Norwood Dental", null, false]]);
+  [supply, cards] = [was, wasCards];
+  rmSync(d4, { recursive: true, force: true });
 }
 
 /* ---------- credits ---------- */
@@ -236,6 +271,14 @@ cards = [
   const { newThisWeek } = await import("../app/post/model");
   eq("an older find is open, and not new this week; a new one is", [seats("Larkfield Energy").length, newThisWeek(seats("Larkfield Energy")[0], NOW), newThisWeek(seats("Millbrook AI")[0], NOW)], [1, false, true]);
   eq("Today counts only the new one", (await t.todayCounts("tok-vera", iso(NOW - DAY), null))?.roles, 1);
+  {
+    const { freshCount } = await import("../app/post/place");
+    const { movedSince } = await import("../lib/earlier");
+    const co = (n: string) => v.companies.find((x) => x.name === n)!;
+    const row = (n: string) => ({ i: { c: co(n), engs: co(n).engagements } }) as never;
+    const day = iso(NOW - DAY);
+    eq("a saved view's new since your last visit: the new role's company, never the older find's", [freshCount([row("Larkfield Energy")], day), freshCount([row("Millbrook AI")], day), movedSince(co("Larkfield Energy"), day), movedSince(co("Millbrook AI"), day)], [0, 1, false, true]);
+  }
   // Indeed did not answer: what it said before stands. Then it answered without the role: it is no longer a source.
   await t.applyScan({ roles: [role("Larkfield Energy", "Fractional CFO")], sources: [src[0], { source: "indeed", fetched: 0, matched: 0, error: "down" }] } as never, iso(NOW));
   eq("a source that did not answer is kept", at("Larkfield").sources, ["hirebase", "indeed"]);

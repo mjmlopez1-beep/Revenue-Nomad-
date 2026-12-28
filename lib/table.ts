@@ -7324,6 +7324,9 @@ const roleTimes = (t: RoleTrack) => ({
   lastSeen: t.lastSeen,
   unseen: isUnseen(t),
 });
+/** The company's newest facts are what the scan wrote down with an older posting it found late: no news there (movedSince, lib/earlier.ts). */
+const earlierOnly = (at: readonly (RoleTrack | undefined)[], updatedAt: string | null): boolean =>
+  !!updatedAt && at.some((t) => t?.backlog && t.firstSeen === updatedAt) && !at.some((t) => t && !t.backlog && t.firstSeen === updatedAt);
 const openedOf = (t: RoleTrack) => (t.backlog && t.postedAt && t.postedAt < t.firstSeen ? t.postedAt : t.firstSeen);
 /** A posting this old was not new when the scan first saw it. */
 const NEW_POSTED_WITHIN = 14 * DAY;
@@ -10015,13 +10018,20 @@ export async function todayCounts(token: string | null, sinceIso: string, fn: st
   for (const e of g.engagements.values()) if (followed.has(e.companyId) && !offBarRole(e, s, tracks, madeBy.get(e.id) === "scan")) coOfNode.set(e.id, e.companyId);
   for (const p of g.contacts.values()) if (followed.has(p.companyId)) coOfNode.set(p.id, p.companyId);
   const changed = new Set<string>();
+  /** When the scan wrote down each followed company's older postings (earlierOnly): what it said then is not news. */
+  const late = new Set<string>();
+  const fresh = new Set<string>();
+  if (coOfNode.size)
+    for (const t of tracks.values()) if (coOfNode.has(t.companyId)) (t.backlog ? late : fresh).add(`${t.companyId} ${t.firstSeen}`);
   if (coOfNode.size)
     for (const k in s.values) {
       const v = s.values[k];
       if (v.status !== "live" || v.at <= sinceIso) continue;
       const dot = k.indexOf(".");
       const co = coOfNode.get(k.slice(0, dot));
-      if (co && FIELD_KEYS.has(k.slice(dot + 1))) changed.add(co);
+      if (!co || !FIELD_KEYS.has(k.slice(dot + 1))) continue;
+      const stamp = `${co} ${v.at}`;
+      if (!late.has(stamp) || fresh.has(stamp)) changed.add(co);
     }
   return { roles, follows: changed.size };
 }
@@ -10391,6 +10401,7 @@ async function fullView(
       following: following.has(c.id),
       facts,
       updatedAt,
+      ...(earlierOnly(engs.map((e) => tracks.get(e.id)), updatedAt) ? { earlier: true as const } : {}),
       mine,
       // A company a member added that nobody has confirmed yet (audit b9): "Unconfirmed", never "Checked today".
       ...((s.pendingSeats ?? []).some((x) => x.companyId === c.id) ? { unconfirmed: true as const } : {}),

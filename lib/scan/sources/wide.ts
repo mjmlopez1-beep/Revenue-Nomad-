@@ -22,7 +22,7 @@ import { callCapability, creditsOf, type LookupOpts } from "../../starter/provid
 import { companyKey, plain, sameRoleTitle } from "../clean";
 import { roleFunction, STALE_DAYS, type ScanRawJob, type ScanSource } from "../collect";
 import { apiCheck, checkPosting, type PostingFetch } from "../posting";
-import { abroad, benchCue, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, madeUpPay, offBoards, otherEmployer, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
+import { abroad, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, wideHint, wideScreen, type OffBoards } from "../wide";
 import { WideStore, type ShelfRow } from "../wideStore";
 import { discoverOne, feedBody, feedUrl, fetchFeed, parseFeed, pool, type FeedFetch, type SiteFetch } from "./ats";
 
@@ -171,19 +171,23 @@ export function rowSkip(r: ShelfRow): string | null {
   return null;
 }
 /** The row as any board's posting, for the scan's screen. */
-export function rowJob(r: ShelfRow, recruiter = !!r.recruiter): ScanRawJob {
+export function rowJob(r: ShelfRow, agency = !!r.recruiter): ScanRawJob {
+  // The supplier took the employer for a recruiter: whatever else its record says of the company, its website too, is about another one.
+  const itself = agency && ownSeat(r.company, r.text);
+  const recruiter = agency && !itself;
   const functionHint = wideHint(r.title);
   const fn = roleFunction(r.title, { functions: [] }, functionHint);
   const bench = benchCue({ title: r.title, company: r.company, text: r.text, fn });
-  const via = bench ? null : clientCue(r.text, recruiter, r.company);
+  const via = bench ? null : clientCue(r.text, recruiter, r.company) ?? (recruiter && namedEmployer(r.company, r.text) ? "a recruiter's posting for one named employer" : null);
   return {
     title: r.title, company: r.company, url: r.alt ?? r.url, source: r.by, kind: "listing",
     location: r.location || "Unspecified", description: r.text, postedAt: r.postedAt,
-    ...(r.site ? { companyUrl: /^https?:/i.test(r.site) ? r.site : `https://${r.site}` } : {}),
+    ...(r.site && !itself ? { companyUrl: /^https?:/i.test(r.site) ? r.site : `https://${r.site}` } : {}),
     ...(r.salary ? { salary: r.salary } : {}),
     ...(r.employment ? { employment: r.employment } : {}),
     ...(functionHint ? { functionHint } : {}),
     functionByTitle: true,
+    ...(booksTitle(r.title) ? { functionIs: "Finance" } : {}),
     ...(recruiter ? { recruiter: true } : {}),
     ...(bench ? { bench } : {}),
     ...(via ? { via } : {}),
@@ -377,7 +381,13 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   for (const r of Object.values(d.shelf))
     if (now - Date.parse(r.openAt) > OPEN_DAYS * DAY || (r.postedAt && now - Date.parse(r.postedAt) > STALE_DAYS * DAY) || off.source(r.by) || rowSkip(r)) delete d.shelf[r.id];
 
+  // Its employer's own name, where the posting says a job site filed it under a similar company's.
+  const rename = (r: ShelfRow) => {
+    const name = r.full ? namedByItself(r.company, r.text, r.alt ?? r.url) : null;
+    if (name) (r.company = name), delete r.site;
+  };
   const rows = Object.values(d.shelf);
+  rows.forEach(rename);
   const ofCompany = new Map<string, ShelfRow[]>();
   for (const r of rows) ofCompany.set(companyKey(r.company), [...(ofCompany.get(companyKey(r.company)) ?? []), r]);
   const twins = (r: ShelfRow) => (ofCompany.get(companyKey(r.company)) ?? []).filter((x) => x.id !== r.id && sameJob(x, r));
@@ -391,7 +401,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
       const got = await paid(o, "indeed text", INDEED, { provider: "indeed-com", capability: "jobs/job", options: { job_key: r.id.slice(2), country: "US" } }, () => INDEED);
       stop ||= got.stop && store.room() >= INDEED;
       if (got.d?.expired === true) delete d.shelf[r.id];
-      else if (got.d && str(got.d.description_text)) Object.assign(r, { text: words(got.d.description_text), full: true });
+      else if (got.d && str(got.d.description_text)) Object.assign(r, { text: words(got.d.description_text), full: true }), rename(r);
       await store.save();
     }
     const why = d.shelf[r.id] && r.full ? rowSkip(r) : null;
@@ -420,10 +430,16 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
   }, Date.now() + 240_000);
 
   // A company the supplier calls a recruiter on one posting is one on all.
-  const agencies = new Set(rows.filter((r) => r.recruiter).map((r) => companyKey(r.company)));
+  const agencies = new Set(rows.filter((r) => r.recruiter && !ownSeat(r.company, r.text)).map((r) => companyKey(r.company)));
   const jobs: Record<ShelfRow["by"], ScanRawJob[]> = { hirebase: [], indeed: [] };
+  // A recruiter's copy of a role the employer lists itself: the employer's is the one kept.
+  const listed = (r: ShelfRow) => {
+    const who = r.full && agencies.has(companyKey(r.company)) ? namedEmployer(r.company, r.text) : null;
+    return !!who && rows.some((x) => d.shelf[x.id] && x.id !== r.id && x.full && !isLinkedIn(x.alt ?? x.url) && companyKey(x.company) === companyKey(who) && sameRoleTitle(x.title, r.title));
+  };
   for (const r of Object.values(d.shelf)) {
-    if (isLinkedIn(r.alt ?? r.url)) report.linkedin.left++;
+    if (listed(r)) drop("a recruiter's copy of the employer's own");
+    else if (isLinkedIn(r.alt ?? r.url)) report.linkedin.left++;
     else if (!r.full) report.waiting++;
     else {
       jobs[r.by].push(rowJob(r, agencies.has(companyKey(r.company))));

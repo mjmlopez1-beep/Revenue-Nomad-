@@ -7,6 +7,7 @@
  * `off` is the onboarding presets the member took off in this browser (presetsOff in
  * TradingPost.tsx); the server is told them with the request.
  */
+import { movedSince } from "@/lib/earlier";
 import type { Me, SavedViewRec } from "@/lib/tableTypes";
 import { radarRangeOf, sigDayOf } from "@/lib/radar/types";
 import { count, runSync, type Steps } from "@/lib/stepping";
@@ -408,7 +409,7 @@ export function freshCount(rows: Row[], since: string | null): number {
       const t = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
       return !e.earlier && Number.isFinite(t) && t > at && isDemandRole(e);
     });
-    if (roleNew || (!!i.c.updatedAt && i.c.updatedAt > since)) n++;
+    if (roleNew || movedSince(i.c, since)) n++;
   }
   return n;
 }

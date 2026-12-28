@@ -23,6 +23,7 @@
  */
 import { memo, useContext, useRef, useState, type ReactNode } from "react";
 import type { Cell, EngagementRec, Me, PersonRec } from "@/lib/tableTypes";
+import { movedSince } from "@/lib/earlier";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconCheck, IconChevron, IconLock, IconStar, LockedName, LockedSite, fmtMonth } from "../ui/shared";
 import {
@@ -968,7 +969,7 @@ export function DataTable({
                 mine={me.function}
                 sel={selected === r.key}
                 onOpen={onOpen}
-                isNew={!!newSince && !!r.i.c.updatedAt && r.i.c.updatedAt > newSince && r.i.c.following}
+                isNew={movedSince(r.i.c, newSince) && r.i.c.following}
                 gap={!notMine || hired}
                 hire={hired ? hire : null}
               />

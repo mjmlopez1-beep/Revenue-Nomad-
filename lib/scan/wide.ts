@@ -274,3 +274,59 @@ export function otherEmployer(company: string, text: unknown): string | null {
 }
 /** The posting puts the work in another country. */
 export const abroad = (text: unknown): boolean => /\blocation:[^.\n]{0,80}\b(?:ireland|uk|united kingdom|england|scotland|india|philippines|pakistan|nigeria|south africa|australia|germany|france|spain|dubai|uae|singapore)\b/i.test(plain(String(text ?? "")).replace(/\*/g, "").slice(0, 400)) && !/\b(?:u\.?s\.?a?|united states)\b/i.test(plain(String(text ?? "")).slice(0, 400));
+
+/* ---------- whose seat it is ---------- */
+
+const re = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const LEGAL = /,?\s+(?:inc|llc|ltd|corp|co|company|group|pllc|llp|lp)\.?$/i;
+const squash = (x: string) => x.toLowerCase().replace(/[^a-z0-9]/g, "");
+/** What a firm that places people calls itself: a seat at one of these is no proof the seat is its own. */
+const PLACES = /\b(?:consult\w*|staffing|recruit\w*|search|talent|placement|agency|advisory|advisors|firm|clients?)\b/i;
+/**
+ * A supplier calls the poster a recruiter, and the posting itself says the seat is at that very company: "part of Acme's
+ * in-house team", "role at Acme, a nonprofit that ...". Never when it speaks of a client, or of a firm that places people.
+ */
+export function ownSeat(company: string, text: unknown): boolean {
+  const name = company.replace(LEGAL, "").trim();
+  const t = plain(String(text ?? "")).slice(0, 6_000);
+  if (name.length < 3 || /\bclients?\b/i.test(t)) return false;
+  const n = re(name);
+  if (new RegExp(`\\b${n}['\u2019]s in-house\\b`, "i").test(t)) return true;
+  const what = new RegExp(`\\b(?:role|position|assignment) at ${n}, (an? [^.]{5,160})`, "i").exec(t)?.[1];
+  return !!what && !PLACES.test(what);
+}
+/** The employer a recruiter's posting names as the seat's: "assignment at Acme, a nonprofit ...", "Acme, a maker of ..., is seeking". Null when it names none. */
+export function namedEmployer(company: string, text: unknown): string | null {
+  const t = plain(String(text ?? "")).replace(/^\s*role overview\s*/i, "").slice(0, 900);
+  const N = "((?:[A-Z][\\w&'\u2019-]*)(?: (?:[A-Z][\\w&'\u2019-]*|of|&|for)){0,5})";
+  const hit = new RegExp(`\\b(?:role|position|assignment|leader|engagement) at ${N}, an? `).exec(t)?.[1] ?? new RegExp(`^${N}, an? [^.]{5,160}, is (?:seeking|hiring|looking)\\b`).exec(t)?.[1];
+  if (!hit || NO_NAME.test(`${hit} `) || squash(hit) === squash(company.replace(LEGAL, ""))) return null;
+  return hit;
+}
+/**
+ * The posting's own name for its employer, where a job site filed it under a longer one of a different company: the text
+ * introduces itself by the shorter name, never says the longer one, and the employer's own job page is under the shorter one.
+ * All three, or null: a short name alone is how most companies speak of themselves.
+ */
+export function namedByItself(company: string, text: unknown, url: string): string | null {
+  const t = plain(String(text ?? "")).replace(/\*/g, "");
+  const words = company.replace(LEGAL, "").trim().split(/\s+/);
+  if (words.length < 2 || squash(t).includes(squash(words.join("")))) return null;
+  for (let k = words.length - 1; k > 0; k--) {
+    const short = words.slice(0, k).join(" ");
+    if (squash(short).length < 4 || !new RegExp(`\\bAbout ${re(short)}\\b`, "i").test(t)) continue;
+    // The word it drops is one the posting never uses: "Foods", from a company that never speaks of food.
+    if (words.slice(k).some((w) => squash(t).includes(squash(w).replace(/s$/, "")))) return null;
+    let path: string[] = [];
+    try {
+      const u = new URL(url);
+      path = [...u.hostname.split("."), ...u.pathname.split("/")].map(squash);
+    } catch {
+      return null;
+    }
+    return path.includes(squash(short)) ? short : null;
+  }
+  return null;
+}
+/** Books' work whatever its title borrows: "Revenue Integrity" and "Revenue Cycle" are how a hospital bills, not how a company sells. */
+export const booksTitle = (title: string): boolean => /\b(?:cost accounting|revenue (?:integrity|cycle|accounting|recognition))\b/i.test(plain(title));
