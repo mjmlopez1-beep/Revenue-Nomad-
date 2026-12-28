@@ -34,6 +34,8 @@ export interface AboutStatus {
   stack?: { tools: import("./stack").StackTool[]; at: string };
   /** The homepage's marks (a "contact sales" call to action, short names), as of the last read. */
   marks?: import("./stack").SiteMarks;
+  /** The site was last read with the company's own facts on (RN_SITE_FACTS): a company hiring now without them is read once more. */
+  facts?: true;
   /** The newest change between two reads (siteDiff), kept a year. */
   diff?: import("./stack").SiteDiff;
   /** The website on file led to a login page (lib/about/run.ts loginReason). */
@@ -97,6 +99,8 @@ export interface AboutTarget {
   site?: { domain: string; from: AboutSiteFrom };
   /** The company's tier (lib/worker/tiers.ts), with RN_TIERS on. */
   tier?: number;
+  /** A headquarters is on file (RN_SITE_FACTS=1): the contact page is not read for one. */
+  placed?: true;
 }
 
 /** What one company's try came to. `text` only when filled. */
@@ -115,12 +119,16 @@ export interface AboutOutcome {
   login?: true;
   /** The marketing site read in its place, when one was found. */
   site?: AboutSite;
+  /** The homepage's title, when the page was reached: read for the industry only (lib/industryMap.ts industryFromWords), never kept. */
+  title?: string;
   /** The homepage's tools and marks (lib/about/stack.ts), when the page was reached. */
   stack?: import("./stack").StackTool[];
   marks?: import("./stack").SiteMarks;
   /** The investor graph (RN_INVESTOR_GRAPH=1) only: the backers the page names (lib/investors/graph.ts backersOnSite), and the page. */
   backers?: import("../investors/graph").SiteBacker[];
   backersUrl?: string;
+  /** What its pages say of the company itself: where it is, its size, the year founded, the money raised (RN_SITE_FACTS=1, lib/facts). */
+  facts?: import("../facts/types").SiteRead;
 }
 
 /** The run under way in this process (one at a time), for Pilot metrics. */

@@ -224,7 +224,10 @@ try {
   check("the line at the foot of Today names what is wrong", UI.wrongWith(adm({}), true).length === 0 && UI.wrongWith(adm({ storage: { warn: true, volume: { usedPct: 78.2 } } }), true).join() === "Merlin's disk is 78% full." && UI.wrongWith(adm({ errors: { now: { errors: 2 } }, storage: { warn: true, volume: { usedPct: 78.2 } } }), false).length === 3);
   check("People hides the Saved a first company and Habit filters until they can be named", !/data-a3-seg="s2"/.test(html.people) && !/data-a3-seg="s3"/.test(html.people) && /data-a3-seg="s4"/.test(html.people));
   // Some may be named and some not (told: everyone but the last 9): the faces and the number after them make the headline.
-  const some = await count(told(Array.from({ length: 60 }, (_, i) => i).filter((i) => i > 8), { }));
+  // Their moves are of now, so the week holds them on a Monday too.
+  const thisWeek = told(Array.from({ length: 60 }, (_, i) => i).filter((i) => i > 8), { });
+  for (const i of [0, 3, 6, 9, 12, 15, 18]) thisWeek.pipeline![`mem_p${i}`]!.entries!.push(entry(`now${i}`, 1, { sent: 0 }) as never);
+  const some = await count(thisWeek);
   const hero = renderToStaticMarkup(draw(some.a).today as never).match(/data-a3-hero.*?<\/section>/s)![0];
   const faces = (h: string) => (h.match(/class="[^"]*\ba3-av\b(?![^"]*a3-more)/g) ?? []).length + Number(h.match(/>\+(\d+)</)?.[1] ?? 0);
   const inWeek = some.a.week.moved.at(-1)!.n;
@@ -291,6 +294,22 @@ try {
     const todo = D3.toClean({ reported: [{}, {}] as never }, { pendingSeats: [{}], names: { claims: [{}], forget: [] } } as never);
     check("what waits is counted, and every line opens a control that is there", todo.map((x) => x.n).join() === "2,1,1,0" && todo.every((x) => items.some((y) => y.key === x.to)));
     check("the links on Data go to controls that are there", [...src("app/post/admin3/Data3.tsx").matchAll(/href="#\/c\/(\w+)"|to: "(\w+)"/g)].every((m) => items.some((y) => y.key === (m[1] ?? m[2]))));
+  }
+
+  /* The scan's boards */
+  {
+    const { boardRows } = await import("../app/post/Admin");
+    const at = "2026-12-04T12:00:00Z";
+    const src1 = (source: string, fetched: number, matched: number, error?: string) => ({ source, fetched, matched, ...(error ? { error } : {}) });
+    const b = (source: string, healthy: boolean, o: object = {}) => ({ source, healthy, lastOkAt: at, baseline: 20, workedAt: at, ...o });
+    const rows = boardRows({
+      scan: { sources: [src1("quiet", 0, 0, "No postings read"), src1("few", 5, 5), src1("fine", 40, 20), src1("first", 0, 0, "HTTP 403 from jobs.example")] },
+      boards: [b("quiet", false), b("few", true, { low: true }), b("fine", true), b("first", false, { baseline: 0, lastOkAt: null, workedAt: null })],
+    } as never);
+    const of = (s: string) => rows.find((r) => r.source === s)?.problem ?? null;
+    check("a board that stopped giving postings says so, with the day it last worked", /^No postings read\. Last worked Dec 4, .*It usually matches 20 roles\.$/.test(of("quiet") ?? ""), of("quiet"));
+    check("one under half of its usual twice says so, a clean one says nothing", of("few") === "Under half of its usual, two runs in a row." && of("fine") === null, [of("few"), of("fine")]);
+    check("one that never worked says so", (of("first") ?? "").startsWith("HTTP 403 from jobs.example. Never worked."), of("first"));
   }
 
   /* What each run came to */

@@ -27,7 +27,7 @@
  * Pure and client safe: no state, no environment. lib/counts.ts is the server's side.
  */
 import { isRecruiterPosting, openRole } from "@/app/post/ui3/model";
-import { coFitFacts, isHiringRole, isFirm, isOpenRole, namedFn, shown, type CoInfo } from "@/app/post/model";
+import { coFitFacts, isHiringRole, isFirm, namedFn, shown, type CoInfo, isDemandRole } from "@/app/post/model";
 import { crystalFits, icpIsBlank, nearIcp, type FitFacts } from "./idealClient";
 import { ownCompanyIds } from "./matchRules";
 import { isLeadOpening, roleGeoOk } from "./roleLevel";
@@ -65,7 +65,7 @@ export interface WarmCount {
 export interface HiringCount {
   /**
    * Companies that fit the ideal client with an open fractional role in the member's function now (any company while
-   * they have no ideal client, any function while they have none): "fit and hiring for Sales now", the one number
+   * they have no ideal client, any function while they have none): "fit and hiring a Sales leader now", the one number
    * onboarding, Home, Companies, Hiring now and the connector say (hiringNowTest).
    */
   companies: number;
@@ -178,7 +178,7 @@ export function seatsOf(infos: readonly CoInfo[]): SeatCount {
   let openRoles = 0;
   for (const i of infos) {
     onFile += i.engs.length;
-    openRoles += i.engs.filter(isOpenRole).length;
+    openRoles += i.engs.filter(isDemandRole).length;
   }
   return { onFile, openRoles };
 }
@@ -233,24 +233,28 @@ export const warmLine = (k: number) => `${n(k)} ${k === 1 ? "company" : "compani
  * 2026-12-12: "companies fit you" read 302, 2,341, 689 and 6,134):
  *   fit your ideal client         every part of it on file and matching (app/post/model.ts fitsIcp, icpFitCount)
  *   match most of your ideal client  most parts of it, from the facts on file (Companies' tile, isGoodFit)
- *   fit and hiring for Sales now  hiringNowTest "fit"
+ *   fit and hiring a Sales leader now  hiringNowTest "fit"
  *   with a warm way in            the warm-path count (WarmCount.companies), fit or not
  */
 /** "302 companies fit your ideal client". */
 export const idealFitLine = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "company fits" : "companies fit"} your ideal client`;
+/** " a Sales leader", " an Operations leader", or "" with no function to name. */
+export const leaderWords = (fn: string | null | undefined): string => (fn ? ` ${/^[AEIO]/.test(fn) ? "an" : "a"} ${fn} leader` : "");
 /**
- * "12 companies that fit your ideal client are hiring for Sales now" (with an ideal client), "12 companies are hiring for
- * Sales now" (with none). `numWord` writes small numbers in words where a page does ("Ten companies").
+ * "12 companies that fit your ideal client are hiring a Sales leader now" (with an ideal client), "12 companies are hiring
+ * a Sales leader now" (with none): with a function the count holds leader-level openings only, so the words say so. With no
+ * function to name (none set, Executive, Other) it holds every level: "are hiring now". `numWord` writes small numbers in
+ * words where a page does ("Ten companies").
  */
 export function hiringLine(h: Pick<HiringCount, "companies" | "fn"> & Partial<Pick<HiringCount, "icp">>, numWord: (n: number) => string = n): string {
   const k = h.companies;
   const who = h.icp ? (k === 1 ? "company that fits your ideal client is" : "companies that fit your ideal client are") : k === 1 ? "company is" : "companies are";
-  return `${numWord(k)} ${who} hiring${h.fn ? ` for ${h.fn}` : ""} now`;
+  return `${numWord(k)} ${who} hiring${leaderWords(h.fn)} now`;
 }
-/** The short label beside a big number: "fit and hiring for Sales now". */
-export const hiringLabel = (h: Pick<HiringCount, "fn"> & Partial<Pick<HiringCount, "icp">>) => `${h.icp ? "fit and " : ""}hiring${h.fn ? ` for ${h.fn}` : ""} now`;
-/** "3 more are hiring for Sales close to your ideal client". Empty with none. */
-export const closeLine = (h: Pick<HiringCount, "close" | "fn">) => (h.close ? `${n(h.close)} more ${h.close === 1 ? "is" : "are"} hiring${h.fn ? ` for ${h.fn}` : ""} close to your ideal client` : "");
+/** The short label beside a big number: "fit and hiring a Sales leader now". */
+export const hiringLabel = (h: Pick<HiringCount, "fn"> & Partial<Pick<HiringCount, "icp">>) => `${h.icp ? "fit and " : ""}hiring${leaderWords(h.fn)} now`;
+/** "3 more are hiring a Sales leader close to your ideal client". Empty with none. */
+export const closeLine = (h: Pick<HiringCount, "close" | "fn">) => (h.close ? `${n(h.close)} more ${h.close === 1 ? "is" : "are"} hiring${leaderWords(h.fn)} close to your ideal client` : "");
 /** "15 open Sales roles". */
 export const rolesLine = (h: Pick<HiringCount, "roles" | "fn">) => `${n(h.roles)} open ${h.fn ? `${h.fn} ` : ""}${h.roles === 1 ? "role" : "roles"}`;
 /**

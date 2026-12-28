@@ -24,8 +24,9 @@
  * table, the senders and the tests share them. The server half (inboxFor, alertsFor, performInbox)
  * loads lib/table.ts when it runs.
  */
+import { FORMER_NAME, formerLine } from "./formerName";
 import type { PipelineView } from "./pipeline";
-import { visitorsOn } from "./visitors/env";
+import { visitorsSeen } from "./visitors/env";
 
 /** Lines a member's inbox keeps (newest first). */
 export const INBOX_MAX = 200;
@@ -90,8 +91,8 @@ export interface FixedPref {
 }
 export type FixedKey = "follows" | "known" | "looking";
 export const FIXED_NAMES: Record<FixedKey, string> = { follows: "Companies you follow", known: "Someone you know changed jobs", looking: "A company looked at you" };
-/** The fixed alerts there are now: "looking" only while RN_VISITORS is on. */
-export const fixedKeys = (): FixedKey[] => (Object.keys(FIXED_NAMES) as FixedKey[]).filter((k) => k !== "looking" || visitorsOn());
+/** The fixed alerts there are now: "looking" only while members see Who's looking (visitorsSeen). */
+export const fixedKeys = (s: AlertStores): FixedKey[] => (Object.keys(FIXED_NAMES) as FixedKey[]).filter((k) => k !== "looking" || visitorsSeen(s));
 export const FIXED_DEFAULT: FixedPref = { on: true, email: true, slack: false, bell: true };
 export type MemberAlertPrefs = Partial<Record<FixedKey, FixedPref>>;
 
@@ -145,6 +146,7 @@ export interface AlertStores {
   alertLog?: Record<string, AlertLogRow[]>;
   alertPrefs?: Record<string, MemberAlertPrefs>;
   alertWatch?: WatchState;
+  flags?: { siteHeard?: boolean };
 }
 
 /* ---------- writing (inside the table's write queue: `d` is the draft) ---------- */
@@ -274,7 +276,7 @@ export function alertsOf(s: AlertStores, memberId: string, sinceIso: string | nu
   // One alert sent is one row, whatever channels carried it at the same minute: email and the bell together count once.
   const sentKeys = new Set(log.filter((r) => !since || r.at > since).map((r) => `${r.alert}|${r.at.slice(0, 16)}`));
   return {
-    prefs: Object.fromEntries(fixedKeys().map((k) => [k, fixedPref(s, memberId, k)])) as AlertsView["prefs"],
+    prefs: Object.fromEntries(fixedKeys(s).map((k) => [k, fixedPref(s, memberId, k)])) as AlertsView["prefs"],
     sent: sentKeys.size,
     since,
     countingSince: s.alertWatch?.from ?? null,
@@ -304,17 +306,23 @@ export async function inboxFor(token: string | null): Promise<InboxView | null> 
 
 /** "You and Maya L. are connected now" (lib/connectAsk.ts) is kept with the short name, and says it here as every page does today: in full while the two are connected (lib/table.ts memberNameFor). */
 async function connectedLines(v: InboxView, seed: import("./table").Seed, s: import("./table").State, viewer: string): Promise<InboxView> {
-  if (!v.items.some((x) => x.id.startsWith("connect-yes:"))) return v;
+  if (!v.items.some((x) => ABOUT.test(x.id))) return v;
   const { tableInternals: T } = await import("./table");
   const byPub = new Map([...T.memberIndex(seed, s).byId.keys()].map((id) => [T.pubId(id), id]));
-  return {
-    ...v,
-    items: v.items.map((x) => {
-      const id = x.id.startsWith("connect-yes:") ? byPub.get(x.id.slice(12)) : undefined;
-      return id ? { ...x, line: `You and ${T.memberNameById(seed, s, id, viewer)} are connected now` } : x;
-    }),
-  };
+  // Someone who left Merlin since is named by no line: who you were connected with reads "a former member", and a request or a tie there is nobody behind is gone.
+  const items = v.items.flatMap((x) => {
+    const about = ABOUT.exec(x.id);
+    if (!about) return [x];
+    const id = byPub.get(x.id.slice(about[0].length));
+    if (about[1] === "connect-yes") return [{ ...x, line: formerLine(`You and ${T.memberNameById(seed, s, id, viewer)} are connected now`) }];
+    // Someone they invited joined: in today's words while they are here, and as connect-yes once they left.
+    if (about[1] === "connect-joined") return [id ? x : { ...x, line: formerLine(`You and ${FORMER_NAME} are connected now`) }];
+    return id ? [x] : [];
+  });
+  return { items, unread: v.unread - v.items.filter((x) => !x.read && !items.some((y) => y.id === x.id)).length };
 }
+/** The bell's lines about one member, by their public id (lib/connectAsk.ts, lib/grow.ts). */
+const ABOUT = /^(connect-yes|connect-joined|connect-ask|known-pair):/;
 
 /** The deal lines in the member's own words, from their pipeline as it is now. One whose deal is gone is left out. */
 export function dealLines(v: InboxView, pipe: PipelineView | null): InboxView {
@@ -323,7 +331,7 @@ export function dealLines(v: InboxView, pipe: PipelineView | null): InboxView {
     const d = pipe?.entries.find((e) => e.id === x.deal);
     if (!d) return [];
     const at = d.name ?? "a company in your pipeline";
-    const who = x.kind === "answer" ? d.intro?.by ?? null : d.other ? null : d.to.name;
+    const who = x.kind === "answer" ? d.intro?.by ?? null : d.other || (x.kind === "reply" && !d.dates.replied) ? null : d.to.name;
     const line =
       x.kind === "answer" ? `${who ?? "The person you asked"} answered your intro ask at ${at}` : x.kind === "meeting" ? `A meeting${who ? ` with ${who}` : ""} at ${at} is on your calendar` : `${who ?? "They"} wrote back ${who ? "from" : "at"} ${at}`;
     const talk = x.kind === "answer" ? d.intro?.conversation : undefined;
@@ -360,10 +368,11 @@ export async function performInbox(token: string | null, a: { type: string } & R
   }
   if (a.type === "alerts.fixed") {
     const key = a.key;
-    if (!fixedKeys().includes(key as FixedKey)) throw new ActionError("That alert isn't one Merlin has.");
+    if (!fixedKeys(s0).includes(key as FixedKey)) throw new ActionError("That alert isn't one Merlin has.");
     const k = key as FixedKey;
     const free = T.freeNow(s0, m.id);
-    if (a.slack === true && free) throw new ActionError("Slack for this alert is part of Pro.");
+    // Who's looking posts on Free too, without a name (lib/visitors/tick.ts).
+    if (a.slack === true && free && k !== "looking") throw new ActionError("Slack for this alert is part of Pro.");
     const alerts = await T.mutate((d) => {
       d.alertPrefs ??= {};
       const cur = fixedPref(d, m.id, k);

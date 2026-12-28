@@ -123,6 +123,9 @@
 .a3-what { font-size: 14px; color: var(--mut); justify-self: start; }
 .a3-what summary { min-height: 44px; display: inline-flex; align-items: center; cursor: pointer; font-weight: 600; list-style: none; text-decoration: underline; text-underline-offset: 4px; }
 .a3-what summary::-webkit-details-marker { display: none; }
+/* Rows behind the line are rows like the others: the card's size, color and width. */
+.a3-what:has(> .a3-list) { justify-self: stretch; }
+.a3-what .a3-list { font-size: 16px; color: var(--ink); }
 .a3-pcard { background: #fff; border: 1px solid var(--line); border-radius: 20px; padding: 28px; display: grid; gap: 24px; }
 .a3-ptop { display: flex; gap: 20px; align-items: center; }
 .a3-pbtn { display: flex; gap: 10px; }
@@ -399,6 +402,7 @@ a.a3-fx:hover b { text-decoration: underline; }
 .a3-jn b { font-weight: 600; }
 .a3-job .tp-jobs-ask { grid-column: 1/-1; position: relative; z-index: 1; margin-top: 8px; }
 .a3-job .a3-btn:disabled { opacity: .5; cursor: default; }
+[data-a3-sells-test] .a3-btn:disabled { opacity: .5; cursor: default; }
 .a3-pct .a3-fr, .a3-pct.a3-lad .a3-fr { grid-template-columns: 200px minmax(0,1fr) 52px; min-height: 40px; }
 @media (max-width: 760px) {
   .a3-sr { grid-template-columns: minmax(0,1fr) repeat(3,44px) 60px; }

@@ -19,6 +19,13 @@ export function limited(key: string, max: number, windowMs: number): boolean {
   return h.n > max;
 }
 
+/** Lets go of every window that is over, whether or not anyone comes again: what it counts by can be a form of an address. */
+export function sweepLimits(nowMs = Date.now()): void {
+  for (const [k, v] of hits) if (v.reset < nowMs) hits.delete(k);
+}
+/** Windows held now, by the start of their key. For a suite. */
+export const limitsHeld = (start: string): number => [...hits.keys()].filter((k) => k.startsWith(start)).length;
+
 let loggedIpHeaders = 0;
 
 /**
@@ -27,6 +34,9 @@ let loggedIpHeaders = 0;
  * RN_TRUSTED_PROXY_HOPS (default 1) entries from the end. When the host overwrites a
  * header with the real address (e.g. true-client-ip or cf-connecting-ip), name it in
  * RN_CLIENT_IP_HEADER and that header wins.
+ *
+ * On Railway X-Forwarded-For is "client, edge", so its last entry is Railway's own server, the same for everyone. Railway overwrites
+ * x-real-ip with the real address, and lets true-client-ip through as it was sent. So there, with neither setting, x-real-ip is read.
  *
  * To find out which header the platform controls, set RN_LOG_IP_HEADERS=1, send one
  * request with a forged "X-Forwarded-For: 1.2.3.4", and read the log (first 20 requests).
@@ -51,7 +61,8 @@ export function clientIp(req: Request): string {
 /** The same, never logged, whatever RN_LOG_IP_HEADERS says: for a request that promises its address is not kept (app/api/visitors). */
 export function clientAddress(req: Request): string {
   const h = req.headers;
-  const named = process.env.RN_CLIENT_IP_HEADER?.trim().toLowerCase();
+  const railway = process.env.RAILWAY_ENVIRONMENT && !process.env.RN_TRUSTED_PROXY_HOPS;
+  const named = process.env.RN_CLIENT_IP_HEADER?.trim().toLowerCase() || (railway ? "x-real-ip" : "");
   if (named) {
     const v = h.get(named)?.split(",")[0].trim();
     if (v) return v;

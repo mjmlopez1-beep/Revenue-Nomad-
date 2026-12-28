@@ -408,7 +408,7 @@ const RECENT_HIRE_MONTHS = 18;
 function signalsAt(cx: Cx, id: string, fit: number): Signals {
   const own = ownSeatTest(cx.seed, cx.s, cx.m);
   const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter((e) => e && !own(e));
-  const open = engs.filter((e) => T.isOpenRole(e, cx.s, cx.tracks));
+  const open = engs.filter((e) => T.hiringRole(cx.g, e, cx.s, cx.tracks));
   const openMine = open.find((e) => cx.fn && T.fnOf(e, cx.s) === cx.fn) ?? open[0] ?? null;
   const held = engs.filter((e) => !T.isOpenRole(e, cx.s, cx.tracks) && !!T.live(e, cx.s, "operator"));
   const nowIdx = cx.w.nowIdx;
@@ -1201,7 +1201,7 @@ function* oddsSteps(cx: Cx, L: Lists, ids: string[]): Steps<Map<string, OddsX>> 
       continue;
     }
     const engs = (cx.engsAt.get(id) ?? []).map((x) => cx.g.engagements.get(x)!).filter((e) => e && !own(e));
-    const open = engs.some((e) => T.isOpenRole(e, cx.s, cx.tracks));
+    const open = engs.some((e) => T.hiringRole(cx.g, e, cx.s, cx.tracks));
     const held = engs.filter((e) => !T.isOpenRole(e, cx.s, cx.tracks) && !!T.live(e, cx.s, "operator"));
     const band = oddsFallback({ openRole: open, pastHires: held.length, fnsHired: new Set(held.map((e) => T.fnOf(e, cx.s))).size });
     out.set(id, { band, score: band === "High" ? 0.6 : band === "Medium" ? 0.3 : 0.05, why: open ? "An open fractional role now" : held.length >= 2 ? "Hired fractionals before" : "No hiring sign on Merlin yet" });
@@ -1355,6 +1355,18 @@ export function routesOf(seed: Seed, s: State, m: Member, id: string, nowMs = Da
   const cx = cxOf(seed, s, m, nowMs);
   const L = listsOf(cx);
   return routesAt(cx, id, fitNum(fitOfCo(cx, L, id))).all;
+}
+
+/**
+ * A company still locked for the member: whom could they write to the moment it opens? "warm": someone they know, who is there or can
+ * bring them in, a fractional in their seat there left out. "named": who decides, with a name on file. Null: nobody, so Home's plan
+ * doesn't offer it, since the tap would find no note. Only which of the three leaves here, never who.
+ */
+export function onceOpen(seed: Seed, s: State, m: Member, id: string, nowMs = Date.now()): "warm" | "named" | null {
+  const cx = cxOf(seed, s, m, nowMs);
+  if (pathsOn() && routesAt(cx, id, 0).all.some((b) => isWarmRoute(b.view) && !catchUpRoute(b.view) && headlineRoute(b.view))) return "warm";
+  const top = pickLeader(cx, id);
+  return top && shownName(T.live(cx.g.contacts.get(top.l.id), s, "name") ?? "") ? "named" : null;
 }
 
 /** A company's ways in, counted once for the connector (get_company's line and ways_in): through people they know, through LinkedIn connections never in touch, and in all. */
@@ -1628,8 +1640,8 @@ export const warm2On = () => process.env.RN_WARM2 === "1" && pathsOn();
  */
 export const WAY_BLIND: ReadonlySet<string> = new Set([
   "ledger", "held", "signals", "ips", "lockedViews", "firstOpen", "visitDays", "zones", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest",
-  "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "aiUsage", "aiDrafts", "messageAi", "evidenceAi",
-  "auditAi", "outbox", "companyNotes", "personDrafts", "websites", "moves", "found", "findMisses", "integrations", "inviteJoins", "setupDrafts",
+  "schedule", "reportLog", "referralPaid", "fixLog", "signins", "signinWaits", "seatAsk", "emailGrants", "aiUsage", "aiDrafts", "messageAi", "evidenceAi",
+  "auditAi", "outbox", "companyNotes", "personDrafts", "money", "websites", "moves", "found", "findMisses", "integrations", "inviteJoins", "setupDrafts",
   "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "leadersRun", "leadersDaily", "ownSitesJob",
   "starterJob", "claimPilot", "sentLinks", "myTemplates", "memberSignatures", "n", "at", "firstAt", "hist", "rises", "jobRuns", "spend",
 ]);

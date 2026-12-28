@@ -1,5 +1,6 @@
 "use client";
 
+import { firstOrFormer, formerLine } from "@/lib/formerName";
 import { Failed, Loading, reloadPage } from "../states";
 /**
  * Pipeline in the new look (Pipeline.dc.html, both states): the board right under a one-row
@@ -316,7 +317,7 @@ export function PipelineBoard() {
                       onToggleMove={() => setMoving(moving === x.r.id ? null : x.r.id)}
                       onMove={(s) => void move(x.r, s)}
                       onUnlock={() => void openLocked(x.r)}
-                      freeOpen={!!c.me.proOpens && c.me.proOpens.left > 0}
+                      freeOpen={!!byCo.get(x.r.company)?.c.empty || (!!c.me.proOpens && c.me.proOpens.left > 0)}
                     />
                   ) : (
                     <ExampleDeal key={`ex${x.i}`} x={x.x} on={panel?.kind === "example" && panel.i === x.i} onOpen={() => setPanel({ kind: "example", i: x.i })} />
@@ -471,7 +472,7 @@ function pills(r: PipelineRec): { t: string; cls: string }[] {
   const closed = closedWords(r.stage);
   if (closed) out.push({ t: closed, cls: "plain" });
   if (r.paper) out.push({ t: `${r.paper.kind === "contract" ? "Contract" : "Proposal"}: ${r.paper.state}`, cls: closed || r.paper.tone === "closed" ? "plain" : r.paper.tone === "you" ? "pine" : "mint" });
-  if (r.lead) out.push({ t: `Referred by ${r.lead.by.split(" ")[0]}`, cls: "plain" });
+  if (r.lead) out.push({ t: formerLine(`Referred by ${firstOrFormer(r.lead.by)}`), cls: "plain" });
   if (r.team) out.push({ t: `Teamed with ${r.team.with}`, cls: "plain" });
   if (r.ask) out.push({ t: "No reply seen", cls: "plain" });
   if (r.stage === "won" && !r.seat) out.push({ t: "Add it as your seat and earn credits", cls: "volt" });

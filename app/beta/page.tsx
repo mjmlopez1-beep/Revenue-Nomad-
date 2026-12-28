@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SelfLine } from "../SelfLine";
 import { cookies } from "next/headers";
 import Root from "../Root";
 import { closeHiddenOn, soonList } from "@/lib/soon";
@@ -17,5 +18,10 @@ export const metadata: Metadata = { alternates: { canonical: "/beta" } };
 export default async function Beta({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const jar = await cookies();
   const start = rootStart(await searchParams, (n) => jar.get(n)?.value);
-  return <Root start={start} beta look={start === "member" ? rootLook() : null} landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined} />;
+  return (
+    <>
+      <Root start={start} beta look={start === "member" ? rootLook() : null} landing={start === "landing" ? <ServerLanding plans={{ closeHidden: closeHiddenOn(), soon: soonList() }} /> : undefined} />
+      {start === "landing" ? <SelfLine page="beta" /> : null}
+    </>
+  );
 }

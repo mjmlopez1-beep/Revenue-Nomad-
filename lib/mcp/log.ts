@@ -31,6 +31,7 @@ import { loadState, meterNow, tableInternals, type State } from "../table";
 import { connectorLine } from "../creditsMeter";
 import { noteStep } from "../steps/store";
 import { upgradeUrl } from "../plan";
+import { isPlain } from "./apps";
 import { emptyConnector } from "./types";
 import { connFast } from "./fast";
 import {
@@ -70,9 +71,17 @@ export interface AgentPrefs {
 /** The daily spend limit until a member picks one: none (owner, 2026-11-23: agents should be free to use credits; members who want a cap set one). */
 export const DEFAULT_LIMIT: number | null = null;
 
+/**
+ * A tool split off from another keeps what the member chose for that one: reading saved searches was part of `alerts` (in the
+ * "add" group) until 2026-12-28, so a member who had either off has the new tool off too, until they set its own switch.
+ */
+const FOLLOWS: Record<string, readonly string[]> = { my_saved_searches: ["alerts", "g:add"] };
+
 export const prefsIn = (s: State, memberId: string): AgentPrefs => {
   const p = s.connector?.agent?.[memberId];
-  return { off: [...(p?.off ?? [])], limit: p?.limit === undefined ? DEFAULT_LIMIT : p.limit, ...(p?.at ? { at: p.at } : {}) };
+  const off = new Set(p?.off ?? []);
+  for (const [key, was] of Object.entries(FOLLOWS)) if (!p?.own?.includes(key) && was.some((k) => off.has(k))) off.add(key);
+  return { off: [...off].sort(), limit: p?.limit === undefined ? DEFAULT_LIMIT : p.limit, ...(p?.at ? { at: p.at } : {}) };
 };
 
 /** The first switch that stops this call: its group's, else one of its keys. Null when it may run. */
@@ -318,6 +327,8 @@ export async function agentCall(who: { memberId: string; app?: string; page: str
 export async function creditsLine(memberId: string, base: string): Promise<string> {
   const { meter, buy } = await meterNow(memberId);
   const b = base.replace(/\/$/, "");
+  // ChatGPT gets what is left, never how to buy more (lib/mcp/apps.ts).
+  if (isPlain()) return connectorLine({ ...meter, low: false }, buy, "");
   return connectorLine(meter, buy, buy.plan ? upgradeUrl(b, "claude_credits") : `${b}/?p=credits&tab=earn`);
 }
 
@@ -334,16 +345,21 @@ export async function setPrefs(memberId: string, change: { key?: string; on?: bo
     s.connector ??= emptyConnector();
     const all = (s.connector.agent ??= {});
     const p = prefsIn(s, memberId);
+    // What the member set, never what a switch only follows (FOLLOWS): turning the old one back on brings the new one back.
+    const off = new Set(all[memberId]?.off ?? []);
+    const own = new Set(all[memberId]?.own ?? []);
     if (change.key !== undefined) {
-      const off = new Set(p.off);
       if (change.on) off.delete(change.key);
       else off.add(change.key);
-      p.off = [...off].filter((k) => SWITCH_KEYS.has(k)).sort();
+      if (change.key in FOLLOWS) own.add(change.key);
     }
-    if (change.limit !== undefined) p.limit = change.limit;
-    p.at = new Date().toISOString();
-    all[memberId] = p;
-    return p;
+    all[memberId] = {
+      off: [...off].filter((k) => SWITCH_KEYS.has(k)).sort(),
+      limit: change.limit !== undefined ? change.limit : p.limit,
+      at: new Date().toISOString(),
+      ...(own.size ? { own: [...own].sort() } : {}),
+    };
+    return prefsIn(s, memberId);
   });
 }
 
@@ -361,6 +377,8 @@ export interface AgentOffer {
   pulse?: boolean;
   /** Approve, then send (RN_SEND): queue_note. */
   send?: boolean;
+  /** Clients from an SOW (RN_MONEY_SOW): add_my_clients. */
+  sow?: boolean;
   /** "Coming soon" for the member (lib/soon.ts): the tools that land there are left out of the list, as they refuse. */
   soon?: string[];
 }

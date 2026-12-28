@@ -8,12 +8,14 @@
  * in from the terms, which earns credits by its own rules. The seat it becomes is confirmed by the
  * win. All of it is optional and the member's alone; the admin sees sums and counts only.
  */
+import { formerLine } from "@/lib/formerName";
 import { useState } from "react";
 import type { PipelineRec } from "@/lib/pipeline";
-import { CHANGED, dollarsIn, monthWords, monthlyValue, wonSeatFields } from "@/lib/pipeline";
+import { CHANGED, dollarsIn, monthWords, monthlyValue, rateText, wonSeatFields } from "@/lib/pipeline";
 import { useToast } from "../ui/shared";
 import { Sheet, useUi } from "./ui";
-import { dealNow, loadPipeline, pipelineAct } from "./pipelineStore";
+import { dollarsFor } from "@/lib/priceTyped";
+import { dealNow, loadPipeline, pipelineAct, usePipeline } from "./pipelineStore";
 import { ClientPicks } from "./ClientPicks";
 import "./pipeline.css";
 
@@ -28,7 +30,7 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
   // The terms this sheet knows of: its own once they are saved, and the ones it was told of when a save was refused.
   const [seen, setSeen] = useState(w?.at ?? null);
   // What the deal has (its monthly value, and on the new Pipeline when work starts and for how long) is there to start from: never a placeholder.
-  const [rate, setRate] = useState(w ? String(w.rate) : rec.once || rec.value ? String(rec.once ?? rec.value) : "");
+  const [rate, setRate] = useState(w ? rateText(w.rate) : rec.once || rec.value ? String(rec.once ?? rec.value) : "");
   const [hours, setHours] = useState(w?.hours ? String(w.hours) : "");
   const [start, setStart] = useState(w?.start ?? rec.start ?? new Date().toISOString().slice(0, 7));
   const [months, setMonths] = useState(String((w ? w.months : rec.months) ?? ""));
@@ -38,7 +40,10 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
   const [saved, setSaved] = useState(!!w);
   // As the server reads it: "9.5k" is $9,500 here too.
   const num = dollarsIn;
-  const value = rate && !once ? monthlyValue({ pricing, rate: num(rate) || 0, hours: hours ? num(hours) : null }) : 0;
+  // With the new Pipeline on, a price is read as Money reads it.
+  const shared = !!usePipeline(false).view?.pipe2 || !!shuts;
+  const pay = shared ? dollarsFor(rate, once ? "once" : pricing === "hourly" ? "hour" : "month") : num(rate);
+  const value = rate && !once ? monthlyValue({ pricing, rate: pay || 0, hours: hours ? num(hours) : null }) : 0;
   const save = async () => {
     if (busy) return false;
     setBusy(true);
@@ -55,7 +60,7 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
   };
   const addSeat = async () => {
     if (rate && !(await save())) return;
-    const fields = wonSeatFields({ pricing: once ? "monthly" : pricing, rate: num(rate) || 0, hours: hours && !once ? num(hours) : null, start: start || null, ...(once ? { project: true as const } : {}) }, ui.me.function ?? null, Date.now());
+    const fields = wonSeatFields({ pricing: once ? "monthly" : pricing, rate: pay || 0, hours: hours && !once ? num(hours) : null, start: start || null, ...(once ? { project: true as const } : {}) }, ui.me.function ?? null, Date.now());
     if (!rate) (delete fields.rate, delete fields.pricing);
     onClose();
     ui.openAdd({ companyId: rec.company, mine: true, seat: fields, won: rec.id });
@@ -118,7 +123,7 @@ export function WonSheet({ rec, onClose, shuts }: { rec: PipelineRec; onClose: (
           <span>Did this come through Merlin?</span>
         </label>
         {rec.intro && <p className="pl-won-intro">Through {rec.intro.by}&apos;s intro.</p>}
-        {rec.lead && <p className="pl-won-intro">Referred to you by {rec.lead.by}. They get credit for the win too.</p>}
+        {rec.lead && <p className="pl-won-intro">{formerLine(`Referred to you by ${rec.lead.by}.`)} They get credit for the win too.</p>}
         {rec.team && <p className="pl-won-intro">Won with {rec.team.with}, your teammate here.</p>}
         {value > 0 && <p className="pl-won-v num">About {monthWords(value)}{months ? `, ${monthWords(value * num(months)).replace(" a month", "")} in all` : ""}.</p>}
         {err && (

@@ -3,11 +3,12 @@ import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { bodyOf } from "@/lib/ownKeys";
-import { memberForToken, type Member } from "@/lib/table";
-import { visitorsOn } from "@/lib/visitors/env";
-import { lookingCount, lookingView } from "@/lib/visitors/read";
-import { addWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
+import { loadState, memberForToken, type Member } from "@/lib/table";
+import { visitorsSeen } from "@/lib/visitors/env";
+import { lookingCount, lookingHome, lookingView } from "@/lib/visitors/read";
+import { addWebsite, profileSlug, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX, hostOf } from "@/lib/visitors/core";
+import { companySiteWords, notTheirsWords } from "@/lib/visitors/words";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -17,20 +18,25 @@ const err = (message: string, status = 400) => NextResponse.json({ error: messag
 const AGAIN = "That didn't go through. Try again.";
 
 async function member(req: NextRequest): Promise<Member | Response> {
-  if (!visitorsOn()) return new Response(null, { status: 404, headers: NO_STORE });
+  if (!visitorsSeen(await loadState())) return new Response(null, { status: 404, headers: NO_STORE });
   return (await memberForToken(req.cookies.get("rn_table")?.value ?? null)) ?? err("You're signed out. Sign in again.", 401);
 }
 const answer = async (req: NextRequest, me: Member) => NextResponse.json(await lookingView(me, publicOrigin(req)), { headers: NO_STORE });
 
 /**
- * Crystal Ball's "Who's looking" (lib/visitors/read.ts lookingView): the signed-in member's own, and only theirs. 404 with RN_VISITORS off.
+ * Crystal Ball's "Who's looking" (lib/visitors/read.ts lookingView): the signed-in member's own, and only theirs. 404 with RN_VISITORS off, and until
+ * Revenue Nomad's site was first heard from.
  *
  * GET                                  the companies, and the places Merlin looks.
  * GET ?count=1                         { n }: the number on the tab.
+ * GET ?home=1                          Home's card (RN_LOOK2, else 404).
  * POST { op: "place", id, on }         one of their places on or off.
- * POST { op: "wrong", website }        "Wrong company?": they don't see it again, and it is a vote.
- * POST { op: "right", website }        Undo of that.
- * POST { op: "site", website }         their own website (RN_VISITORS_SITES).
+ * POST { op: "wrong", website }        "Wrong company?": they don't see it until they show it again, and it is one vote.
+ * POST { op: "right", ref }            Undo of that, and "Show again": `ref` is the hidden one's own.
+ * POST { op: "site", website, id?, mine? }  their own website (RN_VISITORS_SITES). `id`: in place of this one, typed wrong and never heard from.
+ *                                      400 says why it can't be theirs, and { profile } when it is Revenue Nomad's and their profile there is what to add.
+ *                                      409 with { firm }: a company on file has it, and `mine` says that firm is their own.
+ * POST { op: "unsite", id }            one of their websites taken off, with its visits.
  * Each POST answers with the view as it is now.
  */
 export const GET = guarded(async (req: NextRequest) => {
@@ -38,6 +44,7 @@ export const GET = guarded(async (req: NextRequest) => {
   if (me instanceof Response) return me;
   if (limited(`looking:${me.id}`, 120, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   if (req.nextUrl.searchParams.get("count") === "1") return lookingCount(me).then((n) => NextResponse.json({ n }, { headers: NO_STORE }), () => err(AGAIN, 503));
+  if (req.nextUrl.searchParams.get("home") === "1") return lookingHome(me, publicOrigin(req)).then((h) => (h ? NextResponse.json(h, { headers: NO_STORE }) : new Response(null, { status: 404, headers: NO_STORE })), () => err(AGAIN, 503));
   return answer(req, me).catch(() => err(AGAIN, 503));
 });
 
@@ -46,7 +53,7 @@ export const POST = guarded(async (req: NextRequest) => {
   if (me instanceof Response) return me;
   if (limited(`looking-set:${me.id}`, 60, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
   if (Number(req.headers.get("content-length") ?? 0) > 2_000) return err(AGAIN, 413);
-  const b = (await bodyOf(req).catch(() => null)) as { op?: unknown; id?: unknown; on?: unknown; website?: unknown } | null;
+  const b = (await bodyOf(req).catch(() => null)) as { op?: unknown; id?: unknown; on?: unknown; website?: unknown; ref?: unknown; mine?: unknown } | null;
   const site = typeof b?.website === "string" ? b.website.trim().slice(0, 300) : "";
   try {
     if (b?.op === "place" && typeof b.id === "string" && typeof b.on === "boolean") {
@@ -58,12 +65,20 @@ export const POST = guarded(async (req: NextRequest) => {
     } else if (b?.op === "wrong" && site) {
       // Only one they see by name. Any other gets the same answer, so a guess never says which company a locked one is.
       const v = await lookingView(me, publicOrigin(req));
-      if (!v || ![...v.mine, ...v.others].some((r) => r.website === hostOf(site)) || !(await wrongCompany(me, site))) return err(AGAIN);
-    } else if (b?.op === "right" && site) {
-      if (!(await rightCompany(me, site))) return err(AGAIN);
+      if (!v || ![...v.mine, ...v.others].some((r) => r.website === hostOf(site)) || !(await wrongCompany(me.id, site))) return err(AGAIN);
+    } else if (b?.op === "right" && typeof b.ref === "string") {
+      if (!(await rightCompany(me.id, b.ref))) return err(AGAIN);
+    } else if (b?.op === "unsite" && typeof b.id === "string") {
+      if (!(await removeWebsite(me.id, b.id))) return err(AGAIN);
     } else if (b?.op === "site") {
-      const r = await addWebsite(me.id, site);
-      if (!r.ok) return err(r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : "Type your own website, like yourname.com.");
+      const r = await addWebsite(me.id, site, Date.now(), typeof b.id === "string" ? b.id : null, b.mine === true);
+      // Asked, never refused, while it may be their own firm: `firm` is its name.
+      if (!r.ok && r.why === "company" && !r.tie) return NextResponse.json({ error: companySiteWords(r.company, null), firm: r.company }, { status: 409, headers: NO_STORE });
+      if (!r.ok && r.why === "rn") {
+        const added = !!profileSlug(await loadState(), me.id);
+        return NextResponse.json({ error: notTheirsWords(r, added), ...(added ? {} : { profile: true }) }, { status: 400, headers: NO_STORE });
+      }
+      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company, r.tie) : r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : notTheirsWords(r));
     } else return err(AGAIN);
     return await answer(req, me);
   } catch {

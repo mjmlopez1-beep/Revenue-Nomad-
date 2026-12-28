@@ -11,13 +11,13 @@ import { mkdirSync, writeFileSync } from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { bestPosting, cleanCompany, cleanTitle, companyDomain, isPlaceholderCompany, isRealCompany, normTitle, postingRank, roleKey, sameRoleTitle, titleWithout } from "../lib/scan/clean";
-import { apiCheck, applyLinkOf, checkPosting, checkPostings, classifyPage, type Fetched, type PostingFetch } from "../lib/scan/posting";
+import { apiCheck, applyLinkOf, checkPosting, checkPostings, classifyPage, pageText, type Fetched, type PostingFetch } from "../lib/scan/posting";
 import { atsSources, boardFromUrl, careersLink, discover, discoverOne, dueForDiscovery, feedUrl, parseFeed, slugCandidates, type FeedFetch, type SiteFetch } from "../lib/scan/sources/ats";
 import { parseJobFeed } from "../lib/scan/sources/findfractionaljobs";
 import { parseFreehire } from "../lib/scan/sources/freehire";
 import { webLink } from "../lib/links";
 import { collectOpenRoles, dedupeRoles, gtmByTitle, leadershipWork, MAX_ROLES, roleFunction, rolesFromRaw, roleType, scanSources, screenJob, type ScanRawJob } from "../lib/scan/collect";
-import { hoursFromText, parseFractionalJobs } from "../lib/scan/sources/fractionaljobs";
+import { PAGES, hoursFromText, parseFractionalJobs, readBoard } from "../lib/scan/sources/fractionaljobs";
 import { renderDigest } from "../lib/digest";
 import { signInEmail } from "../lib/email";
 import { ENGAGEMENT_TYPES, FUNCTIONS, functionOf } from "../lib/tableFields";
@@ -505,7 +505,7 @@ const fns: [string, string | null][] = [
   ["Fractional Product Marketing Lead", "Product Marketing"],
   ["Fractional Sales Enablement Lead", "Enablement"],
   ["Fractional AI GTM Lead", "AI GTM"],
-  ["Fractional Wizard", null],
+  ["Fractional Wizard", "Other"],
 ];
 for (const [title, want] of fns) eq(`function of "${title}"`, roleFunction(title, none), want);
 eq("function falls back to the board's label", roleFunction("Account Director", none, "Sales"), "Sales");
@@ -569,6 +569,32 @@ eq(
   [served?.company, served?.title, served?.url, served?.hoursPerWeek, served?.rate, served?.location, served?.functionHint, served?.postedAt, served?.companyUrl],
   ["A Financial Services SaaS Startup", "Sales Lead", "https://www.fractionaljobs.io/jobs/sales-lead-at-a-financial-services-saas-startup", 18, "$5K - $8K / mo + commission", "Remote (USA only)", "Sales", "2026-11-13T00:00:00.000Z", undefined]
 );
+// A card as /talent served it on December 28, 2026, with a made-up company: absolute links, no rate, so the board's hidden "Unknown".
+const talentCard = (company: string, role: string, slug: string) => `<div role="listitem" class="job-item w-dyn-item"><div class="job-item_flex"><div class="star_component"><div tabindex="0" role="button" class="fs_modal-1_button-2 w-condition-invisible"><div class="star_img" style="width: 1.25rem; height: 1.25rem;"></div></div></div><div class="job-item_not-syndicated"><div class="job-item_purple-dot w-condition-invisible"></div></div><div class="job-item_content"><div class="job-item_job-info"><div class="job-item_name_url"><div class="text-size-regular text-inline"><h3 class="text-size-regular text-inline">${company}</h3><h3 class="text-size-regular text-inline">&nbsp;-&nbsp;</h3><h3 class="text-size-regular text-inline">${role}</h3><h3 class="text-size-regular text-inline">&nbsp;</h3></div><div class="text-inline"><div class="text-inline">(</div><a data-clean="remove-http" href="https://www.${slug}.example/" target="_blank" class="job-item_company-link w-inline-block">www.${slug}.example/</a><div class="text-inline">)</div></div><a href="https://www.fractionaljobs.io/jobs/${slug}" target="_blank" class="job-item_link-to-job w-inline-block"></a></div><div class="job-item_more-info"><div class="text-inline">10 - 20 hrs</div><div class="text-inline">&nbsp;|&nbsp;</div><div class="text-inline w-condition-invisible">Unknown</div><div class="text-inline w-condition-invisible">&nbsp;|&nbsp;</div><div class="text-inline">Remote (EU or USA only)</div><div class="hide"><div fs-cmsfilter-field="function">Finance</div><div class="syndicated">Syndicated</div><div class="date">November 12, 2026</div><div class="job-id">${slug}</div></div></div></div><div class="job-item_date"><div class="text-inline">added&nbsp;</div><div class="post-date text-inline">1 week ago</div></div></div></div></div>`;
+const talentPage = `<html><body><div class="home-fractional-jobs_heading v2"><h2 id="live-no">2</h2><h2 class="text-style-allcaps">Live Jobs</h2></div><div class="w-dyn-list"><div fs-cmsfilter-element="list" role="list" class="jobs-collection-list v2 w-dyn-items">${talentCard("Larkspur Dental", "Chief Financial Officer", "larkspur")}${talentCard("Mossgate Tools", "Head of Finance", "mossgate")}</div></div></body></html>`;
+const homePage = "<html><body><h1>Hire fractional leaders</h1><a href='/talent'>Find jobs</a></body></html>";
+const talent = parseFractionalJobs(talentPage);
+eq("reads the cards of the jobs page", talent.map((j) => [j.company, j.title, j.url, j.hoursRange, j.rate, j.location, j.functionHint, j.postedAt, j.companyUrl])[0], ["Larkspur Dental", "Chief Financial Officer", "https://www.fractionaljobs.io/jobs/larkspur", "10-20", undefined, "Remote (EU or USA only)", "Finance", "2026-11-12T00:00:00.000Z", "https://www.larkspur.example/"]);
+{
+  const asked: string[] = [];
+  const web = (talentHtml: string | Error, home: string | Error) => async (u: string) => {
+    asked.push(u);
+    const x = u === PAGES[0] ? talentHtml : home;
+    if (x instanceof Error) throw x;
+    return x;
+  };
+  eq("the board is read at /talent, first", [(await readBoard(web(talentPage, homePage))).length, asked[0]], [2, "https://www.fractionaljobs.io/talent"]);
+  eq("  no card there: the home page, as before", [(await readBoard(web(homePage, boardHtml))).length, (await readBoard(web(new Error("HTTP 404"), boardHtml))).length], [5, 5]);
+  const few = `<html><body>${card({ company: "Kestrel Freight", role: "Head of Marketing", slug: "featured", site: "https://kestrelfreight.example/", hours: "10 hrs", rate: "$100 / hr", where: "Remote", fn: "Marketing", date: "November 13, 2026" })}</body></html>`;
+  const full = `<html><body>${Array.from({ length: 6 }, (_, i) => talentCard(`Alderway ${i}`, "Head of Finance", `alderway-${i}`)).join("")}</body></html>`;
+  eq("  one featured job never wins over the full list, on either page", [(await readBoard(web(few, boardHtml))).length, (await readBoard(web(few, homePage))).length, (await readBoard(web(few, new Error("HTTP 500")))).length], [5, 1, 1]);
+  asked.length = 0;
+  eq("  more than a handful is the list: the other page is not asked", [(await readBoard(web(full, homePage))).length, asked.length], [6, 1]);
+  eq("  no card on either page gives none", (await readBoard(web(homePage, homePage))).length, 0);
+  eq("  a page that fails is said when the other gives none", await readBoard(web(new Error("HTTP 403 from www.fractionaljobs.io"), homePage)).catch((e: Error) => e.message), "HTTP 403 from www.fractionaljobs.io");
+  eq("the crawler reads the board with the same reader", (await import("../lib/crawler/sources/fractionaljobs")).fetchJobs, (await import("../lib/scan/sources/fractionaljobs")).fetchJobs);
+  eq("a posting that leads back to the board's list is gone; another posting is not", [classifyPage("https://www.fractionaljobs.io/jobs/x", { status: 200, url: "https://www.fractionaljobs.io/talent", text: "" }, false).verdict, classifyPage("https://jobs.example/jobs/x", { status: 200, url: "https://jobs.example/talent", text: "" }).verdict], ["closed", "open"]);
+}
 eq("hours text: a range, one number, none", [hoursFromText("15 - 20 hrs"), hoursFromText("16 hrs"), hoursFromText("Remote")], [18, 16, null]);
 eq("an empty or changed page gives no cards, not an error", parseFractionalJobs("<html><body><a href='/jobs/x'></a></body></html>").length, 0);
 
@@ -577,6 +603,13 @@ eq("keeps the GTM roles at named companies", boardRoles.map((r) => `${r.company}
 eq("  with the board's facts", [boardRoles[0]?.function, boardRoles[0]?.type, boardRoles[0]?.rate, boardRoles[0]?.hoursPerWeek, boardRoles[0]?.domain], ["Marketing", "Fractional", "$100–$125/hr", null, "kestrelfreight.example"]);
 eq("  a company site that differs from the name is still taken from the board", [boardRoles[2]?.domain, boardRoles[2]?.rate, boardRoles[2]?.function], ["heypebble.example", "$6K–$9K/mo", "Partnerships"]);
 eq("  drops the unnamed company", screenJob(parsed[1], NOW).skip, "company");
+{
+  // The board hides the website link of a company it does not name, whatever words stand in its place.
+  const on = (company: string, site?: string) => screenJob(parseFractionalJobs(card({ company, role: "Chief Financial Officer", slug: "x", site, hours: "10 hrs", rate: "$100 / hr", where: "Remote", fn: "Finance", date: "November 13, 2026" }))[0], NOW);
+  const unnamed = ["A Family Office", "An AI Lab", "A Hospital Network", "A Law Office", "A D2C Skincare Line", "A PE-Backed HVAC Roll-Up", "Financial Services SaaS Startup", "Healthcare Startup", "Climate Tech Company", "Top 10 Law Firm"];
+  eq("  a hidden website link says so, however the company is described", unnamed.filter((n) => on(n).skip !== "company"), []);
+  eq("  a company with a website stays, 'The ... Company' and 'A ...' too", ["The Larkspur Company", "A Kind Table", "Mossgate Startup Law"].filter((n) => !on(n, "https://www.larkspur.example/").role), []);
+}
 check("  keeps the Director-level finance seat (a Controller), as the owner asked", !!screenJob(parsed[2], NOW).role);
 eq("  and files it under Finance", screenJob(parsed[2], NOW).role?.function, "Finance");
 eq("  drops the 40 hour a week seat", screenJob(parsed[3], NOW).skip, "full-time");
@@ -714,6 +747,29 @@ eq(
   classifyPage(A, page(200, "<script>var msg='This job is no longer available'</script><template><p>This posting is closed.</p></template><p>Apply now</p>", A)).verdict,
   "open",
 );
+const unseenWords = "This position has been filled.";
+for (const [how, html] of [
+  ["a script with JSON", `<script type="application/json">{"m":"${unseenWords}"}</script>`],
+  ["a script that never closes", `<p>Apply now</p><script>var m = "${unseenWords}"`],
+  ["a hidden part", `<div hidden><p>${unseenWords}</p></div>`],
+  ["a hidden part with others inside", `<div class="x" hidden><div><p>Oh</p></div><p>${unseenWords}</p></div>`],
+  ["a part out of sight by its style", `<div style="color:red; display : none"><p>${unseenWords}</p></div>`],
+  ["a part out of sight by its class", `<div class="banner w-condition-invisible">${unseenWords}</div>`],
+  ["a part hidden from readers' tools", `<div aria-hidden="true">${unseenWords}</div>`],
+  ["a part shown on a condition", `<div x-show="job.closed">${unseenWords}</div>`],
+  ["a dialog that is not open", `<dialog><p>${unseenWords}</p></dialog>`],
+  ["a comment", `<!-- <p>${unseenWords}</p> -->`],
+  ["an attribute's data", `<div data-page='{"a>b":"> ${unseenWords}"}'></div>`],
+  ["a text box", `<textarea>${unseenWords}</textarea>`],
+] as const) eq(`closed words in ${how} do not count`, classifyPage(A, page(200, `<main>${html}<p>Apply now</p></main>`, A)).verdict, "open");
+eq("closed words in an answer that is data, not a page, do not count", classifyPage(A, page(200, JSON.stringify({ m: unseenWords }), A)).verdict, "open");
+for (const html of [`<div hidden>Menu</div><p>${unseenWords}</p>`, `<div hidden><div>a</div><br></div><b class="shown">This position</b> has been <i>filled</i>.`, `<input hidden><p>${unseenWords}</p>`, `<p>We don't stop here.</p><a title="x > y">${unseenWords}</a>`, `<dialog open>${unseenWords}</dialog>`, `<!-- x --><p>${unseenWords}</p>`])
+  eq(`  and in sight they do: ${html.slice(0, 44)}`, classifyPage(A, page(200, html, A)).verdict, "closed");
+{
+  const from = Date.now();
+  for (const x of ["<div hidden>", "<script>", "<!--", "<a b='", "<p", "<", "<div class='hidden'><p>"]) pageText(x.repeat(Math.floor(1_000_000 / x.length)));
+  check("a hostile page of a million characters is read in under 4 seconds each", Date.now() - from < 28_000, Date.now() - from);
+}
 eq("a page about something else does not count", classifyPage(A, page(200, "<p>We have no open roles in Finance right now. Apply for this one below.</p>", A)).verdict, "open");
 const idx = (to: string) => classifyPage(A, page(200, "<h1>Careers</h1>", to)).verdict;
 eq(
@@ -1037,14 +1093,14 @@ eq("a guessed Greenhouse board counts when its name is the company's", (await di
 const wrong = fakeFeeds({ "https://boards-api.greenhouse.io/v1/boards/acmerobotics": { status: 200, body: { name: "Acme Robotics Plumbing of Ohio" } }, "https://api.lever.co/v0/postings/acmerobotics?mode=json": { status: 200, body: [{ text: "Plumber", hostedUrl: "https://jobs.lever.co/acmerobotics/1", descriptionPlain: "Fix pipes." }] } });
 eq("  and not when it belongs to someone else", await discoverOne(co, wrong.feed, wrong.site), null);
 check("  a guess tries at most 2 names on 8 systems (Teamtailor only from a link), plus the site", wrong.calls.length <= 17 && !wrong.calls.some((u) => u.includes("teamtailor")), wrong.calls);
-const cos = Array.from({ length: 200 }, (_, i) => ({ name: `Co ${i}`, domain: `co${i}.example.com` }));
+const cos = Array.from({ length: 400 }, (_, i) => ({ name: `Co ${i}`, domain: `co${i}.example.com` }));
 const cache = {
   "co0.example.com": { at: new Date(NOW - 5 * 86_400_000).toISOString() },
   "co1.example.com": { at: new Date(NOW - 40 * 86_400_000).toISOString() },
   "co2.example.com": { at: new Date(NOW - 90 * 86_400_000).toISOString(), board: { ats: "lever" as const, slug: "co2" } },
 };
 const due = dueForDiscovery(cos, cache, NOW);
-eq("discovery: at most 150 a run, new ones first, a miss again only after 30 days, a found board never", [due.length, due.some((c) => c.domain === "co0.example.com"), due.some((c) => c.domain === "co2.example.com"), due[0]?.domain], [150, false, false, "co3.example.com"]);
+eq("discovery: at most 300 a run, new ones first, a miss again only after 30 days, a found board never", [due.length, due.some((c) => c.domain === "co0.example.com"), due.some((c) => c.domain === "co2.example.com"), due[0]?.domain], [300, false, false, "co3.example.com"]);
 const due2 = dueForDiscovery(cos.slice(0, 3), cache, NOW);
 eq("  the month-old miss is tried again", due2.map((c) => c.domain), ["co1.example.com"]);
 const disc = fakeFeeds({ "https://boards-api.greenhouse.io/v1/boards/co5": { status: 200, body: { name: "Co 5" } } });
@@ -1261,9 +1317,13 @@ const SCENARIOS: [string, string][] = [
   ["seniority", "Roles outside GTM below Director"],
   ["functions", "Functions outside GTM, and the roles an older scan filed under Executive"],
   ["postingcheck", "The posting check closes a role whose posting is gone"],
+  ["badday", "A board's bad day takes no company off the list"],
+  ["manysites", "Too much closed at once, whatever the sites, closes nothing for two days"],
+  ["wentquiet", "A board that gave postings and gives none, or few"],
   ["intake", "The same role from two boards"],
   ["dupes", "Duplicates already on the table, merged on load"],
   ["careers", "Career pages of companies on Merlin"],
+  ["nameonly", "A listing left out only for the company's name keeps its role open"],
 ];
 for (const [name, title] of SCENARIOS) {
   console.log(`\nStored scans: ${title}`);

@@ -26,7 +26,7 @@
  */
 import type { JobFunction, RawJob } from "../types";
 import type { ScanCollectResult, ScanRole, ScanScreenedOut, ScanSourceResult } from "../scanTypes";
-import { ENGAGEMENT_TYPES, FUNCTIONS, cut, functionOf } from "../tableFields";
+import { ENGAGEMENT_TYPES, FUNCTIONS, cut, functionOf, openFunction } from "../tableFields";
 import { scoreJob, workSignal, type ScoredTags, type WorkSignal } from "../crawler/score";
 import * as remotive from "../crawler/sources/remotive";
 import * as remoteok from "../crawler/sources/remoteok";
@@ -35,15 +35,18 @@ import * as greenhouse from "../crawler/sources/greenhouse";
 import * as fractionaljobs from "./sources/fractionaljobs";
 import * as findfractionaljobs from "./sources/findfractionaljobs";
 import * as freehire from "./sources/freehire";
+import { postedValue } from "../rates";
 import { breathe } from "../stateCopy";
-import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
-import { TEACHING_WORK, isDirectorPlus, isGtmFunction, juniorPay, keepsNonGtm } from "../seniority";
+import { bestPosting, cleanCompany, cleanTitle, companyDomain, companyKey, describedCompany, plain, posterKindOf, roleKey, sameRoleTitle } from "./clean";
+import { TEACHING_WORK, isAssociateLead, isDirectorPlus, isGtmFunction, isLeaderSeat, juniorPay, keepsNonGtm } from "../seniority";
 import { classifyListing, repostCounts, REPOST_FUNCTIONS } from "../oppKind";
 
 /** A raw posting, plus facts a board gives as fields of their own instead of in the text. */
 export interface ScanRawJob extends RawJob {
   /** The board only lists fractional work, so every listing on it carries the signal. */
   fractionalBoard?: boolean;
+  /** The board says it does not name the company, whatever stands in its place ("A Family Office"): left out. */
+  unnamed?: boolean;
   /** A link the board labels as the company's own website. */
   companyUrl?: string;
   /** Rate as posted. */
@@ -197,17 +200,20 @@ const AI_GTM = /\b(?:ai|genai|gen ai)\b.*\b(?:gtm|go[\s-]?to[\s-]?market)\b|\b(?
 /** A function the table has (FUNCTIONS): a GTM one, or one outside GTM for a seat at Director and above. */
 const known = (fn: string | null | undefined) => (fn && FUNCTIONS.includes(fn) ? fn : null);
 
-export function roleFunction(title: string, tags: Pick<ScoredTags, "functions">, hint?: string): string | null {
+/** The function an open role is filed under: its title's, its board's label, the posting's own work, else "Other". Never none, so every role is findable. */
+export function roleFunction(title: string, tags: Pick<ScoredTags, "functions">, hint?: string): string {
   if (AI_GTM.test(title) && known("AI GTM")) return "AI GTM";
   const fromTitle = known(functionOf(title));
   if (fromTitle) return fromTitle;
+  const other = openFunction(title);
+  if (other !== "Other") return other;
   if (hint) {
     const h = hint.trim();
     const fromHint = known(FUNCTIONS.find((f) => f.toLowerCase() === h.toLowerCase())) ?? known(HINT_FUNCTION[h.toLowerCase()]) ?? known(functionOf(h));
     if (fromHint && fromHint !== "Other") return fromHint;
   }
   const specific = tags.functions.find((t) => t !== "GTM Leadership") ?? tags.functions[0];
-  return specific ? known(TAG_FUNCTION[specific]) : null;
+  return (specific ? known(TAG_FUNCTION[specific]) : null) ?? other;
 }
 
 const TYPE_WORDING: [string, RegExp][] = [
@@ -263,18 +269,18 @@ function tidyRate(raw: string): string {
     .replace(/\s*(?:\/|\bper\b|\ban?\b)\s*(?=(?:hour|hr|month|mo|week|wk|day|year|yr)\b)/gi, "/")
     .replace(/\/hours?\b/gi, "/hr")
     .replace(/\/months?\b/gi, "/mo");
-  return cut(tidied, 60).trim();
+  return postedValue("rate", cut(tidied, 60).trim()) ?? "";
 }
 
 /** The rate as posted, when one is stated with a currency: the board's own field, the crawler's hourly tag, or a monthly retainer in the text. */
 export function roleRate(raw: ScanRawJob, tags: Pick<ScoredTags, "rate">, text: string): string | null {
   const stated = (v: string | undefined | null) => !!v && /[$€£]\s?\d/.test(v);
-  if (stated(raw.rate)) return tidyRate(raw.rate!);
+  if (stated(raw.rate)) return tidyRate(raw.rate!) || null;
   const hourly = hourlyIn(text);
   if (hourly !== null) return hourly || null;
   const monthly = text.match(MONTHLY_RATE);
-  if (monthly) return tidyRate(monthly[0]);
-  if (stated(raw.salary) && /\/\s*(?:hr|hour|mo|month)\b|\bper (?:hour|month)\b|\bhourly\b|\bmonthly\b/i.test(raw.salary!)) return tidyRate(raw.salary!);
+  if (monthly) return tidyRate(monthly[0]) || null;
+  if (stated(raw.salary) && /\/\s*(?:hr|hour|mo|month)\b|\bper (?:hour|month)\b|\bhourly\b|\bmonthly\b/i.test(raw.salary!)) return tidyRate(raw.salary!) || null;
   return null;
 }
 
@@ -315,7 +321,7 @@ export function roleHours(raw: ScanRawJob, tags: Pick<ScoredTags, "commitment">)
 export function screenJob(
   raw: ScanRawJob,
   now = Date.now()
-): { role: ScanRole; skip?: undefined } | { role?: undefined; skip: SkipReason; key?: string } {
+): { role: ScanRole; skip?: undefined } | { role?: undefined; skip: SkipReason; key?: string; /** With "company": the role as it would be, if the name turns out to be a company's on file. */ unsure?: ScanRole } {
   if ((raw.kind || "listing") !== "listing") return { skip: "discussion" };
 
   const rawTitle = plain(raw.title);
@@ -334,11 +340,14 @@ export function screenJob(
   const tags = scoreJob(raw);
   // A Director-and-above seat outside GTM (Fractional CFO, Interim Head of People) is welcome too:
   // the owner opened the table to every function at that level.
-  const senior = isDirectorPlus(rawTitle);
+  // So is a fractional or interim leader's seat with no such level ("Fractional Finance", or "Finance" on a fractional board).
+  // From the raw title, since cleaning drops notes like "(Contract)".
+  const type = work.where === "board" ? roleType(rawTitle, body) : work.type;
+  const senior = isDirectorPlus(rawTitle) || isLeaderSeat(rawTitle, type) || isAssociateLead(rawTitle, type);
   if (!gtmByTitle(rawTitle) && !senior && tags.functions.length === 0) return { skip: "bar" };
   if (!gtmByTitle(rawTitle) && !senior && NON_GTM_TITLE.test(rawTitle)) return { skip: "not-gtm" };
-  // Outside GTM, only Director and above (lib/seniority.ts).
-  if (!keepsNonGtm(rawTitle, roleFunction(rawTitle, tags, raw.functionHint))) return { skip: "seniority" };
+  // Outside GTM, only a leader's seat (lib/seniority.ts, the bar "hiring now" uses too).
+  if (!keepsNonGtm(rawTitle, roleFunction(rawTitle, tags, raw.functionHint), type)) return { skip: "seniority" };
 
   const hours = roleHours(raw, tags);
   const rate = roleRate(raw, tags, text);
@@ -356,33 +365,32 @@ export function screenJob(
   const title = cleanTitle(raw.title, company);
   // No company at all (a nameless stand-in, a job board, a handle) is dropped. A recruiter, staffing firm, marketplace or
   // talent network is kept under its own name with its kind (lib/oppKind.ts), never counted unless it names a client engagement.
-  const poster = posterKindOf(company, { text: body, source: raw.source, title });
+  const domain = companyDomain(company, { companyUrl: raw.companyUrl, url: raw.url, text: String(raw.description ?? "") });
+  // The board says it names nobody, or the name only says what the company is: the store knows whether a company is called that.
+  const unsure = !!raw.unnamed || (!domain && describedCompany(company));
+  const poster = posterKindOf(company, { text: body, source: raw.source, title, site: unsure ? "unsure" : domain });
   if (!poster) return { skip: "company" };
   const key = roleKey(company, title);
   if (title.length < 3 || key.endsWith("::")) return { skip: "title" };
 
-  const domain = companyDomain(company, { companyUrl: raw.companyUrl, url: raw.url, text: String(raw.description ?? "") });
-  // From the raw title, since cleaning drops notes like "(Contract)".
-  const type = work.where === "board" ? roleType(rawTitle, body) : work.type;
   // Who posted it and what it is (lib/oppKind.ts): a talent network's evergreen call is kept, with its kind, never counted as a client hiring.
   const opp = classifyListing({ company, domain, title: rawTitle, text: body, type, employment: raw.employment ?? null, intermediary: poster === "intermediary" });
-  return {
-    role: {
-      key,
-      company,
-      domain,
-      title,
-      function: roleFunction(title, tags, raw.functionHint),
-      type,
-      url: raw.url,
-      source: raw.source,
-      postedAt,
-      rate,
-      hoursPerWeek: typeof hours === "number" ? hours : null,
-      ...(hours === "open" ? { hoursOpen: true as const } : {}),
-      ...(opp.kind !== "direct" ? { kind: opp.kind, poster: opp.poster, kindWhy: opp.why } : {}),
-    },
+  const role: ScanRole = {
+    key,
+    company,
+    domain,
+    title,
+    function: roleFunction(title, tags, raw.functionHint),
+    type,
+    url: raw.url,
+    source: raw.source,
+    postedAt,
+    rate,
+    hoursPerWeek: typeof hours === "number" ? hours : null,
+    ...(hours === "open" ? { hoursOpen: true as const } : {}),
+    ...(opp.kind !== "direct" ? { kind: opp.kind, poster: opp.poster, kindWhy: opp.why } : {}),
   };
+  return unsure ? { skip: "company", unsure: role } : { role };
 }
 
 /* ---------- many postings ---------- */
@@ -550,6 +558,8 @@ export async function collectOpenRoles(
 
   const kept: ScanRole[] = [];
   const screenedOut: ScanScreenedOut[] = [];
+  const stillUp: string[] = [];
+  const unsure: ScanRole[] = [];
   const results: ScanSourceResult[] = [];
   let since = performance.now();
   for (const [i, res] of settled.entries()) {
@@ -575,11 +585,16 @@ export async function collectOpenRoles(
       if (out.role) {
         kept.push(out.role);
         matched++;
-      } else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
+      } else if ((out.skip === "company" || (out.skip === "stale" && raw.fractionalBoard)) && raw.url) {
+        // Listed today: a role on file under this link is still open, whatever the screen makes of the name now.
+        stillUp.push(String(raw.url));
+        if (out.unsure) unsure.push(out.unsure);
+      }
+      else if (out.skip === "full-time" && out.key) screenedOut.push({ key: out.key, url: String(raw.url ?? ""), source: String(raw.source || source) });
     }
     results.push({ source, fetched: raws.length, matched });
   }
 
   const all = newestFirst(markReposts(dedupeRoles(kept)));
-  return { roles: all.slice(0, opts.max ?? MAX_ROLES), all, sources: results, seenKeys: all.map((r) => r.key), screenedOut };
+  return { roles: all.slice(0, opts.max ?? MAX_ROLES), all, sources: results, seenKeys: all.map((r) => r.key), screenedOut, ...(stillUp.length ? { stillUp } : {}), ...(unsure.length ? { unsure: markReposts(dedupeRoles(unsure)) } : {}) };
 }

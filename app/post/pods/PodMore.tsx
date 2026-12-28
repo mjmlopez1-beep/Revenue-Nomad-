@@ -3,10 +3,10 @@
  * The pod's other screens: Invite, the Board, Our reach, Talk, an account plan, Pitch as a pod, Give and take,
  * a pod-mate's network, "<Company> needs..." and What you share. Nothing is sent without the member's tap.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { HowThis } from "../HowThis";
-import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, LINK_DAYS, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, ONLY_YOU_RATE, PREVIEW_OFF, RATE_UNITS, STEP_SAY, count, plural, shareCopy, type BoardColumn, type RateUnit, type StepStatus } from "@/lib/pods/core";
+import { BOARD_CLOSES, BOARD_COLUMNS, BOARD_FILTERS, CARDS_FULL, LINK_DAYS, linkEndsSoon, podCountSay, NEEDS_PICK, PITCH_PICK, POD_MAX_SAY, ONLY_YOU_RATE, PREVIEW_OFF, RATE_UNITS, STEP_SAY, count, plural, shareCopy, type BoardColumn, type RateUnit, type StepStatus } from "@/lib/pods/core";
 import { findMembers, getMate, getReach, getShare, type CardView, type FoundMember, type MateNetwork, type PodPageView, type ReachResult, type ShareViewData, type TargetView } from "./api";
 import { Back, Failed, Logo, Pill, Stat, Tag, type Go, type Run } from "./parts";
 import { NAMES_SWITCH } from "@/lib/policy/words";
@@ -35,7 +35,9 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
   const found = res.status === "ok" ? res.data : res.status === "loading" ? res.was ?? [] : [];
   const setFound = (fn: (xs: FoundMember[]) => FoundMember[]) => setRes((x) => (x.status === "ok" ? { ...x, data: fn(x.data) } : x));
   const link = typeof window !== "undefined" ? `${window.location.origin}/?p=pods&join=${encodeURIComponent(pod.id)}&link=${encodeURIComponent(pod.link)}` : "";
-  const taken = pod.size + pod.invited.length;
+  const ending = !!pod.link && linkEndsSoon(pod.linkUntil, Date.now());
+  // The server makes a new link for the full time and the one before it stops working.
+  const renew = () => void run({ op: "newLink", pod: pod.id }, () => setCopied(false));
   return (
     <div className="pd-page">
       <Back onClick={() => go({ k: "pod", id: pod.id, tab: "overview" })}>{pod.name}</Back>
@@ -76,17 +78,19 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
               <Tag>Or share a link</Tag>
               {pod.link ? (
                 <>
-                  <h2 className="pd-h2">{`Your link works until ${dayWords(pod.linkUntil)}`}</h2>
+                  <h2 className="pd-h2">{ending ? `Your link ends ${dayWords(pod.linkUntil)}` : `Your link works until ${dayWords(pod.linkUntil)}`}</h2>
+                  {ending ? <p className="pd-line">A renewed link replaces this one.</p> : null}
                   <div className="pd-acts">
+                    {ending ? <button type="button" className="pd-btn primary" onClick={renew}>Renew link</button> : null}
                     <button type="button" className="pd-btn ghost" onClick={() => void navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? "Link copied" : "Copy the link"}</button>
                     <button type="button" className="pd-btn ghost" onClick={() => void run({ op: "linkOff", pod: pod.id }, () => setCopied(false))}>Turn off link</button>
                   </div>
                 </>
               ) : (
                 <>
-                  <h2 className="pd-h2">Your invite link is off</h2>
+                  <h2 className="pd-h2">{pod.linkEnded ? `Your link ended ${dayWords(pod.linkEnded)}` : "Your invite link is off"}</h2>
                   <div className="pd-acts">
-                    <button type="button" className="pd-btn primary" onClick={() => void run({ op: "newLink", pod: pod.id }, () => setCopied(false))}>Make a new link</button>
+                    <button type="button" className="pd-btn primary" onClick={renew}>{pod.linkEnded ? "Renew link" : "Make a new link"}</button>
                   </div>
                 </>
               )}
@@ -97,7 +101,8 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
         </div>
         <aside className="pd-side">
           <section className="pd-card">
-            <Tag tone="dark">{`Your pod so far, ${taken} of ${pod.max}`}</Tag>
+            <Tag tone="dark">Your pod so far</Tag>
+            <h2 className="pd-h3" data-count>{podCountSay(pod)}</h2>
             <ul className="pd-list">
               {pod.members.map((m) => (
                 <li key={m.id}>
@@ -116,7 +121,6 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
                 </li>
               ))}
             </ul>
-            <p className="pd-line">{`${Math.max(0, pod.max - taken)} spots left.`}</p>
             <div className="pd-acts">
               <button type="button" className="pd-btn primary" onClick={() => go({ k: "pod", id: pod.id, tab: "overview" })}>Open the pod</button>
             </div>
@@ -128,7 +132,7 @@ export function Invite({ pod, go, run }: { pod: PodPageView; go: Go; run: Run })
 }
 
 /** "Dec 29": a date in words, for the link's last day. */
-const dayWords = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
+export const dayWords = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
 
 /** Pod activity: who joined, left, was removed or invited, and the links. The leader's only (the server sends it to nobody else). */
 function PodLog({ pod }: { pod: PodPageView }) {
@@ -452,11 +456,17 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
     void run({ op: "read", pod: pod.id });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pod.id, last]);
+  // Talk opens on the newest message, and stays there while the member is at the end. Someone reading further up is never moved.
+  const thread = useRef<HTMLUListElement>(null);
+  const atEnd = useRef(true);
+  useLayoutEffect(() => {
+    if (thread.current && (atEnd.current || sending.length)) thread.current.scrollTop = thread.current.scrollHeight;
+  }, [pod.id, last, sending.length]);
   const when = (at: string) => new Date(at).toLocaleString("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   return (
-    <section className="pd-two pd-sec">
+    <section className="pd-two">
       <div className="pd-card pd-talk">
-        <ul className="pd-thread">
+        <ul className="pd-thread" ref={thread} onScroll={(e) => void (atEnd.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 80)}>
           {pod.talk.length === 0 ? <li className="pd-muted">No messages yet. Say hello to your pod.</li> : null}
           {pod.talk.filter((m) => !gone.includes(m.id)).map((m) => {
             const who = pod.members.find((x) => x.id === m.mate);
@@ -503,7 +513,7 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
       </div>
       <aside className="pd-side">
         <section className="pd-card">
-          <Tag>{`${pod.size} in this pod`}</Tag>
+          <Tag>{podCountSay(pod)}</Tag>
           <ul className="pd-list">
             {pod.members.map((m) => (
               <li key={m.id}>
@@ -525,7 +535,7 @@ export function Talk({ pod, run }: { pod: PodPageView; run: Run }) {
  * only ever sends a member their own (lib/pods/index.ts myPitch), so no pod-mate sees it, here or anywhere, and nothing
  * is added up.
  */
-function PitchMine({ pod, p, run }: { pod: PodPageView; p: NonNullable<PodPageView["talk"][number]["pitch"]>; run: Run }) {
+export function PitchMine({ pod, p, run }: { pod: PodPageView; p: NonNullable<PodPageView["talk"][number]["pitch"]>; run: Run }) {
   const [amount, setAmount] = useState(p.rate ? String(p.rate.amount) : "");
   const [unit, setUnit] = useState<RateUnit>(p.rate?.unit ?? "hour");
   const n = Number(amount.replace(/[^0-9.]/g, ""));

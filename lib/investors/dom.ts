@@ -20,6 +20,8 @@ const RAW = new Set(["script", "style", "textarea", "title", "noscript", "templa
 const SELF_CLOSING_SIBLING = new Set(["li", "p", "dt", "dd", "option", "tr", "td", "th"]);
 /** A tree no deeper than this: deeper tags join the deepest one allowed. */
 const DEPTH_MAX = 400;
+/** The tags of a page kept in the tree: a list of a thousand companies has some twenty thousand, and beyond this the rest is left out. */
+const TAGS_READ = 40_000;
 
 const TOKEN = /<!--[\s\S]*?(?:-->|$)|<![^>]*>|<\?[^>]*>|<\/([a-zA-Z][\w:-]*)\s*>|<([a-zA-Z][\w:-]*)((?:\s+[^\s"'>/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?|\s*\/(?!>))*)\s*(\/?)>/g;
 const ATTR = /([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
@@ -40,6 +42,8 @@ export function parseHtml(html: string): El {
   const stack: El[] = [root];
   const top = () => stack[stack.length - 1];
   let i = 0;
+  let kept = 0;
+  let lower: string | null = null;
   TOKEN.lastIndex = 0;
   for (let m: RegExpExecArray | null; (m = TOKEN.exec(html)); ) {
     if (m.index > i) top().kids.push(html.slice(i, m.index));
@@ -55,6 +59,7 @@ export function parseHtml(html: string): El {
       continue;
     }
     if (!m[2]) continue; // a comment, a doctype
+    if (++kept > TAGS_READ) return root;
     const tag = m[2].toLowerCase();
     if (SELF_CLOSING_SIBLING.has(tag)) {
       // <li>one<li>two: the second closes the first (only within the nearest list or block).
@@ -70,7 +75,7 @@ export function parseHtml(html: string): El {
     const el: El = { tag, attrs: attrsOf(m[3] ?? ""), kids: [], parent: top() };
     top().kids.push(el);
     if (RAW.has(tag)) {
-      const end = html.toLowerCase().indexOf(`</${tag}`, i);
+      const end = (lower ??= html.toLowerCase()).indexOf(`</${tag}`, i);
       const stop = end < 0 ? html.length : end;
       el.kids.push(html.slice(i, stop));
       const close = end < 0 ? html.length : html.indexOf(">", end);

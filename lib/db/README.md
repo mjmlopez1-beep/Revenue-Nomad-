@@ -22,7 +22,7 @@ the source of truth. Reads come from memory unless `RN_DB_READS` says otherwise 
 | `RN_DB_OWN_WAIT_MS`, `RN_DB_READ_TIMEOUT_MS` | How long a read waits for the member's own last change (150), and for Postgres's answer (250), before memory answers. |
 | `RN_DB_CLAIMS` | What Postgres decides happens once (below): unset for none, `money`, `codes`, `leases`, a list, or `all`. |
 | `RN_EVENTS=1` | The steps members take (`lib/steps/store.ts`, Privacy 1.9): their own tables `steps` and `step_weeks`, their own 2 connections. Off by default. Off after it was on: nothing new is stored, and what must be deleted still is. |
-| `RN_VISITORS=1` | Companies looking at fractionals (`lib/visitors/store.ts`): their own ten tables and 2 connections. `RN_VISITORS_SITES=1` lets members add their own website. Off by default. Off after it was on: nothing new is stored, and what must be deleted still is. |
+| `RN_VISITORS=1` | Companies looking at fractionals (`lib/visitors/store.ts`): their own sixteen tables and 2 connections. Members see nothing until revenuenomad.com's line was first heard from. `RN_VISITORS_SITES=1` lets members add their own website, `RN_VISITORS_SELF=1` shows the owner which companies open Merlin's own public pages, and `RN_VISITORS_PACIFIC=1` looks up browsers on Pacific Time, which are left out without it. `RN_LOOK2=1` shows members the new page, and adds no table. Off by default, and off until the privacy policy that names it is in force. Off after it was on: nothing new is stored, and what must be deleted still is. |
 | `RN_DB_READ_POOL` | Connections for reads (4), apart from the mirror's 5. |
 
 The mirror never runs in the worker process (`RN_ROLE=worker`) or during `next build`.
@@ -106,7 +106,7 @@ A document jsonb cannot hold as it is (a NUL, or a lone surrogate) is stored as 
 | `profiles`, `follows`, `pipeline`, `moves` | same name | one per member (id = member id) | primary key |
 | `conversations` | `conversations` | one per conversation (`id`) | `member_a`, `member_b` |
 | `signals` | `signals` | one per signal (content id) | `member_id` |
-| 64 smaller collections (`seen`, `held`, `confirms`, `leaders`, `found`, `proposals`, `documents`, ...; list in `collections.ts`) | `state_rows` | one per record, keyed (`collection`, `id`) | (`collection`, `member_id`), (`collection`, `company_id`) |
+| 67 smaller collections (`seen`, `held`, `confirms`, `leaders`, `found`, `proposals`, `documents`, ...; list in `collections.ts`) | `state_rows` | one per record, keyed (`collection`, `id`) | (`collection`, `member_id`), (`collection`, `company_id`) |
 | singletons and any key not listed (`flags`, `scan`, `digest`, `billing`, `connector`, `radar`, `funding`, ...) | `state_kv` | one per top-level key | primary key |
 | (mirror bookkeeping) | `mirror_meta` | `mirror`: rows and last write | |
 

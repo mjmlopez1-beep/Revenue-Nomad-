@@ -78,7 +78,7 @@ check("meter: nothing spent says the count once", /export const noneSpent = /.te
 
 // Settings.
 const set = src("app/post/settings/SettingsPage.tsx");
-check("Plan section: Close shows as Coming soon (no price) when hidden, and the trial reads as Pro", /planCards\(\)/.test(set) && /x\.soon \? null/.test(set) && /p\.name === "trial" \? \(closeHidden\(\) \? "pro" : "close"\)/.test(set) && hiddenCards.find((c) => c.key === "close")?.soon === true);
+check("Plan section: Close shows as Coming soon (no price) when hidden, and the trial reads as Pro", /planCards\(undefined, !!me\.visitors\)/.test(set) && /x\.soon \? null/.test(set) && /p\.name === "trial" \? \(closeHidden\(\) \? "pro" : "close"\)/.test(set) && hiddenCards.find((c) => c.key === "close")?.soon === true);
 check("Evidence on your card hides while soon", /evidenceSoon/.test(set));
 check("Your agents on Free is locked with See Pro", /data-agents-locked/.test(set) && /openPlans\("claude"\)/.test(set));
 check("Settings uses the tier helpers", /closeTierName\(\)/.test(set) && /agentPlans\(\)/.test(set) && /secLead\(sec,/.test(set));

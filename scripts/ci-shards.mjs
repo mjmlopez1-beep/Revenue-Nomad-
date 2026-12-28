@@ -91,7 +91,7 @@ export const LANES = 3;
  * The suites that hold Merlin to a time under 2 seconds, or to its own time without something. Beside another suite they would
  * measure that one too, so they run one by one when the job's lanes are done.
  */
-export const ALONE = ["about", "admin3", "burst", "db-mirror", "db-reads", "first-reply", "first-win", "fresh", "granola", "icp-paste", "latestwins", "leaders", "mcp-fast", "money", "nameoff", "nightfreeze", "nightfreeze-scan", "pipe2", "pipeline", "proposals2", "save", "search-stress", "stalepasses", "steps", "warmfix"];
+export const ALONE = ["about", "admin3", "apart", "burst", "db-mirror", "db-reads", "first-reply", "first-win", "fresh", "granola", "icp-paste", "latestwins", "leaders", "mcp-fast", "money", "money-store", "more-roles", "nameoff", "names-aside", "new-companies", "nightfreeze", "nightfreeze-scan", "pipe2", "pipeline", "proposals2", "save", "search-stress", "stalepasses", "steps", "truth2", "warmfix"];
 /** One job's suites in n lanes, and after those one more lane: the suites that run alone. One lane runs them all one by one anyway. */
 export const lanesOf = (suites, times, n) => (n === 1 ? [...deal(suites, times, 1), { seconds: 0, suites: [] }] : [...deal(suites.filter((s) => !ALONE.includes(s)), times, n), ...deal(suites.filter((s) => ALONE.includes(s)), times, 1)]);
 /** The suites, shared by n jobs. A suite that runs alone takes the time of every lane. */
@@ -101,6 +101,16 @@ export const planOf = (suites, times, n, lanes = LANES) => jobsOf(suites, times,
   const all = lanesOf(mine, times, lanes).map((l) => l.seconds);
   return { suites: mine, seconds: Math.max(...all.slice(0, -1)) + all.at(-1) };
 });
+
+/** Of the folders a run's results came in ("suite-results-<job>-<attempt>"), each job's newest attempt. Any other folder is one of its own. */
+export function newest(names) {
+  const by = new Map();
+  for (const name of names) {
+    const [, job, attempt] = /^(suite-results-\d+)-(\d+)$/.exec(name) ?? [null, name, 0];
+    if (!by.has(job) || Number(attempt) > by.get(job).attempt) by.set(job, { name, attempt: Number(attempt) });
+  }
+  return [...by.values()].map((x) => x.name);
+}
 
 /** The seconds each suite took on CI. */
 export const times = () => JSON.parse(readFileSync(TIMES, "utf8"));
@@ -125,7 +135,7 @@ function main([what, a, b, ...more]) {
     return console.log(`${all.length} suites${fresh.length ? `; no time yet: ${fresh.join(", ")}` : ""}`);
   }
   if (what === "verify") {
-    const files = existsSync(b) ? readdirSync(b, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(b, d.name, "summary.json")).filter((f) => existsSync(f)) : [];
+    const files = existsSync(b) ? newest(readdirSync(b, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name)).map((d) => path.join(b, d, "summary.json")).filter((f) => existsSync(f)) : [];
     const read = (f) => {
       try {
         return JSON.parse(readFileSync(f, "utf8"));

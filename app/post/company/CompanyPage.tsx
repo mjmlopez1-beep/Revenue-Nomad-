@@ -31,11 +31,11 @@ import type { KnownPersonView } from "@/lib/paths/types";
 import { FOUND_NOTE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { CompanyLogo, IconChevron, IconExternal, IconX, hrefFor, post, useToast, val } from "../../ui/shared";
 import { noteOpened } from "../opened";
-import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatInfo } from "../model";
+import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatInfo, isDemandRole } from "../model";
 import { Pro, useUi } from "../ui";
 import { planPrice } from "../price";
 import { planKind, proOpensUsed } from "../display";
-import { cappedCount, CONTACT_SAY } from "@/lib/priceWords";
+import { cappedCount, CONTACT_SAY, NOTHING_HERE } from "@/lib/priceWords";
 import { Fit } from "../Tables";
 import { plural, useMedia } from "../hooks";
 import { CrystalOpen } from "../CrystalOpen";
@@ -62,12 +62,13 @@ import {
 import { COMPANY_ROWS, type Contact } from "./sections/env";
 import { AddHere, Activity, DealWorth, EvidenceCard, NextMove, Notes, PeopleTable, RolesNote, RolesTable, SeatTable, StagePicker, Timeline, factsLine } from "./parts";
 import { PersonBubble, PersonNameButton, useKnownByRecord } from "../PersonBubble";
-import { TAB_NAME, TABS, dealOf, filledOf, isListedRole, isOpenRole, nextMoveOf, noteBuyerOf, primaryFor, stageWord, tabFor, type TabKey } from "./companyModel";
+import { TAB_NAME, TABS, dealOf, filledOf, isListedRole, nextMoveOf, noteBuyerOf, primaryFor, stageWord, tabFor, type TabKey } from "./companyModel";
 import "./company.css";
 import { clayTapWaiting } from "../clayClient";
 import { useKnown } from "../network/usePaths";
 import { coPeople, openRolesApart, openRolesN, seatsOf } from "../ui3/coIntel";
 import { PersonCard } from "../ui3/PersonCard";
+import { useFreePeople } from "../ui3/homeDayStore";
 import { useAddThem } from "../ui3/AddConfirm";
 import { earnMark } from "../ui3/personModel";
 import { fitCount, fitCountNamed, fitCountWhy, fitFor, yourFnWords } from "../ui3/model";
@@ -135,7 +136,7 @@ function whyFits(i: CoInfo, mine: string | null): string {
   const fn = namedFn(mine);
   if (fg.gap && fn) bits.push(fg.led ? `a full-time ${fn} leader is on file, and no fractional ${fn} seat` : `no fractional ${fn} seat is on file, so that gap is your function`);
   // The same words as the Intelligence view's buying signal (ui3/model.ts yourFnWords): a hire on file, else an open role, never "hired" for a posting.
-  else if (fn && (i.fnState.hired.includes(fn) || i.fnState.hiring.includes(fn))) bits.push(yourFnWords(i, fn).toLowerCase().replace(/^hired/, "they hired").replace(/^an open/, "they have an open"));
+  else if (fn && (i.fnState.hired.includes(fn) || i.hiringFns.includes(fn))) bits.push(yourFnWords(i, fn).toLowerCase().replace(/^hired/, "they hired").replace(/^an open/, "they have an open"));
   return `${bits.map((b) => b.replace(/^./, (x) => x.toUpperCase())).join(". ")}.`;
 }
 
@@ -164,7 +165,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const { view: pv } = usePipeline();
   const deal = dealOf(pv?.entries, c.id);
   const due = deal ? pv?.due.find((f) => f.id === deal.id)?.line ?? null : null;
-  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free");
+  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free", useFreePeople(ui.me.plan));
   const mine = ui.me.function;
 
   // A locked company's page opened: counted for Pilot metrics' demand (once a member, company and day; counts only).
@@ -267,7 +268,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
   const fit3 = fitFor(i, ui.me);
   const seatsN = seatsOf(i, namedFn(mine)).length;
   const peopleN = i.people.length + alsoKnown.length;
-  const rolesOpen = i.engs.filter(isOpenRole).length;
+  const rolesOpen = i.engs.filter(isDemandRole).length;
   const rolesN = i.engs.filter(isListedRole).length;
   const wayN = wayInSeatsOf(i, mine).length;
   const counts: Partial<Record<TabKey, string>> = {
@@ -323,7 +324,15 @@ export function CompanyRecord(props: CompanyRecordProps) {
 
   // A company found by its exact name is named for this answer only and still unbought: the same gate opens it
   // (on the trial for 0 credits). Without it, "Open all" priced each fact on its own (7 credits on the trial).
-  const gates = (c.hidden || (c.found && !c.unlocked)) && (
+  const gates = (c.hidden || (c.found && !c.unlocked)) && (c.empty ? (
+    // Nothing is on file there: no list of what opens, no price. One line and the button (lib/emptyRow.ts).
+    <section className="co-gates" id="co-gates" aria-label="Open this company">
+      <div className="co-gate-go tp-dactions">
+        <UnlockCompany id={c.id} rate={false} roles={false} />
+        <span className="co-sub">{NOTHING_HERE}</span>
+      </div>
+    </section>
+  ) : (
     <section className="co-gates" id="co-gates" aria-label="Open this company">
       <div className="co-gate">
         <span className="co-gate-h">
@@ -385,7 +394,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
         <Pro where="hidden_company" variant="line" />
       </div>
     </section>
-  );
+  ));
 
   const panel = (() => {
     switch (tab) {

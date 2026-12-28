@@ -73,7 +73,7 @@ writeFileSync(
     engagements: [{ id: "e_pia", companyId: "c_birch", by: id("pia"), at: ago(2) }],
     pendingSeats: [{ memberId: id("pia"), engagementId: "e_pia", companyId: "c_birch", at: ago(2) }],
     // Jo and Max have used one network.
-    ips: { [id("jo")]: ["net-jo", "net-both"], [id("max")]: ["net-both"], [id("kim")]: ["net-kim"], [id("lee")]: ["net-lee"] },
+    ips: { [id("jo")]: ["2:net-jo", "2:net-both"], [id("max")]: ["2:net-both"], [id("kim")]: ["2:net-kim"], [id("lee")]: ["2:net-lee"] },
     unlocks: { "p_ava.email": [id("cy")] },
     seen: Object.fromEntries(WHO.map((k) => [id(k), ago(1)])),
     profiles: Object.fromEntries(WHO.map((k) => [id(k), { function: "Marketing", onboarded: true }])),

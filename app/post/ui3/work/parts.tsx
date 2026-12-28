@@ -92,17 +92,17 @@ export function Tabs<K extends string>({ items, on, set, label }: { items: ChipD
 export type MenuItem = { t: string; icon?: WIconName; go: () => void; danger?: boolean; sub?: string } | "-";
 
 /** The "..." menu: opens under its button, Esc or a click outside closes it. */
-export function Menu({ anchor, items, onClose }: { anchor: HTMLElement; items: MenuItem[]; onClose: () => void }) {
+export function Menu({ anchor, items, onClose, within }: { anchor: HTMLElement; items: MenuItem[]; onClose: () => void; /** It never opens to the left of this. */ within?: HTMLElement | null }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   useLayoutEffect(() => {
     const r = anchor.getBoundingClientRect();
     const w = 248;
     const hgt = ref.current?.offsetHeight ?? 200;
-    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.right - w));
+    const left = Math.max(within?.getBoundingClientRect().left ?? 8, Math.min(window.innerWidth - w - 8, r.right - w));
     const below = r.bottom + 6 + hgt < window.innerHeight;
     setPos({ top: below ? r.bottom + 6 : Math.max(8, r.top - hgt - 6), left });
-  }, [anchor]);
+  }, [anchor, within]);
   // On the one overlay system: focus on its first item, Escape and Tab close it, focus back on its button.
   useLayer(ref, { onEscape: onClose, tab: "close", first: (root) => root.querySelector<HTMLElement>('[role^="menuitem"]:not([disabled])'), restore: () => anchor });
   useEffect(() => {

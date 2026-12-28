@@ -40,7 +40,7 @@ import { IcpSuggestCard } from "../IcpSuggest";
 import { ShellHeader } from "../shell/Header";
 import { PageStrip } from "../shell/PageStrip";
 import { BeforeFields, EMPTY_ICP, IcpFields, countriesByCount, industriesByCount } from "../Hunt";
-import { fitsIcp, icpEmpty, icpSourceWords, isFirm, isLiveRole, shown, statedIcp } from "../model";
+import { fitsIcp, icpEmpty, icpSourceWords, isFirm, isHiringRole, shown, statedIcp } from "../model";
 import { planKind, planRuleLine } from "../display";
 import { COMPANY_PRICE, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { planCards } from "@/lib/billing/compare";
@@ -810,7 +810,7 @@ function IdealSec({ draft, setDraft, say }: { draft?: IdealDraft; setDraft: (d: 
     // With no ideal client the match is every company on Merlin: never counted for a member (owner decision 2026-12-13).
     if (icpEmpty(d.icp)) return null;
     const m = list.filter((i) => fitsIcp(d.icp, i.c));
-    return { match: m.length, hiring: m.filter((i) => i.engs.some(isLiveRole)).length };
+    return { match: m.length, hiring: m.filter((i) => i.engs.some(isHiringRole)).length };
   }, [c.infos, d.icp]);
   // Their own function can't come before them; taking off the only pick leaves it unanswered.
   const rest = d.before === null ? null : d.before.filter((x) => x !== d.fn);
@@ -1077,7 +1077,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
               </span>
             </div>
             {rows.map((r) => (
-              <div key={r.id} className="st-grid-row" role="row">
+              <div key={r.id} id={`notif-${r.id}`} tabIndex={-1} className="st-grid-row" role="row">
                 <span role="cell" className="st-two">
                   <span>
                     <strong>{r.name}</strong>
@@ -1143,7 +1143,7 @@ function NotifSec({ integ, setInteg, say, onSlack }: { integ: IntegrationsView |
         label="Where it goes"
         foot={
           // Each plan reads its own rule only.
-          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
+          ((k) => (k === "trial" ? `Every ${closeHidden() ? "Pro" : "Pro and Ultra"} alert is yours on the trial.` : k === "free" ? me.visitors ? "On Free, Slack gets the weekly post of new roles, and companies that looked at you, without their names." : "On Free, Slack gets the weekly post of new roles only." : k === "pro" || k === "close" ? `Every alert is yours on ${k === "close" ? "Ultra" : "Pro"}.` : undefined))(planKind(me))
         }
       >
         <SideLines
@@ -1405,7 +1405,7 @@ function PlanSec() {
   // The plans as every plan list shows them (lib/billing/compare.ts planCards): Ultra "Coming soon" while it isn't on sale.
   // The trial reads as Pro while Ultra isn't on sale; a plan paid for as Close before is Ultra.
   const cur = p.name === "free" ? "free" : p.name === "trial" ? (closeHidden() ? "pro" : "close") : p.tier === "close" ? "close" : "pro";
-  const plans = planCards().map((x) => ({ k: x.key, n: x.name, price: x.soon ? null : `$${x.month}`, lines: [x.allowance, ...x.items] }));
+  const plans = planCards(undefined, !!me.visitors).map((x) => ({ k: x.key, n: x.name, price: x.soon ? null : `$${x.month}`, lines: [x.allowance, ...x.items] }));
   return (
     <div className="st-body">
       <div className="st-col">

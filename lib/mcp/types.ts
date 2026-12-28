@@ -49,7 +49,7 @@ export interface ConnectorState {
    * Agent access (lib/mcp/log.ts), by member id: the tools they switched off for their agents and
    * the daily spend limit for all their agents together. Settings: kept in the admin export.
    */
-  agent?: Record<string, { off: string[]; limit: number | null; at?: string }>;
+  agent?: Record<string, { off: string[]; limit: number | null; at?: string; /** Switches that came after the one they follow (lib/mcp/log.ts FOLLOWS) and that the member set themselves since. */ own?: string[] }>;
   /**
    * What each member's agents did (lib/mcp/log.ts), by member id, oldest first, 90 days: the tool,
    * when, credits spent, the outcome and the app. Never an argument or a result. The member's own:

@@ -26,6 +26,7 @@
  *  member is connected with (buildMap). Real counts only.
  */
 
+import { firstOrFormer } from "./formerName";
 import type { Agreement } from "./policy/agree";
 import type { ChangesSeen } from "./policy/changes";
 import type { StepsStore } from "./policy/steps";
@@ -406,7 +407,7 @@ const flat = (v: unknown) =>
     .replace(/[\u0000-\u001f\u007f]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
-export const firstOf = (name: string) => flat(name).split(" ")[0] || "They";
+export const firstOf = (name: string) => firstOrFormer(flat(name), "They");
 const an = (w: string) => (/^[aeiou]/i.test(w) && !/^(one|use|uni)/i.test(w) ? "an" : "a");
 const num = (n: number) => n.toLocaleString("en-US");
 
@@ -912,7 +913,7 @@ export function mapCardWords(c: MapCardIn): { tab: string; head: string; line: s
 /** The "Find more" row: each source, connected or the button that connects it (2 to 4 words). */
 export type FindSource = "linkedin" | "google" | "granola" | "claude";
 /** What a member pastes into their connected Claude or ChatGPT so it saves the fractionals they know (save_my_network). */
-export const ASK_AGENT_PROMPT = "Using Merlin, save the fractionals I know to my network. Show me the list before you save it.";
+export const ASK_AGENT_PROMPT = "Using Merlin, save the fractionals I know to my network. Look in my email and what you know about my work. Show me the list before you save it.";
 export const FIND_WORDS: Record<FindSource, { name: string; add: string; ask?: string }> = {
   linkedin: { name: "LinkedIn", add: "Add LinkedIn" },
   google: { name: "Google", add: "Connect Google" },

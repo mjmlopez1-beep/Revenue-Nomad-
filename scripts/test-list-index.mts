@@ -52,12 +52,22 @@ const tables = T.tableInternals;
  * stand in until their refresh (lib/radar/signals.ts staleFor), and a page from each side of it ranks ways in differently: which of
  * the two a page got was the machine's speed, and two pages that must be the same were not.
  */
-const settled = async () => (await import("../lib/radar/signals")).freshPasses(await T.loadSeed(), await T.loadState(), Date.now());
+const settled = async (at = Date.now()) => (await import("../lib/radar/signals")).freshPasses(await T.loadSeed(), await T.loadState(), at);
 
 const asks = () => {
   const names = ["perfco 7", "labs", "saas", "austin", "zz no such", "11–50", "marketing", "a"];
   return TM.targetsAsk({ tab: pick(TM.TABS), tile: pick(TM.TILES), q: rnd() < 0.5 ? "" : pick(names), qf: rnd() < 0.5 ? null : pick(TM.QFS_KEYS) });
 };
+/** Where two answers part, each place by its path and what stands there on both sides: "targets.rows.3.warm.n: 2 | 3". At most `most`. */
+function parts(a: unknown, b: unknown, most = 6, at = "", out: string[] = []): string[] {
+  if (out.length >= most || JSON.stringify(a) === JSON.stringify(b)) return out;
+  const both = a && b && typeof a === "object" && typeof b === "object" && Array.isArray(a) === Array.isArray(b);
+  const was = out.length;
+  if (both) for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) parts((a as never)[k], (b as never)[k], most, at ? `${at}.${k}` : k, out);
+  // Not both of a kind, or the same fields in another order.
+  if (out.length === was && out.length < most) out.push(`${at || "all"}: ${(JSON.stringify(a) ?? "nothing").slice(0, 90)} | ${(JSON.stringify(b) ?? "nothing").slice(0, 90)}`);
+  return out;
+}
 /** Both ways, for one ask. Null when they are the same. */
 function differ(list: MemberList, old: ReturnType<typeof TM.targetLists>, infos: ReturnType<typeof PM.deriveAll>, me: Me, ask: ReturnType<typeof asks>, now: number) {
   const o = TM.targetsList(old, ask, now);
@@ -344,6 +354,9 @@ async function change(): Promise<void> {
   let n = 0;
   for (let r = 0; r < 12; r++) {
     if (r % 2) await change();
+    // One moment for both answers, and the passes of this very state: a refresh that lands between the two moves a company's place on the map a hair (62.1, then 62).
+    const at = Date.now();
+    await settled(at);
     const m = W.ACTIVE[r % 9];
     for (let k = 0; k < 4; k++) {
       const a = asks();
@@ -351,11 +364,11 @@ async function change(): Promise<void> {
       const size = pick([50, 50, 200, 7]);
       TP.forgetTargets(m.id);
       process.env.RN_LIST_INDEX = "off";
-      const x = await TP.targetsPage(m.token, a, from, size);
+      const x = await TP.targetsPage(m.token, a, from, size, at);
       delete process.env.RN_LIST_INDEX;
-      const y = await TP.targetsPage(m.token, a, from, size);
+      const y = await TP.targetsPage(m.token, a, from, size, at);
       n++;
-      if (JSON.stringify(x) !== JSON.stringify(y)) wrong.push({ m: m.id, a, from, x: JSON.stringify(x)?.slice(0, 200), y: JSON.stringify(y)?.slice(0, 200) });
+      if (JSON.stringify(x) !== JSON.stringify(y)) wrong.push({ m: m.id, a, from, differ: parts(x, y) });
     }
   }
   check(`${n} pages: byte for byte the answer worked out from every row`, !wrong.length, wrong.slice(0, 2));
@@ -533,24 +546,30 @@ async function change(): Promise<void> {
   const all = TM.targetsAsk({ tab: "all" });
   // One on Free, one in the trial and one on Pro follow 600 companies each: as many records are built for each of them alone.
   const three = W.ACTIVE.slice(3, 6);
+  // Three rounds, and each member is judged by the middle one: something else let go of at that moment is in one round, not in two.
+  const rounds: { member: string; counted: number; held: number }[][] = [];
   await tables.mutate((s) => void (s.follows = { ...s.follows, ...Object.fromEntries(three.map((m) => [m.id, W.companies.slice(0, 600).map((c) => c.id)])) }));
-  // The others' after theirs: nothing else holds on to a table of these three.
-  for (const m of [...three, ...W.ACTIVE.slice(6, 10)]) {
-    TP.forgetTargets(m.id);
-    await TP.targetsPage(m.token, all);
+  for (let round = 0; round < 3; round++) {
+    // The others' after theirs: nothing else holds on to a table of these three.
+    for (const m of [...three, ...W.ACTIVE.slice(6, 10)]) {
+      TP.forgetTargets(m.id);
+      await TP.targetsPage(m.token, all);
+    }
+    await new Promise((r) => setTimeout(r, 500));
+    const seen: { member: string; counted: number; held: number }[] = [];
+    let was = await inUse();
+    for (const m of three) {
+      const counted = TP.targetsStats().bytes;
+      TP.forgetTargets(m.id);
+      const now = await inUse();
+      seen.push({ member: m.id, counted: counted - TP.targetsStats().bytes, held: was - now });
+      was = now;
+    }
+    rounds.push(seen);
   }
-  await new Promise((r) => setTimeout(r, 500));
-  const seen: { member: string; counted: number; held: number }[] = [];
-  let was = await inUse();
-  for (const m of three) {
-    const counted = TP.targetsStats().bytes;
-    TP.forgetTargets(m.id);
-    const now = await inUse();
-    seen.push({ member: m.id, counted: counted - TP.targetsStats().bytes, held: was - now });
-    was = now;
-  }
+  const seen = three.map((_, i) => rounds.map((r) => r[i]).sort((a, b) => a.held - b.held)[1]);
   const mb = (n: number) => (n / 1e6).toFixed(1);
-  check(`a member's lists count toward the cap at what the heap gives back without them (${seen.map((x) => `${mb(x.counted)} counted, ${mb(x.held)} MB held`).join("; ")})`, seen.every((x) => x.held > 2e6 && x.counted > x.held * 0.7 && x.counted < x.held * 1.5), seen);
+  check(`a member's lists count toward the cap at what the heap gives back without them (${seen.map((x) => `${mb(x.counted)} counted, ${mb(x.held)} MB held`).join("; ")})`, seen.every((x) => x.held > 2e6 && x.counted > x.held * 0.7 && x.counted < x.held * 1.5), rounds);
 }
 // The lists made ahead after a start (lib/warm.ts): a page always goes first.
 {

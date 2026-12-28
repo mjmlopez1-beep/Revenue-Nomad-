@@ -35,7 +35,7 @@ interface CountState {
   profiles: Record<string, { function?: string; title?: string }>;
   conversations?: { a: string; createdAt: string }[];
   seatInvites?: { by: string; at: string }[];
-  ledger: { memberId: string; reason: string; at: string; ref?: string; delta?: number }[];
+  ledger: { memberId: string; reason: string; at: string; ref?: string; delta?: number; why?: string }[];
   pipeline?: Record<string, { entries: { dates: { sent?: string } }[] }>;
   proposals?: { memberId: string; sends: { sentAt: string; expiresAt: string | null; signed?: unknown; declined?: unknown; voided?: unknown }[] }[];
   connector?: { alerts?: Record<string, unknown[]> };
@@ -60,7 +60,8 @@ export function valueCounts(s: CountState, seedTracks: Map<string, { firstSeen: 
     unlocks: s.ledger.filter((l) => l.memberId === memberId && l.reason === "unlock" && inside(l.at)).length,
     roles,
     function: fn,
-    companiesFree: s.ledger.filter((l) => l.memberId === memberId && l.reason === "unlock" && l.delta === 0 && !!l.ref?.endsWith(".identity") && inside(l.at)).length,
+    // One with nothing on file (why "empty") is nothing they got.
+    companiesFree: s.ledger.filter((l) => l.memberId === memberId && l.reason === "unlock" && l.delta === 0 && l.why !== "empty" && !!l.ref?.endsWith(".identity") && inside(l.at)).length,
     notes: (s.pipeline?.[memberId]?.entries ?? []).filter((e) => inside(e.dates?.sent)).length,
     proposalsOut: (s.proposals ?? []).filter((p) => {
       if (p.memberId !== memberId) return false;

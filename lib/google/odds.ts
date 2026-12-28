@@ -87,7 +87,7 @@ const NO_SIGN = "No hiring sign on Merlin yet";
 export const oddsFor = (seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs = Date.now(), icp: Icp | null = null, m: Pick<Member, "id" | "name"> | null = null): Map<string, HireOdds> =>
   runSync(oddsForSteps(seed, s, ids, fn, nowMs, icp, m));
 /** oddsFor in steps (lib/stepping.ts). */
-export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs: number, icp: Icp | null, m: Pick<Member, "id" | "name"> | null): Steps<Map<string, HireOdds>> {
+export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: string | null, nowMs: number, icp: Icp | null, m: Pick<Member, "id" | "name"> | null, /** Seats (internal ids) read as if they were not on file. */ skip?: ReadonlySet<string>): Steps<Map<string, HireOdds>> {
   let at = 0;
   const out = new Map<string, HireOdds>();
   const mine = named(fn);
@@ -103,7 +103,7 @@ export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: s
   for (const id of ids) {
     if ((++at & STEP_EVERY) === 0) yield;
     // The member's own seats there (held now or before) say nothing about the company hiring them.
-    const seats = (by.get(id) ?? []).filter((e) => !own(e));
+    const seats = (by.get(id) ?? []).filter((e) => !own(e) && !skip?.has(e.id));
     const facts = companyFacts(g, s, id);
     if (!facts) continue;
     const owner = ownerOf(ownershipOf(s, id, seats));
@@ -121,7 +121,7 @@ export function* oddsForSteps(seed: Seed, s: State, ids: Iterable<string>, fn: s
         // "New" only for a posting under NEW_ROLE_DAYS old by its own posting day (lib/roleDates.ts): an old posting Merlin found this week is an "Open role".
         const tr = tracks.get(e.id);
         const noun = isNewRole(tr?.postedAt ?? null, tr?.firstSeen ?? null, nowMs) ? "New open role" : "Open role";
-        if (efn === mine) take({ band: "High", score: ROLE_P, why: `Open ${mine} role now · a direct opening`, saw: { kind: "role", line: `${noun}: ${T.live(e, s, "role") ?? `Fractional ${mine}`}` } });
+        if (efn === mine && T.hiringRole(g, e, s, tracks)) take({ band: "High", score: ROLE_P, why: `Open ${mine} role now · a direct opening`, saw: { kind: "role", line: `${noun}: ${T.live(e, s, "role") ?? `Fractional ${mine}`}` } });
         continue;
       }
       if (!isLeaderRaw(e, s, tracks)) continue;

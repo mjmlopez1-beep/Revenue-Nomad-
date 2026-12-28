@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { SelfLine } from "../../SelfLine";
 import { notFound } from "next/navigation";
 import "../../claim/claim.css";
 import "../../data/data.css";
@@ -41,6 +42,7 @@ export default async function Page({ params }: Params) {
       <h1 className="cl-h">{rateTitle(b.function)}</h1>
       <RateFigure b={b} />
       <JoinBlock min={PUBLIC_BENCH_MIN} />
+      <SelfLine page="rates" />
     </RatesShell>
   );
 }

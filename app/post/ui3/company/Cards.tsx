@@ -31,15 +31,16 @@ import { useCompanyNotes, type NoteRec } from "../../company/notesStore";
 import { fundingOf } from "../../company/sections/Funding";
 import { listOf } from "../../company/sections/env";
 import { sigShown, sourcesLine } from "../../crystal/crystalModel";
-import { shown, type CoInfo } from "../../model";
+import { coverOf, shown, waitWords, type CoInfo } from "../../model";
 import { planKind } from "../../display";
 import { useApp } from "../../shell/pages";
-import { FactCell, ReviewMark, shortLabel, useUi } from "../../ui";
+import { FactCell, QuietLock, ReviewMark, shortLabel, useUi } from "../../ui";
 import { FactTap } from "../FactTap";
+import { useFreePeople } from "../homeDayStore";
 import { Ic } from "../icons";
 import { earnAmt, earnMark, earnOf } from "../personModel";
 import { cardCo } from "../PersonCard";
-import type { Fit } from "../model";
+import { plural, type Fit } from "../model";
 import { openRolesOf, type SeatLine } from "../coIntel";
 import { seniorityOf } from "@/lib/seniority";
 import { leaderMarkers } from "../needTimeline";
@@ -49,8 +50,8 @@ import { HISTORY_SHOWN, ROLES_SHOWN, factOrder, firstOf, historyDay, historyHead
 
 /** "Posted Dec 18, Sales, Director, $9,000 a month": what is known of an open role past its title, the rate only where the plan shows it. */
 const roleSub = (i: CoInfo, r: RoleLine, alone: boolean): string | null => {
-  const rate = openRolesOf(i).find((o) => o.title === r.title)?.rate;
-  return [roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
+  const { rate, type } = openRolesOf(i).find((o) => o.title === r.title) ?? {};
+  return [roleDay(r), alone ? null : r.fn, alone ? null : seniorityOf(r.title, type), rate ? rateWords(rate) : null].filter(Boolean).join(", ") || null;
 };
 const roleDay = (r: RoleLine): string | null => (r.day ? `${r.dayKind === "posted" ? "Posted" : "Seen"} ${/^\d{4}-\d{2}-\d{2}/.test(r.day) ? shortDay(r.day.slice(0, 10)) : r.day}` : null);
 
@@ -215,10 +216,12 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
     return out;
   }, [i, fn, hidden, leadV]);
   const rows = useMemo(() => factOrder([...PAGE_FACTS.slice(0, 6), LEADS, ...PAGE_FACTS.slice(6)], cells), [cells]);
-  const plan = useMemo(() => planOf(i, planKind(ui.me) === "free"), [i, ui.me]);
+  const freeMail = useFreePeople(ui.me.plan);
+  const plan = useMemo(() => planOf(i, planKind(ui.me) === "free", freeMail), [i, ui.me, freeMail]);
   const fund = fundingOf(i.c);
   const plus = earnAmt(earnOf(c.me, { entity: "contact", field: "name", companyId: i.c.id, own: cardCo(i).own }));
-  if (!rows.all.length) return null;
+  // A locked company with nothing on file says so once, in the header: its website is no fact to count (lib/emptyRow.ts).
+  if (!rows.all.length || (hidden && i.c.empty)) return null;
   const list = open ? rows.all : rows.first;
   const src = sourcesOf(i);
   const foot = [i.c.unconfirmed ? null : checkedWords(i.c.checkedAt), src.length ? `From ${listOf(src)}` : null].filter(Boolean).join(". ");
@@ -227,7 +230,7 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
     <section className="m-panel cop-card" id={sectionId("facts")} aria-labelledby="co-facts-h" data-co-facts={rows.all.length}>
       <p className="m-eyebrow cop-label">Company facts</p>
       <h2 className="cop-h2" id="co-facts-h">
-        {hidden ? `${rows.on} facts are on file.` : `${rows.on} of ${rows.all.length} facts are on file.`}
+        {hidden ? `${plural(rows.on, "fact is", "facts are")} on file.` : `${rows.on} of ${rows.all.length} facts ${rows.on === 1 ? "is" : "are"} on file.`}
       </h2>
       <dl className="cop-facts">
         {list.map((k) => {
@@ -250,6 +253,8 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
           const def = fieldDef("company", k)!;
           const t = { entity: "company" as const, id: i.c.id, field: k };
           const v = cell.s === "value" ? fmtValue("company", k, cell.v) : null;
+          // At a locked company the website and LinkedIn open with it, never alone: a price here would be the wrong one (the page's Open button has it).
+          const cover = cell.s === "locked" ? coverOf(i, null, k) : null;
           return (
             <div key={k} data-co-fact={k}>
               <dt>{k === "hq" ? "Headquarters" : shortLabel(def)}</dt>
@@ -263,6 +268,8 @@ export function Facts({ i, name, fn }: { i: CoInfo; name: string | null; fn: str
                   </>
                 ) : v !== null ? (
                   v
+                ) : cover ? (
+                  <QuietLock words={waitWords(cover) ?? cover} tip={cover} />
                 ) : (
                   <FactCell t={t} cell={cell} />
                 )}

@@ -305,6 +305,15 @@ export const COMPANY_PRICE_SAY = `${COMPANY_PRICE} credits`;
  * is unchanged: credits are give to get (lib/table.ts accessOf).
  */
 export const TRIAL_OPENS_DAILY = 40;
+/**
+ * Companies with nothing on file a member opens for 0 credits in a UTC day, on any plan (owner order, Dec 25, 2026): as many as the
+ * trial opens.
+ */
+export const EMPTY_OPENS_DAILY = TRIAL_OPENS_DAILY;
+/** Said when they are used, and when one request asks for more than are left. Refused whole: nothing opens. */
+export const EMPTY_OPENS_USED = `You opened ${EMPTY_OPENS_DAILY} today. More open tomorrow.`;
+export const emptyOpensOver = (left: number) =>
+  left > 0 ? `You can open ${left} more ${left === 1 ? "company" : "companies"} with nothing on file today (${EMPTY_OPENS_DAILY} a day). More open tomorrow.` : EMPTY_OPENS_USED;
 /** The facts that still cost credits (CONTACT_PRICE each) on Pro and Close (and in the trial): a person's email and phone. */
 export const PAID_DETAILS = ["email", "phone"] as const;
 /** The one line, everywhere the plans are described (landing, billing, Credits, onboarding, the connector). */
@@ -571,6 +580,8 @@ export const SEAT_BUNDLE = ["operator", "role"];
  */
 export const SEAT_SCAN_ROLE_FREE = true;
 
+/** The facts a company's own record can hold. Its name, website and LinkedIn page only say who it is: with nothing else, nothing is on file. */
+export const COMPANY_FACTS: readonly string[] = GROUPS.find((g) => g.entity === "company")!.fields.map((f) => f.key).filter((k) => k !== "name" && k !== "website" && k !== "linkedin");
 export const ALL_FIELDS = GROUPS.flatMap((g) => g.fields.map((f) => ({ entity: g.entity, f, col: `${g.entity}.${f.key}` })));
 /** Fields a member can fill (identity and system fields are never filled). */
 export const FILLABLE = ALL_FIELDS.filter((x) => !x.f.identity && !x.f.system);
@@ -646,7 +657,7 @@ const NON_GTM_RULES: [RegExp, string][] = [
   [new RegExp(String.raw`\bcfo\b|chief financial|\bcontroller\b|\bcomptroller\b|${VP}finance\b|\bhead of finance\b|\bfinance\b|\bfinancial\b|\bfp&a\b|\baccounting\b|\btreasur(?:er|y)\b`), "Finance"],
   [new RegExp(String.raw`\bcto\b|chief technology|chief technical|\bcio\b|chief information|\bciso\b|chief (?:information )?security|${VP}engineering\b|\bhead of engineering\b|\bengineering\b|\bsoftware (?:development|engineer|developer|architect\w*)\b|\binformation technology\b|(?:${VP}|\b(?:head|director) of )technology\b|\b(?:vp|vp of|vice president of|head of|director of|director,) it\b|\bit (?:director|manager|operations|infrastructure|security|systems)\b`), "Technology"],
   [new RegExp(String.raw`\bcoo\b|chief operating|chief operations|\bhead of operations\b|${VP}operations\b|\boperations\b`), "Operations"],
-  [/\bchro\b|chief people|chief human resources|\bhead of (?:people|hr|human resources|talent)\b|\bhuman resources\b|\bhr\b|\bpeople (?:operations|ops|director|lead|leader)\b/, "People"],
+  [/\bchro\b|chief people|chief human resources|\bhead of (?:people|hr|human resources|talent)\b|\bhuman resources\b|\bhr\b|\bpeople (?:operations|ops|director|lead|leader)\b|\b(?:[se]?vp|vice president|director)(?: of|,)? (?:people|talent)\b/, "People"],
   [/\bgeneral counsel\b|\bclo\b|chief legal|\bhead of legal\b|\blegal\b|\bcounsel\b/, "Legal"],
   [new RegExp(String.raw`\bcpo\b|chief product|\bhead of product\b|${VP}product\b|\bproduct (?:manager|management|lead|leader|director|owner)\b|\bdirector of product\b`), "Product"],
 ];
@@ -688,11 +699,34 @@ const SOCIAL_WORK =
 const SALES_WORK =
   /sales|\bcro\b|revenue|account executive|\bae\b|\bsdr\b|\bcommercial(?:i[sz]ation)?\b(?! (?:real estate|property|properties|lending|banking|bank|loans?|leasing|construction|insurance|lines|roofing|hvac|plumbing|electric\w*|vehicles?|drivers?|aviation|aircraft|cleaning|interiors?|photograph\w*|production))|go-to-market|\bgtm\b/;
 
+/** The company or its trade, not the job: "Recruitment Agency", "Recruiting Tech". */
+export const RECRUITING_TRADE = /\b(?:recruit(?:ing|ment)|talent (?:acquisition|sourcing)|headhunting)\s+(?:[\w-]+\s+)?(?:firm|agency|agencies|company|startup|start-up|business|industry|sector|tech|technology|software|saas|platform|marketplace|services|tools?)\b/gi;
+/** Words before a dash that say how the work is done, not what it is ("Contract - Sales Recruiter"). */
+const HOW_FIRST = /^\s*(?:(?:remote|hybrid|on-?site|urgent|new|contract|freelance|fractional|interim|temporary|part[\s-]time|full[\s-]time)\s*)+\s[-\u2013\u2014]\s+/i;
+/** The job a title opens with: what follows a comma, a bracket, a dash or "for" says where, or for whom. */
+export const titleHead = (t: string): string => t.replace(HOW_FIRST, "").split(/[,([]|\sfor\s|\s[-\u2013\u2014]+\s/i)[0];
+/**
+ * A title without the recruiting that is only the company's trade: "Fractional Sales Lead (Recruitment Agency)" and "Account
+ * Executive, Recruiting" are sales jobs. As written wherever the rest names no function of its own ("Director, Recruiting").
+ */
+export function pastRecruiting(role: string | null | undefined): string {
+  const t = String(role ?? "");
+  const hiring = /recruit|talent|headhunt|sourc/i;
+  if (!hiring.test(t)) return t;
+  const bare = t.replace(RECRUITING_TRADE, " ");
+  // Said aside, the trade is never the job's own; inside the title it may be all there is ("Recruitment Services Manager").
+  if (bare !== t && (titleHead(bare) === titleHead(t) || functionOfWords(bare))) return pastRecruiting(bare);
+  const head = titleHead(t);
+  const fn = head === t || hiring.test(head) ? null : functionOfWords(head);
+  return fn && fn !== "Executive" && fn !== "Other" ? head : t;
+}
+
 /**
  * Best-guess function from a role title ("Fractional VP Sales" -> "Sales", "Fractional CFO" ->
  * "Finance"). GTM first, then the seats outside GTM (NON_GTM_RULES), then Executive.
  */
-export function functionOf(role: string | null | undefined): string | null {
+export const functionOf = (role: string | null | undefined): string | null => functionOfWords(pastRecruiting(role));
+function functionOfWords(role: string): string | null {
   const r = ` ${String(role ?? "").toLowerCase()} `;
   if (!r.trim()) return null;
   const rules: [RegExp, string][] = [
@@ -722,6 +756,10 @@ export function functionOf(role: string | null | undefined): string | null {
     [/marketing|^(?!.*\b(?:medical|clinical|physician)\b).*\bcmo\b|\bbrand|\bcontent\b|\bcommunications?\b|public relations|\bpr\b/, "Marketing"],
     [SOCIAL_WORK, "Marketing"],
     [SALES_WORK, "Sales"],
+    // "Director of Security Operations" runs security, not the company's operations.
+    [SECURITY_LEAD, "Technology"],
+    // "VP of People Operations" runs People, not the company's operations.
+    [/\b(?:people|hr|human resources|talent) (?:operations|ops)\b/, "People"],
     ...NON_GTM_RULES,
     // A vice president runs a part of the company: their title names which, or says nothing.
     [/\bceo\b|chief executive|(?<!\bvice[ -])\bpresident\b|general manager|\bgm\b|founder|managing director|chief of staff/, "Executive"],
@@ -729,6 +767,53 @@ export function functionOf(role: string | null | undefined): string | null {
   for (const [re, fn] of rules) if (re.test(r)) return fn;
   return null;
 }
+
+/** What the word security says of a building, a guard, a benefit or a country. */
+const NOT_SYSTEMS = String.raw`\b(?:physical|guards?|protective|executive protection|loss prevention|campus|events?|venue|hospital|social|food|national|homeland|airport|building|facilit(?:y|ies)|safety)\b`;
+const SECURITY_OF = String.raw`(?:global|corporate|enterprise|product|application|app|cloud|platform|network|infrastructure|data|cyber|information|it)`;
+/**
+ * Leading the security of a company's systems and data: "Head of Security", "VP, Cloud Security", "Director of Cybersecurity",
+ * "Information Security Officer". A guard's work, a building's and "Social Security" are other work, and selling it is Sales.
+ */
+const SECURITY_LEAD = new RegExp(
+  String.raw`^(?!.*${NOT_SYSTEMS}).*(?:` +
+    [
+      String.raw`\b(?:head|[se]?vp|vice president|director|lead|leader|chief|manager)(?: of|,)?(?: (?:${SECURITY_OF}|technology|engineering|trust|risk|compliance|privacy|&|and),?)* (?:security|cyber ?security|infosec)\b(?! (?:guards?|forces?|patrol|clearance|deposit|council|studies|policy))`,
+      String.raw`\b(?:${SECURITY_OF} security|cyber ?security|infosec) (?:lead|leader|director|officer|head|manager)\b`,
+      String.raw`\bsecurity (?:engineer\w*|architect\w*|operations)\b`,
+    ].join("|") +
+    ")",
+);
+/** The title leads the security of a company's systems (and nothing sold). */
+export const securityLead = (title: string | null | undefined): boolean => SECURITY_LEAD.test(` ${String(title ?? "").toLowerCase()} `) && functionOf(title) === "Technology";
+
+/** Leading a company's data or its software that learns: technology work. "Data entry" and "data center sales" are not. */
+const DATA_LEAD =
+  /\bchief data\b|\bchief (?:ai|artificial intelligence)\b|\b(?:head|vp|vice president|director)(?: of|,)? (?:data|ai|artificial intelligence|machine learning)\b(?!\s+(?:entry|cent(?:er|re)|collection))|\bdata (?:strategy|engineering|science|platforms?|architecture|infrastructure|governance|warehous\w*|(?:(?:&|and) )?analytics)\b|\bmachine learning\b/;
+/** Design of the product itself. A "Head of Design" may lead a brand's design, so it names no function. */
+const PRODUCT_DESIGN_LEAD = /\bux\b|\bui\/ux\b|\buser experience\b|\bproduct design\b/;
+/** Work whose function is plain once an open role needs one. Compliance, strategy and research sit in a different place at every company: "Other". */
+const OPEN_WORK: [RegExp, string][] = [
+  [DATA_LEAD, "Technology"],
+  [/\b(?:cyber ?|information |it )security\b|\bdevops\b|\bcloud (?:infrastructure|platform|architecture)\b/, "Technology"],
+  [PRODUCT_DESIGN_LEAD, "Product"],
+  [/\bsupply chain\b|\bprocurement\b|\blogistics\b|\bmanufacturing\b|\bpmo\b|\bprogram management\b|\bchief administrative\b|\bplant (?:director|manager)\b/, "Operations"],
+  [/\btax\b|\binternal audit\b|\bbookkeep\w*|\bpayroll\b/, "Finance"],
+];
+/**
+ * The function an open role is filed under when it needs one: its title's (functionOf), data leadership under Technology,
+ * product design under Product, supply chain under Operations, and "Other" for work the table has no function for (medicine, education, design). Only for
+ * open roles: a person's title or a leader's seat that names none stays without one.
+ */
+export function openFunction(role: string | null | undefined): string {
+  const fn = functionOf(role);
+  if (fn) return fn;
+  const t = ` ${String(role ?? "").toLowerCase()} `;
+  return OPEN_WORK.find(([re]) => re.test(t))?.[1] ?? "Other";
+}
+
+/** An open role with no title to show, by its function: "Fractional RevOps role". "Other" names none: "Fractional role". */
+export const roleByFunction = (fn: string | null | undefined): string => (fn && fn !== "Other" ? `Fractional ${fn} role` : "Fractional role");
 
 /** Map a raw employee count to the Revenue Nomad bucket. */
 export function employeesBucket(n: number | null | undefined): string | null {

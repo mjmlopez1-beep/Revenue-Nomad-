@@ -11,7 +11,8 @@
  *   BASE=http://localhost:4600 SUPPORT_EMAIL=support-qa@example.com npx tsx scripts/test-legal.mts
  */
 import { POD_SEES } from "../lib/pods/core";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
 import { EXTEND_DAYS, PRICES, TIER_NAME, TOPUP_CREDITS, TRIAL_LABEL } from "../lib/billing/rules";
 import { CLOSE_ADDS, PLANS, PLAN_ROWS, plansShown, rowsShown } from "../lib/billing/compare";
 import { closeHiddenOn, soonList } from "../lib/soon";
@@ -23,7 +24,8 @@ import { GOOGLE_POLICY_URL, LIMITED_USE, PrivacyView, ZONE_LINE } from "../app/p
 import { DISPUTE_COURTS, GOVERNING_LAW, PRO_LEAVES_OUT_SAY, SIGN_LINK_DAYS } from "../app/terms/Terms";
 import { LEGAL_EFFECTIVE, LEGAL_EFFECTIVE_WORDS, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION } from "../app/legal/LegalShell";
 import { SCOPE_SEND, WORDS as SEND_WORDS } from "../lib/send/types";
-import { POLICY, dayWords } from "../lib/policy/core";
+import { POLICY, POLICY_19, atLeast, dayWords } from "../lib/policy/core";
+import { SITES_UPDATED, sitesSaid, visitorsPart } from "../lib/policy/visitors";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "../lib/policy/words";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/+$/, "");
@@ -71,37 +73,48 @@ async function main() {
   const pt = textOf(p.html);
   check("/privacy answers 200", p.status === 200, p.status);
   check("its title and heading", /<title>Privacy Policy · Merlin<\/title>/.test(p.html) && pt.includes("Privacy Policy"));
-  // /privacy is the version people join with now (1.9); 1.7 stays readable, and covers members who joined before it (owner, Dec 23, 2026).
+  // /privacy is the version people join with now (1.10). 1.9 stays readable for those who joined with it, and 1.7 for members who joined before that (owner, Dec 23, 2026).
   const n7 = await get(`/privacy?v=${PRIVACY_BEFORE}`);
   const ob = bodyOf(n7.html);
   const ot = textOf(n7.html);
+  const n9 = await get(`/privacy?v=${POLICY_19.version}`);
+  const mb = bodyOf(n9.html);
+  const mt = textOf(n9.html);
   const nb = pb;
   const nt = pt;
-  check("the effective date and version", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`Effective ${dayWords(POLICY.starts, true)}`) && pt.includes("Version 1.9") && PRIVACY_VERSION === "1.9" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
+  check("the effective date and version", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`Effective ${dayWords(POLICY.starts, true)}`) && pt.includes("Version 1.10") && PRIVACY_VERSION === "1.10" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
   check("its day is never one still to come, and no page says a version is coming", POLICY.starts <= new Date().toISOString().slice(0, 10) && !/January 4|isn't in effect|new version (starts|is coming)|Starts /.test(pt + ot), POLICY.starts);
   const n8 = await get("/privacy?v=1.8");
   const ot8 = textOf(n8.html);
   const WHEN = "14 days after Merlin first shows you the card about it";
-  check("1.9 says whom it covers, which version covers everyone from before, and links it", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${dayWords(POLICY.starts, true)}. If you joined before, version 1.7 covers you, with The steps you take in Merlin starting ${WHEN}.`) && pt.includes("It doesn't cover anyone who joined before. For them only the steps part is new") && pb.includes('href="/privacy?v=1.7"'), pt.slice(0, 500));
+  const D9 = dayWords(POLICY_19.starts, true);
+  const D10 = dayWords(POLICY.starts, true);
+  const LOOK = "Companies that look at fractionals";
+  check("1.10 says whom it covers, which version covers who joined with 1.9 and who joined before, what is new for them, and links both", pt.includes(`This version covers people who agreed to it when they joined Merlin, from ${D10}. If you joined with version 1.9, from ${D9}, version 1.9 covers you. If you joined before that, version 1.7 covers you, with The steps you take in Merlin starting ${WHEN}. One part is new for both, once your Revenue Nomad profile is linked to Merlin${sitesSaid() ? " or you add your own website" : ""}: ${LOOK}.`) && pt.includes("It doesn't cover anyone who joined before.") && pt.includes("For someone who joined with version 1.9 nothing else is new, and for someone who joined before that only the steps part is.") && pb.includes('href="/privacy?v=1.7"') && pb.includes('href="/privacy?v=1.9"'), pt.slice(0, 900));
+  check("1.9 says whom it covers, its own day, and the one part of 1.10 that is for them too", n9.status === 200 && mt.includes("Version 1.9") && mb.includes(`dateTime="${POLICY_19.starts}"`) && POLICY_19.starts === "2026-12-24" && mt.includes(`from ${D9}, before version 1.10 was released on ${D10}. One part of version 1.10 is for you too, once your Revenue Nomad profile is linked to Merlin: ${LOOK}.`) && mb.includes('href="/privacy#visitors"'), mt.slice(0, 600));
+  const PART = visitorsPart();
+  check("the part on companies that look is whole in 1.10 with its service, and in neither earlier version as published", [PART.intro, ...PART.lines, PART.cookies, "IPinfo and MoltSets"].every((x) => pt.includes(x)) && [mt, ot].every((x) => !x.includes(PART.intro) && !x.includes("MoltSets")));
+  check("1.7 says above its own words that the same part is for them, when it starts, how to turn it off and where it is written", ot.includes("Merlin also tells you which companies looked at your Revenue Nomad profile, once your Revenue Nomad profile is linked to Merlin.") && ot.includes(`If you linked it before ${D10}, that starts for you without another step.`) && ot.includes("in Crystal Ball, under Who's looking.") && ob.includes('href="/privacy#visitors"'));
   // Version 1.8 was never released: nobody agreed to it, so no page may say it was in effect, that it covers anyone or that it can be read.
-  check("no page names 1.8, which was never released: its address shows the version people join with", n8.status === 200 && ot8 === pt && ![pt, ot, textOf(p.html + n7.html), src("app/data/DataFlows.tsx"), src("lib/pods/core.ts").match(/POD_BEFORE = .*/)?.[0] ?? "1.8"].some((x) => /\b1\.8\b/.test(x)) && !("between" in POLICY));
+  check("no page names 1.8, which was never released: its address shows the version people join with", n8.status === 200 && ot8 === pt && ![pt, ot, mt, textOf(p.html + n7.html + n9.html), src("app/data/DataFlows.tsx"), src("lib/pods/core.ts").match(/POD_BEFORE = .*/)?.[0] ?? "1.8"].some((x) => /\b1\.8\b/.test(x)) && !("between" in POLICY));
   check("1.7 says what changes for them, when, that it can be turned off now, and that until then it is totals only", [ot].every((x) => x.includes(`Merlin will record the steps you take in it, starting ${WHEN}. You can turn that off now, in Settings under Privacy.`) && x.includes("Until your day comes, Merlin counts how it is used as totals only.")));
   check(
     "1.9 says what is recorded, what never is, who sees it, when it starts, how long it stays and how to turn it off",
-    ["the pages you open, the steps you take", "about how long you spend in Merlin", "which apps you connected, such as Google or Slack, and never what is in them", "Admins also see which members you connected with on Merlin.", "Admins no longer see your apps or the members you connected with.", "What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.", "Revenue Nomad's admins, beside your name. Never another member, and never an analytics or ad company.", "as you join, if you joined with this version. If you joined before this version, " + WHEN, "180 days step by step, then weekly totals for up to 25 months.", STEPS_SWITCH.label, "From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin's backups are gone within 30 days.", "your credits and what earned or spent them, the facts you added", "the seats you claimed, how you joined, whom you invited and who of them joined, and when you last visited", "Admins never see who is in the contacts a member brings in, except the people they invite.", "the record of the steps you took", "never what is in it"].every((x) => pt.includes(x)) &&
+    ["the pages you open, the steps you take", "about how long you spend in Merlin", "which apps you connected, such as Google or Slack, and never what is in them", "Admins also see which members you connected with on Merlin.", "Admins no longer see your apps or the members you connected with.", "What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.", "Revenue Nomad's admins, beside your name. Never another member, and never an analytics or ad company.", "as you join, if you joined with version 1.9 or later. If you joined before that, " + WHEN, "180 days step by step, then weekly totals for up to 25 months.", STEPS_SWITCH.label, "From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin's backups are gone within 30 days.", "your credits and what earned or spent them, the facts you added", "the seats you claimed, how you joined, whom you invited and who of them joined, and when you last visited", "Admins never see who is in the contacts a member brings in, except the people they invite.", "the record of the steps you took", "never what is in it"].every((x) => pt.includes(x)) &&
       !/To count how Merlin is used, as totals only/.test(pt) && [ot].every((x) => /To count how Merlin is used, as totals only/.test(x)),
   );
-  check("1.7 says whom it covers, its own day, and never that 1.9 covers them", n7.status === 200 && ot.includes("Version 1.7") && ot.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && ot.includes(`This version covers members who joined Merlin before version 1.9, released on ${dayWords(POLICY.starts, true)}.`) && !/you agree(d)? to version 1\.9|1\.9 covers/i.test(ot), ot.slice(0, 500));
+  check("1.7 says whom it covers, its own day, and never that 1.9 covers them", n7.status === 200 && ot.includes("Version 1.7") && ot.includes(`Effective ${LEGAL_EFFECTIVE_WORDS}`) && ot.includes(`This version covers members who joined Merlin before version 1.9, released on ${D9}.`) && !/you agree(d)? to version 1\.9|1\.9 covers/i.test(ot), ot.slice(0, 500));
   {
     // Word for word as it was published: the page's lines, from Who we are to the end.
-    const lines = ob.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("\n").map((x) => x.trim()).filter(Boolean);
+    const linesOf = (html: string) => html.replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "\n").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").split("\n").map((x) => x.trim()).filter(Boolean);
+    const lines = linesOf(ob);
     const at = lines.lastIndexOf("Who we are");
     // The address to write to is the server's own setting, not the policy's words.
     const fold = (x: string) => x.replace(/\s+/g, " ").replace(/Write to us (at|from) \S+@?\S* ?\./g, "Write to us.").trim();
     const was = src("scripts/fixtures/privacy-1.7.txt");
     const end = (x: string) => x.slice(0, x.indexOf("For anything about this policy or your data,"));
     // One dated correction stands under the sentence it corrects, and nothing else is new.
-    const fixed = ` Corrected ${dayWords(POLICY.starts, true)}: ${IP_WORDS}`;
+    const fixed = ` Corrected ${D9}: ${IP_WORDS}`;
     const whole7 = end(fold(lines.slice(at).join(" ")));
     const now7 = whole7.replace(fixed, "");
     const then7 = end(fold(was));
@@ -109,6 +122,47 @@ async function main() {
     check("1.9 says what Merlin keeps of a network, and never the old sentence", [pt].every((x) => x.includes(IP_WORDS) && !x.includes(IP_WORDS_17)));
     const k = [...then7].findIndex((c, i) => c !== now7[i]);
     check("1.7 is word for word as it was published", at > 0 && then7.length > 20_000 && now7 === then7, [now7.length, then7.length, now7.slice(k - 60, k + 120), then7.slice(k - 60, k + 120)]);
+    const from9 = linesOf(mb);
+    const now9 = end(fold(from9.slice(from9.lastIndexOf("Who we are")).join(" ")));
+    const then9 = end(fold(src("scripts/fixtures/privacy-1.9.txt")));
+    const k9 = [...then9].findIndex((c, i) => c !== now9[i]);
+    check("1.9 is word for word as it was published", then9.length > 20_000 && now9 === then9, [now9.length, then9.length, now9.slice(k9 - 60, k9 + 160), then9.slice(k9 - 60, k9 + 160)]);
+    // Whatever is turned on later: every switch of ours, as the page itself asks for it (its first part: the other counts the visit).
+    {
+      createRequire(import.meta.url).extensions[".css"] = () => {};
+      const { default: Page } = await import("../app/privacy/page");
+      const names = [...new Set(["lib", "app"].flatMap((d) => (readdirSync(new URL(`../${d}`, import.meta.url), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).flatMap((f) => [...src(`${d}/${f}`).matchAll(/\bRN_[A-Z0-9_]+/g)].map((m) => m[0]))))].filter((k) => !/SUPPORT_EMAIL|URL|DIR|SEED/.test(k));
+      const page = async (v: string | undefined, env: Record<string, string>) => {
+        const was = { ...process.env };
+        for (const k of names) delete process.env[k];
+        Object.assign(process.env, env);
+        try {
+          const all = linesOf(renderToStaticMarkup((await Page({ searchParams: Promise.resolve({ v }) })).props.children[0]));
+          return { whole: all.join(" "), words: end(fold(all.slice(all.lastIndexOf("Who we are")).join(" "))) };
+        } finally {
+          for (const k of names) if (was[k] === undefined) delete process.env[k];
+            else process.env[k] = was[k];
+        }
+      };
+      const every = (to: string) => Object.fromEntries(names.map((k) => [k, to]));
+      const none = await page("1.9", {});
+      const changed: string[] = [];
+      for (const [say, env] of [["all 1", every("1")], ["all on", every("on")], ["money", { RN_PIPE2: "1", RN_MONEY: "1" }], ["money and SOWs", { RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1" }], ["Pipeline", { RN_PIPE2: "1" }]] as const) {
+        const x = await page("1.9", env);
+        if (x.whole !== none.whole || x.words !== then9) changed.push(say);
+      }
+      check("1.9 is as it was published whatever is turned on, above the policy and in it", ["RN_PIPE2", "RN_MONEY", "RN_MONEY_SOW", "RN_SEND", "RN_FIRST_REPLY"].every((k) => names.includes(k)) && none.words === then9 && !changed.length, changed);
+      const changed7: string[] = [];
+      for (const [say, env] of [["nothing on", {}], ["all 1", every("1")], ["all on", every("on")], ...names.map((k) => [k, { [k]: "1" }] as const), ["money and SOWs", { RN_PIPE2: "1", RN_MONEY: "1", RN_MONEY_SOW: "1" }]] as [string, Record<string, string>][]) {
+        const x = await page(PRIVACY_BEFORE, env);
+        if (x.words.replace(fixed, "") !== then7) changed7.push(say);
+      }
+      check("1.7 is word for word as it was published whatever is turned on, each switch alone and all together", !changed7.length, changed7);
+      const olds = readdirSync(new URL("./fixtures", import.meta.url)).flatMap((f) => /^privacy-(.+)\.txt$/.exec(f)?.[1] ?? []).sort();
+      check("those are all the older versions there are", olds.join() === [PRIVACY_BEFORE, "1.9"].sort().join() && !olds.includes(PRIVACY_VERSION), olds);
+      const now = await page(undefined, every("1"));
+      check("and the version people join with does say what is turned on: Money, and the people in a deal", ["What you keep in Money", "the people you add to a deal"].every((x) => now.whole.includes(x) && !none.whole.includes(x)));
+    }
     // An email or phone costs and earns 3 credits, so 1.9 says no "a credit" of a fact; 1.7 stays as published.
     check("1.9 says what others pay for a fact, and what Undo takes back, at today's prices", ["Other members see them free or for credits, depending on the fact.", "Undo takes it back, with what it earned, until someone unlocks or confirms it."].every((x) => pt.includes(x)));
   }
@@ -129,9 +183,9 @@ async function main() {
   {
     // The member's time zone: said while it is saved (lib/table.ts keepZone, called as Home and a company open), and gone when their account is.
     const saves = /\(d\.zones \?\?= \{\}\)\[me\.id\] = tz/.test(src("lib/table.ts")) && /\bkeepZone\(token, tz\)/.test(src("app/api/table/route.ts"));
-    check("the time zone the browser reports is on the page while Merlin saves it, said once in each version", saves && ZONE_LINE.includes("the last one your browser reported") && [ot, nt].every((x) => x.split(ZONE_LINE).length === 2 && x.match(/time zone/gi)?.length === 1), { saves, says: [ot, nt].map((x) => x.match(/[^.]*time zone[^.]*/gi)) });
+    check("the time zone the browser reports is on the page while Merlin saves it, said once in each version; 1.10 names a visitor's apart", saves && ZONE_LINE.includes("the last one your browser reported") && [ot, mt, nt].every((x) => x.split(ZONE_LINE).length === 2) && [ot, mt].every((x) => x.match(/time zone/gi)?.length === 1), { saves, says: [ot, nt].map((x) => x.match(/[^.]*time zone[^.]*/gi)) });
     check("a closed account's time zone is deleted", /\bdel\(s\.zones\);/.test(src("lib/table.ts")));
-    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", ob.includes(`dateTime="${PRIVACY_UPDATED}"`) && !pt.includes("· Updated") && ot.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_BEFORE === "1.7");
+    check("the day a line was added shows beside the date, never one still to come; the version and its day stay", ob.includes(`dateTime="${PRIVACY_UPDATED}"`) && (sitesSaid() ? pt.includes(`· Updated ${dayWords(SITES_UPDATED, true)}`) && SITES_UPDATED <= new Date().toISOString().slice(0, 10) : !pt.includes("· Updated")) && ot.includes(`Updated ${PRIVACY_UPDATED_WORDS}`) && PRIVACY_UPDATED <= new Date().toISOString().slice(0, 10) && PRIVACY_BEFORE === "1.7");
   }
   check(
     "Google's Limited Use sentence, word for word",
@@ -152,7 +206,7 @@ async function main() {
     pt.includes("Anthropic (the AI service that writes Merlin's drafts)") && pt.includes("If Merlin drafts it for you, the transcript and the draft's inputs are sent to Anthropic's API") && pt.includes("don't let it train its models") && pt.includes("are not kept by Merlin") && pt.includes("A transcript Merlin drafts from: not kept"),
   );
   check("documents to sign: stored privately, for the member and the people they send it to", pt.includes("Documents you upload to be signed") && pt.includes("stored privately on Merlin's server") && pt.includes("a proposal or a document for signature") && pt.includes("drawn signature"));
-  check("the version was bumped for it", Number(PRIVACY_VERSION) >= 1.4);
+  check("the version was bumped for it", atLeast(PRIVACY_VERSION, "1.4"));
   // Enrich with Clay (Privacy 1.4, effective November 25, 2026): a member-connected service, what is sent, results private, off until switched on.
   check(
     "Clay: named as a service the member connects, only their full name and company website (no title), never California, outside the US or opted out, results private to the member until they add it, off until switched on",
@@ -196,7 +250,7 @@ async function main() {
   const ownLine = "Merlin also reads the email addresses that fractionals publish on their own business websites";
   check(
     "own sites: the policy says Merlin reads the emails fractionals publish on their own business websites, US only, to invite them and show members, removable at /remove",
-    Number(PRIVACY_VERSION) >= 1.3 &&
+    atLeast(PRIVACY_VERSION, "1.3") &&
       pt.includes(`${ownLine}, for people in the United States only, to invite them to join Merlin or claim their seats and to show members. Anyone can remove their name and email at Remove my name.`) &&
       // The email finder is private to the member who runs it (owner, 2026-11-24, "Pro opens everything"): the data page and the doc say so.
       src("app/data/DataFlows.tsx").includes(`${ownLine}, US only and never for a person in California, to invite them to join Merlin or claim their seats, and through the email finder to show only the member who looks one up (never shared with other members and never sold). Anyone can remove their name and email at /remove.`) &&
@@ -214,7 +268,7 @@ async function main() {
   // Privacy 1.8 (owner, Dec 22, 2026): a member who connected Google and said yes may be emailed about their own contacts by name.
   check(
     "names from the member's own Google contacts, in emails to that member alone: one of five exceptions, Resend's line, how Merlin uses it, and the data page",
-    Number(PRIVACY_VERSION) >= 1.8 &&
+    atLeast(PRIVACY_VERSION, "1.8") &&
       nt.includes("Merlin transfers Google data to no one, with five exceptions you control.") &&
       nt.includes("And with your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Those emails go only to you, through Resend, Merlin's email provider. They never include a contact's email address. You can take your yes back in Settings, and disconnecting Google ends it.") &&
       nt.includes("With your yes, Merlin's emails to you can name people in your own contacts, such as fractionals you could invite or someone who changed jobs, and say where you know someone. Merlin asks first, and until you say yes its scheduled emails use nothing from your Google account and its alert emails name nobody only that account knows.") &&
@@ -228,7 +282,7 @@ async function main() {
     "pods: what changes, how Merlin uses it, what it never does, transfers and what other members see all say names, agreed to at joining; no absolute is left",
     nt.includes(`Pods. ${POD_SEES}`) &&
       nt.split(POD_SEES).length === 4 &&
-      ["We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off.", "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods.", "apart from what your pods see", "And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share.", "except that your pods see names of people you know, unless you turn that off.", "You agree to version 1.9 when you join, and the line beside the button says what it turns on.", "the date you agreed to this policy and its version"].every((x) => nt.includes(x)) &&
+      ["We never show another member who you know, your pipeline or your writing voice. The one exception is your pods: their members see names of people you know, unless you turn that off.", "Show other members who you know, except in your pods: names, titles and companies. Never an email address or phone number, and never anyone outside those pods.", "apart from what your pods see", "And the people in your pods see the names, titles and companies of people in your Google data, and how well you know them, never an email address or phone number.", "Merlin says so when you join and beside Connect Google. A Google account you connected without that line stays out until you turn it on in What you share.", "except that your pods see names of people you know, unless you turn that off.", "You agree to version 1.10 when you join, and the line beside the button says what it turns on.", "the date you agreed to this policy and its version"].every((x) => nt.includes(x)) &&
       !["We never show your Google data, your connections file", "Show it to other members", "never shows your Google data, your network", "They never see who", "separate yes"].some((x) => nt.includes(x)),
     nt.split(POD_SEES).length,
   );
@@ -283,7 +337,7 @@ async function main() {
   // Privacy 1.5 (December 2, 2026): backup storage holds data and uploaded files. Privacy 1.7 (December 15, 2026): copies are deleted after 30 days (lib/backup.ts pruneBackups).
   check(
     "Privacy 1.7: backups say what they hold, 14 days on the server and 30 off-site, then deleted, deleted data gone from every copy within 30 days",
-    Number(PRIVACY_VERSION) >= 1.7 &&
+    atLeast(PRIVACY_VERSION, "1.7") &&
       pt.includes("files members upload") &&
       pt.includes("Backups: Merlin keeps daily copies on its own server for 14 days and off-site copies for 30 days, then deletes them.") &&
       pt.includes("Data you deleted, including what came from Google, is gone from every copy within 30 days.") &&
@@ -310,7 +364,7 @@ async function main() {
   // Privacy 1.6 (December 8, 2026): Invite the fractionals you know emails only the people the member picks, once, with one reminder.
   check(
     "Privacy 1.6: invites go only to the people the member picks, once, with one reminder, and to no one else in their contacts",
-    Number(PRIVACY_VERSION) >= 1.6 && pt.includes("Merlin emails only the people you pick, once, with one reminder.") && pt.includes("never to anyone else in your contacts") && pt.includes("Email anyone in your contacts you didn") && pt.includes("Don") && pt.includes("email me again link"),
+    atLeast(PRIVACY_VERSION, "1.6") && pt.includes("Merlin emails only the people you pick, once, with one reminder.") && pt.includes("never to anyone else in your contacts") && pt.includes("Email anyone in your contacts you didn") && pt.includes("Don") && pt.includes("email me again link"),
   );
   check(
     "the Terms carry Close as merged: reading activity told to the client, reminders and their switches, link length, options, the sealed PDF and /check, the member's signature, contracts, Anthropic, Granola off until switched on",

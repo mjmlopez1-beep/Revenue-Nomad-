@@ -9,7 +9,7 @@
  *     change does may wait for it: recording a member's steps does (lib/policy/steps.ts).
  */
 import { growOf, type GrowState } from "../growCore";
-import { POLICY, atLeast } from "./core";
+import { POLICY_19, atLeast } from "./core";
 
 export interface SettingChange {
   id: "steps";
@@ -33,7 +33,7 @@ export interface ChangesSeen {
 }
 
 export const SETTING_CHANGES: readonly SettingChange[] = [
-  { id: "steps", day: POLICY.starts, version: "1.9", line: "New: choose if Merlin records the steps you take.", sec: "priv", row: "steps", answered: (s, id) => !!s.grow?.steps?.off?.[id] },
+  { id: "steps", day: POLICY_19.starts, version: POLICY_19.version, line: "New: choose if Merlin records the steps you take.", sec: "priv", row: "steps", answered: (s, id) => !!s.grow?.steps?.off?.[id] },
 ];
 
 /** Joined with a version that says it. */

@@ -20,6 +20,7 @@
  *                 current fractional in the member's own function (their client, owner rule F4).
  *   noPathSteps   no warm path: the three next steps (the leader, the company's own pages, a note).
  */
+import { firstOrFormer } from "@/lib/formerName";
 import { seatTitle } from "@/lib/seatTitle";
 import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { wayInKind, type WayInKind } from "@/lib/wayIn";
@@ -28,6 +29,7 @@ import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FN_HEADS, calledDecider, cooDecides, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, sizeOnFile, smallCompany } from "@/lib/decidesTitle";
 import { namesOtherCompany } from "@/lib/titleCompany";
+import { openOnFile, openRoleNow } from "@/lib/openNow";
 import { withCommas } from "@/lib/withCommas";
 
 /** What these read of a company (CoInfo's own fields). */
@@ -231,10 +233,9 @@ export interface SeatLine {
 }
 
 /** Open roles there, counted apart from the seats on file (both views say "Plus 1 open role"). */
-export const openRolesN = (i: Pick<CoLike, "engs">) => i.engs.filter((e) => isOpenRole(e)).length;
+export const openRolesN = (i: Pick<CoLike, "engs">) => i.engs.filter((e) => openRoleNow(e)).length;
 /** "Plus 1 open role, counted apart in Open roles.", or null with none. */
 export const openRolesApart = (n: number) => (n ? `Plus ${n === 1 ? "1 open role" : `${withCommas(n)} open roles`}, counted apart in Open roles.` : null);
-const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || val(e.cells.status) === "Open role"));
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2024-03" as "Mar 2024", "2024" as "2024". */
 export const monthWords = (v: string | null) => {
@@ -252,7 +253,7 @@ export function seatWhat(role: string | null, fn: string | null): string {
 export function seatsOf(i: CoLike, myFn: string | null): SeatLine[] {
   const out: SeatLine[] = [];
   for (const e of i.engs) {
-    if (isOpenRole(e) || e.service) continue;
+    if (openOnFile(e) || e.service) continue;
     const op = e.cells.operator;
     const fn = val(e.cells.function);
     const role = val(e.cells.role);
@@ -317,7 +318,7 @@ export function seatDates(x: Pick<SeatLine, "start" | "end" | "active"> & { endL
   return s ? `from ${s}, ${noEnd}` : noEnd.charAt(0).toUpperCase() + noEnd.slice(1);
 }
 
-const firstWord = (n: string) => n.trim().split(/\s+/)[0] || n;
+const firstWord = (n: string) => firstOrFormer(n, n);
 
 /** The line under a fractional way in: when, as a sentence ("Since May 2026", "2024 to 2025"), and On Merlin. Never the title again. */
 export function seatWayDates(s: Pick<SeatLine, "start" | "end" | "active" | "member"> & { endLocked?: boolean }): string | null {
@@ -488,6 +489,8 @@ export interface OpenRoleLine {
   id: string;
   title: string;
   fn: string | null;
+  /** How the work is done: Fractional, Interim, Contract. */
+  type?: string | null;
   /** The day the posting says it was posted, else the day Merlin first saw it (YYYY-MM-DD), else null. */
   posted: string | null;
   /** True when `posted` is the day the board gave (not the day Merlin first saw it). */
@@ -500,11 +503,11 @@ export interface OpenRoleLine {
 /** Every open role there now: title, function, when, the posting link, newest first. A role the member can't see yet keeps its link closed. */
 export function openRolesOf(i: Pick<CoLike, "engs">): OpenRoleLine[] {
   return i.engs
-    .filter((e) => isOpenRole(e))
+    .filter((e) => openRoleNow(e))
     .map((e) => {
       const fn = val(e.cells.function);
       const posted = (e.posted ?? e.opened ?? null)?.slice(0, 10) ?? null;
-      return { id: e.id, title: val(e.cells.role) ?? (fn ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate) };
+      return { id: e.id, title: val(e.cells.role) ?? (fn && fn !== "Other" ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate), type: val(e.cells.type) };
     })
     .sort((a, b) => String(b.posted ?? "").localeCompare(String(a.posted ?? "")));
 }

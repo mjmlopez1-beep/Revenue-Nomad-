@@ -825,12 +825,16 @@ console.log("\nThe API's routes");
     "api/admin/members",
     // Pilot metrics (lib/table.ts adminMetrics): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/metrics",
+    // Rows that are not companies (lib/notCompaniesAdmin.ts): an admin's cookie only, never as "See it as a member"; Keep it on or off, nothing logged.
+    "api/admin/not-companies",
     // The new admin pages (lib/admin3.ts, RN_ADMIN3): an admin's cookie only, never as "See it as a member"; read only, 404 while off.
     "api/admin/people",
     // The admin portal's numbers (lib/adminPortal.ts): an admin's cookie only, never as "See it as a member"; read only, nothing logged.
     "api/admin/portal",
     // Reputation Index override (lib/keepsakes): an admin's cookie only, never as "See it as a member"; off with RN_KEEPSAKES.
     "api/admin/reputation",
+    // The second reader of how a company sells, and its test (lib/sells2): admins only, 404 with both switches off.
+    "api/admin/sells2",
     // Starter emails (lib/starter): an admin's cookie only, never as "See it as a member"; counts only.
     "api/admin/starter",
     // Mark or unmark a test account (lib/adminPortal.ts setTestMark): an admin's cookie only, never as "See it as a member"; left out of the admin's numbers only.
@@ -890,6 +894,12 @@ console.log("\nThe API's routes");
     "api/mcp",
     // Drafting a reply in Messages with Merlin's AI (lib/messagesAi.ts): the member's cookie, Close and the trial, their own conversations only; nothing stored.
     "api/messages",
+    // Your Money (lib/moneyStore.ts, RN_MONEY): the member's cookie and only their own clients; 404 while the switch is off; 240 taps a minute, 256 KB at most.
+    "api/money",
+    // The day to start looking (lib/moneyAimStore.ts, RN_BI): the member's cookie and only their own answers; 404 while a switch is off; 240 taps a minute, 4 KB at most.
+    "api/money/aim",
+    // A member's SOWs read into drafts they check (lib/moneySow, RN_MONEY_SOW): the member's cookie and Merlin's own origin; off (404) unless switched on.
+    "api/money/sow",
     "api/oauth/apps", "api/oauth/authorize", "api/oauth/register", "api/oauth/revoke", "api/oauth/token",
     // "Set it up for me" in onboarding (lib/onboardAudit.ts): the member's cookie; reads their own resume text with AI consent, saves nothing.
     "api/onboard",
@@ -897,6 +907,8 @@ console.log("\nThe API's routes");
     "api/paths",
     // The LinkedIn data export (lib/linkedin): the member's cookie, only the derived payload of their own export.
     "api/paths/export",
+    // The company a link from the member's card on Revenue Nomad opens (lib/card/pick.ts, RN_CARD): the member's cookie and a code sealed for them alone; 404 while off.
+    "api/pick",
     // Proposals (lib/proposals): the member's cookie for their own; api/sign: the signer's signed link (one send, 30 days) is the only key.
     // A member's picture (lib/picture.ts): api/picture, the member's cookie for their own (upload, pick an avatar, use a logo, remove);
     // api/picture/[id], a headshot by public id, served only to a viewer who may see that member's name.
@@ -937,11 +949,15 @@ console.log("\nThe API's routes");
     // The steps members take (lib/steps, RN_EVENTS): the member's own cookie, names of steps only.
     "api/steps",
     "api/table", "api/table/jobs", "api/table/live", "api/table/lookup", "api/table/names", "api/table/scan", "api/table/unsubscribe",
+    // The card on Revenue Nomad's Overview page (lib/card, RN_CARD): their server's own key and one address, never a cookie; the picks alone, nobody's name; 404 while off.
+    "api/v1/integrations/members/card",
     // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the
     // address is never kept); script is the site's line, public on purpose; mine is the member's cookie, their own companies and places only. 404 while off.
     "api/visitors", "api/visitors/mine", "api/visitors/script",
     // The record of wins (lib/wins, RN_PULSE_WINS): the member's cookie for their own wins; 404 while off.
     "api/wins",
+    // Merlin's own public pages (RN_VISITORS_SELF): the kind of page and a time zone, from Merlin's own origin, never from a signed-in browser. Limited, and 404 while off.
+    "api/visitors/self",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.
     // ?hook=: an incoming webhook, that workflow's own secret is the only key.
     "api/workflows2",

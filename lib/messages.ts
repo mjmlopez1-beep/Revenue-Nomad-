@@ -16,6 +16,7 @@
  * Neither side's email or phone ever leaves the server here. With email on, the other side
  * gets one email per conversation per hour at most, unless they turned message emails off.
  */
+import { FORMER_NAME, keptWithoutName } from "./formerName";
 import { publicBase } from "./links";
 import { createHash, randomBytes } from "crypto";
 import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
@@ -92,7 +93,7 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
   const otherId = c.a === me.id ? c.b : c.a;
   const other = idx.byId.get(otherId);
   // In full when they chose it or the two are connected, else first name and last initial (lib/memberName.ts).
-  const name = other ? T.memberNameFor(seed, s, other, me.id) : "A former member";
+  const name = other ? T.memberNameFor(seed, s, other, me.id) : FORMER_NAME;
   const e = g.engagements.get(c.about.engagementId);
   // Connect on Referral partners is about no seat: no company, no seat.
   const hidden = !!c.about.companyId && T.identityHidden(g, s, idx, tracks, me, c.about.companyId);
@@ -112,7 +113,8 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
     id: m.id,
     mine: m.by === me.id,
     at: m.at,
-    text: m.removed ? "" : m.text,
+    // The first message of an invite is Merlin's own line about who sent it: once they left, it names nobody.
+    text: m.removed ? "" : !other && c.kind === "invite" && m.by === otherId ? keptWithoutName(m.text) : m.text,
     ...(m.cid && m.by === me.id ? { cid: m.cid } : {}),
     ...(reportedByMe.has(m.id) ? { reported: true } : {}),
     ...(m.removed ? { removed: true } : {}),

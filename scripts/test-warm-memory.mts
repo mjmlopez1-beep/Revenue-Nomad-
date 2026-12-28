@@ -70,5 +70,30 @@ console.log(`  ${members.length} members, ${states.length} saves: ${early.toFixe
 check("answers are still carried across the saves (what is checked here does happen)", carried >= states.length / 2, { carried });
 check("the states left behind are let go: no more than 14 held after 100 saves", alive <= 14, { alive, of: states.length });
 check("three more rounds of the same members hold no more than 10 MB more", late - early < 10, { early, late });
+// A job has saved while nobody was here: the server makes the members' own pages again behind any page (lib/warm.ts keepRecent), so the first one back does not wait for theirs (2026-12-25: 2.7 s).
+{
+  const { keepRecent } = await import("../lib/warm");
+  const { carriedCounts } = await import("../lib/paths/ways");
+  const m = members[3];
+  type Held = { seen: Record<string, string>; values: Record<string, { value: string; at: string }> };
+  const save = (f: (s: Held) => void) => T.tableInternals.mutate((s: unknown) => f(s as Held));
+  const key = Object.keys((await T.loadState()).values).find((k) => /employees/.test(k))!;
+  // What a job writes (a fact), then what the visit itself writes (seen): theirs is found again only when it was made after the first.
+  const back = async (kept: boolean) => {
+    await save((s) => void (s.seen[m.id] = new Date().toISOString()));
+    await warmView(m.token);
+    await save((s) => void (s.values[key] = { ...s.values[key], at: new Date(Date.now() + n++).toISOString() }));
+    if (kept) await keepRecent(() => false);
+    await save((s) => void (s.seen[m.id] = new Date(Date.now() + n++).toISOString()));
+    const was = carriedCounts().warm;
+    await warmView(m.token);
+    return carriedCounts().warm > was;
+  };
+  // Its waits never hold a process open, so the check does.
+  const open = setInterval(() => {}, 1000);
+  const [without, with_] = [await back(false), await back(true)];
+  check("after a job's save the own pages of a member seen last are made before they come back, and not left to them", !without && with_, { without, with_ });
+  clearInterval(open);
+}
 console.log(`warm-memory: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

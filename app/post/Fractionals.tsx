@@ -47,12 +47,13 @@ export type SeatAt = { i: CoInfo; e: EngagementRec };
 const STEP = 60;
 
 
-export function useFractionals(deps: unknown[]) {
+/** `early`: an answer already asked for, for the first read (ui3/work/community/new/early.ts). */
+export function useFractionals(deps: unknown[], early?: () => Promise<Response> | null) {
   const [data, setData] = useState<FractionalsView | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const load = useCallback(async () => {
     try {
-      const r = await fetch("/api/table?fractionals=1", { cache: "no-store" });
+      const r = await (early?.() ?? fetch("/api/table?fractionals=1", { cache: "no-store" }));
       const j = await r.json().catch(() => null);
       if (!r.ok || !j) return setFailed(errorText(r.status, j?.error, "Fractionals didn't load. Try again."));
       setFailed(null);
@@ -60,7 +61,7 @@ export function useFractionals(deps: unknown[]) {
     } catch {
       setFailed("Merlin couldn't be reached. Check your connection and try again.");
     }
-  }, []);
+  }, [early]);
   useEffect(() => {
     void load();
   }, [load, ...deps]); // eslint-disable-line react-hooks/exhaustive-deps

@@ -9,9 +9,10 @@
  * date) is in State.websites, which only admins ever see.
  */
 import { companyFirm } from "../firmRemoval";
+import { INVESTOR_BY } from "../investors/types";
 import { isPlaceholderCompany } from "../scan/clean";
 import { siteKey } from "../tableFields";
-import { loadSeed, loadState, tableInternals as T, type State } from "../table";
+import { hiringCompanies, loadSeed, loadState, tableInternals as T, type State } from "../table";
 import { ascii } from "./candidates";
 import { FAILED_RETRY_DAYS, RETRY_DAYS, WEBSITE_FOUND_BY, websitesProgress, type WebsiteOutcome, type WebsiteStatus, type WebsiteTarget, type WebsitesRunSummary } from "./types";
 import { viaWeb } from "../worker/remote";
@@ -79,7 +80,7 @@ export function dueAgain(prev: WebsiteStatus | null | undefined, nowMs: number):
 
 /** A company members added lately is read first: the low-priority queue the next run picks up. */
 const QUEUE_DAYS = 60;
-const SYSTEM_BY = new Set(["seed", "scan", "website", WEBSITE_FOUND_BY]);
+const SYSTEM_BY = new Set(["seed", "scan", "website", WEBSITE_FOUND_BY, INVESTOR_BY]);
 
 /**
  * Companies to read now, in order: those members added lately (newest first), then the rest never
@@ -94,15 +95,17 @@ export async function websiteTargets(nowIso?: string): Promise<WebsiteTarget[]> 
   const firms = T.firmsInReview(seed, s);
   const addedAt = new Map<string, string>();
   for (const c of s.companies) if (!SYSTEM_BY.has(c.by) && nowMs - Date.parse(c.at) < QUEUE_DAYS * DAY) addedAt.set(c.id, c.at);
+  const hiring = hiringCompanies(s);
+  const scanned = new Set(s.companies.flatMap((c) => (c.by === "scan" && hiring.has(c.id) ? [c.id] : [])));
   const out: (WebsiteTarget & { added: string })[] = [];
   for (const node of g.companies.values()) {
     const prev = s.websites?.companies[node.id] ?? null;
     if (!dueAgain(prev, nowMs)) continue;
     if (skipReason(s, node, holders.get(node.id) ?? [], firms)) continue;
     const added = !prev ? addedAt.get(node.id) ?? "" : "";
-    out.push({ companyId: node.id, name: node.name, country: T.geoOf(node, s).country, prev, queued: !!added, added });
+    out.push({ companyId: node.id, name: node.name, country: T.geoOf(node, s).country, prev, queued: !!added, ...(!prev && scanned.has(node.id) ? { hiring: true as const } : {}), added });
   }
-  out.sort((a, b) => Number(b.queued) - Number(a.queued) || b.added.localeCompare(a.added) || Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
+  out.sort((a, b) => Number(b.queued) - Number(a.queued) || b.added.localeCompare(a.added) || Number(!!b.hiring) - Number(!!a.hiring) || Number(!!a.prev) - Number(!!b.prev) || (a.prev?.at ?? "").localeCompare(b.prev?.at ?? ""));
   return out.map(({ added: _a, ...t }) => t); // eslint-disable-line @typescript-eslint/no-unused-vars
 }
 

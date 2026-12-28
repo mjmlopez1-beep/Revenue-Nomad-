@@ -7,7 +7,8 @@ import { seatWord } from "../oppKind";
 import { firstOf } from "../partners";
 import { shortDay } from "../pipeline";
 import type { CompanyRecord } from "../company/record";
-import { POOL_PEOPLE, type OwnRow, type PageKind } from "./core";
+import type { About } from "./about";
+import { NAMES_MONTH_MAX, POOL_PEOPLE, type OwnRow, type PageKind, type VisitorPlan } from "./core";
 
 type Row = Pick<OwnRow, "days" | "dayCount" | "latest" | "back">;
 
@@ -21,6 +22,8 @@ export function dayWord(day: string, today: string): string {
   const back = Math.round((Date.parse(today) - Date.parse(day)) / 86_400_000);
   return back <= 0 ? "Today" : back === 1 ? "Yesterday" : back < 7 ? new Intl.DateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(Date.parse(day)) : shortDay(day);
 }
+/** The kinds of page in one day, the one that says the most first, as the page names them. */
+export const pagesOf = (pages: readonly PageKind[]): { kind: PageKind; word: string }[] => ORDER.filter((k) => pages.includes(k)).map((kind) => ({ kind, word: PAGE_WORDS[kind].replace(/^Your /, "") }));
 /** On its latest visit. */
 export const readPricing = (r: Pick<Row, "days">): boolean => !!r.days[0]?.pages.includes("pricing");
 
@@ -38,6 +41,8 @@ export function whereWords(r: Row): string {
 }
 /** Slack's one line. */
 export const visitLine = (r: Row): string => (r.dayCount > 1 ? `${r.dayCount} days in the last 7.` : r.days[1] ? `The last visit was ${shortDay(r.days[1].day)}.` : `${where(r.days)}.`);
+/** Slack's one line under a company with no name: its size and state, as the list has them, then where it looked and the day. */
+export const unnamedLine = (a: About, r: Row, today: string): string => [sizePlace(a), whereWords(r), dayWord(r.latest, today)].filter(Boolean).join(" · ");
 /** The visits, the newest day first. `hot`: pricing. */
 export const trailOf = (r: Row, today: string): { page: string; day: string; hot: boolean }[] =>
   r.days.flatMap((d) => ORDER.filter((k) => d.pages.includes(k)).map((k) => ({ page: PAGE_WORDS[k], day: dayWord(d.day, today), hot: k === "pricing" })));
@@ -48,19 +53,74 @@ export const isNews = (r: { dayCount?: number; client?: "now" | "past" | null })
 /** The headline: companies at the member in the last 7 days, or only ones they have worked with. Most visits can't be told, so none is never "nobody looked". */
 export const countWords = (n: number, clients = 0): string =>
   n ? `${companies(n)} looked at you ${LATELY}.` : clients ? `${clients === 1 ? "A company" : companies(clients)} you've worked with looked at you ${LATELY}.` : "No company Merlin could name this week.";
+/* ---------- a company with no name ---------- */
+/** "Logistics company", as the name of its card. */
+export const kindTitle = (a: About): string => (a.kind ? `${a.kind} company` : "A company");
+/** "A logistics company", at the start of a sentence. */
+export const kindWords = (a: About): string => {
+  const kind = a.kind && a.kind !== a.kind.toUpperCase() ? a.kind.toLowerCase() : a.kind;
+  return kind ? `${/^[aeio]/i.test(kind) ? "An" : "A"} ${kind} company` : "A company";
+};
+/** "200 to 500 people · Texas", or null. */
+export const sizePlace = (a: About): string | null => [a.size, a.place].filter(Boolean).join(" · ") || null;
+/** "A logistics company read your profile on 2 of the last 7 days." It counts days, never how often. */
+export function unnamedWords(a: About, r: Row): string {
+  const days = r.days.slice(0, Math.max(1, r.dayCount));
+  const did = readPricing(r) ? "read your pricing" : days.every((d) => d.pages.every((x) => x === "profile")) ? "read your profile" : "looked at you";
+  return `${kindWords(a)} ${did}${readPricing(r) ? "" : r.dayCount > 1 ? ` on ${r.dayCount} of the last 7 days` : r.back ? " again" : ""}.`;
+}
+/** The button that opens the plans, over a list and on one company. */
+export const seeNames = (n: number): string => (n === 1 ? "See who it is with Pro" : "See their names with Pro");
+
+/* ---------- the names of a month ---------- */
+/** "December", and "January 1", the day the next names come: the server's day (YYYY-MM-DD). */
+export function monthWords(today: string): { month: string; next: string } {
+  const [y, m] = today.split("-").map(Number);
+  const name = (ms: number) => new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" }).format(ms);
+  return { month: name(Date.UTC(y, m - 1, 1)), next: `${name(Date.UTC(y, m, 1))} 1` };
+}
+/** "12 of 50 names". Never more than the plan has, after a move from Ultra to Pro. */
+export const namesUsed = (p: { name: VisitorPlan; used: number }): string => `${Math.min(p.used, NAMES_MONTH_MAX[p.name])} of ${NAMES_MONTH_MAX[p.name]} names`;
+export const newNames = (plan: VisitorPlan, today: string): string => `${NAMES_MONTH_MAX[plan]} new names on ${monthWords(today).next}.`;
+/** The headline when names are used up: only the ones without one, which are why the card below it is there. */
+export const moreWords = (n: number): string => `${n.toLocaleString("en-US")} more ${n === 1 ? "company" : "companies"} looked at you ${LATELY}.`;
+
 /** "CFOs", or "fractionals" for a member whose function is Other or not known. */
 export const peersWord = (fn: string | null): string => (fn && fn !== "Other" ? seatWord(fn) : "fractionals");
 /** At others: never whom, or how many. */
-export const othersWords = (n: number, fn: string | null): { head: string; line: string } => ({ head: `${companies(n)} looked at other ${peersWord(fn)}.`, line: n === 1 ? `At ${POOL_PEOPLE} or more of them ${LATELY}.` : `Each looked at ${POOL_PEOPLE} or more ${LATELY}.` });
+export const othersWords = (n: number, fn: string | null): string => (n === 1 ? othersOne("A company", fn) : `${companies(n)} each looked at ${POOL_PEOPLE} or more other ${peersWord(fn)} ${LATELY}.`);
 export const othersOne = (name: string, fn: string | null): string => `${name} looked at ${POOL_PEOPLE} or more other ${peersWord(fn)} ${LATELY}.`;
+/** In place of the line above the list, while a changed function waits (core.ts FN_SETTLE_DAYS). */
+export const newFunctionWords = (from: string): string => `Your new function counts here from ${shortDay(from)}.`;
+/** A website that is a company's on file, when they add it, and at its place when the company came on file later: the member's client or target is refused, any other is asked about. */
+export const companySiteWords = (company: string, tie: string | null): string => (tie ? `${company} is ${tie}. Add your own website.` : `Is ${company} your own firm?`);
+/** Why a website can't be a member's own, by what they typed (store.ts notTheirs). `profile`: theirs is on Merlin already. */
+export type NotTheirs = { why: "typed" } | { why: "rn" | "merlin" | "builder" | "shared" | "mail"; host: string };
+export const notTheirsWords = (x: NotTheirs, profile = false): string =>
+  x.why === "typed" ? "Your website needs its whole address, like yourname.com."
+  : x.why === "rn" ? `${x.host} is Revenue Nomad's website. ${profile ? "Your profile there is on Merlin already." : "Add your profile there instead."}`
+  : x.why === "merlin" ? `${x.host} is Merlin's website. Type a website of your own.`
+  : x.why === "builder" ? `${x.host} belongs to a website builder. Type your own website's address.`
+  : x.why === "mail" ? `${x.host} is an email provider. Type your own website's address.`
+  : `${x.host} is shared by many people. Type a website of your own.`;
+/** By that sentence, for a member whose profile is not on Merlin yet. */
+export const RN_INSTEAD = "Add my profile";
+export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as const;
+/** By the button that adds one, as the Terms say it (app/terms/Terms.tsx). */
+export const YOURS_ONLY = "Add only a website that is yours.";
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
+/** For the privacy page of a member's own website: what Merlin's line there does, in the words of Merlin's own policy (lib/policy/visitors.ts). */
+export const NOTICE = "This website uses Merlin to learn which companies visit it. Merlin gets your internet address, your browser's name and time zone, the kind of page and the day. It uses Firecrawl and the sources Firecrawl uses to find the company whose network the address belongs to. It never tries to name you and does not save the address. A browser that sends Do Not Track or Global Privacy Control is left out. On some websites it still asks Merlin for one file, so its internet address reaches Merlin and Merlin's host, as with any file on a web page. Merlin looks nothing up and counts no visit.";
 export const ADD_WORDS = {
   busy: "Looking for it",
   linked: "Your Revenue Nomad profile is on Merlin now.",
   none: "No public Revenue Nomad profile has your sign-in email.",
+  again: "Your profile isn't public there yet. Try again in 10 minutes.",
   later: "Revenue Nomad didn't answer. Try again in 10 minutes.",
   failed: "That didn't go through. Try again.",
 } as const;
+/** The headline once Revenue Nomad was asked and has none: the one email that was looked for. */
+export const noProfileWords = (email: string): string => `No public profile uses ${email}.`;
 
 /** The tie the member has there, from the company's one record: someone they know, someone who can introduce them, or a LinkedIn connection. Null: none on file. */
 export function wayTag(rec: Pick<CompanyRecord, "wayIn"> | null | undefined): string | null {
@@ -71,6 +131,12 @@ export function wayTag(rec: Pick<CompanyRecord, "wayIn"> | null | undefined): st
   if (w.linked && end) return `You're connected with ${firstOf(end.label)}`;
   if (w.kind !== "intro") return null;
   return / can introduce you\.$/.test(w.head) ? `${firstOf(w.nodes[1].label)} can introduce you` : (/^You're connected with [^,.]+/.exec(w.head)?.[0] ?? null);
+}
+/** The same tie under that person's own name, which it doesn't say again. */
+export function tieWords(tie: string | null): string | null {
+  if (!tie) return null;
+  const t = tie.replace(/\.$/, "");
+  return / can introduce you$/.test(t) ? "Can introduce you" : /^You know \S+$/.test(t) ? "You know them" : /^You're connected with [^,.]+$/.test(t) ? "You're connected" : t;
 }
 /** Why now, without the company's name: under its name already. "Copperleaf is hiring a CFO." is "Hiring a CFO". */
 export function whyShort(line: string, name: string | null): string {

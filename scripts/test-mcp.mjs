@@ -27,6 +27,8 @@ const STARTER = Number(process.env.STARTER ?? 25);
 // while it is off, Proposals is "Coming soon" and the connector offers only send_document_for_signature of its tools.
 const PROPOSALS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_PROPOSALS ?? "").trim());
 const CONTRACTS_ON = /^(1|on|true|yes)$/i.test((process.env.RN_CONTRACTS_OPEN ?? "").trim());
+// Clients from their SOW (lib/moneySow/flag.ts, off unless all three are "1"): one more tool.
+const SOW_ON = ["RN_PIPE2", "RN_MONEY", "RN_MONEY_SOW"].every((k) => process.env[k] === "1");
 const PROPOSAL_BUILDER_TOOLS = ["change_proposal", "create_or_update_proposal", "draft_proposal_from_call", "get_proposal", "get_proposal_kit", "list_proposal_templates", "send_proposal_for_signature"];
 const RUN = Date.now().toString(36);
 const MCP = `${BASE}/api/mcp`;
@@ -406,13 +408,21 @@ async function main() {
   check("a notification gets 202", note.status === 202, note.status);
   const list = await rpc(at, "tools/list");
   const names = (list.json?.result?.tools ?? []).map((t) => t.name).sort();
-  const want = ["add_company_fact", "add_my_seat", "add_person", "alerts", "change_proposal", "create_or_update_proposal", "draft_outreach", "draft_proposal_from_call", "find_clients", "find_company", "follow_company", "get_company", "get_proposal", "get_proposal_kit", "leads_passed_to_me", "list_evidence", "list_open_roles", "list_peers", "list_proposal_templates", "match_evidence", "my_account", "my_pipeline", "my_voice", "pass_lead", "prep_meeting", "rate_benchmarks", "save_evidence_case", "save_my_voice", "search_companies", "send_document_for_signature", "send_proposal_for_signature", "set_up_my_merlin", "todays_moves", "unlock", "update_pipeline", "ways_in", "weekly_changes"];
-  check("tools/list has every tool", JSON.stringify(names) === JSON.stringify(want), names);
-  // Proposals and Contracts held back (lib/soon.ts, owner 2026-12-15): their tools stay listed, each described as Coming soon,
-  // and a call answers "Coming soon" in plain words (lib/mcp/server.ts soonTools).
-  const descOf = (n) => (list.json?.result?.tools ?? []).find((t) => t.name === n)?.description ?? "";
+  // Proposals and Contracts held back (lib/soon.ts, owner 2026-12-15): their tools are not offered at all, since the directories
+  // refuse a tool that is listed and doesn't work (lib/mcp/server.ts soonTools, 2026-12-28).
   const heldTools = [...(PROPOSALS_ON ? [] : PROPOSAL_BUILDER_TOOLS), ...(CONTRACTS_ON ? [] : ["send_document_for_signature"])];
-  if (heldTools.length) check("the held-back tools say Coming soon in their description", heldTools.every((n) => /^Coming soon: (Proposals|Contracts) isn't open on Merlin yet/.test(descOf(n))), heldTools.map((n) => [n, descOf(n).slice(0, 60)]));
+  const want = ["add_company_fact", "add_my_seat", "add_person", "alerts", "change_proposal", "create_or_update_proposal", "draft_outreach", "draft_proposal_from_call", "find_clients", "find_company", "follow_company", "get_company", "get_proposal", "get_proposal_kit", "leads_passed_to_me", "list_evidence", "list_open_roles", "list_peers", "list_proposal_templates", "match_evidence", "my_account", "my_pipeline", "my_saved_searches", "my_voice", "pass_lead", "prep_meeting", "rate_benchmarks", "save_evidence_case", "save_my_voice", "search_companies", "send_document_for_signature", "send_proposal_for_signature", "set_up_my_merlin", "todays_moves", "unlock", "update_pipeline", "ways_in", "weekly_changes", ...(SOW_ON ? ["add_my_clients"] : [])].filter((n) => !heldTools.includes(n)).sort();
+  check("tools/list has every tool", JSON.stringify(names) === JSON.stringify(want), names);
+  if (SOW_ON) {
+    // The rules read it in a process of its own (lib/apart), on the built server as it runs.
+    const sent = await rpc(at, "tools/call", { name: "add_my_clients", arguments: { clients: [{ client: "Norwood Dental", prices: [{ amount: "$8,500", per: "month", quote: "The Client pays a monthly retainer of $8,500." }] }] } });
+    const said = sent.json?.result?.content?.[0]?.text ?? "";
+    check("with SOWs on, add_my_clients saves a draft with its price", !sent.json?.result?.isError && /"saved_as_drafts":\s*1/.test(said) && said.includes("$8,500 a month"), said.slice(0, 400));
+  }
+  if (heldTools.length) {
+    const calls = await Promise.all(heldTools.map((n) => tool(at, n, {})));
+    check("a held-back tool can't be called either", calls.every((r) => r.isError || !!r.raw?.error), calls.map((r) => r.text?.slice(0, 60)));
+  }
   // Build your ideal client (owner, 2026-12-03): the member's own AI app drafts the set-up; a draft only, before set-up ends.
   const setupTool = list.json?.result?.tools?.find((t) => t.name === "set_up_my_merlin");
   check("set_up_my_merlin says it saves a draft the member checks, from Merlin's lists, never people's names or message text", /saves a DRAFT only/.test(setupTool?.description ?? "") && /Looks right/.test(setupTool.description) && /Never send people's names, emails, message text/.test(setupTool.description) && setupTool.annotations?.readOnlyHint === false);
@@ -425,7 +435,7 @@ async function main() {
   check("the instructions say how a voice is learned and that the member sends", /save_my_voice/.test(ir.instructions ?? "") && /Merlin never sends a note for a member/.test(ir.instructions) && /todays_moves/.test(ir.instructions));
   const VOICE = { greeting: "Hey {first},", signoff: "Cheers,", name: "first", length: "short", formality: "casual", contractions: true, exclamations: "sometimes", emoji: false, opener: "direct", phrases: ["No rush at all"] };
   const noVoice = await tool(at, "my_voice");
-  check("my_voice: none saved yet, and how to learn it", noVoice.out?.saved === false && /sent emails/.test(noVoice.out?.note ?? ""), noVoice.out);
+  check("my_voice: none saved yet, and how to learn it", noVoice.out?.saved === false && /save_my_voice/.test(noVoice.out?.note ?? "") && !/sent emails|sent mail/.test(noVoice.out?.note ?? ""), noVoice.out);
   const preview = await tool(at, "save_my_voice", { voice: VOICE });
   check("save_my_voice without the member's yes saves nothing", preview.out?.saved === false && /Show the member/.test(preview.out?.next ?? "") && (await tool(at, "my_voice")).out?.saved === false, preview.out);
   const withText = await tool(at, "save_my_voice", { voice: { ...VOICE, sample_email: "Hi Dana, great to see you on Tuesday. Let's pick this up next week." }, member_agreed: true });
@@ -811,17 +821,17 @@ async function main() {
   // One list with the app's saved views: the same search twice is one search (lib/hunt.ts sameView).
   const sv2b = await tool(at, "alerts", { action: "save", name: "CMO roles again", function: "marketing" });
   check("the same search again isn't saved twice: the answer names the one saved", !sv2b.isError && sv2b.out?.message === 'You saved this search already, as "CMO roles".' && sv2b.out?.saved_search?.id === sv2.out?.saved_search?.id, sv2b.out ?? sv2b.text);
-  const ls = await tool(at, "alerts", { action: "list" });
-  check("alerts list shows both", ls.out?.saved_searches?.length === 2 && ls.out.saved_searches.every((x) => typeof x.new_this_week === "number"));
+  const ls = await tool(at, "my_saved_searches");
+  check("my_saved_searches shows both", ls.out?.saved_searches?.length === 2 && ls.out.saved_searches.every((x) => typeof x.new_this_week === "number"));
   const badAlert = await tool(at, "alerts", { action: "save", revenue: ["a lot"] });
   check("a revenue band not on the list is refused", badAlert.isError && /isn.t one of/.test(badAlert.text));
   const empty = await tool(at, "alerts", { action: "save" });
   check("a saved search needs something to look for", empty.isError);
   const del = await tool(at, "alerts", { action: "delete", id: sv.out?.saved_search?.id });
-  check("alerts delete removes one", /Deleted/.test(del.out?.message ?? "") && (await tool(at, "alerts", { action: "list" })).out?.saved_searches?.length === 1);
+  check("alerts delete removes one", /Deleted/.test(del.out?.message ?? "") && (await tool(at, "my_saved_searches", {})).out?.saved_searches?.length === 1);
   // One list: a view saved in the app is one of the connector's saved searches, and the other way round.
   const appSave = await A.act({ type: "savedView", op: "save", name: "Marketing at Software companies", place: "v=hiring&t=seats&f=fn:Marketing", criteria: { function: "Marketing", industry: ["Software"] }, email: false });
-  const both = await tool(at, "alerts", { action: "list" });
+  const both = await tool(at, "my_saved_searches", {});
   const fromApp = both.out?.saved_searches?.find((x) => x.name === "Marketing at Software companies");
   check(
     "a view saved in the app shows in the connector's saved searches, with its criteria and weekly email",
@@ -831,7 +841,7 @@ async function main() {
   const appViews = (await A.view()).me.savedViews ?? [];
   check("a search saved in Claude shows in the app's saved views", appViews.length === 2 && appViews.some((v) => v.name === "CMO roles" && v.place === null && v.email === true), appViews);
   const ba = await connect(B, { name: "B's Claude" });
-  const bList = await tool(ba.access_token, "alerts", { action: "list" });
+  const bList = await tool(ba.access_token, "my_saved_searches", {});
   check("saved searches are each member's own", bList.out?.saved_searches?.length === 0);
 
   /* Evidence Bank (lib/mcp/evidence.ts): Close only, asks first, the client hidden, each member's own */
@@ -977,7 +987,7 @@ async function main() {
     check("SDK client: after sign-in it completes the handshake", !!c2c.getServerVersion()?.name && c2c.getServerVersion().name === "merlin");
     const tl = await c2c.listTools();
     // 25 with RN_GOOGLE off (as this test runs): the base 15, my_pipeline and update_pipeline (Your pipeline), the five proposal tools, and the three peer tools (list_peers, pass_lead, leads_passed_to_me), and the three Evidence Bank tools (list_evidence, match_evidence, save_evidence_case). RN_GOOGLE=1 adds save_my_network and my_network (27).
-    check(`SDK client: it lists the tools (ways_in with ways in on, RN_PATHS)}`, tl.tools.length === 37, tl.tools.length); // 33 (set_up_my_merlin joined) plus the four bundled jobs (lib/mcp/jobs.ts): prep_meeting, find_clients, draft_outreach, weekly_changes.
+    check(`SDK client: it lists the tools (ways_in with ways in on, RN_PATHS)}`, tl.tools.length === 38 + Number(SOW_ON) - (PROPOSALS_ON ? 0 : PROPOSAL_BUILDER_TOOLS.length) - (CONTRACTS_ON ? 0 : 1), tl.tools.length); // 33 (set_up_my_merlin joined) plus the four bundled jobs (lib/mcp/jobs.ts): prep_meeting, find_clients, draft_outreach, weekly_changes.
     const res = await c2c.callTool({ name: "search_companies", arguments: { hiring_now: true, limit: 3 } });
     const parsed = JSON.parse(res.content?.[0]?.text ?? "{}");
     check("SDK client: it calls a tool and reads the answer", Array.isArray(parsed.companies) && parsed.companies.length > 0, res);

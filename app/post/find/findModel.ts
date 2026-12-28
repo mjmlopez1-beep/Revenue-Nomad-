@@ -15,7 +15,7 @@ import {
   EMPTY_FILTERS, ENDED_WINDOWS, FIT_STEPS, LIST_OPTIONS, SIGNAL_LABEL, TOGGLE_LABEL, absolutePlace, applyFilters, criteriaOf, endedLabel, endedTest, fitsIcp, icpEmpty, icpMatch, withIcpSpelled,
   isFirm, isOpenRole, known, listedDays,
   notMineLabel, RAISED_WINDOWS, raisedLabel, rowsFor, shown, signalTest, sortRows, sortsFor,
-  type CoInfo, type Facets, type Filters, type ListKey, type RecordType, type Row, type SignalKey, type SortKey, type ToggleKey,
+  type CoInfo, type Facets, type Filters, type ListKey, type RecordType, type Row, type SignalKey, type SortKey, type ToggleKey, isDemandRole,
 } from "../model";
 import type { AskFilters, AskKind } from "@/lib/ask";
 import { HIRED_WINDOWS } from "@/lib/hired";
@@ -47,7 +47,7 @@ export interface KindRows {
 /** Every row of a kind before filters (the filters apply to these). */
 export function baseRows(kind: FindKind, infos: CoInfo[]): Row[] {
   if (kind === "seats") return rowsFor("engagements", infos).filter((r) => !!r.e && !isOpenRole(r.e));
-  if (kind === "roles") return rowsFor("engagements", infos).filter((r) => !!r.e && isOpenRole(r.e));
+  if (kind === "roles") return rowsFor("engagements", infos).filter((r) => !!r.e && isDemandRole(r.e));
   // Lookalikes are companies: the profile is a filter (Filters.like), so a saved list lists them too.
   return rowsFor(KIND_TYPE[kind], infos);
 }
@@ -189,7 +189,7 @@ export function filterGroups(f: Filters, fc: Facets, me: Me, sets: Sets): Filter
     {
       name: "Signals",
       filters: [
-        { name: "Open roles", hint: "Open now is every open fractional role on file. Closed roles stay on file with their dates.", values: [signalValue("hiringNow", f, fc), ...topValues("roleState", f, fc, 2, LIST_OPTIONS.roleState).filter((v) => v.label === "Closed")] },
+        { name: "Open roles", hint: "Open now is every fractional role open now. Closed roles stay on file with their dates.", values: [signalValue("hiringNow", f, fc), ...topValues("roleState", f, fc, 2, LIST_OPTIONS.roleState).filter((v) => v.label === "Closed")] },
         { name: "New executive", hint: "From company websites Merlin reads (US companies).", values: [signalValue("newLeader", f, fc)] },
         { name: "Raised money", hint: "From SEC Form D filings: US companies that reported a private raise. Free, like industry and size.", values: RAISED_WINDOWS.map((w) => raisedValue(w, f, fc)) },
       ],
@@ -300,7 +300,7 @@ export function findRun(kind: FindKind, infos: CoInfo[], me: Me, f: Filters, q: 
   const all = baseRows(kind, infos);
   const { rows, facets } = applyFilters(all, f, "all", q, me);
   // Lookalikes on Best fit: the most traits shared first.
-  const sorted = kind === "lookalikes" && sort === "best" && !q ? rankLike(rows, f.like).map((x) => x.row) : sortRows(rows, sortsFor(KIND_TYPE[kind]).some((s) => s.key === sort) ? sort : "best", false, q, { me });
+  const sorted = kind === "lookalikes" && sort === "best" && !q ? rankLike(rows, f.like, [], !!me.like2).map((x) => x.row) : sortRows(rows, sortsFor(KIND_TYPE[kind]).some((s) => s.key === sort) ? sort : "best", false, q, { me });
   if (kind === "fractionals") {
     const fr = directory ? fractionalsAt(directory, rows) : null;
     return { rows: sorted, facets, fractionals: fr, n: fr?.length ?? 0 };

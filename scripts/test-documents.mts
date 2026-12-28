@@ -301,7 +301,9 @@ async function main() {
   const page = await S.docCopy(copyTok, BASE);
   check("the finished page: who signed, how, the three fingerprints and the download", page?.signers.length === 2 && page.signers[1].method === "drawn" && page.sha256 === sha(original) && page.finalSha256 === d.finalSha256 && /api\/documents\/file\?c=/.test(page.download));
   check("the download from the finished page's link is the final file", sha((await S.copyFile(copyTok))!.bytes) === d.finalSha256);
-  check("a tampered finished link: nothing", (await S.docCopy(`${copyTok.slice(0, -2)}xx`, BASE)) === null && (await S.copyFile(`${copyTok.slice(0, -2)}xx`)) === null);
+  // Always a different ending: a signature that already ends in "xx" would not be tampered with at all.
+  const tampered = `${copyTok.slice(0, -2)}${copyTok.endsWith("xx") ? "yy" : "xx"}`;
+  check("a tampered finished link: nothing", tampered !== copyTok && (await S.docCopy(tampered, BASE)) === null && (await S.copyFile(tampered)) === null);
   check("the member's own download: the final file", sha((await S.ownerFile(PAT, d.id, true)).bytes) === d.finalSha256);
   check("signed: kept, can't be deleted or voided", (await refused(S.deleteDocument(PAT, d.id)))?.includes("kept") && (await refused(S.voidDocument(PAT, d.id, BASE)))?.includes("can't be voided"));
   const copy = await S.copyDocument(PAT, d.id, BASE);

@@ -8,6 +8,7 @@ export type { Pic } from "./avatar";
 import type { Entity } from "./tableFields";
 import type { RadarStats } from "./radar/types";
 import type { CompanyLeads, LeadersRunSummary } from "./leaders/types";
+import type { SellsMore } from "./sells2/types";
 import type { CompanyFunding, FundingAdminStats } from "./funding/types";
 import type { HealthStats } from "./health";
 import type { MeChange } from "./policy/changes";
@@ -168,6 +169,15 @@ export interface EngagementRec {
    * it: the page labels it "Unconfirmed", never "Current", and leaves it out of the counts it shows (audit b9).
    */
   unconfirmed?: true;
+  /** The title the open role's own posting says it reports to (lib/facts/posting.ts, RN_SITE_FACTS=1): a title, never a name. Left out at a locked company. */
+  reportsTo?: string;
+  /**
+   * An open role on file that is no sign of this company hiring now (RN_SITE_FACTS=1): the last scan of its board did not
+   * list it, it was posted too long ago, or its own posting is for another company. Never "Hiring now". Left out otherwise.
+   */
+  quiet?: true;
+  /** A title that names a leader's rank for work that is not leading a function ("Piano Teacher / Music Director", lib/roleLevel.ts "support"), with RN_SITE_FACTS on. Left out at a locked company. */
+  support?: true;
   /**
    * The seat's title reads below Lead: a Manager or Staff title ("Fractional Finance Manager",
    * "Fractional Content Engineer", isBelowLead in lib/seniority.ts). The server reads the stored
@@ -277,6 +287,12 @@ export interface CompanyRec {
    */
   hidden?: boolean;
   /**
+   * Nothing is on file here but the company's name, website, LinkedIn page and logo (lib/emptyRow.ts), and the viewer has
+   * not opened it: it opens for 0 credits, on every plan, outside the trial's opens and the day's unlocks, up to EMPTY_OPENS_DAILY a UTC day. The page says "Nothing is on
+   * file here yet." and "Open it free". Left out everywhere else.
+   */
+  empty?: true;
+  /**
    * Client only, on the Crystal Ball day's rows: a locked company's name shown there free for a
    * trial or Pro member (RadarRow.name). The company stays locked and unbought everywhere else.
    */
@@ -355,6 +371,10 @@ export interface CompanyRec {
    * exact amount and day (they would find the filing on EDGAR, and with it the name). Left out when none.
    */
   funding?: CompanyFunding;
+  /** The money the company's own page or posting says it raised (lib/facts, RN_SITE_FACTS=1), as one line with its source, and the day it was read. Left out at a locked company, and when the filings give the same raise. */
+  saysRaised?: { line: string; checkedAt: string };
+  /** What the company's own pages add for likeness (lib/like.ts), only while RN_LIKE2 is on. Matching reads it; no page prints it. */
+  sellsMore?: SellsMore;
 }
 
 export interface Me {
@@ -644,10 +664,20 @@ export interface Me {
   /** The new design's Saved companies and the companies left out of its lists (public ids), while it is on. */
   ui3Saved?: string[];
   ui3Hidden?: string[];
+  /** Community in the look of Dec 28, 2026 (lib/ui3.ts comm3On, RN_COMM3). Left out while it is off. */
+  comm3?: true;
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   proposals2?: true;
-  /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off. */
+  /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off, and until Revenue Nomad's site was first heard from. */
   visitors?: true;
+  /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
+  look2?: { later: boolean };
+  /** Likeness is read by the new rule (RN_LIKE2, lib/like.ts). Left out while it is off. */
+  like2?: true;
+  /** Admins only, from the switch on: the Data page's card, with the line for the site. */
+  visitorsAdmin?: true;
+  /** Admins only, while RN_SELLS2_TEST is on: the Data page's card for the test of who companies sell to. */
+  sellsTest?: true;
   /** Workflows v2 is on for this member (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts): /api/workflows2 answers. Left out while it is off. */
   wf2?: true;
   /**
@@ -1090,6 +1120,8 @@ export interface LedgerRow {
   pending?: true;
   /** A workflow spent it (lib/workflows): the workflow's name ("by your workflow ..."). */
   wf?: string;
+  /** An email Your first reply opened free: whose, while the member can see them. */
+  who?: string;
 }
 
 /**
@@ -1402,9 +1434,10 @@ export interface AdminStats {
   /**
    * Each job board the scan reads. `healthy` is false when its last run failed, matched nothing,
    * or matched under half of `baseline` (its last healthy count). Roles from a board that is not
-   * healthy are never closed on its word.
+   * healthy are never closed on its word. `workedAt` is the last run it gave postings on. `low`: it
+   * gave under half of its usual for the second run in a row.
    */
-  boards?: { source: string; healthy: boolean; lastOkAt: string | null; baseline: number }[];
+  boards?: { source: string; healthy: boolean; lastOkAt: string | null; baseline: number; workedAt?: string | null; low?: true }[];
   digest: { enabled: boolean; lastSentAt: string | null; sent: number; optedOut: number };
   /** Members linked to a seat on file, and facts still missing on those seats. */
   seats: { linkedMembers: number; factsMissing: number };
@@ -1459,7 +1492,7 @@ export interface AdminStats {
      * background batch, how many days it takes to read every company due at that batch, and the
      * UTC day it last ran.
      */
-    coverage?: { sites: number; known: number; withTeam: number; lastReadAt: string | null; reports: number; dailyBatch: number; daysToCover: number; lastDaily: string | null };
+    coverage?: { sites: number; known: number; withTeam: number; lastReadAt: string | null; reports: number; dailyBatch: number; daysToCover: number; lastDaily: string | null; /** With RN_SITE_FACTS on: lib/facts/words.ts factsKnownLine. */ facts?: { companies: number; hq: number; hire: number } };
     reasons: { why: string; n: number }[];
   };
   /** Funding events from SEC Form D filings (lib/funding), counts only: the last run, all runs, events in the last 30 days. `enabled`: RN_FUNDING=1. */
@@ -1495,7 +1528,7 @@ export type Action =
    * credits; Free opens one a UTC day in full (Me.crystal). Refused for a company not in it.
    * `contactPrice`: what the page says an email or phone costs. One is never charged more than the page showed (lib/contactPriceSeen.ts).
    */
-  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this email free (Your first reply): it opens for 0 credits or is refused, never charged. */ free?: true }
+  | { type: "unlock"; entity: Entity; id: string; field: string; from?: "crystal"; contactPrice?: number; /** The page showed this free (an email in Your first reply, or a company with nothing on file): it opens for 0 credits or is refused, never charged. */ free?: true }
   /**
    * The email finder, a member's private tool: show this member the email Merlin found for a person (Cell.find), free.
    * Only they ever see it (State.finds): never another member, the exchange or the connector for anyone else.
@@ -1709,7 +1742,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.
@@ -1784,7 +1817,8 @@ export type Action =
   | { type: "pipeline.move"; id: string; stage: MoveStage; from?: Stage }
   | { type: "pipeline.reopen"; id: string; from?: Stage }
   | { type: "pipeline.correct"; id: string }
-  | { type: "pipeline.remove"; id: string }
+  /** `ids`: Undo of a list just added. Each one still a Target nobody touched is taken out, in one go; any other stays. */
+  | { type: "pipeline.remove"; id: string; ids?: string[] }
   | { type: "pipeline.note"; id: string; text: string; /** The opened form's own id (lib/pipeline.ts PipelineDealAction). */ tap?: string }
   | { type: "pipeline.won"; id: string; pricing: "hourly" | "monthly" | "once"; rate: number | string; hours?: number | string | null; start?: string | null; months?: number | string | null; merlin?: boolean; /** The terms the form showed (WonTerms.at), null for none: refused when they were changed since. */ seen?: string | null }
   | { type: "pipeline.seat"; id: string; engagementId: string }
@@ -1971,10 +2005,14 @@ export type ActionResult = {
   undo?: string;
   /** With `undo`: this unlock's own id. Two unlocks can share a time, never an id. */
   undoId?: string;
+  /** This unlock opened one of Your first reply's free emails: how many are left after it. `again`: a wrong one's replacement, which used none. */
+  freeEmail?: { left: number; again?: true };
   /** Pipeline actions: the member's pipeline as it now stands (lib/pipeline.ts PipelineView). */
   pipeline?: PipelineView;
   /** A pipeline action that can be taken back (pipeline.unsent): when the tap was, and the deals it changed. Left out: it changed nothing, so no Undo is offered. */
   tap?: { at: string; ids: string[] };
+  /** pipeline.add: the deals it made. One that was there already, or came back, is not among them. */
+  made?: string[];
   /** Peer actions: the Peers page as it now stands (lib/peersCore.ts PeersView). */
   peers?: PeersView;
   /** unlockMany with `quote: true`: what the run would spend. Nothing was spent. */

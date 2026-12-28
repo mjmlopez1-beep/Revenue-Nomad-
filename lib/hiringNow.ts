@@ -18,6 +18,7 @@
  * Nothing locked leaves here: a locked company has no name, no domain and no logo, its role reads by its function,
  * its rate by its state ("Rates are on Pro"), and its ways in and who decides by their count.
  */
+import { firstOrFormer } from "./formerName";
 import { functionOf } from "./tableFields";
 import { decidesFor, sizeOnFile } from "./decidesTitle";
 import { memberRecs, stateVersion, tableInternals as T, type MemberRecs } from "./table";
@@ -29,7 +30,7 @@ import { warmLayersOf } from "./paths/layers";
 import { roleDateWords, roleDay } from "./roleDates";
 import { packCompany } from "./viewWire";
 import {
-  applyFilters, deriveAll, isFirm, isFullTimeJob, isLiveRole, isOpenRole, newThisWeek, oneRolePerOpening, rowsFor, shown, tabTest, type CoInfo, type Row,
+  applyFilters, deriveAll, isFirm, isFullTimeJob, isOpenRole, newThisWeek, oneRolePerOpening, rowsFor, shown, tabTest, type CoInfo, type Row, isDemandRole,
 } from "@/app/post/model";
 import type { Me } from "./tableTypes";
 import {
@@ -47,10 +48,10 @@ const KEEP_ASKS = 12;
 /* ---------- the index, per shared part ---------- */
 
 /** A seat row is a candidate for Hiring now: the open-role rules that never read the member (model.ts clauses on "hiring"). */
-const candidate = (r: Row) => tabTest("hiring", r) && (!r.e || !isOpenRole(r.e) || !isFullTimeJob(r.e)) && !isFirm(r.i.c);
+const candidate = (r: Row) => tabTest("hiring", r) && (!r.e || !isFullTimeJob(r.e)) && !isFirm(r.i.c);
 const candidatesOf = (i: CoInfo): Row[] => rowsFor("engagements", [i]).filter(candidate);
 /** A company with an open role on file: its record may hold Hiring now rows, so the member's own is built when it is theirs. */
-export const hasOpenRole = (rec: CompanyRec) => rec.engagements.some((e) => isLiveRole(e as EngagementRec));
+export const hasOpenRole = (rec: CompanyRec) => rec.engagements.some((e) => isDemandRole(e as EngagementRec));
 
 interface Entry {
   id: string;
@@ -453,7 +454,7 @@ export async function hiringCompany(token: string | null, pub: string, opts: { a
           ways.push({ key: `k${ways.length}`, name: p.name, sub: [how, p.title].filter(Boolean).join(" \u00b7 "), google });
         }
         for (const mid of x.links) ways.push({ key: `l${ways.length}`, name: T.memberNameById(R.seed, R.s, mid, R.member.id), sub: x.now?.includes(mid) ? "Fractional \u00b7 works here now" : x.seated?.includes(mid) ? "Fractional \u00b7 held a seat here" : "Fractional on Merlin", google: false });
-        for (const mid of x.sight) ways.push({ key: `s${ways.length}`, name: (T.memberNameById(R.seed, R.s, mid, R.member.id).split(" ")[0] || "A fractional"), sub: "Fractional \u00b7 knows someone here", google: false });
+        for (const mid of x.sight) ways.push({ key: `s${ways.length}`, name: firstOrFormer(T.memberNameById(R.seed, R.s, mid, R.member.id), "A fractional"), sub: "Fractional \u00b7 knows someone here", google: false });
       }
     } else if (f.lockedWays.has(id)) warmN = 1;
   }

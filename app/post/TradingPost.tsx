@@ -39,7 +39,8 @@ import { okToLeave } from "./leaveGuard";
 import { shortcutKey, typingKey } from "./keys";
 import dynamic from "next/dynamic";
 import onDemand from "./onDemand";
-import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
+import { crystalView, lookView, onCrystalView, onLookView } from "./ui3/crystalView";
 import type { Me } from "@/lib/tableTypes";
 import { CompanyLogo, IconChevron, IconFilter, IconPlus, IconSearch, IconX, SERVER_PROBLEM, copyMyLink, calmRefusal, leavePageToasts, useToast, type Act, type View } from "../ui/shared";
 import { Problem } from "../ui/Problem";
@@ -51,11 +52,11 @@ import { addTarget as searchAddTarget } from "./search/searchModel";
 import { SearchResults } from "./search/SearchResults";
 import type { CompanyRec } from "@/lib/tableTypes";
 import {
-  COMPANY_FILL, EMPTY_FILTERS, RECORD_TYPES, SORTS, TABS, tabOf, sortFor, sortsFor, activeChips, activeCount, applyFilters, cardSeat, cellKey, deriveAll, hasRoleDates, isOpenSeat, mySeats, newRolesFor,
+  COMPANY_FILL, EMPTY_FILTERS, RECORD_TYPES, SORTS, TABS, tabOf, sortFor, sortsFor, activeChips, activeCount, applyFilters, cardSeat, cellKey, deriveAll, hasRoleDates, mySeats, newRolesFor,
   notMineLabel, rowsFor, seatsHeld, seatsMissing, shown, sortRows, clearedFilters, icpEmpty, namedFn, splitByFn, hireCounts, isFirm, viewName, criteriaOf, withIcpSpelled, bestFit, icpTest,
   icpApplies, icpMatch, newThisWeek, buysCompany, ICP_FREE_TABS, TYPE_PARAM, absolutePlace, decodeFilters, encodeFilters, hiredOn, placeFilters, suggestHiredFn,
   type CheckStep, type CoInfo, type FactRef, type Filters, type HireCtx, type RecordType, type Row, type SortKey, type Tab, type ToggleKey,
-  statedIcp, fitsIcp,
+  statedIcp, fitsIcp, isHiringRole,
 } from "./model";
 import { COLS_PARAM, colsOf, PLACE_KEYS, PLACE_PAGES, PRESET_KEYS, freshCount, listKeyOf, parsePlace, placeDefaults, placeRows, placeSortDefault, presetFacets, savedViewPlace, ui2PageOf, weekN, type FirstList, type Ui2Page } from "./place";
 import { ui2Action } from "@/lib/ui2";
@@ -346,7 +347,7 @@ const readPlace = (me: Me, from?: string) => parsePlace(me, typeof window === "u
 const atHome = () => !PLACE_KEYS.some((k) => new URLSearchParams(window.location.search).has(k));
 
 /** The address for a place, leaving out what the member's defaults already say. Today's is / alone; the table's never is (?p=table at its defaults). */
-function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filters; q: string; c: string | null; p: Page; all?: boolean; sig?: string | null; range?: RadarRange | null; pt?: boolean; w?: string | null }): string {
+function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filters; q: string; c: string | null; p: Page; all?: boolean; sig?: string | null; range?: RadarRange | null; pt?: boolean; w?: string | null; look?: string }): string {
   const d = defaultsFor(me);
   const q = new URLSearchParams();
   if (x.v !== d.v) q.set("v", x.v);
@@ -368,6 +369,8 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
   if ((x.p === "getin" || x.p === "warm") && x.w) q.set("w", x.w);
   if (x.p === "radar" && x.sig) q.set("sig", x.sig);
   else if (x.p === "radar" && x.range) q.set("range", x.range);
+  // Who's looking, the new page (RN_LOOK2): the view and what it shows, so a reload opens it as it was.
+  if (x.p === "radar" && x.look !== undefined) q.set("look", "1"), x.look && q.set("show", x.look);
   // Proposals keeps its own screen in the address (an open proposal, document, the start sheet, Contracts: app/post/Proposals.tsx), and its list's filter (urlFilter.ts ?pf=), so a reload or Back reopens it.
   if (x.p === "proposals" && typeof window !== "undefined") {
     const cur = new URLSearchParams(window.location.search);
@@ -380,6 +383,11 @@ function placeUrl(me: Me, x: { t: RecordType; v: Tab; s: SortKey | null; f: Filt
     if ((cur.get("p") === "contracts" || cur.get("p") === "proposals") && cur.get("dc")) q.set("dc", cur.get("dc")!);
     // Its list's filter (urlFilter.ts ?cf=), so Back to Contracts comes back to it.
     if (cur.get("p") === "contracts" && cur.get("cf")) q.set("cf", cur.get("cf")!);
+  }
+  // Referral partners has an address of its own inside Referrals (RN_COMM3, ui3/work/community/new/Community3.tsx), so a reload or Back opens it again.
+  if (x.p === "referrals" && me.comm3 && typeof window !== "undefined") {
+    const cur = new URLSearchParams(window.location.search);
+    if (cur.get("p") === "referrals" && cur.get("rp") === "partners") q.set("rp", "partners");
   }
   // Pods keeps the open pod, tab and screen in the address (pods/live.ts POD_KEYS, written by pods/PodsPage.tsx), so a reload reopens them.
   if (x.p === "pods" && typeof window !== "undefined") {
@@ -1211,11 +1219,13 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const firstUnlock = me.unlocked === 0;
   const flagOn = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which], ...keys]) }));
   const flagOff = (which: "busy" | "flash", keys: string[]) => cellFlags.set((f) => ({ [which]: new Set([...f[which]].filter((k) => !keys.includes(k))) }));
+  /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and unlocks, up to EMPTY_OPENS_DAILY a day. */
+  const nothingAt = useStable((id: string) => !!(ownerOf.get(id)?.c ?? foundById.get(id)?.c)?.empty);
   /**
    * What an unlock will likely cost, before the server says: a company COMPANY_PRICE (free while a free open is left, or from Crystal Ball), an email or phone CONTACT_PRICE, any other fact 1.
    * An open role's posting at a locked company buys the company (buysCompany), so it is quoted as the company.
    */
-  const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me) ? 0 : COMPANY_PRICE) : priceOf(t.field));
+  const costOf = (t: FactRef, from?: "crystal") => (t.field === "identity" || buysCompany(ownerOf.get(t.id), t) ? (from === "crystal" || freeCompanyNow(me, { empty: nothingAt(t.id) }) ? 0 : COMPANY_PRICE) : priceOf(t.field));
   const firstNameOf = useStable((id: string): string | null => {
     const name = ownerOf.get(id)?.people.find((x) => x.p.id === id)?.p.cells.name;
     return name?.s === "value" ? name.v.trim().split(/\s+/)[0] || null : null;
@@ -1236,17 +1246,21 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   };
   /** The unlock opens a company: at the trial's daily cap the server refuses it, so nothing is asked or quoted (price.ts). */
   const opensCompany = (t: FactRef) => t.field === "identity" || buysCompany(ownerOf.get(t.id), t);
-  const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean }): Promise<boolean> => {
+  const unlock = useStable(async (t: FactRef, opts?: { onWall?: () => void; from?: "crystal"; asked?: boolean; quiet?: boolean; empty?: boolean; plan?: true }): Promise<boolean> => {
     const k = cellKey(t.id, t.field);
-    if (opensCompany(t) && !companyOpensNow(me)) return (await tellCapped(), false);
+    // Nothing is on file there: nothing is asked, on any plan, and the server refuses it rather than charge if a fact came in since.
+    const empty = t.field === "identity" && (!!opts?.empty || nothingAt(t.id));
+    if (opensCompany(t) && !companyOpensNow(me, { empty })) return (await tellCapped(), false);
     // Your first reply's free email: nothing is asked, and the server refuses it rather than charge if it is not free after all.
-    const free = t.entity === "contact" && t.field === "email" && freeEmailNow(t.id);
+    const freeEmail = t.entity === "contact" && t.field === "email" && freeEmailNow(t.id);
+    const free = freeEmail || empty;
     if (!free && !opts?.asked && !(await confirmSpend(costOf(t, opts?.from), whatOf(t)))) return false;
     flagOn("busy", [k]);
     // The question stays up and busy until the server answers, with "Still working…" past 8 s (audit b18).
     const r = await holdSpend(act({ type: "unlock", contactPrice: CONTACT_PRICE, entity: t.entity, id: t.id, field: t.field, ...(opts?.from ? { from: opts.from } : {}), ...(free ? { free: true as const } : {}) }, { quiet: true, silentError: true }));
     flagOff("busy", [k]);
-    if (free) void loadDay();
+    if (freeEmail) void loadDay();
+    if (!r.ok && opts?.plan && /^Nothing here is locked/.test(r.message)) return window.dispatchEvent(new Event("merlin:paths-changed")), true;
     if (!r.ok) {
       // Out of credits on the server (the balance here was behind another tab): the zero-credits popover says what to add, not a red toast.
       if (opts?.onWall && /^You're out of credits/.test(r.message)) opts.onWall();
@@ -1258,7 +1272,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     // A member's first unlock is a moment: its toast carries the open lock (Fractions, quiet on a dark surface).
     const first = firstUnlock ? { art: <Spot name="unlocked" size={44} on="pine" ember /> } : undefined;
     // Credits spent: the toast always comes, with Undo. Day 1's card (quiet) says it in place: "1 credit used · 35 → 34".
-    if (opts?.quiet || free) {
+    if (opts?.quiet || freeEmail) {
       /* the caller shows it: a free email takes its place on the note's To line, which a message would cover */
     } else if (r.undo) spent(firstUnlock ? `${r.message} It stays unlocked for you.` : r.message, r);
     else if (t.field === "identity" || (/^Unlocked/.test(r.message) && !plain)) toast(r.message, false, first);
@@ -1271,7 +1285,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   });
   const unlockMany = useStable(async (items: FactRef[], opts?: { confirmed?: boolean; cost?: number }) => {
     const keys = items.map((t) => cellKey(t.id, t.field));
-    if (items.some(opensCompany) && !companyOpensNow(me)) return (await tellCapped(), false);
+    if (items.some((t) => opensCompany(t) && !companyOpensNow(me, { empty: nothingAt(t.id) }))) return (await tellCapped(), false);
     const cost = opts?.cost ?? items.reduce((n, t) => n + costOf(t), 0);
     if (!opts?.confirmed && !(await confirmSpend(cost, items.length === 1 ? whatOf(items[0]) : `these ${items.length} facts`))) return false;
     flagOn("busy", keys);
@@ -1381,7 +1395,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   /** A company still locked to the member (or named once by a search) that fits their ideal client: Free's locked pair shows there (LockedPair.tsx). */
   const fitsLocked = useStable((id: string) => {
     const c = ownerOf.get(id)?.c ?? foundById.get(id)?.c;
-    return !!c && (!!c.hidden || (!!c.found && !c.unlocked)) && fitsIcp(me.icp, c);
+    return !!c && !c.empty && (!!c.hidden || (!!c.found && !c.unlocked)) && fitsIcp(me.icp, c);
   });
   /** The member holds this seat: only the seat holder adds facts about a seat. */
   const holdsSeat = useStable((id: string) => !!ownerOf.get(id)?.engs.some((e) => e.id === id && e.yours));
@@ -1389,7 +1403,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     setEditor(null);
     setPop(null);
     if (o?.companyId && isHidden(o.companyId)) {
-      toast(`This company is locked. Unlock it for ${COMPANY_PRICE_SAY}, then add what you know.`);
+      toast(nothingAt(o.companyId) ? "This company is locked. Open it free, then add what you know." : `This company is locked. Unlock it for ${COMPANY_PRICE_SAY}, then add what you know.`);
       return;
     }
     setAddOpts(o ?? {});
@@ -1458,7 +1472,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       for (let idx = 0; idx < list.length; idx++) {
         const r = list[idx];
         if (!r.i.c.hidden) continue;
-        const mine = !!fn && (r.e ? [r.e] : r.i.engs).some((e) => isOpenSeat(e) && shown(e.cells.function) === fn);
+        const mine = !!fn && (r.e ? [r.e] : r.i.engs).some((e) => isHiringRole(e) && shown(e.cells.function) === fn);
         const rank = (mine ? 0 : 2e7) + (r.i.c.following ? 0 : 1e7) + idx;
         if (rank >= bestRank) continue;
         bestRank = rank;
@@ -1642,7 +1656,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const navOpen = (page !== "table" && page !== "today") || !!drawer;
   const overlayOpen = layout !== "desktop" && !!(editor || pop || sortOpen || addOpts || sideOverlay);
   const depth = (navOpen ? 1 : 0) + (overlayOpen ? 1 : 0);
-  const url = placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: query, c: recordOpen ? drawer!.id : null, p: page, all: allFns, sig: sigDay, range: radarRange, pt: peersAll, w: wayCo });
+  const cview = useSyncExternalStore(onCrystalView, crystalView, () => "signals" as const);
+  const lookShow = useSyncExternalStore(onLookView, lookView, () => "");
+  const url = placeUrl(me, { t: recordType, v: tabPicked, s: sortPicked, f: filters, q: query, c: recordOpen ? drawer!.id : null, p: page, all: allFns, sig: sigDay, range: radarRange, pt: peersAll, w: wayCo, look: me.look2 && cview === "looking" ? lookShow : undefined });
   const urlRef = useRef(url);
   urlRef.current = url;
   const depthRef = useRef(depth);
@@ -2021,6 +2037,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
       emptyAt,
       isHidden,
       fitsLocked,
+      nothingAt,
       holdsSeat,
       seats: seatStats,
       openSeats,
@@ -3719,7 +3736,8 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const Companies2 = tableSlot ? pageDef(tableSlot)?.component ?? null : null;
   /** The entry on screen (the record's, Home's, the list page's or the page's): whether it draws its own header and strip. */
   const defShown = resultsShown ? null : RecordPage ? pageDef("company2") : onScreen === "today" ? (Home2 ? pageDef("home2") : null) : onScreen === "table" ? (Companies2 && tableSlot ? pageDef(tableSlot) : null) : defNow;
-  const headOwn = !!defShown?.ownHeader && !!defShown.component;
+  // Pods in the look of Dec 28, 2026 (RN_COMM3) stands under the app's own top bar, as the rest of Community does.
+  const headOwn = !!defShown?.ownHeader && !!defShown.component && !(ui3 && me.comm3 && defShown === pageDef("pods"));
 
   /*
    * ----- the new design (RN_UI3): its shell in place of the new look's rail, header and tab bar -----

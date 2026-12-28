@@ -25,6 +25,8 @@ import { publicBase } from "../links";
 import { aiConfigured } from "../proposals/aiConfig";
 import { AI_PACK_LINK, budgetOf, chargeIn, usedUpWords } from "../proposals/aiUsage";
 import type { Cell } from "../tableTypes";
+import { isPlain } from "../mcp/apps";
+import { unclearedOn } from "../scan/clearedOnFile";
 import { AI_CONSENT_CASE, AiCaseProblem, caseText, clientLabelOf, clientSpellings, cleanAnswer, draftTitle, numbersOk, parseOutcomes, scrubClient, whoOf, writeWithAi } from "./draft";
 import { caseMotionOf, rankCases, scoreCase, type CompanyFacts } from "./match";
 import { closestCase, type ClosestProof, type ProofCase } from "./closest";
@@ -142,6 +144,8 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
     return x ? currentValue(f, x) : "";
   };
   const tracks = T.tracksOf(seed, s);
+  // ChatGPT is not given the open roles whose source is not cleared for it.
+  const cut = isPlain() ? unclearedOn(seed, s) : null;
   const reasons = new Set<string>();
   const openFns = new Set<string>();
   const endedFns = new Set<string>();
@@ -153,7 +157,8 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
     if (reason) reasons.add(reason);
     if (reason === FOUNDER_REASON || why.split(/,\s*/).includes(FOUNDER_WHY)) founderLed = true;
     if (T.isOpenRole(e, s, tracks)) {
-      if (fn) openFns.add(fn);
+      if (cut?.ids.has(e.id)) continue;
+      if (fn && T.hiringRole(g, e, s, tracks)) openFns.add(fn);
     } else if (fn && T.live(e, s, "status") === "Ended") endedFns.add(fn);
   }
   return { industry: v("industry"), size: v("employees"), revenue: v("revenue"), motion: v("motion"), founderLed, reasons: [...reasons].sort(), openFns: [...openFns].sort(), endedFns: [...endedFns].sort() };

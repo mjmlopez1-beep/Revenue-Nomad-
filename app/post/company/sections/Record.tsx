@@ -19,6 +19,7 @@ import { MissingFacts, UnlockAll, UnlockCompany, planOf, type Plan } from "./Unl
 import { COMPANY_ROWS, EnvCtx, SELL_NOTE, SOURCE_SAY, earnLine, hasPostedRate, listOf, openRole, pickExempt, seatKind, seatSplit, seatsTitle, type Contact, type DrawerEnv } from "./env";
 import { wayInSeatsOf } from "./WayIn";
 import { earnNote, useUi } from "../../ui";
+import { useFreePeople } from "../../ui3/homeDayStore";
 import { NoSeatYet, OnTheTeam, storyTag, storyTitle } from "../../Tables";
 import { isFractionalLead, ledFullTimeWords, monthYear } from "@/lib/leaders/types";
 import { LeaderReport } from "../../LeaderReport";
@@ -59,8 +60,8 @@ export function FollowButton({ i, big }: { i: CoInfo; big?: boolean }) {
 }
 
 /** What the record's actions need: the plan for Unlock all, and the job posting to open (a hiring company the member can see). */
-export function recordPlan(i: CoInfo, focus: string | null, freePlan = false) {
-  const plan = planOf(i, freePlan);
+export function recordPlan(i: CoInfo, focus: string | null, freePlan = false, freeMail: readonly string[] = []) {
+  const plan = planOf(i, freePlan, freeMail);
   const posting = postingToOpen(i, focus);
   return { plan, posting, postedRate: hasPostedRate(i), hiringHere: i.engs.some(openRole) };
 }
@@ -85,7 +86,7 @@ export function OpenPosting({ i, focus, bar }: { i: CoInfo; focus: string | null
 export function RecordActions({ i, focus, fromBall, add = true }: { i: CoInfo; focus: string | null; fromBall: boolean; add?: boolean }) {
   const ui = useUi();
   const c = i.c;
-  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free");
+  const { plan, posting, postedRate, hiringHere } = recordPlan(i, focus, planKind(ui.me) === "free", useFreePeople(ui.me.plan));
   return (
     <div className="tp-dactions">
       {c.hidden ? (
@@ -231,7 +232,7 @@ export function FunctionsSection({ i, title }: { i: CoInfo; title?: string }) {
   const fnCounts = fnCountsOf(i);
   const mine = ui.me.function;
   const hired = [...i.fnState.hired].sort((a, b) => (a === mine ? -1 : b === mine ? 1 : (fnCounts.get(b) ?? 0) - (fnCounts.get(a) ?? 0)));
-  const hiringFns = i.fnState.hiring;
+  const hiringFns = i.hiringFns;
   const storyFns = i.fnState.story;
   const fg = fnGap(i, mine);
   const gap = fg.gap;
@@ -249,7 +250,7 @@ export function FunctionsSection({ i, title }: { i: CoInfo; title?: string }) {
           </span>
         ))}
         {hiringFns.map((fn) => (
-          <span key={fn} className="chip tp-fn tp-fn-hiring" title={`They have an open ${fn} role.`}>
+          <span key={fn} className="chip tp-fn tp-fn-hiring" title={fn === "Other" ? "They have an open role." : `They have an open ${fn} role.`}>
             {fn}
             <span className="tp-fn-tag"> · hiring now</span>
           </span>
@@ -280,7 +281,7 @@ export function FunctionsSection({ i, title }: { i: CoInfo; title?: string }) {
           </p>
         ))}
       {gap && mine && !c.hidden && !(fg.led && fg.led.how !== "members") && <LeaderReport companyId={c.id} fn={mine} leads={c.leads} from="record" />}
-      {storyFns.length > 0 && <p className="tp-dsec-note tp-mt8">Functions marked full-time or posting closed are a full-time hire, or a job posting that came down with nobody named. Their seats are listed below but aren&apos;t counted as fractional hires.</p>}
+      {storyFns.length > 0 && <p className="tp-dsec-note tp-mt8">The functions in gray are listed below but aren&apos;t counted as fractional hires.</p>}
     </section>
   );
 }

@@ -8,10 +8,12 @@
  */
 import { POD_SEES } from "@/lib/pods/core";
 import { pipe2On } from "@/lib/pipeline";
-import { VISITORS_CHANGE, VISITORS_PART, VISITORS_SERVICES, visitorsInPolicy } from "@/lib/policy/visitors";
-import { BACKUPS_GONE_DAYS, POLICY, dayWords } from "@/lib/policy/core";
+import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPart, visitorsServices, visitorsWhen } from "@/lib/policy/visitors";
+import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
+import { BACKUPS_GONE_DAYS, POLICY, POLICY_19, dayWords } from "@/lib/policy/core";
 import { STEPS_NOTICE_DAYS } from "@/lib/policy/steps";
 import { IP_WORDS, IP_WORDS_17, STEPS_SWITCH } from "@/lib/policy/words";
+import { moneyOn } from "@/lib/pipeline";
 import { ContactLine, LegalShell, PRIVACY_BEFORE, PRIVACY_UPDATED, PRIVACY_UPDATED_WORDS, PRIVACY_VERSION, type Part } from "../legal/LegalShell";
 import { NAME_HIDDEN, seatNameWho } from "@/lib/tableFields";
 
@@ -25,7 +27,7 @@ export const GOOGLE_POLICY_URL = "https://developers.google.com/terms/api-servic
 /** What lib/table.ts keepZone saves (State.zones), and what for. Checked against it by scripts/test-legal.mts. */
 export const ZONE_LINE = "Your time zone: the last one your browser reported, kept so your days in Merlin and in its emails follow your own day";
 
-const PROCESSORS: { who: string; gets: string; /** How it ends in version 1.9. */ next?: string }[] = [
+const PROCESSORS: { who: string; gets: string; /** How it ends from version 1.9 on. */ next?: string }[] = [
   { who: "Railway (hosting)", gets: "Runs Merlin's server and stores its data." },
   { who: "Backup storage", gets: "Copies of Merlin's data and of the files members upload, such as signed proposals, kept in a storage bucket Revenue Nomad controls, so Merlin can be restored if its server's disk is lost." },
   {
@@ -66,7 +68,23 @@ const RN_LOOKUP =
 const RN_USE =
   "Nothing from your Revenue Nomad profile goes on your Merlin profile until you tap to add it. Then your past clients, function, one line and ideal client can go on it, and other members can see your past clients and one line. Once Revenue Nomad turns on Use my profile, one tap adds them, your results become drafts in your Evidence Bank, and your badge and score show on your card until you turn that off in Settings. Your hourly rate, your drafts and your profile link show only to you.";
 
+/** Reading a member's SOWs (lib/moneySow, RN_MONEY_SOW): what Anthropic gets, added to its row while it is on. */
+const SOW_GETS =
+  " And only after you say yes to it in Money: the text of an SOW you add there, for that one reading, to find the client, what they pay, the dates and the notice. Merlin sends the words of the file and nothing from your account. Merlin keeps the terms, not the file.";
+/** Money (lib/moneyStore.ts, RN_MONEY): what a member keeps there, said while it is on. Its day and its version number come with the switch. */
+const MONEY_KEEPS =
+  "your clients, what each one pays, the dates and the notice, any month off, your goal, and what you answered when Merlin asked about them. You type it, or it comes from a deal you won or a seat you added. Only you see it: no other member, no admin and no email.";
+/** What Merlin keeps of a note opened from Home's "Your first reply" (lib/pipeline.ts OpenedNote), while that is on (RN_FIRST_REPLY). */
+/** Said while Your first reply is on: whoever the latest email came from is kept, so an answer is never put down to someone else. */
+export const LATEST_LINE = "who that latest email came from";
+export const OPENED_LINE = `Notes you open from Your first reply: the company, who the note is to, how it goes out and when you opened it, so Merlin can ask if you sent it. Never what the note says. Deleted when you say it went out, and after ${OPENED_KEEP_DAYS} days if you don't`;
+
 const STARTS = dayWords(POLICY.starts, true);
+/** Version 1.9's own day. */
+const STARTS_19 = dayWords(POLICY_19.starts, true);
+const LOOKED = "Companies that look at fractionals";
+/** When that part starts for a member, as versions 1.7 and 1.9 say it above their own words. */
+const LOOKED_WHEN = visitorsWhen(false);
 /** When the steps part starts for someone who joined before 1.9, in every version. */
 const STEPS_WHEN = `${STEPS_NOTICE_DAYS} days after Merlin first shows you the card about it`;
 /** What version 1.9 changed, in short, under "Changes to this policy". */
@@ -78,16 +96,24 @@ const CHANGES = [
   "Resend, which delivers Merlin's emails, receives those emails, so it receives those names.",
   "Scheduled emails reach you at the right hour where you are.",
 ];
+/** The same for SOWs, while Merlin reads them. Its day and its version number come with the switch. */
+const SOW_CHANGE = "Your SOWs. When you add one in Money and say yes, its text goes to Anthropic's API for that one reading. Merlin keeps the terms, not the file. Claude or ChatGPT can leave your clients in Money as drafts too, if you ask it to.";
 
 /**
- * `next`: version 1.9, which covers people who agree to it as they join (lib/policy/agree.ts covered). Otherwise 1.7, which
+ * `next`: version 1.10, which people joining now agree to, or with `v19` 1.9 as it was published, which covers those who joined with it
+ * (lib/policy/agree.ts covered). What 1.10 added is for them too, and is said above it. Otherwise 1.7, which
  * covers everyone who joined before: its words stay as they were published (scripts/fixtures/privacy-1.7.txt), with what a
  * member may since turn on said above them, apart, and the steps part, which is for everyone (lib/policy/steps.ts).
  */
-export function PrivacyView({ support, send = false, next = true, rn = false, visitors = visitorsInPolicy() }: { support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean }) {
+export function PrivacyView({ support, send = false, next = true, v19 = false, rn = false, visitors = visitorsInPolicy() && next && !v19, sow = false, firstReply = false }: { /** Version 1.9. */ v19?: boolean; support: string | null; /** Approve and send is on (lib/send sendOn): the extra Google permission is listed. In 1.7 only among what a member may turn on. */ send?: boolean; next?: boolean; /** The Revenue Nomad link is on (lib/rnlink). */ rn?: boolean; /** Version 1.10's part is out (lib/policy/visitors.ts). */ visitors?: boolean; /** Merlin reads SOWs (lib/moneySow, RN_MONEY_SOW). In 1.7 only among what a member may turn on. */ sow?: boolean; /** "Your first reply" is on (lib/firstReplyWords.ts firstReplyOn). */ firstReply?: boolean }) {
+  // 1.7 and 1.9 are what people agreed to on their day: no switch turned on since adds a word to either.
+  if (v19) send = sow = firstReply = visitors = false;
   const sendOn = send;
   send = send && next;
-  const own = next ? PRIVACY_VERSION : PRIVACY_BEFORE;
+  const own = !next ? PRIVACY_BEFORE : v19 ? POLICY_19.version : PRIVACY_VERSION;
+  const PART = visitorsPart();
+  const money = moneyOn() && !v19;
+  const pipe2 = pipe2On() && next && !v19;
   const parts: Part[] = [
     ...(next
       ? []
@@ -100,6 +126,10 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                 <p className="cl-p">
                   Merlin will record the steps you take in it, starting {STEPS_WHEN}. You can turn that off now, in Settings under Privacy. <a href="/privacy#steps">What it records, who sees it and how
                   long it is kept</a> is in version {PRIVACY_VERSION}. Until your day comes, Merlin counts how it is used as totals only.
+                </p>
+                <p className="cl-p">
+                  Merlin also tells you which companies looked at your Revenue Nomad profile, {LOOKED_WHEN}. If you linked it before {STARTS}, that starts for you without another step. You can turn
+                  it off in Crystal Ball, under Who&apos;s looking. <a href="/privacy#visitors">What it keeps and who sees it</a> is in version {PRIVACY_VERSION}.
                 </p>
               </>
             ),
@@ -135,6 +165,22 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                       Find my profile, in Settings. Merlin looks for your Revenue Nomad profile only when you tap it, and sends only the email you sign in with, to Revenue
                       Nomad&apos;s own service. It keeps a copy of what it uses from the answer, and shows it to you first. If you add nothing from it, or Merlin looked on an
                       earlier visit, the copy is deleted 30 days after the last lookup. <a href="/privacy#collect">What it keeps</a> is listed in version {PRIVACY_VERSION}.
+                    </li>
+                  ) : null}
+                  {sow ? (
+                    <li>
+                      Read my SOWs, in Money. It is off until you say yes to it. Version {PRIVACY_BEFORE} below says Merlin sends nothing to a model provider except when it drafts or changes a
+                      proposal for you. With your yes, that changes in one way: the text of each SOW you add goes to Anthropic&apos;s API, for that one reading, to find the client, what they pay,
+                      the dates and the notice. Merlin sends the words of the file and nothing from your account. Anthropic&apos;s API terms don&apos;t let it train its models on
+                      this. Merlin keeps the terms, not the file. They wait in Money, for you alone, until you check them, and are deleted after 14 days if you don&apos;t. Without your yes you can
+                      still add an SOW: Merlin reads it on its own server and sends it to no one. If you added Merlin to Claude or ChatGPT, you can also ask it to leave your clients in Money, as
+                      the same kind of draft.
+                    </li>
+                  ) : null}
+                  {money ? (
+                    <li>
+                      Money, on Your pipeline. Nothing is kept there until you add a client. Then Merlin keeps {MONEY_KEEPS} You can remove a client at any time, and closing your account deletes
+                      all of it.
                     </li>
                   ) : null}
                 </ul>
@@ -177,7 +223,9 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
             ) : null}
             <li>What you add to the exchange: facts about companies, seats, people and rates. These are your contributions. See &quot;What other members see&quot; below.</li>
             <li>Your messages to other members, and the reports you make about a message.</li>
-            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups{pipe2On() ? ", the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type" : ""}.</li>
+            <li>Your pipeline: the companies you reached out to, its stages, your notes and follow-ups{pipe2 ? ", the names and job titles of the people you add to a deal, your notes about calls, your reminders and the prices you type" : ""}.</li>
+            {money && next ? <li>What you keep in Money: {MONEY_KEEPS}</li> : null}
+            {next && firstReply ? <li>{OPENED_LINE}.</li> : null}
             <li>
               Your proposals: drafts, the lines you accept from a call, and what you send for signature. A call&apos;s transcript is read in your browser and not sent to
               Merlin, and only the lines you use are saved. If Merlin drafts it for you, the transcript and the draft&apos;s inputs are sent to Anthropic&apos;s API, the AI
@@ -188,6 +236,13 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
               you can compare it or restore it. Only you see them.
             </li>
             <li>Your own templates, if you upload a past proposal: the headings and text read from it. The file itself is not kept.</li>
+            {sow && next ? (
+              <li>
+                Your SOWs, if you add them in Money: the terms read from each one, such as the client, what they pay, the dates and the notice, with the file&apos;s name and the short sentence
+                and page each term came from. They wait for you to check them. Once you do, Merlin keeps the client and the terms, without the sentences. The file and the rest of its words are not
+                kept. If you said yes to it, the file&apos;s text goes to Anthropic&apos;s API for that one reading. If you didn&apos;t, Merlin reads it on its own server and sends it to no one.
+              </li>
+            ) : null}
             <li>
               Your saved signature, if you set one: the words you typed, or the drawing, kept privately on Merlin&apos;s server. Only you can apply it. Each time you
               sign a proposal or a document with it, a copy goes with that signed record, with the time and how it was applied. You can replace or delete it at any time.
@@ -288,7 +343,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
           </p>
           {next ? null : (
             <p className="cl-p" data-corrected>
-              Corrected {STARTS}: {IP_WORDS}
+              Corrected {STARTS_19}: {IP_WORDS}
             </p>
           )}
         </>
@@ -307,7 +362,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
                   <li>What it never records: anything you type, your contacts, your notes, your messages, what you search for, or which companies are in your pipeline.</li>
                   <li>Who sees it: Revenue Nomad&apos;s admins, beside your name. Never another member, and never an analytics or ad company.</li>
                   <li>Beside that, admins see which apps you connected, such as Google or Slack, and never what is in them. Admins also see which members you connected with on Merlin.</li>
-                  <li>When it starts: as you join, if you joined with this version. If you joined before this version, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
+                  <li>When it starts: as you join, if you joined with {v19 ? "this version" : `version ${POLICY_19.version} or later`}. If you joined before {v19 ? "this version" : "that"}, {STEPS_WHEN}. Until then Merlin counts how it is used as totals only.</li>
                   <li>How long Merlin keeps it: 180 days step by step, then weekly totals for up to 25 months.</li>
                   <li>
                     How to turn it off: &quot;{STEPS_SWITCH.label}&quot;, in <a href="/?p=settings&sec=priv">Settings, under Privacy</a>. From that moment nothing is recorded, and what was recorded is deleted at once. Copies in Merlin&apos;s backups are gone within {BACKUPS_GONE_DAYS} days. Admins no longer see your apps or the members you connected with.
@@ -329,6 +384,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
         <ul className="df-bullets">
           <li>To run the exchange: show members what is known about companies, seats and open roles, and keep the credits fair.</li>
           <li>To show you your own warm paths, your network, your pipeline and Crystal Ball, ranked for you.</li>
+          {money && next ? <li>To add up what your clients pay you, month by month, for you alone.</li> : null}
           <li>To send the emails and alerts you asked for, and the ones the service needs, such as sign-in links and plan notices.</li>
           <li>To take payment for Pro and top-ups.</li>
           <li>To send proposals and documents for signature, remind the person who signs, tell the sender when it is opened and signed, and keep the signed record.</li>
@@ -348,16 +404,16 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
       ? [
           {
             id: "visitors",
-            title: VISITORS_PART.title,
+            title: PART.title,
             body: (
               <>
-                <p className="cl-p">{VISITORS_PART.intro}</p>
+                <p className="cl-p">{PART.intro}</p>
                 <ul className="df-bullets">
-                  {VISITORS_PART.lines.map((x) => (
+                  {PART.lines.map((x) => (
                     <li key={x}>{x}</li>
                   ))}
                 </ul>
-                <p className="cl-p">{VISITORS_PART.cookies}</p>
+                <p className="cl-p">{PART.cookies}</p>
               </>
             ),
           },
@@ -372,7 +428,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
           <li>We never use Google data for advertising, and we show no ads.</li>
           <li>
             We never use any data to train AI models. Merlin&apos;s server calls no AI model and sends nothing to a model provider, except when Merlin drafts or changes
-            a proposal for you: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript is not kept.
+            a proposal for you{sow && next ? ", or reads an SOW you added after you said yes to that" : ""}: then that request&apos;s inputs go to Anthropic&apos;s API, and the transcript{sow && next ? " or file" : ""} is not kept.
           </li>
           {next ? (
             <li>
@@ -480,7 +536,7 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
             relationship&quot;. And the Google access token, encrypted.
           </p>
           <p className="cl-p">
-            From Gmail: for each company, when you last emailed someone there and when they last wrote to you, with counts, and up to 8 people there with the name and address
+            From Gmail: for each company, when you last emailed someone there and when they last wrote to you, {firstReply && next ? `${LATEST_LINE}, ` : ""}with counts, and up to 8 people there with the name and address
             on the email. Merlin keeps no message, subject or header it reads beyond these.
           </p>
           <h3 className="df-h3">What Merlin never does with it</h3>
@@ -534,13 +590,19 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
             {next ? " That includes whether you added your Revenue Nomad profile, and your badge level if you did." : ""}
           </p>
           <p className="cl-p">
-            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting you can turn on. You can see and
+            What your assistant&apos;s provider does with those answers is set by your own account with that provider. Merlin itself calls no AI model, except the proposal drafting{sow && next ? " and SOW reading" : ""} you can turn on. You can see and
             disconnect every assistant you added in Your credits, under Connected apps.
           </p>
           <p className="cl-p">
             Your assistant can also save things to Merlin for you, if you ask it to: conclusions about your network from your own inbox, or your writing voice. Merlin
             refuses email text. Only you see what it saved, and you can delete it on Your network.
           </p>
+          {sow && next ? (
+            <p className="cl-p">
+              It can also leave your clients in Money, if you ask it to: each client&apos;s name, website and terms, with the sentences of your SOW they stand in, read by your assistant from your own
+              files. They are drafts. Nothing joins your clients until you check it, and a draft you don&apos;t check is deleted after 14 days.
+            </p>
+          ) : null}
         </>
       ),
     },
@@ -551,10 +613,13 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
         <>
           <p className="cl-p">We share personal data only with the services that run Merlin for us, each for its own job:</p>
           <ul className="df-list">
-            {[...PROCESSORS, ...(visitors ? VISITORS_SERVICES.map(({ who, gets }) => ({ who, gets, next: undefined })) : [])].map((p) => (
+            {[...PROCESSORS, ...(visitors ? visitorsServices().map(({ who, gets }) => ({ who, gets, next: undefined })) : [])].map((p) => (
               <li key={p.who}>
                 <h3 className="df-h3">{p.who}</h3>
-                <p>{next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}</p>
+                <p>
+                  {next && p.next ? p.gets.replace(/\.$/, "") + p.next : p.gets}
+                  {sow && next && p.who.startsWith("Anthropic") ? SOW_GETS : ""}
+                </p>
               </li>
             ))}
           </ul>
@@ -616,11 +681,12 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
           <li>Your Clay access: until you disconnect Clay on Integrations, which ends it at Clay and deletes it. What your Clay found stays your private contact data, unless you add it to Merlin, until you close your account.</li>
           <li>A document you uploaded: a draft until you delete it, with its file. A signed one is kept with its final PDF and audit trail for everyone who signed it.</li>
           <li>A transcript Merlin drafts from: not kept. Only the draft is.</li>
+          {sow && next ? <li>An SOW you add in Money: the file is not kept. What Merlin or your assistant read in it waits for you to check for 14 days, then it is deleted. Closing your account deletes it too.</li> : null}
           <li>
             Closing your account: Close my account, on Your credits, closes it at once. You are signed out, you leave Peers and the Fractionals directory, and Merlin
             stops emailing you. For 30 days you, with the link Merlin emails you, or Revenue Nomad can bring it back. After 30 days Merlin deletes your personal data: your profile,
             your Google connection, your connections file and your network, your Granola key, your Clay access and what your Clay found, the messages you wrote, your proposals and documents with their earlier versions, signed
-            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log{next ? ", your saved views and the record of the steps you took" : " and your saved views"}. Facts
+            PDFs and what their readers did, your saved signature, your proposal notifications, your drafting log{next ? `${money ? ", all you keep in Money" : ""}, your saved views and the record of the steps you took` : " and your saved views"}. Facts
             you added to companies stay, with your name taken off. Payment records Stripe and Revenue Nomad must keep for the law stay. You can also ask Revenue Nomad:{" "}
             <ContactLine support={support} subject="Close my Merlin account" />
           </li>
@@ -672,15 +738,26 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
           {next ? (
             <>
               <p className="cl-p">
-                You agree to version {own} when you join, and the line beside the button says what it turns on. It doesn&apos;t cover anyone who joined before. For
-                them only the steps part is new, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says how Merlin handles the rest of their data. What version{" "}
-                {own} says that {PRIVACY_BEFORE} didn&apos;t:
+                You agree to version {own} when you join, and the line beside the button says what it turns on. It doesn&apos;t cover anyone who joined before.{" "}
+                {v19 ? (
+                  <>
+                    For them only the steps part is new, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says how Merlin handles the rest of their data.
+                  </>
+                ) : (
+                  <>
+                    <a href="#visitors">{LOOKED}</a> is new for them too, {visitorsWhen()}. For someone who joined with version {POLICY_19.version} nothing else is new, and for someone who joined before that
+                    only the steps part is. <a href={`/privacy?v=${POLICY_19.version}`}>Version {POLICY_19.version}</a> or <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> still says
+                    how Merlin handles the rest of their data.
+                  </>
+                )}{" "}
+                What version {own} says that {PRIVACY_BEFORE} didn&apos;t:
               </p>
               <ul className="df-bullets">
-                {[...CHANGES, ...(visitors ? [VISITORS_CHANGE] : [])].map((x) => (
+                {[...CHANGES, ...(visitors ? [visitorsChange()] : []), ...(sow ? [SOW_CHANGE] : [])].map((x) => (
                   <li key={x}>{x}</li>
                 ))}
-                <li>The steps you take in Merlin, and who sees them. It is the one part that is also for members who joined before.</li>
+                <li>The steps you take in Merlin, and who sees them. {v19 ? "It is the one part that is also for members who joined before." : "This part is also for members who joined before."}</li>
+                {money ? <li>Money, on Your pipeline: your clients and what they pay, kept for you alone.</li> : null}
               </ul>
             </>
           ) : null}
@@ -701,17 +778,23 @@ export function PrivacyView({ support, send = false, next = true, rn = false, vi
     <LegalShell
       title="Privacy Policy"
       version={own}
-      effective={next ? { day: POLICY.starts, words: STARTS } : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
-      updated={next ? undefined : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
+      effective={next ? (v19 ? { day: POLICY_19.starts, words: STARTS_19 } : { day: POLICY.starts, words: STARTS }) : { day: POLICY.before.effective, words: dayWords(POLICY.before.effective, true) }}
+      updated={next ? (visitors && sitesSaid() ? { day: SITES_UPDATED, words: dayWords(SITES_UPDATED, true) } : undefined) : { day: PRIVACY_UPDATED, words: PRIVACY_UPDATED_WORDS }}
       note={
-        next ? (
+        next && v19 ? (
           <>
-            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined before,{" "}
-            <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with <a className="cl-line" href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}.
+            This version covers people who agreed to it when they joined Merlin, from {STARTS_19}, before version {PRIVACY_VERSION} was released on {STARTS}. One part of version {PRIVACY_VERSION} is for you
+            too, {LOOKED_WHEN}: <a className="cl-line" href="/privacy#visitors">{LOOKED}</a>.
+          </>
+        ) : next ? (
+          <>
+            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined with version {POLICY_19.version}, from {STARTS_19},{" "}
+            <a href={`/privacy?v=${POLICY_19.version}`}>version {POLICY_19.version}</a> covers you. If you joined before that, <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with{" "}
+            <a className="cl-line" href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}. One part is new for both, {visitorsWhen()}: <a className="cl-line" href="#visitors">{LOOKED}</a>.
           </>
         ) : (
           <>
-            This version covers members who joined Merlin before version {PRIVACY_VERSION}, released on {STARTS}. <a href="/privacy">Read version {PRIVACY_VERSION}</a>, which people
+            This version covers members who joined Merlin before version {POLICY_19.version}, released on {STARTS_19}. <a href="/privacy">Read version {PRIVACY_VERSION}</a>, which people
             joining now agree to.
           </>
         )

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import type { AdminStats, View } from "@/lib/tableTypes";
 import { IconChevron, Num } from "../ui/shared";
 import { useUi } from "./ui";
+import { factsKnownLine } from "@/lib/facts/words";
 import { FUNDING_RULE_WORDS, FUNDING_SKIP_WORDS, type FundingRule, type FundingSkip } from "@/lib/funding/types";
 import "./pages.css";
 import "./verify.css";
@@ -70,7 +71,7 @@ const BOARD_SORT: SortCol<BoardRow>[] = [
   { key: "problem", label: "Problem", get: (b) => b.problem || null },
 ];
 
-function boardRows(a: AdminStats): BoardRow[] {
+export function boardRows(a: AdminStats): BoardRow[] {
   const health = new Map((a.boards ?? []).map((b) => [b.source, b]));
   const names = [...new Set([...a.scan.sources.map((x) => x.source), ...health.keys()])];
   return names.map((source) => {
@@ -82,8 +83,10 @@ function boardRows(a: AdminStats): BoardRow[] {
       fetched: run ? run.fetched : null,
       matched: run ? run.matched : null,
       lastOkAt: h?.lastOkAt ?? null,
-      // The board's own error, as a sentence, then the trust note.
-      problem: run?.error ? [/[.!?]$/.test(run.error.trim()) ? run.error.trim() : `${run.error.trim()}.`, distrust].filter(Boolean).join(" ") : distrust,
+      // The board's own error, as a sentence, and the day it last worked, then the trust note.
+      problem: run?.error
+        ? [/[.!?]$/.test(run.error.trim()) ? run.error.trim() : `${run.error.trim()}.`, h ? (h.workedAt ? `Last worked ${stamp(h.workedAt, "")}.` : "Never worked.") : null, distrust].filter(Boolean).join(" ")
+        : [h?.low ? "Under half of its usual, two runs in a row." : null, distrust].filter(Boolean).join(" ") || null,
       error: !!run?.error,
     };
   });
@@ -411,6 +414,7 @@ function LeadersRead({ a, refresh }: { a: AdminStats; refresh: () => Promise<voi
       {x.coverage && (
         <>
           <h3 className="tp-pm-h3">Coverage</h3>
+          {x.coverage.facts && <p className="tp-small tp-pm-foot">{factsKnownLine(x.coverage.facts)}</p>}
           <Rows
             items={[
               ["Companies with a website to read", n0(x.coverage.sites)],

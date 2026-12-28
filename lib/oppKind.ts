@@ -29,6 +29,8 @@
 import { firmKey, firmReason, firmSite } from "./firms";
 import { isFullTimeRole } from "./matchRules";
 import { evergreenTitle } from "./openings";
+import { isDirectorPlus, isGtmTitle } from "./seniority";
+import { RECRUITING_TRADE, titleHead } from "./tableFields";
 
 export type OppKind = "direct" | "via" | "firm" | "network" | "staffing" | "marketplace" | "evergreen" | "fulltime" | "project";
 export type PosterKind = "client" | "firm" | "network" | "staffing" | "marketplace";
@@ -174,6 +176,28 @@ const LEAD_TITLE = /\b(?:chief|head|vp|vice president|svp|evp|director|lead|lead
 /** A title or type that says the work is a contract of hours, not a seat. */
 const CONTRACT_WORK = /\b(?:contract|contractor|freelance|freelancer|1099|hourly|per project|project[\s-]based|gig)\b/i;
 
+/** Someone who hires for the company ("GTM Recruiter", "Talent Acquisition Partner"): never the seat a company hires a fractional leader for, whatever function it was filed under (owner audit 2026-12-03). */
+const RECRUITING = /\b(?:recruit(?:er|ers|ing|ment)?|talent (?:acquisition|partner|sourcer|sourcing)|sourcer|headhunt\w*)\b/i;
+/** The title ends with the person who recruits, a level or an arrangement after it or not, and the words before that say whom they hire ("GTM Recruiter II", "Sales Recruiting Manager"). */
+const RECRUITS =
+  /\b(?:recruiters?|sourcers?|headhunters?|talent (?:acquisition(?: partner)?|partner|sourcer)|(?:recruit(?:ing|ment)|talent (?:acquisition|sourcing)) (?:manager|lead|leader|coordinator|specialist|consultant|partner|associate|assistant|analyst|advis[eo]r))(?:\s+(?:i{1,3}|iv|v|[1-5]|(?:level|grade)\s+\w{1,3}|senior|sr\.?|junior|jr\.?|lead|principal|staff|remote|hybrid|contract|contractor|part[\s-]time|full[\s-]time))*$/i;
+/** Another job named before it ("Sales Manager and Recruiter", "Sales / Recruiter"): that job is done too. */
+const JOB_BEFORE = /\b(?:manager|lead|leader|head|executive|specialist|consultant|analyst|advis[eo]r|coordinator|strategist|marketer|representative|rep|associate|engineer|architect)\b|(?:&|\/|\band)\s*$/i;
+const LEVEL_FIRST = /^(?:(?:lead|senior|sr\.?|principal|staff|fractional|interim|contract|freelance|part[\s-]time|full[\s-]time)\s+)+/i;
+/**
+ * Recruiting is the job itself. What follows a comma, a bracket, a dash or "for" says where or for whom ("Fractional Sales Lead
+ * (Recruitment Agency)", "Account Executive, Recruiting"), and a title that names sales, marketing, GTM or RevOps work is that work.
+ */
+export function isRecruiterTitle(title: string | null | undefined): boolean {
+  const t = String(title ?? "").replace(/^\s*(?:[([][^)\]]*[)\]]\s*)+/, "");
+  const job = titleHead(t.replace(RECRUITING_TRADE, " ")).trim();
+  if (!RECRUITING.test(job)) return false;
+  const by = RECRUITS.exec(job);
+  return (!!by && !JOB_BEFORE.test(job.slice(0, by.index).replace(LEVEL_FIRST, ""))) || !isGtmTitle(job);
+}
+/** A founding director of a bank not open yet ("Director & Organizer"): a board seat bought in, not a leader's job. */
+const ORGANIZER_TITLE = /\bdirectors?\s*(?:&|and|\/|,)\s*organizers?\b|\borganizers?\s*(?:&|and|\/|,)\s*directors?\b/i;
+
 /* ---------- the poster ---------- */
 
 export interface PosterInput {
@@ -241,6 +265,8 @@ export function classifyListing(x: ListingInput): OppClass {
   if (poster !== "client") return { kind: POSTER_LISTING[poster], poster, why: p.why || `posted by a ${POSTER_WORD[poster]}` };
   const middle = match(INTERMEDIARY_CUES);
   if (middle) return { kind: "staffing", poster: "staffing", why: middle };
+  if (isRecruiterTitle(x.title) && !isDirectorPlus(x.title)) return { kind: "project", poster, why: "hires for the company, not a leader's seat" };
+  if (ORGANIZER_TITLE.test(x.title)) return { kind: "project", poster, why: "a bank organizer's board seat, not a leader's job" };
   const contract = String(x.type ?? "") === "Project" || CONTRACT_WORK.test(`${x.title} ${x.employment ?? ""}`);
   if (contract && !LEAD_TITLE.test(x.title)) return { kind: "project", poster, why: "an individual contributor contract" };
   return { kind: "direct", poster: "client", why: "" };
@@ -249,10 +275,11 @@ export function classifyListing(x: ListingInput): OppClass {
 /**
  * The kind a stored listing reads as now: the one the scan stored from the posting's words, unless
  * that was direct (or none was stored) and the poster or the title now says otherwise. So a firm
- * added to the hand list later changes its old listings too, with no new scan.
+ * added to the hand list later changes its old listings too, with no new scan. An open application or a full-time job by
+ * its title or type is one whatever was stored.
  */
 export function kindNow(stored: Partial<OppClass> | null | undefined, x: ListingInput): OppClass {
-  if (evergreenTitle(x.title)) return classifyListing({ ...x, text: null });
+  if (evergreenTitle(x.title) || isFullTimeRole({ type: x.type ?? null, title: x.title })) return classifyListing({ ...x, text: null });
   if (stored?.kind && stored.kind !== "direct" && OPP_KINDS.includes(stored.kind)) return { kind: stored.kind, poster: stored.poster ?? "client", why: stored.why ?? "" };
   return classifyListing({ ...x, text: null });
 }
@@ -265,6 +292,8 @@ export const countsAsDemand = (kind: OppKind | null | undefined) => !kind || kin
  * the role lists, labeled "Through {poster}", and never adds to any company's hiring count or a count of companies.
  */
 export const companyHiring = (kind: OppKind | null | undefined) => !kind || kind === "direct";
+/** The company the listing is filed under is not the one the role is at: a recruiter's, a staffing firm's, a talent network's. What its text says of "the company" is somebody else's. */
+export const throughAnother = (kind: OppKind | null | undefined) => kind === "via" || kind === "firm" || kind === "network" || kind === "staffing" || kind === "marketplace";
 
 export function groupOf(kind: OppKind | null | undefined): OppGroup {
   if (countsAsDemand(kind)) return "demand";

@@ -243,8 +243,12 @@ export function storyCtxOf(m: Move, me: MoveMe, f: Pick<NoteFacts, "kind" | "war
     const via = names.length ? `${who} is in your ${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]}` : `${who} is someone you know`;
     tie = { kind: "known", lines: w ? historyLines(w.tie, nowMs) : [], via };
   }
+  // Introduced to them: who did it opens the note, unless the two have met, written or worked together before.
+  if (m.noteBy && !tie?.lines?.some((l) => !/introduce myself/.test(l))) tie = introTie(m.noteBy);
   return { company, proof: me.proof ?? null, tie };
 }
+/** The introduction a member says was made ("Yes, Dana did"): the note's opening, and its line in their own panel. */
+export const introTie = (by: string): StoryTie => ({ kind: "introMade", name: flat(by), via: `${flat(by).split(" ")[0]} introduced you` });
 
 /** A company's story from the move alone (no record at hand): its open role, with the posting's own day only. */
 function fallbackCompany(m: Move): StoryCompany {
@@ -362,7 +366,7 @@ function storyTemplate(f: NoteFacts): Template {
   // the ask (the bridge goes first).
   const toned = (l: StoryLine): Tone =>
     l.part === "ask"
-      ? { casual: l.text.replace("could I send a", "could I send over a"), neutral: l.text, formal: l.text.replace("could I send a", "may I send you a").replace("I can send a short note", "I would be glad to send a short note") }
+      ? { casual: l.text.replace("could I send a", "could I send over a").replace("role. Could I send a", "role. Could I send over a"), neutral: l.text, formal: l.text.replace("could I send a", "may I send you a").replace("role. Could I send a", "role. May I send you a").replace("I can send a short note", "I would be glad to send a short note") }
       : same(l.text);
   const asTemplate = (x: Story): Template => ({
     subject: x.subject,
@@ -551,8 +555,17 @@ export function draftNote(f: NoteFacts, voice?: VoiceProfile | VoiceStyle | null
   return { kind: f.kind, ...renderTemplate(f, t, v), to: f.to, voiced: !!voice };
 }
 
+/**
+ * A note whose three sentences are ready (Money's renewal note, lib/moneyWords.ts planNote), in the member's own voice: their
+ * greeting and sign-off, their small talk and stock phrase, with or without contractions. The sentences themselves stay.
+ */
+export function plainNote(n: { to: { name: string } | null; me: { first: string; name: string }; subject: string; sentences: readonly [string, string, string] }, voice?: VoiceProfile | VoiceStyle | null): { subject: string; body: string } {
+  const v = voice ? styleOf(voice) : NEUTRAL_VOICE;
+  return renderTemplate(n, { subject: n.subject, sentences: n.sentences.map((x) => ({ casual: x, neutral: x, formal: x })), short: [0, 1, 2] }, v);
+}
+
 /** A template in the member's voice: greeting, the sentences in their tone and length, small talk, sign-off. */
-function renderTemplate(f: NoteFacts, t: Template, v: VoiceStyle): { subject: string; body: string } {
+function renderTemplate(f: { to: { name: string } | null; me: { first: string; name: string } }, t: Template, v: VoiceStyle): { subject: string; body: string } {
   const tone = v.formality;
   const fix = (x: string) => (v.contractions ? x : expandContractions(x));
   const picked = (v.length === "short" ? t.short.map((k) => t.sentences[k]) : t.sentences).map((x) => fix(x[tone]));

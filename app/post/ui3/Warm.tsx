@@ -41,7 +41,8 @@ import { useLayer, useUi } from "../ui";
 import { PLAN_WAYS, PlanNoteSkip, PlanNoteTop, usePlanNote } from "./planNote";
 import { OtherWays } from "../send/Send";
 import { asksFirst } from "@/lib/paths/ties";
-import { askByName, meetWords } from "@/lib/firstReplyWords";
+import { askByName, meetWords, noteTitle, titleOf } from "@/lib/firstReplyWords";
+import { shortTitle } from "@/lib/seatTitle";
 import { asAsk } from "../pipelineStore";
 import { COMPANY_PRICE } from "@/lib/tableFields";
 import { freeCompanyNow, planStateWords } from "../display";
@@ -679,6 +680,8 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
   const routeNote = step?.note ? (plan && route.between > 0 ? { ...step.note, body: askByName(step.note.body, meetWords(route.nodes, company), company) } : step.note) : null;
   // Their address: the route's own, else the member's own for them from any source (app/post/recipient.ts).
   const noteName = routeNote && !/^(their|whoever)\b/i.test(routeNote.to) ? routeNote.to : null;
+  // From Home's plan a note straight to them has the title every such note has (MoveNote.tsx); an ask keeps its own.
+  const planTitle = plan && noteName && route.between === 0 ? noteTitle(noteName.split(" ")[0], shortTitle(titleOf(route.nodes[route.nodes.length - 1]))) : null;
   // Enrich with Clay for them where there is no address: their record, or the member's own contact (app/post/recipient.ts).
   const clayAt = useClayTarget({ companyId, name: noteName });
   const own = useRecipientEmail({ given: routeNote?.email, companyId, name: noteName, clayAt });
@@ -741,7 +744,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
   ) : null;
   const ownNote = ownWords && note ? (
     <p className="m-small" data-note-kept style={{ marginTop: 8 }}>
-      Your version of this note is kept. It opens the same way wherever you write to {note.to.split(" ")[0]}.{" "}
+      Your version of this note is kept.{plan ? "" : ` It opens the same way wherever you write to ${note.to.split(" ")[0]}.`}{" "}
       <button type="button" className="m-btn m-btn-ghost m-btn-sm" onClick={() => change(note.subject, note.body)}>
         Use Merlin&apos;s draft again
       </button>
@@ -764,7 +767,7 @@ export function AskSheet({ route, company, companyId, onClose, onSent }: { route
         {plan ? (
           <div className="rp-ask-top">
             <h2 className="m-h2" id="wp-ask-h" tabIndex={-1}>
-              {step?.title ?? `A note about ${company}`}
+              {planTitle ?? step?.title ?? `A note about ${company}`}
             </h2>
             <button type="button" className="m-iconbtn sm plain" aria-label="Close" onClick={onClose}>
               <Ic n="x" />
@@ -872,14 +875,17 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
   // as many as the credits open now, on the trial as many as today's opens. Past that the member picks which, up to N.
   const freeOne = !free && freeCompanyNow(me) ? 1 : 0;
   const limit = trialLeft !== null ? Math.max(0, trialLeft) : free ? cos.length : freeOne + Math.floor(Math.max(0, me.credits ?? 0) / COMPANY_PRICE);
-  const short = limit < cos.length;
-  const picked = short ? cos.filter((i) => (pick ?? cos.slice(0, limit).map((x) => x.c.id)).includes(i.c.id)).slice(0, limit) : cos;
-  const take = short ? picked : cos;
-  const cost = free ? 0 : Math.max(0, (take.length - freeOne) * COMPANY_PRICE);
+  // A company with nothing on file opens for nothing and takes no open: it never counts toward what they can open now.
+  const priced = cos.filter((i) => !i.c.empty);
+  const short = limit < priced.length;
+  const first = () => priced.slice(0, limit).map((x) => x.c.id);
+  const picked = short ? priced.filter((i) => (pick ?? first()).includes(i.c.id)).slice(0, limit) : priced;
+  const take = short ? cos.filter((i) => i.c.empty || picked.includes(i)) : cos;
+  const cost = free ? 0 : Math.max(0, (picked.length - freeOne) * COMPANY_PRICE);
   const label = take.length === 1 ? (cost === 0 ? "Open it free" : `Open it · ${cost} credits`) : cost === 0 ? `Open ${short ? "" : "all "}${take.length} free` : short ? `Open ${take.length} · ${cost} credits` : `Open all ${take.length} · ${cost} credits`;
   const toggle = (id: string, on: boolean) =>
     setPick((x) => {
-      const cur = x ?? cos.slice(0, limit).map((i) => i.c.id);
+      const cur = x ?? first();
       return on ? (cur.includes(id) || cur.length >= limit ? cur : [...cur, id]) : cur.filter((k) => k !== id);
     });
   const go = async () => {
@@ -919,10 +925,10 @@ export function LockedWays({ ids, n, lime = true, brief }: { ids: string[]; n: n
           const on = take.some((x) => x.c.id === i.c.id);
           return (
             <li key={i.c.id}>
-              {short && limit > 0 ? (
+              {short && limit > 0 && !i.c.empty ? (
                 // More than the member can open now: they pick which, up to the limit, said above the list ("Pick up to 12").
                 <label className="wp-locked-pick">
-                  <input type="checkbox" checked={on} disabled={!on && take.length >= limit} onChange={(e) => toggle(i.c.id, e.target.checked)} />
+                  <input type="checkbox" checked={on} disabled={!on && picked.length >= limit} onChange={(e) => toggle(i.c.id, e.target.checked)} />
                   <b>{coTitle(i)}</b>
                   {coFacts(i) ? <span className="m-small">{brief ? "" : " · "}{coFacts(i)}</span> : null}
                 </label>

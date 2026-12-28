@@ -64,6 +64,26 @@ export interface ScanCollectResult {
    * without it removes nothing.
    */
   screenedOut?: ScanScreenedOut[];
+  /**
+   * Links still listed that do not come in as new: posted too long ago on a board of fractional work, or
+   * left out only for the company's name. A role already followed under one of them is still up: it stays
+   * open, and comes back.
+   */
+  stillUp?: string[];
+  /**
+   * Roles left out because the listing may not name the company ("Healthcare Startup", or a board that hides its link).
+   * One whose name is that of a company on file with a website is taken as that company's; any other makes no row.
+   */
+  unsure?: ScanRole[];
+}
+
+/** A source the run did not read, or that keeps giving far less than it does (applyScan). */
+export interface ScanSourceNote {
+  source: string;
+  what: "failed" | "low";
+  why: string;
+  /** When it last gave postings. Null: never. */
+  worked: string | null;
 }
 
 /** What applying a scan changed. */
@@ -94,6 +114,8 @@ export interface ScanApplyResult {
   mergeRefunds?: number;
   /** Open roles the posting check after the scan closed (every posting clearly closed). Set by runScan. */
   postingClosed?: number;
+  /** The sources that failed, or came up short for the second run in a row. */
+  notes?: ScanSourceNote[];
 }
 
 /** What the posting check after a scan did (checkOpenPostings in lib/table.ts). */
@@ -105,6 +127,8 @@ export interface PostingCheckResult {
   closed: number;
   /** Unlocks paid back on those roles. */
   refunded: number;
+  /** Set when too much of the run looked closed at once: how many roles were left open for another day's look. */
+  held?: number;
 }
 
 /** Everything one member's weekly email needs. No other member's data. */

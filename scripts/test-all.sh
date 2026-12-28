@@ -177,13 +177,15 @@ RN_PREVIEW_OPEN_ROLE_COMPANIES=0 serve preview-lock env PREVIEW_LOCKED=1 node sc
 run explore npx tsx scripts/test-explore.mts
 # The Claude connector. RN_MCP_TEST=1: 2-second tokens for one test app, a short refresh grace, and metadata documents over http on localhost.
 RN_MCP_TEST=1 serve mcp node scripts/test-mcp.mjs
-# What Claude's and ChatGPT's directories check (scripts/test-mcp-directory.mts): the 401 and both discovery documents, registration for both callbacks, PKCE S256 and a form token request, a metadata document shaped like ChatGPT's, every tool's title and explicit read-only, destructive and open-world hints, plans links for ChatGPT, the domain check and the connector page.
+# What Claude's and ChatGPT's directories check (scripts/test-mcp-directory.mts): the 401 and both discovery documents, registration for both callbacks, PKCE S256 and a form token request, a metadata document shaped like ChatGPT's, every tool's title and explicit read-only, destructive and open-world hints, the words both refuse, every tool run once for each app, no plans link or price for ChatGPT, the ChatGPT package (scripts/plugin-zip.mts), the domain check and the connector page.
 RN_MCP_TEST=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory npx tsx scripts/test-mcp-directory.mts
+# The same with unlock offered to ChatGPT too (RN_MCP_OPENAI_UNLOCK=1), as it would be if it is opened later.
+RN_MCP_TEST=1 RN_MCP_OPENAI_UNLOCK=1 RN_OPENAI_APPS_CHALLENGE=qa-openai-challenge-token serve mcp-directory-unlock npx tsx scripts/test-mcp-directory.mts
 # What members read about prices: the connector's words and unlock plans for the bundles (who held a seat with their role, contact details after the name, people after the company) on view data shaped as the server sends it, and the landing page's matrix and Questions.
 run prices npx tsx scripts/test-prices.mts
 # An email or phone costs 3 and earns 3 (Dec 23, 2026): the charge, the refusals, undo, the cap, and that no file types the number again.
 run contact-price npx tsx scripts/test-contact-price.mts
-# Undo takes back the one unlock it was tapped on (scripts/test-undo-unlock.mts, the credits review of Dec 25, 2026): 40 members a kind with two unlocks in one millisecond (two paid emails, a paid and a free one, Open all and a single email, a company and an email there or elsewhere, the trial's opens), each undone by its own id: its own credits back, what it opened locked, the other one open and paid; a page from before undo ids (it sends the time), Undo beside a refused request, too late, another member's id. In process on a clock that stands still, then over HTTP on a server of its own, with a restart in between and the ledger read from the disk.
+# Undo takes back the one unlock it was tapped on (scripts/test-undo-unlock.mts, the credits review of Dec 25, 2026): 40 members a kind with two unlocks in one millisecond (two paid emails, a paid and a free one, Open all and a single email, a company and an email there or elsewhere, the trial's opens), each undone by its own id: its own credits back, what it paid for locked, companies the trial opened in the same tap still open and counted, the other one open and paid; a page from before undo ids (it sends the time), Undo beside a refused request, too late, another member's id. In process on a clock that stands still, then over HTTP on a server of its own, with a restart in between and the ledger read from the disk.
 run undo-unlock env UNDO_PORT="$PORT" npx tsx scripts/test-undo-unlock.mts
 # The messaging audit (2026-12-06): the trial cap never quotes a refused charge, one plan-aware price, one journey,
 # one Crystal Ball scale, empty states that agree, honest role dates, a footer the wordmark never covers.
@@ -204,6 +206,8 @@ run rates-credits npx tsx scripts/test-rates-credits.mts
 run lock npx tsx scripts/test-company-lock.mts
 # Free's company unlock and rates (scripts/test-free-unlock.mts, owner decisions Dec 16, 2026): on Free a company is 3 credits with every fact on it and one ledger row, no fact sold on its own; email and phone never part of it, refused while the company is locked ("Unlock this company first to get emails and phones.") on the server, the connector and the app, 1 credit each after; no rates on Free (seat and posted rates read "Rates are on Pro", the benchmarks refused in the view and the connector), the member's own rate shown; Pro and the trial unchanged. In process, billing live with made-up Stripe settings.
 run free-unlock npx tsx scripts/test-free-unlock.mts
+# A company with nothing on file costs nothing, on every plan (lib/emptyRow.ts; owner order, Dec 25, 2026): the lists' mark and the price are one rule, no limit of the day is used, and no list leads with one.
+run empty-rows npx tsx scripts/test-empty-rows.mts
 # Landing preview described, share links, public rate pages with the floor, lock source and age, Not for me reasons (scripts/test-grow.mts). Over HTTP too, signed out.
 serve grow npx tsx scripts/test-grow.mts
 # Fixing a company fact: shown to its maker at once, to everyone once a second member agrees; credits, the daily 5, the lock unchanged.
@@ -273,6 +277,8 @@ run company-record npx tsx scripts/test-company-record.mts
 run home-loop env HOME_LOOP_PORT="$PORT" npx tsx scripts/test-home-loop.mts
 # Your first reply (scripts/test-first-reply.mts, owner 2026-12-24, the approved pictures): a pick needs a real signal and a real way in; follow up on the deal's own day, the one Pipeline and the morning email say; Merlin sees the reply or asks; every answer with its Undo; the last days; three emails free, once each, only the plan's own, only in the trial, safe against two taps; three hundred made-up trials of two weeks; RN_FIRST_REPLY off leaves Home as it was. In process.
 run first-reply npx tsx scripts/test-first-reply.mts
+# Who a reply is put down to (scripts/test-who-replied.mts, Dec 25, 2026): someone else at the company answers, and the bell, the morning email, the Pipeline card, the company page and Home name nobody
+run who-replied npx tsx scripts/test-who-replied.mts
 # Its page (scripts/test-first-reply-page.mts): every state on a phone and a computer, one lime button, nothing cut or said twice, the note first on its sheet, a free email at a company that was locked, and every answer with its Undo. Chromium at 390 and 1280 on a server of its own, a made-up world (scripts/firstReplyWorld.mts).
 run first-reply-page env FIRST_REPLY_PORT="$PORT" npx tsx scripts/test-first-reply-page.mts
 # The parts of the app whose code is fetched when they open (scripts/test-on-demand.mts, app/post/onDemand.tsx): offline, slow, or from before a release, the page stays and the sheet or the page says it didn't go through, with Try again; back online it opens with its own look, and the button has focus again once it is closed. The source's rules, then Chromium at 390 and 1280 on a server of its own, a made-up world (scripts/homeLoopWorld.mts).
@@ -297,12 +303,21 @@ run scan npx tsx scripts/test-scan.mts
 # fractional CFOs" group; the view, friendly.open, the scan's count, Hiring now, list_open_roles, find_clients and the audit's counts.
 # In process, fixture postings on a scratch table.
 run opp-kinds npx tsx scripts/test-opp-kinds.mts
+# One rule for "hiring now" (scripts/test-hiring-truth.mts, lib/openNow.ts): every function and every kind of role in a made-up
+# world, the same companies on every surface, and a source check that no file decides "open" by a rule of its own.
+run hiring-truth npx tsx scripts/test-hiring-truth.mts
+# ChatGPT gets open roles from cleared sources only (scripts/test-cleared-roles.mts, lib/scan/cleared.ts): a made-up world read through every read tool, with and without the uncleared roles on file, answers ChatGPT the same word for word, and Claude is told of them all.
+run cleared-roles npx tsx scripts/test-cleared-roles.mts
 # Funding from SEC Form D filings (lib/funding): the EDGAR listings and Form D parsed from fixtures, fair access (User-Agent, spacing, backoff, stop on 403), each matching rule with what it refuses, SEC's quarterly data sets (a zip read without its people tables, one raise per offering with its amendments), the daily run and the resumable 3-year backfill on a made-up seed (never a person, never twice, never a new company, counts by reason and rule), the record's Funding facts (band and month at a locked company), get_company, Raised in the last 12 months / 3 years and the Latest raise sort, Crystal Ball dated by the raise with the 90-day and history caps, and the card. No network.
 run funding npx tsx scripts/test-funding.mts
 # Investors you work with (lib/investors): the firm field (a name or website in any form, suggestions, an unknown firm added), the member's private list, the portfolio reader on fixture pages, the diff (a first read is a baseline, an unchanged page is no news, a new company is), investor-new-company and investor-add-on (High for a follower above an open role, capped and unnamed for anyone else), Free's lock rules, the RevOps private equity path, the job, admin counts, my_account and alerts, the words. In process, made-up firms, no network.
 run investor-follow npx tsx scripts/test-investor-follow.mts
 # The investor graph (lib/investors/graph.ts, RN_INVESTOR_GRAPH=1, RN_INVESTOR_HISTORY=1): firms found on a company's own site, on a portfolio page's co-investor line and in the admin's import, each firm once (by domain, else name), a long import in parts (each firm whole for whoever reads in between, the list started over after a crash or a restart between two), a new firm's portfolio page found from its homepage, the 30-day and daily cadence, the reverse lookup, the member's history firms and the companies sharing a backer, the history signal for that member alone shown outside the ideal client and tagged, the "Shares a backer" warm path, admin counts only, counts-only logs, both switches off. In process, made-up firms, no network.
 run invgraph npx tsx scripts/test-invgraph.mts
+# Rows on file that are no company: counted at every start, set aside with RN_NAMES_ASIDE=1 (lib/notCompanies.ts).
+run names-aside npx tsx scripts/test-names-aside.mts
+# The admin's list of them: admins only, the numbers of the start's log line, 50 at a time, and "Keep it" through every later start (lib/notCompaniesAdmin.ts).
+run names-admin npx tsx scripts/test-names-admin.mts
 # People moves (lib/people/moves.ts, RN_PEOPLE_MOVES=1): who a member worked with at their own seats (with overlap), moves from their connections file, team pages and Google contacts, the people-move signal for that member alone shown outside the ideal client and tagged, the "Someone you worked with works here now" warm path, California names hidden, a team page's leavers kept only with the switch on, counts-only logs. In process, made-up people, no network.
 run people-moves npx tsx scripts/test-people-moves.mts
 run seniority npx tsx scripts/test-seniority.mts
@@ -351,6 +366,24 @@ run pipe2-off npx tsx scripts/test-pipe2-off.mts
 run pipe2-pages env PIPE2_PORT="$PORT" npx tsx scripts/test-pipe2-pages.mts
 # The money engine (scripts/test-money.mts, lib/money.ts): what each client pays, month by month, from the terms they signed. A month is Committed once the client's last day to opt out of it has passed; the owner's approved figures come out to the dollar; month ends, leap years, renewals, early exits, price steps, time off, hourly minimums and one-time projects; a proposal counts from the month work starts, moves to this month when that passes, and takes the place of what a current client pays; the goal, the gap after it and the headline; growth; forty clients and nonsense entries. In process.
 run money npx tsx scripts/test-money.mts
+# Clients from their SOW (scripts/test-money-sow.mts, RN_MONEY_SOW, lib/moneySow): 17 made-up SOWs, each built as a real PDF and a real Word file, read by Merlin's rules alone and with a second reader, every line and every question right and every line's words found in the file; lies (a price, a day, a client or a quote that isn't there, "net 30" as notice, a file that gives orders) become questions; one yes before anything is sent, no and signed out, the same file twice, an answer that is slow, broken, cut, refused or down; the month's readings for one member and for everyone and the hidden cost cap; every file that can't be read, with its words; nothing kept of a file but its terms, not on disk, in the log, in the export or for another member, drafts gone after 14 days and with the account; "Looks right" makes the client; the connector's add_my_clients (drafts only, on Free, each value in its own sentence); the Privacy Policy and Where your data goes; the switch off, nothing at all. In process, with a pretend Anthropic.
+run money-sow npx tsx scripts/test-money-sow.mts
+# A member's file is read in a process of its own (scripts/test-apart.mts, lib/apart): ten made-up files under 100 KB that held Merlin for minutes are read, refused or stopped after 10 seconds while the server's own thread never stands still for a second; one at a time, members in turn, a fresh process after one is stopped, none of the server's settings in it; the same answers and errors as reading here; the one file the build makes for it reads an SOW. In process.
+run apart npx tsx scripts/test-apart.mts
+# Money's record and its route (scripts/test-money-store.mts, lib/moneyStore.ts, app/api/money, RN_MONEY on top of RN_PIPE2, owner 2026-12-24): the approved case typed in comes to every number of the approved pictures; every tap says what it did, shows it at once and has an Undo that puts the record and the Pipeline back exactly; a deal signed, said yes, taken back and won again; the member's own seats and won deals asked about once; a locked company never named or hinted at; saves at the same moment all kept and a tap sent twice done once; what can't be read refused in one plain sentence with nothing written (600 requests of anything at all); 300 made-up books counted a second way, a calendar day at a time; every line's grammar at one and many; nobody else, not admin, the download, the connector or the log, ever has it, and a closed account takes it along; the switch off changes nothing; 40 clients and 500 deals in milliseconds
+run money-store npx tsx scripts/test-money-store.mts
+# Money's screens in a real browser at 390 and 1280 (scripts/test-money-ui.mts, RN_MONEY=1, a build): every kind of member (one client, forty, long names, no goal, everything signed, everything over, only proposals) on Money, 12 months and one client, every number and sentence the engine's own; a client added by hand, from an SOW, through Claude or ChatGPT; a goal, a new price, a pause, a renewal and its note, a last day changed after the fact and "They are staying"; a deal signed on the board; 24 opt-outs on one card; a month that passed once and twice; the chart by keyboard; Undo, Back, a slow answer and one that never comes; on every screen nothing wider than the page, words that fit and can be read, big taps, short cards. On its own made-up members and days (scripts/moneyWorlds.mts).
+run money-ui env MONEYUI_PORT="$PORT" npx tsx scripts/test-money-ui.mts
+# Deals and Money in the look of Dec 28, 2026 (scripts/test-bi.mts, RN_BI on top of RN_PIPE2 and RN_MONEY, lib/moneyAim.ts, lib/pipeBi.ts): the first short month that can still be filled in time and the day to start looking, never one that has passed; months covered, signed and short over the next 12 months, no month over the goal hiding one under it; what could change the plan; the strip of stages, the open deals that need the member first, what was won, lost (soonest to try again first) and went quiet. Then a real browser at 1440, 1280 and 390: every number of the chart as text and by keyboard, a client, a month, the goal, a reminder, a deal signed and lost and opened again, the first visit typed step by step, left and come back to, once only; every edge (nobody, no goal, one, forty, long names, a goal never reached, always reached, a project only, by the hour, past clients, no price); nothing wider than the page; no Money figure without RN_MONEY; the switch off, today's pages. On its own made-up members (scripts/biWorld.mts).
+run bi env BI_PORT="$PORT" npx tsx scripts/test-bi.mts
+# What a member types into Money (scripts/test-money-typed.mts, lib/moneyTyped.ts): some 370 plain ways to write an amount, hours, notice, a term, a day or a name, each read as it was meant or asked for in words; odd shapes and 80,000 letters of anything never break it or hold it up; the thousandth agreement is the last. In process.
+run money-typed npx tsx scripts/test-money-typed.mts
+# Taps on Money, one after another, with every sum worked out by hand (scripts/test-money-taps.mts, lib/moneyBook.ts): a client who leaves, comes back, or was gone all along, changed long after the fact; an agreement's form opened and saved changes nothing; renewals, new prices, pauses and the goal; growth; opt-out days to the day; the cards; the note's choices. In process.
+run money-taps npx tsx scripts/test-money-taps.mts
+# Money and everything around it (scripts/test-money-around.mts): whom a note greets and whose voice it has; no reported rate, inner id or mark goes out with the page; Undo never wipes a newer change on the deal; fifteen other places, Peers, the assistant and Admin among them, are the same to the letter with a member's Money and without it; nothing in the server's log; one busy member never makes another wait, and an endless body is refused early. In process, on a made-up seed.
+run money-around npx tsx scripts/test-money-around.mts
+# Money over 14 months (scripts/test-money-year.mts): eight made-up fractionals on a clock that moves day by day, with clients who leave, renew, pause, change price or are forgotten, pay by the hour, quarter and year, and proposals that slip: no month's total moves without a tap or a day that explains it, and each month comes to what was worked out by hand. In process.
+run money-year npx tsx scripts/test-money-year.mts
 # The owner audit 2026-12-03, the first move (scripts/test-audit-firstmove.mts): no email on file offers Find them on LinkedIn (the note copied, a search in a new tab) and Add their email for a credit, nothing sent; Mark as sent or a note used puts the company in the pipeline at Sent; Default voice until one is set; "Add it, earn 1 credit" and How credits work; company names shown as the brand, capitalised, the stored name kept; 1 person; 2025 for a seat from 2025 to 2025. In process, on a made-up seed.
 run audit-firstmove npx tsx scripts/test-audit-firstmove.mts
 # The warm note (scripts/test-warmnote.mts, owner 2026-12-13): the source line names the exact source (LinkedIn connections, contacts file, Google contacts, Gmail, Calendar, messages on Merlin); an email the member already has (their Google metadata, addresses only) before "No email yet", never a guess between two; with none, one line saying why and the options in order (find the email with its cost, Enrich with Clay once connected, Copy note, their LinkedIn as a real button); the note warm from facts on file only (when they connected, where each was then only when the dates overlap, the card's signal, the member's work and recent work, a soft ask), clauses dropped when their facts are missing; nothing invented; the copy rules. In process, on a made-up seed.
@@ -433,6 +466,8 @@ run hiring-browser env HIRE_PORT="$PORT" npx tsx scripts/test-hiring-browser.mts
 run about env ABOUT_PORT="$PORT" npx tsx scripts/test-about.mts
 # How a company sells, from its own website (lib/about/sells.ts, in the daily About read): each rule on made-up pages (who it sells to, customer size, business model, motion), the synonyms, the cap of three, the pages read and robots.txt, system facts a member's own answer replaces, nobody earns, nothing written with the switch off, Pilot metrics. A mock server on $PORT.
 run sells env SELLS_PORT="$PORT" npx tsx scripts/test-sells.mts
+# The second reader of how a company sells (lib/sells2, RN_SELLS2): what leaves the server (no person, member or record id), the sentence behind each value found on the page, every way an answer fails, pages that try to steer it, a member's own fact, the cap, the month's brake, stops and lost sends, and the test mode, which writes to no company. A made-up reader on localhost.
+run sells2 env SELLS2_PORT="$PORT" npx tsx scripts/test-sells2.mts
 # Who leads each function, from company websites (lib/leaders): titles, the pages found, robots.txt, the page cap, same site only, no names where the HQ isn't in the United States, the record's line, "No fractional Sales yet" and its ranking, the connector, Pilot metrics, RN_LEADERS off. A mock server on $PORT; nothing leaves the machine.
 run leaders env LEADERS_PORT="$PORT" npx tsx scripts/test-leaders.mts
 # Every company the nightly readers read is kept (scripts/test-reads-kept.mts): 90 made-up sites answer after different waits, twelve at a time, so every save of 20 has reads still on their way. About and leaders both: none lost, none left uncounted. In process.
@@ -446,6 +481,14 @@ run leader-honest env HONEST_PORT="$PORT" npx tsx scripts/test-leader-honest.mts
 # Only people are people who decide (live audit, Dec 2026): made-up pages in many shapes (a homepage, product, pricing, customer or blog page makes nobody; a team page gives each person with their own one title), records an older reader left moved aside and never deleted, who decides on a fractional hire, a title naming another company, "their first" role, another company's job boards, "(opens in new tab)" in a name, find_clients led by the ideal client. Made-up data, no network.
 run not-people npx tsx scripts/test-not-people.mts
 run truth npx tsx scripts/test-truth.mts
+# What a company's own pages and its postings already say (RN_SITE_FACTS=1, off by default): where it is, how big, since when, what it raised, who leads there, a posting's pay and week, each with a look-alike that must not be taken; kept behind a member's own words, shown where such facts show, the line of companies to read, a whole night against made-up sites (huge, endless, looping pages), the paid page reader (off) and everything as before with the switch off.
+run truth2 env PORT="$PORT" npx tsx scripts/test-truth2.mts
+# A new rule of the leaders' reader is no news: the same pages read by the live reader (scripts/fixtures/leaders-live.json) and then by this one make no arrival, departure, move, alert, signal or gap, and give credits back only for who leads nothing there; the same when a release goes back and forward. Made-up pages, no network.
+run rule-news npx tsx scripts/test-rule-news.mts
+# Companies a scan brings in, and more open roles, each one findable.
+run new-companies npx tsx scripts/test-new-companies.mts
+run more-roles npx tsx scripts/test-more-roles.mts
+run freshten npx tsx scripts/test-fresh-ten.mts
 # Who decides when it is the COO: up to 200 people for every function, above that or with no size RevOps and Operations only,
 # the same on every page, path, tool and email (lib/decidesTitle.ts cooDecides).
 run coo npx tsx scripts/test-coo.mts
@@ -460,6 +503,8 @@ run practice-email npx tsx scripts/test-practice-email.mts
 # The "Claim your {company} seat" pilot (lib/claimMail.ts, lib/claimPilot.ts, owner 2026-12-17): the template's copy rules and subject; never a member, California, outside the United States, opted out, a role mailbox, a client company's domain, anyone the pilot emailed (one per person, the 90-day rule) or a member invited in the last 90 days, or an address at the weekly cap; 50 a day at most; the preview is exactly what is sent and nothing sends without the admin's tap; sent, opened (first-party) and claimed counts; Don't email me again; the link opens the right seat. In process, a fake email API, made-up data.
 run claim-mail npx tsx scripts/test-claim-mail.mts
 run signin env SIGNIN_PORT="$PORT" npx tsx scripts/test-signin.mjs
+# A renewed sign-in link (scripts/test-renewed-link.mts): new hires on a saved list, workflows and "A call ends" run once more with every member's link renewed. Every check of theirs holds, and every link they send signs that member in.
+run renewed-link npx tsx scripts/test-renewed-link.mts
 # Accessibility on the key screens (landing, sign-in, onboarding, Home, Pipeline, a company page, the plans): labels, names, alt text, visible focus, dialogs that hold focus and close on Escape.
 run a11y env A11Y_PORT="$PORT" npx tsx scripts/test-a11y.mts
 run model npx tsx scripts/test-model.mts
@@ -566,6 +611,10 @@ run blockfellow-warm2 env RN_WARM2=1 npx tsx scripts/test-blockfellow.mts
 run connectreq npx tsx scripts/test-connectreq.mts
 # Community as one row of tabs (owner, Dec 23, 2026; scripts/test-commpages.mts): who can open a door and in which order, Connected and its reasons, "Not now" the same as no answer yet end to end, the badge the tabs' numbers added up, old addresses, every action kept; then the pages in Chromium at 1440, 390 and 320 on a made-up world.
 run commpages env COMMPAGES_PORT="$PORT" npx tsx scripts/test-commpages.mts
+# Community, the faults a design review found (Dec 2026; scripts/test-commfaults.mts): pod Talk and board at full width, one way to count a pod, invite links that end, "By kind", someone who left, referral partner cards, Fractionals drawing people first; in Chromium at 1440 and 2380 on a made-up world (scripts/commFaultsWorld.mts).
+run commfaults env COMMFAULTS_PORT="$PORT" npx tsx scripts/test-commfaults.mts
+# Community in the look of Dec 28, 2026 behind RN_COMM3 (scripts/test-comm3.mts): tick several and invite, message a partner, add a company from the board, a pod's tabs, and off.
+run comm3 env COMM3_PORT="$PORT" npx tsx scripts/test-comm3.mts
 # Whose full name a member sees (owner, Dec 23, 2026; scripts/test-fullnames.mts): members who are connected, where both took part, from both sides for every reason; never for a referral nobody took or a team-up nobody answered; ended by hiding, leaving the directory, a block or a closed account; "Not now" the same as no answer yet; one name on every page. In process.
 run fullnames npx tsx scripts/test-fullnames.mts
 # No false precision (owner, 2026-11-25): no member-facing success percentage or predicted timeline on Your way in, Warm paths, Hiring now, Crystal Ball, the workflow step and the connector's ways_in; the score stays inside and members see Warm intro, Good path or Long shot. Pure, no seed.
@@ -695,6 +744,8 @@ run warmpaths npx tsx scripts/test-warmpaths.mts
 run tielabel npx tsx scripts/test-tielabel.mts
 # Invites and referrals as a contract (scripts/test-referrals.mts): the join through an invite link and its email through a fake mailer, the joiner linked to the inviter, the inviter's email once, the bonus once (replay, double sign-up and self-invite pay nothing extra), REFERRAL_LIMIT, and credits only, never Pro. In process.
 run referrals npx tsx scripts/test-referrals.mts
+# Merlin's old address (scripts/test-old-address.mts, lib/oldAddress.ts): a page opened on the host's own address goes to RN_PUBLIC_URL whole, the API stays, no loop and no other host, and a refused request there says where Merlin is. In process.
+run old-address npx tsx scripts/test-old-address.mts
 # Keepsakes (scripts/test-keepsakes.mts, lib/keepsakes, RN_KEEPSAKES; owner, Dec 2026): each rule on made-up data (founding, quill, giver and
 # its tiers, referral crystals, years, first invite, the pod hook, the Reputation Index seal and its published tiers), off changes nothing,
 # the tick stores every shelf with its version and rings the bell once a keepsake, the card and your own shelf with the faint ones, the
@@ -706,6 +757,10 @@ run keepsakes npx tsx scripts/test-keepsakes.mts
 # member's tap, by the same Add as every seat, never a seat twice; the badge only to its owner; the portal's counts; the logs; the key never
 # in the browser's code. In process.
 run rnlink npx tsx scripts/test-rnlink.mts
+# The card Revenue Nomad shows a member on its Overview page (scripts/test-rn-card.mts, lib/card, POST /api/v1/integrations/members/card, RN_CARD): off is
+# 404, the keys, 60 a minute and 10,000 a day with Retry-After, the test key's made-up samples, who is a member, Home's picks as each plan names
+# them, nothing changed by asking, nobody's name, email, phone or pay in an answer, a company set aside gone at once, lengths, logos. In process.
+run rn-card npx tsx scripts/test-rn-card.mts
 # Every outside connection against local fakes (scripts/test-connections.mts): Google connect and the contacts import, Gmail send only after the tap and never reading a message, Slack connect, document signing through the mailer, connecting Claude or ChatGPT, and Stripe's signed webhook (bad signatures refused, Pro once, replays change nothing). In process.
 run connections npx tsx scripts/test-connections.mts
 run robust env ROBUST_PORT="$PORT" npx tsx scripts/test-robust.mts
@@ -900,6 +955,11 @@ SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_ULTRA=off
   RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
   STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
   serve short-cards npx tsx scripts/test-short-cards.mts
+# The same screens with the first reply plan on Home (RN_FIRST_REPLY): its cards keep the same rules.
+SERVE_SEED="$JSEED" SERVE_STATE="$TMP/journey-state.json" RN_UI3=on RN_ULTRA=off RN_PROPOSALS=off RN_CLOSE_HIDDEN=1 RN_SOON=proposals,evidence RN_WORKFLOWS=1 RN_PROPOSALS2=1 RN_CONTRACTS2=1 RN_SCHEDULER=0 RN_FIRST_REPLY=1 \
+  RN_BILLING=1 STRIPE_SECRET_KEY=sk_test_bar_made_up STRIPE_WEBHOOK_SECRET=whsec_bar_made_up \
+  STRIPE_PRICE_MONTH=price_b_m STRIPE_PRICE_YEAR=price_b_y STRIPE_PRICE_CLOSE_MONTH=price_b_cm STRIPE_PRICE_CLOSE_YEAR=price_b_cy STRIPE_PRICE_TOPUP=price_b_top STRIPE_PRICE_AIPACK=price_b_ai \
+  serve short-cards-plan npx tsx scripts/test-short-cards.mts
 # How you get in (scripts/test-wayin.mts; owner, Dec 16, 2026, "UI issue"): one seat title everywhere ("Chief Marketing Officer -
 # Fractional" is "Fractional CMO", 27 variants), "Joshua is their Fractional CMO" with "Since May 2026" under it, a cold note never
 # counted as a way in and said by name ("Write to Alharith directly"), a named fractional who worked there leading a cold note on the
@@ -970,6 +1030,8 @@ run company-page npx tsx scripts/test-company-page.mts
 # The company page on one scroll and the menu of six places (owner, Dec 22, 2026; scripts/test-pages.mts): no tabs and one lime button at every stage and plan, everyone and the way in said once, every old ability reachable, no locked name in anything sent to a Free member, every old address landing in its place, counts equal to lists; in Chromium at 390, 820 and 1280 on a made-up world (scripts/pagesWorld.mts) on a server of its own.
 run pages env PAGES_PORT="$PORT" npx tsx scripts/test-pages.mts
 run lookalikes npx tsx scripts/test-lookalikes.mts
+# Likeness by weight (lib/like.ts, RN_LIKE2) against the older count of traits, on 200 made-up companies whose right answers are known; each rule by itself, the why line, and nothing changed while it is off.
+run like2 npx tsx scripts/test-like2.mts
 # The owner's data accuracy report (app/api/admin/accuracy, lib/table.ts accuracyReport): admins only, counts only (no name, website or About), each count on a made-up seed, and 40 random company ids, ids only. In process.
 run accuracy npx tsx scripts/test-accuracy.mts
 # The company page's facts put right where they show (owner, Dec 16, 2026): Key facts and the header open the fix sheet with a pencil, an admin's fix is
@@ -1065,10 +1127,14 @@ run steps npx tsx scripts/test-steps.mts
 # Postgres away. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run admin-steps npx tsx scripts/test-admin-steps.mts
 # Companies looking at fractionals (scripts/test-visitors.mts, lib/visitors, RN_VISITORS): off by default, the address never kept or said,
-# who is never looked up, no name on one source's word, a member's own client theirs alone, 3 others before anyone hears of a company and
-# 10 members at most, Wrong company and the owner's say, the scorecard, the screens, Off at once, closing, 60 days.
+# who is never looked up, no name on one source's word, 3 others looked at and 10 others with a place before anyone hears of a company, one
+# saved list a day with no member in it, 10 members at most, Wrong company and the owner's say, the scorecard, the screens, Off, closing, 60 days.
 # Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run visitors npx tsx scripts/test-visitors.mts
+# The new Who's looking page (scripts/test-look2.mts, app/post/ui3/look2, RN_LOOK2): off, nothing new is sent; what shows for what is picked,
+# with counts that are the rows'; no name to Free in anything the server sends; a private link's reader to its maker alone; day and month
+# ends; then a built server and Chromium at 390 and 1280. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run look2 env LOOK2_PORT="$PORT" npx tsx scripts/test-look2.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

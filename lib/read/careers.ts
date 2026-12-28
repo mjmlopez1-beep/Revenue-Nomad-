@@ -16,6 +16,8 @@
  */
 
 import { evergreenTitle, postingOld } from "../openings";
+import { TEACHING_WORK } from "../seniority";
+import { pastRecruiting } from "../tableFields";
 
 /** One role as the state keeps it (State.careerRoles[companyId].roles). */
 export interface CareerRole {
@@ -111,7 +113,7 @@ const ROLE_FN: [string, RegExp][] = [
   ["Legal", /\b(?:counsel|legal|paralegal)/i],
 ];
 export function roleFnOf(title: string | null | undefined): string | null {
-  const t = flat(title);
+  const t = flat(pastRecruiting(flat(title)));
   if (!t) return null;
   for (const [fn, re] of ROLE_FN) if (re.test(t)) return fn;
   return null;
@@ -187,7 +189,7 @@ export function readPosting(j: RawRole): PostingRead {
   if (!r) {
     const t = flat(j.title).slice(0, 120);
     const u = flat(j.url);
-    r = !t || !/^https?:\/\//i.test(u) ? { t: "", u, c: {}, f: null, l: false } : { t, u, c: postingCues(j.description), f: roleFnOf(t), l: !!leaderTitle(t) };
+    r = !t || !/^https?:\/\//i.test(u) ? { t: "", u, c: {}, f: null, l: false } : { t, u, c: postingCues(j.description), f: roleFnOf(t), l: !!leaderTitle(t) && !TEACHING_WORK.test(t) };
     readings.set(j, r);
   }
   return r;
@@ -232,6 +234,6 @@ export function careersView(rec: CareerRec | undefined, hidden: boolean, company
   const strip = (t: string) => (hidden && name.length >= 3 ? flat(t.replace(new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi"), "")).replace(/^[-|,:\s]+|[-|,:\s]+$/g, "") || "Open role" : t);
   return {
     at: rec.at,
-    roles: listed.map((r) => ({ title: strip(r.t), fn: r.f, lead: !!r.l, day: r.p ?? r.s, dayKind: r.p ? "posted" : "seen", url: hidden ? "locked" : r.u, ...(postingOld(r.p ?? r.s, nowMs, rec.at) ? { old: true as const } : {}), ...(r.c ? { cues: r.c } : {}) })),
+    roles: listed.map((r) => ({ title: strip(r.t), fn: r.f, lead: !!r.l && !TEACHING_WORK.test(r.t), day: r.p ?? r.s, dayKind: r.p ? "posted" : "seen", url: hidden ? "locked" : r.u, ...(postingOld(r.p ?? r.s, nowMs, rec.at) ? { old: true as const } : {}), ...(r.c ? { cues: r.c } : {}) })),
   };
 }

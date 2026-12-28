@@ -251,17 +251,11 @@ async function main() {
     await client.connect(a);
     const listed = (await client.listTools()).tools;
     const held = ["create_or_update_proposal", "draft_proposal_from_call", "send_proposal_for_signature", "send_document_for_signature", "get_proposal", "change_proposal"];
-    check(`${who}: the held tools are listed, described only as Coming soon`, held.every((n) => /^Coming soon: (Proposals|Contracts) isn't open on Merlin yet\./.test(listed.find((t) => t.name === n)?.description ?? "")), listed.filter((t) => held.includes(t.name)).map((t) => [t.name, t.description?.slice(0, 50)]));
+    // Not offered at all since 2026-12-28: the directories refuse a listed tool that doesn't work.
+    check(`${who}: none of the held tools is listed`, held.every((n) => !listed.some((t) => t.name === n)), listed.filter((t) => held.includes(t.name)).map((t) => t.name));
     for (const name of ["create_or_update_proposal", "draft_proposal_from_call", "send_proposal_for_signature", "send_document_for_signature"]) {
-      const r = (await client.callTool({ name, arguments: name === "send_proposal_for_signature" ? { proposal_id: "pr_madeup" } : {} })) as { content: { text: string }[]; isError?: boolean };
-      const raw = r.content?.[0]?.text ?? "";
-      let text = raw;
-      try {
-        text = String((JSON.parse(raw) as { error?: string }).error ?? raw);
-      } catch {
-        /* words */
-      }
-      check(`${who}: the ${name} tool says Coming soon`, !!r.isError && /^Coming soon: (Proposals|Contracts) isn't open on Merlin yet\./.test(text) && !/—/.test(text), raw);
+      const r = (await client.callTool({ name, arguments: name === "send_proposal_for_signature" ? { proposal_id: "pr_madeup" } : {} }).catch((e: Error) => ({ isError: true, content: [{ text: e.message }] }))) as { content: { text: string }[]; isError?: boolean };
+      check(`${who}: a call to ${name} is refused, and nothing is made`, !!r.isError, r.content?.[0]?.text);
     }
     await client.close();
   }

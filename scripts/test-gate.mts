@@ -151,8 +151,8 @@ console.log("\n4. One warm-path count; never a bulk offer above the balance");
   check("the import's answer reads warmPathCount", /warmPathCount\(useWarmShared\(\)\.data, paths\?\.lockedWays \?\? 0\)/.test(code("app/post/network/ConnectPanel.tsx")));
   check("an upload anywhere reads Warm Paths' list again (Home never stays 0)", /changed\.forEach\(\(f\) => f\(\)\)/.test(code("app/post/network/usePaths.ts")) && /onPathsChanged\(\(\) => void loadWarm\(true\)\)/.test(code("app/post/ui3/data.ts")));
   const warm = code("app/post/ui3/Warm.tsx");
-  check("Warm Paths' bulk open: the limit is what the balance (or today's opens) allows", /Math\.floor\(Math\.max\(0, me\.credits \?\? 0\) \/ COMPANY_PRICE\)/.test(warm) && /const short = limit < cos\.length/.test(warm));
-  check("past the limit the member picks, told 'Pick up to N'", /pickWords\(limit\)/.test(warm) && /export const pickWords = \(n: number\) => `Pick up to \$\{n\}\.`/.test(src("app/post/ui3/Warm.tsx")) && /disabled=\{!on && take\.length >= limit\}/.test(warm));
+  check("Warm Paths' bulk open: the limit is what the balance (or today's opens) allows", /Math\.floor\(Math\.max\(0, me\.credits \?\? 0\) \/ COMPANY_PRICE\)/.test(warm) && /const priced = cos\.filter\(\(i\) => !i\.c\.empty\);\s*const short = limit < priced\.length/.test(warm));
+  check("past the limit the member picks, told 'Pick up to N'", /pickWords\(limit\)/.test(warm) && /export const pickWords = \(n: number\) => `Pick up to \$\{n\}\.`/.test(src("app/post/ui3/Warm.tsx")) && /disabled=\{!on && picked\.length >= limit\}/.test(warm));
   // The offer for a member with 25 credits and 23 companies: 8, at 24 credits, never 69.
   const limit = Math.floor(25 / COMPANY_PRICE);
   check("25 credits, 23 companies: the offer is 8 for 24 credits", limit === 8 && limit * COMPANY_PRICE === 24 && limit * COMPANY_PRICE <= 25);

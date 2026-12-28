@@ -66,6 +66,7 @@ const TESTED: Tested[] = [
   { name: "Pick-list answers that earn a day", symbol: "SELL_EARN_MAX", file: "lib/table.ts", window: "rolling-24h", value: 5 },
   { name: "Pick-list answers saved a day", symbol: "SELL_SAVE_MAX", file: "lib/table.ts", window: "rolling-24h", value: 20 },
   { name: "Trial companies opened a day", symbol: "TRIAL_OPENS_DAILY", file: "lib/tableFields.ts", window: "utc-day", value: 40 },
+  { name: "Companies with nothing on file opened a day", symbol: "EMPTY_OPENS_DAILY", file: "lib/tableFields.ts", window: "utc-day", value: 40 },
   { name: "Fact fixes a day", symbol: "FIX_DAILY_MAX", file: "lib/tableFields.ts", window: "utc-day", value: 5 },
   { name: "find_company new companies a day (Free)", symbol: "REVEAL_DAILY_FREE", file: "lib/tableFields.ts", window: "rolling-24h", value: 25 },
   { name: "find_company new companies a day (Pro, trial)", symbol: "REVEAL_DAILY_PRO", file: "lib/tableFields.ts", window: "rolling-24h", value: 100 },
@@ -133,14 +134,23 @@ const REGISTERED: [string, string, string][] = [
   ["SHOWN_MAX", "lib/visitors/core.ts", "Members one company that looked is shown to, whoever they are; past it nobody else hears of it (checked at its edge in test-visitors)."],
   ["READER_DAILY", "lib/visitors/core.ts", "Different people a company may look at in a day before that day is left out of the pool; server only (test-visitors)."],
   ["ADDRESS_PEOPLE_DAILY", "lib/visitors/core.ts", "Different people one address may count for in a day; server only (test-visitors)."],
+  ["NETWORK_ASKS_DAILY", "lib/visitors/store.ts", "Paid questions of whose an address is, for one network in a day; past it only the free source is asked (checked at its edge in test-visitors)."],
+  ["NAMES_MONTH_MAX", "lib/visitors/core.ts", "Companies Who's looking names for one member in a calendar month, by plan: past it one is described, and the page says when the next names come (checked at its edge in test-visitors)."],
+  ["MEMBER_CREDITS_MAX", "lib/visitors/core.ts", "Firecrawl credits visits to one member's places may use in a calendar month, by plan, and never past a fifth of everyone's day or month (memberLimits): past it only the free source is asked (checked at its edges in test-visitors)."],
   ["SITES_MAX", "lib/visitors/core.ts", "Websites one member may add (RN_VISITORS_SITES); the answer says it (app/api/visitors/mine, checked in test-visitors)."],
   ["BODY_MAX", "lib/visitors/core.ts", "Bytes a website may send for one view; server only (test-visitors)."],
   ["LOOKUPS_DAILY", "lib/visitors/store.ts", "Free lookups in one day, everyone together; server only (test-visitors)."],
-  ["PAID_HITS_DAILY", "lib/visitors/store.ts", "Paid answers about a network in one day, 5 credits each, everyone together; server only (test-visitors)."],
-  ["PAID_HITS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: 200 answers, 1,000 credits; server only (test-visitors)."],
-  ["NETWORKS_DAILY", "lib/visitors/store.ts", "Networks whose kind is asked in one day, 1 credit each, everyone together; server only (test-visitors)."],
-  ["NETWORKS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: 100 credits; server only (test-visitors)."],
+  ["CREDITS_DAILY", "lib/visitors/store.ts", "Firecrawl credits Who's looking may use in one day for members' visits, all in, everyone together; server only (checked at its edge in test-visitors)."],
+  ["CREDITS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: 1,000 credits; server only (test-visitors)."],
+  ["NETWORKS_DAILY", "lib/visitors/store.ts", "Networks whose kind is asked in one day, 1 credit each and within CREDITS_DAILY, everyone together; server only (test-visitors)."],
+  ["NETWORKS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: as many as the month's credits, so those are what a month ends on; server only (test-visitors)."],
+  ["SELF_CREDITS_DAILY", "lib/visitors/store.ts", "Firecrawl credits Merlin's own pages may use in a day, beside members' CREDITS_DAILY and never out of it; server only (test-visitors)."],
+  ["SELF_CREDITS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: 200 credits beside members' 1,000, so 1,200 is the most a month can cost; server only (test-visitors)."],
+  ["NETWORKS_MEMBER_DAILY", "lib/visitors/store.ts", "Of NETWORKS_DAILY, what visits to one member's places may take: a fifth; server only (test-visitors)."],
+  ["SELF_NETWORKS_DAILY", "lib/visitors/store.ts", "Networks new to Merlin that its own pages may ask about in a day, beside members' own; server only (test-visitors)."],
+  ["SELF_NETWORKS_MONTH_MAX", "lib/visitors/store.ts", "The same in one month: 25; server only (test-visitors)."],
   ["LOOK_ALERTS_DAILY", "lib/visitors/tick.ts", "Slack posts about companies looking that one member gets in a day; server only (test-visitors)."],
+  ["BLOCK_LOOKUPS_DAILY", "lib/visitors/store.ts", "Free lookups one block of addresses may use in a day, so one line can't use up everyone's; server only (checked at its edge in test-visitors)."],
   ["SITE_LOOKUPS_DAILY", "lib/visitors/store.ts", "Free lookups one member's website may use in a day; server only (test-visitors)."],
   ["LOOKUPS_WAITING_MAX", "lib/visitors/store.ts", "Lookups under way at once; a visit past it is dropped; server only (test-visitors)."],
   ["ROWS_DAILY", "lib/visitors/store.ts", "Totals kept for one day, everyone together; server only (test-visitors)."],
@@ -226,6 +236,7 @@ const REGISTERED: [string, string, string][] = [
   ["DEAL_MONTHS_MAX", "lib/pipeline.ts", "Months a proposal runs at most; longer is Ongoing (refused in words, test-pipe2)."],
   ["DEAL_VALUE_MAX", "lib/pipeline.ts", "A deal's highest value (refused in words, test-pipeline2)."],
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
+  ["MONEY_LIMITS", "lib/moneyWords.ts", "Clients, agreements (for one client, and in all) and price changes kept in Money, and the most letters, dollars, hours, months and days of notice (each refused in words, test-money-store)."],
   ["CYCLES_MAX", "lib/money.ts", "Billing cycles worked out for one agreement: more than thirty years of months."],
   ["PIPELINE_ADD_MAX", "lib/pipeline.ts", "Companies one Add to pipeline takes (said in words)."],
   ["MAX_FILES", "lib/storage.ts", "Files a storage report counts."],
@@ -262,6 +273,13 @@ const REGISTERED: [string, string, string][] = [
   ["CLAUDE_NEW_DAILY", "lib/google/types.ts", "New entries a day from the member's assistant."],
   ["NOT_SEATS_MAX", "lib/google/types.ts", "'Not a seat' marks kept."],
   ["DRAFT_CLIENTS_MAX", "lib/setupDraft.ts", "Clients in a set-up draft."],
+  // Clients from their SOW (RN_MONEY_SOW): each one is walked in scripts/test-money-sow.mts, with the words the member reads.
+  ["SOW_READS_MAX", "lib/moneySow/reads.ts", "SOWs Anthropic reads for one member a month. Past it Merlin's own rules read the file, and say so."],
+  ["SOW_SITE_READS_MAX", "lib/moneySow/reads.ts", "The same for everyone together: a cap on the cost."],
+  ["SOW_PAGES_MAX", "lib/moneySow/text.ts", "Pages of one file (\"This file is over 60 pages. Upload the SOW on its own.\")."],
+  ["SOW_LETTERS_MAX", "lib/moneySow/text.ts", "Letters of one file, about 60 full pages: the same words."],
+  ["SOW_DRAFTS_MAX", "lib/moneySow/draft.ts", "Clients waiting to be checked (\"You have 60 clients waiting to be checked. Check a few, then add more.\")."],
+  ["APP_CLIENTS_MAX", "lib/moneySow/sent.ts", "Clients in one add_my_clients call from the member's Claude or ChatGPT."],
   ["DRAFT_VALUES_MAX", "lib/setupDraft.ts", "Values a set-up draft field takes."],
   ["MAX_TEXT", "lib/linkedin/read.ts", "Characters read from a LinkedIn file."],
   ["MAX_SMALL", "lib/linkedin/read.ts", "Characters in a small LinkedIn field."],
@@ -299,6 +317,7 @@ const REGISTERED: [string, string, string][] = [
   ["MAX_BYTES", "lib/scan/sources/ats.ts", "Bytes read from a job board."],
   ["MAX_ROLES", "lib/scan/collect.ts", "Roles a scan keeps."],
   ["MAX_BYTES", "lib/logo.ts", "Bytes of a logo."],
+  ["CARD_PER_DAY", "lib/card/keys.ts", "Answers a day for one of Revenue Nomad's keys (429 with Retry-After, checked at its edge in test-rn-card). No member meets it."],
   ["QUEUE_MAX", "lib/logo.ts", "Logos waiting to be read."],
   ["MAX_ASPECT", "lib/logo.ts", "A logo's widest shape."],
   ["ANSWER_MAX", "lib/preview.ts", "Characters in a preview answer."],
@@ -333,12 +352,19 @@ const REGISTERED: [string, string, string][] = [
   ["UNKNOWN_CAP", "lib/radar/match.ts", "An unknown fact's weight, at most."],
   ["RADAR_DAY_MAX", "lib/radar/types.ts", "Crystal Ball deliveries a day."],
   ["RADAR_ROLLUP_MAX", "lib/radar/types.ts", "Rows in a Crystal Ball roll-up."],
+  ["NEW_POSTINGS_MAX", "lib/about/afterScan.ts", "Postings of new companies read right after a scan, inside the day's."],
   ["DAILY_LIMIT", "lib/about/run.ts", "Sites read a run."],
   ["ABOUT_MAX", "lib/about/extract.ts", "Characters of an About read from a site."],
   ["MAX_BYTES", "lib/about/fetch.ts", "Bytes of a page read."],
   ["ROBOTS_MAX", "lib/about/fetch.ts", "Bytes of a robots.txt read."],
   ["MAX_REDIRECTS", "lib/about/fetch.ts", "Redirects followed."],
   ["ABOUT_DAILY_LIMIT", "lib/about/types.ts", "Sites read a day."],
+  ["POSTINGS_NIGHT_MAX", "lib/facts/postings.ts", "Open postings read a night (RN_SITE_FACTS)."],
+  ["PAID_NIGHT_MAX", "lib/facts/paid.ts", "Pages bought a night (RN_PAID_READER, off)."],
+  ["PAID_COMPANY_MAX", "lib/facts/paid.ts", "Pages bought for one company in one run."],
+  ["MAX_CHARS", "lib/facts/paid.ts", "Characters of a bought page read."],
+  ["LEADERS_MORE_MAX", "lib/leaders/types.ts", "People kept beside each function's leader (RN_SITE_FACTS)."],
+  ["CARD_LINES_MAX", "lib/leaders/extract.ts", "Lines of one page read for people (RN_SITE_FACTS): a longer page gives nobody."],
   ["EVIDENCE_LIMITS", "lib/evidence/types.ts", "Cases and their parts kept."],
   ["CLIENT_MAX", "lib/mcp/oauth.ts", "Registered connector clients kept."],
   ["ALERT_MAX", "lib/mcp/alerts.ts", "Saved views a member keeps (refused in words)."],
@@ -480,6 +506,7 @@ const MEMBERS = [
   member("m_find", "Fay Finder"),
   member("m_miss", "Milo Misser"),
   member("m_tri", "Tia Trial"),
+  member("m_bare", "Bay Blank"),
   member("m_pro", "Pat Prolific"),
   member("m_poor", "Pom Pennyless"),
   member("m_add", "Ada Adder"),
@@ -502,6 +529,8 @@ const co = (id: string, name: string, site: string, fields: Record<string, strin
 const companies = [
   // Gridline: locked for most members (find_company, the trial's opens, a Free unlock).
   ...Array.from({ length: NG }, (_, k) => co(`c_g${pad(k)}`, `Gridline ${pad(k)} Works`, `gridline${pad(k)}.example`, { industry: "SaaS", employees: "51-200", hq: "Austin, TX" })),
+  // Barrenco: nothing on file but the name and the website, so each opens for 0 credits (EMPTY_OPENS_DAILY).
+  ...Array.from({ length: 42 }, (_, k) => co(`c_b${pad(k)}`, `Barrenco ${pad(k)} Mills`, `barrenco${pad(k)}.example`)),
   // Earnco: no HQ and no LinkedIn yet, so each takes two facts that earn (neither is a pick-list answer).
   ...Array.from({ length: 14 }, (_, k) => co(`c_e${pad(k)}`, `Earnco ${pad(k)} Labs`, `earnco${pad(k)}.example`)),
   // Pickco: no pick-list answers yet.
@@ -616,6 +645,7 @@ const live: Record<string, number> = {
   SELL_EARN_MAX: Number(valueText("lib/table.ts", "SELL_EARN_MAX")),
   SELL_SAVE_MAX: Number(valueText("lib/table.ts", "SELL_SAVE_MAX")),
   TRIAL_OPENS_DAILY: F.TRIAL_OPENS_DAILY,
+  EMPTY_OPENS_DAILY: F.EMPTY_OPENS_DAILY,
   FIX_DAILY_MAX: F.FIX_DAILY_MAX,
   REVEAL_DAILY_FREE: t.REVEAL_DAILY_FREE,
   REVEAL_DAILY_PRO: t.REVEAL_DAILY_PRO,
@@ -733,6 +763,27 @@ console.log(`\nPick-list answers: ${live.SELL_EARN_MAX} earn a day, ${live.SELL_
   at(T0 + DAY + MIN);
   const r2 = await refused("m_pick", { type: "fill", ...C(picks[live.SELL_SAVE_MAX][0], picks[live.SELL_SAVE_MAX][1]), value: picks[live.SELL_SAVE_MAX][2] });
   eq("24 hours later: it goes in", r2, "");
+  at(T0);
+}
+
+/* ---------- 40 companies with nothing on file a UTC day, on every plan ---------- */
+console.log(`\nA member opens ${F.EMPTY_OPENS_DAILY} companies with nothing on file a UTC day`);
+{
+  const N = F.EMPTY_OPENS_DAILY;
+  const one = (k: number) => ({ type: "unlock" as const, ...C(`c_b${pad(k)}`, "identity") });
+  const shown = async () => (await view("m_bare")).companies.filter((c) => /^Barrenco/.test(c.name) && !c.hidden).length;
+  const c0 = await credits("m_bare");
+  await act("m_bare", { type: "unlockMany", items: Array.from({ length: N - 1 }, (_, k) => C(`c_b${pad(k)}`, "identity")) });
+  eq(`below: ${N - 1} open for 0 credits`, [await shown(), await credits("m_bare")], [N - 1, c0]);
+  const two = await refused("m_bare", { type: "unlockMany", items: [C(`c_b${pad(N - 1)}`, "identity"), C(`c_b${pad(N)}`, "identity")] });
+  check("  two more in one go are refused whole, and it says 1 is left", two === F.emptyOpensOver(1) && /open 1 more company /.test(two) && plain(two) && (await shown()) === N - 1, two);
+  eq(`at: the ${N}th opens`, [await refused("m_bare", one(N - 1)), await shown()], ["", N]);
+  const over = await refused("m_bare", one(N));
+  check(`above: the ${N + 1}st is refused in plain words, nothing spent`, over === "You opened 40 today. More open tomorrow." && plain(over) && (await shown()) === N && (await credits("m_bare")) === c0, over);
+  at(nextMidnight(T0) - 30_000);
+  eq("30 seconds before UTC midnight: still refused", await refused("m_bare", one(N)), F.EMPTY_OPENS_USED);
+  at(nextMidnight(T0) + 30_000);
+  eq("30 seconds after UTC midnight: the next one opens, and the others stay open", [await refused("m_bare", one(N)), await shown()], ["", N + 1]);
   at(T0);
 }
 

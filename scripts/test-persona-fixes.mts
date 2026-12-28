@@ -95,14 +95,14 @@ async function main() {
   check("the seed covers both: functions with open roles that fit, and functions with none", some >= 2 && none >= 1, { some, none });
   check("a role first seen on the 31st kept day (the made-up seed's roles) still shows: the day-one rows aren't lost between the ranges", some >= 2);
   const pvSome = A.previewLine({ match: 14, hiring: 3, view: { name: "x", n: 24 }, fn: "Marketing", outside: 2 }, 3);
-  check('onboarding promises only roles in the member\'s function: "3 companies that fit your ideal client are hiring for Marketing now"', pvSome === "3 companies that fit your ideal client are hiring for Marketing now. Crystal Ball lists them today.", pvSome);
+  check('onboarding promises only roles in the member\'s function: "3 companies that fit your ideal client are hiring a Marketing leader now"', pvSome === "3 companies that fit your ideal client are hiring a Marketing leader now. Crystal Ball lists them today.", pvSome);
   const pvNone = A.previewLine({ match: 14, hiring: 0, view: { name: "x", n: 24 }, fn: "Marketing", outside: 8 }, 3);
-  check("none in the member's function: it says so, and offers the nearest set (roles outside the ideal client, in Hiring now)", /^14 companies fit\. None is hiring for Marketing right now/.test(pvNone) && / 8 companies outside your ideal client are hiring\. They are in Crystal Ball, under Role posted\.$/.test(pvNone), pvNone);
+  check("none in the member's function: it says so, and offers the nearest set (roles outside the ideal client, in Hiring now)", /^14 companies fit\. None is hiring a Marketing leader right now/.test(pvNone) && / 8 companies outside your ideal client are hiring\. They are in Crystal Ball, under Role posted\.$/.test(pvNone), pvNone);
   // fix3 #9: one company read "1 company outside your ideal client is, in Hiring now."
   const pvOne = A.previewLine({ match: 78, hiring: 0, view: null, fn: "Sales", outside: 1 }, 3);
-  check("one company outside the ideal client reads as a sentence", pvOne === "78 companies fit. None is hiring for Sales right now; Crystal Ball adds one the day it opens. 1 company outside your ideal client is hiring. It is in Crystal Ball, under Role posted.", pvOne);
+  check("one company outside the ideal client reads as a sentence", pvOne === "78 companies fit. None is hiring a Sales leader right now; Crystal Ball adds one the day it opens. 1 company outside your ideal client is hiring. It is in Crystal Ball, under Role posted.", pvOne);
   const pvView = A.previewLine({ match: 14, hiring: 0, view: { name: "x", n: 24 }, fn: "Marketing", outside: 0 }, 3);
-  check("none anywhere: the nearest set is the first saved view", /None is hiring for Marketing right now/.test(pvView) && /Your first saved view lists 24 that may need Marketing next\./.test(pvView), pvView);
+  check("none anywhere: the nearest set is the first saved view", /None is hiring a Marketing leader right now/.test(pvView) && /Your first saved view lists 24 that may need Marketing next\./.test(pvView), pvView);
   check("the onboarding preview reads the day-one count, never every function's hiring", /hiring: c\.roles\.yours/.test(src("app/onboard/audit.ts")));
   check("Crystal Ball's ideal-client rule is the shared one (lib/idealClient.ts crystalFits)", /return crystalFits\(icp, factsOf\(co\)\)/.test(src("lib/radar/match.ts")));
   check("dayOneCounts: no function, nothing promised", JSON.stringify(IC.dayOneCounts(null, null, [{ facts: {}, openFns: ["Sales"] }])) === JSON.stringify({ yours: 0, otherFns: 0, yoursOutside: 0 }));

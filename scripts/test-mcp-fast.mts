@@ -295,7 +295,7 @@ const READS: [string, unknown][] = [
   ["list_open_roles", { function: "Sales", hq: "Texas" }],
   ["rate_benchmarks", { function: "Sales" }],
   ["my_account", {}],
-  ["alerts", { action: "list" }],
+  ["my_saved_searches", {}],
   ["my_network", {}],
   ["todays_moves", {}],
   ["my_pipeline", {}],
@@ -411,27 +411,47 @@ const label = ([tool, args]: [string, unknown]) => `${tool}${Object.keys(args as
     [a, "search_companies", {}], [a, "search_companies", { offset: 10 }], [a, "search_companies", { offset: 20 }], [a, "search_companies", { offset: 30 }], [a, "search_companies", { offset: 40 }],
     [b, "search_companies", { hq: "Texas" }], [b, "list_open_roles", {}], [b, "my_account", {}], [c, "find_clients", {}], [c, "search_companies", { sort: "name" }],
   ];
-  let least = Infinity;
-  let wait = Infinity;
-  for (let go = 0; go < 4 && (go < 1 || least > BAR || wait > 2 * BAR); go++) {
-    await somebodySaves();
-    const r = await hold(async () => {
-      const ten = Promise.all(TEN.map(([m, t, x]) => call(m, t, x)));
-      // A page beside them, in ten short stretches as many a page is.
-      let late = 0;
-      for (let i = 0; i < 10; i++) {
-        const t0 = cpuMs();
+  /**
+   * The ten, and a page beside them that asks for its next short stretch again and again until all ten are done. `ends`: the
+   * most calls that finished while it waited for one stretch. `share`: its longest wait, in calls: the thread's time in that
+   * wait against a tenth of what all ten took, so a slower machine reads the same. `late`: that wait in ms, said and not judged.
+   */
+  const beside = () =>
+    hold(async () => {
+      const from = cpuMs();
+      let done = 0;
+      const ten = Promise.all(TEN.map(([m, t, x]) => call(m, t, x).finally(() => done++)));
+      let [ends, late, asked] = [0, 0, 0];
+      while (done < TEN.length) {
+        const [t0, d0] = [cpuMs(), done];
         await Steps.inTurn();
         late = Math.max(late, cpuMs() - t0);
+        ends = Math.max(ends, done - d0);
+        asked++;
       }
       await ten;
-      return late;
+      return { ends, late, asked, share: late / ((cpuMs() - from) / TEN.length) };
     });
+  const saying = (x: { ends: number; late: number; asked: number; share: number }) => `at most ${x.ends} of the ten ended in one wait, ${x.share.toFixed(1)} calls' work, ${Math.round(x.late)} ms, over ${x.asked} waits`;
+  let least = Infinity;
+  let page = { ends: Infinity, late: Infinity, asked: 0, share: Infinity };
+  const fine = (x: typeof page) => x.ends <= 2 && x.share <= 2;
+  for (let go = 0; go < 4 && (go < 1 || least > BAR || !fine(page)); go++) {
+    await somebodySaves();
+    const r = await beside();
     least = Math.min(least, r.ms);
-    wait = Math.min(wait, r.v);
+    if (!fine(page)) page = r.v;
   }
   check(`ten calls side by side from three members: the thread is never held longer than ${BAR} ms`, least <= BAR, `${Math.round(least)} ms`);
-  check("and a page's next stretch waits for one or two of theirs, never for all ten", wait <= 2 * BAR, `${Math.round(wait)} ms`);
+  check("and a page's next stretch waits for one or two of theirs, never for all ten", fine(page), saying(page));
+  console.log(`     ${saying(page)}`);
+  // The check itself sees a page left waiting: the calls as they were, giving nothing back on their way.
+  process.env.RN_CONN_FAST = "off";
+  await somebodySaves();
+  const stood = (await beside()).v;
+  delete process.env.RN_CONN_FAST;
+  if (N >= 12_000) check("with the calls giving no time back (RN_CONN_FAST=off) the page stands behind more of them: the check sees what it is for", !fine(stood) && stood.ends > 2, saying(stood));
+  console.log(`     ${saying(stood)}`);
 }
 {
   // One clock a turn (lib/stateCopy.ts): ten runs that begin together and four tables beside them, every piece a millisecond.

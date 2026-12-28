@@ -669,7 +669,7 @@ check("  a sort the companies list offers", M.sortsFor("companies").some((s) => 
 
 console.log("\nBuying signals (the new design)");
 const U = await import("../app/post/ui3/model");
-const coI = (funding: unknown) => ({ c: { id: "x", name: "x", funding, friendly: { fractional: 0, services: 0, functions: [] }, engagements: [], cells: {} }, engs: [], fnState: { hired: [], hiring: [], story: [] } }) as unknown as import("../app/post/model").CoInfo;
+const coI = (funding: unknown) => ({ c: { id: "x", name: "x", funding, friendly: { fractional: 0, services: 0, functions: [] }, engagements: [], cells: {} }, engs: [], fnState: { hired: [], hiring: [], story: [] }, hiringFns: [] }) as unknown as import("../app/post/model").CoInfo;
 const sigR = U.buyingSignals(coI({ raises: [{ on: daysAgo(40), amount: "$4.75M", usd: 4750000, round: "equity", source: "SEC filing" }], last: daysAgo(40) }), { function: "Sales" }).find((x) => x.key === "raised");
 eq("a raise is a buying signal, said as a fact", [sigR?.label, sigR?.on, /^Raised \$4\.75M in [A-Z][a-z]{2} \d{4}$/.test(sigR?.value ?? "")], ["Raised in the last 12 months", true, true]);
 check("  none on file: no raise signal", !U.buyingSignals(coI(undefined), { function: "Sales" }).some((x) => x.key === "raised"));

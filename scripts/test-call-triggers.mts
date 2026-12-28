@@ -15,6 +15,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { RENEWED, deadLinks, renewedTokens, sent, signedLinks, tokNow } from "./renewedLinks.mts";
 // Ultra and the proposal builder (RN_ULTRA, RN_PROPOSALS) are off by default in code. This suite tests them as built, so it
 // turns them on when they are unset, as scripts/test-all.sh does; the production defaults are checked in scripts/test-wffix.mts.
 process.env.RN_ULTRA ??= "on";
@@ -49,6 +50,7 @@ writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
     ledger: [],
+    ...renewedTokens(seed.members),
     values: {},
     // Jordan opened Cedar and Pine and Northwind, not Halcyon Freight (on Close it opens all the same). Riley opened Larkspur.
     unlocks: { "c_cedar.identity": ["mem_jordan"], "c_north.identity": ["mem_jordan"], "c_lark.identity": ["mem_riley"] },
@@ -203,6 +205,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   calls.push({ url, method, headers, body });
   if (url.startsWith(MAIL)) {
+    sent.push(String(body.text), String(body.html));
     mails.push({ to: (body.to as string[])[0], subject: String(body.subject), text: String(body.text), html: String(body.html) });
     return J(200, { id: "fake" });
   }
@@ -287,9 +290,9 @@ async function main() {
   const n = await import("../lib/notify");
   const T = t.tableInternals;
   const act = (tok: string, a: Record<string, unknown>) => t.perform(tok, a as never) as Promise<{ message: string; workflows?: import("../lib/workflows/types").WorkflowsView }>;
-  const JT = "tok-jordan-0001";
-  const RT = "tok-riley-0001";
-  const FT = "tok-free-0001";
+  const JT = tokNow("tok-jordan-0001");
+  const RT = tokNow("tok-riley-0001");
+  const FT = tokNow("tok-free-0001");
   const settle = async () => {
     for (let i = 0; i < 6; i++) {
       await n.settled();
@@ -532,6 +535,13 @@ async function main() {
   check("off: a new call runs nothing, and no recorder is asked", (await C.callTick(t0 + 50 * MIN)) === 0 && calls.length === nOff);
   check("off: get_call_pack refuses", /switched on/.test(await refused(C.callPack(T.memberIndex(await t.loadSeed(), await t.loadState()).byId.get("mem_jordan")!, pack!.id))));
   process.env.RN_CALL_TRIGGERS = "1";
+
+  /* ---------- the links that were sent ---------- */
+  {
+    const links = signedLinks(sent.join("\n"));
+    const dead = await deadLinks(links);
+    check(`every signed link sent (${links.length}) opens, signed in as the member it was sent to${RENEWED ? ", whose sign-in link was renewed" : ""}`, links.length > 0 && !dead.length, dead);
+  }
 
   /* ---------- purge and the export ---------- */
   console.log("\nPurge and the export");

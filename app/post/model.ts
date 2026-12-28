@@ -6,6 +6,7 @@
  * locked (someone added it) or visible.
  */
 import type { Cell, CompanyRec, EngagementRec, Friendly, Icp, Me, PersonRec } from "@/lib/tableTypes";
+import { ANY, LIKE_KEYS, LIKE_RULE, likeness, starts2, type LikeFacts, type LikeKey } from "@/lib/like";
 import { fitParts, icpIsBlank, nearIcp, type FitFacts } from "@/lib/idealClient";
 import {
   BUSINESS_MODELS, ENGAGEMENT_TYPES, FRACTIONAL_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES,
@@ -13,6 +14,7 @@ import {
   REFERRAL_BONUS, INDUSTRY_GROUPS, industryWords, fieldDef, picksOf, PERSON_BUNDLE, PERSON_DETAILS, SEAT_BUNDLE, standardIndustries, standardList, COMPANY_PRICE, COMPANY_PRICE_SAY,
   isSharedHost, linkedinKey,
 } from "@/lib/tableFields";
+import { NOTHING_HERE } from "@/lib/priceWords";
 import { normalizeHq } from "@/lib/geo";
 import { bandSay, employeesAsked, hqWords, revenueAsked, revenueFit } from "@/lib/ask";
 import { HIRED_DEFAULT_WINDOW, HIRED_WINDOWS, cleanWindow, fnLeader, hireMonth, hireWhat, monthsAgo, startMs, startWords, windowPhrase, windowWords } from "@/lib/hired";
@@ -20,8 +22,9 @@ import { isFractionalLead, isFullTimeLead, ledFullTimeWords, onTheTeamWords, typ
 import { CRYSTAL_FREE_TODAY } from "@/lib/radar/types";
 import { raisedWithin } from "@/lib/funding/types";
 import { isFullTimeRole, onePerKey, roleKey, wantsFullTime } from "@/lib/matchRules";
-import { companyHiring, countsAsDemand, groupOf } from "@/lib/oppKind";
-import { roleExpired } from "@/lib/roleLevel";
+import { groupOf, throughAnother } from "@/lib/oppKind";
+import { companyHiringNow, openOnFile, openRoleNow, postingUp } from "@/lib/openNow";
+import { OPEN_DAYS, evergreenTitle, postingOld } from "@/lib/openings";
 import { rememberLogo } from "@/app/ui/logoIds";
 import { inSlices } from "@/lib/viewWire";
 import { count, each, firstOf, pick, runSync, type Steps } from "@/lib/stepping";
@@ -109,6 +112,8 @@ export interface CoInfo {
    * added), `hiring` an open role and nothing else yet, `story` only member stories mention it.
    */
   fnState: { hired: string[]; hiring: string[]; story: string[] };
+  /** Every function the company is hiring in now (lib/openNow.ts), one they hired in before included. */
+  hiringFns: string[];
   /** Company-level people, then people tied to an engagement. */
   people: { p: PersonRec; e: EngagementRec | null }[];
   /** The most recent, most informative engagement. */
@@ -255,20 +260,21 @@ export const waitWords = (cover: string | null | undefined) => (cover && cover.s
 export const ADD_AFTER_NAME = "Unlock their name and title first. Then you can add what you know about them.";
 
 /**
- * An open role for the purpose of buying it: its role, its posting and its posted rate are one
+ * An open role for the purpose of buying it, and for telling a posting from a seat somebody held. It never says the company
+ * is hiring now: that is isDemandRole and isHiringRole (lib/openNow.ts). Its role, its posting and its posted rate are one
  * purchase (and at a hidden company, Unlock company buys all three). A role the scan follows is
  * open until it closes.
  */
-export const isOpenRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
-/** An open role that says someone is hiring now: still seen by the last scan, listed in the last 180 days or still on their board, and a job rather than an open application (lib/roleLevel.ts roleExpired). */
-export const isLiveRole = (e: EngagementRec) => isOpenRole(e) && !roleExpired(e, Date.now());
+export const isOpenRole = (e: EngagementRec) => openOnFile(e);
+/** The posting is up, whoever's it is (lib/openNow.ts listedNow): seen by the last scan, listed in the last 180 days or still on their board, and a job rather than an open application. */
+export const isLiveRole = (e: EngagementRec) => postingUp(e);
 /**
  * Active demand (lib/oppKind.ts): an open role at a direct end client, or a confirmed engagement through an intermediary
  * (labeled "Through {intermediary}"). Hiring now, its counts and the connector's lists count only these.
  */
-export const isDemandRole = (e: EngagementRec) => isLiveRole(e) && countsAsDemand(e.kind);
+export const isDemandRole = (e: EngagementRec) => openRoleNow(e);
 /** The company the role is filed under is hiring: a direct client's open role. A listing through an intermediary never counts for the poster. */
-export const isHiringRole = (e: EngagementRec) => isLiveRole(e) && companyHiring(e.kind);
+export const isHiringRole = (e: EngagementRec) => companyHiringNow(e);
 /** An open listing from a talent network, a fractional firm, a marketplace or a staffing firm with no client named: its own group, never hiring now. */
 export const isNetworkListing = (e: EngagementRec) => isOpenRole(e) && groupOf(e.kind) === "network";
 /** A full-time job (lib/matchRules.ts isFullTimeRole): its type or its title says so. Never a fractional match. */
@@ -495,13 +501,14 @@ function infoOf(c: CompanyRec): CoInfo {
   const f = c.friendly;
   // What is on file for each function. The server sends open-role functions apart (friendly.hiring)
   // from this round on. Until then they are in friendly.functions, and a seat's own cells tell them apart.
-  const openFns = new Set(engs.filter(isLiveRole).map(fnOfSeat).filter((x): x is string => !!x));
+  const openFns = new Set(engs.filter(isHiringRole).map(fnOfSeat).filter((x): x is string => !!x));
   const heldFns = new Set(engs.filter(isHire).map(fnOfSeat).filter((x): x is string => !!x));
   const hired: string[] = [];
   for (const fn of f.functions) if (!hired.includes(fn) && (f.hiring || heldFns.has(fn) || !openFns.has(fn))) hired.push(fn);
   // A seat a member added counts as a hire whatever its type (the server counts it from this round on).
   for (const fn of heldFns) if (!hired.includes(fn)) hired.push(fn);
-  const hiring = (f.hiring ?? [...openFns]).filter((fn) => !hired.includes(fn));
+  const hiringFns = [...(f.hiring ?? openFns)];
+  const hiring = hiringFns.filter((fn) => !hired.includes(fn));
   const story: string[] = [];
   for (const e of engs) {
     const fn = fnOfSeat(e);
@@ -534,8 +541,8 @@ function infoOf(c: CompanyRec): CoInfo {
   const liCell = shown(c.cells.linkedin);
   const li = linkedinKey(liCell) ?? (website ? linkedinKey(website) : null);
   // "SaaS · $1M–$5M · 11–50 · TX": the free facts, in place of the name's subline (the HQ is its region here).
-  const teaser = c.hidden ? [shown(c.cells.industry), shown(c.cells.revenue), shown(c.cells.employees), shown(c.cells.hq)].filter(Boolean).join(" · ") : "";
-  const info = { c, domain, fns, fnState: { hired, hiring, story }, people, latest, engs, locked, unlockedByMe, teaser, hay: "", nameHay, li, leads: c.leads?.fns ?? [] };
+  const teaser = c.hidden ? [shown(c.cells.industry), shown(c.cells.revenue), shown(c.cells.employees), shown(c.cells.hq)].filter(Boolean).join(" · ") || (c.empty ? NOTHING_HERE : "") : "";
+  const info = { c, domain, fns, fnState: { hired, hiring, story }, hiringFns, people, latest, engs, locked, unlockedByMe, teaser, hay: "", nameHay, li, leads: c.leads?.fns ?? [] };
   // The search text is read only once a search is typed: worked out then, once (a few thousand companies' cells joined).
   let hay: string | undefined;
   Object.defineProperty(info, "hay", {
@@ -643,7 +650,7 @@ export function recentSeats(i: CoInfo): number {
  * A plain label for how fractional friendly a company is (the score still sorts). Every tier
  * is an outline chip. The solid ember "Hiring now" chip is the record header's alone (see Fit).
  */
-export function fitTier(f: Friendly, engs: number, closedPosting = false, going = false): { label: string; cls: string } {
+export function fitTier(f: Friendly, engs: number, closedPosting = false, going = false, left: LeftSeat = "fulltime"): { label: string; cls: string } {
   if (f.open) return { label: "Hiring now", cls: "t-hiring" };
   if (f.fractional >= 2 || f.functions.length >= 2) return { label: "Repeat hirer", cls: "t-repeat" };
   if (f.recent) return { label: "Recent seat", cls: "t-recent" };
@@ -653,7 +660,8 @@ export function fitTier(f: Friendly, engs: number, closedPosting = false, going 
   if (f.fractional || f.services) return { label: "Past seat", cls: "t-past" };
   // They went looking for a fractional, but nobody is on file in the seat: not a hire, and not a story.
   if (closedPosting) return { label: "Posting closed", cls: "t-past" };
-  if (engs > 0) return { label: "Full-time only", cls: "t-story" };
+  // What is left is named by what it is (leftOver): a posting that no longer says they are hiring is not a full-time seat.
+  if (engs > 0) return { label: LEFT_LABEL[left], cls: "t-story" };
   return { label: "No seats", cls: "t-none" };
 }
 
@@ -671,6 +679,69 @@ export function lastClosedPosting(i: CoInfo): EngagementRec | null {
 /** "Dec 8", in the viewer's time zone (the year when it isn't this year). */
 const shortDay = (d: Date) => d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(d.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}) });
 
+/**
+ * What a seat record is at a company with no fractional hire, no service and no live open role on file. Read from the
+ * record itself, never guessed from what is left over:
+ *   unseen       an open posting the last clean scan of its job board did not list
+ *   posting      any other open posting that is no sign of hiring now (old, an open application, a role at another company)
+ *   closed       a posting that came down with nobody named
+ *   unconfirmed  a seat nobody has confirmed yet
+ *   story        a member's success story
+ *   fulltime     a seat whose type says it was not fractional
+ *   seat         anything else: a seat, and nothing more is said of it
+ */
+export type LeftSeat = "unseen" | "posting" | "closed" | "unconfirmed" | "story" | "fulltime" | "seat";
+export function leftKind(e: EngagementRec): LeftSeat {
+  if (isOpenRole(e)) return e.unseen ? "unseen" : "posting";
+  if (e.source === "Demand scan" && !known(e.cells.operator)) return "closed";
+  if (e.unconfirmed) return "unconfirmed";
+  if (e.source === "Member success story") return "story";
+  const type = shown(e.cells.type);
+  return type && !FRACTIONAL_TYPES.includes(type) ? "fulltime" : "seat";
+}
+const LEFT_LABEL: Record<LeftSeat, string> = { unseen: "Posting on file", posting: "Posting on file", closed: "Posting closed", unconfirmed: "Unconfirmed seat", story: "Full-time only", fulltime: "Full-time only", seat: "Seat on file" };
+/** What speaks for the company when nothing better is on file: a posting first, then a member story, a full-time seat, any other seat, an unconfirmed one. */
+const LEFT_ORDER: readonly LeftSeat[] = ["unseen", "posting", "closed", "story", "fulltime", "seat", "unconfirmed"];
+export function leftOver(i: Pick<CoInfo, "engs">): LeftSeat {
+  const has = new Set(i.engs.map(leftKind));
+  return LEFT_ORDER.find((k) => has.has(k)) ?? "seat";
+}
+/** The company's tier (fitTier) from its own records: every chip and the connector read this one. */
+export const fitTierOf = (i: CoInfo, f: Friendly = i.c.friendly) => fitTier(f, i.engs.length, !!lastClosedPosting(i), seatHeldNow(i), leftOver(i));
+
+/** Why an open posting on file is no sign of hiring now, in one sentence. */
+function postingWhy(e: EngagementRec, many: boolean): string {
+  const it = many ? "latest job posting" : "job posting";
+  if (e.unseen) return `The last scan of the job board did not list the ${it} on file here.`;
+  if (throughAnother(e.kind)) return `The ${it} on file here is for a role at another company.`;
+  if (e.kind === "evergreen" || evergreenTitle(shown(e.cells.role))) return `The ${it} on file here is an open application, not a job.`;
+  if (e.kind === "fulltime") return `The ${it} on file here is a full-time job.`;
+  if (e.kind === "project") return `The ${it} on file here is contract work, not a leadership seat.`;
+  if (postingOld(e.posted ?? e.opened, Date.now(), e.lastSeen)) return `The ${it} on file here is over ${OPEN_DAYS} days old.`;
+  return `The ${it} on file here has not been confirmed as open.`;
+}
+/** One sentence for what is on file at a company with no fractional seat, service or live open role (leftOver). */
+export function leftWhy(i: CoInfo): string {
+  const kind = leftOver(i);
+  const list = i.engs.filter((e) => leftKind(e) === kind);
+  const n = list.length;
+  const seats = `${n} ${kind === "fulltime" ? "full-time " : kind === "unconfirmed" ? "unconfirmed " : ""}seat${n > 1 ? "s are" : " is"} on file here`;
+  switch (kind) {
+    case "unseen":
+    case "posting": {
+      const open = i.engs.filter(isOpenRole);
+      const day = (e: EngagementRec) => e.posted ?? e.opened ?? "";
+      return postingWhy(list.reduce((a, b) => (day(b) > day(a) ? b : a)), open.length > 1);
+    }
+    case "story":
+      return `${n} member stor${n > 1 ? "ies mention" : "y mentions"} them. Add the seat and the score goes up.`;
+    case "fulltime":
+      return `${seats}, and no fractional hire yet.`;
+    default:
+      return n ? `${seats}.` : "No seats on file yet.";
+  }
+}
+
 /** One line on why a company scores the way it does. */
 export function fitReason(i: CoInfo): string {
   const f = i.c.friendly;
@@ -686,9 +757,7 @@ export function fitReason(i: CoInfo): string {
       const on = closed.closedAt ? new Date(closed.closedAt) : closed.closed ? dayOf(closed.closed) : null;
       return `A job posting here came down${on ? ` on ${shortDay(on)}` : ""}. Nobody is on file in the seat.`;
     }
-    const n = i.c.engagements.length;
-    if (n) return `${n} member stor${n > 1 ? "ies mention" : "y mentions"} them. Add the seat and the score goes up.`;
-    return "No seats on file yet.";
+    return i.engs.length ? leftWhy(i) : "No seats on file yet.";
   }
   return bits.join(", ");
 }
@@ -869,6 +938,59 @@ export function likeParts(tokens: readonly string[]) {
   const traits = LIKE_TRAITS.filter((k) => vals[k].size > 0);
   return { vals, seeds, traits, min: Math.min(traits.length, min || Math.min(3, traits.length)) };
 }
+/**
+ * The new rule's tokens (RN_LIKE2, lib/like.ts), beside the ones above. The older rule passes over them. Each belongs to a
+ * trait the page shows, and goes when that one is turned off (withoutTrait).
+ */
+const LIKE2_PREFIX: Record<string, LikeKey> = { ...LIKE_PREFIX, a: "sellsTo", w: "what", c: "customerSize", b: "model", t: "team" };
+const LIKE2_CACHE = new Map<string, LikeFacts>();
+/** A profile's values as the new rule reads them. */
+export function likeFactsOf(tokens: readonly string[]): LikeFacts {
+  const key = tokens.join("\n");
+  const had = LIKE2_CACHE.get(key);
+  if (had) return had;
+  const out: Record<LikeKey, string[]> = Object.fromEntries(LIKE_KEYS.map((k) => [k, []])) as never;
+  for (const t of tokens) {
+    if (t === "rep") out.repeat.push("yes");
+    const at = t.indexOf(":");
+    const k = at > 0 ? LIKE2_PREFIX[t.slice(0, at)] : undefined;
+    if (k) out[k].push(t.slice(at + 1));
+  }
+  if (LIKE2_CACHE.size > 200) LIKE2_CACHE.clear();
+  LIKE2_CACHE.set(key, out);
+  return out;
+}
+/**
+ * The new rule reads this profile: it is on (`two`), the profile was made while it was, and it has an industry or customers
+ * to start from. Else the older rule does, so a list saved before the switch stays as it was.
+ */
+export const likeTwo = (tokens: readonly string[], two: boolean): boolean => two && tokens.includes(LIKE_RULE) && starts2(likeFactsOf(tokens));
+/** A company's values as the new rule reads them: what shows to the member on its record, and what its own pages add. */
+export function likeFactsAt(i: CoInfo): LikeFacts {
+  let had = factsAt.get(i);
+  if (!had) factsAt.set(i, (had = readLikeFacts(i)));
+  return had;
+}
+/** Read once per company as it was worked out: a list asks every company, three times over for the ones it ranks. */
+const factsAt = new WeakMap<CoInfo, LikeFacts>();
+function readLikeFacts(i: CoInfo): LikeFacts {
+  const c = i.c;
+  const one = (v: string | null | undefined) => (v ? [v] : []);
+  const more = c.sellsMore;
+  return {
+    sellsTo: [...sellsToOf(c), ...(more?.any ? [ANY] : [])],
+    what: one(more?.what),
+    industry: one(shown(c.cells.industry)),
+    customerSize: one(shown(c.cells.customerSize)),
+    model: one(shown(c.cells.businessModel)),
+    team: more?.team ?? [],
+    fns: i.fnState.hired.filter((f) => f !== "Other"),
+    employees: one(shown(c.cells.employees)),
+    revenue: one(shown(c.cells.revenue)),
+    repeat: repeatHirer(i) ? ["yes"] : [],
+    region: one(regionOf(c)),
+  };
+}
 /** The traits a row shares with the profile, in LIKE_TRAITS order. */
 export function likeShared(parts: ReturnType<typeof likeParts>, r: Row): LikeTrait[] {
   const c = r.i.c;
@@ -892,8 +1014,9 @@ export function likeShared(parts: ReturnType<typeof likeParts>, r: Row): LikeTra
  * A company like the profile: not a seed, not in the member's pipeline, sharing at least `min` traits.
  * `countries`: the member's country choice (their ideal client's). With one set, a company on file in
  * another country is left out, and a company with no country on file stays (nothing says it is elsewhere).
+ * `two`: read by the new rule (Me.like2, lib/like.ts) when it can (likeTwo), where the number of traits decides nothing.
  */
-export function likeTest(tokens: readonly string[], countries: readonly string[] = []): (r: Row) => boolean {
+export function likeTest(tokens: readonly string[], countries: readonly string[] = [], two = false): (r: Row) => boolean {
   const parts = likeParts(tokens);
   if (!parts.traits.length) return () => false;
   const want = new Set(countries.map(countryKey));
@@ -902,6 +1025,10 @@ export function likeTest(tokens: readonly string[], countries: readonly string[]
     const c = countryOf(r.i.c);
     return !c || want.has(countryKey(c));
   };
+  if (likeTwo(tokens, two)) {
+    const p = likeFactsOf(tokens);
+    return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && here(r) && likeness(p, likeFactsAt(r.i)).match;
+  }
   // Sells to counts only where both sides have it on file: a company with none is held to the other traits alone.
   const minFor = (r: Row) => (parts.vals.sellsTo.size && !sellsToOf(r.i.c).length ? Math.min(parts.min, parts.traits.length - 1) : parts.min);
   return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && here(r) && likeShared(parts, r).length >= Math.max(1, minFor(r));
@@ -1436,7 +1563,7 @@ export function optionTest(key: ListKey, opt: string): Test {
  * lists optionTest matches another way (HQ by place, role state, source by label).
  */
 const BY_VALUE = new Set<ListKey>(["industry", "sellsTo", "employees", "revenue", "businessModel", "motion", "dealSize", "salesCycle", "ownership", "reason", "pricing", "type", "fn", "relationship"]);
-function valuesOf(key: ListKey, r: Row): (string | null)[] | null {
+function valuesOf(key: ListKey, r: Row, hiring = false): (string | null)[] | null {
   switch (key) {
     case "industry":
     case "employees":
@@ -1455,7 +1582,7 @@ function valuesOf(key: ListKey, r: Row): (string | null)[] | null {
     case "type":
       return (r.p ? r.i.engs : engsOf(r)).map((e) => shown(e.cells.type));
     case "fn":
-      return r.e ? [shown(r.e.cells.function)] : r.i.fns;
+      return r.e ? [shown(r.e.cells.function)] : hiring ? r.i.hiringFns : r.i.fns;
     case "relationship":
       return peopleOf(r).map((p) => shown(p.cells.relationship));
     default:
@@ -1496,12 +1623,15 @@ export const ICP_FREE_TABS: Tab[] = ["following", "unlocked"];
 /** The Ideal Fractional Profile narrows this list: its pill is on, it names something, and the view is not one of the member's own lists. */
 export const icpApplies = (f: Pick<Filters, "icp">, tab: Tab, me: Pick<Me, "icp">) => f.icp && !icpEmpty(me.icp) && !ICP_FREE_TABS.includes(tab);
 
+/** The list asks who is hiring now: the Hiring now view, its signal, or "Open now". A function picked beside it is the one they are hiring in. */
+const asksHiring = (f: Filters, tab: Tab) => tab === "hiring" || f.hiringNow || (f.roleState.length > 0 && !f.roleState.includes("Closed"));
+
 function clauses(f: Filters, tab: Tab, q: string, me: Me): Clause[] {
   const out: Clause[] = [];
   if (tab !== "all") out.push({ group: "tab", test: (r) => tabTest(tab, r) });
   // A full-time job is no fractional match: Hiring now leaves it out unless the member asks for Full-time (Type, so its
   // facet still counts the full-time jobs there are).
-  if (tab === "hiring" && !wantsFullTime(f.type)) out.push({ group: "type", test: (r) => !r.e || !isOpenRole(r.e) || !isFullTimeJob(r.e) });
+  if (tab === "hiring" && !wantsFullTime(f.type)) out.push({ group: "type", test: (r) => !r.e || !isFullTimeJob(r.e) });
   // A fractional firm (agency, marketplace) is not a client: a guard, should a record ever carry firm.
   out.push({ group: "firms", test: (r) => !isFirm(r.i.c) });
   // The member's Ideal Fractional Profile, while its pill is on (never on Following or Unlocked).
@@ -1516,7 +1646,8 @@ function clauses(f: Filters, tab: Tab, q: string, me: Me): Clause[] {
   for (const k of LISTS) {
     const sel = f[k];
     if (sel.length) {
-      const tests = sel.map((o) => optionTest(k, o));
+      // A company in Hiring now for Sales is hiring in Sales, not hiring in Finance with a Sales seat on file.
+      const tests = sel.map((o) => (k === "fn" && asksHiring(f, tab) ? (r: Row) => (r.e ? optionTest(k, o)(r) : r.i.hiringFns.includes(o)) : optionTest(k, o)));
       // Revenue: the companies with none on file are left out, unless the member asked to see them too.
       if (k === "revenue" && f.revenueUnknown) out.push({ group: k, test: (r) => !shown(r.i.c.cells.revenue) || tests.some((t) => t(r)) });
       else out.push({ group: k, test: (r) => tests.some((t) => t(r)) });
@@ -1526,7 +1657,7 @@ function clauses(f: Filters, tab: Tab, q: string, me: Me): Clause[] {
   for (const k of SIGNAL_KEYS) if (f[k]) out.push({ group: k, test: signalTest(k) });
   if (f.endedWithin > 0) out.push({ group: "endedWithin", test: endedTest(f.endedWithin, f.fn) });
   if (f.raisedWithin > 0) out.push({ group: "raisedWithin", test: raisedTest(f.raisedWithin) });
-  if (f.like.length) out.push({ group: "like", test: likeTest(f.like, me.icp?.countries ?? []) });
+  if (f.like.length) out.push({ group: "like", test: likeTest(f.like, me.icp?.countries ?? [], !!me.like2) });
   // Recently hired: a hire in the functions picked, inside the window (lib/hired.ts).
   if (hiredOn(f)) {
     const now = Date.now();
@@ -1678,7 +1809,7 @@ export function* filterSteps(rows: Row[], f: Filters, tab: Tab, q: string, me: M
       // Each row once: every option it has counts one (the same as optionTest per option).
       const n = new Map<string, number>(LIST_OPTIONS[k as keyof typeof LIST_OPTIONS].map((o) => [o, 0]));
       yield* each(base, (r) => {
-        const vs = valuesOf(k, r)!;
+        const vs = valuesOf(k, r, asksHiring(f, tab))!;
         for (const v of vs.length === 1 ? vs : new Set(vs)) if (v !== null && n.has(v)) n.set(v, n.get(v)! + 1);
       });
       for (const [o, c] of n) counts[o] = c;
@@ -1972,8 +2103,10 @@ function orderOf(sort: SortKey, needsFirst: boolean, ctx: SortCtx = {}): (a: Row
     const then = sort === "newest" ? (a: Row, b: Row) => openedOn(b).localeCompare(openedOn(a)) || cmp.newest(a, b) : cmp[sort];
     by = (a, b) => mine(b) - mine(a) || then(a, b);
   }
+  // A locked company with nothing on file (CompanyRec.empty) comes last in every order, each in its own place among them.
+  const none = (a: Row, b: Row) => Number(!!a.i.c.empty) - Number(!!b.i.c.empty);
   const then = by;
-  return needsFirst ? (a, b) => b.i.c.facts.missing - a.i.c.facts.missing || then(a, b) : by;
+  return needsFirst ? (a, b) => none(a, b) || b.i.c.facts.missing - a.i.c.facts.missing || then(a, b) : (a, b) => none(a, b) || then(a, b);
 }
 
 /* ---------- who the member hunts: ideal client, firms, countries, best fit ---------- */
@@ -2208,13 +2341,13 @@ export function icpLabel(icp: Icp | null | undefined): string {
 /** The functions of a row's open roles: the seat's own, or every open role at the company. */
 function rowOpenFns(r: Row): string[] {
   const engs = r.e ? [r.e] : r.i.engs;
-  return engs.filter(isOpenRole).map((e) => shown(e.cells.function)).filter((x): x is string => !!x);
+  return engs.filter(r.e ? isDemandRole : isHiringRole).map((e) => shown(e.cells.function)).filter((x): x is string => !!x);
 }
 /** When a row's newest open role opened: the day the board says it was posted, else the day we first saw it. */
 function openedOn(r: Row): string {
   let best = "";
   for (const e of r.e ? [r.e] : r.i.engs) {
-    if (!isOpenRole(e)) continue;
+    if (!isDemandRole(e)) continue;
     const d = e.posted ?? e.opened ?? "";
     if (d > best) best = d;
   }
@@ -2343,7 +2476,7 @@ export function hireCounts(rows: Row[], f: Filters, me: Me, o: { q?: string; ope
  * listed, first seen in the last 7 days and, when the board gives a date, posted in the last 14.
  */
 export function newThisWeek(e: EngagementRec, now = Date.now()): boolean {
-  if (!isOpenRole(e) || e.unseen) return false;
+  if (!isDemandRole(e)) return false;
   const first = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
   if (!Number.isFinite(first) || now - first >= 7 * 86_400_000) return false;
   const posted = Date.parse(e.posted ? `${e.posted}T00:00:00Z` : "");
@@ -2397,7 +2530,8 @@ export function bestFit(i: CoInfo, me: Pick<Me, "icp" | "function">): { score: n
     const v = shown(c.cells[f]);
     if (v) bits.push(v);
   }
-  const { hired, hiring } = i.fnState;
+  const { hired } = i.fnState;
+  const hiring = i.hiringFns;
   // The latest fractional hire in another function, by its start year.
   let lastOther: { fn: string; year: string } | null = null;
   for (const e of i.engs) {

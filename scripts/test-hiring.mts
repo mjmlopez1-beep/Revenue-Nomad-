@@ -64,7 +64,7 @@ function co(id: string, name: string, engs: EngagementRec[], o: { hidden?: boole
   if (o.employees) cells.employees = v(o.employees);
   if (o.hq) cells.hq = v(o.hq);
   const c = { id, name: o.hidden ? "Locked company" : name, hidden: !!o.hidden, iconDomain: null, cells, engagements: engs, people: [], friendly: { score: 50, tier: "Medium", fractional: 0, open: engs.length, functions: [], operators: 0, recent: 0 }, following: false, updatedAt: null };
-  return { c, engs, people: [], domain: null, fns: [], fnState: { hired: [], hiring: [], story: [] }, latest: engs[0] ?? null, locked: [], unlockedByMe: false, teaser: "", hay: "", nameHay: "", leads: [] } as never;
+  return { c, engs, people: [], domain: null, fns: [], fnState: { hired: [], hiring: [], story: [] }, hiringFns: [], latest: engs[0] ?? null, locked: [], unlockedByMe: false, teaser: "", hay: "", nameHay: "", leads: [] } as never;
 }
 const rowOf = (i: { engs: EngagementRec[] }, k = 0) => ({ key: i.engs[k].id, i, e: i.engs[k] }) as never;
 

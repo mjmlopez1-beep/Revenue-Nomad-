@@ -20,6 +20,9 @@
  * (TRIAL_BUDGET_MICROS in all for a trial), plus PACK_MICROS for each pack. A call is allowed while any is
  * left. Charged only after a successful call. Its refusal (usedUpWords) names no number and no percentage.
  *
+ * Reading an SOW in Money (lib/moneySow/read.ts) is on neither measure: it has its own monthly number (lib/moneySow/reads.ts)
+ * and uses none of a member's drafting. Its cost is only kept here, for Health.
+ *
  * Pilot metrics' Health sums the month in counts and dollars for the owner (aiUsageTotals).
  * The connector's kit (get_proposal_kit) runs in the member's own assistant: never metered here.
  *
@@ -55,6 +58,18 @@ export interface AiUsageLog {
   inTok: number;
   outTok: number;
   micros: number;
+  /** One SOW read in Money (lib/moneySow/read.ts): not drafting, and never charged to the cap. */
+  sow?: SowRun;
+}
+/** What reading one SOW took. Numbers only: never the client, the member or a word of the file. */
+export interface SowRun {
+  /** Letters in the file. */
+  letters: number;
+  secs: number;
+  /** Values shown as read, values asked about, and values the check didn't find in the file. */
+  stated: number;
+  asked: number;
+  refused: number;
 }
 /** State.aiUsage[memberId]. Numbers only, never a word of a call. */
 export interface AiUsageRec {
@@ -158,21 +173,23 @@ export const pctOf = (b: AiBudget) => (b.budget > 0 ? Math.floor((b.used / b.bud
 
 /**
  * Charges a successful call to the hidden cap: the budget first, then the pack. What neither covers
- * stays on the budget's side. Inside a mutate.
+ * stays on the budget's side. An SOW's reading is only written down: it has a limit of its own. Inside a mutate.
  */
-export function chargeIn(s: State, memberId: string, nowMs: number, usage: { inTok: number; outTok: number }): AiUsageLog {
+export function chargeIn(s: State, memberId: string, nowMs: number, usage: { inTok: number; outTok: number; sow?: SowRun }): AiUsageLog {
   const before = budgetOf(s, memberId, nowMs);
   const rec = recToChange(s, memberId, nowMs);
   const inTok = Math.max(0, Math.round(Number(usage.inTok) || 0));
   const outTok = Math.max(0, Math.round(Number(usage.outTok) || 0));
   const micros = microsOf(inTok, outTok);
-  const roomInBudget = Math.max(0, before.budget - before.used);
-  const fromPack = Math.min(Math.max(0, micros - roomInBudget), before.pack);
-  const onBudget = micros - fromPack;
-  if (before.trial) rec.trialMicros = (rec.trialMicros ?? 0) + onBudget;
-  else rec.usedMicros += onBudget;
-  rec.packMicros = Math.max(0, rec.packMicros - fromPack);
-  const entry: AiUsageLog = { at: new Date(nowMs).toISOString(), inTok, outTok, micros };
+  if (!usage.sow) {
+    const roomInBudget = Math.max(0, before.budget - before.used);
+    const fromPack = Math.min(Math.max(0, micros - roomInBudget), before.pack);
+    const onBudget = micros - fromPack;
+    if (before.trial) rec.trialMicros = (rec.trialMicros ?? 0) + onBudget;
+    else rec.usedMicros += onBudget;
+    rec.packMicros = Math.max(0, rec.packMicros - fromPack);
+  }
+  const entry: AiUsageLog = { at: new Date(nowMs).toISOString(), inTok, outTok, micros, ...(usage.sow ? { sow: usage.sow } : {}) };
   rec.log.push(entry);
   if (rec.log.length > LOG_KEEP) rec.log.splice(0, rec.log.length - LOG_KEEP);
   return entry;
@@ -343,10 +360,13 @@ export interface AiUsageTotals {
   past50: number;
   past90: number;
   past100: number;
+  /** The SOWs read in Money, as Health says it. Absent: none this month. */
+  sow?: { spent: string; each: string };
 }
 
 export function aiUsageTotals(s: Pick<State, "aiUsage" | "billing">, nowMs = Date.now()): AiUsageTotals {
   const month = monthOf(nowMs);
+  const sows: AiUsageLog[] = [];
   const t: AiUsageTotals = { month, calls: 0, inTok: 0, outTok: 0, micros: 0, packsSold: 0, past50: 0, past90: 0, past100: 0 };
   for (const [id, rec] of Object.entries(s.aiUsage ?? {})) {
     for (const l of rec.log ?? []) {
@@ -355,6 +375,7 @@ export function aiUsageTotals(s: Pick<State, "aiUsage" | "billing">, nowMs = Dat
       t.inTok += l.inTok;
       t.outTok += l.outTok;
       t.micros += l.micros;
+      if (l.sow) sows.push(l);
     }
     t.packsSold += (rec.packs ?? []).filter((p) => p.at.slice(0, 7) === month).length;
     const pct = pctOf(budgetOf(s, id, nowMs));
@@ -362,5 +383,17 @@ export function aiUsageTotals(s: Pick<State, "aiUsage" | "billing">, nowMs = Dat
     if (pct >= 90) t.past90 += 1;
     if (pct >= 100) t.past100 += 1;
   }
+  if (sows.length) t.sow = sowLines(sows);
   return t;
+}
+
+/** Health's two lines on reading SOWs: "14 this month, 2.8 cents each, $0.39", and what one of them took. */
+function sowLines(runs: AiUsageLog[]): { spent: string; each: string } {
+  const sum = (of: (l: AiUsageLog) => number) => runs.reduce((n, l) => n + of(l), 0);
+  const micros = sum((l) => l.micros);
+  const one = (of: (l: AiUsageLog) => number, digits = 0) => (sum(of) / runs.length).toLocaleString("en-US", { maximumFractionDigits: digits });
+  return {
+    spent: `${runs.length.toLocaleString("en-US")} this month, ${(micros / runs.length / 10_000).toFixed(1)} cents each, $${(micros / 1_000_000).toFixed(2)}`,
+    each: `${one((l) => l.sow!.letters)} letters, ${one((l) => l.inTok)} tokens in, ${one((l) => l.outTok)} out, ${one((l) => l.sow!.secs, 1)} seconds. ${one((l) => l.sow!.stated, 1)} values stated, ${one((l) => l.sow!.asked, 1)} asked, ${one((l) => l.sow!.refused, 1)} not in the file.`,
+  };
 }

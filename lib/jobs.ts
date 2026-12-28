@@ -116,8 +116,14 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("old copies", async () => (await import("./oldCopies")).oldCopiesTick(nowMs));
   // The steps members take (lib/steps, RN_EVENTS): whatever may no longer be kept goes, and what is past its time becomes weekly totals. Nothing while none were ever stored.
   await part("steps", async () => (await import("./steps/store")).sweepSteps(nowMs));
+  // Notes opened from Home's "Your first reply" and never said to be sent go after 14 days (lib/pipeline.ts OPENED_KEEP_DAYS), with its switch off too.
+  await part("opened notes", async () => (await import("./pipelineActions")).sweepOpened(nowMs));
   // Companies looking at fractionals (lib/visitors, RN_VISITORS): totals past their time go, and those of a closed account. Nothing while none were ever stored.
   await part("visitors", async () => (await import("./visitors/tick")).visitorsTick(nowMs));
+  // Money (lib/moneyStore.ts, RN_MONEY) and the new Pipeline: an Undo past its minutes and a draft past its days go, with the switch on or off. At most hourly, and nothing while none is on file.
+  await part("money", async () => (await import("./moneyStore")).moneyTick(nowMs));
+  // "Remind me" on Money's day to start looking (lib/moneyAimStore.ts, RN_BI): one line in the member's own bell on that day, with no amount in it.
+  await part("start looking", async () => (await import("./moneyAimStore")).aimTick(nowMs));
   // After a proposal or document went out, the reminders to the signer, the timed alerts and the renewal reminders (lib/close).
   await part("proposal follow-ups", async () => (await import("./close/server")).closeTick(origin, nowMs));
   // The alerts' watch (lib/notify/events.ts afterWatch): a list's seat, leader, fact and funding triggers, Companies you follow, Someone you know. At most every 15 minutes.
@@ -144,6 +150,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
     void import("./enrich/deptHeadcount")
       .then((m) => alone("headcount", () => m.maybeDeptHeadcount(nowMs)))
       .catch((e) => console.error("headcount check failed", e instanceof Error ? e.name : "error"));
+  // The second reader of how a company sells (lib/sells2, RN_SELLS2=1): goes on with a run or a test an admin started. Nothing starts by itself.
+  if (process.env.RN_SELLS2 || process.env.RN_SELLS2_TEST) await part("sells2", async () => (await import("./sells2/run")).sells2Tick(nowMs));
   // A starter emails run (lib/starter, RN_STARTER=1) the server stopped mid-way carries on from its record.
   if (process.env.RN_STARTER === "1") await part("starter emails", async () => (await import("./starter/run")).maybeStarter());
   // Keepsakes (lib/keepsakes, RN_KEEPSAKES): the Reputation Index read from linked Revenue Nomad profiles (RN_REPUTATION_SYNC, each at most

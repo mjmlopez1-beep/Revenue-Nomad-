@@ -80,10 +80,10 @@ export interface TopCard {
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The top card for a company, from its record and its deal. `today`: the member's own day. */
-export function topOf(x: { name: string | null; locked: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; today?: string; daysSince: (iso: string) => number }): TopCard {
+export function topOf(x: { name: string | null; locked: boolean; /** Nothing is on file there (CompanyRec.empty): its card never promises who decides. */ empty?: boolean; record: Pick<CompanyRecord, "status" | "wayIn" | "nextStep">; deal: PipelineRec | null; today?: string; daysSince: (iso: string) => number }): TopCard {
   const who = x.name ?? "This company";
   const { status, wayIn, nextStep } = x.record;
-  if (x.locked) return { tab: "Locked", head: x.name ? `Open ${x.name} to see who decides.` : "Open this company to see its name.", act: "unlock", button: "", notNow: null };
+  if (x.locked) return { tab: "Locked", head: x.name ? (x.empty ? `Open ${x.name} to add what you know.` : `Open ${x.name} to see who decides.`) : "Open this company to see its name.", act: "unlock", button: "", notNow: null };
   const deal = x.deal;
   if (status.key === "none") return { tab: "Not a target yet", head: `Add ${who} to your targets.`, act: "add", button: "Add to targets", notNow: null };
   if (status.key === "won") return { tab: "Your client", head: `${who} is your client.`, act: "terms", button: deal?.seat ? "See the terms" : deal?.won ? "Add your seat" : "Add the terms", notNow: null };
@@ -106,7 +106,8 @@ export function topOf(x: { name: string | null; locked: boolean; record: Pick<Co
   const facts = deal && x.today && isOpen(deal.stage) ? factsOf(deal, { today: x.today }) : null;
   const step = facts ? dealNext(facts).key : null;
   if (facts && step && OWN_STEPS.has(step)) return { tab: "Next step", head: stepCard(facts, x.name).title, act: step === "again" ? "follow" : "deal", button: step === "again" ? button : step === "log" ? "Log the call" : "Open the deal", notNow: step === "call" ? null : "later" };
-  const to = deal?.to.name ? firstName(deal.to.name) : null;
+  // Someone else there answered: the meeting and the proposal are with the company, not with the one first written to.
+  const to = deal?.to.name && !deal.other ? firstName(deal.to.name) : null;
   const at = status.at ? agoWords(x.daysSince(status.at)) : null;
   const when = at ? ` ${at}` : "";
   const head =

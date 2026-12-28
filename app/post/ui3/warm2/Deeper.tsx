@@ -2,8 +2,8 @@
 
 /** Ask the member's own Claude or ChatGPT who they know, and keep the right ones of what it found (lib/google keepWaiting). */
 import { useEffect, useState } from "react";
+import { askLinks } from "@/lib/agentAsk";
 import { DEEPER_HOW, DEEPER_PROMPT, plural, type W2Found, type W2Home } from "@/lib/paths/warm2Core";
-import { NEW_CHAT } from "../../../onboard/connectApps";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import { copyText } from "../../hooks";
@@ -37,40 +37,77 @@ export function DeeperCard({ on }: { on: NonNullable<W2Home["deeper"]> }) {
   );
 }
 
+/**
+ * The words travel in the link (lib/agentAsk.ts), so nothing has to be copied or pasted, and it is a plain link, so no browser
+ * holds the new tab back. Merlin is told first, when the sheet opens: what the app saves then waits for the member's Keep.
+ * And told again at the tap, so a sheet left open for days still waits for them (lib/google askedDeeper).
+ */
 function AskSheet2({ app, onClose }: { app: App; onClose: () => void }) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState(false);
-  const go = async () => {
-    // The new tab belongs to the tap: opened first, filled once Merlin knows to hold what comes back for the member's Keep.
-    const tab = window.open("about:blank", "_blank");
-    setBusy(true);
-    const copied = await copyText(DEEPER_PROMPT);
-    const r = await w2Post({ op: "w2ask" });
-    setBusy(false);
-    if (!r.ok) {
-      tab?.close();
-      return toast(r.error, true);
-    }
-    if (tab) (tab.opener = null), (tab.location.href = NEW_CHAT[app]);
-    else setOpen(true);
-    toast(copied ? `Copied. Paste it into ${NAME[app]}.` : "That didn't copy. Select the words and copy them yourself.", !copied);
-    if (tab && copied) onClose();
+  const [ready, setReady] = useState<"wait" | "yes" | "no">("wait");
+  const [err, setErr] = useState("");
+  const [turn, setTurn] = useState(0);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    let on = true;
+    setReady("wait");
+    void w2Post({ op: "w2ask" }).then((r) => {
+      if (!on) return;
+      if (!r.ok) setErr(r.error);
+      setReady(r.ok ? "yes" : "no");
+    });
+    return () => {
+      on = false;
+    };
+  }, [turn]);
+  const goes = () => {
+    setGone(true);
+    void w2Post({ op: "w2ask" });
+  };
+  const copy = async () => {
+    const ok = await copyText(DEEPER_PROMPT);
+    toast(ok ? `Copied. Paste it into ${NAME[app]}.` : "That didn't copy. Select the words and copy them yourself.", !ok);
   };
   return (
-    <Sheet tab="Go deeper" title={`Ask ${NAME[app]} who you know.`} onClose={onClose}>
+    <Sheet tab="Go deeper" title={gone ? `Now press send in ${NAME[app]}.` : `Ask ${NAME[app]} who you know.`} onClose={onClose}>
+      <span className="sr-only" role="status">
+        {gone ? `Now press send in ${NAME[app]}.` : ""}
+      </span>
       <blockquote className="w2-prompt">{DEEPER_PROMPT}</blockquote>
       <div className="w2-sheet-b">
-        {open ? (
-          <a className="m-btn m-btn-primary" href={NEW_CHAT[app]} target="_blank" rel="noreferrer" onClick={onClose}>
+        {ready === "no" ? (
+          <>
+            <p className="w2-err" role="alert">
+              {err}
+            </p>
+            <button
+              type="button"
+              className="m-btn m-btn-primary"
+              onClick={(e) => {
+                // This button goes while Merlin asks again: the title keeps the keyboard's place in the sheet.
+                e.currentTarget.closest("[role=dialog]")?.querySelector("h2")?.focus();
+                setTurn((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          </>
+        ) : ready === "wait" ? (
+          <button type="button" className="m-btn m-btn-primary" disabled>
+            <BrandLogo brand={app} size={18} named />
+            {`Open ${NAME[app]}`}
+          </button>
+        ) : (
+          <a className="m-btn m-btn-primary" href={askLinks(DEEPER_PROMPT)[app]} target="_blank" rel="noopener noreferrer" data-w2-ask={app} onClick={goes}>
+            <BrandLogo brand={app} size={18} named />
             {`Open ${NAME[app]}`}
           </a>
-        ) : (
-          <button type="button" className="m-btn m-btn-primary" disabled={busy} onClick={() => void go()}>
-            <BrandLogo brand={app} size={18} named />
-            {`Copy and open ${NAME[app]}`}
-          </button>
         )}
+        {gone ? (
+          <button type="button" className="m-btn m-btn-ghost" onClick={() => void copy()}>
+            Copy the words
+          </button>
+        ) : null}
       </div>
       <HowThis>{DEEPER_HOW(NAME[app])}</HowThis>
     </Sheet>

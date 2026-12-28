@@ -15,12 +15,12 @@ import { useEffect, useRef, useState } from "react";
 import { Avatar } from "../../ui/Avatar";
 import { useLayer } from "../../ui/layer";
 import { Ic, type IconName } from "../ui3/icons";
-import { count, podBadge, PODS_PER_MEMBER } from "@/lib/pods/core";
+import { count, memberSay, podBadge, PODS_PER_MEMBER } from "@/lib/pods/core";
 import type { PodPageView, PodsListView } from "./api";
 import { SECTIONS, type Go, type Screen, type Section } from "./parts";
 import "./podnav.css";
 
-const SECTION_ICON: Record<Section, IconName> = { overview: "grid", companies: "building", board: "pipe", talk: "chat" };
+const SECTION_ICON: Record<Section, IconName> = { overview: "grid", companies: "building", board: "pipe", talk: "chat", members: "team" };
 
 /** What the bar says the member is on: the section, or the screen inside the pod. */
 export function screenLabel(s: Screen): string {
@@ -48,8 +48,7 @@ export function screenLabel(s: Screen): string {
   }
 }
 
-/** "5 fractionals". */
-export const fractionals = (n: number) => count(n, "fractional", "fractionals");
+
 
 /** What is new in a section: Companies the pod opened that the member hasn't seen, Talk unread. */
 function newIn(pod: PodPageView, k: Section): { n: number; pill: boolean } {
@@ -118,7 +117,7 @@ export function PodSwitcher({ pod, list, go, onClose, anchor }: { pod: PodPageVi
                 <Badge name={p.name} />
                 <span className="pr-podtx">
                   <b>{p.name}</b>
-                  <small>{unread > 0 ? `${fractionals(p.size)} · ${count(unread, "new message", "new messages")}` : fractionals(p.size)}</small>
+                  <small>{unread > 0 ? `${memberSay(p.size)} · ${count(unread, "new message", "new messages")}` : memberSay(p.size)}</small>
                 </span>
                 {unread > 0 ? <span className="pr-unread" aria-label="New messages" /> : null}
               </button>
@@ -164,7 +163,7 @@ function SwitchButton({ pod, open, onClick, btnRef, sub }: { pod: PodPageView; o
       <Badge name={pod.name} big />
       <span className="pr-podtx">
         <b>{pod.name}</b>
-        <small>{sub ?? fractionals(pod.size)}</small>
+        <small>{sub ?? memberSay(pod.size)}</small>
       </span>
       <Ic n="down" className="pr-chev" />
     </button>

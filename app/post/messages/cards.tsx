@@ -1,6 +1,7 @@
 "use client";
 
 /** The cards inside a conversation: a referral with Take it or Not for me, and a pod-mate's ask for an intro. */
+import { formerLine } from "@/lib/formerName";
 import { useState } from "react";
 import type { ConversationRec } from "@/lib/tableTypes";
 import { PASS_CREDIT, type LeadRec } from "@/lib/peersCore";
@@ -44,7 +45,7 @@ export function PodAskCard({ c, put }: { c: ConversationRec; put: (c: Conversati
           </button>
         </div>
       ) : (
-        <span className="ms2-small">{ask.status === "made" ? "The intro is made." : ask.status === "no" ? "The ask is closed." : `Waiting on ${c.with.first}.`}</span>
+        <span className="ms2-small">{ask.status === "made" ? "The intro is made." : ask.status === "no" ? "The ask is closed." : formerLine(`Waiting on ${c.with.first}.`)}</span>
       )}
       {err && (
         <span className="ms2-err" role="alert">
@@ -84,7 +85,7 @@ export function LeadCard({ l, first }: { l: LeadRec; first: string }) {
   const line = waits ? l.note || l.line : l.status === "declined" && !inn && l.why ? `${l.why}.` : "";
   return (
     <div className="ms2-card">
-      <span className="ms2-tab gold">{inn ? "Referral for you" : `Referred to ${first}`}</span>
+      <span className="ms2-tab gold">{inn ? "Referral for you" : formerLine(`Referred to ${first}`)}</span>
       <b className="ms2-card-h">{head}</b>
       {line && <span className="ms2-small">{line}</span>}
       {!inn && l.status === "taken" && !!l.credited && <span className="ms2-earn">+{PASS_CREDIT} credits</span>}

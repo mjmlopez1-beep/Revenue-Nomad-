@@ -299,6 +299,18 @@ try {
   delete process.env.RN_FIRST_REPLY;
   await t.tableInternals.mutate((s) => void (s.seen.m_ana = new Date(NOW + 1).toISOString()));
   check("the plan switched off: the page's answer has nothing of it", !("plan" in (await product(NOW + 180_000))));
+  // Told once a trial (`once`), whatever restarted in between: a step on file from before the trial doesn't count, one since does.
+  const told = async (step: string, once?: number) => (S.noteStep("m_cat", { name: "first_reply", data: { step } }, { at: NOW, once }), S.flushSteps());
+  const rowsOf = async () => (await db.query("SELECT data->>'step' AS step, count(*)::int AS n FROM steps WHERE member = 'm_cat' AND name = 'first_reply' GROUP BY 1 ORDER BY 1")).rows.map((r) => `${r.step} ${r.n}`).join();
+  S.noteStep("m_cat", { name: "first_reply", data: { step: "sent" } }, { at: NOW - 20 * DAY });
+  await S.flushSteps();
+  const written = S.stepsStatus()!.written;
+  for (let k = 0; k < 3; k++) await told("sent", NOW - 14 * DAY);
+  const [first, one1st] = [await rowsOf(), S.stepsStatus()!.written - written];
+  await told("reply", NOW - 14 * DAY);
+  await told("sent");
+  check("a step told once a trial is one row whatever restarts, beside one from before the trial; another step, or one with no such rule, is its own", first === "sent 2" && one1st === 1 && (await rowsOf()) === "reply 1,sent 3", [first, one1st, await rowsOf()]);
+  await db.query("DELETE FROM steps WHERE member = 'm_cat' AND name = 'first_reply'");
 
   /* 6. who may ask */
   const asks = ["", `?visits=${pub("m_ana")}`, "?product=1", "?problem=search", `?id=${pub("m_ana")}`];

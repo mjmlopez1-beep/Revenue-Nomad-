@@ -94,7 +94,7 @@ export const INDUSTRY_FAMILIES: readonly (readonly string[])[] = [
   ["Health Care", "Healthcare Providers & Health Systems", "Pharma & Biotech", "Medical Devices & Diagnostics"],
   ["Education", "EdTech"],
 ];
-const sameFamily = (a: string, b: string) => INDUSTRY_FAMILIES.some((f) => f.some((x) => lower(x) === lower(a)) && f.some((x) => lower(x) === lower(b)));
+export const sameFamily = (a: string, b: string) => INDUSTRY_FAMILIES.some((f) => f.some((x) => lower(x) === lower(a)) && f.some((x) => lower(x) === lower(b)));
 
 function sameValue(k: IcpKey, want: string, have: string): boolean {
   const f = keyOf(k);
@@ -329,6 +329,8 @@ export function practiceFit(icp: Icp | null | undefined, facts: FitFacts): Pract
 }
 /** For ordering only (never shown): the band first, then how many criteria match, then fewer misses. */
 export const fitOrder = (f: Pick<PracticeFit, "matched" | "known" | "band">) => BAND_RANK[f.band] * 10_000 + f.matched * 100 - (f.known - f.matched);
+/** A locked company with nothing on file (CompanyRec.empty) comes after every other one: with nothing known it has no miss, and would stand above each company whose facts don't fit. */
+export const EMPTY_ORDER = -1_000_000;
 
 /* ---------- learning from the member's own clients ---------- */
 

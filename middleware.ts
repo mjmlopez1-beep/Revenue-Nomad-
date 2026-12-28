@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { movedTo } from "./lib/oldAddress";
 import { OLD_SKIN_COOKIE } from "./lib/skin";
 import { countVisit, isPublicPageView } from "./lib/visits";
 
@@ -16,6 +17,9 @@ import { countVisit, isPublicPageView } from "./lib/visits";
 export const SIGNED_IN_COOKIE = "rn_in";
 
 export function middleware(req: NextRequest) {
+  // A page opened on the host's own address goes to Merlin's, whole: the path and everything after it (sign-in, case and signing links).
+  const moved = req.method === "GET" || req.method === "HEAD" ? movedTo(req) : null;
+  if (moved) return NextResponse.redirect(`${moved.origin}${req.nextUrl.pathname}${req.nextUrl.search}`, { status: 308, headers: { "cache-control": "no-store" } });
   const res = NextResponse.next();
   const signedIn = !!req.cookies.get("rn_table")?.value;
   // Pilot metrics' visits (lib/visits.ts): a public page viewed by a browser that isn't signed in adds 1 to today's total. Nothing else is kept.

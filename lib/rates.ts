@@ -54,6 +54,26 @@ export function readRate(raw: string, pricing?: string | null): { kind: "monthly
   return { kind, amount: Math.round(amount) };
 }
 
+/* ---------- what a posting gave ---------- */
+
+const PAY = /[$€£]|\bk\b|\/\s*(?:hr|hour|h|day|wk|week|mo|month|yr|year)\b|\b(?:per|an?)\s+(?:hour|day|week|month|year)\b|\b(?:hourly|daily|weekly|monthly|annual|retainer|equity|project|usd|eur|gbp)\b/i;
+/**
+ * A rate, hours or link from a posting or our records, as it reads (outside test, Dec 27, 2026): a range from a number to
+ * itself is that number ("$75-$75/hr" is $75/hr), whole money has no cents ("$1,500.00" is $1,500), a link has no page code
+ * in it ("&amp;"), money is never hours and hours are never a rate. Null when nothing is left. A member's own words are never read here.
+ */
+export function postedValue(field: string, raw: string): string | null {
+  if (field === "posting") return raw.includes("&") ? raw.replace(/&(?:amp|#38|#x26);/gi, "&") : raw;
+  if (field === "hours") return /[$€£]/.test(raw) ? null : raw;
+  if (field !== "rate") return raw;
+  if (/\bh(?:ou)?rs?\b/i.test(raw) && !/[$€£]/.test(raw) && !/\/\s*(?:hr|hour)\b|\b(?:per|an)\s+(?:hr|hour)\b|\bhourly\b/i.test(raw)) return null;
+  if (!PAY.test(raw)) return raw;
+  return raw
+    .replace(/(\d)\.0{1,2}(?!\d)/g, "$1")
+    .replace(/([$€£]\s?)?(\d[\d,.]*\s?k?)\s*(?:[-\u2013\u2014]|\bto\b)\s*(?:[$€£]\s?)?(\d[\d,.]*\s?k?)(?![\d,.])/gi, (all, c: string | undefined, a: string, b: string) => (a.replace(/[\s,]/g, "").toLowerCase() === b.replace(/[\s,]/g, "").toLowerCase() ? `${c ?? ""}${a}` : all))
+    .replace(/([$€£]\s?\d[\d,.]*k?)\s*-\s*(?=[$€£]?\d)/gi, "$1\u2013");
+}
+
 /* ---------- a rate a member types ---------- */
 
 /** The forms a rate can be typed in, said wherever one can't be read. */

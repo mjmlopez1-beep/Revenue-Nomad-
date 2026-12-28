@@ -24,7 +24,8 @@
 import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
 import { readDraft, readOf, type ReadDraft } from "./read/theRead";
-import { roleExpired } from "./roleLevel";
+import { openOnFile, openRoleNow } from "./openNow";
+import { isRecruiterTitle } from "./oppKind";
 import { seatCount } from "./evidence/seatCount";
 import { closestCases } from "./evidence/closest";
 
@@ -90,6 +91,11 @@ export interface SeatProof {
 export interface MemberProof {
   cases: CaseProof[];
   seats: SeatProof[];
+  /**
+   * RN_FIRST_REPLY is on (lib/table.ts storyProofOf): a posted fractional, interim or part-time role is asked for itself, and
+   * someone the member has met is not introduced to. It is here because the proof goes with every note, in the page too.
+   */
+  newer?: true;
 }
 
 /** The company side of a story: free facts and triggers from the member's own record of it. */
@@ -354,8 +360,7 @@ export const hiringManager = (title: string | null | undefined) => {
 /* ---------- the company side, from the member's own record ---------- */
 
 const cellV = (c: { s: string; v?: string } | undefined): string | null => (c && c.s === "value" && typeof c.v === "string" && c.v ? c.v : null);
-const RECRUITER = /\b(recruit(er|ing)?|sourcer|talent acquisition|talent partner)\b/i;
-const isOpen = (e: EngagementRec) => (e.opened ? !e.closed : !e.closed && (e.source === "Demand scan" || cellV(e.cells.status) === "Open role"));
+const isOpen = (e: EngagementRec) => openOnFile(e);
 const monthIdx = (d: string | null | undefined): number | null => {
   const m = /^(\d{4})(?:-(\d{2}))?/.exec(flat(d));
   return m ? Number(m[1]) * 12 + (m[2] ? Number(m[2]) - 1 : 0) : null;
@@ -377,10 +382,10 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
     const f = fnOk(cellV(e.cells.function));
     if (isOpen(e)) {
       const title = roleWords(cellV(e.cells.role));
-      if (roleExpired(e, nowMs) || RECRUITER.test(title ?? "") || !mine(f)) continue;
+      if (!openRoleNow(e, nowMs) || isRecruiterTitle(title) || !mine(f)) continue;
       // Public only when a posting shows it (the demand scan, or a posting link on file): else a member told the exchange.
       const pub = e.source === "Demand scan" || !!cellV(e.cells.posting);
-      out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }) });
+      out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f && f !== "Other" ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }) });
       continue;
     }
     const start = cellV(e.cells.start);
@@ -605,6 +610,9 @@ function proofLine(p: PickedProof): string {
 }
 
 const PLAN = "could I send a one-page plan for the first 30 days?";
+/** The posted role is part-time already: no "part-time version" of it. */
+const PART_TIME = /\b(?:fractional|interim|part[- ]time)\b/i;
+export const FOR_THE_ROLE = "I'd like to be considered for the role. Could I send a one-page plan for the first 30 days?";
 
 /**
  * Who the member works with, from their own proof that matched this company (first-hand): "SaaS companies like yours",
@@ -628,7 +636,7 @@ function askLine(i: StoryIn, t: Trigger | null): { text: string; cites: string[]
     return { text: `Would you be open to introducing me to ${i.meet ?? `whoever leads ${fn ?? "this"}${where}`}? I can send a short note you can forward.`, cites: ["ask"] };
   }
   // Never the hours on file (a posting's or a past seat's): a generic part-time offer.
-  if (t && t.kind === "role" && !isPrivate(t)) return { text: `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };
+  if (t && t.kind === "role" && !isPrivate(t)) return { text: i.me.proof?.newer && PART_TIME.test(flat(t.title)) ? FOR_THE_ROLE : `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };
   return { text: `If a few hours a week would help, ${PLAN}`, cites: ["ask"] };
 }
 
@@ -701,8 +709,8 @@ export function storyNote(i: StoryIn): StoryResult {
   const as = asOf(i.me);
   // A path with no history to say (a bare connection) still chose who this goes to: the member's panel shows it.
   const via = i.tie && !tie.length ? ["tie"] : [];
-  // The warm opener already introduces the member: the reason now is said without introducing them twice.
-  const introduced = tie.some((l) => /introduce myself/.test(l.text));
+  // The warm opener already introduces the member: the reason now is said without introducing them twice. Nor is anyone they met, spoke or worked with told their name again.
+  const introduced = tie.some((l) => /introduce myself/.test(l.text)) || (!!i.me.proof?.newer && i.tie?.kind === "known" && tie.length > 0);
   const match = stageMatch(p, i.company);
   const who = match ? `${as} for ${match}` : as;
   const tIds = t ? [t.id] : [];
@@ -768,7 +776,7 @@ function readNote(i: StoryIn, r: ReadDraft, ts: Trigger[], facts0: StoryFact[]):
   const toName = flat(i.to?.name);
   const notLeader = r.approach === "leader" && !!toName && (r.leaderName ? keyOf(r.leaderName) !== keyOf(toName) : true);
   const leaderRef = r.leaderName ? r.leaderName.split(" ")[0] : r.leaderTitle ? `your ${r.leaderTitle}` : null;
-  const askText = notLeader && leaderRef ? `If ${leaderRef} owns this, would you point me to ${r.leaderName ? "them" : "that person"}?` : r.ask;
+  const askText = notLeader && leaderRef ? `If ${leaderRef} owns this, would you point me to ${r.leaderName ? "them" : "that person"}?` : i.me.proof?.newer && PART_TIME.test(r.opener ?? "") ? FOR_THE_ROLE : r.ask;
   const ask: StoryLine = { part: "ask", text: askText, cites: ["ask"] };
   const lines = [...tie, ...(open ? [open] : []), offer, ...(proof ? [proof] : []), ask];
   const idx = (pred: (l: StoryLine) => boolean) => lines.map((l, k) => (pred(l) ? k : -1)).filter((k) => k >= 0);

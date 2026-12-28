@@ -55,6 +55,10 @@ const valOf = (i: CoInfo, k: LikeTrait): string =>
   "Not on file";
 const bandOf = (same: number, of: number) => (same >= of && of > 0 ? "Same on every trait" : same >= Math.max(2, of - 1) ? "Strong match" : same >= Math.ceil(of / 2) ? "Good match" : "Some overlap");
 
+/** With the new rule (LikeRow.share) the word follows what the shared traits weigh, so a company with little on file never reads as the best. */
+const bandFor = (r: LikeRow, of: number) =>
+  r.share === undefined ? bandOf(r.shared.length, of) : r.shared.length >= of && of > 0 ? "Same on every trait" : r.share >= 0.7 ? "Strong match" : r.share >= 0.4 ? "Good match" : "Some overlap";
+
 export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /** Drawn first (Crystal Ball's view switch). */ head?: ReactNode; crumbs?: Crumb[] }) {
   const c = useApp();
   const me = c.me;
@@ -78,7 +82,7 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
 
   // The learned profile's own rules: a client's revenue and size as of when the member worked there, and never a value they dropped.
   const dropped = me.ideal?.dropped;
-  const tokens0 = useMemo(() => (seed ? profileOf([seed], dropped) : []), [seed, dropped]);
+  const tokens0 = useMemo(() => (seed ? profileOf([seed], dropped, !!me.like2) : []), [seed, dropped, me.like2]);
   const traits0 = useMemo(() => likeParts(tokens0).traits, [tokens0]);
   const tokens = useMemo(() => [...off].reduce((acc, k) => withoutTrait(acc, k), tokens0), [tokens0, off]);
   const of = likeParts(tokens).traits.length;
@@ -86,7 +90,7 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
     if (!seed || !of) return [];
     const rows = applyFilters(rowsFor("companies", c.infos), likeFilters(tokens), "all", "", me, true).rows;
     const hidden = new Set(me.ui3Hidden ?? []);
-    return rankLike(rows, tokens, [seed]).filter((r) => !hidden.has(r.row.i.c.id));
+    return rankLike(rows, tokens, [seed], !!me.like2).filter((r) => !hidden.has(r.row.i.c.id));
   }, [seed, of, tokens, c.infos, me]);
   const byT = useMemo(() => new Map(t.rows.map((r) => [r.i.c.id, r])), [t.rows]);
   const radarOf = useMemo(() => {
@@ -275,9 +279,9 @@ export function Ui3Lookalikes({ onBack, head, crumbs }: { onBack: () => void; /*
                             </CoLink>
                             <button type="button" className="ot-cmp" aria-label={`Compare ${coName(i)} trait by trait`} onClick={() => (setFeat(i.c.id), window.scrollTo?.({ top: 0 }), document.getElementById("tp-page")?.scrollTo({ top: 0, behavior: "smooth" }))}>
                             <span className="ot-t">
-                              <Traits n={r.shared.length} of={of} />
+                              <Traits n={r.shared.length} of={r.of ?? of} />
                               <small>
-                                {r.shared.length} of {of} traits match
+                                {r.shared.length} of {r.of ?? of} traits match
                               </small>
                             </span>
                             <span className="m-chips m-ph-hide">
@@ -358,7 +362,9 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: 
   const warm = isWarm(t?.warm) ? t!.warm : null;
   const role = t?.role ?? null;
   const grow = radar?.sigs?.find((g) => tuneGroupOf(g.kind) === "grow");
-  const band = bandOf(same, of);
+  const band = bandFor(r, of);
+  // The new rule leaves out what is not on file here.
+  const known = r.of ?? of;
   const lead = leaderOfRec(i.c, fn);
   const facts: { ic: IconName; b: string; s: string }[] = [
     { ic: "brief", b: role ? "Hiring now" : "Demand", s: role ? role.title : radar ? oppTitle(radar, fn, lead) : "No signal yet" },
@@ -388,10 +394,10 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: 
           </div>
         </CoLink>
         <div className="tm-fit">
-          <FitRing lg am fit={{ n: same, of, band, what: "traits", traits: LIKE_TRAITS.filter((k) => !off.has(k) && likeParts(profileOf([seed])).traits.includes(k)).map((k) => ({ label: TRAIT[k].l, on: r.shared.includes(k), value: valOf(i, k) })) }} />
+          <FitRing lg am fit={{ n: same, of: known, band, what: "traits", traits: LIKE_TRAITS.filter((k) => !off.has(k) && likeParts(profileOf([seed])).traits.includes(k)).map((k) => ({ label: TRAIT[k].l, on: r.shared.includes(k), value: valOf(i, k) })) }} />
           <div>
             <b className="m-h3">
-              {same} of {of} traits match
+              {same} of {known} traits match
             </b>
             <span className="m-sub">
               {same >= of ? "Highly similar to " : "Similar to "}
@@ -459,9 +465,12 @@ function TopMatch({ r, seed, of, off, cmp, setCmp, radar, fn, t, past = true }: 
                       <td>{valOf(seed, k)}</td>
                       <td>{valOf(i, k)}</td>
                       <td>
-                        <span className={`m-check${hit ? "" : " no"}`}>
-                          <Ic n={hit ? "check" : "x"} />
-                        </span>
+                        {/* With the new rule, not on file is no miss: no mark. */}
+                        {r.share !== undefined && !hit && valOf(i, k) === "Not on file" ? null : (
+                          <span className={`m-check${hit ? "" : " no"}`}>
+                            <Ic n={hit ? "check" : "x"} />
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );

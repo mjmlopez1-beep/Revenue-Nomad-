@@ -21,10 +21,12 @@
  * The heavy part (each pod-mate's contacts and seats by company) is built off the request's hot path in slices
  * (giveWay) and kept per pod, keyed by the pod's version and the state's.
  */
+import { formerLine } from "../formerName";
 import { goingNow } from "../seatNow";
 import { createHash, randomBytes } from "crypto";
 import { ActionError, loadSeed, loadState, memberByToken, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
+import { comm3On } from "../ui3";
 import { contactsReady, filesContactsReady, type contactsOf } from "../paths";
 import { contactEvidence, tieLabelOf, tieRank, type TieLabel } from "../paths/tieLabel";
 import { neverWhy } from "../clay/rules";
@@ -46,7 +48,7 @@ import {
   SEEN_KEEP, STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TARGETS_PAGE,
   archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, givesNames, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard, namesFlow,
   newPod, pathLabel, podNameOf, podsOf, podsOn, roomLeft, shareCopy, shareOf,
-  isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
+  isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, endedLink, podCountSay, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
   type PodLogEntry, type PitchRate, type BoardCard, type BoardClose, type BoardColumn, type BoardFilter, type NamesOut, type PathLabel, type PodLevel, type PodPitch, type PodStore, type PodTalkMessage, type ShareSettings, type ShareSource, type StepStatus, type StoredPod,
 } from "./core";
 
@@ -235,7 +237,7 @@ function personShows(x: Ctx, c: RawContact, priv: Set<string>): "name" | "hidden
   const optedOut = T.nameKeptOff(x.g, x.s, c.companyId, c.name);
   if (optedOut) return "never";
   if (T.keepsOut(priv, c.name)) return "never";
-  const geo = T.geoOf(node, x.s);
+  const geo = T.namesGeo(node, x.s);
   return neverWhy({ companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: false }) ? "hidden" : "name";
 }
 
@@ -332,6 +334,11 @@ export interface CardView {
   own: string | null;
   /** Off the board: who archived it, when, and the reason in words (Lost, Not now or Archived). */
   archived: { by: string; at: string; why: string } | null;
+  /** The look of Dec 28, 2026 (RN_COMM3) only: the day it was added, the day it last moved, and who by and who for, by public id. */
+  at?: string;
+  movedAt?: string;
+  byId?: string | null;
+  forIds?: string[];
 }
 export interface PlanView {
   company: { id: string; name: string; locked: boolean; letter: string };
@@ -353,6 +360,8 @@ export interface PodPageView {
   link: string;
   /** When the leader's link stops working, or null when there is none on. */
   linkUntil: string | null;
+  /** The day the leader's link ended by itself (not one they turned off), else null. */
+  linkEnded: string | null;
   /** Who joined, left, was removed or invited, and the links made and turned off, newest first. The leader's only: [] for anyone else. */
   log: { at: string; text: string }[];
   /** The viewer's own answer to this pod: yes to a count, no, or null: not asked yet. */
@@ -593,6 +602,7 @@ export async function podsList(token: string | null) {
         isLeader: p.leader === x.me.id,
         leader: firstOf(x, p.leader),
         size: p.members.length,
+        room: roomLeft(p),
         members: mates.map((m) => ({ id: m.id, name: m.name, pic: m.pic })),
         myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
         // Unread Talk, for the switcher's dot, and the pod's last activity, for which pod opens first.
@@ -600,7 +610,7 @@ export async function podsList(token: string | null) {
         lastAt: lastActivity(p, talkFor(x.s, p, x.me.id)),
       };
     }),
-    invites: invites.map((p) => ({ id: p.id, name: p.name, from: firstOf(x, p.invites.find((i) => i.to === x.me.id)!.by), fromName: T.memberNameById(x.seed, x.s, p.invites.find((i) => i.to === x.me.id)!.by, x.me.id), size: p.members.length })),
+    invites: invites.map((p) => ({ id: p.id, name: p.name, from: firstOf(x, p.invites.find((i) => i.to === x.me.id)!.by), fromName: T.memberNameById(x.seed, x.s, p.invites.find((i) => i.to === x.me.id)!.by, x.me.id), size: p.members.length, room: roomLeft(p) })),
   };
 }
 
@@ -724,6 +734,7 @@ function cardView(x: Ctx, p: StoredPod, c: BoardCard): CardView {
     helpingMe: c.helping.includes(x.me.id),
     own,
     archived: c.archived ? { by: firstOf(x, c.archived.by), at: c.archived.at, why: closeLabel(c.archived.why) } : null,
+    ...(comm3On() ? { at: c.at, ...(c.moved ? { movedAt: c.moved.at } : {}), byId: isMember(p, c.by) ? T.pubId(c.by) : null, forIds: c.for.filter((id) => isMember(p, id)).map((id) => T.pubId(id)) } : {}),
   };
 }
 
@@ -749,6 +760,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
   // Everyone who joined lately, in one line (newest first), so the targets sit higher.
   const joined = p.events.filter((e) => e.kind === "joined" && e.who !== x.me.id && x.nowMs - Date.parse(e.at) < 14 * DAY && isMember(p, e.who)).map((e) => firstOf(x, e.who)).reverse();
   if (joined.length) forYou.push({ text: joinedLine(joined), tone: "info", go: "" });
+  for (const f of forYou) f.text = formerLine(f.text);
 
   const fns: Record<string, string | null> = {};
   for (const m of members) fns[m.id] = m.fn;
@@ -816,7 +828,8 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     room: roomLeft(p),
     link: p.leader === x.me.id ? currentLink(p, x.nowMs)?.key ?? "" : "",
     linkUntil: p.leader === x.me.id ? currentLink(p, x.nowMs)?.exp ?? null : null,
-    log: p.leader === x.me.id ? (p.log ?? []).slice(-50).reverse().map((e) => ({ at: e.at, text: logText(x, e) })) : [],
+    linkEnded: p.leader === x.me.id ? endedLink(p, x.nowMs) : null,
+    log: p.leader === x.me.id ? (p.log ?? []).slice(-50).reverse().map((e) => ({ at: e.at, text: formerLine(logText(x, e)) })) : [],
     myShare: p.members.find((m) => m.id === x.me.id)?.share ?? null,
     myNames: givesNames(p, x.me.id, x.out),
     namesOn: x.out(x.me.id),
@@ -847,7 +860,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
     talkNew: talkFor(x.s, p, x.me.id).filter((m) => m.by !== x.me.id && m.at > readAt).length,
     opened: openedAll.slice(0, 6),
     companiesNew: openedAll.filter((t) => !seenSet.has(t.id)).length,
-    changed: changedOf(x, p),
+    changed: changedOf(x, p).map((c) => ({ ...c, text: formerLine(c.text) })),
   };
 }
 
@@ -1762,7 +1775,7 @@ export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] 
       started: p.leader === me.id,
       kind: "team",
       pod: { id: p.id, members: names },
-      with: { name: p.name, first: p.name, title: `${p.members.length} in this pod` },
+      with: { name: p.name, first: p.name, title: podCountSay({ size: p.members.length, room: roomLeft(p) }) },
       about: { companyId: "", engagementId: "", company: "", seat: null, years: null },
       messages: talk.map((m) => ({ id: m.id, mine: m.by === me.id, at: m.at, ...(m.cid && m.by === me.id ? { cid: m.cid } : {}), text: m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : T.firstName(T.memberNameById(seed, s, m.by, me.id)), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) })),
       unread: talk.filter((m) => m.by !== me.id && m.at > read).length,

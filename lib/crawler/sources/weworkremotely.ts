@@ -1,4 +1,4 @@
-import type { RawJob } from "../../types";
+import type { ScanRawJob } from "../../scan/collect";
 import { fetchText } from "../fetch";
 
 export const name = "weworkremotely";
@@ -14,8 +14,8 @@ function tag(xml: string, name: string): string {
   return m[1].replace(/^<!\[CDATA\[/, "").replace(/\]\]>$/, "").trim();
 }
 
-export async function fetchJobs(): Promise<RawJob[]> {
-  const out: RawJob[] = [];
+export async function fetchJobs(): Promise<ScanRawJob[]> {
+  const out: ScanRawJob[] = [];
   const feeds = await Promise.all(FEEDS.map((feed) => fetchText(feed)));
   for (const xml of feeds) {
     const items = xml.match(/<item>[\s\S]*?<\/item>/gi) || [];
@@ -35,6 +35,8 @@ export async function fetchJobs(): Promise<RawJob[]> {
         source: name,
         postedAt: tag(item, "pubDate"),
         description: tag(item, "description"),
+        // "Contract" or "Full-Time".
+        employment: tag(item, "type") || undefined,
       });
     }
   }

@@ -31,6 +31,22 @@ import path from "node:path";
 const dir = mkdtempSync(path.join(tmpdir(), "rn-radar-"));
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
+// A seat's start is a month, and the suite walks four days on: from the 26th or so "last month" is over 30 days old by then,
+// and what the checks call recent no longer is; on March 1 and 2, after a short month, it is more recent than they say. So the
+// whole suite always runs as on the 15th.
+const late = (new Date().getUTCDate() - 15) * DAY;
+if (late) {
+  const Real = Date;
+  globalThis.Date = class extends Real {
+    constructor(...a: [] | [number | string | Date]) {
+      if (a.length) super(...(arguments as unknown as [number])); // eslint-disable-line prefer-rest-params
+      else super(Real.now() - late);
+    }
+    static now() {
+      return Real.now() - late;
+    }
+  } as DateConstructor;
+}
 const t0 = Date.now();
 const ago = (ms: number) => new Date(t0 - ms).toISOString();
 /** "YYYY-MM", `n` months before now. */
@@ -67,8 +83,8 @@ const seed = {
     seat("e_acme_mkt", "c_acme", { source: "Seat scan", operator: "Hana Holder", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
     // A Manager title is no leadership hire.
     seat("e_acme_mgr", "c_acme", { source: "Seat scan", role: "Fractional Marketing Manager", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(2 * HOUR)),
-    // Echo already has a fractional Sales: its new Marketing hire is no news for Sales.
-    seat("e_echo_sales", "c_echo", { source: "Published engagement", operator: "Eve Earlier", role: "Fractional VP Sales", function: "Sales", type: "Fractional", start: "2025-01", status: "Active", end: "Ongoing" }),
+    // Echo already has a fractional Sales: its new Marketing hire is no news for Sales. 17 months in on any day: past the first tenure mark, short of the next.
+    seat("e_echo_sales", "c_echo", { source: "Published engagement", operator: "Eve Earlier", role: "Fractional VP Sales", function: "Sales", type: "Fractional", start: monthAgo(17), status: "Active", end: "Ongoing" }),
     seat("e_echo_mkt", "c_echo", { source: "Seat scan", role: "Fractional VP Marketing", function: "Marketing", type: "Fractional", start: monthAgo(2), status: "Active", end: "Ongoing" }, ago(3 * HOUR)),
     // Outside the profile: too big, and abroad.
     seat("e_gamma_mkt", "c_gamma", { source: "Seat scan", role: "Fractional CMO", function: "Marketing", type: "Fractional", start: monthAgo(1), status: "Active", end: "Ongoing" }, ago(HOUR)),
@@ -952,7 +968,7 @@ async function main() {
   const dayAgo = (n: number) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
   const deal = (i: number, companyId: string, stage: string, due: string, to: Record<string, unknown>) => ({
     id: `pl_t${i}`, companyId, stage, channel: "email", to, source: "move", dates: { sent: new Date(Date.now() - 5 * DAY).toISOString(), ...(stage !== "sent" ? { [stage]: new Date(Date.now() - 3 * DAY).toISOString() } : {}) },
-    via: { sent: "note" }, due, follow: 0, lastOut: new Date(Date.now() - 5 * DAY).toISOString(), seen: {}, notes: [{ at: nowIso(), text: "Private note about the deal" }], log: [],
+    via: { sent: "note", ...(stage !== "sent" ? { [stage]: "you" } : {}) }, due, follow: 0, lastOut: new Date(Date.now() - 5 * DAY).toISOString(), seen: {}, notes: [{ at: nowIso(), text: "Private note about the deal" }], log: [],
     createdAt: new Date(Date.now() - 5 * DAY).toISOString(), updatedAt: new Date(Date.now() - 3 * DAY).toISOString(),
   });
   await T.mutate((d) => {

@@ -150,6 +150,8 @@ export const WORDS = {
   /** An approval of theirs that never came from beside that line. */
   askFirst: "Open the note in Messages and tap Approve and send there.",
   queued: (first: string) => `Sending to ${first} from your Gmail in 30 seconds.`,
+  /** Said after the line above: a second note took the place of one still waiting, under another subject. */
+  replaced: "This replaces the note you just approved.",
   undone: "Merlin didn't send it.",
   cap: `You've sent ${DAILY_CAP} notes from Merlin in the last 24 hours. That's the daily limit, so this one waits. Send it tomorrow, or from your own mail now.`,
   grant: "Google asks you once to let Merlin send from your Gmail. You'll come back here and it sends.",

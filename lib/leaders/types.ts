@@ -11,6 +11,8 @@
  * to be removed (Remove my name), and never for a member whose profile keeps them out of view.
  */
 
+import { partOn, type SiteRead } from "../facts/types";
+
 /** How the record names the source. */
 export const LEADERS_SOURCE = "Company website";
 /** A person read from the company's website, as the app labels their source (PersonRec.source is LEADERS_SOURCE). */
@@ -35,8 +37,22 @@ export const REFRESH_DAYS = 75;
  * 6: a press page's headings and the company's own name are nobody; a title stays with its own card, whatever is written
  *    around the name (a degree, a pronoun, a link), so a CEO listed first is kept and never given to the next person; an
  *    adviser, a speaker, a customer or a member of an outside group is not staff (lib/leaders/outside.ts).
+ * 7: only ever the wide reader's, below.
+ * 8: a line of several people's jobs and a heading name nobody; a seat without a name comes from what the page shows; hiring
+ *    for others, or a service sold, is not the People seat; the year someone joined is not their start when their text tells
+ *    of other jobs there; security titles lead Technology; an ordinary page that carries a
+ *    bot check's script is read. What an earlier reader took so is set aside when the site is read again (lib/table.ts).
  */
-export const READER_VERSION = 6;
+export const READER_VERSION = 8;
+/**
+ * The reader with RN_SITE_FACTS on (lib/leaders/wide.ts, lib/facts): it reads more pages right, keeps who else leads there
+ * and what the pages say of the company, so what any earlier one read is due again.
+ */
+export const WIDE_READER_VERSION = 9;
+/** The reader that made a record was the wide one (7 was its first number). */
+export const byWideReader = (by: number): boolean => by === 7 || by >= WIDE_READER_VERSION;
+/** The reader's version now, by the switch. */
+export const leadersReader = (): number => (partOn("people") ? WIDE_READER_VERSION : READER_VERSION);
 /** From this reader on, everyone read is a real person on a page of the company's people (lib/leaders/real.ts). What an older one stored is checked as the state loads (setAside). */
 export const REAL_PEOPLE_VERSION = 6;
 /**
@@ -68,6 +84,8 @@ export interface LeaderFn {
   level: LeaderLevel;
   kind: LeaderKind;
   since?: string;
+  /** The year or month they joined, when their text tells of other jobs there, so it is not when this one began (`since`). Never shown: it only tells that someone is not new there. */
+  joined?: string;
   how: LeaderHow;
   url: string;
   seenAt: string;
@@ -86,6 +104,19 @@ export interface LeaderFn {
    */
   held?: true;
 }
+/**
+ * Someone else the company's own page lists with a leader's title, beside each function's leader and the top leader: a
+ * second VP in a function, a Chief of Staff, a co-founder. Shown as a person who works there. Never a reason to say who
+ * leads a function, or that nobody does. Read only with RN_SITE_FACTS on (lib/facts/types.ts), and only with a name.
+ */
+export interface LeaderMore extends LeaderFn {
+  name: string;
+  title: string;
+  /** The function their title leads, when Merlin has one for it. */
+  fn?: string;
+}
+/** The most of them kept per company, the most senior first. */
+export const LEADERS_MORE_MAX = 8;
 /** The company's top leader: its CEO, else its president, else a founder (`rank` 0, 1, 2). Kept only with a name. */
 export interface LeaderTop extends LeaderFn {
   name: string;
@@ -112,6 +143,11 @@ export interface LeadersRecord {
    */
   hashAt?: string;
   functions: Record<string, LeaderFn>;
+  /**
+   * Functions an earlier reader had someone in and this one, on its first look, has nobody: the rules changed, or someone
+   * left, and one look does not tell which. Until this reader has read the site twice, no gap there is told (lib/radar).
+   */
+  quiet?: string[];
   why?: string;
   pages?: number;
   team?: boolean;
@@ -127,6 +163,10 @@ export interface LeadersRecord {
   teamAt?: string;
   /** The top leader (CEO, president or founder), with their name. */
   top?: LeaderTop;
+  /** Others the pages list with a leader's title (LEADERS_MORE_MAX of them). */
+  more?: LeaderMore[];
+  /** The last read found people whose names were let go only because nobody knew the company to be in the United States: read again once that is known. */
+  nameless?: true;
   /** The team or leadership page the last team read was on (never an address that spells a name). */
   teamUrl?: string;
   /**
@@ -186,6 +226,10 @@ export interface LeadersTarget {
   prev: LeadersRecord | null;
   /** The company's tier (lib/worker/tiers.ts), with RN_TIERS on. */
   tier?: number;
+  /** Where the company is, is on file already: its contact page is not asked for it. Set only with RN_SITE_FACTS on. */
+  placed?: boolean;
+  /** The company's industry on file: a staffing firm's recruiting titles are its business, not its People team. */
+  industry?: string;
 }
 
 /** What one company's read came to. */
@@ -208,6 +252,13 @@ export interface LeadersOutcome {
   teamMiss?: Omit<TeamMiss, "at">;
   /** The pages that showed people this read (normUrl): a leader on file is gone only from a page read again here. */
   shown?: string[];
+  /** The company recruits or staffs for others (lib/leaders/recruits.ts). */
+  recruits?: true;
+  /** Names a page prints beside a job somebody else signs (a customer's quotation), which an earlier read took for theirs, and (`part`) presidents of one part of the company, taken for its top leader: they come off the record. Never kept. */
+  refused?: { name: string; title: string; url: string; part?: true }[];
+  /** With RN_SITE_FACTS on: the others these pages list with a leader's title, and what the pages say of the company itself. */
+  more?: LeaderMore[];
+  facts?: SiteRead;
 }
 
 /** One function's leader as the view sends it (CompanyRec.leads). `url` is left out at a hidden company. */
@@ -312,9 +363,14 @@ const LABEL_SAYS: Record<string, RegExp> = {
   Sales: /\bcro\b|revenue/i, Marketing: /\bcmo\b|marketing/i, Growth: /\bcgo\b|growth/i, "Customer Success": /\bcco\b|customer/i, Finance: /\bcfo\b|financ/i,
   Technology: /\bcto\b|technolog|technical/i, Operations: /\bcoo\b|operat/i, People: /\bchro\b|people|human/i, Product: /\bcpo\b|product/i, Legal: /\bclo\b|legal/i,
 };
-/** A website title worth keeping beside the function: a C-level one the short label would rename. */
+/** What a VP's, a head's or a director's title has to say for "VP Marketing" to be that job, where the function's own name is not the only word for it. */
+const FN_SAYS: Record<string, RegExp> = {
+  Sales: /\bsales\b/i, RevOps: /\brev(?:enue)?[ -]?op(?:s|erations)\b/i, Partnerships: /\bpartner(?:s|ships?)?\b/i, Technology: /\btech(?:nology|nical)?\b/i, People: /\bpeople\b/i, Operations: /\bop(?:s|erations)\b/i, "Customer Success": /\b(?:customer|client) success\b/i,
+};
+const fnSaid = (fn: string, title: string) => (FN_SAYS[fn] ? FN_SAYS[fn].test(title) : title.toLowerCase().includes(fn.toLowerCase()));
+/** A website title worth keeping beside the function: one the short label would rename ("VP Corporate Communication" is never "VP Marketing"). */
 export const sitesTitle = (fn: string, level: LeaderLevel, title: string | null | undefined): string | undefined =>
-  level === "C-level" && title && title.length <= 60 && LABEL_SAYS[fn] && !LABEL_SAYS[fn].test(title) ? title : undefined;
+  title && title.length <= 60 && (level === "C-level" ? LABEL_SAYS[fn] && !LABEL_SAYS[fn].test(title) : !fnSaid(fn, title)) ? title : undefined;
 /** What a leader line calls the job: their own title when the label would rename it, else the label. */
 export const leadTitle = (l: Pick<LeadLine, "fn" | "level"> & { title?: string }): string => l.title ?? roleLabel(l.fn, l.level);
 

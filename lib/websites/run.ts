@@ -2,7 +2,7 @@
  * Find the websites of companies that have none, in the background (lib/websites).
  *
  * A run reads at most RUN_LIMIT companies (websiteTargets: those members added lately first, then
- * the rest never tried, then those due again), four at a time, at most one request per host at a
+ * the ones a scan brought in, the rest never tried, then those due again), four at a time, at most one request per host at a
  * time, with a short pause between a worker's companies. Each company: find.ts. Results are saved
  * in batches (store.ts saveWebsites), each company with its status, so a restart carries on where
  * the last run stopped. A company with nothing found is tried again after 60 days. One run at a
@@ -20,7 +20,7 @@ import { isDue, settingOf } from "../schedule";
 import { loadState } from "../table";
 import { findWebsite, type FindOpts } from "./find";
 import { saveWebsites, takenSites, websiteTargets, type WebsiteSaved } from "./store";
-import { RUN_LIMIT, runWords, websitesEnabled, websitesProgress, type DryFind, type WebsiteOutcome, type WebsitesRunSummary } from "./types";
+import { NEW_KEPT, RUN_LIMIT, runWords, websitesEnabled, websitesProgress, type DryFind, type WebsiteOutcome, type WebsitesRunSummary } from "./types";
 import { recordedRun } from "../worker/runs";
 
 export const CONCURRENCY = 4;
@@ -34,6 +34,8 @@ const DRY_KEEP = 300;
 export interface RunOpts {
   dry?: boolean;
   limit?: number;
+  /** Only companies a scan brought in that are hiring now (right after it, lib/about/afterScan.ts). */
+  hiringOnly?: boolean;
   concurrency?: number;
   delayMs?: number;
   find?: FindOpts;
@@ -42,6 +44,7 @@ export interface RunOpts {
 }
 
 const flight = globalThis as { __merlinWebsitesFlight?: Promise<WebsitesRunSummary> | null };
+export const websitesOn = () => websitesEnabled();
 export const websitesRunning = () => websitesProgress.running;
 
 const count = (run: WebsitesRunSummary, x: WebsiteSaved) => {
@@ -64,7 +67,7 @@ export function runWebsites(o: RunOpts = {}): Promise<WebsitesRunSummary> {
     websitesProgress.running = true;
     websitesProgress.run = run;
     try {
-      const targets = (await websiteTargets(run.startedAt)).slice(0, Math.max(0, o.limit ?? RUN_LIMIT));
+      const targets = (await websiteTargets(run.startedAt)).filter((t) => !o.hiringOnly || t.hiring).slice(0, Math.max(0, o.limit ?? RUN_LIMIT));
       run.total = targets.length;
       const names = new Map(targets.map((t) => [t.companyId, t.name]));
       const taken = await takenSites();
@@ -138,7 +141,9 @@ export async function maybeWebsites(o: { nowMs?: number; run?: RunOpts } = {}): 
   const s = await loadState();
   if (!isDue(settingOf(s.schedule, "websites"), Date.parse(s.websites?.lastRun?.startedAt ?? ""), nowMs)) return false;
   triedAt = nowMs;
-  void runWebsites({ ...o.run, dry: false }).catch((e) => console.error("websites scheduled run failed", e));
+  // The day's cap keeps room for the companies a scan brings in, read right after it.
+  const limit = settingOf(s.schedule, "scan").every === "off" ? RUN_LIMIT : RUN_LIMIT - NEW_KEPT;
+  void runWebsites({ limit, ...o.run, dry: false }).catch((e) => console.error("websites scheduled run failed", e));
   return true;
 }
 

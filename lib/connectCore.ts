@@ -32,6 +32,8 @@ export const CONNECT_WORDS = {
   pending: "Invite sent",
   /** The same, where a phone's directory row has room for one word beside the name. */
   sent: "Sent",
+  /** The same on a small card with another button beside it (Referral partners): one label over the buttons. */
+  invited: "Invited",
   again: "Send again",
   connected: "Connected",
   send: "Send",

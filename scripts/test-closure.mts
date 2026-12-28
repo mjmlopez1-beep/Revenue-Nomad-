@@ -73,6 +73,11 @@ writeFileSync(
     connector: { clients: [], grants: [], alerts: { mem_ana: [{ id: "sv1", name: "Sales at SaaS", function: "Sales", createdAt: ago(DAY) }], mem_theo: [{ id: "sv2", name: "CMO seats", function: "Marketing", createdAt: ago(DAY) }] } },
     myTemplates: { mem_ana: [{ id: "mt_aaaaaaaaaaaa", title: "Ana's SOW", fileName: "sow.md", kind: "md", blocks: [], createdAt: ago(DAY) }] },
     pipeline: { mem_ana: { entries: [], intros: [] } },
+    // Money (lib/moneyStore.ts): a client each, and what they pay.
+    money: {
+      mem_ana: { clients: [{ id: "mc_ana", name: "Ana's quiet client", terms: [{ id: "mt_ana", kind: "retainer", cents: 850000, next: "2026-11-01" }], from: "typed", at: ago(DAY) }], goal: [{ from: "2026-11", cents: 2000000 }] },
+      mem_theo: { clients: [{ id: "mc_theo", name: "Theo's client", terms: [], from: "typed", at: ago(DAY) }] },
+    },
     network: { mem_ana: { claude: { at: ago(DAY), companies: [] } } },
     // Your way in (lib/paths/plan.ts): a plan each, hop ids only; and the anonymous counts, which no member is in.
     routes: {
@@ -200,6 +205,7 @@ async function main() {
   check("profile, LinkedIn import, network, AI usage log and agreement, saved views, templates, pipeline: gone", !s2.profiles.mem_ana && !(s2 as { paths?: Record<string, unknown> }).paths?.mem_ana && !s2.network?.mem_ana && !s2.aiUsage?.mem_ana && !s2.aiDrafts?.mem_ana && !s2.connector!.alerts.mem_ana && !s2.myTemplates?.mem_ana && !s2.pipeline?.mem_ana);
   check("her plans for a way in (State.routes): gone; Theo's stay, and the anonymous counts are untouched", !s2.routes?.mem_ana && !!s2.routes?.mem_theo?.c_birch && JSON.stringify(s2.routeStats) === JSON.stringify({ "h1|Good|d1|e40": { intro: 2, noreply: 1 } }), { routes: s2.routes, stats: s2.routeStats });
   check("her Evidence Bank cases and her agreement for Merlin's AI: gone; Theo's case stays", !s2.evidence?.mem_ana && !s2.evidenceAi?.mem_ana && !JSON.stringify(s2).includes("Ana's secret case") && s2.evidence?.mem_theo?.length === 1, s2.evidence);
+  check("her Money: gone, every client and price; Theo's stays", !s2.money?.mem_ana && !JSON.stringify(s2).includes("Ana's quiet client") && s2.money?.mem_theo?.clients[0].name === "Theo's client", s2.money);
   check("proposals and documents: gone", !s2.proposals!.some((p) => p.memberId === "mem_ana") && !(s2.documents ?? []).some((d) => d.memberId === "mem_ana"));
   check("the messages she wrote: gone; Theo's reply stays", s2.conversations![0].messages.length === 1 && s2.conversations![0].messages[0].by === "mem_theo" && !JSON.stringify(s2).includes("a secret plan"));
   check("her credits history and unlocks: gone", !s2.ledger.some((l) => l.memberId === "mem_ana") && !Object.values(s2.unlocks).some((l) => l.includes("mem_ana")));
@@ -240,6 +246,11 @@ async function main() {
   const { NextRequest } = await import("next/server");
   const gone = await restoreGet(new NextRequest(`${BASE}/api/account/restore?k=${"y".repeat(32)}`, { headers: { "x-forwarded-for": "203.0.113.9" } }));
   check("a restore link that no longer works opens the home page at ?restore=gone, signed out", gone.status === 303 && /\/\?restore=gone$/.test(gone.headers.get("location") ?? "") && !gone.cookies.get("rn_table"), [gone.status, gone.headers.get("location")]);
+  // Counted by the address the host saw (lib/rateLimit.ts clientIp), never by what the caller wrote before it.
+  const tryFrom = async (seen: string, n: number) => restoreGet(new NextRequest(`${BASE}/api/account/restore?k=${"z".repeat(32)}`, { headers: { "x-forwarded-for": `198.51.100.${n}, ${seen}` } }));
+  const { limited } = await import("../lib/rateLimit");
+  for (let n = 1; n <= 20; n++) await tryFrom("203.0.113.40", n);
+  check("20 tries an hour from one address, whatever it claims to be", limited("restore:203.0.113.40", 20, 60 * 60_000) && !limited("restore:203.0.113.41", 20, 60 * 60_000) && !limited("restore:198.51.100.1", 20, 60 * 60_000));
   const landing = src("app/landing/skin/SkinLanding.tsx");
   check("the landing page draws the note as a status, above the headline", /accountNoteOf\(window\.location\.search\)/.test(landing) && /<p className="mk-note" role="status">\s*\{accountNote\}\s*<\/p>/.test(landing) && landing.indexOf("mk-note") < landing.indexOf("mk-display") && /\.mk-note \{/.test(src("app/landing/skin/skin.css")));
 

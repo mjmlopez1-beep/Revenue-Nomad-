@@ -149,6 +149,13 @@ check(
   "  a leader the page says has been there for years is no move",
   mv.detectMoves(base({ seen: [{ k: "dana kestrel", n: "Dana Kestrel", companyId: "c_quill", seenAt: "2025-03-01T00:00:00.000Z", goneAt: iso(NOW - 40 * DAY) }], leaders: [{ companyId: "c_birch", name: "Dana Kestrel", since: "2019-01", seenAt: iso(NOW - DAY) }] })).length === 0,
 );
+{
+  const left = [{ k: "dana kestrel", n: "Dana Kestrel", companyId: "c_quill", seenAt: "2025-03-01T00:00:00.000Z", goneAt: iso(NOW - 40 * DAY) }];
+  const there = { companyId: "c_birch", name: "Dana Kestrel", seenAt: iso(NOW - DAY) };
+  const many = (o: object, more: object[] = []) => mv.detectMoves(base({ seen: left, leaders: [{ ...there, ...o }, ...more] as never })).length;
+  eq("  nor one who joined years ago and moved up there since", [many({}), many({ joined: "2012" })], [1, 0]);
+  eq("  nor one the seat company's page still names, though no longer in a leader's seat", many({}, [{ companyId: "c_quill", name: "Dana Kestrel", seenAt: iso(NOW - DAY), still: true }]), 0);
+}
 check(
   "  never a move to one of the member's own seat companies",
   mv.detectMoves(base({ seats: [{ companyId: "c_quill" }, { companyId: "c_tern" }], google: [{ companyId: "c_tern", name: "Ana Thistle", org: "Quillfeather Analytics", at: iso(NOW - DAY) }] })).length === 0,

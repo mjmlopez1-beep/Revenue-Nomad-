@@ -7,6 +7,7 @@
  */
 import { NextResponse } from "next/server";
 import { looking } from "./look";
+import { sayWhereItMoved } from "./oldAddress";
 import { slowRequest } from "./slow";
 
 export const DOWN_MESSAGE = "Merlin is paused while a problem is fixed. Try again in a few minutes.";
@@ -113,7 +114,7 @@ export function guarded<A extends unknown[]>(handler: (...args: A) => Promise<Re
         return other;
       }
       const admin = await lookingAdmin(args[0]);
-      const r = await (admin ? looking(admin, () => handler(...args)) : handler(...args));
+      const r = await sayWhereItMoved(args[0], await (admin ? looking(admin, () => handler(...args)) : handler(...args)));
       status = r.status;
       return r;
     } catch (e) {

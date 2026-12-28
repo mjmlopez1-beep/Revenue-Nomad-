@@ -5,6 +5,7 @@
  * message moves the page only when they are already at the end; anywhere else a button says how many came. The New line
  * stays where the unread ones started until the member answers or leaves.
  */
+import { formerLine } from "@/lib/formerName";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { ConversationRec, MessageRec } from "@/lib/tableTypes";
 import type { LeadRec } from "@/lib/peersCore";
@@ -20,7 +21,7 @@ import { RowMenu, type MenuItem } from "../ui3/parts";
 import { send, tellUnread, type Act, type ActAnswer } from "./data";
 import { linesOf, timeOf } from "./lines";
 import { oneOf } from "./store";
-import { closedNote, companyWords, contextLine, type Kind } from "./model";
+import { closedNote, companyWords, contextLine, type Kind, hasLeft, LEFT_LINE } from "./model";
 import { dropNote, retryNote, type Note } from "./outbox";
 import { LeadCard, PodAskCard } from "./cards";
 
@@ -29,7 +30,7 @@ const NEAR = 48;
 const HOLD_MS = 420;
 
 export function Thread({
-  c, notes, member, role, bothCo, kind, lead, both, details, onDetails, onBack, onRead, onOlder, put, composer,
+  c, notes, member, role, bothCo, kind, lead, both, details, seeCard, onDetails, onBack, onRead, onOlder, put, composer,
 }: {
   c: ConversationRec;
   notes: Note[];
@@ -43,6 +44,8 @@ export function Thread({
   /** A company both know, by name. */
   both: string | null;
   details: boolean;
+  /** The button that opens the panel about them says See card. */
+  seeCard?: boolean;
   onDetails: () => void;
   onBack?: () => void;
   /** Read the messages before the first one here. */
@@ -169,12 +172,13 @@ export function Thread({
   );
   const card = useMemo(() => (lead ? <LeadCard l={lead} first={c.with.first} /> : null), [lead, c.with.first]);
 
+  const left = hasLeft(c);
   const co = lead ? lead.company : c.about.companyId;
   const intro = useIntro(c);
   const menu: MenuItem[] = [...intro];
   if (co) menu.push({ icon: "building", label: "Open the company", onClick: () => app.openCompany(co) });
-  if (!c.pod && !c.podAsk && c.status === "open" && !c.blocked && !c.started) menu.push({ icon: "door", label: "Not now", sub: `${c.with.first} sees you are not taking intros.`, onClick: () => void run({ type: "message.close", conversationId: c.id }, say) });
-  if (!c.pod) menu.push(c.blocked ? { icon: "check", label: `Unblock ${c.with.first}`, onClick: () => void run({ type: "message.block", conversationId: c.id, on: false }, say) } : { icon: "hide", label: `Block ${c.with.first}`, onClick: () => setAsking(true) });
+  if (!left && !c.pod && !c.podAsk && c.status === "open" && !c.blocked && !c.started) menu.push({ icon: "door", label: "Not now", sub: `${c.with.first} sees you are not taking intros.`, onClick: () => void run({ type: "message.close", conversationId: c.id }, say) });
+  if (!left && !c.pod) menu.push(c.blocked ? { icon: "check", label: `Unblock ${c.with.first}`, onClick: () => void run({ type: "message.block", conversationId: c.id, on: false }, say) } : { icon: "hide", label: `Block ${c.with.first}`, onClick: () => setAsking(true) });
   const note = closedNote(c);
   const last = c.messages.at(-1);
   const status = notes.some((n) => n.state === "sending") ? "Sending" : !notes.length && last?.mine ? "Sent" : "";
@@ -201,6 +205,10 @@ export function Thread({
           <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => app.openPage("pods")}>
             Open the pod
           </button>
+        ) : left ? null : seeCard ? (
+          <button type="button" className="m-btn m-btn-sm m-btn-secondary" aria-pressed={details} onClick={onDetails}>
+            See card<span className="sr-only"> of {c.with.first}</span>
+          </button>
         ) : (
           <button type="button" className="ms2-ib" aria-pressed={details} aria-label={`About ${c.with.first}`} title={`About ${c.with.first}`} onClick={onDetails}>
             <Ic n="panel" />
@@ -226,7 +234,7 @@ export function Thread({
           </button>
         </div>
       )}
-      <div ref={sc} className="ms2-sc" tabIndex={0} role="log" aria-label={`Messages with ${first}`} onScroll={onScroll}>
+      <div ref={sc} className="ms2-sc" tabIndex={0} role="log" aria-label={formerLine(`Messages with ${first}`)} onScroll={onScroll}>
         <div className="ms2-sc-in">
           {c.earlier ? (
             <p className="ms2-older" role="status">
@@ -266,7 +274,7 @@ export function Thread({
             {fresh > 0 ? `${fresh} new ${fresh === 1 ? "message" : "messages"}` : "Newest messages"}
           </button>
         )}
-        {c.canSend && composer}
+        {left ? <p className="ms2-left">{LEFT_LINE}</p> : c.canSend && composer}
       </div>
     </section>
   );

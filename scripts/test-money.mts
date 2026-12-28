@@ -25,6 +25,9 @@ import {
   type MoneyInput,
   type MoneyTerm,
 } from "../lib/money";
+import { skyOf, type SkyShape } from "../app/post/ui3/work/money/chart";
+import { moneyPage } from "../lib/moneyPage";
+import { WORLDS } from "./moneyWorlds.mts";
 
 let passed = 0;
 let failed = 0;
@@ -128,6 +131,11 @@ eq("  and Merlin knows when they next can", nextOptOut(early, TODAY), { by: "202
 eq("  committed only to the end of January", committedTo(early, TODAY), "2027-01-31");
 const earlyRenewal = client("A", { cents: $(7000), start: "2026-09-01", until: "2027-02-28", then: "renews", notice: 30, early: 30 });
 eq("  a renewed term they can leave early is no more locked than the first", row(earlyRenewal, "2027-01-30", "2027-01", 6), { committed: "7 7 0 0 0 0", stays: "0 0 7 7 7 7" });
+const later3 = client("A", { cents: $(9000), start: "2027-01-01", until: "2027-12-31", then: "monthly", notice: 30, early: 30, earlyFrom: "2027-04-01" });
+eq("leaving early only after the first three months: those three, and the month that notice covers, are committed", row(later3, "2027-01-04", "2027-01", 6), { committed: "9 9 9 9 0 0", stays: "0 0 0 0 9 9" });
+eq("  the first day they can give notice is the last day to drop May", [nextOptOut(later3, "2027-01-04"), committedTo(later3, "2027-01-04")], [{ by: "2027-04-01", from: "2027-05-01" }, "2027-04-30"]);
+eq("  on April 2 May is committed too, and June can still be dropped", row(later3, "2027-04-02", "2027-04", 4), { committed: "9 9 0 0", stays: "0 0 9 9" });
+eq("  a renewed term keeps the same way out", row(client("A", { cents: $(7000), start: "2026-09-01", until: "2027-02-28", then: "renews", notice: 30, early: 30, earlyFrom: "2026-12-01" }), "2027-01-30", "2027-01", 6), { committed: "7 7 0 0 0 0", stays: "0 0 7 7 7 7" });
 const gone = { ...client("A", { cents: $(5000), until: "2027-06-30", then: "monthly", notice: 30 }), leaving: "2027-02-28" };
 eq("a client who gave notice pays to their last day and no further", row(gone, TODAY, "2027-01", 4), { committed: "5 5 0 0", stays: "0 0 0 0" });
 eq("  and has nothing left to opt out of", [nextOptOut(gone, TODAY), committedTo(gone, TODAY)], [null, "2027-02-28"]);
@@ -138,7 +146,8 @@ eq("hours with no minimum are never committed", row(client("A", { kind: "hourly"
 eq("  a minimum is, and the rest stays forecast", row(client("A", { kind: "hourly", cents: $(200), hours: 20, minHours: 10, next: "2027-01-01", notice: 30 }), TODAY, "2027-01", 3), { committed: "2 0 0", stays: "2 4 4" });
 eq("a quarter's pay counts a third in each month", row(client("A", { cents: $(30000), every: 3, next: "2027-01-01", notice: 30 }), TODAY, "2027-01", 7), { committed: "10 10 10 0 0 0 0", stays: "0 0 0 10 10 10 10" });
 eq("a year paid ahead counts a twelfth, all committed", row(client("A", { cents: $(60000), every: 12, start: "2026-07-01", until: "2027-06-30", then: "renews", notice: 60 }), TODAY, "2027-01", 8), { committed: "5 5 5 5 5 5 0 0", stays: "0 0 0 0 0 0 5 5" });
-eq("  a third of $10,000 loses no cents to rounding a month at a time", row(client("A", { cents: $(10000), every: 3, next: "2027-01-01", notice: 30 }), TODAY, "2027-01", 1).committed, "3.33333");
+eq("  $10,000 a quarter is whole dollars every month, and $10,000 every quarter", ((c) => [row(c, TODAY, "2027-01", 3).committed, clientMonths(c, TODAY, months("2027-01", 12)).reduce((n, m) => n + m.committed + m.stays, 0)])(client("A", { cents: $(10000), every: 3, next: "2027-01-01", notice: 30 })), ["3.333 3.334 3.333", $(40000)]);
+eq("  an hour's price with cents: the month is whole dollars, the fewest hours too", row(client("A", { kind: "hourly", cents: 18750, hours: 25, minHours: 10, next: "2027-01-01", notice: 30 }), TODAY, "2027-01", 2), { committed: "1.875 0", stays: "2.813 4.688" });
 eq("pay that steps up on the way", row(client("A", { cents: $(6000), start: "2026-12-01", until: "2027-05-31", then: "ends", steps: [{ from: "2027-03-01", cents: $(8500) }] }), TODAY, "2026-12", 7).committed, "6 6 6 8.5 8.5 8.5 0");
 eq("a month agreed off is not paid", row(client("A", { cents: $(6000), until: "2027-04-30", then: "ends", off: ["2027-02"] }), TODAY, "2027-01", 4).committed, "6 0 6 6");
 
@@ -146,7 +155,7 @@ eq("a month agreed off is not paid", row(client("A", { cents: $(6000), until: "2
 console.log("6. Two agreements, and a change of terms");
 eq("two agreements running side by side add up", row(client("A", { cents: $(5000), until: "2027-03-31", then: "ends" }, { cents: $(2000), until: "2027-02-28", then: "ends" }), TODAY, "2027-01", 4).committed, "7 7 5 0");
 eq("a new one in place of the old never counts twice, even in the month it changes", row(client("A", { cents: $(6000), until: "2027-06-30", then: "monthly", notice: 30 }, { cents: $(9000), start: "2027-03-15", until: "2027-09-14", then: "ends", replaces: "t1" }), TODAY, "2027-01", 9).committed, "6 6 9 9 9 9 9 9 0");
-eq("  while the new one is not signed, the old one stands and the new is forecast", clientMonths(client("A", { cents: $(6000), until: "2027-06-30", then: "ends" }, { cents: $(9000), start: "2027-03-01", until: "2027-08-31", then: "ends", replaces: "t1", unsigned: true }), TODAY, months("2027-02", 2)).map((x) => [x.committed, x.unsigned]), [[$(6000), 0], [$(6000), $(9000)]]);
+eq("  while the new one is not signed, the old one stands and only what the new one adds is forecast", clientMonths(client("A", { cents: $(6000), until: "2027-06-30", then: "ends" }, { cents: $(9000), start: "2027-03-01", until: "2027-08-31", then: "ends", replaces: "t1", unsigned: true }), TODAY, months("2027-02", 2)).map((x) => [x.committed, x.unsigned]), [[$(6000), 0], [$(6000), $(3000)]]);
 eq("an agreement nobody signed is all forecast", moneyView({ clients: [client("A", { cents: $(5000), start: "2027-01-01", until: "2027-03-31", then: "ends", unsigned: true })], deals: [] }, TODAY).months.slice(0, 5).map((m) => [m.committed, m.pipeline]), [[0, 0], [0, $(5000)], [0, $(5000)], [0, $(5000)], [0, 0]]);
 eq("a client's project and retainer are counted apart", clientMonths(client("A", { cents: $(5000), until: "2027-03-31", then: "ends" }, { kind: "project", cents: $(9000), until: "2027-02-10" }), TODAY, months("2027-02", 1)), [{ month: "2027-02", committed: $(5000), stays: 0, unsigned: 0, once: $(9000) }]);
 
@@ -165,7 +174,7 @@ eq("a deal with no end runs on", D({ months: undefined }, TODAY, "2027-01", 4).c
 const renewal = moneyView({ clients: [coppervale], deals: [deal("Coppervale renewal", { cents: $(9500), start: "2027-04", months: 6, replaces: "coppervale health" })] }, JAN4);
 eq("a renewal at a new price takes the place of the old one, never adds to it", k(renewal.months.map((m) => m.best)), "8.5 8.5 8.5 9.5 9.5 9.5 9.5 9.5 9.5 8.5 8.5 8.5");
 const covered = moneyView({ clients: [coppervale], deals: [deal("More from Coppervale", { cents: $(9500), start: "2027-02", months: 6, replaces: "coppervale health" })] }, TODAY);
-eq("  where the old one is still committed, only what it adds is forecast", covered.months.slice(1, 5).map((m) => [m.committed, m.renewals, m.pipeline]), [[$(8500), 0, 0], [$(8500), 0, $(1000)], [$(8500), 0, $(1000)], [0, 0, $(9500)]]);
+eq("  what they pay now stays where it is, and only what the proposal adds is forecast", covered.months.slice(1, 5).map((m) => [m.committed, m.renewals, m.pipeline]), [[$(8500), 0, 0], [$(8500), 0, $(1000)], [$(8500), 0, $(1000)], [0, $(8500), $(1000)]]);
 eq("a proposed project is in neither total", moneyView({ clients: [], deals: [deal("P", { cents: $(20000), once: true, start: "2027-03" })] }, TODAY).months.slice(3, 5).map((m) => [m.best, m.onceMaybe]), [[0, $(20000)], [0, 0]]);
 
 /* ---------- 8. what the page opens on ---------- */
@@ -184,7 +193,11 @@ eq("when the clients have to stay too, it says so", head({ clients: [client("A",
 const steps = { ...golden, goal: [{ from: "2027-01", cents: $(20000) }, { from: "2027-07", cents: $(25000) }] };
 eq("a goal that steps up: the gap named is the biggest one, and says it is not that big all along", headOf(steps, moneyView(steps, JAN4), JAN4), { k: "goal-if", month: "2027-02", goal: $(20000), deals: ["Larkfield Energy"], stay: false, gap: { month: "2027-07", by: $(12500), upTo: true } });
 eq("a proposal with no price is counted nowhere, and named so the page can say it", ((v) => [v.sum.pipeline, v.uncounted, v.rows.length])(moneyView({ clients: [], deals: [deal("Priced", { cents: $(1000), start: "2027-01", months: 1 }), deal("Blank", {})] }, JAN4)), [$(1000), ["blank"], 1]);
-eq("a goal that steps up later", [goalFor([{ from: "2027-06", cents: 2 }, { from: "2027-01", cents: 1 }], "2027-05"), goalFor([{ from: "2027-06", cents: 2 }, { from: "2027-01", cents: 1 }], "2027-06"), goalFor([{ from: "2027-06", cents: 2 }], "2027-05"), goalFor(undefined, "2027-05")], [1, 2, null, null]);
+eq("a goal that steps up later", [goalFor([{ from: "2027-06", cents: 200 }, { from: "2027-01", cents: 100 }], "2027-05"), goalFor([{ from: "2027-06", cents: 200 }, { from: "2027-01", cents: 100 }], "2027-06"), goalFor([{ from: "2027-06", cents: 200 }], "2027-05"), goalFor(undefined, "2027-05")], [100, 200, null, null]);
+const thirds = (goal?: number) => ({ clients: [client("A", { cents: $(20000), every: 3, start: "2027-01-01", until: "2027-12-31", then: "ends" })], deals: [], ...(goal ? { goal: [{ from: "2027-01", cents: goal }] } : {}) });
+const onJan4 = (x: MoneyInput) => headOf(x, moneyView(x, JAN4), JAN4);
+eq("the odd dollar of a quarter's pay is no fall in income", onJan4(thirds()), { k: "steady", cents: $(6667), to: "2027-12" });
+eq("  and does not miss a goal of $20,000 a quarter", onJan4(thirds(Math.round($(20000) / 3))), { k: "at-goal", to: "2027-12", end: true });
 
 /* ---------- 9. growth ---------- */
 console.log("9. Growth from the clients they have");
@@ -192,6 +205,34 @@ eq("what a month pays, by day", ["2026-09-30", "2026-10-01", "2027-03-31"].map((
 eq("a client who began this year is no growth", growthThisYear([client("A", { cents: $(5000), start: "2026-06-01", until: "2027-05-31" })], TODAY), 0);
 eq("a cut counts against it", growthThisYear([client("A", { cents: $(5000), start: "2025-06-01", until: "2026-05-31", then: "ends" }, { cents: $(3000), start: "2026-06-01", until: "2027-05-31", replaces: "t1" })], TODAY), -$(2000));
 eq("last year's raise is not this year's", growthThisYear([coppervale], "2027-01-05"), 0);
+
+/* ---------- 9b. the day a month of pay starts on never changes ---------- */
+console.log("9b. A term that ends inside a month, and pay by the quarter or the year");
+/** Every number below was worked out by hand: a month's pay times the months that hold one. */
+const cells = (c: MoneyClient, today = JAN4, n = 12) => {
+  const x = clientMonths(c, today, months(today.slice(0, 7), n));
+  return { year: x.reduce((a, m) => a + m.committed + m.stays, 0) / 100, committed: k(x.map((m) => m.committed)), stays: k(x.map((m) => m.stays)) };
+};
+const march15 = client("Coppervale Health", { cents: $(8500), start: "2026-10-01", until: "2027-03-15", then: "monthly", notice: 30 });
+eq("$8,500 to March 15, then by the month: twelve payments, never thirteen", cells(march15), { year: 8500 * 12, committed: "8.5 8.5 8.5 0 0 0 0 0 0 0 0 0", stays: "0 0 0 8.5 8.5 8.5 8.5 8.5 8.5 8.5 8.5 8.5" });
+eq("...March is paid for whole, and April is what they can still drop, 30 days before March 15", [committedTo(march15, JAN4), nextOptOut(march15, JAN4)], ["2027-03-31", { by: "2027-02-13", from: "2027-04-01" }]);
+eq("...from then on 30 days before each month", nextOptOut(march15, "2027-02-14"), { by: "2027-04-01", from: "2027-05-01" });
+eq("$12,000 from February 1 to July 15, then by the month: eleven", cells(client("Larkfield Energy", { cents: $(12000), start: "2027-02-01", until: "2027-07-15", then: "monthly", notice: 30 })).year, 12000 * 11);
+eq("a contract that ends for good on March 15 pays for March, and for nothing after it", cells(client("A", { cents: $(8500), start: "2026-10-01", until: "2027-03-15", then: "ends" })).year, 8500 * 3);
+const yearly = client("Dunmere Freight", { cents: $(120000), every: 12, start: "2027-01-01", until: "2027-06-30", then: "monthly", notice: 30 });
+eq("$120,000 a year on a six month term: a twelfth each month, and only the term is committed", cells(yearly), { year: 120000, committed: "10 10 10 10 10 10 0 0 0 0 0 0", stays: "0 0 0 0 0 0 10 10 10 10 10 10" });
+eq("...July can be dropped until May 31", [nextOptOut(yearly, JAN4), committedTo(yearly, JAN4)], [{ by: "2027-05-31", from: "2027-07-01" }, "2027-06-30"]);
+const quarterly = (more: Partial<MoneyTerm>) => client("Dunmere Freight", { cents: $(30000), every: 3, notice: 30, ...more });
+eq("$30,000 a quarter from November, over on June 30: nothing in July", cells(quarterly({ start: "2026-11-01", until: "2027-06-30", then: "ends" })), { year: 60000, committed: "10 10 10 10 10 10 0 0 0 0 0 0", stays: "0 0 0 0 0 0 0 0 0 0 0 0" });
+eq("a last day of January 31, paid by the quarter or by the year: January alone", [quarterly({ start: "2026-10-01" }), client("Dunmere Freight", { cents: $(120000), every: 12, start: "2027-01-01", notice: 30 })].map((c) => cells({ ...c, leaving: "2027-01-31" }).year), [10000, 10000]);
+eq("$30,000 a quarter from October, $36,000 from February: one month at the old price", cells(quarterly({ start: "2026-10-01", steps: [{ from: "2027-02-01", cents: $(36000) }] })), { year: 10000 + 12000 * 11, committed: "10 12 12 0 0 0 0 0 0 0 0 0", stays: "0 0 0 12 12 12 12 12 12 12 12 12" });
+eq("...a new agreement from February ends the old one there, inside its quarter (February's last day to drop it was January 2)", ((c) => [cells(c).year, committedTo(c, JAN4)])(client("Dunmere Freight", { cents: $(30000), every: 3, start: "2026-10-01", notice: 30 }, { cents: $(12000), start: "2027-02-01", notice: 30, replaces: "t1" })), [10000 + 12000 * 11, "2027-02-28"]);
+const hourly = (more: Partial<MoneyTerm>) => client("Harborline Data", { kind: "hourly", cents: $(200), hours: 20, notice: 30, then: "monthly", steps: [{ from: "2027-04-01", cents: $(250) }], ...more });
+eq("$200 an hour locked in to March 31, $250 from April: $4,000 three times, then $5,000", cells(hourly({ start: "2026-10-01", until: "2027-03-31" })).year, 4000 * 3 + 5000 * 9);
+eq("...the locked time long over, $250 from February", cells(hourly({ start: "2026-03-01", until: "2026-08-31", steps: [{ from: "2027-02-01", cents: $(250) }] })).year, 4000 + 5000 * 11);
+eq("...and the hours they pay for anyway are committed at the new price", clientMonths(hourly({ start: "2026-10-01", until: "2027-06-30", minHours: 10 }), JAN4, ["2027-03", "2027-04"]).map((m) => m.committed), [$(2000), $(2500)]);
+const again12 = client("Coppervale Health", { cents: $(8500), start: "2025-07-01", until: "2026-06-30", then: "renews", renewMonths: 12, notice: 30 });
+eq("a contract in its renewed year is locked in to June 30, not month to month", ((h) => [h.k, h.k === "none-after" && h.month, h.k === "none-after" && h.rolling])(headOf({ clients: [again12], deals: [] }, moneyView({ clients: [again12], deals: [] }, JAN4), JAN4)), ["none-after", "2027-06", false]);
 
 /* ---------- 10. at size, and nonsense ---------- */
 console.log("10. Forty clients, and entries nobody should make");
@@ -244,6 +285,35 @@ for (let d = 1; d <= 31; d++)
     if (new Set(seen).size !== seen.length) twice++;
   }
 eq("no month is billed twice, whatever day a contract begins or ends", twice, 0);
+
+/* ---- "$7,500 short" on the chart: over the empty months it is about, never over a block or another word ---- */
+{
+  const wide = (t: string, size: number) => t.length * size * 0.56;
+  /** What is wrong with where the words stand, if anything. */
+  const wrong = (d: SkyShape): string | null => {
+    for (const t of d.texts.filter((x) => x.ink === "hot")) {
+      const box = { x0: t.x, x1: t.x + wide(t.t, t.size), y0: t.y, y1: t.y + t.size + 4 };
+      const on = (b: { x0: number; x1: number; y0: number; y1: number }) => box.x0 < b.x1 - 1 && box.x1 > b.x0 + 1 && box.y0 < b.y1 - 1 && box.y1 > b.y0 + 1;
+      if (d.blocks.some(on)) return `"${t.t}" is over a block`;
+      if (d.texts.some((o) => o !== t && on({ x0: o.x, x1: o.x + wide(o.t, o.size), y0: o.y, y1: o.y + o.size + 4 }))) return `"${t.t}" is over other words`;
+      for (let i = Math.floor(box.x0 / d.cw + 0.01); i * d.cw < box.x1 - 1; i++) if (!d.gaps.some((g) => Math.abs(g.x0 - i * d.cw) < 1)) return `"${t.t}" is over a month that reaches the goal`;
+    }
+    return null;
+  };
+  const bad: string[] = [];
+  let said = 0;
+  for (const [name, world] of Object.entries(WORLDS)) {
+    const page = moneyPage(world());
+    for (const h of [110, 150, 160, 172])
+      for (let w = 250; w <= 1000; w += 6) {
+        const d = skyOf(page.months, page.rows, page.today, { w, h, num: 14, measure: wide });
+        said += d.texts.filter((t) => t.ink === "hot").length;
+        const say = wrong(d);
+        if (say) bad.push(`${name} ${w}x${h}: ${say}`);
+      }
+  }
+  check("how much is missing stands over the empty months it is about, on every made-up chart at every width", said > 1000 && !bad.length, `${said} said, ${bad.length} wrong: ${bad.slice(0, 4).join("; ")}`);
+}
 
 console.log(`\n${failed ? "FAILED" : "ok"} money: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -6,8 +6,9 @@
  */
 import { createContext, useContext, useEffect, useRef } from "react";
 import type { EngagementRec, PersonRec, View } from "@/lib/tableTypes";
+import { openOnFile } from "@/lib/openNow";
 import { COMPANY_PRICE_SAY, FRACTIONAL_TYPES } from "@/lib/tableFields";
-import { COMPANY_GTM, isOpenSeat, shown, type CoInfo, type FactRef } from "../../model";
+import { COMPANY_GTM, shown, type CoInfo, type FactRef } from "../../model";
 import { earnNote, type Ui } from "../../ui";
 import { fmtStamp } from "../../RoleDate";
 import { atTime, plural } from "../../hooks";
@@ -78,8 +79,8 @@ export const SOURCE_SAY: Record<string, string> = {
   "Firm client list": "fractional firms' client lists",
   "Clutch review": "Clutch reviews",
 };
-/** A role still open: the scan follows it and it has not closed, or it is marked Open role. */
-export const openRole = (e: EngagementRec) => (e.opened ? !e.closed : isOpenSeat(e));
+/** A posting on file: its posting, rate and hours come with the company. A role that is open now is isDemandRole (lib/openNow.ts). */
+export const openRole = (e: EngagementRec) => openOnFile(e);
 /** Company pick lists that share the 5 a day that earn (Me.sellEarnLeft). */
 export const SELL_PICKS = ["industry", "employees", "revenue", "ownership", ...COMPANY_GTM];
 export const SELL_NOTE = "Only 5 answers a day for a company's industry, size, revenue or how they sell earn a credit. You can still add them.";

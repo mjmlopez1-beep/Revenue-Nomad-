@@ -95,7 +95,7 @@ export function toTop(from: Scrolls | null | undefined, win?: { scrollTo: (x: nu
 
 /** The keys Pods keeps in the address. The shell keeps them while the page is Pods (TradingPost.tsx placeUrl). */
 export const POD_KEYS = ["pod", "pv", "co", "mate", "only", "join", "link"] as const;
-const SECTION_KEYS: readonly Section[] = ["overview", "companies", "board", "talk"];
+const SECTION_KEYS: readonly Section[] = ["overview", "companies", "board", "talk", "members"];
 
 /**
  * The screen an address names. A pod with no screen named opens on Overview. ?p=pods alone (the Pods item) is "home",
@@ -119,7 +119,7 @@ export function screenFromQuery(q: URLSearchParams | null): Screen {
   if (pv === "invite") return { k: "invite", id: pod };
   if (pv === "settings") return { k: "settings", id: pod };
   if (pv === "mate" && q.get("mate")) return { k: "mate", id: pod, mate: q.get("mate")! };
-  if (pv === "board" || pv === "talk") return { k: "pod", id: pod, tab: pv };
+  if (pv === "board" || pv === "talk" || pv === "members") return { k: "pod", id: pod, tab: pv };
   if (pv === "reach") return { k: "pod", id: pod, tab: "companies", view: "reach" };
   if (pv === "companies" || pv === "targets" || q.get("only") === "adds") return q.get("only") === "adds" ? { k: "pod", id: pod, tab: "companies", only: "adds" } : { k: "pod", id: pod, tab: "companies" };
   return { k: "pod", id: pod, tab: "overview" };
@@ -184,48 +184,43 @@ export function searchFor(search: string, s: Screen): string {
   return out ? `?${out}` : "";
 }
 
-/* ---------- where the Pods item opens, and the section each pod reopens on ---------- */
+/* ---------- where the Pods item opens ---------- */
 
-/** Kept in this browser: the pod the member was last in, when they were in each, and the section each pod was left on. */
+/** Kept in this browser: the pod the member was last in, and when they were in each. */
 export interface PodMemory {
   last: string | null;
   at: Record<string, string>;
-  sec: Record<string, Extract<Screen, { k: "pod" }>>;
 }
 export const MEMORY_KEY = "rn_pods_last";
-export const emptyMemory = (): PodMemory => ({ last: null, at: {}, sec: {} });
+export const emptyMemory = (): PodMemory => ({ last: null, at: {} });
 
 /** The memory as stored (anything unreadable reads as none). */
 export function readMemory(raw: string | null | undefined): PodMemory {
   try {
     const v = JSON.parse(raw ?? "") as Partial<PodMemory> | null;
     if (!v || typeof v !== "object") return emptyMemory();
-    const sec: PodMemory["sec"] = {};
-    for (const [id, s] of Object.entries(v.sec ?? {})) if (s && s.k === "pod" && s.id === id && SECTION_KEYS.includes(s.tab)) sec[id] = s;
-    return { last: typeof v.last === "string" ? v.last : null, at: v.at && typeof v.at === "object" ? { ...v.at } : {}, sec };
+    return { last: typeof v.last === "string" ? v.last : null, at: v.at && typeof v.at === "object" ? { ...v.at } : {} };
   } catch {
     return emptyMemory();
   }
 }
 
-/** The member is on `s`: inside a pod, that pod is the last one, and a section is the one it reopens on. */
+/** The member is on `s`: inside a pod, that pod is the last one. */
 export function remember(m: PodMemory, s: Screen, now: string): PodMemory {
   if (!("id" in s) || s.k === "join") return m;
-  const next: PodMemory = { last: s.id, at: { ...m.at, [s.id]: now }, sec: { ...m.sec } };
-  if (s.k === "pod") next.sec[s.id] = s;
-  return next;
+  return { last: s.id, at: { ...m.at, [s.id]: now } };
 }
 
 /**
  * Where the Pods item opens. No pod: the list, to start one or accept an invite. One pod: straight into it. Several: the
- * most recently active, the later of the member's own last visit and the pod's last activity. Each pod reopens on the
- * section it was left on (and its Board filter, kept on the server), else Overview.
+ * most recently active, the later of the member's own last visit and the pod's last activity. Always on its
+ * Overview, what is new first (the Board's filter is kept on the server). Every other page of a pod has its own address.
  */
 export function landing(pods: readonly { id: string; lastAt: string }[], m: PodMemory): Screen {
   if (!pods.length) return { k: "list" };
   const when = (p: { id: string; lastAt: string }) => [m.at[p.id] ?? "", p.lastAt ?? ""].sort().pop()!;
   const pick = pods.length === 1 ? pods[0] : [...pods].sort((a, b) => when(b).localeCompare(when(a)) || (b.id === m.last ? 1 : a.id === m.last ? -1 : 0))[0];
-  return m.sec[pick.id] ?? { k: "pod", id: pick.id, tab: "overview" };
+  return { k: "pod", id: pick.id, tab: "overview" };
 }
 
 /** The pod a screen is inside, or null (the list, start, share, a join). */
