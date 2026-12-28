@@ -183,6 +183,7 @@ try {
     }
     return { total, names: sorted(out) };
   };
+  const facets = model.applyFilters(model.rowsFor("companies", infos), model.EMPTY_FILTERS, "hiring", "", admin.me!).facets;
   for (const f of FUNCTIONS) {
     const co = wantCo(f);
     const role = wantRole(f);
@@ -197,6 +198,7 @@ try {
     say("Companies, Hiring now", sorted(model.applyFilters(cos, F, "hiring", "", admin.me!, true).rows.map((r) => r.i.c.name)), co);
     say("Companies, its signal", sorted(model.applyFilters(cos, { ...F, hiringNow: true }, "all", "", admin.me!, true).rows.map((r) => r.i.c.name)), co);
     say("Companies, Open now", sorted(model.applyFilters(cos, { ...F, roleState: ["Open now"] }, "all", "", admin.me!, true).rows.map((r) => r.i.c.name)), co);
+    say("  its filter menu's count", facets.lists.fn[f], co.length);
     say("Seats, Open roles", sorted(model.applyFilters(model.rowsFor("engagements", infos), F, "hiring", "", admin.me!, true).rows.map((r) => r.i.c.name)), role);
     // Hiring now's page, a member's search and the open roles through the connector.
     const hp = await hn.hiringRowsForTest("tok-dana", { q: "", fns: [f], sort: "newest", chips: [] } as never);
