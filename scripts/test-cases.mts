@@ -14,7 +14,9 @@
  *  7. Privacy: nothing in admin, the export or the log, and nothing of another member's.
  *  8. Served, at 390 and 1440: the start, the 7 questions, the page, page 2, a link, the public page, the bank.
  */
+import { writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { FULL_PAGE, LOGO } from "./caseRig.mts";
@@ -32,6 +34,10 @@ await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
 const SITE = String((site.address() as AddressInfo).port);
 
 const dir = newDir("cases");
+// The made-up client's website is this machine, here and in the app started below. Everything else resolves as always.
+const dnsFile = path.join(dir, "dns.cjs");
+writeFileSync(dnsFile, `const d = require("node:dns/promises"); const was = d.lookup; d.lookup = (h, o) => (/(^|\\.)larkfield\\.example$/.test(h) ? Promise.resolve(o && o.all ? [{ address: "127.0.0.1", family: 4 }] : { address: "127.0.0.1", family: 4 }) : was(h, o)); require("node:module").syncBuiltinESMExports();`);
+createRequire(import.meta.url)(dnsFile);
 writeData(dir);
 ownEnv(dir);
 delete process.env.RN_CASES;
@@ -107,7 +113,7 @@ async function inProcess() {
   say("\n3. The client named, then hidden everywhere");
   check("the client's site is not read before the member's yes", !asked.length, asked);
   r = await S.nameClient(V, id, true, {}, NOW);
-  check("named: their site is read, and its color and logo are on the page", r.c.clientNamed && r.c.page.brand?.domain === "larkfield.example" && !!r.c.page.brand.c && !!r.c.page.brand.logo && asked.length > 0, r.c.page.brand);
+  check("named: their site is read, and its color and logo are on the page", r.c.clientNamed && r.c.page.brand?.domain === "larkfield.example" && !!r.c.page.brand.c && !!r.c.page.brand.logo && asked.length > 0, r.c.page.brand ?? asked);
   check("only the site's address was asked, nothing about the member", !asked.some((x) => /vera|mem_/i.test(x)));
   p = await paper(id);
   check("the page names them", p.client === "Larkfield Energy" && !!p.logo && json(p).includes("Marcus Bell"));
@@ -219,14 +225,12 @@ async function served() {
   const pw = findPlaywright();
   check("Playwright is here", !!pw);
   if (!pw) return;
-  // On a try of this branch the pictures go up with the logs (.github/workflows/try.yml).
-  if (process.env.CI_OUT && /^agent-try-/.test(process.env.GITHUB_REF_NAME ?? "")) process.env.SHOTS_DIR ??= path.join(process.env.CI_OUT, "cases-shots");
   const shots = shotsDir();
   for (const width of [390, 1440]) {
     const sdir = newDir(`cases-${width}`);
     writeData(sdir);
     const phone = width === 390;
-    const app = await startApp(port, sdir, 0, { RN_CASES: "1", RN_ABOUT_TEST_PORT: SITE, RN_PROPOSALS3: "on" });
+    const app = await startApp(port, sdir, 0, { RN_CASES: "1", RN_ABOUT_TEST_PORT: SITE, RN_PROPOSALS3: "on", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dnsFile}`.trim() });
     const browser = await pw.chromium.launch();
     try {
       const view = { viewport: { width, height: phone ? 844 : 900 }, deviceScaleFactor: 2 };
@@ -254,7 +258,7 @@ async function served() {
       await g.locator('[data-connect="chatgpt"]').waitFor();
       check("ChatGPT not connected: its own steps", /ChatGPT/.test(await g.locator('[data-connect="chatgpt"]').innerText()));
       await shot("02-connect-chatgpt", phone);
-      await g.locator(".cs-back").first().click();
+      await g.locator(".cst-back").first().click();
       await g.locator("[data-questions]").click();
       await g.locator('[data-flow="client"]').waitFor();
       await g.locator('[data-client="Larkfield Energy"]').click();
@@ -265,7 +269,7 @@ async function served() {
       await pick("Deals stalled after the quote");
       await pick("Nobody trusted the forecast");
       await pick("Leads got no reply");
-      check("a fourth pick says the limit", /3 is the most/.test(await g.locator(".cs-say").innerText()));
+      check("a fourth pick says the limit", /3 is the most/.test(await g.locator(".cst-say").innerText()));
       await shot("04-wrong");
       await next("did");
       await pick("Wrote the sales process");
@@ -301,7 +305,7 @@ async function served() {
       await g.getByRole("button", { name: "Add the detail" }).click();
       await g.locator('[data-flow="chart"]').waitFor();
       await g.getByPlaceholder("New-client revenue").fill("New-client revenue");
-      const figs = g.locator(".cs-ys input.cs-in");
+      const figs = g.locator(".cst-ys input.cst-in");
       for (const [i, x] of ["$1.3M", "$1.4M", "$2.6M"].entries()) await figs.nth(i).fill(x);
       await pick("Their books");
       await shot("09-chart", phone);

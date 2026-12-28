@@ -34,30 +34,30 @@ export function Ready({ row, view, onRow, onUse, onChange, onDetail }: { row: ap
   };
   const brand = row.c.clientNamed ? row.c.page.brand : undefined;
   return (
-    <div className="cs-rd" data-ready>
+    <div className="cst-rd" data-ready>
       <div>
         <h1>{`${theirs(nameOf(row.c))} case study is ready`}</h1>
-        <div className="cs-acts">
-          <button type="button" className="m-btn m-btn-primary cs-b1" onClick={onUse} data-use>
+        <div className="cst-acts">
+          <button type="button" className="m-btn m-btn-primary cst-b1" onClick={onUse} data-use>
             Use it
           </button>
-          <button type="button" className="m-btn m-btn-secondary cs-b1" onClick={onChange}>
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onChange}>
             Change a line
           </button>
         </div>
         {left.length && !row.c.page.later ? (
-          <section className="cs-card" data-detail>
-            <span className="cs-tab">About 3 minutes</span>
+          <section className="cst-card" data-detail>
+            <span className="cst-tab">About 3 minutes</span>
             <div>
               <h2>{d.pages === 2 ? "Add the rest of the detail" : "Add a second page with the detail"}</h2>
-              <div className="cs-adds">
+              <div className="cst-adds">
                 {left.map(([k, t]) => (
                   <span key={k}>
                     <WIc n="plus" /> {t}
                   </span>
                 ))}
               </div>
-              <div className="cs-acts">
+              <div className="cst-acts">
                 <button type="button" className="m-btn m-btn-primary" onClick={onDetail}>
                   Add the detail
                 </button>
@@ -68,12 +68,12 @@ export function Ready({ row, view, onRow, onUse, onChange, onDetail }: { row: ap
             </div>
           </section>
         ) : left.length ? (
-          <button type="button" className="cs-lk gr cs-more" onClick={onDetail}>
+          <button type="button" className="cst-lk gr cst-more" onClick={onDetail}>
             Add the detail
           </button>
         ) : null}
-        <h3 className="cs-h3">Look</h3>
-        <div className="cs-looks" role="radiogroup" aria-label="Look">
+        <h3 className="cst-h3">Look</h3>
+        <div className="cst-looks" role="radiogroup" aria-label="Look">
           {LOOKS.map((x) => (
             <button key={x.k} type="button" role="radio" aria-checked={d.look === x.k} className={d.look === x.k ? "on" : ""} data-look={x.k} onClick={() => void put({ look: x.k })}>
               <Shot d={{ ...d, look: x.k }} h={1.2} label={`The ${x.t.toLowerCase()} look`} />
@@ -81,13 +81,13 @@ export function Ready({ row, view, onRow, onUse, onChange, onDetail }: { row: ap
             </button>
           ))}
         </div>
-        <h3 className="cs-h3">{d.logo ? "Logo and color" : "Color"}</h3>
-        <div className="cs-brand">
+        <h3 className="cst-h3">{d.logo ? "Logo and color" : "Color"}</h3>
+        <div className="cst-brand">
           {d.logo ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={d.logo} alt={`${nameOf(row.c)} logo`} />
           ) : null}
-          <div className="cs-sws" role="radiogroup" aria-label="Color">
+          <div className="cst-sws" role="radiogroup" aria-label="Color">
             {brand?.c ? <button type="button" role="radio" aria-checked={!c.page.color} aria-label={`${theirs(nameOf(row.c))} color`} className={c.page.color ? "" : "on"} style={{ background: brand.c }} onClick={() => void put({ color: "" })} /> : null}
             {PALETTE.map((x, i) => {
               const on = c.page.color ? c.page.color === x.k : !brand?.c && i === 0;
@@ -97,7 +97,7 @@ export function Ready({ row, view, onRow, onUse, onChange, onDetail }: { row: ap
         </div>
         <NameSwitch row={row} onRow={onRow} />
       </div>
-      <div className="cs-page">
+      <div className="cst-page">
         <Paper d={d} />
       </div>
     </div>

@@ -57,7 +57,7 @@ export function gapsOf(c: Pick<EvidenceCase, "clientName" | "answers" | "outcome
     if (!n.change && !n.noBefore && blank(n.before)) out.push({ k: "before", i });
   });
   nums.forEach((n, i) => {
-    if (!n.src && !out.some((g) => g.k === "before" && g.i === i)) out.push({ k: "source", i });
+    if (!n.src) out.push({ k: "source", i });
   });
   if (!nums.length && !p.now && !c.outcomes.length) out.push({ k: "result" });
   if (c.quote?.text && blank(c.quote.by) && blank(c.quote.title)) out.push({ k: "quoteBy" });

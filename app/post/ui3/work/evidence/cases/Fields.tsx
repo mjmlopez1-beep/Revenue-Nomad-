@@ -14,7 +14,7 @@ const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="cs-f">
+    <label className="cst-f">
       <span>{label}</span>
       {children}
     </label>
@@ -33,7 +33,7 @@ export function Picks({ list, on, set, max, cls = "", label }: { list: readonly 
   };
   return (
     <>
-      <div className={`cs-ch ${cls}`} role="group" aria-label={label}>
+      <div className={`cst-ch ${cls}`} role="group" aria-label={label}>
         {list.map((x) => {
           const y = on.some((z) => same(x, z));
           return (
@@ -45,7 +45,7 @@ export function Picks({ list, on, set, max, cls = "", label }: { list: readonly 
         })}
       </div>
       {full ? (
-        <p className="cs-say" role="status">
+        <p className="cst-say" role="status">
           {`${max} is the most, so tap one to take it off first`}
         </p>
       ) : null}
@@ -57,7 +57,7 @@ export function Picks({ list, on, set, max, cls = "", label }: { list: readonly 
 export function Own({ v, set, label = "Something else", max = L.clause }: { v: string; set: (x: string) => void; label?: string; max?: number }) {
   return (
     <Field label={label}>
-      <input className="cs-in" value={v} maxLength={max} placeholder="Type it here" onChange={(e) => set(e.target.value)} />
+      <input className="cst-in" value={v} maxLength={max} placeholder="Type it here" onChange={(e) => set(e.target.value)} />
     </Field>
   );
 }
@@ -70,9 +70,9 @@ export function MonthPick({ label, v, set, hide }: { label: string; v: string; s
   const now = new Date().getFullYear();
   const mm = m0 || (y0 ? "" : m);
   return (
-    <fieldset className="cs-mo">
-      <legend className={hide ? "cs-sr" : ""}>{label}</legend>
-      <select className="cs-in" aria-label={`${label}, month`} value={mm} onChange={(e) => (setM(e.target.value), y0 && set(e.target.value ? `${y0}-${e.target.value}` : y0))}>
+    <fieldset className="cst-mo">
+      <legend className={hide ? "cst-sr" : ""}>{label}</legend>
+      <select className="cst-in" aria-label={`${label}, month`} value={mm} onChange={(e) => (setM(e.target.value), y0 && set(e.target.value ? `${y0}-${e.target.value}` : y0))}>
         <option value="">Month</option>
         {MONTHS.map((x, i) => (
           <option key={x} value={String(i + 1).padStart(2, "0")}>
@@ -80,7 +80,7 @@ export function MonthPick({ label, v, set, hide }: { label: string; v: string; s
           </option>
         ))}
       </select>
-      <select className="cs-in" aria-label={`${label}, year`} value={y0} onChange={(e) => set(e.target.value ? (mm ? `${e.target.value}-${mm}` : e.target.value) : "")}>
+      <select className="cst-in" aria-label={`${label}, year`} value={y0} onChange={(e) => set(e.target.value ? (mm ? `${e.target.value}-${mm}` : e.target.value) : "")}>
         <option value="">Year</option>
         {Array.from({ length: 40 }, (_, i) => String(now - i)).map((x) => (
           <option key={x}>{x}</option>
@@ -117,26 +117,26 @@ export function NumRow({ d, set, off, focus }: { d: NumDraft; set: (x: NumDraft)
   const box = (k: "b" | "a", t: string) => (
     <label>
       <small>{t}</small>
-      <input className={`cs-nb${d[k].length > 4 ? " lo" : ""}`} value={d[k]} maxLength={L.num} inputMode="text" autoComplete="off" autoFocus={focus === k} placeholder="0" aria-label={`${d.k || "Number"}, ${t.toLowerCase()}`} onChange={(e) => set({ ...d, [k]: e.target.value, ...(k === "a" ? { change: undefined } : { noBefore: undefined }) })} />
+      <input className={`cst-nb${d[k].length > 4 ? " lo" : ""}`} value={d[k]} maxLength={L.num} inputMode="text" autoComplete="off" autoFocus={focus === k} placeholder="0" aria-label={`${d.k || "Number"}, ${t.toLowerCase()}`} onChange={(e) => set({ ...d, [k]: e.target.value, ...(k === "a" ? { change: undefined } : { noBefore: undefined }) })} />
     </label>
   );
   return (
-    <div className="cs-nr" data-num={d.k}>
-      <div className="cs-nk">
-        {d.own ? <input className="cs-in" value={d.k} maxLength={L.numLabel} placeholder="What it measures" aria-label="What the number measures" onChange={(e) => set({ ...d, k: e.target.value })} /> : <b>{d.k}</b>}
+    <div className="cst-nr" data-num={d.k}>
+      <div className="cst-nk">
+        {d.own ? <input className="cst-in" value={d.k} maxLength={L.numLabel} placeholder="What it measures" aria-label="What the number measures" onChange={(e) => set({ ...d, k: e.target.value })} /> : <b>{d.k}</b>}
         {off ? (
-          <button type="button" className="cs-x" aria-label={`Take out ${d.k || "this number"}`} onClick={off}>
+          <button type="button" className="cst-x" aria-label={`Take out ${d.k || "this number"}`} onClick={off}>
             <WIc n="x" />
           </button>
         ) : null}
       </div>
-      <div className="cs-nv">
+      <div className="cst-nv">
         {box("b", "Before")}
         <i aria-hidden="true">→</i>
         {box("a", "After")}
         <label>
           <small>Unit</small>
-          <select className="cs-un" value={d.unit} aria-label={`${d.k || "Number"}, unit`} onChange={(e) => set({ ...d, unit: e.target.value as Unit })}>
+          <select className="cst-un" value={d.unit} aria-label={`${d.k || "Number"}, unit`} onChange={(e) => set({ ...d, unit: e.target.value as Unit })}>
             {UNITS.map((u) => (
               <option key={u}>{u}</option>
             ))}
@@ -151,7 +151,7 @@ export function NumRow({ d, set, off, focus }: { d: NumDraft; set: (x: NumDraft)
 export function SourcePick({ v, set, title = "Where the numbers come from" }: { v: CaseSource | undefined; set: (x: CaseSource) => void; title?: string }) {
   return (
     <div data-source>
-      <h3 className="cs-h3">{title}</h3>
+      <h3 className="cst-h3">{title}</h3>
       <Picks cls="pill" label={title} list={SOURCE_PICKS.map((x) => x.t)} on={SOURCE_PICKS.filter((x) => x.k === v?.kind).map((x) => x.t)} max={1} set={([x]) => x && set({ kind: SOURCE_PICKS.find((y) => y.t === x)!.k })} />
     </div>
   );
@@ -167,13 +167,13 @@ export interface QuoteDraft {
 export function QuoteFields({ q, set, by = "Their name" }: { q: QuoteDraft; set: (x: QuoteDraft) => void; by?: string }) {
   return (
     <>
-      <textarea className="cs-in cs-tall" value={q.text} maxLength={L.quote} rows={4} aria-label="What they said, word for word" placeholder="Their words, exactly as they wrote them" onChange={(e) => set({ ...q, text: e.target.value })} />
-      <div className="cs-2">
+      <textarea className="cst-in cst-tall" value={q.text} maxLength={L.quote} rows={4} aria-label="What they said, word for word" placeholder="Their words, exactly as they wrote them" onChange={(e) => set({ ...q, text: e.target.value })} />
+      <div className="cst-2">
         <Field label="Who said it">
-          <input className="cs-in" value={q.by} maxLength={60} placeholder={by} autoComplete="off" onChange={(e) => set({ ...q, by: e.target.value })} />
+          <input className="cst-in" value={q.by} maxLength={60} placeholder={by} autoComplete="off" onChange={(e) => set({ ...q, by: e.target.value })} />
         </Field>
         <Field label="Their title">
-          <input className="cs-in" value={q.title} maxLength={60} placeholder="CEO" autoComplete="off" onChange={(e) => set({ ...q, title: e.target.value })} />
+          <input className="cst-in" value={q.title} maxLength={60} placeholder="CEO" autoComplete="off" onChange={(e) => set({ ...q, title: e.target.value })} />
         </Field>
       </div>
     </>
@@ -211,41 +211,41 @@ export function ChartFields({ d, set, start }: { d: ChartDraft; set: (x: ChartDr
     <>
       <Picks cls="pill" label="The kind of figures" list={KINDS.map((x) => x.t)} on={KINDS.filter((x) => x.k === d.kind).map((x) => x.t)} max={1} set={([x]) => ((k) => x && k !== d.kind && set({ ...d, kind: k, points: start(k) }))(KINDS.find((y) => y.t === x)?.k ?? "year")} />
       <Field label="What the figures show">
-        <input className="cs-in" value={d.label} maxLength={L.chartLabel} placeholder={d.kind === "share" ? "Who closed the deals" : "New-client revenue"} onChange={(e) => set({ ...d, label: e.target.value })} />
+        <input className="cst-in" value={d.label} maxLength={L.chartLabel} placeholder={d.kind === "share" ? "Who closed the deals" : "New-client revenue"} onChange={(e) => set({ ...d, label: e.target.value })} />
       </Field>
       {d.kind === "share" ? (
         <>
-          <div className="cs-2">
+          <div className="cst-2">
             {[0, 1].map((i) => (
               <Field key={i} label={i ? "The other side" : "One side"}>
-                <input className="cs-in" value={d.keys[i]} maxLength={40} placeholder={i ? "The team" : "The founder"} onChange={(e) => set({ ...d, keys: (i ? [d.keys[0], e.target.value] : [e.target.value, d.keys[1]]) as [string, string] })} />
+                <input className="cst-in" value={d.keys[i]} maxLength={40} placeholder={i ? "The team" : "The founder"} onChange={(e) => set({ ...d, keys: (i ? [d.keys[0], e.target.value] : [e.target.value, d.keys[1]]) as [string, string] })} />
               </Field>
             ))}
           </div>
-          <div className="cs-2">
+          <div className="cst-2">
             {d.points.map((p, i) => (
               <Field key={p.l} label={`${d.keys[0] || "One side"}, ${p.l.toLowerCase()}`}>
-                <input className="cs-in" value={p.t} inputMode="decimal" placeholder="90%" onChange={(e) => put(i, { t: e.target.value })} />
+                <input className="cst-in" value={p.t} inputMode="decimal" placeholder="90%" onChange={(e) => put(i, { t: e.target.value })} />
               </Field>
             ))}
           </div>
         </>
       ) : (
         <>
-          <div className="cs-ys">
+          <div className="cst-ys">
             {d.points.map((p, i) => (
               <div key={i}>
-                <input className="cs-yl" type={d.kind === "month" ? "month" : "text"} inputMode={d.kind === "year" ? "numeric" : undefined} maxLength={7} value={p.l} aria-label={d.kind === "month" ? `Month ${i + 1}` : `Year ${i + 1}`} onChange={(e) => put(i, { l: e.target.value })} />
-                <input className="cs-in" value={p.t} maxLength={L.num} placeholder="$1.9M" aria-label={`Figure for ${p.l}`} onChange={(e) => put(i, { t: e.target.value })} />
+                <input className="cst-yl" type={d.kind === "month" ? "month" : "text"} inputMode={d.kind === "year" ? "numeric" : undefined} maxLength={7} value={p.l} aria-label={d.kind === "month" ? `Month ${i + 1}` : `Year ${i + 1}`} onChange={(e) => put(i, { l: e.target.value })} />
+                <input className="cst-in" value={p.t} maxLength={L.num} placeholder="$1.9M" aria-label={`Figure for ${p.l}`} onChange={(e) => put(i, { t: e.target.value })} />
               </div>
             ))}
           </div>
           {d.points.length < max ? (
-            <button type="button" className="m-btn m-btn-secondary cs-add" onClick={() => set({ ...d, points: [...d.points, { l: next(), t: "" }] })}>
+            <button type="button" className="m-btn m-btn-secondary cst-add" onClick={() => set({ ...d, points: [...d.points, { l: next(), t: "" }] })}>
               <WIc n="plus" /> {d.kind === "month" ? "Add a month" : "Add a year"}
             </button>
           ) : (
-            <p className="cs-say">{d.kind === "month" ? `The chart holds ${max} months` : `The chart holds ${max} years`}</p>
+            <p className="cst-say">{d.kind === "month" ? `The chart holds ${max} months` : `The chart holds ${max} years`}</p>
           )}
         </>
       )}
@@ -269,8 +269,8 @@ export function OwnedFields({ list, v, set }: { list: readonly string[]; v: { na
       <Picks cls="pill" label="What you owned" list={all} on={names} max={L.owned} set={(xs) => set(xs.map((x) => v.find((y) => same(x, y.name)) ?? { name: x, detail: "" }))} />
       {v.length < L.owned ? (
         <Field label="Something else">
-          <span className="cs-inb">
-            <input className="cs-in" value={own} maxLength={L.ownedName} placeholder="Type it here" onChange={(e) => setOwn(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())} />
+          <span className="cst-inb">
+            <input className="cst-in" value={own} maxLength={L.ownedName} placeholder="Type it here" onChange={(e) => setOwn(e.target.value)} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())} />
             <button type="button" className="m-btn m-btn-secondary" disabled={!own.trim()} onClick={add}>
               Add it
             </button>
@@ -279,11 +279,11 @@ export function OwnedFields({ list, v, set }: { list: readonly string[]; v: { na
       ) : null}
       {v.length ? (
         <>
-          <h3 className="cs-h3">A few words on each</h3>
-          <div className="cs-ow">
+          <h3 className="cst-h3">A few words on each</h3>
+          <div className="cst-ow">
             {v.map((x, i) => (
               <Field key={x.name} label={x.name}>
-                <input className="cs-in" value={x.detail} maxLength={L.ownedDetail} placeholder="What it looked like" onChange={(e) => set(v.map((y, j) => (j === i ? { ...y, detail: e.target.value } : y)))} />
+                <input className="cst-in" value={x.detail} maxLength={L.ownedDetail} placeholder="What it looked like" onChange={(e) => set(v.map((y, j) => (j === i ? { ...y, detail: e.target.value } : y)))} />
               </Field>
             ))}
           </div>
@@ -297,23 +297,23 @@ export type Steps = NonNullable<CaseStudy["steps"]>;
 export function StepsFields({ v, set }: { v: Steps; set: (x: Steps) => void }) {
   return (
     <>
-      <div className="cs-dl">
+      <div className="cst-dl">
         {v.map((x, i) => (
           <div key={i}>
             <MonthPick hide label={`Date ${i + 1}`} v={x.date} set={(date) => set(v.map((y, j) => (j === i ? { ...y, date } : y)))} />
-            <input className="cs-in" value={x.what} maxLength={L.step} placeholder="What happened" aria-label={`What happened, ${i + 1}`} onChange={(e) => set(v.map((y, j) => (j === i ? { ...y, what: e.target.value } : y)))} />
-            <button type="button" className="cs-x" aria-label={`Take out date ${i + 1}`} onClick={() => set(v.filter((_, j) => j !== i))}>
+            <input className="cst-in" value={x.what} maxLength={L.step} placeholder="What happened" aria-label={`What happened, ${i + 1}`} onChange={(e) => set(v.map((y, j) => (j === i ? { ...y, what: e.target.value } : y)))} />
+            <button type="button" className="cst-x" aria-label={`Take out date ${i + 1}`} onClick={() => set(v.filter((_, j) => j !== i))}>
               <WIc n="x" />
             </button>
           </div>
         ))}
       </div>
       {v.length < L.steps ? (
-        <button type="button" className="m-btn m-btn-secondary cs-add" onClick={() => set([...v, { date: v[v.length - 1]?.date ?? "", what: "" }])}>
+        <button type="button" className="m-btn m-btn-secondary cst-add" onClick={() => set([...v, { date: v[v.length - 1]?.date ?? "", what: "" }])}>
           <WIc n="plus" /> Add a date
         </button>
       ) : (
-        <p className="cs-say">{`The list holds ${L.steps} dates`}</p>
+        <p className="cst-say">{`The list holds ${L.steps} dates`}</p>
       )}
     </>
   );

@@ -956,10 +956,10 @@ console.log("\nThe API's routes");
     // Who's looking (lib/visitors, RN_VISITORS): api/visitors takes one page view from a registered site's own page (its key and its origin; the
     // address is never kept); script is the site's line, public on purpose; mine is the member's cookie, their own companies and places only. 404 while off.
     "api/visitors", "api/visitors/mine", "api/visitors/script",
-    // The record of wins (lib/wins, RN_PULSE_WINS): the member's cookie for their own wins; 404 while off.
-    "api/wins",
     // Merlin's own public pages (RN_VISITORS_SELF): the kind of page and a time zone, from Merlin's own origin, never from a signed-in browser. Limited, and 404 while off.
     "api/visitors/self",
+    // The record of wins (lib/wins, RN_PULSE_WINS): the member's cookie for their own wins; 404 while off.
+    "api/wins",
     // Workflows v2 (lib/workflows/v2.ts, RN_WORKFLOWS_V2): the member's cookie and Merlin's own origin; off (404) unless switched on.
     // ?hook=: an incoming webhook, that workflow's own secret is the only key.
     "api/workflows2",

@@ -17,7 +17,7 @@ export function Shot({ d, h, only = 1, cls = "", label }: { d: PaperDoc; /** Its
     return () => o.disconnect();
   }, []);
   return (
-    <div ref={ref} className={`cs-shot ${cls}`} style={h ? ({ aspectRatio: `1 / ${h}` } as CSSProperties) : undefined} role="img" aria-label={label ?? `The case study: ${d.head}`}>
+    <div ref={ref} className={`cst-shot ${cls}`} style={h ? ({ aspectRatio: `1 / ${h}` } as CSSProperties) : undefined} role="img" aria-label={label ?? `The case study: ${d.head}`}>
       <div inert style={{ width: 816, zoom: w ? w / 816 : 0.3, visibility: w ? undefined : "hidden" } as CSSProperties}>
         <Paper d={d} only={only} />
       </div>

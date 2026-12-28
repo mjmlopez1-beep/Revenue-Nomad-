@@ -172,7 +172,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   const top = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     top.current?.focus({ preventScroll: true });
-    top.current?.closest(".cs-qq")?.scrollTo(0, 0);
+    top.current?.closest(".cst-qq")?.scrollTo(0, 0);
     setErr("");
   }, [i, sub]);
 
@@ -276,10 +276,10 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     body = (
       <>
         <CompanyField label="Another company, name or website" placeholder="Another company, name or website" value={typed} draft={words} onDraft={setWords} onChange={(v) => (setTyped(v), v && setSeat(""))} />
-        {list.length ? <h3 className="cs-h3">Your past clients</h3> : null}
-        <div className="cs-cls">
+        {list.length ? <h3 className="cst-h3">Your past clients</h3> : null}
+        <div className="cst-cls">
           {list.map((x) => (
-            <button key={x.seatId} type="button" className={`cs-cli${seat === x.seatId ? " on" : ""}`} aria-pressed={seat === x.seatId} data-client={x.name} onClick={() => (setSeat(x.seatId), setTyped(null), setWords(""))}>
+            <button key={x.seatId} type="button" className={`cst-cli${seat === x.seatId ? " on" : ""}`} aria-pressed={seat === x.seatId} data-client={x.name} onClick={() => (setSeat(x.seatId), setTyped(null), setWords(""))}>
               <ClientMark name={x.name} site={x.site} />
               <span>
                 <b>{x.name}</b>
@@ -297,11 +297,11 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     line = from?.start ? "Merlin filled this in from your seats" : "";
     body = (
       <>
-        <div className="cs-mos">
+        <div className="cst-mos">
           <MonthPick label="Started" v={start} set={setStart} />
           {end === "Ongoing" ? null : <MonthPick label="Ended" v={end} set={setEnd} />}
         </div>
-        <button type="button" className={`m-btn m-btn-secondary cs-add${end === "Ongoing" ? " on" : ""}`} aria-pressed={end === "Ongoing"} onClick={() => setEnd(end === "Ongoing" ? "" : "Ongoing")}>
+        <button type="button" className={`m-btn m-btn-secondary cst-add${end === "Ongoing" ? " on" : ""}`} aria-pressed={end === "Ongoing"} onClick={() => setEnd(end === "Ongoing" ? "" : "Ongoing")}>
           {end === "Ongoing" ? <WIc n="check" /> : null} I still work there
         </button>
       </>
@@ -341,7 +341,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     body = (
       <>
         {n.change ? (
-          <div className="cs-yt">
+          <div className="cst-yt">
             <small>You typed</small>
             <b>{`${n.k} ${n.change}`}</b>
           </div>
@@ -370,7 +370,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
             setNums(nums.filter((n) => n.own || xs.includes(n.k)));
           }}
         />
-        <div className="cs-nrs">
+        <div className="cst-nrs">
           {nums.map((n, j) => (
             <NumRow key={j} d={n} set={(x) => setNums(nums.map((y, k) => (k === j ? x : y)))} off={() => setNums(nums.filter((_, k) => k !== j))} />
           ))}
@@ -388,7 +388,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
       <>
         <NumRow d={{ ...n, own: false }} set={(x) => setNums(nums.map((y, k) => (k === j ? { ...x, own: y.own } : y)))} focus="b" />
         {n.src ? (
-          <div className="cs-yt">
+          <div className="cst-yt">
             <small>{`Where ${numOf(n).after} came from`}</small>
             <b>{sourceWords(n.src, monthName)}</b>
           </div>
@@ -417,7 +417,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     body = (
       <>
         <QuoteFields q={quote} set={setQuote} />
-        <a className="cs-aq" href={a.mailto}>
+        <a className="cst-aq" href={a.mailto}>
           {`Ask ${quote.by.trim() ? quote.by.trim().split(/\s+/)[0] : "them"} for a sentence by email`}
         </a>
       </>
@@ -427,7 +427,7 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
     const hid = docOf(c, view.me, false);
     h = `Is ${who} fine with being named?`;
     body = (
-      <div className="cs-nm" role="radiogroup" aria-label={h}>
+      <div className="cst-nm" role="radiogroup" aria-label={h}>
         <button type="button" role="radio" aria-checked={named === false} className={named === false ? "on" : ""} data-name="hide" onClick={() => setNamed(false)}>
           <b>{hid.client}</b>
           <small>Hide the name and use my color</small>
@@ -473,21 +473,21 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
   }
   const end0 = i === steps.length - 1;
   return (
-    <div ref={ref} className="cs-qq" role="dialog" aria-modal="true" aria-label={h} data-flow={key}>
+    <div ref={ref} className="cst-qq" role="dialog" aria-modal="true" aria-label={h} data-flow={key}>
       <header>
-        <button type="button" className="cs-lk" onClick={back}>
+        <button type="button" className="cst-lk" onClick={back}>
           <WIc n="back" /> Back
         </button>
-        <div className="cs-pg" role="img" aria-label={`Question ${i + 1} of ${steps.length}`}>
+        <div className="cst-pg" role="img" aria-label={`Question ${i + 1} of ${steps.length}`}>
           {steps.map((_, j) => (
             <i key={j} className={j <= i ? "on" : ""} />
           ))}
         </div>
-        <button type="button" className="cs-lk gr" onClick={() => void later()}>
+        <button type="button" className="cst-lk gr" onClick={() => void later()}>
           Finish later
         </button>
       </header>
-      <div className="cs-qw">
+      <div className="cst-qw">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -497,25 +497,25 @@ export function Flow({ view, row: row0, steps, seed, app, onRow, onClose, onDone
           <h1 ref={top} tabIndex={-1}>
             {h}
           </h1>
-          {line ? <p className="cs-sub">{line}</p> : null}
+          {line ? <p className="cst-sub">{line}</p> : null}
           {body}
           <footer>
             {err ? (
-              <p className="cs-err" role="alert">
+              <p className="cst-err" role="alert">
                 {err}
               </p>
             ) : null}
             {alt ? (
-              <button type="button" className="m-btn m-btn-secondary cs-b1" disabled={busy} onClick={alt.go}>
+              <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy} onClick={alt.go}>
                 {alt.t}
               </button>
             ) : null}
-            <button type="submit" className="m-btn m-btn-primary cs-b1" disabled={busy} data-next>
+            <button type="submit" className="m-btn m-btn-primary cst-b1" disabled={busy} data-next>
               {busy ? (key === "name" ? "Making the page" : "Saving") : end0 ? last : "Next"}
             </button>
           </footer>
         </form>
-        <aside className="cs-live">
+        <aside className="cst-live">
           <p>Your page so far</p>
           <Shot d={live} h={1.294} only={side === 2 && live.pages === 2 && i > 0 ? 2 : 1} label="Your page so far" />
         </aside>

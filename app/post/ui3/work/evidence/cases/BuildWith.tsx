@@ -50,7 +50,7 @@ export function AppButtons({ go, cls = "" }: { go: (a: App) => void; cls?: strin
   return (
     <>
       {(["claude", "chatgpt"] as const).map((a) => (
-        <button key={a} type="button" className={`m-btn m-btn-primary cs-b1 ${cls}`} data-build={a} onClick={() => go(a)}>
+        <button key={a} type="button" className={`m-btn m-btn-primary cst-b1 ${cls}`} data-build={a} onClick={() => go(a)}>
           <BrandLogo brand={a} size={24} named /> {`Build with ${appName(a)}`}
         </button>
       ))}
@@ -100,7 +100,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
     setSent(x);
   };
   const back = (
-    <button type="button" className="cs-lk cs-back" onClick={onBack}>
+    <button type="button" className="cst-lk cst-back" onClick={onBack}>
       <WIc n="back" /> Evidence Bank
     </button>
   );
@@ -110,12 +110,12 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
       <div data-built>
         {back}
         <h1>{`${name} built ${got.length} case ${got.length === 1 ? "study" : "studies"}`}</h1>
-        <p className="cs-sub">{got.length === 1 ? "Only you can see it until you check it" : "Only you can see them until you check each one"}</p>
-        <div className="cs-tiles">
+        <p className="cst-sub">{got.length === 1 ? "Only you can see it until you check it" : "Only you can see them until you check each one"}</p>
+        <div className="cst-tiles">
           {got.map((r) => {
             const page2 = docOf(r.c, view.me).pages === 2;
             return (
-              <article key={r.id} className="cs-tile" data-got={nameOf(r.c)}>
+              <article key={r.id} className="cst-tile" data-got={nameOf(r.c)}>
                 <Shot d={docOf(r.c, view.me)} h={0.86} />
                 <div>
                   <h2>{nameOf(r.c)}</h2>
@@ -132,11 +132,11 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
     );
   if (!on)
     return (
-      <div className="cs-nr2" data-connect={app}>
+      <div className="cst-nr2" data-connect={app}>
         {back}
         <h1>{`Connect ${name} to Merlin first`}</h1>
-        <p className="cs-sub">{`Merlin opens your request when ${name} is connected`}</p>
-        <ol className="cs-steps">
+        <p className="cst-sub">{`Merlin opens your request when ${name} is connected`}</p>
+        <ol className="cst-steps">
           <li>
             <b>Copy your Merlin link</b>
             <code>{link.replace(/^https?:\/\//, "")}</code>
@@ -155,7 +155,7 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
           </li>
           <li>
             <b>{(app === "claude" ? CLAUDE.steps[2] : CHATGPT.steps[2]).replace(/\.$/, "")}</b>
-            <p className="cs-wait" role="status">
+            <p className="cst-wait" role="status">
               <i aria-hidden="true" /> {`Waiting for ${name}`}
             </p>
           </li>
@@ -164,21 +164,21 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
     );
   if (!sent)
     return (
-      <div className="cs-nr2" data-send={app}>
+      <div className="cst-nr2" data-send={app}>
         {back}
         <h1>{`Press Send in ${name}`}</h1>
-        <p className="cs-sub">Your request is already filled in there</p>
-        <div className="cs-ask">
+        <p className="cst-sub">Your request is already filled in there</p>
+        <div className="cst-ask">
           <span>
             <BrandLogo brand={app} size={24} named /> {name}
           </span>
           <p>{REQUEST}</p>
         </div>
-        <div className="cs-acts">
-          <a className="m-btn m-btn-primary cs-b1" href={openWith(app)} target="_blank" rel="noopener" onClick={() => (setOpened(true), start())} data-open-app>
+        <div className="cst-acts">
+          <a className="m-btn m-btn-primary cst-b1" href={openWith(app)} target="_blank" rel="noopener" onClick={() => (setOpened(true), start())} data-open-app>
             <BrandLogo brand={app} size={24} named /> {`Open ${name}`}
           </a>
-          <button type="button" className="m-btn m-btn-secondary cs-b1" onClick={() => (void copy(REQUEST, "The request is copied"), start())}>
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={() => (void copy(REQUEST, "The request is copied"), start())}>
             Copy the request
           </button>
         </div>
@@ -186,20 +186,20 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
     );
   if (now - Date.parse(sent.at) > QUIET_MS)
     return (
-      <div className="cs-nr2" data-nothing>
+      <div className="cst-nr2" data-nothing>
         {back}
-        <section className="cs-card">
-          <span className="cs-tab">Nothing saved yet</span>
+        <section className="cst-card">
+          <span className="cst-tab">Nothing saved yet</span>
           <div>
-            <h2 className="cs-big">{`${name} has not saved a case study`}</h2>
+            <h2 className="cst-big">{`${name} has not saved a case study`}</h2>
             <p>Your answers to 7 questions make the same page</p>
-            <button type="button" className="m-btn m-btn-primary cs-b1 full" onClick={() => (asked.set(null), onQuestions())}>
+            <button type="button" className="m-btn m-btn-primary cst-b1 full" onClick={() => (asked.set(null), onQuestions())}>
               Start the questions
             </button>
-            <button type="button" className="m-btn m-btn-secondary cs-b1 full" onClick={() => (asked.set(null), onApp(other))}>
+            <button type="button" className="m-btn m-btn-secondary cst-b1 full" onClick={() => (asked.set(null), onApp(other))}>
               <BrandLogo brand={other} size={24} named /> {`Try ${appName(other)}`}
             </button>
-            <button type="button" className="cs-lk gr" onClick={() => (asked.set(null), setSent(null))}>
+            <button type="button" className="cst-lk gr" onClick={() => (asked.set(null), setSent(null))}>
               {`Ask ${name} again`}
             </button>
           </div>
@@ -210,21 +210,21 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
     <div data-waiting={app}>
       {back}
       <h1>{opened ? `Press Send, and ${name} builds your case studies` : `${name} is building your case studies`}</h1>
-      <p className="cs-sub">Each one shows here when it is saved</p>
-      <div className="cs-tiles cs-ghosts" aria-hidden="true">
+      <p className="cst-sub">Each one shows here when it is saved</p>
+      <div className="cst-tiles cst-ghosts" aria-hidden="true">
         {[0, 1, 2].map((x) => (
-          <article key={x} className="cs-tile">
+          <article key={x} className="cst-tile">
             <i />
             <i />
             <i />
           </article>
         ))}
       </div>
-      <div className="cs-acts">
-        <a className="m-btn m-btn-secondary cs-b1" href={openWith(app)} target="_blank" rel="noopener">
+      <div className="cst-acts">
+        <a className="m-btn m-btn-secondary cst-b1" href={openWith(app)} target="_blank" rel="noopener">
           <BrandLogo brand={app} size={24} named /> {`Open ${name}`}
         </a>
-        <button type="button" className="m-btn m-btn-secondary cs-b1" onClick={onQuestions}>
+        <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onQuestions}>
           Answer questions instead
         </button>
       </div>

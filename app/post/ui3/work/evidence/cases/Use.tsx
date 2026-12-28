@@ -56,7 +56,7 @@ export function UseIt({ row, view, onRow, onLink }: { row: api.CaseRow; view: ap
   };
   const u = row.used;
   const Row = ({ ic, h, p, children, k }: { ic: string; h: string; p: string; children: React.ReactNode; k: string }) => (
-    <div className="cs-use" data-usein={k}>
+    <div className="cst-use" data-usein={k}>
       <span aria-hidden="true">
         <WIc n={ic as "link"} />
       </span>
@@ -69,11 +69,11 @@ export function UseIt({ row, view, onRow, onLink }: { row: api.CaseRow; view: ap
   );
   return (
     <div data-useit>
-      <div className="cs-uh">
+      <div className="cst-uh">
         <Shot d={d} h={1} />
         <h1>{`Where should ${theirs(nameOf(row.c))} case study go?`}</h1>
       </div>
-      <div className="cs-uses">
+      <div className="cst-uses">
         {free ? null : (
           <Row k="link" ic="link" h="Send it to one buyer" p={u.opened ? `${u.opened.name} opened the last link${times(u.opened.opens)}` : "Merlin shows you when they open the link"}>
             <button type="button" className="m-btn m-btn-primary" onClick={onLink}>
@@ -94,9 +94,9 @@ export function UseIt({ row, view, onRow, onLink }: { row: api.CaseRow; view: ap
           </Row>
         )}
         {picks ? (
-          <div className="cs-pks" data-proposals>
+          <div className="cst-pks" data-proposals>
             {picks.map((x) => (
-              <button key={x.id} type="button" className="cs-cli" onClick={() => backToProposal(`/?p=proposals&pr=${x.id}`, { id: row.id, title: d.head })}>
+              <button key={x.id} type="button" className="cst-cli" onClick={() => backToProposal(`/?p=proposals&pr=${x.id}`, { id: row.id, title: d.head })}>
                 <span>
                   <b>{x.client || x.title}</b>
                   <small>{x.title}</small>
@@ -122,8 +122,8 @@ export function UseIt({ row, view, onRow, onLink }: { row: api.CaseRow; view: ap
 
 export function PlanCard({ line }: { line: string }) {
   return (
-    <section className="cs-card" data-plan>
-      <span className="cs-tab">Pro</span>
+    <section className="cst-card" data-plan>
+      <span className="cst-tab">Pro</span>
       <div>
         <h2>{line}</h2>
         <button type="button" className="m-btn m-btn-primary" onClick={() => openPlans("billing")}>
@@ -148,14 +148,14 @@ function Booking({ view, onBooking }: { view: api.CasesView; onBooking: (url: st
     toast(r.booking ? "The button opens your booking page" : "The button opens an email to you");
   };
   return (
-    <section className="cs-card" data-booking>
-      <span className="cs-tab">{`The Talk to ${first(view.me.name)} button`}</span>
+    <section className="cst-card" data-booking>
+      <span className="cst-tab">{`The Talk to ${first(view.me.name)} button`}</span>
       <div>
         <h2>{view.booking ? "Buyers book a time with you" : `Buyers email ${view.me.email}`}</h2>
         {open ? (
           <>
             <Field label="Your booking page link">
-              <input className="cs-in" inputMode="url" value={v} maxLength={300} placeholder="calendly.com/your-name" onChange={(e) => setV(e.target.value)} />
+              <input className="cst-in" inputMode="url" value={v} maxLength={300} placeholder="calendly.com/your-name" onChange={(e) => setV(e.target.value)} />
             </Field>
             <button type="button" className="m-btn m-btn-secondary" disabled={v.trim() === view.booking} onClick={() => void save()}>
               Save the link
@@ -217,22 +217,22 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
   };
   const [ms, tz] = [Date.now(), -new Date().getTimezoneOffset()];
   return (
-    <div className="cs-lf" data-link>
+    <div className="cst-lf" data-link>
       <div>
         <h1>Who is this link for?</h1>
         {made ? (
-          <div className="cs-made" data-made>
-            <p className="cs-sub">{[made.to.name, made.to.company].filter(Boolean).join(", ")}</p>
+          <div className="cst-made" data-made>
+            <p className="cst-sub">{[made.to.name, made.to.company].filter(Boolean).join(", ")}</p>
             <code>{made.url.replace(/^https?:\/\//, "")}</code>
-            <div className="cs-acts">
-              <button type="button" className="m-btn m-btn-primary cs-b1" onClick={() => void copy(made)}>
+            <div className="cst-acts">
+              <button type="button" className="m-btn m-btn-primary cst-b1" onClick={() => void copy(made)}>
                 Copy the link
               </button>
-              <a className="m-btn m-btn-secondary cs-b1" href={made.url} target="_blank" rel="noopener">
+              <a className="m-btn m-btn-secondary cst-b1" href={made.url} target="_blank" rel="noopener">
                 See the page
               </a>
             </div>
-            <button type="button" className="cs-lk gr" onClick={() => (setMade(null), setTo({ name: "", company: "" }))}>
+            <button type="button" className="cst-lk gr" onClick={() => (setMade(null), setTo({ name: "", company: "" }))}>
               Make another link
             </button>
           </div>
@@ -244,12 +244,12 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
             }}
           >
             <Field label="Their name">
-              <input className="cs-in" value={to.name} maxLength={80} autoComplete="off" placeholder="First and last name" onChange={(e) => setTo({ ...to, name: e.target.value })} />
+              <input className="cst-in" value={to.name} maxLength={80} autoComplete="off" placeholder="First and last name" onChange={(e) => setTo({ ...to, name: e.target.value })} />
             </Field>
             <Field label="Their company">
-              <input className="cs-in" value={to.company} maxLength={120} autoComplete="off" placeholder="Name or website" onChange={(e) => setTo({ ...to, company: e.target.value })} />
+              <input className="cst-in" value={to.company} maxLength={120} autoComplete="off" placeholder="Name or website" onChange={(e) => setTo({ ...to, company: e.target.value })} />
             </Field>
-            <button type="submit" className="m-btn m-btn-primary cs-b1" disabled={busy || !to.name.trim()}>
+            <button type="submit" className="m-btn m-btn-primary cst-b1" disabled={busy || !to.name.trim()}>
               {busy ? "Making the link" : "Make the link"}
             </button>
           </form>
@@ -257,17 +257,17 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
         <Booking view={view} onBooking={onBooking} />
       </div>
       <div>
-        {err ? <p className="cs-err" role="alert">{err}</p> : null}
+        {err ? <p className="cst-err" role="alert">{err}</p> : null}
         {(links ?? []).map((l) => {
           const most = Math.max(1, ...(l.parts ?? []).map((p) => p.secs));
           return (
-            <section key={l.id} className="cs-card" data-sent={l.to.name}>
-              <span className="cs-tab">{!l.on ? "Turned off" : l.lastAt ? `Opened ${dayWords(l.lastAt, ms, tz)}` : `Made ${dayWords(l.createdAt, ms, tz)}`}</span>
+            <section key={l.id} className="cst-card" data-sent={l.to.name}>
+              <span className="cst-tab">{!l.on ? "Turned off" : l.lastAt ? `Opened ${dayWords(l.lastAt, ms, tz)}` : `Made ${dayWords(l.createdAt, ms, tz)}`}</span>
               <div>
                 <h2>{l.askedAt ? `${l.to.name} asked to talk` : l.opens ? `${l.to.name} opened the link${times(l.opens)}` : `${l.to.name} has not opened the link`}</h2>
                 {l.resend ? <p>{`${first(l.to.name)} needs the new link`}</p> : l.newReaders ? <p>{`${l.newReaders} more ${l.newReaders === 1 ? "person" : "people"} read it too`}</p> : l.opens ? <p>{`Read for ${secsWords(l.secs)}`}</p> : null}
                 {l.parts?.length ? (
-                  <dl className="cs-parts">
+                  <dl className="cst-parts">
                     {l.parts.map((p) => (
                       <div key={p.id}>
                         <dt>{((t) => t.charAt(0).toUpperCase() + t.slice(1))(SECTIONS.find((x) => x.id === p.id)?.label ?? p.id)}</dt>
@@ -279,7 +279,7 @@ export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.Case
                     ))}
                   </dl>
                 ) : null}
-                <div className="cs-acts">
+                <div className="cst-acts">
                   {!l.on ? (
                     <button type="button" className="m-btn m-btn-secondary" onClick={() => void off(l, true)}>
                       Turn it on
@@ -334,40 +334,40 @@ export function Note({ row, link, view }: { row: api.CaseRow; link: LinkView; vi
   const g = gmailLink(mail, note.subject, note.body);
   const others = all.filter((x) => x.id !== cur?.row.id);
   return (
-    <div className="cs-nt" data-note>
+    <div className="cst-nt" data-note>
       <div>
         <h1>{`Your follow-up to ${first(link.to.name)} is drafted`}</h1>
         <Field label="To">
-          <input className="cs-in" type="email" value={mail} maxLength={160} placeholder={`${theirs(first(link.to.name))} email address`} onChange={(e) => setMail(e.target.value)} />
+          <input className="cst-in" type="email" value={mail} maxLength={160} placeholder={`${theirs(first(link.to.name))} email address`} onChange={(e) => setMail(e.target.value)} />
         </Field>
         <Field label="Subject">
-          <input className="cs-in" value={note.subject} maxLength={160} onChange={(e) => setNote({ ...note, subject: e.target.value })} />
+          <input className="cst-in" value={note.subject} maxLength={160} onChange={(e) => setNote({ ...note, subject: e.target.value })} />
         </Field>
         <Field label="Your note">
-          <textarea className="cs-in cs-note" rows={12} value={note.body} maxLength={4000} onChange={(e) => setNote({ ...note, body: e.target.value })} />
+          <textarea className="cst-in cst-note" rows={12} value={note.body} maxLength={4000} onChange={(e) => setNote({ ...note, body: e.target.value })} />
         </Field>
-        <div className="cs-acts">
+        <div className="cst-acts">
           {g ? (
-            <a className="m-btn m-btn-primary cs-b1" href={g} target="_blank" rel="noopener">
+            <a className="m-btn m-btn-primary cst-b1" href={g} target="_blank" rel="noopener">
               <BrandLogo brand="gmail" size={20} named /> Open in Gmail
             </a>
           ) : (
-            <a className="m-btn m-btn-primary cs-b1" href={mailtoLink(mail, note.subject, note.body)}>
+            <a className="m-btn m-btn-primary cst-b1" href={mailtoLink(mail, note.subject, note.body)}>
               Open your email
             </a>
           )}
-          <button type="button" className="m-btn m-btn-secondary cs-b1" onClick={async () => ((ok) => toast(ok ? "The note is copied" : "Copy didn’t work, so select the note and copy it", !ok))(await share.copyWords(note.body))}>
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={async () => ((ok) => toast(ok ? "The note is copied" : "Copy didn’t work, so select the note and copy it", !ok))(await share.copyWords(note.body))}>
             Copy
           </button>
         </div>
       </div>
       <div>
-        <section className="cs-card" data-added>
-          <span className="cs-tab">Added by Merlin</span>
+        <section className="cst-card" data-added>
+          <span className="cst-tab">Added by Merlin</span>
           <div>
             <h2>{cur ? `${theirs(nameOf(cur.row.c))} case study` : "No case study in this note"}</h2>
             {cur ? <Shot d={docOf(cur.row.c, view.me)} h={0.62} /> : null}
-            <div className="cs-acts">
+            <div className="cst-acts">
               {others.length ? (
                 <button type="button" className="m-btn m-btn-secondary" aria-expanded={swap} disabled={busy} onClick={() => setSwap(!swap)}>
                   {cur ? "Swap it" : "Add one"}
@@ -384,9 +384,9 @@ export function Note({ row, link, view }: { row: api.CaseRow; link: LinkView; vi
               ) : null}
             </div>
             {swap ? (
-              <div className="cs-cls one">
+              <div className="cst-cls one">
                 {others.map((x) => (
-                  <button key={x.id} type="button" className="cs-cli" disabled={busy} onClick={() => (x.id === row.id ? put({ row, url: link.url }) : void pick(x))}>
+                  <button key={x.id} type="button" className="cst-cli" disabled={busy} onClick={() => (x.id === row.id ? put({ row, url: link.url }) : void pick(x))}>
                     <span>
                       <b>{nameOf(x.c)}</b>
                       <small>{docOf(x.c, view.me).head}</small>

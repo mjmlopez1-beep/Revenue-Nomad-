@@ -120,7 +120,7 @@ export function CaseBank() {
     const up = scr.k === "note" ? ({ k: "link", id: at.id } as const) : scr.k === "link" ? ({ k: "use", id: at.id } as const) : null;
     body = (
       <>
-        <button type="button" className="cs-lk cs-back" onClick={() => (up ? go(up) : home())}>
+        <button type="button" className="cst-lk cst-back" onClick={() => (up ? go(up) : home())}>
           <WIc n="back" /> {scr.k === "note" ? "The link" : scr.k === "link" ? "Use it" : "Evidence Bank"}
         </button>
         {scr.k === "note" ? (
@@ -138,7 +138,7 @@ export function CaseBank() {
     );
   } else body = <Home v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} />;
   return (
-    <div className="cs">
+    <div className="cst">
       {body}
       {over}
     </div>
@@ -152,21 +152,21 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
   const got = waiting ? landed(v, waiting).filter((r) => r.at !== "ready").length : 0;
   const build = (app: App) => go({ k: "build", app });
   const ways = (
-    <div className="cs-ways">
+    <div className="cst-ways">
       {free ? null : (
-        <section className="cs-card" data-way="app">
-          <span className="cs-tab green">From work you already have</span>
+        <section className="cst-card" data-way="app">
+          <span className="cst-tab green">From work you already have</span>
           <div>
-            <h2 className="cs-big">Claude or ChatGPT builds it from your past work</h2>
+            <h2 className="cst-big">Claude or ChatGPT builds it from your past work</h2>
             <AppButtons go={build} cls="full" />
           </div>
         </section>
       )}
-      <section className="cs-card" data-way="questions">
-        <span className="cs-tab">About 2 minutes</span>
+      <section className="cst-card" data-way="questions">
+        <span className="cst-tab">About 2 minutes</span>
         <div>
-          <h2 className="cs-big">Answer 7 questions and Merlin designs it</h2>
-          <button type="button" className={`m-btn ${free ? "m-btn-primary" : "m-btn-secondary"} cs-b1 full`} onClick={ask} data-questions>
+          <h2 className="cst-big">Answer 7 questions and Merlin designs it</h2>
+          <button type="button" className={`m-btn ${free ? "m-btn-primary" : "m-btn-secondary"} cst-b1 full`} onClick={ask} data-questions>
             Start the questions
           </button>
         </div>
@@ -178,15 +178,15 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
     return (
       <div data-start>
         {adding ? (
-          <button type="button" className="cs-lk cs-back" onClick={() => setAdding(false)}>
+          <button type="button" className="cst-lk cst-back" onClick={() => setAdding(false)}>
             <WIc n="back" /> Evidence Bank
           </button>
         ) : null}
         <h1>{v.cases.length ? "Build your next case study" : "Build your first case study"}</h1>
-        <div className="cs-st">
+        <div className="cst-st">
           {ways}
-          <figure className="cs-ex">
-            <figcaption className="cs-tab">Example</figcaption>
+          <figure className="cst-ex">
+            <figcaption className="cst-tab">Example</figcaption>
             <Shot d={EXAMPLE} label="An example case study" />
           </figure>
         </div>
@@ -211,33 +211,33 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
   const side = going.length || (left.length && !free) || got || full;
   return (
     <div data-bank>
-      <div className="cs-hd">
+      <div className="cst-hd">
         <h1>Evidence Bank</h1>
         {full ? null : v.cases.length >= v.limit ? (
-          <p className="cs-sub">{`Evidence Bank holds ${v.limit} case studies`}</p>
+          <p className="cst-sub">{`Evidence Bank holds ${v.limit} case studies`}</p>
         ) : (
-          <button type="button" className="m-btn m-btn-primary cs-b1" onClick={() => setAdding(true)}>
+          <button type="button" className="m-btn m-btn-primary cst-b1" onClick={() => setAdding(true)}>
             <WIc n="plus" /> New case study
           </button>
         )}
       </div>
-      <div className={side ? "cs-bk" : ""}>
-        <div className={`cs-tiles${side ? " two" : ""}`}>
+      <div className={side ? "cst-bk" : ""}>
+        <div className={`cst-tiles${side ? " two" : ""}`}>
           {done.map((r) => {
             const menu: MenuItem[] = [
               ...(r.at === "ready" && !free ? [{ t: r.card ? "Take it off my card" : "Show on my Fractionals card", go: () => void card(r) }] : []),
               { t: "Remove it", danger: true, go: () => setSure(r.id) },
             ];
             return (
-              <article key={r.id} className="cs-tile" data-case={nameOf(r.c)}>
-                <button type="button" className="cs-pic" aria-label={`Open ${nameOf(r.c)}`} disabled={r.locked} onClick={() => openRow(r)}>
+              <article key={r.id} className="cst-tile" data-case={nameOf(r.c)}>
+                <button type="button" className="cst-pic" aria-label={`Open ${nameOf(r.c)}`} disabled={r.locked} onClick={() => openRow(r)}>
                   <Shot d={docOf(r.c, v.me)} h={0.86} />
                 </button>
                 <div>
                   <h2>{nameOf(r.c)}</h2>
                   <p>{r.locked ? "Pro opens this one" : r.at === "check" ? (r.gaps.length ? `${r.gaps.length} ${r.gaps.length === 1 ? "part is" : "parts are"} missing` : "Check it before you use it") : lineOf(r)}</p>
                   {sure === r.id ? (
-                    <div className="cs-acts" role="alertdialog" aria-label={`Remove ${nameOf(r.c)}`}>
+                    <div className="cst-acts" role="alertdialog" aria-label={`Remove ${nameOf(r.c)}`}>
                       <button type="button" className="m-btn m-btn-primary" onClick={() => void drop(r)}>
                         Remove it
                       </button>
@@ -246,7 +246,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
                       </button>
                     </div>
                   ) : (
-                    <div className="cs-acts">
+                    <div className="cst-acts">
                       {r.locked ? null : r.at === "check" ? (
                         <button type="button" className="m-btn m-btn-primary" onClick={() => openRow(r)}>
                           {r.gaps.length ? "Fill it in" : "Check it"}
@@ -272,8 +272,8 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
         {side ? (
           <aside>
             {got && waiting ? (
-              <section className="cs-card" data-landed>
-                <span className="cs-tab">New</span>
+              <section className="cst-card" data-landed>
+                <span className="cst-tab">New</span>
                 <div>
                   <h2>{got === 1 ? "A new case study is ready to check" : `${got} new case studies are ready to check`}</h2>
                   <button type="button" className="m-btn m-btn-primary" onClick={() => build(waiting.app)}>
@@ -285,16 +285,16 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
             {going.map((r) => {
               const n = r.c.page.at ? 7 - r.c.page.at + 1 : r.gaps.length || 7;
               return (
-                <section key={r.id} className="cs-card" data-finish={nameOf(r.c)}>
-                  <span className="cs-tab gold">To finish</span>
+                <section key={r.id} className="cst-card" data-finish={nameOf(r.c)}>
+                  <span className="cst-tab gold">To finish</span>
                   <div>
                     <h2>{`${nameOf(r.c)} has ${n} ${n === 1 ? "question" : "questions"} left`}</h2>
-                    <div className="cs-pg" aria-hidden="true">
+                    <div className="cst-pg" aria-hidden="true">
                       {[1, 2, 3, 4, 5, 6, 7].map((i) => (
                         <i key={i} className={i <= 7 - n ? "on" : ""} />
                       ))}
                     </div>
-                    <div className="cs-acts">
+                    <div className="cst-acts">
                       <button type="button" className="m-btn m-btn-primary" onClick={() => finish(r)}>
                         Finish it
                       </button>
@@ -308,8 +308,8 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
             })}
             {full && v.plan ? <PlanCard line={v.plan.line.replace(/\.$/, "")} /> : null}
             {left.length && !free ? (
-              <section className="cs-card" data-left>
-                <span className="cs-tab">Past clients</span>
+              <section className="cst-card" data-left>
+                <span className="cst-tab">Past clients</span>
                 <div>
                   <h2>{left.length === 1 ? `${left[0].name} has no case study yet` : `${left.length} past clients have no case study yet`}</h2>
                   <AppButtons go={build} cls="full quiet" />

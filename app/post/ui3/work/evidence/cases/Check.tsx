@@ -91,7 +91,7 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
       <>
         <MonthPick label="Started" v={start} set={setStart} />
         {end === "Ongoing" ? null : <MonthPick label="Ended" v={end} set={setEnd} />}
-        <button type="button" className="m-btn m-btn-secondary cs-add" aria-pressed={end === "Ongoing"} onClick={() => setEnd(end === "Ongoing" ? "" : "Ongoing")}>
+        <button type="button" className="m-btn m-btn-secondary cst-add" aria-pressed={end === "Ongoing"} onClick={() => setEnd(end === "Ongoing" ? "" : "Ongoing")}>
           {end === "Ongoing" ? <WIc n="check" /> : null} I still work there
         </button>
       </>
@@ -101,14 +101,14 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
     const max = { client: 80, does: L.does, role: 80, head: L.head, sit: 600, built: 600, now: L.now, still: L.still * (L.stillItem + 1) }[part as "head"] ?? 120;
     body = (
       <Field label={part === "still" ? "One a line" : "The words on the page"}>
-        {long ? <textarea className="cs-in cs-tall" rows={4} maxLength={max} value={t} onChange={(e) => setT(e.target.value)} /> : <input className="cs-in" maxLength={max} value={t} onChange={(e) => setT(e.target.value)} />}
+        {long ? <textarea className="cst-in cst-tall" rows={4} maxLength={max} value={t} onChange={(e) => setT(e.target.value)} /> : <input className="cst-in" maxLength={max} value={t} onChange={(e) => setT(e.target.value)} />}
       </Field>
     );
   }
   const app = row.from && /claude/i.test(row.from) ? "claude" : row.from && /chatgpt|openai/i.test(row.from) ? "chatgpt" : null;
   return (
     <form
-      className="cs-edt"
+      className="cst-edt"
       data-edit={part}
       onSubmit={(e) => {
         e.preventDefault();
@@ -117,26 +117,26 @@ function Editor({ row, d, part, view, onRow, onClose }: { row: api.CaseRow; d: P
     >
       <header>
         <h2>{n ? n.k || "Number" : TITLE[part]}</h2>
-        <button type="button" className="cs-lk" onClick={onClose}>
+        <button type="button" className="cst-lk" onClick={onClose}>
           Close
         </button>
       </header>
       {body}
       {from ? (
-        <p className="cs-frm">
+        <p className="cst-frm">
           {app && ["chat", "file", "email"].includes(from.kind) ? <BrandLogo brand={app} size={20} named /> : null}
           {`From ${((x) => (/^(Your|A|One|Their) /.test(x) ? x.charAt(0).toLowerCase() + x.slice(1) : x))(sourceWords(from, monthName))}`}
         </p>
       ) : (part === "quote" || part === "quote2") && app ? (
-        <p className="cs-frm wrn">Nothing says where these words are from, so check them</p>
+        <p className="cst-frm wrn">Nothing says where these words are from, so check them</p>
       ) : null}
       {n ? <SourcePick v={n.src} set={(src) => setNums(nums.map((y, k) => (k === Number(j) ? { ...y, src } : y)))} title="Where the number comes from" /> : null}
       {err ? (
-        <p className="cs-err" role="alert">
+        <p className="cst-err" role="alert">
           {err}
         </p>
       ) : null}
-      <div className="cs-acts">
+      <div className="cst-acts">
         <button type="submit" className="m-btn m-btn-primary" disabled={busy}>
           {busy ? "Saving" : "Save the change"}
         </button>
@@ -165,7 +165,7 @@ export function NameSwitch({ row, onRow }: { row: api.CaseRow; onRow: (r: api.Ca
     toast(on ? `The page names ${who}` : `${who} is hidden everywhere`);
   };
   return (
-    <div className="cs-row cs-pl" data-name-switch>
+    <div className="cst-row cst-pl" data-name-switch>
       <div>
         <b>{`Show ${theirs(who)} name`}</b>
         <small>{row.c.clientNamed ? "Their name, logo and color show" : "Only when they are fine with it"}</small>
@@ -190,29 +190,29 @@ export function Check({ row, view, onRow, onDone }: { row: api.CaseRow; view: ap
     onDone(r);
   };
   return (
-    <div className="cs-ck" data-check>
-      <div className="cs-ckl">
+    <div className="cst-ck" data-check>
+      <div className="cst-ckl">
         <h1>Tap any line to change it</h1>
-        <p className="cs-sub cs-ckn">{nameOf(row.c)}</p>
+        <p className="cst-sub cst-ckn">{nameOf(row.c)}</p>
         {row.checks.map((x) => (
-          <p key={x} className="cs-frm wrn">
+          <p key={x} className="cst-frm wrn">
             {x}
           </p>
         ))}
         {part ? <Editor key={part} row={row} d={d} part={part} view={view} onRow={onRow} onClose={() => setPart(null)} /> : null}
         <NameSwitch row={row} onRow={onRow} />
         {err ? (
-          <p className="cs-err" role="alert">
+          <p className="cst-err" role="alert">
             {err}
           </p>
         ) : null}
-        <div className="cs-acts">
-          <button type="button" className="m-btn m-btn-primary cs-b1" disabled={busy} data-looks-right onClick={() => void done()}>
+        <div className="cst-acts">
+          <button type="button" className="m-btn m-btn-primary cst-b1" disabled={busy} data-looks-right onClick={() => void done()}>
             {row.at === "ready" ? "Done" : "Looks right"}
           </button>
         </div>
       </div>
-      <div className="cs-page">
+      <div className="cst-page">
         <Paper d={d} edit={setPart} on={part} />
       </div>
     </div>

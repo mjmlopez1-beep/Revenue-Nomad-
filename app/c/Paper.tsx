@@ -191,7 +191,7 @@ export function Paper({ d, only, edit, on, foot }: { d: PaperDoc; /** One page a
   const few = !n && !d.quote && !d.chart;
   const two = d.pages === 2 && only !== 1;
   return (
-    <div className={`pp lk-${d.look}${edit ? " edit" : ""}`} style={paperVars(d)}>
+    <div className={`pp-doc lk-${d.look}${edit ? " edit" : ""}`} style={paperVars(d)}>
       {only === 2 ? null : (
         <article className={`pp-sheet${few ? " few" : ""}${two ? " nxt" : ""}${n === 1 && !d.chart ? " mid" : ""}`}>
           <div data-sec="top">
