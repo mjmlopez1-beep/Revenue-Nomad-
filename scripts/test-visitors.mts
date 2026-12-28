@@ -613,6 +613,14 @@ const React = await import("react");
   const named = [{ website: "fernhill.example", name: "Fernhill Data", id: "co_1", how: "network", first: back(3), last: T0, taps: 1, owner: null }, { website: "northwindlabs.example", name: null, id: null, how: "sources", first: T0, last: T0, taps: 0, owner: "right" }];
   const nc = draw(el(D.NamesCard, { names: named, unchecked: 1, mark: async () => {} }));
   const nameHead = (list: object[], unchecked: number) => text(draw(el(D.NamesCard, { names: list, unchecked, mark: async () => {} })))[1];
+  {
+    // The owner's part on Merlin's own pages: totals add up, each company with its pages, last day and how, and nothing about a visitor.
+    const d = { visits: 12, looked: 9, named: 2, companies: 1, credits: 11, asked: 3, why: { home: 6, pacific: 3, unconfirmed: 1 }, names: [{ domain: "fernhill.example", website: "fernhill.example", name: "Fernhill Data", pages: ["home", "rates"], last: "2026-12-26", how: "network", owner: null }] };
+    const w = text(draw(el(D.SelfCard, { d: d as never, limits: { day: 100, month: 1000 } as never, mark: async () => {} }))).join(" | ");
+    const none = text(draw(el(D.SelfCard, { d: { ...d, visits: 0, looked: 0, named: 0, companies: 0, credits: 0, asked: 0, why: {}, names: [] } as never, limits: { day: 100, month: 1000 } as never, mark: async () => {} }))).join(" | ");
+    check("Merlin's own pages: the owner sees the totals, why the rest got no name, and each company with its pages, last day and how", ["Only you see this", "Merlin named 1 company that visited it in 30 days.", "Visits | 12", "Looked up | 9", "Got a name | 2", "Home, mobile and internet providers | 6", "Pacific Time, never asked about | 3", "Not sure, so not named | 1", "Firecrawl credits", "Fernhill Data", "Home, Rates", "Dec 26", "Its own network", "Right", "Wrong"].every((x) => w.includes(x)), w);
+    check("...and with nobody yet, it says so", none.includes("No one visited Merlin's public pages in 30 days.") && !none.includes("Right |"), none);
+  }
   check("the owner's list counts every name still to check, not only those it shows", nameHead([named[1]], 30) === "Check 30 names." && nameHead([named[1], { ...named[1], website: "b.example" }], 0) === "All names are checked.");
   check("with the database away the card says so, with Try again", text(draw(el(D.LookingAway, { again: noop }))).join("|") === "Who's looking|The visits couldn't be read.|Try again");
   check("the owner's list says how each name was found, with Right and Wrong", text(nc).includes("Check 1 name.") && text(nc).some((x) => /^Its own network · .+ · 1 member says wrong$/.test(x)) && text(nc).some((x) => /^Two sources agree · /.test(x)) && (nc.match(/>Right</g) ?? []).length === 2 && (nc.match(/>Wrong</g) ?? []).length === 2 && (nc.match(/aria-pressed="true"/g) ?? []).length === 1, text(nc));
