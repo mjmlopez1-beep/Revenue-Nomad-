@@ -24,7 +24,9 @@ The words both directories get, for the Claude connector directory and ChatGPT's
 
 ## Long description
 
-The `longDescription` in `plugin/merlin/plugin.json`. Claude's directory takes 2,000 characters at most, and it fits.
+ChatGPT: the `longDescription` in `plugin/merlin/plugin.json`. There a locked fact is opened in the Merlin app, not from the chat.
+
+Claude: the same text (2,000 characters at most, and it fits), with one sentence changed, because `unlock` is there. In place of "Some facts are locked for your account. Merlin says so, and you open them in the Merlin app, not from the chat." it says: "Some facts are locked. Merlin says how many of your credits a fact takes and waits for your yes."
 
 ## Example prompts
 
@@ -41,7 +43,7 @@ The `longDescription` in `plugin/merlin/plugin.json`. Claude's directory takes 2
 - **Read:** `find_clients`, `prep_meeting`, `weekly_changes`, `search_companies`, `get_company`, `list_open_roles`, `rate_benchmarks`, `ways_in`, `todays_moves`, `my_pipeline`, `my_saved_searches`, `my_account`, `my_voice`, `my_network`, `list_evidence`, `match_evidence`, `list_peers`, `leads_passed_to_me`.
 - **Read, with a small note kept:** `find_company` counts toward a daily limit. `draft_outreach` keeps which company a case study was used for.
 - **Write, only when the member asks:** a fact, a person or a seat they held; following a company; saved searches (`alerts`); pipeline changes; case studies, the writing voice, the network and set-up.
-- **Spend, asks first every time:** `unlock`.
+- **Spend, asks first every time:** `unlock`. Claude only. ChatGPT is not offered it unless `RN_MCP_OPENAI_UNLOCK` is 1 on the server (left out, or anything else, is off).
 - **Send, asks first every time:** `pass_lead` refers a company to a peer, or by one email to someone not on Merlin.
 
 A tool that is not open to members yet (Proposals, Contracts) is not listed at all.
@@ -49,7 +51,7 @@ A tool that is not open to members yet (Proposals, Contracts) is not listed at a
 ## Rules the wording keeps
 
 - A tool says what it returns or saves, from what the member gives it, and its limits. It never says where the assistant should look: not its memory, past chats, files or another connector. The request a member copies may say so, in the member's own words.
-- No tool, name or listing carries a price, a plan or a trial. For ChatGPT no answer links to plans or credits (`lib/mcp/http.ts` forOpenAI).
+- No tool, name or listing carries a price, a plan or a trial. For ChatGPT no answer sells or links to plans or credits. Merlin picks those words where it writes them (`lib/mcp/apps.ts`), so what a member or a company wrote is never changed.
 - Every tool sets its title and its read-only, destructive and open-world hints.
 
 ## Privacy summary

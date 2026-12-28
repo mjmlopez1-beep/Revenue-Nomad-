@@ -231,6 +231,40 @@ async function main() {
     check("a switch is kept for the member, sorted, with when", JSON.stringify(L.prefsIn(await state(), "mem_jordan").off) === '["g:send"]' && !!L.prefsIn(await state(), "mem_jordan").at);
   }
 
+  // my_saved_searches was part of alerts until 2026-12-28: a member who had alerts (or the "add" group) off keeps it off.
+  console.log("\nA switch split off from another");
+  {
+    const put = (v: unknown) => t.tableInternals.mutate((s) => void ((s.connector!.agent ??= {}).mem_riley = v as never));
+    const offOf = async () => L.prefsIn(await state(), "mem_riley").off.join();
+    const seen = async () => {
+      const v = L.agentViewIn(await state(), "mem_riley", [], { network: false, paths: true, granola: false }, false);
+      return v.tools.find((x) => x.key === "my_saved_searches")!;
+    };
+    const kept = structuredClone((await state()).connector!.agent!.mem_riley);
+    const r = await agent("mem_riley", "Claude");
+    await put({ off: ["alerts"], limit: null });
+    check("alerts was off: reading saved searches is off too, and Agent access shows it off", (await offOf()) === "alerts,my_saved_searches" && !(await seen()).on && !(await seen()).self);
+    const no = await r.call("my_saved_searches");
+    check("  its call is refused in plain words", no.isError && /switched off for agents/.test(no.text), no.text);
+    await put({ off: ["g:add"], limit: null });
+    check('the whole "add" group was off: the same', (await offOf()) === "g:add,my_saved_searches" && !(await seen()).on && (await r.call("my_saved_searches")).isError);
+    await L.setPrefs("mem_riley", { key: "follow_company", on: false });
+    await L.setPrefs("mem_riley", { limit: 10 });
+    check("  another switch or the limit changes nothing about it, and only what the member set is stored", !(await seen()).on && (await state()).connector!.agent!.mem_riley.off.join() === "follow_company,g:add");
+    await L.setPrefs("mem_riley", { key: "g:add", on: true });
+    check("  the group turned back on brings it back", (await seen()).on && !(await r.call("my_saved_searches")).isError);
+    await put({ off: ["alerts"], limit: null });
+    await L.setPrefs("mem_riley", { key: "my_saved_searches", on: true });
+    check("the member turned the new switch on since: it stays on, alerts stays off", (await offOf()) === "alerts" && (await seen()).on && !(await r.call("my_saved_searches")).isError && (await r.call("alerts", { action: "save", name: "x" })).isError);
+    await L.setPrefs("mem_riley", { key: "my_saved_searches", on: false });
+    await L.setPrefs("mem_riley", { key: "alerts", on: true });
+    check("  and turned off, it stays off when alerts comes back", (await offOf()) === "my_saved_searches" && !(await seen()).on);
+    await put({ off: [], limit: null });
+    check("nothing off: it is on", (await offOf()) === "" && (await seen()).on);
+    await put(kept);
+    await r.client.close();
+  }
+
   console.log("\nExport and purge");
   {
     const ex = await t.exportState();

@@ -31,6 +31,7 @@ import { sendWords } from "./send";
 import { randomBytes } from "crypto";
 import { ActionError, FREE_COMPANY_USED, PRO_OPEN_FREE, aboutCells, connectorState, digestEnabled, inviteCode, loadSeed, loadState, onFreePlan, perform, savedViewsFull, siteReadDay, updateConnector, viewPatch, type Member } from "../table";
 import { upgradeUrl } from "../plan";
+import { COMPANY_IN_THE_APP, IN_THE_APP, isPlain, lockSay, opensFor, planOnly, say } from "./apps";
 import { planPeople } from "../firstReplyServer";
 import { FREE_EMAILS, FREE_EMAIL_GONE } from "../firstReplyWords";
 import { TRIAL_NAME, planName } from "../billing/rules";
@@ -119,6 +120,8 @@ export const LOCKED_CONTACT = `locked, ${CONTACT_SAY} to unlock`;
 /** An open role's posting, posted rate or posted hours: on file, and bought together (or with the company). */
 const LOCKED_ROLE = "on file, 1 credit opens it with the rest of this open role's job posting";
 const LOCKED_WITH_COMPANY = `on file, unlocks with the company (${COMPANY_PRICE_SAY})`;
+/** A locked company for an app that can't open it (lib/mcp/apps.ts). */
+const LOCKED_COMPANY_PLAIN = `Locked. It is known by its id and the free facts here. ${COMPANY_IN_THE_APP}`;
 const NO_RATE = "No rate posted";
 const NO_POSTING = "No posting link on file";
 /** A person's name and title are one purchase (PERSON_BUNDLE). */
@@ -176,7 +179,7 @@ function read(c: Cell | undefined, locked = LOCKED, field?: string): string | un
   if (!c || c.s === "empty") return undefined;
   // No rates on Free (owner decision, Dec 16, 2026): never sold, never a price.
   if (c.s === "locked" && c.pro) return RATES_PRO;
-  if (c.s === "locked") return locked;
+  if (c.s === "locked") return lockSay(locked, IN_THE_APP);
   if (c.s === "reported") return REVIEW;
   // A link goes out whole ("https://acme.com/jobs/1"). A stored value that is no web address (javascript:) is not sent.
   if (field && URL_FIELDS.has(field)) return webLink(c.v) ?? undefined;
@@ -302,10 +305,10 @@ function companySummary(i: CoInfo, mv?: MemberView): ToolOut {
     name: c.name,
     ...(c.hidden
       ? c.empty
-        ? { hidden: true, nothing_on_file: true, hidden_note: `Locked. ${NOTHING_HERE} Opening this company costs 0 credits, on every plan, and shows its name, website, logo and LinkedIn. Until then it is known by its id.` }
+        ? { hidden: true, nothing_on_file: true, hidden_note: lockSay(`Locked. ${NOTHING_HERE} Opening this company costs 0 credits, on every plan, and shows its name, website, logo and LinkedIn. Until then it is known by its id.`, `Locked. ${NOTHING_HERE} It is known by its id. ${COMPANY_IN_THE_APP}`) }
         : mv && inBall(i, mv)
         ? { hidden: true, hidden_note: ballNote(i), in_crystal_ball: true }
-        : { hidden: true, hidden_note: `Locked. Unlock the company for ${COMPANY_PRICE_SAY} to see ${companyBundle(i).what}. Until then it is known by its id and the free facts here.` }
+        : { hidden: true, hidden_note: lockSay(`Locked. Unlock the company for ${COMPANY_PRICE_SAY} to see ${companyBundle(i).what}. Until then it is known by its id and the free facts here.`, LOCKED_COMPANY_PLAIN) }
       : {}),
     ...readAll(c.cells, { industry: "industry", employees: "employees", revenue: "revenue", hq: "hq" }),
     ...(missing ? { not_on_file: missing } : {}),
@@ -405,7 +408,7 @@ export function reachOf(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
     const link = `${base}${e.invite.path}`;
     return {
       next_step: `Invite ${first}`,
-      how: `${first} isn't on Merlin yet. Send them this note with the link. When they claim their seat through it, a conversation opens between you on Merlin, and if they're new to Merlin you both get ${REFERRAL_BONUS} credits.`,
+      how: `${first} isn't on Merlin yet. Send them this note with the link. When they claim their seat through it, a conversation opens between you on Merlin${say(`, and if they're new to Merlin you both get ${REFERRAL_BONUS} credits`, "")}.`,
       invite_link: link,
       suggested_note: inviteNote({ ...words, icp: me?.icp ?? null, link }),
       ...(e.invite.at ? { invited: dayOfIso(e.invite.at) } : {}),
@@ -471,7 +474,7 @@ export function warmPaths(i: CoInfo, mv?: MemberView, base = publicBase() ?? "")
       name: read(h, seatLocked(e, hidden, "operator")),
       ...(h.s === "value" && h.unverified ? { holder_verified: false } : {}),
       seat_id: e.id,
-      ...(h.s === "locked"
+      ...(h.s === "locked" && lockSay(true, false)
         ? hidden
           ? { unlock_first: company, then: "who held it and the role they held show free" }
           : { unlock: { entity: "seat", id: e.id, field: "seat_holder" }, opens: withRole ? "who held it and the role they held, 1 credit (this fractional keeps out of the directory)" : "who held it, 1 credit (this fractional keeps out of the directory)" }
@@ -491,7 +494,7 @@ export function warmPaths(i: CoInfo, mv?: MemberView, base = publicBase() ?? "")
       person_id: p.id,
       // A decision maker at the company, or the exec who hired or managed a fractional on a seat (lib/moves isBuyer): the buyer, as the app counts them.
       ...(isBuyer(p, !!e) && decidesFor(p, mv?.view.me?.function ?? null, i.c.name, sizeOnFile(i.c)) ? { decision_maker: true } : {}),
-      ...(p.cells.name.s === "locked" ? (hidden ? { unlock_first: company } : { unlock: { entity: "person", id: p.id, field: "name" }, opens: "their name and title, 1 credit" }) : {}),
+      ...(p.cells.name.s === "locked" && lockSay(true, false) ? (hidden ? { unlock_first: company } : { unlock: { entity: "person", id: p.id, field: "name" }, opens: "their name and title, 1 credit" }) : {}),
     });
   }
   // Nobody who decides on file at a company the member can see: where they can look (the app's "Find who runs Sales at Acme").
@@ -546,7 +549,7 @@ export async function aboutOf(ctx: Ctx, i: CoInfo | undefined): Promise<Cell | u
 const inBall = (i: CoInfo, mv: MemberView) => !!i.c.hidden && mv.ball.has(i.c.id);
 /** What get_company says about such a company. */
 const ballNote = (i: CoInfo) =>
-  `Locked, and in the member's ${FEATURE_NAME}: on their plan it opens free (0 credits) with unlock, field identity, which shows ${companyBundle(i).what}. Emails and phones there then cost ${CONTACT_SAY} each.`;
+  lockSay(`Locked, and in the member's ${FEATURE_NAME}: on their plan it opens free (0 credits) with unlock, field identity, which shows ${companyBundle(i).what}. Emails and phones there then cost ${CONTACT_SAY} each.`, LOCKED_COMPANY_PLAIN);
 
 /**
  * The read (lib/read/theRead.ts): who leads the member's function at the company and the four lines the company page
@@ -606,12 +609,14 @@ export function companyOut(i: CoInfo, mv: MemberView, base = publicBase() ?? "",
     ...companySummary(i, mv),
     ...facts,
     // A locked company's About stays locked with it: describe the company by its free facts (industry, size, revenue, HQ region, its seats and open roles), never by guessing.
-    ...(c.hidden && !c.empty ? { about_note: `The About opens with the company (${COMPANY_PRICE_SAY}). Describe it by its free facts only.` } : {}),
+    ...(c.hidden && !c.empty ? { about_note: lockSay(`The About opens with the company (${COMPANY_PRICE_SAY}). Describe it by its free facts only.`, "The About opens with the company. Describe it by its free facts only.") } : {}),
     ...(c.hidden ? {} : { you_can_add: missingOf(c.cells, COMPANY_KEYS, ["about"]) }),
     seats: i.engs.map((e) => seatOut(e, i, mv, base)),
     ...(c.people.length ? { people: c.people.map((p) => personOut(p, null, !!c.hidden)) } : {}),
     warm_paths: warmPaths(i, mv, base),
-    locked: c.empty
+    locked: (c.empty || purchases(i)) && !lockSay(true, false)
+      ? { note: c.empty ? `${NOTHING_HERE} ${COMPANY_IN_THE_APP}` : "Some facts here are locked. The member opens them in the Merlin app." }
+      : c.empty
       ? { purchases: 1, note: `${NOTHING_HERE} Opening this company costs 0 credits: call unlock with field identity.` }
       : purchases(i)
       ? { purchases: purchases(i), note: `Up to ${most} credit${most === 1 ? "" : "s"} to unlock everything here${ball ? `, the company itself free from the member's ${FEATURE_NAME}` : ""}. Call unlock with field "everything" (without confirm) for the exact cost.` }
@@ -962,7 +967,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
     ...(i.c.friendly.fractional ? { past_fractional_hires: i.c.friendly.fractional } : {}),
     company_fit: fitOf(i),
     fit_reason: fitWhy(i),
-    unlock: i.c.hidden
+    ...lockSay({ unlock: i.c.hidden
       ? {
           // Trial and Pro: a company in the member's Crystal Ball opens free.
           cost: mv && inBall(i, mv) ? `0 credits: it's in the member's ${FEATURE_NAME}, so the company opens free on their plan: ${companyBundle(i).what}` : `${COMPANY_PRICE_SAY} open the company: ${companyBundle(i).what}`,
@@ -973,7 +978,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
             cost: `1 credit opens ${e.cells.posting?.s === "locked" ? "the job posting" : "what the posting gave"}${rate ? " and the posted rate" : proRate ? `. ${RATES_PRO}` : ". No rate was posted"}`,
             call: { entity: "seat", id: e.id, field: lead },
           }
-        : "nothing locked",
+        : "nothing locked" }, i.c.hidden ? { hidden_note: LOCKED_COMPANY_PLAIN } : {}),
   };
 }
 
@@ -1016,7 +1021,7 @@ export async function rateBenchmarks(ctx: Ctx, a: { function?: string; revenue?:
   const b = mv.view.benchmarks;
   if (!b) return { note: "Rate benchmarks aren't available right now." };
   // No rates on Free (owner decision, Dec 16, 2026): not even the medians.
-  if (b.proOnly) return { note: `${RATES_PRO_SAY} On the trial, Pro and Ultra the benchmarks show by function and client size.`, rows: [] };
+  if (b.proOnly) return { note: say(`${RATES_PRO_SAY} On the trial, Pro and Ultra the benchmarks show by function and client size.`, `${RATES_PRO}, so the benchmarks do not show for this member.`), rows: [] };
   const fn = a.function ? listValue("function", FUNCTIONS, a.function) : null;
   const rev = a.revenue ? (pickFrom(["All", ...RN_REVENUE], a.revenue) ?? listValue("revenue", RN_REVENUE, a.revenue)) : null;
   const asked = b.rows.filter((r) => (!fn || r.function === fn) && (!rev || r.revenue === rev));
@@ -1065,6 +1070,9 @@ async function countsOut(member: Member, mv: MemberView): Promise<ToolOut> {
   };
 }
 
+/** How credits work, for ChatGPT: what earns them and that nothing opens without a yes. No price, plan or purchase (lib/mcp/apps.ts). */
+const CREDITS_SHORT = "Credits come from giving back: a fact the member adds that Merlin was missing earns credits. The member's own seats are always open to them. Nothing locked opens without the member's yes.";
+
 export async function myAccount(ctx: Ctx): Promise<ToolOut> {
   const mv = await memberView(ctx.member);
   const me = mv.view.me!;
@@ -1105,10 +1113,10 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
     ...(me.owed ? { owed: me.owed } : {}),
     earned_today: `${me.earned24h} of ${me.earnCap}`,
     ...(me.earnResetsAt ? { earning_opens_again_at: me.earnResetsAt } : {}),
-    ...(me.unlocksLeft !== null && me.unlocksLeft !== undefined ? { unlocks_left_today: me.unlocksLeft } : {}),
+    ...(!isPlain() && me.unlocksLeft !== null && me.unlocksLeft !== undefined ? { unlocks_left_today: me.unlocksLeft } : {}),
     // Pro and Close open everything (open data on paid plans); the trial opens TRIAL_OPENS_DAILY companies a UTC day in full;
     // Free: credits, and Today's first move in full in the Merlin app; billing off: the first company each day free.
-    free_company_today: me.openAll
+    ...(isPlain() ? { what_opens: me.openAll ? "Every company is open on the member's account. An email or phone stays locked until they open it." : opensFor(true) ? "Some companies and facts are locked. unlock says how many credits one takes before anything is spent." : "Some companies and facts are locked. The member opens them in the Merlin app." } : { free_company_today: me.openAll
       ? `not needed: on their plan every company is open, with everything on it. ${OPEN_LINE}`
       : me.proOpens
         ? me.proOpens.left > 0
@@ -1118,13 +1126,13 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
           ? `none on the Free plan: every company unlock here costs ${COMPANY_PRICE_SAY}. On Free, Today's first move (the first of todays_moves) opens in the Merlin app, free, with everything on it but rates, emails and phones (${me.crystal === "one" ? "today's is left" : "today's is used"}). ${OPEN_LINE}`
           : me.freeCompany && (me.unlocksLeft ?? Infinity) >= COMPANY_PRICE
             ? "1 left: the next company unlock today costs no credits"
-            : "used today: the next one is free tomorrow (UTC)",
-    ...(me.crystal === "all" ? { crystal_ball: `Every company in the member's ${FEATURE_NAME} opens free (0 credits) on their plan: unlock quotes 0 for it. Everything on it then shows but emails and phones, ${CONTACT_SAY} each.` } : {}),
+            : "used today: the next one is free tomorrow (UTC)" }),
+    ...(me.crystal === "all" && !isPlain() ? { crystal_ball: `Every company in the member's ${FEATURE_NAME} opens free (0 credits) on their plan: unlock quotes 0 for it. Everything on it then shows but emails and phones, ${CONTACT_SAY} each.` } : {}),
     ...(me.pending ? { credits_waiting: `${me.pending}, paid when the member's seat at a company new to Merlin is confirmed` } : {}),
     ...(me.sellEarnLeft !== undefined ? { pick_list_answers_that_still_earn_today: me.sellEarnLeft } : {}),
     facts_added: me.added,
     facts_unlocked: me.unlocked,
-    how_credits_work: me.openAll
+    how_credits_work: isPlain() ? CREDITS_SHORT : me.openAll
       ? `${OPEN_LINE} On their plan every company, seat, rate, end month, posting and person (name, title, LinkedIn) shows with no credit and no daily cap. A person's email or phone is ${CONTACT_SAY} each, and exists only where a fellow fractional or Merlin's starter set added it. Adding a missing email or phone earns ${CONTACT_EARN_SAY}, and ${CONTACT_CONFIRMED_SAY} when another member confirms it, any other missing fact ${OTHER_EARN_SAY} (${EARN_CAP_SAY}). A fractional who keeps out of the directory stays hidden on every plan.`
       : `Adding a missing email or phone earns ${CONTACT_EARN_SAY}, and ${CONTACT_CONFIRMED_SAY} when another member confirms it, any other missing fact ${OTHER_EARN_SAY} (${EARN_CAP_SAY}, on every plan and for as long as the member is one). Confirming a fact another member added earns 1 credit too, in the Merlin app: the first 3 members for a new fact, then 1 member every 12 months once it is verified. Facts open with their company, never one at a time: a company is the one purchase, and a person's email and phone are ${CONTACT_SAY} each once it is open. Fellow fractionals are free: who held a seat and the role they held show at no charge once the member can see the company, and the Fractionals page never costs a credit. A company is ${COMPANY_PRICE_SAY}, ${
           me.proOpens
@@ -1143,14 +1151,14 @@ export async function myAccount(ctx: Ctx): Promise<ToolOut> {
       ? {
           plan:
             me.plan.name === "trial"
-              ? `${TRIAL_NAME}, ${me.plan.trialDaysLeft} ${me.plan.trialDaysLeft === 1 ? "day" : "days"} left. It ends on Free with no charge. To keep a plan after it: ${upgradeUrl(publicBase() ?? ctx.origin, "claude_account")}`
+              ? say(`${TRIAL_NAME}, ${me.plan.trialDaysLeft} ${me.plan.trialDaysLeft === 1 ? "day" : "days"} left. It ends on Free with no charge. To keep a plan after it: ${upgradeUrl(publicBase() ?? ctx.origin, "claude_account")}`, `${TRIAL_NAME}, ${me.plan.trialDaysLeft} ${me.plan.trialDaysLeft === 1 ? "day" : "days"} left`)
               : me.plan.name === "pro"
                 ? me.plan.proStartsAt
-                  ? `${planName(me.plan)}, ${me.plan.interval === "year" ? "yearly" : "monthly"}. It starts with its first charge on ${me.plan.proStartsAt.slice(0, 10)}, when the trial ends.`
+                  ? say(`${planName(me.plan)}, ${me.plan.interval === "year" ? "yearly" : "monthly"}. It starts with its first charge on ${me.plan.proStartsAt.slice(0, 10)}, when the trial ends.`, planName(me.plan))
                   : planName(me.plan)
-                : `Free: ${me.plan.limits.savedViews} saved search, and agent access is on Pro and Ultra. Plans: ${upgradeUrl(publicBase() ?? ctx.origin, "claude_account")}`,
+                : say(`Free: ${me.plan.limits.savedViews} saved search, and agent access is on Pro and Ultra. Plans: ${upgradeUrl(publicBase() ?? ctx.origin, "claude_account")}`, `Free: ${me.plan.limits.savedViews} saved search`),
           // New proposals left (Close and the trial): drafting a new one here counts, like in the app.
-          ...(me.plan.ai ? { proposals: me.plan.ai.line } : {}),
+          ...(me.plan.ai ? { proposals: say(me.plan.ai.line, planOnly(me.plan.ai.line)) } : {}),
         }
       : {}),
     weekly_email: emailNote(mv),
@@ -1444,7 +1452,7 @@ export async function addMySeat(ctx: Ctx, a: SeatArgs): Promise<ToolOut> {
   }
   if (rate && !a.rate_visibility)
     throw new ToolProblem(
-      'Ask the member who can see this rate, then send rate_visibility. "members": members who unlock it see it on the seat. "benchmarks_only": it only counts in the rate benchmarks and is never shown with their name or the seat.',
+      'Ask the member who can see this rate, then send rate_visibility. "members": members who open it see it on the seat. "benchmarks_only": it only counts in the rate benchmarks and is never shown with their name or the seat.',
     );
   const pricing = fields.pricing ?? null;
   // "Who introduced you": the member's own note, saved apart from the seat's facts and never sent back.
@@ -1522,7 +1530,7 @@ export async function followCompany(ctx: Ctx, a: { company: string; on?: boolean
 /* ---------- alerts ---------- */
 
 /** A plan gate's words for the agent, with where the member can see Pro. */
-const planWords = (said: string, origin: string) => (/part of Pro/.test(said) ? `${said} See Pro: ${upgradeUrl(origin, "claude_alerts")}` : said);
+const planWords = (said: string, origin: string) => (/part of Pro/.test(said) ? say(`${said} See Pro: ${upgradeUrl(origin, "claude_alerts")}`, said) : said);
 
 export interface AlertArgs {
   action: "save" | "list" | "delete" | "update";
@@ -1637,7 +1645,7 @@ export async function alerts(ctx: Ctx, a: AlertArgs): Promise<ToolOut> {
   if (mine.length >= ALERT_MAX) throw new ToolProblem(`You have ${ALERT_MAX} saved searches, which is the most. Delete one first.`);
   // Free keeps one saved view (lib/billing). Pro watches as many as they want.
   if (await savedViewsFull(ctx.member.id, mine.length))
-    throw new ToolProblem(`On Merlin's Free plan you keep 1 saved search, and you have it. Pro watches as many markets as you want: ${upgradeUrl(ctx.origin, "claude_views")}`);
+    throw new ToolProblem(say(`On Merlin's Free plan you keep 1 saved search, and you have it. Pro watches as many markets as you want: ${upgradeUrl(ctx.origin, "claude_views")}`, "On Merlin's Free plan you keep 1 saved search, and you have it."));
   // Saved with its alert: the app's plan gate (as it happens and New decision maker are Pro's on Free).
   const asked = cleanListFields({ alert: a.alert }).alert;
   if (asked) {
@@ -1914,16 +1922,16 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                 kind: "the buyer: a decision maker on file",
                 who: buyerWhat(way),
                 ...(way.rel ? { relationship: way.rel } : {}),
-                name: way.name ?? (m.hidden ? "on file, opens with the company" : LOCKED_PERSON),
+                name: way.name ?? (m.hidden ? "on file, opens with the company" : lockSay(LOCKED_PERSON, IN_THE_APP)),
                 ...(way.name && way.title ? { title: way.title } : {}),
-                ...(!m.hidden && (!way.name || way.email === "locked") ? { unlock: { entity: "person", id: way.personId, field: way.name ? "email" : "name" }, opens: way.name ? `their email, ${CONTACT_SAY}` : "their name and title, 1 credit" } : {}),
-                email: way.email === "locked" ? `on file, ${CONTACT_SAY}${m.hidden ? `, once the company is open (${COMPANY_PRICE_SAY})` : ""}. The address stays on Merlin: the member sends from their own mail.` : way.email ? "on file and unlocked: on Merlin's Home, where the member sends from their own mail" : "none on file",
+                ...(!m.hidden && lockSay(true, false) && (!way.name || way.email === "locked") ? { unlock: { entity: "person", id: way.personId, field: way.name ? "email" : "name" }, opens: way.name ? `their email, ${CONTACT_SAY}` : "their name and title, 1 credit" } : {}),
+                email: way.email === "locked" ? `on file, ${lockSay(`${CONTACT_SAY}${m.hidden ? `, once the company is open (${COMPANY_PRICE_SAY})` : ""}`, "locked")}. The address stays on Merlin: the member sends from their own mail.` : way.email ? "on file and unlocked: on Merlin's Home, where the member sends from their own mail" : "none on file",
               }
             : way.kind === "holder"
             ? {
                 kind: way.now ? "the fractional who holds the seat now: a peer to say hello to, never asked for an introduction" : way.undated ? "a fractional who held the seat, with no dates on file: a peer to say hello to, never asked for an introduction" : "the fractional who held a seat",
                 seat: [way.role ? seatTitle(way.role, way.fn) : null, way.fn].filter(Boolean).join(", ") || "A fractional seat",
-                name: way.name ?? (m.hidden ? "on file, opens after the company" : LOCKED),
+                name: way.name ?? (m.hidden ? "on file, opens after the company" : lockSay(LOCKED, IN_THE_APP)),
                 ...(way.name ? { on_merlin: way.member } : {}),
               }
             : way.kind === "role"
@@ -1931,7 +1939,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                   kind: "an open role",
                   title: way.title,
                   ...(way.since ? { listed: way.since } : {}),
-                  posting: way.posting === "locked" ? LOCKED_ROLE : way.posting ?? (m.hidden ? "opens with the company" : "No posting link on file"),
+                  posting: way.posting === "locked" ? lockSay(LOCKED_ROLE, IN_THE_APP) : way.posting ?? (m.hidden ? "opens with the company" : "No posting link on file"),
                 }
               : { kind: "nothing on file yet", next: "The member can add who they know there on Merlin and earn a credit." },
       // Nobody who decides is on file: where the member can look (links out, nothing Merlin read from them).
@@ -2001,7 +2009,7 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
   return {
     moves,
     // Free gets one move (owner, Dec 16, 2026): today's free move alone, and one line on what Pro opens.
-    ...(mv.wire.more ? { pro: `${MORE_MOVES_LINE} See Pro: ${upgradeUrl(base, "claude_moves")}` } : {}),
+    ...(mv.wire.more && !isPlain() ? { pro: `${MORE_MOVES_LINE} See Pro: ${upgradeUrl(base, "claude_moves")}` } : {}),
     moves_done_this_month: mv.wire.month,
     ...(voice ? { voice: styleOf(voice) } : { voice: "None saved. The member can set one in Your profile on Merlin, or ask to save one with save_my_voice." }),
     how_to_use: sendWords(

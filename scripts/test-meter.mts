@@ -275,6 +275,11 @@ async function main() {
       }
     }
     check("an email for 3 credits: 107 credits left (97% of this month's)", mailed[1] === "107 credits left (97% of this month's).", { mailed, co: JSON.stringify(co).slice(0, 400) });
+    // In ChatGPT the line says what is left and never how to buy more (lib/mcp/apps.ts), however little is left.
+    const { forApp } = await import("../lib/mcp/apps");
+    const { creditsLine } = await import("../lib/mcp/log");
+    const said = async (openai: boolean) => forApp(openai, () => creditsLine("mem_pro", "https://post.example.com"));
+    check("ChatGPT: the same line, with no link", (await said(true)) === (await said(false)).split(" To ")[0] && !/https?:/.test(await said(true)), await said(true));
     await p.client.close();
   }
 

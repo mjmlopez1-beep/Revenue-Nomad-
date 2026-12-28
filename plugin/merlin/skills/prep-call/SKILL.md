@@ -25,5 +25,5 @@ One brief for one company, built from what Merlin has and what the member can se
 ## Guardrails
 
 - Use only what `prep_meeting` returns. No outside facts, no guessed numbers.
-- Locked stays locked. A locked company is described by its facts and id and never named. Offer the unlock, say how many credits it takes, and wait for a yes before calling `unlock`.
+- Locked stays locked. A locked company is described by its facts and id and never named. Say what is locked. The member can open it in the Merlin app.
 - Never contact anyone. If the member wants a note after the brief, use `draft_outreach`, which only drafts.
