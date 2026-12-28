@@ -63,7 +63,7 @@ const seed = {
     co("c_said", "Brackenridge Tools", { hq: "Dallas, Texas" }),
     co("c_paid", "Copperline", { hq: "Denver, Colorado" }),
     co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
-    ...["c_ra:Ashgrove", "c_rb:Brindlewood", "c_rc:Cinderford", "c_rd:Dovecote"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
+    ...["c_ra:Ashgrove", "c_rb:Brindlewood", "c_rc:Cinderford", "c_rd:Dovecote", "c_re:Elmhollow"].map((x) => co(x.split(":")[0], x.split(":")[1], { hq: "Denver, Colorado" })),
     co("c_old", "Hollowbrook", { hq: "Denver, Colorado" }),
     co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
     co("c_blank", "Marrowstone"),
@@ -1339,6 +1339,25 @@ await again();
     });
     await again();
     eq("people: an old removal hides nobody while nothing says it was about them, and does with their credits back once it does", [untold, there("c_rc"), await back("c_rc")], [[1, []], 0, [3]]);
+  }
+
+  {
+    // Two people on one seat, both taken off: each is refunded.
+    await read("c_re", "Elmhollow", "Elmhollow makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"], ["Dana Whitfield", "Chief Financial Officer"]], iso(9));
+    const ids = ["Renee Oduya", "Marcus Bell"].map((n) => T.leaderPersonId("c_re", n));
+    await T.mutate((s) => {
+      s.engagements.push({ id: "e_re", companyId: "c_re", by: "m1", at: iso(8) } as never);
+      ["Renee Oduya", "Marcus Bell"].forEach((value, i) => {
+        s.contacts.push({ id: `p_re${i}`, engagementId: "e_re", by: "m1", at: iso(8) } as never);
+        s.values[`p_re${i}.name`] = { value, by: "m1", at: iso(8), status: "removed", person: true } as never;
+        s.unlocks[`${ids[i]}.email`] = ["m2"];
+        s.ledger.push({ memberId: "m2", delta: -3, reason: "unlock", ref: `${ids[i]}.email`, at: iso(6) } as never);
+      });
+      T.markBefore(s, seed0);
+    });
+    await again();
+    const paid = (await loadState()).ledger.filter((l: { delta: number; ref: string }) => l.delta > 0 && ids.some((x) => l.ref === `${x}.email`)).length;
+    eq("people: two people on one seat, both taken off: both hidden, both paid back, nobody else", [people("c_re").filter(Boolean), paid], [["Dana Whitfield"], 2]);
   }
 
   /* An old removal of a name a member had added, and the same person on the company's own website, whose email a member paid for. */

@@ -20293,13 +20293,13 @@ function offPaidBack(s: State, seed: Seed, now: string, only?: Set<string>): voi
   if (!partOn("people") || !s.namesOffIds?.length) return;
   const ids = new Set(s.namesOffIds);
   const at = new Map<string, string>();
-  const seatOf = new Map<string, string>();
+  const seatOf = new Map<string, string[]>();
   for (const c of [...(seed.contacts ?? []), ...peek(s.contacts)]) {
     if (!ids.has(c.id)) continue;
     if (c.companyId) at.set(c.id, c.companyId);
-    else if (c.engagementId) seatOf.set(c.engagementId, c.id);
+    else if (c.engagementId) seatOf.set(c.engagementId, [...(seatOf.get(c.engagementId) ?? []), c.id]);
   }
-  if (seatOf.size) for (const e of [...seed.engagements, ...peek(s.engagements)]) if (seatOf.has(e.id)) at.set(seatOf.get(e.id)!, e.companyId);
+  if (seatOf.size) for (const e of [...seed.engagements, ...peek(s.engagements)]) for (const id of seatOf.get(e.id) ?? []) at.set(id, e.companyId);
   const off = namesTakenOff(s, (id) => at.get(id));
   if (!off.size) return;
   for (const [cid, rec] of Object.entries(s.leaders ?? {})) {
