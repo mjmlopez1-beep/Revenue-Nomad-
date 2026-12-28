@@ -12,7 +12,7 @@
  *   Ui3MobileTop, Ui3TabBar, Ui3More   phones and tablets.
  */
 import { keepCount, lastCount, shownCount } from "../lastCounts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import { mapPaths, warmNow } from "../growStore";
 import type { Me } from "@/lib/tableTypes";
 import type { NavItem2 } from "../navModel";
@@ -27,6 +27,7 @@ import { warmPathsTotal } from "@/lib/paths/types";
 import { useTargets, useWarmShared } from "./data";
 import { usePeersWaiting } from "../peersStore";
 import { usePipeline } from "../pipelineStore";
+import { askHalf, useHalf } from "./work/pipeline/new/tabAt";
 import { Avatar } from "../../ui/Avatar";
 import { compactCount, fullCount } from "@/lib/compactCount";
 import { PHONE_MORE, PHONE_TABS, SYNTH_PAGE, UI3_GROUP_KEYS, UI3_LABEL, crumbParents, holdCount, menuKeyOf, showCrumb, splitSoon } from "./navGroups";
@@ -211,6 +212,34 @@ function NavLink({ it, onNav, cls }: { it: U3Item; onNav: (n: NavItem2) => void;
   );
 }
 
+/** Deals and Money under Pipeline, in the look of Dec 28, 2026 (RN_BI): nothing while it is off, and only Pipeline's own line without Money. */
+function Halves({ it, onNav }: { it: U3Item; onNav: (n: NavItem2) => void }) {
+  const { view } = usePipeline(true);
+  const at = useHalf();
+  if (!view?.bi || !view.money) return null;
+  return (
+    <>
+      {(["deals", "money"] as const).map((k) => (
+        <a
+          key={k}
+          className="m-nav-item u3-half"
+          href={it.href}
+          data-half={k}
+          aria-current={it.current && at === k ? "true" : undefined}
+          onClick={(e) => {
+            if (!ownClick(e)) return;
+            e.preventDefault();
+            askHalf(k);
+            if (!it.current) onNav(it.nav);
+          }}
+        >
+          <span className="u3-nl">{k === "deals" ? "Deals" : "Money"}</span>
+        </a>
+      ))}
+    </>
+  );
+}
+
 /* ---------- the navigation ---------- */
 
 export function Ui3Nav({
@@ -289,7 +318,10 @@ export function Ui3Nav({
       )}
       <nav className={`u3-navlist${below ? " u3-below" : ""}`} aria-label="Pages" ref={listRef}>
         {[...groups.main, ...groups.work].map((it) => (
-          <NavLink key={it.key} it={it} onNav={onNav} cls="m-nav-item" />
+          <Fragment key={it.key}>
+            <NavLink it={it} onNav={onNav} cls="m-nav-item" />
+            {it.key === "pipeline" && !rail && <Halves it={it} onNav={onNav} />}
+          </Fragment>
         ))}
       </nav>
       <div className="m-nav-foot m-account">

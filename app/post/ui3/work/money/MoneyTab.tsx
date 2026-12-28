@@ -22,9 +22,12 @@ import { B, Card, placeAt, placeNow, useWide, type Place } from "./parts";
 import { Agreed, Each, Goal, Moved, Renewal, Won } from "./Plan";
 import { Sow } from "./Sow";
 import { Add, Ask, Pay, Terms, Ways } from "./Start";
+import { AimPage, BiHome } from "./bi/Home";
+import { Setup } from "./bi/Setup";
 import { loadMoney, refusal, useAct, useMoney } from "./store";
 import { Year } from "./Year";
 import "./money.css";
+import "./bi/bi.css";
 
 /** Room for the schedule: a name, twelve months and a total side by side. Below it the phone's screens are shown. */
 const WIDE = 834;
@@ -64,12 +67,13 @@ function asked(at: MoneyTabProps["at"], deals: readonly PipelineRec[] | undefine
     const all = !r.once && (r.value || r.won?.monthly) && r.start;
     return all ? null : { k: "agreed", deal: at.signed, missing: true };
   }
+  if (at?.setup) return { k: "setup" };
   return at?.moved ? { k: "moved", deal: at.moved } : at?.client ? { k: "client", id: at.client } : null;
 }
 /** Each ask opens its screen once: coming back to the tab later opens Money itself. */
 let opened: MoneyTabProps["at"];
 
-export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTabProps) {
+export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at, toDeals }: MoneyTabProps) {
   const { page, failed } = useMoney();
   const act = useAct();
   const app = useAppMaybe();
@@ -77,6 +81,7 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTab
   const box = useRef<HTMLDivElement>(null);
   const wide = useWide(box, WIDE);
   const { view } = usePipeline();
+  const bi = !!view?.bi;
   const [stack, setStack] = useState<Route[]>(() => {
     const first = at === opened ? null : asked(at, view?.entries);
     return [{ k: "home" }, ...(first ? [first] : [])];
@@ -205,13 +210,15 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at }: MoneyTab
         openDeal,
         addDeal,
         findClient: () => app && openCompanies(app),
+        toDeals: toDeals ?? toBoard,
+        bi,
       },
-    [page, wide, tabs, stack, act, app, toBoard, openDeal, addDeal], // eslint-disable-line react-hooks/exhaustive-deps
+    [page, wide, tabs, stack, act, app, toBoard, openDeal, addDeal, bi], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   return (
     // The ring around what has the focus is for the keyboard (money.css): Tab brings it, a tap takes it away.
-    <div className="mo" ref={box} onKeyDownCapture={(e) => e.key === "Tab" && box.current?.setAttribute("data-keys", "")} onPointerDownCapture={() => box.current?.removeAttribute("data-keys")}>
+    <div className={bi ? "mo bi" : "mo"} ref={box} onKeyDownCapture={(e) => e.key === "Tab" && box.current?.setAttribute("data-keys", "")} onPointerDownCapture={() => box.current?.removeAttribute("data-keys")}>
       {stack.length > 1 && <Keeper onBack={back} />}
       {!mo ? (
         <>
@@ -302,6 +309,10 @@ function Screen({ r }: { r: Route }) {
       return <Renewal id={r.id} months={r.months} retainer={r.retainer} />;
     case "goal":
       return <Goal />;
+    case "aim":
+      return <AimPage />;
+    case "setup":
+      return <Setup />;
     case "won":
       return <Won deal={r.deal} />;
     case "agreed":
@@ -320,8 +331,9 @@ function Screen({ r }: { r: Route }) {
 }
 /** Money, or the ways in while nothing is on file. */
 function First() {
-  const { empty } = useMo().page;
-  return empty ? <Ways first /> : <Home />;
+  const { page, bi } = useMo();
+  if (bi) return <BiHome />;
+  return page.empty ? <Ways first /> : <Home />;
 }
 
 /** Before the first answer: the page's own shape, still. */
