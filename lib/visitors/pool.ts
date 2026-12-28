@@ -6,11 +6,13 @@
  *   closed. What is saved shows until its day, whoever has gone since. Only "Wrong company?" works at once: it is a correction.
  * FLOOR. A list needs POOL_FLOOR other members with a place that counts (core.ts). It is asked when a company is saved: with too few
  *   left later, nothing new is added, and what is there shows until its day.
+ * REVENUENOMAD.COM. As a website it is an admin's own (store.ts addWebsite), and whoever reads profiles there opens it too: its days are left out,
+ *   so nobody's 3 people, floor or day of a reader (READER_DAILY) moves. An admin is never one of those either (realAccount).
  * WORKS THERE. While a member works at a company, no other fractional of that function is told that it looked.
  */
 import { loadSeed, loadState, tableInternals, type Seed, type State } from "../table";
 import { ranksNow } from "../seatNow";
-import { ALL, POOL_DAYS, SITE_SETTLE_DAYS, dayOf, dueOf, isDue, listOf, type DayRow, type Due } from "./core";
+import { ALL, POOL_DAYS, RN_HOST, SITE_SETTLE_DAYS, dayOf, dueOf, isDue, listOf, type DayRow, type Due } from "./core";
 import { flushVisitors, fnOf, inLane, memberFirms, realAccount, sees, visitorsPool } from "./store";
 
 /** The members with a place that counts, by function and over ALL, as counts of the day (visitor_counts). They are there once the day's list is made. */
@@ -85,8 +87,8 @@ async function make(day: string, nowMs: number): Promise<Map<string, number>> {
     await p.query<WeekRow>(
       `SELECT d.day::text AS day, d.company, d.fn, d.page, coalesce(v.member, s.member) AS person,
          s.live AND CASE WHEN d.slug = '' THEN s.since <= $2::date ELSE coalesce(v.live AND d.day >= v.since, false) END AS counts
-       FROM visitor_days d JOIN visitor_sites s ON s.key = d.key LEFT JOIN visitor_pages v ON v.key = d.key AND v.slug = d.slug WHERE d.day >= $1::date`,
-      [dayOf(nowMs, POOL_DAYS), settled],
+       FROM visitor_days d JOIN visitor_sites s ON s.key = d.key LEFT JOIN visitor_pages v ON v.key = d.key AND v.slug = d.slug WHERE d.day >= $1::date AND NOT (s.kind = 'website' AND s.host = $3)`,
+      [dayOf(nowMs, POOL_DAYS), settled, RN_HOST],
     )
   ).rows.map((r) => ({ ...r, counts: r.counts && realAccount(seed, s, r.person) }));
   const saved = (await p.query<Due>("SELECT company, fn, until::text AS until, linked::text AS linked, seen::text AS seen FROM visitor_pool WHERE until >= $1::date", [day])).rows;

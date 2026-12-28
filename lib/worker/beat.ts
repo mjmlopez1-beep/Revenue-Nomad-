@@ -82,6 +82,8 @@ export async function workerDue(nowMs: number): Promise<Record<string, boolean>>
   }
   const { BEAT_MS } = await import("./status");
   startBeats(BEAT_MS);
+  // The second reader (RN_SELLS2=1) reads websites, so with a worker on it works here.
+  if (process.env.RN_SELLS2 || process.env.RN_SELLS2_TEST) (await import("../sells2/run")).sells2Tick(nowMs);
   const checks: Record<WorkerJob, () => Promise<boolean>> = {
     leaders: async () => {
       const { leadersEnabled } = await import("../leaders/types");

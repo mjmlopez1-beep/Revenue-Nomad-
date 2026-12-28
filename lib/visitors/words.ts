@@ -94,6 +94,17 @@ export const othersOne = (name: string, fn: string | null): string => `${name} l
 export const newFunctionWords = (from: string): string => `Your new function counts here from ${shortDay(from)}.`;
 /** A website that is a company's on file, when they add it, and at its place when the company came on file later: the member's client or target is refused, any other is asked about. */
 export const companySiteWords = (company: string, tie: string | null): string => (tie ? `${company} is ${tie}. Add your own website.` : `Is ${company} your own firm?`);
+/** Why a website can't be a member's own, by what they typed (store.ts notTheirs). `profile`: theirs is on Merlin already. */
+export type NotTheirs = { why: "typed" } | { why: "rn" | "merlin" | "builder" | "shared" | "mail"; host: string };
+export const notTheirsWords = (x: NotTheirs, profile = false): string =>
+  x.why === "typed" ? "Your website needs its whole address, like yourname.com."
+  : x.why === "rn" ? `${x.host} is Revenue Nomad's website. ${profile ? "Your profile there is on Merlin already." : "Add your profile there instead."}`
+  : x.why === "merlin" ? `${x.host} is Merlin's website. Type a website of your own.`
+  : x.why === "builder" ? `${x.host} belongs to a website builder. Type your own website's address.`
+  : x.why === "mail" ? `${x.host} is an email provider. Type your own website's address.`
+  : `${x.host} is shared by many people. Type a website of your own.`;
+/** By that sentence, for a member whose profile is not on Merlin yet. */
+export const RN_INSTEAD = "Add my profile";
 export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as const;
 /** By the button that adds one, as the Terms say it (app/terms/Terms.tsx). */
 export const YOURS_ONLY = "Add only a website that is yours.";
@@ -104,10 +115,12 @@ export const ADD_WORDS = {
   busy: "Looking for it",
   linked: "Your Revenue Nomad profile is on Merlin now.",
   none: "No public Revenue Nomad profile has your sign-in email.",
-  notYet: "No public profile has your sign-in email yet. Try again in 10 minutes.",
+  again: "Your profile isn't public there yet. Try again in 10 minutes.",
   later: "Revenue Nomad didn't answer. Try again in 10 minutes.",
   failed: "That didn't go through. Try again.",
 } as const;
+/** The headline once Revenue Nomad was asked and has none: the one email that was looked for. */
+export const noProfileWords = (email: string): string => `No public profile uses ${email}.`;
 
 /** The tie the member has there, from the company's one record: someone they know, someone who can introduce them, or a LinkedIn connection. Null: none on file. */
 export function wayTag(rec: Pick<CompanyRecord, "wayIn"> | null | undefined): string | null {

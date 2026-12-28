@@ -169,6 +169,9 @@ import { STARTER_BY, STARTER_PERSON_SOURCE, STARTER_RELATIONSHIP, STARTER_SAY, S
 import { neverWhy } from "./clay/rules";
 import type { JobRunRecord, SpendState } from "./worker/runTypes";
 import { viaWeb } from "./worker/remote";
+import { sells2On, sells2TestOn } from "./sells2/config";
+import { sellsMoreOf, type Answer, type Sells2Job, type Sells2Rec } from "./sells2/types";
+import { like2On } from "./like";
 import { inWorker } from "./worker/role";
 import { ACTIVE_DAYS, CRYSTAL_DAYS, byTier, refreshDays, tiersOn, type Tier } from "./worker/tiers";
 import {
@@ -939,6 +942,13 @@ export interface State extends MessagingState {
    * file (keepFacts). Nothing about a person.
    */
   siteFacts?: Record<string, KeptFacts>;
+  /**
+   * What the second reader found on each company's own pages, by internal company id (lib/sells2, RN_SELLS2): who it sells
+   * to, the team that buys, the size of its customers, its model and what it sells, each with its sentence and page.
+   */
+  sells2?: Record<string, Sells2Rec>;
+  /** That reader's own notes: the batches still out, the run and the test. Admins only. */
+  sells2Job?: Sells2Job;
   /** Record ids of whoever's name a review or an admin took off: found again at every start (markBefore), so no table build walks every fact. */
   namesOffIds?: string[];
   /**
@@ -4275,14 +4285,14 @@ function carryGraph(seed: Seed, a: State, b: State, touched: ReadonlySet<string>
  */
 const QUIET: ReadonlySet<string> = new Set([
   "rev", "follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "digest", "schedule", "signins", "signinWaits", "seatAsk",
-  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
+  "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "personDrafts", "companyNotes", "aiDrafts", "aiUsage", "setupDrafts", "sentLinks", "lockedViews",
   "money",
 ]);
 export const quietParts = (): string[] => [...QUIET].sort();
 /** Per commit: the members whose own entry of a quiet part it changed; null when it touched any other part. */
 const quietWho = new Map<number, ReadonlySet<string> | null>();
 /** Quiet parts that no member's page reads whatever is in them: when jobs ran, what a sweep noted. Every other one is keyed by member. */
-const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob"]);
+const NOT_BY_MEMBER: ReadonlySet<string> = new Set(["rev", "alertWatch", "digest", "schedule", "signins", "signinWaits", "emailGrants", "jobRuns", "spend", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob"]);
 /**
  * A visit by somebody who has been here before (touch): when they were last seen, their networks and days here. Whether a member
  * has ever signed in is all the graph, the indexes and any table read of `seen` and `ips` (signedIn, signedInSet), and nothing
@@ -4432,9 +4442,9 @@ const FRESH_QUIET = new Set([
   "pipeline", "money", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
   "memberSignatures", "evidence", "caseShare", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
-  "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
+  "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
-  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
+  "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "sells2", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
   "starterPeople", "starterSeats", "companyMerges", "keepsakes", "reputation", "repSync", "rnlink", "peopleSeen", "jobRuns", "spend",
 ]);
 /** Rows members add (their facts live in values): a row added may be late; a row taken away or replaced reaches everyone at once. */
@@ -4546,7 +4556,7 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
  * were (lib/fresh.ts noteCommit). They land every few seconds all day, and each used to make every member's table and pages
  * old. A subset of QUIET, checked by scripts/test-fresh.mts.
  */
-const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "zones", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "signins", "signinWaits", "emailGrants"]);
+const SILENT: ReadonlySet<string> = new Set(["rev", "visitDays", "zones", "firstOpen", "alertWatch", "jobRuns", "spend", "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "signins", "signinWaits", "emailGrants"]);
 export const silentParts = (): string[] => [...SILENT].sort();
 /** The members whose own entry of a silent part changed: theirs is never late, whoever wrote it for them (their Claude, a workflow). */
 function silentWho(a: State, b: State): string[] {
@@ -8299,7 +8309,7 @@ const NOBODY_BLIND = new Set([
   // What the server keeps for its own running, which no record reads: when each automatic job last ran (lib/schedule.ts),
   // the last run of the leaders and own-sites jobs, the website finder's notes, sign-in links and codes waiting, email
   // grants. Not the tokens that work now: the members' index holds them (MEMBER_READS), and one changes rarely.
-  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants",
+  "schedule", "leadersRun", "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "websites", "signins", "signinWaits", "seatAsk", "emailGrants",
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
@@ -8330,7 +8340,7 @@ const BY_RECORD = new Set(["values", "verifications"]);
  * that company's record alone (its leaders, the people they add, when it was checked). The job saves a batch every
  * few seconds, and each save compared the whole map as text and then built every table whole (2026-12-21).
  */
-const BY_COMPANY_KEY = new Set(["leaders", "siteFacts"]);
+const BY_COMPANY_KEY = new Set(["leaders", "siteFacts", "sells2"]);
 /** Rows that name a company (a leader gone from or new on its website, a person seen on its page): a row added or taken away reaches that company's record. */
 const BY_COMPANY_ROW = new Set(["leaderDepartures", "leaderArrivals", "peopleSeen"]);
 /** The ids whose entry differs between two maps by id. */
@@ -10387,6 +10397,8 @@ async function fullView(
       // Raises from SEC filings: a public-source company fact, free like industry and size (the band and month at a locked company).
       ...(funding ? { funding } : {}),
       ...(saidRaise && !sameRaise(saidRaise, raised ?? []) ? { saysRaised: { line: saidRaiseLine(saidRaise), checkedAt: saidRaise.at } } : {}),
+      // What its own pages add for likeness (lib/like.ts, RN_LIKE2). A hidden company's own words could name it: they stay out.
+      ...(like2On() ? sellsMoreOf(s.sells2?.[c.id]?.got, hidden) : {}),
     };
     companies.push(rec);
     if (forPreview)
@@ -10735,6 +10747,8 @@ async function fullView(
       ...ui2Me(prof),
       // The new design (RN_UI3): nothing at all while the flag is off, or for a member it doesn't reach.
       ...((x) => ({ ...x, ...(x.ui3 && comm3On() ? { comm3: true as const } : {}) }))(ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 })),
+      // Likeness by the new rule (RN_LIKE2, lib/like.ts): left out while it is off.
+      ...(like2On() ? { like2: true as const } : {}),
       // Workflows v2 (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts) is on for them: the page asks /api/workflows2 only then.
       ...(v2For(prof, me.email) ? { wf2: true as const } : {}),
       // My signal engine (RN_SIGNALS): Act now in Crystal Ball. Left out while it is off for them.
@@ -10743,6 +10757,8 @@ async function fullView(
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
       // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.
+      // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
+      ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000 } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
@@ -16420,6 +16436,8 @@ function conversationShown(seed: Seed, s: State, meId: string): (c: StoredConver
 }
 
 export const tableInternals = {
+  // The second reader (lib/sells2/store.ts) writes how a company sells by the same rule the website reader does.
+  writeSells,
   markBefore,
   leaderPersonId: (companyId: string, name: string) => leaderPersonId(companyId, name),
   wayInFor,
@@ -19950,18 +19968,22 @@ export async function aboutTargets(nowIso?: string): Promise<AboutTarget[]> {
 /** Companies with a role a board lists as open, as the last scan left them. */
 export const hiringCompanies = (s: State): Set<string> => new Set(Object.values(s.scan.roles).flatMap((r) => (r.closedAt ? [] : [r.companyId])));
 
+const saidBySecond = (a: Answer | undefined, key: (typeof SITE_SELL_FIELDS)[number]): boolean =>
+  !!a && (key === "sellsTo" ? a.sellsTo.length > 0 : key === "customerSize" ? !!a.size : key === "businessModel" ? !!a.model : false);
 /**
  * Write what a company's website says about how it sells (lib/about/sells.ts): each fact a live
  * system value by "website", only where nobody else has said it (siteMayWrite). A value that
  * changed replaces ours and drops its confirmations; a page that no longer says it keeps what is
  * on file. Returns how many facts were written.
  */
-function writeSells(s: State, node: CompanyNode, f: SellFacts, now: string): number {
+function writeSells(s: State, node: CompanyNode, f: SellFacts, now: string, from2 = false): number {
   let n = 0;
   for (const key of SITE_SELL_FIELDS) {
     const def = fieldDef("company", key);
     const raw = key === "sellsTo" ? f.sellsTo.join(def?.sep ?? "; ") : f[key];
     if (!def || !raw || !siteMayWrite(s, node, key)) continue;
+    // What the second reader said, with its sentence, stands over the rules' reading of the same pages.
+    if (!from2 && sells2On() && saidBySecond(s.sells2?.[node.id]?.got, key)) continue;
     const { value, error } = cleanValue(def, raw);
     if (error || !value) continue;
     const k = fkey(node.id, key);
@@ -20437,7 +20459,7 @@ function holdMembersLeaders(s: State, seed: Seed, nameOf: (companyId: string) =>
   return n;
 }
 /** What no member wrote or keeps, or is looked up by its own keys below. */
-const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen", "siteFacts", "namesOffIds", "about", "scan", "ledger", "funding", "radar", "investors", "values", "unlocks", "verifications"]);
+const NOT_MEMBERS = new Set(["leaders", "leaderArrivals", "leaderDepartures", "peopleSeen", "siteFacts", "sells2", "sells2Job", "namesOffIds", "about", "scan", "ledger", "funding", "radar", "investors", "values", "unlocks", "verifications"]);
 /**
  * Whether a member has this person from a company's website: something of theirs unlocked, added or confirmed, or their
  * record named in what members keep (a pipeline, a list, a note), or a person a member added there under the same name.
