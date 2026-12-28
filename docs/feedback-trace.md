@@ -203,7 +203,7 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 28 | A reader of a private link is named to its maker alone | Who's looking, version 2 | `scripts/test-look2.mts` | `another member's link reaches nobody` |
 | Dec 28 | Naming a reader never uses one of the month's 50 | Who's looking, version 2 | `scripts/test-look2.mts` | `opening a link takes none of the month's names` |
 | Dec 28 | Add all to targets: at most 25, with one Undo | Who's looking, version 2 | `scripts/test-look2.mts` | `Add all adds 25 and one Undo takes out all of them, and leaves the target that was there before` |
-| Dec 28 | A website alone is enough, and so is having no Revenue Nomad profile yet | Who's looking, version 2 | `scripts/test-look2.mts` | `a website alone is enough: the line to paste, and the words for its privacy page` |
+| Dec 28 | A website alone is enough, and so is having no Revenue Nomad profile yet | Who's looking, version 2 | `scripts/test-look2.mts` | `a website alone is enough: the line to paste, and what the website is built with` |
 | Dec 28 | A forwarded link never says the first reader read it | Who's looking, version 2, outside review | `scripts/test-look2.mts` | `a forwarded link never puts the name on someone else's reading, in the row or in the company` |
 | Dec 28 | Opening Home uses up no name and no place for a company at others | Who's looking, version 2, outside review | `scripts/test-visitors.mts` | `opening Home takes no place and no name for a company that looked at others` |
 | Dec 28 | Hide, then Show again, never gives a name past the month's limit | Who's looking, version 2, outside review | `scripts/test-visitors.mts` | `shown again, it is still named, and the month never holds more than 50 names` |

@@ -97,7 +97,24 @@
 .u3p .l2-said:empty { display: none; }
 .u3p .l2-mail { margin: 14px 0 0; padding: 13px 14px; border-radius: 11px; background: #f3f0e8; font-weight: 600; overflow-wrap: anywhere; }
 .u3p .lk-detail[data-look-line] h3 { margin: 22px 0 0; font: 700 var(--m-fs-16)/1.35 var(--m-f-text); }
-.u3p .l2-notice { margin: 8px 0 0; padding: 12px 14px; border-radius: 11px; background: #f3f0e8; font-size: var(--m-fs-14); line-height: 1.45; }
+.u3p .how-this-t .l2-notice { margin: 8px 0 10px; padding: 12px 14px; border-radius: 11px; background: #eef5f0; color: var(--m-ink); }
+.u3p .l2-ways { display: grid; gap: 10px; margin-top: 16px; }
+.u3p .lk-detail .l2-ways > .m-btn { width: 100%; margin: 0; }
+.u3p .l2-builtwith { justify-content: space-between; width: 100%; margin-top: 10px; }
+.u3p .l2-builtwith[aria-expanded="true"] svg { transform: rotate(180deg); }
+.u3p .l2-every { margin-top: 8px; padding: 4px 14px 14px; border: 1px solid var(--m-line); border-radius: 14px; }
+.u3p .l2-every b { display: block; margin: 12px 0 8px; font-size: var(--m-fs-14); font-weight: 600; color: var(--m-muted); }
+.u3p .l2-every > div > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.u3p .l2-every .l2-chip { justify-content: center; padding: 0 6px; text-align: center; }
+.u3p .l2-req { margin-top: 14px; }
+.u3p .l2-cant { margin: 16px 0 0; font-weight: 600; }
+.u3p .l2-steps { counter-reset: s; list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 12px; }
+.u3p .l2-steps li { counter-increment: s; display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 12px; align-items: start; line-height: 28px; font-weight: 600; }
+.u3p .l2-steps li::before { content: counter(s); width: 28px; height: 28px; border-radius: 99px; background: #255c45; color: #ffffff; font-size: var(--m-fs-14); font-weight: 700; text-align: center; }
+.u3p .l2-plan { margin: 12px 0 0; font-size: var(--m-fs-14); color: var(--m-muted); }
+.ui3 [data-look-ask] p { margin: 0 0 14px; }
+.ui3 [data-look-ask] textarea { margin: 0 0 12px; }
+.ui3 .l2-apps { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
 /* Home */
 .u3p .l2-home { margin: 12px 0 16px; }
@@ -111,6 +128,9 @@
 .u3p .l2-home-go .lk-text { width: auto; margin: 12px 0 0; padding: 0 14px; }
 
 @media (min-width: 1000px) {
+  .u3p .l2-every > div > div { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .u3p .l2-ways { grid-template-columns: 1fr 1fr; }
+  .u3p .l2-ways > :last-child { grid-column: 1 / -1; }
   .u3p .l2-phone { display: none; }
   .u3p .l2-wide { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .u3p .l2-push { flex: 1; }
