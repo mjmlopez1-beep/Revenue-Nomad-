@@ -59,7 +59,8 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
   const code = useSyncExternalStore(onLookView, lookView, () => "");
-  useState(() => open?.show && setLookView(lookCode(lookFrom(open.show))));
+  // The address's choice, before the first paint.
+  useLayoutEffect(() => void (open?.show && setLookView(lookCode(lookFrom(open.show)))), []); // eslint-disable-line react-hooks/exhaustive-deps
   const show = useMemo(() => lookFrom(code), [code]);
   const setShow = (s: Show) => (setLookView(lookCode(s)), setMore(LIST_PAGE));
   const load = useCallback(() => {
@@ -271,7 +272,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
             <div className="l2-phone">{addBtn("m-btn-secondary l2-more")}</div>
             {shown.length > 1 ? <Reads rows={shown} /> : null}
             {view.fn ? null : <AskFunction />}
-            {view.plan && !free && !full && view.plan.used ? (
+            {shown.length && view.plan && !free && !full && view.plan.used ? (
               <p className="l2-used">
                 {namesUsed(view.plan)} used in {monthWords(view.today).month}
               </p>
@@ -429,7 +430,7 @@ function RowBtn({ x, show, today, on, logo, onClick }: { x: Shown; show: Show; t
 function Dots({ x, show, today }: { x: Shown; show: Show; today: string }) {
   const days = daysOf(show.time, today);
   return (
-    <span className="l2-dots" aria-hidden>
+    <span className={`l2-dots t${show.time}`} aria-hidden>
       {days.flatMap((d, i) => {
         const at = PLACES.filter((p) => x.seen.some((e) => e.day === d && e.place === p));
         return at.map((p, k) => <i key={d + p} className={`l2-c ${p}`} style={{ left: `${((i + 0.5) / days.length) * 100}%`, top: `calc(50% + ${(k - (at.length - 1) / 2) * 11}px)` }} />);
@@ -489,8 +490,8 @@ function Reads({ rows }: { rows: readonly Shown[] }) {
 
 /* ---------- one company ---------- */
 
-/** What it looked at in the days picked, five to start with. */
-const SEEN = 5;
+/** What it looked at in the days picked, the last three to start with: the way in and its button stay in sight. */
+const SEEN = 3;
 function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x: Shown; plan: LookingView["plan"]; rec: CompanyRecord | null; today: string; go: (id: string) => void; hold: () => void; notFit: (r: LookingRow, name: string) => Promise<void>; set: (v: LookingView) => void; add: (id: string, draft: () => void) => void; adding: boolean }) {
   const c = useApp();
   const ui = useUi();

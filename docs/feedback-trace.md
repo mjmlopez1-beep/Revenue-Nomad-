@@ -180,3 +180,13 @@ Format: one row per guard. Column 4 is the test file and column 5 is the exact c
 | Dec 25 | The number of companies leaves out wrong names and keeps those a member left behind | Who's looking, cost and abuse review | `scripts/test-visitors.mts` | `a wrong name is no company in the count: the owner's word, or two members'` |
 | Dec 25 | The limit on credits is all in: a network's kind is asked about within it | Who's looking, cost and abuse review | `scripts/test-visitors.mts` | `it is all in: networks are asked about within it, never on top` |
 | Dec 25 | A mistyped website can be put right by its member | Who's looking, cost and abuse review | `scripts/test-visitors.mts` | `a website typed wrong can be put right by its own member, in the same place, until it was heard from` |
+| Dec 28 | Who's looking opens on the last 14 days, the most days first | Who's looking, version 2 | `scripts/test-look2.mts` | `the page opens on the last 14 days, the most days first` |
+| Dec 28 | Days, never visits, and one row a company | Who's looking, version 2 | `scripts/test-look2.mts` | `a row counts days, never how often: two pages on one day are one` |
+| Dec 28 | Counts and rows always agree | Who's looking, version 2 | `scripts/test-look2.mts` | `the headline counts the rows shown, companies and people apart` |
+| Dec 28 | A member new for 12 days never reads it as nobody came | Who's looking, version 2 | `scripts/test-look2.mts` | `a member new for less than the time picked is told since when, and not once it is past` |
+| Dec 28 | On Free, dots and kind only, and no name in anything sent | Who's looking, version 2 | `scripts/test-look2.mts` | `Free: the locked company's name and website are in nothing the server sent, and in no picture's address` |
+| Dec 28 | Warm path and Fits me stay off Free | Who's looking, version 2 | `scripts/test-look2.mts` | `Fits me and Warm path are not on Free at all, and Fits me needs an ideal client` |
+| Dec 28 | A reader of a private link is named to its maker alone | Who's looking, version 2 | `scripts/test-look2.mts` | `another member's link reaches nobody` |
+| Dec 28 | Naming a reader never uses one of the month's 50 | Who's looking, version 2 | `scripts/test-look2.mts` | `opening a link takes none of the month's names` |
+| Dec 28 | Add all to targets: at most 25, with one Undo | Who's looking, version 2 | `scripts/test-look2.mts` | `Add all adds 25 and one Undo takes out all of them` |
+| Dec 28 | A website alone is enough, and so is having no Revenue Nomad profile yet | Who's looking, version 2 | `scripts/test-look2.mts` | `a website alone is enough: the line to paste, and the words for its privacy page` |

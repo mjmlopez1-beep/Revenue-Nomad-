@@ -40,6 +40,9 @@
 .u3p .l2-dots { position: relative; grid-column: 2; display: block; height: 28px; }
 .u3p .l2-dots::before { content: ""; position: absolute; left: 0; right: 0; top: calc(50% - 1px); height: 2px; background: #e3e1d8; }
 .u3p .l2-dots i { position: absolute; width: 9px; height: 9px; margin: -4.5px 0 0 -4.5px; border-radius: 2.5px; box-shadow: 0 0 0 1.5px var(--m-panel); }
+/* 30 and 60 days: narrower, so each day keeps its own place. */
+.u3p .l2-dots.t30 i { width: 6px; margin-left: -3px; }
+.u3p .l2-dots.t60 i { width: 4px; margin-left: -2px; border-radius: 1.5px; box-shadow: none; }
 .u3p .l2-more { width: 100%; min-height: 48px; margin-bottom: 12px; }
 .u3p .l2-used { margin: 14px 0 0; text-align: center; font-size: var(--m-fs-14); color: var(--m-muted); }
 
@@ -97,9 +100,11 @@
   .u3p .l2-phone { display: none; }
   .u3p .l2-wide { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
   .u3p .l2-push { flex: 1; }
+  .u3p .l2-wide :is(.l2-pick, .l2-chip, .l2-all) { padding: 0 13px; font-size: var(--m-fs-14); }
+  .u3p .l2-wide { gap: 8px; }
   .u3p .l2-all { min-height: 44px; }
   .u3p .l2 .lk-cols { grid-template-columns: minmax(0, 1fr) 400px; }
-  .u3p .l2-row { grid-template-columns: 46px minmax(0, 1fr) minmax(120px, 210px) 62px; gap: 16px; }
+  .u3p .l2-row { grid-template-columns: 46px minmax(0, 1.7fr) minmax(110px, 1fr) 58px; gap: 14px; }
   .u3p .l2-row.on { background: #eef5f0; }
   .u3p .l2-dots { grid-column: 3; }
   .u3p .l2-n { grid-column: 4; text-align: right; }

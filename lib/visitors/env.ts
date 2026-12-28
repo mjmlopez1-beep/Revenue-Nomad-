@@ -11,12 +11,12 @@ type Env = Record<string, string | undefined>;
 export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SITES === "1";
 /** Merlin's own public pages too, for the owner alone (store.ts noteSelf): RN_VISITORS_SELF=1 beside RN_VISITORS=1. Off by default. */
 export const selfOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SELF === "1";
+/** Days Home keeps quiet after Not now. */
+export const LOOK_LATER_DAYS = 30;
 /**
  * The new Who's looking page, its set-up with three places and its card on Home (app/post/ui3/look2): RN_LOOK2=1 beside RN_VISITORS=1. Off by
  * default, and any other value is off: every answer and page is then as it was.
  */
-/** Days Home keeps quiet after Not now. */
-export const LOOK_LATER_DAYS = 30;
 export const look2On = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_LOOK2 === "1";
 /**
  * What a member may see of it: nothing at all until revenuenomad.com's line was first heard from (State.flags.siteHeard, set once by

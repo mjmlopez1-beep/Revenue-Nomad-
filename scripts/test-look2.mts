@@ -1,0 +1,431 @@
+/**
+ * The new "Who's looking" page (RN_LOOK2: app/post/ui3/look2, lib/visitors/people.ts, read.ts), on the made-up world in
+ * scripts/look2-world.mts and a real Postgres:
+ *
+ *   1. what shows for what is picked, as plain facts: the time, the place, the filters, the order, the headline, the chart, the address;
+ *   2. what the server sends: nothing new while the switch is off, no name to Free, another member's link to nobody, day and month ends;
+ *   3. a built server and a real browser at 390 and 1280: the list, the menus and the sheet by keyboard, the panel, Add all with its Undo,
+ *      set-up with a website alone and with no profile, Home's card, and no word of a company in anything Free is sent.
+ *
+ *   RN_TEST_DATABASE_URL=postgres://… npm run build && npx tsx scripts/test-look2.mts     SHOTS=<folder> keeps a picture of each state
+ */
+import { execSync, spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import pg from "pg";
+import * as X from "./warm2-world.mts";
+import { LOOK_ENV, MANY, SECRET, writeLook } from "./look2-world.mts";
+import * as M from "../app/post/ui3/look2/model";
+import type { LookingRow, LookingView } from "../lib/visitors/read";
+import { dayOf } from "../lib/visitors/core";
+
+const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
+if (!BASE) {
+  console.log("RN_TEST_DATABASE_URL is not set, so the new Who's looking page is not tested here.");
+  process.exit(process.env.CI ? 1 : 0);
+}
+const ROOT = path.join(import.meta.dirname, "..");
+const SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 1200)}`}`);
+};
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+/* ---------- 1. what shows ---------- */
+{
+  const today = "2027-01-02";
+  const back = (n: number) => new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
+  const row = (key: string, days: [number, string[]][], more: object = {}): LookingRow => ({ key, id: key, name: key, website: `${key}.example`, locked: false, shut: false, client: null, about: {}, days: days.map(([d, pages]) => ({ day: back(d), pages })), latest: back(days[0][0]), dayCount: days.length, ...more }) as unknown as LookingRow;
+  const who = (key: string, name: string, company: string | null, at: string | null, days: number[]) => ({ key, name, company, row: at, opened: [{ study: "Dunmere Freight case study", days: days.map(back), forwarded: null }], write: null });
+  const mine = [row("fern", [[0, ["pricing", "profile"]], [2, ["home"]], [9, ["profile"]]]), row("juniper", [[1, ["about"]]]), row("vault", [[5, ["profile"]], [6, ["profile"]]], { id: null, name: null, website: null, locked: true }), row("old", [[13, ["home"]]]), row("older", [[14, ["home"]]]), row("oldest", [[59, ["home"]]]), row("client", [[3, ["home"]]], { client: "client" })];
+  const v = { mine, look2: { since: back(100), links: 3, people: [who("p1", "Renee Colemade", "Juniper", "juniper", [1, 4]), who("p2", "Ada Alonemade", null, null, [3]), who("p3", "Tom Harbormade", "Harborqa", null, [2])] } } as unknown as LookingView;
+  const none = new Set<string>();
+  const all = { fits: () => true, warm: (r: LookingRow) => r.key === "fern", known: (r: LookingRow) => r.key === "juniper" };
+  const rows = M.rowsOf(v, none);
+  const at = (s: Partial<M.Show>) => M.shownRows(rows, { ...M.START, ...s }, today, all);
+  const keys = (s: Partial<M.Show>) => at(s).map((x) => x.key).join();
+  check("the page opens on the last 14 days, the most days first", M.START.time === 14 && keys({}) === "fern,vault,juniper,p3,client,p2,old".replace("vault,juniper", "juniper,vault"), keys({}));
+  check("7, 14, 30 and 60 days each hold exactly those days: the last day in is shown and the one before is not", keys({ time: 7 }) === "fern,juniper,vault,p3,client,p2" && !keys({}).includes("older") && keys({ time: 30 }).includes("older") && !keys({ time: 30 }).includes("oldest") && keys({ time: 60 }).includes("oldest"));
+  check("a row counts days, never how often: two pages on one day are one", at({}).find((x) => x.key === "fern")!.n === 3 && at({}).find((x) => x.key === "juniper")!.n === 2);
+  check("a place shows only what was looked at there, and counts only those days", at({ place: "site" }).find((x) => x.key === "fern")!.n === 2 && keys({ place: "case" }) === "juniper,p3,p2", keys({ place: "case" }));
+  check("Latest puts the last day first", keys({ order: "latest" }).startsWith("fern,juniper,p3"), keys({ order: "latest" }));
+  check("Fits me and Warm path never speak of a company with no name, and New to me leaves out the pipeline and the member's client", keys({ only: ["fits"] }) === "fern,juniper,client,old" && keys({ only: ["warm"] }) === "fern" && keys({ only: ["fresh"] }) === "fern,vault,p3,p2,old", [keys({ only: ["fits"] }), keys({ only: ["fresh"] })]);
+  check("one row a company: a person joins the row the server named, a typed company has its own, and one with none stands alone", rows.length === 9 && rows.find((x) => x.key === "juniper")!.people.length === 1 && rows.filter((x) => !x.r).length === 2);
+  check("a company marked Not a fit leaves the list, and the person who opened the member's link stays under the company they typed", (() => { const xs = M.rowsOf(v, new Set(["juniper"])); return !xs.some((x) => x.key === "juniper") && xs.some((x) => x.key === "p1" && !x.r); })());
+  check("the headline counts the rows shown, companies and people apart", M.headWords(at({})) === "6 companies and 1 person looked at you." && M.headWords(at({ only: ["warm"] })) === "1 company looked at you." && M.showWords(at({ place: "case" })) === "Show 2 companies and 1 person" && M.showWords([]) === "Nothing to show", M.headWords(at({})));
+  check("no word on the page counts visits", !/visit/i.test([M.headWords(at({})), M.noneWords(M.START), M.dayCount(6), M.dotWords(at({})[0].seen), M.sinceWords(back(3), M.START, today)].join(" ")));
+  check("nobody shown says what was picked, or the time", M.noneWords({ ...M.START, place: "site" }) === "No company fits what you picked." && M.noneWords(M.START) === "No company Merlin could name in the last 14 days.");
+  check("a member new for less than the time picked is told since when, and not once it is past", M.sinceWords(back(12), M.START, today) === "Merlin started looking Dec 21." && M.sinceWords(today, M.START, today) === "Merlin started looking today." && M.sinceWords(back(13), M.START, today) === null && M.sinceWords(back(13), { time: 30 }, today) !== null);
+  const chart = M.chartOf(at({}), 14, today);
+  check("the chart has a bar for each day picked, and its companies are the rows'", chart.length === 14 && chart[13].day === today && chart[13].n.site === 1 && chart[13].n.profile === 1 && chart[13].rows === 1 && chart.reduce((n, d) => n + d.rows, 0) === at({}).reduce((n, x) => n + x.n, 0));
+  check("what they looked at counts each company once, the most first", same(M.readOf(at({})).slice(0, 2), [{ what: "Dunmere Freight case study", place: "case", n: 3 }, { what: "Home page", place: "site", n: 3 }]), M.readOf(at({})));
+  for (const s of [M.START, { time: 30, place: "profile", only: ["fits", "fresh"], order: "latest" }, { time: 60, place: null, only: ["warm"], order: "days" }] as M.Show[]) check(`what is picked comes back from the address: "${M.lookCode(s)}"`, same(M.lookFrom(M.lookCode(s)), s));
+  check("an address nobody made opens the page as it starts", same(M.lookFrom("9.nowhere.<b>"), M.START) && same(M.lookFrom(null), M.START) && M.lookCode(M.START) === "");
+  check("Fits me and Warm path are not on Free at all, and Fits me needs an ideal client", same(M.extrasFor({ name: "free", used: 0, ultra: false }, true), ["fresh"]) && same(M.extrasFor({ name: "pro", used: 0, ultra: false }, false), ["warm", "fresh"]) && M.extrasFor(null, true).length === 3);
+  const many = Array.from({ length: 40 }, (_, i) => row(`m${i}`, [[1, ["home"]]]));
+  const full = M.shownRows(M.rowsOf({ mine: [...many, ...mine] } as unknown as LookingView, none), M.START, today, all);
+  check("Add all takes only what shows, by name, new to the pipeline and not a client, 25 at the most", M.addable(full, none).length === 25 && same(M.addable(at({}), new Set(["fern"])), ["juniper", "old"]) && M.addable(at({ time: 7 }), none).length === 2, M.addable(at({}), new Set(["fern"])));
+  check("a person is named by what they opened, by their first name", M.lastWords(at({}).find((x) => x.key === "p2")!) === "Ada opened your Dunmere Freight case study" && M.openedWords("Ada", "Case study") === "Ada opened your case study");
+}
+
+/* ---------- 2. what the server sends ---------- */
+const dir = mkdtempSync(path.join(tmpdir(), "rn-look2-"));
+writeLook(dir);
+const DB = `rn_look2_${process.pid}`;
+const adminDb = new pg.Client({ connectionString: BASE });
+await adminDb.connect();
+await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+await adminDb.query(`CREATE DATABASE ${DB}`);
+const url = (() => { const u = new URL(BASE); u.pathname = `/${DB}`; return u.toString(); })();
+const db = new pg.Pool({ connectionString: url, max: 3 });
+const children: ChildProcess[] = [];
+const outer: Record<string, string> = {};
+for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_|FIRECRAWL)/.test(k)) outer[k] = v;
+for (const k of Object.keys(process.env)) if (!(k in outer)) delete process.env[k];
+Object.assign(process.env, { ...LOOK_ENV, RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "intel-seed.json"), DATABASE_URL: url, RN_PUBLIC_URL: "https://merlin.example.com" });
+
+try {
+  const t = await import("../lib/table");
+  const S = await import("../lib/visitors/store");
+  const R = await import("../lib/visitors/read");
+  await S.syncProfiles();
+  const key = (await S.profilesKey())!;
+  const site = (await S.addWebsite("mem_jo", "www.jordanaverymade.example")) as { key: string };
+  const freeSite = (await S.addWebsite("mem_free", "fayviewmade.example")) as { key: string };
+  await db.query("UPDATE visitor_sites SET since = current_date - 40, heard = now()");
+  await db.query("UPDATE visitor_pages SET since = current_date - 40");
+  const put = (company: string, days: number[], page: string, k = key, slug = "jordan-avery-made", ms = Date.now()) =>
+    db.query("INSERT INTO visitor_days (day, company, key, slug, fn, page) SELECT d::date, $2, $3, $4, 'Sales', $5 FROM unnest($1::text[]) AS d ON CONFLICT DO NOTHING", [days.map((d) => dayOf(ms, d)), company, k, slug, page]);
+  const own = (company: string, days: number[], page: string) => put(company, days, page, site.key, "");
+  await own("ha.example", [0, 1, 3, 6, 8, 10], "pricing");
+  await own("ju.example", [1, 2], "about");
+  await put("ju.example", [2, 5], "profile");
+  await put("fe.example", [0, 4, 11], "profile");
+  await own("ti.example", [5], "home");
+  await put(SECRET.site, [1, 2], "profile");
+  await own("lu.example", [2], "home");
+  await put("br.example", [20, 22], "profile");
+  for (const [c, days, page] of [["ha.example", [0, 1, 3], "pricing"], [SECRET.site, [1, 2, 5], "home"], ["ti.example", [2], "home"], ["br.example", [6], "home"], ["wr.example", [9], "about"]] as const) await put(c, [...days], page, freeSite.key, "");
+  await put(SECRET.site, [3], "profile", key, "fay-view-made");
+
+  const meOf = async (id: string) => { const [seed, s] = await Promise.all([t.loadSeed(), t.loadState()]); return t.tableInternals.memberIndex(seed, s).byId.get(id)!; };
+  const view = async (id: string, ms = Date.now()) => (await R.lookingView(await meOf(id), "https://merlin.example.com", ms))!;
+  const me = async (k: string) => (await t.buildView(X.TOK(k))).me as Any;
+  const meOn = await me("jo");
+  delete process.env.RN_LOOK2;
+  const off = await view("mem_jo");
+  const meOff = await me("jo");
+  check("off: the page, Home and the member's own record are sent nothing new", !("look2" in off) && !("look2" in meOff) && (await R.lookingHome(await meOf("mem_jo"), "x")) === null && !/Renee|Harborqa/.test(JSON.stringify(off)));
+  process.env.RN_LOOK2 = "1";
+  const pro = await view("mem_jo");
+  check("on: the same companies, with the people who opened this member's own links beside them", !!meOn.look2 && same(pro.mine.map((r) => r.key), off.mine.map((r) => r.key)) && pro.look2!.people.map((p) => p.name).sort().join() === "Ada Alonemade,Renee Colemade,Tom Harbormade" && pro.look2!.links === 4, pro.look2);
+  const juniper = pro.mine.find((r) => r.website === "ju.example")!;
+  const by = (n: string) => pro.look2!.people.find((p) => p.name.startsWith(n))!;
+  check("a person is on their company's row when it looked by name, and forwarding is said", by("Renee").row === juniper.key && by("Tom").row === null && by("Tom").opened[0].forwarded === "1 new reader: likely forwarded" && by("Renee").opened[0].days.length === 2, pro.look2!.people);
+  check("opening a link takes none of the month's names", pro.plan!.used === off.plan!.used);
+  const everyone = await Promise.all(["mem_jo", "mem_free", "mem_li", "mem_go", "mem_none", "mem_au"].map(async (id) => JSON.stringify([await view(id), await R.lookingHome(await meOf(id), "x")])));
+  check("another member's link reaches nobody", !everyone.some((x) => /Otherperson|Hiddenmade/.test(x)) && !everyone.slice(1).some((x) => /Renee|Harborqa|Ada Alone/.test(x)));
+  const free = await view("mem_free");
+  const lockedFree = free.mine.filter((r) => r.locked);
+  // The name the member typed themselves is theirs to see. Everything else sent has no name, address or way to one.
+  const bare = JSON.stringify({ ...free, look2: { ...free.look2, people: [] } });
+  check("Free: days and kinds only: no name, no website, no logo's address, no id, and the person they wrote to is not tied to a row", lockedFree.length > 0 && lockedFree.every((r) => !r.id && !r.name && !r.website) && !/Secretqa|lo\.example/i.test(bare) && free.look2!.people[0].row === null && free.look2!.people[0].name === "Vince Vaultmade", free.look2);
+  check("Free: every day of a locked company is there to draw, as a day and a kind of page", lockedFree.some((r) => r.days.length === 4) && lockedFree.every((r) => r.days.every((d) => /^\d{4}-\d\d-\d\d$/.test(d.day))));
+  const home = (await R.lookingHome(await meOf("mem_free"), "x"))!;
+  check("Home's card for Free has no name either, and its number is the tab's", !/Secretqa|lo\.example|Halcyon|Tidewell/i.test(JSON.stringify(home.rows.filter((r) => r.locked))) && home.n === (await R.lookingCount(await meOf("mem_free"))) && home.rows.length === 2, home);
+  const homePro = (await R.lookingHome(await meOf("mem_jo"), "x"))!;
+  check("Home's number for Pro is the tab's own 7 days", homePro.n === (await R.lookingCount(await meOf("mem_jo"))) && homePro.ready && homePro.n === 5, homePro.n);
+  check("nobody looked and nothing set up: no number, and not ready", await (async () => { const h = (await R.lookingHome(await meOf("mem_none"), "x"))!; return h.n === 0 && !h.ready && h.rows.length === 0; })());
+
+  /* Not a fit */
+  const hide = (on: boolean) => t.tableInternals.mutate((d) => void ((d.profiles.mem_jo as Any).ui3Hidden = on ? [juniper.id] : undefined));
+  const was = await R.lookingCount(await meOf("mem_jo"));
+  await hide(true);
+  check("Not a fit leaves the tab's number too, and Undo brings it back", (await R.lookingCount(await meOf("mem_jo"))) === was - 1 && (await hide(false), (await R.lookingCount(await meOf("mem_jo"))) === was));
+
+  /* the days, at the ends of months and years, and through a clock change */
+  for (const at of ["2026-12-25T15:00:00Z", "2026-12-28T04:30:00Z", "2026-12-31T23:30:00Z", "2027-01-01T04:59:00Z", "2027-01-01T18:00:00Z", "2027-03-14T12:00:00Z", "2027-11-07T12:00:00Z"]) {
+    const ms = Date.parse(at);
+    await db.query("DELETE FROM visitor_days WHERE slug = 'lin-view-made'");
+    await put("wr.example", [0, 6, 7, 13, 14, 29, 30, 59], "profile", key, "lin-view-made", ms);
+    const v = await view("mem_li", ms);
+    const rows = M.rowsOf(v, new Set());
+    const n = M.TIMES.map((time) => M.shownRows(rows, { ...M.START, time }, v.today, { fits: () => true, warm: () => true, known: () => false })[0]?.n ?? 0);
+    check(`${at}: 7, 14, 30 and 60 days hold 2, 4, 6 and 8 days, and today is New York's`, same(n, [2, 4, 6, 8]) && v.today === dayOf(ms) && M.daysOf(60, v.today)[59] === v.today, [v.today, n]);
+  }
+  await db.query("DELETE FROM visitor_days WHERE slug = 'lin-view-made'");
+  // 50 companies at Avery's profile, for a long list.
+  for (const [i, c] of MANY.entries()) await put(c.site, [i % 6, ...(i % 3 ? [8] : [])], "profile", key, "avery-audit-made");
+  await t.tableInternals.mutate((d) => void ((d as Any).profiles.mem_au.onboarded = true));
+  const fifty = await view("mem_au");
+  check("50 companies: 50 rows, all by name while the month's 50 last", fifty.mine.length === 50 && fifty.mine.every((r) => !r.locked) && fifty.plan!.used === 50, [fifty.mine.length, fifty.plan]);
+
+  /* ---------- 3. a built server and a browser ---------- */
+  /** Revenue Nomad's lookup, made up: it knows one sign-in email once `known` is set. */
+  let known = false;
+  const rn = createServer((_q, res) => (known ? (res.writeHead(200, { "content-type": "application/json" }), res.end(JSON.stringify({ found: true, profile: { role_category: null, headline: null, industries: [], hourly_rate: null, availability: null, reputation_index: null, profile_url: "https://revenuenomad.com/operators/nia-view-made" }, engagements: [] }))) : (res.writeHead(404), res.end())));
+  await new Promise<void>((r) => rn.listen(0, "127.0.0.1", () => r()));
+  const PORT = Number(process.env.LOOK2_PORT ?? outer.LOOK2_PORT ?? 7561);
+  const U = `http://localhost:${PORT}`;
+  const { cpSync } = await import("node:fs");
+  const live = path.join(dir, "live");
+  mkdirSync(live);
+  for (const f of ["intel-seed.json", "intel.json"]) cpSync(path.join(dir, f), path.join(live, f));
+  const next = async (env: Record<string, string>) => {
+    let log = "";
+    const p = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...outer, ...LOOK_ENV, RN_DATA_DIR: live, RN_INTEL_SEED: path.join(live, "intel-seed.json"), DATABASE_URL: url, RN_PUBLIC_URL: U, RN_SCAN_TEST: "1", RN_STRICT_PASSES: "log", RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: "made-up-key-for-this-suite", RN_PLATFORM_BASE: `http://127.0.0.1:${(rn.address() as AddressInfo).port}`, ...env } as unknown as NodeJS.ProcessEnv });
+    children.push(p);
+    p.stdout!.on("data", (d) => (log += d));
+    p.stderr!.on("data", (d) => (log += d));
+    for (let i = 0; i < 240 && !(await fetch(`${U}/api/health`).then((r) => r.ok, () => false)); i++) await sleep(250);
+    return { log: () => log, stop: async () => { p.kill(); for (let i = 0; i < 40 && p.exitCode === null && p.signalCode === null; i++) await sleep(100); } };
+  };
+  const require = createRequire(import.meta.url);
+  const pw = (() => { try { return require("playwright"); } catch { return require(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright")); } })() as typeof import("playwright");
+  type Page = import("playwright").Page;
+  const browser = await pw.chromium.launch();
+  const problems: string[] = [];
+  /** Everything the server sent a page, to look for a name in. */
+  const sent = new Map<Page, string[]>();
+  const open = async (k: string, w: number, to = "/?p=radar&look=1") => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 900 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
+    await ctx.addInitScript("window.__name = (f) => f;");
+    await ctx.addCookies([{ name: "rn_table", value: X.TOK(k), url: U }]);
+    await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(20_000);
+    sent.set(p, []);
+    p.on("response", (r) => void (/\/api\/|\/\?|\/$/.test(r.url()) && r.text().then((x) => sent.get(p)!.push(`${r.url()} ${x}`), () => {})));
+    p.on("pageerror", (e) => problems.push(`${k} ${w}: ${e.message}`));
+    p.on("console", (m) => m.type() === "error" && /Cannot update a component|Hydration|key" prop/.test(m.text()) && problems.push(`${k} ${w}: ${m.text().slice(0, 200)}`));
+    await p.goto(U + to, { waitUntil: "domcontentloaded" });
+    return p;
+  };
+  const listed = async (p: Page) => (await p.locator("[data-look2] .l2-rows, [data-looking=setup]").first().waitFor(), await sleep(700));
+  const h1 = (p: Page) => p.locator("[data-looking] h1").first().innerText();
+  const names = (p: Page) => p.locator("[data-looking-row] .l2-t b").evaluateAll((xs) => xs.map((x) => (x.firstChild as Text).textContent!));
+  const shot = async (p: Page, name: string, w: number, full = true) => {
+    const o = await p.evaluate(() => {
+      const root = document.querySelector(".l2-sheet") ?? document.querySelector("[data-looking], [data-home-look]") ?? document.body;
+      const all = (q: string) => [...root.querySelectorAll<HTMLElement>(q)].filter((e) => e.offsetParent);
+      return { over: document.documentElement.scrollWidth - innerWidth, cut: all(".m-btn, h1, h2, h3, .l2-pick, .l2-chip, .l2-t b, .l2-t small").filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText.slice(0, 40)), small: all("button, a.m-btn").filter((e) => e.getBoundingClientRect().height < 36 && !e.closest("p")).map((e) => `${e.className} ${e.innerText.slice(0, 30)}`), dash: /\u2014/.test(root.textContent ?? ""), visits: /\d+ visits?\b/i.test(root.textContent ?? "") };
+    });
+    check(`${name} at ${w}: nothing runs off the side, no cut words, buttons big enough, no count of visits`, o.over <= 0 && !o.cut.length && !o.small.length && !o.dash && !o.visits, o);
+    if (!SHOTS) return;
+    const bars = await p.addStyleTag({ content: "nav.m-tabbar, .m-tabbar, .toasts { display: none !important; } .ui3 header { position: static !important; }" });
+    // The page scrolls inside itself: a taller window shows more of it.
+    if (full) await p.setViewportSize({ width: w, height: w < 500 ? 1500 : 1250 });
+    await sleep(250);
+    await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: full });
+    if (full) await p.setViewportSize({ width: w, height: w < 500 ? 844 : 900 });
+    await bars.evaluate((e) => (e as Element).remove());
+  };
+
+  const on = await next({});
+  const file = await fetch(`${U}/api/paths`, { method: "POST", headers: { "content-type": "application/json", origin: U, cookie: `rn_table=${X.TOK("jo")}` }, body: JSON.stringify({ op: "import", csv: X.LINKEDIN }) });
+  check("the member's LinkedIn file is in, for the warm paths", file.status === 200);
+  for (const w of [1280, 390]) {
+    const phone = w < 500;
+    console.log(`\n${w} wide`);
+    const p = await open("jo", w);
+    await listed(p);
+    const all = await names(p);
+    check("Pro: the headline counts the rows below it, companies and the person with none", (await h1(p)) === "8 companies and 1 person looked at you.".replace("8", String(all.length - 1)) && all.includes("Ada Alonemade") && all.includes("Harborqa Mills") && all[0] === "Halcyon Freight", [await h1(p), all]);
+    check("Juniper's row says who opened the case study last, by the name typed", (await p.locator("[data-looking-row]", { hasText: "Juniper Grid" }).innerText()).includes("Renee opened your Dunmere Freight case study"));
+    check("the chart is on a computer only", (await p.locator("[data-look-chart]").count()) === (phone ? 0 : 1));
+    check("each row says its days for a screen reader", /Website 6 days/.test(await p.locator("[data-looking-row]").first().locator(".sr-only").innerText()));
+    await shot(p, "pro-list", w);
+    if (!phone) {
+      const btn = p.getByRole("button", { name: /^Time: / });
+      await btn.focus();
+      await p.keyboard.press("Enter");
+      const menu = p.getByRole("menu", { name: "Time" });
+      await menu.waitFor();
+      check("the time menu opens by keyboard on what is picked", (await p.evaluate(() => document.activeElement?.getAttribute("aria-checked"))) === "true" && (await menu.getByRole("menuitemradio").count()) === 4);
+      if (SHOTS) await shot(p, "pro-time", w, false);
+      await p.keyboard.press("Escape");
+      check("Escape closes it and gives the button back", (await menu.count()) === 0 && (await btn.evaluate((e) => e === document.activeElement)));
+      await p.keyboard.press("Enter");
+      await p.keyboard.press("ArrowDown");
+      await p.keyboard.press("Enter");
+      await sleep(300);
+    } else {
+      await p.getByRole("button", { name: "Last 14 days" }).click();
+      const sheet = p.locator("[data-look-sheet]");
+      await sheet.waitFor();
+      await sheet.getByRole("button", { name: "30 days" }).click();
+      check("on a phone the sheet's button says how many will show, and nothing changed yet", /^Show \d+ companies and 1 person$/.test(await sheet.locator(".l2-go").innerText()) && same(await names(p), all));
+      await shot(p, "pro-sheet", w, false);
+      await p.keyboard.press("Escape");
+      check("Escape closes the sheet with nothing picked", (await sheet.count()) === 0 && same(await names(p), all));
+      await p.getByRole("button", { name: "Last 14 days" }).click();
+      await sheet.getByRole("button", { name: "30 days" }).click();
+      await sheet.locator(".l2-go").click();
+      await sleep(300);
+    }
+    const month = await names(p);
+    check("30 days shows one more, and the address keeps it", month.length === all.length + 1 && month.includes("Brightline") && /[?&]look=1/.test(p.url()) && /show=30/.test(p.url()), [month, p.url()]);
+    await p.reload();
+    await listed(p);
+    check("a refresh opens it as it was", same(await names(p), month));
+    // One company.
+    await p.locator("[data-looking-row]", { hasText: "Halcyon Freight" }).click();
+    const one = p.locator("[data-looking-one]");
+    await one.locator("[data-look-main]").waitFor();
+    await sleep(500);
+    check("one company: a single main button, and beside it Add to targets, Not a fit and Wrong company", (await one.locator(".m-btn-primary").count()) === 1 && (await one.getByRole("button", { name: "Not a fit" }).count()) === 1 && (await one.getByRole("button", { name: "Wrong company" }).count()) === 1 && (await one.getByRole("button", { name: "Add to targets" }).count()) === 1, await one.innerText());
+    check("the person beside it is never said to have looked", !/(Dana|Ruth)[^.]*(looked|visited|read your|opened)/i.test(await one.innerText()));
+    await shot(p, "pro-company", w);
+    if (phone) {
+      await p.goBack();
+      await sleep(300);
+      check("Back from a company is the list, with 30 days still picked", same(await names(p), month) && /show=30/.test(p.url()));
+    }
+    // Not a fit, and its Undo.
+    await p.locator("[data-looking-row]", { hasText: "Tidewell" }).click();
+    await one.getByRole("button", { name: "Not a fit" }).click();
+    await p.getByRole("button", { name: "Undo" }).first().waitFor();
+    check("Not a fit takes the row out", !(await names(p)).includes("Tidewell"));
+    await p.getByRole("button", { name: "Undo" }).first().click();
+    await sleep(600);
+    check("and Undo puts it back", (await names(p)).includes("Tidewell"), await names(p));
+    // Filters.
+    const pick = async (chip: string) => {
+      if (!phone) return p.locator(".l2-wide").getByRole("button", { name: chip }).click();
+      await p.locator(".l2-phone .l2-pick").nth(1).click();
+      await p.locator("[data-look-sheet]").getByRole("button", { name: chip }).click();
+      await p.locator("[data-look-sheet] .l2-go").click();
+    };
+    await pick("Warm path");
+    await sleep(900);
+    const warm = await names(p);
+    check("Warm path leaves the companies someone can open the door to, and the headline follows", warm.length > 0 && warm.length < month.length && !warm.includes("Ada Alonemade") && (await h1(p)) === `${warm.length} ${warm.length === 1 ? "company" : "companies"} looked at you.`, [warm, await h1(p)]);
+    await pick("New to me");
+    await pick("Fits me");
+    await sleep(500);
+    await p.goto(`${U}/?p=radar&look=1&show=7.case.warm.fits`);
+    await p.locator("[data-look2]").waitFor();
+    await sleep(900);
+    if (!(await names(p)).length) {
+      check("nothing fits what is picked: it says so, with one way out", (await h1(p)) === "No company fits what you picked." && (await p.getByRole("button", { name: "Clear filters" }).count()) === 1);
+      await shot(p, "pro-none", w);
+      await p.getByRole("button", { name: "Clear filters" }).click();
+      await sleep(300);
+      check("Clear filters shows the list again and keeps the time", (await names(p)).length > 0 && /show=7(&|$)/.test(p.url()), p.url());
+    } else check("Juniper is warm, fits and opened a link", same(await names(p), ["Juniper Grid"]), await names(p));
+    await p.context().close();
+
+    // 50 companies, and Add all with its Undo.
+    const big = await open("au", w);
+    await listed(big);
+    check("50 companies: the headline says 50, 25 rows are drawn and Show more brings the rest", (await h1(big)) === "50 companies looked at you." && (await names(big)).length === 25);
+    await big.getByRole("button", { name: "Show more" }).click();
+    check("all 50 rows", (await names(big)).length === 50);
+    await shot(big, "pro-fifty", w, false);
+    await big.locator("[data-look-addall]:visible").click();
+    const undo = big.locator(".toast").getByRole("button", { name: "Undo" });
+    await undo.waitFor();
+    const deals = async () => ((await (await fetch(`${U}/api/pipeline`, { headers: { cookie: `rn_table=${X.TOK("au")}` } })).json()) as Any).entries?.length as number;
+    const added = await deals();
+    await undo.click();
+    await sleep(900);
+    check("Add all adds 25 and one Undo takes out all of them", added === 25 && (await deals()) === 0, [added, await deals()]);
+    await big.context().close();
+
+    // Free.
+    const f = await open("free", w);
+    await listed(f);
+    const fr = await names(f);
+    check("Free: the same list, each company by its kind, with one way to the names", fr.length >= 5 && (await f.locator("[data-look2]").getByRole("button", { name: /with Pro$/ }).count()) >= 1, fr);
+    check("Free: Warm path and Fits me are not offered", (await f.getByRole("button", { name: /^(Warm path|Fits me)$/ }).count()) === 0);
+    await shot(f, "free-list", w);
+    await f.locator("[data-looking-row]").first().click();
+    await sleep(500);
+    await shot(f, "free-company", w);
+    // What the member typed themselves, their own link, is the one place its name may be.
+    const words = sent.get(f)!.filter((x) => !/\/api\/(evidence|case)/.test(x)).map((x) => x.replace(/"people":\[.*?\],"links"/s, "")).join("\n");
+    const tiles = await f.locator("[data-look2] img").evaluateAll((xs) => xs.map((x) => (x as HTMLImageElement).src));
+    check("Free: the locked company's name and website are in nothing the server sent, and in no picture's address", !/Secretqa|lo\.example/i.test(words) && !tiles.some((x) => /lo\.example|c_lo/.test(x)) && words.includes("/api/visitors/mine"), [words.match(/.{80}(Secretqa|lo\.example).{40}/i)?.[0], tiles]);
+    await f.context().close();
+
+    // Home.
+    for (const [k, name] of [["jo", "home-pro"], ["free", "home-free"], ["none", "home-new"]] as const) {
+      const h = await open(k, w, "/");
+      const card = h.locator("[data-home-look]");
+      await card.waitFor();
+      await sleep(900);
+      const text = await card.innerText();
+      if (k === "none") check("Home, nothing set up: one small card", /See which companies look at you\./.test(text) && /Not now/.test(text), text);
+      else check(`Home for ${k}: this week's companies, two of them, and one main button`, /^\d+ compan(y|ies) looked at you this week\.$/m.test(text) && (await card.locator("li").count()) === 2 && (await card.locator(".m-btn-primary").count()) === 1 && (k !== "free" || !/Secretqa/.test(text)), text);
+      if (SHOTS) await h.locator("[data-home-look]").scrollIntoViewIfNeeded();
+      await shot(h, name, w, false);
+      if (k === "none" && !phone) {
+        await card.getByRole("button", { name: "Not now" }).click();
+        await sleep(700);
+        await h.reload();
+        await sleep(2500);
+        check("Not now keeps it away after a refresh", (await card.count()) === 0);
+        await fetch(`${U}/api/table`, { method: "POST", headers: { cookie: `rn_table=${X.TOK("none")}`, "content-type": "application/json", origin: U }, body: JSON.stringify({ type: "settings", lookLater: false }) });
+      }
+      await h.context().close();
+    }
+
+    // Set-up: nothing yet, a website alone, and no Revenue Nomad profile.
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
+    const s = await open("none", w);
+    await listed(s);
+    check("set-up: a member with no profile and no website has the page, with a way in at each place", (await h1(s)) === "See which companies look at you." && (await s.getByRole("button", { name: "Add it" }).count()) === 1 && (await s.getByRole("link", { name: "Create it" }).getAttribute("href")) === "https://www.revenuenomad.com/signup" && (await s.getByRole("link", { name: "Create it" }).getAttribute("target")) === "_blank");
+    await shot(s, "setup", w);
+    await s.getByRole("button", { name: "I already have one" }).click();
+    await s.locator("[data-look-find]").waitFor();
+    check("the way back finds a profile by the sign-in email and shows which", (await s.locator("[data-look-find]").innerText()).includes("none@merlin-people-made-up.co"));
+    await shot(s, "setup-profile", w);
+    await s.getByRole("button", { name: "Find my profile" }).click();
+    await sleep(1200);
+    check("not there yet: it says so, and the page and its button stay", (await s.locator("[data-look-find]").count()) === 1 && (await s.getByRole("button", { name: "Find my profile" }).count()) === 1);
+    await s.getByRole("button", { name: "Add it" }).click();
+    await s.locator("#lk-site").fill("niaviewmade.example");
+    await s.getByRole("button", { name: "Add my website" }).click();
+    await s.locator("[data-look-line]").waitFor();
+    check("a website alone is enough: the line to paste, and the words for its privacy page", (await h1(s)) === "Merlin will tell you when a company looks." && /privacy page/.test(await s.locator("[data-look-line]").innerText()));
+    await shot(s, "setup-website", w);
+    await s.reload();
+    await listed(s);
+    check("and it is there after a refresh", (await s.locator("[data-look-line]").count()) === 1);
+    await s.context().close();
+  }
+  check("no error on any page", problems.length === 0, problems.slice(0, 5));
+  await on.stop();
+
+  /* off, on the same world */
+  const offSrv = await next({ RN_LOOK2: "" });
+  const o = await open("jo", 1280);
+  await o.locator("[data-looking]").first().waitFor();
+  check("off: today's page, and Home asks for nothing new", (await o.locator("[data-look2]").count()) === 0 && (await fetch(`${U}/api/visitors/mine?home=1`, { headers: { cookie: `rn_table=${X.TOK("jo")}` } })).status === 404);
+  await o.context().close();
+  await offSrv.stop();
+  known = true;
+  await browser.close();
+  rn.close();
+} catch (e) {
+  check("the suite ran to its end", false, e instanceof Error ? e.stack : e);
+}
+children.forEach((c) => c.kill("SIGKILL"));
+await db.end().catch(() => {});
+await sleep(300);
+await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(() => {});
+await adminDb.end();
+rmSync(dir, { recursive: true, force: true });
+console.log(`${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);
