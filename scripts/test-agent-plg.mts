@@ -130,12 +130,11 @@ async function main() {
     const j = await agent("mem_pro");
     const info = j.client.getInstructions() ?? "";
     check("initialize: the instructions open with When to use Merlin", /^When to use Merlin\n/.test(info), info.slice(0, 80));
-    check("  and suggest a first question only Merlin can answer", /A good first question, one only Merlin can answer: "Which companies are hiring a fractional in my function right now/.test(info));
+    check("  and suggest a first question", /A good first question: "Which companies are hiring a fractional in my function right now/.test(info));
     const tools = (await j.client.listTools()).tools;
     const names = tools.map((x) => x.name);
     check("tools/list has the four bundled tools", JOBS.every((n) => names.includes(n)), names);
-    // A Coming soon tool (lib/soon.ts) says so instead, and only that.
-    const bad = tools.filter((x) => !/coming soon/i.test(x.description ?? "")).filter((x) => !/^[^.]+\..*?Use this when the user /.test(x.description ?? "") || DASH.test(x.description ?? ""));
+    const bad = tools.filter((x) => !/^[^.]+\..*?Use this when the user /.test(x.description ?? "") || DASH.test(x.description ?? ""));
     check("every description says what it returns first, then Use this when, with no dash", !bad.length, bad.map((x) => x.name));
     check("every tool the server registers has routing words", names.every((n) => !!R.ROUTING[n]), names.filter((n) => !R.ROUTING[n]));
     check("the four are on the Agent access page as read tools", JOBS.every((n) => A.TOOL_BY_KEY.get(n)?.group === "read"));
@@ -289,8 +288,9 @@ async function main() {
     check("  the marketplace points at the plugin", json(".claude-plugin/marketplace.json")?.plugins?.[0]?.source === "./plugin/merlin" && existsSync(path.join(ROOT, ".claude-plugin/marketplace.json")));
     check("  the logo is there", existsSync(path.join(P, "assets/merlin-icon-512.png")));
     const skills = readdirSync(path.join(P, "skills"));
-    const S6 = ["morning-brief", "find-clients", "prep-call", "call-to-proposal", "what-to-charge", "give-back"];
-    check("six skills", S6.every((s) => skills.includes(s)) && skills.length === 6, skills);
+    // The sixth, call-to-proposal, waits in plugin/held until Proposals opens.
+    const S5 = ["morning-brief", "find-clients", "prep-call", "what-to-charge", "give-back"];
+    check("five skills", S5.every((s) => skills.includes(s)) && skills.length === 5, skills);
     for (const s of skills) {
       const md = readFileSync(path.join(P, "skills", s, "SKILL.md"), "utf8");
       const fm = /^---\n([\s\S]*?)\n---\n/.exec(md)?.[1] ?? "";

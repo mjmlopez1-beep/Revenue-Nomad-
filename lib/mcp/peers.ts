@@ -162,7 +162,7 @@ export function registerPeerTools(server: McpServer, ctx: Ctx, run: Run): void {
         note: z.string().optional().describe("Why them, in one line in the member's own words."),
         confirm: z.boolean().optional().describe("true only after the member said yes."),
       },
-      annotations: { title: "Refer it to a fractional", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
+      annotations: { title: "Refer it to a fractional", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     },
     (a) => run(ctx, () => passLead(ctx, a)),
   );

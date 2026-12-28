@@ -295,7 +295,7 @@ const READS: [string, unknown][] = [
   ["list_open_roles", { function: "Sales", hq: "Texas" }],
   ["rate_benchmarks", { function: "Sales" }],
   ["my_account", {}],
-  ["alerts", { action: "list" }],
+  ["my_saved_searches", {}],
   ["my_network", {}],
   ["todays_moves", {}],
   ["my_pipeline", {}],

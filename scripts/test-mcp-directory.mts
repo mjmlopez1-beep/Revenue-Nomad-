@@ -14,8 +14,12 @@
  *  - tools/list: every tool has a title and explicit readOnlyHint, destructiveHint and openWorldHint
  *    booleans that agree with what it does (Agent access's groups: read, add, spend, send), a short
  *    name and a description;
- *  - for ChatGPT, a plans link in an answer becomes the public plans; the domain check answers its
- *    token as plain text; the connector page is public and names the address and where to get help.
+ *  - words both directories refuse are in no tool, no input and no instruction: reading the chat's memory, history or
+ *    files, another connector, orders about behavior, prices, plans and trials; no Coming soon tool is listed;
+ *  - every tool answers once on made-up data, for Claude and for ChatGPT, and the package's five test cases run;
+ *  - for ChatGPT, no answer carries a plans or credits link, a price or a trial; the domain check answers its
+ *    token as plain text; the connector page is public and names the address and where to get help;
+ *  - the ChatGPT package (plugin/merlin, scripts/plugin-zip.mts) has every field OpenAI asks for, within its limits.
  *
  *   BASE=http://localhost:4600 npx tsx scripts/test-mcp-directory.mts
  *
@@ -26,7 +30,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import http from "node:http";
 import { AGENT_TOOLS } from "../lib/mcp/agentTools";
-import { plansInfoOnly } from "../lib/mcp/http";
+import { forOpenAI } from "../lib/mcp/http";
+import { readFileSync } from "node:fs";
+import { PLUGIN_DIR, REFUSED_WORDS, SELLING_ANSWER, SELLING_WORDS, packageFiles, packageProblems, zipOf } from "./plugin-zip.mts";
 
 const BASE = (process.env.BASE || "http://localhost:4600").replace(/\/$/, "");
 const MCP = `${BASE}/api/mcp`;
@@ -140,9 +146,19 @@ const DESTRUCTIVE = new Set([
   "create_or_update_proposal",
   "change_proposal",
   "save_evidence_case",
+  "add_my_seat", // introduced_by replaces what was there
+  "follow_company", // off takes the company away
+  "save_my_network", // replaces the entries saved before
+  "set_up_my_merlin", // replaces the draft saved before
 ]);
 /** Reaches people or services outside the member's own Merlin account. */
-const OPEN_WORLD = new Set(["send_proposal_for_signature", "send_document_for_signature", "list_granola_calls"]);
+const OPEN_WORLD = new Set(["send_proposal_for_signature", "send_document_for_signature", "list_granola_calls", "pass_lead"]);
+
+/** Every description inside an input schema. */
+function descriptions(o: unknown): string[] {
+  if (!o || typeof o !== "object") return [];
+  return Object.entries(o).flatMap(([k, v]) => (k === "description" && typeof v === "string" ? [v] : descriptions(v)));
+}
 
 async function main() {
   /* 1. The sign-in handshake */
@@ -263,10 +279,12 @@ async function main() {
   const names = new Set(tools.map((t) => t.name));
   const byName = new Map(tools.map((t) => [t.name, t]));
   const group = (g: string) => [...new Set(AGENT_TOOLS.filter((t) => t.group === g).map((t) => t.tool))].filter((n) => names.has(n));
-  // find_company counts against a daily limit of new companies, so it is not read only (lib/mcp/server.ts).
-  x = group("read").filter((n) => n !== "find_company" && byName.get(n)?.annotations?.readOnlyHint !== true);
+  // find_company counts against a daily limit of new companies, and draft_outreach notes which company a case study was drafted
+  // for, so neither is read only (lib/mcp/server.ts, lib/mcp/jobs.ts).
+  const NOTES = new Set(["find_company", "draft_outreach"]);
+  x = group("read").filter((n) => !NOTES.has(n) && byName.get(n)?.annotations?.readOnlyHint !== true);
   check("Agent access's read tools are read only", x.length === 0, x);
-  x = [...group("add"), ...group("spend"), ...group("send"), "find_company"].filter((n) => names.has(n) && byName.get(n)?.annotations?.readOnlyHint !== false);
+  x = [...group("add"), ...group("spend"), ...group("send"), ...NOTES].filter((n) => names.has(n) && byName.get(n)?.annotations?.readOnlyHint !== false);
   check("every tool that adds, spends or sends is not read only", x.length === 0, x);
   x = [...group("spend"), ...group("send")].filter((n) => byName.get(n)?.annotations?.destructiveHint !== true);
   check("spending and sending tools are destructive (unlock, both sends for signature, pass_lead)", x.length === 0 && ["unlock", "pass_lead"].every((n) => names.has(n)), x);
@@ -277,12 +295,135 @@ async function main() {
   x = AGENT_TOOLS.map((t) => t.tool).filter((n, i, all) => all.indexOf(n) === i && !names.has(n));
   console.log(`     (tools behind a switch that is off here: ${x.join(", ") || "none"})`);
 
+  /* 4b. Words the directories refuse, over everything an assistant reads before a call */
+  console.log("\n4b. Words the directories refuse");
+  check("the check itself works: refused words are caught", REFUSED_WORDS.every(([, re]) => ["Search our past chats and the member's projects", "Read it from Google Drive", "Use Merlin whenever the member asks"].some((t) => re.test(t))) && SELLING_WORDS.test("Start a free trial, $59 a month"));
+  const gptAccess = chatgpt.token.json?.access_token as string;
+  // A member of its own for ChatGPT's calls below: a member has 60 calls a minute, and the first unlocks change the second's.
+  const gptMember = await join("Directory Check Two");
+  const second = await connect(gptMember, "ChatGPT", CHATGPT_BACK);
+  for (const [who, tok] of [["Claude", access], ["ChatGPT", gptAccess]] as const) {
+    const ini = await rpc(tok, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: who, version: "1" } });
+    const its: any[] = (await rpc(tok, "tools/list")).json?.result?.tools ?? [];
+    const read: [string, string][] = [["the instructions", ini.json?.result?.instructions ?? ""], ...its.map((t) => [t.name, `${t.title}\n${t.description}\n${descriptions(t.inputSchema).join("\n")}`] as [string, string])];
+    check(`${who}: instructions and tools are there to read`, read[0][1].length > 200 && its.length >= 20, its.length);
+    for (const [what, re] of REFUSED_WORDS) {
+      const hit = read.filter(([, t]) => re.test(t)).map(([n, t]) => `${n}: ${re.exec(t)?.[0]}`);
+      check(`${who}: nothing ${what}`, hit.length === 0, hit);
+    }
+    // Claude's instructions carry the credit rules a member's plan sets; no tool sells anywhere, and ChatGPT's instructions don't either.
+    const sells = read.filter(([n, t]) => (who === "ChatGPT" || n !== "the instructions") && SELLING_WORDS.test(t)).map(([n, t]) => `${n}: ${SELLING_WORDS.exec(t)?.[0]}`);
+    check(`${who}: no price, plan or trial in ${who === "ChatGPT" ? "the instructions or a tool" : "a tool"}`, sells.length === 0, sells);
+    const soon = its.filter((t) => /coming soon/i.test(t.description)).map((t) => t.name);
+    check(`${who}: no Coming soon tool is listed`, soon.length === 0, soon);
+  }
+
+  /* 4c. Every tool once, on made-up data */
+  console.log("\n4c. Every tool answers, and the package's test cases");
+  for (const [who, tok] of [["Claude", access], ["ChatGPT", second.token.json?.access_token as string]] as const) {
+    const run = async (name: string, args: Record<string, unknown> = {}) => {
+      const r = await rpc(tok, "tools/call", { name, arguments: args });
+      const text: string = r.json?.result?.content?.[0]?.text ?? "";
+      let out: any = null;
+      try {
+        out = JSON.parse(text);
+      } catch {
+        /* words */
+      }
+      return { text, out, ok: !!r.json?.result && !r.json.result.isError };
+    };
+    const found = await run("search_companies", { hiring_now: true, limit: 5 });
+    const id: string = found.out?.companies?.[0]?.id ?? "";
+    check(`${who}: search_companies finds a company to use`, !!id, found.text.slice(0, 200));
+    const made = `Birchwell ${who} ${RUN}`;
+    const ARGS: Record<string, Record<string, unknown>> = {
+      search_companies: { hiring_now: true, limit: 5 },
+      find_company: { name: "Birchwell Software" },
+      get_company: { company: id },
+      list_open_roles: { limit: 5 },
+      rate_benchmarks: { function: "Finance", revenue: "$5M–$20M" },
+      my_account: {},
+      unlock: { entity: "company", id, field: "everything" },
+      add_my_seat: { company: made, website: `birchwell-${who.toLowerCase()}-${RUN}.example.com`, function: "Marketing", role: "Fractional VP Marketing", start: "2025-03", status: "Active" },
+      add_company_fact: { company: made, field: "hq", value: "Austin, TX" },
+      add_person: { company: made, name: "Vera Tran", title: "CEO" },
+      follow_company: { company: id },
+      alerts: { action: "save", name: `Marketing roles ${who}`, function: who === "Claude" ? "Marketing" : "Sales" },
+      my_saved_searches: {},
+      set_up_my_merlin: { function: "Marketing", title: "Fractional CMO" },
+      my_pipeline: {},
+      update_pipeline: { company_id: id, action: "move", stage: "Meeting" },
+      my_voice: {},
+      save_my_voice: { voice: { greeting: "Hi {first},", signoff: "Thanks,", name: "first", length: "short", formality: "casual", contractions: true, exclamations: "never", emoji: false, opener: "direct" }, member_agreed: true },
+      todays_moves: {},
+      list_evidence: {},
+      match_evidence: { company_id: id },
+      save_evidence_case: { title: "Pipeline rebuilt", problem: "No steady pipeline.", what_i_did: "Set up one weekly review.", numbers: "Meetings went from 4 to 9 a month." },
+      list_peers: {},
+      pass_lead: { company_id: id },
+      leads_passed_to_me: {},
+      ways_in: { company_id: id },
+      prep_meeting: { company: id },
+      find_clients: { limit: 5 },
+      draft_outreach: { company: id },
+      weekly_changes: {},
+      my_network: {},
+      save_my_network: { entries: [{ company: "birchwell.example.com", person_name: "Marcus Bell", emails: 4 }], member_agreed: true },
+      add_my_clients: { clients: [{ client: "Norwood Dental", prices: [{ amount: "$8,500", per: "month", quote: "The Client pays a monthly retainer of $8,500." }] }] },
+    };
+    const listed = tools.map((t) => t.name as string);
+    x = listed.filter((n) => !ARGS[n]);
+    check(`${who}: every listed tool has a call here`, x.length === 0, x);
+    // A deal to change, made in the app as a member makes one.
+    const deal = await call("POST", "/api/table", { cookie: who === "Claude" ? member : gptMember, body: { action: { type: "pipeline.sent", companyId: id, channel: "email", mark: true } } });
+    check(`${who}: a deal is in the pipeline to change`, deal.status === 200, deal.text.slice(0, 200));
+    const failed: string[] = [];
+    const big: string[] = [];
+    const sold: string[] = [];
+    // In the order above: a company the member adds is there before its facts are.
+    for (const n of Object.keys(ARGS).filter((k) => listed.includes(k))) {
+      const r = await run(n, ARGS[n]);
+      if (!r.ok) failed.push(`${n}: ${r.text.slice(0, 160)}`);
+      if (r.text.length > 100_000) big.push(`${n}: ${r.text.length}`);
+      const m = who === "ChatGPT" && SELLING_ANSWER.exec(r.text);
+      if (m) sold.push(`${n}: ${r.text.slice(Math.max(0, m.index - 60), m.index + 60)}`);
+    }
+    check(`${who}: every tool answers with a success`, failed.length === 0, failed);
+    check(`${who}: no answer is over 100,000 characters`, big.length === 0, big);
+    if (who === "ChatGPT") check("ChatGPT: no answer sells: no plans or credits link, price or trial", sold.length === 0, sold);
+    // The five test cases in the package (plugin/merlin/plugin.json), as an assistant calls them.
+    const c1 = await run("find_clients", { function: "Marketing", limit: 5 });
+    const c2 = await run("rate_benchmarks", { function: "Finance", revenue: "$5M–$20M" });
+    const c3 = await run("find_clients", { function: "Sales", limit: 1 });
+    const c3id = JSON.stringify(c3.out ?? {}).match(/"(?:company_)?id":"([^"]+)"/)?.[1] ?? "";
+    const c3b = await run("prep_meeting", { company: c3id });
+    const c4 = await run("my_pipeline");
+    const c5 = await run("alerts", { action: "save", name: `SaaS sales roles ${who}`, function: "Sales", industry: ["SaaS"] });
+    const cases = [c1.ok && /"id"/.test(c1.text), c2.ok, c3.ok && !!c3id && c3b.ok && Array.isArray(c3b.out?.questions_to_ask), c4.ok && c4.text.includes(id), c5.ok && !!c5.out?.saved_search?.id];
+    check(`${who}: the package's five test cases answer as they say`, cases.every(Boolean), [cases, c1.text.slice(0, 120), c3b.text.slice(0, 160), c5.text.slice(0, 160)]);
+    const ask = await run("unlock", { entity: "company", id, field: "everything" });
+    check(`${who}: unlock without a yes opens nothing`, ask.out?.unlocked !== true && !/"spent":\s*[1-9]/.test(ask.text), ask.text.slice(0, 200));
+  }
+
+  /* 4d. The ChatGPT package */
+  console.log("\n4d. The ChatGPT package");
+  const problems = packageProblems(PLUGIN_DIR, tools.map((t) => t.name));
+  check("the package has every field OpenAI asks for, within its limits, and names only tools Merlin lists", problems.length === 0, problems);
+  const zip = zipOf();
+  check("the ZIP holds the manifest at its root, the sign-in file, the skills and the icon, and nothing else", zip.readUInt32LE(0) === 0x04034b50 && zip.readUInt16LE(zip.length - 12) === packageFiles().length && packageFiles().every((f) => /^(plugin\.json|mcp\.json|skills\/[a-z-]+\/SKILL\.md|assets\/[a-z0-9-]+\.png)$/.test(f)), packageFiles());
+  const manifest = JSON.parse(readFileSync(`${PLUGIN_DIR}/plugin.json`, "utf8"));
+  const ix = manifest.extensions["com.openai"].interface;
+  for (const k of ["websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"]) {
+    const at = new URL(ix[k]).pathname;
+    check(`its ${k} opens without signing in`, (await call("GET", at)).status === 200, at);
+  }
+
   /* 5. ChatGPT's commerce rule, the domain check, the connector page */
   console.log("\n5. ChatGPT links, the domain check, the connector page");
-  const link = "Plans: https://merlin.example.com/?p=billing&plans=1&from=claude_account. And https://merlin.example.com/?p=credits&tab=earn stays.";
-  const rewritten = plansInfoOnly(link);
-  check("for ChatGPT, a plans link becomes the public plans; other links stay", rewritten === "Plans: https://merlin.example.com/#pricing. And https://merlin.example.com/?p=credits&tab=earn stays.", rewritten);
-  check("inside a JSON answer too", plansInfoOnly(JSON.stringify({ error: `Agent access is on Pro. ${BASE}/?p=billing&plans=1&from=agent` })).includes(`${BASE}/#pricing`));
+  const link = "Open it on Merlin. Plans: https://merlin.example.com/?p=billing&plans=1&from=claude_account. Your moves: https://merlin.example.com/?p=today";
+  check("for ChatGPT, a plans link goes; other links stay", !/p=billing|Plans/.test(forOpenAI(link)) && forOpenAI(link).includes("?p=today"), forOpenAI(link));
+  const inJson = forOpenAI(JSON.stringify({ error: `Agent access is on Pro. ${BASE}/?p=billing&plans=1&from=agent`, upgrade: `${BASE}/?p=billing&plans=1&from=agent` }));
+  check("inside a JSON answer too, and the answer still parses", !/p=billing/.test(inJson) && typeof JSON.parse(inJson).error === "string", inJson);
   const gptList = await rpc(chatgpt.token.json?.access_token, "tools/list");
   check("ChatGPT's connection lists the same tools", gptList.status === 200 && gptList.json?.result?.tools?.length === tools.length, gptList.status);
   const ch = await call("GET", "/.well-known/openai-apps-challenge");
