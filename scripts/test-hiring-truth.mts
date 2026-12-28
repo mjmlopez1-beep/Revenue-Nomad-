@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { FUNCTIONS } from "../lib/tableFields";
-import { isGtmFunction as isGtmFn, isUnleveledLead, keepsNonGtm } from "../lib/seniority";
+import { isGtmFunction as isGtmFn, isLeaderSeat, keepsNonGtm } from "../lib/seniority";
 import { screenJob } from "../lib/scan/collect";
 import { countedFn, hiringLine } from "../lib/countRules";
 import { previewLine } from "../app/onboard/audit";
@@ -54,11 +54,12 @@ log("\nThe same bar at intake");
 const job = (title: string) => screenJob({ kind: "listing", source: "fractionaljobs", title, company: "Birchwell Software", url: "https://jobs.example/1", description: "Lead the team. 10 hours per week.", postedAt: new Date().toISOString(), fractionalBoard: true } as never);
 for (const [t, want] of [
   ["Fractional Finance", true], ["Interim Operations", true], ["Fractional HR", true], ["Interim People Leader", true], ["Fractional Technology (Contract)", true], ["Fractional Legal", true],
-  ["Part-time Finance", false], ["Finance", false], ["Fractional Bookkeeper", false], ["Fractional Finance Manager", false], ["Interim Operations Coordinator", false], ["Interim Nurse", false],
+  ["Fractional Finance Lead", true], ["Interim Operations Lead", true], ["Finance", true], ["Operations", true],
+  ["Part-time Finance", false], ["Team Lead", false], ["Shift Lead", false], ["Tech Lead", false], ["Fractional Bookkeeper", false], ["Fractional Finance Manager", false], ["Interim Operations Coordinator", false], ["Interim Nurse", false],
   ["Interim Caregiver", false], ["Fractional Consultant", false], ["Fractional Product Designer", false], ["Interim Teacher", false],
 ] as const) {
   const r = job(t);
-  eq(`${want ? "a leader's seat" : "not one"}: ${t}`, [keepsNonGtm(t), isUnleveledLead(t), !!r.role], [want, want, want]);
+  eq(`${want ? "a leader's seat" : "not one"}: ${t}`, [keepsNonGtm(t, null, "Fractional"), isLeaderSeat(t, "Fractional"), !!r.role], [want, want, want]);
 }
 
 log("\nHome's words");
@@ -98,6 +99,7 @@ const KINDS: Kind[] = [
   { k: "short", co: true, role: true, title: (f) => `Fractional ${f}` },
   { k: "interim", co: true, role: true, title: (f) => `Interim ${f}`, type: "Interim" },
   { k: "records", co: true, role: true, title: (f) => `Fractional ${f}`, track: { source: "seed" } },
+  { k: "lead", co: true, role: true, title: (f) => `Fractional ${f} Lead` },
   { k: "untitled", co: true, role: true, title: () => "" },
   { k: "oldlisted", co: true, role: true, title: LEAD, track: { postedAt: iso(300), firstSeen: iso(290), lastSeen: iso(1) } },
   { k: "via", co: false, role: true, title: LEAD, track: { kind: "via", poster: "staffing", kindWhy: "for a client" } },
@@ -129,8 +131,11 @@ FUNCTIONS.forEach((f, n) => {
   const advisor: Kind = { k: "advisor", co: isGtmFn(f), role: isGtmFn(f), title: () => "Advisor", type: "Advisory" };
   // "Part-time" alone does not make a leader's seat ("Part-time Executive" names a level already).
   const parttime: Kind = { k: "parttime", co: isGtmFn(f) || f === "Executive", role: isGtmFn(f) || f === "Executive", title: () => `Part-time ${f}` };
+  // The function alone: the seat's type says it is a leader's ("Other" names none).
+  const bare: Kind = { k: "bare", co: f !== "Other", role: f !== "Other", title: () => f };
+  const bareProject: Kind = { k: "bareproject", co: false, role: false, title: () => f, type: "Project" };
   const firstline: Kind = { k: "firstline", co: isGtmFn(f), role: isGtmFn(f), title: () => (f === "Sales" ? "Interim Account Executive" : `Interim ${f === "Executive" ? "Office" : f} Analyst`), type: "Interim" };
-  [...KINDS, specialist, advisor, parttime, firstline].forEach((k, m) => {
+  [...KINDS, specialist, advisor, parttime, firstline, bare, bareProject].forEach((k, m) => {
     const id = `c_${n}_${k.k}`;
     const name = `${NAMES[(n + m) % NAMES.length]} ${String.fromCharCode(65 + n)}${k.k}`;
     companies.push({ id, fields: { name, website: `${id.replace(/_/g, "-")}.example`, industry: "Software", employees: "51-200", hq: "Austin, Texas, United States" } });

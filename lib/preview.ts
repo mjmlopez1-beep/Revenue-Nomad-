@@ -313,7 +313,7 @@ function pickExample(infos: Source["infos"], open: boolean): { x: PreviewExample
 function withoutOffBar(p: PreviewCompany): PreviewCompany {
   // Whether one counts is its kind, decided on the server with its true title (lib/openNow.ts), so this page and a member's search agree.
   // Only roles our scan found: a role a member added, or one from Revenue Nomad's engagement data, always stays.
-  const offBar = (e: EngagementRec) => isOpenRole(e) && !isDemandRole(e) && e.source === "Demand scan" && !keepsNonGtm(e.cells.role?.s === "value" && !e.cells.role.system ? e.cells.role.v : null, fnOf(e));
+  const offBar = (e: EngagementRec) => isOpenRole(e) && !isDemandRole(e) && e.source === "Demand scan" && !keepsNonGtm(e.cells.role?.s === "value" && !e.cells.role.system ? e.cells.role.v : null, fnOf(e), e.cells.type?.s === "value" ? e.cells.type.v : null);
   return p.rec.engagements.some(offBar) ? { ...p, rec: { ...p.rec, engagements: p.rec.engagements.filter((e) => !offBar(e)) } } : p;
 }
 
