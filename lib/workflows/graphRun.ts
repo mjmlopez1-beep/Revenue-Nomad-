@@ -148,8 +148,8 @@ const trimFields = (f: G.Fields | undefined, keepBody = false): G.Fields | undef
 };
 const V2_FIELD = G.V2_LIMITS.field;
 
-/** Fields that can rest on the member's Google account (who they know there, and what was matched with it): they stay in Merlin. */
-const STAYS = /^(?:google contacts there|ways in|in my crystal ball|on my list)$/i;
+/** Fields that can rest on the member's Google account (who they know there, a stage mail or the calendar moved, and what was matched with it): they stay in Merlin. */
+const STAYS = /^(?:google contacts there|ways in|pipeline stage|in my crystal ball|on my list)$/i;
 const BEST_LINE = /^best (?:\d+|opportunities)$/i;
 /**
  * A run whose own news can rest on the member's Google account: someone only that account knows moved (WfEvent.inApp), or
