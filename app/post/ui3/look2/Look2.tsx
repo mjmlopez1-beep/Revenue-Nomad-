@@ -199,7 +199,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
         <div className="lk-top">
           {head}
           <h1 className="lk-h1" aria-live="polite">
-            {waiting ? "Finding your warm paths" : shown.length ? headWords(shown) : noneWords(show)}
+            {waiting ? "Finding your warm paths" : shown.length ? headWords(shown).replace(/(\d) /g, "$1\u00a0") : noneWords(show)}
           </h1>
           {since ? <p className="lk-line" data-look-since>{since}</p> : null}
           {full || (free && unnamed) ? <Names plan={view.plan!} today={view.today} full={full} unnamed={unnamed} /> : null}

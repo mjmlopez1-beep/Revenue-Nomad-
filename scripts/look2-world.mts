@@ -35,7 +35,7 @@ export function writeLook(dir: string) {
   Object.assign(s, {
     flags: { siteHeard: true },
     rnlink: { mem_jo: link("jordan-avery-made"), mem_free: link("fay-view-made"), mem_au: link("avery-audit-made"), mem_li: link("lin-view-made") },
-    billing: { members: { mem_jo: PRO, mem_au: PRO, mem_li: PRO, mem_go: PRO, mem_none: PRO }, events: [], payments: [], ended: [] },
+    billing: { members: { mem_jo: PRO, mem_au: PRO, mem_li: PRO, mem_go: PRO, mem_none: PRO, mem_free: { trialStartedAt: ago(40), trialEndsAt: ago(26) } }, events: [], payments: [], ended: [] },
     evidence: { mem_jo: [study], mem_free: [study], mem_dana: [study] },
     caseShare: {
       mem_jo: [

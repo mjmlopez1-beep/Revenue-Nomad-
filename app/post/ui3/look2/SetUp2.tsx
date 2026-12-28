@@ -43,6 +43,8 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const sites = view.places.filter((p) => p.kind === "website");
   const rn = view.places.find((p) => p.kind === "profile") ?? null;
   const waits = sites.find((p) => p.status === "waiting") ?? null;
+  /** One card of steps at a time: the profile's while they are at it, else the website's. */
+  const finding = !!rn && !rn.linked && mine;
   const editing = !!waits && !waits.connected && edit === waits.id;
   const cases = !c.me.soon?.keys.includes("evidence") && (!c.me.plan || !!c.me.plan.canClose);
   const links = view.look2?.links ?? 0;
@@ -78,7 +80,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
                 <b>Your website</b>
                 <small>Add one line, about 2 minutes</small>
               </div>
-              <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => setAdding(true)}>
+              <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => (setAdding(true), setMine(false))}>
                 Add it
               </button>
             </li>
@@ -90,7 +92,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
                 <b>Revenue Nomad profile</b>
                 <small>{!rn.linked ? "Free, buyers find you there" : rn.status === "working" ? "Working" : rn.status === "off" ? "Off" : "Waiting for its first visit"}</small>
                 {rn.linked || mine ? null : (
-                  <button type="button" className="lk-drop" onClick={() => setMine(true)}>
+                  <button type="button" className="lk-drop" onClick={() => (setMine(true), setAdding(false))}>
                     I already have one
                   </button>
                 )}
@@ -98,7 +100,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               {rn.linked ? (
                 sw(rn, "Revenue Nomad profile")
               ) : mine ? null : (
-                <a className={`m-btn ${view.sites ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} href={RN_SIGNUP} target="_blank" rel="noopener noreferrer" onClick={() => setMine(true)}>
+                <a className={`m-btn ${view.sites ? "m-btn-secondary" : "m-btn-primary"} m-btn-sm`} href={RN_SIGNUP} target="_blank" rel="noopener noreferrer" onClick={() => (setMine(true), setAdding(false))}>
                   Create it
                 </a>
               )}
@@ -118,7 +120,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
           ) : null}
         </ul>
       </article>
-      {rn && !rn.linked && mine ? (
+      {finding ? (
         <article className="lk-detail" data-look-find>
           <span className="lk-tab">Almost there</span>
           <h2>Finish your profile on Revenue Nomad.</h2>
@@ -132,7 +134,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
           </a>
         </article>
       ) : null}
-      {view.sites && waits && !editing ? (
+      {finding ? null : view.sites && waits && !editing ? (
         <article className="lk-detail" data-look-line>
           <span className="lk-tab">Your website</span>
           <h2>Put this line on every page of {waits.website}.</h2>

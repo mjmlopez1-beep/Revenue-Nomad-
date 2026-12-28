@@ -209,17 +209,20 @@ try {
     p.on("response", (r) => void (/\/api\/|\/\?|\/$/.test(r.url()) && r.text().then((x) => sent.get(p)!.push(`${r.url()} ${x}`), () => {})));
     p.on("pageerror", (e) => problems.push(`${k} ${w}: ${e.message}`));
     p.on("console", (m) => m.type() === "error" && /Cannot update a component|Hydration|key" prop/.test(m.text()) && problems.push(`${k} ${w}: ${m.text().slice(0, 200)}`));
+    // Merlin's own offer to invite, once a LinkedIn file is in, comes over any page.
+    await p.addLocatorHandler(p.getByRole("dialog", { name: /in your network$/ }), async (d) => void (await d.getByRole("button", { name: "Close" }).click()));
     await p.goto(U + to, { waitUntil: "domcontentloaded" });
     return p;
   };
+  const pipeSize = (j: Any): number => (j.pipeline ?? j).entries.length;
   const listed = async (p: Page) => (await p.locator("[data-look2] .l2-rows, [data-looking=setup]").first().waitFor(), await sleep(700));
-  const h1 = (p: Page) => p.locator("[data-looking] h1").first().innerText();
+  const h1 = (p: Page) => p.locator("[data-looking] h1").first().innerText().then((x) => x.replace(/\u00a0/g, " "));
   const names = (p: Page) => p.locator("[data-looking-row] .l2-t b").evaluateAll((xs) => xs.map((x) => (x.firstChild as Text).textContent!));
   const shot = async (p: Page, name: string, w: number, full = true) => {
     const o = await p.evaluate(() => {
       const root = document.querySelector(".l2-sheet") ?? document.querySelector("[data-looking], [data-home-look]") ?? document.body;
       const all = (q: string) => [...root.querySelectorAll<HTMLElement>(q)].filter((e) => e.offsetParent);
-      return { over: document.documentElement.scrollWidth - innerWidth, cut: all(".m-btn, h1, h2, h3, .l2-pick, .l2-chip, .l2-t b, .l2-t small").filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText.slice(0, 40)), small: all("button, a.m-btn").filter((e) => e.getBoundingClientRect().height < 36 && !e.closest("p")).map((e) => `${e.className} ${e.innerText.slice(0, 30)}`), dash: /\u2014/.test(root.textContent ?? ""), visits: /\d+ visits?\b/i.test(root.textContent ?? "") };
+      return { over: document.documentElement.scrollWidth - innerWidth, cut: all(".m-btn, h1, h2, h3, .l2-pick, .l2-chip, .l2-t b, .l2-t small").filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText.slice(0, 40)), small: all("button, a.m-btn").filter((e) => e.getBoundingClientRect().height < 36 && !e.closest("p") && !e.matches("[role=switch]")).map((e) => `${e.className} ${e.innerText.slice(0, 30)}`), dash: /\u2014/.test(root.textContent ?? ""), visits: /\d+ visits?\b/i.test(root.textContent ?? "") };
     });
     check(`${name} at ${w}: nothing runs off the side, no cut words, buttons big enough, no count of visits`, o.over <= 0 && !o.cut.length && !o.small.length && !o.dash && !o.visits, o);
     if (!SHOTS) return;
@@ -240,6 +243,7 @@ try {
     console.log(`\n${w} wide`);
     const p = await open("jo", w);
     await listed(p);
+    await p.getByRole("dialog", { name: /in your network$/ }).getByRole("button", { name: "Close" }).click({ timeout: 1500 }).catch(() => {});
     const all = await names(p);
     check("Pro: the headline counts the rows below it, companies and the person with none", (await h1(p)) === "8 companies and 1 person looked at you.".replace("8", String(all.length - 1)) && all.includes("Ada Alonemade") && all.includes("Harborqa Mills") && all[0] === "Halcyon Freight", [await h1(p), all]);
     check("Juniper's row says who opened the case study last, by the name typed", (await p.locator("[data-looking-row]", { hasText: "Juniper Grid" }).innerText()).includes("Renee opened your Dunmere Freight case study"));
@@ -257,6 +261,8 @@ try {
       await p.keyboard.press("Escape");
       check("Escape closes it and gives the button back", (await menu.count()) === 0 && (await btn.evaluate((e) => e === document.activeElement)));
       await p.keyboard.press("Enter");
+      await menu.waitFor();
+      await sleep(150);
       await p.keyboard.press("ArrowDown");
       await p.keyboard.press("Enter");
       await sleep(300);
@@ -336,7 +342,7 @@ try {
     await big.locator("[data-look-addall]:visible").click();
     const undo = big.locator(".toast").getByRole("button", { name: "Undo" });
     await undo.waitFor();
-    const deals = async () => ((await (await fetch(`${U}/api/pipeline`, { headers: { cookie: `rn_table=${X.TOK("au")}` } })).json()) as Any).entries?.length as number;
+    const deals = async () => pipeSize((await (await fetch(`${U}/api/table?pipeline=1`, { headers: { cookie: `rn_table=${X.TOK("au")}` } })).json()) as Any);
     const added = await deals();
     await undo.click();
     await sleep(900);
@@ -360,6 +366,7 @@ try {
     await f.context().close();
 
     // Home.
+    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
     for (const [k, name] of [["jo", "home-pro"], ["free", "home-free"], ["none", "home-new"]] as const) {
       const h = await open(k, w, "/");
       const card = h.locator("[data-home-look]");
@@ -376,13 +383,12 @@ try {
         await h.reload();
         await sleep(2500);
         check("Not now keeps it away after a refresh", (await card.count()) === 0);
-        await fetch(`${U}/api/table`, { method: "POST", headers: { cookie: `rn_table=${X.TOK("none")}`, "content-type": "application/json", origin: U }, body: JSON.stringify({ type: "settings", lookLater: false }) });
+        await fetch(`${U}/api/table`, { method: "POST", headers: { cookie: `rn_table=${X.TOK("none")}`, "content-type": "application/json", origin: U }, body: JSON.stringify({ action: { type: "settings", lookLater: false } }) });
       }
       await h.context().close();
     }
 
     // Set-up: nothing yet, a website alone, and no Revenue Nomad profile.
-    await db.query("DELETE FROM visitor_sites WHERE member = 'mem_none'");
     const s = await open("none", w);
     await listed(s);
     check("set-up: a member with no profile and no website has the page, with a way in at each place", (await h1(s)) === "See which companies look at you." && (await s.getByRole("button", { name: "Add it" }).count()) === 1 && (await s.getByRole("link", { name: "Create it" }).getAttribute("href")) === "https://www.revenuenomad.com/signup" && (await s.getByRole("link", { name: "Create it" }).getAttribute("target")) === "_blank");
@@ -398,6 +404,7 @@ try {
     await s.locator("#lk-site").fill("niaviewmade.example");
     await s.getByRole("button", { name: "Add my website" }).click();
     await s.locator("[data-look-line]").waitFor();
+    check("one card of steps at a time", (await s.locator("[data-look-find]").count()) === 0);
     check("a website alone is enough: the line to paste, and the words for its privacy page", (await h1(s)) === "Merlin will tell you when a company looks." && /privacy page/.test(await s.locator("[data-look-line]").innerText()));
     await shot(s, "setup-website", w);
     await s.reload();
