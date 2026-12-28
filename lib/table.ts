@@ -254,7 +254,7 @@ import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMI
 import { displayCompanyName, LINK_NOTE, tidyCompanyName, withoutLinkNote } from "./companyDisplayName";
 import { namesAsideOn, nearStandIn, oldPortfolioReader, scrapKind, standInPhrase, withoutPageWords } from "./companyNet";
 import { bringBack, lookSteps, namesLine, portfolioName, settle, unsettle, type AsideKind } from "./notCompanies";
-import { noFacts } from "./emptyRow";
+import { noFacts as nothingKnown } from "./emptyRow";
 import { isTestConversation, madeUpMembers } from "./testRecords";
 import { cleanupLine, cleanupOff, cleanupTargets, noCounts, planCleanup, planEmpty, type CleanupMark, type CleanupPart } from "./testCleanupCore";
 import { outOfRoom } from "./keptDir";
@@ -7531,7 +7531,7 @@ function identityHidden(g: Graph, s: State, idx: MemberIndex, _tracks: Tracks, m
 
 /** Nothing is on file at this company but who it is (lib/emptyRow.ts). `seats`, `people`, `raises`: how many it has, by whoever has them at hand. */
 const bareAt = (s: State, c: CompanyNode, seats: number, people: number, raises: number, nowMs: number): boolean =>
-  !seats && !people && !raises && noFacts(s, c.id, (f) => !!live(c, s, f), nowMs);
+  !seats && !people && !raises && nothingKnown(s, c.id, (f) => !!live(c, s, f), nowMs);
 /**
  * Of these companies, the ones with nothing on file but who they are: each opens for 0 credits. The tables mark them by the
  * same rule (CompanyRec.empty), so a page never says free where an unlock would charge. Goes through the table once at most.

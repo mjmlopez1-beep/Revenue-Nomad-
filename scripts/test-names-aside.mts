@@ -202,6 +202,10 @@ console.log("\n1. 26,000 rows, 2,100 of them wrong");
   check("a second start changes nothing, to the byte", JSON.stringify(live) === after && Object.values(twice).every((n) => n === 0), twice);
   check("taking the switch away leaves the state as it was, to the byte", unsettle(live) && JSON.stringify(live) === before);
   check("  and says nothing changed the time after", !unsettle(live));
+  // What our own page reader wrote of a row is no member's. A client in a member's Money is.
+  const round = l.rows.find((r) => r.kind === "round" && !r.stays)!.id;
+  const staysWith = (more: object) => look(seed, stateOf(w, more)).look.rows.find((r) => r.id === round)?.stays ?? null;
+  eq("a page fact at a row, or a name taken off, keeps nothing; a client in a member's Money does", [staysWith({ siteFacts: { [round]: {} }, namesOffIds: [round] }), staysWith({ money: { mem_free: { clients: [{ companyId: round }] } } })], [null, "there"]);
 }
 
 /* ---------- 2. the starts, each a process of its own ---------- */

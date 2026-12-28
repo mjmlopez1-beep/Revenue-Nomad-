@@ -86,7 +86,7 @@ const NOT_THERE = new Set<string>([
   // Gone through one by one below.
   "companies", "engagements", "contacts", "values", "unlocks", "ledger", "network", "names", "actnow", "radar", "grow",
   // What our own readers wrote, and their runs.
-  "scan", "about", "websites", "leaders", "leadersRun", "leadersDaily", "leadersRemoved", "leaderDepartures", "leaderArrivals", "careerRoles", "salesBuild", "teamBuild", "pe",
+  "scan", "about", "websites", "leaders", "leadersRun", "leadersDaily", "leadersRemoved", "namesOffIds", "siteFacts", "leaderDepartures", "leaderArrivals", "careerRoles", "salesBuild", "teamBuild", "pe",
   "sellers", "deptHeadcount", "deptHeadcountRun", "headcount", "funding", "investors", "peopleSeen", "ownEmails", "ownSitesJob", "starterJob", "starterPeople", "starterSeats", "claimPilot",
   "keepsakes", "reputation", "repSync", "routeStats", "jobRuns", "spend", "sentLinks", "schedule", "stepFixes", "flags", "rev", "firmReview",
   // What Merlin showed or sent, and what the trial opened for nothing: seeing a row is not having something there.
