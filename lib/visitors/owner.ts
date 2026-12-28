@@ -17,10 +17,10 @@ import { REGIONS } from "../geo";
 import { hostOf } from "./core";
 
 /** Why a visit names no company. */
-export const RULED = ["abroad", "california", "home", "hosting", "vpn", "public", "guest", "ours", "peer", "unknown"] as const;
+export const RULED = ["abroad", "pacific", "california", "home", "hosting", "vpn", "public", "guest", "ours", "peer", "unknown"] as const;
 export type Ruled = (typeof RULED)[number];
 export const RULED_WORDS: Record<Ruled, string> = {
-  abroad: "Outside the United States", california: "California, not asked the paid source", home: "Home, mobile and internet providers", hosting: "Hosting and cloud", vpn: "VPNs and web filters",
+  abroad: "Outside the United States", pacific: "Pacific Time, never asked about", california: "California, not asked the paid source", home: "Home, mobile and internet providers", hosting: "Hosting and cloud", vpn: "VPNs and web filters",
   public: "Schools and government", guest: "Guest wifi, hotels, airports, shared offices", ours: "Revenue Nomad and Merlin", peer: "Other fractionals", unknown: "No company found",
 };
 /** What named a company: its network, with the company on file; the address's own name, on file; or two sources that agree. */

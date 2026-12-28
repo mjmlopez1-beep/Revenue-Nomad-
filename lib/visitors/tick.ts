@@ -9,7 +9,7 @@ import { FIXED_NAMES, emptyWatch, fixedPref, logAlert, pushInbox, type QueuedLin
 import { sweepLimits } from "../rateLimit";
 import { loadSeed, loadState, tableInternals, type Member } from "../table";
 import { POOL_DAYS, dayOf, deservesAlert } from "./core";
-import { visitorsOn } from "./env";
+import { visitorsOn, visitorsSeen } from "./env";
 import { makePool } from "./pool";
 import { lookingCount, visitorFacts, type VisitorFacts } from "./read";
 import { flushVisitors, forgetOld, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
@@ -42,6 +42,7 @@ export async function visitorsTick(nowMs = Date.now()): Promise<number> {
       actedAt = nowMs;
       await noteActed(nowMs);
     }
+    if (!visitorsSeen(await loadState())) return 0;
     await tellWeek(nowMs);
     return await tellToday(nowMs);
   } catch {

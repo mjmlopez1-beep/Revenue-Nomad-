@@ -9,6 +9,11 @@ import { inWorker } from "../worker/role";
 type Env = Record<string, string | undefined>;
 /** A member adding their own website: a second switch, off for the first release (revenuenomad.com alone). */
 export const visitorSitesOn = (env: Env = process.env): boolean => visitorsOn(env) && env.RN_VISITORS_SITES === "1";
+/**
+ * What a member may see of it: nothing at all until revenuenomad.com's line was first heard from (State.flags.siteHeard, set once by
+ * store.ts), since the line can only be added after the switch is on. Members who add their own website (RN_VISITORS_SITES) have a line without it.
+ */
+export const visitorsSeen = (s: { flags?: { siteHeard?: boolean } }, env: Env = process.env): boolean => visitorsOn(env) && (visitorSitesOn(env) || s.flags?.siteHeard === true);
 export const visitorsOn = (env: Env = process.env): boolean => env.RN_VISITORS === "1" && !!env.DATABASE_URL && env.NEXT_PHASE !== "phase-production-build" && !inWorker(env) && (visitorsInForce() || aheadOfPolicy(env));
 /** A suite's way round the policy: RN_VISITORS_POLICY=draft, with a database on this very machine. Nobody's real visits are ever in one. */
 const aheadOfPolicy = (env: Env): boolean => {

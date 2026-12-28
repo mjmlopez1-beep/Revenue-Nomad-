@@ -28,7 +28,7 @@ import { inWorker } from "../worker/role";
 import { giveWay } from "../stateCopy";
 import { spendOf } from "../worker/runs";
 import { visitorSitesOn, visitorsOn } from "./env";
-import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, dayOf, hostOf, inUsZone, monthOf, networkOf, publicAddress, settleFn, type Hit, type Settled, type VisitorPlan } from "./core";
+import { ADDRESS_PEOPLE_DAILY, COUNTS_KEEP_DAYS, KEY_RE, MEMBER_CREDITS_MAX, NAMES_MONTH_MAX, SHOWN_MAX, SITES_MAX, SLUG_RE, VISITORS_KEEP_DAYS, blockOf, dayOf, hostOf, inUsZone, isPacific, monthOf, networkOf, pacificAsked, publicAddress, settleFn, type Hit, type Settled, type VisitorPlan } from "./core";
 import { visitorPlan } from "./plan";
 import { nameKeyOf, whoseNetwork, type Ask, type Found, type How, type Kind, type OnFile, type Ruled } from "./owner";
 import { HIT_PRICE, KIND_PRICE, sourcesNow } from "./sources";
@@ -655,13 +655,13 @@ async function whose(address: string, hash: string, site: Site, payer: string, n
 
 /**
  * One visit the route let through. Nobody waits for it and it never throws. Asked in order, cheapest and most private first: the
- * place is on, the browser is on a United States time zone, the address can be known, and only then whose it is. One address at one
+ * place is on, the browser is on a United States time zone other than Pacific Time, the address can be known, and only then whose it is. One address at one
  * place is one visit a day in the counts, however many pages it opened.
  */
 export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.now()): Promise<void> {
   try {
     if (!visitorsOn() || !site.live || (site.kind === "profiles") !== !!hit.slug) return;
-    await markHeard(site.key, nowMs);
+    await markHeard(site, nowMs);
     if (!sourcesNow()) return;
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     const page = hit.slug ? (await (await visitorsPool()).query<{ fn: string; member: string; live: boolean }>("SELECT fn, member, live FROM visitor_pages WHERE key = $1 AND slug = $2", [site.key, hit.slug])).rows[0] : null;
@@ -686,6 +686,7 @@ export async function noteVisit(site: Site, hit: Hit, raw: string, nowMs = Date.
       tally(nowMs, what);
     };
     if (!inUsZone(hit.zone)) return count("ruled:abroad");
+    if (isPacific(hit.zone) && !pacificAsked()) return count("ruled:pacific");
     if (!address) return count("ruled:unknown");
     const found = await whose(address, hash, site, person, nowMs, seed, s);
     if (found.s !== "company") return count(found.s === "ruled" ? `ruled:${found.why}` : found.s);
@@ -716,12 +717,18 @@ export const fnOf = (s: State, m: { id: string; title?: string | null }): string
   return FUNCTIONS.includes(f) ? f : "";
 };
 /** The place's line works: the day it was last heard from. */
-async function markHeard(key: string, nowMs: number): Promise<void> {
+async function markHeard({ key, kind }: Site, nowMs: number): Promise<void> {
   const day = dayOf(nowMs);
+  if (kind === "profiles") await siteHeard();
   if (st.heard.get(key) === day) return;
   if (st.heard.size >= KNOWN_MAX) st.heard.clear();
   st.heard.set(key, day);
   await (await visitorsPool()).query("UPDATE visitor_sites SET heard = greatest(heard, $2::date) WHERE key = $1", [key, day]);
+}
+
+/** Revenue Nomad's site reported in: from here on members see Who's looking (env.ts visitorsSeen). Kept once, in the state, so every page is built anew with it. */
+async function siteHeard(): Promise<void> {
+  if (!(await loadState()).flags.siteHeard) await tableInternals.mutate((d) => void (d.flags.siteHeard = true));
 }
 
 /** Write what waits. Never throws. */

@@ -102,6 +102,11 @@ const US_ZONES = new Set(
 );
 export const inUsZone = (zone: string): boolean => US_ZONES.has(zone) || /^America\/(Indiana|Kentucky|North_Dakota)\/[A-Za-z_]+$/.test(zone) || /^US\/(Eastern|Central|Mountain|Pacific|Alaska|Hawaii|Arizona|East-Indiana|Michigan|Indiana-Starke|Aleutian)$/.test(zone);
 
+/** Pacific Time, by every name a browser on a United States time zone gives it (inUsZone knows no other). */
+export const isPacific = (zone: string): boolean => zone === "America/Los_Angeles" || zone === "US/Pacific";
+/** The owner's rule: nobody in California goes to Firecrawl. Which state an address is in is known only once it was sent, so a browser on Pacific Time is never looked up. RN_VISITORS_PACIFIC=1 lifts that. */
+export const pacificAsked = (env: Record<string, string | undefined> = process.env): boolean => env.RN_VISITORS_PACIFIC === "1";
+
 /** A public address, or null: private, shared and reserved ranges are unknown. IPv6 comes back in full, lower case. */
 export function publicAddress(raw: string): string | null {
   const t = raw.trim().toLowerCase().replace(/^::ffff:(?=\d+\.)/, "");

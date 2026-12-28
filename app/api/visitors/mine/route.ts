@@ -3,8 +3,8 @@ import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { bodyOf } from "@/lib/ownKeys";
-import { memberForToken, type Member } from "@/lib/table";
-import { visitorsOn } from "@/lib/visitors/env";
+import { loadState, memberForToken, type Member } from "@/lib/table";
+import { visitorsSeen } from "@/lib/visitors/env";
 import { lookingCount, lookingView } from "@/lib/visitors/read";
 import { addWebsite, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX, hostOf } from "@/lib/visitors/core";
@@ -17,13 +17,14 @@ const err = (message: string, status = 400) => NextResponse.json({ error: messag
 const AGAIN = "That didn't go through. Try again.";
 
 async function member(req: NextRequest): Promise<Member | Response> {
-  if (!visitorsOn()) return new Response(null, { status: 404, headers: NO_STORE });
+  if (!visitorsSeen(await loadState())) return new Response(null, { status: 404, headers: NO_STORE });
   return (await memberForToken(req.cookies.get("rn_table")?.value ?? null)) ?? err("You're signed out. Sign in again.", 401);
 }
 const answer = async (req: NextRequest, me: Member) => NextResponse.json(await lookingView(me, publicOrigin(req)), { headers: NO_STORE });
 
 /**
- * Crystal Ball's "Who's looking" (lib/visitors/read.ts lookingView): the signed-in member's own, and only theirs. 404 with RN_VISITORS off.
+ * Crystal Ball's "Who's looking" (lib/visitors/read.ts lookingView): the signed-in member's own, and only theirs. 404 with RN_VISITORS off, and until
+ * Revenue Nomad's site was first heard from.
  *
  * GET                                  the companies, and the places Merlin looks.
  * GET ?count=1                         { n }: the number on the tab.

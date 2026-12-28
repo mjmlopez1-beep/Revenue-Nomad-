@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "../legal/styles";
 import { PRIVACY_BEFORE, supportAddress } from "../legal/LegalShell";
 import { PrivacyView } from "./Privacy";
+import { POLICY_19 } from "@/lib/policy/core";
 import { sendOn } from "@/lib/send";
 import { rnLinkOn } from "@/lib/rnlink/client";
 
@@ -16,9 +17,9 @@ export const metadata: Metadata = {
 
 /**
  * The public Privacy Policy, linked from the landing page's footer, Your credits, the Google connect screens and the signing
- * page: the version people join with now. ?v=1.7 is the one that covers members who joined before it (lib/policy/core.ts).
+ * page: the version people join with now. ?v=1.9 is the one before it, for those who joined with that, and ?v=1.7 covers members who joined before 1.9 (lib/policy/core.ts).
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string | string[] }> }) {
   const { v } = await searchParams;
-  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} />;
+  return <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} />;
 }

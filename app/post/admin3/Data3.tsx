@@ -328,7 +328,7 @@ export function Data({ view, stats, report, refresh }: { view: View; stats: Admi
       </section>
       {panel ? <Jobs jobs={panel.jobs} timerOn={panel.timer.on} busy={busy} run={(r) => void run(r)} /> : null}
       {report ? <Full d={report.data} /> : null}
-      {view.me?.visitors ? <Looking /> : null}
+      {view.me?.visitorsAdmin ? <Looking /> : null}
     </>
   );
 }
