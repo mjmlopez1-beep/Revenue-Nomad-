@@ -450,6 +450,7 @@ check("a value showing without a paid flag is not an unlock", !recordsName.eng &
     ["a posting over 180 days old that nobody saw lately", of(post({ posted: day(300), opened: day(290), lastSeen: `${day(60)}T06:00:00.000Z` })), "Posting on file | The job posting on file here is over 180 days old.", false],
     ["a real member story about a full-time hire", of(eng({ function: val("Sales"), type: val("Full-time") }, { source: "Member success story" })), "Full-time only | 1 member story mentions them. Add the seat and the score goes up.", false],
     ["a full-time seat from another source is no story", of(eng({ function: val("Sales"), type: val("Full-time") }, { source: "Clay" })), "Full-time only | 1 full-time seat is on file here, and no fractional hire yet.", false],
+    ["a member story beside a full-time seat is still mentioned", of([eng({ function: val("Sales"), type: val("Full-time") }, { source: "Clay" }), eng({ function: val("Finance"), type: val("Full-time") }, { source: "Member success story" })]), "Full-time only | 1 member story mentions them. Add the seat and the score goes up.", false],
     ["a seat waiting for a second member", of(eng({ function: val("Sales") }, { source: "Member added", unconfirmed: true })), "Unconfirmed seat | 1 unconfirmed seat is on file here.", false],
     ["a posting the scan still lists reads as before", of(post(), { open: 1, hiring: ["Finance"] } as never), "Hiring now | 1 open role now", true],
     ["a fractional hire reads as before", of(eng({ function: val("Sales"), type: val("Fractional") }, { source: "Member success story" }), { fractional: 1, functions: ["Sales"] } as never), "Past seat | 1 fractional seat in Sales", false],
@@ -459,6 +460,8 @@ check("a value showing without a paid flag is not an unlock", !recordsName.eng &
     check(`${what}: ${want}`, says(i) === want, says(i));
     check(`${what}: ${hot ? "is" : "is not"} a hiring now signal`, hiringSignal(i) === hot);
   }
+  const line = buyingSignals(cases[0][1], { function: "Finance" }).find((g) => g.key === "hiringNow")!.value;
+  check('beside "Posting on file" the signal says no role is open now, never that none is on file', line === "No role open now", line);
 }
 
 /* ---------- Your seats: what is still missing ---------- */

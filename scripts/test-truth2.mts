@@ -63,6 +63,7 @@ const seed = {
     co("c_said", "Brackenridge Tools", { hq: "Dallas, Texas" }),
     co("c_paid", "Copperline", { hq: "Denver, Colorado" }),
     co("c_off", "Windlesham", { hq: "Denver, Colorado" }),
+    co("c_old", "Hollowbrook", { hq: "Denver, Colorado" }),
     co("c_part", "Thistledown", { hq: "Denver, Colorado" }),
     co("c_blank", "Marrowstone"),
     co("c_two", "Alderwick"),
@@ -1279,6 +1280,29 @@ await again();
   await withParts("pay", async () => {
     await read("c_blank", "Marrowstone", "Marrowstone is headquartered in Reno, Nevada. We are a team of 20 people.");
     eq("the pay part alone: nothing of the company moves, and postings are read", [cell("c_blank", "hq"), cell("c_blank", "employees")], ["Denver, Colorado", "51–200"]);
+  });
+
+  /* An old removal of a name a member had added, and the same person on the company's own website, whose email a member paid for. */
+  await withParts("0", async () => {
+    await read("c_old", "Hollowbrook", "Hollowbrook makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "VP of Marketing"]], iso(9));
+    const site = T.leaderPersonId("c_old", "Marcus Bell");
+    await T.mutate((s) => {
+      s.contacts.push({ id: "p_added", companyId: "c_old", engagementId: null, by: "m2", at: iso(8) } as never);
+      s.values["p_added.name"] = { value: "Marcus Bell", by: "m2", at: iso(8), status: "removed" } as never;
+      s.values[`${site}.email`] = { value: "marcus@hollowbrook.test", by: "m2", at: iso(7), status: "live" } as never;
+      s.unlocks[`${site}.email`] = ["m1"];
+      s.ledger.push({ memberId: "m1", delta: -3, reason: "unlock", ref: `${site}.email`, at: iso(6) } as never);
+    });
+    // As a first start does: the list is made from what was removed before.
+    await T.mutate((s) => T.markBefore(s, seed0));
+    await again();
+    const emails = () => info("c_old").people.map((x) => (x.p.cells as Record<string, { v?: string }>).email?.v).filter(Boolean);
+    eq("switch off: an old removal of a name a member added hides nobody on the company's website, and a paid email stays", [(await loadState()).namesOffIds?.includes("p_added"), people("c_old").includes("Marcus Bell"), emails()], [true, true, ["marcus@hollowbrook.test"]]);
+    await t.nameOffByName("Marcus Bell", "Hollowbrook");
+    await again();
+    eq("switch off: whoever asked for their own name to go is hidden, their email too", [people("c_old").filter((n) => /Bell/.test(n)), emails()], [[], []]);
+    await read("c_old", "Hollowbrook", "Hollowbrook makes wire.", [["Renee Oduya", "Chief Executive Officer"], ["Marcus Bell", "Chief Revenue Officer"]], iso(4));
+    eq("  and stays hidden at the next read, under another title", people("c_old").filter((n) => /Bell/.test(n)), []);
   });
 
   /* Off again after a night with it on: the narrower reader's list is no news. */

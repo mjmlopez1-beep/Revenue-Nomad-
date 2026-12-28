@@ -694,8 +694,8 @@ export function leftKind(e: EngagementRec): LeftSeat {
   return type && !FRACTIONAL_TYPES.includes(type) ? "fulltime" : "seat";
 }
 const LEFT_LABEL: Record<LeftSeat, string> = { unseen: "Posting on file", posting: "Posting on file", closed: "Posting closed", unconfirmed: "Unconfirmed seat", story: "Full-time only", fulltime: "Full-time only", seat: "Seat on file" };
-/** What speaks for the company when nothing better is on file: a posting first, then a full-time seat, a story, any other seat, an unconfirmed one. */
-const LEFT_ORDER: readonly LeftSeat[] = ["unseen", "posting", "closed", "fulltime", "story", "seat", "unconfirmed"];
+/** What speaks for the company when nothing better is on file: a posting first, then a member story, a full-time seat, any other seat, an unconfirmed one. */
+const LEFT_ORDER: readonly LeftSeat[] = ["unseen", "posting", "closed", "story", "fulltime", "seat", "unconfirmed"];
 export function leftOver(i: Pick<CoInfo, "engs">): LeftSeat {
   const has = new Set(i.engs.map(leftKind));
   return LEFT_ORDER.find((k) => has.has(k)) ?? "seat";

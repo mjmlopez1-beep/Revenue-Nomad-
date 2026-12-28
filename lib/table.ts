@@ -20305,9 +20305,10 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
       // The same with a degree behind the name on one side only ("Marcus Bell Ph.D.").
       const plain = partOn("people") ? plainNameKey(l.name) : "";
       if (plain && here.some((p) => plainNameKey(valueOf(p, s, "name")?.value ?? "") === plain)) continue;
-      // An admin took this person's name off here: another title, or a degree behind the name, does not bring them back.
-      off ??= namesTakenOff(s, g);
-      if (off.size && ownKeys(l.name).some((k) => off!.get(k)?.some((x) => x.companyId === cid || x.id === leaderPersonId(cid, x.name)))) continue;
+      // An admin took this person's name off here: another title, or a degree behind the name, does not bring them back (the
+      // people part alone: without it whoever paid for them keeps them. Remove my name is nameKeptOff above, switch or not).
+      if (partOn("people")) off ??= namesTakenOff(s, g);
+      if (partOn("people") && off?.size && ownKeys(l.name).some((k) => off!.get(k)?.some((x) => x.companyId === cid || x.id === leaderPersonId(cid, x.name)))) continue;
       const id = leaderPersonId(cid, l.name);
       if (g.contacts.has(id)) continue;
       const node: PersonNode = {
