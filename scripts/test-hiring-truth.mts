@@ -66,7 +66,7 @@ for (const [t, want] of [
   ["Fractional Finance", true], ["Interim Operations", true], ["Fractional HR", true], ["Interim People Leader", true], ["Fractional Technology (Contract)", true], ["Fractional Legal", true],
   ["Fractional Finance Lead", true], ["Interim Operations Lead", true], ["Interim Finance Leader", true], ["Fractional Product Leader", true], ["Finance", true], ["Operations", true],
   ["Interim Shift Lead", false], ["Fractional Payroll", false], ["Part-time Finance", false], ["Team Lead", false], ["Shift Lead", false], ["Tech Lead", false], ["Fractional Bookkeeper", false], ["Fractional Finance Manager", false], ["Interim Operations Coordinator", false], ["Interim Nurse", false],
-  ["Interim Caregiver", false], ["Fractional Consultant", false], ["Fractional Product Designer", false], ["Interim Teacher", false],
+  ["Interim Caregiver", false], ["Interim Team Lead", false], ["Interim Help Desk", false], ["Fractional Consultant", false], ["Fractional Product Designer", false], ["Interim Teacher", false],
 ] as const) {
   const r = job(t);
   eq(`${want ? "a leader's seat" : "not one"}: ${t}`, [keepsNonGtm(t, null, "Fractional"), isLeaderSeat(t, "Fractional"), !!r.role], [want, want, want]);

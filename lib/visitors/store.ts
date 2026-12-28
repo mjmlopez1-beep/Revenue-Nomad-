@@ -208,7 +208,7 @@ export async function siteByKey(key: string): Promise<Site | null> {
 const newKey = () => `v_${randomBytes(18).toString("base64url")}`;
 
 export type Added = { ok: true; key: string } | { ok: false; why: "off" | "website" | "full" | "heard" } | ({ ok: false; why: "company" } & SiteCompany);
-/** The company on file whose website a member added. `tie`: what it is to them ("your client"), which always stops it. Null: they are asked whether the firm is their own. */
+/** The company on file whose website a member added, by its name ("This company" when it is one of theirs that is locked for them). `tie`: what it is to them ("your client"), which always stops it. Null: they are asked whether the firm is their own. */
 export interface SiteCompany {
   company: string;
   tie: string | null;
@@ -243,7 +243,12 @@ export function companyOfSite(seed: Seed, s: State, member: string, site: string
   const tie = tieTo(seed, s, member, id);
   const mail = T.memberIndex(seed, s).byId.get(member)?.email ?? "";
   if (!tie && (own || [...ownDomains(mail)].some((d) => site === d || site.endsWith(`.${d}`)))) return null;
-  return { company: T.graph(seed, s).companies.get(id)?.name || at, tie };
+  const g = T.graph(seed, s);
+  const idx = T.memberIndex(seed, s);
+  const me = idx.byId.get(member);
+  // One of theirs that is still locked for them (a target they added before opening it) is never confirmed by its name.
+  const locked = !!tie && !!me && T.identityHidden(g, s, idx, T.tracksOf(seed, s), me, id);
+  return { company: locked ? "This company" : g.companies.get(id)?.name || at, tie };
 }
 /**
  * A member's own website. The same one again gives the key it has. `instead`: one of theirs that was typed wrong, while nothing was ever

@@ -1873,8 +1873,14 @@ try {
       const ties: string[] = [];
       for (const stage of ["reach", "proposal", "won", "lost"]) (await deal(stage), ties.push(await add("m_f3", "fernhill.example", { mine: true })));
       const held = sitesOf((await mine("m_f3")).j).find((p: Any) => p.website === "fernhill.example");
+      // The same company once they have unlocked it, and locked again.
+      const unlock = (on: boolean) => t.tableInternals.mutate((d) => { const u = (d as Any).unlocks; u["c_fern.identity"] = (u["c_fern.identity"] ?? []).filter((x: string) => x !== "m_f3").concat(on ? ["m_f3"] : []); });
+      await deal("reach");
+      const byName: string[] = [];
+      for (const on of [true, false]) (await unlock(on), byName.push(await add("m_f3", "fernhill.example", { mine: true }), String(sitesOf((await mine("m_f3")).j).find((p: Any) => p.website === "fernhill.example").company)));
+      check("a locked company in their pipeline is never confirmed by its name, in the answer or at its place; one they unlocked is", byName.join("|") === "Fernhill Data is your target. Add your own website.|Fernhill Data|This company is your target. Add your own website.|This company", byName);
       await deal(null);
-      check("a company in their pipeline is refused whatever they answered, by what it is to them, and a website that was on stops", ties.join("|") === "Fernhill Data is your target. Add your own website.|Fernhill Data is your target. Add your own website.|Fernhill Data is your client. Add your own website.|Fernhill Data is in your pipeline. Add your own website." && held.on === false && held.tie === "in your pipeline", [ties, held]);
+      check("a company in their pipeline is refused whatever they answered, by what it is to them, and a website that was on stops", ties.join("|") === "This company is your target. Add your own website.|This company is your target. Add your own website.|This company is your client. Add your own website.|This company is in your pipeline. Add your own website." && held.on === false && held.tie === "in your pipeline", [ties, held]);
       const called = t.tableInternals.memberIndex(await t.loadSeed(), await t.loadState()).byId.get("m_f3")!.name;
       const seat = (type: string | null, status = "Active", end: string | null = null) => t.tableInternals.mutate((d) => {
         const x = d as Any;

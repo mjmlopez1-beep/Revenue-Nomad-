@@ -277,17 +277,20 @@ try {
     await shot(p, "pro-list", w);
     if (!phone) {
       const btn = p.getByRole("button", { name: /^Time: / });
+      // Focus moves a frame after the menu shows or goes, so it is waited for, up to 3 seconds: it must come to this very one.
+      const focused = (q: string) => p.waitForFunction((at) => !!document.activeElement?.matches(at), q, { timeout: 3000 }).then(() => true, () => false);
+      const PICKED = '[role=menu][aria-label="Time"] [role=menuitemradio][aria-checked="true"]';
       await btn.focus();
       await p.keyboard.press("Enter");
       const menu = p.getByRole("menu", { name: "Time" });
       await menu.waitFor();
-      check("the time menu opens by keyboard on what is picked", (await p.evaluate(() => document.activeElement?.getAttribute("aria-checked"))) === "true" && (await menu.getByRole("menuitemradio").count()) === 4);
+      check("the time menu opens by keyboard on what is picked", (await focused(PICKED)) && (await menu.getByRole("menuitemradio").count()) === 4 && (await p.locator(PICKED).count()) === 1);
       if (SHOTS) await shot(p, "pro-time", w, false);
       await p.keyboard.press("Escape");
-      check("Escape closes it and gives the button back", (await menu.count()) === 0 && (await btn.evaluate((e) => e === document.activeElement)));
+      check("Escape closes it and gives the button back", (await focused('button[aria-haspopup=menu][aria-label^="Time: "]')) && (await menu.count()) === 0);
       await p.keyboard.press("Enter");
       await menu.waitFor();
-      await sleep(150);
+      check("opened again, it is on what is picked again", await focused(PICKED));
       await p.keyboard.press("ArrowDown");
       await p.keyboard.press("Enter");
       await sleep(300);
@@ -341,6 +344,8 @@ try {
       const left = await names(p);
       return { tapped, gone: before.filter((n) => !left.includes(n)) };
     };
+    /** A row that was taken out is in the list again, waited for up to 3 seconds. */
+    const back = (name: string) => p.locator("[data-looking-row]", { hasText: name }).waitFor({ timeout: 3000 }).then(async () => (await names(p)).includes(name), () => false);
     if (!phone) {
       for (const which of ["Not a fit", "Wrong company"]) {
         await p.locator("[data-looking-row]", { hasText: "Tidewell" }).click();
@@ -348,8 +353,8 @@ try {
         const x = await twice(which);
         check(`a quick double tap on ${which} takes out one company, never the next`, same(x.gone, ["Tidewell"]) && x.tapped[1]?.startsWith("Halcyon") && x.tapped[2] === "true", x);
         await p.locator(".toast").getByRole("button", { name: "Undo" }).first().click();
-        await sleep(900);
-        check(`and Undo brings it back (${which})`, (await names(p)).includes("Tidewell"));
+        check(`and Undo brings it back (${which})`, await back("Tidewell"));
+        await sleep(600);
       }
     }
     // Not a fit, and its Undo.
@@ -358,8 +363,9 @@ try {
     await p.getByRole("button", { name: "Undo" }).first().waitFor();
     check("Not a fit takes the row out", !(await names(p)).includes("Tidewell"));
     await p.getByRole("button", { name: "Undo" }).first().click();
+    check("and Undo puts it back", await back("Tidewell"), await names(p));
+    // Taps are left alone for half a second after a row goes (useStill): no hand is this quick, the check is.
     await sleep(600);
-    check("and Undo puts it back", (await names(p)).includes("Tidewell"), await names(p));
     // Filters.
     const pick = async (chip: string) => {
       if (!phone) return p.locator(".l2-wide").getByRole("button", { name: chip }).click();
@@ -581,6 +587,8 @@ try {
     await listed(p);
     const said = await p.locator("[data-looking]").innerText();
     check("before Revenue Nomad reports in: the website comes first, with the one main button, and the profile says its visits come soon", (await h1(p)) === "See which companies look at your website." && /Your website[\s\S]*Add your website[\s\S]*Revenue Nomad profile[\s\S]*Visits to it come to Merlin soon/.test(said) && !/buyers find you there|first visit/.test(said) && (await p.locator("[data-looking] .m-btn-primary").allInnerTexts()).join() === "Add your website", said);
+    const row = await p.locator(".l2-places li", { hasText: "Your website" }).evaluate((li) => { const [b, d, r] = [li.querySelector("button")!, li.querySelector("div")!, li].map((e) => e.getBoundingClientRect()); return { below: b.top >= d.bottom - 1, wide: b.width >= r.width - 1, words: Math.round(d.width) }; });
+    check(`Add your website at ${w}: ${w < 500 ? "the button has its own line, and the words the row's width" : "the button stands beside its words"}`, w < 500 ? row.below && row.wide && row.words > 220 : !row.below && !row.wide, row);
     await shot(p, "early", w);
     await p.context().close();
     const h = await open("none", w, "/");
