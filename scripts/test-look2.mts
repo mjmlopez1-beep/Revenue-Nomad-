@@ -405,11 +405,16 @@ try {
     await s.getByRole("button", { name: "Add my website" }).click();
     await s.locator("[data-look-line]").waitFor();
     check("one card of steps at a time", (await s.locator("[data-look-find]").count()) === 0);
-    check("a website alone is enough: the line to paste, and the words for its privacy page", (await h1(s)) === "Merlin will tell you when a company looks." && /privacy page/.test(await s.locator("[data-look-line]").innerText()));
+    check("a website alone is enough: the line to paste, and the words for its privacy page", (await h1(s)) === "Merlin starts once the line is on your website." && /privacy page/.test(await s.locator("[data-look-line]").innerText()));
     await shot(s, "setup-website", w);
     await s.reload();
     await listed(s);
     check("and it is there after a refresh", (await s.locator("[data-look-line]").count()) === 1);
+    await db.query("UPDATE visitor_sites SET heard = now() WHERE member = 'mem_none'");
+    await s.reload();
+    await listed(s);
+    check("the line was heard from: it says so, with the alerts to choose", (await h1(s)) === "Merlin will tell you when a company looks." && (await s.locator("[data-looking]").innerText()).includes("Your website is on") && (await s.getByRole("button", { name: "Choose alerts" }).count()) === 1, await s.locator("[data-looking]").innerText());
+    await shot(s, "setup-on", w);
     await s.context().close();
   }
   check("no error on any page", problems.length === 0, problems.slice(0, 5));

@@ -413,7 +413,7 @@ function RowBtn({ x, show, today, on, logo, onClick }: { x: Shown; show: Show; t
       <span className="l2-t">
         <b>
           {name}
-          {x.r?.client ? <i className="l2-client">{CLIENT_WORDS[x.r.client]}</i> : null}
+          {x.r?.client ? <> <i className="l2-client">{CLIENT_WORDS[x.r.client]}</i></> : null}
         </b>
         <small>{sub ? `${sub} · ${lastWords(x)}` : lastWords(x)}</small>
       </span>

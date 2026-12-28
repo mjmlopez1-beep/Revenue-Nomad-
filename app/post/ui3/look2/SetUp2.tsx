@@ -48,9 +48,10 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const editing = !!waits && !waits.connected && edit === waits.id;
   const cases = !c.me.soon?.keys.includes("evidence") && (!c.me.plan || !!c.me.plan.canClose);
   const links = view.look2?.links ?? 0;
-  const on = view.places.some((p) => p.linked && p.on);
+  /** A website looks for nobody until its line was heard from: until then nothing says it is on. */
+  const on = view.places.some((p) => p.linked && p.on && (p.kind === "profile" || p.connected));
   const settled = view.places.some((p) => p.status === "working" && p.settled);
-  const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : "See which companies look at you.";
+  const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : "See which companies look at you.";
   const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nPlease add this to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}` : null;
   const copy = (words: string, said: string) => void copyText(words).then((ok) => toast(ok ? said : words, !ok));
   const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
