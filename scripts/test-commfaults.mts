@@ -114,7 +114,7 @@ async function pages() {
     };
     const box = async (l: { boundingBox(): Promise<{ x: number; y: number; width: number; height: number } | null> }) => (await l.boundingBox())!;
     /** Every button in it is whole: no words cut, and none on two lines. */
-    const cutIn = (l: any) => l.evaluate((el: Element) => [...el.querySelectorAll("button, .btn, .m-btn")].filter((b) => b.scrollWidth > b.clientWidth + 1 || b.getBoundingClientRect().height > 60).map((b) => (b as HTMLElement).innerText));
+    const cutIn = (l: any) => l.evaluate((el: Element) => [...el.querySelectorAll("button, .btn, .m-btn")].filter((b) => [b, ...b.querySelectorAll("*")].some((x) => x.clientWidth > 0 && x.scrollWidth > x.clientWidth + 1) || b.getBoundingClientRect().height > 60).map((b) => (b as HTMLElement).innerText));
 
     const w = await open(1440);
     await w.go(`?p=pods&pod=${POD.four}&pv=talk`, ".pd-talk");
@@ -131,7 +131,6 @@ async function pages() {
     {
       const t = await w.p.locator("main").innerText();
       check("alone in a pod: no line that compares it with itself", !/alone\. Together/i.test(t), t.slice(0, 500));
-      check("Overview: a card only the member sees has no pod line under it", !(/Only you see this/i.test(t) && /Only your pod sees this/i.test(t)), t.slice(-400));
     }
     for (const [q, name] of [["pv=all", "the list of pods"], [`pod=${POD.solo}&pv=settings`, "the pod's settings"], [`pod=${POD.solo}&pv=invite`, "the invite page"], [`pod=${POD.solo}&pv=talk`, "Talk"]]) {
       await w.go(`?p=pods&${q}`, "main h1, main h2, main h3");
@@ -157,6 +156,7 @@ async function pages() {
     {
       const t = await w.p.locator("main").innerText();
       check("an invite link past its end says when it ended, never that it was turned off", /Your link ended/.test(t) && !/link is off/.test(t), t.slice(0, 500));
+      check("the invite page: a card only the member sees, and no line that the pod sees it", /Only you see this/i.test(t) && !/Only your pod sees this/i.test(t), t.slice(-300));
       await w.p.getByRole("button", { name: "Renew link" }).first().click();
       await w.p.getByText(/Your link works until/).first().waitFor({ timeout: 10_000 }).catch(() => {});
       check("Renew link gives one that works", /Your link works until/.test(await w.p.locator("main").innerText()), (await w.p.locator("main").innerText()).slice(0, 400));
@@ -181,7 +181,6 @@ async function pages() {
       const left = await box(w.p.locator(".ms2-left"));
       const words = await w.p.locator(".ms2-left").evaluate((el: Element) => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().bottom; });
       check("someone who left: the line has room under it", left.y + left.height - words >= 12, { left, words });
-      check("someone who left: no panel about nobody", (await w.p.locator(".ms2-dt").count()) === 0);
     }
     await w.p.getByText("Good to have you here").first().click();
     await w.p.waitForTimeout(500);
@@ -222,6 +221,19 @@ async function pages() {
       const over = await big.p.locator(".pd-col").last().evaluate((el: Element) => { let x: Element | null = el.parentElement; while (x && x.scrollWidth <= x.clientWidth + 1) x = x.parentElement; return !!x; });
       check("the whole board shows on a wide screen, Won included", last.x + last.width <= 2380 && !over, { last, over });
     }
+    await big.go("?p=referrals", "main button");
+    await big.p.getByRole("button", { name: "See partners" }).first().click();
+    await big.p.locator(".cm-pcard").first().waitFor();
+    const cut: string[] = [];
+    for (const c of await big.p.locator(".cm-pcard").all()) cut.push(...(await cutIn(c)));
+    check("referral partners on a wide screen: no button's words are cut or on two lines", !cut.length, cut);
+    await big.go("?p=messages", ".ms2-rows button");
+    await big.p.getByText("Dana Whitmade").first().click();
+    await big.p.waitForTimeout(600);
+    const forDana = await big.p.locator(".ms2-dt").count();
+    await big.p.getByText("Next week works").first().click();
+    await big.p.waitForTimeout(600);
+    check("someone who left: the panel about a person is there for others, and closed for them", forDana === 1 && (await big.p.locator(".ms2-dt").count()) === 0, { forDana });
     await big.ctx.close();
 
     // People first: the pipeline's read is held, so the cards can't be worked out, and the list is there all the same.

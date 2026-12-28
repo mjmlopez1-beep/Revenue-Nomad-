@@ -375,8 +375,10 @@ async function browser(seed: Seed, made: Awaited<ReturnType<typeof setup>>) {
     await pg.click('[data-view="pods"]');
     await settle(pg);
     check("Pods again: the same pod", q(pg).get("pod") === made.A, pg.url());
-    check("Pods again: the same section", q(pg).get("pv") === "board", pg.url());
-    check("Pods again: the same filter", (await pg.locator('button[aria-pressed="true"]', { hasText: /^Mine$/ }).count()) === 1);
+    check("Pods again: on its Overview, what is new first", !q(pg).get("pv") && (await pg.locator(".pr-sec.on").getAttribute("data-sec")) === "overview", pg.url());
+    await pg.click('.pr-sec[data-sec="board"]');
+    await settle(pg);
+    check("Pods again: the Board keeps its filter", (await pg.locator('button[aria-pressed="true"]', { hasText: /^Mine$/ }).count()) === 1);
     await pg.locator("button", { hasText: /^All$/ }).first().click();
     await settle(pg, 400);
     // Settings from the rail.
