@@ -1890,10 +1890,10 @@ part("10. What stays private");
 
   check("the download names no Money at all", !("money" in ((await T.exportState()) as object)));
   check("nothing about it is in the server's log, in this whole run", !logged.some((l) => SECRET.some((w) => l.includes(w)) || /Coppervale|Norwood|8,500/.test(l)), logged.find((l) => /Coppervale|Norwood|8,500/.test(l)));
-  // Nobody else reads it: the record is named in a few places of the whole app.
+  // Nobody else reads it: the record is named in a few places of the whole app (lib/policy/yeses.ts: only whether they said yes to reading SOWs).
   const files = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
   const readers = [...files("lib"), ...files("app")].filter((f) => /\b(?:s|d|st|state|draft|served|now|cur|next)\??\.money\b(?!\s*:)/.test(readFileSync(path.join(ROOT, f), "utf8").replace(/^\s*(?:\*|\/\/).*$/gm, "")));
-  check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|moneyWins|table)\.ts$|^lib\/moneySow\//.test(f)), readers);
+  check("only Money itself and the account's own list of records read it", readers.length > 1 && readers.every((f) => /^lib\/(?:moneyStore|moneyWins|table|policy\/yeses)\.ts$|^lib\/moneySow\//.test(f)), readers);
   const other = [await tap({ op: "removeClient", client: ids.Coppervale }, "DANA"), await tap({ op: "wonTerms", deal: "mo_lark", signed: true }, "DANA"), await tap({ op: "undo", id: (await book())!.taps!.at(-1)!.id }, "DANA")];
   check("another member can't touch it, and learns nothing by trying", other.every((r) => !r.ok) && !JSON.stringify(other).includes("Coppervale") && !(await book("DANA")) && (await book())!.clients.length === 5, other.map((r) => r.say));
 

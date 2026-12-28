@@ -395,13 +395,13 @@ async function main() {
   const page = renderToStaticMarkup(React.createElement(DF.DataFlows));
   check(
     "the data page answers the four questions",
-    ["When an AI model is used", "train someone&#x27;s AI model", "Who receives what", "Who can switch it off"].every((t) => page.includes(t)),
+    ["What Anthropic writes and reads for Merlin", "train someone&#x27;s model", "Who receives what", "Who can switch it off"].every((t) => page.includes(t)),
     page.slice(0, 300),
   );
-  check("it says when an AI model is used, that each is off until agreed and nothing trains on it, and Google's Limited Use", page.includes("off until the member agrees") && page.includes("Anthropic&#x27;s API") && page.includes("is not used to train its models") && page.includes("Limited Use") && page.includes("never used to train AI models"));
+  check("it says when words go to Anthropic, that each use is off until agreed and nothing trains on it, and Google's Limited Use", page.includes("each use is off until the member says yes") && page.includes("Anthropic&#x27;s API") && page.includes("is not used to train its models") && page.includes("Limited Use") && page.includes("never used to train AI models"));
   check(
     "it names every outside service",
-    ["Company websites", "Job boards", "SEC EDGAR", "Google", "Resend", "Stripe", "Slack", "Backup storage", "Railway", "AI assistants"].every((t) => page.includes(t)),
+    ["Company websites", "Job boards", "SEC EDGAR", "Google", "Resend", "Stripe", "Slack", "Backup storage", "Railway", "Anthropic", "Claude, ChatGPT or another app"].every((t) => page.includes(t)),
   );
   check("no owner notes, no LinkedIn, no em dashes on the public page", !/To confirm|linkedin|—/i.test(page), (page.match(/.{40}(To confirm|linkedin|—).{40}/i) ?? [])[0]);
   const { readFileSync } = await import("node:fs");

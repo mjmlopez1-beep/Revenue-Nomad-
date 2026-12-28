@@ -9,7 +9,7 @@
  *   npx next build && npx tsx scripts/test-changes-web.mts      PICS=<folder> keeps the pictures
  */
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -24,6 +24,15 @@ const BASE = `http://localhost:${PORT}`;
 const dir = mkdtempSync(path.join(tmpdir(), "rn-changes-web-"));
 const FILE = path.join(dir, "intel.json");
 W.writeWorld(dir);
+{
+  // Two who joined with a version that already covers them: the policy is updated, and that is all their card says.
+  const s = JSON.parse(readFileSync(FILE, "utf8"));
+  const at = new Date(Date.now() - 86_400_000).toISOString();
+  s.grow = { ...(s.grow ?? {}), agreed: { ...(s.grow?.agreed ?? {}), [W.ID.TRIAL]: { v: "1.10", at, how: "join" }, [W.ID.FREE]: { v: "1.9", at, how: "join" } } };
+  s.aiDrafts = { ...(s.aiDrafts ?? {}), [W.ID.TRIAL]: at };
+  s.evidenceAi = { ...(s.evidenceAi ?? {}), [W.ID.TRIAL]: at };
+  writeFileSync(FILE, JSON.stringify(s));
+}
 let passed = 0;
 let failed = 0;
 const check = (name: string, ok: boolean, got?: unknown) => {
@@ -141,6 +150,36 @@ try {
   await x.reload({ waitUntil: "load" });
   await nap(4000);
   check("...after a reload too", (await x.locator(CARD).count()) === 0);
+  console.log("\nThe policy is updated");
+  for (const [w, h, who] of [[1440, 900, "TRIAL"], [390, 844, "FREE"]] as const) {
+    const p = await open(W.TOK[who], w, h);
+    await p.goto(`${BASE}/`, { waitUntil: "load" });
+    const card = p.locator(CARD);
+    await card.waitFor({ timeout: 60_000 });
+    await card.evaluate((e: Element) => window.scrollTo(0, e.getBoundingClientRect().top + scrollY - innerHeight / 4));
+    const text = (await card.innerText()).split("\n").map((x: string) => x.trim()).filter(Boolean);
+    check(`${w}: the note, whole, two buttons, nothing to agree to`, JSON.stringify(text) === JSON.stringify(["Privacy", "The privacy policy is updated.", "Nothing to agree to. See what changed.", "See settings", "Not now"]), text);
+    await nap(700);
+    if (PICS) await p.screenshot({ path: path.join(PICS, `policy-card-${w}.png`) });
+    if (w > 500) {
+      await card.getByRole("button", { name: "See settings" }).click();
+      const read = p.locator("#yeses");
+      await read.waitFor({ timeout: 30_000 });
+      await nap(900);
+      check("See settings opens Privacy at the policy's own row, which links what changed", (await read.getAttribute("href")) === "/privacy#changes" && (await read.evaluate((e: Element) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })));
+      if (PICS) await p.screenshot({ path: path.join(PICS, `policy-settings-${w}.png`) });
+      const rows = () => p.locator('button[aria-label^="Take it back"]');
+      check("each yes they gave has its own button", (await rows().count()) === 2, await rows().count());
+      await rows().first().click();
+      check("one tap takes that one back, and it is saved", (await until(() => !JSON.parse(readFileSync(FILE, "utf8")).aiDrafts?.[W.ID[who]])) && !!JSON.parse(readFileSync(FILE, "utf8")).evidenceAi?.[W.ID[who]] && (await rows().count()) === 1, await rows().count());
+      if (PICS) await p.screenshot({ path: path.join(PICS, `policy-settings-after-${w}.png`) });
+    } else await card.getByRole("button", { name: "Close" }).click();
+    check(`${w}: closed for good, and what they agreed to is unchanged`, (await until(() => !!kept(W.ID[who])?.closed?.policy)) && JSON.parse(readFileSync(FILE, "utf8")).grow.agreed[W.ID[who]].v === (who === "TRIAL" ? "1.10" : "1.9"));
+    await p.goto(`${BASE}/`, { waitUntil: "load" });
+    await nap(4000);
+    check(`${w}: not back after a reload`, (await p.locator(CARD).count()) === 0);
+    await p.context().close();
+  }
   check("no page errors", !errors.length, [...new Set(errors)]);
 } catch (e) {
   failed++;

@@ -146,7 +146,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
                   long it is kept</a> is in version {PRIVACY_VERSION}. Until your day comes, Merlin counts how it is used as totals only.
                 </p>
                 <p className="cl-p">
-                  Merlin also tells you which companies looked at your Revenue Nomad profile, {LOOKED_WHEN}. If you linked it before {STARTS}, that starts for you without another step. You can turn
+                  Merlin also tells you which companies looked at your Revenue Nomad profile, {LOOKED_WHEN}. If you linked it before {STARTS_110}, that starts for you without another step. You can turn
                   it off in Crystal Ball, under Who&apos;s looking. <a href="/privacy#visitors">What it keeps and who sees it</a> is in version {PRIVACY_VERSION}.
                 </p>
                 <p className="cl-p">
@@ -918,8 +918,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           </>
         ) : next ? (
           <>
-            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined with version {POLICY_110.version} or{" "}
-            {POLICY_19.version}, <a href={`/privacy?v=${POLICY_110.version}`}>version {POLICY_110.version}</a> or <a href={`/privacy?v=${POLICY_19.version}`}>version {POLICY_19.version}</a> covers you. If you joined before that, <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> covers you, with{" "}
+            This version covers people who agreed to it when they joined Merlin, from {STARTS}. If you joined with an earlier version, that version covers you. It is <a href={`/privacy?v=${POLICY_110.version}`}>version {POLICY_110.version}</a> for people who joined from {STARTS_110}, <a href={`/privacy?v=${POLICY_19.version}`}>version {POLICY_19.version}</a> for people who joined from {STARTS_19}, and <a href={`/privacy?v=${PRIVACY_BEFORE}`}>version {PRIVACY_BEFORE}</a> for people who joined before that, with{" "}
             <a className="cl-line" href="#steps">The steps you take in Merlin</a> starting {STEPS_WHEN}. How Merlin works today, as this version says it, is the same for everyone. One part is for you too, {visitorsWhen()}: <a className="cl-line" href="#visitors">{LOOKED}</a>.
           </>
         ) : (
@@ -931,7 +930,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
       }
       intro={
         <p className="cl-p">
-          The short version: Merlin never sells personal data, never uses data to train AI models, and never shows{" "}
+          The short version: {full ? "Merlin never sells what is private to you, never lets your data train anyone's models, and never shows" : "Merlin never sells personal data, never uses data to train AI models, and never shows"}{" "}
           {next ? "who you know or your pipeline to anyone else, except that your pods see names of people you know, unless you turn that off." : "your Google data, your network or your pipeline to anyone else."}
         </p>
       }
