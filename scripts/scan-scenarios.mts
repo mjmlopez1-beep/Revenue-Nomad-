@@ -27,7 +27,8 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
-const REAL_NOW = Date.now();
+// The last noon UTC, not this minute: a check that looks twice in one day, an hour apart, crossed midnight when it ran after 23:00 UTC.
+const REAL_NOW = Math.floor((Date.now() - 12 * HOUR) / DAY) * DAY + 12 * HOUR;
 const iso = (ms: number) => new Date(ms).toISOString();
 const dayOf = (ms: number) => iso(ms).slice(0, 10);
 
