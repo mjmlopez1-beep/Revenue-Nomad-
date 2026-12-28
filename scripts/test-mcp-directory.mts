@@ -372,7 +372,10 @@ async function main() {
       add_my_clients: { clients: [{ client: "Norwood Dental", prices: [{ amount: "$8,500", per: "month", quote: "The Client pays a monthly retainer of $8,500." }] }] },
     };
     const listed = tools.map((t) => t.name as string);
-    x = listed.filter((n) => !ARGS[n]);
+    // Not offered on the live site, so not reviewed: Proposals and Contracts (Coming soon; scripts/test-close-merge.mts runs them),
+    // Granola calls and prepared calls (behind their own switches).
+    const HELD = new Set(["get_proposal_kit", "list_proposal_templates", "get_proposal", "create_or_update_proposal", "send_proposal_for_signature", "draft_proposal_from_call", "change_proposal", "send_document_for_signature", "list_granola_calls", "get_call_pack", "queue_note"]);
+    x = listed.filter((n) => !ARGS[n] && !HELD.has(n));
     check(`${who}: every listed tool has a call here`, x.length === 0, x);
     // A deal to change, made in the app as a member makes one: the company opened first, with the member's yes.
     const quoted = await run("unlock", { entity: "company", id, field: "everything" });

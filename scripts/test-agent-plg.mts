@@ -130,7 +130,7 @@ async function main() {
     const j = await agent("mem_pro");
     const info = j.client.getInstructions() ?? "";
     check("initialize: the instructions open with When to use Merlin", /^When to use Merlin\n/.test(info), info.slice(0, 80));
-    check("  and suggest a first question", /A good first question: "Which companies are hiring a fractional in my function right now/.test(info));
+    check("  and suggest a first question", /A question to start with: "Which companies are hiring a fractional in my function right now/.test(info));
     const tools = (await j.client.listTools()).tools;
     const names = tools.map((x) => x.name);
     check("tools/list has the four bundled tools", JOBS.every((n) => names.includes(n)), names);
