@@ -23,6 +23,7 @@ import { copyText } from "../hooks";
 import { RunAsk, SENDS, nextText, useJobs, when } from "../AdminJobs";
 import { Review } from "../Credits";
 import { Ic, type IconName } from "../ui3/icons";
+import { SellsTest } from "./SellsTest";
 import { Fold, Bar, Head, Line, Tab, What } from "./Portal3";
 
 const DAY = 86_400_000;
@@ -374,6 +375,7 @@ export function Data({ view, stats, report, refresh }: { view: View; stats: Admi
       {panel ? <Jobs jobs={panel.jobs} timerOn={panel.timer.on} busy={busy} run={(r) => void run(r)} /> : null}
       {report ? <Full d={report.data} /> : null}
       {view.me?.visitorsAdmin ? <Looking /> : null}
+      {view.me?.sellsTest ? <SellsTest /> : null}
     </>
   );
 }

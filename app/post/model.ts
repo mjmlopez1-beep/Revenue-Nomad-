@@ -6,6 +6,7 @@
  * locked (someone added it) or visible.
  */
 import type { Cell, CompanyRec, EngagementRec, Friendly, Icp, Me, PersonRec } from "@/lib/tableTypes";
+import { ANY, LIKE_KEYS, LIKE_RULE, likeness, starts2, type LikeFacts, type LikeKey } from "@/lib/like";
 import { fitParts, icpIsBlank, nearIcp, type FitFacts } from "@/lib/idealClient";
 import {
   BUSINESS_MODELS, ENGAGEMENT_TYPES, FRACTIONAL_TYPES, FUNCTIONS, HIRE_REASONS, PRICING_MODELS, RELATIONSHIPS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES,
@@ -937,6 +938,59 @@ export function likeParts(tokens: readonly string[]) {
   const traits = LIKE_TRAITS.filter((k) => vals[k].size > 0);
   return { vals, seeds, traits, min: Math.min(traits.length, min || Math.min(3, traits.length)) };
 }
+/**
+ * The new rule's tokens (RN_LIKE2, lib/like.ts), beside the ones above. The older rule passes over them. Each belongs to a
+ * trait the page shows, and goes when that one is turned off (withoutTrait).
+ */
+const LIKE2_PREFIX: Record<string, LikeKey> = { ...LIKE_PREFIX, a: "sellsTo", w: "what", c: "customerSize", b: "model", t: "team" };
+const LIKE2_CACHE = new Map<string, LikeFacts>();
+/** A profile's values as the new rule reads them. */
+export function likeFactsOf(tokens: readonly string[]): LikeFacts {
+  const key = tokens.join("\n");
+  const had = LIKE2_CACHE.get(key);
+  if (had) return had;
+  const out: Record<LikeKey, string[]> = Object.fromEntries(LIKE_KEYS.map((k) => [k, []])) as never;
+  for (const t of tokens) {
+    if (t === "rep") out.repeat.push("yes");
+    const at = t.indexOf(":");
+    const k = at > 0 ? LIKE2_PREFIX[t.slice(0, at)] : undefined;
+    if (k) out[k].push(t.slice(at + 1));
+  }
+  if (LIKE2_CACHE.size > 200) LIKE2_CACHE.clear();
+  LIKE2_CACHE.set(key, out);
+  return out;
+}
+/**
+ * The new rule reads this profile: it is on (`two`), the profile was made while it was, and it has an industry or customers
+ * to start from. Else the older rule does, so a list saved before the switch stays as it was.
+ */
+export const likeTwo = (tokens: readonly string[], two: boolean): boolean => two && tokens.includes(LIKE_RULE) && starts2(likeFactsOf(tokens));
+/** A company's values as the new rule reads them: what shows to the member on its record, and what its own pages add. */
+export function likeFactsAt(i: CoInfo): LikeFacts {
+  let had = factsAt.get(i);
+  if (!had) factsAt.set(i, (had = readLikeFacts(i)));
+  return had;
+}
+/** Read once per company as it was worked out: a list asks every company, three times over for the ones it ranks. */
+const factsAt = new WeakMap<CoInfo, LikeFacts>();
+function readLikeFacts(i: CoInfo): LikeFacts {
+  const c = i.c;
+  const one = (v: string | null | undefined) => (v ? [v] : []);
+  const more = c.sellsMore;
+  return {
+    sellsTo: [...sellsToOf(c), ...(more?.any ? [ANY] : [])],
+    what: one(more?.what),
+    industry: one(shown(c.cells.industry)),
+    customerSize: one(shown(c.cells.customerSize)),
+    model: one(shown(c.cells.businessModel)),
+    team: more?.team ?? [],
+    fns: i.fnState.hired.filter((f) => f !== "Other"),
+    employees: one(shown(c.cells.employees)),
+    revenue: one(shown(c.cells.revenue)),
+    repeat: repeatHirer(i) ? ["yes"] : [],
+    region: one(regionOf(c)),
+  };
+}
 /** The traits a row shares with the profile, in LIKE_TRAITS order. */
 export function likeShared(parts: ReturnType<typeof likeParts>, r: Row): LikeTrait[] {
   const c = r.i.c;
@@ -960,8 +1014,9 @@ export function likeShared(parts: ReturnType<typeof likeParts>, r: Row): LikeTra
  * A company like the profile: not a seed, not in the member's pipeline, sharing at least `min` traits.
  * `countries`: the member's country choice (their ideal client's). With one set, a company on file in
  * another country is left out, and a company with no country on file stays (nothing says it is elsewhere).
+ * `two`: read by the new rule (Me.like2, lib/like.ts) when it can (likeTwo), where the number of traits decides nothing.
  */
-export function likeTest(tokens: readonly string[], countries: readonly string[] = []): (r: Row) => boolean {
+export function likeTest(tokens: readonly string[], countries: readonly string[] = [], two = false): (r: Row) => boolean {
   const parts = likeParts(tokens);
   if (!parts.traits.length) return () => false;
   const want = new Set(countries.map(countryKey));
@@ -970,6 +1025,10 @@ export function likeTest(tokens: readonly string[], countries: readonly string[]
     const c = countryOf(r.i.c);
     return !c || want.has(countryKey(c));
   };
+  if (likeTwo(tokens, two)) {
+    const p = likeFactsOf(tokens);
+    return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && here(r) && likeness(p, likeFactsAt(r.i)).match;
+  }
   // Sells to counts only where both sides have it on file: a company with none is held to the other traits alone.
   const minFor = (r: Row) => (parts.vals.sellsTo.size && !sellsToOf(r.i.c).length ? Math.min(parts.min, parts.traits.length - 1) : parts.min);
   return (r) => !parts.seeds.has(r.i.c.id) && !memberSets.pipeline?.has(r.i.c.id) && here(r) && likeShared(parts, r).length >= Math.max(1, minFor(r));
@@ -1598,7 +1657,7 @@ function clauses(f: Filters, tab: Tab, q: string, me: Me): Clause[] {
   for (const k of SIGNAL_KEYS) if (f[k]) out.push({ group: k, test: signalTest(k) });
   if (f.endedWithin > 0) out.push({ group: "endedWithin", test: endedTest(f.endedWithin, f.fn) });
   if (f.raisedWithin > 0) out.push({ group: "raisedWithin", test: raisedTest(f.raisedWithin) });
-  if (f.like.length) out.push({ group: "like", test: likeTest(f.like, me.icp?.countries ?? []) });
+  if (f.like.length) out.push({ group: "like", test: likeTest(f.like, me.icp?.countries ?? [], !!me.like2) });
   // Recently hired: a hire in the functions picked, inside the window (lib/hired.ts).
   if (hiredOn(f)) {
     const now = Date.now();
