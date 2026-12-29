@@ -419,7 +419,8 @@ a.a3-fx:hover b { text-decoration: underline; }
 .a3-want { width: 100%; border-collapse: collapse; font-size: 16px; font-weight: 550; text-align: left; }
 .a3-want th, .a3-want td { padding: 14px 16px 14px 0; border-bottom: 1px solid var(--line); font-weight: inherit; }
 .a3-want tr:last-child > * { border-bottom: 0; }
-.a3-want thead th { font-size: 14px; color: var(--navi); }
+.a3-want thead th { font-size: 14px; color: #55655e; }
+[data-a3-builders] .a3-card { margin-top: 20px; }
 .a3-want th span { display: flex; align-items: center; gap: 10px; white-space: nowrap; }
 .a3-want td:nth-child(2) { width: 55%; font-weight: 400; font-size: 14px; }
 .a3-want td i { display: block; height: 14px; border-radius: 4px; background: #24503a; }

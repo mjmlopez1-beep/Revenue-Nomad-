@@ -7,17 +7,18 @@
  *  1. What a homepage says: its builder, its menu, the link in the menu and nowhere else.
  *  2. The steps by hand: each from a page Merlin read, on a day, and the request for a builder used by chatting.
  *  3. What a member says is theirs alone; one alert, once, only for who asked; admins see counts, never a name fewer than 3 gave.
- *  4. Served at 390 and 1440: connect, publish, look, on the website, disconnect; by hand, by chat, found, missing and unread.
+ *  4. WordPress on a made-up one: its own yes page, the link in either kind of menu, what stops it, and all of it out again.
+ *  5. Served at 390 and 1440: connect, publish, look, on the website, disconnect; by hand, by chat, found, missing and unread.
  */
 import { writeFileSync } from "node:fs";
-import { createServer } from "node:http";
+import { createServer, get } from "node:http";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import pg from "pg";
 import { LOGO } from "./caseRig.mts";
 import { call, catchLog, check, count, findPlaywright, logged, newDir, noticesTwice, ownEnv, refused, say, shotsDir, startApp, tok, watchNotices, writeData } from "./pulseRig.mts";
-import { madeUpWebflow } from "./siteRig.mts";
+import { madeUpWebflow, madeUpWordpress } from "./siteRig.mts";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
@@ -36,7 +37,10 @@ const page = (head: string, body: string) => `<!doctype html><html><head><title>
 const WF = `<meta content="Webflow" name="generator">`;
 const SQ = `<link rel="preconnect" href="https://static1.squarespace.com">`;
 let web = page(WF, NAV());
+/** The member's website is a WordPress one while this is set. */
+let wp: ReturnType<typeof madeUpWordpress> | null = null;
 const site = createServer((req, res) => {
+  if (wp && /quillfern\.example/.test(req.headers.host ?? "")) return void wp.handle(req, res);
   if (req.url === "/robots.txt" || !/quillfern\.example/.test(req.headers.host ?? "")) return void res.writeHead(404).end();
   res.writeHead(200, { "content-type": "text/html" }).end(web);
 });
@@ -157,9 +161,83 @@ async function run() {
   const others = JSON.stringify(await T.buildView(tok("dana"), { fresh: true }));
   check("nobody else's Merlin holds a word of it", !/quillfern|Tallowby/i.test(others));
   check("nor the log", !/quillfern|tallowby/i.test(logged.join("\n")), logged.filter((x) => /quillfern|tallowby/i.test(x)).slice(0, 3));
+
+  say("\n4. WordPress");
+  const port0 = process.env.RN_ABOUT_TEST_PORT;
+  const HOST = `http://quillfern.example:${port0}`;
+  const wpPage = (menu: { t: string; u: string }[], head: string) => page(`<link rel="stylesheet" href="/wp-content/a.css">${head}`, NAV(menu.map((x) => `<a href="${x.u}">${x.t}</a>`).join("")));
+  wp = madeUpWordpress(HOST, wpPage);
+  const API = await import("../app/api/integrations/site/[op]/route");
+  const CB = await import("../app/api/integrations/wordpress/callback/route");
+  const WP = await import("../lib/site/wordpress");
+  const conn = async () => (await T.loadState()).proof?.by.mem_vera?.site;
+  const start = async (at = "quillfern.example") => {
+    const r = await (API.GET as unknown as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(`${HOME}/api/integrations/site/start?builder=wordpress&site=${at}`, { headers: { cookie: `rn_table=${V}` } }), { params: Promise.resolve({ op: "start" }) });
+    return { to: r.headers.get("location") ?? "", cookie: (/rn_site=([^;]+)/.exec(r.headers.get("set-cookie") ?? "") ?? [])[1] ?? "" };
+  };
+  const yes = async () => {
+    const s = await S.startSite(V, "wordpress", "quillfern.example", HOME).then((x) => ({ to: x.url, cookie: x.cookie }));
+    const back = await new Promise<string>((ok, no) => get(s.to.replace(HOST, `http://127.0.0.1:${port0}`), { headers: { host: "quillfern.example" } }, (r) => (r.resume(), ok(r.headers.location ?? ""))).on("error", no));
+    const r2 = await (CB.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest(back, { headers: { cookie: `rn_table=${V}; rn_site=${s.cookie}` } }));
+    return r2.headers.get("location") ?? "";
+  };
+  check("WordPress stays off until it is switched on by itself", !(await S.siteView(V, HOME)).can.some((x) => x.key === "wordpress"));
+  process.env.RN_SITE_WORDPRESS = "1";
+  const s1 = await start();
+  const ask1 = new URL(s1.to);
+  check("the yes page is the website's own, and comes back to Merlin", ask1.origin === HOST && ask1.pathname === "/wp-admin/authorize-application.php" && ask1.searchParams.get("app_name") === "Merlin" && ask1.searchParams.get("success_url")!.startsWith(`${HOME}/api/integrations/wordpress/callback?state=`), s1.to);
+  check("a website with no yes page is said so", /site=cant$/.test((await start("larkfield.example")).to));
+  wp.yes = false;
+  check("they said no there: nothing is kept", /site=denied$/.test(await yes()) && !(await conn()));
+  wp.yes = true;
+  check("connected", /site=connected$/.test(await yes()) && (await conn())?.builder === "wordpress", await conn());
+  check("the password is sealed", !JSON.stringify(await T.loadState()).includes("EFGH"));
+  const w1 = await S.siteView(V, HOME);
+  check("nothing goes in before their press", w1.at?.step === "add" && w1.at.live === true && wp.items.length === 3, w1.at);
+  const w2 = await S.putSite(V, HOME);
+  check("one press: last in the header's menu, seen there at once", w2.at?.step === "on" && wp.shown().map((x) => x.t).join() === "Services,About,Case studies" && wp.items.length === 4, w2.at);
+  check("Merlin's line is offered after, never waited for", !!w2.at?.line?.includes("<script") && !w2.at.track);
+  check("the line isn't there yet: said", (await refused(B.checkBuilt(V, HOME)))?.message === "Merlin’s line isn’t on your website yet.");
+  wp.head = w2.at!.line!;
+  const w3 = await B.checkBuilt(V, HOME);
+  check("the line is there: visits are shown", w3.at?.track === true && !w3.at.line);
+  await S.putSite(V, HOME);
+  check("again: still one link", wp.items.length === 4);
+  wp.items[3].title = "Our work";
+  const w4 = await S.offSite(V, HOME);
+  check("out: the link they renamed too, the password deleted, their own three left", !w4.at && wp.items.map((x) => x.id).join() === "11,12,13" && wp.revoked && !(await conn()));
+
+  const again = async (set: Partial<typeof wp>) => {
+    await T.tableInternals.mutate((s) => void delete s.proof!.by.mem_vera.site);
+    wp = Object.assign(madeUpWordpress(HOST, wpPage), set);
+    await yes();
+    return (await S.putSite(V, HOME)).at;
+  };
+  const place = (menu: number, description: string) => ({ name: "x", description, menu });
+  check("a Case studies of their own is left alone", (await again({ items: [{ id: 11, title: "Case Studies", url: `${HOST}/work`, at: 1, parent: 0 }] }))?.why === "same" && wp.items.length === 1);
+  check("two menus that could each be the main one: by hand", (await again({ places: { a: place(3, "Header left"), b: place(4, "Header right") } }))?.why === "none" && wp.items.length === 3);
+  check("only a menu at the foot: by hand", (await again({ places: { footer: place(4, "Footer") } }))?.why === "none");
+  check("an account that may not change the menu: said, by hand", (await again({ admin: false }))?.why === "role" && wp.items.length === 3);
+  const before = `<!-- wp:navigation-link {"label":"Services","url":"${HOST}/services"} /-->\n<!-- wp:page-list /-->`;
+  const w5 = await again({ block: true });
+  check("a block theme: one block in the header's navigation, and the rest as it was", w5?.step === "on" && wp.nav.raw === `${before}\n${WP.blockOf(w2.link)}`, wp.nav.raw);
+  await S.offSite(V, HOME);
+  check("and out again, to the letter", wp.nav.raw === before, wp.nav.raw);
+  check("a header that names no navigation, and two to choose from: by hand", (await again({ block: true, header: "<!-- wp:navigation /-->", navs: 2 }))?.why === "none" && wp.nav.raw === before);
+  check("only one there: that one", (await again({ block: true, header: "<!-- wp:navigation /-->" }))?.step === "on");
+  const all: string[] = [];
+  const LIKE = Object.values(WP.CALLS).map(([m, p]) => new RegExp(`^${`${m} ${p}`.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(":i", "[\\w-]+")}$`));
+  all.push(...wp.asked);
+  check("WordPress is asked for nothing outside the list", all.length > 5 && all.every((x) => LIKE.some((l) => l.test(x))), all.filter((x) => !LIKE.some((l) => l.test(x))));
+  await T.tableInternals.mutate((s) => S.forgetSiteIn(s, "mem_vera"));
+  await new Promise((r) => setTimeout(r, 400));
+  check("account closed: the link is out, and the password is gone", wp.nav.raw === before && wp.revoked);
+  check("the password is in no log", !/EFGH|dmVyYTp/.test(logged.join("\n")));
+  wp = null;
+  delete process.env.RN_SITE_WORDPRESS;
   void call;
 
-  say("\n4. Served");
+  say("\n5. Served");
   const pw = findPlaywright();
   if (!pw) throw new Error("Playwright isn't installed here (npm i -g playwright).");
   const shots = shotsDir();
@@ -169,7 +247,7 @@ async function run() {
     const named = [["squarespace", 5], ["framer", 4], ["replit", 3], ["Tallowby Pages", 2]].flatMap(([b, n]) => Array.from({ length: Number(n) }, (_, i) => [`mem_made_${b}_${i}`.replace(/ /g, ""), { pages: [], spent: [], built: { b, at: new Date().toISOString(), site: "", ...(i % 2 ? {} : { alert: "yes" }) } }]));
     writeData(sdir, { proof: { by: Object.fromEntries(named), spent: [], reports: [] } });
     web = page(WF, NAV());
-    const app = await startApp(port, sdir, 0, { ...ON, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
+    const app = await startApp(port, sdir, 0, { ...ON, RN_SITE_WORDPRESS: "1", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
     const browser = await pw.chromium.launch();
     try {
       const askApp = async (at: string, body: unknown) => (await (await fetch(`${app.base}${at}`, { method: "POST", headers: { "content-type": "application/json", origin: app.base, cookie: `rn_table=${V}` }, body: JSON.stringify(body) })).json()) as Record<string, unknown>;
@@ -281,6 +359,34 @@ async function run() {
       await shot("s14-blind");
       await g.locator("[data-i-see-it]").click();
       await h1("Merlin’s line is missing.");
+
+      /* WordPress: their own yes page, one press, and the line offered after. */
+      wp = madeUpWordpress(HOST, wpPage);
+      await c.route(`${HOST}/**`, async (r) => {
+        const to = await new Promise<{ s: number; at?: string; t: string }>((ok, bad) => get(r.request().url().replace(HOST, `http://127.0.0.1:${port0}`), { headers: { host: "quillfern.example" } }, (x) => {
+          let body = "";
+          x.on("data", (d) => (body += d)).on("end", () => ok({ s: x.statusCode ?? 0, at: x.headers.location, t: body }));
+        }).on("error", bad));
+        await r.fulfill({ status: 200, contentType: "text/html", body: to.at ? `<script>location.replace(${JSON.stringify(to.at)})</script>` : to.t });
+      });
+      await askApp("/api/integrations/site/built", { b: "wordpress", site: "quillfern.example" });
+      await g.goto(`${app.base}/?p=evidence&site=open`);
+      await g.locator('[data-connect="wordpress"]').click();
+      await h1("Add Case studies to your menu");
+      check("WordPress: nothing is added before the press", wp.items.length === 3);
+      await shot("s16-wp-add");
+      await g.locator("[data-add-link]").click();
+      await h1("Case studies is on your website.");
+      check("WordPress: the link is on their website", wp.shown().some((x) => x.t === "Case studies"));
+      await shot("s17-wp-on");
+      wp.head = (await g.locator(".prf-copy code").innerText()).trim();
+      await g.locator("[data-check-line]").click();
+      await g.getByText("Merlin shows who visits your website").waitFor();
+      await g.locator("[data-off]").click();
+      await g.locator("[data-off-yes]").click();
+      await g.locator('[data-connect="wordpress"]').waitFor();
+      check("WordPress: disconnected, and as it was", wp.items.length === 3 && wp.revoked);
+      wp = null;
       const no = await noticesTwice(g);
       check(`${width}: every notice is one sentence`, !no.bad.length, no.bad);
       check(`${width}: no error on any screen`, !errs.length, errs);

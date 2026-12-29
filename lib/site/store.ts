@@ -8,7 +8,7 @@
  * A builder is asked nothing inside a change of the state. Whatever comes back is kept only while the same connection stands.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { registrable } from "../about/fetch";
+import { fetchHomepage, registrable } from "../about/fetch";
 import { EvidenceProblem } from "../evidence/types";
 import { caseParts } from "../evidence/store";
 import { seal, unseal } from "../google/crypto";
@@ -22,10 +22,12 @@ import { siteLine } from "../visitors/script";
 import { siteConnectOn, siteLet } from "./flag";
 import { handOf } from "./hand";
 import { OUTCOMES, type Outcome } from "./menuScript";
-import { CONNECTS, SiteProblem, type BuilderKey, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
+import { linkIn } from "./read";
+import { BY_HAND, CONNECTS, SiteProblem, type ByHandWhy, type BuilderKey, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
 import { webflow } from "./webflow";
+import { wordpress } from "./wordpress";
 
-const BUILDERS: Record<BuilderKey, SiteBuilder> = { webflow };
+const BUILDERS: Record<BuilderKey, SiteBuilder> = { webflow, wordpress };
 export const COOKIE = "rn_site";
 export const COOKIE_PATH = "/api/integrations";
 export const STATE_MS = 10 * 60_000;
@@ -50,7 +52,11 @@ export interface SiteView {
     sites?: { id: string; name: string; url: string }[];
     url?: string;
     /** Why it is theirs to do by hand. "plan": their plan there takes no code from Merlin. */
-    why?: Outcome | "plan";
+    why?: Outcome | ByHandWhy;
+    /** A link saved there is public at once: nothing to publish. */
+    live?: true;
+    /** Merlin's line for it, theirs to paste, until it is found there. */
+    line?: string;
     /** Who visits is counted too. */
     track: boolean;
     /** They publish it themselves. */
@@ -105,7 +111,9 @@ function viewOf(s: State, memberId: string, origin: string): SiteView {
       ...(c.site ? { url: c.site.url } : {}),
       ...(seen(c) ? {} : c.no ? { why: c.no } : c.saw ? { why: c.saw.r } : {}),
       ...(c.later && !c.upAt ? { later: true as const } : {}),
-      track: !!c.put?.track,
+      ...(x.live ? { live: true as const } : {}),
+      ...(c.line && !c.line.saw && visitorSitesOn() ? { line: siteLine(root(origin), c.line.key) } : {}),
+      track: !!(c.put?.track || c.line?.saw),
       ...(c.put && link && c.put.url !== link ? { old: true as const } : {}),
     },
   };
@@ -130,6 +138,9 @@ function said(e: unknown, name: string): EvidenceProblem {
     busy: [`${name} allows one publish a minute. Try again in a minute.`, 429],
     refused: [`${name} didn’t allow this.`, 409],
     down: [`${name} didn’t answer. Try again in a minute.`, 503],
+    none: ["Merlin couldn’t find your menu.", 409],
+    same: ["Your menu has a Case studies link already.", 409],
+    role: [`Your ${name} account can’t change the menu.`, 409],
   } as const)[why];
   return Object.assign(new EvidenceProblem(m, status === 401 ? 409 : status), { why });
 }
@@ -148,9 +159,10 @@ async function withSite(token: string | null, origin: string, work: (c: SiteConn
     if (e instanceof EvidenceProblem) throw e;
     // The key is no good: it goes, and the member connects again.
     if (e instanceof SiteProblem && e.why === "key") await T.mutate((d) => void ((y) => y?.site?.keys === c.keys && delete y.site)(bookIn(d, me.id)));
-    // Their plan takes no code: said once, and the link is theirs to add by hand.
-    if (!(e instanceof SiteProblem) || e.why !== "plan") throw said(e, x.name);
-    keep = (d) => void (d.no = "plan");
+    // Merlin's link can't go in there: said once, and it is theirs to add by hand.
+    const no = BY_HAND.find((k) => e instanceof SiteProblem && e.why === k);
+    if (!no) throw said(e, x.name);
+    keep = (d) => void (d.no = no);
   }
   return T.mutate((d) => {
     const y = bookIn(d, me.id);
@@ -161,39 +173,43 @@ async function withSite(token: string | null, origin: string, work: (c: SiteConn
 
 /* ---------- the yes ---------- */
 
-export async function startSite(token: string | null, builder: unknown, origin: string, nowMs = Date.now()): Promise<{ url: string; cookie: string }> {
+export async function startSite(token: string | null, builder: unknown, site: unknown, origin: string, nowMs = Date.now()): Promise<{ url: string; cookie: string }> {
   const { me, b } = await mine(token);
   const x = builderOf(builder);
   if (!x?.ready()) throw new EvidenceProblem("Merlin can’t connect that website yet.", 503);
   if (!b?.home?.on) throw new EvidenceProblem("Publish your Proof page first.", 409);
   const state = randomBytes(24).toString("base64url");
-  return { url: x.ask({ state, back: backAt(x, origin) }), cookie: seal(JSON.stringify({ s: state, m: me.id, t: hash(token ?? ""), b: x.key, x: nowMs + STATE_MS })) };
+  const to = await x.ask({ state, back: backAt(x, origin), site: typeof site === "string" ? site.slice(0, 200) : "" }).catch((e) => {
+    throw said(e, x.name);
+  });
+  return { url: to.url, cookie: seal(JSON.stringify({ s: state, m: me.id, t: hash(token ?? ""), b: x.key, x: nowMs + STATE_MS, k: to.keep })) };
 }
 const g = globalThis as typeof globalThis & { __rnSiteUsed?: Map<string, number> };
 const used = (g.__rnSiteUsed ??= new Map<string, number>());
 /** The state came back to the browser, the session and the member it was made for, in time, once. */
-function stateOk(cookie: string | null, raw: string | null, token: string, memberId: string, builder: string, nowMs: number): boolean {
-  let j: { s?: unknown; m?: unknown; t?: unknown; b?: unknown; x?: unknown } | null = null;
+function stateOk(cookie: string | null, raw: string | null, token: string, memberId: string, builder: string, nowMs: number): { keep?: string } | null {
+  let j: { s?: unknown; m?: unknown; t?: unknown; b?: unknown; x?: unknown; k?: unknown } | null = null;
   try {
     j = parseOwn(unseal(cookie) ?? "null");
   } catch {
-    return false;
+    return null;
   }
-  if (!j || !raw || raw.length > 200 || typeof j.s !== "string" || !same(j.s, raw)) return false;
+  if (!j || !raw || raw.length > 200 || typeof j.s !== "string" || !same(j.s, raw)) return null;
   for (const [k, till] of used) if (till <= nowMs) used.delete(k);
-  if (used.has(hash(raw))) return false;
+  if (used.has(hash(raw))) return null;
   used.set(hash(raw), nowMs + STATE_MS);
-  return typeof j.x === "number" && j.x > nowMs && j.m === memberId && j.t === hash(token) && j.b === builder;
+  return typeof j.x === "number" && j.x > nowMs && j.m === memberId && j.t === hash(token) && j.b === builder ? { ...(typeof j.k === "string" ? { keep: j.k } : {}) } : null;
 }
 export type Back = "connected" | "denied" | "failed";
 export async function finishSite(token: string | null, builder: string, q: URLSearchParams, cookie: string | null, origin: string, nowMs = Date.now()): Promise<Back> {
   const x = builderOf(builder);
   if (!siteConnectOn() || !x?.ready() || !token) return "failed";
   const { me } = await mine(token);
-  if (!stateOk(cookie, q.get("state"), token, me.id, x.key, nowMs)) return "failed";
+  const yes = stateOk(cookie, q.get("state"), token, me.id, x.key, nowMs);
+  if (!yes) return "failed";
   if (q.get("error")) return "denied";
   try {
-    const key = await x.keys(q, backAt(x, origin));
+    const key = await x.keys(q, backAt(x, origin), yes.keep);
     if (!key) return "failed";
     const own = registrable(new URL(publicBase() ?? "https://merlin.revenuenomad.com").hostname);
     const sites = (await x.sites(key)).filter((r) => siteLet(r.hosts) && !r.hosts.some((h) => registrable(h) === own));
@@ -209,7 +225,7 @@ export async function finishSite(token: string | null, builder: string, q: URLSe
       const one = sites.length === 1 ? sites[0] : sites.find((r) => theirs && r.hosts.some((h) => h === theirs || h === `www.${theirs}`));
       was = b.site;
       // The same website again keeps what is known of it.
-      const kin = one && was?.site?.id === one.id ? { put: was.put, upAt: was.upAt, saw: was.saw } : {};
+      const kin = one && was?.site?.id === one.id ? { put: was.put, upAt: was.upAt, saw: was.saw, line: was.line } : {};
       b.site = { builder: x.key, keys: seal(key), at: iso(nowMs), ...(one ? { site: one, ...kin } : { pick: sites }) };
       return true;
     });
@@ -250,14 +266,20 @@ export const putSite = (token: string | null, origin: string): Promise<SiteView>
   withSite(token, origin, async (c, x, key, link, memberId) => {
     if (!link) throw new EvidenceProblem("Publish your Proof page first.", 409);
     const l = await lineFor(memberId, new URL(c.site.url).hostname, origin);
-    const marks = await x.put(key, c.site, { url: link, origin: root(origin), line: l?.line ?? null });
+    const marks = await x.put(key, c.site, { url: link, origin: root(origin), line: x.live ? null : (l?.line ?? null), ...(c.put ? { was: c.put.marks } : {}) });
+    // Public already, so Merlin looks at once.
+    const p = x.live ? await fetchHomepage(new URL(c.site.url).hostname) : null;
     return (d) => {
-      d.put = { url: link, marks, ...(l ? { track: l.key } : {}) };
+      d.put = { url: link, marks, ...(l && !x.live ? { track: l.key } : {}) };
       delete d.saw;
       delete d.no;
       delete d.upAt;
       delete d.later;
       delete d.look;
+      if (!x.live) return;
+      d.upAt = iso(Date.now());
+      if (l) d.line = { key: l.key, ...(p?.ok && p.html.includes(l.key) ? { saw: true as const } : {}) };
+      if (p?.ok && linkIn(p.html, p.url, link, p.truncated) === "yes") d.saw = { r: "there", at: iso(Date.now()) };
     };
   });
 /** The member pressed "Publish my website". Nothing else calls a builder's publish but `offSite`, which is a press too. */
@@ -314,7 +336,7 @@ export async function offSite(token: string | null, origin: string): Promise<Sit
   if (c && x && key) {
     try {
       if (c.site && c.put) {
-        await x.takeOut(key, c.site);
+        await x.takeOut(key, c.site, c.put);
         // Public only once it was published.
         if (c.upAt || c.saw || c.later) await x.publish(key, c.site);
       }
@@ -340,7 +362,7 @@ export function forgetSiteIn(s: State, memberId: string): void {
   const key = unseal(c.keys);
   if (!x || !key) return;
   setTimeout(() => void (async () => {
-    if (c.site && c.put) await x.takeOut(key, c.site).catch(() => undefined);
+    if (c.site && c.put) await x.takeOut(key, c.site, c.put).catch(() => undefined);
     await x.end(key);
   })(), 0);
 }

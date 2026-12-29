@@ -211,7 +211,7 @@ function charsetOf(type: string, head: Buffer): string {
 }
 
 /** One GET of `url` (already checked): status, type and at most `max` bytes of the body, decompressed. */
-function getOnce(url: URL, o: Required<Pick<FetchOpts, "timeoutMs">> & FetchOpts, max: number, wantBody: (status: number, type: string) => boolean, accept = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1"): Promise<Raw> {
+function getOnce(url: URL, o: Required<Pick<FetchOpts, "timeoutMs">> & FetchOpts, max: number, wantBody: (status: number, type: string) => boolean, accept = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.1", send?: { method: string; headers: Record<string, string>; body?: string }): Promise<Raw> {
   const resolve = o.resolve ?? systemResolve;
   const lib = url.protocol === "https:" ? https : http;
   return new Promise<Raw>((done, fail) => {
@@ -228,13 +228,14 @@ function getOnce(url: URL, o: Required<Pick<FetchOpts, "timeoutMs">> & FetchOpts
     const req = lib.request(
       url,
       {
-        method: "GET",
+        method: send?.method ?? "GET",
         lookup: safeLookup(resolve, !!o.allow?.loopback),
         headers: {
           "User-Agent": ABOUT_UA,
           Accept: accept,
           "Accept-Encoding": "gzip, deflate, br",
           "Accept-Language": "en;q=1, *;q=0.5",
+          ...send?.headers,
         },
         agent: false,
       },
@@ -286,7 +287,7 @@ function getOnce(url: URL, o: Required<Pick<FetchOpts, "timeoutMs">> & FetchOpts
       req.destroy();
     }, o.timeoutMs);
     req.on("error", (e) => finish(e));
-    req.end();
+    req.end(send?.body);
   });
 }
 
@@ -583,6 +584,28 @@ export async function fetchJsonAt(address: string, opts: FetchOpts = {}): Promis
   } catch (e) {
     if (e instanceof Refused) return { ok: false, kind: "skipped", reason: e.message };
     return { ok: false, kind: "failed", reason: netReason(e) };
+  }
+}
+
+/**
+ * One question to a member's own website, with the key they gave Merlin for it (lib/site/wordpress.ts): https only, a public address,
+ * and no redirect, so the key goes to the website that was checked and nowhere else. `status` 0: no answer. `json` undefined: not JSON.
+ */
+export async function askJsonAt(address: string, o: { method?: "GET" | "POST" | "DELETE"; auth?: string; body?: unknown; timeoutMs?: number; maxBytes?: number } = {}): Promise<{ status: number; json: unknown }> {
+  const allow = testAllowance();
+  try {
+    const url = new URL(address);
+    if (urlProblem(url, allow) || (url.protocol !== "https:" && !allow)) return { status: 0, json: undefined };
+    const body = o.body === undefined ? undefined : JSON.stringify(o.body);
+    const headers = { ...(o.auth ? { Authorization: o.auth } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json", "Content-Length": String(Buffer.byteLength(body)) }) };
+    const raw = await getOnce(url, { timeoutMs: o.timeoutMs ?? 15_000, allow }, o.maxBytes ?? 4 * MAX_BYTES, () => true, "application/json", { method: o.method ?? "GET", headers, body });
+    try {
+      return { status: raw.status, json: raw.truncated ? undefined : parseOwn(raw.body.replace(/^\uFEFF/, "")) };
+    } catch {
+      return { status: raw.status, json: undefined };
+    }
+  } catch {
+    return { status: 0, json: undefined };
   }
 }
 

@@ -248,6 +248,7 @@
 }
 .ui3 .cst .prf-tag.gold { margin-bottom: 14px; }
 .ui3 .prf-tag + .prf-list.pad, .ui3 .prf-ok + .prf-list.pad { margin-top: 18px; }
+.ui3 .cst .prf-two .prf-part + .prf-part { margin-top: 18px; }
 .ui3 .prf-alert .m-btn { background: #fff; }
 .ui3 .prf-menu strong { flex: none; }
 .ui3 .prf-menu .m > b, .ui3 .prf-menu .prf-brand { flex: none; }

@@ -81,3 +81,74 @@ export async function madeUpWebflow(page: (scripts: string) => string) {
   w.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   return Object.assign(w, { DOMAIN, stop: () => new Promise<void>((r) => server.close(() => r())) });
 }
+
+/**
+ * A made-up WordPress: its yes page, the REST addresses Merlin may ask, and the page it shows. `handle` answers a request to it, and says
+ * no to every other address, so a test sees what was asked.
+ */
+export function madeUpWordpress(home: string, page: (menu: { t: string; u: string }[], head: string) => string) {
+  const PASS = "abcd EFGH 1234 ijkl MNOP 5678";
+  type Item = { id: number; title: string; url: string; at: number; parent: number };
+  const w = {
+    asked: [] as string[],
+    PASS,
+    block: false,
+    admin: true,
+    yes: true,
+    revoked: false,
+    /** The theme's places, each with the menu in it. */
+    places: { primary: { name: "primary", description: "Primary Menu", menu: 3 }, footer: { name: "footer", description: "Footer Menu", menu: 4 } } as Record<string, { name: string; description: string; menu: number }>,
+    items: [{ id: 11, title: "Services", url: `${home}/services`, at: 1, parent: 0 }, { id: 12, title: "Team", url: `${home}/team`, at: 2, parent: 11 }, { id: 13, title: "About", url: `${home}/about`, at: 3, parent: 0 }] as Item[],
+    nav: { id: 21, raw: `<!-- wp:navigation-link {"label":"Services","url":"${home}/services"} /-->\n<!-- wp:page-list /-->` },
+    header: `<!-- wp:group --><!-- wp:navigation {"ref":21,"overlayMenu":"mobile"} /--><!-- /wp:group -->`,
+    navs: 1,
+    head: "",
+    n: 100,
+  };
+  const shown = () => (w.block ? [...w.nav.raw.matchAll(/navigation-link (\{.*?\}) \/-->/g)].map((m) => JSON.parse(m[1]) as { label: string; url: string }).map((x) => ({ t: x.label, u: x.url })) : w.items.filter((x) => !x.parent).sort((a, b) => a.at - b.at).map((x) => ({ t: x.title, u: x.url })));
+  const handle = async (req: IncomingMessage, res: import("node:http").ServerResponse): Promise<void> => {
+    const u = new URL(req.url ?? "/", home);
+    const say = (status: number, x: unknown) => void res.writeHead(status, { "content-type": "application/json; charset=UTF-8" }).end(JSON.stringify(x));
+    if (u.pathname === "/robots.txt") return void res.writeHead(404).end();
+    if (u.pathname === "/wp-admin/authorize-application.php") {
+      const to = new URL(u.searchParams.get(w.yes ? "success_url" : "reject_url")!);
+      if (w.yes) for (const [k, v] of [["site_url", home], ["user_login", "vera"], ["password", PASS]]) to.searchParams.set(k, v);
+      return void res.writeHead(302, { location: to.href }).end();
+    }
+    if (!u.pathname.startsWith("/wp-json")) return void res.writeHead(200, { "content-type": "text/html" }).end(page(shown(), w.head));
+    let t = "";
+    for await (const x of req) t += x;
+    const body = JSON.parse(t || "{}") as Record<string, unknown>;
+    const at = `${req.method} ${u.pathname.slice(8)}${u.search}`;
+    w.asked.push(at);
+    if (at === "GET /") return say(200, { name: "Quillfern Advisory", home, authentication: { "application-passwords": { endpoints: { authorization: `${home}/wp-admin/authorize-application.php` } } } });
+    if (w.revoked || req.headers.authorization !== `Basic ${Buffer.from(`vera:${PASS}`).toString("base64")}`) return say(401, { code: "rest_not_logged_in" });
+    if (at === "GET /wp/v2/users/me?context=edit") return say(200, { id: 1, capabilities: { edit_posts: true, ...(w.admin ? { edit_theme_options: true } : {}) } });
+    if (at === "GET /wp/v2/users/me/application-passwords/introspect") return say(200, { uuid: "0d0c0b0a-1111-4222-8333-444455556666", name: "Merlin" });
+    if (at === "DELETE /wp/v2/users/me/application-passwords/0d0c0b0a-1111-4222-8333-444455556666") return (w.revoked = true), say(200, { deleted: true });
+    if (!w.admin) return say(403, { code: "rest_cannot_view" });
+    if (at === "GET /wp/v2/themes?status=active") return say(200, [{ stylesheet: "made-up", is_block_theme: w.block }]);
+    if (at === "GET /wp/v2/menu-locations") return say(200, w.places);
+    if (at === "GET /wp/v2/menu-items?per_page=100&menus=3") return say(200, w.items.map((x) => ({ id: x.id, title: { rendered: x.title }, url: x.url, menu_order: x.at, parent: x.parent, menus: 3 })));
+    if (at === "POST /wp/v2/menu-items") {
+      if (body.menus !== 3 || body.status !== "publish") return say(400, { code: "rest_invalid_param" });
+      const x = { id: ++w.n, title: String(body.title), url: String(body.url), at: Number(body.menu_order), parent: 0 };
+      w.items.push(x);
+      return say(201, { id: x.id });
+    }
+    const one = /^(GET|DELETE) \/wp\/v2\/menu-items\/(\d+)\?/.exec(at);
+    if (one) {
+      const x = w.items.find((y) => y.id === Number(one[2]));
+      if (!x) return say(404, { code: "rest_post_invalid_id" });
+      if (one[1] === "DELETE") w.items = w.items.filter((y) => y !== x);
+      return say(200, one[1] === "DELETE" ? { deleted: true } : { id: x.id, title: { raw: x.title }, url: x.url });
+    }
+    if (at === "GET /wp/v2/template-parts?context=edit") return say(200, [{ id: "made-up//header", area: "header", content: { raw: w.header } }, { id: "made-up//footer", area: "footer", content: { raw: `<!-- wp:navigation {"ref":99} /-->` } }]);
+    const nav = () => ({ id: w.nav.id, status: "publish", content: { raw: w.nav.raw } });
+    if (at === "GET /wp/v2/navigation?per_page=100&status=publish&context=edit") return say(200, [nav(), { id: 99, content: { raw: "" } }].slice(0, w.navs));
+    if (at === `GET /wp/v2/navigation/${w.nav.id}?context=edit`) return say(200, nav());
+    if (at === `POST /wp/v2/navigation/${w.nav.id}`) return (w.nav.raw = String(body.content)), say(200, nav());
+    return say(404, { code: "rest_no_route" });
+  };
+  return Object.assign(w, { handle, shown });
+}

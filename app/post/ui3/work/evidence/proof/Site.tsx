@@ -19,7 +19,7 @@ import { Brand } from "./Company";
 import { Look } from "./Look";
 import { Address, plainUrl } from "./Public";
 
-export type Came = "open" | "connected" | "denied" | "failed" | null;
+export type Came = "open" | "connected" | "denied" | "failed" | "cant" | null;
 type At = NonNullable<api.SiteView["at"]>;
 type Do = (op: Parameters<typeof api.siteDo>[0], body?: Record<string, unknown>) => Promise<api.SiteView | null>;
 
@@ -144,7 +144,7 @@ const Got = ({ rows }: { rows: [boolean, string][] }) => (
 export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; came: Came; onChange: () => void; onBack: () => void; onNo: () => void }) {
   const [s, setS] = useState<api.SiteView | null>(null);
   const [err, setErr] = useState("");
-  const [no, setNo] = useState(came === "failed" ? "That didn’t connect. Try again." : "");
+  const [no, setNo] = useState(came === "failed" ? "That didn’t connect. Try again." : came === "cant" ? "Your website didn’t let Merlin connect." : "");
   const [busy, setBusy] = useState("");
   /** A screen they opened themselves, over where they are. */
   const [over, setOver] = useState<"" | "question" | "steps">("");
@@ -196,7 +196,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
   /* Just connected: the link goes in at once. Nothing is public before their own press. */
   const putFor = useRef("");
   useEffect(() => {
-    if (s?.at?.step !== "add" || putFor.current === s.at.url) return;
+    if (s?.at?.step !== "add" || s.at.live || putFor.current === s.at.url) return;
     putFor.current = s.at.url ?? "";
     void run("put");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -248,7 +248,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
           bad={bad}
           onNo={over || v.no.includes("site") ? undefined : onNo}
           onPick={(b) => {
-            if (b && can(b)) return window.location.assign(api.siteStart(b));
+            if (b && can(b)) return window.location.assign(api.siteStart(b, site));
             void run("built", { b, site }).then((r) => r && setOver("steps"));
           }}
           can={can}
@@ -275,7 +275,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
         {s.visits ? <p className="prf-say">Merlin also shows who visits.</p> : null}
         {came === "denied" ? <p className="prf-say">{`${one.name} is not connected.`}</p> : null}
         <div className="cst-acts">
-          <a className="m-btn m-btn-primary cst-b1 prf-go" href={api.siteStart(one.key)} data-connect={one.key}>
+          <a className="m-btn m-btn-primary cst-b1 prf-go" href={api.siteStart(one.key, site)} data-connect={one.key}>
             <BrandLogo brand={one.key as Logo} size={24} named /> {`Connect ${one.name}`}
           </a>
         </div>
@@ -298,7 +298,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
             </button>
           ))}
         </div>
-        <Hidden name={one.name} />
+        {one.key === "webflow" ? <Hidden name={one.name} /> : null}
       </Duo>
     </>
   );
@@ -327,6 +327,7 @@ const WHY: Record<NonNullable<At["why"]>, (name: string) => string> = {
   full: () => "Your menu has no room for Merlin’s link.",
   same: () => "Your menu has a Case studies link already.",
   error: () => "Merlin’s link didn’t work on your website.",
+  role: (n) => `Your ${n} account can’t change the menu.`,
   added: () => "",
   there: () => "",
 };
@@ -337,7 +338,7 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
   const off = sure ? (
     <div className="prf-list pad" role="alertdialog" aria-label={`Disconnect ${n}`}>
       <h2>{`Disconnect ${n} and remove the link?`}</h2>
-      {at.step === "add" || at.step === "pick" || at.why === "plan" ? null : <p>{`${n} publishes your other waiting changes too.`}</p>}
+      {at.live || at.step === "add" || at.step === "pick" || at.why === "plan" ? null : <p>{`${n} publishes your other waiting changes too.`}</p>}
       <div className="cst-acts">
         <button type="button" className="m-btn m-btn-primary" disabled={!!busy} onClick={() => void run("off")} data-off-yes>
           {busy === "off" ? "Disconnecting" : "Disconnect"}
@@ -378,6 +379,39 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
               <WIc n="chev" />
             </button>
           ))}
+        </div>
+        {bad}
+        {off}
+      </Duo>
+    );
+  if (at.live && at.step === "add")
+    return (
+      <Duo pic={pic}>
+        {tag}
+        <h1>{`Add ${LINK_WORDS} to your menu`}</h1>
+        <p className="prf-say">The link is public at once.</p>
+        <div className="cst-acts">
+          <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("put")} data-add-link>
+            {busy === "put" ? "Adding the link" : "Add the link"}
+          </button>
+        </div>
+        {bad}
+        {off}
+      </Duo>
+    );
+  if (at.live && at.step === "look")
+    return (
+      <Duo pic={pic}>
+        <Tag>The link is added</Tag>
+        <h1>Merlin can’t see the link yet.</h1>
+        <p className="prf-say">Your website can take a few minutes to show it.</p>
+        <div className="cst-acts">
+          <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("check")} data-check-site>
+            {busy === "check" ? "Checking" : "Check again"}
+          </button>
+          <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onDone}>
+            Finish later
+          </button>
         </div>
         {bad}
         {off}
@@ -479,7 +513,7 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
     );
   }
   return (
-    <Duo pic={pic}>
+    <Duo pic={at.line ? <LineCard b={at.builder} title="Show who visits" line={at.line} /> : pic}>
       {tag}
       <h1>{`${LINK_WORDS} is on your website.`}</h1>
       <Got rows={[[true, "Buyers open it from your menu"], ...(at.track ? [[true, "Merlin shows who visits your website"] as [boolean, string]] : [])]} />
@@ -490,6 +524,11 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
         <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onDone}>
           Done
         </button>
+        {at.line ? (
+          <button type="button" className="cst-lk" disabled={!!busy} onClick={() => void run("check")} data-check-line>
+            {busy === "check" ? "Checking" : "Check Merlin’s line"}
+          </button>
+        ) : null}
       </div>
       {bad}
       {off}
@@ -639,7 +678,7 @@ function Alert({ b, busy, run }: { b: Built; busy: string; run: Do }) {
     </section>
   );
 }
-function LineCard({ b, n, title, line }: { b: Built; n?: number; title: string; line: string }) {
+function LineCard({ b, n, title, line }: { b: { key: string | null }; n?: number; title: string; line: string }) {
   const h = byHand(b.key).line;
   return (
     <section className="prf-list pad prf-part" data-hand="line">

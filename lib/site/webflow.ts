@@ -89,7 +89,7 @@ export const webflow: SiteBuilder = {
   menu: BY_SCRIPT,
   ready: () => !!app().id && !!app().secret,
   spot: (html) => /\sdata-wf-(site|page|domain)=|<meta[^>]+content="Webflow"/i.test(html),
-  ask: ({ state, back }) => `${at(YES)}?${new URLSearchParams({ response_type: "code", client_id: app().id, redirect_uri: back, state, scope: SCOPES.join(" ") }).toString().replace(/\+/g, "%20")}`,
+  ask: async ({ state, back }) => ({ url: `${at(YES)}?${new URLSearchParams({ response_type: "code", client_id: app().id, redirect_uri: back, state, scope: SCOPES.join(" ") }).toString().replace(/\+/g, "%20")}` }),
   async keys(q, back) {
     const code = q.get("code");
     if (!code || code.length > 2000) return null;

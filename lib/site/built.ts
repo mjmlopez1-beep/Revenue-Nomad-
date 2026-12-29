@@ -80,7 +80,10 @@ export async function checkBuilt(token: string | null, origin: string, nowMs = D
     // On a connected website that Merlin's own link didn't fit, the one they added counts the same.
     if (y?.site?.site) {
       if (link !== "yes") throw new EvidenceProblem("Case studies isn’t in your menu yet.", 409);
+      const had = y.site.saw?.r === "there";
       y.site.saw = { r: "there", at: iso(nowMs) };
+      if (y.site.line && p.html.includes(y.site.line.key)) y.site.line.saw = true;
+      else if (y.site.line && had) throw new EvidenceProblem("Merlin’s line isn’t on your website yet.", 409);
     } else if (y?.built) y.built.saw = { link, line: track ? p.html.includes(track) : null, at: iso(nowMs) };
   });
   return siteView(token, origin);

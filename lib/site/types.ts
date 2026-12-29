@@ -5,7 +5,7 @@
  */
 import type { Outcome } from "./menuScript";
 
-export const CONNECTS = ["webflow"] as const;
+export const CONNECTS = ["webflow", "wordpress"] as const;
 export type BuilderKey = (typeof CONNECTS)[number];
 
 export interface SiteRef {
@@ -38,8 +38,10 @@ export interface SiteConn {
   later?: true;
   /** The check under way: a code used once, kept scrambled. */
   look?: { h: string; at: string };
-  /** Their plan there takes no code: the link is theirs to add. */
-  no?: "plan";
+  /** Why Merlin's link can't go in, so it is theirs to add: their plan takes no code, no menu found, a Case studies of their own, an account that may not change the menu. */
+  no?: ByHandWhy;
+  /** Merlin's line for that website, where the builder doesn't take it from outside: theirs to paste. */
+  line?: { key: string; saw?: true };
   /** What a real look at the public website found last. */
   saw?: { r: Outcome; at: string };
 }
@@ -62,8 +64,10 @@ export interface SiteBuilt {
   saw?: { link: "yes" | "no" | "blind" | "said"; line: boolean | null; at: string };
 }
 
-/** Why a builder did not do it. `plan`: the member's plan there doesn't allow it. `key`: the connection ended. */
-export type SiteWhy = "plan" | "key" | "busy" | "refused" | "down";
+export const BY_HAND = ["plan", "none", "same", "role"] as const;
+export type ByHandWhy = (typeof BY_HAND)[number];
+/** Why a builder did not do it. `plan`: the member's plan there doesn't allow it. `role`: their account there may not. `key`: the connection ended. */
+export type SiteWhy = ByHandWhy | "key" | "busy" | "refused" | "down";
 export class SiteProblem extends Error {
   constructor(
     public why: SiteWhy,
@@ -82,22 +86,25 @@ export interface MenuPart {
 export interface SiteBuilder {
   key: BuilderKey;
   name: string;
+  /** What is saved there is public at once: the link waits for the member's press, there is nothing to publish, and it takes no line. */
+  live?: true;
   /** The app Merlin registered there is set up. */
   ready(): boolean;
   /** A page made with it. */
   spot(html: string): boolean;
-  /** The builder's own page that asks for the member's yes. */
-  ask(o: { state: string; back: string }): string;
+  /** The builder's own page that asks for the member's yes. `keep` comes back to `keys`, sealed with the state. */
+  ask(o: { state: string; back: string; site: string }): Promise<{ url: string; keep?: string }>;
   /** The yes, for keys. Null: it isn't one. */
-  keys(q: URLSearchParams, back: string): Promise<string | null>;
+  keys(q: URLSearchParams, back: string, keep?: string): Promise<string | null>;
   sites(keys: string): Promise<SiteRef[]>;
   /** The menu link, and the line that says who visits when there is one. Not public until a publish. */
-  put(keys: string, site: SiteRef, o: { url: string; origin: string; line: string | null }): Promise<Record<string, string>>;
+  put(keys: string, site: SiteRef, o: { url: string; origin: string; line: string | null; /** What Merlin put there before. */ was?: Record<string, string> }): Promise<Record<string, string>>;
   /** Only ever from the member's own press. */
   publish(keys: string, site: SiteRef): Promise<void>;
   /** Everything Merlin added, and nothing else. Public after a publish. */
-  takeOut(keys: string, site: SiteRef): Promise<void>;
+  takeOut(keys: string, site: SiteRef, put: Put): Promise<void>;
   /** Merlin's access ends there. */
   end(keys: string): Promise<boolean>;
-  menu: MenuPart;
+  /** Not there: the builder's own menu is changed. */
+  menu?: MenuPart;
 }

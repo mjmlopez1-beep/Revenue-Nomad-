@@ -30,7 +30,7 @@ async function answer(work: () => Promise<unknown>) {
  * A member's own website (lib/site/store.ts, RN_SITE_CONNECT). Signed in only, but for `seen`; off, 404.
  *
  * GET  view                SiteView: the builders Merlin can connect, and where theirs stands
- * GET  start?builder=      to the builder's own page for their yes, with a sealed one-time cookie
+ * GET  start?builder=&site=  to the builder's own page for their yes, with a sealed one-time cookie
  * POST pick { id }         which website, when several came back
  * POST put                 the menu link goes to the builder. Not public yet
  * POST publish             the member's own press: the website is published
@@ -61,12 +61,12 @@ export const GET = guarded(async (req: NextRequest, ctx: Ctx) => {
   if (!me) return go(`${origin}/`);
   if (limited(`site-start:${me.id}`, 10, 10 * 60_000)) return go(`${origin}/?p=evidence&site=failed`);
   try {
-    const r = await S.startSite(token, req.nextUrl.searchParams.get("builder"), origin);
+    const r = await S.startSite(token, req.nextUrl.searchParams.get("builder"), req.nextUrl.searchParams.get("site"), origin);
     const res = go(r.url);
     res.cookies.set(S.COOKIE, r.cookie, { httpOnly: true, sameSite: "lax", secure: origin.startsWith("https://"), path: S.COOKIE_PATH, maxAge: S.STATE_MS / 1000 });
     return res;
   } catch (e) {
-    if (e instanceof EvidenceProblem) return go(`${origin}/?p=evidence&site=failed`);
+    if (e instanceof EvidenceProblem) return go(`${origin}/?p=evidence&site=${(e as { why?: string }).why === "refused" ? "cant" : "failed"}`);
     throw e;
   }
 });
