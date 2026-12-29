@@ -219,18 +219,24 @@ export function Terms({ r, list }: { r: PipelineRec; list: boolean }) {
   const setStart = (m: string) => {
     const s = shiftMore({ ...(v.from ? { from: v.from } : {}), ...(v.to ? { to: v.to } : {}), ...(v.from2 ? { later: { price: 1, from: v.from2 } } : {}) }, startsApart(start, m));
     put({ start: m, from: s.from ?? "", to: s.to ?? "", from2: s.later?.from ?? "" });
+    // The prices put aside for another way of being paid move along too.
+    const n = startsApart(start, m);
+    for (const p of Object.values(kept.current)) if (p.from2 && n) p.from2 = plusMonths(p.from2, n);
   };
 
-  /** Paid by something else: the price that was saved is not that one's, so it is typed anew. One typed just now stays, and going back brings the saved one back. */
-  const own = { by: m0.by ?? "month", amount: typed(m0.by ? m0.price : (r.once ?? r.value)), later: typed(m0.later?.price) };
+  /**
+   * Each way of being paid keeps its own prices while the sheet is open: a price a month is never read as one an hour, and going
+   * back brings both prices back. Only a price typed before the first switch goes along ("250", then Hour).
+   */
+  const saved = typed(m0.by ? m0.price : (r.once ?? r.value));
+  const kept = useRef<Partial<Record<By, Pick<Draft, "amount" | "many" | "price2" | "from2">>>>({ [m0.by ?? "month"]: { amount: saved, many: m0.many ? String(m0.many) : "", price2: typed(m0.later?.price), from2: m0.later?.from ?? "" } });
+  const switched = useRef(false);
   const paidBy = (k: By) => {
     if (k === v.by) return;
-    put({
-      by: k,
-      many: "",
-      ...(k !== own.by && v.amount === own.amount ? { amount: "" } : k === own.by && !v.amount ? { amount: own.amount } : {}),
-      ...(k !== own.by && own.later && v.price2 === own.later ? { price2: "", from2: "" } : {}),
-    });
+    kept.current[v.by] = { amount: v.amount, many: v.many, price2: v.price2, from2: v.from2 };
+    const fresh = !switched.current && v.amount !== saved ? v.amount : "";
+    switched.current = true;
+    put({ by: k, ...(kept.current[k] ?? { amount: fresh, many: "", price2: "", from2: "" }) });
   };
 
   /* ---- what goes, and what it comes to ---- */

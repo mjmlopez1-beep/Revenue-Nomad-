@@ -845,8 +845,34 @@ async function walk(br: any, BASE: string, w: number, off = false) {
       check(T("...and the price of the whole project is not taken for an hour's"), (await p.locator(".pn-two .pn-money input").inputValue()) === "", await p.locator(".pn-two .pn-money input").inputValue());
       await tidy(p, "More terms");
       await shot(p, "p-more-terms");
-      await p.locator(".pn-two .pn-money input").fill("250");
       await pick(p, "3", ".pn-bottom");
+      await pick(p, "monthly", ".pn-bottom");
+      // Each way of being paid has its own two prices: switched away they are gone, switched back they are there. All four, both ways.
+      const [price, later, since] = [p.locator(".pn-two .pn-money input"), p.getByLabel("New price", { exact: true }), p.getByLabel("New price from")];
+      const both = async () => [await price.inputValue(), await later.inputValue(), await since.inputValue()];
+      const UNITS = { month: ["9,000", "9,500"], quarter: ["27,000", "28,000"], hour: ["250", "300"], day: ["1,500", "1,800"] } as const;
+      const from2 = monthAt(T0, 9);
+      const wrong: unknown[] = [];
+      for (const [k, [a, b]] of Object.entries(UNITS)) {
+        await pick(p, k, ".pn-morebox");
+        // The month's price is still the project's; the hour was opened before, and nothing was typed there.
+        if (k !== "month" && !same(await both(), ["", "", ""])) wrong.push([k, "not empty", await both()]);
+        await price.fill(a);
+        await later.fill(b);
+        await since.selectOption(from2);
+      }
+      for (const a of Object.keys(UNITS) as (keyof typeof UNITS)[])
+        for (const b of Object.keys(UNITS) as (keyof typeof UNITS)[]) {
+          if (a === b) continue;
+          for (const k of [a, b, a]) {
+            await pick(p, k, ".pn-morebox");
+            if (!same(await both(), [...UNITS[k], from2])) wrong.push([a, b, k, await both()]);
+          }
+        }
+      check(T("month, quarter, hour and day: each keeps its own two prices, both ways"), wrong.length === 0, wrong);
+      await pick(p, "hour", ".pn-morebox");
+      await later.fill("");
+      await since.selectOption("");
       await pick(p, "ends", ".pn-bottom");
       await p.getByLabel("Last day").fill(`${monthAt(T0, 7)}-01`);
       await tap(p, "Save proposal");

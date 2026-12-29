@@ -196,7 +196,6 @@ const onProfile = (n: string[]) => (n.length === 1 ? `${n[0]} is on your profile
 
 const ExampleFig = () => (
   <figure className="cst-ex">
-    <figcaption className="cst-tab">Example</figcaption>
     <Shot d={EXAMPLE} label="An example case study" />
   </figure>
 );
