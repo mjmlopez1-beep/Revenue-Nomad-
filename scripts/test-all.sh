@@ -554,11 +554,11 @@ run adminmembers npx tsx scripts/test-admin-members.mts
 run admin2 npx tsx scripts/test-admin2.mts
 # What the privacy page promises about admins (lib/adminPromise.ts): until a member is told their steps are recorded, nothing beside a member's name in the portal, the members list or the download comes from their pipeline, network or notes; test and team accounts keep their steps, a mark by hand opens nobody's. In process, on a made-up seed.
 run adminpromise npx tsx scripts/test-admin-promise.mts
-# What is new in the privacy settings and "Let Merlin record what I do" (lib/policy/changes.ts, lib/policy/steps.ts): one card on Home for every change not closed, its buttons and the X, who may be recorded and from when (14 full days after the card was on their screen, never without it), an admin looking as a member marks nothing, the switch. In process, on made-up people.
+# "Let Merlin record what I do" (lib/policy/steps.ts, owner 2026-12-29): who may be recorded and from when (joined with 1.9 or later, from joining; everyone else from January 1, 2027, no card), the switch off for good, an old open page's word about the card Home had, and nothing left of that card. In process.
 run changes npx tsx scripts/test-changes.mts
 # What a member let Merlin send to Anthropic, taken back in Settings, and Remove my name in members' unsent drafts (scripts/test-yeses.mts, lib/policy/yeses.ts, owner 2026-12-28). In process, no network.
 run yeses npx tsx scripts/test-yeses.mts
-# The same card in Chromium (scripts/test-changes-web.mts), phone and desk: marked only once it is really on the member's screen, never by an admin looking as a member; See settings, Not now, the X, a second device.
+# How a member hears of a new policy, in Chromium, phone and desk: no card on Home for anyone, the policy's own row in Settings with the day it was updated, the switch and its day, each yes taken back, and the ask on Workflows.
 run changes-web npx tsx scripts/test-changes-web.mts
 # The one-time removal of the audit's test records (DATA-5: lib/testCleanup.ts, lib/testCleanupCore.ts, loadState, lib/backup.ts snapshotBefore): on a made-up state with the targets under made-up ids and look-alikes that must stay, the backup first (and nothing changed when it can't be written), every target gone with what hangs on it, the look-alikes untouched, a second run and a resumed run counted once, one log line of counts; going forward, no test company named to a real member in a list, Peers or the connector. In process.
 run cleanup npx tsx scripts/test-cleanup.mts

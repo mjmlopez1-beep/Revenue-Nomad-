@@ -6,7 +6,7 @@
  * so the checks can import this file.
  */
 import type { ReactNode } from "react";
-import { POLICY } from "@/lib/policy/core";
+import { POLICY, TERMS, dayWords } from "@/lib/policy/core";
 import { Brand } from "../ui/shared";
 
 /**
@@ -20,13 +20,10 @@ export const PRIVACY_BEFORE = POLICY.before.version;
 /** The day Privacy 1.7 last had a line added that names something Merlin already does: shown beside its effective date. The version, what members agreed to, stays. */
 export const PRIVACY_UPDATED = "2026-12-24";
 export const PRIVACY_UPDATED_WORDS = "December 24, 2026";
-/**
- * The Terms change on their own day: 1.5, one more credit when another member confirms an email or phone you added.
- * Set TERMS_EFFECTIVE to the day it ships: the words follow it.
- */
-export const TERMS_EFFECTIVE = "2026-12-24";
-export const TERMS_EFFECTIVE_WORDS = new Date(`${TERMS_EFFECTIVE}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-export const TERMS_VERSION = "1.5";
+/** The Terms change on their own day (lib/policy/core.ts TERMS). */
+export const TERMS_EFFECTIVE = TERMS.starts;
+export const TERMS_EFFECTIVE_WORDS = dayWords(TERMS.starts, true);
+export const TERMS_VERSION = TERMS.version;
 
 /** Where people write to Revenue Nomad: RN_SUPPORT_EMAIL, read when the page is served. Null when it isn't set. */
 export function supportAddress(): string | null {

@@ -147,11 +147,12 @@ function flushIn(ms: number): void {
 }
 
 /** Whether this member's step of `at` may be stored, or kept, by the state as it is now. */
-const mayKeep = (s: State, tests: ReadonlySet<string>, id: string, at: number): boolean =>
-  !s.closures?.[id] && !tests.has(id) && recordsNow(s, id, at) && at >= stepsKeptFrom(s, id);
+const mayKeep = (s: State, { members, tests }: { members: ReadonlySet<string>; tests: ReadonlySet<string> }, id: string, at: number): boolean =>
+  // Someone on file: everyone is recorded from January 1, 2027, so a deleted account's id has to be refused by name.
+  members.has(id) && !s.closures?.[id] && !tests.has(id) && recordsNow(s, id, at) && at >= stepsKeptFrom(s, id);
 const stateNow = async () => {
   const [s, seed] = await Promise.all([loadState(), loadSeed()]);
-  return { s, tests: testAccountIds(seed.members, s) };
+  return { s, who: { members: new Set([...seed.members, ...s.members].map((m) => m.id)), tests: testAccountIds(seed.members, s) } };
 };
 
 let release = "";
@@ -173,8 +174,8 @@ export function flushSteps(): Promise<void> {
         }
         const p = await pool();
         // Asked last, right before the write: nothing from before their day, and nothing after the switch went off.
-        const { s, tests } = await stateNow();
-        const rows = took.filter((r) => mayKeep(s, tests, r.member, r.at));
+        const { s, who } = await stateNow();
+        const rows = took.filter((r) => mayKeep(s, who, r.member, r.at));
         st.counts.notAllowed += took.length - rows.length;
         n = rows.length;
         if (!n) continue;
@@ -235,8 +236,8 @@ export async function sweepSteps(nowMs = Date.now(), everyMs = SWEEP_MS): Promis
     try {
       const p = await pool();
       const ids = (await p.query<{ member: string }>("SELECT DISTINCT member FROM steps UNION SELECT DISTINCT member FROM step_weeks")).rows.map((r) => r.member);
-      const { s, tests } = await stateNow();
-      const gone = ids.filter((id) => !mayKeep(s, tests, id, nowMs));
+      const { s, who } = await stateNow();
+      const gone = ids.filter((id) => !mayKeep(s, who, id, nowMs));
       if (gone.length) await p.query("WITH a AS (DELETE FROM step_weeks WHERE member = ANY($1)) DELETE FROM steps WHERE member = ANY($1)", [gone]);
       // Turned back on since: what was there when it went off was to be deleted then.
       const back = ids.filter((id) => !gone.includes(id) && stepsKeptFrom(s, id) > 0);

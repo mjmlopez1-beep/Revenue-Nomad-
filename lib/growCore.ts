@@ -28,7 +28,6 @@
 
 import { firstOrFormer } from "./formerName";
 import type { Agreement } from "./policy/agree";
-import type { ChangesSeen } from "./policy/changes";
 import type { StepsStore } from "./policy/steps";
 import { mergePeople, rankCandidates, type Candidate, type SourcePerson } from "./growCandidates";
 import { LAYER_WORDS, type WarmLayer } from "./paths/types";
@@ -213,8 +212,8 @@ export interface GrowState {
   agreed?: Record<string, Agreement>;
   /** "Let Merlin record what I do" (lib/policy/steps.ts): who turned it off. */
   steps?: StepsStore;
-  /** Member id -> what is new in their settings: when each change was first on their screen, and when they closed it (lib/policy/changes.ts). */
-  changes?: Record<string, ChangesSeen>;
+  /** Member id -> the cards about new privacy settings Home had from Dec 24 to 29, 2026: when each was first on their screen, and when they closed it. Kept as it was; nothing reads or writes it now. */
+  changes?: Record<string, { shown?: Record<string, string>; closed?: Record<string, string> }>;
 }
 /** The pairs that count. */
 export const pairsOf = (g: { pairs?: KnownPair[] } | null | undefined): KnownPair[] => (g?.pairs ?? []).filter((p) => p.files);

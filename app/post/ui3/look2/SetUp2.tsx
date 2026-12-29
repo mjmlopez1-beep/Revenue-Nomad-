@@ -9,14 +9,13 @@ import { useEffect, useRef, useState } from "react";
 import { BrandLogo } from "../../../ui/BrandLogo";
 import { useToast } from "../../../ui/shared";
 import type { LookingView } from "@/lib/visitors/read";
-import { ADD_WORDS, NOTICE, OWN_FIRM, companySiteWords, noProfileWords } from "@/lib/visitors/words";
-import { HowThis } from "../../HowThis";
+import { ADD_WORDS, OWN_FIRM, companySiteWords, noProfileWords } from "@/lib/visitors/words";
 import { openEvidence } from "../../evidence/open";
-import { copyText } from "../../hooks";
 import { openSettings } from "../../settings/at";
 import { useApp } from "../../shell/pages";
 import { Ic } from "../icons";
 import { ALERT_ROW, AskFunction, OwnFirm, SiteForm, ask, useAddProfile, type Refused } from "../Looking";
+import { SiteSteps } from "./SiteSteps";
 
 /** Where a fractional makes a Revenue Nomad profile. */
 export const RN_SIGNUP = "https://www.revenuenomad.com/signup";
@@ -48,7 +47,9 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
     const says = go.to === "card" ? (at.querySelector<HTMLElement>("#lk-site") ?? at.querySelector("h2")) : null;
     if (says?.tagName === "H2") says.tabIndex = -1;
     says?.focus({ preventScroll: true });
-    at.scrollIntoView({ block: go.to === "card" ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    // Beside the places on a wide screen, the card is mostly in view already: then nothing moves.
+    const beside = matchMedia("(min-width: 1100px)").matches;
+    at.scrollIntoView({ block: go.to === "card" && !beside ? "start" : "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [go]);
   /** Looks for their profile now, by their sign-in email. None there: the card with what to do. */
   const look = async (at: "row" | "card") => {
@@ -96,11 +97,9 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
   const on = view.places.some((p) => p.linked && p.on && (p.kind === "profile" ? heard : p.connected));
   const settled = view.places.some((p) => p.status === "working" && p.settled);
   const title = !none ? "Where Merlin looks" : settled ? "No company Merlin could name yet." : on ? "Merlin will tell you when a company looks." : waits ? "Merlin starts once the line is on your website." : heard || !view.sites ? "See which companies look at you." : "See which companies look at your website.";
-  const mail = waits?.line ? `mailto:?subject=${encodeURIComponent(`One line for ${waits.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${waits.website}, just before </head>:\n\n${waits.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${waits.plain}\n\nPlease add this to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}` : null;
-  const copy = (words: string, said: string) => void copyText(words).then((ok) => toast(ok ? said : words, !ok));
   const sw = (p: LookingView["places"][number], label: string) => <button type="button" role="switch" aria-checked={p.on} aria-label={label} className="lk-sw" disabled={busy} onClick={() => void send({ op: "place", id: p.id, on: !p.on })} />;
   return (
-    <div className="lk-set" ref={box}>
+    <div className="lk-set l2-set" ref={box}>
       <article className="lk-detail">
         {none && on ? <span className="lk-tab">{heard && rn?.linked && rn.on ? "Your profile is on" : "Your website is on"}</span> : null}
         <h1 className="lk-h1">{title}</h1>
@@ -129,7 +128,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
               <span className="l2-ic"><Ic n="globe" /></span>
               <div>
                 <b>Your website</b>
-                <small>Add one line, about 2 minutes</small>
+                <small>Takes about 2 minutes</small>
               </div>
               <button type="button" className="m-btn m-btn-primary m-btn-sm" aria-expanded={adding} onClick={() => (setAdding(true), setMine(false), bring("card"))}>
                 {heard ? "Add it" : "Add your website"}
@@ -192,24 +191,7 @@ export function SetUp2({ view, set, none }: { view: LookingView; set: (v: Lookin
         <article className="lk-detail" data-look-line data-look-card>
           <span className="lk-tab">Your website</span>
           <h2>Put this line on every page of {waits.website}.</h2>
-          <button type="button" className="m-btn m-btn-primary" onClick={() => copy(waits.line!, "Copied, now paste it just before </head> on your website.")}>
-            Copy the line
-          </button>
-          <a className="m-btn m-btn-secondary" href={mail!}>
-            Email my web person
-          </a>
-          <h3>Your privacy page needs these words too.</h3>
-          <p className="l2-notice">{NOTICE}</p>
-          <button type="button" className="m-btn m-btn-secondary" onClick={() => copy(NOTICE, "Copied, now paste it on your privacy page.")}>
-            Copy the words
-          </button>
-          <HowThis>
-            <p>Use the plain line if your website blocks scripts written in its pages.</p>
-            <p>If your website has a content security policy, allow {/\/\/([^"/]+)/.exec(waits.plain!)?.[1] ?? "Merlin"} in it for scripts and connections.</p>
-            <button type="button" className="m-btn m-btn-secondary m-btn-sm" onClick={() => copy(waits.plain!, "Copied, now paste it just before </head> on your website.")}>
-              Copy the plain line
-            </button>
-          </HowThis>
+          <SiteSteps site={{ website: waits.website!, line: waits.line!, plain: waits.plain! }} />
           {waits.connected ? null : (
             <button type="button" className="lk-text" onClick={() => (setSite(waits.website!), setNo(null), setEdit(waits.id), bring("card"))}>
               Change the website

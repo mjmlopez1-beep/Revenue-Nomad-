@@ -78,7 +78,7 @@ export const POST = guarded(async (req: NextRequest) => {
         const added = !!profileSlug(await loadState(), me.id);
         return NextResponse.json({ error: notTheirsWords(r, added), ...(added ? {} : { profile: true }) }, { status: 400, headers: NO_STORE });
       }
-      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company, r.tie) : r.why === "heard" ? "Merlin already hears from that website, so it stays." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : notTheirsWords(r));
+      if (!r.ok) return err(r.why === "company" ? companySiteWords(r.company, r.tie) : r.why === "heard" ? "Merlin already hears from that website." : r.why === "off" ? "Your own website comes later." : r.why === "full" ? `You can add up to ${SITES_MAX} websites.` : notTheirsWords(r));
     } else return err(AGAIN);
     return await answer(req, me);
   } catch {

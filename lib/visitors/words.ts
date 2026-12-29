@@ -108,9 +108,12 @@ export const RN_INSTEAD = "Add my profile";
 export const OWN_FIRM = { yes: "Yes, it's mine", no: "Use another website" } as const;
 /** By the button that adds one, as the Terms say it (app/terms/Terms.tsx). */
 export const YOURS_ONLY = "Add only a website that is yours.";
+/** The statement for the privacy page of a member's own website, which the Terms and /privacy ask for. It names what the line does and nothing more (lib/policy/visitors.ts has it in full). */
+export const NOTICE = "This website uses Merlin to see which companies visit, using your internet address to find the company, not the person. Turn on Do Not Track or Global Privacy Control in your browser and Merlin looks nothing up.";
+/** The email to whoever looks after the website, opened in the member's own mail. */
+export const mailWords = (p: { website: string; line: string; plain: string }): string =>
+  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${p.website}:\n\n${p.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${p.plain}\n\nAdd this statement to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}`;
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
-/** For the privacy page of a member's own website: what Merlin's line there does, in the words of Merlin's own policy (lib/policy/visitors.ts). */
-export const NOTICE = "This website uses Merlin to learn which companies visit it. Merlin gets your internet address, your browser's name and time zone, the kind of page and the day. It uses Firecrawl and the sources Firecrawl uses to find the company whose network the address belongs to. It never tries to name you and does not save the address. A browser that sends Do Not Track or Global Privacy Control is left out. On some websites it still asks Merlin for one file, so its internet address reaches Merlin and Merlin's host, as with any file on a web page. Merlin looks nothing up and counts no visit.";
 export const ADD_WORDS = {
   busy: "Looking for it",
   linked: "Your Revenue Nomad profile is on Merlin now.",
