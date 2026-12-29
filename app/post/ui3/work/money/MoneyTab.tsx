@@ -127,7 +127,9 @@ export function MoneyTab({ tabs: bar, toBoard, openDeal, addDeal, at, toDeals }:
     opened = at;
     if (!at) return;
     const r = asked(at, view?.entries);
-    setStack((s) => (JSON.stringify(s[s.length - 1]) === JSON.stringify(r ?? { k: "home" }) ? s : ((step.current = "on"), [{ k: "home" }, ...(r ? [r] : [])])));
+    // Set-up offered late, by a slow answer: a member who opened something here meanwhile keeps it.
+    const late = at.setup && !at.files;
+    setStack((s) => (late && s.length > 1 ? s : JSON.stringify(s[s.length - 1]) === JSON.stringify(r ?? { k: "home" }) ? s : ((step.current = "on"), [{ k: "home" }, ...(r ? [r] : [])])));
   }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   const key = `${stack.length}${JSON.stringify(here)}`;
   useLayoutEffect(() => {
