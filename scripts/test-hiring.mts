@@ -212,7 +212,7 @@ async function main() {
     check("Home's moves never carry a note function", home.noteFn === undefined && (!homeNote || homeNote.f.forFn === undefined));
     check("Home's note is the one written in the member's function", !homeNote || (!/cash planning/.test(homeNote.d.body) && JSON.stringify(homeNote.d) === JSON.stringify(MN.draftNote({ ...homeNote.f, forFn: undefined }, null))), homeNote?.d);
     const src = [read("app/post/ui3/homeMovesModel.ts"), read("app/post/ui3/HomeMoves.tsx"), read("app/post/ui3/CompanyPeople.tsx"), read("lib/mcp/tools.ts"), read("lib/mcp/jobs.ts")].join("\n");
-    check("with nobody on file, the role the member picked is the way in, so Draft outreach always opens a note", /\.\.\.\(built\.way\.kind === "none" \? \{ way: roleWay\(role\) \} : \{\}\)/.test(read("app/post/hiring/HiringNow.tsx")));
+    check("with nobody on file, the role the member picked is the way in, so Draft outreach always opens a note", /\.\.\.\(built\.way\.kind === "none" \? \{ way: roleWay\(role, co\) \} : \{\}\)/.test(read("app/post/hiring/HiringNow.tsx")));
     check("only Hiring now drafts for a role's function", /roleMoveFor\(out, co, role, live, row\)/.test(read("app/post/hiring/HiringNow.tsx")) && !/roleMoveFor|noteFn/.test(src));
   }
 
