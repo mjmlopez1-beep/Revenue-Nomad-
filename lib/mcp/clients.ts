@@ -4,24 +4,31 @@
  *   add_my_clients   "Find my signed SOWs and add my clients to Merlin." The app reads the SOWs where they are, and sends each
  *                    client with the terms and the sentences they stand in. Drafts only: the member checks each one in Money.
  *
- * Open on every plan, for this one action. It takes no member: the drafts are always the signed-in member's own, and it answers
+ *   draft_my_clients   "Help me add my clients to Merlin." (RN_MONEY_BUILD=1, lib/moneyBuild.ts). The app asks the member who pays
+ *                      them, and sends what they answer. Drafts only, in no number until the member taps Keep in Money.
+ *
+ * Open on every plan, for this one action. Neither takes a member: the drafts are always the signed-in member's own, and each answers
  * with what the app sent and never with anything else on file.
  */
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import { toldFromApp } from "../moneyBuild";
+import { TOLD_INPUT, TOLD_MAX } from "../moneyTold";
 import { APP_CLIENTS_MAX, AppProblem, CLIENTS_INPUT, clientsFromApp } from "../moneySow/app";
 import { ToolProblem, type Ctx, type ToolOut } from "./tools";
 
 type Run = (ctx: Ctx, work: () => Promise<ToolOut>, opts?: { anyPlan?: boolean }) => Promise<CallToolResult>;
 
-export async function addMyClients(ctx: Ctx, a: unknown): Promise<ToolOut> {
+const inWords = async (work: Promise<ToolOut>): Promise<ToolOut> => {
   try {
-    return await clientsFromApp(ctx.member, ctx.app, a);
+    return await work;
   } catch (e) {
     if (e instanceof AppProblem) throw new ToolProblem(e.message);
     throw e;
   }
-}
+};
+export const addMyClients = (ctx: Ctx, a: unknown): Promise<ToolOut> => inWords(clientsFromApp(ctx.member, ctx.app, a));
+export const draftMyClients = (ctx: Ctx, a: unknown): Promise<ToolOut> => inWords(toldFromApp(ctx.member, ctx.app, a));
 
 export function registerClientTools(server: McpServer, ctx: Ctx, run: Run): void {
   server.registerTool(
@@ -33,5 +40,18 @@ export function registerClientTools(server: McpServer, ctx: Ctx, run: Run): void
       annotations: { title: "Add my clients", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     },
     (a) => run(ctx, () => addMyClients(ctx, a), { anyPlan: true }),
+  );
+}
+
+export function registerBuildTools(server: McpServer, ctx: Ctx, run: Run): void {
+  server.registerTool(
+    "draft_my_clients",
+    {
+      title: "Draft my clients",
+      description: `Save who pays the member now, as drafts they check on Merlin, one entry for each client, up to ${TOLD_MAX} in a call. First ask the member, in plain words: who pays you now, how much a month, until when are they signed (or is it month to month), what notice do they give, and since when have they paid you. Send only what the member answers. Leave out what they don't say or aren't sure of, and never guess: an empty box is easy to fill on Merlin. Only the member's own clients: there is no field for another member, a person, an email address or a phone number. It saves DRAFTS only: nothing counts in Money until the member checks a row there and taps Keep. A client sent again replaces its own draft. Show the member the drafts it returns. Private to the member. Costs and earns no credits.`,
+      inputSchema: { clients: TOLD_INPUT },
+      annotations: { title: "Draft my clients", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    },
+    (a) => run(ctx, () => draftMyClients(ctx, a), { anyPlan: true }),
   );
 }

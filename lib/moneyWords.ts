@@ -528,6 +528,27 @@ export const DRAFT = {
   kept: "Merlin keeps these terms, not your file.",
 };
 
+/** "Build it with Claude or ChatGPT": the member's own one asks who pays them, and saves drafts they check in the table. */
+export const BUILD = {
+  title: "Build it with Claude or ChatGPT",
+  line: "You check every row before anything counts.",
+  go: "Build it for me",
+  head: "Let your assistant start your list.",
+  /** What the member says to it. */
+  say: "Help me add my clients to Merlin. Ask me who pays me, how much a month, until when, and their notice. Save them as drafts.",
+  waiting: (n: number, apps: readonly (string | undefined)[]): string => {
+    const from = [...new Set(apps.map((a) => a ?? "your app"))].join(" and ");
+    return n === 1 ? `1 draft from ${from}. Merlin does not count it yet.` : `${group(n)} drafts from ${from}. None of them count yet.`;
+  },
+  draft: "Draft",
+  keep: "Keep",
+  keepAll: (n: number): string => (n === 1 ? "Keep it" : n === 2 ? "Keep both" : `Keep all ${group(n)}`),
+  kept: (n: number): string => `${many(n, "client")} added.`,
+  remove: "Remove",
+  removeAll: "Remove all",
+  removed: (n: number): string => (n === 1 ? "Draft removed." : `${group(n)} drafts removed.`),
+};
+
 /* ---------- one agreement, line by line ---------- */
 
 /** The check card and "What is on file" print these. */

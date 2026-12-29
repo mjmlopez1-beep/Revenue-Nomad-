@@ -30,6 +30,10 @@ export type Route =
   | { k: "earned" }
   /** RN_BI: the first visit, a step at a time. */
   | { k: "setup" }
+  /** RN_MONEY_BUILD: "Let your assistant start your list." `setup`: opened from the first visit's table, which it goes back to. */
+  | { k: "build"; setup?: true }
+  /** RN_MONEY_BUILD: the table of clients by itself, with the drafts to check in it. */
+  | { k: "drafts" }
   | { k: "won"; deal: string }
   /** What was agreed on a won deal, changed, or what is still missing of it. */
   | { k: "agreed"; deal: string; missing?: boolean }

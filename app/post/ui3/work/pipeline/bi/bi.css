@@ -197,6 +197,22 @@
 /* ---------- set-up ---------- */
 .ui3 .bi-addbtn { padding: 12px 16px; border-top: 1px solid var(--bi-row); }
 .ui3 .bi-form .site-ask { margin-top: 10px; }
+/* "Build it with Claude or ChatGPT" (RN_MONEY_BUILD): a bar over the chart, and the drafts in the table. */
+.ui3 .bi-ask { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; padding: 16px 20px; border: 1px solid #cfe4db; border-radius: 16px; background: #eaf5f0; }
+.ui3 .bi-ask > :is(div, h2) { flex: 1; min-width: 0; }
+.ui3 .bi-ask.draft { border-color: #f0dfb8; background: #fffaee; }
+.ui3 .bi-ask.plain { margin: 16px 0 0; border-color: var(--bi-line); background: #fff; }
+.ui3 .bi-marks { display: flex; gap: 8px; }
+.ui3 .bi-marks img { width: 32px; height: 32px; border-radius: 9px; background: #fff; }
+.ui3 .bi-steps2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.ui3.ui3 .bi .bi-steps2 h2 { font-size: var(--m-fs-20); }
+.ui3 .bi-steps2 h2 + small { display: block; margin-top: 4px; }
+.ui3.ui3 .bi .bi-say { margin: 12px 0 0; padding: 14px 16px; border-radius: 10px; background: #f4f7f5; font-size: var(--m-fs-16); line-height: 1.5; }
+.ui3 .bi-draft { background: #fffcf4; }
+.ui3 .bi-draft .bi-who > span:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.ui3 .bi-draft .bi-tag { margin: 0; background: #fcefcf; color: #8a5a00; }
+.ui3 .bi-draft td > small { margin-top: 4px; }
+.ui3 .bi-draft td.r .bi-btn { margin-left: 14px; }
 .ui3 .bi-steps { display: flex; align-items: center; gap: 15px; margin-bottom: 18px; }
 .ui3 .bi-steps span { display: flex; gap: 7px; }
 .ui3 .bi-steps i { width: 64px; height: 4px; border-radius: 3px; background: #d9e2de; } .ui3 .bi-steps i.on { background: var(--bi-go); }
@@ -247,6 +263,10 @@ html.u3-railed .ui3 .bi-halves, .ui3.tp-navbar .bi-halves { display: flex; gap: 
   .ui3 .bi-act { width: 100%; }
   .ui3.ui3 .bi .bi-act .bi-btn { flex: 1 1 auto; padding: 0 12px; }
   /* A table's row is a short card of its own. */
+  .ui3 .bi-ask { flex-wrap: wrap; }
+  .ui3 .bi-ask > :is(div, h2) { flex: 1 0 60%; }
+  .ui3 .bi-ask.draft > h2 { flex-basis: 100%; }
+  .ui3 .bi-steps2 { grid-template-columns: 1fr; }
   .ui3 .bi-tab thead { display: none; }
   .ui3 .bi-tab table, .ui3 .bi-tab tbody { display: block; }
   .ui3 .bi-tab tr { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 12px 14px; border-top: 1px solid var(--bi-row); }

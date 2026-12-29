@@ -126,6 +126,10 @@ export const ROUTING: Record<string, Routing> = {
     returns: "Returns each client saved as a draft with the terms Merlin read from the quoted sentences, the questions Merlin will ask the member, and anything left out.",
     when: "asks to add the clients in their signed SOWs or agreements to Merlin, or to put a client and what they pay into Merlin",
   },
+  draft_my_clients: {
+    returns: "Returns each client the member told you about, saved as a draft for them to check on Merlin, with what is still missing.",
+    when: "asks for help adding the clients who pay them now to Merlin, or tells you who pays them, how much a month and until when",
+  },
   save_my_voice: {
     returns: "Returns a summary of the member's writing style to agree to, and saves it only after they say yes.",
     when: "asks Merlin to learn how they write, or to make drafted notes sound like them",
@@ -256,6 +260,7 @@ export const NEXT_MOVES: Record<string, string[]> = {
   save_my_voice: ["Draft the note for my first move", "Draft my follow-ups due today"],
   set_up_my_merlin: ["Which companies are hiring a fractional in my function right now?", "Find me my next client"],
   add_my_clients: ["Find me my next client", "What should I do today?"],
+  draft_my_clients: ["Find me my next client", "What should I do today?"],
   get_proposal_kit: ["Save the draft in Merlin", "Match my case studies to this company"],
   get_proposal: ["What does this proposal still need?", "Change the pricing to two options"],
   create_or_update_proposal: ["Check what this proposal still needs", "Match my case studies to this company"],

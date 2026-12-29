@@ -8,7 +8,7 @@
  */
 import { useEffect, useState } from "react";
 import type { ClientView, MoneyOp, Suggestion, TermInput } from "@/lib/moneyTypes";
-import { ASK } from "@/lib/moneyWords";
+import { ASK, BUILD } from "@/lib/moneyWords";
 import type { CompanyValue } from "../../../../ui/CompanyField";
 import { useToast } from "../../../../ui/shared";
 import { copyText } from "../../../hooks";
@@ -34,11 +34,11 @@ const Ic = ({ d, children }: { d?: string; children?: React.ReactNode }) => (
 /** "See which month your income drops." `first`: Money itself, with its tabs, while nothing is on file. */
 export function Ways({ first }: { first?: boolean }) {
   const { page, tabs, go, back, backTo } = useMo();
-  const { sow, app } = page.start.ways;
+  const { sow, app, build } = page.start.ways;
   // Known by the time "Ask Claude or ChatGPT" is tapped: which of them is connected.
   useSow(app && "once");
   // One way in is no choice: the list itself.
-  if (!sow && !app) return <Add first={first} />;
+  if (!sow && !app && !build) return <Add first={first} />;
   const found = page.drafts.length > 0;
   return (
     <div>
@@ -58,7 +58,19 @@ export function Ways({ first }: { first?: boolean }) {
             <input type="file" className="mo-file" aria-label="Upload your SOWs" accept={SOW_FILES} multiple onChange={(e) => (addFiles([...(e.target.files ?? [])]), (e.target.value = ""), go({ k: "sow" }))} />
           </label>
         )}
-        {app && (
+        {build && (
+          <button type="button" className="mo-way" data-way="build" onClick={() => go({ k: "build" })}>
+            <span className="mo-duo" aria-hidden="true">
+              <img src="/brands/claude.png" alt="" />
+              <img src="/brands/chatgpt.png" alt="" />
+            </span>
+            <span>
+              <b>{BUILD.title}</b>
+              <small>You check every row</small>
+            </span>
+          </button>
+        )}
+        {app && !build && (
           <button type="button" className="mo-way" data-way="ask" onClick={() => go({ k: "ask" })}>
             <span className="mo-duo" aria-hidden="true">
               <img src="/brands/claude.png" alt="" />

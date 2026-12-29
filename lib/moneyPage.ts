@@ -14,8 +14,7 @@
 import { clientMonths, cyclesOf, dealMonths, dealsOnTop, earnedOf, goalFor, growthThisYear, headOf, inDollars, monthOf, monthsApart, moneyView, oddDollars, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
 import { BACK_MONTHS, besideRenewal, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lastPaid, lockOf, lookAt, monthOfPay, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, renewalOf, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
-import {
-  ADD_PRICE,
+import { BUILD, ADD_PRICE,
   ADD_START,
   AFTER_WORDS,
   BUTTON,
@@ -879,10 +878,13 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     last: { cents: sum(old, (x) => x.cents) + (source.before?.[year - 1] ?? 0), least: old.some((x) => x.open) },
   };
 
+  // What the member told Claude or ChatGPT is checked in the table, what was read from a paper on its own card.
+  const told = source.drafts.filter((d) => d.told);
+  const papers = told.length ? source.drafts.filter((d) => !d.told) : source.drafts;
   const page: MoneyPage = {
     today,
     empty: h.k === "empty" && !source.clients.length,
-    start: { title: START.title, already: fresh.length ? START.already(fresh.length) : null, private: START.private, ways: { sow: !!source.sow, app: !!source.sow } },
+    start: { title: START.title, already: fresh.length ? START.already(fresh.length) : null, private: START.private, ways: { sow: !!source.sow, app: !!source.sow, ...(source.build ? { build: true as const } : {}) } },
     head: { k: h.k, title: head.title, line: head.line, gap: h.k === "short" ? h.gap.month : (gap?.month ?? null) },
     now: committedNow,
     sum: { ...view.sum, once: sum(months, (m) => m.once), onceMaybe: sum(months, (m) => m.onceMaybe) },
@@ -905,8 +907,9 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     uncounted: blank.length ? { words: uncountedWords(blank.length, blank.some((d) => !(d.cents > 0)) ? ADD_PRICE : ADD_START), deals: blank.map((d) => ({ id: d.id, face: faceOf(d) })) } : null,
     late,
     leftOut: out.length ? { words: leftOutWords(out.length), deals: out.map(dealView) } : null,
-    drafts: source.drafts.length ? withReplaces(source.drafts, looks.map((l) => l.client), today) : source.drafts,
-    draftsWords: source.drafts.length ? DRAFT.found(source.drafts.length) : null,
+    drafts: papers.length ? withReplaces(papers, looks.map((l) => l.client), today) : papers,
+    draftsWords: papers.length ? DRAFT.found(papers.length) : null,
+    ...(told.length ? { told: { drafts: withReplaces(told, looks.map((l) => l.client), today), words: BUILD.waiting(told.length, told.map((d) => d.app)) } } : {}),
     ...(source.sow ? { sow: source.sow } : {}),
     source,
   };

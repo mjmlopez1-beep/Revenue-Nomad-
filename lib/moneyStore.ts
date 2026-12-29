@@ -256,8 +256,9 @@ function sourceOf(h: Here): Seen {
       goal: book.goal ?? [],
       suggestions: offers.map((o) => omit(o, "companyId", "seatId")),
       later: Object.fromEntries(Object.entries(book.later ?? {}).filter(([, day]) => day > today)),
-      drafts: freshDrafts(book, h.nowMs),
+      drafts: freshDrafts(book, h.nowMs).filter((d) => !d.told || P.moneyBuildOn()),
       ...(h.sow ? { sow: h.sow } : {}),
+      ...(P.moneyBuildOn() ? { build: true as const } : {}),
     },
   };
 }

@@ -219,6 +219,8 @@ export interface MoneySource {
   drafts: SowDraft[];
   /** Only with RN_MONEY_SOW=1. Made by lib/moneySow/reads.ts sowState. */
   sow?: SowState;
+  /** Only with RN_MONEY_BUILD=1: "Build it with Claude or ChatGPT". */
+  build?: true;
 }
 
 /* ---------- POST /api/money ---------- */
@@ -391,7 +393,7 @@ export interface MoneyPage {
     /** "Pay you add here stays with you." */
     private: string;
     /** The doors that are open: reading a file (RN_MONEY_SOW), and Claude or ChatGPT. */
-    ways: { sow: boolean; app: boolean };
+    ways: { sow: boolean; app: boolean; /** RN_MONEY_BUILD: Claude or ChatGPT asks who pays them, and saves drafts. */ build?: true };
   };
   /** The one headline and the one line under it, the same on a phone and a computer. `gap`: the month that line is about. */
   head: { k: MoneyHead["k"]; title: string; line: string | null; gap: string | null };
@@ -442,6 +444,8 @@ export interface MoneyPage {
   /** Waiting to be checked, whole, as lib/moneySow/ made them (14 days), nothing internal in them. "3 clients are ready to check." */
   drafts: SowDraft[];
   draftsWords: string | null;
+  /** RN_MONEY_BUILD: what the member told their Claude or ChatGPT, to check in the table of clients. In no number until it is kept. */
+  told?: { drafts: SowDraft[]; words: string };
   /** Only with RN_MONEY_SOW=1: whether reading was agreed to, and how many are left this month. */
   sow?: SowState;
   /** What all of this was worked out from: moneyPage(source) makes the same page again. */
@@ -753,6 +757,11 @@ export interface SowDraft {
   clientId?: string;
   /** What was read and checked; whole once every question is answered. */
   term: Partial<BookTerm>;
+  /**
+   * The member said it to their Claude or ChatGPT (draft_my_clients, lib/moneyBuild.ts): no paper, and no questions. What they did
+   * not say is an empty box beside the others, and it can be kept without a price. `monthly`: they said month to month.
+   */
+  told?: { monthly?: true };
   /** A one-time fee beside the retainer in the same file ("$12,000 in month 1, then $7,000 a month"). */
   also?: Partial<BookTerm>;
   /** The parts that count from the first day, while that day is itself a question ("12 months from signing"). finishDraft turns them into days. */

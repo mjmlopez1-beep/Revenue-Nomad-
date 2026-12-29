@@ -5,7 +5,7 @@
  * month a client started paying, a client who is gone, and one amount for the rest. Merlin never fills in a number by itself.
  */
 import { useState } from "react";
-import { plusDays, plusMonths } from "@/lib/money";
+import { plusDays, plusMonths, sinceDay } from "@/lib/money";
 import type { MoneyOp } from "@/lib/moneyTypes";
 import type { CompanyValue } from "../../../../../ui/CompanyField";
 import { usd } from "../chart";
@@ -13,7 +13,7 @@ import { useMo } from "../nav";
 import { Back, ClientField, Dollars, Logo, asDollars, dollars } from "../parts";
 import { refusal } from "../store";
 import { Btn } from "./Home";
-import { Pick, Price, sinceDay, sinces } from "./Setup";
+import { Pick, Price, sinces } from "./Setup";
 
 export function Earned() {
   const { page, back, backTo, act } = useMo();

@@ -806,6 +806,18 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       const set = setOf(op.set);
       const parts = partsOf(d.term, set, who);
       if (!parts.ok) return no(parts.say, parts.field);
+      // Told to Claude or ChatGPT, and no price yet: the client goes on the list by name, and "Add pay" asks for the rest.
+      if (d.told && !("cents" in parts.set ? parts.set.cents : d.term.cents)) {
+        const v = whoIs({ name: name || d.name, site: site || d.site }, true);
+        if (!v) return no(NO.name, "name");
+        if (v.name.length > MONEY_LIMITS.name) return no(NO.nameLong, "name");
+        const rest = { ...source, drafts: source.drafts.filter((x) => x.id !== d.id) };
+        const had = clientOf(d.clientId) ?? findClient(source.clients, v);
+        if (had) return yes(rest, SAY.had(had.name), had.id);
+        if (source.clients.length >= MONEY_LIMITS.clients) return no(NO.clients, "name");
+        const c = newClient(v, ids.client, { from: d.from });
+        return yes(put(c, rest), SAY.added(c.name), c.id);
+      }
       const done = finishDraft(d, answersOf(op.answers), { ...(op.set ? { set: parts.set } : {}), ...(name ? { name } : {}), ...(site ? { site } : {}) });
       if (!done.ok) return no(done.say);
       // Whole now: read once more as one agreement, so what is kept is what the form would have kept.

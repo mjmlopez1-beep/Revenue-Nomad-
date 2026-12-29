@@ -75,7 +75,7 @@ export function BiHome({ at }: { at?: Side }) {
   const client = side?.k === "client" ? [...page.clients, ...page.past].find((c) => c.id === side.id) : undefined;
   const money = page.sum.all > 0 || page.sum.once + page.sum.onceMaybe > 0;
   const setup = aim && !aim.setup?.done && (aim.setup || page.empty);
-  const none = page.empty && !page.uncounted && !page.needPay.length && !page.drafts.length && !page.past.length;
+  const none = page.empty && !page.uncounted && !page.needPay.length && !page.drafts.length && !page.told && !page.past.length;
   return (
     <div className="bi-page">
       {tabs}
@@ -100,6 +100,11 @@ export function BiHome({ at }: { at?: Side }) {
       {page.draftsWords && (
         <button type="button" className="bi-news" onClick={() => go({ k: "sow", id: page.drafts[0]?.id })}>
           {page.draftsWords} <b>Check them</b>
+        </button>
+      )}
+      {page.told && (
+        <button type="button" className="bi-news" data-told onClick={() => go({ k: "drafts" })}>
+          {page.told.words} <b>Check them</b>
         </button>
       )}
       {page.uncounted && (

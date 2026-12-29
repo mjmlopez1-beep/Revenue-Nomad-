@@ -377,6 +377,8 @@ export const moneyOn = (): boolean => pipe2On() && switched(process.env.RN_MONEY
 export const moneyKept = (hasBook: boolean): boolean => moneyOn() || (hasBook && [process.env.RN_PIPE2, process.env.RN_MONEY].every((v) => v === "1" || v === "owner"));
 /** The look approved on Dec 28, 2026 for Deals and Money (RN_BI=1 on top of RN_PIPE2=1). Off, both are as they were. */
 export const biOn = (): boolean => pipe2On() && switched(process.env.RN_BI);
+/** "Build it with Claude or ChatGPT" on Money's first step (RN_MONEY_BUILD=1 on top of Money and its look; lib/moneyBuild.ts). Off, no page, answer or tool says a word about it. */
+export const moneyBuildOn = (): boolean => moneyOn() && biOn() && switched(process.env.RN_MONEY_BUILD);
 /** How long "Mark as sent" can be undone. */
 export const MARK_UNDO_MS = 10 * 60_000;
 /**
