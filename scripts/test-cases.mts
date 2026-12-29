@@ -28,7 +28,7 @@ const rnJob = (id: string, company: string, more: Record<string, unknown>) => ({
 const rnReview = (id: string, by: string, title: string, words: string) => ({ review_request_id: id, reviewer_name: by, reviewer_title: title, would_hire_again: true, overall_rating: 5, written_note: words, submitted_at: "2026-09-08T10:00:00.000Z" });
 const RN_JOBS = [
   rnJob("j1", "Alderbrook Labs", { outcomes: "Generated the first 20 inbound leads. Win rate went from 22% to 31%.", verification_request: { id: "q1" } }),
-  rnJob("j2", "Birchwell Software", { start_date: "2024-05-01", end_date: "2025-02-28", outcomes: "Bookings rose 51%.", verification_request: { id: "q2" } }),
+  rnJob("j2", "Birchwell Software", { start_date: "2024-07-01", end_date: "2025-01-31", outcomes: "Bookings rose 51%.", verification_request: { id: "q2" } }),
   rnJob("j3", "Harborline Data", { start_date: "2023-01-01", end_date: "2024-03-31" }),
 ];
 const RN_WORDS_1 = "Dana built a sales process that our whole team still uses every week.";

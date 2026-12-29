@@ -82,7 +82,7 @@ const vr = (id: string) => ({ id, company_website: "https://alderbrook.example",
 const QUOTE = "Vera moved us forward every week and built a team and a process that grow our business.";
 const JOBS = () => [
   job("alder", "Alderbrook Labs", { outcomes: "Generated the first 20 inbound leads. Doubled the client base in 9 months. The goal is 40% growth next year.", verification_request: vr("rq-1") }),
-  job("birch", "Birchwell Software", { start_date: "2024-05-01", end_date: "2025-02-28", outcomes: "Bookings rose 51% a month.", verification_request: vr("rq-2") }),
+  job("birch", "Birchwell Software", { start_date: "2024-07-01", end_date: "2025-01-31", outcomes: "Bookings rose 51% a month.", verification_request: vr("rq-2") }),
   job("copper", "Coppervale Health", { start_date: "2023-01-01", end_date: "2024-03-31", industry_label: "Health Care", outcomes: "Closed deals went from $6.1M to $9.4M." }),
   job("dun", "Dunmere Freight", { start_date: "2022-01-01", end_date: "2022-11-30", outcomes: "New business grew 41%. Call me at 415 555 0134 for the details." }),
   job("kest", "Kestrel Bio", { start_date: "2021-01-01", end_date: "2021-11-30", outcomes: "Win rate went from 22% to 31%.", verification_request: vr("rq-3") }),
