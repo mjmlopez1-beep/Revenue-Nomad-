@@ -200,8 +200,8 @@ export function CompanyCard({ v, cases, me, onSaved, onLater }: { v: api.ProofVi
             <b>{p.head}</b>
           </div>
           <div className="s">
-            <span style={{ background: own.dim, color: own.dimNum }}>{n?.before ?? "18%"}</span>
-            <span style={{ background: barOf(own).bg, color: barOf(own).fg }}>{n?.after ?? "31%"}</span>
+            <span style={{ background: own.dim, color: own.dimNum }}>{n?.before ?? EXAMPLE.nums[0].before}</span>
+            <span style={{ background: barOf(own).bg, color: barOf(own).fg }}>{n?.after ?? EXAMPLE.nums[0].after}</span>
           </div>
           <div className="f" style={{ background: own.c, color: own.onC }}>
             {d.solo ? <b>{me.name}</b> : <Brand c={{ ...d, name }} dark />}

@@ -121,8 +121,7 @@ async function run() {
 async function served(sdir: string) {
   say("\n4. Served");
   const pw = findPlaywright();
-  check("Playwright is here", !!pw);
-  if (!pw) return;
+  if (!pw) throw new Error("Playwright isn't installed here (npm i -g playwright).");
   const shots = shotsDir();
   const app = await startApp(Number(process.env.PROOF_PORT || process.env.PORT || 5898), sdir, 0, ON);
   const browser = await pw.chromium.launch();

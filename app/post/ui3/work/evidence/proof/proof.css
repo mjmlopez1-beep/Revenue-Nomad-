@@ -61,8 +61,8 @@
 .ui3 .prf-hold i { margin-left: auto; flex: none; padding: 8px 13px; border-radius: 7px; font-style: normal; font-weight: 650; font-size: var(--m-fs-14); }
 .ui3 .prf-hold .m { padding: 12px 18px 20px; color: #10261f; }
 .ui3 .cst .prf-hold .m p { margin-bottom: 8px; font-weight: 650; font-size: var(--m-fs-14); color: inherit; }
-.ui3 .prf-hold .m b { display: block; font-size: 30px; line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
-.ui3 .prf-hold .s { display: grid; grid-template-columns: 1fr 1fr; font-size: 36px; font-weight: 720; letter-spacing: -0.05em; line-height: 1; }
+.ui3 .prf-hold .m b { display: block; font-size: 28px; line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; overflow-wrap: anywhere; }
+.ui3 .prf-hold .s { display: grid; grid-template-columns: 1fr 1fr; font-size: 40px; font-weight: 720; letter-spacing: -0.05em; line-height: 1; }
 .ui3 .prf-hold .s span { padding: 28px 14px; text-align: right; overflow: hidden; }
 .ui3 .prf-hold .s span + span { text-align: left; }
 

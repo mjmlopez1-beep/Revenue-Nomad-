@@ -3,6 +3,8 @@
  * it is theirs, and takes it away when they do. Three calls, one zone, with a token that can do nothing else (RN_PROOF_CF_TOKEN,
  * RN_PROOF_CF_ZONE). A log never holds the token, an address or what Cloudflare answered: only which call failed and its status.
  */
+import { bodyOf } from "../ownKeys";
+
 export interface Front {
   /** There, new or as it was. Null: Cloudflare didn't answer, or refused. Nothing changes then. */
   add(name: string, id?: string): Promise<string | null>;
@@ -26,7 +28,7 @@ export function cloudflare(ask: typeof fetch = fetch): Front {
         method, headers: { authorization: `Bearer ${k.token}`, ...(body ? { "content-type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(10_000), redirect: "error",
       });
       status = r.status;
-      if (r.ok || status === 404) return { status, result: ((await r.json().catch(() => ({}))) as { result?: unknown }).result };
+      if (r.ok || status === 404) return { status, result: ((await bodyOf(r).catch(() => ({}))) as { result?: unknown }).result };
     } catch {
       // Said below, without what it was about.
     }

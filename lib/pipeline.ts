@@ -2738,7 +2738,7 @@ export interface OutcomeStats {
   wonSeats: number;
   followUpsDue: number;
   /** Stages reached, by what Merlin detected them from. */
-  detected: Record<Via, number>;
+  detected: Record<Exclude<Via, "page">, number> & { page?: number };
   intros: { asked: number; made: number; declined: number; won: number };
   /** Peers (lib/peers.ts): leads passed between members, taken into the peer's pipeline, and won there; teams and circles. Counts only. */
   leads: { passed: number; taken: number; won: number };
@@ -2755,7 +2755,8 @@ const share = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10
  */
 export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; peers?: PeersCounted }, nowMs: number = Date.now()): OutcomeStats {
   const byStage = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<Stage, number>;
-  const detected: Record<Via, number> = { note: 0, message: 0, gmail: 0, calendar: 0, proposal: 0, seat: 0, auto: 0, you: 0, peer: 0, page: 0 };
+  // page is there only once a public page brought someone: with those off, the answer is as it was.
+  const detected: OutcomeStats["detected"] = { note: 0, message: 0, gmail: 0, calendar: 0, proposal: 0, seat: 0, auto: 0, you: 0, peer: 0 };
   const reachedN = { sent: 0, replied: 0, meeting: 0, proposal: 0, won: 0 };
   // Each share counts the entries that reached both of its stages, so a deal that skipped one never counts as converted through it.
   const both = { sentReplied: 0, repliedMeeting: 0, meetingWon: 0, sentWon: 0 };
@@ -2786,7 +2787,7 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
       if (r.replied && r.meeting) both.repliedMeeting++;
       if (r.meeting && r.won) both.meetingWon++;
       if (r.sent && r.won) both.sentWon++;
-      for (const v of Object.values(e.via ?? {})) if (v) detected[v]++;
+      for (const v of Object.values(e.via ?? {})) if (v) detected[v] = (detected[v] ?? 0) + 1;
       if (isOpen(e.stage) && e.due && e.due <= today) due++;
       if (e.stage === "won") {
         const v = monthlyValue(e.won);

@@ -526,6 +526,7 @@ const VIA_ROWS: [Via, string][] = [
   ["seat", "a seat added"],
   ["auto", "time passing"],
   ["you", "the member"],
+  ["page", "a public page"],
 ];
 const pctOf = (share: number | null) => (share === null ? null : Math.round(share * 100));
 

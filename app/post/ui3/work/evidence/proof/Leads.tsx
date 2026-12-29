@@ -15,7 +15,7 @@ import * as api from "./api";
 import { short } from "./Proof";
 
 const at = (l: api.LeadView) => l.company?.name || l.email;
-const Face = ({ l, s }: { l: api.LeadView; s: number }) => <i className="prf-face">{l.company ? <CompanyLogo name={l.company.name} domain={l.company.website || null} size={s > 44 ? "lg" : "md"} /> : <Av name={l.name} s={s} />}</i>;
+const Face = ({ l, s }: { l: api.LeadView; s: number }) => <i className="prf-face">{l.company ? <CompanyLogo name={l.company.name} domain={l.company.website || null} seed={l.company.id ?? undefined} size={s > 44 ? "lg" : "md"} /> : <Av name={l.name} s={s} />}</i>;
 
 export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; me: string; onOpen: (id: string | null) => void; onBack: () => void; onCount: () => void }) {
   const toast = useToast();

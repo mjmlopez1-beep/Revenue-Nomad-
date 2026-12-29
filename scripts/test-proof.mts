@@ -429,8 +429,7 @@ const CLIENTS: [string, string, string, string, string][] = [
 async function served() {
   say("\n11. Served");
   const pw = findPlaywright();
-  check("Playwright is here", !!pw);
-  if (!pw) return;
+  if (!pw) throw new Error("Playwright isn't installed here (npm i -g playwright).");
   const shots = shotsDir();
   const port = Number(process.env.PROOF_PORT || process.env.PORT || 5897);
   for (const width of [390, 1440]) {
