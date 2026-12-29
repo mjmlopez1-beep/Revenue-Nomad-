@@ -70,6 +70,10 @@ export interface WideFile {
   spent: Record<string, number>;
   /** When each of Hirebase's searches was last read to its end. */
   asked: Record<string, string>;
+  /** When each of Indeed's searches that take turns was last answered, by its number (INDEED_SEARCHES). */
+  turns?: Record<string, string>;
+  /** Postings only a label called contract, whose text said otherwise: when it was read and why, so it is not bought again. */
+  refused?: Record<string, { at: string; why: string }>;
   shelf: Record<string, ShelfRow>;
 }
 const blank = (): WideFile => ({ v: 1, month: "", monthUsed: 0, day: "", dayUsed: 0, spent: {}, asked: {}, shelf: {} });
