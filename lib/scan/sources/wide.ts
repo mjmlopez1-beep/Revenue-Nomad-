@@ -24,11 +24,11 @@ import { randomUUID } from "node:crypto";
 import { posterOf } from "../../oppKind";
 import { callCapability, realCost, type LookupOpts } from "../../starter/provider";
 import { NO_LINK_DAYS } from "../../noLink";
-import { companyKey, plain, sameRoleTitle } from "../clean";
+import { companyKey, noOpenTag, plain, postingText, sameRoleTitle } from "../clean";
 import { roleFunction, STALE_DAYS, type ScanRawJob, type ScanSource } from "../collect";
 import { isDirectorPlus } from "../../seniority";
 import { apiCheck, checkPosting, type PostingFetch } from "../posting";
-import { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, labelOnly, longerName, madeUpPay, namedByItself, namedEmployer, noOpenTag, offBoards, otherEmployer, ownSeat, tidyLink, titleSaysWork, wideHint, wideScreen, type OffBoards } from "../wide";
+import { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, labelOnly, longerName, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, titleSaysWork, wideHint, wideScreen, type OffBoards } from "../wide";
 import { WideStore, type ShelfRow } from "../wideStore";
 import { discoverOne, feedBody, feedUrl, fetchFeed, parseFeed, pool, type FeedFetch, type SiteFetch } from "./ats";
 
@@ -108,9 +108,9 @@ type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj => (x && typeof x === "object" && !Array.isArray(x) ? (x as Obj) : {});
 const arr = (x: unknown): Obj[] => (Array.isArray(x) ? x.map(obj) : []);
 const str = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
-const words = (x: unknown, most = TEXT_CHARS) => plain(String(x ?? "")).slice(0, most);
+const words = (x: unknown, most = TEXT_CHARS) => plain(postingText(x)).slice(0, most);
 /** The longer text of a posting only a label calls contract, safe to read again and again. */
-const labelWords = (x: unknown) => noOpenTag(words(noOpenTag(String(x ?? "")), LABEL_TEXT_CHARS));
+const labelWords = (x: unknown) => noOpenTag(words(x, LABEL_TEXT_CHARS));
 const isoOr = (x: unknown): string | undefined => {
   const t = Date.parse(str(x));
   return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
