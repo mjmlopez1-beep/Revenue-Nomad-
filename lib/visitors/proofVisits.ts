@@ -12,6 +12,7 @@
  *  - Someone who opened a link the member made for them is named, by the name the member typed (postLinks): that link is theirs.
  */
 import { randomUUID } from "node:crypto";
+import { titleOf } from "../proof/store";
 import { shortDay } from "../pipeline";
 import { companyRecords } from "../company/records";
 import { fixedPref } from "../inbox";
@@ -152,12 +153,8 @@ async function takePost(member: string, nowMs: number): Promise<{ first: boolean
   const other = (await p.query<{ n: number }>("SELECT count(*)::int AS n FROM visitor_told WHERE member = $1 AND day = $2::date AND company NOT LIKE 'proof:%' AND company NOT LIKE 'link:%'", [member, day])).rows[0].n;
   return { first: n + other === 0 };
 }
-/** The case study as the member's own page heads it. A client they hide is never named. */
-export const studyTitle = (s: State, member: string, caseId: string): string => {
-  const c = s.evidence?.[member]?.find((x) => x.id === caseId);
-  const p = (bookOf(s, member)?.pages ?? []).find((x) => x.caseId === caseId) as { hide?: { client?: true } } | undefined;
-  return !c ? "Case study" : c.clientName && c.clientNamed !== false && !p?.hide?.client ? c.clientName : c.clientLabel || c.title || "Case study";
-};
+/** The case study as the member's own page heads it (lib/proof/store.ts). A client they hide is never named. */
+const studyTitle = (s: State, member: string, caseId: string): string => titleOf(s, member, caseId) || "Case study";
 const yours = (title: string) => (title === "Case study" ? "read your case study" : `read your ${title} case study`);
 /** The company's own way in, as its page names it: "Write to Dana" only when that note can be written, else the company. */
 async function wayTo(me: Member, id: string, name: string, base: string, nowMs: number): Promise<{ button: string; url: string }> {

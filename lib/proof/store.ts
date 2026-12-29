@@ -144,9 +144,10 @@ const urlOf = (w: Around, p: CasePub) => `${w.home}/${p.slug}`;
 const fontAt = (f: string) => `/fonts/proof/${f}`;
 const photoAt = (s: State, m: Member, w: Around, p: CasePub | null) => ((v) => (v === null ? null : `${pageUnder(w, p)}/photo?v=${encodeURIComponent(v)}`))(photoV(s, m));
 
-const talkAt = (s: State, m: Member, action: string, nowMs: number): Talk => ((book) => ({ action, stamp: stampNow(nowMs), ...(book ? { book } : {}) }))(bookingOf(s, m.id));
+const talkAt = (s: State, m: Member, action: string, nowMs: number, seen?: boolean): Talk => ((book) => ({ action, stamp: stampNow(nowMs), ...(seen ? { seen } : {}), ...(book ? { book } : {}) }))(bookingOf(s, m.id));
 interface Draw {
   nowMs: number;
+  seen?: boolean;
   /** The member's own look before it is public: their photo comes from Merlin, and nothing in it leads anywhere. */
   look?: { photo: string | null; head?: string };
 }
@@ -156,7 +157,7 @@ function caseHtml(seed: Seed, s: State, m: Member, p: CasePub, w: Around, o: Dra
   const up = b ? upIn(s, m.id, b, o.nowMs) : [];
   return seamPage(d, {
     url: urlOf(w, p), pdf: `${pageUnder(w, p)}/pdf`, pitch: b?.home?.head || suggested(s, m, up.some((x) => x.caseId === p.caseId) ? up : [...up, p]).head, published: p.at, updated: p.upAt, font: fontAt,
-    ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${pageUnder(w, p)}/talk`, o.nowMs) } : {}),
+    ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${pageUnder(w, p)}/talk`, o.nowMs, o.seen) } : {}),
     ...(b?.home?.on && !b.home.held && up.length ? { all: homeUnder(w) } : {}),
     report: `${pageUnder(w, p)}/report`,
   });
@@ -188,7 +189,7 @@ function homeHtml(seed: Seed, s: State, m: Member, w: Around, o: Draw): PageOut 
   const pages = ordered(b ? upIn(s, m.id, b, o.nowMs) : []);
   const d = homeDoc(seed, s, m, pages, w, o.look ? o.look.photo : photoAt(s, m, w, null), o.look?.head);
   const last = [b?.home?.upAt ?? iso(o.nowMs), ...pages.map((p) => p.upAt)].sort().pop()!;
-  return homePage(d, { url: w.home, updated: last, font: fontAt, report: `${w.under}/report`, ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${w.under}/talk`, o.nowMs) } : {}) });
+  return homePage(d, { url: w.home, updated: last, font: fontAt, report: `${w.under}/report`, ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${w.under}/talk`, o.nowMs, o.seen) } : {}) });
 }
 
 /* ---------- the member's own ---------- */
@@ -378,6 +379,8 @@ export interface Where {
   origin?: string;
   /** The reader is on the member's own address. */
   host?: string;
+  /** This visit is recorded (./seen.ts). */
+  seen?: boolean;
 }
 export async function pageAt(member: unknown, c: unknown, o: Where = {}, nowMs = Date.now()): Promise<Stands | null> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
@@ -387,7 +390,7 @@ export async function pageAt(member: unknown, c: unknown, o: Where = {}, nowMs =
   // One address for one page: with an address of their own, Merlin's leads there.
   const own = o.host ? undefined : ownHost(f.b);
   if (own) return { page: null, url: ((x) => (f.p ? urlOf(x, f.p) : x.home))(aroundOf(f.slug, "", own)), picture: "" };
-  const page = f.p ? caseHtml(seed, s, f.m, f.p, w, { nowMs }) : homeHtml(seed, s, f.m, w, { nowMs });
+  const page = f.p ? caseHtml(seed, s, f.m, f.p, w, { nowMs, seen: o.seen }) : homeHtml(seed, s, f.m, w, { nowMs, seen: o.seen });
   const url = f.p ? urlOf(w, f.p) : w.home;
   return { page, url, picture: `${url}/picture` };
 }
@@ -399,10 +402,16 @@ export async function formAgain(member: unknown, c: unknown, had: Had, o: Where 
   const w = aroundOf(f.slug, base(o.origin), o.host);
   const me = meOn(s, f.m);
   const own = ownOf({ me: { name: me.name, photo: f.p?.hide.photo ? null : photoAt(s, f.m, w, f.p) }, title: me.title, company: f.b.company ?? null });
-  const t = talkAt(s, f.m, `${pageUnder(w, f.p)}/talk`, nowMs);
+  const t = talkAt(s, f.m, `${pageUnder(w, f.p)}/talk`, nowMs, o.seen);
   const page = f.p ? caseHtml(seed, s, f.m, f.p, w, { nowMs }) : homeHtml(seed, s, f.m, w, { nowMs });
   const shut = page.body.indexOf('<div class="mpf mpt"');
   return { ...page, body: (shut < 0 ? page.body : page.body.slice(0, shut)) + talkForm(own, t, had) };
+}
+/** Whose page this is and which case study, for a report that it was read. */
+export async function whoseAt(member: unknown, c: unknown, nowMs = Date.now()): Promise<{ id: string; caseId: string | null } | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const f = findAt(seed, s, member, c, nowMs);
+  return f ? { id: f.m.id, caseId: f.p?.caseId ?? null } : null;
 }
 /** A case study as a list says it: the client while they show by name, else the label. "" when it is gone. */
 export function titleOf(s: State, memberId: string, caseId: string): string {

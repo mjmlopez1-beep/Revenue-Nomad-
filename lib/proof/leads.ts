@@ -15,8 +15,11 @@ import * as P from "../pipeline";
 import { siteName } from "../proposals/addCompany";
 import { domainOf } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
+import { readsOf } from "../visitors/proofVisits";
+import { tellLead } from "../visitors/tell";
 import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import { bookIn } from "./core";
+import { VISIT, recordsOn } from "./seen";
 import { stampAge } from "./stamp";
 import { findAt, titleOf } from "./store";
 import type { Had } from "./html";
@@ -37,6 +40,8 @@ export interface Sent {
   note?: unknown;
   web?: unknown;
   t?: unknown;
+  /** The visit it was sent in (./seen.ts). */
+  v?: unknown;
 }
 /** "sent": thanked. "gone": no such page. Else the form again, with what is wrong. */
 export type Took = { is: "sent"; lead?: string; member?: string } | { is: "gone" } | { is: "again"; had: Had };
@@ -55,6 +60,7 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
   const email = had.email!.toLowerCase();
   const id = `pl_${randomBytes(9).toString("base64url")}`;
   const caseId = f.p?.caseId ?? null;
+  const reads = recordsOn() && typeof x.v === "string" && VISIT.test(x.v) ? readsOf(x.v, f.m.id, (k) => titleOf(s0, f.m.id, k) || "Case study") : [];
   const got = await T.mutate(
     (s) => {
       const b = bookIn(s, f.m.id);
@@ -66,7 +72,7 @@ export async function takeLead(member: unknown, c: unknown, x: Sent, nowMs = Dat
       if (today.length >= L.leadsDay) return "full" as const;
       const host = domainOf(email.split("@")[1]);
       const site = host && !isFreeMail(host) ? host : null;
-      all.unshift({ id, at: iso(nowMs), name: had.name!, email, title: null, company: site ? { id: null, name: nameFromHost(site), website: site } : null, note: had.note || null, reads: [], caseId, ...(doubt ? { doubt: true as const } : {}) });
+      all.unshift({ id, at: iso(nowMs), name: had.name!, email, title: null, company: site ? { id: null, name: nameFromHost(site), website: site } : null, note: had.note || null, reads, caseId, ...(doubt ? { doubt: true as const } : {}) });
       // The oldest one already answered makes room, a doubtful one before it.
       while (all.length > L.leads) ((k) => all.splice(k < 0 ? all.length - 1 : k, 1))(Math.max(all.map((l) => !!l.doubt).lastIndexOf(true), all.map((l) => !!l.done).lastIndexOf(true)));
       return "new" as const;
@@ -123,7 +129,10 @@ export async function settleLead(memberId: string, leadId: string, nowMs = Date.
   const s0 = await loadState();
   const l0 = bookIn(s0, memberId)?.leads?.find((l) => l.id === leadId);
   if (!l0 || l0.settled) return;
-  if (!l0.company) return void (await T.mutate((s) => void ((l) => l && (l.settled = true))(bookIn(s, memberId)?.leads?.find((x) => x.id === leadId))));
+  if (!l0.company) {
+    await T.mutate((s) => void ((l) => l && (l.settled = true))(bookIn(s, memberId)?.leads?.find((x) => x.id === leadId)));
+    return tellLead(memberId, leadId);
+  }
   await T.warmSiteNames();
   const site = l0.company.website;
   const known = T.sitesAndNames(await loadSeed(), await loadState()).host.has(site);
@@ -138,6 +147,8 @@ export async function settleLead(memberId: string, leadId: string, nowMs = Date.
     // A site nobody answers at is no company to add for everyone. The lead has it all the same.
     link(seed, s, memberId, l, companyAt(seed, s, memberId, site, l.company.name, !!own && !l.doubt, nowMs), nowMs);
   }, { graph: true });
+  // The email, Slack and the bell, with the deal it moved (RN_LOOK_HOME). Once a lead.
+  tellLead(memberId, leadId);
 }
 /** A restart between the thank-you and that: the daily jobs finish it (lib/jobs.ts). */
 export async function settleTick(nowMs = Date.now()): Promise<void> {

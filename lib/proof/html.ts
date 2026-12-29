@@ -15,6 +15,8 @@ export const inScript = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c
 const safeHref = (x: string) => (/^(https?:\/\/|mailto:|\/)/i.test(x) ? x : "#");
 
 export interface Talk {
+  /** This reader's visit is recorded, and the form says so. */
+  seen?: boolean;
   action: string;
   /** Says when the page was made, so a form sent by a program at once is told apart (./leads.ts). */
   stamp: string;
@@ -111,7 +113,7 @@ export interface Had {
 export function talkForm(o: Own, t: Talk, had: Had = {}): string {
   const e = esc;
   const to = o.company ? `${o.me.name}, ${o.company.name}` : o.me.name;
-  return `<div class="mpf mpt${had.bad ? " on" : ""}" id="talk" role="dialog" aria-modal="true" aria-labelledby="mpt-h" lang="en"><a class="tx" href="#" tabindex="-1" aria-label="Close"></a><form class="tf" method="post" action="${e(t.action)}" style="${ownVars(o)}"><a class="tc" href="#" aria-label="Close">×</a><h2 class="h h2" id="mpt-h">Talk to ${e(o.me.first)}</h2>${had.bad ? `<p class="tb" role="alert">${e(had.bad)}</p>` : ""}<label class="tl1">Your name<input class="ti1" name="name" autocomplete="name" required maxlength="80" value="${e(had.name ?? "")}"></label><label class="tl1">Your work email<input class="ti1" type="email" name="email" autocomplete="email" required maxlength="160" value="${e(had.email ?? "")}"></label><label class="tl1">What you need help with (optional)<input class="ti1" name="note" maxlength="300" value="${e(had.note ?? "")}"></label><input class="tw1" name="web" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="t" value="${e(t.stamp)}"><button class="bt" type="submit">Send</button><div class="tg">${face(o.me)}<p>This goes to ${e(to)}.</p></div></form></div>${sentCard(o, t)}`;
+  return `<div class="mpf mpt${had.bad ? " on" : ""}" id="talk" role="dialog" aria-modal="true" aria-labelledby="mpt-h" lang="en"><a class="tx" href="#" tabindex="-1" aria-label="Close"></a><form class="tf" method="post" action="${e(t.action)}" style="${ownVars(o)}"><a class="tc" href="#" aria-label="Close">×</a><h2 class="h h2" id="mpt-h">Talk to ${e(o.me.first)}</h2>${had.bad ? `<p class="tb" role="alert">${e(had.bad)}</p>` : ""}<label class="tl1">Your name<input class="ti1" name="name" autocomplete="name" required maxlength="80" value="${e(had.name ?? "")}"></label><label class="tl1">Your work email<input class="ti1" type="email" name="email" autocomplete="email" required maxlength="160" value="${e(had.email ?? "")}"></label><label class="tl1">What you need help with (optional)<input class="ti1" name="note" maxlength="300" value="${e(had.note ?? "")}"></label><input class="tw1" name="web" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="t" value="${e(t.stamp)}">${t.seen ? '<input type="hidden" name="v">' : ""}<button class="bt" type="submit">Send</button><div class="tg">${face(o.me)}<p>${t.seen ? `${e(o.me.first)} gets your name, your email and what you read here.` : `This goes to ${e(to)}.`}</p></div></form></div>${sentCard(o, t)}`;
 }
 
 /** The same small window once it is sent: the form's answer leads back to the page at #sent, so this needs no script either. */

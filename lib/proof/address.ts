@@ -25,7 +25,7 @@ export function slugOf(t: string, max: number): string {
 }
 export const isSlug = (x: unknown): x is string => typeof x === "string" && x.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(x);
 /** Not a case study's ending: these are the page's own parts, and what a website keeps for itself. */
-const TAKEN = new Set<string>([...PARTS, "case", "cases", "report", "api", "robots", "sitemap", "privacy", "terms", "proof"]);
+const TAKEN = new Set<string>([...PARTS, "case", "cases", "report", "talk", "seen", "merlin-check", "api", "robots", "sitemap", "privacy", "terms", "proof"]);
 
 export const memberPath = (member: string) => `${PROOF}/${member}`;
 export const casePath = (member: string, c: string) => `${PROOF}/${member}/${c}`;

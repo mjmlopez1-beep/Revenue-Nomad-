@@ -3,6 +3,7 @@
  * never in admin, another member's view, the export, an email or a log. Closing the account deletes all of it.
  */
 import type { EvidenceCase } from "../evidence/types";
+import type { Lead } from "../visitors/lead";
 
 export const LETTERS = [
   { k: "modern", t: "Modern" },
@@ -70,27 +71,7 @@ export interface NomadKeep {
   at: string;
   tried?: string;
 }
-/**
- * Someone who sent the form on a public page. The first fields are what Home, the email and Slack read (lib/visitors/tell.ts).
- * Kept until the member deletes it or closes their account, on every plan.
- */
-export interface Lead {
-  id: string;
-  at: string;
-  name: string;
-  email: string;
-  /** Their title, when Merlin already shows them at that company. */
-  title: string | null;
-  /** Null: a private email address, until the member names their company. `id`: internal. */
-  company: { id: string | null; name: string; website: string } | null;
-  note: string | null;
-  /** What they read in the same visit. Empty when nothing was recorded. */
-  reads: { kind: "proof" | "case"; title: string; secs: number }[];
-  /** The deal it made or moved. */
-  entry?: string;
-  /** Set when the member taps Reply or Open the deal. */
-  done?: string;
-}
+/** Someone who sent the form on a public page, with what the pages alone need. Kept until the member deletes it or closes their account, on every plan. */
 export interface StoredLead extends Lead {
   /** The case study they wrote from. Null: the Proof page. */
   caseId: string | null;
