@@ -924,6 +924,8 @@ console.log("\nThe API's routes");
     "api/pods",
     // The landing page's live preview (lib/preview.ts describedPreview): public on purpose; companies described, never named, no people; 60 a minute an address.
     "api/preview",
+    // A member's public pages and their leads (lib/proof, RN_CASE_PAGES): the member's cookie for their own only. 404 while off.
+    "api/proof",
     "api/proposals",
     // Merlin drafting and changing a proposal, live (lib/proposals/live.ts): the member's cookie, and only their own jobs.
     "api/proposals/live",
