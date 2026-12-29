@@ -173,7 +173,8 @@ check("the website by its own public address", v1.at?.step === "add" && v1.at.ur
 
 w.fail = { at: /inline/, status: 403, body: { code: "forbidden", message: "Upgrade your site plan to use custom code" } };
 const plan = await post("put");
-check("a plan without custom code is said plainly, and nothing changed", plan.status === 402 && plan.j.error === "Your Webflow plan doesn\u2019t allow this." && plan.j.why === "plan" && w.applied.length === 1 && !!(await conn()), plan.j);
+const planAt = (plan.j as { at?: { step?: string; why?: string } }).at;
+check("a plan without custom code: nothing changed, and the steps by hand", plan.status === 200 && planAt?.step === "hand" && planAt.why === "plan" && w.applied.length === 1 && !!(await conn()), plan.j);
 w.fail = { at: /inline/, status: 403, body: { code: "missing_scopes", message: "missing the following scopes - custom_code:write" } };
 check("any other no is not called the plan", (await post("put")).j.why === "refused");
 const put = await S.putSite(V, HOME);
@@ -203,7 +204,8 @@ await S.publishSite(V, HOME);
 w.sites = [SITE_ID, SITE_2];
 check("another member sees none of it", !(await S.siteView(tok("dana"), HOME)).at && !JSON.stringify(await T.buildView(tok("dana"), { fresh: true })).includes("quillfern"));
 const off = await S.offSite(V, HOME);
-check("taken off: the script out, published without it, the access ended, the key gone", !off.at && !w.live.length && !w.keys.size && !(await conn()), { live: w.live, keys: [...w.keys] });
+check("someone else's script is still on their website", w.applied.length === 1 && w.applied[0].id === "someoneelses" && w.live.length === 1, w.applied);
+check("taken off: the script out, published without it, the access ended, the key gone", !off.at && !w.live.some((x) => /^merlin/.test(x.id)) && !w.keys.size && !(await conn()), { live: w.live, keys: [...w.keys] });
 
 check("several websites come back: they pick", (await yes()) === "connected" && (await S.siteView(V, HOME)).at?.sites?.length === 2 && (await refused(S.pickSite(V, "zz", HOME)))?.status === 400);
 check("picked", (await S.pickSite(V, SITE_2, HOME)).at?.url === "https://fernhollow.webflow.io");
@@ -219,6 +221,7 @@ await S.offSite(V, HOME).catch(() => undefined);
 check("and a yes for another one keeps nothing", (await yes()) === "failed" && (await conn())?.site?.id !== SITE_ID);
 delete process.env.RN_SITE_ONLY;
 await T.tableInternals.mutate((s) => void delete s.proof!.by.mem_vera.site);
+w.applied = [];
 await yes();
 await S.putSite(V, HOME);
 const pubs = w.publishes;

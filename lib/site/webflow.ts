@@ -74,6 +74,7 @@ const none = (e: unknown): Record<string, unknown> => {
   throw e;
 };
 type Applied = { id: string; version: string; location: string; attributes?: unknown };
+const bare = (x: Applied) => ({ id: x.id, version: x.version, location: x.location, ...(x.attributes ? { attributes: x.attributes } : {}) });
 const list = <T,>(j: Record<string, unknown>, k: string) => (Array.isArray(j[k]) ? (j[k] as T[]) : []);
 const text = (x: unknown) => (typeof x === "string" ? x : "");
 /** The version after the highest one: a version there never changes once it is registered. */
@@ -122,7 +123,7 @@ export const webflow: SiteBuilder = {
     }
     // This replaces the list of Merlin's own scripts there, so an older one goes and nothing else does.
     const ids = new Set([...mine.map((x) => x.id), ...Object.values(NAMES).map((n) => n.toLowerCase())]);
-    await call("apply", key, site.id, { scripts: [...on.filter((x) => !ids.has(x.id)).map((x) => ({ id: x.id, version: x.version, location: x.location, ...(x.attributes ? { attributes: x.attributes } : {}) })), ...mine] });
+    await call("apply", key, site.id, { scripts: [...on.filter((x) => !ids.has(x.id)).map(bare), ...mine] });
     return marks;
   },
   async publish(key, site) {
@@ -132,6 +133,11 @@ export const webflow: SiteBuilder = {
     const ids = shown(now).map((d) => text(d.id)).filter(Boolean);
     await call("publish", key, site.id, ids.length ? { customDomains: ids, publishToWebflowSubdomain: false } : { publishToWebflowSubdomain: true });
   },
-  takeOut: async (key, site) => void (await call("clear", key, site.id).catch(none)),
+  // Merlin's own two go. Anything else on the list stays, so the list is emptied only when nothing else is on it.
+  async takeOut(key, site) {
+    const mine = Object.values(NAMES).map((n) => n.toLowerCase());
+    const rest = list<Applied>(await call("code", key, site.id).catch(none), "scripts").filter((x) => !mine.includes(x.id));
+    await (rest.length ? call("apply", key, site.id, { scripts: rest.map(bare) }) : call("clear", key, site.id).catch(none));
+  },
   end: (key) => call("end", null, "", { client_id: app().id, client_secret: app().secret, access_token: key }).then((j) => j.did_revoke === true, () => false),
 };

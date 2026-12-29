@@ -355,6 +355,14 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
     </div>
   );
   const tag = <Tag>{`${n} is connected`}</Tag>;
+  if (sure)
+    return (
+      <Duo pic={pic}>
+        {tag}
+        {off}
+        {bad}
+      </Duo>
+    );
   if (at.step === "pick")
     return (
       <Duo pic={pic}>

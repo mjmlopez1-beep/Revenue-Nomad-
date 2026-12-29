@@ -3,8 +3,11 @@
 import { useEffect, useState } from "react";
 import type { ReportRow } from "@/lib/proof/store";
 import { shortDay } from "@/lib/pipeline";
+import type { Wanted } from "@/lib/site/built";
+import { handOf } from "@/lib/site/hand";
+import { BrandLogo } from "../../ui/BrandLogo";
 import { useToast } from "../../ui/shared";
-import { Tab } from "./Portal3";
+import { Head, Tab } from "./Portal3";
 
 const ask = async (body?: unknown): Promise<{ reports?: ReportRow[]; error?: string }> => {
   const r = await fetch("/api/admin/proof", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" }).catch(() => null);
@@ -61,5 +64,62 @@ export function PagesReported() {
         </article>
       ))}
     </>
+  );
+}
+
+/** Website builders members named that Merlin can't connect (lib/site/built.ts counts, RN_SITE_CONNECT): how many, never who. */
+export function Builders() {
+  const [v, setV] = useState<Wanted | null | "off">(null);
+  useEffect(() => void fetch("/api/admin/proof?sites=1", { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject(r))).then((j: Wanted) => setV(j), () => setV("off")), []);
+  if (v === "off") return <Head title="Connecting websites is off." />;
+  if (!v) return <p className="a3-mut" role="status">Loading</p>;
+  const top = v.rows[0];
+  const most = Math.max(...v.rows.map((r) => r.n), 1);
+  const tie = v.rows.filter((r) => r.n === top?.n).length > 1;
+  return (
+    <div data-a3-builders>
+      <Head title={!v.members ? "Nobody named a builder yet." : !top ? "No builder has 3 members yet." : tie ? "Two or more builders lead." : `${top.name} is the most wanted.`} line={v.members ? `${v.members} ${v.members === 1 ? "member" : "members"} named a builder Merlin can’t connect.` : undefined} />
+      {v.members ? (
+        <article className="a3-card">
+          <table className="a3-want">
+            <thead>
+              <tr>
+                <th scope="col" colSpan={2}>Builder</th>
+                <th scope="col">Members</th>
+                <th scope="col">Want an alert</th>
+              </tr>
+            </thead>
+            <tbody>
+              {v.rows.map((r) => {
+                const brand = handOf(r.key)?.brand;
+                return (
+                  <tr key={r.key ?? r.name}>
+                    <th scope="row">
+                      <span>
+                        {brand ? <BrandLogo brand={brand} size={18} named /> : null}
+                        {r.name}
+                      </span>
+                    </th>
+                    <td aria-hidden="true">
+                      <i style={{ width: `${(100 * r.n) / most}%` }} />
+                    </td>
+                    <td>{r.n}</td>
+                    <td>{r.alert}</td>
+                  </tr>
+                );
+              })}
+              {v.others ? (
+                <tr>
+                  <th scope="row">Others</th>
+                  <td>Builders named by fewer than 3 members</td>
+                  <td>{v.others}</td>
+                  <td>–</td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </article>
+      ) : null}
+    </div>
   );
 }

@@ -31,7 +31,7 @@ import { day, nyWall, when } from "@/lib/nyTime";
 import { goTo, useHash } from "./place";
 import { Data, Reported } from "./Data3";
 import { NotCompanies } from "./Odd3";
-import { PagesReported } from "./Pages3";
+import { Builders, PagesReported } from "./Pages3";
 import { DONE_WORDS, SIGN_WORDS, SPAN_WORDS, STAGES, nextFor } from "./words";
 import "./admin3.css";
 
@@ -858,6 +858,8 @@ export interface Control {
   /** Said at the end of its row, when it has something to say. */
   now?: (o: Old) => string;
   draw: (o: Old) => ReactNode;
+  /** Its page says its own headline. */
+  bare?: boolean;
 }
 /** Every tool and report of the portal before, each on its own page. scripts/test-admin3.mts checks that none is left out. */
 export const CONTROLS: { group: string; items: Control[] }[] = [
@@ -896,6 +898,7 @@ export const CONTROLS: { group: string; items: Control[] }[] = [
       { key: "sources", icon: "brief", title: "Roles, leaders, filings and investors", draw: slot("data.jobs") },
       { key: "data", icon: "layers", title: "How full the data is", draw: ({ r, a }) => (r ? <OldCards><OLD_PARTS.DataQuality r={r} a={a} slots={{}} /></OldCards> : null) },
       { key: "notcompanies", icon: "building", title: "Rows that are not companies", draw: ({ sub }) => <NotCompanies sub={sub} /> },
+      { key: "builders", icon: "layers", title: "Website builders members want", draw: () => <Builders />, bare: true },
     ],
   },
   {
@@ -1038,7 +1041,7 @@ export function Portal3({ view, stats, slots: makeSlots, refresh }: { view: View
   else if (page === "c")
     body = control ? (
       <>
-        <Head title={`${control.title}.`} />
+        {control.bare ? null : <Head title={`${control.title}.`} />}
         <div className="a3-old">{control.draw(old) ?? <p className="a3-mut">Loading</p>}</div>
       </>
     ) : (

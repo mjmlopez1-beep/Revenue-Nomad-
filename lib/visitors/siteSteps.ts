@@ -29,7 +29,7 @@ export const OPEN_LONG = "Open your website for 5 seconds in a browser that allo
 /** One whose own help has not been read yet. */
 const own = (key: string, name: string): Builder => ({ key, group: "builder", name, steps: null, help: null, read: null });
 /** One the member builds by chatting: they paste the request there. `press`: what puts the change on the live website, in its own words. */
-const chat = (key: string, name: string, press: string, help: string, more: Partial<Builder> = {}): Builder => ({ key, group: "chat", name, steps: ["Copy the request.", `Paste it in ${name}'s chat.`, "Check the change it shows you.", press, OPEN_ONCE], help, read: "2026-12-28", ...more });
+const chat = (key: string, name: string, press: string, help: string, more: Partial<Builder> = {}): Builder => ({ key, group: "chat", name, steps: ["Copy the request.", `Paste it in ${name}’s chat.`, "Check the change it shows you.", press, OPEN_ONCE], help, read: "2026-12-28", ...more });
 
 export const BUILDERS: readonly Builder[] = [
   {

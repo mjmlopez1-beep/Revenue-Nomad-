@@ -1,0 +1,319 @@
+/**
+ * A website Merlin can't connect, and every screen of "Put case studies on your website" (lib/site, RN_SITE_CONNECT), on a real
+ * Postgres, a made-up Webflow (scripts/siteRig.mts) and made-up websites on this machine.
+ *
+ *   RN_TEST_DATABASE_URL=postgres://… npx tsx scripts/test-site-ui.mts     SITE_PORT for the served part, SHOTS_DIR for pictures
+ *
+ *  1. What a homepage says: its builder, its menu, the link in the menu and nowhere else.
+ *  2. The steps by hand: each from a page Merlin read, on a day, and the request for a builder used by chatting.
+ *  3. What a member says is theirs alone; one alert, once, only for who asked; admins see counts, never a name fewer than 3 gave.
+ *  4. Served at 390 and 1440: connect, publish, look, on the website, disconnect; by hand, by chat, found, missing and unread.
+ */
+import { writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { createRequire } from "node:module";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import pg from "pg";
+import { LOGO } from "./caseRig.mts";
+import { call, catchLog, check, count, findPlaywright, logged, newDir, noticesTwice, ownEnv, refused, say, shotsDir, startApp, tok, watchNotices, writeData } from "./pulseRig.mts";
+import { madeUpWebflow } from "./siteRig.mts";
+
+const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
+if (!BASE) {
+  console.log("RN_TEST_DATABASE_URL is not set, so a member's own website is not tested here.");
+  process.exit(process.env.CI ? 1 : 0);
+}
+const DB = `rn_site_${process.pid}`;
+const admin = new pg.Client({ connectionString: BASE });
+await admin.connect();
+await admin.query(`CREATE DATABASE ${DB}`);
+const url = ((u) => ((u.pathname = `/${DB}`), u.toString()))(new URL(BASE));
+
+/* The member's website, as each part of the test needs it. */
+const NAV = (more = "") => `<header><a href="/">Quillfern Advisory</a><nav><a href="/services">Services</a><a href="/about">About</a><a href="/insights">Insights</a>${more}<a href="/contact">Contact</a></nav></header>`;
+const page = (head: string, body: string) => `<!doctype html><html><head><title>Quillfern Advisory</title>${head}</head><body>${body}<p>Built like Squarespace, WordPress and Wix.</p></body></html>`;
+const WF = `<meta content="Webflow" name="generator">`;
+const SQ = `<link rel="preconnect" href="https://static1.squarespace.com">`;
+let web = page(WF, NAV());
+const site = createServer((req, res) => {
+  if (req.url === "/robots.txt" || !/quillfern\.example/.test(req.headers.host ?? "")) return void res.writeHead(404).end();
+  res.writeHead(200, { "content-type": "text/html" }).end(web);
+});
+await new Promise<void>((r) => site.listen(0, "127.0.0.1", r));
+/* Mail, caught here. */
+const mails: { to: string; subject: string; text: string }[] = [];
+const post = createServer((req, res) => {
+  let t = "";
+  req.on("data", (x) => (t += x)).on("end", () => {
+    const j = JSON.parse(t) as { to: string | string[]; subject: string; text: string };
+    mails.push({ to: String(j.to), subject: j.subject, text: j.text });
+    res.writeHead(200, { "content-type": "application/json" }).end('{"id":"m1"}');
+  });
+});
+await new Promise<void>((r) => post.listen(0, "127.0.0.1", r));
+
+const dir = newDir("site-ui");
+const dns = path.join(dir, "dns.cjs");
+writeFileSync(dns, `const d = require("node:dns/promises"); const was = d.lookup; d.lookup = (h, o) => (/\\.example$/.test(h) ? Promise.resolve(o && o.all ? [{ address: "127.0.0.1", family: 4 }] : { address: "127.0.0.1", family: 4 }) : was(h, o)); require("node:module").syncBuiltinESMExports();`);
+createRequire(import.meta.url)(dns);
+writeData(dir);
+ownEnv(dir);
+const w = await madeUpWebflow((s) => page(WF, `${NAV().replace("<nav>", '<nav style="display:flex;gap:18px">')}${s}`));
+const ON = {
+  RN_CASES: "1", RN_CASE_PAGES: "1", RN_SITE_CONNECT: "1", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_VISITORS_POLICY: "draft", RN_ADMIN3: "1", DATABASE_URL: url,
+  RN_WEBFLOW_FAKE: w.base, WEBFLOW_CLIENT_ID: "made-up-client", WEBFLOW_CLIENT_SECRET: "made-up-secret", RN_ABOUT_TEST_PORT: String((site.address() as AddressInfo).port),
+};
+for (const k of ["RN_SITE_ONLY", "RN_PROOF_LEADS", "RN_PROOF_DOMAINS", "RN_PROOF_TRACK"]) delete process.env[k];
+Object.assign(process.env, ON, { WEBFLOW_CLIENT_ID: "" });
+catchLog();
+const V = tok("vera");
+const HOME = "https://post.example.com";
+
+async function run() {
+  const T = await import("../lib/table");
+  const C = await import("../lib/cases/store");
+  const P = await import("../lib/proof/store");
+  const S = await import("../lib/site/store");
+  const B = await import("../lib/site/built");
+  const R = await import("../lib/site/read");
+  const H = await import("../lib/site/hand");
+  const L = "https://merlin.example/proof/vera-tran";
+
+  say("\n1. What a homepage says");
+  const AT = "https://www.quillfern.example/";
+  check("the builder comes from the page's own code, not from its words", R.madeWith(page(WF, NAV())) === "webflow" && R.madeWith(page(SQ, NAV())) === "squarespace" && R.madeWith(page("", NAV())) === null);
+  check("WordPress, Wix, Framer, Shopify and Lovable by their own files", R.madeWith(page('<link rel="stylesheet" href="/wp-content/a.css">', "")) === "wordpress" && R.madeWith(page('<link href="https://static.wixstatic.com/a.css">', "")) === "wix" && R.madeWith(page('<script src="https://framerusercontent.com/a.js"></script>', "")) === "framer" && R.madeWith(page('<link href="https://cdn.shopify.com/a.css">', "")) === "shopify" && R.madeWith(page('<meta property="og:image" content="https://quillfern.lovable.app/a.png">', "")) === "lovable");
+  check("the menu's own words", R.menuWords(web, AT).join() === "Services,About,Insights,Contact");
+  const link = `<a href="${L}/">Case studies</a>`;
+  check("the link in the menu is found, by any name and with or without the last slash", R.linkIn(page("", NAV(link)), AT, L) === "yes" && R.linkIn(page("", NAV(link.replace("Case studies", "Proof"))), AT, L) === "yes");
+  check("a link in the text or in a script is not in the menu", R.linkIn(page("", `${NAV()}<main>${link}</main>`), AT, L) === "no" && R.linkIn(page(`<script>var a='${link}'</script>`, NAV()), AT, L) === "no" && R.linkIn(page("", NAV(`<!--${link}-->`)), AT, L) === "no");
+  check("another member's page is not theirs", R.linkIn(page("", NAV(link.replace("vera-tran", "vera-tran-2"))), AT, L) === "no");
+  check("a page that builds its menu later, or one read in part, can't be told from here", R.linkIn(page("", '<div id="root"></div>'), AT, L) === "blind" && R.linkIn(page("", NAV()), AT, L, true) === "blind");
+
+  say("\n2. The steps by hand");
+  check("17 builders to pick from, each once", H.HAND.length === 17 && new Set(H.HAND.map((b) => b.name)).size === 17);
+  const read = H.HAND.filter((b) => H.byHand(b.key).menu.help);
+  check("steps that name a menu say which page they came from, and when", read.length === 8 && read.every((b) => ((m) => /^https:\/\//.test(m.help!) && /^2026-\d\d-\d\d$/.test(m.read!))(H.byHand(b.key).menu)), read.map((b) => b.key));
+  check("a builder whose help was not read gets steps that name no menu", ["webflow", "duda", "drupal", null].every((k) => H.byHand(k).menu.steps[0] === "Open your website’s menu where you edit it."));
+  check("every step is one short sentence", H.HAND.every((b) => [...H.byHand(b.key).menu.steps, ...H.byHand(b.key).line.steps].every((s) => s.length <= 90 && /\.$/.test(s) && !/[.!?]\s/.test(s.slice(0, -1).replace(/<\/?head>/, "")))));
+  const ask = H.chatAsk({ url: L, line: "<script>1</script>" });
+  check("the request asks for two changes, shows them first and changes nothing else", ask.includes(L) && ask.includes("<script>1</script>") && /Change nothing else\. Show me the change first, and wait for my yes\./.test(ask) && !/line/.test(H.chatAsk({ url: L, line: null })));
+
+  say("\n3. Theirs alone, one alert, and a count");
+  const { id: study } = await C.saveStudy(V, { client: { name: "Birchwell Software", site: "birchwell.example" }, role: "Fractional VP Sales", start: "2025-03", end: "2025-12", wrong: ["Founders closed every deal"], did: ["Hired two reps"], nums: [{ k: "Win rate", before: "18%", after: "31%", src: { kind: "crm" } }] } as never, {});
+  await C.readyStudy(V, study, {});
+  await P.publish(V, study, {});
+  check("no Proof page yet: nothing is kept", (await refused(B.saveBuilt(V, { b: "wix", site: "quillfern.example" }, HOME)))?.status === 409);
+  await P.publishHome(V, {});
+  const looked = await B.spotSite(V, "https://www.quillfern.example/about");
+  check("their homepage is read, and nothing of it is kept", looked.b === "webflow" && looked.menu.length === 4 && !(await T.loadState()).proof?.by.mem_vera.built, looked);
+  const b1 = await B.saveBuilt(V, { b: " webFLOW ", site: "quillfern.example" }, HOME);
+  check("Webflow, while Merlin can't connect it: the steps, with their own line", b1.built?.key === "webflow" && !b1.built.can && !!b1.built.line?.includes("<script") && b1.built.alert === null, b1.built);
+  await B.alertBuilt(V, true, HOME);
+  const bell = async () => ((await T.loadState()).inbox?.mem_vera ?? []).filter((x) => x.id.startsWith("site-ready"));
+  Object.assign(process.env, { RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <merlin@post.example.com>", RN_EMAIL_API_URL: `http://127.0.0.1:${(post.address() as AddressInfo).port}` });
+  check("not ready: nobody is told", (await B.tellReady(HOME)) === 0 && !(await bell()).length);
+  process.env.WEBFLOW_CLIENT_ID = "made-up-client";
+  check("ready: told once in the bell and once by email", (await B.tellReady(HOME)) === 1 && (await B.tellReady(HOME)) === 0 && (await bell()).length === 1 && mails.length === 1 && mails[0].subject === "Merlin can connect Webflow now.", { mails, bell: await bell() });
+  process.env.WEBFLOW_CLIENT_ID = "";
+  await T.tableInternals.mutate((s) => {
+    const x = s.proof!.by.mem_vera.built!;
+    delete x.told;
+    delete x.mailed;
+    x.alert = "no";
+  });
+  process.env.WEBFLOW_CLIENT_ID = "made-up-client";
+  check("Not now: never told", (await B.tellReady(HOME)) === 0 && mails.length === 1);
+  await T.tableInternals.mutate((s) => {
+    s.proof!.by.mem_vera.built!.alert = "yes";
+    (s.grow ??= { cap: {} } as never).cap = { mem_vera: [0, 1, 2].map((h) => new Date(Date.now() - h * 3_600_000).toISOString()) };
+  });
+  check("3 emails already this week: the bell now, the email later", (await B.tellReady(HOME)) === 0 && mails.length === 1 && !(await T.loadState()).proof!.by.mem_vera.built!.mailed && (await bell()).length === 1);
+  await T.tableInternals.mutate((s) => void (s.grow!.cap = {}));
+  check("and once there is room", (await B.tellReady(HOME)) === 1 && mails.length === 2);
+  for (const k of ["RESEND_API_KEY", "RN_EMAIL_FROM", "RN_EMAIL_API_URL"]) delete process.env[k];
+
+  const odd = "Tallowby Pages <b>";
+  const b2 = await B.saveBuilt(V, { b: odd, site: "" }, HOME);
+  check("a name they typed is kept as they typed it, as words", b2.built?.key === null && b2.built.name === "Tallowby Pages b" && b2.built.alert === null, b2.built);
+  check("I don't know: no name, no alert to ask about", (await B.saveBuilt(V, { b: null }, HOME)).built?.name === null && (await refused(B.alertBuilt(V, true, HOME)))?.status === 409);
+  await T.tableInternals.mutate((s) => {
+    const at = new Date().toISOString();
+    const put = (id: string, b: string, yes = false) => (s.proof!.by[id] = { ...(s.proof!.by[id] ?? { pages: [], spent: [] }), built: { b, at, site: "", ...(yes ? { alert: "yes" as const } : {}) } });
+    ["a", "b", "c", "d"].forEach((x, i) => put(`mem_made_${x}`, "squarespace", i < 3));
+    ["e", "f", "g"].forEach((x) => put(`mem_made_${x}`, "framer"));
+    put("mem_made_h", "Tallowby Pages");
+    put("mem_made_i", "tallowby pages");
+    put("mem_made_j", "webflow");
+  });
+  const n = await B.counts();
+  check("the count: most wanted first, what Merlin can connect left out, fewer than 3 as Others with no name", JSON.stringify(n) === JSON.stringify({ members: 9, rows: [{ key: "squarespace", name: "Squarespace", n: 4, alert: 3 }, { key: "framer", name: "Framer", n: 3, alert: 0 }], others: 2 }), n);
+  const ADM = await import("../app/api/admin/proof/route");
+  const { NextRequest } = await import("next/server");
+  const adm = async (id: string) => (await (ADM.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest(`${HOME}/api/admin/proof?sites=1`, { headers: { cookie: `rn_table=${tok(id)}` } }))).status;
+  check("admins alone see the count", (await adm("vera")) === 403 && (await adm("admin")) === 200, [await adm("vera"), await adm("admin")]);
+  await B.saveBuilt(V, { b: "Tallowby Pages", site: "quillfern.example" }, HOME);
+  const others = JSON.stringify(await T.buildView(tok("dana"), { fresh: true }));
+  check("nobody else's Merlin holds a word of it", !/quillfern|Tallowby/i.test(others));
+  check("nor the log", !/quillfern|tallowby/i.test(logged.join("\n")), logged.filter((x) => /quillfern|tallowby/i.test(x)).slice(0, 3));
+  void call;
+
+  say("\n4. Served");
+  const pw = findPlaywright();
+  if (!pw) throw new Error("Playwright isn't installed here (npm i -g playwright).");
+  const shots = shotsDir();
+  const port = Number(process.env.SITE_PORT || process.env.PORT || 5898);
+  for (const width of [390, 1440]) {
+    const sdir = newDir(`site-ui-${width}`);
+    const named = [["squarespace", 5], ["framer", 4], ["replit", 3], ["Tallowby Pages", 2]].flatMap(([b, n]) => Array.from({ length: Number(n) }, (_, i) => [`mem_made_${b}_${i}`.replace(/ /g, ""), { pages: [], spent: [], built: { b, at: new Date().toISOString(), site: "", ...(i % 2 ? {} : { alert: "yes" }) } }]));
+    writeData(sdir, { proof: { by: Object.fromEntries(named), spent: [], reports: [] } });
+    web = page(WF, NAV());
+    const app = await startApp(port, sdir, 0, { ...ON, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
+    const browser = await pw.chromium.launch();
+    try {
+      const askApp = async (at: string, body: unknown) => (await (await fetch(`${app.base}${at}`, { method: "POST", headers: { "content-type": "application/json", origin: app.base, cookie: `rn_table=${V}` }, body: JSON.stringify(body) })).json()) as Record<string, unknown>;
+      const made = await askApp("/api/cases", { op: "save", client: { name: "Larkfield Energy", site: "larkfield.example" }, role: "Fractional VP Sales", start: "2025-03", end: "2025-12", wrong: ["Founders closed every deal"], did: ["Wrote the sales process"], nums: [{ k: "Win rate", before: "18%", after: "31%", src: { kind: "crm" } }] });
+      await askApp("/api/cases", { op: "ready", id: made.id });
+      await askApp("/api/proof", { op: "company", name: "Quillfern Advisory", site: "quillfern.example", logo: LOGO, c: "#1d2452", a: "#ff6a4d", letters: "modern" });
+      await askApp("/api/proof", { op: "publish", caseId: made.id });
+      const phone = width === 390;
+      const was = w.publishes;
+      const c = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, deviceScaleFactor: shots ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
+      await c.addCookies([{ name: "rn_table", value: V, url: app.base }]);
+      // The member's public website, as Webflow publishes it.
+      await c.route(/^https:\/\/www\.quillfern\.example\//, async (r) => r.fulfill({ status: 200, contentType: "text/html", body: await (await fetch(`${w.base}/public`)).text() }));
+      // Chromium stops a public page from asking this machine; a real Merlin is as public as the page. So the test carries it over.
+      await c.route(/\/api\/integrations\/site\/seen$/, async (r) => r.fulfill({ status: (await fetch(r.request().url(), { method: "POST", body: r.request().postData() })).status }));
+      const g = await c.newPage();
+      await watchNotices(g);
+      const errs: string[] = [];
+      g.on("pageerror", (e) => errs.push(String(e)));
+      const shot = async (name: string) => {
+        const wide = await g.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        check(`${name} at ${width}: no sideways scroll`, wide <= 1, wide);
+        if (!shots) return;
+        await g.waitForTimeout(500);
+        await g.screenshot({ path: path.join(shots, `${name}-${width}.png`), fullPage: true });
+      };
+      const h1 = async (t: string | RegExp) => g.locator(".cst h1").filter({ hasText: t }).first().waitFor({ timeout: 30_000 });
+      const press = (t: string) => g.getByRole("button", { name: t, exact: true }).first().click();
+
+      await g.goto(`${app.base}/?p=evidence`);
+      await g.locator("[data-open-proof]").waitFor({ timeout: 40_000 });
+      await g.locator("[data-open-proof]").click();
+      await g.locator("[data-publish-home]").click();
+      await h1("Your Proof page is live.");
+      await g.waitForFunction(() => !!document.querySelector<HTMLIFrameElement>("[data-look-page] iframe")?.contentDocument?.querySelector(".mpf"));
+      await shot("s01-live");
+      await g.locator("[data-connect-site]").click();
+      await h1("Put case studies on your website");
+      check("their website was read: Webflow, and their own menu in the picture", (await g.locator("[data-connect]").getAttribute("data-connect")) === "webflow" && /Services\s*About\s*Insights\s*Case studies/.test(await g.locator(".prf-menu .m").innerText()));
+      await shot("s02-connect");
+      await g.locator("[data-connect]").click();
+      await h1("Publish your website to show the link.");
+      check("the link waits, nothing is public", w.publishes === was && w.applied.length === 3, w.applied);
+      await shot("s03-publish");
+      await g.locator("[data-publish-site]").click();
+      await h1("See Case studies on your website");
+      check("published, and Merlin does not say it is there yet", w.publishes === was + 1 && !/is on your website/.test(await g.locator(".cst").innerText()));
+      await shot("s04-look");
+      await g.locator("[data-see-site][href]").waitFor();
+      const [tab] = await Promise.all([c.waitForEvent("page"), g.locator("[data-see-site]").click()]);
+      await tab.getByText("Case studies", { exact: true }).first().waitFor();
+      check("the link is in their menu, after Insights", /Insights\s*Case studies|Contact\s*Case studies/.test(await tab.locator("nav").innerText()));
+      await h1("Case studies is on your website.");
+      await tab.close();
+      await g.bringToFront();
+      await shot("s05-on");
+      await g.locator("[data-off]").click();
+      await shot("s06-disconnect");
+      await g.locator("[data-off-yes]").click();
+      await g.locator("[data-connect]").waitFor();
+      check("disconnected: the script is out and the access is gone", w.applied.length === 1 && w.applied[0].id === "someoneelses" && !w.keys.size && w.publishes === was + 2, { applied: w.applied, keys: w.keys.size, publishes: w.publishes - was });
+
+      /* Another builder, by hand. */
+      web = page(SQ, NAV());
+      await g.getByRole("button", { name: "Squarespace" }).click();
+      await h1("Add Case studies to Squarespace");
+      check("both parts, with the plan it needs said first", (await g.locator("[data-hand]").count()) === 2 && /Core, Plus, Advanced/.test(await g.locator('[data-hand="line"]').innerText()));
+      await shot("s07-by-hand");
+      await g.locator("[data-alert-me]").click();
+      await g.locator('[data-site-alert="yes"]').waitFor();
+      await g.locator("[data-check-site]").click();
+      await h1("Case studies isn’t in your menu yet.");
+      await shot("s08-none");
+      await g.locator("[data-check-site]").waitFor();
+      const link = (await g.locator(".prf-copy code").nth(1).innerText()).trim();
+      web = page(SQ, NAV(`<a href="${link}">Case studies</a>`));
+      await g.locator("[data-check-site]").click();
+      await h1("Merlin’s line is missing.");
+      await shot("s09-line");
+      const line = (await g.locator(".prf-copy code").innerText()).trim();
+      web = page(SQ + line, NAV(`<a href="${link}">Case studies</a>`));
+      await g.locator("[data-check-site]").click();
+      await h1("Case studies is on your website.");
+      await shot("s10-found");
+      await press("Done");
+      await g.locator("[data-site-row]").waitFor();
+      check("the Proof page's settings say it is on their website", (await g.locator("[data-site-row]").getAttribute("data-site-row")) === "on");
+      await shot("s11-edit");
+
+      /* One used by chatting, whose menu Merlin can't read. */
+      await g.locator("[data-connect-site]").click();
+      await h1("Case studies is on your website.");
+      await askApp("/api/integrations/site/built", { b: null, site: "quillfern.example" });
+      web = page("", '<div id="root"></div>');
+      await g.goto(`${app.base}/?p=evidence&site=open`);
+      await h1("Add Case studies to your website");
+      await press("Your website");
+      await h1("What is your website built on?");
+      await g.getByRole("button", { name: "Replit" }).click();
+      await shot("s12-question");
+      await g.locator("[data-built-yes]").click();
+      await h1("Ask Replit to add Case studies");
+      await g.locator("[data-copy-ask]").click();
+      const ask2 = await g.evaluate(() => navigator.clipboard.readText());
+      check("one request holds the link and the line", ask2.includes(link) && ask2.includes("<script") && /Show me the change first/.test(ask2));
+      await shot("s13-by-chat");
+      await g.locator("[data-check-site]").click();
+      await h1("Merlin can’t read your menu.");
+      await shot("s14-blind");
+      await g.locator("[data-i-see-it]").click();
+      await h1("Merlin’s line is missing.");
+      const no = await noticesTwice(g);
+      check(`${width}: every notice is one sentence`, !no.bad.length, no.bad);
+      check(`${width}: no error on any screen`, !errs.length, errs);
+
+      if (!phone) {
+        const a = await browser.newContext({ viewport: { width, height: 900 } });
+        await a.addCookies([{ name: "rn_table", value: tok("admin"), url: app.base }]);
+        const ap = await a.newPage();
+        await ap.goto(`${app.base}/?p=metrics#/c/builders`);
+        await ap.locator("[data-a3-builders]").waitFor({ timeout: 30_000 });
+        if (shots) await ap.screenshot({ path: path.join(shots, "s15-admin.png") });
+        check("the admin's count: the most wanted first", /^Squarespace is the most wanted\./.test(await ap.locator("[data-a3-builders]").innerText()));
+        check("the admin's count names nobody", !/Vera|quillfern/i.test(await ap.locator("[data-a3-builders]").innerText()));
+      }
+    } catch (e) {
+      if (shots) for (const p of browser.contexts()[0]?.pages() ?? []) await p.screenshot({ path: path.join(shots, `failed-${width}.png`), fullPage: true }).catch(() => undefined);
+      throw e;
+    } finally {
+      await browser.close();
+      await app.stop();
+    }
+  }
+}
+try {
+  await run();
+} catch (e) {
+  check("the test ran to its end", false, e instanceof Error ? (e.stack ?? e.message).slice(0, 900) : String(e));
+}
+await (await import("../lib/visitors/store")).flushVisitors().catch(() => undefined);
+say(`\n${count.passes} passed, ${count.failures} failed`);
+site.close();
+post.close();
+await w.stop();
+await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+await admin.end();
+process.exit(count.failures ? 1 : 0);
