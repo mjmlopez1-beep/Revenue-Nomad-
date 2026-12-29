@@ -4,10 +4,11 @@
  * each part off. Public, no account needed. The same content, with notes for the owner, is in
  * docs/data-flows.md: keep the two in step. Phone first. Its styles are imported by page.tsx.
  */
+import { Fragment } from "react";
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PAGES_114, PAGES_GET, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -113,12 +114,12 @@ const servicesFor = (send: boolean, rn: boolean) => [...googleSend(send), ...(rn
 const listed = () => {
   const S = said();
   const calls: Record<string, string> = { Granola: `${granolaGets(S)} With Connect Granola you sign in at Granola and say yes there; or you paste your own Granola API key. Merlin keeps the access and refresh tokens, or the key, encrypted.`, Fathom: fathomGets(S) };
-  return SERVICES.filter((x) => x.who !== "Fathom" || S.fathom).map((x) => (calls[x.who] ? { ...x, gets: calls[x.who] } : x.who === "Company websites" && factsRead(S).length ? { ...x, why: x.why.replace(" open roles,", ` ${factsRead(S).join(", ")}, open roles,`) } : x));
+  return [...SERVICES.map((x) => (/^Resend/.test(x.who) ? { ...x, gets: x.gets + PAGES_GET.resend } : /^Slack/.test(x.who) ? { ...x, gets: x.gets + PAGES_GET.slack } : x)), ...PAGES_GET.rows].filter((x) => x.who !== "Fathom" || S.fathom).map((x) => (calls[x.who] ? { ...x, gets: calls[x.who] } : x.who === "Company websites" && factsRead(S).length ? { ...x, why: x.why.replace(" open roles,", ` ${factsRead(S).join(", ")}, open roles,`) } : x));
 };
 const googleSend = (send: boolean): Service[] => [
   ...(send ? listed().map((x) => (x.who === "Google" ? { ...x, gets: x.gets + SEND_GETS, why: x.why + SEND_WHY } : x)) : listed()),
   // Since Privacy 1.10 (lib/policy/visitors.ts), once it is out.
-  ...(visitorsInPolicy() ? visitorsServices() : []),
+  ...(visitorsInPolicy() ? visitorsServices(undefined, true) : []),
   ...comingRows(said()),
 ];
 
@@ -419,7 +420,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <p className="cl-p">
               You can keep up to 50 case studies of your work, by plan: the client, the problem, what you did, the numbers before and after as you typed them, and
               the type of work. When a client is hidden, in a proposal, on your card or on a page you share, it reads as a short description, like a health care company of its size, and
-              its name is taken out of the words wherever a case is used. Only you see your cases. They are not in anyone else&apos;s view or in Revenue
+              its name is taken out of the words wherever a case is used. Only you see your cases until you share or publish one. They are not in anyone else&apos;s view or in Revenue
               Nomad&apos;s copy for admins. When you start a proposal, Merlin puts your one or two closest ready cases in its Proof part, read as above, and you can
               swap them or take them out before it goes; the proposal keeps which of your cases it holds, so the case can show where it was used. A case goes onto
               your Fractionals card only when you put it there.
@@ -432,6 +433,17 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
                 <li key={x}>{x}</li>
               ))}
             </ul>
+            {PAGES_114.map((p) => (
+              <Fragment key={p.id}>
+                <h3 className="df-h3">{p.title}</h3>
+                <p className="cl-p">{p.when}</p>
+                <ul className="df-bullets">
+                  {p.lines.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </Fragment>
+            ))}
             <p className="cl-p">
               Merlin writes a case by joining your answers. Only if you switch on writing with Merlin and agree, your answers and anything you paste go to Anthropic&apos;s
               API for that one request; what you paste is never kept, and no number goes into a case unless you gave it. Remove a case at any time. When
@@ -575,7 +587,9 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               <li>Your way in: drop a plan from its page. Your deal stays in your pipeline.</li>
               <li>Your Money: remove any client, agreement or goal in Money, on Your pipeline. Closing your account deletes all of it.</li>
               <li>Your notes on a company: remove any note from the company&apos;s Notes and activity tab.</li>
-              <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page.</li>
+              <li>Your Evidence Bank: remove any case, hide its client, or take it off your card, on the Evidence Bank page. A public one also has Unpublish, once you can publish.</li>
+              <li>Your website builder, once you can connect it: Disconnect.</li>
+              <li>Your leads, once your pages have a Talk form: delete any of them in Evidence Bank.</li>
               {sow && <li>Your SOWs: nothing is read until you add a file, and none goes to Anthropic&apos;s API until you say yes. Throw out a draft, or remove a client, in Money.</li>}
               <li>Crystal Ball: Reset in Tune puts every weight back, and Bring it back in Not in your ball returns a company you took out.</li>
               <li>Email: the weekly email and message emails each have a switch in Your credits. Crystal Ball emails have an unsubscribe link. Peers emails have a switch in Notifications.</li>
@@ -591,6 +605,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
             <ul className="df-bullets">
               <li>Google network: off unless turned on.</li>
               <li>Files picked from Google Drive: off unless turned on.</li>
+              <li>Public case study pages, a web address of your own, who reads them, their Talk form, and connecting a website builder: each off unless turned on.</li>
               <li>Granola: off unless turned on.</li>
               <li>Clay: off unless turned on.</li>
               <li>Fathom: off unless turned on.</li>

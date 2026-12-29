@@ -5,8 +5,9 @@
  *
  * A use that sits behind a switch has its words behind that same switch (`said`), so a page never says that something happens
  * today while it is off, and never leaves it out once it is on. Words for a use that is built but not on live yet wait here too.
- * What 1.12 added is the other way round: it is said before its switch is on (RN_CASES, RN_FINDWHO, RN_PIPE2, Money by Claude or ChatGPT),
- * so it stands whatever is on, with CASES_WHEN, MONEY_WHEN and DEAL_WHEN saying what still has to start.
+ * What 1.12 and since added is the other way round: it is said before its switch is on (RN_CASES, RN_FINDWHO, RN_PIPE2, Money by Claude or
+ * ChatGPT, RN_GDRIVE, a member's public pages), so it stands whatever is on, with CASES_WHEN, MONEY_WHEN, DEAL_WHEN, DRIVE_WHEN and each
+ * part of PAGES_114 saying what still has to start.
  * It reads switches alone, never the state: a check can print the words for any set of them.
  */
 import { cardLive } from "../card/keys";
@@ -14,6 +15,7 @@ import { openaiUnlock } from "../mcp/apps";
 import { partOn } from "../facts/types";
 import { sells2Any } from "../sells2/config";
 import { SELLS2_SAYS } from "../sells2/start";
+import { HOST_LOGS } from "./visitors";
 type Env = Record<string, string | undefined>;
 const on = (v: string | undefined): boolean => /^(1|on|true|yes)$/i.test((v ?? "").trim());
 
@@ -88,11 +90,120 @@ export const OWN_EMAIL =
 export const RN_LOOKUP =
   "Your Revenue Nomad profile. During set-up, and when you visit later, Merlin looks for your Revenue Nomad profile with the email you sign in with. The lookup happens before you tap anything, and sends only that email address, to Revenue Nomad's own service. The address of a Google account you connect is never sent to Revenue Nomad. When there is a profile, Merlin keeps a copy of what it uses from the answer, even before you use it: your past clients with your role and dates there, your function, your one line, your industries, your hourly rate, your availability, your badge and score, how many reviews you have, and the link to your profile page. If you build case studies from the profile, Merlin also keeps a scrambled mark for each client and job it read, so a case study you removed does not come back. The marks stay when the copy is deleted. The number of reviews and the marks start once Evidence Bank has Build from my profile. Once Revenue Nomad turns on Use my profile, the copy also holds your results at each client and your ideal client. When there is none, Merlin keeps that answer. It asks again when you visit, at most about once a week unless you ask sooner. When it finds your profile again, the new copy replaces the old one. In this lookup Merlin does not take your name, location, photo or the words of your reviews. If you add nothing from it, Merlin deletes the copy 30 days after the last lookup. If you do, the copy stays until your account's data is deleted.";
 
+/* ---------- a member's public pages ---------- */
+
+/**
+ * Privacy 1.14, in the owner's sentences (Dec 29, 2026), word for word: scripts/test-legal.mts holds them. Each part is said before its
+ * switch is on, with when it starts, as Drive's was. The four marked "put right" say what the code does where the first sentence did not.
+ */
+export const PUBLIC = {
+  title: "When you publish a case study",
+  hidden: "When you hide a client, Merlin leaves the client's name out of the page, its address, its picture and its PDF.",
+} as const;
+/** RN_CASE_PAGES. */
+export const PUBLIC_PAGES: readonly string[] = [
+  "A case study becomes public only when you press Publish.",
+  "Anyone can read a public case study.",
+  "Search engines can list a public case study.",
+  // Put right: the page has the title, the logo, the website and the Talk button too (lib/proof/html.ts).
+  "A public case study shows your name, title, photo, company, logo and website, and what you wrote.",
+  PUBLIC.hidden,
+  // Put right: Merlin serves the member's own address too (lib/proof/domains.ts).
+  "Unpublish takes the page down at once, at your own web address too.",
+  "Search engines and other websites can keep a copy for a while after you unpublish.",
+  "Merlin keeps your company name, logo, website and colors to use on your case studies.",
+  // Put right: at once. What else goes after 30 days is in LEADS and WEBSITE.
+  "Closing your account takes down your public pages at once.",
+  "Anyone can report a public page to us.",
+  "Merlin keeps the reason and the date of a report.",
+  "Your Proof page shows the case studies you publish.",
+  "Your Proof page shows your Revenue Nomad reviews only when you turn them on.",
+];
+/** RN_PROOF_DOMAINS. */
+export const OWN_ADDRESS: readonly string[] = [
+  // Put right: Cloudflare holds it, and is in front of it (lib/proof/front.ts).
+  "Merlin keeps the web address you connect for your Proof page, and Cloudflare holds it for Merlin.",
+  "Merlin checks the records of that address every day.",
+];
+/** RN_PROOF_TRACK with RN_LOOK_HOME: lib/proof/seen.ts, lib/visitors/proofVisits.ts. */
+export const READING = {
+  title: "When someone reads your public pages",
+  lines: [
+    "When Merlin can name a reader's company, it records the day, the case study and how long they read.",
+    "Merlin records when that company opens the Talk form or downloads the PDF.",
+    "Merlin deletes those records after 60 days.",
+    "Merlin counts your visits by day and keeps the counts for 60 days.",
+    "Merlin does not record your public pages for a browser that asks not to be tracked.",
+    "Merlin uses the reader's internet address to find the company, count visits and stop spam.",
+    "Merlin does not keep that address.",
+    "You see a person only when they send the form or open a link you made for them.",
+  ],
+  /** The words the part on companies that look has had since 1.10, for the same address. */
+  address: `To find the company, the address goes to Firecrawl and the lookup sources Firecrawl uses, with nothing else about the visit. ${HOST_LOGS}`,
+} as const;
+/** RN_PROOF_LEADS: lib/proof/leads.ts, lib/visitors/tell.ts. */
+export const LEADS = {
+  title: "When someone writes to you from your public pages",
+  lines: [
+    "The Talk form gives you the sender's name, email, message and what they read in that visit.",
+    "Merlin adds the sender's company from their email address, and their job title when you can see that company in Merlin.",
+    "If the sender's company is new to Merlin, its name and website are added for every member to see.",
+    "A message adds a deal to your Pipeline with the sender's name.",
+    "Merlin tells you about new leads by email, and in Slack if you connect it.",
+    "Merlin keeps a lead until you delete it, or until 30 days after you close your account.",
+    "A sender can ask us to delete what they sent.",
+    "Merlin keeps your Slack ID to mention you.",
+    "What a sender read stays with their message.",
+  ],
+} as const;
+/** RN_SITE_CONNECT: lib/site. */
+export const WEBSITE = {
+  title: "When you connect your website builder",
+  lines: [
+    "When you connect your website builder, Merlin gets access to that website. The key is stored encrypted, never shown, and deleted when you disconnect or close your account.",
+    "With that access Merlin adds a Case studies link and its visitor code, and changes your live website only when you press the button.",
+    "When you disconnect Webflow, WordPress or Wix, Merlin takes off what it added. On Lovable you ask for that first, and then publish.",
+    "For your Proof page, Merlin reads the logo, colors and menu links on your own website, and checks that website for a link to the page.",
+  ],
+} as const;
+/** The same switch: a builder Merlin can't connect yet (lib/site/built.ts). */
+export const BUILDERS = {
+  title: "When Merlin can't connect your website builder yet",
+  lines: [
+    "Merlin keeps your website's address, the builder you name and whether you want an alert. Revenue Nomad sees how many members use each builder and how many want an alert.",
+    "If you ask for an alert, Merlin tells you once, in Merlin and by email, when it can connect your builder.",
+  ],
+} as const;
+/** When each starts. Not the owner's words, in the style of DRIVE_WHEN. */
+export const PUBLIC_WHEN = "This starts once public case study pages are on Merlin.";
+export const ADDRESS_WHEN = "This starts once your Proof page can have a web address of your own.";
+export const READING_WHEN = "This starts once Merlin shows you who reads your public pages.";
+export const LEADS_WHEN = "This starts once your public pages have a Talk form.";
+export const WEBSITE_WHEN = "This starts once you can connect your website builder to Merlin.";
+export const BUILDERS_WHEN = "This starts once Merlin asks which builder you use.";
+/** Every part, in the order both pages print them. */
+export const PAGES_114: readonly { id: string; title: string; when: string; lines: readonly string[] }[] = [
+  { id: "public", title: PUBLIC.title, when: PUBLIC_WHEN, lines: [...PUBLIC_PAGES, `${OWN_ADDRESS.join(" ")} ${ADDRESS_WHEN}`] },
+  { id: "reading", title: READING.title, when: READING_WHEN, lines: [...READING.lines, READING.address] },
+  { id: "leads", title: LEADS.title, when: LEADS_WHEN, lines: LEADS.lines },
+  { id: "website", title: WEBSITE.title, when: WEBSITE_WHEN, lines: WEBSITE.lines },
+  { id: "builders", title: BUILDERS.title, when: BUILDERS_WHEN, lines: BUILDERS.lines },
+];
+/** What the services below get because of them, beside what each gets already. */
+export const PAGES_GET = {
+  resend: ` A new lead's name, email, company and message, with what they read. ${LEADS_WHEN}`,
+  slack: ` A new lead's name, company and message, with what they read. ${LEADS_WHEN}`,
+  rows: [
+    { who: "Cloudflare", gets: `Only if you connect a web address of your own for your Proof page: that address, and the requests of the people who open it, with their internet addresses. ${ADDRESS_WHEN}`, why: "Showing your Proof page at your own web address." },
+    { who: "Webflow, WordPress, Wix or Lovable", gets: `Only if you connect yours: the Case studies link and Merlin's visitor code. ${WEBSITE_WHEN}`, why: "Putting Case studies in the menu of your own website." },
+  ],
+} as const;
+
 export const EVIDENCE = {
   /** lib/evidence/store.ts. */
-  keeps: "Your Evidence Bank: each case study you make or have Claude or ChatGPT save, with the client, the work, the dates, the numbers and where each came from, a chart, any quote with who said it and their title, and the client's logo and color. Only you see it until you share it, put it on your card or put it in a proposal.",
+  keeps: "Your Evidence Bank: each case study you make or have Claude or ChatGPT save, with the client, the work, the dates, the numbers and where each came from, a chart, any quote with who said it and their title, and the client's logo and color. Only you see it until you share it, publish it, put it on your card or put it in a proposal.",
   /** lib/caseShare/store.ts, ShareSheet.tsx. */
-  client: "A page you share names your client, with their logo and color, unless you turn on Hide the client's name. Hiding takes the name, logo and color off the page, its links, its PDF, your drafts and the proposals you already sent.",
+  client: `A page you share names your client, with their logo and color, unless you turn on Hide the client's name. ${PUBLIC.hidden} Hiding also takes their logo and color off, and changes your drafts and the proposals you already sent.`,
 } as const;
 
 /** A case study's link (lib/caseShare). */
@@ -276,7 +387,7 @@ export const KEEP = {
   codes: "If you ask Merlin not to email you, or close your account, Merlin keeps a one-way code of your address, so it can keep that promise.",
 } as const;
 /** Added to what closing an account deletes. */
-export const CLOSING = "your pipeline with the people, call notes, reminders and prices in it, your case studies and their links, your booking page link and the email your case studies show, your alerts and workflows, and your yes to Anthropic";
+export const CLOSING = "your pipeline with the people, call notes, reminders and prices in it, your case studies and their links, your leads, your website connection, your booking page link and the email your case studies show, your alerts and workflows, and your yes to Anthropic";
 
 /** Who's looking, version 2 (RN_LOOK2). */
 export const lookMore = (s: Said): string[] => [
@@ -318,6 +429,16 @@ export const DRIVE_ALSO = {
   /** app/api/integrations/google/drive/page, the one page whose rules let Google's script in (next.config.ts). */
   page: "One page is different: the page where you pick files from Drive opens Google's own file picker, so your browser loads that from Google.",
 } as const;
+
+/** What 1.14 changed, in short, under "Changes to this policy". */
+export const changes114 = [
+  `Case studies you publish and your Proof page: who can read them, what they show and how they come down. ${PUBLIC_WHEN}`,
+  `A web address of your own for your Proof page. ${ADDRESS_WHEN}`,
+  `Who reads your public pages: what Merlin records of a company, and for how long. ${READING_WHEN}`,
+  `Messages from your public pages: what you get, where Merlin tells you and how long a lead is kept. ${LEADS_WHEN}`,
+  `Your website builder: what Merlin adds to your website, and when it takes that off. ${WEBSITE_WHEN}`,
+  `The builder you name when Merlin can't connect it yet. ${BUILDERS_WHEN}`,
+];
 
 /** What 1.13 changed, in short, under "Changes to this policy". */
 export const changes113 = [

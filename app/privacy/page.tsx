@@ -3,7 +3,7 @@ import { SelfLine } from "../SelfLine";
 import "../legal/styles";
 import { PRIVACY_BEFORE, supportAddress } from "../legal/LegalShell";
 import { PrivacyView } from "./Privacy";
-import { POLICY_110, POLICY_111, POLICY_112, POLICY_19 } from "@/lib/policy/core";
+import { POLICY_110, POLICY_111, POLICY_112, POLICY_113, POLICY_19 } from "@/lib/policy/core";
 import { moneySowOn } from "@/lib/moneySow/flag";
 import { firstReplyOn } from "@/lib/firstReplyWords";
 import { sendOn } from "@/lib/send";
@@ -20,13 +20,13 @@ export const metadata: Metadata = {
 
 /**
  * The public Privacy Policy, linked from the landing page's footer, Your credits, the Google connect screens and the signing
- * page: the version people join with now. ?v=1.12, ?v=1.11, ?v=1.10 and ?v=1.9 are the ones before it, for those who joined with them, and ?v=1.7 covers members who joined before 1.9 (lib/policy/core.ts).
+ * page: the version people join with now. ?v=1.13, ?v=1.12, ?v=1.11, ?v=1.10 and ?v=1.9 are the ones before it, for those who joined with them, and ?v=1.7 covers members who joined before 1.9 (lib/policy/core.ts).
  */
 export default async function Page({ searchParams }: { searchParams: Promise<{ v?: string | string[] }> }) {
   const { v } = await searchParams;
   return (
     <>
-      <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} sow={moneySowOn()} firstReply={firstReplyOn()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} v110={v === POLICY_110.version} v111={v === POLICY_111.version} v112={v === POLICY_112.version} />
+      <PrivacyView support={supportAddress()} send={sendOn()} rn={rnLinkOn()} sow={moneySowOn()} firstReply={firstReplyOn()} next={v !== PRIVACY_BEFORE} v19={v === POLICY_19.version} v110={v === POLICY_110.version} v111={v === POLICY_111.version} v112={v === POLICY_112.version} v113={v === POLICY_113.version} />
       <SelfLine page="privacy" />
     </>
   );
