@@ -456,9 +456,9 @@ export interface Named {
   company?: string;
 }
 /** The client on file for a company: its page on Merlin first, then its website, then its name when neither says otherwise. For many at once; `add` puts one more on the list. */
-export function finder(clients: readonly SourceClient[]): { (v: Named): SourceClient | undefined; add(c: SourceClient): void } {
-  const [pages, sites, names] = [new Map<string, SourceClient>(), new Map<string, SourceClient>(), new Map<string, SourceClient[]>()];
-  const add = (c: SourceClient) => {
+export function finder<C extends Named = SourceClient>(clients: readonly C[]): { (v: Named): C | undefined; add(c: C): void } {
+  const [pages, sites, names] = [new Map<string, C>(), new Map<string, C>(), new Map<string, C[]>()];
+  const add = (c: C) => {
     if (c.company && !pages.has(c.company)) pages.set(c.company, c);
     if (c.site && !sites.has(c.site)) sites.set(c.site, c);
     if (c.name === LOCKED) return;

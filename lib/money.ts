@@ -630,17 +630,19 @@ export function headOf(input: MoneyInput, view: MoneyView, today: string): Money
 /**
  * What one client's agreements say was earned from `from` up to `today`: a cycle from the day after it starts, a project from the
  * day after it ends. `open`: an agreement among them does not say when it began, so only its month now counts and the rest is
- * not known. It is what was agreed, never what a bank received.
+ * not known. `by`: the same by month ("2026-03"). It is what was agreed, never what a bank received.
  */
-export function earnedOf(client: MoneyClient, from: string, today: string): { cents: number; open: boolean } {
+export function earnedOf(client: MoneyClient, from: string, today: string): { cents: number; open: boolean; by: Record<string, number> } {
   let [cents, open] = [0, false];
+  const by: Record<string, number> = {};
+  const add = (m: string, n: number) => n && ((cents += n), (by[m] = (by[m] ?? 0) + n));
   const now = monthOf(today);
   for (const t of client.terms) {
     if (t.unsigned) continue;
     const cut = endsBy(client, t);
     const stop = lastOn(client, t);
     if (t.kind === "project") {
-      if (t.until && t.until >= from && t.until < today && !(stop && t.until > stop) && !(cut && monthOf(t.until) >= cut)) cents += inDollars(t.cents);
+      if (t.until && t.until >= from && t.until < today && !(stop && t.until > stop) && !(cut && monthOf(t.until) >= cut)) add(monthOf(t.until), inDollars(t.cents));
       continue;
     }
     const known = !!t.start;
@@ -650,10 +652,10 @@ export function earnedOf(client: MoneyClient, from: string, today: string): { ce
       for (const [i, m] of c.months.entries()) {
         const day = sameDay(c.anchor, c.n + i);
         if (day < since || day >= today || (cut && m >= cut) || (stop && day >= stop) || t.off?.includes(m)) continue;
-        cents += c.cents;
+        add(m, c.cents);
       }
   }
-  return { cents, open };
+  return { cents, open, by };
 }
 
 /* ---------- growth from the clients they have ---------- */

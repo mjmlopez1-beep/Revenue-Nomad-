@@ -13,15 +13,15 @@ import { Cut, Sky, Total } from "./Months";
 import { useMo } from "./nav";
 import { B, Back, Card, Lab, Logo } from "./parts";
 
-/** The colors on this chart, in words: only the ones it shows. One that waits for a signature is named: "Forecast: Larkfield signs". */
+/** The colors on this chart, in words: only the ones it shows. One that waits for a signature is named: "If Larkfield signs". */
 export function useLegend(months: MonthView[]) {
   const { page } = useMo();
   const deals = page.rows.filter((r) => r.cells.some((_, i) => signsOf(r, i)));
   const has = (k: "committed" | "renewals" | "pipeline") => months.some((m) => m[k] > 0);
   return [
     ...(has("committed") ? [{ tone: "c" as const, t: "Committed" }] : []),
-    ...(has("renewals") ? [{ tone: "r" as const, t: "Forecast: clients stay" }] : []),
-    ...(has("pipeline") ? [{ tone: "p" as const, t: deals.length === 1 ? `Forecast: ${deals[0].face.short} signs` : "Forecast: proposals sign" }] : []),
+    ...(has("renewals") ? [{ tone: "r" as const, t: "If clients stay" }] : []),
+    ...(has("pipeline") ? [{ tone: "p" as const, t: deals.length === 1 ? `If ${deals[0].face.short} signs` : "If proposals sign" }] : []),
   ];
 }
 
@@ -105,11 +105,6 @@ export function Found() {
     </section>
   );
 }
-/** "1 proposal isn't counted yet. Add a price.": the fact, and its last sentence as the button beside it. */
-export const parted = (words: string): [fact: string, button: string] => {
-  const m = /^(.+[.]) ([^.]+)[.]$/.exec(words);
-  return m ? [m[1], m[2]] : [words, "Open"];
-};
 /**
  * Right under the headline, whose numbers miss them: "2 clients need pay.", the ones Merlin only knows of too. One alone who is in
  * sight on the list (`listed` rows of it) has "Add pay" there.
@@ -126,15 +121,16 @@ function NeedPay({ listed }: { listed: number }) {
     </Quiet>
   );
 }
-/** "1 proposal isn't counted yet." */
+/** "Add a price to 1 proposal". */
 function Blank() {
   const { page, openDeal } = useMo();
   if (!page.uncounted) return null;
-  const [blank, add] = parted(page.uncounted.words);
   return (
-    <Quiet act={add} onClick={() => openDeal(page.uncounted!.deals[0].id)}>
-      {blank}
-    </Quiet>
+    <div className="mo-quiet">
+      <button type="button" className="mo-link" onClick={() => openDeal(page.uncounted!.deals[0].id)}>
+        {page.uncounted.words}
+      </button>
+    </div>
   );
 }
 
@@ -284,7 +280,7 @@ export function useOnce() {
   const { page } = useMo();
   return (i: number) => {
     const names = page.rows.filter((r) => r.cells[i]?.once).map((r) => r.face.short);
-    return names.length === 1 ? `${names[0]}, once` : undefined;
+    return names.length === 1 ? names[0] : undefined;
   };
 }
 

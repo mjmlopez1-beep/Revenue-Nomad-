@@ -410,7 +410,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.twin.tap({ op: "addClients", clients: [{ name: "Norwood Dental" }] }).tap({ op: "addClients", clients: [{ name: "Quillmere & Sons" }] });
         await t.tap(/^\s*Start with /);
         t.check("one client after another", (await t.one(".mo-over")) === "Client 1 of 2" && (await t.title("How does Norwood Dental pay you?")), await t.one(".mo-over"));
-        await t.tap("Save, next client");
+        await t.tap("Save and next");
         t.check("no amount: said by its box, and nothing is saved", await t.has(".mo-err", "Type what they pay you."), await t.words(".mo-err"));
         await t.type("How much each month?", "4k");
         t.check("$4,000 is written out, and what was wrong is gone", (await t.p.getByLabel("How much each month?").inputValue()) === "$4,000" && !(await t.words(".mo-err")).length);
@@ -420,7 +420,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.getByLabel("Notice to opt out", { exact: true }).selectOption("30");
         t.check("what the answers come to, before they are saved", same(await t.words(".mo-narrow .mo-pair"), ["Committed Jan 14 to Feb 13", "Forecast Feb 14 on"]), await t.words(".mo-narrow .mo-pair"));
         await t.tidy("how a client pays");
-        await t.tap("Save, next client");
+        await t.tap("Save and next");
         await t.title("How does Quillmere & Sons pay you?");
         await t.p.locator('.mo [role=group] button[data-k="hourly"]').click();
         await t.type("What does an hour cost?", "250");
@@ -500,10 +500,10 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.type("How much each month?", "9k");
         // A first day that was read wrong is put right here too.
         await t.day("When did work start?", "2026-10-05");
-        await t.tap("Save, next SOW");
+        await t.tap("Save and next");
         t.check("the next one takes its place", await t.title("What notice must Norwood Dental give to opt out?"), await t.one(".mo h1"));
         await t.tap("30 days");
-        await t.tap("Save, next SOW");
+        await t.tap("Save and next");
         await t.title("Is this right for Pinecrest Labs?");
         await t.tap("Looks right");
         t.twin.tap({ op: "keepDraft", id: "s1", set: { amount: "$9,000", start: "2026-10-05" } }).tap({ op: "keepDraft", id: "s2", answers: { notice: { pick: 1 } } }).tap({ op: "keepDraft", id: "s3" });
@@ -541,7 +541,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         if (!t.ph) await t.p.setViewportSize({ width: 1280, height: 800 });
         await t.tidy("When does work start?");
         await t.p.locator('.mo [role=group] button[data-k="1"]:visible').first().click();
-        await t.tap("Save, next SOW");
+        await t.tap("Save and next");
         t.check("what Claude sent is next", await t.title("Is this right for Kestrel Bio?"), await t.one(".mo h1"));
         await t.tap("Change something");
         await t.tap("Remove this client");
@@ -563,7 +563,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tidy("a newer SOW with a question");
         await t.tap("30 days");
         if (t.ph) await t.tap("It's extra work");
-        await t.tap("Save, next SOW");
+        await t.tap("Save and next");
         await t.title("Who is this SOW with?");
         t.check("nobody is named yet, so nothing is replaced", !(await t.words(instead)).length, await t.words(instead));
         const box = t.p.locator(".mo [role=combobox]:visible").first();
@@ -887,7 +887,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("a won deal opens Money itself, with nothing asked twice", (await t.title(page.head.title)) && !(await t.words(".mo h1")).some((h) => /^Did /.test(h)), await t.words(".mo h1"));
         page = await t.app.api(t.key);
         await t.home("Money after a win on the board", page);
-        t.check("counted at once, on a card that says who and what", same(await t.words('[data-move="won"] :is(h2, .mo-line, button)'), ["Larkfield Energy is a client now.", "$12,000 a month from February, 6 months.", "Looks right", "Change it"]), await t.words("[data-move]"));
+        t.check("counted at once, on a card that says who and what", same(await t.words('[data-move="won"] :is(h2, .mo-line, button)'), ["Larkfield Energy is a client now.", "$12,000 a month from February for 6 months.", "Looks right", "Change it"]), await t.words("[data-move]"));
         await t.tidy("Money after a win on the board");
         await t.tap("Looks right");
         t.twin = new Twin(page.source).tap({ op: "wonTerms", deal, signed: true });
@@ -1330,7 +1330,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("the answer to a client taken off", (await t.says(/off your list/)) === gone, await t.words(".toast .toast-t"));
         await t.app.api(t.key, { op: "addClient", name, term: { kind: "retainer", amount: "7000", until: null, next: "2027-02-01", notice: 30 } });
         await t.undo(gone);
-        const no = `${name} is on your list again, so nothing was undone.`;
+        const no = `${name} is on your list again.`;
         t.check("an Undo that can't be says why in one line", (await t.says(/nothing was undone/)) === no, await t.words(".toast .toast-t"));
         const now = (await t.app.api(t.key)) as MoneyPage;
         await t.home("...and changes nothing", now);

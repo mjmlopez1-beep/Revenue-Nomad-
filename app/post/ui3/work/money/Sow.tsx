@@ -423,7 +423,7 @@ function One({ d, wide, top, cant, list, over, answers, setAnswers, web, setWeb,
   const instead = useInstead(d, rest, !open || (asksLeft(d, answers) <= 1 && (!more || more.k === open.k)));
   const mine = { ...(other && other.name !== name ? { name: other.name } : {}), ...(site && site !== d.site ? { site } : {}), ...(instead && extra ? { extra: true } : {}) };
   const app = d.from === "app";
-  const next = app ? "Save, next client" : "Save, next SOW";
+  const next = app ? "Save and next" : "Save and next";
   const off = (
     <button type="button" className="mo-link" onClick={drop}>
       Remove this {app ? "client" : "SOW"}
@@ -495,7 +495,7 @@ function One({ d, wide, top, cant, list, over, answers, setAnswers, web, setWeb,
   const file = !name && d.file ? fileShort(d.file) : null;
   const line = file ? (over ? `${over}: ${file}` : file) : over;
   // A question has the line that came with the file; the check says what is kept.
-  const kept = open ? note : d.from === "sow" ? (wide ? "Merlin keeps these terms, not your files." : DRAFT.kept) : null;
+  const kept = open ? note : d.from === "sow" ? (wide ? "Merlin doesn't keep your files." : DRAFT.kept) : null;
   if (wide)
     return (
       <>

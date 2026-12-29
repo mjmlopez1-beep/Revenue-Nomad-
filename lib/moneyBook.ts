@@ -359,7 +359,20 @@ function staysOn(on: SourceClient, today: string): SourceClient {
   return ended.length ? { ...c, terms: c.terms.map((t) => (ended.includes(t) ? { ...t, then: "monthly" as const } : t)) } : c;
 }
 
+const withoutRow = (got: Record<string, number> | undefined, id: string): Record<string, number> => Object.fromEntries(Object.entries(got ?? {}).filter(([k]) => !k.startsWith(`${id}|`)));
+/** Someone who had a row of their own on Earned and is a client now: one row, with every amount that was typed. */
+function oneRow(source: MoneySource): MoneySource {
+  const find = source.payers?.length ? finder(source.clients) : null;
+  const now = new Map((find ? source.payers! : []).flatMap((p) => ((c) => (c ? [[p.id, c.id] as const] : []))(find!(p))));
+  if (!now.size) return source;
+  const got = Object.fromEntries(Object.entries(source.got ?? {}).map(([k, v]) => ((at) => [`${now.get(k.slice(0, at)) ?? k.slice(0, at)}${k.slice(at)}`, v] as const)(k.lastIndexOf("|"))));
+  return { ...source, payers: source.payers!.filter((p) => !now.has(p.id)), got };
+}
 export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
+  const r = applied(source, op, ctx);
+  return r.ok && r.source !== source ? { ...r, source: oneRow(r.source) } : r;
+}
+function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
   const { today } = source;
   const now = monthOf(today);
   const ids = { client: `mc_${ctx.id}`, term: `mt_${ctx.id}` };
@@ -580,6 +593,7 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
         {
           ...source,
           clients: source.clients.filter((x) => x !== c),
+          ...(source.got ? { got: withoutRow(source.got, c.id) } : {}),
           deals: source.deals.map((d) => (d.client === c.id || d.replaces === c.id ? (({ client: _client, replaces: _replaces, ...rest }) => rest)(d) : d)),
           // Off the list means off it: Merlin does not suggest them again on the same page.
           suggestions: source.suggestions.filter((s) => !gone.has(s.id) && !findClient([c], named(s))),
@@ -785,7 +799,9 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       );
     }
     case "setBefore": {
-      const year = today.slice(0, 4);
+      const now = Number(today.slice(0, 4));
+      if (op.year !== undefined && op.year !== now && op.year !== now - 1) return no(NO.op);
+      const year = String(op.year ?? now);
       const { [year]: had, ...rest } = source.before ?? {};
       if (blank(op.amount)) return yes(had === undefined ? source : { ...source, before: rest }, SAY.saved());
       const r = centsOf(op.amount);
@@ -793,6 +809,43 @@ export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): Mon
       if (r.per && r.per !== "once") return no(NO.before);
       const { cents } = r;
       return yes({ ...source, before: cents ? { ...rest, [year]: cents } : rest }, SAY.saved());
+    }
+
+    case "setEarned": {
+      const cells = (Array.isArray(op.cells) ? op.cells : []).slice(0, 600).map(plain);
+      if (!cells.length) return no(NO.op);
+      const got = { ...source.got };
+      const year = Number(today.slice(0, 4));
+      for (const { row, month, amount } of cells) {
+        if (row !== "other" && !clientOf(row) && !source.payers?.some((p) => p.id === row)) return no(NO.payer);
+        if (typeof month !== "string" || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || Number(month.slice(0, 4)) < year - 1) return no(NO.op);
+        if (month > now) return no(NO.earnedAhead);
+        const k = `${row}|${month}`;
+        if (blank(amount) || (typeof amount === "string" && !amount.trim())) {
+          delete got[k];
+          continue;
+        }
+        const r = centsOf(amount as string | number);
+        if (typeof r === "string") return no(wrongAmount(r, NO.earned));
+        if (r.per && r.per !== "once" && r.per !== "month") return no(NO.earned);
+        got[k] = r.cents;
+      }
+      const same = Object.keys(got).length === Object.keys(source.got ?? {}).length && Object.entries(got).every(([k, v]) => source.got?.[k] === v);
+      return yes(same ? source : { ...source, got }, SAY.saved());
+    }
+    case "addPayer": {
+      const v = whoOf(op);
+      if (!v) return no(NO.name, "name");
+      if (v.name.length > MONEY_LIMITS.name) return no(NO.nameLong, "name");
+      const had = findClient(source.clients, v) ?? finder(source.payers ?? [])(v);
+      if (had) return yes(source, SAY.had(had.name), had.id);
+      if ((source.payers ?? []).length >= MONEY_LIMITS.clients) return no(NO.clients, "name");
+      return yes({ ...source, payers: [...(source.payers ?? []), { id: ids.client, name: v.name, ...(v.site ? { site: v.site } : {}) }] }, SAY.payer(v.name), ids.client);
+    }
+    case "removePayer": {
+      const p = source.payers?.find((x) => x.id === op.id);
+      if (!p) return no(NO.payer);
+      return yes({ ...source, payers: source.payers!.filter((x) => x !== p), got: withoutRow(source.got, p.id) }, SAY.payerOff(p.name));
     }
 
     case "clearGoal":

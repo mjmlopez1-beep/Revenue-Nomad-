@@ -119,7 +119,7 @@ export function Add({ first }: { first?: boolean }) {
       <ClientField
         value={null}
         label="Add another client"
-        placeholder={list.length ? "Add another client, name or website" : undefined}
+        placeholder={list.length ? "Client name or website" : undefined}
         autoFocus={!list.length}
         onChange={(v) => {
           if (!v) return;
@@ -317,7 +317,7 @@ export function Ask() {
         </section>
       )}
       <section className="mo-card mo-move">
-        <Lab>{first ? `Step 2: say this to ${name}` : `Say this to ${name}`}</Lab>
+        <Lab>Say this to {name}</Lab>
         <h2 className="mo-h2">{words}</h2>
         <div className="mo-acts">
           <B go={!first && !found} onClick={() => void copy()}>

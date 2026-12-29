@@ -119,7 +119,7 @@ function Terms({ r }: { r: PipelineRec }) {
       <small>{paper.state}</small>
     </span>
   );
-  const when = from ? `From ${monthLong(from, today)}${r.once ? "" : r.months ? `, for ${r.months === 1 ? "1 month" : `${r.months} months`}` : ", ongoing"}` : amount ? "No start month yet" : null;
+  const when = from ? `From ${monthLong(from, today)}${!r.once && r.months ? ` for ${r.months === 1 ? "1 month" : `${r.months} months`}` : ""}` : amount ? "No start month yet" : null;
   return (
     <section className="pn-card pn-secs" aria-label="Your proposal">
       {r.stage === "proposal" && (
