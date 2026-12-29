@@ -28,7 +28,7 @@ import { companyKey, plain, sameRoleTitle } from "../clean";
 import { roleFunction, STALE_DAYS, type ScanRawJob, type ScanSource } from "../collect";
 import { isDirectorPlus } from "../../seniority";
 import { apiCheck, checkPosting, type PostingFetch } from "../posting";
-import { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, labelOnly, longerName, madeUpPay, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, tidyLink, titleSaysWork, wideHint, wideScreen, type OffBoards } from "../wide";
+import { abroad, abroadPlace, abroadTitle, benchCue, booksTitle, directHire, fieldRep, clientCue, fullTimeCue, isLinkedIn, labelOnly, longerName, madeUpPay, namedByItself, namedEmployer, noOpenTag, offBoards, otherEmployer, ownSeat, tidyLink, titleSaysWork, wideHint, wideScreen, type OffBoards } from "../wide";
 import { WideStore, type ShelfRow } from "../wideStore";
 import { discoverOne, feedBody, feedUrl, fetchFeed, parseFeed, pool, type FeedFetch, type SiteFetch } from "./ats";
 
@@ -109,6 +109,8 @@ const obj = (x: unknown): Obj => (x && typeof x === "object" && !Array.isArray(x
 const arr = (x: unknown): Obj[] => (Array.isArray(x) ? x.map(obj) : []);
 const str = (x: unknown): string => (typeof x === "string" ? x.trim() : "");
 const words = (x: unknown, most = TEXT_CHARS) => plain(String(x ?? "")).slice(0, most);
+/** The longer text of a posting only a label calls contract, safe to read again and again. */
+const labelWords = (x: unknown) => noOpenTag(words(noOpenTag(String(x ?? "")), LABEL_TEXT_CHARS));
 const isoOr = (x: unknown): string | undefined => {
   const t = Date.parse(str(x));
   return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
@@ -175,7 +177,7 @@ export function hirebaseRow(j: Obj, at: string): ShelfRow | null {
     id: `h:${id}`, by: "hirebase", title, company, url, ...(given !== url ? { given } : {}),
     ...(site && !isLinkedIn(site) ? { site } : {}),
     ...(isoOr(j.date_posted) ? { postedAt: isoOr(j.date_posted) } : {}),
-    text: words(j.description, /part|contract/i.test(str(j.job_type)) ? LABEL_TEXT_CHARS : TEXT_CHARS), full: true,
+    text: /part|contract/i.test(str(j.job_type)) ? labelWords(j.description) : words(j.description), full: true,
     ...(payWords(j.salary_range) ? { salary: payWords(j.salary_range) } : {}),
     // Its "Full Time" says how many hours, not that the seat is permanent: an interim leader is often full-time.
     ...(str(j.job_type) && !/full/i.test(str(j.job_type)) ? { employment: str(j.job_type) } : {}),
@@ -493,7 +495,7 @@ export async function readWide(o: WideOpts): Promise<{ jobs: Record<ShelfRow["by
       const got = await paid(o, "indeed text", INDEED, { provider: "indeed-com", capability: "jobs/job", options: { job_key: r.id.slice(2), country: "US" } }, "indeed");
       stop ||= got.stop && store.room() >= INDEED;
       if (got.d?.expired === true) delete d.shelf[r.id];
-      else if (got.d && str(got.d.description_text)) Object.assign(r, { text: words(got.d.description_text, byLabel(r) ? LABEL_TEXT_CHARS : TEXT_CHARS), full: true }), rename(r);
+      else if (got.d && str(got.d.description_text)) Object.assign(r, { text: byLabel(r) ? labelWords(got.d.description_text) : words(got.d.description_text), full: true }), rename(r);
       await store.save();
     }
     const why = d.shelf[r.id] && r.full ? rowSkip(r) : null;

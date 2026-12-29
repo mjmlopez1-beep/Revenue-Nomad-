@@ -246,7 +246,7 @@ function saysSo(t: string): boolean {
   return !!bodyWork(t) || !!bodyWork(same) || TYPE_LINE.test(t) || sentencesOf(t).some((s) => FEW_HOURS.test(s) && OF_THE_WORK.test(s) && !HOURS_SAVED.test(s));
 }
 /** A "<" with no ">" after it opens no tag. Left in, a long run of them is read again from each one to the end. */
-const noOpenTag = (t: string) => {
+export const noOpenTag = (t: string) => {
   const from = t.lastIndexOf(">") + 1;
   return t.slice(0, from) + t.slice(from).replace(/</g, " ");
 };

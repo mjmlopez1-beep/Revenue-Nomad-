@@ -153,7 +153,7 @@ writeFileSync(
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { labelOnly, LABEL_PATTERNS, abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { labelOnly, LABEL_PATTERNS, noOpenTag, abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
 const { FULL_TIME_TELLS, bodyWork } = await import("../lib/crawler/score");
 const { holdWide, WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
 const { GTM_TITLES, hirebaseRow, INDEED_SEARCHES, INTERIM_TITLES, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
@@ -634,7 +634,7 @@ cards = [
   const LONG = 20_000;
   const MOST_MS = 200;
   const long = (unit: string) => unit.repeat(Math.ceil(LONG / unit.length)).slice(0, LONG - 3) + " zq";
-  const joins = [" ", ", ", ",", "-", " - ", " and ", ", and ", " & ", "/", ". ", ": ", " to "];
+  const joins = [" ", ", ", ",", "-", ".", " - ", " and ", ", and ", " & ", "/", ". ", ": ", " to "];
   const more = ["30", "$30k", "$165,000", "no", "a-b", "401(k", "<", "<p"];
   const wordsIn = (re: RegExp) => [...new Set([...(re.source.replace(/\\[a-zA-Z]/g, " ").match(/[a-z]{2,}/gi) ?? []), ...more])];
   const slowest = (ws: string[], read: (t: string) => unknown) => {
@@ -660,8 +660,13 @@ cards = [
   quick('"health, " to the end', ["health"], labelOnly);
   for (const [name, re] of Object.entries(LABEL_PATTERNS)) quick(name, wordsIn(re), eachRead(re));
   quick("FULL_TIME_TELLS", wordsIn(FULL_TIME_TELLS), eachRead(FULL_TIME_TELLS));
-  quick("bodyWork", ["this", "the role is", "fractional", "contract", "seeking a", "independent contractor", "6 month", ...more], bodyWork);
-  quick("the whole reading", [...new Set(Object.values(LABEL_PATTERNS).flatMap(wordsIn))], labelOnly);
+  quick("bodyWork", ["this", "the role is", "fractional", "contract", "seeking a", "independent contractor", "6 month", ...more], (t) => bodyWork(noOpenTag(t)));
+  const every = [...new Set(Object.values(LABEL_PATTERNS).flatMap(wordsIn))];
+  quick("the whole reading", every, labelOnly);
+  quick("from the supplier's text to the list", [...every, "&lt;p", "in"], (t) => {
+    const r = hirebaseRow(hb("l2", "VP of Sales", "Juniper Field", "https://jobs.example.com/l2", { job_type: "Contract / Temporary", description: `${says}${t}` }), at)!;
+    return rowSkip(r) ?? screenJob(rowJob(r), NOW);
+  });
 
   /* no text yet: it waits; read once, and a refused one is never bought again */
   const [was, wasTagged] = [[supply, cards] as const, tagged];

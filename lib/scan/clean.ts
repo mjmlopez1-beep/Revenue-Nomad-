@@ -793,7 +793,7 @@ export function companyDomain(company: string, opts: { companyUrl?: string | nul
   if (opts.url) found.push(opts.url);
   const text = String(opts.text ?? "");
   for (const m of text.matchAll(/https?:\/\/[^\s"'<>)\]]+/gi)) found.push(m[0]);
-  for (const m of text.matchAll(/\b[a-z0-9._%+-]+@([a-z0-9-]+(?:\.[a-z0-9-]+)+)\b/gi)) found.push(m[1]);
+  for (const m of text.matchAll(/\b[a-z0-9._%+-]{1,64}@([a-z0-9-]+(?:\.[a-z0-9-]+)+)\b/gi)) found.push(m[1]);
   for (const m of text.matchAll(/(?<![\w@.-])(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|io|co|ai|net|org|app|dev|health|tech|so|xyz|us|uk|ca|de|fr|eu)\b/gi)) found.push(m[0]);
   for (const f of found) {
     const host = hostOf(f);
