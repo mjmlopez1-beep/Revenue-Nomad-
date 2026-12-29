@@ -278,7 +278,8 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
-import { LOOK_LATER_DAYS, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
+import { doneLead, isOffer } from "./visitors/lead";
+import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
 // While the new Pipeline is the owner's alone (lib/ownerFirst.ts), a proposal of theirs fills in their deal by the rules their pages
@@ -619,6 +620,8 @@ interface Profile {
   looking?: boolean;
   /** When they said Not now to Home's card for Who's looking (RN_LOOK2): away for LOOK_LATER_DAYS. */
   lookLater?: string;
+  /** Not now on each of Home's Who's looking cards, and when (lib/visitors/home.ts OFFERS). */
+  lookOffers?: Record<string, string>;
   /** "Try the new Merlin" (lib/ui2.ts): the new look, while RN_UI2 is optin. */
   ui2?: boolean;
   /** The "what this page is for" strips they dismissed in the new look (page keys, lib/ui2.ts). */
@@ -10881,7 +10884,7 @@ async function fullView(
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000 } } : {}) } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -15288,6 +15291,17 @@ export async function perform(
             if (a.lookLater) p.lookLater = now;
             else delete p.lookLater;
             return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+          }
+          if (lookHomeOn() && a.lookOffer && isOffer(a.lookOffer.id)) {
+            const p = (s.profiles[me.id] ??= {});
+            const { id, on } = a.lookOffer;
+            const { [id]: _was, ...rest } = p.lookOffers ?? {};
+            p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
+            return { message: on === true ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+          }
+          if (lookHomeOn() && typeof a.leadDone === "string") {
+            doneLead(s, me.id, a.leadDone, now);
+            return { message: "Done." };
           }
           // The new look (lib/ui2.ts): "Try the new Merlin", "Back to the old look", and the page strips dismissed.
           // The new design (lib/ui3.ts): "Try the new design", and its Saved and Hidden companies.

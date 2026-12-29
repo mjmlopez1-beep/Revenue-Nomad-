@@ -6,7 +6,8 @@ import { bodyOf } from "@/lib/ownKeys";
 import { loadState, memberForToken, type Member } from "@/lib/table";
 import { visitorsSeen } from "@/lib/visitors/env";
 import { lookingCount, lookingHome, lookingView } from "@/lib/visitors/read";
-import { addWebsite, profileSlug, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
+import { clientAddress } from "@/lib/rateLimit";
+import { addWebsite, noteOwn, profileSlug, removeWebsite, rightCompany, setPlace, syncProfiles, wrongCompany } from "@/lib/visitors/store";
 import { SITES_MAX, hostOf } from "@/lib/visitors/core";
 import { companySiteWords, notTheirsWords } from "@/lib/visitors/words";
 
@@ -43,6 +44,8 @@ export const GET = guarded(async (req: NextRequest) => {
   const me = await member(req);
   if (me instanceof Response) return me;
   if (limited(`looking:${me.id}`, 120, 60_000)) return err("That's a lot in one minute. Give it a moment, then try again.", 429);
+  // Where the member uses Merlin from: their own visits are nobody's news.
+  noteOwn(me.id, clientAddress(req));
   if (req.nextUrl.searchParams.get("count") === "1") return lookingCount(me).then((n) => NextResponse.json({ n }, { headers: NO_STORE }), () => err(AGAIN, 503));
   if (req.nextUrl.searchParams.get("home") === "1") return lookingHome(me, publicOrigin(req)).then((h) => (h ? NextResponse.json(h, { headers: NO_STORE }) : new Response(null, { status: 404, headers: NO_STORE })), () => err(AGAIN, 503));
   return answer(req, me).catch(() => err(AGAIN, 503));

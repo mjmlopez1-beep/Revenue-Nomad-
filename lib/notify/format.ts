@@ -44,6 +44,12 @@ export interface Alert {
    * it filled in. Words the post already shows the member; never a locked company's name.
    */
   ask?: string;
+  /**
+   * Slack only, in place of `entries`: who read what on the member's own pages, and a lead (lib/visitors/proofVisits.ts, tell.ts). Short
+   * lines with the company's logo beside them. With it the small line under the post is there only when `footer` is. `lead`: marked with
+   * a green edge, and the member's own name over it (`mention`: their Slack user id).
+   */
+  card?: { title?: string; lines: string[]; quote?: string; image?: { url: string; alt: string }; lead?: true; mention?: string };
 }
 
 /**
@@ -390,6 +396,23 @@ export function slackBody(a: Alert) {
   const secondUrl = a.second ? httpUrl(a.second.url) : "";
   const secondButton = a.second && secondUrl && secondUrl.length <= SLACK_LIMITS.url ? [button(a.second.text, secondUrl, "second")] : [];
   const buttons = [...openButton, ...secondButton, ...askButtons];
+  if (a.card) {
+    const { title, lines, quote, image, lead, mention } = a.card;
+    const img = imageUrl(image?.url);
+    const body = [title ? `*${fit(title, 200)}*` : "", ...lines.map((l) => fit(l, 300))].filter(Boolean).join("\n");
+    const blocks = [
+      { type: "header", text: plain(a.headline, SLACK_LIMITS.header) },
+      ...(quote ? [{ type: "section", text: mrkdwn(`>${fit(quote, 600)}`) }] : []),
+      ...(body ? [{ type: "divider" }, { type: "section", text: mrkdwn(body.slice(0, SLACK_LIMITS.section)), ...(img ? { accessory: { type: "image", image_url: img, alt_text: fit(image!.alt, SLACK_LIMITS.alt) || "Logo" } } : {}) }, { type: "divider" }] : []),
+      ...(buttons.length ? [{ type: "actions", elements: buttons }] : []),
+      ...(a.footer ? [footer] : []),
+    ];
+    const text = fit(a.headline, 300);
+    if (!lead) return { text, unfurl_links: false, unfurl_media: false, blocks };
+    // The headline is the notification's own words; in the channel the member's name leads, and the card says the rest.
+    const at = mention && /^[UW][A-Z0-9]{4,20}$/.test(mention) ? `<@${mention}>` : "";
+    return { text: `${at ? `${at} ` : ""}${text}`, unfurl_links: false, unfurl_media: false, blocks: at ? [{ type: "section", text: mrkdwn(at) }] : [], attachments: [{ color: "#7AB800", blocks }] };
+  }
   const main = buttons.length ? [{ type: "actions", elements: buttons }] : [];
   const blocks: Record<string, unknown>[] = [{ type: "header", text: plain(a.headline, SLACK_LIMITS.header) }];
   const entries = a.entries ?? [];

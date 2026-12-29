@@ -10,12 +10,13 @@ import { FIXED_NAMES, emptyWatch, fixedPref, logAlert, pushInbox, type QueuedLin
 import { sweepLimits } from "../rateLimit";
 import { loadSeed, loadState, tableInternals, type Member } from "../table";
 import { POOL_DAYS, dayOf, deservesAlert } from "./core";
-import { visitorsOn, visitorsSeen } from "./env";
+import { lookHomeOn, visitorsOn, visitorsSeen } from "./env";
+import { postLinks, proofTurn } from "./proofVisits";
 import { makePool } from "./pool";
 import { lookingCount, visitorFacts, type VisitorFacts } from "./read";
 import { flushVisitors, forgetOld, noteActed, sees, sayVisitorDay, sweepVisitors, syncProfiles, visitorsPool } from "./store";
 import { visitorPlan } from "./plan";
-import { countWords, lookedWords, unnamedLine, unnamedWords, visitLine } from "./words";
+import { FITS_WORDS, countWords, lookedWords, unnamedLine, unnamedWords, visitLine } from "./words";
 
 /** Slack posts one member gets in a day, over all companies. */
 export const LOOK_ALERTS_DAILY = 10;
@@ -47,6 +48,8 @@ export async function visitorsTick(nowMs = Date.now()): Promise<number> {
     }
     if (!visitorsSeen(await loadState())) return 0;
     await tellWeek(nowMs);
+    await proofTurn(nowMs);
+    await postLinks(nowMs);
     return await tellToday(nowMs);
   } catch {
     console.error("visitors: the alerts wait for the next look");
@@ -99,9 +102,14 @@ async function post(m: Member, rows: VisitorFacts["mine"], tell: NonNullable<Vis
   const base = n.baseOf(s);
   if (!base || !n.connectedFor(s, m.id)) return 0;
   const told = new Map((await p.query<{ company: string; day: string }>("SELECT company, day::text AS day FROM visitor_told WHERE member = $1", [m.id])).rows.map((r) => [r.company, r.day]));
-  let left = LOOK_ALERTS_DAILY - [...told.values()].filter((d) => d === today).length;
+  let left = LOOK_ALERTS_DAILY - [...told].filter(([c, d]) => d === today && !/^(proof|link):/.test(c)).length;
   let sent = 0;
+  // With RN_LOOK_HOME a post is short lines, and only the day's first says where to turn them off.
+  const home = lookHomeOn();
+  let first = ![...told].some(([c, d]) => d === today && !c.startsWith("link:"));
   for (const r of rows) {
+    // The Proof page has posts of its own (proofVisits.ts).
+    if (home && r.days[0].pages.every((x) => x === "proof" || x === "case")) continue;
     const { site, about } = tell.get(r.ref)!;
     // The plan as it is at this post, not as the list was made: one that ended a moment ago names nobody.
     const now = await loadState();
@@ -114,24 +122,28 @@ async function post(m: Member, rows: VisitorFacts["mine"], tell: NonNullable<Vis
     if (!mine.rowCount) continue;
     left--;
     if (unnamed) {
-      const line = unnamedLine(about, r, today);
-      const quiet = { kind: "watch" as const, count: 1, headline: unnamedWords(about, r), lines: [line], footer: OFF_WORDS, url: `${base}${HREF}1`, button: "See who looked", entries: [{ title: line }] };
+      const line = [r.company.fits ? FITS_WORDS : null, unnamedLine(about, r, today)].filter(Boolean).join(" · ");
+      const quiet = { kind: "watch" as const, count: 1, headline: unnamedWords(about, r), lines: [line], footer: OFF_WORDS, url: `${base}${HREF}1`, button: "See who looked", entries: [{ title: line }], ...(home ? { footer: first ? OFF_WORDS : "", card: { lines: [r.company.fits ? FITS_WORDS : "", unnamedLine(about, r, today)].filter(Boolean) } } : {}) };
+      first = false;
       if (await n.postToKind(m.id, "slack", quiet, [{ alert: "looking", count: 1 }])) sent++;
       continue;
     }
     const name = r.company.name ?? site;
     const id = r.company.companyId ? tableInternals.pubId(r.company.companyId) : null;
     const at = `${base}${HREF}${encodeURIComponent(id ?? "1")}`;
+    const said = `${r.company.fits ? `${FITS_WORDS} · ` : ""}${visitLine(r)}`;
     // One that did not go through is not tried again: twice would be worse.
     const ok = await n.postToKind(
       m.id, "slack",
       {
-        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [visitLine(r)], footer: OFF_WORDS,
+        kind: "watch", count: 1, headline: lookedWords(name, r), lines: [said], footer: OFF_WORDS,
         ...(id ? { url: `${at}&write=1`, button: "Write a note", second: { text: "See the visits", url: at } } : { url: at, button: "See the visits" }),
-        entries: [{ title: visitLine(r).replace(/\.$/, ""), ...(id ? { image: { url: `${base}/api/logo/${encodeURIComponent(id)}?mail=1`, alt: name } } : {}) }],
+        entries: [{ title: said.replace(/\.$/, ""), ...(id ? { image: { url: `${base}/api/logo/${encodeURIComponent(id)}?mail=1`, alt: name } } : {}) }],
+        ...(home ? { footer: first ? OFF_WORDS : "", card: { lines: [r.company.fits ? FITS_WORDS : "", visitLine(r)].filter(Boolean), ...(id ? { image: { url: `${base}/api/logo/${encodeURIComponent(id)}?mail=1`, alt: name } } : {}) } } : {}),
       },
       [{ alert: "looking", count: 1 }],
     );
+    first = false;
     if (ok) sent++;
   }
   return sent;

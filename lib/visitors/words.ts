@@ -32,6 +32,7 @@ export const lookedWords = (name: string, r: Row): string => `Someone at ${name}
 const where = (days: Row["days"]): string => {
   const pages = new Set(days.flatMap((d) => d.pages));
   const profile = pages.delete("profile");
+  if (!profile && pages.size && [...pages].every((p) => p === "proof" || p === "case")) return "Your Proof page";
   return profile ? (pages.size ? "Your website and profile" : "Your Revenue Nomad profile") : "Your website";
 };
 /** "Your website, 3 days in the last 7". One that last looked before them: "Last looked Dec 1". */
@@ -69,6 +70,26 @@ export function unnamedWords(a: About, r: Row): string {
   const did = readPricing(r) ? "read your pricing" : days.every((d) => d.pages.every((x) => x === "profile")) ? "read your profile" : "looked at you";
   return `${kindWords(a)} ${did}${readPricing(r) ? "" : r.dayCount > 1 ? ` on ${r.dayCount} of the last 7 days` : r.back ? " again" : ""}.`;
 }
+/** Said of a company that matches the member's ideal client, on the page, on Home and in Slack. */
+export const FITS_WORDS = "Fits your ideal client";
+/** What Home says of one: "read your pricing on 2 days this week.", "looked at you yesterday." It counts days, never how often. */
+export function homeWords(r: Row, today: string): string {
+  const week = r.days.slice(0, r.dayCount);
+  const priced = week.filter((d) => d.pages.includes("pricing"));
+  const on = priced.length ? priced : week.length ? week : r.days.slice(0, 1);
+  const pages = on.flatMap((d) => d.pages);
+  const did = on[0]?.pages.includes("pricing") ? "read your pricing" : pages.every((p) => p === "case") ? "read your case study" : pages.every((p) => p === "proof" || p === "case") ? "read your Proof page" : "looked at you";
+  const word = on[0] ? dayWord(on[0].day, today) : "";
+  const back = on[0] ? Math.round((Date.parse(today) - Date.parse(on[0].day)) / 86_400_000) : 0;
+  return `${did}${on.length > 1 ? ` on ${on.length} days this week` : back < 2 ? ` ${word.toLowerCase()}` : ` on ${word}`}.`;
+}
+/** "3 minutes", "50 seconds". */
+export function howLong(secs: number): string {
+  const long = secs >= 60;
+  const n = Math.max(1, Math.round(long ? secs / 60 : secs));
+  return `${n} ${long ? "minute" : "second"}${n === 1 ? "" : "s"}`;
+}
+
 /** The button that opens the plans, over a list and on one company. */
 export const seeNames = (n: number): string => (n === 1 ? "See who it is with Pro" : "See their names with Pro");
 

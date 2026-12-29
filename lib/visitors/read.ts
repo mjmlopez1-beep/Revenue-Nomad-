@@ -17,7 +17,9 @@ import { closeHiddenOn } from "../soon";
 import { NOTHING, describer, type About, type Unnamed } from "./about";
 import { visitorPlan } from "./plan";
 import { rnLinkOn } from "../rnlink/client";
-import { look2On, visitorSitesOn, visitorsOn } from "./env";
+import { look2On, lookHomeOn, visitorSitesOn, visitorsOn } from "./env";
+import { targetFits } from "../marketFunnel";
+import { homeOf, type HomeNew } from "./home";
 import { peopleByLink, type LinkPerson } from "./people";
 import { POOL_DAYS, VISITORS_KEEP_DAYS, countsFrom, dayOf, ownVisitors, placeStatus, type OwnRow, type PageKind, type PlaceStatus, type VisitorPlan } from "./core";
 import { othersFor, workThere, workedAt } from "./pool";
@@ -37,6 +39,8 @@ export interface SeenCompany {
   about: About;
   /** Locked: what its name would open. */
   opens: Pick<Unnamed, "person" | "way"> | null;
+  /** It matches the member's ideal client (lookHomeOn), by the rule Home's picks go by (marketFunnel.ts targetFits). Locked: only when enough companies like it do. */
+  fits?: true;
 }
 export interface VisitorPlace {
   /** What setPlace takes. */
@@ -53,6 +57,8 @@ export interface VisitorPlace {
   status: PlaceStatus;
   /** It has been on for a week, or a company looked there: before that, no company is no news. */
   settled: boolean;
+  /** The day a website last reported in (lookHomeOn). */
+  heard?: string;
   /** A website that is this company's on file: Merlin stopped there. `tie`: what it is to the member ("your client"); null while the member may say it is their own firm. */
   company?: string;
   tie?: string | null;
@@ -140,6 +146,9 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
     ? await claimNames(me.id, plan, [...own7.map((r) => ({ company: r.company, latest: r.latest })), ...told.filter((x) => !open(x)).sort((a, b) => (lockedOrder(a) < lockedOrder(b) ? -1 : 1)).map((company) => ({ company, latest: null }))], nowMs)
     : null;
   const words = pool || tell || home ? await describer(seed, s, fn, warmOpensOf(seed, s, me).nameOnly) : null;
+  const icp = lookHomeOn() ? s.profiles[me.id]?.icp ?? null : null;
+  const fitted = new Map<string, boolean>();
+  const fitsIt = (id: string): boolean => fitted.get(id) ?? fitted.set(id, targetFits(icp, T.fitFactsOf(g.companies.get(id), s))).get(id)!;
   const made = new Map<string, SeenCompany>();
   const seen = (company: string): SeenCompany => {
     const had = made.get(company);
@@ -151,6 +160,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
     const c: SeenCompany = locked
       ? { companyId: id, name: null, website: null, locked, shut: true, about: is?.about ?? NOTHING, opens: { person: !!is?.person, way: !!is?.way } }
       : { companyId: id, name: (id && g.companies.get(id)?.name) || null, website: company, locked, shut: shut(id), about: words?.named(id) ?? NOTHING, opens: null };
+    if (icp && id && !client(company) && (locked ? !!is && !!words?.alsoFits(id, is, fitsIt) : fitsIt(id))) c.fits = true;
     made.set(company, c);
     return c;
   };
@@ -172,7 +182,7 @@ export async function visitorFacts(me: Member, nowMs = Date.now(), pool = true, 
     from: go ? countsFrom(go) : null,
     places: [
       { id: "profile", kind: "profile", website: null, linked, missing: !linked && noProfile(s, me.id), connected: !!page?.heard, on: page ? page.live : linked, status: page ? placeStatus(page.live, page.heard, nowMs) : "waiting", settled: settled(page?.since) },
-      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live && !blocked.has(x.key), status: blocked.has(x.key) ? ("company" as const) : placeStatus(x.live, x.heard, nowMs), settled: settled(x.since), ...(blocked.has(x.key) ? blocked.get(x.key)! : {}) })),
+      ...sites.map((x) => ({ id: x.key, kind: "website" as const, website: x.host, linked: true, missing: false, connected: !!x.heard, on: x.live && !blocked.has(x.key), status: blocked.has(x.key) ? ("company" as const) : placeStatus(x.live, x.heard, nowMs), settled: settled(x.since), ...(x.heard && lookHomeOn() ? { heard: x.heard.slice(0, 10) } : {}), ...(blocked.has(x.key) ? blocked.get(x.key)! : {}) })),
     ],
     // A client of theirs that is still locked for them (a seat they have yet to confirm) isn't there: "Your client" would say which company it is.
     mine: mine.filter((r) => !(plan && client(r.company) && seen(r.company).locked)).sort((a, b) => b.latest.localeCompare(a.latest) || b.dayCount - a.dayCount || by(a.company, b.company)).map((r) => ({ ...r, ref: lookRef(me.id, r.company), company: seen(r.company), client: client(r.company) })),
@@ -198,6 +208,7 @@ export interface LookingRow extends Partial<Omit<OwnRow, "company">> {
   about: About;
   shut: boolean;
   opens: SeenCompany["opens"];
+  fits?: true;
 }
 export interface LookingView {
   /** The day the server goes by (YYYY-MM-DD). */
@@ -264,6 +275,8 @@ export interface LookingHome {
   plan: LookingView["plan"];
   /** As the page has it (LookingView look2). */
   rn: boolean;
+  /** The new card (lookHomeOn): the lead, and the one card between Today and Your targets. */
+  next?: HomeNew;
 }
 export async function lookingHome(me: Member, origin: string, nowMs = Date.now()): Promise<LookingHome | null> {
   if (!look2On()) return null;
@@ -273,5 +286,6 @@ export async function lookingHome(me: Member, origin: string, nowMs = Date.now()
   const v = await viewOf(f, me, origin, nowMs);
   const not = notFit(await loadState(), me.id);
   const rows = v.mine.filter((r) => isNews(r) && !(r.id && not.has(r.id)));
-  return { today: v.today, rn: v.look2!.rn, ready: v.places.some((p) => p.linked && (p.kind === "website" || v.look2!.rn)) || v.look2!.people.length > 0, n: rows.length, rows: rows.slice(0, 2), plan: v.plan };
+  const next = lookHomeOn() ? { next: await homeOf(me, f, v, origin, not, nowMs) } : {};
+  return { ...next, today: v.today, rn: v.look2!.rn, ready: v.places.some((p) => p.linked && (p.kind === "website" || v.look2!.rn)) || v.look2!.people.length > 0, n: rows.length, rows: rows.slice(0, 2), plan: v.plan };
 }

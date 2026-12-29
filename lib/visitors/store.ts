@@ -327,6 +327,9 @@ export async function removeWebsite(member: string, key: string, nowMs = Date.no
        SELECT count(*)::int AS n FROM site`,
       [key, member, dayOf(nowMs)],
     );
+    // The number of visits is one for all their websites: it goes with the last of them.
+    const p = await visitorsPool();
+    if (r.rows[0].n && (await hasHome(p))) await p.query("DELETE FROM visitor_views WHERE member = $1 AND place = 'site' AND NOT EXISTS (SELECT 1 FROM visitor_sites WHERE member = $1 AND kind = 'website')", [member]);
     return r.rows[0].n > 0;
   });
 }
@@ -934,6 +937,7 @@ export async function noteProofOpen(member: string, raw: string, zone: string, n
 }
 /** What a company read there, added to its day. */
 export async function noteProofRead(member: string, at: { key: string; fn: string; company: string }, reads: readonly { what: string; secs: number }[], talk: boolean, nowMs = Date.now()): Promise<void> {
+  if (!sees(await loadSeed(), await loadState(), member)) return;
   const day = dayOf(nowMs);
   for (const page of new Set(reads.map((r) => (r.what === "proof" ? ("proof" as const) : ("case" as const))))) waits({ day, company: at.company, key: at.key, slug: "", fn: at.fn, page, person: member });
   if (reads.length)
