@@ -34,6 +34,9 @@ async function answer(work: () => Promise<unknown>) {
  * POST pick { id }         which website, when several came back
  * POST put                 the menu link goes to the builder. Not public yet
  * POST publish             the member's own press: the website is published
+ * POST draft               whether the change the builder was asked for is written, and its lines
+ * POST accept { yes }      their yes or no to those lines
+ * POST out                 the builder is asked to take the lines out again
  * POST later               they publish it themselves
  * POST look                { open }: their website's address with a code used once
  * POST spot { site }        what a homepage was made with, and its menu's words. Nothing is kept
@@ -116,6 +119,14 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
       return answer(() => S.putSite(token, origin));
     case "publish":
       return answer(() => S.publishSite(token, origin));
+    case "draft":
+      return answer(() => S.draftSite(token, origin));
+    case "accept": {
+      const b = await body(req);
+      return answer(() => S.acceptSite(token, b.yes, origin));
+    }
+    case "out":
+      return answer(() => S.outSite(token, origin));
     case "later":
       return answer(() => S.laterSite(token, origin));
     case "look":

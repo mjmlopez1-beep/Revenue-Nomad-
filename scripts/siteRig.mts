@@ -1,4 +1,5 @@
 /** A made-up Webflow on this machine: its yes page, its Data API as far as Merlin uses it, and the website it publishes. */
+import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -151,4 +152,112 @@ export function madeUpWordpress(home: string, page: (menu: { t: string; u: strin
     return say(404, { code: "rest_no_route" });
   };
   return Object.assign(w, { handle, shown });
+}
+
+/** A made-up Lovable: its login, its tools as far as Merlin uses them, and the website it publishes, whose menu is only in its script. */
+export async function madeUpLovable(home: string) {
+  const MENU = "src/components/Header.tsx";
+  const FILES = { [MENU]: ['const links = [', '  { label: "Services", href: "/services" },', '  { label: "About", href: "/about" },', "];"], "index.html": ["<head>", "  <title>Quillfern Advisory</title>", "</head>"] } as Record<string, string[]>;
+  type Files = Record<string, string[]>;
+  const copy = (f: Files): Files => JSON.parse(JSON.stringify(f)) as Files;
+  const w = {
+    base: "",
+    tools: [] as string[],
+    said: [] as string[],
+    tokens: 0,
+    /** Seconds a key lasts. */
+    lasts: 3600,
+    dead: false,
+    slow: 0,
+    status: "completed",
+    credits: true,
+    code: copy(FILES),
+    live: copy(FILES),
+    FILES,
+    draft: null as null | { id: string; code: Files },
+    /** What it writes beside what it was asked. */
+    more: null as null | ((f: Files) => void),
+    challenge: "",
+    publishes: 0,
+    ended: false,
+    n: 0,
+  };
+  let key = "";
+  let again = "";
+  const diff = () => Object.keys(FILES).concat(Object.keys(w.draft!.code).filter((f) => !FILES[f])).flatMap((f) => {
+    const [a, b] = [w.code[f] ?? [], w.draft!.code[f] ?? []];
+    if (a.join("\n") === b.join("\n")) return [];
+    const [gone, come] = [a.filter((x) => !b.includes(x)), b.filter((x) => !a.includes(x))];
+    const keep = a.filter((x) => b.includes(x));
+    return [`diff --git a/${f} b/${f}`, "index 1..2 100644", w.code[f] ? `--- a/${f}` : "--- /dev/null", `+++ b/${f}`, `@@ -1,${keep.length + gone.length} +1,${keep.length + come.length} @@`, ...keep.map((x) => ` ${x}`), ...gone.map((x) => `-${x}`), ...come.map((x) => `+${x}`)];
+  }).join("\n");
+  const write = (m: string) => {
+    const f = w.draft!.code;
+    const url = /It opens (\S+)\. Use/.exec(m)?.[1];
+    if (url) {
+      f[MENU].splice(3, 0, `  { label: "Case studies", href: "${url}" },`);
+      const line = /<script>.*<\/script>/.exec(m)?.[0];
+      if (line) f["index.html"].splice(2, 0, `  ${line}`);
+    } else for (const x of Object.keys(f)) f[x] = f[x].filter((l) => !m.includes(l.trim()) || l.trim().length < 20);
+    w.more?.(f);
+  };
+  const tool = (name: string, a: Record<string, unknown>): unknown => {
+    if (name === "list_projects") return { projects: [{ id: "p-1", display_name: "Quillfern Advisory", editor_url: "https://lovable.dev/projects/p-1", preview_url: "https://id-preview--p-1.lovable.app/", published_url: "https://quillfern.lovable.app/", custom_domain: `${home.replace("http:", "https:").replace(/:\d+$/, "")}/` }] };
+    if (a.project_id !== "p-1") throw new Error("not found");
+    if (name === "create_draft") return { draft_id: (w.draft = { id: `d-${++w.n}`, code: copy(w.code) }).id, status: "open" };
+    if (name === "deploy_project") return (w.publishes++, (w.live = copy(w.code)), { url: home });
+    if (name === "get_message") return { message_id: a.message_id, status: w.slow-- > 0 ? "in_progress" : w.status };
+    if (!w.draft) throw new Error("no draft");
+    if (name === "send_message") {
+      if (!w.credits) throw new Error("You have run out of credits");
+      if (a.draft_id !== w.draft.id || a.wait !== false) throw new Error("not to a draft");
+      w.said.push(String(a.message));
+      write(String(a.message));
+      return { message_id: `m-${w.n}` };
+    }
+    if (name === "get_diff") return { diff: diff() };
+    if (a.draft_id !== w.draft.id) throw new Error("another draft");
+    if (name === "accept_draft") w.code = w.draft.code;
+    else if (name !== "reject_draft") throw new Error("no such tool");
+    w.draft = null;
+    return { status: "ok" };
+  };
+  const server = createServer(async (req, res) => {
+    const u = new URL(req.url ?? "/", w.base);
+    let t = "";
+    for await (const x of req) t += x;
+    const say = (status: number, x: unknown) => void res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(x));
+    if (u.pathname === "/oauth/.well-known/openid-configuration") return say(200, { issuer: `${w.base}/oauth`, authorization_endpoint: `${w.base}/oauth/authorize`, token_endpoint: `${w.base}/oauth/token`, revocation_endpoint: `${w.base}/oauth/revoke` });
+    if (u.pathname === "/oauth/authorize") {
+      w.challenge = u.searchParams.get("code_challenge") ?? "";
+      return void res.writeHead(302, { location: `${u.searchParams.get("redirect_uri")}?code=good-code&state=${u.searchParams.get("state")}` }).end();
+    }
+    if (u.pathname === "/oauth/revoke") return (w.ended = true), say(200, {});
+    if (u.pathname === "/oauth/token") {
+      const q = new URLSearchParams(t);
+      const ok = q.get("client_secret") === "made-up-secret" && (q.get("grant_type") === "refresh_token" ? q.get("refresh_token") === again : q.get("code") === "good-code" && createHash("sha256").update(q.get("code_verifier") ?? "").digest("base64url") === w.challenge);
+      if (!ok || w.dead) return say(400, { error: "invalid_grant" });
+      w.tokens++;
+      return say(200, { access_token: (key = `lov-key-${w.tokens}`), refresh_token: (again = `lov-again-${w.tokens}`), expires_in: w.lasts });
+    }
+    if (req.headers.authorization !== `Bearer ${key}`) return say(401, {});
+    const m = JSON.parse(t) as { id?: number; method: string; params?: { name: string; arguments: Record<string, unknown> } };
+    if (m.id === undefined) return void res.writeHead(202).end();
+    if (m.method === "initialize") return say(200, { jsonrpc: "2.0", id: m.id, result: { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "x", version: "1" } } });
+    w.tools.push(m.params!.name);
+    try {
+      return say(200, { jsonrpc: "2.0", id: m.id, result: { content: [{ type: "text", text: JSON.stringify(tool(m.params!.name, m.params!.arguments)) }] } });
+    } catch (e) {
+      return say(200, { jsonrpc: "2.0", id: m.id, result: { isError: true, content: [{ type: "text", text: (e as Error).message }] } });
+    }
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  w.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  /** The public website. */
+  const handle = (req: IncomingMessage, res: import("node:http").ServerResponse): void => {
+    if (req.url === "/robots.txt") return void res.writeHead(404).end();
+    if (req.url === "/assets/index-1.js") return void res.writeHead(200, { "content-type": "text/javascript" }).end(w.live[MENU].join("\n"));
+    res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><html>${w.live["index.html"].join("\n").replace("</head>", '<meta property="og:image" content="https://quillfern.lovable.app/a.png"><script type="module" src="/assets/index-1.js"></script></head>')}<body><div id="root"></div></body></html>`);
+  };
+  return Object.assign(w, { handle, MENU, stop: () => server.close() });
 }

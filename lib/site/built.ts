@@ -3,7 +3,7 @@
  * page for both, and one alert the day Merlin can connect it, only for those who asked. The member's alone but for a count per builder
  * (`counts`), which names nobody and names no builder fewer than 3 members have.
  */
-import { fetchHomepage } from "../about/fetch";
+import { fetchHomepage, fetchScriptAt } from "../about/fetch";
 import { mailButton, mailH, mailShell } from "../emailArt";
 import { escHtml } from "../mailTokens";
 import { EvidenceProblem } from "../evidence/types";
@@ -15,7 +15,7 @@ import { loadSeed, loadState, tableInternals as T, type State } from "../table";
 import { handOf, typedAs } from "./hand";
 import { siteConnectOn } from "./flag";
 import { canConnect, lineFor, siteView, type SiteView } from "./store";
-import { linkIn, madeWith, menuWords } from "./read";
+import { linkIn, madeWith, menuWords, ownScripts } from "./read";
 import type { SiteBuilt } from "./types";
 
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -72,7 +72,9 @@ export async function checkBuilt(token: string | null, origin: string, nowMs = D
   if (!site || !v.link) throw new EvidenceProblem("Type your website’s address first.", 409);
   const p = await fetchHomepage(site);
   if (!p.ok) throw new EvidenceProblem(OPEN, 409);
-  const link = linkIn(p.html, p.url, v.link, p.truncated);
+  let link = linkIn(p.html, p.url, v.link, p.truncated);
+  // A website that builds its menu after it opens: the one menu link the member accepted is in its public code, or it isn't.
+  if (link === "blind" && v.at?.asks) for (const u of ownScripts(p.html, p.url)) if ((await fetchScriptAt(u))?.includes(v.link)) link = "yes";
   const track = b?.site?.put?.track ?? b?.built?.track;
   const { me } = await book(token);
   await T.mutate((d) => {

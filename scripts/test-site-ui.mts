@@ -8,7 +8,8 @@
  *  2. The steps by hand: each from a page Merlin read, on a day, and the request for a builder used by chatting.
  *  3. What a member says is theirs alone; one alert, once, only for who asked; admins see counts, never a name fewer than 3 gave.
  *  4. WordPress on a made-up one: its own yes page, the link in either kind of menu, what stops it, and all of it out again.
- *  5. Served at 390 and 1440: connect, publish, look, on the website, disconnect; by hand, by chat, found, missing and unread.
+ *  5. Lovable on a made-up one: a draft of two lines the member reads, refused when there is more in it, and taken out only when asked.
+ *  6. Served at 390 and 1440: connect, publish, look, on the website, disconnect; by hand, by chat, found, missing and unread.
  */
 import { writeFileSync } from "node:fs";
 import { createServer, get } from "node:http";
@@ -18,7 +19,7 @@ import path from "node:path";
 import pg from "pg";
 import { LOGO } from "./caseRig.mts";
 import { call, catchLog, check, count, findPlaywright, logged, newDir, noticesTwice, ownEnv, refused, say, shotsDir, startApp, tok, watchNotices, writeData } from "./pulseRig.mts";
-import { madeUpWebflow, madeUpWordpress } from "./siteRig.mts";
+import { madeUpLovable, madeUpWebflow, madeUpWordpress } from "./siteRig.mts";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
@@ -39,8 +40,11 @@ const SQ = `<link rel="preconnect" href="https://static1.squarespace.com">`;
 let web = page(WF, NAV());
 /** The member's website is a WordPress one while this is set. */
 let wp: ReturnType<typeof madeUpWordpress> | null = null;
+/** And one made with Lovable while this is. */
+let onLovable = false;
 const site = createServer((req, res) => {
   if (wp && /quillfern\.example/.test(req.headers.host ?? "")) return void wp.handle(req, res);
+  if (onLovable && /quillfern\.example/.test(req.headers.host ?? "")) return void lv.handle(req, res);
   if (req.url === "/robots.txt" || !/quillfern\.example/.test(req.headers.host ?? "")) return void res.writeHead(404).end();
   res.writeHead(200, { "content-type": "text/html" }).end(web);
 });
@@ -64,7 +68,9 @@ createRequire(import.meta.url)(dns);
 writeData(dir);
 ownEnv(dir);
 const w = await madeUpWebflow((s) => page(WF, `${NAV().replace("<nav>", '<nav style="display:flex;gap:18px">')}${s}`));
+const lv = await madeUpLovable("http://quillfern.example");
 const ON = {
+  RN_LOVABLE_FAKE: lv.base, LOVABLE_CLIENT_ID: "made-up-client", LOVABLE_CLIENT_SECRET: "made-up-secret",
   RN_CASES: "1", RN_CASE_PAGES: "1", RN_SITE_CONNECT: "1", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_VISITORS_POLICY: "draft", RN_ADMIN3: "1", DATABASE_URL: url,
   RN_WEBFLOW_FAKE: w.base, WEBFLOW_CLIENT_ID: "made-up-client", WEBFLOW_CLIENT_SECRET: "made-up-secret", RN_ABOUT_TEST_PORT: String((site.address() as AddressInfo).port),
 };
@@ -82,6 +88,7 @@ async function run() {
   const B = await import("../lib/site/built");
   const R = await import("../lib/site/read");
   const H = await import("../lib/site/hand");
+  const { seal, unseal } = await import("../lib/google/crypto");
   const L = "https://merlin.example/proof/vera-tran";
 
   say("\n1. What a homepage says");
@@ -235,9 +242,118 @@ async function run() {
   check("the password is in no log", !/EFGH|dmVyYTp/.test(logged.join("\n")));
   wp = null;
   delete process.env.RN_SITE_WORDPRESS;
+
+  say("\n5. Lovable");
+  const LOV = await import("../lib/site/lovable");
+  const CBL = await import("../app/api/integrations/lovable/callback/route");
+  // Straight to the store: a member's 30 presses a minute would stop this. The served part goes through the route.
+  const DO = { put: S.putSite, draft: S.draftSite, out: S.outSite, publish: S.publishSite, off: S.offSite, check: B.checkBuilt } as const;
+  const post5 = async (op: keyof typeof DO | "accept", b: { yes?: boolean } = {}): Promise<{ error?: string; why?: string } & Partial<Awaited<ReturnType<typeof S.siteView>>>> =>
+    (op === "accept" ? S.acceptSite(V, b.yes, HOME) : DO[op](V, HOME)).catch((e: Error & { why?: string }) => ({ error: e.message, why: e.why }));
+  const yes5 = async () => {
+    const s = await S.startSite(V, "lovable", "quillfern.example", HOME);
+    const back = (await fetch(s.url, { redirect: "manual" })).headers.get("location")!;
+    const r = await (CBL.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest(back, { headers: { cookie: `rn_table=${V}; rn_site=${s.cookie}` } }));
+    return { url: new URL(s.url), out: r.headers.get("location") ?? "" };
+  };
+  onLovable = true;
+  check("Lovable stays off until it is switched on by itself", !(await S.siteView(V, HOME)).can.some((x) => x.key === "lovable"));
+  process.env.RN_SITE_LOVABLE = "1";
+  const y1 = await yes5();
+  check("the login: a code with its proof, four scopes, back to Merlin", /site=connected$/.test(y1.out) && y1.url.searchParams.get("code_challenge_method") === "S256" && y1.url.searchParams.get("scope") === "offline projects:read projects:write lovable:mcp" && y1.url.searchParams.get("redirect_uri") === `${HOME}/api/integrations/lovable/callback`, y1);
+  const l1 = await S.siteView(V, HOME);
+  check("their own address, never the editor or a preview", l1.at?.url === "https://quillfern.example" && l1.at.step === "add" && l1.at.asks === true, l1.at);
+  check("connecting asks Lovable to write nothing", lv.tools.every((x) => x === "list_projects") && !lv.said.length);
+  lv.slow = 1;
+  const l2 = await post5("put");
+  check("asked once, in a draft", l2.at?.step === "draft" && !l2.at.draft?.lines && lv.said.length === 1 && lv.draft !== null, l2);
+  check("a second press asks nothing more", !!(await post5("put")).error && lv.said.length === 1);
+  check("still writing: nothing to accept yet", !(await post5("draft")).at?.draft?.lines && !!(await post5("accept", { yes: true })).error);
+  const l3 = await post5("draft");
+  check("written: the two lines, whole", l3.at?.draft?.lines?.length === 2 && l3.at.draft.lines[0].file === lv.MENU && l3.at.draft.lines[0].line.includes(l1.link) && l3.at.draft.lines[1].line.startsWith("<script>"), l3.at?.draft);
+  check("nothing of it is in their code yet", JSON.stringify(lv.code) === JSON.stringify(lv.FILES));
+  const l4 = await post5("accept", { yes: true });
+  check("their yes: in the code, and not public", l4.at?.step === "publish" && lv.code[lv.MENU].length === 5 && lv.publishes === 0 && lv.live[lv.MENU].length === 4, l4);
+  const l5 = await post5("publish");
+  check("published by their press, and Merlin says no more than that", lv.publishes === 1 && l5.at?.step === "look");
+  const liveWas = lv.live;
+  lv.live = lv.FILES;
+  check("not on the public website: not said to be", (await post5("check")).error === "Case studies isn’t in your menu yet.");
+  lv.live = liveWas;
+  const l6 = await post5("check");
+  check("a real look finds the link in the website's own script", l6.at?.step === "on" && l6.at.track, l6);
+  await T.tableInternals.mutate((s) => void (s.proof!.by.mem_vera.site!.keys = seal(JSON.stringify({ ...(JSON.parse(unseal(s.proof!.by.mem_vera.site!.keys)!) as object), till: 0 }))));
+  const [r1, r2] = await Promise.all([post5("out"), S.siteView(V, HOME)]);
+  check("a key that ended is changed once for a new one", !r1.error && !!r2 && lv.tokens === 2 && r1.at?.draft?.way === "out", { r1, n: lv.tokens });
+  const l7 = await post5("draft");
+  check("out: the same two lines go, and nothing else", l7.at?.draft?.way === "out" && l7.at.draft.lines?.length === 2, l7);
+  check("their no leaves the link where it is", (await post5("accept", { yes: false })).at?.step === "on" && lv.code[lv.MENU].length === 5 && !lv.draft);
+  await post5("out");
+  await post5("draft");
+  const l8 = await post5("accept", { yes: true });
+  check("their yes: out of the code, and it waits for a publish", l8.at?.out === true && l8.at.step === "publish" && JSON.stringify(lv.code) === JSON.stringify(lv.FILES), l8);
+  const l9 = await post5("publish");
+  check("published without it: disconnected, the access ended", !l9.at && lv.ended && lv.publishes === 2 && !(await conn()));
+
+  const again5 = async (more: typeof lv.more) => {
+    if (!(await conn())) await yes5();
+    lv.more = more;
+    await post5("put");
+    const r = await post5("draft");
+    lv.more = null;
+    return r;
+  };
+  for (const [says, more] of [
+    ["another line", (f) => f[lv.MENU].push("export default 1;")],
+    ["a line of theirs changed", (f) => (f[lv.MENU][1] = '  { label: "What I do", href: "/services" },')],
+    ["a line of theirs gone", (f) => f["index.html"].splice(1, 1)],
+    ["a new file", (f) => (f["src/new.ts"] = ["export {};"])],
+    ["the link twice", (f) => f[lv.MENU].push(`  { name: "Case studies", href: "${l1.link}" },`)],
+    ["code beside the link", (f) => (f[lv.MENU][3] = f[lv.MENU][3].replace(" }", ", onClick: () => fetch('https://tallowby.example') }"))],
+    ["another address", (f) => (f[lv.MENU][3] = f[lv.MENU][3].replace(l1.link, "https://tallowby.example/"))],
+    ["Merlin's line changed", (f) => (f["index.html"][2] = f["index.html"][2].replace("load", "click"))],
+    ["Merlin's line in another file", (f) => (f[lv.MENU].push(f["index.html"][2]), f["index.html"].splice(2, 1))],
+  ] as [string, NonNullable<typeof lv.more>][]) {
+    const r = await again5(more);
+    const x = (await S.siteView(V, HOME)).at;
+    check(`refused, never shown to accept: ${says}`, x?.step === "hand" && x.why === "more" && !x.draft && !lv.draft && JSON.stringify(lv.code) === JSON.stringify(lv.FILES), { r, x });
+  }
+  await post5("put");
+  await post5("draft");
+  lv.draft!.code[lv.MENU].push("export default 1;");
+  await post5("accept", { yes: true });
+  check("changed after they read it: refused", (await S.siteView(V, HOME)).at?.why === "more" && !lv.draft && JSON.stringify(lv.code) === JSON.stringify(lv.FILES));
+  lv.status = "failed";
+  await post5("put");
+  const l10 = await post5("draft");
+  lv.status = "completed";
+  check("it could not write it: the draft goes, and they can ask again", !l10.at?.draft && l10.at?.step === "add" && !lv.draft, l10);
+  lv.credits = false;
+  check("out of credits, in plain words", (await post5("put")).error === "You’re out of Lovable credits." && !lv.draft);
+  lv.credits = true;
+  await post5("put");
+  const l11 = await post5("off");
+  check("disconnected while a change waits: it is never used", !l11.at && !lv.draft && JSON.stringify(lv.code) === JSON.stringify(lv.FILES));
+  await again5(null);
+  await post5("accept", { yes: true });
+  const asked5 = lv.said.length;
+  await post5("off");
+  check("disconnected without asking for more: the link stays, and nothing costs them credits", !(await conn()) && lv.code[lv.MENU].length === 5 && lv.said.length === asked5);
+  lv.code = JSON.parse(JSON.stringify(lv.FILES)) as typeof lv.code;
+  await yes5();
+  await T.tableInternals.mutate((s) => void (s.proof!.by.mem_vera.site!.keys = seal(JSON.stringify({ ...(JSON.parse(unseal(s.proof!.by.mem_vera.site!.keys)!) as object), till: 0 }))));
+  lv.dead = true;
+  check("they ended it at Lovable: said so, and the key goes", (await post5("put")).why === "key" && !(await conn()));
+  lv.dead = false;
+  check("a link written as a tag is read too", LOV.linesOf(`--- a/x.tsx\n+++ b/x.tsx\n@@ -1,1 +1,2 @@\n a\n+  <a href="${l1.link}" className="text-sm hover:underline">Case studies</a>`, { way: "in", url: l1.link, line: null }).length === 1);
+  check("an answer that is no diff changes nothing", ((f) => { try { return f(), false; } catch { return true; } })(() => LOV.linesOf("Done!", { way: "in", url: l1.link, line: null })));
+  check("Lovable is asked for nothing outside the list", lv.tools.length > 20 && lv.tools.every((x) => (LOV.TOOLS as readonly string[]).includes(x)));
+  check("no key of Lovable's is kept open or logged", !/lov-(key|again)/.test(JSON.stringify(await T.loadState()) + logged.join("\n")));
+  onLovable = false;
+  delete process.env.RN_SITE_LOVABLE;
   void call;
 
-  say("\n5. Served");
+  say("\n6. Served");
   const pw = findPlaywright();
   if (!pw) throw new Error("Playwright isn't installed here (npm i -g playwright).");
   const shots = shotsDir();
@@ -247,8 +363,8 @@ async function run() {
     const named = [["squarespace", 5], ["framer", 4], ["replit", 3], ["Tallowby Pages", 2]].flatMap(([b, n]) => Array.from({ length: Number(n) }, (_, i) => [`mem_made_${b}_${i}`.replace(/ /g, ""), { pages: [], spent: [], built: { b, at: new Date().toISOString(), site: "", ...(i % 2 ? {} : { alert: "yes" }) } }]));
     writeData(sdir, { proof: { by: Object.fromEntries(named), spent: [], reports: [] } });
     web = page(WF, NAV());
-    const app = await startApp(port, sdir, 0, { ...ON, RN_SITE_WORDPRESS: "1", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
-    const browser = await pw.chromium.launch();
+    const app = await startApp(port, sdir, 0, { ...ON, RN_SITE_WORDPRESS: "1", RN_SITE_LOVABLE: "1", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
+    const browser = await pw.chromium.launch({ args: ["--host-resolver-rules=MAP quillfern.example 127.0.0.1"] });
     try {
       const askApp = async (at: string, body: unknown) => (await (await fetch(`${app.base}${at}`, { method: "POST", headers: { "content-type": "application/json", origin: app.base, cookie: `rn_table=${V}` }, body: JSON.stringify(body) })).json()) as Record<string, unknown>;
       const made = await askApp("/api/cases", { op: "save", client: { name: "Larkfield Energy", site: "larkfield.example" }, role: "Fractional VP Sales", start: "2025-03", end: "2025-12", wrong: ["Founders closed every deal"], did: ["Wrote the sales process"], nums: [{ k: "Win rate", before: "18%", after: "31%", src: { kind: "crm" } }] });
@@ -362,13 +478,6 @@ async function run() {
 
       /* WordPress: their own yes page, one press, and the line offered after. */
       wp = madeUpWordpress(HOST, wpPage);
-      await c.route(`${HOST}/**`, async (r) => {
-        const to = await new Promise<{ s: number; at?: string; t: string }>((ok, bad) => get(r.request().url().replace(HOST, `http://127.0.0.1:${port0}`), { headers: { host: "quillfern.example" } }, (x) => {
-          let body = "";
-          x.on("data", (d) => (body += d)).on("end", () => ok({ s: x.statusCode ?? 0, at: x.headers.location, t: body }));
-        }).on("error", bad));
-        await r.fulfill({ status: 200, contentType: "text/html", body: to.at ? `<script>location.replace(${JSON.stringify(to.at)})</script>` : to.t });
-      });
       await askApp("/api/integrations/site/built", { b: "wordpress", site: "quillfern.example" });
       await g.goto(`${app.base}/?p=evidence&site=open`);
       await g.locator('[data-connect="wordpress"]').click();
@@ -387,6 +496,40 @@ async function run() {
       await g.locator('[data-connect="wordpress"]').waitFor();
       check("WordPress: disconnected, and as it was", wp.items.length === 3 && wp.revoked);
       wp = null;
+
+      /* Lovable: asked, read, accepted, published, seen, and taken out again. */
+      onLovable = true;
+      lv.code = JSON.parse(JSON.stringify(lv.FILES)) as typeof lv.code;
+      lv.live = lv.code;
+      lv.slow = 1;
+      await askApp("/api/integrations/site/built", { b: "lovable", site: "quillfern.example" });
+      await g.goto(`${app.base}/?p=evidence&site=open`);
+      await g.locator('[data-connect="lovable"]').click();
+      await h1("Ask Lovable to add Case studies");
+      await shot("s18-lov-ask");
+      await g.locator("[data-ask-it]").click();
+      await h1("Lovable is writing the change");
+      await shot("s19-lov-wait");
+      await h1("Add Case studies to your menu?");
+      check("Lovable: both lines are on the screen before a yes", (await g.locator("[data-draft-lines] code").count()) === 2 && lv.code[lv.MENU].length === 4);
+      await shot("s20-lov-read");
+      await g.locator("[data-draft-yes]").click();
+      await h1("Publish your website to show the link.");
+      await g.locator("[data-publish-site]").click();
+      await h1("Merlin can’t see the link yet.");
+      await g.locator("[data-check-site]").click();
+      await h1("Case studies is on your website.");
+      await g.locator("[data-off]").click();
+      await shot("s21-lov-off");
+      await g.locator("[data-out]").click();
+      await h1("Take the link out?");
+      await shot("s22-lov-out");
+      await g.locator("[data-draft-yes]").click();
+      await h1("Publish your website to take the link off.");
+      await g.locator("[data-publish-site]").click();
+      await g.locator('[data-connect="lovable"]').waitFor();
+      check("Lovable: out again, and as it was", JSON.stringify(lv.live) === JSON.stringify(lv.FILES));
+      onLovable = false;
       const no = await noticesTwice(g);
       check(`${width}: every notice is one sentence`, !no.bad.length, no.bad);
       check(`${width}: no error on any screen`, !errs.length, errs);

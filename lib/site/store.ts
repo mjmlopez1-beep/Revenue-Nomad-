@@ -23,15 +23,18 @@ import { siteConnectOn, siteLet } from "./flag";
 import { handOf } from "./hand";
 import { OUTCOMES, type Outcome } from "./menuScript";
 import { linkIn } from "./read";
-import { BY_HAND, CONNECTS, SiteProblem, type ByHandWhy, type BuilderKey, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
+import { BY_HAND, CONNECTS, SiteProblem, type ByHandWhy, type BuilderKey, type ChangedLine, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
+import { lovable } from "./lovable";
 import { webflow } from "./webflow";
 import { wordpress } from "./wordpress";
 
-const BUILDERS: Record<BuilderKey, SiteBuilder> = { webflow, wordpress };
+const BUILDERS: Record<BuilderKey, SiteBuilder> = { webflow, wordpress, lovable };
 export const COOKIE = "rn_site";
 export const COOKIE_PATH = "/api/integrations";
 export const STATE_MS = 10 * 60_000;
 const LOOK_MS = 30 * 60_000;
+/** A draft that isn't written by then never will be. */
+const DRAFT_MS = 20 * 60_000;
 const iso = (ms: number) => new Date(ms).toISOString();
 const hash = (x: string) => createHash("sha256").update(`rn-site:${x}`).digest("hex");
 const same = (a: string, b: string) => ((x, y) => x.length === y.length && timingSafeEqual(x, y))(Buffer.from(a), Buffer.from(b));
@@ -47,14 +50,20 @@ export interface SiteView {
   /** Null: not connected. */
   at: null | {
     builder: { key: BuilderKey; name: string };
-    /** "pick": several websites. "add": nothing is there yet. "publish": it waits for a publish. "look": published, not seen yet. "on": seen. "hand": Merlin's link didn't fit. */
-    step: "pick" | "add" | "publish" | "look" | "on" | "hand";
+    /** "pick": several websites. "add": nothing is there yet. "publish": it waits for a publish. "look": published, not seen yet. "on": seen. "hand": Merlin's link didn't fit. "draft": the builder writes the change, or it waits for their yes. */
+    step: "pick" | "add" | "draft" | "publish" | "look" | "on" | "hand";
     sites?: { id: string; name: string; url: string }[];
     url?: string;
     /** Why it is theirs to do by hand. "plan": their plan there takes no code from Merlin. */
     why?: Outcome | ByHandWhy;
     /** A link saved there is public at once: nothing to publish. */
     live?: true;
+    /** The builder writes the change itself, for some of the member's credits there. */
+    asks?: true;
+    /** `lines`: written, and theirs to accept. */
+    draft?: { way: "in" | "out"; lines?: ChangedLine[] };
+    /** The next publish takes the link off and ends the connection. */
+    out?: true;
     /** Merlin's line for it, theirs to paste, until it is found there. */
     line?: string;
     /** Who visits is counted too. */
@@ -106,12 +115,15 @@ function viewOf(s: State, memberId: string, origin: string): SiteView {
     },
     at: !c || !x ? null : {
       builder: { key: x.key, name: x.name },
-      step: !c.site ? "pick" : c.saw && seen(c) ? "on" : c.saw || c.no ? "hand" : !c.put ? "add" : c.upAt ? "look" : "publish",
+      step: !c.site ? "pick" : c.draft ? "draft" : c.out ? "publish" : c.saw && seen(c) ? "on" : c.saw || c.no ? "hand" : !c.put ? "add" : c.upAt ? "look" : "publish",
       ...(!c.site && c.pick ? { sites: c.pick.map(({ id, name, url }) => ({ id, name, url })) } : {}),
       ...(c.site ? { url: c.site.url } : {}),
       ...(seen(c) ? {} : c.no ? { why: c.no } : c.saw ? { why: c.saw.r } : {}),
       ...(c.later && !c.upAt ? { later: true as const } : {}),
       ...(x.live ? { live: true as const } : {}),
+      ...(x.draft ? { asks: true as const } : {}),
+      ...(c.draft ? { draft: { way: c.draft.way, ...(c.draft.lines ? { lines: c.draft.lines } : {}) } } : {}),
+      ...(c.out ? { out: true as const } : {}),
       ...(c.line && !c.line.saw && visitorSitesOn() ? { line: siteLine(root(origin), c.line.key) } : {}),
       track: !!(c.put?.track || c.line?.saw),
       ...(c.put && link && c.put.url !== link ? { old: true as const } : {}),
@@ -141,8 +153,30 @@ function said(e: unknown, name: string): EvidenceProblem {
     none: ["Merlin couldn’t find your menu.", 409],
     same: ["Your menu has a Case studies link already.", 409],
     role: [`Your ${name} account can’t change the menu.`, 409],
+    more: [`${name} changed more than Merlin asked for.`, 409],
+    credits: [`You’re out of ${name} credits.`, 402],
   } as const)[why];
   return Object.assign(new EvidenceProblem(m, status === 401 ? 409 : status), { why });
+}
+const renewing = new Map<string, Promise<string>>();
+/** The key to use now. One that ends soon is changed for a new one first, once for however many ask, and kept before it is used. Unsealed; `sealed` is as it is kept. */
+async function keyNow(memberId: string, c: SiteConn, x: SiteBuilder): Promise<{ key: string; sealed: string }> {
+  const key = unseal(c.keys);
+  if (!key) throw new SiteProblem("key");
+  if (!x.fresh) return { key, sealed: c.keys };
+  const go = async () => {
+    const n = await x.fresh!(key);
+    if (!n) return c.keys;
+    const sealed = seal(n);
+    return T.mutate((d) => {
+      const y = bookIn(d, memberId)?.site;
+      if (y?.keys === c.keys) y.keys = sealed;
+      return y?.keys === sealed ? sealed : c.keys;
+    });
+  };
+  const p = renewing.get(c.keys) ?? renewing.set(c.keys, go().finally(() => renewing.delete(c.keys))).get(c.keys)!;
+  const sealed = await p;
+  return { key: unseal(sealed)!, sealed };
 }
 /** Asks a builder outside the state, then keeps what came of it while the connection is still the same one. */
 async function withSite(token: string | null, origin: string, work: (c: SiteConn & { site: SiteRef }, x: SiteBuilder, key: string, link: string, memberId: string) => Promise<(c: SiteConn) => void>): Promise<SiteView> {
@@ -150,23 +184,29 @@ async function withSite(token: string | null, origin: string, work: (c: SiteConn
   const c = b?.site;
   const x = c && builderOf(c.builder);
   if (!c || !x || !c.site) throw new EvidenceProblem("Connect your website first.", 409);
-  const key = unseal(c.keys);
+  let sealed = c.keys;
   let keep: ((c: SiteConn) => void) | null = null;
   try {
-    if (!key) throw new SiteProblem("key");
+    const k = await keyNow(me.id, c, x);
+    const key = k.key;
+    sealed = k.sealed;
     keep = await work(c as SiteConn & { site: SiteRef }, x, key, viewOf(s, me.id, origin).link, me.id);
   } catch (e) {
     if (e instanceof EvidenceProblem) throw e;
     // The key is no good: it goes, and the member connects again.
-    if (e instanceof SiteProblem && e.why === "key") await T.mutate((d) => void ((y) => y?.site?.keys === c.keys && delete y.site)(bookIn(d, me.id)));
+    if (e instanceof SiteProblem && e.why === "key") await T.mutate((d) => void ((y) => y?.site?.keys === sealed && delete y.site)(bookIn(d, me.id)));
     // Merlin's link can't go in there: said once, and it is theirs to add by hand.
     const no = BY_HAND.find((k) => e instanceof SiteProblem && e.why === k);
     if (!no) throw said(e, x.name);
-    keep = (d) => void (d.no = no);
+    keep = (d) => {
+      // A draft to take the link out changes nothing of the link that is there.
+      if (d.draft?.way !== "out") d.no = no;
+      delete d.draft;
+    };
   }
   return T.mutate((d) => {
     const y = bookIn(d, me.id);
-    if (y?.site?.keys === c.keys) keep!(y.site);
+    if (y?.site?.keys === sealed) keep!(y.site);
     return viewOf(d, me.id, origin);
   });
 }
@@ -265,7 +305,15 @@ export async function lineFor(memberId: string, host: string, origin: string): P
 export const putSite = (token: string | null, origin: string): Promise<SiteView> =>
   withSite(token, origin, async (c, x, key, link, memberId) => {
     if (!link) throw new EvidenceProblem("Publish your Proof page first.", 409);
+    if (c.draft) throw new EvidenceProblem("A change is waiting already.", 409);
     const l = await lineFor(memberId, new URL(c.site.url).hostname, origin);
+    if (x.draft) {
+      const d = await x.draft.start(key, c.site, { way: "in", url: link, line: l?.line ?? null });
+      return (y) => {
+        delete y.no;
+        y.draft = { way: "in", ...d, at: iso(Date.now()), url: link, ...(l ? { track: l.key, line: l.line } : {}) };
+      };
+    }
     const marks = await x.put(key, c.site, { url: link, origin: root(origin), line: x.live ? null : (l?.line ?? null), ...(c.put ? { was: c.put.marks } : {}) });
     // Public already, so Merlin looks at once.
     const p = x.live ? await fetchHomepage(new URL(c.site.url).hostname) : null;
@@ -282,17 +330,90 @@ export const putSite = (token: string | null, origin: string): Promise<SiteView>
       if (p?.ok && linkIn(p.html, p.url, link, p.truncated) === "yes") d.saw = { r: "there", at: iso(Date.now()) };
     };
   });
+
+/* ---------- a builder that writes the change itself ---------- */
+
+const wantOf = (c: SiteConn): Parameters<NonNullable<SiteBuilder["draft"]>["look"]>[3] => (c.draft!.way === "out" ? { way: "out", lines: c.lines ?? [] } : { way: "in", url: c.draft!.url, line: c.draft!.line ?? null });
+/** Whether the draft is written. One that holds anything beside what was asked is refused there, and never shown as something to accept. */
+export const draftSite = (token: string | null, origin: string, nowMs = Date.now()): Promise<SiteView> =>
+  withSite(token, origin, async (c, x, key) => {
+    const w = c.draft;
+    if (!w || w.lines || !x.draft) return () => undefined;
+    try {
+      const lines = await x.draft.look(key, c.site, w, wantOf(c));
+      if (lines) return (d) => void (d.draft?.id === w.id && (d.draft.lines = lines));
+      if (nowMs - Date.parse(w.at) < DRAFT_MS) return () => undefined;
+      throw new SiteProblem("refused");
+    } catch (e) {
+      if (!(e instanceof SiteProblem) || (e.why !== "more" && e.why !== "refused")) throw e;
+      await x.draft.reject(key, c.site, w).catch(() => undefined);
+      if (e.why === "more") throw e;
+      // It was never written. The view says so by having no draft any more.
+      return (d) => void (d.draft?.id === w.id && delete d.draft);
+    }
+  });
+/** Their yes or no to the lines they read. Read again first: what is accepted is what they saw. */
+export const acceptSite = (token: string | null, yes: unknown, origin: string): Promise<SiteView> =>
+  withSite(token, origin, async (c, x, key) => {
+    const w = c.draft;
+    if (!w || !x.draft || (yes === true && !w.lines)) throw new EvidenceProblem("That change isn’t ready yet.", 409);
+    if (yes !== true) {
+      await x.draft.reject(key, c.site, w);
+      return (d) => void delete d.draft;
+    }
+    const now = await x.draft.look(key, c.site, w, wantOf(c)).catch((e) => {
+      if (e instanceof SiteProblem && e.why === "more") return null;
+      throw e;
+    });
+    if (JSON.stringify(now) !== JSON.stringify(w.lines)) {
+      await x.draft.reject(key, c.site, w).catch(() => undefined);
+      throw new SiteProblem("more");
+    }
+    await x.draft.accept(key, c.site, w);
+    return (d) => {
+      delete d.draft;
+      delete d.upAt;
+      delete d.later;
+      delete d.saw;
+      if (w.way === "out") {
+        delete d.put;
+        delete d.lines;
+        d.out = true;
+        return;
+      }
+      d.put = { url: w.url, marks: {}, ...(w.track ? { track: w.track } : {}) };
+      d.lines = w.lines;
+    };
+  });
+/** "Ask Lovable to take it out": a draft again, for their credits, so only ever their own press. */
+export const outSite = (token: string | null, origin: string): Promise<SiteView> =>
+  withSite(token, origin, async (c, x, key) => {
+    if (!x.draft || !c.put || !c.lines?.length || c.draft) throw new EvidenceProblem("There is nothing to take out.", 409);
+    const d = await x.draft.start(key, c.site, { way: "out", lines: c.lines });
+    return (y) => void (y.draft = { way: "out", ...d, at: iso(Date.now()), url: y.put?.url ?? "" });
+  });
+
 /** The member pressed "Publish my website". Nothing else calls a builder's publish but `offSite`, which is a press too. */
 export const publishSite = (token: string | null, origin: string, nowMs = Date.now()): Promise<SiteView> =>
   withSite(token, origin, async (c, x, key) => {
-    if (!c.put) throw new EvidenceProblem("Connect your website first.", 409);
+    if ((!c.put && !c.out) || c.draft) throw new EvidenceProblem("Connect your website first.", 409);
     await x.publish(key, c.site);
+    // The link is off the website, so Merlin has nothing more to do there.
+    if (c.out) await x.end(key);
     return (d) => {
       d.upAt = iso(nowMs);
       delete d.later;
       delete d.saw;
     };
+  }).then((v) => (v.at?.out ? endOut(token, origin) : v));
+const endOut = async (token: string | null, origin: string): Promise<SiteView> => {
+  const { me } = await mine(token);
+  return T.mutate((d) => {
+    const y = bookIn(d, me.id);
+    if (y?.site?.out && y.site.upAt) delete y.site;
+    return viewOf(d, me.id, origin);
   });
+};
 export const laterSite = (token: string | null, origin: string): Promise<SiteView> => withSite(token, origin, async () => (d) => void (d.upAt || (d.later = true)));
 
 /* ---------- the look ---------- */
@@ -332,10 +453,16 @@ export async function offSite(token: string | null, origin: string): Promise<Sit
   const { me, b } = await mine(token);
   const c = b?.site;
   const x = c && builderOf(c.builder);
-  const key = c && unseal(c.keys);
+  const k = c && x && (await keyNow(me.id, c, x).catch((e) => {
+    if (e instanceof SiteProblem && e.why === "key") return null;
+    throw said(e, x.name);
+  }));
+  const key = k?.key;
   if (c && x && key) {
     try {
-      if (c.site && c.put) {
+      // A change they never accepted goes. One they did stays until they ask for it to go: that costs them there.
+      if (c.site && c.draft) await x.draft?.reject(key, c.site, c.draft);
+      if (c.site && c.put && !x.draft) {
         await x.takeOut(key, c.site, c.put);
         // Public only once it was published.
         if (c.upAt || c.saw || c.later) await x.publish(key, c.site);
@@ -348,7 +475,7 @@ export async function offSite(token: string | null, origin: string): Promise<Sit
   }
   return T.mutate((d) => {
     const y = bookIn(d, me.id);
-    if (y && c && y.site?.keys === c.keys) delete y.site;
+    if (y && c && (y.site?.keys === c.keys || y.site?.keys === k?.sealed)) delete y.site;
     return viewOf(d, me.id, origin);
   });
 }
@@ -362,6 +489,7 @@ export function forgetSiteIn(s: State, memberId: string): void {
   const key = unseal(c.keys);
   if (!x || !key) return;
   setTimeout(() => void (async () => {
+    if (c.site && c.draft) await x.draft?.reject(key, c.site, c.draft).catch(() => undefined);
     if (c.site && c.put) await x.takeOut(key, c.site, c.put).catch(() => undefined);
     await x.end(key);
   })(), 0);

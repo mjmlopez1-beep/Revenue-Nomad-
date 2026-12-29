@@ -178,7 +178,8 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
     });
   }, [load, see, v.guess]);
   const run: Do = async (op, body) => {
-    if (busy) return null;
+    // Asking whether a change is written never holds up a press.
+    if (busy && busy !== "draft") return null;
     setBusy(op);
     setNo("");
     const r = await api.siteDo(op, body);
@@ -189,6 +190,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
       if (r.status === 409) void load();
       return null;
     }
+    if (op === "draft" && s?.at?.draft && r.at && !r.at.draft && r.at.step !== "hand") setNo(`${r.at.builder.name} didn’t make the change.`);
     setS(r);
     onChange();
     return r;
@@ -196,7 +198,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
   /* Just connected: the link goes in at once. Nothing is public before their own press. */
   const putFor = useRef("");
   useEffect(() => {
-    if (s?.at?.step !== "add" || s.at.live || putFor.current === s.at.url) return;
+    if (s?.at?.step !== "add" || s.at.live || s.at.asks || putFor.current === s.at.url) return;
     putFor.current = s.at.url ?? "";
     void run("put");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -328,6 +330,7 @@ const WHY: Record<NonNullable<At["why"]>, (name: string) => string> = {
   same: () => "Your menu has a Case studies link already.",
   error: () => "Merlin’s link didn’t work on your website.",
   role: (n) => `Your ${n} account can’t change the menu.`,
+  more: (n) => `${n} changed more than Merlin asked for.`,
   added: () => "",
   there: () => "",
 };
@@ -335,10 +338,27 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
   const [sure, setSure] = useState(false);
   const [mine, setMine] = useState(false);
   const n = at.builder.name;
-  const off = sure ? (
+  /* Lovable writes the change itself, for the member's credits: taking it out again is their choice too. */
+  const inCode = at.asks && at.step !== "add" && at.step !== "pick" && at.step !== "hand" && !at.out;
+  const off = sure && inCode ? (
     <div className="prf-list pad" role="alertdialog" aria-label={`Disconnect ${n}`}>
-      <h2>{`Disconnect ${n} and remove the link?`}</h2>
-      {at.live || at.step === "add" || at.step === "pick" || at.why === "plan" ? null : <p>{`${n} publishes your other waiting changes too.`}</p>}
+      <h2>Take the link out of your website too?</h2>
+      <p>{credits(n)}</p>
+      <div className="cst-acts">
+        <button type="button" className="m-btn m-btn-primary" disabled={!!busy} onClick={() => void run("out").then((r) => r && setSure(false))} data-out>
+          {busy === "out" ? `Asking ${n}` : `Ask ${n} to`}
+        </button>
+        <button type="button" className="m-btn m-btn-secondary" disabled={!!busy} onClick={() => void run("off")} data-off-yes>
+          {busy === "off" ? "Disconnecting" : "Leave the link"}
+        </button>
+        <button type="button" className="cst-lk gr" onClick={() => setSure(false)}>
+          Keep it connected
+        </button>
+      </div>
+    </div>
+  ) : sure ? (    <div className="prf-list pad" role="alertdialog" aria-label={`Disconnect ${n}`}>
+      <h2>{at.asks ? `Disconnect ${n}?` : `Disconnect ${n} and remove the link?`}</h2>
+      {at.live || at.asks || at.step === "add" || at.step === "pick" || at.why === "plan" ? null : <p>{`${n} publishes your other waiting changes too.`}</p>}
       <div className="cst-acts">
         <button type="button" className="m-btn m-btn-primary" disabled={!!busy} onClick={() => void run("off")} data-off-yes>
           {busy === "off" ? "Disconnecting" : "Disconnect"}
@@ -399,10 +419,41 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
         {off}
       </Duo>
     );
-  if (at.live && at.step === "look")
+  if (at.asks && at.step === "add")
     return (
       <Duo pic={pic}>
-        <Tag>The link is added</Tag>
+        {tag}
+        <h1>{`Ask ${n} to add ${LINK_WORDS}`}</h1>
+        <p className="prf-say">{credits(n)}</p>
+        <div className="cst-acts">
+          <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("put")} data-ask-it>
+            {busy === "put" ? `Asking ${n}` : `Ask ${n}`}
+          </button>
+        </div>
+        {bad}
+        {off}
+      </Duo>
+    );
+  if (at.draft) return <Draft at={at} busy={busy} run={run} bad={bad} pic={pic} />;
+  if (at.out)
+    return (
+      <Duo pic={pic}>
+        {tag}
+        <h1>Publish your website to take the link off.</h1>
+        <p className="prf-say">{`${n} publishes your other waiting changes too.`}</p>
+        <div className="cst-acts">
+          <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("publish")} data-publish-site>
+            {busy === "publish" ? "Publishing" : "Publish my website"}
+          </button>
+        </div>
+        {bad}
+        {off}
+      </Duo>
+    );
+  if ((at.live || at.asks) && at.step === "look")
+    return (
+      <Duo pic={pic}>
+        <Tag>{at.asks ? "Published" : "The link is added"}</Tag>
         <h1>Merlin can’t see the link yet.</h1>
         <p className="prf-say">Your website can take a few minutes to show it.</p>
         <div className="cst-acts">
@@ -471,7 +522,7 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
           )}
         </div>
         {bad}
-        <Hidden name={n} />
+        {at.asks ? null : <Hidden name={n} />}
         {off}
       </Duo>
     );
@@ -489,6 +540,7 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
       <Duo pic={
         <div className="prf-list pad prf-part">
           <h2>{same ? "Point it at your Proof page" : "Add the menu link"}</h2>
+          {at.asks ? <pre>{chatAsk({ url: s.link, line: null })}</pre> : null}
           <Steps list={same ? ["Open your website’s menu where you edit it.", `Open the ${LINK_WORDS} link.`, "Paste the address.", "Publish your website."] : byHand(at.builder.key).menu.steps} />
           {same ? null : <Copy label="Link title" words={LINK_WORDS} said="The title is copied" />}
           <Copy label="Link" words={s.link} said="The address is copied" />
@@ -504,7 +556,7 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
             Send to my web person
           </a>
           <button type="button" className="cst-lk" disabled={!!busy} onClick={() => void run("put")}>
-            Let Merlin try again
+            {at.asks ? `Ask ${n} again` : "Let Merlin try again"}
           </button>
         </div>
         {bad}
@@ -532,6 +584,62 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
       </div>
       {bad}
       {off}
+    </Duo>
+  );
+}
+const credits = (name: string) => `${name} uses a few of your credits.`;
+/** The builder writes the change; the member reads its lines before anything of it is accepted. */
+function Draft({ at, busy, run, bad, pic }: Pick<Part, "busy" | "run" | "bad" | "pic"> & { at: At }) {
+  const n = at.builder.name;
+  const d = at.draft!;
+  const [never, setNever] = useState(false);
+  const ready = !!d.lines;
+  const poll = useRef(run);
+  poll.current = run;
+  useEffect(() => {
+    if (ready) return;
+    const t = window.setInterval(() => void poll.current("draft"), 4000);
+    const end = window.setTimeout(() => setNever(true), 90_000);
+    return () => (window.clearInterval(t), window.clearTimeout(end));
+  }, [ready]);
+  const no = (
+    <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={busy === "accept"} onClick={() => void run("accept", { yes: false })} data-draft-no>
+      {ready ? "Don’t use it" : "Stop"}
+    </button>
+  );
+  if (!ready)
+    return (
+      <Duo pic={pic}>
+        <h1>{`${n} is writing the change`}</h1>
+        <p className="prf-say">{never ? "You can close this page and come back." : "You check it before it is used."}</p>
+        <Skel rows={1} line="Writing the change" />
+        {bad}
+        <div className="cst-acts">{no}</div>
+      </Duo>
+    );
+  return (
+    <Duo pic={
+      <div className="prf-list pad prf-part" data-draft-lines>
+        <h2>{d.way === "out" ? "What goes" : "What is added"}</h2>
+        {d.lines!.map((l) => (
+          <div key={l.line} className="prf-copy">
+            <span>
+              <small>{l.file}</small>
+              <code>{l.line}</code>
+            </span>
+          </div>
+        ))}
+      </div>
+    }>
+      <h1>{d.way === "out" ? "Take the link out?" : `Add ${LINK_WORDS} to your menu?`}</h1>
+      <p className="prf-say">{`${n} changes ${d.lines!.length === 1 ? "one line" : `${d.lines!.length} lines`} and nothing else.`}</p>
+      <div className="cst-acts">
+        <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("accept", { yes: true })} data-draft-yes>
+          {busy === "accept" ? "One moment" : "Use this change"}
+        </button>
+        {no}
+      </div>
+      {bad}
     </Duo>
   );
 }

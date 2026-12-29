@@ -44,7 +44,7 @@ const site = <T,>(op: string, body?: Record<string, unknown>) => call<T>("", bod
 export const siteView = () => site<SiteView>("view");
 /** A page of the builder's own opens: this is an address to go to, never fetched. */
 export const siteStart = (builder: string, at: string) => `/api/integrations/site/start?builder=${encodeURIComponent(builder)}&site=${encodeURIComponent(at)}`;
-export const siteDo = (op: "pick" | "put" | "publish" | "later" | "off" | "built" | "alert" | "check" | "said", body: Record<string, unknown> = {}) => site<SiteView>(op, body);
+export const siteDo = (op: "pick" | "put" | "draft" | "accept" | "out" | "publish" | "later" | "off" | "built" | "alert" | "check" | "said", body: Record<string, unknown> = {}) => site<SiteView>(op, body);
 export const siteLook = () => site<{ open: string }>("look", {});
 export const siteSpot = (s: string) => site<{ site: string; b: string | null; menu: string[] }>("spot", { site: s });
 

@@ -52,6 +52,16 @@ export function menuWords(html: string, base: string): string[] {
   }
   return [];
 }
+/** The page's own scripts, from its own website, at most 3: where a page that builds its menu after it opens has its words. */
+export const ownScripts = (html: string, base: string): string[] =>
+  [...html.matchAll(/<script\b[^>]*\bsrc="([^"]{1,500})"/gi)].flatMap((m) => {
+    try {
+      const u = new URL(m[1].replace(/&amp;/g, "&"), base);
+      return u.host === new URL(base).host ? [u.href] : [];
+    } catch {
+      return [];
+    }
+  }).slice(0, 3);
 export type Found = "yes" | "no" | "blind";
 const sameAt = (a: URL, b: URL) => plain(a.host) === plain(b.host) && a.pathname.replace(/\/$/, "") === b.pathname.replace(/\/$/, "");
 /**

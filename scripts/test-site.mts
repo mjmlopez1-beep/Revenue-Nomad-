@@ -239,7 +239,7 @@ check("and nothing else was asked in all of this", [...asked].every((x) => LIST.
 const src = readdirSync("lib/site").map((f) => [f, readFileSync(`lib/site/${f}`, "utf8")] as const);
 check("one file knows Webflow's address, and asks in one place", src.filter(([, t]) => /https:\/\/[\w.]*webflow\.com/.test(t)).map(([f]) => f).join() === "webflow.ts" && (src.find(([f]) => f === "webflow.ts")![1].match(/\bfetch\(/g) ?? []).length === 1);
 const store = src.find(([f]) => f === "store.ts")![1];
-check("a publish has two callers, each a press: Publish my website, and Take it off", (store.match(/\.publish\(/g) ?? []).length === 2 && /publishSite = [\s\S]{0,300}x\.publish\(/.test(store) && /function offSite[\s\S]{0,700}x\.publish\(/.test(store));
+check("a publish has two callers, each a press: Publish my website, and Take it off", (store.match(/\.publish\(/g) ?? []).length === 2 && /publishSite = (?:(?!\n\S)[\s\S])*x\.publish\(/.test(store) && /function offSite(?:(?!\n\}\n)[\s\S])*x\.publish\(/.test(store));
 check("nothing of it is in the log", !/quillfern|fernhollow|-made-up|made-up-secret|g1\./i.test(logged.filter((x) => !/^(ok|FAIL)/.test(x)).join("\n")), logged.filter((x) => /quillfern|made-up/i.test(x)).slice(0, 3));
 await w.stop();
 

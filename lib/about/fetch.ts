@@ -609,6 +609,19 @@ export async function askJsonAt(address: string, o: { method?: "GET" | "POST" | 
   }
 }
 
+/** One script a public page loads (lib/site/built.ts looks for a link in it), under the same rules as fetchPageAt. Null: not read whole. */
+export async function fetchScriptAt(address: string, opts: FetchOpts = {}): Promise<string | null> {
+  const o: FetchOpts = { ...opts, allow: opts.allow ?? testAllowance() };
+  try {
+    const start = new URL(address);
+    if (!(await robotsAllows(start, o))) return null;
+    const { raw } = await follow(start, o, 8 * MAX_BYTES, "robots");
+    return raw.status >= 200 && raw.status < 300 && /javascript|ecmascript/.test(raw.type) && !raw.truncated ? raw.body : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Raster image types fetchImageAt reads. No SVG: it can carry script. */
 const IMAGE_TYPE = /^\s*image\/(png|x-icon|vnd\.microsoft\.icon|ico|gif|jpeg|webp)\s*(;|$)/;
 /** What fetchImageAt reads with images: "icon": any image (SVG too), or a body that doesn't say (its bytes are checked). */

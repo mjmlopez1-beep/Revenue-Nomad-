@@ -5,7 +5,7 @@
  */
 import type { Outcome } from "./menuScript";
 
-export const CONNECTS = ["webflow", "wordpress"] as const;
+export const CONNECTS = ["webflow", "wordpress", "lovable"] as const;
 export type BuilderKey = (typeof CONNECTS)[number];
 
 export interface SiteRef {
@@ -44,6 +44,17 @@ export interface SiteConn {
   line?: { key: string; saw?: true };
   /** What a real look at the public website found last. */
   saw?: { r: Outcome; at: string };
+  /** A change the builder was asked for, where it writes the website's code itself. `lines`: read, and theirs to accept. */
+  draft?: { way: "in" | "out"; id: string; msg: string; at: string; url: string; track?: string; line?: string; lines?: ChangedLine[] };
+  /** What they accepted, to ask for it to go again. */
+  lines?: ChangedLine[];
+  /** The link is out of the code: the next publish takes it off the website and ends the connection. */
+  out?: true;
+}
+/** One whole line of the website's code. */
+export interface ChangedLine {
+  file: string;
+  line: string;
 }
 
 /** A website Merlin can't connect: they add the link and the line themselves. */
@@ -64,10 +75,10 @@ export interface SiteBuilt {
   saw?: { link: "yes" | "no" | "blind" | "said"; line: boolean | null; at: string };
 }
 
-export const BY_HAND = ["plan", "none", "same", "role"] as const;
+export const BY_HAND = ["plan", "none", "same", "role", "more"] as const;
 export type ByHandWhy = (typeof BY_HAND)[number];
-/** Why a builder did not do it. `plan`: the member's plan there doesn't allow it. `role`: their account there may not. `key`: the connection ended. */
-export type SiteWhy = ByHandWhy | "key" | "busy" | "refused" | "down";
+/** Why a builder did not do it. `plan`: the member's plan there doesn't allow it. `role`: their account there may not. `more`: it changed more than it was asked. `key`: the connection ended. */
+export type SiteWhy = ByHandWhy | "credits" | "key" | "busy" | "refused" | "down";
 export class SiteProblem extends Error {
   constructor(
     public why: SiteWhy,
@@ -103,6 +114,15 @@ export interface SiteBuilder {
   publish(keys: string, site: SiteRef): Promise<void>;
   /** Everything Merlin added, and nothing else. Public after a publish. */
   takeOut(keys: string, site: SiteRef, put: Put): Promise<void>;
+  /** A builder that writes the code itself: asked for a draft, which the member reads before it is accepted. Each start is their own press. `look`: null while it is written. */
+  draft?: {
+    start(keys: string, site: SiteRef, o: { way: "in"; url: string; line: string | null } | { way: "out"; lines: readonly ChangedLine[] }): Promise<{ id: string; msg: string }>;
+    look(keys: string, site: SiteRef, d: { id: string; msg: string }, want: { way: "in"; url: string; line: string | null } | { way: "out"; lines: readonly ChangedLine[] }): Promise<ChangedLine[] | null>;
+    accept(keys: string, site: SiteRef, d: { id: string }): Promise<void>;
+    reject(keys: string, site: SiteRef, d: { id: string }): Promise<void>;
+  };
+  /** Keys that end soon, for new ones. Null: these still hold. */
+  fresh?(keys: string): Promise<string | null>;
   /** Merlin's access ends there. */
   end(keys: string): Promise<boolean>;
   /** Not there: the builder's own menu is changed. */
