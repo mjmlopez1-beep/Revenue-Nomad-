@@ -14,11 +14,11 @@
  * Pure: no I/O, no clock and relative imports only.
  */
 import { hostOf, suggestCompanies } from "./companyDirectory";
-import { dealMonths, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
+import { dealMonths, monthHours, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
 import { finishDraft, freshDrafts } from "./moneyDrafts";
 import { asLeft, dealTerm, endOf, endedOf, findClient, finder, joined, lookAt, pauseNow, paysThen, priceOn, renewalOf, sameName, slipOf, stopOf, termPay, underneath, type Named } from "./moneyLook";
 import { cardOf } from "./moneyPage";
-import { centsOf, dayIn, daysIn, forMonths, hoursIn, monthIn, monthsIn, nameIn, nameOfSite, priceIn, samePay, siteIn, typedText, wrongAmount } from "./moneyTyped";
+import { SAYS_WHEN, centsOf, dayIn, daysIn, forMonths, hoursIn, monthIn, monthsIn, nameIn, nameOfSite, priceIn, samePay, siteIn, typedText, wrongAmount } from "./moneyTyped";
 import type { BookTerm, MoneyAnswer, MoneyOp, MoneySource, Pause, SourceClient, SourceDeal, SowAnswers, Suggestion, TermField, TermInput } from "./moneyTypes";
 import { AFTER_WORDS, KIND_WORDS, LOCKED, MONEY_LIMITS, NO, SAY, WANT_WORDS, lastDayOf } from "./moneyWords";
 
@@ -38,6 +38,8 @@ export type MoneyDone = { ok: true; source: MoneySource; say: string; id?: strin
 type TermRead = { ok: true; term: BookTerm } | { ok: false; say: string; field: TermField };
 const plain = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const isKey = <T extends string>(words: Record<T, string>, v: unknown): v is T => typeof v === "string" && Object.hasOwn(words, v);
+/** An amount as typed, in cents. Nothing readable is 0. */
+const centsNow = (raw: unknown): number => ((r) => (typeof r === "string" ? 0 : r.cents))(centsOf(raw));
 /** Not said, or cleared. */
 const blank = (v: unknown): boolean => v === null || v === undefined || v === "";
 const wrongMonths = (n: number | null) => (n === null ? NO.months : n > MONEY_LIMITS.months ? NO.monthsLong : null);
@@ -58,16 +60,25 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     if (!isKey(KIND_WORDS, set.kind)) return no("kind", NO.kind);
     t.kind = set.kind;
   }
-  if (t.kind !== "hourly") for (const k of ["hours", "minHours"] as const) delete t[k];
-  if (t.kind !== "retainer") delete t.every;
+  if (t.kind !== "hourly") {
+    for (const k of ["hours", "minHours", "hoursPer", "hoursAre"] as const) delete t[k];
+    unsure.delete("hours");
+  }
+  if (t.kind !== "retainer") for (const k of ["every", "first"] as const) delete t[k];
   // A price that changes later is one of the old way to pay.
   if (was && t.kind !== was.kind) delete t.steps;
-  if (t.kind !== "project") delete t.want;
+  if (t.kind !== "project") for (const k of ["want", "payments"] as const) delete t[k];
   else {
-    for (const k of ["then", "renewMonths", "notice", "early", "earlyFrom", "next", "replaces", "replacesToo"] as const) delete t[k];
+    for (const k of ["then", "renewMonths", "notice", "early", "earlyFrom", "optOut", "cut", "next", "replaces", "replacesToo"] as const) delete t[k];
     unsure.clear();
   }
 
+  if (has("share")) {
+    const s = nameIn(set.share);
+    if (s.length > MONEY_LIMITS.share) return no("share", NO.shareLong);
+    if (s) t.share = s;
+    else delete t.share;
+  }
   if (t.kind === "retainer" && has("every")) {
     const n = blank(set.every) ? 1 : Number(set.every);
     if (![1, 3, 6, 12].includes(n)) return no("every", NO.every);
@@ -78,15 +89,48 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     // A retainer's price is for its billing cycle, whatever stretch it was typed for.
     const r = priceIn(set.amount, { kind: t.kind, every: t.every, name: x.name });
     if (typeof r === "string") return no("amount", r);
-    if (!r.cents) return no("amount", t.kind === "project" ? NO.project : t.kind === "hourly" ? NO.hour : NO.amount(x.name));
+    // A share alone is a way to be paid too.
+    if (!r.cents && !(t.kind === "retainer" && t.share)) return no("amount", t.kind === "project" ? NO.project : t.kind === "hourly" ? NO.hour : NO.amount(x.name));
     t.cents = r.cents;
   }
+  if (!t.cents && !t.share) return no("share", NO.onlyShare);
+  if (!t.cents) for (const k of ["every", "first", "cut", "steps"] as const) delete t[k];
+  if (has("shareAbout")) {
+    if (blank(set.shareAbout)) delete t.shareCents;
+    else {
+      const r = priceIn(set.shareAbout, { kind: "retainer", name: x.name });
+      if (typeof r === "string") return no("shareAbout", r);
+      if (r.cents) t.shareCents = r.cents;
+      else delete t.shareCents;
+    }
+  }
+  if (!t.share) {
+    if (t.shareCents && has("shareAbout")) return no("share", NO.shareFirst);
+    delete t.shareCents;
+  }
   if (t.kind === "hourly") {
-    if (has("hours") || t.hours === undefined) {
+    if (has("hoursAre")) {
+      if (blank(set.hoursAre) || set.hoursAre === "usual") delete t.hoursAre;
+      else if (set.hoursAre === "most") t.hoursAre = "most";
+      else return no("hoursAre", NO.hoursAre);
+    }
+    if (has("hoursPer")) {
+      if (blank(set.hoursPer) || set.hoursPer === "month") delete t.hoursPer;
+      else if (set.hoursPer === "week" || set.hoursPer === "job") t.hoursPer = set.hoursPer;
+      else return no("hoursPer", NO.hoursPer);
+    }
+    if (set.hours === "unsure") {
+      for (const k of ["hours", "hoursPer", "hoursAre"] as const) delete t[k];
+      unsure.add("hours");
+    } else if (has("hours") || (t.hours === undefined && !unsure.has("hours"))) {
       const h = hoursIn(set.hours);
       if (!h) return no("hours", NO.hours);
-      if (h > MONEY_LIMITS.hours) return no("hours", NO.tooManyHours);
+      // "10 a week" says itself what they are for: it is read as so many a month.
+      if (SAYS_WHEN.test(typedText(set.hours, 60))) delete t.hoursPer;
+      const [most, say] = t.hoursPer === "job" ? [MONEY_LIMITS.jobHours, NO.tooManyJobHours] : t.hoursPer ? [MONEY_LIMITS.weekHours, NO.tooManyWeekHours] : [MONEY_LIMITS.hours, NO.tooManyHours];
+      if (h > most) return no("hours", say);
       t.hours = h;
+      unsure.delete("hours");
     }
     if (has("minHours")) {
       const h = blank(set.minHours) ? 0 : hoursIn(set.minHours);
@@ -94,7 +138,7 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
       if (h) t.minHours = h;
       else delete t.minHours;
     }
-    if ((t.minHours ?? 0) > t.hours) return no("minHours", NO.minHours(t.hours));
+    if (t.hours !== undefined && (t.minHours ?? 0) > t.hours) return no("minHours", NO.minHours(t.hours));
   }
 
   // From when, and until when.
@@ -122,7 +166,9 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
       const n = monthsIn(set.months);
       const bad = wrongMonths(n);
       if (bad) return no("months", bad);
-      t.until = lastDayOf(t.start ?? `${monthOf(x.today)}-01`, n!);
+      // After a part of a month, so many full ones.
+      const full = set.first && !blank(plain(set.first).full) ? dayIn(plain(set.first).full, false, x.today) : has("first") ? null : t.first?.full;
+      t.until = lastDayOf(full ?? t.start ?? `${monthOf(x.today)}-01`, n!);
     }
   }
   if (t.kind === "project" && !t.until) return no("until", NO.projectEnds);
@@ -165,13 +211,47 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
         if (n > MONEY_LIMITS.notice) return no("early", NO.noticeLong);
         t.early = n;
       }
+      if (t.early !== undefined) delete t.optOut;
     }
+    if (has("optOut")) {
+      if (blank(set.optOut)) delete t.optOut;
+      else {
+        const d = dayIn(set.optOut, false, t.start && t.start > x.today ? t.start : x.today);
+        if (!d) return no("optOut", NO.day);
+        t.optOut = d;
+        for (const k of ["early", "earlyFrom"] as const) delete t[k];
+        unsure.delete("early");
+      }
+    }
+    if (t.optOut && t.until && t.optOut > t.until) return no("optOut", NO.optOut(t.until, x.today));
+    if (has("cut")) {
+      if (blank(set.cut)) delete t.cut;
+      else {
+        const n = daysIn(set.cut);
+        if (n === null) return no("cut", NO.notice);
+        if (n > MONEY_LIMITS.notice) return no("cut", NO.noticeLong);
+        t.cut = n;
+      }
+    }
+    if (has("first") && t.kind === "retainer") {
+      if (blank(set.first)) delete t.first;
+      else {
+        const r = priceIn(plain(set.first).amount, { kind: "retainer", every: 1, name: x.name });
+        if (typeof r === "string") return no("first", r);
+        const at = plain(set.first).full;
+        const full = blank(at) ? undefined : dayIn(at, false, x.today);
+        if (full === null) return no("first", NO.day);
+        t.first = { cents: r.cents, ...(full ? { full } : {}) };
+      }
+    }
+    if (t.first && !t.start) return no("start", NO.workStarts);
+    if (t.first?.full && t.first.full <= t.start!) return no("first", NO.full(t.start!, x.today));
     if (t.until) {
       delete t.next;
       unsure.delete("next");
       if (t.then !== "renews") delete t.renewMonths;
     } else {
-      for (const k of ["then", "renewMonths", "early", "earlyFrom"] as const) delete t[k];
+      for (const k of ["then", "renewMonths", "early", "earlyFrom", "optOut"] as const) delete t[k];
       unsure.delete("early");
       if (has("next")) {
         unsure.delete("next");
@@ -229,11 +309,41 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     else if (isKey(WANT_WORDS, set.want)) t.want = set.want;
     else return no("want", NO.want);
   }
-  if (has("share")) {
-    const s = nameIn(set.share);
-    if (s.length > MONEY_LIMITS.share) return no("share", NO.shareLong);
-    if (s) t.share = s;
-    else delete t.share;
+  if (t.kind === "project") {
+    if (has("payments")) {
+      const p = set.payments;
+      if (blank(p) || p === "end" || (Array.isArray(p) && !p.length)) delete t.payments;
+      else if (p === "start" || p === "half") t.payments = p;
+      else if (!Array.isArray(p)) return no("payments", NO.payments);
+      else if (p.length > MONEY_LIMITS.payments) return no("payments", NO.paymentsMany);
+      else {
+        const list: { on: string; cents: number | null }[] = [];
+        for (const one of p) {
+          const on = dayIn(plain(one).on, false, t.start && t.start > x.today ? t.start : x.today);
+          if (!on) return no("payments", NO.payDay);
+          const r = blank(plain(one).amount) ? null : priceIn(plain(one).amount, { kind: "project", name: x.name });
+          if (typeof r === "string") return no("payments", r);
+          list.push({ on, cents: r?.cents || null });
+        }
+        // One left blank is the rest of the price.
+        const rest = t.cents - list.reduce((n, l) => n + (l.cents ?? 0), 0);
+        const open = list.filter((l) => l.cents === null);
+        if (open.length > 1 || (open.length && rest <= 0)) return no("payments", NO.payAll);
+        if (open.length) open[0].cents = rest;
+        t.payments = list.sort((a, b) => a.on.localeCompare(b.on)).map((l) => ({ on: l.on, cents: l.cents! }));
+      }
+    }
+    if (typeof t.payments === "string" && !t.start) return no("start", NO.workStarts);
+    if (Array.isArray(t.payments)) {
+      const all = t.payments.reduce((n, p) => n + p.cents, 0);
+      if (Math.abs(all - t.cents) >= 100) return no("payments", NO.paySum(all, t.cents));
+    }
+  }
+  if (has("note")) {
+    const s = nameIn(set.note);
+    if (s.length > MONEY_LIMITS.note) return no("note", NO.noteLong);
+    if (s) t.note = s;
+    else delete t.note;
   }
   // Nobody said how much notice: that is not known, which is not the same as none.
   if (!was && t.kind !== "project" && !has("notice")) unsure.add("notice");
@@ -260,15 +370,15 @@ function partsOf(was: Partial<BookTerm>, sent: TermInput, x: { id: string; name:
   const filled: BookTerm = { cents: 1, ...(kind === "hourly" ? { hours: MONEY_LIMITS.hours } : {}), ...(kind === "project" ? { until: "2099-12-31" } : {}), ...was, id: x.id, kind: was.kind ?? kind };
   const r = readTerm(filled, sent, x);
   if (!r.ok) return r;
-  const parts: Partial<Record<keyof TermInput, (keyof BookTerm)[]>> = { amount: ["cents"], months: ["until"], notice: ["notice", "unsure"], early: ["early", "earlyFrom", "unsure"], next: ["next", "unsure"], signed: ["signed", "unsigned"], unsigned: ["signed", "unsigned"] };
+  const parts: Partial<Record<keyof TermInput, (keyof BookTerm)[]>> = { amount: ["cents"], months: ["until"], notice: ["notice", "unsure"], early: ["early", "earlyFrom", "optOut", "unsure"], optOut: ["optOut", "early", "earlyFrom", "unsure"], hours: ["hours", "hoursPer", "hoursAre", "unsure"], share: ["share", "shareCents"], shareAbout: ["shareCents"], next: ["next", "unsure"], signed: ["signed", "unsigned"], unsigned: ["signed", "unsigned"] };
   const keys = Object.keys(sent).filter((k) => sent[k as keyof TermInput] !== undefined).flatMap((k) => parts[k as keyof TermInput] ?? [k as keyof BookTerm]);
   return { ok: true, set: Object.fromEntries(keys.map((k) => [k, r.term[k]])) };
 }
-const FACTS = ["kind", "cents", "hours", "minHours", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "next", "steps", "unsigned", "signed", "want", "share", "unsure", "off", "replaces", "replacesToo", "left", "deal", "fresh", "moved", "begun", "told", "won", "saw", "paper", "revoked"] as const;
+const FACTS = ["kind", "cents", "hours", "minHours", "hoursPer", "hoursAre", "payments", "shareCents", "optOut", "first", "cut", "note", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "next", "steps", "unsigned", "signed", "want", "share", "unsure", "off", "replaces", "replacesToo", "left", "deal", "fresh", "moved", "begun", "told", "won", "saw", "paper", "revoked"] as const;
 /** The same agreement, whatever it is called. */
 const same = (a: BookTerm, b: BookTerm) => FACTS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 /** The same agreement told again: what they pay, from when and until when. How it came in, what it takes the place of and a day Merlin filled in don't count. */
-export const sameTerms = (a: BookTerm, b: BookTerm): boolean => (["kind", "cents", "hours", "minHours", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "steps", "unsigned"] as const).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k])) && ((x, y) => x === y)(sureNext(a), sureNext(b));
+export const sameTerms = (a: BookTerm, b: BookTerm): boolean => (a.cents > 0 || a.share === b.share) && (["kind", "cents", "hours", "minHours", "hoursPer", "payments", "shareCents", "optOut", "first", "cut", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "steps", "unsigned"] as const).every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k])) && ((x, y) => x === y)(sureNext(a), sureNext(b));
 const sureNext = (t: BookTerm) => (t.unsure?.includes("next") ? undefined : t.next);
 
 /* ---------- who a client is ---------- */
@@ -322,7 +432,7 @@ const startMonth = (t: BookTerm) => (t.start ? monthOf(t.start) : null);
 
 /* ---------- a tap ---------- */
 
-const PARTS: readonly TermField[] = ["kind", "amount", "hours", "minHours", "every", "start", "until", "months", "then", "renewMonths", "notice", "early", "next", "steps", "signed", "unsigned", "want", "share"];
+const PARTS: readonly TermField[] = ["kind", "amount", "hours", "minHours", "every", "start", "until", "months", "then", "renewMonths", "notice", "early", "next", "steps", "signed", "unsigned", "want", "share", "shareAbout", "payments", "optOut", "hoursAre", "hoursPer", "first", "cut", "note"];
 /** What a form can send and nothing else, a long text cut. What is neither text nor a number is there as a "?", which no reader takes, so it is asked for again. */
 function setOf(raw: unknown): TermInput {
   const one = (v: unknown) => (v === null || typeof v === "boolean" || typeof v === "number" ? v : typeof v === "string" ? v.slice(0, 3 * MONEY_LIMITS.share) : "?");
@@ -331,7 +441,9 @@ function setOf(raw: unknown): TermInput {
   for (const k of PARTS) {
     if (!Object.hasOwn(from, k) || from[k] === undefined) continue;
     const v = from[k];
-    out[k] = k !== "steps" || v === null ? one(v) : (Array.isArray(v) ? v : [null]).slice(0, MONEY_LIMITS.steps + 1).map((s) => ({ from: one(plain(s).from), amount: one(plain(s).amount) }));
+    if (k === "payments" && Array.isArray(v)) out[k] = v.slice(0, MONEY_LIMITS.payments + 1).map((p) => ({ on: one(plain(p).on), ...(plain(p).amount === undefined ? {} : { amount: one(plain(p).amount) }) }));
+    else if (k === "first" && v !== null) out[k] = { amount: one(plain(v).amount), ...(blank(plain(v).full) ? {} : { full: one(plain(v).full) }) };
+    else out[k] = k !== "steps" || v === null ? one(v) : (Array.isArray(v) ? v : [null]).slice(0, MONEY_LIMITS.steps + 1).map((s) => ({ from: one(plain(s).from), amount: one(plain(s).amount) }));
   }
   return out as TermInput;
 }
@@ -443,11 +555,11 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
     const all = underneath(c.terms, t, today).filter((x) => !x.left && !(x.deal && t.deal && x.deal !== t.deal) && same(x));
     if (all.length !== 1) return t;
     const [x] = all;
-    const { deal, won, saw, paper, told, share } = x;
+    const { deal, won, saw, paper, told, share, shareCents, note } = x;
     const known = t.unsure?.includes("notice") && !x.unsure?.includes("notice");
     const unsure = known ? t.unsure!.filter((u) => u !== "notice") : t.unsure;
     const { unsure: _unsure, ...rest } = t;
-    return { ...(deal ? { deal, won, saw } : {}), ...(paper ? { paper } : {}), ...(told ? { told } : {}), ...(share ? { share } : {}), ...rest, ...(known && x.notice !== undefined ? { notice: x.notice } : {}), ...(unsure?.length ? { unsure } : {}), id: x.id };
+    return { ...(deal ? { deal, won, saw } : {}), ...(paper ? { paper } : {}), ...(told ? { told } : {}), ...(share && (!t.share || t.share === share) ? { share, ...(shareCents ? { shareCents } : {}) } : {}), ...(note ? { note } : {}), ...rest, ...(known && x.notice !== undefined ? { notice: x.notice } : {}), ...(unsure?.length ? { unsure } : {}), id: x.id };
   };
   /**
    * A won deal's agreement with what its accepted proposal had besides the first fee: the later fees count from its first month,
@@ -670,7 +782,7 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
           {
             kind,
             amount: !blank(set.amount) ? set.amount : cents === null ? "" : cents / 100,
-            ...(kind === "hourly" ? { hours: like!.hours, minHours: like!.minHours ?? null } : { every: (like?.every ?? 1) as 1 }),
+            ...(kind === "hourly" ? { hours: like!.hours ?? "unsure", minHours: like!.minHours ?? null, hoursPer: like!.hoursPer ?? null, hoursAre: like!.hoursAre ?? null } : { every: (like?.every ?? 1) as 1 }),
             start: from,
             months,
             ...(!open && then ? { then } : {}),
@@ -679,7 +791,9 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
             ...(!open && like?.early !== undefined ? { early: like.unsure?.includes("early") ? "unsure" : like.early } : {}),
             ...(steps.length ? { steps: steps.map((s) => ({ from: s.from, amount: s.cents / 100 })) } : {}),
             ...(set.signed ? { signed: set.signed } : {}),
-            ...(like?.share ? { share: like.share } : {}),
+            ...(like?.share ? { share: like.share, shareAbout: like.shareCents ? like.shareCents / 100 : null } : {}),
+            ...(like?.cut !== undefined ? { cut: like.cut } : {}),
+            ...(like?.note ? { note: like.note } : {}),
           },
           { id: told?.id ?? (k ? `${ids.term}_${k + 1}` : ids.term), name: c.name, today },
         );
@@ -1029,14 +1143,17 @@ export function dealWith(d: SourceDeal, said: TermInput, set: TermInput, extra: 
   const once = kind === "project";
   let cents = d.cents;
   const all = { ...said, ...set };
-  if (blank(all.amount)) cents = 0;
+  // A share alone, or hours nobody knows yet or for a whole job, say nothing about a month: the proposal waits for a price.
+  const unknown = (kind === "hourly" && (all.hours === "unsure" || all.hoursPer === "job")) || (!!parts.set.share && !(centsNow(all.amount) > 0));
+  if (blank(all.amount) || unknown) cents = 0;
   else if (!blank(set.amount) || !blank(set.hours) || !blank(set.every)) {
     const every = Number(all.every) || 1;
     const how = once ? "project" : kind === "hourly" ? "hourly" : "retainer";
     const r = priceIn(all.amount, { kind: how, every, name });
     if (typeof r === "string") return { say: r, field: "amount" };
     // A proposal counts by the month: an hour's price at its usual hours, a quarter's as a third.
-    const hours = kind === "hourly" ? hoursIn(all.hours) : null;
+    const typedHours = kind === "hourly" ? hoursIn(all.hours) : null;
+    const hours = typedHours === null ? null : monthHours(typedHours, all.hoursPer === "week" && !SAYS_WHEN.test(typedText(all.hours, 60)) ? "week" : undefined);
     if (kind === "hourly" && !hours) return { say: NO.hours, field: "hours" };
     cents = hours ? Math.round(r.cents * hours) : once ? r.cents : Math.round(r.cents / every);
     if (!(cents > 0)) return { say: once ? NO.project : hours ? NO.hour : NO.amount(name), field: "amount" };

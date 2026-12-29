@@ -36,8 +36,12 @@ export type WantNext = "retainer" | "project" | "nothing";
 export interface BookTerm extends MoneyTerm {
   unsure?: TermField[];
   want?: WantNext;
-  /** A share of revenue or a bonus on top of the fee, in plain words, at most 120 letters. Counted nowhere: one line on the client. */
+  /** A share of revenue or a bonus, on top of the fee or alone, in plain words, at most 120 letters. It counts only by `shareCents`, and then as forecast. */
   share?: string;
+  /** hourly: the hours are the most there can be, not the usual ones. */
+  hoursAre?: "most";
+  /** "Anything else to remember?", at most 200 letters: one line on the client, counted nowhere. */
+  note?: string;
   /** The deal it came with (PipelineEntry.id). It counts while that deal is won, and goes when the win is taken back. */
   deal?: string;
   /** A win exactly as the Pipeline has it, which nobody has looked at in Money yet: "Looks right", or any change to it, takes this off. */
@@ -144,7 +148,7 @@ export interface MoneyTap {
 
 /* ---------- one agreement, as a form sends it ---------- */
 
-export type TermField = "kind" | "amount" | "hours" | "minHours" | "every" | "start" | "until" | "months" | "then" | "renewMonths" | "notice" | "early" | "next" | "steps" | "signed" | "unsigned" | "want" | "share";
+export type TermField = "kind" | "amount" | "hours" | "minHours" | "every" | "start" | "until" | "months" | "then" | "renewMonths" | "notice" | "early" | "next" | "steps" | "signed" | "unsigned" | "want" | "share" | "shareAbout" | "payments" | "optOut" | "hoursAre" | "hoursPer" | "first" | "cut" | "note";
 
 /**
  * What the member typed or tapped. Send only the parts that were touched: a part left out stays as it is, null clears it. So two
@@ -154,9 +158,13 @@ export interface TermInput {
   kind?: PayKind;
   /** retainer: each billing cycle. project: the whole project. hourly: one hour. */
   amount?: string | number;
-  /** hourly: hours in a usual month, and the fewest they pay for. */
+  /** hourly: hours in a usual month, and the fewest they pay for. "unsure": not known yet, so they count nothing until they are. */
   hours?: string | number | null;
   minHours?: string | number | null;
+  /** hourly: the most there can be ("most"), or the usual ones. Null: usual. */
+  hoursAre?: "usual" | "most" | null;
+  /** hourly: a month, a week or the whole job. Null: a month. */
+  hoursPer?: "month" | "week" | "job" | null;
   /** retainer: months in a billing cycle. */
   every?: 1 | 3 | 6 | 12 | null;
   /** The first day of work, or its month ("2027-02" is the 1st). Null: before this month. */
@@ -182,8 +190,20 @@ export interface TermInput {
   unsigned?: boolean;
   /** A project: "What do you want next?" */
   want?: WantNext;
-  /** A share of revenue or a bonus on top, in their own words. Null clears it. */
+  /** "Anything on top of the fee?" A share of revenue or a bonus, in their own words. With an amount of 0 it is all they pay. Null clears it. */
   share?: string | null;
+  /** "About how much a month?" Forecast only. */
+  shareAbout?: string | number | null;
+  /** A project: "When do they pay?" On set dates: each day and its amount, and one left blank is the rest. Null: at the end. */
+  payments?: "end" | "start" | "half" | { on: string; amount?: string | number | null }[] | null;
+  /** The one day they may opt out by, inside a locked time. */
+  optOut?: string | null;
+  /** Another first payment. `full`: the day the full months start, when it pays for a part of one before them. */
+  first?: { amount: string | number; full?: string | null } | null;
+  /** They may cut the hours, with this notice, in days or as typed. */
+  cut?: string | number | null;
+  /** "Anything else to remember?" */
+  note?: string | null;
 }
 
 /* ---------- what a page is worked out from ---------- */
@@ -747,7 +767,7 @@ export interface SowRow {
 /** A button under a question. `set` is what it puts on the agreement. */
 export interface SowChoice {
   label: string;
-  set: Partial<BookTerm> & { name?: string; months?: number; weeks?: number };
+  set: Partial<BookTerm> & { name?: string; months?: number; weeks?: number; later?: { month: number; cents: number } };
   page?: number;
   words?: string;
 }
@@ -802,6 +822,8 @@ export interface SowDraft {
     steps?: { month: number; cents: number }[];
     earlyAfter?: { n: number; unit: "day" | "week" | "month" | "year" };
     once?: number;
+    /** What a project pays on its first day, on its last, and on days between (YYYY-MM-DD). */
+    pay?: { at: string; cents: number }[];
   };
   rows: SowRow[];
   asks: SowAsk[];
