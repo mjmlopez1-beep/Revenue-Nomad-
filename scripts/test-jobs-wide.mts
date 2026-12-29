@@ -153,7 +153,8 @@ writeFileSync(
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { labelOnly, abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { labelOnly, LABEL_PATTERNS, abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { FULL_TIME_TELLS, bodyWork } = await import("../lib/crawler/score");
 const { holdWide, WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
 const { GTM_TITLES, hirebaseRow, INDEED_SEARCHES, INTERIM_TITLES, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
 const { LIBRARY, throughFirecrawl, throughScan, withThrough } = await import("../lib/scan/through");
@@ -627,6 +628,40 @@ cards = [
   ]) eq(`labeled contract and honest, kept: ${title}, ${text}`, verdict(title, text), "kept");
   for (const title of ["Fractional Head of Sales", "Interim VP of Sales", "VP of Sales (Contract)"]) eq(`a title that says so stays as it was: ${title}`, verdict(title, "Lead our sales team. $160,000 - $190,000 per year. Benefits: 401(k)."), "kept");
   eq("no text read says nothing", labelOnly(""), "only its label says contract");
+  for (const list of ["Medical, dental and vision coverage", "health, dental, vision and mental health insurance", "health & dental insurance", "Health, dental, and life insurance", "medical dental vision benefits", "healthcare coverage", "vision, insurance"]) eq(`a list of benefits is read: ${list}`, LABEL_PATTERNS.BENEFITS.test(list), true);
+
+  /* a long text never holds up the web process: each pattern's own words, over and over, 20,000 characters, ending in no match */
+  const LONG = 20_000;
+  const MOST_MS = 200;
+  const long = (unit: string) => unit.repeat(Math.ceil(LONG / unit.length)).slice(0, LONG - 3) + " zq";
+  const joins = [" ", ", ", ",", "-", " - ", " and ", ", and ", " & ", "/", ". ", ": ", " to "];
+  const more = ["30", "$30k", "$165,000", "no", "a-b", "401(k", "<", "<p"];
+  const wordsIn = (re: RegExp) => [...new Set([...(re.source.replace(/\\[a-zA-Z]/g, " ").match(/[a-z]{2,}/gi) ?? []), ...more])];
+  const slowest = (ws: string[], read: (t: string) => unknown) => {
+    let worst = { ms: 0, unit: "" };
+    const units = [...joins.flatMap((j) => [...ws.map((w) => w + j), ws.join(j) + j]), ...ws.map((w, i) => `${w}, ${ws[(i + 1) % ws.length]} and 30 - `)];
+    for (const unit of units) {
+      const t = long(unit);
+      const once = () => { const a = performance.now(); read(t); return performance.now() - a; };
+      // A busy machine can stall one reading, so a slow one is timed twice more. A slow pattern is slow every time.
+      let ms = once();
+      if (ms >= MOST_MS) ms = Math.min(ms, once(), once());
+      if (ms > worst.ms) worst = { ms, unit };
+      if (ms >= MOST_MS) break;
+    }
+    return worst;
+  };
+  const quick = (name: string, ws: string[], read: (t: string) => unknown) => {
+    const { ms, unit } = slowest(ws, read);
+    check(`20,000 characters under ${MOST_MS} ms: ${name}`, ms < MOST_MS, `${Math.round(ms)} ms on ${JSON.stringify(unit.slice(0, 40))}`);
+  };
+  const eachRead = (re: RegExp) => (t: string) => (re.global ? [...t.matchAll(re)].length : re.test(t));
+  eq('"health, " 28 times is read, and says nothing', labelOnly("health, ".repeat(28)), "only its label says contract");
+  quick('"health, " to the end', ["health"], labelOnly);
+  for (const [name, re] of Object.entries(LABEL_PATTERNS)) quick(name, wordsIn(re), eachRead(re));
+  quick("FULL_TIME_TELLS", wordsIn(FULL_TIME_TELLS), eachRead(FULL_TIME_TELLS));
+  quick("bodyWork", ["this", "the role is", "fractional", "contract", "seeking a", "independent contractor", "6 month", ...more], bodyWork);
+  quick("the whole reading", [...new Set(Object.values(LABEL_PATTERNS).flatMap(wordsIn))], labelOnly);
 
   /* no text yet: it waits; read once, and a refused one is never bought again */
   const [was, wasTagged] = [[supply, cards] as const, tagged];

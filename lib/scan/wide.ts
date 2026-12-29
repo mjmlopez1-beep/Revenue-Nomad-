@@ -221,7 +221,7 @@ const yearlyPay = (t: string): boolean => YEARLY.some((re) => [...t.matchAll(re)
 const PRODUCT = /\b(?:(?:health|medical|dental|vision|life|disability)(?: insurance| benefits| coverage)?|employee benefits|pto|401\s?\(?k\)?) (?:software|platforms?|compan(?:y|ies)|industry|providers?|carriers?|markets?|products?|brokers?|startups?|sector|administration)\b/gi;
 /** What an employer gives its employees. */
 const BENEFITS = new RegExp(
-  "(?:\\b401\\s?\\(?k\\)?|\\b403\\s?\\(?b\\)?|\\b(?:health(?:care)?|medical|dental|vision|life|disability)(?:,? (?:and |& )?(?:health|medical|dental|vision|life|disability)|,)* (?:insurance|coverage|benefits)\\b|\\b(?:dental|vision) plans?\\b|\\b(?:medical|health), dental\\b|\\bpaid (?:time[- ]off|vacation|holidays?|sick|leave|parental|family)\\b|\\bpto\\b|\\b(?:parental|maternity) leave\\b|\\bunlimited (?:vacation|time off)\\b|\\b(?:employee|full|comprehensive|competitive|great|generous|excellent) benefits\\b|\\bbenefits package\\b|\\bplus (?:equity|benefits)\\b|\\bcompetitive (?:base )?salary\\b)",
+  "(?:\\b401\\s?\\(?k\\)?|\\b403\\s?\\(?b\\)?|\\b(?:health(?:care)?|medical|dental|vision|life|disability)(?:,? (?:and |& )?(?:health|medical|dental|vision|life|disability))*,? (?:insurance|coverage|benefits)\\b|\\b(?:dental|vision) plans?\\b|\\b(?:medical|health), dental\\b|\\bpaid (?:time[- ]off|vacation|holidays?|sick|leave|parental|family)\\b|\\bpto\\b|\\b(?:parental|maternity) leave\\b|\\bunlimited (?:vacation|time off)\\b|\\b(?:employee|full|comprehensive|competitive|great|generous|excellent) benefits\\b|\\bbenefits package\\b|\\bplus (?:equity|benefits)\\b|\\bcompetitive (?:base )?salary\\b)",
   "i",
 );
 /** "No health insurance, 401(k) or paid time off": from there to the sentence's end, nothing is given. */
@@ -231,15 +231,28 @@ const FEW = "(?:[1-9]|1\\d|2\\d|30|a few|two|three|four|five|six|eight|ten|twelv
 const FEW_HOURS = new RegExp(`\\b${FEW}(?:\\s*(?:-|to)\\s*${FEW})?\\s+(?:hours?|hrs?)\\s*(?:\\/|per|an?|each)\\s*(?:week|wk|month)\\b`, "i");
 const OF_THE_WORK = /\b(?:role|position|engagement|commitment|contract|requires?|needs?|seeking|hiring|looking for|approximately|expect(?:ed)?)\b/i;
 const TYPE_LINE = /\b(?:(?:job|employment|contract|engagement|position|work) type|commitment|engagement|employment|schedule)\s*:\s*(?:part[- ]time|contract(?:or)?|freelance|temporary|1099|fractional|interim)\b|\bcontract (?:length|duration|term)\s*:|(?:^|[.!?]\s+)(?:part[- ]time|contract|freelance)\s*(?:[,.(;]|$)/i;
+const PART_TIME = /\bpart[- ]time\b/gi;
+const CONTRACT_LEADER = /\bcontract (?=(?:c[a-z]o|chief|vp|vice president|head|director|leader)\b)/gi;
+const HOURS_SAVED = /\b(?:sav(?:e|es|ing)|free(?:s|ing)? up|meetings?|training)\b/i;
+/** Every pattern above that reads a posting's own text, so the check can time each one: a long posting must never hold up the web process. */
+export const LABEL_PATTERNS: Record<string, RegExp> = {
+  ...Object.fromEntries(YEARLY.map((re, i) => [`YEARLY ${i + 1}`, re])),
+  NOT_PAY, PRODUCT, BENEFITS, NONE_GIVEN, FEW_HOURS, OF_THE_WORK, TYPE_LINE, PART_TIME, CONTRACT_LEADER, HOURS_SAVED,
+};
 /** The posting's own sentence says this work is part-time or on contract. */
 function saysSo(t: string): boolean {
   // "A part-time CRO" and "a contract Head of Sales" are said the way "a fractional CRO" is.
-  const same = t.replace(/\bpart[- ]time\b/gi, "fractional").replace(/\bcontract (?=(?:c[a-z]o|chief|vp|vice president|head|director|leader)\b)/gi, "fractional ");
-  return !!bodyWork(t) || !!bodyWork(same) || TYPE_LINE.test(t) || sentencesOf(t).some((s) => FEW_HOURS.test(s) && OF_THE_WORK.test(s) && !/\b(?:sav(?:e|es|ing)|free(?:s|ing)? up|meetings?|training)\b/i.test(s));
+  const same = t.replace(PART_TIME, "fractional").replace(CONTRACT_LEADER, "fractional ");
+  return !!bodyWork(t) || !!bodyWork(same) || TYPE_LINE.test(t) || sentencesOf(t).some((s) => FEW_HOURS.test(s) && OF_THE_WORK.test(s) && !HOURS_SAVED.test(s));
 }
+/** A "<" with no ">" after it opens no tag. Left in, a long run of them is read again from each one to the end. */
+const noOpenTag = (t: string) => {
+  const from = t.lastIndexOf(">") + 1;
+  return t.slice(0, from) + t.slice(from).replace(/</g, " ");
+};
 /** A job board tags ordinary jobs "contract" and "part-time" (reviewer, Dec 2026). When only its label says so, the posting's own text has to agree: why it does not, or null. */
 export function labelOnly(text: unknown): "a yearly salary" | "full-time job" | "only its label says contract" | null {
-  const t = plain(String(text ?? "")).replace(/[\u2010-\u2015]/g, "-").replace(/\u2019/g, "'");
+  const t = noOpenTag(plain(noOpenTag(String(text ?? "")))).replace(/[\u2010-\u2015]/g, "-").replace(/\u2019/g, "'");
   if (yearlyPay(t)) return "a yearly salary";
   if (sentencesOf(t).map((s) => s.replace(PRODUCT, " ").replace(NONE_GIVEN, " ")).some((s) => BENEFITS.test(s) || FULL_TIME_TELLS.test(s))) return "full-time job";
   return saysSo(t) ? null : "only its label says contract";
