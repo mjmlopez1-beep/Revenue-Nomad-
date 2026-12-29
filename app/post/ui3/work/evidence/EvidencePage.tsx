@@ -88,7 +88,6 @@ async function matchFor(companyId: string): Promise<{ cases: RankedCase[]; skipp
 
 export function Ui3Evidence() {
   const c = useApp();
-  const open = evidenceOpen(c.me.plan);
   // The two-page case studies (RN_CASES, lib/cases): the whole page is theirs, and Free makes one.
   if (c.me.cases)
     return (
@@ -96,6 +95,7 @@ export function Ui3Evidence() {
         <CaseBank />
       </WorkMain>
     );
+  const open = evidenceOpen(c.me.plan);
   if (!open)
     return (
       <WorkMain group="Work" title="Evidence Bank" cls="w3-ev">

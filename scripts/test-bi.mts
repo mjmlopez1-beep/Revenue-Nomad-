@@ -331,6 +331,8 @@ try {
     await walk("first", "biEmpty", w, async (p) => {
       // Set-up opens by itself once, for the first of these widths.
       if (w === 1440) {
+        // Set-up opens a moment after the page does. A headline that never comes still fails.
+        await p.waitForFunction(() => document.querySelector("h1")?.innerText.startsWith("Know months ahead"), null, { timeout: 10_000 }).catch(() => null);
         is("a first visit opens on the example", await words(p, "h1"), "Know months ahead when your income will drop.");
         is("the example fits", await fits(p), []);
         await p.getByRole("button", { name: "Not now" }).click();

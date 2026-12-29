@@ -762,5 +762,8 @@ export function uncountedOf(entries: readonly PipelineRec[], today: string): { r
     return !!d && !(d.cents > 0);
   });
   if (!recs.length) return null;
-  return { recs, button: `${recs.some((r) => !r.once && !r.value) ? "Add a price" : "Add a start month"} to ${count(recs.length, "proposal")}` };
+  // Each lacks something else: the sheet behind it says what.
+  const blank = recs.filter((r) => !r.once && !r.value).length;
+  const all = count(recs.length, "proposal");
+  return { recs, button: blank === recs.length ? `Add a price to ${all}` : blank ? `Finish ${all}` : `Add a start month to ${all}` };
 }

@@ -950,7 +950,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     renewals,
     proposals,
     growth,
-    uncounted: blank.length ? { words: uncountedWords(blank.length, blank.some((d) => !(d.cents > 0)) ? ADD_PRICE : ADD_START), deals: blank.map((d) => ({ id: d.id, face: faceOf(d) })) } : null,
+    uncounted: blank.length ? { words: uncountedWords(blank.length, blank.every((d) => !(d.cents > 0)) ? ADD_PRICE : blank.some((d) => !(d.cents > 0)) ? null : ADD_START), deals: blank.map((d) => ({ id: d.id, face: faceOf(d) })) } : null,
     late,
     leftOut: out.length ? { words: leftOutWords(out.length), deals: out.map(dealView) } : null,
     drafts: papers.length ? withReplaces(papers, looks.map((l) => l.client), today) : papers,

@@ -200,7 +200,7 @@ console.log("\nEvery Open in Gmail");
   check("one place builds Gmail's compose link (lib/moveNote.ts gmailLink); every other page and the server call it", composeHere.join() === "lib/moveNote.ts", composeHere);
   check("nothing asks for a compose link with no address", files.every((f) => !/gmailLink\(null|gmailComposeUrl\(null|gmailLink\(""|gmailComposeUrl\(""/.test(src(f))), files.filter((f) => /gmailLink\(null|gmailComposeUrl\(null/.test(src(f))));
   const sites = files.filter((f) => /Open in Gmail/.test(src(f).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")) && f.startsWith("app/"));
-  const expected = ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/Activity.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/ActNow.tsx", "app/post/ui3/PersonCard.tsx", "app/post/ui3/CompanyPeople.tsx", "app/post/ui3/work/workflows/WorkflowsPage.tsx", "app/post/network/WarmPaths.tsx", "app/post/PeerSheets.tsx", "app/post/ui3/JourneyInvite.tsx", "app/post/ui3/warm2/Notes.tsx"];
+  const expected = ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/Activity.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/ActNow.tsx", "app/post/ui3/PersonCard.tsx", "app/post/ui3/CompanyPeople.tsx", "app/post/ui3/work/workflows/WorkflowsPage.tsx", "app/post/network/WarmPaths.tsx", "app/post/PeerSheets.tsx", "app/post/ui3/JourneyInvite.tsx", "app/post/ui3/warm2/Notes.tsx", "app/post/ui3/work/evidence/cases/Use.tsx"];
   check("the call sites are the ones audited (no new Open in Gmail without this check)", expected.every((f) => sites.includes(f)) && sites.every((f) => expected.includes(f)), { sites, expected });
   for (const f of sites) {
     const s = src(f);
@@ -208,8 +208,10 @@ console.log("\nEvery Open in Gmail");
     const guarded = /\{gmail \?|const g = who\.email && !onMerlin \? gmailLink\([^\n]*\) : null;[\s\S]*\{g \? \(\s*<a [^>]*data-w2-send="open"|\{live \? null : gmail \? \(|\{gmail &&|gmailLink\(.*\) \? \(|gmailComposeUrl\(.*\) \? \(|\{v\.gmail \?|\|\| gmailLink\(/.test(s);
     const honest = /<NoEmail\b|noEmailWords\(/.test(s); // owner audit 2026-12-03: NoEmail now takes its props on several lines
     // The invite step asks for the address there and then (Merlin sends the invite to it), which says more than "No email on file".
-    const asks = f === "app/post/ui3/JourneyInvite.tsx" && /\{asks && !sent && \(\s*<>\s*<EmailInvite /.test(s);
-    check(`${f}: Open in Gmail only with an address, "No email on file" otherwise`, guarded && (honest || asks), { guarded, honest, asks });
+    // A case study's follow-up has the address in a box of its own: Gmail opens only with one in it.
+    const box = f === "app/post/ui3/work/evidence/cases/Use.tsx" && /const g = gmailLink\(mail, note\.subject, note\.body\);[\s\S]*<input [^>]*type="email" value=\{mail\}[\s\S]*\{g \? \(\s*<a [^>]*href=\{g\}/.test(s);
+    const asks = box || (f === "app/post/ui3/JourneyInvite.tsx" && /\{asks && !sent && \(\s*<>\s*<EmailInvite /.test(s));
+    check(`${f}: Open in Gmail only with an address, "No email on file" otherwise`, (guarded || box) && (honest || asks), { guarded, honest, asks });
   }
   check("Copy note stays on every drafted note: the note sheet, the follow-up, the send sheet, Warm Paths, Act now, the person view", ["app/post/MoveNote.tsx", "app/post/FollowUpSheet.tsx", "app/post/send/Send.tsx", "app/post/ui3/Warm.tsx", "app/post/ui3/ActNow.tsx", "app/post/ui3/PersonCard.tsx", "app/post/network/WarmPaths.tsx", "app/post/ui3/CompanyPeople.tsx"].every((f) => /Copy note/.test(src(f))));
   const ways = src("app/post/network/Ways.tsx");

@@ -397,7 +397,7 @@ console.log("\nWhat a proposal adds to the money");
   check("...a project paid once is in neither total, so none is ever said to be out of it", best(paid, "2026-12-24") === 0 && P.inDoubt(paid, MONDAY) && TD.todayCards([paid], ctx(MONDAY, { money: true }))[0].line === "$15,000 once now counts in December.", TD.todayCards([paid], ctx(MONDAY, { money: true })));
   check("no price, or no start month: one button says what is missing", un?.button === "Add a price to 1 proposal" && month?.button === "Add a start month to 1 proposal" && TD.uncountedOf([lark], MONDAY) === null, [un, month]);
   const kinds2 = [[rec("Kestrel Bio", "proposal")], [rec("Kestrel Bio", "proposal", { value: 9000 })], [rec("Kestrel Bio", "proposal"), rec("Juniper Field", "proposal")], [rec("Kestrel Bio", "proposal", { value: 9000 }), rec("Juniper Field", "proposal")]].map((list) => TD.uncountedOf(list, MONDAY)!.button);
-  check("...several: a price first, which every start month needs", same(kinds2, ["Add a price to 1 proposal", "Add a start month to 1 proposal", "Add a price to 2 proposals", "Add a price to 2 proposals"]), kinds2);
+  check("...several: what all of them lack, or that they need finishing", same(kinds2, ["Add a price to 1 proposal", "Add a start month to 1 proposal", "Add a price to 2 proposals", "Finish 2 proposals"]), kinds2);
 }
 
 /* ---------- on the server ---------- */
