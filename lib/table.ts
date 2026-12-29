@@ -278,7 +278,8 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
-import { doneLead, isOffer } from "./visitors/lead";
+import { asksOf, awayOf, isOffer } from "./visitors/asks";
+import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
@@ -10884,6 +10885,7 @@ async function fullView(
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
+      ...(lookHomeOn() ? { asks: asksOf(awayOf(prof, nowMs), nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),

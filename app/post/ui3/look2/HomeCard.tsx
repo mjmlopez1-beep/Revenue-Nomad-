@@ -1,16 +1,17 @@
 "use client";
 
 /**
- * Who's looking on Home (RN_LOOK_HOME; which card is the server's, lib/visitors/home.ts). `HomeLead`: someone sent the form on the member's
+ * Who's looking on Home (RN_LOOK_HOME; what each says is the server's, lib/visitors/home.ts, and which one shows is slot.ts). `HomeLead`: someone sent the form on the member's
  * page, above everything until they reply or open the deal. `HomeCard`: one card at most, between Today and Your targets.
  */
 import { useState, type ReactNode } from "react";
 import { useToast } from "../../../ui/shared";
 import { SlackMark } from "../../../ui/ServiceIcon";
 import { shortDay } from "@/lib/pipeline";
-import { firstWord, replyHref, roleAt, type Offer } from "@/lib/visitors/lead";
+import type { Offer } from "@/lib/visitors/asks";
+import { firstWord, replyHref, roleAt } from "@/lib/visitors/lead";
 import { FITS_WORDS, homeWords, howLong, kindWords, sizePlace } from "@/lib/visitors/words";
-import type { HomeCounts } from "@/lib/visitors/home";
+import type { HomeCardData, HomeCounts } from "@/lib/visitors/home";
 import type { LookingRow } from "@/lib/visitors/read";
 import { openPlans } from "../../Billing";
 import { openEvidence } from "../../evidence/open";
@@ -25,6 +26,7 @@ import { Logo, nameOf } from "../Looking";
 import { useNextStep } from "../NextStep";
 import { Av } from "../parts";
 import type { HomeNews } from "./homeNew";
+import { Mark, type MadeUp } from "./stepPics";
 import "../looking.css";
 import "./homeCard.css";
 
@@ -148,11 +150,11 @@ function Counts({ x, low = false }: { x: HomeCounts; low?: boolean }) {
   );
 }
 
-/* ---------- the example ---------- */
+/* ---------- the picture on an ask ---------- */
 
-const EX = [
-  { name: "Birchwell Software", kind: "Software company", site: "birchwell.example", line: "Read your pricing", when: "Today", fits: false },
-  { name: "Dunmere Freight", kind: "Freight company", site: "dunmere.example", line: FITS_WORDS, when: "About page", fits: true },
+const EX: { name: MadeUp; kind: string; line: string; when: string; fits: boolean }[] = [
+  { name: "Birchwell Software", kind: "Software company", line: "Read your pricing", when: "Today", fits: false },
+  { name: "Dunmere Freight", kind: "Freight company", line: FITS_WORDS, when: "About page", fits: true },
 ];
 function Example({ free }: { free: boolean }) {
   return (
@@ -165,9 +167,7 @@ function Example({ free }: { free: boolean }) {
                 <Ic n="lock" />
               </span>
             ) : (
-              <span className={`hc-mark ${x.fits ? "b" : "a"}`} aria-hidden>
-                {x.name[0]}
-              </span>
+              <Mark n={x.name} s={36} />
             )}
             <span>
               <b>{free ? x.kind : x.name}</b>
@@ -190,20 +190,13 @@ function Example({ free }: { free: boolean }) {
 
 /* ---------- the one card ---------- */
 
-export function HomeCard({ v }: { v: HomeNews }) {
+export function HomeCard({ v, card, notNow }: { v: HomeNews; /** What slot.ts picked. */ card: HomeCardData; notNow: (id: Offer) => void }) {
   const c = useApp();
   const toast = useToast();
-  const [gone, setGone] = useState(false);
-  const { card, counts } = v.next;
-  if (!card || gone) return null;
+  const { counts } = v.next;
   const free = v.plan?.name === "free";
   const see = () => (setCrystalView("looking"), setLookView("30"), c.openPage("radar"));
   const setUp = () => (askLookSetup(), setCrystalView("looking"), c.openPage("radar"));
-  const notNow = (id: Offer) => {
-    const say = (on: boolean) => c.act({ type: "settings", lookOffer: { id, on } }, { quiet: true });
-    setGone(true);
-    void say(true).then((r) => (r.ok ? toast("That card is off Home.", false, { action: { label: "Undo", onClick: () => (setGone(false), void say(false)) } }) : setGone(false)));
-  };
   const Not = ({ id, quiet = false }: { id: Offer; quiet?: boolean }) => (
     <button type="button" className={quiet ? "dl-link" : "m-btn m-btn-secondary"} onClick={() => notNow(id)} data-home-notnow>
       Not now

@@ -101,6 +101,10 @@ try {
   const S = await import("../lib/visitors/store");
   const R = await import("../lib/visitors/read");
   const H = await import("../lib/visitors/home");
+  const A = await import("../lib/visitors/asks");
+  const SL = await import("../app/post/ui3/look2/slot");
+  const SA = await import("../app/post/stepAsks");
+  const J = await import("../app/post/journey");
   const W = await import("../lib/visitors/words");
   const P = await import("../lib/visitors/proofVisits");
   const T = await import("../lib/visitors/tell");
@@ -115,23 +119,39 @@ try {
   {
     const row = (key: string, days: [number, string[]][], more: object = {}): Any => ({ key, id: key, name: key, website: `${key}.example`, locked: false, shut: false, client: null, about: {}, days: days.map(([d, pages]) => ({ day: dayOf(now, d), pages })), latest: dayOf(now, days[0][0]), dayCount: days.filter(([d]) => d < 7).length, back: false, ...more });
     const x = (more: object = {}): Any => ({ rows: [], only: false, studies: ["A"], proofOn: false, proofReady: true, sites: true, websites: [], ready: false, visits: { site: 0, profile: 0, proof: 0 }, link: null, name: "Vera Tran", away: {}, ...more });
-    const is = (more: object = {}) => H.cardOf(x(more), now)?.is ?? null;
+    const cardOf = (i: Any, ms: number): Any => H.newsOf(i, ms) ?? H.offerOf(i, ms);
+    const is = (more: object = {}) => cardOf(x(more), now)?.is ?? null;
     const site = { website: "quillfern.example", on: true, heard: today, settled: true };
     check("a company that looked comes before every offer", is({ rows: [row("a", [[0, ["home"]]])], websites: [] }) === "company");
     check("then the Proof page, the rest of the website, and the website, in that order", is() === "proof" && is({ proofOn: true }) === "rest" && is({ studies: [] }) === "site" && is({ proofReady: false }) === "site");
     check("a website that sent nothing for 14 days is said, and one heard 13 days ago is not", is({ websites: [{ ...site, heard: dayOf(now, 14) }], studies: [] }) === "silent" && is({ websites: [{ ...site, heard: dayOf(now, 13) }], studies: [] }) === null);
     check("visits from nobody Merlin could name are said, and none at all is no card", is({ websites: [site], studies: [], visits: { site: 4, profile: 0, proof: 0 } }) === "quiet" && is({ websites: [site], studies: [] }) === null);
-    const late = Date.parse("2026-03-10T02:00:00Z"), at = (away: object, nowMs: number, more: object = {}) => H.cardOf(x({ away, ...more }), nowMs)?.is ?? null;
+    const late = Date.parse("2026-03-10T02:00:00Z"), at = (away: object, nowMs: number, more: object = {}) => cardOf(x({ away, ...more }), nowMs)?.is ?? null;
     const no = { proof: iso(late) };
     check("Not now is for good: nothing else that day, the next one the day after, the same one never", at(no, late + 60_000) === null && at(no, late + DAY) === "site" && at(no, late + 400 * DAY) === "site" && at({ proof: iso(late), site: iso(late + DAY) }, late + 400 * DAY) === null);
     check("the day after is the member's own day, never the server's", at(no, late + 90 * MIN, { zone: "America/Los_Angeles" }) === null && at(no, late + 6 * 60 * MIN, { zone: "America/Los_Angeles" }) === "site" && at(no, late + 6 * 60 * MIN) === null);
     const quietSince = (heard: string, said: number) => is({ websites: [{ ...site, heard }], studies: [], away: { silent: iso(said) } });
     check("a website put away while silent stays away, and one heard again since is said the next time", quietSince(dayOf(now, 20), now - 3 * DAY) === null && quietSince(dayOf(now, 15), now - 30 * DAY) === "silent");
-    const best = (rs: Any[]) => (H.cardOf(x({ rows: rs }), now) as Any).row.key;
+    const best = (rs: Any[]) => (cardOf(x({ rows: rs }), now) as Any).row.key;
     check("a company that fits goes before one that read the pricing, which goes before the most days", best([row("days", [[0, ["home"]], [1, ["home"]], [2, ["home"]]]), row("price", [[1, ["pricing"]]]), row("fits", [[5, ["about"]]], { fits: true })]) === "fits" && best([row("days", [[0, ["home"]], [1, ["home"]]]), row("price", [[1, ["pricing"]]])]) === "price");
     const says = (days: [number, string[]][]) => W.homeWords(row("a", days), today);
     check("the insight counts days, and names the day when there is one", says([[0, ["pricing"]], [3, ["pricing"]]]) === "read your pricing on 2 days this week." && says([[0, ["home"]]]) === "looked at you today." && says([[1, ["proof"]]]) === "read your Proof page yesterday." && says([[2, ["case"]]]).startsWith("read your case study on "), [says([[0, ["pricing"]], [3, ["pricing"]]]), says([[0, ["home"]]]), says([[1, ["proof"]]]), says([[2, ["case"]]])]);
     check("time read is said in whole minutes or seconds", W.howLong(180) === "3 minutes" && W.howLong(60) === "1 minute" && W.howLong(50) === "50 seconds" && W.howLong(1) === "1 second");
+    // One place, one card: news of the day, then the next step, then an offer, then older news.
+    const news = (d: number): Any => ({ is: "company", row: row("a", [[d, ["home"]]]) }), offer: Any = { is: "site" }, step: Any = { key: "network" }, since = dayOf(now, 1);
+    const slot = (more: object) => { const v = SL.slotOf({ news: null, offer: null, step: null, since, ...more }) as Any; return v && (v.is === "step" ? "step" : v.card.is); };
+    check("a company that looked today or yesterday, or a website gone quiet, goes before the next step", slot({ news: news(0), step, offer }) === "company" && slot({ news: news(1), step }) === "company" && slot({ news: { is: "silent" }, step, offer }) === "silent");
+    check("an older one waits: the next step first, then the offer, and it has the place when nothing is asked", slot({ news: news(3), step, offer }) === "step" && slot({ news: news(3), offer }) === "site" && slot({ news: news(3) }) === "company" && slot({}) === null);
+    const path = (over: object = {}, live: object = {}, off: string[] = [], quiet = false) => { const asks = { off, quiet }; const j = J.journeySteps({ added: 0, started: { note: false, network: false, filesOn: true, ...over }, asks } as Any, new Set(), live as Any, now); return SA.nextAsk(j, asks)?.key ?? null; };
+    check("the steps come in the path's order, and one put away gives its turn to the next", path() === "slack" && path({}, {}, ["slack"]) === "network" && path({}, {}, ["slack", "network", "invite", "explore"]) === "pipeline");
+    check("the email, the note and the send wait for a company in the pipeline, and the send for a note", path({}, {}, ["slack", "network", "invite", "explore", "pipeline"]) === null && path({}, { targets: 1 }) === "draft" && path({}, { targets: 1 }, ["draft"]) === "slack" && path({ slack: "slack", network: true, invite: true, explored: true }, { targets: 1 }, ["draft", "unlock"]) === null);
+    check("a day with a Not now asks for nothing more", path({}, {}, ["slack"], true) === null && A.asksOf({ slack: iso(now) }, now).quiet && !A.asksOf({ slack: iso(now - 2 * DAY) }, now).quiet);
+    const setup = (more: object, live: object = {}) => J.journeySteps({ added: 0, setupLater: true, asks: { off: [], quiet: false }, started: { note: false, network: false }, ...more } as Any, new Set(), live as Any, now);
+    check("set-up's three screens each have their own card, by where the member left it", setup({}).next?.key === "start" && setup({ draft: { step: 1 } }).next?.key === "work" && setup({ draft: { step: 1 } }, { setupAt: "review" }).next?.key === "check" && SA.nextAsk(setup({}), { off: ["setup"], quiet: false })?.key === "slack");
+    check("See all steps has the cards' words, and today's words while the switch is off", setup({}).steps.map((q: Any) => q.label).join() === Object.values(SA.STEP_ASK).map((q: Any) => q.head).join() && J.journeySteps({ added: 0 } as Any).steps.find((q) => q.key === "sent")!.label === "Email sent to the decision maker");
+    check("the email's line is the price the member pays", SA.emailLine(undefined) === "The email costs 3 credits." && SA.emailLine(3) === "Your first 3 are free at companies Merlin picks." && SA.emailLine(1) === "1 free email left at companies Merlin picks.");
+    const shorts = Object.values(SA.STEP_ASK) as Any[];
+    check("every step card is one headline, one line of 12 words or fewer and a button of 2 to 4 words", shorts.length === 11 && shorts.every((q) => q.line.split(" ").length <= 12 && q.go.split(" ").length <= 4 && q.go.split(" ").length >= 2 && !/[\u2014:]|, and |\bAI\b/.test(q.head + q.line)));
     const post = slackBody({ kind: "watch", count: 1, headline: "New lead: <!channel> Dana", lines: [], url: "https://merlin.example.com/", button: "Reply to Dana", card: { lines: ["A & B"], quote: "Hi <@U999>", lead: true, mention: "U0MADEUP1" } } as Any) as Any;
     const raw = JSON.stringify(post);
     check("a lead's post names the member and nobody the sender typed", raw.includes("<@U0MADEUP1>") && !raw.includes("<@U999>") && !post.text.includes("<!channel>") && raw.includes("&lt;@U999&gt;"), post);
@@ -153,7 +173,7 @@ try {
 
   await S.proofSite(ID.NEW, now);
   const start = (await home()).next!;
-  check("a member whose Proof page is on and who has no website is offered the rest of it", start.card?.is === "rest" && start.counts.visits === 0 && start.lead === null, start);
+  check("a member whose Proof page is on and who has no website is offered the rest of it", start.card === null && start.offer?.is === "rest" && start.counts.visits === 0 && start.lead === null, start);
   visit("visit-own-1", "203.0.113.9", [["opened", {}]]);
   await sleep(300);
   S.noteOwn(ID.NEW, "203.0.113.9");
@@ -230,6 +250,12 @@ try {
   const live = file("live");
   mkdirSync(live);
   for (const f of ["intel-seed.json", "intel.json"]) cpSync(file(f), path.join(live, f));
+  {
+    // Every step put away some days ago: what is left is who looked, and what the visitor cards ask for.
+    const f = path.join(live, "intel.json"), s = JSON.parse(readFileSync(f, "utf8"));
+    (s.profiles[ID.NEW] ??= {}).lookOffers = Object.fromEntries(A.STEP_ASKS.map((k) => [k, iso(now - 5 * DAY)]));
+    writeFileSync(f, JSON.stringify(s));
+  }
   let log = "";
   const srv = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...outer, ...worldEnv(live, U), ...LOOK, DATABASE_URL: url } as NodeJS.ProcessEnv });
   children.push(srv);
@@ -244,7 +270,7 @@ try {
   const days = Array.from({ length: 30 }, (_, i) => ({ day: dayOf(now, 29 - i), n: [1, 0, 1, 2, 1, 0, 0, 2, 1, 2, 1, 1, 0, 1, 3, 1, 0, 1, 2, 2, 0, 1, 2, 2, 3, 0, 1, 3, 1, 4][i], named: [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 2][i] }));
   const counts = { days, visits: days.reduce((n, d) => n + d.n, 0), since: null, companies: 6 };
   const looked = (more: object = {}) => ({ key: "k1", id: pub("c_lpnorthwind"), name: "Northwind Labs", website: "northwindlabs.example", locked: false, shut: false, client: null, about: { kind: "Software", size: "200 to 500 people", place: "Texas" }, opens: {}, days: [{ day: today, pages: ["pricing"] }, { day: dayOf(now, 3), pages: ["pricing"] }], latest: today, dayCount: 2, back: false, fits: true, ...more });
-  const answer = (next: object, more: object = {}) => ({ today, rn: true, ready: true, n: 1, rows: [], plan: { name: "pro", used: 3, ultra: false }, next: { lead: null, card: null, counts, ...next }, ...more });
+  const answer = (next: object, more: object = {}) => ({ today, rn: true, ready: true, n: 1, rows: [], plan: { name: "pro", used: 3, ultra: false }, next: { lead: null, card: null, offer: null, counts, ...next }, ...more });
   const theLead = { ...lead, id: "ld_2", company: { id: pub("c_lpbrightline"), name: "Brightline Health" }, entry: "plnew1" };
   const STATES: Record<string, { v: object; card: string | null; words: string[]; go: string[]; no?: string[] }> = {
     "1-company": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Northwind Labs read your pricing on 2 days this week.", W.FITS_WORDS, "visits in 30 days"], go: ["Ask Priya", "See all 6"] },
@@ -252,10 +278,10 @@ try {
     "2-free": { v: answer({ card: { is: "company", row: looked({ id: null, name: null, website: null, locked: true, fits: undefined }) } }, { plan: { name: "free", used: 0, ultra: false } }), card: "company", words: ["A software company read your pricing on 2 days this week.", "200 to 500 people · Texas"], go: ["See names with Pro", "See all 6"], no: ["Northwind Labs read"] },
     "3a-quiet": { v: answer({ card: { is: "quiet", where: "site", link: "https://proof.quillfern.example" }, counts: { ...counts, visits: 4, companies: 0 } }), card: "quiet", words: ["Your website had 4 visits in the last 30 days.", "Your Proof page is one more way to be found."], go: ["Copy my Proof link", "See the visits"] },
     "3b-silent": { v: answer({ card: { is: "silent", website: "quillfern.example", since: dayOf(now, 17) } }), card: "silent", words: ["No visits to quillfern.example since ", "A website change can remove the Merlin line."], go: ["Check my website", "Not now"] },
-    "4a-site": { v: answer({ card: { is: "site" } }), card: "site", words: ["See which companies visit your website", "Slack tells you the day they visit.", "Dunmere Freight", W.FITS_WORDS, "About page"], go: ["Set it up", "Not now"] },
-    "4b-site-free": { v: answer({ card: { is: "site" } }, { plan: { name: "free", used: 0, ultra: false } }), card: "site", words: ["Freight company", "A software company read your pricing."], go: ["Set it up", "Not now"], no: ["Dunmere"] },
-    "5-rest": { v: answer({ card: { is: "rest" }, counts: { ...counts, companies: 0, since: dayOf(now, 9), days: days.slice(-10).map((d) => ({ ...d, named: 0 })) } }), card: "rest", words: ["Your Proof page is tracked", "See who visits the rest of your website", "Merlin sees only your Proof page today.", "since "], go: ["Track my website", "Not now"] },
-    "6-proof": { v: answer({ card: { is: "proof", studies: ["Larkfield Energy sells without its founders", "Coppervale Health hired its first sales team", "Millbrook AI doubled its win rate"], name: "Avery Loopmade" } }), card: "proof", words: ["3 case studies ready", "Start your Proof page", "One public page shows all your case studies."], go: ["See my Proof page", "Not now"] },
+    "4a-site": { v: answer({ offer: { is: "site" } }), card: "site", words: ["See which companies visit your website", "Slack tells you the day they visit.", "Dunmere Freight", W.FITS_WORDS, "About page"], go: ["Set it up", "Not now"] },
+    "4b-site-free": { v: answer({ offer: { is: "site" } }, { plan: { name: "free", used: 0, ultra: false } }), card: "site", words: ["Freight company", "A software company read your pricing."], go: ["Set it up", "Not now"], no: ["Dunmere"] },
+    "5-rest": { v: answer({ offer: { is: "rest" }, counts: { ...counts, companies: 0, since: dayOf(now, 9), days: days.slice(-10).map((d) => ({ ...d, named: 0 })) } }), card: "rest", words: ["Your Proof page is tracked", "See who visits the rest of your website", "Merlin sees only your Proof page today.", "since "], go: ["Track my website", "Not now"] },
+    "6-proof": { v: answer({ offer: { is: "proof", studies: ["Larkfield Energy sells without its founders", "Coppervale Health hired its first sales team", "Millbrook AI doubled its win rate"], name: "Avery Loopmade" } }), card: "proof", words: ["3 case studies ready", "Start your Proof page", "One public page shows all your case studies."], go: ["See my Proof page", "Not now"] },
     "7-lead": { v: answer({ lead: theLead, card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Dana Whitfield wants to talk to you.", "COO, Brightline Health", "What Dana read", "Moved to Replied in Pipeline"], go: ["Reply to Dana", "Open the deal"] },
     "8-none": { v: answer({}), card: null, words: [], go: [] },
   };
@@ -302,6 +328,76 @@ try {
       await p.context().close();
     }
   }
+  /** Home for a member at one step: the page's own answer, with only their progress changed. */
+  const began = { note: false, network: false, filesOn: true };
+  const on: Record<string, object>[] = [{ slack: "slack" }, { network: true, google: true }, { invite: true }, { explored: true }] as Any;
+  const upTo = (n: number) => ({ started: Object.assign({}, began, ...on.slice(0, n)) });
+  const STEPS: [string, object, number, string?][] = [
+    ["start", { setupLater: true, draft: null }, 0], ["work", { setupLater: true, draft: { step: 1, clients: [] } }, 1], ["check", { setupLater: true, draft: { step: 1, clients: [] } }, 2, "review"],
+    ["slack", upTo(0), 3], ["network", upTo(1), 4], ["invite", upTo(2), 5], ["explore", upTo(3), 6], ["pipeline", upTo(4), 7],
+    ["unlock", { started: { ...(upTo(4).started), pipeline: true, drafted: true, sent: true } }, 10], ["draft", { started: { ...upTo(4).started, pipeline: true } }, 8], ["sent", { started: { ...upTo(4).started, pipeline: true, drafted: true } }, 9],
+  ];
+  const atStep = async (w: number, key: string, me: object, left?: string) => {
+    // The last three are about a company in the pipeline: the member who has one.
+    const k: Who = ["unlock", "draft", "sent"].includes(key) ? "NEW" : "DAY1";
+    const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 1000 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1 });
+    await ctx.addInitScript("window.__name = (f) => f;");
+    if (left) await ctx.addInitScript(`localStorage.setItem("tp_auto", ${JSON.stringify(JSON.stringify({ id: ID[k], phase: left }))})`);
+    await ctx.addCookies([{ name: "rn_table", value: TOK[k], url: U }]);
+    await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
+    await ctx.route(/\/api\/visitors\/mine\?home=1/, (r) => r.fulfill({ json: answer({}) }));
+    await ctx.route(/\/api\/table/, async (r) => {
+      if (r.request().method() !== "GET") return r.continue();
+      const a = await r.fetch();
+      const j = await a.json().catch(() => null);
+      if (!j?.me?.asks) return r.fulfill({ response: a });
+      Object.assign(j.me, { setupLater: undefined, draft: null, invited: 0, contactsUnlocked: 0, asks: { off: [], quiet: false }, ...me });
+      return r.fulfill({ response: a, json: j });
+    });
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(20_000);
+    p.on("pageerror", (e) => problems.push(`${key} ${w}: ${e.message}`));
+    await p.goto(U + "/", { waitUntil: "domcontentloaded" });
+    await p.locator(`[data-home-step="${key}"]`).waitFor({ timeout: 40_000 });
+    await sleep(500);
+    return p;
+  };
+  for (const w of [1440, 390])
+    for (const [key, me, n, left] of STEPS) {
+      const p = await atStep(w, key, me, left).catch((e: Error) => (check(`step ${key} at ${w} shows`, false, e.message.slice(0, 300)), null));
+      if (!p) continue;
+      const a = SA.STEP_ASK[key as keyof typeof SA.STEP_ASK];
+      const o = await p.evaluate(() => {
+        const e = document.querySelector<HTMLElement>("[data-home-card]")!;
+        const box = e.getBoundingClientRect();
+        const cut = [...e.querySelectorAll<HTMLElement>("button, h2, p, b, small, em, i, span")].filter((q) => q.offsetParent && (q.scrollWidth > q.clientWidth + 1 && !["inline", "contents"].includes(getComputedStyle(q).display) && !q.matches(".stp-rings, .stp-rings *") || (q.innerText && q.getBoundingClientRect().right > box.right + 1))).map((q) => q.innerText || q.className);
+        return { text: e.innerText.replace(/\s+/g, " "), cards: document.querySelectorAll("[data-home-card]").length, row: !!document.querySelector('[data-fold="path"]:not([hidden])'), panel: !!document.querySelector("[data-journey]"), cut, over: document.documentElement.scrollWidth - innerWidth, small: [...e.querySelectorAll<HTMLElement>("button")].filter((b) => b.getBoundingClientRect().height < 40).map((b) => b.innerText) };
+      });
+      check(`step ${key} at ${w}: its words, its button, Not now and the count`, [a.tab, a.head, a.go, "Not now", `${n} of 11 done`, "See all steps"].every((y) => o.text.includes(y)) && !/\u2014|\bICP\b|Example/.test(o.text), o.text);
+      check(`step ${key} at ${w}: one card, no second line for the path, nothing cut`, o.cards === 1 && !o.row && !o.panel && !o.cut.length && o.over <= 0 && !o.small.length, o);
+      if (SHOTS) await p.locator("[data-home-card]").screenshot({ path: path.join(SHOTS, `step-${String(SA.STEP_ASK ? Object.keys(SA.STEP_ASK).indexOf(key) + 1 : 0).padStart(2, "0")}-${key}-${w}.png`) });
+      if (SHOTS && w === 1440 && (key === "network" || key === "start")) await p.screenshot({ path: path.join(SHOTS, `home-${key}-${w}.png`) });
+      if (w === 1440 && key === "slack") {
+        await p.locator("[data-step-all]").click();
+        await p.locator("[data-journey]").waitFor();
+        check("See all steps opens the list under the card, in the cards' words", (await p.locator("[data-journey]").innerText()).includes("Send your first note"));
+        await p.locator("[data-step-all]").click();
+        await p.locator("[data-home-notnow]").click();
+        await p.locator("[data-home-card]").waitFor({ state: "detached" });
+        await p.locator('[data-fold="path"]').waitFor();
+        const row = await p.locator('[data-fold="path"]').innerText();
+        check("Not now takes the step away for today with nothing in its place but the quiet count", row.includes("3 of 11 done") && !row.includes("Next") && (await p.locator("[data-home-card]").count()) === 0, row);
+        await p.getByRole("button", { name: "Undo" }).click();
+        await p.locator("[data-home-step=slack]").waitFor();
+        check("Undo brings the step back", true);
+      }
+      if (w === 1440 && key === "pipeline") {
+        await p.locator("[data-step-go]").click();
+        await p.waitForURL(/p=|market|t=/).catch(() => {});
+        check("Add a target opens the companies to pick from", !(await p.locator("[data-home-step]").count()), p.url());
+      }
+      await p.context().close();
+    }
   {
     const p = await open(1440, STATES["4a-site"].v);
     await p.locator("[data-home-notnow]").click();

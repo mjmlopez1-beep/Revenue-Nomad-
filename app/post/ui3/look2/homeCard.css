@@ -34,8 +34,6 @@
 .ui3 .hc-float b { font: 700 var(--m-fs-14)/1.3 var(--m-f-text); color: var(--m-ink); text-wrap: balance; }
 .ui3 .hc-float small, .ui3 .hc-float em { font: 500 var(--m-fs-14)/1.3 var(--m-f-text); color: #465850; }
 .ui3 .hc-float em { margin-left: auto; white-space: nowrap; }
-.ui3 .hc-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; color: #fff; font: 800 var(--m-fs-16)/1 var(--m-f-display); background: #1d3fae; }
-.ui3 .hc-mark.b { background: #15263f; color: #ffcf33; }
 .ui3 .hc-slack { display: flex; gap: 14px; padding: 14px 16px; }
 .ui3 .hc-slack svg { flex: none; }
 

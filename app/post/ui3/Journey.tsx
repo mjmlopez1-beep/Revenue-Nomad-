@@ -79,7 +79,7 @@ export function JourneyPanel({ why = {}, all = false }: { /** Opened from Home's
   const setupDone = setup.every((s) => s.done);
   const setupNow = !!j.next && isSetupKey(j.next.key);
   const rest = j.steps.filter((s) => !isSetupKey(s.key));
-  const finish: JourneyStep | null = setupDone ? null : { key: "start", n: 1, gets: setup[0]?.gets ?? "", label: FINISH_SETUP.label, why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: false, result: null };
+  const finish: JourneyStep | null = setupDone ? null : { key: "start", n: 1, gets: setup[0]?.gets ?? "", label: c.me.asks ? (setup.find((s) => !s.done) ?? setup[0]).label : FINISH_SETUP.label, why: c.me.asks ? (setup.find((s) => !s.done) ?? setup[0]).why : FINISH_SETUP.why, go: FINISH_SETUP.go, done: false, result: null };
   return (
     <section className="m-panel m-tabbed jr" aria-labelledby="jr-h" data-journey>
       <div className="jr-head">
@@ -220,14 +220,15 @@ function PathAll() {
 }
 
 /** Under the daily loop: the path as one quiet row, "9 of 11 done", the next step and its button. See all steps opens the list in place. */
-export function PathRow({ empty = false }: { /** Nothing to add today: a step that needs a company names no next. */ empty?: boolean }) {
+export function PathRow({ empty = false, carded = false }: { /** The next step has its own card above, with the count and See all steps on it (RN_LOOK_HOME). */ carded?: boolean; /** Nothing to add today: a step that needs a company names no next. */ empty?: boolean }) {
   const c = useApp();
   const j = c.start.journey;
   const [opened, setOpened] = useState(false);
-  if (!j.next) return null;
+  if (!j.next || carded) return null;
   const k = j.next.key;
   // Nothing is in the pipeline and nothing stands out: "move it" has no company to move, so the row keeps the count alone.
-  const next = k === "pipeline" && empty ? null : k === "pipeline" ? "add your first target" : j.next.label.replace(/^./, (x) => x.toLowerCase());
+  // RN_LOOK_HOME: a step is asked for on its own card or not at all, so the row keeps the count and See all steps.
+  const next = c.me.asks || (k === "pipeline" && empty) ? null : k === "pipeline" ? "add your first target" : j.next.label.replace(/^./, (x) => x.toLowerCase());
   return (
     <Fold
       name="path"
@@ -251,7 +252,7 @@ export function JourneyStrip() {
   const c = useApp();
   const j = c.start.journey;
   // The daily loop has the path in one row of its own (PathRow).
-  const looped = !pathLeads({ next: j.next?.key ?? null, afterTrial: !!c.me.plan?.afterTrial, target: hasTarget(j) });
+  const looped = !pathLeads({ next: j.next?.key ?? null, afterTrial: !!c.me.plan?.afterTrial, target: hasTarget(j), off: !!c.me.asks });
   const [closed, setClosed] = useState<string | null>(null);
   useEffect(() => setClosed(closedStep(c.me.id)), [c.me.id]);
   if (looped || !j.next || !journeyFolded(j) || closed === j.next.key) return null;

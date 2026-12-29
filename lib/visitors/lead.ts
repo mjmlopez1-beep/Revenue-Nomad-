@@ -37,11 +37,6 @@ export function doneLead(s: State, member: string, id: string, at: string): void
   if (l) l.done ??= at;
 }
 
-/** The cards on Home that ask for something, each with its own Not now. */
-export const OFFERS = ["proof", "rest", "site", "silent"] as const;
-export type Offer = (typeof OFFERS)[number];
-export const isOffer = (x: unknown): x is Offer => OFFERS.includes(x as Offer);
-
 export const firstWord = (name: string): string => name.trim().split(/\s+/)[0] || name;
 /** "COO, Birchwell Software". */
 export const roleAt = (l: Pick<Lead, "title"> & { company: { name: string } | null }): string => [l.title, l.company?.name].filter(Boolean).join(", ");

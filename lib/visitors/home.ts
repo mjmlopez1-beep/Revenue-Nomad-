@@ -1,17 +1,16 @@
 /**
  * Who's looking on Home (RN_LOOK_HOME; app/post/ui3/look2/HomeCard.tsx): a lead above everything, then one card at most between Today and
- * Your targets. Which one is decided here, from what is stored, in this order: a company that looked; start the Proof page; the rest of the
- * website; the website; a website that went quiet; visits from no company Merlin could name.
+ * Your targets. What there is to say (newsOf) and what there is to ask for (offerOf) is decided here, from what is stored. Which one shows,
+ * beside the path's next step, is app/post/ui3/look2/slot.ts.
  *
  * Every number is days, visits (one address a member a day, store.ts) or companies. The member's own visits are in none of them.
  */
 import { usable } from "../evidence/store";
 import { casesOn } from "../cases/flag";
-import { localDay } from "../localDay";
 import { loadState, tableInternals, type Member, type State, zoneOf } from "../table";
-import { LOOK_LATER_DAYS } from "./env";
+import { awayOf, mayOffer, type Offer } from "./asks";
 import { dayOf } from "./core";
-import { bookOf, openLead, type Lead, type Offer } from "./lead";
+import { bookOf, openLead, type Lead } from "./lead";
 import type { LookingRow, LookingView, VisitorFacts } from "./read";
 import { reachAt } from "./reach";
 import { flushVisitors, visitorsPool } from "./store";
@@ -41,7 +40,10 @@ export type HomeCardData =
 export type HomeLead = Omit<Lead, "company"> & { company: { id: string | null; name: string } | null };
 export interface HomeNew {
   lead: HomeLead | null;
+  /** News: what looked at them. */
   card: HomeCardData | null;
+  /** What to ask for. Which of the two shows, beside the path's next step, is slot.ts. */
+  offer: HomeCardData | null;
   counts: HomeCounts;
 }
 
@@ -50,11 +52,6 @@ export const byInsight = (a: LookingRow, b: LookingRow): number => {
   const priced = (r: LookingRow) => !!r.days?.some((d) => d.pages.includes("pricing"));
   return Number(!!b.fits) - Number(!!a.fits) || Number(priced(b)) - Number(priced(a)) || (b.dayCount ?? 0) - (a.dayCount ?? 0) || b.latest!.localeCompare(a.latest!) || (a.key < b.key ? -1 : 1);
 };
-/** Not now ends one on Home for good (owner, Dec 29, 2026). The next one has its turn the day after, on the member's own calendar. */
-export function mayOffer(id: Offer, away: Record<string, string>, nowMs: number, zone = "UTC"): boolean {
-  const today = localDay(nowMs, zone);
-  return !away[id] && Object.values(away).every((at) => localDay(Date.parse(at), zone) < today);
-}
 export interface HomeIn {
   /** News of the last HOME_DAYS, without the lead's own company. */
   rows: LookingRow[];
@@ -75,19 +72,26 @@ export interface HomeIn {
   /** Their time zone: a day is their own. */
   zone?: string;
 }
-export function cardOf(x: HomeIn, nowMs: number): HomeCardData | null {
+/** What there is to say: a company that looked, a website that went quiet, or visits from nobody Merlin could name. */
+export function newsOf(x: HomeIn, nowMs: number): HomeCardData | null {
   const best = [...x.rows].sort(byInsight)[0];
-  const may = (id: Offer, away = x.away) => mayOffer(id, away, nowMs, x.zone);
   if (best) return { is: "company", row: best };
+  const silent = x.websites.find((w) => w.on && w.heard && w.heard <= dayOf(nowMs, SILENT_DAYS));
+  if (silent) {
+    // Heard again since they said Not now: this is another silence, and news.
+    const { silent: said, ...others } = x.away;
+    return mayOffer("silent", said && silent.heard! > said.slice(0, 10) ? others : x.away, nowMs, x.zone) ? { is: "silent", website: silent.website!, since: silent.heard! } : null;
+  }
+  const { site, profile, proof } = x.visits;
+  if (site + profile + proof && !x.only && (x.proofOn || x.websites.some((w) => w.settled))) return { is: "quiet", where: !profile && !proof ? "site" : !site && !profile ? "proof" : "all", link: x.link };
+  return null;
+}
+/** What there is to ask for: the Proof page, the rest of the website, then the website. */
+export function offerOf(x: HomeIn, nowMs: number): HomeCardData | null {
+  const may = (id: Offer) => mayOffer(id, x.away, nowMs, x.zone);
   if (x.proofReady && !x.proofOn && x.studies.length && may("proof")) return { is: "proof", studies: x.studies, name: x.name };
   if (!x.websites.length && x.sites && x.proofOn && may("rest")) return { is: "rest" };
   if (!x.websites.length && !x.proofOn && (x.sites || !x.ready) && may("site")) return { is: "site" };
-  const silent = x.websites.find((w) => w.on && w.heard && w.heard <= dayOf(nowMs, SILENT_DAYS));
-  // Heard again since they said Not now: this is another silence, and news.
-  const { silent: said, ...others } = x.away;
-  if (silent) return may("silent", said && silent.heard! > said.slice(0, 10) ? others : x.away) ? { is: "silent", website: silent.website!, since: silent.heard! } : null;
-  const { site, profile, proof } = x.visits;
-  if (site + profile + proof && !x.only && (x.proofOn || x.websites.some((w) => w.settled))) return { is: "quiet", where: !profile && !proof ? "site" : !site && !profile ? "proof" : "all", link: x.link };
   return null;
 }
 
@@ -113,9 +117,7 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
   const drawn = days.map((day) => ({ day, n: at(day, "n"), named: Math.min(at(day, "named"), at(day, "n")) }));
   const book = bookOf(s, me.id);
   const proofOn = !!book?.home?.on;
-  const was = s.profiles[me.id]?.lookLater;
-  const card = cardOf(
-    {
+  const x: HomeIn = {
       rows, only: news.length > rows.length,
       studies: (s.evidence?.[me.id] ?? []).filter(usable).map((c) => c.title).filter(Boolean),
       proofOn, proofReady: casesOn() && process.env.RN_CASE_PAGES === "1",
@@ -123,12 +125,9 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
       ready,
       visits: { site: sum("site"), profile: sum("profile"), proof: sum("proof") },
       link: proofOn && book?.slug ? `${origin}/proof/${book.slug}` : null,
-      name: me.name, zone: zoneOf(s, me.id),
-      // The first card promised to come back after 30 days, so its Not now holds for those.
-      away: { ...(was && nowMs - Date.parse(was) < LOOK_LATER_DAYS * DAY ? { site: was } : {}), ...s.profiles[me.id]?.lookOffers },
-    },
-    nowMs,
-  );
+      name: me.name, zone: zoneOf(s, me.id), away: awayOf(s.profiles[me.id], nowMs),
+  };
+  const card = newsOf(x, nowMs);
   if (card?.is === "company" && card.row.id && !card.row.locked && !card.row.shut) {
     const step = await reachAt(me, card.row.id, nowMs).catch(() => null);
     if (step) card.step = step;
@@ -139,6 +138,7 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
       company: lead.company && { id: lead.company.id ? T.pubId(lead.company.id) : null, name: lead.company.name },
     },
     card,
+    offer: offerOf(x, nowMs),
     counts: { days: drawn, visits: drawn.reduce((n, d) => n + d.n, 0), since: first && first > from ? first : null, companies: news.length },
   };
 }

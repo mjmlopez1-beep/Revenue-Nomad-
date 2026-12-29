@@ -66,6 +66,7 @@ import { ICP_SKIPPED, holderSeen, holderTarget, personSeen, personTarget, sameBu
 import { wallBack, type WallBack } from "./earnBack";
 import { InvitePanel } from "./Invite";
 import { PipelineDown } from "./PipelineDown";
+import { keptPhase } from "../onboard/kept";
 import { isJourneyKey, journeyCard, journeyLocal, journeySteps, tickJourney, type JourneyKey } from "./journey";
 import { setCompanyIntent } from "./ui3/companyIntent";
 import { freeEmailNow, loadDay } from "./ui3/homeDayStore";
@@ -3063,7 +3064,7 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     [network, journeyPaths],
   );
   const journey = useMemo(
-    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts }),
+    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id) } : {}) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts],
   );

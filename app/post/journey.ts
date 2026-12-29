@@ -36,6 +36,7 @@ import { REFERRAL_BONUS } from "@/lib/tableFields";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { googleAddedWords, type KnownCounts } from "./network/googleAdded";
 import { INVITE_BONUS, INVITE_BONUS_MIN } from "@/lib/day1";
+import { emailLine, STEP_ASK } from "./stepAsks";
 
 /**
  * Day 1 (owner, 2026-12-19, approved from the Figma mockups; lib/day1.ts): connect your network, invite fractionals, explore a
@@ -109,7 +110,7 @@ export interface Journey {
 }
 
 export type JourneyMe = Pick<Me, "started" | "added" | "invited"> &
-  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "draft">>;
+  Partial<Pick<Me, "unlocked" | "holdersUnlocked" | "companiesUnlocked" | "contactsUnlocked" | "openAll" | "crystal" | "plan" | "linkedinRequestedAt" | "setupLater" | "draft" | "asks">>;
 
 /** What the page knows beyond Me, read live so a step ticks the moment the member does it. */
 export interface JourneyLive {
@@ -119,6 +120,8 @@ export interface JourneyLive {
    * Me.started.pipeline, which is only as fresh as the last full view.
    */
   targets?: number | null;
+  /** The set-up screen they left on this device (onboard/kept.ts), read with RN_LOOK_HOME on. */
+  setupAt?: string | null;
   /** Seats the member held (EngagementRec.yours). Not a tick on its own: only a fact they added is. */
   seatsHeld?: number;
   /**
@@ -176,7 +179,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const setupDone = !me.setupLater;
   const all: (Omit<JourneyStep, "n"> & { on: boolean })[] = [
     { key: "start", on: true, gets: "A way in that fits how you work", label: "Pick how to start", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || !!me.draft, result: "You picked how to start." },
-    { key: "work", on: true, gets: "The companies that fit you", label: "Tell Merlin about your work", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone, result: "Merlin knows your work." },
+    { key: "work", on: true, gets: "The companies that fit you", label: "Tell Merlin about your work", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone || (!!me.asks && (live.setupAt === "check" || live.setupAt === "review")), result: "Merlin knows your work." },
     { key: "check", on: true, gets: "Your ideal client, saved", label: "Check what Merlin found", why: FINISH_SETUP.why, go: FINISH_SETUP.go, done: setupDone, result: "Your set-up is saved." },
     {
       key: "slack",
@@ -280,6 +283,15 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       result: (me.added ?? 0) > 0 ? `You added ${many(me.added, "fact", "facts")}, your set-up included. Each new fact earns you a credit.` : null,
     },
   ];
+  // RN_LOOK_HOME: the words of Home's cards, on See all steps too.
+  if (me.asks)
+    for (const s of all) {
+      if (s.key === "enrich") continue;
+      const a = STEP_ASK[s.key];
+      s.label = a.head;
+      if (!s.wait) s.why = s.key === "unlock" ? emailLine(me.plan?.freeEmails) : a.line;
+      if (s.key !== "network") s.go = a.go;
+    }
   const onPath = all.filter((s) => s.on && !JOURNEY_EXTRAS.includes(s.key));
   const steps = onPath.map(({ on: _on, ...s }, k) => ({ ...s, n: k + 1, result: s.done ? s.result : null }));
   const extras = all.filter((s) => s.on && JOURNEY_EXTRAS.includes(s.key)).map(({ on: _on, ...s }) => ({ ...s, n: 0, result: s.done ? s.result : null }));
