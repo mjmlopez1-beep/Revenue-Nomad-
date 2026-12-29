@@ -441,7 +441,7 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
   const P = await import("../lib/policy/visitors");
   const { POLICY } = await import("../lib/policy/core");
   const words = [P.visitorsPart().intro, ...P.visitorsPart().lines, P.visitorsPart().cookies, P.visitorsChange(), ...P.visitorsServices().map((x) => x.gets)].join(" ");
-  check("Privacy 1.10 is what names it, and today's version still does: no earlier version does", P.visitorsInPolicy() && POLICY.version === "1.11" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
+  check("Privacy 1.10 is what names it, and today's version still does: no earlier version does", P.visitorsInPolicy() && POLICY.version === "1.12" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
   const has = (...parts: string[]) => parts.filter((x) => !words.includes(x));
   const numbers = has(
     "up to 30 days", `the kind of page, for ${C.VISITORS_KEEP_DAYS} days`, `until ${C.VISITORS_KEEP_DAYS} days after each was last shown to you`, `never which one, for ${C.COUNTS_KEEP_DAYS} days`, `a new one counts after ${C.FN_SETTLE_DAYS} days`,

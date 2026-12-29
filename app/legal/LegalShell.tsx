@@ -21,12 +21,12 @@ export const PRIVACY_BEFORE = POLICY.before.version;
 export const PRIVACY_UPDATED = "2026-12-24";
 export const PRIVACY_UPDATED_WORDS = "December 24, 2026";
 /**
- * The Terms change on their own day: 1.5, one more credit when another member confirms an email or phone you added.
- * Set TERMS_EFFECTIVE to the day it ships: the words follow it.
+ * The Terms change on their own day: 1.6, what a member shares or publishes of a case study is theirs to answer for, and how a new
+ * version is posted. It starts with Privacy 1.12.
  */
-export const TERMS_EFFECTIVE = "2026-12-24";
+export const TERMS_EFFECTIVE = "2027-01-01";
 export const TERMS_EFFECTIVE_WORDS = new Date(`${TERMS_EFFECTIVE}T12:00:00Z`).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
-export const TERMS_VERSION = "1.5";
+export const TERMS_VERSION = "1.6";
 
 /** Where people write to Revenue Nomad: RN_SUPPORT_EMAIL, read when the page is served. Null when it isn't set. */
 export function supportAddress(): string | null {

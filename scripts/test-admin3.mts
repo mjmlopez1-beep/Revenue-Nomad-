@@ -98,6 +98,9 @@ try {
   const seedNow = await t.loadSeed();
   const count = async (s: S, now = NOW) => A.countPeople(seedNow, s, P.portalReport(seedNow, s, now), now);
   const full = structuredClone(await t.loadState()) as S;
+  // Everyone here keeps their steps to themselves, on whichever day this runs: from January 1, 2027 that is the switch off.
+  const quiet = (but: number[]) => ({ off: Object.fromEntries(Array.from({ length: 60 }, (_, i) => i).filter((i) => !but.includes(i)).map((i) => [`mem_p${i}`, ago(3)])) });
+  full.grow!.steps = quiet([]);
   const bare = structuredClone(full) as S;
   bare.pipeline = {};
   (bare as unknown as { network: object }).network = {};
@@ -120,10 +123,11 @@ try {
   check("Journey counts what each step says: saved a first company is the same number wherever it shows", F.a.counts.st2.n === F.a.did.save, [F.a.counts.st2.n, F.a.did.save]);
   check("each source's first value follows that rule", F.a.sources.every((s) => s.first === null || (s.n >= A.GROUP_MIN && s.first > 0 && s.first < s.n)), F.a.sources);
 
-  /* names come member by member: joined with Privacy 1.9, or 14 full days after the card, with the switch on (lib/policy/steps.ts) */
+  /* names come member by member: joined with Privacy 1.9, or from January 1, 2027, with the switch on (lib/policy/steps.ts) */
   const told = (who: number[], more: object = {}) => {
     const x = structuredClone(full) as S;
     x.grow!.agreed = Object.fromEntries(who.map((i) => [`mem_p${i}`, { v: "1.9", at: ago(1), how: "join" }])) as never;
+    x.grow!.steps = quiet(who);
     Object.assign(x.grow!, more);
     return x;
   };
@@ -134,10 +138,11 @@ try {
   const rest = (k: typeof F) => said(k).filter((p) => p.id !== pubOf(6));
   check("...and everyone else's page is exactly as it was", JSON.stringify(rest(O)) === JSON.stringify(rest(F)));
   check("...they alone stand behind the private numbers", ["did:save", "did:meeting", "st2"].every((k) => O.a.counts[k].who?.join() === pubOf(6)) && O.a.counts["did:save"].n > 1 && O.a.someOpen && !O.a.allOpen, O.a.counts["did:save"]);
-  const card = { changes: { mem_p6: { shown: { steps: new Date(NOW - 13 * DAY).toISOString() } } } };
-  check("inside their 14 days nothing about them changes", JSON.stringify(said(await count(told([], card)))) === JSON.stringify(said(F)) && (await count(told([], card))).a.counts["did:save"].who === null);
-  check("...and after them their steps show", (await count(told([], card), NOW + 3 * DAY)).page(pubOf(6))!.open);
-  check("the switch off puts them back", JSON.stringify(said(await count(told([6], { steps: { off: { mem_p6: ago(0) } } })))) === JSON.stringify(said(F)));
+  const early = { agreed: {} };
+  const DAY1 = Date.parse("2027-01-01T12:00:00Z");
+  check("from before, the moment before January 1, 2027: nothing about them shows", !(await count(told([6], early), DAY1 - 1)).page(pubOf(6))!.open);
+  check("...and from then on their steps show, theirs alone", (await count(told([6], early), DAY1)).page(pubOf(6))!.open && !(await count(told([6], early), DAY1)).page(pubOf(7))!.open);
+  check("the switch off puts them back", JSON.stringify(said(await count(told([6], { steps: { off: { ...quiet([6]).off, mem_p6: ago(0) } } })))) === JSON.stringify(said(F)));
   // All but three may be named: a total that counted the three would say, by what is left, what they did.
   const three = [0, 3, 1];
   const nearly = told(Array.from({ length: 60 }, (_, i) => i).filter((i) => !three.includes(i)));
@@ -180,8 +185,8 @@ try {
   check("invited: what Every invite says, only theirs", pg1.invites.length === 2 && pg1.invites[0].to === "Rae Outside (rae@merlin-people.co)" && pg1.invites[0].status === "Sent" && pg1.invites[1].joined === pubN(6) && JSON.stringify(pg1.invites.map((x) => [x.to, x.how, x.status])) === JSON.stringify(P.inviteLogOf(seedNow, has, new Set()).filter((x) => x.byId === pubN(1)).map((x) => [x.to, x.how, x.status])), pg1.invites);
   check("nothing from inside an app is on the page", !/Private Contact|hooks\.example|hashed|"h"/.test(JSON.stringify(pg1)));
   const shutOf = async (more: object) => { const x = structuredClone(has) as S; Object.assign(x.grow!, more); return (await count(x)).page(pubN(1))!; };
-  const [offNow, untold] = [await shutOf({ steps: { off: { mem_p1: ago(0) } } }), await shutOf({ agreed: {} })];
-  check("their switch off, or not told yet: no apps and no connections, for them or on anyone else's page by name", [offNow, untold].every((x) => x.apps === null && x.links === null && x.invites.length === 2) && !(await count(Object.assign(structuredClone(has), { grow: { ...has.grow!, steps: { off: { mem_p1: ago(0) } } } }) as S)).page(pubN(2))!.links!.named.length);
+  const offNow = await shutOf({ steps: { off: { mem_p1: ago(0) } } });
+  check("their switch off: no apps and no connections, for them or on anyone else's page by name", offNow.apps === null && offNow.links === null && offNow.invites.length === 2 && !(await count(Object.assign(structuredClone(has), { grow: { ...has.grow!, steps: { off: { mem_p1: ago(0) } } } }) as S)).page(pubN(2))!.links!.named.length);
 
   /* nothing the old portal had is lost */
   const React = await import("react");

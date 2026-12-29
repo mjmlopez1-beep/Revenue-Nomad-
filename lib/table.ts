@@ -94,7 +94,6 @@ import { TEACHING_WORK, isAssociateLead, isBelowLead, isEntryLevel, juniorPay, k
 import { POLICY } from "./policy/core";
 import { cadenceOn } from "./cadence/core";
 import { answerNames, namesFor } from "./policy/names";
-import { changesFor, markChanges } from "./policy/changes";
 import { recordsNow, setSteps, stepsFor } from "./policy/steps";
 import { keptRunsLine } from "./workflows/keptLine";
 import { YES_WORDS, askWords, isYesId, saidYes, sayForWorkflows, takeYesBack, workflowsAsk, yesesAgain, yesesOf } from "./policy/yeses";
@@ -1617,7 +1616,7 @@ export function carriedAcross(from: number, s: State, blind: ReadonlySet<string>
     if (!t) return false;
     let people = false;
     for (const k of t) {
-      if (blind.has(k) || k === CARDS_SEEN) continue;
+      if (blind.has(k)) continue;
       if (opts.came && (k === "seen" || k === "ips") && sameCameBy.get(v)) continue;
       if (opts.people && (k === "contacts" || k === "values") && peopleAtBy.get(v)) {
         people = true;
@@ -2484,23 +2483,6 @@ let taken: Job[] | null = null;
 /** The parts of the state (top-level keys) the last commits changed, by commit number: what was worked out from the others still holds. */
 const touchedBy = new Map<number, ReadonlySet<string> | null>();
 /**
- * State.grow gates who may see what, so a change to it reaches everyone. One part of it does not: which cards about new
- * settings a member has seen (grow.changes, lib/policy/changes.ts), read by nobody but that member. Every member writes it
- * once per card, and each used to have every other member's lists worked out again. A commit that touched nothing else of
- * `grow` says so by this name in place of "grow".
- */
-const CARDS_SEEN = "grow.changes";
-function partsTouched(a: State, b: State, touched: ReadonlySet<string> | null): ReadonlySet<string> | null {
-  if (!touched?.has("grow")) return touched;
-  const x = (a.grow ?? {}) as Record<string, unknown>;
-  const y = (b.grow ?? {}) as Record<string, unknown>;
-  if (x.changes === y.changes) return touched;
-  for (const k of new Set([...Object.keys(x), ...Object.keys(y)])) if (k !== "changes" && x[k] !== y[k]) return touched;
-  const out = new Set(touched);
-  out.delete("grow");
-  return out.add(CARDS_SEEN);
-}
-/**
  * The top-level parts of the state changed by the commits after `version` up to now, or null when that is not known
  * (a commit made with a whole copy, or one too old to be remembered).
  */
@@ -2513,7 +2495,7 @@ export function touchedBetween(a: State, b: State): Set<string> | null {
   for (let v = from + 1; v <= to; v++) {
     const t = touchedBy.get(v);
     if (!t) return null;
-    for (const k of t) out.add(k === CARDS_SEEN ? "grow" : k);
+    for (const k of t) out.add(k);
   }
   return out;
 }
@@ -2522,7 +2504,7 @@ export function touchedSince(version: number): Set<string> | null {
   for (let v = version + 1; v <= commits; v++) {
     const t = touchedBy.get(v);
     if (!t) return null;
-    for (const k of t) out.add(k === CARDS_SEEN ? "grow" : k);
+    for (const k of t) out.add(k);
   }
   return out;
 }
@@ -2759,20 +2741,19 @@ async function flush(): Promise<void> {
         stampCommit(committed, next, touched);
         serve(next);
         carryGraph(seed, committed, next, touched);
-        const parts = partsTouched(committed, next, touched);
-        carryQuiet(seed, committed, next, parts);
+        carryQuiet(seed, committed, next, touched);
         commits++;
         lastCommitAt = Date.now();
         stateVersions.set(next, commits);
-        touchedBy.set(commits, parts);
+        touchedBy.set(commits, touched);
         touchedBy.delete(commits - 64);
         peopleAtBy.set(commits, touched?.has("contacts") ? peopleChangedAt(seed, committed, next, touched) : null);
         peopleAtBy.delete(commits - 64);
         if (touched && (touched.has("seen") || touched.has("ips"))) sameCameBy.set(commits, sameCame(committed, next));
         sameCameBy.delete(commits - 64);
-        noteQuiet(committed, next, parts, commits);
+        noteQuiet(committed, next, touched, commits);
         noteChats(committed, next, touched);
-        noteFresh(committed, next, parts, commits);
+        noteFresh(committed, next, touched, commits);
         unsaved += done.length;
         warmShared();
         persist();
@@ -4366,21 +4347,11 @@ function sameVisitors(a: State, b: State): boolean {
 }
 /** Quiet parts kept as one entry a member, under their id (State's types). Any other quiet part that changes counts as a change for everyone. */
 const BY_MEMBER_ID: ReadonlySet<string> = new Set(["follows", "visitDays", "zones", "firstOpen", "moves", "inbox", "alertLog", "money"]);
-/** The members whose own cards seen changed. */
-function cardsSeenBy(a: State, b: State): string[] {
-  const x = a.grow?.changes ?? {};
-  const y = b.grow?.changes ?? {};
-  return [...new Set([...Object.keys(x), ...Object.keys(y)])].filter((id) => x[id] !== y[id]);
-}
 function noteQuiet(a: State, b: State, touched: ReadonlySet<string> | null, v: number): void {
   let who: Set<string> | null = touched ? new Set<string>() : null;
   for (const k of touched ?? []) {
     if (!who) break;
     if (NOT_BY_MEMBER.has(k)) continue;
-    if (k === CARDS_SEEN) {
-      for (const id of cardsSeenBy(a, b)) who.add(id);
-      continue;
-    }
     if (VISIT.has(k) && sameVisitors(a, b)) continue;
     const x = (a as unknown as Record<string, unknown>)[k] ?? {};
     const y = (b as unknown as Record<string, unknown>)[k] ?? {};
@@ -4411,7 +4382,7 @@ export function tableHolds(memberId: string, version: number): boolean {
 }
 function carryQuiet(seed: Seed, a: State, b: State, touched: ReadonlySet<string> | null, tables = true): void {
   if (!touched || !touched.size) return;
-  for (const k of touched) if (k !== CARDS_SEEN && !QUIET.has(k) && !(VISIT.has(k) && sameVisitors(a, b))) return;
+  for (const k of touched) if (!QUIET.has(k) && !(VISIT.has(k) && sameVisitors(a, b))) return;
   const hit = viewGraphs.get(b);
   if (!hit || hit.seed !== seed) return;
   const maps = [basicsKept, recordIndexes, memberIndexes, trustKept, tracksKept, exactSeats, marksKept, heldKept, scanCounts] as unknown as WeakMap<State, unknown>[];
@@ -4531,10 +4502,6 @@ export function forcedBy(a: State, b: State, touched: ReadonlySet<string> | null
   };
   for (const k of touched) {
     if (FRESH_QUIET.has(k)) continue;
-    if (k === CARDS_SEEN) {
-      for (const id of cardsSeenBy(a, b)) out.add(id);
-      continue;
-    }
     const x = A[k];
     const y = B[k];
     if (x === y) continue;
@@ -10713,7 +10680,6 @@ async function fullView(
       yeses: yesesOf(s, me.id),
       yesesAgain: yesesAgain(s, me.id),
       workflowsAsk: aiConfigured() ? workflowsAsk(s, me.id) : null,
-      ...((c) => (c.length ? { changes: c } : {}))(changesFor(s, me.id, nowMs)),
       ...(process.env.RN_WARM2 === "1" ? { warm2: true as const } : {}),
       milestone: milestoneOf(s, me.id, nowMs),
       sellEarnLeft: Math.max(0, SELL_EARN_MAX - sellToday(s, me.id, nowMs, pickExempt(s, me.id, ownSeatAt)).earned),
@@ -15053,11 +15019,8 @@ export async function perform(
             sayForWorkflows(s, me.id, nowMs);
             return { message: "Merlin writes for your workflows." };
           }
-          // The card about what is new: on their screen, or closed. An admin looking at Merlin as a member marks nothing.
-          if (a.changesShown || a.changesClosed) {
-            if (!asThem) markChanges(s, me.id, a.changesClosed ?? a.changesShown, !!a.changesClosed, nowMs);
-            return { message: "" };
-          }
+          // A page left open since Home had a card about new settings: nothing to keep.
+          if (a.changesShown || a.changesClosed) return { message: "" };
           if (typeof a.podPicks === "boolean") {
             const p = { ...(s.profiles[me.id] ?? {}) };
             if (a.podPicks) delete p.podPicksOff;
@@ -15423,8 +15386,6 @@ export async function perform(
           }
           // Day 1's snapshot, once: the Day 1 done card's "before", from the member's own counts (the warm count is the page's).
           if (a.what === "start") {
-            const shown = (a as { changesShown?: unknown }).changesShown;
-            if (shown && !asThem) markChanges(s, me.id, shown, false, nowMs);
             if (j.start) return { message: "" };
             const w = Number((a as { warm?: unknown }).warm);
             const pipe = s.pipeline?.[me.id]?.entries ?? [];

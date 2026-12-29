@@ -41,7 +41,6 @@ import { hasTarget, pathLeads } from "./homePlan";
 import type { CoInfo } from "../model";
 import { InviteJoins } from "../HomePeers";
 import { NameAsk } from "../network/NameAsk";
-import { CARD_WAIT_MS, ChangesCard, START_WAIT_MS } from "../ChangesCard";
 import { GrowTile } from "./GrowTile";
 import { Num } from "../../ui/Num";
 import { fullCount } from "@/lib/compactCount";
@@ -99,51 +98,23 @@ export function Ui3Home() {
   const pipe = usePipeline(true).view;
   // Day 1's "before" (the Day 1 done card), once, as the path starts: the warm count is this page's.
   const startSent = useRef(false);
-  const due = !me.day1?.start && !me.plan?.afterTrial && !!c.start.journey.next;
-  // The privacy card's "it was on their screen", when it shows before that save goes: one save takes both.
-  const shown = useRef<string[] | null>(null);
-  const late = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [cardIn, setCardIn] = useState(false);
-  const hand = (ids: string[]): boolean => {
-    if (!due || startSent.current) return false;
-    shown.current = ids;
-    setCardIn(true);
-    // The warm count never came: the card is still told of.
-    late.current = setTimeout(() => {
-      if (!startSent.current && shown.current) void post({ action: { type: "settings", changesShown: shown.current } });
-      shown.current = null;
-    }, START_WAIT_MS);
-    return true;
-  };
-  useEffect(() => () => {
-    if (!late.current || startSent.current || !shown.current) return;
-    clearTimeout(late.current);
-    void post({ action: { type: "settings", changesShown: shown.current } });
-  }, []);
-  const card = !!me.changes?.length;
   useEffect(() => {
     // After the whole table is in: a write while it is on its way makes the page ask for it again (app/ui/netGuard.ts).
     if (startSent.current || c.waiting || me.day1?.start || me.plan?.afterTrial || !c.start.journey.next || !warm) return;
-    const go = () => {
-      startSent.current = true;
-      if (late.current) clearTimeout(late.current);
-      // Straight to the server, never through act: a mark nobody sees on this page must not load the table again (PERF-2).
-      void post({ action: { type: "journeyMark", what: "start", warm: warmTotal(warm), ...(shown.current ? { changesShown: shown.current } : {}) } });
-    };
-    if (!card || cardIn) return go();
-    const t = setTimeout(go, CARD_WAIT_MS);
-    return () => clearTimeout(t);
+    startSent.current = true;
+    // Straight to the server, never through act: a mark nobody sees on this page must not load the table again (PERF-2).
+    void post({ action: { type: "journeyMark", what: "start", warm: warmTotal(warm) } });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!warm, !!me.day1?.start, c.waiting, card, cardIn]);
+  }, [!!warm, !!me.day1?.start, c.waiting]);
 
   // The path leads while set-up is open (homePlan.ts); the daily loop from there on.
   // A target saved on this page counts at once (the pipeline as the page has it), before the server's own tick comes back.
   const target = hasTarget(c.start.journey) || !!pipe?.entries.length;
-  return pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target }) ? <EarlyHome hand={hand} /> : <LoopHome hand={hand} />;
+  return pathLeads({ next: c.start.journey.next?.key ?? null, afterTrial: !!me.plan?.afterTrial, target }) ? <EarlyHome /> : <LoopHome />;
 }
 
 /** Home while the path leads (homePlan.ts pathLeads). */
-function EarlyHome({ hand }: { hand: (ids: string[]) => boolean }) {
+function EarlyHome() {
   const c = useApp();
   const hp = c.legacy.homeProps;
   const me = c.me;
@@ -183,7 +154,6 @@ function EarlyHome({ hand }: { hand: (ids: string[]) => boolean }) {
         <TrialSummaryCard plan={me.plan} />
         {hp.trialEnded ? <TrialEnded onSeePro={hp.onSeePro} onSeen={hp.onTrialSeen} /> : null}
         <JourneyPanel />
-        <ChangesCard c={c} hand={hand} />
         <NameAsk at="home" c={c} />
       </div>
     </PageShell>
@@ -191,7 +161,7 @@ function EarlyHome({ hand }: { hand: (ids: string[]) => boolean }) {
 }
 
 /** Home from the end of set-up on: the daily loop, and what waits quietly under it. */
-function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
+function LoopHome() {
   const c = useApp();
   const hp = c.legacy.homeProps;
   const me = c.me;
@@ -221,12 +191,9 @@ function LoopHome({ hand }: { hand: (ids: string[]) => boolean }) {
   return (
     <PageShell template="summary">
       <div className="u3-wrap" data-home-loop>
-        {/* What is new in their privacy settings: first on the page, until they answer it once (ChangesCard.tsx). */}
-        <ChangesCard c={c} hand={hand} />
-        {/* Who looked at them this week, or how to see it: one small card, never while the page is their first target alone. With the card above, it waits under the day: the day is never two cards down. */}
-        {me.look2 && !first && !me.changes?.length ? <HomeLook /> : null}
+        {/* Who looked at them this week, or how to see it: one small card, never while the page is their first target alone. */}
+        {me.look2 && !first ? <HomeLook /> : null}
         <HomeLoop since={hp.sinceAt} />
-        {me.look2 && !first && me.changes?.length ? <HomeLook /> : null}
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />

@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN, CASES_WHEN, CLIENTS_ADDED, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -283,6 +283,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               CSV. The two files need no Google. Merlin matches the people in them to the companies it holds, so you see who you know there and your ways in. A
               connections file with names and profile links only is matched by the profile link alone, to a person on file with that same profile, never by a name.
             </p>
+            <p className="cl-p">{FIND_KEEPS}</p>
             <p className="cl-p">
               A contacts CSV is read in your browser first. Merlin guesses which columns are the name, company, title and email, shows you a preview, and you can
               change its guess. Only those four columns are sent to Merlin: every other column of your file stays on your computer. Merlin keeps the name, company,
@@ -346,8 +347,9 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               {MONEY_WHEN} In Money, on Your pipeline, you keep your clients: what each one pays, the dates and the notice, any month off, and your goal. Merlin adds it up month by month, with what your open
               proposals and deals would bring. A deal you won counts as a client once it says the price, the first month and how long. Any other client is on your list only when you add it. Only you
               see your clients and what they pay. What you type there is not in anyone else&apos;s view, in what your assistant can read, in an email or in Revenue Nomad&apos;s copy for admins,
-              and none of it goes to an outside service. It is never shared as a rate on Merlin.
+              and none of it goes to an outside service. It is never shared as a rate on Merlin. {MONEY_SETUP}
             </p>
+            <p className="cl-p">{CLIENTS_ADDED}</p>
             <p className="cl-p">
               When you tap They signed in Money, the deal is marked won on Your pipeline too. Whoever introduced you there, or referred the lead to you, sees that you won it, as with any deal. They
               never see what it pays.
@@ -398,19 +400,18 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               Inside Merlin: your Evidence Bank
             </h2>
             <p className="cl-p">
-              On Ultra you can keep up to 50 case studies of your work: the client, the problem, what you did, the numbers before and after as you typed them, and
-              the type of work. In a proposal and on your card, the client is hidden unless you choose to name it: it reads as a short description, like a health care company of its size, and
+              You can keep up to 50 case studies of your work, by plan: the client, the problem, what you did, the numbers before and after as you typed them, and
+              the type of work. When a client is hidden, in a proposal, on your card or on a page you share, it reads as a short description, like a health care company of its size, and
               its name is taken out of the words wherever a case is used. Only you see your cases. They are not in anyone else&apos;s view or in Revenue
               Nomad&apos;s copy for admins. When you start a proposal, Merlin puts your one or two closest ready cases in its Proof part, read as above, and you can
               swap them or take them out before it goes; the proposal keeps which of your cases it holds, so the case can show where it was used. A case goes onto
               your Fractionals card only when you put it there.
             </p>
             <p className="cl-p">
-              On Pro you can send someone a link to a case. That page names your client when the case study holds their name, unless you turn on Hide the client&apos;s name for that link. Name a client only
-              after they say it is fine.
+              On Pro you can send someone a link to a case. {EVIDENCE.client} {CASES_WHEN}
             </p>
             <ul className="df-bullets">
-              {[...caseLink(S), ...evidenceMore(S), ...(S.pulse ? [`For the person who gets a weekly update: ${PULSE_MAIL}`] : [])].map((x) => (
+              {[...caseLink, ...evidenceMore(S), ...(S.pulse ? [`For the person who gets a weekly update: ${PULSE_MAIL}`] : [])].map((x) => (
                 <li key={x}>{x}</li>
               ))}
             </ul>
@@ -498,7 +499,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               Inside Merlin: proposal readers
             </h2>
             <p className="cl-p">{DISCLOSURE_LONG}</p>
-            {brandLine(S) && <p className="cl-p">{brandLine(S)}</p>}
+            <p className="cl-p">{brandLine(S)}</p>
             <p className="cl-p">
               What is collected: that the proposal or document was opened, which section or page and which price option was on screen while the reader was active, in
               seconds, an option picked, an add-on chosen, and a download. A random id in a cookie, sent only to Merlin&apos;s own address for this, tells one
