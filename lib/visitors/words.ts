@@ -12,9 +12,9 @@ import { NAMES_MONTH_MAX, POOL_PEOPLE, type OwnRow, type PageKind, type VisitorP
 
 type Row = Pick<OwnRow, "days" | "dayCount" | "latest" | "back">;
 
-const PAGE_WORDS: Record<PageKind, string> = { profile: "Your Revenue Nomad profile", home: "Home page", pricing: "Pricing page", about: "About page", other: "Another page" };
+const PAGE_WORDS: Record<PageKind, string> = { profile: "Your Revenue Nomad profile", home: "Home page", pricing: "Pricing page", about: "About page", other: "Another page", proof: "Proof page", case: "Case study" };
 /** The page that says the most, first. */
-const ORDER: readonly PageKind[] = ["pricing", "about", "home", "other", "profile"];
+const ORDER: readonly PageKind[] = ["pricing", "case", "proof", "about", "home", "other", "profile"];
 const LATELY = "in the last 7 days";
 
 /** "2026-12-24" as the member reads it: Today, Yesterday, the weekday for less than a week, then the date. */
