@@ -39,7 +39,7 @@ export interface PageOut {
   data: unknown;
 }
 
-const face = (w: Who) => `<span class="fc">${w.photo ? `<img src="${esc(w.photo)}" alt="">` : esc(w.initials)}</span>`;
+export const face = (w: Who) => `<span class="fc">${w.photo ? `<img src="${esc(w.photo)}" alt="">` : esc(w.initials)}</span>`;
 const person = (w: Who, line = w.title, more = "") => `<div class="per">${face(w)}<span><b>${esc(w.name)}</b>${line ? `<span class="s">${esc(line)}</span>` : ""}${more ? `<span class="s">${esc(more)}</span>` : ""}</span></div>`;
 /** The member's company, or their own face and name without one. */
 export function brandOf(o: Own, dark: boolean): string {
@@ -52,31 +52,30 @@ export const ownVars = (o: Own) => `--mc:${o.colors.c};--mo:${o.colors.onC};--ma
 
 /* ---------- the numbers ---------- */
 
-/** A number's size, and whether it sits past its bar: as large as asked, or as large as the bar or the room beside it holds. In hundredths of the width. */
-export function fit(s: string, w: number, z: number, gap: number): { n: number; out: boolean } {
+/** `room`: how much of the page's width one side has. A number's size, and whether it sits past its bar: as large as asked, or as large as the bar or the room beside it holds. In hundredths of the width. */
+export function fit(s: string, w: number, z: number, gap: number, room = 50): { n: number; out: boolean } {
   const u = Math.max(wideOf(s), 0.5);
-  const bar = w * 42;
+  const bar = w * room * 0.84;
   const zi = Math.min(z, (bar - gap * 1.5) / u);
-  const zo = Math.min(z, (50 - bar - gap * 2.2) / u);
+  const zo = Math.min(z, (room - bar - gap * 2.2) / u);
   return zi >= zo * 0.8 ? { n: zi, out: false } : { n: zo, out: true };
 }
-const f2 = (n: number) => String(Math.round(n * 100) / 100);
-function half(side: "a" | "z", v: string, w: number, z: number, zp: number): string {
+export const f2 = (n: number) => String(Math.round(n * 100) / 100);
+export function half(side: "a" | "z", v: string, w: number, z: number, zp: number, room = 50): string {
   if (!v) return `<div class="${side}"></div>`;
-  const [d, p] = [fit(v, w, z, 2.4), fit(v, w, zp, 3.6)];
-  const g = (x: { out: boolean }, gap: number) => (x.out ? w * 42 + gap * 0.6 : gap);
+  const near = room < 50 ? 1.4 : 2.4;
+  const [d, p] = [fit(v, w, z, near, room), fit(v, w, zp, 3.6)];
+  const g = (x: { out: boolean }, gap: number, r = 50) => (x.out ? w * r * 0.84 + gap * 0.6 : gap);
   const cls = [d.out ? "o" : "", p.out ? "u" : ""].filter(Boolean).join(" ");
-  // On a phone the gap is its own: a number past its bar needs both.
-  const at = p.out || d.out ? `;--g:${f2(g(d, 2.4))}` : ";--g:2.4";
-  return `<div class="${side}"><i style="--w:${f2(w)}"></i><b${cls ? ` class="${cls}"` : ""} style="--n:${f2(d.n)};--m:${f2(p.n)}${at}${p.out ? `;--gp:${f2(g(p, 3.6))}` : ""}">${esc(v)}</b></div>`;
+  return `<div class="${side}"><i style="--w:${f2(w)}"></i><b${cls ? ` class="${cls}"` : ""} style="--n:${f2(d.n)};--m:${f2(p.n)};--g:${f2(g(d, near, room))}${p.out ? `;--gp:${f2(g(p, 3.6))}` : ""}">${esc(v)}</b></div>`;
 }
-export function bars(rows: SeamRow[], big: boolean): string {
-  const [z, zp] = big ? [11.6, 17] : [7.4, 14];
+export function bars(rows: SeamRow[], big: boolean, tile = false): string {
+  const [z, zp] = tile ? [6.1, 15] : big ? [11.6, 17] : [7.4, 14];
   return rows
     .map((r) => {
       const [bw, aw] = [r.bw ?? 1, r.aw ?? 1];
       const label = r.before ? `${esc(r.k)}${r.bd ? `<i>, ${esc(r.bd)}</i>` : ""}` : "";
-      return `<div class="r2 lb"><div class="a">${label}</div><div class="z">${r.before ? "" : esc(r.k)}${r.ad ? `<i>${r.before ? "" : ", "}${esc(r.ad)}</i>` : ""}</div></div><div class="r2 nb" style="--rh:${big ? 18 : 11};--rp:${big ? 32 : 25}">${half("a", r.before, bw, z, zp)}${half("z", r.after, aw, z, zp)}</div>`;
+      return `<div class="r2 lb"><div class="a">${label}</div><div class="z">${r.before ? "" : esc(r.k)}${r.ad ? `<i>${r.before ? "" : ", "}${esc(r.ad)}</i>` : ""}</div></div><div class="r2 nb" style="--rh:${tile ? 10.5 : big ? 18 : 11};--rp:${big ? 32 : 25}">${half("a", r.before, bw, z, zp, tile ? 25 : 50)}${half("z", r.after, aw, z, zp, tile ? 25 : 50)}</div>`;
     })
     .join("");
 }
@@ -95,20 +94,26 @@ function chartHtml(c: NonNullable<SeamDoc["chart"]>, sm = c.rows.length > 7): st
   return `<div class="ch${sm ? " mn" : ""}" style="--k:${c.rows.length}">${c.rows.map((r, i) => `<div class="cb${r.on ? " on" : ""}${sm && i && i !== last && i !== c.at ? " q0" : ""}"><b>${esc(r.t)}</b><i style="--h:${r.p.toFixed(3)}"></i><small>${esc(r.l)}</small></div>`).join("")}</div>${c.mark ? `<p class="src">${esc(c.mark)}</p>` : ""}`;
 }
 
+/** One case study's colors. */
+export const inkVars = ({ ink: i }: Pick<SeamDoc, "ink">) =>
+  `--ink:${i.ink};--dp:${i.deep};--br:${i.bar};--ob:${i.onBar};--on:${contrastOf(i.bar, i.deep) >= 4.5 ? i.bar : "#ffffff"};--pl:${i.pale};--dm:${i.dim};--di:${i.dimInk};--dn:${i.dimNum};--qt:${mix(i.ink, "#ffffff", 0.24)};--ln:${mix(i.ink, "#ffffff", 0.72)}`;
+export function seamOfDoc(d: SeamDoc, o: { rows?: number; tile?: boolean; src?: boolean } = {}): string {
+  const rows = d.rows.slice(0, o.rows ?? 9);
+  if (!rows.length && !d.words) return "";
+  const words = d.words && !(o.tile && rows.length) ? `<div class="r2 wd"><div class="a"><p>${esc(d.words[0])}</p></div><div class="z"><p>${esc(d.words[1])}</p></div></div>` : "";
+  return `<section class="sp${o.tile ? " tb" : ""}" aria-label="Before and after"><div class="r2 dt"><p class="a">${esc(d.from)}</p><p class="z">${esc(d.to)}</p></div>${words}${bars(rows, rows.length === 1, o.tile)}${d.src && o.src ? `<div class="r2 src"><p class="a">${esc(d.src)}</p><p class="z"></p></div>` : ""}</section>`;
+}
+
 export function seamPage(d: SeamDoc, a: PageAsk): PageOut {
   const i = d.ink;
-  const vars = `${ownVars(d)};--ink:${i.ink};--dp:${i.deep};--br:${i.bar};--ob:${i.onBar};--on:${contrastOf(i.bar, i.deep) >= 4.5 ? i.bar : "#ffffff"};--pl:${i.pale};--dm:${i.dim};--di:${i.dimInk};--dn:${i.dimNum};--qt:${mix(i.ink, "#ffffff", 0.24)};--ln:${mix(i.ink, "#ffffff", 0.72)}`;
+  const vars = `${ownVars(d)};${inkVars(d)}`;
   const e = esc;
-  const big = d.rows.length === 1;
-  const hasSeam = d.rows.length > 0 || !!d.words;
   const line = [d.role, d.span].filter(Boolean);
   const header = a.home ? "" : `<header class="bar">${d.company?.site ? `<a class="co" href="https://${e(d.company.site)}">${brandOf(d, false)}</a>` : `<span class="co">${brandOf(d, false)}</span>`}${a.all ? `<a class="nl" href="${e(a.all)}">All case studies</a>` : ""}<a class="bt" data-m="talk" href="${e(safeHref(a.talk))}">Talk to ${e(d.me.first)}</a></header>`;
   // Without a company the member's face and name are at the top already.
   const beside = !d.company && !a.home ? `<div class="per"><span>${line.map((x, k) => (k ? `<span class="s">${e(x)}</span>` : `<b>${e(x)}</b>`)).join("")}</span></div>` : person(d.me, line[0] ?? "", line[1] ?? "");
   const top = `<div class="top"><div><p class="cl">${d.logo ? `<img src="${e(d.logo)}" alt="">` : ""}${e(d.client)}</p><h1 class="h h1${d.head.length > 60 ? " lg" : ""}">${e(d.head)}</h1></div>${line.length || d.company || a.home ? beside : ""}</div>`;
-  const seam = hasSeam
-    ? `<section class="sp" aria-label="Before and after"><div class="r2 dt"><p class="a">${e(d.from)}</p><p class="z">${e(d.to)}</p></div>${d.words ? `<div class="r2 wd"><div class="a"><p>${e(d.words[0])}</p></div><div class="z"><p>${e(d.words[1])}</p></div></div>` : ""}${bars(d.rows, big)}${d.src ? `<div class="r2 src"><p class="a">${e(d.src)}</p><p class="z"></p></div>` : ""}</section>`
-    : "";
+  const seam = seamOfDoc(d, { src: true });
   const sit = d.sit ? `<section class="sec two"><h2 class="h h2">The situation</h2><p class="ld">${e(d.sit)}</p></section>` : "";
   const did = d.steps.length || d.owned.length || d.built
     ? `<section class="sec">${d.built ? `<div class="two"><h2 class="h h2">What ${e(d.me.first)} did</h2><p class="ld">${e(d.built)}</p></div>` : `<h2 class="h h2">What ${e(d.me.first)} did</h2>`}${
@@ -132,7 +137,7 @@ export function seamPage(d: SeamDoc, a: PageAsk): PageOut {
     data: articleData(d, a, about),
   };
 }
-const clip = (x: string, n: number) => (x.length <= n ? x : `${x.slice(0, x.lastIndexOf(" ", n - 1))}…`);
+export const clip = (x: string, n: number) => (x.length <= n ? x : `${x.slice(0, x.lastIndexOf(" ", n - 1))}…`);
 export const dayWords = (at: string) => new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(Date.parse(at));
 
 /** The member as schema.org has a person. No email: the page's own link is how to reach them. */
