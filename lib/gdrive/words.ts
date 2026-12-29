@@ -32,8 +32,8 @@ export const OFFER = {
   failed: "Google Drive did not open",
   none: "No file was picked",
 };
-/** Asked once, before the first file is read. */
-export const READ_ASK = { tab: "Asked once", title: "Can Anthropic read your agreements for Merlin?", line: "Merlin keeps only the terms.", yes: "Yes, read them", no: "No, ask me more" };
+/** Asked once, before the first file is read. The page sends `id` with the yes, the name of the words it had on screen: new words, a new name. */
+export const READ_ASK = { id: "agreements-1", tab: "Asked once", title: "Can Anthropic read your agreements for Merlin?", line: "Merlin keeps only the terms.", yes: "Yes, read them", no: "No, ask me more" };
 const files = (n: number) => `${n} ${n === 1 ? "file" : "files"}`;
 const clients = (n: number) => `${n} ${n === 1 ? "client" : "clients"}`;
 export const DRIVE_UI = {

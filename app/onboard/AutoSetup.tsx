@@ -319,7 +319,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
   const order = useMemo(() => beforeOrder(infos, pr.fn), [infos, pr.fn]);
 
   useEffect(() => {
-    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, ...(drafts.length ? { drafts } : {}) });
+    writeKept({ id: me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, drafts: drafts.length ? drafts : undefined });
   }, [me.id, phase, roles, link, fn, country, picks, hide, drafted, quick, quickText, ideal, found, paste, title, byHand, drafts]);
   useEffect(() => {
     headRef.current?.focus({ preventScroll: true });
@@ -1121,7 +1121,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
           ) : null}
         </main>
       ) : (
-        <main className={gd ? "as-review gd-rv" : "as-review"}>
+        <main className="as-review" data-gd={gd || undefined}>
           <div className="as-rhead">
             <SetupBar step={STEP_OF.review} />
             <span className="m-eyebrow forest">Check what Merlin found</span>

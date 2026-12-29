@@ -10,7 +10,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { disconnectDrive, driveOn, driveView, later, picked, readDrive } from "@/lib/gdrive";
-import { DRIVE_NO, DRIVE_SAY } from "@/lib/gdrive/words";
+import { DRIVE_NO, DRIVE_SAY, READ_ASK } from "@/lib/gdrive/words";
 import { publicOrigin } from "@/lib/mcp/http";
 import { ownKeys, parseOwn } from "@/lib/ownKeys";
 import { limited } from "@/lib/rateLimit";
@@ -55,7 +55,7 @@ export const POST = guarded(async (req: NextRequest) => {
         return ok(await picked(token, b.k, b.ids));
       case "read":
         if (limited(`drive-read:${me.id}`, FILES_PER_10_MIN, 10 * 60_000)) return fail(DRIVE_NO.many, 429);
-        return ok(await readDrive(token, b.file, { agree: b.agree === true, rules: b.way === "rules", again: b.again === true }));
+        return ok(await readDrive(token, b.file, { agree: b.agree === READ_ASK.id, rules: b.way === "rules", again: b.again === true }));
       case "later":
         await later(token);
         return ok({ view: await driveView(token) });

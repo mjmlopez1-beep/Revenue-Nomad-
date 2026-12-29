@@ -12,6 +12,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { DriveFileView, DriveView } from "@/lib/gdrive";
 import type { DriveFrom } from "@/lib/gdrive/types";
 import { errorText } from "../../ui/shared";
+import { READ_ASK } from "@/lib/gdrive/words";
 
 export type { DriveView, FoundClient, SignedPay } from "@/lib/gdrive";
 /** What happened at Google: files picked, none, the permission refused, or it did not open. */
@@ -124,7 +125,7 @@ async function send(x: Item): Promise<void> {
   setItem(x.id, { state: "reading", why: undefined });
   let r: Read;
   if (x.from === "drive") {
-    const a = await call<Read & { ok: boolean }>({ op: "read", file: x.id, ...(x.yes ? { agree: true } : {}), ...(way === "rules" ? { way: "rules" } : {}), ...(x.asked ? { again: true } : {}) });
+    const a = await call<Read & { ok: boolean }>({ op: "read", file: x.id, ...(x.yes ? { agree: READ_ASK.id } : {}), ...(way === "rules" ? { way: "rules" } : {}), ...(x.asked ? { again: true } : {}) });
     r = "ok" in a ? (a as Read) : { ok: false, title: (a as { error?: string }).error ?? OFFLINE };
   } else {
     const body = new FormData();

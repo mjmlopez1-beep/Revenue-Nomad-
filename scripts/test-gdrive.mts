@@ -127,6 +127,7 @@ async function main() {
   const Ty = await import("../lib/gdrive/types.ts");
   const Ro = await import("../lib/gdrive/role.ts");
   const Wo = await import("../lib/moneySow/words.ts");
+  const { READ_ASK } = await import("../lib/gdrive/words.ts");
   const t = await import("../lib/table.ts");
   const { filesHeld } = (await import("../lib/apart/room.ts").then((r) => ({ filesHeld: r.roomHeld }))) as { filesHeld: () => number };
   const { NextRequest } = await import("next/server");
@@ -249,7 +250,9 @@ async function main() {
   const bytesAsked = () => calls.filter((c) => c.path.endsWith("/export") || c.q.get("alt") === "media").length;
   const first = await post(VERA, { op: "read", file: v1.files[0].id });
   check("before the yes: the one question, and no file is fetched", first.j.ok === false && first.j.agree?.q === "ask" && bytesAsked() === 0 && !seen.length, first);
-  const r1 = await post(VERA, { op: "read", file: v1.files[0].id, agree: true });
+  const plain = await post(VERA, { op: "read", file: v1.files[0].id, agree: true });
+  check("a plain yes, with no name of the words that were on screen, is not taken", plain.j.ok === false && plain.j.agree?.q === "ask" && bytesAsked() === 0 && !seen.length, plain);
+  const r1 = await post(VERA, { op: "read", file: v1.files[0].id, agree: READ_ASK.id });
   check("a Google Doc leaves as Word and is read", r1.j.ok && seen[0].name === "Coppervale Health agreement.docx" && seen[0].bytes === word.length && calls.at(-1)!.q.get("mimeType") === WORD, [r1, seen[0]]);
   check("its client and the member's role there", r1.j.file.client === "Coppervale Health" && r1.j.file.role === "Fractional CRO" && r1.j.file.fn === "Sales" && r1.j.file.draft === "d_1", r1.j.file);
   const r2 = await post(VERA, { op: "read", file: v1.files[1].id });
