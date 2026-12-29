@@ -22,6 +22,7 @@ import { oneDay } from "./oneDay.mjs";
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
   console.log("RN_TEST_DATABASE_URL is not set, so Who's looking on Home is not tested here.");
+  console.log("0 passed, 0 failed: NOTHING WAS TESTED");
   process.exit(process.env.CI ? 1 : 0);
 }
 await oneDay(4);
@@ -70,7 +71,13 @@ const file = (f: string) => path.join(dir, f);
 }
 const DB = `rn_look_home_${process.pid}`;
 const adminDb = new pg.Client({ connectionString: BASE });
-await adminDb.connect();
+await adminDb.connect().catch((e: Error) => {
+  // The rest needs it: said as a result, never only as a stack.
+  console.log(`FAIL the Postgres at RN_TEST_DATABASE_URL answers\n     got ${e.message || (e as NodeJS.ErrnoException).code}\n0 passed, 1 failed`);
+  process.exit(1);
+});
+// One to three minutes: a reader who stops it early still sees how far it came.
+console.log("Who's looking on Home: about 110 checks, 1 to 3 minutes, with a built server on the way");
 await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
 await adminDb.query(`CREATE DATABASE ${DB}`);
 const url = (() => { const u = new URL(BASE); u.pathname = `/${DB}`; return u.toString(); })();
