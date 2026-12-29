@@ -565,7 +565,7 @@ export const BUILD = {
   amounts: (n: number): string => many(n, "suggested amount"),
   /** Left on the page: only what can't be used in one tap. */
   whose: (n: number): string => `${many(n, "suggested amount")} to match`,
-  differ: (n: number): string => `${many(n, "suggestion")} for a month you typed`,
+  differ: (n: number): string => `${many(n, "suggestion")} for a month with an amount`,
   suggested: "Suggested",
   use: "Use these amounts",
   useOne: (amount: string): string => `Use ${amount}`,

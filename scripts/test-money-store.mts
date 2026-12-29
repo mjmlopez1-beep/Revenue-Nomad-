@@ -1274,6 +1274,45 @@ part("3. A deal that is won");
     await ok({ op: "setGoal", amount: 21000 });
     eq("...and it is so on file after the next tap", Object.values((await book())!.got!).sort((a, b) => a - b), [70000, 250000]);
   }
+  // Every way two rows become one, with a month typed on one, on the other, on both or on neither: the year's total stays, and each Undo.
+  {
+    const totals = async () => ((p) => [p.earned.cents, p.earned.last.cents])(await page());
+    const CASES = { neither: [[], []], "the first": [[["2026-11", 900]], []], "the second": [[], [["2026-11", 1300]]], both: [[["2026-11", 900]], [["2026-11", 1300]]], "each its own": [[["2026-11", 900]], [["2026-12", 1300], ["2026-10", 0]]] } as Record<string, [string, number][][]>;
+    for (const [on, months] of Object.entries(CASES)) {
+      const type = async (rows: string[]) => {
+        const cells = rows.flatMap((row, i) => months[i].map(([month, amount]) => ({ row, month, amount })));
+        return cells.length ? await ok({ op: "setEarned", cells }) : null;
+      };
+      for (const looked of [[], ["mo_lark"], ["mo_lark2"], ["mo_lark", "mo_lark2"]]) {
+        await put(golden, [deal("mo_lark", CO.lark[0], "won", won_(12000, "2026-09", 9))]);
+        await twin(won_(3000, "2026-10", 9), "won");
+        for (const id of looked) await ok({ op: "wonTerms", deal: id, signed: true });
+        const rows = (await page()).clients.filter((c) => c.face.name === CO.lark[1]).sort((a, b) => b.best - a.best).map((c) => c.id);
+        const plain_ = await totals();
+        const t = await type(rows);
+        const was = await totals();
+        await fold();
+        const joined_ = await totals();
+        // The month typed before they were one, taken back after.
+        const u = t && (await tap({ op: "undo", id: t.undo! }));
+        eq(`two records of one company made one, ${looked.length} looked at, typed on ${on}: the year's total stays, and Undo gives the agreements back`, [rows.length, joined_, u ? [u.ok, await totals()] : null], [2, was, u ? [true, plain_] : null]);
+        const g = await ok({ op: "setGoal", amount: 21000 + months.length });
+        eq("...and so it does after the next tap, and its Undo", [await totals(), (await ok({ op: "undo", id: g.undo! } as Op)).ok, await totals()], [u ? plain_ : was, true, u ? plain_ : was]);
+      }
+      await put(golden, []);
+      const cop = (await page()).clients[0].id;
+      const pay = (await ok({ op: "addPayer", name: "Thistle and Vale" } as Op)).id!;
+      // The same one a second time, by another spelling with a website: two rows that go to one client.
+      const pay2 = (await ok({ op: "addPayer", name: "Thistle Vale Group", site: "thistleandvale.example" } as Op)).id!;
+      await type([cop, pay]);
+      await ok({ op: "setEarned", cells: [{ row: pay2, month: "2026-11", amount: 70 }] });
+      const was = await totals();
+      const a = await ok({ op: "rename", client: cop, name: "Thistle and Vale", site: "thistleandvale.example" });
+      const now_ = await totals();
+      await ok({ op: "undo", id: a.undo! } as Op);
+      eq(`a client renamed to two added payers, typed on ${on}: the year's total stays, and Undo`, [now_, await totals(), (await book())!.payers?.length], [was, was, 2]);
+    }
+  }
   // Someone added on Earned, and a client who gets their name.
   for (const how of ["renamed", "added"] as const) {
     await put(golden, []);

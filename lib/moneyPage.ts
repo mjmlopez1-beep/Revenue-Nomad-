@@ -11,7 +11,7 @@
  *
  * Pure: no I/O and relative imports only.
  */
-import { cellOf, rowOf as heardRow } from "./moneyHeard";
+import { asksFirst, cellOf, rowOf as heardRow } from "./moneyHeard";
 import { sameClient } from "./moneySow/same";
 import { clientMonths, cyclesOf, dealMonths, dealsOnTop, earnedOf, goalFor, growthThisYear, headOf, inDollars, monthOf, monthsApart, moneyView, oddDollars, paymentsOf, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
 import { BACK_MONTHS, besideRenewal, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lastPaid, lockOf, lookAt, monthOfPay, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, renewalOf, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
@@ -881,7 +881,10 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     .map((c) => {
       const s = (c.company && known.get(`c:${c.company}`)) || known.get(`n:${c.name.toLowerCase()}`);
       if (s) used.add(s.id);
-      return { id: c.id, client: true, from: "list" as const, face: faceOf(c), line: s?.line ?? null, term: s?.term ?? null, shared: s?.shared ?? false };
+      // What was said of them before there was a price goes over what Merlin knows. A last day takes the place of a length.
+      const { months: _months, ...known_ } = s?.term ?? {};
+      const term = c.said ? { ...(c.said.until === undefined ? (s?.term ?? {}) : known_), ...c.said } : (s?.term ?? null);
+      return { id: c.id, client: true, from: "list" as const, face: faceOf(c), line: s?.line ?? null, term, shared: s?.shared ?? false };
     });
   const paidFor = new Set(source.clients.filter((c) => c.terms.length).flatMap((c) => [`n:${c.name.toLowerCase()}`, ...(c.company ? [`c:${c.company}`] : [])]));
   // A won deal is asked about until it is on file. A seat, until its company has pay.
@@ -915,7 +918,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
         const cell = cellOf(list);
         const there = typed[i] ?? said[i];
         // Another name's amount, matched to this row by the member, may come on top of what is there.
-        if (cell && there && list.some((x) => x.row === id)) return { ...cell, sum: there + cell.cents };
+        if (cell && there && asksFirst(list, there)) return { ...cell, sum: there + cell.cents };
         // The very amount that is there already is nothing to check.
         return cell && cell.cents !== there ? cell : null;
       });
@@ -940,7 +943,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     const rows = [...clients.map((x) => x.r), ...payers.filter((r) => r.heard || r.typed.some((v) => v !== null) || (y === year && !Object.keys(got).some((k) => k.startsWith(`${r.id}|`)))), ...strangers, row("other", null)];
     const other = source.before?.[y] ?? 0;
     const waits = rows.flatMap((r) => (r.heard ?? []).flatMap((x, i) => (x ? [{ x, r, typed: r.typed[i] !== null }] : [])));
-    const use = waits.filter((w) => !w.r.unknown && !w.typed);
+    const use = waits.filter((w) => !w.r.unknown && !w.typed && w.x.sum === undefined);
     const names = [...new Set(waits.map((w) => w.x.app ?? null))];
     const lost = waits.filter((w) => w.r.unknown).length;
     const view: EarnedYear = {

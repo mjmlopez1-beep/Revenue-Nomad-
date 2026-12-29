@@ -194,6 +194,30 @@ const vera = await agent("mem_vera");
   is("changed in its boxes first: kept as changed", [k2.ok, c2.from, c2.terms.map((x) => [x.cents, x.until, x.notice, x.start])], [true, "app", [[260000, "2027-05-31", 15, "2026-06-01"]]]);
   const k3 = await tap({ op: "keepDraft", id: qui.id });
   check("no price yet: on the list by name, asked for its pay, and in no number", k3.ok && k3.page.needPay.some((s: Any) => s.face.name === "Quillfeather Works") && k3.page.sum.all === k2.page.sum.all, k3.say);
+  {
+    const of = async () => ((await page()).needPay.find((s: Any) => s.face.name === "Quillfeather Works") ?? {}).term;
+    is("...with the notice that was said, on file, so a reload has it", [await of(), (await t.loadState()).money!.mem_vera.clients.find((c) => c.name === "Quillfeather Works")!.said], [{ notice: 60 }, { notice: 60 }]);
+    await vera.call({ clients: [{ client: "Tamsin Rowe Studio", signed_until: "2027-08-31", notice_days: 45, paying_since: "2026-09" }, { client: "Oakhollow Press", signed_until: "month to month" }] });
+    const [tam, oak] = ["Tamsin Rowe Studio", "Oakhollow Press"].map((n) => async () => (await page()).told.drafts.find((d: Any) => d.name === n));
+    const a = await tap({ op: "keepDraft", id: (await tam()).id });
+    const id = a.page.needPay.find((s: Any) => s.face.name === "Tamsin Rowe Studio").id;
+    is("kept with no price: its end, notice and start are on file, and in no number", [a.page.needPay.find((s: Any) => s.id === id).term, a.page.sum.all], [{ start: "2026-09-01", until: "2027-08-31", notice: 45 }, k3.page.sum.all]);
+    const u = await tap({ op: "undo", id: a.undo });
+    check("...Undo: a draft again, all of it", !u.page.needPay.some((s: Any) => s.id === id) && (await tam()).term.until === "2027-08-31" && (await tam()).term.notice === 45);
+    const b = await tap({ op: "keepDraft", id: (await tam()).id, set: { until: "2027-09-30" } });
+    const c = b.page.needPay.find((s: Any) => s.face.name === "Tamsin Rowe Studio");
+    is("...a box changed first is kept as changed", c.term, { start: "2026-09-01", until: "2027-09-30", notice: 45 });
+    await vera.call({ clients: [{ client: "Tamsin Rowe Studio", pays_a_month: 1800 }] });
+    const d = await tap({ op: "keepDraft", id: (await tam()).id });
+    const on = (await t.loadState()).money!.mem_vera.clients.find((x) => x.name === "Tamsin Rowe Studio")!;
+    is("...and a price kept later has them in its agreement", [d.ok, on.terms.map((x) => [x.cents, x.start, x.until, x.notice]), on.said], [true, [[180000, "2026-09-01", "2027-09-30", 45]], undefined]);
+    await vera.call({ clients: [{ client: "Tamsin Rowe Studio", notice_days: 20 }] });
+    await tap({ op: "keepDraft", id: (await tam()).id });
+    is("a notice alone, for a client with a price: it goes on their agreement", (await t.loadState()).money!.mem_vera.clients.find((x) => x.name === "Tamsin Rowe Studio")!.terms.map((x) => [x.cents, x.until, x.notice]), [[180000, "2027-09-30", 20]]);
+    const m = await tap({ op: "keepDraft", id: (await oak()).id });
+    is("month to month is an end that was said too", m.page.needPay.find((s: Any) => s.face.name === "Oakhollow Press").term, { until: null });
+    for (const n of ["Tamsin Rowe Studio", "Oakhollow Press"]) await tap({ op: "removeClient", client: (await t.loadState()).money!.mem_vera.clients.find((x) => x.name === n)!.id });
+  }
   check("...its company is on Merlin only now, with nobody named beside it", !cos.includes("Quillfeather") && !/mem_vera|Vera/.test(JSON.stringify(((await t.loadState()).companies ?? []).filter((c: Any) => /Quillfeather/.test(JSON.stringify(c))))));
   const had = await vera.call({ clients: [{ client: "Coppervale Health", pays_a_month: 4000 }] });
   is("on the list with the same pay: not drafted again", [had.out.saved_as_drafts, had.out.on_their_list_already], [0, ["Coppervale Health"]]);
@@ -217,7 +241,9 @@ const vera = await agent("mem_vera");
 
 /* ---------- 3: private ---------- */
 {
-  await vera.call({ clients: PAYS });
+  const all3 = await vera.call({ clients: PAYS });
+  is("the same notice again for a client kept with no price: nothing new, so no draft", all3.out.on_their_list_already, ["Quillfeather Works"]);
+  await vera.call({ clients: [{ ...PAYS[2], notice_days: 75 }] });
   const s = await t.loadState();
   check("there is a draft to look for", NAMES.test(JSON.stringify(s.money!.mem_vera.drafts)));
   for (const id of ["mem_owner", "mem_renee"]) {
@@ -290,6 +316,26 @@ const vera = await agent("mem_vera");
     await act({ op: "undo", id: u.undo });
     await act({ op: "undo", id: m.undo });
     await act({ op: "dropHeard", ids: (await t.loadState()).money!.mem_renee.heard!.filter((x) => x.source === "Invoice 7" || x.source === "Invoice 8" || (x.month === "2026-08" && x.cents === 387100)).map((x) => x.id) });
+  }
+  {
+    // Matched to a client whose agreement has that month: "Use these amounts" leaves it for its own card, which offers both.
+    await ren.call({ clients: [{ client: "Juniper Field", earned: [at("2026-12", 900, "Invoice 9"), at("2026-11", 40, "Invoice 9")] }] });
+    const ids = (await t.loadState()).money!.mem_renee.heard!.filter((x) => x.source === "Invoice 9").map((x) => x.id);
+    await act({ op: "dropHeard", ids: (await t.loadState()).money!.mem_renee.heard!.filter((x) => x.name !== "Juniper Field" && x.month === "2026-12").map((x) => x.id) });
+    const total = (await pg()).earned.cents;
+    const m = await act({ op: "matchHeard", ids, row: cop });
+    const cell = row(m.page, "Coppervale Health").heard[11];
+    is("matched beside an agreement: both together are offered, and the one tap for many has neither", [cell.cents, cell.sum, m.page.earned.years[0].heard.use.some((x: string) => ids.includes(x)), m.page.earned.cents], [90000, 490000, false, total]);
+    const none = await act({ op: "useHeard", ids });
+    is("...sent all the same, it takes none, and the year's total stays", [none.ok, (await pg()).earned.cents], [false, m.page.earned.cents]);
+    const both = await act({ op: "setEarned", cells: [{ row: cop, month: "2026-12", amount: cell.sum / 100 }] });
+    is("...its card, both: $4,900, and nothing left to ask there", [row(both.page, "Coppervale Health").typed[11], row(both.page, "Coppervale Health").heard?.[11] ?? null], [490000, null]);
+    await act({ op: "undo", id: both.undo });
+    const one = await act({ op: "useHeard", ids: cell.ids, over: true });
+    is("...its card, that one instead: $900", row(one.page, "Coppervale Health").typed[11], 90000);
+    await act({ op: "undo", id: one.undo });
+    await act({ op: "undo", id: m.undo });
+    await act({ op: "dropHeard", ids });
   }
   a = await act({ op: "addPayer", name: "Juniper Field" });
   is("added: a row that is no client, with its amounts to check", [row(a.page, "Juniper Field").payer, row(a.page, "Juniper Field").heard[1].cents, a.page.clients.length], [true, 200000, 1]);
@@ -368,11 +414,11 @@ if (PORT) {
   const { chromium, moneyApp } = await import("./moneyApp.mts");
   const { moneyMember } = await import("./moneyWorld.mts");
   const two = () => ({ ...WORLDS.bare(), today: TODAY, clients: [client("Coppervale Health", { cents: 400000, start: "2026-10-01", until: "2027-06-30", then: "monthly", notice: 30 })], goal: [{ from: "2026-12", cents: 1200000 }] });
-  Object.assign(WORLDS, { buildone: two, buildtwo: two, buildnone: two, buildearn: two, buildearn2: two });
+  Object.assign(WORLDS, { buildone: two, buildtwo: two, buildnone: two, buildearn: two, buildearn2: two, buildkeep: two, buildmatch: two });
   const draft = (id: string, name: string, term: object, told: object = {}) => ({ id, at: `${TODAY}T14:00:00.000Z`, from: "app", app: "Claude", name, term: { kind: "retainer", ...term }, told, rows: [], asks: [] });
   const three = [draft("sd_a", "Norwood Dental", { cents: 250000, until: "2027-03-31", notice: 30 }, { source: "Agreement, March 2026, Google Drive" }), draft("sd_b", "Pinecrest Labs", { cents: 150000 }, { monthly: true }), draft("sd_c", "Kestrel Bio", {})];
   const br = await chromium().launch();
-  const app = await moneyApp(br, PORT, TODAY, ["buildone", "buildtwo", "buildnone", "buildearn", "buildearn2"], { RN_BI: "1", RN_MONEY_BUILD: "1", RN_MONEY_SOW: "0" }, (d: string) => {
+  const app = await moneyApp(br, PORT, TODAY, ["buildone", "buildtwo", "buildnone", "buildearn", "buildearn2", "buildkeep", "buildmatch"], { RN_BI: "1", RN_MONEY_BUILD: "1", RN_MONEY_SOW: "0" }, (d: string) => {
     const f = path.join(d, "intel.json");
     const s = JSON.parse(readFileSync(f, "utf8"));
     for (const k of ["buildone", "buildtwo"]) s.money[moneyMember(k)].drafts = three;
@@ -383,6 +429,9 @@ if (PORT) {
       b.got = { [`${b.clients[0].id}|2026-11`]: 450000 };
       (s.moneyAim ??= {})[moneyMember(k)] = { setup: { step: 3, done: true } };
     }
+    s.money[moneyMember("buildkeep")].drafts = [draft("sd_d", "Tamsin Rowe Studio", { until: "2027-08-31", notice: 45, start: "2026-09-01" }), three[0]];
+    s.money[moneyMember("buildmatch")].heard = [{ ...amount("sa_6", "Juniper Field", "2026-11", 900), row: s.money[moneyMember("buildmatch")].clients[0].id }];
+    for (const k of ["buildkeep", "buildmatch"]) (s.moneyAim ??= {})[moneyMember(k)] = { setup: { step: 3, done: true } };
     // The first visit is over for the second member.
     (s.moneyAim ??= {})[moneyMember("buildtwo")] = { setup: { step: 3, done: true } };
     writeFileSync(f, JSON.stringify(s));
@@ -504,6 +553,45 @@ if (PORT) {
         await shot(p, "fill-open-390");
         await wide(p, "a client's months with suggestions at 390");
       }
+      await p.context().close();
+    }
+    {
+      const boxes = (p: Any) => Promise.all(["Tamsin Rowe Studio is signed until", "Notice Tamsin Rowe Studio gives to opt out", "Start date for Tamsin Rowe Studio"].map((l) => p.getByLabel(l).inputValue()));
+      const open = async () => {
+        const p = await money("buildkeep", 1440);
+        await p.locator("[data-told]").click();
+        await p.locator("[data-drafts]").waitFor();
+        return p;
+      };
+      let p = await open();
+      await p.getByRole("button", { name: "Keep Tamsin Rowe Studio" }).click();
+      await p.locator('[data-draft="sd_d"]').waitFor({ state: "detached" });
+      await p.context().close();
+      p = await open();
+      is("a draft kept with no price, on another visit: its end, notice and start are in its boxes", await boxes(p), ["2027-08-31", "45", "2026-09"]);
+      await shot(p, "keep-noprice-1440");
+      await p.getByLabel("Earned monthly from Tamsin Rowe Studio").fill("$1,800");
+      await p.getByLabel("Earned monthly from Tamsin Rowe Studio").blur();
+      await p.waitForTimeout(900);
+      is("...and stay there once it has its price", await boxes(p), ["2027-08-31", "45", "2026-09"]);
+      await p.context().close();
+    }
+    {
+      const p = await money("buildmatch", 1440);
+      await p.locator("button[data-heard]").click();
+      await p.locator(".bi-earned").waitFor();
+      const words = await p.locator("section[data-heard]").innerText();
+      check("a matched amount beside an agreement: no one tap for it", (await p.getByRole("button", { name: "Use these amounts" }).count()) === 0, words);
+      check("...and its line says it is for a month that has an amount", /1 suggestion for a month with an amount/.test(words), words);
+      const cell = p.getByLabel("Coppervale Health, November");
+      await cell.hover();
+      const tip = p.locator("[data-tip]");
+      await tip.waitFor();
+      is("...its card offers both, and that one instead", [await tip.getByRole("button", { name: "Make it $4,900" }).count(), await tip.getByRole("button", { name: "Use $900" }).count()], [1, 1]);
+      await shot(p, "match-card-1440");
+      await tip.getByRole("button", { name: "Make it $4,900" }).click();
+      await p.waitForTimeout(600);
+      is("...both, tapped", await cell.inputValue(), "4,900");
       await p.context().close();
     }
     is("nothing broke in a page or on the server", app.errors, []);

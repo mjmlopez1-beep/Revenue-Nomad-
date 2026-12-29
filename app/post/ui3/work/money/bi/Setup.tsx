@@ -334,7 +334,7 @@ function ClientRow({ r }: { r: Row }) {
   const plain = !c || (live.length === 1 && t.value.kind === "retainer" && (t.value.every ?? 1) === 1 && !t.value.steps?.length);
   const mine = typed.get(r.key) ?? {};
   const has = c && plain ? { amount: asDollars(Number(t.value.amount)), until: t.value.until ? String(t.value.until) : MONTHLY, notice: t.value.notice === undefined || t.value.notice === null ? undefined : String(t.value.notice), since: t.value.start ? String(t.value.start).slice(0, 7) : undefined } : null;
-  const now: Typed = has ?? { amount: mine.amount ?? (s?.term?.amount !== undefined ? asDollars(dollars(String(s.term.amount))) : undefined), until: mine.until ?? (s?.term?.until ? String(s.term.until) : undefined), notice: mine.notice, since: mine.since ?? (s?.term?.start ? String(s.term.start).slice(0, 7) : undefined) };
+  const now: Typed = has ?? { amount: mine.amount ?? (s?.term?.amount !== undefined ? asDollars(dollars(String(s.term.amount))) : undefined), until: mine.until ?? (s?.term?.until ? String(s.term.until) : s?.term?.until === null ? MONTHLY : undefined), notice: mine.notice ?? (s?.term?.notice === undefined || s.term.notice === null ? undefined : String(s.term.notice)), since: mine.since ?? (s?.term?.start ? String(s.term.start).slice(0, 7) : undefined) };
   const termOf = (x: Typed): TermInput => ({ ...(x.since ? { start: sinceDay(x.since, c && plain ? t.value : { until: x.until ?? now.until }, page.today) } : {}), ...(x.until ? { until: x.until === MONTHLY ? null : x.until } : {}), ...(x.notice !== undefined ? { notice: x.notice === "unsure" ? "unsure" : Number(x.notice) } : {}) });
   const save = async (x: Typed): Promise<string | null> => {
     if (c) {
