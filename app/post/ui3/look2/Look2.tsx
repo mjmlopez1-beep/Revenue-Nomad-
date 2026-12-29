@@ -26,7 +26,8 @@ import { addTargets, pipelineAct, UNDO_MS, usePipeline } from "../../pipelineSto
 import { lookOpenedDone, useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { icpIsBlank } from "@/lib/idealClient";
-import { lookView, onLookView, setLookView } from "../crystalView";
+import { lookView, onLookView, setLookView, takeLookSetup } from "../crystalView";
+import { Fits } from "./HomeCard";
 import { pipeAddedToast, useCoActs } from "../data";
 import { dealOf, dealWord, pastTarget, stepWords } from "../dealState";
 import { ui3Action } from "@/lib/ui3";
@@ -55,6 +56,8 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const [failed, setFailed] = useState(false);
   const [sel, setSel] = useState<string | null>(open?.id ?? null);
   const [at, setAt] = useState<"list" | "setup" | "others">("list");
+  // Asked for from Home. In an effect, so it is read once however often React starts the page.
+  useEffect(() => void (takeLookSetup() && setAt("setup")), []);
   const [more, setMore] = useState(LIST_PAGE);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -85,7 +88,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const inPipe = useMemo(() => new Set((pipe?.entries ?? []).map((e) => e.company)), [pipe]);
   const facts: Facts = useMemo(
     () => ({
-      fits: (r) => { const i = r.id ? c.byId.get(r.id) : null; return !!i && fitsIcp(c.me.icp, i.c); },
+      fits: (r) => { if (c.me.look2?.home) return !!r.fits; const i = r.id ? c.byId.get(r.id) : null; return !!i && fitsIcp(c.me.icp, i.c); },
       warm: (r) => !!r.id && !!wayTag(step.records.get(r.id)),
       known: (r) => !!r.id && inPipe.has(r.id),
     }),
@@ -418,6 +421,7 @@ function RowBtn({ x, show, today, on, logo, onClick }: { x: Shown; show: Show; t
           {x.r?.client ? <> <i className="l2-client">{CLIENT_WORDS[x.r.client]}</i></> : null}
         </b>
         <small>{sub ? `${sub} · ${lastWords(x)}` : lastWords(x)}</small>
+        {c.me.look2?.home && x.r?.fits ? <Fits /> : null}
       </span>
       <Dots x={x} show={show} today={today} />
       <span className="l2-n">
@@ -527,6 +531,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
         <div>
           <h2>{whole(name)}</h2>
           {line ? <small>{line}</small> : null}
+          {c.me.look2?.home && r?.fits ? <Fits /> : null}
           {r?.client ? (
             <span className="lk-tags">
               <i className="client">{CLIENT_WORDS[r.client]}</i>

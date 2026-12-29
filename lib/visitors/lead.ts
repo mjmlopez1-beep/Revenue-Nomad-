@@ -44,9 +44,9 @@ export const isOffer = (x: unknown): x is Offer => OFFERS.includes(x as Offer);
 
 export const firstWord = (name: string): string => name.trim().split(/\s+/)[0] || name;
 /** "COO, Birchwell Software". */
-export const roleAt = (l: Pick<Lead, "title" | "company">): string => [l.title, l.company?.name].filter(Boolean).join(", ");
+export const roleAt = (l: Pick<Lead, "title"> & { company: { name: string } | null }): string => [l.title, l.company?.name].filter(Boolean).join(", ");
 /** "New lead: Dana Whitfield, COO, Birchwell Software". */
-export const leadHead = (l: Pick<Lead, "name" | "title" | "company">): string => `New lead: ${[l.name, roleAt(l)].filter(Boolean).join(", ")}`;
+export const leadHead = (l: Pick<Lead, "name" | "title"> & { company: { name: string } | null }): string => `New lead: ${[l.name, roleAt(l)].filter(Boolean).join(", ")}`;
 /** The member's own email, to them, with what they are answering as its subject. */
 export const replyHref = (l: Pick<Lead, "email" | "name">, from: string): string =>
   `mailto:${encodeURIComponent(l.email).replace(/%40/g, "@")}?subject=${encodeURIComponent(`Your message to ${from}`.slice(0, 120))}&body=${encodeURIComponent(`Hi ${firstWord(l.name)},\n\n`)}`;

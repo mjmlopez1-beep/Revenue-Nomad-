@@ -69,7 +69,7 @@ const back = (today: string, n: number): string => new Date(Date.parse(today) - 
 const seenOf = (r: LookingRow | null, people: readonly LinkPerson[]): Seen[] =>
   [
     ...people.flatMap((p) => p.opened.flatMap((o) => [...o.days.map((day) => ({ day, other: false })), ...o.others.map((day) => ({ day, other: true }))].map(({ day, other }): Seen => ({ day, place: "case", what: o.study, who: { name: p.name, other, forwarded: other || !o.others.length ? o.forwarded : null } })))),
-    ...(r?.days ?? []).flatMap((d) => pagesOf(d.pages).map((x): Seen => ({ day: d.day, place: x.kind === "profile" ? "profile" : "site", what: x.word }))),
+    ...(r?.days ?? []).flatMap((d) => pagesOf(d.pages).map((x): Seen => ({ day: d.day, place: x.kind === "profile" ? "profile" : x.kind === "proof" || x.kind === "case" ? "case" : "site", what: x.word }))),
   ].sort((a, b) => b.day.localeCompare(a.day));
 
 /**
@@ -191,5 +191,5 @@ export const addable = (xs: readonly Row[], inPipe: ReadonlySet<string>): string
 /** "Read your pricing page": the page that says the most on its latest day. */
 export const readWords = (r: Pick<LookingRow, "days">): string => {
   const p = pagesOf(r.days?.[0]?.pages ?? [])[0];
-  return !p ? "Looked at you" : p.kind === "other" ? "Read a page of your website" : `Read your ${p.kind === "profile" ? p.word : p.word.charAt(0).toLowerCase() + p.word.slice(1)}`;
+  return !p ? "Looked at you" : p.kind === "other" ? "Read a page of your website" : `Read your ${p.kind === "profile" || p.kind === "proof" ? p.word : p.word.charAt(0).toLowerCase() + p.word.slice(1)}`;
 };

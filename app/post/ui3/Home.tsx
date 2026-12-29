@@ -12,6 +12,7 @@ import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
+import { useHomeNews } from "./look2/homeNew";
 import { HomeLoop, Requests } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
 import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
@@ -56,6 +57,8 @@ const firstName = (n: string) => n.trim().split(/\s+/)[0] || "there";
 
 /** A Crystal Ball row's headline: the kind of opening its strongest signal points at, never a claim beyond it. */
 const HomeLook = onDemand((loading) => dynamic(() => import("./look2/HomeLook").then((m) => m.HomeLook), { ssr: false, loading }), { wait: null });
+const HomeCard = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeCard), { ssr: false, loading }), { wait: null });
+const HomeLead = onDemand((loading) => dynamic(() => import("./look2/HomeCard").then((m) => m.HomeLead), { ssr: false, loading }), { wait: null });
 
 export function oppTitle(row: Pick<RadarRow, "kinds">, fn: string | null, lead?: LeaderStatus | null): string {
   const f = fn && fn !== "Other" && fn !== "Executive" ? fn : null;
@@ -185,6 +188,7 @@ function LoopHome() {
   // Your first reply's last days say the trial's end themselves: its card and its first-day card step back.
   const said = day?.reply?.state === "ending";
   const network = day?.network ?? null;
+  const news = useHomeNews();
   const [mapHead, setMapHead] = useState<string | null>(null);
   // From the end of set-up on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
   // else Home holds waits under it, quietly: the path until it is walked, plan cards, firsts, the map.
@@ -192,8 +196,10 @@ function LoopHome() {
     <PageShell template="summary">
       <div className="u3-wrap" data-home-loop>
         {/* Who looked at them this week, or how to see it: one small card, never while the page is their first target alone. */}
-        {me.look2 && !first ? <HomeLook /> : null}
-        <HomeLoop since={hp.sinceAt} />
+        {me.look2 && !me.look2.home && !first ? <HomeLook /> : null}
+        {/* Someone wants to talk to the member: above everything, on every kind of day. */}
+        {news?.next.lead ? <HomeLead v={news} /> : null}
+        <HomeLoop since={hp.sinceAt} look={news?.next.card ? <HomeCard v={news} /> : null} />
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />

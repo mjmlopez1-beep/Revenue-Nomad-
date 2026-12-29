@@ -38,6 +38,7 @@ import { act as podAct } from "../pods/api";
 import { askedOf } from "./dealState";
 import { connectMember, connectNotNow } from "../growStore";
 import { NextStepSheet } from "./NextStep";
+import { FITS_WORDS } from "@/lib/visitors/words";
 import { icpIsBlank } from "@/lib/idealClient";
 import { useMedia } from "../hooks";
 import { openMarket } from "./Market";
@@ -57,7 +58,7 @@ const FollowUpSheet = onDemand((loading) => dynamic(() => import("../FollowUpShe
 export const DAY_FAILED = "Your day didn't load.";
 
 /** The home page's title, from the day itself (its document title and h1). */
-export function HomeLoop({ since = null }: { /** The member's last visit before this one. */ since?: string | null }) {
+export function HomeLoop({ since = null, look = null }: { /** The member's last visit before this one. */ since?: string | null; /** Who's looking (look2/HomeCard.tsx), between Today and Your targets. Never on the first target's own page. */ look?: ReactNode }) {
   const c = useApp();
   const pipe = usePipeline(true).view;
   const { day, failed } = useDay(true, since);
@@ -95,7 +96,7 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
 
   // In the trial, until the first reply: the plan leads, and what is left of the loop waits quietly under it.
   const plan = day.reply ?? held;
-  if (plan) return <PlanHome day={underPlan({ ...day, reply: plan })} plan={plan} pipe={pipe} />;
+  if (plan) return <PlanHome day={underPlan({ ...day, reply: plan })} plan={plan} pipe={pipe} look={look} />;
   const one = firstTarget(day);
   if (one) return <FirstTarget day={day} t={one} />;
 
@@ -105,7 +106,7 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
   const no = (k: number) => nums.slice(0, k + 1).filter(Boolean).length;
   const away = awayWords(day.away);
   return (
-    <div className="dl" data-day={day.day}>
+    <div className={`dl${c.me.look2?.home ? " dl-low" : ""}`} data-day={day.day}>
       {/* The plan's last answer ended it: its Undo is still here. */}
       <PlanSaid />
       <div className="dl-title">
@@ -134,6 +135,7 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
           {nums[1] ? <Follow day={day} pipe={pipe} n={no(1)} /> : null}
         </div>
       ) : null}
+      {look}
       {nums[2] ? <Targets day={day} n={no(2)} /> : null}
       {net ? <Network net={net} n={no(3)} /> : null}
       {nums[4] ? <Pipeline day={day} n={no(4)} /> : null}
@@ -142,7 +144,7 @@ export function HomeLoop({ since = null }: { /** The member's last visit before 
 }
 
 /** Your first reply (FirstReply.tsx) at the top, then the loop's own sections that have something in them: no numbers, no lime. */
-function PlanHome({ day, plan, pipe }: { day: HomeDay; plan: ReplyPlan; pipe: PipelineView | null }) {
+function PlanHome({ day, plan, pipe, look }: { day: HomeDay; plan: ReplyPlan; pipe: PipelineView | null; look: ReactNode }) {
   const away = awayWords(day.away);
   return (
     <div className="dl" data-day={day.day}>
@@ -158,6 +160,7 @@ function PlanHome({ day, plan, pipe }: { day: HomeDay; plan: ReplyPlan; pipe: Pi
             <Follow day={day} pipe={pipe} n={0} />
           </div>
         ) : null}
+        {look}
         {day.targets.length ? <Targets day={day} n={0} /> : null}
         {day.network ? <Network net={day.network} n={0} /> : null}
         {hasPipeline(day.pipeline) ? <Pipeline day={day} n={0} /> : null}
@@ -308,6 +311,7 @@ function PickRow({ p }: { p: DayPick }) {
   const [busy, setBusy] = useState(false);
   const id = p.co.id;
   const name = p.co.name ?? "This company";
+  const low = !!c.me.look2?.home;
   const open = p.can === "open-add" || p.can === "open-free" ? async () => (await ui.unlock({ entity: "company", id, field: "identity" }, { from: "crystal", quiet: true })) === true : null;
   const run = async (f: () => Promise<void>) => {
     if (busy) return;
@@ -353,11 +357,16 @@ function PickRow({ p }: { p: DayPick }) {
       <div className="dl-pick-t">
         <h3 className="dl-h3">{p.head}</h3>
         {p.facts ? <span className="dl-mut">{p.facts}</span> : null}
-        <ul className="dl-chips" aria-label="Why this company">
-          {p.fits ? <Check>Fits you</Check> : null}
-          <Check>{p.signal}</Check>
-          {p.warm ? <Check>Warm path</Check> : <li className="dl-chip off">{NO_WARM}</li>}
-        </ul>
+        {low ? (
+          // One small line: the way in, else that the company fits, else how old the news is. A company with no name has its facts there already.
+          p.facts ? null : <span className="dl-mut">{p.warm ? "You have a warm path there" : p.fits ? FITS_WORDS : p.signal}</span>
+        ) : (
+          <ul className="dl-chips" aria-label="Why this company">
+            {p.fits ? <Check>Fits you</Check> : null}
+            <Check>{p.signal}</Check>
+            {p.warm ? <Check>Warm path</Check> : <li className="dl-chip off">{NO_WARM}</li>}
+          </ul>
+        )}
       </div>
       <div className="dl-acts">
         {p.state === "added" ? (
@@ -613,8 +622,8 @@ function FollowRow({ f, pipe }: { f: DayFollow; pipe: PipelineView | null }) {
       </button>
       <div className="dl-f-b">
         <span className={`dl-why ${f.tone}`}>{f.why}</span>
-        <button type="button" className="dl-link" data-follow-hide disabled={busy} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={() => void (f.hide === "later" ? later() : hide())}>
-          {f.hide === "later" ? "Not now" : "Hide"}
+        <button type="button" className="dl-link" data-follow-hide disabled={busy} title={f.hide === "later" ? "Not now" : "Hide"} aria-label={`${f.hide === "later" ? "Not now" : "Hide"}: ${f.title}`} onClick={() => void (f.hide === "later" ? later() : hide())}>
+          {c.me.look2?.home ? <Ic n="x" /> : f.hide === "later" ? "Not now" : "Hide"}
         </button>
         <button type="button" className="m-btn m-btn-secondary dl-f-go" data-follow-go disabled={busy} onClick={() => void go()}>
           {f.button}

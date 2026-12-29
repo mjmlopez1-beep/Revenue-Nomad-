@@ -12,6 +12,7 @@ import { LOOK_LATER_DAYS, NEXT_OFFER_DAYS } from "./env";
 import { dayOf } from "./core";
 import { bookOf, openLead, type Lead, type Offer } from "./lead";
 import type { LookingRow, LookingView, VisitorFacts } from "./read";
+import { reachAt } from "./reach";
 import { flushVisitors, visitorsPool } from "./store";
 
 const DAY = 86_400_000;
@@ -29,7 +30,8 @@ export interface HomeCounts {
   companies: number;
 }
 export type HomeCardData =
-  | { is: "company"; row: LookingRow }
+  /** `step`: "Write to Dana", said only when that note has somewhere to go (reach.ts). Without it the company's page is the step. */
+  | { is: "company"; row: LookingRow; step?: string }
   | { is: "proof"; studies: string[]; name: string }
   | { is: "rest" }
   | { is: "site" }
@@ -83,7 +85,7 @@ export function cardOf(x: HomeIn, nowMs: number): HomeCardData | null {
   return null;
 }
 
-export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin: string, not: ReadonlySet<string>, nowMs: number): Promise<HomeNew> {
+export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin: string, not: ReadonlySet<string>, /** Their profile there is looked at, or a link they sent was opened. */ ready: boolean, nowMs: number): Promise<HomeNew> {
   await flushVisitors();
   const s: State = await loadState();
   const T = tableInternals;
@@ -105,24 +107,29 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
   const drawn = days.map((day) => ({ day, n: at(day, "n"), named: Math.min(at(day, "named"), at(day, "n")) }));
   const book = bookOf(s, me.id);
   const proofOn = !!book?.home?.on;
+  const card = cardOf(
+    {
+      rows, only: news.length > rows.length,
+      studies: (s.evidence?.[me.id] ?? []).filter(usable).map((c) => c.title).filter(Boolean),
+      proofOn, proofReady: casesOn() && process.env.RN_CASE_PAGES === "1",
+      sites: v.sites, websites: v.places.filter((p) => p.kind === "website"),
+      ready,
+      visits: { site: sum("site"), profile: sum("profile"), proof: sum("proof") },
+      link: proofOn && book?.slug ? `${origin}/proof/${book.slug}` : null,
+      name: me.name, away: { ...(s.profiles[me.id]?.lookLater ? { site: s.profiles[me.id]!.lookLater! } : {}), ...s.profiles[me.id]?.lookOffers },
+    },
+    nowMs,
+  );
+  if (card?.is === "company" && card.row.id && !card.row.locked && !card.row.shut) {
+    const step = await reachAt(me, card.row.id, nowMs).catch(() => null);
+    if (step) card.step = step;
+  }
   return {
     lead: lead && {
       id: lead.id, at: lead.at, name: lead.name, email: lead.email, title: lead.title, note: lead.note, reads: lead.reads, ...(lead.entry ? { entry: lead.entry } : {}),
       company: lead.company && { id: lead.company.id ? T.pubId(lead.company.id) : null, name: lead.company.name },
     },
-    card: cardOf(
-      {
-        rows, only: news.length > rows.length,
-        studies: (s.evidence?.[me.id] ?? []).filter(usable).map((c) => c.title).filter(Boolean),
-        proofOn, proofReady: casesOn() && process.env.RN_CASE_PAGES === "1",
-        sites: v.sites, websites: v.places.filter((p) => p.kind === "website"),
-        ready: v.places.some((p) => p.linked && v.look2!.rn) || v.look2!.people.length > 0,
-        visits: { site: sum("site"), profile: sum("profile"), proof: sum("proof") },
-        link: proofOn && book?.slug ? `${origin}/proof/${book.slug}` : null,
-        name: me.name, away: { ...(s.profiles[me.id]?.lookLater ? { site: s.profiles[me.id]!.lookLater! } : {}), ...s.profiles[me.id]?.lookOffers },
-      },
-      nowMs,
-    ),
+    card,
     counts: { days: drawn, visits: drawn.reduce((n, d) => n + d.n, 0), since: first && first > from ? first : null, companies: news.length },
   };
 }
