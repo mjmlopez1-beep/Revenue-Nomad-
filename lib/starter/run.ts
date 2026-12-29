@@ -465,7 +465,12 @@ export async function startStarter(
   const free = await holdRun(o.staleMs);
   if (!free) return { ok: false, error: "A run is going already." };
   const run = { ...newRun(p, (o.now ?? (() => new Date().toISOString()))()), ...open };
-  if (!(await claimRun(run))) return await free(), { ok: false, error: "A run is going already." };
+  // Given back too when the claim throws: a lock nobody uses would be touched for as long as this process lives.
+  const claimed = await claimRun(run).catch(async (e) => {
+    await free();
+    throw e;
+  });
+  if (!claimed) return await free(), { ok: false, error: "A run is going already." };
   const done = fly(run, o, free);
   if (!o.wait) done.catch(() => undefined);
   return { ok: true, run, ...(o.wait ? { done } : {}) };
@@ -483,7 +488,7 @@ export async function maybeStarter(o: RunOpts = {}): Promise<boolean> {
   const free = await holdRun(o.staleMs);
   if (!free) return false;
   // What it got to, read again once the lock is held.
-  const at = (await loadState()).starterJob?.current;
+  const at = await loadState().then((s) => s.starterJob?.current, () => null);
   if (!at || at.endedAt || flight.__merlinStarterFlight) return await free(), false;
   void fly(structuredClone(at), o, free).catch(() => undefined);
   return true;
