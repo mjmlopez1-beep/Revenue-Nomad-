@@ -10,6 +10,7 @@
  */
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { draftWords } from "@/lib/messagesDraft";
+import { Ic } from "../ui3/icons";
 import { useApp } from "../shell/pages";
 import { aiPost, type AiView } from "./ai";
 import { setDraft, useDraft, type Draft } from "./drafts";
@@ -33,7 +34,7 @@ function useTouch(): boolean {
 }
 
 export function Composer({
-  k, label, to, canSend, ai, setAi, conversationId, template, onSend, sendText, instant, focus,
+  k, label, to, canSend, ai, setAi, conversationId, template, onSend, sendText, instant, focus, share,
 }: {
   /** The draft's key: a conversation id, or "new". */
   k: string;
@@ -51,6 +52,8 @@ export function Composer({
   sendText?: string;
   /** A reply: the note goes to the conversation at once and the box is free for the next one. */
   instant?: boolean;
+  /** The new Messages: the words over a row with Share a company, Draft it and Send, and no hint under it. */
+  share?: { open: boolean; toggle: () => void };
   /** Start in the box (a computer, a conversation just opened). */
   focus?: boolean;
 }) {
@@ -167,6 +170,7 @@ export function Composer({
     else if (r) setErr(r);
   };
   const drafting = busy === "ai";
+  const count = left < 200 ? `${left} characters left` : "";
   return (
     <form
       className="ms2-composer"
@@ -216,11 +220,11 @@ export function Composer({
         </p>
       )}
       {/* A tap on a button never takes the focus from the box first: on a phone the keyboard would close, the page jump, and the tap miss. */}
-      <div className="ms2-cx" onMouseDown={(e) => (e.target as HTMLElement).closest("button") && document.activeElement === area.current && e.preventDefault()}>
+      <div className={share ? "m2-bx" : "ms2-cx"} onMouseDown={(e) => (e.target as HTMLElement).closest("button") && document.activeElement === area.current && e.preventDefault()}>
         <textarea
           ref={area}
           id={`${id}-t`}
-          className="ms2-input"
+          className={share ? undefined : "ms2-input"}
           rows={1}
           value={text}
           readOnly={busy === "send"}
@@ -242,16 +246,36 @@ export function Composer({
           aria-invalid={!!err || left < 0}
           aria-describedby={`${id}-n${err ? ` ${id}-e` : ""}`}
         />
+        {share ? (
+          <div className="m2-bx-r">
+            <button type="button" className="m2-t" data-share-co aria-expanded={share.open} aria-haspopup="dialog" aria-label="Share a company" title="Share a company" onClick={share.toggle}>
+              <Ic n="building" size={18} />
+              <span>Share a company</span>
+            </button>
+            <i id={`${id}-n`}>{count}</i>
+            {!(touch && !sendText) && (
+              <button type="button" className="m2-t" disabled={!!busy} aria-busy={drafting} onClick={() => draft(false)}>
+                {drafting ? "Drafting" : "Draft it"}
+              </button>
+            )}
+            <button ref={button} type="submit" className="m2-btn" aria-disabled={!ok} disabled={busy === "send"} aria-busy={busy === "send"}>
+              {busy === "send" ? "Sending" : sendText ?? "Send"}
+            </button>
+          </div>
+        ) : (
+        <>
         <button type="button" className="ms2-merlin m-btn m-btn-ghost" disabled={!!busy} aria-busy={drafting} onClick={() => draft(false)}>
           {drafting ? "Drafting" : "Draft it"}
         </button>
         <button ref={button} type="submit" className={`ms2-send m-btn m-btn-primary${sendText ? " wide" : ""}`} aria-disabled={!ok} disabled={busy === "send"} aria-busy={busy === "send"}>
           {busy === "send" ? "Sending" : sendText ?? "Send"}
         </button>
+        </>
+        )}
       </div>
-      <p className={`ms2-hint${left < 200 ? " left" : text ? "" : " tip"}`} id={`${id}-n`}>
+      {!share && <p className={`ms2-hint${left < 200 ? " left" : text ? "" : " tip"}`} id={`${id}-n`}>
         {left < 200 ? `${left} characters left` : touch || sendText ? "" : "Enter sends. Shift and Enter starts a new line."}
-      </p>
+      </p>}
     </form>
   );
 }

@@ -1813,7 +1813,7 @@ export function podThreads(seed: Seed, s: State, me: Member, part?: { n: number;
       about: { companyId: "", engagementId: "", company: "", seat: null, years: null },
       messages: talk.map((m) => {
         const co = m.co && msg2 ? sharedCo(seed, s, me, m.co) : null;
-        return { id: m.id, mine: m.by === me.id, at: m.at, ...(m.cid && m.by === me.id ? { cid: m.cid } : {}), ...(co ? { co } : {}), text: m.co || m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : first(m.by), mate: T.pubId(m.by), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) };
+        return { id: m.id, mine: m.by === me.id, at: m.at, ...(m.cid && m.by === me.id ? { cid: m.cid } : {}), ...(co ? { co } : {}), ...(msg2 && (m.pitch || /^I started a pod proposal for /.test(m.text)) ? { sys: true as const } : {}), text: m.co || m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : first(m.by), mate: T.pubId(m.by), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) };
       }),
       ...(from > 0 ? { earlier: from } : {}),
       unread: all.filter((m) => m.by !== me.id && m.at > read).length,
@@ -1836,21 +1836,33 @@ export interface PodSideRow {
   stage: BoardColumn;
 }
 /** Companies of the board the panel shows. */
-export const SIDE_ROWS = 8;
+export const SIDE_ROWS = 4;
+export interface PodSide {
+  board: PodSideRow[];
+  /** Companies on the board now, and the public ids of all of them: a shared company's card says it is there. */
+  total: number;
+  on: string[];
+  /** For the one who leads it: who is invited and has not answered (public ids), and the link while it works. */
+  invited: string[];
+  link?: string;
+}
 /** GET ?side=<pod>: the board's companies furthest along, for the panel beside the pod's conversation. */
-export async function podSide(token: string | null, id: unknown): Promise<{ board: PodSideRow[]; total: number }> {
+export async function podSide(token: string | null, id: unknown): Promise<PodSide> {
   const x = await ctxOf(token);
   if (!msg2For(x.me)) throw new PodDenied(GONE);
   const p = myPod(x, id);
   const live = liveCards(p);
-  if (!live.length) return { board: [], total: 0 };
+  const lead = p.leader === x.me.id;
+  const link = lead ? currentLink(p, x.nowMs)?.key : undefined;
+  const rest = { total: live.length, on: live.map((c) => T.pubId(c.companyId)), invited: lead ? p.invites.filter((i) => memberShows(x.s, x.idx, i.to)).map((i) => T.pubId(i.to)) : [], ...(link ? { link } : {}) };
+  if (!live.length) return { board: [], ...rest };
   const levels = levelsFor(x, p, await rawFor(x.seed, x.s, p, x.nowMs));
   const named = namedBy(x, p);
   const at = (c: BoardCard) => c.moved?.at ?? c.at;
   // Newest first: a company somebody just added or moved is what the pod is talking about.
   const rows = [...live].sort((a, b) => at(b).localeCompare(at(a))).slice(0, SIDE_ROWS);
   return {
-    total: live.length,
+    ...rest,
     board: rows.map((c) => {
       const f = companyRef(x, c.companyId);
       const top = sortTies(x, levels.get(c.companyId)?.ties ?? [])[0];

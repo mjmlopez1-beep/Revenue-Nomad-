@@ -25,6 +25,7 @@ import { companyOpensNow } from "../price";
 import type { FactRef } from "../model";
 import { useApp } from "../shell/pages";
 import { usePeers } from "../peersStore";
+import { Ic } from "../ui3/icons";
 import { usePipeline, pipelineAct } from "../pipelineStore";
 import { PassSheet } from "../PeerSheets";
 import { openFractionalFor } from "../fractionalsModel";
@@ -38,8 +39,12 @@ import { Thread } from "./Thread";
 import { newCid, onLanded, sendNote, useOutbox, type Note } from "./outbox";
 import { setDraft, useDrafts } from "./drafts";
 import { FILTERS, companyWords, hasLeft, inFilter, introsByConversation, kindOf, leadsByConversation, noneHead, pickState, scopeWords, type FilterKey, type Kind, type ThreadCtx } from "./model";
+import { Find2, List2 } from "./m2/List2";
+import { PersonPanel, PodPanel, useOpens } from "./m2/Panels";
+import { Share } from "./m2/Share";
 import "../messages.css";
 import "./messages2.css";
+import "./m2/m2.css";
 
 /* ---------- what the page reads ---------- */
 
@@ -70,12 +75,17 @@ const firstOf = (n: string) => firstOrFormer(n, n);
 // capitals keeps them ("SaaS" never reads "saaS", UX-12).
 const midSentence = (s: string) => (/^[A-Z][a-z]+(?![A-Za-z])/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
 
+/** From this wide the panel of the new Messages stands beside the conversation (m2.css); narrower, it lies over it when asked for. */
+const SIDE_FROM = 1400;
+
 /* ---------- the page ---------- */
 
 type Mode = "thread" | "compose";
 const NO_NOTES: Note[] = [];
 /** The panel about the other person: open on a very wide screen until the member closes it. */
 let detailsOpen: boolean | null = null;
+/** The new Messages: the panel at the right, open on a wide screen until the member closes it. */
+let sideOpen: boolean | null = null;
 /** The conversation open last, open again when the member comes back. */
 let lastOpen: string | null = null;
 
@@ -87,6 +97,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   const ui = useUi();
   const toast = useToast();
   const { me, phone } = app;
+  const v2 = !!me.msg2;
   const { list, failed, load, put } = useConversations();
   const { view: pipe } = usePipeline();
   const { view: peers } = usePeers();
@@ -100,7 +111,11 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   // Read while "Unread" was on: it stays in the list until the member looks at another filter.
   const [readNow, setReadNow] = useState<ReadonlySet<string>>(new Set());
   const [finding, setFinding] = useState(false);
-  const [details, setDetails] = useState(() => !phone && (detailsOpen ?? window.innerWidth >= 1720));
+  const [details, setDetails] = useState(() => !phone && !v2 && (detailsOpen ?? window.innerWidth >= 1720));
+  const [side, setSide] = useState(() => !phone && (sideOpen ?? window.innerWidth >= SIDE_FROM));
+  const [sharing, setSharing] = useState(false);
+  /** Find opened by New message: who to write to, and no companies. */
+  const [writing, setWriting] = useState(false);
   const [passing, setPassing] = useState<string | null>(null);
   const [reason, setReason] = useState<Reason | null>(null);
   const [toId, setToId] = useState<string | null>(null);
@@ -266,6 +281,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
     const on = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "k" || passKey.current) return;
       e.preventDefault();
+      setWriting(false);
       setFinding((x) => !x);
     };
     // Before the app's own Cmd and K, which leaves a handled key alone.
@@ -341,6 +357,12 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
     toast(r.message || "Sent.");
     return null;
   };
+  const closeShare = useCallback(() => setSharing(false), []);
+  // Another conversation: its own card and its own Share are asked for again.
+  useEffect(() => {
+    if (v2) setDetails(false), setSharing(false), phone && setSide(false);
+  }, [v2, phone, open?.id]);
+  const opens = useOpens(v2 && open && !open.pod && open.with.id ? recByMember.get(open.with.id) ?? null : null, dir);
   const sendReply = (c: ConversationRec, text: string): null => {
     sendNote(me.id, c.id, text);
     return null;
@@ -393,7 +415,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
       }
     : null;
   const toggleDetails = () => {
-    detailsOpen = !details;
+    if (!v2) detailsOpen = !details;
     setDetails(!details);
   };
   const back = phone ? () => setPhoneOpen(false) : undefined;
@@ -429,12 +451,24 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         onOlder={loadOlder}
         put={put}
         onBack={back}
+        m2={
+          v2
+            ? {
+                side,
+                onSide: () => (setSide(!side), phone || (sideOpen = !side)),
+                dir,
+                title: open.with.title || rec?.title || "",
+                over: sharing && <Share onClose={closeShare} onShare={(co) => void sendNote(me.id, open.id, "", co)} />,
+              }
+            : undefined
+        }
         composer={
           <Composer
             key={open.id}
             k={open.id}
-            label={open.pod ? "Write to your pod" : `Reply to ${open.with.first}`}
-            to={open.pod ? "Your pod" : open.with.first}
+            label={open.pod ? (v2 ? `Write to ${open.with.name}` : "Write to your pod") : `Reply to ${open.with.first}`}
+            to={open.pod ? (v2 ? open.with.name : "Your pod") : open.with.first}
+            share={v2 ? { open: sharing, toggle: () => setSharing((x) => !x) } : undefined}
             canSend={open.canSend}
             ai={ai}
             setAi={setAi}
@@ -499,7 +533,8 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   );
   const over = (
     <>
-      {finding && <Switcher all={all} tctx={tctx} people={people} onOpen={openThread} onPerson={writeTo} onAll={searchAll} onClose={() => setFinding(false)} />}
+      {finding && v2 && <Find2 all={all} tctx={tctx} people={people} write={writing} onOpen={openThread} onPerson={writeTo} onClose={() => setFinding(false)} />}
+      {finding && !v2 && <Switcher all={all} tctx={tctx} people={people} onOpen={openThread} onPerson={writeTo} onAll={searchAll} onClose={() => setFinding(false)} />}
       {passing && <PassSheet company={passing} from="record" infos={app.infos} onClose={() => (setPassing(null), void load())} />}
     </>
   );
@@ -515,6 +550,60 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
     firstCard
   );
 
+  if (v2 && !first) {
+    const find = (write: boolean) => (setWriting(write), setFinding(true));
+    const list2 = <List2 phone={phone} all={all} shown={shown} on={phone ? null : open?.id ?? null} filter={filter} setFilter={pickFilter} tctx={tctx} drafts={drafts} notes={notes} onOpen={openThread} onHover={warmThread} onFind={() => find(false)} onNew={() => find(true)} showAll={showAll} />;
+    const solo = !!open?.pod && (open.pod.people?.length ?? 1) < 2 && !open.messages.length;
+    const beside = !open || m !== "thread" || solo ? null : open.pod ? <PodPanel c={open} /> : opens && <PersonPanel first={open.with.first} x={opens} />;
+    const sideName = open?.pod ? `About ${open.with.name}` : `About ${about?.who.first ?? ""}`;
+    if (phone)
+      return (
+        <div className="ms2 ms2-phone m2-phone">
+          {list2}
+          {phoneOpen && (open || outside || (m === "compose" && to)) && (
+            <PhoneLayer onClose={() => setPhoneOpen(false)}>
+              {center}
+              {open?.pod && side && (
+                <PhoneSheet label={sideName} title={open.with.name} onClose={() => setSide(false)}>
+                  {beside}
+                </PhoneSheet>
+              )}
+              {details && detail && (
+                <DetailsLayer label={sideName} onClose={toggleDetails}>
+                  {detail}
+                  {!open?.pod && beside}
+                </DetailsLayer>
+              )}
+            </PhoneLayer>
+          )}
+          {over}
+        </div>
+      );
+    const card = details && detail;
+    // A narrower window has no room for the panel beside a person: what they open for the member is under their card.
+    const wide = window.innerWidth >= SIDE_FROM;
+    return (
+      <div className="ms2 m2-ws">
+        {list2}
+        <div className="m2-card">
+          {center}
+          {card ? (
+            <aside className="ms2-dt m2-side card" aria-label={sideName}>
+              {detail}
+              {!wide && beside}
+            </aside>
+          ) : (
+            beside && (open?.pod ? side : wide) && (
+              <aside className={`m2-side${open?.pod ? "" : " dm"}`} aria-label={sideName}>
+                {beside}
+              </aside>
+            )
+          )}
+        </div>
+        {over}
+      </div>
+    );
+  }
   if (phone)
     return (
       <div className="ms2 ms2-phone">
@@ -599,6 +688,23 @@ function Bones() {
           </div>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** A phone's panel about a pod, over its conversation. */
+function PhoneSheet({ label, title, onClose, children }: { label: string; title: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayer(ref, { onEscape: onClose, tab: "trap" });
+  return (
+    <div ref={ref} className="m2-sheet" role="dialog" aria-modal="true" aria-label={label}>
+      <header>
+        <h2>{title}</h2>
+        <button type="button" className="m2-ib" aria-label="Close" onClick={onClose}>
+          <Ic n="x" />
+        </button>
+      </header>
+      {children}
     </div>
   );
 }

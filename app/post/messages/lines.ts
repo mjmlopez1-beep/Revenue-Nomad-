@@ -8,6 +8,7 @@ const TOGETHER_MS = 5 * 60_000;
 const TIME = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit" });
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "long" });
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const LONG = new Intl.DateTimeFormat("en-US", { weekday: "long", month: "short", day: "numeric" });
 const DAY_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric" });
 
 export const timeOf = (iso: string) => TIME.format(new Date(iso));
@@ -21,6 +22,11 @@ export function dayOf(iso: string, now = new Date()): string {
   if (back < 7) return WEEKDAY.format(d);
   return (d.getFullYear() === now.getFullYear() ? DAY : DAY_YEAR).format(d);
 }
+/** The new Messages: "Today", "Yesterday", then "Friday, Dec 25" (another year: "Dec 25, 2025"). */
+export const longDay = (iso: string, now = new Date()): string => {
+  const day = dayOf(iso, now);
+  return day === "Today" || day === "Yesterday" ? day : (new Date(iso).getFullYear() === now.getFullYear() ? LONG : DAY_YEAR).format(new Date(iso));
+};
 /** The list's short time: the hour today, then the day. */
 export const shortWhen = (iso: string, now = new Date()): string => {
   const day = dayOf(iso, now);
@@ -34,7 +40,7 @@ export type Line =
   | { is: "group"; key: string; mine: boolean; /** Who wrote it, to tell people apart (a pod-mate's id). Their name is `first.who`. */ who: string | null; at: string; first: MessageRec; list: MessageRec[] };
 
 /** `newAt`: the first unread message's id. `cardAt`: when the referral card belongs in the conversation. */
-export function linesOf(messages: readonly MessageRec[], x: { newAt?: string | null; cardAt?: string | null; now?: Date } = {}): Line[] {
+export function linesOf(messages: readonly MessageRec[], x: { newAt?: string | null; cardAt?: string | null; now?: Date; long?: boolean } = {}): Line[] {
   const out: Line[] = [];
   const now = x.now ?? new Date();
   let day = "";
@@ -48,7 +54,7 @@ export function linesOf(messages: readonly MessageRec[], x: { newAt?: string | n
       card = null;
       g = null;
     }
-    const d = dayOf(m.at, now);
+    const d = x.long ? longDay(m.at, now) : dayOf(m.at, now);
     if (d !== day) {
       out.push({ is: "day", key: `d:${m.id}`, text: d });
       day = d;

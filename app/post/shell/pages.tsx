@@ -729,8 +729,8 @@ const PodsPageL = onDemand((loading) => dynamic(() => import("../pods/PodsPage")
 let podsDone = false;
 /** The screen of a pod another page asked for (openPod), until Pods has drawn it and put it in the address. */
 let podAsked: URLSearchParams | null = null;
-/** Open Pods at one pod, on `pv` (board, members, invite, talk; Overview without one). */
-export function openPod(openPage: (p: "pods") => void, id: string, pv?: "board" | "members" | "invite" | "talk") {
+/** Open Pods at one pod, on `pv` (a screen of pods/live.ts screenFromQuery; Overview without one). */
+export function openPod(openPage: (p: "pods") => void, id: string, pv?: "board" | "members" | "invite" | "talk" | "settings" | "start") {
   podAsked = new URLSearchParams({ p: "pods", pod: id, ...(pv ? { pv } : {}) });
   openPage("pods");
 }

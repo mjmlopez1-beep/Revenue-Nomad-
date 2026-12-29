@@ -1059,6 +1059,8 @@ export interface MessageRec {
   removed?: boolean;
   /** The viewer's own messages: the id the page gave the note (message.send `cid`), so it knows which one landed. */
   cid?: string;
+  /** Merlin's own line in a pod (a proposal started): nobody takes it back here (RN_MSG2). */
+  sys?: true;
   /** A company shared here (RN_MSG2), as this reader may see it. `text` then says the same in words. */
   co?: SharedCo;
 }

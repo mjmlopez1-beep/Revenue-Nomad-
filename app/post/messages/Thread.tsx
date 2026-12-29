@@ -7,7 +7,7 @@
  */
 import { formerLine } from "@/lib/formerName";
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { ConversationRec, MessageRec } from "@/lib/tableTypes";
+import type { ConversationRec, FractionalRec, MessageRec } from "@/lib/tableTypes";
 import type { LeadRec } from "@/lib/peersCore";
 import { Avatar } from "../../ui/Avatar";
 import { useToast } from "../../ui/shared";
@@ -24,13 +24,15 @@ import { oneOf } from "./store";
 import { closedNote, companyWords, contextLine, keepsLine, type Kind, hasLeft, LEFT_LINE } from "./model";
 import { dropNote, retryNote, type Note } from "./outbox";
 import { LeadCard, PodAskCard } from "./cards";
+import { Head2, Lines2, Notes2 } from "./m2/Thread2";
+import { SoloPod } from "./m2/Panels";
 
 /** This close to the end counts as at the end. */
 const NEAR = 48;
 const HOLD_MS = 420;
 
 export function Thread({
-  c, notes, member, role, bothCo, kind, lead, both, details, seeCard, onDetails, onBack, onRead, onOlder, put, composer,
+  c, notes, member, role, bothCo, kind, lead, both, details, seeCard, onDetails, onBack, onRead, onOlder, put, composer, m2,
 }: {
   c: ConversationRec;
   notes: Note[];
@@ -53,6 +55,8 @@ export function Thread({
   onRead: (c: ConversationRec) => void;
   put: (c: ConversationRec) => void;
   composer: ReactNode;
+  /** The new Messages (RN_MSG2): its panel at the right, what it stands on, and the directory for a pod of one. */
+  m2?: { side: boolean; onSide: () => void; dir: readonly FractionalRec[] | null; over: ReactNode; title: string };
 }) {
   const app = useApp();
   const toast = useToast();
@@ -182,6 +186,82 @@ export function Thread({
   const note = closedNote(c);
   const last = c.messages.at(-1);
   const status = notes.some((n) => n.state === "sending") ? "Sending" : !notes.length && last?.mine ? "Sent" : "";
+  const askBlock = asking && !c.blocked && (
+    <div className="ms2-ask" role="group" aria-label={`Block ${c.with.first}?`}>
+      <span>Block {c.with.first}? They can&apos;t write to you, and this conversation closes.</span>
+      <button type="button" className="m-btn m-btn-sm m-btn-primary" autoFocus disabled={busy} onClick={() => void run({ type: "message.block", conversationId: c.id }, (r) => (setAsking(false), say(r)))}>
+        Block {c.with.first}
+      </button>
+      <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setAsking(false)}>
+        Cancel
+      </button>
+    </div>
+  );
+  const noteAt = note && (
+    <div className="ms2-note">
+      <span>{note.text}</span>
+      {note.alt && (
+        <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => openWay(co!)}>
+          See other ways in{companyWords(c) === "A locked company" ? "" : ` at ${companyWords(c)}`}
+        </button>
+      )}
+    </div>
+  );
+  const failedSay = err && (
+    <p className="ms2-err" role="alert">
+      {err}
+    </p>
+  );
+  const jump = (fresh > 0 || far) && (
+    <button type="button" className="ms2-jump" onClick={() => toEnd(true)}>
+      <Ic n="down" />
+      {fresh > 0 ? `${fresh} new ${fresh === 1 ? "message" : "messages"}` : "Newest messages"}
+    </button>
+  );
+  const foot = left ? <p className="ms2-left">{LEFT_LINE}</p> : c.canSend && composer;
+  if (m2) {
+    const own = { id: app.me.id, name: app.me.name, pic: app.me.picture };
+    const solo = !!c.pod && (c.pod.people?.length ?? 1) < 2 && !c.messages.length && !notes.length;
+    return (
+      <section className="m2-th" aria-labelledby={`${id}-h`}>
+        <Head2 c={c} id={id} title={m2.title} menu={menu} side={m2.side} onSide={m2.onSide} card={details} onCard={onDetails} onBack={onBack} left={left} />
+        {askBlock}
+        {solo ? (
+          <SoloPod c={c} dir={m2.dir} />
+        ) : (
+          <>
+            <div ref={sc} className="ms2-sc m2-sc" tabIndex={0} role="log" aria-label={formerLine(`Messages with ${c.pod ? c.with.name : c.with.first}`)} onScroll={onScroll}>
+              <div className="ms2-sc-in">
+                {!!c.earlier && (
+                  <p className="m2-older" role="status">
+                    Loading earlier messages
+                  </p>
+                )}
+                {c.podAsk && (
+                  <div className="m2-inset">
+                    <PodAskCard c={c} put={put} />
+                  </div>
+                )}
+                <Lines2 c={c} newAt={newAt} card={card} cardAt={lead?.at ?? null} me={own} onCopy={copy} onReport={c.pod ? undefined : report} />
+                <Notes2 notes={notes} c={c} member={member} me={own} title={app.me.title} />
+                <p className="sr-only" role="status">
+                  {status}
+                </p>
+                {c.pod?.keeps && <p className="m2-keeps">{keepsLine(c.pod.keeps)}</p>}
+                {noteAt}
+                {failedSay}
+              </div>
+            </div>
+            <div className="m2-cp">
+              {jump}
+              {m2.over}
+              {foot}
+            </div>
+          </>
+        )}
+      </section>
+    );
+  }
   return (
     <section className="ms2-th" aria-labelledby={`${id}-h`}>
       <header className="ms2-th-h">
@@ -223,17 +303,7 @@ export function Thread({
           <Ic n="right" />
         </button>
       )}
-      {asking && !c.blocked && (
-        <div className="ms2-ask" role="group" aria-label={`Block ${c.with.first}?`}>
-          <span>Block {c.with.first}? They can&apos;t write to you, and this conversation closes.</span>
-          <button type="button" className="m-btn m-btn-sm m-btn-primary" autoFocus disabled={busy} onClick={() => void run({ type: "message.block", conversationId: c.id }, (r) => (setAsking(false), say(r)))}>
-            Block {c.with.first}
-          </button>
-          <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => setAsking(false)}>
-            Cancel
-          </button>
-        </div>
-      )}
+      {askBlock}
       <div ref={sc} className="ms2-sc" tabIndex={0} role="log" aria-label={formerLine(`Messages with ${first}`)} onScroll={onScroll}>
         <div className="ms2-sc-in">
           {c.earlier ? (
@@ -251,31 +321,13 @@ export function Thread({
             {status}
           </div>
           {c.pod?.keeps && <p className="ms2-older">{keepsLine(c.pod.keeps)}</p>}
-          {note && (
-            <div className="ms2-note">
-              <span>{note.text}</span>
-              {note.alt && (
-                <button type="button" className="m-btn m-btn-sm m-btn-secondary" onClick={() => openWay(co!)}>
-                  See other ways in{companyWords(c) === "A locked company" ? "" : ` at ${companyWords(c)}`}
-                </button>
-              )}
-            </div>
-          )}
-          {err && (
-            <p className="ms2-err" role="alert">
-              {err}
-            </p>
-          )}
+          {noteAt}
+          {failedSay}
         </div>
       </div>
       <div className="ms2-cp">
-        {(fresh > 0 || far) && (
-          <button type="button" className="ms2-jump" onClick={() => toEnd(true)}>
-            <Ic n="down" />
-            {fresh > 0 ? `${fresh} new ${fresh === 1 ? "message" : "messages"}` : "Newest messages"}
-          </button>
-        )}
-        {left ? <p className="ms2-left">{LEFT_LINE}</p> : c.canSend && composer}
+        {jump}
+        {foot}
       </div>
     </section>
   );
