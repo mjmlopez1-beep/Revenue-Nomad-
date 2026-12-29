@@ -17,6 +17,7 @@
  * ?p=integrations is Connections, Google's return (?p=network&google=…) is Connections at Google.
  * On a phone the page opens on its list, and a section has a way back to it.
  */
+import { useDrive } from "../gdrive/store";
 import { CAP_WORDS } from "@/lib/cadence/core";
 import { startWords } from "@/lib/policy/steps";
 import { POLICY, TERMS, versionLine } from "@/lib/policy/core";
@@ -227,8 +228,11 @@ export function SettingsPage() {
   // Clay (RN_CLAY) is counted with the rest: its card sits above the table, so the numbers agree with what shows.
   const clay = useClay().status;
   const clayN = clay?.on ? 1 : 0;
-  const onConn = rows.filter((r) => r.on).length + (clay?.on && clay.connected ? 1 : 0);
-  const allConn = rows.length + clayN;
+  // Google Drive (RN_GDRIVE), the same way.
+  const drive = useDrive(!!me.gdrive).view;
+  const driveN = drive && (drive.ready || drive.connected) ? 1 : 0;
+  const onConn = rows.filter((r) => r.on).length + (clay?.on && clay.connected ? 1 : 0) + (driveN && drive!.connected ? 1 : 0);
+  const allConn = rows.length + clayN + driveN;
   // "N of M on" only once every source has answered (data audit 2026-12-12: it read "0 of 7", then "0 of 10", as each
   // read landed and added its rows). Until then the line names the section, never a count that is about to change.
   const clayS = useClay();

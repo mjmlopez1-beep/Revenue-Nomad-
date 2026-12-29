@@ -26,9 +26,9 @@ const plain = (d: SowDraft) => !asksLeft(d) && !!d.name && d.term.kind === "reta
 const readOf = (d: SowDraft): Typed => {
   const t = d.term;
   return {
-    ...(t.cents ? { amount: asDollars(t.cents) } : {}),
+    ...(t.cents ? { amount: asDollars(t.cents / 100) } : {}),
     until: t.until ?? MONTHLY,
-    ...(t.unsure?.includes("notice") ? { notice: "unsure" } : t.notice !== undefined && t.notice !== null ? { notice: String(t.notice) } : {}),
+    ...(t.unsure?.includes("notice") ? { notice: "unsure" } : t.notice !== undefined && t.notice !== null ? { notice: String(t.notice) } : t.early === undefined ? { notice: "0" } : {}),
     ...(t.start ? { since: t.start.slice(0, 7) } : {}),
   };
 };
@@ -114,13 +114,18 @@ export function DriveBar({ d }: { d: D }) {
               <button type="button" className="gd-b" disabled={busy} onClick={() => void all(false)}>
                 Remove all
               </button>
-              {ready.length === drafts.length ? (
+              {ready.length > 1 ? (
                 <button type="button" className="gd-b lime" disabled={busy} onClick={() => void all(true)}>
-                  {drafts.length === 2 ? "Keep both" : "Keep all"}
+                  {ready.length < drafts.length ? `Keep ${ready.length}` : ready.length === 2 ? "Keep both" : "Keep all"}
                 </button>
               ) : null}
             </span>
-          ) : null}
+          ) : (
+            <span className="gd-a">
+              <DriveButton view={view} from="money" back="/?p=pipeline" cls="gd-b" />
+              <UploadButton onFiles={clearItems} />
+            </span>
+          )}
         </section>
         {wrong}
       </>

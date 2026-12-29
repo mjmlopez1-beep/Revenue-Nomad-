@@ -883,9 +883,10 @@ console.log("\nThe API's routes");
     // Fathom (lib/calls/fathom.ts): the member's cookie for their own key; off (404) unless RN_FATHOM=1.
     "api/integrations/fathom/[op]",
     // [google network] Your network (lib/google): the member's cookie, and Google's OAuth flow (a one-time state bound to the member and the browser).
-    "api/integrations/google", "api/integrations/google/callback", "api/integrations/google/start",
+    "api/integrations/google", "api/integrations/google/callback",
     // Client agreements from Google Drive (lib/gdrive, RN_GDRIVE; off: 404).
     "api/integrations/google/drive", "api/integrations/google/drive/page", "api/integrations/google/drive/script", "api/integrations/google/drive/start",
+    "api/integrations/google/start",
     // Granola (lib/granola): the member's cookie for their own key and calls; off (404) unless RN_GRANOLA=1.
     "api/integrations/granola/[op]",
     "api/integrations/slack/callback", "api/integrations/slack/start",

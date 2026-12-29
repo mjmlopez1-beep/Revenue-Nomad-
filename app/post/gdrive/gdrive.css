@@ -25,7 +25,7 @@
 .gd-tag { display: inline-block; padding: 4px 9px; border-radius: 7px; background: #e4ece8; color: #10201b; font: 700 14px/1.3 var(--m-f-text); }
 .gd-tag.go { background: #e4f2ec; color: #0e6b4f; }
 .gd-tag.draft { background: #fcefcf; color: #8a5a00; }
-.gd-tag + .gd-h { margin-top: 12px; }
+.gd-tag + .gd-h, .gd-c .gd-tag + .gd-h { margin-top: 12px; }
 /* files and clients, one line each */
 .gd-r { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; min-height: 68px; padding: 12px 0; border-top: 1px solid #eef2f0; }
 .gd-r:first-child { border-top: 0; }
@@ -84,6 +84,7 @@
 .gd-rv .as-client-pay { font-size: 16px; font-weight: 700; color: var(--m-ink); }
 .gd-rv .as-client-t strong { font-size: 16px; }
 .gd-one { font-size: 16px; }
+.gd-one span { white-space: nowrap; }
 @media (max-width: 559px) { .gd-rv .as-client { grid-template-columns: 40px minmax(0, 1fr) auto; } .gd-rv .as-client-pay { grid-column: 2; grid-row: 2; margin-top: -8px; } .gd-rv .as-client > .as-x { grid-column: 3; grid-row: 1; } }
 /* Money: one strip over the table */
 .gd-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin: 0 0 16px; padding: 16px 20px; border: 1px solid #cfe4db; border-radius: 16px; background: #eaf5f0; }
@@ -114,3 +115,12 @@
 .gd-set .btn { display: inline-flex; align-items: center; gap: 9px; }
 /* Set-up opens without the app's own sheet, where a letter is put in the middle of its tile. */
 :is(.gd, .gd-rv) .co-tile > .logo { display: grid; place-items: center; width: 100%; height: 100%; font-size: var(--fs, 14px); }
+/* A phone: the pay and the buttons of a file go under its name. */
+@media (max-width: 559px) {
+  .gd-r > div { flex: 1 1 calc(100% - 130px); }
+  .gd-r > :is(.gd-ok, .gd-spin) { order: 1; }
+  .gd-r > .gd-pay, .gd-r > .gd-a.in { order: 2; flex: 1 1 calc(100% - 58px); margin: -6px 0 0 58px; }
+  .gd-r > .gd-a.in { margin-top: 0; }
+  .gd-r > .gd-a.in > .gd-b { flex: none; }
+  .gd-a { align-items: stretch; }
+}

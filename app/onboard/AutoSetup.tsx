@@ -470,10 +470,11 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
       return row;
     };
     const news: FromFile[] = [];
+    const monthNow = new Date().toISOString().slice(0, 7);
     for (const f of found) {
       if (!f.name || drafts.some((d) => d.id === f.id)) continue;
       const row = await lookUp({ name: f.name, website: f.site ?? null });
-      news.push({ id: f.id, whole: !f.left, ...(f.pays ? { pays: f.pays } : {}), row: { ...row, title: f.role ?? "", ...(f.start ? { start: f.start } : {}), ...(f.end ? { end: f.end } : {}) } });
+      news.push({ id: f.id, whole: !f.left, ...(f.pays ? { pays: f.pays } : {}), row: { ...row, title: f.role ?? "", ...(f.start ? { start: f.start } : {}), /* A month still to come is when the contract ends, not the seat: they work there now. */ ...(f.end && f.end < monthNow ? { end: f.end } : {}) } });
     }
     const rs: RoleRow[] = [];
     for (const v of typed) rs.push(await lookUp(v));
@@ -1259,7 +1260,7 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   )}
                 </div>
                 {gd && pr.chips.length && !icpOpen ? (
-                  <p className="gd-one">{pr.chips.map((c) => c.v).join(" · ")}</p>
+                  <p className="gd-one">{pr.chips.map((c, i) => <Fragment key={c.v}>{i ? " · " : ""}<span>{c.v}</span></Fragment>)}</p>
                 ) : pr.chips.length ? (
                   <div className="as-crit">
                     {ICP_KEYS.filter((k) => pr.chips.some((c) => c.k === k)).map((k) => (
