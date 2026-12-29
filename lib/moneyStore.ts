@@ -19,7 +19,7 @@ import { hostOf } from "./companyDirectory";
 import { peek } from "./cow";
 import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
-import { applyMoney, oneRow, type MoneyCtx } from "./moneyBook";
+import { applyMoney, besideTyped, oneRow, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { freshHeard, sweepHeard } from "./moneyHeard";
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
@@ -510,6 +510,12 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   if (!r.ok) return r;
 
   const next = keptOf(h, { ...seen, source: from }, r.source, op);
+  // A client whose name or website now links them to a company takes in what was won there: a month typed on either has both.
+  if (NAMING.has(op.op) && Object.keys(next.got ?? {}).length) {
+    const left = new Set(sourceOf({ ...h, book: next }).source.clients.map((c) => c.id));
+    const gone = new Set(r.source.clients.flatMap((c) => (left.has(c.id) ? [] : [c.id])));
+    if (gone.size) next.got = { ...next.got, ...besideTyped(next.got, r.source.clients, gone, today) };
+  }
   const won = op.op === "wonTerms" ? undefined : winWith(d, me.id, h, seen.source, r.source, next);
   const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, r.source, today, nowMs) : op.op === "stillReal" && "deal" in op && op.deal ? keepDeal(d, me.id, op.deal, today, nowMs) : won;
   // The deal's own words as they are now: what is typed on it later is told from them.

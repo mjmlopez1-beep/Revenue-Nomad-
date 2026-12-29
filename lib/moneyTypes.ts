@@ -99,6 +99,8 @@ export interface BookClient {
   site?: string;
   /** Empty: on the list, no pay yet ("Add pay"). Most have one; a retainer beside a one-time fee has two. */
   terms: BookTerm[];
+  /** With no pay yet: the end, the notice and the start that were said already, for the form that asks for the pay. It goes once there is an agreement. */
+  said?: Pick<TermInput, "start" | "until" | "notice">;
   /** Their last day of work, ahead or long past. Their agreements stay as they were, so "They are staying" puts back exactly what was there. */
   leaving?: string;
   /** Every pause, the ones behind us too: their months count nothing in the past either. */
