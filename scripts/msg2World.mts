@@ -48,7 +48,7 @@ export function writeMsg2World(dir: string, t0 = Date.now(), o: { full?: number;
     p.board.cards = DEALS.slice(0, cards).map(([co], i) => ({ id: `cd_${id}${i}`, companyId: co, column: (["replied", "meeting", "won", "sent", "reach", "suggested"] as const)[i % 6]!, by: [me, ...mates][i % (mates.length + 1)]!, at: iso((9 - i) * DAY), for: [], helping: [] }));
     return p;
   };
-  const north = pod(M2.north, "Northgate pod", 20, [maya, owen, nadia, ID.FREE], 11);
+  const north = pod(M2.north, "Northgate pod", 10, [maya, owen, nadia, ID.FREE], 11);
   const say = (id: string, by: string, ago: number, text: string, co?: string) => ({ id, by, at: iso(ago), text: co ? "Shared a company." : text, ...(co ? { co } : {}) });
   north.talk.messages = [
     say("n1", maya, 26 * HOUR, "Morning all. Two of us have meetings this week, so let's keep the board current."),

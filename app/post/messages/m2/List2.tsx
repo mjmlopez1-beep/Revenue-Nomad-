@@ -210,7 +210,10 @@ export function Find2({ all, tctx, people, write, onOpen, onPerson, onClose }: {
     onClose();
     r.go();
   };
-  useEffect(() => box.current?.querySelector("[aria-selected='true']")?.scrollIntoView({ block: "nearest" }), [cur]);
+  // In braces: a newer browser answers scrollIntoView with a promise, and an effect may not return one.
+  useEffect(() => {
+    box.current?.querySelector("[aria-selected='true']")?.scrollIntoView({ block: "nearest" });
+  }, [cur]);
   let n = -1;
   return (
     <div className="ms2-scrim m2-scrim" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
