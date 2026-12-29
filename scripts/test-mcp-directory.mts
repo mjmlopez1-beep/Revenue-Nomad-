@@ -385,6 +385,7 @@ async function main() {
       my_network: {},
       save_my_network: { entries: [{ company: "birchwell.example.com", person_name: "Marcus Bell", emails: 4 }], member_agreed: true },
       add_my_clients: { clients: [{ client: "Norwood Dental", prices: [{ amount: "$8,500", per: "month", quote: "The Client pays a monthly retainer of $8,500." }] }] },
+      draft_my_clients: { clients: [{ client: "Norwood Dental", pays_a_month: "$8,500", signed_until: "month to month" }] },
     };
     const opens = who === "Claude" || GPT_UNLOCK;
     const listed = tools.map((t) => t.name as string).filter((n) => opens || n !== "unlock");

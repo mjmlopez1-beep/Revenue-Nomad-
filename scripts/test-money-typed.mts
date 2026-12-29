@@ -65,7 +65,7 @@ const paid = (term: object) => tap({ op: "addClient", name: "Kestrel Bio", term 
 eq("a yearly amount is said back by the month", paid({ amount: "$120,000 per yr" }), "Kestrel Bio is on your list at $10,000 a month.");
 eq("a day rate is asked again, by the month", paid({ amount: "$2,000 a day" }), "Type what Kestrel Bio pays a month, like $8,500.");
 eq("...and by the hour", paid({ kind: "hourly", amount: "$2,000 a day", hours: 10 }), "Type what an hour costs, like $250.");
-for (const amount of [{ toString: 1 }, {}, [1]]) eq(`an amount of ${JSON.stringify(amount)}`, paid({ amount }), "Type what Kestrel Bio pays you, like $8,500.");
+for (const amount of [{ toString: 1 }, {}, [1]]) eq(`an amount of ${JSON.stringify(amount)}`, paid({ amount }), "Type what you earn from Kestrel Bio, like $8,500.");
 
 {
   const r = tap({ op: "addClient", name: "Kestrel Bio", term: { amount: 4000, start: "2026-07-01", until: "2027-12-31", early: "unsure" } });

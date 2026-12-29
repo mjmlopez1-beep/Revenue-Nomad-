@@ -35,7 +35,7 @@ import path from "node:path";
 import { applyMoney } from "../lib/moneyBook";
 import { moneyPage } from "../lib/moneyPage";
 import type { ClientView, MoneyOp, MoneyPage, MoneySource, PlanChoice } from "../lib/moneyTypes";
-import { dollars as usd } from "../lib/moneyWords";
+import { dollars as usd, monthlyPay } from "../lib/moneyWords";
 import { renewalPlan } from "../lib/moneyPlan";
 import { READ_MAX_BYTES } from "../lib/proposals/reader";
 import { chromium, moneyApp, READER, type MoneyApp } from "./moneyApp.mts";
@@ -105,8 +105,8 @@ function homeOf(x: MoneyPage, ph: boolean): Home {
     quiet: [...rest.map((m) => m.title), ...(x.more ? [x.more.words] : []), ...(asks ? [`${x.needPayWords}.`] : []), ...(x.uncounted ? [x.uncounted.words] : [])],
     clients: ph ? cut(x.clients, 8).map(row) : [],
     past: ph ? cut(over, 3).map(row) : [],
-    table: ph ? [] : cut(x.clients, 10).map((c) => [c.face.name, c.pay ? c.type : "", c.pays, c.pay ? ends(c) : "", c.pay ? (c.optOut?.words ?? "None") : "", !c.pay ? "Add pay" : (c.next?.label ?? "")]),
-    gone: ph ? [] : cut(over, 5).map((c) => [c.face.name, c.pay ? c.type : "", c.pays, c.lastDays[0]?.words ?? "", "Something changed"]),
+    table: ph ? [] : cut(x.clients, 10).map((c) => [c.face.name, c.pay ? c.type : "", monthlyPay(c.pays), c.pay ? ends(c) : "", c.pay ? (c.optOut?.words ?? "None") : "", !c.pay ? "Add pay" : (c.next?.label ?? "")]),
+    gone: ph ? [] : cut(over, 5).map((c) => [c.face.name, c.pay ? c.type : "", monthlyPay(c.pays), c.lastDays[0]?.words ?? "", "Something changed"]),
   };
 }
 
@@ -411,7 +411,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap(/^\s*Start with /);
         t.check("one client after another", (await t.one(".mo-over")) === "Client 1 of 2" && (await t.title("How does Norwood Dental pay you?")), await t.one(".mo-over"));
         await t.tap("Save and next");
-        t.check("no amount: said by its box, and nothing is saved", await t.has(".mo-err", "Type what they pay you."), await t.words(".mo-err"));
+        t.check("no amount: said by its box, and nothing is saved", await t.has(".mo-err", "Type what you earn."), await t.words(".mo-err"));
         await t.type("How much each month?", "4k");
         t.check("$4,000 is written out, and what was wrong is gone", (await t.p.getByLabel("How much each month?").inputValue()) === "$4,000" && !(await t.words(".mo-err")).length);
         await t.tap("Month to month");
@@ -465,7 +465,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.tap(no);
         t.check("only what the file leaves open is asked", await t.title("Can Coppervale Health leave before March 31?"), await t.one(".mo h1"));
         const facts = await t.words(".mo-fact");
-        t.check("every line that was read, with its page", ["Pays you $8,500 a month Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.some((x) => x.startsWith(`${f} `))), facts);
+        t.check("every line that was read, with its page", ["Earned monthly $8,500 Page 2", "Locked in until March 31, 2027 Page 1", "After that Month to month Page 1"].every((f) => facts.some((x) => x.startsWith(`${f} `))), facts);
         const flat = (x: string) => x.replace(/\s+/g, " ").trim().toLowerCase();
         const quotes = await t.words(".mo-fact q");
         t.check("...and the very line of the file it came from", quotes.length === facts.length && quotes.every((q) => flat(SAMPLES.find((x) => x.id === "retainer")!.text.join(" ")).includes(flat(q))), quotes);
@@ -905,7 +905,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.open();
         await t.home("a won deal");
         await t.tap("Change it");
-        await t.title("What does Larkfield Energy pay you?");
+        await t.title("What do you earn from Larkfield Energy?");
         await t.tidy("what a won deal pays");
         await t.type("How much each month?", "12500");
         await t.tap("Save");
@@ -970,7 +970,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.home("won deals that miss something");
         await t.tidy("won deals that miss something");
         await t.tap("Add a start month");
-        t.check("only the month is asked, and what is on file stands under it", (await t.title("When does work start at Kestrel Bio?")) && same(await t.words(".mo-fact"), ["Pays you $9,000 a month Change", "Locked in until Month to month Change", "Notice to opt out Not known yet Add"]), await t.words(".mo-fact"));
+        t.check("only the month is asked, and what is on file stands under it", (await t.title("When does work start at Kestrel Bio?")) && same(await t.words(".mo-fact"), ["Earned monthly $9,000 Change", "Locked in until Month to month Change", "Notice to opt out Not known yet Add"]), await t.words(".mo-fact"));
         await t.tap("Save");
         t.check("Save with nothing picked says what it needs", await t.has(".mo-err", "Pick a month first."), await t.words(".mo-err, .mo-b.go"));
         await t.tidy("the month that is missing");
@@ -979,15 +979,15 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.twin.tap({ op: "wonTerms", deal: id("Kestrel Bio"), signed: true, term: { start: "2027-03" } });
         await t.home("counted from March");
         await t.tap("Add pay");
-        await t.title("What does Larkfield Energy pay you?");
+        await t.title("What do you earn from Larkfield Energy?");
         await t.type("How much each month?", "12k");
         await t.tap("Save");
         t.twin.tap({ op: "wonTerms", deal: id("Larkfield Energy"), signed: true, term: { amount: "$12,000" } });
         await t.home("counted at $12,000");
         await t.tap("Add the last day");
         await t.title("When does the Dunmere Freight project end?");
-        await t.p.getByRole("button", { name: "Change: what they pay" }).click();
-        t.check('"Change" opens the whole form', await t.title("What does Dunmere Freight pay you?"), await t.words(".mo h1"));
+        await t.p.getByRole("button", { name: "Change: what you earn" }).click();
+        t.check('"Change" opens the whole form', await t.title("What do you earn from Dunmere Freight?"), await t.words(".mo h1"));
         await t.day("When does the project end?", "2027-03-31");
         await t.tap("Save");
         t.twin.tap({ op: "wonTerms", deal: id("Dunmere Freight"), signed: true, term: { until: "2027-03-31" } });
@@ -1025,17 +1025,17 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.p.locator('[data-move="moved"] [data-act="signed"]').first().click();
         t.check('"They signed" on Money\'s own card asks for the terms', await t.title("Did Larkfield Energy sign?"), await t.words(".mo h1"));
         t.check("the way back is Money", (await t.one(".mo-back")).endsWith("Money"), await t.one(".mo-back"));
-        t.check("what the deal says is filled in", (await t.words(".mo-fact")).slice(0, 2).join("; ") === "Pays you $12,000 a month Change; Starts March 1, 2027 Change", await t.words(".mo-fact"));
+        t.check("what the deal says is filled in", (await t.words(".mo-fact")).slice(0, 2).join("; ") === "Earned monthly $12,000 Change; Start date March 1, 2027 Change", await t.words(".mo-fact"));
         await t.tidy("Did they sign?");
-        await t.p.getByRole("button", { name: "Change: what they pay" }).click();
+        await t.p.getByRole("button", { name: "Change: what you earn" }).click();
         await t.tap("+ Paid quarterly or yearly");
         await t.tap("Every quarter");
         await t.type("How much each quarter?", "36000");
         await t.tap("Use these terms");
-        t.check("a price says its rhythm", await t.has(".mo-fact", "Pays you $36,000 a quarter Change"), await t.words(".mo-fact"));
+        t.check("a price says its rhythm", await t.has(".mo-fact", "Retainer $36,000 a quarter Change"), await t.words(".mo-fact"));
         await t.back();
         await t.p.locator('[data-move="moved"] [data-act="signed"]').first().click();
-        t.check("...and what was not saved is not there", await t.has(".mo-fact", "Pays you $12,000 a month Change"), await t.words(".mo-fact"));
+        t.check("...and what was not saved is not there", await t.has(".mo-fact", "Earned monthly $12,000 Change"), await t.words(".mo-fact"));
         const was = t.twin;
         const d = was.s.deals[0];
         t.twin = new Twin(was.s).tap({ op: "wonTerms", deal, signed: true, term: { kind: "retainer", amount: d.cents / 100, start: "2027-03-01", months: d.months! } });
@@ -1303,7 +1303,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         await t.open();
         await t.client(name);
         await t.changed(name, "Fix a detail");
-        await t.title(`What does ${name} pay you?`);
+        await t.title(`What do you earn from ${name}?`);
         await t.tidy("an agreement on file");
         await t.type("How much each month?", "9000");
         await t.tap("Save changes");

@@ -19,7 +19,7 @@ const FILL: Record<Tone, string> = { signed: "#0e6b4f", stay: "#bfe0d1", sign: "
 /** Top, middle and bottom of a block. Its words keep 4.5 to 1 on all three. */
 const DEPTH: Record<Exclude<Tone, "sign">, [string, string, string]> = { signed: ["#1d8566", "#0e6b4f", "#095540"], stay: ["#ddf1e8", "#bfe0d1", "#a6d0be"], once: ["#d3dcd8", "#bcc8c3", "#a9b7b1"] };
 const ON: Record<Tone, string> = { signed: "#fff", stay: "#0b3b2c", sign: "#1c326f", once: INK };
-export const SAYS: Record<Tone, string> = { signed: "signed", stay: "if they stay", sign: "if they sign", once: "once" };
+export const SAYS: Record<Tone, string> = { signed: "signed", stay: "if they renew", sign: "if they sign", once: "once" };
 /** This many lines of a kind are shown as they are. With more, the biggest, then "12 more", which opens. */
 const LINES = { client: 7, deal: 4 };
 
@@ -33,6 +33,8 @@ interface Block extends Run {
   tone: Tone | "all";
   /** A project that is only proposed. */
   maybe?: boolean;
+  /** Of a client with no end day: nothing to renew. */
+  rolling?: boolean;
 }
 interface Line {
   key: string;
@@ -67,7 +69,7 @@ function linesOf(page: MoneyPage): { client: Line[]; deal: Line[]; sum: (k: "cli
     };
     const of = (f: (c: RowView["cells"][number]) => number, tone: Tone, maybe = false): Block[] => runs(r.cells.map(f)).map((x) => ({ ...x, tone, ...(maybe ? { maybe } : {}) }));
     const client = r.kind === "client" || won.has(r.id);
-    const steady = client ? [...of((c) => c.committed, "signed"), ...of((c) => c.forecast - (c.signs ?? 0), "stay")] : of((c) => c.forecast, "sign");
+    const steady = client ? [...of((c) => c.committed, "signed"), ...of((c) => c.forecast - (c.signs ?? 0), "stay").map((b) => (r.rolling ? { ...b, rolling: true } : b))] : of((c) => c.forecast, "sign");
     put(client ? "client" : "deal", r.id, name, steady);
     if (client) put("deal", `${r.id}:sign`, name, of((c) => c.signs ?? 0, "sign"));
     put(client ? "client" : "deal", `${r.id}:once`, steady.length ? `${name} project` : name, of((c) => c.once, "once", !client));
@@ -85,7 +87,7 @@ const fit = (t: string, px: number, room: number) => (wide(t, px) <= room ? t : 
 /** What one month comes to, in one sentence after another. */
 export function monthWords(page: MoneyPage, i: number): string {
   const m = page.months[i];
-  const part = [m.committed && `${usd(m.committed)} signed`, m.renewals && `${usd(m.renewals)} if they stay`].filter(Boolean).join(". ");
+  const part = [m.committed && `${usd(m.committed)} signed`, m.renewals && `${usd(m.renewals)} if they renew`].filter(Boolean).join(". ");
   const by = shortOf(m);
   return [
     `${m.name} ${m.year}: ${usd(m.best)} best case.`,
@@ -186,7 +188,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
     const [x, by, bw] = [X(b.a) + 2, barY(top), Math.max(3, X(b.z) - X(b.a) - 4)];
     const dash = b.tone === "sign" || b.maybe;
     const lift = inks(key) || (up?.month !== undefined && b.a <= up.month && up.month < b.z);
-    const say = b.tone === "all" ? "a month" : b.maybe ? "once if they sign" : SAYS[b.tone];
+    const say = b.tone === "all" ? "a month" : b.maybe ? "once if they sign" : b.rolling ? "month to month" : SAYS[b.tone];
     const t = [`${usd(b.cents)} ${say}`, usd(b.cents)].find((s) => wide(s, 13) + 20 <= bw);
     // One month is too narrow for a project's price: it stands beside its block.
     const out = !t && !small && b.tone === "once" ? `${usd(b.cents)} ${say}` : null;
@@ -402,7 +404,7 @@ export function BiChart({ page, start, goal = true, sel, onMonth, onAdd }: { pag
             {(
               [
                 ["signed", "Signed", tip.committed],
-                ["stay", "If they stay", tip.renewals],
+                ["stay", "If they renew", tip.renewals],
               ] as const
             )
               .filter((r) => r[2] > 0)
@@ -451,7 +453,7 @@ export function Legend({ page, goal = true }: { page: MoneyPage; goal?: boolean 
   const { sum } = page;
   const on = [
     { k: "signed", t: "Signed", c: FILL.signed, is: sum.committed > 0 },
-    { k: "stay", t: "If they stay", c: FILL.stay, is: sum.renewals > 0 },
+    { k: "stay", t: "If they renew", c: FILL.stay, is: sum.renewals > 0 },
     { k: "sign", t: "If they sign", c: FILL.sign, is: sum.pipeline > 0 },
     { k: "once", t: "One-time project", c: FILL.once, is: sum.once + sum.onceMaybe > 0 },
     { k: "short", t: "Short of goal", c: "repeating-linear-gradient(45deg,#e9b4a8 0 2px,#fdf3f0 2px 5px)", is: goal && page.months.some((m) => shortOf(m) > 0) },

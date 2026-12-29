@@ -31,7 +31,7 @@ export interface ChartMonth {
   all: number;
   goal: number | null;
 }
-export type ChartRow = Pick<RowView, "id" | "kind" | "cells" | "once" | "more"> & { face: { name: string; short: string } };
+export type ChartRow = Pick<RowView, "id" | "kind" | "cells" | "once" | "more" | "rolling"> & { face: { name: string; short: string } };
 /** What of a month's forecast is there if they sign: all of a proposal, and of a client's what waits for their signature. The rest is there if they stay. */
 export const signsOf = (r: Pick<ChartRow, "kind" | "cells">, i: number): number => (r.kind === "deal" ? r.cells[i].forecast : (r.cells[i].signs ?? 0));
 export const staysOf = (r: Pick<ChartRow, "kind" | "cells">, i: number): number => r.cells[i].forecast - signsOf(r, i);
@@ -183,7 +183,7 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     const named = o.by === "kind";
     const out = paid.filter((r) => r.cells.some((_, i) => signsOf(r, i)));
     stack("c", months.map((m) => m.committed), [["Committed"]]);
-    stack("r", months.map((m) => m.renewals), named ? [["Renewals"]] : [["Your clients", "If they stay"], ["If they stay"]]);
+    stack("r", months.map((m) => m.renewals), named ? [["Renewals"]] : [["Your clients", "If they renew"], ["If they renew"]]);
     const one = out.length === 1 ? out[0] : null;
     const a = one ? mostOf(one.cells.map((_, i) => signsOf(one, i))) : 0;
     const more = one && plus(one) ? " more" : "";
@@ -218,9 +218,10 @@ export function skyOf(months: ChartMonth[], rows: ChartRow[], today: string, o: 
     };
     for (const r of clients) {
       const stays = r.cells.map((_, i) => staysOf(r, i));
-      const line = `${r.face.name}, ${usd(mostOf(r.cells.map((c, i) => c.committed + stays[i])))} ${stays.some(Boolean) ? "if they stay" : "committed"}`;
+      const cond = r.rolling ? "month to month" : "if they renew";
+      const line = `${r.face.name}, ${usd(mostOf(r.cells.map((c, i) => c.committed + stays[i])))} ${stays.some(Boolean) ? cond : "committed"}`;
       stack("c", r.cells.map((c) => c.committed), say(r.face, "committed"), r.id, line);
-      stack("r", stays, say(r.face, "if they stay"), r.id, line);
+      stack("r", stays, say(r.face, cond), r.id, line);
     }
     // What waits for a signature stands on everything that is there already, a client's own next agreement too.
     const first = (r: ChartRow) => r.cells.findIndex((_, i) => signsOf(r, i));
@@ -505,7 +506,7 @@ export interface StripShape {
   marks: { x: number; text: string; side: "after" | "before"; tw: number }[];
 }
 /** One bar: a piece for as long as the amount, and how sure it is, stays the same. `marks` are days that matter ("Opt out by Mar 1"). */
-export function stripOf(row: Pick<ChartRow, "kind" | "cells" | "more">, months: { month: string }[], o: { w: number; h: number; size?: number; measure: Measure; marks?: { day: string; text: string }[] }): StripShape {
+export function stripOf(row: Pick<ChartRow, "kind" | "cells" | "more" | "rolling">, months: { month: string }[], o: { w: number; h: number; size?: number; measure: Measure; marks?: { day: string; text: string }[] }): StripShape {
   const size = o.size ?? 14;
   const N = months.length;
   const cw = o.w / N;
@@ -537,7 +538,7 @@ export function stripOf(row: Pick<ChartRow, "kind" | "cells" | "more">, months: 
       const a = usd(usual(v.slice(i, j + 1)));
       // On top of another part of the month: that much more.
       const n = tone !== "o" && (lo || (tone === "p" && onTop(row, i))) ? `${a} more` : a;
-      const say = { c: [`${n} a month`, n], r: [`${n} a month if they stay`, `${n} if they stay`, ...(lo ? [] : ["If they stay"]), n], p: [`${n} a month if they sign`, `${n} if they sign`, n], o: [`${a} once`, a] }[tone];
+      const say = { c: [`${n} a month`, n], r: row.rolling ? [`${n} month to month`, ...(lo ? [] : ["Month to month"]), n] : [`${n} a month if they renew`, `${n} if they renew`, ...(lo ? [] : ["If they renew"]), n], p: [`${n} a month if they sign`, `${n} if they sign`, n], o: [`${a} once`, a] }[tone];
       // A thin part keeps its words in small letters, while there is room for them.
       const s = y1 - y0 >= size + 8 ? size : y1 - y0 >= 16 ? 12 : 0;
       const [l, r] = [paid(i - 1) ? 2 : 6, paid(j + 1) ? 2 : 6];

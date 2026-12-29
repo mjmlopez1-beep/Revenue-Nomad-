@@ -24,7 +24,8 @@ import { Sow } from "./Sow";
 import { Add, Ask, Pay, Terms, Ways } from "./Start";
 import { AimPage, BiHome, BiOne, keepSide } from "./bi/Home";
 import { Earned } from "./bi/Earned";
-import { Setup } from "./bi/Setup";
+import { Build } from "./bi/Build";
+import { Drafts, Setup } from "./bi/Setup";
 import { loadMoney, refusal, useAct, useMoney } from "./store";
 import { Year } from "./Year";
 import "./money.css";
@@ -41,12 +42,16 @@ function nameOf(r: Route | undefined, name: (id: string) => string | undefined):
     case "client":
       return name(r.id) ?? "Money";
     case "add":
+    case "setup":
+    case "drafts":
       return "Your clients";
     case "start":
       return "Add a client";
     case "moves":
     case "each":
       return "Moves";
+    case "earned":
+      return "Earned";
     case "outs":
       return r.id.startsWith("won:") ? "Won deals" : "Opt-outs";
     default:
@@ -320,6 +325,12 @@ function Screen({ r }: { r: Route }) {
       return <Earned />;
     case "setup":
       return <Setup />;
+    case "fill":
+      return <Build fill={r} />;
+    case "build":
+      return <Build setup={r.setup} />;
+    case "drafts":
+      return <Drafts />;
     case "won":
       return <Won deal={r.deal} />;
     case "agreed":
