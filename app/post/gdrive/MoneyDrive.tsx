@@ -17,7 +17,7 @@ import { useMo } from "../ui3/work/money/nav";
 import { Logo, asDollars, dollars } from "../ui3/work/money/parts";
 import { loadMoney } from "../ui3/work/money/store";
 import { AskCard, Drive, DriveButton, FileRow, offerSays, UploadButton } from "./parts";
-import { clearItems, seenWord, useDrive } from "./store";
+import { clearItems, landed, seenWord, useDrive } from "./store";
 
 /** What was changed in a draft's boxes, until it is kept. */
 const edits = new Map<string, Typed>();
@@ -65,6 +65,7 @@ export function DriveBar({ d }: { d: D }) {
   const going = items.filter((x) => x.state === "wait" || x.state === "reading");
   const bad = items.filter((x) => x.state === "no");
   // Read through with nothing to say: the drafts in the table are what is left of it.
+  useEffect(landed, []);
   const over = items.length > 0 && !going.length && !bad.length && !ask;
   useEffect(() => {
     if (over) clearItems();

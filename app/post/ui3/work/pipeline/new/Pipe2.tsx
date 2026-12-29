@@ -41,7 +41,7 @@ import { SheetHost } from "./Sheets";
 import { Deals } from "../bi/Deals";
 import { useFirstVisit } from "../bi/first";
 import { nowAt, onHalf, takeHalf, askHalf } from "./tabAt";
-import { peekWord } from "../../../../gdrive/store";
+import { cameBack } from "../../../../gdrive/store";
 import "./pipe2.css";
 import "../bi/bi.css";
 
@@ -185,13 +185,14 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const bi = !!view.bi;
   const setup = () => (setTabKey("money"), setMoneyAt({ setup: true }));
   // Back from Google Drive (RN_GDRIVE), wherever it was tapped: Money opens on what was picked.
-  const files = useRef(!!c.me.gdrive && money && !!peekWord());
+  const files = useRef<boolean | null>(null);
+  if (files.current === null && typeof window !== "undefined") files.current = !!c.me.gdrive && cameBack("pipeline");
   useEffect(() => {
-    if (!files.current) return;
+    if (!files.current || !money) return;
     files.current = false;
     setTabKey("money");
     setMoneyAt({ setup: true, files: true });
-  }, []);
+  }, [money]);
   const waits = useFirstVisit(bi && money, () => !stack.length && !moneyAt && !files.current && !peekDealFocus() && setup());
   useEffect(() => {
     if (!bi) return;

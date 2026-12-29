@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
-import { chromium, moneyApp } from "./moneyApp.mts";
+import { chromium, moneyApp, READER } from "./moneyApp.mts";
 import { browserClock, moneyMember, moneyToken } from "./moneyWorld.mts";
 import { WORLDS } from "./moneyWorlds.mts";
 import { pdfOf, pictureOf, SAMPLES, wordOf } from "./sow-samples.mts";
@@ -20,7 +20,7 @@ const deal = (client: string, role: string, pay: string, from: string, to: strin
   "## Services", `The Consultant will act as the Client's ${role}.`,
   "## Fees", `The Client pays a monthly retainer of ${pay}, invoiced on the first of each month.`,
   "## Ending this agreement", notice,
-  "## Signatures", `| For ${client} | For Tran Advisory LLC`, "| Signature: /s/ Dana Whitfield | Signature: /s/ Vera Tran", "| Name: Dana Whitfield, COO | Name: Vera Tran",
+  "## Signatures", `| For ${client} | For Tran Advisory LLC`, "| Signature: /s/ Dana Whitfield | Signature: /s/ Vera Tran", "| Name: Dana Whitfield, COO | Name: Vera Tran", "| Date: February 20, 2026 | Date: February 21, 2026",
 ];
 const WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 export const FILES: Record<string, { name: string; mime: string; body: Buffer }> = {
@@ -63,7 +63,7 @@ export async function driveApp(port: number, o: { on?: boolean; keys: string[]; 
   for (const k of o.keys) (WORLDS as Record<string, unknown>)[k] ??= () => ({ ...WORLDS.bare(), today: DAY });
   const br = await chromium().launch();
   const app = await moneyApp(br, port, DAY, o.keys, {
-    ...(o.on === false ? {} : { RN_GDRIVE: "1" }), RN_BI: "1", RN_ASK: "1", RN_MONEY_SOW: "1", RN_CASES: "1", RN_EVIDENCE: "1", RN_GOOGLE: "1", RN_GOOGLE_VERIFIED: "1",
+    ...(o.on === false ? {} : { RN_GDRIVE: "1" }), ...READER, RN_BI: "1", RN_ASK: "1", RN_MONEY_SOW: "1", RN_CASES: "1", RN_EVIDENCE: "1", RN_GOOGLE: "1", RN_GOOGLE_VERIFIED: "1",
     GOOGLE_PICKER_KEY: "PICKER-KEY-test", GOOGLE_CLIENT_ID: "123456789012-made-up.apps.example", GOOGLE_CLIENT_SECRET: "secret-test", SLACK_CLIENT_ID: "1.2", SLACK_CLIENT_SECRET: "made-up",
     RN_SCAN_TEST: "1", RN_GOOGLE_API_TEST: `http://127.0.0.1:${(google.address() as AddressInfo).port}`,
   }, (dir) => {
@@ -72,7 +72,13 @@ export async function driveApp(port: number, o: { on?: boolean; keys: string[]; 
     for (const k of o.fresh ?? []) (j.profiles[moneyMember(k)] = {}), delete j.billing?.members?.[moneyMember(k)];
     writeFileSync(f, JSON.stringify(j));
     const s = path.join(dir, "intel-seed.json"), k = JSON.parse(readFileSync(s, "utf8"));
-    for (const m of k.members) if (o.keys.some((x) => moneyMember(x) === m.id)) m.name = "Vera Tran";
+    for (const m of k.members) if (o.keys.some((x) => moneyMember(x) === m.id)) {
+      m.name = "Vera Tran";
+      if (o.fresh?.some((x) => moneyMember(x) === m.id)) delete m.title;
+    }
+    // Companies to look at, so set-up has something to match.
+    for (const name of ["Coppervale Health", "Norwood Dental", "Alderbrook Labs", "Juniper Field", "Kestrel Bio", "Harborline Data"])
+      if (!k.companies.some((c: any) => c.fields.name === name)) k.companies.push({ id: `c_${name.slice(0, 5).toLowerCase()}`, fields: { name, website: `${name.toLowerCase().replaceAll(" ", "")}.example`, industry: "Healthcare", employees: "51-200", businessModel: "B2B", motion: "Sales-led", customerSize: "Mid-market", dealSize: "$15K–$50K", salesCycle: "30–90 days", hq: "Denver, CO" } });
     writeFileSync(s, JSON.stringify(k));
   });
   /** One member's own browser, at `w`. */

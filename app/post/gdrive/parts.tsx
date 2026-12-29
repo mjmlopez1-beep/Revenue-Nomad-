@@ -10,7 +10,7 @@ import { DRIVE_UI, OFFER, READ_ASK } from "@/lib/gdrive/words";
 import { BrandLogo } from "../../ui/BrandLogo";
 import { HowThis } from "../HowThis";
 import { CoTile } from "../ui3/work/CoTile";
-import { answer, drop, startDrive, upload, UPLOADS, type DriveView, type FoundClient, type Item, type SignedPay, type Word } from "./store";
+import { answer, drop, retry, startDrive, upload, UPLOADS, type DriveView, type FoundClient, type Item, type SignedPay, type Word } from "./store";
 import "./gdrive.css";
 
 export { signedWithout } from "@/lib/gdrive/signed";
@@ -100,14 +100,19 @@ export function FileRow({ x, found, onType, still }: { x: Item; found?: FoundCli
       </span>
       <div>
         <b>{x.name}</b>
-        <small>{x.state === "no" ? x.why?.title : still ? DRIVE_UI.kind[x.kind] : x.state === "reading" ? "Reading" : x.state === "found" ? "Read" : "Waiting"}</small>
+        <small>{x.state === "no" ? (x.why?.short ?? x.why?.title) : still ? DRIVE_UI.kind[x.kind] : x.state === "reading" ? "Reading" : x.state === "found" ? "Read" : "Waiting"}</small>
       </div>
       {x.state === "reading" ? <span className="gd-spin" aria-hidden="true" /> : null}
       {x.state === "no" ? (
         <span className="gd-a in">
-          {x.type && onType ? (
+          {(x.type || x.why?.type) && onType ? (
             <button type="button" className="gd-b" onClick={() => (drop(x.id), onType())}>
               Type it in
+            </button>
+          ) : null}
+          {x.again ? (
+            <button type="button" className="gd-b" aria-label={`Try ${x.name} again`} onClick={() => retry(x.id)}>
+              Try again
             </button>
           ) : null}
           <button type="button" className="gd-lk" aria-label={`Remove ${x.name}`} onClick={() => drop(x.id)}>

@@ -324,12 +324,12 @@ async function settle(memberId: string, f: DriveFile, to: Partial<DriveFile> & P
 
 type Reader = Awaited<ReturnType<typeof reader>>;
 /** Why a file is not used, in one line, and what may follow it. */
-function whyNot(f: DriveFile, code: string, R: Reader): { title: string; line?: string } {
+function whyNot(f: DriveFile, code: string, R: Reader): NonNullable<DriveFileView["why"]> {
   if (code === "gone") return { title: DRIVE_NO.gone(f.name) };
   if (code === "locked_drive") return { title: DRIVE_NO.locked(f.name) };
   if (code === "slow_drive") return { title: DRIVE_NO.slow };
   const n = R.no(code as Parameters<Reader["no"]>[0], f.name);
-  return { title: n.title, ...(n.line ? { line: n.line } : {}) };
+  return { title: n.title, short: n.short, ...(n.line ? { line: n.line } : {}), ...(n.type ? { type: true } : {}) };
 }
 const refused = (f: DriveFile, code: string, R: Reader): DriveRead => ({ ok: false, code, ...whyNot(f, code, R), file: viewOf(f, R) });
 
@@ -340,7 +340,8 @@ export interface DriveFileView {
   name: string;
   kind: "doc" | "sheet" | "pdf" | "word" | "file";
   state: DriveFile["state"];
-  why?: { title: string; line?: string };
+  /** `short`: beside the file's name. `type`: typing the client in is the way on. */
+  why?: { title: string; line?: string; short?: string; type?: true };
   /** The draft in Money it became, its client and the member's role there. */
   draft?: string;
   client?: string | null;

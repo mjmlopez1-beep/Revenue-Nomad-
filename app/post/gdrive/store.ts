@@ -7,6 +7,7 @@
  *
  * Google opens in this tab and comes back to the page the member tapped on, with "#rn-drive=" and what happened.
  */
+import { takeOpened } from "./opened";
 import { useEffect, useSyncExternalStore } from "react";
 import type { DriveFileView, DriveView } from "@/lib/gdrive";
 import type { DriveFrom } from "@/lib/gdrive/types";
@@ -17,7 +18,12 @@ export type { DriveView, FoundClient, SignedPay } from "@/lib/gdrive";
 export type Word = "picked" | "none" | "denied" | "failed";
 const URL_ = "/api/integrations/google/drive";
 const SOW = "/api/money/sow";
-const AT_ONCE = 3;
+/** One file at a time: the server keeps room for one of a member's Drive files (lib/apart/room.ts), and one takes about a second. */
+const AT_ONCE = 1;
+/** The server had no room just then: asked again this often before the member is told. */
+const TRIES = 4;
+const AGAIN_MS = 2500;
+const tries = new Map<string, number>();
 const OFFLINE = "Merlin couldn't be reached. Check your connection and try again.";
 /** The most an uploaded file may weigh, as the server has it. */
 const BIG = 25 * 1024 * 1024;
@@ -25,6 +31,8 @@ export const UPLOADS = ".pdf,.doc,.docx,application/pdf,application/msword,appli
 
 /** One file on its way: picked in Drive, or uploaded here. */
 export interface Item {
+  /** It can be asked for again: nothing is wrong with the file. */
+  again?: boolean;
   id: string;
   name: string;
   kind: DriveFileView["kind"];
@@ -32,7 +40,7 @@ export interface Item {
   /** ask: waits for the member's yes. */
   state: "wait" | "reading" | "ask" | "found" | "no";
   draft?: string;
-  why?: { title: string; line?: string };
+  why?: DriveFileView["why"];
   /** Typing the client in is the way on. */
   type?: boolean;
   file?: File;
@@ -55,19 +63,24 @@ const put = (p: Partial<Now>) => {
 const setItem = (id: string, p: Partial<Item>) => put({ items: now.items.map((x) => (x.id === id ? { ...x, ...p } : x)) });
 
 const isWord = (v: string): v is Word => /^(picked|none|denied|failed)$/.test(v);
+/** The page it came back to, until that page has opened what was picked. */
+let cameTo: string | null = null;
 /** What Google's trip came back with, taken off the address once. */
 function takeWord(): void {
-  const m = /^#rn-drive=(\w+)$/.exec(window.location.hash);
-  if (!m) return;
-  window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
-  if (isWord(m[1])) now = { ...now, word: m[1] };
+  const read = (h?: string) => /^#rn-drive=(\w+)$/.exec(h ?? "")?.[1];
+  const first = takeOpened();
+  const here = read(window.location.hash);
+  if (here) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  const w = here ?? read(first?.hash);
+  if (w && isWord(w)) (now = { ...now, word: w }), (cameTo = here ? window.location.search : first!.search);
 }
 export const seenWord = () => now.word && put({ word: null });
-/** Read before a page is drawn: did the member just come back from picking? */
-export function peekWord(): Word | null {
-  if (typeof window !== "undefined") takeWord();
-  return now.word;
+/** Did the member just come back from picking, to this page? Yes until `landed`: the app may draw a page twice while it opens. */
+export function cameBack(page: string): boolean {
+  takeWord();
+  return !!cameTo && new URLSearchParams(cameTo).get("p") === page;
 }
+export const landed = () => void (cameTo = null);
 
 async function call<T>(body?: object): Promise<T | { error: string }> {
   try {
@@ -104,8 +117,8 @@ function take(view: DriveView) {
   next();
 }
 
-type Read = { ok: boolean; id?: string; file?: DriveFileView; agree?: { more?: string } | null; code?: string; title?: string; line?: string; say?: string; type?: boolean; error?: string };
-async function send(x: Item) {
+type Read = { ok: boolean; id?: string; file?: DriveFileView; agree?: { more?: string } | null; code?: string; title?: string; short?: string; line?: string; say?: string; type?: boolean; error?: string };
+async function send(x: Item): Promise<void> {
   setItem(x.id, { state: "reading", why: undefined });
   let r: Read;
   if (x.from === "drive") {
@@ -128,11 +141,14 @@ async function send(x: Item) {
     // Who it is comes with the list, so the row turns into the client in one step.
     await loadDrive(true);
     setItem(x.id, { state: "found", draft: r.file?.draft ?? r.id, file: undefined });
-  }
-  else if (r.agree) {
+  } else if (r.code === "busy" && (tries.get(x.id) ?? 0) < TRIES) {
+    tries.set(x.id, (tries.get(x.id) ?? 0) + 1);
+    await new Promise((go) => setTimeout(go, AGAIN_MS));
+    return now.items.some((y) => y.id === x.id) ? send(x) : next();
+  } else if (r.agree) {
     put({ ask: { more: r.agree.more ?? "" } });
     setItem(x.id, { state: "ask" });
-  } else setItem(x.id, { state: "no", why: { title: r.title ?? r.say ?? OFFLINE, ...(r.line ? { line: r.line } : {}) }, ...(r.type ? { type: true } : {}) });
+  } else setItem(x.id, { state: "no", why: { title: r.short ?? r.title ?? r.say ?? OFFLINE, ...(r.line ? { line: r.line } : {}) }, ...(r.type ? { type: true } : {}), ...(!r.code || /^(busy|wait|slow|slow_drive|reading)$/.test(r.code) ? { again: true } : {}) });
   next();
 }
 function next() {
@@ -146,6 +162,12 @@ function next() {
   }
   const room = AT_ONCE - now.items.filter((x) => x.state === "reading").length;
   for (const x of now.items.filter((y) => y.state === "wait").slice(0, Math.max(0, room))) void send(x);
+}
+/** "Try again": for a file Merlin could not get to. */
+export function retry(id: string) {
+  tries.delete(id);
+  setItem(id, { state: "wait", why: undefined, again: undefined });
+  next();
 }
 export function answer(yes: boolean) {
   way = yes ? "yes" : "rules";
@@ -191,7 +213,7 @@ export function useDrive(on: boolean, shows = false): Now {
   useEffect(() => {
     if (!on) return;
     if (shows) reads++;
-    peekWord();
+    takeWord();
     void loadDrive(true);
     return () => void (shows && reads--);
   }, [on, shows]);
