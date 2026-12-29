@@ -83,6 +83,10 @@ export function recipientEmail(x: RecipientIn): Recipient | null {
   return null;
 }
 
+/** The member has an email for someone at one of these companies (public ids): their own contact, one they added or one they opened (pure). */
+export const mailAtAny = (ids: ReadonlySet<string>, people: (id: string) => RecipientIn["people"], known: RecipientIn["known"]): boolean =>
+  (known ?? []).some((k) => !k.away && !!k.company && ids.has(k.company) && !!mailAddress(k.email)) || [...ids].some((id) => (people(id) ?? []).some(({ p }) => !!cellEmail(p.cells.email)));
+
 /** Who Enrich with Clay looks up for a note's person: their record on Merlin ("p"), else the member's own contact ("k"). */
 export interface ClayTarget {
   kind: ClayKind;

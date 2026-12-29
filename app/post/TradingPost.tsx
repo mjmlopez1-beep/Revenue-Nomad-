@@ -124,7 +124,8 @@ import { usePeersNew } from "./peersStore";
 import { useAddingTargets, usePipeline } from "./pipelineStore";
 import { useNetwork } from "./network/useNetwork"; // [google network]
 import { googleAdded } from "./network/googleAdded";
-import { usePaths } from "./network/usePaths";
+import { useKnown, usePaths } from "./network/usePaths";
+import { mailAtAny } from "./recipientModel";
 import "./post.css";
 import "./contactUnlock.css";
 
@@ -3052,6 +3053,14 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
   const journeyNet = !!(journeyPaths?.linkedin || journeyPaths?.csv) || (!!network?.google && network.google.status !== "reconnect");
   // Notes marked sent, as the pipeline holds them (Mark as sent answers with it): the draft step ticks at once, no reload.
   const journeySent = journeyPipe ? journeyPipe.entries.filter((e) => !!e.dates.sent).length : null;
+  // The email step on Home (RN_LOOK_HOME): an email they have already for someone at a company in their pipeline. Read only while that step is open.
+  const mailAsked = !!me.asks && !!journeyPipe?.entries.length && !journeySent && !me.contactsUnlocked && !me.started?.emailFound;
+  const journeyKnown = useKnown(mailAsked);
+  const journeyMail = useMemo(() => {
+    if (!mailAsked) return false;
+    const ids = new Set(journeyPipe!.entries.map((e) => e.company));
+    return mailAtAny(ids, (id) => byId.get(id)?.people, journeyKnown.known?.people) || (journeyKnown.known || journeyKnown.off || journeyKnown.failed ? false : null);
+  }, [mailAsked, journeyPipe, byId, journeyKnown]);
   // What the network brought in, for the network step's result: real counts only (Google's people at companies on Merlin,
   // the files' rows, and the companies with a warm way in).
   const journeyNetCounts = useMemo(
@@ -3064,9 +3073,9 @@ export default function TradingPost({ view, act, refresh, signOut, start, partia
     [network, journeyPaths],
   );
   const journey = useMemo(
-    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id) } : {}) }),
+    () => journeySteps(me, journeyLocal(me.id), { targets: journeyTargets, seatsHeld: seatStats.n, network: journeyNet, sent: journeySent, net: journeyNetCounts, ...(me.asks ? { setupAt: keptPhase(me.id), mail: journeyMail } : {}) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts],
+    [me, journeyTick, journeyTargets, seatStats.n, journeyNet, journeySent, journeyNetCounts, journeyMail],
   );
   // Getting started, everywhere it is drawn (Home, the rail's card, More, Settings): the journey, one list and one count.
   const startCard = useMemo(() => journeyCard(journey), [journey]);

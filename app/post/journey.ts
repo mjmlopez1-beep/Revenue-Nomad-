@@ -97,6 +97,8 @@ export interface JourneyStep {
    * moves on to the next step) or "due" (a day or more: Home asks for the file again, with Upload).
    */
   wait?: "waiting" | "due";
+  /** The email step while who the member knows is being read: it may be done already. */
+  finding?: true;
 }
 
 export interface Journey {
@@ -122,6 +124,11 @@ export interface JourneyLive {
   targets?: number | null;
   /** The set-up screen they left on this device (onboard/kept.ts), read with RN_LOOK_HOME on. */
   setupAt?: string | null;
+  /**
+   * Read with RN_LOOK_HOME on: the member has an email for someone at a company in their pipeline (recipientModel.ts mailAtAny), so there is
+   * none to get. Null: who they know is on its way.
+   */
+  mail?: boolean | null;
   /** Seats the member held (EngagementRec.yours). Not a tick on its own: only a fact they added is. */
   seatsHeld?: number;
   /**
@@ -174,6 +181,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const wait: JourneyStep["wait"] = Number.isFinite(asked) ? (nowMs - asked < LINKEDIN_WAIT_MS ? "waiting" : "due") : undefined;
   const sent = live.sent ?? 0;
   const opened = (me.holdersUnlocked ?? 0) + (me.companiesUnlocked ?? 0);
+  // The note's order on Home (RN_LOOK_HOME; owner, Dec 29, 2026): the email, the note, the send. One they have, or a note already out, needs no unlock.
+  const bought = (me.contactsUnlocked ?? 0) > 0;
+  const hasMail = !!me.asks && (!!live.mail || !!st.emailFound || !!st.sent || sent > 0);
   // Set-up is done once "Looks right" saved it; Not now (Me.setupLater) leaves it open. A draft on the server means the
   // member picked a way in and answered something before Not now (step 1 done, mockup A3: "1 of 3 done").
   const setupDone = !me.setupLater;
@@ -247,8 +257,9 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
       // The one label for seeing an email (button audit #40): See, never Unlock (ui3 glossary).
       go: "See the email",
       // Only an email or phone this member spent a credit on, on every plan: a company opened free is not this step.
-      done: (me.contactsUnlocked ?? 0) > 0,
-      result: (me.contactsUnlocked ?? 0) > 0 ? `You opened ${many(me.contactsUnlocked!, "email or phone number", "emails and phone numbers")}.` : null,
+      done: bought || hasMail,
+      result: bought ? `You opened ${many(me.contactsUnlocked!, "email or phone number", "emails and phone numbers")}.` : hasMail ? "You have an email to write to." : null,
+      ...(me.asks && !bought && !hasMail && live.mail === null ? { finding: true as const } : {}),
     },
     {
       key: "draft",
@@ -299,7 +310,7 @@ export function journeySteps(me: JourneyMe, local: ReadonlySet<JourneyKey> = new
   const open = steps.filter((s) => !s.done);
   // A target is in the pipeline: the next step is that company (write to them), whatever is still open before it. Slack, the
   // network and invites wait beside it (owner's experience audit, Dec 21, 2026).
-  const about = targetsOn && setupDone ? (["draft", "sent", "unlock"] as JourneyKey[]).flatMap((k) => open.filter((s) => s.key === k))[0] : undefined;
+  const about = targetsOn && setupDone ? ((me.asks ? ["unlock", "draft", "sent"] : ["draft", "sent", "unlock"]) as JourneyKey[]).flatMap((k) => open.filter((s) => s.key === k))[0] : undefined;
   return { steps, done, of: steps.length, next: about ?? open.find((s) => s.wait !== "waiting") ?? open[0] ?? null, extras };
 }
 

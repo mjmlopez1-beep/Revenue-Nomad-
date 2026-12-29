@@ -40,8 +40,8 @@ export function nextAsk(j: Pick<Journey, "steps" | "next">, asks: Asks): Journey
   const can = (s: JourneyStep) => {
     const k = s.key as PathKey;
     if (s.done || s.wait === "waiting" || asks.off.includes(askOf(k))) return false;
-    // The email, the note and the send are about a company in their pipeline, and only a written note can go out.
-    return k === "unlock" || k === "draft" ? isDone("pipeline") : k === "sent" ? isDone("pipeline") && isDone("draft") : true;
+    // The email, the note and the send are about a company in their pipeline, each after the one before: nobody writes to someone without an email.
+    return k === "unlock" ? isDone("pipeline") : k === "draft" ? isDone("pipeline") && isDone("unlock") : k === "sent" ? isDone("pipeline") && isDone("unlock") && isDone("draft") : true;
   };
   if (asks.quiet) return null;
   const own = j.next && j.steps.find((s) => s.key === j.next!.key);

@@ -2,7 +2,7 @@
  * Home, the daily loop (owner, Dec 21, 2026): one list a member a day, built on the server (lib/dayList.ts) and drawn as
  * it is. Its sections, in order:
  *
- *   picks     Crystal Ball, "Who to target today, and why": up to three, the ones added today in their places
+ *   picks     Crystal Ball, "Who to target today": up to three, the ones added today in their places
  *   targets   the member's Target deals nothing has been written to yet, today's first, each with its best way in
  *   follow    everything on open deals that needs them, most overdue first
  *   pipeline  the six stages, with the money the member typed and nothing else

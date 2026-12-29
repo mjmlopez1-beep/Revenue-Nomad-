@@ -104,6 +104,7 @@ try {
   const A = await import("../lib/visitors/asks");
   const SL = await import("../app/post/ui3/look2/slot");
   const SA = await import("../app/post/stepAsks");
+  const RM = await import("../app/post/recipientModel");
   const J = await import("../app/post/journey");
   const W = await import("../lib/visitors/words");
   const P = await import("../lib/visitors/proofVisits");
@@ -144,7 +145,15 @@ try {
     check("an older one waits: the next step first, then the offer, and it has the place when nothing is asked", slot({ news: news(3), step, drive: true, offer }) === "step" && slot({ news: news(3), drive: true, offer }) === "drive" && slot({ news: news(3), offer }) === "site" && slot({ news: news(3) }) === "company" && slot({}) === null);
     const path = (over: object = {}, live: object = {}, off: string[] = [], quiet = false) => { const asks = { off, quiet }; const j = J.journeySteps({ added: 0, started: { note: false, network: false, filesOn: true, ...over }, asks } as Any, new Set(), live as Any, now); return SA.nextAsk(j, asks)?.key ?? null; };
     check("the steps come in the path's order, and one put away gives its turn to the next", path() === "slack" && path({}, {}, ["slack"]) === "network" && path({}, {}, ["slack", "network", "invite", "explore"]) === "pipeline");
-    check("the email, the note and the send wait for a company in the pipeline, and the send for a note", path({}, {}, ["slack", "network", "invite", "explore", "pipeline"]) === null && path({}, { targets: 1 }) === "draft" && path({}, { targets: 1 }, ["draft"]) === "slack" && path({ slack: "slack", network: true, invite: true, explored: true }, { targets: 1 }, ["draft", "unlock"]) === null);
+    check("the email, the note and the send wait for a company in the pipeline, and each for the one before it", path({}, {}, ["slack", "network", "invite", "explore", "pipeline"]) === null && path({}, { targets: 1 }) === "unlock" && path({}, { targets: 1, mail: true }) === "draft" && path({ drafted: true }, { targets: 1, mail: true }) === "sent" && path({}, { targets: 1 }, ["unlock"]) === "slack" && path({ slack: "slack", network: true, invite: true, explored: true }, { targets: 1 }, ["unlock"]) === null);
+    const steps = (over: object, live: object = {}, asks: object | null = { off: [], quiet: false }) => J.journeySteps({ added: 0, started: { note: false, network: false, pipeline: true, ...over }, asks } as Any, new Set(), { targets: 1, ...live } as Any, now);
+    const isDone = (j: Any, k: string) => j.steps.find((q: Any) => q.key === k).done;
+    check("an email the member has, or a note already out, needs no unlock", isDone(steps({}, { mail: true }), "unlock") && isDone(steps({ emailFound: true }), "unlock") && isDone(steps({ sent: true }), "unlock") && isDone(steps({}, { sent: 1 }), "unlock") && !isDone(steps({}), "unlock"));
+    check("a note written in the old order stays done, and the email is next", isDone(steps({ drafted: true }), "draft") && steps({ drafted: true }).next?.key === "unlock");
+    check("while who they know is read the email step says so, and asks nothing", !!SA.nextAsk(steps({}, { mail: null }), { off: [], quiet: false })?.finding && !SA.nextAsk(steps({}), { off: [], quiet: false })?.finding);
+    check("the switch off keeps today's order and today's rule", steps({}, {}, null).next?.key === "draft" && !isDone(steps({ sent: true }, { mail: true }, null), "unlock"));
+    const targets = new Set(["c1"]), own: Any = { company: "c1", email: "dana@birchwell.example" }, rec = (cell: object): Any => () => [{ p: { cells: { email: cell } } }];
+    check("the email counts from their own contact there or one open to them, never a locked one or one elsewhere", RM.mailAtAny(targets, () => null, [own]) && RM.mailAtAny(targets, rec({ s: "value", v: "dana@birchwell.example" }), null) && !RM.mailAtAny(targets, rec({ s: "locked" }), [{ ...own, company: "c2" }, { ...own, away: true }, { ...own, email: null }]));
     check("a day with a Not now asks for nothing more", path({}, {}, ["slack"], true) === null && A.asksOf({ slack: iso(now) }, now).quiet && !A.asksOf({ slack: iso(now - 2 * DAY) }, now).quiet);
     const setup = (more: object, live: object = {}) => J.journeySteps({ added: 0, setupLater: true, asks: { off: [], quiet: false }, started: { note: false, network: false }, ...more } as Any, new Set(), live as Any, now);
     check("set-up's three screens each have their own card, by where the member left it", setup({}).next?.key === "start" && setup({ draft: { step: 1 } }).next?.key === "work" && setup({ draft: { step: 1 } }, { setupAt: "review" }).next?.key === "check" && SA.nextAsk(setup({}), { off: ["setup"], quiet: false })?.key === "slack");
@@ -335,7 +344,7 @@ try {
   const STEPS: [string, object, number, string?][] = [
     ["start", { setupLater: true, draft: null }, 0], ["work", { setupLater: true, draft: { step: 1, clients: [] } }, 1], ["check", { setupLater: true, draft: { step: 1, clients: [] } }, 2, "review"],
     ["slack", upTo(0), 3], ["network", upTo(1), 4], ["invite", upTo(2), 5], ["explore", upTo(3), 6], ["pipeline", upTo(4), 7],
-    ["unlock", { started: { ...(upTo(4).started), pipeline: true, drafted: true, sent: true } }, 10], ["draft", { started: { ...upTo(4).started, pipeline: true } }, 8], ["sent", { started: { ...upTo(4).started, pipeline: true, drafted: true } }, 9],
+    ["unlock", { started: { ...upTo(4).started, pipeline: true } }, 8], ["draft", { contactsUnlocked: 1, started: { ...upTo(4).started, pipeline: true } }, 9], ["sent", { contactsUnlocked: 1, started: { ...upTo(4).started, pipeline: true, drafted: true } }, 10],
   ];
   const atStep = async (w: number, key: string, me: object, left?: string) => {
     // The last three are about a company in the pipeline: the member who has one.
