@@ -254,7 +254,7 @@ const FOR_GOOD: RegExp[] = [
   new RegExp(`\\b(?:an?|as our) ${GOOD_SEAT}|\\b(?:as|be|is) an? permanent (?:employee|member)\\b|\\bthis ${GOOD_SEAT}|\\bon a permanent basis\\b`, "gi"),
 ];
 /** Right before it: the permanent leader is somebody still to come, or the words deny it. */
-const STILL_TO_COME = /\b(?:while|until|till|during|before|after|ahead of|pending|once|when|as (?:we|they|it|the \w+) \w+|transition\w*|prepar\w*|hand(?:s|ing)? off|become|becoming|convert\w*|conversion|potential\w*|possib\w*|options?|may|might|could|lead(?:s|ing)? to|exten(?:d|sion)\w*|opportunit(?:y|ies) for|not|no|non|never|isn't|rather than|instead of|without)\b|\b(?:cover(?:s|ing|age)?|fill(?:s|ing)? in|stand(?:s|ing)? in)(?: \w+){0,3}\s*$|\b(?:you will|you'll|to) (?:also |help \w+ )?(?:hire|recruit|find|build|fill|onboard|train)\b/i;
+const STILL_TO_COME = /\b(?:while|until|till|during|before|after|ahead of|pending|once|when|as (?:we|they|it|the \w+) \w+|transition\w*|prepar\w*|hand(?:s|ing)? off|become|becoming|convert\w*|conversion|potential\w*|possib\w*|options?|may|might|could|lead(?:s|ing)? to|exten(?:d|sion)\w*|opportunit(?:y|ies) for|not|no|non|never|isn't|rather than|instead of|without)\b|n't(?: (?:need|seek|seeking|looking|for|searching|recruiting|a|have|offer|be|want|plan|expect|yet|now|currently|actively|really|to|hire|hiring)){0,5}\s*$|\b(?:cover(?:s|ing|age)?|fill(?:s|ing)? in|stand(?:s|ing)? in)(?: \w+){0,3}\s*$|\b(?:you will|you'll|to) (?:also |help \w+ )?(?:hire|recruit|find|build|fill|onboard|train)\b/i;
 /** Or a firm says what it does for its clients: "we place people in contract, contract-to-hire and permanent jobs". */
 const FIRM_SELLS = /\b(?:offer(?:s|ing)?|provid\w+|speciali[sz]\w+|plac(?:e|es|ing|ement|ements)|staffing|services?|solutions?|deliver\w*|connect\w*|help(?:s|ing)?|fill(?:s|ing)?|suppl(?:y|ies|ying))\b[^|]*$/i;
 /** The same sentence goes on to the firm's own seat: "sells part-time CFO services and is hiring a permanent Head of Sales". */
@@ -262,22 +262,93 @@ const OF_ITS_OWN = /(?:\b(?:is|are|and|now|also|offer(?:s|ing)?(?: an?)?)|'re)\s
 const LISTED_BEFORE = /\b(?:direct[- ]hire|permanent|temporary|temp|contract|interim|fractional)\s*(?:,|and|or|&|\/|,\s*(?:and|or))\s*$/i;
 const LISTED_AFTER = /^\s*(?:,|and|or|&|\/|,\s*(?:and|or))\s*(?:direct[- ]hire|permanent|temporary|temp|contract|interim|fractional)\b/i;
 /** The seat itself is said to be for a time: the permanent one is another. */
-const FOR_A_TIME = new RegExp(`\\b(?:this|the) (?:(?:role|position|job|opportunity|engagement|seat) )?is (?:an? )?(?:[\\w-]+,? ){0,2}?(?:interim|contract|temporary|fractional|part-time|freelance)\\b(?![- ]to[- ])|\\bin the meantime\\b|\\b\\d{1,2}[- ]months? (?:contract|engagement|assignment|project)\\b|(?<!\\b(?:that|who|firms|companies|clients|businesses|owners|teams) )\\b(?:seeking|hiring|looking for|needs?) an? (?:[\\w-]+ ){0,2}?(?:interim|contract|temporary|freelance|fractional) (?:[\\w-]+ ){0,4}?${GOOD_LEADER}\\b`, "i");
-const forGood = (all: string[], t: string): boolean => {
+const FOR_A_TIME = new RegExp(`\\b(?:this|the) (?:(?:role|position|job|opportunity|engagement|seat) )?is (?:an? )?(?:[\\w-]+,? ){0,2}?(?:interim|contract|temporary|fractional|part-time|freelance)\\b(?![- ]to[- ])|\\b\\d{1,2}[- ]months? (?:contract|engagement|assignment|project)\\b|\\bin the meantime\\b|(?<!\\b(?:that|who|firms|companies|clients|businesses|owners|teams) )\\b(?:seeking|hiring|looking for|needs?) an? (?:[\\w-]+ ){0,2}?(?:interim|contract|temporary|freelance|fractional) (?:[\\w-]+ ){0,4}?${GOOD_LEADER}\\b`, "i");
+/** Right before "a permanent VP of Sales": somebody already there, or somebody the hire works with. */
+const SOMEBODY_ELSE = /(?:\b(?:have|has|had|having|already|recently|just|\w+ed|found|brought in|chose|got|made|to|with|under|by|from|includes?|alongside|beside|between|support(?:s|ing)?|join(?:s|ing)?|employs?|keeps?|mentor(?:s|ing)?|coach(?:es|ing)?|brief(?:s|ing)?|advis(?:e|es|ing))|'ve|\byou(?:'ll| will| would)(?: also)?(?: be)?(?: \w+ing)?(?: for)?|\byour (?:new |direct )?(?:boss|manager|peer|counterpart|colleague|supervisor|mentor|client|partner|contact|lead) is)\s+$/i;
+const NAMES_A_JOB = /^(?:,? [\w-]+){0,4}? (?:role|position|job|opening|opportunity|seat)\b/i;
+/** Leave cover: the hire stands in for a person on leave. A benefit ("we cover your parental leave") is not that. */
+const LEAVE = "(?:(?:maternity|paternity|parental|medical|family|sick|sabbatical|adoption|study|planned|extended) )";
+/** What a leave is called: "a six-month", "the upcoming parental", "our Director's". Never "the West and never leave". */
+const WHICH = `(?:${LEAVE}|(?:[\\w-]+[- ](?:month|week|day|year)|long|longer|short|upcoming|that|this|her|his|their|[\\w-]+'s) )`;
+const NOT_THEIRS = "(?!(?:your|employees?|staff|paid|costs?|of|all|every|policy|policies)\\b)";
+const COVER = new RegExp(
+  [
+    // "covering leave for our Director", "to cover the maternity leave of our Director"
+    `(?<!\\b(?:benefits?|insurance|polic(?:y|ies)|plans?|programs?|we|we'll|we will|that|which) )\\b(?:cover|covers|covering)(?: for)? (?:(?:an?|the|our|their) )?${WHICH}{0,3}leave (?:for|of) (?:our|the|an?|their) (?:${NOT_THEIRS}[\\w-]+ ){0,4}?${GOOD_LEADER}\\b`,
+    // "this role covers a parental leave", "you will be covering a six-month leave", "someone to cover maternity leave"
+    `\\b(?:(?:you will|you'll|you are|you're|(?:this|the) (?:role|position|job|contract|engagement|assignment|hire)) (?:will )?(?:be )?(?:to )?(?:cover|covers|covering)|(?:someone|somebody|role|position|contract|engagement|assignment|${GOOD_LEADER}(?: of \\w+)?) (?:to cover|covering))(?: for)? (?:(?:an?|the|our) ${WHICH}{0,3}|${WHICH}{1,3})leave\\b(?! (?:requests?|rosters?|plans?|policy|policies|benefits?|budgets?|for (?:all|every|employees|staff)))`,
+    // "Maternity leave cover.", "this is a parental leave cover", "a 6-month maternity cover"
+    `(?<=^|[.!?;|(]\\s?|\\btype:\\s?|\\b(?:is|as|role|position|contract|engagement|months?) (?:an? )?)${LEAVE}(?:leave )?cover\\b(?!,| (?:is|are|and|for (?:all|every|employees?|staff|the team|you|your))\\b)`,
+    `\\bleave cover for (?:our|the|an?) (?:[\\w-]+ ){0,3}?${GOOD_LEADER}\\b`,
+    // "on a temporary contract from January, to cover a leave", "while the Director is on parental leave", "during the leave of the VP"
+    `(?<!\\b(?:benefits?|insurance|polic(?:y|ies)|plans?|programs?|budgets?|pay|fund|funds) )\\bto cover an? ${WHICH}{0,3}leave\\b(?! (?:requests?|rosters?|plans?|policy|benefits?))`,
+    `\\bwhile (?:our|the|their) (?:[\\w-]+ ){0,3}?${GOOD_LEADER}(?: of(?: [\\w-]+){1,3})? is (?:out )?on ${WHICH}{0,3}leave\\b`,
+    `\\bduring (?:the |an? )?${WHICH}{0,3}leave (?:of|for) (?:our|the|their) (?:[\\w-]+ ){0,3}?${GOOD_LEADER}\\b`,
+    // "filling in for our permanent Director"
+    `(?<!\\b(?:we|we'll|we will|who|that) )\\b(?:covering|to cover|cover|covers|fill(?:s|ing)? in|stand(?:s|ing)? in|step(?:s|ping)? in) for (?:our|the|an?|their) (?:permanent|absent) (?:[\\w-]+ ){0,3}?${GOOD_LEADER}\\b`,
+  ].join("|"),
+  "gi",
+);
+/** The text itself says its own seat is not for good. "Not just a permanent role" does not. */
+const NOT_THIS_SEAT = new RegExp(`\\b(?:this|the) (?:(?:role|position|job|opportunity|engagement|seat) )?(?:is not|isn't|is never) (?:an? )?permanent(?: ${A_JOB}\\b|(?=\\s*(?:[.,;:!)|]|$)))`, "i");
+const NOT_WANTED = new RegExp(`(?:\\b(?:we|company|board|team)(?: (?:do|are|will|does|is) not|'re not| (?:do|are|wo|does|is)n't| no longer) (?:be )?(?:yet |currently |now |actively )?(?:need|want|hire|hiring|looking for|look for|seeking|seek|searching for|recruiting|after)|\\brather than|\\binstead of) (?:to hire )?(?:an? |our next )?permanent,? (?:[\\w-]+,? ){0,6}`, "gi");
+
+const RANK: [RegExp, string][] = [[/\bchief (\w+) officer\b/g, "chief $1"], [/\bcro\b/g, "chief revenue"], [/\bcmo\b/g, "chief marketing"], [/\bcco\b/g, "chief commercial"], [/\bcfo\b/g, "chief financial"], [/\bcoo\b/g, "chief operating"], [/\bceo\b/g, "chief executive"], [/\b[se]?vp\b|\bvice president\b/g, "vp"]];
+const RANKS = new Set(["chief", "vp", "head", "director", "leader", "president"]);
+const NO_FUNCTION = new Set("of the a an and our new first next senior global regional contract contractor interim temporary part time freelance fractional permanent hands on officer".split(" "));
+const seatOf = (name: string) => {
+  const all = RANK.reduce((x, [re, to]) => x.replace(re, to), name.toLowerCase()).split(/[^a-z]+/).filter(Boolean);
+  return { rank: all.find((w) => RANKS.has(w)), does: all.filter((w) => !RANKS.has(w) && !NO_FUNCTION.has(w)) };
+};
+/** The permanent words name the seat this posting hires for: "a permanent VP of Sales" in a posting for a VP of Sales. */
+const namesSeat = (title: string, said: string): boolean => {
+  if (/^\W*this permanent\b/i.test(said)) return true;
+  const name = /\bpermanent,? ([\w-]+(?:,? [\w-]+){0,7})/i.exec(said)?.[1].split(/ (?:to|who|for|in|at|with|based|role|position|job|reporting|leading|that|on|is|from)\b/i)[0];
+  if (!name) return false;
+  const [a, b] = [seatOf(title), seatOf(name)];
+  if (!a.rank || !b.rank || (b.rank !== "leader" && a.rank !== b.rank)) return false;
+  return b.does.length ? b.does.some((w) => a.does.includes(w)) : b.rank !== "leader";
+};
+/** "This is a contract position." and no more. With more in the sentence ("... to steady the ship"), it may say why. */
+const PLAIN_CONTRACT = /^(?:this|the) (?:(?:role|position|job|opportunity|engagement|seat) )?is (?:an? )?(?:contract|part-time|freelance|fractional)(?: (?:role|position|job|opportunity|engagement|seat|work))?\s*[.!]?$/i;
+/** "This permanent role reports to our CEO": the seat itself, as a reader would hold it. */
+const OWN_SEAT = /^this permanent\b[^.!?;]*? (?:reports to|is based|comes with|pays)\b/i;
+/** The whole sentence is the posting's own headline: "Hiring a permanent VP of Sales", and nothing after it. "We are hiring one" may tell of somebody else. */
+const OFFER_BEFORE = /^\W*(?:(?:now|currently) )?$/i;
+const OFFER_AFTER = /^([^.!?;:]*)[.!]?$/;
+const IS_LEADER = new RegExp(`${GOOD_LEADER}$`, "i");
+/** "We don't need a permanent VP of Sales", in a posting for one: this seat is for a time. */
+const notForGood = (t: string, title: string): boolean =>
+  NOT_THIS_SEAT.test(t) || [...t.matchAll(NOT_WANTED)].some((m) => {
+    const said = t.slice(m.index! + m[0].toLowerCase().lastIndexOf("permanent"), m.index! + m[0].length + 60);
+    return (namesSeat(title, said) && !/^[^.,;:!]*? (?:who|that|to|without)\b/i.test(said)) || /^permanent,? (?:leader|hire|person|role|position)\s*(?:[.,;:!)]|$|(?:yet|now|right now|at this|this year|until|but)\b)/i.test(said);
+  });
+/** After the leader's word comes only the rest of this seat's name: "of Sales" and the end, never "soon", "too" or "in Ohio". */
+const wholeOffer = (title: string, after: string): boolean => {
+  const rest = OFFER_AFTER.exec(after)?.[1];
+  return rest != null && seatOf(rest).does.every((w) => seatOf(title).does.includes(w));
+};
+const forGood = (all: string[], t: string, title: string): boolean => {
   if (PART_FOR_GOOD.test(t)) return false;
   if (SEAT_FOR_GOOD.test(t)) return true;
-  if (FOR_A_TIME.test(t)) return false;
-  return all.some((s) => FOR_GOOD.some((re) => [...s.matchAll(re)].some((m) => {
+  // Said both ways, the contract has the last word: in words nobody can list, a posting may go on to say why a permanent leader
+  // is hired too. Only when the two statements are all it says is the label wrong. A refused one is not read again.
+  const both = FOR_A_TIME.test(t);
+  if (both && !(all.length === 2 && all.some((s) => PLAIN_CONTRACT.test(s)))) return false;
+  return all.some((s) => FOR_GOOD.some((re, form) => [...s.matchAll(re)].some((m) => {
     const before = s.slice(Math.max(0, m.index! - 80), m.index!);
-    const after = s.slice(m.index! + m[0].length, m.index! + m[0].length + 30);
-    return !STILL_TO_COME.test(before) && !LISTED_BEFORE.test(before) && !LISTED_AFTER.test(after) && !(FIRM_SELLS.test(before) && !OF_ITS_OWN.test(before));
+    const after = s.slice(m.index! + m[0].length, m.index! + m[0].length + 60);
+    if (STILL_TO_COME.test(before) || LISTED_BEFORE.test(before) || LISTED_AFTER.test(after) || (FIRM_SELLS.test(before) && !OF_ITS_OWN.test(before))) return false;
+    if (IS_LEADER.test(m[0]) && SOMEBODY_ELSE.test(before) && !NAMES_A_JOB.test(after)) return false;
+    if (!both) return true;
+    return OWN_SEAT.test(m[0] + after) || (form === 1 && OFFER_BEFORE.test(s.slice(0, m.index!).slice(-200)) && wholeOffer(title, after) && namesSeat(title, m[0] + after));
   })));
 };
 /** Every pattern above that reads a posting's own text, so the check can time each one: a long posting must never hold up the web process. */
 export const LABEL_PATTERNS: Record<string, RegExp> = {
   ...Object.fromEntries(YEARLY.map((re, i) => [`YEARLY ${i + 1}`, re])),
   NOT_PAY, PRODUCT, BENEFITS, NONE_GIVEN, FEW_HOURS, OF_THE_WORK, TYPE_LINE, PART_TIME, CONTRACT_LEADER, HOURS_SAVED,
-  SEAT_FOR_GOOD, PART_FOR_GOOD, ...Object.fromEntries(FOR_GOOD.map((re, i) => [`FOR_GOOD ${i + 1}`, re])), STILL_TO_COME, FIRM_SELLS, OF_ITS_OWN, LISTED_BEFORE, LISTED_AFTER, FOR_A_TIME,
+  SEAT_FOR_GOOD, PART_FOR_GOOD, ...Object.fromEntries(FOR_GOOD.map((re, i) => [`FOR_GOOD ${i + 1}`, re])), STILL_TO_COME, FIRM_SELLS, OF_ITS_OWN, LISTED_BEFORE, LISTED_AFTER, FOR_A_TIME, SOMEBODY_ELSE, NAMES_A_JOB, PLAIN_CONTRACT, OWN_SEAT, OFFER_BEFORE, OFFER_AFTER, IS_LEADER, COVER, NOT_THIS_SEAT, NOT_WANTED,
 };
 /** The posting's own sentence says this work is part-time or on contract. */
 function saysSo(t: string): boolean {
@@ -286,13 +357,13 @@ function saysSo(t: string): boolean {
   return !!bodyWork(t) || !!bodyWork(same) || TYPE_LINE.test(t) || sentencesOf(t).some((s) => FEW_HOURS.test(s) && OF_THE_WORK.test(s) && !HOURS_SAVED.test(s));
 }
 /** A job board tags ordinary jobs "contract" and "part-time" (reviewer, Dec 2026). When only its label says so, the posting's own text has to agree: why it does not, or null. */
-export function labelOnly(text: unknown): "a yearly salary" | "full-time job" | "only its label says contract" | null {
+export function labelOnly(text: unknown, title = ""): "a yearly salary" | "full-time job" | "only its label says contract" | null {
   const t = noOpenTag(plain(noOpenTag(String(text ?? "")))).replace(/[\u2010-\u2015]/g, "-").replace(/\u2019/g, "'");
   if (yearlyPay(t)) return "a yearly salary";
   const all = sentencesOf(t);
-  if (all.map((s) => s.replace(PRODUCT, " ").replace(NONE_GIVEN, " ")).some((s) => BENEFITS.test(s) || FULL_TIME_TELLS.test(s))) return "full-time job";
-  if (forGood(all, t)) return "full-time job";
-  return PART_FOR_GOOD.test(t) || saysSo(t) ? null : "only its label says contract";
+  if (sentencesOf(t.replace(COVER, " ")).map((s) => s.replace(PRODUCT, " ").replace(NONE_GIVEN, " ")).some((s) => BENEFITS.test(s) || FULL_TIME_TELLS.test(s))) return "full-time job";
+  if (forGood(all, t, title)) return "full-time job";
+  return PART_FOR_GOOD.test(t) || t.search(COVER) >= 0 || notForGood(t, title) || saysSo(t) ? null : "only its label says contract";
 }
 
 /* ---------- a firm's own bench ---------- */
