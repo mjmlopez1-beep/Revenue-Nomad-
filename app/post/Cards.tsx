@@ -17,7 +17,7 @@ import { COMPANY_PRICE_SAY } from "@/lib/tableFields";
 import { AddPill, CompanyLogo, IconLock, IconStar, LockedName, LockedSite, fmtMonth, val } from "../ui/shared";
 import { bestFit, cardSeat, coverOf, hireOfRow, isOpenRole, personBothLocked, personCoverOf, personNoun, isUnheldOpenRole, known, seatBothLocked, seatNoun, seatWhat, type CoInfo, type HireCtx, type Row, type Tab, isDemandRole } from "./model";
 import { YourSeat, contactSource, earnNote, useCellUi } from "./ui";
-import { Fit, FnChips, HeldBy, HireLine, LOCKED_TIP, RowFact, SignalLines, UnlockedTag, type SignalRows } from "./Tables";
+import { Fit, FnChips, HeldBy, HireLine, lockedTip, RowFact, SignalLines, UnlockedTag, type SignalRows } from "./Tables";
 import { RoleDate } from "./RoleDate";
 import { freeCompanyNow, proOpensUsed, unlockFreeWords } from "./display";
 import { CAPPED_SHORT, OPEN_EMPTY } from "@/lib/priceWords";
@@ -44,7 +44,7 @@ function Head({ r, right, onOpen, noWhy }: { r: Row; right?: React.ReactNode; on
           <CompanyLogo name="" domain={null} hidden seed={i.c.id} />
           <span className="tp-co-text">
             <h3 className="tp-pcard-h">
-              <button type="button" className="tp-pcard-open tp-co-name" onClick={open} title={LOCKED_TIP}>
+              <button type="button" className="tp-pcard-open tp-co-name" onClick={open} title={lockedTip(i)}>
                 <span className="tp-hidden-name">
                   <LockedName seed={i.c.id} shown={i.c.shownName} />
                 </span>
@@ -110,7 +110,7 @@ function HiddenLine({ c, rate, roles = true }: { c: CoInfo["c"]; rate: boolean; 
     <div className="tp-pcard-hidden">
       <IconLock />
       <span>
-        {c.empty ? OPEN_EMPTY : !roles ? "Open company" : rate ? "Open company, job posting and rate" : "Open company and job posting"}
+        {c.empty ? OPEN_EMPTY : !roles ? "Open company" : rate ? "Open company, job posting and rate" : ui.noPostingAt?.(c.id) ? "Open company and its open roles" : "Open company and job posting"}
         {!c.empty && <span className="tp-pcard-hidden-cost">: {proOpensUsed(ui.me) ? CAPPED_SHORT : free ? unlockFreeWords(ui.me).replace(/^(Open company · |Unlock )/, "") : COMPANY_PRICE_SAY}</span>}
       </span>
     </div>
@@ -316,7 +316,7 @@ const EngCard = memo(function EngCard({ r, me, onOpen, top }: { r: Row; me: Me; 
           <span className="sr-only">{hidden ? ", at a locked company. Open the record to see what unlocking it shows." : `, at ${i.c.name}. Open the record.`}</span>
         </button>
       </h3>
-      <div className={`tp-scard-co${hidden ? " tp-co-hidden" : ""}`} title={hidden ? LOCKED_TIP : i.c.name} aria-hidden={hidden || undefined}>
+      <div className={`tp-scard-co${hidden ? " tp-co-hidden" : ""}`} title={hidden ? lockedTip(i) : i.c.name} aria-hidden={hidden || undefined}>
         {hidden ? <CompanyLogo name="" domain={null} hidden seed={i.c.id} /> : <CompanyLogo name={i.c.name} domain={i.c.iconDomain ?? i.domain} seed={i.c.id} />}
         {hidden ? (
           <span className="tp-scard-co-name tp-hidden-name">

@@ -14,6 +14,7 @@
 import { createHmac, timingSafeEqual } from "crypto";
 import { alertKindOpen, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { fieldDef, roleByFunction } from "../tableFields";
+import { forWhom, throughWords } from "../oppKind";
 import { alertMatches, alertOf, bellOn, countryKey, slackOn, watches, type AlertEvery, type AlertTrigger, type SavedSearch } from "../mcp/alerts";
 import { followsHires, hiresLine, startWords } from "../hired";
 import { listCompanies, newHires, seatAddedTimes, type HireRow } from "../hireAlerts";
@@ -92,7 +93,7 @@ async function scanAlerts(at: string): Promise<void> {
   const fresh = [...g.engagements.values()].filter((e) => {
     const t = tracks.get(e.id);
     // Active demand only (lib/oppKind.ts): a talent network's listing never alerts as a company hiring.
-    return !!t && t.firstSeen === at && !t.closedAt && T.demandRole(g, e, s, tracks);
+    return !!t && t.firstSeen === at && !t.backlog && !t.closedAt && T.demandRole(g, e, s, tracks);
   });
   // Members with a saved view that follows hires: its new matches go in the same post, so a scan that opened nothing still can.
   const viewsOf = (id: string) => {
@@ -166,10 +167,19 @@ async function scanAlerts(at: string): Promise<void> {
       // Where, from the country and region on file ("Texas, US"), else the HQ as the member sees it.
       const country = f.country ? (countryKey(f.country) === "united states" ? "US" : countryKey(f.country) === "united kingdom" ? "UK" : f.country) : null;
       const place = f.country ? [f.region, country].filter(Boolean).join(", ") : f.hq;
+      const noLink = T.hasNoLink(tracks.get(x.e.id), T.valueOf(x.e, s, "posting")) ? { noLink: true as const } : {};
+      // A recruiter's role for a client: through them, never at them, and their own industry and size say nothing of the client.
+      const whom = forWhom(T.oppOf(g, x.e, s, tracks).kind);
+      if (whom)
+        return {
+          companyId: T.pubId(x.e.companyId),
+          label: `${roleByFunction(f.function)} ${throughWords(name, whom)}`,
+          about: { name, function: f.function ?? null, industry: null, employees: null, revenue: null, place: null, ...noLink, whom },
+        };
       return {
         companyId: T.pubId(x.e.companyId),
         label: `${roleByFunction(f.function)} ${where}${size}${place ? `, ${place}` : ""}`,
-        about: { name, function: f.function ?? null, industry: f.industry ?? null, employees: f.employees ?? null, revenue: f.revenue ?? null, place: place || null },
+        about: { name, function: f.function ?? null, industry: f.industry ?? null, employees: f.employees ?? null, revenue: f.revenue ?? null, place: place || null, ...noLink },
       };
     };
     const item: AlertItem = {

@@ -1307,7 +1307,7 @@ function* detectEntriesSteps(seed: Seed, s: State, sinceMs: number, nowMs: numbe
   for (const t of tracks.values()) {
     if ((++step & STEP_EVERY) === 0) yield;
     const at = Date.parse(t.firstSeen);
-    if (t.closedAt || !inRec(at) || T.isUnseen(t)) continue;
+    if (t.closedAt || t.backlog || !inRec(at) || T.isUnseen(t)) continue;
     const posted = Date.parse(t.postedAt ?? "");
     if (Number.isFinite(posted) && nowMs - posted > POSTED_WITHIN_MS) continue;
     const e = g.engagements.get(t.engagementId);

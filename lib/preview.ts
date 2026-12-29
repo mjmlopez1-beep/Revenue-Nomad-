@@ -589,7 +589,7 @@ export async function describedPreview(rawFn: string | null | undefined): Promis
       revenue: shown(i.c.cells.revenue),
       region: i.c.region || countryOfInfo(i),
       hired: hired.slice(0, 4),
-      openRoles: i.engs.filter(isDemandRole).length,
+      openRoles: i.engs.filter(isHiringRole).length,
     };
     if (openHere.length) {
       const role = newestOpen(openHere);

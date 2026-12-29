@@ -27,7 +27,7 @@ import { clayTapWaiting } from "../clayClient";
 import { referOfferFor } from "../company/referOffer";
 import { RecordEnvProvider, recordEnv } from "../company/sections/Record";
 import { defaultSeeds, like2Row, profileOf } from "../find/lookalikes";
-import { likeParts, likeShared, likeTest, likeTwo, shown, type CoInfo, isDemandRole } from "../model";
+import { likeParts, likeShared, likeTest, likeTwo, shown, type CoInfo, isHiringRole } from "../model";
 import { useKnown } from "../network/usePaths";
 import { useWayIn } from "../network/useWays";
 import { useMedia } from "../hooks";
@@ -215,7 +215,7 @@ function OnePage({ i, crystal, focus }: { i: CoInfo; crystal: boolean; focus: st
   const offer = referOfferFor({
     label: i.c.hidden ? "This company" : i.c.name,
     myFn: fn,
-    hiring: i.engs.filter(isDemandRole).map((e) => shown(e.cells.function)).filter((f): f is string => !!f),
+    hiring: i.engs.filter(isHiringRole).map((e) => shown(e.cells.function)).filter((f): f is string => !!f),
     wayIn: true,
     wayWait: false,
     holder: null,

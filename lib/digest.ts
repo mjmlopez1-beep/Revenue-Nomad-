@@ -86,7 +86,7 @@ export function renderDigest(d: DigestData): { subject: string; text: string; ht
     .slice(0, DIGEST_ROLES)
     .map((r: Partial<DigestRole>) => ({
       title: oneLine(r?.title).slice(0, 90),
-      meta: [oneLine(r?.industry).slice(0, 60), oneLine(r?.employees) ? `${oneLine(r?.employees).slice(0, 20)} employees` : "", oneLine(r?.region).slice(0, 60)].filter(Boolean).join(" · "),
+      meta: [oneLine(r?.through).slice(0, 80).replace(/^t/, "T"), oneLine(r?.industry).slice(0, 60), oneLine(r?.employees) ? `${oneLine(r?.employees).slice(0, 20)} employees` : "", oneLine(r?.region).slice(0, 60)].filter(Boolean).join(" · "),
       day: dayOf(r?.listed),
       dates: roleDateWords(dayOf(r?.posted) ? oneLine(r?.posted) : null, dayOf(r?.listed) ? oneLine(r?.listed) : null, dayOf) ?? "",
       url: link(r?.url),

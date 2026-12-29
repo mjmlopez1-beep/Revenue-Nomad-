@@ -101,7 +101,7 @@ export function seatCell(id: string, r: Row, mine: string | null): ReactNode {
     case "operator":
       return <HeldBy e={e} cover={coverOf(i, e, "operator")} />;
     case "source":
-      return <span className="tp-src">{sourceWithDate(e.source, e.updatedAt)}</span>;
+      return <span className="tp-src">{e.noLink ? sourceWithDate(e.source, e.updatedAt).replace("posting", "listing") : sourceWithDate(e.source, e.updatedAt)}</span>;
     default:
       return engCell(i, e, id);
   }

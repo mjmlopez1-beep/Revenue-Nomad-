@@ -385,6 +385,11 @@ function Drawer({
                 Read the job posting
               </a>
             )}
+            {role.ask && (
+              <p className="hn2-d-facts" data-ask-company>
+                {role.ask}
+              </p>
+            )}
           </Section>
 
           {failed && !d ? (
@@ -678,9 +683,9 @@ export function HiringNow({ embedded = false, onAnswer }: { embedded?: boolean; 
     const role = co.engagements.find((x) => x.id === note.roleKey);
     // With nobody on file there (often a role outside the member's function), the role itself is the way in: its note is
     // the reply to the posting, never an empty sheet.
-    const mv = !built.open && role && !co.hidden ? { ...built, open: roleWay(role), hiring: true, ...(built.way.kind === "none" ? { way: roleWay(role) } : {}) } : built;
+    const mv = !built.open && role && !co.hidden ? { ...built, open: roleWay(role, co), hiring: true, ...(built.way.kind === "none" ? { way: roleWay(role, co) } : {}) } : built;
     // The way in can be one with no note of its own (a seat holder not on Merlin): the role itself still has one.
-    const out = NOTE_DOS.has(mv.do) || !mv.open ? mv : { ...mv, do: "reply" as const, title: "Reply to the open role" };
+    const out = NOTE_DOS.has(mv.do) || !mv.open ? mv : { ...mv, do: "reply" as const, title: role?.noLink ? "Ask about the open role" : "Reply to the open role" };
     // A role in another function: the note is written for the role's function, the member's own proof kept (lib/moves.ts).
     return role ? roleMoveFor(out, co, role, live, row) : out;
   }, [note, live]);

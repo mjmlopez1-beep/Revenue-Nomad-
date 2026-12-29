@@ -29,7 +29,7 @@ import type { CoInfo } from "../model";
 import type { KnownPersonView } from "@/lib/paths/types";
 import { FN_HEADS, calledDecider, cooDecides, decidesByTitle, deciderRank, isTopTitle, largeCompany, mayDecide, sizeOnFile, smallCompany } from "@/lib/decidesTitle";
 import { namesOtherCompany } from "@/lib/titleCompany";
-import { openOnFile, openRoleNow } from "@/lib/openNow";
+import { companyHiringNow, openOnFile, openRoleNow } from "@/lib/openNow";
 import { withCommas } from "@/lib/withCommas";
 
 /** What these read of a company (CoInfo's own fields). */
@@ -498,6 +498,8 @@ export interface OpenRoleLine {
   /** The posting, when the member can see it (an https link). */
   href: string | null;
   rate: string | null;
+  /** The company's own opening, not one it lists for a client (lib/openNow.ts companyHiringNow). */
+  own: boolean;
 }
 
 /** Every open role there now: title, function, when, the posting link, newest first. A role the member can't see yet keeps its link closed. */
@@ -507,18 +509,18 @@ export function openRolesOf(i: Pick<CoLike, "engs">): OpenRoleLine[] {
     .map((e) => {
       const fn = val(e.cells.function);
       const posted = (e.posted ?? e.opened ?? null)?.slice(0, 10) ?? null;
-      return { id: e.id, title: val(e.cells.role) ?? (fn && fn !== "Other" ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate), type: val(e.cells.type) };
+      return { id: e.id, title: val(e.cells.role) ?? (fn && fn !== "Other" ? `Fractional ${fn} role` : "An open fractional role"), fn, posted, boardDay: !!e.posted, href: webLink(val(e.cells.posting)), rate: val(e.cells.rate), type: val(e.cells.type), own: companyHiringNow(e) };
     })
     .sort((a, b) => String(b.posted ?? "").localeCompare(String(a.posted ?? "")));
 }
 
 /**
- * The function the signals point to: the function most of the open roles are in (the member's own first when it is one of
+ * The function the signals point to: the function most of the company's own open roles are in (the member's own first when it is one of
  * them), else the member's function. Who decides for that function is the likely hiring manager.
  */
 export function hireFnOf(i: Pick<CoLike, "engs">, myFn: string | null): string | null {
   const n = new Map<string, number>();
-  for (const r of openRolesOf(i)) if (r.fn && r.fn !== "Other") n.set(r.fn, (n.get(r.fn) ?? 0) + 1);
+  for (const r of openRolesOf(i)) if (r.own && r.fn && r.fn !== "Other") n.set(r.fn, (n.get(r.fn) ?? 0) + 1);
   if (myFn && n.has(myFn)) return myFn;
   return [...n.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? myFn;
 }

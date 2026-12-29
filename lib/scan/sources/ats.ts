@@ -19,6 +19,10 @@
  *
  * Each feed's postings go through the scan's usual screen (lib/scan/collect.ts): fractional or
  * interim work, GTM at any level or Director and above outside GTM, posted in the last 60 days.
+ * With RN_JOBS_WIDE=1 four more systems are read (atsKinds): JazzHR, Pinpoint, BambooHR and Rippling. JazzHR's feed names
+ * the company and gives each posting's text and day. Pinpoint's gives the text, no day. BambooHR's and Rippling's give
+ * titles only, so they are read where a company's site links them and never guessed.
+ *
  * One source per system, so a system that is down is reported with its error and the others go on.
  * A feed that fails is skipped; a feed that answers 404 is reported back, so the company is
  * looked up again later. Nothing here is run by the tests: they pass a fetch of their own.
@@ -28,15 +32,25 @@ import { cleanCompany, plain, squeeze } from "../clean";
 import type { ScanRawJob, ScanSource } from "../collect";
 import { parseOwn } from "../../ownKeys";
 import { partOn } from "../../facts/types";
+import { throughScan } from "../through";
+import { jobsWide, offBoards } from "../wide";
 
-export type AtsKind = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "personio" | "breezy" | "teamtailor";
+export type AtsKind = "greenhouse" | "lever" | "ashby" | "workable" | "smartrecruiters" | "recruitee" | "personio" | "breezy" | "teamtailor" | "jazzhr" | "pinpoint" | "bamboohr" | "rippling";
 export const ATS_KINDS: AtsKind[] = ["greenhouse", "lever", "ashby", "workable", "smartrecruiters", "recruitee", "personio", "breezy", "teamtailor"];
-/** Systems a guessed board name is tried on (Teamtailor only from a link: see the file's note). */
-const GUESS_KINDS: AtsKind[] = ATS_KINDS.filter((k) => k !== "teamtailor");
+/** The systems read only with RN_JOBS_WIDE=1. */
+const WIDE_KINDS: AtsKind[] = ["jazzhr", "pinpoint", "bamboohr", "rippling"];
+/** The systems read now. One switched off in RN_JOBS_OFF is not. */
+export function atsKinds(): AtsKind[] {
+  const off = offBoards();
+  const all = jobsWide() ? [...ATS_KINDS, ...WIDE_KINDS] : ATS_KINDS;
+  return off.any ? all.filter((k) => !off.source(`careers:${k}`)) : all;
+}
+/** Systems a guessed board name is never tried on: their feeds name nothing to confirm it by. */
+const LINK_ONLY = new Set<AtsKind>(["teamtailor", "bamboohr", "rippling"]);
 /** Feeds that are XML, read as text. */
-const XML_FEEDS = new Set<AtsKind>(["personio", "teamtailor"]);
+const XML_FEEDS = new Set<AtsKind>(["personio", "teamtailor", "jazzhr"]);
 /** Systems whose board is the company's subdomain (acme.recruitee.com). */
-const SUBDOMAIN_KINDS = new Set<AtsKind>(["recruitee", "personio", "breezy", "teamtailor"]);
+const SUBDOMAIN_KINDS = new Set<AtsKind>(["recruitee", "personio", "breezy", "teamtailor", "pinpoint"]);
 
 export interface AtsBoard {
   ats: AtsKind;
@@ -66,10 +80,14 @@ export type FeedFetch = (url: string) => Promise<{ status: number; text: string 
 export const GUESS_RULE = 2;
 /** Companies looked up for the first time (or again) in one run. The ones likeliest to hire go first (lib/table.ts careerCompanies). */
 export const DISCOVER_PER_RUN = 300;
+/** The same with RN_JOBS_WIDE=1. */
+export const DISCOVER_PER_RUN_WIDE = 600;
 /** A company with no feed found is looked up again after this long. */
 export const RETRY_MISS_DAYS = 30;
 /** Feeds read in one run, at most: the companies hiring now first, so an open role's own page is read every time. */
 export const FEEDS_PER_RUN = 800;
+/** The same with RN_JOBS_WIDE=1. */
+export const FEEDS_PER_RUN_WIDE = 1_200;
 const CONCURRENCY = 4;
 const TIMEOUT_MS = 8_000;
 /** Discovery stops starting new companies after this long in one run; the rest wait for the next. */
@@ -160,6 +178,16 @@ export function boardFromUrl(raw: string): AtsBoard | null {
   if (breezy) return pick("breezy", breezy);
   const teamtailor = sub(/^([a-z0-9-]+)\.teamtailor\.com$/, ["www", "app", "api", "support", "career", "careers", "help", "partners", "assets"]);
   if (teamtailor) return pick("teamtailor", teamtailor);
+  if (!jobsWide()) return null;
+  const jazz = sub(/^([a-z0-9-]+)\.applytojob\.com$/, ["www", "app", "api"]);
+  if (jazz) return pick("jazzhr", jazz);
+  if (host === "app.jazz.co") return seg[0] === "feeds" && seg[1] === "export" && seg[2] === "jobs" ? pick("jazzhr", seg[3]) : null;
+  const pinpoint = sub(/^([a-z0-9-]+)\.pinpointhq\.com$/, ["www", "app", "api", "help", "support", "developers"]);
+  if (pinpoint) return pick("pinpoint", pinpoint);
+  const bamboo = sub(/^([a-z0-9-]+)\.bamboohr\.com$/, ["www", "app", "api", "help", "documentation", "partners", "marketplace"]);
+  if (bamboo) return pick("bamboohr", bamboo);
+  // "/acme/jobs", or with the language first: "/en-US/acme/jobs".
+  if (host === "ats.rippling.com") return seg[0] === "api" ? (seg[2] === "board" ? pick("rippling", seg[3]) : null) : pick("rippling", /^[a-z]{2}-[a-z]{2}$/i.test(seg[0] ?? "") ? seg[1] : seg[0]);
   return null;
 }
 
@@ -228,6 +256,7 @@ function otherSite(url: string, c: AtsCompany): boolean {
     return false;
   }
   if (/(?:^|\.)(?:greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|smartrecruiters\.com|recruitee\.com|personio\.(?:de|com)|breezy\.hr|teamtailor\.com)$/.test(host)) return false;
+  if (jobsWide() && /(?:^|\.)(?:applytojob\.com|jazz\.co|pinpointhq\.com|bamboohr\.com|rippling\.com)$/.test(host)) return false;
   const own = bareHost(c.domain);
   return host !== own && !host.endsWith(`.${own}`) && !own.endsWith(`.${host}`);
 }
@@ -281,6 +310,14 @@ export function feedUrl(b: AtsBoard): string {
       return `https://${s}.breezy.hr/json`;
     case "teamtailor":
       return `https://${s}.teamtailor.com/jobs.rss`;
+    case "jazzhr":
+      return `https://app.jazz.co/feeds/export/jobs/${s}`;
+    case "pinpoint":
+      return `https://${s}.pinpointhq.com/postings.json`;
+    case "bamboohr":
+      return `https://${s}.bamboohr.com/careers/list`;
+    case "rippling":
+      return `https://ats.rippling.com/api/v2/board/${s}/jobs?page=0&pageSize=50`;
   }
 }
 
@@ -308,8 +345,9 @@ const xmlTag = (xml: string, name: string): string => {
 /** Every element named `name`, tags and all. */
 const xmlAll = (xml: string, name: string): string[] => [...xml.matchAll(new RegExp(`<(?:[\\w-]+:)?${name}(?:\\s[^>]*)?>[\\s\\S]*?</(?:[\\w-]+:)?${name}>`, "gi"))].map((m) => m[0]);
 
-/** The board's own name, where the feed gives one (Greenhouse's board, Workable's account, SmartRecruiters' company). */
+/** The board's own name, where the feed gives one (Greenhouse's board, Workable's account, SmartRecruiters' company, JazzHR's). */
 export function boardName(b: AtsBoard, body: unknown): string | null {
+  if (b.ats === "jazzhr") return typeof body === "string" ? xmlTag(body.split(/<job\b/i)[0], "company") || xmlTag(body.split(/<job\b/i)[0], "name") || null : null;
   const o = obj(body);
   if (b.ats === "workable") return str(o.name) || null;
   if (b.ats === "smartrecruiters") return str(obj(obj(arr(o.content)[0]).company).name) || null;
@@ -475,6 +513,69 @@ export function parseFeed(b: AtsBoard, body: unknown, c: AtsCompany): ScanRawJob
       }
       return out;
     }
+    case "jazzhr": {
+      const text = typeof body === "string" ? body : "";
+      if (!/<jobs?\b/i.test(text)) return null;
+      for (const it of xmlAll(text, "job")) {
+        const status = xmlTag(it, "status");
+        if (status && !/^open$/i.test(status)) continue;
+        // The posting's day is in its id: "job_20261227201603_...".
+        const day = /^job_(\d{4})(\d{2})(\d{2})/.exec(xmlTag(it, "id"));
+        push({
+          title: xmlTag(it, "title"),
+          url: xmlTag(it, "url"),
+          postedAt: day ? date(`${day[1]}-${day[2]}-${day[3]}T00:00:00Z`) : undefined,
+          description: xmlTag(it, "description"),
+          location: [xmlTag(it, "city"), xmlTag(it, "state"), xmlTag(it, "country")].filter(Boolean).join(", ") || "Unspecified",
+          functionHint: xmlTag(it, "department") || undefined,
+          employment: xmlTag(it, "type") || undefined,
+        });
+      }
+      return out;
+    }
+    case "pinpoint": {
+      if (!Array.isArray(o.data)) return null;
+      for (const j of o.data.map(obj)) {
+        const loc = obj(j.location);
+        push({
+          title: str(j.title),
+          url: str(j.url),
+          description: [str(j.description), str(j.key_responsibilities), str(j.skills_knowledge_expertise), str(j.benefits)].filter(Boolean).join(" "),
+          location: [str(loc.city) || str(loc.name), str(loc.province)].filter(Boolean).join(", ") || "Unspecified",
+          functionHint: str(obj(obj(j.job).department).name) || undefined,
+          employment: str(j.employment_type_text) || str(j.employment_type) || undefined,
+          ...(str(j.compensation) ? { salary: str(j.compensation) } : {}),
+        });
+      }
+      return out;
+    }
+    case "bamboohr": {
+      if (!Array.isArray(o.result)) return null;
+      for (const j of o.result.map(obj)) {
+        const id = str(j.id);
+        const loc = obj(j.location);
+        push({
+          title: str(j.jobOpeningName),
+          url: id ? `https://${encodeURIComponent(b.slug)}.bamboohr.com/careers/${encodeURIComponent(id)}` : "",
+          location: [str(loc.city), str(loc.state)].filter(Boolean).join(", ") || (j.isRemote ? "Remote" : "Unspecified"),
+          functionHint: str(j.departmentLabel) || undefined,
+          employment: str(j.employmentStatusLabel) || undefined,
+        });
+      }
+      return out;
+    }
+    case "rippling": {
+      if (!Array.isArray(o.items)) return null;
+      // A job open in three places is listed three times.
+      const seen = new Set<string>();
+      for (const j of o.items.map(obj)) {
+        const url = str(j.url);
+        if (seen.has(str(j.id) || url)) continue;
+        seen.add(str(j.id) || url);
+        push({ title: str(j.name), url, location: str(obj(arr(j.locations)[0]).name) || "Unspecified", functionHint: str(obj(j.department).name) || undefined });
+      }
+      return out;
+    }
   }
 }
 
@@ -541,9 +642,12 @@ export async function discoverOne(c: AtsCompany, fetch: FeedFetch, site: SiteFet
       if (page.status === 200) linked = boardsInPage(page.text);
     }
   }
+  const kinds = atsKinds();
+  linked = linked.filter((b) => kinds.includes(b.ats));
   for (const b of linked.slice(0, 2)) if (await feedAnswers(b, c, fetch)) return { board: b, via: "site" };
   for (const slug of slugCandidates(c).slice(0, 2))
-    for (const ats of GUESS_KINDS) {
+    for (const ats of kinds) {
+      if (LINK_ONLY.has(ats)) continue;
       // A board that is a subdomain needs a name a hostname can carry.
       if (SUBDOMAIN_KINDS.has(ats) && !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) continue;
       const b = { ats, slug };
@@ -654,11 +758,19 @@ export function atsSources(
     roles?: (domain: string, jobs: ScanRawJob[]) => void;
     /** The postings on its board that are another company's (ownPostings). */
     others?: (domain: string, jobs: ScanRawJob[]) => void;
+    /** Its board was found in this run: a posting that says no day may be months old, so it is never told as new (ScanRawJob.backlog). */
+    firstRead?: (domain: string) => boolean;
   } = {},
 ): ScanSource[] {
-  const fetch = opts.fetch ?? fetchFeed;
-  const list = boards.slice(0, FEEDS_PER_RUN);
-  return ATS_KINDS.filter((k) => list.some((x) => x.board.ats === k)).map((ats) => ({
+  const ask = opts.fetch ?? fetchFeed;
+  /** A feed that turns Merlin away is read through Firecrawl, inside a scan that may (lib/scan/through.ts). */
+  const fetch: FeedFetch = async (url) => {
+    const r = await ask(url);
+    return (await throughScan(url, r.status, r.text)) ?? r;
+  };
+  const kinds = atsKinds();
+  const list = boards.filter((x) => kinds.includes(x.board.ats)).slice(0, jobsWide() ? FEEDS_PER_RUN_WIDE : FEEDS_PER_RUN);
+  return kinds.filter((k) => list.some((x) => x.board.ats === k)).map((ats) => ({
     name: `careers:${ats}`,
     timeoutMs: FEEDS_TIMEOUT_MS,
     fetchJobs: async () => {
@@ -676,7 +788,7 @@ export function atsSources(
         if (parsed) opts.salesCount?.(company.domain.toLowerCase(), salesHireCount(parsed));
         if (parsed) opts.teamCount?.(company.domain.toLowerCase(), teamHireCounts(parsed));
         if (parsed) opts.roles?.(company.domain.toLowerCase(), parsed);
-        return parsed ?? [];
+        return parsed && opts.firstRead?.(company.domain.toLowerCase()) ? parsed.map((j) => (j.postedAt ? j : { ...j, backlog: true })) : (parsed ?? []);
       });
       if (!ok && mine.length) throw new Error(`No ${ats} feed answered (${mine.length} tried)`);
       return jobs.flatMap((x) => x ?? []);

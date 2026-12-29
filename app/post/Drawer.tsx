@@ -30,7 +30,7 @@ import type { Benchmarks } from "@/lib/tableTypes";
 import { FOUND_NOTE } from "@/lib/tableFields";
 import { CompanyLogo, IconChevron, IconPlus, IconX, LockedName, hrefFor, post, val } from "../ui/shared";
 import { noteOpened } from "./opened";
-import { fitReason, type CoInfo, type SeatInfo } from "./model";
+import { fitReason, noPostingHere, type CoInfo, type SeatInfo } from "./model";
 import { FactCell, Pro, useUi } from "./ui";
 import { Fit, HiddenCompany } from "./Tables";
 import { CrystalOpen } from "./CrystalOpen";
@@ -307,7 +307,7 @@ export function Drawer({
               {/* The locked prompt's picture: the door, closed. The only art in the record. */}
               <Prop name="doorClosed" height={44} className="tp-hidden-art" />
               {hiringHere
-                ? `Open it to see the company's name, website and job posting${postedRate ? ", with the posted rate" : ""}, and who held the seat. Its open roles are free to read.`
+                ? `Open it to see the company's name, website and ${noPostingHere(i) ? "open roles" : "job posting"}${postedRate ? ", with the posted rate" : ""}, and who held the seat. Its open roles are free to read.`
                 : "Open it to see the company's name, website and job posting, and who held the seat."}
             </p>
           )}
