@@ -16,7 +16,7 @@
 import { hostOf, suggestCompanies } from "./companyDirectory";
 import { dealMonths, earnedOf, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
 import { finishDraft, freshDrafts } from "./moneyDrafts";
-import { rowOf } from "./moneyHeard";
+import { asksFirst, rowOf } from "./moneyHeard";
 import { asLeft, dealTerm, endOf, endedOf, findClient, finder, joined, lookAt, pauseNow, paysThen, priceOn, renewalOf, sameName, slipOf, stopOf, termPay, underneath, type Named } from "./moneyLook";
 import { cardOf } from "./moneyPage";
 import { centsOf, dayIn, daysIn, forMonths, hoursIn, monthIn, monthsIn, nameIn, nameOfSite, priceIn, samePay, siteIn, typedText, wrongAmount } from "./moneyTyped";
@@ -361,11 +361,26 @@ function staysOn(on: SourceClient, today: string): SourceClient {
 }
 
 const withoutRow = (got: Record<string, number> | undefined, id: string): Record<string, number> => Object.fromEntries(Object.entries(got ?? {}).filter(([k]) => !k.startsWith(`${id}|`)));
+/** What a client's agreements say they paid in a month, as Earned has it today. */
+export function saidIn(c: SourceClient, month: string, today: string): number {
+  const end = `${plusMonths(month, 1)}-01`;
+  return earnedOf(lookAt(c, today).e, `${month}-01`, end < today ? end : today).by[month] ?? 0;
+}
+/** The months typed on Earned, by the row. */
+function typedBy(got: Record<string, number> | undefined): Map<string, Map<string, number>> {
+  const by = new Map<string, Map<string, number>>();
+  for (const [k, cents] of Object.entries(got ?? {})) {
+    const at = k.lastIndexOf("|");
+    const row = k.slice(0, at);
+    by.set(row, (by.get(row) ?? new Map<string, number>()).set(k.slice(at + 1), cents));
+  }
+  return by;
+}
 /**
- * Two rows of Earned that are one client now are one row, and a month typed on both is the two amounts together: someone who had
- * a row of their own and is a client now, and a won deal's client that went into another one (two records of one company joined).
- * A month typed on one row alone gets what the other row's agreement said beside it, so no total drops when they join. `had`: the
- * list before the tap. The agreement of a client who is new with it was never beside those amounts: what was typed is the amount.
+ * Two rows of Earned that are one client now are one row, and no total drops when they join: each month is what was typed on each of
+ * them, and what the agreements of the one with nothing typed there said beside it. They are someone who had a row of their own and
+ * is a client now, and a won deal's client that went into another one (two records of one company joined). `had`: the list before the
+ * tap. The agreement of a client who is new with it was never beside those amounts: what was typed is the amount.
  */
 export function oneRow(source: MoneySource, had?: MoneySource): MoneySource {
   const now = new Map<string, string>();
@@ -373,28 +388,28 @@ export function oneRow(source: MoneySource, had?: MoneySource): MoneySource {
     const find = finder(source.clients);
     for (const p of source.payers) ((c) => c && now.set(p.id, c.id))(find(p));
   }
-  const rows = Object.entries(source.got ?? {}).map(([k, cents]) => ((at) => ({ row: k.slice(0, at), month: k.slice(at + 1), cents }))(k.lastIndexOf("|")));
+  const rows = typedBy(source.got);
   const here = new Set([...source.clients, ...(source.payers ?? [])].map((c) => c.id));
-  for (const row of new Set(rows.map((r) => r.row))) {
+  for (const row of rows.keys()) {
     if (!row.startsWith("mc_") || here.has(row)) continue;
     const deal = row.slice(3);
     const c = source.clients.find((x) => x.dealId === deal || x.terms.some((t) => t.deal === deal));
     if (c) now.set(row, c.id);
   }
   if (!now.size) return source;
-  const got: Record<string, number> = {};
-  for (const { row, month, cents } of rows) ((k) => (got[k] = (got[k] ?? 0) + cents))(`${now.get(row) ?? row}|${month}`);
-  for (const [from, to] of now) {
-    const deal = from.startsWith("mc_") ? from.slice(3) : null;
-    const was = deal ? source.clients.find((c) => c.id === to) : had?.clients.find((c) => c.id === to);
-    if (!was || (!deal && !had!.payers?.some((p) => p.id === from))) continue;
-    // Of a deal's client: the agreements that were not its own.
-    const other = deal ? { ...was, terms: was.terms.filter((t) => t.deal !== deal) } : was;
-    for (const { row, month } of rows) {
-      if (row !== from || rows.some((r) => r.row === to && r.month === month)) continue;
-      const end = plusMonths(month, 1);
-      got[`${to}|${month}`] += earnedOf(lookAt(other, source.today).e, `${month}-01`, `${end}-01` < source.today ? `${end}-01` : source.today).by[month] ?? 0;
-    }
+  const got = Object.fromEntries(Object.entries(source.got ?? {}).filter(([k]) => !now.has(k.slice(0, k.lastIndexOf("|")))));
+  for (const to of new Set(now.values())) {
+    const from = [...now].flatMap(([row, id]) => (id === to ? [row] : []));
+    const deals = new Set(from.flatMap((row) => (row.startsWith("mc_") && !here.has(row) ? [row.slice(3)] : [])));
+    const c = source.clients.find((x) => x.id === to)!;
+    const own = deals.size ? c : from.some((row) => had?.payers?.some((p) => p.id === row)) ? had!.clients.find((x) => x.id === to) : undefined;
+    const { leaving: _leaving, pauses: _pauses, ...free } = c;
+    // Each row as it was by itself: a deal's client had that deal's agreements, and this one all the others.
+    const parts: { row: string; c?: SourceClient }[] = [
+      { row: to, ...(own ? { c: { ...own, terms: own.terms.filter((t) => !t.deal || !deals.has(t.deal)) } } : {}) },
+      ...from.map((row) => ({ row, ...(deals.has(row.slice(3)) ? { c: { ...free, terms: c.terms.filter((t) => t.deal === row.slice(3)) } } : {}) })),
+    ];
+    for (const month of new Set(parts.flatMap((x) => [...(rows.get(x.row)?.keys() ?? [])]))) got[`${to}|${month}`] = parts.reduce((n, x) => n + (rows.get(x.row)?.get(month) ?? (x.c ? saidIn(x.c, month, source.today) : 0)), 0);
   }
   return {
     ...source,
@@ -402,6 +417,22 @@ export function oneRow(source: MoneySource, had?: MoneySource): MoneySource {
     ...(source.got ? { got } : {}),
     ...(source.heard ? { heard: source.heard.map((x) => ((row) => (row ? { ...x, row } : x))(now.get(x.row ?? ""))) } : {}),
   };
+}
+/**
+ * Rows that may be about to join another one (`joins`), beside which a month was typed: what their own agreements say of that month,
+ * as an amount of their own. Once they are one row nobody could tell that it was not in what was typed there.
+ */
+export function besideTyped(got: Record<string, number> | undefined, rows: readonly SourceClient[], joins: ReadonlySet<string>, today: string): Record<string, number> {
+  const by = typedBy(got);
+  const out: Record<string, number> = {};
+  for (const c of rows) {
+    if (!joins.has(c.id)) continue;
+    for (const month of new Set(rows.flatMap((x) => (x === c ? [] : [...(by.get(x.id)?.keys() ?? [])])))) {
+      const cents = by.get(c.id)?.has(month) ? 0 : saidIn(c, month, today);
+      if (cents) out[`${c.id}|${month}`] = cents;
+    }
+  }
+  return out;
 }
 export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
   const r = applied(source, op, ctx);
@@ -415,7 +446,10 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
   const yes = (next: MoneySource, say: string, id?: string): MoneyDone => ({ ok: true, source: next, say, ...(id ? { id } : {}) });
   const clientOf = (id: unknown) => source.clients.find((c) => c.id === id);
   /** One client changed: the others stay the objects they were. A win that was changed here has been looked at. */
-  const put = (c: SourceClient, from: MoneySource = source): MoneySource => {
+  const put = (next: SourceClient, from: MoneySource = source): MoneySource => {
+    // What was said before there was a price is in the agreement now.
+    const { said: _said, ...rest } = next;
+    const c: SourceClient = next.said && next.terms.length ? rest : next;
     const was = from.clients.find((x) => x.id === c.id);
     if (!was) return { ...from, clients: [...from.clients, c] };
     const terms = c.terms.some((t) => t.fresh && !was.terms.includes(t)) ? c.terms.map((t) => (t.fresh && !was.terms.includes(t) ? signedNow(t) : t)) : c.terms;
@@ -876,11 +910,15 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
       const got = { ...source.got };
       const used = new Set<string>();
       const months = new Set<string>();
+      const waits = (row: string, month: string) => (source.heard ?? []).filter((y) => y.month === month && rowOf(source, y) === row);
+      const there = (row: string, month: string) => source.got?.[`${row}|${month}`] ?? ((c) => (c ? saidIn(c, month, today) : 0))(clientOf(row));
       for (const x of source.heard ?? []) {
         const row = ids.has(x.id) && x.month <= now ? rowOf(source, x) : null;
         const k = `${row}|${x.month}`;
         // What the member typed stays, unless they tapped this one amount.
         if (!row || (source.got?.[k] !== undefined && op.over !== true)) continue;
+        // Another name's amount beside one that is there: together or instead, its own card asks.
+        if (op.over !== true && asksFirst(waits(row, x.month), there(row, x.month))) continue;
         // Two amounts for one month of one client are both theirs.
         got[k] = x.cents + (months.has(k) ? got[k] : 0);
         months.add(k);
@@ -934,26 +972,41 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
         if (!v) return no(NO.name, "name");
         if (v.name.length > MONEY_LIMITS.name) return no(NO.nameLong, "name");
         const rest = { ...source, drafts: source.drafts.filter((x) => x.id !== d.id) };
+        const t = { ...d.term, ...parts.set };
+        const monthly = !t.until && ("until" in set ? set.until === null : !!d.told.monthly);
+        const said: TermInput = { ...(t.start ? { start: t.start } : {}), ...(t.until ? { until: t.until } : monthly ? { until: null } : {}), ...(t.unsure?.includes("notice") ? { notice: "unsure" as const } : t.notice !== undefined ? { notice: t.notice } : {}) };
+        const some = Object.keys(said).length > 0;
         const had = clientOf(d.clientId) ?? findClient(source.clients, v);
-        if (had) return yes(rest, SAY.had(had.name), had.id);
+        if (had && !had.terms.length) return yes(some ? put({ ...had, said: { ...had.said, ...said } }, rest) : rest, some ? SAY.saved() : SAY.had(had.name), had.id);
+        if (had) {
+          // They have a price already: the rest of what was said goes on that agreement. The day it began stays, when it is known.
+          const was = lookAt(had, today).over ? undefined : mainTerm(had, today);
+          const { start, ...more } = said;
+          const r = was && was.kind !== "project" && some ? readTerm(was, { ...more, ...(start && !was.start ? { start } : {}) }, { ...who, id: was.id }) : null;
+          if (r && !r.ok) return no(r.say, r.field);
+          return r && r.term !== was ? yes(put(withTerm(had, r.term), rest), SAY.saved(), had.id) : yes(rest, SAY.had(had.name), had.id);
+        }
         if (source.clients.length >= MONEY_LIMITS.clients) return no(NO.clients, "name");
-        const c = newClient(v, ids.client, { from: d.from });
+        const c = newClient(v, ids.client, { from: d.from, ...(some ? { said } : {}) });
         return yes(put(c, rest), SAY.added(c.name), c.id);
       }
       const done = finishDraft(d, answersOf(op.answers), { ...(op.set ? { set: parts.set } : {}), ...(name ? { name } : {}), ...(site ? { site } : {}) });
       if (!done.ok) return no(done.say);
       // Whole now: read once more as one agreement, so what is kept is what the form would have kept.
-      const r = readTerm({ ...done.term, id: ids.term }, set, who);
-      if (!r.ok) return no(r.say, r.field);
       const v = whoIs({ name: name || done.name, site: site || done.site }, true);
       if (!v) return no(NO.name, "name");
+      const had = clientOf(done.clientId) ?? findClient(source.clients, v);
+      // What was said of them before there was a price, but for what this draft says itself.
+      const { start, until, notice } = (had && !had.terms.length && had.said) || {};
+      const before: TermInput = d.told ? { ...(start && !done.term.start ? { start } : {}), ...(until && !done.term.until && !d.told.monthly ? { until } : {}), ...(notice !== undefined && done.term.notice === undefined ? { notice } : {}) } : {};
+      const r = readTerm({ ...done.term, id: ids.term }, { ...before, ...set }, who);
+      if (!r.ok) return no(r.say, r.field);
       if (v.name.length > MONEY_LIMITS.name) return no(NO.nameLong, "name");
       const left = { ...source, drafts: source.drafts.filter((x) => x.id !== d.id) };
       // The very same paper, read before: it is on file, whatever was changed on it since.
       const paper = d.key?.slice(1);
       const read = paper ? source.clients.find((c) => c.terms.some((t) => t.paper === paper)) : undefined;
       if (read) return yes(left, SAY.had(read.name), read.id);
-      const had = clientOf(done.clientId) ?? findClient(source.clients, v);
       if (!had && source.clients.length >= MONEY_LIMITS.clients) return no(NO.clients, "name");
       const internal = done.companyId ? ({ companyId: done.companyId } as Partial<SourceClient>) : {};
       const c = had ? known(had, v) : newClient(v, ids.client, { from: d.from, ...internal });
