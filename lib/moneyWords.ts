@@ -526,14 +526,14 @@ export const DRAFT = {
   kept: "Merlin doesn't keep your file.",
 };
 
-/** "Build it with Claude or ChatGPT": the member's own one asks who pays them, and saves drafts they check in the table. */
+/** "Build it with Claude or ChatGPT": the member's own one looks for who pays them, asks what is missing, and saves drafts they check in the table. */
 export const BUILD = {
   title: "Build it with Claude or ChatGPT",
   line: "You check every row.",
   go: "Build it for me",
-  head: "Let your assistant start your list.",
+  head: "Let Claude or ChatGPT start your list.",
   /** What the member says to it. */
-  say: "Help me add my clients to Merlin. Ask me who pays me, how much a month, until when, and their notice. Save them as drafts.",
+  say: "Help me add my clients to Merlin. Look in my agreements, Google Drive and Granola for who pays me, how much a month, until when and their notice. Say where each came from. Ask me only what is missing. Save them as drafts in Merlin.",
   /** On Earned. The member's own request: it names what they may have connected there. */
   fill: (app: string): string => `Fill in with ${app}`,
   fillSay: (year: number): string =>

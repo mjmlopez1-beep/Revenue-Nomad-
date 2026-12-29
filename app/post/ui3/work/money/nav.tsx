@@ -30,7 +30,7 @@ export type Route =
   | { k: "earned" }
   /** RN_BI: the first visit, a step at a time. */
   | { k: "setup" }
-  /** RN_MONEY_BUILD: "Let your assistant start your list." `setup`: opened from the first visit's table, which it goes back to. */
+  /** RN_MONEY_BUILD: "Let Claude or ChatGPT start your list." `setup`: opened from the first visit's table, which it goes back to. */
   | { k: "build"; setup?: true }
   /** RN_MONEY_BUILD: "Fill in with Claude", from Earned. */
   | { k: "fill"; app: "claude" | "chatgpt"; year: number }
