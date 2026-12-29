@@ -65,6 +65,8 @@ export interface LookupOpts {
   timeoutMs?: number;
   /** The most of the answer that is read, for a call whose answer is a whole board (default ANSWER_MAX). */
   maxBytes?: number;
+  /** Told what the call is known to have cost, once it is over (a caller that set credits aside). */
+  onCost?: (c: Cost) => void;
 }
 
 const num = (x: unknown): number | null => (typeof x === "number" && Number.isFinite(x) && x >= 0 ? x : null);
@@ -223,6 +225,7 @@ function searchOf(r: Record<string, unknown>): Record<string, unknown> | null {
  */
 export async function findEmailByProfile(link: string, o: LookupOpts): Promise<LookupOutcome> {
   const c = await callCapability({ ...PROFILE_PROVIDER, options: { linkedin_url: link } }, o, PROFILE_PRICE);
+  o.onCost?.(c.cost);
   if (!c.ok) return c.out;
   const rec = searchOf(c.r);
   const status = String(rec?.email_status ?? "").toLowerCase();
@@ -237,6 +240,7 @@ export async function findEmailByProfile(link: string, o: LookupOpts): Promise<L
 /** One person's work email at one domain. Never throws. */
 export async function findWorkEmail(name: string, domain: string, o: LookupOpts): Promise<LookupOutcome> {
   const called = await callCapability({ ...EMAIL_PROVIDER, options: { name, domain } }, o, LOOKUP_PRICE);
+  o.onCost?.(called.cost);
   if (!called.ok) return called.out;
   const { top, r } = called;
   const c = contactOf(r);
@@ -262,9 +266,12 @@ export async function webSearch(query: string, o: LookupOpts & { searchUrl?: str
       signal: AbortSignal.timeout(o.timeoutMs ?? 60_000),
     });
   } catch {
+    o.onCost?.({ lost: true });
     return { s: "error", code: "network", credits: 0 };
   }
   const body = obj(await answerOf(res));
+  const said = saidOf(body, obj(body?.data));
+  o.onCost?.(said !== undefined ? { said } : REFUSED.has(res.status) ? { refused: true } : !res.ok || !body ? { lost: true } : {});
   if (res.status === 401 || res.status === 402 || res.status === 403) return { s: "error", code: "key", credits: 0 };
   if (res.status === 429) return { s: "error", code: "rate", credits: 0 };
   if (!res.ok || !body || body.success === false) return { s: "error", code: "provider", credits: 0 };

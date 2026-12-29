@@ -13,8 +13,9 @@ import { useCallback, useEffect, useState } from "react";
 import type { StarterStatus } from "@/lib/starter/store";
 import type { ImportResult } from "@/lib/starter/import";
 import type { AgainPreview } from "@/lib/starter/again";
-import { AGAIN_TRIAL, FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, STEP_WORDS, STOP_WORDS, costPerEmail, runWords, type AgainStep, type StarterRun } from "@/lib/starter/types";
+import { AGAIN_TRIAL, FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, STEP_WORDS, STOP_WORDS, costPerEmail, nightWords, runWords, type AgainStep, type StarterRun } from "@/lib/starter/types";
 import type { ClaimPilotStatus, ClaimPreview, ClaimSendResult } from "@/lib/claimPilot";
+import { CONTACT_PRICE } from "@/lib/priceWords";
 import { CLAIM_DAILY_MAX, CLAIM_DEFAULT_N } from "@/lib/claimMail";
 
 type CardStatus = StarterStatus & { claim?: ClaimPilotStatus };
@@ -104,10 +105,7 @@ export function StarterEmails() {
       <div className="tp-pm-card-top">
         <h2 className="tp-card-h">Starter emails</h2>
       </div>
-      <p className="tp-small muted">
-        Finds verified work emails for decision makers at companies on file and for fractionals on file, on the server. Members see them as &quot;Added by Merlin&quot; and open
-        one for 1 credit. Nobody in California, outside the United States or who opted out is ever sent.
-      </p>
+      <p className="tp-small muted">Members open each work email for {CONTACT_PRICE} credits.</p>
       {off && (
         <p className="tp-small" role="status" data-starter-off>
           {off}
@@ -259,6 +257,16 @@ export function StarterEmails() {
               {n0(st.onFile[g] ?? 0)} on file now.
             </li>
           ))}
+          {st.nightly && (
+            <li data-starter-nightly>
+              Nightly
+              <ul>
+                {nightWords(st.nightly).map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </li>
+          )}
         </ul>
       )}
       <ClaimPilot claim={st?.claim ?? null} onStatus={(x) => setSt(x)} />

@@ -89,6 +89,8 @@ export interface LeaderFn {
   how: LeaderHow;
   url: string;
   seenAt: string;
+  /** When Merlin first read them there (lib/table.ts saveLeaders), kept with the name: the nightly email search asks for the newest first (lib/starter). Missing: read before this was kept. */
+  firstAt?: string;
   name?: string;
   title?: string;
   page?: string;

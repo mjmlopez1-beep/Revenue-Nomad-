@@ -3181,7 +3181,8 @@ type PersonNode = Node & {
   companyId: string;
   engagementId: string | null;
   source: string;
-  site?: { url: string; page?: string; at: string; how: LeaderHow };
+  /** `at`: last read there. `first`: first read there, when known (LeaderFn.firstAt). */
+  site?: { url: string; page?: string; at: string; first?: string; how: LeaderHow };
   likely?: number;
   /**
    * The seat holder, with the email they publish on their own firm's website (ownSitePeople,
@@ -20936,6 +20937,8 @@ function namedLeaders(rec: Pick<LeadersRecord, "functions" | "top" | "more">): (
   for (const l of rec.more ?? []) if (partOn("people") || l.held) add(l);
   return out;
 }
+/** Everyone named in a record, each place they have there. */
+const everyLeader = (rec: Pick<LeadersRecord, "functions" | "top" | "more">) => [...Object.values(rec.functions), ...(rec.top ? [rec.top] : []), ...(rec.more ?? [])].filter((l): l is LeaderFn & { name: string } => !!l.name);
 /**
  * A record's names where they may stay: at a United States company, never for someone who asked
  * to be removed there, never for a member whose profile keeps them out of view. Elsewhere the
@@ -21309,7 +21312,7 @@ function* leaderPeople(seed: Seed, s: State, g: Graph): Generator<void, void, vo
         companyId: cid,
         engagementId: null,
         source: LEADERS_SOURCE,
-        site: { url: l.url, ...(l.page ? { page: l.page } : {}), at: l.seenAt, how: l.how },
+        site: { url: l.url, ...(l.page ? { page: l.page } : {}), at: l.seenAt, ...(l.firstAt ? { first: l.firstAt } : {}), how: l.how },
       };
       g.contacts.set(id, node);
       here.push(node);
@@ -21770,6 +21773,12 @@ function saveLeadersHere(outcomes: LeadersOutcome[], run: LeadersRunSummary | nu
         outsidePaidBack(s, seed, now, new Set([o.companyId]));
         const nameless = partOn("people") && !namesAllowedAt(node, s) && namedLeaders(named).length > 0;
         o.named = keepNamesWhereAllowed(s, seed, node, o.companyId, named, priv);
+        // When each was first read here: carried over by name, the last sighting for someone on file since before it was kept.
+        const before = onFile ? everyLeader(onFile) : [];
+        for (const l of everyLeader(named)) {
+          const was = before.find((x) => sameName(x.name, l.name));
+          l.firstAt = was ? was.firstAt ?? was.seenAt : now;
+        }
         all[o.companyId] = {
           status: found ? "found" : "none", checkedAt: now, ok: true, v: leadersReader(), by: leadersReader(), hash: (sameReading && prev!.hash) || hash, hashAt, functions, ...(quiet.length ? { quiet } : {}), ...(found ? {} : { why: o.why ?? "no leaders found" }), ...counts, readAt: now, ...(teamAt ? { teamAt } : {}),
           ...(teamUrl ? { teamUrl } : {}), ...(teamMiss ? { teamMiss } : {}),
