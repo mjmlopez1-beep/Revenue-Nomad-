@@ -6,6 +6,7 @@
  */
 import { contrastOf, mix } from "../cases/color";
 import { fontFaces, sheet } from "./style";
+import { SITE_URL } from "../site";
 import { pitchOf, wideOf, type Own, type SeamDoc, type SeamRow, type Who } from "./seam";
 
 export const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -17,6 +18,8 @@ export interface Talk {
   action: string;
   /** Says when the page was made, so a form sent by a program at once is told apart (./leads.ts). */
   stamp: string;
+  /** Their booking link, offered once the form is sent. */
+  book?: string;
 }
 export interface PageAsk {
   /** This page's own address and what it leads to. */
@@ -91,7 +94,7 @@ export function bars(rows: SeamRow[], big: boolean, tile = false): string {
 export const talkButton = (o: Own, t?: Talk) => (t ? `<a class="bt" data-m="talk" href="#talk">Talk to ${esc(o.me.first)}</a>` : "");
 export const siteButton = (o: Own, home?: boolean) => (o.company?.site && !home ? `<a class="bt" data-m="site" href="https://${esc(o.company.site)}">Visit ${esc(o.company.site)}</a>` : "");
 /** On every page, on every plan. One plain link, nofollow: a link in a template's foot is not a vote (Google calls it link spam). */
-export const POWERED = { text: "Powered by Merlin, a Revenue Nomad product", href: "https://www.revenuenomad.com" } as const;
+export const POWERED = { text: "Powered by Merlin, a Revenue Nomad product", href: SITE_URL } as const;
 export const footOf = (when: string, report?: string) =>
   `<footer class="ft"><span class="g">${esc(when)}</span><a class="fl" href="${POWERED.href}" rel="nofollow noopener">${POWERED.text}</a>${report ? `<a class="fl" href="${esc(report)}" rel="nofollow">Report this page</a>` : ""}</footer>`;
 /**
@@ -101,8 +104,12 @@ export const footOf = (when: string, report?: string) =>
 export function talkForm(o: Own, t: Talk, had: { name?: string; email?: string; note?: string; bad?: string } = {}): string {
   const e = esc;
   const to = o.company ? `${o.me.name}, ${o.company.name}` : o.me.name;
-  return `<div class="mpf mpt" id="talk" role="dialog" aria-modal="true" aria-labelledby="mpt-h" lang="en"><a class="tx" href="#" tabindex="-1" aria-label="Close"></a><form class="tf" method="post" action="${e(t.action)}" style="${ownVars(o)}"><a class="tc" href="#" aria-label="Close">×</a><h2 class="h h2" id="mpt-h">Talk to ${e(o.me.first)}</h2>${had.bad ? `<p class="tb" role="alert">${e(had.bad)}</p>` : ""}<label class="tl1">Your name<input class="ti1" name="name" autocomplete="name" required maxlength="80" value="${e(had.name ?? "")}"></label><label class="tl1">Your work email<input class="ti1" type="email" name="email" autocomplete="email" required maxlength="160" value="${e(had.email ?? "")}"></label><label class="tl1">What you need help with (optional)<input class="ti1" name="note" maxlength="300" value="${e(had.note ?? "")}"></label><input class="tw1" name="web" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="t" value="${e(t.stamp)}"><button class="bt" type="submit">Send</button><div class="tg">${face(o.me)}<p>This goes to ${e(to)}.</p></div></form></div>`;
+  return `<div class="mpf mpt" id="talk" role="dialog" aria-modal="true" aria-labelledby="mpt-h" lang="en"><a class="tx" href="#" tabindex="-1" aria-label="Close"></a><form class="tf" method="post" action="${e(t.action)}" style="${ownVars(o)}"><a class="tc" href="#" aria-label="Close">×</a><h2 class="h h2" id="mpt-h">Talk to ${e(o.me.first)}</h2>${had.bad ? `<p class="tb" role="alert">${e(had.bad)}</p>` : ""}<label class="tl1">Your name<input class="ti1" name="name" autocomplete="name" required maxlength="80" value="${e(had.name ?? "")}"></label><label class="tl1">Your work email<input class="ti1" type="email" name="email" autocomplete="email" required maxlength="160" value="${e(had.email ?? "")}"></label><label class="tl1">What you need help with (optional)<input class="ti1" name="note" maxlength="300" value="${e(had.note ?? "")}"></label><input class="tw1" name="web" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="t" value="${e(t.stamp)}"><button class="bt" type="submit">Send</button><div class="tg">${face(o.me)}<p>This goes to ${e(to)}.</p></div></form></div>${sentCard(o, t)}`;
 }
+
+/** The same small window once it is sent: the form's answer leads back to the page at #sent, so this needs no script either. */
+const sentCard = (o: Own, t: Talk) =>
+  `<div class="mpf mpt" id="sent" role="dialog" aria-modal="true" aria-labelledby="mps-h" lang="en"><a class="tx" href="#" tabindex="-1" aria-label="Close"></a><div class="tf ts" style="${ownVars(o)}"><a class="tc" href="#" aria-label="Close">×</a>${face(o.me)}<h2 class="h h2" id="mps-h">${esc(o.me.first)} has your message</h2>${t.book ? `<a class="bt" data-m="book" href="${esc(safeHref(t.book))}" rel="noopener">Pick a time</a>` : ""}<a class="${t.book ? "nl" : "bt"}" href="#">Back to the page</a></div></div>`;
 
 /* ---------- the page ---------- */
 
@@ -186,17 +193,6 @@ function articleData(d: SeamDoc, a: PageAsk, about: string) {
 }
 
 export { pitchOf };
-
-/** After Send: who has it, and the member's booking link when they gave one. */
-export function thanksPage(o: Own, a: { back: string; book?: string; font: (file: string) => string }): PageOut {
-  const e = esc;
-  const title = `${o.me.first} has your message`;
-  return {
-    title, about: "", data: null,
-    css: sheet(o.letters, true) + fontFaces(o.letters, a.font, true),
-    body: `<div class="mpf" lang="en"><div class="in" style="${ownVars(o)};--ink:#10261f"><header class="bar"><span class="co">${brandOf(o, false)}</span></header><div class="th">${face(o.me)}<h1 class="h h1">${e(title)}</h1><div class="ta">${a.book ? `<a class="bt" data-m="book" href="${e(safeHref(a.book))}">Pick a time</a>` : ""}<a class="nl" href="${e(a.back)}">Back to the page</a></div></div></div></div>`,
-  };
-}
 
 /** A whole document, for Merlin's own address. */
 export function wholePage(p: PageOut, o: { url: string; picture: string; icon?: string; index: boolean; script?: string }): string {

@@ -133,6 +133,8 @@ async function dueTicks(origin: string | undefined, nowMs: number): Promise<void
   await part("grow", async () => (await import("./grow")).growTick(nowMs, origin));
   // Workflows' reminders that are due go to the bell (lib/workflows, RN_WORKFLOWS). Nothing while off.
   await part("workflow reminders", async () => (await import("./workflows")).workflowTick(nowMs));
+  // Proof pages that show the member's Revenue Nomad reviews (lib/proof/nomad.ts): read again once a day, and gone here when gone there. Nothing while none does.
+  await part("proof pages", async () => (await import("./proof/nomad")).nomadTick(nowMs));
   // The weekly pulse (lib/pulse, RN_PULSE): on Friday afternoon, the week of each client a member said yes to.
   if (process.env.RN_PULSE) await part("weekly pulse", async () => (await import("./pulse/tick")).pulseTick(nowMs, origin));
   // My signals (lib/signals, RN_SIGNALS): who entered each member's Act now list sets off their Act now workflows once, and Mondays bring the weekly summary. At most hourly.

@@ -64,8 +64,11 @@ export interface NomadKeep {
   count: number;
   /** `co`: the client it is about, so a client the member hides takes theirs along. Never shown. */
   quotes: { text: string; by: string; title: string; co: string }[];
-  /** Last read. */
+  /** Which jobs on the profile are theirs: the page can hold another person's. */
+  jobs: { company: string; start: string | null }[];
+  /** Last read, and last asked when Revenue Nomad did not answer. */
   at: string;
+  tried?: string;
 }
 /** The Proof page: every public case study on one page. */
 export interface HomePub {
