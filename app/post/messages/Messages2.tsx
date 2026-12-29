@@ -40,7 +40,7 @@ import { newCid, onLanded, sendNote, useOutbox, type Note } from "./outbox";
 import { setDraft, useDrafts } from "./drafts";
 import { FILTERS, companyWords, hasLeft, inFilter, introsByConversation, kindOf, leadsByConversation, noneHead, pickState, scopeWords, type FilterKey, type Kind, type ThreadCtx } from "./model";
 import { Find2, List2 } from "./m2/List2";
-import { PersonPanel, PodPanel, useOpens } from "./m2/Panels";
+import { PersonPanel, PodPanel } from "./m2/Panels";
 import { Share } from "./m2/Share";
 import "../messages.css";
 import "./messages2.css";
@@ -362,7 +362,6 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
   useEffect(() => {
     if (v2) setDetails(false), setSharing(false), phone && setSide(false);
   }, [v2, phone, open?.id]);
-  const opens = useOpens(v2 && open && !open.pod && open.with.id ? recByMember.get(open.with.id) ?? null : null, dir);
   const sendReply = (c: ConversationRec, text: string): null => {
     sendNote(me.id, c.id, text);
     return null;
@@ -378,6 +377,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         </button>
       </div>
     );
+  if (!list && v2) return <Bones2 phone={phone} />;
   if (!list)
     return head ? (
       <>
@@ -554,7 +554,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
     const find = (write: boolean) => (setWriting(write), setFinding(true));
     const list2 = <List2 phone={phone} all={all} shown={shown} on={phone ? null : open?.id ?? null} filter={filter} setFilter={pickFilter} tctx={tctx} drafts={drafts} notes={notes} onOpen={openThread} onHover={warmThread} onFind={() => find(false)} onNew={() => find(true)} showAll={showAll} />;
     const solo = !!open?.pod && (open.pod.people?.length ?? 1) < 2 && !open.messages.length;
-    const beside = !open || m !== "thread" || solo ? null : open.pod ? <PodPanel c={open} /> : opens && <PersonPanel first={open.with.first} x={opens} />;
+    const beside = !open || m !== "thread" || solo ? null : open.pod ? <PodPanel c={open} /> : <PersonPanel first={open.with.first} rec={rec} dir={dir} />;
     const sideName = open?.pod ? `About ${open.with.name}` : `About ${about?.who.first ?? ""}`;
     if (phone)
       return (
@@ -593,11 +593,14 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
               {!wide && beside}
             </aside>
           ) : (
-            beside && (open?.pod ? side : wide) && (
-              <aside className={`m2-side${open?.pod ? "" : " dm"}`} aria-label={sideName}>
-                {beside}
-              </aside>
-            )
+            beside &&
+            (open?.pod
+              ? side && (
+                  <aside className="m2-side" aria-label={sideName}>
+                    {beside}
+                  </aside>
+                )
+              : wide && open && <PersonPanel first={open.with.first} rec={rec} dir={dir} label={sideName} />)
           )}
         </div>
         {over}
@@ -642,6 +645,33 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
         )}
       </div>
       {over}
+    </div>
+  );
+}
+
+/** The same for the new Messages. */
+function Bones2({ phone }: { phone: boolean }) {
+  const s = phone ? 44 : 36;
+  return (
+    <div className={phone ? "ms2 m2-phone" : "ms2 m2-ws"} role="status" aria-label="Loading your messages">
+      <section className="m2-list" aria-hidden>
+        <header className="m2-list-h">
+          <h1>Messages</h1>
+        </header>
+        <div className="m2-rows">
+          {[110, 80, 130, 100, 120, 90].map((w, i) => (
+            <div key={i} className="m2-row">
+              <i className="ms2-bone ms2-av" style={{ width: s, height: s }} />
+              <i className="ms2-bone" style={{ height: 14, width: w }} />
+              <span />
+              <p className="wide">
+                <i className="ms2-bone" style={{ height: 12, width: w + 40 }} />
+              </p>
+            </div>
+          ))}
+        </div>
+      </section>
+      {!phone && <div className="m2-card" aria-hidden />}
     </div>
   );
 }

@@ -100,7 +100,7 @@ export function PodPanel({ c }: { c: ConversationRec }) {
 /* ---------- one person ---------- */
 
 /** What the panel beside a one-to-one conversation has to show. Null: nothing, and there is no panel. */
-export function useOpens(rec: FractionalRec | null, dir: readonly FractionalRec[] | null) {
+function useOpens(rec: FractionalRec | null, dir: readonly FractionalRec[] | null) {
   const x = useDoorCtx();
   const named = useNames();
   return useMemo(() => {
@@ -111,9 +111,12 @@ export function useOpens(rec: FractionalRec | null, dir: readonly FractionalRec[
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rec, dir, x]);
 }
-export function PersonPanel({ first, x }: { first: string; x: NonNullable<ReturnType<typeof useOpens>> }) {
+/** `rec`: them in the directory; null for someone who is not in it, who then has no panel. `label`: the panel as a column of its own. */
+export function PersonPanel({ first, rec, dir, label }: { first: string; rec: FractionalRec | null; dir: readonly FractionalRec[] | null; label?: string }) {
   const app = useApp();
   const named = useNames();
+  const x = useOpens(rec, dir);
+  if (!x) return null;
   const row = (id: string, sub: string, tag?: "target" | "hiring") => {
     const i = named(id)!;
     return (
@@ -129,7 +132,7 @@ export function PersonPanel({ first, x }: { first: string; x: NonNullable<Return
       </li>
     );
   };
-  return (
+  const all = (
     <>
       {x.opens.length > 0 && (
         <section className="m2-sec" aria-labelledby="m2-opens">
@@ -144,6 +147,13 @@ export function PersonPanel({ first, x }: { first: string; x: NonNullable<Return
         </section>
       )}
     </>
+  );
+  return label ? (
+    <aside className="m2-side dm" aria-label={label}>
+      {all}
+    </aside>
+  ) : (
+    all
   );
 }
 
