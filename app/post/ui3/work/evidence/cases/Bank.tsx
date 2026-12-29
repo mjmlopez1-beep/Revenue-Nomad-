@@ -1,7 +1,7 @@
 "use client";
 /**
- * Evidence Bank with the two-page case studies (RN_CASES). Empty: one start screen with two ways in, the member's own Claude or
- * ChatGPT, or 6 questions. Then a picture of each case study with what happened to it last, what is left to finish, and the past
+ * Evidence Bank with the two-page case studies (RN_CASES). Empty: one start screen with the ways in, the member's own Claude or
+ * ChatGPT, 6 questions, or the reviews on their Revenue Nomad profile when they have one. Then a picture of each case study with what happened to it last, what is left to finish, and the past
  * clients with none. Free makes one, through the questions. The member's own page: clients show by name here.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -13,7 +13,8 @@ import type { App } from "../../../../../onboard/connectApps";
 import { WIc } from "../../icons";
 import { Failed, More, Skel, type MenuItem } from "../../parts";
 import * as api from "./api";
-import { AppButtons, BuildWith, asked, landed } from "./BuildWith";
+import { BrandLogo } from "../../../../../ui/BrandLogo";
+import { AppButtons, BuildWith, Got, asked, landed } from "./BuildWith";
 import { Check } from "./Check";
 import { EXAMPLE } from "./example";
 import { Flow, type Seed } from "./Flow";
@@ -23,7 +24,7 @@ import { Shot } from "./Shot";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
 import "./cases.css";
 
-type Scr = { k: "home" } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView };
+type Scr = { k: "home" } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView };
 interface Asking {
   id: string | null;
   steps: StepKey[];
@@ -58,7 +59,7 @@ export function CaseBank() {
   const full = !!v && v.can === "one" && v.cases.length > 0;
   const ask = (seed?: Seed, back?: string | null) => setFlow({ id: null, steps: ASK, seed, then: "ready", back });
   const finish = (r: api.CaseRow) => setFlow({ id: r.id, steps: r.c.page.at || !r.gaps.length ? ASK : gapSteps(r.gaps), then: "ready" });
-  const gaps = (r: api.CaseRow) => setFlow({ id: r.id, steps: gapSteps(r.gaps), app: r.from ?? undefined, then: r.from ? "check" : "ready" });
+  const gaps = (r: api.CaseRow) => setFlow({ id: r.id, steps: gapSteps(r.gaps), app: r.from ?? undefined, then: r.at === "check" ? "check" : "ready" });
   const openRow = (r: api.CaseRow) => (r.at === "ready" ? go({ k: "ready", id: r.id }) : r.at === "check" ? (r.gaps.length ? gaps(r) : go({ k: "check", id: r.id })) : finish(r));
 
   /* Opened from a seat, or from a proposal that has no case study yet. */
@@ -84,6 +85,27 @@ export function CaseBank() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [v]);
   useEffect(() => onOpenEvidence((seat) => v && seatAt(v, seat)), [v, seatAt]);
+
+  /* Their Revenue Nomad profile: looked for once when Merlin has not yet, and read only when they tap. */
+  const lookedRn = useRef(false);
+  useEffect(() => {
+    if (!v?.rnAsk || lookedRn.current) return;
+    lookedRn.current = true;
+    void api.lookRn().then((found) => (found ? load() : undefined));
+  }, [v, load]);
+  const [reading, setReading] = useState(false);
+  const fromRn = async () => {
+    if (reading) return;
+    setReading(true);
+    const r = await api.reviews();
+    if (api.failed(r)) toast(r.error, true);
+    else {
+      await load();
+      if (r.ids.length) go({ k: "made", ids: r.ids });
+      else if (r.line) toast(r.line);
+    }
+    setReading(false);
+  };
 
   if (err && !v) return <Failed what="Your case studies didn’t load" error={err} retry={() => void load()} />;
   if (!v) return <Skel />;
@@ -116,7 +138,23 @@ export function CaseBank() {
   let body: React.ReactNode;
   if (scr.k === "build")
     body = <BuildWith key={scr.app} app={scr.app} view={v} reload={load} onBack={home} onApp={(app) => go({ k: "build", app })} onQuestions={() => (home(), ask())} onCheck={(r) => go({ k: r.at === "ready" ? "ready" : "check", id: r.id })} onGaps={gaps} />;
-  else if (scr.k !== "home" && at) {
+  else if (scr.k === "made") {
+    const got = scr.ids.map(row).filter((r): r is api.CaseRow => !!r);
+    body = (
+      <div data-made-rn>
+        <button type="button" className="cst-lk cst-back" onClick={home}>
+          <WIc n="back" /> Evidence Bank
+        </button>
+        <h1>{`${got.length} case ${got.length === 1 ? "study" : "studies"} from your Revenue Nomad profile`}</h1>
+        <p className="cst-sub">{got.length === 1 ? "Only you can see it until you share it" : "Only you can see them until you share one"}</p>
+        <div className="cst-tiles">
+          {got.map((r) => (
+            <Got key={r.id} r={r} me={v.me} done="Ready to use" onOpen={() => (r.gaps.length && r.at !== "ready" ? gaps(r) : go({ k: r.at === "ready" ? "ready" : "check", id: r.id }))} />
+          ))}
+        </div>
+      </div>
+    );
+  } else if (scr.k !== "home" && at) {
     const up = scr.k === "note" ? ({ k: "link", id: at.id } as const) : scr.k === "link" ? ({ k: "use", id: at.id } as const) : null;
     body = (
       <>
@@ -132,11 +170,11 @@ export function CaseBank() {
         ) : scr.k === "use" ? (
           <UseIt row={at} view={v} onRow={put} onLink={() => go({ k: "link", id: at.id })} />
         ) : (
-          <LinkFor row={at} view={v} onRow={() => void load()} onBooking={(booking) => setV({ ...v, booking })} onNote={(link) => go({ k: "note", id: at.id, link })} />
+          <LinkFor row={at} view={v} onRow={() => void load()} onBooking={(booking, email) => setV({ ...v, booking, me: { ...v.me, email } })} onNote={(link) => go({ k: "note", id: at.id, link })} />
         )}
       </>
     );
-  } else body = <Home v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} />;
+  } else body = <Home v={v} full={full} sure={sure} setSure={setSure} ask={() => ask()} go={go} openRow={openRow} finish={finish} reload={load} say={toast} fromRn={() => void fromRn()} reading={reading} />;
   return (
     <div className="cst">
       {body}
@@ -145,12 +183,27 @@ export function CaseBank() {
   );
 }
 
-function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }: { v: api.CasesView; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
+/** The clients on their profile with no case study, in a line. */
+const onProfile = (n: string[]) => (n.length === 1 ? `${n[0]} is on your profile` : n.length === 2 ? `${n[0]} and ${n[1]} are on your profile` : `${n[0]} and ${n.length - 1} more clients are on your profile`);
+
+function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say, fromRn, reading }: { fromRn: () => void; reading: boolean; v: api.CasesView; full: boolean; sure: string | null; setSure: (x: string | null) => void; ask: () => void; go: (x: Scr) => void; openRow: (r: api.CaseRow) => void; finish: (r: api.CaseRow) => void; reload: () => Promise<unknown>; say: (t: string, bad?: boolean) => void }) {
   const [adding, setAdding] = useState(false);
   const free = v.can === "one";
   const waiting = asked.get();
   const got = waiting ? landed(v, waiting).filter((r) => r.at !== "ready").length : 0;
   const build = (app: App) => go({ k: "build", app });
+  const rn = v.rn ? (
+    <section className="cst-card" data-way="reviews">
+      <span className="cst-tab">{v.rn.reviews ? `${v.rn.reviews} ${v.rn.reviews === 1 ? "review" : "reviews"}` : "One tap"}</span>
+      <div>
+        <h2 className="cst-big">{v.rn.reviews === null || v.rn.reviews ? "Use my Revenue Nomad reviews" : "Use my Revenue Nomad profile"}</h2>
+        {v.rn.clients.length ? <p>{onProfile(v.rn.clients)}</p> : null}
+        <button type="button" className="m-btn m-btn-secondary cst-b1 full" disabled={reading} onClick={fromRn} data-reviews>
+          <BrandLogo brand="revenue-nomad" size={24} named /> {reading ? "Reading your profile" : "Build from my profile"}
+        </button>
+      </div>
+    </section>
+  ) : null;
   const ways = (
     <div className="cst-ways">
       {free ? null : (
@@ -171,6 +224,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
           </button>
         </div>
       </section>
+      {rn}
       {free ? <PlanCard line="Claude or ChatGPT can build your case studies on Pro" /> : null}
     </div>
   );
@@ -208,7 +262,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
   const going = v.cases.filter((r) => r.at === "going" && !r.locked);
   const done = v.cases.filter((r) => r.at !== "going" || r.locked);
   const left = v.clients.filter((x) => !x.caseId);
-  const side = going.length || (left.length && !free) || got || full;
+  const side = going.length || (left.length && !free) || got || full || v.rn;
   return (
     <div data-bank>
       <div className="cst-hd">
@@ -307,6 +361,7 @@ function Home({ v, full, sure, setSure, ask, go, openRow, finish, reload, say }:
                 </section>
               );
             })}
+            {rn}
             {full && v.plan ? <PlanCard line={v.plan.line.replace(/\.$/, "")} /> : null}
             {left.length && !free ? (
               <section className="cst-card" data-left>

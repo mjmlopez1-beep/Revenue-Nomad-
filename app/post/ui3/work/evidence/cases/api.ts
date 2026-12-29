@@ -32,7 +32,18 @@ export const save = (x: Record<string, unknown>) => post<CaseRow>({ op: "save", 
 export const ready = (id: string) => post<CaseRow>({ op: "ready", id });
 export const name = (id: string, named: boolean) => post<CaseRow>({ op: "name", id, named });
 export const remove = (id: string) => post<{ ok: true }>({ op: "remove", id });
-export const booking = (url: string) => post<{ booking: string }>({ op: "booking", url });
+export const booking = (url: string, email: string) => post<{ booking: string; email: string }>({ op: "booking", url, email });
+/** Reads their Revenue Nomad profile, because they tapped. */
+export const reviews = () => post<{ ids: string[]; line: string | null }>({ op: "reviews" });
+/** Has Merlin found their profile? True when it just did. */
+export const lookRn = async () => {
+  try {
+    const r = await fetch("/api/rnlink", { cache: "no-store" });
+    return r.ok && ((await r.json()) as { status?: string }).status === "found";
+  } catch {
+    return false;
+  }
+};
 
 /** A picture already on the page as a PNG a PDF can hold: round for a face, square for a logo. Null when it can't be read. */
 async function pngOf(src: string, round: boolean): Promise<string | null> {

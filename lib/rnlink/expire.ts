@@ -7,13 +7,13 @@ const UNLINKED_MS = UNLINKED_DAYS * 86_400_000;
 
 const due = (r: RnLinkRec | undefined, nowMs: number): boolean => !!r?.at && !r.imported && !(nowMs - Date.parse(r.at) < UNLINKED_MS);
 
-/** Take those answers out, "no profile" too. Not now and the day of the last Check again stay. Answers how many went. */
+/** Take those answers out, "no profile" too. Not now, the day of the last Check again and what was read (scrambled, so a case study they removed never comes back) stay. Answers how many went. */
 export function dropUnlinked(links: Record<string, RnLinkRec> | undefined, nowMs: number): number {
   let n = 0;
   for (const [id, r] of Object.entries(links ?? {})) {
     if (!due(r, nowMs)) continue;
     n++;
-    if (r.dismissed || r.manualAt) links![id] = { at: "", found: false, ...(r.dismissed ? { dismissed: r.dismissed } : {}), ...(r.manualAt ? { manualAt: r.manualAt } : {}) };
+    if (r.dismissed || r.manualAt || r.read) links![id] = { at: "", found: false, ...(r.dismissed ? { dismissed: r.dismissed } : {}), ...(r.manualAt ? { manualAt: r.manualAt } : {}), ...(r.read ? { read: r.read } : {}) };
     else delete links![id];
   }
   return n;

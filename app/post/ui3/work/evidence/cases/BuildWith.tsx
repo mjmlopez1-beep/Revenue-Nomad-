@@ -58,6 +58,24 @@ export function AppButtons({ go, cls = "" }: { go: (a: App) => void; cls?: strin
   );
 }
 
+/** A case study just built, by their app or from their Revenue Nomad profile: the page, and what it still needs. */
+export function Got({ r, me, done, onOpen }: { r: CaseRow; me: CasesView["me"]; done: string; onOpen: () => void }) {
+  const d = docOf(r.c, me);
+  return (
+    <article className="cst-tile" data-got={nameOf(r.c)}>
+      <Shot d={d} h={0.86} />
+      <div>
+        <h2>{nameOf(r.c)}</h2>
+        {hidden(r.c) ? <p className="cst-hid">{HID}</p> : null}
+        <p>{r.at === "ready" ? done : r.gaps.length ? `${r.gaps.length} ${r.gaps.length === 1 ? "part is" : "parts are"} missing` : d.pages === 2 ? "Every part is filled in" : "Every part of page 1 is filled in"}</p>
+        <button type="button" className="m-btn m-btn-primary" onClick={onOpen}>
+          {r.at === "ready" ? "Open it" : r.gaps.length ? `Answer ${questionsLeft(r)}` : "Check it"}
+        </button>
+      </div>
+    </article>
+  );
+}
+
 export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onCheck, onGaps }: { app: App; view: CasesView; reload: () => Promise<unknown>; onBack: () => void; onApp: (a: App) => void; onQuestions: () => void; onCheck: (r: CaseRow) => void; onGaps: (r: CaseRow) => void }) {
   const toast = useToast();
   const [on, setOn] = useState<boolean | null>(null);
@@ -112,22 +130,9 @@ export function BuildWith({ app, view, reload, onBack, onApp, onQuestions, onChe
         <h1>{`${name} built ${got.length} case ${got.length === 1 ? "study" : "studies"}`}</h1>
         <p className="cst-sub">{got.length === 1 ? "Only you can see it until you check it" : "Only you can see them until you check each one"}</p>
         <div className="cst-tiles">
-          {got.map((r) => {
-            const page2 = docOf(r.c, view.me).pages === 2;
-            return (
-              <article key={r.id} className="cst-tile" data-got={nameOf(r.c)}>
-                <Shot d={docOf(r.c, view.me)} h={0.86} />
-                <div>
-                  <h2>{nameOf(r.c)}</h2>
-                  {hidden(r.c) ? <p className="cst-hid">{HID}</p> : null}
-                  <p>{r.at === "ready" ? "You checked it" : r.gaps.length ? `${r.gaps.length} ${r.gaps.length === 1 ? "part is" : "parts are"} missing` : page2 ? "Every part is filled in" : "Every part of page 1 is filled in"}</p>
-                  <button type="button" className="m-btn m-btn-primary" onClick={() => (r.gaps.length ? onGaps(r) : onCheck(r))}>
-                    {r.at === "ready" ? "Open it" : r.gaps.length ? `Answer ${questionsLeft(r)}` : "Check it"}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
+          {got.map((r) => (
+            <Got key={r.id} r={r} me={view.me} done="You checked it" onOpen={() => (r.gaps.length ? onGaps(r) : onCheck(r))} />
+          ))}
         </div>
       </div>
     );

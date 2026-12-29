@@ -3,7 +3,7 @@
  * Bank case (State.evidence[memberId]) with a `page`, changed only through lib/table.ts mutate. Internal ids and the client's
  * name leave only for the case's own member.
  *
- * Plans: Pro, Ultra and the trial make as many as the bank holds. Free makes one, by answering the questions: the first case
+ * Plans: Pro, Ultra and the trial make as many as the bank holds. Free makes one, by answering the questions or from its Revenue Nomad profile: the first case
  * they made is theirs to change, look at and download. The others wait for Pro.
  *
  *   listCases    the member's cases as the bank draws them, past clients with none, and what they can use
@@ -11,10 +11,13 @@
  *   readyStudy   the member checked it: only then can it be used anywhere
  *   nameClient   the client shows by name, as every new one does (their website is read for a color and a logo), or is hidden
  *   removeStudy  gone, with its links
- *   setBooking   where "Talk to <first name>" goes. Empty: an email to the member
+ *   setBooking   where "Talk to <first name>" goes. Empty: an email to the member. And the email their pages show
  *   pdfOf        the case as a PDF
  */
 import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { createHash } from "node:crypto";
+import { rnLinkOn } from "../rnlink/client";
+import { coFold } from "../rnlink/model";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { EvidenceProblem, asReviewed, caseParts, companyIdOf, evidenceOpen, reviewOf, usable } from "../evidence/store";
 import { clientLabelOf } from "../evidence/draft";
@@ -55,10 +58,34 @@ function gate(s: State, memberId: string, id: string, nowMs: number, origin?: st
 }
 
 /** The member as their pages show them. */
-export function meOn(s: State, m: Member): PaperMe & { title: string; pic: string | null } {
+export function meOn(s: State, m: Member): PaperMe & { email: string; title: string; pic: string | null } {
   const p = s.profiles[m.id] ?? {};
   const pic = p.picture?.kind === "photo" ? photoPath(T.pubId(m.id), p.picture.v) : null;
-  return { name: words(p.displayName || m.name, 60), email: m.email ?? "", title: words(p.title || m.title || "", 80), pic, ...(pic ? { photo: pic } : {}) };
+  return { name: words(p.displayName || m.name, 60), email: p.caseEmail || m.email || "", title: words(p.title || m.title || "", 80), pic, ...(pic ? { photo: pic } : {}) };
+}
+/** Whether this plan makes one more: throws what Free is told when it doesn't. */
+export const mayMake = (s: State, memberId: string, nowMs: number, origin?: string) => gate(s, memberId, "", nowMs, origin);
+/** How many this plan holds. */
+export const roomOf = (s: State, memberId: string, nowMs: number) => (planOf(s, memberId, nowMs) === "all" ? EVIDENCE_LIMITS.cases : 1);
+/** The member's own Revenue Nomad profile (their sign-in email's), while it shows a client or a review Merlin has not used. */
+export interface RnOffer {
+  /** How many reviews are on it. Null: not known. */
+  reviews: number | null;
+  clients: string[];
+}
+/** A client's name as State.rnlink keeps it: scrambled, enough to know it again. */
+export const clientKey = (name: string) => createHash("sha256").update(`rn-client:${coFold(name)}`).digest("base64url").slice(0, 16);
+function rnOffer(s: State, memberId: string): RnOffer | "ask" | null {
+  if (!rnLinkOn()) return null;
+  const r = s.rnlink?.[memberId];
+  if (!r?.at) return "ask";
+  if (!r.found || r.mine || !r.data?.profileUrl) return null;
+  const had = new Set([...(r.read?.seen ?? []), ...mineOf(s, memberId).map((c) => clientKey(c.clientName ?? ""))]);
+  const on = r.data.engagements.filter((e) => !e.anon && !!e.company);
+  const clients = [...new Map(on.filter((e) => !had.has(clientKey(e.company!))).map((e) => [coFold(e.company!), e.company!])).values()];
+  const reviews = r.data.reviews ?? null;
+  const more = !!on.length && r.read?.reviews !== undefined && (reviews ?? 0) > r.read.reviews;
+  return clients.length || more ? { reviews, clients } : null;
 }
 export const bookingOf = (s: State, memberId: string): string => s.profiles[memberId]?.booking ?? "";
 
@@ -100,8 +127,12 @@ export interface CasesView {
   plan?: { line: string; href: string };
   cases: CaseRow[];
   clients: PastClient[];
-  me: PaperMe & { title: string };
+  me: PaperMe & { email: string; title: string };
   booking: string;
+  /** "Use my Revenue Nomad reviews" (lib/evidence/fromRn.ts). Absent: nothing there to use. */
+  rn?: RnOffer;
+  /** Merlin has not looked for their profile yet: the page asks (GET /api/rnlink), which looks only where the policy says it may. */
+  rnAsk?: true;
   limit: number;
   now: string;
 }
@@ -151,6 +182,7 @@ export async function listCases(token: string | null, o: { origin?: string } = {
   const mine = mineOf(s, me.id);
   const one = can === "one" ? freeCase(mine)?.id : null;
   const { pic: _p, ...who } = meOn(s, me);
+  const offer = rnOffer(s, me.id);
   return {
     can,
     ...(can === "one" ? { plan: { line: FREE_ONE(), href: upgradeUrl(base(o.origin), "evidence") } } : {}),
@@ -158,6 +190,7 @@ export async function listCases(token: string | null, o: { origin?: string } = {
     clients: clientsIn(seed, s, me),
     me: who,
     booking: bookingOf(s, me.id),
+    ...(offer === "ask" ? { rnAsk: true as const } : offer && (can === "all" || !mine.length) ? { rn: offer } : {}),
     limit: EVIDENCE_LIMITS.cases,
     now: iso(nowMs),
   };
@@ -370,8 +403,14 @@ export async function removeStudy(token: string | null, idRaw: unknown): Promise
   });
 }
 
-/** Where Talk to <first name> goes. Any web address of theirs, or nothing (then it opens an email to them). */
-export async function setBooking(token: string | null, raw: unknown): Promise<{ booking: string }> {
+const EMAIL = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[a-z]{2,}$/i;
+/**
+ * Where Talk to <first name> goes. Any web address of theirs, or nothing (then it opens an email to them). `mail`, when sent:
+ * the email their pages show. Empty, or the one they sign in with: that one.
+ */
+export async function setBooking(token: string | null, raw: unknown, mail?: unknown): Promise<{ booking: string; email: string }> {
+  const email = mail === undefined ? undefined : String(mail ?? "").trim();
+  if (email && (email.length > 120 || !EMAIL.test(email))) throw new EvidenceProblem("Type an email like you@yourcompany.com.");
   const t = String(raw ?? "").trim();
   let url = "";
   if (t) {
@@ -389,7 +428,11 @@ export async function setBooking(token: string | null, raw: unknown): Promise<{ 
     const p = (s.profiles[me.id] ??= {});
     if (url) p.booking = url;
     else delete p.booking;
-    return { booking: url };
+    if (email !== undefined) {
+      if (email && email.toLowerCase() !== (me.email ?? "").toLowerCase()) p.caseEmail = email;
+      else delete p.caseEmail;
+    }
+    return { booking: url, email: meOn(s, me).email };
   });
 }
 

@@ -12,6 +12,7 @@
  *  5. Claude or ChatGPT: the steps, a saved draft, what breaks a rule left out and named, and the client never named by an app.
  *  6. The page a buyer opens, the booking link, the PDF.
  *  7. Privacy: nothing in admin, the export or the log, and nothing of another member's.
+ *     And from a Revenue Nomad profile: offered only while it shows something unused, read only at a tap, Free makes one.
  *  8. Served, at 390 and 1440: the start, the 6 questions, the page, page 2, a link, the public page, the bank.
  */
 import fs, { writeFileSync } from "node:fs";
@@ -22,10 +23,25 @@ import path from "node:path";
 import { FULL_PAGE, LOGO } from "./caseRig.mts";
 import { WEB, call, catchLog, check, count, findPlaywright, logged, newDir, ownEnv, refused, say, shotsDir, startApp, tok, writeData } from "./pulseRig.mts";
 
+/* A made-up Revenue Nomad profile, as such a page is: three jobs, two of them reviewed. */
+const rnJob = (id: string, company: string, more: Record<string, unknown>) => ({ id, is_company_anonymous: false, company_name: company, company_website: null, role_held: "Fractional VP Sales", industry_label: "SaaS", company_revenue_bucket: "1m_5m", start_date: "2025-03-01", end_date: "2025-12-31", is_currently_active: false, context: "Two founders sold every deal, with no written process.", actions_taken: "Wrote the sales process and set a weekly forecast. Hired the first two account executives.", outcomes: "", tag_labels: [], verification_request: null, ...more });
+const rnReview = (id: string, by: string, title: string, words: string) => ({ review_request_id: id, reviewer_name: by, reviewer_title: title, would_hire_again: true, overall_rating: 5, written_note: words, submitted_at: "2026-09-08T10:00:00.000Z" });
+const RN_JOBS = [
+  rnJob("j1", "Alderbrook Labs", { outcomes: "Generated the first 20 inbound leads. Win rate went from 22% to 31%.", verification_request: { id: "q1" } }),
+  rnJob("j2", "Birchwell Software", { start_date: "2024-05-01", end_date: "2025-02-28", outcomes: "Bookings rose 51%.", verification_request: { id: "q2" } }),
+  rnJob("j3", "Harborline Data", { start_date: "2023-01-01", end_date: "2024-03-31" }),
+];
+const RN_WORDS_1 = "Dana built a sales process that our whole team still uses every week.";
+let rnMore = 0;
+const RN_PAGE = () => `<html><body><script>self.__next_f.push([1,${JSON.stringify(`1:${JSON.stringify({ engagements: RN_JOBS.map((j) => (rnMore && j.id === "j3" ? { ...j, verification_request: { id: "q3" } } : j)), reviews: [rnReview("q1", "Renee Oduya", "COO", RN_WORDS_1), rnReview("q2", "Marcus Bell", "Founder", "Dana brought a clear process and doubled the pace of our sales team."), ...(rnMore ? [rnReview("q3", "Vera Tran", "CEO", "Dana gave our sales team a forecast that people trust.")] : [])] })}\n`)}])</script></body></html>`;
+const rnRec = (reviews = 2) => ({ at: new Date().toISOString(), found: true, data: { roleCategory: null, headline: null, industries: [], rate: null, availability: null, reputation: null, profileUrl: "https://revenuenomad.com/operators/dana-made-up", reviews, engagements: RN_JOBS.map((j) => ({ company: j.company_name, role: j.role_held, start: j.start_date.slice(0, 7), end: j.end_date.slice(0, 7), current: false, anon: false })) } });
+const rnEnv = () => ({ RN_PLATFORM: "1", REVENUE_NOMAD_API_KEY: "0123456789abcdef".repeat(4), RN_PLATFORM_BASE: `http://127.0.0.1:${SITE}` });
+
 /* The client's own website, on this machine. */
 const asked: string[] = [];
 const site = createServer((req, res) => {
   asked.push(`${req.headers.host} ${req.url}`);
+  if (req.url?.startsWith("/operators/")) return void res.writeHead(200, { "content-type": "text/html" }).end(RN_PAGE());
   if (req.url === "/robots.txt") return void res.writeHead(404).end();
   if (req.url === "/icon.svg") return void res.writeHead(200, { "content-type": "image/svg+xml" }).end(Buffer.from(LOGO.split(",")[1], "base64"));
   res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><html><head><title>Larkfield Energy</title><meta name="theme-color" content="#1f5f4a"><link rel="icon" type="image/svg+xml" href="/icon.svg"></head><body>Solar for schools</body></html>`);
@@ -43,6 +59,7 @@ ownEnv(dir);
 delete process.env.RN_CASES;
 process.env.RN_ABOUT_TEST_PORT = SITE;
 process.env.RN_PROPOSALS3 = "on";
+Object.assign(process.env, rnEnv());
 catchLog();
 
 const T = await import("../lib/table");
@@ -240,6 +257,10 @@ async function inProcess() {
   check("  the public page has it", json(await CS.casePage(l2, NOW)).includes("calendly.com/vera-tran"));
   check("  it leaves in no admin export", !json(await T.exportState()).includes("calendly.com/vera-tran"));
   await S.setBooking(V, "");
+  const mailed = await S.setBooking(V, "", "vera@tran.example");
+  const other = json(await CS.casePage(l2, NOW));
+  check("another email of theirs shows on the page and takes the button, never the one they sign in with", mailed.email === "vera@tran.example" && other.includes("mailto:vera@tran.example") && !other.includes("vera.pulserig@example"), mailed);
+  check("  what isn't an email is refused, and emptied it is the sign-in one again", !!(await refused(S.setBooking(V, "", "vera at tran"))) && (await S.setBooking(V, "", "")).email === "vera.pulserig@example.com" && !json(await T.buildView(tok("dana"))).includes("tran.example"));
   check("  taken off, the button is an email", !json(await CS.casePage(l2, NOW)).includes("calendly.com") && json(await CS.casePage(l2, NOW)).includes("vera.pulserig@example.com"));
   const pdf = await S.pdfOf(V, id, {}, NOW);
   check("the PDF's own name does not name a hidden client", Buffer.from(pdf.bytes.slice(0, 5)).toString() === "%PDF-" && !LARK.test(pdf.name), pdf.name);
@@ -292,8 +313,58 @@ async function connectClaude(base: string) {
   return async (x: unknown) => /saved\W+true/.test(await tool("save_evidence_case", x));
 }
 
+async function fromProfile() {
+  say("\n8. From a Revenue Nomad profile");
+  const D = tok("dana");
+  const view = async (id = "dana") => S.listCases(tok(id), {}, NOW);
+  const link = async (id: string, rec: unknown) => T.tableInternals.mutate((s) => void ((s.rnlink ??= {})[`mem_${id}`] = rec as never));
+  check("not looked for yet: the page is told to ask, and offers nothing", (await view()).rnAsk === true && !(await view()).rn);
+  await link("dana", { at: new Date(NOW).toISOString(), found: false });
+  check("no profile: nothing is offered", !(await view()).rn && !(await view()).rnAsk);
+  await link("dana", { ...rnRec(), mine: true });
+  check("a profile another email found: nothing is offered", !(await view()).rn);
+  await link("dana", { ...rnRec(), data: { ...rnRec().data, engagements: [] } });
+  check("a profile with no work on it: nothing is offered", !(await view()).rn);
+  await link("dana", rnRec());
+  const before = asked.length;
+  check("their own profile: 2 reviews and the three clients, and looking reads nothing", json((await view()).rn) === json({ reviews: 2, clients: ["Alderbrook Labs", "Birchwell Software", "Harborline Data"] }) && asked.length === before, (await view()).rn);
+  const r = await call(R.POST, { op: "reviews" }, "dana");
+  const v = await view();
+  const of = (n: string) => v.cases.find((c) => c.c.clientName === n)!;
+  check("one tap makes three, each client named, and nothing is offered again", (r.j.ids as string[])?.length === 3 && v.cases.length === 3 && v.cases.every((c) => c.c.clientNamed) && !v.rn, [r, v.rn]);
+  const al = of("Alderbrook Labs");
+  check("a review and results: ready, the review word for word as the quote", al.at === "ready" && al.c.quote?.text === RN_WORDS_1 && al.c.quote.by === "Renee Oduya" && al.c.quote.title === "COO", al);
+  check("  every figure and the quote say they are from the profile", al.c.page.nums?.length === 2 && al.c.page.nums.every((n) => /Revenue Nomad/.test(n.src?.what ?? "")) && /Revenue Nomad/.test(al.c.page.qsrc?.what ?? ""), al.c.page);
+  check("  a change is kept as the change it is, no before made up", json(of("Birchwell Software").c.page.nums?.map((n) => [n.k, n.before, n.after, n.change])) === json([["Bookings", "", "", "up 51%"]]), of("Birchwell Software").c.page);
+  const h = of("Harborline Data");
+  check("no result: it waits, and only the result is asked", h.at === "check" && json(h.gaps) === json([{ k: "result" }]), h);
+  check("  it goes nowhere until then", !E.readyAllIn(await seedOf(), await T.loadState(), "mem_dana").some((x) => json(x).includes(h.id)));
+  check("words the reviewer never said are refused under their name", !!(await refused(S.saveStudy(D, { id: al.id, quote: { text: "Dana is the best there is.", by: "Renee Oduya", title: "COO" } }, {}, NOW))));
+  await S.nameClient(D, al.id, false, {}, NOW);
+  const hid = json(S.paperFor(await seedOf(), await T.loadState(), (await T.memberForToken(D))!, (await T.loadState()).evidence!.mem_dana.find((c) => c.id === al.id)!));
+  check("hidden, neither the client nor the reviewer's name is on the page", !/Alderbrook|Renee/.test(hid) && /31%/.test(hid), hid);
+  await S.removeStudy(D, h.id);
+  check("one they removed is not offered again", !(await view()).rn);
+  const { dropUnlinked } = await import("../lib/rnlink/expire");
+  const old = structuredClone((await T.loadState()).rnlink!);
+  dropUnlinked(old, NOW + 40 * 86_400_000);
+  check("  not after 30 days either, when the answer itself goes: what is left names no client", !!old.mem_dana?.read?.keys.length && !old.mem_dana.data && !/Alderbrook|Birchwell|Harborline/i.test(json(old.mem_dana)), old.mem_dana);
+  rnMore = 1;
+  await T.tableInternals.mutate((s) => void (s.rnlink!.mem_dana.data!.reviews = 3));
+  check("a new review on the profile: offered again", (await view()).rn?.reviews === 3);
+  check("  read once more it makes nothing twice, and the offer ends", (await call(R.POST, { op: "reviews" }, "dana")).status === 200 && (await view()).cases.length === 2 && !(await view()).rn, (await view()).rn);
+  rnMore = 0;
+  await T.tableInternals.mutate((s) => void (delete s.evidence!.mem_free));
+  await link("free", rnRec());
+  const f = await call(R.POST, { op: "reviews" }, "free");
+  const fv = await view("free");
+  check("Free makes one, the one that says the most, and is offered no second", (f.j.ids as string[])?.length === 1 && fv.cases.length === 1 && fv.cases[0].at === "ready" && !fv.rn, [f, fv.cases.map((c) => c.c.clientName)]);
+  check("  a second read is refused", (await call(R.POST, { op: "reviews" }, "free")).status === 403);
+  check("signed out, nothing is read", (await call(R.POST, { op: "reviews" })).status === 401);
+}
+
 async function served() {
-  say("\n8. Served");
+  say("\n9. Served");
   const port = Number(process.env.CASES_PORT || process.env.PORT || 5896);
   const pw = findPlaywright();
   check("Playwright is here", !!pw);
@@ -301,9 +372,9 @@ async function served() {
   const shots = shotsDir();
   for (const width of [390, 1440]) {
     const sdir = newDir(`cases-${width}`);
-    writeData(sdir);
+    writeData(sdir, { flags: { rnSignIn: true }, rnlink: { mem_dana: rnRec() } });
     const phone = width === 390;
-    const app = await startApp(port, sdir, 0, { RN_CASES: "1", RN_PROPOSALS: "on", RN_ABOUT_TEST_PORT: SITE, RN_PROPOSALS3: "on", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dnsFile}`.trim() });
+    const app = await startApp(port, sdir, 0, { ...rnEnv(), RN_CASES: "1", RN_PROPOSALS: "on", RN_ABOUT_TEST_PORT: SITE, RN_PROPOSALS3: "on", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dnsFile}`.trim() });
     const browser = await pw.chromium.launch();
     try {
       const view = { viewport: { width, height: phone ? 844 : 900 }, deviceScaleFactor: 2 };
@@ -540,6 +611,46 @@ async function served() {
       check("a hidden client's card says so once", ((await fp.locator("[data-bank]").innerText()).match(/hidden/gi) ?? []).length === 1 && /Name hidden on the page/.test(await fp.locator('[data-case="Pinecrest Labs"]').innerText()), await fp.locator("[data-bank]").innerText());
       check("Free's bank: their one, and no button for a second", (await fp.locator("[data-case]").count()) === 1 && (await fp.getByRole("button", { name: "New case study" }).count()) === 0);
       if (shots) await fp.screenshot({ path: path.join(shots, `24-free-bank-${width}.png`), fullPage: phone });
+
+      const dc = await browser.newContext(view);
+      await dc.addCookies([{ name: "rn_table", value: tok("dana"), url: app.base }]);
+      const d = await dc.newPage();
+      d.on("pageerror", (e) => errs.push(String(e)));
+      const dshot = async (name: string) => {
+        check(`${name} at ${width}: no sideways scroll`, await d.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
+        await d.waitForTimeout(400);
+        if (shots) await d.screenshot({ path: path.join(shots, `${name}-${width}.png`), fullPage: true });
+      };
+      await d.goto(`${app.base}/?p=evidence`);
+      await d.locator('[data-way="reviews"]').waitFor({ timeout: 40_000 });
+      check("a member with a Revenue Nomad profile: a third way in, with how many reviews", (await d.locator("[data-way]").count()) === 3 && /2 reviews/i.test(await d.locator('[data-way="reviews"]').innerText()) && /Use my Revenue Nomad reviews/.test(await d.locator('[data-way="reviews"]').innerText()));
+      await dshot("28-start-reviews");
+      // One of the clients has a case study already, made with the questions.
+      const send = async (x: unknown) => (await d.request.post(`${app.base}/api/cases`, { data: x, headers: { origin: app.base } })).json();
+      const mine = await send({ op: "save", client: { name: "Alderbrook Labs" }, role: "Fractional VP Sales", start: "2025-03", end: "2025-12", wrong: ["Founders closed every deal"], did: ["Wrote the sales process"], nums: [{ k: "Win rate", before: "22%", after: "31%", src: { kind: "crm" } }] });
+      const own = (await send({ op: "ready", id: mine.id })).at;
+      check("their own case study is ready", own === "ready", own);
+      await d.reload();
+      await d.locator("[data-bank]").waitFor({ timeout: 40_000 });
+      check("the bank offers the same for the two clients left", /Birchwell Software and Harborline Data are on your profile/.test(await d.locator('[data-bank] [data-way="reviews"]').innerText()));
+      await dshot("29-bank-reviews");
+      await d.locator("[data-reviews]").click();
+      await d.locator("[data-made-rn]").waitFor({ timeout: 30_000 });
+      const got = await d.locator("[data-made-rn]").innerText();
+      check("one tap: three pages, the ready ones say so, and the other says what is missing", (await d.locator("[data-got]").count()) === 3 && (got.match(/Ready to use/g) ?? []).length === 2 && /1 part is missing/.test(got), got);
+      await dshot("30-from-reviews");
+      await d.locator('[data-got="Harborline Data"]').getByRole("button", { name: /Answer 1 question/ }).click();
+      await d.locator("[data-flow]").first().waitFor();
+      await d.reload();
+      await d.locator('[data-case="Alderbrook Labs"]').getByRole("button", { name: "Use it" }).click();
+      await d.locator('[data-usein="link"] button').click();
+      const card = d.locator("[data-booking]");
+      check("the email their pages show is said, and starts as the sign-in one", /Your pages show dana\.pulserig@example\.com/.test(await card.innerText()) && (await d.getByLabel("The email on your pages").inputValue()) === "dana.pulserig@example.com");
+      await d.getByLabel("The email on your pages").fill("dana@whitfield.example");
+      await d.getByRole("button", { name: "Save both" }).click();
+      await d.getByText("Your pages show dana@whitfield.example").waitFor();
+      await dshot("31-email-on-the-page");
+      await d.close();
       check(`no page error at ${width}`, !errs.length, errs);
     } catch (e) {
       check(`the walk at ${width} ran to its end`, false, String(e));
@@ -551,7 +662,9 @@ async function served() {
 }
 
 try {
-  if (!process.env.CASES_SERVED_ONLY) await inProcess().catch((e: Error) => check("the part in process ran to its end", false, `${e.stack}`));
+  if (!process.env.CASES_SERVED_ONLY) await inProcess()
+    .then(fromProfile)
+    .catch((e: Error) => check("the part in process ran to its end", false, `${e.stack}`));
   if (!process.env.CASES_SKIP_SERVED) await served();
 } finally {
   site.close();

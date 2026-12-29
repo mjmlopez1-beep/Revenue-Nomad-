@@ -137,16 +137,18 @@ export function PlanCard({ line }: { line: string }) {
   );
 }
 
-/** Where Talk to <member> goes on every page they share. */
-function Booking({ view, onBooking }: { view: api.CasesView; onBooking: (url: string) => void }) {
+/** Where Talk to <member> goes on every page they share, and the email those pages show. */
+function Booking({ view, onBooking }: { view: api.CasesView; onBooking: (url: string, email: string) => void }) {
   const toast = useToast();
   const [v, setV] = useState(view.booking);
+  const [mail, setMail] = useState(view.me.email);
   const [open, setOpen] = useState(!view.booking);
   const save = async () => {
-    const r = await api.booking(v);
+    const r = await api.booking(v, mail);
     if (api.failed(r)) return toast(r.error, true);
-    onBooking(r.booking);
+    onBooking(r.booking, r.email);
     setV(r.booking);
+    setMail(r.email);
     setOpen(false);
     toast(r.booking ? "The button opens your booking page" : "The button opens an email to you");
   };
@@ -154,19 +156,23 @@ function Booking({ view, onBooking }: { view: api.CasesView; onBooking: (url: st
     <section className="cst-card" data-booking>
       <span className="cst-tab">{`The Talk to ${first(view.me.name)} button`}</span>
       <div>
-        <h2>{view.booking ? "Buyers book a time with you" : `Buyers email ${view.me.email}`}</h2>
+        <h2>{view.booking ? "Buyers book a time with you" : "Buyers send you an email"}</h2>
+        <p>{`Your pages show ${view.me.email}`}</p>
         {open ? (
           <>
             <Field label="Your booking page link">
               <input className="cst-in" inputMode="url" value={v} maxLength={300} placeholder="calendly.com/your-name" onChange={(e) => setV(e.target.value)} />
             </Field>
-            <button type="button" className="m-btn m-btn-secondary" disabled={v.trim() === view.booking} onClick={() => void save()}>
-              Save the link
+            <Field label="The email on your pages">
+              <input className="cst-in" type="email" value={mail} maxLength={120} placeholder="you@yourcompany.com" onChange={(e) => setMail(e.target.value)} />
+            </Field>
+            <button type="button" className="m-btn m-btn-secondary" disabled={v.trim() === view.booking && mail.trim() === view.me.email} onClick={() => void save()}>
+              Save both
             </button>
           </>
         ) : (
           <button type="button" className="m-btn m-btn-secondary" onClick={() => setOpen(true)}>
-            Change the link
+            Change them
           </button>
         )}
       </div>
@@ -176,7 +182,7 @@ function Booking({ view, onBooking }: { view: api.CasesView; onBooking: (url: st
 
 const clock = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}` : `0:${String(s).padStart(2, "0")}`);
 
-export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.CaseRow; view: api.CasesView; onRow: () => void; onBooking: (url: string) => void; onNote: (l: LinkView) => void }) {
+export function LinkFor({ row, view, onRow, onBooking, onNote }: { row: api.CaseRow; view: api.CasesView; onRow: () => void; onBooking: (url: string, email: string) => void; onNote: (l: LinkView) => void }) {
   const toast = useToast();
   const [links, setLinks] = useState<LinkView[] | null>(null);
   const [err, setErr] = useState("");

@@ -5,6 +5,7 @@ import { limited } from "@/lib/rateLimit";
 import { memberForToken } from "@/lib/table";
 import { casesOn } from "@/lib/cases/flag";
 import { listCases, nameClient, readyStudy, removeStudy, saveStudy, setBooking } from "@/lib/cases/store";
+import { readFromRn } from "@/lib/evidence/fromRn";
 import { EvidenceProblem } from "@/lib/evidence/types";
 import { parseOwn } from "@/lib/ownKeys";
 
@@ -41,7 +42,8 @@ async function answer(work: () => Promise<unknown>) {
  * POST { op: "ready", id }                   Looks right: CaseRow. 409 while a question is left.
  * POST { op: "name", id, named }             The client is fine with being named (their website is read once), or hidden everywhere.
  * POST { op: "remove", id }                  Gone, with its links.
- * POST { op: "booking", url }                Where Talk to <first name> goes. Empty: an email.
+ * POST { op: "booking", url, email? }        Where Talk to <first name> goes. Empty: an email. And the email their pages show.
+ * POST { op: "reviews" }                     Their own Revenue Nomad profile, read once, now, into case studies: { ids, line }.
  */
 export const GET = guarded(async (req: NextRequest) => {
   if (!casesOn()) return err("Not found.", 404);
@@ -81,8 +83,11 @@ export const POST = guarded(async (req: NextRequest) => {
       return answer(() => nameClient(token, b.id, b.named === true, o));
     case "remove":
       return answer(() => removeStudy(token, b.id));
+    case "reviews":
+      if (limited(`ev-rn:${me.id}`, 6, 60 * 60_000)) return err("Merlin read your profile a few times already, so try again in an hour.", 429);
+      return answer(() => readFromRn(token, o));
     case "booking":
-      return answer(() => setBooking(token, b.url));
+      return answer(() => setBooking(token, b.url, b.email));
     default:
       return err(BAD);
   }
