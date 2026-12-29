@@ -306,25 +306,28 @@ async function run() {
     lv.more = null;
     return r;
   };
-  for (const [says, more] of [
-    ["another line", (f) => f[lv.MENU].push("export default 1;")],
-    ["a line of theirs changed", (f) => (f[lv.MENU][1] = '  { label: "What I do", href: "/services" },')],
-    ["a line of theirs gone", (f) => f["index.html"].splice(1, 1)],
-    ["a new file", (f) => (f["src/new.ts"] = ["export {};"])],
-    ["the link twice", (f) => f[lv.MENU].push(`  { name: "Case studies", href: "${l1.link}" },`)],
-    ["code beside the link", (f) => (f[lv.MENU][3] = f[lv.MENU][3].replace(" }", ", onClick: () => fetch('https://tallowby.example') }"))],
-    ["another address", (f) => (f[lv.MENU][3] = f[lv.MENU][3].replace(l1.link, "https://tallowby.example/"))],
+  for (const [says, more, shown] of [
+    ["another line", (f) => f[lv.MENU].push("export default 1;"), ["export default 1;"]],
+    ["a line of theirs changed", (f) => (f[lv.MENU][1] = '  { label: "What I do", href: "/services" },'), ['{ label: "Services", href: "/services" },', '{ label: "What I do", href: "/services" },']],
+    ["a line of theirs gone", (f) => f["index.html"].splice(1, 1), ["<title>Quillfern Advisory</title>"]],
+    ["a new file", (f) => (f["src/new.ts"] = ["export {};"]), ["A new file", "export {};"]],
+    ["the link twice", (f) => f[lv.MENU].push(`  { name: "Case studies", href: "${l1.link}" },`), [`{ name: "Case studies", href: "${l1.link}" },`]],
+    ["code beside the link", (f) => (f[lv.MENU][3] = f[lv.MENU][3].replace(" }", ", onClick: () => fetch('https://tallowby.example') }")), [`{ label: "Case studies", href: "${l1.link}", onClick: () => fetch('https://tallowby.example') },`]],
+    ["another address", (f) => (f[lv.MENU][3] = f[lv.MENU][3].replace(l1.link, "https://tallowby.example/")), ['{ label: "Case studies", href: "https://tallowby.example/" },']],
     ["Merlin's line changed", (f) => (f["index.html"][2] = f["index.html"][2].replace("load", "click"))],
     ["Merlin's line in another file", (f) => (f[lv.MENU].push(f["index.html"][2]), f["index.html"].splice(2, 1))],
-  ] as [string, NonNullable<typeof lv.more>][]) {
+  ] as [string, NonNullable<typeof lv.more>, string[]?][]) {
     const r = await again5(more);
     const x = (await S.siteView(V, HOME)).at;
     check(`refused, never shown to accept: ${says}`, x?.step === "hand" && x.why === "more" && !x.draft && !lv.draft && JSON.stringify(lv.code) === JSON.stringify(lv.FILES), { r, x });
+    const told = (r.at?.more ?? []).map((l) => l.line).sort();
+    check(`...and all of it is shown, once: ${says}`, (shown ? told.join("|") === [...shown].sort().join("|") : told.length === 1) && !x?.more && !JSON.stringify((await T.loadState()).proof).includes("export default"), told);
   }
   await post5("put");
   await post5("draft");
   lv.draft!.code[lv.MENU].push("export default 1;");
-  await post5("accept", { yes: true });
+  const late = await post5("accept", { yes: true });
+  check("...with what changed", late.at?.more?.length === 1 && late.at.more[0].line === "export default 1;", late.at?.more);
   check("changed after they read it: refused", (await S.siteView(V, HOME)).at?.why === "more" && !lv.draft && JSON.stringify(lv.code) === JSON.stringify(lv.FILES));
   lv.status = "failed";
   await post5("put");
@@ -412,7 +415,10 @@ async function run() {
     const named = [["squarespace", 5], ["framer", 4], ["replit", 3], ["Tallowby Pages", 2]].flatMap(([b, n]) => Array.from({ length: Number(n) }, (_, i) => [`mem_made_${b}_${i}`.replace(/ /g, ""), { pages: [], spent: [], built: { b, at: new Date().toISOString(), site: "", ...(i % 2 ? {} : { alert: "yes" }) } }]));
     writeData(sdir, { proof: { by: Object.fromEntries(named), spent: [], reports: [] } });
     web = page(WF, NAV());
-    const app = await startApp(port, sdir, 0, { ...ON, RN_SITE_WORDPRESS: "1", RN_SITE_LOVABLE: "1", RN_WIX_FAKE: "", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
+    const wx = await madeUpWix("https://www.quillfern.example/", wixCode(`http://127.0.0.1:${port}`), (x) => page(WIX_HEAD, `${NAV().replace("<nav>", '<nav style="display:flex;gap:18px">')}${x}`));
+    /** Their public website is the Wix one while this is set. */
+    let onWix = false;
+    const app = await startApp(port, sdir, 0, { ...ON, RN_SITE_WORDPRESS: "1", RN_SITE_LOVABLE: "1", RN_SITE_WIX: "1", RN_WIX_FAKE: wx.base, WIX_APP_ID: "made-up-app", WIX_APP_SECRET: "made-up-secret", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
     const browser = await pw.chromium.launch({ args: ["--host-resolver-rules=MAP quillfern.example 127.0.0.1"] });
     try {
       const askApp = async (at: string, body: unknown) => (await (await fetch(`${app.base}${at}`, { method: "POST", headers: { "content-type": "application/json", origin: app.base, cookie: `rn_table=${V}` }, body: JSON.stringify(body) })).json()) as Record<string, unknown>;
@@ -425,7 +431,7 @@ async function run() {
       const c = await browser.newContext({ viewport: { width, height: phone ? 844 : 900 }, deviceScaleFactor: shots ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
       await c.addCookies([{ name: "rn_table", value: V, url: app.base }]);
       // The member's public website, as Webflow publishes it.
-      await c.route(/^https:\/\/www\.quillfern\.example\//, async (r) => r.fulfill({ status: 200, contentType: "text/html", body: await (await fetch(`${w.base}/public`)).text() }));
+      await c.route(/^https:\/\/www\.quillfern\.example\//, async (r) => r.fulfill({ status: 200, contentType: "text/html", body: await (await fetch(`${onWix ? wx.base : w.base}/public`)).text() }));
       // Chromium stops a public page from asking this machine; a real Merlin is as public as the page. So the test carries it over.
       await c.route(/\/api\/integrations\/site\/seen$/, async (r) => r.fulfill({ status: (await fetch(r.request().url(), { method: "POST", body: r.request().postData() })).status }));
       const g = await c.newPage();
@@ -517,6 +523,7 @@ async function run() {
       await h1("Ask Replit to add Case studies");
       await g.locator("[data-copy-ask]").click();
       const ask2 = await g.evaluate(() => navigator.clipboard.readText());
+      check("the code in the request is folded to one line", await g.locator("[data-by-chat] pre code").evaluate((x) => x.clientHeight < 60 && x.scrollWidth > x.clientWidth));
       check("one request holds the link and the line", ask2.includes(link) && ask2.includes("<script") && /Show me the change first/.test(ask2));
       await shot("s13-by-chat");
       await g.locator("[data-check-site]").click();
@@ -558,12 +565,24 @@ async function run() {
       await g.locator('[data-connect="lovable"]').click();
       await h1("Ask Lovable to add Case studies");
       await shot("s18-lov-ask");
+      // First it changes more than it was asked: refused, and all of it on the screen.
+      lv.more = (f) => void (f[lv.MENU][1] = '  { label: "What I do", href: "/services" },');
       await g.locator("[data-ask-it]").click();
+      await h1("Lovable changed more than Merlin asked for.");
+      check("Lovable: what else it changed is open, never behind a tap", (await g.locator("[data-more] code").allInnerTexts()).filter((x) => /Services|What I do/.test(x)).length === 2 && (await g.locator("[data-more] code").first().isVisible()) && !lv.draft);
+      await shot("s26-lov-more");
+      lv.more = null;
+      lv.slow = 1;
+      await g.getByRole("button", { name: "Ask Lovable again" }).click();
       await h1("Lovable is writing the change");
       await shot("s19-lov-wait");
       await h1("Add Case studies to your menu?");
-      check("Lovable: both lines are on the screen before a yes", (await g.locator("[data-draft-lines] code").count()) === 2 && lv.code[lv.MENU].length === 4);
+      const both = g.locator("[data-draft-lines]");
+      check("Lovable: each change in plain words, its code behind one tap", /Case studies in your menu\s*Shows who visits your website/.test(await both.innerText()) && (await both.locator("code").count()) === 2 && !(await both.locator("code").first().isVisible()) && lv.code[lv.MENU].length === 4);
       await shot("s20-lov-read");
+      await both.getByRole("button", { name: "See the code" }).click();
+      check("Lovable: both lines whole", (await both.locator("code").allInnerTexts()).join().includes("<script") && (await both.locator("code").first().isVisible()));
+      await shot("s25-lov-code");
       await g.locator("[data-draft-yes]").click();
       await h1("Publish your website to show the link.");
       await g.locator("[data-publish-site]").click();
@@ -581,6 +600,35 @@ async function run() {
       await g.locator('[data-connect="lovable"]').waitFor();
       check("Lovable: out again, and as it was", JSON.stringify(lv.live) === JSON.stringify(lv.FILES));
       onLovable = false;
+
+      /* Wix: its own yes page, one press, and the website itself says the link is there. */
+      await g.waitForTimeout(60_000);
+      onWix = true;
+      web = page(WIX_HEAD, NAV());
+      await askApp("/api/integrations/site/built", { b: "wix", site: "quillfern.example" });
+      await g.goto(`${app.base}/?p=evidence&site=open`);
+      await g.locator('[data-connect="wix"]').waitFor();
+      await shot("s27-wix-connect");
+      await g.locator('[data-connect="wix"]').click();
+      await h1("Add Case studies to your menu");
+      check("Wix: nothing is added before the press", wx.disabled);
+      await shot("s28-wix-add");
+      await g.locator("[data-add-link]").click();
+      await h1("See Case studies on your website");
+      await shot("s29-wix-look");
+      await g.locator("[data-see-site][href]").waitFor();
+      const [wtab] = await Promise.all([c.waitForEvent("page"), g.locator("[data-see-site]").click()]);
+      await wtab.locator("nav").getByText("Case studies", { exact: true }).waitFor();
+      await h1("Case studies is on your website.");
+      await wtab.close();
+      await g.bringToFront();
+      await shot("s30-wix-on");
+      await g.locator("[data-off]").click();
+      await shot("s31-wix-off");
+      await g.locator("[data-off-yes]").click();
+      await g.locator('[data-connect="wix"]').waitFor();
+      check("Wix: disconnected, and the code is off", wx.disabled && wx.params.page === "");
+      onWix = false;
 
       /* Their own menu on the Proof page. */
       web = page(WF, NAV());
@@ -625,6 +673,7 @@ async function run() {
     } finally {
       await browser.close();
       await app.stop();
+      wx.stop();
     }
   }
 }

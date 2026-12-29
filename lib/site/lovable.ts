@@ -15,7 +15,7 @@ import { ClayMcp } from "../clay/mcp";
 import { ClayError } from "../clay/oauth";
 import { bodyOf, parseOwn } from "../ownKeys";
 import { LINK_WORDS } from "./menuScript";
-import { SiteProblem, type ChangedLine, type SiteBuilder, type SiteRef } from "./types";
+import { SiteProblem, type ChangedLine, type MoreLine, type SiteBuilder, type SiteRef } from "./types";
 
 export const SCOPES = ["offline", "projects:read", "projects:write", "lovable:mcp"] as const;
 const ISSUER = "https://lovable.dev/oauth";
@@ -129,8 +129,9 @@ function isLink(line: string, url: string): boolean {
  * way out: those same lines gone, and nothing else.
  */
 export function linesOf(diff: string, want: { way: "in"; url: string; line: string | null } | { way: "out"; lines: readonly ChangedLine[] }): ChangedLine[] {
-  const more = () => new SiteProblem("more");
-  const got: { file: string; line: string; add: boolean }[] = [];
+  const got: MoreLine[] = [];
+  let odd = false;
+  const strange = (file: string, line: string) => void ((odd = true), got.push({ file, line: line.trim().slice(0, 300) || "A part Merlin can’t read", add: null }));
   let file = "";
   let from = "";
   // Lines still to come in this part, by its own count: a header can't hide among them, nor a line among the headers.
@@ -140,42 +141,50 @@ export function linesOf(diff: string, want: { way: "in"; url: string; line: stri
     if (less > 0 || plus > 0) {
       const c = raw[0] ?? " ";
       if (c === "\\") continue;
-      if (c !== " " && c !== "+" && c !== "-") throw more();
+      if (c !== " " && c !== "+" && c !== "-") {
+        strange(file, raw);
+        [less, plus] = [0, 0];
+        continue;
+      }
       if (c !== "+") less--;
       if (c !== "-") plus--;
       if (c !== " ") got.push({ file, line: raw.slice(1).trim(), add: c === "+" });
-      if (less < 0 || plus < 0) throw more();
+      if (less < 0 || plus < 0) {
+        strange(file, "");
+        [less, plus] = [0, 0];
+      }
       continue;
     }
     const part = /^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@/.exec(raw);
     const head = /^(---|\+\+\+) (?:[ab]\/)?([^\t]+)/.exec(raw);
     if (part) {
-      if (!file) throw more();
+      if (!file) strange("", raw);
       [less, plus] = [Number(part[1] ?? 1), Number(part[2] ?? 1)];
     } else if (head?.[1] === "---") [from, file] = [head[2], ""];
     else if (head) {
+      file = head[2] === "/dev/null" ? from : head[2];
       // A file made, removed or renamed is more than a line.
-      if (head[2] !== from) throw more();
-      file = head[2];
-    } else if (/^(new file|deleted file|rename |copy |old mode|new mode|Binary|GIT binary)/.test(raw)) throw more();
+      if (head[2] !== from) strange(file, from === "/dev/null" ? "A new file" : head[2] === "/dev/null" ? "The whole file is gone" : `Renamed from ${from}`);
+    } else if (/^(new file|deleted file|rename |copy |old mode|new mode|Binary|GIT binary)/.test(raw)) strange(file, raw);
   }
-  if (less || plus) throw more();
+  if (less || plus) strange(file, "");
   const real = got.filter((x) => x.line);
+  // All that was not asked for goes with the refusal, so the member sees it.
+  const more = (fine: readonly MoreLine[]) => new SiteProblem("more", 0, real.filter((x) => !fine.includes(x)));
   if (want.way === "out") {
     const rest = want.lines.map((l) => `${l.file}\n${l.line}`);
-    for (const x of real) {
-      const i = x.add ? -1 : rest.indexOf(`${x.file}\n${x.line}`);
-      if (i < 0) throw more();
-      rest.splice(i, 1);
-    }
-    if (rest.length) throw more();
+    const fine = real.filter((x) => {
+      const i = x.add === false ? rest.indexOf(`${x.file}\n${x.line}`) : -1;
+      return i >= 0 && !!rest.splice(i, 1);
+    });
+    if (odd || rest.length || fine.length !== real.length) throw more(fine);
     return [...want.lines];
   }
-  if (real.some((x) => !x.add)) throw more();
-  const link = real.filter((x) => isLink(x.line, want.url));
-  const line = real.filter((x) => want.line && x.line === want.line && /(^|\/)index\.html$/.test(x.file));
-  if (link.length !== 1 || line.length !== (want.line ? 1 : 0) || real.length !== link.length + line.length) throw more();
-  return [...link, ...line].map(({ file, line }) => ({ file, line }));
+  const link = real.filter((x) => x.add && isLink(x.line, want.url)).slice(0, 1);
+  const line = real.filter((x) => x.add && want.line && x.line === want.line && /(^|\/)index\.html$/.test(x.file)).slice(0, 1);
+  const fine = [...link, ...line];
+  if (odd || !link.length || line.length !== (want.line ? 1 : 0) || real.length !== fine.length) throw more(fine);
+  return fine.map(({ file, line }) => ({ file, line }));
 }
 
 export const lovable: SiteBuilder = {

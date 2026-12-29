@@ -116,7 +116,7 @@ function Copy({ label, words, said }: { label: string; words: string; said: stri
     <div className="prf-copy">
       <span>
         <small>{label}</small>
-        <code>{words}</code>
+        <code className={words.startsWith("<script") ? "one" : undefined}>{words}</code>
       </span>
       <button type="button" className="m-btn m-btn-secondary" aria-label={`Copy: ${label}`} onClick={async () => ((ok) => toast(ok ? said : "Select the words to copy them", !ok))(await copyWords(words))}>
         Copy
@@ -146,6 +146,8 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
   const [err, setErr] = useState("");
   const [no, setNo] = useState(came === "failed" ? "That didn’t connect. Try again." : came === "cant" ? "Your website didn’t let Merlin connect." : "");
   const [busy, setBusy] = useState("");
+  /** What a builder changed that Merlin did not ask for: shown until their next press. */
+  const [more, setMore] = useState<NonNullable<At["more"]>>([]);
   /** A screen they opened themselves, over where they are. */
   const [over, setOver] = useState<"" | "question" | "steps">("");
   const [spot, setSpot] = useState<{ site: string; b: string | null; menu: string[] } | null>(null);
@@ -182,6 +184,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
     if (busy && busy !== "draft") return null;
     setBusy(op);
     setNo("");
+    setMore([]);
     const r = await api.siteDo(op, body);
     setBusy("");
     if (api.failed(r)) {
@@ -190,8 +193,9 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
       if (r.status === 409) void load();
       return null;
     }
-    if (op === "draft" && s?.at?.draft && r.at && !r.at.draft && r.at.step !== "hand") setNo(`${r.at.builder.name} didn’t make the change.`);
+    if (op === "draft" && s?.at?.draft && r.at && !r.at.draft && r.at.step !== "hand" && !r.at.more) setNo(`${r.at.builder.name} didn’t make the change.`);
     setS(r);
+    setMore(r.at?.more ?? []);
     onChange();
     return r;
   };
@@ -225,7 +229,7 @@ export function Site({ v, came, onChange, onBack, onNo }: { v: api.ProofView; ca
     return (
       <>
         {home}
-        <Connected key={s.at.step} {...p} at={s.at} reload={load} onDone={onBack} />
+        <Connected key={s.at.step} {...p} at={s.at} more={more} reload={load} onDone={onBack} />
       </>
     );
   if (!s.at && !s.built && !site)
@@ -334,10 +338,28 @@ const WHY: Record<NonNullable<At["why"]>, (name: string) => string> = {
   added: () => "",
   there: () => "",
 };
-function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & { at: At; reload: () => Promise<api.SiteView | undefined>; onDone: () => void }) {
+/** Everything a builder changed that Merlin did not ask for. It is refused already, and always open to read. */
+const MoreCard = ({ name, more }: { name: string; more: NonNullable<At["more"]> }) => (
+  <div className="prf-list pad prf-part" data-more>
+    <h2>{`${name} also changed this`}</h2>
+    <p>Merlin refused all of it.</p>
+    {more.map((l, i) => (
+      <div key={i} className="prf-copy">
+        <span>
+          <b>{l.add === null ? l.line : l.add ? "Added" : "Taken out"}</b>
+          {l.file ? <small>{l.file}</small> : null}
+          {l.add === null ? null : <code>{l.line}</code>}
+        </span>
+      </div>
+    ))}
+  </div>
+);
+function Connected({ s, at, site, busy, run, bad, pic: menu, reload, onDone, more }: Part & { more: NonNullable<At["more"]>; at: At; reload: () => Promise<api.SiteView | undefined>; onDone: () => void }) {
   const [sure, setSure] = useState(false);
   const [mine, setMine] = useState(false);
   const n = at.builder.name;
+  const else1 = more.length ? <MoreCard name={n} more={more} /> : null;
+  const pic = else1 ?? menu;
   /* Lovable writes the change itself, for the member's credits: taking it out again is their choice too. */
   const inCode = at.asks && at.step !== "add" && at.step !== "pick" && at.step !== "hand" && !at.out;
   const off = sure && inCode ? (
@@ -536,11 +558,38 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
     );
   if (at.step === "hand") {
     const same = at.why === "same";
+    if (at.asks && !same)
+      return (
+        <Duo pic={
+          <>
+            {else1}
+            <div className="prf-list pad prf-part">
+              <h2>{`Or ask in ${n}’s chat`}</h2>
+              <pre>{chatAsk({ url: s.link, line: null })}</pre>
+              <div className="cst-acts">
+                <CopyAsk words={chatAsk({ url: s.link, line: null })} second />
+              </div>
+            </div>
+          </>
+        }>
+          <h1>{WHY[at.why ?? "none"](n)}</h1>
+          <p className="prf-say">{at.why === "more" ? "Your website is as it was." : credits(n)}</p>
+          <div className="cst-acts">
+            <button type="button" className="m-btn m-btn-primary cst-b1" disabled={!!busy} onClick={() => void run("put")}>
+              {busy === "put" ? `Asking ${n}` : `Ask ${n} again`}
+            </button>
+            <button type="button" className="m-btn m-btn-secondary cst-b1" disabled={!!busy} onClick={() => void run("check")} data-check-site>
+              {busy === "check" ? "Checking" : "Check my website"}
+            </button>
+          </div>
+          {bad}
+          {off}
+        </Duo>
+      );
     return (
       <Duo pic={
         <div className="prf-list pad prf-part">
           <h2>{same ? "Point it at your Proof page" : "Add the menu link"}</h2>
-          {at.asks ? <pre>{chatAsk({ url: s.link, line: null })}</pre> : null}
           <Steps list={same ? ["Open your website’s menu where you edit it.", `Open the ${LINK_WORDS} link.`, "Paste the address.", "Publish your website."] : byHand(at.builder.key).menu.steps} />
           {same ? null : <Copy label="Link title" words={LINK_WORDS} said="The title is copied" />}
           <Copy label="Link" words={s.link} said="The address is copied" />
@@ -612,7 +661,9 @@ function Draft({ at, busy, run, bad, pic }: Pick<Part, "busy" | "run" | "bad" | 
       <Duo pic={pic}>
         <h1>{`${n} is writing the change`}</h1>
         <p className="prf-say">{never ? "You can close this page and come back." : "You check it before it is used."}</p>
-        <Skel rows={1} line="Writing the change" />
+        <div className="prf-gap">
+          <Skel rows={1} line="Writing the change" />
+        </div>
         {bad}
         <div className="cst-acts">{no}</div>
       </Duo>
@@ -621,15 +672,17 @@ function Draft({ at, busy, run, bad, pic }: Pick<Part, "busy" | "run" | "bad" | 
     <Duo pic={
       <div className="prf-list pad prf-part" data-draft-lines>
         <h2>{d.way === "out" ? "What goes" : "What is added"}</h2>
-        {d.lines!.map((l) => (
-          <div key={l.line} className="prf-copy">
-            <span>
-              <b>{l.line.startsWith("<script") ? "Shows who visits your website" : "The menu link"}</b>
-              <small>{l.file}</small>
-              <code>{l.line}</code>
-            </span>
-          </div>
-        ))}
+        <Got rows={d.lines!.map((l) => [true, l.line.startsWith("<script") ? "Shows who visits your website" : `${LINK_WORDS} in your menu`])} />
+        <HowThis label="See the code">
+          {d.lines!.map((l) => (
+            <div key={l.line} className="prf-copy">
+              <span>
+                <small>{l.file}</small>
+                <code>{l.line}</code>
+              </span>
+            </div>
+          ))}
+        </HowThis>
       </div>
     }>
       <h1>{d.way === "out" ? "Take the link out?" : `Add ${LINK_WORDS} to your menu?`}</h1>
@@ -851,7 +904,17 @@ function ByHand({ s, b, site, busy, run, bad, onCheck }: Part & { b: Built; onCh
           <h2>
             <BLogo b={h} /> Your request
           </h2>
-          <pre>{ask}</pre>
+          <pre>
+            {b.line ? (
+              <>
+                {ask.split(b.line)[0]}
+                <code className="one">{b.line}</code>
+                {ask.split(b.line)[1].replace(/^\n/, "")}
+              </>
+            ) : (
+              ask
+            )}
+          </pre>
         </aside>
       </div>
     );
@@ -874,10 +937,10 @@ function ByHand({ s, b, site, busy, run, bad, onCheck }: Part & { b: Built; onCh
     </div>
   );
 }
-function CopyAsk({ words }: { words: string }) {
+function CopyAsk({ words, second }: { words: string; second?: boolean }) {
   const toast = useToast();
   return (
-    <button type="button" className="m-btn m-btn-primary cst-b1" onClick={async () => ((ok) => toast(ok ? "The request is copied" : "Select the request to copy it", !ok))(await copyWords(words))} data-copy-ask>
+    <button type="button" className={`m-btn ${second ? "m-btn-secondary" : "m-btn-primary"} cst-b1`} onClick={async () => ((ok) => toast(ok ? "The request is copied" : "Select the request to copy it", !ok))(await copyWords(words))} data-copy-ask>
       Copy the request
     </button>
   );

@@ -23,7 +23,7 @@ import { siteConnectOn, siteLet } from "./flag";
 import { handOf } from "./hand";
 import { OUTCOMES, type Outcome } from "./menuScript";
 import { linkIn } from "./read";
-import { BY_HAND, CONNECTS, SiteProblem, type ByHandWhy, type BuilderKey, type ChangedLine, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
+import { BY_HAND, CONNECTS, SiteProblem, type ByHandWhy, type BuilderKey, type ChangedLine, type MoreLine, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
 import { lovable } from "./lovable";
 import { webflow } from "./webflow";
 import { wix } from "./wix";
@@ -67,6 +67,8 @@ export interface SiteView {
     asks?: true;
     /** `lines`: written, and theirs to accept. */
     draft?: { way: "in" | "out"; lines?: ChangedLine[] };
+    /** What the builder changed beside what it was asked for: all refused. Said in the answer that found it, and never kept. */
+    more?: MoreLine[];
     /** The next publish takes the link off and ends the connection. */
     out?: true;
     /** Merlin's line for it, theirs to paste, until it is found there. */
@@ -192,6 +194,7 @@ async function withSite(token: string | null, origin: string, work: (c: SiteConn
   if (!c || !x || !c.site) throw new EvidenceProblem("Connect your website first.", 409);
   let sealed = c.keys;
   let keep: ((c: SiteConn) => void) | null = null;
+  let more: MoreLine[] = [];
   try {
     const k = await keyNow(me.id, c, x);
     const key = k.key;
@@ -204,6 +207,7 @@ async function withSite(token: string | null, origin: string, work: (c: SiteConn
     // Merlin's link can't go in there: said once, and it is theirs to add by hand.
     const no = BY_HAND.find((k) => e instanceof SiteProblem && e.why === k);
     if (!no) throw said(e, x.name);
+    more = e instanceof SiteProblem ? e.more : [];
     keep = (d) => {
       // A draft to take the link out changes nothing of the link that is there.
       if (d.draft?.way !== "out") d.no = no;
@@ -213,7 +217,10 @@ async function withSite(token: string | null, origin: string, work: (c: SiteConn
   return T.mutate((d) => {
     const y = bookIn(d, me.id);
     if (y?.site?.keys === sealed) keep!(y.site);
-    return viewOf(d, me.id, origin);
+    const view = viewOf(d, me.id, origin);
+    // A long one is cut at 40, and says how many more there are.
+    if (view.at && more.length) view.at.more = [...more.slice(0, 40).map((l) => ({ ...l, line: l.line.slice(0, 300) })), ...(more.length > 40 ? [{ file: "", line: `${more.length - 40} more`, add: null }] : [])];
+    return view;
   });
 }
 
@@ -368,13 +375,14 @@ export const acceptSite = (token: string | null, yes: unknown, origin: string): 
       await x.draft.reject(key, c.site, w);
       return (d) => void delete d.draft;
     }
+    let more: MoreLine[] = [];
     const now = await x.draft.look(key, c.site, w, wantOf(c)).catch((e) => {
-      if (e instanceof SiteProblem && e.why === "more") return null;
+      if (e instanceof SiteProblem && e.why === "more") return void (more = e.more);
       throw e;
     });
     if (JSON.stringify(now) !== JSON.stringify(w.lines)) {
       await x.draft.reject(key, c.site, w).catch(() => undefined);
-      throw new SiteProblem("more");
+      throw new SiteProblem("more", 0, more);
     }
     await x.draft.accept(key, c.site, w);
     return (d) => {

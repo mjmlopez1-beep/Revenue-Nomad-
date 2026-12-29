@@ -57,6 +57,11 @@ export interface ChangedLine {
   line: string;
 }
 
+/** Something a builder changed that Merlin did not ask for. `add`: false: a line taken away. Null: `line` says itself what it is (a file made or renamed, a part that can't be read). */
+export interface MoreLine extends ChangedLine {
+  add: boolean | null;
+}
+
 /** A website Merlin can't connect: they add the link and the line themselves. */
 export interface SiteBuilt {
   /** A key of ./hand.ts HAND, or the name they typed. Null: they don't know. */
@@ -83,6 +88,8 @@ export class SiteProblem extends Error {
   constructor(
     public why: SiteWhy,
     public status = 0,
+    /** With "more": all of it, to show the member. Never kept. */
+    public more: MoreLine[] = [],
   ) {
     super(`website: ${why} ${status}`);
   }

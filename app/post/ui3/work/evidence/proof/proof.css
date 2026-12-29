@@ -259,5 +259,11 @@
 @media (min-width: 1024px) { .ui3 .prf-menu .m { gap: 14px; padding: 24px 18px; } .ui3 .prf-menu .m > span:last-child { gap: 8px 12px; } }
 .ui3 .prf-mform { display: block; padding-block: 14px 18px; }
 .ui3 .prf-list > div:has(> .prf-mform) ~ .prf-r, .ui3 .prf-list > .prf-r ~ div:has(> .prf-mform) { border-top: 1px solid #e6ece9; }
-.ui3 .cst [data-draft-lines] .prf-copy code { display: block; -webkit-line-clamp: none; max-height: none; overflow: visible; overflow-wrap: anywhere; }
-.ui3 .cst [data-draft-lines] .prf-copy b { display: block; font-weight: 650; }
+.ui3 .cst :is([data-draft-lines], [data-more]) .prf-copy code { display: block; -webkit-line-clamp: none; max-height: none; overflow: visible; overflow-wrap: anywhere; }
+.ui3 .cst :is([data-draft-lines], [data-more]) .prf-copy b { display: block; font-weight: 650; }
+/* a long line of code, folded to one: Copy still takes all of it */
+.ui3 .cst .prf-site code.one, .ui3 .cst .prf-copy code.one { display: block; max-width: 100%; margin: 2px 0 0; padding: 0; border: 0; background: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-line-clamp: none; }
+.ui3 .cst .prf-part pre code.one { margin: 8px 0; padding: 10px 14px; border-radius: 10px; background: #f1f5f3; }
+.ui3 .prf-gap { margin-top: 20px; }
+.ui3 [data-draft-lines] .how-this { margin-top: 12px; }
+.ui3 [data-draft-lines] .how-this-t { max-width: none; }
