@@ -585,8 +585,8 @@ interface Profile {
   booking?: string;
   /** The email their case study pages show, when it is not the one they sign in with (same place). */
   caseEmail?: string;
-  /** When clients they typed on case studies went on Merlin in the last day, for the day's limit on facts: times only, never which (lib/cases/named.ts). */
-  caseNamed?: string[];
+  /** When clients they named went on Merlin in the last day, for the day's limit on facts: times only, never which (lib/cases/named.ts). */
+  named?: string[];
   nameLog?: NameChange[];
   /**
    * Before Notifications: turned Crystal Ball off by email and Slack both (Your profile, or the radar
@@ -15894,7 +15894,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // What a profile keeps of a member's deals (their first note, reply and win, and Day 1's steps through a company and a
   // note) is their pipeline too: it leaves without them, and without the link people book them with (RN_CASES). The rest of the journey's marks stay, so no email goes out twice.
   const profiles = Object.fromEntries(
-    Object.entries(s.profiles).map(([id, { milestones: _m, booking: _b, caseEmail: _ce, caseNamed: _cn, journey, ...p }]) => {
+    Object.entries(s.profiles).map(([id, { milestones: _m, booking: _b, caseEmail: _ce, named: _n, journey, ...p }]) => {
       if (!journey) return [id, p];
       const { invited: _i, explore: _e, exploreCo: _c, draft: _d, start, ...j } = journey; // eslint-disable-line @typescript-eslint/no-unused-vars
       return [id, { ...p, journey: { ...j, ...(start ? { start: { at: start.at } } : {}) } }];

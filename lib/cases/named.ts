@@ -14,10 +14,15 @@ import { casesOn } from "./flag";
 
 const DAY = 86_400_000;
 
-/** When companies this member named went on Merlin in the last day, from a case study or Money: times only, never which. */
-export function namedToday(s: State, memberId: string, nowMs: number): number {
-  const money = (s.money?.[memberId] as { named?: string[] } | undefined)?.named;
-  return [...(s.profiles[memberId]?.caseNamed ?? []), ...(money ?? [])].filter((at) => nowMs - Date.parse(at) < DAY).length;
+/**
+ * When companies this member named went on Merlin in the last day: times only, never which. One list for every place a member
+ * names a client, so a day's limit counts them together: Money keeps its records to itself, and writes its times here (tallyNamed).
+ */
+const timesOf = (s: State, memberId: string, nowMs: number): string[] => (s.profiles[memberId]?.named ?? []).filter((at) => nowMs - Date.parse(at) < DAY);
+export const namedToday = (s: State, memberId: string, nowMs: number): number => timesOf(s, memberId, nowMs).length;
+/** `n` more went on now. */
+export function tallyNamed(s: State, memberId: string, n: number, nowMs: number): void {
+  if (n > 0) (s.profiles[memberId] ??= {}).named = [...timesOf(s, memberId, nowMs), ...Array.from({ length: n }, () => new Date(nowMs).toISOString())];
 }
 
 type Case = Pick<EvidenceCase, "status" | "review" | "clientNamed" | "clientName" | "clientSite" | "companyId" | "seatId">;
@@ -31,8 +36,5 @@ export const readyToName = async (): Promise<void> => (casesOn() ? T.warmSiteNam
 export function nameTyped(seed: Seed, s: State, memberId: string, was: Case | null | undefined, c: Case, nowMs: number): void {
   const now = casesOn() ? toldOf(c) : null;
   if (!now || now === toldOf(was) || T.testAccountIds(seed.members, s).has(memberId)) return;
-  const n = T.nameCompanies(seed, s, memberId, [{ name: c.clientName!, ...(c.clientSite ? { site: c.clientSite } : {}) }], nowMs, namedToday(s, memberId, nowMs));
-  if (!n) return;
-  const p = (s.profiles[memberId] ??= {});
-  p.caseNamed = [...(p.caseNamed ?? []).filter((at) => nowMs - Date.parse(at) < DAY), new Date(nowMs).toISOString()];
+  tallyNamed(s, memberId, T.nameCompanies(seed, s, memberId, [{ name: c.clientName!, ...(c.clientSite ? { site: c.clientSite } : {}) }], nowMs, namedToday(s, memberId, nowMs)), nowMs);
 }

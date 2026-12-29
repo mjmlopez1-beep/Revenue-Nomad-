@@ -188,7 +188,7 @@ export function useUi3Groups(nav2: NavItem2[], current: string | null, hrefOf: (
     // Coming soon pages are not in the menu at all (owner, Dec 22, 2026): each comes back the day the member can use it.
     const group = (keys: readonly string[]) => splitSoon(keys.map(mk).filter((x): x is U3Item => !!x)).live;
     const all = new Map(group([...new Set([...Object.keys(LABEL), ...nav2.map((n) => n.key)])]).map((x) => [x.key, x]));
-    return { main: group(cases ? mainKeys(true) : UI3_GROUP_KEYS.main), work: group(UI3_GROUP_KEYS.work), more: group(UI3_GROUP_KEYS.more), all };
+    return { main: cases ? group(mainKeys(true)) : group(UI3_GROUP_KEYS.main), work: group(UI3_GROUP_KEYS.work), more: group(UI3_GROUP_KEYS.more), all };
   }, [nav2, current, hrefOf, billing, cases, counts.companies, counts.warm, radarBadge, msgBadge, refBadge]);
 }
 

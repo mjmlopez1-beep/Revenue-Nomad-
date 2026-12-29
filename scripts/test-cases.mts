@@ -238,9 +238,9 @@ async function inProcess() {
     const seen = (await T.buildView(tok(who), { fresh: true })) as unknown as { companies: { name: string }[] };
     const theirs = seen.companies.filter((c) => c.name === "Quillfern Press");
     const vera = json(theirs).includes("mem_vera") || json(theirs).includes("Vera Tran");
-    check(`  ${who === "admin" ? "an admin" : "another member"} is not told who typed it, nor when it was named`, !vera && !json(seen).includes(T.UNNAMED_MEMBER) && !json(seen).includes("caseNamed") && !json(seen).includes("Leads got no reply") && (who !== "admin" || theirs.length === 1), theirs);
+    check(`  ${who === "admin" ? "an admin" : "another member"} is not told who typed it, nor when it was named`, !vera && !json(seen).includes(T.UNNAMED_MEMBER) && !json(seen).includes('"named":["') && !json(seen).includes("Leads got no reply") && (who !== "admin" || theirs.length === 1), theirs);
   }
-  check("  nor is anything of it in the log or the admin's export of members", !logged.some((x) => /quillfern/i.test(x)) && !json(await T.exportState()).includes("caseNamed"));
+  check("  nor is anything of it in the log or the admin's export of members", !logged.some((x) => /quillfern/i.test(x)) && !json(await T.exportState()).includes('"named":["'));
   await T.tableInternals.mutate((s) => void (s.companies = s.companies.filter((c) => c.name !== "Quillfern Press")));
   await S.saveStudy(V, { id: mb, headline: "Every lead gets a reply" }, {}, NOW);
   check("  one that an admin took off is not put back by another change to the case", !(await on("Quillfern Press")).length);
@@ -267,14 +267,14 @@ async function inProcess() {
   await S.saveStudy(V, { id: pc, client: { name: "harborline data" } }, {}, NOW);
   check("  one Merlin has is not added again", (await T.loadState()).companies.filter((c) => /^harborline data$/i.test(c.name)).length <= 1 && (await T.loadState()).companies.length <= many + 1);
   const { namedToday } = await import("../lib/cases/named");
-  const times = async () => (await T.loadState()).profiles.mem_vera?.caseNamed ?? [];
+  const times = async () => (await T.loadState()).profiles.mem_vera?.named ?? [];
   check("  the day's count has times only, and drops them a day later", (await times()).length >= 3 && (await times()).every((x) => /^\d{4}-/.test(x)) && namedToday(await T.loadState(), "mem_vera", NOW) === (await times()).length && namedToday(await T.loadState(), "mem_vera", NOW + 25 * 3_600_000) === 0, await times());
   const kept = await times();
-  await T.tableInternals.mutate((s) => void (s.profiles.mem_vera!.caseNamed = Array(149).fill(new Date(NOW).toISOString())));
+  await T.tableInternals.mutate((s) => void (s.profiles.mem_vera!.named = Array(149).fill(new Date(NOW).toISOString())));
   await S.saveStudy(V, { id: pc, client: { name: "Quillfern Tools" } }, {}, NOW);
   await S.saveStudy(V, { id: pc, client: { name: "Quillfern Works" } }, {}, NOW);
   check("  the 150th fact of a day is added, and past it the name is taken and stays theirs", (await on("Quillfern Tools")).length === 1 && !(await on("Quillfern Works")).length && (await S.listCases(V, {}, NOW)).cases.find((c) => c.id === pc)!.c.clientName === "Quillfern Works");
-  await T.tableInternals.mutate((s) => void (s.profiles.mem_vera!.caseNamed = kept));
+  await T.tableInternals.mutate((s) => void (s.profiles.mem_vera!.named = kept));
   const by = await M.saveEvidenceTool(await ctx("vera"), { client_name: "Fernhollow Works", problem: "Leads got no reply.", what_i_did: "Fixed the CRM.", results: [{ label: "Replies in a day", before: "10", after: "90", unit: "%", source: { kind: "report", what: "Your May report", when: "2026-05" } }] } as never);
   const fh = (await S.listCases(V, {}, NOW)).cases.find((c) => c.c.clientName === "Fernhollow Works")!;
   check("one their Claude saved waits for the member's check", by.saved === true && !(await on("Fernhollow Works")).length);
