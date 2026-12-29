@@ -112,7 +112,7 @@ export const YOURS_ONLY = "Add only a website that is yours.";
 export const NOTICE = "This website uses Merlin to see which companies visit, using your internet address to find the company, not the person. Turn on Do Not Track or Global Privacy Control in your browser and Merlin looks nothing up.";
 /** The email to whoever looks after the website, opened in the member's own mail. */
 export const mailWords = (p: { website: string; line: string; plain: string }): string =>
-  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line to every page of ${p.website}, just before </head>:\n\n${p.line}\n\nIf the website blocks scripts written in its pages, use this one instead:\n\n${p.plain}\n\nAdd this statement to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}`;
+  `mailto:?subject=${encodeURIComponent(`One line for ${p.website}`)}&body=${encodeURIComponent(`Hi,\n\nPlease add this line just before </head> on every page of ${p.website}:\n\n${p.line}\n\nUse this one if the website blocks scripts written in its pages:\n\n${p.plain}\n\nAdd this statement to the website's privacy page:\n\n${NOTICE}\n\nThank you.`)}`;
 /** What a member is told after "Add it", when Settings has nothing to show them (app/post/ui3/Looking.tsx addStep). */
 export const ADD_WORDS = {
   busy: "Looking for it",

@@ -11,7 +11,7 @@ import { SITES_UPDATED, sitesSaid, visitorsChange, visitorsInPolicy, visitorsPar
 import { OPENED_KEEP_DAYS } from "@/lib/pipeline";
 import { BACKUPS_GONE_DAYS, POLICY, policyStarted, POLICY_110, POLICY_111, POLICY_19, dayWords } from "@/lib/policy/core";
 import {
-  ASSISTANT, CALENDAR_READ, CASES_WHEN, CLAY_GETS, CLIENTS_ADDED, CLOSING, EVIDENCE, FIND_KEEPS, FIRECRAWL_PEOPLE, KEEP, MONEY_SETUP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP, SIGNED_BEFORE, SIGNED_HIDDEN, STEPS_ALL,
+  ASSISTANT, CALENDAR_READ, CASES_WHEN, CASE_PAGE_WHEN, CLAY_GETS, CLIENTS_ADDED, CLOSING, EVIDENCE, FIND_KEEPS, FIRECRAWL_PEOPLE, KEEP, MONEY_SETUP, NEVER_READ, NEVER_SELL, OWN_EMAIL, PEOPLE, PULSE_MAIL, RN_CARD_SAYS, RN_LOOKUP, SIGNED_BEFORE, SIGNED_HIDDEN, STEPS_ALL,
   anthropicGets, brandLine, callGiven, caseLink, changes112, chatgptLess, comingRows, evidenceMore, factsRead, fathomGets, granolaGets, DEAL_WHEN, lookMore, MONEY_WHEN, POD_DOES, said, type Said,
 } from "@/lib/policy/uses";
 import { CASE_LINK_111, CLOSING_111, EVIDENCE_111, KEEP_EVIDENCE_111, RN_LOOKUP_111, brandLine111, changes111, reads111, said111 } from "@/lib/policy/uses111";
@@ -249,7 +249,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
           <h3 className="df-h3">From you, when you are a member</h3>
           <ul className="df-bullets">
             <li>Your account: your email address, your name, {next ? "the sign-in links and codes Merlin emails you, and the date you agreed to this policy and its version" : "and the sign-in links and codes Merlin emails you"}.</li>
-            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, {now ? "your choices on emails and alerts, and, if you give them, the link to your booking page and the email your case studies show" : "and your choices on emails and alerts"}.</li>
+            <li>Your profile: your title, your function, your goal, the clients you serve and the kind of client you look for, {now ? "your choices on emails and alerts, and, once Evidence Bank asks for them and you give them, the link to your booking page and the email your case studies show" : "and your choices on emails and alerts"}.</li>
             <li>{next ? `${ZONE_LINE}, and scheduled emails reach you at the right hour` : ZONE_LINE}.</li>
             {full ? <li>{OWN_EMAIL}</li> : null}
             {next ? (
@@ -396,7 +396,7 @@ export function PrivacyView({ support, send = false, next = true, v19 = false, v
             <>
               <p className="cl-p">A member on Pro can send a prospect a link to one of their case studies. This is how it works for the member.</p>
               <ul className="df-bullets">
-                {(now ? [EVIDENCE.client, ...caseLink] : [EVIDENCE_111.client, ...CASE_LINK_111]).map((x) => (
+                {(now ? [EVIDENCE.client, ...caseLink, CASE_PAGE_WHEN] : [EVIDENCE_111.client, ...CASE_LINK_111]).map((x) => (
                   <li key={x}>{x}</li>
                 ))}
               </ul>
