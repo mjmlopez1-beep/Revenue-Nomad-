@@ -58,7 +58,7 @@ export function List({
         </div>}
         <button type="button" className="ms2-find" onClick={onFind}>
           <Ic n="search" />
-          <span>{bare ? "Find a person or message" : "Find a person or conversation"}</span>
+          <span>Find a person or conversation</span>
           <kbd>{mod} K</kbd>
         </button>
         <div className="ms2-filters" role="group" aria-label="Show">

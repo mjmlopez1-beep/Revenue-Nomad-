@@ -88,6 +88,10 @@
 .ms2 .ms2-sc:focus-visible { outline-offset: -3px; }
 .ms2-sc-in { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
 .ms2 .ms2-context { max-width: 640px; margin: 0 auto 4px; font-size: var(--m-fs-14); line-height: 20px; text-align: center; text-wrap: balance; color: var(--m-muted); }
+/* The page's own reset takes the margins of every line and heading: these three keep theirs, or the first line stands off centre on a wide screen. */
+.tp-app.ui3 .tp-main-page .ms2.ms2 .ms2-context { margin: 0 auto 4px; }
+.tp-app.ui3 .tp-main-page .ms2.ms2 .ms2-older { margin: 0 auto 4px; }
+.tp-app.ui3 .tp-main-page .ms2.ms2 .ms2-day { margin: 18px 0 10px; }
 .ms2 .ms2-older { margin: 0 auto 4px; font-size: var(--m-fs-12); line-height: 20px; color: var(--m-muted); }
 .ms2 .ms2-day, .ms2-newline { display: flex; align-items: center; gap: 12px; margin: 18px 0 10px; font: 700 var(--m-fs-12)/18px var(--m-f-text); color: var(--m-muted); }
 .ms2-day::before, .ms2-day::after, .ms2-newline::before { content: ""; flex: 1; height: 1px; background: var(--m-line); }

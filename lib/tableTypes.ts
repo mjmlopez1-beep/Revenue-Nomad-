@@ -677,6 +677,8 @@ export interface Me {
   ui3Hidden?: string[];
   /** Community in the look of Dec 28, 2026 (lib/ui3.ts comm3On, RN_COMM3). Left out while it is off. */
   comm3?: true;
+  /** The new Messages (lib/ui3.ts msg2On, RN_MSG2). Left out while it is off. */
+  msg2?: true;
   /** The one-screen Proposals is on (RN_PROPOSALS2, lib/proposals/flag.ts). Left out while it is off. */
   proposals2?: true;
   /** The two-page case studies are on (RN_CASES, lib/cases/flag.ts). Left out while off. */
@@ -1049,6 +1051,8 @@ export interface MessageRec {
   /** In a pod's thread: who wrote it (their first name), and their picture. */
   who?: string;
   pic?: Pic;
+  /** In a pod's thread: the writer's public member id, so two people with one first name never read as one. */
+  mate?: string;
   at: string;
   text: string;
   /** The viewer reported this message (it goes to the admins' review list). */
@@ -1057,6 +1061,18 @@ export interface MessageRec {
   removed?: boolean;
   /** The viewer's own messages: the id the page gave the note (message.send `cid`), so it knows which one landed. */
   cid?: string;
+  /** Merlin's own line in a pod (a proposal started): nobody takes it back here (RN_MSG2). */
+  sys?: true;
+  /** A company shared here (RN_MSG2), as this reader may see it. `text` then says the same in words. */
+  co?: SharedCo;
+}
+/** A company shared in a message. `locked`: this reader can't name it yet, so it carries its industry and size and nothing else. */
+export interface SharedCo {
+  id: string;
+  name: string;
+  locked?: true;
+  industry: string | null;
+  size: string | null;
 }
 
 /**
@@ -1076,7 +1092,8 @@ export interface ConversationRec {
   /** A team's shared thread (kind team): the team's id, for its space on Peers. */
   teamId?: string;
   /** A pod's group thread (Talk, lib/pods): its members by first name. `with` names the pod. */
-  pod?: { id: string; members: string[] };
+  /** `people` (RN_MSG2): everyone in it as the viewer may see them, the viewer too. `keeps`: the pod is at, or near, the most messages it keeps. */
+  pod?: { id: string; members: string[]; people?: { id: string; name: string; first: string; title: string; fn: string | null; pic: Pic; me?: true }[]; lead?: true; /** At, or near, the most Merlin keeps of it. */ keeps?: true };
   /** An intro ask from a pod-mate (kind pod): the line, and the answer once given. Free on every plan. */
   podAsk?: { line: string; status: "open" | "made" | "no"; mine: boolean };
   /** The other member: name, title and public id. Never their email or phone. */
@@ -1883,7 +1900,7 @@ export type Action =
   | { type: "message.start"; engagementId: string; text: string; cid?: string }
   /** Connect with a member listed in Referral partners (PartnersView.members): a conversation about no seat. `memberId` is a public id. */
   | { type: "message.connect"; memberId: string; text: string; cid?: string }
-  | { type: "message.send"; conversationId: string; text: string; cid?: string }
+  | { type: "message.send"; conversationId: string; text: string; cid?: string; /** A company to share, by its public id (RN_MSG2). `text` is then left out. */ share?: string }
   /** "Not now": closes it. The other side sees that they aren't taking intros right now. */
   | { type: "message.close"; conversationId: string }
   /** Block (or unblock) the other member: they can't start a conversation with the viewer, and this one closes. */

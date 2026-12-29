@@ -727,13 +727,23 @@ const PodsPageL = onDemand((loading) => dynamic(() => import("../pods/PodsPage")
 /** The address the app opened with when it names a pod (?p=pods&pod=<id>&pv=<screen>, or &join=<id>&link=<key>). It holds
  * through a remount of the page while the app settles, and ends with the member's first move inside Pods (podsOpenedDone). */
 let podsDone = false;
+/** The screen of a pod another page asked for (openPod), until Pods has drawn it and put it in the address. */
+let podAsked: URLSearchParams | null = null;
+/** Open Pods at one pod, on `pv` (a screen of pods/live.ts screenFromQuery; Overview without one). */
+export function openPod(openPage: (p: "pods") => void, id: string, pv?: "board" | "members" | "invite" | "talk" | "settings" | "start") {
+  podAsked = new URLSearchParams({ p: "pods", pod: id, ...(pv ? { pv } : {}) });
+  openPage("pods");
+}
+export const podWasAsked = () => !!podAsked;
 export const takeOpenedPods = (): URLSearchParams | null => {
+  if (podAsked) return podAsked;
   if (podsDone) return null;
   const q = new URLSearchParams(openedWith);
   return q.get("p") === "pods" ? q : null;
 };
 export const podsOpenedDone = () => {
   podsDone = true;
+  podAsked = null;
 };
 /** Pods in the look of Dec 28, 2026 (RN_COMM3): the same page, on Community's ground. */
 const Pods3L = onDemand((loading) => dynamic(() => import("../ui3/work/community/new/Pods3").then((m) => m.Pods3), { ssr: false, loading }), { wait: pageWait });

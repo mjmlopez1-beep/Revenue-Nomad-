@@ -14,6 +14,8 @@ export interface StoredMessage {
   removed?: boolean;
   /** The id the sender's page gave it: a retry with the same id is the same message (lib/messages.ts). */
   cid?: string;
+  /** A company shared (its internal id, lib/shareCo.ts). `text` never names it: each reader's words are made when it is read. */
+  co?: string;
 }
 
 /**

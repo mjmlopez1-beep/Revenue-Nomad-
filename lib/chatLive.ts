@@ -59,7 +59,9 @@ interface Chats {
   closures?: Record<string, unknown>;
 }
 const wordsBy = (member: string, was: { by: string }[] | undefined, now: { by: string }[]): "new" | "sent" => {
-  const came = now.slice(was?.length ?? 0);
+  // After the last one there was: a pod at the most messages it keeps is as long as before when one comes.
+  const last = was?.length ? now.lastIndexOf(was[was.length - 1]!) : -1;
+  const came = now.slice(last >= 0 ? last + 1 : was?.length ?? 0);
   return came.length && came.every((m) => m.by === member) ? "sent" : "new";
 };
 /** What each side of a changed conversation is told. The side that was blocked is told nothing, and nobody that the other one read it. */
