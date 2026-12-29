@@ -202,11 +202,11 @@ async function main() {
   console.log("\n3. The picker's page");
   const page = await call(R.page.GET, req(new URL(p1).pathname + new URL(p1).search, VERA));
   const html = await page.text();
-  const d = JSON.parse(/id="d">([^<]*)</.exec(html)![1]) as Record<string, unknown>;
-  check("it holds the short key, the picker's key and the project's number", d.token === "ACCESS-REFRESH-vera-secret" && d.key === "PICKER-KEY-test" && d.app === "123456789012" && d.most === 10 && d.back === "/onboard?s=2", d);
+  const d = Object.fromEntries([...html.matchAll(/ data-(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]])) as Record<string, unknown>;
+  check("it holds the short key, the picker's key and the project's number", d.token === "ACCESS-REFRESH-vera-secret" && d.key === "PICKER-KEY-test" && d.app === "123456789012" && d.most === "10" && d.back === "/onboard?s=2", d);
   check("never the lasting key, never stored by the browser", !html.replace("ACCESS-REFRESH-vera-secret", "").includes("REFRESH") && page.headers.get("cache-control") === "no-store");
   check("the short key was asked for drive.file alone", calls.filter((c) => c.form?.get("grant_type") === "refresh_token").every((c) => c.form!.get("scope") === FILE));
-  check("no script stands in the page", !/<script(?![^>]*(?:src=|application\/json))/.test(html) && !/ on\w+=/.test(html));
+  check("no script stands in the page", !/<script(?![^>]*src=)/.test(html) && !/ on\w+=/.test(html));
   check("another member can't open it", to(await call(R.page.GET, req(new URL(p1).pathname + new URL(p1).search, MARCUS))) === `${ORIGIN}/`);
   const js = await (await call(R.script.GET, null)).text();
   check("the script uses Google's picker as documented", ["setAppId", "setOAuthToken", "setDeveloperKey", "MULTISELECT_ENABLED", "setMaxItems", "https://apis.google.com/js/api.js"].every((x) => js.includes(x)) && !!new Function(js));

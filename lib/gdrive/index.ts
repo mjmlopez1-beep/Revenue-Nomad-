@@ -19,19 +19,18 @@ import { exchangeCode, GoogleError, isGone, refreshAccess, revoke } from "../goo
 import { googleConfigured } from "../google/config";
 import { seal, unseal } from "../google/crypto";
 import type { GoogleLink } from "../google/types";
-import { DRAFT_DAYS } from "../moneySow/draft";
+import { dropDraftsIn, waitingIds } from "../moneySow/store";
 import { READ_MAX_BYTES } from "../proposals/reader";
 import { functionOf } from "../tableFields";
 import { ActionError, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type State } from "../table";
 import { canRead, driveBytes, driveMeta, driveUrl, EXPORTS, GID, PICK_KINDS, pickerKey, projectNumber } from "./google";
 import { reader, type ReadAnswer } from "./reader";
-import { DRIVE_FILES_MAX, DRIVE_FROM, DRIVE_PICK_MAX, driveIn, driveOf, driveOn, dropDrive, SCOPE_DRIVE_FILE, tallyIn, type DriveBook, type DriveFile, type DriveFrom } from "./types";
+import { DRIVE_FILES_MAX, DRIVE_FROM, DRIVE_PICK_MAX, driveIn, driveOf, driveOn, dropDriveKey, SCOPE_DRIVE_FILE, tallyIn, type DriveBook, type DriveFile, type DriveFrom, type WithDrive } from "./types";
 import { DRIVE_NO } from "./words";
 
 export { driveOn } from "./types";
 
 const TTL_MS = 10 * 60_000;
-const DAY_MS = 86_400_000;
 export const DRIVE_STATE_COOKIE = "rn_drive_state";
 export const PICK_PATH = "/api/integrations/google/drive/page";
 
@@ -208,7 +207,7 @@ export async function picked(token: string | null, k: unknown, ids: unknown, now
   if (list.length > DRIVE_PICK_MAX) throw new ActionError(DRIVE_NO.most(DRIVE_PICK_MAX));
   if (!keyOk(b)) return { back: `${trip.back}#rn-drive=failed` };
   // A file whose client was kept, or still waits to be checked, is not read again. One whose draft was dropped or is past its 14 days is.
-  const waits = new Set((w.s.money?.[w.m.id]?.drafts ?? []).filter((d) => nowMs - Date.parse(d.at) < DRAFT_DAYS * DAY_MS).map((d) => d.id));
+  const waits = waitingIds(w.s, w.m.id, nowMs);
   const had = new Set((b.files ?? []).filter((f) => f.kept || (f.draft && waits.has(f.draft))).map((f) => f.gid));
   const at = iso(nowMs);
   const got = await Promise.all(
@@ -308,8 +307,7 @@ async function settle(memberId: string, f: DriveFile, to: Partial<DriveFile> & P
     const x = driveOf(d, memberId)?.files?.find((y) => y.id === f.id);
     if (!x) {
       // Disconnected while it was read: its draft goes the way the others went.
-      const money = d.money?.[memberId];
-      if (to.draft && money?.drafts) money.drafts = money.drafts.filter((y) => y.id !== to.draft);
+      if (to.draft) dropDraftsIn(d, memberId, new Set([to.draft]));
       return null;
     }
     delete x.code;
@@ -386,6 +384,20 @@ export async function later(token: string | null): Promise<void> {
   const w = await who(token);
   if (!w) throw new ActionError(DRIVE_NO.signin);
   await T.mutate((d) => void (driveIn(d, w.m.id).no ??= iso(Date.now())));
+}
+
+/**
+ * Everything from Drive goes: the key (given back, sealed), the list, and its drafts still unchecked. A client the member kept
+ * is theirs and stays. Inside a save.
+ */
+function dropDrive(s: State, id: string, nowIso: string): string | null {
+  const b = driveOf(s, id);
+  if (!b) return null;
+  const t = dropDriveKey(s, id);
+  const mine = new Set((b.files ?? []).flatMap((f) => (!f.kept && f.draft ? [f.draft] : [])));
+  dropDraftsIn(s, id, mine);
+  (s as WithDrive).gdrive![id] = { ...(b.tally ? { tally: b.tally } : {}), no: nowIso };
+  return t;
 }
 
 /** Another of the member's permissions on the same Google app. Google takes a grant back whole, so while one stands Merlin only forgets this key. */

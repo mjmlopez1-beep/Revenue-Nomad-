@@ -78,24 +78,6 @@ export function dropDriveKey(s: State, id: string): string | null {
   if (b) delete b.key;
   return t;
 }
-/**
- * Everything from Drive goes: the key (given back, sealed), the list, and its drafts still unchecked. A client the member kept
- * is theirs and stays. Inside a save.
- */
-export function dropDrive(s: State, id: string, nowIso: string): string | null {
-  const b = driveOf(s, id);
-  if (!b) return null;
-  const t = dropDriveKey(s, id);
-  const mine = new Set((b.files ?? []).filter((f) => !f.kept && f.draft).map((f) => f.draft));
-  const money = s.money?.[id];
-  if (mine.size && money?.drafts) {
-    money.drafts = money.drafts.filter((d) => !mine.has(d.id));
-    if (!money.drafts.length) delete money.drafts;
-  }
-  (s as WithDrive).gdrive![id] = { ...(b.tally ? { tally: b.tally } : {}), no: nowIso };
-  return t;
-}
-
 /** Health's rows: counts only, never who, which file or which client. None until a member has picked or connected. */
 export function driveRows(s: State): { label: string; n: number }[] {
   const all = Object.values((s as WithDrive).gdrive ?? {});

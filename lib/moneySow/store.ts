@@ -6,7 +6,7 @@ import { bookIn } from "../moneyStore";
 import type { SowDraft } from "../moneyTypes";
 import { monthOf } from "../proposals/aiUsage";
 import { tableInternals as T, type State } from "../table";
-import { SOW_DRAFTS_MAX, sweepDrafts } from "./draft";
+import { DRAFT_DAYS, SOW_DRAFTS_MAX, sweepDrafts } from "./draft";
 import { readsOf, siteReads, SOW_READS_MAX, SOW_SITE_READS_MAX } from "./reads";
 
 /** The one yes, kept with its time. Inside a save. */
@@ -47,4 +47,14 @@ export function addDraftsIn(d: State, memberId: string, drafts: readonly SowDraf
   }
   if (list.length) b.drafts = list;
   return left;
+}
+
+/** The drafts still to be checked, by id. */
+export const waitingIds = (s: State, memberId: string, nowMs: number): Set<string> => new Set((s.money?.[memberId]?.drafts ?? []).filter((d) => nowMs - Date.parse(d.at) < DRAFT_DAYS * 86_400_000).map((d) => d.id));
+/** Unchecked drafts go: the member let go of where they came from. Inside a save. */
+export function dropDraftsIn(d: State, memberId: string, ids: ReadonlySet<string>): void {
+  const b = d.money?.[memberId];
+  if (!ids.size || !b?.drafts) return;
+  b.drafts = b.drafts.filter((x) => !ids.has(x.id));
+  if (!b.drafts.length) delete b.drafts;
 }
