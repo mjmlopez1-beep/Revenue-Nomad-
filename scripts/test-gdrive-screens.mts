@@ -61,6 +61,7 @@ for (const [key, w] of [["ob", 1440], ["phone", 390]] as const)
   await part(`set-up at ${w}`, async () => {
     const p = await step2(key, w);
     check(`set-up at ${w}: "Analyze Google Drive", Connect and Upload files`, /^Analyze Google Drive\s+Pick your client agreements\.\s+Connect\s+Upload files$/.test((await text(p, "[data-drive-offer]")).trim()), await text(p, "[data-drive-offer]"));
+    check(`set-up at ${w}: its picture has no "Example" label`, !/\bExample\b/.test(await text(p, "main")));
     await wide(`set-up's offer at ${w}`, p);
     await picks(p, "[data-drive-offer]", THREE);
     await p.waitForSelector("[data-drive-step=ask]");
@@ -72,6 +73,9 @@ for (const [key, w] of [["ob", 1440], ["phone", 390]] as const)
     check(`set-up at ${w}: each with its role and pay`, rows.length === 3 && /Coppervale Health[\s\S]*Fractional CRO[\s\S]*Since Apr 2026[\s\S]*\$6,500 a month/.test(rows[0]), rows);
     check(`set-up at ${w}: signed for 12 months, and when it drops`, (await p.locator("[data-signed]").getAttribute("data-signed")) === "$107,500" && (await text(p, ".gd-drop")) === "Signed pay drops in March.");
     await wide(`set-up's check at ${w}`, p);
+    const amounts = await p.locator(".gd-bars b").allInnerTexts();
+    check(`set-up at ${w}: the chart says each amount`, amounts.join() === "$15.5K,$11.5K,$5K,$0", amounts);
+    check(`set-up at ${w}: what fits is two short lines`, ((t) => t.length === 2 && /^\d+ compan(y fits|ies fit) your ideal client\.$/.test(t[0]) && /^None is hiring a Sales leader today\.$/.test(t[1]))((await p.locator(".as-big .as-line").allInnerTexts()).map((t: string) => t.trim())), await p.locator(".as-big").innerText());
     // One client is wrong: taken off, it is not in Money.
     await p.locator(".as-client .as-x").nth(1).click();
     await p.waitForFunction(() => document.querySelector("[data-signed]")?.dataset.signed === "$95,500").catch(() => null);

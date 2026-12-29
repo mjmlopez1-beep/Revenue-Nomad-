@@ -124,6 +124,8 @@ export function FileRow({ x, found, onType, still }: { x: Item; found?: FoundCli
   );
 }
 
+/** "$10.5K", over the first bar of each new amount. */
+const inK = (cents: number) => (cents >= 100_000 ? `$${Number((cents / 100_000).toFixed(1))}K` : `$${Math.round(cents / 100)}`);
 /** What is signed, month by month. A month with nothing signed is marked, never empty. */
 export function SignedBars({ s, h = 110, head = true }: { s: SignedPay; h?: number; head?: boolean }) {
   const top = Math.max(...s.months.map((m) => m.cents), 1);
@@ -135,9 +137,11 @@ export function SignedBars({ s, h = 110, head = true }: { s: SignedPay; h?: numb
           <strong>{s.total}</strong>
         </>
       ) : null}
-      <div className="gd-bars" style={{ height: h }} role="img" aria-label={`${DRIVE_UI.signed}: ${s.total}`}>
+      <div className={head ? "gd-bars said" : "gd-bars"} style={{ height: h }} role="img" aria-label={`${DRIVE_UI.signed}: ${s.total}`}>
         {s.months.map((m, i) => (
-          <i key={i} className={m.cents ? undefined : "no"} style={{ height: m.cents ? `${Math.max(6, (m.cents / top) * 100)}%` : "62%" }} />
+          <i key={i} className={m.cents ? undefined : "no"} style={{ height: m.cents ? `${Math.max(6, (m.cents / top) * 100)}%` : "62%" }}>
+            {head && m.cents !== s.months[i - 1]?.cents ? <b>{inK(m.cents)}</b> : null}
+          </i>
         ))}
       </div>
       <div className="gd-mo" aria-hidden="true">

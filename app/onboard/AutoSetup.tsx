@@ -68,7 +68,7 @@ import { DRIVE_UI } from "@/lib/gdrive/words";
 import { CoTile } from "../post/ui3/work/CoTile";
 import { RN_FOUND_LINE, RnSheet, rnFound, useRnLink } from "@/app/post/rnlink/RnLink";
 import {
-  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLine, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn,
+  NAME_RULE, QUICK_CLIENTS, signsWords, startDraft, startFromDraft, auditPreview, previewLines, icpParts, icpOfChips, auditProposal, chipKey, cleanRoles, clientOn, coKey, confirmPlan, linkName, looksLikeSite, shownTitle, whenWords, claimedFn,
   type AuditPicks, type ClientPick, type RoleRow,
   type AuditInput,
 } from "./audit";
@@ -1342,10 +1342,19 @@ export default function AutoSetup({ view, act, onDone, onSkip, viewReady = true,
                   Crystal Ball preview
                 </span>
                 <p className="as-big">
-                  <span>{pv ? previewLine(pv, icpParts(icpOfChips(pr.chips))) : "Counting the companies that fit"}</span>
+                  {(pv ? previewLines(pv, icpParts(icpOfChips(pr.chips))) : ["Counting the companies that fit"]).map((line) => (
+                    <span key={line} className="as-line">
+                      {line}{" "}
+                    </span>
+                  ))}
                 </p>
                 {pv ? (
                   <ul className="as-gets">
+                    {pv.outside && !pv.hiring && pv.match > 0 ? (
+                      <li>
+                        <strong className="m-num">{pv.outside.toLocaleString("en-US")}</strong> {pv.outside === 1 ? "company outside your ideal client is" : "companies outside your ideal client are"} hiring
+                      </li>
+                    ) : null}
                     {pv.view && pv.view.n && (pv.hiring > 0 || pv.match > 0) ? (
                       <li>
                         Your first saved view: {signsWords(pr.fn)} (<span className="m-num">{pv.view.n.toLocaleString("en-US")}</span>)

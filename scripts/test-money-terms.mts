@@ -74,7 +74,7 @@ const facts = (s: MoneySource) => Object.fromEntries(one(s).facts.map((f) => [f.
   const about = tap(larch, { op: "setTerm", client: larch.clients[0].id, term: larch.clients[0].terms[0].id, set: { shareAbout: "$2,500" } });
   eq("Larch: with about how much, it is forecast and never committed", about.ok && read(about.source), { committed: "0 0 0 0 0 0", forecast: "2500 2500 2500 2500 2500 2500", once: "0 0 0 0 0 0" });
   check("Larch: no sentence says $0", !/\$0\b/.test(flat({ ...moneyPage(larch), source: null, now: null, tiles: null, goal: null, months: null })), flat({ ...moneyPage(larch), source: null, now: null, tiles: null, goal: null, months: null }).match(/.{80}\$0\b.{40}/g));
-  eq("nothing at all is asked for", no({ kind: "retainer", amount: 0 }), "amount: Type what Oakline Foods pays you, like $8,500.");
+  eq("nothing at all is asked for", no({ kind: "retainer", amount: 0 }), "amount: Type what you earn from Oakline Foods, like $8,500.");
   eq("a share taken off a fee of nothing is asked for", ((r) => (r.ok ? "saved" : r.say))(tap(larch, { op: "setTerm", client: larch.clients[0].id, term: larch.clients[0].terms[0].id, set: { share: null } })), "Type what they pay, like 10% of revenue.");
   const plan = renewalPlan(larch, { op: "renewalPlan", client: larch.clients[0].id, choice: "same" });
   check("Larch: the renewal helper offers a retainer to price", plan.ok && plan.plan.choices.length === 1, plan);

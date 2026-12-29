@@ -543,27 +543,18 @@ export interface AuditPreview {
 }
 const COUNT_WORDS = ["", "it", "both", "all three", "all four"];
 /**
- * The preview in one line that adds up, and promises only what Crystal Ball lists on day one: the
- * companies that fit and are hiring in the member's function now; else those that fit, saying none is
- * hiring for them yet and where the nearest set is (roles in their function outside the ideal client,
- * else the first saved view); else (none fit every part of the ideal client yet) how many the first
- * saved view holds. `parts`: how many of industry, size, revenue and country the ideal client sets.
+ * The preview in one or two short lines that add up, one fact a line (owner, Dec 29, 2026), and promises only what Crystal Ball
+ * lists on day one: the companies that fit and are hiring in the member's function now; else those that fit, saying none is
+ * hiring for them today; else (none fit every part of the ideal client yet) how many the first saved view holds. `parts`: how
+ * many of industry, size, revenue and country the ideal client sets. The nearest set is in the list under it (AutoSetup.tsx).
  */
-export function previewLine(pv: Pick<AuditPreview, "match" | "hiring" | "view"> & Partial<Pick<AuditPreview, "fn" | "outside">>, parts: number): string {
+export function previewLines(pv: Pick<AuditPreview, "match" | "hiring" | "view"> & Partial<Pick<AuditPreview, "fn">>, parts: number): string[] {
   const n = (x: number) => x.toLocaleString("en-US");
   // Home's words for the same number (lib/countRules.ts hiringLine).
-  if (pv.hiring > 0) return `${hiringLine({ companies: pv.hiring, fn: pv.fn ?? null, icp: parts > 0 })}. Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`;
-  if (pv.match > 0) {
-    const near = pv.outside
-      ? ` ${pv.outside === 1 ? "1 company outside your ideal client is hiring. It is" : `${n(pv.outside)} companies outside your ideal client are hiring. They are`} in Crystal Ball, under Role posted.`
-      : pv.view?.n
-        ? ` Your first saved view lists ${n(pv.view.n)} that may need ${pv.fn ?? "you"} next.`
-        : "";
-    return `${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}. None is hiring${leaderWords(pv.fn)} right now; Crystal Ball adds one the day it opens.${near}`;
-  }
+  if (pv.hiring > 0) return [`${hiringLine({ companies: pv.hiring, fn: pv.fn ?? null, icp: parts > 0 })}.`, `Crystal Ball lists ${pv.hiring === 1 ? "it" : "them"} today.`];
+  if (pv.match > 0) return [`${pv.match === 1 ? "1 company fits" : `${n(pv.match)} companies fit`}${parts > 0 ? " your ideal client" : ""}.`, `None is hiring${leaderWords(pv.fn)} today.`];
   const all = COUNT_WORDS[Math.min(4, Math.max(1, parts))];
-  const most = pv.view?.n ? ` ${n(pv.view.n)} match most of it, saved as your first view.` : "";
-  return `None match ${all} yet.${most}`;
+  return [`None match ${all} yet.`, ...(pv.view?.n ? [`${n(pv.view.n)} match most of it, saved as your first view.`] : [])];
 }
 /** How many of the ideal client's four parts (industry, size, revenue, country) are set. */
 export const icpParts = (icp: Icp | null) => (icp ? [icp.industries, icp.employees, icp.revenue, icp.countries].filter((x) => x.length).length : 0);

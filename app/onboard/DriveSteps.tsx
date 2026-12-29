@@ -19,7 +19,6 @@ const TYPED = 8;
 
 const Example = () => (
   <aside className="gd-exside" aria-hidden="true">
-    <span className="gd-tag">Example</span>
     <div className="gd-ex">
       <div className="gd-ex-p">
         <b>Services agreement</b>
