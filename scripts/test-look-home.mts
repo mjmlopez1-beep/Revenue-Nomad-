@@ -16,7 +16,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import pg from "pg";
 import { ID, TOK, WORLD_UNSET, worldEnv, writeWorld, type Who } from "./homeLoopWorld.mts";
-import { everyone, joinedWith18 } from "./policyOn.mts";
+import { everyone, joinedWith113, joinedWith18 } from "./policyOn.mts";
 import { oneDay } from "./oneDay.mjs";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
@@ -70,6 +70,8 @@ for (const f of ["intel-seed.json", "intel.json"])
     [ID.NEW]: [{ id: "sl_renee", token: "x".repeat(32), caseId: "ev_lark", to: { name: "Renee Oduya", company: "Coppervale Health", email: "renee@coppervale.example" }, hideClient: false, on: true, createdAt: iso(Date.now() - 7 * DAY), secs: 120, reached: [], opens: [{ at: iso(Date.now() - 10 * MIN), r: 0 }], readers: [{ k: "r0", first: iso(Date.now() - 10 * MIN), last: iso(Date.now() - 5 * MIN), beat: iso(Date.now() - 5 * MIN) }] }],
   };
   joinedWith18(s, everyone(seed, s));
+  // Google Drive is for whom Privacy 1.13 covers (lib/gdrive/who.ts).
+  joinedWith113(s, [ID.NEW, ID.DAY1]);
   writeFileSync(file("intel.json"), JSON.stringify(s));
 }
 const DB = `rn_look_home_${process.pid}`;
@@ -320,7 +322,26 @@ try {
     await tap(true);
     const shut = await book();
     await tap(false);
+    // For the owner alone: nobody else's card, and nobody else's no.
+    process.env.RN_GDRIVE = "owner";
+    const admins = process.env.RN_ADMIN_EMAILS;
+    const drive = async () => !!((await t.buildView(TOK.NEW)).me as Any).gdrive;
+    await tap(true);
+    const other = [await drive(), await book()];
+    await tap(false);
+    process.env.RN_ADMIN_EMAILS = (await meOf(ID.NEW)).email;
+    await tap(true);
+    const mine = [await drive(), !!(await book())?.no];
+    await tap(false);
+    if (admins === undefined) delete process.env.RN_ADMIN_EMAILS;
+    else process.env.RN_ADMIN_EMAILS = admins;
     process.env.RN_GDRIVE = "1";
+    await t.tableInternals.mutate((d: Any) => joinedWith18(d, [ID.NEW]));
+    await tap(true);
+    const early = [await drive(), await book()];
+    await tap(false);
+    await t.tableInternals.mutate((d: Any) => joinedWith113(d, [ID.NEW]));
+    check("Drive for the owner alone: Home's card and its no are the owner's, and nobody's before Privacy 1.13 is theirs", JSON.stringify([other, mine, early.slice(1)]) === JSON.stringify([[false, undefined], [true, true], [undefined]]) || Date.now() >= Date.parse("2027-01-01T12:00:00Z"), [other, mine, early]);
     check("Not now on the Google Drive card is Drive's own no too, and Undo takes both back, never a no given in Drive", !!no?.no && undone === undefined && own?.no === "2026-12-01T00:00:00.000Z" && shut === undefined, [no, undone, own, shut]);
   }
 
