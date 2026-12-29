@@ -210,7 +210,7 @@ export function indeedRow(j: Obj, at: string, q: number, employment?: string): S
 const byLabel = (r: ShelfRow): boolean => !!r.employment && !titleSaysWork(r.title);
 /** An ordinary job under a wrong label, as most of those are. Until its text is read the row waits: only a full one is ever given to the scan. */
 const wrongLabel = (r: ShelfRow): string | null =>
-  !byLabel(r) ? null : /(?:\/yr|\ba year)\b/i.test(r.salary ?? "") ? "a yearly salary" : !isDirectorPlus(r.title) ? "not a leader" : r.full ? labelOnly(r.text) : null;
+  !byLabel(r) ? null : /(?:\/yr|\ba year)\b/i.test(r.salary ?? "") ? "a yearly salary" : !isDirectorPlus(r.title) ? "not a leader" : r.full ? labelOnly(r.text, r.title) : null;
 /** Why a row is not one for Merlin, before the scan's own screen; null when it may go on. */
 export function rowSkip(r: ShelfRow): string | null {
   if (!r.company) return "no employer named";

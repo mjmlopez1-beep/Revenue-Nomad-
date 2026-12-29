@@ -1,5 +1,5 @@
 /**
- * Client agreements from Google Drive (lib/gdrive, RN_GDRIVE; off: 404). The member's own cookie only.
+ * Client agreements from Google Drive (lib/gdrive, RN_GDRIVE; off, or not on for this member: 404). The member's own cookie only.
  *
  * GET   DriveView: connected, the files they picked and what each became. Asked while files are read, so it reads what is in memory.
  * POST  { op: "picked", k, ids }        from the picker's page. { back }: where to go now
@@ -9,9 +9,10 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
-import { disconnectDrive, driveOn, driveView, later, picked, readDrive } from "@/lib/gdrive";
+import { disconnectDrive, driveHere, driveView, later, picked, readDrive } from "@/lib/gdrive";
 import { DRIVE_NO, DRIVE_SAY, READ_ASK } from "@/lib/gdrive/words";
 import { publicOrigin } from "@/lib/mcp/http";
+import { ownerPage } from "@/lib/ownerFirst";
 import { ownKeys, parseOwn } from "@/lib/ownKeys";
 import { limited } from "@/lib/rateLimit";
 import { ActionError, AS_MEMBER_SAY, isAdmin, memberForToken } from "@/lib/table";
@@ -25,14 +26,16 @@ const ok = (v: unknown) => NextResponse.json(v, { headers: noStore });
 /** As for uploads (app/api/money/sow): a pick of ten, each asked again after the yes, and two more. */
 const FILES_PER_10_MIN = 40;
 
-export const GET = guarded(async (req: NextRequest) => {
-  if (!driveOn()) return fail("Not found.", 404);
+export const GET = guarded((req: NextRequest) => ownerPage(req, () => get(req)));
+async function get(req: NextRequest): Promise<NextResponse> {
+  if (!(await driveHere(req.cookies.get(COOKIE)?.value ?? null))) return fail("Not found.", 404);
   const view = await driveView(req.cookies.get(COOKIE)?.value ?? null);
   return view ? ok({ view }) : fail(DRIVE_NO.signin, 401);
-});
+}
 
-export const POST = guarded(async (req: NextRequest) => {
-  if (!driveOn()) return fail("Not found.", 404);
+export const POST = guarded((req: NextRequest) => ownerPage(req, () => post(req)));
+async function post(req: NextRequest): Promise<NextResponse> {
+  if (!(await driveHere(req.cookies.get(COOKIE)?.value ?? null))) return fail("Not found.", 404);
   const origin = req.headers.get("origin");
   if (origin && origin !== publicOrigin(req) && origin !== req.nextUrl.origin) return fail("That request didn't come from a Merlin page. Reload the page and try again.", 403);
   const token = req.cookies.get(COOKIE)?.value ?? null;
@@ -70,4 +73,4 @@ export const POST = guarded(async (req: NextRequest) => {
     if (e instanceof ActionError) return fail(e.message, e.message === DRIVE_NO.signin ? 401 : 400);
     throw e;
   }
-});
+}

@@ -1,6 +1,6 @@
 /**
  * The new Pipeline and Money for the owner's own account first: RN_PIPE2=owner, RN_MONEY=owner, RN_BI=owner (each beside =1, on
- * for everyone; anything else is off). RN_MONEY_BUILD=owner is a fourth, on top of them.
+ * for everyone; anything else is off). RN_MONEY_BUILD=owner is a fourth, on top of them. RN_GDRIVE=owner (lib/gdrive) is on its own.
  *
  * A switch that says "owner" is off everywhere (lib/pipeline.ts pipe2On, moneyOn, biOn), and on only inside `asOwner`. These
  * go inside it, and only for the owner's own member record (lib/table.ts isOwner: the first address in RN_ADMIN_EMAILS):
@@ -14,6 +14,10 @@
  *
  *   their clients   whether the owner's own Claude or ChatGPT is offered draft_my_clients (lib/moneyBuild.ts, RN_MONEY_BUILD=owner).
  *                   Nothing else of the connector.
+ *   their files     Google Drive's own addresses, the way back from Google, and whether their pages offer it (lib/gdrive/who.ts).
+ *
+ *   their Messages  the new Messages (RN_MSG2=owner, lib/ui3.ts msg2On): what the page is told, and what an answer carries for the
+ *                   member who reads it (lib/table.ts msg2For). Another member reads a company the owner shared as words.
  *
  *   timed work      what the clock does to one member's Pipeline or Money goes by the rules that member's pages have (`byTheirRules`,
  *                   `ownerRules`): "Remind me" on Money, an Undo past its minutes, the follow-ups in the morning email, a note
@@ -30,7 +34,7 @@ const g = globalThis as { __merlinOwnerFirst?: AsyncLocalStorage<string | undefi
 const scope = (g.__merlinOwnerFirst ??= new AsyncLocalStorage<string | undefined>());
 
 /** Does any of the switches say "owner"? */
-export const ownerFirst = (): boolean => [process.env.RN_PIPE2, process.env.RN_MONEY, process.env.RN_BI, process.env.RN_MONEY_BUILD].includes("owner");
+export const ownerFirst = (): boolean => [process.env.RN_PIPE2, process.env.RN_MONEY, process.env.RN_BI, process.env.RN_MONEY_BUILD, process.env.RN_GDRIVE, process.env.RN_MSG2].includes("owner");
 /** Run `fn` with the new parts on, as the owner. */
 export const asOwner = <T>(ownerId: string, fn: () => T): T => scope.run(ownerId, fn);
 /** Run `fn` as it runs for everyone. */

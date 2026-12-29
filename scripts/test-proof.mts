@@ -342,15 +342,16 @@ async function run() {
       I.trialLead(s, "mem_free", "c_lark", now);
       check("...ten a day at most, and none on Free", !had && !!s.planOpens.mem_vera.c_lark && !s.planOpens.mem_free);
     }
+    // Their ids are none a real lead's could be: those are random after "pl_", so one in 64 starts with any letter picked here.
     await I.mutate((s) => {
       const b = s.proof!.by.mem_free;
-      for (let i = 0; i < 25; i++) b.leads!.push({ id: `pl_s${i}`, at: new Date().toISOString(), name: "x", email: `x${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, shut: new Date().toISOString() });
+      for (let i = 0; i < 25; i++) b.leads!.push({ id: `made:${i}`, at: new Date().toISOString(), name: "x", email: `x${i}@x.example`, title: null, company: null, note: null, reads: [], caseId: null, settled: true, shut: new Date().toISOString() });
     });
     await open(`${freeAt}/talk`, { name: "Dana Whitfield", email: "dana@larkfield.example", note: "Hi", t: old() }, from(62));
     await settled("mem_free");
     const over = (await L.leadsView(F)).leads[0];
     check("which locked record a website is, is told only so many times a day; the lead stays", (await shutTo("c_lark")) ? over.name === "Dana Whitfield" && over.company?.id === null && over.company.website === "larkfield.example" : over.name === "Dana Whitfield", over);
-    await I.mutate((s) => void (s.proof!.by.mem_free.leads = s.proof!.by.mem_free.leads!.filter((x) => !x.id.startsWith("pl_s"))));
+    await I.mutate((s) => void (s.proof!.by.mem_free.leads = s.proof!.by.mem_free.leads!.filter((x) => !x.id.startsWith("made:"))));
 
     const mine = async () => (await state()).proof!.by.mem_vera.leads!;
     const keep = structuredClone(await mine());

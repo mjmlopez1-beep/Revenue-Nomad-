@@ -227,6 +227,8 @@ function viewOf(s: State, memberId: string, l: StoredLead, shut: (companyId: str
   };
 }
 const viewsOf = (seed: Seed, s: State, memberId: string): LeadView[] => ((shut) => (bookIn(s, memberId)?.leads ?? []).map((l) => viewOf(s, memberId, l, shut)))(shutTo(seed, s, memberId));
+/** One of them, as Home shows it (lib/visitors/home.ts): the same row as in their list. */
+export const leadSeen = (seed: Seed, s: State, memberId: string, id: string): LeadView | null => ((l) => (l ? viewOf(s, memberId, l, shutTo(seed, s, memberId)) : null))(bookIn(s, memberId)?.leads?.find((x) => x.id === id));
 export async function leadsView(token: string | null): Promise<{ leads: LeadView[] }> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   return { leads: viewsOf(seed, s, caseParts.meOf(seed, s, token).id) };

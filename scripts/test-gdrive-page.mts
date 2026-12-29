@@ -5,10 +5,13 @@
  *
  *   npx tsx scripts/test-gdrive-page.mts          PORT=4862 by default
  */
+import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { chromium, moneyApp } from "./moneyApp.mts";
-import { moneyToken } from "./moneyWorld.mts";
+import { moneyMember, moneyToken } from "./moneyWorld.mts";
+import { joinedWith113 } from "./policyOn.mts";
 import { pdfOf, SAMPLES } from "./sow-samples.mts";
 
 let passed = 0;
@@ -49,6 +52,10 @@ const KEY = "empty";
 const app = await moneyApp(br, Number(process.env.PORT ?? 4862), "2026-12-24", [KEY], {
   RN_GDRIVE: "1", RN_MONEY_SOW: "1", GOOGLE_PICKER_KEY: "PICKER-KEY-test", GOOGLE_CLIENT_ID: "123456789012-made-up.apps.example", GOOGLE_CLIENT_SECRET: "secret-test",
   RN_SCAN_TEST: "1", RN_GOOGLE_API_TEST: `http://127.0.0.1:${(google.address() as AddressInfo).port}`,
+}, (dir) => {
+  const f = path.join(dir, "intel.json"), j = JSON.parse(readFileSync(f, "utf8"));
+  joinedWith113(j, [moneyMember(KEY)]);
+  writeFileSync(f, JSON.stringify(j));
 });
 try {
   const base = app.base;

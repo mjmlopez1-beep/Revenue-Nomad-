@@ -262,7 +262,7 @@ import { proposalToPipeline, setPipelineHook } from "./proposals/pipelineHook";
 import { proposals2On } from "./proposals/flag";
 import { closeHiddenFor, isSoonKey, SOON_KEYS, SOON_ON_LIST, soonOf, type SoonKey } from "./soon";
 import { ui2Me, ui2Setting } from "./ui2";
-import { comm3On, ui3Me, ui3Setting } from "./ui3";
+import { comm3On, msg2On, ui3Me, ui3Setting } from "./ui3";
 import { errorHealth } from "./errorRate";
 import { inCalifornia, nameMayShow, recordCalifornian } from "./california";
 import { CONFIRM_CLAWBACK_DAYS, CONFIRM_SYSTEM_SAY, CONTACT_SEEN_SAY, PROVE_LIMIT_SAY, PROVE_MISS_SAY, PROVE_TRIES, proveNorm, proveOk, type ProveField } from "./confirmWords";
@@ -280,8 +280,10 @@ import { deriveRec } from "./viewWire";
 import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec } from "./keepsakes/compute";
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
-import { driveOn } from "./gdrive/types";
-import { doneLead, isOffer } from "./visitors/lead";
+import { homeNo } from "./gdrive/types";
+import { driveFor } from "./gdrive/who";
+import { asksOf, awayOf, isOffer } from "./visitors/asks";
+import { doneLead } from "./visitors/lead";
 import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
@@ -6739,6 +6741,8 @@ export function isAdmin(m: Member | null): boolean {
 }
 /** The owner: the first address in RN_ADMIN_EMAILS. For what no other admin sees (the companies Who's looking named, lib/visitors). */
 export const isOwner = (m: Member | null): boolean => isAdmin(m) && !!m?.email && adminList?.emails[0] === m.email.toLowerCase();
+/** The new Messages (RN_MSG2) is on for this member: everyone, or the owner alone. */
+export const msg2For = (m: Member | null): boolean => !!m && (process.env.RN_MSG2 === "owner" && isOwner(m) ? asOwner(m.id, msg2On) : msg2On());
 
 /* ---------- joining ---------- */
 
@@ -10840,7 +10844,7 @@ async function fullView(
       ...(keepsakesOn() ? { keepsakes: { ...ownShelf(s.keepsakes?.m[me.id], repSyncOn() ? s.reputation?.[me.id] : undefined, { since: s.keepsakes?.since, rnOperator: repSyncOn() ? (prof.rnOperator ?? null) : null, link: repSyncOn() }), ...(prizesWait(s, me.id, nowMs) ? { fresh: [] } : {}) } } : {}),
       // The Revenue Nomad link is on (lib/rnlink, RN_PLATFORM and the key): the set-up and Settings cards ask for it.
       ...(rnLinkOn() ? { rnLink: true as const } : {}),
-      ...(driveOn() ? { gdrive: true as const } : {}),
+      ...(driveFor(s, me.id, isOwner(me), nowMs) ? { gdrive: true as const } : {}),
       leads: !prof.leadsOff,
       // "Sent with Merlin" on what they send clients: on unless a Close member turned it off (sentWithShown).
       sentWith: sentWithShown(s, me.id, nowMs),
@@ -10880,7 +10884,7 @@ async function fullView(
       // The new look (RN_UI2): nothing at all while the flag is off.
       ...ui2Me(prof),
       // The new design (RN_UI3): nothing at all while the flag is off, or for a member it doesn't reach.
-      ...((x) => ({ ...x, ...(x.ui3 && comm3On() ? { comm3: true as const } : {}) }))(ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 })),
+      ...((x) => ({ ...x, ...(x.ui3 && comm3On() ? { comm3: true as const, ...(msg2For(me) ? { msg2: true as const } : {}) } : {}) }))(ui3Me(prof, { admin: isAdmin(me), ui2: !!ui2Me(prof).ui2 })),
       // Likeness by the new rule (RN_LIKE2, lib/like.ts): left out while it is off.
       ...(like2On() ? { like2: true as const } : {}),
       // Workflows v2 (RN_WORKFLOWS_V2, lib/workflows/v2mode.ts) is on for them: the page asks /api/workflows2 only then.
@@ -10897,6 +10901,7 @@ async function fullView(
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
+      ...(lookHomeOn() ? { asks: asksOf(awayOf(prof, nowMs), nowMs, zoneOf(s, me.id)) } : {}),
       ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
@@ -15309,9 +15314,10 @@ export async function perform(
           if (lookHomeOn() && a.lookOffer && isOffer(a.lookOffer.id)) {
             const p = (s.profiles[me.id] ??= {});
             const { id, on } = a.lookOffer;
-            const { [id]: _was, ...rest } = p.lookOffers ?? {};
+            const { [id]: was, ...rest } = p.lookOffers ?? {};
             p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
-            return { message: on === true ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+            if (id === "drive" && driveFor(s, me.id, isOwner(me), Date.parse(now))) homeNo(s, me.id, on === true, now, was);
+            return { message: on === true ? "That card is off Home." : "It's back." };
           }
           if (lookHomeOn() && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);

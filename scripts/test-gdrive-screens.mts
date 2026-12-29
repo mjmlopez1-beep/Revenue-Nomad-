@@ -131,8 +131,8 @@ await part("Money", async () => {
   const p = await a.open("mon", "/?p=pipeline");
   const start = btn(p, "Set up mine");
   await p.waitForSelector(".pn [data-tab-h], .mo h1", { state: "attached" });
-  // The page may draw itself again while it opens: tapped until it is there.
-  for (let i = 0; i < 20 && !(await start.isVisible()); i++) await p.locator("a:visible, button:visible").filter({ hasText: /^Money$/ }).first().click().catch(() => null), await p.waitForTimeout(500);
+  // Once, at whatever moment the page is in: set-up opens all the same (scripts/test-bi.mts holds each answer back for it).
+  if (!(await start.isVisible())) await p.locator("a:visible, button:visible").filter({ hasText: /^Money$/ }).first().click();
   await start.click();
   await p.waitForSelector("[data-drive-bar=offer]");
   check("Money: the offer takes the place of Upload SOWs", !(await p.locator(".bi-setup").innerText()).includes("Upload SOWs"));

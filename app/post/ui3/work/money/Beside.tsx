@@ -33,7 +33,7 @@ export function Beside({
 }) {
   const { page, wide } = useMo();
   const p = then ?? page;
-  const show = wide && p.months.some((m) => m.all > 0);
+  const show = wide && p.months.some((m) => m.best > 0);
   // One tree with and without the card: a box that is being typed in keeps its focus when the card appears.
   return (
     <div className={show ? "mo-beside" : undefined}>
@@ -47,7 +47,7 @@ export function Beside({
           <Sky months={p.months} rows={p.rows} today={p.today} h={150} label={title} lane={false} />
           {sums && <Pair tone="c" label="Committed" value={usd(p.sum.committed)} />}
           {sums && <Pair label="Best case" value={usd(p.sum.best)} />}
-          {sums && p.sum.pipeline > 0 && <Pair tone="p" label="If all sign" value={usd(p.sum.all)} />}
+          {sums && p.sum.pipeline > 0 && <Pair tone="p" label="From proposals" value={usd(p.sum.pipeline)} />}
         </Card>
       )}
     </div>

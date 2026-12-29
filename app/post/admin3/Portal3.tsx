@@ -874,7 +874,7 @@ export const CONTROLS: { group: string; items: Control[] }[] = [
   {
     group: "People",
     items: [
-      { key: "tests", icon: "person", title: "Test accounts", now: ({ r }) => (r ? `${r.testCount} left out` : ""), draw: ({ r, open }) => (r ? <OldCards><OLD_PARTS.Members r={r} open={open} focus={null} slots={{}} go={noop} view="test" setView={noop} /></OldCards> : null) },
+      { key: "tests", icon: "person", title: "Test accounts", now: ({ r }) => (r ? `${r.testCount} left out` : ""), draw: ({ r, open }) => (r ? <OldCards><OLD_PARTS.Members r={r} open={open} focus={null} slots={{}} go={() => goTo("c/newtest")} view="test" setView={noop} /></OldCards> : null) },
       { key: "newtest", icon: "plus", title: "New test member", draw: slot("tools.tests") },
       { key: "close", icon: "x", title: "Close an account", draw: slot("tools.close") },
       { key: "undo", icon: "loop", title: "Remove what someone added", draw: slot("members.adds") },

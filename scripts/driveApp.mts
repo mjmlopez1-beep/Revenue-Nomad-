@@ -10,6 +10,7 @@ import path from "node:path";
 import { chromium, moneyApp, READER } from "./moneyApp.mts";
 import { browserClock, moneyMember, moneyToken } from "./moneyWorld.mts";
 import { WORLDS } from "./moneyWorlds.mts";
+import { joinedWith113 } from "./policyOn.mts";
 import { pdfOf, pictureOf, SAMPLES, wordOf } from "./sow-samples.mts";
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -72,6 +73,7 @@ export async function driveApp(port: number, o: { on?: boolean; keys: string[]; 
     // Members who have not been through set-up yet, and one name for everyone in the pictures.
     const f = path.join(dir, "intel.json"), j = JSON.parse(readFileSync(f, "utf8"));
     for (const k of o.fresh ?? []) (j.profiles[moneyMember(k)] = {}), delete j.billing?.members?.[moneyMember(k)];
+    joinedWith113(j, o.keys.map(moneyMember));
     writeFileSync(f, JSON.stringify(j));
     const s = path.join(dir, "intel-seed.json"), k = JSON.parse(readFileSync(s, "utf8"));
     for (const m of k.members) if (o.keys.some((x) => moneyMember(x) === m.id)) {

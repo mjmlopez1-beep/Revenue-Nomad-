@@ -5,17 +5,19 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
-import { driveOn, pickPage } from "@/lib/gdrive";
+import { driveHere, pickPage } from "@/lib/gdrive";
 import { PICK_PAGE } from "@/lib/gdrive/words";
 import { publicOrigin } from "@/lib/mcp/http";
+import { ownerPage } from "@/lib/ownerFirst";
 
 export const dynamic = "force-dynamic";
 const noStore = { "cache-control": "no-store" };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const data = (v: Record<string, string | number>) => Object.entries(v).map(([k, x]) => ` data-${k}="${esc(String(x))}"`).join("");
 
-export const GET = guarded(async (req: NextRequest) => {
-  if (!driveOn()) return NextResponse.json({ error: "Not found." }, { status: 404, headers: noStore });
+export const GET = guarded((req: NextRequest) => ownerPage(req, () => get(req)));
+async function get(req: NextRequest): Promise<NextResponse> {
+  if (!(await driveHere(req.cookies.get("rn_table")?.value ?? null))) return NextResponse.json({ error: "Not found." }, { status: 404, headers: noStore });
   const k = req.nextUrl.searchParams.get("k");
   const p = await pickPage(req.cookies.get("rn_table")?.value ?? null, k);
   if (!p) return NextResponse.redirect(`${publicOrigin(req)}/`, { status: 303, headers: noStore });
@@ -26,4 +28,4 @@ nav{display:flex;gap:10px}[hidden]{display:none!important}button,a{display:inlin
 </style></head><body><main id="d"${data({ ...p.open, k: k!, back: p.back, title: PICK_PAGE.picker, failed: PICK_PAGE.failed, opening: PICK_PAGE.opening })}><img src="/brands/google-drive.svg" alt="Google Drive"><h1 id="say" role="status">${esc(PICK_PAGE.opening)}</h1><nav id="no" hidden><button id="again" type="button">${esc(PICK_PAGE.again)}</button><a href="${esc(p.back)}">${esc(PICK_PAGE.back)}</a></nav></main>
 <script src="/api/integrations/google/drive/script" defer></script></body></html>`;
   return new NextResponse(html, { headers: { ...noStore, "content-type": "text/html; charset=utf-8" } });
-});
+}

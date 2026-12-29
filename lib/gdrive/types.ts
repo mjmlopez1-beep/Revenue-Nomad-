@@ -1,5 +1,5 @@
 /**
- * Client agreements picked from Google Drive (RN_GDRIVE=1, off by default). Merlin asks Google for one permission, drive.file,
+ * Client agreements picked from Google Drive (RN_GDRIVE=1, or =owner for the owner alone; off by default). Merlin asks Google for one permission, drive.file,
  * alone and only when the member taps: it sees the files they pick in Google's own picker and nothing else in their Drive.
  * Merlin never creates, changes or deletes a file there.
  *
@@ -10,6 +10,7 @@
  * Pure: no other server import, so lib/table.ts, lib/moneyStore.ts and lib/google can use it.
  */
 import type { GoogleLink } from "../google/types";
+import { switched } from "../pipeline";
 import type { State } from "../table";
 
 export const SCOPE_DRIVE_FILE = "https://www.googleapis.com/auth/drive.file";
@@ -18,7 +19,10 @@ export const DRIVE_PICK_MAX = 10;
 /** Picked files kept in the list, newest first. */
 export const DRIVE_FILES_MAX = 60;
 
-export const driveOn = (): boolean => process.env.RN_GDRIVE === "1";
+/** "owner": on only while the owner's own request runs (lib/ownerFirst.ts). Whether it is on for one member: who.ts driveFor. */
+export const driveOn = (): boolean => switched(process.env.RN_GDRIVE);
+/** On for somebody: for work that is nobody's own request. */
+export const driveSet = (): boolean => ["1", "owner"].includes(process.env.RN_GDRIVE ?? "");
 
 /** Which page the member tapped on. */
 export const DRIVE_FROM = ["onboard", "money", "evidence", "home", "settings"] as const;
@@ -66,6 +70,17 @@ export type WithDrive = State & { gdrive?: Record<string, DriveBook> };
 export const driveOf = (s: State, id: string): DriveBook | undefined => (s as WithDrive).gdrive?.[id];
 /** Inside a save. */
 export const driveIn = (s: State, id: string): DriveBook => (((s as WithDrive).gdrive ??= {})[id] ??= {});
+/**
+ * Home's Google Drive card (RN_LOOK_HOME, settings `lookOffer`): its Not now is Drive's own no as well. `was`: when Home last kept one for
+ * it. Its Undo takes back that no alone, never one they gave elsewhere. Inside a save.
+ */
+export function homeNo(s: State, id: string, on: boolean, now: string, was?: string): void {
+  const b = driveOf(s, id);
+  if (on) return void (!b?.no || b.no === was ? (driveIn(s, id).no = now) : null);
+  if (!b?.no || b.no !== was) return;
+  delete b.no;
+  if (!Object.keys(b).length) delete (s as WithDrive).gdrive![id];
+}
 export const tallyIn = (b: DriveBook): DriveTally => (b.tally ??= { picked: 0, found: 0, kept: 0, back: 0 });
 
 /** The member kept a client in Money: when its draft came from Drive, it is counted, once. Inside a save. */

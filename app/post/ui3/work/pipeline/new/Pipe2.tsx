@@ -40,6 +40,7 @@ import { CallPage, HoldPage, IntrosPage, LosePage, MeetPage, PersonPage, PickPag
 import { SheetHost } from "./Sheets";
 import { Deals } from "../bi/Deals";
 import { useFirstVisit } from "../bi/first";
+import { setupUnseen } from "../../money/bi/aimStore";
 import { nowAt, onHalf, takeHalf, askHalf } from "./tabAt";
 import { cameBack } from "../../../../gdrive/store";
 import "./pipe2.css";
@@ -175,7 +176,8 @@ export function Pipe2({ view }: { view: PipelineView }) {
   const shut = () => (setSheet(null), setStack([]));
   const setTab = (k: TabKey) => {
     setTabKey(k);
-    setMoneyAt(undefined);
+    // Money's own code can still be on its way: a tap on Money never takes off what it was going to open at, and a first visit starts with set-up.
+    setMoneyAt((at) => (k !== "money" ? undefined : (at ?? (view.bi && setupUnseen() ? { setup: true } : undefined))));
     // On a computer the page's own column scrolls, on a phone the window does.
     document.getElementById("tp-page")?.scrollTo(0, 0);
     window.scrollTo(0, 0);
@@ -193,7 +195,7 @@ export function Pipe2({ view }: { view: PipelineView }) {
     setTabKey("money");
     setMoneyAt({ setup: true, files: true });
   }, [money]);
-  const waits = useFirstVisit(bi && money, () => !stack.length && !moneyAt && !files.current && !peekDealFocus() && setup());
+  const waits = useFirstVisit(bi && money, () => !stack.length && !sheet && !side && !over && !moneyAt && !files.current && !peekDealFocus() && setup());
   useEffect(() => {
     if (!bi) return;
     const look = () => {

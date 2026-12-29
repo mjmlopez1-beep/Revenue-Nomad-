@@ -4,8 +4,9 @@
  * One deal: who it is with and what it is worth, where it stands, the one next step, four quick buttons, the people, and what
  * happened so far (lib/pipeToday.ts dealCard, facesOf, historyOf). Everything else that can be done on it is behind "More".
  */
-import { dealCard, dollars, faceLine, facesOf, hereWords, historyOf, priceOf, stepAt, type HistoryRow } from "@/lib/pipeToday";
-import { monthLong, paperOpens } from "@/lib/dealNext";
+import { priceWords } from "@/lib/dealMore";
+import { dealCard, faceLine, facesOf, hereWords, historyOf, priceOf, stepAt, termLines, type HistoryRow } from "@/lib/pipeToday";
+import { paperOpens } from "@/lib/dealNext";
 import { DEAL_PEOPLE_MAX, OPEN_STAGES, STAGE_WORDS, isOpen, shortDay, startNow, type PipelineRec } from "@/lib/pipeline";
 import { SendRetry } from "../../../../send/SendRetry";
 import { CardBox, Page, useMore } from "./kit";
@@ -117,21 +118,23 @@ function Terms({ r }: { r: PipelineRec }) {
   const paper = r.paper;
   if (r.stage !== "proposal" && !paper) return null;
   const from = startNow(r, today)?.start ?? r.start;
-  const amount = r.once ? `${dollars(r.once)} once` : r.value ? `${dollars(r.value)} a month` : null;
+  const amount = priceWords(r);
   const what = paper && (
     <span>
       <b>{paper.kind === "contract" ? "Contract" : "Proposal"}</b>
       <small>{paper.state}</small>
     </span>
   );
-  const when = from ? `From ${monthLong(from, today)}${!r.once && r.months ? ` for ${r.months === 1 ? "1 month" : `${r.months} months`}` : ""}` : amount ? "No start month yet" : null;
+  const when = termLines(r, from ?? null, today);
   return (
     <section className="pn-card pn-secs" aria-label="Your proposal">
       {r.stage === "proposal" && (
         <button type="button" className="pn-sec" data-terms onClick={() => h.sheet({ k: "terms", id: r.id })}>
           <span>
             <b>{amount ?? "No price yet"}</b>
-            {when && <small>{when}</small>}
+            {when.map((t) => (
+              <small key={t}>{t}</small>
+            ))}
           </span>
           <span className="pn-link">{!amount ? "Add a price" : !from ? "Add start month" : "Change"}</span>
         </button>

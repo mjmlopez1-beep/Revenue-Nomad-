@@ -11,7 +11,7 @@
  */
 import { pushInbox } from "./inbox";
 import { localDay } from "./localDay";
-import { addWords, addsWords, startBy, toAdd, winTime, type Aim, type SetupStep, type WinMonths } from "./moneyAim";
+import { addWords, addsWords, toAdd, winTime, type Aim, type SetupStep, type WinMonths } from "./moneyAim";
 import { bookIn, bookOf, booksIn, pageOf } from "./moneyStore";
 import { ownerFirst, byTheirRules } from "./ownerFirst";
 import * as P from "./pipeline";
@@ -78,7 +78,7 @@ function lineFor(seed: Awaited<ReturnType<typeof loadSeed>>, s: Awaited<ReturnTy
   if (!me) return NO_AMOUNT;
   const page = pageOf(seed, s, me, nowMs);
   const deals = (s.pipeline?.[id]?.entries ?? []).map((e) => ({ stage: e.stage, dates: e.dates, createdAt: e.createdAt }));
-  const add = toAdd(page, startBy(page, winTime(bookOf(s, id)?.aim, deals).months));
+  const add = toAdd(page, winTime(bookOf(s, id)?.aim, deals).months);
   return add ? `${addWords({ ...add, day: null }, page.today)}${add.cents ? " today" : ""}` : NO_AMOUNT;
 }
 const LOOK_MS = 60 * 60_000;

@@ -46,7 +46,7 @@ const eq = (name: string, got: unknown, want: unknown) => check(name, JSON.strin
  * 1. The inventory
  * ===================================================================================== */
 
-type Window = "utc-day" | "rolling-24h" | "rolling-10min" | "utc-month" | "trial" | "per-fact" | "per-pick" | "per-search" | "per-member" | "days";
+type Window = "utc-day" | "rolling-minute" | "rolling-24h" | "rolling-10min" | "utc-month" | "trial" | "per-fact" | "per-pick" | "per-search" | "per-member" | "days";
 interface Tested {
   /** What the limit is, in a few words. */
   name: string;
@@ -75,6 +75,8 @@ const TESTED: Tested[] = [
   { name: "Team up search: people shown", symbol: "FIND_MAX", file: "lib/peersCore.ts", window: "per-search", value: 20 },
   { name: "Team up search: searches per 10 minutes", symbol: "FIND_PER_WINDOW", file: "lib/peers.ts", window: "rolling-10min", value: 80 },
   { name: "Email finder lookups a day", symbol: "FINDS_DAILY", file: "lib/table.ts", window: "utc-day", value: 25 },
+  { name: "Messages to pods a day, all pods together", symbol: "TALK_DAILY", file: "lib/pods/core.ts", window: "utc-day", value: 300 },
+  { name: "Messages to pods a minute", symbol: "TALK_MINUTE_MAX", file: "lib/pods/core.ts", window: "rolling-minute", value: 30 },
   { name: "Paid confirmers of a new fact", symbol: "CONFIRM_PAID_FIRST", file: "lib/table.ts", window: "per-fact", value: 3 },
   { name: "A verified fact opens to confirm again after (months)", symbol: "RECONFIRM_MONTHS", file: "lib/table.ts", window: "days", value: 12 },
   { name: "A wrong confirmed fact's credit is taken back within (days)", symbol: "CONFIRM_CLAWBACK_DAYS", file: "lib/confirmWords.ts", window: "days", value: 90 },
@@ -115,6 +117,7 @@ const REGISTERED: [string, string, string][] = [
   ["STEPS_MAX", "lib/pods/core.ts", "Steps one plan holds; past it the member reads \"A plan holds up to 20 steps.\""],
   ["CARDS_MAX", "lib/pods/core.ts", "Cards one pod's board holds (a storage bound); past it the member reads \"The board holds up to 200 cards. Clear a few first.\""],
   ["TALK_MAX", "lib/pods/core.ts", "Characters one message in a pod's thread keeps, as a message anywhere in Messages (the composer counts to 2,000)."],
+  ["TALK_BYTES_MAX", "lib/pods/core.ts", "Bytes of messages one pod keeps, beside TALK_KEEP's 5,000 messages. Storage bound, the newest kept; the pod is told near it (checked below)."],
   ["MAX_PIXELS", "lib/picture.ts", "Pixels a headshot may have before it is refused undecoded (a guard against decompression bombs); the member sees the can't-be-read words."],
   ["CLEANED_MAX", "lib/personName.ts", "Spellings of a name whose reading is kept in memory; past it the kept ones are dropped and read again (checked in test-slow)."],
   ["MAP_COS_MAX", "lib/growCore.ts", "Companies Your map lists (the strongest first); every company with a warm path is still counted (rel20)."],
@@ -240,6 +243,7 @@ const REGISTERED: [string, string, string][] = [
   ["PIPELINE_LIMITS", "lib/pipeline.ts", "Deals, notes, log lines and calls kept, and characters in a note, a reminder and a name."],
   ["DEAL_PEOPLE_MAX", "lib/pipeline.ts", "People on one deal (said in words at the last one and refused in words, test-pipe2)."],
   ["DEAL_MONTHS_MAX", "lib/pipeline.ts", "Months a proposal runs at most; longer is Ongoing (refused in words, test-pipe2)."],
+  ["MORE_LIMITS", "lib/dealMore.ts", "The most hours, days, notice, payments, months, dollars and letters in a proposal's More terms (each refused in words, test-deal-shapes)."],
   ["DEAL_VALUE_MAX", "lib/pipeline.ts", "A deal's highest value (refused in words, test-pipeline2)."],
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
   ["MONEY_LIMITS", "lib/moneyWords.ts", "Clients, agreements (for one client, and in all) and price changes kept in Money, and the most letters, dollars, hours, months and days of notice (each refused in words, test-money-store)."],
@@ -647,6 +651,7 @@ const t = await import("../lib/table");
 const F = await import("../lib/tableFields");
 const TT = await import("../lib/tableTypes");
 const PC = await import("../lib/peersCore");
+const PodCore = await import("../lib/pods/core");
 const PE = await import("../lib/peers");
 const CW = await import("../lib/confirmWords");
 const R = await import("../lib/billing/rules");
@@ -671,6 +676,8 @@ const live: Record<string, number> = {
   FIND_MAX: PC.FIND_MAX,
   FIND_PER_WINDOW: Number(valueText("lib/peers.ts", "FIND_PER_WINDOW")),
   FINDS_DAILY: t.FINDS_DAILY,
+  TALK_DAILY: PodCore.TALK_DAILY,
+  TALK_MINUTE_MAX: PodCore.TALK_MINUTE_MAX,
   CONFIRM_PAID_FIRST: t.CONFIRM_PAID_FIRST,
   RECONFIRM_MONTHS: t.RECONFIRM_MONTHS,
   CONFIRM_CLAWBACK_DAYS: CW.CONFIRM_CLAWBACK_DAYS,
@@ -896,6 +903,61 @@ console.log(`\nThe email finder: ${t.FINDS_DAILY} a UTC day (24 used today alrea
     eq("30 seconds after UTC midnight: it finds again", await refused("m_pro", { type: "findEmail", id: lou.id } as never), "");
     at(T0);
   }
+}
+
+/* ---------- messages to pods: 30 a minute, 300 a UTC day, both ways in, all pods together ---------- */
+console.log(`\nMessages to pods: ${PodCore.TALK_MINUTE_MAX} a minute, ${PodCore.TALK_DAILY} a UTC day`);
+{
+  process.env.RN_PODS = "1";
+  const Pods = await import("../lib/pods/index");
+  const Msgs = await import("../lib/messages");
+  const tok = "tok-m_pro";
+  const pod = async (name: string) => (await Pods.podAct(tok, { op: "start", name } as never)).pod!;
+  const [one, two] = [await pod("Harbor pod"), await pod("Quarry pod")];
+  const words = (p: Promise<unknown>) => p.then(() => "", (e: Error) => e.message);
+  let k = 0;
+  /** From the pod's own page, or from Messages. */
+  const talk = (p: string) => words(Pods.podAct(tok, { op: "talk", pod: p, text: `Pod words ${++k}` } as never));
+  const write = (p: string, cid = `limit-${String(++k).padStart(6, "0")}`) => words(Msgs.performMessage(tok, { type: "message.send", conversationId: `pod_${p}`, text: `Written ${cid}`, cid } as never));
+  let now = T0 + 5 * MIN;
+  at(now);
+  let bad = 0;
+  for (let i = 0; i < PodCore.TALK_MINUTE_MAX - 1; i++) if (await (i % 2 ? talk(one) : write(two))) bad++;
+  eq("below: 29 in a minute go, in two pods and both ways in", bad, 0);
+  eq("at: the 30th goes", await write(one, "limit-thirtieth"), "");
+  eq("above: the 31st is refused from the pod's page", await talk(one), "Slow down for a minute.");
+  eq("and from Messages, in the other pod too", await write(two), "Slow down for a minute.");
+  eq("a retry of one that landed is not another", await write(one, "limit-thirtieth"), "");
+  const held = (await t.loadState()).pods!.list.find((p) => p.id === one)!.talk.messages;
+  await Pods.podAct(tok, { op: "unsend", pod: one, id: held.at(-1)!.id } as never);
+  eq("taking one back makes no room", await talk(one), "Slow down for a minute.");
+  at((now += MIN + 1_000));
+  eq("a minute later it goes", await talk(one), "");
+  bad = 0;
+  let sent = PodCore.TALK_MINUTE_MAX + 1;
+  while (sent < PodCore.TALK_DAILY) {
+    at((now += 3_000));
+    if (await (sent % 2 ? talk(two) : write(one))) bad++;
+    sent++;
+  }
+  eq("at: the 300th of the day goes", bad, 0);
+  at((now += 2 * MIN));
+  eq("above: the 301st is refused from the pod's page", await talk(one), "You can write again tomorrow.");
+  eq("and from Messages", await write(two), "You can write again tomorrow.");
+  at(nextMidnight(T0) - 30_000);
+  eq("30 seconds before UTC midnight: still refused", await talk(two), "You can write again tomorrow.");
+  at(nextMidnight(T0) + 30_000);
+  eq("30 seconds after UTC midnight: it goes", await talk(two), "");
+  at(T0);
+  // By size: the longest messages there can be, and letters that take the most room.
+  const long = (i: number) => ({ id: `pm${i}`, by: "m_pro", at: iso(T0), text: "語".repeat(PodCore.TALK_MAX) });
+  const all = Array.from({ length: 1_000 }, (_, i) => long(i));
+  const kept = PodCore.keepTalk(all);
+  const bytes = Buffer.byteLength(JSON.stringify(kept));
+  check("a pod of the longest messages stays under 2 MB, the newest kept", bytes <= PodCore.TALK_BYTES_MAX && bytes > PodCore.TALK_BYTES_MAX - 10_000 && kept.at(-1)!.id === "pm999" && kept.length < 400, [bytes, kept.length]);
+  const short = Array.from({ length: PodCore.TALK_KEEP }, (_, i) => ({ id: `s${i}`, by: "m_pro", at: iso(T0), text: "See you at ten." }));
+  check("5,000 ordinary ones all stay, and one more takes the oldest", PodCore.keepTalk(short) === short && PodCore.keepTalk([...short, long(0)])[0]!.id === "s1");
+  check("the pod is told near either one, and not before", PodCore.talkNearFull(kept) && PodCore.talkNearFull(short.slice(0, PodCore.TALK_TELL)) && !PodCore.talkNearFull(short.slice(0, 4_000)) && !PodCore.talkNearFull(all.slice(0, 200)));
 }
 
 /* ---------- the paid confirmers of a fact, the year it opens again, the 90-day claw-back ---------- */

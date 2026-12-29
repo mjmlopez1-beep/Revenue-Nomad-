@@ -148,7 +148,7 @@ export function Renewal({ id, months, retainer }: { id: string; months?: number;
   return (
     <Beside
       then={yes}
-      title={yes && yes.sum.all !== page.sum.all ? "If they say yes" : undefined}
+      title={yes && yes.sum.best !== page.sum.best ? "If they say yes" : undefined}
       head={
         <>
           <Back to={backTo} onClick={back} />
@@ -311,7 +311,7 @@ function Facts({ t, but = [], change }: { t: TermInput; but?: readonly string[];
       />
     );
   const notice = typeof t.notice === "number";
-  const pay = project ? { label: "The whole project", value: usd(cents) } : t.kind === "hourly" ? { label: "An hour", value: usd(cents) } : payLine(t, `${usd(cents)} ${everyWord(t.every ?? 1)}`);
+  const pay = project ? { label: "The whole project", value: usd(cents) } : t.kind === "hourly" ? { label: t.hoursPer === "day" ? "A day" : "An hour", value: usd(cents) } : payLine(t, `${usd(cents)} ${everyWord(t.every ?? 1)}`);
   return (
     <Card>
       {line("amount", "what you earn", pay.label, cents ? pay.value : "No price yet")}
@@ -534,7 +534,7 @@ export function Moved({ deal: id }: { deal: string }) {
   const cells = (from: string) =>
     months.map((x) => {
       const k = monthsApart(from.slice(0, 7), x);
-      return { committed: 0, once: 0, forecast: k >= 0 && k < (deal.once ? 1 : (src.months ?? Infinity)) ? deal.cents : 0 };
+      return { committed: 0, once: 0, forecast: k >= 0 && k < (deal.once ? 1 : src.then === "monthly" || src.then === "renews" ? Infinity : (src.months ?? Infinity)) ? deal.cents : 0 };
     });
   const [was, now] = [monthWords(src.start.slice(0, 7), page.today), monthWords(deal.start.slice(0, 7), page.today)];
   return (

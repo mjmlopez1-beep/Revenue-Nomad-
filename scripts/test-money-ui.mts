@@ -82,7 +82,7 @@ type Home = ReturnType<typeof readHome>;
 
 /** What it has to read, from the page the engine makes. */
 function homeOf(x: MoneyPage, ph: boolean): Home {
-  const live = x.months.some((m) => m.all > 0);
+  const live = x.months.some((m) => m.best > 0);
   const cut = <T,>(l: T[], n: number) => (l.length > n + 1 ? l.slice(0, n) : l);
   // A computer has room for two beside the chart; the table's own column says the others.
   const cards = ph ? x.moves : x.moves.slice(0, 2);
@@ -889,7 +889,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         t.check("a won deal opens Money itself, with nothing asked twice", (await t.title(page.head.title)) && !(await t.words(".mo h1")).some((h) => /^Did /.test(h)), await t.words(".mo h1"));
         page = await t.app.api(t.key);
         await t.home("Money after a win on the board", page);
-        t.check("counted at once, on a card that says who and what", same(await t.words('[data-move="won"] :is(h2, .mo-line, button)'), ["Larkfield Energy is a client now.", "$12,000 a month from February for 6 months.", "Looks right", "Change it"]), await t.words("[data-move]"));
+        t.check("counted at once, on a card that says who and what", same(await t.words('[data-move="won"] :is(h2, .mo-line, button:not(.mo-logo))'), ["Larkfield Energy is a client now.", "$12,000 a month from February for 6 months.", "Looks right", "Change it"]), await t.words("[data-move]"));
         await t.tidy("Money after a win on the board");
         await t.tap("Looks right");
         t.twin = new Twin(page.source).tap({ op: "wonTerms", deal, signed: true });
@@ -929,7 +929,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
         const deal = t.twin.s.clients[0].terms.find((x) => x.deal)!.deal!;
         await t.open();
         await t.home("new terms with a client they had");
-        t.check("the card says what they replace, with one other answer", (await t.one('[data-move="won"] .mo-lab')) === "Replaces $8,500 a month" && same(await t.words('[data-move="won"] button'), ["Looks right", "Change it", "It's extra work"]), await t.words('[data-move="won"]'));
+        t.check("the card says what they replace, with one other answer", (await t.one('[data-move="won"] .mo-lab')) === "Replaces $8,500 a month" && same(await t.words('[data-move="won"] button:not(.mo-logo)'), ["Looks right", "Change it", "It's extra work"]), await t.words('[data-move="won"]'));
         await t.tidy("Replaces $8,500 a month");
         await t.tap("It's extra work");
         t.twin.tap({ op: "wonTerms", deal, signed: true, extra: true });
@@ -1236,7 +1236,7 @@ const WALKS: Record<string, [day: string, world: string, run: (t: Walk) => Promi
       async (t) => {
         await t.open();
         await t.home("the last day to opt out is today");
-        t.check("no day is left to pick, so the card doesn't offer one", same(await t.words('[data-move="opt-out"] button'), ["Ask for 6 months"]), await t.words('[data-move="opt-out"] button'));
+        t.check("no day is left to pick, so the card doesn't offer one", same(await t.words('[data-move="opt-out"] button:not(.mo-logo)'), ["Ask for 6 months"]), await t.words('[data-move="opt-out"] button'));
       },
     ],
   ],
@@ -1527,7 +1527,7 @@ async function sweep(t: Walk) {
       t.check("Committed and Best case at the end of the year", same(sums, [usd(x.sum.committed), usd(x.sum.best)]), sums);
       const best = (await t.words(".mo-sg.sum .mo-m12")).length;
       // Committed, Best case, and with proposals out a row for all of them signing.
-      t.check("twelve months in each row of totals", best === (x.sum.pipeline > 0 ? 3 : 2), best);
+      t.check("twelve months in each row of totals", best === 2, best);
     }
     await t.tidy("12 months");
     await t.back();

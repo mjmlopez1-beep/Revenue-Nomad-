@@ -136,7 +136,7 @@ export const monthLine = (m: PickMonth): string =>
     `${whole(m)} ${m.year}: ${m.committed ? `${usd(m.committed)} committed` : "nothing committed"}`,
     m.renewals ? `${usd(m.renewals)} if clients renew` : "",
     `${usd(m.best)} best case`,
-    m.pipeline ? `${usd(m.pipeline)} more if proposals sign` : "",
+    m.pipeline ? `${usd(m.pipeline)} of it from proposals` : "",
     offGoal(m) < 0 ? `${usd(-offGoal(m))} under your goal` : "",
     m.once ? `${usd(m.once)} once` : "",
   ]
@@ -232,7 +232,7 @@ function Tip({ m, i, cw, w, once }: { m: PickMonth; i: number; cw: number; w: nu
       {row("c", "Committed", m.committed)}
       {m.renewals > 0 && row("r", "Renewals", m.renewals)}
       {row("all", "Best case", m.best)}
-      {m.pipeline > 0 && row("p", "If proposals sign", m.pipeline, `+${usd(m.pipeline)}`)}
+      {m.pipeline > 0 && row("p", "From proposals", m.pipeline)}
       {m.goal !== null && row("goal", "Best case vs goal", 0, vsGoal(offGoal(m)))}
       {!!m.once && row("o", once ?? "One-time projects", m.once)}
     </div>

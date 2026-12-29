@@ -7,6 +7,7 @@
  *                             &co=<id> keeps that company in the list, &since=<stamp> answers { same: true } while nothing changed
  * GET ?reach=<id>&q=&role=    { reach }: Our reach, by company (any name or website) or by role or title
  * GET ?mate=<pubId>&pod=<id>  { mate }: that pod-mate's companies and seats that fit you
+ * GET ?side=<id>              { board, total }: the board's latest companies, beside the pod's conversation in Messages (RN_MSG2)
  * GET ?share=1                { share }: What you share
  * GET ?find=<text>&pod=<id>   { members }: invite by name
  * GET ?join=<id>&link=<key>   { join }: the Join screen. A link past its 14 days, turned off, or opened by a member
@@ -23,7 +24,7 @@ import { ActionError } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { limited } from "@/lib/rateLimit";
 import { podsOn } from "@/lib/pods/core";
-import { PodDenied, joinPreview, mateView, memberSearch, podAct, podPoll, podSeen, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
+import { PodDenied, joinPreview, mateView, memberSearch, podAct, podPoll, podSeen, podSide, podsList, reachView, shareView, type PodOp } from "@/lib/pods";
 import { parseOwn } from "@/lib/ownKeys";
 
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ export const GET = guarded(async (req: NextRequest) => {
   try {
     if (sp.get("pod") && sp.get("mate")) return ok({ mate: await mateView(token, sp.get("pod"), sp.get("mate")) });
     if (sp.get("pod") && sp.get("find") !== null) return ok(await memberSearch(token, sp.get("pod"), sp.get("find")));
+    if (sp.get("side")) return ok(await podSide(token, sp.get("side")));
     if (sp.get("reach")) return ok({ reach: await reachView(token, sp.get("reach"), sp.get("q"), sp.get("role")) });
     if (sp.get("pod")) return ok(await podPoll(token, sp.get("pod"), sp.get("since"), { show: sp.get("show"), co: sp.get("co"), only: sp.get("only") }));
     if (sp.get("share") !== null) return ok({ share: await shareView(token) });
