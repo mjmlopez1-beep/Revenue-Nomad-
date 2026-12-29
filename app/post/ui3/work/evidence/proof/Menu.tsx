@@ -124,6 +124,7 @@ export function MenuEdit({ v, onView, onDone }: { v: api.ProofView; onView: (v: 
             </button>
           </div>
         ) : null}
+        {links.length >= MENU_LIMITS.links ? <p>This menu is full at {MENU_LIMITS.links} links.</p> : null}
         {err ? (
           <p className="cst-err" role="alert">
             {err}

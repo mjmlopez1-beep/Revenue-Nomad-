@@ -891,7 +891,10 @@ console.log("\nThe API's routes");
     "api/integrations/google/start",
     // Granola (lib/granola): the member's cookie for their own key and calls; off (404) unless RN_GRANOLA=1.
     "api/integrations/granola/[op]",
+    // The member's own website (lib/site, RN_SITE_CONNECT): their cookie and Merlin's own origin; each builder's way back takes only the member who asked, once. 404 while off.
+    "api/integrations/lovable/callback", "api/integrations/site/[op]",
     "api/integrations/slack/callback", "api/integrations/slack/start",
+    "api/integrations/webflow/callback", "api/integrations/wix/callback", "api/integrations/wordpress/callback",
     // The background worker (lib/worker, RN_WORKER=1): calls between the web process and the worker in one container, signed with the key start.mjs makes at each start; 404 unless the worker is on.
     "api/internal/worker",
     // A company's logo by its public id, as image bytes (lib/logo.ts): public on purpose, it names nothing.
