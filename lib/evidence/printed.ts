@@ -10,7 +10,7 @@
  */
 import { namesOff, withoutNames } from "../personName";
 import { nameOffAt, tableInternals as T, type Seed, type State } from "../table";
-import { clientLabelOf } from "./draft";
+import { clientLabelOf } from "./label";
 import { toStandard } from "../industryMap";
 import type { FrozenDoc } from "../proposals/types";
 import type { EvidenceCase } from "./types";

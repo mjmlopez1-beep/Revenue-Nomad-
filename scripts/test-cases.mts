@@ -488,7 +488,7 @@ async function served() {
   const port = Number(process.env.CASES_PORT || process.env.PORT || 5896);
   const pw = findPlaywright();
   check("Playwright is here", !!pw);
-  if (!pw) return;
+  if (!pw) throw new Error("Playwright isn't installed here (npm i -g playwright).");
   const shots = shotsDir();
   for (const width of [390, 1440]) {
     const sdir = newDir(`cases-${width}`);

@@ -282,7 +282,8 @@ export const ADD_PRICE = "Add a price";
 export const ADD_START = "Add a start month";
 export const ADD_END = "Add the last day";
 /** One button: "Add a price to 1 proposal", "Add a start month to 2 proposals". */
-export const uncountedWords = (n: number, button: string): string => `${button} to ${many(n, "proposal")}`;
+/** `button` null: each lacks something else. */
+export const uncountedWords = (n: number, button: string | null): string => (button ? `${button} to ${many(n, "proposal")}` : `Finish ${many(n, "proposal")}`);
 export const leftOutWords = (n: number): string => `${many(n, "deal")} left out`;
 
 /* ---------- today's moves ---------- */
