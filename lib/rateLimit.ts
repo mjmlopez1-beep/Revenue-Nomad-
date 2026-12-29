@@ -1,3 +1,5 @@
+import { edgeAddress } from "./proof/host";
+
 /** Small in-memory fixed-window rate limiter (one server instance). */
 const hits = new Map<string, { n: number; reset: number }>();
 const SWEEP_EVERY_MS = 10_000;
@@ -61,6 +63,9 @@ export function clientIp(req: Request): string {
 /** The same, never logged, whatever RN_LOG_IP_HEADERS says: for a request that promises its address is not kept (app/api/visitors). */
 export function clientAddress(req: Request): string {
   const h = req.headers;
+  // On a member's own web address the reader is one step further back (lib/proof/host.ts).
+  const own = edgeAddress(req);
+  if (own) return own;
   const railway = process.env.RAILWAY_ENVIRONMENT && !process.env.RN_TRUSTED_PROXY_HOPS;
   const named = process.env.RN_CLIENT_IP_HEADER?.trim().toLowerCase() || (railway ? "x-real-ip" : "");
   if (named) {

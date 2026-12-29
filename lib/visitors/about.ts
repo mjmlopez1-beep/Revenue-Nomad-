@@ -157,6 +157,15 @@ export async function describer(seed: Seed, s: State, fn: string, file: Readonly
       const role = x ? roleIn(x) : null;
       return x ? { kind: x.kind, size: x.size, place: x.place, hiring: role && roleOf(role), know: false } : NOTHING;
     },
+    /** `fits`, said of a company with no name: only while FACTS_FLOOR companies that fit everything else said of it fit the member's ideal client too. */
+    alsoFits(id: string | null, said: Unnamed, fits: (id: string) => boolean): boolean {
+      const { kind, size, place, hiring, know } = said.about;
+      if (!id || !kind || !fits(id)) return false;
+      let n = 0;
+      for (const [x, o] of all.byKind.get(kind) ?? [])
+        if ((!size || o.size === size) && (!place || o.place === place) && (!hiring || o.roles.some((r) => roleOf(r) === hiring)) && (!know || file.has(x)) && (!said.person || o.person) && (!said.way || o.held) && fits(x) && ++n >= FACTS_FLOOR) return true;
+      return false;
+    },
     /** With no name: only what enough companies share. */
     unnamed(id: string | null): Unnamed {
       const x = id ? all.of.get(id) : null;

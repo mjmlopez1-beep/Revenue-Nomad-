@@ -125,7 +125,6 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
   const x = useMemo(() => examplePage(page.today), [page.today]);
   return (
     <>
-      <span className="bi-tag calm">Example</span>
       <header className="bi-hd">
         <div>
           <h1 tabIndex={-1}>Know months ahead when your income will drop.</h1>

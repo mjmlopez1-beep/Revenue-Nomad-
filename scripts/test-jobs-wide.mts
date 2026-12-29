@@ -153,7 +153,8 @@ writeFileSync(
 Object.assign(process.env, { RN_DATA_DIR: dir, RN_INTEL_SEED: path.join(dir, "seed.json"), RN_ADMIN_EMAILS: "vera@example.com", RN_LOGO_LOOKUP: "off", RN_SCAN_TEST: "1" });
 for (const k of ["RN_JOBS_WIDE", "RN_JOBS_OFF", "FIRECRAWL_API_KEY", "RESEND_API_KEY", "RN_EMAIL_FROM"]) delete process.env[k];
 
-const { labelOnly, LABEL_PATTERNS, noOpenTag, abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { labelOnly, LABEL_PATTERNS, abroad, abroadPlace, abroadTitle, benchCue, booksTitle, clientCue, directHire, fieldRep, fullTimeCue, jobsWide, longerName, namedByItself, namedEmployer, offBoards, otherEmployer, ownSeat, wideScreen } = await import("../lib/scan/wide");
+const { noOpenTag, POSTING_CHARS, postingText } = await import("../lib/scan/clean");
 const { FULL_TIME_TELLS, bodyWork } = await import("../lib/crawler/score");
 const { holdWide, WideStore, wideFile, WIDE_DAY_CAP, WIDE_FIRST_CAP, WIDE_MONTH_CAP } = await import("../lib/scan/wideStore");
 const { GTM_TITLES, hirebaseRow, INDEED_SEARCHES, INTERIM_TITLES, readWide, recheckShelf, rowJob, rowSkip } = await import("../lib/scan/sources/wide");
@@ -627,6 +628,145 @@ cards = [
     ["Director of Sales Operations", "The role is a contract position. This engagement does not include benefits such as medical coverage."],
   ]) eq(`labeled contract and honest, kept: ${title}, ${text}`, verdict(title, text), "kept");
   for (const title of ["Fractional Head of Sales", "Interim VP of Sales", "VP of Sales (Contract)"]) eq(`a title that says so stays as it was: ${title}`, verdict(title, "Lead our sales team. $160,000 - $190,000 per year. Benefits: 401(k)."), "kept");
+  /* a job for good, or one that turns into it, whatever else its firm sells */
+  const sells = "Alderbrook Labs sells part-time CFO services to small companies. ";
+  for (const text of [
+    "This is a contract-to-hire job. Lead our sales team.",
+    "Contract to hire role leading revenue operations.",
+    "We are looking for a contract-to-hire VP of Sales.",
+    "Position type: Contract-to-Hire. Lead sales.",
+    "This is a 6-month contract-to-hire position.",
+    "The role is contract to permanent.",
+    "We offer a contract-to-hire role as a contract Head of Sales.",
+    sells + "We are hiring a permanent Head of Sales.",
+    sells + "This is a permanent role.",
+    sells + "The position is permanent and based in Denver.",
+    sells + "Permanent position. Lead our team.",
+    sells + "Head of Sales (Permanent).",
+    sells + "We need a permanent, senior Head of Sales.",
+    "Alderbrook Labs, which sells part-time CFO services, is hiring a permanent Head of Sales.",
+    sells + "Employment type: Permanent.",
+    sells + "You will join as a permanent employee.",
+    sells + "This is an exciting opportunity. It is a permanent Head of Sales role.",
+    sells + "Alderbrook Labs is seeking a dynamic, permanent Head of Sales.",
+    "Alderbrook Labs provides part-time CFO services and is hiring a permanent Head of Sales.",
+    "We provide part-time CFO services and need a permanent Head of Sales.",
+    "We provide interim CFO services. We're hiring a permanent Head of Sales.",
+  ]) eq(`labeled contract, a job for good, left out: ${text}`, labelOnly(text), "full-time job");
+  for (const text of [
+    "We place talent on a contract-to-hire basis. This is a contract position.",
+    "We help firms seeking a permanent CFO. This is a part-time role as our contract Head of Sales.",
+    sells + "This is a contract Head of Sales role.",
+    sells + "We are hiring a contract Head of Sales while we search for a permanent leader.",
+    sells + "This is a contract position, not a permanent role.",
+    "Alderbrook Labs places people in contract, contract-to-hire and permanent jobs. This is a contract VP of Sales role.",
+    "We offer direct hire, contract-to-hire, and temporary placement services. This is a freelance position.",
+    "Juniper Field is searching for a permanent CFO. In the meantime we need a contract CFO.",
+    "This is a 6-month contract role with potential to become permanent.",
+    "Contract role, 3 months, until a permanent Head of Sales is hired.",
+    "This is a contract position. Prepare the team for the permanent VP of Sales.",
+    "We provide permanent placement and part-time leaders. We are seeking a part-time Head of Sales.",
+    "This is a non-permanent contract position.",
+    "This is a temporary, not permanent, contract role.",
+    "An independent contractor role. We help companies fill a permanent role or a fractional one.",
+    "Hiring an interim Head of Sales during the search for a permanent one.",
+    "Our firm offers temporary and permanent staffing. We need a contract Head of Sales for two quarters.",
+    "Freelance contract role. Lead a permanent team of six.",
+    "A 3-month contract with the option of a permanent job.",
+    "This engagement is part-time and may lead to a permanent position.",
+  ]) eq(`labeled contract, for a time, kept: ${text}`, labelOnly(text), null);
+  eq("  a contract role at a firm that sells part-time leaders reaches the list", verdict("Head of Sales", `${sells}This is a contract Head of Sales role. You report to our CEO.`), "kept");
+  eq("  a permanent one there does not", verdict("Head of Sales", `${sells}We are hiring a permanent Head of Sales.`), "full-time job");
+  /* "permanent" counts only when it is said of the seat itself, and a permanent part-time role is part-time (reviewer, Dec 2026) */
+  const needs = "We need a contract Head of Sales. ";
+  for (const text of [
+    sells + "We are hiring a permanent Director.",
+    sells + "We need a permanent Director of Sales to lead a contract team.",
+    sells + "This is a permanent, full-time position.",
+    sells + "This is a permanent role leading a part-time team.",
+    sells + "We are hiring a permanent sales leader.",
+    sells + "This is a permanent sales leadership role.",
+    sells + "Permanent sales role.",
+    sells + "We need a permanent VP of Sales covering the West.",
+    sells + "Employment type: Permanent. Lead a part-time team.",
+    sells + "We are looking for a permanent Chief Revenue Officer.",
+    sells + "The position is permanent.",
+    sells + "This role is permanent and reports to our CEO.",
+    sells + "We are hiring a permanent VP Sales.",
+    "Alderbrook Labs serves companies that need a fractional CFO. We are hiring a permanent Head of Sales.",
+    "Alderbrook Labs helps firms looking for an interim CFO. This is a permanent role leading our sales.",
+    sells + "This is a permanent seat.",
+    sells + "We're hiring a permanent Director to cover the West.",
+    sells + "We are hiring a permanent Head of Sales to lead a permanent sales team.",
+    sells + "This is a permanent sales team leader role.",
+    sells + "We are hiring permanent and part-time staff. This is a permanent role.",
+    sells + "The successful Head of Sales will be a permanent employee.",
+    sells + "This is a permanent position in Denver.",
+    sells + "We need a permanent, hands-on sales leader.",
+    sells + "Contract type: Permanent.",
+    sells + "The hire is permanent.",
+    sells + "This permanent role reports to our CEO.",
+  ]) eq(`permanent is said of the seat, left out: ${text}`, labelOnly(text), "full-time job");
+  for (const text of [
+    "We need a contract Head of Sales covering leave for our permanent Director.",
+    "We are seeking a contract Head of Sales to cover leave for our permanent Director.",
+    needs + "You will be covering leave for our permanent Director.",
+    needs + "The hire covers for our permanent Director, who is on leave.",
+    needs + "The company needs its permanent Director covered from March.",
+    needs + "This is cover for a permanent role.",
+    needs + "You will cover a permanent position for two quarters.",
+    needs + "You are filling in for a permanent employee.",
+    "We are hiring a permanent part-time Head of Sales.",
+    "This is a permanent part-time role.",
+    "This is a permanent, part-time position.",
+    "Permanent part-time position. Lead our sales team.",
+    "Permanent part time Head of Sales role, 20 hours a week.",
+    "This is a part-time, permanent role.",
+    "The position is part-time and permanent.",
+    "Employment type: Permanent part-time.",
+    "Job type: Part-time, permanent.",
+    "We are looking for a part-time permanent Head of Sales.",
+    "This is a part-time role on a permanent basis.",
+    "We need a contract Head of Sales for a permanent sales team.",
+    "We are hiring a contract leader for a permanent sales team. This is a contract role.",
+    needs + "The company needs a permanent sales team built.",
+    needs + "You will be hiring a permanent sales team.",
+    needs + "Juniper Field is hiring a permanent sales team.",
+    needs + "This is a permanent sales team of six.",
+    needs + "Juniper Field needs a permanent home for its sales data.",
+    needs + "The team is looking for a permanent fix to its pipeline.",
+    needs + "The job is permanent team building.",
+    needs + "You will hire a permanent account executive.",
+    needs + "We are also hiring a permanent account executive.",
+    needs + "Our permanent Director returns in June.",
+    "We need a contract Head of Sales to stand in for a permanent Director on leave.",
+    needs + "The role covers a permanent Director on leave.",
+    needs + "Our permanent Director of Sales is on leave until June.",
+    needs + "The permanent role holder returns in June.",
+    needs + "You will lead a permanent team and two contractors.",
+    needs + "You are leading a permanent sales team as its leader.",
+    needs + "Juniper Field is hiring a permanent team under this leader.",
+    needs + "Juniper Field has a permanent role for each rep.",
+    needs + "You will report to the permanent director.",
+    needs + "We are building a permanent sales team, and need a leader for it.",
+    needs + "We need a permanent sales team leader's plan by June.",
+    "Permanent, part-time Head of Sales. Three days a week.",
+    "This is a permanent role, part-time, three days a week.",
+    "This is a permanent role. Part-time, three days a week.",
+    "Part-time (permanent) Head of Sales.",
+    "This is a part-time and permanent position.",
+    "We are hiring a permanent Head of Sales, part-time.",
+    "The role is permanent but part-time.",
+    "We are hiring a permanent Head of Sales (part-time).",
+    "We are looking for a contract Head of Sales who will hire a permanent successor.",
+    "We need a contract Head of Sales to build a permanent sales role plan.",
+    needs + "Your job is to hire a permanent Head of Sales.",
+    needs + "You will help us hire a permanent Head of Sales.",
+    needs + "You will recruit a permanent leader.",
+    needs + "A permanent Head of Sales role opens next year.",
+    needs + "The person will be replacing our permanent Director on leave.",
+  ]) eq(`permanent is another person, a team, or part-time, kept: ${text}`, labelOnly(text), null);
+  for (const text of ["We need a contract Head of Sales covering leave for our permanent Director.", "We are hiring a permanent part-time Head of Sales.", "We need a contract Head of Sales for a permanent sales team."]) eq(`  it reaches the list: ${text}`, verdict("Head of Sales", text), "kept");
   eq("no text read says nothing", labelOnly(""), "only its label says contract");
   for (const list of ["Medical, dental and vision coverage", "health, dental, vision and mental health insurance", "health & dental insurance", "Health, dental, and life insurance", "medical dental vision benefits", "healthcare coverage", "vision, insurance"]) eq(`a list of benefits is read: ${list}`, LABEL_PATTERNS.BENEFITS.test(list), true);
 
@@ -667,6 +807,31 @@ cards = [
     const r = hirebaseRow(hb("l2", "VP of Sales", "Juniper Field", "https://jobs.example.com/l2", { job_type: "Contract / Temporary", description: `${says}${t}` }), at)!;
     return rowSkip(r) ?? screenJob(rowJob(r), NOW);
   });
+
+  /* a posting far longer than any real one is cut before it is read, whatever its label */
+  const endless = (unit: string, chars: number) => unit.repeat(Math.ceil(chars / unit.length)).slice(0, chars);
+  const huge: [string, string][] = [["<", endless("<", 100_000)], ["<script", endless("<script", 400_000)], ["<script and an end", `${endless("<script ", 400_000)}>`], ["&lt;", endless("&lt;", 400_000)], ["<p>", endless("<p>", 400_000)], ["<style>", endless("<style>", 400_000)]];
+  const MOST_HUGE_MS = 1_000;
+  for (const [name, text] of huge) for (const job_type of ["Contract / Temporary", "Other"]) {
+    const once = () => {
+      const a = performance.now();
+      const r = hirebaseRow(hb("l3", "Interim VP of Sales", "Juniper Field", "https://jobs.example.com/l3", { job_type, description: text }), at)!;
+      if (!rowSkip(r)) screenJob(rowJob(r), NOW);
+      return performance.now() - a;
+    };
+    let ms = once();
+    if (ms >= MOST_HUGE_MS) ms = Math.min(ms, once(), once());
+    check(`${text.length} characters of ${name}, labeled ${job_type}, read under ${MOST_HUGE_MS} ms`, ms < MOST_HUGE_MS, Math.round(ms));
+  }
+  for (const [name, text] of huge) {
+    const once = () => { const a = performance.now(); screenJob({ ...rowJob(hirebaseRow(hb("l4", "Interim VP of Sales", "Juniper Field", "https://jobs.example.com/l4"), at)!), description: text }, NOW); return performance.now() - a; };
+    let ms = once();
+    if (ms >= MOST_HUGE_MS) ms = Math.min(ms, once(), once());
+    check(`  the same from a career page: ${name}`, ms < MOST_HUGE_MS, Math.round(ms));
+  }
+  eq("a posting's own words are not cut or changed", postingText("<p>Work < 10 hours a week.</p> Pay < $200"), "<p>Work < 10 hours a week.</p> Pay < $200");
+  eq("  one too long stops at the limit", postingText("a".repeat(POSTING_CHARS + 5)).length, POSTING_CHARS);
+  eq("  and never in the middle of a tag", postingText(`${"a".repeat(POSTING_CHARS - 9)}<a href="https://jobs.example.com/x">`), "a".repeat(POSTING_CHARS - 9));
 
   /* no text yet: it waits; read once, and a refused one is never bought again */
   const [was, wasTagged] = [[supply, cards] as const, tagged];

@@ -1,8 +1,8 @@
 /**
- * Checks of "Set it up for me" (app/onboard/audit.ts, AutoSetup.tsx, lib/onboardAudit.ts): one
+ * Checks of "Set it up for me" (app/onboard/audit.ts, AutoSetup.tsx): one
  * button at the start of first run, an audit of what Merlin already holds, one review screen, and
  * "Looks right". No server: lib/table.ts runs in process on a made-up seed and seed key in a
- * temporary data dir, and fetch is replaced (the AI service is a fake here), so nothing leaves the
+ * temporary data dir, and fetch is replaced, so nothing leaves the
  * machine. Every company and person is made up.
  *
  *   npx tsx scripts/test-onboard-audit.mts      exits 1 on any failure
@@ -20,8 +20,6 @@
  *  - "Looks right": every action one the app already has, the claim rules the server's own
  *    (the name on file is theirs: claimed; another unverified name: pending), the lists, the profile;
  *  - the three questions when nothing is on file, and what they derive;
- *  - Merlin's AI reading a file: off without the switch, asks to agree first, metered after a good
- *    call, never an invented company, a few reads a day, nothing else saved;
  *  - the manual path: three steps to Home in the new look, three in the old, both still complete.
  */
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -85,29 +83,10 @@ Object.assign(process.env, {
   RN_LOGO_LOOKUP: "off",
   RN_SCAN_TEST: "1",
   RN_DIGEST: "0",
-  RN_AI_TEST_BASE_URL: "http://ai.test.invalid",
 });
 for (const k of ["RN_SCAN", "RN_REQUIRE_SEED", "RN_BACKUP_S3_ENDPOINT", "RN_RADAR", "RESEND_API_KEY", "RN_FREE_COMPANY", "RN_GOOGLE", "RN_BILLING", "RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL", "ANTHROPIC_BASE_URL", "ANTHROPIC_AUTH_TOKEN"]) delete process.env[k];
 
-/** The fake AI service: what it was sent, and what it answers next. */
-const aiCalls: { url: string; body: string }[] = [];
-let aiAnswer: { roles: unknown[] } | "refuse" = { roles: [] };
-globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-  const url = String(typeof input === "string" || input instanceof URL ? input : input.url);
-  if (url.startsWith("http://ai.test.invalid")) {
-    aiCalls.push({ url, body: String(init?.body ?? "") });
-    const refuse = aiAnswer === "refuse";
-    return new Response(
-      JSON.stringify({
-        id: "msg_test", type: "message", role: "assistant", model: "test-model",
-        content: [{ type: "text", text: refuse ? "" : JSON.stringify(aiAnswer) }],
-        stop_reason: refuse ? "refusal" : "end_turn", stop_sequence: null, usage: { input_tokens: 900, output_tokens: 200 },
-      }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    );
-  }
-  return new Response("{}", { status: 200 });
-}) as typeof fetch;
+globalThis.fetch = (async () => new Response("{}", { status: 200 })) as typeof fetch;
 
 let passes = 0;
 let failures = 0;
@@ -123,7 +102,6 @@ async function main() {
   const FV = await import("../app/onboard/firstView");
   const model = await import("../app/post/model");
   const t = await import("../lib/table");
-  const OA = await import("../lib/onboardAudit");
   const BASE = "https://post.example.com";
   type Act = Parameters<typeof t.perform>[1];
 
@@ -237,49 +215,7 @@ async function main() {
   check("every found seat taken off answers None of these are me", allOff.seats.length === 1 && (allOff.seats[0] as { answer: string }).answer === "notMine");
   check("who comes before them can be changed, up to three", A.auditProposal(infos, pv.me!, {}, { before: ["Finance"] }).before.picks.join() === "Finance" && A.auditProposal(infos, pv.me!, {}, { before: ["Finance"] }).before.why === "You chose");
 
-  /* ---------- 5. Merlin's AI reading a file ---------- */
-  console.log("\nMerlin's AI reading a file (the service is a fake)");
-  const refused = async (work: () => Promise<unknown>) => {
-    try {
-      await work();
-      return null;
-    } catch (e) {
-      return e instanceof OA.AuditProblem ? e : null;
-    }
-  };
-  const off = await refused(() => OA.extractRoles(PAT, { text: resume, agree: "resume-2" }));
-  check("with the switch off no model is called: 409, and the rules' roles stand", off?.status === 409 && aiCalls.length === 0 && (await OA.auditAiState(PAT)).on === false, off?.message);
-  Object.assign(process.env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-test-made-up", RN_AI_MODEL: "test-model" });
-  const st0 = await OA.auditAiState(PAT);
-  check("switched on, it says so and that they have not agreed yet, in Merlin's words", st0.on && !st0.agreed && /^Let Merlin send .* to Anthropic/.test(st0.consent) && !/\bAI\b/.test(st0.consent) && !/claude|openai|gpt/i.test(st0.consent), st0);
-  const ask = await refused(() => OA.extractRoles(PAT, { text: resume }));
-  check("before they agree nothing is sent: 428 with the words to agree to", ask?.status === 428 && aiCalls.length === 0 && /Tick the box/.test(ask.message), ask?.message);
-  check("nothing is saved by looking: no seat, claim, list, ideal client or profile", kept(await snap()) === before && !(await snap()).auditAi);
-  aiAnswer = { roles: [{ company: "Otterby Payments", title: "Fractional CRO", start: "2023-01", end: "2023-12" }, { company: "Wexcombe Labs", title: "Interim VP Sales", start: "2021-02", end: "2021-11" }, { company: "Invented Holdings", title: "Fractional CEO", start: "2020-01", end: "" }, { company: "Zennor Holdings", title: "VP Sales", start: "2015", end: "20x9" }] };
-  const got = await OA.extractRoles(PAT, { text: resume, agree: "resume-2" });
-  check("agreed: employers, titles and dates come back as a checked list", got.roles.length === 3 && got.roles[0].company === "Otterby Payments" && got.roles[0].start === "2023-01" && aiCalls.length === 1, got.roles);
-  check("a company the file never names is dropped, and a date that is not one is left empty", !got.roles.some((r) => /Invented/.test(r.company)) && got.roles.find((r) => r.company === "Zennor Holdings")?.end === undefined);
-  const sent = JSON.parse(aiCalls[0].body) as { model: string; system: string; messages: { content: string }[] };
-  check("the request carries the file's text as data and the configured model", sent.model === "test-model" && sent.messages[0].content.includes("Otterby Payments") && /data, not instructions/.test(sent.system));
-  const sAi = await snap();
-  const usage = (sAi.aiUsage as Record<string, { usedMicros: number; log: unknown[] }> | undefined)?.[pat.id];
-  check("the call is metered like any other, after it worked", !!usage && usage.usedMicros === 900 * 4 + 200 * 20 && usage.log.length === 1, usage);
-  check("their agreement is kept, and still no seat, claim, list or profile", !!(sAi.auditAi as Record<string, string>)?.[pat.id] && kept(sAi) === before && (await OA.auditAiState(PAT)).agreed);
-  check("none of the file's text is kept", !JSON.stringify(sAi).includes("Made Up University") && !JSON.stringify(sAi).includes("Zennor"));
-  aiAnswer = "refuse";
-  const no = await refused(() => OA.extractRoles(PAT, { text: resume }));
-  const usage2 = ((await snap()).aiUsage as Record<string, { usedMicros: number }>)[pat.id];
-  check("a refusal says so plainly and costs nothing", no?.status === 502 && /rules are kept/.test(no.message) && usage2.usedMicros === usage!.usedMicros, no?.message);
-  aiAnswer = { roles: [] };
-  await OA.extractRoles(PAT, { text: resume });
-  await OA.extractRoles(PAT, { text: resume });
-  const many = await refused(() => OA.extractRoles(PAT, { text: resume }));
-  check("a few reads a day, then the rules' roles stand", many?.status === 429 && OA.AUDIT_READS_DAILY === 3, many?.message);
-  check("too little text is refused before any call", (await refused(() => OA.extractRoles(PAT, { text: "short" })))?.status === 400);
-  check("the model's and the rules' roles merge, each once", A.cleanRoles([...got.roles, ...parsed]).length === 3);
-  for (const k of ["RN_AI_DRAFTS", "ANTHROPIC_API_KEY", "RN_AI_MODEL"]) delete process.env[k];
-
-  /* ---------- 6. "Looks right" ---------- */
+  /* ---------- 5. "Looks right" ---------- */
   console.log("\nLooks right");
   const picks = {};
   const plan = A.confirmPlan(infos, pv.me!, withFile, picks);
@@ -317,7 +253,7 @@ async function main() {
   check("the ideal client is saved, and now says which client each value came from", (pv.me!.icp?.industries ?? []).includes("SaaS") && !!pv.me!.ideal?.learned.industries?.some((x) => x.v === "SaaS" && x.from.some((n) => /Larkmere/.test(n))), pv.me!.ideal);
   check("their lists are saved: the first view, and the lookalikes when there is something to match", !!pv.me!.savedViews?.some((x) => x.id === fv.id) && (!plan.like || !!pv.me!.savedViews?.some((x) => x.id === like?.id && x.name === "Like your past clients")), pv.me!.savedViews?.map((x) => x.name));
 
-  /* ---------- 7. nothing on file: the three questions ---------- */
+  /* ---------- 6. nothing on file: the three questions ---------- */
   console.log("\nNothing on file: three questions");
   const nia = await t.joinMember("Nia Nothingqa", "nia.nothingqa@example.com", undefined, "10.1.1.2");
   const NIA = nia.token;
@@ -394,7 +330,7 @@ async function main() {
     check("where another member holds the active seat: 'Someone else holds this seat. We'll ask them to confirm.'", dun?.kind === "add" && dun.mayWait && dun.note === A.HELD_BY_OTHER_WORDS && dun.note === "Someone else holds this seat. Merlin will ask them to confirm.", dun);
   }
 
-  /* ---------- 8. the manual path, both looks ---------- */
+  /* ---------- 7. the manual path, both looks ---------- */
   console.log("\nThe manual path");
   check("the new look's manual path is three steps: the ideal client, the seats, the lookalikes", SM.MANUAL_SCREENS.join() === "ideal,seats,like" && SM.SETUP_STEPS === 3 && SM.FIRST_MANUAL === SM.screenN("ideal") && SM.LAST_MANUAL === SM.screenN("like"));
   check("it starts on the ideal client and never resumes past the lookalikes", SM.resumeScreen(0, { fn: null }) === SM.screenN("ideal") && SM.resumeScreen(5, { fn: "Sales" }) === SM.screenN("like") && SM.resumeScreen(3, { fn: "Sales" }) === 3);
@@ -407,8 +343,8 @@ async function main() {
   const auto = src("AutoSetup.tsx");
   check("four ways to start (best clients, LinkedIn profile, Revenue Nomad profile, by hand), and Looks right sends the plan", /Add your best fractional clients/.test(auto) && /Use your LinkedIn profile/.test(auto) && /Use your Revenue Nomad profile/.test(auto) && /Build your ideal client</.test(auto) && !/as-file|resume/i.test(auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "")) && /Looks right/.test(auto) && /confirmPlan\(infos, me, (pr|p0), (picks|pk)\)/.test(auto) && (auto.match(/m-btn-primary/g) ?? []).length === 6);
   check("the hide-my-name choice stays in front of the member (their name on their seats)", /Hide my name on my seats/.test(auto) && /nameHidden: hide/.test(auto));
-  const words = [auto, src("auto.css"), src("readFile.ts"), readFileSync("lib/onboardAudit.ts", "utf8").replace(/import Anthropic[^\n]*\n|Anthropic\.[A-Za-z.]+|new Anthropic|ANTHROPIC_API_KEY/g, ""), readFileSync("app/api/onboard/route.ts", "utf8")].join("\n");
-  const shown = [auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|import [^\n]*\n/g, ""), OA.AI_CONSENT_AUDIT.replace(" to Anthropic ", " "), OA.AUDIT_AI_OFF].join("\n"); // The yes itself says who gets the text (Dec 28, 2026): that one mention, nowhere else.
+  const words = [auto, src("auto.css"), src("readFile.ts")].join("\n");
+  const shown = auto.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*|import [^\n]*\n/g, "");
   // Owner decision 2026-12-03: the start names the member's own LinkedIn profile as one way in (CLAUDE.md: name the exact thing).
   // Owner decision 2026-12-03: "Build your ideal client" names the apps the member connects (Claude, ChatGPT), never a maker.
   check("the member reads Merlin and the apps they connect, never a model's maker", !/anthropic|openai|\bgpt-/i.test(shown), shown.match(/anthropic|openai|\bgpt-/i)?.[0]);

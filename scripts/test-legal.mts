@@ -121,7 +121,7 @@ async function main() {
   const R12 = dayWords(POLICY_112.released, true);
   const COMES = `Version 1.12 says in full what Merlin does, and ${come12 ? "started" : "starts"} for you on ${D12}. Version 1.13 adds the files you pick from Google Drive, and ${FOR13}. You have nothing to agree to.`;
   check("both days of 1.13 and its version: \"Starts\" until its day, \"Effective\" from it", pb.includes(`dateTime="${POLICY.starts}"`) && pt.includes(`${come ? "Effective" : "Starts"} ${D13} · Version 1.13`) && pt.includes(`People who join Merlin from ${R13} agree to this version as they join.`) && PRIVACY_VERSION === "1.13" && PRIVACY_BEFORE === "1.7" && LEGAL_EFFECTIVE === "2026-12-15" && LEGAL_EFFECTIVE_WORDS === "December 15, 2026");
-  check("its release is never a day still to come (tomorrow at most while it waits for its release: that can pass midnight UTC), and it starts for members the day after its release, or on January 1, 2027 if that is later", POLICY.released <= new Date(Date.now() + (POLICY.live ? 0 : 86_400_000)).toISOString().slice(0, 10) && POLICY.starts === startOf(POLICY.released) && POLICY.released >= "2026-12-30" && POLICY.released < POLICY.starts && startOf("2026-12-29") === "2027-01-01" && startOf("2026-12-31") === "2027-01-01" && startOf("2027-01-01") === "2027-01-02" && startOf("2027-01-31") === "2027-02-01" && POLICY_112.starts === "2027-01-01" && POLICY_112.released === "2026-12-29" && TERMS.starts === "2027-01-01" && TERMS.released === "2026-12-29" && !/January 4|isn't in effect|new version (starts|is coming)/.test(pt + ot), POLICY);
+  check("its release is never a day still to come (tomorrow at most while it waits for its release: that can pass midnight UTC), and it starts for members the day after its release, or on January 1, 2027 if that is later", POLICY.released <= new Date(Date.now() + (POLICY.live ? 0 : 86_400_000)).toISOString().slice(0, 10) && POLICY.starts === startOf(POLICY.released) && POLICY.released >= POLICY_112.released && POLICY.released < POLICY.starts && startOf("2026-12-29") === "2027-01-01" && startOf("2026-12-31") === "2027-01-01" && startOf("2027-01-01") === "2027-01-02" && startOf("2027-01-31") === "2027-02-01" && POLICY_112.starts === "2027-01-01" && POLICY_112.released === "2026-12-29" && TERMS.starts === "2027-01-01" && TERMS.released === "2026-12-29" && !/January 4|isn't in effect|new version (starts|is coming)/.test(pt + ot), POLICY);
   const old = Math.floor((Date.now() - Date.parse(POLICY.released)) / 86_400_000);
   check("RELEASED is the day it goes live: set it to today in lib/policy/core.ts before the release, or, if it is live already, set POLICY.live to true", POLICY.live || old <= 1, { released: POLICY.released, daysAgo: old });
   const n8 = await get("/privacy?v=1.8");
@@ -441,7 +441,7 @@ async function main() {
     const P11 = Object.values(U.PEOPLE);
     check("people who are not members, on the policy and the data page, in the same words", [off.now, off.data].every((x) => P11.every((y) => x.includes(y))));
     check("every company a name goes to is named", ["Findymail", "Anymail Finder", "FullEnrich", "BlitzAPI", "TryKitt", "Enrow", "AI Ark", "Anthropic", "Revenue Nomad's profile service", "Clay", "Granola"].every((x) => off.now.includes(x)));
-    check("each use of Anthropic, and where the yes is taken back", off.now.includes(U.anthropicGets(none, false)) && on.now.includes(U.anthropicGets(O, true)) && ["A proposal:", "A workflow step", "A reply in Messages:", "A case study:", "A resume"].every((x) => off.now.includes(x)));
+    check("each use of Anthropic, and where the yes is taken back", off.now.includes(U.anthropicGets(none, false)) && on.now.includes(U.anthropicGets(O, true)) && ["A proposal:", "A workflow step", "A reply in Messages:", "A case study:"].every((x) => off.now.includes(x)) && ![off.now, on.now, off.data, on.data].some((x) => /\bresume\b/i.test(x)));
     const later = ["Fathom", "asks Firecrawl to look at that page", "record of wins", "Your weekly update", "starts when a call ends, Merlin looks", "reads your 3 newest calls", "A template made from a proposal you have used", "The best person to contact", "An SOW you add in Money"];
     check("a use that is switched off is on neither page, and is on both once it is on", later.every((x) => !off.now.includes(x) && on.now.includes(x)) && ["Your weekly update", "asks Firecrawl to look at that page", "The best person to contact"].every((x) => !off.data.includes(x) && on.data.includes(x)), later.map((x) => [x, off.now.includes(x), on.now.includes(x)]));
     // Privacy 1.12: said before any of it is switched on, and the same once it is.
@@ -453,11 +453,11 @@ async function main() {
     // Privacy 1.13: the owner's seven sentences on Google Drive (Dec 29, 2026), word for word.
     const SEVEN = [
       "Merlin sees only the Google Drive files you pick.",
-      "Merlin reads a picked file once and does not keep it.",
-      "Merlin keeps the file's name, the client and the terms.",
+      "Merlin reads a picked file and does not keep it.",
+      "Merlin keeps the file's name, its Google ID, the client and the terms.",
       "With your yes, the text of a picked file goes to Anthropic to be read.",
       "Merlin never creates, changes or deletes a file in your Drive.",
-      "Disconnecting Google Drive deletes Merlin's key, the list of files and any client you have not kept.",
+      "Disconnecting Google Drive deletes Merlin's key, the list of files, and any client or case study draft you have not kept.",
       "Your browser gets a one-hour Google key only when you pick files from Drive.",
     ];
     const times = (x: string, y: string) => x.split(y).length - 1;
@@ -465,6 +465,7 @@ async function main() {
     check("...in no older version", SEVEN.concat(U.DRIVE_WHEN).every((y) => ![off.v9, off.v10, t11, t12, ot].some((x) => x.includes(y))));
     check("who gets Google data: the text of a picked file is under Transfers, beside Anthropic's name and in the part on Drive", (() => { const i = off.now.search(/Transfers\s*Merlin transfers/); const a = off.now.indexOf("Anthropic, which writes and reads for Merlin"); return i > 0 && a > 0 && off.now.slice(i, off.now.indexOf("Disconnecting", i)).includes(SEVEN[3]) && off.now.slice(a, a + 6000).includes(`${SEVEN[3]} ${U.DRIVE_WHEN}`) && off.now.includes("with six exceptions you control"); })());
     check("the line on Google's tokens no longer says that none reaches a browser, there alone", off.now.includes(`opened only on the server when Merlin talks to Google, and never logged. ${SEVEN[6]}`) && !off.now.includes("sent to a browser") && [t11, t12, ot].every((x) => x.includes("never logged or sent to a browser.")));
+    check("1.13: notes in Money are said once on the policy and the data page, and in no older version", [off.now, on.now, off.data, on.data].every((x) => times(x, U.MONEY_NOTES) === 1) && [off.v9, off.v10, t11, t12, ot].every((x) => !x.includes(U.MONEY_NOTES)));
     check("what the code does beside the seven is said, on the policy and the data page, with when it starts", [off.now, off.data].every((x) => Object.values(U.DRIVE_ALSO).every((y) => x.includes(y)) && x.includes(U.DRIVE_WHEN)) && U.DRIVE_WHEN === "This starts once Google Drive is on Merlin.");
     check("nobody is asked to check that a client said yes, in the policy, on the data page or in the older words' place", ![off.now, on.now, off.data, on.data].some((x) => /only after they say it is fine/.test(x)));
     check("what Claude or ChatGPT can read and save is said once each way, Money only while it is there", [U.ASSISTANT.reads(false), U.ASSISTANT.writes(false), U.ASSISTANT.asks, U.ASSISTANT.log].every((x) => off.now.includes(x)) && on.now.includes(U.ASSISTANT.reads(true)));

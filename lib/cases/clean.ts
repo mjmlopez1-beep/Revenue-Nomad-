@@ -56,7 +56,8 @@ function numOf(raw: unknown): CaseNum | null {
   const change = real(words(o.change, L.change));
   if (!k || (!before && !after && !change)) return null;
   const src = sourceOf(o.src);
-  return { k, before, after, ...(change && !after ? { change } : {}), ...(src ? { src } : {}), ...(o.noBefore === true && !before ? { noBefore: true as const } : {}) };
+  const on = arr(o.on).slice(0, 2).map(month);
+  return { k, before, after, ...(change && !after ? { change } : {}), ...(src ? { src } : {}), ...(o.noBefore === true && !before ? { noBefore: true as const } : {}), ...(on.length === 2 && (on[0] || on[1]) ? { on: on as [string, string] } : {}) };
 }
 /** Bars in the order of their dates, or two sides of a whole. Fewer than 2 points is no chart. */
 export function chartOf(raw: unknown): CaseChart | undefined {
@@ -102,6 +103,8 @@ export function cleanStudy(raw: Obj): { set: Partial<CaseStudy>; off: (keyof Cas
   put("owned", arr(raw.owned).map(obj).map((x) => ({ name: words(x.name, L.ownedName), detail: words(x.detail, L.ownedDetail) })).filter((x) => x.name).slice(0, L.owned));
   put("steps", arr(raw.steps).map(obj).map((x) => ({ date: month(x.date), what: words(x.what, L.step) })).filter((x) => x.date && x.what).sort((a, b) => a.date.localeCompare(b.date)).slice(0, L.steps));
   put("still", list(raw.still, L.still, L.stillItem));
+  put("services", list(raw.services, L.services, L.service));
+  put("team", arr(raw.team).map(obj).map((x) => ({ name: words(x.name, L.numLabel), title: words(x.title, L.numLabel) })).filter((x) => x.name).slice(0, L.team));
   put("quote2", quoteOf(raw.quote2));
   put("qsrc", sourceOf(raw.qsrc));
   if (has("look")) set.look = (LOOKS.some((x) => x.k === raw.look) ? raw.look : "full") as Look;

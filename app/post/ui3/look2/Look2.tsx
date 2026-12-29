@@ -26,7 +26,8 @@ import { addTargets, pipelineAct, UNDO_MS, usePipeline } from "../../pipelineSto
 import { lookOpenedDone, useApp } from "../../shell/pages";
 import { useUi } from "../../ui";
 import { icpIsBlank } from "@/lib/idealClient";
-import { lookView, onLookView, setLookView } from "../crystalView";
+import { lookView, onLookView, setLookView, takeLookSetup } from "../crystalView";
+import { Fits } from "./HomeCard";
 import { pipeAddedToast, useCoActs } from "../data";
 import { dealOf, dealWord, pastTarget, stepWords } from "../dealState";
 import { ui3Action } from "@/lib/ui3";
@@ -39,7 +40,7 @@ import { useNextStep } from "../NextStep";
 import { Av, Wait } from "../parts";
 import { useDialog } from "../work/parts";
 import { SetUp2 } from "./SetUp2";
-import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, timeWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
+import { ADD_ALL, CHART_FROM, EXTRA_WORDS, ORDERS, ORDER_WORDS, PLACES, PLACE_WORDS, START, TIMES, addable, byOther, chartOf, dayCount, daysOf, dotWords, extrasFor, headWords, lastWords, lookCode, lookFrom, noneWords, openedWords, otherWords, ownSeen, readOf, rowsOf, showWords, shownRows, sinceWords, mainRead, timeWords, visitWords, type Extra, type Facts, type Place, type Row, type Show, type Shown } from "./model";
 import "../looking.css";
 import "./look2.css";
 
@@ -55,6 +56,8 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const [failed, setFailed] = useState(false);
   const [sel, setSel] = useState<string | null>(open?.id ?? null);
   const [at, setAt] = useState<"list" | "setup" | "others">("list");
+  // Asked for from Home. In an effect, so it is read once however often React starts the page.
+  useEffect(() => void (takeLookSetup() && setAt("setup")), []);
   const [more, setMore] = useState(LIST_PAGE);
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState(false);
@@ -85,7 +88,7 @@ export function Look2({ head, open }: { head: ReactNode; /** The address, or a S
   const inPipe = useMemo(() => new Set((pipe?.entries ?? []).map((e) => e.company)), [pipe]);
   const facts: Facts = useMemo(
     () => ({
-      fits: (r) => { const i = r.id ? c.byId.get(r.id) : null; return !!i && fitsIcp(c.me.icp, i.c); },
+      fits: (r) => { if (c.me.look2?.home) return !!r.fits; const i = r.id ? c.byId.get(r.id) : null; return !!i && fitsIcp(c.me.icp, i.c); },
       warm: (r) => !!r.id && !!wayTag(step.records.get(r.id)),
       known: (r) => !!r.id && inPipe.has(r.id),
     }),
@@ -418,6 +421,7 @@ function RowBtn({ x, show, today, on, logo, onClick }: { x: Shown; show: Show; t
           {x.r?.client ? <> <i className="l2-client">{CLIENT_WORDS[x.r.client]}</i></> : null}
         </b>
         <small>{sub ? `${sub} · ${lastWords(x)}` : lastWords(x)}</small>
+        {c.me.look2?.home && x.r?.fits ? <Fits /> : null}
       </span>
       <Dots x={x} show={show} today={today} />
       <span className="l2-n">
@@ -495,6 +499,7 @@ function Reads({ rows }: { rows: readonly Shown[] }) {
 
 /** What it looked at in the days picked, the last three to start with: the way in and its button stay in sight. */
 const SEEN = 3;
+const lower = (t: string) => t.charAt(0).toLowerCase() + t.slice(1);
 function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x: Shown; plan: LookingView["plan"]; rec: CompanyRecord | null; today: string; go: (id: string) => void; hold: () => void; notFit: (r: LookingRow, name: string) => Promise<void>; set: (v: LookingView) => void; add: (id: string, draft: () => void) => void; adding: boolean }) {
   const c = useApp();
   const ui = useUi();
@@ -510,6 +515,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
   const line = r ? sizePlace(r.about) : x.people[0].company && !byOther(x) ? [...new Set(x.seen.flatMap((e) => (e.who && !e.who.other ? [e.who.name] : [])))].join(", ") : null;
   const why = r ? (r.locked ? (r.about.hiring ? `This company is hiring a ${r.about.hiring}.` : null) : (rec?.reason?.line ?? null)) : null;
   const write = x.people.find((p) => p.write);
+  const read = mainRead(x);
   const wrong = async () => {
     setBusy(true);
     const y = await ask({ op: "wrong", website: r!.website });
@@ -527,6 +533,7 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
         <div>
           <h2>{whole(name)}</h2>
           {line ? <small>{line}</small> : null}
+          {c.me.look2?.home && r?.fits ? <Fits /> : null}
           {r?.client ? (
             <span className="lk-tags">
               <i className="client">{CLIENT_WORDS[r.client]}</i>
@@ -540,12 +547,18 @@ function Panel({ x, plan, rec, today, go, hold, notFit, set, add, adding }: { x:
           <h3>{why}</h3>
         </>
       ) : null}
+      {read ? (
+        <>
+          <span className="lk-tab gold">What they read</span>
+          <h3 data-look-read>{`Someone at ${r!.locked ? "this company" : name} ${lower(visitWords(read))}.`}</h3>
+        </>
+      ) : null}
       <ul className="l2-seen" aria-label={`What they looked at, ${dayCount(x.n)}`}>
         {(all ? x.seen : x.seen.slice(0, SEEN)).map((e, n) => (
           <li key={n}>
             <i className={`l2-c ${e.place}`} aria-hidden />
             <span>
-              {e.who ? openedWords(e.who, e.what) : e.what}
+              {e.who ? openedWords(e.who, e.what) : (e.read ?? e.what)}
               {e.who?.forwarded ? <small>{e.who.forwarded}</small> : null}
             </span>
             <time dateTime={e.day}>{dayWord(e.day, today)}</time>

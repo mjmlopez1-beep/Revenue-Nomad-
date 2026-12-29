@@ -298,7 +298,7 @@ const half = async (p: any, k: "deals" | "money") => {
   if (k === "money") await p.waitForSelector(".bi-page h1");
 };
 
-const app = await moneyApp(br, PORT, BI_DAY, ["bi", "bi:board", "bi:sign", "biCovered:remind", "biSeats", "biEmpty", "biEmpty:deals", "biEmpty:clients", "biEmpty:path", "biEmpty:fail", "biSteps", "biRaise", ...EDGES], { RN_BI: "1" }, (dir) => {
+const app = await moneyApp(br, PORT, BI_DAY, ["bi", "bi:board", "bi:sign", "biCovered:remind", "biSeats", "biEmpty", "biEmpty:deals", "biEmpty:clients", "biEmpty:path", "biEmpty:other", "biEmpty:fail", "biSteps", "biRaise", ...EDGES], { RN_BI: "1" }, (dir) => {
   addBoard(dir, "bi:board");
   addWon(dir, "bi:board");
   addBoard(dir, "bi:sign");
@@ -764,6 +764,20 @@ try {
     is("names and totals, no months", [await p.locator(".bi-sheet input:visible").count(), await fits(p)], [0, []]);
     await p.locator(".bi-sheet .bi-who", { hasText: "Coppervale" }).click();
     is("a client opens its months", [await p.locator(".bi-sheet input:visible").count(), await fits(p)], [12, []]);
+  });
+
+  /* ---- the made-up year: there before the first client, never beside a number of the member's own ---- */
+  await walk("nobody yet", "biEmpty:other", 1440, async (p) => {
+    const made = () => p.locator('[aria-label="An example of the next 12 months"]').count();
+    await half(p, "money");
+    await p.locator('[aria-label="An example of the next 12 months"]').waitFor();
+    is("no client: the made-up year, with no label and no number of theirs", [await made(), await p.getByText("Example", { exact: true }).count(), await p.locator(".bi-k").count()], [1, 0, 0]);
+    await app.api("biEmpty:other", { op: "setEarned", cells: [{ row: "other", month: "2026-03", amount: "1,200" }] });
+    await p.reload();
+    await half(p, "money");
+    await p.getByText("$1,200").first().waitFor();
+    is("Earned on file and no client: their own number alone", [await made(), await p.getByText("Example", { exact: true }).count(), await fits(p)], [0, 0, []]);
+    if (process.env.BI_SHOT) await p.screenshot({ path: `${process.env.BI_SHOT}/nobody.png` });
   });
 
   /* ---- set-up: clients one after another, and a deal from nothing to the numbers ---- */

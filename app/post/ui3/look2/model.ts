@@ -3,9 +3,9 @@
  * which order, what the headline counts and what the chart adds up. Everything is days: how often a company looked is never kept
  * (lib/visitors/env.ts). The rows, the headline, the chart and the bars all read the same filtered rows, so they can't disagree.
  */
-import type { LookingRow, LookingView } from "@/lib/visitors/read";
+import type { DayRead, LookingRow, LookingView } from "@/lib/visitors/read";
 import type { LinkPerson } from "@/lib/visitors/people";
-import { pagesOf } from "@/lib/visitors/words";
+import { howLong, pagesOf } from "@/lib/visitors/words";
 import { shortDay } from "@/lib/pipeline";
 
 export type Place = "site" | "profile" | "case";
@@ -54,6 +54,8 @@ export interface Seen {
   place: Place;
   /** "Pricing page", "Dunmere Freight case study". */
   what: string;
+  /** "Read Larkfield Energy for 3 minutes": what was read of the member's own public pages, said whole. */
+  read?: string;
   /** Whose private link was opened. `other`: by someone else who has it, never by the one named. */
   who?: { name: string; other: boolean; forwarded: string | null };
 }
@@ -65,11 +67,22 @@ export interface Row {
   /** Everything it looked at, the newest first. */
   seen: Seen[];
 }
+/** A client who is hidden has no name here, only "A software company". */
+const unnamed = (title: string) => /^an? /i.test(title);
+const about = (title: string) => `about ${title.charAt(0).toLowerCase()}${title.slice(1)}`;
+export const studyWords = (title: string) => (title === "Case study" ? title : unnamed(title) ? `Case study ${about(title)}` : `${title} case study`);
+/** "Read Larkfield Energy for 3 minutes", "Downloaded the Larkfield Energy PDF". */
+export const visitWords = (x: DayRead): string => {
+  const plain = x.title === "Case study" ? "your case study" : unnamed(x.title) ? `your case study ${about(x.title)}` : null;
+  const named = x.kind === "proof" ? "your Proof page" : (plain ?? x.title);
+  return x.pdf ? (plain ? `Downloaded the PDF of ${plain}` : `Downloaded the ${x.title} PDF`) : x.secs >= 1 ? `Read ${named} for ${howLong(x.secs)}` : `Opened ${named}`;
+};
 const back = (today: string, n: number): string => new Date(Date.parse(today) - n * 86_400_000).toISOString().slice(0, 10);
 const seenOf = (r: LookingRow | null, people: readonly LinkPerson[]): Seen[] =>
   [
     ...people.flatMap((p) => p.opened.flatMap((o) => [...o.days.map((day) => ({ day, other: false })), ...o.others.map((day) => ({ day, other: true }))].map(({ day, other }): Seen => ({ day, place: "case", what: o.study, who: { name: p.name, other, forwarded: other || !o.others.length ? o.forwarded : null } })))),
-    ...(r?.days ?? []).flatMap((d) => pagesOf(d.pages).map((x): Seen => ({ day: d.day, place: x.kind === "profile" ? "profile" : "site", what: x.word }))),
+    ...(r?.reads ?? []).map((x): Seen => ({ day: x.day, place: "case", what: x.kind === "proof" ? "Proof page" : studyWords(x.title), read: visitWords(x) })),
+    ...(r?.days ?? []).flatMap((d) => pagesOf(d.pages).filter((x) => !((x.kind === "case" || x.kind === "proof") && r!.reads?.some((y) => y.day === d.day))).map((x): Seen => ({ day: d.day, place: x.kind === "profile" ? "profile" : x.kind === "proof" || x.kind === "case" ? "case" : "site", what: x.word }))),
   ].sort((a, b) => b.day.localeCompare(a.day));
 
 /**
@@ -97,6 +110,9 @@ export function rowsOf(v: Pick<LookingView, "mine" | "look2">, not: ReadonlySet<
 }
 /** Only someone else with the link opened it: neither the person nor the company the member typed is known to have looked. */
 export const byOther = (x: Pick<Row, "r" | "seen">): boolean => !x.r && x.seen.length > 0 && x.seen.every((e) => !!e.who?.other);
+/** What the panel says it read in the days picked: the case study on the screen the longest, else the Proof page, else a download. */
+export const mainRead = (x: Pick<Row, "r" | "seen">): DayRead | null =>
+  [...(x.r?.reads ?? [])].filter((r) => x.seen.some((e) => e.read && e.day === r.day)).sort((a, b) => Number(!!a.pdf) - Number(!!b.pdf) || Number(b.kind === "case") - Number(a.kind === "case") || b.secs - a.secs)[0] ?? null;
 /** Different days, however many things on one. */
 export const daysIn = (seen: readonly Pick<Seen, "day">[]): number => new Set(seen.map((x) => x.day)).size;
 
@@ -156,7 +172,7 @@ export const otherWords = (name: string): string => `Someone with ${first(name)}
 /** "Renee opened your Dunmere Freight case study": the name the member typed, for the first reader of their link alone. */
 export const openedWords = (who: Pick<NonNullable<Seen["who"]>, "name" | "other">, what: string): string => `${who.other ? otherWords(who.name) : first(who.name)} opened your ${/^Case study$/.test(what) ? "case study" : what}`;
 /** The line under a company's name: the last thing it looked at. */
-export const lastWords = (x: Pick<Row, "seen">): string => (x.seen[0].who ? openedWords(x.seen[0].who, x.seen[0].what) : x.seen[0].what);
+export const lastWords = (x: Pick<Row, "seen">): string => (x.seen[0].who ? openedWords(x.seen[0].who, x.seen[0].what) : x.seen[0].read ?? x.seen[0].what);
 /** What a screen reader hears for the dots: "Website 3 days, Profile 1 day". */
 export const dotWords = (seen: readonly Seen[]): string => PLACES.map((p) => [p, daysIn(seen.filter((x) => x.place === p))] as const).filter(([, n]) => n).map(([p, n]) => `${PLACE_WORDS[p]} ${dayCount(n)}`).join(", ");
 
@@ -191,5 +207,5 @@ export const addable = (xs: readonly Row[], inPipe: ReadonlySet<string>): string
 /** "Read your pricing page": the page that says the most on its latest day. */
 export const readWords = (r: Pick<LookingRow, "days">): string => {
   const p = pagesOf(r.days?.[0]?.pages ?? [])[0];
-  return !p ? "Looked at you" : p.kind === "other" ? "Read a page of your website" : `Read your ${p.kind === "profile" ? p.word : p.word.charAt(0).toLowerCase() + p.word.slice(1)}`;
+  return !p ? "Looked at you" : p.kind === "other" ? "Read a page of your website" : `Read your ${p.kind === "profile" || p.kind === "proof" ? p.word : p.word.charAt(0).toLowerCase() + p.word.slice(1)}`;
 };

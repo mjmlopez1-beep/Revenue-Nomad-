@@ -13,6 +13,7 @@ import { SendRetry } from "../../../../send/SendRetry";
 import { FindBox, Found, WideBoard } from "../new/Board";
 import { Mark, factsLine, mySeat, nameOf, titleIn, useHost, whole } from "../new/host";
 import { DealSite } from "../new/DealSite";
+import { LeadOn, useNewLead } from "../../evidence/proof/LeadOn";
 import { FirstDeal } from "../new/Today";
 import { PayCell } from "./PayCell";
 import { ShortCell, WonStand } from "./moneyBits";
@@ -252,6 +253,8 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
   const { rec: r, card } = v;
   const open = isOpen(r.stage);
   const [main, ...more] = card.taps;
+  // A new lead's own card says they wait, and has the button that answers them.
+  const lead = useNewLead(r.id) && r.stage === "replied" && main?.go === "write";
   const soft: Tap[] = [...more.filter((t) => t.go !== "signed" && t.go !== "lose" && t.go !== "day"), ...(open ? ([{ t: "Log call", go: "log" }, { t: "Pick a day", go: "day" }] as Tap[]) : [])].filter((t, i, a) => t.go !== main?.go && a.findIndex((s) => s.go === t.go || s.t === t.t) === i).slice(0, 4);
   const past = historyOf(r, x.day).slice(0, HISTORY);
   const seat = r.pitch ?? mySeat(h);
@@ -283,10 +286,15 @@ function DealSide({ v, price }: { v: DealRow; price: () => void }) {
       </div>
       <SendRetry company={r.company} className="pn-hint" />
       <DealSite r={r} className="bi-lk bi-site" />
-      <span className={`bi-tag${card.tone === "hot" ? "" : " calm"}`}>{label}</span>
-      <h2>{whole(card.title, r)}</h2>
-      {card.line && <p className="bi-sub">{card.line}</p>}
-      {main && (
+      <LeadOn deal={r.id} />
+      {!lead && (
+        <>
+          <span className={`bi-tag${card.tone === "hot" ? "" : " calm"}`}>{label}</span>
+          <h2>{whole(card.title, r)}</h2>
+          {card.line && <p className="bi-sub">{card.line}</p>}
+        </>
+      )}
+      {main && !lead && (
         <Btn lime className="full" disabled={h.busy("next")} onClick={() => h.tap(main.go, r, { key: "next" })}>
           {r.stage === "replied" && main.go === "write" && v.act.startsWith("Write back to ") ? v.act.replace("Write back", "Reply") : main.t}
         </Btn>

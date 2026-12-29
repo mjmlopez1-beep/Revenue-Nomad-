@@ -157,7 +157,7 @@ async function saveTested(
   field: Field,
   dest: { url: string; kind: StoredDest["kind"] },
   test: Alert,
-  extra: Pick<StoredDest, "channel" | "team" | "viaApp"> = {},
+  extra: Pick<StoredDest, "channel" | "team" | "viaApp" | "user"> = {},
 ): Promise<IntegrationsView> {
   const now = new Date().toISOString();
   const r = await post(dest.kind, dest.url, test, now);
@@ -231,7 +231,7 @@ export async function finishSlackApp(
       const m = memberByToken(seed, token, d);
       if (!m || m.id !== who.memberId) return false;
       const mine = (integ(d).members[m.id] ??= blank());
-      mine.slackWaiting = { url: dest.url, at, ...(hook.channel ? { channel: hook.channel } : {}), ...(hook.team ? { team: hook.team } : {}) };
+      mine.slackWaiting = { url: dest.url, at, ...(hook.channel ? { channel: hook.channel } : {}), ...(hook.team ? { team: hook.team } : {}), ...(hook.user ? { user: hook.user } : {}) };
       return true;
     });
     return kept ? "confirm" : "failed";
@@ -239,7 +239,7 @@ export async function finishSlackApp(
   const s = await loadState();
   const first = welcome ? welcomeAlert(baseOf(s), await topPick(token)) : helloTo(baseOf(s), hook.channel);
   try {
-    await saveTested(token, "slack", dest, first, { channel: hook.channel ?? undefined, team: hook.team ?? undefined, viaApp: true });
+    await saveTested(token, "slack", dest, first, { channel: hook.channel ?? undefined, team: hook.team ?? undefined, viaApp: true, ...(hook.user ? { user: hook.user } : {}) });
   } catch (e) {
     if (e instanceof ActionError) return "failed";
     throw e;
@@ -256,7 +256,7 @@ export async function confirmSlack(token: string | null): Promise<{ message: str
   if (!integrationsAllowed(m.id)) throw new ActionError(NOT_ON_PLAN);
   const w = s.integrations?.members[m.id]?.slackWaiting;
   if (!w) throw new ActionError("There is no Slack channel waiting. Pick Add to Slack to choose one.");
-  const view = await saveTested(token, "slack", { url: w.url, kind: "slack" }, helloTo(baseOf(s), w.channel), { channel: w.channel, team: w.team, viaApp: true });
+  const view = await saveTested(token, "slack", { url: w.url, kind: "slack" }, helloTo(baseOf(s), w.channel), { channel: w.channel, team: w.team, viaApp: true, ...(w.user ? { user: w.user } : {}) });
   return { message: `Merlin sent a test message to ${w.channel ?? "your Slack channel"}.`, view };
 }
 
@@ -471,6 +471,8 @@ export function postToKind(memberId: string, kind: "slack" | "webhook", a: Alert
   );
 }
 
+/** The member's id in their own Slack, for a post that says their name. */
+export const slackUserOf = (s: State, memberId: string): string | undefined => s.integrations?.members[memberId]?.slack?.user;
 /** The member has a working Slack or webhook connected. */
 export const connectedFor = (s: State, memberId: string) => live(s.integrations?.members[memberId]).length > 0;
 

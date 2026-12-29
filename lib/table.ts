@@ -228,6 +228,8 @@ import { slugOf } from "./paths/match";
 import { forgetMember as forgetRoutes, type RouteStats, type RoutesState } from "./paths/plan";
 import { forgetCompanyEvidence, forgetMemberEvidence, mergeCompanyEvidence, type EvidenceState } from "./evidence/types";
 import { forgetMemberShares, type CaseShareState } from "./caseShare/types";
+import { forgetProof, moveCompany as moveProofCompany } from "./proof/core";
+import type { ProofState } from "./proof/types";
 import { forgetCompanyPulse, forgetMemberPulse, mergeCompanyPulse, settleRestored, type PulseState } from "./pulse/types";
 import { forgetCompanyWins, forgetMemberWins, mergeCompanyWins, type WinsState } from "./wins/types";
 import { creditsMeterOf, meterBell, type BuyCtx, type CreditsMeter, type MeterBellMark } from "./creditsMeter";
@@ -279,7 +281,8 @@ import { keepsakesOn, ownShelf, seeKeepsakes, type KeepsakesState, type RepRec }
 import { parseOperatorId, repSyncOn } from "./keepsakes/reputation";
 import { rnLinkOn } from "./rnlink/client";
 import { driveOn } from "./gdrive/types";
-import { LOOK_LATER_DAYS, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
+import { doneLead, isOffer } from "./visitors/lead";
+import { LOOK_LATER_DAYS, lookHomeOn, look2On, lookingOpen, visitorsOn, visitorsSeen } from "./visitors/env";
 import { signInOnly } from "./rnlink/signin";
 import { landingOn, leadLandingOn } from "./landing";
 // While the new Pipeline is the owner's alone (lib/ownerFirst.ts), a proposal of theirs fills in their deal by the rules their pages
@@ -620,6 +623,8 @@ interface Profile {
   looking?: boolean;
   /** When they said Not now to Home's card for Who's looking (RN_LOOK2): away for LOOK_LATER_DAYS. */
   lookLater?: string;
+  /** Not now on each of Home's Who's looking cards, and when (lib/visitors/home.ts OFFERS). */
+  lookOffers?: Record<string, string>;
   /** "Try the new Merlin" (lib/ui2.ts): the new look, while RN_UI2 is optin. */
   ui2?: boolean;
   /** The "what this page is for" strips they dismissed in the new look (page keys, lib/ui2.ts). */
@@ -1188,6 +1193,11 @@ export interface State extends MessagingState {
    */
   caseShare?: CaseShareState;
   /**
+   * Public case study pages (lib/proof, RN_CASE_PAGES): each member's company, what they published and as it was then, and the
+   * reasons and dates of reports. The member's alone: never in another member's view or the admin export; account closure deletes it.
+   */
+  proof?: ProofState;
+  /**
    * The record of wins (lib/wins, RN_PULSE_WINS): each member's wins by client, facts only. The member's alone: never in
    * another member's view, the admin portal or the export; account closure's purge deletes them.
    */
@@ -1198,7 +1208,7 @@ export interface State extends MessagingState {
    * closure's purge deletes them.
    */
   pulse?: PulseState;
-  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin to read their employers, titles and dates (lib/onboardAudit.ts), by member id. */
+  /** When each member agreed that the text of a resume or profile PDF they picked may go to Merlin to read their employers, titles and dates, by member id. Nothing asks for it or uses it now: kept until the member takes it back (lib/policy/yeses.ts). */
   auditAi?: Record<string, string>;
   /**
    * Peers (lib/peersCore.ts, lib/peers.ts): leads passed between members, teams pursuing a company
@@ -4492,7 +4502,7 @@ const FRESH_QUIET = new Set([
   "follows", "signals", "seen", "ips", "digest", "schedule", "radar", "about", "websites", "lockedViews", "firstOpen", "visitDays", "zones",
   "pipeline", "money", "companyNotes", "personDrafts", "inbox", "alertLog", "alertPrefs", "alertWatch", "workflows", "moves", "voice", "setupDrafts",
   "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox", "routes", "routeStats", "proposals", "documents", "myTemplates",
-  "memberSignatures", "evidence", "caseShare", "wins", "pulse", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
+  "memberSignatures", "evidence", "caseShare", "proof", "wins", "pulse", "sentLinks", "fixLog", "findMisses", "signins", "signinWaits", "seatAsk", "emailGrants", "tokens", "leadersRun",
   "leadersDaily", "ownSitesJob", "sells2Job", "starterJob", "claimPilot", "connector", "integrations", "inviteJoins", "verifications", "confirms", "fixes", "n", "at",
   "firstAt", "hist", "rises", "granola", "gdrive", "granolaApp", "clay", "clayApp", "clayFound", "clayCounts", "fathom", "messageReports", "funding", "headcount",
   "leaderDepartures", "leaderArrivals", "salesBuild", "teamBuild", "careerRoles", "siteFacts", "sells2", "namesOffIds", "leaderReports", "seatInvites", "needReports", "pe", "sellers", "deptHeadcount", "deptHeadcountRun",
@@ -8421,7 +8431,7 @@ const NOBODY_BLIND = new Set([
   // Each member's own, read for their own Me and pages only: their contacts and files (Google, LinkedIn), their routes,
   // their drafts and what AI wrote for them, their messages, proposals, documents, templates, signature, evidence and peers.
   "network", "paths", "routes", "routeStats", "setupDrafts", "aiDrafts", "workflowAi", "aiUsage", "messageAi", "evidenceAi", "auditAi", "actnow", "outbox",
-  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "wins", "pulse", "peers", "close", "grow", "sentLinks",
+  "conversations", "blocks", "messageReports", "proposals", "documents", "myTemplates", "memberSignatures", "evidence", "caseShare", "proof", "wins", "pulse", "peers", "close", "grow", "sentLinks",
   // Pods (lib/pods): members' own groups, sharing and threads. No record reads them.
   "pods",
   // The background jobs' run records and the month's paid calls (lib/worker/runs.ts, Data operations and the spend brakes):
@@ -10881,12 +10891,13 @@ async function fullView(
       ...(proposals2On() ? { proposals2: true as const } : {}),
       // The two-page case studies (RN_CASES, lib/cases): left out while it is off.
       ...(casesOn() ? { cases: true as const } : {}),
+      ...(s.proof?.by[me.id]?.leads?.length ? { pageLeads: true as const } : {}),
       // Who's looking in Crystal Ball (RN_VISITORS): left out while it is off, until Revenue Nomad's site was first heard from, and for someone Revenue Nomad
       // has no profile for. An admin's Data page has its card, with the site's line, from the switch on.
       // The test of the second reader (RN_SELLS2_TEST): its card on the Data page.
       ...(sells2TestOn() && isAdmin(me) ? { sellsTest: true as const } : {}),
       ...(visitorsOn() && isAdmin(me) ? { visitorsAdmin: true as const } : {}),
-      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000 } } : {}) } : {}),
+      ...(visitorsSeen(s) && (isAdmin(me) || lookingOpen(s.rnlink?.[me.id], rnLinkOn())) ? { visitors: true as const, ...(look2On() ? { look2: { later: !!prof.lookLater && nowMs - Date.parse(prof.lookLater) < LOOK_LATER_DAYS * 86_400_000, ...(lookHomeOn() ? { home: true as const } : {}) } } : {}) } : {}),
       // "Coming soon" (RN_SOON, lib/soon.ts): left out when nothing is soon for them (always for an admin).
       ...((keys) => (keys.length ? { soon: { keys, kept: { proposals: (s.proposals ?? []).filter((p) => p.memberId === me.id).length, contracts: (s.documents ?? []).filter((d) => d.memberId === me.id).length, evidence: (s.evidence?.[me.id] ?? []).length }, beta: betaListOf(s, me.id) } } : {}))(soonOf(me.email)),
       // Close hidden (RN_CLOSE_HIDDEN): Pro is the one paid plan for them. Left out for an admin.
@@ -14947,6 +14958,7 @@ export async function perform(
                 for (const bag of [s.values, s.unlocks, s.verifications] as Record<string, unknown>[]) for (const vk of Object.keys(bag)) if (owns(vk, co)) delete bag[vk];
                 forgetCompanyNotes(s.companyNotes, co);
                 forgetCompanyEvidence(s.evidence, co);
+                moveProofCompany(s, co, null);
                 forgetCompanyWins(s.wins, co);
                 forgetCompanyPulse(s.pulse, co);
                 for (const [m, ids] of Object.entries(s.follows)) if (ids.includes(co)) s.follows[m] = ids.filter((id) => id !== co);
@@ -15090,7 +15102,7 @@ export async function perform(
           if (a.yesBack !== undefined) {
             if (!isYesId(a.yesBack)) throw new ActionError("Pick one from the list.");
             takeYesBack(s, me.id, a.yesBack);
-            return { message: `Taken back: ${YES_WORDS[a.yesBack]}. Merlin asks again first.` };
+            return { message: `Taken back: ${YES_WORDS[a.yesBack]}.${a.yesBack === "resume" ? "" : " Merlin asks again first."}` };
           }
           // Asked on Workflows, to words that name Anthropic (app/post/YesAgain.tsx).
           if (a.yesAgain !== undefined) {
@@ -15293,6 +15305,17 @@ export async function perform(
             if (a.lookLater) p.lookLater = now;
             else delete p.lookLater;
             return { message: a.lookLater ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+          }
+          if (lookHomeOn() && a.lookOffer && isOffer(a.lookOffer.id)) {
+            const p = (s.profiles[me.id] ??= {});
+            const { id, on } = a.lookOffer;
+            const { [id]: _was, ...rest } = p.lookOffers ?? {};
+            p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
+            return { message: on === true ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+          }
+          if (lookHomeOn() && typeof a.leadDone === "string") {
+            doneLead(s, me.id, a.leadDone, now);
+            return { message: "Done." };
           }
           // The new look (lib/ui2.ts): "Try the new Merlin", "Back to the old look", and the page strips dismissed.
           // The new design (lib/ui3.ts): "Try the new design", and its Saved and Hidden companies.
@@ -15844,7 +15867,7 @@ export async function exportState(): Promise<Omit<State, "benchRates"> & { bench
   // A member's set-up draft (it can name their clients) and their saved proposal blocks and templates are theirs alone too.
   // Money (lib/moneyStore.ts: who pays them, how much and until when) is theirs alone as well.
   // Remove my name requests (the name and email someone typed, the confirmation links) are worked in Pilot metrics and never leave.
-  const { signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, gdrive: _gdrive, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; gdrive?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { proof: _proof, signins: _signins, signinWaits: _signinWaits, seatAsk: _seatAsk, emailGrants: _emailGrants, network: _network, voice: _voice, companyNotes: _companyNotes, personDrafts: _personDrafts, moves: _moves, paths: _paths, routes: _routes, pipeline: _pipeline, proposals: _proposals, documents: _documents, myTemplates: _myTemplates, memberSignatures: _memberSignatures, aiDrafts: _aiDrafts, workflowAi: _workflowAi, aiUsage: _aiUsage, peers: _peers, close: _close, granola: _granola, gdrive: _gdrive, granolaApp: _granolaApp, clay: _clay, clayApp: _clayApp, clayFound: _clayFound, clayCounts: _clayCounts, fathom: _fathom, evidence: _evidence, evidenceAi: _evidenceAi, caseShare: _caseShare, wins: _wins, pulse: _pulse, auditAi: _auditAi, messageAi: _messageAi, inbox: _inbox, alertWatch: _alertWatch, outbox: _outbox, actnow: _actnow, forgets: _forgets, zones: _zones, setupDrafts: _setupDrafts, p3lib: _p3lib, money: _money, pods: _pods, ...rest } = s as State & { paths?: unknown; granola?: unknown; gdrive?: unknown; granolaApp?: unknown; clay?: unknown; clayApp?: unknown; clayFound?: unknown; clayCounts?: unknown; fathom?: unknown; outbox?: unknown }; // eslint-disable-line @typescript-eslint/no-unused-vars
   // Peers: who passed what to whom, teams and circles stay; what members wrote in them (a pass's note, a team's draft, a circle post) does not.
   const peers = s.peers && {
     ...s.peers,
@@ -15988,11 +16011,13 @@ function purgeMember(s: State, seed: Seed, id: string, nowIso: string): { member
   del(s.evidenceAi);
   // Their case study links (lib/caseShare): every link and what its page saw.
   forgetMemberShares(s.caseShare, id);
+  // Their public pages (lib/proof): every page, their company, and the reports about them.
+  forgetProof(s, id);
   // Their record of wins (lib/wins).
   forgetMemberWins(s.wins, id);
   // Their weekly pulse (lib/pulse): the clients, who got the email, the weeks.
   forgetMemberPulse(s.pulse, id);
-  // Their agreement for Merlin to read a resume during set-up (lib/onboardAudit.ts).
+  // Their agreement for Merlin to read a resume during set-up, from when it asked.
   del(s.auditAi);
   // Their agreement for Merlin to draft a reply in Messages (lib/messagesAi.ts).
   del(s.messageAi);
@@ -19046,6 +19071,7 @@ function foldCompanies(s: State, seed: Seed, emptied: Map<string, string>, now: 
     dropFiled(s, from, filed);
     mergeCompanyNotes(s.companyNotes, from, to);
     mergeCompanyEvidence(s.evidence, from, to);
+    moveProofCompany(s, from, to);
     mergeCompanyWins(s.wins, from, to);
     mergeCompanyPulse(s.pulse, from, to);
     for (const [m, ids] of Object.entries(readOf(s.follows))) if (ids.includes(from)) s.follows[m] = [...new Set(ids.map((x) => (x === from ? to : x)))];

@@ -39,7 +39,7 @@ const WonSheet = onDemand((loading) => dynamic(() => import("../../WonSheet").th
 /** The page's one note: the way in's, a row's own route, or none open. */
 export type NoteAsk = { route: string | null } | null;
 
-export function TopCardView({ i, name, locked, crystal, record, failed, reload, deal, pipe, radar, today, note, setNote }: {
+export function TopCardView({ i, name, locked, crystal, record, failed, reload, deal, pipe, radar, today, note, setNote, lead }: {
   i: CoInfo;
   /** The name the member may see, or null. */
   name: string | null;
@@ -54,6 +54,8 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
   today: string;
   note: NoteAsk;
   setNote: (n: NoteAsk) => void;
+  /** A new lead waits in its own card above, which has the button that answers them. */
+  lead?: boolean;
 }) {
   const c = useApp();
   const ui = useUi();
@@ -163,7 +165,7 @@ export function TopCardView({ i, name, locked, crystal, record, failed, reload, 
               <a className="m-btn m-btn-primary" href={find} target="_blank" rel="noopener noreferrer" data-co-go={t.act}>
                 {t.button}
               </a>
-            ) : (
+            ) : lead && deal?.stage === "replied" ? null : (
               <button type="button" className="m-btn m-btn-primary" onClick={go} disabled={busy} aria-busy={busy || undefined} data-co-go={t.act} {...(t.act === "add" ? { "data-co-act": "pipeline" } : t.act === "way" ? { "data-draft-note": "" } : {})}>
                 {t.button}
               </button>
