@@ -12,12 +12,13 @@ import { greetingAt, localHour } from "@/lib/localDay";
 import { lateDeals, lateShown, memberToday } from "../pipeline/model";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DealMoves, Firsts, FreeToday, LateMoves, useDealMoves } from "./HomeMoves";
-import { useHomeNews } from "./look2/homeNew";
+import { useHomeNews, useLead } from "./look2/homeNew";
 import { useAsks, useSlot } from "./look2/useSlot";
 import { nextAsk } from "../stepAsks";
 import { HomeLoop, Requests } from "./HomeLoop";
 import { useDay } from "./homeDayStore";
 import { awayWords, emptyDay, firstTarget } from "@/lib/dayTypes";
+import { withoutLead } from "@/lib/firstReply";
 import { FEATURE_NAME } from "@/lib/radar/types";
 import { planKind } from "../display";
 import type { RadarRow } from "@/lib/radar/types";
@@ -133,19 +134,22 @@ function EarlyHome() {
   const jNext = c.start.journey.next?.key ?? null;
   // What is late or moved on a deal still shows first. The count is every late deal, as Pipeline's cards say; a hidden one leaves the rows.
   const localToday = memberToday();
-  const lateAll = pipe ? lateDeals(pipe.entries, localToday) : [];
-  const late = pipe ? lateShown(pipe.entries, localToday) : [];
+  // A new lead has its card: its deal is said there alone.
+  const news = useHomeNews();
+  const lead = useLead(news);
+  const entries = pipe ? pipe.entries.filter((r) => r.id !== lead.deal) : [];
+  const lateAll = lateDeals(entries, localToday);
+  const late = lateShown(entries, localToday);
   const lateIds = new Set(lateAll.map((r) => r.id));
   const deals = useDealMoves(pipe).filter((d) => !lateIds.has(d.id));
   const asks = useAsks();
-  const news = useHomeNews();
   const step = asks ? nextAsk(c.start.journey, { ...asks, quiet: false }) : null;
 
   return (
     <PageShell template="summary">
       <div className="u3-wrap" data-home-early={jNext ?? ""}>
         <SummaryBand art="titleHome" eyebrow={planKind(me) === "free" ? `${today} · Free plan` : today} ec="muted" title={`${hello}, ${firstName(me.name)}.`} lede="Your path to your next client is below." terrace={{ lit: false, arches: 3 }} />
-        {news?.next.lead ? <HomeLead v={news} /> : null}
+        {lead.lead ? <HomeLead v={lead.lead} onGone={lead.gone} /> : null}
         {noPipe && !pipe ? (
           <p className="dl-lost" role="alert" data-pipe-failed>
             Your deals didn&apos;t load.
@@ -191,13 +195,16 @@ function LoopHome() {
   const since = useSinceStrip(hp, nfn, { href: c.hrefOf("notifications"), go: () => c.openPage("notifications") });
   // The roles, Crystal Ball's new companies, alerts and messages are above it or on the menu's own badges.
   const followed = since.filter((x) => x.key === "follows");
-  const day = useDay(false).day;
+  const whole = useDay(false).day;
+  // A new lead shows once, on its card (withoutLead): the rest of Home says it again when the card is gone.
+  const news = useHomeNews();
+  const lead = useLead(news);
+  const day = useMemo(() => whole && withoutLead(whole, lead.deal), [whole, lead.deal]);
   // Right after the first target the page is that company and nothing else waiting (HomeLoop.tsx FirstTarget).
   const first = !!day && !day.reply && !!firstTarget(day);
   // Your first reply's last days say the trial's end themselves: its card and its first-day card step back.
   const said = day?.reply?.state === "ending";
   const network = day?.network ?? null;
-  const news = useHomeNews();
   const slot = useSlot(news, { only: !!day?.reply });
   const [mapHead, setMapHead] = useState<string | null>(null);
   // From the end of set-up on, Home is the daily loop (HomeLoop.tsx): one list from the server, drawn as it came. What
@@ -208,8 +215,8 @@ function LoopHome() {
         {/* Who looked at them this week, or how to see it: one small card, never while the page is their first target alone. */}
         {me.look2 && !me.look2.home && !first ? <HomeLook /> : null}
         {/* Someone wants to talk to the member: above everything, on every kind of day. */}
-        {news?.next.lead ? <HomeLead v={news} /> : null}
-        <HomeLoop since={hp.sinceAt} look={slot ? <HomeSlot slot={slot} news={news} /> : null} />
+        {lead.lead ? <HomeLead v={lead.lead} onGone={lead.gone} /> : null}
+        <HomeLoop since={hp.sinceAt} lead={lead.deal} look={slot ? <HomeSlot slot={slot} news={news} /> : null} />
         <div className="dl-under">
           {/* Fractionals the member invited from a Team up or Refer it sheet who joined: the team-up or referral waiting for them. */}
           <InviteJoins />
@@ -243,7 +250,7 @@ function LoopHome() {
           </Fold>
           {/* A first: the member's first note sent, first reply or first win, marked once (lib/milestones.ts). */}
           {/* Your first reply says these itself while it is on the page. */}
-          {day?.reply ? null : <Firsts me={me} pipe={pipe} />}
+          {day?.reply ? null : <Firsts me={me} pipe={pipe} wait={news === undefined || (!!lead.deal && me.milestone?.kind === "replied" && me.milestone.company === pipe?.entries.find((e) => e.id === lead.deal)?.company)} />}
           {/* Free: facts fellow fractionals added on companies the member knows, Yes or No (ConfirmQueue.tsx). Hidden when there is nothing. */}
           <Fold name="confirm" title="Confirm facts for credits">
             <ConfirmQueueCard />

@@ -139,6 +139,8 @@ async function served(sdir: string) {
         await card.waitFor({ timeout: 40_000 });
         check("Home has the lead, where it moved the deal and its Undo", (await card.innerText()).includes("Moved to Replied in Pipeline") && (await card.locator("[data-lead-undo]").count()) === 1, await card.innerText());
         await shot("26-home");
+        const home = await g.locator("[data-home-loop]").innerText();
+        check("  the lead shows once: no Follow up row and no first reply beside its card", home.split("Dana Whitfield").length === 2 && (await g.getByText("Reply to Dana", { exact: true }).filter({ visible: true }).count()) === 1 && !/Your first reply|up to date/.test(home) && home.includes("Your new lead comes first today."), home.slice(0, 700));
         await card.locator("[data-lead-deal]").click();
         await g.getByRole("dialog", { name: "Deal with Juniper Field" }).or(g.locator(".pn-page, .pn-top").filter({ visible: true })).first().waitFor({ timeout: 40_000 });
         await g.locator("[data-lead-moved]").first().waitFor({ timeout: 40_000 });
@@ -197,6 +199,12 @@ async function served(sdir: string) {
       check("no error in the page", !errs.length, errs);
       if (width === 1440) {
         await fromHome();
+        await g.goto(`${app.base}/`);
+        await g.getByText("Dana Whitfield at Juniper Field replied").waitFor({ timeout: 40_000 });
+        check("  its card gone, the Follow up row is back", (await g.locator("[data-home-lead]").count()) === 0 && (await g.locator("main").first().innerText()).includes("1 thing needs you."));
+        await shot("28-home-after");
+        await g.goto(`${app.base}/?p=pipeline`);
+        await g.locator("button.bi-who", { hasText: "Juniper Field" }).first().click({ timeout: 40_000 });
         await g.getByRole("dialog", { name: "Deal with Juniper Field" }).locator("[data-lead-undo]").click();
         await g.locator("[data-lead-moved]").first().waitFor({ state: "detached" });
         const back = await g.evaluate(() => fetch("/api/table?pipeline=1").then((x) => x.json()));

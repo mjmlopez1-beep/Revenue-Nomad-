@@ -275,19 +275,19 @@ const FIRST_WORDS: Record<"sent" | "replied" | "won", { title: (co: string | nul
 };
 
 /** The milestone Home marks now: the member's Me.milestone, kept on screen until closed (the server clears it once recorded). */
-export function Firsts({ me, pipe }: { me: Me; pipe: PipelineView | null }) {
+export function Firsts({ me, pipe, wait = false }: { me: Me; pipe: PipelineView | null; /** Something above says it now, or may: it waits, unseen. */ wait?: boolean }) {
   const c = useApp();
   const [shown, setShown] = useState<NonNullable<Me["milestone"]> | null>(null);
   const [closed, setClosed] = useState<string | null>(null);
   const ms = me.milestone ?? null;
   useEffect(() => {
-    if (!ms || closed === ms.kind) return;
+    if (wait || !ms || closed === ms.kind) return;
     setShown((cur) => (cur && cur.kind === ms.kind ? cur : ms));
     // Shown once: recorded at once, so it never shows again (it stays here until closed).
     void c.act({ type: "milestoneSeen", kind: ms.kind }, { quiet: true, silentError: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ms?.kind, ms?.at]);
-  if (!shown || closed === shown.kind) return null;
+  }, [ms?.kind, ms?.at, wait]);
+  if (wait || !shown || closed === shown.kind) return null;
   const co = pipe?.entries.find((e) => e.company === shown.company)?.name ?? (c.byId.get(shown.company)?.c.hidden ? null : c.byId.get(shown.company)?.c.name) ?? null;
   const words = FIRST_WORDS[shown.kind];
   return (

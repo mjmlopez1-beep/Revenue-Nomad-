@@ -493,6 +493,21 @@ export function underPlan<D extends { picks: unknown[]; follow: DayFollow[]; rep
   return { ...d, picks: [], follow: d.follow.filter((f) => !(f.entry && mine.has(f.entry) && SAID.has(f.kind))) };
 }
 
+/**
+ * The day while a new lead has its card on Home (look2/HomeCard.tsx HomeLead): a lead shows once, and the card wins. Its "replied" row
+ * leaves Follow up, and Your first reply leaves it out too, or steps back while it would be about nobody else. `entry`: the lead's deal.
+ */
+export function withoutLead<D extends { follow: DayFollow[]; reply?: ReplyPlan; lead?: true }>(d: D, entry: string | null): D {
+  if (!entry) return d;
+  const { reply: p, ...day } = d;
+  const rest = <T extends { entry: string | null }>(xs: T[]) => xs.filter((v) => v.entry !== entry);
+  const about = !!p && (p.ask?.entry === entry || p.won?.entry === entry || (p.state === "waiting" && !!p.sent.length && !rest(p.sent).length) || (p.state === "ending" && !p.win && !rest(p.talks).length));
+  return {
+    ...day, lead: true, follow: d.follow.filter((f) => f.entry !== entry || f.kind !== "replied"),
+    ...(p && !about ? { reply: { ...p, sent: rest(p.sent), talks: rest(p.talks), also: p.also?.entry === entry ? null : p.also } } : {}),
+  } as D;
+}
+
 /* ---------- words ---------- */
 
 const WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten"];

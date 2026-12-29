@@ -221,6 +221,8 @@ export interface HomeDay {
   closed?: true;
   /** Your first reply (lib/firstReply.ts), in the trial and until it is in: it takes the place of the picks. Left out for everyone else. */
   reply?: ReplyPlan;
+  /** A new lead has a card of its own over the day (lib/firstReply.ts withoutLead), so nothing here says it again. */
+  lead?: true;
 }
 
 /** Rows shown before "See all". */
@@ -285,7 +287,7 @@ export function morePicks(picks: readonly DayPick[]): string | null {
 }
 
 /** The page's one sentence. It names what the member does next, and is true of the sections under it. */
-export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready" | "closed">): string {
+export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipeline" | "ready" | "closed" | "lead">): string {
   const one = firstTarget(d);
   if (one) return `Your first target is ${one.co.name}.`;
   // Targets added today and nothing sent yet: the next step is that company (activation, CLAUDE.md).
@@ -296,6 +298,7 @@ export function dayHead(d: Pick<HomeDay, "picks" | "targets" | "follow" | "pipel
   if (d.picks.length) return d.targets.length ? "Today's companies are in your targets. Write to them next." : "Today's companies are done.";
   if (d.targets.length) return "No new companies today.";
   if (d.follow.length) return "Your follow-ups come first today.";
+  if (d.lead) return "Your new lead comes first today.";
   if (!d.ready) return "Tell Merlin your function to see who to target.";
   if (inPlay(d.pipeline)) return "Your pipeline is up to date today.";
   return NOTHING_TODAY;

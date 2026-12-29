@@ -47,15 +47,14 @@ function whenWords(at: string): string {
   const day = back <= 0 ? "Today" : back === 1 ? "Yesterday" : d.toLocaleDateString("en-US", { month: "long", day: "numeric" });
   return `${day}, ${d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
 }
-export function HomeLead({ v }: { v: HomeNews }) {
+export function HomeLead({ v, onGone }: { v: HomeNews; onGone: (id: string) => void }) {
   const c = useApp();
   const toast = useToast();
-  const [gone, setGone] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   /** The same lead after Undo. */
   const [now, setNow] = useState<proof.LeadView | null>(null);
   const sent = v.next.lead;
-  if (!sent || gone === sent.id) return null;
+  if (!sent) return null;
   const l = now?.id === sent.id ? now : sent;
   const deal = l.deal;
   const first = firstWord(l.name);
@@ -86,7 +85,7 @@ export function HomeLead({ v }: { v: HomeNews }) {
         </div>
         {l.note ? <blockquote>“{l.note}”</blockquote> : null}
         <div className="hc-go">
-          <a className="m-btn m-btn-primary" href={replyHref(l, c.me.name)} onClick={() => (done(), setTimeout(() => setGone(l.id), 400))} data-lead-reply>
+          <a className="m-btn m-btn-primary" href={replyHref(l, c.me.name)} onClick={() => (done(), setTimeout(() => onGone(l.id), 400))} data-lead-reply>
             Reply to {first}
           </a>
           {deal ? (

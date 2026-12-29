@@ -22,3 +22,11 @@ export function useHomeNews(): HomeNews | null | undefined {
   }, [on, c.me.plan?.name]);
   return on ? v : null;
 }
+
+/** The lead whose card Home shows, its deal, and how the card goes. What else Home says of that deal waits until it is gone. */
+export function useLead(v: HomeNews | null | undefined): { lead: HomeNews | null; deal: string | null; gone: (id: string) => void } {
+  const [gone, setGone] = useState<string | null>(null);
+  const l = v?.next.lead;
+  const on = !!l && l.id !== gone;
+  return { lead: on ? v! : null, deal: (on && l.deal?.id) || null, gone: setGone };
+}
