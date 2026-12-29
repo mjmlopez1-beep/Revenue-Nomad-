@@ -328,10 +328,10 @@ async function served() {
       await g.locator("[data-ready]").waitFor({ timeout: 30_000 });
       const page = await g.locator("[data-ready]").innerText();
       check("the page is made: their numbers, the quote and who said it", /Larkfield Energy/.test(page) && /31%/.test(page) && /58/.test(page) && /Marcus Bell/.test(page), page.slice(0, 900));
-      const looks = () => g.evaluate(() => {
-        const at = (x: string) => getComputedStyle([...document.querySelectorAll(`.cst-page ${x}`)].at(0)!);
-        return { quote: at("blockquote p").color === at("blockquote").color, band: at(".pp-bd p").color === at(".pp-bd").color, face: at("h1").fontFamily, words: at(".pp-tw p").color };
-      });
+      const looks = async () => {
+        const [p, quote, line, band, h1, words] = await g.evaluate(() => ["blockquote p", "blockquote", ".pp-bd p", ".pp-bd", "h1", ".pp-tw p"].map((x) => getComputedStyle(document.querySelector(`.cst-page ${x}`)!)).map((x) => ({ color: x.color, face: x.fontFamily })));
+        return { quote: p.color === quote.color, band: line.color === band.color, face: h1.face, words: words.color };
+      };
       const lk = await looks();
       check("the member sees the page a buyer opens: the quote and the client's line read on their color, words in ink", lk.quote && lk.band && lk.words === "rgb(20, 33, 29)", lk);
       await shot("07-ready", true);
