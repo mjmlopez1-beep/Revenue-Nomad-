@@ -20,6 +20,7 @@ import { loadSeed, loadState, tableInternals as T, type State } from "../table";
 import { visitorSitesOn } from "../visitors/env";
 import { siteLine } from "../visitors/script";
 import { siteConnectOn, siteLet } from "./flag";
+import { handOf } from "./hand";
 import { OUTCOMES, type Outcome } from "./menuScript";
 import { CONNECTS, SiteProblem, type BuilderKey, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
 import { webflow } from "./webflow";
@@ -33,6 +34,8 @@ const iso = (ms: number) => new Date(ms).toISOString();
 const hash = (x: string) => createHash("sha256").update(`rn-site:${x}`).digest("hex");
 const same = (a: string, b: string) => ((x, y) => x.length === y.length && timingSafeEqual(x, y))(Buffer.from(a), Buffer.from(b));
 const builderOf = (k: unknown): SiteBuilder | null => ((x) => (x ? BUILDERS[x] : null))(CONNECTS.find((c) => c === k));
+/** Merlin can connect it today. */
+export const canConnect = (k: string | null | undefined): boolean => !!builderOf(k)?.ready();
 const root = (origin: string) => (publicBase() ?? origin).replace(/\/$/, "");
 const backAt = (b: SiteBuilder, origin: string) => `${root(origin)}/api/integrations/${b.key}/callback`;
 
@@ -46,15 +49,31 @@ export interface SiteView {
     step: "pick" | "add" | "publish" | "look" | "on" | "hand";
     sites?: { id: string; name: string; url: string }[];
     url?: string;
-    /** Why it is theirs to do by hand. */
-    why?: Outcome;
+    /** Why it is theirs to do by hand. "plan": their plan there takes no code from Merlin. */
+    why?: Outcome | "plan";
     /** Who visits is counted too. */
     track: boolean;
+    /** They publish it themselves. */
+    later?: true;
     /** The link leads to an address that is not theirs any more. */
     old?: true;
   };
   /** Where the menu link leads. */
   link: string;
+  /** Their website's address, as far as Merlin knows it. */
+  site: string;
+  /** A website Merlin can't connect (./built.ts). Null: not said yet. */
+  built: null | {
+    /** A builder of ./hand.ts HAND, or null: a name they typed, or none. */
+    key: string | null;
+    name: string | null;
+    /** Merlin can connect it now. */
+    can: boolean;
+    alert: "yes" | "no" | null;
+    /** Merlin's line for that website. Null: visits aren't counted. */
+    line: string | null;
+    saw: { link: "yes" | "no" | "blind" | "said"; line: boolean | null } | null;
+  };
 }
 /** Seen in the menu by the public website itself. */
 const seen = (c: SiteConn) => c.saw?.r === "added" || c.saw?.r === "there";
@@ -63,15 +82,26 @@ function viewOf(s: State, memberId: string, origin: string): SiteView {
   const c = b?.site;
   const link = b?.home?.on && b.slug ? aroundOf(b.slug, root(origin), ownHostOf(b)).home : "";
   const x = c && builderOf(c.builder);
+  const u = b?.built;
   return {
     can: CONNECTS.filter((k) => BUILDERS[k].ready()).map((k) => ({ key: k, name: BUILDERS[k].name })),
     link,
+    site: u?.site || b?.company?.site || "",
+    built: !u ? null : {
+      key: handOf(u.b)?.key ?? null,
+      name: handOf(u.b)?.name ?? u.b,
+      can: canConnect(u.b),
+      alert: u.alert ?? null,
+      line: u.track && visitorSitesOn() ? siteLine(root(origin), u.track) : null,
+      saw: u.saw ? { link: u.saw.link, line: u.saw.line } : null,
+    },
     at: !c || !x ? null : {
       builder: { key: x.key, name: x.name },
-      step: !c.site ? "pick" : !c.put ? "add" : c.saw && !seen(c) ? "hand" : c.saw ? "on" : c.upAt ? "look" : "publish",
+      step: !c.site ? "pick" : c.saw && seen(c) ? "on" : c.saw || c.no ? "hand" : !c.put ? "add" : c.upAt ? "look" : "publish",
       ...(!c.site && c.pick ? { sites: c.pick.map(({ id, name, url }) => ({ id, name, url })) } : {}),
       ...(c.site ? { url: c.site.url } : {}),
-      ...(c.saw && !seen(c) ? { why: c.saw.r } : {}),
+      ...(seen(c) ? {} : c.no ? { why: c.no } : c.saw ? { why: c.saw.r } : {}),
+      ...(c.later && !c.upAt ? { later: true as const } : {}),
       track: !!c.put?.track,
       ...(c.put && link && c.put.url !== link ? { old: true as const } : {}),
     },
@@ -115,7 +145,9 @@ async function withSite(token: string | null, origin: string, work: (c: SiteConn
     if (e instanceof EvidenceProblem) throw e;
     // The key is no good: it goes, and the member connects again.
     if (e instanceof SiteProblem && e.why === "key") await T.mutate((d) => void ((y) => y?.site?.keys === c.keys && delete y.site)(bookIn(d, me.id)));
-    throw said(e, x.name);
+    // Their plan takes no code: said once, and the link is theirs to add by hand.
+    if (!(e instanceof SiteProblem) || e.why !== "plan") throw said(e, x.name);
+    keep = (d) => void (d.no = "plan");
   }
   return T.mutate((d) => {
     const y = bookIn(d, me.id);
@@ -201,11 +233,11 @@ export async function pickSite(token: string | null, id: unknown, origin: string
 /* ---------- the link ---------- */
 
 /** The line that says who visits, where the member's visits are counted and this website is theirs to count. Never a reason to stop. */
-async function lineFor(memberId: string, site: SiteRef, origin: string): Promise<{ key: string; line: string } | null> {
+export async function lineFor(memberId: string, host: string, origin: string): Promise<{ key: string; line: string } | null> {
   if (!visitorSitesOn()) return null;
   try {
-    const r = await (await import("../visitors/store")).addWebsite(memberId, new URL(site.url).hostname);
-    return r.ok ? { key: r.key, line: siteLine(origin, r.key) } : null;
+    const r = await (await import("../visitors/store")).addWebsite(memberId, host);
+    return r.ok ? { key: r.key, line: siteLine(root(origin), r.key) } : null;
   } catch {
     return null;
   }
@@ -214,11 +246,12 @@ async function lineFor(memberId: string, site: SiteRef, origin: string): Promise
 export const putSite = (token: string | null, origin: string): Promise<SiteView> =>
   withSite(token, origin, async (c, x, key, link, memberId) => {
     if (!link) throw new EvidenceProblem("Publish your Proof page first.", 409);
-    const l = await lineFor(memberId, c.site, root(origin));
+    const l = await lineFor(memberId, new URL(c.site.url).hostname, origin);
     const marks = await x.put(key, c.site, { url: link, origin: root(origin), line: l?.line ?? null });
     return (d) => {
       d.put = { url: link, marks, ...(l ? { track: l.key } : {}) };
       delete d.saw;
+      delete d.no;
       delete d.upAt;
       delete d.later;
       delete d.look;

@@ -23,6 +23,7 @@ import { EvidenceProblem, NOT_YOURS, type EvidenceCase } from "../evidence/types
 import { publicBase } from "../links";
 import { loadSharp, readPhoto, sniffImage } from "../picture";
 import { upgradeUrl } from "../plan";
+import { siteConnectOn } from "../site/flag";
 import { domainOf, readBrand } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
 import { caseSlug, casePath, isSlug, memberPath, memberSlug, spent, type Part } from "./address";
@@ -216,6 +217,8 @@ export interface ProofView {
   seen: boolean;
   /** They may use a web address of their own (./domains.ts), and the one that works. */
   own: { host: string | null } | null;
+  /** Merlin can put Case studies in their website's menu (lib/site). "on": a look at the website found it there. */
+  site: false | "off" | "on";
   /** Reviews on their Revenue Nomad profile. Null: no profile with one is known. */
   reviews: number | null;
 }
@@ -242,6 +245,7 @@ function viewOf(s: State, me: Member, root: string, nowMs: number): ProofView {
     leads: proofLeadsOn() || b?.leads?.length ? { n: b?.leads?.length ?? 0, open: (b?.leads ?? []).filter((l) => !l.done).length } : null,
     seen: recordsOn(),
     own: proofDomainsOn() ? { host: ownHostOf(b) ?? null } : null,
+    site: !siteConnectOn() ? false : ["added", "there"].includes(b?.site?.saw?.r ?? "") || ["yes", "said"].includes(b?.built?.saw?.link ?? "") ? "on" : "off",
     reviews: h?.rn?.count ?? ((r) => (rnLinkOn() && r?.found && !r.mine && r.data?.profileUrl ? (r.data.reviews ?? null) : null))(s.rnlink?.[me.id]),
   };
 }

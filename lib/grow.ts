@@ -63,6 +63,7 @@ import {
   pairsOf,
 } from "./growCore";
 import { cadenceOn } from "./cadence/core";
+import { siteConnectOn } from "./site/flag";
 import { monthlyDue, monthlyFrom, monthlyOn, monthsOf } from "./inviteMonthlyCore";
 
 const DAY = 86_400_000;
@@ -1755,6 +1756,8 @@ export async function growTick(nowMs = Date.now(), origin?: string): Promise<{ j
     if (nowMs - lastPodLook >= 60 * 60_000) {
       lastPodLook = nowMs;
       out.sent += await podMails(base, nowMs);
+      // A website builder Merlin can connect now, told once to the members who asked (lib/site/built.ts, RN_SITE_CONNECT).
+      if (siteConnectOn()) out.sent += await (await import("./site/built")).tellReady(base, nowMs);
     }
     // "Fractionals to invite", once a month (lib/inviteMonthly.ts, RN_INVITE_MONTHLY=1): hourly on its mornings only.
     if (!cadenceOn() && monthlyOn() && monthlyDue(nowMs) && nowMs - lastMonthlyLook >= 60 * 60_000) {

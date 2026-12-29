@@ -2,6 +2,7 @@
  * Public pages somebody reported (lib/proof, RN_CASE_PAGES), admins only. Which page, why and when: never by whom.
  *
  * GET                                          { reports: [{ id, path, why, at, status, up }] }
+ * GET ?sites=1                                 { members, rows, others }: website builders Merlin can't connect, counts only (RN_SITE_CONNECT)
  * POST { id, op: "keep" | "remove" | "back" }  leave the page up, take it down so its member can't put it back, or let it back
  */
 import { NextRequest, NextResponse } from "next/server";
@@ -11,6 +12,7 @@ import { limited } from "@/lib/rateLimit";
 import { isAdmin, memberForToken } from "@/lib/table";
 import { publicOrigin } from "@/lib/mcp/http";
 import { casePagesOn } from "@/lib/proof/flag";
+import { siteConnectOn } from "@/lib/site/flag";
 import { reports, settle } from "@/lib/proof/store";
 
 export const dynamic = "force-dynamic";
@@ -29,6 +31,7 @@ export const GET = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a.error) return a.error;
   if (!casePagesOn()) return fail("Not found.", 404);
+  if (req.nextUrl.searchParams.get("sites") === "1") return siteConnectOn() ? NextResponse.json(await (await import("@/lib/site/built")).counts(), { headers: NO_STORE }) : fail("Not found.", 404);
   return NextResponse.json({ reports: await reports() }, { headers: NO_STORE });
 });
 export const POST = guarded(async (req: NextRequest) => {

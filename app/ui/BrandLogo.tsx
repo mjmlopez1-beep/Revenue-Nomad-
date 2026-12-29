@@ -21,6 +21,19 @@ export const BRANDS = {
   stripe: { name: "Stripe", file: "stripe.png" },
   "revenue-nomad": { name: "Revenue Nomad", file: "revenue-nomad.png" },
   clay: { name: "Clay", file: "clay.png" },
+  webflow: { name: "Webflow", file: "webflow.svg" },
+  wordpress: { name: "WordPress", file: "wordpress.svg" },
+  wix: { name: "Wix", file: "wix.svg" },
+  squarespace: { name: "Squarespace", file: "squarespace.svg" },
+  shopify: { name: "Shopify", file: "shopify.svg" },
+  hubspot: { name: "HubSpot", file: "hubspot.svg" },
+  framer: { name: "Framer", file: "framer.svg" },
+  godaddy: { name: "GoDaddy", file: "godaddy.svg" },
+  ghost: { name: "Ghost", file: "ghost.svg" },
+  drupal: { name: "Drupal", file: "drupal.svg" },
+  lovable: { name: "Lovable", file: "lovable.svg" },
+  replit: { name: "Replit", file: "replit.svg" },
+  v0: { name: "v0", file: "v0.svg" },
 } as const;
 export type Brand = keyof typeof BRANDS;
 export const BRAND_KEYS = Object.keys(BRANDS) as Brand[];

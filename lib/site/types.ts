@@ -38,8 +38,28 @@ export interface SiteConn {
   later?: true;
   /** The check under way: a code used once, kept scrambled. */
   look?: { h: string; at: string };
+  /** Their plan there takes no code: the link is theirs to add. */
+  no?: "plan";
   /** What a real look at the public website found last. */
   saw?: { r: Outcome; at: string };
+}
+
+/** A website Merlin can't connect: they add the link and the line themselves. */
+export interface SiteBuilt {
+  /** A key of ./hand.ts HAND, or the name they typed. Null: they don't know. */
+  b: string | null;
+  at: string;
+  /** Their website's address, without the https. */
+  site: string;
+  /** Asked once. "yes": one alert, the day Merlin can connect it. */
+  alert?: "yes" | "no";
+  /** That alert: in the bell, and by email (or the day it was clear no email goes). */
+  told?: string;
+  mailed?: string;
+  /** The key of Merlin's line for this website (lib/visitors). */
+  track?: string;
+  /** What the last look found. `link: "said"`: Merlin can't read the menu, and they said it is there. */
+  saw?: { link: "yes" | "no" | "blind" | "said"; line: boolean | null; at: string };
 }
 
 /** Why a builder did not do it. `plan`: the member's plan there doesn't allow it. `key`: the connection ended. */

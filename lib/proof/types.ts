@@ -3,7 +3,7 @@
  * never in admin, another member's view, the export, an email or a log. Closing the account deletes all of it.
  */
 import type { EvidenceCase } from "../evidence/types";
-import type { SiteConn } from "../site/types";
+import type { SiteBuilt, SiteConn } from "../site/types";
 import type { Lead } from "../visitors/lead";
 
 export const LETTERS = [
@@ -132,6 +132,8 @@ export interface ProofBook {
   host?: OwnHost;
   /** Their website, connected (lib/site). */
   site?: SiteConn;
+  /** What their website is built on, as they said, and whether they want to hear when Merlin can connect it (lib/site/built.ts). */
+  built?: SiteBuilt;
   /** Case study addresses given up (./address.ts spent). */
   spent: string[];
 }

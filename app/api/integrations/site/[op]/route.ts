@@ -13,6 +13,8 @@ export const runtime = "nodejs";
 const NO_STORE = { "cache-control": "no-store" };
 const err = (error: string, status = 400, why?: string) => NextResponse.json({ error, ...(why ? { why } : {}) }, { status, headers: NO_STORE });
 const SLOW = "That's a lot in one minute. Try again in a minute.";
+const READS = "Merlin read your website a lot this hour. Try again in an hour.";
+const body = async (req: NextRequest) => ((await bodyOf(req).catch(() => null)) as Record<string, unknown> | null) ?? {};
 const AGAIN = "That didn't go through. Refresh the page and try again.";
 type Ctx = { params: Promise<{ op: string }> };
 
@@ -34,6 +36,11 @@ async function answer(work: () => Promise<unknown>) {
  * POST publish             the member's own press: the website is published
  * POST later               they publish it themselves
  * POST look                { open }: their website's address with a code used once
+ * POST spot { site }        what a homepage was made with, and its menu's words. Nothing is kept
+ * POST built { b, site }    what they say it is built on, for one Merlin can't connect
+ * POST alert { on }         one alert when Merlin can connect it
+ * POST check                a look at the public page for the link and the line
+ * POST said                 the menu can't be read from here, and they say the link is there
  * POST off                 everything Merlin added is taken out, the website published without it, the access ended
  * POST seen { c, r, v }    their public website says what the script did. Anyone: the code says whose it is. Always 204
  */
@@ -84,9 +91,27 @@ export const POST = guarded(async (req: NextRequest, ctx: Ctx) => {
   if (Number(req.headers.get("content-length") ?? 0) > 1000) return err(AGAIN, 413);
   switch (op) {
     case "pick": {
-      const b = (await bodyOf(req).catch(() => null)) as { id?: unknown } | null;
-      return answer(() => S.pickSite(token, b?.id, origin));
+      const b = await body(req);
+      return answer(() => S.pickSite(token, b.id, origin));
     }
+    case "spot": {
+      if (limited(`site-read:${me.id}`, 20, 60 * 60_000)) return err(READS, 429);
+      const b = await body(req);
+      return answer(async () => (await import("@/lib/site/built")).spotSite(token, b.site));
+    }
+    case "built": {
+      const b = await body(req);
+      return answer(async () => (await import("@/lib/site/built")).saveBuilt(token, b, origin));
+    }
+    case "alert": {
+      const b = await body(req);
+      return answer(async () => (await import("@/lib/site/built")).alertBuilt(token, b.on, origin));
+    }
+    case "check":
+      if (limited(`site-read:${me.id}`, 20, 60 * 60_000)) return err(READS, 429);
+      return answer(async () => (await import("@/lib/site/built")).checkBuilt(token, origin));
+    case "said":
+      return answer(async () => (await import("@/lib/site/built")).saidBuilt(token, origin));
     case "put":
       return answer(() => S.putSite(token, origin));
     case "publish":
