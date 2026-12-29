@@ -150,8 +150,22 @@
 /* a message on its deal and its company (./LeadOn.tsx), outside the Evidence Bank */
 .ui3 .prf-on { margin-bottom: 14px; }
 .ui3 .prf-on h2 { margin: 12px 0 0 !important; font-size: var(--m-fs-20); line-height: 1.25; letter-spacing: -0.02em; }
-.ui3 .prf-on h3 { margin: 20px 0 0; font-size: var(--m-fs-16); }
+.ui3 .prf-on h3 { margin: 20px 0 10px; font-size: var(--m-fs-16); }
 .ui3 .prf-on > p { margin: 4px 0 0 !important; color: var(--m-muted); overflow-wrap: anywhere; }
 .ui3 .prf-on blockquote { margin-top: 14px; font-size: var(--m-fs-16); }
 .ui3 .prf-on .cst-acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.ui3 .prf-was { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-bottom: 14px; padding: 10px 14px 10px 18px; border-radius: 14px; background: #d9f2e3; color: #134b33; font-weight: 600; font-size: var(--m-fs-16); }
+.ui3 .prf-was { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; margin: 14px 0; padding: 8px 8px 8px 18px; border-radius: 14px; background: #d9f2e3; color: #134b33; font-weight: 600; font-size: var(--m-fs-16); }
+.ui3 .prf-was .prf-link { flex: none; min-height: 44px; padding: 0 12px; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ui3 .prf-on .prf-reads { margin-top: 0; }
+
+/* the numbers by case study on a phone: a block each, nothing cut off */
+@media (max-width: 719px) {
+  .ui3 .prf-t { min-width: 0; display: block; }
+  .ui3 .prf-t thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ui3 .prf-t tbody { display: block; }
+  .ui3 .prf-t tbody tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; padding: 18px 20px; }
+  .ui3 .prf-t tbody tr:first-child { border-top: 0; }
+  .ui3 .prf-t :is(tbody th, td) { display: block; padding: 0; text-align: left; white-space: normal; min-width: 0; }
+  .ui3 .prf-t :is(tbody th, td:nth-child(2)) { grid-column: 1 / -1; }
+  .ui3 .prf-t td::before { content: attr(data-l); display: block; font-weight: 450; font-size: var(--m-fs-14); color: var(--m-muted); }
+}

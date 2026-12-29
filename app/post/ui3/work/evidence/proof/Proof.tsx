@@ -90,7 +90,7 @@ export function Numbers({ v, cases, onEdit, onLeads }: { v: api.ProofView; cases
                           {c.title}
                         </span>
                       </th>
-                      <td>
+                      <td data-l="Companies that read it">
                         <span>
                           <i aria-hidden="true">
                             <u style={{ width: `${(c.companies / top) * 100}%` }} />
@@ -98,9 +98,9 @@ export function Numbers({ v, cases, onEdit, onLeads }: { v: api.ProofView; cases
                           {c.companies}
                         </span>
                       </td>
-                      <td>{c.companies ? short(c.secs) : "None yet"}</td>
-                      <td>{c.leads}</td>
-                      <td>{c.pdfs}</td>
+                      <td data-l="Usual read">{c.companies ? short(c.secs) : "None yet"}</td>
+                      <td data-l="Leads">{c.leads}</td>
+                      <td data-l="PDF">{c.pdfs}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -154,7 +154,7 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown }: { v: api.Pr
     setBusy("");
     if (api.failed(r)) return toast(r.error, true);
     onView(r);
-    toast(say);
+    toast(say, false, { only: true });
     done?.();
   };
   const ready = view.cases.filter((r) => r.at === "ready" && !r.locked);

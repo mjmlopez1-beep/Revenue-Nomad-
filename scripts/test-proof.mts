@@ -568,8 +568,6 @@ async function served() {
       await g.locator(".cst-back").click();
       await g.locator("[data-open-proof]").click();
       await g.locator("[data-proof-edit]").waitFor();
-      // Two quick taps share one notice: the first is read and closed.
-      await g.locator(".toast-x").first().click();
       await g.locator("[data-home-off]").click();
       await g.getByRole("alertdialog").getByRole("button", { name: "Take it down" }).click();
       await g.locator("[data-proof-edit]").waitFor({ state: "detached" });

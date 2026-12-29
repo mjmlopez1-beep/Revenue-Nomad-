@@ -26,7 +26,7 @@ async function load() {
 }
 const none: api.LeadView[] = [];
 
-export function LeadOn({ deal, company, main }: { deal?: string; /** Its public id. */ company?: string; /** Reply is the page's one strong button. */ main?: boolean }) {
+export function LeadOn({ deal, company }: { deal?: string; /** Its public id. */ company?: string }) {
   const c = useApp();
   const toast = useToast();
   const on = !!c.me.pageLeads;
@@ -34,11 +34,13 @@ export function LeadOn({ deal, company, main }: { deal?: string; /** Its public 
   useEffect(() => void (on && load()), [on, deal, company]);
   const l = on ? list.find((x) => (deal ? x.deal?.id === deal : !!company && x.company?.id === company && !x.done)) : null;
   if (!l) return null;
+  // The page itself says "Reply to Dana" while the deal is at Replied.
+  const said = l.deal?.stage === "Replied";
   const run = async (work: () => ReturnType<typeof api.leads>, say?: string) => {
     const r = await work();
     if (api.failed(r)) return toast(r.error, true);
     put(r.leads);
-    if (say) toast(say);
+    if (say) toast(say, false, { only: true });
   };
   const undo = async () => {
     await run(() => api.leadUndo(l.id), l.deal!.was ? `${l.company!.name} is back at ${l.deal!.was}` : `${l.company!.name} is off your pipeline`);
@@ -49,7 +51,7 @@ export function LeadOn({ deal, company, main }: { deal?: string; /** Its public 
       {deal && l.deal?.moved ? (
         <div className="prf-was" data-lead-moved>
           <span>{l.deal.was ? `Moved to Replied by ${l.first}’s message` : `Added by ${l.first}’s message`}</span>
-          <button type="button" className="m-btn m-btn-secondary" onClick={() => void undo()} data-lead-undo>
+          <button type="button" className="prf-link" onClick={() => void undo()} data-lead-undo>
             Undo
           </button>
         </div>
@@ -60,9 +62,9 @@ export function LeadOn({ deal, company, main }: { deal?: string; /** Its public 
         <p>{[l.title, l.email].filter(Boolean).join(" · ")}</p>
         {l.note ? <blockquote>“{l.note}”</blockquote> : null}
         <div className="cst-acts">
-          <a className={`m-btn ${main && !l.done ? "m-btn-primary" : "m-btn-secondary"}`} href={replyHref(l, c.me.name)} onClick={() => void run(() => api.leadDone(l.id))} data-reply>
+          {said ? null : <a className="m-btn m-btn-secondary" href={replyHref(l, c.me.name)} onClick={() => void run(() => api.leadDone(l.id))} data-reply>
             Reply to {l.first}
-          </a>
+          </a>}
           {deal ? (
             l.done ? null : (
               <button type="button" className="m-btn m-btn-secondary" onClick={() => void run(() => api.leadDone(l.id), "Marked answered")}>

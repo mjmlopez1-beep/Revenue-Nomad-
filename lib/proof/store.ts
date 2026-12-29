@@ -466,7 +466,7 @@ export async function partAt(member: unknown, c: unknown, part: Part, nowMs = Da
   return { bytes: await drawPaper(d, { photo: await pngFrom(photo, true), logo: await pngFrom(bytesOf(d.logo)) }), type: "application/pdf", name: `${p.slug}.pdf` };
 }
 
-export const REPORT_WORDS = { thanks: "Thank you. We will look at this page.", pick: "Pick a reason." } as const;
+export const REPORT_WORDS = { thanks: "Merlin will look at this page.", pick: "Pick a reason." } as const;
 /** Why and which page, never who. A page reported twice for one reason in a day is one report. */
 export async function report(member: unknown, c: unknown, why: unknown, nowMs = Date.now()): Promise<boolean> {
   const w = REPORTS.find((x) => x.k === why)?.k as ReportWhy | undefined;

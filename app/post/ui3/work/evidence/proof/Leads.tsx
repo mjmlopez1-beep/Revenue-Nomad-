@@ -32,7 +32,7 @@ export function Leads({ id, me, onOpen, onBack, onCount }: { id: string | null; 
     if (api.failed(r)) return toast(r.error, true), false;
     setAll(r.leads);
     onCount();
-    if (say) toast(say);
+    if (say) toast(say, false, { only: true });
     return true;
   };
   const l = id ? all?.find((x) => x.id === id) : null;

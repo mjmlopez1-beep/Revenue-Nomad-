@@ -171,7 +171,7 @@ async function served(sdir: string) {
         const p = await a.newPage();
         const rows = await a.request.get(`${app.base}/api/admin/proof`);
         check("an admin reads the reports, a member doesn't", rows.status() === 200 && (await c.request.get(`${app.base}/api/admin/proof`)).status() === 403);
-        await p.goto(`${app.base}/?p=admin#/c/pages`);
+        await p.goto(`${app.base}/?p=metrics#/c/pages`);
         await p.locator("[data-a3-page]").first().waitFor({ timeout: 40_000 });
         if (shots) await p.screenshot({ path: path.join(shots, "24-admin-1440.png") });
         await p.getByRole("button", { name: "Take the page down" }).click();
