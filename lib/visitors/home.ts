@@ -7,10 +7,11 @@
  */
 import { usable } from "../evidence/store";
 import { casesOn } from "../cases/flag";
-import { loadState, tableInternals, type Member, type State, zoneOf } from "../table";
+import type { LeadView } from "../proof/leads";
+import { loadSeed, loadState, tableInternals, type Member, type State, zoneOf } from "../table";
 import { awayOf, mayOffer, type Offer } from "./asks";
 import { dayOf } from "./core";
-import { bookOf, openLead, type Lead } from "./lead";
+import { bookOf, openLead, openLeads } from "./lead";
 import type { LookingRow, LookingView, VisitorFacts } from "./read";
 import { reachAt } from "./reach";
 import { flushVisitors, visitorsPool } from "./store";
@@ -37,7 +38,8 @@ export type HomeCardData =
   | { is: "site" }
   | { is: "silent"; website: string; since: string }
   | { is: "quiet"; where: "site" | "proof" | "all"; link: string | null };
-export type HomeLead = Omit<Lead, "company"> & { company: { id: string | null; name: string } | null };
+/** The row their list has (lib/proof/leads.ts): a locked company, the deal it moved and its Undo with it. `waiting`: how many wait for an answer, this one too. */
+export type HomeLead = LeadView & { waiting: number };
 export interface HomeNew {
   lead: HomeLead | null;
   /** News: what looked at them. */
@@ -132,11 +134,10 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
     const step = await reachAt(me, card.row.id, nowMs).catch(() => null);
     if (step) card.step = step;
   }
+  // Loaded here: the leads' own code tells through this folder (tell.ts).
+  const seen = lead ? (await import("../proof/leads")).leadSeen(await loadSeed(), s, me.id, lead.id) : null;
   return {
-    lead: lead && {
-      id: lead.id, at: lead.at, name: lead.name, email: lead.email, title: lead.title, note: lead.note, reads: lead.reads, ...(lead.entry ? { entry: lead.entry } : {}),
-      company: lead.company && { id: lead.company.id ? T.pubId(lead.company.id) : null, name: lead.company.name },
-    },
+    lead: seen && { ...seen, waiting: openLeads(s, me.id) },
     card,
     offer: offerOf(x, nowMs),
     counts: { days: drawn, visits: drawn.reduce((n, d) => n + d.n, 0), since: first && first > from ? first : null, companies: news.length },

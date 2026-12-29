@@ -34,6 +34,8 @@ export const bookOf = (s: State, member: string): Book | null => (s as unknown a
 export const leadOf = (s: State, member: string, id: string): Lead | null => bookOf(s, member)?.leads?.find((l) => l.id === id) ?? null;
 /** The newest one nobody answered, a doubtful one only when there is no other. It stays until they reply or open the deal, however long that takes. */
 export const openLead = (s: State, member: string): Lead | null => ((open) => open.find((l) => !l.doubt) ?? open[0] ?? null)((bookOf(s, member)?.leads ?? []).filter((l) => !l.done));
+/** How many wait for an answer. */
+export const openLeads = (s: State, member: string): number => (bookOf(s, member)?.leads ?? []).filter((l) => !l.done).length;
 export function doneLead(s: State, member: string, id: string, at: string): void {
   const l = leadOf(s, member, id);
   if (l) l.done ??= at;

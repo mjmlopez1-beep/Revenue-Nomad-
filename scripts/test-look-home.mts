@@ -246,6 +246,29 @@ try {
   const withLead = (await home()).next!;
   check("Home has the lead on top, and the card is about another company", withLead.lead?.id === "ld_1" && (withLead.card as Any)?.row?.name === "Northwind Labs", withLead);
   check("the bell has it once", ((await t.loadState()) as Any).inbox?.[ID.NEW]?.filter?.((x: Any) => x.id === "lead:ld_1").length === 1 || JSON.stringify(((await t.loadState()) as Any).inbox?.[ID.NEW] ?? "").split("lead:ld_1").length === 2);
+  check("a lead that moved no deal claims none, and one lead waits", withLead.lead!.deal === null && withLead.lead!.waiting === 1 && withLead.lead!.company?.locked === false, withLead.lead);
+  {
+    // Proof's own Undo, on the row Home has.
+    const PL = await import("../lib/proof/leads");
+    const Pipe = await import("../lib/pipeline");
+    const set = (fn: (l: Any, d: Any) => void) => t.tableInternals.mutate((d: Any) => void fn(d.proof.by[ID.NEW].leads.find((x: Any) => x.id === "ld_1"), d));
+    await set((l, d) => {
+      const log = ((d.pipeline ??= {})[ID.NEW] ??= Pipe.emptyPipeline());
+      const { entry } = Pipe.openLead(log, { id: "plhome1", companyId: "c_lpbrightline", nowMs: now, lead: { passId: "x", by: "x" } });
+      const was = Pipe.beforeTap(entry);
+      const r = Pipe.pageLead(log, { id: "plhome2", companyId: "c_lpbrightline", name: l.name, role: l.title, nowMs: now });
+      Pipe.keepUndo(r.entry!, was, now);
+      l.entry = r.entry!.id;
+      l.undo = { from: r.from, prev: r.entry!.markUndo?.prev, post: r.entry!.markUndo?.post };
+      delete r.entry!.markUndo;
+    });
+    const moved = (await home()).next!.lead!;
+    check("Home has the deal the lead moved, and where it was", moved.deal?.moved === true && moved.deal.stage === "Replied" && moved.deal.was === Pipe.STAGE_WORDS.reach, moved);
+    const undone = await PL.undoLead(TOK.NEW, "ld_1").then((x) => x.leads.find((l) => l.id === "ld_1"), (e: Error) => e.message);
+    const after = (await home()).next!.lead;
+    check("after Undo the lead stays on Home and no move is claimed", typeof undone === "object" && after?.id === "ld_1" && after.deal?.moved === false && after.undone, [undone, after?.deal]);
+    await set((l, d) => (d.pipeline[ID.NEW].entries = d.pipeline[ID.NEW].entries.filter((e: Any) => e.id !== l.entry), delete l.entry, delete l.undo, delete l.undone));
+  }
   await act({ type: "settings", leadDone: "ld_1" });
   check("answered: the lead leaves Home, and it is still in the member's list", (await home()).next!.lead === null && L.leadOf(await t.loadState(), ID.NEW, "ld_1")?.done !== undefined);
   {
@@ -255,6 +278,11 @@ try {
     const many = Array.from({ length: 12 }, (_, i) => ({ ...lead, id: `ld_f${i}`, name: `Marcus Bell ${i}`, email: `marcus${i}@brightline.example`, settled: true, ...(i < 2 ? { doubt: true } : {}) }));
     await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.unshift(...many));
     check("Home shows a person's message before a doubtful one", L.openLead(await t.loadState(), ID.NEW)?.id === "ld_f2");
+    check("Home says how many wait, on one card", ((x) => x?.id === "ld_f2" && x.waiting === 12)((await home()).next!.lead));
+    const real = many.slice(2).map((x) => x.id);
+    await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.forEach((l: Any) => real.includes(l.id) && (l.done = iso(now))));
+    check("a doubtful lead is on Home only when no other waits", (await home()).next!.lead?.id === "ld_f0");
+    await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.forEach((l: Any) => real.includes(l.id) && delete l.done));
     for (const x of many.slice(2)) await T.tellLeadNow(ID.NEW, x.id, at0);
     check("a flood: the first ones by themselves, then one email and one Slack post for all that wait", mails.length - m0 === 5 && slack.length - s0 === 5 && mails.at(-1).subject === "8 new messages from your pages" && mails.at(-1).html.includes("Marcus Bell 6") && JSON.stringify(slack.at(-1)).includes("8 new messages from your pages"), [mails.length - m0, slack.length - s0, mails.at(-1)?.subject]);
     const late = { ...lead, id: "ld_late", name: "Renee Oduya", email: "renee@brightline.example", settled: true };
@@ -310,7 +338,7 @@ try {
   const counts = { days, visits: days.reduce((n, d) => n + d.n, 0), since: null, companies: 6 };
   const looked = (more: object = {}) => ({ key: "k1", id: pub("c_lpnorthwind"), name: "Northwind Labs", website: "northwindlabs.example", locked: false, shut: false, client: null, about: { kind: "Software", size: "200 to 500 people", place: "Texas" }, opens: {}, days: [{ day: today, pages: ["pricing"] }, { day: dayOf(now, 3), pages: ["pricing"] }], latest: today, dayCount: 2, back: false, fits: true, ...more });
   const answer = (next: object, more: object = {}) => ({ today, rn: true, ready: true, n: 1, rows: [], plan: { name: "pro", used: 3, ultra: false }, next: { lead: null, card: null, offer: null, counts, ...next }, ...more });
-  const theLead = { ...lead, id: "ld_2", company: { id: pub("c_lpbrightline"), name: "Brightline Health" }, entry: "plnew1" };
+  const theLead = { ...lead, id: "ld_2", first: "Dana", from: "Larkfield Energy", undone: false, done: false, waiting: 1, company: { id: pub("c_lpbrightline"), name: "Brightline Health", website: "brightlinehealth.example", locked: false }, deal: { id: "plnew1", stage: "Replied", moved: true, was: "Target" } };
   const STATES: Record<string, { v: object; card: string | null; words: string[]; go: string[]; no?: string[] }> = {
     "1-company": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Northwind Labs read your pricing on 2 days this week.", W.FITS_WORDS, "visits in 30 days"], go: ["Ask Priya", "See all 6"] },
     "1b-no-address": { v: answer({ card: { is: "company", row: looked() } }), card: "company", words: ["Northwind Labs"], go: ["See Northwind Labs", "See all 6"], no: ["Write to"] },
@@ -321,7 +349,11 @@ try {
     "4b-site-free": { v: answer({ offer: { is: "site" } }, { plan: { name: "free", used: 0, ultra: false } }), card: "site", words: ["Freight company", "A software company read your pricing."], go: ["Set it up", "Not now"], no: ["Dunmere"] },
     "5-rest": { v: answer({ offer: { is: "rest" }, counts: { ...counts, companies: 0, since: dayOf(now, 9), days: days.slice(-10).map((d) => ({ ...d, named: 0 })) } }), card: "rest", words: ["Your Proof page is tracked", "See who visits the rest of your website", "Merlin sees only your Proof page today.", "since "], go: ["Track my website", "Not now"] },
     "6-proof": { v: answer({ offer: { is: "proof", studies: ["Larkfield Energy sells without its founders", "Coppervale Health hired its first sales team", "Millbrook AI doubled its win rate"], name: "Avery Loopmade" } }), card: "proof", words: ["3 case studies ready", "Start your Proof page", "One public page shows all your case studies."], go: ["See my Proof page", "Not now"] },
-    "7-lead": { v: answer({ lead: theLead, card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Dana Whitfield wants to talk to you.", "COO, Brightline Health", "What Dana read", "Moved to Replied in Pipeline"], go: ["Reply to Dana", "Open the deal"] },
+    "7-lead": { v: answer({ lead: theLead, card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["New lead", "Dana Whitfield wants to talk to you.", "COO, Brightline Health", "What Dana read", "Moved to Replied in Pipeline"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["Company record locked", "See all leads"] },
+    "7b-lead-new-deal": { v: answer({ lead: { ...theLead, deal: { ...theLead.deal, was: null } } }), card: null, words: ["Added to Pipeline at Replied"], go: ["Reply to Dana", "Undo"], no: ["Moved to Replied"] },
+    "7c-lead-free": { v: answer({ lead: { ...theLead, title: null, company: { ...theLead.company, locked: true } } }, { plan: { name: "free", used: 0, ultra: false } }), card: null, words: ["Dana Whitfield wants to talk to you.", "Brightline Health", "Company record locked"], go: ["Reply to Dana", "Open the deal", "Undo"], no: ["COO"] },
+    "7d-lead-many": { v: answer({ lead: { ...theLead, waiting: 7 } }), card: null, words: ["7 new leads", "Dana Whitfield wants to talk to you."], go: ["Reply to Dana", "See all leads"] },
+    "7e-lead-plain": { v: answer({ lead: { ...theLead, company: null, title: null, note: null, reads: [], deal: null } }), card: null, words: ["Dana Whitfield wants to talk to you.", lead.email], go: ["Reply to Dana"], no: ["Pipeline at Replied", "Moved to Replied", "What Dana read"] },
     "8-none": { v: answer({}), card: null, words: [], go: [] },
   };
   const open = async (w: number, v: object, k: Who = "NEW") => {
@@ -353,7 +385,7 @@ try {
         return { text, cut, small, over: document.documentElement.scrollWidth - innerWidth, picks: top("[data-day-picks]"), card: top("[data-home-card]"), targets: top("[data-day-targets]"), lead: top("[data-home-lead]"), head: top("[data-day-head]"), rows: [...document.querySelectorAll("[data-pick]")].map((e) => Math.round(e.getBoundingClientRect().height)), old: !!document.querySelector("[data-home-look]"), chips: document.querySelectorAll(".dl-chip").length };
       });
       check(`${name} at ${w}: its words and its buttons`, x.words.every((y) => o.text.includes(y)) && x.go.every((y) => o.text.includes(y)) && !(x.no ?? []).some((y) => o.text.includes(y)), o.text);
-      check(`${name} at ${w}: in its place, nothing cut or off the side`, o.over <= 0 && !o.cut.length && !o.small.length && !o.old && (x.card === null ? o.card === null : o.card! > o.picks! && (o.targets === null || o.card! < o.targets)) && (name !== "7-lead" || o.lead! < o.head!), o);
+      check(`${name} at ${w}: in its place, nothing cut or off the side`, o.over <= 0 && !o.cut.length && !o.small.length && !o.old && (x.card === null ? o.card === null : o.card! > o.picks! && (o.targets === null || o.card! < o.targets)) && (!name.startsWith("7") || o.lead! < o.head!), o);
       check(`${name} at ${w}: no dash, no word a member shouldn't meet`, !/[\u2014]|\bICP\b|\bAI (?!doubled)|\bLLM\b/.test(o.text), o.text);
       if (name === "1-company" && w > 500) check("Today's rows are one line and a small one", o.rows.length === 3 && o.rows.every((r) => r <= 90) && o.chips === 0, o.rows);
       if (SHOTS) {
@@ -488,6 +520,17 @@ try {
     const z = await open(1440, STATES["7-lead"].v);
     const href = await z.locator("[data-lead-reply]").getAttribute("href");
     check("Reply opens the member's own email to the person", !!href?.startsWith(`mailto:${lead.email}?subject=`), href);
+    {
+      let sent: Any = null;
+      const { waiting: _w, ...row } = theLead;
+      await z.route(/\/api\/proof/, (q) => q.request().method() === "POST" ? ((sent = q.request().postDataJSON()), q.fulfill({ json: { leads: [{ ...row, undone: true, deal: { ...row.deal, stage: "Target", moved: false } }] } })) : q.continue());
+      await z.locator("[data-lead-undo]").click();
+      await z.locator("[data-lead-undo]").waitFor({ state: "detached" });
+      const said = await z.locator("main").first().innerText();
+      check("Undo on Home is the lead's own Undo: the deal goes back, the lead stays", sent?.op === "leadUndo" && sent.id === "ld_2" && said.includes("Dana Whitfield wants to talk to you.") && !said.includes("Moved to Replied"), sent);
+      check("...and it says where the deal is", (await z.locator("body").innerText()).includes("Brightline Health is back at Target"));
+      if (SHOTS) await z.locator("[data-home-lead]").screenshot({ path: path.join(SHOTS, "7f-lead-undone-1440.png") });
+    }
     await z.locator("[data-lead-deal]").click();
     await z.waitForURL(/p=pipeline/);
     check("Open the deal opens Pipeline", true);
