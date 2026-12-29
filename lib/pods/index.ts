@@ -24,14 +24,14 @@
 import { formerLine } from "../formerName";
 import { goingNow } from "../seatNow";
 import { createHash, randomBytes } from "crypto";
-import { ActionError, loadSeed, loadState, memberByToken, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
+import { ActionError, loadSeed, loadState, memberByToken, msg2For, stateVersion, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { giveWay } from "../stateCopy";
 import { comm3On } from "../ui3";
 import { contactsReady, filesContactsReady, type contactsOf } from "../paths";
 import { contactEvidence, tieLabelOf, tieRank, type TieLabel } from "../paths/tieLabel";
 import { neverWhy } from "../clay/rules";
 import { crystalFits } from "../idealClient";
-import { functionOf } from "../tableFields";
+import { HIDDEN_COMPANY, functionOf } from "../tableFields";
 import { ownTitle } from "../memberName";
 import { nameKey } from "../personName";
 import { hostOf } from "../companyDirectory";
@@ -39,13 +39,14 @@ import { picFor, photoShows } from "../pictureCore";
 import type { Pic } from "../avatar";
 import type { ConversationRec, Icp } from "../tableTypes";
 import { NOT_TAKING } from "../messages";
+import { SHARED_SAY, shareable, sharedCo, sharedSay } from "../shareCo";
 import { STAGE_WORDS, entryAt } from "../pipeline";
 import { agreementOf, coverGoogle, googleCovered, namesLive, namesOut, setNames } from "../policy/agree";
 import { NAMES_SWITCH } from "../policy/words";
 import type { StoredConversation } from "../messageState";
 import {
   ARCHIVE_KEEP, CARDS_FULL, CARDS_MAX, LEVEL_RANK, LOCKED_COMPANY, NEED_FUNCTIONS, NEEDS_PICK, NOTE_MAX, PITCH_PICK, POD_FULL, POD_MAX, PODS_FULL, PODS_PER_MEMBER, REACH_MAX,
-  SEEN_KEEP, STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TARGETS_PAGE,
+  SEEN_KEEP, STEP_MAX, STEPS_MAX, TALK_KEEP, TALK_MAX, TALK_TELL, TARGETS_PAGE,
   archivedCards, cleanName, cleanText, closeLabel, columnLabel, columnOf, contactsFlow, coverageOf, describeCompany, givesNames, giveTake, isBoardClose, isBoardColumn, isMember, joinedLine, leavePod, liveCards, migrateBoard, namesFlow,
   newPod, pathLabel, podNameOf, podsOf, podsOn, roomLeft, shareCopy, shareOf,
   isRateUnit, RATE_MAX, LINK_DAYS, NO_LINK, currentLink, endedLink, podCountSay, expiredLine, invitedNow, keepLinks, linkCheck, linkExp, linkOff, logPush, removeFromPod,
@@ -283,6 +284,19 @@ function coFacts(x: Ctx, internal: string): CoFacts | null {
 const coWord = (c: { name: string; locked: boolean }) => (!c.locked ? c.name : /^A company/.test(c.name) ? `a${c.name.slice(1)}` : `${/^[aeiou]/i.test(c.name) ? "an" : "a"} ${c.name}`);
 
 /* ---------- views ---------- */
+
+/**
+ * The pod's name as the viewer reads it. A pod nobody named carries its ideal client's description, which is long: in the new
+ * Messages (RN_MSG2) it reads "Vera's pod", after the one who leads it, and "Vera's pod 2" for their next one. A name a member
+ * chose stays as they wrote it.
+ */
+function nameOf(x: Pick<Ctx, "seed" | "s" | "me">, p: StoredPod): string {
+  const auto = (y: StoredPod) => y.name === podNameOf(y.icp);
+  if (!msg2For(x.me) || !auto(p)) return p.name;
+  const theirs = (x.s.pods?.list ?? []).filter((y) => y.leader === p.leader && auto(y)).sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  const n = theirs.indexOf(p) + 1;
+  return `${T.firstName(T.memberNameById(x.seed, x.s, p.leader, x.me.id))}'s pod${n > 1 ? ` ${n}` : ""}`;
+}
 
 export interface MateView {
   id: string;
@@ -598,7 +612,7 @@ export async function podsList(token: string | null) {
       const readAt = p.talk.readAt[x.me.id] ?? "";
       return {
         id: p.id,
-        name: p.name,
+        name: nameOf(x, p),
         isLeader: p.leader === x.me.id,
         leader: firstOf(x, p.leader),
         size: p.members.length,
@@ -610,7 +624,7 @@ export async function podsList(token: string | null) {
         lastAt: lastActivity(p, talkFor(x.s, p, x.me.id)),
       };
     }),
-    invites: invites.map((p) => ({ id: p.id, name: p.name, from: firstOf(x, p.invites.find((i) => i.to === x.me.id)!.by), fromName: T.memberNameById(x.seed, x.s, p.invites.find((i) => i.to === x.me.id)!.by, x.me.id), size: p.members.length, room: roomLeft(p) })),
+    invites: invites.map((p) => ({ id: p.id, name: nameOf(x, p), from: firstOf(x, p.invites.find((i) => i.to === x.me.id)!.by), fromName: T.memberNameById(x.seed, x.s, p.invites.find((i) => i.to === x.me.id)!.by, x.me.id), size: p.members.length, room: roomLeft(p) })),
   };
 }
 
@@ -636,7 +650,7 @@ export async function joinPreview(token: string | null, id: unknown, link: unkno
     if (c === "unknown") throw new PodDenied(NO_LINK);
     if (c === "expired") throw new PodDenied(expiredLine(firstOf(x, p.leader)));
   }
-  return { id: p.id, name: p.name, leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id), reach: x.out(x.me.id) };
+  return { id: p.id, name: nameOf(x, p), leader: firstOf(x, p.leader), size: p.members.length, max: POD_MAX, already: isMember(p, x.me.id), reach: x.out(x.me.id) };
 }
 
 /**
@@ -665,6 +679,7 @@ function pitchText(x: Ctx, pt: PodPitch): string {
 }
 /** A Talk message's words for this reader. A pitch notice (also one stored before notices were made per reader) is rebuilt, so a locked company's name never rides in it. */
 function talkText(x: Ctx, p: StoredPod, m: PodTalkMessage): string {
+  if (m.co) return sharedSay(sharedCo(x.seed, x.s, x.me, m.co));
   const pt = pitchOf(p, m);
   if (pt) return pitchText(x, pt);
   // A notice whose pitch is gone: its company can't be checked for this reader, so it is described no further.
@@ -819,7 +834,7 @@ export async function podView(token: string | null, id: unknown, opts: PodViewOp
   const readAt = p.talk.readAt[x.me.id] ?? "";
   return {
     id: p.id,
-    name: p.name,
+    name: nameOf(x, p),
     leader: T.pubId(p.leader),
     me: meId,
     isLeader: p.leader === x.me.id,
@@ -1160,7 +1175,7 @@ export async function shareView(token: string | null) {
   const people = contacts.map(personOf).filter((p): p is Person => !!p);
   const hidden = new Set(sh.hidden);
   const isHidden = (p: Person) => p.keys.some((k) => hidden.has(k));
-  const pods = podsOf(x.s.pods, x.me.id).map((p) => ({ id: p.id, name: p.name, share: p.members.find((m) => m.id === x.me.id)?.share ?? null, names: givesNames(p, x.me.id, x.out) }));
+  const pods = podsOf(x.s.pods, x.me.id).map((p) => ({ id: p.id, name: nameOf(x, p), share: p.members.find((m) => m.id === x.me.id)?.share ?? null, names: givesNames(p, x.me.id, x.out) }));
   const strip = ({ keys: _keys, src: _src, co: _co, coSay: _say, ...p }: Person) => p;
   // The preview is what leaves: nothing while the member shares with no pod, only the sources left on, nobody hidden.
   const sharing = pods.some((p) => p.share === true || p.names);
@@ -1234,7 +1249,7 @@ export type PodOp =
   | { op: "pitch"; pod: unknown; company: unknown; team: unknown }
   | { op: "rate"; pod: unknown; pitch: unknown; amount: unknown; unit?: unknown }
   | { op: "shareDeal"; pod: unknown; company: unknown }
-  | { op: "talk"; pod: unknown; text: unknown; cid?: unknown }
+  | { op: "talk"; pod: unknown; text: unknown; cid?: unknown; share?: unknown }
   | { op: "unsend"; pod: unknown; id: unknown }
   | { op: "read"; pod: unknown }
   | { op: "newLink"; pod: unknown }
@@ -1368,7 +1383,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         }
         logPush(p, { kind: "joined", who: me.id, by: me.id, at: now, via: invited ? "invite" : "link" });
         p.version++;
-        return { message: `You joined ${p.name}.`, pod: p.id };
+        return { message: `You joined ${nameOf({ seed, s, me }, p)}.`, pod: p.id };
       }
       case "decline": {
         const p = st.list.find((x) => x.id === String(a.pod ?? ""));
@@ -1383,7 +1398,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         leavePod(p, me.id, now);
         logPush(p, { kind: "left", who: me.id, by: me.id, at: now });
         st.list = st.list.filter((x) => x.members.length > 0);
-        return { message: `You left ${p.name}.` };
+        return { message: `You left ${nameOf({ seed, s, me }, p)}.` };
       }
       case "remove": {
         const p = mine(a.pod);
@@ -1687,7 +1702,7 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
         if (!col) throw new ActionError("That deal is closed. Share a deal that is still open.");
         // A company already on the board is never added twice.
         const there = liveCards(p).find((c) => c.companyId === co);
-        if (there) return { message: `On ${p.name}'s board already, in ${columnLabel(columnOf(there))}.`, pod: p.id };
+        if (there) return { message: `On ${nameOf({ seed, s, me }, p)}'s board already, in ${columnLabel(columnOf(there))}.`, pod: p.id };
         if (liveCards(p).length >= CARDS_MAX) throw new ActionError(CARDS_FULL);
         const back = archivedCards(p).filter((c) => c.companyId === co && !c.fromInside).sort((x, y) => y.archived!.at.localeCompare(x.archived!.at))[0];
         if (back) {
@@ -1697,22 +1712,23 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
           back.for = [...new Set([...back.for, me.id])];
         } else p.board.cards.push({ id: newId("bc"), companyId: co, column: col, by: me.id, at: now, for: [me.id], helping: [] });
         p.version++;
-        return { message: `${p.name} can see it on the board, in ${columnLabel(col)}.`, pod: p.id };
+        return { message: `${nameOf({ seed, s, me }, p)} can see it on the board, in ${columnLabel(col)}.`, pod: p.id };
       }
       case "talk": {
         const p = mine(a.pod);
-        const text = cleanText(a.text, TALK_MAX);
+        const share = a.share && msg2For(me) ? shareable(seed, s, me, a.share) : undefined;
+        const text = share ? SHARED_SAY : cleanText(a.text, TALK_MAX);
         if (!text) throw new ActionError("Write a message first.");
         // The same words from the same member within 10 seconds are one message (a double tap, a retry): stored once.
         const nowMs = Date.parse(now);
         // A note with its own id (Messages) is told apart by that id instead, whenever it comes again.
         const cid = typeof a.cid === "string" ? a.cid : undefined;
-        const twin = p.talk.messages.find((m) => m.by === me.id && !m.pitch && (cid ? m.cid === cid : m.text === text && nowMs - Date.parse(m.at) < 10_000));
+        const twin = p.talk.messages.find((m) => m.by === me.id && !m.pitch && (cid ? m.cid === cid : m.text === text && m.co === share && nowMs - Date.parse(m.at) < 10_000));
         if (twin) {
           p.talk.readAt[me.id] = now;
           return { message: "", pod: p.id };
         }
-        p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text, ...(cid ? { cid } : {}) });
+        p.talk.messages.push({ id: newId("pm"), by: me.id, at: now, text, ...(cid ? { cid } : {}), ...(share ? { co: share } : {}) });
         if (p.talk.messages.length > TALK_KEEP) p.talk.messages = p.talk.messages.slice(-TALK_KEEP);
         p.talk.readAt[me.id] = now;
         return { message: "", pod: p.id };
@@ -1758,31 +1774,83 @@ export async function podAct(token: string | null, a: PodOp): Promise<PodActResu
 
 /* ---------- Messages: the pod's thread under Teams, and intro asks ---------- */
 
-/** The member's pods as group threads in Messages (kind team, `pod` set). */
-export function podThreads(seed: Seed, s: State, me: Member): ConversationRec[] {
+/**
+ * The member's pods as group threads in Messages (kind team, `pod` set). `part`: only the last `n` messages of each (or of the one
+ * `pod` named), or the `n` before one of them; `earlier` then says how many are left out. The rest is never made, so a long
+ * conversation costs a read no more than a short one.
+ */
+export function podThreads(seed: Seed, s: State, me: Member, part?: { n: number; before?: string | null; pod?: string }): ConversationRec[] {
   if (!podsOn()) return [];
   const out: ConversationRec[] = [];
+  const msg2 = msg2For(me);
   let x: Ctx | null = null;
   const nowMs = Date.now();
   const ctx = () => (x ??= { seed, s, me, g: T.graph(seed, s), idx: T.memberIndex(seed, s), tracks: T.tracksOf(seed, s), nowMs, out: namesOut(s) });
   for (const p of podsOf(s.pods, me.id)) {
+    if (part?.pod && p.id !== part.pod) continue;
     const read = p.talk.readAt[me.id] ?? "";
-    const names = p.members.filter((m) => m.id !== me.id).map((m) => T.firstName(T.memberNameById(seed, s, m.id, me.id)));
-    const talk = talkFor(s, p, me.id);
-    const last = talk[talk.length - 1];
+    const firsts = new Map<string, string>();
+    const first = (id: string) => (firsts.has(id) ? firsts : firsts.set(id, T.firstName(T.memberNameById(seed, s, id, me.id)))).get(id)!;
+    const names = p.members.filter((m) => m.id !== me.id).map((m) => first(m.id));
+    const all = talkFor(s, p, me.id);
+    const last = all[all.length - 1];
+    const to = part?.before ? all.findIndex((m) => m.id === part.before) : all.length;
+    const from = part ? Math.max(0, to - part.n) : 0;
+    const talk = to < 0 ? [] : all.slice(from, to);
+    const name = nameOf({ seed, s, me }, p);
+    const keeps = p.talk.messages.length >= TALK_TELL ? { keeps: TALK_KEEP } : {};
+    const people = () => mateViews(ctx(), p).map((m) => ({ id: m.id, name: m.name, first: m.first, title: m.title, fn: m.fn, pic: m.pic, ...(m.me ? { me: true as const } : {}) }));
     out.push({
       id: `pod_${p.id}`,
       started: p.leader === me.id,
       kind: "team",
-      pod: { id: p.id, members: names },
-      with: { name: p.name, first: p.name, title: podCountSay({ size: p.members.length, room: roomLeft(p) }) },
+      pod: { id: p.id, members: names, ...keeps, ...(msg2 ? { people: people(), ...(p.leader === me.id ? { lead: true as const } : {}) } : {}) },
+      with: { name, first: name, title: podCountSay({ size: p.members.length, room: roomLeft(p) }) },
       about: { companyId: "", engagementId: "", company: "", seat: null, years: null },
-      messages: talk.map((m) => ({ id: m.id, mine: m.by === me.id, at: m.at, ...(m.cid && m.by === me.id ? { cid: m.cid } : {}), text: m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : T.firstName(T.memberNameById(seed, s, m.by, me.id)), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) })),
-      unread: talk.filter((m) => m.by !== me.id && m.at > read).length,
+      messages: talk.map((m) => {
+        const co = m.co && msg2 ? sharedCo(seed, s, me, m.co) : null;
+        return { id: m.id, mine: m.by === me.id, at: m.at, ...(m.cid && m.by === me.id ? { cid: m.cid } : {}), ...(co ? { co } : {}), text: m.co || m.pitch || /^I started a pod proposal for /.test(m.text) ? talkText(ctx(), p, m) : m.text, who: m.by === me.id ? "You" : first(m.by), mate: T.pubId(m.by), pic: picFor(s.profiles[m.by]?.picture, m.by, true, T.pubId) };
+      }),
+      ...(from > 0 ? { earlier: from } : {}),
+      unread: all.filter((m) => m.by !== me.id && m.at > read).length,
       status: "open",
       canSend: true,
       updatedAt: last?.at ?? p.createdAt,
     });
   }
   return out;
+}
+
+/* ---------- Messages: what the pod is after, beside its conversation (RN_MSG2) ---------- */
+
+export interface PodSideRow {
+  id: string;
+  name: string;
+  locked?: true;
+  /** Who in the pod has a way in, by today's rules for this viewer (lineFor). "" when nobody does. */
+  line: string;
+  stage: BoardColumn;
+}
+/** Companies of the board the panel shows. */
+export const SIDE_ROWS = 8;
+/** GET ?side=<pod>: the board's companies furthest along, for the panel beside the pod's conversation. */
+export async function podSide(token: string | null, id: unknown): Promise<{ board: PodSideRow[]; total: number }> {
+  const x = await ctxOf(token);
+  if (!msg2For(x.me)) throw new PodDenied(GONE);
+  const p = myPod(x, id);
+  const live = liveCards(p);
+  if (!live.length) return { board: [], total: 0 };
+  const levels = levelsFor(x, p, await rawFor(x.seed, x.s, p, x.nowMs));
+  const named = namedBy(x, p);
+  const at = (c: BoardCard) => c.moved?.at ?? c.at;
+  // Newest first: a company somebody just added or moved is what the pod is talking about.
+  const rows = [...live].sort((a, b) => at(b).localeCompare(at(a))).slice(0, SIDE_ROWS);
+  return {
+    total: live.length,
+    board: rows.map((c) => {
+      const f = companyRef(x, c.companyId);
+      const top = sortTies(x, levels.get(c.companyId)?.ties ?? [])[0];
+      return { id: f.id, name: f.locked ? HIDDEN_COMPANY : f.name, ...(f.locked ? { locked: true as const } : {}), line: top && top.level !== "none" ? lineFor(x, top.level, top.id, top.best, named, f.locked) : "", stage: columnOf(c) };
+    }),
+  };
 }

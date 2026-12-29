@@ -48,7 +48,12 @@ export const ARCHIVE_KEEP = 500;
 /** Pod targets listed at first, and added by each "Show more". */
 export const TARGETS_PAGE = 60;
 export const TALK_MAX = 2000;
-export const TALK_KEEP = 500;
+/**
+ * Messages a pod keeps. A full pod of ordinary messages (about 100 letters) is 1.2 MB of the state, in memory and on disk; of the
+ * longest ones, 11 MB. From TALK_TELL on the pod is told, before its first one goes.
+ */
+export const TALK_KEEP = 5000;
+export const TALK_TELL = TALK_KEEP - 100;
 
 export const POD_MAX_SAY = `Up to ${POD_MAX} people`;
 export const POD_FULL = `A pod holds up to ${POD_MAX} people. This pod is full.`;
@@ -282,6 +287,8 @@ export interface PodTalkMessage {
   text: string;
   /** The id Messages gave the note: a retry with the same id is the same note. */
   cid?: string;
+  /** A company shared (its internal id, lib/shareCo.ts). `text` never names it. */
+  co?: string;
   /** A pitch's notice (PodPitch.id): its words are made for each reader, so a locked company is never named. */
   pitch?: string;
 }

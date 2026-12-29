@@ -19,7 +19,8 @@
 import { FORMER_NAME, keptWithoutName } from "./formerName";
 import { publicBase } from "./links";
 import { createHash, randomBytes } from "crypto";
-import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { ActionError, AdminOnlyError, isAdmin, loadSeed, loadState, memberByToken, msg2For, tableInternals as T, type Member, type Seed, type State } from "./table";
+import { SHARED_SAY, shareable, sharedCo, sharedSay } from "./shareCo";
 import { ownTitle } from "./memberName";
 import { photoShows, picFor } from "./pictureCore";
 import { HIDDEN_COMPANY, functionOf } from "./tableFields";
@@ -109,12 +110,16 @@ function recFor(seed: Seed, s: State, me: Member, c: StoredConversation): Conver
   const to = year(seen("end")) ?? (seen("status") === "Active" ? "now" : null);
   const reportedByMe = new Set((s.messageReports ?? []).filter((r) => r.by === me.id && r.conversationId === c.id).map((r) => r.messageId));
   const iBlocked = (s.blocks?.[me.id] ?? []).includes(otherId);
+  const msg2 = msg2For(me);
+  const shared = (co: string) => sharedCo(seed, s, me, co);
   const messages: MessageRec[] = c.messages.map((m) => ({
     id: m.id,
     mine: m.by === me.id,
     at: m.at,
+    // A company shared: named only for a reader who may name it (lib/shareCo.ts).
+    ...(m.co && !m.removed && msg2 ? { co: shared(m.co) ?? undefined } : {}),
     // The first message of an invite is Merlin's own line about who sent it: once they left, it names nobody.
-    text: m.removed ? "" : !other && c.kind === "invite" && m.by === otherId ? keptWithoutName(m.text) : m.text,
+    text: m.removed ? "" : m.co ? sharedSay(shared(m.co)) : !other && c.kind === "invite" && m.by === otherId ? keptWithoutName(m.text) : m.text,
     ...(m.cid && m.by === me.id ? { cid: m.cid } : {}),
     ...(reportedByMe.has(m.id) ? { reported: true } : {}),
     ...(m.removed ? { removed: true } : {}),
@@ -155,7 +160,9 @@ export function partOf(c: ConversationRec, n: number, before?: string | null): C
   const to = before ? c.messages.findIndex((m) => m.id === before) : c.messages.length;
   if (to < 0) return { ...c, messages: [], earlier: 0 };
   const from = Math.max(0, to - size);
-  return from || to < c.messages.length ? { ...c, messages: c.messages.slice(from, to), ...(from ? { earlier: from } : {}) } : c;
+  // One already cut (a pod's thread is) says how many were left out before it.
+  const earlier = from + (c.earlier ?? 0);
+  return from || to < c.messages.length ? { ...c, messages: c.messages.slice(from, to), ...(earlier ? { earlier } : {}) } : c;
 }
 
 /**
@@ -174,7 +181,7 @@ export async function listConversations(token: string | null, part?: { tail: num
   // Pods (lib/pods, RN_PODS): each pod's group thread, under Teams.
   if (podsOn()) {
     const { podThreads } = await import("./pods");
-    convs.push(...podThreads(seed, s, me));
+    convs.push(...podThreads(seed, s, me, part ? { n: Math.max(THREAD_PAGE, part.tail) } : undefined));
     convs.sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
   }
   const unread = unreadCount(s, me.id, shown);
@@ -192,8 +199,8 @@ export async function readThread(token: string | null, id: string, n: number, be
   const shown = T.conversationShown(seed, s, me.id);
   const unread = unreadCount(s, me.id, shown);
   if (id.startsWith("pod_")) {
-    const p = podsOn() ? (await import("./pods")).podThreads(seed, s, me).find((c) => c.id === id) : undefined;
-    return p ? { conversation: partOf(p, n, before), unread } : "gone";
+    const p = podsOn() ? (await import("./pods")).podThreads(seed, s, me, { pod: id.slice(4), n: Math.min(THREAD_PAGE_MAX, Math.max(1, Math.floor(n) || THREAD_PAGE)), before })[0] : undefined;
+    return p ? { conversation: p, unread } : "gone";
   }
   const c = (s.conversations ?? []).find((x) => x.id === id && (x.a === me.id || x.b === me.id) && shown(x));
   return c ? { conversation: partOf(recFor(seed, s, me, c), n, before), unread } : "gone";
@@ -332,10 +339,10 @@ export async function performMessage(token: string | null, a: MessageAction, ori
   const podConv = "conversationId" in a && typeof a.conversationId === "string" && a.conversationId.startsWith("pod_") ? a.conversationId.slice(4) : null;
   if (podConv && podsOn() && (a.type === "message.send" || a.type === "message.read")) {
     const P = await import("./pods");
-    await P.podAct(token, a.type === "message.send" ? { op: "talk", pod: podConv, text: (a as { text?: unknown }).text, cid: noteId((a as { cid?: unknown }).cid) } : { op: "read", pod: podConv });
+    await P.podAct(token, a.type === "message.send" ? { op: "talk", pod: podConv, text: (a as { text?: unknown }).text, cid: noteId((a as { cid?: unknown }).cid), share: (a as { share?: unknown }).share } : { op: "read", pod: podConv });
     const [seed, s] = await Promise.all([loadSeed(), loadState()]);
     const me = memberByToken(seed, token, s);
-    const rec = me ? P.podThreads(seed, s, me).find((c) => c.id === a.conversationId) : undefined;
+    const rec = me ? P.podThreads(seed, s, me, { pod: podConv, n: THREAD_PAGE_MAX })[0] : undefined;
     return { message: "", id: a.conversationId, ...(rec ? { conversation: rec } : {}), unread: me ? unreadCount(s, me.id, T.conversationShown(seed, s, me.id)) : 0 };
   }
   const base = (publicBase() || origin || "").replace(/\/$/, "");
@@ -372,7 +379,8 @@ export async function performMessage(token: string | null, a: MessageAction, ori
     /** Write one message from me into `c`, with the limits and the email to the other side. */
     const cid = "cid" in a ? noteId(a.cid) : undefined;
     const write = (c: StoredConversation, raw: unknown): Outcome => {
-      const text = cleanText(raw);
+      const share = "share" in a && a.share && msg2For(me) ? shareable(seed, s, me, a.share) : undefined;
+      const text = share ? SHARED_SAY : cleanText(raw);
       if (sentToday() >= MESSAGE_LIMITS.sentPerDay) throw new ActionError("That's 60 messages today, which is the limit. Send more tomorrow.");
       const side = sideOf(c, me.id)!;
       const otherId = side === "a" ? c.b : c.a;
@@ -388,7 +396,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
         c.status = "open";
         delete c.closedBy;
       }
-      c.messages.push({ id: newId("m"), by: me.id, at: now, text, ...(cid ? { cid } : {}) });
+      c.messages.push({ id: newId("m"), by: me.id, at: now, text, ...(cid ? { cid } : {}), ...(share ? { co: share } : {}) });
       c.readAt[side] = now;
       // The email to the other side: one per conversation per hour, never with an address in it.
       let notify: Outcome["notify"];
@@ -550,6 +558,7 @@ export async function performMessage(token: string | null, a: MessageAction, ori
           if (decision === "removed" && m) {
             m.removed = true;
             m.text = "";
+            delete m.co;
             return { message: "Both members can see that an admin removed this message." };
           }
           return { message: "The message stays up." };
