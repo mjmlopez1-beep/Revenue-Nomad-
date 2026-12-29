@@ -163,8 +163,10 @@ export const callGiven = (s: Said): string =>
 
 /* ---------- Anthropic ---------- */
 
+const listOr = (xs: string[]): string => `${xs.slice(0, -1).join(", ")} or ${xs.at(-1)}`;
 /** Each use that sends words to Anthropic, only after the member's own yes to it (lib/policy/yeses.ts takes them back). */
-export const anthropicGets = (s: Said, sow: boolean): string =>
+/** `resume`: versions 1.11 and 1.12 name a resume picked at set-up, as published. Merlin sends none since, so 1.13 leaves it out. */
+export const anthropicGets = (s: Said, sow: boolean, resume = false): string =>
   [
     "Only after you say yes to that use, and only what that one request needs.",
     "A proposal: the call's words or notes you give it, the template, the company's facts you can see, the rate range, your name, title and writing voice, who signs, and the case studies on it. A change to it: the proposal, the lines kept from the call and what you ask for.",
@@ -173,10 +175,10 @@ export const anthropicGets = (s: Said, sow: boolean): string =>
     "A workflow step that writes or sorts: the facts that step works on. Never a person Merlin knows only from your Google account.",
     "A reply in Messages: that one conversation, what it is about, your title and your writing voice.",
     "A case study: your answers and what you paste.",
-    "A resume you pick while setting up: its text.",
+    ...(resume ? ["A resume you pick while setting up: its text."] : []),
     ...(sow ? ["An SOW you add in Money: the words of the file, and nothing from your account."] : []),
     ...(s.pulse ? ["Your weekly update: the notes of the calls with that client."] : []),
-    `Merlin keeps what comes back, never the transcript, the conversation${sow ? ", the resume or the SOW" : " or the resume"}. Anthropic's API terms don't let it train its models on any of it. You can take your yes back in Settings, under Privacy.`,
+    `Merlin keeps what comes back, never ${listOr(["the transcript", "the conversation", ...(resume ? ["the resume"] : []), ...(sow ? ["the SOW"] : [])])}. Anthropic's API terms don't let it train its models on any of it. You can take your yes back in Settings, under Privacy.`,
     ...(s.sells2 ? ["One use holds nothing of yours, so it needs no yes.", SELLS2_SAYS.gets] : []),
   ].join(" ");
 

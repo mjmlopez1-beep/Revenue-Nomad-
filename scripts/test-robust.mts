@@ -908,8 +908,6 @@ console.log("\nThe API's routes");
     // A member's SOWs read into drafts they check (lib/moneySow, RN_MONEY_SOW): the member's cookie and Merlin's own origin; off (404) unless switched on.
     "api/money/sow",
     "api/oauth/apps", "api/oauth/authorize", "api/oauth/register", "api/oauth/revoke", "api/oauth/token",
-    // "Set it up for me" in onboarding (lib/onboardAudit.ts): the member's cookie; reads their own resume text with AI consent, saves nothing.
-    "api/onboard",
     // Smart ways in (lib/paths): the member's cookie, their own LinkedIn connections only.
     "api/paths",
     // The LinkedIn data export (lib/linkedin): the member's cookie, only the derived payload of their own export.

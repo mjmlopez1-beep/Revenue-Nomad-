@@ -25,7 +25,7 @@ export const STEPS_SWITCH = {
  * Settings, Privacy: what a member let Merlin send to Anthropic. Its rows are lib/policy/yeses.ts YES_WORDS. The rows of the
  * policy and the Terms are how members hear of a new version (owner, Dec 29, 2026): lib/policy/core.ts versionLine, and Read it opens what changed.
  */
-export const YES_SETTING = { label: "What you let Merlin send to Anthropic", none: "Nothing. Merlin asks you before it sends anything.", some: "Anthropic writes or reads these for Merlin.", back: "Take it back", again: "Merlin asks once more before the next use, and names Anthropic.", policy: "Privacy policy", terms: "Terms of Service", read: "Read it" } as const;
+export const YES_SETTING = { label: "What you let Merlin send to Anthropic", none: "Nothing. Merlin asks you before it sends anything.", some: "Anthropic writes or reads these for Merlin.", back: "Take it back", again: "Merlin asks once more before the next use, and names Anthropic.", over: "Merlin no longer asks for your resume.", policy: "Privacy policy", terms: "Terms of Service", read: "Read it" } as const;
 /** Beside each Connect Google, for a member whose pods see names. */
 export const GOOGLE_POD_LINE = "Your pod sees names from Google too. Turn it off any time.";
 /** The one switch, in Settings and on the pod. */

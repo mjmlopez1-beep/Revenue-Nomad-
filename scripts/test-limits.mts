@@ -350,8 +350,6 @@ const REGISTERED: [string, string, string][] = [
   ["MAX_PAGES", "lib/granola/index.ts", "Pages read from Granola."],
   ["CALLS_MAX", "lib/granola/types.ts", "Calls listed."],
   ["NOTES_READ_MAX", "lib/granola/types.ts", "Notes read."],
-  ["AUDIT_TEXT_MAX", "lib/onboardAudit.ts", "Characters of a file read for set-up."],
-  ["AUDIT_READS_DAILY", "lib/onboardAudit.ts", "Files read for set-up a day (refused in words, test-onboard-audit)."],
   ["OUT_MAX", "lib/radar/out.ts", "'Why not' marks kept."],
   ["DAY_ROWS_MAX", "lib/radar/index.ts", "Crystal Ball rows a day."],
   ["ANY_COMPANY_MAX", "lib/radar/index.ts", "Companies 'any company' lists."],
