@@ -499,7 +499,7 @@ export async function keepFound(memberId: string, at: string, out: string[], ski
 }
 
 /** "Keep and write a note": this one person now, the rest still waiting for Keep. */
-export async function keepOneFound(memberId: string, at: string, id: string): Promise<void> {
+export async function keepOneFound(memberId: string, at: string, id: string, before: FindBefore): Promise<void> {
   await T.mutate((d) => {
     const n = netOf(d, memberId);
     if (!n?.look || n.look.at !== at) throw new ActionError(LOOK_GONE);
@@ -509,6 +509,7 @@ export async function keepOneFound(memberId: string, at: string, id: string): Pr
       const only = without(src, (p) => findId(memberId, p.key) !== id);
       if (Object.keys(only.companies).length || only.loose || only.sameName) n[k] = withOne(n[k], only);
     }
+    n.look.before ??= before;
     if (n.find?.out) n.find.out = n.find.out.filter((x) => x !== id);
     if (n.find?.skip) n.find.skip = n.find.skip.filter((x) => x !== id);
   });

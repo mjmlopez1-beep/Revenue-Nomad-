@@ -16,7 +16,7 @@ const NOW = Date.now();
 export const ME = "none";
 export const MY_EMAIL = "none@viewmade.example";
 
-const FIRMS: [string, string, "role" | "past" | "fit" | "off"][] = [
+export const FIRMS: [string, string, "role" | "past" | "fit" | "off"][] = [
   ["quill", "Quillmere Robotics", "role"], ["voss", "Vossbrook Supply", "past"], ["alder", "Alderbrook Labs", "role"], ["birch", "Birchwell Software", "fit"], ["copper", "Coppervale Health", "past"],
   ["dun", "Dunmere Freight", "role"], ["harb", "Harborline Data", "fit"], ["junf", "Juniper Field", "past"], ["kest", "Kestrel Bio", "fit"], ["lark", "Larkfield Energy", "role"],
   ["mill", "Millbrook AI", "fit"], ["norw", "Norwood Dental", "past"], ["pinl", "Pinecrest Labs", "fit"], ["far", "Farholt Mills", "off"], ["gran", "Granwick Foods", "off"],

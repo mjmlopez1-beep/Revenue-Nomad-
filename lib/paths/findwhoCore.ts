@@ -36,6 +36,8 @@ export interface FwState {
   /** The last look found Google not answering. */
   failed: boolean;
   parts: FwPart[];
+  /** Gmail itself was read (its headers, RN_GOOGLE_GMAIL): only then may the page say "emailed" about a source. */
+  mail: boolean;
 }
 /** What the member has now: the headline, the numbers and the one main button. */
 export interface FwNow {
@@ -68,7 +70,8 @@ export interface FwRow {
   title: string | null;
   co: Pick<W2Co, "id" | "name" | "site"> | null;
   how: { ic: FwIcon; say: string };
-  why: { say: string; tone: "b" | "g" } | null;
+  /** `short` is the table's, `say` the card's: "Hiring now", "Hiring a fractional Sales leader". */
+  why: { say: string; short: string; tone: "b" | "g" } | null;
   /** Ticked before the member touches anything. */
   tick: boolean;
   /** For the card at the side. */
@@ -168,6 +171,14 @@ export function wayLine(w: { name: string; title: string | null; there: string }
   if (src === "csv") return `${w.name}${mid} is in your contacts file`;
   return `${w.name} ${w.there}`;
 }
+
+/** What the button looks through. Gmail's own list of saved people proves no email, so it is called what it is. */
+export const sourcesOf = (mail: boolean) =>
+  [
+    ["google-calendar", "People you met"],
+    ["gmail", mail ? "People you emailed" : "People saved in Gmail"],
+    ["google", "People in your contacts"],
+  ] as const;
 
 export const reachHead = (s: Pick<FwNow, "now" | "fits">) =>
   s.now.cos ? `${plural(s.now.cos, "company", "companies")} you can get into.` : s.fits ? `${plural(s.fits, "company fits", "companies fit")} you.` : "See who can get you in.";

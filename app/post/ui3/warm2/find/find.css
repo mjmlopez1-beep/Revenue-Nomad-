@@ -67,7 +67,7 @@
 @media (hover: hover) { .ui3.ui3 .fw .fw-more button:hover { background: #f6faf8; } }
 
 /* On a phone the head of the list is only its tick. */
-.ui3 .fw .fw-all .n { display: none; }
+.ui3 .fw .fw-all .fw-n { display: none; }
 
 /* ---------- less room ---------- */
 @container bi (max-width: 833px) {
@@ -98,8 +98,8 @@
   .ui3 .fw .bi-tab .fw-found th { display: none; }
   .ui3 .fw .bi-tab .fw-found th:first-child { display: block; width: auto; padding: 0; }
   .ui3 .fw .fw-found .fw-all { min-height: 44px; }
-  .ui3 .fw .fw-all .w { display: none; }
-  .ui3 .fw .fw-all .n { display: inline; }
+  .ui3 .fw .fw-all .fw-w { display: none; }
+  .ui3 .fw .fw-all .fw-n { display: inline; }
   .ui3 .fw .fw-found.fw-found td { padding: 0; }
   .ui3 .fw .fw-found td:nth-child(2) { flex: 1 1 45%; }
   .ui3 .fw .fw-found td:nth-child(3) { flex: 0 1 auto; margin-left: auto; }

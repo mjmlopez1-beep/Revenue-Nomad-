@@ -2,7 +2,8 @@
  * "Find who I know" on Warm Paths (RN_FINDWHO) in a browser at 1440 and 390, on the made-up world in scripts/findwho-world.mts and
  * a fake Google on 127.0.0.1: the button, looking, who is there, Keep, the page after, one person's note, and the switch off.
  *
- *   npm run build && npx tsx scripts/test-findwho-pages.mts        SHOTS=<folder> also saves a picture of each state
+ *   npm run build && npx tsx scripts/test-findwho-pages.mts        SHOTS=<folder> also saves a picture of each state,
+ *                                                                    STRAIGHT=1 runs only the pass with nothing touched on the way
  *
  * Its own servers on this machine. Nothing leaves it.
  */
@@ -39,10 +40,9 @@ const g = await F.fakeGoogle();
 const servers: ChildProcess[] = [];
 const dirs: string[] = [];
 
-async function serve(k: number, env: Record<string, string>) {
-  const dir = mkdtempSync(path.join(tmpdir(), "rn-fwp-"));
-  dirs.push(dir);
-  F.writeWorld(dir);
+async function serve(k: number, env: Record<string, string>, again?: string) {
+  const dir = again ?? mkdtempSync(path.join(tmpdir(), "rn-fwp-"));
+  if (!again) dirs.push(dir), F.writeWorld(dir);
   const base: Record<string, string> = {};
   for (const [n, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_)/.test(n)) base[n] = v;
   const url = `http://localhost:${PORT0 + k}`;
@@ -53,7 +53,7 @@ async function serve(k: number, env: Record<string, string>) {
   p.stdout!.on("data", (d) => (log += d));
   p.stderr!.on("data", (d) => (log += d));
   for (let i = 0; i < 240 && !(await fetch(`${url}/api/health`).then((r) => r.ok, () => false)); i++) await sleep(250);
-  return { url, log: () => log, stop: () => p.kill() };
+  return { url, dir, log: () => log, stop: () => new Promise<void>((r) => (p.once("exit", () => r()), p.kill())) };
 }
 const browser = await pw.chromium.launch();
 const problems: string[] = [];
@@ -68,7 +68,11 @@ async function open(url: string, w: number, token = TOK) {
   await p.goto(`${url}/?p=warm`, { waitUntil: "domcontentloaded" });
   return p;
 }
-const phase = (p: Page, k: string) => p.locator(`[data-fw=${k}] h1`).first().waitFor();
+const phase = (p: Page, k: string) =>
+  p.locator(`[data-fw=${k}] h1`).first().waitFor().catch(async (e: Error) => {
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `stuck-${k}.png`) });
+    throw new Error(`no ${k}: ${(await p.locator("body").innerText()).slice(0, 400)} ${JSON.stringify(await p.evaluate(() => fetch("/api/paths?w2=fw").then((r) => r.text(), String)))}\n${e.message}`);
+  });
 const settle = async (p: Page) => {
   await p.waitForFunction(() => !document.querySelector("[data-fw] [aria-busy=true]"), null, { timeout: 20_000 }).catch(() => {});
   await sleep(500);
@@ -83,16 +87,19 @@ async function look(p: Page, name: string, w: number) {
       cut: all("button, h1, h2, td").filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.innerText.slice(0, 40)),
       small: innerWidth < 500 ? all("button").filter((e) => e.getBoundingClientRect().height < 36).map((e) => e.innerText.slice(0, 40)) : [],
       lime: all(".bi-btn.lime").map((e) => e.innerText.trim()),
+      // Short cards (scripts/test-short-cards.mts reads the older pages' cards, not these): one line of 12 words at most, no sentence twice.
+      long: all(".bi-card").map((c) => [...c.querySelectorAll<HTMLElement>("p")].filter((e) => e.offsetParent && e.closest(".bi-card") === c && !e.closest("[data-how], table")).map((e) => e.innerText.trim())).filter((l) => l.length > 1 || l.some((x) => x.split(/\s+/).length > 12)),
+      twice: ((l) => l.filter((x, i) => x.split(/\s+/).length > 3 && l.indexOf(x) !== i))(all("h1, h2, p, small").filter((e) => !e.closest("table, ul, dl")).map((e) => e.innerText.trim())),
       dash: /—/.test((root as HTMLElement).innerText),
       nameless: all("button, input").filter((e) => !(e.innerText?.trim() || e.getAttribute("aria-label") || e.closest("label")?.textContent?.trim())).length,
     };
   });
-  check(`${name} at ${w}: fits, reads whole, one main button`, o.over <= 0 && !o.cut.length && !o.small.length && o.lime.length <= 2 && !o.dash && !o.nameless, o);
+  check(`${name} at ${w}: fits, reads whole, short cards, one main button`, o.over <= 0 && !o.cut.length && !o.small.length && o.lime.length <= 2 && !o.long.length && !o.twice.length && !o.dash && !o.nameless, o);
   if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`), fullPage: true });
 }
 
 async function main() {
-  for (const [k, w] of [[0, 1440], [1, 390]] as const) {
+  if (!process.env.STRAIGHT) for (const [k, w] of [[0, 1440], [1, 390]] as const) {
     console.log(`\nAt ${w}`);
     const s = await serve(k, { RN_FINDWHO: "1" });
     const p = await open(s.url, w);
@@ -100,7 +107,11 @@ async function main() {
     await settle(p);
     const before = await h1(p);
     check("the headline says how many companies", /^\d+ compan(y|ies) you can get into\.$|fits? you\.$|get you in\.$/.test(before), before);
-    check("the button and its three sources", (await p.getByRole("button", { name: "Find who I know" }).count()) === 1 && (await p.locator(".fw-find li").allInnerTexts()).join("|") === "People you met|People you emailed|People in your contacts");
+    check("the button and its three sources", (await p.getByRole("button", { name: "Find who I know" }).count()) === 1 && (await p.locator(".fw-find li").allInnerTexts()).join("|") === "People you met|People saved in Gmail|People in your contacts");
+    check("nothing says emailed: Gmail itself was not read", !/emailed/i.test(await p.locator("[data-fw]").innerText()));
+    await p.getByRole("button", { name: "How Merlin uses your Google data" }).click();
+    check("one line under the button opens what is read, and the policy", (await p.locator(".fw-go .how-this-t a[href='/privacy#google']").isVisible()) && (await p.locator(".fw-go .how-this-b").count()) === 1);
+    await p.getByRole("button", { name: "How Merlin uses your Google data" }).click();
     await look(p, "1-button", w);
 
     await p.getByRole("button", { name: "Find who I know" }).click();
@@ -108,6 +119,7 @@ async function main() {
     await p.locator("[data-fw-part=contacts] .cx3-tag", { hasText: "Reading" }).waitFor();
     await settle(p);
     check("looking: the calendar is done and says how many", /^\d+$/.test((await p.locator("[data-fw-part=calendar] b").innerText()).trim()) && (await p.locator("[data-fw-part=calendar] .cx3-tag").innerText()) === "Done");
+    check("looking: Gmail's part is people saved", /^Gmail/.test((await p.locator("[data-fw-part=gmail] h2").innerText()).trim()) && !/emailed/i.test(await p.locator(".fw-look").innerText()));
     await look(p, "2-looking", w);
 
     await p.locator("[data-fw-row]").first().waitFor({ timeout: 60_000 });
@@ -118,6 +130,10 @@ async function main() {
     check("everyone under Best matches is ticked", tab === `Best matches ${n}` && (await h1(p)).startsWith(`You know ${n} people`), [tab, n, await h1(p)]);
     check("the first page is seven, and the rest is a tap away", (await p.locator("[data-fw-row]").count()) === 7 && /^See \d+ more$/.test(await p.locator(".bi-more").innerText()));
     check("no address on the page", !/@/.test(await p.locator("[data-fw]").innerText()));
+    const red = await p.evaluate(() => [...new Set([...document.querySelectorAll<HTMLElement>(".fw-found th, .fw-found th span")].filter((e) => e.offsetParent && e.innerText.trim()).map((e) => getComputedStyle(e).color))]);
+    check("the column titles are one color", red.length === 1, red);
+    check("the table says Hiring now", (await p.locator("[data-fw-row] .cx3-tag", { hasText: /^Hiring now$/ }).count()) > 0 && !/Hiring a fractional/.test(await p.locator(".fw-found").innerText()));
+    if (w > 500) check("the side card says for whom", /Hiring a fractional \S+ leader/.test(await p.locator(".bi-side").innerText()));
     await look(p, "3-results", w);
     const keepN = async () => Number(await p.locator("[data-fw-keep]").getAttribute("data-fw-keep"));
     const row = p.locator("[data-fw-row]").nth(1);
@@ -203,7 +219,48 @@ async function main() {
     await settle(out);
     check("Google signed out: sign in again, in place of the button", (await out.getByRole("button", { name: "Reconnect Google" }).count()) === 1 && (await out.getByRole("button", { name: "Find who I know" }).count()) === 0);
     await look(out, "1b-signed-out", w);
-    s.stop();
+    await s.stop();
+  }
+
+  // Straight through, nothing touched on the way: every number is the same number on each page. The pictures are this one's.
+  for (const [k, w] of [[3, 1440], [4, 390]] as const) {
+    console.log(`\nStraight through at ${w}, with a restart while it looks`);
+    let s = await serve(k, { RN_FINDWHO: "1" });
+    const p = await open(s.url, w);
+    await phase(p, "start");
+    await settle(p);
+    const num = (x: string) => Number(/[\d,]+/.exec(x)?.[0].replace(/,/g, "") ?? NaN);
+    const tabN = async () => num(await p.locator(".fw-tables .bi-tabs button", { hasText: "People" }).innerText());
+    const [cos0, ppl0] = [num(await h1(p)), await tabN()];
+    await look(p, "1-button", w);
+    await p.getByRole("button", { name: "Find who I know" }).click();
+    await phase(p, "looking");
+    await settle(p);
+    await s.stop();
+    s = await serve(k, { RN_FINDWHO: "1" }, s.dir);
+    await phase(p, "start");
+    await settle(p);
+    check("a restart while it looks: the open page has the button back", (await p.getByRole("button", { name: "Find who I know" }).count()) === 1 && num(await h1(p)) === cos0);
+    await p.getByRole("button", { name: "Find who I know" }).click();
+    await p.locator("[data-fw-row]").first().waitFor({ timeout: 60_000 });
+    check("and one tap looks again, with no second sign-in", new URL(p.url()).pathname === "/");
+    await settle(p);
+    await look(p, "3-results", w);
+    const say = await p.locator("[data-fw-keep]").innerText();
+    await p.locator("[data-fw-keep]").click();
+    await phase(p, "after");
+    await p.locator(".fw-k").waitFor();
+    const toast = p.locator(".toast-t", { hasText: /^Kept [\d,]+ people\.$/ });
+    await toast.waitFor();
+    check("Kept says the button's number", num(await toast.innerText()) === num(say), [say, await toast.innerText()]);
+    await settle(p);
+    const cells = await p.locator(".fw-k > div").allInnerTexts();
+    const was = cells.map((x) => num(/([\d,]+) before/.exec(x)?.[1] ?? ""));
+    const is = cells.map((x) => num(x.replace(/[\d,]+ before/, "")));
+    check("before is what the first page said", was[0] === ppl0 && was[1] === cos0, [cells, ppl0, cos0]);
+    check("the headline and the People tab say the same", is[1] === num(await h1(p)) && is[0] === (await tabN()), [cells, await h1(p), await tabN()]);
+    await look(p, "4-after", w);
+    await s.stop();
   }
 
   console.log("\nThe switch off");

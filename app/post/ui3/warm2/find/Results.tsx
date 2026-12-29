@@ -30,7 +30,8 @@ const changed = () => {
   staleW2();
 };
 
-const Why = ({ r }: { r: FwRow }) => (r.why ? <span className={`cx3-tag ${r.why.tone}`}>{r.why.say}</span> : <small>No match yet</small>);
+/** Short in the table, in full on the card at the side. */
+const Why = ({ r, full }: { r: FwRow; full?: boolean }) => (r.why ? <span className={`cx3-tag ${r.why.tone}`}>{full ? r.why.say : r.why.short}</span> : <small>No match yet</small>);
 
 export function Results({ nav }: { nav: Nav }) {
   const toast = useToast();
@@ -167,8 +168,8 @@ export function Results({ nav }: { nav: Nav }) {
                       <th scope="col">
                         <label className="fw-all">
                           <input type="checkbox" checked={whole} onChange={toggleAll} aria-label={`Keep everyone under ${tab === "best" ? "Best matches" : "Everyone else"}`} />
-                          <span className="w">Person</span>
-                          <span className="n">Everyone</span>
+                          <span className="fw-w">Person</span>
+                          <span className="fw-n">Everyone</span>
                         </label>
                       </th>
                       <th scope="col">Company</th>
@@ -238,7 +239,7 @@ function Side({ r, on, busy, sheet, onWrite, onTick }: { r: FwRow; on: boolean; 
           <small>{[r.title, r.co?.name].filter(Boolean).join(", ")}</small>
         </div>
       </div>
-      <Why r={r} />
+      <Why r={r} full />
       {sheet ? null : <h2 className="fw-side-h">{sideHead(r, now)}</h2>}
       <dl className="bi-kv fw-kv">
         {last ? (

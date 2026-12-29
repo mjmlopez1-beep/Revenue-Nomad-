@@ -14,6 +14,7 @@ import { googleConfigured } from "../google/config";
 import { FIND_MAX, LOOK_DAYS, findId, findWhoOn, type NetLook } from "../google/find";
 import { WARMTH_RANK, warmthFor, type LoosePerson, type MemberNetwork, type NetPerson } from "../google/types";
 import { domainName } from "../google/judge";
+import { gmailTester } from "../google/config";
 import { isOpen } from "../pipeline";
 import { who } from "./index";
 import { hiringAt } from "./ways";
@@ -47,11 +48,26 @@ export async function fwState(token: string | null, nowMs = Date.now()): Promise
     google,
     failed: google === "connected" && lookDidFail(w.m.id),
     parts: parts ?? [],
+    mail: !!n?.gmail && n.gmail.status !== "reconnect" && !!n.gmail.syncedAt && gmailTester(w.m.email, n.google?.email),
   };
 }
 
 const reach = (places: Place[]) => places.filter((p) => p.zone === "go" || p.zone === "keep");
-const numbersOf = (cx: Cx, places: Place[]): FwNumbers => ({ people: cx.people.pool.n, cos: reach(places).length, hiring: places.filter((p) => p.zone === "go" && p.x.openRole).length });
+/** Everyone the member knows at a company on Merlin (the rule Home and My Network count by), once each, without who they blocked: the People tab's list, and the number said everywhere on the page. */
+function knownOf(cx: Cx): { id: string; c: Contact }[] {
+  const seen = new Set<string>();
+  const all: { id: string; c: Contact }[] = [];
+  for (const c of cx.people.byId.values()) {
+    if (!(c.companyId || c.member) || !(c.src.some((x) => x !== "messages") || c.msgBoth)) continue;
+    const id = cx.people.idOf.get(c.key)!;
+    const mem = memOf(cx, c);
+    if (seen.has(id) || (mem && cx.blockedByMe(mem))) continue;
+    seen.add(id);
+    all.push({ id, c });
+  }
+  return all;
+}
+const numbersOf = (cx: Cx, places: Place[]): FwNumbers => ({ people: knownOf(cx).length, cos: reach(places).length, hiring: places.filter((p) => p.zone === "go" && p.x.openRole).length });
 /** The companies to go after now first, then the ones to keep warm: the order Warm Paths has. */
 const inOrder = (places: Place[]) => [...places.filter((p) => p.zone === "go"), ...places.filter((p) => p.zone === "keep")];
 
@@ -120,17 +136,8 @@ export async function fwPeople(token: string | null, fromRaw: number, nowMs = Da
   const opens = new Map<string, number>();
   for (const x of cx.cos) if (x.visible) for (const k of new Set(x.ways.map((w) => w.contact))) if (k) opens.set(k, (opens.get(k) ?? 0) + 1);
   const g = T.graph(cx.seed, cx.s);
-  const seen = new Set<string>();
   const next = breath();
-  const all: { id: string; c: Contact; k: number }[] = [];
-  for (const c of cx.people.byId.values()) {
-    if (!(c.companyId || c.member) || !(c.src.some((x) => x !== "messages") || c.msgBoth)) continue;
-    const id = cx.people.idOf.get(c.key)!;
-    const mem = memOf(cx, c);
-    if (seen.has(id) || (mem && cx.blockedByMe(mem))) continue;
-    seen.add(id);
-    all.push({ id, c, k: opens.get(c.key) ?? 0 });
-  }
+  const all = knownOf(cx).map((x) => ({ ...x, k: opens.get(x.c.key) ?? 0 }));
   await next();
   all.sort((a, b) => b.k - a.k || (b.c.lastMet ?? "").localeCompare(a.c.lastMet ?? "") || a.c.name.localeCompare(b.c.name));
   const rows: FwPeople["rows"] = [];
@@ -195,7 +202,7 @@ async function build(cx: Cx, nowMs: number): Promise<Found | null> {
   type Got = { row: FwRow; rank: number; warm: number; last: string; fit: boolean };
   const got = new Map<string, Got>();
   const hide = new Set<string>();
-  const put = (p: NetPerson, name: string | null, title: string | null, co: FwRow["co"], reason: keyof typeof RANK | null, say: string) => {
+  const put = (p: NetPerson, name: string | null, title: string | null, co: FwRow["co"], reason: keyof typeof RANK | null, say: string, short = say) => {
     const member = memberOf(p);
     if (self({ email: p.email, name, key: p.key }) || hidden.has(p.key)) return;
     if (member && cx.blockedByMe(member)) return void hide.add(findId(m.id, p.key));
@@ -217,7 +224,7 @@ async function build(cx: Cx, nowMs: number): Promise<Found | null> {
         title,
         co,
         how: howOf(t, nowMs),
-        why: why ? { say: reason ? say : "On Merlin", tone: why === "pipeline" || why === "merlin" ? "b" : "g" } : null,
+        why: why ? { say: reason ? say : "On Merlin", short: reason ? short : "On Merlin", tone: why === "pipeline" || why === "merlin" ? "b" : "g" } : null,
         // Best matches come ticked, and so does anyone kept before. Who was left out once stays out until ticked again.
         tick: !out.has(id) && (!!why || mine.has(p.key)),
         met: t.met,
@@ -241,7 +248,9 @@ async function build(cx: Cx, nowMs: number): Promise<Found | null> {
     const say = reason === "pipeline" ? "In your pipeline" : reason === "hiring" ? (fn === "fractional" ? "Hiring a fractional" : `Hiring a fractional ${fn} leader`) : reason === "client" ? "Your client" : reason === "hires" ? "Hires fractionals" : "Fits your ideal client";
     for (const v of c.people) {
       const p = pool.get(v.key);
-      if (p) put(p, v.name, v.title, { id: c.id, name: c.name, site: c.site }, reason, say);
+      if (!p) continue;
+      // On Free too: knowing someone there opens a company (lib/paths/opens.ts), so it is named here, for this member only.
+      put(p, v.name, v.title, { id: c.id, name: c.name, site: c.site }, reason, say, reason === "hiring" ? "Hiring now" : say);
     }
     await next();
   }
@@ -299,7 +308,8 @@ export async function fwKeep(token: string | null, q: { at?: unknown; best?: unk
   const out = [...new Set([...(was?.out ?? []).filter((x) => !kept.has(x)), ...left])];
   const outs = new Set(out);
   const skip = [...new Set([...(was?.skip ?? []).filter((x) => !kept.has(x) && !outs.has(x)), ...[...f.rest.map((r) => r.id), ...f.hide].filter((x) => !kept.has(x) && !outs.has(x))])];
-  const before = numbersOf(cx, await placesOf(cx));
+  // Someone kept by themself a moment ago was no part of "before": the numbers are the ones the page had when the look came in.
+  const { at: _at, ...before } = netOf(cx.s, cx.m.id)?.look?.before ?? { at: "", ...numbersOf(cx, await placesOf(cx)) }; // eslint-disable-line @typescript-eslint/no-unused-vars
   await keepFound(cx.m.id, f.at, out, skip, { at: new Date(nowMs).toISOString(), ...before });
   return { kept: kept.size, message: kept.size ? `Kept ${plural(kept.size, "person", "people")}.` : "Nobody was kept." };
 }
@@ -312,7 +322,7 @@ export async function fwOne(token: string | null, q: { at?: unknown; id?: unknow
   const f = await foundOf(cx, nowMs);
   const row = f && [...f.best, ...f.rest].find((r) => r.id === q.id);
   if (!f || !row || f.at !== q.at) throw new ActionError(GONE);
-  await keepOneFound(cx.m.id, f.at, row.id);
+  await keepOneFound(cx.m.id, f.at, row.id, { at: new Date(nowMs).toISOString(), ...numbersOf(cx, await placesOf(cx)) });
   const after = await cxOf(token, Date.now());
   const c = after && [...after.f.contacts.values()].find((x) => x.key.startsWith("g:") && findId(after.m.id, x.key.slice(2)) === row.id);
   return { person: c && after ? (after.people.idOf.get(c.key) ?? hopOf(after.m.id, `c:${c.key}`)) : null, co: row.co?.id || null };

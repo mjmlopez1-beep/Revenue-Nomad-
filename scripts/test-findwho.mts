@@ -7,7 +7,8 @@
  * Off, Google connects and reads as it did. On, what a look finds counts nowhere until Keep, only the member sees it, who is
  * left out stays out and is kept as a hash only, one person can be kept alone, and Disconnect deletes all of it.
  */
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { execFile } from "node:child_process";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import * as F from "./findwho-world.mts";
@@ -35,6 +36,13 @@ type People = import("../lib/paths/findwhoCore.ts").FwPeople;
 const ORIGIN = "https://post.example.com";
 const TOK = F.X.TOK(F.ME);
 const MEM = `mem_${F.ME}`;
+const copies: string[] = [];
+const copyOf = (d: string) => {
+  const to = mkdtempSync(path.join(tmpdir(), "rn-findwho-copy-"));
+  copies.push(to);
+  cpSync(d, to, { recursive: true });
+  return to;
+};
 const J = (v: unknown) => JSON.stringify(v) ?? "";
 const refuses = (p: Promise<unknown>, re: RegExp) => p.then(() => false, (e: Error) => re.test(e.message));
 
@@ -144,7 +152,7 @@ async function main() {
   check("the member is not a person they know", !by([...best, ...rest], P.me));
   check("someone they blocked is not listed", !by([...best, ...rest], P.rex));
   const m = by(best, P.marcus)!;
-  check("Marcus: met 3 times, hiring, title and company", m?.how.say === "Met 3 times" && m.how.ic === "calendar" && /Hiring a fractional/.test(m.why?.say ?? "") && m.title === "CEO" && m.co?.name === "Quillmere Robotics" && m.tick && m.saved, m);
+  check("Marcus: met 3 times, hiring, title and company", m?.how.say === "Met 3 times" && m.how.ic === "calendar" && /Hiring a fractional/.test(m.why?.say ?? "") && m.why?.short === "Hiring now" && m.title === "CEO" && m.co?.name === "Quillmere Robotics" && m.tick && m.saved, m);
   check("Dana: met once, on its day", /^Met [A-Z][a-z]{2} \d+$/.test(by(best, P.dana)?.how.say ?? ""), by(best, P.dana));
   check("Dana's company hires fractionals", by(best, P.dana)?.why?.say === "Hires fractionals", by(best, P.dana)?.why);
   const tom = by(best, P.tom);
@@ -170,7 +178,7 @@ async function main() {
   const lena = by(rest, P.lena)!;
   const bests = await every("best");
   check("a list that changed is refused", await refuses(W.fwKeep(TOK, { at: "2020-01-01T00:00:00.000Z" }), /changed/));
-  const numbers = await now();
+  check("the one kept alone counts already, and is no part of before", (await now()).people === before.people + 1, [before, await now()]);
   const kept = await W.fwKeep(TOK, { at: r0.at, best: "std", rest: "std", flip: [dana.id] });
   await new Promise((r) => setTimeout(r, 300));
   const n3 = await net();
@@ -180,7 +188,7 @@ async function main() {
   check("nor is someone they blocked", !(await inNet(P.rex)));
   check("nor is anyone never ticked", !disk().includes(P.lena.email) && !disk().includes(P.sam.email));
   const a = (await W.fwNow(TOK)) as Now;
-  check("the numbers rise, with what they were", a.now.people > before.people && a.now.cos > before.cos && J(a.before) === J(numbers), [a, numbers]);
+  check("the numbers rise, with what they were", a.now.people > before.people && a.now.cos > before.cos && J(a.before) === J(before), [a, before]);
   check("the sidebar's number is the headline's", (await W2.w2Now(TOK)) === a.now.cos, [await W2.w2Now(TOK), a.now.cos]);
   check("the headline", K.reachHead(a) === `${a.now.cos} companies you can get into.`);
   const ways = (await W.fwWays(TOK, 0)) as Ways;
@@ -188,6 +196,9 @@ async function main() {
   check("one main button, to someone", !!a.top?.way && !a.top.way.asked);
   const ppl = (await W.fwPeople(TOK, 0)) as People;
   check("People counts who the number says", ppl.n === a.now.people && !/@/.test(J(ppl)), [ppl.n, a.now.people]);
+
+  const ids = ((s) => s.size)(new Set(ppl.rows.map((x) => x.id)));
+  check("each person once there too", ids === ppl.rows.length);
 
   console.log("\nThe days after");
   await G.syncMember(MEM);
@@ -257,7 +268,50 @@ async function main() {
   check("connected from anywhere else, it comes in at once", (await inNet(P.sam)) && !(await net())?.look && !(await net())?.find?.hold);
   await G.disconnectAll(TOK);
 
+  console.log("\nA restart while it looks");
+  await connect("findwho");
+  const mid = (await st()).phase;
+  // Another process on the same files: what a deploy leaves it.
+  const cold = JSON.parse(await new Promise<string>((ok, no) => execFile(process.execPath, ["--import", "tsx", "-e", `(async () => { const W = await import("./lib/paths/findwho.ts"); const G = await import("./lib/google/index.ts"); const s = await W.fwState(${J(TOK)}); const r = await G.syncMember(${J(MEM)}); await W.fwLook(${J(TOK)}); while (G.isSyncing(${J(MEM)})) await new Promise((x) => setTimeout(x, 20)); const z = await W.fwState(${J(TOK)}); console.log("ANSWER" + JSON.stringify([s, r, z])); process.exit(0); })()`], { cwd: path.join(import.meta.dirname, ".."), env: { ...process.env, RN_DATA_DIR: copyOf(dir) }, encoding: "utf8" }, (e, out) => (e ? no(e) : ok(out.split("ANSWER")[1]))))) as [St, { error?: string }, St];
+  check("after it the button is back, Google still connected, nothing half read", mid === "looking" && cold[0].phase === "start" && cold[0].google === "connected" && !cold[0].parts.length, [mid, cold[0]]);
+  check("the daily read still waits, and one tap looks again", cold[1].error === "waiting" && cold[2].phase === "results", cold);
+  await idle();
+  await G.disconnectAll(TOK);
+
+  console.log("\nCompanies still locked for the member (Free)");
+  const FREE = F.X.TOK("free");
+  const f0 = await G.startConnect(FREE, ORIGIN, "google", "findwho");
+  if (!f0.ok) throw new Error("no start");
+  await G.finishConnect(FREE, { state: f0.state, code: "made-up", error: null }, f0.state, ORIGIN);
+  for (let i = 0; i < 600 && G.isSyncing("mem_free"); i++) await new Promise((r) => setTimeout(r, 15));
+  const pub = (k: string) => T.pubId(F.cid(k));
+  const coName = async (k: string) => ((await W2.w2Company(FREE, pub(k))) as { co?: { name: string | null }; locked?: boolean });
+  const row = async (w: { name: string }) => {
+    for (let i = 0, n = 1; i < n; ) {
+      const l = (await W.fwFound(FREE, "best", i)) as Results;
+      n = l.best.n;
+      const x = by(l.rows, w);
+      if (x || !l.rows.length) return x;
+      i += l.rows.length;
+    }
+  };
+  const fr = (await W.fwFound(FREE, "best", 0)) as Results;
+  const [fj, fd] = [await row(P.joel), await row(P.dana)];
+  check("someone at a locked company is listed with it: knowing them opens it", !!fj?.tick && fj.co?.name === "Harborline Data" && !!fd, [fj, fd]);
+  check("until Keep the company stays locked everywhere else", (await coName("harb")).locked === true && (await coName("harb")).co?.name === null, await coName("harb"));
+  await W.fwKeep(FREE, { at: fr.at, best: "none", rest: "none", flip: [fj!.id] });
+  const hb = await coName("harb");
+  check("Keep opens the company of who was kept, by name", !hb.locked && hb.co?.name === "Harborline Data", hb);
+  check("the company of someone left out stays locked", (await coName("lark")).locked === true && (await coName("lark")).co?.name === null, await coName("lark"));
+  const pages = J([await W.fwWays(FREE, 0), await W.fwPeople(FREE, 0), await W.fwNow(FREE), await W2.w2Home(FREE), await W2.w2Map(FREE)]);
+  const others = F.FIRMS.filter(([k, n]) => k !== "harb" && pages.includes(n)).map(([, n]) => n);
+  check("no other locked company is named on the page after", !others.length && pages.includes("Harborline Data"), others);
+  const shut = ((await W.fwWays(FREE, 0)) as Ways).rows.filter((x) => !x.co.name);
+  check("a locked way in names nobody and has one thing to do", shut.length > 0 && shut.every((x) => !x.way && !x.co.site && x.line === "Open this company to see who"), shut);
+  await G.disconnectAll(FREE);
+
   console.log("\nWords");
+  check("a source is only called emailed once Gmail itself was read", !(await st()).mail && J(K.sourcesOf(false)).includes("People saved in Gmail") && !/emailed/i.test(J(K.sourcesOf(false))) && /People you emailed/.test(J(K.sourcesOf(true))));
   const N = Date.now();
   const d = (x: number) => new Date(N - x * 86_400_000).toISOString().slice(0, 10);
   check("met once long ago has its year", /^Met [A-Z][a-z]{2} \d{4}$/.test(K.howOf({ met: 1, last: d(700), emailed: false, saved: false }, N).say));
@@ -271,7 +325,7 @@ main()
   .catch((e) => (failed++, console.error(e)))
   .finally(() => {
     g.close();
-    rmSync(dir, { recursive: true, force: true });
+    for (const d of [dir, ...copies]) rmSync(d, { recursive: true, force: true });
     console.log(`\n${passed} passed, ${failed} failed`);
     process.exit(failed ? 1 : 0);
   });

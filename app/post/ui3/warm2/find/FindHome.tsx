@@ -11,14 +11,14 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
-import { FW_PAGE, reachHead, type FwNow, type FwPart, type FwPeople, type FwState, type FwWays } from "@/lib/paths/findwhoCore";
+import { FW_PAGE, reachHead, sourcesOf, type FwNow, type FwPart, type FwPeople, type FwState, type FwWays } from "@/lib/paths/findwhoCore";
 import { plural, wayStep, type W2Co, type W2Home, type W2Way } from "@/lib/paths/warm2Core";
 import { LOCKED_WAYS_WHY } from "@/lib/paths/types";
 import { BrandLogo } from "../../../../ui/BrandLogo";
 import { useToast } from "../../../../ui/shared";
 import { warmNow } from "../../../growStore";
 import { HowThis } from "../../../HowThis";
-import { GooglePolicyLink, startGoogle, useGoogleSaid } from "../../../network/Network";
+import { GooglePodLine, startGoogle, useGoogleSaid } from "../../../network/Network";
 import { NOTICE_WORDS, takeNotice, type GoogleNotice } from "../../../network/useNetwork";
 import onDemand from "../../../onDemand";
 import { useApp } from "../../../shell/pages";
@@ -149,7 +149,7 @@ export function FindHome({ nav }: { nav: Nav }) {
           {err}
         </p>
       ) : null}
-      {after ? n ? <Numbers n={n} /> : null : <ButtonCard g={d.google} busy={busy} onLook={() => void look()} onLinkedin={() => setLi(true)} />}
+      {after ? n ? <Numbers n={n} /> : null : <ButtonCard g={d.google} mail={d.mail} busy={busy} onLook={() => void look()} onLinkedin={() => setLi(true)} />}
       <Tables nav={nav} n={n} />
       <Extras nav={nav} onLinkedin={() => setLi(true)} noLinkedin={d.google === "no"} />
       {li ? <ImportPicker start="linkedin" onClose={() => (setLi(false), staleW2())} backLabel="Back to Warm Paths" /> : null}
@@ -159,13 +159,7 @@ export function FindHome({ nav }: { nav: Nav }) {
 
 /* ---------- 1: the button ---------- */
 
-const SOURCES = [
-  ["google-calendar", "People you met"],
-  ["gmail", "People you emailed"],
-  ["google", "People in your contacts"],
-] as const;
-
-function ButtonCard({ g, busy, onLook, onLinkedin }: { g: FwState["google"]; busy: boolean; onLook: () => void; onLinkedin: () => void }) {
+function ButtonCard({ g, mail, busy, onLook, onLinkedin }: { g: FwState["google"]; mail: boolean; busy: boolean; onLook: () => void; onLinkedin: () => void }) {
   const out = g === "signedOut";
   return (
     <section className="bi-card fw-find" data-fw-find={g}>
@@ -173,7 +167,7 @@ function ButtonCard({ g, busy, onLook, onLinkedin }: { g: FwState["google"]; bus
         <h2>{out ? "Sign in to Google again to see everyone you know." : "See who you already know at good companies."}</h2>
         {g === "no" ? null : (
           <ul>
-            {SOURCES.map(([b, say]) => (
+            {sourcesOf(mail).map(([b, say]) => (
               <li key={b}>
                 <BrandLogo brand={b} size={20} named />
                 {say}
@@ -194,10 +188,14 @@ function ButtonCard({ g, busy, onLook, onLinkedin }: { g: FwState["google"]; bus
               <BrandLogo brand="google" size={20} named />
               {out ? "Reconnect Google" : "Find who I know"}
             </button>
-            <HowThis>
-              <p>Merlin reads who you met and who is in your contacts, never what was said. You pick who to keep, and nobody else counts.</p>
+            <GooglePodLine />
+            {/* Google's rules want what is read, and the policy, easy to find beside the button: one line that says so and opens both. */}
+            <HowThis label="How Merlin uses your Google data">
+              <p>Merlin reads who you met and who is saved in your contacts and Gmail, never what was said. You pick who to keep, and nobody else counts.</p>
+              <a className="nw-policy" href="/privacy#google">
+                Read the Privacy Policy
+              </a>
             </HowThis>
-            <GooglePolicyLink />
           </>
         )}
       </div>
@@ -210,7 +208,7 @@ function ButtonCard({ g, busy, onLook, onLinkedin }: { g: FwState["google"]; bus
 const PART: Record<FwPart["k"], { brand: "google-calendar" | "google" | "gmail"; name: string; say: string; far: string }> = {
   calendar: { brand: "google-calendar", name: "Calendar", say: "people you met", far: "people you met" },
   contacts: { brand: "google", name: "Contacts", say: "people saved", far: "people so far" },
-  gmail: { brand: "gmail", name: "Emailed", say: "people", far: "people so far" },
+  gmail: { brand: "gmail", name: "Gmail", say: "people saved", far: "people so far" },
 };
 function Looking({ parts }: { parts: FwPart[] }) {
   // A part done is a part of the bar. The last bit is the matching, so it never stands full while Merlin still works.
@@ -259,7 +257,7 @@ function Numbers({ n }: { n: FwNow }) {
   );
   return (
     <section className="bi-card bi-k fw-k" aria-label="What you can reach">
-      {row("People you know", n.now.people, n.before?.people)}
+      {row("People at companies on Merlin", n.now.people, n.before?.people)}
       {row("Companies you can reach", n.now.cos, n.before?.cos)}
       {row("Hiring now", n.now.hiring, n.before?.hiring)}
     </section>

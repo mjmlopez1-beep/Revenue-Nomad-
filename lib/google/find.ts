@@ -19,6 +19,8 @@ export interface NetLook {
   cal?: SourceData;
   con?: SourceData;
   gm?: SourceData;
+  /** The page's numbers before the first person of this look was kept by "Keep and write a note": what Keep then says they were. */
+  before?: FindBefore;
 }
 /** What the page's three numbers were just before Keep. */
 export interface FindBefore {
