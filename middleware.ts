@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { movedTo } from "./lib/oldAddress";
 import { OLD_SKIN_COOKIE } from "./lib/skin";
+import { HOSTED, proofHost } from "./lib/proof/host";
 import { countVisit, isPublicPageView } from "./lib/visits";
 
 /**
@@ -17,6 +18,9 @@ import { countVisit, isPublicPageView } from "./lib/visits";
 export const SIGNED_IN_COOKIE = "rn_in";
 
 export function middleware(req: NextRequest) {
+  // A member's own address (lib/proof/host.ts, RN_PROOF_DOMAINS): their public pages and nothing else of Merlin.
+  const own = proofHost(req);
+  if (own) return NextResponse.rewrite(new URL(`/proof/${HOSTED}/${own}${req.nextUrl.pathname.replace(/\/+$/, "")}${req.nextUrl.search}`, req.url));
   // A page opened on the host's own address goes to Merlin's, whole: the path and everything after it (sign-in, case and signing links).
   const moved = req.method === "GET" || req.method === "HEAD" ? movedTo(req) : null;
   if (moved) return NextResponse.redirect(`${moved.origin}${req.nextUrl.pathname}${req.nextUrl.search}`, { status: 308, headers: { "cache-control": "no-store" } });
