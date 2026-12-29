@@ -27,8 +27,9 @@ import { domainOf, readBrand } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
 import { caseSlug, casePath, isSlug, memberPath, memberSlug, spent, type Part } from "./address";
 import { bookFor, bookIn, freeIn, measureOf, proofOf } from "./core";
+import { proofLeadsOn } from "./flag";
 import { homePage, type HomeDoc, type HomeItem } from "./home";
-import { seamPage, type PageOut, type Talk } from "./html";
+import { seamPage, talkForm, type Had, type PageOut, type Talk } from "./html";
 import { profileFor, readNomad } from "./nomad";
 import { PROOF_PLANS } from "./plan";
 import { stampNow } from "./stamp";
@@ -84,7 +85,7 @@ function planLets(s: State, memberId: string, caseId: string, nowMs: number): bo
   return PROOF_PLANS.page === "free" && freeCase(mineOf(s, memberId))?.id === caseId;
 }
 /** Their pages have the Talk button. */
-export const talkOn = (s: State, memberId: string, nowMs: number) => PROOF_PLANS.talk === "free" || !T.freeNow(s, memberId, nowMs);
+export const talkOn = (s: State, memberId: string, nowMs: number) => proofLeadsOn() && (PROOF_PLANS.talk === "free" || !T.freeNow(s, memberId, nowMs));
 const live = (s: State, memberId: string, caseId: string) => mineOf(s, memberId).find((x) => x.id === caseId);
 /** The page is up: pressed by the member, not taken down, the account open, the case study still theirs and about the same client. */
 function isUp(s: State, memberId: string, p: CasePub, nowMs: number): boolean {
@@ -383,6 +384,25 @@ export async function pageAt(member: unknown, c: unknown, o: Where = {}, nowMs =
   const page = f.p ? caseHtml(seed, s, f.m, f.p, w, { nowMs }) : homeHtml(seed, s, f.m, w, { nowMs });
   const url = f.p ? urlOf(w, f.p) : w.home;
   return { page, url, picture: `${url}/picture` };
+}
+/** The same page with its form open again over it, holding what was typed and one sentence on what is wrong. */
+export async function formAgain(member: unknown, c: unknown, had: Had, o: Where = {}, nowMs = Date.now()): Promise<PageOut | null> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const f = findAt(seed, s, member, c, nowMs);
+  const at = f ? await pageAt(member, c, o, nowMs) : null;
+  if (!f || !at) return null;
+  const w = aroundOf(f.slug, base(o.origin), o.host);
+  const me = meOn(s, f.m);
+  const own = ownOf({ me: { name: me.name, photo: f.p?.hide.photo ? null : photoAt(s, f.m, w, f.p) }, title: me.title, company: f.b.company ?? null });
+  const t = talkAt(s, f.m, `${pageUnder(w, f.p)}/talk`, nowMs);
+  const shut = at.page.body.indexOf('<div class="mpf mpt"');
+  return { ...at.page, body: (shut < 0 ? at.page.body : at.page.body.slice(0, shut)) + talkForm(own, t, had) };
+}
+/** A case study as a list says it: the client while they show by name, else the label. "" when it is gone. */
+export function titleOf(s: State, memberId: string, caseId: string): string {
+  const p = bookIn(s, memberId)?.pages.find((x) => x.caseId === caseId);
+  const c = p?.snap ?? live(s, memberId, caseId);
+  return c ? (namedOn(s, memberId, c, p?.hide ?? {}) && c.clientName) || c.clientLabel || c.role || "" : "";
 }
 /** What a page loads: the member's photo, the picture a shared link shows, the PDF. */
 export async function partAt(member: unknown, c: unknown, part: Part, nowMs = Date.now()): Promise<{ bytes: Uint8Array; type: string; name?: string } | null> {

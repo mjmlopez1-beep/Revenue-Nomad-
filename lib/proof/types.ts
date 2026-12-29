@@ -70,6 +70,39 @@ export interface NomadKeep {
   at: string;
   tried?: string;
 }
+/**
+ * Someone who sent the form on a public page. The first fields are what Home, the email and Slack read (lib/visitors/tell.ts).
+ * Kept until the member deletes it or closes their account, on every plan.
+ */
+export interface Lead {
+  id: string;
+  at: string;
+  name: string;
+  email: string;
+  /** Their title, when Merlin already shows them at that company. */
+  title: string | null;
+  /** Null: a private email address, until the member names their company. `id`: internal. */
+  company: { id: string | null; name: string; website: string } | null;
+  note: string | null;
+  /** What they read in the same visit. Empty when nothing was recorded. */
+  reads: { kind: "proof" | "case"; title: string; secs: number }[];
+  /** The deal it made or moved. */
+  entry?: string;
+  /** Set when the member taps Reply or Open the deal. */
+  done?: string;
+}
+export interface StoredLead extends Lead {
+  /** The case study they wrote from. Null: the Proof page. */
+  caseId: string | null;
+  /** What the lead did to the deal, for Undo: what changed (lib/pipeline.ts undoTap), or that the lead made it. */
+  undo?: { from: string | null; prev?: string; post?: string };
+  /** The member took the move back. */
+  undone?: true;
+  /** Its company and its deal were worked out. Until then the daily jobs try again. */
+  settled?: true;
+  /** Sent so fast, or without the page's own mark, that a program may have. It is a lead all the same. */
+  doubt?: true;
+}
 /** The Proof page: every public case study on one page. */
 export interface HomePub {
   on: boolean;
@@ -87,6 +120,8 @@ export interface ProofBook {
   company?: Company;
   home?: HomePub;
   pages: CasePub[];
+  /** Newest first. Never behind a plan. */
+  leads?: StoredLead[];
   /** Case study addresses given up (./address.ts spent). */
   spent: string[];
 }
@@ -113,4 +148,4 @@ export interface ProofState {
   reports: ProofReport[];
 }
 
-export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2 } as const;
+export const PROOF_LIMITS = { name: 60, head: 90, logo: 90_000, reports: 500, rn: 2, leads: 3000, leadsDay: 200 } as const;

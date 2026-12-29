@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
 import { publicOrigin } from "@/lib/mcp/http";
-import { casePagesOn } from "@/lib/proof/flag";
+import { casePagesOn, proofLeadsOn } from "@/lib/proof/flag";
+import { settleLead, takeLead } from "@/lib/proof/leads";
+import { bodyUpTo } from "@/lib/visitors/body";
 import { PARTS, type Part } from "@/lib/proof/address";
 import { REPORTS } from "@/lib/proof/types";
 import { esc, wholePage } from "@/lib/proof/html";
-import { REPORT_WORDS, pageAt, partAt, report } from "@/lib/proof/store";
-import { clientIp, limited } from "@/lib/rateLimit";
+import { REPORT_WORDS, formAgain, pageAt, partAt, report } from "@/lib/proof/store";
+import { clientAddress, clientIp, limited } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -18,6 +20,7 @@ export const runtime = "nodejs";
  *   /proof/<member>/<case>                  one case study
  *   either, + /photo, /picture, /pdf        what the page loads
  *   either, + /report                       "Report this page": GET asks why, POST { why } keeps the reason and the day
+ *   either, + /talk                         POST the form behind "Talk to Vera": back to the page at #sent, or the form again with what is wrong
  *
  * Nothing is kept by a browser or in between, so Unpublish works at the next look. Off, unknown and unpublished all read the same.
  */
@@ -29,7 +32,7 @@ const plain = (title: string, inner = "") =>
 const GONE = () => html(plain("This page isn’t public."), 404);
 const WAIT = (when: string) => html(plain(`Try again in ${when}.`), 429);
 
-const DOES = ["report"] as const;
+const DOES = ["report", "talk"] as const;
 type End = Part | (typeof DOES)[number];
 function read(at: string[]): { member: string; c: string | null; end: End | null } | null {
   const last = at[at.length - 1];
@@ -43,6 +46,8 @@ export const GET = guarded(async (req: NextRequest, ctx: { params: Promise<{ at:
   const w = casePagesOn() ? read((await ctx.params).at ?? []) : null;
   if (!w) return GONE();
   if (limited(`proof:${clientIp(req)}`, 240, 60_000)) return WAIT("a minute");
+  // The form's own address opened by hand (a page loaded again after a mistake): the page it is on.
+  if (w.end === "talk") return NextResponse.redirect(new URL(req.nextUrl.pathname.replace(/\/talk$/, "") || "/", publicOrigin(req)), { status: 303, headers: HEAD });
   if (w.end && w.end !== "report") {
     if (w.end !== "photo" && limited(`proof-draw:${clientIp(req)}`, 30, 60_000)) return WAIT("a minute");
     const x = await partAt(w.member, w.c, w.end);
@@ -54,8 +59,28 @@ export const GET = guarded(async (req: NextRequest, ctx: { params: Promise<{ at:
   return html(w.end ? form() : wholePage(p.page, { url: p.url, picture: p.picture, index: true }));
 });
 
+/** The Talk form. A person is never refused for good: a limit says when to send it again and keeps what they typed. */
+async function talk(req: NextRequest, member: string, c: string | null) {
+  if (!proofLeadsOn()) return GONE();
+  const text = await bodyUpTo(req, 8000);
+  const q = new URLSearchParams(text ?? "");
+  const x = { name: q.get("name"), email: q.get("email"), note: q.get("note"), web: q.get("web"), t: q.get("t") };
+  const again = async (had: Parameters<typeof formAgain>[2], status: number) => {
+    const p = await formAgain(member, c, had, { origin: publicOrigin(req) });
+    return p ? html(wholePage(p, { url: "", picture: "", index: false }), status) : GONE();
+  };
+  if (limited(`proof-talk:${clientAddress(req)}`, 8, 60 * 60_000)) return again({ name: x.name ?? "", email: x.email ?? "", note: x.note ?? "", bad: "Try again in an hour." }, 429);
+  const r = await takeLead(member, c, x);
+  if (r.is === "gone") return GONE();
+  if (r.is === "again") return again(r.had, 400);
+  // The lead is on the disk. Its company and its deal are worked out after the reader is thanked.
+  if (r.lead && r.member) void settleLead(r.member, r.lead).catch((e) => console.error("A lead waits for its company:", e instanceof Error ? e.name : "unknown"));
+  return new NextResponse(null, { status: 303, headers: { ...HEAD, location: `${req.nextUrl.pathname.replace(/\/talk$/, "") || "/"}#sent` } });
+}
+
 export const POST = guarded(async (req: NextRequest, ctx: { params: Promise<{ at: string[] }> }) => {
   const w = casePagesOn() ? read((await ctx.params).at ?? []) : null;
+  if (w?.end === "talk") return talk(req, w.member, w.c);
   if (!w || w.end !== "report") return GONE();
   if (limited(`proof-report:${clientIp(req)}`, 6, 60 * 60_000)) return WAIT("an hour");
   const why = Number(req.headers.get("content-length") ?? 0) > 2000 ? null : new URLSearchParams((await req.text()).slice(0, 2000)).get("why");

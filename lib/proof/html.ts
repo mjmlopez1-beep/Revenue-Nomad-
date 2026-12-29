@@ -101,10 +101,17 @@ export const footOf = (when: string, report?: string) =>
  * The form behind "Talk to Vera": over the page, opened by its own address (#talk), so it needs no script. It says who gets it.
  * `web` is a field no person sees: what fills it in is a program.
  */
-export function talkForm(o: Own, t: Talk, had: { name?: string; email?: string; note?: string; bad?: string } = {}): string {
+export interface Had {
+  name?: string;
+  email?: string;
+  note?: string;
+  /** What is wrong, in one sentence. The form stands open. */
+  bad?: string;
+}
+export function talkForm(o: Own, t: Talk, had: Had = {}): string {
   const e = esc;
   const to = o.company ? `${o.me.name}, ${o.company.name}` : o.me.name;
-  return `<div class="mpf mpt" id="talk" role="dialog" aria-modal="true" aria-labelledby="mpt-h" lang="en"><a class="tx" href="#" tabindex="-1" aria-label="Close"></a><form class="tf" method="post" action="${e(t.action)}" style="${ownVars(o)}"><a class="tc" href="#" aria-label="Close">×</a><h2 class="h h2" id="mpt-h">Talk to ${e(o.me.first)}</h2>${had.bad ? `<p class="tb" role="alert">${e(had.bad)}</p>` : ""}<label class="tl1">Your name<input class="ti1" name="name" autocomplete="name" required maxlength="80" value="${e(had.name ?? "")}"></label><label class="tl1">Your work email<input class="ti1" type="email" name="email" autocomplete="email" required maxlength="160" value="${e(had.email ?? "")}"></label><label class="tl1">What you need help with (optional)<input class="ti1" name="note" maxlength="300" value="${e(had.note ?? "")}"></label><input class="tw1" name="web" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="t" value="${e(t.stamp)}"><button class="bt" type="submit">Send</button><div class="tg">${face(o.me)}<p>This goes to ${e(to)}.</p></div></form></div>${sentCard(o, t)}`;
+  return `<div class="mpf mpt${had.bad ? " on" : ""}" id="talk" role="dialog" aria-modal="true" aria-labelledby="mpt-h" lang="en"><a class="tx" href="#" tabindex="-1" aria-label="Close"></a><form class="tf" method="post" action="${e(t.action)}" style="${ownVars(o)}"><a class="tc" href="#" aria-label="Close">×</a><h2 class="h h2" id="mpt-h">Talk to ${e(o.me.first)}</h2>${had.bad ? `<p class="tb" role="alert">${e(had.bad)}</p>` : ""}<label class="tl1">Your name<input class="ti1" name="name" autocomplete="name" required maxlength="80" value="${e(had.name ?? "")}"></label><label class="tl1">Your work email<input class="ti1" type="email" name="email" autocomplete="email" required maxlength="160" value="${e(had.email ?? "")}"></label><label class="tl1">What you need help with (optional)<input class="ti1" name="note" maxlength="300" value="${e(had.note ?? "")}"></label><input class="tw1" name="web" tabindex="-1" autocomplete="off" aria-hidden="true"><input type="hidden" name="t" value="${e(t.stamp)}"><button class="bt" type="submit">Send</button><div class="tg">${face(o.me)}<p>This goes to ${e(to)}.</p></div></form></div>${sentCard(o, t)}`;
 }
 
 /** The same small window once it is sent: the form's answer leads back to the page at #sent, so this needs no script either. */

@@ -28,6 +28,8 @@ const SLOW = "That's a lot in one minute. Try again in a minute.";
  * POST { op: "unpublish", caseId }               Down now: ProofView
  * POST { op: "home", head?, rn? }                Publish my Proof page: ProofView. rn: show their Revenue Nomad reviews
  * POST { op: "homeOff" }                         The Proof page is down: ProofView
+ * GET  ?leads=1                                  { leads: LeadView[] }: who sent the Talk form (lib/proof/leads.ts), on every plan
+ * POST { op: "leadDone" | "leadUndo" | "leadDrop", id }, { op: "leadCompany", id, name?, site? }    The same list, changed
  */
 async function start(req: NextRequest) {
   if (!casePagesOn()) return { no: err("Not found.", 404) };
@@ -49,6 +51,10 @@ export const GET = guarded(async (req: NextRequest) => {
   const a = await start(req);
   if (a.no) return a.no;
   if (limited(`proof-get:${a.me.id}`, 120, 60_000)) return err(SLOW, 429);
+  if (req.nextUrl.searchParams.get("leads") === "1") {
+    const { leadsView } = await import("@/lib/proof/leads");
+    return answer(() => leadsView(a.token));
+  }
   const { proofView } = await import("@/lib/proof/store");
   return answer(() => proofView(a.token, { origin: publicOrigin(req) }));
 });
@@ -65,6 +71,15 @@ export const POST = guarded(async (req: NextRequest) => {
     return err(BAD);
   }
   if (!b || typeof b !== "object" || Array.isArray(b)) return err(BAD);
+  if (typeof b.op === "string" && b.op.startsWith("lead")) {
+    const D = await import("@/lib/proof/leads");
+    const id = b.id;
+    if (b.op === "leadDone") return answer(() => D.doneLead(a.token, id));
+    if (b.op === "leadUndo") return answer(() => D.undoLead(a.token, id));
+    if (b.op === "leadDrop") return answer(() => D.dropLead(a.token, id));
+    if (b.op === "leadCompany") return answer(() => D.nameLead(a.token, id, { name: b.name, site: b.site }));
+    return err(BAD);
+  }
   const S = await import("@/lib/proof/store");
   const o = { origin: publicOrigin(req) };
   switch (b.op) {
