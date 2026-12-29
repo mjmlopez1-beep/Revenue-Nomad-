@@ -235,6 +235,7 @@
 .ppw-note { max-width: 900px; margin: 0 auto; padding: 18px 20px 24px; font: 500 14px/1.5 "Plus Jakarta Sans Variable", system-ui, sans-serif; color: #4f5b56; text-align: center; }
 /* In a proposal's Proof, whose own rules size every heading, line and list in it. */
 .pe-stories > .pp-blk, .pe-paper { grid-column: 1 / -1; }
+.pe-paper { margin-top: 16px; }
 .pe-stories .pp-blk h3 { margin: 0; font-size: 23px; line-height: 1.18; color: var(--pi); }
 .pe-stories .pp-blk p { margin: 0; }
 .pe-stories .pp-blk .pp-bq { font-size: 19px; }
