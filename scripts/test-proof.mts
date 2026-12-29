@@ -401,15 +401,26 @@ async function run() {
     // The member deleted the lead before the sender asked: the deal is still found.
     await L.dropLead(V, (await L.leadsView(V)).leads.find((x) => x.name === "Tallis Quoin")!.id);
     const kept = json([(await state()).proof, (await state()).inbox]);
-    check("a deleted lead leaves no name and no address behind, the bell's line too", !/tallis/i.test(kept), kept.match(/.{60}tallis.{60}/i)?.[0]);
+    const { mailHashOf } = await import("../lib/table");
+    check("a deleted lead leaves no name and no address behind, the bell's line too", !/tallis|"went"/i.test(kept) && !json(await state()).includes(mailHashOf("tallis@coppervale.example")), kept.match(/.{60}tallis.{60}/i)?.[0]);
     const again = await admin("admin", { op: "sender", email: "tallis@coppervale.example" });
-    check("...and its deal is still found", again.text === '{"leads":0,"deals":1}', again.text);
-    await admin("admin", { op: "sender", email: "tallis@coppervale.example", go: true });
+    check("...so the address alone finds nothing", again.text === '{"leads":0,"deals":0}', again.text);
+    const T1 = { op: "sender", email: "tallis@coppervale.example", name: " tallis quoin " };
+    check("...and the name finds the deal, a part of it doesn't", (await admin("admin", T1)).text === '{"leads":0,"deals":1}' && (await admin("admin", { ...T1, name: "Tallis" })).text === '{"leads":0,"deals":0}');
+    check("a name another address still writes under is that person's", (await admin("admin", { ...T1, name: "Dana Whitfield" })).text === '{"leads":0,"deals":0}');
+    {
+      // A deal no page's message touched is the member's own words.
+      const own = structuredClone(await state());
+      await I.mutate((s) => void delete s.pipeline!.mem_vera.entries[0].page);
+      check("a deal no page made is never touched", (await admin("admin", { ...T1, go: true })).text === '{"leads":0,"deals":0}' && json((await state()).pipeline!.mem_vera).includes("Tallis Quoin"));
+      await I.mutate((s) => void (s.pipeline = own.pipeline));
+    }
+    await admin("admin", { ...T1, go: true });
     const s1 = await state();
     const e1 = s1.pipeline!.mem_vera.entries[0];
     check("gone: no name, address or word of theirs anywhere on file", !/tallis|quoin|secret words/i.test(json(s1)), json(s1).match(/.{80}(tallis|quoin).{80}/i)?.[0]);
     check("...the deal, its stage and the other person's line stay", e1.stage === "replied" && e1.log.some((x) => x.text === "Someone wrote to you from your page") && e1.log.some((x) => x.text === "Dana Whitfield wrote to you from your page") && (await L.leadsView(V)).leads.length === 1);
-    check("...and there is nothing left to delete", (await admin("admin", { op: "sender", email: "tallis@coppervale.example" })).text === '{"leads":0,"deals":0}');
+    check("...and there is nothing left to delete", (await admin("admin", T1)).text === '{"leads":0,"deals":0}');
     await admin("admin", { op: "sender", email: "dana.w@coppervale.example", go: true });
     check("a lead that is still there goes the same way", !(await L.leadsView(V)).leads.length && !json((await state()).pipeline!.mem_vera).includes("Dana Whitfield"));
     await I.mutate((s) => void ((s.pipeline = before.p), (s.proof!.by.mem_vera.leads = before.l)));

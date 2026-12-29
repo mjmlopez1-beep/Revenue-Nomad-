@@ -6,7 +6,7 @@
  *
  * A person who sent the Talk form and asks for it to go (on also when the pages are off):
  * GET  ?sender=1                               { any }: somebody ever sent one
- * POST { op: "sender", email, go }             { leads, deals }: how many hold what they sent, or with `go` all of it gone. Counts only
+ * POST { op: "sender", email, name?, go }        { leads, deals }: how many hold what they sent, or with `go` all of it gone. Counts only
  */
 import { NextRequest, NextResponse } from "next/server";
 import { guarded } from "@/lib/apiGuard";
@@ -44,10 +44,10 @@ export const POST = guarded(async (req: NextRequest) => {
   const a = await admin(req);
   if (a.error) return a.error;
   if (limited(`proof-admin:${a.me.id}`, 60, 60_000)) return fail("That's a lot in a minute. Give it a moment.", 429);
-  const b = (await bodyOf(req).catch(() => null)) as { id?: unknown; op?: unknown; email?: unknown; go?: unknown } | null;
+  const b = (await bodyOf(req).catch(() => null)) as { id?: unknown; op?: unknown; email?: unknown; name?: unknown; go?: unknown } | null;
   if (b?.op === "sender") {
     try {
-      return NextResponse.json(await forgetSender(b.email, b.go === true), { headers: NO_STORE });
+      return NextResponse.json(await forgetSender(b.email, b.name, b.go === true), { headers: NO_STORE });
     } catch (e) {
       if (e instanceof EvidenceProblem) return fail(e.message, e.status);
       throw e;

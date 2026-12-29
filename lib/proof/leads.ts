@@ -10,7 +10,7 @@
  * A lead opens no company on Free (in the trial it is one of the day's opens). There the company's record stays locked: the lead shows what its sender gave and what their own website
  * says of itself, and nothing Merlin has on file.
  */
-import { createHash, randomBytes } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { namedToday, tallyNamed } from "../cases/named";
 import { nameFromHost } from "../companyDirectory";
 import { caseParts } from "../evidence/store";
@@ -21,7 +21,7 @@ import { domainOf } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
 import { readsOf } from "../visitors/proofVisits";
 import { tellLead, tellWaiting } from "../visitors/tell";
-import { loadSeed, loadState, mailHashOf, tableInternals as T, type Seed, type State } from "../table";
+import { loadSeed, loadState, tableInternals as T, type Seed, type State } from "../table";
 import { bookIn } from "./core";
 import { VISIT, recordsOn } from "./seen";
 import { stampAge } from "./stamp";
@@ -115,7 +115,6 @@ function moveDeal(s: State, memberId: string, l: StoredLead, companyId: string, 
   const r = P.pageLead(log, { id: `pe_${randomBytes(9).toString("base64url")}`, companyId, name: l.name, role: l.title, nowMs });
   if (!r.entry) return;
   l.entry = r.entry.id;
-  if (nameless) l.named = true;
   delete l.undone;
   if (r.created) l.undo = { from: null };
   else if (r.moved && was) {
@@ -125,6 +124,7 @@ function moveDeal(s: State, memberId: string, l: StoredLead, companyId: string, 
     if (kept) r.entry.markUndo = kept;
     else delete r.entry.markUndo;
   }
+  r.entry.page = nameless || r.entry.page?.named ? { named: true } : {};
 }
 /** A member's own company, or their own address: they are trying the form. It is a lead, and no deal. */
 const ownMail = (s: State, seed: Seed, memberId: string, l: StoredLead): boolean => {
@@ -295,17 +295,17 @@ export const dropLead = (token: string | null, id: unknown) =>
 
 /* ---------- a sender who asks for what they sent to go ---------- */
 
-const nameHash = (name: string) => createHash("sha256").update(`rn-sender:${name.trim().toLowerCase()}`).digest("hex");
-/** A lead goes: the list, the bell's line about it, and its words. What its deal needs to be found again by stays, scrambled. */
+const same = (a: string | null | undefined, b: string) => !!a && a.trim().toLowerCase() === b.trim().toLowerCase();
+/** A lead goes: the list, the bell's line about it, and its words. Its deal keeps the sender's name, and nothing else is kept of them. */
 function letGo(s: State, memberId: string, b: ProofBook, l: StoredLead): void {
   b.leads = b.leads!.filter((x) => x !== l && x.id !== l.id);
   if (s.inbox?.[memberId]) s.inbox[memberId] = s.inbox[memberId].filter((x) => x.id !== `lead:${l.id}`);
-  if (l.entry && s.pipeline?.[memberId]?.entries.some((e) => e.id === l.entry)) (b.went ??= []).push({ m: mailHashOf(l.email), n: nameHash(l.name), e: l.entry, ...(l.named ? { named: true as const } : {}) });
 }
 const WROTE = " wrote to you from your page";
 /** Takes the name off one deal, where the lead put it: the person it is with, the line that says who wrote, and what an Undo would bring back. False: it is not there. `go`: false only looks. */
-function nameOff(e: P.PipelineEntry, n: string, named: boolean, leads: StoredLead[], go: boolean): boolean {
-  const is = (x: string | null | undefined) => !!x && nameHash(x) === n;
+function nameOff(e: P.PipelineEntry, sender: string, leads: StoredLead[], go: boolean): boolean {
+  const is = (x: string | null | undefined) => same(x, sender);
+  const named = !!e.page?.named;
   const lines = e.log.filter((x) => x.text.endsWith(WROTE) && is(x.text.slice(0, -WROTE.length)));
   const main = named && is(e.to.name);
   const more = named ? (e.people ?? []).filter((x) => is(x.name)) : [];
@@ -324,32 +324,29 @@ function nameOff(e: P.PipelineEntry, n: string, named: boolean, leads: StoredLea
   for (const l of leads) if (l.entry === e.id && holds(l.undo)) delete l.undo;
   return true;
 }
-function senderIn(s: State, email: string, go: boolean): { leads: number; deals: number } {
-  const m = mailHashOf(email);
+/** `name`: also the deals a page's message made whose lead is gone already. A deal another address wrote on under the same name is that person's. */
+function senderIn(s: State, email: string, name: string, go: boolean): { leads: number; deals: number } {
   let [leads, deals] = [0, 0];
   for (const [id, b] of Object.entries(s.proof?.by ?? {})) {
-    const theirs = (b.leads ?? []).filter((l) => mailHashOf(l.email) === m);
-    const at = [...theirs.flatMap((l) => (l.entry ? [{ m, n: nameHash(l.name), e: l.entry, ...(l.named ? { named: true as const } : {}) }] : [])), ...(b.went ?? []).filter((x) => x.m === m)];
+    const theirs = (b.leads ?? []).filter((l) => l.email === email);
+    const others = (b.leads ?? []).filter((l) => l.email !== email);
     leads += theirs.length;
-    if (go) {
-      for (const l of theirs) letGo(s, id, b, l);
-      if (b.went) b.went = b.went.filter((x) => x.m !== m);
-      if (!b.went?.length) delete b.went;
+    if (go) for (const l of theirs) letGo(s, id, b, l);
+    for (const e of s.pipeline?.[id]?.entries ?? []) {
+      if (!e.page) continue;
+      const names = new Set(theirs.filter((l) => l.entry === e.id).map((l) => l.name));
+      if (name && !others.some((l) => l.entry === e.id && same(l.name, name))) names.add(name);
+      if ([...names].filter((n) => nameOff(e, n, b.leads ?? [], go)).length) deals++;
     }
-    const hit = new Set<string>();
-    for (const x of at) {
-      const e = s.pipeline?.[id]?.entries.find((y) => y.id === x.e);
-      if (e && nameOff(e, x.n, !!x.named, b.leads ?? [], go)) hit.add(e.id);
-    }
-    deals += hit.size;
   }
   return { leads, deals };
 }
 /** An admin, for a person who asks: how many leads and deals hold what they sent (`go` false), or all of it gone. Counts only, on every account, a closed one that can still come back too. */
-export async function forgetSender(raw: unknown, go: boolean): Promise<{ leads: number; deals: number }> {
+export async function forgetSender(raw: unknown, fullName: unknown, go: boolean): Promise<{ leads: number; deals: number }> {
   const email = line(raw, 160).toLowerCase();
   if (!MAIL.test(email)) throw new EvidenceProblem("Type an email like name@company.com.");
-  return go ? T.mutate((s) => senderIn(s, email, true), { durable: true }) : senderIn(await loadState(), email, false);
+  const name = line(fullName, 80);
+  return go ? T.mutate((s) => senderIn(s, email, name, true), { durable: true }) : senderIn(await loadState(), email, name, false);
 }
 /** Somebody wrote from a public page, so there is something a sender could ask about. */
-export const anySender = async (): Promise<boolean> => Object.values((await loadState()).proof?.by ?? {}).some((b) => b.leads?.length || b.went?.length);
+export const anySender = async (): Promise<boolean> => ((s) => Object.entries(s.proof?.by ?? {}).some(([id, b]) => !!b.leads?.length || !!s.pipeline?.[id]?.entries.some((e) => e.page)))(await loadState());

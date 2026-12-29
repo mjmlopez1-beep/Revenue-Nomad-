@@ -180,11 +180,11 @@ async function served(sdir: string) {
         await p.goto(`${app.base}/?p=metrics#/data`);
         const gone = p.locator("[data-a3-sender]");
         await gone.waitFor({ timeout: 40_000 });
-        await gone.locator("input").fill("nobody@birchwell.example");
+        await gone.locator("input").first().fill("nobody@birchwell.example");
         await gone.getByRole("button", { name: "Find leads" }).click();
-        await gone.getByText("Merlin holds nothing from this address.").waitFor();
+        await gone.getByText("Merlin holds nothing from this person.").waitFor();
         const mail = await g.evaluate(() => fetch("/api/proof?leads=1").then((x) => x.json()).then((x) => x.leads[0].email as string));
-        await gone.locator("input").fill(mail);
+        await gone.locator("input").first().fill(mail);
         await gone.getByRole("button", { name: "Find leads" }).click();
         await gone.getByText("1 lead will change.").waitFor();
         if (shots) await gone.screenshot({ path: path.join(shots, "25-admin-sender.png") });
