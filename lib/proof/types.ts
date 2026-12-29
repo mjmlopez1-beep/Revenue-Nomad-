@@ -1,0 +1,92 @@
+/**
+ * What Merlin keeps for the pages a member makes public (RN_CASE_PAGES), in State.proof. Theirs alone until a page is published:
+ * never in admin, another member's view, the export, an email or a log. Closing the account deletes all of it.
+ */
+import type { EvidenceCase } from "../evidence/types";
+
+export const LETTERS = [
+  { k: "modern", t: "Modern" },
+  { k: "classic", t: "Classic" },
+  { k: "bold", t: "Bold" },
+] as const;
+export type Letters = (typeof LETTERS)[number]["k"];
+
+export interface Mark {
+  /** A picture as a data link. */
+  src: string;
+  /** Wider than it is high by enough to hold a name: the name isn't written beside it. */
+  wide?: true;
+}
+/** The member's own company, asked once and shown on every page of theirs. */
+export interface Company {
+  name: string;
+  site: string;
+  logo: Mark | null;
+  /** For a dark ground. Without one the light logo sits on white there. */
+  dark: Mark | null;
+  c: string;
+  a: string;
+  letters: Letters;
+  /** "I work under my own name": the company is kept and shown nowhere. */
+  solo?: true;
+  at: string;
+}
+
+/** What a page leaves out. All of it shows unless the member says so. */
+export interface Hides {
+  client?: true;
+  quote?: true;
+  chart?: true;
+  photo?: true;
+}
+export const HIDES = ["client", "quote", "chart", "photo"] as const;
+
+/** One case study's public page. */
+export interface CasePub {
+  caseId: string;
+  slug: string;
+  /** The address holds the client's name. */
+  named: boolean;
+  on: boolean;
+  /** First published, and last. */
+  at: string;
+  upAt: string;
+  hide: Hides;
+  /** Taken down by an admin after a report: only an admin lets it back. */
+  held?: true;
+  /** The case study as it was when the member pressed Publish. A later change waits for them to press it again. */
+  snap: EvidenceCase;
+}
+
+export interface ProofBook {
+  /** /proof/<slug>: fixed at the first publish. */
+  slug?: string;
+  company?: Company;
+  pages: CasePub[];
+  /** Case study addresses given up (./address.ts spent). */
+  spent: string[];
+}
+
+export const REPORTS = [
+  { k: "false", t: "Something on it is not true" },
+  { k: "permission", t: "It uses my name or logo without permission" },
+  { k: "other", t: "Something else" },
+] as const;
+export type ReportWhy = (typeof REPORTS)[number]["k"];
+/** Why and when, and which page. Never who. */
+export interface ProofReport {
+  id: string;
+  path: string;
+  why: ReportWhy;
+  at: string;
+  status: "open" | "kept" | "removed";
+}
+
+export interface ProofState {
+  by: Record<string, ProofBook>;
+  /** Members' addresses given up by a closed account. */
+  spent: string[];
+  reports: ProofReport[];
+}
+
+export const PROOF_LIMITS = { name: 60, logo: 90_000, reports: 500 } as const;
