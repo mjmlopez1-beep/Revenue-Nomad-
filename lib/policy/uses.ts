@@ -206,6 +206,8 @@ export const RN_CARD_SAYS = [
 export const MONEY_WHEN = "This starts once Money is on Your pipeline.";
 export const DEAL_WHEN = "More people on a deal, call notes, reminders and prices start once Your pipeline has them.";
 
+/** BookTerm.note (lib/moneyTypes.ts), in the policy since 1.13. */
+export const MONEY_NOTES = "Merlin keeps the notes you add to a client in Money for you alone.";
 /** Claude or ChatGPT setting Money up for a member. */
 export const MONEY_SETUP = "If you ask Claude or ChatGPT to set up Money, the clients, prices, dates and monthly amounts it sends are kept for you alone, and count only after you check them.";
 /** Find who I know (RN_FINDWHO; lib/google/find.ts there): when the calendar is read, and what a look leaves. */

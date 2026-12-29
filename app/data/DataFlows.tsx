@@ -7,7 +7,7 @@
 import { POD_BEFORE, POD_SEES } from "@/lib/pods/core";
 import { GRANOLA } from "@/lib/externalSteps";
 import { visitorsInPolicy, visitorsServices } from "@/lib/policy/visitors";
-import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
+import { ASSISTANT, FIRECRAWL_PEOPLE, PEOPLE, PULSE_MAIL, brandLine, caseLink, evidenceMore, fathomGets, granolaGets, lookMore, said, comingRows, factsRead, POD_DOES, chatgptLess, MONEY_NOTES, MONEY_WHEN, CASES_WHEN, CASE_PAGE_WHEN, CLIENTS_ADDED, DRIVE, DRIVE_ALSO, DRIVE_WHEN, EVIDENCE, FIND_KEEPS, MONEY_SETUP } from "@/lib/policy/uses";
 import { SELLS2_SAYS } from "@/lib/sells2/start";
 import { Brand } from "../ui/shared";
 import { DISCLOSURE_LONG, disclosureText, signedDisclosureText } from "@/lib/close/types";
@@ -350,7 +350,7 @@ export function DataFlows({ send = false, pods = false, rn = false, warm2 = fals
               {MONEY_WHEN} In Money, on Your pipeline, you keep your clients: what each one pays, the dates and the notice, any month off, and your goal. Merlin adds it up month by month, with what your open
               proposals and deals would bring. A deal you won counts as a client once it says the price, the first month and how long. Any other client is on your list only when you add it. Only you
               see your clients and what they pay. What you type there is not in anyone else&apos;s view, in what your assistant can read, in an email or in Revenue Nomad&apos;s copy for admins,
-              and none of it goes to an outside service. It is never shared as a rate on Merlin. {MONEY_SETUP}
+              and none of it goes to an outside service. It is never shared as a rate on Merlin. {MONEY_NOTES} {MONEY_SETUP}
             </p>
             <p className="cl-p">{CLIENTS_ADDED}</p>
             <p className="cl-p">
