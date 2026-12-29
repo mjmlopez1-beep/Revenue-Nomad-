@@ -201,7 +201,7 @@ check("put again: one script of ours, a new version", w.applied.length === 2 && 
 await S.publishSite(V, HOME);
 
 w.sites = [SITE_ID, SITE_2];
-check("another member sees none of it", !(await S.siteView(tok("dana"), HOME)).at && !JSON.stringify(await T.tableInternals.buildView(tok("dana"), { fresh: true })).includes("quillfern"));
+check("another member sees none of it", !(await S.siteView(tok("dana"), HOME)).at && !JSON.stringify(await T.buildView(tok("dana"), { fresh: true })).includes("quillfern"));
 const off = await S.offSite(V, HOME);
 check("taken off: the script out, published without it, the access ended, the key gone", !off.at && !w.live.length && !w.keys.size && !(await conn()), { live: w.live, keys: [...w.keys] });
 
