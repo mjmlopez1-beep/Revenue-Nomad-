@@ -1,0 +1,165 @@
+/**
+ * The public pages as HTML that stands alone: its own styles, its pictures inside it and no script needed to read it. The same words
+ * and layout on Merlin's address, in a page Merlin makes on the member's own website, and in the block they paste. Pure: ./seam.ts has the facts.
+ *
+ * On the member's own website (`home`) their menu, brand and foot are there already, so the page has none of its own.
+ */
+import { contrastOf, mix } from "../cases/color";
+import { fontFaces, sheet } from "./style";
+import { pitchOf, wideOf, type Own, type SeamDoc, type SeamRow, type Who } from "./seam";
+
+export const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+/** JSON inside a script tag: nothing in it can close the tag. */
+export const inScript = (x: unknown) => JSON.stringify(x).replace(/</g, "\\u003c").replace(/\u2028|\u2029/g, " ");
+const safeHref = (x: string) => (/^(https?:\/\/|mailto:|\/)/i.test(x) ? x : "#");
+
+export interface PageAsk {
+  /** This page's own address and what it leads to. */
+  url: string;
+  talk: string;
+  pdf: string;
+  /** The Proof page, once it is on. */
+  all?: string;
+  report?: string;
+  /** Written by the member for the band; suggested without. */
+  pitch: string;
+  published: string;
+  updated: string;
+  /** In the member's own website. */
+  home?: boolean;
+  /** Where a font is loaded from (its data link in `home`). */
+  font: (file: string) => string;
+}
+export interface PageOut {
+  title: string;
+  about: string;
+  css: string;
+  body: string;
+  /** schema.org, for search engines. Never a rating or a review. */
+  data: unknown;
+}
+
+const face = (w: Who) => `<span class="fc">${w.photo ? `<img src="${esc(w.photo)}" alt="">` : esc(w.initials)}</span>`;
+const person = (w: Who, line = w.title, more = "") => `<div class="per">${face(w)}<span><b>${esc(w.name)}</b>${line ? `<span class="s">${esc(line)}</span>` : ""}${more ? `<span class="s">${esc(more)}</span>` : ""}</span></div>`;
+/** The member's company, or their own face and name without one. */
+export function brandOf(o: Own, dark: boolean): string {
+  if (!o.company) return `${face(o.me)}${esc(o.me.name)}`;
+  const m = dark ? (o.company.dark ?? o.company.logo) : o.company.logo;
+  const img = m ? `<img src="${esc(m.src)}" alt="${m.wide ? esc(o.company.name) : ""}">` : "";
+  return `${m && dark && !o.company.dark ? `<span class="chip">${img}</span>` : img}${m?.wide ? "" : esc(o.company.name)}`;
+}
+export const ownVars = (o: Own) => `--mc:${o.colors.c};--mo:${o.colors.onC};--ma:${o.colors.a};--ao:${o.colors.onA};--mw:${o.colors.wash};--mz:${mix(o.colors.c, "#ffffff", 0.16)};--mb:${mix(o.colors.c, "#ffffff", 0.42)}`;
+
+/* ---------- the numbers ---------- */
+
+/** A number's size, and whether it sits past its bar: as large as asked, or as large as the bar or the room beside it holds. In hundredths of the width. */
+export function fit(s: string, w: number, z: number, gap: number): { n: number; out: boolean } {
+  const u = Math.max(wideOf(s), 0.5);
+  const bar = w * 42;
+  const zi = Math.min(z, (bar - gap * 1.5) / u);
+  const zo = Math.min(z, (50 - bar - gap * 2.2) / u);
+  return zi >= zo * 0.8 ? { n: zi, out: false } : { n: zo, out: true };
+}
+const f2 = (n: number) => String(Math.round(n * 100) / 100);
+function half(side: "a" | "z", v: string, w: number, z: number, zp: number): string {
+  if (!v) return `<div class="${side}"></div>`;
+  const [d, p] = [fit(v, w, z, 2.4), fit(v, w, zp, 3.6)];
+  const g = (x: { out: boolean }, gap: number) => (x.out ? w * 42 + gap * 0.6 : gap);
+  const cls = [d.out ? "o" : "", p.out ? "u" : ""].filter(Boolean).join(" ");
+  // On a phone the gap is its own: a number past its bar needs both.
+  const at = p.out || d.out ? `;--g:${f2(g(d, 2.4))}` : ";--g:2.4";
+  return `<div class="${side}"><i style="--w:${f2(w)}"></i><b${cls ? ` class="${cls}"` : ""} style="--n:${f2(d.n)};--m:${f2(p.n)}${at}${p.out ? `;--gp:${f2(g(p, 3.6))}` : ""}">${esc(v)}</b></div>`;
+}
+export function bars(rows: SeamRow[], big: boolean): string {
+  const [z, zp] = big ? [11.6, 17] : [7.4, 14];
+  return rows
+    .map((r) => {
+      const [bw, aw] = [r.bw ?? 1, r.aw ?? 1];
+      const label = r.before ? `${esc(r.k)}${r.bd ? `<i>, ${esc(r.bd)}</i>` : ""}` : "";
+      return `<div class="r2 lb"><div class="a">${label}</div><div class="z">${r.before ? "" : esc(r.k)}${r.ad ? `<i>${r.before ? "" : ", "}${esc(r.ad)}</i>` : ""}</div></div><div class="r2 nb" style="--rh:${big ? 18 : 11};--rp:${big ? 32 : 25}">${half("a", r.before, bw, z, zp)}${half("z", r.after, aw, z, zp)}</div>`;
+    })
+    .join("");
+}
+
+/* ---------- the page ---------- */
+
+const quoteCls = (t: string) => (t.length > 220 ? " sm" : t.length > 90 ? " md" : "");
+const cols = (n: number, max: number) => Math.max(1, Math.min(n, max));
+
+function chartHtml(c: NonNullable<SeamDoc["chart"]>, sm = c.rows.length > 7): string {
+  if (c.kind === "share")
+    return `<div class="sh"><div class="ky">${(c.keys ?? []).map((k, i) => `<span><i class="k${i}"></i>${esc(k)}</span>`).join("")}</div>${c.rows
+      .map((r) => `<div class="sr"><span>${esc(r.l)}</span><div class="sb" role="img" aria-label="${esc(`${r.l}: ${c.keys?.[0]} ${r.p}%, ${c.keys?.[1]} ${Math.round((100 - r.p) * 10) / 10}%`)}">${r.p > 0 ? `<i class="k0" style="--w:${f2(r.p / 100)}">${r.p >= 12 ? `${r.p}%` : ""}</i>` : ""}${r.p < 100 ? `<i class="k1" style="--w:${f2(1 - r.p / 100)}">${r.p <= 88 ? `${Math.round((100 - r.p) * 10) / 10}%` : ""}</i>` : ""}</div></div>`)
+      .join("")}</div>`;
+  const last = c.rows.length - 1;
+  return `<div class="ch${sm ? " mn" : ""}" style="--k:${c.rows.length}">${c.rows.map((r, i) => `<div class="cb${r.on ? " on" : ""}${sm && i && i !== last && i !== c.at ? " q0" : ""}"><b>${esc(r.t)}</b><i style="--h:${r.p.toFixed(3)}"></i><small>${esc(r.l)}</small></div>`).join("")}</div>${c.mark ? `<p class="src">${esc(c.mark)}</p>` : ""}`;
+}
+
+export function seamPage(d: SeamDoc, a: PageAsk): PageOut {
+  const i = d.ink;
+  const vars = `${ownVars(d)};--ink:${i.ink};--dp:${i.deep};--br:${i.bar};--ob:${i.onBar};--on:${contrastOf(i.bar, i.deep) >= 4.5 ? i.bar : "#ffffff"};--pl:${i.pale};--dm:${i.dim};--di:${i.dimInk};--dn:${i.dimNum};--qt:${mix(i.ink, "#ffffff", 0.24)};--ln:${mix(i.ink, "#ffffff", 0.72)}`;
+  const e = esc;
+  const big = d.rows.length === 1;
+  const hasSeam = d.rows.length > 0 || !!d.words;
+  const line = [d.role, d.span].filter(Boolean);
+  const header = a.home ? "" : `<header class="bar">${d.company?.site ? `<a class="co" href="https://${e(d.company.site)}">${brandOf(d, false)}</a>` : `<span class="co">${brandOf(d, false)}</span>`}${a.all ? `<a class="nl" href="${e(a.all)}">All case studies</a>` : ""}<a class="bt" data-m="talk" href="${e(safeHref(a.talk))}">Talk to ${e(d.me.first)}</a></header>`;
+  // Without a company the member's face and name are at the top already.
+  const beside = !d.company && !a.home ? `<div class="per"><span>${line.map((x, k) => (k ? `<span class="s">${e(x)}</span>` : `<b>${e(x)}</b>`)).join("")}</span></div>` : person(d.me, line[0] ?? "", line[1] ?? "");
+  const top = `<div class="top"><div><p class="cl">${d.logo ? `<img src="${e(d.logo)}" alt="">` : ""}${e(d.client)}</p><h1 class="h h1${d.head.length > 60 ? " lg" : ""}">${e(d.head)}</h1></div>${line.length || d.company || a.home ? beside : ""}</div>`;
+  const seam = hasSeam
+    ? `<section class="sp" aria-label="Before and after"><div class="r2 dt"><p class="a">${e(d.from)}</p><p class="z">${e(d.to)}</p></div>${d.words ? `<div class="r2 wd"><div class="a"><p>${e(d.words[0])}</p></div><div class="z"><p>${e(d.words[1])}</p></div></div>` : ""}${bars(d.rows, big)}${d.src ? `<div class="r2 src"><p class="a">${e(d.src)}</p><p class="z"></p></div>` : ""}</section>`
+    : "";
+  const sit = d.sit ? `<section class="sec two"><h2 class="h h2">The situation</h2><p class="ld">${e(d.sit)}</p></section>` : "";
+  const did = d.steps.length || d.owned.length || d.built
+    ? `<section class="sec">${d.built ? `<div class="two"><h2 class="h h2">What ${e(d.me.first)} did</h2><p class="ld">${e(d.built)}</p></div>` : `<h2 class="h h2">What ${e(d.me.first)} did</h2>`}${
+        d.steps.length ? `<ol class="tl${d.steps.length > 5 ? " mx" : ""}" style="--k:${cols(d.steps.length, 5)}">${d.steps.map((s, k) => `<li class="st" style="background:${i.steps[k].bg};color:${i.steps[k].fg}"><b>${e(s.d)}</b><span>${e(s.what)}</span></li>`).join("")}</ol>` : ""
+      }${d.owned.length ? `<div class="did" style="--k:${d.owned.length === 4 ? 2 : cols(d.owned.length, 3)}">${d.owned.map((o) => `<div><h3 class="h h3">${e(o.name)}</h3>${o.detail ? `<p class="t">${e(o.detail)}</p>` : ""}</div>`).join("")}</div>` : ""}</section>`
+    : "";
+  const chart = d.chart ? `<section class="pic"><h2 class="h h2">${e(d.chart.title)}</h2><div>${chartHtml(d.chart)}</div></section>` : "";
+  const still = d.still.length ? `<section class="sec two"><h2 class="h h2">Still in use</h2><ul class="kp">${d.still.map((x) => `<li class="it">${e(x)}</li>`).join("")}</ul></section>` : "";
+  const by = (q: { by: string }) => (q.by ? `<cite class="wo">${e(q.by)}</cite>` : "");
+  const quotes = d.quotes.length ? `<section class="sec q${d.quotes.length > 1 ? "" : " one"}"><blockquote><p class="h qb${quoteCls(d.quotes[0].text)}">“${e(d.quotes[0].text)}”</p>${by(d.quotes[0])}</blockquote>${d.quotes[1] ? `<blockquote class="q2"><p>“${e(d.quotes[1].text)}”</p>${by(d.quotes[1])}</blockquote>` : ""}</section>` : "";
+  const facts = d.facts.length ? `<div class="fx" style="--k:${cols(d.facts.length, 4)}">${d.facts.map((f) => `<div><b>${e(f.k)}</b>${f.href ? `<a class="v" href="${e(f.href)}" rel="noopener">${e(f.v)}</a>` : `<span class="v">${e(f.v)}</span>`}</div>`).join("")}</div>` : "";
+  const band = `<section class="by"><div class="g">${a.home || !d.company ? "" : `<p class="co">${brandOf(d, true)}</p>`}<h2 class="h h2">${e(a.pitch)}</h2><div class="pp">${[d.me, ...d.team].map((w) => person(w)).join("")}</div></div><div class="ac"><a class="bt" data-m="talk" href="${e(safeHref(a.talk))}">Talk to ${e(d.me.first)}</a><a class="bt se" data-m="pdf" href="${e(safeHref(a.pdf))}">Download the PDF</a></div></section>`;
+  const foot = a.home ? "" : `<footer class="ft"><span class="g">Published ${e(dayWords(a.published))}</span>${d.company?.site ? `<a class="fl" href="https://${e(d.company.site)}">${e(d.company.site)}</a>` : ""}<span>Made with Merlin</span>${a.report ? `<a class="fl" href="${e(a.report)}" rel="nofollow">Report this page</a>` : ""}</footer>`;
+  const who = d.company ? `${d.me.name}, ${d.company.name}` : d.me.name;
+  const about = clip([d.words ? `${d.words[0]}. ${d.words[1]}.` : "", ...d.rows.slice(0, 2).map((r) => (r.before ? `${r.k} from ${r.before} to ${r.after}.` : `${r.k} ${r.after}.`)), `By ${who}.`].filter(Boolean).join(" "), 300);
+  return {
+    title: `${d.head} | ${who}`,
+    about,
+    css: sheet(d.letters, !a.home) + fontFaces(d.letters, a.font, !a.home),
+    body: `<div class="mpf" data-mpf="case" lang="en"><article class="in" style="${vars}">${header}${top}${seam}${sit}${did}${chart}${still}${quotes}${facts}${band}${foot}</article></div>`,
+    data: articleData(d, a, about),
+  };
+}
+const clip = (x: string, n: number) => (x.length <= n ? x : `${x.slice(0, x.lastIndexOf(" ", n - 1))}…`);
+export const dayWords = (at: string) => new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" }).format(Date.parse(at));
+
+/** The member as schema.org has a person. No email: the page's own link is how to reach them. */
+export const personData = (o: Own, id: string) => ({
+  "@type": "Person",
+  "@id": id,
+  name: o.me.name,
+  ...(o.me.title ? { jobTitle: o.me.title } : {}),
+  ...(o.company ? { worksFor: { "@type": "Organization", name: o.company.name, ...(o.company.site ? { url: `https://${o.company.site}` } : {}) } } : {}),
+});
+function articleData(d: SeamDoc, a: PageAsk, about: string) {
+  const root = a.all ?? a.url;
+  const me = `${root}#person`;
+  return {
+    "@context": "https://schema.org",
+    "@graph": [
+      { "@type": "Article", "@id": `${a.url}#article`, headline: d.head, description: about, url: a.url, mainEntityOfPage: a.url, datePublished: a.published, dateModified: a.updated, author: { "@id": me }, ...(d.company ? { publisher: { "@type": "Organization", name: d.company.name, ...(d.company.site ? { url: `https://${d.company.site}` } : {}) } } : {}), about: { "@type": "Organization", name: d.client, ...(d.named ? (d.facts.find((f) => f.href) ? { url: d.facts.find((f) => f.href)!.href } : {}) : {}) } },
+      { "@type": "ProfilePage", "@id": `${root}#profile`, url: root, mainEntity: { "@id": me } },
+      personData(d, me),
+    ],
+  };
+}
+
+export { pitchOf };
+
+/** A whole document, for Merlin's own address. */
+export function wholePage(p: PageOut, o: { url: string; picture: string; icon?: string; index: boolean; script?: string }): string {
+  const e = esc;
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(p.title)}</title><meta name="description" content="${e(p.about)}">${o.index ? `<link rel="canonical" href="${e(o.url)}">` : '<meta name="robots" content="noindex">'}<meta property="og:type" content="article"><meta property="og:title" content="${e(p.title)}"><meta property="og:description" content="${e(p.about)}"><meta property="og:url" content="${e(o.url)}"><meta property="og:image" content="${e(o.picture)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><style>body{margin:0;background:#fff}${p.css}</style><script type="application/ld+json">${inScript(p.data)}</script></head><body>${p.body}${o.script ?? ""}</body></html>`;
+}
