@@ -34,6 +34,9 @@
  *    Someone whose own profile says California or abroad is never looked up again (StarterAttempt.p).
  *  - A credit cap per run, checked before each call at that call's listed price (LOOKUP_PRICE for a
  *    name and domain, PROFILE_PRICE for a profile link).
+ *  - Every night (mode "nightly", owner, Dec 29, 2026, RN_STARTER_NIGHTLY=<credits>, lib/starter/night.ts): after the read of
+ *    leadership pages, decision makers at companies, the newest leaders first, then fractionals nobody tried. NIGHT_MAX credits
+ *    a UTC day and NIGHT_MONTH_MAX a month at most. Every rule above holds.
  *  - Logs and the admin's status carry counts only: never a name, an email or a domain.
  *
  * No imports here, so lib/table.ts can read it.
@@ -175,9 +178,9 @@ export interface StarterCounts {
 }
 export const emptyCounts = (): StarterCounts => ({ companies: 0, sent: 0, found: 0, rejected: 0, errors: 0, credits: 0 });
 
-/** pilot, full, again (the second pass for fractionals), or fractionals: fractionals only (profile link first, then firm site) until `target` emails are found or the cap is hit. */
-export type StarterMode = "pilot" | "full" | "fractionals" | "again";
-export type StarterStop = "done" | "cap" | "error" | "terms" | "key" | "off" | "target" | "budget" | "credits" | "balance";
+/** pilot, full, again (the second pass for fractionals), nightly (by itself, lib/starter/night.ts), or fractionals: fractionals only (profile link first, then firm site) until `target` emails are found or the cap is hit. */
+export type StarterMode = "pilot" | "full" | "fractionals" | "again" | "nightly";
+export type StarterStop = "done" | "cap" | "error" | "terms" | "key" | "off" | "target" | "budget" | "credits" | "balance" | "month" | "midnight" | "nightOff" | "count";
 /** Fractionals only: the default number of emails to find (owner, Dec 15, 2026). */
 export const FRACTIONAL_TARGET = 1000;
 
@@ -223,6 +226,8 @@ export interface StarterState {
   searchSeats?: string[];
   current: StarterRun | null;
   last: StarterRun | null;
+  /** The nightly run (mode "nightly"): the UTC day the last one started on, and how it went. */
+  nightly?: { day: string; last?: StarterRun };
 }
 export const emptyStarter = (): StarterState => ({ people: {}, current: null, last: null });
 
@@ -230,6 +235,16 @@ export const emptyStarter = (): StarterState => ({ people: {}, current: null, la
 export const PILOT = { companies: 100, fractionals: 75, profiles: 25, searches: 25, maxCredits: 3000 } as const;
 /** The most one full run may take. */
 export const FULL_MAX = { companies: 20_000, fractionals: 20_000, profiles: 20_000, searches: 20_000, maxCredits: 500_000 } as const;
+/** The most one night may spend (owner, Dec 29, 2026), whatever RN_STARTER_NIGHTLY says, and the most all nights of a calendar month may. */
+export const NIGHT_MAX = 500;
+export const NIGHT_MONTH_MAX = 15_500;
+/** Companies, and people of each kind of fractional, one night looks at. A miss is free, so the credits alone don't bound a night. */
+export const NIGHT_PEOPLE_MAX = 500;
+/** RN_STARTER_NIGHTLY: the credits one night may spend, NIGHT_MAX at most. Unset, 0 or anything but a whole number: 0, off. */
+export const nightlyCredits = (env: Record<string, string | undefined> = process.env): number => {
+  const v = env.RN_STARTER_NIGHTLY?.trim() ?? "";
+  return /^\d{1,9}$/.test(v) ? Math.min(NIGHT_MAX, Number(v)) : 0;
+};
 /** Decision makers per company: the CEO or founder and the head of each function it hires fractionals for. */
 export const PER_COMPANY = 3;
 /** The highest price of one email lookup (the provider's listed price per hit; a miss is free). The cap is checked against it. */
@@ -739,7 +754,7 @@ export function runWords(r: StarterRun): string {
   const by = countsOf(r);
   const spent = by.dm.credits + by.fr.credits + by.fp.credits + by.fs.credits;
   const stop = r.endedAt ? STOP_WORDS[r.stopped ?? "done"] : "Running";
-  const mode = r.mode === "pilot" ? "Pilot" : r.mode === "fractionals" ? `Fractionals only (${n0(by.fr.found + by.fp.found + by.fs.found)} of ${n0(r.target ?? FRACTIONAL_TARGET)} found)` : "Full run";
+  const mode = r.mode === "pilot" ? "Pilot" : r.mode === "fractionals" ? `Fractionals only (${n0(by.fr.found + by.fp.found + by.fs.found)} of ${n0(r.target ?? FRACTIONAL_TARGET)} found)` : r.mode === "nightly" ? "Nightly" : "Full run";
   return `${mode} (${n0(spent)} of ${n0(r.maxCredits)} credits). ${STARTER_GROUPS.map((g) => `${groupWords(g, by[g])}.`).join(" ")} ${stop}.`;
 }
 /** The second pass's counts in words. */
@@ -768,7 +783,24 @@ export const STOP_WORDS: Record<StarterStop, string> = {
   budget: "Stopped by this month's spending limit, not by the credits left (spend brakes)",
   credits: "Stopped by the credits left: they are down to the reserve",
   balance: "Stopped: the credits left can't be read",
+  month: "Stopped at the monthly cap",
+  midnight: "Stopped at midnight UTC",
+  nightOff: "Switched off",
+  count: "The night's count can't be saved",
 };
+/** The last nightly run on the admin's card: one short statement a line. Counts only. */
+export function nightWords(r: StarterRun): string[] {
+  const by = countsOf(r);
+  const all = (k: "sent" | "found" | "credits") => STARTER_GROUPS.reduce((n, g) => n + by[g][k], 0);
+  return [
+    new Date(r.startedAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" }),
+    `${n0(all("sent"))} people asked for`,
+    `${n0(by.dm.found)} decision maker emails found`,
+    `${n0(all("found") - by.dm.found)} fractional emails found`,
+    `${n0(all("credits"))} of ${n0(r.maxCredits)} credits used`,
+    r.endedAt ? STOP_WORDS[r.stopped ?? "done"] : "Running",
+  ];
+}
 
 export interface StarterProgress {
   running: boolean;

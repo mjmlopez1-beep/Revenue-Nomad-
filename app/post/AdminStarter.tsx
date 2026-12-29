@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { StarterStatus } from "@/lib/starter/store";
 import type { ImportResult } from "@/lib/starter/import";
 import type { AgainPreview } from "@/lib/starter/again";
-import { AGAIN_TRIAL, FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, STEP_WORDS, STOP_WORDS, costPerEmail, runWords, type AgainStep, type StarterRun } from "@/lib/starter/types";
+import { AGAIN_TRIAL, FRACTIONAL_TARGET, GROUP_WORDS, PILOT, STARTER_GROUPS, STEP_WORDS, STOP_WORDS, costPerEmail, nightWords, runWords, type AgainStep, type StarterRun } from "@/lib/starter/types";
 import type { ClaimPilotStatus, ClaimPreview, ClaimSendResult } from "@/lib/claimPilot";
 import { CLAIM_DAILY_MAX, CLAIM_DEFAULT_N } from "@/lib/claimMail";
 
@@ -259,6 +259,16 @@ export function StarterEmails() {
               {n0(st.onFile[g] ?? 0)} on file now.
             </li>
           ))}
+          {st.nightly && (
+            <li data-starter-nightly>
+              Nightly
+              <ul>
+                {nightWords(st.nightly).map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            </li>
+          )}
         </ul>
       )}
       <ClaimPilot claim={st?.claim ?? null} onStatus={(x) => setSt(x)} />

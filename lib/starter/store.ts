@@ -42,8 +42,11 @@ import {
 type G = ReturnType<typeof T.graph>;
 type CNode = G["companies"] extends Map<string, infer V> ? V : never;
 type PNode = G["contacts"] extends Map<string, infer V> ? V : never;
+type ENode = G["engagements"] extends Map<string, infer V> ? V : never;
 
 const US = "United States";
+/** The source of a person a member added (lib/table.ts graphSteps). */
+const MEMBER_ADDED = "Member added";
 
 /** The ledger's one-way key for a person at a domain: no name in it. */
 export const personKey = (name: string, domain: string) => createHash("sha256").update(`starter:${nameKey(name)}@${domain.toLowerCase()}`).digest("base64url").slice(0, 24);
@@ -142,9 +145,9 @@ export function companyOrder(seed: Seed, s: State, g: G): CNode[] {
 }
 
 /** The functions a company hires fractionals for, most seats first. */
-function hiredFunctions(s: State, g: G, companyId: string): string[] {
+function hiredFunctions(s: State, g: G, companyId: string, seats: Iterable<ENode> = g.engagements.values()): string[] {
   const n = new Map<string, number>();
-  for (const e of g.engagements.values()) {
+  for (const e of seats) {
     if (e.companyId !== companyId) continue;
     const fn = T.fnOf(e, s);
     if (fn) n.set(fn, (n.get(fn) ?? 0) + 1);
@@ -155,9 +158,9 @@ function hiredFunctions(s: State, g: G, companyId: string): string[] {
 /**
  * The decision makers to ask for at one company, every rule applied: up to PER_COMPANY, none with
  * an email on file, none tried before, none the Clay rules keep in Merlin, none who keeps out of view.
- * People asked for there in an earlier run count toward the PER_COMPANY.
+ * People asked for there in an earlier run count toward the PER_COMPANY. `night`: nobody a member added either, and the company's seats, already picked out.
  */
-export function decisionMakersAt(s: State, g: G, c: CNode, here: PNode[], job: StarterState, priv: Set<string>): Target[] {
+export function decisionMakersAt(s: State, g: G, c: CNode, here: PNode[], job: StarterState, priv: Set<string>, night?: { seats: ENode[] }): Target[] {
   const domain = ownDomain(T.live(c, s, "website"));
   if (!domain) return [];
   const geo = T.namesGeo(c, s);
@@ -173,6 +176,7 @@ export function decisionMakersAt(s: State, g: G, c: CNode, here: PNode[], job: S
       tried.add(personKey(name, domain));
       continue;
     }
+    if (night && p.source === MEMBER_ADDED) continue;
     if (T.keepsOut(priv, name)) continue;
     const place = placeOf(p, s);
     if (neverWhy({ ...place, companyCountry: geo.country ?? null, companyRegion: geo.region ?? null, optedOut: T.leaderOff(s, c.id, name) })) continue;
@@ -184,8 +188,52 @@ export function decisionMakersAt(s: State, g: G, c: CNode, here: PNode[], job: S
     eligible.push({ g: "dm", key, personId: p.id, companyId: c.id, name, domain, title: tv && tv.status === "live" ? tv.value : null });
   }
   const left = PER_COMPANY - tried.size;
-  if (left <= 0) return [];
-  return pickDecisionMakers(eligible, hiredFunctions(s, g, c.id), left).map(({ title: _t, ...t }) => t); // eslint-disable-line @typescript-eslint/no-unused-vars
+  if (left <= 0 || !eligible.length) return [];
+  return pickDecisionMakers(eligible, hiredFunctions(s, g, c.id, night?.seats), left).map(({ title: _t, ...t }) => t); // eslint-disable-line @typescript-eslint/no-unused-vars
+}
+
+/**
+ * The night's decision makers (mode "nightly"): the same people by the same rules, one by one, whoever Merlin first read on a
+ * company's website last coming first. Then the older leaders, newest first, then people on file from elsewhere, who carry no
+ * date. The same day goes by the company order. Neighbors at one company come together. Never someone a member
+ * added: nobody is there to choose it at night.
+ */
+export async function nightTargets(o: { limit?: number } = {}): Promise<CompanyTargets[]> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const g = await T.graphSliced(seed, s);
+  const job = s.starterJob ?? emptyStarter();
+  const priv = T.privateMemberKeys(seed, s);
+  // Everyone is read each time, so the thread is given back as it goes.
+  const seatsAt = new Map<string, ENode[]>();
+  for (const e of g.engagements.values()) {
+    await giveWay(10);
+    const l = seatsAt.get(e.companyId);
+    if (l) l.push(e);
+    else seatsAt.set(e.companyId, [e]);
+  }
+  const byCompany = new Map<string, PNode[]>();
+  const dayOf = new Map<string, string>();
+  for (const p of T.everyoneOf(g)) {
+    await giveWay(10);
+    if (p.site) dayOf.set(p.id, (p.site.first ?? p.site.at).slice(0, 10));
+    const l = byCompany.get(p.companyId);
+    if (l) l.push(p);
+    else byCompany.set(p.companyId, [p]);
+  }
+  const rows: { t: Target; i: number; day: string }[] = [];
+  for (const [i, c] of companyOrder(seed, s, g).entries()) {
+    await giveWay(10);
+    for (const t of decisionMakersAt(s, g, c, byCompany.get(c.id) ?? [], job, priv, { seats: seatsAt.get(c.id) ?? [] })) rows.push({ t, i, day: dayOf.get(t.personId ?? "") ?? "" });
+  }
+  rows.sort((a, b) => (a.day === b.day ? a.i - b.i : a.day < b.day ? 1 : -1));
+  const out: CompanyTargets[] = [];
+  for (const { t } of rows) {
+    const at = out[out.length - 1];
+    if (at?.companyId === t.companyId) at.people.push(t);
+    else if (o.limit !== undefined && out.length >= o.limit) break;
+    else out.push({ companyId: t.companyId, people: [t] });
+  }
+  return out;
 }
 
 /** Decision makers by company, in the company order, leaving out companies done in this run and companies with nobody to ask for. */
@@ -616,7 +664,9 @@ export interface AgainOutcome extends Outcome {
 /** The run's record: kept while it goes, the last one once it ends. */
 function keepRun(job: StarterState, run: StarterRun) {
   if (run.endedAt) {
-    job.last = structuredClone(run);
+    // The night's has a place of its own: the card shows it beside the admin's last run.
+    if (run.mode === "nightly") job.nightly = { day: run.startedAt.slice(0, 10), last: structuredClone(run) };
+    else job.last = structuredClone(run);
     job.current = null;
   } else job.current = structuredClone(run);
   if (run.endedAt && run.again?.trial) job.trial = structuredClone(run);
@@ -733,14 +783,21 @@ export function newRun(p: { mode: StarterMode; maxCredits: number; companies: nu
   };
 }
 
-/** Claim the run slot: false when a run is going already. */
-export function claimRun(run: StarterRun): Promise<boolean> {
-  return T.mutate((s) => {
-    const job = (s.starterJob ??= emptyStarter());
-    if (job.current && !job.current.endedAt) return false;
-    job.current = structuredClone(run);
-    return true;
-  });
+/** Claim the run slot: false when a run is going already. `night`: the UTC day claimed with it, on the disk before this answers; false when it was had. */
+export function claimRun(run: StarterRun, night?: string): Promise<boolean> {
+  return T.mutate(
+    (s) => {
+      const job = (s.starterJob ??= emptyStarter());
+      if (job.current && !job.current.endedAt) return false;
+      if (night) {
+        if (job.nightly && job.nightly.day >= night) return false;
+        job.nightly = { ...job.nightly, day: night };
+      }
+      job.current = structuredClone(run);
+      return true;
+    },
+    night ? { durable: true } : {},
+  );
 }
 
 /* ---------- the admin's status: counts only ---------- */
@@ -762,6 +819,8 @@ export interface StarterStatus {
   fractionalEmails: { starter: number; ownSites: number; total: number; goal: number };
   /** The last trial of the second pass, for its cost per email found. */
   trial: StarterRun | null;
+  /** The last nightly run. */
+  nightly: StarterRun | null;
 }
 
 /** Counts for the admin's card. Never a name, an email or a domain; company ids stay inside the run's record for resuming, and are left out here. */
@@ -784,5 +843,5 @@ export async function starterStatus(o: { enabled: boolean; keySet: boolean; runn
   const starter = onFile.fr + onFile.fp + onFile.fs;
   const fractionalEmails = { starter, ownSites, total: starter + ownSites, goal: FRACTIONAL_TARGET };
   const strip = (r: StarterRun | null) => (r ? { ...r, by: countsOf(r), companiesDone: [], fractionalsDone: [], profilesDone: [], searchesDone: [] } : null);
-  return { ...o, current: strip(job.current), last: strip(job.last), trial: strip(job.trial ?? null), ledger, onFile, fractionalEmails };
+  return { ...o, current: strip(job.current), last: strip(job.last), trial: strip(job.trial ?? null), nightly: strip(job.nightly?.last ?? null), ledger, onFile, fractionalEmails };
 }
