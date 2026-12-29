@@ -466,7 +466,9 @@ try {
     await ctx.route(/\/api\/integrations\/google\/drive/, (r) => r.fulfill({ json: { view: { on: true, ready: true, ask: true, connected: false, files: [], found: [], clients: [] } } }));
     // Their own contact's email: at the company they write to next for the note and the send, at another company for the email step.
     let view: Any = null, deals: Any[] = [];
-    await ctx.route(/\/api\/paths\?known=1/, async (r) => {
+    // The page may close while an answer is on its way: nothing is left to give it to.
+    const late = (e: Error) => { if (!/disposed|closed|already handled/i.test(e.message)) throw e; };
+    const knownPeople = async (r: import("playwright").Route): Promise<void> => {
       const next = view && RM.nextCompany(view.me.day1?.company, deals, (id) => view.companies.some((c: Any) => c.id === id));
       const other = view?.companies.find((c: Any) => c.id !== next)?.id;
       const a = await r.fetch();
@@ -475,8 +477,8 @@ try {
       const at = key === "unlock" ? other : next;
       mailWas.push(`${key} ${at === next ? "next" : "other"}`);
       return r.fulfill({ response: a, json: { known: { ...j.known, people: [...j.known.people, { key: "k_made", name: "Renee Oduya", title: "CEO", email: "renee@birchwell.example", company: at, src: ["csv"], warmth: null, why: "In your contacts", last: null, lastKind: null, profile: null, record: null, member: null, away: false }] } } });
-    });
-    await ctx.route(/\/api\/table/, async (r) => {
+    };
+    const tableOf = async (r: import("playwright").Route): Promise<void> => {
       if (r.request().method() !== "GET") return r.continue();
       const a = await r.fetch();
       const j = await a.json().catch(() => null);
@@ -485,7 +487,9 @@ try {
       view = j;
       Object.assign(j.me, { setupLater: undefined, draft: null, invited: 0, contactsUnlocked: 0, asks: { off: [], quiet: false }, ...me });
       return r.fulfill({ response: a, json: j });
-    });
+    };
+    await ctx.route(/\/api\/paths\?known=1/, (r) => knownPeople(r).catch(late));
+    await ctx.route(/\/api\/table/, (r) => tableOf(r).catch(late));
     const p = await ctx.newPage();
     p.setDefaultTimeout(20_000);
     p.on("pageerror", (e) => problems.push(`${key} ${w}: ${e.message}`));
