@@ -3,7 +3,7 @@
 /**
  * "Add <Name> to Merlin": a client that isn't on Merlin yet, added from its website so the
  * proposal links to it (lib/proposals/addCompany.ts). The website is read as its host
- * ("sevenfigureagency.com/" is sevenfigureagency.com), and the name the site gives itself fills
+ * ("birchwellsoftware.com/" is birchwellsoftware.com), and the name the site gives itself fills
  * in, for the member to change. Other members see the company, as they would any a member adds:
  * never who added it, or that there's a proposal.
  */
@@ -53,7 +53,7 @@ export function AddCompany({
 
   const add = async () => {
     setErr(null);
-    if (!normaliseSite(site)) return setErr("Type its website, like sevenfigureagency.com.");
+    if (!normaliseSite(site)) return setErr("Type its website, like birchwellsoftware.com.");
     if (name.trim().length < 2) return setErr("Type the company's name as it goes by.");
     setBusy(true);
     const r = await api<{ proposal: ProposalRec | null; companyId: string; name: string; added: boolean }>({ op: "add_company", id: proposalId, name: name.trim(), website: site });
@@ -73,11 +73,11 @@ export function AddCompany({
       <span className="ac-t">{name.trim() ? `${name.trim()} isn't on Merlin yet.` : "New to Merlin."} Add it, and your pipeline moves when they sign.</span>
       <label className="pp-field">
         <span className="pp-field-l">Its website</span>
-        <input className="input" inputMode="url" autoComplete="off" value={site} placeholder="sevenfigureagency.com" onChange={(e) => setSite(e.target.value)} onBlur={(e) => void lookUp(e.target.value)} />
+        <input className="input" inputMode="url" autoComplete="off" value={site} placeholder="birchwellsoftware.com" onChange={(e) => setSite(e.target.value)} onBlur={(e) => void lookUp(e.target.value)} />
       </label>
       <label className="pp-field">
         <span className="pp-field-l">Its name{reading ? " · reading the site" : ""}</span>
-        <input className="input" autoComplete="off" value={name} placeholder="Seven Figure Agency" onChange={(e) => (setName(e.target.value), setTypedName(true))} />
+        <input className="input" autoComplete="off" value={name} placeholder="Birchwell Software" onChange={(e) => (setName(e.target.value), setTypedName(true))} />
       </label>
       <span className="pp-muted ac-note">Other members see the company on Merlin, never who added it or that you have a proposal there.</span>
       {err && <span className="pp-link-err">{err}</span>}
