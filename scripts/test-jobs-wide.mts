@@ -767,6 +767,58 @@ cards = [
     needs + "The person will be replacing our permanent Director on leave.",
   ]) eq(`permanent is another person, a team, or part-time, kept: ${text}`, labelOnly(text), null);
   for (const text of ["We need a contract Head of Sales covering leave for our permanent Director.", "We are hiring a permanent part-time Head of Sales.", "We need a contract Head of Sales for a permanent sales team."]) eq(`  it reaches the list: ${text}`, verdict("Head of Sales", text), "kept");
+  /* the whole path, from the supplier's posting to the list: leave cover, "we don't need a permanent leader", and a text that says both (reviewer, Dec 2026) */
+  const whole = (title: string, description: string, job_type: string) => {
+    const r = hirebaseRow(hb("l5", title, "Juniper Field", "https://jobs.example.com/l5", { job_type, description }), at)!;
+    return rowSkip(r) ?? (screenJob(rowJob(r), NOW).role ? "kept" : "screen");
+  };
+  for (const [title, text] of [
+    ["VP of Sales", "You will be covering leave for our permanent Director."],
+    ["Director of Sales", "Covering leave for our permanent Director."],
+    ["Director of Sales", "Juniper Field needs someone covering maternity leave for our permanent Director of Sales."],
+    ["VP of Sales", "Maternity leave cover. Lead a team of six."],
+    ["VP of Sales", "This role covers a parental leave."],
+    ["VP of Sales", "You will cover a six-month medical leave for our permanent Director."],
+    ["VP of Sales", "You are filling in for our permanent VP of Sales until June."],
+    ["VP of Sales", "This is a contract position. You will be covering leave for our permanent VP of Sales."],
+    ["VP of Sales", "We don't need a permanent leader. We need someone to steady the team."],
+    ["VP of Sales", "We don\u2019t need a permanent VP of Sales."],
+    ["VP of Sales", "This isn't a permanent role."],
+    ["VP of Sales", "This is not a permanent position."],
+    ["VP of Sales", "We do not want a permanent VP of Sales yet."],
+    ["VP of Sales", "We aren't hiring a permanent VP of Sales. Contract role, two quarters."],
+    ["VP of Sales", "This is a contract position. We won't be hiring a permanent VP of Sales."],
+    ["VP of Sales", "We need a contract leader rather than a permanent VP of Sales."],
+    ["VP of Sales", "This is a contract position while we are hiring a permanent VP of Sales."],
+    ["VP of Sales", "This is a contract position. We are hiring a permanent VP of Sales in parallel."],
+    ["VP of Sales", "We are searching for a permanent VP of Sales. This is a contract position until that person starts."],
+    ["VP of Sales", "This is a contract position. We are hiring a permanent VP of Marketing."],
+    ["VP of Sales", "This is a contract position. We are hiring a permanent Chief Revenue Officer."],
+    ["Chief Financial Officer", "Juniper Field is searching for a permanent CFO. In the meantime we need a contract CFO."],
+    ["VP of Sales", "This is a contract position. We are hiring a permanent sales team."],
+    ["VP of Sales", "This is a contract position. We are looking for a permanent VP of Sales next year."],
+    ["VP of Sales", "Juniper Field needs a permanent VP of Sales. This contract role bridges the gap. This is a contract position."],
+    ["VP of Sales", "Contract role. We don't have a permanent VP of Sales role."],
+    ["VP of Sales", "Contract role. We don't want to hire a permanent VP of Sales."],
+  ]) for (const type of ["Contract / Temporary", "Part Time"]) eq(`whole path, labeled ${type}, for a time, kept: ${title}, ${text}`, whole(title, text, type), "kept");
+  for (const [title, text] of [
+    ["VP of Sales", "Hiring a permanent VP of Sales. This is a contract position."],
+    ["VP of Sales", "This is a contract position. We are hiring a permanent VP of Sales."],
+    ["VP of Sales", "We are hiring a permanent Vice President of Sales to lead the team. This is a contract position."],
+    ["Vice President, Sales", "Juniper Field seeks a permanent VP of Sales. The role is contract."],
+    ["Chief Revenue Officer", "Hiring a permanent CRO. This is a contract position."],
+    ["CRO", "Hiring a permanent Chief Revenue Officer. This is a contract position."],
+    ["Head of Sales", "Hiring a permanent, senior Head of Sales. This is a contract position."],
+    ["Director of Sales", "This is a contract position. This is a permanent role."],
+    ["Director of Sales", "This is a contract position. This permanent role reports to our CEO."],
+    ["VP of Sales", "We are looking for a permanent sales leader. This is a contract position."],
+    ["VP of Sales", "This is a contract position. Our benefits include parental leave and medical leave cover for all staff."],
+    ["VP of Sales", "This is a contract position. Insurance covering medical leave and dental benefits."],
+    ["VP of Sales", "This is a contract position. We offer paid parental leave."],
+    ["VP of Sales", "Don't miss this. We are hiring a permanent VP of Sales at a firm that sells part-time CFO services."],
+    ["VP of Sales", "Alderbrook Labs sells part-time CFO services. We don't micromanage and are hiring a permanent VP of Sales."],
+    ["VP of Sales", "The team has been without a permanent leader. We are hiring a permanent VP of Sales."],
+  ]) for (const type of ["Contract / Temporary", "Part Time"]) eq(`whole path, labeled ${type}, a job for good, left out: ${title}, ${text}`, whole(title, text, type), "full-time job");
   eq("no text read says nothing", labelOnly(""), "only its label says contract");
   for (const list of ["Medical, dental and vision coverage", "health, dental, vision and mental health insurance", "health & dental insurance", "Health, dental, and life insurance", "medical dental vision benefits", "healthcare coverage", "vision, insurance"]) eq(`a list of benefits is read: ${list}`, LABEL_PATTERNS.BENEFITS.test(list), true);
 
