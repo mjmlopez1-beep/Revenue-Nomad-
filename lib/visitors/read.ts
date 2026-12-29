@@ -286,6 +286,6 @@ export async function lookingHome(me: Member, origin: string, nowMs = Date.now()
   const v = await viewOf(f, me, origin, nowMs);
   const not = notFit(await loadState(), me.id);
   const rows = v.mine.filter((r) => isNews(r) && !(r.id && not.has(r.id)));
-  const next = lookHomeOn() ? { next: await homeOf(me, f, v, origin, not, nowMs) } : {};
+  const next = lookHomeOn() ? { next: await homeOf(me, f, v, origin, not, v.places.some((p) => p.linked && v.look2!.rn) || v.look2!.people.length > 0, nowMs) } : {};
   return { ...next, today: v.today, rn: v.look2!.rn, ready: v.places.some((p) => p.linked && (p.kind === "website" || v.look2!.rn)) || v.look2!.people.length > 0, n: rows.length, rows: rows.slice(0, 2), plan: v.plan };
 }

@@ -13,7 +13,6 @@
  */
 import { randomUUID } from "node:crypto";
 import { shortDay } from "../pipeline";
-import { companyRecords } from "../company/records";
 import { fixedPref } from "../inbox";
 import type { Alert } from "../notify/format";
 import { loadSeed, loadState, tableInternals, type Member, type State } from "../table";
@@ -21,6 +20,7 @@ import { dayOf } from "./core";
 import { lookHomeOn } from "./env";
 import { bookOf, firstWord, type Lead } from "./lead";
 import { visitorPlan } from "./plan";
+import { reachAt } from "./reach";
 import { visitorFacts, type VisitorFacts } from "./read";
 import { flushVisitors, noteProofOpen, noteProofRead, sees, visitorsPool } from "./store";
 import { FITS_WORDS, howLong, kindWords, seeNames, sizePlace } from "./words";
@@ -162,8 +162,8 @@ const yours = (title: string) => (title === "Case study" ? "read your case study
 /** The company's own way in, as its page names it: "Write to Dana" only when that note can be written, else the company. */
 async function wayTo(me: Member, id: string, name: string, base: string, nowMs: number): Promise<{ button: string; url: string }> {
   const at = `${base}${HREF}${encodeURIComponent(id)}`;
-  const w = (await companyRecords(me.token ?? null, [id], { nowMs }).catch(() => null))?.get(id)?.wayIn;
-  return w && w.kind !== "find" && w.kind !== "locked" && w.button && !/^(See|Open|Find)\b/.test(w.button) ? { button: w.button, url: `${at}&write=1` } : { button: `See ${name}`.slice(0, 60), url: `${base}/?p=pipeline&c=${encodeURIComponent(id)}` };
+  const button = await reachAt(me, id, nowMs).catch(() => null);
+  return button ? { button, url: `${at}&write=1` } : { button: `See ${name}`.slice(0, 60), url: `${base}/?p=pipeline&c=${encodeURIComponent(id)}` };
 }
 
 async function meOf(member: string): Promise<{ me: Member; s: State; n: typeof import("../notify/index"); base: string } | null> {
