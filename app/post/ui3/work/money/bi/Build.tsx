@@ -16,6 +16,7 @@ import { useToast } from "../../../../../ui/shared";
 import { useMo } from "../nav";
 import { Back, Logo, asDollars } from "../parts";
 import { loadMoney, money } from "../store";
+import { redrawn } from "./edits";
 import { Btn } from "./Home";
 import { MONTHLY, NOTICE, Pick, Price, fresh, keyOf, sinces, typed, untils, type Typed } from "./Setup";
 
@@ -153,7 +154,7 @@ export function Build({ setup, fill }: { setup?: true; fill?: { app: "claude" | 
 /* ---------- the drafts, in the table ---------- */
 
 /** What was changed in a draft's boxes, by the draft. */
-const edits = new Map<string, Typed>();
+const edits = redrawn(new Map<string, Typed>());
 const faceOf = (d: SowDraft) => ({ name: d.name ?? "", short: d.name ?? "", company: null, site: d.site ?? null });
 const said = (d: SowDraft): Typed => ({
   amount: d.term.cents ? asDollars(d.term.cents / 100) : undefined,
@@ -173,6 +174,11 @@ function keepOf(d: SowDraft, today: string): MoneyOp {
     ...(since ? { start: sinceDay(since, { until }, today) } : {}),
   };
   return { op: "keepDraft", id: d.id, ...(Object.keys(set).length ? { set } : {}) };
+}
+/** What its boxes change in the draft. */
+export function editedOf(d: SowDraft, today: string): TermInput | undefined {
+  const op = keepOf(d, today);
+  return op.op === "keepDraft" ? op.set : undefined;
 }
 /** Kept: what has no price yet is in its row, with the rest of what was said beside "Add pay". */
 function kept(d: SowDraft) {

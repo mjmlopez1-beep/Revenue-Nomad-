@@ -141,17 +141,26 @@ await part("Money", async () => {
   await p.waitForFunction(() => document.querySelectorAll('[data-drive-draft]').length === 3 && !!document.querySelector('[data-drive-bar=found]'), null, { timeout: 40_000 });
   check("Money: three clients found, two of them ready", (await text(p, "[data-drive-bar=found]")).includes("3 clients found in Google Drive") && (await btn(p, "Keep 2").count()) === 1);
   check("Money: the draft reads the agreement's price", (await p.locator("[data-drive-draft] input").first().inputValue()) === "$6,500", await p.locator("[data-drive-draft] input").first().inputValue());
+  const chart = async () => (await p.locator(".bi-chart svg").textContent()) ?? "";
+  const before = await chart();
+  check("Money: the chart draws all three drafts with what they earn", ["$6,500 a month", "$4,000 a month", "$8,500 a month"].every((x) => before.includes(x)), before);
+  check("Money: the legend says Draft, and nothing says to type", /^Next 12 months\s*Draft$/.test(await text(p, ".bi-leg")) && !/What you type/.test(await p.locator(".bi-setup").innerText()), await text(p, ".bi-leg"));
+  check("Money: a month's own number leaves the drafts out", /\$0 best case\. \$[\d,]+ in drafts\.$/.test((await p.locator("[data-month]").first().getAttribute("aria-label")) ?? ""), await p.locator("[data-month]").first().getAttribute("aria-label"));
   check("Money: nothing counts before a tap", (await a.app.api("mon")).clients.length === 0);
   // A price put right in the row wins over the file's.
   const price = p.locator("[data-drive-draft] input").first();
   await price.fill("7000");
   await price.press("Enter");
+  await p.waitForTimeout(300);
+  check("Money: the chart draws the price in the box", (await chart()).includes("$7,000 a month") && !(await chart()).includes("$6,500"), await chart());
   await btn(p, "Keep 2").click();
   await p.waitForFunction(() => document.querySelectorAll('[data-drive-draft]').length === 1);
   // The row goes as it is tapped; the save lands a moment later.
   let m = await a.app.api("mon");
   for (let i = 0; i < 20 && m.clients.length < 2; i++) await p.waitForTimeout(250), (m = await a.app.api("mon"));
   check("Money: both are kept, one at the member's own price", m.clients.length === 2 && JSON.stringify(m.clients).includes("$7,000 a month") && JSON.stringify(m.clients).includes("$4,000 a month"), m.clients.map((c: any) => [c.face?.name, c.pays]));
+  const after = await chart();
+  check("Money: the kept two are signed in the chart, and the third is still a draft", /\$7,000 signed/.test(after) && /\$4,000 signed/.test(after) && /\$8,500 a month/.test(after) && (await text(p, ".bi-leg")).endsWith("Draft"), [after, await text(p, ".bi-leg")]);
   await btn(p, "Check Birchwell Software").click();
   await p.waitForSelector("[data-drive-draft]", { state: "detached" });
   check("Money: a question left opens its own page", /Birchwell Software/.test(await p.locator(".mo").innerText()));
