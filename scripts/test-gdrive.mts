@@ -14,7 +14,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { growJoined } from "./policyOn.mts";
+import { growJoined, joinedWith113 } from "./policyOn.mts";
 import { pdfOf, SAMPLES, wordOf } from "./sow-samples.mts";
 
 let passed = 0;
@@ -34,12 +34,15 @@ const people = [
   { id: "mem_renee", name: "Renee Oduya", email: "renee.driveqa@example.com", title: "Fractional CMO", token: "tok-renee-0001" },
   { id: "mem_dana", name: "Dana Whitfield", email: "dana.driveqa@example.com", title: "Fractional CRO", token: "tok-dana-00001" },
 ];
+/** They joined with Privacy 1.13: Drive is for them whatever day this runs (lib/gdrive/who.ts). */
+const joined = { grow: growJoined([]) };
+joinedWith113(joined, people.map((p) => p.id));
 const [VERA, MARCUS, RENEE, DANA] = people.map((p) => p.token);
 writeFileSync(path.join(dir, "intel-seed.json"), JSON.stringify({ builtAt: iso(NOW - 60 * DAY), members: people, companies: [], engagements: [], contacts: [] }));
 writeFileSync(
   path.join(dir, "intel.json"),
   JSON.stringify({
-    grow: growJoined(people.map((p) => p.id)), ledger: [], values: {}, unlocks: {}, seen: {},
+    ...joined, ledger: [], values: {}, unlocks: {}, seen: {},
     profiles: Object.fromEntries(people.map((m) => [m.id, { onboarded: true, function: "Sales", title: m.title }])),
     billing: { members: Object.fromEntries(people.map((m) => [m.id, { trialStartedAt: iso(NOW - 3 * DAY), trialEndsAt: iso(NOW + 11 * DAY) }])), events: [], payments: [], ended: [] },
   }),
@@ -180,6 +183,76 @@ async function main() {
     },
     no: (c, n) => Wo.notUsed(c, n),
   });
+
+  console.log("\nWhose it is");
+  {
+    const W = await import("../lib/gdrive/who.ts");
+    const { POLICY } = await import("../lib/policy/core.ts");
+    check("its day and version are the policy's", POLICY.version !== W.DRIVE_SINCE || POLICY.starts === W.DRIVE_DAY, [POLICY.version, POLICY.starts]);
+    const money = await import("../app/api/money/sow/route.ts");
+    const upload = async (token: string) => {
+      const f = new FormData();
+      f.set("file", new File([new Uint8Array(wordOf(SAMPLES.find((x) => x.id === "retainer")!.text))], "Mine.docx"));
+      f.set("way", "rules");
+      await call(money.POST, new NextRequest(`${ORIGIN}/api/money/sow`, { method: "POST", headers: { cookie: `rn_table=${token}`, origin: ORIGIN }, body: f }));
+      const id = people.find((p) => p.token === token)!.id;
+      const d = JSON.parse(stateFile()).money?.[id]?.drafts?.at(-1);
+      await t.tableInternals.mutate((s) => void delete s.money?.[id]);
+      return d ? !!d.role : "no draft";
+    };
+    /** The pages' word, the four addresses and an upload's role, and the way back from Google with a state of their own. */
+    const has = async (token: string, cookie = "") => {
+      const [v, a, b, c, e] = await Promise.all([t.buildView(token, { asMember: !!cookie }), start(token, "/", "home", cookie), call(R.page.GET, req("/api/integrations/google/drive/page?k=x", token, { cookie })), call(R.script.GET, req("/api/integrations/google/drive/script", token, { cookie })), call(R.api.GET, req("/api/integrations/google/drive", token, { cookie }))]);
+      return [!!v.me?.gdrive, a.status, b.status, c.status, e.status, (await post(token, { op: "later" }, { cookie })).status].join();
+    };
+    const YES = "true,303,303,200,200,200";
+    const NO = "false,404,404,404,404,404";
+    const agreement = (id: string, a: unknown) => t.tableInternals.mutate((s: any) => void (a ? (s.grow.agreed[id] = a) : delete s.grow.agreed[id]));
+    const was = JSON.parse(stateFile()).grow.agreed;
+    process.env.RN_MONEY_SOW = "1";
+    const real = Date.now;
+    const at = async <V,>(ms: number, f: () => Promise<V>): Promise<V> => {
+      Date.now = () => ms;
+      try {
+        return await f();
+      } finally {
+        Date.now = real;
+      }
+    };
+    const before = Date.parse("2027-01-01T11:59:00Z");
+    // Renee joined long before, Dana with 1.12, Marcus turned names on in a pod under 1.13, Vera with 1.13.
+    await agreement("mem_renee", null);
+    await agreement("mem_dana", { ...was.mem_dana, v: "1.12" });
+    await agreement("mem_marcus", { ...was.mem_marcus, how: "switch" });
+    const NOT = NO.replace(",404,404,404", ",404,404,200");
+    check("before January 1, 2027: a member who joined with 1.13 has it", (await at(before, () => has(VERA))) === YES, await at(before, () => has(VERA)));
+    for (const [who, tk] of [["who joined before the policies", RENEE], ["who joined with 1.12", DANA], ["who only turned names on in a pod", MARCUS]] as const)
+      check(`...a member ${who} has nothing of it: no offer, no address, no role from an upload`, (await at(before, () => has(tk))) === NOT && (await at(before, () => upload(tk))) === false, await at(before, () => has(tk)));
+    check("...and nothing of Drive is on file for them", !JSON.parse(stateFile()).gdrive?.mem_renee && !JSON.parse(stateFile()).gdrive?.mem_dana && !JSON.parse(stateFile()).gdrive?.mem_marcus);
+    check("from January 1, 2027, everyone has it", (await at(before + 60_000, async () => [await has(RENEE), await has(DANA), await has(MARCUS), await upload(DANA)].join(" "))) === `${YES} ${YES} ${YES} true`);
+    process.env.GOOGLE_PICKER_KEY = "PICKER-KEY-test";
+    const st = await at(before, async () => new URL(to(await start(VERA))).searchParams.get("state")!);
+    await agreement("mem_vera", { ...was.mem_vera, v: "1.12" });
+    check("Google's answer for a member it is not for keeps nothing", to(await at(before, () => call(R.cb.GET, req(`/api/integrations/google/callback?state=${st}&code=good`, VERA, { cookie: `rn_drive_state=${st}` })))).endsWith("#rn-drive=failed") && !book("mem_vera")?.key);
+    // The owner first: Renee is the first address in RN_ADMIN_EMAILS.
+    await agreement("mem_vera", was.mem_vera);
+    process.env.RN_GDRIVE = "owner";
+    const day1 = before + 60_000;
+    check("RN_GDRIVE=owner: the owner has it from January 1", (await at(day1, () => has(RENEE))) === YES && (await at(day1, () => upload(RENEE))) === true, await at(day1, () => has(RENEE)));
+    check("...and not before it", (await at(before, () => has(RENEE))) === NOT);
+    check("...a member who joined with 1.13 has nothing of it", (await at(day1, () => has(VERA))) === NO && (await at(day1, () => upload(VERA))) === false, await at(day1, () => has(VERA)));
+    check("...nor the owner while they see Merlin as a member", (await at(day1, () => has(RENEE, "rn_as_member=1"))) === NO, await at(day1, () => has(RENEE, "rn_as_member=1")));
+    const so = await at(day1, async () => new URL(to(await start(RENEE, "/", "home"))).searchParams.get("state")!);
+    const back = await at(day1, () => call(R.cb.GET, req(`/api/integrations/google/callback?state=${so}&code=good`, RENEE, { cookie: `rn_drive_state=${so}` })));
+    check("...the owner's way through Google ends at the picker, and opens it", to(back).includes("/drive/page?k=") && (await at(day1, () => call(R.page.GET, req(new URL(to(back)).pathname + new URL(to(back)).search, RENEE)))).status === 200, to(back));
+    process.env.RN_GDRIVE = "Owner";
+    check("any other word is off", (await at(day1, () => has(RENEE))) === NO);
+    process.env.RN_GDRIVE = "1";
+    delete process.env.RN_MONEY_SOW;
+    await t.tableInternals.mutate((s: any) => ((s.grow.agreed = was), void delete s.gdrive));
+    await D.checkDrive("mem_renee");
+    calls.length = 0;
+  }
 
   console.log("\n2. Asking Google");
   const v0 = await view(VERA);
