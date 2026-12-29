@@ -8,7 +8,7 @@
 import { monthOf, monthsApart, plusDays, sameDay } from "../money";
 import { dayIn, daysIn, hoursIn, nameIn, nameOfSite, priceIn, siteIn } from "../moneyTyped";
 import type { BookTerm, MoneyBook, SourceClient, SowAnswers, SowAsk, SowChoice, SowDone, SowDraft, SowRow } from "../moneyTypes";
-import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, MONEY_LIMITS, NO, noticeWords, said } from "../moneyWords";
+import { AFTER_WORDS, CLIENT, dayFull, dayLong, earlyWords, everyWord, FORM, FORM_MORE, hoursWord, MONEY_LIMITS, NO, noticeWords, payLine, said } from "../moneyWords";
 import { sameClient } from "./same";
 import { monthsOf, type Span, spanWords } from "./values";
 import { CHOICE, FIELD, LINE, MISSING, needOf, payWords, Q } from "./words";
@@ -210,7 +210,7 @@ export function rowsOf(x: { term: Set; also?: Partial<BookTerm>; first?: string 
   const rows: SowRow[] = [];
   const put = (k: string, label: string, value: string) => rows.push({ k, label, value });
   if (x.also?.cents) put("also", LINE.oneTime, payWords(x.also.cents, null));
-  if (t.cents && t.kind) put("amount", FORM.amount, pays(t));
+  if (t.cents && t.kind) ((x) => put("amount", x.label, x.value))(payLine(t, pays(t)));
   if (t.kind === "hourly" && t.minHours !== undefined) put("minHours", FORM.minHours, t.minHours ? hoursWord(t.minHours) : CLIENT.none);
   if (t.steps?.length) for (const [i, s] of t.steps.entries()) put(i ? `steps${i}` : "steps", CLIENT.facts.newPrice(s.from, today), `${payWords(s.cents, null)} ${everyWord(t.every)}`);
   else if (x.rel?.steps) for (const [i, s] of x.rel.steps.entries()) put(i ? `steps${i}` : "steps", `From month ${s.month}`, `${payWords(s.cents, null)} ${everyWord(t.every)}`);

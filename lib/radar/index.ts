@@ -71,7 +71,7 @@ import { crystalBucket } from "./bucket";
 import { handBack, inTurn, runSliced } from "./steps";
 import { pick, runSync, STEP_EVERY, together, type Steps } from "../stepping";
 import { createHmac, timingSafeEqual } from "crypto";
-import { carriedAcross, committedVersion, isAside, isCommittedState, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
+import { carriedAcross, committedVersion, isAside, isCommittedState, isOwner, loadSeed, loadState, memberByToken, peopleCarry, servedBaseBlind, tableInternals as T, zoneOf, type Member, type Seed, type State } from "../table";
 import { publicBase } from "../links";
 import { localDay } from "../localDay";
 import { siteKey } from "../tableFields";
@@ -94,6 +94,7 @@ import { networkWarmth } from "../google/types"; // [google network]
 import { teamReadAt } from "../leaders/types";
 import { dayOf, rowsOf, viewLine, type CardContext, type MemberSignal } from "./present";
 import { EMAIL_FOLLOW_UPS, renderRadarEmail, type EmailFollowUp } from "./format";
+import { byTheirRules } from "../ownerFirst";
 import { followUpsOf } from "../pipelineActions";
 import { fundingSource, type FundingSource } from "./sources/funding";
 import { FUNDING_HISTORY_MAX, raiseSignals } from "../funding/types";
@@ -228,7 +229,8 @@ async function logosFor(c: Ctx, m: Member, sigs: MemberSignal[]): Promise<Map<st
  */
 function emailFollowUps(c: Ctx, m: Member): (Omit<EmailFollowUp, "url"> & { path: string; due: string })[] {
   if (!c.s.pipeline?.[m.id]?.entries?.length) return [];
-  return followUpsOf(c.seed, c.s, m, c.nowMs, "merlin", (id) => knownTo(c, m, id)).map((f) => ({ title: f.title, line: f.line, due: f.due, path: `/?c=${encodeURIComponent(f.companyPub)}` }));
+  // As the member's own Pipeline has them: one they put off with a reminder is not due before its day.
+  return byTheirRules(m.id, isOwner(m), () => followUpsOf(c.seed, c.s, m, c.nowMs, "merlin", (id) => knownTo(c, m, id))).map((f) => ({ title: f.title, line: f.line, due: f.due, path: `/?c=${encodeURIComponent(f.companyPub)}` }));
 }
 /** Your pipeline in the app: the button of an email about follow-ups alone. */
 const PIPELINE_PATH = "/?p=pipeline";

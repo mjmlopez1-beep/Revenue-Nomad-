@@ -11,10 +11,13 @@
  *
  * Pure: no I/O and relative imports only.
  */
+import { cellOf, rowOf as heardRow } from "./moneyHeard";
+import { sameClient } from "./moneySow/same";
 import { clientMonths, cyclesOf, dealMonths, dealsOnTop, earnedOf, goalFor, growthThisYear, headOf, inDollars, monthOf, monthsApart, moneyView, oddDollars, plusDays, plusMonths, quartersOf, replacedFrom, settled, takesOver, type ClientMonth, type GoalStep, type MoneyInput, type MoneyRow } from "./money";
 import { BACK_MONTHS, besideRenewal, clientPay, committedDay, dealTerm, endOf, endedOf, engineClient, finder, lastDaysOf, lastPaid, lockOf, lookAt, monthOfPay, optOutOf, pauseNext, pauseNow, pauseOn, paysThen, priceOn, renewalOf, slipOf, termPay, type Look, type OptOut } from "./moneyLook";
 import type { BookTerm, ClientView, DealView, EarnedRow, EarnedYear, Face, GoalView, MonthView, MoneyPage, MoneySource, MoveView, RowView, SourceClient, SourceDeal, SowDraft, Suggestion, TermInput, TermView } from "./moneyTypes";
 import {
+  BUILD,
   ADD_PRICE,
   ADD_START,
   AFTER_WORDS,
@@ -22,6 +25,7 @@ import {
   CLIENT,
   DRAFT,
   FORM,
+  payLine,
   FORM_MORE,
   GOAL,
   MOVE,
@@ -300,18 +304,21 @@ const renewMonths = (t: BookTerm) => {
   return t.start && t.until ? Math.max(1, monthsApart(monthOf(t.start), monthOf(plusDays(t.until, 1)))) : 12;
 };
 
+/** All they pay by the month runs with no end day, so there is nothing to renew. */
+const rolls = (l: Look, today: string): boolean => ((on) => on.length > 0 && on.every((t) => !t.until || (t.until < today && t.then !== "renews")))(l.live.filter((t) => t.kind !== "project"));
 /** A month's first day is its month in a form ("2027-04"), any other day is itself. */
 const asForm = (day: string) => (day.endsWith("-01") ? monthOf(day) : day);
 export function termView(t: BookTerm, past: boolean, today: string): TermView {
   const rows: TermView["rows"] = [];
   const add = (field: TermView["rows"][number]["field"], value: string, label = FORM[field]) => rows.push({ field, label, value });
   const unsure = (f: "notice" | "early" | "next") => t.unsure?.includes(f);
-  add("amount", termPay(t, t.start && t.start > today ? t.start : today).pays);
+  const paid = payLine(t, termPay(t, t.start && t.start > today ? t.start : today).pays);
+  add("amount", paid.value, paid.label);
   if (t.kind === "hourly") {
     add("hours", hoursWord(t.hours ?? 0));
     add("minHours", t.minHours ? hoursWord(t.minHours) : CLIENT.none);
   }
-  if (t.start) add("start", dayFull(t.start), t.start > today ? FORM.start : FORM_MORE.started);
+  if (t.start) add("start", dayFull(t.start));
   if (t.kind === "project") add("until", t.until ? dayFull(t.until) : CLIENT.none, FORM_MORE.projectEnds);
   else {
     // Left before it was over: the day it stopped is what it ran to.
@@ -758,11 +765,12 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
       once,
       lines: {
         committed: c.leaving ? CLIENT.lastDay(c.leaving, today) : s.to ? ROW.committedTo(s.to, today) : ROW.committed,
-        forecast: s.l.unsigned ? ROW.unsigned : ROW.ifStays,
+        forecast: s.l.unsigned ? ROW.unsigned : rolls(s.l, today) ? ROW.rolling : ROW.ifRenews,
         once: ROW.project,
       },
       line: total ? ROW.sum(committed, 0) : ROW.sum(0, once),
       words: clientPay(s.l, today).pays,
+      ...(rolls(s.l, today) ? { rolling: true as const } : {}),
       marks: marks.sort((a, b) => a.day.localeCompare(b.day)),
     });
   }
@@ -787,13 +795,16 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   const shortOf = new Map([...source.clients, ...source.deals].map((v) => [v.id, names(v.name)]));
   let signers: string[] = [];
   let stay: string[] = [];
+  let rolling = false;
   if (h.k === "goal-if") {
     const i = months.findIndex((m) => m.month === h.month);
     signers = h.deals.map((id) => shortOf.get(id)!);
     if (h.stay) {
       // Who signs new terms is not also asked to stay on the old ones.
       const signs = new Set(h.deals.flatMap((id) => [id, counted.find((d) => d.id === id)?.replaces ?? id]));
-      stay = seen.filter((s) => paid.get(s.l.client.id)![i].stays > 0 && !signs.has(s.l.client.id)).map((s) => s.face.short);
+      const on = seen.filter((s) => paid.get(s.l.client.id)![i].stays > 0 && !signs.has(s.l.client.id));
+      stay = on.map((s) => s.face.short);
+      rolling = on.length > 0 && on.every((s) => rolls(s.l, today));
     }
   }
   const paying = seen.filter((s) => s.l.client.terms.length);
@@ -802,6 +813,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     today,
     deals: signers,
     stay,
+    rolling,
     gap,
     goalFrom: wanted[0]?.month ?? null,
     running: running.length,
@@ -870,25 +882,50 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   /* What was earned, this year and in the one before it: what the agreements say, and what the member typed over it. */
   const year = Number(today.slice(0, 4));
   const got = source.got ?? {};
+  const heard = (source.heard ?? []).map((x) => ({ x, row: heardRow(source, x) }));
   const oneYear = (y: number, to: string) => {
     const upTo = y === year ? Number(today.slice(5, 7)) : 12;
     const by = Array.from({ length: 12 }, (_, i) => `${y}-${String(i + 1).padStart(2, "0")}`);
     const row = (id: string, face: Face | null, e?: ReturnType<typeof earnedOf>): EarnedRow => {
       const said = by.map((m) => e?.by[m] ?? null);
       const typed = by.map((m) => got[`${id}|${m}`] ?? null);
-      return { id, face, ...(e?.open && typed.every((v) => v === null) ? { open: true as const } : {}), said, typed, cents: said.reduce<number>((n, v, i) => n + (typed[i] ?? v ?? 0), 0) };
+      const told = by.map((m, i) => {
+        const list = heard.flatMap((h) => (h.row === id && h.x.month === m ? [h.x] : []));
+        const cell = cellOf(list);
+        const there = typed[i] ?? said[i];
+        // Another name's amount, matched to this row by the member, may come on top of what is there.
+        if (cell && there && list.some((x) => x.row === id)) return { ...cell, sum: there + cell.cents };
+        // The very amount that is there already is nothing to check.
+        return cell && cell.cents !== there ? cell : null;
+      });
+      return { id, face, ...(told.some(Boolean) ? { heard: told } : {}), ...(e?.open && typed.every((v) => v === null) ? { open: true as const } : {}), said, typed, cents: said.reduce<number>((n, v, i) => n + (typed[i] ?? v ?? 0), 0) };
     };
     const own = looks.map((l) => ({ l, e: earnedOf(l.e, `${y}-01-01`, to) }));
     // In the order of what the agreements say, so typing in a row never moves it.
     const clients = own
       .map(({ l, e }) => ({ n: e.cents, r: row(l.client.id, faceOf(l.client), e) }))
-      .filter(({ n, r }) => n > 0 || r.open || r.typed.some((v) => v !== null))
+      .filter(({ n, r }) => n > 0 || r.open || r.heard || r.typed.some((v) => v !== null))
       .sort((a, b) => b.n - a.n || a.r.face!.name.localeCompare(b.r.face!.name));
     const payers = (source.payers ?? []).map((p) => ({ ...row(p.id, faceOf(p)), payer: true as const }));
+    const strangers: EarnedRow[] = [];
+    for (const { x, row } of heard) {
+      const i = by.indexOf(x.month);
+      if (row || i < 0) continue;
+      let r = strangers.find((s) => sameClient(s.face!.name, x.name));
+      if (!r) strangers.push((r = { id: `new:${x.id}`, face: { name: x.name, short: x.name, company: null, site: x.site ?? null }, unknown: true, said: by.map(() => null), typed: by.map(() => null), cents: 0, heard: by.map(() => null) }));
+      r.heard![i] = cellOf([...heard.filter((h) => r.heard![i]?.ids.includes(h.x.id)).map((h) => h.x), x]);
+    }
     // Who paid only in the other year has no row in this one.
-    const rows = [...clients.map((x) => x.r), ...payers.filter((r) => r.typed.some((v) => v !== null) || (y === year && !Object.keys(got).some((k) => k.startsWith(`${r.id}|`)))), row("other", null)];
+    const rows = [...clients.map((x) => x.r), ...payers.filter((r) => r.heard || r.typed.some((v) => v !== null) || (y === year && !Object.keys(got).some((k) => k.startsWith(`${r.id}|`)))), ...strangers, row("other", null)];
     const other = source.before?.[y] ?? 0;
-    const view: EarnedYear = { year: y, cents: sum(rows, (r) => r.cents) + other, upTo, other, rows };
+    const waits = rows.flatMap((r) => (r.heard ?? []).flatMap((x, i) => (x ? [{ x, r, typed: r.typed[i] !== null }] : [])));
+    const use = waits.filter((w) => !w.r.unknown && !w.typed);
+    const names = [...new Set(waits.map((w) => w.x.app ?? null))];
+    const lost = waits.filter((w) => w.r.unknown).length;
+    const view: EarnedYear = {
+      ...{ year: y, cents: sum(rows, (r) => r.cents) + other, upTo, other, rows },
+      ...(waits.length ? { heard: { words: use.length ? BUILD.amounts(use.length + lost) : lost ? BUILD.whose(lost) : BUILD.differ(waits.length), app: names.length === 1 ? names[0] : null, use: use.flatMap((w) => w.x.ids), all: waits.flatMap((w) => w.x.ids) } } : {}),
+    };
     // Someone whose months the member typed is answered for.
     const answered = new Set(rows.filter((r) => r.typed.some((v) => v !== null)).map((r) => r.id));
     return { view, need: own.filter((x) => x.e.open && !answered.has(x.l.client.id)) };
@@ -903,10 +940,13 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     last: { cents: old.view.cents, least: old.need.length > 0 },
   };
 
+  // What the member told Claude or ChatGPT is checked in the table, what was read from a paper on its own card.
+  const told = source.drafts.filter((d) => d.told);
+  const papers = told.length ? source.drafts.filter((d) => !d.told) : source.drafts;
   const page: MoneyPage = {
     today,
     empty: h.k === "empty" && !source.clients.length,
-    start: { title: START.title, already: fresh.length ? START.already(fresh.length) : null, private: START.private, ways: { sow: !!source.sow, app: !!source.sow } },
+    start: { title: START.title, already: fresh.length ? START.already(fresh.length) : null, private: START.private, ways: { sow: !!source.sow, app: !!source.sow, ...(source.build ? { build: true as const } : {}) } },
     head: { k: h.k, title: head.title, line: head.line, gap: h.k === "short" ? h.gap.month : (gap?.month ?? null) },
     now: committedNow,
     sum: { ...view.sum, once: sum(months, (m) => m.once), onceMaybe: sum(months, (m) => m.onceMaybe) },
@@ -929,8 +969,9 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
     uncounted: blank.length ? { words: uncountedWords(blank.length, blank.every((d) => !(d.cents > 0)) ? ADD_PRICE : blank.some((d) => !(d.cents > 0)) ? null : ADD_START), deals: blank.map((d) => ({ id: d.id, face: faceOf(d) })) } : null,
     late,
     leftOut: out.length ? { words: leftOutWords(out.length), deals: out.map(dealView) } : null,
-    drafts: source.drafts.length ? withReplaces(source.drafts, looks.map((l) => l.client), today) : source.drafts,
-    draftsWords: source.drafts.length ? DRAFT.found(source.drafts.length) : null,
+    drafts: papers.length ? withReplaces(papers, looks.map((l) => l.client), today) : papers,
+    draftsWords: papers.length ? DRAFT.found(papers.length) : null,
+    ...(told.length ? { told: { drafts: withReplaces(told, looks.map((l) => l.client), today), words: BUILD.waiting(told.length, told.map((d) => d.app)) } } : {}),
     ...(source.sow ? { sow: source.sow } : {}),
     source,
   };

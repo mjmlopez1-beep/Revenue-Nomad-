@@ -39,7 +39,8 @@ import { registerGranolaTools } from "./granola";
 import { registerCallTools } from "./calls";
 import { callTriggersOn } from "../calls";
 import { registerSendTools, sendWords } from "./send";
-import { registerClientTools } from "./clients";
+import { registerBuildTools, registerClientTools } from "./clients";
+import { buildFor } from "../moneyBuild";
 import { moneySowOn } from "../moneySow/flag";
 import { agentCall } from "./log";
 import { publicBase } from "../links";
@@ -681,6 +682,8 @@ function serverFor(ctx: T.Ctx): McpServer {
   if (ctx.send) registerSendTools(server, ctx, run);
   // The member's clients from their own SOWs (lib/mcp/clients.ts), as drafts they check in Money. Only with RN_MONEY_SOW=1, on every plan.
   if (moneySowOn()) registerClientTools(server, ctx, run);
+  // Who pays the member, as they tell it (the same file), as drafts they check in Money. Only with RN_MONEY_BUILD=1, on every plan.
+  if (buildFor(ctx.member)) registerBuildTools(server, ctx, run);
   // The bundled jobs (lib/mcp/jobs.ts): a call brief, the next clients, a first note and the week's changes, each one
   // call built on the tools above (same locks, plan rules and log), read only.
   registerJobTools(server, ctx, run);

@@ -9,7 +9,7 @@ import { monthsApart, plusMonths } from "@/lib/money";
 import { renewalOf } from "@/lib/moneyLook";
 import { renewalPlan } from "@/lib/moneyPlan";
 import type { MoneyOp, PlanChoice, RenewalPlan, TermInput } from "@/lib/moneyTypes";
-import { AFTER_WORDS, ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, MOVE, PICK, SAY, dayFull, everyWord, monthWord } from "@/lib/moneyWords";
+import { AFTER_WORDS, ASK, BUTTON, CLIENT, FORM, FORM_MORE, GOAL, MOVE, PICK, SAY, dayFull, everyWord, monthWord, payLine } from "@/lib/moneyWords";
 import { copyText } from "../../../hooks";
 import { useToast } from "../../../../ui/shared";
 import { Beside } from "./Beside";
@@ -311,9 +311,10 @@ function Facts({ t, but = [], change }: { t: TermInput; but?: readonly string[];
       />
     );
   const notice = typeof t.notice === "number";
+  const pay = project ? { label: "The whole project", value: usd(cents) } : t.kind === "hourly" ? { label: "An hour", value: usd(cents) } : payLine(t, `${usd(cents)} ${everyWord(t.every ?? 1)}`);
   return (
     <Card>
-      {line("amount", "what they pay", project ? "The whole project" : t.kind === "hourly" ? "An hour" : FORM.amount, cents ? `${usd(cents)}${project || t.kind === "hourly" ? "" : ` ${everyWord(t.every ?? 1)}`}` : "No price yet")}
+      {line("amount", "what you earn", pay.label, cents ? pay.value : "No price yet")}
       {line("start", "the start", FORM.start, t.start ? day(t.start) : "No start day yet")}
       {line("until", project ? "the end" : "how long", project ? FORM_MORE.projectEnds : FORM.until, until ? day(until) : project ? "No end day yet" : PICK.monthToMonth)}
       {/* What the forecast counts after the last day, said where it can be put right. */}
