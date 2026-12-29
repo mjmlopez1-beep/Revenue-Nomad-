@@ -19,6 +19,7 @@ import { readProfilePage } from "../rnlink/readPage";
 import { storiesOf, type Story } from "../rnlink/stories";
 import { caseText, clientLabelOf, draftTitle } from "./draft";
 import { caseHasContent } from "./quality";
+import { casesOn } from "../cases/flag";
 import { bigOf, caseParts as C } from "./store";
 import { cleanTags, suggestTags } from "./tags";
 import { EVIDENCE_LIMITS as L, EvidenceProblem, blanksIn, caseWords, datesOf, type EvidenceCase } from "./types";
@@ -115,6 +116,8 @@ export async function readFromRn(token: string | null, o: { origin?: string } = 
       }
       const n = C.blank(C.newId(), nowIso);
       n.clientName = x.job.company.slice(0, L.clientName);
+      // Named, as every new two-page case study is: the profile shows this company to anyone (./rnlink/page.ts leaves a hidden one out).
+      if (casesOn()) n.clientNamed = true;
       if (x.job.site) n.clientSite = siteOf(x.job.site);
       n.role = x.job.role.slice(0, L.short);
       n.fn = functionOf(x.job.role) ?? "";

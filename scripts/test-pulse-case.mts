@@ -244,6 +244,8 @@ async function inProcess() {
   const mailName = P.readRnPage(pageHtml({ reviews: [review("rq-1", SECRET_MAIL, "COO", QUOTE), review("rq-2", "Marcus Bell", `Founder ${SECRET_MAIL}`, QUOTE)] })).flatMap((b) => b.reviews.filter((r) => r.request !== "rq-1" || r.name !== "Someone Else"));
   check("an address where a name or title should be: that review, or that title, is left out", mailName.length === 1 && mailName[0].title === "", mailName);
   check("a job that no longer says whether its client is hidden is not read", P.readRnPage(pageHtml({ other: false, jobs: JOBS().map((j) => ({ ...j, is_company_anonymous: undefined })) })).length === 0);
+  const gone = (x: Record<string, unknown>) => P.readRnPage(pageHtml({ other: false, reviews: [{ ...review("rq-1", "Renee Oduya", "COO", QUOTE), ...x }] })).flatMap((b) => b.reviews).length;
+  check("a review taken down, or not up yet, is not read", gone({}) === 1 && gone({ removed: true }) === 0 && gone({ published_at: null }) === 0 && gone({ published_at: "2026-11-02" }) === 1);
   check("renamed fields: nothing found, never a wrong case", P.readRnPage(pageHtml({ other: false }).replace(/engagements/g, "jobs2")).length === 0);
   const whole = pageHtml();
   check("a page cut at any point never throws, and gives only whole jobs", Array.from({ length: 60 }, (_, i) => P.readRnPage(whole.slice(0, Math.floor((whole.length * i) / 60)))).every((b) => b.every((x) => x.jobs.every((j) => !!j.id && !!j.company))));
@@ -360,7 +362,11 @@ async function inProcess() {
   await E.saveCase(V, { id: al.id, quote: { ...al.quote! } });
   check("put back word for word, it is again", (await list("vera")).cases.find((x) => x.id === al.id)!.rn!.review?.by === "Renee Oduya");
   page = { status: 200, body: pageHtml() };
+  process.env.RN_CASES = "1";
   const w = await F.readFromRn(tok("wes"), {}, NOW);
+  delete process.env.RN_CASES;
+  const named = (await T.loadState()).evidence!.mem_wes;
+  check("with the two-page case studies on (RN_CASES), a client the profile shows is named; one they wrote about themselves stays as they set it", named.filter((x) => x.id !== "ev_wes_own").every((x) => x.clientNamed) && !named.find((x) => x.id === "ev_wes_own")!.clientNamed, named.map((x) => [x.clientName, x.clientNamed]));
   const wes = (await list("wes")).cases.filter((x) => x.client.name === "Alderbrook Labs");
   check("a client they wrote about themselves: one case study, their words, the review added", w.ids.length === 5 && wes.length === 1 && wes[0].id === "ev_wes_own" && wes[0].answers.did === "My own words on the work." && wes[0].quote?.text === QUOTE && wes[0].title === "A forecast that holds", wes);
   for (const [name, p2, line] of [

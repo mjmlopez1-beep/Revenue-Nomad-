@@ -172,6 +172,23 @@ async function inProcess() {
   r = await S.saveStudy(V, { client: { name: "Kestrel Bio" } }, {}, NOW);
   check("a client Merlin has no record of is taken as typed, and kept private", r.c.clientName === "Kestrel Bio" && !json((await T.loadState()).companies ?? {}).includes("Kestrel"), r.c);
   await S.removeStudy(V, r.id);
+  // A quote from a Revenue Nomad review: only what is public there.
+  const rv = (await S.saveStudy(V, { client: { name: "Harborline Data" }, quote: { text: "Vera fixed our forecast.", by: "Renee Oduya", title: "COO" } }, {}, NOW)).id;
+  const REV = { text: "Vera fixed our forecast, and the board trusts it now.", by: "Renee Oduya", title: "COO", on: "2026-11-02", again: true };
+  const quoteNow = async () => (await S.listCases(V, {}, NOW)).cases.find((c) => c.id === rv)!.c.quote;
+  await T.tableInternals.mutate((s) => {
+    const c = s.evidence!.mem_vera.find((x) => x.id === rv)!;
+    c.quote = { text: REV.text, by: REV.by, title: REV.title, where: "" };
+    c.rn = { key: "k", readAt: new Date(NOW).toISOString(), review: REV };
+  });
+  check("a Revenue Nomad review: the reviewer's words can be cut shorter, their title stays the public one", (await S.saveStudy(V, { id: rv, quote: { text: "the board trusts it now", by: "Renee Oduya", title: "Chief of Staff" } }, {}, NOW)).c.quote?.title === "COO");
+  check("  new words under the reviewer's name are refused, and nothing changes", /own words/.test((await refused(S.saveStudy(V, { id: rv, quote: { text: "Vera doubled our revenue.", by: "renee oduya", title: "COO" } }, {}, NOW)))?.message ?? "") && (await quoteNow())?.text === "the board trusts it now");
+  await M.saveEvidenceTool(await ctx("vera"), { case_id: rv, quote: "Vera doubled our revenue.", quote_by: "Renee Oduya", quote_title: "CEO" } as never);
+  check("  and an app that sends new ones leaves the review as it stands", json(await quoteNow()).includes(REV.text) && (await quoteNow())?.title === "COO", await quoteNow());
+  check("  someone else's words are taken as typed", (await S.saveStudy(V, { id: rv, quote: { text: "The team follows one plan.", by: "Dana Whitfield", title: "CEO" } }, {}, NOW)).c.quote?.by === "Dana Whitfield");
+  await S.saveStudy(V, { id: rv, quote: { text: REV.text, by: REV.by, title: REV.title } }, {}, NOW);
+  check("  another client on the case: the review goes", !(await S.saveStudy(V, { id: rv, client: { name: "Juniper Field" } }, {}, NOW)).c.quote);
+  await S.removeStudy(V, rv);
   await S.saveStudy(V, { id, notes: false }, {}, NOW);
   check("kept out of drafts when they say so", (await S.listCases(V, {}, NOW)).cases[0].c.page.notes === false);
   await S.saveStudy(V, { id, notes: true }, {}, NOW);

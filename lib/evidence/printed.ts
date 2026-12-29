@@ -10,8 +10,6 @@
  */
 import { namesOff, withoutNames } from "../personName";
 import { nameOffAt, tableInternals as T, type Seed, type State } from "../table";
-import { isPlain } from "../mcp/apps";
-import { unclearedOn } from "../scan/clearedOnFile";
 import { clientLabelOf } from "./draft";
 import { toStandard } from "../industryMap";
 import type { FrozenDoc } from "../proposals/types";
@@ -69,7 +67,6 @@ const FACTS = [["industry", "industry", "industry"], ["size", "employees", "empl
  * member's seat. ChatGPT is not given one read from a job posting where the company has a listing not cleared for it
  * (lib/scan/cleared.ts), so that fact and its words in the label are left out. The case itself, and every other app's, stay.
  */
-export const forCaller = (seed: Seed, s: State, c: EvidenceCase): EvidenceCase => (isPlain() ? withoutListing(seed, s, c, unclearedOn(seed, s)) : c);
 export function withoutListing(seed: Seed, s: State, c: EvidenceCase, cut: { companies: ReadonlySet<string> }): EvidenceCase {
   if (!c.companyId || !cut.companies.has(c.companyId)) return c;
   const g = T.graph(seed, s);

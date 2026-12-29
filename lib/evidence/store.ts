@@ -16,7 +16,8 @@
  */
 import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
-import { asPrinted, forCaller } from "./printed";
+import { asPrinted } from "./printed";
+import { forCaller } from "./forCaller";
 import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { toStandard } from "../industryMap";
@@ -199,6 +200,16 @@ export function reviewOf(c: Pick<EvidenceCase, "quote" | "rn">): CaseReview | nu
   const r = c.rn?.review;
   const q = c.quote;
   return r && q && q.text === r.text && q.by === r.by && q.title === r.title ? r : null;
+}
+/**
+ * A quote said by someone who left the member a review on Revenue Nomad holds only what is public there (RN_CASES): words of that
+ * review, their name and their title as they stand on it. Null when the words are not in it.
+ */
+export function asReviewed<Q extends { text: string; by: string; title: string }>(c: Pick<EvidenceCase, "rn">, q: Q): Q | null {
+  const r = c.rn?.review;
+  const same = (a: string, b: string) => !!a.trim() && a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (!r || !(same(q.by, r.by) || q.text === r.text)) return q;
+  return r.text.includes(q.text) ? { ...q, by: r.by, title: r.title, where: "" } : null;
 }
 /** The numbers a Revenue Nomad case shows big: only while the sentence each stands in is still among the member's words. */
 export const bigOf = (c: Pick<EvidenceCase, "rn" | "answers">) => (c.rn?.big ?? []).filter((b) => c.answers.numbers.includes(b.from));
@@ -756,6 +767,7 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     if (o.page && casesOn()) work.page = { ...work.page, ...o.page };
     const seat = o.agent === undefined ? undefined : seatFor(work, seats);
     if (seat) applySeatRecord(work, seat);
+    if (casesOn() && work.quote) work.quote = asReviewed(work, work.quote) ?? { text: work.rn!.review!.text, by: work.rn!.review!.by, title: work.rn!.review!.title, where: "" };
     if (o.page && casesOn()) compose(work);
   };
   return T.mutate((s, seed) => {

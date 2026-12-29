@@ -16,7 +16,7 @@
  */
 import { loadSeed, loadState, tableInternals as T, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
-import { EvidenceProblem, caseParts, companyIdOf, evidenceOpen, usable } from "../evidence/store";
+import { EvidenceProblem, asReviewed, caseParts, companyIdOf, evidenceOpen, reviewOf, usable } from "../evidence/store";
 import { clientLabelOf } from "../evidence/draft";
 import { asPrinted, printer } from "../evidence/printed";
 import { EVIDENCE_LIMITS, FULL, NOT_YOURS, type EvidenceCase } from "../evidence/types";
@@ -199,6 +199,9 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
   }
   if (was && was !== c.clientName) {
     if (c.page) for (const k of ["brand", "asked", "does"] as const) delete c.page[k];
+    // A review of the work at the old client says nothing about this one.
+    if (reviewOf(c)) (delete c.quote, c.page && delete c.page.qsrc);
+    if (c.rn) delete c.rn.review;
   }
   if (c.companyId && c.page && !c.page.does) {
     const d = doesOf(seed, s, c.companyId);
@@ -209,6 +212,14 @@ function putClient(seed: Seed, s: State, me: Member, c: EvidenceCase, raw: unkno
 }
 
 const has = (p: Record<string, unknown>, k: string) => Object.prototype.hasOwnProperty.call(p, k) && p[k] !== undefined;
+
+/** A Revenue Nomad review is used as it stands there: words of it, never new ones under the reviewer's name. */
+function reviewed<Q extends { text: string; by: string; title: string }>(c: EvidenceCase, q: Q | null | undefined): Q | null {
+  if (!q) return null;
+  const r = asReviewed(c, q);
+  if (!r) throw new EvidenceProblem(`Use ${c.rn!.review!.by}’s own words from their Revenue Nomad review.`);
+  return r;
+}
 
 /** Fields sent, put on a copy of the case. */
 function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string, unknown>, nowMs: number): void {
@@ -229,7 +240,7 @@ function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string
   if (off.includes("wrong")) c.answers.problem = "";
   if (off.includes("did")) c.answers.did = "";
   if (has(p, "quote")) {
-    const q = quoteOf(p.quote);
+    const q = reviewed(c, quoteOf(p.quote));
     if (q) {
       c.quote = { text: q.text, by: q.by, title: q.title, where: q.where ?? c.quote?.where ?? "" };
       if (q.src) c.page.qsrc = q.src;
@@ -238,6 +249,7 @@ function put(seed: Seed, s: State, me: Member, c: EvidenceCase, p: Record<string
       delete c.page.qsrc;
     }
   }
+  if (has(p, "quote2") && c.page.quote2) c.page.quote2 = reviewed(c, c.page.quote2) ?? undefined;
   if (has(p, "label")) {
     const l = words(p.label, EVIDENCE_LIMITS.label);
     c.clientLabel = l || clientLabelOf(c);

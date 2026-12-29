@@ -192,7 +192,8 @@ export function readRnPage(html: string): PageBlock[] {
   const reviewOf = (r: Obj): PageReview | null => {
     const request = id(r.review_request_id);
     const name = label(r.reviewer_name, 80);
-    if (!request || !name) return null;
+    // Taken down, or not up yet: the page's data can hold it, its reader never sees it.
+    if (!request || !name || get(r, "removed") === true || (Object.prototype.hasOwnProperty.call(r, "published_at") && !at(r.published_at))) return null;
     const stars = Number(at(r.overall_rating));
     return {
       request,
