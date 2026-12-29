@@ -24,6 +24,25 @@ export function plain(raw: unknown): string {
     .trim();
 }
 
+/** A "<" with no ">" after it opens no tag. Left in, a long run of them is read again from each one to the end. */
+export const noOpenTag = (t: string) => {
+  const from = t.lastIndexOf(">") + 1;
+  return t.slice(0, from) + t.slice(from).replace(/</g, " ");
+};
+
+/** The most of one posting, tags and all, that is read. Real ones are a few thousand characters. */
+export const POSTING_CHARS = 60_000;
+/** Over this many "<" that open no tag is no posting's own words. Fewer stay as written: "< 10 hours a week". */
+const OPEN_TAGS = 100;
+/** A posting's text as a source sent it, cut before anything reads it, so no posting can hold up the web process. */
+export function postingText(raw: unknown): string {
+  const whole = String(raw ?? "");
+  let t = whole.slice(0, POSTING_CHARS);
+  // Not half a tag at the cut: its link is no part of the text.
+  if (whole.length > t.length && t.lastIndexOf("<") > t.lastIndexOf(">")) t = t.slice(0, t.lastIndexOf("<"));
+  return t.slice(t.lastIndexOf(">") + 1).split("<").length - 1 > OPEN_TAGS ? noOpenTag(t) : t;
+}
+
 function codePoint(n: number): string {
   try {
     return n > 31 ? String.fromCodePoint(n) : " ";
