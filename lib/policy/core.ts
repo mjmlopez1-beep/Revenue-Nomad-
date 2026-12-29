@@ -20,7 +20,7 @@
  * There was a version 1.8, with names in pods and in a member's own emails and without the steps part. It was never released, so nobody
  * agreed to it, and no page names it. In the code "1.8" marks what those words allow: a yes to 1.9 is a yes to that.
  */
-const RELEASED = "2026-12-30";
+const RELEASED = "2026-12-29";
 /**
  * The day a version starts for members who joined before it: the day after its release, so it is always posted before it takes
  * effect, and never before 1.12 does.
