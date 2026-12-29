@@ -79,16 +79,16 @@ async function main() {
   console.log("\n1. Every way of joining");
   const seat = claimToken("e_lphalcyoncfo");
   const page = await (await N.GET(new NextRequest(`http://localhost/api/table/names?t=${seat}`))).json().catch(() => ({})) as Any;
-  check("RN_POD_REACH off: the sign-up form and the claim page still name the version", (await front()) === "1.13" && (await t.claimPage(seat, null)).agree === "1.13" && t.joinAgree().agree === "1.13", page);
+  check("RN_POD_REACH off: the sign-up form and the claim page still name the version", (await front()) === "1.14" && (await t.claimPage(seat, null)).agree === "1.14" && t.joinAgree().agree === "1.14", page);
   const inviter = T.pubId(ID.LONG);
   const code = ((await me(TOK.LONG)).inviteCode ?? inviter) as string;
   const routes: [string, unknown, unknown, string][] = [
-    ["the join form", R, { join: { name: "Joina Formqa", agree: "1.13" } }, "a"],
-    ["an invite link", R, { join: { name: "Joinb Inviteqa", ref: code, agree: "1.13" } }, "b"],
-    ["a lead link (its join form, with who passed it)", R, { join: { name: "Joinc Leadqa", ref: code, sent: "proposal", agree: "1.13" } }, "c"],
-    ["the beta link", R, { join: { name: "Joind Betaqa", beta: { src: "x" }, agree: "1.13" } }, "d"],
-    ["a claim link, one seat", N, { op: "join", t: seat, name: "Joine Claimqa", agree: "1.13" }, "e"],
-    ["a claim link, one tap for the seats and set-up", N, { op: "activate", t: seat, name: "Joinf Tapqa", agree: "1.13" }, "f"],
+    ["the join form", R, { join: { name: "Joina Formqa", agree: "1.14" } }, "a"],
+    ["an invite link", R, { join: { name: "Joinb Inviteqa", ref: code, agree: "1.14" } }, "b"],
+    ["a lead link (its join form, with who passed it)", R, { join: { name: "Joinc Leadqa", ref: code, sent: "proposal", agree: "1.14" } }, "c"],
+    ["the beta link", R, { join: { name: "Joind Betaqa", beta: { src: "x" }, agree: "1.14" } }, "d"],
+    ["a claim link, one seat", N, { op: "join", t: seat, name: "Joine Claimqa", agree: "1.14" }, "e"],
+    ["a claim link, one tap for the seats and set-up", N, { op: "activate", t: seat, name: "Joinf Tapqa", agree: "1.14" }, "f"],
   ];
   for (const [say, route, body, k] of routes) {
     const email = `join-${k}@merlin-people.co`;
@@ -98,22 +98,22 @@ async function main() {
     const r = await call(route as never, b, `10.0.1.${k.charCodeAt(0)}`);
     const id = await byMail(email);
     const a = id ? await kept(id) : null;
-    check(`${say}: a new account, the version kept with when and how`, !!id && a?.v === "1.13" && a.how === "join" && a.at === new Date(now).toISOString() && a.google.length === 0 && (await isCovered(id!)), { r, a });
+    check(`${say}: a new account, the version kept with when and how`, !!id && a?.v === "1.14" && a.how === "join" && a.at === new Date(now).toISOString() && a.google.length === 0 && (await isCovered(id!)), { r, a });
   }
-  // A page opened before 1.13 came out names 1.9: that is what they agreed to, and they get all of it.
+  // A page opened before 1.14 came out names 1.9: that is what they agreed to, and they get all of it.
   await call(R as never, { join: { name: "Joing Opentabqa", email: "join-g@merlin-people.co", agree: "1.9" } }, "10.0.1.3");
   const tab = await byMail("join-g@merlin-people.co");
-  check("a sign-up page opened before 1.13: a new account that agreed to 1.9, and is covered", !!tab && (await kept(tab!))?.v === "1.9" && (await kept(tab!)).how === "join" && (await isCovered(tab!)), tab && (await kept(tab!)));
+  check("a sign-up page opened before 1.14: a new account that agreed to 1.9, and is covered", !!tab && (await kept(tab!))?.v === "1.9" && (await kept(tab!)).how === "join" && (await isCovered(tab!)), tab && (await kept(tab!)));
   await call(R as never, { join: { name: "Joinh Opentabqa", email: "join-h@merlin-people.co", agree: "1.10" } }, "10.0.1.4");
   const tab10 = await byMail("join-h@merlin-people.co");
   check("the same with a page that named 1.10", !!tab10 && (await kept(tab10!))?.v === "1.10" && (await isCovered(tab10!)));
   {
-    // What a version decides for one member, one line each: 1.13 takes nothing from anyone and gives a new member what 1.9 gives.
+    // What a version decides for one member, one line each: 1.14 takes nothing from anyone and gives a new member what 1.9 gives.
     const { recordsNow } = await import("../lib/policy/steps.ts");
     const at = "2026-12-29T00:00:00Z";
     const of = (v: string | null) => ({ grow: { agreed: v ? { m: { v, at, how: "join", google: [{ link: at, at }] } } : {}, changes: {} }, network: { m: { google: { connectedAt: at } } } }) as never;
     const says = (v: string | null) => [A.covered(of(v), "m"), A.googleCovered(of(v), "m"), recordsNow(of(v), "m", Date.parse(at) + 1), recordsNow(of(v), "m", Date.parse("2027-01-01T12:00:00Z"))].join();
-    check("a 1.7 member gains nothing but recorded steps from January 1, and a 1.10, 1.11, 1.12 or 1.13 member has exactly what a 1.9 member has", says(null) === "false,false,false,true" && says("1.7") === says(null) && says("1.9") === "true,true,true,true" && ["1.10", "1.11", "1.12", "1.13"].every((v) => says(v) === says("1.9")), ["1.7", "1.9", "1.10", "1.11", "1.13"].map(says));
+    check("a 1.7 member gains nothing but recorded steps from January 1, and a 1.10, 1.11, 1.12, 1.13 or 1.14 member has exactly what a 1.9 member has", says(null) === "false,false,false,true" && says("1.7") === says(null) && says("1.9") === "true,true,true,true" && ["1.10", "1.11", "1.12", "1.14"].every((v) => says(v) === says("1.9")), ["1.7", "1.9", "1.10", "1.11", "1.14"].map(says));
   }
   const callers = ["app/api/table/route.ts", "app/api/table/names/route.ts"].flatMap((f) => read(f).split("\n").filter((l) => /await joinMember\(/.test(l)));
   check("no caller makes an account without passing what the page named", callers.length === 3 && callers.every((l) => /(body\.join\.agree|body\.agree)\);/.test(l)), callers);
@@ -128,7 +128,7 @@ async function main() {
   const tab11 = await byMail("join-i@merlin-people.co");
   check("...and with one that named 1.11", !!tab11 && (await kept(tab11!))?.v === "1.11" && (await isCovered(tab11!)));
   const there = (await t.memberById(ID.LONG))!.email!;
-  await call(R as never, { join: { name: "Someone Elseqa", email: there, agree: "1.13" } }, "10.0.3.7");
+  await call(R as never, { join: { name: "Someone Elseqa", email: there, agree: "1.14" } }, "10.0.3.7");
   check("someone types an address that has an account: its member has agreed to nothing", !(await kept(ID.LONG)) && !(await S()).members.some((x: Any) => x.name === "Someone Elseqa"));
 
   console.log("\n2. A member from before");
@@ -140,7 +140,7 @@ async function main() {
     await t.buildView(TOK.LONG);
     check("and time passing is never a yes", !(await kept(ID.LONG)) && !(await isCovered(ID.LONG)) && !(await me(TOK.LONG)).pods.names);
     now -= 30 * 86_400_000;
-    const r = await t.perform(TOK.LONG, { type: "settings", agree: "1.13" } as never).then(() => "ok", (e: Error) => e.message);
+    const r = await t.perform(TOK.LONG, { type: "settings", agree: "1.14" } as never).then(() => "ok", (e: Error) => e.message);
     check("there is no way to send an agreement from inside", !(await kept(ID.LONG)), r);
   }
 
@@ -175,7 +175,7 @@ async function main() {
     for (const [where, on] of [["Settings", (v: boolean) => t.perform(TOK.LONG, { type: "settings", podNames: v } as never)], ["the pod", (v: boolean) => P.podAct(TOK.LONG, { op: "names", on: v } as never)]] as const) {
       await on(true);
       const k = await kept(OLD);
-      check(`turned on in ${where}: names show, kept as their yes to names alone`, (await reads(TOK.AWAY)).includes("Olga Beforemade") && k.how === "switch" && k.v === "1.13" && !(await isCovered(OLD)), k);
+      check(`turned on in ${where}: names show, kept as their yes to names alone`, (await reads(TOK.AWAY)).includes("Olga Beforemade") && k.how === "switch" && k.v === "1.14" && !(await isCovered(OLD)), k);
       await on(false);
       check(`off again in ${where}: the pod reads exactly what it did before, and the yes is gone whole`, (await reads(TOK.AWAY)) === newReads && JSON.stringify([(await kept(OLD)) ?? null, (await S()).pods.list[0].members.find((m: Any) => m.id === OLD).share]) === before, await kept(OLD));
     }
@@ -271,7 +271,7 @@ async function main() {
   check("without a version: no line", renderToStaticMarkup(React.createElement(JoinAgree, { on: undefined })) === "");
   check("each form sends the version only with its line", ["app/landing/JoinForm.tsx", "app/claim/Claim.tsx"].every((f) => /JoinAgree/.test(read(f)) && /agree/.test(read(f))));
   check("the switch says at that moment what shows, Google included, and that it can be turned off", W.NAMES_SWITCH.turnOn === "Your pods will see names of people you know, Google contacts included. Turn it off any time.", W.NAMES_SWITCH);
-  check("the policy was released, no day still to come (tomorrow at most until it is live), and starts for members who were here the day after, or with 1.12 if that is later", C.POLICY.starts === C.startOf(C.POLICY.released) && C.POLICY.starts > C.POLICY.released && C.POLICY.starts >= C.POLICY_112.starts && !C.policyStarted(C.POLICY.released) && C.policyStarted(C.POLICY.starts) && C.POLICY.released <= new Date(Date.now() + (C.POLICY.live ? 0 : 86_400_000)).toISOString().slice(0, 10) && C.POLICY.before.version === "1.7");
+  check("the policy was released, no day still to come (tomorrow at most until it is live), and starts for members who were here 3 days after", C.POLICY.starts === C.startOf(C.POLICY.released) && C.POLICY.starts > C.POLICY.released && C.POLICY.starts >= C.POLICY_112.starts && !C.policyStarted(C.POLICY.released) && C.policyStarted(C.POLICY.starts) && C.POLICY.released <= new Date(Date.now() + (C.POLICY.live ? 0 : 86_400_000)).toISOString().slice(0, 10) && C.POLICY.before.version === "1.7");
   const files = ["lib", "app"].flatMap((d) => (readdirSync(path.join(import.meta.dirname, "..", d), { recursive: true }) as string[]).filter((f) => /\.tsx?$/.test(f)).map((f) => `${d}/${f}`));
   const left = files.filter((f) => /RN_POLICY_NOTICE|policyNotice|PolicyNotice|AgreeScreen|agreeLater|policyLive/.test(read(f)));
   check("no code can send a policy notice or show an agree screen, whatever is set", files.length > 300 && left.length === 0 && !existsSync(path.join(import.meta.dirname, "../lib/policy/notice.ts")), left);
