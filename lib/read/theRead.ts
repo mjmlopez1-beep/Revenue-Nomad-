@@ -33,7 +33,8 @@ import { stageOf, strategy, type Hiring, type MatrixOut, type Stage } from "./ma
 import { sinceWords } from "../leaders/types";
 import { evergreenTitle, postingOld } from "../openings";
 import { openOnFile } from "../openNow";
-import { throughAnother } from "../oppKind";
+import { askLine } from "../noLink";
+import { forWhom, throughAnother, type ForWhom } from "../oppKind";
 import { seatCount } from "../evidence/seatCount";
 
 export interface RoleLine {
@@ -51,8 +52,13 @@ export interface RoleLine {
   fractional: boolean;
   /** In the member's function, or the function whose leader they sell to. */
   mine: boolean;
+  /** Listed here for somebody else (a recruiter's role for a client): in the company page's list, said as such, and never this company's own need. */
+  whom?: ForWhom;
   /** Listed for more than 180 days, or an open application (lib/openings.ts): named in the list, never said as hiring now. */
   old?: true;
+  /** No link to show (lib/noLink.ts): the line says who to ask, in `ask`. */
+  noLink?: true;
+  ask?: string;
   /** Where it is on file: the company's career page, or the weekly scan of job boards. */
   from: "careers" | "scan";
 }
@@ -182,7 +188,10 @@ export const readFn = (fn: string | null | undefined): string | null => (fn && f
 
 /* ---------- the open roles ---------- */
 
-/** Every open role on file: the career page's (full-time included) and the weekly scan's fractional ones. */
+/**
+ * Every open role on file: the career page's (full-time included) and the weekly scan's fractional ones. One the company only
+ * lists for somebody else carries `whom`, whatever RN_SITE_FACTS holds, and comes after the company's own.
+ */
 export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): RoleLine[] {
   const want = fn ? [fn, leadFnOf(fn)] : [];
   const out: RoleLine[] = [];
@@ -194,20 +203,20 @@ export function rolesOf(c: ReadIn["c"], fn: string | null, now = Date.now()): Ro
     out.push(r);
   };
   for (const e of c.engagements ?? []) {
-    // A role at somebody else (EngagementRec.quiet with its kind) is no need of this company's.
-    if (!openOnFile(e) || e.unseen || e.yours || (e.quiet && throughAnother(e.kind))) continue;
+    if (!openOnFile(e) || e.unseen || e.yours) continue;
+    const whom = forWhom(e.kind);
     const f = cellV(e.cells.function as { s: string; v?: string });
     // A rate never rides along in a title: the member reads a role's rate where the plan opens it.
     const t0 = cellV(e.cells.role as { s: string; v?: string });
     const t = (t0 ? t0.replace(/\s*\([^)]*(?:\$|€|£|\/(?:mo|hr|h|month|hour))[^)]*\)/gi, "").trim() : "") || (f ? `Fractional ${f} role` : "Fractional role");
     if (evergreenTitle(t0)) continue;
     const p = e.cells.posting as { s: string; v?: string } | undefined;
-    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), from: "scan" });
+    push({ title: t, fn: f, day: e.posted ?? e.opened ?? null, dayKind: e.posted ? "posted" : "seen", url: p?.s === "value" && p.v ? p.v : p?.s === "locked" ? "locked" : null, lead: leaderTitle(t) && !e.support, fractional: true, mine: !!f && want.includes(f), ...(postingOld(e.posted ?? e.opened, now, e.lastSeen) ? { old: true as const } : {}), ...(e.noLink ? { noLink: true as const, ask: askLine(e, c) } : {}), ...(whom ? { whom } : {}), from: "scan" });
   }
   for (const r of c.careers?.roles ?? []) {
     push({ title: r.title, fn: r.fn, day: r.day, dayKind: r.dayKind, url: r.url, lead: r.lead, fractional: FRACTIONAL.test(r.title) && !TEACHING_WORK.test(r.title), mine: !!r.fn && want.includes(r.fn), ...(r.old ? { old: true as const } : {}), from: "careers" });
   }
-  return out.sort((x, y) => Number(!!x.old) - Number(!!y.old) || Number(y.mine) - Number(x.mine) || flat(y.day).localeCompare(flat(x.day)));
+  return out.sort((x, y) => Number(!!x.old) - Number(!!y.old) || Number(!!x.whom) - Number(!!y.whom) || Number(y.mine) - Number(x.mine) || flat(y.day).localeCompare(flat(x.day)));
 }
 
 /** Crystal Ball's sales build at the company ("Posted its first full-time sales roles"), with its day, when it is the first. */
@@ -372,7 +381,8 @@ export function readOf(x: ReadIn): Read | null {
   const who = x.name ?? "This company";
   const word = fnWord(leadFnOf(fn));
   const leader = leaderStatus({ fn, c: x.c, now });
-  const roles = rolesOf(x.c, fn, now);
+  // The company's own roles only: one it lists for a client says nothing of what it needs.
+  const roles = rolesOf(x.c, fn, now).filter((r) => !r.whom);
   const needTip = needTipOf(roles, x.row, now);
   const h = hiringOf(roles, fn, x.c, x.row);
   const stage = stageOf(cellV(x.c.cells.employees as { s: string; v?: string }));
@@ -413,7 +423,7 @@ export function readOf(x: ReadIn): Read | null {
           : h.kind === "leader" && leader.state !== "hiring"
             ? `Also posted ${h.leadRole!.title}.`
             : "";
-  const roleSource = signal ? (signal.from === "careers" ? `their ${signal.dayKind === "posted" ? "job posting" : "careers page"}` : "the job posting") : sb ? "Crystal Ball" : null;
+  const roleSource = signal ? (signal.from === "careers" ? `their ${signal.dayKind === "posted" ? "job posting" : "careers page"}` : signal.noLink ? "the job listing" : "the job posting") : sb ? "Crystal Ball" : null;
   const situation: ReadLine = {
     label: "Situation",
     text: [leadBit, hireBit].filter(Boolean).join(" "),
@@ -593,7 +603,7 @@ export function readDraft(r: Read, now: number): ReadDraft {
   return {
     key: r.strategy.key,
     opener,
-    openerFact: opener && says ? { id: "t:read:signal", says, from: s?.from === "careers" ? "Their careers page" : s ? "The job posting" : "Crystal Ball", field: "read.signal" } : null,
+    openerFact: opener && says ? { id: "t:read:signal", says, from: s?.from === "careers" ? "Their careers page" : s ? (s.noLink ? "The job listing" : "The job posting") : "Crystal Ball", field: "read.signal" } : null,
     offer: r.strategy.words.offer,
     ask: r.strategy.words.ask,
     proof: r.proof,

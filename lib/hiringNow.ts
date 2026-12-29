@@ -23,6 +23,7 @@ import { functionOf } from "./tableFields";
 import { decidesFor, sizeOnFile } from "./decidesTitle";
 import { memberRecs, stateVersion, tableInternals as T, type MemberRecs } from "./table";
 import type { CompanyRec, EngagementRec } from "./tableTypes";
+import { askLine } from "./noLink";
 import { lastWrite } from "./readShare";
 import { pathsOn } from "./paths/place";
 import { foundFor } from "./paths";
@@ -337,6 +338,7 @@ export function wireRow(r: Row, warm: (pub: string) => number, nowMs = Date.now(
     fresh: newThisWeek(e, nowMs),
     warm: warm(c.id),
     posting: !locked && e.cells.posting?.s === "value" ? String(e.cells.posting.v) : null,
+    ...(e.noLink ? { noLink: true as const, ask: askLine(e, c) } : {}),
   };
 }
 

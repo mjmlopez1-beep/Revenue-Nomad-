@@ -87,7 +87,7 @@ export function rolesSince(infos: CoInfo[], fn: string | null, sinceIso: string 
   let n = 0;
   for (const i of infos)
     for (const e of i.engs) {
-      if (isFirm(i.c) || !isDemandRole(e) || shown(e.cells.function) !== own) continue;
+      if (e.earlier || isFirm(i.c) || !isDemandRole(e) || shown(e.cells.function) !== own) continue;
       const opened = Date.parse(e.openedAt ?? (e.opened ? `${e.opened}T00:00:00Z` : ""));
       if (Number.isFinite(opened) && opened > at) n++;
     }

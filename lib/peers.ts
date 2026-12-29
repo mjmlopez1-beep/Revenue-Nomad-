@@ -36,6 +36,7 @@ import { leadLandingOn } from "./landing";
 import { askOf, asksBy, asksTo, withJoinEmail } from "./growCore";
 import { ActionError, inviteCode, fractionalInternals as F, isAdmin, carriedAcross, committedVersion, isCommittedState, loadSeed, loadState, memberByToken, normName, tableInternals as T, type Member, type Seed, type State } from "./table";
 import { HIDDEN_COMPANY, REFERRAL_BONUS, functionOf } from "./tableFields";
+import { forWhom, type ForWhom } from "./oppKind";
 import { baseSteps, clientsWithout, fractionalRecords, recordSteps } from "./fractionals";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { handBack, runSliced } from "./radar/steps";
@@ -1370,6 +1371,8 @@ const WAY_MINE: Record<"know" | "fellow", string> = { know: "You know someone th
 const wayTheirs = (w: "know" | "fellow", first: string) => (w === "know" ? `${first} knows someone there.` : `${first} knows a fractional who worked there.`);
 
 /** The facts a referred lead shows (the page and its email): only the free facts, as anyone may see them. */
+/** What a passed lead says of the seat, alone or after "is": a role a recruiter lists for a client is never the recruiter's own hire. */
+export const leadSeatWords = (fn: string, whom: ForWhom | null) => (whom ? `Listing a fractional ${fn} role for ${whom}` : `Hiring a fractional ${fn} leader now`);
 function leadFactsOf(x: Ctx, coId: string, roleId: string | undefined): { facts: string[]; seat: string | null } {
   const c = x.g.companies.get(coId);
   if (!c) return { facts: [], seat: null };
@@ -1378,9 +1381,12 @@ function leadFactsOf(x: Ctx, coId: string, roleId: string | undefined): { facts:
   const hq = T.live(c, x.s, "hq");
   const facts = [ind, emp ? `${emp} people` : null, hq ? String(hq).split(",").slice(-1)[0]?.trim() || null : null].filter((v): v is string => !!v);
   const role = roleOf(x, roleId);
-  const firstRole = openRolesAt(x, coId).map((e) => roleOf(x, e.id)).find((r) => r?.fn);
-  const fn = role?.fn ?? firstRole?.fn ?? null;
-  return { facts, seat: fn && fn !== "Other" ? `Hiring a fractional ${fn} leader now` : null };
+  const open = openRolesAt(x, coId);
+  const first = open.find((e) => roleOf(x, e.id)?.fn);
+  const fn = role?.fn ?? (first ? roleOf(x, first.id)?.fn : null) ?? null;
+  const said = (role?.fn && roleId ? x.g.engagements.get(roleId) : undefined) ?? first;
+  const whom = said ? forWhom(T.oppOf(x.g, said, x.s, x.tracks).kind) : null;
+  return { facts, seat: fn && fn !== "Other" ? leadSeatWords(fn, whom) : null };
 }
 
 /**

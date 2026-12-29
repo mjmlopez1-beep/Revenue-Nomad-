@@ -450,7 +450,7 @@ function MoveCard({
         <span className="mv-label">Your move</span>
         {roleStep && role ? (
           <>
-            <span className="mv-do-t">Reply to the open role</span>
+            <span className="mv-do-t">{role.noLink ? m.title : "Reply to the open role"}</span>
             <p className="mv-role">
               <span className="mv-role-t">{role.title}</span>
               {roleTerms ? <span className="mv-role-f num">{roleTerms}</span> : null}
@@ -629,7 +629,7 @@ function WayIn({ m, companyId }: { m: Move; companyId: string }) {
             <span className="mv-who-s">{["The open role", when].filter(Boolean).join(" · ")}</span>
           </div>
         </div>
-        <p className="mv-who-line mv-quiet">{m.hidden ? "Its posting opens with the company." : way.posting === "locked" ? "Its posting is on file." : way.posting ? "Apply through its posting." : "No posting link on file."}</p>
+        <p className="mv-who-line mv-quiet">{way.ask ? `${way.ask}.` : m.hidden ? "Its posting opens with the company." : way.posting === "locked" ? "Its posting is on file." : way.posting ? "Apply through its posting." : "No posting link on file."}</p>
         <Find m={m} companyId={companyId} />
       </>
     );

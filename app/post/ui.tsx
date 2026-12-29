@@ -93,6 +93,8 @@ export interface Ui {
   fitsLocked?: (id: string) => boolean;
   /** A locked company with nothing on file (CompanyRec.empty): it opens for 0 credits on every plan, outside the day's opens and unlocks, up to EMPTY_OPENS_DAILY a day. */
   nothingAt?: (id: string) => boolean;
+  /** Every open role at the company has no link to show (lib/noLink.ts): its unlock never promises a job posting. */
+  noPostingAt?: (id: string) => boolean;
   /** The member holds this seat (EngagementRec.yours): only its holder adds facts about a seat. */
   holdsSeat: (engagementId: string) => boolean;
   /** Up to 3 empty facts at the company that owns this record (a company, engagement or person id). */
@@ -1325,9 +1327,13 @@ export const needsSpendConfirm = (cost: number) => cost > 0 && (cost >= 2 || !sp
 
 /** What opening a company shows, the same promise on its row and in the question before it (messaging audit M03). */
 export const COMPANY_WHAT = "this company's name, website, job posting and who held the seat";
-/** What an unlock opens, in the question before it (COMPANY_WHAT for a company). */
-export function spendWhat(t: FactRef): string {
-  if (t.field === "identity") return COMPANY_WHAT;
+/** The same, where no open role there has a link to show (lib/noLink.ts). */
+export const COMPANY_WHAT_NO_LINK = "this company's name, website, open roles and who held the seat";
+const companyWhat = (what: string) => what === COMPANY_WHAT || what === COMPANY_WHAT_NO_LINK;
+/** What an unlock opens, in the question before it (COMPANY_WHAT for a company). `noLink`: the role, or every open role at the company, has no link to show. */
+export function spendWhat(t: FactRef, noLink = false): string {
+  if (t.field === "identity") return noLink ? COMPANY_WHAT_NO_LINK : COMPANY_WHAT;
+  if (noLink && t.entity === "engagement" && (t.field === "posting" || t.field === "rate" || t.field === "hours")) return "this open role's posted rate and hours";
   if (t.entity === "contact" && (t.field === "name" || t.field === "title")) return "this person's name and title";
   if (t.entity === "contact" && t.field === "email") return "their email";
   if (t.entity === "contact" && t.field === "phone") return "their phone number";
@@ -1458,11 +1464,11 @@ export function SpendHost() {
     );
   return (
     <Anchored anchor={anchor} width={320} onClose={close} className="tp-spend" labelledBy={`tp-spend-${x.id}`}>
-      {x.what === COMPANY_WHAT ? (
+      {companyWhat(x.what) ? (
         <>
           {/* Opening a company: one verb, Open, and the same promise as its row (P11). */}
           <p className="tp-spend-q" id={`tp-spend-${x.id}`}>
-            Open this company for {plural(x.cost, "credit")}? You&apos;ll see its name, website, job posting and who held the seat.
+            Open this company for {plural(x.cost, "credit")}? You&apos;ll see its name, website, {x.what === COMPANY_WHAT ? "job posting" : "open roles"} and who held the seat.
           </p>
           <p className="tp-spend-after">
             <span className="num">{plural(after, "credit")}</span> left after.{x.noUndo ? null : ` ${PRICE_SAY.undo}`}
@@ -1497,7 +1503,7 @@ export function SpendHost() {
         </button>
         <button type="button" className="btn btn-pine" autoFocus disabled={x.busy} aria-busy={x.busy || undefined} onClick={() => answer(true)}>
           {/* Opening a company: the row's own words, "Open for 3 credits" (one verb, one price, LockedPair OPEN_FOR). */}
-          {!x.go && x.what === COMPANY_WHAT ? (
+          {!x.go && companyWhat(x.what) ? (
             <>
               Open for <span className="num">{plural(x.cost, "credit")}</span>
             </>

@@ -15,6 +15,7 @@ import type { ActionResult, EngagementRec, PersonRec } from "@/lib/tableTypes";
 import { seatGoing, seatUndated } from "@/lib/seatNow";
 import { SEAT_BUNDLE, NAME_HIDDEN, sourceWithDate } from "@/lib/tableFields";
 import { IconCheck, IconPlus, fmtMonth, post } from "../../../ui/shared";
+import { askLine } from "@/lib/noLink";
 import { AFTER_COMPANY, ENG_FIELDS, OPEN_ROLE_BUNDLE, seatBundled, seatMissingCount, shown } from "../../model";
 import { YourSeat, useUi } from "../../ui";
 import { RoleDate, statusText } from "../../RoleDate";
@@ -248,7 +249,7 @@ export function EngagementCard({ e, companyId, company, focus, coPeople = [], wa
   return (
     <div className={`tp-eng${focus ? " focus" : ""}`} id={`tp-d-${e.id}`}>
       <div className="tp-eng-top">
-        {e.opened ? <RoleDate e={e} /> : <span className="tp-src">{sourceWithDate(e.source, e.updatedAt)}</span>}
+        {e.opened ? <RoleDate e={e} /> : <span className="tp-src">{e.noLink ? "Job listing" : sourceWithDate(e.source, e.updatedAt)}</span>}
         {e.yours && <YourSeat id={e.id} />}
         {e.verified && (
           <span className="tp-verified">
@@ -262,10 +263,11 @@ export function EngagementCard({ e, companyId, company, focus, coPeople = [], wa
         id={e.id}
         cells={e.cells}
         fields={ENG_ROWS}
-        noAdd={vacant ? ["operator", "start", "end", "endReason", "reason", "whyNow", "sourced"] : shown(e.cells.status) !== "Ended" ? ["endReason"] : []}
+        noAdd={vacant ? [...(e.noLink ? ["posting"] : []), "operator", "start", "end", "endReason", "reason", "whyNow", "sourced"] : shown(e.cells.status) !== "Ended" ? ["endReason"] : []}
         labels={open ? { rate: "Posted rate", hours: "Posted hours" } : {}}
         render={{ function: fnRender, type: (v) => <span className="chip tp-fn">{v}</span>, status: statusText }}
         notes={{
+          ...(e.noLink && open ? { posting: <span className="tp-frow-note">{askLine(e, { name: company, hidden })}</span> } : {}),
           ...(closed ? { posting: <span className="tp-frow-note">Closed {closedOn(e)}</span> } : {}),
           // A name from public profiles nobody has verified: Verify beside it, and no label. While the member's own claim on it waits, the line under the seat says so instead.
           ...(opCell?.s === "value" && opCell.unverified && !e.claimWaiting ? { operator: <VerifyName engagementId={e.id} confirmed={!!opCell.iv} count={opCell.ver} /> } : {}),

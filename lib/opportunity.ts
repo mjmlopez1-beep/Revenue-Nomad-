@@ -20,6 +20,7 @@
  * Pure: no I/O, relative imports only. Reads only what the member can already see (a locked cell is locked here too).
  */
 import { companyHiringNow } from "./openNow";
+import { linkless } from "./noLink";
 import { ICP_KEYS, ICP_WORDS, fitCountWords, practiceFit, type FitFacts } from "./idealClient";
 import { GTM_FUNCTIONS as GTM_FNS, RN_EMPLOYEES, RN_REVENUE } from "./tableFields";
 import type { ClientMark, CompanyRec, EngagementRec, Icp, IcpKey } from "./tableTypes";
@@ -88,7 +89,7 @@ export type OppWay =
    */
   | { kind: "holder"; name: string | null; connected: boolean; fn?: string | null; unrelated?: true; now?: boolean; undated?: true; /** With `now` or `undated`: the member has been in touch with them (lib/paths/ties.ts peerAct). */ touched?: boolean }
   | { kind: "buyer"; name: string | null; title?: string | null }
-  | { kind: "role"; title?: string | null }
+  | { kind: "role"; title?: string | null; /** The role has no link to show (lib/noLink.ts). */ noLink?: true }
   | { kind: "none" };
 
 export interface OppIn {
@@ -333,7 +334,7 @@ function needPart(x: OppIn, s: SeatState, skip: OppSkip | null): OppPart {
   if (skip?.why === "held") return part("None", `A fractional still holds the ${fn} seat.`);
   if (s.open) {
     const role = cellV(s.open.cells.role);
-    return part("Strong", role ? `An open ${role} role is posted.` : `An open ${fn ? `${fn} ` : ""}role is posted.`);
+    return part("Strong", role ? `An open ${role} role is ${linkless(s.open) ? "listed" : "posted"}.` : `An open ${fn ? `${fn} ` : ""}role is posted.`);
   }
   // Several supporting hires and no leader on file: a potential leadership need, said only from what is on file.
   if (s.need) return part("Strong", `${s.need.lines[0]}. ${s.need.lines[1]}.`);
@@ -410,7 +411,7 @@ function wayPart(x: OppIn): OppPart {
     case "buyer":
       return part("Some", w.name ? `${w.name}${title(w.title)} decides. No tie to them yet.` : "Who decides is on file. No tie to them yet.");
     case "role":
-      return part("Some", "A posting to reply to. No person yet.");
+      return part("Some", w.noLink ? "An open role to ask about. No person yet." : "A posting to reply to. No person yet.");
     default:
       return part("None", "No path yet. A first note with no introduction.");
   }
@@ -459,7 +460,7 @@ function factsOf(x: OppIn, s: SeatState, parts: OppPart[]): { confirmed: OppFact
     const role = cellV(s.open.cells.role);
     const day = s.open.posted ?? s.open.opened ?? null;
     const scan = s.open.source === "Demand scan" || !!s.open.posted;
-    confirmed.push({ text: role ? `An open ${role} role is posted.` : `An open ${fn ? `${fn} ` : ""}role is posted.`, source: dated(scan ? "From the job posting" : "From a member's report", day) });
+    confirmed.push({ text: role ? `An open ${role} role is ${linkless(s.open) ? "listed" : "posted"}.` : `An open ${fn ? `${fn} ` : ""}role is ${linkless(s.open) ? "listed" : "posted"}.`, source: dated(linkless(s.open) ? "From the job listing" : scan ? "From the job posting" : "From a member's report", day) });
   }
   if (!s.open && s.need) confirmed.push({ text: `${s.need.lines[0]}.`, source: dated("From the job postings", s.need.newest) });
   const leads = x.c.leads ?? null;
@@ -518,6 +519,7 @@ export function nextOf(x: Pick<OppIn, "way" | "name" | "c">): OppNext {
     case "buyer":
       return { kind: "buyer", head: w.name ? `${w.name} decides at ${who}.` : `Who decides at ${who} is on file.`, line: "A first note, from confirmed facts only.", label: w.name ? `Write to ${first(w.name)}` : "Write to who decides" };
     case "role":
+      if (w.noLink) return { kind: "role", head: `${x.name ?? "This company"} has ${w.title ? `an open ${w.title} role` : "an open role"}.`, line: null, label: "Ask about the role" };
       return { kind: "role", head: `${x.name ?? "This company"} posted ${w.title ? `an open ${w.title} role` : "an open role"}.`, line: null, label: "Reply to the posting" };
     default:
       return { kind: "founder", head: `No warm path into ${who} yet.`, line: "A first note, from confirmed facts only.", label: "Write to the founder" };
@@ -571,7 +573,7 @@ export function wayOfMove(m: Pick<Move, "way">, me?: { function: string | null }
     return { kind: "holder", name: w.name, connected: !!w.member, fn: w.fn, ...(w.now ? { now: true } : w.undated ? { undated: true as const } : {}), ...(w.now || w.undated ? { touched: !!w.tie && w.tie !== "never" } : {}), ...(unrelated ? { unrelated: true as const } : {}) };
   }
   if (w.kind === "buyer") return { kind: "buyer", name: w.name, title: w.title };
-  if (w.kind === "role") return { kind: "role", title: w.title };
+  if (w.kind === "role") return { kind: "role", title: w.title, ...(w.noLink ? { noLink: true as const } : {}) };
   return { kind: "none" };
 }
 

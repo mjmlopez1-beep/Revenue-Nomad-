@@ -13,6 +13,7 @@
  * `off`: the onboarding presets the member took off in this browser (TradingPost presetsOff).
  * Server side only.
  */
+import { movedSince } from "./earlier";
 import { buildView, sealStats } from "./table";
 import { todayView } from "./today";
 import { radarView } from "./radar";
@@ -51,7 +52,7 @@ export async function firstPage(
   const first = list.first;
   // "Since your last visit": the companies they follow that changed, counted as the page counts them (on the previous visit's own text).
   const since = opts.since ? String(opts.since).slice(0, 40) : "";
-  const follows = since ? view.companies.filter((c) => c.following && c.updatedAt && c.updatedAt > since).length : undefined;
+  const follows = since ? view.companies.filter((c) => c.following && movedSince(c, since)).length : undefined;
   // Crystal Ball's address: the companies its list names come with the first screen, so the page draws from this read
   // instead of waiting for the whole table (owner audit 2026-12-10, PERF-1). The page still asks for the list itself
   // (?radar=1); this only carries the records its rows are matched to.

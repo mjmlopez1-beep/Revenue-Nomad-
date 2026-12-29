@@ -221,6 +221,10 @@ export interface EngagementRec {
    */
   openedAt?: string | null;
   closedAt?: string | null;
+  /** An older posting Merlin found late: an open role like any other, which no list or count calls new. */
+  earlier?: true;
+  /** It has no link to a posting on file (lib/noLink.ts): the company is asked about it, and nothing says there is a posting to open. */
+  noLink?: true;
   /** The ISO day the job board says the role was posted, when it gives one. */
   posted?: string | null;
   /** ISO time a scan last saw the posting listed. */
@@ -317,6 +321,8 @@ export interface CompanyRec {
   /** Fact counts across the company, its engagements and people. */
   facts: { known: number; locked: number; missing: number };
   updatedAt: string | null;
+  /** Its newest facts came with an older posting the scan found late: not new since anyone's last visit. */
+  earlier?: true;
   /**
    * When Merlin last checked anything at this company (ISO): the newest of a fact added or changed, its website or team
    * page read, and an open role seen on its board. The record says "Checked 3 days ago". Left out when none is on file.

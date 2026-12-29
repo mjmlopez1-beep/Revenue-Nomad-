@@ -31,7 +31,7 @@ import type { KnownPersonView } from "@/lib/paths/types";
 import { FOUND_NOTE, COMPANY_PRICE_SAY, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { CompanyLogo, IconChevron, IconExternal, IconX, hrefFor, post, useToast, val } from "../../ui/shared";
 import { noteOpened } from "../opened";
-import { COMPANY_GTM, fitReason, fnGap, namedFn, shown, type CoInfo, type SeatInfo, isDemandRole } from "../model";
+import { COMPANY_GTM, fitReason, fnGap, noPostingHere, namedFn, shown, type CoInfo, type SeatInfo, isDemandRole } from "../model";
 import { Pro, useUi } from "../ui";
 import { planPrice } from "../price";
 import { planKind, proOpensUsed } from "../display";
@@ -515,7 +515,7 @@ export function CompanyRecord(props: CompanyRecordProps) {
             <section className="co-card" aria-labelledby="co-roles-h">
               <div className="co-card-h">
                 <h2 id="co-roles-h">Open roles{rolesN ? ` · ${rolesOpen} open${rolesN > rolesOpen ? `, ${rolesN - rolesOpen} closed` : ""}` : ""}</h2>
-                <span className="co-sub">{c.hidden ? "Titles, functions and dates are free. The job posting, posted rate and hours open with the company." : "The job posting, posted rate and hours came with the company. No extra credit."}</span>
+                <span className="co-sub">{noPostingHere(i) ? "" : c.hidden ? "Titles, functions and dates are free. The job posting, posted rate and hours open with the company." : "The job posting, posted rate and hours came with the company. No extra credit."}</span>
               </div>
               {rolesN === 0 ? <p className="co-sub">No fractional role is posted here now. Follow the company and Merlin tells you when one is.</p> : <RolesTable i={i} onTab={go} />}
               <RolesNote i={i} />

@@ -14,6 +14,7 @@
  * one confirm, one button.
  */
 import { NextStepSheet } from "../ui3/NextStep";
+import { forWhom, throughWords } from "@/lib/oppKind";
 import { useRecord } from "../ui3/recordStore";
 import { chipCount } from "@/lib/countRules";
 import { Loading } from "../states";
@@ -65,6 +66,8 @@ const seatSub = (r: Row) => {
   const e = r.e!;
   const role = e.cells.role?.s === "value" ? e.cells.role.v : e.cells.function?.s === "value" ? `${e.cells.function.v} seat` : "A fractional seat";
   const start = e.cells.start?.s === "value" ? e.cells.start.v : null;
+  const whom = forWhom(e.kind);
+  if (whom && isDemandRole(e)) return `${role} ${throughWords(r.i.c.hidden ? null : r.i.c.name, whom)}, an open role`;
   return `${role} at ${r.i.c.hidden ? "this company" : r.i.c.name}${start ? `, from ${monthWords(start)}` : isDemandRole(e) ? ", an open role" : ""}`;
 };
 

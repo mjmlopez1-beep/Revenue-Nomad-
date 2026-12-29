@@ -409,7 +409,7 @@ export function NoteSheet({
                 : to
                   ? `No email yet for ${first}.`
                   : facts.kind === "roleCold" || m.open
-                    ? `${hiringManager(m.open?.title ?? facts.role)}. Copy the note and send it where the posting says.`
+                    ? `${hiringManager(m.open?.title ?? facts.role)}. ${m.open?.noLink ? "Copy the note, or find who decides first." : "Copy the note and send it where the posting says."}`
                     : "Nobody named here yet. Copy the note, or find who decides first."}
             </span>
           )}

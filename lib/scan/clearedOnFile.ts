@@ -51,7 +51,7 @@ export function unclearedOn(seed: Seed, s: State): Uncleared {
     const co = g.companies.get(e.companyId);
     const title = (T.live(e, s, "role") ?? "").trim().toLowerCase();
     // Only a role whose every source is on file (RoleTrack.everListed): its title and rate may be from a board that lists it no longer.
-    if (t?.everListed?.length && sourceCleared({ source: t.source, sources: t.everListed, url: t.url, urls: [...(t.urls ?? []), T.live(e, s, "posting")], site: co ? T.live(co, s, "website") : null })) {
+    if (t?.everListed?.length && sourceCleared({ source: t.source, sources: t.everListed, url: t.url, hiddenUrl: t.hiddenUrl, urls: [...(t.urls ?? []), T.live(e, s, "posting")], site: co ? T.live(co, s, "website") : null })) {
       if (open && title) cleared.push({ co: e.companyId, title });
       continue;
     }
@@ -81,7 +81,7 @@ function seatAlone(e: EngagementRec): EngagementRec {
   const cells: EngagementRec["cells"] = { ...e.cells, posting: EMPTY };
   for (const f of ["rate", "hours", "role"]) if (given(e, cells[f])) cells[f] = EMPTY;
   if (shown(cells.status) === "Open role") cells.status = EMPTY;
-  const { opened: _o, closed: _c, openedAt: _oa, closedAt: _ca, posted: _p, lastSeen: _l, unseen: _u, kind: _k, kindWhy: _w, through: _t, reportsTo: _r, quiet: _q, ...rest } = e; // eslint-disable-line @typescript-eslint/no-unused-vars
+  const { opened: _o, closed: _c, openedAt: _oa, closedAt: _ca, posted: _p, lastSeen: _l, unseen: _u, noLink: _n, earlier: _e, kind: _k, kindWhy: _w, through: _t, reportsTo: _r, quiet: _q, ...rest } = e; // eslint-disable-line @typescript-eslint/no-unused-vars
   return { ...rest, ...(e.source === "Demand scan" ? { source: "Member added" } : {}), cells };
 }
 

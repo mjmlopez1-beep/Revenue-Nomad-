@@ -166,7 +166,7 @@ console.log("\n5. Opening a company: one confirm, one verb");
   const tg = code("app/post/ui3/Targets.tsx");
   check("Companies' Free row says 'Open for 2 credits'", /\{freeCompanyNow\(c\.me\) \? "Open free" : OPEN_FOR\}/.test(tg) && /label=\{OPEN_FOR\}/.test(tg));
   const ui = code("app/post/ui.tsx");
-  check("the question's button says the same words, 'Open for N credits'", /!x\.go && x\.what === COMPANY_WHAT \?/.test(ui) && /Open for <span className="num">\{plural\(x\.cost, "credit"\)\}<\/span>/.test(ui));
+  check("the question's button says the same words, 'Open for N credits'", /!x\.go && companyWhat\(x\.what\) \?/.test(ui) && /companyWhat = \(what: string\) => what === COMPANY_WHAT \|\| what === COMPANY_WHAT_NO_LINK;/.test(ui) && /Open for <span className="num">\{plural\(x\.cost, "credit"\)\}<\/span>/.test(ui));
   check("the question asks 'Open this company for N credits?'", /Open this company for \{plural\(x\.cost, "credit"\)\}\?/.test(ui));
   check("the pair (Free, fits) spends with no second popover on top of its own", /asked: true/.test(code("app/post/LockedPair.tsx")));
   check("the first-visit card on Free says 'Open for 2 credits' too", /\{freeOpen \? "Open your first company" : OPEN_FOR\}/.test(code("app/post/workbench/CompaniesWorkbench.tsx")));

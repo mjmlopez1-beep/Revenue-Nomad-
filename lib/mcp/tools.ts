@@ -22,6 +22,7 @@
  * - an end month that only says the seat is still going is free (the server shows it).
  * Results are small JSON objects with each record's public id for follow-up calls.
  */
+import { NO_LINK } from "../noLink";
 import { firstOrFormer } from "../formerName";
 import { roleStateWords } from "../openNow";
 import { INVESTOR_REL_WORDS } from "@/lib/investors/types";
@@ -43,7 +44,7 @@ import { clientAt, fitCount, fitFor } from "@/app/post/ui3/model";
 const IDEAL_OUT: Record<IcpKey, string> = { industries: "industries", sellsTo: "sells_to", customerSize: "customer_size", businessModel: "business_model", motion: "sales_motion", revenue: "revenue", employees: "employees", dealSize: "deal_size", salesCycle: "sales_cycle", countries: "countries" };
 import { CUSTOMER_SIZES, SELLS_TO_MAX, picksOf, PERSON_BUNDLE, FUNCTIONS, PRICING_MODELS, RN_DEAL_SIZES, RN_EMPLOYEES, RN_INDUSTRIES, RN_MOTIONS, RN_REVENUE, RN_SALES_CYCLES, BUSINESS_MODELS, OWNERSHIP_TYPES, WHY_NOW, END_REASONS, ENGAGEMENT_TYPES, HIRE_REASONS, SOURCED_VIA, STATUSES, RELATIONSHIPS, type Entity } from "../tableFields";
 import {
-  EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTierOf, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, leftWhy, repeatHirer, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
+  EMPTY_FILTERS, activeCount, countryOf, deriveAll, fitReason, fitTierOf, friendlyCo, hireOfRow, hiredOn, icpEmpty, icpLabel, isOpenRole, lastClosedPosting, leftWhy, repeatHirer, lockedInEngagement, lockedOf, mySeats, possibleWhy, revenueFitOf, revenueLine, revenueRangeOf, rowsFor, shown,
   fullTimeLead,
   type CoInfo, type FactRef, type Filters, type SortKey, isDemandRole, isLiveRole,
 } from "@/app/post/model";
@@ -85,7 +86,7 @@ import { readOf, readWire } from "../read/theRead";
 import { closestCase, resultWords } from "../evidence/closest";
 import type { RadarRow } from "../radar/types";
 import { isFullTimeRole, roleKey } from "../matchRules";
-import { countsAsDemand, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
+import { companyHiring, countsAsDemand, forWhom, groupOf, kindLabel, networkGroupTitle } from "../oppKind";
 import { seatGoing, seatUndated } from "../seatNow";
 import { MORE_MOVES_LINE, buyerWhat, findBuyer, hiredWords, isBuyer, knowLine, moveWithoutPerson, type FindBuyer } from "../moves";
 import { decidesFor, sizeOnFile } from "../decidesTitle";
@@ -234,11 +235,14 @@ export function fitWhy(i: CoInfo): string {
     case "Past seat":
       return f.fractional || !f.services ? (seatLately(i) ? "A past fractional seat is on file." : "A past fractional seat is on file, none in the last two years.") : "A fractional firm named it as a client for a fractional service (not a leadership seat), so it has worked with fractionals before.";
     case "Posting closed":
-      return "A job posting here came down with nobody named in the seat. They went looking, but no hire is on file.";
+      return lastClosedPosting(i)?.noLink
+        ? "An open role here closed with nobody named in the seat. They went looking, but no hire is on file."
+        : "A job posting here came down with nobody named in the seat. They went looking, but no hire is on file.";
     case "Full-time only":
       return "Only full-time seats are on file, no fractional hire yet.";
     // A posting that no longer says they are hiring, an unconfirmed seat, a record that is no leader's seat: said as what it is.
     case "Posting on file":
+    case "Role on file":
     case "Unconfirmed seat":
     case "Seat on file":
       return leftWhy(i);
@@ -440,7 +444,7 @@ export function seatOut(e: EngagementRec, i: CoInfo, mv: MemberView, base = publ
   return {
     id: e.id,
     // Open by the one rule (lib/openNow.ts); a posting still on file that is not open now says so, never "Open role".
-    ...(isDemandRole(e) ? { open_role: true } : {}),
+    ...(isDemandRole(e) ? { open_role: true, ...(forWhom(e.kind) ? { listed_for: `${forWhom(e.kind)}, never this company's own hire` } : {}) } : {}),
     ...(e.yours ? { yours: true } : {}),
     ...facts,
     ...creditOf(facts.posting),
@@ -940,7 +944,7 @@ function* roleSteps(mv: MemberView, a: RoleArgs): Steps<OpenRoles> {
       const key = roleKey(i.c.id, shown(e.cells.role), shown(e.cells.function));
       if (seen.has(key)) continue;
       const at = e.openedAt ?? e.opened ?? "";
-      if (since && (!at || at < since)) continue;
+      if (since && (!at || at < since || e.earlier)) continue;
       if (!alertMatches(alert, roleFacts(i, e))) continue;
       seen.add(key);
       (demand ? out : network).push({ i, e, at });
@@ -957,7 +961,8 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
     ROLE_BUNDLE.includes(f) ? lockedRole : LOCKED,
   );
   if (!facts.posted_rate) facts.posted_rate = NO_RATE;
-  if (!facts.posting) facts.posting = NO_POSTING;
+  if (e.noLink) Object.assign(facts, { posting: null, posting_note: NO_LINK });
+  else if (!facts.posting) facts.posting = NO_POSTING;
   const proRate = e.cells.rate?.s === "locked" && !!e.cells.rate.pro;
   const rate = (e.cells.rate?.s === "locked" && !proRate) || e.cells.rate?.s === "value";
   const missing = i.c.hidden ? notOnFile(i) : undefined;
@@ -971,7 +976,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
     ...creditOf(facts.posting),
     // What kind of opportunity it is when not a direct client's (lib/oppKind.ts): "Through {intermediary}" on a confirmed
     // engagement, else the network, firm, marketplace or staffing firm that posted it. Added fields only.
-    ...(e.kind ? { kind: e.kind, kind_label: kindLabel(e.kind, i.c.hidden ? null : e.through), counts_as_hiring: countsAsDemand(e.kind), ...(e.kindWhy ? { kind_reason: e.kindWhy } : {}) } : {}),
+    ...(e.kind ? { kind: e.kind, kind_label: kindLabel(e.kind, i.c.hidden ? null : e.through), counts_as_hiring: companyHiring(e.kind), ...(e.kindWhy ? { kind_reason: e.kindWhy } : {}) } : {}),
     ...(e.opened ? { listed_since: dayOfIso(e.openedAt ?? e.opened) } : {}),
     ...(e.posted ? { posted: e.posted } : {}),
     ...(e.unseen ? { note: "Not seen in the last scan of its job board, so it may have closed." } : {}),
@@ -986,7 +991,7 @@ export function roleOut(i: CoInfo, e: EngagementRec, mv?: MemberView): ToolOut {
         }
       : lead
         ? {
-            cost: `1 credit opens ${e.cells.posting?.s === "locked" ? "the job posting" : "what the posting gave"}${rate ? " and the posted rate" : proRate ? `. ${RATES_PRO}` : ". No rate was posted"}`,
+            cost: `1 credit opens ${e.cells.posting?.s === "locked" ? "the job posting" : e.noLink ? "what is on file for this role" : "what the posting gave"}${rate ? " and the posted rate" : proRate ? `. ${RATES_PRO}` : ". No rate was posted"}`,
             call: { entity: "seat", id: e.id, field: lead },
           }
         : "nothing locked" }, i.c.hidden ? { hidden_note: LOCKED_COMPANY_PLAIN } : {}),
@@ -1950,7 +1955,8 @@ export async function todaysMoves(ctx: Ctx): Promise<ToolOut> {
                   kind: "an open role",
                   title: way.title,
                   ...(way.since ? { listed: way.since } : {}),
-                  posting: way.posting === "locked" ? lockSay(LOCKED_ROLE, IN_THE_APP) : way.posting ?? (m.hidden ? "opens with the company" : "No posting link on file"),
+                  ...(way.noLink ? { posting_note: NO_LINK } : {}),
+                  posting: way.noLink ? null : way.posting === "locked" ? lockSay(LOCKED_ROLE, IN_THE_APP) : way.posting ?? (m.hidden ? "opens with the company" : "No posting link on file"),
                   ...creditOf(way.posting),
                 }
               : { kind: "nothing on file yet", next: "The member can add who they know there on Merlin and earn a credit." },

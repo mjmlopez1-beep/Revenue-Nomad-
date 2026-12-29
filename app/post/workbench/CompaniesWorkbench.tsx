@@ -36,7 +36,7 @@ import { PassSheet } from "../PeerSheets";
 import { useLayout, store } from "../hooks";
 import {
   fitsIcp, icpSourceWords,
-  EMPTY_FILTERS, TABS, absolutePlace, activeCount, applyFilters, bandRange, criteriaOf, icpEmpty, possibleTag, possibleWhy, revenueFirst, revenueFitOf, rowsFor, sortFor, sortRows, withIcpSpelled,
+  EMPTY_FILTERS, TABS, absolutePlace, activeCount, applyFilters, bandRange, criteriaOf, icpEmpty, noPostingHere, possibleTag, possibleWhy, revenueFirst, revenueFitOf, rowsFor, sortFor, sortRows, withIcpSpelled,
   type CoInfo, type Filters, type RecordType, type Row, type SortKey, type Tab,
 } from "../model";
 import { useUi, type AppPage } from "../ui";
@@ -378,7 +378,7 @@ export function CompaniesWorkbench({ view, infos, me, openCompany, openPage, ask
                 <strong>{cappedCount(live.proOpens?.of)}</strong>
               ) : (
                 <>
-                  <strong>{freeOpen ? "Free to open on your trial." : `${COMPANY_PRICE} credits.`}</strong> You see its name, website, job posting and who held the seat.
+                  <strong>{freeOpen ? "Free to open on your trial." : `${COMPANY_PRICE} credits.`}</strong> You see its name, website, {noPostingHere(heroRow.i) ? "open roles" : "job posting"} and who held the seat.
                 </>
               )}
             </span>

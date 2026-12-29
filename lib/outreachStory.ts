@@ -25,7 +25,7 @@ import type { CompanyRec, EngagementRec } from "./tableTypes";
 import type { RadarRow } from "./radar/types";
 import { readDraft, readOf, type ReadDraft } from "./read/theRead";
 import { openOnFile, openRoleNow } from "./openNow";
-import { isRecruiterTitle } from "./oppKind";
+import { forWhom, isRecruiterTitle, type ForWhom } from "./oppKind";
 import { seatCount } from "./evidence/seatCount";
 import { closestCases } from "./evidence/closest";
 
@@ -58,6 +58,8 @@ export interface Trigger {
    * the note never states it. Seat ends, seat years and past hires are always private, flag or not.
    */
   private?: boolean;
+  /** An open role the company lists for somebody else (lib/oppKind.ts forWhom): the note asks a recruiter about it, never about their own hire. */
+  whom?: ForWhom;
 }
 
 /** A case study from the member's Evidence Bank, as anyone may read it (the client's label unless they named the client). */
@@ -385,7 +387,7 @@ export function companyStory(c: CompanyRec, row: RadarRow | null | undefined, fn
       if (!openRoleNow(e, nowMs) || isRecruiterTitle(title) || !mine(f)) continue;
       // Public only when a posting shows it (the demand scan, or a posting link on file): else a member told the exchange.
       const pub = e.source === "Demand scan" || !!cellV(e.cells.posting);
-      out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f && f !== "Other" ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }) });
+      out.push({ id: `t:role:${e.id}`, kind: "role", fn: f, title: title ?? (f && f !== "Other" ? `Fractional ${f}` : null), day: pub ? e.posted ?? null : null, hours: hoursWords(cellV(e.cells.hours)), from_label: pub ? "An open role" : "An open role a member added", field: `seat:${e.id}`, ...(pub ? {} : { private: true }), ...(forWhom(e.kind) ? { whom: forWhom(e.kind)! } : {}) });
       continue;
     }
     const start = cellV(e.cells.start);
@@ -518,6 +520,7 @@ function leadClause(t: Trigger, nowMs: number): string {
   const fn = t.fn ?? "fractional";
   switch (t.kind) {
     case "role":
+      if (t.whom) return `With the ${roleNoun(t)} you list for ${t.whom} open${d ? ` since ${d}` : ""}`;
       return `With your ${roleNoun(t)} open${d ? ` since ${d}` : ""}`;
     case "leaderLeft":
       return `Since your ${fn} leader moved on${d ? ` in ${d}` : ""}`;
@@ -542,6 +545,7 @@ function plainNow(t: Trigger, nowMs: number): string {
   const fn = t.fn ?? "fractional";
   switch (t.kind) {
     case "role":
+      if (t.whom) return `I'm writing because you list the ${roleNoun(t)} for ${t.whom}${d ? `, open since ${d}` : ""}.`;
       return `I'm writing because your ${roleNoun(t)} is open${d ? `, listed ${d}` : ""}.`;
     case "leaderLeft":
       return `I'm writing because your ${fn} leader moved on${d ? ` in ${d}` : ""}.`;
@@ -565,6 +569,7 @@ function bridgeLine(t: Trigger, fn: string | null): string {
   const focus = focusOf(fn);
   switch (t.kind) {
     case "role":
+      if (t.whom) return `For a company filling that seat, my guess is the first thing to protect is ${focus}.`;
       return `While the search runs, my guess is the first thing to protect is ${focus}.`;
     case "leaderLeft":
       return `In a gap like this, my guess is the first thing to slip is ${focus}.`;
@@ -636,7 +641,7 @@ function askLine(i: StoryIn, t: Trigger | null): { text: string; cites: string[]
     return { text: `Would you be open to introducing me to ${i.meet ?? `whoever leads ${fn ?? "this"}${where}`}? I can send a short note you can forward.`, cites: ["ask"] };
   }
   // Never the hours on file (a posting's or a past seat's): a generic part-time offer.
-  if (t && t.kind === "role" && !isPrivate(t)) return { text: i.me.proof?.newer && PART_TIME.test(flat(t.title)) ? FOR_THE_ROLE : `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };
+  if (t && t.kind === "role" && !isPrivate(t)) return { text: t.whom || (i.me.proof?.newer && PART_TIME.test(flat(t.title))) ? FOR_THE_ROLE : `If a part-time version could cover it while you hire, ${PLAN}`, cites: ["ask"] };
   return { text: `If a few hours a week would help, ${PLAN}`, cites: ["ask"] };
 }
 
@@ -722,7 +727,7 @@ export function storyNote(i: StoryIn): StoryResult {
   const ask0 = askLine(i, t);
   const ask: StoryLine = { part: "ask", text: ask0.text, cites: ask0.cites };
   const co = i.company.name ?? "your team";
-  const roleSubject = t && t.kind === "role" && !stage ? `Your ${roleNoun(t)}` : null;
+  const roleSubject = t && t.kind === "role" && !stage ? (t.whom ? `The ${roleNoun(t)} you list` : `Your ${roleNoun(t)}`) : null;
   const subject = i.mode === "intro" ? `An introduction at ${co}?` : roleSubject ?? (fn ? `${fn} at ${co}` : `A thought for ${co}`);
   const build = (angle: Story["angle"], lines: StoryLine[]): Story => {
     // Keep it under 110 words: the bridge goes first, never the trigger, the proof or the ask.
@@ -793,6 +798,7 @@ function newsLine(t: Trigger, nowMs: number): string {
   const d = dayWords(t.day, nowMs);
   switch (t.kind) {
     case "role":
+      if (t.whom) return `the ${roleNoun(t)} you list for ${t.whom} opened${d ? ` on ${d}` : ""}`;
       return `your ${roleNoun(t)} opened${d ? ` on ${d}` : ""}`;
     case "leaderLeft":
       return `your ${t.fn ?? ""} leader moved on`.replace("  ", " ");
