@@ -684,7 +684,9 @@ export interface Me {
   /** Who's looking in Crystal Ball (RN_VISITORS, lib/visitors). Left out while it is off, and until Revenue Nomad's site was first heard from. */
   visitors?: true;
   /** The new Who's looking page and its card on Home (RN_LOOK2). `later`: they said Not now to the card in the last 30 days. Left out while it is off. */
-  look2?: { later: boolean };
+  look2?: { later: boolean; /** The new card on Home (RN_LOOK_HOME). */ home?: true };
+  /** Somebody wrote from one of their public pages (RN_PROOF_LEADS, lib/proof/leads.ts). Left out when nobody did. */
+  pageLeads?: true;
   /** Likeness is read by the new rule (RN_LIKE2, lib/like.ts). Left out while it is off. */
   like2?: true;
   /** Admins only, from the switch on: the Data page's card, with the line for the site. */
@@ -1755,7 +1757,7 @@ export type Action =
    * (false), only while RN_UI2 is optin; `stripOff` dismisses a page's "what this page is for"
    * strip and `stripOn` brings it back (Profile.stripsOff).
    */
-  | { type: "settings"; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
+  | { type: "settings"; /** Who's looking on Home (lib/visitors/home.ts): a card's Not now (`on`) or its Undo, and a lead that was answered. */ lookOffer?: { id: string; on: boolean }; leadDone?: string; digest?: boolean; messageEmail?: boolean; peerEmail?: boolean; inviteMonthly?: boolean; podPicks?: boolean; names?: boolean; podNames?: boolean; steps?: boolean; yesBack?: string; /** The name of the words on the card (lib/policy/yeses.ts ASKED). */ yesAgain?: string; /** From a page left open since Home had a card: nothing is done with them. */ changesShown?: string[]; changesClosed?: string[]; partners?: boolean; fractionals?: boolean; nameHidden?: boolean; sightShare?: boolean; headline?: string; city?: string; leads?: boolean; sentWith?: boolean; radar?: boolean; radarEmail?: "daily" | "twice" | "weekly" | "off"; radarSlack?: boolean; ui2?: boolean; stripOff?: string; stripOn?: string; ui3?: boolean; ui3Save?: { id: string; on: boolean }; ui3Hide?: { id: string; on: boolean }; lookLater?: boolean; keepsakeSeen?: string[]; rnProfile?: string }
   /**
    * Fractionals: "Unlock · 1 credit" on a fractional not on Merlin yet (FractionalRec.id). The same
    * purchase as who held one of their seats: every seat of theirs then shows who held it, with the role.

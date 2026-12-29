@@ -1,0 +1,65 @@
+"use client";
+/** Public pages somebody reported (lib/proof, RN_CASE_PAGES), a page in Controls: which page, why and when, never by whom. One tap takes a page down for everyone. */
+import { useEffect, useState } from "react";
+import type { ReportRow } from "@/lib/proof/store";
+import { shortDay } from "@/lib/pipeline";
+import { useToast } from "../../ui/shared";
+import { Tab } from "./Portal3";
+
+const ask = async (body?: unknown): Promise<{ reports?: ReportRow[]; error?: string }> => {
+  const r = await fetch("/api/admin/proof", body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : { cache: "no-store" }).catch(() => null);
+  return ((await r?.json().catch(() => null)) as { reports?: ReportRow[]; error?: string } | null) ?? { error: "That didn't go through. Try again." };
+};
+export function PagesReported() {
+  const toast = useToast();
+  const [v, setV] = useState<ReportRow[] | null>(null);
+  const [off, setOff] = useState(false);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => void ask().then((r) => (r.reports ? setV(r.reports) : setOff(true))), []);
+  const settle = async (r: ReportRow, op: "keep" | "remove" | "back", say: string) => {
+    setBusy(true);
+    const y = await ask({ id: r.id, op });
+    setBusy(false);
+    if (!y.reports) return toast(y.error!, true);
+    setV(y.reports);
+    toast(say);
+  };
+  if (off) return <p className="a3-mut">Public pages are off.</p>;
+  if (!v) return <p className="a3-mut" role="status">Loading</p>;
+  if (!v.length) return <p className="a3-mut">Nobody reported a page.</p>;
+  const btn = (r: ReportRow, op: "keep" | "remove" | "back", t: string, say: string) => (
+    <button type="button" className={`m-btn ${op === "remove" ? "m-btn-primary" : "m-btn-secondary"}`} disabled={busy} onClick={() => void settle(r, op, say)}>
+      {t}
+    </button>
+  );
+  return (
+    <>
+      {[...v].sort((a, b) => Number(b.status === "open") - Number(a.status === "open") || b.at.localeCompare(a.at)).map((r) => (
+        <article key={r.id} className="a3-card" data-a3-page={r.status}>
+          <Tab tone={r.status === "open" ? "gold" : "moss"}>{r.status === "open" ? "Waiting" : r.status === "removed" ? "Taken down" : "Kept"}</Tab>
+          <h2>{r.why}</h2>
+          <p>
+            {r.up ? (
+              <a href={r.path} target="_blank" rel="noopener noreferrer">
+                {r.path}
+              </a>
+            ) : (
+              r.path
+            )}{" "}
+            · {shortDay(r.at.slice(0, 10))}
+          </p>
+          <div className="cst-acts" style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 12 }}>
+            {r.status === "open" ? (
+              <>
+                {btn(r, "remove", "Take the page down", "The page is down")}
+                {btn(r, "keep", "Leave it up", "The page stays up")}
+              </>
+            ) : r.status === "removed" ? (
+              btn(r, "back", "Put it back", "Its member can show the page again")
+            ) : null}
+          </div>
+        </article>
+      ))}
+    </>
+  );
+}

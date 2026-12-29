@@ -1,0 +1,360 @@
+/**
+ * Who's looking on Home (RN_LOOK_HOME, off): the card between Today and Your targets, the lead above everything, the posts about a member's
+ * public pages and the lead's email. On Home's made-up world (scripts/homeLoopWorld.mts) and a real Postgres:
+ *
+ *   1. which card shows and what it says, as plain facts;
+ *   2. the server: visits counted by day, the member's own left out, what was read, one post when the visitor left, a lead told once;
+ *      with the switch off nothing new is kept, sent or answered;
+ *   3. a built server and a browser at 1440 and 390: every state, its buttons, and Today's shorter rows.
+ *
+ *   RN_TEST_DATABASE_URL=postgres://… npm run build && npx tsx scripts/test-look-home.mts     SHOTS=<folder> keeps a picture of each state
+ */
+import { execSync, spawn, type ChildProcess } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import pg from "pg";
+import { ID, TOK, WORLD_UNSET, worldEnv, writeWorld, type Who } from "./homeLoopWorld.mts";
+import { everyone, joinedWith18 } from "./policyOn.mts";
+import { oneDay } from "./oneDay.mjs";
+
+const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
+if (!BASE) {
+  console.log("RN_TEST_DATABASE_URL is not set, so Who's looking on Home is not tested here.");
+  process.exit(process.env.CI ? 1 : 0);
+}
+await oneDay(4);
+const ROOT = path.join(import.meta.dirname, "..");
+const SHOTS = process.env.SHOTS;
+if (SHOTS) mkdirSync(SHOTS, { recursive: true });
+let passed = 0;
+let failed = 0;
+const check = (name: string, ok: boolean, got?: unknown) => {
+  if (ok) passed++;
+  else failed++;
+  console.log(`${ok ? "PASS" : "FAIL"} ${name}${ok || got === undefined ? "" : `\n     got ${JSON.stringify(got)?.slice(0, 1500)}`}`);
+};
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+const DAY = 86_400_000;
+const MIN = 60_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+const dir = mkdtempSync(path.join(tmpdir(), "rn-look-home-"));
+writeWorld(dir);
+const file = (f: string) => path.join(dir, f);
+{
+  const seed = JSON.parse(readFileSync(file("intel-seed.json"), "utf8"));
+  // An address at example.com is a test account, and Merlin looks for no visitors of those.
+  for (const m of seed.members) m.email = m.email.replace("@example.com", "@merlin-people-made-up.co");
+  writeFileSync(file("intel-seed.json"), JSON.stringify(seed));
+  const s = JSON.parse(readFileSync(file("intel.json"), "utf8"));
+  s.flags = { ...s.flags, siteHeard: true };
+  s.integrations = { members: { [ID.NEW]: { slack: { kind: "slack", url: "https://hooks.slack.com/services/T000/B000/madeup", addedAt: iso(Date.now() - 5 * DAY), user: "U0MADEUP1" } } }, stats: { sent: {}, failed: 0, connects: 1, removes: 0 } };
+  const study = (id: string, clientName: string, more: object = {}) => ({ id, status: "ready", clientNamed: true, clientName, clientLabel: "A software company", hours: "20", size: "", revenue: "", motion: "", industry: "", soldTo: "", problems: [], workType: [], outcomes: [], workedWith: [], answers: { problem: "The founders were still running every single sales call themselves.", did: "Hired two account executives and wrote the first sales playbook." }, title: `${clientName} sells without its founders`, role: "Fractional VP Sales", fn: "Sales", start: "2025-01", end: "2025-12", createdAt: iso(Date.now() - 9 * DAY), updatedAt: iso(Date.now() - 9 * DAY), ...more });
+  s.evidence = { [ID.NEW]: [study("ev_lark", "Larkfield Energy"), study("ev_copper", "Coppervale Health"), study("ev_hidden", "Harborline Data", { clientNamed: false })] };
+  s.proof = {
+    by: {
+      [ID.NEW]: {
+        slug: "avery-loopmade", home: { on: true }, pages: ["ev_lark", "ev_copper", "ev_hidden"].map((caseId) => ({ caseId, on: true })),
+        leads: [],
+      },
+    },
+  };
+  s.caseShare = {
+    [ID.NEW]: [{ id: "sl_renee", token: "x".repeat(32), caseId: "ev_lark", to: { name: "Renee Oduya", company: "Coppervale Health", email: "renee@coppervale.example" }, hideClient: false, on: true, createdAt: iso(Date.now() - 7 * DAY), secs: 120, reached: [], opens: [{ at: iso(Date.now() - 10 * MIN), r: 0 }], readers: [{ k: "r0", first: iso(Date.now() - 10 * MIN), last: iso(Date.now() - 5 * MIN), beat: iso(Date.now() - 5 * MIN) }] }],
+  };
+  joinedWith18(s, everyone(seed, s));
+  writeFileSync(file("intel.json"), JSON.stringify(s));
+}
+const DB = `rn_look_home_${process.pid}`;
+const adminDb = new pg.Client({ connectionString: BASE });
+await adminDb.connect();
+await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
+await adminDb.query(`CREATE DATABASE ${DB}`);
+const url = (() => { const u = new URL(BASE); u.pathname = `/${DB}`; return u.toString(); })();
+const db = new pg.Pool({ connectionString: url, max: 3 });
+const rows = async (q: string, v: unknown[] = []) => (await db.query(q, v)).rows as Any[];
+const children: ChildProcess[] = [];
+const outer: Record<string, string> = {};
+for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !/^(RN_|DATABASE_URL|GOOGLE_|RESEND_|STRIPE_|FIRECRAWL)/.test(k)) outer[k] = v;
+const PORT = Number(process.env.LOOK_HOME_PORT ?? 7562);
+for (const k of Object.keys(process.env)) if (!(k in outer)) delete process.env[k];
+for (const k of WORLD_UNSET) delete process.env[k];
+const LOOK = { RN_JOBS: "0", RN_UI2: "on", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_VISITORS_POLICY: "draft", RN_LOOK2: "1", RN_LOOK_HOME: "1", RN_CASES: "1", RN_CASE_PAGES: "1" };
+Object.assign(process.env, worldEnv(dir, "https://merlin.example.com"), LOOK, { DATABASE_URL: url, RESEND_API_KEY: "made-up", RN_EMAIL_FROM: "Merlin <hello@merlin.example.com>" });
+
+const realFetch = globalThis.fetch;
+const slack: Any[] = [];
+const mails: Any[] = [];
+globalThis.fetch = (async (u: unknown, init?: RequestInit) => {
+  const body = JSON.parse(String(init?.body ?? "{}"));
+  if (String(u) === "https://api.resend.com/emails") return mails.push(body), Response.json({ id: "x" });
+  if (!String(u).startsWith("https://hooks.slack.com/")) throw new Error(`nothing else may leave: ${String(u)}`);
+  slack.push(body);
+  return new Response("ok");
+}) as typeof fetch;
+
+try {
+  const t = await import("../lib/table");
+  const S = await import("../lib/visitors/store");
+  const R = await import("../lib/visitors/read");
+  const H = await import("../lib/visitors/home");
+  const W = await import("../lib/visitors/words");
+  const P = await import("../lib/visitors/proofVisits");
+  const T = await import("../lib/visitors/tell");
+  const L = await import("../lib/visitors/lead");
+  const { slackBody } = await import("../lib/notify/format");
+  const { useSources } = await import("../lib/visitors/sources");
+  const { dayOf } = await import("../lib/visitors/core");
+  const now = Date.now();
+  const today = dayOf(now);
+
+  /* ---------- 1. which card, and its words ---------- */
+  {
+    const row = (key: string, days: [number, string[]][], more: object = {}): Any => ({ key, id: key, name: key, website: `${key}.example`, locked: false, shut: false, client: null, about: {}, days: days.map(([d, pages]) => ({ day: dayOf(now, d), pages })), latest: dayOf(now, days[0][0]), dayCount: days.filter(([d]) => d < 7).length, back: false, ...more });
+    const x = (more: object = {}): Any => ({ rows: [], only: false, studies: ["A"], proofOn: false, proofReady: true, sites: true, websites: [], ready: false, visits: { site: 0, profile: 0, proof: 0 }, link: null, name: "Vera Tran", away: {}, ...more });
+    const is = (more: object = {}) => H.cardOf(x(more), now)?.is ?? null;
+    const site = { website: "quillfern.example", on: true, heard: today, settled: true };
+    check("a company that looked comes before every offer", is({ rows: [row("a", [[0, ["home"]]])], websites: [] }) === "company");
+    check("then the Proof page, the rest of the website, and the website, in that order", is() === "proof" && is({ proofOn: true }) === "rest" && is({ studies: [] }) === "site" && is({ proofReady: false }) === "site");
+    check("a website that sent nothing for 14 days is said, and one heard 13 days ago is not", is({ websites: [{ ...site, heard: dayOf(now, 14) }], studies: [] }) === "silent" && is({ websites: [{ ...site, heard: dayOf(now, 13) }], studies: [] }) === null);
+    check("visits from nobody Merlin could name are said, and none at all is no card", is({ websites: [site], studies: [], visits: { site: 4, profile: 0, proof: 0 } }) === "quiet" && is({ websites: [site], studies: [] }) === null);
+    check("Not now on one: the next waits seven days for its turn, and the same one thirty", is({ away: { proof: iso(now - 6 * DAY) } }) === null && is({ away: { proof: iso(now - 8 * DAY) } }) === "site" && is({ away: { proof: iso(now - 31 * DAY) } }) === "proof");
+    const best = (rs: Any[]) => (H.cardOf(x({ rows: rs }), now) as Any).row.key;
+    check("a company that fits goes before one that read the pricing, which goes before the most days", best([row("days", [[0, ["home"]], [1, ["home"]], [2, ["home"]]]), row("price", [[1, ["pricing"]]]), row("fits", [[5, ["about"]]], { fits: true })]) === "fits" && best([row("days", [[0, ["home"]], [1, ["home"]]]), row("price", [[1, ["pricing"]]])]) === "price");
+    const says = (days: [number, string[]][]) => W.homeWords(row("a", days), today);
+    check("the insight counts days, and names the day when there is one", says([[0, ["pricing"]], [3, ["pricing"]]]) === "read your pricing on 2 days this week." && says([[0, ["home"]]]) === "looked at you today." && says([[1, ["proof"]]]) === "read your Proof page yesterday." && says([[2, ["case"]]]).startsWith("read your case study on "), [says([[0, ["pricing"]], [3, ["pricing"]]]), says([[0, ["home"]]]), says([[1, ["proof"]]]), says([[2, ["case"]]])]);
+    check("time read is said in whole minutes or seconds", W.howLong(180) === "3 minutes" && W.howLong(60) === "1 minute" && W.howLong(50) === "50 seconds" && W.howLong(1) === "1 second");
+    const post = slackBody({ kind: "watch", count: 1, headline: "New lead: <!channel> Dana", lines: [], url: "https://merlin.example.com/", button: "Reply to Dana", card: { lines: ["A & B"], quote: "Hi <@U999>", lead: true, mention: "U0MADEUP1" } } as Any) as Any;
+    const raw = JSON.stringify(post);
+    check("a lead's post names the member and nobody the sender typed", raw.includes("<@U0MADEUP1>") && !raw.includes("<@U999>") && !post.text.includes("<!channel>") && raw.includes("&lt;@U999&gt;"), post);
+  }
+
+  /* ---------- 2. the server ---------- */
+  const meOf = async (id: string) => { const [seed, s] = await Promise.all([t.loadSeed(), t.loadState()]); return t.tableInternals.memberIndex(seed, s).byId.get(id)!; };
+  const pub = t.tableInternals.pubId;
+  const home = async (id = ID.NEW, ms = Date.now()) => (await R.lookingHome(await meOf(id), "https://merlin.example.com", ms))!;
+  const act = async (a: object, k: Who = "NEW") => t.perform(TOK[k], a as never, "https://merlin.example.com");
+  useSources({
+    network: async (a: string) => ({ org: a.endsWith(".2") ? "AS64501 Northwind Labs LLC" : a.endsWith(".3") ? "AS64503 Brightline Health Inc" : "AS64502 Comcast Cable", hostname: null, country: "US", region: "Ohio" }),
+    kind: async () => ({ kind: "business", site: null, credits: 1 }),
+    pointsBack: async () => false,
+    company: async (a: string) => ({ sites: a.endsWith(".2") ? ["northwindlabs.example"] : a.endsWith(".3") ? ["brightlinehealth.example"] : [], credits: 1 }),
+  } as Any);
+  const zone = "America/New_York";
+  const visit = (id: string, ip: string, evs: [string, object][], came = now) => evs.forEach(([what, more], i) => P.noteProof(ID.NEW, { visit: id, kind: "proof", what, ...more } as Any, ip, zone, came + ((more as Any).at ?? i * 1000)));
+
+  await S.proofSite(ID.NEW, now);
+  const start = (await home()).next!;
+  check("a member whose Proof page is on and who has no website is offered the rest of it", start.card?.is === "rest" && start.counts.visits === 0 && start.lead === null, start);
+  visit("visit-own-1", "203.0.113.9", [["opened", {}]]);
+  await sleep(300);
+  S.noteOwn(ID.NEW, "203.0.113.9");
+  visit("visit-own-2", "203.0.113.9", [["opened", {}]]);
+  await sleep(300);
+  check("the member's own visit is taken back out when they open Merlin from there, and none counts after", (await home()).next!.counts.visits === 0, (await home()).next!.counts);
+
+  visit("visit-north-1", "203.0.113.2", [["opened", {}], ["seconds", { n: 20, at: 20_000 }], ["opened", { kind: "case", caseId: "ev_lark", at: 21_000 }], ["seconds", { kind: "case", caseId: "ev_lark", n: 180, at: 201_000 }], ["pressed", { kind: "case", caseId: "ev_lark", at: 202_000 }], ["left", { at: 203_000 }]]);
+  await sleep(500);
+  check("nobody is told while the visitor may still come back", (await P.proofTurn(now + 230_000)) === 0 && slack.length === 0);
+  await P.proofTurn(now + 203_000 + P.LEFT_MS);
+  const one = slack[0] ?? {};
+  const raw1 = JSON.stringify(one);
+  check("one post when they left: the company, what it read the longest first, the Talk form, and where to turn posts off", slack.length === 1 && one.text === "Northwind Labs read your Larkfield Energy case study." && raw1.includes("Larkfield Energy · 3 minutes\\nProof page · 20 seconds\\nOpened the Talk form") && raw1.includes(P.OFF_WORDS), slack);
+  check("it says the company fits, and offers the way in the company's page names", raw1.includes(W.FITS_WORDS) && raw1.includes("Ask Priya") && raw1.includes("See the visit"), raw1);
+  const read = await rows("SELECT what, secs, talk FROM visitor_reads WHERE member = $1 ORDER BY secs DESC", [ID.NEW]);
+  check("what was read is stored by day, in seconds, with no address and no time of day", JSON.stringify(read) === JSON.stringify([{ what: "ev_lark", secs: 180, talk: true }, { what: "proof", secs: 20, talk: true }]) && !(await rows("SELECT column_name FROM information_schema.columns WHERE table_name IN ('visitor_reads','visitor_views')")).some((c) => /^ip|address|hash|time|^at$|_at$/.test(c.column_name)), read);
+  visit("visit-north-2", "203.0.113.2", [["opened", {}], ["left", { at: 2000 }]], now + 5 * MIN);
+  await sleep(300);
+  await P.proofTurn(now + 8 * MIN);
+  check("the same company within thirty quiet minutes is not a second post", slack.length === 1, slack.length);
+  visit("visit-bright-1", "203.0.113.3", [["opened", { kind: "case", caseId: "ev_hidden" }], ["seconds", { kind: "case", caseId: "ev_hidden", n: 9000, at: 50_000 }], ["left", { kind: "case", caseId: "ev_hidden", at: 51_000 }]], now);
+  await sleep(500);
+  await P.proofTurn(now + 3 * MIN);
+  const two = JSON.stringify(slack[1] ?? {});
+  check("a hidden client is not named, a page can't claim more time than passed, and the second post of the day has no small line", slack.length === 2 && slack[1].text === "Brightline Health read your case study about a software company." && !two.includes("Harborline") && two.includes("A software company · 52 seconds") && !two.includes(P.OFF_WORDS), slack[1]);
+  check("with nobody it can write to on file the button is the company, never a name", two.includes("See Brightline Health") && !two.includes("Write to"), two);
+  visit("visit-nobody-1", "203.0.113.50", [["opened", {}], ["left", { at: 1000 }]]);
+  await sleep(300);
+  await P.proofTurn(now + 3 * MIN);
+  check("a visitor Merlin can say nothing of is counted and never posted", slack.length === 2 && (await home()).next!.counts.visits === 3, [slack.length, (await home()).next!.counts]);
+  await P.postLinks(now);
+  const three = slack[2] ?? {};
+  check("someone who opened the link made for them is named, once", slack.length === 3 && three.text === "Renee Oduya opened your Larkfield Energy case study." && JSON.stringify(three).includes("From the link you sent on ") && (await P.postLinks(now)) === 0 && slack.length === 3, three);
+
+  const h = (await home()).next!;
+  check("Home leads with a company that fits, and its button", h.card?.is === "company" && !!(h.card as Any).row.fits && h.counts.companies === 2 && h.counts.days.at(-1)!.named === 2, h);
+  const card = h.card as Any;
+  check("the button names a person only where there is a way to them", card.row.name === "Northwind Labs" ? card.step === "Ask Priya" : card.step === undefined, card);
+  check("the switch sends the shorter rows and nothing of it when off", !!((await t.buildView(TOK.NEW)).me as Any).look2?.home);
+
+  // A lead: the pages store it, then tell.
+  const lead = { id: "ld_1", at: iso(now), name: "Dana Whitfield", email: "dana@brightlinehealth.example", title: "COO", company: { id: "c_lpbrightline", name: "Brightline Health", website: "brightlinehealth.example" }, note: "We need someone to run sales before our March launch.", reads: [{ kind: "case", title: "Larkfield Energy", secs: 180 }, { kind: "case", title: "Coppervale Health", secs: 50 }, { kind: "proof", title: "Proof page", secs: 20 }] };
+  await t.tableInternals.mutate((d: Any) => void d.proof.by[ID.NEW].leads.unshift(lead));
+  const told = await T.tellLeadNow(ID.NEW, "ld_1");
+  await T.tellLeadNow(ID.NEW, "ld_1");
+  check("a lead goes out once, by email and in Slack", told.email && told.slack && mails.length === 1 && slack.length === 4, [told, mails.length, slack.length]);
+  check("a reply to the email goes to the person who wrote", mails[0]?.reply_to === lead.email && mails[0].subject === "New lead: Dana Whitfield, COO, Brightline Health" && mails[0].html.includes("Reply to Dana") && mails[0].html.includes("3 minutes"), mails[0]?.subject);
+  if (SHOTS) (writeFileSync(path.join(SHOTS, "lead-email.html"), mails[0]?.html ?? ""), writeFileSync(path.join(SHOTS, "slack.json"), JSON.stringify(slack, null, 1)));
+  const lp = JSON.stringify(slack[3]);
+  check("the lead's post says their name to the member, what they wrote and what they read; no deal is claimed when none moved", lp.includes("<@U0MADEUP1>") && lp.includes("What Dana read") && lp.includes(">We need someone") && !lp.includes("moved to Replied") && !lp.includes("Open the deal"), slack[3]);
+  const withLead = (await home()).next!;
+  check("Home has the lead on top, and the card is about another company", withLead.lead?.id === "ld_1" && (withLead.card as Any)?.row?.name === "Northwind Labs", withLead);
+  check("the bell has it once", ((await t.loadState()) as Any).inbox?.[ID.NEW]?.filter?.((x: Any) => x.id === "lead:ld_1").length === 1 || JSON.stringify(((await t.loadState()) as Any).inbox?.[ID.NEW] ?? "").split("lead:ld_1").length === 2);
+  await act({ type: "settings", leadDone: "ld_1" });
+  check("answered: the lead leaves Home, and it is still in the member's list", (await home()).next!.lead === null && L.leadOf(await t.loadState(), ID.NEW, "ld_1")?.done !== undefined);
+  await act({ type: "settings", lookOffer: { id: "rest", on: true } });
+  check("Not now is kept by its own card, and Undo takes it back", !!(await t.loadState()).profiles[ID.NEW].lookOffers?.rest && (await act({ type: "settings", lookOffer: { id: "rest", on: false } }), !(await t.loadState()).profiles[ID.NEW].lookOffers?.rest));
+
+  // Off: as before.
+  delete process.env.RN_LOOK_HOME;
+  const was = await rows("SELECT (SELECT count(*) FROM visitor_views)::int AS a, (SELECT count(*) FROM visitor_reads)::int AS b");
+  visit("visit-off-1", "203.0.113.2", [["opened", {}], ["left", { at: 1000 }]], now + 60 * MIN);
+  await P.proofTurn(now + 70 * MIN);
+  await P.postLinks(now + MIN);
+  const off = await home();
+  check("off: Home's answer has no new part, nobody is posted to and nothing is written", off.next === undefined && !((await t.buildView(TOK.NEW)).me as Any).look2?.home && slack.length === 4 && JSON.stringify(await rows("SELECT (SELECT count(*) FROM visitor_views)::int AS a, (SELECT count(*) FROM visitor_reads)::int AS b")) === JSON.stringify(was) && !(await T.tellLeadNow(ID.NEW, "ld_1")).email);
+  check("off: a company's row says nothing of a fit", (await R.lookingView(await meOf(ID.NEW), "https://merlin.example.com"))!.mine.every((r) => r.fits === undefined));
+  process.env.RN_LOOK_HOME = "1";
+
+  /* ---------- 3. a built server and a browser ---------- */
+  globalThis.fetch = realFetch;
+  const U = `http://localhost:${PORT}`;
+  const live = file("live");
+  mkdirSync(live);
+  for (const f of ["intel-seed.json", "intel.json"]) cpSync(file(f), path.join(live, f));
+  let log = "";
+  const srv = spawn(process.execPath, ["node_modules/next/dist/bin/next", "start", "-p", String(PORT)], { cwd: ROOT, stdio: ["ignore", "pipe", "pipe"], env: { ...outer, ...worldEnv(live, U), ...LOOK, DATABASE_URL: url } as NodeJS.ProcessEnv });
+  children.push(srv);
+  for (const o of [srv.stdout!, srv.stderr!]) o.on("data", (d) => (log += d));
+  let up = false;
+  for (let i = 0; i < 240 && !up; i++) (up = await fetch(`${U}/api/health`).then((r) => r.ok, () => false)) || (await sleep(250));
+  check("the built server answers", up, log.slice(-600));
+  const require = createRequire(import.meta.url);
+  const pw = (() => { try { return require("playwright"); } catch { return require(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "playwright")); } })() as typeof import("playwright");
+  const browser = await pw.chromium.launch();
+  const problems: string[] = [];
+  const days = Array.from({ length: 30 }, (_, i) => ({ day: dayOf(now, 29 - i), n: [1, 0, 1, 2, 1, 0, 0, 2, 1, 2, 1, 1, 0, 1, 3, 1, 0, 1, 2, 2, 0, 1, 2, 2, 3, 0, 1, 3, 1, 4][i], named: [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 0, 2][i] }));
+  const counts = { days, visits: days.reduce((n, d) => n + d.n, 0), since: null, companies: 6 };
+  const looked = (more: object = {}) => ({ key: "k1", id: pub("c_lpnorthwind"), name: "Northwind Labs", website: "northwindlabs.example", locked: false, shut: false, client: null, about: { kind: "Software", size: "200 to 500 people", place: "Texas" }, opens: {}, days: [{ day: today, pages: ["pricing"] }, { day: dayOf(now, 3), pages: ["pricing"] }], latest: today, dayCount: 2, back: false, fits: true, ...more });
+  const answer = (next: object, more: object = {}) => ({ today, rn: true, ready: true, n: 1, rows: [], plan: { name: "pro", used: 3, ultra: false }, next: { lead: null, card: null, counts, ...next }, ...more });
+  const theLead = { ...lead, id: "ld_2", company: { id: pub("c_lpbrightline"), name: "Brightline Health" }, entry: "plnew1" };
+  const STATES: Record<string, { v: object; card: string | null; words: string[]; go: string[]; no?: string[] }> = {
+    "1-company": { v: answer({ card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Northwind Labs read your pricing on 2 days this week.", W.FITS_WORDS, "visits in 30 days"], go: ["Ask Priya", "See all 6"] },
+    "1b-no-address": { v: answer({ card: { is: "company", row: looked() } }), card: "company", words: ["Northwind Labs"], go: ["See Northwind Labs", "See all 6"], no: ["Write to"] },
+    "2-free": { v: answer({ card: { is: "company", row: looked({ id: null, name: null, website: null, locked: true, fits: undefined }) } }, { plan: { name: "free", used: 0, ultra: false } }), card: "company", words: ["A software company read your pricing on 2 days this week.", "200 to 500 people · Texas"], go: ["See names with Pro", "See all 6"], no: ["Northwind Labs read"] },
+    "3a-quiet": { v: answer({ card: { is: "quiet", where: "site", link: "https://proof.quillfern.example" }, counts: { ...counts, visits: 4, companies: 0 } }), card: "quiet", words: ["Your website had 4 visits in the last 30 days.", "Your Proof page is one more way to be found."], go: ["Copy my Proof link", "See the visits"] },
+    "3b-silent": { v: answer({ card: { is: "silent", website: "quillfern.example", since: dayOf(now, 17) } }), card: "silent", words: ["No visits to quillfern.example since ", "A website change can remove the Merlin line."], go: ["Check my website", "Not now"] },
+    "4a-site": { v: answer({ card: { is: "site" } }), card: "site", words: ["See which companies visit your website", "Slack tells you the day they visit.", "Dunmere Freight", W.FITS_WORDS, "About page"], go: ["Set it up", "Not now"] },
+    "4b-site-free": { v: answer({ card: { is: "site" } }, { plan: { name: "free", used: 0, ultra: false } }), card: "site", words: ["Freight company", "A software company read your pricing."], go: ["Set it up", "Not now"], no: ["Dunmere"] },
+    "5-rest": { v: answer({ card: { is: "rest" }, counts: { ...counts, companies: 0, since: dayOf(now, 9), days: days.slice(-10).map((d) => ({ ...d, named: 0 })) } }), card: "rest", words: ["Your Proof page is tracked", "See who visits the rest of your website", "Merlin sees only your Proof page today.", "since "], go: ["Track my website", "Not now"] },
+    "6-proof": { v: answer({ card: { is: "proof", studies: ["Larkfield Energy sells without its founders", "Coppervale Health hired its first sales team", "Millbrook AI doubled its win rate"], name: "Avery Loopmade" } }), card: "proof", words: ["3 case studies ready", "Start your Proof page", "One public page shows all your case studies."], go: ["See my Proof page", "Not now"] },
+    "7-lead": { v: answer({ lead: theLead, card: { is: "company", row: looked(), step: "Ask Priya" } }), card: "company", words: ["Dana Whitfield wants to talk to you.", "COO, Brightline Health", "What Dana read", "Moved to Replied in Pipeline"], go: ["Reply to Dana", "Open the deal"] },
+    "8-none": { v: answer({}), card: null, words: [], go: [] },
+  };
+  const open = async (w: number, v: object, k: Who = "NEW") => {
+    const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 1000 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1, permissions: ["clipboard-read", "clipboard-write"] });
+    await ctx.addInitScript("window.__name = (f) => f;");
+    await ctx.addCookies([{ name: "rn_table", value: TOK[k], url: U }]);
+    await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
+    await ctx.route(/\/api\/visitors\/mine\?home=1/, (r) => r.fulfill({ json: v }));
+    const p = await ctx.newPage();
+    p.setDefaultTimeout(20_000);
+    p.on("pageerror", (e) => problems.push(`${w}: ${e.message}`));
+    p.on("console", (m) => m.type() === "error" && /Cannot update a component|Hydration|key" prop/.test(m.text()) && problems.push(`${w}: ${m.text().slice(0, 200)}`));
+    await p.goto(U + "/", { waitUntil: "domcontentloaded" });
+    await p.locator("[data-day-head]").waitFor({ timeout: 40_000 });
+    return p;
+  };
+  for (const w of [1440, 390]) {
+    for (const [name, x] of Object.entries(STATES)) {
+      const p = await open(w, x.v);
+      if (x.card) await p.locator(`[data-home-card="${x.card}"]`).waitFor();
+      else await sleep(1200);
+      await sleep(500);
+      const o = await p.evaluate(() => {
+        const top = (q: string) => document.querySelector(q)?.getBoundingClientRect().top ?? null;
+        const parts = [...document.querySelectorAll<HTMLElement>("[data-home-card], [data-home-lead]")];
+        const text = parts.map((e) => e.innerText).join("\n").replace(/\s+/g, " ");
+        const cut = parts.flatMap((e) => [...e.querySelectorAll<HTMLElement>("button, a, h2, h3, b, small, em, p")]).filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).display !== "inline").map((e) => e.innerText);
+        const small = parts.flatMap((e) => [...e.querySelectorAll<HTMLElement>("button, a")]).filter((e) => e.offsetParent && e.getBoundingClientRect().height < 40).map((e) => e.innerText);
+        return { text, cut, small, over: document.documentElement.scrollWidth - innerWidth, picks: top("[data-day-picks]"), card: top("[data-home-card]"), targets: top("[data-day-targets]"), lead: top("[data-home-lead]"), head: top("[data-day-head]"), rows: [...document.querySelectorAll("[data-pick]")].map((e) => Math.round(e.getBoundingClientRect().height)), old: !!document.querySelector("[data-home-look]"), chips: document.querySelectorAll(".dl-chip").length };
+      });
+      check(`${name} at ${w}: its words and its buttons`, x.words.every((y) => o.text.includes(y)) && x.go.every((y) => o.text.includes(y)) && !(x.no ?? []).some((y) => o.text.includes(y)), o.text);
+      check(`${name} at ${w}: in its place, nothing cut or off the side`, o.over <= 0 && !o.cut.length && !o.small.length && !o.old && (x.card === null ? o.card === null : o.card! > o.picks! && (o.targets === null || o.card! < o.targets)) && (name !== "7-lead" || o.lead! < o.head!), o);
+      check(`${name} at ${w}: no dash, no word a member shouldn't meet`, !/[\u2014]|\bICP\b|\bAI (?!doubled)|\bLLM\b/.test(o.text), o.text);
+      if (name === "1-company" && w > 500) check("Today's rows are one line and a small one", o.rows.length === 3 && o.rows.every((r) => r <= 90) && o.chips === 0, o.rows);
+      if (SHOTS) {
+        const bars = await p.addStyleTag({ content: "nav.m-tabbar, .m-tabbar, .toasts { display: none !important; }" });
+        const h = await p.evaluate(() => (document.querySelector("[data-day-targets]:not(ul), [data-day]")?.getBoundingClientRect().bottom ?? 1100) + 24);
+        await p.setViewportSize({ width: w, height: Math.min(w < 500 ? 2600 : 1500, Math.max(900, Math.round(h))) });
+        await sleep(300);
+        await p.screenshot({ path: path.join(SHOTS, `${name}-${w}.png`) });
+        await bars.evaluate((e) => (e as Element).remove());
+      }
+      await p.context().close();
+    }
+  }
+  {
+    const p = await open(1440, STATES["4a-site"].v);
+    await p.locator("[data-home-notnow]").click();
+    await p.locator("[data-home-card]").waitFor({ state: "detached" });
+    await p.getByRole("button", { name: "Undo" }).click();
+    await p.locator("[data-home-card=site]").waitFor();
+    check("Not now takes the card away, and Undo brings it back", true);
+    await p.locator("[data-home-go]").click();
+    await p.locator("[data-looking=setup]").waitFor();
+    check("Set it up opens the set-up of Who's looking", true);
+    await p.context().close();
+    const q = await open(1440, STATES["1-company"].v);
+    await q.locator("[data-home-go]").click();
+    await q.getByRole("dialog").first().waitFor();
+    check("the insight's button opens the drafted ask", /Priya/.test(await q.getByRole("dialog").first().innerText()));
+    await q.context().close();
+    const z = await open(1440, STATES["7-lead"].v);
+    const href = await z.locator("[data-lead-reply]").getAttribute("href");
+    check("Reply opens the member's own email to the person", !!href?.startsWith(`mailto:${lead.email}?subject=`), href);
+    await z.locator("[data-lead-deal]").click();
+    await z.waitForURL(/p=pipeline/);
+    check("Open the deal opens Pipeline", true);
+    await z.context().close();
+  }
+  for (const w of [1440, 390]) {
+    // The page itself, from what was really counted above.
+    const ctx = await browser.newContext({ viewport: { width: w, height: w < 500 ? 844 : 1000 }, reducedMotion: "reduce", deviceScaleFactor: SHOTS ? 2 : 1 });
+    await ctx.addInitScript("window.__name = (f) => f;");
+    await ctx.addCookies([{ name: "rn_table", value: TOK.NEW, url: U }]);
+    await ctx.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (r) => r.abort());
+    const p = await ctx.newPage();
+    p.on("pageerror", (e) => problems.push(`${w}: ${e.message}`));
+    await p.goto(`${U}/?p=radar&look=1`, { waitUntil: "domcontentloaded" });
+    await p.getByText("Northwind Labs").first().waitFor({ timeout: 40_000 });
+    await sleep(700);
+    const said = await p.locator("main").first().innerText();
+    check(`Who's looking at ${w} says who fits`, said.includes(W.FITS_WORDS) && (await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth)), said.slice(0, 900));
+    if (SHOTS) await p.screenshot({ path: path.join(SHOTS, `9-looking-${w}.png`) });
+    await ctx.close();
+  }
+  if (SHOTS) {
+    const p = await (await browser.newContext({ viewport: { width: 720, height: 900 }, deviceScaleFactor: 2 })).newPage();
+    await p.route(/^https?:/, (r) => r.abort());
+    await p.setContent(readFileSync(path.join(SHOTS, "lead-email.html"), "utf8"));
+    await p.screenshot({ path: path.join(SHOTS, "lead-email.png"), fullPage: true });
+  }
+  check("no page threw", !problems.length, problems);
+  await browser.close();
+  await S.wipeVisitors(ID.NEW);
+  check("a closed account's counts and reads go with it", (await rows("SELECT 1 FROM visitor_views WHERE member = $1 UNION ALL SELECT 1 FROM visitor_reads WHERE member = $1", [ID.NEW])).length === 0);
+} catch (e) {
+  check("the suite ran to its end", false, e instanceof Error ? e.stack : e);
+}
+children.forEach((c) => c.kill("SIGKILL"));
+await db.end().catch(() => {});
+await sleep(300);
+await adminDb.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`).catch(() => {});
+await adminDb.end();
+rmSync(dir, { recursive: true, force: true });
+console.log(`${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

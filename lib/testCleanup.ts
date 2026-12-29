@@ -20,6 +20,7 @@
  * carries on at the next start and the mark still holds the whole count.
  * One line goes to the log, with counts only. No name is ever logged.
  */
+import { moveCompany } from "./proof/core";
 import { loadSeed, loadState, memberByToken, perform, isAdmin, tableInternals as T, DATA_DIR, type Seed, type State } from "./table";
 import { snapshotBefore, forgetFiles } from "./backup";
 import { stringifySliced } from "./stateCopy";
@@ -164,6 +165,7 @@ function removeCompanies(seed: Seed, s: State, drop: Set<string>, now: string): 
   for (const id of drop) {
     forgetCompanyNotes(s.companyNotes, id);
     forgetCompanyEvidence(s.evidence, id);
+    moveCompany(s, id, null);
     forgetCompanyWins(s.wins, id);
     forgetCompanyPulse(s.pulse, id);
   }

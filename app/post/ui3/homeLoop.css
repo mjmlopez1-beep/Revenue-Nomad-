@@ -387,3 +387,24 @@
 }
 /* The plan holds Home's lime: every section under it is quiet. */
 .ui3[data-skin="merlin"] .dl-quiet :is(.m-btn-primary, .btn-pine, .btn-volt):not(.m-sheet *, [role="dialog"] *) { background: var(--m-quiet); color: #0b1d18; border-color: transparent; box-shadow: none; }
+
+/* With Who's looking on Home (RN_LOOK_HOME) a row of Today is one line and a small one under it, so the card under Today comes sooner. */
+.ui3 .dl-low .dl-cb { gap: 12px; }
+.ui3 .dl-low .dl-pick { padding: 10px 0; }
+.ui3 .dl-low .dl-pick:last-child { padding-bottom: 0; }
+.ui3 .dl-low .dl-pick-t { gap: 2px; }
+.ui3 .dl-low .dl-f { display: grid; grid-template-columns: minmax(0, 1fr) auto 32px; align-items: center; gap: 0 8px; padding: 10px 0; }
+.ui3 .dl-low .dl-f:last-child { padding-bottom: 0; }
+.ui3 .dl-low .dl-f-b { display: contents; }
+.ui3 .dl-low .dl-f-t { grid-row: 1; grid-column: 1; padding: 0; align-self: end; }
+.ui3 .dl-low .dl-why { grid-row: 2; grid-column: 1; align-self: start; }
+.ui3 .dl-low .dl-f-go { grid-row: 1 / span 2; grid-column: 2; }
+.ui3 .dl-low .dl-f .dl-link { grid-row: 1 / span 2; grid-column: 3; min-width: 32px; padding: 0; }
+.ui3 .dl-low .dl-f .dl-link svg { width: 15px; height: 15px; }
+@media (max-width: 640px) {
+  .ui3 .dl-low .dl-pick { grid-template-columns: 44px minmax(0, 1fr); gap: 2px 12px; }
+  .ui3 .dl-low .dl-pick .dl-logo { grid-row: 1 / span 2; }
+  .ui3 .dl-low .dl-pick .dl-mut { grid-column: 2; }
+  .ui3 .dl-low .dl-acts { grid-column: 2; margin-top: 4px; }
+  .ui3 .dl-low .dl-acts .m-btn { flex: none; }
+}

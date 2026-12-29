@@ -88,7 +88,7 @@ export function datesLong(start: string, end: string): string {
 export const possess = (n: string): string => `${n}${/s$/i.test(n) && /\s/.test(n) ? "’" : "’s"}`;
 const firstOf = (n: string) => n.trim().split(/\s+/)[0] ?? "";
 const quoteless = (x: string) => x.trim().replace(/^["“”]+|["“”]+$/g, "").trim();
-const band = (x: string) => x.replace(/\s*[–-]\s*(?=[$\d])/, " to ");
+export const band = (x: string) => x.replace(/\s*[–-]\s*(?=[$\d])/, " to ");
 const NO_LABEL = "A client company";
 /** "A freight carrier" out of "A freight carrier, $20M to $50M". */
 export const shortLabel = (label: string) => label.split(/,\s+(?=(?:over|under|about|\$|\d))/i)[0].trim() || NO_LABEL;
@@ -130,8 +130,8 @@ export function sourceLine(figs: { k: string; src?: CaseSource }[], client: stri
 }
 
 /** A case's numbers as its page shows them, units on. Old cases have them in `outcomes`. */
-export function numsOf(c: Pick<PaperIn, "outcomes" | "page">): (PaperNum & { src?: CaseSource })[] {
-  if (c.page?.nums) return c.page.nums.filter((n) => n.k && (n.after || n.change)).map((n) => ({ k: n.k, before: n.before, after: n.after, ...(n.change && !n.after ? { change: n.change } : {}), ...(n.src ? { src: n.src } : {}) }));
+export function numsOf(c: Pick<PaperIn, "outcomes" | "page">): (PaperNum & { src?: CaseSource; on?: [string, string] })[] {
+  if (c.page?.nums) return c.page.nums.filter((n) => n.k && (n.after || n.change)).map((n) => ({ k: n.k, before: n.before, after: n.after, ...(n.change && !n.after ? { change: n.change } : {}), ...(n.src ? { src: n.src } : {}), ...(n.on ? { on: n.on } : {}) }));
   return c.outcomes.filter((o) => o.k && (o.after || o.before)).slice(0, 3).map((o) => ({ k: o.k, before: o.after ? withUnit(o.before, o.unit) : "", after: withUnit(o.after || o.before, o.unit) }));
 }
 
@@ -194,13 +194,18 @@ export interface PaperAsk {
   off?: (name: string) => boolean;
 }
 
-/** One case, laid out. */
-export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
-  const p = c.page ?? {};
+/** Whether the client shows by name here, and the one way any word of a case reaches a page: without a hidden client, and without whoever's name may not be printed. */
+export function wordsFor(c: Pick<PaperIn, "clientNamed" | "clientName" | "clientSite">, o: Pick<PaperAsk, "named" | "say">): { named: boolean; t: (x: string | undefined) => string } {
   const named = (o.named ?? c.clientNamed) && !!c.clientName;
   const spell = named ? [] : clientSpellings(c.clientName, c.clientSite);
   const say = o.say ?? ((x: string) => x);
-  const t = (x: string | undefined) => say(named ? (x ?? "") : scrubClient(x ?? "", spell)).trim();
+  return { named, t: (x) => say(named ? (x ?? "") : scrubClient(x ?? "", spell)).trim() };
+}
+
+/** One case, laid out. */
+export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
+  const p = c.page ?? {};
+  const { named, t } = wordsFor(c, o);
   const first = firstOf(o.me.name) || "They";
   const client = named ? c.clientName! : shortLabel(c.clientLabel);
   const keep = [first, ...(named ? [c.clientName!] : [])];
@@ -231,7 +236,7 @@ export function paperOf(c: PaperIn, o: PaperAsk): PaperDoc {
     role: t(c.role),
     dates: datesLong(c.start, c.end),
     head: t(own) || t(headOf({ client, nums, now, role: c.role, keep, hidden: !named })),
-    nums: nums.map(({ src: _s, ...n }) => n),
+    nums: nums.map(({ src: _s, on: _o, ...n }) => n),
     swap: now ? [upperStart(t(p.wrong?.[0] ?? "")) || upperStart(t(c.answers.problem)), upperStart(now)] : null,
     chart,
     sit,

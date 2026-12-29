@@ -43,6 +43,7 @@ import { nameTyped, readyToName } from "../cases/named";
 import { compose, follow } from "../cases/compose";
 import type { CaseStudy } from "../cases/types";
 import { hideOne } from "../caseShare/store";
+import { dropPub, hidePub } from "../proof/core";
 import { hideInDrafts } from "../cases/hide";
 import { rnLinkOn } from "../rnlink/client";
 import { NEEDS_WORDS, caseHasContent, caseReady, shownStatus } from "./quality";
@@ -805,6 +806,8 @@ export async function saveCase(token: string | null, input: Record<string, unkno
     const was = c.clientNamed;
     const name = c.clientName;
     Object.assign(c, work);
+    if (c.clientName !== name) dropPub(s, me.id, c.id);
+    else if (was && !c.clientNamed) hidePub(s, me.id, c.id);
     // Hidden here, or another client: the old one's color and logo go, and a two-page link's address that named them ends (lib/cases/store.ts nameClient).
     if (casesOn() && was && (!c.clientNamed || c.clientName !== name)) {
       if (c.page) (delete c.page.brand, delete c.page.asked);
@@ -841,9 +844,14 @@ export async function previewCase(token: string | null, input: Record<string, un
 /** A member's case by id, as stored, on a state in hand (the connector's projection reads it). */
 export const caseIn = (s: State, memberId: string, id: string): EvidenceCase | null => mineIn(s, memberId).find((c) => c.id === id) ?? null;
 
+/** What companies read of it is deleted too (lib/visitors, RN_PROOF_TRACK). The case study is gone either way. */
+export const forgetRead = async (gone: { ok: true; me: string }, id: string): Promise<{ ok: true }> => {
+  await import("../visitors/store").then((v) => v.forgetReads(gone.me, id)).catch((e: Error) => console.error("visitors: what was read of a case study is still to be deleted:", e.name));
+  return { ok: true };
+};
 /** Remove one of their cases. */
 export async function removeCase(token: string | null, id: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<{ ok: true }> {
-  return T.mutate((s, seed) => {
+  const gone = await T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
     gate(s, me.id, nowMs, o.origin);
     const mine = mineIn(s, me.id);
@@ -851,8 +859,10 @@ export async function removeCase(token: string | null, id: unknown, o: { origin?
     if (k < 0) throw new EvidenceProblem(NOT_YOURS, 404);
     mine.splice(k, 1);
     if (!mine.length) delete s.evidence![me.id];
-    return { ok: true as const };
+    dropPub(s, me.id, String(id));
+    return { ok: true as const, me: me.id };
   });
+  return forgetRead(gone, String(id));
 }
 
 /* ---------- a draft from a seat they held ---------- */

@@ -675,7 +675,7 @@ export function PlansHost({ me }: { me: Me }) {
     const q = new URLSearchParams(window.location.search);
     if (q.get("plans") === "1") {
       const from = q.get("from") ?? "";
-      openPlans((["trial", "views", "bench", "credits", "slack", "claude", "radar", "crystal", "proposals", "locked"] as string[]).includes(from) ? (from as PlansFrom) : me.plan.name === "trial" ? "trial" : "billing");
+      openPlans((["trial", "views", "bench", "credits", "slack", "claude", "radar", "crystal", "proposals", "locked", "looking"] as string[]).includes(from) ? (from as PlansFrom) : me.plan.name === "trial" ? "trial" : "billing");
       try {
         const u = new URL(window.location.href);
         u.searchParams.delete("plans");

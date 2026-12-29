@@ -87,7 +87,7 @@ async function make(day: string, nowMs: number): Promise<Map<string, number>> {
     await p.query<WeekRow>(
       `SELECT d.day::text AS day, d.company, d.fn, d.page, coalesce(v.member, s.member) AS person,
          s.live AND CASE WHEN d.slug = '' THEN s.since <= $2::date ELSE coalesce(v.live AND d.day >= v.since, false) END AS counts
-       FROM visitor_days d JOIN visitor_sites s ON s.key = d.key LEFT JOIN visitor_pages v ON v.key = d.key AND v.slug = d.slug WHERE d.day >= $1::date AND NOT (s.kind = 'website' AND s.host = $3)`,
+       FROM visitor_days d JOIN visitor_sites s ON s.key = d.key LEFT JOIN visitor_pages v ON v.key = d.key AND v.slug = d.slug WHERE d.day >= $1::date AND s.kind <> 'proof' AND NOT (s.kind = 'website' AND s.host = $3)`,
       [dayOf(nowMs, POOL_DAYS), settled, RN_HOST],
     )
   ).rows.map((r) => ({ ...r, counts: r.counts && realAccount(seed, s, r.person) }));

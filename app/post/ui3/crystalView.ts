@@ -34,6 +34,15 @@ export function onLookView(f: () => void): () => void {
   return () => void lookSubs.delete(f);
 }
 
+/** Home's "Set it up" and "Check my website" open the page on its places; read once. */
+let lookSetup = false;
+export const askLookSetup = () => void (lookSetup = true);
+export function takeLookSetup(): boolean {
+  const on = lookSetup;
+  lookSetup = false;
+  return on;
+}
+
 /** The company Lookalikes opens on, set by a company page's "Find companies like it" and read once. */
 let likeSeed: string | null = null;
 export const setLikeSeed = (id: string) => void (likeSeed = id);

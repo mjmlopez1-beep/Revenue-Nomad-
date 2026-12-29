@@ -5,6 +5,7 @@
  *  - Busy (lib/viewQueue.ts): too many table views are being built at once.
  * Wrap every route handler under app/api/table in guarded().
  */
+import { proofHost } from "./proof/host";
 import { NextResponse } from "next/server";
 import { looking } from "./look";
 import { sayWhereItMoved } from "./oldAddress";
@@ -87,6 +88,12 @@ async function otherMembersPage(req: unknown): Promise<Response | null> {
   return NextResponse.json({ error: "Someone else is signed in to Merlin here now." }, { status: 409, headers: { "x-rn-switched": "1", "cache-control": "no-store" } });
 }
 
+/** An API route asked for on a member's own Proof address. */
+function offMerlin(req: unknown): boolean {
+  const r = req as { url?: string; headers?: { get?: (k: string) => string | null } } | null;
+  return typeof r?.url === "string" && typeof r.headers?.get === "function" && proofHost(r as Parameters<typeof proofHost>[0]) !== null && new URL(r.url).pathname.startsWith("/api/");
+}
+
 /** The admin who sees Merlin as a member in this browser, or null (nobody else's cookie counts). */
 async function lookingAdmin(req: unknown): Promise<string | null> {
   const h = (req as { headers?: { get?: (k: string) => string | null } } | null)?.headers;
@@ -108,6 +115,11 @@ export function guarded<A extends unknown[]>(handler: (...args: A) => Promise<Re
     const t0 = performance.now();
     let status = 500;
     try {
+      // On a member's own address there is no API (lib/proof/host.ts).
+      if (offMerlin(args[0])) {
+        status = 404;
+        return NextResponse.json({ error: "Not found." }, { status, headers: { "cache-control": "no-store" } });
+      }
       const other = await otherMembersPage(args[0]);
       if (other) {
         status = other.status;

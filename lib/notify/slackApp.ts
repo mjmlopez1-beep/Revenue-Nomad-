@@ -18,6 +18,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "crypto";
 import { loadSeed, loadState, memberByToken } from "../table";
 import { Handoffs } from "../db/claims";
+import { lookHomeOn } from "../visitors/env";
 import { integrationsAllowed } from "./plan";
 import { ownKeys } from "../ownKeys";
 
@@ -103,6 +104,8 @@ export interface SlackHook {
   /** "#alerts", or "@ana" for a DM. */
   channel: string | null;
   team: string | null;
+  /** Who added it: their id in that workspace (RN_LOOK_HOME). */
+  user?: string;
 }
 
 /**
@@ -131,6 +134,7 @@ export async function exchangeCode(code: string, origin: string): Promise<SlackH
       error?: string;
       incoming_webhook?: { url?: unknown; channel?: unknown };
       team?: { name?: unknown };
+      authed_user?: { id?: unknown };
     } | null;
     if (!r.ok || !j?.ok) {
       const code = typeof j?.error === "string" && /^[a-z_]{2,60}$/.test(j.error) ? j.error : `http_${r.status}`;
@@ -142,8 +146,9 @@ export async function exchangeCode(code: string, origin: string): Promise<SlackH
       console.error("Add to Slack: Slack's answer had no incoming webhook");
       return null;
     }
+    const id = j.authed_user?.id;
     const ch = clean(j.incoming_webhook?.channel);
-    return { url, channel: ch ? (/^[#@]/.test(ch) ? ch : `#${ch}`) : null, team: clean(j.team?.name) || null };
+    return { url, channel: ch ? (/^[#@]/.test(ch) ? ch : `#${ch}`) : null, team: clean(j.team?.name) || null, ...(lookHomeOn() && typeof id === "string" && /^[UW][A-Z0-9]{4,20}$/.test(id) ? { user: id } : {}) };
   } catch (e) {
     const name = (e as { name?: string })?.name;
     console.error(`Add to Slack: couldn't reach Slack (${name === "TimeoutError" ? "timeout" : "unreachable"})`);

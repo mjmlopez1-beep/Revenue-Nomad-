@@ -22,7 +22,7 @@ import type { CaseStudy } from "../cases/types";
 const offAt = (seed: Seed, s: State, c: EvidenceCase) => nameOffAt(seed, s, { companyId: c.companyId, name: c.clientName, site: c.clientSite });
 
 /** Every word of a two-page case study (RN_CASES), its second quote too: one list, so a part added there is cleaned here. */
-const pageWords = (p: CaseStudy | undefined): string[] => (p ? [p.does, p.head, p.now, ...(p.wrong ?? []), ...(p.did ?? []), ...(p.nums ?? []).flatMap((n) => [n.k, n.change]), p.chart?.label, ...(p.chart?.keys ?? []), ...(p.owned ?? []).flatMap((x) => [x.name, x.detail]), ...(p.steps ?? []).map((x) => x.what), ...(p.still ?? []), p.quote2?.text, p.quote2?.title].filter((x): x is string => !!x) : []);
+const pageWords = (p: CaseStudy | undefined): string[] => (p ? [p.does, p.head, p.now, ...(p.wrong ?? []), ...(p.did ?? []), ...(p.nums ?? []).flatMap((n) => [n.k, n.change]), p.chart?.label, ...(p.chart?.keys ?? []), ...(p.owned ?? []).flatMap((x) => [x.name, x.detail]), ...(p.steps ?? []).map((x) => x.what), ...(p.still ?? []), ...(p.services ?? []), ...(p.team ?? []).map((x) => x.title), p.quote2?.text, p.quote2?.title].filter((x): x is string => !!x) : []);
 function pageAs(p: CaseStudy, t: (x: string) => string, off: (name: string) => boolean): CaseStudy {
   const put = (k: "does" | "head" | "now") => (p[k] === undefined ? {} : { [k]: t(p[k]!) });
   return {
@@ -37,6 +37,8 @@ function pageAs(p: CaseStudy, t: (x: string) => string, off: (name: string) => b
     ...(p.owned ? { owned: p.owned.map((x) => ({ name: t(x.name), detail: t(x.detail) })) } : {}),
     ...(p.steps ? { steps: p.steps.map((x) => ({ ...x, what: t(x.what) })) } : {}),
     ...(p.still ? { still: p.still.map(t) } : {}),
+    ...(p.services ? { services: p.services.map(t) } : {}),
+    ...(p.team ? { team: p.team.map((x) => ({ ...x, title: t(x.title) })) } : {}),
     ...(p.quote2 ? { quote2: { ...p.quote2, text: t(p.quote2.text), title: t(p.quote2.title), by: p.quote2.by && off(p.quote2.by) ? "" : p.quote2.by } } : {}),
   };
 }

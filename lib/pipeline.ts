@@ -97,9 +97,10 @@ export const isChannel = (v: unknown): v is Channel => typeof v === "string" && 
  * Google account (headers and attendees only). proposal: the proposal builder. auto: silence aged
  * it out. you: the member said so.
  */
-export type Via = "note" | "message" | "gmail" | "calendar" | "proposal" | "seat" | "auto" | "you" | "peer";
+export type Via = "note" | "message" | "gmail" | "calendar" | "proposal" | "seat" | "auto" | "you" | "peer" | "page";
 export const VIA_WORDS: Record<Via, string> = {
   peer: "Referred to you by a peer",
+  page: "From your page",
   note: "From your note",
   message: "From Merlin messages",
   gmail: "Detected from your Gmail",
@@ -682,6 +683,36 @@ export function openLead(log: PipelineLog, o: { id: string; companyId: string; n
   log.entries.push(entry);
   makeRoom(log, o.nowMs);
   return { entry, created: true };
+}
+
+/**
+ * Someone at the company sent the form on one of the member's public pages (lib/proof/leads.ts): its open deal goes to Replied and is
+ * due today, or a new one starts there. Never back: a deal further on stays where it is. One the member closed is left closed beside
+ * the new one, and a company that is a client already gets no deal. `moved`: the stage changed. `from`: what it was.
+ */
+export function pageLead(log: PipelineLog, o: { id: string; companyId: string; name: string; role?: string | null; nowMs: number }): { entry: PipelineEntry | null; created: boolean; moved: boolean; from: Stage | null } {
+  const at = iso(o.nowMs);
+  const all = log.entries.filter((e) => e.companyId === o.companyId);
+  const had = all.find((e) => isOpen(e.stage)) ?? all.find((e) => e.stage === "quiet");
+  const to: PipelineTo = { name: o.name, ...(o.role ? { role: o.role } : {}) };
+  if (had) {
+    const from = had.stage;
+    const moved = from === "reach" || from === "sent" || from === "quiet";
+    if (moved) moveTo(had, "replied", "page", o.nowMs, o.nowMs);
+    if (!had.to.name && !had.to.memberId) had.to = { ...had.to, ...to };
+    if (moved) had.due = dayOf(o.nowMs);
+    logLine(had, `${o.name} wrote to you from your page`, o.nowMs);
+    return { entry: had, created: false, moved, from };
+  }
+  if (all.some((e) => e.stage === "won")) return { entry: null, created: false, moved: false, from: null };
+  const entry: PipelineEntry = {
+    id: o.id, companyId: o.companyId, stage: "replied", channel: "email", to, source: "message", dates: { replied: at }, via: { replied: "page" },
+    due: dayOf(o.nowMs), follow: 0, lastOut: at, seen: {}, notes: [], log: [], createdAt: at, updatedAt: at,
+  };
+  logLine(entry, `${o.name} wrote to you from your page`, o.nowMs);
+  log.entries.push(entry);
+  makeRoom(log, o.nowMs);
+  return { entry, created: true, moved: true, from: null };
 }
 
 /**
@@ -2707,7 +2738,7 @@ export interface OutcomeStats {
   wonSeats: number;
   followUpsDue: number;
   /** Stages reached, by what Merlin detected them from. */
-  detected: Record<Via, number>;
+  detected: Record<Exclude<Via, "page">, number> & { page?: number };
   intros: { asked: number; made: number; declined: number; won: number };
   /** Peers (lib/peers.ts): leads passed between members, taken into the peer's pipeline, and won there; teams and circles. Counts only. */
   leads: { passed: number; taken: number; won: number };
@@ -2724,7 +2755,8 @@ const share = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 1000) / 10
  */
 export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; peers?: PeersCounted }, nowMs: number = Date.now()): OutcomeStats {
   const byStage = Object.fromEntries(STAGES.map((s) => [s, 0])) as Record<Stage, number>;
-  const detected: Record<Via, number> = { note: 0, message: 0, gmail: 0, calendar: 0, proposal: 0, seat: 0, auto: 0, you: 0, peer: 0 };
+  // page is there only once a public page brought someone: with those off, the answer is as it was.
+  const detected: OutcomeStats["detected"] = { note: 0, message: 0, gmail: 0, calendar: 0, proposal: 0, seat: 0, auto: 0, you: 0, peer: 0 };
   const reachedN = { sent: 0, replied: 0, meeting: 0, proposal: 0, won: 0 };
   // Each share counts the entries that reached both of its stages, so a deal that skipped one never counts as converted through it.
   const both = { sentReplied: 0, repliedMeeting: 0, meetingWon: 0, sentWon: 0 };
@@ -2755,7 +2787,7 @@ export function outcomeStats(state: { pipeline?: Record<string, PipelineLog>; pe
       if (r.replied && r.meeting) both.repliedMeeting++;
       if (r.meeting && r.won) both.meetingWon++;
       if (r.sent && r.won) both.sentWon++;
-      for (const v of Object.values(e.via ?? {})) if (v) detected[v]++;
+      for (const v of Object.values(e.via ?? {})) if (v) detected[v] = (detected[v] ?? 0) + 1;
       if (isOpen(e.stage) && e.due && e.due <= today) due++;
       if (e.stage === "won") {
         const v = monthlyValue(e.won);

@@ -688,6 +688,10 @@ run pulse-wins env PULSE_WINS_PORT="$PORT" npx tsx scripts/test-pulse-wins.mts
 run pulse-week env PULSE_WEEK_PORT="$PORT" npx tsx scripts/test-pulse-week.mts
 # The two-page case studies (RN_CASES, off; owner 2026-12-28): the 7 questions, what is missing asked and nothing made up, the client hidden until the member's yes and hidden again in links and proposals, Free makes one, what Claude or ChatGPT saves checked, the PDF, the buyer's page; served at 390 and 1440.
 run cases env CASES_PORT="$PORT" npx tsx scripts/test-cases.mts
+# The public pages (RN_CASE_PAGES, RN_PROOF_LEADS, RN_PROOF_DOMAINS, all off; owner 2026-12-29): nothing public before Publish and nothing after Take it down, a hidden client nowhere, the Proof page, reports and take-downs, the Talk form and its deal, their own address; served at 390 and 1440.
+run proof env PROOF_PORT="$PORT" npx tsx scripts/test-proof.mts
+# Who read those pages (RN_PROOF_TRACK, off): a real Postgres; Who's looking, the page's numbers, the deal and the company with the message, an admin's reports; served at 390 and 1440.
+run proof-seen env PROOF_PORT="$PORT" npx tsx scripts/test-proof-seen.mts
 # Evidence Bank, the owner's seven decisions (2026-12-17): save_evidence_case saves straight in as a private draft marked Check this, Merlin's seat record wins with a line naming each difference; the Check this card (one-tap blanks, Looks right); the closest ready case as the read's angle, the outreach proof and the connector's closest_proof; Why you and Crystal Ball's order lifted by fitting proof; Matches N companies (only ones the member can see) and Used in N drafts this week; the quote ask; Closest proof on the company page on Pro, the trial and Ultra, never Free. In process, on a made-up seed.
 run evidence-plus npx tsx scripts/test-evidence-plus.mts
 run yours-bar npx tsx scripts/test-yours-bar.mts
@@ -1155,6 +1159,10 @@ run visitors npx tsx scripts/test-visitors.mts
 # with counts that are the rows'; no name to Free in anything the server sends; a private link's reader to its maker alone; day and month
 # ends; then a built server and Chromium at 390 and 1280. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
 run look2 env LOOK2_PORT="$PORT" npx tsx scripts/test-look2.mts
+# Who's looking on Home (scripts/test-look-home.mts, RN_LOOK_HOME, off): which card shows, the member's own visits left out, one Slack post
+# when a visitor to their public pages left, a lead told once by email and Slack, off as before; then a built server and Chromium at 1440
+# and 390 for every state. Skips without RN_TEST_DATABASE_URL, except in CI, where it fails.
+run look-home env LOOK_HOME_PORT="$PORT" npx tsx scripts/test-look-home.mts
 # Commit versions and the change feed (scripts/test-db-feed.mts, lib/db/version.ts, lib/db/feed.ts): versions larger across
 # killed processes, a clock set back and a lost volume; a reader that follows the feed alone ends with the state exactly over
 # 400 random commits; restarts, outages, another writer, a full resync cut off half way, NOTIFY and pruning; and with the

@@ -43,6 +43,8 @@ export interface StoredDest {
   channel?: string;
   team?: string;
   viaApp?: boolean;
+  /** Their own user id in that workspace, so a lead's post can say their name (RN_LOOK_HOME). */
+  user?: string;
 }
 
 /** One event waiting for its batch, kept until the window opens again. */
@@ -124,7 +126,7 @@ export interface MemberIntegrations {
    * Merlin (owner QA audit 2026-12-10, REL-1). Nothing is posted to it and no alert goes there
    * before that. A direct message to the member needs no second answer and never waits here.
    */
-  slackWaiting?: { url: string; channel?: string; team?: string; at: string };
+  slackWaiting?: { url: string; channel?: string; team?: string; user?: string; at: string };
   webhook?: StoredDest;
   alerts: Record<AlertKind, boolean>;
   /** When the last post of each kind went out. */

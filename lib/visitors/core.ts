@@ -41,7 +41,8 @@ export const FACTS_FLOOR = 5;
 export const monthOf = (nowMs: number): string => `${dayOf(nowMs).slice(0, 7)}-01`;
 export const BODY_MAX = 512;
 
-export const PAGE_KINDS = ["profile", "home", "pricing", "about", "other"] as const;
+/** "proof" and "case": the member's own public pages (proofVisits.ts). No website can send either (cleanHit). */
+export const PAGE_KINDS = ["profile", "home", "pricing", "about", "other", "proof", "case"] as const;
 export type PageKind = (typeof PAGE_KINDS)[number];
 
 const DAY = 86_400_000;

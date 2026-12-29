@@ -937,6 +937,20 @@ async function wentquiet() {
   eq("listed again: every role is open, none new", [back.result.opened, back.result.stillOpen], [0, 8]);
   eq("  and nothing is wrong with the board", [line().includes("(0 failed), opened"), (await row(fj))?.low], [true, undefined]);
 
+  // A career system whose few companies take their postings down: every feed answered, so it is a small number and not a failure.
+  const sr = "careers:smartrecruiters";
+  const feeds = (list: ScanRawJob[]) => ({ ...board(sr, list), answered: () => true });
+  const four = jobs(4, { source: sr }).map((j, i) => ({ ...j, title: "Account Executive", company: `Quietfeed${i} Labs`, url: `https://jobs.smartrecruiters.com/Quietfeed/${i}`, fractionalBoard: false, description: "Full-time." }));
+  const emptied: (string | undefined)[] = [];
+  const said: boolean[] = [];
+  for (const [dayN, list] of [[4, four], [5, []], [6, []], [27, []], [28, []]] as const) {
+    const r = await run(T0 + dayN * DAY + HOUR, [board(fj, jobs(8)), feeds([...list])]);
+    emptied.push(r.sources.find((x) => x.source === sr)?.error);
+    said.push(line().includes(`${sr}, 0 postings, usually 4`));
+  }
+  eq("feeds that answered with none up have not failed", emptied, [undefined, undefined, undefined, undefined, undefined]);
+  eq("  it is said from the second time, and no more once none is what is usual", said, [false, false, true, false, false]);
+
   // Marked gone while the board was not read, then closed: back when listed again, whatever its age.
   await t.tableInternals.mutate((d) => {
     const mine = Object.values(d.scan.roles).filter((r) => r.source === fj);

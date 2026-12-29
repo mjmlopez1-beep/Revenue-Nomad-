@@ -37,6 +37,8 @@ export interface CaseNum {
   src?: CaseSource;
   /** The member said they don't know the before. */
   noBefore?: true;
+  /** Its own two dates ("2024", "2025-06"), when they are not the work's start and end. Shown on the public page (lib/proof). */
+  on?: [string, string];
 }
 export type ChartKind = "year" | "month" | "share";
 export interface CaseChart {
@@ -82,6 +84,9 @@ export interface CaseStudy {
   steps?: { date: string; what: string }[];
   quote2?: PageQuote;
   still?: string[];
+  /** What the member did for them, in a few words each, and who worked on it with them: the public page (lib/proof). */
+  services?: string[];
+  team?: { name: string; title: string }[];
   /** Where the case's first quote comes from. */
   qsrc?: CaseSource;
   look?: Look;
@@ -118,6 +123,9 @@ export const CASE_LIMITS = {
   step: 90,
   still: 5,
   stillItem: 50,
+  services: 3,
+  service: 40,
+  team: 2,
   quote: 300,
   srcWhat: 80,
   link: 300,

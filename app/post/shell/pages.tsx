@@ -389,6 +389,14 @@ export const takeOpenedGrow = (k: "hi" | "seats" | "invite" | "pick" | "via"): s
   growTaken.add(k);
   return new URLSearchParams(openedWith).get(k);
 };
+/** Evidence Bank opened at one message from a public page (?p=evidence&lead=<id>), or "1" for all of them. Read once. */
+let leadTaken = false;
+export const takeOpenedLead = (): string | null => {
+  if (leadTaken) return null;
+  leadTaken = true;
+  const q = new URLSearchParams(openedWith);
+  return q.get("p") === "evidence" ? q.get("lead") : null;
+};
 /** Your seats opened at one seat (?p=seats&seat=<id>: a seat just claimed from its email, lib/claimPilot.ts claimPromise). */
 export const openedSeat = (): string | null => {
   const q = new URLSearchParams(openedWith);
