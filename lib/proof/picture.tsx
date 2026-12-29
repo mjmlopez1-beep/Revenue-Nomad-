@@ -1,3 +1,5 @@
+/** @jsxRuntime automatic */
+/** @jsxImportSource react */
 /* eslint-disable @next/next/no-img-element */
 /** The picture a shared link shows (1200 by 630): the headline over its first number before and after. The same facts as the page, from the same document. */
 import { readFileSync } from "node:fs";
