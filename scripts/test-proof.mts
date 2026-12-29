@@ -236,15 +236,16 @@ async function run() {
 
   say("\n8b. What a page says of being read");
   const at2 = (fn: unknown, url: string, o: { method?: string; headers?: Record<string, string>; body?: string } = {}) =>
-    (fn as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(url, o), { params: Promise.resolve({ at: new URL(url).pathname.split("/").slice(2) }) });
+    (fn as (r: unknown, c: unknown) => Promise<Response>)(new NextRequest(new URL(url, "http://localhost"), o), { params: Promise.resolve({ at: new URL(url, "http://localhost").pathname.split("/").slice(2) }) });
   const VIS = "ab12".repeat(8);
-  const tellSeen = (at: string, body: unknown, more: Record<string, string> = {}, origin = O) => at2(PAGE.POST, `${at}/seen`, { method: "POST", headers: { origin, "user-agent": "Mozilla/5.0", ...from(40), ...more }, body: typeof body === "string" ? body : json(body) });
+  const tellSeen = (at: string, body: unknown, more: Record<string, string> = {}, origin = O) => at2(PAGE.POST, `${at}/seen`, { method: "POST", headers: { origin, "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36", ...from(40), ...more }, body: typeof body === "string" ? body : json(body) });
   const say2 = async (at: string, w: string, n?: number, more: Record<string, string> = {}, origin = O) => (await tellSeen(at, { v: VIS, w, z: "America/Chicago", ...(n ? { n } : {}) }, more, origin)).status;
   const V2 = await import("../lib/visitors/proofVisits");
   const got2 = () => V2.readsOf(VIS, "mem_vera", () => "Larkfield Energy");
   check("off: the page has no script and hears nothing", !(await open(pageAt)).text.includes("getRandomValues") && (await say2(pageAt, "opened")) === 404);
   process.env.RN_PROOF_TRACK = "1";
-  process.env.RN_LOOK_HOME = "1";
+  const seenEnv = { RN_LOOK_HOME: "1", RN_LOOK2: "1", RN_VISITORS: "1", RN_VISITORS_POLICY: "draft", DATABASE_URL: "postgres://x:y@127.0.0.1:1/x" };
+  Object.assign(process.env, seenEnv);
   const on2 = await open(pageAt);
   check("on: the page's script, and the form says what goes along", on2.text.includes("getRandomValues") && on2.text.includes("Vera gets your name, your email and what you read here."), on2.text.slice(-300));
   const gpc = await at2(PAGE.GET, pageAt, { headers: { "sec-gpc": "1", ...from(41) } });
@@ -258,7 +259,7 @@ async function run() {
   check("read here, never for longer than the time that passed", ((r) => r.length === 1 && r[0].kind === "case" && r[0].secs >= 1 && r[0].secs <= 6)(got2()), got2());
   const sent2 = await at2(PAGE.POST, `${pageAt}/talk`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", ...from(42) }, body: new URLSearchParams({ name: "Renee Oduya", email: "renee@norwood.example", note: "After reading", t: old(), v: VIS }).toString() });
   check("the lead holds what they read, and the visit goes on", sent2.headers.get("location")?.endsWith(`?v=${VIS}#sent`) === true && ((await L.leadsView(V)).leads.find((l) => l.note === "After reading")?.reads[0]?.title ?? "") === "Larkfield Energy", sent2.headers.get("location"));
-  delete process.env.RN_LOOK_HOME;
+  for (const k of Object.keys(seenEnv)) delete process.env[k];
   delete process.env.RN_PROOF_TRACK;
 
   say("\n9. Their own address");
