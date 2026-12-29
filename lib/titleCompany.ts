@@ -74,9 +74,23 @@ export const readsAsCompany = (s: string): boolean => {
   return w.some((x) => /^[\p{Lu}\p{N}]/u.test(x) && !known(x.toLowerCase()));
 };
 
+/**
+ * A chair at a school after the job itself, with the school where it is named ("Chief Technology Officer, Assistant Clinical
+ * Professor", "CFO, Adjunct Professor at Norwood University"): a second job, which says nothing of where the first one is.
+ * Only that and nothing more: ranks before it, "of", "in" or "at" something or a school after it, and then the end or the
+ * next part. With any other job or name in it ("CFO, Professor and CEO of Larkfield Energy", "Founder, Professor Plum Games")
+ * the words stay, and say where the person leads.
+ */
+const NO_JOB = String.raw`(?:(?!\b(?:c[a-z]{1,2}o|chief|(?:co-?)?founder|owner|(?:vice[\s-])?president|[se]?vp|partner|director|head|chair\w*|principal|manager|officer)\b|\s[-–—]\s)[^,;|()@])`;
+export const AT_SCHOOL = new RegExp(
+  String.raw`\s*[,;|]\s*(?:(?:adjunct|assistant|associate|clinical|visiting|research|affiliate|honorary|distinguished|senior|teaching)\s+)*(?:professor|lecturer)(?:\s+(?:of|in|at)\s${NO_JOB}+)?` +
+    String.raw`(?:,\s*${NO_JOB}*\b(?:university|college|school|institute)(?:\s+(?:of|for|at|in)\s${NO_JOB}+)?)?(?<!\s)(?=\s*(?:[,;|]|$))`,
+  "i",
+);
+
 /** The company a title names, when it names one that is not `company`; else null. */
 export function otherCompanyIn(title: string | null | undefined, company: string | null | undefined): string | null {
-  const t = String(title ?? "").replace(/\s+/g, " ").trim();
+  const t = String(title ?? "").replace(/\s+/g, " ").trim().replace(AT_SCHOOL, "");
   if (!t || !String(company ?? "").trim() || PAST.test(t)) return null;
   const other = (s: string | undefined) => {
     const v = (s ?? "").replace(/^[\s(]+|[\s).]+$/g, "").trim();

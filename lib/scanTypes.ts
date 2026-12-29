@@ -24,6 +24,8 @@ export interface ScanRole {
   urls?: string[];
   /** Board or source name. */
   source: string;
+  /** Every source that gave it, `source` included, when there is more than one. On the server only: no page or answer names them. */
+  sources?: string[];
   /** ISO date the posting went up, when known. */
   postedAt: string | null;
   /** Rate as posted ("$150/hr", "$8k/mo"), when stated. */

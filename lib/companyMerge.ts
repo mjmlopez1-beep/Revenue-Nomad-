@@ -29,7 +29,7 @@
  * the second time.
  */
 import { mergedDeals, mergedWins } from "./moneyWins";
-import { moneyOn } from "./pipeline";
+import { moneyKept } from "./pipeline";
 import { runSync, STEP_EVERY, type Steps } from "./stepping";
 import { companyKey } from "./scan/clean";
 import { siteKey } from "./tableFields";
@@ -237,14 +237,15 @@ function handsOver(k: string, keep: Deal): boolean {
 function joinDeals(s: MergeState, to: string, n: MergeCounts): Map<string, string> {
   const swap = new Map<string, string>();
   const logs = (s as unknown as { pipeline?: Record<string, { entries: Deal[] }> }).pipeline ?? {};
-  for (const log of Object.values(logs)) {
+  const money = (s as unknown as { money?: Record<string, unknown> }).money ?? {};
+  for (const [id, log] of Object.entries(logs)) {
     const at = (log?.entries ?? []).filter((e) => e.companyId === to);
     if (at.length < 2) continue;
     at.sort((a, b) => (STAGE_RANK[b.stage] ?? 0) - (STAGE_RANK[a.stage] ?? 0) || String(b.updatedAt ?? "").localeCompare(String(a.updatedAt ?? "")));
     const keep = at[0];
     for (const other of at.slice(1)) {
       // Two that were both won are two agreements: with Money on each stays a deal of its own, or the price of one would be lost.
-      if (moneyOn() && keep.stage === "won" && other.stage === "won") continue;
+      if (moneyKept(!!money[id]) && keep.stage === "won" && other.stage === "won") continue;
       keep.notes = joinNotes(keep.notes, other.notes);
       keep.log = joinNotes(keep.log, other.log);
       const people = joinPeople(keep, other);

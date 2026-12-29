@@ -26,6 +26,7 @@
 import { CONTACT_SAY } from "@/lib/priceWords";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useToast } from "../../../../ui/shared";
+import { YesAgain } from "../../../YesAgain";
 import { pageDef, useApp } from "../../../shell/pages";
 import { DESK_PRESETS, type DeskPreset } from "@/lib/workflows/desk";
 import { compileSimple, kindOf, parseSimple, SIMPLE_CALL, SIMPLE_DEFAULT, SIMPLE_OPENED, STAGE_OF, TRIGGER_SAY, triggerLine, type SimpleCfg, type SimpleTrigger } from "@/lib/workflows/simple";
@@ -221,6 +222,7 @@ export function Ui3Workflows() {
       ) : (
         <Band title={cur?.name ?? "Workflow"} />
       )}
+      <YesAgain has={!!list?.workflows.length} />
       <div className="wf3-tabs">
         <Tabs
           label="Workflows"

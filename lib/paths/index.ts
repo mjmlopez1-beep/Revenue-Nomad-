@@ -27,6 +27,7 @@ import { crystalCompanyIds, crystalRowsOf, warmCrystal } from "../radar";
 import { inTurn, runSliced, runSync, STEP_EVERY, stepAt } from "../radar/steps";
 import { each, pick, type Steps } from "../stepping";
 import type { RadarSentRow } from "../radar/types";
+import type { Uncleared } from "../scan/clearedOnFile";
 import { companyFacts } from "../radar/signals";
 import { icpIsEmpty, inIcp } from "../radar/match";
 import { fnKnow } from "../leaders/types";
@@ -948,9 +949,11 @@ export function viewsMatching(seed: Seed, s: State, views: SavedSearch[], compan
   return null;
 }
 
-export const factsOf = (seed: Seed, s: State, id: string) => {
+/** A company's free facts in a line. `cut`: for an app not given every open role, a fact read from a posting there is left out. */
+export const factsOf = (seed: Seed, s: State, id: string, cut?: Uncleared) => {
   const c = T.graph(seed, s).companies.get(id);
-  return [T.live(c, s, "industry"), T.live(c, s, "employees")].filter(Boolean).join(" · ");
+  const of = (k: string) => (cut?.companies.has(id) && T.valueOf(c, s, k)?.by === "scan" ? null : T.live(c, s, k));
+  return [of("industry"), of("employees")].filter(Boolean).join(" · ");
 };
 
 /* ---------- the specific ask: who someone can introduce the member to ---------- */

@@ -1589,6 +1589,12 @@ textarea.pp-field-in {
   font-weight: 800;
   color: var(--ink);
 }
+.ci-ok {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  font-size: var(--m-fs-14);
+}
 .ci-s,
 .ci-hint {
   font-size: var(--m-fs-14);

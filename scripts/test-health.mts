@@ -192,8 +192,8 @@ async function main() {
   check("plans: 25 trials ended, 3 paid, 3 paid now, no beta sign-ups, 22 quiet after the trial", same(h.plans, { billing: true, trialsEnded: 25, trialsPaid: 3, paidNow: 3, beta: { signups: 0, converted: 0 }, lanes: { aha: 0, halfway: 0, gave: 0, quiet: 22 } }), h.plans);
   const row = (rows: { label: string; n: number; unit?: string }[] | null, label: string) => rows?.find((x) => x.label === label);
   check(
-    "outcomes: wired, every count 0 with nobody's pipeline, no share with nothing to divide by",
-    Array.isArray(h.outcomes) && h.outcomes.length === 25 && row(h.outcomes, "Won from a signed proposal")?.n === 0 && h.outcomes.every((x) => x.n === 0) && !h.outcomes.some((x) => x.unit === "%") && row(h.outcomes, "Deals")?.n === 0,
+    "outcomes: wired, every count 0 with nobody's pipeline, no share with nothing to divide by, no dollars with fewer than 5 members in them",
+    Array.isArray(h.outcomes) && h.outcomes.length === 23 && row(h.outcomes, "Won from a signed proposal")?.n === 0 && h.outcomes.every((x) => x.n === 0) && !h.outcomes.some((x) => x.unit === "%" || x.unit === "$") && row(h.outcomes, "Deals")?.n === 0,
     h.outcomes,
   );
 
@@ -395,13 +395,13 @@ async function main() {
   const page = renderToStaticMarkup(React.createElement(DF.DataFlows));
   check(
     "the data page answers the four questions",
-    ["When an AI model is used", "train someone&#x27;s AI model", "Who receives what", "Who can switch it off"].every((t) => page.includes(t)),
+    ["What Anthropic writes and reads for Merlin", "train someone&#x27;s model", "Who receives what", "Who can switch it off"].every((t) => page.includes(t)),
     page.slice(0, 300),
   );
-  check("it says when an AI model is used, that each is off until agreed and nothing trains on it, and Google's Limited Use", page.includes("off until the member agrees") && page.includes("Anthropic&#x27;s API") && page.includes("is not used to train its models") && page.includes("Limited Use") && page.includes("never used to train AI models"));
+  check("it says when words go to Anthropic, that each use is off until agreed and nothing trains on it, and Google's Limited Use", page.includes("each use is off until the member says yes") && page.includes("Anthropic&#x27;s API") && page.includes("is not used to train its models") && page.includes("Limited Use") && page.includes("never used to train AI models"));
   check(
     "it names every outside service",
-    ["Company websites", "Job boards", "SEC EDGAR", "Google", "Resend", "Stripe", "Slack", "Backup storage", "Railway", "AI assistants"].every((t) => page.includes(t)),
+    ["Company websites", "Job boards", "SEC EDGAR", "Google", "Resend", "Stripe", "Slack", "Backup storage", "Railway", "Anthropic", "Claude, ChatGPT or another app"].every((t) => page.includes(t)),
   );
   check("no owner notes, no LinkedIn, no em dashes on the public page", !/To confirm|linkedin|—/i.test(page), (page.match(/.{40}(To confirm|linkedin|—).{40}/i) ?? [])[0]);
   const { readFileSync } = await import("node:fs");

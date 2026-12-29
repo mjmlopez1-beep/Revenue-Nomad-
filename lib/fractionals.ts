@@ -89,6 +89,23 @@ export function* baseSteps(seed: Seed, s: State): Steps<Base[]> {
   const p = yield* F.personIndexSteps(g, s);
   return yield* together(baseGoing, p, () => baseNow(seed, s, g, p), () => makeBase(seed, s, g, p));
 }
+/**
+ * Who a record's clients are and whether they fit, without the facts read from listings an app is not given (`out`: such a company).
+ * Worked out for that answer alone: the shared records are never changed. A member's own words about their clients stand.
+ */
+export function clientsWithout(seed: Seed, s: State, me: Member, rec: FractionalRec, out: ReadonlySet<string>): { line: string; fits: boolean } {
+  const b = rec.clients?.from === "seats" ? baseOf(seed, s).find((x) => x.rid === rec.id) : undefined;
+  const g = F.viewGraph(seed, s);
+  const coOf = (id: string) => g.engagements.get(id)?.companyId ?? "";
+  if (!b || !b.seats.some((id) => out.has(coOf(id)))) return { line: rec.clients?.line ?? "", fits: !!rec.fits };
+  const cos: ClientCo[] = b.seats.map((id) => {
+    const c = g.companies.get(coOf(id));
+    const word = (k: string) => (out.has(coOf(id)) && T.valueOf(c, s, k)?.by === "scan" ? null : T.live(c, s, k) ?? null);
+    return { industry: word("industry"), employees: word("employees"), revenue: word("revenue"), country: word("hq") ? T.geoOf(c, s).country : null };
+  });
+  const known = cos.some((c) => c.industry || c.employees || c.revenue || c.country);
+  return { line: known ? clientsLine(clientsFromSeats(cos)) : "", fits: known && fitsIcp(T.idealIcpOf(seed, s, me.id), null, cos) };
+}
 type G = ReturnType<typeof F.viewGraph>;
 type P = ReturnType<typeof F.personIndex>;
 function baseNow(seed: Seed, s: State, g: G, p: P): Base[] | undefined {

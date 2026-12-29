@@ -196,8 +196,14 @@ async function main() {
   const P = await import("../lib/pipeline");
   const HL = await import("../lib/health");
   type State = import("../lib/table").State;
-  // lib/table.ts wired the pipeline in when it loaded: the real hook, on the change's own state.
-  check("at start-up the proposals are wired to the pipeline (lib/table.ts registers proposalToPipeline)", H.pipelineHookNow() === H.proposalToPipeline);
+  // lib/table.ts wired the pipeline in when it loaded: one event, on a state of its own, opens the deal and fills it from the proposal.
+  {
+    const row = { id: "r1", label: "Retainer", amount: 9000, cadence: "monthly", optional: false, by: "member" };
+    const own = { pipeline: {}, proposals: [{ id: "p_w", memberId: "m_w", companyId: "c_w", p3: { money: { termMonths: 6, rows: [row] } }, sends: [{ sentAt: iso(-DAY) }], signer: { name: "Priya Raman", title: "COO", email: "priya@example.com" }, updatedAt: iso(-DAY) }] } as unknown as State;
+    H.pipelineEvent(own, "m_w", "c_w", "proposal_sent", iso(-DAY));
+    const deals = own.pipeline?.m_w?.entries ?? [];
+    check("at start-up the proposals are wired to the pipeline (lib/table.ts): one sent opens its deal at Proposal, with its price and who it went to", deals.length === 1 && deals[0].companyId === "c_w" && deals[0].stage === "proposal" && deals[0].value?.amount === 9000 && deals[0].to.name === "Priya Raman", deals);
+  }
   const pipe: { memberId: string; companyId: string; kind: string; at: string }[] = [];
   // Every event is noted here, then goes on to the real hook, so the member's pipeline moves as it would.
   H.setPipelineHook((s, memberId, companyId, kind, at) => {
@@ -726,25 +732,25 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   };
   setEnv(false);
   check("switch off: drafting with Claude is off, the page says so", !AIC.aiConfigured() && (await S.listProposals(PAT, BASE)).ai === "off");
-  const offErr = await S.createProposal(PAT, { companyId: ACME }, BASE).then(() => D.draftWithClaude(PAT, { companyId: ACME, transcript: CALL, agree: true }, BASE)).then(() => null, (e: Error) => e.message);
+  const offErr = await S.createProposal(PAT, { companyId: ACME }, BASE).then(() => D.draftWithClaude(PAT, { companyId: ACME, transcript: CALL, agree: "drafts-2" }, BASE)).then(() => null, (e: Error) => e.message);
   check("switch off: a draft request is refused with what to do instead, and nothing is called", offErr === D.AI_OFF && aiCalls.length === 0, offErr);
   process.env.RN_AI_DRAFTS = "1";
   process.env.ANTHROPIC_API_KEY = "sk-ant-test-fake";
   check("on without a model it stays off: no model is named in the code", !AIC.aiConfigured());
   setEnv(true);
   check("on with the key and RN_AI_MODEL", AIC.aiConfigured() && AIC.aiModel() === "model-from-the-env");
-  check("Free: drafting with Claude is Pro's", (await S.listProposals(FRE, BASE)).ai === "plan" && (await refused(D.draftWithClaude(FRE, { companyName: "Wrenfield Dairy", transcript: CALL, agree: true }, BASE))) === D.AI_PLAN);
+  check("Free: drafting with Claude is Pro's", (await S.listProposals(FRE, BASE)).ai === "plan" && (await refused(D.draftWithClaude(FRE, { companyName: "Wrenfield Dairy", transcript: CALL, agree: "drafts-2" }, BASE))) === D.AI_PLAN);
   const av0 = await S.listProposals(PAT, BASE);
   check("Trial: on, and not agreed yet", av0.ai === "on" && av0.aiAgreed === false);
   const aiAsk = await D.draftWithClaude(PAT, { companyId: ACME, transcript: CALL }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
-  check("it asks first: the transcript goes to Anthropic only after the member agrees", aiAsk?.status === 428 && aiAsk.message.startsWith(D.AI_CONSENT) && !/Claude|Anthropic/.test(aiAsk.message) && aiCalls.length === 0, aiAsk?.message);
-  check("a few lines aren't enough to draft from", (await refused(D.draftWithClaude(PAT, { companyId: ACME, transcript: "Hi there.", agree: true }, BASE)))?.includes("isn't enough"));
+  check("it asks first: the transcript goes to Anthropic only after the member agrees", aiAsk?.status === 428 && aiAsk.message.startsWith(D.AI_CONSENT) && /to Anthropic/.test(aiAsk.message) && !/Claude/.test(aiAsk.message) && aiCalls.length === 0, aiAsk?.message);
+  check("a few lines aren't enough to draft from", (await refused(D.draftWithClaude(PAT, { companyId: ACME, transcript: "Hi there.", agree: "drafts-2" }, BASE)))?.includes("isn't enough"));
   // A voice of her own, so the kit carries it.
   await T.tableInternals.mutate((st) => {
     (st.voice ??= {}).mem_pat = { greeting: "Hey {first},", signoff: "Cheers,", name: "first", length: "short", formality: "casual", contractions: true, exclamations: "never", emoji: false, opener: "direct", phrases: ["Happy to dig in"], at: iso(0), by: "you" };
   });
   const nP = (await S.listProposals(PAT, BASE)).proposals.length;
-  const dr = await D.draftWithClaude(PAT, { templateId: "fractional-sales-leader", companyId: ACME, transcript: CALL, callDate: "November 18, 2026", callWith: "Dana Whitfield", agree: true }, BASE);
+  const dr = await D.draftWithClaude(PAT, { templateId: "fractional-sales-leader", companyId: ACME, transcript: CALL, callDate: "November 18, 2026", callWith: "Dana Whitfield", agree: "drafts-2" }, BASE);
   check("one request to Anthropic's Messages API", aiCalls.length === 1 && aiCalls[0].url === `${AI_BASE}/v1/messages`, aiCalls.map((c) => c.url));
   const req = aiCalls[0]?.body as { model: string; max_tokens: number; system: string; messages: { role: string; content: string }[]; output_config: { format: { type: string; schema: { required: string[] } } } };
   check("the model is RN_AI_MODEL's, the key is the env's", req.model === "model-from-the-env" && (aiCalls[0].headers["x-api-key"] ?? aiCalls[0].headers.authorization?.replace(/^Bearer /, "")) === "sk-ant-test-fake", [req.model, aiCalls[0].headers]);
@@ -878,7 +884,7 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   const othWas = (await T.loadState()).billing!.members.mem_oth;
   const proUntil = new Date(Date.now() + 30 * DAY).toISOString();
   await T.tableInternals.mutate((st) => void (st.billing!.members.mem_oth = { ...othWas, trialEndsAt: new Date(Date.now() - DAY).toISOString(), proUntil, tier: "pro" } as typeof othWas));
-  const plainPro = await refused(D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: true }, BASE));
+  const plainPro = await refused(D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: "drafts-2" }, BASE));
   const ppView = await T.buildView(OTH);
   if (ULTRA_HIDDEN) check("plain Pro while Ultra is coming soon: Pro is the top plan, so drafting with Merlin is open, with the month's proposals", plainPro === null && ppView.me?.plan?.name === "pro" && ppView.me.plan.canClose && (await S.listProposals(OTH, BASE)).ai !== "plan", [plainPro, (await S.listProposals(OTH, BASE)).ai]);
   else check("plain Pro: drafting with Merlin is Ultra's, and no proposal count", plainPro === D.AI_PLAN && /Ultra/.test(D.AI_PLAN) && (await S.listProposals(OTH, BASE)).ai === "plan" && ppView.me?.plan?.name === "pro" && !ppView.me.plan.ai && !(await S.listProposals(OTH, BASE)).proposalsLeft, plainPro);
@@ -889,13 +895,13 @@ Pat Rowan: Let's meet Thursday to go through it.`.repeat(3);
   aiAnswer = () => reply(JSON.stringify(draftJson));
   const oLeft = () => T.buildView(OTH).then((v) => v.me?.plan?.ai?.left ?? -1);
   const o0 = await oLeft();
-  const od = await D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: true }, BASE);
+  const od = await D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: "drafts-2" }, BASE);
   check("Close: a new draft uses one of the month's 15", (await oLeft()) === o0 - 1, [o0, await oLeft()]);
   await S.updateProposal(OTH, od.proposal.id, { title: "Edited by hand" }, BASE);
   check("an edit doesn't count", (await oLeft()) === o0 - 1);
   await T.tableInternals.mutate((st) => void Object.assign(st.aiUsage!.mem_oth, { propUsed: 15, month: new Date().toISOString().slice(0, 7) }));
   const callsO = aiCalls.length;
-  const sixteenth = await D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: true }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
+  const sixteenth = await D.draftWithClaude(OTH, { companyId: ACME, transcript: CALL, agree: "drafts-2" }, BASE).then(() => null, (e: InstanceType<typeof S.ProposalProblem>) => e);
   check("the 16th is refused with the pack words, and the model isn't called", sixteenth?.status === 402 && sixteenth.message === AU.proposalsUsedUpWords(Date.now()) && /Add 10 more for \$15/.test(sixteenth.message) && aiCalls.length === callsO && (await S.listProposals(OTH, BASE)).aiUsedUp?.button === "Add 10 proposals for $15", sixteenth?.message);
   const octx = { member: (await T.memberForToken(OTH))!, origin: BASE };
   check("the connector's new proposals respect the same count", /You've used this month's 15 proposals/.test((await refused(C.createOrUpdateProposal(octx, { company_id: ACME, title: "From her own Claude" }))) ?? "") && /You've used this month's 15 proposals/.test((await refused(C.draftFromCall(octx, { transcript: CALL, company_id: ACME }))) ?? ""));

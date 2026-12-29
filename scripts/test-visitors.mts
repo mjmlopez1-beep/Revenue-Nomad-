@@ -315,7 +315,8 @@ const HERE = { RN_VISITORS: "1", DATABASE_URL: "postgres://x:y@127.0.0.1:5432/x"
   const { visitorsOn } = await import("../lib/visitors/env");
   const { visitorsInForce } = await import("../lib/policy/visitors");
   const at = (url: string) => visitorsOn({ ...HERE, DATABASE_URL: url });
-  check("the switch alone turns nothing on until the policy that names it is in force", visitorsOn({ ...HERE, RN_VISITORS_POLICY: undefined }) && visitorsInForce() && !visitorsInForce({ version: "1.9", starts: "2026-12-24" }, "2027-02-01") && !visitorsInForce({ version: "1.10", starts: "2027-01-05" }, "2027-01-04") && visitorsInForce({ version: "1.10", starts: "2027-01-05" }, "2027-01-05"));
+  check("the switch alone turns nothing on until the policy that names it is in force", visitorsOn({ ...HERE, RN_VISITORS_POLICY: undefined }) && visitorsInForce() && !visitorsInForce({ version: "1.9", released: "2026-12-24" }, "2027-02-01") && !visitorsInForce({ version: "1.10", released: "2027-01-05" }, "2027-01-04") && visitorsInForce({ version: "1.10", released: "2027-01-05" }, "2027-01-05"));
+  check("a later version's own release day never switches it off: 1.10 is out", visitorsInForce({ version: "1.11", released: "2027-01-05" }, "2027-01-04"));
   check("a suite's way round it works with a database on the same machine and no other", at(HERE.DATABASE_URL) && at("postgresql://localhost/x") && at("postgres://x@[::1]:5432/x") && !["postgres://x:y@db.example.com:5432/x", "postgres://x:127.0.0.1@db.example.com/x", "postgres://x:y@127.0.0.1.example.com/x", "postgres://db.example.com/x?host=127.0.0.1", "postgres://x:y@127.0.0.1:5432/x?host=db.example.com", "x", ""].some((u) => at(u) !== (!!u && visitorsInForce())));
 }
 check("a place works, waits for its line, or is off", C.placeStatus(true, back(13), NOW) === "working" && C.placeStatus(true, null, NOW) === "waiting" && C.placeStatus(true, back(14), NOW) === "waiting" && C.placeStatus(false, T0, NOW) === "off");
@@ -440,7 +441,7 @@ const pageWindow = (frame?: boolean) => { const self = {}; return { self, top: f
   const P = await import("../lib/policy/visitors");
   const { POLICY } = await import("../lib/policy/core");
   const words = [P.visitorsPart().intro, ...P.visitorsPart().lines, P.visitorsPart().cookies, P.visitorsChange(), ...P.visitorsServices().map((x) => x.gets)].join(" ");
-  check("Privacy 1.10 is out, and is what names it: no earlier version does", P.visitorsInPolicy() && POLICY.version === "1.10" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
+  check("Privacy 1.10 is what names it, and today's version still does: no earlier version does", P.visitorsInPolicy() && POLICY.version === "1.11" && P.visitorsInPolicy("1.10") && !P.visitorsInPolicy("1.9"));
   const has = (...parts: string[]) => parts.filter((x) => !words.includes(x));
   const numbers = has(
     "up to 30 days", `the kind of page, for ${C.VISITORS_KEEP_DAYS} days`, `until ${C.VISITORS_KEEP_DAYS} days after each was last shown to you`, `never which one, for ${C.COUNTS_KEEP_DAYS} days`, `a new one counts after ${C.FN_SETTLE_DAYS} days`,

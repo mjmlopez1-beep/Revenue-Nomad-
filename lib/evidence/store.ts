@@ -14,8 +14,9 @@
  * (async, by member id), and casesIn, proofIn, matchIn, markUsedIn, cardIn on a state already in
  * hand (inside mutate, say). All of them answer hidden-client-safe.
  */
+import { askWords, saidYes, saysWho, yesNow } from "../policy/yeses";
 import { randomBytes } from "crypto";
-import { asPrinted } from "./printed";
+import { asPrinted, forCaller } from "./printed";
 import { loadSeed, loadState, memberByToken, storyProofOf, tableInternals as T, viewPatch, type Member, type Seed, type State } from "../table";
 import { FUNCTIONS, currentValue } from "../tableFields";
 import { toStandard } from "../industryMap";
@@ -144,18 +145,19 @@ export function companyFactsIn(seed: Seed, s: State, companyId: string): Company
   const g = T.graph(seed, s);
   const c = g.companies.get(companyId);
   if (!c) return null;
+  // ChatGPT is not given the open roles whose source is not cleared for it, nor a fact read from a posting where there is one.
+  const cut = isPlain() ? unclearedOn(seed, s) : null;
   const v = (f: string) => {
-    const x = T.live(c, s, f);
+    const x = cut?.companies.has(companyId) && T.valueOf(c, s, f)?.by === "scan" ? null : T.live(c, s, f);
     return x ? currentValue(f, x) : "";
   };
   const tracks = T.tracksOf(seed, s);
-  // ChatGPT is not given the open roles whose source is not cleared for it.
-  const cut = isPlain() ? unclearedOn(seed, s) : null;
   const reasons = new Set<string>();
   const openFns = new Set<string>();
   const endedFns = new Set<string>();
   let founderLed = false;
   for (const e of mapsOf(g).engsByCompany.get(companyId) ?? []) {
+    if (cut?.ids.has(e.id) && !T.live(e, s, "operator")) continue;
     const fn = T.live(e, s, "function") ?? "";
     const reason = T.live(e, s, "reason");
     const why = T.live(e, s, "whyNow") ?? "";
@@ -473,7 +475,7 @@ const blank = (id: string, nowIso: string): EvidenceCase => ({
 
 /* ---------- the member's own: list, save, remove ---------- */
 
-const aiState = (s: State, memberId: string) => ({ on: aiConfigured() && T.closeNow(s, memberId), agreed: !!s.evidenceAi?.[memberId] });
+const aiState = (s: State, memberId: string) => ({ on: aiConfigured() && T.closeNow(s, memberId), agreed: saysWho(s.evidenceAi?.[memberId]) });
 
 /** Whether the member's Revenue Nomad profile can be read into case studies (their sign-in email's own, or not looked up yet), and when it last was. */
 function rnState(s: State, memberId: string): { can: boolean; readAt: string | null } {
@@ -924,7 +926,7 @@ export function matchIn(seed: Seed, s: State, memberId: string, companyId: strin
   const facts = companyFactsIn(seed, s, companyId);
   if (!facts) return null;
   const all = mineIn(s, memberId);
-  const ready = all.filter(usable);
+  const ready = all.filter(usable).map((c) => forCaller(seed, s, c));
   return { companyId: T.pubId(companyId), cases: rankCases(ready, facts).map((r) => ({ ...r, title: safeText(ready.find((c) => c.id === r.caseId)!, r.title) })), skipped: all.length - ready.length };
 }
 
@@ -1070,7 +1072,7 @@ const writing = new Set<string>();
 export async function agreeToCaseAi(token: string | null, nowMs = Date.now()): Promise<{ ok: true }> {
   await T.mutate((s, seed) => {
     const me = meOf(seed, s, token);
-    (s.evidenceAi ??= {})[me.id] ??= now(nowMs);
+    if (!saysWho(s.evidenceAi?.[me.id])) (s.evidenceAi ??= {})[me.id] = yesNow(nowMs);
   });
   return { ok: true };
 }
@@ -1088,8 +1090,8 @@ export async function writeCase(token: string | null, id: unknown, a: { paste?: 
   gate(s, me.id, nowMs, o.origin);
   const c0 = mineIn(s, me.id).find((x) => x.id === id);
   if (!c0) throw new EvidenceProblem(NOT_YOURS, 404);
-  if (!s.evidenceAi?.[me.id]) {
-    if (a.agree !== true) throw new EvidenceProblem(`${AI_CONSENT_CASE} Tick the box to agree, then try again.`, 428);
+  if (!saysWho(s.evidenceAi?.[me.id])) {
+    if (!saidYes("evidence", a.agree)) throw new EvidenceProblem(askWords(`${AI_CONSENT_CASE} Tick the box to agree, then try again.`, a.agree), 428);
     await agreeToCaseAi(token, nowMs);
   }
   const budget = budgetOf(s, me.id, nowMs);

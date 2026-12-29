@@ -9,7 +9,11 @@
  * Call these on the committed state (loadState()), not a draft inside mutate: they read the table's graph, built once for it.
  */
 import { namesOff, withoutNames } from "../personName";
-import { nameOffAt, type Seed, type State } from "../table";
+import { nameOffAt, tableInternals as T, type Seed, type State } from "../table";
+import { isPlain } from "../mcp/apps";
+import { unclearedOn } from "../scan/clearedOnFile";
+import { clientLabelOf } from "./draft";
+import { toStandard } from "../industryMap";
 import type { FrozenDoc } from "../proposals/types";
 import type { EvidenceCase } from "./types";
 import { casesOn } from "../cases/flag";
@@ -59,8 +63,32 @@ export function printer(seed: Seed, s: State, c: EvidenceCase): Printer {
   return { some: true, t, quote: c.quote && { ...c.quote, text: t(c.quote.text), by: gone.includes(by) ? "" : c.quote.by }, off };
 }
 
+const FACTS = [["industry", "industry", "industry"], ["size", "employees", "employees"], ["revenue", "revenue", "revenue"]] as const;
+/**
+ * A case as the app calling now may have it. Merlin fills in the client's industry, size and revenue from its record of the
+ * member's seat. ChatGPT is not given one read from a job posting where the company has a listing not cleared for it
+ * (lib/scan/cleared.ts), so that fact and its words in the label are left out. The case itself, and every other app's, stay.
+ */
+export function forCaller(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
+  if (!isPlain() || !c.companyId || !unclearedOn(seed, s).companies.has(c.companyId)) return c;
+  const g = T.graph(seed, s);
+  const co = g.companies.get(c.companyId);
+  const seat = c.seatId ? g.engagements.get(c.seatId) : undefined;
+  const gone = FACTS.filter(([k, f, std]) => co && c[k] && T.valueOf(co, s, f)?.by === "scan" && !(seat && T.live(seat, s, f)) && toStandard(std, String(T.live(co, s, f) ?? "")) === c[k]);
+  if (!gone.length) return c;
+  const out: EvidenceCase = { ...c };
+  for (const [k] of gone) out[k] = "";
+  if (c.clientLabel === clientLabelOf(c)) {
+    out.clientLabel = clientLabelOf(out);
+    for (const [a, b] of [[c.clientLabel, out.clientLabel], [lowerStart(c.clientLabel), lowerStart(out.clientLabel)]]) out.text = out.text.split(a).join(b);
+  }
+  return out;
+}
+const lowerStart = (x: string) => x.charAt(0).toLowerCase() + x.slice(1);
+
 /** The whole case, for a proposal, the connector and the card. */
-export function asPrinted(seed: Seed, s: State, c: EvidenceCase): EvidenceCase {
+export function asPrinted(seed: Seed, s: State, c0: EvidenceCase): EvidenceCase {
+  const c = forCaller(seed, s, c0);
   const { some, t, quote, off } = printer(seed, s, c);
   if (!some) return c;
   return {

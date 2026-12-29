@@ -27,6 +27,7 @@
  * 15. The member's side of the editor: a block's look and layout, the saved-block library, templates
  *     (structure only), a blank page, the list with its value by code, duplicate, archive, delete, link days.
  */
+import { yesNow } from "../lib/policy/yeses";
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -70,7 +71,7 @@ writeFileSync(
     seen: Object.fromEntries(members.map((m) => [m.id, iso(-DAY)])),
     profiles: { mem_jor: { function: "Sales", title: "Fractional CRO", onboarded: true }, mem_sam: { function: "Finance", title: "Fractional CFO", onboarded: true } },
     billing: { members: { mem_jor: bill, mem_sam: bill }, events: [], payments: [], ended: [] },
-    aiDrafts: { mem_jor: iso(-5 * DAY) },
+    aiDrafts: { mem_jor: yesNow(Date.now() - 5 * DAY) },
     evidence: {
       mem_jor: [
         ecase("ev_forecast001", { title: "Forecast the board could trust", clientNamed: false, clientName: "Brightwater Systems", clientLabel: "A software company, $20M to $50M", problems: ["Forecast accuracy"], outcomes: [{ k: "Forecast miss", before: "31%", after: "8%" }], text: "The forecast missed every quarter and pipeline reviews ran on instinct. I rebuilt the pipeline review and the forecast call, and coached the managers weekly. The forecast miss went from 31% to 8% in two quarters." }),

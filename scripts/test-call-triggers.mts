@@ -12,6 +12,7 @@
  *
  *   npx tsx scripts/test-call-triggers.mts      exits 1 on any failure
  */
+import { yesNow } from "../lib/policy/yeses";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -472,7 +473,19 @@ async function main() {
   console.log("\nMerlin's AI and the AI budget");
   Object.assign(process.env, { RN_AI_DRAFTS: "1", ANTHROPIC_API_KEY: "sk-ant-test-fake", RN_AI_MODEL: "model-from-the-env", RN_AI_TEST_BASE_URL: AI_BASE });
   check("not agreed yet: Merlin's rules read the call, no request to Anthropic", (((await W.workflowsFor(JT)) as import("../lib/workflows/types").WorkflowsView).calls?.ai ?? true) === false);
-  await T.mutate((d) => void ((d.aiDrafts ??= {}).mem_jordan = iso(t0)));
+  // A yes on a proposal is not one for workflows: the call is read by the rules, nothing goes out, and each step says what is missing.
+  const { YES_FIRST } = await import("../lib/calls/read");
+  await T.mutate((d) => void ((d.aiDrafts ??= {}).mem_jordan = yesNow(t0)));
+  meetings.push({ id: "not_cedarcall00009", title: "Catch up", start: t0 + 2 * MIN, minutes: 15, people: meetings[0].people, lines: sales(9) });
+  const none0 = aiCalls.length;
+  await C.callTick(t0 + 20 * MIN);
+  await settle();
+  const ruled = (await t.loadState()).workflows!.mem_jordan.runs.find((r) => r.at === iso(t0 + 20 * MIN));
+  check("a yes on a proposal lets no workflow send the call: the rules did it, to the end, and the steps say what is missing", aiCalls.length === none0 && /Merlin's rules read the call/.test(ruled?.line ?? "") && JSON.stringify(ruled ?? {}).includes(YES_FIRST), [aiCalls.length - none0, ruled]);
+  await T.mutate((d) => {
+    delete d.aiDrafts!.mem_jordan;
+    (d.workflowAi ??= {}).mem_jordan = yesNow(t0);
+  });
   check("agreed, on Close, AI usage left: Merlin's AI reads the call", ((await W.workflowsFor(JT)) as import("../lib/workflows/types").WorkflowsView).calls?.ai === true);
   aiReading = () => ({
     call_type: "sales",

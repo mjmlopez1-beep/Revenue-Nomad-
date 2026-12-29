@@ -43,6 +43,7 @@ import { editByRules } from "./rules";
 import { deskLineOf, deskViewOf, type DeskView } from "../../close/desk";
 import { disclosureText } from "../../close/types";
 import { BLOCK_KINDS, BLOCK_LAYOUTS, CODE_KINDS, KIND_TITLE, STATE_SAY, type BlockKind, type BlockLayout, type BlockStyle, type Client3, type OutlineSection, type P3, type P3Block, type P3Library, type P3Proof, type P3State, type SavedBlock, type SavedTemplate } from "./types";
+import { saidYes } from "../../policy/yeses";
 
 export const P3_OFF = "That isn't switched on.";
 export const LIVE_FIXED = "It's live. Take it back to draft to change it, then share the new link.";
@@ -402,7 +403,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
   let next: { outline: OutlineSection[]; money: Money; role: string; start: string | null; daysAWeek: string | null; changes: string[] } | null = null;
   let said = "";
   const ai = aiStateOf(s, me.id, nowMs);
-  if (ai === "on" || (ai === "consent" && a.agree === true)) {
+  if (ai === "on" || (ai === "consent" && saidYes("drafts", a.agree))) {
     const capped = changeGate(s, me.id, id);
     if (capped) throw new ProposalProblem(capped, 429);
     await aiGate(token, s, me.id, a.agree, nowMs);
@@ -431,7 +432,7 @@ export async function edit3(token: string | null, id: string, a: { instruction?:
   }
   if (!next) {
     const r = editByRules({ outline: p0.p3.outline, money: p0.p3.money, start: p0.p3.start }, ins);
-    if (!r) return { ...(await get3(token, id, origin, nowMs)), said: `${said}Merlin is off, so it understands only plain requests here: "remove the timeline", "add an add-on Board reporting $4,000 a month", "term 6 months", "start January 11". Or edit the outline by hand.` };
+    if (!r) return { ...(await get3(token, id, origin, nowMs)), said: `${said}${ai === "consent" ? "Tick the box so Merlin can write it. Until then it" : "Merlin is off, so it"} understands only plain requests here: "remove the timeline", "add an add-on Board reporting $4,000 a month", "term 6 months", "start January 11". Or edit the outline by hand.` };
     next = { outline: r.outline, money: r.money, role: p0.p3.role, start: r.start, daysAWeek: p0.p3.daysAWeek, changes: r.changes };
   }
   const n = next;

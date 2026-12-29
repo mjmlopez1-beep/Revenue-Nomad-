@@ -49,8 +49,8 @@ export function ContactLine({ support, subject }: { support: string | null; subj
 
 export type Part = { id: string; title: string; body: ReactNode };
 
-export function LegalShell({ title, version, effective, updated, note, intro, parts, other }: { title: string; version: string; /** Its day, if not LEGAL_EFFECTIVE. */ effective?: { day: string; words: string }; /** The day a line was last added, after the effective date. */ updated?: { day: string; words: string }; /** One line under the date. */ note?: ReactNode; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
-  const { day, words } = effective ?? { day: LEGAL_EFFECTIVE, words: LEGAL_EFFECTIVE_WORDS };
+export function LegalShell({ title, version, effective, updated, note, intro, parts, other }: { title: string; version: string; /** Its day, if not LEGAL_EFFECTIVE. */ effective?: { day: string; words: string; /** Still to come: "Starts", not "Effective". */ soon?: boolean }; /** The day a line was last added, after the effective date. */ updated?: { day: string; words: string }; /** One line under the date. */ note?: ReactNode; intro: ReactNode; parts: Part[]; other: { href: string; label: string } }) {
+  const { day, words, soon = false } = effective ?? { day: LEGAL_EFFECTIVE, words: LEGAL_EFFECTIVE_WORDS };
   return (
     <div className="cl">
       <header className="cl-top">
@@ -62,7 +62,7 @@ export function LegalShell({ title, version, effective, updated, note, intro, pa
         <article className="cl-card df-card lg-card">
           <h1 className="cl-h">{title}</h1>
           <p className="lg-meta">
-            Effective <time dateTime={day}>{words}</time> · Version {version}
+            {soon ? "Starts" : "Effective"} <time dateTime={day}>{words}</time> · Version {version}
             {updated ? (
               <>
                 {" "}

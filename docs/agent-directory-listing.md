@@ -59,8 +59,10 @@ A tool that is not open to members yet (Proposals, Contracts) is not listed at a
 Consistent with https://merlin.revenuenomad.com/privacy ("Claude or ChatGPT, if you connect it"):
 
 - The assistant uses Merlin as the member, after they allow it, and gets what they would see in Merlin, with the same locks and credits.
+- What the assistant's provider does with those answers is set by the member's own account with that provider. Merlin itself sends words of a member to Anthropic only after they say yes to that use.
 - It can save things to Merlin when the member asks. Merlin refuses email text.
-- Merlin never sells what is private to a member, or a list of people. A member opens the work email or phone of people they pick, with credits.
+- Merlin never sells what is private to you: your contacts, calendar, pipeline, notes, clients, prices, calls, messages or files. We never sell a list of people. A member opens the work email or phone of people they pick, with credits.
+- Merlin never lets a member's data train anyone's models.
 - Merlin keeps a log for 90 days of which tool ran, when and what it cost, never what was asked or answered.
 - The member can switch off any tool, or disconnect the assistant, on Agent access.
 

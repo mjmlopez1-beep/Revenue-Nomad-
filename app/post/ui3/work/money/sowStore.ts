@@ -27,6 +27,8 @@ export interface SowFile {
   file: File;
   /** agree: waits for the member's yes. no: it could not be read, and `say` tells why. */
   state: "wait" | "reading" | "agree" | "no";
+  /** "Yes, read them" was tapped with this file on the page. */
+  yes?: boolean;
   say?: string;
   code?: string;
   /** The same on a screen of its own, and on a card that shows the file's name already. `type`: typing the terms in helps. */
@@ -79,7 +81,7 @@ async function send(f: SowFile) {
   set(f.id, { state: "reading", say: undefined, code: undefined, title: undefined, line: undefined, short: undefined, type: undefined });
   const body = new FormData();
   body.append("file", f.file, f.name);
-  if (way === "yes") body.append("agree", "1");
+  if (f.yes) body.append("agree", "1");
   if (way === "rules") body.append("way", "rules");
   try {
     const r = await fetch(URL, { method: "POST", headers: { "x-rn-answer": "soft" }, body });
@@ -116,7 +118,8 @@ export function addFiles(list: File[]) {
 export function answerAgree(yes: boolean) {
   way = yes ? "yes" : "rules";
   agree = null;
-  files = files.map((f) => (f.state === "agree" ? { ...f, state: "wait" } : f));
+  // The yes goes with the files picked when it was tapped. One picked later asks again if it was taken back meanwhile.
+  files = files.map((f) => ({ ...f, ...(f.state === "agree" ? { state: "wait" as const } : {}), ...(yes ? { yes: true } : {}) }));
   tell();
   next();
 }

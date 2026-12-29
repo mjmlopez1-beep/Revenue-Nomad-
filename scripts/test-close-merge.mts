@@ -302,7 +302,7 @@ async function main() {
     to_fix: [],
   };
   aiAnswer = () => ({ id: "msg_fake", type: "message", role: "assistant", model: "model-from-the-env", content: [{ type: "text", text: JSON.stringify(draftJson) }], stop_reason: "end_turn", stop_sequence: null, usage: { input_tokens: 1200, output_tokens: 600 } });
-  const drafted = await DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyId: CEDAR, transcript: callPick.transcript, callDate: callPick.when.slice(0, 10), callWith: callPick.attendees[0]?.name, agree: true }, BASE);
+  const drafted = await DRF.draftWithClaude(JOR, { templateId: "fractional-sales-leader", companyId: CEDAR, transcript: callPick.transcript, callDate: callPick.when.slice(0, 10), callWith: callPick.attendees[0]?.name, agree: "drafts-2" }, BASE);
   check("drafted from the picked call: one request to the fake AI, with the call in it", aiCalls.length === 1 && aiCalls[0].messages[0].content.includes(SAID), aiCalls.length);
   check("  a draft is saved for the company, its signer from the call", drafted.proposal.company.id === CEDAR && drafted.proposal.signer?.email === "dana@cedarpine.example" && drafted.proposal.blocks.length === 3, drafted.proposal.signer);
   const stateText = () => readFileSync(path.join(dir, "intel.json"), "utf8");
@@ -571,7 +571,7 @@ async function main() {
 
   /* ================= 9. wording, the plan rows, the legal versions ================= */
   console.log("\n9. wording, plans and legal");
-  const strip = (f: string) => src(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "");
+  const strip = (f: string) => src(f).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "").replace(/\{\/\*[\s\S]*?\*\/\}/g, "").replace(/ to Anthropic(?= to (write|learn|make) )/g, ""); // The line beside a yes says who gets the words (Dec 28, 2026): "to Anthropic to write", and nowhere else.
   const mergedUi = ["app/post/SendReminders.tsx", "app/post/ProposalStart.tsx", "app/post/GranolaCallPicker.tsx", "app/post/contracts/ContractsHome.tsx", "app/sign/activity.tsx", "app/sign/ProposalView.tsx", "app/sign/Sign.tsx", "app/post/Activity.tsx"];
   check("Merlin's own AI features name neither Claude nor Anthropic in the merged screens", mergedUi.every((f) => !/Claude|Anthropic/.test(strip(f))), mergedUi.filter((f) => /Claude|Anthropic/.test(strip(f))));
   const names = CP.PLAN_ROWS.map((r) => r[0]);

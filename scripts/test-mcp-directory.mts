@@ -344,7 +344,10 @@ async function main() {
       }
       return { text, out, raw: r.text, ok: !!r.json?.result && !r.json.result.isError };
     };
-    const found = await run("search_companies", { hiring_now: true, limit: 5 });
+    // The seed's open roles have no list of who ever listed them, so ChatGPT is given none (scripts/test-cleared-roles.mts checks the ones it is given).
+    const hiring = await run("search_companies", { hiring_now: true, limit: 5 });
+    check(`${who}: companies hiring now, by the roles it is given`, who === "ChatGPT" ? hiring.out?.companies?.length === 0 : hiring.out?.companies?.length > 0, hiring.text.slice(0, 200));
+    const found = await run("search_companies", { limit: 5 });
     const id: string = found.out?.companies?.[0]?.id ?? "";
     check(`${who}: search_companies finds a company to use`, !!id, found.text.slice(0, 200));
     const made = `Birchwell ${who} ${RUN}`;
@@ -463,7 +466,7 @@ async function main() {
     "locked, 3 credits to unlock",
   ];
   const holds = (t: string, w: string) => t.includes(JSON.stringify(w).slice(1, -1));
-  const wCo = parsed(await ask(wGpt, "search_companies", { hiring_now: true, limit: 1 })).companies?.[0]?.id ?? "";
+  const wCo = parsed(await ask(wGpt, "search_companies", { limit: 1 })).companies?.[0]?.id ?? "";
   await call("POST", "/api/table", { cookie: writer, body: { action: { type: "unlock", entity: "company", id: wCo, field: "identity" } } });
   await call("POST", "/api/table", { cookie: writer, body: { action: { type: "pipeline.sent", companyId: wCo, channel: "email", mark: true } } });
   for (const w of WORDS) await ask(wGpt, "update_pipeline", { company_id: wCo, action: "note", note: w });

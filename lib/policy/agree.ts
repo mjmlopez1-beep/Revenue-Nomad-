@@ -15,7 +15,7 @@
 import { growOf, type GrowState } from "../growCore";
 import { networkOn, type MemberNetwork } from "../google/types";
 import { podReachOn, podsOf, podsOn, shareOf, type PodStore } from "../pods/core";
-import { POLICY, POLICY_19, atLeast } from "./core";
+import { JOINED_WITH, POLICY, atLeast } from "./core";
 
 /** The version that says names show in pods. A yes to it holds under every later one. */
 const NAMES_SINCE = "1.8";
@@ -69,9 +69,9 @@ function keep(d: Has, id: string, how: AgreeHow, nowMs: number, v: string = POLI
   (growOf(d).agreed ??= {})[id] = { ...(was ?? { v, at, how }), google };
   bump(d, id);
 }
-/** A new member joined beside the line. A form opened before 1.10 came out names 1.9, and that is what they agreed to. False, and nothing kept: it named no version, or another one. */
+/** A new member joined beside the line. A form opened before 1.11 came out names 1.10 or 1.9, and that is what they agreed to. False, and nothing kept: it named no version, or another one. */
 export function agreeAtJoin(d: Has, id: string, v: unknown, nowMs: number): boolean {
-  if (v !== POLICY.version && v !== POLICY_19.version) return false;
+  if (typeof v !== "string" || (v !== POLICY.version && !JOINED_WITH.includes(v))) return false;
   keep(d, id, "join", nowMs, v);
   return true;
 }

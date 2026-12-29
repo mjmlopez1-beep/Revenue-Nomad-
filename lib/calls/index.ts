@@ -44,7 +44,7 @@ import {
   CALL_WATCH, claudeLink, claudePrompt, deckByRules, followupByRules, isSalesKind, kindByRules, kindByWords, readByRules, readyLine, slidesText, summaryByRules,
   type CallKind, type EndedCall, type RecorderKey, type RulesReading, type Slide,
 } from "./types";
-import { aiReadOpen, readWithAi } from "./read";
+import { YES_FIRST, aiReadOpen, needsYes, readWithAi } from "./read";
 import { templateChoices } from "../proposals/kit";
 
 export const callTriggersOn = () => /^(1|on|true|yes)$/i.test(process.env.RN_CALL_TRIGGERS ?? "");
@@ -324,7 +324,7 @@ async function draftProposal(m: Member, cx: { call: CallCtx; templateId: string 
   if (aiReadOpen(s, m.id, cx.nowMs)) {
     try {
       const { draftWithClaude } = await import("../proposals/draft");
-      const r = await draftWithClaude(m.token, { templateId: cx.templateId, companyId: call.company.pub ?? undefined, companyName: call.company.name ?? "", transcript: text, callDate, callWith, agree: false }, cx.origin, cx.nowMs);
+      const r = await draftWithClaude(m.token, { templateId: cx.templateId, companyId: call.company.pub ?? undefined, companyName: call.company.name ?? "", transcript: text, callDate, callWith }, cx.origin, cx.nowMs, undefined, "workflow");
       id = r.proposal.id;
       via = "merlin";
     } catch (e) {
@@ -392,6 +392,8 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
   const at = new Date(nowMs).toISOString();
   const lines: ReadyItem[] = [];
   const by = r.via === "merlin" ? "Merlin read the call" : "Merlin's rules read the call";
+  // Their workflows have no yes yet: each step the rules did says so.
+  const yesFirst = r.via === "rules" && needsYes(s, m.id, nowMs) ? ` ${YES_FIRST}` : "";
   run.built = {};
   for (const k of steps) {
     const d = deliverableOf(k, r.agreed);
@@ -406,7 +408,7 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
         run.built[k] = p.id;
         built.push(d);
         lines.push({ kind: d, label: k === "sow" ? "Statement of work draft" : "Proposal draft", href: `/?p=proposals&pr=${encodeURIComponent(p.id)}` });
-        put(k, "done", `${k === "sow" ? "An SOW" : "The proposal"} is a draft in Proposals${call.company.pub ? ", linked to the company" : ""}. ${p.via === "merlin" ? "Merlin wrote it" : "Merlin's rules filled it"} from the call. Nothing is sent.`);
+        put(k, "done", `${k === "sow" ? "An SOW" : "The proposal"} is a draft in Proposals${call.company.pub ? ", linked to the company" : ""}. ${p.via === "merlin" ? "Merlin wrote it" : "Merlin's rules filled it"} from the call. Nothing is sent.${yesFirst}`);
       } else if (k === "followup") {
         const v = s.voice?.[m.id];
         const st = v ? styleOf(v) : null;
@@ -420,7 +422,7 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
         run.built.followup = id;
         built.push("followup");
         lines.push({ kind: "followup", label: "Follow-up email", href: "/?p=messages", text: `${fu.subject}\n\n${fu.body}` });
-        put(k, "done", "The follow-up email is a draft in Messages, in your voice. It is for you: nothing is sent.");
+        put(k, "done", `The follow-up email is a draft in Messages, in your voice. It is for you: nothing is sent.${yesFirst}`);
       } else if (k === "deck") {
         const { proofFor } = await import("../evidence/store");
         const cases = (await proofFor(m.id, call.company.id).catch(() => [])).map((c) => c.title).filter(Boolean);
@@ -435,7 +437,7 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
         run.built.deck = id;
         built.push("deck");
         lines.push({ kind: "deck", label: "Deck outline", href: "/?p=messages", text: body });
-        put(k, "done", `A deck outline, ${slides.length} slides, is a draft in Messages.`);
+        put(k, "done", `A deck outline, ${slides.length} slides, is a draft in Messages.${yesFirst}`);
       } else if (k === "claude") {
         const id = `cp_${Math.random().toString(36).slice(2, 12)}`;
         const pack: WfPack = {
@@ -464,7 +466,7 @@ export async function runCallFlow(x: CallRunCtx): Promise<{ skip: boolean }> {
         run.built.claude = link;
         built.push("claude");
         lines.push({ kind: "claude", label: "Open in Claude", href: link, external: true });
-        put(k, "done", `Ready for Claude: a prompt and a pack with your template, closest case studies, profile and voice, and the call's summary${opts.transcript ? ", and the transcript when Claude asks" : ", without the transcript"}.`);
+        put(k, "done", yesFirst ? `Ready for Claude, with the call's summary${opts.transcript ? ", and the transcript when Claude asks" : ""}.${yesFirst}` : `Ready for Claude: a prompt and a pack with your template, closest case studies, profile and voice, and the call's summary${opts.transcript ? ", and the transcript when Claude asks" : ", without the transcript"}.`);
       }
     } catch (e) {
       put(k, "skipped", `It didn't go through: ${e instanceof Error && e.message ? oneLineWf(e.message, 140) : "try it again from the call"}.`);

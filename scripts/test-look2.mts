@@ -602,10 +602,11 @@ try {
     const mine = (await (await fetch(`${U}/api/visitors/mine?home=1`, { headers: { cookie: `rn_table=${X.TOK("li")}` } })).json()) as Any;
     check("a linked profile alone is no place set up yet", mine.rn === false, mine);
     const text = async (at: string) => (await (await fetch(`${U}${at}`)).text()).replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"');
-    const [pr, da, te, p19] = await Promise.all(["/privacy", "/data", "/terms", "/privacy?v=1.9"].map(text));
+    const [pr, da, te, p19, p110] = await Promise.all(["/privacy", "/data", "/terms", "/privacy?v=1.9", "/privacy?v=1.10"].map(text));
     const V = await import("../lib/policy/visitors");
+    const { POLICY: P, dayWords, policyStarted } = await import("../lib/policy/core");
     const part = V.visitorsPart(undefined, true);
-    check("with members' own websites on, /privacy has every word of the part, and its day", [...part.lines, part.cookies, V.visitorsChange(true)].every((x) => pr.includes(x)) && /Updated\s+December 28, 2026/.test(pr) && pr.includes("or you add your own website: "));
+    check("with members' own websites on, /privacy has every word of the part, and its day; 1.10 says it starts once a website is added", [...part.lines, part.cookies, V.visitorsChange(true)].every((x) => pr.includes(x)) && new RegExp(`${policyStarted() ? "Effective" : "Starts"}\\s+${dayWords(P.starts, true)}`).test(pr) && p110.includes("or you add your own website"));
     check("/data says for which visits an address is looked up, and the Terms that the website must be yours", da.includes(V.visitorsServices(true)[0].when!) && te.includes("Add only a website that is yours, and say on its privacy page what the line does"));
     check("version 1.9 is as it was published", !p19.includes("add your own website") && !p19.includes("Railway, which runs Merlin's server, keeps its own log"));
   }

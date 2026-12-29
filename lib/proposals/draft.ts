@@ -16,6 +16,7 @@
  * and refused with what to do instead once none is left. Each call is also charged from the API's usage
  * to the hidden safety cap. One draft at a time a member.
  */
+import { askWords, saidYes, saysWho, yesNow, workflowsYes } from "../policy/yeses";
 import Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
 import { loadSeed, loadState, memberByToken, tableInternals as T } from "../table";
@@ -38,7 +39,7 @@ import { parseOwn } from "../ownKeys";
 export const AI_OFF = "Drafting with Merlin isn't switched on yet. Draft it from the template, and Merlin fills in what it finds in the call.";
 export const AI_PLAN = `Drafting with Merlin is on Ultra: $${PRICES.closeMonth} a month.`;
 export const AI_BUSY = "A draft is on its way already. Wait for it, then draft the next one.";
-export const AI_CONSENT = "Merlin writes the draft from the call. It keeps the draft, not the transcript.";
+export const AI_CONSENT = "Merlin sends the call and what the draft needs to Anthropic to write it. Merlin keeps the draft, not the transcript.";
 
 /** What the model returns: key fields under plain names, mapped to the proposal's {{keys}}. */
 const FIELD_NAMES: Record<string, string> = {
@@ -138,15 +139,15 @@ export function readDraft(msg: Pick<Anthropic.Message, "content" | "stop_reason"
   return r.data;
 }
 
-/** Has this member agreed that a transcript may go to Anthropic? */
-export const agreedAt = (s: { aiDrafts?: Record<string, string> }, memberId: string) => s.aiDrafts?.[memberId] ?? null;
+/** Has this member agreed that a transcript may go to Anthropic, to words that name it? A yes from before those words is asked once more. */
+export const agreedAt = (s: { aiDrafts?: Record<string, string> }, memberId: string) => (saysWho(s.aiDrafts?.[memberId]) ? s.aiDrafts![memberId] : null);
 
 export async function agreeToAi(token: string | null, nowMs = Date.now()): Promise<void> {
   const seed = await loadSeed();
   await T.mutate((s) => {
     const me = memberByToken(seed, token, s);
     if (!me) throw new ProposalProblem("You're signed out. Sign in again.", 401);
-    (s.aiDrafts ??= {})[me.id] ??= new Date(nowMs).toISOString();
+    if (!agreedAt(s, me.id)) (s.aiDrafts ??= {})[me.id] = yesNow(nowMs);
   });
 }
 
@@ -179,15 +180,18 @@ const words = (t: string) => t.split(/\s+/).filter(Boolean).length;
  * (the live view, lib/proposals/live.ts) the answer is streamed and each real step is reported:
  * the call read, the goal and the signer found, the rate figure, each section as it is written.
  */
-export async function draftWithClaude(token: string | null, a: DraftArgs, origin?: string, nowMs = Date.now(), progress?: Progress): Promise<DraftResult> {
+export async function draftWithClaude(token: string | null, a: DraftArgs, origin?: string, nowMs = Date.now(), progress?: Progress, use: "proposal" | "workflow" = "proposal"): Promise<DraftResult> {
   if (!aiConfigured()) throw new ProposalProblem(AI_OFF, 409);
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = memberByToken(seed, token, s);
   if (!me) throw new ProposalProblem("You're signed out. Sign in again to draft a proposal.", 401);
   // The one gate for Close features (lib/billing/rules.ts canClose): Close and the trial.
   if (!T.closeNow(s, me.id, nowMs)) throw new ProposalProblem(AI_PLAN, 403);
-  if (!agreedAt(s, me.id)) {
-    if (a.agree !== true) throw new ProposalProblem(`${AI_CONSENT} Tick the box to agree, then draft it.`, 428);
+  // A call workflow's draft goes by the yes for workflows, and is never asked for here.
+  if (use === "workflow") {
+    if (!workflowsYes(s, me.id)) throw new ProposalProblem("Merlin needs a yes for workflows first.", 428);
+  } else if (!agreedAt(s, me.id)) {
+    if (!saidYes("drafts", a.agree)) throw new ProposalProblem(askWords(`${AI_CONSENT} Tick the box to agree, then draft it.`, a.agree), 428);
     await agreeToAi(token, nowMs);
   }
   // Read here and dropped when this returns. Never logged.

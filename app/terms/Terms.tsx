@@ -16,6 +16,9 @@ import { dayWords } from "@/lib/policy/core";
 import { SITES_UPDATED, sitesSaid } from "@/lib/policy/visitors";
 import { EARN_CAP, OPEN_LINE, REFERRAL_BONUS, TRIAL_OPENS_DAILY } from "@/lib/tableFields";
 import { FREE_EMAILS_SAY, firstReplyOn } from "@/lib/firstReplyWords";
+import { said } from "@/lib/policy/uses";
+import { openaiUnlock } from "@/lib/mcp/apps";
+import { granolaOn } from "@/lib/granola/types";
 import { SENDER_DUTY } from "@/lib/proposals/types";
 import { ContactLine, LegalShell, TERMS_EFFECTIVE, TERMS_EFFECTIVE_WORDS, TERMS_VERSION, type Part } from "../legal/LegalShell";
 import { EARN_WINDOW, COMPANY_SAY, CONTACT_CONFIRMED_SAY, CONTACT_EARN_SAY, CONTACT_SAY, OTHER_EARN_SAY } from "@/lib/priceWords";
@@ -71,6 +74,7 @@ export const SIGN_LINK_DAYS = 30;
 
 export function TermsView({ support, starter }: { support: string | null; starter: number }) {
   const law = GOVERNING_LAW;
+  const s = said();
   const parts: Part[] = [
     {
       id: "agree",
@@ -231,7 +235,7 @@ export function TermsView({ support, starter }: { support: string | null; starte
       body: (
         <p className="cl-p">
           You can add Merlin to your own AI assistant with Merlin&apos;s connector. Your assistant then acts as you, with your plan, locks and credits. Merlin&apos;s tools say
-          what a credit opens and ask before spending one. You are responsible for what you ask your assistant to do, and for your own terms with its provider. Merlin
+          what a credit opens and ask before spending one.{openaiUnlock() ? "" : " ChatGPT can't spend them."} You are responsible for what you ask your assistant to do, and for your own terms with its provider. Merlin
           doesn&apos;t control the assistant or what its provider does with the answers. You can disconnect an assistant at any time in Your credits, under Connected apps.
         </p>
       ),
@@ -278,9 +282,10 @@ export function TermsView({ support, starter }: { support: string | null; starte
           </p>
           <p className="cl-p">
             Merlin&#39;s own drafting and changes to a proposal are written by an AI service, Anthropic, through its API, from what you give Merlin for that request
-            (see the <a href="/privacy">Privacy Policy</a>). A draft can be wrong: read it, and settle every blank, before you send it. If you connect Granola with
-            your own Granola API key, Merlin reads a call&#39;s transcript from your Granola only when you pick that call to draft from, and doesn&#39;t keep it; you
-            are responsible for having the right to use that recording. Granola on Merlin is off until Revenue Nomad switches it on.
+            (see the <a href="/privacy">Privacy Policy</a>). A draft can be wrong: read it, and settle every blank, before you send it. If you connect
+            Granola, Merlin reads a call&#39;s transcript from your Granola when you pick that call to draft from{s.proposals2 ? ", or ahead of that for your 3 newest calls" : ""}
+            {s.calls ? ", and, if you turn on a call workflow, for each new call with someone from outside your company" : ""}. Merlin doesn&#39;t keep the transcript; you
+            are responsible for having the right to use that recording.{granolaOn() ? "" : " Granola on Merlin is off until Revenue Nomad switches it on."}
           </p>
           <p className="cl-p">Before you send, you confirm what Merlin asks of every sender:</p>
           <p className="lg-key">{SENDER_DUTY}</p>

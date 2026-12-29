@@ -25,6 +25,7 @@
  *  8. The agreement from the same brief, sent through the Contracts flow.
  *  9. A template learned from a proposal the member sent: shown, edited, saved, theirs alone.
  */
+import { yesNow } from "../lib/policy/yeses";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -58,7 +59,7 @@ writeFileSync(
     seen: Object.fromEntries(members.map((m) => [m.id, iso(-DAY)])),
     profiles: { mem_jor: { function: "Sales", title: "Founder", firm: "Harbor Bench", onboarded: true }, mem_sam: { function: "Sales", title: "Fractional CRO", onboarded: true }, mem_fre: { function: "Sales", onboarded: true } },
     billing: { members: { mem_jor: bill(true), mem_sam: bill(true), mem_fre: bill(false) }, events: [], payments: [], ended: [] },
-    aiDrafts: { mem_jor: iso(-5 * DAY), mem_sam: iso(-5 * DAY) },
+    aiDrafts: { mem_jor: yesNow(Date.now() - 5 * DAY), mem_sam: yesNow(Date.now() - 5 * DAY) },
     // An earlier proposal of Jordan's priced at 40 hours a week: it must never carry over.
     proposals: [
       { id: "pr_old0000000001", memberId: "mem_jor", companyId: null, companyPub: null, companyName: "Larkspur Learning", templateId: "fractional-sales-leader", title: "Old one", blocks: [], fields: { "pricing.allocation": "40 hours a week", "pricing.monthlyFee": "$30,000" }, sources: {}, notes: [], signerOnCall: null, signer: null, version: 1, createdAt: iso(-30 * DAY), updatedAt: iso(-30 * DAY), sends: [] },
@@ -356,7 +357,8 @@ console.log("\nWords");
   const files = ["app/post/proposalsPage/Deck.tsx", "app/post/proposalsPage/LearnTemplate.tsx", "app/post/proposalsPage/Rail2.tsx", "lib/proposals/operator.ts", "lib/proposals/operatorLib.ts"];
   const all = files.map(src).join("\n");
   check("no em dashes in what the member reads", !/—/.test(all));
-  check("Merlin, never Claude or Anthropic, in the new screens", !/Claude|Anthropic/.test(files.slice(0, 3).map(src).join("\n")));
+  // The line beside a yes says who gets the words (Dec 28, 2026): "to Anthropic to write", and nowhere else.
+  check("Merlin, never Claude or Anthropic, in the new screens", !/Claude|Anthropic/.test(files.slice(0, 3).map(src).join("\n").replace(/ to Anthropic(?= to (write|learn|make) )/g, "")));
   check("no client, member or firm names in the template family (generic)", !/Halcyon|Harbor Bench|Morgan|Riley|Jordan|Cedar|Dana/i.test(src("lib/proposals/operatorLib.ts") + src("lib/proposals/operator.ts")));
 }
 

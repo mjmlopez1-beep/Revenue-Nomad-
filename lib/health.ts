@@ -26,7 +26,7 @@ import type { State } from "./table";
 import { planOf } from "./plan";
 import { laneCounts, type AfterTrialLane } from "./afterTrial";
 import { aiUsageTotals, type AiUsageTotals } from "./proposals/aiUsage";
-import { moneyOn, outcomeStats, reached as reachedStage, type OutcomeStats, type PipelineLog, type Via } from "./pipeline";
+import { outcomeStats, reached as reachedStage, type OutcomeStats, type PipelineLog, type Via } from "./pipeline";
 import { DETECTED_REPLY } from "./results";
 import { LEAVING_CLASS, isLeavingReason, type LeavingReason } from "./leaving";
 import { growHealth } from "./growCore";
@@ -565,13 +565,13 @@ export function sendRows(s: State, nowMs: number): OutcomeRow[] {
 }
 
 /**
- * What won deals bring in a month. With Money on (RN_MONEY) a sum shows only when this many members are in it, and to the nearest
+ * What won deals bring in a month. A sum shows only when this many members are in it, whatever is switched on, and to the nearest
  * thousand: of fewer it would say what somebody is paid. How many were won always shows. Pay typed in Money is in no sum at all:
  * it never goes on a deal (lib/moneyStore.ts tellPipeline).
  */
 const DOLLARS_FROM = 5;
 const wonDollars = (label: string, n: number, members: number): OutcomeRow[] =>
-  !moneyOn() ? [{ label, n, unit: "$" }] : members >= DOLLARS_FROM ? [{ label, n: Math.round(n / 1000) * 1000, unit: "$" }] : [];
+  members >= DOLLARS_FROM ? [{ label, n: Math.round(n / 1000) * 1000, unit: "$" }] : [];
 
 /** The Outcomes card's rows from outcomeStats: counts and sums only. A share shows once it has something to divide by. */
 export function outcomeRows(o: OutcomeStats): OutcomeRow[] {
