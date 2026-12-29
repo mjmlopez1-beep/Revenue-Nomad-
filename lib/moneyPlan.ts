@@ -111,7 +111,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   /** As the page shows it. By the hour: what a usual month comes to. */
   const show = (cents: number) => `${dollars(cents)}${hourly || every === 1 ? "" : ` ${everyWord(every)}`}`;
   const usually = (id: PlanChoice, n: number) => (hourly ? Math.round(n * ((hours ?? 0) + (id === "hours" ? more : 0))) : n);
-  const choices: RenewalPlan["choices"] = (["same", "raise", "hours"] as const).map((id) => {
+  const choices: RenewalPlan["choices"] = (t.hoursPer === "day" ? (["same", "raise"] as const) : (["same", "raise", "hours"] as const)).map((id) => {
     const p = priceOf(id);
     const cents = p === null ? null : usually(id, p);
     const up = id === "raise" && p ? Math.round((p / next - 1) * 100) : 0;
@@ -124,7 +124,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
     title: ASK.plan,
     ask: null,
     choices,
-    needsHours: !hours,
+    needsHours: !hours && t.hoursPer !== "day",
     facts: [
       ...(first !== null && first !== now ? [{ label: PLAN_FACTS.started, value: show(usually("same", first)) }] : []),
       { label: l.pays.length > 1 ? PLAN_FACTS.one : PLAN_FACTS.now, value: show(usually("same", now)) },
@@ -136,7 +136,7 @@ export function renewalPlan(source: MoneySource, op: Extract<MoneyOp, { op: "ren
   if (!op.choice) return { ok: true, plan, note: null };
   const p = priceOf(op.choice);
   if (p === null) return no(NO.hours, "hours");
-  const each = (cents: number) => (hourly ? `${rate(cents)} ${CLIENT.per.hour}` : `${dollars(cents)} ${everyWord(every)}`);
+  const each = (cents: number) => (hourly ? `${rate(cents)} ${t.hoursPer === "day" ? CLIENT.per.day : CLIENT.per.hour}` : `${dollars(cents)} ${everyWord(every)}`);
   return {
     ok: true,
     plan,

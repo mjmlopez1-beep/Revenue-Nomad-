@@ -5,7 +5,8 @@
  *
  * On the record alone, and on nothing that reads Google, so every part of Merlin can call it inside a save.
  */
-import { driveDraftIn, forgetDriveIn } from "../moneySow/drive";
+import { draftsOf, driveDraftIn, forgetDriveIn } from "../moneySow/drive";
+import type { SowDraft } from "../moneyTypes";
 import type { State } from "../table";
 import { dropDriveKey, driveOf, tallyIn, type WithDrive } from "./types";
 
@@ -13,11 +14,30 @@ import { dropDriveKey, driveOf, tallyIn, type WithDrive } from "./types";
 export const isDriveDraft = (s: State, memberId: string, id: string): boolean =>
   driveDraftIn(s, memberId, id) || !!driveOf(s, memberId)?.files?.some((f) => f.draft === id);
 
-/** An Undo put the client back to be checked: not kept any more. Inside a save. */
-export function driveUnkept(s: State, id: string, draft: string): void {
+/** Files that still say a client or a role though nobody kept it and its draft is gone: removed, or past its 14 days. */
+const said = (s: State, id: string, nowMs: number) => {
+  const named = (driveOf(s, id)?.files ?? []).filter((f) => !f.kept && (f.client || f.role));
+  if (!named.length) return [];
+  const waits = new Set(draftsOf(s, id, nowMs).map((d) => d.id));
+  return named.filter((f) => !f.draft || !waits.has(f.draft));
+};
+export const staleDrive = (s: State, id: string, nowMs: number): boolean => said(s, id, nowMs).length > 0;
+/** Their client and role go from the list with the draft. The file stays on it by its own name. Inside a save. */
+export function tidyDrive(s: State, id: string, nowMs: number): void {
+  for (const f of said(s, id, nowMs)) {
+    delete f.client;
+    delete f.role;
+  }
+}
+
+/** An Undo put the client back to be checked: not kept any more, and the file says who it is again. Inside a save. */
+export function driveUnkept(s: State, id: string, draft: SowDraft): void {
   const b = driveOf(s, id);
-  const f = b?.files?.find((x) => x.draft === draft);
-  if (!b || !f?.kept) return;
+  const f = b?.files?.find((x) => x.draft === draft.id);
+  if (!b || !f) return;
+  f.client ??= draft.name;
+  if (draft.role) f.role ??= draft.role;
+  if (!f.kept) return;
   delete f.kept;
   const t = tallyIn(b);
   t.kept = Math.max(0, t.kept - 1);

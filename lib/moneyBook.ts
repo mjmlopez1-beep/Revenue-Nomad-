@@ -14,7 +14,8 @@
  * Pure: no I/O, no clock and relative imports only.
  */
 import { hostOf, suggestCompanies } from "./companyDirectory";
-import { dealMonths, earnedOf, monthHours, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
+import { shiftInput, startsApart } from "./dealMore";
+import { dealMonths, earnedOf, endsShort, fullFrom, isDay, monthHours, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep, type MoneyTerm } from "./money";
 import { finishDraft, freshDrafts } from "./moneyDrafts";
 import { asksFirst, rowOf } from "./moneyHeard";
 import { asLeft, dealTerm, endOf, endedOf, findClient, finder, joined, lookAt, pauseNow, paysThen, priceOn, renewalOf, sameName, slipOf, stopOf, termPay, underneath, type Named } from "./moneyLook";
@@ -117,7 +118,7 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
     }
     if (has("hoursPer")) {
       if (blank(set.hoursPer) || set.hoursPer === "month") delete t.hoursPer;
-      else if (set.hoursPer === "week" || set.hoursPer === "job") t.hoursPer = set.hoursPer;
+      else if (set.hoursPer === "week" || set.hoursPer === "job" || set.hoursPer === "day") t.hoursPer = set.hoursPer;
       else return no("hoursPer", NO.hoursPer);
     }
     if (set.hours === "unsure") {
@@ -128,7 +129,7 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
       if (!h) return no("hours", NO.hours);
       // "10 a week" says itself what they are for: it is read as so many a month.
       if (SAYS_WHEN.test(typedText(set.hours, 60))) delete t.hoursPer;
-      const [most, say] = t.hoursPer === "job" ? [MONEY_LIMITS.jobHours, NO.tooManyJobHours] : t.hoursPer ? [MONEY_LIMITS.weekHours, NO.tooManyWeekHours] : [MONEY_LIMITS.hours, NO.tooManyHours];
+      const [most, say] = t.hoursPer === "job" ? [MONEY_LIMITS.jobHours, NO.tooManyJobHours] : t.hoursPer === "day" ? [31, NO.tooManyDays] : t.hoursPer ? [MONEY_LIMITS.weekHours, NO.tooManyWeekHours] : [MONEY_LIMITS.hours, NO.tooManyHours];
       if (h > most) return no("hours", say);
       t.hours = h;
       unsure.delete("hours");
@@ -356,6 +357,12 @@ export function readTerm(was: BookTerm | null, sent: TermInput, x: { id: string;
   }
   if (unsure.size) t.unsure = [...unsure];
   else delete t.unsure;
+  // A last month that is not a full one pays by its days, from the moment its dates are said here. What was on file stays as it counted.
+  if (t.kind === "project" || t.hoursPer === "job" || !t.start || !t.until) delete t.byDays;
+  else if (!was || t.start !== was.start || t.until !== was.until || t.first?.full !== was.first?.full) {
+    if (endsShort(fullFrom(t)!, t.until)) t.byDays = true;
+    else delete t.byDays;
+  }
   // Another end typed for an agreement they left is the member's own word on when it was over. One that was only said to have
   // ended when its contract did ("No, that ended") goes on when they say it goes on: by the month, or renewed.
   const itsOwn = !!was?.left && was.left === endOf(was);
@@ -375,7 +382,7 @@ function partsOf(was: Partial<BookTerm>, sent: TermInput, x: { id: string; name:
   const keys = Object.keys(sent).filter((k) => sent[k as keyof TermInput] !== undefined).flatMap((k) => parts[k as keyof TermInput] ?? [k as keyof BookTerm]);
   return { ok: true, set: Object.fromEntries(keys.map((k) => [k, r.term[k]])) };
 }
-const FACTS = ["kind", "cents", "hours", "minHours", "hoursPer", "hoursAre", "payments", "shareCents", "optOut", "first", "cut", "note", "every", "start", "until", "then", "renewMonths", "notice", "early", "earlyFrom", "next", "steps", "unsigned", "signed", "want", "share", "unsure", "off", "replaces", "replacesToo", "left", "deal", "fresh", "moved", "begun", "told", "won", "saw", "paper", "revoked"] as const;
+const FACTS = ["kind", "cents", "hours", "minHours", "hoursPer", "hoursAre", "payments", "shareCents", "optOut", "first", "cut", "note", "every", "start", "until", "byDays", "then", "renewMonths", "notice", "early", "earlyFrom", "next", "steps", "unsigned", "signed", "want", "share", "unsure", "off", "replaces", "replacesToo", "left", "deal", "fresh", "moved", "begun", "told", "won", "saw", "paper", "revoked"] as const;
 /** The same agreement, whatever it is called. */
 const same = (a: BookTerm, b: BookTerm) => FACTS.every((k) => JSON.stringify(a[k]) === JSON.stringify(b[k]));
 /** The same agreement told again: what they pay, from when and until when. How it came in, what it takes the place of and a day Merlin filled in don't count. */
@@ -1174,7 +1181,7 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
       }
       const last: TermInput = { ...(deal ? dealTerm(deal, today) : won!.term) };
       // Another way to pay picked on the form: of what was said, the month work starts still holds, and how long, but for a project.
-      const long = last.months && set.kind !== "project" && last.kind !== "project" ? { months: last.months } : {};
+      const long = last.months && set.kind !== "project" && last.kind !== "project" ? { months: last.months, ...(last.then ? { then: last.then } : {}) } : {};
       const said: TermInput = set.kind === undefined || set.kind === last.kind ? last : { ...(last.start ? { start: last.start } : {}), ...long };
       if (!op.signed) {
         if (!deal || deal.won) return no(NO.signedAlready(name));
@@ -1309,16 +1316,36 @@ export function dealWith(d: SourceDeal, said: TermInput, set: TermInput, extra: 
     if (bad) return { say: bad, field: "months" };
     months = n!;
   } else if (set.months === null || set.until === null) months = undefined;
-  const { once: _once, months: _months, noStart: _noStart, extra: _extra, replaces, ...rest } = d;
+  // What was said about the time after it holds only while there is an end to come after.
+  const then = !once && months && isKey(AFTER_WORDS, all.then) ? all.then : undefined;
+  const { once: _once, months: _months, then: _then, noStart: _noStart, extra: _extra, replaces, ...left } = d;
   const onTop = extra ?? d.extra;
   const { unsigned: _unsigned, ...term } = { ...d.term, ...set };
+  // A proposal that says more than the plain terms counts as the agreement it would be, with what was typed here over it.
+  const { as: had, ...rest } = left;
+  let as: MoneyTerm | undefined;
+  if (had && cents > 0) {
+    // Another month to start in moves the exact days along, unless they were typed too.
+    const on = shiftInput(said, startsApart(said.start, start));
+    const now: TermInput = { ...on, ...set, unsigned: undefined };
+    if (typeof set.start === "string" && !isDay(set.start) && on.start) now.start = on.start;
+    if (!blank(set.until)) delete now.months;
+    else if (set.months !== undefined) delete now.until;
+    if (blank(now.start)) now.start = start;
+    if (once && blank(now.until)) now.until = lastDayOf(`${start}-01`, 1);
+    if (!once && !blank(now.until ?? now.months) && blank(now.then)) now.then = "ends";
+    const r = readTerm(null, now, { id: d.id, name, today });
+    if (r.ok) as = r.term;
+  }
   return {
     deal: {
       ...rest,
+      ...(as ? { as } : {}),
       cents,
       start,
       ...(once ? { once: true as const } : {}),
       ...(months && !once ? { months } : {}),
+      ...(then ? { then } : {}),
       ...(noStart ? { noStart } : {}),
       ...(onTop ? { extra: true as const } : !once && (replaces ?? d.client) ? { replaces: replaces ?? d.client } : {}),
       saidYes: d.saidYes ?? today,

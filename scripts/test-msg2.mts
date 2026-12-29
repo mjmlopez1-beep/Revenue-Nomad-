@@ -46,6 +46,7 @@ async function rules() {
   const P = await import("../lib/pods/index");
   const D = await import("../app/post/messages/m2/doors2");
   const L = await import("../app/post/messages/lines");
+  const W = await import("../app/post/messages/m2/words");
   const { TALK_KEEP, TALK_TELL } = await import("../lib/pods/core");
   const { closeAccount } = await import("../lib/account");
   const act = (tok: string, a: object) => M.performMessage(tok, a as never).then((r) => ({ ok: true, error: "", ...r }), (e: Error) => ({ ok: false, error: e.message, conversation: undefined }));
@@ -71,10 +72,15 @@ async function rules() {
   const again = await act(TOK.LONG, { type: "message.send", conversationId: mine.id, text: "", share: pub("c_cf3"), cid: "share-0003-aaaa" });
   const kept = (await talkOf(M2.north)).filter((m) => m.co === "c_cf3");
   check("sharing sends one card, and a retry is the same card", sent.ok && again.ok && kept.length === 1, [sent.error, again.error, kept]);
+  check("writing in a conversation marks it read", north(await list(TOK.LONG)).unread === 0);
   check("the stored words, which emails, Slack and drafts read, name no company", kept[0]?.text === "Shared a company.", kept[0]);
   const dana = (await list(TOK.LONG)).find((c) => c.id === "cvloopdana")!;
   const dm = await act(TOK.LONG, { type: "message.send", conversationId: dana.id, text: "", share: pub("c_cf3"), cid: "share-0004-aaaa" });
   const dmKept = (await stored()).conversations.flatMap((c) => c.messages).filter((m) => m.co);
+  check("and one person's conversation is read by writing in it", (await list(TOK.LONG)).find((c) => c.id === "cvloopdana")!.unread === 0);
+  const leah = (await list(TOK.LONG)).find((c) => c.id === "cvloopleah")!;
+  await act(TOK.LONG, { type: "message.send", conversationId: leah.id, text: "Happy to.", cid: "reads-0001-aaaa" });
+  check("one with a new message is read by answering it", leah.unread === 1 && (await list(TOK.LONG)).find((c) => c.id === "cvloopleah")!.unread === 0, leah.unread);
   check("the same between two people", dm.ok && dmKept.length === 1 && dmKept[0]!.text === "Shared a company.", [dm.error, dmKept]);
 
   console.log("\nWho reads a pod");
@@ -107,6 +113,20 @@ async function rules() {
   const at = new Date().toISOString();
   const two = L.linesOf([{ id: "1", mine: false, who: "Sam", mate: "m1", at, text: "a" }, { id: "2", mine: false, who: "Sam", mate: "m2", at, text: "b" }] as never).filter((l) => !["day", "new", "card"].includes(l.is));
   check("two people with one first name are two groups", two.length === 2, two);
+
+  console.log("\nWeb addresses");
+  const links = (t: string) => W.bitsOf(t).filter((b) => b.href).map((b) => b.href);
+  check("http and https become links, without the mark that ends the sentence", links("See https://a.example/x, or (http://b.example/y).").join("|") === "https://a.example/x|http://b.example/y", links("See https://a.example/x, or (http://b.example/y)."));
+  const bad = ["javascript:alert(1)", "JaVaScRiPt://a.example/%0aalert(1)", "data:text/html,<script>alert(1)</script>", "vbscript:x", "file:///etc/passwd", "ftp://a.example", "//a.example", "https://", "https://name:word@a.example/", "blob:https:x", "<a href=x onclick=alert(1)>x</a>"];
+  check("nothing else does, and no words are lost", bad.every((t) => !links(t).some((h) => !/^https?:/.test(h!)) && (t.startsWith("blob") || !links(t).length) && W.bitsOf(t).map((b) => b.text).join("") === t), bad.filter((t) => links(t).length));
+  const trick = W.bitsOf(`https://a.example/"onmouseover="alert(1) and 'https://b.example/<img src=x onerror=alert(1)>`);
+  check("a quote or a bracket ends an address", trick.filter((b) => b.href).map((b) => b.href).join("|") === "https://a.example/|https://b.example/", trick);
+
+  console.log("\nThe filter");
+  const F = await import("../app/post/messages/model");
+  const tx = (pods: boolean) => ({ intros: new Map(), leads: new Map(), drafts: new Set<string>(), pods });
+  const labels = (pods: boolean) => F.kindsShown(F.filterCounts(cs, tx(pods)), "all").map((f) => f.label);
+  check("pods are under Pods, and today's page keeps its words", labels(true).includes("Pods") && !labels(true).includes("Teams") && labels(false).includes("Teams") && !labels(false).includes("Pods"), [labels(true), labels(false)]);
 
   console.log("\nA pod that is nearly full");
   const full = async () => (await list(TOK.LONG)).find((c) => c.pod?.id === M2.full)!;
@@ -209,6 +229,9 @@ async function pages() {
     check("the panel has the board and the five people", /See all 11/.test(await p.locator(".m2-side").innerText()) && /5 people/.test(await p.locator(".m2-side").innerText()));
     check("the name of the pod is whole beside its buttons", await p.locator(".m2-who h2").evaluate((e: HTMLElement) => e.scrollWidth <= e.clientWidth + 1));
     check("no paperclip, no mute, no file row, no helper line", (await p.locator(".m2 input[type=file]").count()) === 0 && !/attach|mute|\.pdf|Enter sends|Everyone in the pod reads/i.test((await text()) + (await p.locator(".m2").innerHTML()).replace(/data-[a-z-]+/g, "")));
+    const url = p.locator(".m2-url").first();
+    const link = await url.evaluate((e: HTMLAnchorElement) => ({ one: e.getBoundingClientRect().height < 30, cut: e.scrollWidth > e.clientWidth, whole: e.title === e.href, to: e.target, rel: e.rel, ref: e.referrerPolicy }));
+    check("a long web address is one line, whole on hover, in a new tab with no referrer", link.one && link.cut && link.whole && link.to === "_blank" && /noopener/.test(link.rel) && /noreferrer/.test(link.rel) && link.ref === "no-referrer", link);
     // A word typed stays while a company is shared.
     const box = p.locator(".m2-bx textarea");
     await box.fill("One more thing");
@@ -301,6 +324,9 @@ async function pages() {
     await f.p.locator(".m2-stk").click();
     await f.p.locator(".m2-sheet").waitFor();
     check("phone: the count opens the board and the people", /12 people/.test(await f.p.locator(".m2-sheet").innerText()));
+    await f.p.locator(".m2-sheet").getByRole("button", { name: "Pod settings" }).click();
+    await f.p.waitForFunction(() => /pv=settings/.test(location.search), null, { timeout: 10_000 }).catch(() => {});
+    check("phone: Pod settings is at its foot, and opens this pod's", /pod=pod_dozen/.test(f.p.url()) && /pv=settings/.test(f.p.url()), f.p.url());
     await f.ctx.close();
     for (const [W, H] of [[1920, 1080], [1280, 800], [1024, 768]] as const) {
       const v = await open(W, H);

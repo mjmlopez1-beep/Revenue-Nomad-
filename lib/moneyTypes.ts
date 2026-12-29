@@ -154,6 +154,8 @@ export interface Agreed {
   extra?: true;
   term?: TermInput;
   saw?: string;
+  /** Agreed since a part of a month pays by its days (MoneyTerm.byDays). What was agreed before keeps its full months. */
+  days?: true;
 }
 export interface MoneyTap {
   /** The request's own `key`, when it had one. */
@@ -188,8 +190,8 @@ export interface TermInput {
   minHours?: string | number | null;
   /** hourly: the most there can be ("most"), or the usual ones. Null: usual. */
   hoursAre?: "usual" | "most" | null;
-  /** hourly: a month, a week or the whole job. Null: a month. */
-  hoursPer?: "month" | "week" | "job" | null;
+  /** hourly: a month, a week or the whole job. "day": the price is for a day, and `hours` are the days a month. Null: a month. */
+  hoursPer?: "month" | "week" | "job" | "day" | null;
   /** retainer: months in a billing cycle. */
   every?: 1 | 3 | 6 | 12 | null;
   /** The first day of work, or its month ("2027-02" is the 1st). Null: before this month. */
@@ -252,8 +254,10 @@ export interface SourceDeal extends MoneyDeal {
   extra?: true;
   /** Won already, and something is missing before it can count as signed: its price, the month work starts, or a project's last day. */
   won?: true;
-  /** Everything that was said about it so far, as the form sends it. */
+  /** Everything that was said about it so far in Money, as the form sends it. */
   term?: TermInput;
+  /** What the deal itself says beside its price, start and length (lib/dealMore.ts), the same way. */
+  says?: TermInput;
   /** Only inside a tap: the agreement on file it was signed as (its SOW was kept before the deal was moved). Such a deal is on no page: that work is no proposal any more. */
   own?: string;
 }
@@ -498,7 +502,7 @@ export interface MoneyPage {
   /** What is committed this month: "Committed for January", "$12,500". */
   now: { month: string; label: string; cents: number; amount: string };
   /** The twelve months together. One-time projects are in neither total: `once` signed, `onceMaybe` proposed. */
-  sum: { committed: number; renewals: number; pipeline: number; best: number; all: number; once: number; onceMaybe: number };
+  sum: { committed: number; renewals: number; pipeline: number; best: number; once: number; onceMaybe: number };
   /**
    * What the agreements say was earned since January 1, up to today, who left since included. `need`: clients whose agreement
    * does not say when it began, so `cents` is the least it can be. `before`: the part the member typed. `last`: the year before.
@@ -560,10 +564,8 @@ export interface MonthView {
   committed: number;
   renewals: number;
   pipeline: number;
-  /** Committed and renewals. */
+  /** Committed, renewals and pipeline. */
   best: number;
-  /** Best case and what waits for a signature: "If all sign". */
-  all: number;
   once: number;
   onceMaybe: number;
   goal: number | null;
@@ -578,9 +580,9 @@ export interface RowView {
   face: Face;
   /**
    * One for each month of page.months. `signs`: what of a client's forecast waits for their signature; the totals count it as
-   * Pipeline. `optOut`: until when they can still drop that very month, "Can opt out until Jul 2".
+   * Pipeline. `after`: what of all that waits for a signature comes after its locked time. `optOut`: until when they can still drop that very month, "Can opt out until Jul 2".
    */
-  cells: { committed: number; forecast: number; once: number; signs?: number; optOut?: string }[];
+  cells: { committed: number; forecast: number; once: number; signs?: number; after?: number; optOut?: string }[];
   /** Twelve months: all of it, signed or not, the part of it committed, and projects. */
   sum: number;
   committed: number;
@@ -597,6 +599,8 @@ export interface RowView {
   more?: true;
   /** Every agreement of theirs is month to month: there is nothing to renew. */
   rolling?: true;
+  /** What waits for a signature renews after its locked time. Absent: it would go on month to month. */
+  renews?: true;
 }
 
 export type MoveKind =

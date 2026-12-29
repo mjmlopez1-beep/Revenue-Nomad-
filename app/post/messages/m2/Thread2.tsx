@@ -11,10 +11,28 @@ import { RowMenu, type MenuItem } from "../../ui3/parts";
 import { useToast } from "../../../ui/shared";
 import { linesOf, timeOf } from "../lines";
 import { dropNote, retryNote, type Note } from "../outbox";
+import { bitsOf } from "./words";
 import { CompanyCard, ConvPic, Face } from "./parts2";
 import { loadThread } from "../data";
 
 const HOLD_MS = 420;
+
+/** What somebody wrote, with its web addresses to open (words.ts): in a new tab, and that site is not told where from. */
+function Words({ t }: { t: string }) {
+  return (
+    <>
+      {bitsOf(t).map((b, i) =>
+        b.href ? (
+          <a key={i} className="m2-url" href={b.href} title={b.href} target="_blank" rel="noopener noreferrer nofollow" referrerPolicy="no-referrer">
+            {b.text}
+          </a>
+        ) : (
+          b.text
+        ),
+      )}
+    </>
+  );
+}
 
 export function Head2({ c, id, title, menu, side, onSide, card, onCard, onBack, left }: {
   c: ConversationRec;
@@ -163,7 +181,7 @@ export const Lines2 = memo(function Lines2({ c, newAt, card, cardAt, me, onCopy,
                       <CompanyCard co={m.co} conv={c.id} pod={pod?.id} />
                     ) : (
                       <div className={`m2-tx${m.removed ? " removed" : ""}`} title={timeOf(m.at)}>
-                        {m.removed ? "An admin removed this message." : m.text}
+                        {m.removed ? "An admin removed this message." : <Words t={m.text} />}
                       </div>
                     )}
                     {!m.removed && (!m.co || items.length > 0) && (
@@ -207,7 +225,7 @@ export function Notes2({ notes, c, member, me, title }: { notes: Note[]; c: Conv
         )}
         {notes.map((n) => (
           <div key={n.cid} className={`m2-m${n.state === "failed" ? " failed" : ""}`} data-pending={n.state === "sending" ? "" : undefined}>
-            {n.share ? <CompanyCard co={n.share} conv={c.id} pod={c.pod?.id} wait /> : <div className="m2-tx">{n.text}</div>}
+            {n.share ? <CompanyCard co={n.share} conv={c.id} pod={c.pod?.id} wait /> : <div className="m2-tx"><Words t={n.text} /></div>}
             {n.state === "failed" && (
               <div className="m2-notsent" role="alert">
                 <span>Not sent. {n.why}</span>

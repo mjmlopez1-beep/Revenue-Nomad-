@@ -19,8 +19,8 @@ import { hostOf } from "./companyDirectory";
 import { peek } from "./cow";
 import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
-import { driveKept } from "./gdrive/types";
-import { driveUnkept, isDriveDraft } from "./gdrive/drop";
+import { driveKept, driveOf, type WithDrive } from "./gdrive/types";
+import { driveUnkept, isDriveDraft, staleDrive, tidyDrive } from "./gdrive/drop";
 import { applyMoney, besideTyped, oneRow, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { freshHeard, sweepHeard } from "./moneyHeard";
@@ -32,7 +32,7 @@ import { moneySowOn } from "./moneySow/flag";
 import { sowState } from "./moneySow/reads";
 import { isLooking } from "./look";
 import { nameIn, siteIn, typedText } from "./moneyTyped";
-import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput } from "./moneyTypes";
+import type { Agreed, BookClient, BookTerm, MoneyAnswer, MoneyBook, MoneyOp, MoneyPage, MoneySource, MoneyTap, SourceClient, SourceDeal, SowState, Suggestion, TermInput, SowDraft } from "./moneyTypes";
 import { booked, dealFrom, dropTakenBack, hasTakenBack, markTakenBack, saysOf, signedAs, signingOf, stampOf, wonAt, type OnFile } from "./moneyWins";
 import { CLIENT, LOCKED, MONEY_LIMITS, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
@@ -407,6 +407,7 @@ export function sweepMoney(s: State, memberId: string, nowMs: number): boolean {
   const entries = peek(peek(peek(s.pipeline)?.[memberId])?.entries) ?? [];
   if (!held || !stale(held, entries, nowMs)) return false;
   s.money![memberId] = tidied(plainCopy(held), entries, "", nowMs);
+  tidyDrive(s, memberId, nowMs);
   return true;
 }
 
@@ -430,10 +431,13 @@ export async function moneyTick(nowMs: number): Promise<number> {
   const books = Object.keys(s.money ?? {}).filter((id) => stale(s.money![id], logs[id]?.entries ?? [], nowMs));
   const deals = Object.keys(logs).filter((id) => logs[id]?.entries?.some((e) => late(id, e)));
   const named = staleNamed(s, nowMs);
-  if (books.length + deals.length + named.length)
+  // Whose list of Google Drive files still says a client nobody kept (lib/gdrive/drop.ts).
+  const files = Object.keys((s as WithDrive).gdrive ?? {}).filter((id) => staleDrive(s, id, nowMs));
+  if (books.length + deals.length + named.length + files.length)
     await T.mutate((d) => {
       sweepNamed(d, named, nowMs);
       for (const id of books) sweepMoney(d, id, nowMs);
+      for (const id of files) tidyDrive(d, id, nowMs);
       for (const id of deals) for (const e of d.pipeline?.[id]?.entries ?? []) if (late(id, e)) delete e.markUndo;
     });
   return books.length + deals.length;
@@ -470,6 +474,10 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
     (d.money ??= {})[me.id] = tidied(next, dealsNow(), today, nowMs);
   };
 
+  // The role read with it is on the file alone, and goes from there with the draft. An Undo has it from here.
+  const role = op.op === "dropDraft" && drive ? driveOf(d, me.id)?.files?.find((f) => f.draft === op.id)?.role : undefined;
+  if (role && op.op === "dropDraft") book.drafts = book.drafts?.map((x) => (x.id === op.id ? { ...x, role: x.role ?? role } : x));
+
   const h: Here = { book, entries: dealsNow(), merlin, zone, today, nowMs };
   const seen = sourceOf(h);
   if (op.op === "undo") {
@@ -504,7 +512,7 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
     if (e && was.deal) (e.markUndo = was.deal.mark), P.undoTap(e, nowMs);
     book.taps = taps.map((x) => (x === t ? { ...omit(x, "prev"), undone: true as const } : x));
     save(book, t.made);
-    for (const p of was.parts) if (p.k.startsWith("d:") && p.was) driveUnkept(d, me.id, p.k.slice(2));
+    for (const p of was.parts) if (p.k.startsWith("d:") && p.was) driveUnkept(d, me.id, p.was as SowDraft);
     return { ...did, ...(was.deal ? { deals: true as const } : {}) };
   }
 
@@ -516,10 +524,14 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
 
   const next = keptOf(h, { ...seen, source: from }, r.source, op);
   // A client whose name or website now links them to a company takes in what was won there: a month typed on either has both.
-  if (NAMING.has(op.op) && Object.keys(next.got ?? {}).length) {
+  if (NAMING.has(op.op) && (op.op === "rename" || Object.keys(next.got ?? {}).length)) {
     const left = new Set(sourceOf({ ...h, book: next }).source.clients.map((c) => c.id));
     const gone = new Set(r.source.clients.flatMap((c) => (left.has(c.id) ? [] : [c.id])));
-    if (gone.size) next.got = { ...next.got, ...besideTyped(next.got, r.source.clients, gone, today) };
+    // A new name changes no pay: they were two pays and stay two, as when two copies of a company are made one (`mergedWins`).
+    const kept = new Set(next.clients.flatMap((c) => c.terms.map((t) => t.deal)));
+    const own = op.op === "rename" ? r.source.clients.flatMap((c) => (gone.has(c.id) ? c.terms.flatMap((t) => (t.deal && !kept.has(t.deal) ? [t.deal] : [])) : [])) : [];
+    if (own.length) next.agreed = { ...next.agreed, ...Object.fromEntries(own.map((id) => [id, { ...next.agreed?.[id], extra: true as const }])) };
+    if (gone.size && Object.keys(next.got ?? {}).length) next.got = { ...next.got, ...besideTyped(next.got, r.source.clients, gone, today) };
   }
   const won = op.op === "wonTerms" ? undefined : winWith(d, me.id, h, seen.source, r.source, next);
   const deal = op.op === "wonTerms" ? tellPipeline(d, me.id, op.deal, r.source, today, nowMs) : op.op === "stillReal" && "deal" in op && op.deal ? keepDeal(d, me.id, op.deal, today, nowMs) : won;
@@ -527,7 +539,7 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   const deals = new Map(dealsNow().map((e) => [e.id, e]));
   if (op.op === "wonTerms" || op.op === "dealExtra") {
     const [on, e] = [r.source.deals.find((x) => x.id === op.deal), deals.get(op.deal)];
-    const agreed: Agreed | null = on && e && !on.won && (on.extra || on.term) ? { ...(on.extra ? { extra: true } : {}), ...(on.term ? { term: on.term, saw: saysOf(e).join("|") } : {}) } : null;
+    const agreed: Agreed | null = on && e && !on.won && (on.extra || on.term) ? { ...(on.extra ? { extra: true } : {}), ...(on.term ? { term: on.term, saw: saysOf(e).join("|"), days: true as const } : {}) } : null;
     next.agreed = agreed ? { ...next.agreed, [op.deal]: agreed } : omit(next.agreed ?? {}, op.deal);
   }
   const [raw, waits] = [new Set(book.clients), new Set([...seen.away.values()].flat())];
@@ -557,6 +569,7 @@ function tapIn(seed: Seed, d: State, me: Member, op: MoneyOp, key: string | null
   next.taps = [...taps, { key: mark, id: undo, at: iso, say, ...(r.id ? { made: r.id } : {}), ...(drive ? { drive: true as const } : {}), prev: JSON.stringify(before) }];
   save(next, r.id);
   if (op.op === "keepDraft") driveKept(d, me.id, op.id);
+  if (drive) tidyDrive(d, me.id, nowMs);
   return { ok: true, say, ...id, undo, ...(deal ? { deals: true as const } : {}) };
 }
 /** "They signed" about a deal still on its way: it is a proposal for this tap. `own`: the agreement on file it was signed as. */

@@ -126,10 +126,11 @@
 .ui3 .mo :is(small, td).hot { color: var(--mo-hot); font-weight: 700; }
 
 .ui3 .mo .mo-in-move { margin-top: 12px; }
-.ui3 .mo .mo-in-move > li { display: flex; align-items: center; gap: 10px; padding: 9px 0; }
+.ui3.ui3 .mo .mo-logo { flex: none; min-width: 44px; min-height: 44px; padding: 0; border: 0; background: none; cursor: pointer; }
+.ui3.ui3 .mo .mo-in-move > li > button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 9px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .ui3 .mo .mo-in-move > li:first-child { border-top: 1px solid var(--mo-rule); }
-.ui3 .mo .mo-in-move > li > b { flex: 1; min-width: 0; line-height: 1.25; }
-.ui3 .mo .mo-in-move > li > span:last-child { font-weight: 700; }
+.ui3 .mo .mo-in-move > li b { flex: 1; min-width: 0; line-height: 1.25; }
+.ui3 .mo .mo-in-move > li > button > span:last-child { font-weight: 700; }
 
 /* ---------- questions ---------- */
 .ui3 .mo .mo-ask { min-width: 0; }

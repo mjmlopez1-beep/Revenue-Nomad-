@@ -26,7 +26,7 @@ const ok = (src: Any, op: Any): Any => {
 const on = (src: Any, today: string): Any => ({ ...src, today });
 const idOf = (src: Any, name: string): string => src.clients.find((x: Any) => x.name === name)?.id;
 /** Everything, proposals and all. */
-const best = (src: Any): number => moneyPage(src).sum.all / 100;
+const best = (src: Any): number => moneyPage(src).sum.best / 100;
 const committed = (src: Any): number => moneyPage(src).sum.committed / 100;
 /** A client on the page, one who left included (page.past, since Dec 25). */
 const view = (src: Any, name: string): Any => ((p: Any) => [...p.clients, ...(p.past ?? [])].find((x: Any) => x.face.name === name))(moneyPage(src));
@@ -317,7 +317,7 @@ const NORWOOD = { op: "addClient", name: N, term: { amount: "$4,000", notice: 30
   // $12,000 a month from February for six months, a yes and no signature: $72,000 in Best case, nothing committed.
   const lark = { id: "d1", name: "Larkfield Energy", cents: 1_200_000, start: "2027-02", months: 6 };
   const yes = ok(start("2027-01-04", { deals: [lark] }), { op: "wonTerms", deal: "d1", signed: false });
-  check("said yes, not signed: $72,000 if they sign, nothing in Best case and nothing committed", best(yes) === 72_000 && moneyPage(yes).sum.best === 0 && committed(yes) === 0, [best(yes), moneyPage(yes).sum, committed(yes)]);
+  check("said yes, not signed: $72,000 in Best case, all of it from proposals, and nothing committed", best(yes) === 72_000 && moneyPage(yes).sum.pipeline === 7_200_000 && committed(yes) === 0, [best(yes), moneyPage(yes).sum, committed(yes)]);
 }
 
 /* ---------- 12. leaving, and new work agreed before that day which starts after a gap ---------- */

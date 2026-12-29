@@ -79,9 +79,9 @@ const APART = 3;
 
 const sum = <T>(list: readonly T[], of: (v: T) => number) => list.reduce((n, v) => n + of(v), 0);
 
-/** The months that miss the goal, in the best case or with everything signed as well (`k`): by how much, and how they lie. Null: none does. */
-function gapOf(months: readonly Pick<MonthView, "month" | "goal" | "best" | "all">[], odd: number, k: "best" | "all" = "best"): GapFacts | null {
-  const short = months.map((m, i) => ({ i, month: m.month, by: m.goal === null || m.goal - m[k] <= odd ? 0 : m.goal - m[k] })).filter((m) => m.by > 0);
+/** The months that miss the goal, in the best case: by how much, and how they lie. Null: none does. */
+function gapOf(months: readonly Pick<MonthView, "month" | "goal" | "best">[], odd: number): GapFacts | null {
+  const short = months.map((m, i) => ({ i, month: m.month, by: m.goal === null || m.goal - m.best <= odd ? 0 : m.goal - m.best })).filter((m) => m.by > 0);
   if (!short.length) return null;
   const [first, last] = [short[0], short[short.length - 1]];
   const by = Math.max(...short.map((m) => m.by));
@@ -146,8 +146,8 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
   const t = l.pays[0];
   const p = l.projects[0] ?? (l.over ? c.terms.find((x) => x.kind === "project") : undefined);
   const committed = sum(s.row.cells, (x) => x.committed);
-  const best = committed + sum(s.row.cells, (x) => x.forecast - (x.signs ?? 0));
   const sign = s.offered + sum(s.row.cells, (x) => x.signs ?? 0);
+  const best = committed + s.offered + sum(s.row.cells, (x) => x.forecast);
   const once = sum(s.row.cells, (x) => x.once);
   const starts = l.ahead && t ? (t.start ?? t.next ?? today) : null;
 
@@ -230,7 +230,7 @@ function clientView(s: Seen, moves: MoveView[], today: string): ClientView {
       .find((x) => x.pays !== termPay(t, today).pays);
     if (price) add(F.newPrice(monthOf(price.from), today), price.pays);
     if (t.kind === "hourly") {
-      add(t.hoursAre ? F.most : F.hours, hoursFact(t));
+      add(t.hoursPer === "day" ? F.days : t.hoursAre ? F.most : F.hours, hoursFact(t));
       if (t.minHours) add(F.minHours, t.hoursPer ? hoursOf({ hoursPer: t.hoursPer }, t.minHours) : F.aMonth(t.minHours));
     }
     if (t.first && (t.first.full ?? t.start ?? "") >= today) add(F.first, firstWords(t.first, today));
@@ -326,7 +326,7 @@ export function termView(t: BookTerm, past: boolean, today: string): TermView {
   const paid = payLine(t, termPay(t, t.start && t.start > today ? t.start : today).pays);
   add("amount", paid.value, paid.label);
   if (t.kind === "hourly") {
-    if (t.hoursPer || t.hoursAre || t.hours === undefined) add("hours", t.hours === undefined ? PICK.notKnown : hoursOf(t), FORM_MORE.hours);
+    if (t.hoursPer || t.hoursAre || t.hours === undefined) add("hours", t.hours === undefined ? PICK.notKnown : hoursOf(t), t.hoursPer === "day" ? FORM_MORE.days : FORM_MORE.hours);
     else add("hours", hoursWord(t.hours));
     add("minHours", t.minHours ? hoursWord(t.minHours) : CLIENT.none);
   }
@@ -665,7 +665,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   /* Moves: what a client asks for, and proposals whose month passed. */
   const asked = new Set(open.map((d) => d.replaces).filter(Boolean));
   const asks: MoveView[] = seen.flatMap((s) => clientMoves(s, asked.has(s.l.client.id), today));
-  /** What "If all sign" would gain with these: as much as they bring on top of what counts without them. A project is in no total. */
+  /** What Best case would gain with these: as much as they bring on top of what counts without them. A project is in no total. */
   const adds = (list: readonly SourceDeal[]): number => {
     const steady = list.filter((d) => !d.once);
     const same = new Set(steady.map((d) => d.replaces).filter(Boolean));
@@ -764,7 +764,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   const rows: RowView[] = [];
   for (const s of seen) {
     const c = s.l.client;
-    const cells = s.row.cells.map(({ committed, forecast, once, signs, optOut, cut }) => ({ committed, forecast, once, ...(signs ? { signs } : {}), ...(optOut ? { optOut: ROW.optOut(optOut, today) } : cut ? { optOut: ROW.cut(cut, today) } : {}) }));
+    const cells = s.row.cells.map(({ committed, forecast, once, signs, after, optOut, cut }) => ({ committed, forecast, once, ...(signs ? { signs } : {}), ...(after ? { after } : {}), ...(optOut ? { optOut: ROW.optOut(optOut, today) } : cut ? { optOut: ROW.cut(cut, today) } : {}) }));
     const committed = sum(cells, (x) => x.committed);
     const total = committed + sum(cells, (x) => x.forecast);
     const once = sum(cells, (x) => x.once);
@@ -792,17 +792,18 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
       line: total ? ROW.sum(committed, 0) : ROW.sum(0, once),
       words: clientPay(s.l, today).pays,
       ...(rolls(s.l, today) ? { rolling: true as const } : {}),
+      ...(s.l.live.some((t) => t.unsigned && t.until && t.then === "renews") ? { renews: true as const } : {}),
       marks: marks.sort((a, b) => a.day.localeCompare(b.day)),
     });
   }
   for (const d of counted) {
-    const cells = rowOf.get(d.id)!.cells.map(({ committed, forecast, once }) => ({ committed, forecast, once }));
+    const cells = rowOf.get(d.id)!.cells.map(({ committed, forecast, once, after }) => ({ committed, forecast, once, ...(after ? { after } : {}) }));
     const total = sum(cells, (x) => x.forecast);
     const once = sum(cells, (x) => x.once);
     if (!total && !once) continue;
     const v = dealView(d);
     const forecast = d.saidYes ? ROW.unsigned : d.replaces ? ROW.newTerms : ROW.proposal;
-    rows.push({ id: d.id, kind: "deal", face: v.face, cells, sum: total, committed: 0, once, lines: { committed: ROW.committed, forecast, once: d.won ? ROW.project : ROW.projectMaybe }, line: d.once ? (d.won ? ROW.sum(0, once) : ROW.oneTime) : ROW.sum(0, 0), words: v.words, marks: [], ...((d.client ?? d.replaces) && total ? { more: true as const } : {}) });
+    rows.push({ id: d.id, kind: "deal", face: v.face, cells, sum: total, committed: 0, once, lines: { committed: ROW.committed, forecast, once: d.won ? ROW.project : ROW.projectMaybe }, line: d.once ? (d.won ? ROW.sum(0, once) : ROW.oneTime) : ROW.sum(0, 0), words: v.words, marks: [], ...((d.client ?? d.replaces) && total ? { more: true as const } : {}), ...(d.then === "renews" ? { renews: true as const } : {}) });
   }
   const group = (r: RowView) => (r.sum ? (r.kind === "client" ? 0 : 1) : r.kind === "client" ? 2 : 3);
   rows.sort((a, b) => group(a) - group(b) || b.sum - a.sum || b.once - a.once || a.face.name.localeCompare(b.face.name) || a.id.localeCompare(b.id));
@@ -811,8 +812,7 @@ function build(source: MoneySource): { page: MoneyPage; cards: MoveView[] } {
   const h = headOf(input, view, today);
   const wanted = months.filter((m) => m.goal !== null);
   const at = h.k === "goal-if" ? h.month : h.k === "at-goal" ? h.to : null;
-  // A goal that is met if someone signs: its line counts on them, as the headline does.
-  const gap = at ? gapOf(months.filter((m) => m.month > at), odd, h.k === "goal-if" ? "all" : "best") : null;
+  const gap = at ? gapOf(months.filter((m) => m.month > at), odd) : null;
   const shortOf = new Map([...source.clients, ...source.deals].map((v) => [v.id, names(v.name)]));
   let signers: string[] = [];
   let stay: string[] = [];

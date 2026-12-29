@@ -193,7 +193,7 @@ const vera = await agent("mem_vera");
   const c2 = (await t.loadState()).money!.mem_vera.clients.find((c) => c.name === "Pinecrest Labs")!;
   is("changed in its boxes first: kept as changed", [k2.ok, c2.from, c2.terms.map((x) => [x.cents, x.until, x.notice, x.start])], [true, "app", [[260000, "2027-05-31", 15, "2026-06-01"]]]);
   const k3 = await tap({ op: "keepDraft", id: qui.id });
-  check("no price yet: on the list by name, asked for its pay, and in no number", k3.ok && k3.page.needPay.some((s: Any) => s.face.name === "Quillfeather Works") && k3.page.sum.all === k2.page.sum.all, k3.say);
+  check("no price yet: on the list by name, asked for its pay, and in no number", k3.ok && k3.page.needPay.some((s: Any) => s.face.name === "Quillfeather Works") && k3.page.sum.best === k2.page.sum.best, k3.say);
   {
     const of = async () => ((await page()).needPay.find((s: Any) => s.face.name === "Quillfeather Works") ?? {}).term;
     is("...with the notice that was said, on file, so a reload has it", [await of(), (await t.loadState()).money!.mem_vera.clients.find((c) => c.name === "Quillfeather Works")!.said], [{ notice: 60 }, { notice: 60 }]);
@@ -201,7 +201,7 @@ const vera = await agent("mem_vera");
     const [tam, oak] = ["Tamsin Rowe Studio", "Oakhollow Press"].map((n) => async () => (await page()).told.drafts.find((d: Any) => d.name === n));
     const a = await tap({ op: "keepDraft", id: (await tam()).id });
     const id = a.page.needPay.find((s: Any) => s.face.name === "Tamsin Rowe Studio").id;
-    is("kept with no price: its end, notice and start are on file, and in no number", [a.page.needPay.find((s: Any) => s.id === id).term, a.page.sum.all], [{ start: "2026-09-01", until: "2027-08-31", notice: 45 }, k3.page.sum.all]);
+    is("kept with no price: its end, notice and start are on file, and in no number", [a.page.needPay.find((s: Any) => s.id === id).term, a.page.sum.best], [{ start: "2026-09-01", until: "2027-08-31", notice: 45 }, k3.page.sum.best]);
     const u = await tap({ op: "undo", id: a.undo });
     check("...Undo: a draft again, all of it", !u.page.needPay.some((s: Any) => s.id === id) && (await tam()).term.until === "2027-08-31" && (await tam()).term.notice === 45);
     const b = await tap({ op: "keepDraft", id: (await tam()).id, set: { until: "2027-09-30" } });

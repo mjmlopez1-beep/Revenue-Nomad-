@@ -240,6 +240,7 @@ const REGISTERED: [string, string, string][] = [
   ["PIPELINE_LIMITS", "lib/pipeline.ts", "Deals, notes, log lines and calls kept, and characters in a note, a reminder and a name."],
   ["DEAL_PEOPLE_MAX", "lib/pipeline.ts", "People on one deal (said in words at the last one and refused in words, test-pipe2)."],
   ["DEAL_MONTHS_MAX", "lib/pipeline.ts", "Months a proposal runs at most; longer is Ongoing (refused in words, test-pipe2)."],
+  ["MORE_LIMITS", "lib/dealMore.ts", "The most hours, days, notice, payments, months, dollars and letters in a proposal's More terms (each refused in words, test-deal-shapes)."],
   ["DEAL_VALUE_MAX", "lib/pipeline.ts", "A deal's highest value (refused in words, test-pipeline2)."],
   ["PITCH_MAX", "lib/pipeline.ts", "Characters in a deal's pitch."],
   ["MONEY_LIMITS", "lib/moneyWords.ts", "Clients, agreements (for one client, and in all) and price changes kept in Money, and the most letters, dollars, hours, months and days of notice (each refused in words, test-money-store)."],

@@ -94,6 +94,14 @@ export function PodPanel({ c }: { c: ConversationRec }) {
           ))}
         </ul>
       </section>
+      {/* A phone's head has no room for the menu that has it on a wide screen. */}
+      {app.phone && (
+        <section className="m2-sec foot">
+          <button type="button" className="m2-btn soft" onClick={() => openPod(app.openPage, pod.id, "settings")}>
+            Pod settings
+          </button>
+        </section>
+      )}
     </>
   );
 }

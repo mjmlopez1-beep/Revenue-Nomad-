@@ -23,6 +23,7 @@ import { isLooking } from "./look";
 import { everyones, ownerRules } from "./ownerFirst";
 import * as P from "./pipeline";
 import { callOf, dayNear, monthLong, moreFacts, onDay, timeWords, waitsOnMember, type NextFacts } from "./dealNext";
+import { tidy, type DealMore } from "./dealMore";
 import { monthOf } from "./money";
 import { dropDeal, noteTakenBack, tieDeal } from "./moneyWins";
 import { localDay, localMinutes } from "./localDay";
@@ -443,6 +444,8 @@ const moreOn = (e: P.PipelineEntry, days: { booked?: string; met?: string }): Pa
   ...(e.once ? { once: e.once } : {}),
   ...(e.start ? { start: e.start } : {}),
   ...(e.months ? { months: e.months } : {}),
+  ...(e.then ? { then: e.then } : {}),
+  ...(e.more ? { more: e.more } : {}),
   ...(e.moved ? { moved: e.moved } : {}),
   ...(e.onTrack ? { onTrack: e.onTrack } : {}),
   ...(e.saidYes ? { saidYes: e.saidYes } : {}),
@@ -848,11 +851,14 @@ function performNew(
   switch (a.type) {
     case "pipeline.terms": {
       const e = live(entry(a.id));
-      const t = ok(P.cleanTerms(a, today));
+      const t = ok(P.cleanTerms(a, today, e));
       const priced = (v: P.DealValue | null | undefined, once: number | null | undefined) => JSON.stringify([v?.amount ?? null, once ?? null]);
-      if (a.amount !== undefined && a.was?.price) shown(JSON.stringify(a.was.price), priced(e.value, e.once), priced(t.value, t.once));
+      if ((a.amount !== undefined || a.more !== undefined) && a.was?.price) shown(JSON.stringify(a.was.price), priced(e.value, e.once), priced(t.value, t.once));
       if (a.start !== undefined) shown(a.was?.start, e.start ?? null, t.start);
       if (a.months !== undefined) shown(a.was?.months, e.months ?? null, t.months);
+      if (a.then !== undefined) shown(a.was?.then, e.then ?? null, t.then);
+      const said = (v: unknown) => JSON.stringify(tidy(v as DealMore | null));
+      if (a.more !== undefined && a.was && "more" in a.was) shown(said(a.was.more), said(e.more), said(t.more));
       const moves = a.stage === "proposal" && e.stage !== "proposal";
       const changed = P.undoable(e, nowMs, () => {
         if (moves) P.moveEntry(e, "proposal", nowMs);

@@ -124,7 +124,7 @@ export function Messages2({ head }: { head?: MessagesHead } = {}) {
 
   const leadMap = useMemo(() => leadsByConversation([...(peers?.inbox ?? []), ...(peers?.sent ?? [])]), [peers?.inbox, peers?.sent]);
   const introMap = useMemo(() => introsByConversation(pipe?.intros), [pipe?.intros]);
-  const tctx: ThreadCtx = useMemo(() => ({ intros: introMap, leads: leadMap, drafts: new Set(Object.keys(drafts).filter((k) => k !== "new" && drafts[k].text.trim())) }), [introMap, leadMap, drafts]);
+  const tctx: ThreadCtx = useMemo(() => ({ intros: introMap, leads: leadMap, drafts: new Set(Object.keys(drafts).filter((k) => k !== "new" && drafts[k].text.trim())), pods: v2 }), [introMap, leadMap, drafts, v2]);
   const all = useMemo(() => list ?? [], [list]);
   const first = !!list && !list.length;
   const shown = useMemo(() => all.filter((c) => inFilter(filter, c, tctx) || (filter === "unread" && readNow.has(c.id))), [all, filter, tctx, readNow]);

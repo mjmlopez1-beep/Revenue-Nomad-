@@ -54,7 +54,8 @@ export const monthsWord = (n: number): string => many(n, "month");
 export const daysWord = (n: number): string => many(n, "day");
 /** Hours as they were agreed: "25 hours a month", "up to 40 hours a month", "10 hours a week", "40 hours in all". */
 export function hoursOf(t: Pick<BookTerm, "hours" | "hoursPer" | "hoursAre">, n = t.hours): string {
-  if (n === undefined) return "hours not known yet";
+  if (n === undefined) return t.hoursPer === "day" ? "days not known yet" : "hours not known yet";
+  if (t.hoursPer === "day") return `${t.hoursAre ? "up to " : ""}${daysWord(n)} a month`;
   return `${t.hoursAre ? "up to " : ""}${hoursWord(n)} ${t.hoursPer === "job" ? "in all" : t.hoursPer === "week" ? "a week" : "a month"}`;
 }
 /** Somebody's own words inside a line: cut at a word when they are long. */
@@ -441,19 +442,19 @@ export const CLIENT = {
   },
   /** The headline of the client's own page: "$25,500 of $102,000 is committed." */
   title: (committed: number, best: number, once: number, sign = 0): string =>
-    committed ? (best > committed ? `${dollars(committed)} of ${dollars(best)} is committed.` : `${dollars(committed)} is committed.`) : best ? `${dollars(best)} best case.` : sign ? `${dollars(sign)} if they sign.` : once ? `${dollars(once)} once.` : "No pay in the next 12 months.",
+    committed ? (best > committed ? `${dollars(committed)} of ${dollars(best)} is committed.` : `${dollars(committed)} is committed.`) : best > sign ? `${dollars(best)} best case.` : sign ? `${dollars(sign)} if they sign.` : once ? `${dollars(once)} once.` : "No pay in the next 12 months.",
   /** The same for someone in the past: they left, a project is done, or a contract ended by its own terms. */
   gone: (name: string, how: "left" | "project" | "ended"): string =>
     how === "left" ? `${open(name)} has left.` : how === "project" ? (name === LOCKED ? "This project is done." : `The ${said(name)} project is done.`) : name === LOCKED ? "This contract has ended." : `${apostrophe(open(name))} contract has ended.`,
   addPay: (name: string): string => `Add what you earn from ${said(name)}.`,
   /** How they pay, in the computer's table. */
   type: { share: "Commission", retainer: "Retainer", monthly: "Monthly", project: "Project", hourly: "Hourly", none: "No pay yet" },
-  per: { once: "one time", hour: "an hour" },
+  per: { once: "one time", hour: "an hour", day: "a day" },
   once: (cents: number): string => `${dollars(cents)} once`,
   /** "$250 an hour for about 25 hours a month", "$250 an hour for up to 40 hours in all". Hours nobody knows yet are left out. */
   hourlyOf: (cents: number, t: Pick<BookTerm, "hours" | "minHours" | "hoursPer" | "hoursAre">): string => {
     const n = t.hours === undefined && !t.minHours ? undefined : Math.max(t.hours ?? 0, t.minHours ?? 0);
-    return `${rate(cents)} an hour${n === undefined ? "" : ` for ${t.hoursAre ? "" : "about "}${hoursOf(t, n)}`}`;
+    return `${rate(cents)} ${t.hoursPer === "day" ? "a day" : "an hour"}${n === undefined ? "" : ` for ${t.hoursAre ? "" : "about "}${hoursOf(t, n)}`}`;
   },
   facts: {
     committedTo: "Committed to",
@@ -468,6 +469,7 @@ export const CLIENT = {
     early: "Can leave early",
     newPrice: (month: string, today: string): string => `New price in ${monthWord(month, today)}`,
     hours: "Usual hours",
+    days: "Usual days",
     minHours: "Fewest hours",
     most: "Most hours",
     nextPay: "Next payment",
@@ -617,7 +619,7 @@ export const FORM: Record<TermField, string> = {
   cut: "Can cut the hours",
   note: "To remember",
 };
-export const FORM_MORE = { projectEnds: "Project ends", notSigned: "Not yet", hours: "Hours" };
+export const FORM_MORE = { projectEnds: "Project ends", notSigned: "Not yet", hours: "Hours", days: "Days" };
 /** "10% of revenue, about $1,200 a month". */
 export const shareWords = (t: Pick<BookTerm, "share" | "shareCents">): string => `${t.share ?? "On top"}${t.shareCents ? ` (about ${dollars(t.shareCents)} a month)` : ""}`;
 /** "$4,000 on March 1, 2027". */
@@ -644,10 +646,13 @@ export const ASK = {
   amount: (kind: PayKind, every?: number): string =>
     kind === "project" ? "What is the whole project worth?" : kind === "hourly" ? "What does an hour cost?" : !every || every === 1 ? "How much each month?" : every === 3 ? "How much each quarter?" : every === 12 ? "How much each year?" : `How much every ${every} months?`,
   every: "How often do they pay?",
+  day: "What does a day cost?",
+  days: "How many days a month?",
   start: "When does work start?",
   began: "When did work start?",
   until: "Locked in until when?",
   long: "How long?",
+  runs: "For how long?",
   early: (short: string, until: string, today: string): string => `Can ${short} leave before ${dayLong(until, today)}?`,
   earlyNotice: "How much notice?",
   notice: "How much notice to opt out?",
@@ -930,6 +935,7 @@ export const NO = {
   minHours: (n: number): string => `Type ${num(n)} hours or fewer.`,
   tooManyHours: `Type ${MONEY_LIMITS.hours} hours or fewer.`,
   tooManyWeekHours: `Type ${MONEY_LIMITS.weekHours} hours or fewer.`,
+  tooManyDays: "Type 31 days or fewer.",
   tooManyJobHours: `Type ${group(MONEY_LIMITS.jobHours)} hours or fewer.`,
   hoursPer: "Pick a month, a week or the whole job.",
   hoursAre: "Pick usual hours or at most.",

@@ -39,6 +39,8 @@ export interface ThreadCtx {
   leads: Map<string, LeadRec>;
   /** Conversations with a draft kept in this browser (the composer's). */
   drafts: Set<string>;
+  /** The new Messages (RN_MSG2): a pod is a kind of its own, never a team. */
+  pods?: boolean;
 }
 
 export const emptyCtx = (): ThreadCtx => ({ intros: new Map(), leads: new Map(), drafts: new Set() });
@@ -72,13 +74,14 @@ export function kindOf(c: ConversationRec, x: Pick<ThreadCtx, "intros" | "leads"
 /** The conversation is closed for now: blocked, or Not now from either side. */
 export const isClosed = (c: ConversationRec) => !!c.blocked || c.status === "closed";
 
-export type FilterKey = "all" | "unread" | "intro" | "lead" | "q" | "team" | "peer" | "draft" | "closed";
+export type FilterKey = "all" | "unread" | "intro" | "lead" | "q" | "pod" | "team" | "peer" | "draft" | "closed";
 export const FILTERS: { key: FilterKey; label: string }[] = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread" },
   { key: "intro", label: "Intros" },
   { key: "lead", label: "Referrals" },
   { key: "q", label: "Questions" },
+  { key: "pod", label: "Pods" },
   { key: "team", label: "Teams" },
   { key: "peer", label: "Peers" },
   { key: "draft", label: "Drafts" },
@@ -92,6 +95,10 @@ export function inFilter(f: FilterKey, c: ConversationRec, x: ThreadCtx): boolea
       return true;
     case "unread":
       return c.unread > 0;
+    case "pod":
+      return !!x.pods && !!c.pod;
+    case "team":
+      return k === "team" && !(x.pods && c.pod);
     case "peer":
       return k === "peer" || k === "invite";
     case "draft":

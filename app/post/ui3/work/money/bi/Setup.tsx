@@ -6,18 +6,20 @@
  * fills in at once and "Skip" loses nothing. How far they got is kept too (lib/moneyAim.ts Aim.setup).
  */
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { aimHead, examplePage, startBy, type SetupStep } from "@/lib/moneyAim";
+import { aimHead, examplePage, toAdd, type SetupStep } from "@/lib/moneyAim";
 import { plusDays, plusMonths, sinceDay } from "@/lib/money";
 import { sameClient } from "@/lib/moneySow/same";
 import { START } from "@/lib/moneyWords";
 import type { ClientView, Face, MoneyOp, MoneyPage, Suggestion, TermInput } from "@/lib/moneyTypes";
-import { dollars as whole, priceOf } from "@/lib/pipeToday";
+import { priceWords } from "@/lib/dealMore";
+import { dollars as whole } from "@/lib/pipeToday";
 import { OPEN_STAGES, STAGE_WORDS, type PipelineRec } from "@/lib/pipeline";
 import { SiteAsk } from "../../../../../ui/SiteAsk";
 import { useToast } from "../../../../../ui/shared";
 import { tapDeal, usePipeline } from "../../../../pipelineStore";
 import { useAppMaybe } from "../../../../shell/pages";
 import { CoTile } from "../../CoTile";
+import { LENGTH_LIST, ONGOING, lengthOf } from "../../Length";
 import { useMo } from "../nav";
 import { DriveBar, DriveDrafts, useDraftsPage, useMoneyDrive } from "../../../../gdrive/MoneyDrive";
 import { BuildCard, DraftBar, DraftRow } from "./Build";
@@ -137,16 +139,16 @@ function Example({ next, leave }: { next: () => void; leave: () => void }) {
       </header>
       <section className="bi-card bi-pd" aria-label="An example of the next 12 months">
         <Legend page={x} />
-        <BiChart page={x} start={startBy(x, 3)} />
+        <BiChart page={x} add={toAdd(x, 3)} />
       </section>
     </>
   );
 }
 
-const Year = ({ page, goal = false, start, onAdd, drafts }: { page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean; onAdd?: () => void; start?: ReturnType<typeof startBy> }) => (
+const Year = ({ page, goal = false, add, onAdd, drafts }: { page: MoneyPage; drafts?: MoneyPage | null; goal?: boolean; onAdd?: () => void; add?: ReturnType<typeof toAdd> }) => (
   <section className="bi-card bi-pd" aria-label="Your next 12 months">
-    {page.sum.all + page.sum.once + page.sum.onceMaybe > 0 || drafts?.rows.length ? <Legend page={page} goal={goal} drafts={drafts} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
-    <BiChart page={page} goal={goal} start={start} onAdd={onAdd} drafts={drafts} />
+    {page.sum.best + page.sum.once + page.sum.onceMaybe > 0 || drafts?.rows.length ? <Legend page={page} goal={goal} drafts={drafts} /> : <p className="bi-leg"><b>What you type shows here.</b></p>}
+    <BiChart page={page} goal={goal} add={add} onAdd={onAdd} drafts={drafts} />
   </section>
 );
 
@@ -357,10 +359,17 @@ function ClientRow({ r }: { r: Row }) {
   return (
     <tr>
       <td>
-        <span className="bi-who">
-          <Logo f={face} s={28} />
-          <span>{name}</span>
-        </span>
+        {c ? (
+          <button type="button" className="bi-who" onClick={() => go({ k: "client", id: c.id })}>
+            <Logo f={face} s={28} />
+            <span>{name}</span>
+          </button>
+        ) : (
+          <span className="bi-who">
+            <Logo f={face} s={28} />
+            <span>{name}</span>
+          </span>
+        )}
         {asks && <SiteAsk name={name} onSkip={seen} onSave={(w) => act({ op: "rename", client: (c?.id ?? s?.id)!, site: w }).then((a) => (a.ok ? seen() : undefined))} />}
       </td>
       {plain ? (
@@ -406,10 +415,6 @@ function ClientRow({ r }: { r: Row }) {
 
 /* ---------- 2: which deals could start paying soon ---------- */
 
-const LONG = [
-  { k: "on", t: "Ongoing" },
-  ...[1, 2, 3, 4, 6, 9, 12, 18, 24].map((n) => ({ k: String(n), t: n === 1 ? "1 month" : `${n} months` })),
-];
 function DealsStep() {
   const { page, addDeal, act } = useMo();
   const { view } = usePipeline();
@@ -481,6 +486,7 @@ const ongoing = new Set<string>();
 function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () => void }) {
   const toast = useToast();
   const app = useAppMaybe();
+  const { openDeal } = useMo();
   const name = r.name ?? "A locked company";
   const set = async (x: { amount?: string; start?: string; months?: number | null }): Promise<string | null> => {
     const n = x.amount === undefined ? undefined : dollars(x.amount);
@@ -492,10 +498,10 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
   const [, again] = useState(0);
   const long = async (k: string) => {
     const had = ongoing.has(r.id);
-    if (k === "on") ongoing.add(r.id);
+    if (k === ONGOING) ongoing.add(r.id);
     else ongoing.delete(r.id);
     again((n) => n + 1);
-    const no = await set({ months: k === "on" ? null : Number(k) });
+    const no = await set({ months: k === ONGOING ? null : Number(k) });
     if (no) {
       if (had) ongoing.add(r.id);
       else ongoing.delete(r.id);
@@ -508,17 +514,17 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
   return (
     <tr>
       <td>
-        <span className="bi-who">
+        <button type="button" className="bi-who" onClick={() => openDeal(r.id)}>
           <CoTile i={app?.byId.get(r.company) ?? null} name={name} s={28} />
           <span>{name}</span>
-        </span>
+        </button>
       </td>
       <td data-l="Stage">
         <Steps n={OPEN_STAGES.indexOf(r.stage) + 1} />
         {STAGE_WORDS[r.stage]}
       </td>
-      {r.once ? (
-        <td data-l="Price">{priceOf(r)}</td>
+      {r.once || r.more?.by ? (
+        <td data-l="Price">{priceWords(r)}</td>
       ) : (
         <td data-l="Price a month">
           <Price label={`Price a month for ${name}`} value={r.value ? whole(r.value) : ""} empty="Add price" save={(v) => set({ amount: v })} />
@@ -527,7 +533,7 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
       <td data-l="Starts">
         <Pick label={`Work with ${name} starts`} value={r.start ?? undefined} empty="Pick a month" items={starts} set={(k) => say(set({ start: k }))} />
       </td>
-      <td data-l="For">{!r.once && <Pick label={`How long for ${name}`} value={r.months ? String(r.months) : ongoing.has(r.id) || (r.start && r.value) ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(long(k))} />}</td>
+      <td data-l="For">{!r.once && <Pick label={`How long for ${name}`} value={lengthOf(r.months, ongoing.has(r.id) || !!(r.start && r.value)) || undefined} empty="How long" items={LENGTH_LIST} set={(k) => say(long(k))} />}</td>
       <td className="r">
         <button type="button" className="bi-lk" aria-label={`Hide ${name}`} onClick={hide}>
           Hide
@@ -541,7 +547,7 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
 
 function GoalStep(): ReactNode {
   const { page, findClient } = useMo();
-  const { start } = useStart();
+  const { start, add } = useStart();
   return (
     <>
       <header className="bi-hd">
@@ -549,7 +555,7 @@ function GoalStep(): ReactNode {
         {(start.k === "by" || start.k === "now" || start.k === "ahead") && <span className="w-sr" role="status">{aimHead(start, page.today)}</span>}
       </header>
       <AimAsk />
-      <Year page={page} goal start={start} onAdd={findClient} />
+      <Year page={page} goal add={add} onAdd={findClient} />
     </>
   );
 }

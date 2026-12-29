@@ -26,6 +26,9 @@ export function writeMsg2World(dir: string, t0 = Date.now(), o: { full?: number;
   const seed = JSON.parse(readFileSync(at("intel-seed.json"), "utf8"));
   const s = JSON.parse(readFileSync(at("intel.json"), "utf8"));
   const me = ID.LONG;
+  // This world's own name for the company that hires a CRO: the older world's is a real company's.
+  seed.companies = seed.companies.filter((c: { id: string }) => c.id !== "c_cf9");
+  Object.assign(seed.companies.find((c: { id: string }) => c.id === "c_lpbrightline").fields, { name: "Norwood Dental", website: "norwooddental.example" });
   const [maya, owen, nadia, theo] = ["mem_loop_maya", "mem_loop_owen", "mem_loop_nadia", "mem_loop_theo"];
   const extra = Array.from({ length: 8 }, (_, i) => ({ id: `mem_loop_x${i}`, name: i === 0 ? LONG_NAME : `${["", "Silas", "June", "Wren", "Hugo", "Greta", "Tomas", "Ines"][i]} Extramade`, title: i === 0 ? "Fractional Chief Revenue and Partnerships Officer for software companies" : "Fractional COO" }));
   for (const x of extra) {
@@ -70,6 +73,9 @@ export function writeMsg2World(dir: string, t0 = Date.now(), o: { full?: number;
   full.talk.messages = many(o.full ?? 4_950, [me, maya, owen], "f");
   // Kept unread for the member: what Owen, Nadia and Robin said last.
   north.talk.readAt = { ...(north.talk.readAt ?? {}), [me]: iso(3 * HOUR + 60_000) };
+  // Whoever wrote last has read up to there, as the app keeps it.
+  const four = s.pods.list.find((p: { id: string }) => p.id === "pod_four");
+  four.talk.readAt = { ...four.talk.readAt, [me]: four.talk.messages.filter((m: { by: string }) => m.by === me).at(-1).at };
   dozen.talk.readAt = { ...(dozen.talk.readAt ?? {}), [me]: iso(0) };
   full.talk.readAt = { ...(full.talk.readAt ?? {}), [me]: iso(0) };
   s.pods.list.push(north, auto, dozen, full);

@@ -93,6 +93,7 @@
 .m2-m { position: relative; }
 .m2-m + .m2-m { margin-top: 4px; }
 .m2-tx { max-width: 760px; font-size: var(--m-fs-16); line-height: 24px; white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.ui3.ui3 .m2.m2 .m2-url { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; color: var(--m2-go); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .m2-tx.removed { color: var(--m2-mut); font-style: italic; }
 .m2-m[data-pending] { opacity: .6; }
 .m2-notsent { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 4px 0 6px; color: #b8432f; font-size: var(--m-fs-14); font-weight: 600; }
@@ -259,6 +260,7 @@
 .ms2-layer .m2-sheet { position: absolute; inset: 0; z-index: 3; overflow-y: auto; background: #fff; }
 .m2-sheet > header { display: flex; align-items: center; justify-content: space-between; height: 64px; padding: 0 8px 0 18px; border-bottom: 1px solid var(--m2-line); }
 .ui3.ui3 .m2.m2 .m2-sheet > header h2 { font: 700 var(--m-fs-20)/26px var(--m-f-display); }
+.ui3.ui3 .m2.m2 .m2-sec.foot .m2-btn { width: 100%; min-height: 44px; }
 .ms2-layer .m2-sheet .m2-side { position: static; width: auto; border: 0; box-shadow: none; }
 .ui3 .m2 .m2-phone .m2-scrim { padding: 12px; }
 @media (max-width: 700px) { .ui3 .m2 .m2-ws { display: block; height: auto; } }
