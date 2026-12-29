@@ -7,6 +7,8 @@
 import { contrastOf, mix } from "../cases/color";
 import { fontFaces, sheet } from "./style";
 import { SITE_URL } from "../site";
+import { LINK_WORDS } from "../site/menuScript";
+import { oursAt, type MenuLink } from "./menu";
 import { pitchOf, wideOf, type Own, type SeamDoc, type SeamRow, type Who } from "./seam";
 
 export const esc = (x: string) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -32,6 +34,8 @@ export interface PageAsk {
   /** The Proof page, once it is on. */
   all?: string;
   report?: string;
+  /** Their website's own menu. */
+  menu?: MenuLink[];
   /** Written by the member for the band, or suggested. */
   pitch: string;
   published: string;
@@ -58,6 +62,17 @@ export function brandOf(o: Own, dark: boolean): string {
   const m = dark ? (o.company.dark ?? o.company.logo) : o.company.logo;
   const img = m ? `<img src="${esc(m.src)}" alt="${m.wide ? esc(o.company.name) : ""}">` : "";
   return `${m && dark && !o.company.dark ? `<span class="chip">${img}</span>` : img}${m?.wide ? "" : esc(o.company.name)}`;
+}
+/** The top of every page: their mark, their own website's menu with this page in it (or `link` without one), and the Talk button. */
+export function barOfPage(o: Own, a: { menu?: MenuLink[]; /** The Proof page, from a case study. Absent: this is it. */ all?: string; talk?: Talk }, link: string, here: boolean): string {
+  const site = o.company?.site;
+  const mark = site ? `<a class="co" href="https://${esc(site)}">${brandOf(o, false)}</a>` : `<span class="co">${brandOf(o, false)}</span>`;
+  const on = o.company ? (a.menu ?? []).filter((x) => x.on) : [];
+  if (!on.length || (!here && !a.all)) return `<header class="bar">${mark}${link}${talkButton(o, a.talk)}</header>`;
+  const all = on.map((x) => `<a class="nl" href="${esc(safeHref(x.u))}" rel="noopener">${esc(x.t)}</a>`);
+  all.splice(oursAt(on), 0, `<a class="nl me" href="${here ? "#" : esc(a.all!)}"${here ? ' aria-current="page"' : ""}>${LINK_WORDS}</a>`);
+  const nav = all.join("");
+  return `<header class="bar hm">${mark}<nav class="mn1" aria-label="Menu">${nav}</nav>${talkButton(o, a.talk)}<details class="mn2"><summary>Menu</summary><nav aria-label="Menu">${nav}</nav></details></header>`;
 }
 export const ownVars = (o: Own) => `--mc:${o.colors.c};--mo:${o.colors.onC};--ma:${o.colors.a};--ao:${o.colors.onA};--mw:${o.colors.wash};--mz:${mix(o.colors.c, "#ffffff", 0.16)};--mb:${mix(o.colors.c, "#ffffff", 0.42)}`;
 
@@ -149,7 +164,7 @@ export function seamPage(d: SeamDoc, a: PageAsk): PageOut {
   const vars = `${ownVars(d)};${inkVars(d)}`;
   const e = esc;
   const line = [d.role, d.span].filter(Boolean);
-  const header = a.home ? "" : `<header class="bar">${d.company?.site ? `<a class="co" href="https://${e(d.company.site)}">${brandOf(d, false)}</a>` : `<span class="co">${brandOf(d, false)}</span>`}${a.all ? `<a class="nl" href="${e(a.all)}">All case studies</a>` : ""}${talkButton(d, a.talk)}</header>`;
+  const header = a.home ? "" : barOfPage(d, a, a.all ? `<a class="nl" href="${e(a.all)}">All case studies</a>` : "", false);
   // Without a company the member's face and name are at the top already.
   const beside = !d.company && !a.home ? `<div class="per"><span>${line.map((x, k) => (k ? `<span class="s">${e(x)}</span>` : `<b>${e(x)}</b>`)).join("")}</span></div>` : person(d.me, line[0] ?? "", line[1] ?? "");
   const top = `<div class="top"><div><p class="cl">${d.logo ? `<img src="${e(d.logo)}" alt="">` : ""}${e(d.client)}</p><h1 class="h h1${d.head.length > 60 ? " lg" : ""}">${e(d.head)}</h1></div>${line.length || d.company || a.home ? beside : ""}</div>`;

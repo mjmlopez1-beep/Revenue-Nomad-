@@ -9,7 +9,8 @@
  *  3. What a member says is theirs alone; one alert, once, only for who asked; admins see counts, never a name fewer than 3 gave.
  *  4. WordPress on a made-up one: its own yes page, the link in either kind of menu, what stops it, and all of it out again.
  *  5. Lovable on a made-up one: a draft of two lines the member reads, refused when there is more in it, and taken out only when asked.
- *  6. Served at 390 and 1440: connect, publish, look, on the website, disconnect; by hand, by chat, found, missing and unread.
+ *  6. Wix on a made-up one, and the member's own menu on their Proof page.
+ *  7. Served at 390 and 1440: connect, publish, look, on the website, disconnect; by hand, by chat, found, missing and unread.
  */
 import { writeFileSync } from "node:fs";
 import { createServer, get } from "node:http";
@@ -19,7 +20,7 @@ import path from "node:path";
 import pg from "pg";
 import { LOGO } from "./caseRig.mts";
 import { call, catchLog, check, count, findPlaywright, logged, newDir, noticesTwice, ownEnv, refused, say, shotsDir, startApp, tok, watchNotices, writeData } from "./pulseRig.mts";
-import { madeUpLovable, madeUpWebflow, madeUpWordpress } from "./siteRig.mts";
+import { madeUpLovable, madeUpWebflow, madeUpWix, madeUpWordpress } from "./siteRig.mts";
 
 const BASE = process.env.RN_TEST_DATABASE_URL ?? "";
 if (!BASE) {
@@ -69,6 +70,8 @@ writeData(dir);
 ownEnv(dir);
 const w = await madeUpWebflow((s) => page(WF, `${NAV().replace("<nav>", '<nav style="display:flex;gap:18px">')}${s}`));
 const lv = await madeUpLovable("http://quillfern.example");
+const { wixCode } = await import("../lib/site/wix");
+const WIX_HEAD = '<link href="https://static.wixstatic.com/a.css">';
 const ON = {
   RN_LOVABLE_FAKE: lv.base, LOVABLE_CLIENT_ID: "made-up-client", LOVABLE_CLIENT_SECRET: "made-up-secret",
   RN_CASES: "1", RN_CASE_PAGES: "1", RN_SITE_CONNECT: "1", RN_VISITORS: "1", RN_VISITORS_SITES: "1", RN_VISITORS_POLICY: "draft", RN_ADMIN3: "1", DATABASE_URL: url,
@@ -351,9 +354,54 @@ async function run() {
   check("no key of Lovable's is kept open or logged", !/lov-(key|again)/.test(JSON.stringify(await T.loadState()) + logged.join("\n")));
   onLovable = false;
   delete process.env.RN_SITE_LOVABLE;
+
+  say("\n6. Wix, and their own menu");
+  const WIX = await import("../lib/site/wix");
+  const CBW = await import("../app/api/integrations/wix/callback/route");
+  const wx = await madeUpWix("https://www.quillfern.example/", wixCode(HOME), (x) => page(WIX_HEAD, `${NAV()}${x}`));
+  Object.assign(process.env, { RN_WIX_FAKE: wx.base, WIX_APP_ID: "made-up-app", WIX_APP_SECRET: "made-up-secret" });
+  const yes6 = async (turn: (u: URL) => void = () => undefined) => {
+    const s = await S.startSite(V, "wix", "quillfern.example", HOME);
+    const back = new URL((await fetch(s.url, { redirect: "manual" })).headers.get("location")!);
+    turn(back);
+    return (await (CBW.GET as unknown as (r: unknown) => Promise<Response>)(new NextRequest(back, { headers: { cookie: `rn_table=${V}; rn_site=${s.cookie}` } }))).headers.get("location") ?? "";
+  };
+  check("Wix stays off until it is switched on by itself", !(await S.siteView(V, HOME)).can.some((x) => x.key === "wix"));
+  process.env.RN_SITE_WIX = "1";
+  check("another member's website can't be named: the answer has to be signed by Wix", /site=failed$/.test(await yes6((u) => u.searchParams.set("instanceId", "99999999-2222-4333-8444-555555555555"))) && /site=failed$/.test(await yes6((u) => u.searchParams.set("signedInstance", wx.signed(wx.instance, "another")))) && !(await conn()) && !wx.asked.length);
+  check("connected: nothing is on the website before the press", /site=connected$/.test(await yes6()) && wx.disabled && (await S.siteView(V, HOME)).at?.live === true);
+  const x1 = await S.putSite(V, HOME);
+  check("one press: the link and the line are on, and Merlin looks before it says so", !wx.disabled && wx.params.page === x1.link && /^v_/.test(wx.params.key) && x1.at?.step === "look" && x1.at.opens === true, { p: wx.params, at: x1.at });
+  check("the code on the website holds their page and their key", wx.shown().includes(JSON.stringify(x1.link)) && !wx.shown().includes("{{"));
+  wx.fail = 500;
+  check("Wix is down: still connected", (await S.offSite(V, HOME).catch((e: Error) => e.message)) === "Wix didn’t answer. Try again in a minute." && !!(await conn()), await conn());
+  await S.offSite(V, HOME);
+  check("disconnected: the code is off and says nothing of them", wx.disabled && wx.params.page === "" && !(await conn()));
+  check("Wix is asked for nothing outside the list", wx.asked.every((x) => Object.values(WIX.CALLS).some(([m, u]) => x === `${m} ${new URL(u).pathname}`)));
+  check("no key of Wix's is logged", !/wix-key|11111111-2222/.test(logged.join("\n")));
+  wx.stop();
+  delete process.env.RN_SITE_WIX;
+
+  const G = await import("../lib/proof/menu");
+  const see = async () => (await P.pageAt("vera-tran", null, { origin: HOME }))!.page.body;
+  await P.saveCompany(V, { name: "Quillfern Advisory", site: "quillfern.example" });
+  web = page(WF, NAV());
+  const m1 = await P.readMenu(V);
+  check("their menu: its words and where each one leads", m1.links.map((x) => x.t).join() === "Services,About,Insights,Contact" && m1.links.every((x) => x.on && x.u.startsWith("https://www.quillfern.example/") || x.u.startsWith("http://")), m1.links);
+  check("read, and on no page before Save the menu", !(await see()).includes("mn1"));
+  await P.saveMenu(V, m1.links.map((x) => (x.t === "About" ? { ...x, on: false } : x)));
+  const nav6 = /<nav class="mn1"[\s\S]*?<\/nav>/.exec(await see())?.[0] ?? "";
+  check("on the Proof page: Case studies before Contact, and nothing they turned off", nav6.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() === "Services Insights Case studies Contact" && nav6.includes('aria-current="page"'), nav6);
+  const case6 = (await P.pageAt("vera-tran", (await P.proofView(V)).pages[study].url.split("/").pop(), { origin: HOME }))!.page.body;
+  check("on a case study too, where Case studies leads back to the Proof page", /class="nl me" href="[^"#]*\/proof\/vera-tran"/.test(case6), /<nav class="mn1"[\s\S]*?<\/nav>/.exec(case6)?.[0]);
+  check("what they turned off stays off when it is read again", (await P.readMenu(V)).links.find((x) => x.t === "About")?.on === false);
+  check("a link is a web address", G.linkOf({ t: "x", u: "javascript:alert(1)" }) === null && G.linkOf({ t: "x", u: "data:text/html,x" }) === null && G.linkOf({ t: "", u: "a.example" }) === null && G.linkOf({ t: "About", u: "quillfern.example/about" })?.u === "https://quillfern.example/about");
+  check("its words are words, never code", !(await P.preview(V, { menu: [{ t: "<img src=x>", u: "https://quillfern.example/a", on: true }] })).body.includes("<img src=x>"));
+  check("another website has another menu", !(await P.saveCompany(V, { name: "Quillfern Advisory", site: "fernhollow.example" })).menu?.links);
+  await P.saveCompany(V, { name: "Quillfern Advisory", site: "quillfern.example" });
   void call;
 
-  say("\n6. Served");
+  say("\n7. Served");
   const pw = findPlaywright();
   if (!pw) throw new Error("Playwright isn't installed here (npm i -g playwright).");
   const shots = shotsDir();
@@ -363,7 +411,7 @@ async function run() {
     const named = [["squarespace", 5], ["framer", 4], ["replit", 3], ["Tallowby Pages", 2]].flatMap(([b, n]) => Array.from({ length: Number(n) }, (_, i) => [`mem_made_${b}_${i}`.replace(/ /g, ""), { pages: [], spent: [], built: { b, at: new Date().toISOString(), site: "", ...(i % 2 ? {} : { alert: "yes" }) } }]));
     writeData(sdir, { proof: { by: Object.fromEntries(named), spent: [], reports: [] } });
     web = page(WF, NAV());
-    const app = await startApp(port, sdir, 0, { ...ON, RN_SITE_WORDPRESS: "1", RN_SITE_LOVABLE: "1", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
+    const app = await startApp(port, sdir, 0, { ...ON, RN_SITE_WORDPRESS: "1", RN_SITE_LOVABLE: "1", RN_WIX_FAKE: "", NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --require ${dns}`.trim() });
     const browser = await pw.chromium.launch({ args: ["--host-resolver-rules=MAP quillfern.example 127.0.0.1"] });
     try {
       const askApp = async (at: string, body: unknown) => (await (await fetch(`${app.base}${at}`, { method: "POST", headers: { "content-type": "application/json", origin: app.base, cookie: `rn_table=${V}` }, body: JSON.stringify(body) })).json()) as Record<string, unknown>;
@@ -530,6 +578,30 @@ async function run() {
       await g.locator('[data-connect="lovable"]').waitFor();
       check("Lovable: out again, and as it was", JSON.stringify(lv.live) === JSON.stringify(lv.FILES));
       onLovable = false;
+
+      /* Their own menu on the Proof page. */
+      web = page(WF, NAV());
+      await g.goto(`${app.base}/?p=evidence`);
+      await g.locator("[data-open-proof]").click();
+      await g.locator("[data-edit-proof], [data-menu-open]").first().waitFor();
+      if (await g.locator("[data-edit-proof]").count()) await g.locator("[data-edit-proof]").click();
+      await g.locator("[data-menu-open]").click();
+      await g.locator('[data-menu-link="Services"]').waitFor();
+      await g.getByRole("button", { name: "Edit Services" }).click();
+      await g.getByLabel("Title").fill("What I do");
+      await press("Keep this link");
+      await g.getByRole("switch", { name: "Show About" }).click();
+      await g.waitForFunction(() => /What I do/.test(document.querySelector<HTMLIFrameElement>("[data-look-page] iframe")?.contentDocument?.querySelector(".mn1")?.textContent ?? ""));
+      await shot("s23-menu");
+      await g.locator("[data-menu-save]").click();
+      await g.locator("[data-menu-open]").waitFor();
+      const pub = await c.newPage();
+      await pub.goto(`${app.base}/proof/vera-tran`);
+      if (phone) await pub.locator(".mn2 summary").click();
+      const nav = pub.locator(phone ? ".mn2 nav" : ".mn1");
+      check(`their menu is on the public page at ${width}`, (await nav.innerText()).replace(/\s+/g, " ") === "What I do Insights Case studies Contact" && (await pub.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 1, await nav.innerText());
+      if (shots) await pub.screenshot({ path: path.join(shots, `s24-public-menu-${width}.png`) });
+      await pub.close();
       const no = await noticesTwice(g);
       check(`${width}: every notice is one sentence`, !no.bad.length, no.bad);
       check(`${width}: no error on any screen`, !errs.length, errs);

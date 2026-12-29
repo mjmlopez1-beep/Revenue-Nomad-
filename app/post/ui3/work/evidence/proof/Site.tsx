@@ -450,7 +450,7 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
         {off}
       </Duo>
     );
-  if ((at.live || at.asks) && at.step === "look")
+  if (((at.live && !at.opens) || at.asks) && at.step === "look")
     return (
       <Duo pic={pic}>
         <Tag>{at.asks ? "Published" : "The link is added"}</Tag>
@@ -529,7 +529,7 @@ function Connected({ s, at, site, busy, run, bad, pic, reload, onDone }: Part & 
   if (at.step === "look" || at.step === "publish")
     return (
       <Duo pic={pic}>
-        <Tag>Published</Tag>
+        <Tag>{at.live ? "The link is added" : "Published"}</Tag>
         <LookFor site={site} reload={reload} />
         {off}
       </Duo>

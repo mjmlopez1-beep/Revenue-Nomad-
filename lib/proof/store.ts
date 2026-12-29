@@ -24,6 +24,9 @@ import { publicBase } from "../links";
 import { loadSharp, readPhoto, sniffImage } from "../picture";
 import { upgradeUrl } from "../plan";
 import { siteConnectOn } from "../site/flag";
+import { menuLinks } from "../site/read";
+import { fetchHomepage } from "../about/fetch";
+import { MENU_LIMITS, isOurs, linkOf, type MenuLink } from "./menu";
 import { domainOf, readBrand } from "../proposals/p3/brand";
 import { isFreeMail } from "../starter/types";
 import { caseSlug, casePath, isSlug, memberPath, memberSlug, spent, type Part } from "./address";
@@ -152,8 +155,9 @@ interface Draw {
   nowMs: number;
   seen?: boolean;
   /** The member's own look before it is public: their photo comes from Merlin, and nothing in it leads anywhere. */
-  look?: { photo: string | null; head?: string };
+  look?: { photo: string | null; head?: string; menu?: MenuLink[] };
 }
+const menuFor = (b: ProofBook | undefined) => (siteConnectOn() && b?.menu && b.company?.site && !b.company.solo ? { menu: b.menu.links } : {});
 function caseHtml(seed: Seed, s: State, m: Member, p: CasePub, w: Around, o: Draw): PageOut {
   const b = bookIn(s, m.id);
   const d = docFor(seed, s, m, p.snap, p.hide, o.look ? o.look.photo : photoAt(s, m, w, p));
@@ -162,6 +166,7 @@ function caseHtml(seed: Seed, s: State, m: Member, p: CasePub, w: Around, o: Dra
     url: urlOf(w, p), pdf: `${pageUnder(w, p)}/pdf`, pitch: b?.home?.head || suggested(s, m, up.some((x) => x.caseId === p.caseId) ? up : [...up, p]).head, published: p.at, updated: p.upAt, font: fontAt,
     ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${pageUnder(w, p)}/talk`, o.nowMs, o.seen) } : {}),
     ...(b?.home?.on && !b.home.held && up.length ? { all: homeUnder(w) } : {}),
+    ...menuFor(b),
     report: `${pageUnder(w, p)}/report`,
   });
 }
@@ -192,7 +197,7 @@ function homeHtml(seed: Seed, s: State, m: Member, w: Around, o: Draw): PageOut 
   const pages = ordered(b ? upIn(s, m.id, b, o.nowMs) : [], b?.order);
   const d = homeDoc(seed, s, m, pages, w, o.look ? o.look.photo : photoAt(s, m, w, null), o.look?.head);
   const last = [b?.home?.upAt ?? iso(o.nowMs), ...pages.map((p) => p.upAt)].sort().pop()!;
-  return homePage(d, { url: w.home, updated: last, font: fontAt, report: `${w.under}/report`, ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${w.under}/talk`, o.nowMs, o.seen) } : {}) });
+  return homePage(d, { url: w.home, updated: last, font: fontAt, report: `${w.under}/report`, ...(o.look?.menu ? { menu: o.look.menu } : menuFor(b)), ...(talkOn(s, m.id, o.nowMs) ? { talk: talkAt(s, m, `${w.under}/talk`, o.nowMs, o.seen) } : {}) });
 }
 
 /* ---------- the member's own ---------- */
@@ -205,6 +210,8 @@ export interface ProofView {
   /** Merlin's own words for the top of the Proof page. */
   head: string;
   pages: Record<string, { on: boolean; url: string; at: string; hide: Hides; changed: boolean; held: boolean; /** Free: its one page is another case study's. */ waits: boolean }>;
+  /** Their website's menu can be on their pages, and the links they saved. */
+  menu: { links: MenuLink[] | null } | null;
   /** The case studies on the Proof page, as it lists them. */
   order: string[];
   /** Their pages have the Talk button. "pro": Pro adds it. */
@@ -239,6 +246,7 @@ function viewOf(s: State, me: Member, root: string, nowMs: number): ProofView {
     home: h ? { on: h.on && !h.held && !!up.length, url: w.home, head: h.head ?? sug, rn: !!h.rn, held: !!h.held, up: up.length } : null,
     head: sug,
     pages: Object.fromEntries((b?.pages ?? []).map((p) => [p.caseId, { on: p.on && !p.held, url: urlOf(w, p), at: p.at, hide: { ...p.hide }, changed: (live(s, me.id, p.caseId)?.updatedAt ?? "") > p.snap.updatedAt, held: !!p.held, waits: p.on && !planLets(s, me.id, p.caseId, nowMs) }])),
+    menu: siteConnectOn() && !!b?.company?.site && !b.company.solo ? { links: structuredClone(b.menu?.links ?? null) } : null,
     order: ordered(up, b?.order).map((p) => p.caseId),
     talk: talkOn(s, me.id, nowMs) || (proofLeadsOn() ? "pro" : false),
     no: b?.no ?? [],
@@ -274,7 +282,41 @@ export async function saveCompany(token: string | null, p: Record<string, unknow
   const letters = LETTERS.some((l) => l.k === p.letters) ? (p.letters as Letters) : "modern";
   return T.mutate((s, seed) => {
     const me = caseParts.meOf(seed, s, token);
-    bookFor(s, me.id).company = { name, site, logo, dark, c: hex(p.c), a: hex(p.a), letters, ...(solo ? { solo: true as const } : {}), at: iso(nowMs) };
+    const b = bookFor(s, me.id);
+    // The menu of another website is not theirs any more.
+    if (b.company?.site !== site) delete b.menu;
+    b.company = { name, site, logo, dark, c: hex(p.c), a: hex(p.a), letters, ...(solo ? { solo: true as const } : {}), at: iso(nowMs) };
+    return viewOf(s, me, base(o.origin), nowMs);
+  });
+}
+
+/** Their website's menu as it is today, for them to check: what they changed or turned off stays so. Nothing is kept. */
+export async function readMenu(token: string | null): Promise<{ links: MenuLink[] }> {
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
+  const b = bookIn(s, caseParts.meOf(seed, s, token).id);
+  if (!siteConnectOn() || !b?.company?.site || b.company.solo) throw new EvidenceProblem("Add your company’s website first.", 409);
+  const p = await fetchHomepage(b.company.site);
+  const off = new Set((b.menu?.links ?? []).filter((x) => !x.on).map((x) => x.u));
+  return { links: p.ok ? menuLinks(p.html, p.url).flatMap((x) => linkOf(x) ?? []).map((x) => ({ ...x, on: !off.has(x.u) })) : [] };
+}
+const linksOf = (raw: unknown): MenuLink[] => {
+  if (!Array.isArray(raw)) return [];
+  if (raw.length > MENU_LIMITS.links) throw new EvidenceProblem(`Your menu holds up to ${MENU_LIMITS.links} links.`);
+  return raw.map((x) => {
+    const l = linkOf(x);
+    if (!l) throw new EvidenceProblem("Type an address like yourcompany.com/about.");
+    return l;
+  }).filter((l) => !isOurs(l.t));
+};
+/** On their public pages from now on. */
+export async function saveMenu(token: string | null, raw: unknown, o: { origin?: string } = {}, nowMs = Date.now()): Promise<ProofView> {
+  const links = linksOf(raw);
+  return T.mutate((s, seed) => {
+    const me = caseParts.meOf(seed, s, token);
+    const b = bookFor(s, me.id);
+    if (!siteConnectOn() || !b.company?.site || b.company.solo) throw new EvidenceProblem("Add your company’s website first.", 409);
+    if (links.length) b.menu = { links, at: iso(nowMs) };
+    else delete b.menu;
     return viewOf(s, me, base(o.origin), nowMs);
   });
 }
@@ -290,14 +332,14 @@ function gate(s: State, memberId: string, caseId: string, nowMs: number, origin?
 const HELD = "Merlin took this page down after a report. Write to us to put it back.";
 
 /** The page as it would stand, for its own member. No `caseId`: the Proof page. */
-export async function preview(token: string | null, p: { caseId?: unknown; hide?: unknown; head?: unknown }, o: { origin?: string } = {}, nowMs = Date.now()): Promise<PageOut> {
+export async function preview(token: string | null, p: { caseId?: unknown; hide?: unknown; head?: unknown; menu?: unknown }, o: { origin?: string } = {}, nowMs = Date.now()): Promise<PageOut> {
   const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const me = caseParts.meOf(seed, s, token);
   const b = bookIn(s, me.id);
   const v = photoV(s, me);
   const photo = v === null ? null : `/api/picture/${T.pubId(me.id)}?v=${encodeURIComponent(v)}`;
   const w = aroundOf(b?.slug ?? "you", base(o.origin));
-  if (!p.caseId) return homeHtml(seed, s, me, w, { nowMs, look: { photo, head: line(p.head, L.head) } });
+  if (!p.caseId) return homeHtml(seed, s, me, w, { nowMs, look: { photo, head: line(p.head, L.head), ...(siteConnectOn() && p.menu !== undefined ? { menu: linksOf(p.menu) } : {}) } });
   const c = gate(s, me.id, String(p.caseId), nowMs, o.origin);
   const had = b?.pages.find((x) => x.caseId === c.id);
   return caseHtml(seed, s, me, { caseId: c.id, slug: had?.slug ?? "case-study", named: false, on: true, at: had?.at ?? iso(nowMs), upAt: iso(nowMs), hide: hidesOf(p.hide), snap: c }, w, { nowMs, look: { photo } });

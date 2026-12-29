@@ -509,6 +509,8 @@ async function inBrowser() {
         check("its own X closes it and takes its entry off: the page doesn't move", (await page.$(".hunt-sheet")) === null && page.url() === table && st.sheet === null && (await inApp()), { url: page.url(), st });
         check("no entry piled up, and none popped twice", st.len >= len0 && st.len <= len0 + 2, { len0, st });
         await back();
+        // This Back loads a page again, so it is given the time a page takes and not 400 ms.
+        if (page.url().startsWith(BASE)) await page.waitForSelector(".tp-top", { timeout: 15_000 }).catch(() => null);
         check("one more Back after that is the table's own (a sheet's Back never popped it)", (await inApp()) || !page.url().startsWith(BASE), page.url());
       }
 

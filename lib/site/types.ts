@@ -5,7 +5,7 @@
  */
 import type { Outcome } from "./menuScript";
 
-export const CONNECTS = ["webflow", "wordpress", "lovable"] as const;
+export const CONNECTS = ["webflow", "wordpress", "lovable", "wix"] as const;
 export type BuilderKey = (typeof CONNECTS)[number];
 
 export interface SiteRef {
@@ -97,7 +97,7 @@ export interface MenuPart {
 export interface SiteBuilder {
   key: BuilderKey;
   name: string;
-  /** What is saved there is public at once: the link waits for the member's press, there is nothing to publish, and it takes no line. */
+  /** What is saved there is public at once: the link waits for the member's press, there is nothing to publish, and it takes no line unless its `menu` is a script. */
   live?: true;
   /** The app Merlin registered there is set up. */
   ready(): boolean;

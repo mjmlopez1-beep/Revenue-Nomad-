@@ -7,6 +7,7 @@ import type { ProofView } from "@/lib/proof/store";
 import type { HostView } from "@/lib/proof/domains";
 import type { LeadView } from "@/lib/proof/leads";
 import type { ProofNumbers } from "@/lib/proof/numbers";
+import type { MenuLink } from "@/lib/proof/menu";
 import type { Company, Hides, Mark } from "@/lib/proof/types";
 import type { SiteView } from "@/lib/site/store";
 
@@ -29,7 +30,9 @@ const post = <T,>(body: Record<string, unknown>) => call<T>("", { method: "POST"
 export const view = () => call<ProofView>();
 export const read = (site: string) => post<{ site: string; logo: Mark | null; c: string; a: string; found: boolean }>({ op: "read", site });
 export const company = (c: Omit<Company, "at">) => post<ProofView>({ op: "company", ...c });
-export const preview = (p: { caseId?: string; hide?: Hides; head?: string }) => post<{ css: string; body: string; title: string }>({ op: "preview", ...p });
+export const preview = (p: { caseId?: string; hide?: Hides; head?: string; menu?: MenuLink[] }) => post<{ css: string; body: string; title: string }>({ op: "preview", ...p });
+export const menuRead = () => post<{ links: MenuLink[] }>({ op: "menuRead" });
+export const menuSave = (links: MenuLink[]) => post<ProofView>({ op: "menu", links });
 export const publish = (caseId: string, hide: Hides) => post<ProofView>({ op: "publish", caseId, hide });
 export const unpublish = (caseId: string) => post<ProofView>({ op: "unpublish", caseId });
 export const home = (p: { head?: string; rn?: boolean } = {}) => post<ProofView>({ op: "home", ...p });

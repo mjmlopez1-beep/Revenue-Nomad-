@@ -4,7 +4,8 @@
  * and the list narrows with styles alone, so it works where a website takes no script.
  */
 import { barOf } from "./colors";
-import { brandOf, clip, dayWords, esc, f2, face, fit, footOf, inkVars, ownVars, personData, seamOfDoc, siteButton, talkButton, talkForm, type PageOut, type Talk } from "./html";
+import { barOfPage, brandOf, clip, dayWords, esc, f2, face, fit, footOf, inkVars, ownVars, personData, seamOfDoc, siteButton, talkButton, talkForm, type PageOut, type Talk } from "./html";
+import type { MenuLink } from "./menu";
 import type { Own, SeamDoc } from "./seam";
 import { fontFaces, scoped, sheet } from "./style";
 
@@ -32,6 +33,7 @@ export interface HomeAsk {
   url: string;
   talk?: Talk;
   updated: string;
+  menu?: MenuLink[];
   report?: string;
   home?: boolean;
   font: (file: string) => string;
@@ -105,7 +107,7 @@ export function homePage(d: HomeDoc, a: HomeAsk): PageOut {
   const n = d.items.length;
   const f = finds(d.items);
   const site = d.company?.site ?? "";
-  const header = a.home ? "" : `<header class="bar">${site ? `<a class="co" href="https://${e(site)}">${brandOf(d, false)}</a><a class="nl" href="https://${e(site)}">${e(site)}</a>` : `<span class="co">${brandOf(d, false)}</span>`}</header>`;
+  const header = a.home ? "" : barOfPage(d, a.menu?.some((x) => x.on) ? a : {}, site ? `<a class="nl" href="https://${e(site)}">${e(site)}</a>` : "", true);
   const top = `<div class="he${d.head.length > 70 ? " lg" : ""}"><h1 class="h h1">${e(d.head)}</h1><div class="pr">${face(d.me)}<div><b class="nm">${e(d.me.name)}</b>${d.me.title ? `<p class="jt">${e(d.me.title)}</p>` : '<p class="jt"></p>'}</div>${talkButton(d, a.talk) || siteButton(d, a.home)}</div></div>`;
   const [one, ...rest] = d.items;
   const more = !rest.length ? "" : n === 2 ? lead(rest[0], 1) : n === 3 ? `<div class="tw">${rest.map(tile).join("")}</div>` : `<ul class="ls">${rest.map((x) => row(x, tags(x, f))).join("")}</ul>`;

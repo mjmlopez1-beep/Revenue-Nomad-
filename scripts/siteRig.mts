@@ -1,5 +1,5 @@
 /** A made-up Webflow on this machine: its yes page, its Data API as far as Merlin uses it, and the website it publishes. */
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 
@@ -260,4 +260,46 @@ export async function madeUpLovable(home: string) {
     res.writeHead(200, { "content-type": "text/html" }).end(`<!doctype html><html>${w.live["index.html"].join("\n").replace("</head>", '<meta property="og:image" content="https://quillfern.lovable.app/a.png"><script type="module" src="/assets/index-1.js"></script></head>')}<body><div id="root"></div></body></html>`);
   };
   return Object.assign(w, { handle, MENU, stop: () => server.close() });
+}
+
+/** A made-up Wix: its install page, its three addresses, and the website the app's one piece of code runs on. */
+export async function madeUpWix(site: string, code: string, page: (scripts: string) => string) {
+  const w = { base: "", asked: [] as string[], fail: 0, disabled: true, params: { page: "", key: "" } as Record<string, string>, n: 0, keys: new Set<string>(), instance: "11111111-2222-4333-8444-555555555555" };
+  const signed = (id: string, secret = "made-up-secret") => ((p) => `${createHmac("sha256", secret).update(p).digest("base64url")}.${p}`)(Buffer.from(JSON.stringify({ instanceId: id })).toString("base64url"));
+  const shown = () => page(w.disabled ? "" : code.replace(/\{\{(\w+)\}\}/g, (_, k: string) => w.params[k] ?? ""));
+  const server = createServer(async (req, res) => {
+    const u = new URL(req.url ?? "/", "http://x");
+    if (u.pathname === "/public") return void res.writeHead(200, { "content-type": "text/html" }).end(shown());
+    if (u.pathname === "/app-installer") {
+      const to = new URL(u.searchParams.get("postInstallationUrl")!);
+      for (const [k, v] of [["appId", u.searchParams.get("appId")!], ["instanceId", w.instance], ["signedInstance", signed(w.instance)]]) to.searchParams.set(k, v);
+      return void res.writeHead(302, { location: to.href }).end();
+    }
+    let t = "";
+    for await (const x of req) t += x;
+    const b = JSON.parse(t || "{}") as Record<string, unknown>;
+    const at = `${req.method} ${u.pathname}`;
+    w.asked.push(at);
+    const say = (status: number, x: unknown) => void res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(x));
+    if (w.fail) return ((f) => ((w.fail = 0), say(f, { message: "no" })))(w.fail);
+    if (at === "POST /oauth2/token") {
+      if (b.grant_type !== "client_credentials" || b.client_secret !== "made-up-secret" || b.instance_id !== w.instance) return say(400, { error: "invalid" });
+      const key = `wix-key-${++w.n}`;
+      w.keys.add(key);
+      return say(200, { access_token: key, token_type: "Bearer", expires_in: 14_400 });
+    }
+    if (!w.keys.has(req.headers.authorization ?? "")) return say(401, {});
+    if (at === "GET /apps/v1/instance") return say(200, { instance: { isFree: false }, site: { siteId: "site-1", siteDisplayName: "Quillfern Advisory", url: site } });
+    if (at === "POST /apps/v1/scripts") {
+      const p = b.properties as { parameters: Record<string, string>; disabled: boolean };
+      if (Object.keys(p.parameters).sort().join() !== "key,page") return say(400, { message: "parameters" });
+      w.params = p.parameters;
+      w.disabled = p.disabled;
+      return say(200, { properties: p });
+    }
+    say(404, {});
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  w.base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return Object.assign(w, { signed, shown, stop: () => server.close() });
 }

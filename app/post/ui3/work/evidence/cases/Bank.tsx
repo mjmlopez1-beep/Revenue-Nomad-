@@ -25,6 +25,7 @@ import { Shot } from "./Shot";
 import { LinkFor, Note, PlanCard, UseIt } from "./Use";
 import * as proof from "../proof/api";
 import { CompanyCard } from "../proof/Company";
+import { MenuEdit } from "../proof/Menu";
 import { Leads } from "../proof/Leads";
 import { Look } from "../proof/Look";
 import { Edit, Numbers } from "../proof/Proof";
@@ -34,7 +35,7 @@ import { takeOpenedLead, takeOpenedSite } from "../../../../shell/pages";
 import "./cases.css";
 import "../proof/proof.css";
 
-type Scr = { k: "home" } | { k: "live" } | { k: "site"; came: Came } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" } | { k: "leads"; lead: string | null };
+type Scr = { k: "home" } | { k: "live" } | { k: "site"; came: Came } | { k: "made"; ids: string[] } | { k: "build"; app: App } | { k: "check" | "ready" | "use" | "link"; id: string } | { k: "note"; id: string; link: LinkView } | { k: "public"; id: string } | { k: "company"; then: Scr } | { k: "start"; name: string | null } | { k: "proof" | "proofEdit" | "menu" } | { k: "leads"; lead: string | null };
 interface Asking {
   id: string | null;
   steps: StepKey[];
@@ -195,11 +196,18 @@ export function CaseBank() {
         <Numbers v={web} onView={setWeb} cases={v.cases} onEdit={() => go({ k: "proofEdit" })} onLeads={() => go({ k: "leads", lead: null })} onSite={() => go({ k: "site", came: null })} />
       </>
     );
+  else if (web?.home && web.menu && scr.k === "menu")
+    body = (
+      <>
+        {back("Your Proof page", () => go({ k: "proofEdit" }))}
+        <MenuEdit v={web} onView={setWeb} onDone={() => go({ k: "proofEdit" })} />
+      </>
+    );
   else if (web?.home && scr.k === "proofEdit")
     body = (
       <>
         {back(web.home.on && web.seen ? "Your Proof page" : "Evidence Bank", web.home.on && web.seen ? () => go({ k: "proof" }) : home)}
-        <Edit v={web} view={v} onView={setWeb} onCase={(id) => go({ k: "public", id })} onCompany={() => go({ k: "company", then: { k: "proofEdit" } })} onDown={home} onSite={() => go({ k: "site", came: null })} />
+        <Edit v={web} view={v} onView={setWeb} onCase={(id) => go({ k: "public", id })} onCompany={() => go({ k: "company", then: { k: "proofEdit" } })} onDown={home} onMenu={() => go({ k: "menu" })} onSite={() => go({ k: "site", came: null })} />
       </>
     );
   else if (scr.k === "public" && at) {

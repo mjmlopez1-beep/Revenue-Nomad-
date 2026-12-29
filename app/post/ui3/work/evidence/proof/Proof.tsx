@@ -157,7 +157,7 @@ function TalkOffer({ readers, onNo }: { readers: number; onNo: () => void }) {
   );
 }
 
-export function Edit({ v, view, onView, onCase, onCompany, onDown, onSite }: { onSite: () => void; v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
+export function Edit({ v, view, onView, onCase, onCompany, onDown, onSite, onMenu }: { onMenu: () => void; onSite: () => void; v: api.ProofView; view: CasesView; onView: (v: api.ProofView) => void; onCase: (id: string) => void; onCompany: () => void; onDown: () => void }) {
   const toast = useToast();
   const h = v.home!;
   const [head, setHead] = useState(h.head);
@@ -257,6 +257,19 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown, onSite }: { o
             </div>
           </div>
         ) : null}
+        {v.menu && h.on ? (
+          <div className="prf-list">
+            <div className="prf-r">
+              <span>
+                Your website’s menu on this page
+                <small>{v.menu.links ? "Buyers see it" : "Not there yet"}</small>
+              </span>
+              <button type="button" className="m-btn m-btn-secondary" onClick={onMenu} data-menu-open>
+                {v.menu.links ? "Change" : "Add my menu"}
+              </button>
+            </div>
+          </div>
+        ) : null}
         {v.own ? <OwnAddress site={v.company?.site || v.guess} onLive={() => void api.view().then((r) => (api.failed(r) ? undefined : onView(r)))} /> : null}
         <div className="cst-acts">
           <button type="button" className="m-btn m-btn-secondary cst-b1" onClick={onCompany}>
@@ -282,7 +295,7 @@ export function Edit({ v, view, onView, onCase, onCompany, onDown, onSite }: { o
       </section>
       <aside>
         <p>What buyers see</p>
-        <Look ask={{ head: typed }} key={`${v.order.join()} ${h.rn} ${v.company?.at ?? ""}`} label="Your Proof page" />
+        <Look ask={{ head: typed }} key={`${v.menu?.links?.length ?? 0} ${v.order.join()} ${h.rn} ${v.company?.at ?? ""}`} label="Your Proof page" />
       </aside>
     </div>
   );

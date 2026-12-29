@@ -4,6 +4,7 @@
  */
 import type { EvidenceCase } from "../evidence/types";
 import type { SiteBuilt, SiteConn } from "../site/types";
+import type { MenuLink } from "./menu";
 import type { Lead } from "../visitors/lead";
 
 export const LETTERS = [
@@ -121,6 +122,8 @@ export interface ProofBook {
   /** /proof/<slug>: fixed at the first publish. */
   slug?: string;
   company?: Company;
+  /** Their website's menu, as they saved it (./menu.ts). */
+  menu?: { links: MenuLink[]; at: string };
   home?: HomePub;
   pages: CasePub[];
   /** Case studies the member put first, the first one first. The rest follow by date. */

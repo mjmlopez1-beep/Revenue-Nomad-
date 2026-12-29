@@ -26,9 +26,12 @@ import { linkIn } from "./read";
 import { BY_HAND, CONNECTS, SiteProblem, type ByHandWhy, type BuilderKey, type ChangedLine, type SiteBuilder, type SiteConn, type SiteRef } from "./types";
 import { lovable } from "./lovable";
 import { webflow } from "./webflow";
+import { wix } from "./wix";
 import { wordpress } from "./wordpress";
 
-const BUILDERS: Record<BuilderKey, SiteBuilder> = { webflow, wordpress, lovable };
+const BUILDERS: Record<BuilderKey, SiteBuilder> = { webflow, wordpress, lovable, wix };
+/** The link is part of the page itself there, so Merlin sees it without opening the website. */
+const inPage = (x: SiteBuilder) => !!x.live && !x.menu;
 export const COOKIE = "rn_site";
 export const COOKIE_PATH = "/api/integrations";
 export const STATE_MS = 10 * 60_000;
@@ -58,6 +61,8 @@ export interface SiteView {
     why?: Outcome | ByHandWhy;
     /** A link saved there is public at once: nothing to publish. */
     live?: true;
+    /** Merlin's script adds the link when a page opens: the website itself says whether it is there. */
+    opens?: true;
     /** The builder writes the change itself, for some of the member's credits there. */
     asks?: true;
     /** `lines`: written, and theirs to accept. */
@@ -121,6 +126,7 @@ function viewOf(s: State, memberId: string, origin: string): SiteView {
       ...(seen(c) ? {} : c.no ? { why: c.no } : c.saw ? { why: c.saw.r } : {}),
       ...(c.later && !c.upAt ? { later: true as const } : {}),
       ...(x.live ? { live: true as const } : {}),
+      ...(x.menu?.seen === "script" ? { opens: true as const } : {}),
       ...(x.draft ? { asks: true as const } : {}),
       ...(c.draft ? { draft: { way: c.draft.way, ...(c.draft.lines ? { lines: c.draft.lines } : {}) } } : {}),
       ...(c.out ? { out: true as const } : {}),
@@ -314,11 +320,11 @@ export const putSite = (token: string | null, origin: string): Promise<SiteView>
         y.draft = { way: "in", ...d, at: iso(Date.now()), url: link, ...(l ? { track: l.key, line: l.line } : {}) };
       };
     }
-    const marks = await x.put(key, c.site, { url: link, origin: root(origin), line: x.live ? null : (l?.line ?? null), ...(c.put ? { was: c.put.marks } : {}) });
+    const marks = await x.put(key, c.site, { url: link, origin: root(origin), line: inPage(x) ? null : (l?.line ?? null), ...(c.put ? { was: c.put.marks } : {}) });
     // Public already, so Merlin looks at once.
-    const p = x.live ? await fetchHomepage(new URL(c.site.url).hostname) : null;
+    const p = inPage(x) ? await fetchHomepage(new URL(c.site.url).hostname) : null;
     return (d) => {
-      d.put = { url: link, marks, ...(l && !x.live ? { track: l.key } : {}) };
+      d.put = { url: link, marks, ...(l && !inPage(x) ? { track: l.key } : {}) };
       delete d.saw;
       delete d.no;
       delete d.upAt;
@@ -326,6 +332,7 @@ export const putSite = (token: string | null, origin: string): Promise<SiteView>
       delete d.look;
       if (!x.live) return;
       d.upAt = iso(Date.now());
+      if (!inPage(x)) return;
       if (l) d.line = { key: l.key, ...(p?.ok && p.html.includes(l.key) ? { saw: true as const } : {}) };
       if (p?.ok && linkIn(p.html, p.url, link, p.truncated) === "yes") d.saw = { r: "there", at: iso(Date.now()) };
     };

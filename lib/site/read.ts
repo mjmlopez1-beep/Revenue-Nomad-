@@ -43,6 +43,20 @@ function links(h: string, base: string): { t: string; u: URL }[] {
   });
 }
 const plain = (h: string) => h.toLowerCase().replace(/^www\./, "");
+/** The main menu's links, for the member to check (lib/proof/menu.ts): its words and where each one leads. */
+export function menuLinks(html: string, base: string): { t: string; u: string }[] {
+  const home = new URL(base);
+  for (const b of menus(bare(html))) {
+    const seen = new Set<string>();
+    const out = links(b, base).filter((l) => {
+      const k = l.t.toLowerCase();
+      if (!l.t || l.t.length > 24 || !/^https?:$/.test(l.u.protocol) || (plain(l.u.host) === plain(home.host) && l.u.pathname === "/" && !l.u.hash) || /^(home|skip|menu|close|search|cart|case stud)/i.test(k) || seen.has(k)) return false;
+      return !!seen.add(k);
+    });
+    if (out.length >= 2) return out.slice(0, 8).map((l) => ({ t: l.t, u: l.u.href }));
+  }
+  return [];
+}
 /** The words of the main menu, at most 4, for a picture of it. */
 export function menuWords(html: string, base: string): string[] {
   const host = plain(new URL(base).hostname);
