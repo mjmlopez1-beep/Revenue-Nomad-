@@ -156,8 +156,7 @@ const EX = [
 ];
 function Example({ free }: { free: boolean }) {
   return (
-    <div className="hc-ex" aria-label="Example">
-      <span className="hc-extab">Example</span>
+    <div className="hc-ex">
       <ul className="hc-float">
         {EX.map((x) => (
           <li key={x.name}>
@@ -203,7 +202,7 @@ export function HomeCard({ v }: { v: HomeNews }) {
   const notNow = (id: Offer) => {
     const say = (on: boolean) => c.act({ type: "settings", lookOffer: { id, on } }, { quiet: true });
     setGone(true);
-    void say(true).then((r) => (r.ok ? toast("Merlin will offer it again in 30 days.", false, { action: { label: "Undo", onClick: () => (setGone(false), void say(false)) } }) : setGone(false)));
+    void say(true).then((r) => (r.ok ? toast("That card is off Home.", false, { action: { label: "Undo", onClick: () => (setGone(false), void say(false)) } }) : setGone(false)));
   };
   const Not = ({ id, quiet = false }: { id: Offer; quiet?: boolean }) => (
     <button type="button" className={quiet ? "dl-link" : "m-btn m-btn-secondary"} onClick={() => notNow(id)} data-home-notnow>

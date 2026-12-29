@@ -15297,7 +15297,7 @@ export async function perform(
             const { id, on } = a.lookOffer;
             const { [id]: _was, ...rest } = p.lookOffers ?? {};
             p.lookOffers = on === true ? { ...rest, [id]: now } : rest;
-            return { message: on === true ? `Merlin will offer it again in ${LOOK_LATER_DAYS} days.` : "It's back." };
+            return { message: on === true ? "That card is off Home." : "It's back." };
           }
           if (lookHomeOn() && typeof a.leadDone === "string") {
             doneLead(s, me.id, a.leadDone, now);

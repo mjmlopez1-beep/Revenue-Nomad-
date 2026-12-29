@@ -121,7 +121,12 @@ try {
     check("then the Proof page, the rest of the website, and the website, in that order", is() === "proof" && is({ proofOn: true }) === "rest" && is({ studies: [] }) === "site" && is({ proofReady: false }) === "site");
     check("a website that sent nothing for 14 days is said, and one heard 13 days ago is not", is({ websites: [{ ...site, heard: dayOf(now, 14) }], studies: [] }) === "silent" && is({ websites: [{ ...site, heard: dayOf(now, 13) }], studies: [] }) === null);
     check("visits from nobody Merlin could name are said, and none at all is no card", is({ websites: [site], studies: [], visits: { site: 4, profile: 0, proof: 0 } }) === "quiet" && is({ websites: [site], studies: [] }) === null);
-    check("Not now on one: the next waits seven days for its turn, and the same one thirty", is({ away: { proof: iso(now - 6 * DAY) } }) === null && is({ away: { proof: iso(now - 8 * DAY) } }) === "site" && is({ away: { proof: iso(now - 31 * DAY) } }) === "proof");
+    const late = Date.parse("2026-03-10T02:00:00Z"), at = (away: object, nowMs: number, more: object = {}) => H.cardOf(x({ away, ...more }), nowMs)?.is ?? null;
+    const no = { proof: iso(late) };
+    check("Not now is for good: nothing else that day, the next one the day after, the same one never", at(no, late + 60_000) === null && at(no, late + DAY) === "site" && at(no, late + 400 * DAY) === "site" && at({ proof: iso(late), site: iso(late + DAY) }, late + 400 * DAY) === null);
+    check("the day after is the member's own day, never the server's", at(no, late + 90 * MIN, { zone: "America/Los_Angeles" }) === null && at(no, late + 6 * 60 * MIN, { zone: "America/Los_Angeles" }) === "site" && at(no, late + 6 * 60 * MIN) === null);
+    const quietSince = (heard: string, said: number) => is({ websites: [{ ...site, heard }], studies: [], away: { silent: iso(said) } });
+    check("a website put away while silent stays away, and one heard again since is said the next time", quietSince(dayOf(now, 20), now - 3 * DAY) === null && quietSince(dayOf(now, 15), now - 30 * DAY) === "silent");
     const best = (rs: Any[]) => (H.cardOf(x({ rows: rs }), now) as Any).row.key;
     check("a company that fits goes before one that read the pricing, which goes before the most days", best([row("days", [[0, ["home"]], [1, ["home"]], [2, ["home"]]]), row("price", [[1, ["pricing"]]]), row("fits", [[5, ["about"]]], { fits: true })]) === "fits" && best([row("days", [[0, ["home"]], [1, ["home"]]]), row("price", [[1, ["pricing"]]])]) === "price");
     const says = (days: [number, string[]][]) => W.homeWords(row("a", days), today);

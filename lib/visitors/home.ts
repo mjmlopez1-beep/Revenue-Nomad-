@@ -7,8 +7,9 @@
  */
 import { usable } from "../evidence/store";
 import { casesOn } from "../cases/flag";
-import { loadState, tableInternals, type Member, type State } from "../table";
-import { LOOK_LATER_DAYS, NEXT_OFFER_DAYS } from "./env";
+import { localDay } from "../localDay";
+import { loadState, tableInternals, type Member, type State, zoneOf } from "../table";
+import { LOOK_LATER_DAYS } from "./env";
 import { dayOf } from "./core";
 import { bookOf, openLead, type Lead, type Offer } from "./lead";
 import type { LookingRow, LookingView, VisitorFacts } from "./read";
@@ -49,10 +50,10 @@ export const byInsight = (a: LookingRow, b: LookingRow): number => {
   const priced = (r: LookingRow) => !!r.days?.some((d) => d.pages.includes("pricing"));
   return Number(!!b.fits) - Number(!!a.fits) || Number(priced(b)) - Number(priced(a)) || (b.dayCount ?? 0) - (a.dayCount ?? 0) || b.latest!.localeCompare(a.latest!) || (a.key < b.key ? -1 : 1);
 };
-/** Not now puts one away for LOOK_LATER_DAYS, and gives the next one its turn NEXT_OFFER_DAYS later. */
-export function mayOffer(id: Offer, away: Record<string, string>, nowMs: number): boolean {
-  const ago = (at: string | undefined) => (at ? nowMs - Date.parse(at) : Infinity);
-  return ago(away[id]) >= LOOK_LATER_DAYS * DAY && Object.values(away).every((at) => ago(at) >= NEXT_OFFER_DAYS * DAY);
+/** Not now ends one on Home for good (owner, Dec 29, 2026). The next one has its turn the day after, on the member's own calendar. */
+export function mayOffer(id: Offer, away: Record<string, string>, nowMs: number, zone = "UTC"): boolean {
+  const today = localDay(nowMs, zone);
+  return !away[id] && Object.values(away).every((at) => localDay(Date.parse(at), zone) < today);
 }
 export interface HomeIn {
   /** News of the last HOME_DAYS, without the lead's own company. */
@@ -71,15 +72,20 @@ export interface HomeIn {
   link: string | null;
   name: string;
   away: Record<string, string>;
+  /** Their time zone: a day is their own. */
+  zone?: string;
 }
 export function cardOf(x: HomeIn, nowMs: number): HomeCardData | null {
   const best = [...x.rows].sort(byInsight)[0];
+  const may = (id: Offer, away = x.away) => mayOffer(id, away, nowMs, x.zone);
   if (best) return { is: "company", row: best };
-  if (x.proofReady && !x.proofOn && x.studies.length && mayOffer("proof", x.away, nowMs)) return { is: "proof", studies: x.studies, name: x.name };
-  if (!x.websites.length && x.sites && x.proofOn && mayOffer("rest", x.away, nowMs)) return { is: "rest" };
-  if (!x.websites.length && !x.proofOn && (x.sites || !x.ready) && mayOffer("site", x.away, nowMs)) return { is: "site" };
+  if (x.proofReady && !x.proofOn && x.studies.length && may("proof")) return { is: "proof", studies: x.studies, name: x.name };
+  if (!x.websites.length && x.sites && x.proofOn && may("rest")) return { is: "rest" };
+  if (!x.websites.length && !x.proofOn && (x.sites || !x.ready) && may("site")) return { is: "site" };
   const silent = x.websites.find((w) => w.on && w.heard && w.heard <= dayOf(nowMs, SILENT_DAYS));
-  if (silent) return mayOffer("silent", x.away, nowMs) ? { is: "silent", website: silent.website!, since: silent.heard! } : null;
+  // Heard again since they said Not now: this is another silence, and news.
+  const { silent: said, ...others } = x.away;
+  if (silent) return may("silent", said && silent.heard! > said.slice(0, 10) ? others : x.away) ? { is: "silent", website: silent.website!, since: silent.heard! } : null;
   const { site, profile, proof } = x.visits;
   if (site + profile + proof && !x.only && (x.proofOn || x.websites.some((w) => w.settled))) return { is: "quiet", where: !profile && !proof ? "site" : !site && !profile ? "proof" : "all", link: x.link };
   return null;
@@ -107,6 +113,7 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
   const drawn = days.map((day) => ({ day, n: at(day, "n"), named: Math.min(at(day, "named"), at(day, "n")) }));
   const book = bookOf(s, me.id);
   const proofOn = !!book?.home?.on;
+  const was = s.profiles[me.id]?.lookLater;
   const card = cardOf(
     {
       rows, only: news.length > rows.length,
@@ -116,7 +123,9 @@ export async function homeOf(me: Member, f: VisitorFacts, v: LookingView, origin
       ready,
       visits: { site: sum("site"), profile: sum("profile"), proof: sum("proof") },
       link: proofOn && book?.slug ? `${origin}/proof/${book.slug}` : null,
-      name: me.name, away: { ...(s.profiles[me.id]?.lookLater ? { site: s.profiles[me.id]!.lookLater! } : {}), ...s.profiles[me.id]?.lookOffers },
+      name: me.name, zone: zoneOf(s, me.id),
+      // The first card promised to come back after 30 days, so its Not now holds for those.
+      away: { ...(was && nowMs - Date.parse(was) < LOOK_LATER_DAYS * DAY ? { site: was } : {}), ...s.profiles[me.id]?.lookOffers },
     },
     nowMs,
   );
