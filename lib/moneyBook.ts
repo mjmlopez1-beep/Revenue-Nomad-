@@ -14,7 +14,7 @@
  * Pure: no I/O, no clock and relative imports only.
  */
 import { hostOf, suggestCompanies } from "./companyDirectory";
-import { dealMonths, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
+import { dealMonths, earnedOf, monthOf, monthsApart, plusDays, plusMonths, replacedFrom, takesOver, type GoalStep } from "./money";
 import { finishDraft, freshDrafts } from "./moneyDrafts";
 import { rowOf } from "./moneyHeard";
 import { asLeft, dealTerm, endOf, endedOf, findClient, finder, joined, lookAt, pauseNow, paysThen, priceOn, renewalOf, sameName, slipOf, stopOf, termPay, underneath, type Named } from "./moneyLook";
@@ -361,17 +361,51 @@ function staysOn(on: SourceClient, today: string): SourceClient {
 }
 
 const withoutRow = (got: Record<string, number> | undefined, id: string): Record<string, number> => Object.fromEntries(Object.entries(got ?? {}).filter(([k]) => !k.startsWith(`${id}|`)));
-/** Someone who had a row of their own on Earned and is a client now: one row, with every amount that was typed. */
-function oneRow(source: MoneySource): MoneySource {
-  const find = source.payers?.length ? finder(source.clients) : null;
-  const now = new Map((find ? source.payers! : []).flatMap((p) => ((c) => (c ? [[p.id, c.id] as const] : []))(find!(p))));
+/**
+ * Two rows of Earned that are one client now are one row, and a month typed on both is the two amounts together: someone who had
+ * a row of their own and is a client now, and a won deal's client that went into another one (two records of one company joined).
+ * A month typed on one row alone gets what the other row's agreement said beside it, so no total drops when they join. `had`: the
+ * list before the tap. The agreement of a client who is new with it was never beside those amounts: what was typed is the amount.
+ */
+export function oneRow(source: MoneySource, had?: MoneySource): MoneySource {
+  const now = new Map<string, string>();
+  if (source.payers?.length) {
+    const find = finder(source.clients);
+    for (const p of source.payers) ((c) => c && now.set(p.id, c.id))(find(p));
+  }
+  const rows = Object.entries(source.got ?? {}).map(([k, cents]) => ((at) => ({ row: k.slice(0, at), month: k.slice(at + 1), cents }))(k.lastIndexOf("|")));
+  const here = new Set([...source.clients, ...(source.payers ?? [])].map((c) => c.id));
+  for (const row of new Set(rows.map((r) => r.row))) {
+    if (!row.startsWith("mc_") || here.has(row)) continue;
+    const deal = row.slice(3);
+    const c = source.clients.find((x) => x.dealId === deal || x.terms.some((t) => t.deal === deal));
+    if (c) now.set(row, c.id);
+  }
   if (!now.size) return source;
-  const got = Object.fromEntries(Object.entries(source.got ?? {}).map(([k, v]) => ((at) => [`${now.get(k.slice(0, at)) ?? k.slice(0, at)}${k.slice(at)}`, v] as const)(k.lastIndexOf("|"))));
-  return { ...source, payers: source.payers!.filter((p) => !now.has(p.id)), got };
+  const got: Record<string, number> = {};
+  for (const { row, month, cents } of rows) ((k) => (got[k] = (got[k] ?? 0) + cents))(`${now.get(row) ?? row}|${month}`);
+  for (const [from, to] of now) {
+    const deal = from.startsWith("mc_") ? from.slice(3) : null;
+    const was = deal ? source.clients.find((c) => c.id === to) : had?.clients.find((c) => c.id === to);
+    if (!was || (!deal && !had!.payers?.some((p) => p.id === from))) continue;
+    // Of a deal's client: the agreements that were not its own.
+    const other = deal ? { ...was, terms: was.terms.filter((t) => t.deal !== deal) } : was;
+    for (const { row, month } of rows) {
+      if (row !== from || rows.some((r) => r.row === to && r.month === month)) continue;
+      const end = plusMonths(month, 1);
+      got[`${to}|${month}`] += earnedOf(lookAt(other, source.today).e, `${month}-01`, `${end}-01` < source.today ? `${end}-01` : source.today).by[month] ?? 0;
+    }
+  }
+  return {
+    ...source,
+    ...(source.payers ? { payers: source.payers.filter((p) => !now.has(p.id)) } : {}),
+    ...(source.got ? { got } : {}),
+    ...(source.heard ? { heard: source.heard.map((x) => ((row) => (row ? { ...x, row } : x))(now.get(x.row ?? ""))) } : {}),
+  };
 }
 export function applyMoney(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
   const r = applied(source, op, ctx);
-  return r.ok && r.source !== source ? { ...r, source: oneRow(r.source) } : r;
+  return r.ok && r.source !== source ? { ...r, source: oneRow(r.source, source) } : r;
 }
 function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
   const { today } = source;
@@ -841,16 +875,19 @@ function applied(source: MoneySource, op: MoneyOp, ctx: MoneyCtx): MoneyDone {
       const ids = new Set(Array.isArray(op.ids) ? op.ids : []);
       const got = { ...source.got };
       const used = new Set<string>();
+      const months = new Set<string>();
       for (const x of source.heard ?? []) {
         const row = ids.has(x.id) && x.month <= now ? rowOf(source, x) : null;
         const k = `${row}|${x.month}`;
         // What the member typed stays, unless they tapped this one amount.
         if (!row || (source.got?.[k] !== undefined && op.over !== true)) continue;
-        got[k] = x.cents;
+        // Two amounts for one month of one client are both theirs.
+        got[k] = x.cents + (months.has(k) ? got[k] : 0);
+        months.add(k);
         used.add(x.id);
       }
       if (!used.size) return no(NO.heard);
-      return yes({ ...source, got, heard: source.heard!.filter((x) => !used.has(x.id)) }, SAY.heardUsed(used.size));
+      return yes({ ...source, got, heard: source.heard!.filter((x) => !used.has(x.id)) }, SAY.heardUsed(months.size));
     }
     case "dropHeard": {
       const ids = new Set(Array.isArray(op.ids) ? op.ids : []);

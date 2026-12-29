@@ -21,16 +21,17 @@ const text = (say: string) => z.string().max(200).nullish().describe(say);
 /** One client. Only these fields: anything else refuses the call. */
 const MONTH_FIELDS = {
   month: z.string().max(40).describe("The month it was paid for, YYYY-MM."),
-  amount: z.union([z.string().max(60), z.number()]).describe('What the client paid the member for that month, in US dollars, e.g. "$2,500".'),
+  amount: z.union([z.string().max(60), z.number()]).describe('What the client paid the member for that month, all of it together, in US dollars, e.g. "$2,500".'),
   source: z.string().max(300).describe('Where the amount comes from, e.g. "Invoice 1042". An amount with no source is left out.'),
 };
 const FIELDS = {
   client: z.string().max(200).describe("The client's name, as the member says it."),
   website: text("The client's website, if the member gives it."),
-  pays_a_month: z.union([z.string().max(60), z.number()]).nullish().describe('What the client pays the member a month, in US dollars, e.g. "$2,500". Leave it out for a client who pays by the hour or once.'),
+  pays_a_month: z.union([z.string().max(60), z.number()]).nullish().describe('What the member earns monthly from the client, in US dollars, e.g. "$2,500". Leave it out for a client who pays by the hour or once.'),
   signed_until: text('The last day the client is signed for, YYYY-MM-DD (or YYYY-MM for the end of that month), or "month to month".'),
   notice_days: z.union([z.string().max(60), z.number()]).nullish().describe('The notice the client gives to opt out, in days, e.g. 30. 0 when the member says there is none.'),
-  paying_since: text("The month the client started paying the member, YYYY-MM."),
+  paying_since: text("The start date: the month the client started paying the member, YYYY-MM."),
+  source: z.string().max(300).nullish().describe('Where this comes from when the member asked you to look it up, e.g. "Agreement, March 2026". Leave it out for what the member told you.'),
   earned: z.array(z.looseObject(MONTH_FIELDS)).max(24).nullish().describe("Only when the member asks to fill in what they earned: one entry for each month this client paid, this year or last year."),
 };
 export const TOLD_INPUT = z.array(z.looseObject(FIELDS)).describe(`Up to ${TOLD_MAX} clients, one entry for each. Call again for more.`);
@@ -89,15 +90,18 @@ export function readTold(raw: unknown, x: { own: Own; today: string }): { drafts
       else if (typeof paid === "string") no(`the amount for ${month} can't be read as US dollars.`);
       else {
         const twice = amounts.findIndex((a) => a.month === month && sameClient(a.name, name));
-        const one: Heard = { name, ...at, month, cents: paid.cents, source: from };
-        if (twice >= 0) amounts[twice] = one;
-        else amounts.push(one);
+        const had = amounts[twice];
+        if (!had) amounts.push({ name, ...at, month, cents: paid.cents, source: from });
+        // Two invoices in one month are both paid. The same one again is not a second one, and is as it was sent last.
+        else if (had.source === from) had.cents = paid.cents;
+        else Object.assign(had, { cents: had.cents + paid.cents, source: `${had.source}, ${from}`.slice(0, SOURCE_MAX) });
       }
     }
     // Only what was earned: nothing about what they pay now, so no draft of a client.
     if (c.earned?.length && [c.pays_a_month, c.signed_until, c.notice_days, c.paying_since].every(none)) continue;
     const term: Partial<BookTerm> = { kind: "retainer" };
-    const told: ToldDraft["told"] = {};
+    const source = nameIn(c.source).slice(0, SOURCE_MAX);
+    const told: ToldDraft["told"] = source.length < 2 ? {} : { source };
     if (!none(c.pays_a_month)) {
       const p = priceIn(c.pays_a_month, { kind: "retainer", name });
       if (typeof p === "string") no("the price can't be read as US dollars a month. The member can type it on Merlin.");

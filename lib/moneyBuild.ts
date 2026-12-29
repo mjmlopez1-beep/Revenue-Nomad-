@@ -1,6 +1,6 @@
 /**
  * "Build it with Claude or ChatGPT" on Money's first step (RN_MONEY_BUILD=1, on top of RN_PIPE2, RN_MONEY and RN_BI). The member
- * asks their own Claude or ChatGPT for help. It asks them who pays them, and sends what they answer through the connector's
+ * asks their own Claude or ChatGPT for help. It sends what they told it or asked it to look up through the connector's
  * draft_my_clients (lib/mcp/clients.ts). On Earned the same tool sends what each client paid in a month, with where it came from.
  *
  * Drafts only, private to the member (State.money[memberId].drafts, gone after 14 days). A draft is in no total, chart, headline
@@ -58,6 +58,7 @@ export async function toldFromApp(me: Member, app: string | undefined, raw: unkn
       ...(d.term.until || d.told?.monthly ? { signed_until: d.term.until ?? "month to month" } : {}),
       ...(d.term.notice === undefined ? {} : { notice_days: d.term.notice }),
       ...(d.term.start ? { paying_since: d.term.start.slice(0, 7) } : {}),
+      ...(d.told?.source ? { source: d.told.source } : {}),
       ...(asks(d).length ? { still_missing: asks(d) } : {}),
     })),
     ...(saved.length ? { saved_as_suggested_amounts: saved.length, amounts: saved.map((x) => ({ client: x.name, month: x.month, amount: dollars(x.cents), source: x.source })) } : {}),

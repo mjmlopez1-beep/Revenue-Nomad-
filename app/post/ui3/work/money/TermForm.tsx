@@ -264,7 +264,7 @@ export function TermForm({
     if (no) return setBad(no);
     leave(op(sent));
   };
-  const go = () => (d.amount.trim() ? keep(onSave) : setBad({ field: "amount", say: "Type what they pay you." }));
+  const go = () => (d.amount.trim() ? keep(onSave) : setBad({ field: "amount", say: "Type what you earn." }));
 
   /* ---- the notice: buttons under a contract, one box beside "Next month starts" for month to month ---- */
   const notice = noticeNow(d);

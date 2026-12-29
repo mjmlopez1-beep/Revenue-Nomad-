@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The ways in: upload the SOWs, ask Claude or ChatGPT, or add existing clients by hand. Then "What does each client pay you?",
+ * The ways in: upload the SOWs, ask Claude or ChatGPT, or add existing clients by hand. Then "What do you earn from each client?",
  * the list of clients Merlin already knows of, and one short form after another until the money shows.
  *
  * A client is taken as typed: a name or a website in any form, whether or not the company is on Merlin.
@@ -111,7 +111,7 @@ export function Add({ first }: { first?: boolean }) {
       </h1>
       {list.length > 0 && (
         <Card>
-          <h2 className="mo-h2">What does each client pay you?</h2>
+          <h2 className="mo-h2">What do you earn from each client?</h2>
           <ul className="mo-list">
             {list.map((s, i) => (
               <li key={s.id}>
@@ -233,7 +233,7 @@ export function Terms({ id, term }: { id: string; term: string | null }) {
   return (
     <TermForm
       face={x.face}
-      title={was ? `What does ${x.face.name} pay you?` : "What is the new agreement?"}
+      title={was ? `What do you earn from ${x.face.name}?` : "What is the new agreement?"}
       start={was ? was.value : null}
       edit={!!was}
       started={!was}

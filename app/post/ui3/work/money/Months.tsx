@@ -134,7 +134,7 @@ const offGoal = (m: PickMonth): number => (m.goal === null ? 0 : (m.over ?? m.be
 export const monthLine = (m: PickMonth): string =>
   [
     `${whole(m)} ${m.year}: ${m.committed ? `${usd(m.committed)} committed` : "nothing committed"}`,
-    m.renewals ? `${usd(m.renewals)} if clients stay` : "",
+    m.renewals ? `${usd(m.renewals)} if clients renew` : "",
     `${usd(m.best)} best case`,
     m.pipeline ? `${usd(m.pipeline)} more if proposals sign` : "",
     offGoal(m) < 0 ? `${usd(-offGoal(m))} under your goal` : "",

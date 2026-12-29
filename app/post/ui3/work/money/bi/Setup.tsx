@@ -232,7 +232,7 @@ function ClientsStep({ setup }: { setup?: true }) {
   return (
     <>
       <header className="bi-hd">
-        <h1 tabIndex={-1}>Who pays you now?</h1>
+        <h1 tabIndex={-1}>Active clients</h1>
       </header>
       {page.told ? <DraftBar told={page.told} /> : ways.build && <BuildCard go={() => go({ k: "build", ...(setup ? { setup } : {}) })} />}
       <Year page={page} />
@@ -241,10 +241,10 @@ function ClientsStep({ setup }: { setup?: true }) {
           <thead>
             <tr>
               <th scope="col">Client</th>
-              <th scope="col">Pays you a month</th>
+              <th scope="col">Earned monthly</th>
               <th scope="col">Signed until</th>
               <th scope="col">Notice to opt out</th>
-              <th scope="col">Paying you since</th>
+              <th scope="col">Start date</th>
               <th />
             </tr>
           </thead>
@@ -348,8 +348,8 @@ function ClientRow({ r }: { r: Row }) {
       </td>
       {plain ? (
         <>
-          <td data-l="Pays you a month">
-            <Price label={`What ${name} pays you a month`} value={now.amount ?? ""} empty="Add pay" save={(v) => save({ amount: v })} />
+          <td data-l="Earned monthly">
+            <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add pay" save={(v) => save({ amount: v })} />
           </td>
           <td data-l="Signed until">
             <Pick label={`${name} is signed until`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => void save({ until: k })} />
@@ -357,8 +357,8 @@ function ClientRow({ r }: { r: Row }) {
           <td data-l="Notice to opt out">
             <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Pick notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => void save({ notice: k })} />
           </td>
-          <td data-l="Paying you since">
-            <Pick label={`${name} has paid you since`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => void save({ since: k })} />
+          <td data-l="Start date">
+            <Pick label={`Start date for ${name}`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => void save({ since: k })} />
           </td>
         </>
       ) : (
@@ -420,7 +420,7 @@ function DealsStep() {
                 <tr>
                   <th scope="col">Deal</th>
                   <th scope="col">Stage</th>
-                  <th scope="col">Pays you a month</th>
+                  <th scope="col">Price a month</th>
                   <th scope="col">Starts</th>
                   <th scope="col">For</th>
                   <th />
@@ -501,16 +501,16 @@ function DealRow({ r, today, hide }: { r: PipelineRec; today: string; hide: () =
         {STAGE_WORDS[r.stage]}
       </td>
       {r.once ? (
-        <td data-l="Pays you">{priceOf(r)}</td>
+        <td data-l="Price">{priceOf(r)}</td>
       ) : (
-        <td data-l="Pays you a month">
-          <Price label={`What ${name} would pay you a month`} value={r.value ? whole(r.value) : ""} empty="Add price" save={(v) => set({ amount: v })} />
+        <td data-l="Price a month">
+          <Price label={`Price a month for ${name}`} value={r.value ? whole(r.value) : ""} empty="Add price" save={(v) => set({ amount: v })} />
         </td>
       )}
       <td data-l="Starts">
         <Pick label={`Work with ${name} starts`} value={r.start ?? undefined} empty="Pick a month" items={starts} set={(k) => say(set({ start: k }))} />
       </td>
-      <td data-l="For">{!r.once && <Pick label={`How long ${name} would pay you`} value={r.months ? String(r.months) : ongoing.has(r.id) || (r.start && r.value) ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(long(k))} />}</td>
+      <td data-l="For">{!r.once && <Pick label={`How long for ${name}`} value={r.months ? String(r.months) : ongoing.has(r.id) || (r.start && r.value) ? "on" : undefined} empty="How long" items={r.months && !LONG.some((l) => l.k === String(r.months)) ? [{ k: String(r.months), t: `${r.months} months` }, ...LONG] : LONG} set={(k) => say(long(k))} />}</td>
       <td className="r">
         <button type="button" className="bi-lk" aria-label={`Hide ${name}`} onClick={hide}>
           Hide

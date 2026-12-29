@@ -105,7 +105,9 @@ const own = { people: ["Vera Tran"], firms: ["Tran Advisory"] };
   is("an amount with its month and source, and no draft of a client", paid([inv]), { drafts: [], amounts: [{ name: "Kestrel Bio", month: "2026-06", cents: 75000, source: "Invoice 1042" }], left: [] });
   is("with what they pay now: both", ((x) => [x.drafts.length, x.amounts.length])(paid([inv], { pays_a_month: 2500 })), [1, 1]);
   is("$0 is an amount", paid([{ ...inv, amount: 0 }]).amounts.map((a) => a.cents), [0]);
-  is("a month sent twice is one amount, as it was sent last", paid([inv, { ...inv, amount: 900 }]).amounts.map((a) => a.cents), [90000]);
+  is("the same invoice sent twice is one amount, as it was sent last", paid([inv, { ...inv, amount: 900 }]).amounts.map((a) => a.cents), [90000]);
+  is("two invoices in one month are both paid, and both named", paid([inv, { ...inv, amount: 900, source: "Invoice 1050" }]).amounts.map((a) => [a.cents, a.source]), [[165000, "Invoice 1042, Invoice 1050"]]);
+  is("where a client's draft came from is kept with it; nothing said, nothing kept", [one({ source: "Agreement, March 2026" }).drafts[0].told, one({ source: " " }).drafts[0].told], [{ source: "Agreement, March 2026" }, {}]);
   for (const [what, e, words] of [
     ["no source", { ...inv, source: "  " }, /no source/],
     ["a month to come", { ...inv, month: "2027-01" }, /not started/],
@@ -159,7 +161,7 @@ const tap = async (op: object, id = "mem_vera") => (await Store.moneyTap(tok(id)
 const counted = ({ told: _t, source, ...p }: Any) => JSON.stringify({ ...p, source: { ...source, drafts: 0 } });
 const NAMES = /Norwood|Pinecrest|Kestrel|Quillfeather|7,?531|2,?460/;
 const PAYS = [
-  { client: "Norwood Dental", website: "norwooddental.example", pays_a_month: "$7,531", signed_until: "2027-03-31", notice_days: 30 },
+  { client: "Norwood Dental", website: "norwooddental.example", pays_a_month: "$7,531", signed_until: "2027-03-31", notice_days: 30, source: "Agreement 88, Google Drive" },
   { client: "Pinecrest Labs", pays_a_month: 2460, signed_until: "month to month" },
   { client: "Quillfeather Works", notice_days: 60 },
 ];
@@ -180,7 +182,10 @@ const vera = await agent("mem_vera");
   is("said again: it takes the place of its own draft", [again.out.saved_as_drafts, (await page()).told.drafts.map((d: Any) => [d.name, d.term.cents ?? 0])], [1, [["Norwood Dental", 753100], ["Quillfeather Works", 0], ["Pinecrest Labs", 250000]]]);
 
   const [nor, qui, pin] = (await page()).told.drafts;
+  is("the draft says where it came from, on the page and to the app", [nor.told.source, r.out.drafts[0].source, r.out.drafts[1].source], ["Agreement 88, Google Drive", "Agreement 88, Google Drive", undefined]);
   const k = await tap({ op: "keepDraft", id: nor.id });
+  const whence = async () => JSON.stringify(Object.values((await t.loadState()).money!).map((b: Any) => ({ ...b, taps: 0 }))).includes("Agreement 88");
+  check("...and once it is kept nothing on file does, but the Undo of ten minutes", !(await whence()) && !JSON.stringify(k.page).includes("Agreement 88"));
   check("Keep: the client counts, from what was said", k.ok && k.page.clients.some((c: Any) => c.face.name === "Norwood Dental" && /\$7,531/.test(c.pays)) && k.page.told.drafts.length === 2, k.page.clients);
   const u = await tap({ op: "undo", id: k.undo });
   check("Undo: a draft again, in no number", u.ok && counted(u.page) === before && u.page.told.drafts.length === 3, counted(u.page).split(',').filter((x: string, i: number) => x !== before.split(',')[i]).slice(0, 5));
@@ -271,6 +276,21 @@ const vera = await agent("mem_vera");
   a = await act({ op: "matchHeard", ids: june, row: cop });
   is("matched to a client: in that row, still only suggested", [row(a.page, "Juniper Field"), row(a.page, "Coppervale Health").heard.slice(0, 2).map((h: Any) => h.cents), row(a.page, "Coppervale Health").typed[0]], [undefined, [200000, 200000], null]);
   a = await act({ op: "undo", id: a.undo });
+  {
+    // Matched to a row that has an amount for that very month, the same one even: the page offers both together, and drops neither.
+    const jun = { client: "Juniper Field", earned: [at("2026-11", 3_872, "Invoice 7"), at("2026-08", 129, "Invoice 8")] };
+    await ren.call({ clients: [jun, { client: "Coppervale Health", earned: [at("2026-08", 3_871)] }] });
+    const ids = (await t.loadState()).money!.mem_renee.heard!.filter((x) => x.name === "Juniper Field" && ["2026-08", "2026-11"].includes(x.month)).map((x) => x.id);
+    const m = await act({ op: "matchHeard", ids, row: cop });
+    const [aug, nov] = [7, 10].map((i) => row(m.page, "Coppervale Health").heard[i]);
+    is("matched to a row with an amount for the same month: both together are offered", [nov.cents, nov.sum], [387200, 774400]);
+    const twoIn = aug ? [aug.cents, aug.sum, aug.ids.length] : null;
+    const u = await act({ op: "useHeard", ids: aug.ids });
+    is("two suggestions for one month of one row are one amount, and one tap takes both", [u.ok, twoIn, row(u.page, "Coppervale Health").typed[7], u.say], [true, [row(m.page, "Coppervale Health").typed[7] === null ? 400000 : 12900, row(m.page, "Coppervale Health").typed[7] === null ? undefined : 400000, row(m.page, "Coppervale Health").typed[7] === null ? 2 : 1], row(m.page, "Coppervale Health").typed[7] === null ? 400000 : row(m.page, "Coppervale Health").typed[7], "1 amount added."]);
+    await act({ op: "undo", id: u.undo });
+    await act({ op: "undo", id: m.undo });
+    await act({ op: "dropHeard", ids: (await t.loadState()).money!.mem_renee.heard!.filter((x) => x.source === "Invoice 7" || x.source === "Invoice 8" || (x.month === "2026-08" && x.cents === 387100)).map((x) => x.id) });
+  }
   a = await act({ op: "addPayer", name: "Juniper Field" });
   is("added: a row that is no client, with its amounts to check", [row(a.page, "Juniper Field").payer, row(a.page, "Juniper Field").heard[1].cents, a.page.clients.length], [true, 200000, 1]);
   a = await act({ op: "dropHeard", ids: [june[0]] });
@@ -297,8 +317,11 @@ const vera = await agent("mem_vera");
   const { BUILD } = await import("../lib/moneyWords");
   const tool = vera.tools.find((x) => x.name === "draft_my_clients");
   const words = [JSON.stringify(tool), BUILD.line, JSON.stringify(ROUTING.draft_my_clients)].join("\n");
-  check("the tool says to ask the member, to send only what they answer, and that it only drafts", /First ask the member/.test(words) && /Send only what the member answers/.test(words) && /never guess/.test(words) && /DRAFTS only/.test(words));
-  check("...and never to look in memory, past chats, files, mail or a calendar", !/memor|histor|past chat|previous|earlier conversation|files?\b|document|SOW|email(?! address)|calendar|search|look (?:in|through|up)|what you (?:already )?know/i.test(words), words.match(/memor|histor|past chat|previous|files?\b|document|SOW|calendar|search|look (?:in|through|up)/i)?.[0]);
+  // The member's own request says where to look. The tool takes that, and never asks for it.
+  const ASKED = "what the member told you or asked you to look up";
+  check("the tool takes what the member told it or asked it to look up, with where it is from, asks only for what is missing, and only drafts", words.includes(`Send ${ASKED}`) && /say in source where it comes from/.test(words) && /Ask the member only for what is still missing/.test(words) && !/First ask/.test(words) && /never guess/.test(words) && /DRAFTS only/.test(words));
+  const bare = words.replace(ASKED, "").replace("for what you looked up", "").replace("when the member asked you to look it up", "");
+  check("...and never to look in memory, past chats, files, mail or a calendar", !/memor|histor|past chat|previous|earlier conversation|files?\b|document|SOW|email(?! address)|calendar|search|look (?:in|through|up)|what you (?:already )?know/i.test(bare), bare.match(/memor|histor|past chat|previous|files?\b|document|SOW|calendar|search|look (?:in|through|up)/i)?.[0]);
   check("no source, no amount: the tool says so", /never an amount with no source/.test(words) && /Never an estimate/.test(words));
   check("the member's own requests may name what they connected, and ask where each came from; the tool never names it", [BUILD.say, BUILD.fillSay(2026)].every((x) => /Google Drive and Granola/.test(x) && /where each (?:amount )?came from/.test(x) && /Save them as drafts/.test(x)) && !/Google Drive|Granola/.test(words));
   check("the request for the list asks the member only what is missing", /Ask me only what is missing\./.test(BUILD.say) && !/Ask me who/.test(BUILD.say));
@@ -347,7 +370,7 @@ if (PORT) {
   const two = () => ({ ...WORLDS.bare(), today: TODAY, clients: [client("Coppervale Health", { cents: 400000, start: "2026-10-01", until: "2027-06-30", then: "monthly", notice: 30 })], goal: [{ from: "2026-12", cents: 1200000 }] });
   Object.assign(WORLDS, { buildone: two, buildtwo: two, buildnone: two, buildearn: two, buildearn2: two });
   const draft = (id: string, name: string, term: object, told: object = {}) => ({ id, at: `${TODAY}T14:00:00.000Z`, from: "app", app: "Claude", name, term: { kind: "retainer", ...term }, told, rows: [], asks: [] });
-  const three = [draft("sd_a", "Norwood Dental", { cents: 250000, until: "2027-03-31", notice: 30 }), draft("sd_b", "Pinecrest Labs", { cents: 150000 }, { monthly: true }), draft("sd_c", "Kestrel Bio", {})];
+  const three = [draft("sd_a", "Norwood Dental", { cents: 250000, until: "2027-03-31", notice: 30 }, { source: "Agreement, March 2026, Google Drive" }), draft("sd_b", "Pinecrest Labs", { cents: 150000 }, { monthly: true }), draft("sd_c", "Kestrel Bio", {})];
   const br = await chromium().launch();
   const app = await moneyApp(br, PORT, TODAY, ["buildone", "buildtwo", "buildnone", "buildearn", "buildearn2"], { RN_BI: "1", RN_MONEY_BUILD: "1", RN_MONEY_SOW: "0" }, (d: string) => {
     const f = path.join(d, "intel.json");
@@ -384,7 +407,7 @@ if (PORT) {
       await p.locator('[data-way="build"]').click();
       await p.getByRole("heading", { name: "Let Claude or ChatGPT start your list." }).waitFor();
       await p.getByText("Connect the one you use").waitFor();
-      check(`${w}: what to say, word for word, and both to connect`, (await p.locator(".bi-say").innerText()) === "Help me add my clients to Merlin. Look in my agreements, Google Drive and Granola for who pays me, how much a month, until when and their notice. Say where each came from. Ask me only what is missing. Save them as drafts in Merlin." && (await p.getByRole("button", { name: "Connect Claude" }).count()) === 1 && (await p.getByRole("button", { name: "Connect ChatGPT" }).count()) === 1);
+      check(`${w}: what to say, word for word, and both to connect`, (await p.locator(".bi-say").innerText()) === "Help me add my active clients to Merlin. Look in my agreements, Google Drive and Granola for what I earn monthly from each, their start date, until when they are signed and their notice. Say where each came from. Ask me only what is missing. Save them as drafts in Merlin." && (await p.getByRole("button", { name: "Connect Claude" }).count()) === 1 && (await p.getByRole("button", { name: "Connect ChatGPT" }).count()) === 1);
       await shot(p, `build-say-${w}`);
       await wide(p, `the words at ${w}`);
       await p.context().close();
@@ -406,6 +429,18 @@ if (PORT) {
     await wide(p, "the drafts at 1440");
     const chart = () => p.locator('[aria-label="Your next 12 months"]').innerText();
     check("the chart has none of them", !/Norwood|Pinecrest|Kestrel/.test(await chart()));
+    const nor = p.locator('[data-draft="sd_a"] button.bi-who');
+    await nor.hover();
+    const from = p.locator("[data-from]");
+    await from.waitFor();
+    check("a draft says where it came from", /Agreement, March 2026, Google Drive\s*From Claude/.test(await from.innerText()), await from.innerText());
+    await shot(p, "build-from-1440");
+    await p.mouse.move(5, 5);
+    await from.waitFor({ state: "detached" });
+    await nor.focus();
+    check("...with the keyboard too", (await from.count()) === 1);
+    await nor.blur();
+    check("...and one with nothing said has nothing to open", (await p.locator('[data-draft="sd_b"] button.bi-who').count()) === 0);
     const boxed = p.locator('[data-draft="sd_b"]');
     await boxed.locator("input").fill("$1,750");
     await boxed.getByRole("button", { name: "Keep Pinecrest Labs" }).click();
@@ -414,7 +449,7 @@ if (PORT) {
     await p.getByRole("button", { name: "Keep both" }).click();
     await p.locator("[data-drafts]").waitFor({ state: "detached" });
     await p.waitForTimeout(500);
-    check("Keep both: both are clients, and Kestrel asks for its pay", /Norwood/.test(await chart()) && (await p.getByLabel("What Kestrel Bio pays you a month").inputValue()) === "");
+    check("Keep both: both are clients, and Kestrel asks for its pay", /Norwood/.test(await chart()) && (await p.getByLabel("Earned monthly from Kestrel Bio").inputValue()) === "");
     check("...said once, with one Undo", (await p.getByRole("button", { name: "Undo" }).count()) === 1 && /2 clients added\./.test(await p.locator("body").innerText()), await p.getByText("2 clients added.").evaluateAll((all: Element[]) => all.map((x) => x.outerHTML.slice(0, 160))));
     await shot(p, "build-kept-1440");
     await p.getByRole("button", { name: "Undo" }).click();

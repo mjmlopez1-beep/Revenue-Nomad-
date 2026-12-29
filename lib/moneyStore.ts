@@ -19,7 +19,7 @@ import { hostOf } from "./companyDirectory";
 import { peek } from "./cow";
 import { localDay } from "./localDay";
 import { monthOf, plusDays } from "./money";
-import { applyMoney, type MoneyCtx } from "./moneyBook";
+import { applyMoney, oneRow, type MoneyCtx } from "./moneyBook";
 import { freshDrafts, sweepDrafts } from "./moneyDrafts";
 import { freshHeard, sweepHeard } from "./moneyHeard";
 import { finder, paysThen, sameName, type Named } from "./moneyLook";
@@ -35,12 +35,13 @@ import { booked, dealFrom, dropTakenBack, hasTakenBack, markTakenBack, saysOf, s
 import { CLIENT, LOCKED, MONEY_LIMITS, NO, SAY, START, planNote } from "./moneyWords";
 import { plainNote } from "./moveNote";
 import { parseOwn } from "./ownKeys";
+import { byTheirRules } from "./ownerFirst";
 import * as P from "./pipeline";
 import { parseRate } from "./rates";
 import { companyKey } from "./scan/clean";
 import { goingNow } from "./seatNow";
 import { seatTitle } from "./seatTitle";
-import { loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
+import { isOwner, loadSeed, loadState, memberByToken, tableInternals as T, zoneOf, type Member, type Seed, type State } from "./table";
 
 /** How long a tap can be taken back, and how many are kept for it. */
 const UNDO_MS = 10 * 60_000;
@@ -247,7 +248,7 @@ function sourceOf(h: Here): Seen {
     offers,
     away,
     signed,
-    source: {
+    source: oneRow({
       today,
       clients,
       deals,
@@ -263,7 +264,7 @@ function sourceOf(h: Here): Seen {
       drafts: freshDrafts(book, h.nowMs).filter((d) => !d.told || P.moneyBuildOn()),
       ...(h.sow ? { sow: h.sow } : {}),
       ...(P.moneyBuildOn() ? { build: true as const } : {}),
-    },
+    }),
   };
 }
 /** A member's page as the clock's own look has it (lib/moneyAimStore.ts). */
@@ -420,16 +421,18 @@ let sweptAt = 0;
 export async function moneyTick(nowMs: number): Promise<number> {
   if (nowMs >= sweptAt && nowMs - sweptAt < SWEEP_MS) return 0;
   sweptAt = nowMs;
-  const s = await loadState();
+  const [seed, s] = await Promise.all([loadSeed(), loadState()]);
   const logs = s.pipeline ?? {};
+  // By the rules each member's own pages have (lib/ownerFirst.ts).
+  const late = (id: string, e: P.PipelineEntry) => byTheirRules(id, isOwner(T.memberIndex(seed, s).byId.get(id) ?? null), () => lateUndo(e, nowMs));
   const books = Object.keys(s.money ?? {}).filter((id) => stale(s.money![id], logs[id]?.entries ?? [], nowMs));
-  const deals = Object.keys(logs).filter((id) => logs[id]?.entries?.some((e) => lateUndo(e, nowMs)));
+  const deals = Object.keys(logs).filter((id) => logs[id]?.entries?.some((e) => late(id, e)));
   const named = staleNamed(s, nowMs);
   if (books.length + deals.length + named.length)
     await T.mutate((d) => {
       sweepNamed(d, named, nowMs);
       for (const id of books) sweepMoney(d, id, nowMs);
-      for (const id of deals) for (const e of d.pipeline?.[id]?.entries ?? []) if (lateUndo(e, nowMs)) delete e.markUndo;
+      for (const id of deals) for (const e of d.pipeline?.[id]?.entries ?? []) if (late(id, e)) delete e.markUndo;
     });
   return books.length + deals.length;
 }

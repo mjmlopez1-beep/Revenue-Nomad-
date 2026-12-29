@@ -127,8 +127,8 @@ export const ROUTING: Record<string, Routing> = {
     when: "asks to add the clients in their signed SOWs or agreements to Merlin, or to put a client and what they pay into Merlin",
   },
   draft_my_clients: {
-    returns: "Returns each client the member told you about, saved as a draft for them to check on Merlin, with what is still missing, and each amount saved as a suggestion.",
-    when: "asks for help adding the clients who pay them now to Merlin, or tells you who pays them, how much a month and until when, or asks to fill in what they earned each month",
+    returns: "Returns each client you sent, saved as a draft for them to check on Merlin, with what is still missing, and each amount saved as a suggestion.",
+    when: "asks for help adding their active clients to Merlin, or tells you which clients they have, what they earn monthly from each and until when, or asks to fill in what they earned each month",
   },
   save_my_voice: {
     returns: "Returns a summary of the member's writing style to agree to, and saves it only after they say yes.",

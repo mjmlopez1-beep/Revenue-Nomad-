@@ -6,7 +6,7 @@
  * Tab, Enter and the arrows move, a row copied from a sheet is pasted across. On a phone a client opens its months.
  */
 import { useEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import type { EarnedRow, MoneyOp, ToldAmount } from "@/lib/moneyTypes";
+import type { EarnedRow, HeardCell, MoneyOp } from "@/lib/moneyTypes";
 import { BUILD } from "@/lib/moneyWords";
 import { usd } from "../chart";
 import { useMo } from "../nav";
@@ -65,9 +65,9 @@ export function Earned() {
     return () => (window.removeEventListener("scroll", off, true), clearTimeout(later.current));
   }, []);
   const tipRow = tip && rows.find((r) => r.id === tip.row);
-  const told: ToldAmount | null = tipRow ? heardAt(tipRow, tip.m) : null;
+  const told: HeardCell | null = tipRow ? heardAt(tipRow, tip.m) : null;
   const stranger = rows.find((r) => r.unknown && r.id === who);
-  const idsOf = (r: EarnedRow) => (r.heard ?? []).flatMap((x) => (x ? [x.id] : []));
+  const idsOf = (r: EarnedRow) => (r.heard ?? []).flatMap((x) => x?.ids ?? []);
   const drop = (ids: string[]) => (setTip(null), void act({ op: "dropHeard", ids }));
   const save = (cells: Cells) => act({ op: "setEarned", cells });
   const move = (row: number, m: number): boolean => {
@@ -160,10 +160,10 @@ export function Earned() {
                         {BUILD.match}
                       </button>
                     )}
-                    {!wide && !r.unknown && r.heard && <small className="bi-told">{idsOf(r).length} suggested</small>}
+                    {!wide && !r.unknown && r.heard && <small className="bi-told">{r.heard.filter(Boolean).length} suggested</small>}
                     {r.open && (
                       <button type="button" className="bi-lk" onClick={() => go({ k: "client", id: r.id })}>
-                        Add start month
+                        Add start date
                       </button>
                     )}
                     {r.payer && (
@@ -255,15 +255,20 @@ export function Earned() {
           <b>{usd(told.cents)}</b>
           <span>{told.source}</span>
           {told.app && <span>From {told.app}</span>}
+          {told.sum !== undefined && (
+            <button type="button" className="bi-lk" onClick={() => (setTip(null), void save([{ row: tipRow.id, month: key(tip.m), amount: told.sum! / 100 }]))}>
+              {BUILD.sum(usd(told.sum))}
+            </button>
+          )}
           {tipRow.typed[tip.m] !== null && (
-            <button type="button" className="bi-lk" onClick={() => (setTip(null), void act({ op: "useHeard", ids: [told.id], over: true }))}>
+            <button type="button" className="bi-lk" onClick={() => (setTip(null), void act({ op: "useHeard", ids: told.ids, over: true }))}>
               {BUILD.useOne(usd(told.cents))}
             </button>
           )}
-          <button type="button" className="bi-lk bad" onClick={() => drop([told.id])}>
+          <button type="button" className="bi-lk bad" onClick={() => drop(told.ids)}>
             {BUILD.remove}
           </button>
-          {idsOf(tipRow).length > 1 && (
+          {idsOf(tipRow).length > told.ids.length && (
             <button type="button" className="bi-lk bad" onClick={() => drop(idsOf(tipRow))}>
               Remove row
             </button>

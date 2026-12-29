@@ -5,7 +5,7 @@
  * Here: the card on the first step, the page with what to say to it, and the drafts as rows of the table, each to be checked. A
  * draft is in no number until Keep. What is changed in its boxes waits here with it, and is saved by that same tap.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { sinceDay } from "@/lib/money";
 import type { MoneyAnswer, MoneyOp, MoneyPage, SowDraft, TermInput } from "@/lib/moneyTypes";
 import { BUILD } from "@/lib/moneyWords";
@@ -225,6 +225,36 @@ export function DraftBar({ told }: { told: NonNullable<MoneyPage["told"]> }) {
   );
 }
 
+/** Who a draft is for, and on hover, focus or tap where it came from, as an amount on Earned says it. */
+function Whence({ d, children }: { d: SowDraft; children: ReactNode }) {
+  const [at, setAt] = useState<{ x: number; y: number; under: boolean } | null>(null);
+  useEffect(() => {
+    if (!at) return;
+    const off = () => setAt(null);
+    window.addEventListener("scroll", off, true);
+    return () => window.removeEventListener("scroll", off, true);
+  }, [at]);
+  if (!d.told?.source) return <span className="bi-who">{children}</span>;
+  const show = (el: Element) => {
+    const b = el.getBoundingClientRect();
+    setAt({ x: Math.min(Math.max(b.left + b.width / 2, 116), window.innerWidth - 116), y: b.top < 140 ? b.bottom + 6 : b.top - 6, under: b.top < 140 });
+  };
+  const id = `from-${d.id}`;
+  return (
+    <>
+      <button type="button" className="bi-who" aria-describedby={at ? id : undefined} onMouseEnter={(e) => show(e.currentTarget)} onMouseLeave={() => setAt(null)} onFocus={(e) => show(e.currentTarget)} onBlur={() => setAt(null)} onClick={(e) => show(e.currentTarget)}>
+        {children}
+      </button>
+      {at && (
+        <span role="tooltip" id={id} className={`bi-from${at.under ? " under" : ""}`} data-from style={{ left: at.x, top: at.y }}>
+          <b>{d.told.source}</b>
+          {d.app && <span>From {d.app}</span>}
+        </span>
+      )}
+    </>
+  );
+}
+
 export function DraftRow({ d }: { d: SowDraft }) {
   const { page, act } = useMo();
   const [, again] = useState(0);
@@ -247,16 +277,16 @@ export function DraftRow({ d }: { d: SowDraft }) {
   return (
     <tr className="bi-draft" data-draft={d.id}>
       <td>
-        <span className="bi-who">
+        <Whence d={d}>
           <Logo f={faceOf(d)} s={28} />
           <span>
             {name} <span className="bi-tag">{BUILD.draft}</span>
           </span>
-        </span>
+        </Whence>
         {d.replaces && <small>{d.replaces.words}</small>}
       </td>
-      <td data-l="Pays you a month">
-        <Price label={`What ${name} pays you a month`} value={now.amount ?? ""} empty="Add pay" save={price} />
+      <td data-l="Earned monthly">
+        <Price label={`Earned monthly from ${name}`} value={now.amount ?? ""} empty="Add pay" save={price} />
       </td>
       <td data-l="Signed until">
         <Pick label={`${name} is signed until`} value={now.until} empty="Pick a day" items={untils(page.today, now.until === MONTHLY ? undefined : now.until)} set={(k) => set({ until: k })} />
@@ -264,8 +294,8 @@ export function DraftRow({ d }: { d: SowDraft }) {
       <td data-l="Notice to opt out">
         <Pick label={`Notice ${name} gives to opt out`} value={now.notice} empty="Pick notice" items={now.notice && !NOTICE.some((n) => n.k === now.notice) ? [{ k: now.notice, t: `${now.notice} days` }, ...NOTICE] : NOTICE} set={(k) => set({ notice: k })} />
       </td>
-      <td data-l="Paying you since">
-        <Pick label={`${name} has paid you since`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => set({ since: k })} />
+      <td data-l="Start date">
+        <Pick label={`Start date for ${name}`} value={now.since} empty="Pick a month" items={sinces(page.today, now.since)} set={(k) => set({ since: k })} />
       </td>
       <td className="r">
         <button type="button" className="bi-lk" aria-label={`Remove the draft for ${name}`} onClick={() => void act({ op: "dropDraft", id: d.id })}>

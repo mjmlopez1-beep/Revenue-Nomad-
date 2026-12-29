@@ -125,6 +125,8 @@ async function surfaces() {
   const { aimTick } = await import("../lib/moneyAimStore");
   const pub = T.tableInternals.pubId;
   const out: Record<string, unknown> = {};
+  /** The owner's own, by the clock: as when it is on for everyone. */
+  const own: Record<string, unknown> = {};
   for (const [who, m] of [["owner", OWNER], ["another admin", ADMIN], ["a member", MEMBER]] as const) {
     const ctx = { member: (await T.memberForToken(m.token))!, origin: "https://post.example.com" } as never;
     out[`${who}: Home`] = await homeDay(m.token, NY);
@@ -143,12 +145,18 @@ async function surfaces() {
   const asMember = { cookie: "rn_as_member=1" };
   out["the owner as a member: Pipeline and Money"] = [await R.pipe(OWNER.token, asMember), await R.money(OWNER.token, undefined, asMember), await R.aim(OWNER.token, undefined, asMember)];
   for (const [who, m] of [["another admin", ADMIN], ["a member", MEMBER]] as const) out[`${who}: Pipeline and Money`] = [await R.pipe(m.token), await R.money(m.token), await R.aim(m.token)];
-  out["reminders that rang"] = await aimTick(clock);
+  // By the clock, with no page behind it: whose reminder rang, and what is in their bell.
+  await aimTick(clock);
+  const rang = async (m: { id: string }) => ((x) => [!!x.money?.[m.id]?.aim?.rang, (x.inbox?.[m.id] ?? []).filter((i) => i.id.startsWith("start:")).map((i) => i.line)])((await T.loadState()) as Any);
+  out["a member: the reminder that rang"] = await rang(MEMBER);
+  own["the reminder that rang"] = await rang(OWNER);
   await runRadar({ now: new TestDate().toISOString(), force: true, origin: "https://post.example.com" });
-  out["the morning's emails"] = mails.map((m) => [m.to, m.subject, m.text]).sort();
+  const mail = (yes: boolean) => mails.filter((m) => JSON.stringify(m.to).includes("pipe-day@") === yes).map((m) => [m.to, m.subject, m.text]).sort();
+  out["everyone else's morning emails"] = mail(false);
+  own["follow-ups in the morning email"] = mail(true).map((m) => (/FOLLOW[\s\S]*/i.exec(m[2])?.[0] ?? m[2]).replace(/https?:\S+/g, "(link)"));
   const s = await T.loadState();
   out["what is on file for each member's deals"] = [OWNER, ADMIN, MEMBER].map((m) => s.pipeline![m.id]);
-  writeFileSync(process.env.OWNER_OUT!, JSON.stringify(out));
+  writeFileSync(process.env.OWNER_OUT!, JSON.stringify({ ...out, OWN: own }));
   process.exit(0);
 }
 if (process.env.OWNER_CHILD) await surfaces();
@@ -188,6 +196,14 @@ try {
       check(`the pages with the switches ${v} were read`, false, r.stderr.slice(-1200));
     }
   }
+  const owns = Object.fromEntries(Object.entries(seen).map(([v, x]) => [v, x.OWN as Record<string, Any>]));
+  for (const x of Object.values(seen)) delete x.OWN;
+  is("\"Remind me\" on Money rings for the owner while the switches say owner, with what to add", [owns.owner["the reminder that rang"][0], owns.owner["the reminder that rang"][1].length, owns.off["the reminder that rang"]], [true, 1, [false, []]]);
+  is("...as it rings with them on for everyone", owns.owner["the reminder that rang"], owns["1"]["the reminder that rang"]);
+  // On for everyone, the door above took the reminder off: so the owner's own is looked for, not compared with that.
+  const reminded = (v: string) => /Your reminder about Kestrel Bio/.test(String(owns[v]["follow-ups in the morning email"]));
+  is("the follow-ups in the owner's morning email are their own Pipeline's: the reminder they set is there, and with the switches off it is not", [reminded("owner"), reminded("off")], [true, false]);
+  check("...and there are some to compare", owns.owner["follow-ups in the morning email"].length === 1, owns.owner);
   const kinds = Object.keys(seen.off);
   check("there is something to compare", kinds.length > 30, kinds.length);
   for (const k of kinds) {
@@ -197,7 +213,7 @@ try {
     check(`${k}: as with the switches off`, a === b, `off ${a.slice(Math.max(0, i - 80), i + 200)} | owner ${b?.slice(Math.max(0, i - 80), i + 200)}`);
   }
   const differs = kinds.filter((k) => JSON.stringify(seen.off[k]) !== JSON.stringify(seen["1"][k]));
-  check("on for everyone, the same reads do differ: the check sees the new parts", ["reminders that rang", "owner: a new tap from outside the page", "owner: Home", "a member: Pipeline and Money", "the owner as a member: Pipeline and Money"].every((k) => differs.includes(k)), differs);
+  check("on for everyone, the same reads do differ: the check sees the new parts", ["a member: the reminder that rang", "owner: a new tap from outside the page", "owner: Home", "a member: Pipeline and Money", "the owner as a member: Pipeline and Money"].every((k) => differs.includes(k)), differs);
 
   /* ---------- the world for the rest ---------- */
   dir = world((s) => {
@@ -274,7 +290,7 @@ try {
   is("on: everyone", await three(MEMBER.token), [true, true, true, 200, 200]);
   // Where the owner's rules may start: these files and no other. A new one is a decision, not an accident.
   const files = (d: string): string[] => readdirSync(path.join(ROOT, d), { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? files(`${d}/${f.name}`) : /\.tsx?$/.test(f.name) ? [`${d}/${f.name}`] : []));
-  is("the owner's rules start in seven places only", [...files("app"), ...files("lib")].filter((f) => f !== "lib/ownerFirst.ts" && /\b(asOwner|ownerPage|ownerRules)\(/.test(readFileSync(path.join(ROOT, f), "utf8"))).sort(), ["app/api/money/aim/route.ts", "app/api/money/build/route.ts", "app/api/money/route.ts", "app/api/table/route.ts", "lib/moneyBuild.ts", "lib/pipelineActions.ts", "lib/table.ts"]);
+  is("the owner's rules start in these places only", [...files("app"), ...files("lib")].filter((f) => f !== "lib/ownerFirst.ts" && /\b(asOwner|ownerPage|ownerRules|byTheirRules)\(/.test(readFileSync(path.join(ROOT, f), "utf8"))).sort(), ["app/api/money/aim/route.ts", "app/api/money/build/route.ts", "app/api/money/route.ts", "app/api/table/route.ts", "lib/moneyAimStore.ts", "lib/moneyBuild.ts", "lib/moneyStore.ts", "lib/pipelineActions.ts", "lib/radar/index.ts", "lib/send/index.ts", "lib/table.ts", "lib/workflows/graphRun.ts", "lib/workflows/steps.ts"]);
 
   /* ---------- 3 ---------- */
   say("\nAt the same moment");
@@ -335,6 +351,34 @@ try {
       if (before.proposals) s.proposals = structuredClone(before.proposals);
       else delete s.proposals;
     });
+  }
+
+  /* ---------- what the clock does ---------- */
+  say("\nBy the clock, with no page behind it");
+  {
+    const before = structuredClone((await T.loadState()) as Any);
+    const back = () => T.tableInternals.mutate((s: Any) => void [OWNER, ADMIN].forEach((m) => (s.pipeline[m.id] = structuredClone(before.pipeline[m.id]))));
+    const { moneyTick } = await import("../lib/moneyStore");
+    // A copy for Undo, long past its ten minutes, as a tap on the new Pipeline keeps it.
+    const old = { at: new RealDate(clock - 3 * 3_600_000).toISOString(), prev: "{}" };
+    await T.tableInternals.mutate((s: Any) => void [OWNER, ADMIN].forEach((m) => (s.pipeline[m.id].entries.find((e: Any) => /_m1$/.test(e.id)).markUndo = { ...old })));
+    await moneyTick(clock + 3 * 3_600_000);
+    is("an Undo past its minutes is deleted for the owner; another admin's waits for the daily look, as today", [!!(await stored("pd_m1")).markUndo, !!(await stored("pp_m1", ADMIN.id)).markUndo], [false, true]);
+    await back();
+    // A workflow's step adds a company they closed: on the new Pipeline that deal wakes up as a target of its own.
+    const { stepPipe } = await import("../lib/workflows/steps");
+    const add = async (m: { id: string; token: string }) => {
+      await stepPipe((await T.memberForToken(m.token))!, T.tableInternals.pubId(CO.mill[0]));
+      return (await T.loadState()).pipeline![m.id].entries.filter((e) => e.companyId === CO.mill[0]).map((e) => e.stage).sort();
+    };
+    const mine = await add(OWNER);
+    await back();
+    const as1 = await (async () => (all3("1"), add(OWNER)))();
+    await back();
+    all3("owner");
+    is("a workflow's step adds a deal as the owner's own page would", mine, as1);
+    check("a won deal of the owner's is not moved back by a workflow, and the step asks by the owner's rules", /const moved = await ownerRules\(m, async \(\) => \{\s+if \(pipe2On\(\) && e\.stage === "won"/.test(readFileSync(path.join(ROOT, "lib/workflows/graphRun.ts"), "utf8")));
+    check("a note that goes at its time counts on the deal by the member's own rules", /ownerRules\(me, \(\) => perform\(token, a\)\)/.test(readFileSync(path.join(ROOT, "lib/send/index.ts"), "utf8")));
   }
 
   /* ---------- 4 ---------- */

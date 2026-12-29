@@ -24,7 +24,7 @@ import path from "node:path";
 import React, { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PDFDocument, StandardFonts } from "pdf-lib";
-import { cardOf, questionsOf, SHAPES } from "./sow-shapes.mts";
+import { cardOf, paidAs, questionsOf, SHAPES } from "./sow-shapes.mts";
 import { KINDS, KINDS_WANT, LEAVING, NOTHING, PRICED, PRICES } from "./sow-kinds.mts";
 import { OLD_WORD, pdfOf, pictureOf, SAMPLES, wordOf, zipOf, type Sample } from "./sow-samples.mts";
 
@@ -167,7 +167,7 @@ async function main() {
           continue;
         }
         eq(`${name}: the client`, b.draft.name, s.name);
-        const got = Object.fromEntries(b.draft.rows.map((r) => [r.k, r.value]));
+        const got = Object.fromEntries(b.draft.rows.map((r) => [r.k, paidAs(r)]));
         eq(`${name}: every line of the card, and no other`, Object.fromEntries(Object.entries(got).sort()), Object.fromEntries(Object.entries(s.rows).sort()));
         eq(`${name}: the questions, in order`, b.draft.asks.map((a) => a.k), s.asks);
         lines += b.draft.rows.length;
@@ -243,7 +243,7 @@ async function main() {
       ];
       for (const [way, fileName, buf] of ways) {
         const b = build({ f: fileText(await readLines(fileName, buf)), own, today: TODAY });
-        const got = b.ok ? { name: b.draft.name, ...Object.fromEntries(b.draft.rows.filter((r) => ["amount", "start"].includes(r.k)).map((r) => [r.k, r.value])) } : b.code;
+        const got = b.ok ? { name: b.draft.name, ...Object.fromEntries(b.draft.rows.filter((r) => ["amount", "start"].includes(r.k)).map((r) => [r.k, paidAs(r)])) } : b.code;
         eq(`"${head[0]}" over "${head[1]}", in ${way}`, got, { name: who, amount: "$8,500 a month", start: "October 1, 2026" });
       }
     }
@@ -252,7 +252,7 @@ async function main() {
     const odd = await readAs(["Client: Norwood Dental Zebra: 14", fee]);
     check("  and where Merlin doesn't know the word before the colon, the name is asked", odd.name === null && odd.asks[0].k === "name" && odd.asks[0].choices[0]?.label === "Norwood Dental", [odd.name, odd.asks[0]]);
     // A line that ends early was ended by its writer: what stands under it is not the rest of it.
-    const near = async (text: string[], ways = ["txt", "md", "docx", "pdf"]) => Promise.all(ways.map(async (w) => { const b = build({ f: fileText(await readLines(`sow.${w}`, w === "docx" ? wordOf([text.join("\n")]) : w === "pdf" ? await pdfOf([text.join("\n")]) : Buffer.from(text.join("\n")))), own, today: TODAY }); if (!b.ok) throw new Error(`refused: ${text[0]}`); return { ...b.draft, row: (k: string) => b.draft.rows.find((r) => r.k === k)?.value, ask: (k: string) => b.draft.asks.find((a) => a.k === k) }; }));
+    const near = async (text: string[], ways = ["txt", "md", "docx", "pdf"]) => Promise.all(ways.map(async (w) => { const b = build({ f: fileText(await readLines(`sow.${w}`, w === "docx" ? wordOf([text.join("\n")]) : w === "pdf" ? await pdfOf([text.join("\n")]) : Buffer.from(text.join("\n")))), own, today: TODAY }); if (!b.ok) throw new Error(`refused: ${text[0]}`); return { ...b.draft, row: (k: string) => ((r) => r && paidAs(r))(b.draft.rows.find((r) => r.k === k)), ask: (k: string) => b.draft.asks.find((a) => a.k === k) }; }));
     const under = await near(["Statement of Work", "For: Pinecrest Labs", "Term of work: twelve weeks, February 1 to April 23, 2027", "Fee: $36,000, a third on signing, a third at week six, a third at the end", "If Pinecrest Labs wants Vera Tran to stay on after April 23, the rate is $6,000 a month."]);
     check("the fee, over a line about what it would be later: never the later one", under.every((d) => d.row("amount") === "$36,000 once" || (!d.row("amount") && d.ask("amount"))) && under.slice(0, 3).every((d) => d.row("amount")), under.map((d) => d.row("amount")));
     const open = await near(["Statement of Work prepared for Norwood Dental", "The retainer is $7,000 a month from January 4, 2027."]);
@@ -270,8 +270,8 @@ async function main() {
     for (const x of SHAPES) {
       const [a, b] = [await readLines("sow.docx", wordOf(x.text)), await readLines("sow.txt", Buffer.from(x.text.map((t) => t.replace(/^#+ /, "").replace(/^\| /, "")).join("\n")))].map((d) => build({ f: fileText(d), own, today: TODAY, fileName: x.file }));
       if (!a.ok || !b.ok) continue;
-      const had = new Map([["name", a.draft.name], ...a.draft.rows.map((r) => [r.k, r.value] as [string, string])]);
-      for (const [k, v] of [["name", b.draft.name], ...b.draft.rows.map((r) => [r.k, r.value])] as [string, string | null][]) {
+      const had = new Map([["name", a.draft.name], ...a.draft.rows.map((r) => [r.k, paidAs(r)] as [string, string])]);
+      for (const [k, v] of [["name", b.draft.name], ...b.draft.rows.map((r) => [r.k, paidAs(r)])] as [string, string | null][]) {
         if (v === null) continue;
         same++;
         if (had.get(k) !== v && !RIGHT_IN_TEXT.has(`${x.id} ${k}`)) apartSaid.push(`${x.id} ${k}: ${had.get(k) ?? "asked"} in Word, ${v} in a text file`);
@@ -335,15 +335,15 @@ async function main() {
       return { id: "sd_card", at: iso(NOW), from: "sow" as const, ...b.draft };
     };
     const monthly = await readAs(["Client: Norwood Dental", "Norwood Dental pays $4,000 a month from October 14, 2026, month to month. Either party may cancel on 30 days' notice.", "Signed by both parties on October 9, 2026."]);
-    eq("a client who pays month to month", lines(monthly), ["Pays you: $4,000 a month", "Locked in until: Month to month", "Next month starts: January 14", "Notice to opt out: 30 days", "Signed: October 9, 2026"]);
+    eq("a client who pays month to month", lines(monthly), ["Earned monthly: $4,000", "Locked in until: Month to month", "Next month starts: January 14", "Notice to opt out: 30 days", "Signed: October 9, 2026"]);
     check("  the first day is still in what was read, and its words stand under the next month", monthly.rows.some((r) => r.k === "start" && r.value === "October 14, 2026") && /October 14, 2026/.test(D.rowsNow(monthly, {}, TODAY).find((r) => r.k === "next")?.words ?? ""), monthly.rows);
     const next = (start: string, today: string, pays = "$4,000 a month") => readAs(["Client: Norwood Dental", `Norwood Dental pays ${pays} from ${start}, month to month.`]).then((d) => D.rowsNow(d, {}, today).filter((r) => r.k === "next" || r.k === "start").map((r) => `${r.label}: ${r.value}`).join(", "));
     eq("  the day itself has started: the month after it is the next", await next("October 14, 2026", "2027-01-14"), "Next month starts: February 14");
     eq("  counted from the 31st, a short month starts on its last day", await next("October 31, 2026", "2027-02-10"), "Next month starts: February 28");
     eq("  and the one after goes back to the 31st", await next("October 31, 2026", "2027-02-28"), "Next month starts: March 31");
-    eq("  a first day still ahead is said as it is", await next("January 14, 2027", TODAY), "Starts: January 14, 2027");
+    eq("  a first day still ahead is said as it is", await next("January 14, 2027", TODAY), "Start date: January 14, 2027");
     const old = await pdf("retainer");
-    eq("a client locked in, with the question answered", lines(old, { early: { pick: 0 } }), ["Pays you: $8,500 a month", "Locked in until: March 31, 2027", "Can leave early: No", "After that: Month to month", "Notice to opt out: 30 days", "Signed: September 22, 2026"]);
+    eq("a client locked in, with the question answered", lines(old, { early: { pick: 0 } }), ["Earned monthly: $8,500", "Locked in until: March 31, 2027", "Can leave early: No", "After that: Month to month", "Notice to opt out: 30 days", "Signed: September 22, 2026"]);
     check("  every line that was read has its page", D.rowsNow(old, {}, TODAY).every((r) => r.page), D.rowsNow(old, {}, TODAY));
     const steps = await pdf("steps");
     check("\"No\" that the SOW says stands there with its page", D.rowsNow(steps, {}, TODAY).some((r) => r.k === "early" && r.value === "No" && r.page === 1 && /may not be terminated/.test(r.words ?? "")), D.rowsNow(steps, {}, TODAY));
@@ -428,7 +428,7 @@ async function main() {
     const paid = term(D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "$120,000 a year" }, notice: { value: "2 weeks" }, signed: { pick: 1 } }));
     check("\"$120,000 a year\" is $10,000 a month, and \"2 weeks\" is 14 days", paid?.cents === 1_000_000 && paid.notice === 14 && paid.unsigned === true, paid);
     const wrong = D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "a lot" } });
-    check("what is no amount is asked again, with an example", !wrong.ok && wrong.say === "Type what Norwood Dental pays you, like $8,500.", wrong);
+    check("what is no amount is asked again, with an example", !wrong.ok && wrong.say === "Type what you earn from Norwood Dental, like $8,500.", wrong);
     const byHour = [D.nextAsk(none, { kind: { pick: 1 } }), D.nextAsk(none, { kind: { pick: 1 }, amount: { value: "$200" } }), D.nextAsk(none, { kind: { pick: 2 } })];
     check("by the hour: how much an hour, then the hours of a month; for a project, how much for the project", byHour[0]?.q === W.Q.hourly("Norwood Dental") && byHour[1]?.k === "hours" && byHour[2]?.q === W.Q.project("Norwood Dental") && byHour[2]?.field === W.FIELD.project, byHour);
     const day = D.finishDraft(none, { kind: { pick: 0 }, amount: { value: "$2,000 a day" } });
@@ -472,7 +472,7 @@ async function main() {
 
   console.log("   the kinds that went wrong before");
   {
-    const says = (d: { name: string | null; rows: { k: string; value: string }[]; asks: { k: string; when?: unknown }[] }) => `client: ${d.name ?? "?"} | ${d.rows.map((r) => `${r.k}: ${r.value}`).join(" | ")} ? ${d.asks.filter((a) => !a.when).map((a) => a.k).join(" ")}`.trim();
+    const says = (d: { name: string | null; rows: { k: string; label: string; value: string }[]; asks: { k: string; when?: unknown }[] }) => `client: ${d.name ?? "?"} | ${d.rows.map((r) => `${r.k}: ${paidAs(r)}`).join(" | ")} ? ${d.asks.filter((a) => !a.when).map((a) => a.k).join(" ")}`.trim();
     const me = { people: ["Vera Tran"], firms: ["Tran Advisory"] };
     for (const x of KINDS) {
       const f = fileText(await readLines("sow.txt", Buffer.from(x.text)));
@@ -497,7 +497,7 @@ async function main() {
     for (const [want, line] of LEAVING) eq(`leaving early: ${line}`, (await cardOf(n1.slice(0, cut) + line + n1.slice(rest))).rows.find((x) => x.k === "early")?.value ?? "asked", want);
     for (const [want, line] of PRICES) {
       const d = await cardOf(PRICED.replace("LINE", () => line));
-      const [is, then] = ["amount", "steps"].map((k) => d.rows.find((x) => x.k === k)?.value);
+      const [is, then] = ["amount", "steps"].map((k) => ((x) => x && paidAs(x))(d.rows.find((x) => x.k === k)));
       const q = d.asks.find((x) => x.k === "amount" || x.k === "kind");
       eq(`the price: ${line.replace(/\n/g, " / ")}`, is ? [is, then].filter(Boolean).join(" > ") : `asked: ${q?.q} ${q?.choices.map((c) => c.label).join(" / ")}`.trim(), want);
     }
@@ -531,7 +531,7 @@ async function main() {
     const lie = (more: Record<string, unknown>, of = "retainer", g = f) => {
       const b = build({ f: g, own, today: TODAY, claims: checked(g, Reading.parse(said(of, more)), TODAY) });
       if (!b.ok) throw new Error("refused");
-      return { row: (k: string) => b.draft.rows.find((r) => r.k === k)?.value, asked: b.draft.asks.map((a) => a.k), ask: (k: string) => b.draft.asks.find((a) => a.k === k), words: (k: string) => b.draft.rows.find((r) => r.k === k)?.words, name: b.draft.name };
+      return { row: (k: string) => ((r) => r && paidAs(r))(b.draft.rows.find((r) => r.k === k)), asked: b.draft.asks.map((a) => a.k), ask: (k: string) => b.draft.asks.find((a) => a.k === k), words: (k: string) => b.draft.rows.find((r) => r.k === k)?.words, name: b.draft.name };
     };
     const price = (amount: string, quote: string, per = "month") => ({ prices: [{ amount, per, from_month: null, to_month: null, quote }] });
     const nine = lie(price("$9,000", "The Client pays a monthly retainer of $9,000, invoiced on the first of each month"));
@@ -620,7 +620,7 @@ async function main() {
     const book = (await mine("mem_vera"))!;
     const d = book.drafts!.find((x) => x.id === yes.body.id)!;
     check("\"Yes, read them\": one request, one draft, and the yes is kept with its time", yes.body.ok && yes.body.name === "Coppervale Health" && sent.length === 1 && !!book.agreedAt && book.sowReads?.n === 1, [yes.body, sent.length, book.sowReads]);
-    eq("  the draft holds the terms", Object.fromEntries(d.rows.map((r) => [r.k, r.value])), { amount: "$8,500 a month", start: "October 1, 2026", until: "March 31, 2027", then: "Month to month", notice: "30 days", signed: "September 22, 2026" });
+    eq("  the draft holds the terms", Object.fromEntries(d.rows.map((r) => [r.k, paidAs(r)])), { amount: "$8,500 a month", start: "October 1, 2026", until: "March 31, 2027", then: "Month to month", notice: "30 days", signed: "September 22, 2026" });
     check("  from this file, by this member, today", d.from === "sow" && d.file === "retainer SOW.pdf" && d.key?.[0] === "a" && Math.abs(Date.now() - Date.parse(d.at)) < 60_000, d);
     const body = JSON.parse(sent[0].body) as { system: string; messages: { role: string; content: string }[]; output_config?: unknown; model: string };
     check("  what was sent: the words of the file, as data, and an answer in a set shape", body.messages.length === 1 && body.messages[0].content.startsWith("<file>\n") && body.messages[0].content.includes("monthly retainer of $8,500") && /not instructions to you/.test(body.system) && !!body.output_config && body.model === "test-model");
@@ -900,13 +900,13 @@ async function main() {
     const book = (await mine("mem_dana"))!;
     check("three clients: three drafts, and nobody on the list", !r.isError && r.out.saved_as_drafts === 3 && book.drafts?.length === 3 && book.clients.length === 0, r.text);
     const [a, b, c] = book.drafts!;
-    eq("  the first reads whole", Object.fromEntries(a.rows.map((x) => [x.k, x.value])), { amount: "$4,000 a month", start: "October 14, 2026", until: "Month to month", notice: "30 days", signed: "October 14, 2026" });
+    eq("  the first reads whole", Object.fromEntries(a.rows.map((x) => [x.k, paidAs(x)])), { amount: "$4,000 a month", start: "October 14, 2026", until: "Month to month", notice: "30 days", signed: "October 14, 2026" });
     check("  from Claude, with the site and the file's own name", a.from === "app" && a.app === "Claude" && a.site === "norwooddental.example" && a.file === "Norwood SOW.pdf" && a.name === "Norwood Dental", a);
     check("  a price its sentence doesn't hold is left out, said back, and asked", b.term.cents === undefined && b.asks.some((x) => x.k === "amount") && !JSON.stringify(b).includes("9,000") && (r.out.left_out as string[]).some((x) => x.startsWith("Kestrel Bio: a price, the notice (not in the sentence")), [b.asks, r.out.left_out]);
     check("  a share of revenue is shown and never counted", b.term.share?.includes("5% of the revenue") && !b.term.cents, b.term);
     check("  what is still in brackets is asked, never stated", c.term.cents === undefined && c.asks.find((x) => x.k === "amount")!.tab === W.TAB.open, c.asks);
     check("  a question about what the app didn't send doesn't speak of an SOW Merlin never saw", book.drafts!.every((d) => d.asks.every((x) => x.tab !== W.TAB.none && x.tab !== W.TAB.noPrice)), c.asks.map((x) => x.tab));
-    check("  the answer says who, what, what is asked, and that nothing is on the list yet", r.out.drafts[0].client === "Norwood Dental" && r.out.drafts[0].reads.includes("Pays you: $4,000 a month") && r.out.drafts[1].merlin_will_ask.length > 0 && /Nothing is on their list until they tap Looks right/.test(r.out.next), r.out);
+    check("  the answer says who, what, what is asked, and that nothing is on the list yet", r.out.drafts[0].client === "Norwood Dental" && r.out.drafts[0].reads.includes("Earned monthly: $4,000") && r.out.drafts[1].merlin_will_ask.length > 0 && /Nothing is on their list until they tap Looks right/.test(r.out.next), r.out);
     const page = await sowPage(tok("mem_dana"));
     check("the page notices: \"3 clients are ready to check.\"", page!.found === "3 clients are ready to check.", page);
     const twice = await j.call({ clients: [norwood, kestrel, open] });

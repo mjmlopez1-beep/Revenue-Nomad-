@@ -5,10 +5,11 @@
  *   freshHeard   the ones still waiting (14 days)
  *   sweepHeard   takes the old ones out of the book
  *   rowOf        whose row an amount is for; null: a name that is not on the page, so the member is asked
+ *   cellOf       what waits for one month of one row: two amounts, as two names matched to one client have, are one sum
  *
  * Pure: the browser runs the same code.
  */
-import type { MoneyBook, MoneySource, ToldAmount } from "./moneyTypes";
+import type { HeardCell, MoneyBook, MoneySource, ToldAmount } from "./moneyTypes";
 import { sameClient } from "./moneySow/same";
 
 const HEARD_DAYS = 14;
@@ -23,3 +24,7 @@ export const rowOf = (s: Pick<MoneySource, "clients" | "payers">, x: Pick<ToldAm
   if (x.row === "other" || (x.row && all.some((c) => c.id === x.row))) return x.row;
   return all.find((c) => sameClient(c.name, x.name))?.id ?? null;
 };
+export function cellOf(list: readonly ToldAmount[]): HeardCell | null {
+  if (!list.length) return null;
+  return { ...list[0], ids: list.map((x) => x.id), cents: list.reduce((n, x) => n + x.cents, 0), source: [...new Set(list.map((x) => x.source))].join(", ") };
+}

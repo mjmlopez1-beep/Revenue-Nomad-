@@ -85,6 +85,8 @@ export interface ToldAmount {
   cents: number;
   source: string;
 }
+/** All that waits for one month of one row, as its cell shows it (lib/moneyHeard.ts cellOf). `sum`: the member matched it to a row that has an amount for that month, and this is both together. */
+export type HeardCell = ToldAmount & { ids: string[]; sum?: number };
 export interface BookClient {
   id: string;
   name: string;
@@ -436,7 +438,7 @@ export interface EarnedRow {
   typed: (number | null)[];
   cents: number;
   /** Amounts from Claude or ChatGPT to check, January first: in no sum. Only when the row has one. */
-  heard?: (ToldAmount | null)[];
+  heard?: (HeardCell | null)[];
   /** A name from Claude or ChatGPT that is on no list: nothing but `heard`. */
   unknown?: true;
 }
@@ -557,7 +559,7 @@ export interface RowView {
   sum: number;
   committed: number;
   once: number;
-  /** Under the name in a month's list: when that month is committed ("Committed to Mar 31"), a forecast the cell itself says nothing of ("If they stay", "Proposal out") or a project ("Project, not in the totals"). */
+  /** Under the name in a month's list: when that month is committed ("Committed to Mar 31"), a forecast the cell itself says nothing of ("If they renew", "Month to month", "Proposal out") or a project ("Project, not in the totals"). */
   lines: { committed: string; forecast: string; once: string };
   /** Under the name in the list by client: "$25,500 committed", "Nothing committed yet", "One-time project, signed". */
   line: string;
@@ -567,6 +569,8 @@ export interface RowView {
   marks: { day: string; text: string }[];
   /** A proposal to a client on the list: what counts is what it brings on top of what they pay now ("$850 more a month if they sign"). */
   more?: true;
+  /** Every agreement of theirs is month to month: there is nothing to renew. */
+  rolling?: true;
 }
 
 export type MoveKind =
@@ -830,9 +834,10 @@ export interface SowDraft {
   term: Partial<BookTerm>;
   /**
    * The member said it to their Claude or ChatGPT (draft_my_clients, lib/moneyBuild.ts): no paper, and no questions. What they did
-   * not say is an empty box beside the others, and it can be kept without a price. `monthly`: they said month to month.
+   * not say is an empty box beside the others, and it can be kept without a price. `monthly`: they said month to month. `source`: where
+   * it came from ("Agreement, March 2026"). It goes with the draft: kept or removed, nothing on file has it.
    */
-  told?: { monthly?: true };
+  told?: { monthly?: true; source?: string };
   /** A one-time fee beside the retainer in the same file ("$12,000 in month 1, then $7,000 a month"). */
   also?: Partial<BookTerm>;
   /** The parts that count from the first day, while that day is itself a question ("12 months from signing"). finishDraft turns them into days. */

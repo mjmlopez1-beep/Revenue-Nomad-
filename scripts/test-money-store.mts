@@ -968,7 +968,7 @@ part("3. A deal that is won");
   await put(golden, [deal("mo_half", CO.kestrel[0], "won", { start: "2027-02", months: 3 }), deal("mo_none", CO.alder[0], "won", { value: { amount: 5000, per: "month" } }), deal("mo_once", CO.birch[0], "won", { once: 9000, start: "2027-03" })]);
   p = await page();
   eq("won with something missing: one question each", cards(p).filter((m) => m.kind === "won").map((m) => [m.deal, m.title, m.buttons.map((b) => [b.label, b.act])]).sort(), [
-    ["mo_half", "What does Kestrel Bio pay you?", [["Add pay", "changeIt"]]],
+    ["mo_half", "What do you earn from Kestrel Bio?", [["Add pay", "changeIt"]]],
     ["mo_none", "When does work start at Alderbrook Labs?", [["Add a start month", "changeIt"]]],
     ["mo_once", "When does the Birchwell Software project end?", [["Add the last day", "changeIt"]]],
   ]);
@@ -1261,6 +1261,37 @@ part("3. A deal that is won");
     await pipe({ type: "pipeline.won", id: "mo_lark2", pricing: "monthly", rate: 3500, start: "2027-05", months: 2 });
     eq("...and a price typed on one is that one's", await theirs_(), [3500, 12000]);
   }
+  // What was typed on Earned for each of the two is all there on the one client.
+  await put(golden, [deal("mo_lark", CO.lark[0], "won", won_(12000, "2027-02", 6))]);
+  await twin(won_(3000, "2027-05", 2), "won");
+  {
+    const rows = async () => (await page()).earned.years.find((y) => y.year === 2026)?.rows.filter((r) => r.face?.name === CO.lark[1]) ?? [];
+    const two = (await page()).clients.filter((c) => c.face.name === CO.lark[1]).map((c) => c.id);
+    await ok({ op: "setEarned", cells: two.flatMap((row, i) => [{ row, month: "2026-11", amount: 1000 + i * 500 }, ...(i ? [{ row, month: "2026-12", amount: 700 }] : [])]) });
+    const was = (await page()).earned.last.cents;
+    await fold();
+    eq("two rows of Earned made one: a month typed on both is the two together, and the year's total stays", [two.length, (await rows()).map((r) => r.typed.slice(10)), (await page()).earned.last.cents], [2, [[250000, 70000]], was]);
+    await ok({ op: "setGoal", amount: 21000 });
+    eq("...and it is so on file after the next tap", Object.values((await book())!.got!).sort((a, b) => a - b), [70000, 250000]);
+  }
+  // Someone added on Earned, and a client who gets their name.
+  for (const how of ["renamed", "added"] as const) {
+    await put(golden, []);
+    const cop = (await page()).clients[0].id;
+    const pay = (await ok({ op: "addPayer", name: "Thistle and Vale" } as Op)).id!;
+    if (how === "renamed") await ok({ op: "setEarned", cells: [{ row: cop, month: "2026-11", amount: 4000 }, { row: cop, month: "2026-10", amount: 900 }] });
+    await ok({ op: "setEarned", cells: [{ row: pay, month: "2026-11", amount: 1500 }, { row: pay, month: "2026-12", amount: 800 }] });
+    const had = structuredClone((await book())!.got);
+    const total = (await page()).earned.last.cents;
+    later(MIN);
+    const a = await ok(how === "renamed" ? { op: "rename", client: cop, name: "Thistle and Vale" } : { op: "addClient", name: "Thistle and Vale" });
+    const got = (await book())!.got!;
+    const id = how === "renamed" ? cop : a.id!;
+    eq(`a client ${how} to an added payer's name: every amount is on the one row, two for one month together`, [got[`${id}|2026-11`], got[`${id}|2026-12`], Object.keys(got).some((k) => k.startsWith(`${pay}|`)), !!(await book())!.payers], how === "renamed" ? [550000, 930000, false, false] : [150000, 80000, false, false]);
+    if (how === "renamed") eq("...December, typed on one row and agreed on the other, is both together, so the year's total stays", (await page()).earned.last.cents, total);
+    await ok({ op: "undo", id: a.undo! } as Op);
+    eq("...Undo: two rows again, each with its own", [(await book())!.got, (await book())!.payers?.map((x) => x.id)], [had, [pay]]);
+  }
   // A win with no price yet, beside one that has it: its card still asks.
   await put(golden, [deal("mo_lark", CO.lark[0], "won", won_(12000, "2027-02", 6))]);
   await twin({}, "won");
@@ -1519,14 +1550,14 @@ part("7. What can't be read");
   const BAD: [Op, string | null, string][] = [
     [{ op: "addClient" }, "name", "Type the client's name or website."],
     [{ op: "addClient", name: "x".repeat(300) }, "name", "Type a shorter name, up to 120 letters."],
-    [{ op: "addClient", name: "Kestrel Bio", term: { amount: "lots" } }, "amount", "Type what Kestrel Bio pays you, like $8,500."],
+    [{ op: "addClient", name: "Kestrel Bio", term: { amount: "lots" } }, "amount", "Type what you earn from Kestrel Bio, like $8,500."],
     [{ op: "addClient", name: "Kestrel Bio", term: { amount: "€7,500" } }, "amount", "Merlin counts in US dollars. Type the amount in dollars."],
     [{ op: "addClient", name: "Kestrel Bio", term: { amount: "8,000 to 9,000" } }, "amount", "Type one amount, like $8,500."],
     [{ op: "addClient", name: "Kestrel Bio", term: { kind: "hourly", amount: 250 } }, "hours", "Type the hours in a usual month, like 25."],
     [{ op: "addClient", name: "Kestrel Bio", term: { kind: "project", amount: 5000 } }, "until", "Pick the day the project ends."],
     [{ op: "rename", client: c, name: "Norwood Dental" }, "name", "Norwood Dental is on your list already. Open it to change what they pay."],
     [{ op: "addClient", suggestion: "gone" }, "name", "That suggestion is gone. Type the client's name."],
-    [{ op: "setTerm", client: c, set: { amount: -5 } }, "amount", "Type what Coppervale Health pays you, like $8,500."],
+    [{ op: "setTerm", client: c, set: { amount: -5 } }, "amount", "Type what you earn from Coppervale Health, like $8,500."],
     [{ op: "setTerm", client: c, term: terms.Coppervale[1], set: { until: "2020-01-01" } }, "until", "Pick a day after October 1."],
     [{ op: "setTerm", client: c, set: { notice: "a while" } }, "notice", "Type the notice in days, like 30."],
     [{ op: "setTerm", client: c, term: "nope", set: { amount: 5 } }, null, "That agreement isn't on file anymore."],
